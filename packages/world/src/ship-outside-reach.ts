@@ -1,22 +1,29 @@
 /**
- * The storage of a ship's weapons, opened on a spacewalk. The hull has no deck out there, so the world
+ * The storage of the weapons of a ship or a station, opened on a spacewalk. The hull has no deck out there, so the world
  * step writes down which of them an arm reaches (`character_cargo_reach`, on the deck `outside`), and
  * everything else is the one inventory of `scoped-inventory-authority.ts`.
  */
 import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
-import { worldToShip } from "@sidereal/sim/eva";
+import { prefabHull, worldToShip } from "@sidereal/sim/eva";
 import {
   ammoSockets,
   outsideReachM,
   reachesFromOutside,
   type AmmoSocket,
 } from "@sidereal/sim/ship-ammo-places";
-import { OUTSIDE_DECK } from "@sidereal/sim/ship-ammo-store";
+import {
+  gunsOfStation,
+  OUTSIDE_DECK,
+  stationGunsId,
+} from "@sidereal/sim/ship-ammo-store";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { ammoBoxes } from "./ship-ammo-stores";
 import { readShipArmament } from "./ship-mount-activation";
 import { shipMotionOf } from "./ship-motion";
+import { stationGunSockets } from "./station-gun-parts";
+import { distanceToStation, stationKnownTo } from "./station-near";
+import { poseOf } from "./station-plan-host";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Db = ViewCtx<InferSchema<typeof world>>["db"];
@@ -31,18 +38,37 @@ export function outsideReach(db: Db, characterId: string) {
     db.constructionLocation.characterId.find(characterId)
   )
     return undefined;
-  const access = db.gameShipAccess.shipId.find(row.instanceId);
-  if (access?.characterId !== characterId || access.lifecycle !== "active")
-    return undefined;
-  return {
-    visit: {
+  const visit = {
       characterId,
       visitId: `outside:${characterId}`,
       instanceId: row.instanceId,
       deckId: OUTSIDE_DECK,
     },
-    containerIds: JSON.parse(row.rootsJson) as string[],
-  };
+    containerIds = JSON.parse(row.rootsJson) as string[],
+    stationId = gunsOfStation(row.instanceId);
+  if (stationId) {
+    const owner = db.character.id.find(characterId)?.owner;
+    return (
+      owner && {
+        visit,
+        containerIds,
+        station: { stationId, lifecycle: "active" },
+        admission: {
+          ...{ stationId, constructionInstanceId: row.instanceId, owner },
+          ...{ visitId: visit.visitId, characterId },
+          // Testers count as staff until stations have staff.
+          role: db.stationTester.owner.find(owner)
+            ? ("staff" as const)
+            : ("visitor" as const),
+          admittedVia: "dock" as const,
+        },
+      }
+    );
+  }
+  const access = db.gameShipAccess.shipId.find(row.instanceId);
+  if (access?.characterId !== characterId || access.lifecycle !== "active")
+    return undefined;
+  return { visit, containerIds, station: undefined, admission: undefined };
 }
 
 /** Out there everybody is at one point, and so is what they reach: the rules for a deck hold. */
@@ -98,7 +124,9 @@ function reachOf(db: Db, body: Body) {
     let sockets = socketsOf.get(rig);
     if (!sockets) {
       sockets = ammoSockets(rig.doc, rig.catalog, rig.installed).flatMap((s) =>
-        s.outside ? [{ ...s, reachM: outsideReachM(rig.doc, s) }] : [],
+        s.outside
+          ? [{ ...s, reachM: outsideReachM(prefabHull(rig.doc), s) }]
+          : [],
       );
       socketsOf.set(rig, sockets);
     }
@@ -116,6 +144,32 @@ function reachOf(db: Db, body: Body) {
         deckId: OUTSIDE_DECK,
         stamp: "",
         rootsJson: JSON.stringify(ids),
+      };
+  }
+  return stationReachOf(db, body);
+}
+/** Farther from the rooms than any gun of a station is reached from: some stand on long struts. */
+const STATION_NEAR_M = 60;
+function stationReachOf(db: Db, body: Body) {
+  for (const host of db.stationPlanHost.by_system.filter(body.systemId)) {
+    if (
+      host.stage === "off" ||
+      !stationKnownTo(db, host, body.owner) ||
+      distanceToStation(db, host, body) > STATION_NEAR_M
+    )
+      continue;
+    const at = worldToShip(poseOf(host), [body.x, body.y]),
+      instanceId = stationGunsId(host.stationId),
+      boxes = ammoBoxes(db, instanceId),
+      ids = stationGunSockets(db, host).flatMap((s) =>
+        reachesFromOutside(s, at, s.reachM) && boxes.has(s.mountId)
+          ? [boxes.get(s.mountId)!]
+          : [],
+      );
+    if (ids.length)
+      return {
+        ...{ id: body.characterId, instanceId, deckId: OUTSIDE_DECK },
+        ...{ stamp: "", rootsJson: JSON.stringify(ids) },
       };
   }
   return undefined;

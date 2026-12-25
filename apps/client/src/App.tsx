@@ -346,6 +346,8 @@ import {
   spaceTips,
   weaponStorageTips,
 } from "./ship-tips";
+import { stationGunTips } from "./station-gun-tips";
+import { gunsOfStation } from "@sidereal/sim/ship-ammo-store";
 import { stationThingText } from "@sidereal/content/station-things";
 import {
   beamForScene,
@@ -3640,7 +3642,9 @@ export default function App({
       });
       const outside = c.db.visibleShipDescriptions.shipId.find(evaShipPose.id);
       const weaponBoxes = weaponStorageTips({
-        containers: c.db.ownReachableCargoContainers.iter(),
+        containers: [...c.db.ownReachableCargoContainers.iter()].filter(
+          (row) => !gunsOfStation(row.placedObjectId),
+        ),
         ship:
           outside &&
           publishedExteriorModels(
@@ -3648,6 +3652,11 @@ export default function App({
             outside.appearanceRevision,
           )?.ship,
         at: { x: evaView.localX, y: evaView.localY },
+      });
+      const stationGuns = stationGunTips({
+        containers: c.db.ownReachableCargoContainers.iter(),
+        stations: stationRows,
+        ship: evaShipPose,
       });
       return {
         near: [
@@ -3671,10 +3680,13 @@ export default function App({
             },
           }),
           ...weaponBoxes,
+          ...stationGuns,
           ...salvage,
         ],
         object: (id) =>
-          [...weaponBoxes, ...salvage].find((item) => item.id === id),
+          [...weaponBoxes, ...stationGuns, ...salvage].find(
+            (item) => item.id === id,
+          ),
         actor: { pose: "space", dead },
         at: { x: evaView.localX, y: evaView.localY },
       };

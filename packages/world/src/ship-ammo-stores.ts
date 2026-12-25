@@ -3,7 +3,8 @@
  * own and fires from those alone; they fill up by themselves from the cargo grid. The magazines that
  * ships came with before are storage like a crate on the grid. A shot only adds to `shipAmmoSpent`:
  * shells leave their stack every few seconds, a missile at once. The ships of the computer have the same
- * (`crew-ship-rounds.ts`). Gun platforms and the batteries of stations have no goods and keep the ledger
+ * (`crew-ship-rounds.ts`), and the guns of a station follow the same rules, with the magazine of their
+ * arm for a cargo grid (`station-gun-stores.ts`). Only gun platforms have no goods and keep the ledger
  * alone (`shipReserve`).
  */
 import {
@@ -17,6 +18,7 @@ import {
   ammoLook,
   ammoStore,
   ammoStoreMount,
+  gunsOfStation,
   missingRounds,
   OUTSIDE_DECK,
   reloadMs,
@@ -26,7 +28,7 @@ import {
   type AmmoStore,
   type RoundsIn,
 } from "@sidereal/sim/ship-ammo-store";
-import { ammoSockets } from "@sidereal/sim/ship-ammo-places";
+import { ammoSockets, type AmmoSocket } from "@sidereal/sim/ship-ammo-places";
 import { weaponCycle } from "@sidereal/sim/ship-defense";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
@@ -51,6 +53,7 @@ import { readShipArmament } from "./ship-mount-activation";
 import { mountDisabled } from "./ship-shields";
 import { consumeShipStores, looseRounds } from "./ship-manifest";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
+import { stationGunBroken, stationGunParts } from "./station-gun-parts";
 import { periodStarts } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -58,9 +61,18 @@ type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db">;
 type Db = Reader["db"];
 type Layout = NonNullable<ReturnType<typeof readShipArmament>>;
 type Ammo = Layout["definitions"]["ammoTypes"][number];
-type Parts = Pick<Layout, "shipId" | "definitions" | "installed"> & {
+export type Parts = Pick<Layout, "shipId" | "definitions" | "installed"> & {
   mounts: readonly { id: string }[];
 };
+/** A ship, or on a station the battery that the mount belongs to. */
+const partsOf = (
+  ctx: Reader,
+  shipId: string,
+  mountId: string,
+): Parts | undefined =>
+  gunsOfStation(shipId)
+    ? stationGunParts(ctx.db, shipId, mountId)
+    : readShipArmament(ctx, shipId);
 const STANDING_M = 6 / 32;
 export const gramsOf = (ammo: Ammo) =>
   Math.max(1, Math.round(1000 * ammo.massKgPerRound));
@@ -154,7 +166,9 @@ export function weaponLoad(
 
 /** Weapons with room for more, and when to look for rounds again. The module forgets them with
  * itself, and `looked` finds them again. */
-const hungry = new Map<string, bigint>();
+export const hungry = new Map<string, bigint>();
+/** Magazines of stations that somebody or a gun took rounds from. */
+export const drawn = new Set<string>();
 const AGAIN_MICROS = 5_000_000n;
 
 /** Rounds left the weapon. */
@@ -209,8 +223,11 @@ function settleBox(
 export function settleAmmoStore(ctx: Context, containerId: string) {
   const scope = ctx.db.inventoryContainerScope.containerId.find(containerId),
     mountId = scope?.instanceId && ammoStoreMount(scope.placedObjectId),
-    rig = mountId && readShipArmament(ctx, scope.instanceId);
-  if (!rig || !weaponRounds(rig, mountId)) return;
+    rig = mountId && partsOf(ctx, scope.instanceId, mountId);
+  if (!rig) return;
+  if (gunsOfStation(rig.shipId) && rig.installed(mountId)?.magazine)
+    drawn.add(mountSlotKey(rig.shipId, mountId));
+  if (!weaponRounds(rig, mountId)) return;
   settleBox(ctx, rig, mountId, containerId);
   hungry.set(mountSlotKey(rig.shipId, mountId), 0n);
 }
@@ -246,9 +263,9 @@ function showLoaded(
 }
 
 /** The rounds of a magazine that has only its ledger: full but for what was fired. */
-function ledgerRounds(
+export function ledgerRounds(
   db: Db,
-  rig: Layout,
+  rig: Parts,
   mountId: string,
   store: AmmoStore,
 ): RoundsIn[] {
@@ -393,16 +410,6 @@ export function fitAmmoStores(ctx: Context, shipId: string) {
   } of magazinesFirst) {
     const { mountId, store, part } = socket,
       slot = mountSlotKey(shipId, mountId),
-      id = ctx.newUuidV4().toString(),
-      scope = scopeOf(),
-      box = {
-        ...{ id, characterId: "", parentItemId: "", kind: "grid" },
-        ...{ name: part.name, width: store.width, height: store.height },
-        ...{ maxMassKg: store.maxMassKg, capacityLitres: 0, amountLitres: 0 },
-        ...{ liquidType: "", shipId, carried: false },
-        localX: socket.centreM[0],
-        localY: socket.centreM[1],
-      },
       weapon = weaponRounds(rig, mountId),
       feeds =
         weapon &&
@@ -413,29 +420,13 @@ export function fitAmmoStores(ctx: Context, shipId: string) {
         ? ledgerRounds(db, rig, mountId, store)
         : weapon && !feeds && !db.shipReserve.key.find(slot)
           ? missingRounds(store, [weapon.itemId], [])
-          : [];
-    db.inventoryContainer.insert(box);
-    db.inventoryContainerScope.insert({
-      ...scope,
-      containerId: id,
-      rootContainerId: id,
-      revision: 1n,
-    });
-    db.instanceInventoryBinding.insert({
-      placedObjectId,
-      containerId: id,
-      instanceId: shipId,
-      deckId,
-      definitionRevision: scope.definitionRevision,
-    });
-    db.inventoryContainerSlotPolicy.insert({
-      containerId: id,
-      instanceId: shipId,
-      fixtureKind: store.policy.fixtureKind,
-      policyJson: JSON.stringify(store.policy),
-      revision: 1n,
-    });
-    insertShipStock(ctx, itemDefinitions(ctx), box, scope, rounds);
+          : [],
+      id = insertAmmoStore(
+        ctx,
+        { name: part.name, store, centreM: socket.centreM },
+        { ...scopeOf(), placedObjectId, deckId },
+        rounds,
+      );
     const built = !!db.shipReserve.key.find(slot);
     dropLedger(db, slot);
     if (weapon && feeds && !built)
@@ -446,7 +437,45 @@ export function fitAmmoStores(ctx: Context, shipId: string) {
     }
   }
 }
-function dropLedger(db: Context["db"], slot: string) {
+/** The container of a gun or a magazine, with its places and what is in it from the start. */
+export function insertAmmoStore(
+  ctx: Context,
+  {
+    name,
+    store,
+    centreM: [localX, localY],
+  }: Pick<AmmoSocket, "store" | "centreM"> & { name: string },
+  scope: Omit<Scope, "containerId" | "rootContainerId" | "revision">,
+  rounds: Parameters<typeof insertShipStock>[4],
+) {
+  const { db } = ctx,
+    { instanceId, placedObjectId, deckId, definitionRevision } = scope,
+    id = ctx.newUuidV4().toString(),
+    box = {
+      ...{ id, characterId: "", parentItemId: "", kind: "grid", name },
+      ...{ width: store.width, height: store.height },
+      ...{ maxMassKg: store.maxMassKg, capacityLitres: 0, amountLitres: 0 },
+      ...{ liquidType: "", shipId: instanceId, carried: false, localX, localY },
+    };
+  db.inventoryContainer.insert(box);
+  db.inventoryContainerScope.insert({
+    ...{ ...scope, containerId: id, rootContainerId: id, revision: 1n },
+  });
+  db.instanceInventoryBinding.insert({
+    ...{ placedObjectId, containerId: id, instanceId, deckId },
+    definitionRevision,
+  });
+  db.inventoryContainerSlotPolicy.insert({
+    containerId: id,
+    instanceId,
+    fixtureKind: store.policy.fixtureKind,
+    policyJson: JSON.stringify(store.policy),
+    revision: 1n,
+  });
+  insertShipStock(ctx, itemDefinitions(ctx), box, scope, rounds);
+  return id;
+}
+export function dropLedger(db: Context["db"], slot: string) {
   db.shipReserve.key.delete(slot);
   for (const { key } of [...db.shipAmmoSpent.by_slot.filter(slot)])
     db.shipAmmoSpent.key.delete(key);
@@ -555,6 +584,7 @@ let laidOut = false;
 export function forgetShips() {
   looked.clear();
   hungry.clear();
+  drawn.clear();
   laidOut = false;
 }
 const SHELLS_MICROS = 5_000_000n;
@@ -590,8 +620,9 @@ export function stepAmmoStores(ctx: Context, previous: bigint | undefined) {
     if (now < next) continue;
     const cut = slot.lastIndexOf("/"),
       [shipId, mountId] = [slot.slice(0, cut), slot.slice(cut + 1)],
-      rig = readShipArmament(ctx, shipId),
-      box = ammoBoxes(db, shipId).get(mountId),
+      rig = partsOf(ctx, shipId, mountId),
+      boxes = ammoBoxes(db, shipId),
+      box = boxes.get(mountId),
       weapon = rig && box && weaponRounds(rig, mountId);
     if (!rig || !box || !weapon) {
       hungry.delete(slot);
@@ -614,14 +645,52 @@ export function stepAmmoStores(ctx: Context, previous: bigint | undefined) {
       now,
     );
     if (!due) continue;
-    let stock = loose.get(shipId);
-    if (!stock) loose.set(shipId, (stock = looseRounds(db, shipId)));
+    let loaded: number;
+    if (gunsOfStation(shipId)) {
+      if (stationGunBroken(db, shipId, mountId)) continue;
+      loaded = loadFromArm(ctx, rig, mountId, boxes, due);
+    } else {
+      let stock = loose.get(shipId);
+      if (!stock) loose.set(shipId, (stock = looseRounds(db, shipId)));
+      loaded = refill(ctx, rig, mountId, box, stock, due);
+    }
     // Nothing aboard: somebody has to bring some.
-    if (!refill(ctx, rig, mountId, box, stock, due))
-      hungry.set(slot, now + AGAIN_MICROS);
+    if (!loaded) hungry.set(slot, now + AGAIN_MICROS);
   }
 }
 
+/** A gun of a station takes rounds from the magazines of its own arm. */
+function loadFromArm(
+  ctx: Context,
+  rig: Parts,
+  mountId: string,
+  boxes: ReturnType<typeof ammoBoxes>,
+  most: number,
+) {
+  const { db } = ctx,
+    { itemId } = weaponRounds(rig, mountId)!;
+  let all = 0;
+  for (const { id } of rig.mounts) {
+    const from = rig.installed(id)?.magazine && boxes.get(id);
+    if (!from || stationGunBroken(db, rig.shipId, id)) continue;
+    const items = itemsIn(db, from),
+      has = Math.min(most - all, countOf(items, itemId)),
+      n =
+        has &&
+        (loadRounds(ctx, rig, mountId, boxes.get(mountId)!, () => has)[
+          itemId
+        ] ??
+          0);
+    if (!n) continue;
+    for (const { item, left } of takeRounds(items, itemId, n)!) {
+      if (left) db.inventoryItem.id.update({ ...item, quantity: left });
+      else removeItem(ctx, item.id);
+    }
+    drawn.add(mountSlotKey(rig.shipId, id));
+    all += n;
+  }
+  return all;
+}
 /** Fill a weapon from the goods aboard, up to a number of rounds. */
 function refill(
   ctx: Context,

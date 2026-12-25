@@ -8,7 +8,7 @@ import type {
   ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import type { ShipComponentDefinition } from "@sidereal/content/ship-components";
-import { evaBodyBlocked, prefabHull, type EvaShipModel } from "./eva";
+import { evaBodyBlocked, type EvaShipModel } from "./eva";
 import { planToShip, plansBeside } from "./prefab-cargo-sockets";
 import { prefabShipObjects } from "./prefab-deck-objects";
 import { ammoStore, ammoStoreKey, type AmmoStore } from "./ship-ammo-store";
@@ -68,11 +68,11 @@ const FARTHEST_M = 16;
 /** From how far a weapon is loaded outside. Nobody floats over a roof, so a weapon in the middle of
  * one is loaded from the nearest place beside the hull, and a little more to find it. */
 export function outsideReachM(
-  doc: ShipPrefabDocumentV1,
+  hull: EvaShipModel["hull"],
   weapon: Pick<AmmoSocket, "minM" | "maxM">,
 ) {
   const { minM, maxM } = weapon,
-    model = { hull: prefabHull(doc), entries: [] } as unknown as EvaShipModel,
+    model = { hull, entries: [] } as unknown as EvaShipModel,
     shut: ReadonlySet<string> = new Set();
   let best = FARTHEST_M;
   // Ring by ring, until the next one is farther than the best place so far.

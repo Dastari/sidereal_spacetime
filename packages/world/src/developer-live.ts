@@ -122,6 +122,7 @@ import {
   stationKnownTo,
   writeStation,
 } from "./station-plan-host";
+import { dropStationGunStores } from "./station-gun-stores";
 import { applyShipJumpDriveConfig } from "./jump-drive";
 import { isShipLockedInTransit, relocateShip } from "./transit-gate";
 import { stationStructureFor } from "./station-plans";
@@ -1021,6 +1022,7 @@ function removeStation(w: Work, id: string): Effect {
   w.lines.push(`${host.name} goes away. Undo brings it back`);
   w.basis.push(id, String(host.revision));
   takeRows(w.ctx, w.operationId, rows);
+  dropStationGunStores(w.ctx, id);
   return { did: "gone", kind: "station", id };
 }
 function bringStationBack(w: Work, id: string, operationId: string): Effect {
