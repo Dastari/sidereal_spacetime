@@ -110,7 +110,10 @@ export function pirateNotice(
     case "beaten":
       return {
         title: "The pirate has given up",
-        lines: ["You can search its wreck for 30 minutes."],
+        lines: [
+          "Guns or armour lie in its wreck, and whole ship parts.",
+          `They are yours for 30 minutes. ${place[0]}`,
+        ],
       };
   }
 }

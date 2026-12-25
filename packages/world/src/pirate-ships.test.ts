@@ -8,6 +8,7 @@ import { addGridCrate } from "./grid-storage-test-fixture";
 import { pilotedShip } from "./pilot-test-support";
 import { PIRATE_BASES, PIRATES, stockAt } from "./pirate-ships";
 import { isHelmBroken } from "./helm-damage";
+import { runningQuest } from "./rules/definitions";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
@@ -92,6 +93,23 @@ const near = (v: Visit, m = 380) => {
   });
 };
 
+/** The player has just hit this ship. */
+const hitBy = (v: Visit, shipId: string) =>
+  v.operator((ctx) => {
+    const row = ctx.db.shipDefense.shipId.find(shipId);
+    const next = {
+      ...(row ?? {
+        ...{ shipId, pilotId: "", connection: "", heading: 0 },
+        ...{ dueMicros: 0xffffffffffffffffn, updatedMicros: 0n },
+        ...{ status: "Manual", lastDamage: 0, shotsLeft: -1 },
+      }),
+      attacker: v.shipId,
+      untilMicros: ctx.timestamp.microsSinceUnixEpoch + 5_000_000n,
+    };
+    if (row) ctx.db.shipDefense.shipId.update(next);
+    else ctx.db.shipDefense.insert(next);
+  });
+
 test("pirates are off until an operator turns them on, and never at home", () => {
   for (const { systemId } of PIRATE_BASES)
     expect(systemId).not.toBe(HOME_SYSTEM);
@@ -154,8 +172,27 @@ test("it warns a ship with cargo, fights by the rules of guns, flees damaged, an
   v.until(() => Math.hypot(v.at().vx, v.at().vy) > 40, 600);
   expect(fired().map((r) => r.sequence)).toEqual(shots);
 
+  // Somebody on Tumbe pays for this, once it has given up and not before.
+  const quest = () =>
+    v.db.characterQuest.id.find(`toll-at-the-rocks|${v.characterId}`)!;
+  v.operator((ctx) => {
+    const questId = "toll-at-the-rocks",
+      { characterId } = v;
+    ctx.db.characterQuest.insert({
+      ...{ id: `${questId}|${characterId}`, questId, characterId },
+      ...{ ref: runningQuest(ctx, questId)!.ref, open: true, waits: "deed" },
+      ...{ step: 0, have: 0, startedMs: 0, finished: 0, finishedMs: 0 },
+      ...{ endsMicros: 0n, failed: "" },
+    });
+  });
+  hitBy(v, warned.shipId);
+  expect(quest().waits).toBe("deed");
   for (const mount of ["block", "block-b", "small"]) v.breakPart(mount);
   v.until(() => v.pirate()!.stage === "beaten", 200);
+  expect(quest().waits).toBe("report");
+  expect(v.db.characterProgress.characterId.find(v.characterId)).toMatchObject({
+    gainDeed: "Pirate beaten",
+  });
   expect(v.news()!.stage).toBe("beaten");
   const pile = [...v.db.salvageContainer.by_system.filter(ACUBENS.id)].find(
     ({ sourceId, kind }) =>
@@ -206,20 +243,7 @@ test("a ship without cargo is left alone, and alone the pirate goes home whole",
   v.until(() => v.pirate()!.stage === "patrol", 20);
 
   // Who shoots first is fought without a warning.
-  v.operator((ctx) => {
-    const row = ctx.db.shipDefense.shipId.find(shipId);
-    const next = {
-      ...(row ?? {
-        ...{ shipId, pilotId: "", connection: "", heading: 0 },
-        ...{ dueMicros: 0xffffffffffffffffn, updatedMicros: 0n },
-        ...{ status: "Manual", lastDamage: 0, shotsLeft: -1 },
-      }),
-      attacker: v.shipId,
-      untilMicros: ctx.timestamp.microsSinceUnixEpoch + 5_000_000n,
-    };
-    if (row) ctx.db.shipDefense.shipId.update(next);
-    else ctx.db.shipDefense.insert(next);
-  });
+  hitBy(v, shipId);
   v.until(() => v.pirate()!.stage === "attack", 20);
   v.until(() => v.pirate()!.stage === "patrol", 200);
 
