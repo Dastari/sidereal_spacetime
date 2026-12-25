@@ -42,6 +42,7 @@ import {
   newShipProblem,
   newShipSteps,
 } from "@sidereal/sim/ship-new";
+import { nameAfterLook } from "@sidereal/sim/ship-look";
 import {
   fitBerth,
   shipBerths,
@@ -212,7 +213,8 @@ export function startNewShip(
     firstEnd = now + BigInt(steps[0]!.durationMicros),
     waits = missing.length > 0,
     newShip: NewShip = {
-      ...{ startId, name: "New ship", catalog: pin, commands },
+      ...{ startId, name: nameAfterLook(start, ship, "New ship") },
+      ...{ catalog: pin, commands },
     };
   db.shipBuildQueue.insert({
     ...{ shipId, characterId: actor.id, stationId, operationId },

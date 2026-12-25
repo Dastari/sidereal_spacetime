@@ -146,8 +146,9 @@ export const newShipOrder = (
   needs: { ...shipMaterials(ship, catalog).built },
 });
 
+/** A new hull gets its colours, its name and its cockpit at once. */
 const isHullWork = (c: VesselCommand) =>
-  c.do === "hull-add" || c.do === "hull-remove";
+  c.do === "hull-add" || c.do === "hull-remove" || c.do === "look";
 /** Tiles that the drones set in one go. */
 const SECTION_TILES = 24;
 

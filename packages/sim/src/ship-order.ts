@@ -17,8 +17,15 @@ import {
   type VesselPiece,
   type VesselProfile,
 } from "./vessel-edit";
+import {
+  LETTERING_PAINT,
+  lookChanges,
+  shipLookOf,
+  type LookChange,
+} from "./ship-look";
 
 type Bill = Record<string, number>;
+const PAINT = "hull-paint";
 
 /** What a shipyard does to turn one design into another (#985). Pure: the window shows what the
  * server will do. */
@@ -31,6 +38,8 @@ export interface ShipOrder {
   /** Pieces that got another ID on the way, such as one taken out and put in again. They are the
    * same thing, with all that is in it. */
   renamed: { from: string; to: string }[];
+  /** What is new about its look (#1493). */
+  look?: LookChange[];
   /** Material of walls, floors, furniture and paint that is needed on top, and that is left over. */
   needs: Bill;
   left: Bill;
@@ -89,6 +98,14 @@ export function shipOrder(
   for (const [id, n] of Object.entries(change))
     if (n > 0) order.needs[id] = n;
     else order.left[id] = -n;
+  const look = lookChanges(shipLookOf(before), shipLookOf(after));
+  if (look.length) order.look = look;
+  // The old paint does not come off again, and lettering is painted along with new colours.
+  if (look.includes("colours")) {
+    order.needs[PAINT] = shipMaterials(after, catalog).built[PAINT] ?? 0;
+    delete order.left[PAINT];
+  } else if (look.includes("lettering"))
+    addBill(order.needs, { [PAINT]: LETTERING_PAINT });
   return order;
 }
 
@@ -231,6 +248,20 @@ export function orderCommands(
   after: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
   profile: VesselProfile = PLAYER_PROFILE,
+): VesselCommand[] {
+  const look = shipLookOf(after),
+    build = buildCommands(before, after, catalog, profile);
+  // Last, because the cockpit has to fit the finished bow and new tiles are painted along.
+  return lookChanges(shipLookOf(before), look).length
+    ? [...build, { do: "look", look }]
+    : build;
+}
+
+function buildCommands(
+  before: ShipPrefabDocumentV1,
+  after: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  profile: VesselProfile,
 ): VesselCommand[] {
   // Hull tile additions run before new exterior pieces and rooms; removals run after (#940).
   const hullOf = (doc: ShipPrefabDocumentV1) =>

@@ -6,6 +6,7 @@ import type {
   ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import type { DraftChange, DraftDetail } from "./developer-draft";
+import { lookChanges, lookLabel, shipLookOf } from "./ship-look";
 import {
   vesselPieceName,
   vesselPieces,
@@ -50,6 +51,8 @@ export function vesselStepWords(
           ? `Added ${G.shapeTiles[c.shape].label} hull tile`
           : "Added hull tile";
       if (c.do === "hull-remove") return "Removed hull tile";
+      if (c.do === "look")
+        return lookLabel(lookChanges(shipLookOf(before), c.look));
       if (c.do === "room-stamp")
         return `Added ${shipRoomStamp(c.stamp)?.name ?? "room"}`;
       if (c.do === "room-move") {

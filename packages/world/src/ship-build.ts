@@ -45,6 +45,7 @@ import {
 } from "@sidereal/sim/prefab-construction";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { newBuildProblem } from "@sidereal/sim/ship-build-check";
+import { nameAfterLook, namedShip } from "@sidereal/sim/ship-look";
 import {
   shipLeftovers,
   type ShipContents,
@@ -246,7 +247,7 @@ export function shipInBerth(
     ship,
     instance,
     deck: decks[0]!,
-    design: readShipPrefab(document.prefab.document),
+    design: namedShip(readShipPrefab(document.prefab.document), ship.name),
     catalogPin: document.prefab.catalog,
     /** With the parts that only the ship builder knows: `rebuild` decides whether the ship needs it. */
     catalog: shipBuildCatalogFor(document.prefab.catalog),
@@ -307,6 +308,7 @@ export function readOrder(
         return fail("This order cannot be read");
       case "hull-add":
       case "hull-remove":
+      case "look":
         return c;
       default:
         return { ...c, id: known(c.id) };
@@ -646,7 +648,7 @@ export function rebuild(
     actor,
     {
       prefabId: after.id,
-      name: ship.name,
+      name: nameAfterLook(design, after, ship.name),
       pose: {
         kind: "at",
         systemId: motion.systemId,

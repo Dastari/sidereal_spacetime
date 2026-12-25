@@ -29,6 +29,7 @@ import { shipRoomStamp } from "@sidereal/content/ship-room-stamps";
 import {
   fixtureDesignTexels,
   placeMount,
+  prefabBounds,
   prefabOrigin,
   volumeGeometry,
   type PrefabComponentCatalog,
@@ -46,6 +47,7 @@ import {
   stepHaulItems,
   uniformDroneFleet,
 } from "./drone-rules";
+import { lookLabel } from "./ship-look";
 import { shipOrder, type ShipOrder } from "./ship-order";
 import {
   editVessel,
@@ -526,6 +528,7 @@ export function buildQueueSteps(
             ? "replace"
             : "install";
     const label = (() => {
+      if (first.do === "look") return lookLabel(stepOrd.look ?? []);
       if (first.do === "hull-add")
         return stepCommands.length > 1
           ? `${stepCommands.length} hull tiles`
@@ -570,6 +573,13 @@ export function buildQueueSteps(
     const units = stepHaulItems(materialBill, stepOrd, freed, catalog);
 
     const hullTarget: readonly [number, number] | undefined = (() => {
+      if (first.do === "look") {
+        // They paint around the whole ship.
+        const [x0, y0, x1, y1] = prefabBounds(
+          nextDoc.volumes.map(volumeGeometry),
+        );
+        return [(x0 + x1) / 2, (y0 + y1) / 2];
+      }
       if (first.do === "hull-add") {
         const [tw, th] = placedTileSize({
           shape: first.shape ?? "square",

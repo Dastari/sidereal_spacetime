@@ -80,6 +80,13 @@ import {
   gunArcBlocker,
 } from "./ship-build-check";
 import { STATION_DOCKING } from "./station-docking";
+import {
+  lookProblem,
+  readLook,
+  shipLookOf,
+  withLook,
+  type ShipLook,
+} from "./ship-look";
 import { bendAt } from "./structure/outline";
 import { outsidePlan, vesselPlan } from "./vessel-plan";
 
@@ -148,6 +155,8 @@ export type VesselCommand =
       rot?: QuarterTurn;
       reflected?: boolean;
     }
+  /** Colours, lettering and cockpit, all of it (#1493). */
+  | { do: "look"; look: ShipLook }
   /** Remove one exterior hull tile (square, slope, or arc) outside rooms (#940). */
   | { do: "hull-remove"; cell: [number, number] }
   /** Stamp a predefined room onto free deck-0 hull tiles (#940). */
@@ -1008,6 +1017,8 @@ const storedMount = (v: unknown): NonNullable<StoredPiece["mount"]> => {
   };
 };
 
+const LOOK_NOT_VALID =
+  "A name has at most 16 letters and digits, a number at most 10";
 function readCommand(value: unknown): VesselCommand {
   const kind = (value as { do?: unknown } | null)?.do;
   switch (kind) {
@@ -1166,6 +1177,11 @@ function readCommand(value: unknown): VesselCommand {
           : {}),
         ...(o.logic ? { logic: o.logic as PrefabLogic } : {}),
       };
+    }
+    case "look": {
+      const look = readLook(fields(value, ["do", "look"]).look);
+      if (!look) throw new Refused("command", LOOK_NOT_VALID);
+      return { do: "look", look };
     }
     default:
       throw new Refused("command", "There is no such command");
@@ -1429,6 +1445,13 @@ function otherBunk(w: Working, id: string): string {
 function apply(w: Working, c: VesselCommand) {
   const undo = (command: VesselCommand) => w.undo.unshift(command);
   switch (c.do) {
+    case "look": {
+      const why = lookProblem(w.doc, c.look, w.catalog);
+      if (why) throw new Refused("look", why);
+      undo({ do: "look", look: shipLookOf(w.doc) });
+      w.doc = withLook(w.doc, c.look);
+      return;
+    }
     case "place":
     case "restore": {
       let piece: Wanted = c.do === "place" ? c : c.piece;

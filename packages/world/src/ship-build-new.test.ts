@@ -209,6 +209,8 @@ it("stands at a free berth when it is done, waits when there is none, and is cha
   });
   world.stepWorldTicks(120);
   expect(db().stationBerthClaim.shipId.find(shipId).doorOpened).toBe(true);
+  // Without a name of its own nothing stands on the hull.
+  expect(db().ship.id.find(shipId).name).toBe("New ship");
   const { doc } = shipPrefabBinding(db(), shipId)!;
   expect(doc.rooms.map((r) => r.type).sort()).toEqual([
     ...["airlock", "bridge", "corridor"],
@@ -233,4 +235,45 @@ it("stands at a free berth when it is done, waits when there is none, and is cha
     }),
   );
   expect(db().shipBuildQueue.shipId.find(shipId).status).toBe("active");
+  expect(() =>
+    run((ctx) =>
+      worldModule.cancelShipBuildQueue(ctx, { shipId, operationId: "no" }),
+    ),
+  ).not.toThrow();
+});
+
+it("paints a ship for paint, calls it by the name on its hull, and shows others its colours", () => {
+  const { shipId, revision } = counter().ships.find((s) => s.shipId !== first)!,
+    look = {
+      ...{ theme: "riftjack", cockpit: "dome", name: "LITTLE ROCK" },
+      ...{ number: "7", emblem: "leaf" },
+    },
+    paint = () => mine()["hull-paint"] ?? 0;
+  bring({ "hull-paint": 20 });
+  const had = paint();
+  run((ctx) =>
+    worldModule.startShipBuildQueue(ctx, {
+      ...{ shipId, expectedInstanceRevision: BigInt(revision) },
+      commandsJson: JSON.stringify([{ do: "look", look }]),
+      operationId: "paint",
+    }),
+  );
+  expect(had - paint()).toBeGreaterThan(5);
+  expect(db().ship.id.find(shipId).name).toBe("New ship");
+  const queue = db().shipBuildQueue.shipId.find(shipId);
+  world.advanceMicros(queue.stepFinishesMicros - now());
+  operator((ctx) =>
+    worldModule.wakeShipBuildQueue(ctx, {
+      wake: ctx.db.shipBuildWake.shipId.find(shipId),
+    }),
+  );
+  expect(db().shipBuildQueue.shipId.find(shipId)).toBeNull();
+  expect(db().ship.id.find(shipId).name).toBe("LITTLE ROCK");
+  expect(shipPrefabBinding(db(), shipId)!.doc).toMatchObject({
+    ...{ theme: "riftjack", cockpit: "dome" },
+    markings: { name: "LITTLE ROCK", number: "7", emblem: "leaf", own: true },
+  });
+  const seen = db().shipExterior.shipId.find(shipId).publishedExteriorAssetId;
+  expect(seen).toMatch(/cockpit=dome.*letters=11.*theme=riftjack/);
+  expect(seen).not.toMatch(/LITTLE/);
 });

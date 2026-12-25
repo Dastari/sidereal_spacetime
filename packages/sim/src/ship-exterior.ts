@@ -8,9 +8,13 @@ import {
   G,
   type ShapeTilePlacement,
 } from "@sidereal/content/construction-grammar";
-import type {
-  ShipPrefabDocumentV1,
-  ShipThemeId,
+import {
+  COCKPIT_STYLES,
+  EMBLEM_IDS,
+  type CockpitStyle,
+  type EmblemId,
+  type ShipPrefabDocumentV1,
+  type ShipThemeId,
 } from "@sidereal/content/ship-prefab";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { DressedShip } from "./ship-dresser";
@@ -38,6 +42,17 @@ const ROOF_TILE_KEY =
 const ROOF_TILE = /^(fixed|turret)\.([a-z]+)\.([0-9])\.(.*)$/;
 /** No roof window and no name of the plan on it. */
 const BARE = "bare";
+/** A name of its own is told only to those who may read it, so the outside says how long it is. */
+const LETTERS = "letters";
+/** Colours, cockpit and what is painted on the hull, where it is not that of the design (#1493). */
+const LOOK: Record<string, (value: string) => boolean> = {
+  theme: (v) => v in SHIP_THEMES,
+  cockpit: (v) => COCKPIT_STYLES.includes(v as CockpitStyle),
+  emblem: (v) => EMBLEM_IDS.includes(v as EmblemId),
+  [LETTERS]: (v) => /^(?:\d|1[0-6])$/.test(v),
+  number: (v) => /^[A-Z0-9_./-]{0,10}$/.test(v),
+  [BARE]: (v) => v === "1",
+};
 const MAX_EXTERIOR_SWAPS = 256;
 
 export function prefabExteriorAssetId(prefabId: string): string {
@@ -88,10 +103,8 @@ function parseExteriorSwaps(raw: string): Record<string, string> | undefined {
       const tokens = comp.split(".").filter(Boolean);
       if (!tokens.length || !tokens.every((t) => HULL_DELTA_TOKEN.test(t)))
         return undefined;
-    } else if (slot === "theme") {
-      if (!(comp in SHIP_THEMES)) return undefined;
-    } else if (slot === BARE) {
-      if (comp !== "1") return undefined;
+    } else if (Object.hasOwn(LOOK, slot)) {
+      if (!LOOK[slot]!(comp)) return undefined;
     } else if (slot.startsWith("#")) {
       if (
         !ROOF_TILE_KEY.test(slot) ||
@@ -208,11 +221,20 @@ export function prefabExteriorAssetIdForDocument(
       );
   }
   swaps.push(...roof);
-  if (
-    (base.skylights.length && !actual.skylights.length) ||
-    (base.markings.name && !actual.markings.name)
-  )
-    swaps.push([BARE, "1"]);
+  const wears = actual.markings,
+    bare =
+      !actual.skylights.length &&
+      (base.skylights.length > 0 || (!!base.markings.name && !wears.name)),
+    planned = bare ? { name: "", number: "" } : base.markings;
+  if (bare) swaps.push([BARE, "1"]);
+  if (wears.own || (planned.name && !wears.name))
+    swaps.push([LETTERS, `${wears.name.length}`]);
+  if (wears.number !== planned.number)
+    swaps.push(["number", wears.number.replaceAll(" ", "_")]);
+  if (wears.emblem !== base.markings.emblem)
+    swaps.push(["emblem", wears.emblem]);
+  if (actual.cockpit && actual.cockpit !== base.cockpit)
+    swaps.push(["cockpit", actual.cockpit]);
   // Deck-0 hull tile additions and removals (#940).
   const baseHull = base.volumes.find((v) => v.kind === "hull" && v.deck === 0);
   const actualHull = actual.volumes.find(
@@ -330,12 +352,24 @@ export function applyExteriorSwaps(
     swaps.theme && swaps.theme in SHIP_THEMES
       ? (swaps.theme as ShipThemeId)
       : base.theme;
+  const letters = swaps[LETTERS],
+    bare = !!swaps[BARE],
+    emblem = (swaps.emblem as EmblemId | undefined) ?? base.markings.emblem,
+    number =
+      swaps.number?.replaceAll("_", " ") ?? (bare ? "" : base.markings.number),
+    name = bare ? "" : base.markings.name;
   return {
     ...{ ...base, theme, volumes, mounts },
     ...(base.mountTiles || mountTiles.length ? { mountTiles } : {}),
-    ...(swaps[BARE]
-      ? { skylights: [], markings: { ...base.markings, name: "", number: "" } }
-      : {}),
+    ...(bare ? { skylights: [] } : {}),
+    markings: {
+      ...{ ...base.markings, name, number, emblem },
+      // Boards of the right size, empty until the name is known.
+      ...(letters === undefined
+        ? {}
+        : { name: " ".repeat(Number(letters)), own: true as const }),
+    },
+    ...(swaps.cockpit ? { cockpit: swaps.cockpit as CockpitStyle } : {}),
   };
 }
 

@@ -26,9 +26,10 @@ export const isNameMark = (mesh: Mesh) => mesh.metadata?.nameMark === true;
 /** The name to paint instead of the design's, if the ship has one of its own. */
 export function ownName(
   displayName: string | undefined,
-  design: { id: string; name: string },
+  design: { id: string; name: string; markings?: { own?: true } },
 ): string | undefined {
   const name = displayName?.trim();
+  if (design.markings?.own) return name || undefined;
   return name && name !== design.name && name !== shipName(design)
     ? name
     : undefined;
