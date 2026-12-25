@@ -32,7 +32,12 @@ const row = (questId: string, more = {}) => ({
   ...more,
 });
 let rows: ReturnType<typeof row>[],
-  work: { npcId: string; name: string; ready: boolean }[] = [],
+  work: {
+    npcId: string;
+    name: string;
+    ready: boolean;
+    order?: boolean;
+  }[] = [],
   kept: Record<string, string>,
   spot: typeof here | undefined;
 const abandonQuest = vi.fn(async () => {}),
@@ -173,6 +178,14 @@ it("leads somebody new without a quest to the nearest person with work, and on w
   expect(next()[0]![0]).toBe("work:keystone.freight");
   spot = here;
   expect(next()[0]![0]).toBe("work:keystone.arrivals-baggage");
+  // Goods for a shop are on the map, and no first errand.
+  const people = work;
+  work = [
+    { npcId: "keystone.general", name: "Ore", ready: false, order: true },
+  ];
+  expect(next()).toEqual([]);
+  expect(quests.pins()).toMatchObject([{ work: true }]);
+  work = people;
   // With a quest, or no longer new: nothing but the quests.
   rows = [row("a")];
   expect(next().map(([id]) => id)).toEqual(["a"]);

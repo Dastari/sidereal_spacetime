@@ -27,6 +27,7 @@ import { SHOP_REFUSAL_TEXT } from "@sidereal/sim/station-shops";
 import { activeCharacterFor } from "./active-character";
 import { isDead } from "./combat-damage";
 import { factionDeals } from "./faction-relations";
+import { openWork } from "./open-work";
 import { payPatrol } from "./progression";
 import { shipMotionOf } from "./ship-motion";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
@@ -112,11 +113,9 @@ export function takeJobFor(
   const rows = [...ctx.db.characterJob.by_character.filter(actor.id)];
   if (rows.some((r) => jobOpen(r.state)))
     fail("Finish the job you have, or give it up first");
-  const openQuests = [
-    ...(ctx.db.characterQuest?.by_character.filter(actor.id) ?? []),
-  ].filter((q) => q.open).length;
-  if (openQuests >= RULE_LIMITS.quests)
-    fail(`You have ${openQuests} quests. Finish one, or give one up first`);
+  const open = openWork(ctx, actor.id);
+  if (open >= RULE_LIMITS.quests)
+    fail(`You have ${open} quests. Finish one, or give one up first`);
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const old = rows.find((r) => r.jobId === job.id);
   const ready = old ? jobReadyMicros(job, old.takenMicros) : 0n;

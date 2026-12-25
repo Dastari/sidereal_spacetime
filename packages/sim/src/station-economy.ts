@@ -304,6 +304,13 @@ export function purseAfterSale({ credits }: PurseRow, spent: bigint): bigint {
       ? PURSE_MOST
       : credits + share;
 }
+/** As much of this money as the purse still holds. */
+export const purseRoom = (credits: bigint, more: bigint): bigint =>
+  credits >= PURSE_MOST
+    ? 0n
+    : more < PURSE_MOST - credits
+      ? more
+      : PURSE_MOST - credits;
 /** Whether a shop still takes one more of something it has a shelf for. */
 export const takesMore = (quantity: number, full: number) =>
   quantity < full * SHOP_STOCK.most;

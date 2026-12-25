@@ -14,6 +14,7 @@ import {
 } from "@sidereal/content/currencies";
 import { EXPERIENCE } from "@sidereal/content/progression";
 import { stationJob } from "@sidereal/content/station-jobs";
+import { ORDER_QUEST } from "@sidereal/content/station-orders";
 import {
   broughtStep,
   canTakeQuest,
@@ -56,8 +57,10 @@ import {
   legacyInventorySnapshot,
   synchronizeLegacyInventory,
 } from "../scoped-inventory-authority";
+import { openWork } from "../open-work";
 import { deliver } from "../station-shops";
 import { stationKnownTo } from "../station-plan-host";
+import { dropStationOrder, orderQuests } from "../station-orders";
 import { stationPlaceOf } from "../station-visit";
 import { changeMoney, moneyOf } from "../wallet";
 import { firstQuests, pinned, questOfJob, runningQuest } from "./definitions";
@@ -188,9 +191,7 @@ export function startQuest(
     state = questStateOf(ctx, characterId, stationId, questId, facts);
   if (!canTakeQuest(state)) fail("You cannot take this now");
   requireNoCase(ctx.db, characterId, stationId);
-  const open =
-    openRows(ctx, characterId).length +
-    jobRows(ctx, characterId).filter((r) => jobOpen(r.state)).length;
+  const open = openWork(ctx, characterId);
   if (open >= RULE_LIMITS.quests)
     fail(`You have ${open} quests. Finish one, or give one up first`);
   const { rule } = one;
@@ -705,8 +706,10 @@ export function finishQuest(
 /** From anywhere. What was done for it is lost, and it can be taken again. */
 export function abandonQuest(ctx: Context, { questId }: { questId: string }) {
   const own =
-      activeCharacterFor(ctx.db, ctx.sender) ?? fail("No active character"),
-    row = ctx.db.characterQuest.id.find(keyOf(questId, own.id));
+    activeCharacterFor(ctx.db, ctx.sender) ?? fail("No active character");
+  if (questId.startsWith(ORDER_QUEST))
+    return dropStationOrder(ctx, own.id, questId.slice(ORDER_QUEST.length));
+  const row = ctx.db.characterQuest.id.find(keyOf(questId, own.id));
   if (row?.open || row?.failed) {
     ctx.db.characterQuest.id.update({
       ...row,
@@ -907,5 +910,6 @@ export function ownQuests(ctx: ReadContext) {
           ]
         : [];
     }),
+    ...orderQuests(ctx),
   ];
 }
