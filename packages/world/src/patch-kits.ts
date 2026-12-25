@@ -19,11 +19,11 @@ import { readStationDeckId } from "@sidereal/sim/station-structure";
 import type world from "./index";
 import { isTestCopy } from "./armoury";
 import { canAccessShipCargo } from "./cargo-containers";
-import { crateInStationBeam } from "./cargo-in-beam";
 import {
   markCharacterFlightDirty,
   markShipFlightDirty,
 } from "./construction-flight-dirty";
+import { goodsNotOnGrid, gridStorageOf } from "./grid-storage";
 import { recordLifecycleEvent } from "./lifecycle";
 import { spendItemUnit } from "./medkit-use";
 import {
@@ -215,20 +215,10 @@ function accessibleCrates(
   } else {
     const shipId = args.shipId ?? args.actor.shipId;
     if (shipId && canUseShipResources(ctx, args, shipId, now)) {
-      if (ctx.db.shipCargoContainer?.by_ship) {
-        for (const row of ctx.db.shipCargoContainer.by_ship.filter(shipId)) {
-          if (!ctx.db.stationCargo || !crateInStationBeam(ctx.db, row.id))
-            candidates.set(row.id, "");
-        }
-      }
-      if (ctx.db.instanceInventoryBinding?.by_instance) {
-        for (const row of ctx.db.instanceInventoryBinding.by_instance.filter(
-          shipId,
-        )) {
-          if (!candidates.has(row.containerId))
-            candidates.set(row.containerId, "");
-        }
-      }
+      // What the bag lacks comes from the cargo grid, not out of lockers (#1241).
+      if (ctx.db.shipCargoContainer?.by_ship)
+        for (const { container } of gridStorageOf(ctx.db, shipId))
+          candidates.set(container.id, "");
       if (ctx.db.factoryLine?.by_instance && ctx.db.factoryStore?.by_line) {
         for (const line of ctx.db.factoryLine.by_instance.filter(shipId)) {
           for (const store of ctx.db.factoryStore.by_line.filter(line.id)) {
@@ -347,10 +337,16 @@ export function consumePatchKits(
 
   const totalAvailable = bagTotal + stockTotal + crateTotal;
   if (totalAvailable < count) {
+    const shipId = args.shipId ?? actor.shipId;
+    const elsewhere =
+      ctx.db.shipCargoContainer?.by_ship &&
+      !(args.deckId && readStationDeckId(args.deckId)) &&
+      shipId &&
+      canUseShipResources(ctx, args, shipId, now) &&
+      goodsNotOnGrid(ctx.db, shipId, (id) => id === PATCH_KIT_DEFINITION_ID);
     throw new SenderError(
-      count === 1
-        ? `Need 1 patch kit to repair (have ${totalAvailable})`
-        : `Need ${count} patch kits to repair (have ${totalAvailable})`,
+      `Need ${count} patch ${count === 1 ? "kit" : "kits"} to repair (have ${totalAvailable})` +
+        (elsewhere ? `. ${elsewhere}` : ""),
     );
   }
 

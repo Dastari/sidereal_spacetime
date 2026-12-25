@@ -13,6 +13,7 @@ import { saveCharacter } from "./character-place";
 import { applyShotDamage } from "./combat-damage";
 import { resolveShotImpact } from "./combat-impact";
 import { damageFactoryMachineByShot, settleLine } from "./factory-lines";
+import { addGridCrate, gridCorner } from "./grid-storage-test-fixture";
 import { consumePatchKits, PATCH_KIT_DEFINITION_ID } from "./patch-kits";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
 import { wakeShipPower } from "./ship-rest";
@@ -205,10 +206,9 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
         id: crateId,
         shipId,
         deckId: loc.deckId,
-        sizeClass: "sm",
+        sizeClass: "cargo-crate-small",
         label: "Parts Locker",
-        x: actor.localX,
-        y: actor.localY,
+        ...gridCorner(harness.db, shipId),
         baseZM: 0,
         quarterTurns: 0,
         revision: 1n,
@@ -668,9 +668,31 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
       worldCtx.stepShipPowerTicks(40);
       expect(readRun().broken).toContain("smelter");
 
-      // Load 1 patch kit -> drone launches, welds the smelter, consumes the kit, and restores it!
-      seedBay(1);
+      // A kit in a crate beside the cargo grid stays where it is (#1241).
+      const crate = addGridCrate(harness.db, shipId, "kit-crate", -100);
+      harness.db.inventoryItem.insert({
+        id: "stored-kit",
+        characterId: "",
+        definitionId: PATCH_KIT_DEFINITION_ID,
+        containerId: crate,
+        equipmentSlot: "",
+        x: 0,
+        y: 0,
+        rotated: false,
+        quantity: 1,
+      });
+      worldCtx.stepShipPowerTicks(40);
+      expect(readRun().broken).toContain("smelter");
+      expect(harness.db.inventoryItem.id.find("stored-kit")).not.toBeNull();
+
+      // On the grid the bay fetches it: the drone launches, welds the smelter and uses the kit.
+      harness.db.shipCargoContainer.id.update({
+        ...harness.db.shipCargoContainer.id.find(crate)!,
+        ...gridCorner(harness.db, shipId),
+      });
+      wakeShipPower(harness.db, shipId);
       worldCtx.stepShipPowerTicks(300);
+      expect(harness.db.inventoryItem.id.find("stored-kit")).toBeNull();
       const after = readRun();
       const bayAfter = JSON.parse(
         harness.db.shipRepairBay.deviceId.find(repairBayDeviceId)!.stateJson,

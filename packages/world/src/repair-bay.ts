@@ -23,6 +23,7 @@ import {
 } from "./ship-operator";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
+import { bayWantsFromGrid, takeFromGrid } from "./repair-bay-supply";
 import { wakeShipPower } from "./ship-rest";
 import { NORMAL_VECTOR } from "@sidereal/content/construction-grammar";
 import {
@@ -918,9 +919,16 @@ export function prepareRepairBays(
     d.demandW = d.idleW;
     if (transit || (input.performance?.[d.id] ?? 1) < 1) continue;
     const record = rows.find(({ row }) => row.mountId === d.id);
-    if (!record) continue;
-    const { row, state } = record;
-    const device = ctx.db.shipPowerDevice.id.find(row.deviceId);
+    if (!record && !dispatchTick) {
+      steady = false;
+      continue;
+    }
+    // A bay nobody has used yet has no row until it takes its first goods.
+    const device = record
+      ? ctx.db.shipPowerDevice.id.find(record.row.deviceId)
+      : [...ctx.db.shipPowerDevice.by_ship.filter(shipId)].find(
+          ({ mountId }) => mountId === d.id,
+        );
     const mount = input.components.find((p) => p.id === d.id);
     const definition = input.catalog.components.find(
       (c) => c.id === mount?.componentId,
@@ -934,11 +942,47 @@ export function prepareRepairBays(
       !device.definition.endsWith("/" + d.definition)
     )
       continue;
+    const state = record?.state ?? emptyState();
+    let row: Row = record?.row ?? {
+      deviceId: device.id,
+      shipId,
+      mountId: d.id,
+      enabled: true,
+      revision: 0n,
+      stateJson: "",
+    };
     const bay = (state.bay ??= installRepairBay(definition, [
       ...mount.position,
     ]));
     bay.origin = [...mount.position];
     const { bench, stock } = state;
+    if (
+      row.enabled &&
+      !bench.job &&
+      !(stock["patch-kit"] && bay.drones.length)
+    ) {
+      // Goods come from the cargo grid only while something waits for repair (#1241).
+      if (!dispatchTick) steady = false;
+      const wanted =
+        dispatchTick && bayWantsFromGrid(ctx, shipId, state.stock, bay);
+      if (
+        wanted &&
+        (shared ??= targets(ctx, shipId, input, claimed, dispatchTick)).finish
+          .size
+      ) {
+        takeFromGrid(ctx, shipId, wanted);
+        for (const [id, n] of Object.entries(wanted))
+          stock[id] = (stock[id] ?? 0) + n;
+        row = {
+          ...row,
+          revision: row.revision + 1n,
+          stateJson: JSON.stringify(state),
+        };
+        if (record) ctx.db.shipRepairBay.deviceId.update(row);
+        else ctx.db.shipRepairBay.insert(row);
+        markShipFlightDirty(ctx, shipId);
+      }
+    }
     const build =
       row.enabled &&
       !bench.job &&

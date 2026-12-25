@@ -160,9 +160,13 @@ export function quoteShipOrder(
 /** Authoritative per-source quantities available to build a ship (#986). */
 export interface MaterialSourceBreakdown {
   readonly station: number;
-  readonly hold: number;
+  /** On the cargo grid of the ship. */
   readonly crates: number;
   readonly inventory: number;
+  /** Aboard, but not on the cargo grid, so the drones leave it (#1241). */
+  readonly elsewhere?: number;
+  /** Where that is and what to do about it, in words for the player. */
+  readonly elsewhereAt?: string;
 }
 
 /** The answer as the window reads it; whole numbers that may be long are text. */

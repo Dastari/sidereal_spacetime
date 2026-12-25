@@ -10,6 +10,7 @@ import {
   ownShipVoxelDamage,
   repairShipVoxel,
 } from "./ship-voxel-damage";
+import { gridCorner, WREN_PLAN_JSON } from "./grid-storage-test-fixture";
 import { lifecycleEvents, lifecycleTestTables } from "./lifecycle-test-tables";
 import { hullPiece, pieceShed } from "./scrap";
 import WREN_R2 from "./fixtures/fed-s-wren-r2.prefab.json";
@@ -615,13 +616,18 @@ test("repairShipVoxel takes patch kits once on success, nothing on refusal, and 
       bench: { facility: "fabricator_sm" },
     }),
   });
+  f.db.constructionInstance.insert({
+    id: "ship-a",
+    owner: f.alice,
+    documentJson: WREN_PLAN_JSON,
+    revision: 10n,
+  });
   f.db.shipCargoContainer.insert({
     id: "crate-1",
     shipId: "ship-a",
     deckId: "deck-a-0",
     sizeClass: "cargo-crate-small",
-    x: 0,
-    y: 0,
+    ...gridCorner(f.db, "ship-a"),
     quarterTurns: 0,
     label: "Hold",
     revision: 1n,

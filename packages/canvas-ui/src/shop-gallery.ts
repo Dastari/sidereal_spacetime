@@ -22,6 +22,7 @@ import { createFreightWindow, type FreightView } from "./shop-freight";
 import { createKioskWindow } from "./shop-kiosk";
 import type { ShopJob } from "./shop-jobs";
 import type { ShopActions, ShopView } from "./shop-parts";
+import { notOnGridText } from "@sidereal/sim/grid-storage";
 import { shopIcon } from "./shop-parts";
 import { createShopWindow } from "./shop-window";
 import type { CanvasUI } from "./toolkit";
@@ -53,6 +54,37 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
     definition: inventoryDefinition(id),
     credits: i ? 128 : 288,
   }));
+  // What lies in a docked ship: sold out of the crate on its cargo grid, not out of a locker.
+  let crated = 6;
+  const cargo = (): ShopView["resale"] => [
+    ...(crated
+      ? [
+          {
+            itemId: "crated",
+            definition: inventoryDefinition("pistol"),
+            credits: 96,
+            cargo: {
+              place: "In Small crate on the cargo grid",
+              quantity: crated,
+              most: crated,
+              total: (n: number) => 96 * n,
+            },
+          },
+        ]
+      : []),
+    {
+      itemId: "locked",
+      definition: inventoryDefinition("rifle"),
+      credits: 288,
+      refusal: "Not on the cargo grid",
+      cargo: {
+        place: notOnGridText("Weapon locker", "Armory"),
+        quantity: 1,
+        most: 1,
+        total: () => 288,
+      },
+    },
+  ];
   const view = (): ShopView => ({
     name: shop.name,
     sign: shop.neon.text,
@@ -75,7 +107,7 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
       soldAt: o.soldAt,
       left: stock.get(wareKey(o)) ?? o.full,
     })),
-    resale: resale.slice(sold),
+    resale: [...resale.slice(sold), ...cargo()],
     trade: {
       ship: { name: "Supply ship", when: "in 2 h 10 min", brings: 9 },
       short: shop.faction ? [] : ["Escarp service rifle", "Field pack"],
@@ -122,8 +154,9 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
       };
       ui.invalidate();
     },
-    sell(_id, price) {
-      sold++;
+    sell(_id, price, quantity) {
+      if (quantity) crated -= quantity;
+      else sold++;
       balance += price;
       ui.invalidate();
     },

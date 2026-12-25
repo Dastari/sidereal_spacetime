@@ -239,7 +239,7 @@ export function shipSalvageTips(input: {
               }
             : hold
               ? {}
-              : { refusal: "This ship has no cargo crate" }),
+              : { refusal: "No crate on the cargo grid" }),
       });
     }
     if (droneBays.length) {
@@ -262,7 +262,7 @@ export function shipSalvageTips(input: {
             ? "On its way"
             : "Another collector has it"
           : !hold
-            ? "This ship has no cargo crate"
+            ? "No crate on the cargo grid"
             : enemyNear
               ? "Enemy near"
               : !best.free

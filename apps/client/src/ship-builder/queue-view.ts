@@ -54,13 +54,12 @@ export interface ShipBuildQueueRow {
 
 const EMPTY_SOURCE: MaterialSourceBreakdown = {
   station: 0,
-  hold: 0,
   crates: 0,
   inventory: 0,
 };
 
 const totalOf = (s: MaterialSourceBreakdown) =>
-  s.station + s.hold + s.crates + s.inventory;
+  s.station + s.crates + s.inventory;
 
 const itemName = (definitionId: string) => {
   try {
@@ -74,8 +73,7 @@ const itemName = (definitionId: string) => {
 export function describeSources(s: MaterialSourceBreakdown): string {
   const parts: string[] = [];
   if (s.station > 0) parts.push("station");
-  if (s.hold > 0) parts.push("hold");
-  if (s.crates > 0) parts.push("crates");
+  if (s.crates > 0) parts.push("cargo grid");
   if (s.inventory > 0) parts.push("inventory");
   return parts.length ? parts.join(", ") : "none";
 }
@@ -201,7 +199,10 @@ export function queueConfirmView(
     const src = sourcesOf(id);
     const have = totalOf(src);
     const short = Math.max(0, needed - have);
-    const where = short > 0 ? describeItemWhere(id) : describeSources(src);
+    const where =
+      short > 0
+        ? (src.elsewhereAt ?? describeItemWhere(id))
+        : describeSources(src);
     return {
       label: `${itemName(id)} (${where})`,
       price:
@@ -229,7 +230,7 @@ export function queueConfirmView(
         ? "Queue build and wait for material?"
         : "Start building your ship?",
       subtitle: missing.length
-        ? `${missingReason} Drones will wait and start as soon as the material is in cargo or station storage.`
+        ? `${missingReason} Drones will wait and start as soon as the material is on the cargo grid or in station storage.`
         : "Nothing has changed yet. All material is set aside when the drones start.",
       prices: lines,
       totalLabel: "Build time",

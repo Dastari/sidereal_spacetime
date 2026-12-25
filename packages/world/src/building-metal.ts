@@ -10,13 +10,13 @@ import type { Bill } from "@sidereal/content/industry-core";
 import { BUILD_PRICES, inBox, type Box } from "@sidereal/sim/factory-build";
 import { activeCharacterFor } from "./active-character";
 import { canAccessShipCargo } from "./cargo-containers";
-import { crateInStationBeam } from "./cargo-in-beam";
 import {
   addToCrate,
   beforeCrateChange,
   settleLine,
   takeFromCrate,
 } from "./factory-lines";
+import { gridStorageOf } from "./grid-storage";
 import type { access } from "./inventory";
 import { carriedGoods } from "./pack-goods";
 
@@ -26,19 +26,16 @@ type Access = NonNullable<ReturnType<typeof access>>;
 
 const METALS = new Set(Object.values(BUILD_PRICES).flatMap(Object.keys));
 
-/** The crates of one deck, cargo crates and those of lines, and the metal that lies
- * openly in them. */
+/** The crates of one deck, those on the cargo grid (#1241) and those of lines, and the
+ * metal that lies openly in them. */
 function cratesOn(
   { db }: Pick<ReadContext, "db">,
   shipId: string,
   deckId: string,
 ) {
   const crates: { id: string; lineId: string }[] = [];
-  for (const { id, deckId: deck } of db.shipCargoContainer.by_ship.filter(
-    shipId,
-  ))
-    if (deck === deckId && !crateInStationBeam(db, id))
-      crates.push({ id, lineId: "" });
+  for (const { crate } of gridStorageOf(db, shipId))
+    if (crate.deckId === deckId) crates.push({ id: crate.id, lineId: "" });
   for (const line of db.factoryLine.by_instance.filter(shipId))
     if (line.deckId === deckId)
       for (const { containerId } of db.factoryStore.by_line.filter(line.id))

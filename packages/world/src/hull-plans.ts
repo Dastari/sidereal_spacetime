@@ -45,6 +45,7 @@ import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { activeCharacterFor } from "./active-character";
 import { connectedActor } from "./cargo-containers";
 import { markShipFlightDirty } from "./construction-flight-dirty";
+import { gridStorageOf } from "./grid-storage";
 import type { ownHullPlansProjection } from "./hull-plan-tables";
 import {
   matchStorage,
@@ -267,7 +268,7 @@ function trialContainers(
     seen.add(id);
     out.push({ id, shipId });
   };
-  // Docked ships owned by this actor at this station (hold sockets + crates aboard).
+  // Docked ships owned by this actor at this station (their cargo grids, #1241).
   const dockedShips = [...db.stationBerthClaim.by_station.filter(stationId)]
     .filter(
       (claim) =>
@@ -277,10 +278,8 @@ function trialContainers(
     .map((c) => c.shipId)
     .sort();
   for (const shipId of dockedShips) {
-    for (const b of db.instanceInventoryBinding.by_instance.filter(shipId))
-      push(b.containerId, shipId);
-    for (const crate of db.shipCargoContainer.by_ship.filter(shipId))
-      push(crate.id, shipId);
+    for (const { container } of gridStorageOf(db, shipId))
+      push(container.id, shipId);
   }
   // Personal pockets & equipped bags.
   for (const c of db.inventoryContainer.by_character.filter(actor.id))

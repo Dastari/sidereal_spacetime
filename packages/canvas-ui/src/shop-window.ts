@@ -29,6 +29,7 @@ import { drawButton } from "./kit/display/button";
 import { drawEmptyState, drawSurface } from "./kit/display/card";
 import { controlHeight } from "./kit/display/layout";
 import {
+  clampLines,
   drawSeparator,
   drawText,
   nameLines,
@@ -159,6 +160,9 @@ export function createShopWindow(
   let about: ReturnType<typeof createScrollArea>;
   let board: ReturnType<typeof createScrollArea>;
   let amount: ReturnType<typeof createQuantityPicker>;
+  let sellAmount: ReturnType<typeof createQuantityPicker>;
+  let sellQuantity = 1;
+  let soldId = "";
   let figure: ReturnType<typeof createCrewFigure> | undefined;
   let mode: "buy" | "sell" | "jobs" | "plans" = "buy",
     /** A good asked for by name opens in its own section, so it is in sight. */
@@ -484,7 +488,16 @@ export function createShopWindow(
   function sale(ui: CanvasUI, r: Rect, view: ShopView, item: ShopResale) {
     figure?.release();
     const h = controlHeight(ui, "lg");
-    about.draw({ ...r, h: r.h - h - 14 }, (page) => {
+    const { cargo } = item;
+    const several = !!cargo && cargo.most > 1 && !item.refusal;
+    if (soldId !== item.itemId) {
+      soldId = item.itemId;
+      sellQuantity = cargo?.most ?? 1;
+    }
+    sellQuantity = Math.max(1, Math.min(sellQuantity, cargo?.most ?? 1));
+    const credits = cargo ? cargo.total(sellQuantity) : item.credits;
+    const actionsH = h + 14 + (several ? 150 : 0);
+    about.draw({ ...r, h: Math.max(80, r.h - actionsH) }, (page) => {
       const ref = { id: item.itemId, definitionId: item.definition.id };
       const card = itemCard(ui, item.definition, page.w, {
         icon: drawInventoryIcon,
@@ -494,14 +507,39 @@ export function createShopWindow(
       const at = { x: page.x, y: page.y, w: page.w, h: card.height };
       drawSurface(ui, at, { kind: "raised" });
       card.draw(at);
-      return { h: card.height };
+      if (!cargo) return { h: card.height };
+      const { lines } = clampLines(ui, cargo.place, page.w - 4, 4, 14);
+      lines.forEach((text, n) =>
+        drawText(ui, text, page.x + 2, page.y + card.height + 12 + n * 19, {
+          size: 14,
+          color: item.refusal ? palette.gold : palette.muted,
+        }),
+      );
+      return { h: card.height + 12 + lines.length * 19 };
     });
+    if (several)
+      sellAmount.draw(
+        { x: r.x, y: r.y + r.h - actionsH + 8, w: r.w, h: 0 },
+        {
+          label: "How many",
+          value: sellQuantity,
+          max: cargo.most,
+          change: (n) => {
+            sellQuantity = n;
+            ui.invalidate();
+          },
+        },
+      );
     drawButton(
       ui,
       "shop-sell",
-      item.refusal ?? `Sell for ${creditText(item.credits)}`,
+      item.refusal ??
+        `Sell ${several ? `${sellQuantity} ` : ""}for ${creditText(credits)}`,
       { x: r.x, y: r.y + r.h - h, w: r.w, h },
-      () => actions.sell(item.itemId, item.credits),
+      () =>
+        cargo
+          ? actions.sell(item.itemId, credits, sellQuantity)
+          : actions.sell(item.itemId, item.credits),
       {
         variant: "primary",
         icon: "credits",
@@ -686,7 +724,7 @@ export function createShopWindow(
       if (!list.length)
         return empty(
           "Nothing to sell here",
-          "This shop buys the kind of goods it sells. Bound items and things you were given for free have no price.",
+          "This shop buys the kind of goods it sells: what you carry, and what stands in a container on the cargo grid of your docked ship. Bound items and things you were given for free have no price.",
         );
       if (wide || !opened)
         tiles(
@@ -698,7 +736,8 @@ export function createShopWindow(
             amount: i.credits,
             currency: CREDITS,
             ...rarityNote(i),
-            dim: false,
+            ...(i.cargo ? { note: `× ${i.cargo.quantity}` } : {}),
+            dim: !!i.cargo && !!i.refusal,
             selected: wide && i === item,
             run: () => {
               offered = i.itemId;
@@ -826,6 +865,7 @@ export function createShopWindow(
     about = createScrollArea(ui, "shop-about", { label: "item details" });
     board = createScrollArea(ui, "shop-board", { label: "jobs" });
     amount = createQuantityPicker(ui, "shop-quantity");
+    sellAmount = createQuantityPicker(ui, "shop-sell-quantity");
   }
 
   return {

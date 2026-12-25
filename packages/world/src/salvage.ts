@@ -45,6 +45,7 @@ import {
 } from "@sidereal/content/inventory";
 import { canReadGame } from "./auth";
 import { crateInStationBeam } from "./cargo-in-beam";
+import { gridStorageOf } from "./grid-storage";
 import { canAccessShipCargo } from "./cargo-containers";
 import {
   markCharacterFlightDirty,
@@ -1173,21 +1174,17 @@ function stow(
   return { revision: nextSalvageRevision };
 }
 
-/** The crates of a ship that take loose goods. */
+/** The crates on the cargo grid of a ship that take loose goods (#1241). */
 export function shipHolds(ctx: Pick<Context, "db">, shipId: string) {
-  return [...ctx.db.shipCargoContainer.by_ship.filter(shipId)].flatMap(
-    (crate) => {
-      const spec = cargoContainerSpec(crate.sizeClass),
-        dest = ctx.db.inventoryContainer.id.find(crate.id);
-      return isPlayerCargoSizeClass(crate.sizeClass) &&
-        spec?.freightKind === "dry" &&
-        dest?.kind === "grid" &&
-        !crateInStationBeam(ctx.db, crate.id)
-        ? [dest]
-        : [];
-    },
+  return gridStorageOf(ctx.db, shipId).flatMap(({ crate, container }) =>
+    isPlayerCargoSizeClass(crate.sizeClass) &&
+    cargoContainerSpec(crate.sizeClass)?.freightKind === "dry"
+      ? [container]
+      : [],
   );
 }
+/** Why a ship without holds takes nothing aboard. */
+export const NO_HOLD = "This ship has no crate on its cargo grid";
 
 /** Something in the pile would fit into the hold of this ship. */
 export function holdHasRoom(ctx: Context, pile: SalvageRow, shipId: string) {

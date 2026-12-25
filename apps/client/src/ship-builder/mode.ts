@@ -406,7 +406,7 @@ export function openShipBuilder(
               ownPart: (itemId) => {
                 const s = ship.materialSources?.[itemId];
                 return s
-                  ? s.station + s.hold + s.crates + s.inventory
+                  ? s.station + s.crates + s.inventory
                   : host.own(itemId);
               },
             }

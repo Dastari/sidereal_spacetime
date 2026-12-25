@@ -20,7 +20,7 @@ import {
   TRACTOR_BEAM_LIMITS,
   type TractorTargetKind,
 } from "@sidereal/sim/tractor-beam";
-import { cargoLayout } from "./cargo-service-layout";
+import { shipPlan } from "./grid-storage";
 import type { TipOffer } from "./object-tip";
 import { createOperationId } from "./operation-id";
 
@@ -32,30 +32,6 @@ function ownActor(db: DbConnection["db"]) {
 
 export function ownTractorLink(db: DbConnection["db"]) {
   return [...(db.ownTractorBeamLinks?.iter() ?? [])].find((l) => l.active);
-}
-
-let planOf: {
-  documentJson: string;
-  furnishingsJson?: string;
-  layout: ReturnType<typeof cargoLayout>;
-};
-/** The plan of a ship, read once: tooltips and pictures ask for it on every frame. */
-function shipPlan(db: DbConnection["db"], shipId: string) {
-  const instance = [...(db.ownConstructionInstances?.iter() ?? [])].find(
-    (i) => i.id === shipId,
-  );
-  if (!instance) return;
-  const { documentJson, furnishingsJson } = instance;
-  if (
-    planOf?.documentJson !== documentJson ||
-    planOf.furnishingsJson !== furnishingsJson
-  )
-    planOf = {
-      documentJson,
-      furnishingsJson,
-      layout: cargoLayout(documentJson, furnishingsJson),
-    };
-  return planOf.layout;
 }
 
 /** Where a crate in the own beam stands when it is set down now. The picture, the

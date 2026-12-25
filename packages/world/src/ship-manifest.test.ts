@@ -6,6 +6,7 @@ import {
   lifecycleTestTables,
 } from "./lifecycle-test-tables";
 import { fixture, other, owner } from "./shared-world-test-fixture";
+import { gridCorner, WREN_PLAN_JSON } from "./grid-storage-test-fixture";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import {
   consumeShipStores,
@@ -79,6 +80,7 @@ function stores() {
     revision: 3n,
     blueprintId: "trusted-prefab:wren@3",
     blueprintSha256: "pin",
+    documentJson: WREN_PLAN_JSON,
   });
   db.constructionDeck.insert({ id: deckId, instanceId });
   db.constructionDeck.insert({ id: "hold", instanceId });
@@ -101,6 +103,7 @@ function stores() {
     const placed = rootContainerId === "crate";
     db.inventoryContainer.insert({
       id,
+      kind: "grid",
       name: id.toUpperCase(),
       parentItemId,
       characterId: "",
@@ -160,6 +163,9 @@ function stores() {
     id: "crate",
     shipId,
     deckId: "hold",
+    sizeClass: "cargo-crate-small",
+    ...gridCorner(db as any, shipId),
+    quarterTurns: 0,
     revision: 7n,
   });
   storage("locker");
@@ -282,14 +288,14 @@ test("insufficient or invalid requests and container items cause no partial writ
 
 test("a partial debit removes empty stacks and sidecars, preserves surviving UUIDs and invalidates every ancestor once", () => {
   const { db, manifest, debit } = stores();
-  db.weaponEnergy.insert({ itemId: "a" });
-  debit(9);
-  for (const itemId of ["a", "b"]) {
-    expect(db.inventoryItem.id.find(itemId)).toBeUndefined();
-    expect(db.inventoryItemMembership.itemId.find(itemId)).toBeUndefined();
-    expect(db.inventoryItemPin.itemId.find(itemId)).toBeUndefined();
-  }
-  expect(db.weaponEnergy.itemId.find("a")).toBeUndefined();
+  db.weaponEnergy.insert({ itemId: "b" });
+  debit(6);
+  expect(db.inventoryItem.id.find("b")).toBeUndefined();
+  expect(db.inventoryItemMembership.itemId.find("b")).toBeUndefined();
+  expect(db.inventoryItemPin.itemId.find("b")).toBeUndefined();
+  expect(db.weaponEnergy.itemId.find("b")).toBeUndefined();
+  // The rounds in the locker are not on the cargo grid (#1241).
+  expect(db.inventoryItem.id.find("a")).toMatchObject({ quantity: 3 });
   expect(db.inventoryItemPin.itemId.find("c")).toMatchObject({
     definitionId: ammo,
   });
@@ -300,7 +306,7 @@ test("a partial debit removes empty stacks and sidecars, preserves surviving UUI
     containerRevision: 3n,
   });
   expect(db.inventoryContainerScope.containerId.find("locker").revision).toBe(
-    3n,
+    2n,
   );
   expect(db.inventoryContainerScope.containerId.find("crate").revision).toBe(
     8n,
@@ -313,13 +319,12 @@ test("a partial debit removes empty stacks and sidecars, preserves surviving UUI
   expect(
     lifecycleEvents(db).map((e) => [e.objectId, e.kind, e.payload.consumed]),
   ).toEqual([
-    ["a", "object.destroyed", 3],
     ["b", "object.destroyed", 5],
     ["c", "object.updated", 1],
   ]);
-  expect(() => debit(9)).toThrow("Insufficient");
+  expect(() => debit(2)).toThrow("Insufficient");
   debit(1);
-  expect(manifest().map((r) => r.itemId)).toEqual(["bag", "tool"]);
+  expect(manifest().map((r) => r.itemId)).toEqual(["a", "bag", "tool"]);
 });
 
 test("a bound cargo crate contributes its nested stack only once and preserves the highest revision", () => {
@@ -338,8 +343,8 @@ test("a bound cargo crate contributes its nested stack only once and preserves t
       .filter((row) => row.definitionId === ammo)
       .map((row) => row.itemId),
   ).toEqual(["a", "b", "c", "d"]);
-  expect(() => debit(14)).toThrow("Insufficient");
-  debit(12);
+  expect(() => debit(11)).toThrow("Insufficient");
+  debit(9);
   expect(manifest().find((row) => row.itemId === "d")).toMatchObject({
     quantity: 1,
     revision: 5n,

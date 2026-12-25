@@ -579,7 +579,7 @@ export function stepMiningContactCollect(ctx: Context): number {
     if (!nearest) continue;
 
     if (!shipHolds(ctx, nearest.shipId).length) {
-      noteShipMining(ctx, nearest.shipId, "No cargo hold", now);
+      noteShipMining(ctx, nearest.shipId, "No crate on the cargo grid", now);
       continue;
     }
     if (!holdHasRoom(ctx, pile, nearest.shipId)) {

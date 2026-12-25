@@ -26,6 +26,7 @@ import {
   resolveContainerAccess,
 } from "./cargo-containers";
 import { markShipFlightDirty } from "./construction-flight-dirty";
+import { gridStorageOf } from "./grid-storage";
 import { commitPin, itemDefinitions } from "./item-definitions";
 import { recordLifecycleEvent } from "./lifecycle";
 import {
@@ -47,7 +48,7 @@ function fail(message: string): never {
 }
 
 /** Ships the station holds at a berth, with the collar out or in a bay. */
-const dockedShips = (ctx: Pick<Context, "db">, stationId: string) =>
+export const dockedShips = (ctx: Pick<Context, "db">, stationId: string) =>
   [...ctx.db.stationBerthClaim.by_station.filter(stationId)]
     .filter((claim) => claim.phase === "docked")
     .map((claim) => claim.shipId)
@@ -64,7 +65,7 @@ export function freightIsCrafted(
   );
 }
 
-/** Put up to `quantity` units into the crates and cabinets of a ship. Returns how many
+/** Put up to `quantity` units into the crates on the cargo grid of a ship (#1241). Returns how many
  * found room; each unit or stack goes whole into one crate. */
 function loadShip(
   ctx: Context,
@@ -79,25 +80,16 @@ function loadShip(
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const d = defs.preview(definitionId);
   const maxStack = d.maxStack ?? 1;
-  const isCrate = (id: string) => !!ctx.db.shipCargoContainer.id.find(id);
-  const crates = [...ctx.db.inventoryContainer.by_ship.filter(shipId)]
+  const crates = gridStorageOf(ctx.db, shipId)
+    .map(({ container }) => container)
     .filter(
       (c) =>
-        c.kind === "grid" &&
-        !c.parentItemId &&
-        !c.characterId &&
         c.maxMassKg >= d.massKg &&
         c.width * c.height >= d.width * d.height &&
         !ctx.db.inventoryContainerSlotPolicy.containerId.find(c.id),
     )
-    // Cargo crates before the ship's own cabinets, and the smallest that takes
-    // it, so the big one stays free.
-    .sort(
-      (a, b) =>
-        +isCrate(b.id) - +isCrate(a.id) ||
-        a.maxMassKg - b.maxMassKg ||
-        (a.id < b.id ? -1 : 1),
-    )
+    // The smallest that takes it, so the big one stays free.
+    .sort((a, b) => a.maxMassKg - b.maxMassKg || (a.id < b.id ? -1 : 1))
     .map((c) => {
       const access = resolveContainerAccess(ctx, actor, c.id, now);
       return {
@@ -364,7 +356,8 @@ export function loadFreight(
     causationId,
     itemSource,
   );
-  if (!loaded) fail("Nothing on that ship has room for this");
+  if (!loaded)
+    fail("No container on the cargo grid of that ship has room for this");
   if (loaded === row.quantity) {
     ctx.db.stationFreight.id.delete(row.id);
     ctx.db.stationFreightOrigin?.freightId.delete(row.id);
