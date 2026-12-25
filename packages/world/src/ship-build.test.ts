@@ -1,3 +1,4 @@
+import { ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import { beforeAll, expect, it } from "vitest";
 import * as worldModule from "./index";
 import { outlineArea } from "@sidereal/content/construction-grammar";
@@ -69,10 +70,9 @@ const waiting = (id: string) =>
 const crates = () => [...db().shipCargoContainer.by_ship.filter(S)];
 const boxes = () =>
   Object.fromEntries(
-    [...db().instanceInventoryBinding.by_instance.filter(S)].map((b: any) => [
-      b.placedObjectId.split(":").at(-1),
-      b.containerId,
-    ]),
+    [...db().instanceInventoryBinding.by_instance.filter(S)]
+      .filter((b: any) => !ammoStoreMount(b.placedObjectId))
+      .map((b: any) => [b.placedObjectId.split(":").at(-1), b.containerId]),
   );
 /** Everything that an order may touch. */
 const state = () =>
@@ -419,15 +419,24 @@ it("sells a part once, and builds it in again for nothing", () => {
 it("gives every round back, and a magazine put in again is not full", () => {
   const shell = "ship-ammo-ac-30mm",
     was = WREN_PLAN.mounts.find((m) => m.id === "ammo")!,
-    loaded = (id: string) => answer().ships[0]!.contents[id]?.rounds;
-  expect(loaded("ammo")).toEqual({ definitionId: shell, quantity: 1500 });
+    loaded = (id: string) =>
+      answer().ships[0]!.contents[id]?.rounds?.[shell] ?? 0,
+    // Wherever they are: in the weapons, a magazine, a crate or at the freight counter.
+    everywhere = () =>
+      waiting(shell) +
+      [...db().inventoryItem.iter()]
+        .filter((item: any) => item.definitionId === shell)
+        .reduce((sum: number, item: any) => sum + item.quantity, 0);
+  // The magazine of before gave the weapons their first load.
+  expect(loaded("guns-a")).toBe(300);
+  expect(everywhere()).toBe(1500);
   // Two rounds have been fired.
-  operator((ctx) =>
-    ctx.db.shipReserve.insert({
-      key: mountSlotKey(S, "ammo"),
-      spentGrams: 800n,
-    }),
-  );
+  operator((ctx) => {
+    const stack = [...ctx.db.inventoryItem.iter()].find(
+      (item) => item.definitionId === shell && item.quantity === 75,
+    )!;
+    ctx.db.inventoryItem.id.update({ ...stack, quantity: 73 });
+  });
   change([
     { do: "remove", id: "ammo" },
     {
@@ -440,9 +449,11 @@ it("gives every round back, and a magazine put in again is not full", () => {
     (m) => m.component === was.component,
   )!;
   expect(id).not.toBe("ammo");
-  expect(loaded(id)).toEqual({ definitionId: shell, quantity: 1498 });
+  // The same part in the same place again keeps what was in it.
+  expect(loaded(id)).toBe(600);
+  expect(everywhere()).toBe(1498);
   change([{ do: "remove", id }]);
-  expect(waiting(shell)).toBe(1498);
+  expect(everywhere()).toBe(1498);
   expect(waiting("part." + was.component)).toBe(1);
   expect([...db().shipReserve.iter()]).toEqual([]);
 }, 120_000);

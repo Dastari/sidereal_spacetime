@@ -1,12 +1,33 @@
-import { expect, test } from "vitest";
-import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
+import { expect, test, vi } from "vitest";
+import {
+  shipAmmoItemId,
+  shipAmmoPrice,
+} from "@sidereal/content/ship-ammunition";
 import { ammoSockets } from "@sidereal/sim/ship-ammo-places";
 import * as worldModule from "./index";
 import { createWorldTestContext } from "./module-test-harness";
+import { layOutOldOrdnance } from "./old-ordnance";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
-import { ammoBoxes, fireRounds, roundsIn } from "./ship-ammo-stores";
+import {
+  ammoBoxes,
+  fireRounds,
+  fitAmmoStores,
+  roundsIn,
+} from "./ship-ammo-stores";
 import { readShipArmament } from "./ship-mount-activation";
 import { stepOutsideReach } from "./ship-outside-reach";
+
+/** Who may fly has its own tests; here somebody sits at the helm. */
+vi.mock(import("./ship-mount-activation"), async (original) => {
+  const module = await original();
+  return {
+    ...module,
+    pilot: (ctx, shipId) =>
+      ctx.db.character.id.find(
+        ctx.db.gameShipAccess.shipId.find(shipId)!.characterId,
+      )!,
+  };
+});
 
 const MISSILE = shipAmmoItemId("missile-std");
 
@@ -128,4 +149,90 @@ test("a launcher fires its own missiles, fills up from aboard, and is unloaded b
   );
   expect(db.inventoryItem.id.find(item!.id)?.containerId).toBe(bag.id);
   expect(missiles(launcher)).toBe(tubes - 1);
+});
+
+test("a depot fills the weapons first, then the ship's own stores, and old stacks of missiles are laid out", () => {
+  const world = createWorldTestContext(),
+    { harness } = world,
+    { db } = harness;
+  world.configureStarterPrefab(FED_BASTION_PIN);
+  const alice = world.connectDevPlayer("alice-refill"),
+    { characterId, shipId } = world.enterPlayer(alice, "Alice");
+  world.stepWorldTicks(25);
+
+  // A crate from before with eight missiles in one stack: six find a place, two are paid for.
+  const credits = () =>
+      db.characterWallet.characterId.find(characterId)?.credits ?? 0n,
+    before = credits();
+  harness.withReducerTx(world.operatorAuth, (ctx) => {
+    fitAmmoStores(ctx, shipId);
+    const id = "old-crate",
+      [like] = ammoBoxes(ctx.db, shipId).values(),
+      box = ctx.db.inventoryContainer.id.find(like!)!,
+      scope = ctx.db.inventoryContainerScope.containerId.find(like!)!;
+    ctx.db.inventoryContainer.insert({ ...box, id, width: 4, height: 6 });
+    ctx.db.inventoryContainerScope.insert({
+      ...{ ...scope, containerId: id, rootContainerId: id },
+    });
+    ctx.db.inventoryItem.insert({
+      ...{ id: "old-stack", characterId: "", definitionId: MISSILE },
+      ...{ containerId: id, equipmentSlot: "", x: 0, y: 0 },
+      ...{ rotated: false, quantity: 8 },
+    });
+    layOutOldOrdnance(ctx);
+  });
+  const old = [...db.inventoryItem.by_container.filter("old-crate")];
+  expect(old.map((i) => [i.y, i.quantity]).sort()).toEqual(
+    [0, 1, 2, 3, 4, 5].map((y) => [y, 1]),
+  );
+  expect(credits() - before).toBe(2n * BigInt(shipAmmoPrice("missile-std")));
+
+  const view = () => harness.viewContext(alice.auth),
+    rig = readShipArmament(view(), shipId)!,
+    total = () =>
+      roundsIn(view(), shipId)
+        .filter((r) => r.definitionId === MISSILE)
+        .reduce((n, r) => n + r.quantity, 0),
+    launchers = rig.mounts.filter(
+      (m) => rig.installed(m.id)?.weapon?.ammoType === "missile-std",
+    ),
+    tubes = launchers.reduce(
+      (n, m) => n + rig.installed(m.id)!.weapon!.roundsPerShot,
+      0,
+    );
+  harness.withReducerTx(world.operatorAuth, (ctx) => {
+    // Not one missile aboard, at the helm in front of the depot, with money.
+    for (const item of [...ctx.db.inventoryItem.iter()])
+      if (item.definitionId === MISSILE) {
+        ctx.db.inventoryItem.id.delete(item.id);
+        ctx.db.inventoryItemMembership.itemId.delete(item.id);
+      }
+    const motion = ctx.db.shipWorldMotion.shipId.find(shipId)!;
+    ctx.db.shipWorldMotion.shipId.update({
+      ...{ ...motion, x: 20, y: 0, vx: 0, vy: 0 },
+    });
+    const seat = ctx.db.station.shipId.find(shipId)!;
+    ctx.db.station.id.update({ ...seat, occupantId: characterId });
+    const wallet = ctx.db.characterWallet.characterId.find(characterId)!;
+    ctx.db.characterWallet.characterId.update({ ...wallet, credits: 100_000n });
+  });
+  const quote = () => worldModule.ownShipRearm(view())[0]!,
+    buy = (operationId: string) => {
+      const args = {
+        ...{ shipId, bank: "missiles", source: "station", operationId },
+        stationId: worldModule.ownRearmStation(view())[0]!.stationId,
+        expectedPrice: quote().missilePrice,
+      };
+      harness.withReducerTx(alice.auth, (ctx) =>
+        worldModule.rearmShip(ctx, args),
+      );
+      return args.expectedPrice;
+    };
+  expect(quote()).toMatchObject({ missilesLeft: 0, missileSpares: 0 });
+  const paid = buy("fill-weapons");
+  expect(quote()).toMatchObject({ missilesLeft: tubes, missileSpares: 0 });
+  expect(quote().credits).toBe(100_000n - BigInt(paid));
+  buy("fill-stores");
+  expect(quote().missileSpares).toBeGreaterThan(0);
+  expect(total()).toBe(tubes + quote().missileSpares);
 });

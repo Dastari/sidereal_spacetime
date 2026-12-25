@@ -1,5 +1,9 @@
 import { expect, test } from "vitest";
-import { inventoryDefinition, OPERATOR_ITEM_KITS } from "./inventory";
+import {
+  CHARACTER_CARRY_LIMIT_KG,
+  inventoryDefinition,
+  OPERATOR_ITEM_KITS,
+} from "./inventory";
 import {
   SHIP_AMMO_DEFINITIONS,
   shipAmmoItemId,
@@ -14,7 +18,8 @@ test("each ship round has a distinct cargo item, catalog unit mass and per-round
   );
   for (const { id, massKgPerRound } of ammoTypes) {
     const item = inventoryDefinition(shipAmmoItemId(id));
-    expect(item.massKg).toBe(massKgPerRound);
+    // The part catalogue counts a missile with its launch canister; a person carries it without.
+    expect(item.massKg).toBe(id === "missile-std" ? 18 : massKgPerRound);
     expect(item.equipSlot).toBeUndefined();
     expect(Number.isSafeInteger(shipAmmoPrice(id))).toBe(true);
     expect(shipAmmoPrice(id)).toBeGreaterThan(0);
@@ -24,5 +29,6 @@ test("each ship round has a distinct cargo item, catalog unit mass and per-round
   expect(OPERATOR_ITEM_KITS["ship-missiles"]).toEqual(
     Array(8).fill(missile.id),
   );
-  expect(missile.maxStack).toBe(8);
+  expect(missile.maxStack).toBe(1);
+  expect(missile.massKg).toBeLessThan(CHARACTER_CARRY_LIMIT_KG);
 });

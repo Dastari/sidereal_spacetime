@@ -872,15 +872,6 @@ describe("station shops", () => {
       expect(f.items("part.rcs.sm")).toHaveLength(1);
       expect(f.credits()).toBe(spent);
     });
-    it("fill up a stack of missiles before starting another", () => {
-      dock();
-      f.buy("guns-and-shields", "ship-ammo-missile-std", 3, 340);
-      f.refill();
-      f.buy("guns-and-shields", "ship-ammo-missile-std", 2, 340);
-      expect(
-        f.items("ship-ammo-missile-std").map((i: any) => i.quantity),
-      ).toEqual([5]);
-    });
     it("never go to somebody else's ship or one that is only waiting", () => {
       dock(1200, "wren", "hold");
       dock(1200, "other");
