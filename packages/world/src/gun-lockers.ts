@@ -1,0 +1,101 @@
+/**
+ * The gun lockers of a ship (#654): ordinary containers with the places of a
+ * rack. What stands behind the glass is sent to everybody who sees the room.
+ */
+import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
+import type world from "./index";
+import {
+  GUN_LOCKER_DESIGN,
+  GUN_LOCKER_RACK,
+  gunLockerLooks,
+  placesInGunLocker,
+} from "@sidereal/sim/gun-locker";
+import { parseContainerSlotPolicy } from "@sidereal/sim/inventory-slot-policy";
+import { storagePlaceDesign } from "@sidereal/sim/prefab-cargo-sockets";
+import { visitedDeck } from "./interior-visibility";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+
+/** A locker from before it had places gets them with the first move after which
+ * all of its contents have one. Until then it keeps its box and what is in it. */
+export function fitGunLocker(ctx: Context, containerId: string) {
+  const { db } = ctx,
+    scope = db.inventoryContainerScope.containerId.find(containerId);
+  if (
+    scope?.rootKind !== "instance" ||
+    storagePlaceDesign(scope.placedObjectId) !== GUN_LOCKER_DESIGN ||
+    db.inventoryContainerSlotPolicy.containerId.find(containerId)
+  )
+    return;
+  const box = db.inventoryContainer.id.find(containerId)!,
+    items = [...db.inventoryItem.by_container.filter(containerId)],
+    places = placesInGunLocker(items);
+  // Other sizes and limits belong to a locker that was set up for something else.
+  if (!places || box.kind !== "grid") return;
+  for (const { id, x, y, rotated } of places) {
+    db.inventoryItem.id.update({
+      ...db.inventoryItem.id.find(id)!,
+      x,
+      y,
+      rotated,
+    });
+    const m = db.inventoryItemMembership.itemId.find(id);
+    if (m)
+      db.inventoryItemMembership.itemId.update({
+        ...m,
+        revision: m.revision + 1n,
+      });
+  }
+  const { width, height, maxMassKg, policy } = GUN_LOCKER_RACK;
+  db.inventoryContainer.id.update({ ...box, width, height, maxMassKg });
+  db.inventoryContainerScope.containerId.update({
+    ...scope,
+    revision: scope.revision + 1n,
+  });
+  db.inventoryContainerSlotPolicy.insert({
+    containerId,
+    instanceId: scope.instanceId,
+    fixtureKind: policy.fixtureKind,
+    policyJson: JSON.stringify(policy),
+    revision: 1n,
+  });
+}
+
+/** The guns behind glass in the rooms the caller sees aboard. Only the kind of
+ * thing: no item, no owner, and nothing of the drawer. */
+export function visibleGunLockers(ctx: ReadContext) {
+  const visit = visitedDeck(ctx);
+  if (!visit) return [];
+  const { db } = ctx;
+  let sight: ReturnType<typeof visit.visibility> | undefined;
+  return [
+    ...db.instanceInventoryBinding.by_instance.filter(visit.instance.id),
+  ].flatMap(({ containerId, deckId, placedObjectId }) => {
+    if (
+      deckId !== visit.deck.id ||
+      storagePlaceDesign(placedObjectId) !== GUN_LOCKER_DESIGN
+    )
+      return [];
+    const scope = db.inventoryContainerScope.containerId.find(containerId),
+      box = scope && db.inventoryContainer.id.find(containerId);
+    // Where one stands to open it, so always inside its room.
+    if (
+      !box ||
+      !(sight ??= visit.visibility()).isPointVisible(
+        scope.accessX,
+        scope.accessY,
+      )
+    )
+      return [];
+    const row = db.inventoryContainerSlotPolicy.containerId.find(containerId);
+    return gunLockerLooks(
+      row && parseContainerSlotPolicy(row.policyJson, box),
+      db.inventoryItem.by_container.filter(containerId),
+    ).map((look) => ({
+      id: `${containerId}|${look.slotId}`,
+      rackId: placedObjectId,
+      ...look,
+    }));
+  });
+}
