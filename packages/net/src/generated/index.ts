@@ -204,6 +204,7 @@ import RequestShipTransitReducer from "./request_ship_transit_reducer";
 import RequestStationBerthReducer from "./request_station_berth_reducer";
 import ResetTalentsReducer from "./reset_talents_reducer";
 import ResizeShipPlanReducer from "./resize_ship_plan_reducer";
+import ResumeShipBuildQueueReducer from "./resume_ship_build_queue_reducer";
 import RetireDefinitionReducer from "./retire_definition_reducer";
 import ReturnAuthoredFlightReviewReducer from "./return_authored_flight_review_reducer";
 import ReturnShipPassengerReducer from "./return_ship_passenger_reducer";
@@ -2018,6 +2019,7 @@ const reducersSchema = __reducers(
   __reducerSchema("request_station_berth", RequestStationBerthReducer),
   __reducerSchema("reset_talents", ResetTalentsReducer),
   __reducerSchema("resize_ship_plan", ResizeShipPlanReducer),
+  __reducerSchema("resume_ship_build_queue", ResumeShipBuildQueueReducer),
   __reducerSchema("retire_definition", RetireDefinitionReducer),
   __reducerSchema("return_authored_flight_review", ReturnAuthoredFlightReviewReducer),
   __reducerSchema("return_ship_passenger", ReturnShipPassengerReducer),

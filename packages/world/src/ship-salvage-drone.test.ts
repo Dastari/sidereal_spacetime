@@ -265,14 +265,24 @@ describe("ship salvage drones (#1034)", () => {
         ...harness.db.inventoryItem.by_container.filter("crate-main"),
       ]).toHaveLength(0);
 
-      // Advance past returnMicros with fresh power -> drone delivers goods into crate-main via collectPile!
-      worldCtx.advanceMicros(
-        job.returnMicros + 100_000n - harness.clock.now().microsSinceUnixEpoch,
-      );
-      worldCtx.stepShipPowerTicks(1);
-      harness.withReducerTx(alice.auth, (ctx) => {
-        stepShipSalvageDrones(ctx);
-      });
+      // Advance past returnMicros across real multi-trip flights (Common Lv 1 carries 1 item/trip at 4.5 m/s) ->
+      // drone delivers goods into crate-main via collectPile until the pile is emptied!
+      let trips = 0;
+      for (let guard = 0; guard < 10; guard++) {
+        const current = harness.db.shipSalvageDrone.salvageId.find(pileNoBay);
+        if (!current) break;
+        trips++;
+        worldCtx.advanceMicros(
+          current.returnMicros +
+            100_000n -
+            harness.clock.now().microsSinceUnixEpoch,
+        );
+        worldCtx.stepShipPowerTicks(1);
+        harness.withReducerTx(alice.auth, (ctx) => {
+          stepShipSalvageDrones(ctx);
+        });
+      }
+      expect(trips).toBeGreaterThanOrEqual(1);
       expect(harness.db.shipSalvageDrone.salvageId.find(pileNoBay)).toBeNull();
       const emptiedPile = harness.db.salvageContainer.id.find(pileNoBay);
       expect(
