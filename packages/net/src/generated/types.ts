@@ -4112,6 +4112,7 @@ export const ShipDeviceSwitchStatus = __t.object("ShipDeviceSwitchStatus", {
   reachable: __t.bool(),
   enabled: __t.bool(),
   revision: __t.u64(),
+  atConsole: __t.bool(),
 });
 export type ShipDeviceSwitchStatus = __Infer<typeof ShipDeviceSwitchStatus>;
 

@@ -17,4 +17,5 @@ export default __t.row({
   reachable: __t.bool(),
   enabled: __t.bool(),
   revision: __t.u64(),
+  atConsole: __t.bool().name("at_console"),
 });
