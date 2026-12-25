@@ -54,6 +54,7 @@ export async function subscribeBerths(p: StationPlayer, wait: Wait) {
       tables.ownAuthoredFlightPhysics,
       tables.visibleStationBerths,
       tables.ownStationBerth,
+      tables.ownHangars,
       tables.ownSimulationStats,
     ]);
   await wait(() => applied, "berth rows");

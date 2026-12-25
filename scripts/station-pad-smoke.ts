@@ -223,11 +223,53 @@ export async function stationPadSmoke(
       () => crewOf(a).includes(idB) && crewOf(b).includes(idA),
       "they meet in the passage",
     );
-    // Back in, each to their own ship.
-    for (const [i, p] of players.entries()) {
-      await p.walkTo([BY_LOCK, ...wayOut(p).reverse().slice(1)]);
+    // By name at the lock: the second comes along into the hangar of the first.
+    await a.walkTo([[45.5, 21]]);
+    await b.walkTo([[48.5, 21]]);
+    const pass = (allowed: boolean) =>
+      a.c.reducers.letIntoHangar({
+        shipId: ship(a),
+        characterId: idB,
+        allowed,
+      });
+    await assert.rejects(
+      b.c.reducers.letIntoHangar({
+        ...{ shipId: ship(a), characterId: idB, allowed: true },
+      }),
+      /Only the owner/,
+    );
+    await pass(true);
+    await wait(
+      () => !!b.c.db.ownHangars.shipId.find(ship(a)) && seenBy(b, a),
+      "the guest learns of the hangar and its ship",
+    );
+    await b.c.reducers.chooseHangar({ shipId: ship(a) });
+    await wait(
+      () => !!b.c.db.ownHangars.shipId.find(ship(a))?.enters,
+      "the lock leads into the hangar of the first",
+    );
+    const back = async (p: StationPlayer, i: number) => {
+      await p.walkTo([PASSAGE, BY_LOCK, ...wayOut(p).reverse().slice(1)]);
       await goAboard(p, ship(p), locks[i]!);
-    }
+    };
+    await b.walkTo([PASSAGE, BY_LOCK]);
+    await a.walkTo([PASSAGE, BY_LOCK]);
+    await wait(
+      () => crewOf(a).includes(idB) && crewOf(b).includes(idA),
+      "they stand in the same hangar",
+    );
+    await back(a, 0);
+    await takeSeat(a);
+    await assert.rejects(
+      a.c.reducers.leaveStationBerth({ operationId: operation() }),
+      /still in your hangar/,
+    );
+    await pass(false);
+    await wait(
+      () => !b.c.db.ownHangars.shipId.find(ship(a)) && !seenBy(b, a),
+      "shut out, the guest stands before the lock and sees nothing of it",
+    );
+    await back(b, 1);
     await leave(a);
     await wait(() => seenBy(b, a) || phase(b) === "docked", "a flies again");
     await leave(b);

@@ -104,6 +104,7 @@ import {
 } from "./station-plan-host";
 import { shipBelowChanged } from "./ship-place";
 import { keepHangarFloor, layHangarFloor } from "./hangar-floor";
+import { endHangarPasses } from "./station-hangars";
 import { shipMayLeaveCargoBay } from "./station-cargo";
 import { stationStructureFor } from "./station-plans";
 import { stationPeople } from "./station-visit";
@@ -124,7 +125,8 @@ const fail = (message: string): never => {
 };
 const now = (ctx: Context) => ctx.timestamp.microsSinceUnixEpoch;
 const seconds = (ctx: Context, since: bigint) => Number(now(ctx) - since) / 1e6;
-const planOf = (db: unknown, host: Host) => stationStructureFor(db, host)?.plan;
+export const planOf = (db: unknown, host: Host) =>
+  stationStructureFor(db, host)?.plan;
 const poseOf = ({ x, y, heading }: Host): StationPose => ({ x, y, heading });
 
 // ------------------------------------------------------------------ who may ask
@@ -926,10 +928,14 @@ function riseWhenFree(
     (fit && obstructed(ctx, host, fit, claim.shipId, binding.eva.radiusM))
   )
     return;
-  clearHangar(ctx, plan, claim);
-  keepHangarFloor(ctx, plan, claim);
+  closeHangar(ctx, plan, claim);
   save(ctx, claim, { phase: "rising", berthKey, phaseMicros: now(ctx) });
   shipBelowChanged(ctx.db, claim.shipId);
+}
+function closeHangar(ctx: Context, plan: StationPlan, claim: BerthClaim) {
+  clearHangar(ctx, plan, claim);
+  keepHangarFloor(ctx, plan, claim);
+  endHangarPasses(ctx, claim.shipId);
 }
 /** The ship is no more: its hangar is emptied before its rows go. */
 export function giveUpHangar(ctx: Context, shipId: string) {
@@ -937,18 +943,22 @@ export function giveUpHangar(ctx: Context, shipId: string) {
     host = claim && ctx.db.stationPlanHost.stationId.find(claim.stationId),
     plan = host && planOf(ctx.db, host);
   if (!plan || !inOwnHangar(claim.kind, claim.phase)) return;
-  clearHangar(ctx, plan, claim);
-  keepHangarFloor(ctx, plan, claim);
+  closeHangar(ctx, plan, claim);
 }
-/** Whoever is still in the hangar stands outside its lock before the ship leaves. */
-function clearHangar(ctx: Context, plan: StationPlan, claim: BerthClaim) {
+/** Whoever is still in the hangar, or only this one, stands outside its lock from now on. */
+export function clearHangar(
+  ctx: Context,
+  plan: StationPlan,
+  claim: BerthClaim,
+  characterId?: string,
+) {
   const hangar = plan.berths.find(({ id }) => id === claim.berthId)?.hangar,
     way = plan.doors.find(({ a, b }) => a === hangar || b === hangar);
   if (!way) return;
   for (const { body, visit } of [
     ...stationPeople(ctx, claim.stationId, claim.shipId),
   ])
-    if (visit.hangarId)
+    if (visit.hangarId && (!characterId || body.id === characterId))
       placeInStationRoom(
         ctx,
         body.id,

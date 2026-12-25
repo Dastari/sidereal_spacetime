@@ -723,6 +723,7 @@ import * as stationPowerTables from "./station-power-tables";
 import * as stationDefenceTables from "./station-defence-tables";
 import * as stationDefence from "./station-defence";
 import { stepStationGuns } from "./station-guns";
+import * as hangarGuests from "./hangar-guests";
 import * as stationDocking from "./station-docking";
 import * as stationDockingTables from "./station-docking-tables";
 import * as stationAirlock from "./station-airlock";
@@ -1242,6 +1243,7 @@ const db = schema(
     stationOutlook: stationPlanTables.stationOutlook,
     stationBerthClaim: stationDockingTables.stationBerthClaim,
     stationBerthState: stationDockingTables.stationBerthState,
+    hangarGuest: stationDockingTables.hangarGuest,
     stationHatch: stationDockingTables.stationHatch,
     stationCargoRelease: stationCargoTables.stationCargoRelease,
     stationBeamJob: stationCargoTables.stationBeamJob,
@@ -5459,6 +5461,19 @@ export const ownStationBerth = db.view(
   { name: "own_station_berth", public: true },
   t.array(stationDockingTables.ownStationBerthProjection),
   auth.gameView(stationDocking.ownStationBerths),
+);
+export const ownHangars = db.view(
+  { name: "own_hangars", public: true },
+  t.array(stationDockingTables.ownHangarProjection),
+  auth.gameView(hangarGuests.ownHangars),
+);
+export const letIntoHangar = db.reducer(
+  { shipId: t.string(), characterId: t.string(), allowed: t.bool() },
+  auth.gameAction(alive(hangarGuests.letIntoHangar), true),
+);
+export const chooseHangar = db.reducer(
+  { shipId: t.string() },
+  auth.gameAction(alive(hangarGuests.chooseHangar), true),
 );
 export const requestStationBerth = db.reducer(
   { stationId: t.string(), berthId: t.string(), operationId: t.string() },

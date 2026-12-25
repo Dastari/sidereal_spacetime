@@ -306,7 +306,7 @@ it.each(berths)(
                     {
                       ...{ id: "p", wing: door.wing, deck, x, y },
                       ...{ link: "", staff: false },
-                      pad: pad ? berth.id : undefined,
+                      hangar: (id: string) => pad && id === berth.id,
                     },
                   ]).get(way.id)?.welcome,
               );

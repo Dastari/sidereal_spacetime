@@ -68,7 +68,7 @@ import { activeCharacterFor } from "./active-character";
 import { reachNow } from "./seat-reach";
 import { stationPassages } from "./station-passages";
 import { stationPower, stationPowered } from "./station-power";
-import { padOfWalker } from "./station-hangars";
+import { hangarOf } from "./station-hangars";
 import {
   ALL_HANGARS,
   stationPeople,
@@ -292,7 +292,7 @@ function walkersOf(
       ...at,
       id: person.body.id,
       staff: isStaff(ctx, person.body.owner),
-      pad: padOfWalker(ctx, person.body.id, stationId),
+      hangar: (padId) => !!hangarOf(ctx, person.body.id, stationId, padId),
       from:
         fromPlace && fromPlace.wing === at.wing && fromPlace.deck === at.deck
           ? [fromPlace.x, fromPlace.y]

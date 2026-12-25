@@ -22,6 +22,7 @@ import {
   cratesInBeams,
   dockingPanel,
   hatchesIntoStation,
+  hangarPanelAt,
   stationDockingScene,
 } from "./station-docking";
 
@@ -66,6 +67,7 @@ function world(options: {
   own?: Record<string, unknown>[];
   aboard?: Record<string, unknown>[];
   warnings?: Record<string, unknown>[];
+  hangars?: object[];
   order?: Record<string, unknown>[];
   /** What the ship shows of itself from afar. */
   looks?: { publishedExteriorAssetId: string; appearanceRevision: bigint };
@@ -131,6 +133,10 @@ function world(options: {
     ),
     visibleShipLogic: table("key"),
     ownStationBerth: table("shipId", options.claim ? [options.claim] : []),
+    ownHangars: table(
+      "shipId",
+      options.hangars as Record<string, unknown>[] | undefined,
+    ),
     visibleStationBerths: table("key", options.berths),
     visibleStationHatches: table("key"),
     visibleDeliveryShips: table("id", options.deliveries),
@@ -160,6 +166,56 @@ const claim = {
   queue: 0,
 };
 
+const hangar = {
+  ...{ shipId: "wren", stationId: "keystone", berthId: "P1", phase: "docked" },
+  ...{ shipName: "Wren", ownerName: "Me", mine: true, enters: true },
+  ...{ guests: [] as { characterId: string; name: string }[] },
+  ...{ toX: 27, toY: -3, toHeading: 0, moveSeconds: 1, phaseMicros: 0n },
+};
+it("draws the ship of a friend in the hangar where the player was let in", () => {
+  const friend = { ...hangar, shipId: "heron", mine: false, enters: false },
+    landed = (hangarId: string) =>
+      stationDockingScene(
+        world({
+          plan: KEYSTONE_PAD_PLAN,
+          visit: { deck: -1, hangarId },
+          claim: { ...claim, berthId: "P1", phaseMicros: 0n },
+          hangars: [hangar, friend],
+        }),
+        true,
+      )!.landed?.map(({ shipId }) => shipId);
+  expect(landed("heron")).toEqual(["heron"]);
+  expect(landed("wren")).toEqual(["wren"]);
+  // From the passage: the one into which the lock leads.
+  expect(landed("")).toEqual(["wren"]);
+});
+it("asks at the lock who may come along, and into which hangar it leads", () => {
+  const people = [
+      { id: "1", name: "Guest 1" },
+      { id: "2", name: "Guest 2" },
+    ],
+    at = (...hangars: object[]) =>
+      hangarPanelAt(
+        world({ plan: KEYSTONE_PAD_PLAN, hangars }),
+        "keystone",
+        "P1",
+        people,
+      );
+  const guests = [{ characterId: "2", name: "Guest 2" }];
+  expect(at({ ...hangar, guests })?.own).toEqual({
+    ...{ shipId: "wren", waiting: [people[0]], guests: [people[1]] },
+  });
+  // Nobody lets others into the hangar of a friend.
+  const friend = { ...hangar, shipId: "heron", mine: false, ownerName: "Al" };
+  expect(at(friend)).toBeUndefined();
+  expect(at({ ...hangar, enters: false }, friend)).toEqual({
+    hangars: [
+      { shipId: "heron", shipName: "Wren", ownerName: "Al", enters: true },
+      { shipId: "wren", shipName: "Wren", enters: false },
+    ],
+  });
+});
+
 it("leaves the own ship in its hangar in sight from the lock, and nowhere else", () => {
   const scene = (deck: number, hangarId: string) =>
       stationDockingScene(
@@ -167,6 +223,7 @@ it("leaves the own ship in its hangar in sight from the lock, and nowhere else",
           plan: KEYSTONE_PAD_PLAN,
           visit: { deck, hangarId },
           claim: { ...claim, berthId: "P1", phaseMicros: 0n },
+          hangars: [hangar],
         }),
         true,
       )!,

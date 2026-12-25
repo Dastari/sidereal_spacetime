@@ -82,6 +82,8 @@ import {
   tryStepAshore,
   visibleStationBerths,
 } from "./station-docking";
+import { chooseHangar, letIntoHangar, ownHangars } from "./hangar-guests";
+import { hangarOf, shipsInHangarsOf } from "./station-hangars";
 import { layHangarFloor } from "./hangar-floor";
 import { turnWalk } from "./walk-floor";
 import { stepEva, tryStepOut } from "./eva";
@@ -91,6 +93,7 @@ import {
   enterStation,
   leaveStation,
   placeCharacter,
+  placeOnStation,
   stepStationActor,
 } from "./station-plan-host";
 import { stationPassages } from "./station-passages";
@@ -208,6 +211,7 @@ function fixture() {
     stationBerthState: ["key", { by_station: "stationId" }],
     stationAttacker: ["id", { by_ship: "shipId", by_station: "stationId" }],
     stationHatch: ["key", { by_station: "stationId" }],
+    hangarGuest: ["id", { by_ship: "shipId", by_character: "characterId" }],
     armouryCopy: ["itemId", { by_character: "characterId" }],
     stationBeamJob: ["containerId", { by_ship: "shipId" }],
     inventoryContainer: ["id", { by_ship: "shipId" }],
@@ -2123,6 +2127,79 @@ describe("landing pad with a hangar for each ship", () => {
     expect(bring(c)).toBe("P1");
     expect(w.f.claim(c).phase).toBe("docked");
     expect(w.f.claim(b)).toMatchObject({ berthId: "P1", phase: "clamping" });
+  });
+
+  it("lets a guest in by name at the lock, until the pass is taken back or the ship leaves", () => {
+    const w = padWorld(),
+      a = w.land(1);
+    w.down(a);
+    const b = w.f.install(2, { x: 400, y: 0, heading: 0 }),
+      { db } = w.f,
+      lock = [47, 20] as const,
+      inside = [47, 14] as const,
+      stand = (who: typeof a, at: readonly [number, number]) =>
+        expect(
+          placeOnStation(w.f.context(OPERATOR), who.id, STATION, {
+            ...{ deck: -1, x: at[0], y: at[1] },
+          }),
+        ).toBe(true),
+      hangars = (who: typeof a) => ownHangars(w.f.context(who.owner)),
+      pass = (allowed: boolean, by = a) =>
+        letIntoHangar(w.f.context(by.owner), {
+          ...{ shipId: a.shipId, characterId: b.id, allowed },
+        });
+    for (const { id } of [a, b])
+      db.constructionPilotSeat.characterId.delete(id);
+    stand(a, lock);
+    stand(b, [80, 22]);
+    expect(() => pass(true)).toThrow("not at the lock");
+    stand(b, [lock[0] + 1.5, lock[1]]);
+    expect(() => pass(true, b)).toThrow("Only the owner");
+    expect(w.go(b, inside)).toBe(false);
+    pass(true);
+    expect(hangars(a)).toMatchObject([
+      { mine: true, enters: true, guests: [{ characterId: b.id }] },
+    ]);
+    expect(hangars(b)).toMatchObject([
+      { shipId: a.shipId, mine: false, enters: true, guests: [] },
+    ]);
+    stand(b, lock);
+    expect(w.go(b, inside)).toBe(true);
+    expect(w.spot(b)).toMatchObject({ hangarId: a.shipId });
+    // The ship that nobody else is told of: it is not in space.
+    expect(shipsInHangarsOf(db, b.id)).toEqual([a.shipId]);
+    pass(false);
+    expect(w.spot(b)).toMatchObject({ hangarId: "", deck: -1 });
+    expect(hangars(b)).toEqual([]);
+    stand(b, lock);
+    stand(a, lock);
+    pass(true);
+    giveUpHangar(w.f.context(a.owner), a.shipId);
+    expect([...db.hangarGuest.iter()]).toEqual([]);
+  });
+
+  it("leads into the hangar that was chosen at the lock", () => {
+    const w = padWorld(),
+      a = w.land(1);
+    w.down(a);
+    const second = w.f.install(3, { x: 400, y: 0, heading: 0 }),
+      { db } = w.f,
+      ship = db.ship.id.find(second.shipId);
+    db.ship.id.update({ ...ship, owner: a.owner });
+    moorShip(
+      w.f.context(a.owner),
+      db.stationPlanHost.stationId.find(STATION),
+      second.shipId,
+      a.id,
+    );
+    db.constructionPilotSeat.characterId.delete(a.id);
+    placeOnStation(w.f.context(OPERATOR), a.id, STATION, {
+      ...{ deck: -1, x: 47, y: 20 },
+    });
+    expect(hangarOf(w.f.context(a.owner), a.id, STATION, "P1")).toBe(a.shipId);
+    chooseHangar(w.f.context(a.owner), { shipId: second.shipId });
+    expect(w.go(a, [47, 14])).toBe(true);
+    expect(w.spot(a)).toMatchObject({ hangarId: second.shipId });
   });
 
   it("does not let anybody in who has no ship there", () => {

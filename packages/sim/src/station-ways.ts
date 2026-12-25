@@ -661,12 +661,37 @@ export function stationDoorSeesThrough(
   return stationDoorGlazed(door) || open(way) || (!!other && open(other));
 }
 
+/** From somebody to the lock of the hangar under a pad (m). Infinity on another deck. */
+export function hangarLockGapM(
+  ways: StationWays,
+  padId: string,
+  at: Pick<StationPlace, "wing" | "deck" | "x" | "y">,
+) {
+  let gap = Infinity;
+  for (const { pad, door, axis, a, b } of ways.doorways.values()) {
+    if (pad !== padId || door.wing !== at.wing || door.deck !== at.deck)
+      continue;
+    const across = axis === 0 ? 1 : 0,
+      p = [at.x, at.y] as const;
+    gap = Math.min(
+      gap,
+      Math.hypot(
+        Math.max(a[axis] - p[axis], 0, p[axis] - b[axis]),
+        p[across] - a[across],
+      ),
+    );
+  }
+  return gap;
+}
+/** Who stands this near to a lock can be let in there, and can let in (m). */
+export const HANGAR_LOCK_REACH_M = 5;
+
 export interface StationWalker extends StationPlace {
   id: string;
   /** May this person open staff doors here? */
   staff: boolean;
-  /** The pad their own ship is under now. */
-  pad?: string;
+  /** There is a hangar for them under this pad. Asked at its door only. */
+  hangar?: (padId: string) => boolean;
   /** Previous position on the same wing and deck since the last look (#639). */
   from?: StationPoint;
 }
@@ -807,7 +832,7 @@ export function senseStationDoors(
               sweptNear);
         if (!blocked && !near) continue;
         const free =
-          (way.pad ? person.pad === way.pad : person.staff) ||
+          (way.pad ? !!person.hangar?.(way.pad) : person.staff) ||
           inLock ||
           within(person.x, person.y, ways.rooms.get(way.inner)!.rect);
         const crowd = found.get(way.id) ?? {

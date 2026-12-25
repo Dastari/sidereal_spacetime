@@ -232,7 +232,8 @@ import {
   berthLead,
   createDockingCommands,
   dockingPanel,
-  ownPad,
+  hangarPanelAt,
+  opensHangar,
   hatchesIntoStation,
   stationDockingScene,
 } from "./station-docking";
@@ -2057,7 +2058,7 @@ export default function App({
             (row) =>
               row.stationId === stationHere.stationId && row.role === "staff",
           ),
-          pad: ownPad(c.db, stationHere.stationId),
+          hangar: opensHangar(c.db, stationHere.stationId),
           sections: c.db.visibleStationSections.iter(),
           batteries: c.db.visibleStationBatteries.iter(),
           way: stationWayLit,
@@ -3527,6 +3528,22 @@ export default function App({
         ? stationAttackNotice(c.db)
         : undefined,
     stationStaff: onStationWays ? stationWays?.staff : undefined,
+    stationHangar:
+      onStationWays && c && stationHere && stationWays?.hangarLock
+        ? hangarPanelAt(
+            c.db,
+            stationHere.stationId,
+            stationWays.hangarLock.padId,
+            [...c.db.currentInteriorCrew.iter()].flatMap((row) =>
+              row.shipId === actor!.shipId &&
+              row.characterId !== actor!.id &&
+              row.deckId === visitDeckId(stationVisit!) &&
+              stationWays.hangarLock!.near({ x: row.localX, y: row.localY })
+                ? [{ id: row.characterId, name: row.name }]
+                : [],
+            ),
+          )
+        : undefined,
     suitWarning: suitWarning(
       evaSuitRow && {
         ...evaSuitRow,
@@ -5810,6 +5827,16 @@ export default function App({
                         current.reducers.callStationLift({ liftId, deck }),
                       );
                   },
+                  chooseHangar: (shipId) =>
+                    void perform(() =>
+                      connection.current!.reducers.chooseHangar({ shipId }),
+                    ),
+                  letIntoHangar: (shipId, characterId, allowed) =>
+                    void perform(() =>
+                      connection.current!.reducers.letIntoHangar({
+                        ...{ shipId, characterId, allowed },
+                      }),
+                    ),
                   setStationLock: ({ kind, id }, shut) => {
                     const current = connection.current;
                     if (current)

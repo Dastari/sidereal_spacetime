@@ -248,6 +248,11 @@ import {
   type StationStaffControl,
   type StationWayNotice,
 } from "./station-lift";
+import {
+  drawHangarPanel,
+  hangarPanelHeight,
+  type HangarPanelState,
+} from "./hangar-panel";
 import { hasNearbyEvaGear, type EvaReserves } from "./eva-reserves";
 import { isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import type { CrewStatus } from "./character-sheet";
@@ -483,6 +488,8 @@ export type GameUIState = {
   stationNotice?: StationWayNotice;
   /** On a station, for its staff: the lock or gate in reach. */
   stationStaff?: StationStaffControl;
+  /** At the lock of a ship's own hangar. */
+  stationHangar?: HangarPanelState;
   airlock?: AirlockStatus;
   /** Outside the hull (EVA, wiki Systems/EVA): status line, controls and key offers. */
   eva?: {
@@ -686,6 +693,12 @@ export type GameUIActions = FireActions &
     chooseLiftDeck?: (liftId: string, deck: number) => void;
     /** Staff lock a door or close a gate, or give it free. */
     setStationLock?: (control: StationStaffControl, shut: boolean) => void;
+    chooseHangar?: (shipId: string) => void;
+    letIntoHangar?: (
+      shipId: string,
+      characterId: string,
+      allowed: boolean,
+    ) => void;
     diagnostics?: (enabled: boolean) => RenderDiagnostics | undefined;
     frameCapture?: import("@sidereal/render/diagnostics").CaptureControls;
     diagnosticsToggle?: (key: import("./diagnostics").DebugFeature) => void;
@@ -2535,7 +2548,7 @@ export function createGameUI(
         ui.invalidate();
       readingsPart = undefined;
       if (lock) drawAirlockStatus(ui, airlock, lock);
-      const { stationLift, stationStaff } = state,
+      const { stationLift, stationStaff, stationHangar } = state,
         shout = warned(),
         // The guard says it already.
         stationNotice =
@@ -2561,6 +2574,24 @@ export function createGameUI(
           },
           stationLift,
           (deck) => currentActions.chooseLiftDeck?.(stationLift.liftId, deck),
+        );
+      } else if (stationHangar && state.connected) {
+        const width = Math.min(260, w - 24),
+          height = hangarPanelHeight(stationHangar);
+        drawHangarPanel(
+          ui,
+          {
+            x: w - 16 - width,
+            y: Math.max(topHud.bottom + 6, interaction.y - 10 - height),
+            w: width,
+            h: height,
+          },
+          stationHangar,
+          {
+            choose: (shipId) => currentActions.chooseHangar?.(shipId),
+            letIn: (shipId, characterId, allowed) =>
+              currentActions.letIntoHangar?.(shipId, characterId, allowed),
+          },
         );
       } else if (stationStaff && state.connected) {
         const width = Math.min(170, w - 24);
