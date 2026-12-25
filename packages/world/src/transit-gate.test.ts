@@ -1615,7 +1615,7 @@ describe("a gate with a picture (#248)", () => {
     expect(out2.y).toBeCloseTo(f.far.y, 3);
   });
 
-  /** The ring gate to a system 1.2 million km away. */
+  /** The ring gate to a system 0.9 million km away. */
   function far() {
     const f = pair(),
       gate = f.db.transitGateStructure.gateId.find("gate-near");
@@ -1623,8 +1623,8 @@ describe("a gate with a picture (#248)", () => {
       f.db.transitGateStructure.gateId.update({
         ...r,
         ...(r === gate
-          ? { destinationSystemId: "sys-beta", destinationX: 1.2e9 - 1e6 }
-          : { systemId: "sys-beta", x: 1.2e9 - 1e6 }),
+          ? { destinationSystemId: "sys-beta", destinationX: 0.9e9 - 1e6 }
+          : { systemId: "sys-beta", x: 0.9e9 - 1e6 }),
       });
     f.db.transitGateState.gateId.update({
       ...f.db.transitGateState.gateId.find("gate-far"),
@@ -1645,7 +1645,7 @@ describe("a gate with a picture (#248)", () => {
     // 4 s of charge and 1.5 s until the mouth is open.
     expect(Number(f.row().phaseStartedAtMicros - charge) / 1e6).toBe(5.5);
     // 0.8 s to the light, then 6 s and 6.2 s for each million km squared.
-    expect(Number(f.row().phaseDurationMicros) / 1e6).toBeCloseTo(15.7, 1);
+    expect(Number(f.row().phaseDurationMicros) / 1e6).toBeCloseTo(11.8, 1);
   });
 
   it("lets the crew walk about in hyperspace, also the pilot, and keeps the seat still", () => {
