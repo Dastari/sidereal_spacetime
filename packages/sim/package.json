@@ -50,6 +50,7 @@
     "./gun-locker": "./src/gun-locker.ts",
     "./ship-ammo-store": "./src/ship-ammo-store.ts",
     "./ship-ammo-places": "./src/ship-ammo-places.ts",
+    "./ammo-crate": "./src/ammo-crate.ts",
     "./stack-move": "./src/stack-move.ts",
     "./gun-looks": "./src/gun-looks.ts",
     "./item-effects": "./src/item-effects.ts",

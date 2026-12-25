@@ -60,13 +60,6 @@ import {
   planDesignUpgrade,
   summarizeDesignUpdate,
 } from "@sidereal/sim/ship-design-upgrade";
-import {
-  fitBerth,
-  shipDockProfile,
-  stationToWorld,
-  type BerthFit,
-} from "@sidereal/sim/station-docking";
-import { prefabEvaModel } from "@sidereal/sim/eva";
 import { parseCargo, planShelves } from "@sidereal/sim/station-economy";
 import {
   prefabExteriorAssetId,
@@ -114,8 +107,6 @@ import { isBuiltFromHull, newShipAtCounter } from "./ship-build-new";
 import { shipBuildId } from "./ship-feature-qualification";
 import { shipPrefabBinding } from "./ship-logic";
 import { settleShipMotion, shipMotionOf } from "./ship-motion";
-import { updateShipWorldPose } from "./eva-docking";
-import { stationStructureFor } from "./station-plans";
 import { wakeShip } from "./ship-rest";
 import {
   ammoBoxes,
@@ -123,6 +114,7 @@ import {
   roundsIn,
   settleAmmoStores,
 } from "./ship-ammo-stores";
+import { berthFitAfter, reseatInBerth } from "./ship-berth-seat";
 import { devicesOf, settleShip, tanksOf } from "./ship-running";
 import {
   UPGRADE_REBUILT_SHIP_TABLES,
@@ -237,16 +229,18 @@ export function shipInBerth(
   for (const [table, column] of [
     ...UPGRADE_REFUSED_SHIP_TABLES.filter(
       ([table]) =>
-        // Tied to the ship as it was: whoever may come aboard is asked again.
-        table !== "constructionPassengerGrant" &&
-        table !== "shipInventoryGrant" &&
         table !== "shipBuildQueue" &&
         // What a line draws; `matchStorage` decides whether the line can stay.
         table !== "factoryLoad",
     ),
-    ...(["shipMountSlot", "shipFurnishingState"] as const).map(
-      (table) => [table, "shipId"] as const,
-    ),
+    // Invitations are tied to the ship as it was: whoever may come aboard is asked again.
+    ...(
+      [
+        "constructionPassengerVisit",
+        "shipMountSlot",
+        "shipFurnishingState",
+      ] as const
+    ).map((table) => [table, "shipId"] as const),
   ])
     if (
       rowsOf(
@@ -619,36 +613,6 @@ export const nextRevision = (instance: { revision: bigint }, order: string) =>
   1n +
   BigInt(parseInt(constructionHash(order).slice(0, 5), 16));
 
-/** Verifies a docked ship's modified hull still fits its current station berth (#940). */
-export function berthFitAfter(
-  db: Db,
-  shipId: string,
-  after: ShipPrefabDocumentV1,
-  catalog: PrefabComponentCatalog,
-):
-  | { fit: BerthFit; hostX: number; hostY: number; hostHeading: number }
-  | undefined {
-  const claim = berthClaimOf(db, shipId);
-  if (!claim || claim.phase !== "docked") return undefined;
-  const host = db.stationPlanHost.stationId.find(claim.stationId);
-  if (!host) return undefined;
-  const structure = stationStructureFor(db, host);
-  if (!structure) return undefined;
-  const eva = prefabEvaModel(after, catalog);
-  const res = fitBerth(
-    structure.plan,
-    claim.berthId,
-    shipDockProfile(eva, after.sizeClass),
-  );
-  if (!res.ok) fail("Your changed ship no longer fits this berth");
-  return {
-    fit: res.fit,
-    hostX: host.x,
-    hostY: host.y,
-    hostHeading: host.heading,
-  };
-}
-
 /** Canonical exterior-only appearance when the outside differs from the base prefab (#1064). */
 export function publishExterior(
   { db }: Context,
@@ -740,66 +704,7 @@ export function rebuild(
   settleBuiltJumpDrive(ctx, S, design, after);
   if (row.revision <= ship.revision)
     db.ship.id.update({ ...row, revision: ship.revision + 1n });
-  // Its doors are shut again, so the berth opens the one to the station once more.
-  // If hull geometry changed while docked, re-seat the ship and collar to match the new hull fit (#940).
-  const claim = berthClaimOf(db, S);
-  const hullChanged =
-    JSON.stringify(design.volumes) !== JSON.stringify(after.volumes);
-  if (claim) {
-    const refit = hullChanged
-      ? berthFitAfter(db, S, after, catalog)
-      : undefined;
-    if (refit) {
-      const { fit, hostX, hostY, hostHeading } = refit;
-      const [wx, wy] = stationToWorld(
-        { x: hostX, y: hostY, heading: hostHeading },
-        [fit.pose.x, fit.pose.y],
-      );
-      const heading = Math.atan2(
-        Math.sin(hostHeading + fit.pose.heading),
-        Math.cos(hostHeading + fit.pose.heading),
-      );
-      const curMotion = shipMotionOf(db, S);
-      if (
-        curMotion &&
-        (claim.toX !== 0 || claim.toY !== 0 || claim.collarM !== 0)
-      ) {
-        updateShipWorldPose(ctx, curMotion, {
-          x: wx,
-          y: wy,
-          vx: 0,
-          vy: 0,
-          heading,
-          omega: 0,
-        });
-      }
-      db.stationBerthClaim.shipId.update({
-        ...claim,
-        entryId: fit.entryId,
-        collarM: fit.collarM,
-        shiftM: fit.shiftM,
-        toX: fit.pose.x,
-        toY: fit.pose.y,
-        toHeading: fit.pose.heading,
-        doorOpened: false,
-        revision: claim.revision + 1n,
-      });
-    } else {
-      db.stationBerthClaim.shipId.update({
-        ...claim,
-        doorOpened: false,
-        revision: claim.revision + 1n,
-      });
-    }
-  }
-  // Whoever is on the station and has to be brought back to the ship comes to its entrance.
-  for (const visit of [...db.stationVisit.iter()])
-    if (visit.returnShipId === S)
-      db.stationVisit.characterId.update({
-        ...visit,
-        returnX: next.spawnX,
-        returnY: next.spawnY,
-      });
+  reseatInBerth(ctx, S, design, after, catalog);
   publishExterior(ctx, S, after);
   return { ...next, was: instance.revision };
 }
