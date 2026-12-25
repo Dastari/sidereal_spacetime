@@ -174,14 +174,15 @@ export function attachStationShops(scene: Scene, view: StationView) {
         };
       }),
   );
+  staff.push(...posts.staff);
   return {
     staff,
-    /** Somebody behind a counter as drawn now, or undefined; `front` looks the
+    /** Somebody behind a counter or at a post as drawn now, or undefined; `front` looks the
      * way of its -Z. */
     person(shopId: string) {
       const npc = staff.find(({ id }) => id === shopId)?.npc,
         alive = npc ? people.body(npc) : undefined,
-        still = shown.get(shopId)?.keeper();
+        still = shown.get(shopId)?.keeper() ?? posts.still(shopId);
       if (alive)
         return { meshes: alive.meshes, front: alive.crew.root, turned: false };
       return (
@@ -205,6 +206,7 @@ export function attachStationShops(scene: Scene, view: StationView) {
       return changed;
     },
     speech: people.speech,
+    heads: people.heads,
     faces: people.faces,
     hold: people.hold,
     /** After the view's own `update`: where the player stands now. */

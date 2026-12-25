@@ -210,6 +210,7 @@ export function createStationVessel(
     },
     /** What people behind the counters say now. */
     speech: shops.speech,
+    heads: shops.heads,
     faces: shops.faces,
     holdPerson: shops.hold,
     meshes: [] as AbstractMesh[],

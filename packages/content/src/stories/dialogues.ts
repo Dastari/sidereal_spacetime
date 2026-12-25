@@ -9,6 +9,7 @@ import type {
   Condition,
   Dialogue,
   DialogueNode,
+  QuestState,
 } from "@sidereal/scripting/rules";
 
 type Choice = DialogueNode["choices"][number];
@@ -35,107 +36,201 @@ const unheard = (key: string, withinMinutes?: number): Condition => ({
   not: heard(key, withinMinutes),
 });
 
-/** Something to tell everybody one time. */
+/** Something to tell everybody one time, or everybody for whom `when` holds. */
 interface News {
   key: string;
   text: string;
+  when?: Condition;
+  /** Told again after this long. */
+  minutes?: number;
 }
+/** Said to whoever comes because of a quest. The word itself is the step. */
+const during = (quest: string, text: string): News => ({
+  key: `during-${quest}`,
+  text,
+  when: state(quest, "active"),
+  minutes: 3,
+});
 /** What somebody says around one quest of theirs. */
 interface QuestTalk {
   quest: string;
-  /** They speak of it on their own, one time. */
+  /** They speak of it on their own. For work that comes again, once an hour at most. */
   news?: string;
   /** How the player asks for it. */
   ask: string;
   offer: string;
+  /** A question before they decide, and the answer to it. */
+  why?: readonly [question: string, answer: string];
   accept: string;
   /** Said to somebody who has it now. */
   started: string;
+  /** Said to somebody who failed. They can try again. */
+  failed?: string;
   /** Said to somebody who comes back with everything. */
   back: string;
   report: string;
-  thanks: string;
+  /** What this person remembers of the report. */
+  note?: string;
+  /** What else the report does. A scene takes the screen, so the talk ends. */
+  scene?: string;
+  /** Left out with a scene: that says it. */
+  thanks?: string;
+  /** Another way to report it. The note stays with this person. */
+  other?: { report: string; key: string; thanks: string };
 }
-const asksFor = ({ quest, ask }: QuestTalk): Choice => ({
-  id: quest,
+const state = (quest: string, state: QuestState): Condition => ({
+  is: "quest",
+  quest,
+  state,
+});
+const canTake = ({ quest }: QuestTalk): Condition => ({
+  any: [state(quest, "free"), state(quest, "failed")],
+});
+const asksFor = (q: QuestTalk): Choice => ({
+  id: q.quest,
   kind: "quest",
-  text: ask,
-  when: { is: "quest", quest, state: "free" },
-  go: `${quest}-offer`,
+  text: q.ask,
+  when: canTake(q),
+  go: `${q.quest}-offer`,
 });
 const reports = ({ quest, report }: QuestTalk): Choice => ({
   id: `${quest}-back`,
   kind: "quest",
   text: report,
   hint: "reward",
-  when: { is: "quest", quest, state: "ready" },
+  when: state(quest, "ready"),
   go: `${quest}-back`,
+});
+const accepts = ({ quest, accept }: QuestTalk, text = accept): Choice => ({
+  id: "accept",
+  kind: "quest",
+  text,
+  do: [
+    { do: "start-quest", quest },
+    // The next time they come back is news again, whichever way it went.
+    { do: "forget", key: `${quest}-back` },
+    { do: "forget", key: `${quest}-failed` },
+  ],
+  go: `${quest}-started`,
 });
 const questNodes = (
   q: QuestTalk,
-  goods: Choice,
+  goods: readonly Choice[],
   ask: readonly Choice[],
 ): Record<string, DialogueNode> => ({
   ...(q.news && {
     [`${q.quest}-news`]: {
       text: q.news,
-      do: [{ do: "remember", key: `${q.quest}-news` }],
-      choices: [goods, asksFor(q), ...ask, bye()],
+      do: [
+        { do: "remember", key: `${q.quest}-news` },
+        { do: "remember", key: "met" },
+      ],
+      choices: [...goods, asksFor(q), ...ask, bye()],
     },
   }),
   [`${q.quest}-offer`]: {
     text: q.offer,
     quest: q.quest,
     choices: [
-      goods,
-      {
-        id: "accept",
-        kind: "quest",
-        text: q.accept,
-        do: [
-          { do: "start-quest", quest: q.quest },
-          // The next time they come back is news again.
-          { do: "forget", key: `${q.quest}-back` },
-        ],
-        go: `${q.quest}-started`,
-      },
+      ...goods,
+      accepts(q),
+      ...(q.why
+        ? [
+            {
+              id: "why",
+              kind: "ask",
+              text: q.why[0],
+              go: `${q.quest}-why`,
+            } as const,
+          ]
+        : []),
       { id: "later", kind: "say", text: "Not now.", go: "again" },
     ],
   },
+  ...(q.why && {
+    [`${q.quest}-why`]: {
+      text: q.why[1],
+      quest: q.quest,
+      choices: [
+        ...goods,
+        accepts(q),
+        { id: "later", kind: "say", text: "Not now.", go: "again" },
+      ],
+    },
+  }),
   [`${q.quest}-started`]: {
     mood: "friendly",
     text: q.started,
-    choices: [goods, bye("On my way.")],
+    choices: [...goods, bye("On my way.")],
   },
+  ...(q.failed && {
+    [`${q.quest}-failed`]: {
+      mood: "worried",
+      text: q.failed,
+      do: [{ do: "remember", key: `${q.quest}-failed` }],
+      choices: [
+        ...goods,
+        accepts(q, "Let me try again."),
+        { id: "later", kind: "say", text: "Not now.", go: "again" },
+      ],
+    },
+  }),
   [`${q.quest}-back`]: {
     mood: "friendly",
     text: q.back,
     do: [{ do: "remember", key: `${q.quest}-back` }],
     choices: [
-      goods,
+      ...goods,
       {
         id: "report",
         kind: "quest",
         text: q.report,
         hint: "reward",
-        do: [{ do: "finish-quest", quest: q.quest }],
-        go: `${q.quest}-thanks`,
+        do: [
+          { do: "finish-quest", quest: q.quest },
+          ...(q.note ? [{ do: "remember", key: q.note } as const] : []),
+          ...(q.scene ? [{ do: "play-scene", scene: q.scene } as const] : []),
+        ],
+        go: q.scene ? "end" : `${q.quest}-thanks`,
       },
+      ...(q.other
+        ? [
+            {
+              id: "other",
+              kind: "quest",
+              text: q.other.report,
+              hint: "reward",
+              do: [
+                { do: "finish-quest", quest: q.quest },
+                { do: "remember", key: q.other.key },
+              ],
+              go: `${q.quest}-other`,
+            } as const,
+          ]
+        : []),
       { id: "later", kind: "say", text: "In a moment.", go: "again" },
     ],
   },
-  [`${q.quest}-thanks`]: {
-    mood: "friendly",
-    text: q.thanks,
-    choices: [
-      goods,
-      { id: "more", kind: "say", text: "Anything else?", go: "again" },
-      bye("Any time."),
-    ],
-  },
+  ...Object.fromEntries(
+    [
+      ...(q.scene ? [] : [["thanks", q.thanks]]),
+      ...(q.other ? [["other", q.other.thanks]] : []),
+    ].map(([key, text]): [string, DialogueNode] => [
+      `${q.quest}-${key}`,
+      {
+        mood: "friendly",
+        text: text!,
+        choices: [
+          ...goods,
+          { id: "more", kind: "say", text: "Anything else?", go: "again" },
+          bye("Any time."),
+        ],
+      },
+    ]),
+  ),
 });
 
-/** Somebody behind a counter: who they are, what they know about the station, and their goods. */
+/** Somebody of the station: who they are, what they know about it, their goods and their work. */
 function keeper(p: {
   name: string;
   people: string[];
@@ -143,18 +238,41 @@ function keeper(p: {
   again: string;
   work: string;
   tip: string;
-  goods?: string;
+  /** How one asks for the goods. `false`: they sell nothing. */
+  goods?: string | false;
   quests?: readonly QuestTalk[];
   /** Their first words are worth hearing before the goods. */
   greets?: boolean;
+  /** Said to somebody the law looks for. */
+  wanted?: string;
   news?: readonly News[];
 }): Dialogue {
   const news = p.news ?? [],
     quests = p.quests ?? [],
-    wants = quests.flatMap((q) => [asksFor(q), reports(q)]),
-    goods = shop(p.goods);
+    sells = p.goods !== false,
+    // With more, the work has a page of its own.
+    many = quests.length > 2,
+    works = quests.map(asksFor),
+    wants = many
+      ? [
+          {
+            id: "jobs",
+            kind: "quest",
+            text: "Do you have any work?",
+            when: { any: quests.map(canTake) },
+            go: "jobs",
+          } as const,
+          ...quests.map(reports),
+        ]
+      : quests.flatMap((q) => [asksFor(q), reports(q)]),
+    goods = sells ? [shop(p.goods || undefined)] : [];
   const ask: Choice[] = [
-    { id: "work", kind: "ask", text: "How is business?", go: "work" },
+    {
+      id: "work",
+      kind: "ask",
+      text: sells ? "How is business?" : "How is the shift?",
+      go: "work",
+    },
     {
       id: "tip",
       kind: "ask",
@@ -175,46 +293,65 @@ function keeper(p: {
         go: "wanted",
       },
       ...quests.map(({ quest }) => ({
-        when: {
-          all: [
-            { is: "quest", quest, state: "ready" },
-            unheard(`${quest}-back`),
-          ],
-        } as const,
+        when: { all: [state(quest, "ready"), unheard(`${quest}-back`)] },
         go: `${quest}-back`,
       })),
+      ...quests.flatMap(({ quest, failed }) =>
+        failed
+          ? [
+              {
+                when: {
+                  all: [state(quest, "failed"), unheard(`${quest}-failed`)],
+                },
+                go: `${quest}-failed`,
+              },
+            ]
+          : [],
+      ),
+      ...news.flatMap(({ key, when, minutes }) =>
+        when ? [{ when: { all: [when, unheard(key, minutes)] }, go: key }] : [],
+      ),
       ...(p.greets ? [{ when: unheard("met"), go: "hello" }] : []),
-      ...news.map(({ key }) => ({ when: unheard(key), go: key })),
+      ...news.flatMap(({ key, when }) =>
+        when ? [] : [{ when: unheard(key), go: key }],
+      ),
       ...quests.flatMap(({ quest, news }) =>
         news
           ? [
               {
                 when: {
-                  all: [
-                    { is: "quest", quest, state: "free" },
-                    unheard(`${quest}-news`),
-                  ],
-                } as const,
+                  all: [state(quest, "free"), unheard(`${quest}-news`, 60)],
+                },
                 go: `${quest}-news`,
               },
             ]
           : [],
       ),
-      { when: heard("met"), go: "again", quiet: true },
-      { go: "hello", quiet: true },
+      { when: heard("met"), go: "again", ...(sells && { quiet: true }) },
+      { go: "hello", ...(sells && { quiet: true }) },
     ],
     nodes: {
       hello: {
         mood: "friendly",
         text: p.hello,
         do: [{ do: "remember", key: "met" }],
-        choices: [goods, ...wants, ...ask, bye()],
+        choices: [...goods, ...wants, ...ask, bye()],
       },
       again: {
         text: p.again,
         do: [{ do: "remember", key: "met" }],
-        choices: [goods, ...wants, ...ask, bye()],
+        choices: [...goods, ...wants, ...ask, bye()],
       },
+      ...(many && {
+        jobs: {
+          text: "Take your pick.",
+          choices: [
+            ...goods,
+            ...works,
+            { id: "later", kind: "say", text: "Not now.", go: "again" },
+          ],
+        } satisfies DialogueNode,
+      }),
       ...Object.fromEntries(
         news.map(({ key, text }): [string, DialogueNode] => [
           key,
@@ -224,7 +361,7 @@ function keeper(p: {
               { do: "remember", key },
               { do: "remember", key: "met" },
             ],
-            choices: [goods, ...ask, bye("Good to know.")],
+            choices: [...goods, ...ask, bye("Good to know.")],
           },
         ]),
       ),
@@ -232,24 +369,28 @@ function keeper(p: {
       work: {
         mood: "amused",
         text: p.work,
-        choices: [goods, ask[1]!, bye("Good luck with that.")],
+        choices: [...goods, ask[1]!, bye("Good luck with that.")],
       },
       tip: {
         mood: "friendly",
         text: p.tip,
-        choices: [goods, ask[0]!, bye("Thanks. I will have a look.")],
+        choices: [...goods, ask[0]!, bye("Thanks. I will have a look.")],
       },
       armed: {
         mood: "alarmed",
-        text: "Whoa. Point that somewhere else, please. Then we can deal.",
+        text: sells
+          ? "Whoa. Point that somewhere else, please. Then we can deal."
+          : "Put that away. Then we can talk.",
         do: [{ do: "remember", key: "told-armed" }],
-        choices: [goods, bye("Sorry.")],
+        choices: [...goods, bye("Sorry.")],
       },
       wanted: {
         mood: "worried",
-        text: "The {faction:security} is looking for you. Sort that out in {place:keystone.security} first. I want no trouble at my counter.",
+        text:
+          p.wanted ??
+          `The {faction:security} is looking for you. Sort that out in {place:keystone.security} first. I want no trouble ${sells ? "at my counter" : "here"}.`,
         do: [{ do: "remember", key: "told-wanted" }],
-        choices: [goods, bye("Fine.")],
+        choices: [...goods, bye("Fine.")],
       },
     },
   };
@@ -296,6 +437,12 @@ function quartermaster(): Dialogue {
       },
     ],
     greets: true,
+    news: [
+      during(
+        "no-address",
+        "A circle with a piece missing? I have seen it once, on a hull that drifted past without a crew. The report said ice. I wrote that report, {player}, and it was not ice. Who is asking?",
+      ),
+    ],
   });
   const again = base.nodes.again!;
   return {
@@ -325,6 +472,9 @@ function quartermaster(): Dialogue {
     },
   };
 }
+
+const GUARD_WANTED =
+  "You are on our list, {player}. I can read it from here. Go to {place:keystone.security} and pay before one of the drones finds you.";
 
 export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
   "counter-keystone": keeper({
@@ -374,7 +524,6 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
   "food-keystone": keeper({
     name: "Food and drinks on Keystone",
     people: [
-      "keystone.noodle-bar",
       "keystone.food-terrace",
       "keystone.kiosk-1",
       "keystone.kiosk-3",
@@ -404,15 +553,17 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
         key: "news-watch",
         text: "A word before you order, {player}. The {faction:security} asks one time now. Eight seconds, and the weapon is away, or a drone keeps you company all evening. Bad for the mood up here.",
       },
+      during(
+        "no-address",
+        "People draw that sign on the bar with a wet finger, and wipe it away when I look. One of them paid with a coin that no bank here knows. They say there is somebody behind it. They say a lot after ten, {player}.",
+      ),
     ],
   }),
   "ships-keystone": keeper({
     name: "Ship dealers on Keystone",
     people: [
       "keystone.engines",
-      "keystone.power",
       "keystone.guns-and-shields",
-      "keystone.ship-hall",
       "keystone.hull-and-paint",
     ],
     hello:
@@ -424,12 +575,7 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
   }),
   "guns-keystone": keeper({
     name: "Guns and armour on Keystone",
-    people: [
-      "keystone.weapons",
-      "keystone.armour",
-      "keystone.gunsmith",
-      "keystone.kiosk-9",
-    ],
+    people: ["keystone.weapons", "keystone.armour", "keystone.gunsmith"],
     hello:
       "Rule one, {player}: in the halls it stays on your belt. Rule two: ask me before you ask the medic.",
     again: "{player}. What are we worried about today?",
@@ -446,6 +592,425 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     work: "A crate is honest. It weighs what it weighs. It is the people on the form that change.",
     tip: "Walk down {place:keystone.street} when a hauler unloads. Stay behind the yellow line. The crates do not look where they go.",
     goods: "Show me the freight.",
+    quests: [
+      {
+        quest: "short-weight",
+        news: "You look like somebody who can read a scale, {player}. Do you have a moment? It is about nine kilos.",
+        ask: "What about those nine kilos?",
+        offer:
+          "One crate, every second week. Forty kilos on the form, thirty-one on the scales. Nobody complains, and that is the strange part. Take the list to {person:keystone.cargo-inspector} and have a look at the scales on the way.",
+        why: [
+          "Why does nobody complain?",
+          "Because nobody ever missed anything. The receiver signs, the sender pays, and I have a list that does not add up. I do not like it when I am the only one who minds.",
+        ],
+        accept: "I will have a look.",
+        started:
+          "The scales are in {place:keystone.cargo}. Watch them for a moment before you trust them. Then give the list to the inspector.",
+        back: "And? Is it the scales?",
+        report: "The scales are right. The form is wrong.",
+        thanks:
+          "I was afraid of that. {person:keystone.cargo-inspector} asked for you. By name. I would go and see what it is about.",
+      },
+      {
+        quest: "wharf-papers",
+        news: "I have a hauler at the wharf that cannot leave, and a form with a hole in it. Can you walk quickly, {player}?",
+        ask: "Is there a form to carry?",
+        offer:
+          "One signature is missing. {person:keystone.cargo-inspector} signs, {person:keystone.berth-steward} gets the form, and the hauler is gone before the next one wants the berth. You have ten minutes.",
+        accept: "Give me the form.",
+        started:
+          "First the inspector, then the wharf. Not the other way round. It has been tried.",
+        failed:
+          "The hauler left without the form and will be back with a lawyer. I have written a new one. Do you want to try that again?",
+        back: "I saw the hauler go. Did they both sign?",
+        report: "Signed and delivered.",
+        thanks: "Thank you. Here is your pay. I even have a form for that.",
+      },
+      {
+        quest: "no-address",
+        news: "I heard you carried a crate today, {player}. Do not look so surprised. I read the lists.",
+        ask: "What about the crate without an address?",
+        offer:
+          "It had a sign on the lid. A circle with a piece missing, scratched in by hand. I have eleven thousand stamps in my book, and not that one. Ask {person:keystone.orion-quartermaster}, and then ask at {person:keystone.zenith-bar|the bar upstairs}. One of them knows it, and the other one hears it.",
+        why: [
+          "Why not ask the Watch?",
+          "I did. They told me that there is no crate. That was quick, for people who need a week to find a lost bag.",
+        ],
+        accept: "I will ask them.",
+        started:
+          "Do not write it down. Tell them what it looks like, and watch their faces.",
+        back: "Come closer. The inspector is here too. What did they say?",
+        report: "Both of them know the sign.",
+        scene: "no-address-end",
+      },
+    ],
+  }),
+  "noodles-keystone": keeper({
+    name: "Noodle bar on Keystone",
+    people: ["keystone.noodle-bar"],
+    hello:
+      "Next. Oh, you are new, {player}. Big bowl or small bowl? There is no small bowl.",
+    again:
+      "{player}. Sit down or carry something. I have no room for people who stand.",
+    work: "Good. The soup has been on since the station opened, and nobody has complained who came back.",
+    tip: "Eat here, look at {place:keystone.promw} while you do it, and you have seen the station. The rest is corridors.",
+    goods: "What is in the pot?",
+    quests: [
+      {
+        quest: "hot-noodles",
+        news: "You. {player}. You have legs. I have a box that gets cold.",
+        ask: "Do you have anything to deliver?",
+        offer:
+          "{person:keystone.crew-checkpoint} has a double shift and no break. The box is packed. Four minutes, then the noodles are glue, and I do not sell glue.",
+        accept: "Give me the box.",
+        started: "To {place:keystone.fcheck}, and keep it level. Go, go.",
+        failed:
+          "That took too long. I ate the box myself. There is a new one on the stove. Do you want to run again?",
+        back: "I got a thumbs up on the camera. So it was still hot.",
+        report: "Delivered, and still warm.",
+        thanks: "Here, with the tip. The tip was small. It is a guard's tip.",
+      },
+    ],
+  }),
+  "power-keystone": keeper({
+    name: "Power shop on Keystone",
+    people: ["keystone.power"],
+    hello: "Hello, {player}! Mind the cable. It is off. I think it is off.",
+    again: "{player}, still in one piece! What can I do for you?",
+    work: "Lovely. Everybody needs power, and nobody wants to know where it comes from.",
+    tip: "Go down to {place:keystone.refinery} and put a hand on the wall. You feel the whole station hum. I find that very calming.",
+    goods: "Show me the parts.",
+    quests: [
+      {
+        quest: "leaking-pipe",
+        news: "{player}, good! Are you afraid of a bit of steam? I have two pipes that lose pressure, and only one of me.",
+        ask: "Which pipes need a hand?",
+        offer:
+          "One in {place:keystone.refinery}, one at {place:keystone.belts}. A {item:patch-kit} on each, and then stay with it until it holds. Twenty seconds or so. If you walk off too early, it starts again and laughs at you.",
+        why: [
+          "Where do I get patch kits?",
+          "{person:keystone.kiosk-2} sells them on the wharf. Or let a machine downstairs make some, that is cheaper. The pay covers them, either way.",
+        ],
+        accept: "I will close them.",
+        started:
+          "Two kits, two pipes. The way down is the lift in {place:keystone.atrium}. Do not lean on anything that glows.",
+        back: "The needle stands still! It has not done that for a week.",
+        report: "Both of them hold.",
+        thanks:
+          "Beautiful. Here is your money, and the kits are in it. Until the next one. There is always a next one.",
+      },
+    ],
+  }),
+  "shiphall-keystone": keeper({
+    name: "Ship broker on Keystone",
+    people: ["keystone.ship-hall"],
+    hello:
+      "Hands off the paint, {player}. You can look at a ship without touching it. I do it all day.",
+    again: "{player}. Are you buying, or are you keeping the floor warm?",
+    work: "Everybody wants a new ship, and everybody wants to give me the old one for it. I have seen the old ones.",
+    tip: "{place:keystone.refitgal}. Watch them take a ship apart. After that you ask better questions, and I have to answer fewer.",
+    goods: "What do you have for sale?",
+    quests: [
+      {
+        quest: "wreck-parts",
+        news: "You go out there, {player}? Then you can do something useful for once.",
+        ask: "What do you want from out there?",
+        offer:
+          "Wrecks. People try to sell me ships with parts from wrecks and swear that they are new. Take four things out of one, or out of several, and tell me what still works. Keep the things. I only want to know who is lying to me.",
+        accept: "Four things. Fine.",
+        started:
+          "Be quick about it. Whatever drifts does not belong to anybody for long.",
+        failed:
+          "They told me the medic had you. The wreck will still be there. Probably. Do you want to go again?",
+        back: "You smell like an old hull. Good. So, what still works out there?",
+        report: "More than you would think.",
+        thanks:
+          "That is what I thought, and what they told me I was making up. Here. Now I can be rude to somebody with a reason.",
+      },
+    ],
+  }),
+  "range-keystone": keeper({
+    name: "Range clerk on Keystone",
+    people: ["keystone.kiosk-9"],
+    hello:
+      "Range and arena. Sign nothing, touch nothing, and shoot only on the other side of that door, {player}.",
+    again: "{player}. Ammunition, or an opinion? I have both.",
+    work: "Steady. People miss a lot. It is good for the ammunition.",
+    tip: "{place:keystone.range} first, then {place:keystone.arena}. Most people do it the other way round. Then they come and buy armour.",
+    goods: "Let me see your stock.",
+    quests: [
+      {
+        quest: "range-wager",
+        news: "Do you bet, {player}? No? Good. Then nobody will suspect you.",
+        ask: "What is this about a bet?",
+        offer:
+          "I said that anybody can shoot down five drones in ten minutes. Anybody. The medic laughed. Go and be anybody.",
+        why: [
+          "What if I lose?",
+          "Then I pay the medic, you pay nothing, and we do it again. I have been here for six years. I have time.",
+        ],
+        accept: "Five drones. Start the clock.",
+        started:
+          "It is running. The arena is through there. The drones shoot back, but not very well.",
+        failed:
+          "I had to pay. The medic was very polite about it, and that was the worst part. Once more?",
+        back: "Five. I counted. The medic counted too.",
+        report: "Collect your bet.",
+        thanks:
+          "Half of it is yours. I am not going to tell you the half of what.",
+      },
+    ],
+  }),
+  "arrivals-kiosk-keystone": keeper({
+    name: "Kiosk in the arrivals hall",
+    people: ["keystone.kiosk-4"],
+    hello:
+      "Welcome, {player}. Take your time. Everybody who comes out of that door is in a hurry, and none of them know where to.",
+    again: "{player}, how nice. Did you find what you were looking for?",
+    work: "Slow and friendly. I would not have it any other way.",
+    tip: "Sit down in {place:keystone.lounge} and look at the ships for a while. It is free, and nobody will ask you to leave.",
+    quests: [
+      {
+        quest: "three-bottles",
+        news: "May I ask you something, {player}? Quietly. You can say no, and I will still like you.",
+        ask: "What was it you wanted, quietly?",
+        offer:
+          "Three bottles of {item:contraband-bilgefire}. It is my brother's birthday, and he worked on the engine decks for thirty years. The Watch does not allow it here. If they find it on you, they keep it, and you pay. I would be sorry, but I could not help you.",
+        why: [
+          "Where would I even find that?",
+          "I would not know. But the machine in {place:keystone.mess} has more buttons than it has drinks. And not every way from there to me leads through a scanner.",
+        ],
+        accept: "Three bottles. I was never here.",
+        started:
+          "Thank you. Look for the way that the freight takes. Crates do not have to empty their pockets.",
+        failed:
+          "I heard. I am so sorry. Was the fine very high? You do not have to try that again. But he is still only sixty once.",
+        back: "You walk like somebody who carries something heavy and does not want to.",
+        report: "Three bottles. Happy birthday.",
+        thanks:
+          "He will be so pleased. This is for you. And I sold you a hat, if anybody asks.",
+      },
+    ],
+  }),
+  // Guards and dock staff. They sell nothing, and they are at work.
+  "gate-keystone": keeper({
+    name: "Gate guard in arrivals",
+    people: ["keystone.arrivals-gate"],
+    goods: false,
+    hello:
+      "Good morning! Or evening. Bags on the belt, {player}, and a smile, if you have one with you.",
+    again:
+      "{player}! Back through my gate. Anything in your pockets that I should know about?",
+    work: "Yesterday I found a live crab. In a boot. Best shift this month.",
+    tip: "Do {place:keystone.atrium} first, everybody does. Then go up to {place:keystone.view}. I spend my breaks there.",
+    wanted: GUARD_WANTED,
+  }),
+  "baggage-keystone": keeper({
+    name: "Baggage guard in arrivals",
+    people: ["keystone.arrivals-baggage"],
+    goods: false,
+    hello:
+      "Baggage. If it beeps, it is yours, and we talk. If it does not beep, we do not have to talk, {player}.",
+    again:
+      "{player}. Anything to declare? No? Good. I had my form ready, but good.",
+    work: "Bag. Bag. Bag. Crab. Bag.",
+    tip: "The way out is behind you. That is the part that most people ask for.",
+    wanted: GUARD_WANTED,
+    quests: [
+      {
+        quest: "gun-platform",
+        news: "You have a ship with guns on it, {player}. I saw it on the list. The Watch has work for that. I am supposed to say it with more enthusiasm.",
+        ask: "What does the Watch pay for?",
+        offer:
+          "Gun platforms. Somebody left them out there, switched on, and they shoot at haulers. The Watch has two ships and a long list. Turn one of them off. The loud way is fine. Five hundred.",
+        why: [
+          "Who left them there?",
+          "Everybody says somebody else. They have run for years, and somebody must be refilling them. That is above my pay. Most things are.",
+        ],
+        accept: "I will turn one off.",
+        started:
+          "Go with somebody, if you know somebody. They have more than one gun, and they do not get bored. I envy that.",
+        failed:
+          "The rescue boat billed us for you. I have put it with the others. The platform is still there, if you want to go again.",
+        back: "One light less on the map. I noticed. I notice things, there is nothing else to do.",
+        report: "It is off.",
+        thanks:
+          "Five hundred, as promised. Sign here. And here. No, that is mine.",
+      },
+    ],
+  }),
+  "checkpoint-keystone": keeper({
+    name: "Checkpoint guard",
+    people: ["keystone.crew-checkpoint"],
+    goods: false,
+    hello:
+      "Crew checkpoint. You are not crew. That is fine, {player}, as long as we both know it.",
+    again: "{player}. Still not crew.",
+    work: "Nothing has happened here for four years. I take that personally, as a compliment.",
+    tip: "I see this door. It is a good door. They tell me that there is also {place:keystone.atrium}.",
+    wanted: GUARD_WANTED,
+    news: [
+      during(
+        "hot-noodles",
+        "Is that from {person:keystone.noodle-bar}? Set it down here, slowly. I have been looking at this wall since noon, and it has started to look like soup.",
+      ),
+    ],
+  }),
+  "inspector-keystone": keeper({
+    name: "Cargo inspector of Keystone",
+    people: ["keystone.cargo-inspector"],
+    goods: false,
+    hello:
+      "Inspection. If it has a seal, do not touch the seal. If it has no seal, do not touch it at all.",
+    again: "Yes, {player}? I have four minutes and nine crates.",
+    work: "On time. Two crates late, one crate early. The early one worries me more.",
+    tip: "{place:keystone.street}, from the side. You see in ten minutes what this station eats in a day.",
+    news: [
+      during(
+        "wharf-papers",
+        "The form from the exchange. Here, here, and there. Now it is right. {person:keystone.berth-steward} gets it, and not later.",
+      ),
+      during(
+        "short-weight",
+        "Show me that list. Forty, thirty-one. Forty, thirty-one. The same crate, and always my stamp on it. I did not stamp this. Tell the exchange that the scales are right.",
+      ),
+      {
+        key: "loader-named",
+        text: "The loader works where I can see him now. He does not say good morning any more, and the crates weigh what they should. I had hoped to feel better about it.",
+        when: { all: [heard("named-loader"), state("no-address", "done")] },
+      },
+      {
+        key: "loader-kept",
+        text: "The loader brought me a coffee this morning. He has never done that in six years. Did you tell him something that you did not tell me, {player}?",
+        when: { all: [heard("kept-loader"), state("no-address", "done")] },
+      },
+    ],
+    quests: [
+      {
+        quest: "night-shift",
+        news: "You brought the list. Good. Close the door. There is no door, so come closer.",
+        ask: "You asked for me?",
+        offer:
+          "My scales are right, so somebody opens that crate between here and the ship. If I stand on {place:keystone.street}, everybody works very hard. Nobody knows you yet. Wait there, see what moves, and walk after it.",
+        why: [
+          "Why not look at the cameras?",
+          "I did. For nine minutes, every second week, they show an empty street. A very clean picture. I have never seen that street empty.",
+        ],
+        accept: "I will keep my eyes open.",
+        started: "Take your time there. Look bored. Then follow the crate.",
+        back: "You saw something. Say it quietly.",
+        report: "It was the loader. He is paid to look away.",
+        note: "named-loader",
+        thanks:
+          "He sits six metres from me. Six metres. All right. I say nothing yet. Go to him, {player}, and let him think that you keep his secret. I want to know who pays.",
+        other: {
+          report: "A crate moved. I did not see by whom.",
+          key: "kept-loader",
+          thanks:
+            "Hm. You are a bad liar, and I will not ask why. Whoever it was, stay close to them. I want to know who pays, not who carries.",
+        },
+      },
+    ],
+  }),
+  "loader-keystone": keeper({
+    name: "Loader in the inspection hall",
+    people: ["keystone.cargo-loader"],
+    goods: false,
+    hello: "Mind the forks. No, the other forks.",
+    again: "{player}. You are standing on tomorrow's freight.",
+    work: "Heavy.",
+    tip: "The bench over there. Sit on it. Then you are not in the way.",
+    news: [
+      during(
+        "night-shift",
+        "You have been looking at that crate for a while, {player}. So. It comes, I put it into the lift, and there is money in my locker. I never opened it. I have a daughter at the flight school, and you have seen what they pay here. What are you going to do now?",
+      ),
+    ],
+    quests: [
+      {
+        quest: "second-slot",
+        news: "You did not come back with the Watch. Then maybe you can carry something, {player}.",
+        ask: "What do you need carried?",
+        offer:
+          "This one. It goes into the second slot of the hauler on the wharf, and {person:keystone.wharf-loader} knows which hauler. Six minutes, then it closes. My back is finished, and my nerves are too.",
+        why: [
+          "Who pays you?",
+          "Nobody, as far as I can see. The money is there in the morning. I waited for them one night. In the morning the money was there, and I had been awake all night.",
+        ],
+        accept: "Give it to me.",
+        started:
+          "Do not shake it. I do not know what happens then, and I would like to keep it that way.",
+        failed:
+          "It is back. It stood here again this morning, the same crate, as if nobody had touched it. Please take it away from me.",
+        back: "Is it gone?",
+        report: "It is gone. There was a sign on the lid.",
+        thanks:
+          "I know. A circle with a piece missing. I never asked. Tell the exchange if you have to, they read everything anyway. Here, take the money. I do not want this one.",
+      },
+      {
+        quest: "ore-for-the-belts",
+        ask: "Does anybody here need ore?",
+        offer:
+          "The belts do. They run empty, and an empty belt squeaks, and I sit next to it. Ten pieces of {item:iron-ore}. Drop them here.",
+        accept: "Ten pieces. All right.",
+        started:
+          "There are rocks enough out there. You need a mining tool on your ship, and a hold.",
+        back: "I hear a full pocket.",
+        report: "Ten pieces of ore.",
+        thanks: "Good. Listen. No squeaking. Here is your money.",
+      },
+    ],
+  }),
+  "steward-keystone": keeper({
+    name: "Berth steward on the wharf",
+    people: ["keystone.berth-steward"],
+    goods: false,
+    hello:
+      "Welcome to the wharf, {player}. If you have a berth, I look after it. If you need one, I find you one.",
+    again: "Hello, {player}. Your ship is fine. I looked.",
+    work: "Full, thank you. I know every ship by the sound of its pumps. Some of them should see somebody about it.",
+    tip: "Come here when a hauler leaves. It is very slow, and then suddenly there is a lot of sky.",
+    news: [
+      during(
+        "wharf-papers",
+        "Is that the form for the hauler? With the inspector's name on it, and I can let them go. They have been running their engines for an hour, the poor things.",
+      ),
+    ],
+    quests: [
+      {
+        quest: "kits-for-the-berths",
+        news: "Do you know the machines downstairs, {player}? I need something from them, and I do not like to leave the wharf.",
+        ask: "What do you need from the machines?",
+        offer:
+          "Four {item:patch-kit}s, one for each empty hook. Please have them made here, in the factory. The bought ones sit in a box for years, and then the seal is dry when somebody needs it.",
+        why: [
+          "How do I have something made?",
+          "Take {item:alloy-sheet} and a {item:pressure-seal} to a machine in {place:keystone.factory} that makes kits. One of each gives two kits. Two batches, and we are done.",
+        ],
+        accept: "I will have them made.",
+        started:
+          "Two batches, four kits. Then every berth has one again, and I sleep better.",
+        back: "They are still warm. That is how I like them.",
+        report: "Four kits, made here.",
+        thanks:
+          "Thank you, {player}. I hope nobody ever needs them. That is the best thing you can say about a patch kit.",
+      },
+    ],
+  }),
+  "wharfloader-keystone": keeper({
+    name: "Loader on the wharf",
+    people: ["keystone.wharf-loader"],
+    goods: false,
+    hello: "Wharf. You walk on the yellow, I drive on the grey. Remember that.",
+    again: "{player}. Yellow line.",
+    work: "Ship in, ship out. Ask me again when one of them says thank you.",
+    tip: "Not standing there.",
+    news: [
+      during(
+        "second-slot",
+        "From upstairs? Second slot. Give it here. You did not see me, I did not see you, and that hauler was never late in its life. Tell them that it has no address again.",
+      ),
+    ],
   }),
   "quartermaster-keystone": quartermaster(),
 };

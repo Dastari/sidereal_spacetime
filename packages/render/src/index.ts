@@ -4334,6 +4334,17 @@ async function buildWorld(
         return p ? [{ ...words, ...p }] : [];
       });
     },
+    /** Above the heads of these people of the station, in CSS pixels, if the player sees them. */
+    heads(ids: Iterable<string>, withinM = 14) {
+      const all = vesselPresented
+        ? stationVessel?.heads(ids, withinM)
+        : undefined;
+      if (!all?.length || focusedBodyId) return [];
+      return all.flatMap(({ id, at }) => {
+        const p = pointOnScreen(at);
+        return p ? [{ id, ...p }] : [];
+      });
+    },
     /** Projects a station-local coordinate (x, y, deck) into CSS screen pixels for scene speech bubbles. */
     projectStationPoint(x: number, y: number, deck = 0, heightM = 1.66) {
       if (!vesselPresented || !stationVessel || focusedBodyId) return undefined;

@@ -175,10 +175,22 @@ function economyLookups() {
   }
   return { defs: defsById, sold: creditShopItems! };
 }
+/** What somebody hands to a player to carry. It is of no use to them, so nobody takes a job for it. */
+export const PARCELS: readonly string[] = ["cargo-box", "data-pad"];
 /** Anti-money-loop guard for repeatable quests: prevents shop buy/turn-in arbitrage and unbounded payouts. */
 export function questEconomyIssues(quest: Quest): RuleIssue[] {
-  if (isJobQuest(quest) || quest.repeatMinutes === undefined) return [];
-  const issues: RuleIssue[] = [];
+  if (isJobQuest(quest)) return [];
+  const issues: RuleIssue[] = (quest.gives ?? []).flatMap(({ item }, i) =>
+    PARCELS.includes(item)
+      ? []
+      : [
+          {
+            path: `gives.${i}.item`,
+            message: `Only a parcel can be handed out: ${PARCELS.join(", ")}`,
+          },
+        ],
+  );
+  if (quest.repeatMinutes === undefined) return issues;
   const { defs, sold } = economyLookups();
   let rewardResale = 0;
   for (const [i, { item, count }] of (quest.reward.items ?? []).entries()) {
@@ -264,6 +276,9 @@ export const QUEST_KIND: DefinitionKindSpec = {
     text("job", "Job of a counter", 80),
     { key: "when", type: "json", label: "Condition" },
     num("repeatMinutes", "Again after (minutes)", 5, 43_200, { integer: true }),
+    num("minutes", "Time to do it (minutes)", 1, 1_440, { integer: true }),
+    { key: "gives", type: "json", label: "Hands out to carry" },
+    { key: "fails", type: "json", label: "Fails when" },
     list(
       "steps",
       "Steps",

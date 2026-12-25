@@ -3,7 +3,7 @@
  * can be done. Validators, the evaluator and the editor all read this list, so a word is described
  * once. Every word runs through code the server owns; nothing here is a program.
  */
-import type { QuestState } from "./quest";
+import { QUEST_STATES, type QuestState } from "./quest";
 
 export type Json =
   null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -128,11 +128,11 @@ export const CONDITIONS = [
     id: "quest",
     label: "Has got this far with a quest",
     about:
-      "locked: not for this player yet. free: can be taken. active: steps are left. ready: can be handed in. waiting: can be taken again later. done: never again.",
+      "locked: not for this player yet. free: can be taken. active: steps are left. ready: can be handed in. waiting: can be taken again later. done: never again. failed: the last try went wrong, and it can be taken again.",
     values: [
       value("quest", "quest", "Quest"),
       value("state", "choice", "State", {
-        options: ["locked", "free", "active", "ready", "waiting", "done"],
+        options: QUEST_STATES,
       }),
     ],
   },

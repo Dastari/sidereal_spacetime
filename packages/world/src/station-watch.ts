@@ -190,7 +190,9 @@ const keepers = new WeakMap<
 function keepersOf(station: CompiledStation) {
   let list = keepers.get(station);
   if (!list) {
-    list = [...npcPlaces(station).values()].map((npc) => {
+    list = [...npcPlaces(station).values()].flatMap((npc) => {
+      // Guards and dock staff only look the part (station-posts).
+      if (!npc.shopId) return [];
       const [fx, fy] = npc.faces;
       return {
         id: npc.pieceId,

@@ -635,6 +635,7 @@ import * as stationSight from "./station-sight";
 import * as stationSightTables from "./station-sight-tables";
 import * as dialogues from "./rules/dialogues";
 import * as quests from "./rules/quests";
+import * as stationWork from "./rules/work";
 import * as reactions from "./rules/reactions";
 import * as scenes from "./rules/scenes";
 import * as ruleTables from "./rules/tables";
@@ -1134,6 +1135,7 @@ const db = schema(
     ruleState: ruleTables.ruleState,
     personNote: ruleTables.personNote,
     characterQuest: ruleTables.characterQuest,
+    stationWork: ruleTables.stationWork,
     ruleReceipt: ruleTables.ruleReceipt,
     activeDialogue: ruleTables.activeDialogue,
     activeScene: ruleTables.activeScene,
@@ -2612,7 +2614,10 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     if (!asleep && lifecycle.authorityTick(ctx) % 20n === 0n) {
       stationJobs.stepStationJobs(ctx);
       quests.stepQuestVisits(ctx);
+      quests.stepQuestTimes(ctx);
     }
+    if (!asleep && lifecycle.authorityTick(ctx) % 60n === 0n)
+      stationWork.stepStationWork(ctx);
     tractorBeam.stepTractorBeams(ctx);
     dropScrap(ctx);
     stepShipSalvageBeams(ctx);
@@ -5205,6 +5210,11 @@ export const ownQuests = db.view(
   { name: "own_quests", public: true },
   t.array(ruleTables.ownQuestProjection),
   auth.gameView(quests.ownQuests),
+);
+export const ownStationWork = db.view(
+  { name: "own_station_work", public: true },
+  t.array(ruleTables.ownStationWorkProjection),
+  auth.gameView(stationWork.ownStationWork),
 );
 export const abandonQuest = db.reducer(
   { questId: t.string() },

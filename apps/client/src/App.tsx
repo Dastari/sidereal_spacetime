@@ -4657,6 +4657,14 @@ export default function App({
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
                   quests: () => quests.read(),
+                  workMarks: () => {
+                    const marks = quests.marks();
+                    return marks.size
+                      ? (view.current?.heads(marks.keys()) ?? []).map(
+                          (head) => ({ ...head, ready: marks.get(head.id)! }),
+                        )
+                      : [];
+                  },
                   speech: () => [
                     ...(view.current?.speech() ?? []),
                     ...scenePlayer.speechBubbles((x, y, deck) =>

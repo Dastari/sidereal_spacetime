@@ -429,6 +429,22 @@ export function createStationPeople() {
           ? [{ top: body.crown(new Vector3()), chin: body.chin(new Vector3()) }]
           : [],
       ),
+    /** Above the heads of some of them, where the player sees them: for a mark. */
+    heads: (ids: Iterable<string>, withinM: number) =>
+      [...ids].flatMap((id) => {
+        const one = all.get(id),
+          still = one?.spot.still();
+        if (!still || one!.unseen || one!.m > withinM || one!.speech) return [];
+        const { body } = one!;
+        return [
+          {
+            id,
+            at: body
+              ? body.crown(new Vector3())
+              : still.getAbsolutePosition().add(new Vector3(0, 1.68, 0)),
+          },
+        ];
+      }),
     speech: (): Speech[] =>
       [...all.values()].flatMap(({ spot, speech, body }) => {
         const still = spot.still();

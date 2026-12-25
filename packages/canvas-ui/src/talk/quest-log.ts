@@ -48,9 +48,22 @@ export interface QuestView {
   readonly tracked: boolean;
   /** There is a way to its next place from here. */
   readonly way: boolean;
+  /** Seconds left to do it, where there is a limit. */
+  readonly leftS?: number;
+  /** Why it failed, in words. It can be taken again. */
+  readonly failed?: string;
+}
+/** Somebody on this station who has something to do for the player. */
+export interface QuestWorkView {
+  readonly id: string;
+  readonly name: string;
+  readonly giver: string;
+  readonly place: string;
+  readonly way: boolean;
 }
 export interface QuestLogView {
   readonly quests: readonly QuestView[];
+  readonly work?: readonly QuestWorkView[];
   readonly limit: number;
   readonly pending: boolean;
   readonly connected: boolean;
@@ -59,11 +72,23 @@ export interface QuestLogActions {
   track(id: string): void;
   show(id: string): void;
   abandon(id: string): void;
+  /** Lights the way to somebody with work. */
+  visit?(id: string): void;
   close(): void;
 }
 
-const ROW = 62;
+const ROW = 62,
+  WORK_ROW = 52,
+  /** The line above the work of the station. */
+  HEAD = 34;
+const timeLeft = (s: number) =>
+  s >= 3600
+    ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min left`
+    : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")} left`;
+/** The last minute is red. */
+const timeColor = (s: number) => (s < 60 ? palette.red : palette.gold);
 const stateOf = (q: QuestView) => {
+  if (q.failed) return { text: `Failed. ${q.failed}`, color: palette.red };
   if (q.ready)
     return { text: `Report to ${nameText(q.giver)}`, color: palette.green };
   const step = q.steps.find((s) => !s.done);
@@ -174,6 +199,85 @@ export function createQuestLog(
     });
   }
 
+  function drawWorkRow(
+    ui: CanvasUI,
+    r: Rect,
+    one: QuestWorkView,
+    selected: boolean,
+  ) {
+    const id = `quest-row-${one.id}`;
+    drawSurface(ui, r, { kind: "raised", active: selected, cut: 8 });
+    if (!selected && (ui.hover === id || ui.focus === id)) {
+      ui.ctx.fillStyle = alpha(palette.blue, 0.12);
+      ui.ctx.fillRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+    }
+    drawIcon(ui, { x: r.x + 13, y: r.y + 15, w: 22, h: 22 }, "task-list", {
+      color: palette.gold,
+    });
+    drawText(ui, one.giver, r.x + 50, r.y + 8, {
+      name: true,
+      size: 16,
+      width: r.w - 62,
+      least: 13,
+    });
+    drawText(ui, one.place, r.x + 50, r.y + 29, {
+      name: true,
+      size: 14,
+      color: palette.muted,
+      width: r.w - 62,
+      least: 12,
+    });
+    ui.hits.push({
+      id,
+      label: `${one.giver}, ${one.place}. Has work`,
+      rect: r,
+      action: () => {
+        chosen = one.id;
+        asking = "";
+        ui.invalidate();
+      },
+    });
+  }
+  function drawWorkDetail(ui: CanvasUI, r: Rect, one: QuestWorkView) {
+    const h = controlHeight(ui, "md");
+    drawText(ui, one.giver, r.x, r.y, {
+      name: true,
+      size: 23,
+      color: palette.gold,
+      width: r.w,
+      least: 17,
+    });
+    drawText(ui, one.place, r.x, r.y + 31, {
+      name: true,
+      size: 15,
+      color: palette.blue,
+      width: r.w,
+    });
+    clampLines(
+      ui,
+      `Has work for you: ${nameText(one.name)}. Talk to them to hear what it is and what it pays.`,
+      r.w,
+      4,
+      16,
+      "label",
+    ).lines.forEach((line, i) =>
+      drawText(ui, line, r.x, r.y + 60 + i * 20, { size: 16 }),
+    );
+    drawButton(
+      ui,
+      "quest-visit",
+      "Show the way",
+      { x: r.x, y: r.y + r.h - h, w: Math.min(r.w, 200), h },
+      () => actions.visit?.(one.id),
+      {
+        icon: "map-pin",
+        variant: "secondary",
+        disabled: !one.way,
+        reason: one.way ? undefined : "No way on foot from here",
+      },
+    );
+  }
+
   function drawDetail(ui: CanvasUI, r: Rect, q: QuestView, view: QuestLogView) {
     const h = controlHeight(ui, "md"),
       foot = r.y + r.h - h;
@@ -190,7 +294,11 @@ export function createQuestLog(
       y += 31;
       drawText(
         ui,
-        [`Level ${q.level} · ${nameText(q.giver)}`, nameText(q.place)]
+        [
+          `Level ${q.level} · ${nameText(q.giver)}`,
+          nameText(q.place),
+          q.leftS === undefined || q.failed ? "" : timeLeft(q.leftS),
+        ]
           .filter(Boolean)
           .join(", "),
         v.x,
@@ -206,6 +314,21 @@ export function createQuestLog(
       links = text.links;
       drawLinkText(ui, "quest", text, v.x, y, Infinity, detail.viewport);
       y += linkTextHeight(text) + 14;
+      if (q.failed) {
+        const words = clampLines(
+          ui,
+          `${stateOf(q).text} ${nameText(q.giver)} gives it to you again.`,
+          w,
+          3,
+          16,
+          "label",
+        ).lines;
+        for (const line of words) {
+          drawText(ui, line, v.x, y, { size: 16, color: palette.red });
+          y += 20;
+        }
+        y += 10;
+      }
       const head = (label: string) => {
         drawText(ui, label, v.x, y, { size: 15, color: palette.blue });
         ui.ctx.fillStyle = alpha(palette.blue, 0.35);
@@ -220,7 +343,7 @@ export function createQuestLog(
       y += drawReward(ui, { x: v.x, y, w, h: 0 }, q.reward) + 6;
       return { h: y - v.y };
     });
-    const sure = asking === q.id,
+    const sure = asking === q.id || !!q.failed,
       blocked = !view.connected,
       gap = 10,
       bw = (r.w - gap * 2) / 3,
@@ -270,7 +393,13 @@ export function createQuestLog(
     );
     button(
       "abandon",
-      sure ? (r.w < 420 ? "Confirm" : "Yes, give it up") : "Give up",
+      q.failed
+        ? "Put away"
+        : sure
+          ? r.w < 420
+            ? "Confirm"
+            : "Yes, give it up"
+          : "Give up",
       2,
       () => {
         if (sure) actions.abandon(q.id);
@@ -278,18 +407,18 @@ export function createQuestLog(
         ui.invalidate();
       },
       {
-        variant: sure ? "danger" : "ghost",
+        variant: q.failed ? "secondary" : sure ? "danger" : "ghost",
         pending: view.pending,
-        description: sure ? "Yes, give up this quest" : undefined,
+        description: sure && !q.failed ? "Yes, give up this quest" : undefined,
       },
     );
   }
 
   function paint(ui: CanvasUI, r: Rect) {
     const view = read(),
-      { quests } = view;
+      { quests, work = [] } = view;
     links = [];
-    if (!quests.length) {
+    if (!quests.length && !work.length) {
       drawEmptyState(ui, "quests-none", r, {
         icon: "task-list",
         title: "No quests",
@@ -297,19 +426,28 @@ export function createQuestLog(
       });
       return;
     }
-    const q = quests.find((q) => q.id === chosen) ?? quests[0]!,
+    const one =
+        work.find((w) => w.id === chosen) ??
+        (quests.length ? undefined : work[0]),
+      q = one ? undefined : (quests.find((q) => q.id === chosen) ?? quests[0]!),
+      rows =
+        quests.length * (ROW + 8) +
+        (work.length ? HEAD + work.length * (WORK_ROW + 6) : 0),
       side = r.w >= 620,
       listW = side ? Math.min(300, r.w * 0.38) : r.w,
       listH = side
         ? r.h
-        : Math.min(
-            24 + quests.length * (ROW + 8),
-            Math.max(24 + ROW + 8, r.h * 0.36),
-          );
-    drawText(ui, `${quests.length} of ${view.limit}`, r.x + 2, r.y, {
-      size: 14,
-      color: palette.muted,
-    });
+        : Math.min(24 + rows, Math.max(24 + ROW + 8, r.h * 0.36));
+    drawText(
+      ui,
+      `${quests.filter((q) => !q.failed).length} of ${view.limit}`,
+      r.x + 2,
+      r.y,
+      {
+        size: 14,
+        color: palette.muted,
+      },
+    );
     list.draw({ x: r.x, y: r.y + 24, w: listW, h: listH - 24 }, (v) => {
       quests.forEach((item, i) =>
         drawRow(
@@ -319,16 +457,32 @@ export function createQuestLog(
           item === q,
         ),
       );
-      return { h: quests.length * (ROW + 8) - 8 };
+      const top = v.y + quests.length * (ROW + 8);
+      if (work.length)
+        drawText(ui, "Work on this station", v.x + 2, top + 8, {
+          size: 15,
+          color: palette.blue,
+        });
+      work.forEach((item, i) =>
+        drawWorkRow(
+          ui,
+          {
+            x: v.x,
+            y: top + HEAD + i * (WORK_ROW + 6),
+            w: v.w - 2,
+            h: WORK_ROW,
+          },
+          item,
+          item === one,
+        ),
+      );
+      return { h: rows - 6 };
     });
-    drawDetail(
-      ui,
-      side
-        ? { x: r.x + listW + 22, y: r.y, w: r.w - listW - 22, h: r.h }
-        : { x: r.x, y: r.y + listH + 12, w: r.w, h: r.h - listH - 12 },
-      q,
-      view,
-    );
+    const rest = side
+      ? { x: r.x + listW + 22, y: r.y, w: r.w - listW - 22, h: r.h }
+      : { x: r.x, y: r.y + listH + 12, w: r.w, h: r.h - listH - 12 };
+    if (one) drawWorkDetail(ui, rest, one);
+    else drawDetail(ui, rest, q!, view);
   }
   function adopt(ui: CanvasUI) {
     if (owner === ui) return;
@@ -381,6 +535,12 @@ export function createQuestLog(
   };
 }
 
+/** Changes when the picture has to: a clock that runs down. */
+export const questClockRevision = (quests: readonly QuestView[]) =>
+  quests
+    .filter((q) => q.tracked && (q.leftS !== undefined || q.failed))
+    .map((q) => `${q.id}:${Math.floor(q.leftS ?? -1)}`)
+    .join("|");
 /** The followed quests at the edge of the screen: the name and what is next, nothing more. */
 export function drawQuestTracker(
   ui: CanvasUI,
@@ -390,7 +550,8 @@ export function drawQuestTracker(
   const LINE = 18;
   let y = r.y;
   for (const q of quests.filter((q) => q.tracked).slice(0, 3)) {
-    const step = q.ready ? undefined : q.steps.find((s) => !s.done),
+    const step = q.ready || q.failed ? undefined : q.steps.find((s) => !s.done),
+      left = q.failed ? undefined : q.leftS,
       count = step?.of ? `${step.have ?? 0} / ${step.of}` : "",
       side = count ? textWidth(ui, count, 14) + 10 : 0,
       { lines } = clampLines(
@@ -401,11 +562,15 @@ export function drawQuestTracker(
         14,
         "label",
       ),
-      h = 40 + lines.length * LINE;
+      tone = q.failed ? palette.red : q.ready ? palette.green : palette.text,
+      h = 40 + (lines.length + (left === undefined ? 0 : 1)) * LINE;
     drawPlate(
       ui,
       { x: r.x, y, w: r.w, h },
-      { accent: q.ready ? palette.green : palette.gold, passive: true },
+      {
+        accent: q.ready || q.failed ? tone : palette.gold,
+        passive: true,
+      },
     );
     drawText(ui, q.name, r.x + 14, y + 8, {
       name: true,
@@ -417,9 +582,14 @@ export function drawQuestTracker(
     lines.forEach((line, i) =>
       drawText(ui, line, r.x + 14, y + 31 + i * LINE, {
         size: 14,
-        color: q.ready ? palette.green : palette.text,
+        color: tone,
       }),
     );
+    if (left !== undefined)
+      drawText(ui, timeLeft(left), r.x + 14, y + 31 + lines.length * LINE, {
+        size: 14,
+        color: timeColor(left),
+      });
     if (count)
       drawText(ui, count, r.x + r.w - 12, y + 31, {
         size: 14,

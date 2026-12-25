@@ -14,6 +14,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { questDeed } from "./rules/quests";
 import { activeCharacterFor } from "./active-character";
 import {
   SALVAGE_LIMITS,
@@ -1219,7 +1220,10 @@ export function collectPile(
   let moved = 0;
   for (const item of itemsInContainer(ctx, pile.containerId)) {
     if (item.characterId || holdsBoundItem(ctx, item.id)) continue;
-    if (moved >= maxItems) return { moved, done: false };
+    if (moved >= maxItems) {
+      if (cause.actorId) questDeed(ctx, cause.actorId, "salvage", moved);
+      return { moved, done: false };
+    }
     for (const dest of holds) {
       // Every move counts up the revision of the pile.
       const now = ctx.db.salvageContainer.id.find(salvageId)!;
@@ -1230,6 +1234,7 @@ export function collectPile(
       }
     }
   }
+  if (moved && cause.actorId) questDeed(ctx, cause.actorId, "salvage", moved);
   return { moved, done: true };
 }
 
@@ -1384,6 +1389,7 @@ export function lootSalvageItem(ctx: Context, args: LootSalvageItemArgs) {
     },
   });
   if (refusal !== undefined) fail(refusal);
+  questDeed(ctx, actor.id, "salvage");
   writeReceipt(ctx, receipt.key, actor.id, requestJson, revision);
 }
 

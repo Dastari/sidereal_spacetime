@@ -119,6 +119,7 @@ export const GAME_VIEW_KEYS = [
   "ownDialogue",
   "ownScene",
   "ownQuests",
+  "ownStationWork",
   "visibleBrokenCameras",
   "visibleWatchingCameras",
   "visibleFactoryLines",

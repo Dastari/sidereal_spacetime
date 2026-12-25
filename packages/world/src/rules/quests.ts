@@ -4,7 +4,7 @@
  * the only thing that knows about it, so both ways to take it and to be paid are one and the same.
  */
 import type { InferSchema, ViewCtx } from "spacetimedb/server";
-import { SenderError } from "spacetimedb/server";
+import { Range, SenderError } from "spacetimedb/server";
 import type world from "../index";
 import {
   chitsOf,
@@ -15,6 +15,7 @@ import {
 import { stationJob } from "@sidereal/content/station-jobs";
 import {
   broughtStep,
+  canTakeQuest,
   countedSteps,
   isJobQuest,
   openQuestState,
@@ -22,13 +23,17 @@ import {
   questState,
   questStep,
   RULE_LIMITS,
+  stepCount,
   type Facts,
+  type Goods,
   type Quest,
+  type QuestDeed,
   type QuestEvent,
+  type QuestFail,
   type QuestState,
   type StepQuest,
 } from "@sidereal/scripting/rules";
-import { QUEST_ITEM_SOURCE } from "@sidereal/sim/station-shops";
+import { lentSource, QUEST_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import {
   jobOpen,
   jobReadyMicros,
@@ -41,7 +46,12 @@ import { transaction } from "../inventory";
 import { carriedItems, requireNoCase } from "../law-case";
 import { spendItemUnit } from "../medkit-use";
 import { payExperience } from "../progression";
+import { markShipFlightDirty } from "../construction-flight-dirty";
 import { dropStationJob, payJobTo, takeJobFor } from "../station-jobs";
+import {
+  legacyInventorySnapshot,
+  synchronizeLegacyInventory,
+} from "../scoped-inventory-authority";
 import { deliver } from "../station-shops";
 import { stationPlaceOf } from "../station-visit";
 import { changeMoney, moneyOf } from "../wallet";
@@ -171,7 +181,7 @@ export function startQuest(
   const actor = actorOf(ctx, characterId),
     one = runningQuest(ctx, questId) ?? fail("There is no such quest now"),
     state = questStateOf(ctx, characterId, stationId, questId, facts);
-  if (state !== "free") fail("You cannot take this now");
+  if (!canTakeQuest(state)) fail("You cannot take this now");
   requireNoCase(ctx.db, characterId, stationId);
   const open =
     openRows(ctx, characterId).length +
@@ -195,9 +205,102 @@ export function startQuest(
       startedMs: nowMs(ctx),
       finished: old?.finished ?? 0,
       finishedMs: old?.finishedMs ?? 0,
+      endsMicros: rule.minutes
+        ? ctx.timestamp.microsSinceUnixEpoch +
+          BigInt(rule.minutes) * 60_000_000n
+        : 0n,
+      failed: "",
     };
   if (old) ctx.db.characterQuest.id.update(row);
   else ctx.db.characterQuest.insert(row);
+  if (rule.gives) giveItems(ctx, characterId, rule.gives, lentSource(questId));
+}
+
+/** Uses things up outside a request of the player, so also inside the world step. */
+function useUp(
+  ctx: Context,
+  characterId: string,
+  items: readonly ReturnType<typeof carriedItems>[number][],
+  reason: string,
+) {
+  if (!items.length) return;
+  const before = legacyInventorySnapshot(ctx, characterId),
+    cause = { causationId: newWork(ctx), actorId: characterId };
+  for (const { id } of items) {
+    // Read again: the last unit may have made its stack smaller.
+    const item = ctx.db.inventoryItem.id.find(id);
+    if (item) spendItemUnit(ctx, item, cause, reason);
+  }
+  const state = ctx.db.inventoryState.characterId.find(characterId);
+  if (state)
+    ctx.db.inventoryState.characterId.update({
+      ...state,
+      revision: state.revision + 1n,
+    });
+  synchronizeLegacyInventory(ctx, characterId, before);
+  const shipId = ctx.db.character.id.find(characterId)?.shipId;
+  if (shipId) markShipFlightDirty(ctx, shipId);
+}
+/** Hands over what a step asks for. A parcel of the quest goes first. */
+function handOver(
+  ctx: Context,
+  characterId: string,
+  { item, count }: Goods,
+  questId: string,
+) {
+  const lent = (id: string) =>
+      ctx.db.inventoryItemPin.itemId.find(id)?.source === lentSource(questId),
+    units = spare(ctx, characterId, item)
+      .sort((a, b) => Number(lent(b.id)) - Number(lent(a.id)))
+      .flatMap((i) => Array.from({ length: i.quantity ?? 1 }, () => i))
+      .slice(0, count);
+  if (units.length < count) return false;
+  useUp(ctx, characterId, units, "handed-over");
+  return true;
+}
+/** What was only lent goes back, wherever the player has put it. */
+function takeBack(
+  ctx: Context,
+  characterId: string,
+  quest: StepQuest,
+  id: string,
+) {
+  if (!quest.gives) return;
+  const source = lentSource(id);
+  useUp(
+    ctx,
+    characterId,
+    [...ctx.db.inventoryItem.by_character.filter(characterId)].filter(
+      (i) => ctx.db.inventoryItemPin.itemId.find(i.id)?.source === source,
+    ),
+    "returned",
+  );
+}
+function failQuest(ctx: Context, row: QuestRow, why: "time" | QuestFail) {
+  ctx.db.characterQuest.id.update({
+    ...row,
+    open: false,
+    waits: "",
+    endsMicros: 0n,
+    failed: why,
+  });
+  const quest = stepsOf(ctx, row);
+  if (quest) takeBack(ctx, row.characterId, quest, row.questId);
+}
+/** Something happened that some quests do not survive. */
+export function questFails(ctx: Context, characterId: string, why: QuestFail) {
+  for (const row of openRows(ctx, characterId))
+    if (stepsOf(ctx, row)?.fails?.includes(why)) failQuest(ctx, row, why);
+}
+/** Once a second: quests whose time is up. */
+export function stepQuestTimes(ctx: Context) {
+  const due = ctx.db.characterQuest?.by_ends?.filter(
+    new Range<bigint>(
+      { tag: "excluded", value: 0n },
+      { tag: "included", value: ctx.timestamp.microsSinceUnixEpoch },
+    ),
+  );
+  for (const row of [...(due ?? [])]) if (row.open) failQuest(ctx, row, "time");
 }
 
 /** Something happened that a step may wait for. */
@@ -219,8 +322,9 @@ export function questEvent(
               quest.giver,
             )
           : undefined,
-      next = quest && questStep(quest, row, event, facts);
-    if (next) {
+      next = quest && questStep(quest, row, event, facts),
+      takes = step && "takes" in step && !row.have ? step.takes : undefined;
+    if (next && (!takes || handOver(ctx, characterId, takes, row.questId))) {
       ctx.db.characterQuest.id.update({
         ...row,
         ...next,
@@ -235,6 +339,20 @@ export function questEvent(
     }
   }
 }
+/** The player did something that quests count, wherever it happened. */
+export const questDeed = (
+  ctx: Context,
+  characterId: string,
+  deed: QuestDeed,
+  count = 1,
+  item?: string,
+) =>
+  questEvent(ctx, characterId, {
+    kind: "deed",
+    deed,
+    count,
+    ...(item && { item }),
+  });
 /** Once a second: the rooms that somebody was asked to go to. */
 export function stepQuestVisits(ctx: Context) {
   const seen = new Set<string>();
@@ -288,7 +406,8 @@ export function takeItems(
 export function giveItems(
   ctx: Context,
   characterId: string,
-  items: readonly { item: string; count: number }[],
+  items: readonly Goods[],
+  itemSource: string = QUEST_ITEM_SOURCE,
 ) {
   actorOf(ctx, characterId);
   const work = newWork(ctx);
@@ -310,7 +429,7 @@ export function giveItems(
           `${work}-${n}`,
           false,
           {
-            itemSource: QUEST_ITEM_SOURCE,
+            itemSource,
             rollSource: "found",
             reason: "quest",
           },
@@ -399,7 +518,9 @@ export function finishQuest(
     waits: "",
     finished: run,
     finishedMs: nowMs(ctx),
+    endsMicros: 0n,
   });
+  takeBack(ctx, characterId, quest, questId);
   const brings = broughtStep(quest),
     { credits, chits, experience, items } = quest.reward,
     why = {
@@ -433,12 +554,17 @@ export function abandonQuest(ctx: Context, { questId }: { questId: string }) {
   const own =
       activeCharacterFor(ctx.db, ctx.sender) ?? fail("No active character"),
     row = ctx.db.characterQuest.id.find(keyOf(questId, own.id));
-  if (row?.open)
-    return void ctx.db.characterQuest.id.update({
+  if (row?.open || row?.failed) {
+    ctx.db.characterQuest.id.update({
       ...row,
       open: false,
       waits: "",
+      endsMicros: 0n,
+      failed: "",
     });
+    const quest = stepsOf(ctx, row);
+    return void (quest && takeBack(ctx, own.id, quest, questId));
+  }
   const quest = runningQuest(ctx, questId)?.rule;
   if (quest && isJobQuest(quest))
     return dropStationJob(ctx, { jobId: quest.job });
@@ -474,6 +600,7 @@ export function removeCharacterRuleData(
   ])
     ctx.db.ruleState.id.delete(row.id);
   ctx.db.activeDialogue?.characterId.delete(characterId);
+  ctx.db.stationWork?.characterId.delete(characterId);
 }
 
 // ----------------------------------------------------------------------- views
@@ -533,7 +660,11 @@ const leadsTo = (quest: StepQuest, step: number) => {
       ? `person:${now.person}`
       : now?.kind === "buy"
         ? ""
-        : `person:${quest.giver}`;
+        : now?.kind === "deed"
+          ? now.place
+            ? `place:${now.place}`
+            : ""
+          : `person:${quest.giver}`;
 };
 function stepRow(ctx: Db, row: QuestRow) {
   const quest = stepsOf(ctx, row),
@@ -542,7 +673,7 @@ function stepRow(ctx: Db, row: QuestRow) {
   const has = (item: string) => countSpare(ctx, row.characterId, item),
     state = openQuestState(quest, row, has);
   const steps = quest.steps.slice(0, row.step + 1).map((step, i) => {
-    const of = "count" in step ? step.count : 0,
+    const of = stepCount(step),
       done = i < row.step;
     return {
       text: step.text,
@@ -558,7 +689,10 @@ function stepRow(ctx: Db, row: QuestRow) {
   return [
     {
       ...card,
-      state,
+      state: row.open ? state : "failed",
+      startedMicros: BigInt(Math.floor(row.startedMs * 1000)),
+      endsMicros: row.endsMicros,
+      failed: row.failed,
       steps:
         steps.length <= row.step
           ? [...steps, { text: REPORT, done: false, have: 0, of: 0 }]
@@ -574,7 +708,10 @@ export function ownQuests(ctx: ReadContext) {
   if (!own) return [];
   const jobs = jobRows(ctx, own.id).filter((r) => jobOpen(r.state));
   return [
-    ...openRows(ctx, own.id).flatMap((row) => stepRow(ctx, row)),
+    ...[...(ctx.db.characterQuest?.by_character.filter(own.id) ?? [])]
+      // One that failed stays until it is taken again or put away.
+      .filter((row) => row.open || row.failed)
+      .flatMap((row) => stepRow(ctx, row)),
     ...jobs.flatMap((row) => {
       const one = questOfJob(ctx, row.jobId),
         card = one && questCard(one.id, one.rule),
@@ -595,6 +732,9 @@ export function ownQuests(ctx: ReadContext) {
               // On the way, the marker of the patrol itself leads.
               leadsTo: done ? `person:${card.giver}` : "",
               music: questMusicOf(one.rule, 0),
+              startedMicros: row.takenMicros,
+              endsMicros: 0n,
+              failed: "",
             },
           ]
         : [];

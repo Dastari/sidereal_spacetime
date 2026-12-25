@@ -33,6 +33,7 @@ import { runAction } from "./actions";
 import { dialogueOf, pinned, runningQuest, writeTrace } from "./definitions";
 import { factsOf, type Context } from "./facts";
 import { questEvent, questOfferOf } from "./quests";
+import { refreshStationWork } from "./work";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type TalkRow = NonNullable<
@@ -182,6 +183,8 @@ export function chooseDialogue(
   }
   const { choice } = offered;
   act(ctx, row, choice.do);
+  // Taken or handed in: the mark over their head follows at once.
+  if (choice.kind === "quest") refreshStationWork(ctx, own.id);
   if (opensShop(choice))
     return void ctx.db.activeDialogue.characterId.update(
       shown(ctx, row, dialogue, true),
