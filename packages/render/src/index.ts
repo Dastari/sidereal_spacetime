@@ -2898,6 +2898,8 @@ async function buildWorld(
         state.shipSystems,
         frameStarted,
         !!state.reducedMotion,
+        true,
+        debugFeatures.snapshot().powerLights,
       )
     )
       fastSnapshot?.invalidate();
@@ -2919,7 +2921,10 @@ async function buildWorld(
     const named =
       (aboard && remoteShips?.ownName(aboard)) || state.shipName || undefined;
     if (named !== undefined) prefabView?.setName?.(named);
-    deckLight.dim(prefabView?.darkRooms?.() ?? 0);
+    deckLight.dim(
+      prefabView?.darkRooms?.() ?? 0,
+      prefabView?.unlitRooms?.() ?? 0,
+    );
     // Per-actuator exhaust from the achieved allocation (own ship; FLIGHT-IFCS).
     prefabView?.updateExhaust(
       state.flightActuators ?? [],

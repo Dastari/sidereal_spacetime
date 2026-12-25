@@ -265,6 +265,7 @@ import {
   batteryNotice,
   batteryReading,
   batteryWarnings,
+  roomPower,
   useShipStores,
 } from "./ship-stores";
 import { groundTips, shipTips, spaceTips } from "./ship-tips";
@@ -5645,6 +5646,7 @@ export default function App({
                 generationW: shipPower.generationW,
                 energyJ: shipPower.energyJ,
               },
+              lights: roomPower(shipStores, shipPower),
               reactors: shipStores?.reactors,
               stores: shipStores?.stores,
               damage: currentShipDamage?.map(
