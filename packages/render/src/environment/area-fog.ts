@@ -100,7 +100,7 @@ void main(){
  c+=fogStrikeHue*fogSize.w*(.035*billow+.05*deep*edge+.20*away*folds*folds);
  if(fogStrike.w>.001){
   vec3 d=p-fogStrike.xyz;float gap=dot(d,d);
-  c+=fogStrikeHue*fogStrike.w*(.95*exp(-gap/2600.)+.20*exp(-gap/13000.))*billow;
+  c+=fogStrikeHue*fogStrike.w*(.95*exp(-gap/2600.)+.11*exp(-gap/9000.))*billow;
  }
  for(int i=0;i<${FOG_LIGHTS};i++){
   if(float(i)>=fogLights)break;
