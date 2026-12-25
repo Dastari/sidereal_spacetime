@@ -1067,7 +1067,7 @@ describe("salvage world authority", () => {
       quantity: 1,
     });
 
-    const rackPreset = buildHandheldDisplayPolicy("display-case", ["rifle"]);
+    const rackPreset = buildHandheldDisplayPolicy("display-case");
     db.inventoryContainer.insert({
       id: "ship-rack",
       characterId: "",
@@ -1134,7 +1134,7 @@ describe("salvage world authority", () => {
       quantity: 1,
     });
 
-    const rackPreset = buildHandheldDisplayPolicy("display-case", ["rifle"]);
+    const rackPreset = buildHandheldDisplayPolicy("display-case");
     db.constructionInstance.insert({
       id: "ship-1",
       owner: OWNER,

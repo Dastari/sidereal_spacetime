@@ -157,9 +157,7 @@ test("reachable cargo preserves actual nested liquid payload and drops revoked c
 });
 
 test("only current reachable rows expose compartments, including layout changes and invalid data", () => {
-  const { width, height, policy } = buildHandheldDisplayPolicy("display-case", [
-    "scanner",
-  ]);
+  const { width, height, policy } = buildHandheldDisplayPolicy("display-case");
   const row = {
     containerId: "case",
     fixtureKind: policy.fixtureKind,

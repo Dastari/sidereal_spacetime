@@ -7,17 +7,18 @@
  */
 import { CHARACTER_EQUIPMENT_SLOTS } from "@sidereal/content/character-components";
 import {
-  RACK_KINDS,
-  rackKindOf,
-  type RackKind,
-} from "@sidereal/content/rack-kinds";
+  isItemTag,
+  ITEM_TAGS,
+  itemTags,
+  tagWords,
+  wornTag,
+} from "@sidereal/content/item-tags";
+import { RACK_PLACES, type RackTag } from "@sidereal/content/rack-kinds";
 import { itemSize, type GridDefinition, type GridItem } from "./inventory";
 
 export const CONTAINER_SLOT_POLICY_SCHEMA =
   "sidereal.container-slot-policy.v1" as const;
 export const MAX_POLICY_SLOTS = 32;
-
-export type InventorySlotSizeClass = "long" | "compact" | "any";
 
 export type HandheldDisplayFixtureKind =
   "display-case" | "equipment-locker" | "equipment-cubby";
@@ -28,12 +29,8 @@ export interface ContainerSlotSpec {
   readonly y: number;
   readonly width: number;
   readonly height: number;
-  readonly sizeClass?: InventorySlotSizeClass;
-  readonly allowedDefinitionIds?: readonly string[];
-  readonly allowedCategories?: readonly string[];
-  readonly allowedEquipSlots?: readonly string[];
-  /** The kinds of weapon or tool the hooks here are made for. */
-  readonly allowedKinds?: readonly RackKind[];
+  /** What may go here: an item needs one of these tags. Without it, anything the policy takes. */
+  readonly allowedTags?: readonly string[];
   readonly allowNestedStorage?: boolean;
   readonly allowReservoir?: boolean;
 }
@@ -47,9 +44,8 @@ export interface ContainerSlotPolicy {
   /** A suit stand changes only these body slots, and any other it holds something
    * for. Without it the whole outfit changes places. */
   readonly swapSlots?: readonly string[];
-  readonly allowedDefinitionIds?: readonly string[];
-  readonly allowedCategories?: readonly string[];
-  readonly allowedEquipSlots?: readonly string[];
+  /** What may go anywhere in it. Where a place has tags of its own, an item needs one of both. */
+  readonly allowedTags?: readonly string[];
   readonly allowNestedStorage?: boolean;
   readonly allowReservoir?: boolean;
   readonly slots: readonly ContainerSlotSpec[];
@@ -99,7 +95,7 @@ export function buildSuitLockerPolicy(
     y: Math.floor(index / 4) * 4,
     width: 3,
     height: 4,
-    allowedEquipSlots: [slotId],
+    allowedTags: [wornTag(slotId)],
     allowNestedStorage: slotId === "back",
   }));
   return {
@@ -153,35 +149,52 @@ export function buildPlacesPolicy(
 }
 /** A place on a rack takes these kinds of weapon, and is as large as the largest. */
 export function rackPlace(
-  kinds: readonly RackKind[],
+  tags: readonly RackTag[],
   /** Guns stand on end, muzzle up. */
   upright = false,
 ): PlaceSpec {
-  const width = Math.max(...kinds.map((kind) => RACK_KINDS[kind].width)),
-    height = Math.max(...kinds.map((kind) => RACK_KINDS[kind].height));
+  const width = Math.max(...tags.map((tag) => RACK_PLACES[tag].width)),
+    height = Math.max(...tags.map((tag) => RACK_PLACES[tag].height));
   return {
     ...(upright ? { width: height, height: width } : { width, height }),
-    allowedKinds: kinds,
+    allowedTags: tags,
   };
 }
 /** The hooks of a rack in rows, one kind of weapon for each. */
 export function buildWeaponRackPolicy(
-  rows: readonly (readonly RackKind[])[],
+  rows: readonly (readonly RackTag[])[],
   upright = false,
 ): DisplayFixturePreset {
   const rack = buildPlacesPolicy(
     WEAPON_RACK_KIND,
-    rows.map((row) => row.map((kind) => rackPlace([kind], upright))),
+    rows.map((row) => row.map((tag) => rackPlace([tag], upright))),
   );
   return { ...rack, maxMassKg: 20 * rack.policy.slots.length };
 }
+const sentence = (text: string) => `${text[0]!.toUpperCase()}${text.slice(1)}`;
+/** What a place is for: "Long gun or heavy weapon". Nothing for a place that takes anything. */
+export function slotName({ allowedTags }: ContainerSlotSpec) {
+  return (
+    allowedTags &&
+    sentence(
+      allowedTags
+        .map((tag) => ITEM_TAGS[tag]!.label.toLowerCase())
+        .join(" or "),
+    )
+  );
+}
 /** "Long guns only", or nothing for a place that takes anything. */
-export function slotRule(slot: ContainerSlotSpec): string | undefined {
-  if (!slot.allowedKinds) return undefined;
-  const words = slot.allowedKinds.map((kind) => RACK_KINDS[kind].many),
-    last = words.pop()!,
-    text = words.length ? `${words.join(", ")} and ${last}` : last;
-  return `${text[0]!.toUpperCase()}${text.slice(1)} only`;
+export const slotRule = ({ allowedTags }: ContainerSlotSpec) =>
+  allowedTags && `${sentence(tagWords(allowedTags))} only`;
+/** What fits, in one sentence for the window, or nothing when everything does. */
+export function policyTakes(policy: ContainerSlotPolicy): string | undefined {
+  // Eleven body slots are one thing to a player.
+  if (isSuitLockerKind(policy.fixtureKind))
+    return "Takes one full set of armour and clothes";
+  const tags = policy.slots.every((slot) => slot.allowedTags)
+    ? policy.slots.flatMap((slot) => slot.allowedTags!)
+    : policy.allowedTags;
+  return tags && `Takes ${tagWords(tags)}`;
 }
 
 const VALID_ID_RE = /^[a-zA-Z0-9:._-]{1,80}$/;
@@ -198,13 +211,51 @@ function validStringList(list: unknown): list is readonly string[] {
   );
 }
 
-/** Deterministic size class from pinned grid footprint: max side >= 3 -> "long", <= 2 -> "compact". */
-export function classifySlotItemSize(
-  definition: Pick<GridDefinition, "width" | "height">,
-): Exclude<InventorySlotSizeClass, "any"> {
-  return Math.max(definition.width, definition.height) >= 3
-    ? "long"
-    : "compact";
+const validTags = (tags: unknown) =>
+  tags === undefined || (validStringList(tags) && tags.every(isItemTag));
+
+/**
+ * Filters written before there were tags (until 2026-12-25), as they still lie in the database. Each
+ * list becomes the tags that take the same things.
+ */
+interface StoredFilter {
+  allowedTags?: readonly string[];
+  allowedKinds?: readonly string[];
+  allowedCategories?: readonly string[];
+  allowedEquipSlots?: readonly string[];
+  allowedDefinitionIds?: readonly string[];
+  sizeClass?: string;
+}
+const TAGS_OF_KIND: Readonly<Record<string, readonly string[]>> = {
+  "long-gun": ["weapon.long-gun"],
+  heavy: ["weapon.heavy"],
+  sidearm: ["weapon.sidearm"],
+  blade: ["weapon.blade"],
+  tool: ["tool", "medical", "canister"],
+  magazine: ["ammo"],
+};
+/** Weapons and tools of any kind: what the display cases listed one by one. */
+const HANDHELD_TAGS = ["weapon", "tool", "medical"];
+function withTags<T extends StoredFilter>(stored: T) {
+  const {
+    allowedKinds,
+    allowedCategories,
+    allowedEquipSlots,
+    allowedDefinitionIds,
+    sizeClass,
+    ...rest
+  } = stored;
+  // An unknown word stays as it is, and the check of the policy refuses it.
+  const allowedTags =
+    rest.allowedTags ??
+    allowedKinds?.flatMap((kind) => TAGS_OF_KIND[kind] ?? [kind]) ??
+    allowedEquipSlots?.map((slot) =>
+      slot === "hand" ? "held" : wornTag(slot),
+    ) ??
+    allowedCategories?.map((c) => (c === "utility" ? "tool" : c)) ??
+    (allowedDefinitionIds && HANDHELD_TAGS) ??
+    (sizeClass && sizeClass !== "any" ? [`size.${sizeClass}`] : undefined);
+  return { ...rest, ...(allowedTags && { allowedTags }) };
 }
 
 /** Validate a slot policy structurally against a container's grid bounds. Throws on invalid policy. */
@@ -231,23 +282,8 @@ export function validateContainerSlotPolicy(
   if (policy.swapSlots !== undefined && !validStringList(policy.swapSlots)) {
     throw new Error("Invalid container slot policy swapSlots");
   }
-  if (
-    policy.allowedDefinitionIds !== undefined &&
-    !validStringList(policy.allowedDefinitionIds)
-  ) {
-    throw new Error("Invalid container slot policy allowedDefinitionIds");
-  }
-  if (
-    policy.allowedCategories !== undefined &&
-    !validStringList(policy.allowedCategories)
-  ) {
-    throw new Error("Invalid container slot policy allowedCategories");
-  }
-  if (
-    policy.allowedEquipSlots !== undefined &&
-    !validStringList(policy.allowedEquipSlots)
-  ) {
-    throw new Error("Invalid container slot policy allowedEquipSlots");
+  if (!validTags(policy.allowedTags)) {
+    throw new Error("Invalid container slot policy allowedTags");
   }
   if (
     !Array.isArray(policy.slots) ||
@@ -284,42 +320,8 @@ export function validateContainerSlotPolicy(
     ) {
       throw new Error(`Slot ${slot.slotId} exceeds container grid bounds`);
     }
-    if (
-      slot.sizeClass !== undefined &&
-      slot.sizeClass !== "long" &&
-      slot.sizeClass !== "compact" &&
-      slot.sizeClass !== "any"
-    ) {
-      throw new Error(`Invalid sizeClass on slot ${slot.slotId}`);
-    }
-    if (
-      slot.allowedDefinitionIds !== undefined &&
-      !validStringList(slot.allowedDefinitionIds)
-    ) {
-      throw new Error(`Invalid allowedDefinitionIds on slot ${slot.slotId}`);
-    }
-    if (
-      slot.allowedCategories !== undefined &&
-      !validStringList(slot.allowedCategories)
-    ) {
-      throw new Error(`Invalid allowedCategories on slot ${slot.slotId}`);
-    }
-    if (
-      slot.allowedEquipSlots !== undefined &&
-      !validStringList(slot.allowedEquipSlots)
-    ) {
-      throw new Error(`Invalid allowedEquipSlots on slot ${slot.slotId}`);
-    }
-    if (
-      slot.allowedKinds !== undefined &&
-      !(
-        validStringList(slot.allowedKinds) &&
-        (slot.allowedKinds as readonly string[]).every((kind) =>
-          Object.hasOwn(RACK_KINDS, kind),
-        )
-      )
-    ) {
-      throw new Error(`Invalid allowedKinds on slot ${slot.slotId}`);
+    if (!validTags(slot.allowedTags)) {
+      throw new Error(`Invalid allowedTags on slot ${slot.slotId}`);
     }
     for (let j = 0; j < i; j++) {
       const other = policy.slots[j];
@@ -357,7 +359,10 @@ export function parseContainerSlotPolicy(
   } catch {
     throw new Error("Invalid container slot policy JSON");
   }
-  const stored = parsed as ContainerSlotPolicy;
+  const read = parsed as ContainerSlotPolicy,
+    stored = Array.isArray(read?.slots)
+      ? { ...withTags(read), slots: read.slots.map((slot) => withTags(slot)) }
+      : read;
   validateContainerSlotPolicy(stored, containerBounds);
   const policy = completeSuitLocker(stored);
   if (policy !== stored) validateContainerSlotPolicy(policy, containerBounds);
@@ -405,90 +410,14 @@ export function checkDefinitionCompatibleWithSlot(
       message: `Slot ${slot.slotId} does not accept liquid reservoir items`,
     };
   }
-  if (
-    policy.allowedDefinitionIds &&
-    !policy.allowedDefinitionIds.includes(definition.id)
-  ) {
-    return {
-      ok: false,
-      code: "slot-incompatible",
-      message: `Item ${definition.id} is not allowed in ${policy.fixtureKind}`,
-    };
-  }
-  if (
-    slot.allowedDefinitionIds &&
-    !slot.allowedDefinitionIds.includes(definition.id)
-  ) {
-    return {
-      ok: false,
-      code: "slot-incompatible",
-      message: `Item ${definition.id} is not allowed in slot ${slot.slotId}`,
-    };
-  }
-  if (
-    policy.allowedCategories &&
-    (!definition.category ||
-      !policy.allowedCategories.includes(definition.category))
-  ) {
-    return {
-      ok: false,
-      code: "slot-incompatible",
-      message: `Item ${definition.id} category is not allowed in ${policy.fixtureKind}`,
-    };
-  }
-  if (
-    slot.allowedCategories &&
-    (!definition.category ||
-      !slot.allowedCategories.includes(definition.category))
-  ) {
-    return {
-      ok: false,
-      code: "slot-incompatible",
-      message: `Item ${definition.id} category is not allowed in slot ${slot.slotId}`,
-    };
-  }
-  if (
-    policy.allowedEquipSlots &&
-    (!definition.equipSlot ||
-      !policy.allowedEquipSlots.includes(definition.equipSlot))
-  ) {
-    return {
-      ok: false,
-      code: "slot-incompatible",
-      message: `Item ${definition.id} equipment slot is not allowed in ${policy.fixtureKind}`,
-    };
-  }
-  if (
-    slot.allowedEquipSlots &&
-    (!definition.equipSlot ||
-      !slot.allowedEquipSlots.includes(definition.equipSlot))
-  ) {
-    return {
-      ok: false,
-      code: "slot-incompatible",
-      message: `Item ${definition.id} equipment slot is not allowed in slot ${slot.slotId}`,
-    };
-  }
-  if (slot.allowedKinds) {
-    const kind = rackKindOf(definition);
-    if (!kind || !slot.allowedKinds.includes(kind))
+  const tags = itemTags(definition);
+  for (const { allowedTags } of [policy, slot])
+    if (allowedTags && !allowedTags.some((tag) => tags.has(tag)))
       return {
         ok: false,
         code: "slot-incompatible",
-        message: slotRule(slot)!,
+        message: `${sentence(tagWords(allowedTags))} only`,
       };
-  }
-  const requiredSize = slot.sizeClass ?? "any";
-  if (requiredSize !== "any") {
-    const actualSize = classifySlotItemSize(definition);
-    if (actualSize !== requiredSize) {
-      return {
-        ok: false,
-        code: "slot-incompatible",
-        message: `Slot ${slot.slotId} requires ${requiredSize} stock; ${definition.id} is ${actualSize}`,
-      };
-    }
-  }
   return { ok: true };
 }
 
@@ -706,21 +635,15 @@ export function planSlotPolicyStock(
 }
 
 /**
- * Preset slot-policy builders aligned with #244 equipment display fixtures using HANDHELD_DEFINITIONS IDs:
+ * Preset slot-policy builders aligned with #244 equipment display fixtures, for weapons and tools:
  * - `display-case`: 3 positions (long & compact), 4x2 each in a 4x6 grid
  * - `equipment-locker`: 4 positions (long), 4x2 each in an 8x4 grid
  * - `equipment-cubby`: 9 positions (compact), 2x2 each in a 6x6 grid
  */
 export function buildHandheldDisplayPolicy(
   fixtureKind: HandheldDisplayFixtureKind,
-  handheldDefinitionIds: readonly string[],
 ): DisplayFixturePreset {
-  if (!validStringList(handheldDefinitionIds)) {
-    throw new Error(
-      "handheldDefinitionIds must be a non-empty list of definition IDs",
-    );
-  }
-  const allowedDefinitionIds = [...new Set(handheldDefinitionIds)];
+  const allowedTags = HANDHELD_TAGS;
 
   if (fixtureKind === "display-case") {
     const policy: ContainerSlotPolicy = {
@@ -728,13 +651,13 @@ export function buildHandheldDisplayPolicy(
       fixtureKind,
       maxItemsPerSlot: 1,
       maxQuantityPerSlot: 1,
-      allowedDefinitionIds,
+      allowedTags,
       allowNestedStorage: false,
       allowReservoir: false,
       slots: [
-        { slotId: "slot-0", x: 0, y: 0, width: 4, height: 2, sizeClass: "any" },
-        { slotId: "slot-1", x: 0, y: 2, width: 4, height: 2, sizeClass: "any" },
-        { slotId: "slot-2", x: 0, y: 4, width: 4, height: 2, sizeClass: "any" },
+        { slotId: "slot-0", x: 0, y: 0, width: 4, height: 2 },
+        { slotId: "slot-1", x: 0, y: 2, width: 4, height: 2 },
+        { slotId: "slot-2", x: 0, y: 4, width: 4, height: 2 },
       ],
     };
     return { width: 4, height: 6, maxMassKg: 40, policy };
@@ -746,7 +669,7 @@ export function buildHandheldDisplayPolicy(
       fixtureKind,
       maxItemsPerSlot: 1,
       maxQuantityPerSlot: 1,
-      allowedDefinitionIds,
+      allowedTags,
       allowNestedStorage: false,
       allowReservoir: false,
       slots: [
@@ -756,7 +679,7 @@ export function buildHandheldDisplayPolicy(
           y: 0,
           width: 4,
           height: 2,
-          sizeClass: "long",
+          allowedTags: ["size.long"],
         },
         {
           slotId: "slot-1",
@@ -764,7 +687,7 @@ export function buildHandheldDisplayPolicy(
           y: 0,
           width: 4,
           height: 2,
-          sizeClass: "long",
+          allowedTags: ["size.long"],
         },
         {
           slotId: "slot-2",
@@ -772,7 +695,7 @@ export function buildHandheldDisplayPolicy(
           y: 2,
           width: 4,
           height: 2,
-          sizeClass: "long",
+          allowedTags: ["size.long"],
         },
         {
           slotId: "slot-3",
@@ -780,7 +703,7 @@ export function buildHandheldDisplayPolicy(
           y: 2,
           width: 4,
           height: 2,
-          sizeClass: "long",
+          allowedTags: ["size.long"],
         },
       ],
     };
@@ -796,7 +719,7 @@ export function buildHandheldDisplayPolicy(
         y: row * 2,
         width: 2,
         height: 2,
-        sizeClass: "compact",
+        allowedTags: ["size.compact"],
       });
     }
   }
@@ -805,7 +728,7 @@ export function buildHandheldDisplayPolicy(
     fixtureKind,
     maxItemsPerSlot: 1,
     maxQuantityPerSlot: 1,
-    allowedDefinitionIds,
+    allowedTags,
     allowNestedStorage: false,
     allowReservoir: false,
     slots,

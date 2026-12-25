@@ -12,13 +12,13 @@ import { bayName, bayRefusal, bayView, layoutBays } from "./inventory-bays";
 import type { Rect } from "./layout";
 
 const three = buildWeaponRackPolicy(
-    [["long-gun", "long-gun", "long-gun"]],
+    [["weapon.long-gun", "weapon.long-gun", "weapon.long-gun"]],
     true,
   ),
   wall = buildWeaponRackPolicy([
-    ["long-gun", "long-gun"],
-    ["long-gun", "heavy"],
-    ["sidearm", "sidearm"],
+    ["weapon.long-gun", "weapon.long-gun"],
+    ["weapon.long-gun", "weapon.heavy"],
+    ["weapon.sidearm", "weapon.sidearm"],
   ]),
   stand = buildSuitLockerPolicy("suit-mannequin");
 const apart = (a: Rect, b: Rect) =>
@@ -41,7 +41,9 @@ test("a rack takes the kind each place is made for, and says why not", () => {
   expect(ok(pistol, "rifle")).toBe(false);
   expect(bayRefusal(gun!, false)).toBe("Long guns only");
   expect(bayRefusal(gun!, true)).toBe("Something hangs here already");
-  expect(bayRefusal(stand.policy.slots[0]!, false)).toBe("Helmet only");
+  expect(bayRefusal(stand.policy.slots[0]!, false)).toBe(
+    "Helmets and hats only",
+  );
   const openBay = { slotId: "open", x: 0, y: 0, width: 2, height: 2 };
   expect(bayRefusal(openBay, false, { reservoir: true })).toBe(
     "No tanks or bottles here",
@@ -57,11 +59,11 @@ test("a rack survives being stored, and refuses a kind nobody knows", () => {
     wall.policy,
   );
   const broken = structuredClone(wall.policy) as unknown as {
-    slots: { allowedKinds: string[] }[];
+    slots: { allowedTags: string[] }[];
   };
-  broken.slots[0]!.allowedKinds = ["cannon"];
+  broken.slots[0]!.allowedTags = ["cannon"];
   expect(() => parseContainerSlotPolicy(JSON.stringify(broken), wall)).toThrow(
-    /allowedKinds/,
+    /allowedTags/,
   );
 });
 
@@ -88,7 +90,7 @@ test("racks and stands have their own view, other fittings keep theirs", () => {
   expect(bayView(three.policy)).toBe("rack");
   expect(bayView(stand.policy)).toBe("stand");
   expect(
-    bayView(buildHandheldDisplayPolicy("display-case", ["rifle"]).policy),
+    bayView(buildHandheldDisplayPolicy("display-case").policy),
   ).toBeUndefined();
   expect(bayView(null)).toBeUndefined();
 });
