@@ -158,7 +158,9 @@ export function createStationPeople() {
     held = new Map<string, Held>();
   let hush = 0,
     alarmed: number | undefined,
-    alarmS = 0;
+    alarmS = 0,
+    /** What was called out in this alarm: nobody says the same after another. */
+    called: string[] = [];
 
   function sleep(one: One) {
     if (!one.body) return false;
@@ -397,7 +399,11 @@ export function createStationPeople() {
       let changed = false;
       const { alarm } = frame,
         starts = !!alarm && alarm.sinceMs !== alarmed;
-      if (starts) hush = Math.min(hush, 0.4);
+      if (starts) {
+        // A moment of silence, and then the first word about it.
+        hush = 0.7;
+        called = [];
+      }
       alarmS = starts ? 0 : alarmS + frame.dt;
       alarmed = alarm?.sinceMs;
       for (const one of all.values())
@@ -482,8 +488,12 @@ export function createStationPeople() {
           chat: chatOf(one),
         });
         const wished = walks ? undefined : mind.wish();
-        if (starts && noise) one.wish = { on: "alarm", left: ALARM_WORD_S };
-        else if (noise && one.wish?.on !== "alarm") one.wish = undefined;
+        if (starts && noise) {
+          // Nobody ends a greeting first, or the job in hand.
+          if (one.speech) fallSilent(one);
+          one.silent = 0;
+          one.wish = { on: "alarm", left: ALARM_WORD_S };
+        } else if (noise && one.wish?.on !== "alarm") one.wish = undefined;
         else if (wished && !noise) one.wish = { on: wished, left: WISH_S };
         else if (one.wish && (one.wish.left -= frame.dt) <= 0)
           one.wish = undefined;
@@ -521,8 +531,14 @@ export function createStationPeople() {
           (!one.silent || wish === "buy" || wish === "leave")
         ) {
           one.wish = undefined;
-          const remark = npcRemark(spot.npc, wish, frame.sharedMs, one.heard);
-          if (remark) {
+          const remark = npcRemark(
+            spot.npc,
+            wish,
+            frame.sharedMs,
+            wish === "alarm" ? called : one.heard,
+          );
+          if (remark && !(wish === "alarm" && called.includes(remark.id))) {
+            if (wish === "alarm") called.push(remark.id);
             one.heard = [...one.heard.slice(-5), remark.id];
             say(one, remark.text, readS(remark.text));
             one.silent = one.speech!.left + SELF_S;
@@ -536,7 +552,11 @@ export function createStationPeople() {
             one.body.node.parent = still.parent;
           one.body.step(
             frame.dt,
-            walks ? WALKING : mind.act,
+            walks
+              ? noise
+                ? { ...WALKING, mood: mind.act.mood }
+                : WALKING
+              : mind.act,
             spot.post,
             standing(one, frame),
           );
