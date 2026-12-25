@@ -1,4 +1,5 @@
 import { primeCombatPick } from "../combat-pick";
+import { steps } from "../steps";
 import { isChargeLamp } from "./store-lights";
 import { paintFamily, type PaintSpan } from "./ship-palette";
 import { ShipFinishes, solidFinish, solidKey } from "./ship-finishes";
@@ -500,6 +501,8 @@ export async function loadAuthoredStudy(
     parent?: TransformNode;
     /** Cache immutable pinned source channels; never retain private placement batches. */
     reuseSources?: boolean;
+    /** Lets frames be drawn while it works. */
+    pause?: import("../steps").Pause;
     batchRegions?: ReadonlyMap<string, string>;
     /** Every gun shows its own state, so its lamps are not shared with the others. */
     gunLamps?: boolean;
@@ -572,7 +575,8 @@ export async function loadAuthoredStudy(
     if (disposed || scene.isDisposed || options.parent?.isDisposed())
       throw Error("Authored study load cancelled");
   };
-  const sceneDisposeObserver = scene.onDisposeObservable.addOnce(dispose);
+  const sceneDisposeObserver = scene.onDisposeObservable.addOnce(dispose),
+    step = steps(options.pause);
   try {
     // Bounded sliding prefetch window for fetch + async SHA-256 while keeping
     // Babylon container imports strictly sequential in `pieces` order.
@@ -635,6 +639,10 @@ export async function loadAuthoredStudy(
       if (!placements.length)
         throw Error(`Unplaced authored piece: ${piece.id}`);
       for (const part of source.primitives) {
+        if (step.due()) {
+          await step.rest();
+          ensureActive();
+        }
         const original = part.material;
         const nodeMatrix = part.matrix;
         const definition = definitions.get(original.name);
@@ -1009,6 +1017,10 @@ export async function loadAuthoredStudy(
       if (!scene.materials.includes(material)) scene.addMaterial(material);
     for (const [key, group] of groups) {
       if (!group.geometry.indices.length) continue;
+      if (step.due()) {
+        await step.rest();
+        ensureActive();
+      }
       const mesh = new Mesh(`authored-study:${key}`, scene),
         data = new VertexData();
       mesh.parent = options.parent ?? null;

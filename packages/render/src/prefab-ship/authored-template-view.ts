@@ -96,6 +96,25 @@ import { shipPatternLayer } from "./ship-pattern";
 import { coatingUV, orbitalSurface } from "./orbital-surface";
 import { setMeshRole } from "../mesh-roles";
 
+type ModelColours = WeakMap<PBRMaterial, [Color3, Color3]>;
+/** The meshes of a ship for one view. */
+interface Bank {
+  tag: "deck" | "flight";
+  /** The same text means the same meshes. Only for ships built from layers. */
+  key?: string;
+  parent: TransformNode;
+  loaded: Awaited<ReturnType<typeof loadAuthoredStudy>>;
+  lights: ReturnType<typeof createAuthoredAssetLighting>;
+  pattern: ReturnType<typeof shipPatternLayer>;
+  prints?: ReturnType<typeof attachPrints>;
+  structure?: ShipStructureView;
+  stop?: () => void;
+}
+export interface AuthoredTemplateView {
+  banks: Bank[];
+  modelColours: ModelColours;
+}
+
 /** Native authored surfaces shared by live prefab ships and the editable Shipyard renderer. */
 export async function buildAuthoredTemplateView(
   scene: Scene,
@@ -112,6 +131,10 @@ export async function buildAuthoredTemplateView(
     playback?: import("../orbital-motion").Playback;
     localTemplate?: import("./ship-view").LocalTemplate;
     installations?: import("./ship-view").DeckInstallations;
+    /** The same ship with fewer rooms known. What did not change outside is taken from it. */
+    previous?: AuthoredTemplateView;
+    /** Lets frames be drawn between the longer steps. */
+    pause?: import("../steps").Pause;
   },
 ) {
   const plan = compileAuthoredTemplatePlan(doc, {
@@ -445,15 +468,10 @@ export async function buildAuthoredTemplateView(
       ? plan.instances.filter((r) => !replacedByStructure(r))
       : plan.instances,
     rows = [...fixed, ...objectRows, ...propulsion.instances];
-  const banks: {
-    tag: "deck" | "flight";
-    parent: TransformNode;
-    loaded: Awaited<ReturnType<typeof loadAuthoredStudy>>;
-    lights: ReturnType<typeof createAuthoredAssetLighting>;
-    prints?: ReturnType<typeof attachPrints>;
-    structure?: ShipStructureView;
-    stop?: () => void;
-  }[] = [];
+  const { previous, pause } = options;
+  const banks: Bank[] = [],
+    /** Still owned by `previous`, until this view takes its place. */
+    borrowed = new Set<Bank>();
   let jacket: PBRMaterial | undefined;
   let disposed = false;
   const dispose = () => {
@@ -461,6 +479,7 @@ export async function buildAuthoredTemplateView(
     disposed = true;
     jacket?.dispose();
     for (const b of banks) {
+      if (borrowed.has(b)) continue;
       b.stop?.();
       b.lights.dispose();
       b.structure?.dispose();
@@ -472,18 +491,38 @@ export async function buildAuthoredTemplateView(
     for (const tag of options.exteriorOnly
       ? (["flight"] as const)
       : (["deck", "flight"] as const)) {
+      const instances = rows.filter((r) => r.view === "both" || r.view === tag),
+        decals = dressed.decals.filter(
+          ({ view }) => view === "both" || view === tag,
+        ),
+        layers = layered ? await import("../structure/ship") : undefined,
+        planned = layers?.planShipStructure(scene, doc, options.catalog, tag, {
+          theme: options.theme,
+          deck: level,
+        }),
+        key = planned && JSON.stringify([planned.key, instances, decals]),
+        kept =
+          key && previous?.banks.find((b) => b.tag === tag && b.key === key);
+      if (kept) {
+        borrowed.add(kept);
+        banks.push(kept);
+        continue;
+      }
       const parent = new TransformNode(
         `authored-template:${doc.id}:${tag}`,
         scene,
       );
       parent.parent = root;
       parent.setEnabled(false);
+      const rest = async () => {
+        await pause?.();
+        if (parent.isDisposed() || scene.isDisposed)
+          throw Error("Authored view load cancelled");
+      };
       let loaded: Awaited<ReturnType<typeof loadAuthoredStudy>> | undefined;
       let structure: ShipStructureView | undefined;
       try {
-        const instances = rows.filter(
-          (r) => r.view === "both" || r.view === tag,
-        );
+        await rest();
         const required = [...new Set(instances.map((r) => r.piece))].map(
           (id) => {
             const piece = source.get(id);
@@ -616,6 +655,7 @@ export async function buildAuthoredTemplateView(
             mergeStaticSolid: tag === "flight",
             mergeDeckStatic: tag === "deck" && !review && !options.exteriorOnly,
             reuseSources: true,
+            pause,
             parent,
             transformGeometry: (row, geometry, transform, materialName) => {
               const modifier = byObject.get(row.object);
@@ -927,8 +967,16 @@ export async function buildAuthoredTemplateView(
             review.playback,
           );
         const controls = review?.playback ?? options.playback ?? playback();
-        if (layered)
-          structure = (await import("../structure/ship")).createShipStructure(
+        if (layers) {
+          await rest();
+          const built = planned!.build(),
+            drawn =
+              pause &&
+              (await (
+                await import("../structure/draw")
+              ).drawAhead(built.layers, pause));
+          await rest();
+          structure = layers.createShipStructure(
             scene,
             parent,
             doc,
@@ -938,11 +986,13 @@ export async function buildAuthoredTemplateView(
               theme: options.theme,
               controls,
               deck: level,
-              decals: dressed.decals.filter(
-                ({ view }) => view === "both" || view === tag,
-              ),
+              decals,
+              built,
+              drawn,
             },
           );
+          await rest();
+        }
         if (
           !options.exteriorOnly &&
           !review &&
@@ -983,6 +1033,8 @@ export async function buildAuthoredTemplateView(
         banks.push({
           prints,
           tag,
+          key,
+          pattern: shipPatternLayer(doc),
           parent,
           loaded,
           lights,
@@ -1022,7 +1074,7 @@ export async function buildAuthoredTemplateView(
           )
         : [];
     // Surfaces outside the slots keep the model colour or follow the theme, and can change back.
-    const modelColours = new Map<PBRMaterial, [Color3, Color3]>();
+    const modelColours: ModelColours = previous?.modelColours ?? new WeakMap();
     const repaintModel = (material: PBRMaterial, theme: ShipThemeId) => {
       const t = SHIP_THEMES[theme];
       const shift =
@@ -1044,19 +1096,20 @@ export async function buildAuthoredTemplateView(
         material.emissiveColor.multiplyInPlace(tint);
       } else if (colour) material.albedoColor.copyFromFloats(...colour);
     };
-    const patterns = banks.map(() => shipPatternLayer(doc));
     const applyTheme = (theme: ShipThemeId, initial = false) => {
+      // What was taken over has its colours.
+      const painted = initial ? banks.filter((b) => !borrowed.has(b)) : banks;
       if (!initial) for (const b of banks) b.structure?.setTheme(theme);
-      for (const [i, b] of banks.entries())
-        patterns[i](b.loaded.meshes, SHIP_THEMES[theme].pattern);
+      for (const b of painted)
+        b.pattern(b.loaded.meshes, SHIP_THEMES[theme].pattern);
       const { emit_a, emit_b, primary, secondary } = SHIP_THEMES[theme].slots;
       const gunmetal = primary.colour.map(
         (v, i) => v * 0.25 + secondary.colour[i] * 0.75,
       );
-      for (const b of banks) b.prints?.paint(theme);
+      for (const b of painted) b.prints?.paint(theme);
       if (cargoFloor?.material instanceof PBRMaterial)
         tintCabinBounce(cargoFloor.material, emit_b.colour, emit_a.colour);
-      for (const b of banks)
+      for (const b of painted)
         for (const mesh of b.loaded.meshes) {
           const material = mesh.material;
           if (!(material instanceof PBRMaterial)) continue;
@@ -1166,6 +1219,13 @@ export async function buildAuthoredTemplateView(
       revision:
         review && local.size ? "local-review" : AUTHORED_TEMPLATE_KIT_REVISION,
       banks,
+      modelColours,
+      /** Now it stands in the place of `previous`: what it took from there is its own. */
+      takeOver() {
+        for (const bank of borrowed)
+          previous!.banks.splice(previous!.banks.indexOf(bank), 1);
+        borrowed.clear();
+      },
       dispose,
       setTheme: applyTheme,
       setView(view: "deck" | "flight") {

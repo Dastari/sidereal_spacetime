@@ -4252,20 +4252,54 @@ async function buildWorld(
       )
         return;
       const old = prefabView,
-        root = new TransformNode("local-vessel", scene);
-      root.parent = aheadFrame;
-      root.setEnabled(false);
-      const value = await loadVessel(input, root, true);
-      if (
-        mine !== roomsAsked ||
-        !old ||
-        prefabView !== old ||
-        root.isDisposed()
-      )
-        return discardVessel(value);
+        // Its outside stays, and the rooms are made a step for each frame.
+        rooms = await old
+          ?.prepareRooms?.(
+            next.documentJson,
+            next.furnishingsJson,
+            () => new Promise((done) => setTimeout(done)),
+          )
+          .catch((error) => {
+            // The player has left this ship meanwhile.
+            if (prefabView === old) throw error;
+          });
+      if (prefabView !== old) return rooms?.drop();
+      if (rooms) {
+        if (mine !== roomsAsked || prefabView !== old || !installedDeck)
+          return rooms.drop();
+        const value: LoadedVessel = {
+          input,
+          root: vesselRoot,
+          loaded: installedDeck,
+          prefab: old,
+          cabin: undefined,
+        };
+        vesselRoot = new TransformNode("empty-vessel", scene);
+        vesselRoot.parent = shipRoot;
+        prefabView = undefined;
+        disposeConstruction = undefined;
+        fromAhead = {
+          root: value.root,
+          // After everything that belongs to the old rooms was taken away.
+          ready: Promise.resolve().then(() => (rooms.show(), value)),
+          loaded: true,
+        };
+      } else {
+        const root = new TransformNode("local-vessel", scene);
+        root.parent = aheadFrame;
+        root.setEnabled(false);
+        const value = await loadVessel(input, root, true);
+        if (
+          mine !== roomsAsked ||
+          !old ||
+          prefabView !== old ||
+          root.isDisposed()
+        )
+          return discardVessel(value);
+        fromAhead = { root, ready: Promise.resolve(value), loaded: true };
+        root.parent = shipRoot;
+      }
       const presented = vesselPresented;
-      fromAhead = { root, ready: Promise.resolve(value), loaded: true };
-      root.parent = shipRoot;
       const placed = vesselLifecycle.replace(vesselKey(input), input);
       fromAhead = undefined;
       if (!(await placed) || !presented) return;
