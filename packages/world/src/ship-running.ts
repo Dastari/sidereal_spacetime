@@ -237,10 +237,7 @@ export function tanksOf(
   shipId: string,
 ): Tank[] {
   const rows = [...db.shipPropellant.by_ship.filter(shipId)],
-    now = byId(
-      orderOf(db, shipId)?.tanks,
-      runRowOf(db, shipId)?.fuelL,
-    );
+    now = byId(orderOf(db, shipId)?.tanks, runRowOf(db, shipId)?.fuelL);
   return rows.map((row) => {
     const remainingL = now.get(row.id);
     return remainingL === undefined ? row : { ...row, remainingL };
@@ -415,8 +412,7 @@ function save(
   if (db.shipRun) {
     const order = orderOf(db, shipId);
     const currentId = order?.runId ?? 0;
-    const oldCompact =
-      currentId > 0 ? runOf(db, currentId) : undefined;
+    const oldCompact = currentId > 0 ? runOf(db, currentId) : undefined;
     if (!oldCompact) {
       const legacy = db.shipRunning.shipId.find(shipId);
       const tanks = legacy ? [] : [...db.shipPropellant.by_ship.filter(shipId)];
