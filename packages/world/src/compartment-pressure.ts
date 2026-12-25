@@ -55,6 +55,7 @@ import {
   resolveInteriorVisibility,
 } from "./interior-visibility";
 import {
+  allShipRests,
   noteSafetyChecked,
   safetyCheckDue,
   setShipRest,
@@ -709,18 +710,12 @@ export function stepShipAtmospheres(ctx: Context) {
   if (!ctx.db.prefabCompartmentAtmosphere) return;
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const tick = now / 50_000n;
-  const restTable = (
-    ctx.db as {
-      shipRest?: {
-        iter(): Iterable<{ shipId: string; air: boolean; airRows: number }>;
-      };
-    }
-  ).shipRest;
+  const restTable = (ctx.db as { shipRest?: unknown }).shipRest;
   if (restTable) {
     const total = Number(ctx.db.prefabCompartmentAtmosphere.count());
     if (total === 0) return;
     let restingRows = 0;
-    for (const r of restTable.iter()) {
+    for (const r of allShipRests(ctx.db)) {
       if (r.air && !safetyCheckDue(r.shipId, "air", tick))
         restingRows += r.airRows;
     }

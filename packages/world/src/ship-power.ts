@@ -705,6 +705,10 @@ export function stepShipPower(
   const instanceCache = sharedCaches?.instances;
   const shipCache = sharedCaches?.ships;
   const stationCache = sharedCaches?.stations;
+  // As many levels as solves, the way `syncPowerLevels` left them: no resting ship lacks its own (#616).
+  const levelsComplete =
+    !!ctx.db.shipPowerLevel?.count &&
+    ctx.db.shipPowerLevel.count() === ctx.db.shipPowerState.count();
   const shipExistsOf = (shipId: string) => {
     if (shipCache?.has(shipId)) return shipCache.get(shipId)!;
     const exists = Boolean(ctx.db.ship.id.find(shipId));
@@ -736,9 +740,10 @@ export function stepShipPower(
           ctx.db.shipTransit?.shipId.find(shipId)?.reason !== "") &&
         (!hasJumpDrive || !shipJumpDriveDevice(ctx.db, shipId)) &&
         transientBurnTickOf(shipId) < last.tick &&
-        (ctx.db.shipPowerLevel
-          ? !!ctx.db.shipPowerLevel.shipId.find(shipId)
-          : !!ctx.db.shipPowerState.shipId.find(shipId));
+        (levelsComplete ||
+          (ctx.db.shipPowerLevel
+            ? !!ctx.db.shipPowerLevel.shipId.find(shipId)
+            : !!ctx.db.shipPowerState.shipId.find(shipId)));
       if (fastGuardsOk && !safetyDue) {
         current.add(shipId);
         continue;

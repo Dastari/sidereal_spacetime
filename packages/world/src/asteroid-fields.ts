@@ -30,6 +30,7 @@ import {
 import { veinAppearanceForMaterial } from "@sidereal/sim/mining";
 import type { SpaceMover } from "./shared-world-physics";
 import { placedCellOf } from "./ship-place";
+import { rowsOfStep } from "./step-memory";
 
 /** Static obstacle mass matching `stationRigidBody` so ships deflect off rocks without moving them. */
 const ROCK_OBSTACLE_MASS_KG = 1e12;
@@ -146,7 +147,23 @@ function cachedFieldRocksInCell(
   return rocks;
 }
 
+const FIELDS = Symbol("compiled fields");
+/** The map of a system is one long document and every moving ship asks for it, so a world step reads
+ * it once (#616). No step writes a map after its first ship has moved. */
 function compiledFieldsFor(
+  db: FieldReadDb,
+  systemId: string,
+): CompiledSystemFields | undefined {
+  const known = rowsOfStep(
+    db,
+    FIELDS,
+    () => new Map<string, CompiledSystemFields | undefined>(),
+  );
+  if (!known) return readFields(db, systemId);
+  if (!known.has(systemId)) known.set(systemId, readFields(db, systemId));
+  return known.get(systemId);
+}
+function readFields(
   db: FieldReadDb,
   systemId: string,
 ): CompiledSystemFields | undefined {

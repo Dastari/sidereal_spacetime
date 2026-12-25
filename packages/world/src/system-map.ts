@@ -3,7 +3,7 @@ import { SERVICE_DEPOTS } from "@sidereal/content/star-systems";
 import { rockInStation } from "./station-rocks";
 import { stationDistanceM } from "@sidereal/sim/station-structure";
 import { stationStructureFor } from "./station-plans";
-import { bodiesChanged, placedCellOf } from "./ship-place";
+import { bodiesChanged, placedCellOf, vicinityOf } from "./ship-place";
 import { activeCharacterFor } from "./active-character";
 import { spaceVista } from "@sidereal/content/environment";
 import { celestialAsset } from "@sidereal/content/celestial-assets";
@@ -569,17 +569,18 @@ export function nearbyFieldAsteroids(ctx: ReadContext) {
       ship.systemId !== admission.systemId
     )
       continue;
-    const inStation = rockInStation(ctx.db, ctx.sender, ship.systemId);
+    const from = vicinityOf(ctx.db, ship),
+      inStation = rockInStation(ctx.db, ctx.sender, ship.systemId);
     // In a view the cell is known without the position, which is read only near a rock.
     for (const cell of neighboringSpatialCells(
-      placedCellOf(ship)?.() ?? spatialCell(ship),
+      placedCellOf(from)?.() ?? spatialCell(from),
     ))
       for (const rock of ctx.db.fieldAsteroid.by_cell.filter([
         ship.systemId,
         BigInt(cell.cellX),
         BigInt(cell.cellY),
       ])) {
-        if (withinSpaceDiscovery(ship, rock) && !inStation(rock))
+        if (withinSpaceDiscovery(from, rock) && !inStation(rock))
           result.push({
             id: rock.id,
             systemId: rock.systemId,
@@ -588,14 +589,14 @@ export function nearbyFieldAsteroids(ctx: ReadContext) {
             height: rock.height,
             radius: rock.radius,
             seed: rock.seed,
-            distSq: (rock.x - ship.x) ** 2 + (rock.y - ship.y) ** 2,
+            distSq: (rock.x - from.x) ** 2 + (rock.y - from.y) ** 2,
           });
       }
     // Procedural fields generate deterministically on demand with zero static rows.
     for (const rock of nearbyProceduralFieldRocks(
       ctx.db,
       ship.systemId,
-      ship,
+      from,
       inStation,
     )) {
       result.push({
@@ -606,7 +607,7 @@ export function nearbyFieldAsteroids(ctx: ReadContext) {
         height: rock.height,
         radius: rock.radius,
         seed: rock.seed,
-        distSq: (rock.x - ship.x) ** 2 + (rock.y - ship.y) ** 2,
+        distSq: (rock.x - from.x) ** 2 + (rock.y - from.y) ** 2,
       });
     }
   }

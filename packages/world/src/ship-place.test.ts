@@ -25,6 +25,7 @@ const TABLES = [
   "shipCell",
   "systemPlace",
   "spaceContacts",
+  "shipVicinity",
   "shipPowerLevel",
   "shipBurnerShown",
   "shipBurnerMeter",
@@ -32,6 +33,7 @@ const TABLES = [
   "shipFuelMeter",
   "shipTanksShown",
   "scannerSight",
+  "viewMark",
 ] as const;
 const json = (value: unknown) =>
   JSON.stringify(value, (_key, v) => (typeof v === "bigint" ? `${v}n` : v));
@@ -466,6 +468,7 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
           for (const name of TABLES) {
             const key =
               name === "systemPlace" ||
+              name === "viewMark" ||
               name === "shipBurnerMeter" ||
               name === "shipFuelMeter"
                 ? "id"

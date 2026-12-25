@@ -39,6 +39,7 @@ export const WIPED_SHIP_TABLES = [
   "shipTow",
   "shipJumpDrive",
   "spaceContacts",
+  "shipVicinity",
   "constructionInstance",
   "shipExterior",
   "shipFurnishingState",

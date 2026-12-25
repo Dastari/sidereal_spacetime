@@ -151,6 +151,7 @@ export const UPGRADE_REBUILT_SHIP_TABLES = [
   ["shipPlace", "shipId"],
   ["shipCell", "shipId"],
   ["spaceContacts", "observerId"],
+  ["shipVicinity", "shipId"],
   ["constructionInstance", "id"],
   ["shipExterior", "shipId"],
   ["constructionDeck", "instanceId"],
