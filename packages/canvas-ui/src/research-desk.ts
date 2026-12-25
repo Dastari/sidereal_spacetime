@@ -148,7 +148,7 @@ export function createResearchDesk(
         ui,
         { x: at.x, y: at.y + 38, w: at.w, h: 12 },
         ready ? 1 : job.done,
-        ready ? palette.green : palette.cyan,
+        ready ? palette.green : palette.blue,
       );
       drawText(
         ui,

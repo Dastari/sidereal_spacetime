@@ -185,7 +185,9 @@ export function mountArc(
     arcDeg: 360,
     traverseDegPerS: item.id?.startsWith("point-defense.")
       ? INSTANT_TRAVERSE
-      : { SM: 1800, MD: 1080, LG: 540, XL: 360, XXL: 360 }[item.sizeClass ?? size],
+      : { SM: 1800, MD: 1080, LG: 540, XL: 360, XXL: 360 }[
+          item.sizeClass ?? size
+        ],
   };
 }
 

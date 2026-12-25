@@ -559,6 +559,7 @@ import {
 import * as cargoContainers from "./cargo-containers";
 import { fitShipStores } from "./ship-stores-fit";
 import { refillSuitPropellant as refillSuitPropellantAction } from "./suit-propellant";
+import { fillQuantumTank as fillQuantumTankAction } from "./jump-drive-parts";
 import { refuelShipFromCanister as refuelShipFromCanisterAction } from "./ship-propellant";
 import {
   stationConveyorLane,
@@ -622,6 +623,7 @@ import {
   shipBuildQueue,
   shipBuildWake,
   shipExterior,
+  shipIssue,
 } from "./ship-build-tables";
 import * as wallet from "./wallet";
 import * as walletTables from "./wallet-tables";
@@ -1233,6 +1235,7 @@ const db = schema(
     shipBuildQueue,
     shipBuildWake,
     shipExterior,
+    shipIssue,
     characterHullPlan,
     hullPlanReceipt,
     substanceState: contrabandTables.substanceState,
@@ -3199,6 +3202,15 @@ export const refuelShipFromCanister = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(refuelShipFromCanisterAction), true),
+);
+/** Pour a canister of quantum fuel in reach into the tank of the ship's jump drive. */
+export const fillQuantumTank = db.reducer(
+  {
+    itemId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(fillQuantumTankAction), true),
 );
 export const evaSetHelmetSeal = db.reducer(
   { sealed: t.bool(), expectedRevision: t.u64(), operationId: t.string() },

@@ -35,6 +35,7 @@ import {
   partDamageDirectoryEntries,
   severedRouteDirectoryEntries,
 } from "./ship-repair-fit";
+import { quantumTankState, runFillQuantumTank } from "./quantum-tank";
 import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 /** SDK state/commands only. All service and inspection chrome is drawn by CanvasUI. */
 export function openShipSystemsService(
@@ -303,6 +304,9 @@ export function openShipSystemsService(
       fuel: actor?.shipId
         ? buildShipFuelState(connection.db, { shipId: actor.shipId, owned })
         : undefined,
+      quantum: actor?.shipId
+        ? quantumTankState(connection.db, { shipId: actor.shipId, owned })
+        : undefined,
     };
     refreshDirectory();
     callbacks.invalidate();
@@ -508,6 +512,10 @@ export function openShipSystemsService(
       void runRepairOrFit("ship-refuel", () =>
         runRefuelShipFromCanister(connection, containerId, litres),
       ),
+    fillQuantum: (canisterId) =>
+      void runRepairOrFit("quantum-fill", () =>
+        runFillQuantumTank(connection, canisterId),
+      ),
     inspect: () => {
       const { instance, actor } = context();
       const source = systemsDesignSource(instance?.documentJson);
@@ -609,6 +617,7 @@ export function openShipSystemsService(
     connection.db.visibleActuatorExhaust,
     connection.db.ownRepairBays,
     connection.db.ownReachableCargoItems,
+    connection.db.visibleShipJumpDrives,
   ];
   for (const table of readings) {
     table.onInsert(scheduleDirectory);
@@ -649,6 +658,7 @@ export function openShipSystemsService(
       tables.ownShipTanks,
       tables.ownShipServiceRoutes,
       tables.ownShipPowerDevices,
+      tables.visibleShipJumpDrives,
     ]);
   refresh();
   return {

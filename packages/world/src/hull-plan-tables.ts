@@ -20,6 +20,11 @@ export const characterHullPlan = table(
     researchDelivered: t.u64(),
     revision: t.u64(),
     updatedMicros: t.i64(),
+    /** JSON: experience of `planXpSinceUnlock` by `HullPlanWay`. */
+    waysJson: t.string().default("{}"),
+    /** Ship material (kg) that machines made to this character's orders and that no trial has used.
+     * A trial takes no more than this, so neither shop goods nor a friend's work count. */
+    madeKg: t.u64().default(0n),
   },
 );
 

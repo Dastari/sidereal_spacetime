@@ -20,6 +20,7 @@ import type { Bill } from "@sidereal/content/industry-core";
 import {
   addBill,
   partMaterials,
+  repairPartMaterials,
   STRUCTURE_MATERIALS,
 } from "@sidereal/content/ship-materials";
 import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
@@ -760,7 +761,10 @@ export function repairQueueSteps(
       usedParts[partItemId] = (usedParts[partItemId] ?? 0) + 1;
       materialBill[partItemId] = 1;
     } else {
-      const fullMat = partMaterials(mount.component, spec?.massKg ?? 0);
+      const fullMat = (destroyed ? partMaterials : repairPartMaterials)(
+        mount.component,
+        spec?.massKg ?? 0,
+      );
       for (const [matId, fullQty] of Object.entries(fullMat)) {
         const need = Math.max(
           destroyed ? 1 : 0,

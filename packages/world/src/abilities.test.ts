@@ -11,6 +11,7 @@ import {
   createWorldTestContext,
   type TestSession,
 } from "./module-test-harness";
+import { freshVitals, REGEN_PER_SECOND } from "@sidereal/sim/combat-damage";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
 import { saveCharacter } from "./character-place";
 import { shipPrefabBinding } from "./ship-logic";
@@ -49,6 +50,7 @@ function world(...nodes: string[]) {
           key: JSON.stringify([me, node]),
           characterId: me,
           node,
+          learnedMicros: 0n,
         });
     });
   learn(...nodes);
@@ -65,6 +67,20 @@ function world(...nodes: string[]) {
       }),
     );
   const vitals = () => db.characterVitals.characterId.find(me);
+  /** Nobody has a row for their health before the first hit. */
+  const setHealth = (ctx: any, characterId: string, health: number) => {
+    const rows = ctx.db.characterVitals,
+      row = rows.characterId.find(characterId);
+    if (row) rows.characterId.update({ ...row, health });
+    else
+      rows.insert({
+        characterId,
+        ...freshVitals(ctx.timestamp.microsSinceUnixEpoch),
+        health,
+        hitSequence: 0n,
+        lastHitDamage: 0,
+      });
+  };
   /** Somebody else on the same deck, so many metres beside the player. */
   const friend = (name: string, metres: number, health = 40): string => {
     const { characterId: id } = w.enterPlayer(w.connectDevPlayer(name), name);
@@ -83,10 +99,7 @@ function world(...nodes: string[]) {
         instanceId,
         deckId,
       });
-      ctx.db.characterVitals.characterId.update({
-        ...ctx.db.characterVitals.characterId.find(id),
-        health,
-      });
+      setHealth(ctx, id, health);
     });
     return id;
   };
@@ -100,13 +113,7 @@ function world(...nodes: string[]) {
         worldModule.useAbility(ctx, { ability, aim }),
       ),
     seconds: (n: number) => w.stepWorldTicks(Math.round(n * 20)),
-    health: (health: number) =>
-      operator((ctx) =>
-        ctx.db.characterVitals.characterId.update({
-          ...ctx.db.characterVitals.characterId.find(me),
-          health,
-        }),
-      ),
+    health: (health: number) => operator((ctx) => setHealth(ctx, me, health)),
     hit: (amount: number, id = me) =>
       operator(
         (ctx) => void damageCharacter(ctx, id, amount, { causationId: "test" }),
@@ -121,7 +128,8 @@ function world(...nodes: string[]) {
 test("Brace has to be learned, holds the body still, softens hits and then needs its wait", () => {
   const p = world();
   expect(p.use("brace")).toBe("Learn Brace first");
-  const plain = p.vitals().health;
+  const plain = 100;
+  p.health(plain);
   p.hit(20);
   const without = plain - p.vitals().health;
   p.learn("brace");
@@ -177,8 +185,11 @@ test("Slow Dose heals 80% more over ten seconds and a hit stops it", () => {
   expect(dose.untilMicros).toBeGreaterThan(0n);
   const early = p.vitals().health;
   p.seconds(2);
-  // Nothing at once: it grows while the player stays out of the fight.
-  expect(p.vitals().health - early).toBeCloseTo(dose.perSecond * 2, 0);
+  // Nothing at once: it grows while the player stays out of the fight, on top of what returns by itself.
+  expect(p.vitals().health - early).toBeCloseTo(
+    (dose.perSecond + REGEN_PER_SECOND) * 2,
+    0,
+  );
   p.hit(1);
   expect(p.db.slowDose.characterId.find(p.me)).toBeFalsy();
   expect(p.see("visibleAbilityCues")).toEqual([]);
@@ -226,9 +237,20 @@ test("Throw Medkit heals the nearest hurt person and spends one medkit", () => {
       .filter((i: any) => i.definitionId.startsWith("medkit"))
       .reduce((n: number, i: any) => n + i.quantity, 0);
   const hurt = p.friend("Hurt", 0.6, 10);
-  expect(p.use("throw-medkit")).toBe("You carry no medkit");
   p.call((ctx) => worldModule.claimStarterKit(ctx, {}));
   const had = kits();
+  // Without the medkits first.
+  const mine = [...p.db.inventoryItem.by_character.filter(p.me)].filter(
+    (i: any) => i.definitionId.startsWith("medkit"),
+  ) as any[];
+  expect(mine.length).toBeGreaterThan(0);
+  p.operator((ctx) => {
+    for (const { id } of mine) ctx.db.inventoryItem.id.delete(id);
+  });
+  expect(p.use("throw-medkit")).toBe("You carry no medkit");
+  p.operator((ctx) => {
+    for (const row of mine) ctx.db.inventoryItem.insert(row);
+  });
   p.health(50);
   p.learn("throw-medkit+");
   expect(p.use("throw-medkit")).toBe("");
@@ -296,7 +318,7 @@ test("Jury Rig brings a part beside you back for a minute, once until it is repa
           shipId: p.shipId,
           objectId: "mount:" + id,
           componentId: component,
-          catalog,
+          catalog: catalog.revision,
           ...{ hp, maxHp: 100, state: "damaged", performance },
           ...{ revision: 1n, updatedMicros: 0n },
         };

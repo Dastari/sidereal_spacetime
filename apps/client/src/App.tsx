@@ -285,7 +285,7 @@ import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
 import { stationHatches } from "@sidereal/sim/station-airlock";
 import { stationSeatAt } from "@sidereal/sim/station-seats";
-import { openStationPowerService } from "./station-power-service";
+import { openComponentControlService } from "./component-control-service";
 import {
   openStationMap,
   stationRoomHere,
@@ -487,6 +487,8 @@ export default function App({
   const shopPurchase = useRef({ shopId: "", count: 0 });
   const shopLook = useRef({ look: {} as CrewAppearance, reducedMotion: false });
   /** On a hosted station: where the character stands, and what it opened. */
+  /** The machine that the control window opens at. */
+  const controlFocus = useRef("");
   const stationSpot = useRef<StationSpot | undefined>(undefined),
     fixture = useRef<FixtureAction | undefined>(undefined);
   const servicePanelOpen = useRef("");
@@ -1004,12 +1006,14 @@ export default function App({
               );
             },
           });
-        case "station-power":
-          return openStationPowerService(
-            connection,
-            closeServicePanel,
+        case "component-control":
+          return openComponentControlService(connection, {
+            close: closeServicePanel,
             invalidate,
-          );
+            onStation: !!stationSpot.current,
+            station: () => stationSpot.current,
+            focus: controlFocus.current,
+          });
         case "eva-links":
           return openEvaLinksService(connection, closeServicePanel, invalidate);
         case "eva-suit":
@@ -1085,6 +1089,7 @@ export default function App({
           "eva-suit",
           "eva-links",
           "ship-systems",
+          "component-control",
           "atmosphere",
           "inventory-operations",
           "cargo",
@@ -2348,6 +2353,9 @@ export default function App({
         ...(actor?.shipId
           ? [{ id: "ship-systems", label: "Ship systems" }]
           : []),
+        ...(ownsCurrentShip && !stationVisit
+          ? [{ id: "component-control", label: "Machines and lines" }]
+          : []),
         ...(isAdmin && actor
           ? [{ id: "inventory-operations", label: "Inventory operations" }]
           : []),
@@ -3197,6 +3205,7 @@ export default function App({
           },
           shops: shopThings(c),
           shuttle: !atStationBerth(c.db),
+          staff: [...c.db.ownStationPower.iter()].length > 0,
         }),
         floor = groundTips(ground, at);
       near = [
@@ -3710,6 +3719,11 @@ export default function App({
       setSelectedObject(placementId);
       return;
     }
+    if (action === "component-control") {
+      controlFocus.current = "";
+      openServicePanel("component-control");
+      return;
+    }
     if (action === "repair-stock" || action.startsWith("repair-bay:")) {
       const details = live.current.detailsOf(placementId);
       if (
@@ -4099,6 +4113,7 @@ export default function App({
           }),
         );
       case "panel":
+        controlFocus.current = command.focus ?? "";
         return openServicePanel(command.panel);
       case "container":
         lookAtFactory(current);

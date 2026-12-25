@@ -13,9 +13,11 @@ import {
   HULL_PLANS_TESTER_ONLY_ABOVE_S,
   HULL_PLAN_ORDER,
   HULL_PLAN_REQUIREMENTS,
+  HULL_PLAN_WAYS,
   STARTER_HULL_PLANS,
   type HullPlanId,
   type HullPlanRequirement,
+  type HullPlanWay,
   type UnlockableHullPlanId,
 } from "@sidereal/content/hull-plans";
 
@@ -87,10 +89,19 @@ export interface HullPlanProgressInput {
   readonly xpSinceUnlock: number;
   readonly trialDeliveredKg: number;
   readonly researchDelivered: number;
+  /** How that experience was earned. */
+  readonly ways?: Partial<Record<HullPlanWay, number>>;
   /** Current rank (0..max) of each character skill. */
   readonly skillRanks: readonly number[];
   /** True when plans above S are enabled for this actor (tester/operator gate while proposal is open). */
   readonly canUseAboveS: boolean;
+}
+
+export interface HullPlanWayProgress {
+  readonly name: string;
+  readonly how: string;
+  /** Experience it gave since the last plan. */
+  readonly earned: number;
 }
 
 export interface NextHullPlanProgress {
@@ -107,6 +118,8 @@ export interface NextHullPlanProgress {
   readonly researchNeed: number;
   readonly shipyardWorkDone: boolean;
   readonly canClaim: boolean;
+  /** Every way to earn the experience, and what each gave so far. */
+  readonly ways: readonly HullPlanWayProgress[];
   /** Plain-words list of every requirement still missing. */
   readonly missing: readonly string[];
 }
@@ -233,6 +246,11 @@ export function hullPlanProgress(input: HullPlanProgressInput): HullPlanStatus {
       researchNeed: req.researchData,
       shipyardWorkDone,
       canClaim: missing.length === 0,
+      ways: HULL_PLAN_WAYS.map(({ id, name, how }) => ({
+        name,
+        how,
+        earned: Math.max(0, Math.floor(input.ways?.[id] ?? 0)),
+      })),
       missing,
     },
   };

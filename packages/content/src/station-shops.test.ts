@@ -84,9 +84,10 @@ describe("station shops", () => {
       true,
     );
     expect(shopOffers(weapons).some((o) => o.freight)).toBe(false);
-    // Every part fits a crate that exists, on its own.
+    // Every part fits a crate that exists, on its own. Only the jump drive waits at the exchange (#1203).
     const crate = CARGO_CONTAINER_SPECS["cargo-crate-large"];
     for (const part of SHIP_PART_DEFINITIONS) {
+      if (part.id === "part.warp-drive.lg") continue;
       expect(part.width, part.id).toBeLessThanOrEqual(crate.gridWidth);
       expect(part.height, part.id).toBeLessThanOrEqual(crate.gridHeight);
       expect(part.massKg, part.id).toBeLessThanOrEqual(crate.maxMassKg);
@@ -454,8 +455,10 @@ describe("ship parts in the shops (#917)", () => {
     expect(sellers("part.reactor.sm")).toEqual(["power"]);
     expect(sellers("part.reactor.md")).toEqual(["ship-hall"]);
     expect(sellers("part.ion-drive.md")).toEqual(["ship-hall"]);
-    // Thirteen big ones, and the three of its cabin and bridge section.
-    expect(shopOffers(stationShop("ship-hall")!)).toHaveLength(16);
+    // Fourteen big ones, and the three of its cabin and bridge section.
+    expect(shopOffers(stationShop("ship-hall")!)).toHaveLength(17);
+    expect(sellers("part.warp-drive.lg")).toEqual(["ship-hall"]);
+    expect(sellers("quantum-canister")).toEqual(["power"]);
   });
   it("tells the customer of a small shop what the Ship Hall has of its kind", () => {
     const { shop, offers } = showroomOffers(stationShop("engines")!)!;
@@ -465,6 +468,7 @@ describe("ship parts in the shops (#917)", () => {
       "part.thrust-block.md",
       "part.ion-drive.salvaged.md",
       "part.resonance-drive.aurelian.md",
+      "part.warp-drive.lg",
     ]);
     // Every big part is named in one small shop.
     const named = planShops.flatMap((s) =>

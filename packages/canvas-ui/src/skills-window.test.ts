@@ -34,7 +34,28 @@ const mount = (state: ProgressState, width = 960, height = 2400) => {
     return text.mock.calls.map(([value]) => String(value).trim()).join(" | ");
   };
   read();
-  return { window, actions, view, read };
+  /** The tree is longer than the window: look at one screen after the other, until `stop`. */
+  const scrollThrough = (stop: () => boolean = () => false) => {
+    window.scroll(-1e6);
+    const ids = new Set<string>();
+    let words = "";
+    for (let n = 0; n < 30; n++) {
+      words += read() + " | ";
+      for (const hit of kit.ui.hits) ids.add(hit.id);
+      if (stop()) break;
+      window.scroll(300);
+    }
+    return { ids, words };
+  };
+  const click = (id: string) => {
+    scrollThrough(() => {
+      const hit = kit.ui.hits.find((h) => h.id === id);
+      // Whole inside the window, not cut by its edge.
+      return !!hit && hit.rect.h >= 40;
+    });
+    kit.click(id);
+  };
+  return { window, actions, view, read, scrollThrough, click };
 };
 beforeEach(() => vi.unstubAllGlobals());
 afterEach(() => {
@@ -50,14 +71,13 @@ test("counts points from the level and what was bought", () => {
 });
 
 test("a node with an effect can be learned; a waiting one has no button and says so", () => {
-  const { actions, read } = mount(fresh);
+  const { actions, scrollThrough } = mount(fresh);
   kit.click("learn-patch-up");
   expect(actions.learnTalent).toHaveBeenCalledExactlyOnceWith("patch-up");
-  const ids = kit.ui.hits.map((hit) => hit.id);
+  const { ids, words } = scrollThrough();
   for (const node of TALENTS)
     if (!node.masters)
-      expect(ids.includes("learn-" + node.id), node.id).toBe(talentLive(node));
-  const words = read();
+      expect(ids.has("learn-" + node.id), node.id).toBe(talentLive(node));
   for (const node of TALENTS)
     if (!node.masters) expect(words).toContain(nameText(node.name));
   expect(words).toContain("1 point to spend");
@@ -84,12 +104,15 @@ test("a learned skill offers its mastery, and its key can be chosen", () => {
 });
 
 test("without points nothing more can be learned, and taking back asks first", () => {
-  const { actions, read, view } = mount({ ...fresh, owned: ["patch-up"] });
+  const { actions, read, view, scrollThrough, click } = mount({
+    ...fresh,
+    owned: ["patch-up"],
+  });
   expect(read()).toContain("No points to spend");
-  kit.click("learn-cool-hands");
-  expect(kit.ui.hits.some((hit) => hit.id === "learn-patch-up")).toBe(false);
+  click("learn-cool-hands");
+  expect(scrollThrough().ids.has("learn-patch-up")).toBe(false);
   expect(actions.learnTalent).not.toHaveBeenCalled();
-  kit.click("skills-reset");
+  click("skills-reset");
   expect(actions.resetTalents).not.toHaveBeenCalled();
   expect(read()).toContain("Take back your points?");
   kit.click("Take back 1 point");

@@ -405,6 +405,14 @@ export const CharacterAppearanceStatus = __t.object("CharacterAppearanceStatus",
 });
 export type CharacterAppearanceStatus = __Infer<typeof CharacterAppearanceStatus>;
 
+export const CharacterBlueprint = __t.object("CharacterBlueprint", {
+  id: __t.string(),
+  characterId: __t.string(),
+  blueprintId: __t.string(),
+  learnedMicros: __t.i64(),
+});
+export type CharacterBlueprint = __Infer<typeof CharacterBlueprint>;
+
 export const CharacterCargoReach = __t.object("CharacterCargoReach", {
   id: __t.string(),
   instanceId: __t.string(),
@@ -441,6 +449,8 @@ export const CharacterHullPlan = __t.object("CharacterHullPlan", {
   researchDelivered: __t.u64(),
   revision: __t.u64(),
   updatedMicros: __t.i64(),
+  waysJson: __t.string(),
+  madeKg: __t.u64(),
 });
 export type CharacterHullPlan = __Infer<typeof CharacterHullPlan>;
 
@@ -2107,6 +2117,9 @@ export const FactoryRun = __t.object("FactoryRun", {
   get turns() {
     return __t.array(FactoryPowerTurn);
   },
+  get coolTurns() {
+    return __t.array(FactoryPowerTurn);
+  },
 });
 export type FactoryRun = __Infer<typeof FactoryRun>;
 
@@ -3145,6 +3158,20 @@ export type OwnResaleOffer = __Infer<typeof OwnResaleOffer>;
 export const OwnResaleOffers = __t.object("OwnResaleOffers", {});
 export type OwnResaleOffers = __Infer<typeof OwnResaleOffers>;
 
+export const OwnResearch = __t.object("OwnResearch", {});
+export type OwnResearch = __Infer<typeof OwnResearch>;
+
+export const OwnResearchRow = __t.object("OwnResearchRow", {
+  characterId: __t.string(),
+  blueprints: __t.array(__t.string()),
+  kind: __t.string(),
+  targetId: __t.string(),
+  level: __t.u32(),
+  startedMicros: __t.i64(),
+  readyMicros: __t.i64(),
+});
+export type OwnResearchRow = __Infer<typeof OwnResearchRow>;
+
 export const OwnRosterEquipment = __t.object("OwnRosterEquipment", {});
 export type OwnRosterEquipment = __Infer<typeof OwnRosterEquipment>;
 
@@ -3621,6 +3648,17 @@ export const RepairBayStatus = __t.object("RepairBayStatus", {
   pace: __t.string(),
 });
 export type RepairBayStatus = __Infer<typeof RepairBayStatus>;
+
+export const ResearchJob = __t.object("ResearchJob", {
+  characterId: __t.string(),
+  id: __t.string(),
+  kind: __t.string(),
+  targetId: __t.string(),
+  level: __t.u32(),
+  startedMicros: __t.i64(),
+  readyMicros: __t.i64(),
+});
+export type ResearchJob = __Infer<typeof ResearchJob>;
 
 export const RetiredIdentity = __t.object("RetiredIdentity", {
   source: __t.identity(),
@@ -4266,6 +4304,7 @@ export const ShipDeviceSwitchStatus = __t.object("ShipDeviceSwitchStatus", {
   reachable: __t.bool(),
   enabled: __t.bool(),
   revision: __t.u64(),
+  atConsole: __t.bool(),
 });
 export type ShipDeviceSwitchStatus = __Infer<typeof ShipDeviceSwitchStatus>;
 
@@ -4411,6 +4450,13 @@ export const ShipInventoryGrantStatus = __t.object("ShipInventoryGrantStatus", {
   issuedByYou: __t.bool(),
 });
 export type ShipInventoryGrantStatus = __Infer<typeof ShipInventoryGrantStatus>;
+
+export const ShipIssue = __t.object("ShipIssue", {
+  shipId: __t.string(),
+  issuedJson: __t.string(),
+  keptJson: __t.string(),
+});
+export type ShipIssue = __Infer<typeof ShipIssue>;
 
 export const ShipJetsShown = __t.object("ShipJetsShown", {
   shipId: __t.string(),
@@ -5259,6 +5305,14 @@ export const ShipTransit = __t.object("ShipTransit", {
 });
 export type ShipTransit = __Infer<typeof ShipTransit>;
 
+export const ShipVicinity = __t.object("ShipVicinity", {
+  shipId: __t.string(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+});
+export type ShipVicinity = __Infer<typeof ShipVicinity>;
+
 export const ShipVoxelDamage = __t.object("ShipVoxelDamage", {
   id: __t.string(),
   shipId: __t.string(),
@@ -6068,6 +6122,7 @@ export const StationPower = __t.object("StationPower", {
   demandW: __t.f64(),
   services: __t.string(),
   dueMicros: __t.u64(),
+  cooled: __t.bool(),
 });
 export type StationPower = __Infer<typeof StationPower>;
 
@@ -6578,6 +6633,12 @@ export const VesselDraftStep = __t.object("VesselDraftStep", {
   undone: __t.bool(),
 });
 export type VesselDraftStep = __Infer<typeof VesselDraftStep>;
+
+export const ViewMark = __t.object("ViewMark", {
+  id: __t.string(),
+  mark: __t.u64(),
+});
+export type ViewMark = __Infer<typeof ViewMark>;
 
 export const VisibleAbilityCueRow = __t.object("VisibleAbilityCueRow", {
   key: __t.string(),

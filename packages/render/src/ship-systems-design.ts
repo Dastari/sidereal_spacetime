@@ -52,6 +52,7 @@ export const SYSTEMS_CHANNEL_COLORS: Record<DesignChannel, string> = {
   coolant: "#55d1df",
   fuel: "#ed7186",
   ventilation: "#91c879",
+  quantum: "#f4f7ff",
 };
 export type SystemsDeckMode = "hidden" | "lifted";
 const renderPoint = (p: readonly number[]) => new Vector3(p[0], p[2], -p[1]);

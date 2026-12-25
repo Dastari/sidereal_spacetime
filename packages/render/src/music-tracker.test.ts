@@ -28,6 +28,44 @@ function recordingScore(): SongSource {
   return JSON.parse(asset(station.score).toString());
 }
 
+it("keeps 06 and 19 recordings and counts each streamed take once", () => {
+  const rows = catalogue.filter((r) => r.phrases);
+  expect(rows.map((r) => r.id)).toEqual([
+    "06-theme-finale-v02b",
+    "19-riff-combat-v02",
+  ]);
+  for (const row of rows) {
+    const data = asset(row.phrases!.file);
+    const { song, start }: { song: SongSource; start: number } = JSON.parse(
+      data.toString(),
+    );
+    const original = compileSong(JSON.parse(asset(row.score).toString()));
+    expect(original.lengthSeconds).toBeCloseTo(row.seconds);
+    expect(compileSong(song).lengthSeconds - start).toBeGreaterThanOrEqual(
+      row.seconds,
+    );
+    const clips = song.recording!.flatMap((l) => l.clips);
+    const files = new Set(clips.map((c) => c.file));
+    const first = files.size;
+    for (const clip of clips)
+      for (const take of clip.takes ?? []) files.add(take.file);
+    if (row.tag === "Combat") {
+      expect(first).toBe(99);
+      expect(files.size - first).toBe(87);
+      expect(song.sections?.find((s) => s.repeat)).toMatchObject({
+        entry: 0,
+        exit: 20,
+      });
+    }
+    let bytes = data.length;
+    for (const file of files) bytes += asset(file).length;
+    expect(listMusic().find((r) => r.id === row.id)).toMatchObject({
+      format: "tracker",
+      bytes: row.bytes + bytes,
+    });
+  }
+});
+
 it("plays the approved station bank with a complete, matching recording fallback", () => {
   expect(listMusic().find(({ id }) => id === station.id)).toMatchObject({
     bytes: station.bytes + tracker.bytes,
