@@ -12,6 +12,7 @@ import { stationStructureFor } from "./station-plans";
 import { stationPower } from "./station-power";
 import { SERVICE_DEPOTS } from "@sidereal/content/star-systems";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
+import { FITTED_STORAGE } from "@sidereal/sim/fitted-storage";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { updateShipWorldPose } from "./eva-docking";
 import { issueSocketStock } from "./ship-cargo-operator";
@@ -1117,15 +1118,15 @@ describe("apply published developer:vessel design to a live ship", () => {
     ) as { prefab: { document: unknown } };
     const binding = { doc: readShipPrefab(rawInst.prefab.document) };
     const sockets = prefabCargoSockets(binding.doc, 0, catalog);
-    expect(sockets.length).toBeGreaterThanOrEqual(1);
+    const plainBox = sockets.find((s) => !FITTED_STORAGE[s.designId])!;
 
-    // Stock an item into the first storage socket so we can verify its exact UUID is preserved
+    // Stock an item into a storage that takes everything so we can verify its exact UUID is preserved
     let stockedContainerId = "";
     world.harness.withReducerTx(world.operatorAuth, (ctx) => {
       stockedContainerId = issueSocketStock(
         ctx,
         admin.shipId,
-        sockets[0]!.key,
+        plainBox.key,
         "Hold Storage",
         JSON.stringify(["medkit"]),
       );
