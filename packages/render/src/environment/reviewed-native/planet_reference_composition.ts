@@ -33,9 +33,10 @@ export function composeDesertReference(
   const random = seeded(seed);
   const phase = random() * Math.PI * 2;
   const ridgePhase = phase - 1.28;
-  // Spend the smooth underlay's highest subdivision on actual relief.
+  // Spend the subdivision of the smooth underlay on actual relief. The low
+  // sphere still has 5,120 faces; its edge is a tenth of a pixel off a circle.
   const ground = ["ground-sphere", "ground-sphere-medium", "ground-sphere-low"];
-  emit(ground[unitOnly ? lod : Math.min(2, lod + 1)], "ground");
+  emit(ground[unitOnly ? lod : 2], "ground");
   const ridge = [
     "regional-cliff-head",
     "regional-cliff-continuation",
@@ -244,6 +245,33 @@ export function composeDesertReference(
         offset: [-0.04, -0.11, -0.006],
         spin: erosion() - 0.5,
       });
+    }
+    // Low benches and trails of rubble break up the open basins (#240). The
+    // benches and the first stones of a trail are the same at every distance.
+    const basin = seeded(seed ^ 0x2d9e7);
+    for (let i = 0; i < 6; i++) {
+      const site = globeAnchor(i, 6, phase + 2.62);
+      const angle = (basin() - 0.5) * 1.7;
+      const frame = reliefFrame(site, angle, 0.56 + 0.2 * basin(), 0.03);
+      emit("sand-plateau", "bench-" + i, {
+        frame,
+        scale: 0.25 + 0.1 * basin(),
+        height: 0.56 + 0.3 * basin(),
+        offset: [0, 0, -0.005],
+      });
+      const side = basin() < 0.5 ? -1 : 1;
+      for (let k = 0; k < 5; k++) {
+        const along = -0.3 + 0.15 * k + 0.07 * basin();
+        const stone = {
+          frame,
+          scale: (0.15 + 0.13 * basin()) * (1 - 0.1 * k),
+          height: 0.2 + 0.34 * basin(),
+          offset: [along, side * (0.16 + 0.12 * basin()), -0.006] as Vec,
+          spin: basin() * Math.PI * 2,
+        };
+        if (k === 0 || lod === 0)
+          emit("tiny-rock-group", "rubble-" + i + "-" + k, stone);
+      }
     }
   }
   return finish();

@@ -711,7 +711,11 @@ function swapBack(
   for (const { table, row } of old) {
     // A ship never has a number again that it had with other parts.
     if (row.instanceRevision === had) row.instanceRevision = revision;
-    if (table === "constructionInstance") row.revision = revision;
+    if (
+      table === "constructionInstance" ||
+      table === "constructionInstanceHead"
+    )
+      row.revision = revision;
     if (table === "ship") row.revision = shipRevision;
     if (table === "shipWorldMotion") row.motionId = 0;
     if (table === "shipRunningOrder") row.runId = 0;

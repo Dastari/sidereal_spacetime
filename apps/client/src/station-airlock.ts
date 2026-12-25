@@ -44,22 +44,20 @@ export interface HatchesNow {
   use: (stationId: string, berthId: string) => HatchUse;
   phase: (stationId: string, berthId: string) => string | undefined;
   since: (stationId: string, berthId: string) => bigint;
-  /** The berth that holds or waits for the player's own ship: `<station>/<berth>`. */
-  own?: string;
+  /** The berths that hold or wait for ships of the player: `<station>/<berth>`. */
+  own: ReadonlySet<string>;
 }
-export function hatchesNow(
-  db: DbConnection["db"],
-  shipId?: string,
-): HatchesNow {
-  const key = (stationId: string, berthId: string) => `${stationId}/${berthId}`,
-    own = shipId ? db.ownStationBerth.shipId.find(shipId) : undefined;
+export function hatchesNow(db: DbConnection["db"]): HatchesNow {
+  const key = (stationId: string, berthId: string) => `${stationId}/${berthId}`;
   return {
     use: (...at) =>
       hatchUse(db.visibleStationBerths.key.find(key(...at))?.state),
     phase: (...at) => db.visibleStationHatches.key.find(key(...at))?.phase,
     since: (...at) =>
       db.visibleStationHatches.key.find(key(...at))?.sinceMicros ?? 0n,
-    own: own?.berthId ? key(own.stationId, own.berthId) : undefined,
+    own: new Set(
+      [...db.ownStationBerth.iter()].map((b) => key(b.stationId, b.berthId)),
+    ),
   };
 }
 
@@ -115,7 +113,7 @@ export function stationAirlockAction(input: {
     use = hatches.use(station.stationId, hatch.id),
     phase = hatches.phase(station.stationId, hatch.id);
   // Through the own ship's hatch one walks.
-  if (use !== "free" && hatches.own === `${station.stationId}/${hatch.id}`)
+  if (use !== "free" && hatches.own.has(`${station.stationId}/${hatch.id}`))
     return;
   return {
     stationId: station.stationId,

@@ -81,6 +81,18 @@ it("does not play old snapshots or repeat events on rerender and reconnect", () 
   frame(now + 5000000n);
   expect(play).toHaveBeenCalledTimes(2);
 });
+it("keeps the title music and loads no ship sounds until the player enters the world", () => {
+  const update = vi.fn(),
+    tick = createWorldSound({ ...createGameAudio(), update });
+  const aboard = { ...deck, selfCharacterId: "me", mountShipId: "ship" };
+  tick(aboard, { cruise: false, entered: false });
+  expect(update.mock.calls).toEqual([[]]);
+  tick(aboard, { cruise: false, entered: true });
+  expect(update.mock.lastCall![0]).toMatchObject({
+    scene: "deck",
+    musicZone: "cabin",
+  });
+});
 it("plays one step on accepted travel and never for a teleport or standing still", () => {
   const play = vi.fn(),
     tick = createWorldSound({ ...createGameAudio(), play, update: vi.fn() });
@@ -1031,4 +1043,55 @@ it("keeps a visible drive silent away from the listener's own deck and helm", ()
     undefined,
     undefined,
   ]);
+});
+
+it("hears the emergency transfer once and follows only the listener's acknowledged repair", () => {
+  const play = vi.fn(),
+    update = vi.fn(),
+    tick = createWorldSound({ ...createGameAudio(), play, update });
+  const ship = { ...deck, selfCharacterId: "me", mountShipId: "s" };
+  const repair = {
+    characterId: "me",
+    targetId: "mount:drive",
+    startedMicros: 1n,
+    finishMicros: 2n,
+    sequence: 0n,
+    kits: 1,
+    outcome: "",
+  };
+  function frame(lights: "normal" | "low" | "out", row?: typeof repair) {
+    tick(
+      { ...ship, shipSystems: { shipId: "s", revision: 1n, lights } },
+      { cruise: false, powered: lights !== "out", repair: row },
+    );
+  }
+  frame("normal");
+  frame("low");
+  frame("out");
+  frame("out");
+  expect(play.mock.calls.map((c) => c[0])).toEqual(["power-loss", "breaker"]);
+  frame("out", repair);
+  expect(update.mock.calls.at(-1)?.[0].loops).toContainEqual(
+    expect.objectContaining({ kind: "builder-weld" }),
+  );
+  const end = {
+    ...repair,
+    targetId: "",
+    startedMicros: 0n,
+    sequence: 1n,
+    outcome: "done",
+  };
+  frame("out", end);
+  frame("out", end);
+  expect(update.mock.calls.at(-1)?.[0].loops).toEqual([]);
+  expect(play.mock.calls.map((c) => c[0])).toEqual([
+    "power-loss",
+    "breaker",
+    "breaker",
+    "hull-patch",
+  ]);
+  play.mockClear();
+  frame("out", repair);
+  frame("out", { ...end, sequence: 2n, outcome: "cancelled" });
+  expect(play.mock.calls.map((c) => c[0])).toEqual(["breaker", "breaker"]);
 });

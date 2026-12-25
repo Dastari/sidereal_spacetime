@@ -19,6 +19,16 @@ export const FACILITIES = {
 } as const;
 export type Facility = keyof typeof FACILITIES;
 export type Bill = Record<string, number>;
+export type Recipe = {
+  id: string;
+  facility: Facility;
+  seconds: number;
+  energyKj: number;
+  output: number;
+  inputs: Bill;
+  /** Left over beside the output, and lost in a machine with one outlet. */
+  waste?: Bill;
+};
 export type Product = {
   id: string;
   name: string;
@@ -29,17 +39,18 @@ export type Product = {
   source?: string;
   /** No recipe of today needs it. Only old records and the test factory still name it. */
   setAside?: true;
-  recipe?: {
-    id: string;
-    facility: Facility;
-    seconds: number;
-    energyKj: number;
-    output: number;
-    inputs: Bill;
-    /** Left over beside the output, and lost in a machine with one outlet. */
-    waste?: Bill;
-  };
+  recipe?: Recipe;
+  /** The other way to it: out of scrap, in a recycler (#1045). */
+  recycled?: Recipe;
 };
+const again = new WeakMap<Product, Product>();
+/** A product as this kind of machine makes it: the recycler works by recipes of its own. */
+export function madeIn(p: Product, facility: Facility): Product {
+  if (facility !== "recycler" || !p.recycled) return p;
+  let made = again.get(p);
+  if (!made) again.set(p, (made = { ...p, recipe: p.recycled }));
+  return made;
+}
 
 // Shared recipe pins for onboard manufacturing. Importing the entire catalogue
 // here would also load every prefab and the offline catalogue builder on the server.

@@ -5,7 +5,11 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import type { PrefabShipSystemsCompile } from "@sidereal/sim/prefab-ship-systems";
-import { POWER_STEP_SECONDS, type PowerDevice } from "@sidereal/sim/ship-power";
+import {
+  POWER_STEP_SECONDS,
+  componentOf,
+  type PowerDevice,
+} from "@sidereal/sim/ship-power";
 import { serviceStation } from "./ship-service-station";
 import { effectsOf } from "./ability-state";
 import { fuelIsShown, syncFuel } from "./shown-figures";
@@ -89,7 +93,7 @@ export function applyPropulsionLoad(
   const { jetUse } = effectsOf(db, occupantId);
   let changed = false;
   for (const d of devices) {
-    const part = defs.get(d.definition.split("@")[0])!;
+    const part = defs.get(componentOf(d.definition))!;
     if (part.fluids.fuelCapacityL > 0) {
       const device = installedByMount.get(d.id);
       if (!device) continue;

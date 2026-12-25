@@ -39,6 +39,10 @@ it("composites a full-canvas UI and restores a cropped3D camera viewport", () =>
     getContext: () => ({}),
     remove() {},
   } as never);
+  // As the real engines do: a canvas texture is ready once it has been sent.
+  vi.spyOn(engine, "updateDynamicTexture").mockImplementation((texture) => {
+    if (texture) texture.isReady = true;
+  });
   const scene = new Scene(engine);
   const canvas = {
     addEventListener() {},
@@ -62,6 +66,8 @@ it("composites a full-canvas UI and restores a cropped3D camera viewport", () =>
     "game-interface-marks",
     "game-interface",
   ]);
+  // Nothing marked yet must not hold up the first picture of the game.
+  expect(scene.layers[0]!.texture!.isReady()).toBe(true);
   ui.dispose();
   scene.dispose();
   engine.dispose();

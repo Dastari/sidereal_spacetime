@@ -1,10 +1,14 @@
-"""Edit the project's CC0 library masters into ship r004. No generated layers."""
+"""Edit the project's CC0 library masters into ship r004 or r005.
+Usage: train_effects.py LIBRARY OUTPUT [r004|r005]
+ No generated layers."""
 import json,hashlib,subprocess,sys
 from pathlib import Path
 import numpy as np, soundfile as sf
 from kit import SR,hp,lp,fade,norm,speed,db,tidy,bed,finish,loud,pad
 root=Path(sys.argv[1]); out=Path(sys.argv[2])
-public=out/'r004'; preview=out/'listen'
+revision = sys.argv[3] if len(sys.argv) > 3 else "r004"
+assert revision in ("r004", "r005")
+public=out/revision; preview=out/'listen'
 for d in (public,preview):d.mkdir(exist_ok=True,parents=True)
 catalogue={}; used={}; credits={}; ledger={}
 for group in 'doors world ui mining body freight shields energy industry'.split():
@@ -38,6 +42,12 @@ jobs={
 'item-mineral':(.55,-25,'move-ore','impact-stone',.035,.81,3400),
 'item-composite':(.46,-26,'move-hard','impact-polymer',.02,.96,2900),
 'item-crystal':(.54,-26,'move-glass','impact-ice',.02,.8,3500)}
+if revision == "r005":
+    # A short loaded motor stroke, then a much smaller fracture for a single chip.
+    jobs = {
+        "cutter-bite": (.74, -23, "cutter-start", "impact-stone", .091, .91, 4100),
+        "ore-split": (.62, -25, "impact-stone", "crack", .028, 1.08, 3700),
+    }
 sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
 def get(key,v):
  options=catalogue[key]

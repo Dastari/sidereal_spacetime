@@ -258,21 +258,32 @@ it("points into a room with the right stick and presses with the trigger", () =>
   }
   for (const name of ["PointerEvent", "KeyboardEvent", "WheelEvent"])
     vi.stubGlobal(name, Sent);
-  const sent: { type: string; clientX: number; code?: string }[] = [];
-  const pointer = createPadPointer({
-    canvas: {
-      getBoundingClientRect: () => ({
-        left: 0,
-        top: 0,
-        width: 800,
-        height: 600,
-      }),
-      dispatchEvent: (e: never) => sent.push(e),
-    } as unknown as HTMLCanvasElement,
-    ctx: {} as never,
-    scale: 1,
-    invalidate() {},
-  });
+  const sent: {
+    type: string;
+    clientX: number;
+    code?: string;
+    ctrlKey?: boolean;
+    shiftKey?: boolean;
+  }[] = [];
+  let edits = false;
+  const pointer = createPadPointer(
+    {
+      canvas: {
+        getBoundingClientRect: () => ({
+          left: 0,
+          top: 0,
+          width: 800,
+          height: 600,
+        }),
+        dispatchEvent: (e: never) => sent.push(e),
+      } as unknown as HTMLCanvasElement,
+      ctx: {} as never,
+      scale: 1,
+      invalidate() {},
+    },
+    undefined,
+    () => edits,
+  );
   // The trigger that opened this place must be let go first.
   pointer.read(pad([7]), 0);
   expect(sent).toEqual([]);
@@ -291,5 +302,30 @@ it("points into a room with the right stick and presses with the trigger", () =>
     "KeyR",
     "KeyR",
   ]);
+  // In a builder the left bumper gives the same buttons a second meaning, and a
+  // held button keeps the one it was pressed with: a turn never becomes a loss.
+  edits = true;
+  sent.length = 0;
+  const strokes = () =>
+    sent
+      .splice(0)
+      .filter((e) => e.type === "keydown")
+      .map((e) => `${e.ctrlKey ? "^" : ""}${e.shiftKey ? "+" : ""}${e.code}`);
+  pointer.read(pad(), 80);
+  pointer.read(pad([2]), 96);
+  pointer.read(pad([2, 4]), 112);
+  expect(strokes()).toEqual(["KeyR"]);
+  pointer.read(pad([4]), 128);
+  pointer.read(pad([2, 4]), 144);
+  pointer.read(pad([2]), 160);
+  expect(strokes()).toEqual(["Delete"]);
+  pointer.read(pad([4]), 176);
+  expect(pointer.read(pad([4, 14]), 192).buttons[14].pressed).toBe(false);
+  pointer.read(pad([4, 15]), 208);
+  expect(strokes()).toEqual(["^KeyZ", "^+KeyZ"]);
+  // Alone, the D-pad still walks through the windows.
+  pointer.read(pad(), 224);
+  expect(pointer.read(pad([14]), 240).buttons[14].pressed).toBe(true);
+  pointer.leave();
   vi.unstubAllGlobals();
 });

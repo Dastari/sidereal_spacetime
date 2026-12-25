@@ -35,8 +35,10 @@ import {
 import { canReachOnDeck } from "@sidereal/sim/construction-collision";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { waitSeconds } from "@sidereal/sim/medkit-use";
+import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import { partDistanceM } from "@sidereal/sim/ship-defense";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
-import { abilityKey, hasTalent, showCue } from "./ability-state";
+import { abilityKey, hasTalent, pushedParts, showCue } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
 import { vitalsOf } from "./character-death";
 import { isDead, setMountAvailability, wearComponent } from "./combat-damage";
@@ -54,12 +56,13 @@ import {
   takeCarriedMedkit,
   treatAtOnce,
 } from "./medkit-use";
+import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { createReachChecker } from "./repair-bay";
 import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { wakeShipPower } from "./ship-rest";
 import { burnerOf } from "./ship-running";
-import { partInSight } from "./ship-mount-activation";
+import { partInSight, readShipArmament } from "./ship-mount-activation";
 import { shieldSectorsOf } from "./ship-shields";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { saveAfterburner } from "./shown-figures";
@@ -258,6 +261,66 @@ const USE: Readonly<
     showCue(ctx, actor.id, id, ms, part.objectId);
     setWait(ctx, actor.id, id, waitMs);
   },
+  "push-it"(ctx, actor, { id, lastsMs, waitMs }, owned) {
+    const now = ctx.timestamp.microsSinceUnixEpoch,
+      { shipId } = actor,
+      { rigReachM, pushStops, pushes, pushesMastered } = ABILITY_RULES,
+      mastered = owned.has("push-it+");
+    const rig = readShipArmament(ctx, shipId),
+      binding = shipPrefabBinding(ctx.db, shipId),
+      deckId = ctx.db.constructionLocation.characterId.find(actor.id)?.deckId;
+    if (
+      !rig ||
+      !binding ||
+      !deckId ||
+      !ownedGameShipAccess(ctx, shipId, deckId, now).useObjects
+    )
+      fail("You may not touch the machines of this ship");
+    const reach = createReachChecker(ctx, actor, now, rigReachM);
+    const at: [number, number] = [actor.localX, actor.localY];
+    let worn = false;
+    const parts = prefabShipObjects(rig.doc, binding.catalog)
+      .filter((o) => {
+        const part = o.kind === "component" && rig.installed(o.sourceId);
+        if (
+          !part ||
+          !(
+            part.power.generationKw > 0 ||
+            part.shield?.role === "generator" ||
+            part.propulsion?.role === "main"
+          ) ||
+          !(mastered || reach(o.id))
+        )
+          return false;
+        const damage = ctx.db.shipComponentDamage.id.find(`${shipId}|${o.id}`);
+        if (!damage || damage.hp > damage.maxHp * pushStops) return true;
+        worn = true;
+        return false;
+      })
+      .map((o) => ({ id: o.id, far: partDistanceM(rig.doc, o, at) }))
+      .sort((a, b) => a.far - b.far || (a.id < b.id ? -1 : 1))
+      .slice(0, mastered ? pushesMastered : pushes);
+    if (!parts.length)
+      fail(
+        worn
+          ? "It is too damaged for that"
+          : "Stand beside a reactor, shield generator or engine of your ship",
+      );
+    for (const part of parts) {
+      const row = {
+        id: `${shipId}|${part.id}`,
+        shipId,
+        objectId: part.id,
+        characterId: actor.id,
+        untilMicros: now + micros(lastsMs),
+      };
+      if (ctx.db.pushedPart.id.find(row.id)) ctx.db.pushedPart.id.update(row);
+      else ctx.db.pushedPart.insert(row);
+    }
+    showCue(ctx, actor.id, id, lastsMs, parts.map((p) => p.id).join(","));
+    setWait(ctx, actor.id, id, waitMs);
+    wakeShipPower(ctx.db, shipId);
+  },
   "map-swap"(ctx, actor, { id, lastsMs, waitMs }) {
     const system = ctx.db.worldAdmission.characterId.find(actor.id)?.systemId;
     if (!system) fail("You are not in a system");
@@ -382,6 +445,41 @@ function setPerformance(ctx: Context, id: string, performance: number) {
   setMountAvailability(ctx, row.shipId, row.objectId, performance);
   markShipSystemsDirty(ctx, row.shipId, "damage");
   wakeShipPower(ctx.db, row.shipId);
+}
+
+/** The fittings of main engines that are pushed now. */
+export function pushedDrives(ctx: Context, shipId: string) {
+  const parts = pushedParts(ctx.db, shipId);
+  return new Set(
+    parts.size
+      ? [...ctx.db.constructionFlightFitting.by_ship.filter(shipId)]
+          .filter((f) =>
+            parts.has("mount:" + prefabSourceMountId(f.sourceDeviceId)),
+          )
+          .map((f) => f.id)
+      : [],
+  );
+}
+/** Once a second every pushed part pays for it, until its time or its health runs out. */
+function stepPushed(ctx: Context, now: bigint) {
+  const second = (now / 50_000n) % 20n === 0n;
+  for (const row of [...ctx.db.pushedPart.iter()]) {
+    const { id, shipId, objectId } = row,
+      worn = () => {
+        const part = ctx.db.shipComponentDamage.id.find(id);
+        return (
+          !!part && part.hp <= part.maxHp * (ABILITY_RULES.pushStops + 1e-9)
+        );
+      };
+    if (row.untilMicros > now && !worn()) {
+      if (second) wearComponent(ctx, shipId, objectId, ABILITY_RULES.pushWear);
+      if (!worn()) continue;
+    }
+    ctx.db.pushedPart.id.delete(id);
+    wakeShipPower(ctx.db, shipId);
+    if (![...ctx.db.pushedPart.by_ship.filter(shipId)].length)
+      ctx.db.abilityCue.key.delete(abilityKey(row.characterId, "push-it"));
+  }
 }
 
 /**
@@ -613,6 +711,7 @@ export function stepAbilities(ctx: Context) {
         setPerformance(ctx, rig.id, part.hp <= 0 ? 0 : ABILITY_RULES.rigSpent);
       }
     }
+  if (db.pushedPart.count()) stepPushed(ctx, now);
   if (db.abilityCue.count())
     for (const cue of [...db.abilityCue.iter()])
       if (cue.untilMicros <= now) db.abilityCue.key.delete(cue.key);

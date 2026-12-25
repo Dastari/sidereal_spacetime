@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { stationWaysView, type StationWaysInput } from "./station-ways";
+import { stationWayTo } from "./station-map-service";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
 import { stationStructure } from "@sidereal/sim/station-structure";
@@ -18,7 +19,7 @@ const at = (
   rows: Partial<
     Pick<
       StationWaysInput,
-      "doors" | "lifts" | "gates" | "staff" | "sections" | "clock"
+      "doors" | "lifts" | "gates" | "staff" | "sections" | "clock" | "way"
     >
   > = {},
 ) =>
@@ -74,12 +75,18 @@ it("offers the lift at its landing and the panel in the cabin", () => {
   expect(far.distanceM).toBeGreaterThan(far.reachM);
   const inside = at(2, (x0 + x1) / 2, (y0 + y1) / 2, {
     lifts: [{ ...row, phase: "moving", toDeck: 3, calls: 1 << 3 }],
+    way: stationWayTo(
+      { station, deck: 2, x: landing[0], y: landing[1] },
+      "ring",
+    ),
   });
   expect(inside.lift).toMatchObject({
     at: 2,
     to: 3,
     phase: "moving",
     called: [3],
+    // The deck of the lit way, for its button.
+    way: 3,
   });
   expect(inside.lift!.stops.map(({ deck }) => deck).sort()).toEqual([1, 2, 3]);
   expect(inside.lift!.stops.every(({ name }) => name)).toBe(true);

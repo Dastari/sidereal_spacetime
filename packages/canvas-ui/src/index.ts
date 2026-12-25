@@ -26,6 +26,7 @@ import type { FlightReading } from "./flight-diagnostics-model";
 export type { FlightReading } from "./flight-diagnostics-model";
 import type { AudioMix } from "./audio-menu";
 import { createSystemMenu } from "./system-menu";
+import { createOnScreenKeyboard } from "./kit/forms/on-screen-keyboard";
 import type { ActionId } from "./input/actions";
 import {
   createTouchControls,
@@ -700,6 +701,7 @@ export function createGameUI(
     () => currentActions.sharedEntry,
   );
   const ui = new CanvasUI(canvas, sceneSurface(scene));
+  createOnScreenKeyboard(ui).attach();
   const controls = initialActions.controls ?? createPlayerControls();
   ui.reducedMotion = () => state.reducedMotion;
   const liveInventoryActions = askBeforeBinding(

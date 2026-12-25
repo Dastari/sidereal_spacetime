@@ -76,11 +76,11 @@ const flushMicrotasks = async () => {
 };
 
 describe("domain subscription revisions", () => {
-  it("maps and binds every subscribed game view including visibleActuatorExhaust", () => {
+  it("maps and binds every subscribed game view including visibleShipExhaust", () => {
     for (const key of GAME_VIEW_KEYS) {
       expect(GAME_TABLE_DOMAINS[key]).toBeDefined();
     }
-    expect(GAME_TABLE_DOMAINS.visibleActuatorExhaust).toBe("exhaust");
+    expect(GAME_TABLE_DOMAINS.visibleShipExhaust).toBe("exhaust");
     expect(GAME_TABLE_DOMAINS.nearbyFieldAsteroids).toBe("asteroids");
     expect(GAME_TABLE_DOMAINS.ownInventoryItems).toBe("inventory");
     expect(GAME_TABLE_DOMAINS.ownGameShipAccess).toBe("admission");
@@ -92,9 +92,9 @@ describe("domain subscription revisions", () => {
     for (const key of gameViewKeys(false)) {
       expect(db[key].inserts.size).toBe(1);
     }
-    expect(db.visibleActuatorExhaust.inserts.size).toBe(1);
-    expect(db.visibleActuatorExhaust.updates.size).toBe(1);
-    expect(db.visibleActuatorExhaust.deletes.size).toBe(1);
+    expect(db.visibleShipExhaust.inserts.size).toBe(1);
+    expect(db.visibleShipExhaust.updates.size).toBe(1);
+    expect(db.visibleShipExhaust.deletes.size).toBe(1);
     expect(db.ownConstructionGrants.inserts.size).toBe(0);
     expect(db.ownWorldAdmission.inserts.size).toBe(1);
     expect(db.visibleShipDescriptions.inserts.size).toBe(1);
@@ -107,7 +107,7 @@ describe("domain subscription revisions", () => {
     }
   });
 
-  it("immediately bumps revisions.exhaust and notifies on visibleActuatorExhaust insert/update/delete alone", async () => {
+  it("immediately bumps revisions.exhaust and notifies on visibleShipExhaust insert/update/delete alone", async () => {
     const db = createMockDb();
     const resources = createConnectionResources();
     const onChange = vi.fn<(domains: ReadonlySet<RevisionDomain>) => void>();
@@ -120,7 +120,7 @@ describe("domain subscription revisions", () => {
     expect(handle.revisions()).toBe(EMPTY_DOMAIN_REVISIONS);
     expect(getDomainRevisions(null)).toBe(EMPTY_DOMAIN_REVISIONS);
 
-    db.visibleActuatorExhaust.emitInsert();
+    db.visibleShipExhaust.emitInsert();
     const afterInsert = handle.revisions();
     expect(afterInsert.exhaust).toBe(1);
     expect(afterInsert.global).toBe(1);
@@ -137,14 +137,14 @@ describe("domain subscription revisions", () => {
     expect(exhaustListener).toHaveBeenCalledTimes(1);
     expect(inventoryListener).not.toHaveBeenCalled();
 
-    db.visibleActuatorExhaust.emitUpdate();
+    db.visibleShipExhaust.emitUpdate();
     expect(handle.revisions().exhaust).toBe(2);
     expect(handle.revisions().global).toBe(2);
     await flushMicrotasks();
     expect(onChange).toHaveBeenCalledTimes(2);
     expect(exhaustListener).toHaveBeenCalledTimes(2);
 
-    db.visibleActuatorExhaust.emitDelete();
+    db.visibleShipExhaust.emitDelete();
     expect(handle.revisions().exhaust).toBe(3);
     expect(handle.revisions().global).toBe(3);
     await flushMicrotasks();
@@ -192,7 +192,7 @@ describe("domain subscription revisions", () => {
     expect(inventoryOrAsteroids).toHaveBeenCalledTimes(1);
 
     // Mixed turn updates coalesce into one notification with both changed domains.
-    db.visibleActuatorExhaust.emitUpdate();
+    db.visibleShipExhaust.emitUpdate();
     db.nearbyFieldAsteroids.emitInsert();
     await flushMicrotasks();
     expect(onChange).toHaveBeenCalledTimes(2);
@@ -218,7 +218,7 @@ describe("domain subscription revisions", () => {
     handle.subscribe(["admission"], admissionListener);
 
     // Queue a non-admission update first, then revoke admission in the same turn.
-    db.visibleActuatorExhaust.emitUpdate();
+    db.visibleShipExhaust.emitUpdate();
     expect(onChange).not.toHaveBeenCalled();
 
     db.ownWorldAdmission.emitDelete();
@@ -289,7 +289,7 @@ describe("domain subscription revisions", () => {
     expect(onChange).toHaveBeenCalledTimes(2);
 
     // Pending notifications are dropped when disposed.
-    db.visibleActuatorExhaust.emitUpdate();
+    db.visibleShipExhaust.emitUpdate();
     resources.dispose();
     await flushMicrotasks();
     expect(onChange).toHaveBeenCalledTimes(2);

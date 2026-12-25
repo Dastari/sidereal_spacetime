@@ -27,7 +27,7 @@ export async function createCrewDisplay(
   stock: readonly string[] = [],
 ) {
   const container = await SceneLoader.LoadAssetContainerAsync(
-    "/assets/crew/displays/r001/",
+    "/assets/crew/displays/r002/",
     model + ".glb",
     scene,
   );

@@ -74,8 +74,22 @@ function cloudLobes(mesh: NativePlanetKit["variants"][number]) {
       corners[3 * i + axis] = centre + q * (1 + (1 - t) * (1.22 - 0.52 * t));
     }
   }
-  return { lobe, centres, corners };
+  return {
+    lobe,
+    centres,
+    corners,
+    half: centres.map((c, i) => upper[i].map((v, j) => v - c[j]) as Vec),
+  };
 }
+/** Corners of a brick: three signs per corner, and its faces from outside. */
+const BRICK_FACES = [
+  [1, 3, 7, 5],
+  [2, 0, 4, 6],
+  [3, 2, 6, 7],
+  [0, 1, 5, 4],
+  [4, 5, 7, 6],
+  [1, 0, 2, 3],
+] as const;
 
 /** Worker-safe assembly retaining the native cloud topology. No per-frame rebuild or LOD input.
  * Weather uses an independent salted seed and hemisphere-interleaved anchors.
@@ -90,6 +104,8 @@ export function composeNativeClouds(
   coverage: number,
   phase = 0,
   climate: "temperate" | "ocean" = "temperate",
+  /** Far away most of the bricks are smaller than a pixel. */
+  detail = 1,
 ) {
   if (![seed, coverage, phase].every(Number.isFinite))
     throw new Error("Native cloud inputs must be finite");
@@ -135,7 +151,7 @@ export function composeNativeClouds(
       shape = cloudLobes(kit.variants.find((v) => v.name === name)!);
       shapes.set(name, shape);
     }
-    const { lobe, centres, corners } = shape;
+    const { lobe, centres, corners, half } = shape;
     const gust = seeded(
       seed ^ Math.imul(i, 0x9e3779b9) ^ (marine ? 0x96a952c3 : 0xc5a7142f),
     );
@@ -174,6 +190,66 @@ export function composeNativeClouds(
       ]);
       return [c * p[0] + s * p[2], p[1], -s * p[0] + c * p[2]] as Vec;
     });
+    // Small bricks break the broad faces and flanks of the authored puffs and
+    // trail off downwind (#240). Their own stream leaves every puff in place.
+    const crumb = seeded(
+      seed ^ Math.imul(i + 1, 0x7f4a7c15) ^ (marine ? 0x2c1b3c6d : 0x297a2d39),
+    );
+    const bricks: { centre: Vec; size: Vec; turn: number }[] = [];
+    drift.forEach(({ dx, dy, dz, east, north, rise }, id) => {
+      const wide = Math.hypot(east, north),
+        [hx, hy, hz] = half[id];
+      // The simplified far kit leaves corners behind that no face uses.
+      if (!hx || !hy || !hz) return;
+      for (let k = 0; k < 5; k++) {
+        const t = crumb() * Math.PI * 2,
+          top = k === 0,
+          reach = top ? 0.45 * crumb() : 0.84 + 0.3 * crumb(),
+          size = (0.27 + 0.27 * crumb()) * wide;
+        bricks.push({
+          centre: [
+            dx + Math.cos(t) * hx * wide * reach,
+            dy + Math.sin(t) * hy * wide * reach,
+            dz + hz * rise * (top ? 0.95 : crumb() * 1.1 - 0.5),
+          ],
+          size: [hx * size, hy * size, hz * size * 1.2],
+          turn: Math.atan2(north, east),
+        });
+      }
+    });
+    for (let k = 0; k < 14; k++) {
+      const side = k % 2 ? 1 : -1,
+        x = side * (0.62 + 0.62 * crumb()),
+        size = 0.024 + 0.05 * crumb() * (1.5 - Math.abs(x));
+      bricks.push({
+        centre: [
+          x,
+          wind * Math.sin(x * 2.15 + rotation) + (crumb() - 0.5) * 0.42,
+          (crumb() - 0.5) * 0.3,
+        ],
+        size: [size * 1.5, size, size],
+        turn: wind * Math.sin(x * 4),
+      });
+    }
+    assembly.solid(0, `cloud-bricks-${String(i).padStart(3, "0")}`, () =>
+      bricks
+        .filter((_, k) => k % Math.round(1 / detail) === 0)
+        .flatMap(({ centre, size, turn }) => {
+          const a = Math.cos(turn),
+            b = Math.sin(turn);
+          const corner = Array.from({ length: 8 }, (_, k) => {
+            const u = k & 1 ? size[0] : -size[0],
+              v = k & 2 ? size[1] : -size[1];
+            const p = place([
+              centre[0] + u * a - v * b,
+              centre[1] + u * b + v * a,
+              centre[2] + (k & 4 ? size[2] : -size[2]),
+            ]);
+            return [c * p[0] + s * p[2], p[1], -s * p[0] + c * p[2]] as Vec;
+          });
+          return BRICK_FACES.map((face) => face.map((k) => corner[k]));
+        }),
+    );
   }
   return assembly.finish();
 }

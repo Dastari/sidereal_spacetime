@@ -53,6 +53,7 @@ import {
 import type { HullPlanId } from "@sidereal/sim/hull-plans";
 import { drawShopHullPlans } from "./shop-hull-plans";
 import { drawShopJobs } from "./shop-jobs";
+import { drawShopYard } from "./shop-yard";
 import { drawShopTrade, stockNotes } from "./shop-trade";
 import { drawMoney } from "./money";
 import { type CanvasUI, palette } from "./toolkit";
@@ -88,7 +89,7 @@ export function createShopWindow(
   let board: ReturnType<typeof createScrollArea>;
   let amount: ReturnType<typeof createQuantityPicker>;
   let figure: ReturnType<typeof createCrewFigure> | undefined;
-  let mode: "buy" | "sell" | "jobs" | "plans" = "buy",
+  let mode: "buy" | "sell" | "jobs" | "ships" | "plans" = "buy",
     /** A good asked for by name opens in its own section, so it is in sight. */
     section = sectionOf(start.definitionId),
     chosen = start.definitionId ?? "",
@@ -102,6 +103,8 @@ export function createShopWindow(
     trying = false,
     /** The job that is about to be given up. */
     dropping = "",
+    /** The ship that is about to be bought. */
+    buying = "",
     /** On a narrow screen: the details have been opened over the shelf. */
     opened = !!start.definitionId,
     /** Selected crafted material for hull plan trial delivery (#987). */
@@ -511,6 +514,9 @@ export function createShopWindow(
             icon: iconPainter("credits"),
             count: view.resale.length,
           },
+      ...(view.yard?.length
+        ? [{ id: "ships", label: "Ships", icon: iconPainter("thruster") }]
+        : []),
       ...(view.hullPlans
         ? [{ id: "plans", label: "Plans", icon: iconPainter("ship") }]
         : []),
@@ -518,7 +524,10 @@ export function createShopWindow(
     const modes = {
       x: r.x,
       y,
-      w: Math.min(r.w, tabItems.length > 2 ? 330 : 230),
+      w: Math.min(
+        r.w,
+        tabItems.length > 3 ? 430 : tabItems.length > 2 ? 330 : 230,
+      ),
       h: control,
     };
     drawTabs(ui, "shop-mode", modes, {
@@ -529,6 +538,7 @@ export function createShopWindow(
         mode = id as typeof mode;
         opened = false;
         dropping = "";
+        buying = "";
         ui.invalidate();
       },
     });
@@ -545,7 +555,7 @@ export function createShopWindow(
       );
     }
     // On a narrow screen the details take all the room there is.
-    if (view.trade && mode !== "jobs" && mode !== "plans" && (wide || !opened))
+    if (view.trade && (mode === "buy" || mode === "sell") && (wide || !opened))
       y +=
         drawShopTrade(ui, { x: r.x, y, w: r.w }, view.trade, mode, {
           low,
@@ -612,6 +622,28 @@ export function createShopWindow(
           claim: actions.hullPlans?.claim,
           deliverTrial: actions.hullPlans?.deliverTrial,
           resizeShip: actions.hullPlans?.resizeShip,
+        }),
+      }));
+      return;
+    }
+    if (mode === "ships" && view.yard?.length) {
+      figure?.release();
+      const { yard } = view;
+      board.draw(body, (page) => ({
+        h: drawShopYard(ui, { ...page, h: 0 }, yard, {
+          moored: view.moored,
+          block: !view.connected ? "Offline" : view.closed,
+          balance: view.balance,
+          pending: view.pending,
+          asking: buying,
+          ask(id) {
+            buying = id;
+            ui.invalidate();
+          },
+          buy(id, price) {
+            buying = "";
+            actions.buyShip?.(id, price);
+          },
         }),
       }));
       return;
@@ -809,6 +841,11 @@ export function createShopWindow(
     /** What this counter pays for. */
     showJobs() {
       mode = "jobs";
+      owner?.invalidate();
+    },
+    /** The small ships of the yard (#1036). */
+    showShips() {
+      mode = "ships";
       owner?.invalidate();
     },
     /** Hull plan licences and requirements at the Ship Hall counter (#987). */

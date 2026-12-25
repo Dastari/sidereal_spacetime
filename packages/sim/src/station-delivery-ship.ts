@@ -67,8 +67,9 @@ interface Hull {
   profile: ReturnType<typeof shipDockProfile>;
 }
 const hulls = new Map<string, Hull | undefined>();
-function hullOf(route: DeliveryRoute): Hull | undefined {
-  const id = DELIVERY_ROUTES[route].ship;
+const hullOf = (route: DeliveryRoute) =>
+  hullOfShip(DELIVERY_ROUTES[route].ship);
+function hullOfShip(id: string): Hull | undefined {
   if (!hulls.has(id)) {
     const doc = prefabById(id),
       model = doc && prefabEvaModel(doc, defaultPrefabComponentCatalog());
@@ -84,8 +85,10 @@ function hullOf(route: DeliveryRoute): Hull | undefined {
   return hulls.get(id);
 }
 /** The engines that push it ahead, as its exhaust names them. */
-export function deliveryShipEngines(route: DeliveryRoute): readonly string[] {
-  const hull = hullOf(route);
+export const deliveryShipEngines = (route: DeliveryRoute) =>
+  sceneryEngines(DELIVERY_ROUTES[route].ship);
+export function sceneryEngines(ship: string): readonly string[] {
+  const hull = hullOfShip(ship);
   if (!hull) return [];
   if (!hull.engines) {
     const { parts, catalog } = prefabFlightModel(
@@ -256,8 +259,11 @@ export function deliveryCratesAt(
 
 /** How the berth holds it `t` seconds after its arrival, in the words of a player's berth. The last
  * metres count, so that it is seen from the deck as it slides in and out. */
-export function deliveryShipPhase(t: number) {
-  const { clampSeconds, staySeconds } = DELIVERY_SHIP;
+export function deliveryShipPhase(
+  t: number,
+  staySeconds: number = DELIVERY_SHIP.staySeconds,
+) {
+  const { clampSeconds } = DELIVERY_SHIP;
   if (t < -clampSeconds || t > staySeconds + clampSeconds) return;
   return t < 0 ? "clamping" : t <= staySeconds ? "docked" : "releasing";
 }
@@ -272,8 +278,9 @@ export function deliveryShipPose(
   berthId: string,
   rest: StationPose,
   t: number,
+  staySeconds: number = DELIVERY_SHIP.staySeconds,
 ): (StationPose & { thrust: number }) | undefined {
-  const { wayInSeconds, wayOutSeconds, staySeconds } = DELIVERY_SHIP;
+  const { wayInSeconds, wayOutSeconds } = DELIVERY_SHIP;
   const leaves = t > staySeconds,
     u = leaves
       ? (t - staySeconds) / wayOutSeconds

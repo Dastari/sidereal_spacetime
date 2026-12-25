@@ -542,6 +542,16 @@
       ],
       "takes": ["industry/jam-01", "industry/jam-02", "industry/jam-03"]
     },
+    "ship/gate-charge": {
+      "loop": false,
+      "sources": ["453445", "475313", "574412", "704945", "815100", "870770"],
+      "takes": ["jump.py/charge_recording(5.5)"]
+    },
+    "ship/gate-charge-ring": {
+      "loop": false,
+      "sources": ["453445", "475313", "574412", "704945", "815100", "870770"],
+      "takes": ["jump.py/charge_recording(7.1)"]
+    },
     "ship/jump-enter": {
       "loop": false,
       "sources": [

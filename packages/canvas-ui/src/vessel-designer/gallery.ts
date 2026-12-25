@@ -110,6 +110,44 @@ const builder: KitPage = {
             },
           },
           {
+            label: "A chosen piece",
+            height: 80,
+            wide: true,
+            draw: (r) => {
+              // As in the builder: on a controller these show their buttons.
+              ui.padEdits = true;
+              drawDesignerPiece(ui, r, {
+                name: "Cargo hatch",
+                detail: "On the hull",
+                actions: [
+                  {
+                    ...{ id: "move", icon: "move", label: "Move", hint: "M" },
+                    run: nothing,
+                  },
+                  {
+                    ...{
+                      id: "swap",
+                      icon: "refresh",
+                      label: "Swap",
+                      hint: "X",
+                    },
+                    run: nothing,
+                  },
+                  {
+                    ...{
+                      id: "out",
+                      icon: "remove",
+                      label: "Take out",
+                      hint: "Delete",
+                    },
+                    danger: true,
+                    run: nothing,
+                  },
+                ],
+              });
+            },
+          },
+          {
             label: "The parts",
             height: 330,
             draw: (r) =>

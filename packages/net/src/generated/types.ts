@@ -1149,6 +1149,21 @@ export const ConstructionInstance = __t.object("ConstructionInstance", {
 });
 export type ConstructionInstance = __Infer<typeof ConstructionInstance>;
 
+export const ConstructionInstanceHead = __t.object("ConstructionInstanceHead", {
+  id: __t.string(),
+  owner: __t.identity(),
+  workspaceId: __t.string(),
+  blueprintId: __t.string(),
+  blueprintSha256: __t.string(),
+  name: __t.string(),
+  revision: __t.u64(),
+  spawnDeckId: __t.string(),
+  spawnX: __t.f64(),
+  spawnY: __t.f64(),
+  createdMicros: __t.u64(),
+});
+export type ConstructionInstanceHead = __Infer<typeof ConstructionInstanceHead>;
+
 export const ConstructionInstanceStatus = __t.object("ConstructionInstanceStatus", {
   id: __t.string(),
   workspaceId: __t.string(),
@@ -3681,6 +3696,15 @@ export type PublishedItemDefinition = __Infer<typeof PublishedItemDefinition>;
 export const PublishedItemDefinitions = __t.object("PublishedItemDefinitions", {});
 export type PublishedItemDefinitions = __Infer<typeof PublishedItemDefinitions>;
 
+export const PushedPart = __t.object("PushedPart", {
+  id: __t.string(),
+  shipId: __t.string(),
+  objectId: __t.string(),
+  characterId: __t.string(),
+  untilMicros: __t.u64(),
+});
+export type PushedPart = __Infer<typeof PushedPart>;
+
 export const QuestItemRow = __t.object("QuestItemRow", {
   item: __t.string(),
   count: __t.u32(),
@@ -4040,6 +4064,14 @@ export const SharedShipDescriptionProjection = __t.object("SharedShipDescription
   displayName: __t.string(),
 });
 export type SharedShipDescriptionProjection = __Infer<typeof SharedShipDescriptionProjection>;
+
+export const SharedShipExhaust = __t.object("SharedShipExhaust", {
+  shipId: __t.string(),
+  sources: __t.array(__t.string()),
+  levels: __t.byteArray(),
+  redline: __t.bool(),
+});
+export type SharedShipExhaust = __Infer<typeof SharedShipExhaust>;
 
 export const SharedShipMotionProjection = __t.object("SharedShipMotionProjection", {
   shipId: __t.string(),
@@ -6490,6 +6522,17 @@ export const StationWorkEntry = __t.object("StationWorkEntry", {
 });
 export type StationWorkEntry = __Infer<typeof StationWorkEntry>;
 
+export const StationYard = __t.object("StationYard", {
+  id: __t.string(),
+  stationId: __t.string(),
+  prefabId: __t.string(),
+  stock: __t.u32(),
+  doneJson: __t.string(),
+  waitsForJson: __t.string(),
+  sinceMicros: __t.i64(),
+});
+export type StationYard = __Infer<typeof StationYard>;
+
 export const StorageBinding = __t.object("StorageBinding", {
   id: __t.string(),
   characterId: __t.string(),
@@ -7144,6 +7187,9 @@ export type VisibleShipDescriptions = __Infer<typeof VisibleShipDescriptions>;
 export const VisibleShipDockingLinks = __t.object("VisibleShipDockingLinks", {});
 export type VisibleShipDockingLinks = __Infer<typeof VisibleShipDockingLinks>;
 
+export const VisibleShipExhaust = __t.object("VisibleShipExhaust", {});
+export type VisibleShipExhaust = __Infer<typeof VisibleShipExhaust>;
+
 export const VisibleShipJumpDrives = __t.object("VisibleShipJumpDrives", {});
 export type VisibleShipJumpDrives = __Infer<typeof VisibleShipJumpDrives>;
 
@@ -7288,6 +7334,18 @@ export type VisibleTransitGates = __Infer<typeof VisibleTransitGates>;
 
 export const VisibleWatchingCameras = __t.object("VisibleWatchingCameras", {});
 export type VisibleWatchingCameras = __Infer<typeof VisibleWatchingCameras>;
+
+export const VisibleYardShip = __t.object("VisibleYardShip", {
+  id: __t.string(),
+  prefabId: __t.string(),
+  stock: __t.u32(),
+  doneKg: __t.u32(),
+  waitsForJson: __t.string(),
+});
+export type VisibleYardShip = __Infer<typeof VisibleYardShip>;
+
+export const VisibleYardShips = __t.object("VisibleYardShips", {});
+export type VisibleYardShips = __Infer<typeof VisibleYardShips>;
 
 export const WatchPerson = __t.object("WatchPerson", {
   characterId: __t.string(),
