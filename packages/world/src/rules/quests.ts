@@ -825,8 +825,11 @@ const leadsTo = (quest: StepQuest, step: number, ready: boolean) => {
   const now = quest.steps[step];
   // Back to its giver only with all of it. Rock is cut in the field near
   // them; the rest may come from anywhere.
-  if (now?.kind === "bring" && !ready)
-    return (FIELD_RAW_MATERIALS as readonly string[]).includes(now.item)
+  if (
+    (now?.kind === "bring" && !ready) ||
+    (now?.kind === "deed" && now.deed === "mine")
+  )
+    return (FIELD_RAW_MATERIALS as readonly string[]).includes(now.item ?? "")
       ? `field:${quest.giver}`
       : "";
   return now?.kind === "visit"

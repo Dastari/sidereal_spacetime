@@ -355,11 +355,19 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
     repeatMinutes: 60,
     steps: [
       {
+        id: "cut",
+        kind: "deed",
+        deed: "mine",
+        item: "water-ice",
+        count: 10,
+        text: "Cut ten pieces of ice out of the rocks at Gregale",
+      },
+      {
         id: "ice",
         kind: "bring",
         item: "water-ice",
         count: 10,
-        text: "Bring ten pieces of ice from the rocks at Gregale",
+        text: "Bring ten pieces of ice to the fuel hand",
       },
     ],
     reward: { credits: 240, experience: 40 },
