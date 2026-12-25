@@ -977,7 +977,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
   };
 
   // ------------------------------------------------- pipes and cables
-  let underFloor: ReturnType<typeof createDesignLines> | undefined;
+  let underFloor: ReturnType<typeof createDesignLines> | undefined, room: Rect;
   const closeLines = () => {
     underFloor = undefined;
     ui.invalidate();
@@ -987,7 +987,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       before = done();
     underFloor = createDesignLines({
       ...{ catalog, busy: () => busy, close: closeLines },
-      document: () => draftDetail?.document,
+      ...{ document: () => draftDetail?.document, bounds: () => room },
       changed: () => ui.invalidate(),
       // Only what was done here, not the steps from before.
       undo: () =>
@@ -1756,6 +1756,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       },
     ],
     draw(r: Rect) {
+      room = r;
       const tree = treeNodes();
       const activeStation = stationDraftDetail ?? stationDesignDetail;
       if (!stationDraftDetail) designer.take(undefined);

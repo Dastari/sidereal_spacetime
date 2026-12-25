@@ -125,6 +125,8 @@ export function createDesignLines(host: {
   document: () => ShipPrefabDocumentV1 | undefined;
   catalog: PrefabComponentCatalog;
   busy: () => boolean;
+  /** Where the rooms of developer mode are drawn, between its two bars. */
+  bounds: () => { x: number; y: number; w: number; h: number };
   /** One more step of the draft. */
   step: (command: VesselLineCommand) => void;
   /** The last step of the draft, when it was one on the lines. */
@@ -191,6 +193,6 @@ export function createDesignLines(host: {
         },
       },
     },
-    { page: "Lines", only: true },
+    { page: "Lines", only: true, bounds: host.bounds },
   );
 }

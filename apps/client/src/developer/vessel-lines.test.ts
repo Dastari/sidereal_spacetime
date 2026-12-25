@@ -22,9 +22,11 @@ test("a designer lays a line from machine to machine, and is told why one has to
     undo: (() => void) | undefined;
   const sent: VesselLineCommand[] = [],
     close = vi.fn(),
+    // Between the bars of developer mode, on a small screen.
+    room = { x: 0, y: 52, w: 960, h: 460 },
     lines = createDesignLines({
       ...{ catalog, close, document: () => doc, busy: () => false },
-      ...{ undo: () => undo, changed: () => {} },
+      ...{ undo: () => undo, changed: () => {}, bounds: () => room },
       step(command) {
         sent.push(command);
         const done = editDesignLines(doc, command, catalog);
@@ -34,7 +36,7 @@ test("a designer lays a line from machine to machine, and is told why one has to
         undo = () => void (doc = before);
       },
     }),
-    f = kitFixture(1280, 800),
+    f = kitFixture(960, 540),
     text = vi.spyOn(f.ui, "text");
   f.ui.draw = () => {
     text.mockClear();
@@ -46,6 +48,11 @@ test("a designer lays a line from machine to machine, and is told why one has to
   expect(f.has("control-tab-Machines")).toBe(false);
   expect(f.has("control-lay-save")).toBe(false);
   expect(said()).toContain("The standard lines");
+  for (const { id, rect } of f.ui.hits)
+    if (id?.startsWith("control-")) {
+      expect(rect.y, id).toBeGreaterThanOrEqual(room.y);
+      expect(rect.y + rect.h, id).toBeLessThanOrEqual(room.y + room.h);
+    }
 
   const [a, b] = designLines(WREN, catalog.revision).routes.filter(
     (r) => r.networkKind === "power",
