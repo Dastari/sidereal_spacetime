@@ -41,7 +41,7 @@ export const SHIP_STRUTS: Readonly<Record<string, readonly ShipStrutPlace[]>> =
       ["M", 11.879, 3.121, 135],
     ],
     "fed.s.petrel-plan": [
-      ["M", 2.75, -4, 0],
+      ["M", 2.875, -4, 0],
       ["M", 2.75, 4, 180],
       ["M", 13.75, -6, 0],
       ["M", 13.75, 6, 180],

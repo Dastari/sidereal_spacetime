@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { prefabById } from "@sidereal/content/prefabs";
 import { SHIP_STRUTS } from "@sidereal/content/ship-landing";
@@ -19,7 +20,7 @@ import {
   type StrutSize,
 } from "./landing";
 import { strutPlaces } from "./landing-places";
-import { corner, layerErrors, TEXELS, toPlan } from "./layers";
+import { corner, layerBounds, layerErrors, TEXELS, toPlan } from "./layers";
 import { holds } from "./outline";
 
 const catalog = defaultPrefabComponentCatalog(),
@@ -168,5 +169,25 @@ describe("struts and stairs", () => {
       expect(strutPlaces(input).length, id).toBe(places.length);
     }
     expect(groundUnder(true)).toBeGreaterThan(groundUnder(false));
+  });
+  it("shut doors pass over the sill of a hangar", () => {
+    const { pieces } = JSON.parse(
+        readFileSync(
+          new URL(
+            "../../../../scripts/art_library/station_kit/pieces.json",
+            import.meta.url,
+          ),
+          "utf8",
+        ),
+      ) as { pieces: { id: string; bounds: [number[], number[]] }[] },
+      sill = pieces.find(({ id }) => id === "facade.channel.sill.1.1")!
+        .bounds[1][2]!;
+    for (const id of Object.keys(SHIP_STRUTS))
+      for (const layer of buildStructure(ship(id)).layers)
+        if (layer.part.startsWith("gear."))
+          expect(
+            layerBounds(layer).low[2]! / TEXELS,
+            `${id} ${layer.part}`,
+          ).toBeGreaterThan(sill);
   });
 });
