@@ -312,7 +312,12 @@ test("commitShipServiceGraph atomically initializes Wren baseline graph, preserv
   });
 
   expect(ownShipServiceGraphState(ctxAs(alice))).toEqual([
-    { shipId: "ship-a", revision: 1n, updatedMicros: 20_050_000n },
+    {
+      shipId: "ship-a",
+      revision: 1n,
+      updatedMicros: 20_050_000n,
+      paidJson: "{}",
+    },
   ]);
   expect(ownShipServiceRoutes(aliceCtx)).toHaveLength(baseline.routes.length);
 

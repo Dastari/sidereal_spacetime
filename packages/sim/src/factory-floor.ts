@@ -275,6 +275,29 @@ export function editFloor(floor: Floor, layout: FactoryLayout): Load[] {
     if (!net.byId.has(id)) delete floor.state.faults[id];
   return returned;
 }
+/** All goods in a machine, with what a batch that is not finished has used up. */
+export function plantGoods({ input, output, staged, job }: Plant): Bill {
+  const goods: Bill = {};
+  for (const bill of [input, output, staged?.inputs, job?.escrow])
+    for (const [id, n] of Object.entries(bill ?? {})) if (n) add(goods, id, n);
+  return goods;
+}
+/** Take everything out of a machine and end its order. */
+export function clearPlant({ state }: Floor, machineId: string): Bill {
+  const plant = state.plants[machineId];
+  if (!plant) return {};
+  const goods = plantGoods(plant);
+  plant.input = {};
+  plant.output = {};
+  delete plant.staged;
+  delete plant.job;
+  state.orders = {
+    ...state.orders,
+    [machineId]: { batches: 0, done: 0, stopped: true },
+  };
+  state.status[machineId] = "idle";
+  return goods;
+}
 /** Change machines and crates as well as belts while they run. A new machine waits
  * for its first order. What lay on or in pieces that are gone goes to the caller;
  * a crate has to be empty before it goes. */
@@ -285,18 +308,12 @@ export function rebuildFloor(
   targetOf: (machine: MachineSpot) => string,
 ): Bill {
   const goods: Bill = {};
-  const back = (bill: Bill) => {
-    for (const [id, n] of Object.entries(bill)) if (n) add(goods, id, n);
-  };
   for (const { product } of editFloor(floor, layout)) add(goods, product, 1);
   const { state } = floor;
   const machines = new Map(layout.machines.map((m) => [m.id, m]));
   for (const [id, plant] of Object.entries(state.plants)) {
     if (machines.has(id)) continue;
-    back(plant.input);
-    back(plant.output);
-    back(plant.staged?.inputs ?? {});
-    back(plant.job?.escrow ?? {});
+    for (const [id, n] of Object.entries(plantGoods(plant))) add(goods, id, n);
     delete state.plants[id];
     delete state.status[id];
     delete state.orders?.[id];

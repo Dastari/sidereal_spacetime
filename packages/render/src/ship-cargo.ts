@@ -97,7 +97,7 @@ async function farFreight(
 ) {
   const sha256 = (freightFarHashes as Record<string, string>)[kind];
   if (!sha256) return;
-  const source = `/assets/ship-objects/freight-far-r001/${kind}.glb`;
+  const source = `/assets/ship-objects/freight-far-r002/${kind}.glb`;
   let asset: AssetContainer | undefined;
   try {
     const response = await fetch(source, { signal });

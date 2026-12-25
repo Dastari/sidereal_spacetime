@@ -173,8 +173,8 @@ const iceField = (
     },
     {
       materialId: "phase-quartz",
-      chancePct: 15,
-      richness: { small: 4, medium: 8, large: 16 },
+      chancePct: 40,
+      richness: { small: 8, medium: 18, large: 36 },
     },
   ],
   dangerLevel: 60,

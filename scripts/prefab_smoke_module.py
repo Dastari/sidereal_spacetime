@@ -206,6 +206,8 @@ export const exercisePrefabPowerSmoke = db.reducer({action:t.string()},auth.game
     for(const row of [...ctx.db.shipPowerMeter.iter()])ctx.db.shipPowerMeter.id.delete(row.id);
   }else if(args.action==="recompile"){
     ctx.db.shipPowerState.shipId.delete(ship.id);
+    // The game always drops both together.
+    ctx.db.shipPowerLevel.shipId.delete(ship.id);
     shipSystems.compileShipSystemsFor(ctx,ship.id);
   }else if(args.action==="refit-retain"){
     shipPower.installPrefabPower(ctx,ship.id);

@@ -124,15 +124,19 @@ export function createRosterReader() {
         const look = parseLook(
           looks.find((entry) => entry.characterId === row.id)?.appearanceJson,
         );
+        const station = stations.find(
+          ({ stationId }) => stationId === row.shipId,
+        );
         const shipName = !row.shipId
           ? "No ship assigned"
           : (ships.find((ship) => ship.id === row.shipId)?.name ??
-            stations.find(({ stationId }) => stationId === row.shipId)?.name ??
+            station?.name ??
             "Another ship");
         const entry: CharacterEntry = {
           id: row.id,
           name: row.name,
           shipName,
+          onStation: !!station,
           look,
           appearance: dressed(
             look,

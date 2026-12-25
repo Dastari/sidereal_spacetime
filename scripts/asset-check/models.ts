@@ -51,6 +51,8 @@ export interface Model {
     | "structure";
   file: string;
   triangles: () => number[];
+  /** How many are drawn, where `triangles` holds two-sided ones once for each side. */
+  drawn?: () => number;
   /** The version for the next room, when it is a mesh of its own. */
   far?: () => number[];
   /** On the floor the pivot is the middle of the footprint; on a wall it is the middle of the place it takes there, at any height. */
@@ -429,6 +431,8 @@ export function modelsToCheck(
       stands: !onWall,
       triangles: () =>
         readGlb(fleet?.get(name(file)) ?? bytes, undefined, true).triangles,
+      drawn: () =>
+        readGlb(fleet?.get(name(file)) ?? bytes).triangles.length / 9,
       covered: onWall
         ? { sides: ["back"], by: "the wall it hangs on" }
         : undefined,

@@ -21,10 +21,12 @@ import type { Bill } from "@sidereal/content/industry-core";
 import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
 import {
   applyScheduledMachineRepairs,
+  clearPlant,
   createFloor,
   damageMachineInFloor,
   machineRepairPatchKits,
   nextScheduledRepairMicros,
+  plantGoods,
   rebuildFloor,
   repairMachineInFloor,
   type Floor,
@@ -95,6 +97,7 @@ import { noteShipGoodsMade } from "./hull-plans";
 import { payBatches } from "./progression";
 import { consumePatchKits } from "./patch-kits";
 import { reachNow } from "./seat-reach";
+import { keepFreight } from "./station-freight";
 import { changeStationLoad, stepStationPower } from "./station-power";
 import { shotAtStationProperty } from "./station-watch";
 import {
@@ -121,7 +124,8 @@ const nowOf = (ctx: Context) => ctx.timestamp.microsSinceUnixEpoch;
 
 // ----------------------------------------------------------------- the crates
 
-function itemsIn(ctx: Pick<Context, "db">, containerId: string) {
+/** The goods lying in a crate, without what is in a bag there. */
+export function itemsIn(ctx: Pick<Context, "db">, containerId: string) {
   return [...ctx.db.inventoryItemMembership.by_container.filter(containerId)]
     .map(({ itemId }) => ctx.db.inventoryItem.id.find(itemId))
     .filter((item): item is NonNullable<typeof item> => !!item);
@@ -659,10 +663,42 @@ function checkTurn(
   const run = ctx.db.factoryRun.lineId.find(lineId);
   const plant =
     run && (JSON.parse(run.stateJson) as Floor["state"]).plants[machineId];
-  const { input, output, staged, job } = plant ?? {};
-  if (job || [input, output, staged?.inputs].some((b) => b && sumOf(b)))
+  if (plant && sumOf(plantGoods(plant)))
     fail("Somebody else's goods are in this machine");
   if (hands) fail("Choose what it makes first");
+}
+/** Nobody keeps a public machine for ever (coordinator, 2026-12-25): a day after its
+ * holder last stood by it, their goods go to the Freight exchange of the station,
+ * where they wait for them. Done when anybody looks, so it needs no timer. */
+const HOLD_MICROS = 24n * 3_600_000_000n;
+function freeMachines(ctx: Context, line: LineRow) {
+  if (!isPublic(line)) return;
+  for (const order of [...ctx.db.factoryOrder.by_line.filter(line.id)]) {
+    if (nowOf(ctx) - order.seenMicros < HOLD_MICROS) continue;
+    const machineId = order.id.slice(line.id.length + 1);
+    let made = "",
+      goods: Bill = {};
+    // Up to now first: what it finished meanwhile is theirs, and they are paid for it.
+    const floor = settleLine(ctx, line.id, (now) => {
+      made = now.state.plants[machineId]?.target ?? "";
+      goods = clearPlant(now, machineId);
+    });
+    if (!floor) continue;
+    ctx.db.factoryOrder.id.delete(order.id);
+    const holder = ctx.db.character.id.find(order.characterId);
+    if (!holder) continue;
+    for (const [id, n] of Object.entries(goods))
+      keepFreight(
+        ctx,
+        holder,
+        line.instanceId,
+        id,
+        "common",
+        n,
+        Infinity,
+        id === made ? CRAFTED_ITEM_SOURCE : undefined,
+      );
+  }
 }
 const sumOf = (bill: Record<string, number>) =>
   Object.values(bill).reduce((all, n) => all + n, 0);
@@ -689,6 +725,7 @@ export function commanded(
   // A step more than the client asks for: they may be walking.
   const reachM = reachNow(ctx, actor.id, "screen", FIXTURE_REACH_M + 0.5);
   if (reachM === undefined || gap > reachM) fail("Go to the machine first");
+  freeMachines(ctx, line);
   if (isPublic(line)) checkTurn(ctx, { lineId, machineId }, actor, hands);
   return { actor, line };
 }
@@ -850,6 +887,7 @@ export function visibleFactoryLines(ctx: ViewContext) {
  * that has come to rest costs nothing. */
 export function lookAtFactory(ctx: Context) {
   for (const line of linesInView(ctx)) {
+    freeMachines(ctx, line);
     noteSeen(ctx, line.id);
     const run = ctx.db.factoryRun.lineId.find(line.id);
     if (!run || nowOf(ctx) - run.savedMicros < 1_000_000n) continue;

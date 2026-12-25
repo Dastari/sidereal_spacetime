@@ -7,6 +7,7 @@ vi.mock("./auth", () => ({ requireGame: () => {}, canReadGame: () => true }));
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationSections } from "@sidereal/sim/station-sections";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import { shopOffers, stationShop } from "@sidereal/content/station-shops";
 import { planShelves } from "@sidereal/sim/station-economy";
 import { wingToStation } from "@sidereal/sim/station-structure";
@@ -15,6 +16,9 @@ import {
   itemDefinitionTestTables,
   lifecycleTestTables,
 } from "./lifecycle-test-tables";
+import { gridCorner, WREN_PLAN_JSON } from "./grid-storage-test-fixture";
+import { ownBulkOffers, sellBulkGoods } from "./bulk-sale";
+import { ownCargoResaleOffers, sellShipCargo } from "./ship-cargo-sale";
 import { ownStationFreight } from "./station-freight";
 import {
   buyShopItem,
@@ -76,8 +80,12 @@ function fixture() {
     stationTester: table("owner"),
     stationSectionPower: table("id", { by_station: "stationId" }),
     constructionLocation: table("characterId"),
-    inventoryItem: table("id", mine),
-    inventoryContainer: table("id", { ...mine, by_ship: "shipId" }),
+    inventoryItem: table("id", { ...mine, by_container: "containerId" }),
+    inventoryContainer: table("id", {
+      ...mine,
+      by_ship: "shipId",
+      by_parent_item: "parentItemId",
+    }),
     inventoryItemMembership: table("itemId"),
     inventoryContainerScope: table("containerId"),
     inventoryState: table("characterId"),
@@ -105,6 +113,10 @@ function fixture() {
     ship: table("id"),
     inventoryContainerSlotPolicy: table("containerId"),
     shipCargoContainer: table("id", { by_ship: "shipId" }),
+    constructionInstance: table("id"),
+    instanceInventoryBinding: table("containerId", {
+      by_instance: "instanceId",
+    }),
     characterProgress: table("characterId"),
     characterSkill: table("key", mine),
   };
@@ -572,11 +584,25 @@ describe("station shops", () => {
       /no shop/,
     );
   });
-  describe("goods too heavy to carry", () => {
+  describe("goods in a docked ship", () => {
     const ENGINE = "part.ion-drive.sm";
-    /** A docked ship of one's own with one crate in its hold. */
+    /** A docked ship of one's own with one crate on its cargo grid. */
     const dock = (maxMassKg = 1200, ship = "wren", phase = "docked") => {
       f.db.ship.insert({ id: ship, owner });
+      f.db.constructionInstance.insert({
+        id: ship,
+        revision: 1n,
+        documentJson: WREN_PLAN_JSON,
+      });
+      f.db.shipCargoContainer.insert({
+        id: `crate-${ship}`,
+        shipId: ship,
+        deckId: "main",
+        sizeClass: "cargo-crate-small",
+        ...gridCorner(f.db, ship),
+        quarterTurns: 0,
+        revision: 1n,
+      });
       f.db.stationBerthClaim.insert({
         shipId: ship,
         stationId: "test:keystone",
@@ -638,30 +664,185 @@ describe("station shops", () => {
       ).toBe(2n);
       expect(ownStationFreight(f.ctx)).toEqual([]);
     });
-    it("go into a cargo crate before the ship's own cabinet", () => {
-      dock(500);
-      f.db.inventoryContainer.insert({
-        ...f.db.inventoryContainer.id.find("crate-wren"),
-        id: "cargo",
-        maxMassKg: 600,
-      });
-      f.db.inventoryContainerScope.insert({
-        ...f.db.inventoryContainerScope.containerId.find("crate-wren"),
-        containerId: "cargo",
-        rootContainerId: "cargo",
-      });
-      f.db.shipCargoContainer.insert({
-        id: "cargo",
-        shipId: "wren",
-        revision: 1n,
-      });
-      const where = () => f.items(ENGINE).map((i: any) => i.containerId);
+    /** The crate stands beside the cargo grid, or it is a locker of the ship. */
+    const offGrid = (kind: "beside" | "locker") => {
+      if (kind === "beside")
+        f.db.shipCargoContainer.id.update({
+          ...f.db.shipCargoContainer.id.find("crate-wren"),
+          x: 0,
+          y: 0,
+        });
+      else {
+        f.db.shipCargoContainer.id.delete("crate-wren");
+        f.db.instanceInventoryBinding.insert({
+          containerId: "crate-wren",
+          instanceId: "wren",
+          deckId: "main",
+        });
+      }
+    };
+    it("wait at the Freight exchange when the ship has room only beside its cargo grid", () => {
+      dock();
+      offGrid("locker");
       f.buy("engines", ENGINE, 1, 5500);
-      expect(where()).toEqual(["cargo"]);
-      // The crate has no room for a second one of 430 kg.
-      f.refill();
-      f.buy("engines", ENGINE, 1, 5500);
-      expect(where()).toEqual(["cargo", "crate-wren"]);
+      expect(f.items(ENGINE)).toEqual([]);
+      expect(() => load("a")).toThrow(/cargo grid/);
+      expect(ownStationFreight(f.ctx)).toMatchObject([{ quantity: 1 }]);
+    });
+    describe("are sold", () => {
+      const sellCargo = (credits: bigint, operationId: string) =>
+        sellShipCargo(f.ctx, {
+          shopId: "engines",
+          itemId: "engine",
+          expectedCredits: credits,
+          operationId,
+        });
+      const aboard = () => f.db.inventoryItem.id.find("engine");
+      beforeEach(() => {
+        dock();
+        f.db.inventoryItem.insert({
+          id: "engine",
+          characterId: "",
+          definitionId: ENGINE,
+          containerId: "crate-wren",
+          equipmentSlot: "",
+          x: 0,
+          y: 0,
+          rotated: false,
+          quantity: 1,
+        });
+        f.db.inventoryItemPin.insert({
+          itemId: "engine",
+          definitionId: ENGINE,
+          itemRevision: 1n,
+          weaponRevision: 0n,
+          source: "shop",
+          pinnedMicros: 0n,
+        });
+        // The shelf has room again.
+        f.db.stationShopStock.id.update({
+          ...f.db.stationShopStock
+            .iter()
+            .find(
+              (r: any) =>
+                r.shopKey.includes("engines") && r.definitionId === ENGINE,
+            ),
+          quantity: 0,
+        });
+      });
+      it("out of a container on the cargo grid, and never twice", () => {
+        const [offer] = ownCargoResaleOffers(f.ctx);
+        expect(offer).toMatchObject({ itemId: "engine", refusal: "" });
+        const before = f.credits();
+        sellCargo(1n, "one");
+        sellCargo(1n, "one");
+        expect(aboard()).toBeFalsy();
+        const paid = f.credits() - before;
+        expect(paid).toBeGreaterThan(0n);
+        expect(paid).toBeLessThanOrEqual(offer!.credits);
+        expect(f.shelf("engines", ENGINE)).toBe(1);
+        expect(
+          f.db.inventoryContainerScope.containerId.find("crate-wren").revision,
+        ).toBe(2n);
+      });
+      it.each(["locker", "beside"] as const)(
+        "not out of one that is off the grid (%s), and the shop says where it is",
+        (kind) => {
+          offGrid(kind);
+          const before = f.snapshot();
+          expect(ownCargoResaleOffers(f.ctx)[0]!.refusal).toMatch(
+            /^In Hold.*cargo grid$/,
+          );
+          expect(() => sellCargo(1n, "one")).toThrow(/^In Hold.*cargo grid$/);
+          expect(f.snapshot()).toBe(before);
+        },
+      );
+      it("not out of somebody else's ship", () => {
+        f.db.ship.id.update({
+          id: "wren",
+          owner: Identity.fromString("2".repeat(64)),
+        });
+        expect(ownCargoResaleOffers(f.ctx)).toEqual([]);
+        expect(() => sellCargo(1n, "one")).toThrow(/ship of yours/);
+        expect(aboard()).toBeTruthy();
+      });
+    });
+    it("ore is sold by the kilogram out of the hold and the bag, for a falling price", () => {
+      dock();
+      const put = (id: string, over: object, source = "looted") => {
+        f.db.inventoryItem.insert({
+          ...{ id, definitionId: "iron-ore", equipmentSlot: "" },
+          ...{ x: 0, y: 0, rotated: false, quantity: 10 },
+          ...{ characterId: "", containerId: "crate-wren", ...over },
+        });
+        f.db.inventoryItemPin.insert({
+          ...{ itemId: id, definitionId: "iron-ore", itemRevision: 1n },
+          ...{ weaponRevision: 0n, source, pinnedMicros: 0n },
+        });
+      };
+      for (let i = 0; i < 30; i++) put(`ore-${i}`, { x: i });
+      const pockets = f.db.inventoryContainer
+        .iter()
+        .find((c: any) => c.characterId === "me" && c.carried);
+      put("mine", {
+        ...{ characterId: "me", containerId: pockets.id, quantity: 4 },
+      });
+      put("borrowed", { x: 30 }, "lent:some-quest");
+      expect(ownBulkOffers(f.ctx)).toEqual([
+        { definitionId: "iron-ore", quantity: 304, refusal: "" },
+      ]);
+      const sell = (
+        quantity: number,
+        credits: bigint,
+        operationId = `ore-${quantity}`,
+        shopId = "hull-and-paint",
+      ) =>
+        sellBulkGoods(f.ctx, {
+          ...{ shopId, definitionId: "iron-ore", quantity, operationId },
+          expectedCredits: credits,
+        });
+      expect(() => sell(10, 1n, "a", "weapons")).toThrow(/does not deal/);
+      expect(() => sell(1, 0n)).toThrow(/one credit/);
+      expect(() => sell(100, 60n)).toThrow(/price/);
+      expect(() => sell(305, 1n)).toThrow(/that many/);
+      const start = f.credits();
+      sell(200, 105n, "first");
+      sell(200, 105n, "first");
+      // An empty shelf pays 0.55 for one, a shelf with 200 of 1,000 pays 0.52.
+      expect(f.credits() - start).toBe(107n);
+      expect(f.shelf("hull-and-paint", "iron-ore")).toBe(200);
+      sell(104, 50n);
+      // What was lent for a quest stays, the rest is gone.
+      expect(f.items("iron-ore").map((i: any) => i.id)).toEqual(["borrowed"]);
+      expect(ownBulkOffers(f.ctx)).toEqual([]);
+      expect(
+        f.db.inventoryContainerScope.containerId.find("crate-wren").revision,
+      ).toBe(3n);
+      // Nobody can buy it back.
+      expect(() => f.buy("hull-and-paint", "iron-ore", 1, 5)).toThrow(
+        /does not sell/,
+      );
+    });
+    it("ore beside the cargo grid stays, and the shop says where it is", () => {
+      dock();
+      offGrid("locker");
+      f.db.inventoryItem.insert({
+        ...{ id: "ore", definitionId: "iron-ore", equipmentSlot: "" },
+        ...{ x: 0, y: 0, rotated: false, quantity: 10 },
+        ...{ characterId: "", containerId: "crate-wren" },
+      });
+      expect(ownBulkOffers(f.ctx)).toMatchObject([
+        {
+          quantity: 0,
+          refusal: expect.stringMatching(/^In Hold.*cargo grid$/),
+        },
+      ]);
+      expect(() =>
+        sellBulkGoods(f.ctx, {
+          ...{ shopId: "hull-and-paint", definitionId: "iron-ore" },
+          ...{ quantity: 10, expectedCredits: 1n, operationId: "x" },
+        }),
+      ).toThrow(/cargo grid$/);
     });
     it("load once the crate has room, never twice and never over its limit", () => {
       dock(900);

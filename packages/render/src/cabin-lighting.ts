@@ -62,6 +62,7 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       ground: Color3.FromArray(DARK_ROOM.up),
     };
   let darkness = 0,
+    gone = 0,
     rim: DirectionalLight | undefined;
   const forward = new Vector3();
   /** Only people and gear on the floor get the rim, and only while the rooms are dark. */
@@ -75,7 +76,8 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       ),
     ];
   }
-  function dim(amount: number) {
+  /** `unlit`: how far the ship has lost all power. */
+  function dim(amount: number, unlit = 0) {
     if (amount && !rim) {
       const { colour, shine } = DARK_ROOM.rim;
       rim = new DirectionalLight("cabin-rim", Vector3.Down(), scene);
@@ -96,10 +98,13 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       forward.normalize();
       rim.direction.set(-forward.x, -DARK_ROOM.rim.lift, -forward.z);
     }
-    if (amount === darkness) return;
+    if (amount === darkness && unlit === gone) return;
     if (!amount !== !darkness) dirty = true;
     darkness = amount;
-    fill.intensity = toDark(normal.intensity, DARK_ROOM.fillIntensity, amount);
+    gone = unlit;
+    fill.intensity =
+      toDark(normal.intensity, DARK_ROOM.fillIntensity, amount) *
+      toDark(1, DARK_ROOM.unlit, unlit);
     Color3.LerpToRef(normal.sky, night.sky, amount, fill.diffuse);
     Color3.LerpToRef(normal.ground, night.ground, amount, fill.groundColor);
     if (!rim) return;

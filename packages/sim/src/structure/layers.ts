@@ -77,6 +77,8 @@ export interface StructureLayer {
   within?: readonly [number, number, number, number];
   /** Letters on it are read from the other side of the ship. */
   turned?: boolean;
+  /** It belongs to a part that opens, and is drawn alone. */
+  moves?: "hood";
   /** Not drawn: "<" and ">" the two ends, "|" the sides. */
   skip?: string;
   /** Sides that lie against another layer and are not drawn, by first corner. */

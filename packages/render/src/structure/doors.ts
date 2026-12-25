@@ -20,7 +20,7 @@ import { shipStructurePaint } from "@sidereal/content/ship-structure-paint";
 import { WAYFARER_ACCESS_DOORS } from "@sidereal/content/wayfarer-access-profile";
 import { usesFleetAccessDoors } from "@sidereal/sim/authored-template-plan";
 import { structureLeaves } from "@sidereal/sim/structure/build";
-import { structureOfShip } from "@sidereal/sim/structure/from-ship";
+import { hasHood, structureOfShip } from "@sidereal/sim/structure/from-ship";
 import {
   TEXELS,
   type StructureFrame,
@@ -40,6 +40,7 @@ import {
   type PrefabDoorSpec,
 } from "../prefab-ship/doors";
 import { ShipSkin, shipSkinOptions } from "./skin";
+import type { ShipHood } from "./ship";
 import { tileOf } from "./skin-map";
 import { STRUCTURE_CUT } from "./switch";
 
@@ -83,6 +84,8 @@ export function createStructureDoors(
     ),
     /** Outer doors of these ships follow the ship's logic and hold the air back. */
     fleet = usesFleetAccessDoors(doc),
+    /** The glass of a fighter opens with its side hatch. */
+    hooded = hasHood(doc),
     fields = fleet
       ? createDoorFields(
           scene,
@@ -182,6 +185,7 @@ export function createStructureDoors(
             slot
           ],
           glass = layer.slot === "glass",
+          colour: [number, number, number] = [r * shade, g * shade, b * shade],
           pose = Matrix.Zero();
         const as = glass
           ? "pane"
@@ -190,7 +194,7 @@ export function createStructureDoors(
             : u1 - u0 > 1.1
               ? "gate"
               : "hatch";
-        rememberDoorPose(meshes[as], door.spec.id, pose);
+        rememberDoorPose(meshes[as], door.spec.id, pose, colour);
         return {
           frame,
           middle,
@@ -202,7 +206,7 @@ export function createStructureDoors(
           side: (u0 + u1) / 2 < middle ? -1 : 1,
           as,
           pose,
-          colour: [r * shade, g * shade, b * shade],
+          colour,
         };
       });
       door.boards[view] = {
@@ -272,6 +276,12 @@ export function createStructureDoors(
         false,
       );
     }
+    if (hooded)
+      for (const node of parent.getChildTransformNodes(false)) {
+        const hood = (node.metadata as { shipHood?: ShipHood } | null)
+          ?.shipHood;
+        hood?.pose(doors.find(({ spec }) => spec.id === hood.door)?.open ?? 0);
+      }
     dirty = false;
   }
   rebuild();

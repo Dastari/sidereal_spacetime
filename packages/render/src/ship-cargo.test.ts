@@ -578,7 +578,7 @@ it("fits the EVA dispenser facing the crew lane and keeps ordinary tanks on frei
   );
   expect(fetchFile.mock.calls.map(([url]) => url).sort()).toEqual([
     "/assets/ship-objects/airlock-r001/eva-propellant.glb",
-    "/assets/ship-objects/freight-far-r001/cargo-tank-small.glb",
+    "/assets/ship-objects/freight-far-r002/cargo-tank-small.glb",
     "/assets/ship-objects/freight-r001/cargo-tank-small.glb",
   ]);
   const { center, size, min } = bounds(dispenser.id);

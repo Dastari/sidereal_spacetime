@@ -138,6 +138,20 @@ export function batteryReading(
   };
 }
 
+/** What the light of the rooms does: normal, low on the last of the batteries or while the
+ * supply is short, and out without any power. */
+export function roomPower(
+  stores: ShipStores | undefined,
+  grid: { generationW: number; energyJ: number; brownout: boolean } | undefined,
+): "normal" | "low" | "out" | undefined {
+  if (!grid) return undefined;
+  if (grid.generationW <= 0 && grid.energyJ <= 0) return "out";
+  const last =
+    batteryReading(stores, grid)?.source === "battery" &&
+    (stores?.battery?.level ?? 0) <= WARN_AT[0];
+  return grid.brownout || last ? "low" : "normal";
+}
+
 const WARN_AT = [0.25, 0.1] as const;
 /** One warning each time a battery that drains falls below a quarter, and below a tenth. */
 export function batteryWarnings() {

@@ -357,7 +357,11 @@ export async function loadDroneModel(
           far: { body: mesh("body1"), light: mesh("light1") },
         });
       }
-      for (const child of node.getChildTransformNodes(true)) walk(child);
+      // The body is the first part: what hangs on nothing else moves with it, not with an arm.
+      for (const child of node
+        .getChildTransformNodes(true)
+        .sort((a, b) => +(b.name === "body") - +(a.name === "body")))
+        walk(child);
     };
     for (const node of file.rootNodes) walk(node as never);
     if (!parts.length || !muzzle) throw Error(`${url} is not a drone model`);

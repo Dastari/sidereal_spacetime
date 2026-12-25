@@ -499,11 +499,17 @@ export function createMachineWindow(
     }
     if (v.carried && a.load) {
       y += 6;
-      drawText(ui, "In your bag", r.x, y, {
-        size: 13,
-        color: palette.muted,
-        width: r.w,
-      });
+      drawText(
+        ui,
+        v.crates ? "In your bag and crates here" : "In your bag",
+        r.x,
+        y,
+        {
+          size: 13,
+          color: palette.muted,
+          width: r.w,
+        },
+      );
       y += 20;
       if (!v.carried.length) {
         drawText(
@@ -611,15 +617,28 @@ export function createMachineWindow(
     y += beltRow(r, y, v, "out", mode === "short");
     if (a.collect) {
       const h = controlHeight(ui, "md");
+      // Nobody carries a ship part: it waits at the station until it is built in.
+      const part = kept.item.id.startsWith("component:");
       drawButton(
         ui,
         `${id}-take`,
-        "Collect",
+        part ? "To freight" : "Collect",
         { x: r.x, y, w: Math.min(r.w, 150), h },
         a.collect,
-        { icon: "backpack", disabled: !kept.count || !!v.pending },
+        {
+          icon: part ? "crate" : "backpack",
+          disabled: !kept.count || !!v.pending,
+          description: part
+            ? "It goes to the Freight exchange of the station where the ship is docked"
+            : undefined,
+        },
       );
       y += h + 8;
+      if (v.keeps && mode !== "short")
+        for (const line of clampLines(ui, v.keeps, r.w, 4, 12).lines) {
+          drawText(ui, line, r.x, y, { size: 12, color: palette.muted });
+          y += 16;
+        }
     }
     return { used: y - r.y, at: [slot.y + size / 2] };
   }

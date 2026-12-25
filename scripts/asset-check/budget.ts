@@ -37,7 +37,7 @@ const OFF = 0.03;
 export function budgetFaults(model: Model) {
   const t = model.triangles(),
     faults: Record<string, number> = {},
-    triangles = t.length / 9;
+    triangles = model.drawn?.() ?? t.length / 9;
   if (triangles > budgetOf(model) * SLACK) faults.triangles = triangles;
   if (model.stands === true) {
     const min = [Infinity, Infinity, Infinity],

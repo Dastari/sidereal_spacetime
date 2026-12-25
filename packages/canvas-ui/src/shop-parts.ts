@@ -53,6 +53,15 @@ export interface ShopResale {
   readonly credits: number;
   /** Why the shop does not take it now. */
   readonly refusal?: string;
+  /** For goods in a docked ship (#1241): where they lie, or where they have to go first. */
+  readonly cargo?: string;
+  /** Ore and metal are sold by the kilogram (#924); `credits` is then for the most it takes. */
+  readonly bulk?: {
+    readonly have: number;
+    /** What the shop has room and money for. */
+    readonly most: number;
+    readonly credits: (units: number) => number;
+  };
 }
 export type ShopAccent = "cyan" | "amber" | "magenta" | "green" | "white";
 /** What every window at a counter knows. */
@@ -90,6 +99,8 @@ export interface ShopView extends ShopFront {
   readonly resale: readonly ShopResale[];
   readonly trade?: ShopTrade;
   readonly buyLimit: number;
+  /** It takes ore for the smelter of the station (#924). */
+  readonly buysOre?: boolean;
   /** A faction's own counter: it takes no goods back, everything bought is bound, and more shelves
    * open with what the customer has earned from it in all. */
   readonly faction?: { readonly name: string; readonly earned: number };
@@ -111,7 +122,7 @@ export interface ShopActions {
     price: number,
     quality: ItemQuality,
   ): void;
-  sell(itemId: string, credits: number): void;
+  sell(itemId: string, credits: number, units?: number): void;
   allowance?(): void;
   /** For a tester: let the next ship come. */
   callShip?(): void;
@@ -264,13 +275,7 @@ export function drawShopFront(
     end -= 12;
   };
   const tight = r.w < 520;
-  if (view.talk)
-    beside(
-      "-talk",
-      tight ? "Talk" : "Back to the talk",
-      "secondary",
-      view.talk,
-    );
+  if (view.talk) beside("-talk", "Talk", "secondary", view.talk);
   if (view.service)
     beside(
       "-service",
