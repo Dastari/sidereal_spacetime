@@ -78,7 +78,7 @@ const STYLES: Record<NonNullable<StructureInput["works"]> | "plain", Style> = {
   heavy: {
     pipes: [
       [6.5, 3, "primary"],
-      [17, 3, "metal"],
+      [17.3, 3, "metal"],
     ],
     rings: { every: 22, paint: ["secondary", 1.5] },
     frame: { half: 2.5, paint: ["secondary", 1.2] },
@@ -144,7 +144,7 @@ export function ribs(
       ],
       [u, v],
       ends,
-      { shade: cover.plate[1], skin: "panel" },
+      { shade: cover.plate[1], skin: "panel", hide: [0, 4] },
     );
     pen.strip(
       "hollow.cover",
@@ -153,7 +153,7 @@ export function ribs(
       octagon([2, 3.6], [top, top + 1.4], 0.4),
       [u, v],
       ends,
-      { shade: cover.line[1] },
+      { shade: cover.line[1], hide: [0, 6] },
     );
   }
   if (!frame) return;
@@ -261,7 +261,10 @@ function machine(
         : [Math.round((a + b - broad) / 2)])
         lie(band[0], ring(0), [at, at + broad], band[1]);
       for (const at of [a + 5, b - 8])
-        box("metal", [at, at + 2], [c, d], [floor, z - r + 2], { shade: 0.7 });
+        // Never level with a band, or the two flicker.
+        box("metal", [at + 0.3, at + 1.7], [c + 1, d - 1], [floor, z - r + 2], {
+          shade: 0.7,
+        });
       break;
     }
     case "duct": {
@@ -404,7 +407,7 @@ export function hollows(
           hash01(seed, "slot") < 0.5 ? "metal" : "primary",
           "up",
           shape,
-          [floor, Math.min(wall - 8, floor + 8 + Math.floor(hash01(seed) * 9))],
+          [floor, Math.min(wall - 8, floor + 9 + Math.floor(hash01(seed) * 8))],
           { skip: "<", soft: [0.7, 0.8], skin: "panel" },
         );
     }
