@@ -2737,7 +2737,8 @@ export function createGameUI(
         );
       }
       let noteAt: Rect | undefined;
-      if (state.skillNote && !talk && !menu) {
+      // At the helm the line stands over the skill keys there, which are drawn later.
+      if (state.skillNote && !talk && !menu && !(helm && state.shipHud)) {
         // Above the action bar, and above whatever stands there already.
         let bottom = bar.y - 6;
         const left = Math.max(12, bar.x),
@@ -3423,8 +3424,14 @@ export function createGameUI(
           abilities(),
           atHelm() ? actions.useAbility : undefined,
         );
-        if (row && state.skillNote)
-          drawSkillNote(ui, row.x, row.y - 6, state.skillNote);
+        // Also for a pilot without such keys, who joined somebody else.
+        if (state.skillNote)
+          drawSkillNote(
+            ui,
+            row?.x ?? helm.weapons.x,
+            (row?.y ?? over + 6) - 6,
+            state.skillNote,
+          );
         // The heat runs on without a new row from the server.
         const { next } = darkReading(state.shipHud.dark) ?? {};
         if (next) darkTimer = setTimeout(() => ui.invalidate(), next);
