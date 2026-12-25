@@ -15,6 +15,10 @@ import {
   type Product,
 } from "@sidereal/content/industry-core";
 import {
+  inventoryDefinition,
+  isInventoryItem,
+} from "@sidereal/content/inventory";
+import {
   manualRoom,
   type Link,
   type Plant,
@@ -261,8 +265,12 @@ export function productItem(
     via: p ? transportFor(p) : "belt",
   };
 }
-/** The catalogue writes "Iron Ingot"; screens write "Iron ingot". */
-export const productName = (p: Product) => capital(inSentence(p.name));
+/** Goods have the name they have in the bag. The catalogue writes "Iron Ingot"; screens
+ * write "Iron ingot". */
+export const productName = (p: Product) =>
+  capital(
+    inSentence(isInventoryItem(p.id) ? inventoryDefinition(p.id).name : p.name),
+  );
 const STATE_OF: Readonly<Record<PlantStatus, MachineState>> = {
   working: "working",
   completed: "working",

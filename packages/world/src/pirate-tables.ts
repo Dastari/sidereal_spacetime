@@ -1,0 +1,50 @@
+import { table, t } from "spacetimedb/server";
+
+/** A base of pirates (#1224): their ships come from its stock. No row: this world has no pirates.
+ * Private. Written when a ship leaves or comes home, never to count the time. */
+export const pirateBase = table(
+  { name: "pirate_base" },
+  {
+    id: t.string().primaryKey(),
+    on: t.bool(),
+    /** This many ships out at once, at most. */
+    ships: t.u32(),
+    /** Ships in stock at `stockMicros`. What was built since then follows from the time. */
+    stock: t.u32(),
+    stockMicros: t.u64(),
+  },
+);
+/** The computer captain of one of their ships. Private. Written when its stage, its target or the
+ * part it aims at changes, never per step. */
+export const pirateShip = table(
+  {
+    name: "pirate_ship",
+    indexes: [
+      { accessor: "by_target", algorithm: "btree", columns: ["targetShipId"] },
+    ],
+  },
+  {
+    shipId: t.string().primaryKey(),
+    baseId: t.string(),
+    /** `CaptainStage` */
+    stage: t.string(),
+    stageMicros: t.u64(),
+    /** The ship it warns or fights, or fought last. */
+    targetShipId: t.string(),
+    /** The part of the target it aims at, as in `ship_component_damage`. */
+    aimAt: t.string(),
+    /** Since when it cannot fly; 0: it flies. */
+    stuckMicros: t.u64(),
+    /** Since when no player has been near; 0: somebody is. */
+    aloneMicros: t.u64(),
+  },
+);
+/** For everybody aboard the ship it warns or fights. */
+export const ownPirateNoticeProjection = t.row("PirateNotice", {
+  shipId: t.string().primaryKey(),
+  name: t.string(),
+  stage: t.string(),
+  stageMicros: t.u64(),
+  /** It opens fire then, if it warns. */
+  attackMicros: t.u64(),
+});

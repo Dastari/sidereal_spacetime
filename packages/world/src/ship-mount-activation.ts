@@ -1308,6 +1308,89 @@ export function stepPlatformDefense(
   }
 }
 
+/** The scanners of `source` reach `other`: what its pilot would have on the plot. */
+export function scannersSee(
+  ctx: Context,
+  source: ShipMotionRow,
+  other: { x: number; y: number },
+) {
+  const rig = readShipArmament(ctx, source.shipId),
+    may = (a: PrefabMountArc) =>
+      a.rangeM > 0 &&
+      rig!.installed(a.mount)?.sensor &&
+      scanBearing(source, rig!.doc, a, other) !== undefined;
+  if (!rig?.arcs.some(may)) return false;
+  return !!loadRig(ctx, source.shipId)?.arcs.some(
+    (a) =>
+      may(a) &&
+      !mountDisabled(ctx, source.shipId, a.mount) &&
+      !partGone(ctx, source.shipId, a.mount),
+  );
+}
+const partGone = ({ db }: Context, shipId: string, mountId: string) =>
+  (db.shipComponentDamage.id.find(`${shipId}|mount:${mountId}`)?.hp ?? 1) <= 0;
+/** A gun that still works has a round for its next shot. Without power there is no telling: true. */
+export function gunsLoaded(ctx: Context, shipId: string) {
+  const rig = loadRig(ctx, shipId);
+  return (
+    !rig ||
+    rig.arcs.some(
+      (a) =>
+        a.category === "weapon" &&
+        a.rangeM > 0 &&
+        !partGone(ctx, shipId, a.mount) &&
+        !!reserve(ctx, rig, a.mount, 1),
+    )
+  );
+}
+/** All guns of a computer captain that bear, at one place on a ship (#1224). `resolve` holds them
+ * to the rules of every gun: cooldown, heat, rounds, the peace of stations, and the first hull in
+ * the way must be the target. Most steps end at the cooldown. */
+export function fireAtPart(
+  ctx: Context,
+  source: ShipMotionRow,
+  target: string,
+  at: { x: number; y: number },
+) {
+  const { db } = ctx,
+    { shipId, systemId } = source,
+    now = ctx.timestamp.microsSinceUnixEpoch,
+    guns = (readShipArmament(ctx, shipId)?.arcs ?? []).filter(
+      (a) =>
+        a.category === "weapon" &&
+        a.rangeM > 0 &&
+        (db.shipWeaponCycle.key.find(mountSlotKey(shipId, a.mount))
+          ?.nextFireMicros ?? 0n) <= now,
+    );
+  if (!guns.length || isShipLockedInTransit(db, shipId)) return;
+  const rig = loadRig(ctx, shipId);
+  if (!rig) return;
+  let field: ReturnType<typeof fieldAround> | null = null;
+  const look = () => {
+    if (field !== null) return field;
+    field = fieldAround(
+      ctx,
+      source,
+      [...shipMotionsIn(db, systemId)].filter((s) => s.shipId !== shipId),
+    );
+    field?.contacts.push(
+      ...stationContacts(ctx, systemId, db.ship.id.find(shipId)?.owner, source),
+    );
+    return field;
+  };
+  const state = readState(ctx, shipId);
+  for (const gun of guns) {
+    const bearing = scanBearing(
+      source,
+      rig.doc,
+      { ...gun, rangeM: mountTraceRange(gun) },
+      at,
+    );
+    if (bearing !== undefined)
+      resolve(ctx, rig, state, gun, look, bearing, "", target);
+  }
+}
+
 // One indexed queue for opted-in helms. An idle fleet does no contact work.
 export function stepShipDefense(ctx: Context) {
   const now = ctx.timestamp.microsSinceUnixEpoch;

@@ -243,6 +243,8 @@ async function place(entry: Entry): Promise<TransformNode> {
     const theme = entry.theme ?? "federation",
       role = entry.role ?? "hull";
     for (const mesh of asset.meshes) {
+      // Lamps with a colour of their own keep it: water, white and warning lights.
+      if (/@low-cab-(?!mid|dim)/.test(mesh.material?.name ?? "")) continue;
       const name = mesh.material?.name.split(/[@~]/)[0];
       const slot = slotOfMaterialName(
         entry.from === "fleet" ? fleetMaterialChannel(name) : name,
