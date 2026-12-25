@@ -2,9 +2,10 @@ from pathlib import Path
 import tempfile
 import unittest
 import json
+import subprocess
 from types import SimpleNamespace
 from unittest.mock import patch
-from public_client import command, validate_build
+from public_client import command, source_file, source_words, validate_build
 
 
 class PublicBuildTests(unittest.TestCase):
@@ -143,3 +144,65 @@ class PrebuiltClientTests(unittest.TestCase):
             alias.symlink_to(source, target_is_directory=True)
             with patch('public_client.ROOT', root), self.assertRaisesRegex(RuntimeError, 'regular directory'):
                 command('stage', {'public_client': {}}, SimpleNamespace(), artifact=alias, artifact_sha256=validate_build(source))
+
+
+class SourceTests(unittest.TestCase):
+    """The receipt says which source a build came from, and never guesses (#364)."""
+    cfg = {'public_client': {}, 'auth': {'client_origin': 'https://example.test'}}
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.git('init', '-q')
+        (self.root / '.gitignore').write_text('dist\n*.source.json\n.runtime\n')
+        (self.root / 'code.ts').write_text('one')
+        self.git('add', '.')
+        self.git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'one')
+        self.dist = self.root / 'apps/client/dist'
+        self.revision = self.git('rev-parse', 'HEAD')
+
+    def git(self, *args):
+        return subprocess.run(['git', '-C', self.root, *args], check=True, capture_output=True, text=True).stdout.strip()
+
+    def run_command(self, action, during=lambda: None, **kwargs):
+        def build(_):
+            self.dist.mkdir(parents=True, exist_ok=True)
+            (self.dist / 'index.html').write_text((self.root / 'code.ts').read_text())
+            during()
+        # Two builds of one second would get one folder name.
+        self.times = getattr(self, 'times', 0) + 1
+        with patch('public_client.ROOT', self.root), patch('public_client.time.strftime', return_value=str(self.times)):
+            command(action, self.cfg, SimpleNamespace(run=build), **kwargs)
+
+    def staged(self):
+        return json.loads((self.root / '.runtime/public-client/staged.json').read_text())
+
+    def test_a_local_build_is_clean_only_when_nothing_differs_from_the_commit_until_it_ends(self):
+        self.run_command('stage')
+        self.assertEqual(self.staged()['source']['state'], 'clean')
+        self.assertEqual(self.staged()['source']['revision'], self.revision)
+        self.run_command('stage', during=lambda: (self.root / 'code.ts').write_text('two'))
+        self.assertEqual(self.staged()['source']['state'], 'modified')
+        self.run_command('stage')
+        self.assertIn('not committed', source_words(self.staged()))
+
+    def test_a_prebuilt_client_brings_its_own_record_and_the_checkout_that_stages_it_is_not_asked(self):
+        self.run_command('build')
+        digest = validate_build(self.dist)
+        (self.root / 'code.ts').write_text('later work in the checkout')
+        self.run_command('stage', artifact=self.dist, artifact_sha256=digest)
+        self.assertEqual(self.staged()['source']['state'], 'clean')
+        source_file(self.dist).unlink()
+        self.run_command('stage', artifact=self.dist, artifact_sha256=digest)
+        self.assertEqual(self.staged()['source'], {'state': 'unknown'})
+
+    def test_a_record_of_another_build_is_refused(self):
+        self.run_command('build')
+        (self.dist / 'index.html').write_text('changed after the build')
+        with self.assertRaisesRegex(RuntimeError, 'another build'):
+            self.run_command('stage', artifact=self.dist, artifact_sha256=validate_build(self.dist))
+        self.assertFalse((self.root / '.runtime/public-client/staged.json').exists())
+
+    def test_an_old_receipt_reads_as_unknown(self):
+        self.assertEqual(source_words({'origin': 'x', 'sha256': 'y', 'release': 'z'}), 'source unknown')

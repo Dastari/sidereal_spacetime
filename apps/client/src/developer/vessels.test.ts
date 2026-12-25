@@ -563,4 +563,216 @@ describe("createVesselsRoom", () => {
       true,
     );
   });
+
+  test("takes over a live ship or station into a new draft with expectedRevision 0 and human-readable Based on label", async () => {
+    const ui = { invalidate: vi.fn() } as unknown as {
+      invalidate: ReturnType<typeof vi.fn>;
+      view: DeveloperVesselsProps;
+    };
+    const liveShipId = "ship-live-1";
+    const liveStationId = "keystone-station";
+    const shipDrafts: DraftList["drafts"][number][] = [];
+    const stationDrafts: DraftList["drafts"][number][] = [];
+    const sent: Array<{
+      draftId: string;
+      expectedRevision: bigint;
+      change: Record<string, unknown>;
+    }> = [];
+
+    const calls: DraftCalls = {
+      draftList: async ({ kind }) =>
+        JSON.stringify({
+          drafts: kind === "station" ? stationDrafts : shipDrafts,
+          designs:
+            kind === "station"
+              ? [
+                  {
+                    id: "keystone",
+                    name: KEYSTONE_PLAN.name,
+                    detail: "rev 1",
+                    plan: false,
+                    designId: "keystone",
+                  },
+                ]
+              : [
+                  {
+                    id: "bp:rev-1",
+                    name: `${WREN.name} (rev 1)`,
+                    detail: `Published rev 1 · ${WREN.role} · size ${WREN.sizeClass}`,
+                    plan: false,
+                    published: true,
+                    revision: 1,
+                    designId: WREN.id,
+                  },
+                  {
+                    id: WREN.id,
+                    name: WREN.name,
+                    detail: `${WREN.role} · size ${WREN.sizeClass}`,
+                    plan: false,
+                    designId: WREN.id,
+                  },
+                ],
+        } satisfies DraftList),
+      draft: async ({ id }) => {
+        if (id === `live:vessel:ship:${liveShipId}`) {
+          throw new Error("Live ship removed");
+        }
+        if (id === `live:vessel:${WREN.id}`) {
+          return JSON.stringify({
+            id,
+            kind: "vessel",
+            name: WREN.name,
+            from: WREN.id,
+            revision: "0",
+            by: "",
+            micros: "0",
+            dropped: false,
+            document: WREN,
+            steps: [],
+            problems: [],
+          } satisfies VesselDraftDetail);
+        }
+        const shipDraft = shipDrafts.find((d) => d.id === id);
+        if (shipDraft) {
+          return JSON.stringify({
+            ...shipDraft,
+            document: WREN,
+            steps: [],
+            problems: [],
+          } satisfies VesselDraftDetail);
+        }
+        const stDraft = stationDrafts.find((d) => d.id === id);
+        return JSON.stringify({
+          ...(stDraft ?? {
+            id,
+            kind: "station",
+            name: KEYSTONE_PLAN.name,
+            from: `station:${liveStationId}`,
+            revision: "0",
+            by: "",
+            micros: "0",
+            dropped: false,
+          }),
+          document: KEYSTONE_PLAN,
+          steps: [],
+          problems: [],
+        } satisfies StationDraftDetail);
+      },
+      draftChange: async (args) => {
+        const change = JSON.parse(args.changeJson) as Record<string, unknown>;
+        sent.push({
+          draftId: args.draftId,
+          expectedRevision: args.expectedRevision,
+          change,
+        });
+        if (change.do === "open" && change.kind === "vessel") {
+          shipDrafts.unshift({
+            id: args.draftId,
+            kind: "vessel",
+            name: String(change.name),
+            from: String(change.design),
+            revision: "1",
+            by: "Admin",
+            micros: "300",
+            dropped: false,
+          });
+        } else if (change.do === "open" && change.kind === "station") {
+          stationDrafts.unshift({
+            id: args.draftId,
+            kind: "station",
+            name: String(change.name),
+            from: String(change.design),
+            revision: "1",
+            by: "Admin",
+            micros: "301",
+            dropped: false,
+          });
+        }
+      },
+    };
+
+    const room = createVesselsRoom(ui as never, {
+      ask: async <T>(q: (c: DraftCalls) => Promise<string>) =>
+        JSON.parse(await q(calls)) as T,
+      may: () => true,
+      calls: () => calls,
+      renderer: () => undefined,
+      covered: {} as HTMLCanvasElement,
+      built: () => true,
+      changed: vi.fn(),
+      benchStateChanged: vi.fn(),
+      choose: vi.fn(),
+      liveVessels: () => [
+        {
+          kind: "ship",
+          id: liveShipId,
+          name: "ISV Finch",
+          detail: WREN.id,
+        },
+        {
+          kind: "station",
+          id: liveStationId,
+          name: "Keystone Station",
+          detail: "keystone · rev 1",
+        },
+      ],
+    });
+
+    const newShipDraftId = await room.openDraftFromLive(
+      "ship",
+      liveShipId,
+      "ISV Finch copy",
+    );
+    expect(newShipDraftId).toBeDefined();
+    expect(sent[0]).toMatchObject({
+      draftId: newShipDraftId,
+      expectedRevision: 0n,
+      change: {
+        do: "open",
+        kind: "vessel",
+        name: "ISV Finch copy",
+        design: `ship:${liveShipId}`,
+      },
+    });
+    expect(room.state().selectedKey).toBe(`draft:${newShipDraftId}`);
+    // Baseline gracefully fell back to document.id when live:vessel:ship:<id> threw
+    expect(room.state().baselineDoc?.id).toBe(WREN.id);
+
+    room.draw({ x: 12, y: 52, w: 1416, h: 800 });
+    expect(ui.view.stage.tools?.some((t) => t.id === "take-over-live")).toBe(
+      true,
+    );
+    const fromField = ui.view.inspector?.groups
+      .flatMap((g) => g.fields)
+      .find((f) => f.id === "from");
+    expect(fromField?.kind === "fact" ? fromField.value : "").toBe(
+      "Live ship · ISV Finch",
+    );
+    // Next revision continues from published rev 1 -> rev 2
+    expect(ui.view.inspector?.primary?.label).toBe("Publish rev 2…");
+
+    const newStationDraftId = await room.openDraftFromLive(
+      "station",
+      liveStationId,
+      "Keystone copy",
+    );
+    expect(newStationDraftId).toBeDefined();
+    expect(sent[1]).toMatchObject({
+      draftId: newStationDraftId,
+      expectedRevision: 0n,
+      change: {
+        do: "open",
+        kind: "station",
+        name: "Keystone copy",
+        design: `station:${liveStationId}`,
+      },
+    });
+    room.draw({ x: 12, y: 52, w: 1416, h: 800 });
+    const planFromField = ui.view.inspector?.groups
+      .flatMap((g) => g.fields)
+      .find((f) => f.id === "plan-from");
+    expect(planFromField?.kind === "fact" ? planFromField.value : "").toBe(
+      "Live station · Keystone Station",
+    );
+  });
 });
