@@ -8,7 +8,7 @@ it("says what keeps the player alive and when the tow comes", () => {
   });
   const coming = { suit: true, tow: { atMicros: 125_000_000n } };
   expect(rescueText(coming, false, 0)).toEqual({
-    title: "No air aboard. Your rescue suit holds",
+    title: "No air aboard. Your suit holds",
     tow: "A tow takes the ship to a station in 2:05",
   });
   expect(rescueText(coming, false, 126e6).tow).toContain("waits");

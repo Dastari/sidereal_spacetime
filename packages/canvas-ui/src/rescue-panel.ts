@@ -47,7 +47,7 @@ export function rescueText(
         ? "No air aboard your ship"
         : "No air aboard. You wake up in a rescue suit"
       : suit
-        ? "No air aboard. Your rescue suit holds"
+        ? "No air aboard. Your suit holds"
         : "No air aboard",
     tow:
       typeof tow === "object"
