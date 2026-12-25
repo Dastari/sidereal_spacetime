@@ -175,6 +175,7 @@ export function structureOfShip(
         at: [...mount.at],
         cells: [spec?.cells[0] ?? 1, 1],
         z: [Math.floor(z[0]), Math.ceil(z[1])],
+        ...(spec?.attach.includes("rear") && spec.thrustN && { engine: true }),
       });
     } else if (mount.attach === "top" && !mount.tile) {
       const [x0, y0, x1, y1] = placeMount(mount, spec, geoms, doc).rect;
