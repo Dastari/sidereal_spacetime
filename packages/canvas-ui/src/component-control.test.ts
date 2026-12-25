@@ -19,6 +19,7 @@ const entry = (id: string, rest: Partial<ControlEntry> = {}): ControlEntry => ({
   missing: [],
   figures: [{ label: "Size", value: "M" }],
   switchable: true,
+  channels: ["power"],
   on: true,
   at: [0, 0],
   deck: "1",
@@ -84,7 +85,19 @@ function setup(width = 1024, focus?: string) {
       },
     ],
   };
-  const actions = { close: vi.fn(), flip: vi.fn() };
+  const actions = {
+    close: vi.fn(),
+    flip: vi.fn(),
+    lay: {
+      start: vi.fn(),
+      cancel: vi.fn(),
+      save: vi.fn(),
+      undo: vi.fn(),
+      standard: vi.fn(),
+      add: vi.fn(),
+      remove: vi.fn(),
+    },
+  };
   const view = createComponentControlWindow(() => state, actions, { focus });
   const f = kitFixture(width, 768);
   const text = vi.spyOn(f.ui, "text");
@@ -134,4 +147,39 @@ test("on a phone the machine covers the list until the player returns", () => {
   f.paint();
   expect(f.has("control-switch-pump")).toBe(false);
   expect(f.view.close!()).toBe(false);
+});
+test("a line is drawn from machine over corners to machine, or taken up", () => {
+  const f = setup();
+  f.state.runs = f.state.runs.map((run) => ({ ...run, cut: false }));
+  f.state.laying = {
+    active: false,
+    changed: false,
+    canUndo: false,
+    note: { text: "", bad: false },
+  };
+  f.click("control-tab-Lines");
+  f.click("control-lay");
+  expect(f.actions.lay.start).toHaveBeenCalled();
+  f.state.laying = { ...f.state.laying, active: true, changed: true };
+  f.paint();
+  const middle = (id: string) => {
+    const { x, y, w, h } = f.find(id).rect;
+    return [x + w / 2, y + h / 2] as const;
+  };
+  const [ax, ay] = middle("control-node-reactor"),
+    [bx, by] = middle("control-node-pump");
+  f.click("control-node-reactor");
+  f.clickAt((ax + bx) / 2, ay + 90);
+  f.click("control-node-pump");
+  expect(f.actions.lay.add).toHaveBeenCalledWith({
+    channel: "power",
+    from: "reactor",
+    to: "pump",
+    corners: [[expect.any(Number), expect.any(Number)]],
+  });
+  f.clickAt((ax + bx) / 2, (ay + by) / 2);
+  f.click("control-lay-remove");
+  expect(f.actions.lay.remove).toHaveBeenCalledWith("r");
+  f.click("control-lay-save");
+  expect(f.actions.lay.save).toHaveBeenCalled();
 });

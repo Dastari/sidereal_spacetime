@@ -32,6 +32,7 @@ import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { persistedMountSlotsOf } from "./ship-mounts";
 import { recordLifecycleEvent } from "./lifecycle";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
+import { lineEndsMeet } from "@sidereal/sim/service-laying";
 import {
   isVoxelBreached,
   metresToVoxel,
@@ -693,6 +694,37 @@ export function commitShipServiceGraph(
         "Cannot modify or remove a severed service conduit before repairing it",
       );
     }
+  }
+
+  // A new or changed line lies where it says: a hit there must be able to cut it.
+  const placeOf = (nodeId: string) => {
+    const end = validationCtx.endpointsByNodeId?.get(nodeId),
+      riser =
+        !end &&
+        normalized.feedthroughs.find(
+          (f) =>
+            nodeId === `feedthrough:${f.feedthroughId}` ||
+            nodeId.startsWith(`feedthrough:${f.feedthroughId}@`),
+        );
+    const at = end || riser;
+    return at ? ([at.x, at.y] as RouteWaypoint2D) : undefined;
+  };
+  for (const inc of normalized.routes) {
+    const prev = existingRouteById.get(inc.routeId);
+    if (
+      prev?.waypointsJson === JSON.stringify(inc.waypoints) &&
+      prev.fromNodeId === inc.fromNodeId &&
+      prev.toNodeId === inc.toNodeId
+    )
+      continue;
+    if (
+      !lineEndsMeet(
+        inc.waypoints,
+        placeOf(inc.fromNodeId),
+        placeOf(inc.toNodeId),
+      )
+    )
+      fail("Service conduit does not reach the machines it joins");
   }
 
   // Reject any new or modified conduit passing through active breached hull voxels.

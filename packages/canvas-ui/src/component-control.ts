@@ -7,9 +7,11 @@
 import type {
   ControlChannel,
   ControlLine,
+  ControlLineChannel,
   ControlReading,
   ControlTone,
 } from "@sidereal/sim/component-control";
+import { linePath, snapCorner } from "@sidereal/sim/service-laying";
 import { drawMeter } from "./kit/charts/meters";
 import {
   choiceRowHeight,
@@ -92,8 +94,47 @@ export interface ComponentControlState {
   /** Trouble first. */
   entries: readonly ControlEntry[];
   /** Outlines per deck, lowest first. */
-  decks: readonly { id: string; name: string; areas: readonly MapArea[] }[];
+  decks: readonly {
+    id: string;
+    name: string;
+    areas: readonly MapArea[];
+    /** Walls over the floor, to find one's way below it. */
+    walls?: readonly (readonly MapPoint[])[];
+  }[];
   runs: readonly ControlRun[];
+  /** Ends of the pipes between decks. */
+  risers?: readonly {
+    id: string;
+    name: string;
+    at: MapPoint;
+    deck: string;
+    channel: ControlLineChannel;
+  }[];
+  /** Pipes and cables may be laid here (#188). */
+  laying?: {
+    /** A changed plan is on the table. The ship runs on the old one. */
+    active: boolean;
+    changed: boolean;
+    canUndo: boolean;
+    /** What the plan would do to the machines. */
+    note: { text: string; bad: boolean };
+    refusal?: string;
+  };
+}
+export interface LayingActions {
+  start: () => void;
+  cancel: () => void;
+  save: () => void;
+  undo: () => void;
+  /** Back to the lines that the ship was built with. */
+  standard: () => void;
+  add: (line: {
+    channel: ControlChannel;
+    from: string;
+    to: string;
+    corners: readonly MapPoint[];
+  }) => void;
+  remove: (runId: string) => void;
 }
 type Page = "Overview" | "Machines" | "Lines";
 const PAGES: readonly Page[] = ["Overview", "Machines", "Lines"];
@@ -122,9 +163,36 @@ const carries = (line: ControlLine, channel: ControlChannel) =>
   line.channel === channel ||
   (line.channel === "fluid" && (channel === "fuel" || channel === "coolant"));
 
+/** The run under a press, within half a metre. */
+function nearestRun(runs: readonly ControlRun[], [x, y]: MapPoint) {
+  let best: ControlRun | undefined,
+    least = 0.5;
+  for (const run of runs)
+    for (let i = 1; i < run.points.length; i++) {
+      const [ax, ay] = run.points[i - 1]!,
+        [bx, by] = run.points[i]!,
+        dx = bx - ax,
+        dy = by - ay,
+        t = Math.max(
+          0,
+          Math.min(
+            1,
+            ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1),
+          ),
+        ),
+        gap = Math.hypot(ax + dx * t - x, ay + dy * t - y);
+      if (gap < least) [best, least] = [run, gap];
+    }
+  return best;
+}
+
 export function createComponentControlWindow(
   read: () => ComponentControlState,
-  actions: { close: () => void; flip: (id: string, on: boolean) => void },
+  actions: {
+    close: () => void;
+    flip: (id: string, on: boolean) => void;
+    lay?: LayingActions;
+  },
   options?: {
     frame?: () => Rect;
     /** Opens at this machine. */
@@ -138,6 +206,11 @@ export function createComponentControlWindow(
     beside = true,
     channel: ControlChannel = "power",
     deck = "",
+    /** The line that is being drawn: where it starts and its corners so far. */
+    start = "",
+    corners: MapPoint[] = [],
+    /** The laid line that was pressed. */
+    chosen = "",
     entries: readonly ControlEntry[] = [];
   let parts: ReturnType<typeof build> | undefined;
   const build = (ui: CanvasUI) => ({
@@ -159,6 +232,10 @@ export function createComponentControlWindow(
   const kit = (ui: CanvasUI) =>
     parts?.ui === ui ? parts : (parts = build(ui));
 
+  const drop = () => {
+    start = chosen = "";
+    corners = [];
+  };
   function show(ui: CanvasUI, id: string, where: Page = page) {
     const { list, details } = kit(ui);
     selected = id;
@@ -482,6 +559,7 @@ export function createComponentControlWindow(
         value: channel,
         change: (next) => {
           channel = next;
+          drop();
         },
       },
     );
@@ -500,14 +578,16 @@ export function createComponentControlWindow(
           value: here.id,
           change: (next) => {
             deck = next;
+            drop();
             map.fit();
           },
         },
       );
       y += 42;
     }
-    const current = entries.find((e) => e.id === selected),
-      foot = current ? 54 : 0;
+    const laying = state.laying?.active ? state.laying : undefined,
+      current = laying ? undefined : entries.find((e) => e.id === selected),
+      foot = laying ? 84 : current || (state.laying && actions.lay) ? 54 : 0;
     const shown = state.runs.filter(
       (l) => carries(l, channel) && (l.deck ?? here.id) === here.id,
     );
@@ -516,8 +596,24 @@ export function createComponentControlWindow(
       (e) =>
         e.at &&
         (e.deck ?? here.id) === here.id &&
-        (ends.has(e.id) || e.id === selected),
+        (laying
+          ? e.channels.includes(channel)
+          : ends.has(e.id) || e.id === selected),
     );
+    const risers = (state.risers ?? []).filter(
+      (d) =>
+        d.deck === here.id &&
+        carries({ id: "", from: "", to: "", cut: false, ...d }, channel),
+    );
+    const nameOf = (id: string) =>
+      nameText(
+        entries.find((e) => e.id === id)?.name ??
+          risers.find((d) => d.id === id)?.name ??
+          "a junction",
+      );
+    const from =
+      marks.find((e) => e.id === start)?.at ??
+      risers.find((d) => d.id === start)?.at;
     const loops = here.areas.flatMap(({ loops }) => loops.flat()),
       all = [...loops, ...marks.map((m) => m.at!)];
     const range = (i: 0 | 1): [number, number] => {
@@ -536,36 +632,94 @@ export function createComponentControlWindow(
         grid: 1,
         areas: here.areas,
         spread: true,
-        lines: shown.map((run): MapLine => {
-          const mine = run.from === selected || run.to === selected;
-          return {
-            id: run.id,
-            points: run.points,
-            color: run.cut
-              ? palette.red
-              : (CHANNEL_COLORS[run.channel] ?? palette.text),
-            dash: run.cut ? [6, 5] : undefined,
-            width: mine ? 3 : 2,
-            dim: !!current && !mine,
-          };
-        }),
-        marks: marks.map((entry) => ({
-          id: entry.id,
-          at: entry.at!,
-          label: `${nameText(entry.name)}. ${entry.missing[0] ?? entry.state}`,
-          icon: ICONS[entry.group],
-          color:
-            entry.tone === "danger"
-              ? palette.red
-              : entry.tone === "warning"
-                ? palette.gold
-                : entry.tone === "off"
-                  ? alpha(palette.muted, 0.9)
-                  : CHANNEL_COLORS[channel],
-          press: true,
-        })),
+        lines: [
+          ...(here.walls ?? []).map((points, i): MapLine => ({
+            id: `wall-${i}`,
+            points,
+            color: alpha(palette.muted, 0.5),
+            width: 2,
+            look: "under",
+          })),
+          ...(laying && from && corners.length
+            ? [
+                {
+                  id: "laying",
+                  points: linePath([
+                    [from[0], from[1]],
+                    ...corners.map((p): [number, number] => [p[0], p[1]]),
+                  ]),
+                  color: palette.text,
+                  width: 3,
+                  dash: [6, 4],
+                  look: "way" as const,
+                },
+              ]
+            : []),
+          ...shown.map((run): MapLine => {
+            const mine = laying
+              ? run.id === chosen
+              : run.from === selected || run.to === selected;
+            return {
+              id: run.id,
+              points: run.points,
+              color: run.cut
+                ? palette.red
+                : (CHANNEL_COLORS[run.channel] ?? palette.text),
+              dash: run.cut ? [6, 5] : undefined,
+              width: mine ? 3 : 2,
+              dim: laying ? !!chosen && !mine : !!current && !mine,
+            };
+          }),
+        ],
+        marks: [
+          ...risers.map((d) => ({
+            id: d.id,
+            at: d.at,
+            label: d.name,
+            icon: "ladder" as const,
+            color: CHANNEL_COLORS[channel],
+            press: !!laying,
+          })),
+          ...marks.map((entry) => ({
+            id: entry.id,
+            at: entry.at!,
+            label: `${nameText(entry.name)}. ${entry.missing[0] ?? entry.state}`,
+            icon: ICONS[entry.group],
+            color:
+              entry.tone === "danger"
+                ? palette.red
+                : entry.tone === "warning"
+                  ? palette.gold
+                  : entry.tone === "off"
+                    ? alpha(palette.muted, 0.9)
+                    : CHANNEL_COLORS[channel],
+            press: true,
+          })),
+        ],
       },
-      { selected, onSelect: (id) => show(ui, id) },
+      {
+        selected: laying ? start : selected,
+        onSelect: (id) => {
+          if (!laying) return show(ui, id);
+          chosen = "";
+          if (!start) start = id;
+          else {
+            if (id !== start)
+              actions.lay!.add({ channel, from: start, to: id, corners });
+            drop();
+          }
+        },
+        onPlace: laying
+          ? (at) => {
+              if (start) {
+                corners = [...corners, snapCorner([at[0], at[1]])];
+                return;
+              }
+              const near = nearestRun(shown, at);
+              chosen = near && near.id !== chosen ? near.id : "";
+            }
+          : undefined,
+      },
     );
     if (!shown.length)
       drawText(
@@ -575,8 +729,97 @@ export function createComponentControlWindow(
         box.y + 12,
         { size: 14, color: palette.muted, width: box.w - 28 },
       );
+    if (laying) {
+      const bar = { x: r.x, y: r.y + r.h - 78, w: r.w, h: 78 },
+        run = shown.find((l) => l.id === chosen);
+      const hint = run
+        ? `Line from ${nameOf(run.from)} to ${nameOf(run.to)}` +
+          (run.cut ? ". It is cut: repair it first" : "")
+        : start
+          ? `From ${nameOf(start)}: press the floor for corners, then the machine where the line ends`
+          : "Press the machine where a line starts, or a line to take it up";
+      drawText(ui, hint, bar.x, bar.y, { size: 14, width: bar.w });
+      drawText(ui, laying.refusal ?? laying.note.text, bar.x, bar.y + 19, {
+        size: 13,
+        width: bar.w,
+        color: laying.refusal || laying.note.bad ? palette.gold : palette.muted,
+      });
+      const busy = !!state.pending;
+      const buttons = [
+        run && !run.cut
+          ? {
+              id: "remove",
+              label: "Take it up",
+              run: () => {
+                actions.lay!.remove(run.id);
+                drop();
+              },
+            }
+          : start
+            ? { id: "drop", label: "Start again", run: drop }
+            : {
+                id: "undo",
+                label: "Undo",
+                disabled: !laying.canUndo,
+                run: actions.lay!.undo,
+              },
+        { id: "standard", label: "Standard lines", run: actions.lay!.standard },
+        {
+          id: "cancel",
+          label: "Leave",
+          run: () => {
+            drop();
+            actions.lay!.cancel();
+          },
+        },
+        {
+          id: "save",
+          label: busy ? "Laying…" : "Lay them",
+          disabled: !laying.changed,
+          run: () => {
+            drop();
+            actions.lay!.save();
+          },
+        },
+      ];
+      const w = Math.min(170, (bar.w - 24) / buttons.length);
+      buttons.forEach(({ id, label, run, ...rest }, i) =>
+        drawButton(
+          ui,
+          "control-lay-" + id,
+          label,
+          { x: bar.x + i * (w + 8), y: bar.y + 40, w, h: 36 },
+          run,
+          {
+            variant: id === "save" ? "primary" : "secondary",
+            disabled: busy || ("disabled" in rest && !!rest.disabled),
+            fontSize: 14,
+          },
+        ),
+      );
+      return;
+    }
+    if (state.laying && actions.lay) {
+      const w = 150;
+      drawButton(
+        ui,
+        "control-lay",
+        "Lay lines",
+        { x: r.x + r.w - w, y: r.y + r.h - 42, w, h: 38 },
+        () => {
+          drop();
+          actions.lay!.start();
+        },
+        { icon: "wrench", fontSize: 14 },
+      );
+    }
     if (current) {
-      const at = { x: r.x, y: r.y + r.h - 46, w: r.w, h: 46 };
+      const at = {
+        x: r.x,
+        y: r.y + r.h - 46,
+        w: r.w - (state.laying && actions.lay ? 162 : 0),
+        h: 46,
+      };
       ui.button(
         "control-open-machine",
         "",
@@ -595,6 +838,11 @@ export function createComponentControlWindow(
 
   return {
     close() {
+      // The first step back drops the line in the hand, the next one the plan.
+      if (page === "Lines" && (start || chosen)) {
+        drop();
+        return true;
+      }
       if (page !== "Machines" || beside || !reading) return false;
       reading = false;
       return true;

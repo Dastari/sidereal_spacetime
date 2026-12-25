@@ -167,6 +167,7 @@
     "./station-conveyor": "./src/station-conveyor.ts",
     "./station-hosting": "./src/station-hosting.ts",
     "./component-control": "./src/component-control.ts",
+    "./service-laying": "./src/service-laying.ts",
     "./station-sections": "./src/station-sections.ts",
     "./station-shields": "./src/station-shields.ts",
     "./station-defence": "./src/station-defence.ts",
