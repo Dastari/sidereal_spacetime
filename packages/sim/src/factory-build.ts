@@ -443,15 +443,16 @@ export function createBuildSite(input: {
   /** Why people need this floor. A high belt may pass above it. */
   function walkProblem(box: Box): string | undefined {
     if (people.some(([x, y]) => gapTo(box, x, y) < BODY_M))
-      return "Someone stands there.";
+      return gapTo(box, ...builder) < BODY_M
+        ? "You stand there."
+        : "Someone stands there.";
     return byDoor(box)
       ? "Keep the floor in front of the door free."
       : undefined;
   }
   /** Why nothing may stand on this floor. */
   const floorProblem = (box: Box) =>
-    walkProblem(box) ??
-    (clear(box) ? undefined : "Something stands there already.");
+    walkProblem(box) ?? (clear(box) ? undefined : "There is no free floor.");
   const { bounds } = start;
   const cellKey = ({ x, y }: { x: number; y: number }) => x + "," + y;
   const cells = start.pieces.flatMap(pieceCells);
@@ -477,7 +478,7 @@ export function createBuildSite(input: {
       const id = cellKey(cell);
       if (ownLow.has(id)) continue;
       const box = toShip({ x0: x, y0: y, x1: x + 1, y1: y + 1 });
-      const high = clear(box) ? undefined : "Something stands there already.";
+      const high = clear(box) ? undefined : "There is no free floor.";
       const low = walkProblem(box) ?? high;
       if (!low) continue;
       why.set(id, { low, high });
@@ -844,23 +845,41 @@ export function pieceAt(
   );
 }
 /** The place on the grid of a new crate or machine whose middle is nearest to a
- * point, in metres of the line. */
+ * point, in metres of the line. Near a wall it stays inside the room, if it fits. */
 export function snapFixture(
   kind: "crate" | MachineKind,
   turns: Heading,
   [x, y]: StationPoint,
+  room?: Box,
 ): StationPoint {
   const fits = ([px, py]: StationPoint) =>
     kind === "crate"
       ? Number.isInteger(px) && Number.isInteger(py)
       : !!machinePorts({ id: "", ...machineOf(kind), x: px, y: py, turns });
+  const inside = ([px, py]: StationPoint) => {
+    const spot = { id: "", x: px, y: py, turns };
+    const cells =
+      kind === "crate"
+        ? storeCells(spot)
+        : machineCells({ ...spot, ...machineOf(kind) });
+    return cells.every(
+      (c) =>
+        c.x >= room!.x0 && c.y >= room!.y0 && c.x < room!.x1 && c.y < room!.y1,
+    );
+  };
+  /** Half metres on both sides: past the half of the largest small machine. */
+  const steps = room ? 6 : 2;
   const near = (n: number) =>
-    [-1, -0.5, 0, 0.5, 1].map((d) => Math.round(n * 2) / 2 + d);
+    Array.from(
+      { length: 2 * steps + 1 },
+      (_, i) => Math.round(n * 2) / 2 + (i - steps) / 2,
+    );
   const all = near(x).flatMap((px) =>
     near(y).map((py): StationPoint => [px, py]),
   );
   const away = ([px, py]: StationPoint) => Math.hypot(px - x, py - y);
-  return all.filter(fits).sort((a, b) => away(a) - away(b))[0]!;
+  const spots = all.filter(fits).sort((a, b) => away(a) - away(b));
+  return (room && spots.find(inside)) ?? spots[0]!;
 }
 
 /** What fits into a room as it is now. The window says so before anybody carries

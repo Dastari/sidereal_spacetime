@@ -91,7 +91,8 @@ function depthOf(grid: RockGrid) {
 }
 /**
  * Where the ore lies. Each vein follows the pattern that its mineral shows on every rock, and more of it
- * lies deeper. The core belongs to the last vein: a reason to carve all the way in.
+ * lies deeper. The core is crystal if the rock has any, or else of the last vein: a reason to
+ * carve all the way in.
  */
 export function rockInside(
   seed: number,
@@ -117,7 +118,9 @@ export function rockInside(
             ? (mineral as AsteroidMineral)
             : (["silica", "copper", "iron"] as const)[i % 3],
         }).ore,
-    );
+    ),
+    crystal = minerals.indexOf("crystal"),
+    core = crystal < 0 ? ores.length - 1 : crystal;
   for (let k = 0; k < solid.length; k++) {
     if (!solid[k]) continue;
     const x = (k % n) / n,
@@ -126,7 +129,7 @@ export function rockInside(
       ores.length > 1 &&
       depth[k]! > 0.72 + 0.3 * rockNoise(kind.seed + 77, x * 9, y * 9)
     )
-      vein[k] = ores.length - 1;
+      vein[k] = core;
     else
       for (let i = 0; i < ores.length; i++)
         // The patterns cross; here one, there another lies on top.
@@ -147,7 +150,10 @@ export function rockInside(
   return inside;
 }
 
-/** Whole units of ore in a cell that is about to go. The last cell of a vein always holds the rest. */
+/**
+ * Whole units of ore in a cell that is about to go. The last cell of a vein always holds the rest. Of
+ * something rare, here and there a cell holds one, not only the last ones.
+ */
 export function oreInCell(
   { vein, weight }: RockInside,
   left: Uint8Array,
@@ -158,7 +164,10 @@ export function oreInCell(
   for (let j = 0; j < left.length; j++)
     if (left[j] && vein[j] === vein[k]) sum += weight[j]!;
   return sum > 0
-    ? Math.min(remaining, Math.round((remaining * weight[k]!) / sum))
+    ? Math.min(
+        remaining,
+        Math.floor((remaining * weight[k]!) / sum + rockHash(vein[k]!, k, 0)),
+      )
     : 0;
 }
 /** What part of a vein lies in these cells. */

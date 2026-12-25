@@ -261,6 +261,13 @@ export const namedLine = (
         machineName(m.facility, m.size),
       ]),
     ),
+    // What a player built has no names of its own.
+    ...Object.fromEntries(
+      floor.state.layout.stores.map(({ id }, i, { length }) => [
+        id,
+        length > 1 ? `Crate ${i + 1}` : "Crate",
+      ]),
+    ),
     ...Object.fromEntries(
       (lineDesign(designId)?.crates ?? []).map((c) => [c.store, c.name]),
     ),

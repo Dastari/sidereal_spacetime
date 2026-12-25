@@ -136,11 +136,11 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
 
         // Which parts are short is for the owner and the crew (#337).
         if (power[1].shortJson) untrue.push(`${what}: a guest reads the parts`);
-        const [mine, theirs] = power.map((row) => ({
-          ...row,
-          tick: "",
-          shortJson: "",
-        }));
+        // The networks have the names of parts, which a guest may not see (#493).
+        const [mine, theirs] = [
+          { ...power[0], tick: "", shortJson: "", networksJson: "[]" },
+          { ...power[1], tick: "", shortJson: "" },
+        ];
         if (json(mine) !== json(theirs)) untrue.push(`${what}: power figures`);
         guestPower.push({ ...power[1], figures: json(theirs) });
       }
