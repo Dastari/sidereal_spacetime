@@ -12,6 +12,7 @@ import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { levelStart } from "@sidereal/sim/progression";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
+import { freshProgress } from "./progression";
 import { ownResearch } from "./research";
 import { giveItems } from "./rules/quests";
 import { shipMotionOf } from "./ship-motion";
@@ -58,17 +59,11 @@ const collect = () =>
   mine((ctx) => worldModule.collectResearch(ctx, order(ctx)));
 const level = (n: number) =>
   operator((ctx) => {
-    const experience = BigInt(levelStart(n)),
-      row = ctx.db.characterProgress.characterId.find(me);
-    if (row)
-      ctx.db.characterProgress.characterId.update({ ...row, experience });
-    else
-      ctx.db.characterProgress.insert({
-        ...{ characterId: me, experience, treeRevision: 0n },
-        ...{ lastOperationId: "", day: 0, dayBonus: 0, hourStartMicros: 0n },
-        ...{ hourPaid: 0, gainSequence: 0n, gainDeed: "", gainSkill: "" },
-        ...{ gainAmount: 0, gainMicros: 0n },
-      });
+    ctx.db.characterProgress.characterId.delete(me);
+    ctx.db.characterProgress.insert({
+      ...freshProgress(me),
+      experience: BigInt(levelStart(n)),
+    });
   });
 
 beforeAll(() => {
