@@ -4141,9 +4141,10 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                 ? (story as Dialogue).people.includes(personId)
                 : kind === "quest"
                   ? (story as Quest).giver === personId ||
-                    (story as Quest).steps.some(
-                      (s) => s.kind === "talk" && s.person === personId,
-                    )
+                    ("steps" in story &&
+                      (story as Quest).steps.some(
+                        (s) => s.kind === "talk" && s.person === personId,
+                      ))
                   : kind === "scene" &&
                     (story as Scene).cast.some((a) => a.person === personId),
             shared =

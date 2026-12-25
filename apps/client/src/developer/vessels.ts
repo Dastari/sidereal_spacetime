@@ -1377,7 +1377,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     id: "walk",
     label: "Walk through",
     text: true,
-    icon: iconPainter("person"),
+    icon: iconPainter("user"),
     action: walkThrough,
   };
 

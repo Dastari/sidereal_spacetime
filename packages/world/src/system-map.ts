@@ -287,6 +287,8 @@ export function writeMapFields(
 const MAP_EDITS_MOST = 1000;
 /** The map of a system as it is now, with the live places of its bodies. */
 export const liveSystemMap = (ctx: Rows, id: string) => projection(ctx, id);
+export const systemMapName = (ctx: Rows, id: string): string =>
+  (JSON.parse(liveSystemMap(ctx, id).documentJson) as SystemMapDocument).name;
 export interface MapBodyArchiveHooks {
   onDeleteBody?: (
     body: Record<string, unknown>,

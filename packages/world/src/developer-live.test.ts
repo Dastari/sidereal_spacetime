@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
 import * as worldModule from "./index";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { newSystemMap } from "@sidereal/content/system-map";
 import { stationCameras } from "@sidereal/content/station-cameras";
 import { stationServicesOf } from "@sidereal/content/station-services";
 import { parseStationPlanBlueprint } from "@sidereal/sim/station-draft";
@@ -261,20 +262,27 @@ describe("ships", () => {
     const admission = (who: Who) =>
         db().worldAdmission.characterId.find(who.characterId),
       home = db().worldSystem.id.find(systemId),
-      far = { ...home, id: "test-far", name: "Far Test" },
+      far = { ...home, id: "test-far" },
       go = { do: "move", kind: "ship", id: player.shipId } as const,
       to = { ...at(500, 40, 1), systemId: far.id },
       before = shipMotionOf<any>(db(), player.shipId);
     expect(refused({ ...go, to })).toBe("There is no such star system");
     db().worldSystem.insert(far);
+    db().systemMapDefinition.insert({
+      ...{ id: far.id, revision: 1n },
+      documentJson: JSON.stringify({
+        ...newSystemMap(far.id, []),
+        name: "Far Test",
+      }),
+    });
     const moved = does({ ...go, to });
-    expect(moved.lines[0]).toMatch(/ goes to the star system Far Test$/);
+    expect(moved.lines[0]).toMatch(/ goes to another star system: Far Test$/);
     expect(moved.warnings).toHaveLength(1);
     expect(shipMotionOf<any>(db(), player.shipId)).toMatchObject(to);
     expect(admission(player).systemId).toBe(far.id);
     expect(admission(admin).systemId).toBe(systemId);
     undo(moved.operationId);
-    const { x, y } = before;
+    const { x, y } = before!;
     expect(shipMotionOf<any>(db(), player.shipId)).toMatchObject({
       ...{ systemId, x, y },
     });

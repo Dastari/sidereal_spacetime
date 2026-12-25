@@ -2906,11 +2906,13 @@ export function createGameUI(
         const over = (payload ?? helm.weapons).y - 6;
         drawHelmAbilities(
           ui,
-          status.y + status.h > over - 48 &&
-            status.x + status.w + 8 > helm.weapons.x
-            ? status.x + status.w + 8
-            : helm.weapons.x,
-          over,
+          thumbs
+            ? thumbs.skills.x
+            : status.y + status.h > over - 48 &&
+                status.x + status.w + 8 > helm.weapons.x
+              ? status.x + status.w + 8
+              : helm.weapons.x,
+          thumbs ? thumbs.skills.y + thumbs.skills.h : over,
           abilities(),
           atHelm() ? actions.useAbility : undefined,
         );

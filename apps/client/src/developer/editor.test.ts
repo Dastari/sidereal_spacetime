@@ -15,7 +15,11 @@ import {
   turned,
   type Carried,
 } from "./carry";
-import { createDeveloperEditor, type DeveloperEditorHost } from "./editor";
+import {
+  createDeveloperEditor,
+  type DeveloperEditCalls,
+  type DeveloperEditorHost,
+} from "./editor";
 
 const close = (a: { x: number; y: number }, b: { x: number; y: number }) => {
   expect(a.x).toBeCloseTo(b.x, 6);
@@ -124,7 +128,7 @@ function bench(plan: { warnings?: string[]; blocked?: string } = {}) {
     review: Dialog;
   };
   const host: DeveloperEditorHost = {
-    ask: async <T>(q: (c: typeof calls) => Promise<string>) =>
+    ask: async <T>(q: (c: DeveloperEditCalls) => Promise<string>) =>
       JSON.parse(await q(calls)) as T,
     systemId: () => "sys",
     systems: () => [
@@ -187,7 +191,7 @@ describe("changing the world", () => {
     const tool = editor.tools(ship).find(({ id }) => id === "move-system");
     (tool as { action(): void }).action();
     const others = vi.mocked(host.choose).mock.calls[0]![1];
-    expect(others.map(({ label }) => label)).toEqual(["Two"]);
+    expect(others.map(({ label }) => label)).toEqual(["TWO"]);
     others[0]!.run();
     expect(host.openSystem).toHaveBeenCalledWith("far");
     editor.point({ x: 100, y: 0 }, true);

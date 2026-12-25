@@ -73,6 +73,7 @@ import {
   type SchemaTables,
 } from "./developer-rows";
 import { goLive, mapBefore } from "./developer-draft-system";
+import { systemMapName } from "./system-map";
 import { openShop, setStock, type ShopEffect } from "./developer-shops";
 import { VESSEL_BLUEPRINT_PREFIX } from "./developer-draft-vessel";
 import { takeLeftCharactersAlong } from "./developer-safety";
@@ -418,12 +419,12 @@ function moveShip(
     name = shipName(db, id),
     captain = captainOf(db, id);
   requireLoose(db, id);
-  const system =
-    db.worldSystem.id.find(to.systemId) ?? fail("There is no such star system");
+  if (!db.worldSystem.id.find(to.systemId))
+    fail("There is no such star system");
   const leaves = to.systemId !== from.systemId;
   if (leaves) requireSystemChange(db, id, to.systemId);
   const words = leaves
-    ? `goes to the star system ${system.name}`
+    ? `goes to another star system: ${systemMapName(ctx, to.systemId)}`
     : moveWords(from, to);
   if (!words) fail(`${name} is already there`);
   w.lines.push(`${name} ${words}`);

@@ -1,5 +1,8 @@
 import { expect, test } from "vitest";
-import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import {
+  KEYSTONE_PLAN,
+  type StationPoint,
+} from "@sidereal/content/station-plan";
 import { STATION_POSTS } from "@sidereal/content/station-posts";
 import { searchRoundWays } from "./station-round-ways";
 import { stationStructure } from "./station-structure";
@@ -111,8 +114,8 @@ test("rejects standing outside rooms, unknown seats, shared seats, and broken ma
 test("a person gets a round and eyes, which undo takes away; who is needed for a story has to stay", () => {
   const guard = initial.posts.find((p) => p.id === "arrivals-gate")!,
     stops = [
-      { at: [136.2, 104] as const, faceDeg: 0, minutes: 1 },
-      { at: [134, 114] as const, faceDeg: 90, minutes: 1 },
+      { at: [136.2, 104] as StationPoint, faceDeg: 0, minutes: 1 },
+      { at: [134, 114] as StationPoint, faceDeg: 90, minutes: 1 },
     ],
     found = searchRoundWays(keystone, 2, stops);
   if (!("ways" in found)) throw Error("not found");

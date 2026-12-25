@@ -308,6 +308,7 @@ it("gives a guard a round by clicks on the floor, and searches the ways", async 
   b.room.stop();
   view = await b.settle();
   expect(view.placing).toBeUndefined();
+  console.log(JSON.stringify([b.ui.said, guard()]));
   expect(guard().round!.stops).toHaveLength(3);
   expect(guard().round!.ways).toHaveLength(4);
   expect(view.floor!.round!.stops.map(({ label }) => label)).toEqual([

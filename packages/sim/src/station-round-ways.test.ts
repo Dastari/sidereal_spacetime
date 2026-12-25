@@ -1,4 +1,7 @@
-import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import {
+  KEYSTONE_PLAN,
+  type StationPoint,
+} from "@sidereal/content/station-plan";
 import { VISITOR_ROUNDS } from "@sidereal/content/station-rounds";
 import { expect, it } from "vitest";
 import { roundBlocked, searchRoundWays } from "./station-round-ways";
@@ -29,8 +32,8 @@ it("finds a way round the furniture to every stop, no longer than the ones that 
 
 it("goes round without a door, and says which stop cannot be reached", () => {
   const stops = [
-    { at: [136.2, 104] as const, faceDeg: 0, minutes: 1 },
-    { at: [134, 114] as const, faceDeg: 90, minutes: 1 },
+    { at: [136.2, 104] as StationPoint, faceDeg: 0, minutes: 1 },
+    { at: [134, 114] as StationPoint, faceDeg: 90, minutes: 1 },
   ];
   const found = searchRoundWays(station, 2, stops);
   if (!("ways" in found)) throw Error("not found");

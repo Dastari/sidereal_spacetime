@@ -197,7 +197,7 @@ it.each([
       bar = (situation === "helm" ? helmBarRect : actionBarRect)(w, h),
       hud = touchHudRects(bar, 64, w, now, settings),
       { stick, buttons } = touchLayout(hud.area, now, settings);
-    for (const r of [hud.status, hud.interaction, hud.weapon]) {
+    for (const r of [hud.status, hud.interaction, hud.weapon, hud.skills]) {
       expect(r.x).toBeGreaterThanOrEqual(0);
       expect(r.x + r.w).toBeLessThanOrEqual(w);
       for (const b of [stick, ...buttons]) {
@@ -207,6 +207,13 @@ it.each([
       }
     }
     expect(hud.weapon.y + hud.weapon.h).toBeLessThanOrEqual(hud.interaction.y);
+    for (const r of [hud.status, hud.interaction, hud.weapon])
+      expect(
+        hud.skills.x + hud.skills.w <= r.x ||
+          r.x + r.w <= hud.skills.x ||
+          hud.skills.y + hud.skills.h <= r.y ||
+          r.y + r.h <= hud.skills.y,
+      ).toBe(true);
   }
 });
 

@@ -148,17 +148,33 @@ export function touchHudRects(
     ? { x: (left + right - 184) / 2, y: status.y - 47, w: 184, h: 39 }
     : { x: width - 200, y: Math.max(top + 6, crown - 49), w: 184, h: 39 };
   const weaponW = Math.min(300, between ? right - left : width - 24);
+  const airlock = { ...interaction, y: interaction.y - 47, h: 43 };
+  const weapon = {
+    x: between ? (left + right - weaponW) / 2 : (width - weaponW) / 2,
+    y: between ? interaction.y - 72 : top + 6,
+    w: weaponW,
+    h: 64,
+  };
+  // Two skill buttons of the helm: beside the prompt, between upright thumbs,
+  // or over the prompts.
+  const gap = right - left,
+    skills = { w: 102, h: 48 };
   return {
     area,
     status,
     interaction,
-    airlock: { ...interaction, y: interaction.y - 47, h: 43 },
-    weapon: {
-      x: between ? (left + right - weaponW) / 2 : (width - weaponW) / 2,
-      y: between ? interaction.y - 72 : top + 6,
-      w: weaponW,
-      h: 64,
-    },
+    airlock,
+    weapon,
+    skills:
+      gap >= interaction.w + 2 * (skills.w + 8)
+        ? { ...skills, x: left, y: status.y - 54 }
+        : !between && gap >= skills.w
+          ? { ...skills, x: (left + right - skills.w) / 2, y: status.y - 54 }
+          : {
+              ...skills,
+              x: interaction.x + interaction.w - skills.w,
+              y: (between ? weapon : airlock).y - 54,
+            },
   };
 }
 
