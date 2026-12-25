@@ -1,6 +1,7 @@
 import { canvasFont, loadCanvasFonts, type CanvasTypeface } from "./typography";
 import type { Layer } from "@babylonjs/core/Layers/layer";
 import { contains, type Rect } from "./layout";
+import { measureInk, unite } from "./ink";
 import { createPadInput, padKey, type PadCommand } from "./gamepad";
 import { gameCursors } from "./cursors";
 import { choiceIndex, choiceLayout, stepValue } from "./glass-controls";
@@ -293,6 +294,13 @@ export interface CanvasUIPaintMetrics {
   readonly repaints: number;
   readonly skippedUnchanged: number;
   readonly textureUploads: number;
+  /** Paints of the marks under the panels, which are not counted above. */
+  readonly markPaints?: number;
+  /** Bytes of canvas sent to the graphics card, for panels and marks. */
+  readonly uploadedBytes?: number;
+  /** Time spent on the interface since the start, also for looking whether
+   * anything changed. */
+  readonly paintMs?: number;
 }
 const MAX_VISUAL_STATE_DEPTH = 32;
 const MAX_MEASURE_CACHE_ENTRIES = 1024;
@@ -481,20 +489,41 @@ export function isEditableTarget(target: EventTarget | null) {
 interface SurfaceTexture {
   getContext: () => unknown;
   scaleTo: (width: number, height: number) => void;
-  update: (invertY?: boolean) => void;
+  /** Send the canvas to the graphics card, or only `part` of it, in pixels. */
+  send: (part?: Rect) => void;
   dispose: () => void;
   hasAlpha: boolean;
+}
+interface SurfaceLayer {
+  texture: SurfaceTexture;
+  layer: Layer;
 }
 /** Where an interface is painted instead of straight on its canvas; see
  * `sceneSurface`. */
 export type CanvasSurface = (
   paint: () => void,
   dispose: () => void,
-) => { texture: SurfaceTexture; layer: Layer; stop(): void };
+) => SurfaceLayer & {
+  /** A second canvas under the first one, for `CanvasUI.marks`. */
+  marks?: SurfaceLayer;
+  /** Gives the counters of the interface to the capture of a performance report. */
+  measure?(read: () => CanvasUIPaintMetrics): void;
+  stop(): void;
+};
+/** Drawings that follow the world, such as aim lines and markers. They change
+ * with every movement of the pointer or the ship and take no clicks, so they
+ * have a canvas of their own under the panels: the panels are painted again
+ * only when they change themselves. */
+export interface CanvasMarks {
+  /** Changes when the marks must be painted again; empty for no marks. */
+  revision(): string;
+  draw(): void;
+}
 export class CanvasUI {
   readonly texture: SurfaceTexture;
   readonly layer?: Layer;
-  readonly ctx: CanvasRenderingContext2D;
+  /** Where controls draw. While the marks are painted, that is their canvas. */
+  ctx: CanvasRenderingContext2D;
   width = 1;
   height = 1;
   scale = 1;
@@ -1025,10 +1054,34 @@ export class CanvasUI {
   /** A changing world projection paints in the same camera frame. Static chrome
    * still uses invalidation and the ordinary HUD cadence. */
   frameRevision: () => string = () => "";
+  /** Read after `frameRevision`: what `follow` draws now. */
+  followRevision?: () => string;
+  private lastFollowRevision = "";
+  /** Menus or cards lay over the picture in the last paint. */
+  private covered = false;
+  private followInk?: ReturnType<typeof measureInk>;
+  /** Where `follow` drew in this paint, in pixels. */
+  private followArea?: Rect;
+  /** Read after `frameRevision`, so both can use the same readings. */
+  marks?: CanvasMarks;
+  private marksInk?: ReturnType<typeof measureInk>;
+  private marksRevision = "";
+  private marksDirty = false;
+  private marksArea?: Rect;
+  private marksSize = "";
+  private marksAt = 0;
+  private marksPanels: Rect[] = [];
+  private markPaintCount = 0;
+  private uploadedBytes = 0;
+  private paintMs = 0;
+  private visible = true;
+  /** The only part to paint again, in canvas units. */
+  private part?: Rect;
   private lastFrameRevision = "";
   private revision = "";
   private backingWidth = 1;
   private backingHeight = 1;
+  private pixelRatio = 1;
   private disposed = false;
   private readonly surface?: ReturnType<CanvasSurface>;
   private rasterFrame = 0;
@@ -1060,6 +1113,7 @@ export class CanvasUI {
         () => this.paint(),
         () => this.dispose(),
       );
+      this.surface.measure?.(() => this.paintMetrics());
       this.texture = this.surface.texture;
       this.layer = this.surface.layer;
     } else {
@@ -1073,7 +1127,7 @@ export class CanvasUI {
           canvas.width = width;
           canvas.height = height;
         },
-        update: () => {},
+        send: () => {},
         dispose: () => {},
       };
       const paint = () => {
@@ -1116,6 +1170,48 @@ export class CanvasUI {
   invalidate() {
     this.dirty = true;
   }
+  /** Only the controls inside `part` changed, and none of them moved or grew:
+   * the rest of the picture stays as it is. */
+  invalidatePart(part: Rect) {
+    this.part = unite(this.part, part);
+  }
+  /** Draws something that takes clicks and moves with the world, such as a
+   * tooltip on an object. While only that moves, only its area is sent. */
+  follow(draw: () => void) {
+    if (!this.surface?.marks) return draw();
+    const ink = (this.followInk ??= measureInk(this.ctx));
+    ink.watch(true);
+    try {
+      draw();
+    } finally {
+      ink.watch(false);
+      this.followArea = unite(
+        this.followArea,
+        ink.take(this.backingWidth, this.backingHeight),
+      );
+    }
+  }
+  /** What follows the world moved other controls as well. */
+  followWhole() {
+    this.followArea = {
+      x: 0,
+      y: 0,
+      w: this.backingWidth,
+      h: this.backingHeight,
+    };
+  }
+  /** The marks changed without a new revision, such as a pulse of light. */
+  invalidateMarks() {
+    if (this.surface?.marks) this.marksDirty = true;
+    else this.dirty = true;
+  }
+  setVisible(visible: boolean) {
+    this.visible = visible;
+    if (this.layer) this.layer.isEnabled = visible;
+    const { marks } = this.surface ?? {};
+    if (marks) marks.layer.isEnabled = visible && !!this.marksArea;
+    this.invalidate();
+  }
   /** Record an update skipped because visible state did not change. */
   recordSkippedUnchanged() {
     this.skippedUnchangedCount = (this.skippedUnchangedCount ?? 0) + 1;
@@ -1126,6 +1222,9 @@ export class CanvasUI {
       repaints: this.repaintCount ?? 0,
       skippedUnchanged: this.skippedUnchangedCount ?? 0,
       textureUploads: this.textureUploadCount ?? 0,
+      markPaints: this.markPaintCount ?? 0,
+      uploadedBytes: this.uploadedBytes ?? 0,
+      paintMs: this.paintMs ?? 0,
     };
   }
   blocked(allowModalWalking = false) {
@@ -1147,7 +1246,10 @@ export class CanvasUI {
       !!this.topOverlay() ||
       (this.modal && !this.allowScenePointer) ||
       !!this.active ||
-      this.panels.some((r) => contains(r, this.pointer.x, this.pointer.y))
+      this.panels.some((r) => contains(r, this.pointer.x, this.pointer.y)) ||
+      !!this.marksPanels?.some((r) =>
+        contains(r, this.pointer.x, this.pointer.y),
+      )
     );
   }
   private point(e: PointerEvent | WheelEvent) {
@@ -1887,6 +1989,67 @@ export class CanvasUI {
   };
   paint() {
     if (this.disposed) return;
+    const began = performance.now();
+    this.paintPanels();
+    if (this.marks && this.surface?.marks)
+      this.paintMarks(this.marks, this.surface.marks);
+    this.paintMs = (this.paintMs ?? 0) + performance.now() - began;
+  }
+  private paintMarks(marks: CanvasMarks, { texture, layer }: SurfaceLayer) {
+    const revision = marks.revision();
+    const size = `${this.backingWidth}:${this.backingHeight}:${this.scale}`;
+    const now = performance.now();
+    if (
+      revision === this.marksRevision &&
+      (!revision ||
+        (size === this.marksSize &&
+          !(this.marksDirty && now - this.marksAt >= 33)))
+    )
+      return;
+    this.marksRevision = revision;
+    this.marksDirty = false;
+    this.marksAt = now;
+    if (!revision) {
+      this.marksPanels = [];
+      if (!this.marksArea) return;
+    }
+    const c = texture.getContext() as CanvasRenderingContext2D;
+    this.marksInk ??= measureInk(c);
+    if (size !== this.marksSize) {
+      this.marksSize = size;
+      texture.scaleTo(this.backingWidth, this.backingHeight);
+      this.marksArea = undefined;
+    }
+    const before = this.marksArea;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    if (before) c.clearRect(before.x, before.y, before.w, before.h);
+    const zoom = this.pixelRatio * this.scale;
+    c.setTransform(zoom, 0, 0, zoom, 0, 0);
+    if (revision) {
+      const { ctx, panels } = this;
+      this.ctx = c;
+      this.panels = [];
+      try {
+        marks.draw();
+      } finally {
+        this.marksPanels = this.panels;
+        this.ctx = ctx;
+        this.panels = panels;
+      }
+    }
+    this.marksArea = this.marksInk.take(this.backingWidth, this.backingHeight);
+    layer.isEnabled = this.visible && !!this.marksArea;
+    this.markPaintCount++;
+    const part = unite(before, this.marksArea);
+    if (part) this.send(texture, part);
+  }
+  private send(texture: SurfaceTexture, part?: Rect) {
+    texture.send(part);
+    this.uploadedBytes =
+      (this.uploadedBytes ?? 0) +
+      4 * (part ? part.w * part.h : this.backingWidth * this.backingHeight);
+  }
+  private paintPanels() {
     if (
       !this.scopedInput ||
       document.activeElement === this.canvas ||
@@ -1894,12 +2057,18 @@ export class CanvasUI {
     )
       this.controller?.poll();
     if (this.wakeAt && performance.now() >= this.wakeAt) this.dirty = true;
-    const frameRevision = this.frameRevision();
+    let frameRevision = this.frameRevision();
+    // Without a canvas of their own the marks are a part of this picture.
+    const marks = this.surface?.marks ? undefined : this.marks;
+    if (marks) frameRevision += marks.revision();
     const projectionChanged = frameRevision !== this.lastFrameRevision;
     if (projectionChanged) this.dirty = true;
+    const follow = this.followRevision?.() ?? "";
+    const followed = follow !== (this.lastFollowRevision ?? "");
     const w = Math.max(1, Math.round(this.canvas.clientWidth)),
       h = Math.max(1, Math.round(this.canvas.clientHeight));
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    this.pixelRatio = pixelRatio;
     const rev = `${w}:${h}:${this.scale}:${pixelRatio}`;
     const resized = rev !== this.revision;
     if (resized) {
@@ -1922,19 +2091,34 @@ export class CanvasUI {
     // frame so it tracks the pointer 1:1; everything else keeps the 30 Hz HUD cadence.
     const fluid = this.fluid || !!this.active?.moved;
     if (
-      !this.dirty ||
+      (!this.dirty && !this.part && !followed) ||
       (!resized &&
         !fluid &&
         !projectionChanged &&
+        !followed &&
         performance.now() - this.lastPaint < 33)
     )
       return;
     this.lastPaint = performance.now();
     this.lastFrameRevision = frameRevision;
+    this.lastFollowRevision = follow;
+    const partial = !this.dirty && !fluid;
+    let area = partial ? this.partPixels(pixelRatio) : undefined;
+    const part = followed ? undefined : area;
+    const before = this.followArea;
+    this.followArea = undefined;
+    this.part = undefined;
     this.dirty = false;
     this.width = w / this.scale;
     this.height = h / this.scale;
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (part) {
+      // Everything is drawn, for the controls, but only this part is painted.
+      this.ctx.save();
+      this.ctx.beginPath();
+      this.ctx.rect(part.x, part.y, part.w, part.h);
+      this.ctx.clip();
+    }
     this.ctx.clearRect(0, 0, w * pixelRatio, h * pixelRatio);
     this.ctx.setTransform(
       pixelRatio * this.scale,
@@ -1953,10 +2137,20 @@ export class CanvasUI {
     this.wakeAt = 0;
     this.actionMenu = undefined;
     this.overlayQueue = [];
+    marks?.draw();
     this.draw();
+    const covered =
+      !!(
+        this.overlayQueue.length ||
+        this.overlays.length ||
+        this.leaving.length
+      ) ||
+      !!this.picker ||
+      !!this.dialog;
     this.paintOverlays();
     if (this.picker) this.paintPicker();
     if (this.dialog) this.paintDialog();
+    if (part) this.ctx.restore();
     this.textInput?.sync();
     const focused = this.hits.find((h) => h.id === this.focus);
     let nextAriaLabel = this.defaultLabel;
@@ -1976,8 +2170,26 @@ export class CanvasUI {
       this.canvas.setAttribute("aria-label", nextAriaLabel);
     }
     this.repaintCount = (this.repaintCount ?? 0) + 1;
-    this.texture.update(true);
+    // Menus and cards above the picture may have moved along.
+    const alone = partial && !!this.surface?.marks && !covered && !this.covered;
+    this.covered = covered;
+    if (followed) area = unite(unite(area, before), this.followArea);
+    if (alone && !area) return;
+    this.send(this.texture, alone ? area : part);
     this.textureUploadCount = (this.textureUploadCount ?? 0) + 1;
+  }
+  private partPixels(pixelRatio: number) {
+    if (!this.part) return;
+    const zoom = pixelRatio * this.scale;
+    const { x, y, w, h } = this.part;
+    const left = Math.max(0, Math.floor(x * zoom)),
+      top = Math.max(0, Math.floor(y * zoom));
+    return {
+      x: left,
+      y: top,
+      w: Math.min(this.backingWidth, Math.ceil((x + w) * zoom)) - left,
+      h: Math.min(this.backingHeight, Math.ceil((y + h) * zoom)) - top,
+    };
   }
   closeDialog(reason: "dismiss" | "action" | "invalidated" = "dismiss") {
     if (!this.dialog) return false;
@@ -3192,6 +3404,7 @@ export class CanvasUI {
     window.removeEventListener("pointermove", this.afterMove);
     document.removeEventListener?.("pointerlockchange", this.afterMove);
     this.layer?.dispose();
+    this.surface?.marks?.layer.dispose();
     if (!this.layer) this.texture.dispose();
   }
 }
