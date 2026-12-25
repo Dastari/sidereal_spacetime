@@ -25,7 +25,7 @@ it("ships every cue with its catalogued takes, and every bed at the loop length"
   for (const [cue, count] of Object.entries(takes))
     expect(rows[cue]?.count, cue).toBe(count);
   const beds = Object.keys(rows).filter((k) => !(k in takes));
-  expect(beds.length).toBe(46);
+  expect(beds.length).toBe(48);
   for (const key of beds) {
     expect(rows[key].channels, key).toBe(1);
     expect(rows[key].frames, key).toBe(
@@ -53,6 +53,7 @@ it("repeats the sounds heard most often with at least four takes", () => {
     "click",
     "glass-door-open",
     "glass-door-close",
+    "station-alarm-end",
     "station-door-open",
     "station-door-close",
     "lift-doors-open",
@@ -81,6 +82,8 @@ it("pins both formats by content and stays inside the download budget", () => {
   // the whole distributed bank, not the menu or first scene preload.
   // r004 adds 19 actions with four takes each and five guarded 16 s
   // beds on demand. Keep the same allowance for the older recordings.
-  expect(total.opus).toBeLessThanOrEqual(8_215_000 + 1_107_815);
-  expect(total.mp3).toBeLessThanOrEqual(10_147_000 + 1_317_120);
+  // Two guarded station alarm perspectives and four short releases.
+  // Add only their encoded bytes to the on-demand bank.
+  expect(total.opus).toBeLessThanOrEqual(8_215_000 + 1_107_815 + 161_370);
+  expect(total.mp3).toBeLessThanOrEqual(10_147_000 + 1_317_120 + 305_388);
 }, 30_000);

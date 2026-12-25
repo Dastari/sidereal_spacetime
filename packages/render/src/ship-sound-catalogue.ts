@@ -159,6 +159,7 @@ export const takes = {
   "item-mineral": 4,
   "item-composite": 4,
   "item-crystal": 4,
+  "station-alarm-end": 4,
 } as const;
 export type ShipCue = keyof typeof takes;
 /** Beds repeat this many seconds, starting after the guard. */
@@ -209,6 +210,8 @@ export type ShipLoop =
   | "rollers"
   | "rush"
   | "smelter"
+  | "station-alarm-far"
+  | "station-alarm-near"
   | "suit"
   | "tractor-hold";
 /** File bytes for speculative loading, Opus then MP3. */
@@ -371,6 +374,7 @@ export const cueBytes: Record<ShipCue, readonly [number, number]> = {
   "item-mineral": [20475, 22580],
   "item-composite": [18145, 18980],
   "item-crystal": [20860, 22100],
+  "station-alarm-end": [35063, 45380],
 };
 export const workShipSounds = new Set<string>([
   "builder-clamp",
@@ -396,6 +400,9 @@ export const workShipSounds = new Set<string>([
   "quest-done",
   "quest-step",
   "rock-beam",
+  "station-alarm-end",
+  "station-alarm-far",
+  "station-alarm-near",
   "vein-break",
 ]);
 export const revisedShipSounds = new Set<string>([
