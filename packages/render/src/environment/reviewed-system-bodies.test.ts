@@ -420,3 +420,70 @@ it("hides off-screen bodies outside the camera frustum while keeping them retain
     f.dispose();
   }
 });
+
+it("builds the bodies of the next system behind the walls of a jump and shows them after it", async () => {
+  const f = fixture();
+  try {
+    vi.mocked(createYellowStarRuntime).mockImplementation(
+      async (_scene, options) => f.ready(options.bodyId),
+    );
+    const step = (covered: boolean) =>
+      f.manager.update(
+        [f.body("next")],
+        { x: 0, y: 0 },
+        Vector3.Zero(),
+        undefined,
+        1,
+        true,
+        1,
+        undefined,
+        () => covered,
+      );
+    step(true);
+    await Promise.resolve();
+    step(true);
+    const shown = () =>
+      f.manager.shadowCandidates().map(({ node }) => node.isEnabled());
+    expect(shown()).toEqual([false]);
+    step(false);
+    expect(shown()).toEqual([true]);
+    expect(createYellowStarRuntime).toHaveBeenCalledTimes(1);
+  } finally {
+    f.dispose();
+  }
+});
+
+it("builds the largest body of the next system while the ship is still in this one (#1637)", async () => {
+  const f = fixture();
+  try {
+    vi.mocked(createYellowStarRuntime).mockImplementation(
+      async (_scene, options) => f.ready(options.bodyId),
+    );
+    const here = f.body("here"),
+      there = f.body("there", 5e6),
+      step = (bodies: SpaceBodyState[], x: number, beyond?: SpaceBodyState[]) =>
+        f.manager.update(
+          bodies,
+          { x, y: 0 },
+          Vector3.Zero(),
+          undefined,
+          1,
+          true,
+          1,
+          beyond && { x: 5e6, y: 0, bodies: beyond },
+        );
+    step([here], 0, [there]);
+    await Promise.resolve();
+    step([here], 0, [there]);
+    expect(f.manager.aheadReady).toBe(true);
+    // The ship is there before the list of the bodies is.
+    step([here], 5e6);
+    step([there], 5e6);
+    expect(
+      f.manager.shadowCandidates().map(({ node }) => node.isEnabled()),
+    ).toEqual([true]);
+    expect(createYellowStarRuntime).toHaveBeenCalledTimes(2);
+  } finally {
+    f.dispose();
+  }
+});

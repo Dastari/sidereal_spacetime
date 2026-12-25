@@ -20,6 +20,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { buildWhenQuiet } from "../shader-keeping";
 import { registerExhaustBatch } from "./exhaust-batching";
 import { registerExhaustInstanceSetting } from "./exhaust-settings";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -31,6 +32,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { advanceIonHeat, ionColour } from "./ion-colour";
+import { engineLight } from "../structure/switch";
 import {
   EMBER_DENSITY,
   EMBER_LAMP,
@@ -411,6 +413,22 @@ export const jetsFromLayout = (
 ): ExhaustJet[] =>
   layout.map((n) => ({ ...n, throttle: throttleBySource.get(n.id) ?? 0 }));
 
+/** The mouths of the main engines and the colour of their light, for the simple version
+ * of a ship (`reliefMesh`). */
+export function enginePoints(
+  scene: Scene,
+  doc: Pick<ShipPrefabDocumentV1, "theme">,
+  nozzles: readonly Omit<ExhaustJet, "throttle">[],
+  mapExhaust: (jets: ExhaustJet[]) => ExhaustJet[] = (jets) => jets,
+) {
+  return {
+    jets: mapExhaust(nozzles.map((n) => ({ ...n, throttle: 1 }))).filter(
+      ({ kind }) => kind === "main",
+    ),
+    colour: ionColour(new Color3(), 0, engineLight(scene, doc)),
+  };
+}
+
 type PlumeShell = {
   /** Closed at the nozzle: the light of the throat. */
   core?: boolean;
@@ -662,6 +680,7 @@ export function createShipExhaust(
   };
   templates.hot.parent = root;
   templates.cold.parent = root;
+  const forget = buildWhenQuiet(scene, () => [templates.hot, templates.cold]);
   let useInstances = false;
   let disposed = false;
   const entries = new Map<
@@ -702,6 +721,8 @@ export function createShipExhaust(
       ? new InstancedMesh(name, source)
       : source.clone(name, node);
     mesh.parent = node;
+    // Else the shader is built again for stretched normals, which it does not use.
+    mesh.ignoreNonUniformScaling = true;
     mesh.setEnabled(true);
     mesh.isVisible = true;
     mesh.isPickable = false;
@@ -810,6 +831,7 @@ export function createShipExhaust(
   );
   const ownerDisposed = root.onDisposeObservable.addOnce(() => dispose());
   function dispose() {
+    forget();
     if (disposed) return;
     disposed = true;
     releaseSetting();

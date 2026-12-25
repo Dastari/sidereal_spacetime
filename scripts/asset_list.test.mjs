@@ -51,7 +51,7 @@ test("lists sizes as sent and a hash where an address may change its meaning", a
 test("stands in front of the program, once", async (t) => {
   const folder = await built(t, {
     "index.html":
-      '<html><head><link rel="modulepreload" href="/assets/a-12345678.js"><script type="module" src="/assets/b-12345678.js"></script></head></html>',
+      '<html><head><script data-first>1</script><link rel="modulepreload" href="/assets/a-12345678.js"><script type="module" src="/assets/b-12345678.js"></script></head></html>',
     "assets/sky.webp": "one",
   });
   const first = await writeAssetList(folder);
@@ -61,6 +61,8 @@ test("stands in front of the program, once", async (t) => {
   const page = await readFile(join(folder, "index.html"), "utf8");
   assert.equal(page.match(/asset-list-/g).length, 1);
   assert.ok(page.indexOf(second.name) < page.indexOf("modulepreload"));
+  // A list that hangs must not hold up the first screen.
+  assert.ok(page.indexOf("data-first") < page.indexOf(second.name));
   const code = await readFile(join(folder, "assets", second.name), "utf8");
   assert.ok(code.includes(hash("two")));
   assert.ok(!code.includes("asset-list-"));

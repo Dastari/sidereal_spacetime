@@ -172,6 +172,19 @@ export interface MaterialSourceBreakdown {
   readonly elsewhereAt?: string;
 }
 
+/** A production line as it stands aboard, with what it does at this moment. */
+export interface LineAboard {
+  id: string;
+  designId: string;
+  name: string;
+  x: number;
+  y: number;
+  layoutJson: string;
+  stateJson: string;
+  stockJson: string;
+  savedMicros: string;
+}
+
 /** The answer as the window reads it; whole numbers that may be long are text. */
 export interface ShipsAtCounter {
   stationId: string;
@@ -212,6 +225,8 @@ export interface ShipsAtCounter {
     locks?: ShipLock[];
     /** Crates that stand on its main deck. */
     crates?: CrateAboard[];
+    /** Its production lines, so that the picture shows them. */
+    lines?: LineAboard[];
     /** Why it cannot be changed now, in words for the player. */
     problem: string;
   }[];

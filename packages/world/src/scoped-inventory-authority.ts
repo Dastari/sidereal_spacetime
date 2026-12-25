@@ -90,7 +90,7 @@ import {
 } from "./factory-lines";
 import { besideSeat } from "./seat-reach";
 import { fitLocker } from "./gun-lockers";
-import { OUTSIDE_DECK } from "@sidereal/sim/ship-ammo-store";
+import { gunsOfStation, OUTSIDE_DECK } from "@sidereal/sim/ship-ammo-store";
 import { settleAmmoStore, writeStackMove } from "./ship-ammo-stores";
 import {
   OUTSIDE_POINT,
@@ -229,6 +229,8 @@ function cachedSlotPolicy(
   SLOT_POLICY_CACHE.set(key, parsed);
   return parsed;
 }
+/** The guns of a station are no ship that changes: `station-gun-stores.ts`. */
+const STATION_GUNS_REVISION = 1n;
 /** Storage reader for bounded mass calculations; no dynamic walking approach lookup. */
 export function readCargoBase(
   ctx: ReadContext,
@@ -266,10 +268,12 @@ export function readCargoBase(
   };
   const geometry = (instanceId: string, deckId: string) => {
     if (deckId === OUTSIDE_DECK) {
-      const instance = instanceRow(instanceId);
-      return instance
+      const revision = gunsOfStation(instanceId)
+        ? STATION_GUNS_REVISION
+        : instanceRow(instanceId)?.revision;
+      return revision !== undefined
         ? {
-            instanceRevision: instance.revision,
+            instanceRevision: revision,
             frame: outsideFrame(instanceId),
             supportHeightAt: () => 0,
           }
@@ -298,9 +302,11 @@ export function readCargoBase(
         }),
     };
   };
+  /** On a station, or at its guns on a spacewalk. */
+  const atStation = () => onStation() ?? outside();
   const stationOf = (instanceId: string) =>
-    onStation()?.visit.instanceId === instanceId
-      ? onStation()!.station
+    atStation()?.visit.instanceId === instanceId && atStation()!.station
+      ? atStation()!.station
       : ctx.db.stationInstance?.constructionInstanceId?.find(instanceId);
   const effectivePlacedCargoRevision = (
     containerId: string,
@@ -433,13 +439,17 @@ export function readCargoBase(
       ctx.db.constructionLocation.characterId.find(id) ??
       undefined,
     instance: (id) => {
-      if (id === onStation()?.visit.instanceId)
+      const revision =
+        id === onStation()?.visit.instanceId
+          ? onStation()!.geometry.instanceRevision
+          : gunsOfStation(id) && STATION_GUNS_REVISION;
+      if (revision)
         return {
           id,
           ownerPrincipal: "",
           workspaceId: "",
           gameOwned: true,
-          revision: onStation()!.geometry.instanceRevision,
+          revision,
         };
       const i = instanceRow(id);
       return i
@@ -454,7 +464,7 @@ export function readCargoBase(
     },
     ownedGameVisit: (visit) =>
       // `outsideReach` has asked for the owner.
-      visit.deckId === OUTSIDE_DECK ||
+      (visit.deckId === OUTSIDE_DECK && !gunsOfStation(visit.instanceId)) ||
       (options?.instanceOverride?.id === visit.instanceId
         ? ownedGameShipAccessForInstance(
             ctx,
@@ -472,8 +482,8 @@ export function readCargoBase(
     acceptedStationVisit: (visit) => {
       const a = actorFor(ctx);
       if (!a) return undefined;
-      if (onStation() && onStation()!.visit.visitId === visit.visitId)
-        return onStation()!.admission;
+      if (atStation()?.visit.visitId === visit.visitId)
+        return atStation()!.admission;
       const admission = ctx.db.stationVisitorAdmission?.characterId?.find(a.id);
       if (
         !admission ||
@@ -526,7 +536,7 @@ export function readCargoBase(
         };
       }
       const admission =
-        onStation()?.admission ??
+        atStation()?.admission ??
         ctx.db.stationVisitorAdmission?.characterId?.find(actorId);
       if (
         !admission ||
@@ -544,6 +554,16 @@ export function readCargoBase(
           },
         };
       }
+      if (gunsOfStation(visit.instanceId))
+        return admission.role === "staff"
+          ? { ok: true }
+          : {
+              ok: false,
+              error: {
+                code: "grant-denied",
+                message: "Only station staff can load or unload this",
+              },
+            };
       const policy =
         ctx.db.stationContainerPolicy?.containerId?.find(containerId);
       // Fail closed: an unconfigured container on a hosted station defaults to read_only.
@@ -591,7 +611,7 @@ export function readCargoBase(
       if (!station) return true;
       if (station.lifecycle !== "active") return false;
       const admission =
-        onStation()?.admission ??
+        atStation()?.admission ??
         ctx.db.stationVisitorAdmission?.characterId?.find(actorId);
       if (
         !admission ||

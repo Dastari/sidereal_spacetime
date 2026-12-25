@@ -1,6 +1,7 @@
 /** A stick and buttons for thumbs, drawn over the game world. Several fingers
  * work at once, so these read the pointer events themselves. */
 import { uiTheme } from "@sidereal/ui/theme";
+import { HELM_ABILITIES } from "../ability-bar";
 import { drawIcon } from "../kit/display/icon";
 import { alpha, drawText } from "../kit/display/text";
 import type { Rect } from "../layout";
@@ -168,10 +169,10 @@ export function touchHudRects(
     w: weaponW,
     h: 64,
   };
-  // Two skill buttons of the helm: beside the prompt, between upright thumbs,
+  // The skill buttons of the helm: beside the prompt, between upright thumbs,
   // or over the prompts.
   const gap = right - left,
-    skills = { w: 102, h: 48 };
+    skills = HELM_ABILITIES;
   return {
     area,
     status,

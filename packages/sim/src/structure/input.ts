@@ -102,6 +102,8 @@ export interface StructureInput {
   mounts: StructureMount[];
   /** Where things stand on the floor, metres: walls behind them stay plain. */
   stands?: [number, number, number, number][];
+  /** Where goods are lashed down, metres. The deck there has a striped edge of its own. */
+  grids?: [number, number, number, number][];
   /** What it stands on, see `landing.ts`. */
   struts?: StructureStrut[];
   stairs?: StructureStairs[];
@@ -124,6 +126,8 @@ export interface StructureInput {
   /** Original blunted main-hull outline of the base prefab, so untouched sides keep their
    * deterministic bay seeds and markings when another side is edited. */
   baseOutline?: readonly Pt2[];
+  /** The edge of its roof, where slanted glass makes that shorter. */
+  baseRoof?: readonly Pt2[];
 }
 export interface StructureBoard {
   what: "name" | "number" | "emblem" | "slogan";
@@ -135,6 +139,8 @@ export interface StructureBoard {
   h: number;
   /** It is painted in the main colour, not in the dark one. */
   light?: boolean;
+  /** It is painted in the accent colour. */
+  accent?: boolean;
   /** It lies on the roof. */
   flat?: boolean;
   /** It is seen as well while one walks inside, as on a wing. */

@@ -551,6 +551,8 @@ export function enrichMountDirectoryEntries(
       ? entry.id.slice("mount:".length)
       : entry.id;
     const slot = slots.get(mountId);
+    // A part of the ship's plan: a frame here would only take it out.
+    if (!slot && entry.definition) return entry;
     const frameKind =
       slot?.frameKind ?? defaultFrameForMount(entry.definition, catalog);
     const frameSpec = isValidMountFrameKind(frameKind)

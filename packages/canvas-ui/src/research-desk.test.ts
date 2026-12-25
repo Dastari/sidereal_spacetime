@@ -122,6 +122,19 @@ it("names the stats of a piece in the order they were picked, once Custom Order 
   f.click(`research-order-${definitionId}`);
   expect(f.actions.order).toHaveBeenCalledExactlyOnceWith(definitionId, picks);
 });
+it("shows the whole bill of a piece beside its two buttons", () => {
+  const f = desk(filled);
+  const seen = vi.fn();
+  (f.ui.ctx as unknown as { fillText: unknown }).fillText = seen;
+  f.click(`research-open-${first!.id}`);
+  f.paint();
+  const said = seen.mock.calls.map(([text]) => String(text));
+  expect(said.join(" ")).toMatch(/Metal +frame/);
+  // The two of wiring are for a study, in a row of its own.
+  expect(
+    said.filter((text) => text.includes("…") && !text.includes("2 Wiring")),
+  ).toEqual([]);
+});
 it("says how long work takes", () => {
   expect([7_200_000, 6_000_000, 540_000, 40_000, -5].map(workTime)).toEqual([
     ...["2 h", "1 h 40 min", "9 min", "40 s", "0 s"],

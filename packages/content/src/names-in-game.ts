@@ -9,7 +9,7 @@ import { GEAR_SETS } from "./gear-sets";
 import { INVENTORY_DEFINITIONS } from "./inventory";
 import { LEGENDARY_GUNS } from "./legendary-guns";
 import { MILITARY_GUNS } from "./military-guns";
-import { FED_SENTINEL, PREFAB_SHIPS, SHIP_PLANS, WATCH_SHIPS } from "./prefabs";
+import { FED_SENTINEL, PREFAB_SHIPS, SHIP_PLANS } from "./prefabs";
 import { NAMED_BODIES } from "./star-systems";
 import { STATION_PLANS } from "./station-plan";
 
@@ -30,12 +30,7 @@ export function namesInGame(): GameName[] {
     .filter(([id]) => id !== "covert")
     .map(([, { name }]) => name);
   return [
-    ...of(
-      "ship",
-      [...PREFAB_SHIPS, ...WATCH_SHIPS, ...SHIP_PLANS, FED_SENTINEL].map(
-        shipName,
-      ),
-    ),
+    ...of("ship", [...PREFAB_SHIPS, ...SHIP_PLANS, FED_SENTINEL].map(shipName)),
     ...of("faction", factions),
     ...of(
       "station",

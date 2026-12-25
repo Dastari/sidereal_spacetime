@@ -61,7 +61,7 @@ export function talkLayout(
   p: {
     readonly choices: number;
     readonly offer: boolean;
-    /** Measured height of the speech text when there are no choices. */
+    /** Measured height of the speech text when there are no choices, or of a whole offer. */
     readonly textHeight?: number;
     /** What stays in sight at the bottom left: life, air. */
     readonly status?: Rect;
@@ -89,7 +89,12 @@ export function talkLayout(
               262,
               rows + 58,
               // An offer shows what it pays without scrolling, where there is room.
-              p.offer ? Math.min(380, screen.h * 0.5) : 0,
+              p.offer
+                ? Math.min(
+                    Math.max(380, (p.textHeight ?? 0) + 60),
+                    screen.h * 0.6,
+                  )
+                : 0,
             ),
       x = Math.max(beside, Math.min((screen.w - w) / 2, screen.w - EDGE - w)),
       panel = { x, y: screen.h - EDGE + 6 - h, w, h },
@@ -326,6 +331,12 @@ export interface TalkWindowOptions {
 }
 
 /** The talk with one person at a time (#879). */
+/** The words of an offer, and the height of them and of its card in this width. */
+function offerWords(ui: CanvasUI, view: TalkView, w: number) {
+  const words = layoutLinkText(ui, view.parts, w - 12, 17),
+    h = view.parts.length ? linkTextHeight(words) + 12 : 0;
+  return { words, h, height: h + questOfferHeight(ui, view.offer!, w) };
+}
 export function createTalkWindow(
   read: () => TalkView | undefined,
   actions: TalkActions,
@@ -476,8 +487,7 @@ export function createTalkWindow(
       body ??= createScrollArea(ui, "talk-offer", { label: "The quest" });
       body.draw(r, (v) => {
         // First what they say about it, then what it is.
-        const words = layoutLinkText(ui, view.parts, v.w - 12, 17),
-          h = view.parts.length ? linkTextHeight(words) + 12 : 0;
+        const { words, h, height } = offerWords(ui, view, v.w);
         if (h) drawLinkText(ui, "talk", words, v.x + 4, v.y, shown());
         drawQuestOffer(
           ui,
@@ -485,7 +495,7 @@ export function createTalkWindow(
           { x: v.x, y: v.y + h, w: v.w, h: 0 },
           view.offer!,
         );
-        return { h: h + questOfferHeight(ui, view.offer!, v.w) };
+        return { h: height };
       });
       return;
     }
@@ -568,6 +578,13 @@ export function createTalkWindow(
         textHeight = linkTextHeight(
           layoutLinkText(ui, view.parts, probe.text.w - 12, TEXT),
         );
+      } else if (view.offer) {
+        const { text } = talkLayout(
+          { w: ui.width, h: ui.height },
+          { choices: view.choices.length, offer: true, status },
+        );
+        // Beside a scroll bar, so that it is never too little.
+        textHeight = offerWords(ui, view, text.w - 16).height;
       }
       const l = talkLayout(
         { w: ui.width, h: ui.height },
