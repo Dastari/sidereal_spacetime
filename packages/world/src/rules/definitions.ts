@@ -172,7 +172,9 @@ export const peopleInStories = (ctx: Reads) => [
   ...runningIn(ctx, "quest").flatMap(({ rule }) =>
     [
       rule.giver,
-      ...rule.steps.flatMap((s) => (s.kind === "talk" ? [s.person] : [])),
+      ...("steps" in rule ? rule.steps : []).flatMap((s) =>
+        s.kind === "talk" ? [s.person] : [],
+      ),
     ].map((id) => ({ id, story: `The quest ${rule.name}` })),
   ),
   ...runningIn(ctx, "scene").flatMap(({ rule }) =>
