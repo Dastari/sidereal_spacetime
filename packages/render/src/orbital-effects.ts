@@ -32,7 +32,9 @@ function glow(scene: Scene, colour: Color3, mode: number) {
       precision highp float;
       varying vec2 vUV;
       uniform vec3 colour;
-      uniform float mode, phase, energy;
+      uniform float mode;
+      uniform float phase;
+      uniform float energy;
       void main(){
         vec2 q = vUV*2.0-1.0;
         float d = dot(q,q);

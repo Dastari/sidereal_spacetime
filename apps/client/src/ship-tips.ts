@@ -182,6 +182,7 @@ export interface ShipTipsInput {
     y: number;
     baseZm: number;
     quarterTurns: number;
+    sealed?: boolean;
   }[];
   ground: Iterable<{
     id: string;
@@ -441,7 +442,10 @@ export function shipTips(input: ShipTipsInput): {
           name: details.name,
           box,
           offers: [
-            ...cargoOffers(details, gap, input.foreign),
+            ...cargoOffers(details, gap, {
+              foreign: input.foreign,
+              sealed: stowed.sealed,
+            }),
             ...(input.tractorOffers ? input.tractorOffers(stowed.id, gap) : []),
           ],
         };
@@ -496,11 +500,11 @@ function cargoBox(
       : [[row.x, row.y] as const, , [right, top] as const];
   return [...min!, row.baseZm, ...max!, row.baseZm + (spec?.heightM ?? 0.5)];
 }
-/** A tank that fills the suit, or a crate that is out of reach. */
+/** A tank that fills the suit, or a crate that is sealed or out of reach. */
 function cargoOffers(
   { actions, name }: ObjectDetailsState,
   distanceM: number,
-  foreign = false,
+  { foreign, sealed }: { foreign?: boolean; sealed?: boolean } = {},
 ): TipOffer[] {
   const refill = actions.find(({ id }) => id === REFILL_SUIT_PROPELLANT);
   if (!refill)
@@ -509,7 +513,8 @@ function cargoOffers(
         id: "open-storage",
         verb: "crate",
         label: actionText("Open", name),
-        ...granted(false, distanceM),
+        ...granted(!!sealed, distanceM),
+        ...(sealed && { refusal: "It is sealed" }),
         ...(foreign && NOT_YOURS),
         run: { kind: "object", action: "open-storage" },
       },

@@ -290,6 +290,25 @@ it("takes the outside along to the same station at the other end of a jump (#163
   engine.dispose();
 });
 
+it("builds a station far away a little in each frame, and at once when the player is near (#1637)", () => {
+  const { scene, engine } = setup(),
+    camera = new FreeCamera("c", new Vector3(110, 200, -70), scene),
+    exteriors = createStationExteriors(scene),
+    from = (x: number) =>
+      exteriors.update(
+        [{ ...KEYSTONE, x: 0, y: 0, heading: 0 }],
+        ...([{ x, y: 0 }, undefined, camera, 720] as const),
+      ),
+    root = () => exteriors.root("k")!;
+  from(800_000);
+  expect(root().getChildMeshes()).toHaveLength(0);
+  expect(root().isEnabled()).toBe(false);
+  from(500);
+  expect(root().isEnabled()).toBe(true);
+  expect(scene.getMeshByName("station-exterior:shell")).toBeTruthy();
+  engine.dispose();
+});
+
 it("is there at once when no time is given", () => {
   const mesh = { visibility: 0 };
   const fade = createFadeIn(() => [mesh]);
