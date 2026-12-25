@@ -712,7 +712,7 @@ export function orderView(
             id: "hull",
             group: "Goes in",
             label: `HULL, ${hullTilesOf(design.ship).length} TILES`,
-            after: "WITH ROOF AND OUTER WALLS",
+            after: "WITH ROOF AND WALLS",
           },
         ]
       : []),

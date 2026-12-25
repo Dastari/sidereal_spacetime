@@ -4,6 +4,7 @@
  * the author only has to change the words.
  */
 import {
+  firstWords,
   isJobQuest,
   RULE_LIMITS,
   type Condition,
@@ -42,15 +43,20 @@ function menus({ entries, nodes }: Dialogue): string[] {
 
 const ASK = "Do you have something for me to do?";
 
-/** The same talk with this quest in it, or nothing when there is no room for it. */
+/** The same talk with this quest in it and the id of the new offer, or nothing without room for it. */
 export function offerQuest(
   talk: Dialogue,
   id: string,
   quest: Quest,
-): Dialogue | undefined {
+): { talk: Dialogue; page: string } | undefined {
+  // Names of pages and answers are short and begin with a letter; those of quests need not.
+  const short = id.replace(/^[^a-z]+|[^a-z0-9-]+/g, "").slice(0, 28) || "quest";
+  let base = short;
+  for (let n = 2; Object.hasOwn(talk.nodes, `${base}-offer`); n++)
+    base = `${short}-${n}`;
   const at = menus(talk),
     back = at.at(-2) ?? at.at(-1),
-    page = (name: string) => `${id}-${name}`,
+    page = (name: string) => `${base}-${name}`,
     state = (state: "free" | "failed" | "ready"): Condition => ({
       is: "quest",
       quest: id,
@@ -80,6 +86,7 @@ export function offerQuest(
         go: page("back"),
       },
     ],
+    title = (what: string) => firstWords(`${what}: ${quest.name}`, 38),
     leave = (text: string): DialogueChoice => ({
       id: "bye",
       kind: "leave",
@@ -104,12 +111,12 @@ export function offerQuest(
   if (
     !back ||
     !open.length ||
-    Object.hasOwn(talk.nodes, page("offer")) ||
     Object.keys(talk.nodes).length + 4 > RULE_LIMITS.nodes
   )
     return undefined;
   const pages: Record<string, DialogueNode> = {
     [page("offer")]: {
+      title: title("Offer"),
       cue: "offer",
       // The window shows the summary under these words.
       text: "There is something you could do for me, {player}.",
@@ -126,12 +133,14 @@ export function offerQuest(
       ],
     },
     [page("started")]: {
+      title: title("Taken"),
       cue: "started",
       mood: "friendly",
       text: "Good. Come back when it is done.",
       choices: [leave("On my way.")],
     },
     [page("back")]: {
+      title: title("Back"),
       cue: "back",
       mood: "friendly",
       text: "You are back, {player}. Is it done?",
@@ -148,6 +157,7 @@ export function offerQuest(
       ],
     },
     [page("thanks")]: {
+      title: title("Thanks"),
       cue: "thanks",
       mood: "friendly",
       text: "Thank you, {player}. This is for you.",
@@ -155,7 +165,7 @@ export function offerQuest(
     },
   };
   const first = talk.entries.findIndex(({ when }) => !isGuard(when));
-  return {
+  const next = {
     ...talk,
     entries: opens
       ? [
@@ -184,4 +194,5 @@ export function offerQuest(
       ...pages,
     },
   };
+  return { talk: next, page: page("offer") };
 }

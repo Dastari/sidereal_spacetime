@@ -1,6 +1,8 @@
 import { uiTheme } from "@sidereal/ui/theme";
+import { drawGlassFocusRing } from "../glass-focus";
+import { arrowDirection, nextInDirection } from "../input/focus-direction";
 import { createChangeList, type ChangeItem } from "../kit/data/diff-view";
-import { pushControl } from "../kit/data/interaction";
+import { ownsKeyboard, pushControl } from "../kit/data/interaction";
 import { createMapView, type MapFrame } from "../kit/data/map-view";
 import { drawStatusMessage, type CollectionStatus } from "../kit/data/paint";
 import {
@@ -24,7 +26,7 @@ import {
 } from "../kit/display/text";
 import { drawToolbar, type ToolbarItem } from "../kit/overlays/toolbar";
 import type { Rect } from "../layout";
-import { palette, type CanvasUI } from "../toolkit";
+import { palette, type CanvasKey, type CanvasUI } from "../toolkit";
 import {
   createDeveloperOutliner,
   type DeveloperOutlinerProps,
@@ -146,6 +148,12 @@ export interface DeveloperStoriesProps {
 
 const GAP = 12,
   BAR = 44;
+
+interface StoryBox {
+  readonly id: string;
+  readonly node: StoryGraphNode;
+  readonly rect: Rect;
+}
 
 /** Three-column desktop layout matching the Stories reference, collapsing cleanly when narrow. */
 export function storiesLayout(r: Rect, form: boolean, reserveBottom = 0) {
@@ -283,9 +291,11 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
       label: "Story graph",
       limits: [0.35, 3.2],
       margin: 56,
+      skipTab: true,
     });
 
   let shownKey = "",
+    formOf = "",
     showNext = "";
   let lastReserve = 0;
   let held:
@@ -394,6 +404,42 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
       cx += w + 6;
     }
   };
+
+  const ring = (key: string, r: Rect) => {
+    if (ui.focus === key && ui.keyboard) drawGlassFocusRing(ui, r);
+  };
+  const nodeKey = (node: string) => `${id}-node-${node}`;
+  /** An arrow goes to the box that lies there, also out of sight; at the edge, off the graph. */
+  const walk =
+    (from: StoryGraphNode, frame: MapFrame, boxes: readonly StoryBox[]) =>
+    (e: CanvasKey) => {
+      const to = arrowDirection(e.key),
+        at = boxes.find((b) => b.id === from.id);
+      if (!to || !at || e.ctrlKey || e.metaKey || e.altKey || !ownsKeyboard(ui))
+        return false;
+      const next = nextInDirection(
+        at.rect,
+        boxes.filter((b) => b !== at),
+        to,
+      );
+      if (!next) return false;
+      ui.focus = nodeKey(next.id);
+      const { rect: r } = frame,
+        b = next.rect;
+      if (
+        b.x < r.x ||
+        b.y < r.y ||
+        b.x + b.w > r.x + r.w ||
+        b.y + b.h > r.y + r.h
+      )
+        view.start({
+          x: next.node.x,
+          y: next.node.y,
+          scale: frame.camera.scale,
+        });
+      ui.invalidate();
+      return true;
+    };
 
   let listOpen = false;
   const drawTools = (r: Rect, tools: readonly ToolbarItem[]) => {
@@ -554,8 +600,12 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
           }
 
           // Nodes on top.
-          for (const n of nodes) {
-            const box = nodeRect(n);
+          const boxes = nodes.map((node) => ({
+            id: node.id,
+            node,
+            rect: nodeRect(node),
+          }));
+          for (const { node: n, rect: box } of boxes) {
             if (
               box.x + box.w < r.x - 10 ||
               box.x > r.x + r.w + 10 ||
@@ -563,7 +613,7 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
               box.y > r.y + r.h + 10
             )
               continue;
-            const key = `${id}-node-${n.id}`,
+            const key = nodeKey(n.id),
               selected = n.id === p.selected,
               hovered = ui.hover === key,
               tint = n.invalid
@@ -655,6 +705,7 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
               rect: box,
               a11y: { role: "button", label: n.title, selected },
               action: () => p.select(n.id),
+              key: walk(n, frame, boxes),
               ...grip(
                 key,
                 frame,
@@ -663,6 +714,7 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
               ),
               ...(canDrag ? { cursor: "move" as const } : {}),
             });
+            ring(key, box);
           }
         },
       },
@@ -735,6 +787,7 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
             a11y: { role: "button", label: `${row.badge}: ${row.text}` },
             action: row.press,
           });
+          ring(key, rowRect);
         }
         y += rowH;
       }
@@ -932,6 +985,7 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
                 },
                 action: link.press,
               });
+              ring(key, rowRect);
               ly += rowH + 4;
             }
             return { h: ly - v.y };
@@ -966,11 +1020,14 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
         lastReserve = reserve;
         view.fit();
       }
-      const at = storiesLayout(r, !!p.form, reserve);
+      let at = storiesLayout(r, !!p.form, reserve);
       ui.panels.push({ ...r, h: Math.max(0, r.h - reserve) });
       if (at.outliner) outliner.draw(at.outliner, p.outliner);
       // Without room for a column of its own the list takes the place of the graph.
       const listed = !at.outliner && (listOpen || (!p.graph && !p.timeline));
+      // On a phone it needs the room of the form as well.
+      const alone = listed && listOpen && !!at.form && at.form.x === r.x;
+      if (alone) at = storiesLayout(r, false, reserve);
       const tools: readonly ToolbarItem[] = at.outliner
         ? p.tools
         : [
@@ -1001,6 +1058,8 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
           { x, y: top, w, h: Math.max(0, bottom - top) },
           {
             ...p.outliner,
+            // A tap on the story that is open goes back to it, so none is chosen here.
+            selected: undefined,
             select: shut(p.outliner.select),
             goTo: shut(p.outliner.goTo),
           },
@@ -1009,6 +1068,9 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
         drawGraph(at.center, { ...p, tools });
         if (at.traces) drawTraces(at.traces, p);
       }
+      const about = `${p.graph?.key}|${p.selected}`;
+      if (about !== formOf) grid.toTop();
+      formOf = about;
       if (at.form && p.form) drawForm(at.form, p.form);
     },
   };

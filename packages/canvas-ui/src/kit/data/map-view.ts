@@ -189,6 +189,8 @@ export function createMapView(
     readonly areaId?: (id: string) => string;
     readonly markId?: (id: string) => string;
     readonly reducedMotion?: () => boolean;
+    /** Left out of the order of Tab and of a controller: for a map whose things are a step each. */
+    readonly skipTab?: boolean;
   },
 ) {
   const still = options.reducedMotion ?? prefersReducedMotion,
@@ -626,6 +628,7 @@ export function createMapView(
           id: `${id}-plot`,
           label: options.label,
           rect: r,
+          skipTab: options.skipTab,
           drag: pan,
           // A pan must never also press what is under the pointer.
           drop: () => {},

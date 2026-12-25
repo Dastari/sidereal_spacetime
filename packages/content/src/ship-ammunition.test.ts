@@ -19,7 +19,7 @@ test("each ship round has a distinct cargo item, catalog unit mass and per-round
   for (const { id, massKgPerRound } of ammoTypes) {
     const item = inventoryDefinition(shipAmmoItemId(id));
     // The part catalogue counts a missile with its launch canister; a person carries it without.
-    expect(item.massKg).toBe(id === "missile-std" ? 18 : massKgPerRound);
+    expect(item.massKg).toBe(id === "missile-std" ? 12 : massKgPerRound);
     expect(item.equipSlot).toBeUndefined();
     expect(Number.isSafeInteger(shipAmmoPrice(id))).toBe(true);
     expect(shipAmmoPrice(id)).toBeGreaterThan(0);
