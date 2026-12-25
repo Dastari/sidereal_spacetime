@@ -34,7 +34,11 @@ import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import type { MissileVariant } from "@sidereal/sim/ship-defense";
 import { weaponsCold } from "@sidereal/sim/running-dark";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
-import { isRackContainer, rackContainerId } from "@sidereal/sim/station-racks";
+import {
+  isRackContainer,
+  rackContainerId,
+  stationRacks,
+} from "@sidereal/sim/station-racks";
 import { berthOpensToSpace } from "@sidereal/content/station-plan";
 import {
   hasStationPlan,
@@ -113,6 +117,9 @@ import {
   usesScopedCargo,
   usesScopedContainers,
   moveScopedCargo,
+  rackShortcutsOf,
+  runStorageShortcut,
+  shortcutsOf,
   moveCargoBatch,
 } from "./scoped-cargo";
 import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
@@ -3435,6 +3442,17 @@ export default function App({
           work: quests.marks(),
           shuttle: !atStationBerth(c.db),
           staff: [...c.db.ownStationPower.iter()].length > 0,
+          rackShortcuts: (rackId, slotId) => {
+            const rack = stationRacks(stationNow).get(rackId);
+            return rack
+              ? rackShortcutsOf(
+                  rack,
+                  c.db.visibleRackSlots.iter(),
+                  inventory,
+                  slotId,
+                )
+              : [];
+          },
         }),
         floor = groundTips(ground, at);
       near = [
@@ -3503,6 +3521,7 @@ export default function App({
             !isRackContainer(row.id),
         ),
         cargo: [...c.db.ownShipCargoContainers.iter()],
+        shortcuts: (id) => shortcutsOf(inventory, id),
         tractorOffers: (crateId, distanceM) =>
           crateTractorOffers({
             db: c.db,
@@ -4214,18 +4233,25 @@ export default function App({
     );
   };
   /** A rack has rows only while it is in use, so the server fills it first. */
+  const fillRack = async (
+    current: DbConnection,
+    rackId: string,
+    ready: (containerId: string) => boolean | undefined,
+  ) => {
+    const spot = stationSpot.current;
+    if (!spot) throw Error("Step up to it to open it.");
+    await current.reducers.openStationRack({ rackId });
+    const id = rackContainerId(spot.station.stationId, rackId);
+    for (let tries = 0; tries < 40; tries++) {
+      if (ready(id)) return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw Error("Step up to it to open it.");
+  };
   const openRack = (current: DbConnection, rackId: string) =>
-    void perform(async () => {
-      const spot = stationSpot.current;
-      if (!spot) return;
-      await current.reducers.openStationRack({ rackId });
-      const id = rackContainerId(spot.station.stationId, rackId);
-      for (let tries = 0; tries < 40; tries++) {
-        if (gui.current?.openContainer(id)) return;
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
-      throw Error("Step up to it to open it.");
-    });
+    void perform(() =>
+      fillRack(current, rackId, (id) => gui.current?.openContainer(id)),
+    );
   const useSeat = (objectId: string, action: string, revision = 0n) =>
     void perform(() =>
       connection.current!.reducers.interactObject({
@@ -4412,7 +4438,7 @@ export default function App({
     const target = tip.object.id;
     // A window opens or the player goes elsewhere: the thing is done with.
     if (
-      !/^(object|button|door|lift|place|mine-start|carve|mine-stop|mine-find)$/.test(
+      !/^(object|storage|button|door|lift|place|mine-start|carve|mine-stop|mine-find)$/.test(
         command.kind,
       )
     )
@@ -4441,6 +4467,18 @@ export default function App({
       case "container":
         lookAtFactory(current);
         return void gui.current?.openContainer(command.id);
+      case "storage":
+        return void perform(async () => {
+          if (command.rackId)
+            await fillRack(current, command.rackId, (id) =>
+              readCargo(current).containers.some((row) => row.id === id),
+            );
+          await runStorageShortcut(
+            current,
+            command.containerId,
+            command.shortcut,
+          );
+        });
       case "beam":
         return void perform(() =>
           command.pile ? pullIn(current, command.pile) : letGo(current),

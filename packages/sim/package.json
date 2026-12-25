@@ -37,6 +37,7 @@
     "./gun-locker": "./src/gun-locker.ts",
     "./gun-looks": "./src/gun-looks.ts",
     "./item-effects": "./src/item-effects.ts",
+    "./storage-shortcuts": "./src/storage-shortcuts.ts",
     "./station-jobs": "./src/station-jobs.ts",
     "./station-alarm-rooms": "./src/station-alarm-rooms.ts",
     "./station-shops": "./src/station-shops.ts",

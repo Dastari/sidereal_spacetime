@@ -94,6 +94,11 @@ import {
   type ContainerSlotSpec,
 } from "@sidereal/sim/inventory-slot-policy";
 import {
+  holdsWeapons,
+  STORAGE_SHORTCUTS,
+  storageShortcuts,
+} from "@sidereal/sim/storage-shortcuts";
+import {
   bayRefusal,
   bayView,
   drawBay,
@@ -2626,32 +2631,47 @@ export function createInventoryUI(
       }
       y += 6;
     }
-    // A rack or a stand is seen as a whole: nothing to search or to sort.
-    if (view === "stand" && actions.swapOutfit) {
-      const worn = state.items.some(
-        (i) => i.equipmentSlot && i.equipmentSlot !== "hand",
-      );
+    // What one press does here, in the same words as beside the thing itself.
+    const shortcuts = storageShortcuts({
+      storage: container,
+      items: state.items.filter((i) => i.containerId === container.id),
+      gear: state.items.filter((i) => i.equipmentSlot),
+      definitionOf: itemDefinitionOf,
+    });
+    for (const [i, { id, label, itemId }] of shortcuts.entries()) {
+      const weapon = state.items.find((item) =>
+          itemId ? item.id === itemId : item.equipmentSlot === "hand",
+        ),
+        run = id.endsWith("-armour")
+          ? actions.swapOutfit && (() => actions.swapOutfit!(container.id))
+          : weapon &&
+            (id === "equip-weapon"
+              ? () => actions.equipItem(weapon.id)
+              : actions.transferItem &&
+                (() => actions.transferItem!(weapon.id, container.id)));
+      if (!run) continue;
       drawButton(
         ui,
-        "swap-outfit-" + container.id,
-        !count
-          ? "Put what I’m wearing on the stand"
-          : worn
-            ? "Swap with what I’m wearing"
-            : "Put this on",
+        id + "-" + container.id,
+        label,
         { ...side, y, h },
         () => {
-          actions.swapOutfit!(container.id);
+          run();
           cancelHeld();
         },
         {
-          icon: "shirt",
-          variant: "primary",
-          disabled: pending || (!count && !worn),
+          icon: id.endsWith("-armour")
+            ? "shirt"
+            : id === "equip-weapon"
+              ? "user-check"
+              : "download",
+          variant: i ? undefined : "primary",
+          disabled: pending,
         },
       );
       y += h + 12;
     }
+    // A rack or a stand is seen as a whole: nothing to search or to sort.
     if (
       !view &&
       (!short || beside || !personalHeader || f.tools || filtered(f))
@@ -3113,7 +3133,9 @@ export function createInventoryUI(
                 d.equipSlot === "back" &&
                 state.items.some((i) => i.equipmentSlot === "back")
                   ? "Swap backpack"
-                  : "Equip",
+                  : holdsWeapons(source?.slotPolicy) && d.equipSlot === "hand"
+                    ? STORAGE_SHORTCUTS["equip-weapon"]
+                    : "Equip",
               action: () => {
                 actions.equipItem(item.id);
                 cancelHeld();
