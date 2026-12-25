@@ -340,13 +340,6 @@ import {
 } from "./free-camera";
 export type { FreeCamera, FreeCameraPose, FreeCameraView } from "./free-camera";
 export type { LooseShow } from "./prefab-ship/loose-pieces";
-export {
-  dressHologramMeshes,
-  type HologramDressInput,
-  type HologramDressing,
-  type HologramFrameInput,
-  type HologramState,
-} from "./hologram-dress";
 import type { StationMoment, StationWaysState } from "./station-ways-link";
 export type { StationMoment, StationWaysState } from "./station-ways-link";
 import {
@@ -3158,6 +3151,7 @@ async function buildWorld(
       dt,
       frameStarted,
       prefabBinding,
+      state.reducedMotion,
     );
     salvagePiles.update(state.salvagePiles ?? [], displayed, dt, {
       matrix: shipRoot.computeWorldMatrix(true),

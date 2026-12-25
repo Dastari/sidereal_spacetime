@@ -12,24 +12,26 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { setMeshRole } from "./mesh-roles";
 
-/** `paused`: the work stops under fire. `blocked`: a place in the ship builder that is not allowed. */
+/** `planned`: part of the design, fainter than the piece in the hand. `paused`: the work stops under fire. `blocked`: a place in the ship builder that is not allowed. */
 export type HologramState =
-  "building" | "waiting" | "paused" | "blocked" | "finished";
+  "building" | "planned" | "waiting" | "paused" | "blocked" | "finished";
 
 /** `line` is the light of edges, `body` the see-through surface: darker, so that it also shows on white. */
 const LOOKS: Record<
   HologramState,
-  { index: number; line: Color3; body: Color3 }
+  { index: number; line: Color3; body: Color3; strength: number }
 > = {
   building: look(0, [0.7, 0.9, 1], [0.05, 0.29, 0.72]),
+  planned: look(0, [0.7, 0.9, 1], [0.05, 0.29, 0.72], 0.55),
   waiting: look(1, [1, 0.83, 0.4], [0.78, 0.38, 0.01]),
   paused: look(2, [0.62, 0.74, 0.86], [0.1, 0.19, 0.31]),
   blocked: look(3, [1, 0.56, 0.5], [0.72, 0.05, 0.05]),
   finished: look(4, [0.86, 0.97, 1], [0.3, 0.72, 1]),
 };
-function look(index: number, line: number[], body: number[]) {
+function look(index: number, line: number[], body: number[], strength = 1) {
   return {
     index,
+    strength,
     line: Color3.FromArray(line),
     body: Color3.FromArray(body),
   };
@@ -58,7 +60,7 @@ void main() {
   vEye = -view.xyz;
   vDetail = color;
 }`,
-  // work: cutting height, state, time, flash. finish: lowest point, height, moving, fine lines.
+  // work: cutting height, state, time, flash. finish: lowest point, height, strength, fine lines.
   fragmentSource: `
 precision highp float;
 varying vec3 vPlace;
@@ -123,7 +125,7 @@ void main() {
   scan += (.5 + .5 * cos(402.12 * run)) * .5 * (1. - smoothstep(.003, .007, step_));
   scan *= finish.w;
   float wide = pow(.5 + .5 * cos(2.1 * (vPlace.y + .35 * vPlace.x) - time * .8), 14.);
-  float shown = 1., stripe = 0.;
+  float shown = finish.z, stripe = 0.;
   if (state > 2.5) {
     // Not allowed: broad light stripes, seen on a red ship too.
     stripe = smoothstep(.46, .54, abs(fract((vPlace.x + vPlace.y + vPlace.z) * 1.6) - .5) * 2.);
@@ -216,7 +218,7 @@ export function setHologram(
     plain?: boolean;
   } = {},
 ) {
-  const { index, line, body } = LOOKS[state];
+  const { index, line, body, strength } = LOOKS[state];
   material.setColor3("line", line).setColor3("body", body);
   material.setVector4(
     "work",
@@ -227,7 +229,7 @@ export function setHologram(
     new Vector4(
       at.bottom ?? 0,
       Math.max(0.01, at.height ?? 1),
-      0,
+      strength,
       at.plain ? 0 : 1,
     ),
   );

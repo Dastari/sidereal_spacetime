@@ -359,6 +359,7 @@ export function queueRepairBays(
         stepRepair: parsed.repair,
         stepStartedMicros: q.stepStartedMicros,
         stepFinishesMicros: q.stepFinishesMicros,
+        stepDurationMicros: parsed.durationMicros,
         workSecondsUsed: q.workSecondsUsed,
       },
       nowMs,
