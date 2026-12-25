@@ -13,6 +13,7 @@ import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
 import { flightReading } from "./flight-diagnostics";
 import { gameAudio } from "./game-audio";
+import { workReadings } from "./train-audio";
 import { createWorldSound } from "./game-audio-events";
 import {
   controls,
@@ -260,6 +261,9 @@ import {
   salvageOnDeck,
   salvageTips,
 } from "./salvage";
+import { miningLasers } from "@sidereal/sim/mining";
+import { activeMiningNotice, shipMiningTips } from "./mining";
+import { miningForScene } from "./mining-scene";
 import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
 import {
   crateTractorOffers,
@@ -581,6 +585,7 @@ export default function App({
   const combatInputRef = useRef<ReturnType<typeof createCombatInput> | null>(
     null,
   );
+  const [rejoinTry, setRejoinTry] = useState(0);
   const rejoinInFlight = useRef<{
     conn: DbConnection;
     connectionId: string;
@@ -589,28 +594,37 @@ export default function App({
   const clearControlsRef = useRef<() => void>(() => {});
   const fieldBodiesCache = useMemo(
     () =>
-      createVersionedCache((conn: DbConnection | null) =>
-        conn
-          ? [...conn.db.nearbyFieldAsteroids.iter()].map((r) => ({
-              id: r.id,
-              key: r.id,
-              shipId: "",
-              kind: "asteroid",
-              appearance: rockLook(r.systemId),
-              x: r.x,
-              y: r.y,
-              height: r.height,
-              radius: r.radius,
-              seed: r.seed,
-              vx: 0,
-              vy: 0,
-              heading: 0,
-              omega: 0,
-              massKg: 0,
-              tick: 0n,
-            }))
-          : [],
-      ),
+      createVersionedCache((conn: DbConnection | null) => {
+        if (!conn) return [];
+        const veins = new Map(
+          [...(conn.db.nearbyFieldRockVeins?.iter() ?? [])].map((v) => [
+            v.rockId,
+            v.veinAppearance,
+          ]),
+        );
+        return [...conn.db.nearbyFieldAsteroids.iter()].map((r) => {
+          const veinLook = veins.get(r.id);
+          return {
+            id: r.id,
+            key: r.id,
+            shipId: "",
+            kind: "asteroid",
+            appearance:
+              veinLook && veinLook !== "none" ? veinLook : rockLook(r.systemId),
+            x: r.x,
+            y: r.y,
+            height: r.height,
+            radius: r.radius,
+            seed: r.seed,
+            vx: 0,
+            vy: 0,
+            heading: 0,
+            omega: 0,
+            massKg: 0,
+            tick: 0n,
+          };
+        });
+      }),
     [],
   );
   const remoteExhaustCache = useMemo(
@@ -1106,7 +1120,8 @@ export default function App({
   );
   const readFieldBodies = () => {
     const conn = connection.current;
-    return fieldBodiesCache.get(conn, getDomainRevisions(conn).asteroids);
+    const rev = getDomainRevisions(conn);
+    return fieldBodiesCache.get(conn, rev.asteroids + rev.world);
   };
 
   // The server decides which of the account's characters is active.
@@ -1892,13 +1907,16 @@ export default function App({
           connection.current === c &&
           connectionEpoch.current === epoch &&
           c.isActive
-        )
+        ) {
           setError(String(e));
+          // Nothing else asks again: without this the character stays outside.
+          setTimeout(() => setRejoinTry((n) => n + 1), 2_000);
+        }
       })
       .finally(() => {
         if (rejoinInFlight.current === entry) rejoinInFlight.current = null;
       });
-  }, [actor?.connected, actor?.id, ready, c]);
+  }, [actor?.connected, actor?.id, ready, c, rejoinTry]);
   // Prefab ships: inspect placed objects from the visited document (owner: full stats and live
   // power/throttle; accepted passenger: what is visibly installed only).
   const prefabShip = useMemo(
@@ -1915,6 +1933,10 @@ export default function App({
   );
   const salvageBays = useMemo(
     () => (prefabShip ? salvageDroneBays(prefabShip.doc) : []),
+    [prefabShip],
+  );
+  const shipMiningLasers = useMemo(
+    () => (prefabShip ? miningLasers(prefabShip.doc) : []),
     [prefabShip],
   );
   const ownsCurrentShip =
@@ -2256,14 +2278,15 @@ export default function App({
         targetMaxHp: combatImpact.targetMaxHp,
       }
     : undefined;
-  const testShips = passengerVisit ? undefined : testShipCount(c);
+  const isAdmin = developer.allowed;
+  const testShips = isAdmin && !passengerVisit ? testShipCount(c) : undefined;
   const vesselServices: MenuService[] = awaitingShip
     ? []
     : [
         ...(actor?.shipId
           ? [{ id: "ship-systems", label: "Ship systems" }]
           : []),
-        ...(actor
+        ...(isAdmin && actor
           ? [{ id: "inventory-operations", label: "Inventory operations" }]
           : []),
         ...(acceptedInterior &&
@@ -2549,12 +2572,51 @@ export default function App({
             active: autopilot.active,
             stage: autopilot.stage,
             canPilot: !!cruiseRelation && canNavigate(envelope),
+            stations: stationRows
+              .filter((row) => row.systemId === sharedAdmission.systemId)
+              .map((row) => ({
+                id: row.stationId,
+                name: row.name,
+                x: row.x,
+                y: row.y,
+              })),
+            onStation: stationHere
+              ? (() => {
+                  const ownShip = c
+                    ? [...c.db.ownShips.iter()].find(
+                        (s) => s.id !== stationHere.stationId,
+                      )
+                    : undefined;
+                  const motion =
+                    ownShip && c
+                      ? c.db.visibleShipMotion.shipId.find(ownShip.id)
+                      : undefined;
+                  return {
+                    stationId: stationHere.stationId,
+                    stationName: stationHere.name,
+                    playerName: actor.name,
+                    dockedShip:
+                      ownShip &&
+                      motion &&
+                      motion.systemId === sharedAdmission.systemId
+                        ? {
+                            id: ownShip.id,
+                            name: ownShip.name,
+                            x: motion.x,
+                            y: motion.y,
+                            heading: motion.heading,
+                          }
+                        : undefined,
+                  };
+                })()
+              : undefined,
           }
         : undefined,
     airlock,
     zones: zoneNames,
     contextNotice:
       assignment.notice ??
+      activeMiningNotice(c?.db, actor?.shipId) ??
       (outsideViewHint && !outsideView ? OUTSIDE_VIEW_HINT : undefined) ??
       airlockNotice(logicRows, logicShipId, logicModel, aboardPoint) ??
       (awaitingShip
@@ -2590,6 +2652,7 @@ export default function App({
       ...vesselServices,
       { id: "training", label: "Training station ↗" },
     ],
+    isAdmin,
     sharedEntry: sharedEnabled && !awaitingShip ? sharedEntry.state : undefined,
     characterAppearance: cosmetics,
     audio: gameAudio.mix(),
@@ -3147,6 +3210,13 @@ export default function App({
               );
             })(),
           }),
+          ...shipMiningTips({
+            ship: evaShipPose,
+            lasers: shipMiningLasers,
+            rocks: [...c.db.nearbyFieldAsteroids.iter()],
+            veins: [...(c.db.nearbyFieldRockVeins?.iter() ?? [])],
+            beams: [...(c.db.visibleMiningBeams?.iter() ?? [])],
+          }),
         ];
     }
     // The seat itself may be out of sight or from an older ship.
@@ -3170,10 +3240,22 @@ export default function App({
     };
   };
 
+  const dockedAtStation = !!(
+    c &&
+    ready &&
+    ship &&
+    !stationHere &&
+    !evaBody &&
+    (() => {
+      const claim = c.db.ownStationBerth.shipId.find(ship.id);
+      return claim && (claim.phase === "docked" || claim.phase === "clamping");
+    })()
+  );
   const live = useRef({
     canDeck: false,
     crouched,
     outsideView: false,
+    dockedAtStation,
     actor,
     ship,
     ready,
@@ -3214,6 +3296,7 @@ export default function App({
     crouched,
     canDeck: acceptedInterior && installedSceneKey.current === sceneKey,
     outsideView,
+    dockedAtStation,
     actor,
     ship,
     ready,
@@ -3881,10 +3964,20 @@ export default function App({
     const tip = readTip(),
       command = tip?.commands.get(id),
       current = connection.current;
+    if (
+      !command &&
+      id === "airlock" &&
+      tip?.rows.some((r) => r.id === id && !r.allowed)
+    )
+      gameAudio.play("hatch-refused", 0.65);
     if (!tip || !command || !current || !live.current.actor?.connected) return;
     const target = tip.object.id;
     // A window opens or the player goes elsewhere: the thing is done with.
-    if (!/^(object|button|door|lift|place)$/.test(command.kind))
+    if (
+      !/^(object|button|door|lift|place|mine-start|mine-stop|mine-find)$/.test(
+        command.kind,
+      )
+    )
       setSelectedObject(undefined);
     switch (command.kind) {
       case "stand":
@@ -3955,6 +4048,27 @@ export default function App({
             salvageId: command.pile,
           }),
         );
+      case "mine-start":
+        return void perform(() =>
+          current.reducers.startMiningRock({
+            shipId: live.current.ship!.id,
+            rockId: command.rockId,
+          }),
+        );
+      case "mine-stop":
+        return void perform(() =>
+          current.reducers.stopMiningRock({
+            shipId: live.current.ship!.id,
+            mountId: command.mountId,
+          }),
+        );
+      case "mine-find":
+        return void perform(() =>
+          current.reducers.revealRockFind({
+            shipId: live.current.ship!.id,
+            rockId: command.rockId,
+          }),
+        );
       case "fixture":
         return openFixture(command.action);
       case "door":
@@ -3970,7 +4084,12 @@ export default function App({
         );
       case "airlock":
         return void perform(() =>
-          current.reducers.useStationAirlock({ stationId: command.stationId }),
+          current.reducers
+            .useStationAirlock({ stationId: command.stationId })
+            .catch((error: unknown) => {
+              gameAudio.play("hatch-refused", 0.65);
+              throw error;
+            }),
         );
       case "shuttle":
         return void perform(() => current.reducers.leaveStation({}));
@@ -4130,8 +4249,14 @@ export default function App({
                   combat: () => setCombatEnabled((v) => !v),
                   targetFrames: (tracks) => view.current?.targetFrames(tracks),
                   readOverlay: () => {
-                    const { envelopeMounts, pinnedMount, variant, contacts } =
-                      live.current;
+                    const {
+                      envelopeMounts,
+                      pinnedMount,
+                      variant,
+                      contacts,
+                      dockedAtStation,
+                    } = live.current;
+                    if (dockedAtStation) return undefined;
                     if (envelopeMounts.length)
                       return view.current?.fireOverlay(
                         envelopeMounts.map((m) =>
@@ -5256,6 +5381,7 @@ export default function App({
       vx: staticConstruction ? 0 : (ship?.vx ?? 0),
       vy: staticConstruction ? 0 : (ship?.vy ?? 0),
       mountShipId: ship?.id,
+      shipName: ship?.name,
       pilotMounts:
         seated && !weapons.active.blocked ? weapons.active.enabled : undefined,
       missiles: ready && c ? [...c.db.visibleMissiles.iter()] : [],
@@ -5374,6 +5500,16 @@ export default function App({
               ...shipSalvageBeams(salvagePiles),
             ]
           : [],
+      mining:
+        ready && c && actor?.connected
+          ? miningForScene({
+              ownShip: evaShipPose,
+              ownLasers: shipMiningLasers,
+              beams: [...(c.db.visibleMiningBeams?.iter() ?? [])],
+              ships: [...c.db.visibleShipMotion.iter()],
+              veins: [...(c.db.nearbyFieldRockVeins?.iter() ?? [])],
+            })
+          : undefined,
       salvagePiles: [
         ...salvagePiles,
         ...(ready && c && actor?.connected && !evaBody && actor.shipId
@@ -5395,6 +5531,7 @@ export default function App({
               0,
               ...salvageBeams.map(({ rangeM }) => rangeM),
               ...salvageBays.map(({ rangeM }) => rangeM),
+              ...shipMiningLasers.map(({ rangeM }) => rangeM),
             )
           : 0,
       evaBodies:
@@ -5578,6 +5715,10 @@ export default function App({
       ? currentShipDamage?.find((d) => d.componentId.startsWith("warp-drive"))
       : undefined;
     worldSound(sceneState.current, {
+      work:
+        ready && c && actor?.connected
+          ? workReadings(c.db, actor.shipId)
+          : undefined,
       systemId: sharedAdmission?.systemId,
       chargingDrive: jumpDrive?.own && jumpDrive.phase === "charging",
       // Visibility of another drive is for the picture only. The owner may
@@ -5722,6 +5863,30 @@ export default function App({
     variant,
     warhead,
   ]);
+  const hasActiveBuildQueue =
+    ready && !!c && [...c.db.ownShipBuildQueue.iter()].length > 0;
+  useEffect(() => {
+    if (!hasActiveBuildQueue) return;
+    const id = window.setInterval(() => {
+      const liveConn = connection.current;
+      if (!liveConn?.isActive) return;
+      const queues = [...liveConn.db.ownShipBuildQueue.iter()];
+      if (!queues.length) return;
+      sceneState.current = {
+        ...sceneState.current,
+        repairBays: [
+          ...liveConn.db.ownRepairBays.iter(),
+          ...queueRepairBays(
+            queues,
+            performance.now(),
+            BigInt(Date.now()) * 1000n,
+          ),
+        ],
+      };
+      view.current?.update(builder.scene(developer.scene(sceneState.current)));
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [hasActiveBuildQueue, builder, developer]);
   // Physically held keys outlive an input-effect re-run (see retainsHeldInput).
   const inEva = !!evaView?.phase;
   const heldKeys = useRef(new Set<string>());
@@ -6162,7 +6327,7 @@ export default function App({
         view.current?.straightenView();
         return;
       }
-      if (e.code === "KeyJ" && !e.repeat && seated) {
+      if (e.code === "KeyQ" && !e.repeat && seated) {
         e.preventDefault();
         if (!stopField()) requestField(true);
         send();

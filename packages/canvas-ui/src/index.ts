@@ -321,6 +321,8 @@ export type GameUIState = {
   account?: { name: string; note: string; transfer: boolean };
   /** Vessel tab: canvas ship service windows currently available. */
   vesselServices?: readonly MenuService[];
+  /** True when the server grants this account developer/admin rights. */
+  isAdmin?: boolean;
   sharedEntry?: SharedEntryState;
   characterAppearance?: CrewAppearance;
   audio?: AudioMix;
@@ -1427,8 +1429,12 @@ export function createGameUI(
                   ? undefined
                   : num(state.x) + ", " + num(state.y) + " m",
             },
-            { label: "Revision", value: state.revision },
-            { label: "Saved edit receipts", value: String(state.receipts) },
+            ...(state.isAdmin
+              ? [
+                  { label: "Revision", value: state.revision },
+                  { label: "Saved edit receipts", value: String(state.receipts) },
+                ]
+              : []),
           ];
         },
       },
@@ -1518,7 +1524,11 @@ export function createGameUI(
         actions.hatchGuidance?.() ?? [],
         state.reducedMotion,
       );
-    contextNotice.draw(state.contextNotice, { x: 12, y: 64, w: w - 24 });
+    contextNotice.draw(state.contextNotice, {
+      x: 12,
+      y: state.seated && !state.interior ? 128 : 64,
+      w: w - 24,
+    });
     // Floating inventory/character windows own their panel bounds, not the
     // uncovered world. Keyboard/gameplay remains blocked while they are open.
     ui.modal = menu || !state.hasActor || state.status !== "ready";

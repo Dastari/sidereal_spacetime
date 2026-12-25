@@ -58,6 +58,8 @@ export interface StationWallSpec extends StationLookSpec {
   outer: boolean;
   /** Spans along the wall with furniture or a room code: flat plates only. */
   plain?: readonly (readonly [number, number])[];
+  /** Seen only from another room or far away: use lighter kit LOD. */
+  far?: boolean;
 }
 export interface StationOpeningSpec {
   width: number;
@@ -66,6 +68,8 @@ export interface StationOpeningSpec {
   wallHeight: number;
   kind: StationDoorKind | "joint" | "berth";
   low: boolean;
+  /** Seen only from another room or far away: use lighter kit LOD. */
+  far?: boolean;
 }
 export interface StationFixtureSpec {
   id: string;
@@ -111,6 +115,8 @@ export interface StationFloorSpec extends StationLookSpec {
   /** The channel of a berth, x0, y0, x1, y1: an open pit whose covers are drawn
    * with the docks. */
   channel?: readonly [number, number, number, number];
+  /** Seen only from another room or far away: use lighter kit LOD. */
+  far?: boolean;
 }
 const floor: StationPiece<StationFloorSpec> = (sink, { w, d, bay }) => {
   sink.plate(
@@ -167,10 +173,11 @@ const wall: StationPiece<StationWallSpec> = (
   } else sink.box("metal", [0, 0, 1], [length, FACE, top], { skip: "d" });
 };
 /** Closes the corner of a room and carries its lamp bar. */
-const wallPost: StationPiece<{ height: number; low: boolean }> = (
-  sink,
-  { height, low },
-) => {
+const wallPost: StationPiece<{
+  height: number;
+  low: boolean;
+  far?: boolean;
+}> = (sink, { height, low }) => {
   const top = low ? STATION_CUT_M + 0.02 : height;
   sink.box("secondary", [-0.05, -0.05, 0], [0.28, 0.28, top], { skip: "d" });
   if (!low) sink.box("emit_b", [0.28, 0.1, 1.2], [0.3, 0.16, height - 0.7]);
@@ -194,10 +201,11 @@ const windowWall: StationPiece<StationWallSpec> = (
     );
 };
 /** Leaning rib between two outer windows. */
-const windowRib: StationPiece<{ height: number; low: boolean }> = (
-  sink,
-  { height, low },
-) =>
+const windowRib: StationPiece<{
+  height: number;
+  low: boolean;
+  far?: boolean;
+}> = (sink, { height, low }) =>
   sink.box(
     "secondary",
     [-0.15, 0, 0],

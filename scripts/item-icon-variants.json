@@ -1,0 +1,150 @@
+{
+  "armor.back.t3": ["crew-marine-back", "wardrobe-study-eva-marine-back"],
+  "armor.chest.t1": ["crew-legacy-armor-expedition-chest", "wardrobe-t1-chest"],
+  "armor.chest.t3": ["crew-marine-chest", "wardrobe-study-eva-marine-chest"],
+  "armor.helmet.t3": ["crew-marine-helmet", "wardrobe-study-eva-marine-helmet"],
+  "armor.legs.t3": ["crew-marine-legs", "wardrobe-study-eva-marine-legs"],
+  "armor.shoulders.t1": [
+    "crew-engineer-shoulders",
+    "crew-mechanic-shoulders",
+    "crew-medic-shoulders",
+    "crew-pilot-shoulders",
+    "crew-recon-shoulders",
+    "crew-salvage-shoulders",
+    "crew-scientist-shoulders",
+    "crew-security-shoulders",
+    "wardrobe-t1-shoulders"
+  ],
+  "back.medic": ["crew-medic-back", "wardrobe-study-eva-medic-back"],
+  "back.pilot": ["crew-pilot-back", "wardrobe-study-eva-pilot-back"],
+  "back.salvage": ["crew-salvage-back", "wardrobe-study-eva-salvage-back"],
+  "back.scout": ["crew-recon-back", "wardrobe-study-eva-recon-back"],
+  "belt.plain": ["crew-pilot-belt", "crew-scientist-belt"],
+  "belt.tool": [
+    "crew-engineer-belt",
+    "crew-mechanic-belt",
+    "crew-salvage-belt"
+  ],
+  "belt.utility": [
+    "crew-recon-belt",
+    "crew-security-belt",
+    "wardrobe-t1-belt",
+    "wardrobe-t2-belt"
+  ],
+  "boots.combat": [
+    "crew-recon-boots",
+    "crew-security-boots",
+    "wardrobe-study-eva-recon-boots"
+  ],
+  "boots.dress": ["crew-captain-boots", "wardrobe-basic-deck-boots"],
+  "boots.flight": ["crew-pilot-boots", "wardrobe-study-eva-pilot-boots"],
+  "boots.heavy": ["crew-marine-boots", "wardrobe-study-eva-marine-boots"],
+  "boots.white": [
+    "crew-medic-boots",
+    "crew-scientist-boots",
+    "wardrobe-study-eva-medic-boots"
+  ],
+  "boots.work": [
+    "crew-engineer-boots",
+    "crew-mechanic-boots",
+    "crew-salvage-boots",
+    "wardrobe-study-eva-salvage-boots"
+  ],
+  "gloves.flight": ["crew-pilot-gloves", "wardrobe-study-eva-pilot-gloves"],
+  "gloves.heavy": ["crew-marine-gloves", "wardrobe-study-eva-marine-gloves"],
+  "gloves.tactical": [
+    "crew-recon-gloves",
+    "crew-security-gloves",
+    "wardrobe-study-eva-recon-gloves"
+  ],
+  "gloves.white": [
+    "crew-captain-gloves",
+    "crew-medic-gloves",
+    "crew-scientist-gloves",
+    "wardrobe-study-eva-medic-gloves"
+  ],
+  "gloves.work": [
+    "crew-engineer-gloves",
+    "crew-mechanic-gloves",
+    "crew-salvage-gloves",
+    "wardrobe-study-eva-salvage-gloves"
+  ],
+  "headwear.hardhat_lamp": [
+    "crew-engineer-helmet",
+    "crew-legacy-helmet-explorer-helmet"
+  ],
+  "headwear.medic_helmet": [
+    "crew-medic-helmet",
+    "wardrobe-study-eva-medic-helmet"
+  ],
+  "headwear.pilot_helmet": [
+    "crew-pilot-helmet",
+    "wardrobe-study-eva-pilot-helmet"
+  ],
+  "headwear.salvage_hardhat": [
+    "crew-legacy-helmet-standard-helmet",
+    "crew-salvage-helmet"
+  ],
+  "item.compact_carbine": ["carbine", "compact-carbine"],
+  "item.drone": ["drone", "repair-drone"],
+  "item.pistol": ["compact-pistol", "heavy-handgun", "pistol"],
+  "item.rifle": ["long-rifle", "rifle"],
+  "item.utility_cutter": ["plasma-cutter", "utility-cutter"],
+  "uniform.captain": [
+    "wardrobe-study-clothing-captain",
+    "wardrobe-uniform-command"
+  ],
+  "uniform.civilian": [
+    "wardrobe-basic-jumpsuit",
+    "wardrobe-study-clothing-civilian"
+  ],
+  "uniform.engineer": [
+    "wardrobe-study-clothing-engineer",
+    "wardrobe-uniform-engineering"
+  ],
+  "uniform.medic hips legs": [
+    "crew-medic-legs",
+    "wardrobe-study-eva-medic-legs"
+  ],
+  "uniform.medic torso upperArms forearms": [
+    "crew-medic-chest",
+    "wardrobe-study-eva-medic-chest"
+  ],
+  "uniform.pilot hips legs": [
+    "crew-pilot-legs",
+    "wardrobe-study-eva-pilot-legs"
+  ],
+  "uniform.pilot torso upperArms forearms": [
+    "crew-pilot-chest",
+    "wardrobe-study-eva-pilot-chest"
+  ],
+  "uniform.salvage hips legs": [
+    "crew-salvage-legs",
+    "wardrobe-study-eva-salvage-legs"
+  ],
+  "uniform.salvage torso upperArms forearms": [
+    "crew-salvage-chest",
+    "wardrobe-study-eva-salvage-chest"
+  ],
+  "uniform.scout hips legs": [
+    "crew-recon-legs",
+    "wardrobe-study-eva-recon-legs"
+  ],
+  "uniform.scout torso upperArms forearms": [
+    "crew-recon-chest",
+    "wardrobe-study-eva-recon-chest"
+  ],
+  "uniform.security": [
+    "wardrobe-study-clothing-security",
+    "wardrobe-uniform-security"
+  ],
+  "visor.goggles_teal": [
+    "crew-engineer-visor",
+    "crew-legacy-helmet-explorer-visor",
+    "crew-legacy-visor-standard-visor",
+    "crew-marine-visor",
+    "crew-medic-visor",
+    "crew-pilot-visor",
+    "crew-salvage-visor"
+  ]
+}

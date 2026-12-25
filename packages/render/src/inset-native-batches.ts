@@ -95,8 +95,11 @@ const ATTR_FIELDS = [
 
 /** Minimum locally-enabled triangles in a group before floor-tile splitting kicks in. */
 const MIN_TILE_TRIANGLES = 21_000;
+/** Lower threshold for very wide/long rooms (> 2 * tileSizeM) at far LOD so corridors still cull. */
+const LONG_ROOM_MIN_TRIANGLES = 12_000;
 /** Minimum average triangles per tile so light rooms do not fracture into sparse draws. */
 const MIN_TRIS_PER_TILE = 8_000;
+const LONG_ROOM_MIN_TRIS_PER_TILE = 5_000;
 
 /** Extracts a compacted VertexData containing only the triangles in `triIndices`. */
 function sliceVertexData(
@@ -346,7 +349,7 @@ export function createInsetNativeBatches(
           n + (g.mesh.isEnabled(false) ? (g.data.indices?.length ?? 0) / 3 : 0),
         0,
       );
-      if (!tileSizeM || enabledTris < MIN_TILE_TRIANGLES) {
+      if (!tileSizeM || enabledTris < LONG_ROOM_MIN_TRIANGLES) {
         emitBatch(extracted);
         continue;
       }
@@ -368,13 +371,24 @@ export function createInsetNativeBatches(
       }
       const spanX = gMaxX - gMinX;
       const spanZ = gMaxZ - gMinZ;
+      const longRoom = Math.max(spanX, spanZ) > tileSizeM * 2;
+      const minGroupTris = longRoom
+        ? LONG_ROOM_MIN_TRIANGLES
+        : MIN_TILE_TRIANGLES;
+      const minPerTile = longRoom
+        ? LONG_ROOM_MIN_TRIS_PER_TILE
+        : MIN_TRIS_PER_TILE;
+      if (enabledTris < minGroupTris) {
+        emitBatch(extracted);
+        continue;
+      }
       const wantTiles = (span: number) =>
         span > tileSizeM * 1.25 ? Math.max(2, Math.round(span / tileSizeM)) : 1;
       let tilesX = wantTiles(spanX);
       let tilesZ = wantTiles(spanZ);
       while (
         tilesX * tilesZ > 1 &&
-        enabledTris / (tilesX * tilesZ) < MIN_TRIS_PER_TILE
+        enabledTris / (tilesX * tilesZ) < minPerTile
       ) {
         if (tilesX > 1 && (tilesZ === 1 || spanX / tilesX <= spanZ / tilesZ)) {
           tilesX--;

@@ -1,3 +1,4 @@
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -9,7 +10,14 @@ import { describe, expect, it } from "vitest";
 import { createInsetNativeBatches } from "../inset-native-batches";
 import { setMeshRole } from "../mesh-roles";
 import { opensForPlayer, staysSolid } from "../see-player";
+import { createStationGeometry } from "./geometry";
 import { createStationView } from "./station-view";
+import {
+  createNeonMaterials,
+  createNeonRoom,
+  type NeonGlow,
+} from "../station-signs/neon";
+import { neonStrokes } from "@sidereal/content/station-neon-strokes";
 
 const KEYSTONE = { id: "keystone", planId: "keystone", planRevision: 1 };
 
@@ -311,6 +319,197 @@ describe("per-room station render batches (#493 Stage A)", () => {
       expect(batches.metrics.fallbackMeshes).toBe(2);
       expect(batches.metrics.unbatchedMeshes).toBe(0);
       batches.dispose();
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
+  it("culls downward-facing interior triangles and wall-flush fixture back faces below cut height", () => {
+    const plain = createStationGeometry(0);
+    plain.box("metal", [0, 0, 0], [1, 1, 0.8]);
+    expect(plain.triangles).toBe(12); // 6 faces * 2 tris
+
+    const noDown = createStationGeometry(0, { cullDownward: true });
+    noDown.box("metal", [0, 0, 0], [1, 1, 0.8]);
+    expect(noDown.triangles).toBe(10); // bottom face culled
+
+    const withWall = createStationGeometry(0, {
+      cullDownward: true,
+      wallBackCull: [
+        {
+          ax: 0,
+          ay: 1,
+          tx: 1,
+          ty: 0,
+          nx: 0,
+          ny: 1,
+          length: 4,
+          maxZ: 0.24,
+        },
+      ],
+    });
+    // Low fixture flush against y = 1 wall below the 0.25 m circle-of-dots floor: bottom and +Y back face culled.
+    withWall.box("metal", [0.2, 0.4, 0], [0.8, 0.98, 0.24]);
+    expect(withWall.triangles).toBe(8);
+
+    // Tall fixture extending above maxZ = 0.24 keeps its back face so neither cut walls nor the circle of dots exposes a hole.
+    const tall = createStationGeometry(0, {
+      cullDownward: true,
+      wallBackCull: [
+        {
+          ax: 0,
+          ay: 1,
+          tx: 1,
+          ty: 0,
+          nx: 0,
+          ny: 1,
+          length: 4,
+          maxZ: 0.24,
+        },
+      ],
+    });
+    tall.box("metal", [0.2, 0.4, 0], [0.8, 0.98, 1.0]);
+    expect(tall.triangles).toBe(10);
+  });
+
+  it("chooses far wall LOD by screen size, upgrades on approach, and preserves sibling keeper nodes", () => {
+    const { engine, scene, root } = setup();
+    try {
+      const camera = new FreeCamera("cam", new Vector3(134, 24, -64), scene);
+      camera.setTarget(new Vector3(134, 0, -80));
+      scene.activeCamera = camera;
+      camera.getViewMatrix(true);
+      camera.getProjectionMatrix(true);
+
+      const seenFar = new Map<string, boolean[]>();
+      const view = createStationView(scene, root, KEYSTONE, {
+        pieces: {
+          wall(sink, spec) {
+            const key = spec.low ? "low" : "full";
+            const list = seenFar.get(key) ?? [];
+            list.push(Boolean(spec.far));
+            seenFar.set(key, list);
+            sink.box("primary", [0, 0, 0], [spec.length, 0.1, 1]);
+          },
+        },
+      });
+      // Camera centered on Atrium: own room stays near, off-screen/tiny rooms use far.
+      view.update({
+        deck: 2,
+        player: [134, 80],
+        toCamera: [0, -1],
+        people: [{ deck: 2, x: 134, y: 80 }],
+        dt: Infinity,
+      });
+      expect(seenFar.get("full")?.includes(false)).toBe(true);
+      expect(seenFar.get("full")?.includes(true)).toBe(true);
+      const fcheckNode = view.rooms.node("fcheck")!;
+      expect(
+        fcheckNode
+          .getChildTransformNodes(true)
+          .some(
+            (n) => n.name === "station-room-lod:fcheck:far" && n.isEnabled(),
+          ),
+      ).toBe(true);
+
+      // Attach a sibling keeper node directly to the room node (same pattern as attachStationShops/Posts).
+      const keeper = new TransformNode("shop-keeper:test", scene);
+      keeper.parent = fcheckNode;
+
+      // Move camera onto fcheck so it fills the viewport: upgrades to near LOD, disposes far slot, and keeps sibling keeper intact.
+      camera.position.set(68, 20, -68);
+      camera.setTarget(new Vector3(68, 0, -82));
+      camera.getViewMatrix(true);
+      view.update({
+        deck: 2,
+        player: [94, 82],
+        toCamera: [0, -1],
+        people: [{ deck: 2, x: 94, y: 82 }],
+        dt: 0.1,
+      });
+      expect(
+        fcheckNode
+          .getChildTransformNodes(true)
+          .some(
+            (n) => n.name === "station-room-lod:fcheck:near" && n.isEnabled(),
+          ),
+      ).toBe(true);
+      expect(
+        fcheckNode
+          .getChildTransformNodes(true)
+          .some((n) => n.name === "station-room-lod:fcheck:far"),
+      ).toBe(false);
+      expect(keeper.isDisposed()).toBe(false);
+      expect(keeper.parent).toBe(fcheckNode);
+      expect(keeper.isEnabled()).toBe(true);
+      view.dispose();
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
+  it("builds neon signs as front-facing ridges with box culling and 16 m corridor tiling", () => {
+    const { engine, scene, root } = setup();
+    try {
+      const glow: NeonGlow = {
+        texture: null as never,
+        halo: (text, icon) => ({
+          shape: neonStrokes(text, icon),
+          uv: [0, 0, 1, 1],
+        }),
+      };
+      const materials = createNeonMaterials(scene, glow);
+      const room = createNeonRoom(
+        scene,
+        "test-neon",
+        [
+          {
+            id: "a",
+            text: "EVERYDAY",
+            color: "#33ffcc",
+            at: [74, 80],
+            z: 2.5,
+            facing: 0,
+            cap: 0.4,
+            maxWidth: 4,
+          },
+          {
+            id: "b",
+            text: "OUTSIDE",
+            color: "#33ccff",
+            at: [110, 80],
+            z: 2.5,
+            facing: 0,
+            cap: 0.4,
+            maxWidth: 4,
+          },
+        ],
+        glow,
+        materials,
+        root,
+      );
+      // 36 m corridor splits into 2 tiles (2 tube + 2 halo meshes) with standard box culling.
+      expect(room.meshes.length).toBe(4);
+      for (const m of room.meshes) {
+        expect(m.cullingStrategy).toBe(AbstractMesh.CULLINGSTRATEGY_STANDARD);
+      }
+      const totalTubeTris = room.meshes
+        .filter((m) => m.name.endsWith("-tube"))
+        .reduce((s, m) => s + m.getTotalIndices() / 3, 0);
+      // 3-point open ridge uses <= 4 tris/segment (~1/3 of the old 6-sided closed cylinder).
+      const strokeSegs =
+        neonStrokes("EVERYDAY").strokes.reduce(
+          (s, st) => s + Math.max(0, st.points.length - 1),
+          0,
+        ) +
+        neonStrokes("OUTSIDE").strokes.reduce(
+          (s, st) => s + Math.max(0, st.points.length - 1),
+          0,
+        );
+      expect(totalTubeTris).toBe(strokeSegs * 4);
+      room.dispose();
     } finally {
       scene.dispose();
       engine.dispose();
