@@ -43,7 +43,11 @@ const NOW = 1_800_000_000_000;
 const rows = (list: unknown[] = []) => ({
   iter: () => list[Symbol.iterator](),
 });
-function world(shopId: string, patch: Record<string, unknown[]> = {}) {
+function world(
+  shopId: string,
+  patch: Record<string, unknown[]> = {},
+  spot?: { deck: number; x: number; y: number },
+) {
   const buyShopItem = vi.fn(async (_: unknown) => {}),
     sellShopItem = vi.fn(async (_: unknown) => {}),
     sellShipCargo = vi.fn(async (_: unknown) => {}),
@@ -112,6 +116,7 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
     look: () => ({}),
     reducedMotion: () => false,
     now: () => NOW,
+    spot: () => spot,
   })!;
   return {
     service,
@@ -319,6 +324,50 @@ it("offers for resale only what this shop deals in", () => {
   expect(windows.read().resale).toHaveLength(1);
   world("armour", carried);
   expect(windows.read().resale).toEqual([]);
+});
+it("says at a shelf what only the counter does, before the press (#1241)", () => {
+  const shop = stationShop("general")!,
+    station = stationStructure("keystone", 1)!,
+    { desks, displays, rooms } = shopLayout(station, shop)!,
+    room = station.rooms.get(rooms[0]!)!,
+    wing = station.plan.wings.find((w) => w.id === room.wing)!;
+  const stand = ([u, v]: readonly [number, number]) => {
+    const [x, y] = wingToStation(wing, [u, v]);
+    world(
+      "general",
+      {
+        ownCargoResaleOffers: [
+          {
+            definitionId: "repair-tool",
+            quality: "common",
+            credits: 180n,
+            itemId: "tool",
+            containerName: "Crate",
+            refusal: "",
+          },
+        ],
+      },
+      { deck: room.deck, x, y },
+    );
+    const { goods, resale } = windows.read();
+    return {
+      sale: resale[0].refusal,
+      counterOnly: (id: string) =>
+        goods.find((g: any) => g.definition.id === id).counterOnly,
+    };
+  };
+  const desk = desks.find((d) => d.service === "shop")!;
+  const counter = stand(desk.at);
+  expect(counter.sale).toBeUndefined();
+  expect(counter.counterOnly("wrench")).toBe(false);
+  // The shelf that is farthest from the counter.
+  const far = (d: (typeof displays)[number]) =>
+    Math.hypot(d.at[0] - desk.at[0], d.at[1] - desk.at[1]);
+  const display = [...displays].sort((a, b) => far(b) - far(a))[0]!;
+  const shelf = stand(display.at);
+  expect(shelf.sale).toBe("Only at the counter");
+  expect(shelf.counterOnly(display.definitionId)).toBe(false);
+  expect(shelf.counterOnly("wrench")).toBe(true);
 });
 it("offers for resale only what is still carried", async () => {
   const w = world("weapons", {

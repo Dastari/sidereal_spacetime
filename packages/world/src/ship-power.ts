@@ -711,7 +711,6 @@ export function stepShipPower(
   const hasFactoryLoad = tableNonEmpty(ctx.db.factoryLoad);
   const hasRunningDark = tableNonEmpty(ctx.db.shipRunningDark);
   const hasShieldImpact = tableNonEmpty(ctx.db.shieldImpact);
-  const hasRepairBay = tableNonEmpty(ctx.db.shipRepairBay);
   const compileFlags = {
     hasDamage,
     hasMountSlots,
@@ -1005,7 +1004,8 @@ export function stepShipPower(
       });
     }
     const advanceBays =
-      meta.hasDroneBay && hasRepairBay
+      // A bay nobody has used yet has no row, but takes goods from the cargo grid (#1241).
+      meta.hasDroneBay
         ? prepareRepairBays(
             ctx,
             shipId,
