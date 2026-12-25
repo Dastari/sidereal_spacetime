@@ -1,3 +1,4 @@
+import { ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import { expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", async () =>
@@ -307,9 +308,13 @@ function liveWren(pin: PinnedPrefabShip, revision: number) {
   return { f, characterId, shipId, deckId };
 }
 
+/** Without the places for rounds, which every ship gets for its weapons. */
 const heldInventory = (f: ReturnType<typeof fixture>, shipId: string) => {
+  const ammo = f.db.instanceInventoryBinding.rows
+    .filter((b: Row) => ammoStoreMount(b.placedObjectId))
+    .map((b: Row) => b.containerId);
   const containers = f.db.inventoryContainer.rows
-    .filter((c: Row) => c.shipId === shipId)
+    .filter((c: Row) => c.shipId === shipId && !ammo.includes(c.id))
     .map((c: Row) => c.id)
     .sort();
   const items = f.db.inventoryItem.rows
@@ -534,7 +539,9 @@ const upgradeCase = (pin: PinnedPrefabShip, revision: number) =>
       // Every container and item kept its identity, container and grid position.
       expect(heldInventory(f, shipId)).toEqual(before);
       expect(
-        f.db.instanceInventoryBinding.rows.map((b: Row) => ({ ...b })),
+        f.db.instanceInventoryBinding.rows
+          .filter((b: Row) => !ammoStoreMount(b.placedObjectId))
+          .map((b: Row) => ({ ...b })),
       ).toEqual(bound);
       // ...and the storage roots now sit at the r8 sockets with a qualified approach.
       const sockets = new Map(

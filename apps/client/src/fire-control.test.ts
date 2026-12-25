@@ -33,7 +33,7 @@ test("Marauder separates the forward launcher from the two turning guns", () => 
     label: "Damage type",
     value: "EMP · disruption",
   });
-  expect(stats[0].value).toBe("8 / 16 missiles");
+  expect(stats[0].value).toBe("8 / 16");
   expect(stats.find((r) => r.label === "Effective / max")?.value).toBe(
     "196 / 280 m",
   );
@@ -107,54 +107,21 @@ test("toggles the displayed fallback group and stays disarmed across refits", ()
   expect(changed.groups[5].guns).toBe(1);
 });
 
-test("burst weapons warn when no single magazine can supply a full burst (#439)", () => {
-  const crestMounts = helmLayout({
+test("a weapon says what is in it and what lies aboard for it", () => {
+  const pdc = helmLayout({
     doc: PREFAB_SHIPS.find((p) => p.id === "fed.m.crest")!,
     catalog: defaultPrefabComponentCatalog(),
     furnishings: {},
-  })!();
-  const pdc = crestMounts.find((m) => m.mount === "pd")!;
-  const depleted = weaponReadings(
-    pdc,
-    {
-      powered: true,
-      ammoLeft: 5,
-      ammoCapacity: 600,
-      unlimited: false,
-      roundsPerShot: 6,
-      maxFeedRounds: 5,
-    },
-    "standard",
-  );
-  expect(depleted[0].value).toBe(
-    "5 / 600 rounds · reload needed (< 6 in one feed)",
-  );
-  const fragmented = weaponReadings(
-    pdc,
-    {
-      powered: true,
-      ammoLeft: 6,
-      ammoCapacity: 1200,
-      unlimited: false,
-      roundsPerShot: 6,
-      maxFeedRounds: 3,
-    },
-    "standard",
-  );
-  expect(fragmented[0].value).toBe(
-    "6 / 1200 rounds · reload needed (< 6 in one feed)",
-  );
-  const ready = weaponReadings(
-    pdc,
-    {
-      powered: true,
-      ammoLeft: 6,
-      ammoCapacity: 600,
-      unlimited: false,
-      roundsPerShot: 6,
-      maxFeedRounds: 6,
-    },
-    "standard",
-  );
-  expect(ready[0].value).toBe("6 / 600 rounds");
+  })!().find((m) => m.mount === "pd")!;
+  const row = {
+    powered: true,
+    ammoLeft: 5,
+    ammoCapacity: 1200,
+    unlimited: false,
+    roundsPerShot: 6,
+  };
+  const rounds = (aboard?: number) =>
+    weaponReadings(pdc, { ...row, aboard }, "standard")[0]!.value;
+  expect(rounds()).toBe("5 / 1200");
+  expect(rounds(2400)).toBe("5 / 1200 · 2,400 more aboard");
 });

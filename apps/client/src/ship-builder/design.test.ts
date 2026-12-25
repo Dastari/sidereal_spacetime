@@ -184,7 +184,7 @@ test("the pointer finds the piece one sees, also behind a low one", () => {
 test("before the order it says what is lost, and that every round comes back", () => {
   const design = open(),
     contents = {
-      ammo: { rounds: { definitionId: "ship-ammo-ac-30mm", quantity: 1498 } },
+      ammo: { rounds: { "ship-ammo-ac-30mm": 1498 } },
       fuel: { fuelL: 900 },
     };
   const now = () => orderView(design, counter().quote, contents);

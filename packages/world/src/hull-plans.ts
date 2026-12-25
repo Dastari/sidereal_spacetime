@@ -47,6 +47,7 @@ import { activeCharacterFor } from "./active-character";
 import { connectedActor } from "./cargo-containers";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { gridStorageOf } from "./grid-storage";
+import { settleAmmoStores } from "./ship-ammo-stores";
 import type { ownHullPlansProjection } from "./hull-plan-tables";
 import {
   matchStorage,
@@ -590,6 +591,7 @@ export function resizeShipPlan(ctx: Context, args: ResizeShipPlanArgs) {
   moveStorage(ctx, berthed, storage);
   const built = rebuild(ctx, actor, berthed, after, revision);
   settleStorage(ctx, berthed, storage);
+  settleAmmoStores(ctx, shipId);
 
   db.shipBuild.insert({
     id: shipBuildId(shipId, revision),

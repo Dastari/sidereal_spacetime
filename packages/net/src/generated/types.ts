@@ -4772,6 +4772,14 @@ export const ShipJumpDriveStatus = __t.object("ShipJumpDriveStatus", {
 });
 export type ShipJumpDriveStatus = __Infer<typeof ShipJumpDriveStatus>;
 
+export const ShipLoadedTubes = __t.object("ShipLoadedTubes", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  mask: __t.u32(),
+});
+export type ShipLoadedTubes = __Infer<typeof ShipLoadedTubes>;
+
 export const ShipLogicDeviceStatus = __t.object("ShipLogicDeviceStatus", {
   key: __t.string(),
   shipId: __t.string(),
@@ -5241,6 +5249,7 @@ export const ShipRearmStatus = __t.object("ShipRearmStatus", {
   missilesLeft: __t.i32(),
   gunSpares: __t.i32(),
   missileSpares: __t.i32(),
+  aboardJson: __t.string(),
   credits: __t.u64(),
   gunPrice: __t.u32(),
   missilePrice: __t.u32(),
@@ -5572,6 +5581,14 @@ export const ShipTransit = __t.object("ShipTransit", {
 });
 export type ShipTransit = __Infer<typeof ShipTransit>;
 
+export const ShipTubesStatus = __t.object("ShipTubesStatus", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  mask: __t.u32(),
+});
+export type ShipTubesStatus = __Infer<typeof ShipTubesStatus>;
+
 export const ShipVicinity = __t.object("ShipVicinity", {
   shipId: __t.string(),
   systemId: __t.string(),
@@ -5659,7 +5676,6 @@ export const ShipWeaponStatus = __t.object("ShipWeaponStatus", {
   energyPerShotJ: __t.f64(),
   roundsPerShot: __t.u32(),
   damagePerShot: __t.f64(),
-  maxFeedRounds: __t.i32(),
 });
 export type ShipWeaponStatus = __Infer<typeof ShipWeaponStatus>;
 
@@ -7345,6 +7361,9 @@ export type VisibleShipSystemEffects = __Infer<typeof VisibleShipSystemEffects>;
 
 export const VisibleShipTows = __t.object("VisibleShipTows", {});
 export type VisibleShipTows = __Infer<typeof VisibleShipTows>;
+
+export const VisibleShipTubes = __t.object("VisibleShipTubes", {});
+export type VisibleShipTubes = __Infer<typeof VisibleShipTubes>;
 
 export const VisibleShipWounds = __t.object("VisibleShipWounds", {});
 export type VisibleShipWounds = __Infer<typeof VisibleShipWounds>;

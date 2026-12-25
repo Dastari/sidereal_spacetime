@@ -16,6 +16,7 @@ export default __t.row({
   missilesLeft: __t.i32().name("missiles_left"),
   gunSpares: __t.i32().name("gun_spares"),
   missileSpares: __t.i32().name("missile_spares"),
+  aboardJson: __t.string().name("aboard_json"),
   credits: __t.u64(),
   gunPrice: __t.u32().name("gun_price"),
   missilePrice: __t.u32().name("missile_price"),
