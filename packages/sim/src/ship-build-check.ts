@@ -1,4 +1,9 @@
-import { insideOutline } from "@sidereal/content/construction-grammar";
+import {
+  G,
+  insideOutline,
+  type FaceNormal,
+} from "@sidereal/content/construction-grammar";
+import { isSideGun, mountArc } from "@sidereal/content/ship-mount-tiles";
 import {
   isJumpDrivePart,
   isJumpPart,
@@ -9,6 +14,7 @@ import {
   placeMount,
   prefabOrigin,
   prefabPilotChair,
+  sideGunArc,
   validateShipPrefab,
   volumeGeometry,
   type PrefabComponentCatalog,
@@ -18,6 +24,7 @@ import {
   type ShipPrefabDocumentV1,
   type VolumeGeometry,
 } from "@sidereal/content/ship-prefab";
+import { STATION_DOCKING } from "./station-docking";
 import {
   canOccupyDeck,
   type DeckCollisionFrame,
@@ -49,16 +56,198 @@ const OUTWARD = {
   starboard: [0, -1],
 } as const;
 
-/** Checks whether a propulsion mount's exhaust plume is clear of hull/wing volumes (#940). */
-export function engineExhaustBlocked(
+type Rect = readonly [number, number, number, number];
+
+export interface ExteriorClearanceZone {
+  readonly kind: "airlock" | "docking-collar" | "cargo-door";
+  readonly code: string;
+  readonly id: string;
+  readonly label: string;
+  readonly rect: Rect;
+  readonly z: readonly [number, number];
+  readonly hullMessage: string;
+  readonly mountMessage: (pieceName: string) => string;
+}
+
+const DECK0_HULL_Z: readonly [number, number] = [0, G.deck.wallTopTexels];
+
+function rectsOverlap(a: Rect, b: Rect, eps = 1e-6): boolean {
+  return (
+    a[0] < b[2] - eps &&
+    a[2] > b[0] + eps &&
+    a[1] < b[3] - eps &&
+    a[3] > b[1] + eps
+  );
+}
+
+function zRangesOverlap(
+  a: readonly [number, number],
+  b: readonly [number, number],
+): boolean {
+  return a[0] < b[1] && b[0] < a[1];
+}
+
+function corridorRect(
+  at: readonly [number, number],
+  normal: FaceNormal,
+  halfSpan: number,
+  nearDist: number,
+  farDist: number,
+): Rect {
+  const [nx, ny] = OUTWARD[normal];
+  const [cx, cy] = at;
+  if (nx !== 0) {
+    const xA = cx + nx * nearDist;
+    const xB = cx + nx * farDist;
+    return [Math.min(xA, xB), cy - halfSpan, Math.max(xA, xB), cy + halfSpan];
+  }
+  const yA = cy + ny * nearDist;
+  const yB = cy + ny * farDist;
+  return [cx - halfSpan, Math.min(yA, yB), cx + halfSpan, Math.max(yA, yB)];
+}
+
+function volumeIntersectsRect(
+  g: VolumeGeometry,
+  rect: Rect,
+  z: readonly [number, number],
+): boolean {
+  if (!g.outline || !zRangesOverlap(g.z, z)) return false;
+  if (!rectsOverlap(g.bounds, rect)) return false;
+  const [x0, y0, x1, y1] = rect;
+  const stepsX = Math.max(2, Math.ceil((x1 - x0) * 2));
+  const stepsY = Math.max(2, Math.ceil((y1 - y0) * 2));
+  for (let ix = 0; ix <= stepsX; ix++) {
+    const px = x0 + ((x1 - x0) * (ix + 0.5)) / (stepsX + 1);
+    for (let iy = 0; iy <= stepsY; iy++) {
+      const py = y0 + ((y1 - y0) * (iy + 0.5)) / (stepsY + 1);
+      if (insideOutline(g.outline, px, py)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Exterior clearance corridors that must stay free of hull tiles and exterior mounts:
+ * airlocks, docking collar approaches / clamps, and cargo doors.
+ */
+export function exteriorClearanceZones(
+  ship: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  precomputedGeoms?: readonly VolumeGeometry[],
+): ExteriorClearanceZone[] {
+  const geoms = precomputedGeoms ?? ship.volumes.map(volumeGeometry);
+  const zones: ExteriorClearanceZone[] = [];
+
+  for (const m of ship.mounts) {
+    const spec = catalog.get(m.component);
+    const label = spec?.label ?? m.component;
+    if (m.attach === "edge" && m.normal) {
+      const span = spec?.cells[0] ?? 1;
+      const half = Math.max(0.25, span / 2 - 0.05);
+      if (m.component.startsWith("cargo-door.")) {
+        zones.push({
+          kind: "cargo-door",
+          code: "clearance.cargo-door",
+          id: m.id,
+          label,
+          rect: corridorRect(
+            m.at,
+            m.normal,
+            half,
+            0.05,
+            STATION_DOCKING.cargoGapM,
+          ),
+          z: DECK0_HULL_Z,
+          hullMessage: "Blocks the cargo door",
+          mountMessage: (pieceName) => `${pieceName} blocks the cargo door`,
+        });
+      } else if (m.component.startsWith("airlock.")) {
+        zones.push({
+          kind: "airlock",
+          code: "clearance.airlock",
+          id: m.id,
+          label,
+          rect: corridorRect(m.at, m.normal, half, 0.05, 0.98),
+          z: DECK0_HULL_Z,
+          hullMessage: "Blocks the airlock opening",
+          mountMessage: (pieceName) => `${pieceName} blocks the airlock`,
+        });
+        zones.push({
+          kind: "docking-collar",
+          code: "clearance.docking-collar",
+          id: m.id,
+          label,
+          rect: corridorRect(
+            m.at,
+            m.normal,
+            half,
+            1.02,
+            STATION_DOCKING.collarMinM,
+          ),
+          z: DECK0_HULL_Z,
+          hullMessage: "Blocks the docking collar approach",
+          mountMessage: (pieceName) =>
+            `${pieceName} blocks the docking collar approach`,
+        });
+      }
+    } else if (m.component.startsWith("docking-clamp.")) {
+      const placed = placeMount(m, spec, geoms, ship);
+      const pad = 0.5;
+      zones.push({
+        kind: "docking-collar",
+        code: "clearance.docking-collar",
+        id: m.id,
+        label,
+        rect: [
+          placed.rect[0] - pad,
+          placed.rect[1] - pad,
+          placed.rect[2] + pad,
+          placed.rect[3] + pad,
+        ],
+        z: placed.z,
+        hullMessage: "Blocks the docking clamp",
+        mountMessage: (pieceName) => `${pieceName} blocks the docking clamp`,
+      });
+    }
+  }
+
+  const hullOutline = geoms.find(
+    (g) => g.volume.kind === "hull" && g.volume.deck === 0,
+  )?.outline;
+  for (const d of ship.logic?.devices ?? []) {
+    if (d.kind !== "button" || !d.at || !d.normal) continue;
+    const [nx, ny] = OUTWARD[d.normal];
+    // Only exterior hull buttons require exterior clearance; interior hall/lock buttons sit inside rooms.
+    if (
+      hullOutline &&
+      insideOutline(hullOutline, d.at[0] + nx * 0.25, d.at[1] + ny * 0.25)
+    )
+      continue;
+    zones.push({
+      kind: "airlock",
+      code: "clearance.airlock",
+      id: d.id,
+      label: "Airlock button",
+      rect: corridorRect(d.at, d.normal, 0.2, 0.05, 0.95),
+      z: DECK0_HULL_Z,
+      hullMessage: "Blocks the airlock button",
+      mountMessage: (pieceName) => `${pieceName} blocks the airlock button`,
+    });
+  }
+
+  return zones;
+}
+
+/** Checks whether a propulsion mount's exhaust plume is blocked by hull/wing volumes or another exterior mount (#940). */
+export function engineExhaustBlocker(
   ship: ShipPrefabDocumentV1,
   mount: PrefabMount,
   catalog: PrefabComponentCatalog,
   precomputedGeoms?: readonly VolumeGeometry[],
-): boolean {
-  if (mount.attach !== "face") return false;
+): { kind: "hull" | "mount"; blockerName?: string } | undefined {
+  if (mount.attach !== "face") return undefined;
   const spec = catalog.get(mount.component);
-  if (!spec || spec.category !== "propulsion") return false;
+  if (!spec || spec.category !== "propulsion") return undefined;
   const normal = mount.normal ?? "aft";
   const [nx, ny] = OUTWARD[normal];
   const geoms = precomputedGeoms ?? ship.volumes.map(volumeGeometry);
@@ -66,8 +255,23 @@ export function engineExhaustBlocked(
   const half = Math.max(0.15, spec.cells[0] / 2 - 0.1);
   const plumeM = Math.max(4, spec.cells[0] * 3);
   const activeVols = geoms.filter(
-    (g) => g.outline && g.z[0] < place.z[1] && place.z[0] < g.z[1],
+    (g) => g.outline && zRangesOverlap(g.z, place.z),
   );
+  const activeMounts = ship.mounts
+    .filter((m) => m.id !== mount.id && m.attach !== "interior")
+    .map((m) => {
+      const sp = catalog.get(m.component);
+      const p = placeMount(m, sp, geoms, ship);
+      return {
+        label: sp?.label ?? m.component,
+        rect: p.rect,
+        z: p.z,
+      };
+    })
+    .filter((o) => zRangesOverlap(o.z, place.z));
+
+  const mountHalf = Math.max(0.15, spec.cells[0] * 0.25);
+  const mountPlumeM = Math.max(4, spec.cells[0] * 2);
   for (let dist = 0.4; dist <= plumeM; dist += 0.25) {
     for (const across of [-half, 0, half]) {
       const px = mount.at[0] + nx * dist - ny * across;
@@ -82,10 +286,213 @@ export function engineExhaustBlocked(
             insideOutline(g.outline!, px, py),
         )
       )
-        return true;
+        return { kind: "hull" };
+    }
+    if (dist <= mountPlumeM) {
+      for (const across of [-mountHalf, 0, mountHalf]) {
+        const px = mount.at[0] + nx * dist - ny * across;
+        const py = mount.at[1] + ny * dist + nx * across;
+        const hitMount = activeMounts.find(
+          (o) =>
+            px >= o.rect[0] &&
+            px <= o.rect[2] &&
+            py >= o.rect[1] &&
+            py <= o.rect[3],
+        );
+        if (hitMount) return { kind: "mount", blockerName: hitMount.label };
+      }
     }
   }
-  return false;
+  return undefined;
+}
+
+/** Checks whether a propulsion mount's exhaust plume is clear of hull/wing volumes and exterior mounts (#940). */
+export function engineExhaustBlocked(
+  ship: ShipPrefabDocumentV1,
+  mount: PrefabMount,
+  catalog: PrefabComponentCatalog,
+  precomputedGeoms?: readonly VolumeGeometry[],
+): boolean {
+  return (
+    engineExhaustBlocker(ship, mount, catalog, precomputedGeoms) !== undefined
+  );
+}
+
+/**
+ * Checks whether an exterior weapon mount's firing arc (side gun, fixed roof gun, or roof turret)
+ * is blocked by hull volumes or another exterior mount overlapping its Z band.
+ */
+export function gunArcBlocker(
+  ship: ShipPrefabDocumentV1,
+  mount: PrefabMount,
+  catalog: PrefabComponentCatalog,
+  precomputedGeoms?: readonly VolumeGeometry[],
+): { blocked: true; kind: "hull" | "mount"; blockerName?: string } | undefined {
+  if (mount.attach === "interior") return undefined;
+  const spec = catalog.get(mount.component);
+  if (!spec || spec.category !== "weapon") return undefined;
+
+  const geoms = precomputedGeoms ?? ship.volumes.map(volumeGeometry);
+  const placed = placeMount(mount, spec, geoms, ship);
+  const gunZ = placed.z;
+
+  let origin: readonly [number, number];
+  let boresightRad: number;
+  let arcDeg: number;
+  let isTurret = false;
+  let startDist = 0.45;
+
+  if (mount.attach === "face" && isSideGun(spec)) {
+    const arc = sideGunArc(
+      ship.mountTiles ? ship : { ...ship, mountTiles: [] },
+      mount,
+      spec,
+      geoms,
+    );
+    if (!arc || arc.arcDeg <= 0) return undefined;
+    origin = arc.at;
+    boresightRad = arc.boresightRad;
+    arcDeg = arc.arcDeg;
+    startDist = 0.45;
+  } else if (mount.attach === "top") {
+    const tile = mount.tile
+      ? ship.mountTiles?.find((t) => t.id === mount.tile)
+      : undefined;
+    const facing: FaceNormal = tile?.facing ?? mount.normal ?? "fore";
+    const kind = tile?.kind ?? "fixed";
+    const size = tile?.size ?? spec.sizeClass;
+    const arc = mountArc(kind, size, facing, spec);
+    if (!arc || arc.arcDeg <= 0) return undefined;
+    origin = [
+      (placed.rect[0] + placed.rect[2]) * 0.5,
+      (placed.rect[1] + placed.rect[3]) * 0.5,
+    ];
+    boresightRad = arc.boresightRad;
+    arcDeg = arc.arcDeg;
+    isTurret = kind === "turret" || arcDeg >= 360;
+    const rw = placed.rect[2] - placed.rect[0];
+    const rh = placed.rect[3] - placed.rect[1];
+    startDist = Math.max(0.55, Math.hypot(rw, rh) * 0.5 + 0.2);
+  } else {
+    return undefined;
+  }
+
+  let bx0 = Infinity,
+    by0 = Infinity,
+    bx1 = -Infinity,
+    by1 = -Infinity;
+  for (const g of geoms) {
+    if (g.bounds[0] < bx0) bx0 = g.bounds[0];
+    if (g.bounds[1] < by0) by0 = g.bounds[1];
+    if (g.bounds[2] > bx1) bx1 = g.bounds[2];
+    if (g.bounds[3] > by1) by1 = g.bounds[3];
+  }
+  const shipSpan = Number.isFinite(bx0) ? Math.hypot(bx1 - bx0, by1 - by0) : 16;
+  const maxDist = Math.max(8, shipSpan + 2);
+
+  const activeVols = geoms.filter(
+    (g) => g.outline && zRangesOverlap(g.z, gunZ),
+  );
+  const activeMounts = ship.mounts
+    .filter(
+      (m) =>
+        m.id !== mount.id &&
+        m.attach !== "interior" &&
+        (!mount.tile || m.tile !== mount.tile),
+    )
+    .map((m) => {
+      const sp = catalog.get(m.component);
+      const p = placeMount(m, sp, geoms, ship);
+      return {
+        label: sp?.label ?? m.component,
+        rect: p.rect,
+        z: p.z,
+      };
+    })
+    .filter((o) => zRangesOverlap(o.z, gunZ));
+
+  const castRay = (
+    angleRad: number,
+  ): { dist: number; kind: "hull" | "mount"; blockerName?: string } | null => {
+    const dx = Math.cos(angleRad);
+    const dy = Math.sin(angleRad);
+    for (let dist = startDist; dist <= maxDist; dist += 0.25) {
+      const px = origin[0] + dx * dist;
+      const py = origin[1] + dy * dist;
+      if (
+        (px < bx0 - 2 && dx <= 0) ||
+        (px > bx1 + 2 && dx >= 0) ||
+        (py < by0 - 2 && dy <= 0) ||
+        (py > by1 + 2 && dy >= 0)
+      )
+        break;
+      if (
+        activeVols.some(
+          (g) =>
+            px >= g.bounds[0] &&
+            px <= g.bounds[2] &&
+            py >= g.bounds[1] &&
+            py <= g.bounds[3] &&
+            insideOutline(g.outline!, px, py),
+        )
+      )
+        return { dist, kind: "hull" };
+      const hitMount = activeMounts.find(
+        (o) =>
+          px >= o.rect[0] &&
+          px <= o.rect[2] &&
+          py >= o.rect[1] &&
+          py <= o.rect[3],
+      );
+      if (hitMount) return { dist, kind: "mount", blockerName: hitMount.label };
+    }
+    return null;
+  };
+
+  if (isTurret) {
+    const count = 24;
+    let blockedCount = 0;
+    let firstBlocker:
+      { kind: "hull" | "mount"; blockerName?: string } | undefined;
+    for (let i = 0; i < count; i++) {
+      const hit = castRay(boresightRad + (i / count) * Math.PI * 2);
+      if (hit) {
+        blockedCount++;
+        firstBlocker ??= { kind: hit.kind, blockerName: hit.blockerName };
+      }
+    }
+    if (blockedCount / count > 0.5 && firstBlocker) {
+      return { blocked: true, ...firstBlocker };
+    }
+    return undefined;
+  }
+
+  // Fixed gun or side gun: boresight must stay clear and at least 50% of the firing arc must be open.
+  const centerHit = castRay(boresightRad);
+  if (centerHit) {
+    return {
+      blocked: true,
+      kind: centerHit.kind,
+      blockerName: centerHit.blockerName,
+    };
+  }
+  const halfRad = (arcDeg * Math.PI) / 360;
+  const count = mount.attach === "face" ? 15 : 9;
+  let blockedCount = 0;
+  let firstBlocker:
+    { kind: "hull" | "mount"; blockerName?: string } | undefined;
+  for (let i = 0; i < count; i++) {
+    const t = (i / (count - 1)) * 2 - 1;
+    const hit = castRay(boresightRad + t * halfRad);
+    if (hit) {
+      blockedCount++;
+      firstBlocker ??= { kind: hit.kind, blockerName: hit.blockerName };
+    }
+  }
+  if (blockedCount / count > 0.5 && firstBlocker) {
+    return { blocked: true, ...firstBlocker };
+  }
+  return undefined;
 }
 
 /** What `validateShipPrefab` only warns of, so that every ship that exists still loads, and what
@@ -235,14 +642,53 @@ export function fastShipBuildProblems(
       );
   }
 
+  // Airlocks, docking collar approaches / clamps, and cargo doors must stay clear.
+  const zones = exteriorClearanceZones(ship, catalog, geoms);
+  for (const z of zones) {
+    if (geoms.some((g) => volumeIntersectsRect(g, z.rect, z.z))) {
+      stop(z.code, z.hullMessage, { kind: "mount", id: z.id });
+      continue;
+    }
+    for (const m of ship.mounts) {
+      if (m.id === z.id || m.attach === "interior") continue;
+      const sp = catalog.get(m.component);
+      const placed = placeMount(m, sp, geoms, ship);
+      if (zRangesOverlap(placed.z, z.z) && rectsOverlap(placed.rect, z.rect)) {
+        const pieceName = sp?.label ?? m.component;
+        stop(z.code, z.mountMessage(pieceName), { kind: "mount", id: m.id });
+      }
+    }
+  }
+
   // Engines need free exhaust space behind their nozzles.
   for (const m of ship.mounts) {
-    if (!engineExhaustBlocked(ship, m, catalog, geoms)) continue;
+    const blocker = engineExhaustBlocker(ship, m, catalog, geoms);
+    if (!blocker) continue;
     const label = catalog.get(m.component)?.label ?? m.component;
-    stop("engine.exhaust-blocked", `${label} exhaust is blocked by the hull`, {
-      kind: "mount",
-      id: m.id,
-    });
+    stop(
+      "engine.exhaust-blocked",
+      blocker.kind === "mount" && blocker.blockerName
+        ? `${label} exhaust is blocked by ${blocker.blockerName}`
+        : `${label} exhaust is blocked by the hull`,
+      {
+        kind: "mount",
+        id: m.id,
+      },
+    );
+  }
+
+  // Weapons need an unobstructed firing arc.
+  for (const m of ship.mounts) {
+    const blocked = gunArcBlocker(ship, m, catalog, geoms);
+    if (!blocked) continue;
+    const label = catalog.get(m.component)?.label ?? m.component;
+    stop(
+      "gun.arc-blocked",
+      blocked.kind === "mount" && blocked.blockerName
+        ? `${label} firing arc is blocked by ${blocked.blockerName}`
+        : `${label} firing arc is blocked by the hull`,
+      { kind: "mount", id: m.id },
+    );
   }
 
   // Helm console must have its pilot chair standing right in front of it.

@@ -251,6 +251,7 @@ import SpawnDronesReducer from "./spawn_drones_reducer";
 import SplitInventoryStackReducer from "./split_inventory_stack_reducer";
 import StartMiningRockReducer from "./start_mining_rock_reducer";
 import StartShipBuildQueueReducer from "./start_ship_build_queue_reducer";
+import StartShipRepairQueueReducer from "./start_ship_repair_queue_reducer";
 import StartTalkReducer from "./start_talk_reducer";
 import StopMiningRockReducer from "./stop_mining_rock_reducer";
 import StoreAllInventoryItemsReducer from "./store_all_inventory_items_reducer";
@@ -2094,6 +2095,7 @@ const reducersSchema = __reducers(
   __reducerSchema("split_inventory_stack", SplitInventoryStackReducer),
   __reducerSchema("start_mining_rock", StartMiningRockReducer),
   __reducerSchema("start_ship_build_queue", StartShipBuildQueueReducer),
+  __reducerSchema("start_ship_repair_queue", StartShipRepairQueueReducer),
   __reducerSchema("start_talk", StartTalkReducer),
   __reducerSchema("stop_mining_rock", StopMiningRockReducer),
   __reducerSchema("store_all_inventory_items", StoreAllInventoryItemsReducer),

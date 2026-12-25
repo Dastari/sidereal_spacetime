@@ -45,7 +45,7 @@ function setup() {
     .mockResolvedValueOnce(second);
   const read = vi.fn(
     async (name: string, layers = false): Promise<SongSource> =>
-      layers || name === "22-quantum-v02"
+      layers || name === "22-quantum-v03"
         ? JSON.parse(
             readFileSync(
               new URL(
@@ -121,13 +121,8 @@ it("adds combat only when needed and leaves on the same running clock", async ()
   expect(read.mock.calls).toEqual([["26-flight-synth-v01"]]);
   beds.combat();
   await advance();
-  expect(first.addLayer).toHaveBeenNthCalledWith(
-    1,
-    expect.objectContaining({ floor: 0, name: "Guitar", quantize: "bar" }),
-  );
-  expect(first.addLayer).toHaveBeenNthCalledWith(
-    2,
-    expect.objectContaining({ floor: 0, name: "Percussion", quantize: "beat" }),
+  expect(first.addLayer).toHaveBeenCalledWith(
+    expect.objectContaining({ floor: 0, name: "Combat", quantize: "bar" }),
   );
   expect(first.setState).toHaveBeenCalledWith("combat");
   await advance(7);
@@ -137,7 +132,7 @@ it("adds combat only when needed and leaves on the same running clock", async ()
   await advance(7);
   expect(first.setState).toHaveBeenCalledWith("calm");
   expect(factory).toHaveBeenCalledOnce();
-  expect(first.addLayer).toHaveBeenCalledTimes(2);
+  expect(first.addLayer).toHaveBeenCalledTimes(1);
   beds.dispose();
 });
 it("holds a listening choice until stopped and fades to the latest zone", async () => {
@@ -167,11 +162,9 @@ it("holds a listening choice until stopped and fades to the latest zone", async 
   expect(second.dispose).toHaveBeenCalledOnce();
 });
 
-it("retries a missing stem without doubling the one already on the clock", async () => {
+it("retries the missing combat recording on the next event", async () => {
   const { beds, advance, first } = setup();
-  first.addLayer
-    .mockResolvedValueOnce(true)
-    .mockRejectedValueOnce(Error("missing"));
+  first.addLayer.mockRejectedValueOnce(Error("missing"));
   beds.update({ scene: "deck", musicZone: "cabin" });
   await advance();
   beds.combat();
@@ -179,10 +172,10 @@ it("retries a missing stem without doubling the one already on the clock", async
   expect(first.setState).not.toHaveBeenCalled();
   beds.combat();
   await advance();
-  expect(first.addLayer).toHaveBeenCalledTimes(3);
+  expect(first.addLayer).toHaveBeenCalledTimes(2);
   expect(first.addLayer).toHaveBeenNthCalledWith(
-    3,
-    expect.objectContaining({ name: "Percussion" }),
+    2,
+    expect.objectContaining({ name: "Combat" }),
   );
   expect(first.setState).toHaveBeenCalledWith("combat");
   beds.dispose();
@@ -214,8 +207,8 @@ it("rotates station and cabin visits separately and leaves travel for the disclo
   await visit("station");
   expect(read.mock.calls.map(([id]) => id)).toEqual([
     "25-station-synth-v01",
-    "22-quantum-v02",
-    "21-station-quiet-v02",
+    "22-quantum-v03",
+    "21-station-quiet-v03",
     "25-station-synth-a2-v01",
     "25-cabin-a3-v01",
     "25-station-synth-v01",
@@ -296,7 +289,7 @@ it("uses the disclosed flight system and field, rests between plays, and yields 
   beds.combat();
   await advance();
   expect(read).toHaveBeenCalledWith("26-flight-synth-v01");
-  expect(read).toHaveBeenCalledWith("19-riff-combat-v01", true);
+  expect(read).toHaveBeenCalledWith("19-riff-combat-v02", true);
   await advance(9);
   await advance(3);
   beds.update({ ...helm, musicZone: "station" });

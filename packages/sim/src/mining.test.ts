@@ -31,6 +31,9 @@ test("vein appearances, floating piece clearance, scrap bills, and loot crate po
   expect(veinAppearanceForMaterial("copper-ore")).toBe("copper");
   expect(veinAppearanceForMaterial("water-ice")).toBe("ice");
   expect(veinAppearanceForMaterial("phase-quartz")).toBe("crystal");
+  expect(veinAppearanceForMaterial("titanium-ore")).toBe("titanium");
+  expect(veinAppearanceForMaterial("silica")).toBe("silica");
+  expect(veinAppearanceForMaterial("carbonaceous-rock")).toBe("carbon");
 
   const pos = miningPiecePosition(
     { x: 100, y: 200, radius: 12 },
