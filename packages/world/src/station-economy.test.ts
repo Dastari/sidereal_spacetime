@@ -100,6 +100,9 @@ describe("shop economy on the server", () => {
     const rounds = kinds().filter((k: string) => k === "residents").length;
     expect(rounds).toBeGreaterThan(155);
     expect(rounds).toBeLessThanOrEqual(169);
+    // Sold out of nearly everything, the station made goods itself with what the ships brought.
+    const made = records().filter((r: any) => r.kind === "workshops");
+    expect(made.length).toBeGreaterThan(20);
     const sums = new Map<string, number>();
     for (const { goods } of records())
       for (const [shopId, id, quality, change] of JSON.parse(goods)) {

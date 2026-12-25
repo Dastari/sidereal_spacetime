@@ -23,7 +23,9 @@ import {
 } from "./ship-operator";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { bayWantsFromGrid, takeFromGrid } from "./repair-bay-supply";
+import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { wakeShipPower } from "./ship-rest";
+import { ABILITY_RULES } from "@sidereal/content/progression";
 import { NORMAL_VECTOR } from "@sidereal/content/construction-grammar";
 import {
   LIQUID_DENSITY_KG_PER_LITRE,
@@ -54,7 +56,11 @@ import type { PowerDevice } from "@sidereal/sim/ship-power";
 import { emptyStructure } from "@sidereal/sim/structure-strike";
 import { damagedMachinesInFloorState } from "@sidereal/sim/factory-floor";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
-import { metresToVoxel } from "@sidereal/sim/ship-voxel-damage";
+import { shipToWorld, worldToShip } from "@sidereal/sim/eva";
+import {
+  metresToVoxel,
+  voxelToMetresCenter,
+} from "@sidereal/sim/ship-voxel-damage";
 import { layoutOf } from "./factory-floor-space";
 import { repairFactoryMachineByDrone } from "./factory-lines";
 import {
@@ -83,7 +89,7 @@ import {
   trimLoads,
   type PartLoads,
 } from "@sidereal/sim/batch-credit";
-import { effectsOf, hasTalent } from "./ability-state";
+import { DRONE_FOREMAN, effectsOf, hasTalent } from "./ability-state";
 import { payBatch } from "./progression";
 import { noteShipWounds } from "./ship-wounds";
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -101,7 +107,16 @@ type State = {
   seen?: Record<string, number>;
   /** Chosen by somebody with Rush Job (#471). It holds while they keep the skill. */
   pace?: { by: string; kind: Exclude<RepairPace, ""> };
+  /** Drone Foreman (#1465): the damaged part they fix first. It holds until the part is whole. */
+  focus?: { by: string; objectId: string };
 };
+/** The part that goes first now. */
+const focusOf = (db: Read["db"], shipId: string, { focus }: State) =>
+  focus &&
+  hasTalent(db, focus.by, DRONE_FOREMAN) &&
+  db.shipComponentDamage.id.find(`${shipId}|${focus.objectId}`)
+    ? focus.objectId
+    : "";
 /** The pace that counts now. */
 const paceOf = (db: Read["db"], { pace }: State): RepairPace =>
   pace && hasTalent(db, pace.by, PACE_NODE[pace.kind]) ? pace.kind : "";
@@ -387,6 +402,37 @@ export function setRepairBayPace(
     else delete state.pace;
   });
 }
+
+/** Drone Foreman: the damage at one part of the ship goes first in all its bays; "" for none. */
+export function aimRepairDrones(ctx: Context, args: { objectId: string }) {
+  const { db } = ctx,
+    { objectId } = args,
+    actor = activeCharacterFor(db, ctx.sender);
+  if (!actor?.connected) throw new SenderError("Character unavailable");
+  if (!hasTalent(db, actor.id, DRONE_FOREMAN))
+    throw new SenderError("Learn Drone Foreman first");
+  const { shipId } = actor;
+  if (objectId && !db.shipComponentDamage.id.find(`${shipId}|${objectId}`))
+    throw new SenderError("There is nothing to repair here");
+  const bays = [...db.shipPowerDevice.by_ship.filter(shipId)].filter((d) =>
+    repairBaySize(d.definition),
+  );
+  if (!bays.length) throw new SenderError("Your ship has no repair bay");
+  for (const { id } of bays) {
+    const revision = db.shipRepairBay.deviceId.find(id)?.revision ?? 0n;
+    ownBay(ctx, id, revision).save({}, (state) => {
+      if (objectId) state.focus = { by: actor.id, objectId };
+      else delete state.focus;
+    });
+  }
+}
+export const hasRepairBay = (
+  db: Pick<Read["db"], "shipPowerDevice">,
+  shipId: string,
+) =>
+  [...db.shipPowerDevice.by_ship.filter(shipId)].some((d) =>
+    repairBaySize(d.definition),
+  );
 
 export interface TransferRepairStockArgs {
   deviceId: string;
@@ -683,6 +729,8 @@ export const repairBayProjection = t.row("RepairBayStatus", {
   canTransfer: t.bool(),
   /** How it works a batch: "", "rush" or "thrift" (#471). */
   pace: t.string(),
+  /** Drone Foreman (#1465): the part its drones fix first, or "". */
+  focus: t.string(),
 });
 export function ownRepairBays(ctx: Read) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
@@ -731,6 +779,7 @@ export function ownRepairBays(ctx: Read) {
       stockJson: canTransfer ? canonicalStockJson(stock) : "{}",
       canTransfer,
       pace: paceOf(ctx.db, state),
+      focus: focusOf(ctx.db, device.shipId, state),
     };
   });
 }
@@ -764,7 +813,9 @@ function targets(
     finish = new Map<string, () => void>();
   const voxels = ctx.db.shipVoxelDamage,
     components = ctx.db.shipComponentDamage;
-  const assignedVoxels = readClaimed("v/", (id) => voxels.id.find(id));
+  const assignedVoxels = readClaimed("v/", (id) => voxels.id.find(id)).filter(
+    (row) => row.shipId === shipId,
+  );
   if (scan)
     for (const row of voxels.by_ship.filter(shipId)) {
       assignedVoxels.push(row);
@@ -793,7 +844,9 @@ function targets(
   }
   for (const r of scan
     ? components.by_ship.filter(shipId)
-    : readClaimed("m/", (id) => components.id.find(id))) {
+    : readClaimed("m/", (id) => components.id.find(id)).filter(
+        (row) => row.shipId === shipId,
+      )) {
     const mount = input.components.find(
       (p) => p.id === r.objectId && p.componentId === r.componentId,
     );
@@ -887,6 +940,55 @@ function targets(
   return { ship, finish };
 }
 
+/** The damage of a docked ship that the drones were sent to (#1465), at its place in the frame of
+ * the ship they come from. */
+function docked(
+  ctx: Context,
+  shipId: string,
+  inputOf: ((shipId: string) => ShipSystemsInput | undefined) | undefined,
+  claimed: Set<string>,
+  scan: boolean,
+) {
+  const sent =
+    ctx.db.skillPact?.count() &&
+    [...ctx.db.skillPact.by_ship.filter(shipId)].find(
+      (pact) => pact.kind === DRONE_FOREMAN,
+    );
+  if (!sent) return undefined;
+  const { otherShipId } = sent,
+    here = shipMotionOf<ShipMotionRow>(ctx.db, shipId),
+    there = shipMotionOf<ShipMotionRow>(ctx.db, otherShipId),
+    input = inputOf?.(otherShipId);
+  if (!here || !there || !input) return undefined;
+  const work = targets(ctx, otherShipId, input, claimed, scan);
+  for (const flaw of Object.values(work.ship.damage)) {
+    const [x, y, z] = voxelToMetresCenter(flaw.cell),
+      [vx, vy, vz] = [...worldToShip(here, shipToWorld(there, [x, y])), z].map(
+        metresToVoxel,
+      ) as [number, number, number];
+    flaw.cell = { ...flaw.cell, vx, vy, vz };
+  }
+  return work;
+}
+/** All work for the bays of a ship: its own, and that of a ship they were sent to, which goes first. */
+function allTargets(
+  ctx: Context,
+  shipId: string,
+  input: ShipSystemsInput,
+  claimed: Set<string>,
+  scan: boolean,
+  inputOf?: (shipId: string) => ShipSystemsInput | undefined,
+) {
+  const own = targets(ctx, shipId, input, claimed, scan),
+    other = docked(ctx, shipId, inputOf, claimed, scan),
+    sentTo = new Set(Object.keys(other?.ship.damage ?? {}));
+  if (other) {
+    Object.assign(own.ship.damage, other.ship.damage);
+    for (const [key, finish] of other.finish) own.finish.set(key, finish);
+  }
+  return { ...own, sentTo };
+}
+
 // Prepare before the bus solve and commit only after service-route losses.
 // A ship with no bays never reads the maintenance tables.
 export function prepareRepairBays(
@@ -896,6 +998,8 @@ export function prepareRepairBays(
   devices: PowerDevice[],
   isolated: ReadonlySet<string>,
   transit: boolean,
+  /** The parts of another ship, for drones that were sent there. */
+  inputOf?: (shipId: string) => ShipSystemsInput | undefined,
 ) {
   if (!devices.some((d) => d.definition.startsWith("drone-bay."))) return;
   const rows = [...ctx.db.shipRepairBay.by_ship.filter(shipId)].map((row) => ({
@@ -907,10 +1011,18 @@ export function prepareRepairBays(
     for (const d of state.bay?.drones ?? [])
       if (d.target) claimed.add(d.target);
   const operations: ((supply: Readonly<Record<string, number>>) => void)[] = [];
-  let shared: ReturnType<typeof targets> | undefined;
-  let steady = true;
+  let shared: ReturnType<typeof allTargets> | undefined;
+  // Damage of another ship does not wake this one.
+  let steady = !(
+    ctx.db.skillPact?.count() &&
+    [...ctx.db.skillPact.by_ship.filter(shipId)].some(
+      (pact) => pact.kind === DRONE_FOREMAN,
+    )
+  );
   const dispatchTick =
     (ctx.timestamp.microsSinceUnixEpoch / 50000n) % 10n === 0n;
+  const work = () =>
+    (shared ??= allTargets(ctx, shipId, input, claimed, dispatchTick, inputOf));
   for (const d of devices) {
     if (
       !d.definition.startsWith("drone-bay.") ||
@@ -968,11 +1080,7 @@ export function prepareRepairBays(
       const wanted =
         dispatchTick &&
         bayWantsFromGrid(ctx, shipId, state.stock, bay, paceOf(ctx.db, state));
-      if (
-        wanted &&
-        (shared ??= targets(ctx, shipId, input, claimed, dispatchTick)).finish
-          .size
-      ) {
+      if (wanted && work().finish.size) {
         takeFromGrid(ctx, shipId, wanted);
         for (const [id, n] of Object.entries(wanted))
           stock[id] = (stock[id] ?? 0) + n;
@@ -1016,14 +1124,7 @@ export function prepareRepairBays(
     const scan = canDispatch && dispatchTick;
     if (canDispatch && !dispatchTick) steady = false;
     if (!airborne && !crafting && !scan) continue;
-    if (
-      scan &&
-      !airborne &&
-      !crafting &&
-      !(shared ??= targets(ctx, shipId, input, claimed, dispatchTick)).finish
-        .size
-    )
-      continue;
+    if (scan && !airborne && !crafting && !work().finish.size) continue;
     steady = false;
     d.demandW = bay.activeKw * 1000;
     operations.push((supply) => {
@@ -1031,13 +1132,10 @@ export function prepareRepairBays(
       const capacityBefore = patchCapacity(state);
       const stockBefore = canonicalStockJson(stock);
       if (airborne || scan) {
-        const { ship, finish } = (shared ??= targets(
-          ctx,
-          shipId,
-          input,
-          claimed,
-          dispatchTick,
-        ));
+        const { ship, finish, sentTo } = work();
+        const first = focusOf(ctx.db, shipId, state),
+          at = first && input.components.find((p) => p.id === first)?.position;
+        if (state.focus && !first) delete state.focus;
         const previous = bay.drones.map((drone) => drone.target);
         stepRepairBay(
           bay,
@@ -1048,6 +1146,14 @@ export function prepareRepairBays(
           row.enabled,
           claimed,
           scan,
+          (key, cell) => {
+            if (sentTo.has(key)) return 1;
+            if (!at) return 2;
+            const [x, y] = voxelToMetresCenter(cell);
+            return Math.hypot(x - at[0], y - at[1]) <= ABILITY_RULES.foremanM
+              ? 0
+              : 2;
+          },
         );
         for (const key of previous)
           if (key && !ship.damage[key]) {

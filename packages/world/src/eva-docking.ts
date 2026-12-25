@@ -222,6 +222,10 @@ export function zeroShipPilotInputs(
   reason = "Docked",
 ) {
   endShipAutopilot(ctx.db, shipId, reason);
+  releaseSticks(ctx, shipId);
+}
+/** What people aboard still held down does nothing. */
+export function releaseSticks(ctx: Context, shipId: string) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   for (const actor of ctx.db.character.iter()) {
     if (actor.shipId !== shipId) continue;

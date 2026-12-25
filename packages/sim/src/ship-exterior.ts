@@ -4,9 +4,17 @@
  * interiors"). Pure data: the renderer builds remote hulls from `exteriorOnlyDress`, never from a
  * deck dressing, and the server names a remote hull only by its public prefab exterior id.
  */
-import type {
-  ShipPrefabDocumentV1,
-  ShipThemeId,
+import {
+  G,
+  type ShapeTilePlacement,
+} from "@sidereal/content/construction-grammar";
+import {
+  COCKPIT_STYLES,
+  EMBLEM_IDS,
+  type CockpitStyle,
+  type EmblemId,
+  type ShipPrefabDocumentV1,
+  type ShipThemeId,
 } from "@sidereal/content/ship-prefab";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { DressedShip } from "./ship-dresser";
@@ -21,15 +29,64 @@ export const UNPUBLISHED_EXTERIOR_ID = "unpublished";
 const PREFAB_ID = /^[a-z0-9][a-z0-9.-]{2,63}$/;
 const SLOT_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const COMPONENT_ID = /^(?:-|[a-z0-9][a-z0-9._-]{1,63})$/;
-const HULL_DELTA_TOKEN = /^[+-]-?\d+_-?\d+$/;
+/** A tile that is gone, or a new one: `+7_8` for a square, `+7_8_slope2_1` with the shape, how it is
+ * turned and `r` when it is mirrored. */
+const HULL_DELTA_TOKEN =
+  /^(?:[+-]-?\d+_-?\d+|\+-?\d+_-?\d+_[a-z0-9]+_[0-3]r?)$/;
 const EXTRA_MOUNT_KEY =
   /^@(face|top|edge):(-?\d+(?:\.\d+)?):(-?\d+(?:\.\d+)?):(fore|aft|port|starboard|)$/;
+/** A roof mount at a place where the plan has another one or none, with the guns on it:
+ * `#3:-1:fore=turret.sm.2.autocannon.sm`; `-` when there is nothing any more. */
+const ROOF_TILE_KEY =
+  /^#(-?\d+(?:\.\d+)?):(-?\d+(?:\.\d+)?):(fore|aft|port|starboard)$/;
+const ROOF_TILE = /^(fixed|turret)\.([a-z]+)\.([0-9])\.(.*)$/;
+/** No roof window and no name of the plan on it. */
+const BARE = "bare";
+/** A name of its own is told only to those who may read it, so the outside says how long it is. */
+const LETTERS = "letters";
+/** Colours, cockpit and what is painted on the hull, where it is not that of the design (#1493). */
+const LOOK: Record<string, (value: string) => boolean> = {
+  theme: (v) => v in SHIP_THEMES,
+  cockpit: (v) => COCKPIT_STYLES.includes(v as CockpitStyle),
+  emblem: (v) => EMBLEM_IDS.includes(v as EmblemId),
+  [LETTERS]: (v) => /^(?:\d|1[0-6])$/.test(v),
+  number: (v) => /^[A-Z0-9_./-]{0,10}$/.test(v),
+  [BARE]: (v) => v === "1",
+};
 const MAX_EXTERIOR_SWAPS = 256;
 
 export function prefabExteriorAssetId(prefabId: string): string {
   if (!PREFAB_ID.test(prefabId)) throw Error("Invalid prefab id");
   return PREFAB_EXTERIOR_PREFIX + prefabId;
 }
+
+type RoofTile = NonNullable<ShipPrefabDocumentV1["mountTiles"]>[number];
+const roofTileKey = ({ at, facing }: RoofTile) =>
+  `#${at[0]}:${at[1]}:${facing}`;
+function roofTileOf(key: string, value: string) {
+  const where = ROOF_TILE_KEY.exec(key),
+    what = ROOF_TILE.exec(value),
+    size = what?.[2]!.toUpperCase() as RoofTile["size"];
+  if (
+    !where ||
+    !what ||
+    !(size in G.mountSizes) ||
+    !COMPONENT_ID.test(what[4]!)
+  )
+    return undefined;
+  return {
+    tile: {
+      kind: what[1] as RoofTile["kind"],
+      size,
+      at: [Number(where[1]), Number(where[2])] as [number, number],
+      facing: where[3] as RoofTile["facing"],
+    },
+    guns: Number(what[3]),
+    component: what[4]!,
+  };
+}
+const sameTile = (a: RoofTile, b: RoofTile) =>
+  a.kind === b.kind && a.size === b.size && roofTileKey(a) === roofTileKey(b);
 
 function parseExteriorSwaps(raw: string): Record<string, string> | undefined {
   if (!raw) return undefined;
@@ -46,8 +103,14 @@ function parseExteriorSwaps(raw: string): Record<string, string> | undefined {
       const tokens = comp.split(".").filter(Boolean);
       if (!tokens.length || !tokens.every((t) => HULL_DELTA_TOKEN.test(t)))
         return undefined;
-    } else if (slot === "theme") {
-      if (!(comp in SHIP_THEMES)) return undefined;
+    } else if (Object.hasOwn(LOOK, slot)) {
+      if (!LOOK[slot]!(comp)) return undefined;
+    } else if (slot.startsWith("#")) {
+      if (
+        !ROOF_TILE_KEY.test(slot) ||
+        (comp !== "-" && !roofTileOf(slot, comp))
+      )
+        return undefined;
     } else if (slot.startsWith("@")) {
       if (
         !EXTRA_MOUNT_KEY.test(slot) ||
@@ -108,18 +171,30 @@ export function prefabExteriorAssetIdForDocument(
   actual: ShipPrefabDocumentV1,
 ): string {
   const baseId = prefabExteriorAssetId(base.id);
+  const baseTiles = base.mountTiles ?? [],
+    tiles = actual.mountTiles ?? [],
+    newTiles = tiles.filter((t) => !baseTiles.some((b) => sameTile(t, b))),
+    onNewTile = new Set(newTiles.map((t) => t.id)),
+    goneTile = new Set(
+      baseTiles
+        .filter((b) => !tiles.some((t) => sameTile(t, b)))
+        .map((b) => b.id),
+    );
   const actualBySlot = new Map<
     string,
     ShipPrefabDocumentV1["mounts"][number]
   >();
   for (const m of actual.mounts) {
     if (m.attach === "interior") continue;
+    if (m.tile !== undefined && onNewTile.has(m.tile)) continue;
     actualBySlot.set(exteriorSlotKey(m), m);
   }
   const baseSlots = new Set<string>();
   const swaps: [string, string][] = [];
   for (const m of base.mounts) {
     if (m.attach === "interior") continue;
+    // It goes together with the mount it stands on.
+    if (m.tile !== undefined && goneTile.has(m.tile)) continue;
     const sk = exteriorSlotKey(m);
     baseSlots.add(sk);
     if (!SLOT_ID.test(m.id)) continue;
@@ -134,24 +209,50 @@ export function prefabExteriorAssetIdForDocument(
     if (EXTRA_MOUNT_KEY.test(key) && COMPONENT_ID.test(m.component))
       swaps.push([key, m.component]);
   }
+  const roof = new Map<string, string>();
+  for (const t of baseTiles)
+    if (goneTile.has(t.id)) roof.set(roofTileKey(t), "-");
+  for (const t of newTiles) {
+    const guns = actual.mounts.filter((m) => m.tile === t.id);
+    if (guns.length)
+      roof.set(
+        roofTileKey(t),
+        `${t.kind}.${t.size.toLowerCase()}.${guns.length}.${guns[0]!.component}`,
+      );
+  }
+  swaps.push(...roof);
+  const wears = actual.markings,
+    bare =
+      !actual.skylights.length &&
+      (base.skylights.length > 0 || (!!base.markings.name && !wears.name)),
+    planned = bare ? { name: "", number: "" } : base.markings;
+  if (bare) swaps.push([BARE, "1"]);
+  if (wears.own || (planned.name && !wears.name))
+    swaps.push([LETTERS, `${wears.name.length}`]);
+  if (wears.number !== planned.number)
+    swaps.push(["number", wears.number.replaceAll(" ", "_")]);
+  if (wears.emblem !== base.markings.emblem)
+    swaps.push(["emblem", wears.emblem]);
+  if (actual.cockpit && actual.cockpit !== base.cockpit)
+    swaps.push(["cockpit", actual.cockpit]);
   // Deck-0 hull tile additions and removals (#940).
   const baseHull = base.volumes.find((v) => v.kind === "hull" && v.deck === 0);
   const actualHull = actual.volumes.find(
     (v) => v.kind === "hull" && v.deck === 0,
   );
   if (baseHull && actualHull) {
-    const cellKey = (x: number, y: number) => `${x}_${y}`;
-    const baseSet = new Set(baseHull.tiles.map((t) => cellKey(t.x, t.y)));
-    const actualSet = new Set(actualHull.tiles.map((t) => cellKey(t.x, t.y)));
-    const deltas: string[] = [];
-    for (const t of actualHull.tiles) {
-      const k = cellKey(t.x, t.y);
-      if (!baseSet.has(k) && t.shape === "square") deltas.push(`+${k}`);
-    }
-    for (const t of baseHull.tiles) {
-      const k = cellKey(t.x, t.y);
-      if (!actualSet.has(k)) deltas.push(`-${k}`);
-    }
+    const key = (t: ShapeTilePlacement) =>
+      t.shape === "square"
+        ? `${t.x}_${t.y}`
+        : `${t.x}_${t.y}_${t.shape}_${t.rot}${t.reflected ? "r" : ""}`;
+    const was = new Set(baseHull.tiles.map(key));
+    const is = new Set(actualHull.tiles.map(key));
+    const deltas = [
+      ...[...is].filter((k) => !was.has(k)).map((k) => `+${k}`),
+      ...baseHull.tiles
+        .filter((t) => !is.has(key(t)))
+        .map((t) => `-${t.x}_${t.y}`),
+    ];
     if (deltas.length) {
       deltas.sort();
       swaps.push(["hull", deltas.join(".")]);
@@ -180,30 +281,38 @@ export function applyExteriorSwaps(
     if (hullIdx >= 0) {
       const hull = base.volumes[hullIdx]!;
       const removed = new Set<string>();
-      const added: [number, number][] = [];
+      const added: ShapeTilePlacement[] = [];
       for (const tok of hullSpec.split(".")) {
-        const sign = tok[0];
-        const [x, y] = tok.slice(1).split("_").map(Number) as [number, number];
-        if (sign === "-") removed.add(`${x},${y}`);
-        else if (sign === "+") added.push([x, y]);
+        const [px, py, shape = "square", turned = "0"] = tok
+            .slice(1)
+            .split("_"),
+          [x, y] = [Number(px), Number(py)];
+        if (tok[0] === "-") removed.add(`${x},${y}`);
+        else if (shape in G.shapeTiles)
+          added.push({
+            ...{ shape: shape as ShapeTilePlacement["shape"], x, y },
+            rot: Number(turned[0]) as ShapeTilePlacement["rot"],
+            reflected: turned.endsWith("r"),
+          });
       }
       const nextTiles = [
         ...hull.tiles.filter((t) => !removed.has(`${t.x},${t.y}`)),
-        ...added.map(([x, y]) => ({
-          shape: "square" as const,
-          x,
-          y,
-          rot: 0 as const,
-          reflected: false,
-        })),
+        ...added,
       ];
       volumes = base.volumes.map((v, i) =>
         i === hullIdx ? { ...v, tiles: nextTiles } : v,
       );
     }
   }
+  const goneTiles = new Set(
+      (base.mountTiles ?? [])
+        .filter((t) => swaps[roofTileKey(t)] !== undefined)
+        .map((t) => t.id),
+    ),
+    mountTiles = (base.mountTiles ?? []).filter((t) => !goneTiles.has(t.id));
   const mounts = base.mounts.flatMap((m) => {
     if (m.attach === "interior") return [m];
+    if (m.tile !== undefined && goneTiles.has(m.tile)) return [];
     const next = swaps[m.id];
     if (next === undefined) return [m];
     if (next === "-") return [];
@@ -211,6 +320,17 @@ export function applyExteriorSwaps(
   });
   let extraSeq = 0;
   for (const [key, comp] of Object.entries(swaps)) {
+    const roof = key.startsWith("#") ? roofTileOf(key, comp) : undefined;
+    if (roof) {
+      const id = `ext-${++extraSeq}`;
+      mountTiles.push({ id, ...roof.tile });
+      for (let i = 0; i < roof.guns; i++)
+        mounts.push({
+          ...{ id: `${id}-${i}`, component: roof.component, attach: "top" },
+          ...{ at: [...roof.tile.at], tile: id },
+        });
+      continue;
+    }
     if (!key.startsWith("@")) continue;
     const match = EXTRA_MOUNT_KEY.exec(key);
     if (!match) continue;
@@ -232,7 +352,25 @@ export function applyExteriorSwaps(
     swaps.theme && swaps.theme in SHIP_THEMES
       ? (swaps.theme as ShipThemeId)
       : base.theme;
-  return { ...base, theme, volumes, mounts };
+  const letters = swaps[LETTERS],
+    bare = !!swaps[BARE],
+    emblem = (swaps.emblem as EmblemId | undefined) ?? base.markings.emblem,
+    number =
+      swaps.number?.replaceAll("_", " ") ?? (bare ? "" : base.markings.number),
+    name = bare ? "" : base.markings.name;
+  return {
+    ...{ ...base, theme, volumes, mounts },
+    ...(base.mountTiles || mountTiles.length ? { mountTiles } : {}),
+    ...(bare ? { skylights: [] } : {}),
+    markings: {
+      ...{ ...base.markings, name, number, emblem },
+      // Boards of the right size, empty until the name is known.
+      ...(letters === undefined
+        ? {}
+        : { name: " ".repeat(Number(letters)), own: true as const }),
+    },
+    ...(swaps.cockpit ? { cockpit: swaps.cockpit as CockpitStyle } : {}),
+  };
 }
 
 /**

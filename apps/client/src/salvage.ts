@@ -306,6 +306,9 @@ export function pilesForScene(
   db: DbConnection["db"],
   own: (ShipPose & { id: string }) | undefined,
   ownProjectors: readonly SalvageProjector[],
+  /** The door of the own ship that a thrown line comes from. */
+  doorAt: (mountId: string) => readonly [number, number] | undefined = () =>
+    undefined,
 ): SalvagePileSceneState[] {
   return pilesInSpace(db).map((row) => {
     const { id, x, y, theme, debris, pulledBy, pulledMount, pullSeconds } = row,
@@ -320,7 +323,8 @@ export function pilesForScene(
     if (!ship) return { id, x, y, theme, debris, ...mined };
     const at =
       pulledBy === own?.id
-        ? ownProjectors.find(({ mountId }) => mountId === pulledMount)?.at
+        ? (ownProjectors.find(({ mountId }) => mountId === pulledMount)?.at ??
+          doorAt(pulledMount))
         : undefined;
     return {
       id,
@@ -329,7 +333,11 @@ export function pilesForScene(
       theme,
       debris,
       ...mined,
-      pull: { ...xy(shipToWorld(ship, at ?? [0, 0])), seconds: pullSeconds },
+      pull: {
+        ...xy(shipToWorld(ship, at ?? [0, 0])),
+        seconds: pullSeconds,
+        ...(pulledMount.startsWith("line:") ? { line: true } : {}),
+      },
     };
   });
 }
@@ -382,13 +390,13 @@ export const shipSalvageBeams = (
 ): EvaTetherSceneState[] =>
   piles
     .filter(({ pull }) => pull)
-    .map(({ id }) => ({
+    .map(({ id, pull }) => ({
       sourceCharacterId: `ship-beam:${id}`,
       targetKind: "salvage",
       targetId: id,
       mode: "reel_in",
       maxLengthM: 400,
-      width: 5,
+      width: pull!.line ? 1.6 : 5,
     }));
 
 export const beamOf = (db: DbConnection["db"]) =>

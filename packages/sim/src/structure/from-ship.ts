@@ -9,6 +9,8 @@ import {
   prefabPilotChair,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
+  COCKPIT_STYLES,
+  type CockpitStyle,
 } from "@sidereal/content/ship-prefab";
 import { CONSTRUCTION_GRAMMAR } from "@sidereal/content/construction-grammar";
 import { prefabById } from "@sidereal/content/prefabs";
@@ -17,6 +19,7 @@ import { SHIP_STRUTS } from "@sidereal/content/ship-landing";
 import { shownMarkings } from "@sidereal/content/display-names";
 import { TEXELS, type Pt2 } from "./layers";
 import { blunt } from "./outline";
+import { withCockpit } from "./cockpit";
 import { LOGIC_PANEL_HEIGHT_M } from "../ship-logic-model";
 import type { StructureInput, StructureMount } from "./build";
 import type { StructureStairs } from "./landing";
@@ -115,9 +118,47 @@ function tubOf(
     ...(machine && { machine: middle(machine) }),
   };
 }
+/** The cockpit of its design, without what the owner chose. */
+export const plannedCockpit = (id: string) => COCKPITS[id];
 /** Its cockpit is a hood that opens. */
 export const hasHood = ({ id }: Pick<ShipPrefabDocumentV1, "id">) =>
   COCKPITS[id] === "hood";
+/** A ship keeps its hood, and one without a settled cockpit has none to exchange. */
+const cockpitOf = ({
+  id,
+  cockpit,
+}: Pick<ShipPrefabDocumentV1, "id" | "cockpit">) =>
+  COCKPITS[id] && COCKPITS[id] !== "hood" && cockpit ? cockpit : COCKPITS[id];
+/** The cockpits that designs of one size wear (owner decision of 2026-12-24, sheets 53a to 53c). */
+const SIZE_COCKPITS = new Map<string, ReadonlySet<string>>();
+function cockpitsOfSize(size: ShipPrefabDocumentV1["sizeClass"]) {
+  let kinds = SIZE_COCKPITS.get(size);
+  if (!kinds) {
+    // Nobody has drawn a larger one yet than for L.
+    const as = size === "XL" ? "L" : size;
+    kinds = new Set(
+      Object.entries(COCKPITS).flatMap(([id, kind]) =>
+        kind && prefabById(id)?.sizeClass === as ? [kind] : [],
+      ),
+    );
+    SIZE_COCKPITS.set(size, kinds);
+  }
+  return kinds;
+}
+/** The cockpits a ship can have: those for its size whose glass fits its bow. */
+export function cockpitChoices(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+): CockpitStyle[] {
+  if (!COCKPITS[doc.id] || hasHood(doc)) return [];
+  const input = structureOfShip(doc, catalog),
+    kinds = cockpitsOfSize(doc.sizeClass);
+  return COCKPIT_STYLES.filter((cockpit) => {
+    if (!kinds.has(cockpit)) return false;
+    const plain = { ...input, cockpit };
+    return withCockpit(plain) !== plain;
+  });
+}
 /** The button beside the hatch: its middle over the deck, and how far it stands off the wall, m. On a tub it
  * sits on the rail under the sill, or it would hang in the air while the hood is open. */
 export const hullButton = (doc: Pick<ShipPrefabDocumentV1, "id">) =>
@@ -334,8 +375,9 @@ export function structureOfShip(
       ),
     }),
     ...(letters && { name: letters }),
-    ...(COCKPITS[doc.id] && { cockpit: COCKPITS[doc.id] }),
+    ...(cockpitOf(doc) && { cockpit: cockpitOf(doc) }),
     ...(hasHood(doc) && { tub: tubOf(doc, catalog) }),
+    ...(doc.role === "Gun platform" && { fort: true }),
     ...(doc.theme === "aurelian" && { crystals: true }),
     ...(doc.theme === "riftjack" && { patched: true }),
     ...(HOLLOWS[doc.theme] && { works: HOLLOWS[doc.theme] }),

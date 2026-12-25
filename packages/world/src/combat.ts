@@ -54,6 +54,7 @@ import {
 import {
   applyEvaHullHit,
   resolveShotImpact,
+  standsInTheOpen,
   type ShotHit,
 } from "./combat-impact";
 import { itemDefinitions, registryReader } from "./item-definitions";
@@ -69,7 +70,8 @@ import {
 } from "./combat-damage";
 import { evaWeaponRecoilImpulseNs } from "@sidereal/sim/eva-suit";
 import { activeCharacterFor } from "./active-character";
-import { hasTalent } from "./ability-state";
+import { handsBusy, hasTalent } from "./ability-state";
+import { blastGear, hitGear } from "./placed-gear";
 import { isVaulting } from "./crew-stance";
 import { applyEvaRecoil, resolveEvaShot } from "./eva";
 import { ensureStarterAmmo } from "./personal-kit";
@@ -253,6 +255,8 @@ function weaponIntent(
   }
   const now = ctx.timestamp.microsSinceUnixEpoch;
   if (isStunned(ctx, actor.id, now)) throw new SenderError("You are stunned");
+  const busy = handsBusy(ctx.db, actor.id, now, kind === "reload");
+  if (busy) throw new SenderError(busy);
   if (isVaulting(ctx.db, actor.id, now))
     throw new SenderError("Not on the way over");
   const old = ctx.db.weaponEnergy.itemId.find(item.id);
@@ -496,6 +500,11 @@ function resolveRays(
           targetMaxHp: CAMERA_HEALTH,
         });
     }
+    if (hit.kind === "gear")
+      applied = merge(
+        applied,
+        hitGear(ctx, hit.targetId, definition.damage, actor.id) ?? NO_DAMAGE,
+      );
     if (hit.kind === "drone")
       applied = merge(applied, {
         ...NO_DAMAGE,
@@ -674,6 +683,7 @@ function executeShot(
     targetId =
       rays.main.kind === "ship" ||
       rays.main.kind === "character" ||
+      rays.main.kind === "gear" ||
       rays.main.kind === "asteroid"
         ? ""
         : rays.main.targetId;
@@ -1113,13 +1123,7 @@ function detonate(ctx: Context, action: CombatActionRow) {
         toward,
         d,
       );
-      if (
-        hit.kind !== "none" &&
-        hit.kind !== "character" &&
-        hit.kind !== "drone" &&
-        hit.distanceM < d - 0.35
-      )
-        continue;
+      if (!standsInTheOpen(hit) && hit.distanceM < d - 0.35) continue;
     }
     const blastBallistics = calibreBallisticsForWeapon(thrownId);
     const wounded = damageCharacter(
@@ -1174,13 +1178,7 @@ function detonate(ctx: Context, action: CombatActionRow) {
         Math.atan2(dx, dy),
         d,
       );
-      if (
-        wall.kind !== "none" &&
-        wall.kind !== "character" &&
-        wall.kind !== "drone" &&
-        wall.distanceM < d - 0.35
-      )
-        continue;
+      if (!standsInTheOpen(wall) && wall.distanceM < d - 0.35) continue;
     }
     struck = true;
     total = merge(total, {
@@ -1200,6 +1198,37 @@ function detonate(ctx: Context, action: CombatActionRow) {
     });
   }
   if (struck) countShot(ctx, action.characterId, 0, true);
+  for (const hit of blastGear(
+    ctx,
+    {
+      shipId: action.shipId,
+      deckId: action.deckId,
+      x: action.landX,
+      y: action.landY,
+    },
+    {
+      damage: definition.damage,
+      radiusM: action.blastRadiusM,
+      edge: definition.blastEdgeFraction ?? 1,
+    },
+    action.characterId,
+    (toward, metres) => {
+      if (!thrower) return true;
+      const wall = resolveShotImpact(
+        ctx,
+        {
+          id: thrower.id,
+          shipId: action.shipId,
+          localX: action.landX,
+          localY: action.landY,
+        },
+        toward,
+        metres,
+      );
+      return standsInTheOpen(wall) || wall.distanceM >= metres - 0.35;
+    },
+  ))
+    total = merge(total, hit);
   const impact = ctx.db.combatImpact.characterId.find(action.characterId);
   if (impact && impact.shotSequence === action.shotSequence)
     ctx.db.combatImpact.characterId.update({

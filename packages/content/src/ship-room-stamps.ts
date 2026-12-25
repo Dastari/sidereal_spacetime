@@ -7,7 +7,11 @@
  * layouts with door clearance along their open sides, and receive automatic doors where they
  * meet neighbouring rooms.
  */
-import type { FaceNormal, RoomTypeId } from "./construction-grammar";
+import type {
+  EdgeTypeId,
+  FaceNormal,
+  RoomTypeId,
+} from "./construction-grammar";
 import type { Bill } from "./industry-core";
 import { addBill, partMaterials, STRUCTURE_MATERIALS } from "./ship-materials";
 import {
@@ -21,6 +25,7 @@ import {
   type PrefabRoom,
   type RoomFinish,
 } from "./ship-prefab";
+import { bridgeStamp } from "./ship-starts";
 
 export interface RoomStampFixture {
   readonly suffix: string;
@@ -50,6 +55,26 @@ export interface ShipRoomStamp {
   readonly finish?: Partial<RoomFinish>;
   readonly fixtures: readonly RoomStampFixture[];
   readonly mounts: readonly RoomStampMount[];
+  /** The bridge of one hull (`ship-starts.ts`): it fills the bow and stands nowhere else. */
+  readonly bow?: {
+    readonly hull: string;
+    /** Low corner on the plan of that hull. */
+    readonly at: readonly [number, number];
+    /** Windows along the outline of the hull, from the low corner. */
+    readonly glass: readonly {
+      readonly type: EdgeTypeId;
+      readonly a: readonly [number, number];
+      readonly b: readonly [number, number];
+    }[];
+  };
+  /** An airlock: its low side (y = 0, unrotated) is a side of the hull and holds the door to the
+   * outside; the door to the ship is in another wall, where it meets a room. */
+  readonly lock?: {
+    readonly outer: string;
+    /** Middle of the outer door, and of the button beside it, along that side. */
+    readonly outerAt: number;
+    readonly buttonAt: number;
+  };
 }
 
 const LOCKER: PrefabFixtureDesign = "shipyard.equipment.wall-locker";
@@ -307,10 +332,43 @@ export const SHIP_ROOM_STAMPS: readonly ShipRoomStamp[] = [
   },
 ];
 
-const BY_ID = new Map(SHIP_ROOM_STAMPS.map((s) => [s.id, s]));
+/** Rooms that only a new ship takes from the shelf (#1491): a ship that flies has its airlock. */
+export const SHIP_LOCK_STAMPS: readonly ShipRoomStamp[] = [
+  {
+    id: "room.airlock.3x3",
+    name: "Airlock",
+    label: "AIRLOCK",
+    type: "airlock",
+    size: [3, 3],
+    fixtures: [
+      {
+        suffix: "suits",
+        design: "cabin.locker.suit",
+        at: [2.3, 1],
+        facing: "aft",
+      },
+    ],
+    mounts: [],
+    lock: { outer: "airlock.exterior.md", outerAt: 2, buttonAt: 0.5 },
+  },
+  {
+    id: "room.airlock.3x2",
+    name: "Airlock S",
+    label: "AIRLOCK",
+    type: "airlock",
+    size: [3, 2],
+    fixtures: [],
+    mounts: [],
+    lock: { outer: "airlock.exterior.md", outerAt: 2, buttonAt: 0.5 },
+  },
+];
+
+const BY_ID = new Map(
+  [...SHIP_ROOM_STAMPS, ...SHIP_LOCK_STAMPS].map((s) => [s.id, s]),
+);
 
 export const shipRoomStamp = (id: string): ShipRoomStamp | undefined =>
-  BY_ID.get(id);
+  BY_ID.get(id) ?? bridgeStamp(id);
 
 const TURNS: readonly FaceNormal[] = ["fore", "port", "aft", "starboard"];
 

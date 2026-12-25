@@ -408,15 +408,17 @@ function cargoAtBay(db: Db, shipId: string, stationId: string, bayId: string) {
   };
 }
 
-/** The order "Dock for me" that the ship flies now. */
+/** The order "Dock for me" or "Undock for me" that the ship flies now. */
 function fliesIn(db: Db, shipId: string): DockingPanelState["flies"] {
   for (const row of db.ownShipAutopilot.iter())
     if (row.shipId === shipId && row.active)
       return row.stage === "Docking"
         ? "in"
-        : row.stage === "Waiting"
-          ? "waits"
-          : undefined;
+        : row.stage === "Undocking"
+          ? "out"
+          : row.stage === "Waiting"
+            ? "waits"
+            : undefined;
 }
 
 /** For the HUD, while the player is in the pilot seat near a station. */
@@ -435,6 +437,7 @@ export function dockingPanel(
   const profile = profileOf(db, shipId),
     middle = middleOf(host);
   const status = traffic(db, host.stationId, shipId);
+  const flies = fliesIn(db, shipId);
   const base = {
     stationId: host.stationId,
     station: host.name,
@@ -447,8 +450,7 @@ export function dockingPanel(
   };
   if (claim) {
     const result = profile && fitBerth(plan, claim.berthId, profile),
-      ship = motionInStation(host, motion),
-      flies = claim.phase === "assigned" ? fliesIn(db, shipId) : undefined;
+      ship = motionInStation(host, motion);
     const bay =
       claim.phase === "docked" ? cargoBayAt(plan, claim.berthId) : undefined;
     return {
@@ -457,27 +459,32 @@ export function dockingPanel(
       phase: claim.phase,
       control: follows && hasDockingControl(plan),
       flies,
-      approach: flies
-        ? // It does not follow the lanes, so the pilot reads the way to the berth itself.
-          {
-            text: "",
-            distanceM: result?.ok
-              ? Math.hypot(
-                  ship.x - result.fit.pose.x,
-                  ship.y - result.fit.pose.y,
-                )
-              : 0,
-            speedMs: Math.hypot(ship.vx, ship.vy),
-            offsetM: 0,
-          }
-        : approachAdvice(
-            plan,
-            claim,
-            result?.ok ? result.fit : undefined,
-            ship,
-          ),
+      approach:
+        /releasing|departing/.test(claim.phase) && flies
+          ? undefined
+          : flies
+            ? // It does not follow the lanes, so the pilot reads the way to the berth itself.
+              {
+                text: "",
+                distanceM: result?.ok
+                  ? Math.hypot(
+                      ship.x - result.fit.pose.x,
+                      ship.y - result.fit.pose.y,
+                    )
+                  : 0,
+                speedMs: Math.hypot(ship.vx, ship.vy),
+                offsetM: 0,
+              }
+            : approachAdvice(
+                plan,
+                claim,
+                result?.ok ? result.fit : undefined,
+                ship,
+              ),
     };
   }
+  // The berth is free again before the ship is clear of the others.
+  if (flies && flies !== "in") return { ...base, phase: "departing", flies };
   const berths =
     profile && freeBerths(plan, profile, status, `${host.stationId}@${shipId}`);
   return {

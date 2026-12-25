@@ -512,7 +512,7 @@ export function boardTetheredRescue(
 }
 
 /** Put a person from outside on a free spot behind a door. False when there is none. */
-function takeAboard(
+export function takeAboard(
   ctx: Context,
   target: NonNullable<ReturnType<Db["character"]["id"]["find"]>>,
   body: NonNullable<ReturnType<Db["evaBody"]["characterId"]["find"]>>,

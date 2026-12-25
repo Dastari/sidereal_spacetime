@@ -33,6 +33,7 @@ import { shipRoomStamp } from "@sidereal/content/ship-room-stamps";
 import {
   fixtureDesignTexels,
   placeMount,
+  prefabBounds,
   prefabOrigin,
   volumeGeometry,
   type PrefabComponentCatalog,
@@ -50,13 +51,16 @@ import {
   stepHaulItems,
   uniformDroneFleet,
 } from "./drone-rules";
+import { lookLabel } from "./ship-look";
 import { shipOrder, type ShipOrder } from "./ship-order";
 import {
   editVessel,
   PLAYER_PROFILE,
   vesselPieces,
   type VesselCommand,
+  type VesselProfile,
 } from "./vessel-edit";
+import { wallWords } from "./vessel-walls";
 
 export type ShipBuildMode = "instant" | "queue";
 /** Drone tier/quality stored in `ship_build_queue.droneTier` (keeps legacy "small"/"medium"). */
@@ -446,8 +450,13 @@ export function buildQueueSteps(
   options?: {
     readonly fleet?: readonly DroneSpec[];
     readonly distanceM?: number;
+    /** Another one than for a ship that exists. */
+    readonly profile?: VesselProfile;
+    /** The drones have worked so long already. */
+    readonly workSecondsUsed?: number;
   },
 ): BuildQueueStep[] {
+  const profile = options?.profile ?? PLAYER_PROFILE;
   // Group commands into atomic units: linked `replace` commands of the same component stay together.
   const groups: VesselCommand[][] = [];
   const seen = new Set<number>();
@@ -480,7 +489,7 @@ export function buildQueueSteps(
     pending.push(...group);
     const check = editVessel(cursor, pending, {
       catalog,
-      profile: PLAYER_PROFILE,
+      profile,
     });
     if (check.ok) {
       atomicGroups.push(pending);
@@ -491,7 +500,7 @@ export function buildQueueSteps(
   if (pending.length) {
     const finalCheck = editVessel(cursor, pending, {
       catalog,
-      profile: PLAYER_PROFILE,
+      profile,
     });
     if (!finalCheck.ok) {
       // Fallback to single combined step matching the already-validated whole order.
@@ -507,13 +516,13 @@ export function buildQueueSteps(
     const now = stepOrders.at(-1)?.next ?? before,
       edit = editVessel(now, stepCommands, {
         catalog,
-        profile: PLAYER_PROFILE,
+        profile,
       }),
       next = edit.ok ? edit.document : after;
     stepOrders.push({ next, order: shipOrder(now, next, catalog) });
   }
   const accounts = stepAccounts(stepOrders, reservedBill, catalog);
-  let workUsed = 0;
+  let workUsed = options?.workSecondsUsed ?? 0;
   let currentDoc = before;
   const steps: BuildQueueStep[] = [];
 
@@ -535,6 +544,7 @@ export function buildQueueSteps(
             ? "replace"
             : "install";
     const label = (() => {
+      if (first.do === "look") return lookLabel(stepOrd.look ?? []);
       if (first.do === "hull-add")
         return stepCommands.length > 1
           ? `${stepCommands.length} hull tiles`
@@ -555,6 +565,8 @@ export function buildQueueSteps(
         const rm = currentDoc.rooms.find((r) => r.id === first.id);
         return `Remove ${rm?.label ?? "room"}`;
       }
+      if (first.do === "wall" || first.do === "room-part")
+        return wallWords(first);
       if (stepOrd.goesIn.length)
         return stepOrd.goesIn.map((p) => p.name).join(", ");
       if (stepOrd.comesOut.length)
@@ -579,6 +591,13 @@ export function buildQueueSteps(
     const units = stepHaulItems(materialBill, stepOrd, freed, catalog);
 
     const hullTarget: readonly [number, number] | undefined = (() => {
+      if (first.do === "look") {
+        // They paint around the whole ship.
+        const [x0, y0, x1, y1] = prefabBounds(
+          nextDoc.volumes.map(volumeGeometry),
+        );
+        return [(x0 + x1) / 2, (y0 + y1) / 2];
+      }
       if (first.do === "hull-add") {
         const [tw, th] = placedTileSize({
           shape: first.shape ?? "square",
@@ -607,6 +626,8 @@ export function buildQueueSteps(
       return undefined;
     })();
     const roomTarget: readonly [number, number] | undefined = (() => {
+      if (first.do === "wall" || first.do === "room-part")
+        return [(first.a[0] + first.b[0]) / 2, (first.a[1] + first.b[1]) / 2];
       if (first.do === "room-stamp" || first.do === "room-move") {
         const rm = nextDoc.rooms.find((r) => r.id === first.id);
         return rm
@@ -863,9 +884,42 @@ export function repairQueueSteps(
 }
 
 const UNTIMED = { units: 0, trips: 0, workSeconds: 0, durationMicros: "0" };
-/** Drones carry the material of a repair in the same loads as for building (#1469): plates one by one,
- * a finished part in a few loads, and whatever goes into a machine by the 10 kg. To be done again when
- * the bills change. */
+/** How long a step takes with the material it has now. Drones carry the material of a repair in the same
+ * loads as for building (#1469): plates one by one, a finished part in a few loads, and whatever goes
+ * into a machine by the 10 kg. To be done again when the bill of a step changes. */
+export function timeStep(
+  step: BuildQueueStep,
+  catalog: PrefabComponentCatalog,
+  drone: BuildDroneSpec,
+  droneCount: number,
+  /** The drones have worked so long already. */
+  workUsed: number,
+  fleet?: readonly DroneSpec[],
+): BuildQueueStep {
+  const { materialBill: bill, repair } = step;
+  const units =
+    repair?.kind === "component" && !Object.keys(bill).some(shipPart)
+      ? Object.values(bill).reduce(
+          (sum, n) => sum + Math.ceil(n / RAW_PART_BUNDLE_KG),
+          0,
+        )
+      : stepHaulItems(
+          bill,
+          { goesIn: [], comesOut: [], moves: [] },
+          {},
+          catalog,
+        );
+  const { durationMicros, ...work } = stepDurationMicros(
+    units,
+    drone,
+    droneCount,
+    workUsed,
+    step.distanceM,
+    fleet,
+  );
+  return { ...step, units, ...work, durationMicros: durationMicros.toString() };
+}
+
 export function timeRepairSteps(
   steps: readonly BuildQueueStep[],
   catalog: PrefabComponentCatalog,
@@ -875,35 +929,9 @@ export function timeRepairSteps(
 ): BuildQueueStep[] {
   let workUsed = 0;
   return steps.map((step) => {
-    const { materialBill: bill, repair } = step;
-    const units =
-      repair?.kind === "component" && !Object.keys(bill).some(shipPart)
-        ? Object.values(bill).reduce(
-            (sum, n) => sum + Math.ceil(n / RAW_PART_BUNDLE_KG),
-            0,
-          )
-        : stepHaulItems(
-            bill,
-            { goesIn: [], comesOut: [], moves: [] },
-            {},
-            catalog,
-          );
-    const { workSeconds, durationMicros, trips } = stepDurationMicros(
-      units,
-      drone,
-      droneCount,
-      workUsed,
-      step.distanceM,
-      fleet,
-    );
-    workUsed += workSeconds;
-    return {
-      ...step,
-      units,
-      trips,
-      workSeconds,
-      durationMicros: durationMicros.toString(),
-    };
+    const timed = timeStep(step, catalog, drone, droneCount, workUsed, fleet);
+    workUsed += timed.workSeconds;
+    return timed;
   });
 }
 

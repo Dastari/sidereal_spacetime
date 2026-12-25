@@ -937,13 +937,28 @@ export function isHandmade(definitionId: string) {
           !isFound(d.id) &&
           !isContraband(d.id) &&
           (sold.has(d.id) || !(issued.has(d.id) || kept.has(family(d)))) &&
-          !OUTDATED.has(d.wardrobeId ?? "") &&
-          !(d.legacy && d.crewItemId && d.crewItemId !== d.id) &&
+          !isReplaced(d) &&
           shopGoods(d),
       ).map((d) => d.id),
     );
   }
   return handmade.has(definitionId);
+}
+/** The first clothes and guns, which newer ones replaced. Who has one keeps it; nobody gets another. */
+export const isReplaced = (d: InventoryDefinition) =>
+  RETIRED(d) ||
+  OUTDATED.has(d.wardrobeId ?? "") ||
+  !!(d.legacy && d.crewItemId && d.crewItemId !== d.id);
+let loot: ReadonlySet<string> | undefined;
+/** What a crate in space may hold (#1045): all gear that is for players, also the shapes no shop
+ * sells. Not a model that newer ones replaced, nor what the people of a faction wear on duty. */
+export function isLoot(definitionId: string) {
+  loot ??= new Set(
+    INVENTORY_DEFINITIONS.filter(
+      (d) => rollModel(d.id) && !isReplaced(d) && shopGoods(d),
+    ).map((d) => d.id),
+  );
+  return loot.has(definitionId);
 }
 /** What a shop takes for its goods. */
 export const shopCurrency = (shop: StationShop) =>

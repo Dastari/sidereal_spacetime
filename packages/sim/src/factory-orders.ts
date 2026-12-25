@@ -335,6 +335,12 @@ export function setRecipe(
       else delete plant.input[id];
     }
     plant.target = productId;
+    // What it made before were other goods: it waits for its first order of these.
+    const { batches = 0 } = floor.state.orders?.[machineId] ?? {};
+    floor.state.orders = {
+      ...floor.state.orders,
+      [machineId]: { batches, done: 0, stopped: true },
+    };
   }
   return { store: crateBefore(floor.net, machineId), goods };
 }

@@ -4,7 +4,8 @@ import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { expect, it } from "vitest";
 import { readObjectTip, type TipObject } from "./object-tip";
 import { prefabObjectDetails } from "./prefab-objects";
-import { HELM_OBJECT, shipTips } from "./ship-tips";
+import { publishedExteriorModels } from "./eva";
+import { HELM_OBJECT, shipTips, weaponStorageTips } from "./ship-tips";
 
 it("puts the tag of a crate where the crate stands, not where the plan counts from (#1241)", () => {
   const cargo = {
@@ -159,4 +160,34 @@ it("a gun of the own ship: switched from the helm by a click, and E still leaves
   expect(read()!.rows).toMatchObject([
     { label: "Switch off", allowed: false, why: "Only at a console" },
   ]);
+});
+
+it("puts the tag of a weapon at the weapon on a spacewalk, so the pointer can choose", () => {
+  const ship = publishedExteriorModels(
+      "prefab:" + BASTION_PLAN.id,
+      BigInt(BASTION_PLAN.revision),
+    )!.ship,
+    at = { x: 7.6, y: 6.8 },
+    [gun, launcher] = weaponStorageTips({
+      containers: ["rail-s", "missiles-s"].map((id) => ({
+        id,
+        name: id,
+        placedObjectId: `ship:deck:${id}/ammo`,
+      })),
+      ship,
+      at,
+    });
+  expect(launcher!.box[0]).toBeCloseTo(3);
+  expect(launcher!.box[4]).toBeCloseTo(9);
+  const meant = (pointer?: string) =>
+    readObjectTip({
+      near: [gun!, launcher!],
+      object: () => undefined,
+      actor: { pose: "space", dead: false },
+      at,
+      facing: 0,
+      pointer,
+    })?.object.name;
+  expect(meant()).toBe("rail-s");
+  expect(meant(launcher!.id)).toBe("missiles-s");
 });

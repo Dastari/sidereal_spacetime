@@ -2,7 +2,7 @@
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import { isDead } from "./combat-damage";
-import { resolveShotImpact } from "./combat-impact";
+import { resolveShotImpact, standsInTheOpen } from "./combat-impact";
 import { dronesNear } from "./drones";
 import { stationDeckOf } from "./station-visit";
 
@@ -33,12 +33,7 @@ export function caughtNear(
       Math.atan2(dx, dy),
       d,
     );
-    return wall.kind === "none" ||
-      wall.kind === "character" ||
-      wall.kind === "drone" ||
-      wall.distanceM >= d - 0.35
-      ? d
-      : undefined;
+    return standsInTheOpen(wall) || wall.distanceM >= d - 0.35 ? d : undefined;
   };
   const out: { id: string; drone: boolean; distanceM: number }[] = [];
   let count = 0;

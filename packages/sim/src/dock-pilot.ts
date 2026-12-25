@@ -30,6 +30,8 @@ export const DOCK_PILOT = {
   legMs: 40,
   cornerMs: 4,
   inMs: 6,
+  /** Straight out again, once the ship is past the wall (m/s). */
+  outMs: 15,
   /** How the clamps get the ship (m/s). */
   catchMs: 1.8,
   /** Share of the thrust it plans with. The rest is for correcting. */
@@ -164,6 +166,43 @@ function thrustAlong(e: FlightEnvelope, heading: number, d: StationPoint) {
   );
 }
 
+/** As fast along `d` as the ship can still brake to `end` m/s at `distance`. */
+const brakingMs = (
+  e: FlightEnvelope,
+  heading: number,
+  d: StationPoint,
+  distance: number,
+  end = 0,
+) =>
+  Math.sqrt(
+    end ** 2 +
+      2 *
+        DOCK_PILOT.effort *
+        thrustAlong(e, heading, [-d[0], -d[1]]) *
+        Math.max(0, distance),
+  );
+/** Back onto the line of the berth, along the wall (m/s). */
+const besideMs = (
+  { along }: BerthFrame,
+  sideM: number,
+  e: FlightEnvelope,
+  heading: number,
+) =>
+  -Math.sign(sideM) *
+  Math.min(
+    1.5,
+    Math.abs(sideM) * 0.35,
+    brakingMs(
+      e,
+      heading,
+      sideM > 0 ? [-along[0], -along[1]] : along,
+      Math.abs(sideM),
+    ),
+  );
+/** Middle of the ship before the wall of the berth (m). */
+const beforeWallM = ({ at, out }: BerthFrame, ship: StationMotion) =>
+  (ship.x - at[0]) * out[0] + (ship.y - at[1]) * out[1];
+
 /** The corners still to pass on the shorter way round, then the turning point. */
 function wayRound(run: DockRun, at: StationPoint): StationPoint[] {
   const { around, front } = run;
@@ -210,15 +249,8 @@ export function dockCommand(
     at: StationPoint = [ship.x, ship.y],
     speed = Math.hypot(ship.vx, ship.vy),
     { outM, sideM, turnRad } = dockingOffset(frame, fit.pose, ship);
-  /** As fast as it can still brake to `end` m/s at `distance`. */
   const braking = (d: StationPoint, distance: number, end = 0) =>
-    Math.sqrt(
-      end ** 2 +
-        2 *
-          D.effort *
-          thrustAlong(envelope, ship.heading, [-d[0], -d[1]]) *
-          Math.max(0, distance),
-    );
+    brakingMs(envelope, ship.heading, d, distance, end);
   if (
     Math.abs(sideM) <= D.laneM &&
     outM > -D.laneM &&
@@ -231,9 +263,7 @@ export function dockCommand(
     const exact = EXACT[fit.kind === "bay" ? "bay" : "open"],
       ready =
         Math.abs(sideM) <= exact.sideM && Math.abs(turnRad) <= exact.turnRad,
-      wallM =
-        (ship.x - frame.at[0]) * frame.out[0] +
-        (ship.y - frame.at[1]) * frame.out[1];
+      wallM = beforeWallM(frame, ship);
     const { out, along } = frame,
       catchM = CAPTURE[fit.kind].outM - 1;
     let inward = 0;
@@ -247,13 +277,7 @@ export function dockCommand(
             );
     // Too near to the wall to turn on the spot.
     else if (Math.abs(turnRad) > 0.35 && wallM < radiusM + 2) inward = -1.5;
-    const beside =
-      -Math.sign(sideM) *
-      Math.min(
-        1.5,
-        Math.abs(sideM) * 0.35,
-        braking(sideM > 0 ? [-along[0], -along[1]] : along, Math.abs(sideM)),
-      );
+    const beside = besideMs(frame, sideM, envelope, ship.heading);
     return {
       stage: inward < 0 ? "out" : "in",
       vx: -out[0] * inward + along[0] * beside,
@@ -328,6 +352,36 @@ export function dockCommand(
       [at, ...way]
         .slice(1)
         .reduce((sum, p, i) => sum + length([at, ...way][i]!, p), 0) + frontM,
+  };
+}
+/** The way out: straight away from the berth, without turning, to the turning point in front of it, where
+ * the ship stands clear of everybody's room. */
+export function undockCommand(
+  { fit, frame, front, frontM, radiusM }: DockRun,
+  ship: StationMotion,
+  envelope: FlightEnvelope,
+) {
+  const { out, along } = frame,
+    { outM, sideM, turnRad } = dockingOffset(frame, fit.pose, ship),
+    toGoM = frontM - outM,
+    walls = beforeWallM(frame, ship) < radiusM,
+    exact = EXACT[fit.kind === "bay" ? "bay" : "open"],
+    outward =
+      // Between walls it stands exact before it goes on.
+      walls &&
+      (Math.abs(sideM) > exact.sideM || Math.abs(turnRad) > exact.turnRad)
+        ? 0
+        : Math.min(
+            walls ? DOCK_PILOT.inMs : DOCK_PILOT.outMs,
+            brakingMs(envelope, ship.heading, out, toGoM),
+          ),
+    beside = besideMs(frame, sideM, envelope, ship.heading);
+  return {
+    clear: toGoM < DOCK_PILOT.marginM / 2,
+    vx: out[0] * outward + along[0] * beside,
+    vy: out[1] * outward + along[1] * beside,
+    heading: fit.pose.heading,
+    to: front,
   };
 }
 /** All four sides are needed: a berth is not hit by turning and pushing alone. */

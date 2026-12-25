@@ -471,19 +471,32 @@ test("a small machine opens as a storage, and what moves there moves in the mach
     [0, 1, 2, 3].map((py) => ({ x: px, y: py })),
   );
   // Into the first cell that is free, as the window finds one.
-  expect(
+  const takeOut = (good: string) =>
     free.some((at) => {
       try {
-        move("iron-ingot", box, pocket.containerId, at);
+        move(good, box, pocket.containerId, at);
         return true;
       } catch {
         return false;
       }
-    }),
-  ).toBe(true);
+    });
+  expect(takeOut("iron-ingot")).toBe(true);
   expect(carried(owner)["iron-ingot"]).toBe(9);
   expect(state().plants.p1.output).toEqual({});
   expect(lies()).toEqual([["iron-ore", 10]]);
+
+  // Guns and magazines, which the machine counts by another name, lie there too.
+  const run = [...db().factoryRun.iter()].find((r) => r.lineId === lineId)!;
+  const now = JSON.parse(run.stateJson);
+  now.plants.p1.output = { "item:ammo-mag-carbine": 2 };
+  db().factoryRun.lineId.update({ ...run, stateJson: JSON.stringify(now) });
+  as(owner, "openFactoryMachine", machine);
+  expect(lies()).toContainEqual(["ammo-mag-carbine", 2]);
+  expect(takeOut("ammo-mag-carbine")).toBe(true);
+  expect(pockets()).toContainEqual(
+    expect.objectContaining({ definitionId: "ammo-mag-carbine", quantity: 2 }),
+  );
+  expect(state().plants.p1.output).toEqual({});
 
   // Nobody there: the things go, the goods stay in the machine.
   put(owner, x + 3.4, y + 10.5);

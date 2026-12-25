@@ -117,6 +117,12 @@ export const EMBLEM_IDS = [
   "none",
 ] as const;
 export type EmblemId = (typeof EMBLEM_IDS)[number];
+/** Cockpits a player may choose from; which of them fit a ship says `cockpitChoices`. */
+export const COCKPIT_STYLES = ["canopy", "dome", "strip", "upright"] as const;
+export type CockpitStyle = (typeof COCKPIT_STYLES)[number];
+/** What can be painted on a hull. */
+export const HULL_NAME = /^[A-Z0-9 ._/-]{0,16}$/;
+export const HULL_NUMBER = /^[A-Z0-9 ._/-]{0,10}$/;
 
 export const SHIP_PREFAB_LIMITS = {
   bytes: 262144,
@@ -407,6 +413,8 @@ export interface PrefabMarkings {
   name: string;
   number: string;
   emblem: EmblemId;
+  /** The name is the owner's, not that of the design. */
+  own?: true;
 }
 
 export interface ShipPrefabDocumentV1 {
@@ -435,6 +443,8 @@ export interface ShipPrefabDocumentV1 {
   mountTiles?: PrefabMountTile[];
   skylights: PrefabSkylight[];
   markings: PrefabMarkings;
+  /** Another cockpit than the design has. Only looks. */
+  cockpit?: CockpitStyle;
   /**
    * Ship logic (wiki `Systems/Ship Logic`): signal devices (wall buttons, door actuators, airlock
    * controllers) and the wires between their ports. Absent = no logic: every actuated door stays
@@ -640,6 +650,7 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
     ],
     [
       ...["mountTiles", "logic", "fixtures", "wakeBeside", "authoredGameplay"],
+      "cockpit",
       "serviceLines",
     ],
   );
@@ -955,14 +966,24 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
       },
     ),
     markings: (() => {
-      const r = obj(o.markings, "markings", ["name", "number", "emblem"]);
+      const r = obj(
+        o.markings,
+        "markings",
+        ["name", "number", "emblem"],
+        ["own"],
+      );
+      if (r.own !== undefined && r.own !== true)
+        fail("markings.own", "expected true");
       return {
-        name: str(r.name, "markings.name", /^[A-Z0-9 ._/-]{0,16}$/),
-        number: str(r.number, "markings.number", /^[A-Z0-9 ._/-]{0,10}$/),
+        name: str(r.name, "markings.name", HULL_NAME),
+        number: str(r.number, "markings.number", HULL_NUMBER),
         emblem: oneOf(r.emblem, "markings.emblem", EMBLEM_IDS),
+        ...(r.own ? { own: true as const } : {}),
       };
     })(),
   };
+  if (o.cockpit !== undefined)
+    doc.cockpit = oneOf(o.cockpit, "cockpit", COCKPIT_STYLES);
   if (o.logic !== undefined) doc.logic = readPrefabLogic(o.logic);
   if (o.fixtures !== undefined)
     doc.fixtures = arr(o.fixtures, "fixtures", SHIP_PREFAB_LIMITS.fixtures).map(
@@ -2978,6 +2999,8 @@ export function validateMount(
 export interface ValidateShipPrefabOptions {
   /** Allow contiguous multi-deck drafts (0..7) without emitting `decks.launch`. */
   allowMultiDeck?: boolean;
+  /** A ship somebody still designs may have no bridge yet (#1491). */
+  unbuilt?: true;
 }
 
 export function validateShipPrefabDraft(
@@ -3242,7 +3265,7 @@ function checkShipPrefab(
   const control = doc.rooms.find(
     (r) => r.deck === 0 && G.roomTypes[r.type].control,
   );
-  if (!control)
+  if (!control && !options?.unbuilt)
     push(
       "error",
       "rooms.control",

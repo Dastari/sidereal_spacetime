@@ -24,6 +24,7 @@ import { createDistanceTest } from "../combat-pick";
 import { createSeenOutline } from "../seen-outline";
 import {
   followingProxy,
+  markPointed,
   hiddenProxy,
   proxyPortrait,
 } from "../prefab-ship-interaction";
@@ -39,6 +40,9 @@ import type { StationVessel } from "./vessel";
 type Portrait = Pick<ReturnType<typeof createComponentPreview>, "read">;
 interface Sources {
   vessel(): StationVessel | undefined;
+  /** The player walks aboard a ship that is drawn. The ship finds its own parts;
+   * the production lines built there are found here, as on a station (#1536). */
+  aboard?(): boolean;
   /** Deck row the player stands on. */
   deckId(): string | undefined;
   drones: {
@@ -264,6 +268,63 @@ export function createStationInspector(
       ? hit
       : undefined;
   }
+  /** Babylon's own test takes the centre in the space of the mesh. */
+  const near = (mesh: Mesh) => {
+    if (!mesh.isEnabled()) return false;
+    const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere,
+      to = centerWorld.subtract(ray.origin),
+      along = Math.max(0, Vector3.Dot(to, ray.direction));
+    return to.lengthSquared() - along * along < radiusWorld * radiusWorld;
+  };
+  const machinesUnder = () =>
+    sources
+      .machines()
+      .flatMap(({ id, meshes }) =>
+        meshes.some(near) ? [stationThingId("machine", id)] : [],
+      );
+  /** The machines of a line are drawn as one (#1402), and as light for the aim:
+   * each is found by its own surface, which nothing draws but which moves with it. */
+  function offerMachines(
+    surfaceAt: number,
+    best: () => number,
+    offer: (id: string, at: number | undefined, slackM: number) => void,
+  ) {
+    for (const { id, meshes } of sources.machines())
+      for (const mesh of meshes)
+        if (mesh.isEnabled())
+          offer(
+            stationThingId("machine", id),
+            reach(
+              mesh,
+              ray.origin,
+              ray.direction,
+              Math.min(best(), surfaceAt + 0.01),
+            ),
+            0.01,
+          );
+  }
+  /** The part of a production line that the picture shows aboard a ship. */
+  function lineAt(hovering: boolean) {
+    if (hovering && !machinesUnder().some(sources.offers)) return undefined;
+    const surface = sight(ray.origin, ray.direction);
+    if (!surface.mesh) return undefined;
+    let id: string | undefined,
+      best = Infinity;
+    offerMachines(
+      surface.at,
+      () => best,
+      (candidate, at, slackM) => {
+        if (at !== undefined && at < best && at < surface.at + slackM)
+          [id, best] = [candidate, at];
+      },
+    );
+    if (hovering) return id && sources.offers(id) ? id : undefined;
+    const part = sources.beltOrCrate?.pick(
+      ray,
+      Math.min(best, surface.at + 0.15),
+    );
+    return part && part.at < best ? stationThingId(part.sort, part.id) : id;
+  }
   /** What the picture shows at a point. `hovering`: only what has an action in
    * its tooltip, and the rest is not even looked at. */
   function pickAt(
@@ -272,7 +333,9 @@ export function createStationInspector(
     hovering = false,
   ): string | undefined {
     const vessel = sources.vessel();
-    if (!vessel || !rayAt(clientX, clientY)) return undefined;
+    if (!(vessel || sources.aboard?.()) || !rayAt(clientX, clientY))
+      return undefined;
+    if (!vessel) return lineAt(hovering);
     const { origin, direction } = ray,
       look = vessel.thingAt(shipRoot, sources.deckId(), origin, direction);
     if (!look) return undefined;
@@ -289,21 +352,7 @@ export function createStationInspector(
           at = bodyAt(look.from, look.along, { ...person, z });
         return at === undefined ? [] : [{ id, at }];
       }),
-      machines = sources.machines(),
-      /** Babylon's own test takes the centre in the space of the mesh. */
-      near = (mesh: Mesh) => {
-        if (!mesh.isEnabled()) return false;
-        const { centerWorld, radiusWorld } =
-            mesh.getBoundingInfo().boundingSphere,
-          to = centerWorld.subtract(origin),
-          along = Math.max(0, Vector3.Dot(to, direction));
-        return to.lengthSquared() - along * along < radiusWorld * radiusWorld;
-      },
-      machineUnder = () =>
-        machines.flatMap(({ id, meshes }) =>
-          meshes.some(near) ? [stationThingId("machine", id)] : [],
-        );
-    const groundList = sources.groundItems?.() ?? [],
+      groundList = sources.groundItems?.() ?? [],
       groundUnder = () =>
         groundList.flatMap(({ id, meshes }) =>
           meshes.some(near) ? [`ground:${id}`] : [],
@@ -312,7 +361,7 @@ export function createStationInspector(
       hovering &&
       !staff.some(({ id }) => sources.offers(id)) &&
       !look.passes(HOVER_M, sources.offers) &&
-      !machineUnder().some(sources.offers) &&
+      !machinesUnder().some(sources.offers) &&
       !groundUnder().some(sources.offers)
     )
       return undefined;
@@ -334,16 +383,7 @@ export function createStationInspector(
         (meshes as readonly unknown[]).includes(surface.mesh),
       );
     if (groundHit) offer(`ground:${groundHit.id}`, surface.at, 0.01);
-    // The machines of a line are drawn as one (#1402), and as light for the aim:
-    // each is found by its own surface, which nothing draws but which moves with it.
-    for (const { id, meshes } of machines)
-      for (const mesh of meshes)
-        if (mesh.isEnabled())
-          offer(
-            stationThingId("machine", id),
-            reach(mesh, origin, direction, Math.min(best, surface.at + 0.01)),
-            0.01,
-          );
+    offerMachines(surface.at, () => best, offer);
     if (!hovering) {
       // Inspect-only sources (never outlined on hover, no tooltip actions):
       // shop/armoury goods and single production-line belts/crates (#742).
@@ -390,13 +430,23 @@ export function createStationInspector(
   /** What a station thing is made of now; the same object while it stays. */
   function sourceOf(id: string): unknown {
     const vessel = sources.vessel();
-    if (!vessel) return undefined;
-    if (id.startsWith("ground:")) {
+    if (!vessel && !sources.aboard?.()) return undefined;
+    if (vessel && id.startsWith("ground:")) {
       const gid = id.slice("ground:".length);
       return sources.groundItems?.().find((g) => g.id === gid)?.meshes[0];
     }
     const read = readStationThingId(id);
     if (!read) return undefined;
+    switch (read.sort) {
+      case "machine":
+        return sources.machines().find((m) => m.id === read.id)?.meshes[0];
+      case "belt":
+      case "crate":
+        return sources.beltOrCrate?.model(read.sort, read.id, within(shipRoot))
+          ? read.id
+          : undefined;
+    }
+    if (!vessel) return undefined;
     switch (read.sort) {
       case "drone":
         return sources.drones.parts(read.id);
@@ -410,15 +460,8 @@ export function createStationInspector(
         )
           ? vessel.staffBody(read.id)?.meshes[0]
           : undefined;
-      case "machine":
-        return sources.machines().find((m) => m.id === read.id)?.meshes[0];
       case "good":
         return vessel.goodModel?.(read.id, within(shipRoot))
-          ? read.id
-          : undefined;
-      case "belt":
-      case "crate":
-        return sources.beltOrCrate?.model(read.sort, read.id, within(shipRoot))
           ? read.id
           : undefined;
       default:
@@ -530,7 +573,7 @@ export function createStationInspector(
   function make(id: string): Outlined | undefined {
     const vessel = sources.vessel(),
       from = sourceOf(id);
-    if (!vessel || !from) return undefined;
+    if (!from) return undefined;
     if (id.startsWith("ground:")) {
       const entry = sources
         .groundItems?.()
@@ -540,16 +583,25 @@ export function createStationInspector(
     }
     const read = readStationThingId(id);
     if (!read) return undefined;
-    if (read.sort === "good") {
-      const model = vessel.goodModel?.(read.id, within(shipRoot));
-      return model && proxyModel(id, from, model);
-    }
     if (read.sort === "belt" || read.sort === "crate") {
       const model = sources.beltOrCrate?.model(
         read.sort,
         read.id,
         within(shipRoot),
       );
+      return model && proxyModel(id, from, model);
+    }
+    if (read.sort === "machine")
+      return live(
+        id,
+        from,
+        sources.machines().find((m) => m.id === read.id)!.meshes,
+        () => within(shipRoot),
+      );
+    // Aboard a ship nothing else is found here.
+    if (!vessel) return undefined;
+    if (read.sort === "good") {
+      const model = vessel.goodModel?.(read.id, within(shipRoot));
       return model && proxyModel(id, from, model);
     }
     if (read.sort === "person")
@@ -570,13 +622,6 @@ export function createStationInspector(
           : within(front),
       );
     }
-    if (read.sort === "machine")
-      return live(
-        id,
-        from,
-        sources.machines().find((m) => m.id === read.id)!.meshes,
-        () => within(shipRoot),
-      );
     if (read.sort === "drone" || read.sort === "camera") {
       const parts = from as readonly (DronePart & Partial<CameraPart>)[],
         // Of a camera the outline marks its head, which is what a shot hits.
@@ -668,9 +713,10 @@ export function createStationInspector(
   };
   const hover = (id: string | undefined) => {
     if (id === hoverId) return;
+    const before = hoverId;
     hoverId = id;
     // The HUD shows its "interact" pointer while this is set, as on a ship.
-    if (canvas.dataset) canvas.dataset.prefabObject = id ?? "";
+    markPointed(canvas, before, id);
   };
   const move = (event: PointerEvent) => {
     // A finger has no place to rest: it only selects.
@@ -701,9 +747,9 @@ export function createStationInspector(
      * are many meshes: the caller knows where they are. */
     bounds(id: string): ObjectBounds | undefined {
       const vessel = sources.vessel();
-      if (!vessel) return undefined;
+      if (!vessel && !sources.aboard?.()) return undefined;
       const read = readStationThingId(id);
-      if (read?.sort === "good") {
+      if (vessel && read?.sort === "good") {
         const model = vessel.goodModel?.(read.id, within(shipRoot));
         if (model)
           return {
@@ -727,7 +773,7 @@ export function createStationInspector(
             turn: 0,
           };
       }
-      const seen = vessel.station.thing(id);
+      const seen = vessel?.station.thing(id);
       if (!seen) return undefined;
       const { thing, shape, elevationM } = seen;
       return {
@@ -747,7 +793,7 @@ export function createStationInspector(
     /** Once a frame, after the station moved. At most one pick a frame. */
     update(now: number) {
       const vessel = sources.vessel();
-      if (!vessel) {
+      if (!vessel && !sources.aboard?.()) {
         camera = aimedId = undefined;
         if (hoverId || hovered || selected) {
           hover(undefined);
@@ -758,7 +804,7 @@ export function createStationInspector(
       }
       if (
         pointer &&
-        vessel.station.thingsReady(FIRST_LOOK_MS) &&
+        (!vessel || vessel.station.thingsReady(FIRST_LOOK_MS)) &&
         (moved || now - asked > AGAIN_MS)
       ) {
         moved = false;

@@ -950,7 +950,19 @@ export function stationFloor(
       [1, 0.85, 0.77],
       { name: d.name.split(" ")[0], scales: [1, 0.85, 0.77] },
     );
-    if (print) print.arrow = signArrow(print.at, onward.at, facing);
+    if (!print) continue;
+    // A lift or stair is entered at its open side: never point through its wall (#1551).
+    const link = plan.links.find(({ id }) => id === onward.link?.id),
+      open = link && stationLinkOpening(link, deck),
+      [x, y] = onward.at,
+      [fx, fy] = open ? FACING_DIR[sideFacing[open.side]] : [0, 0];
+    print.arrow = signArrow(
+      print.at,
+      (print.at[0] - x) * fx + (print.at[1] - y) * fy < 0
+        ? [x + 2 * fx, y + 2 * fy]
+        : onward.at,
+      facing,
+    );
   }
 
   // The letter and name of each area, once on each deck, inside its entrance.

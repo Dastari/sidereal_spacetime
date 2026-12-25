@@ -118,6 +118,11 @@ export function stepRepairBay(
   enabled: boolean,
   assigned = new Set<string>(),
   dispatch = true,
+  /** What goes before the rest, the lowest first. */
+  rank: (
+    id: string,
+    cell: Structure["damage"][string]["cell"],
+  ) => number = () => 0,
 ) {
   if (
     !Number.isSafeInteger(ms) ||
@@ -149,7 +154,12 @@ export function stepRepairBay(
             available >= kitsFor(f) &&
             distance(bay.origin, voxelToMetresCenter(f.cell)) <= bay.rangeM,
         )
-        .sort((a, b) => a[1].hp - b[1].hp || a[1].revision - b[1].revision)[0];
+        .sort(
+          (a, b) =>
+            rank(a[0], a[1].cell) - rank(b[0], b[1].cell) ||
+            a[1].hp - b[1].hp ||
+            a[1].revision - b[1].revision,
+        )[0];
       if (!candidate) continue;
       const [id, f] = candidate;
       const kits = kitsFor(f);

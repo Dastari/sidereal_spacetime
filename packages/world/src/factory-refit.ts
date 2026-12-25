@@ -9,12 +9,31 @@ import type {
   PrefabComponentCatalog,
   ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { buildRooms, inBox } from "@sidereal/sim/factory-build";
+import type { ShipLock } from "@sidereal/sim/ship-refit-locks";
 import { linesAfter } from "@sidereal/sim/factory-refit";
 import { LINE_ABOARD } from "./factory-floor-space";
 import { closeMachineBoxes, middleOf, settleLine } from "./factory-lines";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Kept = { id: string; shift: readonly [number, number] }[];
+
+const stands = (room: string) =>
+  `A production line stands in ${room}. Leave this room as it is, or take the line away first`;
+
+/** The rooms that a line needs as they are, for the ship builder. */
+export function locksOfLines(
+  db: Context["db"],
+  shipId: string,
+  design: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+): ShipLock[] {
+  const lines = [...db.factoryLine.by_instance.filter(shipId)].map(middleOf);
+  if (!lines.length) return [];
+  return buildRooms(design, catalog)
+    .filter((room) => lines.some(({ x, y }) => inBox(room, x, y)))
+    .map(({ id, name }) => ({ room: id, inside: true, why: stands(name) }));
+}
 
 /** The lines of a ship and how far each moves with the new design, or a refusal
  * that names the room which would change around one. */
@@ -35,7 +54,7 @@ export function linesInDesign(
   if ("changed" in found)
     throw new SenderError(
       found.changed
-        ? `A production line stands in ${found.changed}. Leave this room as it is, or take the line away first`
+        ? stands(found.changed)
         : LINE_ABOARD[0]!.toUpperCase() + LINE_ABOARD.slice(1),
     );
   return found.kept.map(({ line, shift }) => ({ id: line.id, shift }));

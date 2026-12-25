@@ -54,6 +54,17 @@ test("a designer lays a line from machine to machine, and is told why one has to
       expect(rect.y + rect.h, id).toBeLessThanOrEqual(room.y + room.h);
     }
 
+  // A phone held sideways: the buttons stand beside the map.
+  const above = room.h;
+  room.h = 310;
+  f.paint();
+  const stacked = ["undo", "standard", "cancel"].map(
+    (id) => f.find(`control-lay-${id}`).rect.x,
+  );
+  expect(new Set(stacked).size).toBe(1);
+  room.h = above;
+  f.paint();
+
   const [a, b] = designLines(WREN, catalog.revision).routes.filter(
     (r) => r.networkKind === "power",
   );

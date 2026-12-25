@@ -3,7 +3,6 @@ import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { DEVELOPER_STATION_REVISION_BASE } from "@sidereal/sim/station-draft";
 import * as worldModule from "./index";
 import { publishStationPlan } from "./developer-draft-station";
-import { stationToWorld } from "@sidereal/sim/station-docking";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { pilotedShip } from "./pilot-test-support";
@@ -54,9 +53,31 @@ function near(subject: string, berthId: string, dockingControl = true) {
     run(pilot.auth, (ctx) =>
       worldModule.dockShipAutopilot(ctx, { sequence: ship.next() }),
     );
+  const undock = () =>
+    run(pilot.auth, (ctx) =>
+      worldModule.undockShipAutopilot(ctx, {
+        ...{ sequence: ship.next(), operationId: id() },
+      }),
+    );
+  /** Another ship stands where this one flies to. */
+  const other = () => {
+    const { shipId: otherId } = ship.enterPlayer(
+        ship.connectDevPlayer(`${subject}-other`),
+        "Other",
+      ),
+      { goalX: x, goalY: y } = db.shipAutopilot.shipId.find(shipId)!;
+    ship.operator((ctx) => {
+      const at = shipMotionOf<ShipMotionRow>(ctx.db, otherId)!,
+        { cellX, cellY } = spatialCell({ x, y });
+      saveShipMotion(ctx.db, {
+        ...{ ...at, x, y, vx: 0, vy: 0, omega: 0 },
+        ...{ cellX: BigInt(cellX), cellY: BigInt(cellY) },
+      });
+    });
+  };
   return {
     ...ship,
-    ...{ id, ask, dock },
+    ...{ id, ask, dock, undock, other },
     claim: () => db.stationBerthClaim.shipId.find(shipId),
     order: () => db.shipAutopilot.shipId.find(shipId),
     /** Steps until this holds, and says after how many seconds. */
@@ -100,7 +121,39 @@ test("a loaded ship flies into a hangar by itself, also with nobody in the seat"
   ship.until(() => ship.claim()?.phase !== "assigned", 200);
   expect(ship.claim()).toMatchObject({ phase: "clamping", berthId: "H2" });
   expect(ship.order()).toMatchObject({ active: false, reason: "Docked" });
-}, 120_000);
+
+  // And out again, also with nobody in the seat.
+  expect(ship.undock).toThrow();
+  ship.until(() => !!ship.claim()?.collarOut, 40);
+  ship.helm(true);
+  const at = ship.motion();
+  ship.undock();
+  ship.helm(false);
+  expect(ship.claim()).toMatchObject({ phase: "releasing" });
+  ship.until(() => !ship.order()!.active, 150);
+  expect(ship.order()!.reason).toBe("Clear of the station");
+  const end = ship.motion();
+  expect(end).toMatchObject({ vx: 0, vy: 0, omega: 0 });
+  expect(Math.hypot(end.x - at.x, end.y - at.y)).toBeGreaterThan(60);
+  expect(ship.claim()).toBeFalsy();
+}, 180_000);
+
+test("on the way out it waits for a ship before it, and a flight key takes over", () => {
+  const ship = near("undock-blocked", "N2");
+  ship.ask();
+  ship.dock();
+  ship.until(() => !!ship.claim()?.collarOut, 200);
+  ship.undock();
+  ship.other();
+  ship.until(() => ship.order()!.stage === "Waiting", 30);
+  const { x, y } = ship.motion();
+  ship.stepWorldTicks(200);
+  expect(Math.hypot(ship.motion().x - x, ship.motion().y - y)).toBeLessThan(5);
+  ship.intent(0, 0.5);
+  expect(ship.order()).toMatchObject({
+    ...{ active: false, reason: "Manual control", leaves: false },
+  });
+}, 180_000);
 
 test("a flight key takes over at once, and it says why it ends without the pilot", () => {
   const ship = near("dock-ends", "N2");
@@ -131,27 +184,16 @@ test("a station without docking control keeps the berth, and does not fly the sh
   const ship = near("dock-no-control", "N2", false);
   ship.ask();
   expect(ship.dock).toThrow("This station has no docking control");
+  expect(ship.undock).toThrow("Your ship is not docked");
   expect(ship.order()?.active ?? false).toBe(false);
   expect(ship.claim()).toMatchObject({ phase: "assigned" });
 }, 120_000);
 
 test("it waits before a ship that stands in its berth, and gives up after a while", () => {
   const ship = near("dock-blocked", "N2");
-  const other = ship.connectDevPlayer("dock-in-the-way"),
-    { shipId } = ship.enterPlayer(other, "Other");
   ship.ask();
-  const { toX, toY } = ship.claim()!,
-    host = ship.db.stationPlanHost.stationId.find(STATION)!,
-    [x, y] = stationToWorld(host, [toX, toY]);
-  ship.operator((ctx) => {
-    const at = shipMotionOf<ShipMotionRow>(ctx.db, shipId)!,
-      { cellX, cellY } = spatialCell({ x, y });
-    saveShipMotion(ctx.db, {
-      ...{ ...at, x, y, vx: 0, vy: 0, omega: 0 },
-      ...{ cellX: BigInt(cellX), cellY: BigInt(cellY) },
-    });
-  });
   ship.dock();
+  ship.other();
   ship.until(() => ship.order()!.stage === "Waiting", 100);
   const waited = ship.until(() => !ship.order()!.active, 100);
   expect(waited).toBeGreaterThan(39);

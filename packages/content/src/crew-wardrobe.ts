@@ -282,6 +282,22 @@ export const isVisoredHelmet = (id: string | null | undefined) =>
 export const isMaglockBoots = (id: string | null | undefined): boolean =>
   !!evaRating(id)?.magBoots;
 
+/** What shows on somebody in a rescue suit, `{ slot: id }`. It covers clothes and armour, never the
+ * things in the hand and on the back. An own suit that keeps the air is worn in its place. */
+export function inRescueSuit(
+  worn: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const all = Object.entries(worn);
+  if (evaSuitCheck(all.map(([slot, id]) => ({ slot, id }))).ready)
+    return { ...worn };
+  return {
+    ...Object.fromEntries(
+      all.filter(([slot]) => slot === "back" || slot.startsWith("hand")),
+    ),
+    ...RESCUE_SUIT_LOOK,
+  };
+}
+
 /** Protection requirements, independent of movement. Mag boots are optional. */
 export const EVA_SUIT_REQUIRED = ["suit", "helmet", "pack"] as const;
 export type EvaSuitPart = (typeof EVA_SUIT_REQUIRED)[number];

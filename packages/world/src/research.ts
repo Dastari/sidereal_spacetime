@@ -10,12 +10,15 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type { Bill } from "@sidereal/content/industry-core";
+import type { ItemStat } from "@sidereal/content/item-rolls";
 import {
   blueprint,
   blueprintOf,
   canStudy,
+  isOrder,
   madeLevel,
   MAKE_MICROS,
+  orderBill,
   pieceBill,
   RESEARCH_LEVEL,
   STUDY_BILL,
@@ -25,6 +28,7 @@ import {
 import { researchDesk } from "@sidereal/sim/research-desk";
 import { canReachStationFixture } from "@sidereal/sim/station-armoury";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
+import { CUSTOM_ORDER, hasTalent } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
 import { isTestCopy } from "./armoury";
 import { creditHullPlanResearch } from "./hull-plans";
@@ -88,7 +92,12 @@ const pay = (ctx: Context, a: Parameters<typeof changePack>[1], bill: Bill) =>
 function begin(
   ctx: Context,
   characterId: string,
-  job: { kind: "study" | "make"; targetId: string; level: number },
+  job: {
+    kind: "study" | "make";
+    targetId: string;
+    level: number;
+    ordered: string;
+  },
   takesMicros: bigint,
 ) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
@@ -128,18 +137,27 @@ export function startStudy(ctx: Context, args: Mutation & { itemId: string }) {
     begin(
       ctx,
       actor.id,
-      { kind: "study", targetId: plan.id, level: 0 },
+      { kind: "study", targetId: plan.id, level: 0, ordered: "" },
       STUDY_MICROS,
     );
   });
 }
-/** One piece of a set whose blueprint they know. */
+/** One piece of a set whose blueprint they know. With Custom Order they also name its stats. */
 export function startMaking(
   ctx: Context,
-  args: Mutation & { definitionId: string },
+  args: Mutation & { definitionId: string; stats?: readonly string[] },
 ) {
-  const actor = atDesk(ctx);
-  transaction(ctx, args, "research-make", [args.definitionId], (a) => {
+  const actor = atDesk(ctx),
+    { stats } = args,
+    ordered = stats?.join() ?? "";
+  if (stats) {
+    if (!hasTalent(ctx.db, actor.id, CUSTOM_ORDER))
+      fail("Learn Custom Order first");
+    if (!isOrder(args.definitionId, stats))
+      fail("Choose the stats of this piece first");
+  }
+  const request = [args.definitionId, ...(stats ? [ordered] : [])];
+  transaction(ctx, args, "research-make", request, (a) => {
     free(ctx, actor.id);
     const plan = blueprintOf(args.definitionId),
       bill = pieceBill(args.definitionId);
@@ -149,7 +167,7 @@ export function startMaking(
       !ctx.db.characterBlueprint.id.find(knownId(actor.id, plan.id))
     )
       fail("You have no blueprint for this");
-    pay(ctx, a, bill);
+    pay(ctx, a, stats ? orderBill(bill) : bill);
     begin(
       ctx,
       actor.id,
@@ -157,6 +175,7 @@ export function startMaking(
         kind: "make",
         targetId: args.definitionId,
         level: madeLevel(characterLevel(ctx, actor.id)),
+        ordered,
       },
       MAKE_MICROS,
     );
@@ -182,6 +201,9 @@ export function collectResearch(ctx: Context, args: Mutation) {
           rollSource: "crafted",
           reason: "made",
           makerId: actor.id,
+          ...(job.ordered && {
+            ordered: job.ordered.split(",") as ItemStat[],
+          }),
         },
       );
     else {

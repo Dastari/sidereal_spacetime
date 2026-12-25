@@ -6,6 +6,12 @@ import {
 } from "@sidereal/content/inventory";
 import { uniqueQuality } from "@sidereal/content/item-rolls";
 import { blueprintOf } from "@sidereal/content/research";
+import {
+  isReplaced,
+  shopGoods,
+  shopOffers,
+  STATION_SHOPS,
+} from "@sidereal/content/station-shops";
 import { expect, it } from "vitest";
 import {
   economyRules,
@@ -31,6 +37,24 @@ it("gives every thing a source and a use, all the way from rock to the end", () 
       .sort(),
   ).toEqual(Object.keys(NO_USE_YET).sort());
   expect(things.length).toBeGreaterThan(1_500);
+});
+it("lets a player have every item but first models and duty clothes", () => {
+  const made = new Set(madeByPlayers()),
+    sold = new Set(
+      STATION_SHOPS.flatMap(shopOffers).map((offer) => offer.definitionId),
+    );
+  // New and on this list? Then no shop, crate, rock or machine gives it, whatever its recipe says.
+  expect(
+    INVENTORY_DEFINITIONS.filter(
+      (d) =>
+        !made.has(d.id) &&
+        !sold.has(d.id) &&
+        !isReplaced(d) &&
+        // Duty clothes: no shop carries them.
+        (shopGoods(d) || !d.wardrobeId) &&
+        !of(d.id).sources.some((kind) => kind !== "made"),
+    ).map((d) => d.id),
+  ).toEqual([]);
 });
 it("follows the chains of mining and quantum fuel", () => {
   expect(FIELD_RAW_MATERIALS.length).toBeGreaterThan(5);

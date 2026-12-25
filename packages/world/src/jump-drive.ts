@@ -50,6 +50,7 @@ import { validateSpacePoint } from "@sidereal/sim/spatial-cells";
 import {
   JUMP_DRIVE_EXIT_SPEED_MPS,
   JUMP_DRIVE_EXCLUSION_RADIUS_M,
+  JUMP_DRIVE_MIN_POWER_KW,
   JUMP_DRIVE_NOMINAL_POWER_KW,
   QUANTUM_FUEL_KG_PER_L,
   QUANTUM_FUEL_TANKS,
@@ -67,7 +68,9 @@ import {
   type JumpDrivePhase,
   type QuantumTankSize,
 } from "@sidereal/sim/jump-drive";
+import { ABILITY_RULES } from "@sidereal/content/progression";
 import type world from "./index";
+import { PARTING_SHOT, chosen } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
 import { rockInCircle } from "./asteroid-fields";
 import { requireGame } from "./auth";
@@ -86,6 +89,7 @@ import {
   requireShipOperator,
 } from "./ship-operator";
 import { saveShipMotion } from "./ship-place";
+import { leaveWake } from "./ship-wake";
 import { STEP_MICROS } from "./world-clock";
 import { availableJumpDrivePowerKw } from "./ship-power";
 import { wakeShipPower } from "./ship-rest";
@@ -269,13 +273,14 @@ export function isShipInAnyGate(
   return false;
 }
 
+/** Whether this character flies the ship now. That the sender is that character, reducers check. */
 function isAuthorizedActivePilot(
   ctx: Context,
   actorId: string,
   shipId: string,
 ): boolean {
   const actor = ctx.db.character.id.find(actorId);
-  if (!actor?.connected || !actor.owner.isEqual(ctx.sender)) return false;
+  if (!actor?.connected) return false;
   if (actor.shipId !== shipId) return false;
   if (isDead(ctx, actorId)) return false;
   if (ctx.db.evaBody.characterId.find(actorId)) return false;
@@ -287,8 +292,15 @@ function isAuthorizedActivePilot(
   if (!seat?.operational || seat.occupantId !== actorId) return false;
 
   const boundFlight = !!ctx.db.constructionFlightBinding.shipId.find(shipId);
-  if (boundFlight) return canConsumeConstructionPilot(ctx, actorId);
-  return true;
+  if (!boundFlight) return true;
+  // The pilot of another ship in a convoy did not send this: the world asks for them, like at a step.
+  const { databaseIdentity } = ctx;
+  return canConsumeConstructionPilot(
+    actor.owner.isEqual(ctx.sender)
+      ? ctx
+      : { ...ctx, databaseIdentity, sender: databaseIdentity },
+    actorId,
+  );
 }
 
 function pilotStillAtHelm(
@@ -613,6 +625,7 @@ export function applyShipJumpDriveConfig(
     fuelPlannedL: 0,
     reasonCode: "",
     revision: (existing?.revision ?? 0n) + 1n,
+    guns: false,
   };
   if (existing) db.shipJumpDrive.shipId.update(next);
   else db.shipJumpDrive.insert(next);
@@ -732,7 +745,7 @@ function fallbackTargetName(targetSystemId: string, given: string): string {
 export function requestShipJumpDrive(
   ctx: Context,
   args: RequestShipJumpDriveArgs,
-): void {
+): boolean {
   requireGame(ctx);
   requireAlive(ctx);
   const actor = activeCharacterFor(ctx.db, ctx.sender);
@@ -753,8 +766,27 @@ export function requestShipJumpDrive(
     args.operationId,
     requestJson,
   );
-  if (receipt.replay) return;
+  if (receipt.replay) return false;
+  const { sequenceId, revision } = startShipJump(ctx, actor, args);
+  writeDriveReceipt(ctx, {
+    key: receipt.key,
+    actorId: actor.id,
+    requestJson,
+    shipId: args.shipId,
+    sequenceId,
+    revision,
+  });
+  return true;
+}
 
+/** Start the drive of a ship for its pilot, when all its own rules allow it. `beside`: the place
+ * in a convoy where it should come out, if that is free. */
+export function startShipJump(
+  ctx: Context,
+  actor: { id: string },
+  args: RequestShipJumpDriveArgs,
+  beside?: { x: number; y: number; heading: number },
+) {
   if (!isAuthorizedActivePilot(ctx, actor.id, args.shipId)) {
     fail("Active occupied control station required to start the jump drive");
   }
@@ -786,7 +818,15 @@ export function requestShipJumpDrive(
     args.targetX - motion.x,
     args.targetY - motion.y,
   );
-  const powerAvailableKw = availableJumpDrivePowerKw(ctx, args.shipId);
+  const guns = chosen(ctx.db, actor.id, PARTING_SHOT);
+  const powerAvailableKw = availableJumpDrivePowerKw(ctx, args.shipId, guns);
+  if (
+    guns &&
+    powerAvailableKw < JUMP_DRIVE_MIN_POWER_KW &&
+    availableJumpDrivePowerKw(ctx, args.shipId, false) >=
+      JUMP_DRIVE_MIN_POWER_KW
+  )
+    fail("Too little power for the jump and the guns. Switch Parting Shot off");
   const heldBackReason = shipHeldBack(ctx, args.shipId, {
     systemId: motion.systemId,
     destinationSystemId: args.targetSystemId,
@@ -824,19 +864,29 @@ export function requestShipJumpDrive(
   const nextRevision = row!.revision + 1n;
   const targetName = fallbackTargetName(args.targetSystemId, args.targetName);
   const radius = shipRadiusOf(ctx.db, args.shipId);
-  const arrival = chooseJumpArrivalPoint(
-    `${args.shipId}:${nextSeq}:${args.targetSystemId}:${Math.round(args.targetX)}:${Math.round(args.targetY)}`,
-    motion,
-    { x: args.targetX, y: args.targetY },
-    arrivalObstaclesIn(ctx.db, args.targetSystemId, args.shipId),
-    radius,
-    freeOfRocks(ctx.db, args.targetSystemId, radius),
-  );
+  const obstacles = arrivalObstaclesIn(
+      ctx.db,
+      args.targetSystemId,
+      args.shipId,
+    ),
+    isFree = freeOfRocks(ctx.db, args.targetSystemId, radius);
+  const arrival =
+    beside && isJumpArrivalClear(beside, obstacles, radius) && isFree(beside)
+      ? beside
+      : chooseJumpArrivalPoint(
+          `${args.shipId}:${nextSeq}:${args.targetSystemId}:${Math.round(args.targetX)}:${Math.round(args.targetY)}`,
+          motion,
+          { x: args.targetX, y: args.targetY },
+          obstacles,
+          radius,
+          isFree,
+        );
   if (!arrival) {
     fail("No free arrival space near that destination");
   }
+  const longer = guns ? ABILITY_RULES.partingTime : 1;
   const durationMicros = BigInt(
-    Math.max(1, Math.ceil(decision.chargeDurationS * 1_000_000)),
+    Math.max(1, Math.ceil(decision.chargeDurationS * longer * 1_000_000)),
   );
 
   ctx.db.shipJumpDrive.shipId.update({
@@ -856,22 +906,15 @@ export function requestShipJumpDrive(
     arrivalY: arrival.y,
     arrivalHeading: arrival.heading,
     energyChargedMJ: 0,
-    energyRequiredMJ: decision.energyRequiredMJ,
+    energyRequiredMJ: decision.energyRequiredMJ * longer,
     powerAvailableKw,
     fuelPlannedL: decision.fuelRequiredL,
     reasonCode: "",
     revision: nextRevision,
+    guns,
   });
   wakeShipPower(ctx.db, args.shipId);
 
-  writeDriveReceipt(ctx, {
-    key: receipt.key,
-    actorId: actor.id,
-    requestJson,
-    shipId: args.shipId,
-    sequenceId: nextSeq,
-    revision: nextRevision,
-  });
   recordLifecycleEvent(
     ctx,
     {
@@ -889,6 +932,7 @@ export function requestShipJumpDrive(
       fuelPlannedL: decision.fuelRequiredL,
     },
   );
+  return { sequenceId: nextSeq, revision: nextRevision };
 }
 
 export interface CancelShipJumpDriveArgs {
@@ -959,7 +1003,11 @@ export function cancelShipJumpDrive(
 
 // ------------------------------------------------------------------ world step
 
-export function stepShipJumpDrives(ctx: Context): void {
+export function stepShipJumpDrives(
+  ctx: Context,
+  /** How long other ships of its convoy still load. A ready ship waits for them. */
+  waitsMicros: (shipId: string) => bigint = () => 0n,
+): void {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const rows = [...ctx.db.shipJumpDrive.iter()]
     .filter((r) => r.phase !== "standby")
@@ -1071,6 +1119,8 @@ export function stepShipJumpDrives(ctx: Context): void {
               isShipDestroyed(ctx, row.shipId) ||
               isDriveMountDamaged(ctx.db, row.shipId),
             powerAvailableKw: availableJumpDrivePowerKw(ctx, row.shipId),
+            waitsMicros:
+              row.phase === "charging" ? waitsMicros(row.shipId) : 0n,
             distanceM: Math.hypot(
               row.targetX - motion!.x,
               row.targetY - motion!.y,
@@ -1127,6 +1177,16 @@ export function stepShipJumpDrives(ctx: Context): void {
             row.shipId,
             row.activePilotCharacterId,
           );
+          if (motion)
+            leaveWake(ctx, {
+              shipId: row.shipId,
+              pilotId: row.activePilotCharacterId,
+              from: motion,
+              to:
+                row.targetSystemId === motion.systemId
+                  ? { x: row.targetX, y: row.targetY }
+                  : undefined,
+            });
           recordLifecycleEvent(
             ctx,
             {

@@ -1,6 +1,10 @@
 import { gameplayIntent } from "@sidereal/canvas-ui";
 import type { ContextNotice } from "@sidereal/canvas-ui";
-import { routeSeconds, type RouteStage } from "@sidereal/sim/autopilot";
+import {
+  NOBODY_FLIES,
+  routeSeconds,
+  type RouteStage,
+} from "@sidereal/sim/autopilot";
 import type { FlightEnvelope } from "@sidereal/sim/ifcs";
 
 type Fix = { x: number; y: number };
@@ -12,8 +16,17 @@ export type ShipOrder = {
   stage: string;
   reason: string;
 };
-/** Stages beside those of a flight to a point: into a berth, and to a stop. */
-type OwnStage = "Docking" | "Waiting" | "Stopping";
+/** Stages beside those of a flight to a point: into a berth or out of it, and to a stop. */
+type OwnStage = "Docking" | "Undocking" | "Waiting" | "Stopping";
+/** The pilot did this, or the docking panel says it, so it needs no notice. */
+const QUIET = ["Stopped", "Manual control", "Docked", NOBODY_FLIES];
+/** It ended because it did what it was asked to. */
+const DONE: Record<string, string> = {
+  Arrived: "The ship has stopped.",
+  "Clear of the station": "The pilot has the ship.",
+};
+/** So long the flight panel says why the autopilot gave up. */
+const TOLD_MS = 20_000;
 /** How long the helm trusts its own command before the server has answered it. */
 const ANSWER_MS = 3000;
 
@@ -23,6 +36,7 @@ export function createAutopilot(now = () => performance.now()) {
   let mark: (Fix & { scope: string }) | undefined,
     order: ShipOrder | undefined,
     scope = "",
+    gaveUp: { why: string; at: number } | undefined,
     asked:
       { on: boolean; at: number; before: ShipOrder | undefined } | undefined;
   const waiting = () =>
@@ -39,8 +53,26 @@ export function createAutopilot(now = () => performance.now()) {
         Math.hypot(mark.x - next.goalX, mark.y - next.goalY) < 1
       )
         mark = undefined;
+      if (next?.active || nextScope !== scope) gaveUp = undefined;
+      else if (
+        order?.active &&
+        next?.reason &&
+        !QUIET.includes(next.reason) &&
+        !DONE[next.reason]
+      )
+        gaveUp = { why: next.reason, at: now() };
       scope = nextScope;
       order = next;
+      // The server may stop beside something solid: the mark goes to where the ship goes.
+      if (
+        asked?.on &&
+        mark &&
+        next?.active &&
+        (next.goalX !== asked.before?.goalX ||
+          next.goalY !== asked.before.goalY) &&
+        !/^(Docking|Undocking|Waiting)$/.test(next.stage)
+      )
+        mark = { scope: mark.scope, x: next.goalX, y: next.goalY };
       // Another row than the one we saw when asking: that is the answer.
       if (asked && next !== asked.before && !!next?.active === asked.on)
         asked = undefined;
@@ -48,6 +80,10 @@ export function createAutopilot(now = () => performance.now()) {
     /** The ship flies by itself, or was just told to. */
     get active() {
       return waiting()?.on ?? !!order?.active;
+    },
+    /** Why it gave up, for the flight panel, for a while. */
+    get gaveUp() {
+      return gaveUp && now() - gaveUp.at < TOLD_MS ? gaveUp.why : undefined;
     },
     get stage(): RouteStage | OwnStage | undefined {
       if (!this.active) return undefined;
@@ -102,15 +138,13 @@ export function autopilotLine(
   const place = places
     .filter((at) => distance(at) <= NEAR_PLACE_M)
     .sort((a, b) => distance(a) - distance(b))[0];
-  if (order.stage === "Docking" || order.stage === "Waiting")
+  if (/^(Docking|Undocking|Waiting)$/.test(order.stage))
     return [place?.name, order.stage].filter(Boolean).join(" · ");
   const left =
     envelope &&
     timeLeft(routeSeconds(Math.max(0, distance(ship)), envelope, inField));
   return [place?.name ?? "Waypoint", left].filter(Boolean).join(" · ");
 }
-/** The pilot did this, or the docking panel says it, so it needs no notice. */
-const QUIET = ["Stopped", "Manual control", "Docked"];
 /** For everybody aboard: hits during the flight, and why it ended. */
 export function createAutopilotNotice() {
   let shipId: string | undefined,
@@ -130,6 +164,12 @@ export function createAutopilotNotice() {
     if (order.active) {
       flying = true;
       ended = "";
+      if (order.reason === NOBODY_FLIES)
+        return {
+          title: NOBODY_FLIES,
+          lines: ["The ship comes to rest by itself."],
+          seconds: 8,
+        };
       return Number(order.struckUntilMicros / 1000n) > nowMs
         ? { title: "Ship under fire", lines: ["The autopilot flies on."] }
         : undefined;
@@ -138,8 +178,8 @@ export function createAutopilotNotice() {
     flying = false;
     return ended
       ? {
-          title: ended === "Arrived" ? "Arrived" : "Autopilot ended",
-          lines: [ended === "Arrived" ? "The ship has stopped." : `${ended}.`],
+          title: DONE[ended] ? ended : "Autopilot ended",
+          lines: [DONE[ended] ?? `${ended}.`],
           seconds: 8,
         }
       : undefined;

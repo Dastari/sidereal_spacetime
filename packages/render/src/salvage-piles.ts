@@ -24,7 +24,13 @@ export interface SalvagePileSceneState {
   /** What was destroyed (`@sidereal/content/salvage-debris`). */
   debris: string;
   /** On its way to a ship: where to, and how long this takes in all. */
-  pull?: { x: number; y: number; seconds: number };
+  pull?: {
+    x: number;
+    y: number;
+    seconds: number;
+    /** By a line thrown from a door, not by a beam. */
+    line?: true;
+  };
   /** Ore that a mining laser cut off, or a crate that was in a rock: `./mining/finds` draws these. */
   find?: "ore" | "crate";
   /** The crate has been opened. */

@@ -171,6 +171,14 @@ export function packTakes(ctx: Context, a: Access, goods: Bill): Bill {
   return taken;
 }
 
+const noRoom = (a: Access, change: Bill) =>
+  new SenderError(
+    `Your pack has no room for ${goodsText(a, change)}: it is full or too heavy`,
+  );
+/** Refuses what `changePack` would refuse, and changes nothing. */
+export function checkPack(ctx: Context, a: Access, change: Bill) {
+  if (!planned(ctx, a, change)) throw noRoom(a, change);
+}
 /** Add goods (above zero) to a pack and take goods (below zero) out of it. */
 export function changePack(
   ctx: Context,
@@ -182,10 +190,7 @@ export function changePack(
   const sourceOf = (id: string) =>
     typeof sourceFor === "function" ? sourceFor(id) : sourceFor;
   const items = planned(ctx, a, change);
-  if (!items)
-    throw new SenderError(
-      `Your pack has no room for ${goodsText(a, change)}: it is full or too heavy`,
-    );
+  if (!items) throw noRoom(a, change);
   const cause = {
     causationId: a.causationId ?? `${reason}:${a.actor.id}`,
     actorId: a.actor.id,

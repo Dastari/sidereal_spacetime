@@ -26,25 +26,55 @@ import {
   shiftShieldCharge,
 } from "@sidereal/sim/abilities";
 import {
-  SHIELD_OFFSET_M,
   SHIELD_SECTORS,
   healCharacter,
   settledVitals,
   shieldSectorOf,
 } from "@sidereal/sim/combat-damage";
-import { canReachOnDeck } from "@sidereal/sim/construction-collision";
-import { shipToWorld } from "@sidereal/sim/eva";
+import { shipToWorld, worldToShip } from "@sidereal/sim/eva";
+import type { FlightEnvelope } from "@sidereal/sim/ifcs";
 import { waitSeconds } from "@sidereal/sim/medkit-use";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { partDistanceM } from "@sidereal/sim/ship-defense";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
-import { abilityKey, hasTalent, pushedParts, showCue } from "./ability-state";
+import {
+  AIR_CACHE,
+  AIR_HOSE,
+  BREAK_LOCK,
+  CONVOY,
+  DRONE_FOREMAN,
+  EMERGENCY_RESTART,
+  OVERCHARGE,
+  SCOOP,
+  SHARED_AIR,
+  UMBRELLA,
+  VENT_ARC,
+  NUMB,
+  PARTING_SHOT,
+  RALLY,
+  TREAT,
+  TRIAGE,
+  abilityKey,
+  chosen,
+  hasTalent,
+  pushedParts,
+  setWait,
+  showCue,
+} from "./ability-state";
 import { activeCharacterFor } from "./active-character";
+import { placeCache, stepCaches } from "./air-cache";
+import { canAccessShipCargo } from "./cargo-containers";
 import { vitalsOf } from "./character-death";
-import { isDead, setMountAvailability, wearComponent } from "./combat-damage";
-import { constructionCollision } from "./construction-doors";
-import { apartM } from "./cover";
+import {
+  damageCharacter,
+  isDead,
+  setMountAvailability,
+  wearComponent,
+} from "./combat-damage";
+import { apartM, deckOf } from "./cover";
+import { takeDrones } from "./drone-foreman";
 import { hullBetween } from "./eva";
+import { stepFieldWork } from "./field-bench";
 import { activeDockedCollarPartner } from "./eva-docking";
 import { reelToDoor } from "./eva-tether";
 import { copyExploration } from "./exploration";
@@ -56,17 +86,49 @@ import {
   takeCarriedMedkit,
 } from "./medkit-use";
 import { stepThrownKits, throwKit } from "./medkit-throw";
+import { stepNumb } from "./numb";
+import { placeGear, stepGear } from "./placed-gear";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { createReachChecker } from "./repair-bay";
+import { pileMassKg } from "./salvage";
 import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
-import { shipMotionOf } from "./ship-motion";
+import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
+import { linePile } from "./ship-salvage-beam";
+import { stepWakes } from "./ship-wake";
+import { endEmergencyPower, shipPowerIsDead } from "./ship-power";
+import { recordLifecycleEvent } from "./lifecycle";
+import { saveShipMotion } from "./ship-place";
+import { shipPart } from "./ship-parts-kept";
+import {
+  PACT_REACH_M,
+  flownShip,
+  join,
+  leaveAll,
+  pactsOf,
+  shipsApartM,
+  stepOvercharge,
+  stepPacts,
+} from "./skill-pacts";
 import { wakeShipPower } from "./ship-rest";
 import { burnerOf } from "./ship-running";
-import { partInSight, readShipArmament } from "./ship-mount-activation";
-import { shieldSectorsOf } from "./ship-shields";
+import {
+  partInSight,
+  readShipArmament,
+  releaseLock,
+} from "./ship-mount-activation";
+import { flashShields, shieldSectorsOf } from "./ship-shields";
+import {
+  joinSuits,
+  offerAir,
+  offerScoop,
+  stepLinks,
+  takeScoop,
+  ventArc,
+} from "./skill-links";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { saveAfterburner } from "./shown-figures";
-import { stationPlaceOf, stationReach } from "./station-visit";
+import { clearThrow, peopleNear } from "./people-near";
+import { stationPlaceOf } from "./station-visit";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -93,22 +155,6 @@ function readyOf(
   } satisfies Record<AbilitySeat, string[]>;
 }
 
-function setWait(
-  ctx: Context,
-  characterId: string,
-  ability: string,
-  ms: number,
-) {
-  const key = abilityKey(characterId, ability);
-  const row = {
-    key,
-    characterId,
-    ability,
-    readyMicros: ctx.timestamp.microsSinceUnixEpoch + micros(ms),
-  };
-  if (ctx.db.abilityWait.key.find(key)) ctx.db.abilityWait.key.update(row);
-  else ctx.db.abilityWait.insert(row);
-}
 /** Press one ability button. `aim` is a ship-local heading for the abilities that need one. */
 export function useAbility(
   ctx: Context,
@@ -171,6 +217,10 @@ const USE: Readonly<
     showCue(ctx, actor.id, id, lastsMs, people.join(","));
     setWait(ctx, actor.id, id, waitMs);
   },
+  [RALLY](ctx, actor, { id, lastsMs, waitMs }, _owned, aim) {
+    placeGear(ctx, actor, id, inFront(ctx, actor, aim), lastsMs);
+    setWait(ctx, actor.id, id, waitMs);
+  },
   "throw-medkit"(ctx, actor, { id, waitMs }) {
     const now = ctx.timestamp.microsSinceUnixEpoch,
       { throwReachM } = ABILITY_RULES;
@@ -190,6 +240,22 @@ const USE: Readonly<
     );
     if (!target) fail("Something is in the way");
     showCue(ctx, actor.id, id, throwKit(ctx, actor, target), target.id);
+    setWait(ctx, actor.id, id, waitMs);
+  },
+  [TRIAGE](ctx, actor, { id, lastsMs, waitMs }, _owned, aim) {
+    const busy = waitSeconds(
+      ctx.db.medkitWait.characterId.find(actor.id)?.readyMicros ?? 0n,
+      ctx.timestamp.microsSinceUnixEpoch,
+    );
+    if (busy) fail(`Next medkit in ${busy} s`);
+    if (!takeCarriedMedkit(ctx, actor.id)) fail("You carry no medkit");
+    const at = inFront(ctx, actor, aim);
+    takeCarriedMedkit(ctx, actor.id, true);
+    placeGear(ctx, actor, id, at, lastsMs);
+    setWait(ctx, actor.id, id, waitMs);
+  },
+  [NUMB](ctx, actor, { id, lastsMs, waitMs }) {
+    showCue(ctx, actor.id, id, lastsMs, "0");
     setWait(ctx, actor.id, id, waitMs);
   },
   "slow-dose"(ctx, actor, _ability, owned) {
@@ -317,16 +383,55 @@ const USE: Readonly<
     setWait(ctx, actor.id, id, waitMs);
     wakeShipPower(ctx.db, shipId);
   },
+  [EMERGENCY_RESTART](ctx, actor, { id, lastsMs, waitMs }) {
+    const { shipId } = actor,
+      now = ctx.timestamp.microsSinceUnixEpoch,
+      deckId = ctx.db.constructionLocation.characterId.find(actor.id)?.deckId;
+    if (!deckId || !ownedGameShipAccess(ctx, shipId, deckId, now).useObjects)
+      fail("You may not touch the machines of this ship");
+    const { dead, canWake } = shipPowerIsDead(ctx, shipId);
+    if (!dead) fail("This ship still has power");
+    if (!canWake) fail("No reactor and no battery is left to wake");
+    ctx.db.emergencyPower.insert({
+      shipId,
+      untilMicros: now + micros(lastsMs),
+    });
+    recordLifecycleEvent(
+      ctx,
+      { objectId: shipId, objectKind: "ship", ownerId: shipId },
+      "object.updated",
+      { causationId: `emergency-power:${shipId}@${now}`, actorId: actor.id },
+      { event: "power.emergency", seconds: lastsMs / 1000 },
+    );
+    showCue(ctx, actor.id, id, lastsMs);
+    setWait(ctx, actor.id, id, waitMs);
+    wakeShipPower(ctx.db, shipId);
+  },
+  [SCOOP](ctx, actor, ability) {
+    if (isShipLockedInTransit(ctx.db, actor.shipId)) fail("You jump already");
+    offerScoop(ctx, actor, ability);
+  },
+  [VENT_ARC]: (ctx, actor, ability, _owned, aim) =>
+    ventArc(ctx, actor, ability, aim),
+  [SHARED_AIR]: offerAir,
   "map-swap"(ctx, actor, { id, lastsMs, waitMs }) {
     const system = ctx.db.worldAdmission.characterId.find(actor.id)?.systemId;
     if (!system) fail("You are not in a system");
     showCue(ctx, actor.id, id, lastsMs, system);
     setWait(ctx, actor.id, id, waitMs);
   },
-  "throw-line"(ctx, actor, { id, lastsMs, waitMs }) {
+  [AIR_CACHE](ctx, actor, { id, lastsMs, waitMs }) {
+    placeCache(ctx, actor.id, lastsMs);
+    setWait(ctx, actor.id, id, waitMs);
+  },
+  "throw-line"(ctx, actor, { id, lastsMs, waitMs }, owned, aim) {
     const { lineReachM } = ABILITY_RULES,
       line = lineFrom(ctx, actor);
     if (!line) fail("Stand at an open airlock of a ship");
+    if (owned.has("throw-line+") && throwAtPile(ctx, actor, line, aim)) {
+      setWait(ctx, actor.id, id, waitMs);
+      return;
+    }
     const people = [...ctx.db.evaBody.iter()]
       .map((body) => ({ body, far: line.farM(body) }))
       .filter(
@@ -365,27 +470,15 @@ const USE: Readonly<
           updatedMicros: now,
         });
     }
-    // The ripple on the hull that everybody sees: like a hit the shield took, without one.
-    for (const lit of shieldSide(sector)) {
-      const key = actor.shipId + "|" + lit,
-        old = ctx.db.shieldImpact.key.find(key),
-        angle = (lit * Math.PI * 2) / SHIELD_SECTORS;
-      const row = {
-        key,
-        shipId: actor.shipId,
+    flashShields(
+      ctx,
+      actor.shipId,
+      shieldSide(sector).map((lit) => ({
         sector: lit,
-        activatedMicros: now,
-        sequence: old && old.sequence >= now ? old.sequence + 1n : now,
-        localX: -Math.sin(angle),
-        localY: Math.cos(angle),
         strength: after[lit]! / bySector[lit]!.capacityHp,
-        kind: "energy",
         absorbed: Math.max(0, after[lit]! - before[lit]!),
-        offsetM: SHIELD_OFFSET_M,
-      };
-      if (old) ctx.db.shieldImpact.key.update(row);
-      else ctx.db.shieldImpact.insert(row);
-    }
+      })),
+    );
     if (owned.has("shift-shields+")) {
       const focus = {
         shipId: actor.shipId,
@@ -403,6 +496,71 @@ const USE: Readonly<
     const part = partInSight(ctx, actor.shipId, actor.id, aim);
     if (!part) fail("Aim at a ship you can see");
     showCue(ctx, actor.id, id, lastsMs, `${part.shipId}|${part.objectId}`);
+    setWait(ctx, actor.id, id, waitMs);
+  },
+  [CONVOY](ctx, actor, { id, lastsMs, waitMs }) {
+    if (isShipLockedInTransit(ctx.db, actor.shipId)) fail("You jump already");
+    const system = shipMotionOf(ctx.db, actor.shipId)?.systemId;
+    if (!system) fail("You are not in a system");
+    // Pressed again while it stands: everybody is on their own.
+    if (pactsOf(ctx.db, id, actor.shipId).some((pact) => !pact.used)) {
+      leaveAll(ctx, id, actor.shipId);
+      ctx.db.abilityCue.key.delete(abilityKey(actor.id, id));
+    } else showCue(ctx, actor.id, id, lastsMs, system);
+    setWait(ctx, actor.id, id, waitMs);
+  },
+  [OVERCHARGE](ctx, actor, { id, lastsMs, waitMs }) {
+    const { shipId } = actor,
+      now = ctx.timestamp.microsSinceUnixEpoch;
+    if (!readShipArmament(ctx, shipId)?.arcs.some((a) => a.rangeM > 0))
+      fail("Your ship has no guns");
+    if (ctx.db.gunOvercharge.shipId.find(shipId)) fail("Your guns are locked");
+    ctx.db.gunOvercharge.insert({
+      ...{ shipId, phase: "glow", startedMicros: now },
+      untilMicros: now + micros(ABILITY_RULES.overGlowMs),
+    });
+    showCue(ctx, actor.id, id, lastsMs);
+    setWait(ctx, actor.id, id, waitMs);
+  },
+  [BREAK_LOCK](ctx, actor, { id, lastsMs, waitMs }, _owned, aim) {
+    const { shipId } = actor,
+      { breakHeat, breakPushS, breakMostMps } = ABILITY_RULES,
+      burner = burnerOf(ctx.db, shipId),
+      pose = shipMotionOf<ShipMotionRow>(ctx.db, shipId);
+    if (!pose || isShipLockedInTransit(ctx.db, shipId))
+      fail("Not while you jump");
+    if (burner && burner.heat >= breakHeat)
+      fail("The engines are too hot. Let them cool below half");
+    // To the side you look at, with what the side jets of this ship can do.
+    const side = Math.sin(aim) > 0 ? -1 : 1,
+      flight = shipPart(ctx.db, "constructionFlightCompiled", shipId),
+      push = flight
+        ? Number(
+            (JSON.parse(flight.envelopeJson) as FlightEnvelope)[
+              side > 0 ? "right" : "left"
+            ],
+          ) || 0
+        : 0,
+      kick = Math.min(breakMostMps, push * breakPushS) * side;
+    if (!kick) fail("Your ship has no side jets");
+    saveShipMotion(ctx.db, {
+      ...pose,
+      vx: pose.vx + Math.cos(pose.heading) * kick,
+      vy: pose.vy + Math.sin(pose.heading) * kick,
+    });
+    for (const lock of [...ctx.db.shipMissileLock.iter()])
+      if (lock.targetShipId === shipId) releaseLock(ctx, lock);
+    for (const missile of [
+      ...ctx.db.shipMissileFlight.by_target_ship.filter(shipId),
+    ])
+      ctx.db.shipMissileFlight.id.update({ ...missile, targetShipId: "" });
+    saveAfterburner(ctx.db, {
+      shipId,
+      ...{ characterId: actor.id, connectionId: "" },
+      ...burner,
+      ...{ heat: 1, locked: true, requested: false, mode: "" },
+    });
+    showCue(ctx, actor.id, id, lastsMs, String(side));
     setWait(ctx, actor.id, id, waitMs);
   },
   "redline+"(ctx, actor, { id, lastsMs, waitMs }) {
@@ -540,50 +698,54 @@ export function readyAbility(
     foot: ready.foot.join(","),
     helm: ready.helm.join(","),
     [seat]: placeAbility(ready[seat], id, args.slot).join(","),
+    choices: ctx.db.abilityReady.characterId.find(actor.id)?.choices ?? "",
   };
   if (ctx.db.abilityReady.characterId.find(actor.id))
     ctx.db.abilityReady.characterId.update(row);
   else ctx.db.abilityReady.insert(row);
 }
 
-/** Living people in reach, the nearest first. */
-const peopleNear = (ctx: Context, actor: Actor, reachM: number) =>
-  (ctx.db.evaBody.characterId.find(actor.id)
-    ? [...ctx.db.evaBody.iter()].flatMap(
-        (eva) => ctx.db.character.id.find(eva.characterId) ?? [],
-      )
-    : [...ctx.db.character.by_ship.filter(actor.shipId)]
+/** Skills without a button that the player switches on and off. */
+const CHOICES: ReadonlySet<string> = new Set([PARTING_SHOT]);
+export function setSkillChoice(
+  ctx: Context,
+  args: { ability: string; on: boolean },
+) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected) fail("Character unavailable");
+  if (!CHOICES.has(args.ability)) fail("Unknown ability");
+  if (!hasTalent(ctx.db, actor.id, args.ability))
+    fail("Learn this skill first");
+  const old = ctx.db.abilityReady.characterId.find(actor.id),
+    others = listOf(old?.choices).filter((id) => id !== args.ability),
+    choices = [...others, ...(args.on ? [args.ability] : [])].join(",");
+  if (old) ctx.db.abilityReady.characterId.update({ ...old, choices });
+  else
+    ctx.db.abilityReady.insert({
+      ...{ characterId: actor.id, foot: "", helm: "", choices },
+    });
+}
+
+/** The place on the deck where somebody sets a thing down: in front of them, or at their feet when
+ * something is in the way. */
+function inFront(ctx: Context, actor: Actor, aim: number) {
+  if (
+    ctx.db.evaBody.characterId.find(actor.id) ||
+    ctx.db.constructionTraversal.characterId.find(actor.id) ||
+    ctx.db.constructionStairWalk.characterId.find(actor.id) ||
+    !deckOf(ctx, actor.id)
   )
-    .filter((other) => other.id !== actor.id && other.connected)
-    .map((body) => ({ body, far: apartM(ctx, actor, body) ?? Infinity }))
-    .filter(({ body, far }) => far <= reachM && !isDead(ctx, body.id))
-    .sort((a, b) => a.far - b.far || (a.body.id < b.body.id ? -1 : 1))
-    .map(({ body }) => body);
-/** Nothing solid stands between two people in reach of each other. */
-function clearThrow(ctx: Context, from: Actor, to: Actor, reachM: number) {
-  if (ctx.db.evaBody.characterId.find(from.id)) return true;
-  const place = stationPlaceOf(ctx, from.id);
-  if (place)
-    return stationReach(
-      ctx,
-      place,
-      { deck: place.deck, x: to.localX, y: to.localY },
-      reachM,
-    );
-  const instance = ctx.db.constructionInstance.id.find(from.shipId),
-    deckId = ctx.db.constructionLocation.characterId.find(from.id)?.deckId;
-  if (!instance || !deckId) return false;
-  const at = (body: Actor) => ({
-    shipId: instance.id,
-    deckId,
-    position: [body.localX, body.localY] as [number, number],
-  });
-  return canReachOnDeck(
-    constructionCollision(ctx, instance, deckId),
-    at(from),
-    at(to),
-    reachM,
-  );
+    fail("You need a deck under your feet");
+  if (ctx.db.couchSeat.characterId.find(actor.id)) fail("Stand up first");
+  const { gearAheadM, gearRadiusM } = ABILITY_RULES,
+    ahead = (m: number) => ({
+      localX: actor.localX - Math.sin(aim) * m,
+      localY: actor.localY + Math.cos(aim) * m,
+    });
+  const at = clearThrow(ctx, actor, ahead(gearAheadM + gearRadiusM), 2)
+    ? ahead(gearAheadM)
+    : actor;
+  return { x: at.localX, y: at.localY };
 }
 /** The open outside door a person aboard stands at, and what a line from it reaches. */
 function lineFrom(ctx: Context, actor: Actor) {
@@ -620,6 +782,12 @@ function lineFrom(ctx: Context, actor: Actor) {
   return {
     shipId,
     door,
+    systemId: motion.systemId,
+    /** Ship-local heading from the door to there. */
+    toward: (at: { x: number; y: number }) => {
+      const [localX, localY] = worldToShip(motion, [at.x, at.y]);
+      return Math.atan2(door.outside[0] - localX, localY - door.outside[1]);
+    },
     farM: (body: { systemId: string; x: number; y: number }) =>
       body.systemId === motion.systemId
         ? Math.hypot(body.x - x, body.y - y)
@@ -627,6 +795,55 @@ function lineFrom(ctx: Context, actor: Actor) {
     clear: (body: { x: number; y: number }) =>
       !hullBetween(ctx, motion.systemId, { x, y }, body),
   };
+}
+/** The mastered line: pull in the loose crate or wreckage you look at. False when a person is nearer
+ * to where you look, or nothing floats there. */
+function throwAtPile(
+  ctx: Context,
+  actor: Actor,
+  line: NonNullable<ReturnType<typeof lineFrom>>,
+  aim: number,
+) {
+  const { lineReachM, lineMassKg } = ABILITY_RULES,
+    now = ctx.timestamp.microsSinceUnixEpoch;
+  /** How far it is off the way the thrower looks. */
+  const off = (at: { x: number; y: number }) => {
+      const turn = line.toward(at) - aim;
+      return Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
+    },
+    nearest = <T extends { systemId: string; x: number; y: number }>(
+      all: T[],
+    ) => all.sort((a, b) => off(a) - off(b) || line.farM(a) - line.farM(b))[0];
+  const pile = nearest(
+    [...ctx.db.salvageContainer.by_system.filter(line.systemId)]
+      .filter((row) => !row.shipId && row.expiresMicros > now)
+      .filter((row) => line.farM(row) <= lineReachM),
+  );
+  if (!pile) return false;
+  const person = nearest(
+    [...ctx.db.evaBody.iter()].filter(
+      (body) =>
+        line.farM(body) <= lineReachM &&
+        !!ctx.db.character.id.find(body.characterId)?.connected &&
+        !isDead(ctx, body.characterId),
+    ),
+  );
+  if (person && off(person) <= off(pile)) return false;
+  if (!canAccessShipCargo(ctx, line.shipId, actor, now))
+    fail("You may not use the hold of this ship");
+  if (pileMassKg(ctx, pile) > lineMassKg)
+    fail(`It is too heavy for a line. It holds ${lineMassKg} kg`);
+  if (!line.clear(pile)) fail("Something is in the way");
+  const seconds = linePile(
+    ctx,
+    actor.id,
+    line.shipId,
+    line.door.id,
+    pile.id,
+    line.farM(pile),
+  );
+  showCue(ctx, actor.id, "line-haul", seconds * 1000);
+  return true;
 }
 /** What somebody offers with this skill now. */
 function offerOf(
@@ -667,6 +884,34 @@ export function acceptLine(ctx: Context, args: { characterId: string }) {
   if (!line.clear(body)) fail("Something is in the way");
   reelToDoor(ctx, body, giver.id, line.shipId, line.door.hatch);
   ctx.db.abilityCue.key.delete(offer.key);
+}
+/** What happens when somebody says yes to an offer made to them alone. */
+const TAKEN: Readonly<
+  Record<string, (ctx: Context, giver: Actor, taker: Actor) => void>
+> = {
+  [SHARED_AIR]: joinSuits,
+  [SCOOP]: takeScoop,
+  [DRONE_FOREMAN]: takeDrones,
+  [UMBRELLA]: (ctx, giver, taker) => join(ctx, UMBRELLA, giver, taker),
+};
+/** Say yes to what somebody else offers with a skill. */
+export function acceptSkillOffer(
+  ctx: Context,
+  args: { characterId: string; ability: string },
+) {
+  const taken = Object.hasOwn(TAKEN, args.ability) && TAKEN[args.ability];
+  if (!taken && args.ability !== CONVOY) fail("Unknown ability");
+  const over = "This offer is over",
+    { actor, giver, offer } = offerOf(
+      ctx,
+      args.characterId,
+      args.ability,
+      over,
+    );
+  if (!taken) return join(ctx, CONVOY, giver, actor);
+  if (offer.target !== actor.id) fail(over);
+  ctx.db.abilityCue.key.delete(offer.key);
+  taken(ctx, giver, actor);
 }
 /** Take the map that somebody beside you offers, or from anywhere in the system once they mastered
  * it. It pays no experience. */
@@ -709,12 +954,30 @@ export function stepAbilities(ctx: Context) {
       }
     }
   if (db.pushedPart.count()) stepPushed(ctx, now);
+  stepGear(ctx);
+  stepCaches(ctx);
+  stepWakes(ctx);
+  stepPacts(ctx);
+  stepOvercharge(ctx);
+  stepFieldWork(ctx);
+  stepLinks(ctx);
+  stepNumb(
+    ctx,
+    (id, damage, cause) =>
+      void damageCharacter(ctx, id, damage, cause, {
+        bypassArmor: true,
+        waited: true,
+      }),
+  );
   if (db.abilityCue.count())
     for (const cue of [...db.abilityCue.iter()])
       if (cue.untilMicros <= now) db.abilityCue.key.delete(cue.key);
   if (db.shieldFocus.count())
     for (const row of [...db.shieldFocus.iter()])
       if (row.untilMicros <= now) db.shieldFocus.shipId.delete(row.shipId);
+  if (db.emergencyPower.count())
+    for (const row of [...db.emergencyPower.iter()])
+      if (row.untilMicros <= now) endEmergencyPower(ctx, row.shipId);
   if (db.engineVent.count())
     for (const row of [...db.engineVent.iter()])
       if (row.untilMicros <= now) db.engineVent.shipId.delete(row.shipId);
@@ -770,7 +1033,7 @@ export const abilityProjection = t.row("OwnAbilityRow", {
   /** The key it lies on, from 0; -1 when it is not ready. */
   slot: t.i32(),
   readyMicros: t.u64(),
-  /** Slow Dose: a medkit is set in advance. */
+  /** Slow Dose: a medkit is set in advance. A skill without a button: it is switched on. */
   armed: t.bool(),
 });
 export function ownAbilitiesView(ctx: ReadContext) {
@@ -780,6 +1043,14 @@ export function ownAbilitiesView(ctx: ReadContext) {
   const ready = readyOf(ctx.db, actor.id, owned);
   return [...owned].flatMap((id) => {
     const definition = abilityOf(id);
+    // A choice lies on no key: only whether it is switched on.
+    if (CHOICES.has(id))
+      return [
+        {
+          ...{ ability: id, slot: -1, readyMicros: 0n },
+          armed: chosen(ctx.db, actor.id, id),
+        },
+      ];
     if (!definition) return [];
     const medkit = id === "slow-dose";
     return [
@@ -808,6 +1079,23 @@ export const abilityCueProjection = t.row("VisibleAbilityCueRow", {
   /** Who offers this to the viewer, from however far; empty for every other sign. */
   name: t.string(),
 });
+/** The pilot of a ship near enough to come along, who does not yet. */
+function inReachOfOffer(ctx: ReadContext, giverId: string, id: string) {
+  const from = flownShip(ctx.db, giverId),
+    to = flownShip(ctx.db, id);
+  return (
+    !!from &&
+    !!to &&
+    from !== to &&
+    !pactsOf(ctx.db, CONVOY, from).some((p) => p.otherShipId === to) &&
+    shipsApartM(ctx.db, from, to) <= PACT_REACH_M[CONVOY]!.offer
+  );
+}
+/** Signs whose target is people. */
+const NAMES_PEOPLE: ReadonlySet<string> = new Set([
+  ...["cover-me", "throw-medkit", "throw-line", TREAT, AIR_HOSE, SHARED_AIR],
+  ...[SCOOP, "scoop-ready", DRONE_FOREMAN],
+]);
 /** Abilities that work now on bodies the viewer sees, the viewer included, and what somebody out of
  * sight offers to the viewer. */
 export function visibleCuesView(ctx: ReadContext, bodies: Iterable<string>) {
@@ -821,6 +1109,8 @@ export function visibleCuesView(ctx: ReadContext, bodies: Iterable<string>) {
     ({ characterId, ability }) =>
       characterId !== me!.id &&
       (ability === "throw-line" ||
+        Object.hasOwn(TAKEN, ability) ||
+        (ability === CONVOY && inReachOfOffer(ctx, characterId, me!.id)) ||
         (ability === "map-swap" &&
           hasTalent(ctx.db, characterId, "map-swap+"))),
   );
@@ -829,9 +1119,7 @@ export function visibleCuesView(ctx: ReadContext, bodies: Iterable<string>) {
   // People the viewer does not see are not named as targets, and a marked part shows to nobody
   // but the one who marked it.
   const shown = (ability: string, target: string, by: string) =>
-    ability === "cover-me" ||
-    ability === "throw-medkit" ||
-    ability === "throw-line"
+    NAMES_PEOPLE.has(ability)
       ? listOf(target)
           .filter((id) => seen.has(id))
           .join(",")

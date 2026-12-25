@@ -365,7 +365,7 @@ export function itemDetails(
               : effect.kind === "reload_magazine"
                 ? WEAPON_CALIBRES[effect.calibreId].shortLabel
                 : effect.kind === "suit_oxygen"
-                  ? `+${effect.litres} l of oxygen for your suit`
+                  ? `+${effect.litres} l suit oxygen`
                   : `Up to +${effect.energyAmount} energy`,
           ],
           ...(effect.kind === "heal_self"

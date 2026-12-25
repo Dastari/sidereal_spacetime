@@ -14,6 +14,7 @@ import {
   placeMount,
   prefabOrigin,
   prefabPilotChair,
+  prefabStats,
   sideGunArc,
   validateShipPrefab,
   volumeGeometry,
@@ -522,7 +523,7 @@ export function gunArcBlocker(
 
 /** What `validateShipPrefab` only warns of, so that every ship that exists still loads, and what
  * stops a new design from being built. */
-const STOPS = new Set([
+export const STOPS_FLYING: ReadonlySet<string> = new Set([
   "flight.no-thrust",
   "flight.no-maneuver",
   "power.deficit",
@@ -757,7 +758,7 @@ export function shipBuildProblems(
   if (errors.length) return errors;
   const problems: PrefabIssue[] = [
     ...rules
-      .filter((i) => STOPS.has(i.code))
+      .filter((i) => STOPS_FLYING.has(i.code))
       .map((i) => ({ ...i, severity: "error" as const })),
     ...fastShipBuildProblems(ship, catalog),
   ];
@@ -835,7 +836,28 @@ export function shipBuildProblems(
   return problems;
 }
 
-/** Why a changed ship cannot be built. What was wrong with it before is no reason. */
+/** A new ship stands at its berth before everything is in it (#1491). */
+export const isUnfinishedShip = (
+  ship: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+) => {
+  const { thrustN, powerGenerationW } = prefabStats(ship, catalog);
+  return (
+    !thrustN ||
+    !powerGenerationW ||
+    !ship.mounts.some(
+      (m) => (catalog.get(m.component)?.maneuverThrustN ?? 0) > 0,
+    ) ||
+    !ship.mounts.some(
+      (m) =>
+        (prefabComponentDefinition(m.component, catalog.revision)?.fluids
+          .fuelCapacityL ?? 0) > 0,
+    )
+  );
+};
+
+/** Why a changed ship cannot be built. What was wrong with it before is no reason, and neither is
+ * what a ship that cannot fly yet is still short of. */
 export function newBuildProblem(
   before: ShipPrefabDocumentV1,
   after: ShipPrefabDocumentV1,
@@ -844,5 +866,8 @@ export function newBuildProblem(
   const wrong = shipBuildProblems(after, catalog);
   if (!wrong.length) return undefined;
   const old = new Set(shipBuildProblems(before, catalog).map((p) => p.message));
-  return wrong.find((p) => !old.has(p.message))?.message;
+  const unfinished = isUnfinishedShip(before, catalog);
+  return wrong.find(
+    (p) => !old.has(p.message) && !(unfinished && STOPS_FLYING.has(p.code)),
+  )?.message;
 }
