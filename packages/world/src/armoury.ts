@@ -11,9 +11,7 @@ import {
 } from "spacetimedb/server";
 import { carryLimitOf } from "./ability-state";
 import type world from "./index";
-import {
-  LIQUID_DENSITY_KG_PER_LITRE,
-} from "@sidereal/content/inventory";
+import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import { planBackpackEquip } from "@sidereal/sim/backpack-swap";
 import {
   automaticStorage,

@@ -138,10 +138,7 @@ export function tickShipShields(
   let steady = !activeEvents;
   for (let sector = 0; sector < SHIELD_SECTORS; sector++) {
     const old = previous.find((s) => s.sector === sector);
-    const rate =
-      powered && old && served.has(sector)
-        ? available
-        : 0;
+    const rate = powered && old && served.has(sector) ? available : 0;
     const start =
       old && old.updatedMicros > old.rechargeAtMicros
         ? old.updatedMicros

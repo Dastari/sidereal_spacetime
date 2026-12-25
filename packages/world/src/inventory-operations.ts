@@ -8,9 +8,7 @@ import {
   validateInventory,
   type InventoryLocation,
 } from "@sidereal/sim/inventory";
-import {
-  LIQUID_DENSITY_KG_PER_LITRE,
-} from "@sidereal/content/inventory";
+import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import { canReachOnDeck } from "@sidereal/sim/construction-collision";
 import { readGroundPlacement } from "@sidereal/sim/ground-placement";
 import { acceptedPassengerAccess } from "./construction-passenger-access";

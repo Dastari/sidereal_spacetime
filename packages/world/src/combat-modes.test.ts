@@ -1274,8 +1274,9 @@ describe("a heavy gun spins up (#466)", () => {
       bodies: [{ body: { id: "shooter", shipId: "ship" } }],
     });
     expect(row.spinStartMicros).toBe(10_000_000n);
-    expect(JSON.stringify(row, (_, v) => (typeof v === "bigint" ? `${v}` : v)))
-      .not.toContain("item-shooter");
+    expect(
+      JSON.stringify(row, (_, v) => (typeof v === "bigint" ? `${v}` : v)),
+    ).not.toContain("item-shooter");
 
     const other = f.db.inventoryItem.id.find("item-shooter");
     f.db.inventoryItem.id.delete(other.id);

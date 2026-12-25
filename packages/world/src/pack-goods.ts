@@ -11,9 +11,7 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import type { inventoryItem } from "./inventory-tables";
-import {
-  LIQUID_DENSITY_KG_PER_LITRE,
-} from "@sidereal/content/inventory";
+import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import type { Bill } from "@sidereal/content/industry-core";
 import {
   firstInventoryPlacement,

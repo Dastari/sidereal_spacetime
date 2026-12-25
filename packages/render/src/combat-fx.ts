@@ -561,7 +561,13 @@ export function createCombatFx(
         !seen.has(ownId) &&
         !actions.some((a) => a.characterId === ownId)
       ) {
-        seen.set(ownId, { shot: 0n, reload: 0n, stun: 0n, spin: 0n, detonated: false });
+        seen.set(ownId, {
+          shot: 0n,
+          reload: 0n,
+          stun: 0n,
+          spin: 0n,
+          detonated: false,
+        });
       }
       for (const action of actions) {
         const entry = seen.get(action.characterId);

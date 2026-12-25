@@ -29,9 +29,7 @@ import { markShipFlightDirty } from "./construction-flight-dirty";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { recordLifecycleEvent } from "./lifecycle";
 import { itemDefinitions } from "./item-definitions";
-import {
-  LIQUID_DENSITY_KG_PER_LITRE,
-} from "@sidereal/content/inventory";
+import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import { validateMount } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import {

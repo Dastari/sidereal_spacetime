@@ -2388,11 +2388,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           },
           vented: (shipId) =>
             hasVents &&
-            !!ventedUntil(
-              ctx.db,
-              shipId,
-              ctx.timestamp.microsSinceUnixEpoch,
-            ),
+            !!ventedUntil(ctx.db, shipId, ctx.timestamp.microsSinceUnixEpoch),
           redline: (row, mains) => abilities.redline(ctx, row, mains),
         },
         runningDark: (shipId) =>

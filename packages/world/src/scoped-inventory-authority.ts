@@ -72,9 +72,7 @@ import {
 } from "@sidereal/sim/station-hosting";
 import { requireItemLevel, settleWornHealth } from "./item-gear";
 import { bindPickedUp, bindWorn, requireBoundMove } from "./item-binding";
-import {
-  LIQUID_DENSITY_KG_PER_LITRE,
-} from "@sidereal/content/inventory";
+import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import { constructionCollision } from "./construction-doors";
 import { createConstructionStandingSupport } from "./construction-standing-support";
 import { clearAim } from "./combat";

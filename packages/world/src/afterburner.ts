@@ -45,7 +45,13 @@ export function applyOverdrive(
   const row = hooks.read(control.bodyId);
   if (hooks.vented?.(control.bodyId))
     return {
-      control: scaleThrust(control, isMainDrive, "forward", 0, control.mass.massKg),
+      control: scaleThrust(
+        control,
+        isMainDrive,
+        "forward",
+        0,
+        control.mass.massKg,
+      ),
       overdriven: { mode: "", mains: new Set() },
     };
   // A main drive without power or switched off neither burns nor heats up.

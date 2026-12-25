@@ -40,9 +40,7 @@ import {
 } from "@sidereal/sim/construction-collision";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
-import {
-  LIQUID_DENSITY_KG_PER_LITRE,
-} from "@sidereal/content/inventory";
+import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import {
   constructionCollision,
   constructionProtectedOpenings,

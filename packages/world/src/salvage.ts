@@ -40,9 +40,7 @@ import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { conditionOf } from "@sidereal/sim/combat-damage";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
 import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
-import {
-  LIQUID_DENSITY_KG_PER_LITRE,
-} from "@sidereal/content/inventory";
+import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import { canReadGame } from "./auth";
 import { crateInStationBeam } from "./cargo-in-beam";
 import { canAccessShipCargo } from "./cargo-containers";

@@ -22,9 +22,9 @@ export function readyAbilities(
   chosen: readonly string[],
   seat: AbilitySeat,
 ): string[] {
-  const usable = ABILITIES.filter((a) => a.seat === seat && owned.has(a.id)).map(
-    (a) => a.id,
-  );
+  const usable = ABILITIES.filter(
+    (a) => a.seat === seat && owned.has(a.id),
+  ).map((a) => a.id);
   const first = [...new Set(chosen)].filter((id) => usable.includes(id));
   return [...first, ...usable.filter((id) => !first.includes(id))].slice(
     0,
@@ -77,7 +77,10 @@ export function shiftShieldCharge(
     const from = (to + SHIELD_SECTORS / 2) % SHIELD_SECTORS;
     const moved = Math.max(
       0,
-      Math.min((next[from] ?? 0) * ABILITY_RULES.shift, capacity - (next[to] ?? 0)),
+      Math.min(
+        (next[from] ?? 0) * ABILITY_RULES.shift,
+        capacity - (next[to] ?? 0),
+      ),
     );
     next[to] = (next[to] ?? 0) + moved;
     next[from] = (next[from] ?? 0) - moved;

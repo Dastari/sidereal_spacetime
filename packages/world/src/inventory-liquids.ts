@@ -1,7 +1,5 @@
 import { SenderError } from "spacetimedb/server";
-import {
-  LIQUID_DENSITY_KG_PER_LITRE,
-} from "@sidereal/content/inventory";
+import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import { planLiquidTransfer } from "@sidereal/sim/inventory";
 import {
   SCOPED_INVENTORY_LIMITS,

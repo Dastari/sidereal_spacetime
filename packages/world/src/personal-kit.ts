@@ -4,9 +4,7 @@ import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import type { inventoryContainer, inventoryItem } from "./inventory-tables";
 import { itemDefinitions, commitPin } from "./item-definitions";
-import {
-  LIQUID_DENSITY_KG_PER_LITRE,
-} from "@sidereal/content/inventory";
+import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import { STARTER_CLOTHES } from "@sidereal/content/definition-references";
 import {
   AMMO_ITEM_IDS,

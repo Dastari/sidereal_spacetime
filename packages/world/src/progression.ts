@@ -464,10 +464,7 @@ export function resetTalents(
   // Someone over the ordinary limit could not even put a thing down any more.
   const bags =
     effectsOf(ctx.db, row.characterId).carryKg > 0 ? access(ctx) : undefined;
-  if (
-    bags?.pockets &&
-    carriedKg(bags) > CHARACTER_CARRY_LIMIT_KG + 1e-8
-  )
+  if (bags?.pockets && carriedKg(bags) > CHARACTER_CARRY_LIMIT_KG + 1e-8)
     fail(`Carry less than ${CHARACTER_CARRY_LIMIT_KG} kg first`);
   for (const node of nodes) ctx.db.characterTalent.key.delete(node.key);
   writeProgress(ctx, {

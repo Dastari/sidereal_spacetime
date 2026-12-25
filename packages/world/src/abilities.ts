@@ -37,11 +37,7 @@ import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { abilityKey, hasTalent, showCue } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
 import { vitalsOf } from "./character-death";
-import {
-  isDead,
-  setMountAvailability,
-  wearComponent,
-} from "./combat-damage";
+import { isDead, setMountAvailability, wearComponent } from "./combat-damage";
 import { copyExploration } from "./exploration";
 import {
   medkitEffect,
@@ -59,9 +55,7 @@ import { stationDeckOf } from "./station-visit";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
-type Actor = NonNullable<
-  ReturnType<Context["db"]["character"]["id"]["find"]>
->;
+type Actor = NonNullable<ReturnType<Context["db"]["character"]["id"]["find"]>>;
 
 function fail(message: string): never {
   throw new SenderError(message);
@@ -84,7 +78,12 @@ function readyOf(
   } satisfies Record<AbilitySeat, string[]>;
 }
 
-function setWait(ctx: Context, characterId: string, ability: string, ms: number) {
+function setWait(
+  ctx: Context,
+  characterId: string,
+  ability: string,
+  ms: number,
+) {
   const key = abilityKey(characterId, ability);
   const row = {
     key,
@@ -108,7 +107,9 @@ export function useAbility(
   if (!actor?.connected) fail("Character unavailable");
   const owned = ownedOf(ctx.db, actor.id);
   if (!owned.has(definition.id)) fail(`Learn ${definition.name} first`);
-  if (!readyOf(ctx.db, actor.id, owned)[definition.seat].includes(definition.id))
+  if (
+    !readyOf(ctx.db, actor.id, owned)[definition.seat].includes(definition.id)
+  )
     fail(`${definition.name} is not on one of your keys`);
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const stunned =
@@ -120,7 +121,8 @@ export function useAbility(
     now,
   );
   if (wait) fail(`${definition.name} again in ${wait} s`);
-  const helm = ctx.db.station.shipId.find(actor.shipId)?.occupantId === actor.id;
+  const helm =
+    ctx.db.station.shipId.find(actor.shipId)?.occupantId === actor.id;
   if (definition.seat === "helm" && !helm) fail("Occupy the helm first");
   if (definition.seat === "foot" && helm) fail("Not at the helm");
   USE[definition.id]!(ctx, actor, definition, owned, args.aim);
@@ -149,7 +151,8 @@ const USE: Readonly<
     const medkit = takeCarriedMedkit(ctx, actor.id);
     if (!medkit) fail("You carry no medkit");
     const row = ctx.db.characterVitals.characterId.find(actor.id);
-    const vitals = row && settledVitals(vitalsOf(row), ctx.timestamp.microsSinceUnixEpoch);
+    const vitals =
+      row && settledVitals(vitalsOf(row), ctx.timestamp.microsSinceUnixEpoch);
     if (!vitals || vitals.health >= vitals.maxHealth) {
       const set = ctx.db.slowDose.characterId.find(actor.id);
       if (set && !set.untilMicros) {
@@ -170,12 +173,7 @@ const USE: Readonly<
   },
   "jury-rig"(ctx, actor, { id, waitMs }, owned) {
     const now = ctx.timestamp.microsSinceUnixEpoch;
-    const reach = createReachChecker(
-      ctx,
-      actor,
-      now,
-      ABILITY_RULES.rigReachM,
-    );
+    const reach = createReachChecker(ctx, actor, now, ABILITY_RULES.rigReachM);
     const mastered = owned.has("jury-rig+");
     let destroyed = false,
       spent = false;
@@ -234,7 +232,11 @@ const USE: Readonly<
     for (const row of bySector) {
       const chargeHp = after[row.sector]!;
       if (chargeHp !== row.chargeHp)
-        ctx.db.shieldSector.key.update({ ...row, chargeHp, updatedMicros: now });
+        ctx.db.shieldSector.key.update({
+          ...row,
+          chargeHp,
+          updatedMicros: now,
+        });
     }
     // The ripple on the hull that everybody sees: like a hit the shield took, without one.
     for (const lit of shieldSide(sector)) {
@@ -362,8 +364,7 @@ export function readyAbility(
       ctx.db.combatAction.characterId.find(actor.id)?.shotMicros,
     ].reduce<bigint>((last, at) => (at && at > last ? at : last), 0n),
     wait =
-      fight &&
-      waitSeconds(fight + micros(ABILITY_SWAP_AFTER_FIGHT_MS), now);
+      fight && waitSeconds(fight + micros(ABILITY_SWAP_AFTER_FIGHT_MS), now);
   if (wait) fail(`You were just in a fight. Change your keys in ${wait} s`);
   const ready = readyOf(ctx.db, actor.id, owned);
   const row = {
@@ -405,8 +406,7 @@ export function acceptMap(ctx: Context, args: { characterId: string }) {
   if (!actor?.connected) fail("Character unavailable");
   const giver = ctx.db.character.id.find(args.characterId),
     offer =
-      giver &&
-      ctx.db.abilityCue.key.find(abilityKey(giver.id, "map-swap"));
+      giver && ctx.db.abilityCue.key.find(abilityKey(giver.id, "map-swap"));
   if (
     !giver ||
     giver.id === actor.id ||
@@ -480,7 +480,8 @@ function stepDose(
     )
       return;
     const medkit = takeCarriedMedkit(ctx, id, true);
-    if (medkit) startDose(ctx, id, medkitEffect(medkit.definitionId)!.healAmount);
+    if (medkit)
+      startDose(ctx, id, medkitEffect(medkit.definitionId)!.healAmount);
     return;
   }
   const end = dose.untilMicros < now ? dose.untilMicros : now;
