@@ -9,6 +9,7 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 import type { Scene } from "@babylonjs/core/scene";
+import { optionalPass } from "../optional-pass";
 
 ShaderStore.ShadersStore.siderealJumpLensFragmentShader = `precision highp float;
 varying vec2 vUV;
@@ -30,7 +31,8 @@ void main() {
   // Close to the ball one sees what stands near the glass, turned outside in; at the glass all is as it was.
   float close = (p - 1.0) / (0.42 * (look.z - 1.0));
   float k = 1.0 + look.x * clear * step(0.985, p) * (look.z - p) * exp(-close * close) / p;
-  vec3 c = texture2D(textureSampler, ball.xy + d * k / wide).rgb;
+  // A fixed level: after a return that not every pixel takes, a browser allows no other reading.
+  vec3 c = texture2DLodEXT(textureSampler, ball.xy + d * k / wide, 0.0).rgb;
   float side = 0.62 + 0.38 * cos(atan(d.y, d.x) - look.w);
   float ring = (p - 1.035) / 0.03, haze = (p - 1.0) / 0.2;
   c += vec3(0.93, 0.97, 1.0) * look.y * side * clear * step(0.985, p) * (exp(-ring * ring) + 0.15 * exp(-haze * haze));
@@ -59,6 +61,7 @@ export function createJumpLens(scene: Scene) {
     point = new Vector3(),
     up = new Vector3(0, 1, 0);
   let pass: PostProcess | undefined,
+    usable: ReturnType<typeof optionalPass> | undefined,
     camera: Camera | null = null,
     attached = false,
     now: JumpLens | undefined,
@@ -86,6 +89,7 @@ export function createJumpLens(scene: Scene) {
       Texture.BILINEAR_SAMPLINGMODE,
       engine,
     );
+    usable = optionalPass(pass);
     pass.onApply = (effect) => {
       if (!now || !camera) return;
       const aspect = engine.getRenderWidth() / engine.getRenderHeight();
@@ -124,7 +128,7 @@ export function createJumpLens(scene: Scene) {
     }
     if (!pass) make();
     // An attached pass that is still compiling can blank the picture.
-    if (attached || !camera || !pass!.isReady()) return;
+    if (attached || !camera || !usable!.ready()) return;
     camera.attachPostProcess(pass!);
     attached = true;
   });
