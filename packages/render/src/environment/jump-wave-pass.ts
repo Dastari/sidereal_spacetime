@@ -87,10 +87,33 @@ interface JumpWaveShown {
   readonly look: JumpWaveLook;
 }
 
+/** Where a camera looks and what is right and up in its picture, the last two as long as half the picture at
+ * one metre. The game's scene is right-handed: its cameras look along -z. */
+export function createViewAxes() {
+  const ahead = new Vector3(),
+    right = new Vector3(),
+    up = new Vector3();
+  return {
+    of(camera: Camera, aspect: number) {
+      const high = Math.tan(camera.fov / 2);
+      camera.getDirectionToRef(
+        camera.getScene().useRightHandedSystem
+          ? Vector3.RightHandedForwardReadOnly
+          : Vector3.LeftHandedForwardReadOnly,
+        ahead,
+      );
+      camera.getDirectionToRef(Vector3.RightReadOnly, right);
+      camera.getDirectionToRef(Vector3.UpReadOnly, up);
+      right.scaleInPlace(high * aspect);
+      up.scaleInPlace(high);
+      return { ahead, right, up };
+    },
+  };
+}
+
 function createJumpWavePass(scene: Scene) {
   const engine = scene.getEngine(),
-    axes = [new Vector3(), new Vector3(), new Vector3()] as const,
-    [ahead, right, up] = axes;
+    axes = createViewAxes();
   let pass: PostProcess | undefined,
     camera: Camera | null = null,
     attached = false,
@@ -118,15 +141,14 @@ function createJumpWavePass(scene: Scene) {
     );
     pass.onApply = (effect) => {
       if (!camera) return;
-      const high = Math.tan(camera.fov / 2),
-        wide = (high * engine.getRenderWidth()) / engine.getRenderHeight();
-      camera.getDirectionToRef(Vector3.LeftHandedForwardReadOnly, ahead);
-      camera.getDirectionToRef(Vector3.RightReadOnly, right);
-      camera.getDirectionToRef(Vector3.UpReadOnly, up);
+      const { ahead, right, up } = axes.of(
+        camera,
+        engine.getRenderWidth() / engine.getRenderHeight(),
+      );
       effect.setVector3("eye", camera.globalPosition);
       effect.setVector3("ahead", ahead);
-      effect.setVector3("right", right.scaleInPlace(wide));
-      effect.setVector3("up", up.scaleInPlace(high));
+      effect.setVector3("right", right);
+      effect.setVector3("up", up);
       for (let i = 0; i < MOST; i++) {
         const w = now[i];
         effect.setFloat4(

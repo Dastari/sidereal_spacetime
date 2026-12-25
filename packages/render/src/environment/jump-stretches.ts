@@ -50,7 +50,7 @@ export function createJumpStretches() {
       shake = (look?.shake ?? 0) * SHAKE_M,
       aside = shake * Math.sin(seconds * 71),
       high = shake * 0.5 * Math.sin(seconds * 93);
-    root.scaling.z = look?.long ?? 1;
+    root.scaling.set(look?.wide ?? 1, 1, look?.long ?? 1);
     root.position.set(
       x + bow.x * ahead + bow.y * aside,
       high,

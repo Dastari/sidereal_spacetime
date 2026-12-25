@@ -1,4 +1,9 @@
+import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Scene } from "@babylonjs/core/scene";
 import { expect, it } from "vitest";
+import { createViewAxes } from "./jump-wave-pass";
 import { JUMP_CLOSE_S, JUMP_PULL_S, JUMP_RING_S } from "./jump-wave";
 import { jumpWaveLook } from "./jump-wave-look";
 
@@ -33,3 +38,26 @@ it("moves nothing for who asked for less motion", () => {
       expect([push, pull, wide].map(Math.abs)).toEqual([0, 0, 0]);
     }
 });
+
+it.each([true, false])(
+  "looks where the camera looks (right-handed: %s)",
+  (rightHanded) => {
+    const scene = new Scene(new NullEngine());
+    scene.useRightHandedSystem = rightHanded;
+    const camera = new ArcRotateCamera(
+      ...(["eye", 0.7, 0.5, 90, new Vector3(6, 0, -3), scene] as const),
+    );
+    camera.computeWorldMatrix(true);
+    const { ahead, right, up } = createViewAxes().of(camera, 2),
+      to = camera.target.subtract(camera.globalPosition).normalize();
+    expect(Vector3.Dot(ahead, to)).toBeCloseTo(1);
+    // A point beside the aim is where the picture shows it.
+    const beside = camera.target
+      .add(right.scale(3))
+      .add(up.scale(2))
+      .subtract(camera.globalPosition);
+    const shown = Vector3.TransformNormal(beside, camera.getViewMatrix());
+    expect(shown.x).toBeGreaterThan(0);
+    expect(shown.y).toBeGreaterThan(0);
+  },
+);

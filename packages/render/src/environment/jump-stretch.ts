@@ -11,8 +11,9 @@ import {
 } from "./jump-wave";
 
 export interface JumpStretch {
-  /** The ship is this many times as long, and its middle this far before its place. */
+  /** The ship is this many times as long and as wide, and its middle this far before its place. */
   long: number;
+  wide: number;
   shift: number;
   /** The camera outside goes this far with it. */
   camera: number;
@@ -28,14 +29,16 @@ const smooth = (v: number) => {
   return t * t * (3 - 2 * t);
 };
 /** Shares of the ship's length. */
-const DRAWN = 0.5,
+const DRAWN = 0.7,
   HELD = 0.05,
-  THROWN = 0.8,
+  THROWN = 0.9,
   BEHIND = 1.2;
 /** The camera goes this share of the way with a ship it looks at from outside. */
 const CAMERA = 0.4;
 /** The bow stands after this share of the landing, the stern at its end. */
 const BOW = 0.45;
+/** Drawn to twice its length it is this share narrower. */
+const NARROW = 0.22;
 /** After the landing the ship gives in and settles. */
 const SETTLE_S = 0.4;
 
@@ -97,8 +100,10 @@ export function jumpStretch(
       shake = 0.7 * rest * rest;
     }
   }
+  const long = 1 + (bow - stern) / size;
   return {
-    long: 1 + (bow - stern) / size,
+    long,
+    wide: 1 - NARROW * Math.max(-0.5, Math.min(1, long - 1)),
     shift: (bow + stern) / 2,
     camera: ((bow + stern) / 2) * CAMERA,
     shake,
