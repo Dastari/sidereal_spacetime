@@ -6,6 +6,7 @@
 import {
   isSourcedName,
   NPC_MANNERS,
+  NPC_REACTIONS,
   npcId,
   type NpcManner,
 } from "@sidereal/content/npcs";
@@ -112,6 +113,14 @@ const readBody = (v: unknown) =>
   PEOPLE_BODY_TYPES.find((b) => b === v) ?? refuse("Unknown body type");
 const readManner = (v: unknown): NpcManner =>
   NPC_MANNERS.find((m) => m === v) ?? refuse("Unknown manner");
+/** Nothing means: as their manner is. */
+const readReaction = (v: unknown): Pick<StationKeeper, "reaction"> =>
+  v === undefined
+    ? {}
+    : {
+        reaction:
+          NPC_REACTIONS.find((r) => r === v) ?? refuse("Unknown reaction"),
+      };
 const readHair = (v: unknown): StationPost["hair"] => {
   if (!Array.isArray(v) || v.length !== 2) return refuse("Invalid hair");
   const [style, colour] = v as [unknown, unknown];
@@ -135,10 +144,13 @@ export function readKeeper(v: unknown, planId: string): StationKeeper {
     ...(r.name === undefined ? {} : { name: readName(r.name) }),
     ...(r.bodyType === undefined ? {} : { bodyType: readBody(r.bodyType) }),
     ...(r.manner === undefined ? {} : { manner: readManner(r.manner) }),
+    ...readReaction(r.reaction),
     ...(r.hair === undefined ? {} : { hair: readHair(r.hair) }),
     ...(r.clothes === undefined ? {} : { clothes: readClothes(r.clothes) }),
   };
 }
+const meets = (reaction: StationKeeper["reaction"]) =>
+  reaction ? `is ${reaction} to players` : "meets players as before";
 const saysNothing = (keeper: StationKeeper) => Object.keys(keeper).length === 1;
 
 const number = (
@@ -270,6 +282,7 @@ export function readPost(v: unknown, planId?: string): StationPost {
     ...(name ? { name } : {}),
     bodyType,
     manner,
+    ...readReaction(r.reaction),
     hair,
     clothes,
     place,
@@ -540,6 +553,7 @@ export function peopleDifference(
     )
       parts.push("changes look");
     if (old.manner !== post.manner) parts.push(`is ${post.manner}`);
+    if (old.reaction !== post.reaction) parts.push(meets(post.reaction));
     if (old.trade !== post.trade) parts.push(`works in ${post.trade}`);
     if (old.mate !== post.mate) parts.push("changes mate");
     if (!same(old.round, post.round))
@@ -569,6 +583,7 @@ export function peopleDifference(
       parts.push(now.name ? `is ${now.name}` : "has the old name again");
     if (old.manner !== now.manner)
       parts.push(now.manner ? `is ${now.manner}` : "behaves as before");
+    if (old.reaction !== now.reaction) parts.push(meets(now.reaction));
     if (
       old.clothes !== now.clothes ||
       old.bodyType !== now.bodyType ||

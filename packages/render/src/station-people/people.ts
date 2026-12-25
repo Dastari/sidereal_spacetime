@@ -193,6 +193,7 @@ export function createStationPeople() {
     createMind({
       id: npc.id,
       manner: npc.manner,
+      reaction: npc.reaction,
       trade: npc.trade,
       counterM: post.counter?.gapM,
       noticeM,

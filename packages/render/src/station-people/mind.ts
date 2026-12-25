@@ -6,6 +6,7 @@
  */
 import {
   type NpcManner,
+  type NpcReaction,
   type NpcTrade,
   servesShop,
 } from "@sidereal/content/npcs";
@@ -172,6 +173,28 @@ const WAYS: Readonly<Record<NpcManner, Ways>> = {
     tempo: 0.95,
   },
 };
+/** What a reaction to players changes about their ways. */
+const MEETS: Readonly<Record<NpcReaction, Partial<Ways>>> = {
+  friendly: {
+    talk: 1,
+    greeting: ["wave", "nod"],
+    farewell: ["wave", "nod"],
+    welcome: "friendly",
+    waiting: "friendly",
+  },
+  // Arms folded, eyes on the player for as long as they are near.
+  wary: {
+    talk: 0.2,
+    greeting: [undefined],
+    thanks: ["nod"],
+    farewell: [undefined],
+    serve: ["fold", "hips"],
+    welcome: "annoyed",
+    waiting: "annoyed",
+    patience: 60,
+  },
+  silent: { greeting: ["nod", undefined], farewell: [undefined] },
+};
 const TRADES: Readonly<Record<NpcTrade, readonly Job[]>> = {
   guns: ["wipe", "tablet", "shelf"],
   armour: ["tablet", "shelf", "type"],
@@ -266,6 +289,7 @@ const FORGET_S = 240;
 export interface MindOptions {
   id: string;
   manner: NpcManner;
+  reaction?: NpcReaction | undefined;
   trade: NpcTrade;
   /** From the middle of the body at its post to the edge of the counter. */
   counterM?: number;
@@ -290,15 +314,18 @@ export function createMind(person: MindOptions) {
   const one = <T>(from: readonly T[]) =>
     from[Math.floor(random() * from.length)]!;
   const shop = servesShop(person.trade),
-    talk = WAYS[person.manner].talk * (person.trade === "visitor" ? SHY : 1),
+    ways: Ways = {
+      ...WAYS[person.manner],
+      ...(person.reaction && MEETS[person.reaction]),
+    },
+    talk = ways.talk * (person.trade === "visitor" ? SHY : 1),
     turnMax = person.seated ? 0 : shop ? TURN_MAX : TURN_FREE,
     can = (job: Job) =>
       (stepUp !== undefined || !needsCounter(job)) &&
       // Shelves are where the goods are.
       (shop || job !== "shelf") &&
       (!person.seated || SEATED.has(job));
-  const ways = WAYS[person.manner],
-    noticeM = person.noticeM ?? NOTICE_M,
+  const noticeM = person.noticeM ?? NOTICE_M,
     stepUp =
       person.counterM === undefined
         ? undefined
@@ -485,7 +512,8 @@ export function createMind(person: MindOptions) {
     wish() {
       const now = want;
       want = undefined;
-      return now;
+      // Whoever is silent answers a talk and an alarm, and says nothing else.
+      return person.reaction === "silent" ? undefined : now;
     },
     /** They say something that takes this long. */
     speak(seconds: number) {
@@ -527,7 +555,13 @@ export function createMind(person: MindOptions) {
       if (buyer && !buyer.gone) {
         buyer.bought = true;
         buyer.browse = within(30, 60);
-        feel(person.manner === "grumpy" ? "neutral" : "friendly", 5);
+        feel(
+          person.reaction !== "friendly" &&
+            (person.reaction || person.manner === "grumpy")
+            ? "neutral"
+            : "friendly",
+          5,
+        );
         // Words wait until the shop's window is closed.
         plans.push({
           in: 0.3,
@@ -609,7 +643,12 @@ export function createMind(person: MindOptions) {
         if (away) {
           away.left -= dt;
           if (away.left <= 0) away = undefined;
-        } else if (awayIn <= 0 && !speaking && gestureLeft <= 0) {
+        } else if (
+          awayIn <= 0 &&
+          person.reaction !== "wary" &&
+          !speaking &&
+          gestureLeft <= 0
+        ) {
           away = {
             left: within(0.7, 1.7),
             to: act.yaw + (random() < 0.5 ? -1 : 1) * within(0.35, 0.8),
