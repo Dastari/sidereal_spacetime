@@ -24,6 +24,7 @@ import {
 } from "./ship-motion";
 import { stepWindow } from "./world-clock";
 import { coast } from "./world-drift";
+import { updatePart } from "./ship-parts-kept";
 
 /** Times between schedule calls in ms. Uneven, as on a busy server. */
 const FIRES = [50, 100, 50, 200, 50, 50, 150, 50, 350, 50, 100, 50];
@@ -103,7 +104,7 @@ function busyWorld() {
     throwRock(right, FAR + 90, FAR, -2);
     for (const device of [...ctx.db.shipPowerDevice.by_ship.filter(shipId)])
       if (device.energyJ > 0)
-        ctx.db.shipPowerDevice.id.update({
+        updatePart(ctx.db, "shipPowerDevice", {
           ...device,
           energyJ: device.energyJ / 3,
         });

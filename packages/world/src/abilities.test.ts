@@ -27,6 +27,7 @@ import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { settleCharge } from "./ship-running";
 import { currentShipPower } from "./ship-power";
 import { answer } from "./view-scenario-test-support";
+import { updatePart } from "./ship-parts-kept";
 
 /** The module remembers compiled ships by id, across test worlds. */
 let worlds = 0;
@@ -547,7 +548,7 @@ test("A pushed reactor gives more power and a pushed engine more thrust", () => 
           });
         }
         for (const d of [...ctx.db.shipPowerDevice.by_ship.filter(p.shipId)])
-          ctx.db.shipPowerDevice.id.update({
+          updatePart(ctx.db, "shipPowerDevice", {
             ...d,
             energyJ: 0,
             running: d.mountId === "mount:reactor-2",
