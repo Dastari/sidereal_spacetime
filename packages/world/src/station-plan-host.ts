@@ -20,7 +20,6 @@ import {
 import {
   STATION_BODY_RADIUS_M,
   stationDeckElevation,
-  stationDistanceM,
   wingToStation,
 } from "@sidereal/sim/station-structure";
 import { shuttleStop } from "@sidereal/sim/station-shuttle";
@@ -52,6 +51,9 @@ import {
 import { developerRights } from "./developer";
 import { beforeStationWalk, onStationLeave } from "./station-hooks";
 import { startOutlook } from "./station-outlook";
+import { distanceToStation, stationKnownTo } from "./station-near";
+
+export { distanceToStation, stationKnownTo };
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -65,18 +67,6 @@ const BODY_SPACING_M = 0.8;
 const fail = (message: string): never => {
   throw new SenderError(message);
 };
-
-/** May this account know that the station exists? */
-export function stationKnownTo(
-  db: Pick<ReadContext["db"], "stationTester">,
-  host: Pick<Host, "stage">,
-  owner: Context["sender"],
-) {
-  return (
-    host.stage === "public" ||
-    (host.stage === "testers" && !!db.stationTester.owner.find(owner))
-  );
-}
 
 // ---------------------------------------------------------------- operator
 
@@ -441,12 +431,6 @@ export function wakeOnStation(ctx: Context, characterId: string) {
   if (visit && room)
     placeInStationRoom(ctx, characterId, visit.stationId, room.id);
 }
-/** Metres from a world point to the station's rooms, 0 when over them. */
-export const distanceToStation = (
-  db: unknown,
-  host: Host,
-  point: { x: number; y: number },
-) => stationDistanceM(host, point, stationStructureFor(db, host));
 export const poseOf = (host: Pick<Host, "x" | "y" | "heading">) => ({
   x: host.x,
   y: host.y,

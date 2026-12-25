@@ -165,6 +165,26 @@ test("ship salvage tooltip offers drone collection alongside tractor beam with c
     ["drone-collect", "Send salvage drone", true],
   ]);
 
+  // A starter ship has neither: the crate says what is missing.
+  const bare = readObjectTip({
+    near: shipSalvageTips({
+      ship: shipWithId,
+      projectors: [],
+      piles: [spacePile],
+      hold: true,
+    }),
+    object: () => undefined,
+    actor: { pose: "helm" },
+    at: { x: 0, y: 0 },
+    facing: 0,
+    pointer: "salvage:wreck",
+  });
+  expect(bare?.rows[0]).toMatchObject({
+    label: "Bring it aboard",
+    allowed: false,
+    why: "Needs a tractor projector",
+  });
+
   const hostile = readObjectTip({
     near: shipSalvageTips({
       ship: shipWithId,

@@ -1027,8 +1027,9 @@ export function setShipDefense(
     const rig = loadRig(ctx, shipId);
     const mount = rig && turret(rig);
     if (!rig || !mount || !ctx.connectionId)
-      throw new SenderError("Powered turret required");
-    if (!sensors(rig).length) throw new SenderError("Powered scanner required");
+      throw new SenderError("Auto needs a turret with power");
+    if (!sensors(rig).length)
+      throw new SenderError("Auto needs a scanner with power");
     const defenseRounds = weaponCycle(
       rig.installed(mount.mount)!,
       ctx.db.shipWeaponCycle.key.find(mountSlotKey(shipId, mount.mount))?.mode,

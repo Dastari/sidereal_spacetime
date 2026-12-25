@@ -86,9 +86,8 @@ export function drawGearRow(
   const key = "gear-equip-" + id;
   const hovered = ui.hover === key || ui.focus === key;
   const action = stored ? "Take & equip" : "Equip";
-  // A narrow row keeps the short word; the question that follows names both steps.
   const stacked = r.w < 440;
-  const caption = stacked && stored ? "Take…" : action;
+  const caption = stacked ? "Equip" : action;
   const h = controlHeight(ui);
   const width = buttonWidth(ui, caption);
   const end = r.x + r.w - width - 10;
@@ -148,21 +147,15 @@ export function drawGearRow(
       description: [action + " " + d.name, source, swap, comparison].join(
         " · ",
       ),
+      // Clothes and tools change places and can go back the same way. Only a pack asks:
+      // what it carries may not fit.
       confirmation:
-        stored || replaces
+        replaces && d.equipSlot === "back"
           ? {
               title: action + " " + d.name + "?",
-              message: [
-                stored && "Equip from " + source + ".",
-                replaces &&
-                  (d.equipSlot === "back"
-                    ? stored
-                      ? "Your old pack returns to the locker. Its contents move to the new pack if they fit."
-                      : "Your old pack may drop to the deck."
-                    : "Replaces " + replaces + "."),
-              ]
-                .filter(Boolean)
-                .join(" "),
+              message: stored
+                ? "Your old pack returns to the locker. Its contents move to the new pack if they fit."
+                : "Your old pack may drop to the deck.",
               accept: action,
             }
           : undefined,

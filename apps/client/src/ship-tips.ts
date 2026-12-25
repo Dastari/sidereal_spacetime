@@ -422,6 +422,9 @@ export function shipTips(input: ShipTipsInput): {
       const known = new Set(base?.offers.map((offer) => offer.id)),
         offers = [
           ...(base?.offers ?? []),
+          // The console in front of the chair is the helm too: E on it takes or
+          // leaves the helm before it switches the console off.
+          ...((!base && id === HELM_OBJECT && found.get(atHelm)?.offers) || []),
           ...detailOffers(details).filter((offer) => !known.has(offer.id)),
         ];
       const door = PREFAB_OBJECT_PREFIX + "door:";
