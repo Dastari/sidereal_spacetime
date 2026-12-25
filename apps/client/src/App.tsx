@@ -3554,6 +3554,7 @@ export default function App({
     thrust: availableForwardThrust,
     x: ship?.x,
     y: ship?.y,
+    floating: evaBody && { x: evaBody.x, y: evaBody.y },
     revision: ship && "revision" in ship ? ship.revision.toString() : undefined,
     receipts: c ? [...c.db.ownEditReceipts.iter()].length : 0,
     pending,
