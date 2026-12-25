@@ -72,7 +72,7 @@
     "triangles": 5548
   },
   "chemical_refinery/federation-md": {
-    "triangles": 16344
+    "triangles": 9193
   },
   "composite_fabricator/federation-md": {
     "triangles": 13916
@@ -120,10 +120,10 @@
     "materials": 16
   },
   "factory/industry/r*/chemical_refinery/federation-md.glb": {
-    "materials": 15
+    "materials": 14
   },
   "factory/industry/r*/chemical_refinery/federation-sm.glb": {
-    "materials": 15
+    "materials": 14
   },
   "factory/industry/r*/composite_fabricator/federation-md.glb": {
     "materials": 15
@@ -147,7 +147,7 @@
     "materials": 15
   },
   "factory/industry/r*/recycler/federation-md.glb": {
-    "materials": 14
+    "materials": 11
   },
   "factory/industry/r*/smelter/federation-md.glb": {
     "materials": 16
@@ -399,7 +399,7 @@
     "triangles": 13580
   },
   "recycler/federation-md": {
-    "triangles": 17660
+    "triangles": 10516
   },
   "roof.arc2.accent": {
     "triangles": 1980
