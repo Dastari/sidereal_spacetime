@@ -372,10 +372,10 @@ it("opens as it was left: with the ship, at a place moved to, and at the ship ag
     y: 500,
     scale: zoomed,
   });
-  // Moved by hand: the same place, wherever the ship is now.
+  // Zoomed in on another place: that place, wherever the ship is now.
   f.chart.show(base);
   f.show();
-  f.key("ArrowRight");
+  f.chart.scroll(-200, 100, 100);
   f.show();
   f.chart.close();
   const place = saved!;

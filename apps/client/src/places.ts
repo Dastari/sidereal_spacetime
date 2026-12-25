@@ -41,14 +41,8 @@ const planOf = (row: StationRow) => hostedStation(row)?.plan;
 function middleOf(row: StationRow): Point {
   const corners = planOf(row)?.wings.flatMap((wing) => {
     const [x0, y0, x1, y1] = wing.bounds;
-    return (
-      [
-        [x0, y0],
-        [x1, y0],
-        [x0, y1],
-        [x1, y1],
-      ] as const
-    ).map((p) => wingToStation(wing, p));
+    const at = (x: number, y: number) => wingToStation(wing, [x, y]);
+    return [at(x0, y0), at(x1, y0), at(x0, y1), at(x1, y1)];
   });
   if (!corners?.length) return row;
   const mid = (i: 0 | 1) => {
