@@ -44,7 +44,7 @@ export function createCruiseControl() {
       blocked: boolean,
     ) {
       this.sync(blocked ? undefined : currentRelation);
-      if (manualThrottle !== 0) this.cancel();
+      if (manualThrottle < 0) this.cancel();
       return blocked ? 0 : this.active ? throttle : manualThrottle;
     },
   };
@@ -105,15 +105,19 @@ export function retainsHeldInput(
 /** Keys already down when a flight mode engages are not a takeover. Forget them
  * until they are released and pressed again, including keyboard auto-repeat. */
 export function createKeyHandover(keys: Set<string>) {
-  let automated = false;
+  let mode: "" | "cruise" | "guided" = "";
   return {
-    sync(next: boolean) {
-      if (next && !automated)
-        for (const key of ["KeyW", "KeyA", "KeyS", "KeyD"]) keys.delete(key);
-      automated = next;
+    /** "guided": the ship steers itself. In cruise the pilot still turns it. */
+    sync(next: typeof mode) {
+      if (next && next !== mode)
+        for (const key of next === "cruise"
+          ? ["KeyW", "KeyS"]
+          : ["KeyW", "KeyA", "KeyS", "KeyD"])
+          keys.delete(key);
+      mode = next;
     },
     press(code: string, repeat: boolean) {
-      if (repeat && automated) return false;
+      if (repeat && mode) return false;
       keys.add(code);
       return true;
     },

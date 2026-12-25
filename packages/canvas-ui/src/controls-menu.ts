@@ -35,7 +35,7 @@ export const CONTROL_GROUPS: readonly {
       ["KeyW+KeyS", "Thrust"],
       ["KeyA+KeyD", "Turn"],
       ["Shift+KeyW", "Afterburner. Uses extra fuel and heats the engines"],
-      ["KeyX", "Cruise"],
+      ["KeyX", "Cruise. A and D still turn"],
       ["KeyQ", "Supercruise. A and D trim, Q drops out"],
       ["KeyP", "Autopilot to the waypoint"],
       ["1–6", "Select or clear a fire group"],
@@ -45,7 +45,7 @@ export const CONTROL_GROUPS: readonly {
       ["KeyT", "Return fire at recent attackers"],
       ["KeyG", "Run dark. Weapons and shields off, heat builds up"],
     ],
-    note: "W, A, S or D cancels cruise and autopilot.",
+    note: "S ends cruise. W, A, S or D ends the autopilot.",
   },
   {
     title: "EVA",
