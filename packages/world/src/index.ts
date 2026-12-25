@@ -5432,6 +5432,14 @@ export const startShipBuildQueue = db.reducer(
   },
   auth.gameAction(alive(shipBuildQueueOps.startShipBuildQueue), true),
 );
+/** Additive (#986): repair damaged/destroyed hull sections and components via the same drone build queue. */
+export const startShipRepairQueue = db.reducer(
+  {
+    shipId: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipBuildQueueOps.startShipRepairQueue), true),
+);
 /** Additive (#986): stop a build queue and return all unbuilt reserved materials. */
 export const cancelShipBuildQueue = db.reducer(
   { shipId: t.string(), operationId: t.string() },

@@ -1234,7 +1234,8 @@ export function stepShipPower(
       (!charging || capacityHp === 0) &&
       lasersSteady &&
       (advanceBays ? advanceBays.steady : true) &&
-      !lines &&
+      // Lines ask for power by table (#565): `syncLoad` wakes the ship whenever they draw
+      // more or less, so a hold full of machines at rest costs nothing here.
       !jumpDrive &&
       disrupted.size === 0 &&
       mode === "combat" &&
