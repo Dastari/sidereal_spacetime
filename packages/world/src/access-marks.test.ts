@@ -125,7 +125,7 @@ test("a visitor who is put on another deck by hand is there for the views within
       ...{ characterId, owner: alice.identity, visitId: "visit" },
       ...{ stationId: "station", returnShipId: actor.shipId },
       ...{ returnX: 0, returnY: 0, deck: 0, z: 0, linkId: "" },
-      ...{ bodyEpoch: 0n, enteredMicros: 0n },
+      revision: 1n,
     }),
   );
   w.stepWorldTicks(21);
