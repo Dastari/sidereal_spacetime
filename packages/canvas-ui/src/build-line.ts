@@ -40,6 +40,8 @@ export interface BuildLineState {
   readonly plan: string;
   readonly canBuild: boolean;
   readonly pending: boolean;
+  /** A belt is drawn from where it began to the pointer now. */
+  readonly laying?: () => boolean;
   /** The level on which belts are laid, and the next one. */
   readonly level: {
     readonly name: string;
@@ -64,6 +66,13 @@ const HINTS: readonly (readonly [InputHint, string])[] = [
   ["F", "Level"],
   ["X", "Take away"],
   ["Esc", "Leave"],
+];
+/** On a controller a belt stays in the hand after the first press. */
+const PAD_LAYING: typeof HINTS = [
+  [{ pad: "ls" }, "Move the end"],
+  [{ pad: "a" }, "Put it down"],
+  ["F", "Level"],
+  [{ pad: "b" }, "Stop"],
 ];
 
 /** Where the panels go. On a small screen the pieces lie above the plan. The last
@@ -316,9 +325,10 @@ export function drawBuildLine(
     clear!,
     wide || state.planned ? press("clear") : close,
     {
-      icon: "undo",
+      // The word is worth more than its picture where both do not fit.
+      icon: clear!.w >= 100 ? "undo" : undefined,
       disabled: pending || (wide && !state.planned),
-      description: "Take the whole plan back. Nothing is built yet.",
+      description: `${wide || state.planned ? "Clear" : "Leave"}. Take the whole plan back. Nothing is built yet.`,
     },
   );
   drawButton(ui, "build-commit", "Build", build!, press("build"), {
@@ -326,11 +336,16 @@ export function drawBuildLine(
     icon: "check",
     pending,
     disabled: pending || !state.canBuild,
-    description: `${state.status.replace(/\.$/, "")}. ${state.price}. ${state.metal}`,
+    description: [state.status, state.price, state.metal]
+      .filter(Boolean)
+      .map((text) => text.replace(/\.$/, "") + ".")
+      .join(" "),
   });
   if (!wide) return;
   let x = bar.x + 18;
-  for (const [key, label] of HINTS) {
+  const hints =
+    ui.inputModality === "gamepad" && state.laying?.() ? PAD_LAYING : HINTS;
+  for (const [key, label] of hints) {
     x += drawInputHint(ui, x, bar.y + 72, key) + 7;
     x +=
       drawText(ui, label, x, bar.y + 76, { size: 14, color: palette.muted }) +
@@ -355,6 +370,7 @@ export function createBuildLineView(
       ui.modal = true;
       ui.allowScenePointer = true;
       ui.sceneKeyCodes = SCENE_KEYS;
+      ui.sceneDraws = read().laying;
       drawBuildLine(ui, read, close, {
         x: 0,
         y: 0,

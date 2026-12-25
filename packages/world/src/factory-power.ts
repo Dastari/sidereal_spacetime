@@ -13,7 +13,8 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 const LINES = "factory-lines";
 /** Kept beside their supply: 1 while the ship carries their heat away. */
 const COOLING = "factory-cooling";
-/** Weapons, drives and shields come first when power is short. */
+/** Weapons, drives and shields come first when power is short. The battery alone never
+ * runs a line: it would be empty in minutes (#1220). */
 const PRIORITY = 6;
 const REACT_MICROS = 500_000n;
 
@@ -69,7 +70,7 @@ export function shipLinesDevice(
     priority: PRIORITY,
   };
 }
-/** The lines hang on the power network with the strongest generators. */
+/** The lines hang on the power network with the strongest generators that run. */
 export function joinLines<
   N extends { channel: string; members: readonly string[] },
 >(networks: readonly N[], devices: readonly PowerDevice[]) {

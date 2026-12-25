@@ -4,6 +4,7 @@ import type { Bill } from "@sidereal/content/industry-core";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { prefabById } from "@sidereal/content/prefabs";
 import {
+  BUILD_PRICES,
   buildRooms,
   snapFixture,
   type BuildEdit,
@@ -555,6 +556,51 @@ test("only in the room, on free floor, and never by a stranger", () => {
   expect(lineRow()).toBeUndefined();
 });
 
+test("a recycler takes scrap and unwanted things, never what a player would miss", () => {
+  strip(owner);
+  const price = BUILD_PRICES.recycler;
+  give(owner, price);
+  build([{ do: "recycler", x: 1.5, y: 5.5, turns: 1 }]);
+  expect(carried(owner)).toEqual({});
+  const machine = { lineId: lineRow()!.id, machineId: "p1" };
+  put(owner, lineRow()!.x + 3.4, lineRow()!.y + 5.5);
+  const things = (id: string) =>
+    [...db().inventoryItem.by_character.filter(owner.id)].filter(
+      (i) => i.definitionId === id,
+    );
+  const scrap = (itemId: string) =>
+    as(owner, "scrapInMachine", { ...operation(owner), ...machine, itemId });
+  const slot = () => state().plants.p1.input["raw-scrap"] ?? 0;
+
+  give(owner, { "alloy-sheet": 5, "iron-ingot": 1, "polymer-resin": 2 });
+  // Five plates of one kilogram, a quarter of it lost.
+  scrap(things("alloy-sheet")[0]!.id);
+  expect([slot(), things("alloy-sheet").length]).toEqual([3, 0]);
+  // Bars are metal already, and resin has none in it.
+  for (const id of ["iron-ingot", "polymer-resin"])
+    expect(() => scrap(things(id)[0]!.id)).toThrow("too little metal");
+  const worn = [...db().inventoryItem.by_character.filter(owner.id)].find(
+    (i) => i.equipmentSlot,
+  )!;
+  expect(() => scrap(worn.id)).toThrow("Only things in your bag");
+  expect(() => scrap("somebody-elses")).toThrow("Only things in your bag");
+
+  // With loose scrap it makes a batch: ten in, seven ingots out.
+  give(owner, { "raw-scrap": 7 });
+  as(owner, "loadFactoryMachine", {
+    ...{ ...operation(owner), ...machine },
+    ...{ productId: "raw-scrap", units: 7 },
+  });
+  as(owner, "orderFactoryMachine", {
+    ...{ ...machine, productId: "iron-ingot", batches: 1 },
+  });
+  pass(20_000_000n);
+  as(owner, "unloadFactoryMachine", {
+    ...{ ...operation(owner), ...machine, slot: "out" },
+  });
+  expect(carried(owner)["iron-ingot"]).toBe(1 + 7);
+});
+
 test("a pack takes as much as fits", () => {
   strip(owner);
   world.harness.withReducerTx(owner.session.auth, (ctx) => {
@@ -578,7 +624,7 @@ test("hand-unloaded and dismantled machine outputs are marked crafted, raw input
     lineId,
     machineId: "p1",
     productId: "iron-ingot",
-    batches: 1,
+    batches: 2,
   });
   as(owner, "loadFactoryMachine", {
     lineId,
@@ -619,6 +665,7 @@ test("hand-unloaded and dismantled machine outputs are marked crafted, raw input
 
   // Taking away a machine that still holds finished output keeps it marked "crafted".
   strip(owner);
+  as(owner, "changeFactoryOrder", { lineId, machineId: "p1", change: "stop" });
   give(owner, { "iron-ore": 10 });
   as(owner, "orderFactoryMachine", {
     lineId,
@@ -687,7 +734,7 @@ test("every one of the six ship materials can be made from raw goods to the end 
     });
   };
 
-  // A ship may hold 4 machines at once.
+  // The plan was drawn for four machines aboard.
   // cargo-s gets Smelter, Refinery, and Parts fabricator (3 machines);
   // cargo-p starts with Press (4th machine) for Phase A, then swaps to Polymer plant for Phase B.
   stockCrate([9, -4], 75, 20, "all6-s");
@@ -977,7 +1024,7 @@ test("a quantum tank is made from what lies in the crates here, and leaves by th
     stock(here, "iron-ingot", 21);
     stock(here, "copper-cathode", 5);
     stock(here, "alloy-sheet", 230);
-    stock(here, "pressure-vessel", 237);
+    stock(here, "pressure-vessel", 240);
     // The other wing is another room.
     stock(next, "alloy-sheet", 50);
   });
@@ -991,7 +1038,8 @@ test("a quantum tank is made from what lies in the crates here, and leaves by th
     as(owner, "loadFactoryMachine", {
       ...at,
       productId,
-      units: 237,
+      // More than the order asks for.
+      units: 1000,
       ...operation(owner),
     });
   const collect = () =>
@@ -1004,13 +1052,14 @@ test("a quantum tank is made from what lies in the crates here, and leaves by th
   // What is carried goes in first, and the crates of this room give the rest.
   give(owner, { "alloy-sheet": 3 });
   load("alloy-sheet");
-  expect([holds(here), holds(next)]).toEqual([237, 50]);
+  expect([holds(here), holds(next)]).toEqual([240, 50]);
   expect(() => load("alloy-sheet")).toThrow("You carry no");
   give(owner, { "alloy-sheet": 4 });
   load("alloy-sheet");
   pass(1_000_000n);
   load("pressure-vessel");
-  expect(holds(here)).toBe(0);
+  expect(holds(here)).toBe(3);
+  expect(() => load("pressure-vessel")).toThrow("all of that for its order");
   pass(300_000_000n);
   expect(state().plants[machineId!].output).toEqual({ [TANK]: 1 });
 

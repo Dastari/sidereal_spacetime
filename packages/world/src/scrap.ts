@@ -23,6 +23,7 @@ import {
   writeDebris,
   type DebrisKind,
 } from "@sidereal/content/salvage-debris";
+import { SCRAP } from "@sidereal/content/recycling";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import {
   hullSurfaceAt,
@@ -324,10 +325,15 @@ export function dropScrap(ctx: Context) {
   let left = ROWS_PER_STEP;
   for (const row of due) {
     if (left <= 0) break;
+    // Plates and frames that were shot off are scrap: a recycler makes metal of them (#1045).
+    const kg = Object.values(JSON.parse(row.billJson) as Bill).reduce(
+      (sum, n) => sum + n,
+      0,
+    );
     const { rest, rows } = layScrap(
       ctx,
       { ...row, sourceId: row.shipId },
-      JSON.parse(row.billJson),
+      { [SCRAP]: kg },
       left,
     );
     left -= rows;

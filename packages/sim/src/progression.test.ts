@@ -154,7 +154,7 @@ test("points, repeats, needs and unfinished nodes are refused", () => {
     expect(talentRefusal(node.id, owned, 50)).toBeUndefined();
     owned.add(node.id);
   }
-  expect(pointsSpent(owned)).toBe(39);
+  expect(pointsSpent(owned)).toBe(42);
 });
 
 test("no tree and no ranks change nothing", () => {

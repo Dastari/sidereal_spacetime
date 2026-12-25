@@ -34,14 +34,17 @@ def split(me, keep, name):
         face = []
         for li in p.loop_indices:
             n = tuple(round(c, 3) for c in corner[li].vector)
-            key = (me.loops[li].vertex_index, slot, n)
+            at = me.vertices[me.loops[li].vertex_index].co[:]
+            # Neighbours share the corner where they shine alike.
+            key = (tuple(round(c, 5) for c in at), slot, n)
             if key not in seen:
                 seen[key] = len(verts)
-                verts.append(me.vertices[me.loops[li].vertex_index].co[:])
+                verts.append(at)
                 normals.append(n)
                 slots.append(slot)
             face.append(seen[key])
-        faces.append(face)
+        if len(set(face)) == len(face):
+            faces.append(face)
     if not faces:
         return None
     out = bpy.data.meshes.new(name)

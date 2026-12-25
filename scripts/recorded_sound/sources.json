@@ -49,7 +49,12 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "a73670ddeee9bed590c19a928715a4ed866893992c849261d7acbc37e8966a9a",
-    "clips": ["ship/reactor-alarm"]
+    "clips": [
+      "ship/reactor-alarm",
+      "ship/station-alarm-end",
+      "ship/station-alarm-far",
+      "ship/station-alarm-near"
+    ]
   },
   {
     "id": "139663",
@@ -408,6 +413,7 @@
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "aa6c4a9966bc77bfbdc61a345d053c9fcb3800346264f08156c76956032a5bd3",
     "clips": [
+      "ship/station-alarm-far",
       "weapons/ballistic.assault-rifle",
       "weapons/ballistic.assault-rifle.room",
       "weapons/ballistic.carbine",
@@ -3446,6 +3452,8 @@
       "ship/shield-up",
       "ship/shutter-down",
       "ship/shutter-up",
+      "ship/station-alarm-end",
+      "ship/station-alarm-near",
       "ship/station-door-close",
       "ship/station-door-open",
       "ship/step",

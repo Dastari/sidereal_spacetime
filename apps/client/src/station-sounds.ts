@@ -9,6 +9,7 @@ import type {
 } from "@sidereal/render/game-sound";
 import type { StationDoorKind } from "@sidereal/content/station-plan";
 import type { DroneType } from "@sidereal/sim/drones";
+import { ALARM_REACH_M } from "@sidereal/sim/station-alarm-rooms";
 import {
   stationDoorFraction,
   type StationDoorState,
@@ -25,6 +26,7 @@ import type { StationDoorway, StationShaft } from "@sidereal/sim/station-ways";
 import { stationWaysOf } from "@sidereal/sim/station-ways-passages";
 import {
   createSoundPaths,
+  heardM,
   stationSoundPlan,
   type SoundPaths,
   type SoundWay,
@@ -80,6 +82,17 @@ const DRONE_BEDS: Record<
   brute: { kind: "drone-heavy", rate: 1, level: 1 },
 };
 const DRONE_CUES: SoundCue[] = ["drone-wake", "drone-alert", "drone-down"];
+/** The horn of an alarm: full where the lights turn red (#879), and from there on it goes over into the
+ * recording of a horn far away. After two rounds everybody knows, and it steps back. */
+const SIREN = {
+  level: 0.5,
+  later: 0.28,
+  laterS: 16,
+  /** Metres of the way from the one to the other. */
+  overM: 12,
+  /** Nobody on this deck misses it: it never gets farther away than this. */
+  farM: 30,
+};
 /** A camera that is shot to pieces, and its wires that touch now and then. */
 const CAMERA_FAULTS = {
   break: { cue: "drone-down", level: 0.75, rate: 1.35 },
@@ -116,7 +129,10 @@ export function createStationSounds(
     paths: SoundPaths | undefined,
     heardOn: CompiledStation | undefined,
     movesUntil = 0,
-    easedAt = 0;
+    easedAt = 0,
+    /** Seconds of `steady` at the first second of the clock of the station. */
+    epochS: number | undefined,
+    siren: { distance: number; pan: number; muffle: number } | undefined;
   const doors = new Map<string, StationDoorState>(),
     lifts = new Map<string, StationLiftState>(),
     stopped = new Map<string, bigint>(),
@@ -340,7 +356,49 @@ export function createStationSounds(
     );
   }
 
+  /** The two recordings run side by side in step, so that going from one to the other is no jump. */
+  function sound(s: SceneState): Loops {
+    const alarm = s.stationAlarm;
+    if (!alarm || epochS === undefined) {
+      if (siren)
+        play(
+          "station-alarm-end",
+          falloff(siren.distance) * 0.6,
+          siren.pan,
+          0,
+          1,
+          {
+            muffle: siren.muffle,
+          },
+        );
+      siren = undefined;
+      return [];
+    }
+    const way = placeOf(s, alarm.x, alarm.y, { deck: alarm.deck }),
+      beyond = Math.max(0, heardM(way) - ALARM_REACH_M),
+      far = Math.min(1, beyond / SIREN.overM),
+      sinceS = epochS + alarm.sinceMs / 1000,
+      level = steady() - sinceS < SIREN.laterS ? SIREN.level : SIREN.later;
+    siren = {
+      distance: Math.min(beyond, SIREN.farM),
+      // In the rooms where it sounds it comes from all sides.
+      pan: panOf(way.x, way.y) * far,
+      muffle: beyond ? Math.min(way.shut, 1) : 0,
+    };
+    const { pan, muffle, distance } = siren;
+    return (
+      [
+        ["station-alarm-near", Math.cos((far * Math.PI) / 2)],
+        ["station-alarm-far", Math.sin((far * Math.PI) / 2)],
+      ] as const
+    ).map(([kind, share]) => ({
+      ...{ kind, distance, pan, muffle, sinceS },
+      level: level * share,
+    }));
+  }
+
   function clear() {
+    siren = epochS = undefined;
     place = "";
     stair = false;
     ways = [];
@@ -377,6 +435,7 @@ export function createStationSounds(
         place = m.station.plan.id;
         loadAt = 0;
       }
+      epochS = time - Number(m.now) / 1e6;
       if (heardOn !== m.station) {
         heardOn = m.station;
         paths = createSoundPaths(planOf(m.station));
@@ -410,7 +469,7 @@ export function createStationSounds(
         if (place || seenDrones) clear();
         return {};
       }
-      const loops = [...cabins, ...flyDrones(s)];
+      const loops = [...cabins, ...flyDrones(s), ...sound(s)];
       return {
         loops,
         soon:

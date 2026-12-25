@@ -31,6 +31,7 @@ import { itemDefinitions } from "./item-definitions";
 import { DIALOGUES } from "@sidereal/content/stories/dialogues";
 import { QUESTS } from "@sidereal/content/stories/quests";
 import { REACTIONS } from "@sidereal/content/stories/reactions";
+import PUBLISHED_COPIES from "@sidereal/content/published/definitions.json";
 import { DRAFT_SCENES } from "@sidereal/content/stories/scene-drafts";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -65,17 +66,26 @@ function authoredRule(kind: DefinitionKind, id: string): object | undefined {
     return Object.hasOwn(REACTIONS, id) ? REACTIONS[id] : undefined;
   return undefined;
 }
-/** Unpublished example drafts visible only to authorised editors; never live until published. */
-function draftExamples(
+/**
+ * Offered as drafts and never live until published; only authorised editors see them: example scenes,
+ * and what was published in a database that is gone (`scripts/design-export.ts` keeps the copies).
+ */
+export function offeredDrafts(
   kind: DefinitionKind,
-): readonly { readonly definitionId: string; readonly payload: object }[] {
-  if (kind === "scene")
-    return Object.entries(DRAFT_SCENES).map(([definitionId, payload]) => ({
-      definitionId,
-      payload,
-    }));
-  return [];
+  copies: Readonly<Record<string, Readonly<Record<string, object>>>>,
+): ReadonlyMap<string, object> {
+  const out = new Map<string, object>(
+    kind === "scene" ? Object.entries(DRAFT_SCENES) : [],
+  );
+  for (const [id, payload] of Object.entries(copies[kind] ?? {})) {
+    const now = shippedDefinition(kind, id) ?? authoredRule(kind, id);
+    if (!now || stableStringify(now) !== stableStringify(payload))
+      out.set(id, payload);
+  }
+  return out;
 }
+const draftExamples = (kind: DefinitionKind) =>
+  offeredDrafts(kind, PUBLISHED_COPIES);
 
 /** The kinds that the account may read, and what else it may do with them. */
 export function developerDefinitionKinds(ctx: Context): string {
@@ -91,7 +101,7 @@ export function developerDefinitionKinds(ctx: Context): string {
           ...heads.map((h) => h.definitionId),
           ...shippedDefinitions(kind).map((d) => d.definitionId),
           ...authoredRules(kind).map((d) => d.definitionId),
-          ...examples.map((d) => d.definitionId),
+          ...examples.keys(),
         ]);
       return [
         {
@@ -100,7 +110,7 @@ export function developerDefinitionKinds(ctx: Context): string {
           count: ids.size,
           drafts:
             heads.filter((h) => h.draftJson).length +
-            examples.filter((d) => !headIds.has(d.definitionId)).length,
+            [...examples.keys()].filter((id) => !headIds.has(id)).length,
         },
       ];
     }),
@@ -159,15 +169,13 @@ export function developerDefinitions(
         ...{ id: definitionId, revision: "0", latest: 0, current: 0 },
         published: stableStringify(payload),
       });
-  for (const { definitionId, payload } of draftExamples(kind))
-    if (!known.has(definitionId))
-      rows.push({
-        id: definitionId,
-        revision: "0",
-        latest: 0,
-        current: 0,
-        draft: stableStringify(payload),
-      });
+  for (const [id, payload] of draftExamples(kind)) {
+    if (known.has(id)) continue;
+    const draft = stableStringify(payload),
+      at = rows.findIndex((row) => row.id === id);
+    if (at < 0) rows.push({ id, revision: "0", latest: 0, current: 0, draft });
+    else rows[at] = { ...rows[at]!, draft };
+  }
   return JSON.stringify(rows.sort((a, b) => (a.id < b.id ? -1 : 1)));
 }
 /** The earlier revisions of one definition, and how many things in the world follow each. */

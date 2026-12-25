@@ -75,6 +75,7 @@ export const SHIP_STATE_TABLES = [
 /** The same, but of a moment, and some name a connection: gone without a copy. */
 const MOMENTARY = [
   "engineVent",
+  "pushedPart",
   "shieldFocus",
   "shieldImpact",
   "shipAfterburner",

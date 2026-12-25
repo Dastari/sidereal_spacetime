@@ -5,7 +5,11 @@
  */
 import { Buffer } from "@babylonjs/core/Buffers/buffer";
 import { Constants } from "@babylonjs/core/Engines/constants";
-import { type Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import {
+  type Matrix,
+  Vector3,
+  Vector4,
+} from "@babylonjs/core/Maths/math.vector";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -19,6 +23,8 @@ attribute vec3 position;
 attribute vec2 uv;
 attribute vec3 lamp;
 attribute vec3 color;
+attribute float line;
+uniform vec4 alarm;
 uniform mat4 worldView;
 uniform mat4 projection;
 varying vec2 vAt;
@@ -37,7 +43,9 @@ void main(){
   gl_Position=projection*view;
   vAt=uv;
   vLamp=vec3(lamp.xy,abs(lamp.z));
-  vTint=color;
+  // 1: a light line of a room without alarm; 2: with it; 3: what it throws round itself then.
+  vec3 red=alarm.rgb*max(color.r,max(color.g,color.b));
+  vTint=line>2.5?red*alarm.a:line>1.5?mix(color,red,alarm.a):color;
 }`;
 const fragmentSource = `
 precision highp float;
@@ -53,7 +61,7 @@ void main(){
   gl_FragColor=vec4(vTint*light+vec3(core),0.0);
 }`;
 
-const STRIDE = 11;
+const STRIDE = 12;
 /** Metres the light reaches round a strip, and more for a thick one. */
 const STRIP_REACH_M = 0.42,
   ROUND_REACH_M = 0.45,
@@ -191,12 +199,64 @@ export function stationGlowCards(
           half[1]!,
           round ? -reach : reach,
           ...color,
+          slot === "emit_a" || slot === "emit_b" ? 1 : 0,
         ],
         (card * 4 + corner) * STRIDE,
       );
     });
   });
   return out;
+}
+
+/** How far the red of an alarm reaches round a light line, metres, and how strong it is there
+ * against the line itself. */
+const ALARM_REACH_M = 1.7,
+  ALARM_POOL = 0.5;
+const marked = new WeakMap<Float32Array, Float32Array>();
+/** The same cards in a room with an alarm, and a wide soft one under each light line. */
+export function alarmGlowCards(cards: Float32Array): Float32Array {
+  let out = marked.get(cards);
+  if (out) return out;
+  const size = 4 * STRIDE,
+    pools: number[] = [];
+  out = cards.slice();
+  for (let at = 0; at < cards.length; at += size) {
+    if (!cards[at + STRIDE - 1]) continue;
+    for (let c = 1; c <= 4; c++) out[at + c * STRIDE - 1] = 2;
+    const reach = cards[at + 7]!;
+    if (reach < 0) continue;
+    const corner = (c: number) => at + c * STRIDE,
+      [x, y] = [-cards[at + 3]!, -cards[at + 4]!],
+      wide = [
+        (x - reach + ALARM_REACH_M) / x,
+        (y - reach + ALARM_REACH_M) / y,
+      ] as const;
+    for (let c = 0; c < 4; c++) {
+      const from = corner(c),
+        [a, b] = [cards[from + 3]! / x, cards[from + 4]! / y];
+      for (let k = 0; k < 3; k++) {
+        const [p0, p1, p3] = [0, 1, 3].map((n) => cards[corner(n) + k]!) as [
+          number,
+          number,
+          number,
+        ];
+        pools.push(
+          (p1 + p3) / 2 +
+            ((p1 - p0) / 2) * a * wide[0] +
+            ((p3 - p0) / 2) * b * wide[1],
+        );
+      }
+      pools.push(a * x * wide[0], b * y * wide[1]);
+      pools.push(cards[from + 5]!, cards[from + 6]!, ALARM_REACH_M);
+      for (let k = 8; k < 11; k++) pools.push(cards[from + k]! * ALARM_POOL);
+      pools.push(3);
+    }
+  }
+  const all = new Float32Array(out.length + pools.length);
+  all.set(out);
+  all.set(pools, out.length);
+  marked.set(cards, all);
+  return all;
 }
 
 export function createStationGlow(
@@ -210,6 +270,7 @@ export function createStationGlow(
     buffer: Buffer | undefined,
     cards = 0,
     on = true;
+  const alarm = new Vector4(0, 0, 0, 0);
   const clear = () => {
     mesh?.dispose();
     buffer?.dispose();
@@ -243,11 +304,12 @@ export function createStationGlow(
           scene,
           { vertexSource, fragmentSource },
           {
-            attributes: ["position", "uv", "lamp", "color"],
-            uniforms: ["worldView", "projection"],
+            attributes: ["position", "uv", "lamp", "color", "line"],
+            uniforms: ["worldView", "projection", "alarm"],
             needAlphaBlending: true,
           },
         );
+        material.setVector4("alarm", alarm);
         material.disableDepthWrite = true;
         // Only adds light; the picture's own alpha stays.
         material.alphaMode = Constants.ALPHA_PREMULTIPLIED_PORTERDUFF;
@@ -258,11 +320,17 @@ export function createStationGlow(
       mesh.setVerticesBuffer(buffer.createVertexBuffer("uv", 3, 2));
       mesh.setVerticesBuffer(buffer.createVertexBuffer("lamp", 5, 3));
       mesh.setVerticesBuffer(buffer.createVertexBuffer("color", 8, 3));
+      mesh.setVerticesBuffer(buffer.createVertexBuffer("line", 11, 1));
       mesh.setIndices(indices);
       mesh.material = material;
       mesh.isPickable = false;
       mesh.parent = parent;
       show();
+    },
+    /** How the lines of rooms with an alarm shine now; colour linear. */
+    alarm(color: readonly number[], share: number) {
+      alarm.set(color[0]!, color[1]!, color[2]!, share);
+      material?.setVector4("alarm", alarm);
     },
     /** Follows the player's choice. True when that changed the picture. */
     sync() {

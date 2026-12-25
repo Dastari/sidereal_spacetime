@@ -824,6 +824,9 @@ export function relocatedFieldRock(
     const find = rollFind(field, rng);
     return {
       ...rock,
+      // Its id names the cell that it was made in; it is looked for where it is now.
+      cellX: Math.floor(x / FIELD_LIMITS.cellWidthM),
+      cellY: Math.floor(y / FIELD_LIMITS.cellWidthM),
       x,
       y,
       height,

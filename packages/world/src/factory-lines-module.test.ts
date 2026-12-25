@@ -353,6 +353,30 @@ describe("what the station gives and takes", () => {
     ]);
     expect([...db().factoryWake.iter()]).toEqual([]);
   });
+
+  test("resin out of a tank and carbon become lining, and with metal frames drone frames", () => {
+    const lineId = `${STATION}/keystone-drones`;
+    operator("operatorPlaceFactoryLine", {
+      instanceId: STATION,
+      designId: "keystone-drones",
+    });
+    const supply = (storeId: string, definitionId: string, quantity = 50) =>
+      operator("operatorSupplyFactoryLine", {
+        ...{ lineId, storeId, definitionId, quantity },
+      });
+    expect(() => supply("resin", "carbon-powder")).toThrow(
+      "This tank does not take that",
+    );
+    supply("resin", "polymer-resin");
+    supply("carbon", "carbon-powder");
+    supply("frames", "metal-frame", 100);
+    pass(1_000_000n);
+    for (let i = 0; i < 8; i++) pass(HOUR / 4n);
+    // 50 of each make 100 lining, and with 100 metal frames 200 frames of drones.
+    expect(crate("goods", lineId)["drone-frame"]).toBeGreaterThan(180);
+    expect(() => supply("resin", "polymer-resin", 9000)).not.toThrow();
+    expect(() => supply("resin", "polymer-resin")).toThrow("The tank is full");
+  });
 });
 
 describe("the hand machines of the hall", () => {
@@ -372,8 +396,8 @@ describe("the hand machines of the hall", () => {
       ),
     );
   };
-  const order = ({ session }: Person, productId = "iron-ingot") =>
-    as(session, "orderFactoryMachine", { ...MACHINE, productId, batches: 1 });
+  const order = ({ session }: Person, productId = "iron-ingot", batches = 1) =>
+    as(session, "orderFactoryMachine", { ...MACHINE, productId, batches });
   const load = (person: Person, units = 10) =>
     as(person.session, "loadFactoryMachine", {
       ...once(person),
@@ -424,7 +448,7 @@ describe("the hand machines of the hall", () => {
     const ada = visitor("Ada", false, 91.5, 49.9);
     const bo = visitor("Bo", false, 91.5, 49.9);
     give(ada, { "iron-ore": 15 });
-    order(ada);
+    order(ada, "iron-ingot", 2);
     load(ada, 15);
     pass(23n * HOUR);
     expect(() => order(bo)).toThrow("Somebody else's goods");

@@ -1219,6 +1219,16 @@ export function holdHasRoom(ctx: Context, pile: SalvageRow, shipId: string) {
   );
 }
 
+/** A job counts what comes out of wrecks. Ore cut from a rock floats in the same kind of pile. */
+function tookSalvage(
+  ctx: Context,
+  characterId: string,
+  pile: SalvageRow,
+  count = 1,
+) {
+  if (pile.kind !== "ore_chunk") questDeed(ctx, characterId, "salvage", count);
+}
+
 /**
  * Takes what fits of a pile into the hold of a ship, at most `maxItems` in one go. It does not ask
  * who does it: the beam of a ship today, a drone when there is one (#981). The caller checks that
@@ -1238,7 +1248,7 @@ export function collectPile(
   for (const item of itemsInContainer(ctx, pile.containerId)) {
     if (item.characterId || holdsBoundItem(ctx, item.id)) continue;
     if (moved >= maxItems) {
-      if (cause.actorId) questDeed(ctx, cause.actorId, "salvage", moved);
+      if (cause.actorId) tookSalvage(ctx, cause.actorId, pile, moved);
       return { moved, done: false };
     }
     for (const dest of holds) {
@@ -1251,7 +1261,7 @@ export function collectPile(
       }
     }
   }
-  if (moved && cause.actorId) questDeed(ctx, cause.actorId, "salvage", moved);
+  if (moved && cause.actorId) tookSalvage(ctx, cause.actorId, pile, moved);
   return { moved, done: true };
 }
 
@@ -1558,7 +1568,7 @@ export function lootSalvageItem(ctx: Context, args: LootSalvageItemArgs) {
     },
   });
   if (refusal !== undefined) fail(refusal);
-  questDeed(ctx, actor.id, "salvage");
+  tookSalvage(ctx, actor.id, salvage);
   writeReceipt(ctx, receipt.key, actor.id, requestJson, revision);
 }
 

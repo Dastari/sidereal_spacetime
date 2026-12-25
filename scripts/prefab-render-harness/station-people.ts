@@ -44,6 +44,8 @@ interface Moment {
   /** What the player bought last, once the server has said yes. */
   purchase?: SceneState["shopPurchase"];
   mates?: SceneState["crewmates"];
+  /** Where something happened, for the alarm (#879). */
+  alarm?: SceneState["stationAlarm"];
 }
 /** A camera of the film, on the deck: where it looks, and from where. */
 interface Shot {
@@ -160,6 +162,7 @@ async function main() {
       shopPurchase: now.purchase ?? { shopId: "", count: 0 },
       stationTalk: { busy: now.busy, quiet: now.quiet },
       crewmates: now.mates,
+      stationAlarm: now.alarm,
     });
   };
   function zoomTo(part: number) {

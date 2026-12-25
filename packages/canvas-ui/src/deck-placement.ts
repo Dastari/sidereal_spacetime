@@ -6,7 +6,15 @@ import { flex, type Rect } from "./layout";
 import type { CanvasServiceView } from "./ship-systems";
 import { palette, type CanvasUI } from "./toolkit";
 
-const placementKeys = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "KeyR"]);
+const placementKeys = new Set([
+  "KeyW",
+  "KeyA",
+  "KeyS",
+  "KeyD",
+  "KeyQ",
+  "KeyE",
+  "KeyR",
+]);
 
 export interface DeckPlacementToolbarState {
   title: string;
@@ -180,6 +188,14 @@ export function drawDeckPlacement(
   );
 }
 
+/** The pointer and the placement keys go to the deck. Modal keeps hidden inventory and game
+ * shortcuts inactive. The panel, focused controls and any active gesture still consume input. */
+export function openDeck(ui: CanvasUI, pending: boolean) {
+  ui.modal = true;
+  ui.allowScenePointer = true;
+  ui.sceneKeyCodes = pending ? undefined : placementKeys;
+}
+
 /** Beside the pointer while a crate is dragged on the deck: that it fits, or why it does not.
  * Takes page coordinates, because the drag keeps its pointer events for itself. */
 export function drawDeckDragNote(
@@ -234,12 +250,8 @@ export function createDeckPlacementToolbar(
     },
     scroll: () => false,
     draw(ui) {
-      // Modal keeps hidden inventory and game shortcuts inactive. The panel,
-      // focused controls and any active gesture still consume pointer input.
-      ui.modal = true;
-      ui.allowScenePointer = true;
       const state = read();
-      ui.sceneKeyCodes = state.pending ? undefined : placementKeys;
+      openDeck(ui, state.pending);
       drawDeckPlacement(
         ui,
         read,

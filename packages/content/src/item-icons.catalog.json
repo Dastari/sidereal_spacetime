@@ -11,8 +11,8 @@
       "cells": [3, 1]
     },
     "item.beam_rifle": {
-      "sha256": "e26c81c304f38f284ca19fad11b2c929f3ce58b604167e9aebe645d0dea203d6",
-      "model": "bb1fe90fa36aff8b2b80d36ccb4c2490e5c8d880d7e0118e27a3c6099d5713d9",
+      "sha256": "d6946b3ddf731196c6a21b86e759b84770d35454bdc7c0c6619f8f0130b48dd3",
+      "model": "589758cac0601395ba64eda8d4bc41782ee839a076030668731a6fee2bbc469d",
       "cells": [4, 2]
     },
     "item.bilgefire": {
@@ -31,8 +31,8 @@
       "cells": [2, 2]
     },
     "item.compact_carbine": {
-      "sha256": "05397ce38a7ae7420132d3f081c07f90b9c582ea2e6ced8d7d6e519a2634bf51",
-      "model": "0326eabab477d7eb3a42eee58d154352700b56533c271d2221826b770aa9dd09",
+      "sha256": "39a365424652bc5082d567580f0ad6067b25b7d7be60ad833993d084effd6a81",
+      "model": "fcc195460d3e1b1b840fb2db81011ec303105fd1e2de4fafec046b341d66cc91",
       "cells": [4, 2]
     },
     "item.data_pad": {
@@ -117,8 +117,8 @@
       "cells": [1, 1]
     },
     "item.heavy_gun": {
-      "sha256": "1dfd74d6729f15c4f3dd42a54cba0094dbbbd0e91f628d1f6183d70f3d964320",
-      "model": "e3f6c84595762ef81b3d8d73a589c783fdf8343b1907c2de2b285522ee902334",
+      "sha256": "9b5b33e5ba412a9a58e147b60b0114ab4f80fba178758fec0cf4e49ccf32925c",
+      "model": "5b173d110ab5738818ca7283d2e972e70bcf3ff78efa3c8fbacd8b103ac82ede",
       "cells": [4, 2]
     },
     "item.mag_carbine": {
@@ -181,6 +181,16 @@
       "model": "3a798642250176f32725facee437f96837787360ec3c91118ad746a598c7941d",
       "cells": [1, 1]
     },
+    "item.part_armor_liner": {
+      "sha256": "af07bee0f8e3fda947a153599249b92ce2021d6ec0ef5e56c4187e53a98548e4",
+      "model": "b370fa69becc0f78b21eb6aa4c48d8490318687b5b4973b303d41cb4691d1c6a",
+      "cells": [1, 1]
+    },
+    "item.part_barrel": {
+      "sha256": "15e72d2a64346703f77a8a70819570fc67888b7710212c9e3c336598fcee0ca2",
+      "model": "1cca18430c61b354f066c2b8f7bc33e18e4b8e296c1d1ed537ddf0f3c8224a24",
+      "cells": [1, 1]
+    },
     "item.part_battery_cell": {
       "sha256": "62602c414653c0bb7455b4dd6e4f27804cb71bd6f1f24ca94640e992b5cab940",
       "model": "bbde47f643c8787950a71c6d6a045839cadaf46032497a759c1a07d05bbf5fbf",
@@ -194,6 +204,11 @@
     "item.part_carbonaceous_rock": {
       "sha256": "18811f44984bffb1b835f028aff9d6d44c73d235a16bc962bdf0555aadbe7f8f",
       "model": "f6075807c30b35e8c454ee1ecafe5443e5bf03871112b617753c30059b2b5260",
+      "cells": [1, 1]
+    },
+    "item.part_cartridge": {
+      "sha256": "fd9a4a7a2abe17d97a294fba15716f805bf0981ffc616ae7465e5be78f1e4124",
+      "model": "1989ace3dd8164cccd50dd5be59e06c85d3f0eb5327a679a348eb25456437d06",
       "cells": [1, 1]
     },
     "item.part_coil": {
@@ -214,6 +229,11 @@
     "item.part_drone_frame": {
       "sha256": "f679a75bd07c60d61f4f79b1075d97c69f2644fb9b5033d7c71ecea038275015",
       "model": "d70370d5882ed295074878afbea65c4c54270ef84ff0f143551d79e0dc80cce5",
+      "cells": [1, 1]
+    },
+    "item.part_enriched_uranium": {
+      "sha256": "1f71c44f7dd0f4df4b320ef5cef1a5d713143416c6c5a7af584fec2af9ab0e31",
+      "model": "3658d30a143c408908a772debab989047f0fd08e789a627a18dba4a961b2b443",
       "cells": [1, 1]
     },
     "item.part_flight_controller": {
@@ -246,6 +266,11 @@
       "model": "35b9224f1b7942e864a665038e5e4647ad6efceeb8e503cc5a77e0bf2352cf47",
       "cells": [1, 1]
     },
+    "item.part_logic_board": {
+      "sha256": "651a5df793e1fb01b402394a788c30ec89ccc6ec537d4b584aff7c3e1f85a351",
+      "model": "7de47cee6a245cdb87498b5079ba19c3aad80f81fa053020ea53ceed9a166c20",
+      "cells": [1, 1]
+    },
     "item.part_metal_frame": {
       "sha256": "7525373b2f7a43ca0a615f2c0619e4cdb06addb19adb8ad9e3b7a64b2fdf2e2c",
       "model": "2bd67cbb83360120ab832d33e6d4045c4923a90f451e954c7b547197be0214eb",
@@ -264,6 +289,16 @@
     "item.part_nickel_ore": {
       "sha256": "98069fd2a245465094f48df2c7f435d78decd521df042dfe5f7ae6d048064cfe",
       "model": "ddc07fe335457e527ba83bed901a4ce995f5a1ec23bbd90c4aabcb9ab6245339",
+      "cells": [1, 1]
+    },
+    "item.part_nozzle": {
+      "sha256": "5b7f3b1591a14a7b26ef8d51149ae106061cb43ea350e77a2e5c3dbef09ec573",
+      "model": "4d4b6c2d88bbbc7a1ba6b7d42fc21c23aaf888e701eb9370da30106a9617a56d",
+      "cells": [1, 1]
+    },
+    "item.part_optics": {
+      "sha256": "3c37e5c0941bef8f5fa7a4a9336f08bebdf238e9d20b0df1beb4555b89d5266d",
+      "model": "723946a047a24ca7a7161e5ebb5bbc985c860bd365066319a2e14b3f750503eb",
       "cells": [1, 1]
     },
     "item.part_patch_kit": {
@@ -306,9 +341,19 @@
       "model": "3ba5e38793fd8f173b7275803735a3978fe6785fd75293808188ca07ee796d2b",
       "cells": [1, 1]
     },
+    "item.part_raw_scrap": {
+      "sha256": "8e6a090ee771e35bc2ca35d917dcf9cbc3f38d6149f83028ee7744b54e6681a5",
+      "model": "fbf5e32692011fd3a0947038d987f52b2e8ff07d15d2b07b9a71db01df40110a",
+      "cells": [1, 1]
+    },
     "item.part_reinforced_polymer": {
       "sha256": "51c0b397a6515d2097d5394827175cdcdd4b616c030689c504695962a8da4326",
       "model": "3184c959964c98e5cad5f804e93d6d0d916c4d82fee50f6557fd06b1962fbeb4",
+      "cells": [1, 1]
+    },
+    "item.part_servo": {
+      "sha256": "795184dafce334c126453bbe7cf8ba68a0e0ae23cca14c7d24b00a762aa3397a",
+      "model": "8b4715c2ed5f935ba3064d3bce3441e1fd8e4eb8d645735fa6b1bd714a97fd23",
       "cells": [1, 1]
     },
     "item.part_silica": {
@@ -316,9 +361,19 @@
       "model": "c73217dc1f4c5ddf7d488060975406817733294bfa45d4774e4b10501400f755",
       "cells": [1, 1]
     },
+    "item.part_silicon_wafer": {
+      "sha256": "9ee04a1f64844574724007890e6f2714640bbf6aa5021f73f5fa5237b7a4cac5",
+      "model": "06bc8d30fd1a5b9896da37400788212b1916a5ed77bc7e53eb7ae938cd4a9502",
+      "cells": [1, 1]
+    },
     "item.part_titanium_ore": {
       "sha256": "5824d307d3ae7cf76238b01f27d839b0b1d504560f7434128936c9bd277db70a",
       "model": "607e5760315e57f54bd6792b39bc49a7bfab430df8288c23cbab5769147cf82d",
+      "cells": [1, 1]
+    },
+    "item.part_uraninite": {
+      "sha256": "88674a7d7cc9710ff91285b22720d0071297f2f98914148a6d2473f68d6493fc",
+      "model": "3aa9bf5d9d3cc5041f732ad053073801b0930cdd1ec1a440242fbdd1e1cb5508",
       "cells": [1, 1]
     },
     "item.part_water_ice": {
@@ -337,8 +392,8 @@
       "cells": [1, 1]
     },
     "item.pistol": {
-      "sha256": "6bbc6b85935e6ccd5ac048e5a227ec7bd5660ec6f9578fcb1a724a7f91fc1a52",
-      "model": "9198a5fdb560f70b20458cddbc5d944632325644ef8976eee34a8c6316d0b3d2",
+      "sha256": "456da6c173657796af83cc1ab917a429e014033d25b41dc7626151b1dc6a4324",
+      "model": "3059a03aea26b205528fb6ad3e672feff802553b48c6a76777746e758a57ddfa",
       "cells": [3, 2]
     },
     "item.power_cell": {
@@ -347,8 +402,8 @@
       "cells": [1, 2]
     },
     "item.rail_rifle": {
-      "sha256": "c816439860fb49cdc552f4f5be7f5957c389fc9f7ac57d3167b6b8fa06a7d114",
-      "model": "24be5817ab71d4bae4aceec3bdc7a50d4a37f2e1aeaf774e3f99e92d7768211f",
+      "sha256": "2ffac512aa947b9d8f1faac69cd4eefa0d462a1f43d79ed8764bc8a0f0c27d7d",
+      "model": "c7bea8cb054ff426a76fd8b8aed0b11cd43deefdbe9f7a705d26fa68914b9f0c",
       "cells": [4, 2]
     },
     "item.repair_tool": {
@@ -362,8 +417,8 @@
       "cells": [1, 2]
     },
     "item.rifle": {
-      "sha256": "bdb33b17a11ffbb5eccc2959eb1353bea6f0f47eb210d1916a497e6262da719a",
-      "model": "48c65805b19115c0d4df46b7c312c94e4e4a706a48fc3486e9ad1008aa37a0c3",
+      "sha256": "a7f9a84e7af4c8d2a474ec42737510b834930033961bd0a50f732d5eec1d7452",
+      "model": "9849e63dd5fd3e88d6ef5ed5990977b45497ccefee186009d65ec2aabca81cc0",
       "cells": [4, 2]
     },
     "item.sample_scanner": {
@@ -417,8 +472,8 @@
       "cells": [3, 2]
     },
     "item.shotgun": {
-      "sha256": "96e0a5b0cce8edc1db8709926d195324cabe1ff2869adecdb6c90e95b07cf6a6",
-      "model": "3c0222f0dc9e36c4f0717b91448e6a79af8d9c4909550d1881ba4134237e6bb0",
+      "sha256": "874e80ebe2d7288f7e1a56b1820ed9568061ef61ee93883a0535adc1b32b4f91",
+      "model": "8e1b797c55b664e62eab1af25b1646ebf972d20cc960cddbce24da36299c1360",
       "cells": [4, 2]
     },
     "item.silencer_l": {
@@ -437,8 +492,8 @@
       "cells": [1, 1]
     },
     "item.smg": {
-      "sha256": "b6477787256aa36d5c96c0faa424648cc1f2ba4eda2dfd21f407782a35792e56",
-      "model": "c32858e86ab971327c8f132605ee1a3f86d433b76e2e4a8f727a46471453dadb",
+      "sha256": "086eb60f9f6481007d4ef52deb1d2ccd182415a138b01c2e2dbf6b1688090955",
+      "model": "a75253969539e84f288d8811c9ee68959424d6395ed55c88e3188d1230c7a0c2",
       "cells": [3, 2]
     },
     "item.stun_gun": {

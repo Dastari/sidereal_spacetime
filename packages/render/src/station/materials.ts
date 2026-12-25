@@ -38,6 +38,21 @@ const GLOWING = new Set<StationSlot>([
 ]);
 /** Lamps of rows without a kit paint, against the gain of the kit (sRGB). */
 const PLAIN_LAMP = 0.77;
+/** The light lines of both colours, and their parts that shine less. The rest of `emit_b` is rooms
+ * behind glass: those stay as they are. */
+const ALARM_COLUMNS = [
+  [STATION_SLOTS.indexOf("emit_a"), 1],
+  [STATION_SLOTS.indexOf("emit_a_mid"), 0.4],
+  [STATION_SLOTS.indexOf("emit_a_low"), 0.12],
+  [STATION_SLOTS.indexOf("emit_b"), 1],
+] as const;
+/** What still shines in its own colour during an alarm keeps this part of its light. */
+const ALARM_OTHER_LAMPS = 0.45;
+/** What an alarm leaves of the plain light on walls, floors and furniture (sRGB), so that the red
+ * is what one sees. */
+const ALARM_PAINT = [0.8, 0.7, 0.72] as const;
+/** Red light that a surface throws back at the top of a swell, as a part of its own paint. */
+const ALARM_WASH = [0.4, 0.05, 0.05] as const;
 type Paint = readonly [r: number, g: number, b: number];
 const read = (hex: string, part = 1): Paint => [
   parseInt(hex.slice(1, 3), 16) * part,
@@ -73,6 +88,13 @@ const EMERGENCY = {
   /** The stripe along the walls lights up and leads to the doors. */
   accent: [150, 70, 16],
 } as const;
+/** The light lines during an alarm. Red, because amber is what a power cut looks like. */
+export const STATION_ALARM_LAMP = [255, 30, 18] as const;
+/** `in`: how far the lines have turned from their own colour; `level`: how bright they burn. */
+export interface StationAlarmTone {
+  in: number;
+  level: number;
+}
 /** Machines and signs are off; the lamps burn at half. */
 const LOW_LAMPS = 0.73;
 /** Row of the outside: hull, roofs and docks. */
@@ -273,15 +295,56 @@ export function createStationMaterials(
     }
     return block;
   }
+  const lit = new Map<string, StationLighting>();
+  let alarmed: ReadonlySet<string> = new Set();
+  /** The part of the turn that the paints show now. Only the red swells, they do not. */
+  let turned = 0;
+  function alarmRows(section: string, tone?: StationAlarmTone) {
+    const at = sectionBlock(plan, section) * BLOCK;
+    if (!at) return;
+    const own = blockOf(lit.get(section) ?? "mains"),
+      share = tone?.in ?? 0,
+      red = share * (tone?.level ?? 0);
+    for (let texel = 0; texel < BLOCK; texel += 4) {
+      const column = (texel / 4) % COLUMNS,
+        line = ALARM_COLUMNS.find(([slot]) => slot === column)?.[1],
+        lamp = GLOWING.has(STATION_SLOTS[column]!);
+      for (let i = 0; i < 3; i++) {
+        const glows = own.emissive[texel + i]!,
+          paint = own.albedo[texel + i]!;
+        emissive[at + texel + i] =
+          line !== undefined
+            ? glows * (1 - share) + STATION_ALARM_LAMP[i]! * line * red
+            : Math.max(
+                glows * (1 - share * (1 - ALARM_OTHER_LAMPS)),
+                lamp ? 0 : paint * ALARM_WASH[i]! * red,
+              );
+        albedo[at + texel + i] =
+          paint * (1 - share * (1 - (lamp ? 1 : ALARM_PAINT[i]!)));
+      }
+    }
+  }
   return {
     solid,
     clear,
+    /** The light lines of these power sections turn red, also on emergency lamps, and their red lies
+     * on the rooms, whose plain light goes down. Two small textures, no light and no draw. */
+    alarm(sections: ReadonlySet<string>, tone: StationAlarmTone) {
+      if (!sections.size && !alarmed.size) return;
+      for (const id of alarmed) if (!sections.has(id)) alarmRows(id);
+      for (const id of sections) alarmRows(id, tone);
+      if (sections !== alarmed || tone.in !== turned) colors.update(albedo);
+      alarmed = sections;
+      turned = tone.in;
+      lamps.update(emissive);
+    },
     /** Light one power section differently: its rooms with all that stands in
      * them. Cheap: two small textures. */
     light(section: string, how: StationLighting) {
       const at = sectionBlock(plan, section) * BLOCK;
       if (!at) return;
       const block = blockOf(how);
+      lit.set(section, how);
       albedo.set(block.albedo, at);
       emissive.set(block.emissive, at);
       colors.update(albedo);

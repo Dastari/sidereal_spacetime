@@ -436,6 +436,53 @@ export const pages: readonly KitPage[] = [
       return window.paint;
     },
   ),
+  // The yard of the Ship Hall: one ready, one half built, one still to come.
+  page(
+    "yard",
+    "Ships of the yard",
+    () => ({ w: 980, h: 640 }),
+    (ui) => {
+      const { view, actions } = sampleShop(ui, "ship-hall");
+      const ship = (
+        id: string,
+        name: string,
+        about: string,
+        price: number,
+        over: object,
+      ) => ({
+        ...{ id, name, about, price, stock: 0, built: 0, waitsFor: [] },
+        ...over,
+      });
+      const yard = [
+        ship("a", "Curlew", "Shuttle, 8 × 5 m, Orion Crest", 1_900, {
+          stock: 1,
+        }),
+        ship("b", "Telfer", "Shuttle, 8 × 4 m, Windarra Industrial", 40_160, {
+          built: 0.62,
+          waitsFor: ["Glass panes", "Nickel ingot"],
+        }),
+        ship("c", "Vireo", "Fighter, 10 × 6 m, Orion Crest", 51_820, {}),
+      ];
+      // Three of the player's own: one to sell, one with things in it, one worth more than the purse.
+      const own = { berth: "N1", credits: 12_630 };
+      const ownShips = [
+        { ...own, id: "x", name: "Curlew", damaged: true, crates: 2 },
+        {
+          ...{ ...own, id: "y", name: "Morning Star", berth: "N2" },
+          refusal:
+            "Take your things out first. Still aboard: 3 things in Weapon locker (Armory), 1,240 things in Cargo crate (Hold)",
+        },
+        { ...own, id: "z", name: "Wren", credits: 23_990, worth: 27_788 },
+      ];
+      const window = createShopWindow(() => ({ ...view(), yard, ownShips }), {
+        ...actions,
+        buyShip: () => ui.invalidate(),
+        sellShip: () => ui.invalidate(),
+      });
+      window.showShips();
+      return window.paint;
+    },
+  ),
   page("parts", "Ship part shop", () => ({ w: 980, h: 640 }), full("engines")),
   page(
     "freight",

@@ -11,13 +11,21 @@ import {
   type Overdriven,
 } from "./afterburner";
 import { dropJets, saveJets } from "./shown-figures";
-import { AFTERBURNER, isMainDrive } from "@sidereal/sim/afterburner";
+import {
+  AFTERBURNER,
+  isMainDrive,
+  scaleThrust,
+} from "@sidereal/sim/afterburner";
+import { ABILITY_RULES } from "@sidereal/content/progression";
 import {
   darkThrust,
   heldInTheDark,
   RUNNING_DARK,
 } from "@sidereal/sim/running-dark";
-import { TRANSIT_HOLD_TICKS } from "@sidereal/sim/supercruise";
+import {
+  TRANSIT_HOLD_TICKS,
+  type TransitObstacle,
+} from "@sidereal/sim/supercruise";
 
 import { ZoneBudgetError } from "@sidereal/sim/zones";
 import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
@@ -431,6 +439,8 @@ export function stepSharedWorld(
         inField: boolean,
       ): { throttle: number; turn: number; sprint: boolean } | undefined;
     };
+    /** The main engines that run above their limits (Push It). */
+    pushedDrives?(shipId: string): ReadonlySet<string> | undefined;
     /** The ship runs dark: no burner, and its main engines at a low limit. */
     runningDark?(shipId: string): boolean;
     compileDirty(systemId: string, shipIds?: readonly string[]): void;
@@ -445,6 +455,12 @@ export function stepSharedWorld(
       movers: readonly SpaceMover[],
       maxBodies?: number,
     ): readonly RigidBody[];
+    /** What a ship in supercruise could meet in this step. Asked only for such ships. */
+    cruiseObstacles?(
+      systemId: string,
+      ship: ShipMotionRow,
+      hullM: number,
+    ): readonly TransitObstacle[];
     /** Fixed obstacles (e.g. procedural field rocks) checked per mover outside the 64-body island. */
     fixedObstaclesForMover?(
       systemId: string,
@@ -981,9 +997,17 @@ export function stepSharedWorld(
             : definition.speed.forward,
         maxReverseSpeed: definition.speed.reverse,
       };
-      const control = dark
-        ? darkThrust(ordinary, ordinary.mass.massKg)
+      const pushed = !inField && hooks.pushedDrives?.(ship.shipId);
+      const driven = pushed
+        ? scaleThrust(
+            ordinary,
+            (a) => isMainDrive(a) && pushed.has(a.id),
+            "forward",
+            ABILITY_RULES.pushed,
+            ordinary.mass.massKg,
+          )
         : ordinary;
+      const control = dark ? darkThrust(driven, driven.mass.massKg) : driven;
       if (dark) {
         const ids = (of: typeof isMainDrive) =>
           new Set(control.actuators.filter(of).map((a) => a.id));
@@ -1035,6 +1059,8 @@ export function stepSharedWorld(
         definition.status === "ready"
           ? compiledCruiseSpeed(definition.actuators)
           : 0;
+      const ahead = () =>
+        hooks.cruiseObstacles?.(systemId, ship, hullBoundM(definition.hull));
       const byAutopilot = heldByAutopilot(transit);
       const held = byAutopilot
         ? transit.systemId === systemId &&
@@ -1064,6 +1090,7 @@ export function stepSharedWorld(
             turn: 0,
             control: { mass: definition.mass, actuators: [] },
             hold: true,
+            ahead: ahead(),
           });
         else updates.push({ ...transit, speed: 0, reason: "Drive offline" });
       } else {
@@ -1073,6 +1100,7 @@ export function stepSharedWorld(
           ceiling,
           turn: byAutopilot || age >= 300000n ? 0 : input!.turn,
           control: controls[controls.length - 1],
+          ahead: ahead(),
         });
       }
     }
@@ -1114,7 +1142,19 @@ export function stepSharedWorld(
   if (flights.size && !result.exhausted) {
     if (controls.reduce((sum, c) => sum + c.actuators.length, 0) > 1024)
       return rejectIsland("actuator-budget");
-    updates.push(...advanceTransit(flights, bodies, [], result));
+    updates.push(
+      ...advanceTransit(
+        flights,
+        bodies,
+        restingCandidates.map(({ x, y, radius }) => ({
+          x,
+          y,
+          radius: radius + 3,
+          kind: "Traffic",
+        })),
+        result,
+      ),
+    );
   }
   // A throttle is a share of the rated thrust, for the flame, the heat and the scanners of others.
   if (heldBack.size)

@@ -599,7 +599,7 @@ export function prefabObjectDetails(
         ? [
             {
               id: HAND_START + handStart.deviceId,
-              label: "Start by hand",
+              label: "Hold to start by hand",
               enabled: handStart.reachable,
             },
           ]

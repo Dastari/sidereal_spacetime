@@ -1,6 +1,8 @@
 import { nativeGroves } from "./native-groves";
 import { globeAnchor, seeded, unit } from "./native_reference_assembly";
 import { reliefAssembly, reliefFrame } from "./native-relief";
+import { exposedRelief } from "./native-scree";
+import { BURIED_LAND, nativeShoals } from "./native-shoals";
 import type { ReviewedComposerInput } from "./reviewed-composer-input";
 
 /** A continent and its canopy share one curved chart. All native terraces,
@@ -12,13 +14,18 @@ export function composeTemperateReference(
   diagnostic = false,
   bankGroup: "all" | "common" | "lod" | "far" = "all",
 ) {
-  const { emit, finish } = reliefAssembly(
-    kit,
+  const assembly = reliefAssembly(
+    exposedRelief(kit, (name) =>
+      name.startsWith("continent-") ? BURIED_LAND : undefined,
+    ),
     (role) =>
       bankGroup === "all" ||
       bankGroup === "far" ||
       (bankGroup === "lod" ? role === 0 : role !== 0),
   );
+  const { emit, finish } = assembly;
+  const shoal = nativeShoals(kit, assembly);
+  const banks = seeded(seed ^ 0x51f3a);
   const random = seeded(seed);
   const phase = random() * Math.PI * 2;
   emit(
@@ -44,6 +51,8 @@ export function composeTemperateReference(
       : scale * [1.27, 1.02, 1.35, 1.22, 1.04][i % 5];
     const island = ["continent-a", "continent-b", "continent-c"][i % 3];
     emit(island, "continent-" + i, { frame, scale, height });
+    if (bankGroup !== "common")
+      shoal(island, "shoal-" + i, { frame, scale }, 0.34, banks);
     // Retain the original 14 spin/height pairs in the geography stream.
     // Vegetation has its own seed so rejection never shifts a later island.
     for (let n = 0; n < 28; n++) random();

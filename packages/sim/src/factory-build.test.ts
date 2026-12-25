@@ -22,12 +22,14 @@ import {
   changeOrder,
   handLoad,
   handRoom,
+  orderNeeds,
   handStock,
   handTake,
   orderLimit,
   serveOrders,
   startOrder,
 } from "./factory-orders";
+import { budgetLeft, machineBudget } from "./machine-budget";
 import { prefabComponentCatalogFor } from "./prefab-catalog";
 import { SCOPED_INVENTORY_LIMITS } from "./scoped-inventory";
 import { prefabWalkFrame } from "./prefab-construction";
@@ -257,9 +259,56 @@ test("why something cannot stand there", () => {
       { do: "crate", x: 3, y: 5, turns: 0 },
     ]).problem,
   ).toBe("Nobody could reach what stands behind it.");
+});
+
+test("room, power and cooling are the limit, and the tool says which", () => {
+  const kw = { powerKw: 1000, heatKw: 1000, heatPerKw: 0 };
+  const smelters = (n: number) => [
+    {
+      machines: Array.from({ length: n }, (_, i) => ({
+        ...{ id: "m" + i, x: 0, y: 0, turns: 0 as const },
+        ...{ facility: "smelter" as const, size: "sm" as const },
+      })),
+      pieces: [],
+    },
+  ];
+  const says = (over: Partial<Input>) => {
+    const site = wing(over);
+    const stop = site.stops("smelter", []);
+    // The answer before a place is chosen is the one that the server gives.
+    if (stop?.what === "ship")
+      expect(site.draft([LINE[1]!]).problem).toBe(stop.text);
+    else expect(site.draft([LINE[1]!]).problem).toBeUndefined();
+    return stop?.text;
+  };
+  expect(says({ budget: kw, elsewhere: smelters(4) })).toBeUndefined();
   expect(
-    wing({ elsewhere: { machines: 4, belts: 0 } }).draft([LINE[1]!]).problem,
-  ).toBe("A ship may have 4 machines.");
+    says({ budget: { ...kw, powerKw: 100 }, elsewhere: smelters(1) }),
+  ).toBe("Not enough power: it needs 60 kW, and the ship has 40 kW left.");
+  // The reactor gets hotter too: 6 kW for the 60 that it makes.
+  expect(says({ budget: { ...kw, heatKw: 40, heatPerKw: 0.1 } })).toBe(
+    "Not enough cooling: with it the ship gets 8 kW more heat than it can carry away.",
+  );
+  expect(says({ elsewhere: smelters(16) })).toBe(
+    "A ship may have 16 machines at most.",
+  );
+  expect(siteOf("fed.m.crest-plan", "hold").stops("smelter", [])?.text).toBe(
+    "No room for it here: it needs 3 × 2 m and a way to walk up to it.",
+  );
+  // The plan of the Albatross has the power and the cooling for a whole chain.
+  const { powerKw, heatKw } = budgetLeft(
+    machineBudget(prefabById("fed.l.albatross-plan")!, "ship-components-v1@4"),
+    [
+      {
+        machines: Object.values(BUILD_MACHINES).map((m, i) => ({
+          ...{ id: "m" + i, x: 0, y: 0, turns: 0 as const },
+          ...m,
+        })),
+        pieces: [],
+      },
+    ],
+  );
+  expect(Math.min(powerKw, heatKw)).toBeGreaterThan(100);
 });
 
 /** Kinds of the pieces of a plan, and what it costs. */
@@ -428,10 +477,6 @@ test("press and refinery build on the grid, count toward the machine limit, and 
   expect(both.problem).toBeUndefined();
   expect(both.added.map((a) => a.kind)).toEqual(["press", "refinery"]);
   expect(both.cost).toEqual({ "iron-ingot": 57, "copper-cathode": 14 });
-  const capped = siteOf("fed.l.bastion", "cargo-s", {
-    elsewhere: { machines: 4, belts: 0 },
-  }).draft([{ do: "press", x: pressAt[0], y: pressAt[1], turns: 1 }]);
-  expect(capped.problem).toMatch("4 machines");
 });
 
 /** Build the requested small machines across the Bastion's cargo wings and run a manual chain from raw stock. */
@@ -483,7 +528,7 @@ function runChain(
   if (port.length) {
     slot = 0;
     const pDraft = siteOf("fed.l.bastion", "cargo-p", {
-      elsewhere: { machines: starboard.length, belts: 0 },
+      elsewhere: [sDraft.layout],
     }).draft(toEdits(port));
     expect(pDraft.problem).toBeUndefined();
     const pFloor = createFloor(catalog, { ...pDraft.layout, ...EMPTY }, {}, {});
@@ -643,7 +688,7 @@ test("a heavy fabricator turns alloy and vessels into a quantum tank, by hand an
   startOrder(floor, id, tank, 1, isInventoryItem);
   const { inputs, seconds } = catalog.get(tank)!.recipe!;
   for (const [part, n] of Object.entries(inputs)) {
-    expect(handRoom(floor, id, part).room).toBe(n);
+    expect(orderNeeds(floor, id, part)).toBe(n);
     // In two loads, as from two crates.
     handLoad(floor, id, part, 100);
     advanceFloor(floor, 20);

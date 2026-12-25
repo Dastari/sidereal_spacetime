@@ -20,9 +20,11 @@ test("everything of a kind fits the place of that kind", () => {
     const d = inventoryDefinition(id)!,
       own = rackKindOf(d);
     if (!own) continue;
-    const { width, height } = RACK_KINDS[own],
-      long = Math.max(d.width, d.height),
-      short = Math.min(d.width, d.height);
-    expect(long <= width && short <= height, id).toBe(true);
+    const { width, height } = RACK_KINDS[own];
+    // Lying or upright: magazines stand in their place, long guns lie in it.
+    const fits =
+      Math.max(d.width, d.height) <= Math.max(width, height) &&
+      Math.min(d.width, d.height) <= Math.min(width, height);
+    expect(fits, id).toBe(true);
   }
 });

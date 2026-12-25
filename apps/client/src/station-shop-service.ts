@@ -34,12 +34,16 @@ import {
 } from "@sidereal/content/station-shops";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { STATION_WORKS } from "@sidereal/content/shop-works";
+import { shipName } from "@sidereal/content/display-names";
+import { YARD_SHIPS } from "@sidereal/content/yard-ships";
+import { GUN_SKIN_NAMES } from "@sidereal/content/gun-looks";
 import { shipPartSize } from "@sidereal/content/ship-part-items";
 import type { DbConnection } from "@sidereal/net";
 import {
   type CrewAppearance,
   resolveCrewAppearance,
 } from "@sidereal/render/crew/appearance";
+import { yardShip } from "@sidereal/sim/station-yard";
 import {
   hullPlanProgress,
   type HullPlanStatus,
@@ -57,17 +61,19 @@ import {
 import {
   bulkOffers,
   bulkWorth,
+  canReachShop,
   shopTakesBack,
 } from "@sidereal/sim/station-shops";
 import {
   stationPowerAnswers,
   type StationSectionState,
 } from "@sidereal/sim/station-sections";
-import { hostedStation } from "@sidereal/sim/station-structure";
+import { hostedStation, stationToWing } from "@sidereal/sim/station-structure";
 import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
 import { tradeOf } from "./shop-trade";
 import { jobsOf } from "./station-jobs";
+import type { StationSpot } from "./component-control-station";
 import { atWarWith, purse } from "./wallet-service";
 
 /** The service-panel name of a shop, and back. */
@@ -287,7 +293,14 @@ export function createOrders(
     async send(
       done: string | (() => string),
       send: () => Promise<unknown>,
-      cue?: "buy" | "sell" | "loader-seat",
+      cue?:
+        | "buy"
+        | "sell"
+        | "loader-seat"
+        | "console"
+        | "builder-clamp"
+        | "batch-done"
+        | "pickup",
     ) {
       if (disposed || pending || !connection.isActive) return;
       pending = true;
@@ -321,10 +334,14 @@ function openFreight(
 ) {
   const { db } = connection;
   const orders = createOrders(connection, host);
-  const dockedAt = (stationId?: string) =>
-    [...db.ownStationBerth.iter()].find(
+  // With several ships here: the one the player came with.
+  const dockedAt = (stationId?: string) => {
+    const docked = [...db.ownStationBerth.iter()].filter(
       (b) => b.phase === "docked" && b.stationId === stationId,
-    )?.shipId;
+    );
+    const came = [...(db.ownStationVisit?.iter() ?? [])][0]?.returnShipId;
+    return (docked.find((b) => b.shipId === came) ?? docked[0])?.shipId;
+  };
   const waiting = (stationId?: string) =>
     [...db.ownStationFreight.iter()].filter((g) => g.stationId === stationId);
   const read = (): FreightView => {
@@ -383,6 +400,23 @@ function shownIn(
   const layout = shop.kind === "full" ? shopLayout(station, shop) : undefined;
   return layout && new Set(layout.displays.map((d) => d.definitionId));
 }
+/** What the server serves this customer with where they stand (#1241): everything at the counter, at a
+ * shelf only what is on it. Without a place nothing is known, and the server answers. */
+function servesHere(
+  station: ReturnType<typeof hostedStation>,
+  shop: StationShop,
+  spot: StationSpot | undefined,
+): (definitionId?: string) => boolean {
+  const layout = station && shopLayout(station, shop),
+    room = spot && station?.roomAt(spot.deck, spot.x, spot.y),
+    wing = station?.plan.wings.find((w) => w.id === room?.wing);
+  if (!layout || !spot || !room || !wing) return () => true;
+  const visitor = {
+    room: room.id,
+    at: stationToWing(wing, [spot.x, spot.y]),
+  };
+  return (definitionId) => canReachShop(layout, visitor, definitionId);
+}
 /** One open shop. What it sells and asks is content; the server sends only the
  * shelves that are not full, and checks the price again when it sells. */
 export function openStationShopService(
@@ -395,6 +429,8 @@ export function openStationShopService(
     reducedMotion(): boolean;
     /** Show this good first. */
     definitionId?: string;
+    /** Where the customer stands: a shelf serves only what is on it. */
+    spot?(): StationSpot | undefined;
   },
 ) {
   const shop = stationShop(shopId);
@@ -428,6 +464,18 @@ export function openStationShopService(
   const orders = createOrders(connection, host);
   const order = orders.send;
 
+  /** The player's ships at this station, the newest last. */
+  const moored = (stationId?: string) =>
+    [...connection.db.ownStationBerth.iter()]
+      .filter((b) => b.phase === "docked" && b.stationId === stationId)
+      .sort((a, b) => Number(a.phaseMicros - b.phaseMicros))
+      .map(({ shipId, berthId }) => {
+        const name = [...connection.db.ownShips.iter()].find(
+          ({ id }) => id === shipId,
+        )?.name;
+        return { name: name ? nameText(name) : "Your ship", berthId };
+      });
+
   function read(): ShopView {
     const { db } = connection;
     const { row, ...front } = frontOf(connection, shop!, host);
@@ -438,7 +486,9 @@ export function openStationShopService(
       ),
       station = hosted && hostedStation(hosted),
       shown = station && shownIn(station, shop!),
-      hallAt = station && hall && shopLayout(station, hall.shop);
+      hallAt = station && hall && shopLayout(station, hall.shop),
+      serves = servesHere(station, shop!, host.spot?.()),
+      atShelf = serves() ? undefined : "Only at the counter";
     const { items } = host.inventory();
     const carried = new Map(items.map((i) => [i.id, i]));
     const trade = tradeOf(connection, shop!, left, (host.now ?? Date.now)());
@@ -463,7 +513,7 @@ export function openStationShopService(
             ? "It has enough of these"
             : credits > (trade.view.purse ?? Infinity)
               ? "Not enough money left here"
-              : undefined,
+              : atShelf,
       };
     };
     const taken = new Map(bulkOffers(shop!).map((o) => [o.definitionId, o]));
@@ -494,7 +544,7 @@ export function openStationShopService(
               : !room
                 ? "It has enough of these"
                 : credits(most) >= 1
-                  ? undefined
+                  ? atShelf
                   : most < room
                     ? "Not enough money left here"
                     : "Too little for one credit",
@@ -534,6 +584,7 @@ export function openStationShopService(
           opensAt: offer.opensAt,
           freight: offer.freight,
           unshown: shown && !shown.has(definition.id),
+          counterOnly: !serves(definition.id),
         })),
         // What is too big for this shop: to be seen, and where to go for it.
         ...elsewhere.map(({ offer, definition }) => ({
@@ -587,6 +638,41 @@ export function openStationShopService(
       trade: trade.view,
       ...(shopId === SHIP_BUILD_SHOP_ID
         ? {
+            ownShips: [...(db.ownYardOffers?.iter() ?? [])]
+              .sort((a, b) => a.berthId.localeCompare(b.berthId))
+              .map((o) => {
+                const worth = Number(o.credits),
+                  // Rounded down, because the clock here can be ahead of the server's.
+                  purse = Math.floor((trade.view.purse ?? 0) / 10) * 10;
+                return {
+                  ...{ id: o.shipId, name: o.name, berth: o.berthId },
+                  ...{ damaged: o.damaged, crates: o.crates },
+                  credits: Math.min(worth, purse),
+                  worth: worth > purse ? worth : undefined,
+                  refusal:
+                    o.refusal ||
+                    (purse ? undefined : "The shops here have no money left"),
+                };
+              }),
+            yard: YARD_SHIPS.flatMap((id) => {
+              const row = [...(db.visibleYardShips?.iter() ?? [])].find(
+                  (r) => r.prefabId === id,
+                ),
+                ship = yardShip(id);
+              return row && ship
+                ? [
+                    {
+                      ...{ id, name: shipName(ship.prefab), price: ship.price },
+                      about: `${ship.prefab.role}, ${ship.lengthM} × ${ship.beamM} m, ${GUN_SKIN_NAMES[ship.prefab.theme as keyof typeof GUN_SKIN_NAMES] ?? ship.prefab.faction}`,
+                      stock: row.stock,
+                      built: row.doneKg / ship.massKg,
+                      waitsFor: (
+                        JSON.parse(row.waitsForJson) as string[]
+                      ).flatMap((g) => inventoryDefinition(g)?.name ?? []),
+                    },
+                  ]
+                : [];
+            }),
             hullPlans: (() => {
               const planRow = [
                 ...(connection.db.ownHullPlans?.iter() ?? []),
@@ -717,6 +803,39 @@ export function openStationShopService(
     },
     ...(shopId === SHIP_BUILD_SHOP_ID
       ? {
+          buyShip: (id: string, price: number) => {
+            const ship = yardShip(id);
+            void order(
+              () => {
+                const at = moored(
+                  frontOf(connection, shop!, host).row?.stationId,
+                ).at(-1);
+                return `The ${ship ? nameText(shipName(ship.prefab)) : "ship"} is yours${at ? `, at berth ${at.berthId}` : ""}.`;
+              },
+              () =>
+                connection.reducers.buyYardShip({
+                  prefabId: id,
+                  expectedCredits: BigInt(price),
+                  operationId: createOperationId(),
+                }),
+              "buy",
+            );
+          },
+          sellShip: (shipId: string, credits: number) => {
+            const name = [...(connection.db.ownYardOffers?.iter() ?? [])].find(
+              (o) => o.shipId === shipId,
+            )?.name;
+            void order(
+              `Sold ${name ? nameText(name) : "the ship"} to the yard`,
+              () =>
+                connection.reducers.sellShipToYard({
+                  shipId,
+                  expectedCredits: BigInt(credits),
+                  operationId: createOperationId(),
+                }),
+              "sell",
+            );
+          },
           hullPlans: {
             claim: () =>
               void order("Hull plan licence unlocked.", () =>

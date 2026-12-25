@@ -28,11 +28,13 @@ import {
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
   NPC_MANNERS,
+  NPC_REACTIONS,
   npcId,
   npcIn,
   PEOPLE_FIRST_NAMES,
   PEOPLE_LAST_NAMES,
   type NpcManner,
+  type NpcReaction,
 } from "@sidereal/content/npcs";
 import {
   KEYSTONE_PLAN,
@@ -1111,6 +1113,7 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
       hair: StationPost["hair"];
       clothes: string;
       manner: NpcManner;
+      reaction?: NpcReaction | undefined;
     },
     change: (part: Omit<StationKeeper, "shopId">) => void,
   ): PropertyGroup["fields"] => {
@@ -1205,6 +1208,22 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
           label: m[0]!.toUpperCase() + m.slice(1),
         })),
         onChange: (m: string) => change({ manner: m as NpcManner }),
+      },
+      {
+        id: "reaction",
+        label: "To players",
+        kind: "choice",
+        disabled,
+        value: now.reaction ?? "",
+        options: [
+          { value: "", label: "As their manner" },
+          ...NPC_REACTIONS.map((r) => ({
+            value: r,
+            label: r[0]!.toUpperCase() + r.slice(1),
+          })),
+        ],
+        onChange: (r: string) =>
+          change({ reaction: (r || undefined) as NpcReaction | undefined }),
       },
     ];
   };
@@ -1676,6 +1695,7 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
               hair: [who.look.hairStyle, who.look.hair],
               clothes: who.look.equippedComponents.uniform ?? "",
               manner: who.manner,
+              reaction: who.reaction,
             },
             change,
           ),

@@ -205,6 +205,29 @@ export const ArmouryTestItem = __t.object("ArmouryTestItem", {
 });
 export type ArmouryTestItem = __Infer<typeof ArmouryTestItem>;
 
+export const AsteroidRockPiece = __t.object("AsteroidRockPiece", {
+  id: __t.string(),
+  systemId: __t.string(),
+  fieldId: __t.string(),
+  cellX: __t.i64(),
+  cellY: __t.i64(),
+  x: __t.f64(),
+  y: __t.f64(),
+  height: __t.f64(),
+  radius: __t.f64(),
+  seed: __t.u32(),
+  rockRadius: __t.f64(),
+  frameX: __t.f64(),
+  frameY: __t.f64(),
+  fromX: __t.f64(),
+  fromY: __t.f64(),
+  cellsLeft: __t.string(),
+  veinsJson: __t.string(),
+  expiresMicros: __t.u64(),
+  lastMicros: __t.u64(),
+});
+export type AsteroidRockPiece = __Infer<typeof AsteroidRockPiece>;
+
 export const AsteroidRockState = __t.object("AsteroidRockState", {
   rockId: __t.string(),
   systemId: __t.string(),
@@ -217,6 +240,7 @@ export const AsteroidRockState = __t.object("AsteroidRockState", {
   respawnCount: __t.u32(),
   findClaimed: __t.bool(),
   updatedMicros: __t.u64(),
+  cellsLeft: __t.string(),
 });
 export type AsteroidRockState = __Infer<typeof AsteroidRockState>;
 
@@ -1124,6 +1148,21 @@ export const ConstructionInstance = __t.object("ConstructionInstance", {
   createdMicros: __t.u64(),
 });
 export type ConstructionInstance = __Infer<typeof ConstructionInstance>;
+
+export const ConstructionInstanceHead = __t.object("ConstructionInstanceHead", {
+  id: __t.string(),
+  owner: __t.identity(),
+  workspaceId: __t.string(),
+  blueprintId: __t.string(),
+  blueprintSha256: __t.string(),
+  name: __t.string(),
+  revision: __t.u64(),
+  spawnDeckId: __t.string(),
+  spawnX: __t.f64(),
+  spawnY: __t.f64(),
+  createdMicros: __t.u64(),
+});
+export type ConstructionInstanceHead = __Infer<typeof ConstructionInstanceHead>;
 
 export const ConstructionInstanceStatus = __t.object("ConstructionInstanceStatus", {
   id: __t.string(),
@@ -2714,6 +2753,22 @@ export type NearbyFieldRockVeinStatus = __Infer<typeof NearbyFieldRockVeinStatus
 export const NearbyFieldRockVeins = __t.object("NearbyFieldRockVeins", {});
 export type NearbyFieldRockVeins = __Infer<typeof NearbyFieldRockVeins>;
 
+export const NearbyRockShape = __t.object("NearbyRockShape", {
+  rockId: __t.string(),
+  systemId: __t.string(),
+  seed: __t.u32(),
+  rockRadius: __t.f64(),
+  frameX: __t.f64(),
+  frameY: __t.f64(),
+  fromX: __t.f64(),
+  fromY: __t.f64(),
+  cellsLeft: __t.string(),
+});
+export type NearbyRockShape = __Infer<typeof NearbyRockShape>;
+
+export const NearbyRockShapes = __t.object("NearbyRockShapes", {});
+export type NearbyRockShapes = __Infer<typeof NearbyRockShapes>;
+
 export const ObjectLifecycle = __t.object("ObjectLifecycle", {
   objectId: __t.string(),
   objectKind: __t.string(),
@@ -3529,6 +3584,20 @@ export type OwnTractorBeamLinks = __Infer<typeof OwnTractorBeamLinks>;
 export const OwnWorldAdmission = __t.object("OwnWorldAdmission", {});
 export type OwnWorldAdmission = __Infer<typeof OwnWorldAdmission>;
 
+export const OwnYardOffer = __t.object("OwnYardOffer", {
+  shipId: __t.string(),
+  name: __t.string(),
+  berthId: __t.string(),
+  credits: __t.u64(),
+  damaged: __t.bool(),
+  crates: __t.u32(),
+  refusal: __t.string(),
+});
+export type OwnYardOffer = __Infer<typeof OwnYardOffer>;
+
+export const OwnYardOffers = __t.object("OwnYardOffers", {});
+export type OwnYardOffers = __Infer<typeof OwnYardOffers>;
+
 export const OwnedShip = __t.object("OwnedShip", {
   id: __t.string(),
   owner: __t.identity(),
@@ -3672,6 +3741,15 @@ export type PublishedItemDefinition = __Infer<typeof PublishedItemDefinition>;
 
 export const PublishedItemDefinitions = __t.object("PublishedItemDefinitions", {});
 export type PublishedItemDefinitions = __Infer<typeof PublishedItemDefinitions>;
+
+export const PushedPart = __t.object("PushedPart", {
+  id: __t.string(),
+  shipId: __t.string(),
+  objectId: __t.string(),
+  characterId: __t.string(),
+  untilMicros: __t.u64(),
+});
+export type PushedPart = __Infer<typeof PushedPart>;
 
 export const QuestItemRow = __t.object("QuestItemRow", {
   item: __t.string(),
@@ -4032,6 +4110,14 @@ export const SharedShipDescriptionProjection = __t.object("SharedShipDescription
   displayName: __t.string(),
 });
 export type SharedShipDescriptionProjection = __Infer<typeof SharedShipDescriptionProjection>;
+
+export const SharedShipExhaust = __t.object("SharedShipExhaust", {
+  shipId: __t.string(),
+  sources: __t.array(__t.string()),
+  levels: __t.byteArray(),
+  redline: __t.bool(),
+});
+export type SharedShipExhaust = __Infer<typeof SharedShipExhaust>;
 
 export const SharedShipMotionProjection = __t.object("SharedShipMotionProjection", {
   shipId: __t.string(),
@@ -6478,6 +6564,17 @@ export const StationWorkEntry = __t.object("StationWorkEntry", {
 });
 export type StationWorkEntry = __Infer<typeof StationWorkEntry>;
 
+export const StationYard = __t.object("StationYard", {
+  id: __t.string(),
+  stationId: __t.string(),
+  prefabId: __t.string(),
+  stock: __t.u32(),
+  doneJson: __t.string(),
+  waitsForJson: __t.string(),
+  sinceMicros: __t.i64(),
+});
+export type StationYard = __Infer<typeof StationYard>;
+
 export const StorageBinding = __t.object("StorageBinding", {
   id: __t.string(),
   characterId: __t.string(),
@@ -7132,6 +7229,9 @@ export type VisibleShipDescriptions = __Infer<typeof VisibleShipDescriptions>;
 export const VisibleShipDockingLinks = __t.object("VisibleShipDockingLinks", {});
 export type VisibleShipDockingLinks = __Infer<typeof VisibleShipDockingLinks>;
 
+export const VisibleShipExhaust = __t.object("VisibleShipExhaust", {});
+export type VisibleShipExhaust = __Infer<typeof VisibleShipExhaust>;
+
 export const VisibleShipJumpDrives = __t.object("VisibleShipJumpDrives", {});
 export type VisibleShipJumpDrives = __Infer<typeof VisibleShipJumpDrives>;
 
@@ -7276,6 +7376,18 @@ export type VisibleTransitGates = __Infer<typeof VisibleTransitGates>;
 
 export const VisibleWatchingCameras = __t.object("VisibleWatchingCameras", {});
 export type VisibleWatchingCameras = __Infer<typeof VisibleWatchingCameras>;
+
+export const VisibleYardShip = __t.object("VisibleYardShip", {
+  id: __t.string(),
+  prefabId: __t.string(),
+  stock: __t.u32(),
+  doneKg: __t.u32(),
+  waitsForJson: __t.string(),
+});
+export type VisibleYardShip = __Infer<typeof VisibleYardShip>;
+
+export const VisibleYardShips = __t.object("VisibleYardShips", {});
+export type VisibleYardShips = __Infer<typeof VisibleYardShips>;
 
 export const WatchPerson = __t.object("WatchPerson", {
   characterId: __t.string(),

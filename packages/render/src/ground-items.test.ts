@@ -38,7 +38,7 @@ describe("ground item meshes", () => {
     const byId = (id: string) =>
       groundItemMeshUrl(INVENTORY_DEFINITIONS.find((d) => d.id === id)!);
     expect(byId("carbine")).toBe(
-      "/assets/crew/study-v2-r003/items/compact_carbine.lod1.glb",
+      "/assets/crew/first-guns-r001/items/compact_carbine.lod1.glb",
     );
     expect(byId("medkit")).toBe(
       "/assets/crew/field-items-r001/field/med_kit.lod1.glb",

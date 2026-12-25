@@ -430,7 +430,7 @@ describe("game read access & cargo view short-circuits (#758)", () => {
     ).toContain(crateScope.containerId);
   });
 
-  test("reachableCargoContainers skips item reads for flat roots and reads constructionInstance once", () => {
+  test("reachableCargoContainers skips item reads for flat roots and never reads the plan of the ship", () => {
     const w = createWorldTestContext();
     w.configureStarterPrefab(FED_WREN_PIN);
     const alice = w.connectDevPlayer("cargo-containers-flat");
@@ -502,7 +502,7 @@ describe("game read access & cargo view short-circuits (#758)", () => {
     const containers = reachableCargoContainers(trackedView);
     expect(containers.map((c) => c.id)).toContain(crateScope.containerId);
     expect(itemReads).toBe(0);
-    expect(instanceReads).toBe(1);
+    expect(instanceReads).toBe(0);
   });
 
   test("reachableCargoSlotPolicies gates before reach/instance reads when the deck has no policies", () => {
