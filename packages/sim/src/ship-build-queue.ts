@@ -11,6 +11,7 @@
 import { G, placedTileSize } from "@sidereal/content/construction-grammar";
 import {
   DEFAULT_BUILD_HAUL_DISTANCE_M,
+  RAW_PART_BUNDLE_KG,
   STATION_LENDER_DRONES,
   droneSpecFor,
   type DroneQuality,
@@ -177,13 +178,6 @@ export interface BuildQueueStep {
 }
 
 const MICROS_PER_SECOND = 1_000_000n;
-
-/** Sum of units (kg) in a material bill. */
-export function billUnits(bill: Readonly<Bill>): number {
-  let total = 0;
-  for (const n of Object.values(bill)) if (n > 0) total += n;
-  return total;
-}
 
 /** Wall-clock seconds needed to accumulate `workSeconds` of active drone work, including recharges. */
 export function wallSecondsForWork(
@@ -649,7 +643,6 @@ export function repairQueueSteps(
   const distanceM = options?.distanceM ?? DEFAULT_BUILD_HAUL_DISTANCE_M;
   const required: Bill = {};
   const steps: BuildQueueStep[] = [];
-  let workUsed = 0;
 
   // 1. Group damaged/destroyed hull voxels by 1 m hull plan cell (deckIndex, x, y).
   const hullGroups = new Map<
@@ -697,25 +690,12 @@ export function repairQueueSteps(
       if (need > 0) materialBill[matId] = need;
     }
     addBill(required, materialBill);
-    const units = Math.max(1, billUnits(materialBill));
-    const { workSeconds, durationMicros, trips } = stepDurationMicros(
-      units,
-      drone,
-      droneCount,
-      workUsed,
-      distanceM,
-      options?.fleet,
-    );
-    workUsed += workSeconds;
     steps.push({
       kind: "repair-hull",
       label: `Repair hull [${grp.cell[0]}, ${grp.cell[1]}]`,
       commands: [],
-      units,
-      trips,
+      ...UNTIMED,
       distanceM,
-      workSeconds,
-      durationMicros: durationMicros.toString(),
       materialBill,
       backBill: {},
       targetPlanAt: [grp.cell[0] + 0.5, grp.cell[1] + 0.5],
@@ -778,25 +758,12 @@ export function repairQueueSteps(
     }
     addBill(required, materialBill);
     const placed = placeMount(mount, spec, geoms, doc);
-    const units = Math.max(1, billUnits(materialBill));
-    const { workSeconds, durationMicros, trips } = stepDurationMicros(
-      units,
-      drone,
-      droneCount,
-      workUsed,
-      distanceM,
-      options?.fleet,
-    );
-    workUsed += workSeconds;
     steps.push({
       kind: "repair-component",
       label: `Repair ${label}`,
       commands: [],
-      units,
-      trips,
+      ...UNTIMED,
       distanceM,
-      workSeconds,
-      durationMicros: durationMicros.toString(),
       materialBill,
       backBill: {},
       targetPlanAt: [
@@ -815,7 +782,55 @@ export function repairQueueSteps(
     });
   }
 
-  return { steps, required };
+  return {
+    steps: timeRepairSteps(steps, catalog, drone, droneCount, options?.fleet),
+    required,
+  };
+}
+
+const UNTIMED = { units: 0, trips: 0, workSeconds: 0, durationMicros: "0" };
+/** Drones carry the material of a repair in the same loads as for building (#1469): plates one by one,
+ * a finished part in a few loads, and whatever goes into a machine by the 10 kg. To be done again when
+ * the bills change. */
+export function timeRepairSteps(
+  steps: readonly BuildQueueStep[],
+  catalog: PrefabComponentCatalog,
+  drone: BuildDroneSpec,
+  droneCount: number,
+  fleet?: readonly DroneSpec[],
+): BuildQueueStep[] {
+  let workUsed = 0;
+  return steps.map((step) => {
+    const { materialBill: bill, repair } = step;
+    const units =
+      repair?.kind === "component" && !Object.keys(bill).some(shipPart)
+        ? Object.values(bill).reduce(
+            (sum, n) => sum + Math.ceil(n / RAW_PART_BUNDLE_KG),
+            0,
+          )
+        : stepHaulItems(
+            bill,
+            { goesIn: [], comesOut: [], moves: [] },
+            {},
+            catalog,
+          );
+    const { workSeconds, durationMicros, trips } = stepDurationMicros(
+      units,
+      drone,
+      droneCount,
+      workUsed,
+      step.distanceM,
+      fleet,
+    );
+    workUsed += workSeconds;
+    return {
+      ...step,
+      units,
+      trips,
+      workSeconds,
+      durationMicros: durationMicros.toString(),
+    };
+  });
 }
 
 /** Human-readable build duration (e.g. "45 s", "4 min 12 s", "1 h 5 min"). */
