@@ -251,3 +251,48 @@ test("Fuel canister item menu offers Refuel ship when aboard, pours fuel, and ex
     expect(refuelShip).not.toHaveBeenCalled();
   }
 });
+
+test("Ship systems shows the price before fuel is bought, and what an empty purse gets", () => {
+  for (const [w, h] of [
+    [1280, 720],
+    [390, 844],
+  ]) {
+    const draw = (credits: number | undefined, remainingL = 140) => {
+      const { ui } = kitFixture(w, h);
+      const text: string[] = [];
+      ui.ctx.fillText = (part) => void text.push(part);
+      ui.width = w!;
+      ui.height = h!;
+      const buyFuel = vi.fn();
+      const state = makeSystemsState(
+        baseFuel({
+          ...{ capacityL: 1400, remainingL },
+          sale:
+            credits === undefined
+              ? undefined
+              : { stationId: "s", stationName: "Keystone", credits },
+        }),
+      );
+      const win = createShipSystemsWindow(() => state, {
+        ...{ close: vi.fn(), inspect: vi.fn(), power: vi.fn(), buyFuel },
+      });
+      ui.hits = [];
+      win.draw(ui);
+      return {
+        buyFuel,
+        words: text.join(" ").replace(/\s+/g, " "),
+        buttons: ui.hits.filter(({ id }) => id.startsWith("buy-fuel:")),
+      };
+    };
+    const rich = draw(500);
+    expect(rich.buttons.map(({ label }) => label)).toEqual([
+      "A quarter of the tank: 350 L for 88 credits",
+      "Fill the tank: 1260 L for 315 credits",
+    ]);
+    rich.buttons[1]!.action!();
+    expect(rich.buyFuel).toHaveBeenCalledExactlyOnceWith(1260, 315);
+    expect(draw(0).buttons).toEqual([]);
+    expect(draw(0).words).toContain("The first 10% of a tank is free");
+    expect(draw(undefined, 0).words).toContain("a tow home is free");
+  }
+});

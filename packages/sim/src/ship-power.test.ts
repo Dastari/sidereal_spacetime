@@ -8,6 +8,7 @@ import {
   type PowerDeviceState,
 } from "./ship-power";
 import { compilePrefabShipSystems } from "./prefab-ship-systems";
+import { POWER_CLASSES, powerClassOf } from "./ship-systems";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 const device = (id: string, patch: Partial<PowerDevice> = {}): PowerDevice => ({
@@ -260,4 +261,38 @@ test("a ship at rest keeps its rooms and lets its guns stand by (#1220)", () => 
         .reduce((sum, d) => sum + d.demandW, 0) / 1000;
   expect(kw(rest, 0)).toBe(kw(devices, 0));
   expect(kw(rest, 5)).toBeLessThan(kw(devices, 5) / 4);
+});
+
+test("a ship short of power goes dark in three steps, flight and air last (#337)", () => {
+  const devices = powerDevices(
+      compilePrefabShipSystems(
+        prefabById("fed.l.bastion-plan")!,
+        defaultPrefabComponentCatalog().revision,
+      ).input,
+      "combat",
+    ).filter((d) => !d.generationW && !d.capacityJ && d.demandW > 0),
+    lines = device("factory-lines", { demandW: 40_000, priority: 6 }),
+    all = [...devices, lines],
+    needs = (step: string) =>
+      all
+        .filter((d) => powerClassOf(d.priority) === step)
+        .reduce((sum, d) => sum + d.demandW, 0);
+  const dark = (watts: number) => {
+    const { supply } = stepPower(
+      [...all, device("store", { capacityJ: 1e12, dischargeW: watts })],
+      [island("store", ...all.map((d) => d.id))],
+      [state("store", 1e11)],
+    );
+    return POWER_CLASSES.filter((step) =>
+      all.some(
+        (d) => powerClassOf(d.priority) === step && supply[d.id]! < 0.995,
+      ),
+    );
+  };
+  const [comfort, production, flight] = POWER_CLASSES.map(needs);
+  expect(comfort).toBeGreaterThan(0);
+  expect(dark(comfort! + production! + flight! + 1)).toEqual([]);
+  expect(dark(production! + flight! + 1)).toEqual(["comfort"]);
+  expect(dark(flight! + 1)).toEqual(["comfort", "production"]);
+  expect(dark(flight! / 2)).toEqual(["comfort", "production", "flight"]);
 });

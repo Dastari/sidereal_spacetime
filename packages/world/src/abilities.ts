@@ -54,8 +54,8 @@ import {
   startDose,
   startMedkit,
   takeCarriedMedkit,
-  treatAtOnce,
 } from "./medkit-use";
+import { stepThrownKits, throwKit } from "./medkit-throw";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { createReachChecker } from "./repair-bay";
 import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
@@ -171,9 +171,9 @@ const USE: Readonly<
     showCue(ctx, actor.id, id, lastsMs, people.join(","));
     setWait(ctx, actor.id, id, waitMs);
   },
-  "throw-medkit"(ctx, actor, { id, lastsMs, waitMs }, owned) {
+  "throw-medkit"(ctx, actor, { id, waitMs }) {
     const now = ctx.timestamp.microsSinceUnixEpoch,
-      { throwReachM, throwSelf } = ABILITY_RULES;
+      { throwReachM } = ABILITY_RULES;
     const busy = waitSeconds(
       ctx.db.medkitWait.characterId.find(actor.id)?.readyMicros ?? 0n,
       now,
@@ -189,11 +189,7 @@ const USE: Readonly<
       clearThrow(ctx, actor, body, throwReachM),
     );
     if (!target) fail("Something is in the way");
-    const kit = takeCarriedMedkit(ctx, actor.id, true)!;
-    treatAtOnce(ctx, actor.id, target.id, kit.definitionId, 1);
-    if (owned.has("throw-medkit+"))
-      treatAtOnce(ctx, actor.id, actor.id, kit.definitionId, throwSelf);
-    showCue(ctx, actor.id, id, lastsMs, target.id);
+    showCue(ctx, actor.id, id, throwKit(ctx, actor, target), target.id);
     setWait(ctx, actor.id, id, waitMs);
   },
   "slow-dose"(ctx, actor, _ability, owned) {
@@ -698,6 +694,7 @@ export function acceptMap(ctx: Context, args: { characterId: string }) {
 export function stepAbilities(ctx: Context) {
   const now = ctx.timestamp.microsSinceUnixEpoch,
     { db } = ctx;
+  stepThrownKits(ctx);
   if (db.slowDose.count())
     for (const dose of [...db.slowDose.iter()]) stepDose(ctx, dose, now);
   // Nothing below needs more than a quarter of a second.

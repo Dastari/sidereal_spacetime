@@ -2646,6 +2646,20 @@ export const MapShipProjection = __t.object("MapShipProjection", {
 });
 export type MapShipProjection = __Infer<typeof MapShipProjection>;
 
+export const MedkitFlight = __t.object("MedkitFlight", {
+  characterId: __t.string(),
+  targetId: __t.string(),
+  definitionId: __t.string(),
+  landsMicros: __t.u64(),
+  frameId: __t.string(),
+  deckId: __t.string(),
+  localX: __t.f64(),
+  localY: __t.f64(),
+  itemId: __t.string(),
+  placementId: __t.string(),
+});
+export type MedkitFlight = __Infer<typeof MedkitFlight>;
+
 export const MedkitUse = __t.object("MedkitUse", {
   characterId: __t.string(),
   itemId: __t.string(),
@@ -2763,6 +2777,7 @@ export const NearbyRockShape = __t.object("NearbyRockShape", {
   fromX: __t.f64(),
   fromY: __t.f64(),
   cellsLeft: __t.string(),
+  minerals: __t.string(),
 });
 export type NearbyRockShape = __Infer<typeof NearbyRockShape>;
 
@@ -3180,6 +3195,9 @@ export type OwnPassengerGrants = __Infer<typeof OwnPassengerGrants>;
 
 export const OwnPassengerVisit = __t.object("OwnPassengerVisit", {});
 export type OwnPassengerVisit = __Infer<typeof OwnPassengerVisit>;
+
+export const OwnPirateNotices = __t.object("OwnPirateNotices", {});
+export type OwnPirateNotices = __Infer<typeof OwnPirateNotices>;
 
 export const OwnProgress = __t.object("OwnProgress", {});
 export type OwnProgress = __Infer<typeof OwnProgress>;
@@ -3675,6 +3693,36 @@ export const PilotLayoutReceipt = __t.object("PilotLayoutReceipt", {
 });
 export type PilotLayoutReceipt = __Infer<typeof PilotLayoutReceipt>;
 
+export const PirateBase = __t.object("PirateBase", {
+  id: __t.string(),
+  on: __t.bool(),
+  ships: __t.u32(),
+  stock: __t.u32(),
+  stockMicros: __t.u64(),
+});
+export type PirateBase = __Infer<typeof PirateBase>;
+
+export const PirateNotice = __t.object("PirateNotice", {
+  shipId: __t.string(),
+  name: __t.string(),
+  stage: __t.string(),
+  stageMicros: __t.u64(),
+  attackMicros: __t.u64(),
+});
+export type PirateNotice = __Infer<typeof PirateNotice>;
+
+export const PirateShip = __t.object("PirateShip", {
+  shipId: __t.string(),
+  baseId: __t.string(),
+  stage: __t.string(),
+  stageMicros: __t.u64(),
+  targetShipId: __t.string(),
+  aimAt: __t.string(),
+  stuckMicros: __t.u64(),
+  aloneMicros: __t.u64(),
+});
+export type PirateShip = __Infer<typeof PirateShip>;
+
 export const PrefabCompartmentAtmosphere = __t.object("PrefabCompartmentAtmosphere", {
   id: __t.string(),
   shipId: __t.string(),
@@ -3858,6 +3906,7 @@ export const RunningDarkReading = __t.object("RunningDarkReading", {
   sinceMicros: __t.u64(),
   heat: __t.f64(),
   ended: __t.string(),
+  skill: __t.u8(),
 });
 export type RunningDarkReading = __Infer<typeof RunningDarkReading>;
 
@@ -4757,6 +4806,10 @@ export const ShipMiningBeam = __t.object("ShipMiningBeam", {
   startMicros: __t.u64(),
   nextChunkMicros: __t.u64(),
   chunksCut: __t.u32(),
+  cell: __t.i32(),
+  aimX: __t.f64(),
+  aimY: __t.f64(),
+  owedKg: __t.f64(),
 });
 export type ShipMiningBeam = __Infer<typeof ShipMiningBeam>;
 
@@ -5083,6 +5136,7 @@ export const ShipPowerSummary = __t.object("ShipPowerSummary", {
   brownout: __t.bool(),
   corePowered: __t.bool(),
   networksJson: __t.string(),
+  shortJson: __t.string(),
 });
 export type ShipPowerSummary = __Infer<typeof ShipPowerSummary>;
 
@@ -5218,6 +5272,7 @@ export const ShipRunningDark = __t.object("ShipRunningDark", {
   sinceMicros: __t.u64(),
   heat: __t.f64(),
   ended: __t.string(),
+  skill: __t.u8(),
 });
 export type ShipRunningDark = __Infer<typeof ShipRunningDark>;
 

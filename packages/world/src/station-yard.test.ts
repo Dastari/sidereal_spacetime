@@ -242,8 +242,9 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
 
   // Nothing of it stays behind but the books, and the world goes on without it.
   world.stepWorldTicks(60);
+  // (The mark of its parts stays, so that no process goes on with rows it kept: one short row.)
   const books =
-    /Receipt|Archive|stationStockChange|currencyChange|Lifecycle|lifecycle|shipBuild$/;
+    /Receipt|Archive|stationStockChange|currencyChange|Lifecycle|lifecycle|shipBuild$|viewMark/;
   const left = Object.keys(db()).filter(
     (table) =>
       !books.test(table) &&

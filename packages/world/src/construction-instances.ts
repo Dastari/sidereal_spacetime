@@ -1,3 +1,4 @@
+import { updatePart } from "./ship-parts-kept";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { saveCharacter, saveWalkStep, supportedBody } from "./character-place";
 import { activeCharacterFor } from "./active-character";
@@ -517,7 +518,7 @@ export function refitInstance(
   // It belongs to the old revision, with which nobody may fly any more (construction-flight-resolver.ts).
   const flight = ctx.db.constructionFlightBinding?.shipId.find(instance.id);
   if (flight?.lifecycle === "active")
-    ctx.db.constructionFlightBinding.shipId.update({
+    updatePart(ctx.db, "constructionFlightBinding", {
       ...flight,
       lifecycle: "refitted",
     });
