@@ -9,6 +9,7 @@ import {
   workShipSounds,
   miningShipSounds,
   pressureShipSounds,
+  actionShipSounds,
   LOOP_GUARD,
   LOOP_SECONDS,
   type ShipCue,
@@ -164,7 +165,7 @@ export function beltMix(belts: readonly Belt[]) {
 export const shipUrl = (key: ShipCue | ShipLoop) =>
   key === "air-loss" || key === "departure"
     ? `/audio/notices/r001/${key}.opus`
-    : `/audio/ship/${pressureShipSounds.has(key) ? "r006" : miningShipSounds.has(key) ? "r005" : workShipSounds.has(key) ? "r004" : revisedShipSounds.has(key) ? "r003" : "r002"}/${key}.opus`;
+    : `/audio/ship/${actionShipSounds.has(key) ? "r007" : pressureShipSounds.has(key) ? "r006" : miningShipSounds.has(key) ? "r005" : workShipSounds.has(key) ? "r004" : revisedShipSounds.has(key) ? "r003" : "r002"}/${key}.opus`;
 export function shipSamples(ctx: BaseAudioContext) {
   const bank = sampleBank(ctx),
     last = new Map<ShipCue, number>();

@@ -1,5 +1,7 @@
 import type { ShopOrder } from "@sidereal/canvas-ui/shop-orders";
+import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { inventoryDefinition } from "@sidereal/content/inventory";
+import { STATION_HAULS } from "@sidereal/content/station-hauls";
 import { ORDER_QUEST } from "@sidereal/content/station-orders";
 import type { DbConnection } from "@sidereal/net";
 
@@ -39,5 +41,48 @@ export function ordersOf(
       (a, b) =>
         PLACE[a.state] - PLACE[b.state] ||
         (a.definition.name < b.definition.name ? -1 : 1),
+    );
+}
+
+/** The sealed crates of a freight counter, the player's own first. */
+export function haulsOf(
+  { db }: Pick<DbConnection, "db">,
+  now: number,
+): ShopOrder[] {
+  const rows = [...(db.visibleStationHauls?.iter() ?? [])],
+    full =
+      rows.filter((row) => row.state !== "open").length >= STATION_HAULS.most;
+  return rows
+    .map((row): ShopOrder => {
+      const mine = row.state !== "open",
+        spec = cargoContainerSpec(row.sizeClass),
+        there = row.state === "here";
+      return {
+        id: row.id,
+        definition: inventoryDefinition(row.definitionId),
+        quantity: row.quantity,
+        credits: Number(row.credits),
+        state: mine ? "mine" : "open",
+        have: there && row.aboard ? row.quantity : 0,
+        haul: {
+          to: row.toName,
+          deposit: Number(row.deposit),
+          size: spec
+            ? `${spec.footprintCellsX} × ${spec.footprintCellsY} m`
+            : "",
+          ...(mine && !there && { away: true, back: row.aboard }),
+        },
+        ...(mine && {
+          leftS: Math.max(0, Number(row.endsMicros) / 1e6 - now / 1000),
+        }),
+        refusal: !mine && full ? "You have two crates on the way" : undefined,
+      };
+    })
+    .sort(
+      (a, b) =>
+        PLACE[a.state] - PLACE[b.state] ||
+        +!!a.haul!.away - +!!b.haul!.away ||
+        (a.definition.name < b.definition.name ? -1 : 1) ||
+        b.quantity - a.quantity,
     );
 }

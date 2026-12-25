@@ -30,7 +30,7 @@ import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import { activeCharacterFor } from "./active-character";
 import { prefabBindingOf } from "./combat-damage";
 import { constructionCollision } from "./construction-doors";
-import { canConsumeConstructionPilot } from "./construction-pilot-authority";
+import { pilotHoldsHelm } from "./pilot-intent-guard";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { isShipCrew } from "./ship-crew-access";
 import { bodyPose } from "./seat-reach";
@@ -381,7 +381,7 @@ export function setShipEngineEnabled(
       visit.deckId,
       ctx.timestamp.microsSinceUnixEpoch,
     ).useObjects &&
-    !canConsumeConstructionPilot(ctx, actor.id)
+    !pilotHoldsHelm(ctx, actor.id, shipId)
   )
     throw new SenderError("Only the owner or the pilot can switch engines");
   const engine = [

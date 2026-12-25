@@ -12,7 +12,7 @@ import { stationKnownTo } from "./station-plan-host";
 
 type Db = Pick<
   ViewCtx<InferSchema<typeof world>>["db"],
-  "stationPlanHost" | "stationTester"
+  "stationPlanHost" | "stationTester" | "stationFound"
 >;
 /**
  * No rock of a mapped field lies this near to a station or a jump gate (m). That

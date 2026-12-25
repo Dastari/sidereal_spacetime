@@ -1,11 +1,12 @@
-/** Crates that a station's tractor beams hold now (issue #490). Every rule that opens, moves, takes or
- * puts something on a crate asks here first. No other imports, so that any module can use it. */
+/** Crates that a station's tractor beams hold now (issue #490), and sealed ones (#1438). Every rule that
+ * opens, moves, takes or puts something on a crate asks here first. No other imports, so that any module can use it. */
 import {
   cargoContainerSpec,
   cargoFootprintForRotation,
 } from "@sidereal/sim/cargo-containers";
 
 type Jobs = {
+  stationHaul?: { by_container?: { filter(id: string): Iterable<unknown> } };
   stationBeamJob?: {
     containerId?: {
       find(id: string): { containerId: string } | null | undefined;
@@ -26,6 +27,15 @@ type Jobs = {
 export const CRATE_IN_BEAM = "The station's beams hold this crate";
 export const crateInStationBeam = (db: unknown, containerId: string) =>
   !!(db as Jobs).stationBeamJob?.containerId?.find(containerId);
+
+export const CRATE_SEALED =
+  "This crate is sealed. Give the haul up in the quest list to open it: the deposit is then gone";
+/** It belongs to a haul between two stations. It can be moved and lost, but not opened or used. */
+export function crateSealed(db: unknown, containerId: string) {
+  const rows = (db as Jobs).stationHaul?.by_container?.filter(containerId);
+  for (const _ of rows ?? []) return true;
+  return false;
+}
 
 /** This floor is kept for a crate in the beams: the one it left, or the one it comes to. */
 export function placeKeptForBeam(

@@ -78,6 +78,8 @@ export interface GateLook {
   reachM: number;
   bowDeg: number;
   speedMs: number;
+  /** It lets go of a ship askew: metres a second aside, and radians a second of spin. */
+  rough?: { asideMs: number; spin: number };
   /** Credits for one ship by its size. */
   fares: GateFares;
 }
@@ -166,6 +168,7 @@ export function wildGate(leanDeg: number): GateLook {
     reachM: 110,
     bowDeg: 30,
     speedMs: 20,
+    rough: { asideMs: 6, spin: 0.6 },
     fares: { XS: 0, S: 0, M: 0, L: 0, XL: 0 },
   };
 }

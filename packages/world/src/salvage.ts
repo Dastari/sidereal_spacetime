@@ -45,7 +45,7 @@ import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import { isTestCopy } from "./armoury";
 import { canReadGame } from "./auth";
-import { crateInStationBeam } from "./cargo-in-beam";
+import { CRATE_SEALED, crateInStationBeam, crateSealed } from "./cargo-in-beam";
 import { gridStorageOf } from "./grid-storage";
 import { canAccessShipCargo } from "./cargo-containers";
 import {
@@ -1823,6 +1823,7 @@ export function lootSalvageItem(ctx: Context, args: LootSalvageItemArgs) {
     destShipId = cargoRow?.shipId ?? dest.shipId;
     if (!destShipId || !canAccessShipCargo(ctx, destShipId, actor, now))
       fail("Target ship container access denied");
+    if (crateSealed(ctx.db, dest.id)) fail(CRATE_SEALED);
     if (eva || actor.shipId !== destShipId)
       fail("Board the target ship to loot into its cargo container");
     const dist = Math.hypot(
