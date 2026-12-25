@@ -12,12 +12,19 @@ import {
 } from "spacetimedb/server";
 import {
   canNavigate,
+  freeStop,
   guidance,
   routeLeg,
   type RouteObstacle,
+  type SolidPlace,
 } from "@sidereal/sim/autopilot";
 import { DOCK_PILOT, canDockItself } from "@sidereal/sim/dock-pilot";
-import { gateApproach, gateWait } from "@sidereal/sim/jump-gate";
+import {
+  gateApproach,
+  gateKeepOut,
+  gateRadiusM,
+  gateWait,
+} from "@sidereal/sim/jump-gate";
 import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import { cruiseBrakeM } from "@sidereal/sim/afterburner";
 import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
@@ -74,8 +81,6 @@ export const AUTOPILOT = {
   stopMicros: 120_000_000n,
   /** Free space it leaves to stations, gates and guard platforms, beyond both hulls. */
   clearanceM: 120,
-  /** Half the width of a jump gate with its ring. */
-  gateM: 330,
   /** A leg around something counts as flown this close to its end. */
   legM: 40,
 } as const;
@@ -146,16 +151,16 @@ function inTheWay(
   shipId: string,
   /** The station it flies into, if any. */
   exceptStation?: string,
-): (RouteObstacle & { hullM: number })[] {
+): (RouteObstacle & SolidPlace)[] {
   const owner = db.ship.id.find(shipId)?.owner;
   if (!owner) return [];
   const own = radiusOf(db, shipId),
-    found: (RouteObstacle & { hullM: number })[] = [];
+    found: (RouteObstacle & SolidPlace)[] = [];
   const add = (at: { x: number; y: number }, theirs: number) =>
     found.push({
       x: at.x,
       y: at.y,
-      hullM: own + theirs,
+      hullM: theirs,
       radius: own + theirs + AUTOPILOT.clearanceM,
     });
   for (const host of db.stationPlanHost.by_system.filter(systemId)) {
@@ -165,7 +170,7 @@ function inTheWay(
     if (station) add(poseOf(host), stationHullModel(station).radiusM);
   }
   for (const gate of knownGates(db, systemId, owner))
-    add(gate, AUTOPILOT.gateM);
+    add(gate, gateRadiusM(lookOf(gate)));
   for (const berth of db.defensePlatformBerth.iter())
     if (
       berth.shipId !== shipId &&
@@ -173,6 +178,16 @@ function inTheWay(
     )
       add(berth, radiusOf(db, berth.shipId));
   return found;
+}
+
+/** Where ships come out of the gates. */
+function keptFree(db: Context["db"], systemId: string, shipId: string) {
+  const owner = db.ship.id.find(shipId)?.owner;
+  return owner
+    ? knownGates(db, systemId, owner).flatMap((gate) =>
+        gateKeepOut(gate, lookOf(gate)),
+      )
+    : [];
 }
 
 /** The gate whose waiting place, before the light, is this goal. */
@@ -190,7 +205,7 @@ function gateAhead(
     db,
     systemId,
     owner,
-    (at) => away(at) < AUTOPILOT.gateM,
+    (at) => away(at) < gateRadiusM(undefined),
   )) {
     const look = lookOf(gate);
     if (look && away(gateWait(gate, look)) < 1) return { gate, look };
@@ -207,7 +222,7 @@ function gateLeg(
   if (to.x === wait.x && to.y === wait.y) return;
   // Its own halves are gone round by the legs themselves.
   const others = solid.filter(
-    ({ x, y }) => Math.hypot(x - gate.x, y - gate.y) > AUTOPILOT.gateM,
+    ({ x, y }) => Math.hypot(x - gate.x, y - gate.y) > gateRadiusM(look),
   );
   return routeLeg(ship, to, others) ?? to;
 }
@@ -276,20 +291,19 @@ export function startAutopilot(
     )
   )
     throw new SenderError("That point is outside this system");
-  // A point inside a station: stop beside its wall, on this side.
-  const goal = { x: goalX, y: goalY },
-    solid = gateAhead(ctx.db, motion.systemId, shipId, goal)
-      ? []
-      : inTheWay(ctx.db, motion.systemId, shipId);
-  for (const o of solid) {
-    if (Math.hypot(goal.x - o.x, goal.y - o.y) >= o.hullM) continue;
-    const dx = motion.x - o.x,
-      dy = motion.y - o.y,
-      away = Math.hypot(dx, dy) || 1,
-      out = o.hullM + 20;
-    goal.x = o.x + (dx / away) * out;
-    goal.y = o.y + (dy / away) * out;
-  }
+  // A point inside a station or in the way of a gate: stop beside it.
+  const wanted = { x: goalX, y: goalY },
+    goal = gateAhead(ctx.db, motion.systemId, shipId, wanted)
+      ? wanted
+      : freeStop(
+          motion,
+          wanted,
+          [
+            ...inTheWay(ctx.db, motion.systemId, shipId),
+            ...keptFree(ctx.db, motion.systemId, shipId),
+          ],
+          radiusOf(ctx.db, shipId),
+        );
   giveOrder(ctx, order, goal, sequence, { stage: "Aligning", dock: "" });
 }
 /** "Dock for me": the docking control of a station takes the ship into the berth it keeps for it. The

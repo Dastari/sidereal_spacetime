@@ -51,6 +51,18 @@ it("shows the ship's own order over the mark, and its own command until the answ
     expect(helm.waypoint).toEqual(left);
   }
 });
+it("moves the mark to where the server really flies, so that it is gone after the arrival", () => {
+  const helm = createAutopilot(() => 0),
+    // A stage of the flight before is no answer to the new one.
+    before = { ...order, goalX: 9 },
+    moved = { ...order, goalX: 300 };
+  helm.set("s", { x: 0, y: 20_000 });
+  helm.follow("s", before);
+  helm.asked(true);
+  helm.follow("s", moved);
+  helm.follow("s", { ...moved, active: false, reason: "Arrived" });
+  expect(helm.waypoint).toBeUndefined();
+});
 it("tells everybody aboard where the ship flies, hits on the way and why it ended", () => {
   const line = (ship: { x: number; y: number }) =>
     autopilotLine(

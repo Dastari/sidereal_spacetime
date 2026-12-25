@@ -41,6 +41,16 @@ export function createAutopilot(now = () => performance.now()) {
         mark = undefined;
       scope = nextScope;
       order = next;
+      // The server may stop beside something solid: the mark goes to where the ship goes.
+      if (
+        asked?.on &&
+        mark &&
+        next?.active &&
+        (next.goalX !== asked.before?.goalX ||
+          next.goalY !== asked.before.goalY) &&
+        !/^(Docking|Undocking|Waiting)$/.test(next.stage)
+      )
+        mark = { scope: mark.scope, x: next.goalX, y: next.goalY };
       // Another row than the one we saw when asking: that is the answer.
       if (asked && next !== asked.before && !!next?.active === asked.on)
         asked = undefined;

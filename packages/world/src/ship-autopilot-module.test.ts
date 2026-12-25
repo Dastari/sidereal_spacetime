@@ -148,4 +148,17 @@ test("from behind a gate it flies round it and stops before the light, ready to 
   // Never through the rings or their walls.
   expect(nearest).toBeGreaterThan(150);
   expect(gateAdvice(gate, look, ship.motion())).toBeUndefined();
+
+  // The depot of Acubens lies at its gate: beside the gate a ship is still in its range, and not in the
+  // way of those that come out.
+  ship.run(ship.pilot.auth, (ctx) =>
+    worldModule.startShipAutopilot(ctx, {
+      ...{ goalX: gate.x, goalY: gate.y, sequence: ship.next() },
+    }),
+  );
+  until(ship, () => !order(ship)!.active, 6_000);
+  expect(order(ship)!.reason).toBe("Arrived");
+  const beside = inGate(gate, ship.motion());
+  expect(Math.hypot(beside.side, beside.along)).toBeLessThan(250);
+  expect(Math.abs(beside.side)).toBeGreaterThan(50);
 }, 120_000);
