@@ -574,7 +574,11 @@ export function objectProxyMesh(
     ? placedParts(sources, placementId, look.drawnAs)
     : [];
   // A wall beside a door is drawn as part of the deck: its pieces are found by their place.
-  if (!parts.length && placementId?.startsWith("socket:"))
+  if (!parts.length && placementId?.startsWith("socket:")) {
+    const edge = new Vector3(slack, slack, slack),
+      // Its foot is under the floor.
+      low = box.min.subtract(edge).subtractFromFloats(0, FLOOR_TOP_M, 0),
+      high = box.max.add(edge);
     for (const mesh of sources) {
       const tris = shipTriangles(mesh, shipRoot);
       if (!tris) continue;
@@ -599,10 +603,12 @@ export function objectProxyMesh(
               z < max.z
             );
           },
-          mine = wholePieces(batch, within(lo, hi));
+          mine = wholePieces(batch, within(low, high));
         if (!mine.length) continue;
         const others = new Set(
-          exclude.flatMap((e) => wholePieces(batch, within(e.min, e.max))),
+          exclude.flatMap((e) =>
+            wholePieces(batch, within(e.min.subtract(edge), e.max.add(edge))),
+          ),
         );
         for (const t of mine)
           if (!others.has(t))
@@ -610,6 +616,7 @@ export function objectProxyMesh(
       }
       if (vertices.length) parts.push({ mesh, vertices });
     }
+  }
   // Older batches have no matching placement record.
   if (!parts.length)
     for (const mesh of sources) {

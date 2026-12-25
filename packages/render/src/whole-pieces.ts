@@ -32,8 +32,8 @@ function piecesOf(soup: TriangleSoup): Int32Array {
   known.set(soup, piece);
   return piece;
 }
-/** The triangles of all pieces that lie for the most part in a place, whole. A wall whose foot
- * is under the floor is not torn there, and a neighbour that only reaches in stays out. */
+/** The triangles of all pieces that lie in a place with all they have: none is cut at its
+ * edge, and a neighbour that only reaches in stays out. */
 export function wholePieces(
   soup: TriangleSoup,
   /** Whether the middle of a triangle lies in the place. */
@@ -49,7 +49,7 @@ export function wholePieces(
   for (const id of piece) all.set(id, (all.get(id) ?? 0) + 1);
   for (const t of held) here.set(piece[t]!, (here.get(piece[t]!) ?? 0) + 1);
   const whole = new Set(
-      [...here].filter(([id, n]) => n * 2 >= all.get(id)!).map(([id]) => id),
+      [...here].filter(([id, n]) => n === all.get(id)).map(([id]) => id),
     ),
     triangles: number[] = [];
   for (let t = 0; t < count; t++) if (whole.has(piece[t]!)) triangles.push(t);
