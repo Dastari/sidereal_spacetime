@@ -30,6 +30,7 @@ import {
   type PrefabShipSystemsCompile,
 } from "@sidereal/sim/prefab-ship-systems";
 import {
+  componentOf,
   powerDevices,
   restingDevices,
   shorePowerW,
@@ -133,6 +134,8 @@ interface CompiledPowerMeta {
   coreIds: readonly string[];
   combatMountIds: ReadonlySet<string>;
   hasDroneBay: boolean;
+  /** The installed definition of each of `combatDevices`. */
+  identities?: { catalog: string; list: readonly string[] };
 }
 const COMPILED_META = new WeakMap<
   PrefabShipSystemsCompile,
@@ -259,6 +262,23 @@ function reconcile(
   const meta = compiledMetaOf(compiled);
   const devices = meta.combatDevices;
   const old = devicesOf(ctx.db, shipId);
+  // As at nearly every step: each device has its row, and nothing else is installed.
+  if (old.length === devices.length) {
+    if (meta.identities?.catalog !== catalog)
+      meta.identities = {
+        catalog,
+        list: devices.map((d) => `${catalog}/${d.definition}`),
+      };
+    const { list } = meta.identities;
+    const rows = new Map(old.map((r) => [r.mountId, r]));
+    if (
+      devices.every((d, i) => {
+        const row = rows.get(d.id);
+        return row?.definition === list[i] && row!.energyJ <= d.capacityJ;
+      })
+    )
+      return old;
+  }
   const oldByMount = new Map<string, (typeof old)[number][]>();
   for (const r of old) {
     let list = oldByMount.get(r.mountId);
@@ -271,7 +291,7 @@ function reconcile(
   const seen = new Set<string>();
   for (const d of devices) {
     const identity = `${catalog}/${d.definition}`;
-    const baseDef = d.definition.split("@")[0];
+    const baseDef = componentOf(d.definition);
     const found = oldByMount
       .get(d.id)
       ?.find((r) => r.definition.split("/").at(-1)?.split("@")[0] === baseDef);
@@ -711,7 +731,6 @@ export function stepShipPower(
   const hasFactoryLoad = tableNonEmpty(ctx.db.factoryLoad);
   const hasRunningDark = tableNonEmpty(ctx.db.shipRunningDark);
   const hasShieldImpact = tableNonEmpty(ctx.db.shieldImpact);
-  const hasRepairBay = tableNonEmpty(ctx.db.shipRepairBay);
   const compileFlags = {
     hasDamage,
     hasMountSlots,
@@ -972,7 +991,7 @@ export function stepShipPower(
         !d.id.startsWith("mount:")
       )
         continue;
-      const component = meta.componentById.get(d.definition.split("@")[0]);
+      const component = meta.componentById.get(componentOf(d.definition));
       const installedLaser = installedByMount.get(d.id);
       if (!installedLaser || !component) continue;
       const capacity = laserPulseJ(component);
@@ -1005,7 +1024,8 @@ export function stepShipPower(
       });
     }
     const advanceBays =
-      meta.hasDroneBay && hasRepairBay
+      // A bay nobody has used yet has no row, but takes goods from the cargo grid (#1241).
+      meta.hasDroneBay
         ? prepareRepairBays(
             ctx,
             shipId,
@@ -1019,16 +1039,24 @@ export function stepShipPower(
     const jumpDrive = hasJumpDrive
       ? shipJumpDriveDevice(ctx.db, shipId)
       : undefined;
-    const shore = shorePowerFor(ctx.db, shipId, devices, installed);
+    const shore = shorePowerFor(ctx.db, shipId, devices, installed, lines);
+    // What feeds machines and belts: reactors that run, or the berth. Never the battery alone.
+    const feeding = shore
+      ? [shore]
+      : devices.filter(
+          (d) =>
+            d.alive && d.generationW > 0 && installedByMount.get(d.id)?.running,
+        );
+    const fedLines = lines && feeding.length ? lines : undefined;
     const extraDevices = [
       ...(shore ? [shore] : []),
-      ...(lines ? [lines] : []),
+      ...(fedLines ? [fedLines] : []),
       ...(jumpDrive ? [jumpDrive] : []),
     ];
     let powerNetworks: Parameters<typeof stepPower>[1] =
       compiled.report.networks;
-    if (lines) powerNetworks = joinLines(powerNetworks, devices);
     if (shore) powerNetworks = joinShorePower(powerNetworks);
+    if (fedLines) powerNetworks = joinLines(powerNetworks, feeding);
     if (jumpDrive)
       powerNetworks = joinPowerDevice(
         powerNetworks,
@@ -1155,7 +1183,7 @@ export function stepShipPower(
       generator = false;
     for (const d of devices) {
       if (!d.definition.startsWith("shield-")) continue;
-      const shield = meta.componentById.get(d.definition.split("@")[0])?.shield;
+      const shield = meta.componentById.get(componentOf(d.definition))?.shield;
       if (!shield) continue;
       const ready = d.alive && (supply[d.id] ?? 0) >= 1;
       if (shield.role === "emitter") {
@@ -1731,6 +1759,7 @@ function shorePowerFor(
   shipId: string,
   devices: readonly PowerDevice[],
   installed: readonly { mountId: string; energyJ: number; running: boolean }[],
+  lines?: PowerDevice,
 ): PowerDevice | undefined {
   if (!isShipClamped(db, shipId)) return undefined;
   const state = new Map(installed.map((r) => [r.mountId, r]));
@@ -1746,7 +1775,9 @@ function shorePowerFor(
     alive: true,
     demandW: 0,
     idleW: 0,
-    generationW: shorePowerW(devices, (id) => state.get(id)?.energyJ ?? 0),
+    generationW:
+      shorePowerW(devices, (id) => state.get(id)?.energyJ ?? 0) +
+      (lines?.demandW ?? 0),
     capacityJ: 0,
     dischargeW: 0,
     chargeW: 0,

@@ -329,7 +329,7 @@ function systems(scene: string): Tables {
       networkKind: i % 2 ? "data" : "power",
       severed: damaged && i === 1,
     })),
-    visibleActuatorExhaust: [],
+    visibleShipExhaust: [],
     ownShipCargoContainers: [
       ["1", "Forward locker", 6, 4, 80, 5, 1],
       ["2", "Main hold", 12, 8, 2400, -3, 0],

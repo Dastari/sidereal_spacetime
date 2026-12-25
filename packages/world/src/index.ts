@@ -613,6 +613,7 @@ import {
 import * as stationHosting from "./station-hosting";
 import * as stationShops from "./station-shops";
 import * as bulkSale from "./bulk-sale";
+import * as yard from "./station-yard";
 import * as shipCargoSale from "./ship-cargo-sale";
 import { stepStationEconomy } from "./station-economy";
 import {
@@ -627,6 +628,8 @@ import {
   stationDelivery,
   stationEconomy,
   stationStockChange,
+  stationYard,
+  visibleYardShipProjection,
 } from "./station-economy-tables";
 import * as contraband from "./contraband";
 import * as contrabandTables from "./contraband-tables";
@@ -704,6 +707,7 @@ import * as armoury from "./armoury";
 import * as armouryTables from "./armoury-tables";
 import * as factoryBuilding from "./factory-building";
 import * as buildingMetal from "./building-metal";
+import * as gunLockers from "./gun-lockers";
 import * as stationRacks from "./station-racks";
 import * as stationRacksTables from "./station-racks-tables";
 import * as factoryLines from "./factory-lines";
@@ -1262,6 +1266,7 @@ const db = schema(
     stationEconomy,
     stationDelivery,
     stationDeliveryShip,
+    stationYard,
     stationStockChange,
     stationFreight,
     stationFreightOrigin,
@@ -4365,6 +4370,12 @@ export const ownWorldAdmission = db.view(
   auth.gameView(sharedViews.ownWorldAdmission),
 );
 // Remote plumes and RCS puffs: firing thrusters of perceived ships (exterior-only, coarse).
+export const visibleShipExhaust = db.view(
+  { name: "visible_ship_exhaust", public: true },
+  t.array(sharedViews.visibleShipExhaustProjection),
+  auth.gameView(sharedViews.visibleShipExhaust),
+);
+// The same for pages opened before release 45. No client asks for it any more: remove it after that.
 export const visibleActuatorExhaust = db.view(
   { name: "visible_actuator_exhaust", public: true },
   t.array(sharedViews.visibleActuatorExhaustProjection),
@@ -5394,6 +5405,16 @@ export const loadFactoryMachine = db.reducer(
   },
   auth.gameAction(alive(factoryBuilding.loadFactoryMachine), true),
 );
+export const scrapInMachine = db.reducer(
+  {
+    lineId: t.string(),
+    machineId: t.string(),
+    itemId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(factoryBuilding.scrapInMachine), true),
+);
 export const unloadFactoryMachine = db.reducer(
   {
     lineId: t.string(),
@@ -5608,7 +5629,10 @@ export const restStationRack = db.reducer(
 export const visibleRackSlots = db.view(
   { name: "visible_rack_slots", public: true },
   t.array(stationRacksTables.visibleRackSlotProjection),
-  auth.gameView(stationRacks.visibleRackSlots),
+  auth.gameView((ctx) => [
+    ...stationRacks.visibleRackSlots(ctx),
+    ...gunLockers.visibleGunLockers(ctx),
+  ]),
 );
 
 export const visibleStationInstances = db.view(
@@ -5663,6 +5687,12 @@ export const visibleStationPurse = db.view(
   { name: "visible_station_purse", public: true },
   t.array(visibleStationPurseProjection),
   auth.gameView(stationShops.visibleStationPurse),
+);
+/** Additive (#1036): the small ships that the yard of this station builds and sells. */
+export const visibleYardShips = db.view(
+  { name: "visible_yard_ships", public: true },
+  t.array(visibleYardShipProjection),
+  auth.gameView(yard.visibleYardShips),
 );
 export const visibleStationDeliveries = db.view(
   { name: "visible_station_deliveries", public: true },
@@ -5823,6 +5853,15 @@ export const sellBulkGoods = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(bulkSale.sellBulkGoods), true),
+);
+/** Additive (#1036): buy a finished ship at the counter of the yard. */
+export const buyYardShip = db.reducer(
+  {
+    prefabId: t.string(),
+    expectedCredits: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(yard.buyYardShip), true),
 );
 /** Additive (#718): what a hidden place right beside the player offers. */
 export const ownContrabandOffers = db.view(

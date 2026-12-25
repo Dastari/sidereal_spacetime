@@ -211,7 +211,15 @@ const SHORTAGE = {
     fix: "Fill the fuel tank, or add another one.",
   },
 } as const;
+/** A ship keeps its battery for the crew: its machines wait for a reactor or a berth. */
+export const SHIP_POWER_STOP: MachineStop = {
+  tone: "warning",
+  title: "Waiting for ship power",
+  advice:
+    "Machines do not run on the battery. They carry on by themselves when a reactor runs or the ship is docked.",
+};
 function shortage(v: MachineView, kind: MachineService["kind"]): MachineStop {
+  if (kind === "power" && v.aboard) return SHIP_POWER_STOP;
   const words = SHORTAGE[kind];
   const s = v.services.find((x) => x.kind === kind);
   if (s?.connected === false)

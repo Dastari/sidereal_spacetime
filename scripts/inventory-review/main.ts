@@ -4,6 +4,10 @@
  * ?loot  ?object=crate|couch|engine|gun|contact|placing|failed  ?menu
  * ?bay=working|parts|paused|ready|full|stalled   a repair bay; review.openBay() opens it
  */
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { Engine } from "@babylonjs/core/Engines/engine";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Scene } from "@babylonjs/core/scene";
 import { createGameUI, type GameUIState } from "@sidereal/canvas-ui";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
@@ -120,9 +124,16 @@ canvas.style.cssText =
   "position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:none";
 document.body.append(canvas);
 const nothing = () => {};
+// The interface is a layer over a scene, here one without anything in it.
+const engine = new Engine(canvas, true, { preserveDrawingBuffer: true }),
+  scene = new Scene(engine);
+scene.useRightHandedSystem = true;
+scene.clearColor.set(0.02, 0.05, 0.1, 1);
+new FreeCamera("review", Vector3.Zero(), scene);
+engine.runRenderLoop(() => scene.render());
 const game = createGameUI(
   canvas,
-  undefined as never,
+  scene,
   state(),
   {
     view: nothing,

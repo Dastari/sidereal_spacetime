@@ -44,7 +44,7 @@ function watched(ctx: any) {
 /** These run for every pilot at every step of a flight. */
 const EVERY_STEP = [
   "visibleShipMotion",
-  "visibleActuatorExhaust",
+  "visibleShipExhaust",
   "ownAuthoredFlightActuators",
   "ownActuatorOutputs",
   "ownShips",

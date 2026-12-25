@@ -17,6 +17,38 @@ export const stationEconomy = table(
     goodsKey: t.string().default(""),
   },
 );
+/** One design that the yard of a station builds and sells (`@sidereal/sim/station-yard`). */
+export const stationYard = table(
+  {
+    name: "station_yard",
+    public: false,
+    indexes: [
+      { accessor: "by_station", algorithm: "btree", columns: ["stationId"] },
+    ],
+  },
+  {
+    /** JSON [stationId, prefabId]. */
+    id: t.string().primaryKey(),
+    stationId: t.string(),
+    prefabId: t.string(),
+    /** Finished and for sale. */
+    stock: t.u32(),
+    /** Material worked into the next one: `{"iron-ingot":120}`. */
+    doneJson: t.string(),
+    /** JSON list of the goods that the last hour lacked. */
+    waitsForJson: t.string(),
+    sinceMicros: t.i64(),
+  },
+);
+/** What the caller sees of it at the counter of the yard. */
+export const visibleYardShipProjection = t.row("VisibleYardShip", {
+  id: t.string().primaryKey(),
+  prefabId: t.string(),
+  stock: t.u32(),
+  /** Kilograms worked into the next one. */
+  doneKg: t.u32(),
+  waitsForJson: t.string(),
+});
 /** The next visit of one ship. */
 export const stationDelivery = table(
   { name: "station_delivery", public: false },
@@ -39,7 +71,8 @@ export const stationStockChange = table(
     /** JSON [stationId, number]. */
     id: t.string().primaryKey(),
     stationId: t.string(),
-    /** opening | new-goods | supply | parts | ship-called | player-buy | player-sell */
+    /** opening | new-goods | supply | parts | metal | residents | works | yard | ship-called |
+     * player-buy | player-sell | ship-buy | developer */
     kind: t.string(),
     /** The character who bought or sold, the account that called the ship, or empty. */
     actorId: t.string(),

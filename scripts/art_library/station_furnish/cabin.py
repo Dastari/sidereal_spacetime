@@ -859,39 +859,7 @@ def hinge(p, x, z, y):
         p.cylinder("dark", (x, y), 0.0145, (z - 0.004, z + 0.004), 8, 0, 1.0)
 
 
-def long_gun(p, x, y, z, kind):
-    """A long gun that stands on its butt and shows its side. Only a shape in the cabinet: no item, nobody can take it."""
-    paint = {"rifle": "cargo:white", "marksman": "cargo:blue", "scatter": "cargo:red"}[kind]
-    # (along the gun, up from its bore) turned a quarter, so that the muzzle is up.
-    up = lambda q: [(x - v, z + u) for u, v in q]
-    part = lambda slot, q, half, bevel=0.0, shade=1.0: p.prism(slot, up(q), y - half, y + half, "y", bevel, 1, shade)
-    block = lambda slot, u0, u1, v0, v1, half, bevel=0.0, shade=1.0: part(slot, [(u0, v0), (u1, v0), (u1, v1), (u0, v1)], half, bevel, shade)
-    end = {"rifle": 1.13, "marksman": 1.20, "scatter": 1.02}[kind]
-    # Barrel, receiver, magazine and grip in dark steel, the shells in the gun's own colour.
-    block("metal", 0.50, end - 0.05, -0.011, 0.011, 0.011, 0, 0.8)
-    block("dark", end - 0.09, end, -0.018, 0.018, 0.018, 0, 2.6)
-    block("dark", 0.24, 0.62, -0.036, 0.026, 0.020, 0, 2.6)
-    part("dark", [(0.285, -0.030), (0.345, -0.030), (0.315, -0.120), (0.262, -0.112)], 0.015, 0, 2.4)
-    with p.pin(paint):
-        part("primary", [(0.0, -0.085), (0.035, -0.095), (0.25, -0.030), (0.25, 0.022), (0.0, 0.030)], 0.019, 0.005, 1.5)
-        block("primary", 0.36, 0.56, -0.006, 0.036, 0.024, 0, 1.5)
-        block("primary", 0.60, min(end - 0.16, 0.86), -0.033, 0.029, 0.023, 0.005, 1.5)
-    if kind == "scatter":
-        block("metal", 0.60, end - 0.12, -0.056, -0.036, 0.013, 0, 0.9)
-        with p.pin(paint):
-            block("trim", 0.66, 0.80, -0.066, -0.030, 0.022, 0.005, 1.2)
-    else:
-        with p.pin("cargo:dark"):
-            part("primary", [(0.425, -0.030), (0.495, -0.030), (0.525, -0.128), (0.462, -0.140)], 0.014, 0, 1.6)
-    with p.fine():
-        for k in range(3):
-            block("dark", 0.65 + k * 0.05, 0.672 + k * 0.05, -0.012, 0.014, 0.0245, 0, 1.2)
-        block("emit_a", 0.40, 0.52, 0.008, 0.016, 0.0255, 0, 0.9)
-    if kind in ("rifle", "marksman"):
-        long = 0.20 if kind == "marksman" else 0.11
-        block("dark", 0.39, 0.39 + long, 0.052, 0.086, 0.017, 0.005, 2.6)
-        block("dark", 0.42, 0.44, 0.030, 0.056, 0.010, 0, 2.0)
-        block("dark", 0.36 + long, 0.38 + long, 0.030, 0.056, 0.010, 0, 2.0)
+GUN_HOOKS = (-0.31, -0.11, 0.09)
 
 
 @fitting("cabin.locker.suit", (1.0, 0.5, 2.0), "Suit locker: two tall doors with a lit helmet sign and air gauges", "cabin")
@@ -976,7 +944,7 @@ def _(p):
     p.light(0, -0.6, 1.4, "emit_a", 3, 0.2)
 
 
-@fitting("cabin.locker.gun", (1.0, 0.5, 2.0), "Gun locker: long guns on a lit rack behind barred armour glass, a lock with a red lamp, ammunition drawer below", "cabin")
+@fitting("cabin.locker.gun", (1.0, 0.5, 2.0), "Gun locker: a lit rack for three long guns behind barred armour glass, a lock with a red lamp, ammunition drawer below", "cabin")
 def _(p):
     f, b, h = -0.205, 0.23, 1.92
     low, top = 0.52, 1.79  # the window
@@ -1001,14 +969,13 @@ def _(p):
         p.box("emit_a", (-0.40, 0.40), (-0.10, -0.06), (top - 0.014, top + 0.002), 0, skip="u")
         for x in (-0.438, 0.426):
             p.box("emit_a", (x, x + 0.012), (0.11, 0.13), (low + 0.10, top - 0.08), 0)
-    p.box("dark", (-0.436, 0.436), (-0.08, 0.15), (low - 0.004, low + 0.055), 0.006, 1, 2.4, "dblr")
-    p.box("accent", (-0.436, 0.436), (-0.092, -0.076), (low + 0.010, low + 0.045), 0.004)
-    p.box("metal", (-0.436, 0.436), (0.075, 0.105), (1.235, 1.275), 0.006, shade=0.8)
-    for i, kind in enumerate(("rifle", "scatter", "marksman")):
-        x = (-0.292, -0.060, 0.155)[i]
-        long_gun(p, x, 0.035, low + 0.055, kind)
+    p.box("dark", (-0.436, 0.436), (-0.165, 0.15), (low - 0.004, low + 0.055), 0.006, 1, 2.4, "dblr")
+    p.box("accent", (-0.436, 0.436), (-0.177, -0.161), (low + 0.010, low + 0.045), 0.004)
+    p.box("metal", (-0.436, 0.436), (0.125, 0.152), (1.235, 1.275), 0.006, shade=0.8)
+    # The clips of the three places. The guns are what lies in the locker: `HOOK_X` in ship-racks.ts.
+    for x in GUN_HOOKS:
         with p.pin("safety"):
-            p.box("primary", (x - 0.034, x + 0.030), (0.008, 0.078), (1.243, 1.267), 0, shade=1.4)
+            p.box("primary", (x - 0.034, x + 0.030), (0.098, 0.128), (1.243, 1.267), 0, shade=1.4)
     # The door: a thick frame round armour glass, with bars before it.
     y = f - 0.034
     door = lambda x, z, slot="metal", shade=0.95: p.box(slot, x, (y, f + 0.004), z, 0.010, 1, shade, "b")

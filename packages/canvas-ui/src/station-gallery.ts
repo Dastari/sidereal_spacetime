@@ -324,6 +324,7 @@ const lift: KitPage = {
                 phase: "open",
                 to: 3,
                 called: [called],
+                way: 2,
               },
               (deck) => {
                 called = deck;

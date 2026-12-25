@@ -271,9 +271,9 @@ import {
 import { heldFor, onePress } from "./one-press";
 import { REACTOR_HAND_START_MS } from "@sidereal/sim/ship-power";
 import {
-  batteryNotice,
   batteryReading,
-  batteryWarnings,
+  NO_POWER_NOTICE,
+  powerNews,
   roomPower,
   useShipStores,
 } from "./ship-stores";
@@ -324,6 +324,7 @@ import {
   stationWayTo,
 } from "./station-map-service";
 import { reactionWarning } from "./reactions";
+import { levelStart } from "@sidereal/sim/progression";
 import { questLead, shownFrom, type QuestLead } from "./quest-lead";
 import { createQuests } from "./quests";
 import { createScenePlayer } from "./scene-player";
@@ -675,14 +676,14 @@ export default function App({
   const remoteExhaustCache = useMemo(
     () =>
       createVersionedCache((conn: DbConnection | null) =>
-        remoteExhaustByShip(conn?.db.visibleActuatorExhaust.iter() ?? []),
+        remoteExhaustByShip(conn?.db.visibleShipExhaust.iter() ?? []),
       ),
     [],
   );
   const remoteRedlineCache = useMemo(
     () =>
       createVersionedCache((conn: DbConnection | null) =>
-        remoteRedlineShips(conn?.db.visibleActuatorExhaust.iter() ?? []),
+        remoteRedlineShips(conn?.db.visibleShipExhaust.iter() ?? []),
       ),
     [],
   );
@@ -806,6 +807,10 @@ export default function App({
       who: () => {
         const c = connection.current;
         return c?.isActive ? activeCharacter(c.db)?.id : undefined;
+      },
+      newcomer: () => {
+        const [row] = connection.current?.db.ownProgress.iter() ?? [];
+        return !!row && Number(row.experience) < levelStart(3);
       },
       setMusic(track) {
         questMusicRef.current = track;
@@ -977,6 +982,7 @@ export default function App({
       if (shop)
         return openStationShopService(connection, shop.shopId, {
           definitionId: shop.definitionId,
+          spot: () => stationSpot.current,
           bought: (shopId) => {
             const { count } = shopPurchase.current;
             shopPurchase.current = { shopId, count: count + 1 };
@@ -1907,13 +1913,13 @@ export default function App({
               row.stationId === stationHere.stationId && row.role === "staff",
           ),
           sections: c.db.visibleStationSections.iter(),
+          way: stationWayLit,
         })
       : undefined;
   const onStationWays =
     ready && actor?.connected && acceptedInterior && !seated;
   // Out of a station in a suit, or in from space.
-  const hatches =
-    c && actor ? hatchesNow(c.db, stationVisit?.returnShipId) : undefined;
+  const hatches = c && actor ? hatchesNow(c.db) : undefined;
   const stationAirlock =
     ready && actor?.connected && (evaBody || onStationWays)
       ? stationAirlockAction({
@@ -2035,19 +2041,6 @@ export default function App({
     constructionInstance?.id,
     prefabShip?.catalog.revision,
   );
-  const [batteryNews, setBatteryNews] =
-    useState<ReturnType<typeof batteryNotice>>();
-  const [warnOfBattery] = useState(batteryWarnings);
-  const batteryShip = constructionInstance?.id;
-  useEffect(() => {
-    const news = batteryShip && warnOfBattery(batteryShip, shipStores?.battery);
-    if (news) setBatteryNews(batteryNotice(news));
-  }, [batteryShip, shipStores, warnOfBattery]);
-  useEffect(() => {
-    if (!batteryNews) return;
-    const timer = setTimeout(setBatteryNews, 12_000, undefined);
-    return () => clearTimeout(timer);
-  }, [batteryNews]);
   const salvageBeams = useMemo(
     () => (prefabShip ? salvageProjectors(prefabShip.doc) : []),
     [prefabShip],
@@ -2379,6 +2372,19 @@ export default function App({
           (row) => row.shipId === ship.id && row.kind === "computer",
         )
       : undefined;
+  const lights = roomPower(shipStores, shipPower);
+  const [readPowerNews] = useState(powerNews),
+    [batteryNews, setBatteryNews] = useState<typeof NO_POWER_NOTICE>();
+  const powerShip = constructionInstance?.id;
+  useEffect(() => {
+    const news = powerShip && readPowerNews(powerShip, shipStores, lights);
+    if (news || news === null) setBatteryNews(news ?? undefined);
+  }, [powerShip, shipStores, lights, readPowerNews]);
+  useEffect(() => {
+    if (!batteryNews) return;
+    const timer = setTimeout(setBatteryNews, 12_000, undefined);
+    return () => clearTimeout(timer);
+  }, [batteryNews]);
   // Presentation eligibility is deliberately narrower than a readable ship view.
   // setIntent and scheduled consumption remain the authoritative validators.
   const field =
@@ -3365,7 +3371,7 @@ export default function App({
           ways: stationWays,
           airlock: stationAirlock,
           hatchFree: (id) => {
-            const own = hatches?.own === `${spot.station.stationId}/${id}`;
+            const own = hatches?.own.has(`${spot.station.stationId}/${id}`);
             return (
               !own &&
               hatches?.use(spot.station.stationId, id) === "free" &&
@@ -5192,7 +5198,7 @@ export default function App({
                   bodyCompass: (space) => view.current?.bodyCompass(space),
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
-                  quests: () => quests.read(),
+                  quests: () => quests.followed(),
                   workMarks: () => {
                     const marks = quests.marks();
                     return marks.size
@@ -5777,7 +5783,7 @@ export default function App({
                 generationW: shipPower.generationW,
                 energyJ: shipPower.energyJ,
               },
-              lights: roomPower(shipStores, shipPower),
+              lights,
               reactors: shipStores?.reactors,
               stores: shipStores?.stores,
               damage: currentShipDamage?.map(
@@ -5865,7 +5871,7 @@ export default function App({
       shopStock: c && stationVisit ? shopStock(c) : undefined,
       shopPurchase: shopPurchase.current,
       rackSlots:
-        c && stationVisit ? [...c.db.visibleRackSlots.iter()] : undefined,
+        c && deliverInterior ? [...c.db.visibleRackSlots.iter()] : undefined,
       stationGuide: stationWayLit,
       stationBerths:
         c && deliverInterior && stationHere
