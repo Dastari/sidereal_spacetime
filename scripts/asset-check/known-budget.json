@@ -72,7 +72,7 @@
     "triangles": 5548
   },
   "chemical_refinery/federation-md": {
-    "triangles": 9193
+    "triangles": 9296
   },
   "composite_fabricator/federation-md": {
     "triangles": 13916
@@ -402,7 +402,7 @@
     "triangles": 13580
   },
   "recycler/federation-md": {
-    "triangles": 10516
+    "triangles": 10556
   },
   "roof.arc2.accent": {
     "triangles": 1980

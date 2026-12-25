@@ -9,7 +9,8 @@ from math import cos, pi, sin, sqrt
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-RAYS, SPACING = 144, 0.035
+# Metres between two points on a triangle, and from its edge to the nearest ones.
+RAYS, SPACING, RIM = 144, 0.035, 0.004
 
 
 def sphere(n):
@@ -30,8 +31,17 @@ def tree(triangles):
 
 
 def samples(a, b, c):
-    longest = max((a - b).length, (b - c).length, (c - a).length)
-    n = min(9, max(2, int(longest / SPACING) + 1))
+    """Points along the edges first, then all over: a large plate often shows only a narrow rim."""
+    middle, sides = (a + b + c) / 3, ((a, b), (b, c), (c, a))
+    for p, q in sides:
+        n = max(2, int((q - p).length / SPACING) + 1)
+        for i in range(n):
+            at = p.lerp(q, (i + 0.5) / n)
+            inward = middle - at
+            if inward.length > 1e-6:
+                yield at + inward * min(1 / 3, RIM / inward.length)
+    longest = max((q - p).length for p, q in sides)
+    n = max(2, int(longest / SPACING) + 1)
     for i in range(n):
         for j in range(n - i):
             u, v = (i + 1 / 3) / n, (j + 1 / 3) / n

@@ -34547,7 +34547,7 @@
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r006/chemical_refinery/federation-md.glb",
-    "triangles": 4793,
+    "triangles": 4845,
     "materials": [
       "Active",
       "Alarm",
@@ -34571,7 +34571,7 @@
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r006/chemical_refinery/federation-sm.glb",
-    "triangles": 3825,
+    "triangles": 3877,
     "materials": [
       "Active",
       "Alarm",
@@ -34595,7 +34595,7 @@
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r006/recycler/federation-md.glb",
-    "triangles": 5369,
+    "triangles": 5389,
     "materials": [
       "Active",
       "Alarm",
@@ -34616,7 +34616,7 @@
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r006/recycler/federation-sm.glb",
-    "triangles": 4849,
+    "triangles": 4874,
     "materials": [
       "Active",
       "Alarm",
