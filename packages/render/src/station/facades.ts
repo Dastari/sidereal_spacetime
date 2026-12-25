@@ -291,10 +291,6 @@ function masses(all: readonly Segment[]): Mass[] {
             // The storey under the channel of a bay stays below the ships in it.
             under = here.some(
               ({ segment: s }) => s.channel && s.deck === segment.deck + 1,
-            ),
-            underMouth = here.some(
-              ({ segment: s }) =>
-                s.behind === "mouth" && s.deck === segment.deck + 1,
             );
           if (
             last &&
@@ -302,14 +298,12 @@ function masses(all: readonly Segment[]): Mass[] {
             segment.wall &&
             last.channel === segment.channel &&
             (last.behind === "channel") === under
-          ) {
+          )
             last.to = to - mass.from;
-            last.underMouth ||= underMouth;
-          } else
+          else
             row.push({
               ...segment,
               ...(under && { behind: "channel", glass: undefined }),
-              ...(underMouth && { underMouth }),
               from: at,
               to: to - mass.from,
             });
@@ -358,6 +352,23 @@ function buried(station: CompiledStation, mass: Mass, along: number): boolean {
       ),
     ),
   );
+}
+/** The front of a hangar below a landing bay: a box on it would stand in the shaft or the mouth. */
+function underPad(station: CompiledStation, mass: Mass, along: number) {
+  const [dx, dy] = mass.dir;
+  return station.plan.berths.some(({ kind, room }) => {
+    const bay = kind === "pad" ? station.rooms.get(room) : undefined;
+    return (
+      bay?.deck === mass.base + mass.decks &&
+      inside(
+        [
+          mass.origin[0] + along * dx - 2.5 * dy,
+          mass.origin[1] + along * dy + 2.5 * dx,
+        ],
+        bay.polygon,
+      )
+    );
+  });
 }
 function spans(metres: readonly boolean[], length: number) {
   const out: [number, number][] = [];
@@ -529,7 +540,11 @@ export function stationFronts(
         parts: facade.parts.filter(
           ({ id, at, length }) =>
             /^facade\.(base|keel)\./.test(id) ||
-            !buried(station, mass, at + length / 2),
+            !(
+              buried(station, mass, at + length / 2) ||
+              (id.startsWith("facade.crest") &&
+                underPad(station, mass, at + length / 2))
+            ),
         ),
       },
       ...(corner && { corner }),

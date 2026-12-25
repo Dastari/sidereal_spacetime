@@ -453,19 +453,13 @@ it("opens a bay two storeys high from its floor to its roof", () => {
       ),
     );
   expect(new Set(across)).toEqual(new Set([plan.deckPitchM]));
-  // Nothing stands on the front of the hangar below it, where ships pass.
-  for (const { at } of pads) {
-    const below = fronts.filter(
-      (front) =>
-        front.elevationM < 0 &&
-        Math.abs(front.at[0] - at[0]) < 0.1 &&
-        Math.abs(front.at[1] - front.length / 2 - at[1]) < 0.1,
-    );
-    expect(below.length).toBeGreaterThan(0);
-    for (const { elevationM, decks, facade } of below)
-      if (elevationM + decks * plan.deckPitchM === 0)
-        expect(facade.parts.some(({ id }) => /crest/.test(id))).toBe(false);
-  }
+  // Nothing stands on the fronts of the hangars, in the way of ships over them.
+  const boxes = fronts.flatMap(({ elevationM, decks, facade }) =>
+    elevationM === -2 * plan.deckPitchM && decks === 2
+      ? facade.parts.filter(({ id }) => id.includes("crest"))
+      : [],
+  );
+  expect(boxes).toEqual([]);
   // The roof belongs to the bay, not to the open storey under it.
   const outside = createStationExteriors(scene, { glassFadeMs: 0 }),
     camera = new FreeCamera("c", new Vector3(30, 200, 30), scene),
