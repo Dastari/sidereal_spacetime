@@ -701,6 +701,18 @@ export function gatePanel(
     : state("Ready", "ready", leads, { id: "open", text: "Open the gate" });
 }
 
+/** One panel for the pilot near a station and a gate: the nearer of the two. A ship that a station has
+ * given a berth keeps the station's, and its own jump through the gate (range 0) goes before everything. */
+export function nearerPanel(
+  station: DockingPanelState | undefined,
+  gate: DockingPanelState | undefined,
+) {
+  if (!station || !gate) return station ?? gate;
+  return !gate.rangeM || (!station.phase && gate.rangeM < station.rangeM)
+    ? gate
+    : station;
+}
+
 /** What the pilot asks of the gate or jump drive. `send` runs one request at a time. */
 export const createGateCommand =
   (
