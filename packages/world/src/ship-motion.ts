@@ -186,16 +186,21 @@ export function shipsForViews<R extends object>(
   systemId: string,
 ) {
   return sharedRows(db, topicOf(systemId), () => {
-    const cells = new Map<string, Omit<R, "motionId">[]>();
+    const cells = new Map<string, Omit<R, "motionId">[]>(),
+      ships = new Map<string, Omit<R, "motionId">>();
     for (const ship of shipMotionsIn<R>(db, systemId)) {
-      const { cellX, cellY } = ship as unknown as ShipMotionRow,
+      const { cellX, cellY, shipId } = ship as unknown as ShipMotionRow,
         key = cellX + "/" + cellY,
         list = cells.get(key);
+      ships.set(shipId, ship);
       if (list) list.push(ship);
       else cells.set(key, [ship]);
     }
-    return (cellX: number, cellY: number) =>
-      cells.get(cellX + "/" + cellY) ?? [];
+    return {
+      at: (cellX: number, cellY: number) =>
+        cells.get(cellX + "/" + cellY) ?? [],
+      of: (shipId: string) => ships.get(shipId),
+    };
   });
 }
 

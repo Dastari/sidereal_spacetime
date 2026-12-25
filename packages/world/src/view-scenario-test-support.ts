@@ -56,7 +56,8 @@ const exact = (view: string, rows: string) =>
  */
 export function comparing(ctx: any, hidden: readonly string[]) {
   let looked = false;
-  const noting = {
+  // A new one for each question: views keep what they made from a database (character-place.ts).
+  const noting = () => ({
     ...ctx,
     db: Object.create(
       ctx.db,
@@ -67,7 +68,7 @@ export function comparing(ctx: any, hidden: readonly string[]) {
         ]),
       ),
     ),
-  };
+  });
   const without = {
     ...ctx,
     db: Object.create(
@@ -77,7 +78,7 @@ export function comparing(ctx: any, hidden: readonly string[]) {
   };
   return (name: string) => {
     looked = false;
-    const now = answer(name, noting);
+    const now = answer(name, noting());
     return {
       now,
       same: !looked || exact(name, now) === exact(name, answer(name, without)),

@@ -335,6 +335,7 @@ import {
 } from "./construction-native-pressure-tables";
 import * as constructionDoors from "./construction-doors";
 import * as constructionInstances from "./construction-instances";
+import { fillInstanceHeads } from "./construction-instance-head";
 import * as construction from "./construction";
 import * as shipDraftOps from "./ship-draft-ops";
 import {
@@ -450,6 +451,7 @@ import {
   constructionBlueprint,
   constructionReceipt,
   constructionInstance,
+  constructionInstanceHead,
   constructionDeck,
   constructionLocation,
   constructionDoor,
@@ -1012,6 +1014,7 @@ const db = schema(
     constructionBlueprint,
     constructionReceipt,
     constructionInstance,
+    constructionInstanceHead,
     constructionDeck,
     constructionLocation,
     constructionDoor,
@@ -1354,16 +1357,15 @@ export const selectCharacter = db.reducer(
 export const ownActuatorOutputs = db.view(
   { name: "own_actuator_outputs", public: true },
   t.array(actuatorOutput.rowType),
-  (ctx) =>
-    !auth.canReadGame(ctx)
-      ? []
-      : [...ctx.db.ship.by_owner.filter(ctx.sender)].flatMap((s) => {
-          const throttleOf = shownThrottles(ctx.db, s.id);
-          return [...ctx.db.actuatorOutput.by_ship.filter(s.id)].map((row) => ({
-            ...row,
-            throttle: throttleOf(row.actuatorId),
-          }));
-        }),
+  auth.gameView((ctx) =>
+    [...ctx.db.ship.by_owner.filter(ctx.sender)].flatMap((s) => {
+      const throttleOf = shownThrottles(ctx.db, s.id);
+      return [...ctx.db.actuatorOutput.by_ship.filter(s.id)].map((row) => ({
+        ...row,
+        throttle: throttleOf(row.actuatorId),
+      }));
+    }),
+  ),
 );
 export const ownSpaceBodies = db.view(
   { name: "own_space_bodies", public: true },
@@ -2242,6 +2244,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     componentCatalog.syncComponentSnapshots(ctx.db);
     migrateSolarSystem(ctx.db, ctx.timestamp.microsSinceUnixEpoch);
     fillPlaces(ctx.db);
+    fillInstanceHeads(ctx.db);
     changeMarkKey(ctx);
     auth.expireSessions(ctx);
     construction.expireGrants(ctx);

@@ -42,6 +42,7 @@ export const WIPED_SHIP_TABLES = [
   "spaceContacts",
   "shipVicinity",
   "constructionInstance",
+  "constructionInstanceHead",
   "shipExterior",
   "shipIssue",
   "shipFurnishingState",

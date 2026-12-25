@@ -541,11 +541,15 @@ export function shownJets(db: object, shipId: string): ShownJet[] {
       : [];
   });
 }
-/** For views: `shownJets` of any ship. Those of every flying ship are read once for everybody. */
-export function jetsForViews(db: object): (shipId: string) => ShownJet[] {
+/** A firing jet as every viewer gets it. */
+type JetRow = ShownJet & { key: string; shipId: string };
+const jetRows = (shipId: string, jets: readonly ShownJet[]): JetRow[] =>
+  jets.map((jet) => ({ key: `${shipId}/${jet.sourceId}`, shipId, ...jet }));
+/** For views: `shownJets` of any ship, as rows. Those of every flying ship are made once for everybody. */
+export function jetsForViews(db: object): (shipId: string) => JetRow[] {
   const { shipRunningOrder, shipPlumes } = db as Partial<RunningDb>;
   if (!remembers(db) || !shipRunningOrder || !shipPlumes)
-    return (shipId) => shownJets(db, shipId);
+    return (shipId) => jetRows(shipId, shownJets(db, shipId));
   return sharedRows(db, JETS, () => {
     const orders = sharedRows(db, JET_ORDERS, () => {
       const byRun = new Map<number, { shipId: string; sources: string[] }>(),
@@ -555,14 +559,14 @@ export function jetsForViews(db: object): (shipId: string) => ShownJet[] {
         else older.push(shipId);
       return { byRun, older };
     });
-    const jets = new Map<string, ShownJet[]>(),
+    const jets = new Map<string, JetRow[]>(),
       plumed = new Set<number>();
     for (const plume of shipPlumes.iter()) {
       const order = orders.byRun.get(plume.id);
       if (!order) continue;
       plumed.add(plume.id);
       const firing = jetsOfPlume(order.sources, plume);
-      if (firing.length) jets.set(order.shipId, firing);
+      if (firing.length) jets.set(order.shipId, jetRows(order.shipId, firing));
     }
     for (const shipId of [
       ...orders.older,
@@ -570,7 +574,7 @@ export function jetsForViews(db: object): (shipId: string) => ShownJet[] {
         plumed.has(id) ? [] : o.shipId,
       ),
     ])
-      jets.set(shipId, shownJets(db, shipId));
+      jets.set(shipId, jetRows(shipId, shownJets(db, shipId)));
     return (shipId: string) => jets.get(shipId) ?? [];
   });
 }

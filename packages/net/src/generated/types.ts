@@ -1125,6 +1125,21 @@ export const ConstructionInstance = __t.object("ConstructionInstance", {
 });
 export type ConstructionInstance = __Infer<typeof ConstructionInstance>;
 
+export const ConstructionInstanceHead = __t.object("ConstructionInstanceHead", {
+  id: __t.string(),
+  owner: __t.identity(),
+  workspaceId: __t.string(),
+  blueprintId: __t.string(),
+  blueprintSha256: __t.string(),
+  name: __t.string(),
+  revision: __t.u64(),
+  spawnDeckId: __t.string(),
+  spawnX: __t.f64(),
+  spawnY: __t.f64(),
+  createdMicros: __t.u64(),
+});
+export type ConstructionInstanceHead = __Infer<typeof ConstructionInstanceHead>;
+
 export const ConstructionInstanceStatus = __t.object("ConstructionInstanceStatus", {
   id: __t.string(),
   workspaceId: __t.string(),

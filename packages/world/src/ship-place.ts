@@ -31,6 +31,7 @@ import {
 } from "./ship-motion";
 import { sightFromStation } from "./space-sight";
 import { wakeShipFlight } from "./ship-rest";
+import { oncePerRun } from "./view-run";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 type PlaceTables =
@@ -411,10 +412,10 @@ export function placedShips(db: PlaceDb & Partial<Pick<Db, "worldSystem">>) {
       enumerable: true,
       value: {
         shipId: {
-          find(id: string) {
+          find: oncePerRun((id: string) => {
             const place = places.shipId.find(id);
             return place ? placedMotion(db, place) : shipMotionOf(db, id);
-          },
+          }),
         },
         by_system: { filter: (id: string) => shipMotionsIn(db, id) },
         by_cell: {
@@ -432,7 +433,7 @@ export function placedShips(db: PlaceDb & Partial<Pick<Db, "worldSystem">>) {
       enumerable: true,
       value: {
         id: {
-          find(id: string) {
+          find: oncePerRun((id: string) => {
             if (!known.id.find(id)) return systems.id.find(id);
             let row: SystemRow | null | undefined;
             const exact = () => (row ??= systems.id.find(id))!;
@@ -451,7 +452,7 @@ export function placedShips(db: PlaceDb & Partial<Pick<Db, "worldSystem">>) {
                 return exact().lastSimulationTick;
               },
             };
-          },
+          }),
         },
         iter: () => systems.iter(),
         count: () => systems.count(),

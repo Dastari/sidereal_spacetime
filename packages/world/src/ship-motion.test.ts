@@ -180,7 +180,7 @@ test("views share one reading of the ships until one of them moves", () => {
   const db = { ...world(), viewMark: rows<any>("id") };
   for (let i = 0; i < 40; i++) insertShipMotion(db, at("s" + i, 1, i));
   const reads = counted(db),
-    here = () => shipsForViews<ShipMotionRow>(db, "sol")(0, 0);
+    here = () => shipsForViews<ShipMotionRow>(db, "sol").at(0, 0);
   const x = () => here().find((s) => s.shipId === "s1")?.x;
   expect(x()).toBe(1);
   const once = reads();
