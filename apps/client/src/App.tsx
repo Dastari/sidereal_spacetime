@@ -2256,14 +2256,15 @@ export default function App({
         targetMaxHp: combatImpact.targetMaxHp,
       }
     : undefined;
-  const testShips = passengerVisit ? undefined : testShipCount(c);
+  const isAdmin = developer.allowed;
+  const testShips = isAdmin && !passengerVisit ? testShipCount(c) : undefined;
   const vesselServices: MenuService[] = awaitingShip
     ? []
     : [
         ...(actor?.shipId
           ? [{ id: "ship-systems", label: "Ship systems" }]
           : []),
-        ...(actor
+        ...(isAdmin && actor
           ? [{ id: "inventory-operations", label: "Inventory operations" }]
           : []),
         ...(acceptedInterior &&
@@ -2549,6 +2550,44 @@ export default function App({
             active: autopilot.active,
             stage: autopilot.stage,
             canPilot: !!cruiseRelation && canNavigate(envelope),
+            stations: stationRows
+              .filter((row) => row.systemId === sharedAdmission.systemId)
+              .map((row) => ({
+                id: row.stationId,
+                name: row.name,
+                x: row.x,
+                y: row.y,
+              })),
+            onStation: stationHere
+              ? (() => {
+                  const ownShip = c
+                    ? [...c.db.ownShips.iter()].find(
+                        (s) => s.id !== stationHere.stationId,
+                      )
+                    : undefined;
+                  const motion =
+                    ownShip && c
+                      ? c.db.visibleShipMotion.shipId.find(ownShip.id)
+                      : undefined;
+                  return {
+                    stationId: stationHere.stationId,
+                    stationName: stationHere.name,
+                    playerName: actor.name,
+                    dockedShip:
+                      ownShip &&
+                      motion &&
+                      motion.systemId === sharedAdmission.systemId
+                        ? {
+                            id: ownShip.id,
+                            name: ownShip.name,
+                            x: motion.x,
+                            y: motion.y,
+                            heading: motion.heading,
+                          }
+                        : undefined,
+                  };
+                })()
+              : undefined,
           }
         : undefined,
     airlock,
@@ -2590,6 +2629,7 @@ export default function App({
       ...vesselServices,
       { id: "training", label: "Training station ↗" },
     ],
+    isAdmin,
     sharedEntry: sharedEnabled && !awaitingShip ? sharedEntry.state : undefined,
     characterAppearance: cosmetics,
     audio: gameAudio.mix(),
@@ -3170,10 +3210,22 @@ export default function App({
     };
   };
 
+  const dockedAtStation = !!(
+    c &&
+    ready &&
+    ship &&
+    !stationHere &&
+    !evaBody &&
+    (() => {
+      const claim = c.db.ownStationBerth.shipId.find(ship.id);
+      return claim && (claim.phase === "docked" || claim.phase === "clamping");
+    })()
+  );
   const live = useRef({
     canDeck: false,
     crouched,
     outsideView: false,
+    dockedAtStation,
     actor,
     ship,
     ready,
@@ -3214,6 +3266,7 @@ export default function App({
     crouched,
     canDeck: acceptedInterior && installedSceneKey.current === sceneKey,
     outsideView,
+    dockedAtStation,
     actor,
     ship,
     ready,
@@ -4130,8 +4183,14 @@ export default function App({
                   combat: () => setCombatEnabled((v) => !v),
                   targetFrames: (tracks) => view.current?.targetFrames(tracks),
                   readOverlay: () => {
-                    const { envelopeMounts, pinnedMount, variant, contacts } =
-                      live.current;
+                    const {
+                      envelopeMounts,
+                      pinnedMount,
+                      variant,
+                      contacts,
+                      dockedAtStation,
+                    } = live.current;
+                    if (dockedAtStation) return undefined;
                     if (envelopeMounts.length)
                       return view.current?.fireOverlay(
                         envelopeMounts.map((m) =>
@@ -6162,7 +6221,7 @@ export default function App({
         view.current?.straightenView();
         return;
       }
-      if (e.code === "KeyJ" && !e.repeat && seated) {
+      if (e.code === "KeyQ" && !e.repeat && seated) {
         e.preventDefault();
         if (!stopField()) requestField(true);
         send();
