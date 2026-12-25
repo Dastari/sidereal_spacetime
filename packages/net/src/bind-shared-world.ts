@@ -173,7 +173,9 @@ export function bindSharedWorld(options: {
       if (key === "admission") {
         if (store.remove(key, id, epoch)) {
           currentAdmission = undefined;
-          subscriptions.revoke();
+          // Nothing of the world stays, but the server is still asked: the same
+          // socket gets a new admission when the character enters again.
+          subscriptions.reset(true);
         }
       } else {
         store.defer(() => {

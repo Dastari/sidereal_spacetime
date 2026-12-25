@@ -199,9 +199,7 @@ describe("shared world SDK aggregate binding", () => {
     f.db.ownWorldAdmission.drop(admission);
     await flush();
     expect(f.store.getSnapshot().shipMotion).toEqual([]);
-    expect(f.subscriptions.getState().running).toBe(false);
-    f.db.visibleShipMotion.put(motion(800, 9n));
-    expect(f.store.getSnapshot().shipMotion).toEqual([]);
+    expect(f.subscriptions.getState().handles).toBe(1);
   });
   it("rebinds and hydrates on admission revision without replaying old epoch callbacks", async () => {
     const f = fixture(true);
@@ -220,7 +218,7 @@ describe("shared world SDK aggregate binding", () => {
       f.store.getSnapshot().shipMotion.some((r) => r.shipId === "late"),
     ).toBe(false);
   });
-  it("preserves baseline admission across ship handover while real server deletion still revokes", async () => {
+  it("keeps the baseline across a ship handover and lets a character back in after the server took it out", async () => {
     const f = fixture(true, true);
     await flush();
     const firstBaseline = f.queries[0],
@@ -246,12 +244,19 @@ describe("shared world SDK aggregate binding", () => {
     expect(f.queries[1].unsubscribe).toHaveBeenCalledOnce();
     f.db.ownWorldAdmission.drop(next);
     await flush();
-    expect(f.subscriptions.getState().running).toBe(false);
     expect(f.store.getSnapshot().admission).toEqual([]);
-    expect(f.readiness.getSnapshot()).toBe(false);
-    expect(firstBaseline.unsubscribe).toHaveBeenCalledOnce();
+    expect(f.subscriptions.getState().handles).toBe(1);
+    // A reconnect that raced the old socket: the server lets the character in
+    // again on this same socket, and the world must come back with it.
+    expect(f.readiness.getSnapshot()).toBe(true);
+    expect(firstBaseline.unsubscribe).not.toHaveBeenCalled();
     f.db.ownWorldAdmission.put(next);
-    expect(f.store.getSnapshot().admission).toEqual([]);
+    await flush();
+    expect(f.store.getSnapshot().admission).toEqual([next]);
+    expect(
+      f.store.getSnapshot().shipMotion.some((r) => r.shipId === next.shipId),
+    ).toBe(true);
+    expect(f.subscriptions.getState().handles).toBe(3);
   });
   it("isolates overlapping sockets and removes every SDK listener on disposal", async () => {
     const old = fixture(true),
