@@ -737,7 +737,7 @@ export const STATION_SHOPS: readonly StationShop[] = [
   {
     id: FREIGHT_SHOP_ID,
     planId: "tumbe",
-    name: "Workshop counter",
+    name: "Freight exchange",
     neon: { text: "FREIGHT", icon: "cargo", color: "amber" },
     kind: "open-front",
     fitout: "workshop",
