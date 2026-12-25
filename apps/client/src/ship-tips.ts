@@ -186,7 +186,7 @@ export interface ShipTipsInput {
 
 /** The commands of the details of an object, as offers beside it. */
 function detailOffers({ actions, distance = 0 }: ObjectDetailsState) {
-  return actions.flatMap(({ id, label, enabled }): TipOffer[] => {
+  return actions.flatMap(({ id, label, enabled, remote, why }): TipOffer[] => {
     const offer = (
       verb: ActionVerb,
       rest: Partial<TipOffer> = {},
@@ -209,8 +209,10 @@ function detailOffers({ actions, distance = 0 }: ObjectDetailsState) {
     if (id === "component-control") return offer("screen");
     if (id.startsWith("repair-bay:"))
       return offer("switch", { distanceM: 0, clickOnly: true });
+    // Over the ship's network only for whoever means it: the key stays with what is close by.
+    if (remote) return offer("switch", { clickOnly: true });
     if (id.startsWith("switch:") || id.startsWith(HAND_START))
-      return offer("switch");
+      return offer("switch", why ? { distanceM: 0, refusal: why } : {});
     return [];
   });
 }

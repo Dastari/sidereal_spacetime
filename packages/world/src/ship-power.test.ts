@@ -1460,9 +1460,9 @@ test("switches check current owner, UUID, seating, health, range and partitions"
   expect(seated(at[0]!)).toEqual([true, true]);
   const far = at.find((y) => seated(y)[0] && !seated(y)[1])!;
   f.stand(0, far);
-  f.db.constructionPilotSeat.insert({ characterId: "pilot" });
+  f.db.couchSeat.insert({ characterId: "pilot", objectId: "bench" });
   expect(() => f.toggle("reactor", false)).toThrow();
-  f.db.constructionPilotSeat.characterId.delete("pilot");
+  f.db.couchSeat.characterId.delete("pilot");
   f.stand(0, -4.6);
   f.db.characterVitals.insert({
     characterId: "pilot",
@@ -1473,6 +1473,16 @@ test("switches check current owner, UUID, seating, health, range and partitions"
   expect(ownShipSwitches(f.ctx)).toEqual([]);
   expect(() => f.toggle("reactor", false)).toThrow();
   expect(f.db.shipDeviceSwitch.rows).toEqual([]);
+});
+test("the helm switches everything aboard, however far away", () => {
+  const f = physicalSwitchFixture();
+  f.stand(0, 4);
+  expect(() => f.toggle("reactor", false)).toThrow(/within reach/);
+  f.db.constructionPilotSeat.insert({ characterId: "pilot" });
+  expect(ownShipSwitches(f.ctx).every((s) => s.atConsole)).toBe(true);
+  f.toggle("reactor", false);
+  f.tick();
+  expect(f.device("reactor").running).toBe(false);
 });
 /** The reactors and drives whose own switch is in reach. */
 const atHand = (ctx: Parameters<typeof ownShipSwitches>[0]) =>

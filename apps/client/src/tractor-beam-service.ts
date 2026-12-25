@@ -148,7 +148,7 @@ export function crateTractorOffers(input: {
     return [
       {
         id: "tractor-pull",
-        verb: "salvage",
+        verb: "crate",
         label: "Pull closer",
         distanceM,
         reachM: TRACTOR_BEAM_LIMITS.maxRangeM,
@@ -161,7 +161,7 @@ export function crateTractorOffers(input: {
       },
       {
         id: "tractor-rotate",
-        verb: "salvage",
+        verb: "crate",
         label: "Turn 90°",
         distanceM,
         reachM: TRACTOR_BEAM_LIMITS.maxRangeM,
@@ -174,7 +174,7 @@ export function crateTractorOffers(input: {
       },
       {
         id: "tractor-snap",
-        verb: "salvage",
+        verb: "crate",
         label: "Set down on grid",
         distanceM,
         reachM: TRACTOR_BEAM_LIMITS.maxRangeM,
@@ -188,7 +188,7 @@ export function crateTractorOffers(input: {
       },
       {
         id: "tractor-release",
-        verb: "salvage",
+        verb: "crate",
         label: "Let go",
         distanceM,
         reachM: TRACTOR_BEAM_LIMITS.maxRangeM,
@@ -246,7 +246,7 @@ export function crateTractorOffers(input: {
   return [
     {
       id: "tractor-crate",
-      verb: "salvage",
+      verb: "crate",
       label: "Tractor beam",
       distanceM,
       reachM: TRACTOR_BEAM_LIMITS.maxRangeM,

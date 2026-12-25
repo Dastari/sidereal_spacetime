@@ -45,14 +45,7 @@ export interface ActorCondition {
 }
 
 export type ActionReason =
-  | "far"
-  | "blocked"
-  | "stand-up"
-  | "leave-helm"
-  | "way"
-  | "space"
-  | "aboard"
-  | "object";
+  "far" | "blocked" | "stand-up" | "way" | "space" | "aboard" | "object";
 /** In the order in which they are checked. `object` brings its own words. */
 export const ACTION_REASON_TEXT: Record<
   Exclude<ActionReason, "object">,
@@ -63,7 +56,6 @@ export const ACTION_REASON_TEXT: Record<
   space: "Only from outside",
   far: "Too far away",
   "stand-up": "Stand up first",
-  "leave-helm": "Leave the helm first",
   blocked: "Something is in the way",
 };
 
@@ -170,12 +162,15 @@ function refusal(
   // Out of reach on foot as well: then getting up alone would not help.
   if (!(offer.distanceM <= (reach ?? offer.reachM) - REACH_MARGIN_M))
     return "far";
-  if (reach === undefined) return pose === "helm" ? "leave-helm" : "stand-up";
+  if (reach === undefined) return "stand-up";
   if (way === "link" && !rules.link.has(verb)) return "way";
   if (offer.blocked) return "blocked";
   return offer.refusal ? "object" : undefined;
 }
 
+/** Nobody walks about at the helm. What only hands can do elsewhere is left out there: a grey
+ * row on everything aboard would say nothing. What the ship itself does keeps its reason. */
+const HANDS = new Set<ActionReason>(["far", "blocked", "stand-up"]);
 /** The list for one object, in the order in which the object offers it. */
 export function objectActions(
   offers: readonly OfferedAction[],
@@ -192,6 +187,8 @@ export function objectActions(
     // Nobody is told that they cannot get up from a chair they do not sit on.
     if (own && !own.includes(actor.pose)) return [];
     const reason = refusal(offer, actor, rules);
+    if (actor.pose === "helm" && verb !== "salvage" && HANDS.has(reason!))
+      return [];
     if (reason)
       return [
         {
@@ -211,31 +208,6 @@ export function objectActions(
 /** What the key does. */
 export const defaultAction = (actions: readonly ObjectAction[]) =>
   actions.find(({ key }) => key === "E");
-
-/** The way up, at the end of every other list of somebody who sits: the key
- * always does something, and "Stand up first" has its answer beside it. */
-export function withStandUp(
-  offers: readonly OfferedAction[],
-  actor: ActorCondition,
-): readonly OfferedAction[] {
-  const verb =
-    actor.pose === "helm"
-      ? "leave-helm"
-      : actor.pose === "seated" || actor.pose === "lying"
-        ? "stand"
-        : undefined;
-  if (!verb || offers.some((offer) => offer.verb === verb)) return offers;
-  return [
-    ...offers,
-    {
-      id: verb,
-      verb,
-      label: verb === "stand" ? "Stand up" : "Leave the helm",
-      distanceM: 0,
-      reachM: 1,
-    },
-  ];
-}
 
 // --------------------------------------------------------- which object is meant
 

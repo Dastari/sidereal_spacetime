@@ -517,6 +517,8 @@ export interface ObjectTipState {
   /** Under the name, when it was asked for. */
   note?: string;
   rows: readonly ActionTipRow[];
+  /** The way out of the own seat or the helm, at its fixed place while something else is shown. */
+  leave?: ActionTipRow;
   /** Nobody asked for it: only what the key does. */
   brief: boolean;
   /** It offers nothing: only its name. */
@@ -1640,8 +1642,8 @@ export function createGameUI(
   const tipRevision = () => {
     const tip = tipNow();
     if (!tip) return "";
-    const { anchor, name, rows, brief } = tip;
-    return `;${name};${brief};${rows.map(({ id, label, key, why }) => id + label + key + why).join()};${
+    const { anchor, name, rows, brief, leave } = tip;
+    return `;${name};${brief};${leave?.id}${leave?.key};${rows.map(({ id, label, key, why }) => id + label + key + why).join()};${
       anchor &&
       [anchor.x, anchor.y, anchor.w, anchor.h].map(Math.round).join(",")
     }`;
@@ -2349,13 +2351,28 @@ export function createGameUI(
       let vault = interaction;
       if (tip) {
         const narrow = interaction.w < 100,
-          rows =
-            narrow && !tip.anchor && tip.brief
-              ? tip.rows.map((row) =>
+          short = (rows: readonly ActionTipRow[]) =>
+            narrow
+              ? rows.map((row) =>
                   row.allowed ? { ...row, label: "Exit" } : row,
                 )
-              : tip.rows,
-          size = actionTipSize(ui, { ...tip, rows });
+              : rows,
+          rows = !tip.anchor && tip.brief ? short(tip.rows) : tip.rows,
+          choose = (id: string) => currentActions.objectAction?.(id),
+          dockFor = (props: Parameters<typeof actionTipSize>[1]) => ({
+            ...interaction,
+            h: narrow ? actionTipSize(ui, props).h : interaction.h,
+          }),
+          leaving = tip.leave && {
+            ...{ name: "Seat", brief: true, rows: short([tip.leave]) },
+            choose,
+          },
+          seat =
+            leaving &&
+            drawActionTip(ui, "leave-tip", {
+              ...leaving,
+              dock: dockFor(leaving),
+            });
         let at: Rect | undefined;
         ui.follow(() => {
           at = drawActionTip(ui, "object-tip", {
@@ -2376,18 +2393,18 @@ export function createGameUI(
               ...(showCombat ? [weapon] : []),
               ...(lock ? [airlock] : []),
               ...(details ? [details] : []),
+              ...(seat ? [seat] : []),
             ],
             bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
             // Something nearby that is out of the picture keeps its key, down here.
-            dock: tip.brief
-              ? { ...interaction, h: narrow ? size.h : interaction.h }
-              : undefined,
+            dock: tip.brief ? dockFor({ ...tip, rows }) : undefined,
             // With a weapon up, a click is a shot.
             passive: !!state.combat?.enabled && state.interior && !state.seated,
-            choose: (id) => currentActions.objectAction?.(id),
+            choose,
           });
         });
         tipAt = at;
+        docked = seat;
         if (
           at &&
           at.y < vault.y + vault.h + 6 &&
