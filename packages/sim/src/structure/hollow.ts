@@ -124,7 +124,10 @@ function machine(
       for (const at of b - a > 22 ? [a + 4, b - 7] : [Math.round((a + b) / 2)])
         lie("secondary", ring(0), [at, at + 3], 1.5);
       for (const at of [a + 5, b - 8])
-        box("metal", [at, at + 2], [c, d], [floor, z - r + 2], { shade: 0.7 });
+        // Never level with a band, or the two flicker.
+        box("metal", [at + 0.3, at + 1.7], [c + 1, d - 1], [floor, z - r + 2], {
+          shade: 0.7,
+        });
       break;
     }
     case "duct": {
@@ -250,7 +253,7 @@ export function hollows(
           hash01(seed, "slot") < 0.5 ? "metal" : "primary",
           "up",
           shape,
-          [floor, Math.min(wall - 8, floor + 8 + Math.floor(hash01(seed) * 9))],
+          [floor, Math.min(wall - 8, floor + 9 + Math.floor(hash01(seed) * 8))],
           { skip: "<", soft: [0.7, 0.8], skin: "panel" },
         );
     }
