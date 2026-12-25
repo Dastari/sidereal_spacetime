@@ -202,7 +202,7 @@ test("attacked it flees and comes later as damaged as it was; lost, its goods li
   expect(lying).toEqual(crated(goods));
   expect(crates.length).toBeLessThanOrEqual(8);
   // The shelf waits for the next visit, and that one brings a new ship with new goods.
-  v.stepWorldTicks(200);
+  v.stepWorldTicks(320);
   expect(v.kinds().filter((k) => /freighter/.test(k))).toEqual([
     "freighter-late",
     "freighter-lost",
@@ -210,7 +210,9 @@ test("attacked it flees and comes later as damaged as it was; lost, its goods li
   const next = v.delivery();
   expect(next.arrivesMicros).toBeGreaterThan(v.now() + 3_600n * SECOND);
   expect(freighterNews(v.db, ID, next.arrivesMicros)).toBe("lost");
-  // Its hull goes when nobody is there any more.
+  // Its hull has come to rest beside the crates.
+  expect(shipMotionOf(v.db, shipId)).toMatchObject({ vx: 0, vy: 0 });
+  // It goes when nobody is there any more.
   v.move({ x: host.x - 9_000, y: host.y - 9_000 });
   v.advanceMicros(BigInt(FREIGHTER.wreckS) * SECOND);
   v.stepWorldTicks(40);

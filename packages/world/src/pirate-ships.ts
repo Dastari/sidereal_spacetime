@@ -73,6 +73,7 @@ import {
   requireShipOperator,
 } from "./ship-operator";
 import { isRunningDark } from "./ship-running-dark";
+import { saveShipMotion } from "./ship-place";
 import { isShipLockedInTransit } from "./transit-gate";
 import { periodStarts } from "./world-clock";
 
@@ -622,6 +623,7 @@ function clearWreck(
   players: (systemId: string) => Players,
 ) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
+  slowWreck(ctx.db, row.shipId);
   if (now - row.stageMicros < PIRATES.wreckMicros) return;
   const ship = shipMotionOf<ShipMotionRow>(ctx.db, row.shipId);
   if (
@@ -641,6 +643,14 @@ function takeAway(ctx: Context, row: Captain) {
       : { ...row, aloneMicros: now },
   );
   return false;
+}
+/** Once a second: a hull that nobody flies any more loses its way, so that it stays near what fell out of
+ * it. It drifts less than a hundred metres. */
+export function slowWreck(db: Context["db"], shipId: string) {
+  const at = shipMotionOf<ShipMotionRow>(db, shipId);
+  if (!at || (!at.vx && !at.vy)) return;
+  const keep = Math.hypot(at.vx, at.vy) < 0.5 ? 0 : 0.65;
+  saveShipMotion(db, { ...at, vx: at.vx * keep, vy: at.vy * keep });
 }
 /** A ship of the computer's out of the world, with everything that belongs to it. False: something
  * still holds it. */

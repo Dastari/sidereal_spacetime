@@ -57,6 +57,7 @@ import {
   playersIn,
   removeShip,
   rocksOnTheWay,
+  slowWreck,
 } from "./pirate-ships";
 import { installPrefabShip, prepareShipDesign } from "./prefab-ship-authority";
 import { layCargo } from "./salvage";
@@ -521,6 +522,7 @@ function clearWreck(
   row: Freighter,
   players: (systemId: string) => Players,
 ) {
+  slowWreck(ctx.db, row.shipId);
   if (nowOf(ctx) - row.stageMicros < micros(FREIGHTER.wreckS)) return;
   const ship = shipMotionOf<ShipMotionRow>(ctx.db, row.shipId);
   if (
