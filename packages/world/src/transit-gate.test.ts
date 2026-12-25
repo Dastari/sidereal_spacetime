@@ -1525,8 +1525,8 @@ describe("a gate with a picture (#248)", () => {
       if (row.y === f.near.y) held++;
     });
     expect(y).toEqual([...y].sort((a, b) => a - b));
-    // About five of the six seconds in the other space.
-    expect(held / 20).toBeCloseTo(5.2, 0);
+    // The gate is 89 km from here: the shortest time there is.
+    expect(held / 20).toBeCloseTo(6, 0);
     f.until("cooldown");
     const out = f.db.shipWorldMotion.shipId.find("ship-1");
     // Beyond the other gate, in its direction, slow enough to take over.
@@ -1542,9 +1542,10 @@ describe("a gate with a picture (#248)", () => {
       seconds = () => Number(gate().phaseDurationMicros) / 1e6;
     f.ask();
     f.until("transit");
-    expect(seconds()).toBe(6);
+    const planned = seconds();
+    expect(planned).toBeCloseTo(6.8);
     f.move("ship-2", { x: 90_000 - 40, y: 505 });
-    for (let i = 0; i < 160; i++) {
+    for (let i = 0; i < 176; i++) {
       f.advanceMicros(50_000n);
       stepTransitGatesTick(f.ctxFor(f.operatorId));
     }
@@ -1554,7 +1555,7 @@ describe("a gate with a picture (#248)", () => {
     const given = seconds();
     f.until("exit");
     expect(seconds()).toBe(1.5);
-    expect(given).toBeLessThanOrEqual(10);
+    expect(given).toBeLessThanOrEqual(planned + 4);
     f.until("standby");
 
     f.move("ship-1", { x: 1000, y: 2000, heading: 0 });
@@ -1563,7 +1564,7 @@ describe("a gate with a picture (#248)", () => {
     f.move("ship-2", { x: 90_000 - 40, y: 505 });
     let steps = 0;
     f.until("exit", () => steps++);
-    expect(steps / 20).toBeCloseTo(16, 0);
+    expect(steps / 20).toBeCloseTo(planned + 10, 0);
   });
 
   it("lands cleanly past the exit after a server restart or power loss mid-transit, and aborts pre-commit if the pilot leaves", () => {
@@ -1612,6 +1613,79 @@ describe("a gate with a picture (#248)", () => {
     const out2 = f.db.shipWorldMotion.shipId.find("ship-1");
     expect(out2.x).toBeCloseTo(f.far.x - 74, 1);
     expect(out2.y).toBeCloseTo(f.far.y, 3);
+  });
+
+  /** The ring gate to a system 1.2 million km away. */
+  function far() {
+    const f = pair(),
+      gate = f.db.transitGateStructure.gateId.find("gate-near");
+    for (const r of [gate, f.db.transitGateStructure.gateId.find("gate-far")])
+      f.db.transitGateStructure.gateId.update({
+        ...r,
+        ...(r === gate
+          ? { destinationSystemId: "sys-beta", destinationX: 1.2e9 - 1e6 }
+          : { systemId: "sys-beta", x: 1.2e9 - 1e6 }),
+      });
+    f.db.transitGateState.gateId.update({
+      ...f.db.transitGateState.gateId.find("gate-far"),
+      systemId: "sys-beta",
+    });
+    const row = () => f.db.transitGateState.gateId.find("gate-near"),
+      ship = () => f.db.shipWorldMotion.shipId.find("ship-1"),
+      input = (characterId: string) => f.db.input.characterId.find(characterId);
+    return { ...f, row, ship, input };
+  }
+
+  it("charges for 4 seconds, and travels by the distance to the other system", () => {
+    const f = far();
+    f.ask();
+    f.until("charging");
+    const charge = f.row().phaseStartedAtMicros;
+    f.until("transit");
+    // 4 s of charge and 1.5 s until the mouth is open.
+    expect(Number(f.row().phaseStartedAtMicros - charge) / 1e6).toBe(5.5);
+    // 0.8 s to the light, then 6 s and 6.2 s for each million km squared.
+    expect(Number(f.row().phaseDurationMicros) / 1e6).toBeCloseTo(15.7, 1);
+  });
+
+  it("lets the crew walk about in hyperspace, also the pilot, and keeps the seat still", () => {
+    const f = far(),
+      walk = { dx: 1, dy: 0, sprint: true, throttle: 1 };
+    f.ask();
+    f.until("transit");
+    const helm = f.db.station.shipId.find("ship-1");
+    f.db.input.characterId.update({ ...f.input("char-pilot"), ...walk });
+    f.until("transit");
+    expect(f.input("char-pilot")).toMatchObject({ dx: 0, throttle: 0 });
+    f.db.station.id.update({ ...helm, occupantId: undefined });
+    f.db.input.characterId.update({ ...f.input("char-pilot"), ...walk });
+    f.until("transit");
+    expect(f.input("char-pilot")).toMatchObject({
+      ...{ dx: 1, sprint: true, throttle: 0 },
+    });
+    f.until("cooldown");
+    expect(f.ship().systemId).toBe("sys-beta");
+  });
+
+  it("brings everybody along when the pilot dies and signs off on the way, over a restart of the server", () => {
+    const f = far();
+    f.ask();
+    f.until("transit");
+    f.db.characterVitals.insert({ characterId: "char-pilot", state: "dead" });
+    f.db.character.id.update({
+      ...f.db.character.id.find("char-pilot"),
+      connected: false,
+    });
+    // Down for 8 seconds: the flight goes on where it would be.
+    f.advanceMicros(8_000_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    expect(f.row().phase).toBe("transit");
+    f.until("cooldown");
+    expect(f.ship()).toMatchObject({ systemId: "sys-beta" });
+    for (const id of ["char-pilot", "char-passenger"])
+      expect(f.db.worldAdmission.characterId.find(id).systemId).toBe(
+        "sys-beta",
+      );
   });
 
   it("counts ships already in transit against the destination system cap", () => {
