@@ -165,12 +165,12 @@
       "model": "5b645a103fc38186dccf5062cba084688a4ea59a88fd5ff38e89dc2504d36312"
     },
     "drone-bay.lg": {
-      "sha256": "458369bc59af2ea0d6e23f988819ba76b20608ef4c541ed94208c21b9d813363",
-      "model": "8ee4b8f72e99978eca822c29e9bf324effdf0d2f2a65ebc6f0a401a41a1fee8d"
+      "sha256": "12c2438795ca61278ff47adfdd7c2c6f12af7e274cad97c29eb0ce7486bcb812",
+      "model": "67fb11c6f55701ef3d0bfd6e4921ba874ea51fedd50a289a3c68a4b0067e44b4"
     },
     "drone-bay.md": {
-      "sha256": "1f86d9f4553680bada668e51ef27f792a80617693d9d2a9f4b9bd87152c21def",
-      "model": "04d08c23f791bac39b3c091dd685990c5c98af62de1eb28484fdf4b2e02590ef"
+      "sha256": "2f64eae6c776f976badefe63b9f1f1443094fae0757def2e428fd97471a1e6a0",
+      "model": "9e91c9e3b80b43ac1cd673f27d91934522b4d993765f56873ff585fd66380dce"
     },
     "flak-cannon.lg": {
       "sha256": "3355753932961ec23bc0c64747f004d553e1619514aba431d2e466f821af6420",
