@@ -35,6 +35,16 @@ type ClaimDb = Partial<Pick<Db, "stationBerthClaim">>;
 export const berthClaimOf = (db: ClaimDb, shipId: string) =>
   db.stationBerthClaim?.shipId?.find(shipId) ?? undefined;
 
+/** The place in `berthKey` of a ship that is down in its own hangar. */
+export const belowKey = (shipId: string) => `below/${shipId}`;
+/** Nobody else gets the pad above a ship that is down: it is still on its way up again without the
+ * ship, or the ship is next to leave by it. Otherwise that pad is free. */
+export const keepsPad = (
+  claim: Pick<BerthClaim, "kind" | "phase" | "shipId" | "berthKey">,
+) =>
+  inOwnHangar(claim.kind, claim.phase) &&
+  (claim.phase === "releasing" || claim.berthKey !== belowKey(claim.shipId));
+
 /** The station holds this ship: no helm, no thrust, no supercruise. */
 export function isShipClamped(db: ClaimDb, shipId: string): boolean {
   const claim = berthClaimOf(db, shipId);
@@ -65,11 +75,10 @@ export function berthTraffic(
   const taken = new Set<string>(),
     closed = new Set<string>();
   for (const claim of db.stationBerthClaim.by_station.filter(stationId))
-    // The pad above a ship in its own hangar is free.
     if (
       claim.berthId &&
       claim.shipId !== exceptShipId &&
-      !inOwnHangar(claim.kind, claim.phase)
+      (!inOwnHangar(claim.kind, claim.phase) || keepsPad(claim))
     )
       taken.add(claim.berthId);
   for (const { berthId } of db.stationDeliveryShip?.by_station.filter(

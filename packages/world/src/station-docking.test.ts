@@ -95,7 +95,7 @@ import { stepStationChannels } from "./station-channels";
 import { stepStationWaysFor } from "./station-ways";
 import { currentInteriorCrew } from "./construction-passenger-views";
 import { allShipMotions, everyShipIn, shipMotionsIn } from "./ship-motion";
-import { PAD_SECONDS } from "@sidereal/sim/station-pad";
+import { PAD, PAD_SECONDS } from "@sidereal/sim/station-pad";
 import { stationFrame, stationPlace, stationSight } from "./station-visit";
 import { isCompartmentSealed } from "./compartment-pressure";
 import { mockTable } from "./station-test-tables";
@@ -1854,7 +1854,8 @@ describe("landing pad with a hangar for each ship", () => {
     };
     const down = (who: ReturnType<typeof land>) => {
       for (let i = 0; i < 30 && f.claim(who).phase !== "docked"; i++) run(1);
-      run(4);
+      // Until the pad is up again.
+      run(PAD.moveSeconds + 0.1);
       expect(f.claim(who)).toMatchObject({ phase: "docked", doorOpened: true });
     };
     const entryOf = (who: { shipId: string }) => {
@@ -1913,8 +1914,18 @@ describe("landing pad with a hangar for each ship", () => {
     // Its machines go on, and it is not lost.
     expect([...everyShipIn(w.f.db, "sol")]).toHaveLength(1);
     expect([...allShipMotions(w.f.db as never)]).toHaveLength(1);
-    w.down(a);
-    const b = w.land(2);
+    // The hatch is shut. The pad goes up again, and until then nobody has it.
+    const b = w.f.install(2, { x: 26, y: -2, heading: headingOf([1, 0]) }),
+      rows = () =>
+        visibleStationBerths(w.f.context(b.owner)).map(
+          ({ berthId, state, shipId }) => [berthId, state, shipId],
+        );
+    w.f.ask(b, "P1");
+    expect(w.f.claim(b).phase).toBe("hold");
+    expect(rows()).toEqual([["P1", "returning", ""]]);
+    w.run(PAD.moveSeconds - 1);
+    expect(w.f.claim(b).phase).toBe("hold");
+    w.run(2);
     expect(w.f.claim(b)).toMatchObject({ phase: "clamping", berthId: "P1" });
     // The boards do not name the ship that is down.
     expect(
@@ -2068,9 +2079,14 @@ describe("landing pad with a hangar for each ship", () => {
     w.run(6);
     // The other ship is on the pad: not yet.
     expect(w.f.claim(a).phase).toBe("releasing");
+    // Who wants to leave comes before who waits for a berth.
+    const c = w.f.install(3, { x: -70, y: -2, heading: headingOf([1, 0]) });
+    w.f.ask(c, "P1");
     w.down(b);
-    w.run(1);
     expect(w.f.claim(a).phase).toBe("rising");
+    expect(w.f.claim(c).phase).toBe("hold");
+    w.f.db.stationBerthClaim.shipId.delete(c.shipId);
+    w.f.db.shipWorldMotion.shipId.delete(c.shipId);
     expect(
       [...shipMotionsIn<{ shipId: string }>(w.f.db, "sol")].map(
         (m) => m.shipId,

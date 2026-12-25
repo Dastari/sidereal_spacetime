@@ -326,7 +326,8 @@ export function stationDockingScene(
     (row) =>
       row.stationId === host.stationId &&
       row.state !== "closed" &&
-      row.state !== "assigned",
+      row.state !== "assigned" &&
+      row.state !== "returning",
   );
   const deliveries = deliveriesAtDock(db, host.stationId);
   const status = traffic(db, host.stationId, shipId);

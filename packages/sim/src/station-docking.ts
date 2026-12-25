@@ -784,7 +784,8 @@ export function clampPose({ from: a, to: b, seconds }: ClampMove, t: number) {
  * hold: waiting for a berth. assigned: the berth is reserved, fly in. clamping: the clamps move the
  * ship. docked: held. releasing: doors shut, collar back, pushed out. departing: flying again, the
  * berth stays reserved until the ship is out of the way. Only on a pad: sinking, on the way down to
- * the ship's own hangar, where it is docked; rising, on the way up again.
+ * the ship's own hangar, where it is docked; rising, on the way up again. Others see "returning" for
+ * a pad that goes up empty after that.
  */
 export type BerthPhase =
   | "hold"
@@ -824,7 +825,7 @@ export function berthInfo(
     const known = row?.shipName ? { shipName: row.shipName } : {};
     if (phase === "closed")
       return { berthId, state: "free", tone: "bad", lines: ["Closed"] };
-    if (phase === "assigned")
+    if (phase === "assigned" || phase === "returning")
       return { berthId, state: "assigned", tone: "warn", lines: ["Reserved"] };
     if (phase === "clamping" || phase === "sinking")
       return {
