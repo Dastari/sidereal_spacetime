@@ -63,6 +63,8 @@ export function drawPickerField(
     hit.key = keyed(ui, (e) => {
       if (p.key?.(e)) return true;
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return false;
+      // With a controller the arrows go through the form and A opens.
+      if (ui.inputModality === "gamepad") return false;
       p.show();
       return true;
     });
@@ -165,6 +167,8 @@ export function drawPickerInput(
     readonly valueText?: string;
     readonly disabled?: boolean;
     readonly invalid?: boolean;
+    /** Enter takes the marked line of the list below. */
+    readonly picks?: boolean;
   },
 ) {
   ui.input(id, p.label, p.value, r, p.change, p.max ?? 60, {
@@ -174,6 +178,7 @@ export function drawPickerInput(
     invalid: p.invalid,
   });
   const hit = ui.hits.at(-1)!;
+  hit.picks = p.picks;
   if (p.key) {
     const own = hit.key,
       mine = keyed(ui, p.key);
@@ -351,6 +356,7 @@ export function createCombobox<T extends string = string>(
               change: type,
               placeholder: chosen?.label ?? p.placeholder ?? "Search",
               key: (e) => list.key(e, props),
+              picks: true,
               valueText: list.activeLabel(props),
             });
             list.draw(inset(box, 6), props);
@@ -409,6 +415,7 @@ export function createAutocomplete<T extends string = string>(
           change: type,
           key,
           submit: () => pop.hide(),
+          picks: open && moved,
           valueText: open && moved ? list.activeLabel(props) : undefined,
         });
       if (!open)
@@ -561,6 +568,7 @@ export function createMultiSelect<T extends string = string>(
               placeholder: "Search",
               key: (e) =>
                 e.key === "Backspace" && !query ? undo() : list.key(e, props),
+              picks: true,
               valueText: list.activeLabel(props),
             });
             const body = inset(box, 6);

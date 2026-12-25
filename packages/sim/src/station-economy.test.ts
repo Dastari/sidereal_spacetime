@@ -158,10 +158,10 @@ describe("what a station makes itself (#1440)", () => {
       expect(made, id).toContain(id);
     for (const id of ["ship-ammo-torpedo-hvy", "rifle", "iron-ingot"])
       expect(made, id).not.toContain(id);
-    // Six missiles of 18 kg in ten minutes would be too many: 103 seconds each.
+    // Eight missiles of 12 kg in ten minutes would be too many: 79 seconds each.
     const missiles = round({ "ship-ammo-missile-std": 0 });
     expect(missiles).toMatchObject({
-      ...{ "ship-ammo-missile-std": 5, "alloy-sheet": -24 },
+      ...{ "ship-ammo-missile-std": 7, "alloy-sheet": -24 },
       "pressure-seal": -12,
     });
     // A quarter of the metal is kept, and without rock there is no powder for a round.
@@ -190,6 +190,31 @@ describe("what a station makes itself (#1440)", () => {
       lines.find((l) => l.shelf.offer.definitionId === "water-ice")?.count;
     // Rock and ice up to a quarter: the rest of the shelf is for what players bring.
     expect([brought(empty(0)), brought(some)]).toEqual([50, undefined]);
+  });
+});
+
+describe("metal for repairs at an outpost (#1626)", () => {
+  it("lies on its shelves, comes by ship and is not worked into goods", () => {
+    const outpost = (share: number) =>
+        tradedShelves("tumbe").map((s) => ({
+          ...s,
+          quantity: Math.floor(s.offer.full * share),
+        })),
+      metal = [
+        ...["iron-ingot", "copper-cathode", "nickel-ingot"],
+        ...["polymer-resin", "alloy-sheet", "glass"],
+      ];
+    for (const route of ["supply", "metal"] as const) {
+      const brings = loadDelivery(route, outpost(0), "visit", () => 1).map(
+        ({ shelf }) => shelf.offer.definitionId,
+      );
+      for (const id of metal) expect(brings, route).toContain(id);
+    }
+    expect(loadDelivery("metal", outpost(1), "visit", () => 1)).toEqual([]);
+    const sold = outpost(1).map((s) =>
+      metal.includes(s.offer.definitionId) ? s : { ...s, quantity: 0 },
+    );
+    expect(workshopRound(sold)).toEqual([]);
   });
 });
 
