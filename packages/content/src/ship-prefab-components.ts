@@ -144,9 +144,7 @@ export function prefabCatalogFromShipComponents(
 ): PrefabComponentCatalog {
   const specs = catalog.components
     .filter(
-      (c) =>
-        !openRoof(c) &&
-        (options.includeFuture || c.status !== "future"),
+      (c) => !openRoof(c) && (options.includeFuture || c.status !== "future"),
     )
     .map((c) => prefabSpecFromComponent(c, options.visual));
   return componentCatalogFrom(`${catalog.id}@${catalog.revision}`, specs);
