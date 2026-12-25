@@ -6,6 +6,7 @@
 import type { FieldMaterialEntry } from "./asteroid-fields";
 import { ACUBENS, HOME_SYSTEM } from "./star-systems";
 import type { AsteroidField } from "./system-map";
+import type { MapZone } from "./zones";
 
 /** Kilograms in one vein: a small rock keeps a small laser busy for a minute or two. */
 const vein = (
@@ -106,6 +107,57 @@ export const KEYSTONE_DEEP_FIELD: AsteroidField = {
   ...{ dangerLevel: 20, policeLevel: 30 },
 };
 
+/** From the middle of Keystone: 24 km south-south-east, where no way leads and nothing else stands. */
+const DARK = { x: 14_000, y: -19_000 };
+/**
+ * A field one flies through slowly: as many rocks as a field may have, up to 30 m, in thick fog with
+ * lightning. Worth the way because nickel and uranium are in no other field; nobody watches over it.
+ * Amounts and place are a proposal.
+ */
+export const DARK_FIELD: AsteroidField = {
+  id: "dark-field-rocks",
+  name: "Dark field",
+  shape: "ellipse",
+  procedural: true,
+  ...DARK,
+  ...{ height: -8, width: 3400, length: 2800, depth: 44, rotationRad: 0.4 },
+  vertices: [],
+  density: 100,
+  edgeFalloff: 0.3,
+  seed: 2612,
+  ...{ minRadius: 6, maxRadius: 30, sizeDistribution: "uniform" },
+  resources: [],
+  materials: [
+    vein("iron-ore", 60, [80, 180, 380]),
+    vein("nickel-ore", 45, [80, 180, 380]),
+    vein("uraninite", 25, [20, 50, 110]),
+    vein("water-ice", 40, [80, 180, 380]),
+  ],
+  finds: [
+    {
+      ...{ kind: "loot-crate", chancePct: 4, rarity: "uncommon" },
+      ...{ minLevel: 3, maxLevel: 8 },
+    },
+    { kind: "wreck", chancePct: 1, rarity: "uncommon" },
+    { kind: "scrap", chancePct: 6, rarity: "common" },
+  ],
+  ...{ dangerLevel: 70, policeLevel: 0 },
+};
+/** The fog reaches further out than the rocks: it is thick when the first of them comes out of it. */
+export const DARK_FIELD_AREA: MapZone = {
+  id: "dark-field",
+  name: "Dark field",
+  color: "#3f8f62",
+  shape: "ellipsoid",
+  ...DARK,
+  ...{ height: 0, width: 5400, length: 4800, depth: 4000 },
+  vertices: [],
+  feather: 900,
+  priority: 10,
+  backgroundId: "green-storm",
+  ambience: { look: "dark-field" },
+};
+
 export interface MappedFields {
   /** The word an operator types. */
   readonly key: string;
@@ -113,6 +165,8 @@ export interface MappedFields {
   /** Fields that count from the middle of this station. */
   readonly station?: string;
   readonly fields: readonly AsteroidField[];
+  /** Areas that belong to them, placed and taken away together with them. */
+  readonly zones?: readonly MapZone[];
 }
 export const MAPPED_FIELDS: readonly MappedFields[] = [
   {
@@ -120,4 +174,9 @@ export const MAPPED_FIELDS: readonly MappedFields[] = [
     fields: [KEYSTONE_FIELD, KEYSTONE_ICE_FIELD, KEYSTONE_DEEP_FIELD],
   },
   { key: ACUBENS.key, systemId: ACUBENS.id, fields: ACUBENS.map.fields },
+  // Only when an operator asks for it by its word.
+  {
+    ...{ key: "dark-field", systemId: HOME_SYSTEM, station: "keystone" },
+    ...{ fields: [DARK_FIELD], zones: [DARK_FIELD_AREA] },
+  },
 ];

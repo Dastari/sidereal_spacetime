@@ -1,0 +1,143 @@
+/**
+ * Review of the areas of a star system in the real game renderer: sky, fog, lightning, light and the way
+ * from one place to the next. No server; the map is the kept one with the dark field on it.
+ *   ?prefab=ind.m.mule-plan&w=960&h=540&engine=webgl
+ *   __areas.at = {x, y, heading} counts from the middle of the dark field.
+ *   __areas.view = "flight" | "deck" | "helm"; __areas.half = metres from the middle to the upper edge
+ *   __areas.storm("near" | "far" | "none") stops the clock of the lightning in its brightest moment.
+ */
+import { createWorld, type SceneState } from "@sidereal/render";
+import type { Scene } from "@babylonjs/core/scene";
+import { DARK_FIELD, DARK_FIELD_AREA } from "@sidereal/content/mapped-fields";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { prefabById } from "@sidereal/content/prefabs";
+import type { SystemMapDocument } from "@sidereal/content/system-map";
+import home from "../../packages/content/src/systems/home.json";
+import { strikeAt, strikeLight } from "@sidereal/sim/ambience";
+import { fieldRocksInCell } from "@sidereal/sim/asteroid-fields";
+import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
+import { spaceRegion } from "@sidereal/sim/space-background";
+
+const q = new URLSearchParams(location.search),
+  canvas = document.getElementById("view") as HTMLCanvasElement,
+  page = window as unknown as Record<string, unknown>;
+canvas.width = Number(q.get("w")) || innerWidth;
+canvas.height = Number(q.get("h")) || innerHeight;
+canvas.style.width = `${canvas.width}px`;
+canvas.style.height = `${canvas.height}px`;
+
+const KEYSTONE = { x: 599_880, y: 554_185 },
+  MIDDLE = { x: KEYSTONE.x + DARK_FIELD.x, y: KEYSTONE.y + DARK_FIELD.y },
+  field = { ...DARK_FIELD, ...MIDDLE },
+  map = home as unknown as SystemMapDocument;
+type Body = NonNullable<SceneState["bodies"]>[number];
+
+/** What a ship sees: every rock whose middle is within 400 m. */
+function rocksNear(x: number, y: number): Body[] {
+  const out: Body[] = [];
+  for (let cx = Math.floor(x / 400) - 1; cx <= Math.floor(x / 400) + 1; cx++)
+    for (let cy = Math.floor(y / 400) - 1; cy <= Math.floor(y / 400) + 1; cy++)
+      for (const rock of fieldRocksInCell(field, undefined, cx, cy, {
+        systemId: map.id,
+      }))
+        if (Math.hypot(rock.x - x, rock.y - y) < 400)
+          out.push({
+            ...{ id: rock.id, x: rock.x, y: rock.y, height: rock.height },
+            ...{ radius: rock.radius, seed: rock.seed, kind: "asteroid" },
+            appearance: rock.veins.map((v) => v.materialId).join() || "none",
+            ...{ vx: 0, vy: 0, heading: 0, omega: 0 },
+          });
+  return out;
+}
+
+const realNow = Date.now.bind(Date);
+let stopped: number | undefined;
+Date.now = () => stopped ?? realNow();
+
+async function main() {
+  const doc = prefabById(q.get("prefab") ?? "ind.m.mule-plan")!,
+    ship = prefabConstructionDocument(doc, defaultPrefabComponentCatalog());
+  let scene: Scene,
+    rocks: Body[] = [];
+  const state: SceneState = {
+    ...{ heading: 0, x: 0, y: 0, localX: 0, localY: 0 },
+    ...{ interior: false, seated: true, grid: false, inspect: false },
+    spaceRegion: spaceRegion({
+      ...map,
+      zones: [
+        ...(map.zones ?? []),
+        ...(q.has("empty") ? [] : [{ ...DARK_FIELD_AREA, ...MIDDLE }]),
+      ],
+    }),
+  };
+  const areas = {
+    at: { x: 0, y: 0, heading: 0 },
+    view: "flight" as "flight" | "deck" | "helm",
+    half: 60,
+    calm: false,
+    show() {
+      const x = MIDDLE.x + areas.at.x,
+        y = MIDDLE.y + areas.at.y;
+      rocks = rocksNear(x, y);
+      Object.assign(state, { x, y, heading: areas.at.heading });
+      state.reducedFlash = areas.calm;
+      world.update({ ...state });
+    },
+    storm(kind: "near" | "far" | "none", after = 0) {
+      const place = { x: state.x, y: state.y };
+      let best = 0;
+      for (let t = 1_800_000_000; t < 1_800_001_200; t += 0.02) {
+        const s = strikeAt({ perMinute: 14 }, t, place);
+        if (kind === "none") {
+          if (s) continue;
+          return void (stopped = t * 1000);
+        }
+        if (!s || s.near !== (kind === "near")) continue;
+        const light = strikeLight(s);
+        // A near one that stands in the picture.
+        if (s.near && Math.hypot(s.x - place.x, s.y - place.y) > 130) continue;
+        if (light > best) ((best = light), (stopped = (t + after) * 1000));
+      }
+    },
+    go: () => (stopped = undefined),
+    get now() {
+      return world.area;
+    },
+    get rocks() {
+      return rocks.length;
+    },
+  };
+  const world = await createWorld(canvas, () => {}, {
+    sharedWorld: { bodies: () => rocks },
+    construction: {
+      instanceId: ship.layout.id,
+      documentJson: JSON.stringify(ship),
+      deckId: "deck-0",
+    },
+    onScene: (s) => {
+      page.__scene = scene = s;
+    },
+    onLoadError: (m) => (page.__error = m),
+    blocksCameraInput: () => true,
+    onFrameCamera: (camera) => {
+      const { heading } = areas.at,
+        ahead = { x: -Math.sin(heading), z: -Math.cos(heading) };
+      if (areas.view === "helm") {
+        // Over the bow, a little down, as from the seat of the pilot.
+        camera.target.set(ahead.x * 60, -3, ahead.z * 60);
+        Object.assign(camera, { radius: 44, beta: 1.44 });
+        camera.alpha = Math.atan2(-ahead.z, -ahead.x);
+        return;
+      }
+      camera.target.set(0, 0, 0);
+      camera.radius = areas.half / Math.tan(camera.fov / 2);
+      camera.beta = areas.view === "deck" ? 0.42 : 0.015;
+      camera.alpha = Math.atan2(-ahead.z, -ahead.x);
+    },
+  });
+  page.__areas = areas;
+  areas.show();
+  await scene!.whenReadyAsync();
+  page.__ready = true;
+}
+main().catch((error) => (page.__error = String(error?.stack ?? error)));

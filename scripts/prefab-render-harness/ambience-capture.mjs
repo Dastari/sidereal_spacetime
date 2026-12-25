@@ -1,0 +1,79 @@
+/**
+ * Pictures of the areas of a star system (ambience.ts), one page load for all of them.
+ *   node scripts/prefab-render-harness/ambience-capture.mjs OUT_DIR shots.json [--port 5461] [--prefab ID] [--size 960x540]
+ * shots.json: [{ "name", "at": {x, y, heading}, "view", "half", "storm": "near"|"far"|"none", "after", "wait" }]
+ */
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cdp, launchChrome, sleep, startHarness } from "./cdp.mjs";
+
+const [out, list, ...rest] = process.argv.slice(2),
+  option = (name, fallback) =>
+    rest.includes(`--${name}`) ? rest[rest.indexOf(`--${name}`) + 1] : fallback,
+  port = Number(option("port", 5461)),
+  [width, height] = option("size", "960x540").split("x").map(Number);
+mkdirSync(out, { recursive: true });
+// Somebody may edit the source meanwhile.
+process.env.NO_HMR = "1";
+const vite = await startHarness(port),
+  { chrome, endpoint } = await launchChrome(width, height);
+try {
+  const client = await cdp(endpoint),
+    { targetId } = await client.send("Target.createTarget", {
+      url: "about:blank",
+    }),
+    { sessionId } = await client.send("Target.attachToTarget", {
+      targetId,
+      flatten: true,
+    }),
+    send = (method, params) => client.send(method, params, sessionId),
+    run = async (expression) => {
+      const r = await send("Runtime.evaluate", {
+        expression,
+        returnByValue: true,
+        awaitPromise: true,
+      });
+      if (r.exceptionDetails)
+        throw Error(r.exceptionDetails.exception?.description);
+      return r.result.value;
+    };
+  client.on((m) => {
+    if (m.method === "Runtime.exceptionThrown")
+      console.log(m.params.exceptionDetails.exception?.description);
+    if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error")
+      console.log(m.params.args.map((a) => a.value).join(" "));
+  });
+  await send("Runtime.enable");
+  await send("Page.enable");
+  await send("Emulation.setDeviceMetricsOverride", {
+    ...{ width, height, deviceScaleFactor: 1, mobile: false },
+  });
+  await send("Page.navigate", {
+    url: `http://127.0.0.1:${port}/ambience.html?w=${width}&h=${height}&prefab=${option("prefab", "ind.m.mule-plan")}${option("query", "")}`,
+  });
+  for (let i = 0; !(await run("!!window.__ready || !!window.__error")); i++) {
+    if (i > 1200) throw Error("Never ready");
+    await sleep(500);
+  }
+  console.log("ready", (await run("window.__error")) ?? "");
+  for (const shot of JSON.parse(readFileSync(list, "utf8"))) {
+    const { name, wait = 3, storm, after = 0, ...set } = shot;
+    const facts = await run(`(async()=>{
+      Object.assign(__areas, ${JSON.stringify(set)}); __areas.show();
+      ${storm ? `__areas.storm(${JSON.stringify(storm)}, ${after}); __areas.show();` : "__areas.go();"}
+      const frames = async (n) => { for (let i = 0; i < n; i++) await new Promise((r) => __scene.onAfterRenderObservable.addOnce(r)); };
+      const engine = __scene.getEngine(), start = performance.now();
+      // The glide takes seconds of the game: small pictures until it is there.
+      if (${wait} > 6) { engine.setHardwareScalingLevel(8); await frames(${wait}); engine.setHardwareScalingLevel(1); }
+      await frames(3);
+      const { ambience, strike } = __areas.now;
+      return JSON.stringify({ s: Math.round((performance.now() - start) / 100) / 10, rocks: __areas.rocks,
+        fog: ambience.fog.density, sky: ambience.backdrop, strike: strike && strike.light });
+    })()`);
+    const { data } = await send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${out}/${name}.png`, Buffer.from(data, "base64"));
+    console.log(name, facts);
+  }
+} finally {
+  chrome.kill();
+  vite?.kill();
+}
