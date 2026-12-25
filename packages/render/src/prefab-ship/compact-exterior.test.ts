@@ -6,6 +6,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { refreshMoldedFinishes } from "../molded-plastic";
 import { ShipSkin } from "../structure/skin";
 import { PLAIN_AT } from "../structure/skin-map";
 import { compactExterior, formationBank } from "./compact-exterior";
@@ -192,7 +193,11 @@ it.each([
       a.prepareFull(between);
       expect(visible()).toEqual([64008]);
       const simple = bank.sources.find(({ name }) => name.endsWith(":relief"))!;
-      expect((simple.material as PBRMaterial).metallic).toBe(metal);
+      const paint = simple.material as PBRMaterial;
+      refreshMoldedFinishes(scene);
+      expect(paint.metallic).toBe(metal);
+      // Its level roofs must not mirror the sky, or red turns pink and dark blue grey.
+      expect(paint.roughness).toBeGreaterThan(0.6);
       a.releaseFull();
       next.dispose();
       bank.dispose();
