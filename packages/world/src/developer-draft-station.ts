@@ -25,10 +25,13 @@ import {
   validateStationDraft,
 } from "@sidereal/sim/station-draft";
 import { receipt } from "./construction";
+import { requireDeveloper } from "./developer";
 import type { DraftBook } from "./developer-drafts";
+import { stationStructureFor } from "./station-plans";
 
 export { DEVELOPER_STATION_WORKSPACE, STATION_BLUEPRINT_SCHEMA };
 export const STATION_BLUEPRINT_PREFIX = "bp:";
+export const LIVE_STATION_PREFIX = "station:";
 const MAX_PUBLISHED_BLUEPRINTS = 256;
 
 const PLANS: readonly StationPlan[] = [KEYSTONE_PLAN];
@@ -56,6 +59,18 @@ export const STATION_DRAFTS: DraftBook<StationPlan> = {
   parse: parseStationPlanJson,
   write: canonicalStationPlanJson,
   start(ctx, from) {
+    if ("design" in from && from.design.startsWith(LIVE_STATION_PREFIX)) {
+      requireDeveloper(ctx, "developer.inspect");
+      const stationId = from.design.slice(LIVE_STATION_PREFIX.length);
+      const host = stationId
+        ? ctx.db.stationPlanHost.stationId.find(stationId)
+        : undefined;
+      if (!host) return fail("That station is not in the world any more");
+      const compiled = stationStructureFor(ctx.db, host);
+      if (!compiled)
+        return fail("This station does not carry a readable station plan");
+      return { document: compiled.plan, source: from.design };
+    }
     if ("design" in from && from.design.startsWith(STATION_BLUEPRINT_PREFIX)) {
       const bpId = from.design.slice(STATION_BLUEPRINT_PREFIX.length);
       const bp = ctx.db.constructionBlueprint.id.find(bpId);
@@ -154,6 +169,8 @@ export const STATION_DRAFTS: DraftBook<StationPlan> = {
         designKey.slice(STATION_BLUEPRINT_PREFIX.length),
       );
       designKey = originBp?.draftId || document.id;
+    } else if (designKey.startsWith(LIVE_STATION_PREFIX)) {
+      designKey = document.id;
     }
 
     const existing = allPublished.filter((b) => b.draftId === designKey);
