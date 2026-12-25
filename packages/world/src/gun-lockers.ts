@@ -2,6 +2,7 @@
  * The gun lockers of a ship (#654): ordinary containers with the places of a
  * rack. What stands behind the glass is sent to everybody who sees the room.
  */
+import type { Identity } from "spacetimedb";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { GUN_LOCKER_DESIGN, gunLockerLooks } from "@sidereal/sim/gun-locker";
@@ -13,8 +14,19 @@ import { visitedDeck } from "./interior-visibility";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 
-/** A gun or suit locker from before it had places gets them with the first move after
- * which all of its contents have one. Until then it keeps its box and what is in it. */
+/** The lockers from before they had places, aboard the ships of a player: done when they
+ * enter the world, so the shortcuts are there from the start. */
+export function fitLockersOf(ctx: Context, owner: Identity) {
+  const { db } = ctx;
+  for (const { shipId } of [...db.gameShipAccess.by_owner.filter(owner)])
+    for (const { containerId } of [
+      ...db.instanceInventoryBinding.by_instance.filter(shipId),
+    ])
+      fitLocker(ctx, containerId);
+}
+
+/** A gun or suit locker from before it had places gets them as soon as all of its contents
+ * have one: when its owner comes back, else with the next move. Until then it keeps its box. */
 export function fitLocker(ctx: Context, containerId: string) {
   const { db } = ctx,
     scope = db.inventoryContainerScope.containerId.find(containerId),

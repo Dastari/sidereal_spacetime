@@ -282,6 +282,20 @@ test("the suit locker holds one set, and one press changes into it and back", ()
       db().inventoryContainerSlotPolicy.containerId.find(suits)!.policyJson,
     ).fixtureKind,
   ).toBe("suit-locker-open");
+  // One from before is a plain box. It has its places when its owner comes back.
+  operate((ctx) => {
+    ctx.db.inventoryContainerSlotPolicy.containerId.delete(suits);
+    ctx.db.inventoryContainer.id.update({
+      ...ctx.db.inventoryContainer.id.find(suits)!,
+      width: 14,
+      height: 14,
+      maxMassKg: 500,
+    });
+  });
+  as(owner, "enterLab", { name: "Owner of the guns" });
+  expect(
+    db().inventoryContainerSlotPolicy.containerId.find(suits)?.fixtureKind,
+  ).toBe("suit-locker-open");
   const suit = inside(),
     clothes = worn();
   put(owner, scope(suits).accessX, scope(suits).accessY);
