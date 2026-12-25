@@ -300,6 +300,8 @@ test("a pirate attacks the supply ship, everybody hears its call, and it flees w
   v.until(() => v.news()?.stage === "hunting", 600);
   v.until(() => s.hauler()!.stage === "fleeing", 900);
   expect(s.hauler()!.threatShipId).toBe(v.pirate()!.shipId);
+  // The depot has nothing to say to a pirate.
+  expect([...v.db.stationCaution.iter()]).toEqual([]);
   expect(s.delivery().goods).toBe(goods);
   expect(s.delivery().arrivesMicros).toBeGreaterThan(arrivesMicros);
 }, 240_000);
