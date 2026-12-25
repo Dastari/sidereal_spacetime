@@ -2,13 +2,14 @@ import { expect, it } from "vitest";
 import { STATION_PLANS } from "@sidereal/content/station-plan";
 import { stationBerthSigns } from "../station-docking/roof-codes";
 import { roofParts } from "./roof-parts";
+import type { KitRoofTile } from "./roof-tiles";
 
-const plate = (x: number, y: number) => ({
+const plate = (x: number, y: number): KitRoofTile => ({
   id: "roof.armour.8x4",
   x,
   y,
   z: 0,
-  stretch: [1, 1, 1] as const,
+  stretch: [1, 1, 1],
 });
 
 it("puts parts and painted edges on the plates of a roof, and none on its letters", () => {
