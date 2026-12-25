@@ -161,7 +161,6 @@ async function cameraSmoke(
         tables.visibleWatchingCameras,
         tables.ownCombatImpact,
         tables.ownReactions,
-        tables.ownStationAlarm,
       ]);
     await wait(() => ready, "notices read");
     const notices = () => [...p.c.db.ownStationNotices.iter()],
@@ -171,11 +170,6 @@ async function cameraSmoke(
     const eye = cameraEyes(stationStructure("keystone", 1)!).get(
       "cam-arrivals-3",
     )!;
-    // The shots of the drones raised the alarm (#879): until it is over, people talk of nothing else.
-    for (const end = Date.now() + 60_000; p.c.db.ownStationAlarm.count();) {
-      assert(Date.now() < end, "the alarm is over");
-      await sleep(500);
-    }
     // First, because nobody talks to somebody whom the Watch is after.
     const talk = await talkSmoke(p, wait, put, eye.deck);
     const quest = await questSmoke(operator, p, wait, put);

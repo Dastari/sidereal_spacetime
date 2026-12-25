@@ -23,7 +23,8 @@ test("the damage plate offers a patch only in reach, keeps the worst on top and 
   const words = vi.spyOn(ui, "text");
   const patch = vi.fn(),
     cancel = vi.fn(),
-    open = vi.fn();
+    open = vi.fn(),
+    order = vi.fn();
   const draw = (state: Parameters<typeof drawShipTrouble>[2], h = area.h) => {
     ui.hits = [];
     words.mockClear();
@@ -31,7 +32,7 @@ test("the damage plate offers a patch only in reach, keeps the worst on top and 
       ui,
       { ...area, h },
       state,
-      { patch, cancel, open },
+      { patch, cancel, open, drones: order },
       1000,
     );
     return { r, ids: ui.hits.map((hit) => hit.id) };
@@ -55,6 +56,17 @@ test("the damage plate offers a patch only in reach, keeps the worst on top and 
     "repair-cancel",
     "ship-trouble-more",
   ]);
+  // Drones have a row of their own, also when only the worst fault still fits.
+  const drones = { title: "Repair drones", detail: "Ready", order: "send" };
+  const sent = draw({ items, drones } as never, 170);
+  expect(sent.r!.h).toBeLessThanOrEqual(170);
+  expect(sent.ids).toEqual([
+    "patch-worst",
+    "repair-drones",
+    "ship-trouble-more",
+  ]);
+  ui.hits[1]!.action?.();
+  expect(order).toHaveBeenCalledWith("send");
   // The end of the work stays readable after the last fault is gone.
   const ended = { at: 900, text: "Repair finished", good: true };
   expect(draw({ items: [], ended }).r).toBeDefined();

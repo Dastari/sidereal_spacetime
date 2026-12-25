@@ -37,6 +37,9 @@ import {
 } from "./construction-passenger-views";
 import { visibleCrewPresentation } from "./crew-presentation";
 import { syncSight } from "./character-sight";
+import { ownInstances } from "./construction-instances";
+import { ownInteriorRooms } from "./visitor-ship";
+import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { visibleCombatActions } from "./combat";
 import { visibleGroundItemsView } from "./inventory-operations";
 import { ownItemDefinitionPins } from "./item-definition-views";
@@ -104,6 +107,7 @@ const TABLE_PK: Record<string, string> = {
   shipInventoryGrant: "id",
   shipCargoContainer: "id",
   shipFurnishing: "id",
+  shipFurnishingState: "shipId",
   shipLogicState: "key",
   prefabCompartmentAtmosphere: "id",
   station: "shipId",
@@ -1046,6 +1050,96 @@ describe("server-authoritative interior visibility scoping (#291)", () => {
     });
     expect(ownInteriorVisibility(passCtx)).toEqual([]);
     expect(ownShipCargoContainers(passCtx)).toEqual([]);
+  });
+
+  it("tells a passenger what stands in a changed ship room by room, and the owner everything (#493)", () => {
+    const { db, shipId, roomPos } = seedWrenFixture(),
+      passenger = ctxFor(db, PASSENGER),
+      owner = ctxFor(db, OWNER);
+    const go = (room: string) => {
+      const [localX, localY] = roomPos(room);
+      db.character.id.update({
+        ...db.character.id.find("char-pass"),
+        localX,
+        localY,
+      });
+    };
+    const told = () =>
+      ownInteriorRooms(passenger)
+        .map((row) => row.roomId)
+        .sort();
+    const stock = db.constructionInstance.id.find(shipId);
+    // The design itself is known to everybody.
+    expect(ownInstances(passenger)[0]!.documentJson).toBe(stock.documentJson);
+    expect(told()).toEqual([]);
+
+    // Its owner moves a crate in the hold; the guest is in the engine room.
+    const moved = {
+        dx: 0.25,
+        dy: 0,
+        yaw: 0,
+        snap: true,
+        deleted: false,
+      },
+      crate = prefabShipObjects(
+        prefabById("fed.s.wren")!,
+        defaultPrefabComponentCatalog(),
+      ).find((o) => o.designId === "cargo.standard.medium")!;
+    db.shipFurnishingState.insert({
+      shipId,
+      revision: 4n,
+      overridesJson: JSON.stringify({ [crate.sourceId]: moved }),
+    });
+    expect(ownInstances(owner)[0]).toMatchObject({
+      furnishingRevision: 4n,
+      documentJson: stock.documentJson,
+    });
+    expect(ownInstances(owner)[0]!.furnishingsJson).toContain(crate.sourceId);
+    expect(ownInstances(passenger)[0]!.furnishingsJson).toBe("{}");
+    expect(told()).toEqual([]);
+    go("hold");
+    expect(told()).toEqual(["room-hold"]);
+    expect(
+      JSON.parse(ownInteriorRooms(passenger)[0]!.contentJson).furnishings,
+    ).toEqual({ [crate.sourceId]: moved });
+
+    // Now the plan itself is another: only the shell and the rooms in sight are told.
+    const doc = JSON.parse(stock.documentJson);
+    const secret = "SMUGGLER'S NOOK";
+    doc.prefab.document.rooms.find((r: Row) => r.id === "bunks").label = secret;
+    doc.layout.rooms.find((r: Row) => r.id === "room-bunks").name = secret;
+    const changed = {
+      ...stock,
+      revision: 2n,
+      documentJson: JSON.stringify(doc),
+    };
+    db.constructionInstance.id.update(changed);
+    for (const table of [db.constructionPassengerGrant, db.gameShipAccess])
+      for (const row of [...table.iter()])
+        table[table === db.gameShipAccess ? "shipId" : "id"].update({
+          ...row,
+          instanceRevision: 2n,
+        });
+    for (const table of [
+      db.constructionFlightBinding,
+      db.constructionFlightCompiled,
+    ])
+      for (const row of [...table.iter()])
+        table.shipId.update({ ...row, instanceRevision: 2n });
+    const all = () =>
+      JSON.stringify(
+        [ownInstances(passenger), ownInteriorRooms(passenger)],
+        (_, v) => (typeof v === "bigint" ? String(v) : v),
+      );
+    go("engine");
+    expect(ownInstances(passenger)).toHaveLength(1);
+    expect(told()).toEqual(["room-engine"]);
+    expect(all()).not.toContain(secret);
+    go("bunks");
+    expect(told()).toEqual(["room-bridge", "room-bunks"]);
+    expect(all()).toContain(secret);
+    expect(ownInstances(owner)[0]!.documentJson).toBe(changed.documentJson);
+    expect(ownInteriorRooms(owner)).toEqual([]);
   });
 
   it.each([

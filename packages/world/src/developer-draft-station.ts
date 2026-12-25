@@ -25,8 +25,8 @@ import {
   validateStationDraft,
 } from "@sidereal/sim/station-draft";
 import { receipt } from "./construction";
+import type { Context, DraftBook } from "./developer-drafts";
 import { requireDeveloper } from "./developer";
-import type { DraftBook } from "./developer-drafts";
 import { stationStructureFor } from "./station-plans";
 
 export { DEVELOPER_STATION_WORKSPACE, STATION_BLUEPRINT_SCHEMA };
@@ -34,14 +34,41 @@ export const STATION_BLUEPRINT_PREFIX = "bp:";
 export const LIVE_STATION_PREFIX = "station:";
 const MAX_PUBLISHED_BLUEPRINTS = 256;
 
-const PLANS: readonly StationPlan[] = [KEYSTONE_PLAN];
+/** Shipped plans that can be worked on. */
+export const STATION_PLANS: readonly StationPlan[] = [KEYSTONE_PLAN];
 
 const fail = (why: string): never => {
   throw new SenderError(why);
 };
 
 const baselineOf = (planId: string): StationPlan | undefined =>
-  PLANS.find((p) => p.id === planId);
+  STATION_PLANS.find((p) => p.id === planId);
+/** The latest published revision of a plan, or the one that ships with the game, and the design
+ * that a station draft of it begins with. */
+export function newestStationDesign(
+  db: Context["db"],
+  planId: string,
+): { plan: StationPlan; design: string } | undefined {
+  let newest:
+    { id: string; sourceRevision: bigint; canonical: string } | undefined;
+  for (const row of db.constructionBlueprint.by_workspace.filter(
+    DEVELOPER_STATION_WORKSPACE,
+  ))
+    if (
+      row.draftId === planId &&
+      (!newest || row.sourceRevision > newest.sourceRevision)
+    )
+      newest = row;
+  if (newest)
+    return {
+      plan: stationPlanFromBlueprint(newest.canonical),
+      design: STATION_BLUEPRINT_PREFIX + newest.id,
+    };
+  const plan = baselineOf(planId);
+  return plan && { plan, design: plan.id };
+}
+export const newestStationPlan = (db: Context["db"], planId: string) =>
+  newestStationDesign(db, planId)?.plan;
 
 export function stationPlanFromBlueprint(canonical: string): StationPlan {
   try {
@@ -137,7 +164,7 @@ export const STATION_DRAFTS: DraftBook<StationPlan> = {
           return [];
         }
       });
-    const authored = PLANS.map((p) => ({
+    const authored = STATION_PLANS.map((p) => ({
       id: p.id,
       name: p.name,
       detail: `rev ${p.revision} · ${p.rooms.length} rooms · ${p.doors.length} doors`,
@@ -149,20 +176,6 @@ export const STATION_DRAFTS: DraftBook<StationPlan> = {
   problems: (_ctx, document) =>
     validateStationDraft(document, baselineOf(document.id)),
   publish(ctx, draft, document, operationId) {
-    const baseline = baselineOf(document.id);
-    const errors = validateStationDraft(document, baseline);
-    if (errors.length)
-      fail(
-        `Fix these before publishing: ${errors.map((e) => e.text).join("; ")}`,
-      );
-    const allPublished = [
-      ...ctx.db.constructionBlueprint.by_workspace.filter(
-        DEVELOPER_STATION_WORKSPACE,
-      ),
-    ];
-    if (allPublished.length >= MAX_PUBLISHED_BLUEPRINTS)
-      fail("Workspace publication limit reached");
-
     let designKey = draft.source || document.id;
     if (designKey.startsWith(STATION_BLUEPRINT_PREFIX)) {
       const originBp = ctx.db.constructionBlueprint.id.find(
@@ -172,71 +185,105 @@ export const STATION_DRAFTS: DraftBook<StationPlan> = {
     } else if (designKey.startsWith(LIVE_STATION_PREFIX)) {
       designKey = document.id;
     }
-
-    const existing = allPublished.filter((b) => b.draftId === designKey);
-    const latest = existing.reduce<(typeof existing)[number] | undefined>(
-      (best, row) =>
-        !best || row.sourceRevision > best.sourceRevision ? row : best,
-      undefined,
+    // Who works there is changed in the People room only. A layout that was begun before they
+    // changed must not bring the old ones back.
+    const people = newestStationPlan(ctx.db, designKey)?.people,
+      { people: _old, ...plain } = document;
+    return publishStationPlan(
+      ctx,
+      draft,
+      { ...plain, ...(people ? { people } : {}) },
+      designKey,
+      operationId,
     );
-
-    const contentHash = stationPlanHash(document);
-    if (latest && latest.sha256 === contentHash)
-      fail(
-        `No changes since published revision ${latest.sourceRevision}; edit the draft first`,
-      );
-    if (!latest && baseline && stationPlanHash(baseline) === contentHash)
-      fail(
-        `No changes since authored revision ${baseline.revision}; edit the draft first`,
-      );
-
-    if (baseline && baseline.revision >= DEVELOPER_STATION_REVISION_BASE) {
-      fail(
-        `Shipped station revision ${baseline.revision} overlaps the developer revision range`,
-      );
-    }
-    const devFloor = BigInt(DEVELOPER_STATION_REVISION_BASE);
-    const latestRev = latest ? latest.sourceRevision : devFloor;
-    const nextRevision = (latestRev > devFloor ? latestRev : devFloor) + 1n;
-
-    const baseRevision = document.baseRevision ?? baseline?.revision ?? 1;
-    const publishedPlan: StationPlan = {
-      ...document,
-      revision: Number(nextRevision),
-      baseRevision,
-    };
-    const canonical = stableStringify({
-      schema: STATION_BLUEPRINT_SCHEMA,
-      baseRevision,
-      plan: publishedPlan,
-    });
-    const blueprintId = ctx.newUuidV4().toString();
-    ctx.db.constructionBlueprint.insert({
-      id: blueprintId,
-      workspaceId: DEVELOPER_STATION_WORKSPACE,
-      draftId: designKey,
-      sourceRevision: nextRevision,
-      canonical,
-      sha256: contentHash,
-      readinessJson: JSON.stringify({ ready: true }),
-      publishedBy: ctx.sender,
-    });
-    const receiptKey = `${ctx.sender.toHexString()}:${operationId}`;
-    if (!ctx.db.constructionReceipt.id.find(receiptKey)) {
-      receipt(
-        ctx,
-        receiptKey,
-        JSON.stringify({
-          kind: "developer-station-publish",
-          workspaceId: DEVELOPER_STATION_WORKSPACE,
-          draftId: draft.id,
-          designKey,
-          revision: nextRevision.toString(),
-        }),
-        blueprintId,
-        nextRevision,
-      );
-    }
-    return { resultId: blueprintId, revision: nextRevision };
   },
 };
+
+/** The next revision of a station plan. It is only written down: no station in the world changes. */
+export function publishStationPlan(
+  ctx: Context,
+  draft: { readonly id: string },
+  document: StationPlan,
+  designKey: string,
+  operationId: string,
+): { readonly resultId: string; readonly revision: bigint } {
+  const baseline = baselineOf(document.id);
+  const errors = validateStationDraft(document, baseline);
+  if (errors.length)
+    fail(
+      `Fix these before publishing: ${errors.map((e) => e.text).join("; ")}`,
+    );
+  const allPublished = [
+    ...ctx.db.constructionBlueprint.by_workspace.filter(
+      DEVELOPER_STATION_WORKSPACE,
+    ),
+  ];
+  if (allPublished.length >= MAX_PUBLISHED_BLUEPRINTS)
+    fail("Workspace publication limit reached");
+
+  const existing = allPublished.filter((b) => b.draftId === designKey);
+  const latest = existing.reduce<(typeof existing)[number] | undefined>(
+    (best, row) =>
+      !best || row.sourceRevision > best.sourceRevision ? row : best,
+    undefined,
+  );
+
+  const contentHash = stationPlanHash(document);
+  if (latest && latest.sha256 === contentHash)
+    fail(
+      `No changes since published revision ${latest.sourceRevision}; edit the draft first`,
+    );
+  if (!latest && baseline && stationPlanHash(baseline) === contentHash)
+    fail(
+      `No changes since authored revision ${baseline.revision}; edit the draft first`,
+    );
+
+  if (baseline && baseline.revision >= DEVELOPER_STATION_REVISION_BASE) {
+    fail(
+      `Shipped station revision ${baseline.revision} overlaps the developer revision range`,
+    );
+  }
+  const devFloor = BigInt(DEVELOPER_STATION_REVISION_BASE);
+  const latestRev = latest ? latest.sourceRevision : devFloor;
+  const nextRevision = (latestRev > devFloor ? latestRev : devFloor) + 1n;
+
+  const baseRevision = document.baseRevision ?? baseline?.revision ?? 1;
+  const publishedPlan: StationPlan = {
+    ...document,
+    revision: Number(nextRevision),
+    baseRevision,
+  };
+  const canonical = stableStringify({
+    schema: STATION_BLUEPRINT_SCHEMA,
+    baseRevision,
+    plan: publishedPlan,
+  });
+  const blueprintId = ctx.newUuidV4().toString();
+  ctx.db.constructionBlueprint.insert({
+    id: blueprintId,
+    workspaceId: DEVELOPER_STATION_WORKSPACE,
+    draftId: designKey,
+    sourceRevision: nextRevision,
+    canonical,
+    sha256: contentHash,
+    readinessJson: JSON.stringify({ ready: true }),
+    publishedBy: ctx.sender,
+  });
+  const receiptKey = `${ctx.sender.toHexString()}:${operationId}`;
+  if (!ctx.db.constructionReceipt.id.find(receiptKey)) {
+    receipt(
+      ctx,
+      receiptKey,
+      JSON.stringify({
+        kind: "developer-station-publish",
+        workspaceId: DEVELOPER_STATION_WORKSPACE,
+        draftId: draft.id,
+        designKey,
+        revision: nextRevision.toString(),
+      }),
+      blueprintId,
+      nextRevision,
+    );
+  }
+  return { resultId: blueprintId, revision: nextRevision };
+}

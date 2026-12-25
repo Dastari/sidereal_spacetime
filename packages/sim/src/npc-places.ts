@@ -1,6 +1,6 @@
 /** Where the people of a station stand that one can talk with, for whoever sees or meets them: behind
- * a counter, or at a post. Visitors come and go, and nobody has business with them. */
-import { npcsOf } from "@sidereal/content/npcs";
+ * a counter, or at a post. Who has a round comes and goes, and nobody has business with them. */
+import { npcsIn } from "@sidereal/content/npcs";
 import {
   DESK_REACH_M,
   shopLayout,
@@ -35,11 +35,14 @@ export function npcPlaces(
   if (!found) {
     const { plan } = station,
       list = new Map<string, NpcPlace>();
-    for (const { id, at, trade } of npcsOf(plan.id)) {
+    for (const { id, at } of npcsIn(plan)) {
       if (!at.shopId) {
-        const post = stationPosts(plan.id).find((p) => p.id === at.postId),
+        const post = stationPosts(plan).find((p) => p.id === at.postId),
           place =
-            post && trade !== "visitor" && stationPostPlace(station, post);
+            post &&
+            post.trade !== "visitor" &&
+            !post.round &&
+            stationPostPlace(station, post);
         if (!place) continue;
         const { x, y, deck, room, facing } = place;
         list.set(id, {

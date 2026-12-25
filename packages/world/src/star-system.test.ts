@@ -4,6 +4,7 @@ vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
 import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
+import { estimateFieldStats } from "@sidereal/sim/asteroid-fields";
 import { SHIP_OPERATOR } from "./ship-operator";
 import {
   followShip,
@@ -83,12 +84,17 @@ test("an operator opens Acubens whole, and takes it away while nobody uses it", 
   open(true);
   expect(db.systemBody.rows.size).toBe(ACUBENS.bodies.length);
   expect(db.bodyWorldMotion.rows.size).toBe(ACUBENS.bodies.length);
-  const rocks = [...db.fieldAsteroid.rows.values()];
-  expect(rocks.length).toBeGreaterThan(400);
-  // They promise nothing, and no ship can meet one: all of them lie under the plane of flight.
-  for (const { resourcesJson, height, radius } of rocks) {
-    expect(resourcesJson).toBe("[]");
-    expect(height + radius).toBeLessThan(-20);
+  // Its rocks are worked out where a ship is, so none is stored. No ship can meet one: all of them lie
+  // under the plane of flight. Ice is in most.
+  expect(db.fieldAsteroid.rows.size).toBe(0);
+  for (const field of ACUBENS.map.fields) {
+    const { estimatedRocks, expectedUnitsPerCycle } = estimateFieldStats(
+      field,
+      ACUBENS.map.bodies,
+    );
+    expect(estimatedRocks).toBeGreaterThan(150);
+    expect(expectedUnitsPerCycle["water-ice"]).toBeGreaterThan(10_000);
+    expect(field.height + field.depth / 2 + field.maxRadius).toBeLessThan(-20);
   }
   expect(() => open(true)).toThrow("open already");
   ship("s", ACUBENS.id);

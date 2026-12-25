@@ -84,6 +84,16 @@ test("only accepted observers gain history and repeated observations do no work"
   observe(100000, 200);
   expect(writes()).toBe(first);
 });
+test("a step without anything to survey does not ask who may look (#616)", () => {
+  const { db, observe, writes } = setup();
+  observe(500, 500);
+  const before = writes(),
+    asked = vi.spyOn(db.worldSystem.id, "find");
+  observe(508, 500);
+  expect([writes(), asked.mock.calls.length]).toEqual([before, 0]);
+  observe(520, 500);
+  expect(asked).toHaveBeenCalled();
+});
 test("EVA explores its actual position, a page request reveals only existing memory", () => {
   const { db, ctx, observe } = setup();
   observe(1000, 1000);

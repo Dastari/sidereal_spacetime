@@ -18,7 +18,7 @@ import { rowsOfStep } from "./step-memory";
 import type { contactOutline } from "@sidereal/sim/collision";
 
 export type ShipRestRow = Infer<typeof shipRest.rowType>;
-export type RestSubsystem = "power" | "flight" | "air";
+export type RestSubsystem = "power" | "flight" | "air" | "damage";
 
 /** Re-verify every resting ship in full at least once every 10 s (200 ticks at 20 Hz). */
 export const REST_SAFETY_INTERVAL_TICKS = 200n;

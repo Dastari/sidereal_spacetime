@@ -43,6 +43,8 @@ export interface JumpLook {
   covered: boolean;
   /** How far the sky lies over planets and other bodies below the ship, 0 to 1: they fade, not pop. */
   over: number;
+  /** How much of the light on the ship comes from the walls, 0 to 1. */
+  light: number;
 }
 
 /** The ball passes the camera in this time at both ends of the travel. */
@@ -91,6 +93,7 @@ export function jumpLook(
     veil: 0,
     covered: false,
     over: 0,
+    light: 0,
   };
   if (phase === "build-up") {
     // The light bends first, then the ball opens; its last moment stands still and waits for the ship.
@@ -119,6 +122,7 @@ export function jumpLook(
       look.bubble *= look.veil;
     }
     look.over = look.veil;
+    look.light = look.veil;
     return look;
   }
   if (phase === "travel") {
@@ -130,6 +134,7 @@ export function jumpLook(
     look.bubble = 1;
     look.covered = entry === 1;
     look.over = 1;
+    look.light = smooth(entry);
     return look;
   }
   const arrival = clamp(elapsed / Math.min(JUMP_ARRIVAL_S, length));
@@ -142,5 +147,6 @@ export function jumpLook(
   const free = OUTSIDE * Math.min(JUMP_ARRIVAL_S, length);
   look.over = 1 - smooth((elapsed - free) / Math.max(0.001, length - free));
   look.bubble = 1 - smooth((p - 0.3) / 0.7);
+  look.light = 1 - smooth(arrival);
   return look;
 }

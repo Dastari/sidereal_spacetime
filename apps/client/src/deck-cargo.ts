@@ -6,6 +6,7 @@ import {
   isPlayerCargoSizeClass,
   type PlacedCargoFootprint,
 } from "@sidereal/sim/cargo-containers";
+import { holdPointer } from "@sidereal/canvas-ui/canvas-overlay";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import { createDeckPlacementToolbar } from "@sidereal/canvas-ui/service-window";
 import type { ShipCargoPlacement } from "@sidereal/render";
@@ -208,7 +209,7 @@ export function deckCargoEditor(
     e.preventDefault();
     pointer = e.pointerId;
     canvas.focus({ preventScroll: true });
-    canvas.setPointerCapture(pointer);
+    holdPointer(canvas, pointer);
   };
   const drag = (e: PointerEvent) => {
     if (pointer !== e.pointerId) return;
@@ -325,7 +326,7 @@ export function deckCargoEditor(
     // Adopt the press that started in the world view. If the button was
     // released before the editor existed, the gesture already ended: snap back.
     try {
-      canvas.setPointerCapture(direct.press.pointerId);
+      holdPointer(canvas, direct.press.pointerId);
       pointer = direct.press.pointerId;
     } catch {
       pointer = undefined;

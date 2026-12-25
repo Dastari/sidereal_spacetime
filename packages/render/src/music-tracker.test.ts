@@ -10,6 +10,7 @@ import {
 } from "soundplan";
 import { expect, it, vi } from "vitest";
 import { listMusic } from "./game-sound-bed";
+import { PhrasePlayer } from "./music-phrases";
 import catalogue from "./music-catalogue.json";
 import { allowWindow, checkTimeline, TrackerPlayer } from "./music-tracker";
 
@@ -397,6 +398,60 @@ function automatedFixture(): {
     ),
   };
 }
+
+it("defers alternate takes and restores the running recording if one fails", async () => {
+  vi.useFakeTimers();
+  const { ctx, setTime, params } = makeFakeAudioContext();
+  const row = catalogue.find((r) => r.id === "19-riff-combat-v02")!;
+  const score: SongSource = JSON.parse(asset(row.score).toString());
+  const data = asset(row.phrases!.file);
+  const { song }: { song: SongSource } = JSON.parse(data.toString());
+  const takes = new Set(
+    song.recording!.flatMap((l) =>
+      l.clips.flatMap((c) => c.takes?.map((t) => t.file) ?? []),
+    ),
+  );
+  let alternate = 0;
+  const fetch = vi.fn(async (file: string) => {
+    const missing = takes.has(file);
+    if (missing) alternate++;
+    return { ok: !missing, arrayBuffer: async () => new ArrayBuffer(32) };
+  });
+  vi.stubGlobal("fetch", fetch);
+  const player = new PhrasePlayer(
+    ctx,
+    {} as AudioNode,
+    (f) => f,
+    96000000,
+    async () => Uint8Array.from(data).buffer,
+    1,
+    false,
+  );
+  try {
+    await player.load(score);
+    expect(fetch).toHaveBeenCalledOnce();
+    player.play({ at: 0.1, repeat: true, intensity: 1 });
+    const gain = player.layerInput(0).gain;
+    const events = params.gains.find((p) => p.param === gain)!.events;
+    // This context deliberately lacks cancelAndHoldAtTime, as in Firefox.
+    await vi.advanceTimersByTimeAsync(50);
+    expect(events).toContainEqual({ kind: "ramp", value: 0, time: 0.19 });
+    for (let tick = 1; tick <= 208; tick++) {
+      setTime(tick / 4);
+      await vi.advanceTimersByTimeAsync(250);
+    }
+    expect(alternate).toBe(0);
+    setTime(52.5);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(alternate).toBeGreaterThan(0);
+    expect(events.at(-1)).toMatchObject({ kind: "ramp", value: 1 });
+    expect(player.position).toBeCloseTo(52.4);
+  } finally {
+    player.dispose();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
 
 it("forwards channel automation on first play and each loop repeat", async () => {
   vi.useFakeTimers();

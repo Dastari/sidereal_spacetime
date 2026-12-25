@@ -16,10 +16,8 @@ export type VisitorStop = {
   /** Standing, to look at something. 0 looks to +Y, counter-clockwise. */
   | { at: StationPoint; faceDeg: number }
 );
-export interface VisitorRound {
-  /** Of `STATION_POSTS`. */
-  postId: string;
-  planId: string;
+/** The day of somebody who does not stay at one place. */
+export interface PostRound {
   /** Who travels together has one timetable. */
   party: string;
   /** This much behind the first of the party, seconds. */
@@ -28,8 +26,14 @@ export interface VisitorRound {
   stops: readonly VisitorStop[];
   /** To each stop, and out again. The first and the last point are at the gate, or behind a door. */
   ways: readonly (readonly StationPoint[])[];
-  /** From one visit to the next. What the ways and the stops leave of it, they are away. */
+  /** From one visit to the next. What the ways and the stops leave of it, they are away. 0: they go
+   * round without a break. */
   everyMinutes: number;
+}
+export interface VisitorRound extends PostRound {
+  /** Of `STATION_POSTS`. */
+  postId: string;
+  planId: string;
 }
 
 const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [

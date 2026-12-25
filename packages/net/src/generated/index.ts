@@ -139,6 +139,7 @@ import MergeInventoryStacksReducer from "./merge_inventory_stacks_reducer";
 import MoveCargoContainerReducer from "./move_cargo_container_reducer";
 import MoveInventoryItemReducer from "./move_inventory_item_reducer";
 import OpenStationRackReducer from "./open_station_rack_reducer";
+import OperatorApplySystemFieldsReducer from "./operator_apply_system_fields_reducer";
 import OperatorAssignPrefabShipReducer from "./operator_assign_prefab_ship_reducer";
 import OperatorCheckItemRollsReducer from "./operator_check_item_rolls_reducer";
 import OperatorDamageFactoryMachineReducer from "./operator_damage_factory_machine_reducer";
@@ -258,11 +259,14 @@ import SplitInventoryStackReducer from "./split_inventory_stack_reducer";
 import StartHandRepairReducer from "./start_hand_repair_reducer";
 import StartMakingReducer from "./start_making_reducer";
 import StartMiningRockReducer from "./start_mining_rock_reducer";
+import StartReactorByHandReducer from "./start_reactor_by_hand_reducer";
+import StartShipAutopilotReducer from "./start_ship_autopilot_reducer";
 import StartShipBuildQueueReducer from "./start_ship_build_queue_reducer";
 import StartShipRepairQueueReducer from "./start_ship_repair_queue_reducer";
 import StartStudyReducer from "./start_study_reducer";
 import StartTalkReducer from "./start_talk_reducer";
 import StopMiningRockReducer from "./stop_mining_rock_reducer";
+import StopShipAutopilotReducer from "./stop_ship_autopilot_reducer";
 import StoreAllInventoryItemsReducer from "./store_all_inventory_items_reducer";
 import SwitchConstructionReviewReducer from "./switch_construction_review_reducer";
 import TakeAllInventoryItemsReducer from "./take_all_inventory_items_reducer";
@@ -299,6 +303,7 @@ import * as DeveloperLookProcedure from "./developer_look_procedure";
 import * as DeveloperPlanProcedure from "./developer_plan_procedure";
 import * as DeveloperRightsProcedure from "./developer_rights_procedure";
 import * as DeveloperSearchProcedure from "./developer_search_procedure";
+import * as DeveloperShopsProcedure from "./developer_shops_procedure";
 import * as DeveloperVesselProcedure from "./developer_vessel_procedure";
 import * as PublishedStationPlanProcedure from "./published_station_plan_procedure";
 import * as ShipsAtCounterProcedure from "./ships_at_counter_procedure";
@@ -370,6 +375,7 @@ import OwnHullPlansRow from "./own_hull_plans_table";
 import OwnIdentityLinksRow from "./own_identity_links_table";
 import OwnIncomingMissilesRow from "./own_incoming_missiles_table";
 import OwnInteractionsRow from "./own_interactions_table";
+import OwnInteriorRoomsRow from "./own_interior_rooms_table";
 import OwnInteriorVisibilityRow from "./own_interior_visibility_table";
 import OwnInventoryContainersRow from "./own_inventory_containers_table";
 import OwnInventoryHotbarRow from "./own_inventory_hotbar_table";
@@ -402,6 +408,7 @@ import OwnScannerContactsRow from "./own_scanner_contacts_table";
 import OwnScannerPlotRow from "./own_scanner_plot_table";
 import OwnSceneRow from "./own_scene_table";
 import OwnShipAtmosphereRow from "./own_ship_atmosphere_table";
+import OwnShipAutopilotRow from "./own_ship_autopilot_table";
 import OwnShipBuildQueueRow from "./own_ship_build_queue_table";
 import OwnShipCargoContainersRow from "./own_ship_cargo_containers_table";
 import OwnShipComponentDamageRow from "./own_ship_component_damage_table";
@@ -976,6 +983,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnInteractionsRow),
+  ownInteriorRooms: __table({
+    name: 'own_interior_rooms',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnInteriorRoomsRow),
   ownInteriorVisibility: __table({
     name: 'own_interior_visibility',
     indexes: [
@@ -1200,6 +1214,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipAtmosphereRow),
+  ownShipAutopilot: __table({
+    name: 'own_ship_autopilot',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipAutopilotRow),
   ownShipBuildQueue: __table({
     name: 'own_ship_build_queue',
     indexes: [
@@ -2058,6 +2079,7 @@ const reducersSchema = __reducers(
   __reducerSchema("move_cargo_container", MoveCargoContainerReducer),
   __reducerSchema("move_inventory_item", MoveInventoryItemReducer),
   __reducerSchema("open_station_rack", OpenStationRackReducer),
+  __reducerSchema("operator_apply_system_fields", OperatorApplySystemFieldsReducer),
   __reducerSchema("operator_assign_prefab_ship", OperatorAssignPrefabShipReducer),
   __reducerSchema("operator_check_item_rolls", OperatorCheckItemRollsReducer),
   __reducerSchema("operator_damage_factory_machine", OperatorDamageFactoryMachineReducer),
@@ -2177,11 +2199,14 @@ const reducersSchema = __reducers(
   __reducerSchema("start_hand_repair", StartHandRepairReducer),
   __reducerSchema("start_making", StartMakingReducer),
   __reducerSchema("start_mining_rock", StartMiningRockReducer),
+  __reducerSchema("start_reactor_by_hand", StartReactorByHandReducer),
+  __reducerSchema("start_ship_autopilot", StartShipAutopilotReducer),
   __reducerSchema("start_ship_build_queue", StartShipBuildQueueReducer),
   __reducerSchema("start_ship_repair_queue", StartShipRepairQueueReducer),
   __reducerSchema("start_study", StartStudyReducer),
   __reducerSchema("start_talk", StartTalkReducer),
   __reducerSchema("stop_mining_rock", StopMiningRockReducer),
+  __reducerSchema("stop_ship_autopilot", StopShipAutopilotReducer),
   __reducerSchema("store_all_inventory_items", StoreAllInventoryItemsReducer),
   __reducerSchema("switch_construction_review", SwitchConstructionReviewReducer),
   __reducerSchema("take_all_inventory_items", TakeAllInventoryItemsReducer),
@@ -2220,6 +2245,7 @@ const proceduresSchema = __procedures(
   __procedureSchema("developer_plan", DeveloperPlanProcedure.params, DeveloperPlanProcedure.returnType),
   __procedureSchema("developer_rights", DeveloperRightsProcedure.params, DeveloperRightsProcedure.returnType),
   __procedureSchema("developer_search", DeveloperSearchProcedure.params, DeveloperSearchProcedure.returnType),
+  __procedureSchema("developer_shops", DeveloperShopsProcedure.params, DeveloperShopsProcedure.returnType),
   __procedureSchema("developer_vessel", DeveloperVesselProcedure.params, DeveloperVesselProcedure.returnType),
   __procedureSchema("published_station_plan", PublishedStationPlanProcedure.params, PublishedStationPlanProcedure.returnType),
   __procedureSchema("ships_at_counter", ShipsAtCounterProcedure.params, ShipsAtCounterProcedure.returnType),

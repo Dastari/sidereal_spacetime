@@ -15,6 +15,17 @@ import {
   viewMark,
 } from "./ship-place-tables";
 import { shipRest } from "./ship-rest-tables";
+import {
+  autopilotStep,
+  ownShipAutopilot as ownAutopilotView,
+  startAutopilot,
+  stopAutopilot,
+} from "./ship-autopilot";
+import { endShipAutopilot } from "./ship-autopilot-order";
+import {
+  ownShipAutopilotProjection,
+  shipAutopilot,
+} from "./ship-autopilot-tables";
 import { shipRestOf, wakeShip, wakeShipAir } from "./ship-rest";
 import { rememberingRows } from "./step-memory";
 import { syncShipPlacesWithMotions } from "./ship-place";
@@ -29,6 +40,7 @@ import {
   shipBurnerMeter,
   shipBurnerShown,
   shipFuelMeter,
+  shipPowerMeter,
   shipFuelShown,
   shipEnginesShown,
   shipJetsShown,
@@ -131,6 +143,8 @@ import {
   systemMapEdit,
 } from "./system-map-tables";
 import { asteroidRockState } from "./asteroid-field-tables";
+import { quickIdentities } from "./identity-compare";
+import { tablesWithoutQueryBuilder } from "./view-query-builder";
 import { nearbyFieldRocksForMover, stepFieldRespawns } from "./asteroid-fields";
 import {
   nearbyFieldRockVeinProjection,
@@ -203,6 +217,7 @@ import {
 import { readConstructionFlightInput } from "./construction-flight-input";
 import { HOME_SYSTEM } from "@sidereal/content/star-systems";
 import * as starSystem from "./star-system";
+import { applySystemFields } from "./system-fields";
 import { constructionFlightDamageEvent } from "./construction-flight-damage-tables";
 import { constructionFlightConsumption } from "./construction-flight-consumption-tables";
 import { recordFlightConsumption } from "./construction-flight-consumption";
@@ -261,6 +276,7 @@ import * as evaTether from "./eva-tether";
 import * as sharedWorld from "./shared-world";
 import * as sharedViews from "./shared-world-views";
 import * as interiorVisibility from "./interior-visibility";
+import * as visitorShip from "./visitor-ship";
 import * as walkFloor from "./walk-floor";
 import { emptyWindow, sampleSchedule } from "./simulation-stats";
 import {
@@ -396,6 +412,7 @@ import * as developer from "./developer";
 import * as developerDefinitionReads from "./developer-definitions";
 import * as developerDrafts from "./developer-drafts";
 import * as developerLive from "./developer-live";
+import { developerShops as readDeveloperShops } from "./developer-shops";
 import * as developerRead from "./developer-read";
 import {
   developerSession,
@@ -509,6 +526,7 @@ import {
   shipPropellant,
   shipPowerDevice,
   shipDeviceSwitch,
+  shipReactorStart,
   shipPowerInstallation,
   shipPowerClock,
   shipPowerState,
@@ -964,6 +982,7 @@ const db = schema(
     shipWorldMotion,
     shipMotion,
     shipTransit,
+    shipAutopilot,
     shipAfterburner,
     systemBody,
     bodyWorldMotion,
@@ -1046,6 +1065,7 @@ const db = schema(
     shipPropellant,
     shipPowerDevice,
     shipDeviceSwitch,
+    shipReactorStart,
     shipPowerInstallation,
     shipPowerClock,
     shipPowerState,
@@ -1110,6 +1130,7 @@ const db = schema(
     shipBurnerMeter,
     shipFuelShown,
     shipFuelMeter,
+    shipPowerMeter,
     shipTanksShown,
     shipJetsShown,
     shipEnginesShown,
@@ -1266,6 +1287,7 @@ const db = schema(
   },
 );
 export default db;
+const TABLES = tablesWithoutQueryBuilder(db.schemaType);
 /** Wrap a world action a dead character may not take (move, interact, pilot, use inventory). */
 const alive =
   <C extends Parameters<typeof combatDamage.requireAlive>[0], A>(
@@ -1514,11 +1536,12 @@ export const setSupercruise = db.reducer(
     const actor = activeCharacterFor(ctx.db, ctx.sender);
     if (!actor?.connected || !inputControl.recordInput(ctx, actor.id, sequence))
       throw new SenderError("Take helm control first");
-    const shipId = actor.shipId,
-      current = ctx.db.shipTransit.shipId.find(shipId);
+    const shipId = actor.shipId;
     const station = ctx.db.station.shipId.find(shipId);
     if (station?.occupantId !== actor.id)
       throw new SenderError("Occupy the helm first");
+    endShipAutopilot(ctx.db, shipId, "Manual control");
+    const current = ctx.db.shipTransit.shipId.find(shipId);
     if (!enabled) {
       if (current) {
         ctx.db.shipTransit.shipId.delete(shipId);
@@ -1604,6 +1627,26 @@ export const setSupercruise = db.reducer(
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
   },
+);
+/** The ship flies to this point by itself, also when the pilot leaves the helm. */
+export const startShipAutopilot = db.reducer(
+  { goalX: t.f64(), goalY: t.f64(), sequence: t.u64() },
+  (ctx, args) => {
+    auth.requireGame(ctx);
+    startAutopilot(ctx, args, shipDocked);
+  },
+);
+export const stopShipAutopilot = db.reducer(
+  { sequence: t.u64() },
+  (ctx, { sequence }) => {
+    auth.requireGame(ctx);
+    stopAutopilot(ctx, sequence);
+  },
+);
+export const ownShipAutopilot = db.view(
+  { name: "own_ship_autopilot", public: true },
+  t.array(ownShipAutopilotProjection),
+  auth.gameView(ownAutopilotView),
 );
 /** Edge of the held afterburner key. The physics tick rechecks the helm, lease,
  * power and engine temperature every step; this row grants nothing by itself. */
@@ -1759,6 +1802,8 @@ export const setIntent = db.reducer(
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
     if (combatDamage.isDead(ctx, actor.id)) return;
     if (!inputControl.recordInput(ctx, actor.id, args.sequence)) return;
+    if (controlled && (args.throttle !== 0 || args.turn !== 0))
+      endShipAutopilot(ctx.db, actor.shipId, "Manual control");
     progression.noteActivity(ctx, actor.id, command, args);
     ctx.db.input.characterId.update({
       ...command,
@@ -2122,6 +2167,7 @@ export const stepWorld = db.reducer(
   { onSchedule: movementTimer },
   { scheduledMessage: movementTimer.rowType },
   (ctx) => {
+    quickIdentities(ctx.sender);
     if (!ctx.sender.isEqual(ctx.databaseIdentity))
       throw new SenderError("Server schedule only");
     const now = ctx.timestamp.microsSinceUnixEpoch;
@@ -2317,6 +2363,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       return powerCache.get(shipId);
     };
     const hasTransit = ctx.db.shipTransit.count() > 0n;
+    const autopilot = autopilotStep(ctx, shipDocked);
     const hasRunningDark = ctx.db.shipRunningDark.count() > 0n;
     const hasVents = ctx.db.engineVent.count() > 0n;
     const hasBerths = ctx.db.defensePlatformBerth.count() > 0n;
@@ -2403,6 +2450,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           // or a vacated seat ends the run on the same tick.
           holds: (shipId, characterId) => {
             const power = powerOf(shipId);
+            // The autopilot holds its own field: no pilot to lose.
+            if (!characterId)
+              return (!power || power.corePowered) && !shipDocked(ctx, shipId);
             const seat =
               ctx.db.constructionPilotSeat.characterId.find(characterId);
             return (
@@ -2417,6 +2467,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
             );
           },
         },
+        autopilot,
         afterburner: {
           read: (shipId) => shipFigures.burnerOf(ctx.db, shipId),
           write: (row) => saveAfterburner(ctx.db, row),
@@ -3016,6 +3067,16 @@ export const setShipDeviceEnabled = db.reducer(
     expectedRevision: t.u64(),
   },
   auth.gameAction(shipSwitches.setShipDeviceEnabled, true),
+);
+/** The starting handle of a reactor: "begin", "finish" after four seconds, or "cancel" (#1220). */
+export const startReactorByHand = db.reducer(
+  {
+    shipId: t.string(),
+    mountId: t.string(),
+    deviceId: t.string(),
+    step: t.string(),
+  },
+  auth.gameAction(alive(shipSwitches.startReactorByHand)),
 );
 /** Turns one engine or thruster on or off from the ship systems window. */
 export const setShipEngineEnabled = db.reducer(
@@ -4020,9 +4081,7 @@ export const developerInspect = db.procedure(
   t.string(),
   (ctx, args) =>
     developer.answerDeveloper(() =>
-      ctx.withTx((tx) =>
-        developerRead.developerInspect(tx, args, db.schemaType.tables),
-      ),
+      ctx.withTx((tx) => developerRead.developerInspect(tx, args, TABLES)),
     ),
 );
 export const developerPlan = db.procedure(
@@ -4030,17 +4089,20 @@ export const developerPlan = db.procedure(
   t.string(),
   (ctx, args) =>
     developer.answerDeveloper(() =>
-      developerLive.developerPlan(ctx, args, db.schemaType.tables),
+      developerLive.developerPlan(ctx, args, TABLES),
     ),
 );
 export const developerChange = db.reducer(
   { operationId: t.string(), changeJson: t.string(), basis: t.string() },
-  (ctx, args) => developerLive.developerChange(ctx, args, db.schemaType.tables),
+  (ctx, args) => developerLive.developerChange(ctx, args, TABLES),
 );
 export const developerHistory = db.procedure(t.string(), (ctx) =>
   developer.answerDeveloper(() =>
     ctx.withTx((tx) => developerLive.developerHistory(tx)),
   ),
+);
+export const developerShops = db.procedure(t.string(), (ctx) =>
+  developer.answerDeveloper(() => ctx.withTx((tx) => readDeveloperShops(tx))),
 );
 export const developerDraftChange = db.reducer(
   {
@@ -4770,6 +4832,12 @@ export const ownInteriorVisibility = db.view(
   { name: "own_interior_visibility", public: true },
   t.array(interiorVisibility.interiorVisibilityProjection),
   auth.gameView(interiorVisibility.ownInteriorVisibility),
+);
+/** Additive (#493): what stands in the rooms a visitor sees now, of a ship its owner changed. */
+export const ownInteriorRooms = db.view(
+  { name: "own_interior_rooms", public: true },
+  t.array(visitorShip.interiorRoomProjection),
+  auth.gameView(visitorShip.ownInteriorRooms),
 );
 
 export const ownSystemMaps = db.view(
@@ -5819,6 +5887,16 @@ export const registerTransitGate = db.reducer(
 export const operatorOpenStarSystem = db.reducer(
   { operationId: t.string(), key: t.string(), open: t.bool() },
   starSystem.openStarSystem,
+);
+/** Release step: the asteroid fields of a star system onto its live map (#1180). */
+export const operatorApplySystemFields = db.reducer(
+  {
+    operationId: t.string(),
+    system: t.string(),
+    dryRun: t.bool(),
+    expectedRevision: t.u64(),
+  },
+  applySystemFields,
 );
 /** The way home from another star system for a ship that cannot fly any more. */
 export const callShipTow = db.reducer(

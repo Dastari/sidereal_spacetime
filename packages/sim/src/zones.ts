@@ -7,7 +7,7 @@ import {
   type SystemMapDocument,
 } from "@sidereal/content/system-map";
 import type { MapZone, ZoneVector } from "@sidereal/content/zones";
-import { fieldWorldBounds } from "./asteroid-fields";
+import { chartField, fieldWorldBounds } from "./asteroid-fields";
 import { compileZonePath } from "./zone-path";
 export const ZONE_LIMITS = { zones: 48, depth: 8, edges: 8192, history: 128 };
 export interface CompiledZone extends MapZone {
@@ -73,6 +73,11 @@ export function compileZones(doc: SystemMapDocument): CompiledZone[] {
   const fieldZone = (f: AsteroidField): MapZone => {
     if (!isProceduralFieldShape(f.shape)) return f as MapZone;
     const b = fieldWorldBounds(f, doc.bodies);
+    const x = (b.minX + b.maxX) / 2,
+      y = (b.minY + b.maxY) / 2;
+    // The box round a part of a ring also holds what the ring goes round.
+    const arc =
+      f.shape === "ring" && (f.arcSweepRad ?? Infinity) < Math.PI * 2 - 1e-6;
     return {
       id: f.id,
       name: f.name,
@@ -81,14 +86,19 @@ export function compileZones(doc: SystemMapDocument): CompiledZone[] {
       backgroundId: f.backgroundId,
       feather: f.feather,
       priority: f.priority,
-      shape: "box",
-      x: (b.minX + b.maxX) / 2,
-      y: (b.minY + b.maxY) / 2,
+      shape: arc ? "polygon" : "box",
+      x,
+      y,
       height: (b.minH + b.maxH) / 2,
       width: Math.max(1, b.maxX - b.minX),
       length: Math.max(1, b.maxY - b.minY),
       depth: Math.max(1, b.maxH - b.minH),
-      vertices: [],
+      vertices: arc
+        ? chartField(f, doc.bodies).loops[0]!.map(([px, py]) => ({
+            x: px - x,
+            y: py - y,
+          }))
+        : [],
     };
   };
   const source: MapZone[] = [

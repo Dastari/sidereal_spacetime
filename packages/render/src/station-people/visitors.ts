@@ -7,11 +7,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { npcId, postNpc } from "@sidereal/content/npcs";
 import { stationPosts } from "@sidereal/sim/station-posts";
-import {
-  visitorGate,
-  visitorNow,
-  visitorRound,
-} from "@sidereal/sim/station-visitors";
+import { visitorGate, visitorNow } from "@sidereal/sim/station-visitors";
 import { stationSeatPresentation } from "../crew/seat-presentation";
 import type { createShopKeepers } from "../station-shops/keeper";
 import type { StationView } from "../station/station-view";
@@ -33,10 +29,10 @@ export function attachStationVisitors(
   bodies: Pick<ReturnType<typeof createShopKeepers>, "pose" | "wake">,
 ) {
   const { station, rooms } = view;
-  const list = stationPosts(station.plan.id).flatMap((post) => {
-    const round = visitorRound(post.planId, post.id);
+  const list = stationPosts(station.plan).flatMap((post) => {
+    const { round } = post;
     if (!round) return [];
-    const npc = postNpc(post)!;
+    const npc = postNpc(post, station.plan)!;
     const spot: PersonSpot = {
       npc,
       still: () => undefined,

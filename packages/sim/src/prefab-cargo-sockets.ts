@@ -53,6 +53,15 @@ export interface PrefabCargoSocket {
   approachesM: [number, number][];
 }
 
+/** The design of the storage a container is bound to, by its place `<instance>:<deck>:<socket key>`. */
+export function storagePlaceDesign(placedObjectId: string): string | undefined {
+  const key = placedObjectId.slice(placedObjectId.lastIndexOf(":") + 1);
+  if (WAYFARER_STORAGE_OBJECTS.some((id) => id === key))
+    return wayfarerStorageDesign(key);
+  const design = /^[^/]+\/([^#]+)(?:#\d+)?$/.exec(key)?.[1];
+  return design && PREFAB_STORAGE_DESIGNS.includes(design) ? design : undefined;
+}
+
 const PLAN_NORMAL: Record<FaceNormal, [number, number]> = {
   fore: [1, 0],
   aft: [-1, 0],

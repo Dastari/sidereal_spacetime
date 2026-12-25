@@ -17,4 +17,5 @@ export default __t.row({
   definition: __t.string(),
   energyJ: __t.f64().name("energy_j"),
   running: __t.bool(),
+  flowW: __t.f64().name("flow_w"),
 });

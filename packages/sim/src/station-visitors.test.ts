@@ -62,7 +62,7 @@ it("gives everybody a seat of their own, and keeps mates together", () => {
     for (const b of gates.slice(i + 1))
       if (a.deck === b.deck)
         expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(0.9);
-  for (const post of stationPosts(station.plan.id)) {
+  for (const post of stationPosts(station.plan)) {
     const round = VISITOR_ROUNDS.find(({ postId }) => postId === post.id);
     expect(!!round).toBe(post.trade === "visitor");
     if (!round) continue;

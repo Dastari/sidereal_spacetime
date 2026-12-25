@@ -29,7 +29,16 @@ export interface ShipRepairWork {
   readonly startedAt: number;
   readonly finishAt: number;
 }
+/** Repair drones: what they do now, and the one thing the player can tell them. */
+export interface DroneRepair {
+  readonly title: string;
+  readonly detail: string;
+  /** They wait for something. */
+  readonly waiting?: boolean;
+  readonly order?: "send" | "resume" | "stop";
+}
 export interface ShipTroubleState {
+  readonly drones?: DroneRepair;
   readonly items: readonly ShipTrouble[];
   readonly work?: ShipRepairWork;
   /** How the last work ended, shown for a moment. */
@@ -41,6 +50,7 @@ const HEAD = 32,
   WORK = 52,
   MORE = 36,
   ENDED_MS = 2600;
+const ORDERS = { send: "Send", resume: "Go on", stop: "Stop" } as const;
 /** Rows that fit into a height; the worst always stay. */
 const rowsIn = (count: number, room: number) =>
   count * ROW <= room ? count : Math.max(1, Math.floor((room - MORE) / ROW));
@@ -53,6 +63,7 @@ export function drawShipTrouble(
   actions: {
     patch?: (id: string) => void;
     cancel?: () => void;
+    drones?: (order: NonNullable<DroneRepair["order"]>) => void;
     /** The full list, in the ship systems window. */
     open?: () => void;
   },
@@ -67,7 +78,8 @@ export function drawShipTrouble(
   if (!top && !state.items.length) return;
   const w = Math.min(330, area.w),
     head = state.items.length ? HEAD : 8,
-    fixed = head + (top ? WORK : 0) + 6,
+    drones = state.items.length ? state.drones : undefined,
+    fixed = head + (top ? WORK : 0) + (drones ? ROW : 0) + 6,
     most = Math.min(3, state.items.length),
     shown =
       most &&
@@ -166,6 +178,31 @@ export function drawShipTrouble(
         { x: r.x + w - 12 - button, y: y + 3, w: button, h: 36 },
         () => patch(item.patch!),
         { variant: "primary", description: `Patch: ${item.title}` },
+      );
+    y += ROW;
+  }
+  if (drones) {
+    const { order } = drones,
+      send = order && actions.drones,
+      button = send ? buttonWidth(ui, ORDERS[order]) : 0,
+      width = w - 48 - (button && button + 8);
+    drawIcon(ui, { x: r.x + 12, y: y + 9, w: 18, h: 18 }, "drone", {
+      color: drones.waiting ? palette.gold : palette.blue,
+    });
+    drawText(ui, drones.title, r.x + 38, y + 2, { size: 15, width });
+    drawText(ui, drones.detail, r.x + 38, y + 22, {
+      size: 13,
+      color: drones.waiting ? palette.gold : palette.muted,
+      width,
+    });
+    if (send)
+      drawButton(
+        ui,
+        "repair-drones",
+        ORDERS[order],
+        { x: r.x + w - 12 - button, y: y + 3, w: button, h: 36 },
+        () => send(order),
+        { description: `${ORDERS[order]}: ${drones.title}` },
       );
     y += ROW;
   }

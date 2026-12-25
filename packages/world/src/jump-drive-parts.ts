@@ -22,8 +22,11 @@ import {
   QUANTUM_FUEL_TANKS,
 } from "@sidereal/sim/jump-drive";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
+import { markShipFlightDirty } from "./construction-flight-dirty";
+import { bumpShipContainer } from "./hull-plans";
 import { transaction } from "./inventory";
 import { spendItemUnit } from "./medkit-use";
+import { reachableCargoItems } from "./scoped-inventory-authority";
 import { shipPrefabBinding } from "./ship-logic";
 import { wakeShipPower } from "./ship-rest";
 
@@ -141,7 +144,13 @@ export function fillQuantumTank(ctx: Context, args: FillQuantumTankArgs) {
     )
       fail("You cannot fill the tank of this ship");
     const item = db.inventoryItem.id.find(args.itemId);
-    if (!item || !a.canItem(item.id)) fail("The canister is out of reach");
+    // The Freight exchange puts canisters into the storage of the ship, not into a pocket.
+    const stored =
+      !!item &&
+      !a.canItem(item.id) &&
+      reachableCargoItems(ctx).some(({ id }) => id === item.id);
+    if (!item || !(stored || a.canItem(item.id)))
+      fail("The canister is out of reach");
     if (item.definitionId !== QUANTUM_CANISTER_ID)
       fail("Only quantum fuel goes into this tank");
     const row = db.shipJumpDrive.shipId.find(shipId);
@@ -163,5 +172,10 @@ export function fillQuantumTank(ctx: Context, args: FillQuantumTankArgs) {
       causationId: a.causationId ?? `quantum-fuel:${a.actor.id}`,
       actorId: a.actor.id,
     });
+    if (stored) {
+      db.inventoryItemMembership.itemId.delete(item.id);
+      bumpShipContainer(ctx, item.containerId);
+      markShipFlightDirty(ctx, shipId);
+    }
   });
 }
