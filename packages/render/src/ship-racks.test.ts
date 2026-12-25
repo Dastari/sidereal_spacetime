@@ -1,4 +1,4 @@
-import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
+import { SHIP_PLANS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { GUN_LOCKER_DESIGN } from "@sidereal/sim/gun-locker";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
@@ -8,7 +8,7 @@ import { gunLockersOf } from "./ship-racks";
 const catalog = defaultPrefabComponentCatalog();
 
 it("finds every gun locker of a ship under the name it is drawn with", () => {
-  for (const doc of PREFAB_SHIPS) {
+  for (const doc of SHIP_PLANS) {
     const drawn = prefabShipObjects(doc, catalog)
         .filter((o) => o.designId === GUN_LOCKER_DESIGN)
         .map((o) => o.drawnAs ?? o.id),
