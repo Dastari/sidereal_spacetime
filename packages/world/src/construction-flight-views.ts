@@ -1,3 +1,4 @@
+import { rememberedAccess } from "./access-marks";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { shownThrottles } from "./shown-figures";
 import {
@@ -131,24 +132,34 @@ export function hasAcceptedAuthoredFlight(
   ctx: AcceptedFlightContext,
   a: { id: string; shipId: string },
 ) {
+  return !!rememberedAccess(
+    ctx.db,
+    ctx.sender,
+    `flight|${a.id}|${a.shipId}`,
+    () => findAcceptedFlight(ctx, a),
+  );
+}
+function findAcceptedFlight(
+  ctx: AcceptedFlightContext,
+  a: { id: string; shipId: string },
+) {
   const visit = ctx.db.constructionLocation.characterId.find(a.id),
     binding = ctx.db.constructionFlightBinding.shipId.find(a.shipId),
-    { instance, access } = readGameShipInstance(ctx, a.shipId);
-  if (instance?.workspaceId === GAME_OWNED_TEMPLATE_NAMESPACE) {
-    return !!(
-      visit &&
+    { instance, access } = readGameShipInstance(ctx, a.shipId),
+    yes = (keep: boolean) => ({ shipId: a.shipId, value: ACCEPTED, keep });
+  if (instance?.workspaceId === GAME_OWNED_TEMPLATE_NAMESPACE)
+    return visit &&
       binding &&
       binding.owner.isEqual(ctx.sender) &&
       binding.instanceId === a.shipId &&
       binding.deckId === visit.deckId &&
       binding.instanceRevision === instance.revision &&
       access(visit.deckId).readInterior
-    );
-  }
+      ? yes(true)
+      : undefined;
   const review = ctx.db.constructionFlightReview.characterId.find(a.id),
     admission = ctx.db.worldAdmission.characterId.find(a.id);
-  return !!(
-    visit &&
+  return visit &&
     review &&
     admission &&
     binding &&
@@ -166,8 +177,10 @@ export function hasAcceptedAuthoredFlight(
     binding.instanceRevision === instance.revision &&
     admission.shipId === a.shipId &&
     admission.revision === review.reviewAdmissionRevision
-  );
+    ? yes(false)
+    : undefined;
 }
+const ACCEPTED = {};
 export const authoredFlightProjection = t.row("AuthoredFlightStatus", {
   shipId: t.string().primaryKey(),
   stationId: t.string(),
