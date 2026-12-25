@@ -4375,6 +4375,7 @@ export const ShipBuildQueue = __t.object("ShipBuildQueue", {
   materialsRevision: __t.u32(),
   createdMicros: __t.i64(),
   revision: __t.u64(),
+  heldJson: __t.string(),
 });
 export type ShipBuildQueue = __Infer<typeof ShipBuildQueue>;
 
