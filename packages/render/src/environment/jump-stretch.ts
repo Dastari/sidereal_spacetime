@@ -43,7 +43,7 @@ const BACK = 0.5;
 const BOW = 0.45;
 /** Drawn to twice its length it is this share narrower. */
 const NARROW = 0.22;
-/** A ship that comes out has its width after this. */
+/** A ship that comes out has its width after this; those aboard see it at its longest then. */
 const LINE_S = 0.12;
 /** After the landing the ship gives in and settles. */
 const SETTLE_S = 0.4;
@@ -102,6 +102,11 @@ export function jumpStretch(
       // It never stands before the bow.
       -bow - size * 0.95,
     );
+    if (own) {
+      // Those aboard never see their ship elsewhere: the bow stays, the stern falls behind and catches up.
+      bow = 0;
+      stern = -held * smooth(t / LINE_S) * (1 - clamp(t / JUMP_LAND_S) ** 2.4);
+    }
     if (at >= 0) {
       // Everything that comes after pushes on: a little shorter, then at rest.
       const rest = 1 - at / SETTLE_S;
