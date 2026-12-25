@@ -282,6 +282,11 @@ describe("approach helper", () => {
     expect(step(at(0, 250), { phase: "hold", berthId: "" })).toBe("hold");
     expect(step(at(0, 0), { ...me, phase: "clamping" })).toBe("clamps");
     expect(step(at(0, 0), { ...me, phase: "docked" })).toBe("docked");
+    // Also for a ship whose hull the page does not know (#1603).
+    expect(
+      approachAdvice(plan, { ...me, phase: "docked" }, undefined, at(0, 0))
+        .text,
+    ).toBe("Docked at N2. The way out is open.");
     expect(step(at(134, 170), { ...me, phase: "departing" })).toBe("leave");
   });
 });

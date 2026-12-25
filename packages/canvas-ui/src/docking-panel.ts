@@ -20,6 +20,8 @@ export interface DockingPanelState {
   refusal?: string;
   /** Free berths that fit the ship. */
   free: readonly { id: string; place: string }[];
+  /** Only the station can say whether they fit. */
+  unsure?: boolean;
   berthId: string;
   /** Place in the queue, from 1. */
   queue: number;
@@ -150,6 +152,7 @@ export function dockingRevision(
     s.tooFar,
     s.refusal,
     s.free.map(({ id }) => id).join(","),
+    s.unsure,
     s.berthId,
     s.queue,
     s.control,
@@ -529,6 +532,7 @@ function note(s: DockingPanelState, ranOut: string) {
   if (ranOut && s.free.length)
     return `Berth ${ranOut} is no longer kept for you. Ask again.`;
   if (!s.free.length) return "All berths are taken. You can wait in line.";
+  if (s.unsure) return "Ask the station which berth fits your ship.";
   return s.free.length === 1
     ? "1 free berth fits your ship."
     : `${s.free.length} free berths fit your ship.`;
