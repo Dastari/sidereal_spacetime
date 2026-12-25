@@ -23,7 +23,7 @@ export const TEMPLATE_OBJECT_PIECES: Readonly<Record<string, string>> = {
   "shipyard.equipment.lounge-sofa": "prop.props_lounge.sofa_l",
   "shipyard.equipment.medical-bed": "prop.props_quarters.bed_single",
   "shipyard.equipment.pilot-seat": "prop.props_bridge.pilot_chair",
-  "shipyard.equipment.wall-locker": "prop.props_quarters.locker_lit",
+  "shipyard.equipment.wall-locker": "prop.cabin.locker.gear",
   ...Object.fromEntries(CABIN_DESIGNS.map((id) => [id, "prop." + id])),
 };
 const FACING = { fore: 0, port: 1, aft: 2, starboard: 3 } as const;

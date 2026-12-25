@@ -133,17 +133,18 @@ export async function gridCrateSmoke(
     const bought = () => tools().filter(({ id }) => !own.has(id));
     await toCounter();
     await c.reducers.claimTestAllowance({ operationId: operation() });
+    // The price rises as the shelf empties: this is the most they would pay for one.
+    const listed = shopOffers(shop).find(
+        (o) => o.definitionId === TOOL && o.quality === "common",
+      )!.price,
+      most = BigInt(listed * 2);
     for (const n of [1, 2]) {
       await c.reducers.buyShopItem({
         shopId: shop.id,
         definitionId: TOOL,
         quality: "common",
         quantity: 1,
-        expectedUnitPrice: BigInt(
-          shopOffers(shop).find(
-            (o) => o.definitionId === TOOL && o.quality === "common",
-          )!.price,
-        ),
+        expectedUnitPrice: most,
         expectedRevision: [...c.db.ownInventoryState.iter()][0]!.revision,
         operationId: operation(),
       });

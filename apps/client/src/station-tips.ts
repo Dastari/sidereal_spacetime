@@ -210,7 +210,24 @@ function thingsOf(station: CompiledStation) {
       made = plan.fixtures.some((f) => f.id === piece)
         ? thing("fixture", piece!, crate.room)
         : thing("piece", piece!, crate.room);
-    if (made) (made.crates ??= []).push(crate);
+    if (!made) continue;
+    (made.crates ??= []).push(crate);
+    // The room brings the desk of a drone console: pointing at it is pointing at that.
+    if (crate.kind === "drone-console")
+      for (const { id, row } of stationPieceRows(station.furnish, crate.room)) {
+        if (row[0] !== "console.drone") continue;
+        const [x, y] = wingToStation(
+          wingOf(station.rooms.get(crate.room)!.wing),
+          [row[1], row[2]],
+        );
+        if (
+          x > made.box[0] &&
+          x < made.box[3] &&
+          y > made.box[1] &&
+          y < made.box[4]
+        )
+          byId.set(stationThingId("piece", id), made);
+      }
   }
   const equipment = new Map(
     stationServicesOf(plan.id, plan.revision, plan.baseRevision)?.equipment.map(

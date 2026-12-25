@@ -5,7 +5,7 @@ import { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { playback } from "../orbital-motion";
-import { roomPowerLight } from "./running-dark";
+import { DARK_ROOM, roomPowerLight } from "./running-dark";
 import { bindCabinBounce, type CabinBounce } from "./orbital-bounce";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { createStaticMaterialFreeze } from "../static-material-freeze";
@@ -56,6 +56,16 @@ it("freezes CabinBounce materials in steady state and still updates uniforms on 
     plugin.hardBindForSubMesh(buffer);
     expect(f3).toHaveBeenCalledWith("cabinWarm", 0.44, 0.22, 0);
     expect(f1).toHaveBeenLastCalledWith("cabinDisplay", 0);
+    // Without any power the emergency strips still light the walls, in amber.
+    Object.assign(controls, { state: "off", darkRooms: 1, unlit: 1 });
+    controls.low = [...DARK_ROOM.emergency];
+    plugin.hardBindForSubMesh(buffer);
+    const [, red, green, blue] = f3.mock.calls
+      .filter(([name]) => name === "cabinWarm")
+      .at(-1)! as [string, number, number, number];
+    expect(red).toBeGreaterThan(0.1);
+    expect(red).toBeGreaterThan(green);
+    expect(green).toBeGreaterThan(blue);
   } finally {
     buffer.dispose();
     freeze.dispose();

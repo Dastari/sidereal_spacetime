@@ -17,6 +17,21 @@
   "brute": {
     "triangles": 9776
   },
+  "builder-common": {
+    "triangles": 9626
+  },
+  "builder-epic": {
+    "triangles": 17968
+  },
+  "builder-legendary": {
+    "triangles": 21724
+  },
+  "builder-rare": {
+    "triangles": 16648
+  },
+  "builder-uncommon": {
+    "triangles": 10910
+  },
   "canopy.straight": {
     "triangles": 6048
   },
@@ -111,6 +126,12 @@
     "materials": 15
   },
   "factory/industry/r*/composite_fabricator/federation-md.glb": {
+    "materials": 15
+  },
+  "factory/industry/r*/fabricator_lg/federation-sm.glb": {
+    "materials": 15
+  },
+  "factory/industry/r*/fabricator_md/federation-sm.glb": {
     "materials": 15
   },
   "factory/industry/r*/fabricator_sm/federation-lg.glb": {

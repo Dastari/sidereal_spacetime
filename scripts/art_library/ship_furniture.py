@@ -63,8 +63,8 @@ SHIP = {
     "cabin.desk.custody": ("Custody desk", "desk.staff.l"), "cabin.tree": "Tree in a planter", "cabin.crystal": "Singing crystal",
 }  # fmt: skip
 STORAGE = ("cabin.locker.suit", "cabin.locker.gun")
-# Drawn where a ship has a lounge sofa of 0.875 m depth; it is no design of its own.
-PLAIN = {"cabin.sofa.3": "Straight sofa for three"}
+# Models of designs that have another name: the lounge sofa where a ship has 0.875 m for it, and the wall locker.
+PLAIN = {"cabin.sofa.3": "Straight sofa for three", "cabin.locker.gear": "Gear locker"}
 
 
 def build(design):

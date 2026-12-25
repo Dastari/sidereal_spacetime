@@ -66,6 +66,8 @@ export const BUILD_KINDS = [
   "refinery",
   "polymer",
   "fabricator",
+  "moduleFabricator",
+  "heavyFabricator",
 ] as const;
 export type BuildKind = (typeof BUILD_KINDS)[number];
 /** What a piece costs. The line remembers what was paid, so a price can change
@@ -81,14 +83,19 @@ export const BUILD_PRICES: Readonly<Record<BuildKind, Bill>> = {
   refinery: machineBuildPrice("chemical_refinery", "sm"),
   polymer: machineBuildPrice("polymer_plant", "sm"),
   fabricator: machineBuildPrice("fabricator_sm", "sm"),
+  moduleFabricator: machineBuildPrice("fabricator_md", "sm"),
+  heavyFabricator: machineBuildPrice("fabricator_lg", "sm"),
 };
-type MachineKind = "smelter" | "press" | "refinery" | "polymer" | "fabricator";
-const isMachineKind = (kind: unknown): kind is MachineKind =>
-  kind === "smelter" ||
-  kind === "press" ||
-  kind === "refinery" ||
-  kind === "polymer" ||
-  kind === "fabricator";
+type MachineKind =
+  | "smelter"
+  | "press"
+  | "refinery"
+  | "polymer"
+  | "fabricator"
+  | "moduleFabricator"
+  | "heavyFabricator";
+const isMachineKind = (kind: string): kind is MachineKind =>
+  Object.hasOwn(BUILD_MACHINES, kind);
 /** Single pieces of a line that join the belts around them. */
 type JointKind = "ramp" | "splitter" | "merger";
 const isJoint = (kind: unknown): kind is JointKind =>
@@ -131,6 +138,18 @@ export const BUILD_MACHINES: Readonly<
     facility: "fabricator_sm",
     size: "sm",
     target: "wire",
+  },
+  // They build ship parts of the middle and the large size (#1251). By hand like the
+  // others: nobody lays a belt for a part that weighs half a ton.
+  moduleFabricator: {
+    facility: "fabricator_md",
+    size: "sm",
+    target: "component:quantum-tank.md",
+  },
+  heavyFabricator: {
+    facility: "fabricator_lg",
+    size: "sm",
+    target: "component:quantum-tank.lg",
   },
 };
 /** For all lines of one ship together. */

@@ -124,6 +124,28 @@ it("asks once more before it buys a ship, and says what the next one waits for",
   expect(buyShip).toHaveBeenCalledWith("a", 1_900);
 });
 
+it("goes on with the next quality when the last common one was bought", () => {
+  const f = open("weapons");
+  f.click("Rifles");
+  f.click("shop-good-rifle");
+  f.click("shop-buy");
+  expect(f.actions.buy).toHaveBeenLastCalledWith("rifle", 1, 720, "common");
+  f.state.goods = f
+    .view()
+    .goods.map((g) =>
+      g.definition.id === "rifle" && g.quality === "common"
+        ? { ...g, left: 0 }
+        : g,
+    );
+  f.paint();
+  expect(f.find("shop-buy").label).toMatch(/1,080 cr/);
+  f.click("shop-buy");
+  expect(f.actions.buy).toHaveBeenLastCalledWith("rifle", 1, 1080, "uncommon");
+  // Who presses a quality themselves sees that one, also when it is gone.
+  f.click("Common");
+  expect(f.find("shop-buy").label).toMatch(/720 cr/);
+});
+
 describe("quartermaster", () => {
   const said = (f: ReturnType<typeof open>) => {
     const drawn: string[] = [];

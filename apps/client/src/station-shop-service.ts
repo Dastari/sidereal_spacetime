@@ -5,6 +5,7 @@ import {
   type FreightView,
 } from "@sidereal/canvas-ui/shop-freight";
 import { actionText, nameText } from "@sidereal/canvas-ui/kit";
+import { itemDetails } from "@sidereal/canvas-ui/item-details";
 import { createKioskWindow } from "@sidereal/canvas-ui/shop-kiosk";
 import {
   shopIcon,
@@ -416,7 +417,12 @@ export function openStationShopService(
       const definition = inventoryDefinition(offer.definitionId);
       return definition ? [{ offer, definition }] : [];
     });
-  const offers = named(shopOffers(shop));
+  // What a hand cannot use yet stands last: the window opens on the first thing.
+  const waits = ({ definition }: { definition: InventoryDefinition }) =>
+    !!definition.category && !itemDetails(definition).usable;
+  const offers = named(shopOffers(shop)).sort(
+    (a, b) => Number(waits(a)) - Number(waits(b)),
+  );
   const hall = showroomOffers(shop);
   const elsewhere = named(hall?.offers ?? []);
   const cosmetics = {
