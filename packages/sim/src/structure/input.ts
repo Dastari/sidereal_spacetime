@@ -3,6 +3,7 @@
  */
 import { type CockpitKind, type House, type Nose } from "./cockpit";
 import { type Hood } from "./hood";
+import { type StructureStairs, type StructureStrut } from "./landing";
 import { type Pt2, type StructureLamp, type StructureLayer } from "./layers";
 
 export interface RoomFinish {
@@ -101,6 +102,9 @@ export interface StructureInput {
   mounts: StructureMount[];
   /** Where things stand on the floor, metres: walls behind them stay plain. */
   stands?: [number, number, number, number][];
+  /** What it stands on, see `landing.ts`. */
+  struts?: StructureStrut[];
+  stairs?: StructureStairs[];
   /** How far the doors stand open, 0 to 1; they are drawn half open without it. */
   doorsOpen?: number;
   /** A faction with a checker band: the edge of one square, texels. */
