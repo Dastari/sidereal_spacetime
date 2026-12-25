@@ -1,3 +1,4 @@
+import { deletePart, insertPart, updatePart } from "./ship-parts-kept";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { pushedParts } from "./ability-state";
 import { prepareRepairBays } from "./repair-bay";
@@ -299,7 +300,7 @@ function reconcile(
       seen.add(found.id);
       if (found.definition !== identity || found.energyJ > d.capacityJ) {
         change();
-        ctx.db.shipPowerDevice.id.update({
+        updatePart(ctx.db, "shipPowerDevice", {
           ...found,
           definition: identity,
           energyJ: Math.min(found.energyJ, d.capacityJ),
@@ -312,7 +313,7 @@ function reconcile(
     seen.add(id);
     const performance = compiled.input.performance?.[d.id] ?? 1;
     const energyJ = policy === "issue" && d.alive ? d.capacityJ : 0;
-    ctx.db.shipPowerDevice.insert({
+    insertPart(ctx.db, "shipPowerDevice", {
       id,
       shipId,
       mountId: d.id,
@@ -379,7 +380,10 @@ function pourOver(
     );
     if (!(more > 0)) continue;
     energyJ -= more;
-    ctx.db.shipPowerDevice.id.update({ ...row, energyJ: row.energyJ + more });
+    updatePart(ctx.db, "shipPowerDevice", {
+      ...row,
+      energyJ: row.energyJ + more,
+    });
   }
   for (const tank of tanksOf(ctx.db, shipId)) {
     const more = Math.min(fuelL, tank.capacityL - tank.remainingL);
@@ -418,7 +422,7 @@ function retire(
     ctx.db.shipRepairBay.deviceId.delete(row.id);
   ctx.db.shipPropellant.id.delete(row.id);
   ctx.db.shipDeviceSwitch.deviceId.delete(row.id);
-  ctx.db.shipPowerDevice.id.delete(row.id);
+  deletePart(ctx.db, "shipPowerDevice", row);
 }
 /** Called only by trusted prefab install. Existing matching devices retain their UUID/J. */
 export function installPrefabPower(
@@ -1090,7 +1094,7 @@ export function stepShipPower(
       if (old.energyJ !== state.energyJ || old.running !== state.running)
         devicesSteady = false;
       if (old.running !== state.running)
-        ctx.db.shipPowerDevice.id.update({
+        updatePart(ctx.db, "shipPowerDevice", {
           ...old,
           energyJ: state.energyJ,
           running: state.running,

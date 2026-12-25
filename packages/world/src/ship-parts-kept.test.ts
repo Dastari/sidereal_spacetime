@@ -1,0 +1,130 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { expect, test, vi } from "vitest";
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
+import {
+  deletePart,
+  insertPart,
+  noteShipParts,
+  shipParts,
+  updatePart,
+} from "./ship-parts-kept";
+import { rememberingRows } from "./step-memory";
+
+type Row = Record<string, any>;
+function table() {
+  let all = new Map<unknown, Row>(),
+    reads = 0;
+  return {
+    reads: () => reads,
+    /** What a transaction that was undone leaves behind: nothing. */
+    undoing(run: () => void) {
+      const before = new Map(all);
+      run();
+      all = before;
+    },
+    insert: (row: Row) => (all.set(row.id, { ...row }), row),
+    id: {
+      find: (id: unknown) => all.get(id),
+      update: (row: Row) => (all.set(row.id, { ...row }), row),
+      delete: (id: unknown) => all.delete(id),
+    },
+    by_ship: {
+      filter: (shipId: string) => {
+        reads++;
+        return [...all.values()]
+          .filter((row) => row.shipId === shipId)
+          .map((row) => ({ ...row }));
+      },
+    },
+  };
+}
+const device = (id: string, shipId: string, running = false) =>
+  ({ id, shipId, mountId: id, running }) as never;
+function ships(name: string) {
+  const db: any = { viewMark: table(), shipPowerDevice: table() },
+    list = (shipId = name) =>
+      shipParts(db, shipId, "shipPowerDevice", () =>
+        db.shipPowerDevice.by_ship.filter(shipId),
+      ),
+    running = () => list().map((row: Row) => row.running);
+  insertPart(db, "shipPowerDevice", device("reactor", name));
+  return { db, list, running, step: <T>(f: () => T) => rememberingRows(db, f) };
+}
+
+test("steps read the devices of a ship once, until something writes one of them", () => {
+  const { db, list, running, step } = ships("steady"),
+    { reads } = db.shipPowerDevice;
+  const first = step(list);
+  for (let i = 0; i < 5; i++) expect(step(list)).toBe(first);
+  expect(reads()).toBe(1);
+
+  // The step that writes sees its own write, and so does the next one.
+  step(() => {
+    expect(running()).toEqual([false]);
+    updatePart(db, "shipPowerDevice", device("reactor", "steady", true));
+    expect(running()).toEqual([true]);
+    updatePart(db, "shipPowerDevice", device("reactor", "steady", false));
+    expect(running()).toEqual([false]);
+  });
+  expect(step(running)).toEqual([false]);
+
+  // Reducers between the steps write as well, and they always read for themselves.
+  insertPart(db, "shipPowerDevice", device("battery", "steady", true));
+  expect(running()).toEqual([false, true]);
+  expect(step(running)).toEqual([false, true]);
+  deletePart(db, "shipPowerDevice", device("reactor", "steady"));
+  expect(step(running)).toEqual([true]);
+
+  // Whoever writes by the name of the table says so. Another ship keeps its rows.
+  insertPart(db, "shipPowerDevice", device("other", "neighbour"));
+  const neighbour = step(() => list("neighbour"));
+  noteShipParts(db, "steady");
+  db.shipPowerDevice.id.delete("battery");
+  expect(step(running)).toEqual([]);
+  expect(step(() => list("neighbour"))).toBe(neighbour);
+});
+
+test("rows of a transaction that was undone are never shown", () => {
+  const { db, running, step } = ships("undone"),
+    write = (on: boolean) =>
+      updatePart(db, "shipPowerDevice", device("reactor", "undone", on));
+  expect(step(running)).toEqual([false]);
+  db.viewMark.undoing(() =>
+    db.shipPowerDevice.undoing(() => {
+      // One transaction may hold several steps.
+      step(() => write(true));
+      expect(step(running)).toEqual([true]);
+    }),
+  );
+  expect(step(running)).toEqual([false]);
+  // The next real write does not get the mark the undone one had.
+  write(false);
+  expect(step(running)).toEqual([false]);
+});
+
+test("a row an operator changed by hand is found within ten seconds", () => {
+  const { db, running, step } = ships("by hand"),
+    warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+  step(running);
+  db.shipPowerDevice.id.update(device("reactor", "by hand", true));
+  let steps = 1;
+  while (!step(running)[0] && steps < 1000) steps++;
+  expect(steps).toBeLessThanOrEqual(201);
+  expect(warned.mock.calls.flat().join()).toContain("without a mark");
+  warned.mockRestore();
+});
+
+test("every write of a kept row goes through ship-parts-kept.ts", () => {
+  const here = new URL("./", import.meta.url);
+  const direct = readdirSync(here).filter(
+    (f) =>
+      f.endsWith(".ts") &&
+      !/test|ship-parts-kept/.test(f) &&
+      /\.(shipPowerDevice)\s*\.(insert|delete|clear|\w+\s*\.(update|delete))\b/.test(
+        readFileSync(new URL(f, here), "utf8"),
+      ),
+  );
+  expect(direct, "use insertPart, updatePart or deletePart").toEqual([]);
+});

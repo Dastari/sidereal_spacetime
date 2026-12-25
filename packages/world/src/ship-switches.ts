@@ -1,3 +1,4 @@
+import { updatePart } from "./ship-parts-kept";
 import {
   SenderError,
   t,
@@ -291,7 +292,7 @@ export function startReactorByHand(
     throw new SenderError("Hold on until the reactor starts");
   table.deviceId.delete(deviceId);
   throwSwitch(ctx, shipId, deviceId, true);
-  ctx.db.shipPowerDevice.id.update({ ...device, running: true });
+  updatePart(ctx.db, "shipPowerDevice", { ...device, running: true });
   wakeShipPower(ctx.db, shipId);
 }
 
