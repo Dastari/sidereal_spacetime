@@ -77,6 +77,13 @@ it("tells everybody aboard where the ship flies, hits on the way and why it ende
   expect(notice("a", over, 0)?.lines).toEqual(["No power."]);
   notice("a", quiet, 0);
   expect(notice("a", { ...over, reason: "Manual control" }, 0)).toBeUndefined();
+  // Done as asked is no fault.
+  notice("a", quiet, 0);
+  expect(
+    notice("a", { ...over, reason: "Clear of the station" }, 0),
+  ).toMatchObject({
+    ...{ title: "Clear of the station", lines: ["The pilot has the ship."] },
+  });
 });
 it("suppresses walking during scene restore and resumes without keyboard repeat", () => {
   const keys = new Set(["forward"]);

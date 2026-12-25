@@ -4003,14 +4003,16 @@ export default function App({
     );
   };
   /** Only from the helm: the server flies there from now on, or lets go. */
-  const orderAutopilot = (goal?: { x: number; y: number } | "berth") => {
+  const orderAutopilot = (
+    goal?: { x: number; y: number } | "berth" | "out",
+  ) => {
     const conn = connection.current,
       control = movementControl.current;
     if (
       !conn?.isActive ||
       !control?.canSend(conn) ||
       !live.current.helmIdentity ||
-      (goal && goal !== "berth" && !live.current.cruiseRelation)
+      (typeof goal === "object" && !live.current.cruiseRelation)
     )
       return;
     cruise.cancel();
@@ -4020,11 +4022,15 @@ export default function App({
     void (
       goal === "berth"
         ? conn.reducers.dockShipAutopilot({ sequence })
-        : goal
-          ? conn.reducers.startShipAutopilot({
-              ...{ goalX: goal.x, goalY: goal.y, sequence },
+        : goal === "out"
+          ? conn.reducers.undockShipAutopilot({
+              ...{ sequence, operationId: createOperationId() },
             })
-          : conn.reducers.stopShipAutopilot({ sequence })
+          : goal
+            ? conn.reducers.startShipAutopilot({
+                ...{ goalX: goal.x, goalY: goal.y, sequence },
+              })
+            : conn.reducers.stopShipAutopilot({ sequence })
     ).catch((e) => {
       if (conn !== connection.current || connectionEpoch.current !== epoch)
         return;
@@ -5062,6 +5068,7 @@ export default function App({
   const dockingActions = () => ({
     ...dockingCommands,
     dockByItself: (on: boolean) => orderAutopilot(on ? "berth" : undefined),
+    undockByItself: () => orderAutopilot("out"),
     useGate: gateCommand,
   });
   const pressDocking = (state: DockingPanelState) => {

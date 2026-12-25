@@ -36,6 +36,7 @@ function draw(
     cancelBerth: vi.fn(),
     leaveBerth: vi.fn(),
     dockByItself: vi.fn(),
+    undockByItself: vi.fn(),
     moveCargo: vi.fn(),
     stopCargo: vi.fn(),
     useGate: vi.fn(),
@@ -121,6 +122,24 @@ it("offers the docking control of a station that has one, and flying by hand aga
   expect(
     draw(createDockingPanel(), { ...kept, flies: "waits" }).words.join(" "),
   ).toContain("in the way");
+});
+
+it("offers the same service on the way out, and undocking by hand under it", () => {
+  const docked = { phase: "docked", berthId: "N2" },
+    offer = draw(createDockingPanel(), { ...docked, control: true });
+  expect(offer.words.join(" ")).toContain("docking control can fly you out");
+  expect([...offer.buttons.keys()]).toEqual(["dock-out", "dock-leave"]);
+  offer.buttons.get("dock-out")!();
+  expect(offer.actions.undockByItself).toHaveBeenCalled();
+  expect(offer.actions.dockByItself).not.toHaveBeenCalled();
+  // Also while the clamps let go, and after the berth is free again.
+  for (const phase of ["releasing", "departing"]) {
+    const { words, buttons } = draw(createDockingPanel(), {
+      ...{ phase, flies: "out" },
+    });
+    expect(words.join(" ")).toContain("Docking control flies");
+    expect([...buttons.keys()]).toEqual(["dock-by-hand"]);
+  }
 });
 
 it("says when a berth is no longer kept, but not after the pilot gave it up", () => {
@@ -245,6 +264,7 @@ it("keeps every button inside the panel in a small window", () => {
             cancelBerth: vi.fn(),
             leaveBerth: vi.fn(),
             dockByItself: vi.fn(),
+            undockByItself: vi.fn(),
             moveCargo: vi.fn(),
             stopCargo: vi.fn(),
             useGate: vi.fn(),
