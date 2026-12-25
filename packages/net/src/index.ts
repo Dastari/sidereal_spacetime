@@ -245,6 +245,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownIncomingMissiles: "combat",
     visibleMissiles: "combat",
     visibleOrdnanceImpacts: "combat",
+    visibleShipTubes: "combat",
     visibleShieldImpacts: "combat",
     ownFactions: "combat",
     ownScannerContacts: "combat",
