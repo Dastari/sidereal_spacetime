@@ -23,7 +23,7 @@ export interface ShipComponentLike {
   family: string;
   kind: string;
   variant: string;
-  sizeClass: MountSizeId | "XXL";
+  sizeClass: MountSizeId;
   mount: {
     sockets: readonly string[];
     cells: readonly [number, number];
@@ -54,6 +54,9 @@ export interface ShipComponentCatalogLike {
 }
 
 const TEXELS_PER_M = 16;
+/** Sixteen metres of open roof: no frame on a ship holds it. */
+const openRoof = (c: ShipComponentLike) =>
+  c.sizeClass === "XXL" && c.mount.sockets.includes("top");
 
 /** Runtime URL for a component GLB (published from the component art revision). */
 export type ComponentVisualResolver = (
@@ -64,7 +67,7 @@ export function prefabSpecFromComponent(
   c: ShipComponentLike,
   visual?: ComponentVisualResolver,
 ): PrefabComponentSpec {
-  if (c.sizeClass === "XXL") throw Error(`${c.id} has no frame on a ship yet`);
+  if (openRoof(c)) throw Error(`${c.id} has no frame on a ship`);
   const [lo, hi] = c.mount.envelopeM;
   const attach: PrefabComponentSpec["attach"] = [];
   for (const s of c.mount.sockets)
@@ -79,7 +82,7 @@ export function prefabSpecFromComponent(
   const heightM = hi[2] - lo[2];
   return {
     id: c.id,
-    label: /\b(SM|MD|LG|XL)\b/.test(c.name)
+    label: /\b(SM|MD|LG|XL|XXL)\b/.test(c.name)
       ? c.name
       : `${c.name} ${c.sizeClass}`,
     category:
@@ -129,7 +132,7 @@ export function prefabSpecFromComponent(
 }
 
 /** Future-flagged components stay out of the prefab palette unless explicitly allowed. So do
- * XXL parts: the shipyard has no place for them yet. */
+ * the XXL parts for the open roof of a station. */
 export function prefabCatalogFromShipComponents(
   catalog: ShipComponentCatalogLike,
   options: { visual?: ComponentVisualResolver; includeFuture?: boolean } = {},
@@ -137,7 +140,7 @@ export function prefabCatalogFromShipComponents(
   const specs = catalog.components
     .filter(
       (c) =>
-        c.sizeClass !== "XXL" &&
+        !openRoof(c) &&
         (options.includeFuture || c.status !== "future"),
     )
     .map((c) => prefabSpecFromComponent(c, options.visual));

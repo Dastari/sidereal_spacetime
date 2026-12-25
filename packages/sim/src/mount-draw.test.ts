@@ -29,6 +29,28 @@ it("counts the drive of a large mount with its gun, and says plainly why the gun
   }
 });
 
+it("a turret XXL with its gun needs the reactor XXL", () => {
+  const maw = structuredClone(prefabById("rj.l.maw")!),
+    gun = maw.mounts.find(({ component }) => component === "autocannon.lg")!;
+  maw.mountTiles!.find(({ id }) => id === gun.tile)!.size = "XXL";
+  gun.component = "autocannon.xl";
+  expect(mountedDraw(maw, gun.id)).toEqual({
+    restKw: 180,
+    activeKw: 3600,
+    heatKw: 360,
+  });
+  const short = () =>
+    compilePrefabShipSystems(maw, CATALOG, []).report.issues.filter(
+      ({ code, message }) =>
+        code === "gun-without-power" && message.includes("Needs 3,6"),
+    );
+  expect(short()).toHaveLength(1);
+  maw.mounts.find(({ component }) =>
+    component.startsWith("reactor."),
+  )!.component = "reactor.xxl";
+  expect(short()).toEqual([]);
+});
+
 it("lets a small ship carry one, and tells it what is missing", () => {
   const wren = structuredClone(prefabById("fed.s.wren")!),
     gun = wren.mounts.find(({ tile }) => tile)!;

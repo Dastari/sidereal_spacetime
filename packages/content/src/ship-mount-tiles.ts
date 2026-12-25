@@ -64,10 +64,10 @@ export function mountTileAccepts(
   kind: MountTileKind,
   size: MountSizeId,
   count: number,
-  item: MountSizeId | "XXL",
+  item: MountSizeId,
 ): boolean {
   const max = mountTileCapacity(kind, size, count);
-  return !!max && item !== "XXL" && mountSizeRank(item) <= mountSizeRank(max);
+  return !!max && mountSizeRank(item) <= mountSizeRank(max);
 }
 
 export const mountTileRequired = (category: string): boolean =>
@@ -185,7 +185,7 @@ export function mountArc(
     arcDeg: 360,
     traverseDegPerS: item.id?.startsWith("point-defense.")
       ? INSTANT_TRAVERSE
-      : { SM: 1800, MD: 1080, LG: 540, XL: 360 }[item.sizeClass ?? size],
+      : { SM: 1800, MD: 1080, LG: 540, XL: 360, XXL: 360 }[item.sizeClass ?? size],
   };
 }
 
