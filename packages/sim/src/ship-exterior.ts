@@ -4,7 +4,11 @@
  * interiors"). Pure data: the renderer builds remote hulls from `exteriorOnlyDress`, never from a
  * deck dressing, and the server names a remote hull only by its public prefab exterior id.
  */
-import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import type {
+  ShipPrefabDocumentV1,
+  ShipThemeId,
+} from "@sidereal/content/ship-prefab";
+import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { DressedShip } from "./ship-dresser";
 
 /** Published exterior id of a trusted developer prefab hull: `prefab:<prefabId>` (or with sorted
@@ -42,6 +46,8 @@ function parseExteriorSwaps(raw: string): Record<string, string> | undefined {
       const tokens = comp.split(".").filter(Boolean);
       if (!tokens.length || !tokens.every((t) => HULL_DELTA_TOKEN.test(t)))
         return undefined;
+    } else if (slot === "theme") {
+      if (!(comp in SHIP_THEMES)) return undefined;
     } else if (slot.startsWith("@")) {
       if (
         !EXTRA_MOUNT_KEY.test(slot) ||
@@ -151,6 +157,10 @@ export function prefabExteriorAssetIdForDocument(
       swaps.push(["hull", deltas.join(".")]);
     }
   }
+  // Custom ship paint/theme override so painted ships never revert to default faction colours.
+  if (actual.theme !== base.theme && actual.theme in SHIP_THEMES) {
+    swaps.push(["theme", actual.theme]);
+  }
   if (!swaps.length) return baseId;
   swaps.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   return `${baseId};${swaps.map(([id, comp]) => `${id}=${comp}`).join(",")}`;
@@ -218,7 +228,11 @@ export function applyExteriorSwaps(
       ...(normal ? { normal } : {}),
     });
   }
-  return { ...base, volumes, mounts };
+  const theme =
+    swaps.theme && swaps.theme in SHIP_THEMES
+      ? (swaps.theme as ShipThemeId)
+      : base.theme;
+  return { ...base, theme, volumes, mounts };
 }
 
 /**

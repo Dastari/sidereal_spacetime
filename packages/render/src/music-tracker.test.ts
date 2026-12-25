@@ -53,6 +53,29 @@ it("plays the approved station bank with a complete, matching recording fallback
   ).toThrow(/incompatible/i);
 });
 
+it("uses the approved cabin automation over the station samples, with its own fallback", () => {
+  const cabin = catalogue.find((r) => r.id === "25-cabin-a3-v01")!;
+  const track = JSON.parse(asset(cabin.tracker!.file).toString());
+  const score = JSON.parse(asset(cabin.score).toString());
+  expect(cabin.tracker!.enabled).toBe(true);
+  expect(track.origin.arrangement.sourceHash).toBe(cabin.sourceHash);
+  expect(track.instruments).toEqual(
+    JSON.parse(asset(tracker.file).toString()).instruments,
+  );
+  expect(
+    track.song.channels.some(
+      (ch: { automation?: { volume?: unknown } }) => ch.automation?.volume,
+    ),
+  ).toBe(true);
+  expect(checkTimeline(compileSong(score), compileSong(track.song))).toBe(
+    score.recording[0],
+  );
+  expect(catalogue.filter((r) => r.tracker?.enabled).map((r) => r.id)).toEqual([
+    station.id,
+    cabin.id,
+  ]);
+});
+
 it("returns to the recording unless the next window is explicitly cleared", () => {
   const param = () => ({
     cancelScheduledValues: vi.fn(),

@@ -400,6 +400,9 @@ def classify(path, crew):
         return "Equipment", "Equipment models", name
     if family == "jump-drive":
         return "Ship systems", "Quantum fuel tanks" if kind == "quantum-tank" else "Jump drives", name
+    if family == "mining":
+        # Ore that a mining laser cuts off, and the crate that some rocks hide.
+        return "Environment", "Asteroids", name
     if family == "gun-kit":
         # Guns and mounts of ships and stations.
         return "Equipment", "Gun mounts" if kind == "mount" else "Mounted guns", name
