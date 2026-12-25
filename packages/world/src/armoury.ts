@@ -9,11 +9,9 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { carryLimitOf } from "./ability-state";
 import type world from "./index";
-import {
-  CHARACTER_CARRY_LIMIT_KG,
-  LIQUID_DENSITY_KG_PER_LITRE,
-} from "@sidereal/content/inventory";
+import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import { planBackpackEquip } from "@sidereal/sim/backpack-swap";
 import {
   automaticStorage,
@@ -239,7 +237,7 @@ function wearOwnAgain(
         defs.grid,
         LIQUID_DENSITY_KG_PER_LITRE,
         pocketsId,
-        CHARACTER_CARRY_LIMIT_KG,
+        carryLimitOf(ctx.db, holder),
         mine.id,
         aside.id,
       );
@@ -300,7 +298,7 @@ function eraseHeld(ctx: Context, holder: string, ids: ReadonlySet<string>) {
                 defs.grid,
                 LIQUID_DENSITY_KG_PER_LITRE,
                 pockets.id,
-                CHARACTER_CARRY_LIMIT_KG,
+                carryLimitOf(ctx.db, holder),
                 own.id,
                 target,
               ),

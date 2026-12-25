@@ -558,6 +558,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
             : []),
           ...(s.shipSystems?.power?.brownout ? (["warning"] as const) : []),
         ],
+        breach: !eva && !!s.shipSystems?.losingAir,
         speed: Math.hypot(s.vx ?? 0, s.vy ?? 0),
         powered: meta.powered ?? true,
         cruise: meta.cruise,

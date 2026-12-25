@@ -34,6 +34,8 @@ export const stationPower = table(
     services: t.string(),
     /** When a battery will be full or empty. 0: nothing will change by itself. */
     dueMicros: t.u64(),
+    /** Coolant goes round, and machines get rid of their heat (#565). */
+    cooled: t.bool().default(true),
   },
 );
 export const stationPowerDevice = table(

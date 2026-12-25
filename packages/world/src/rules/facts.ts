@@ -12,6 +12,7 @@ import { levelProgress } from "@sidereal/sim/progression";
 import { rightsOf } from "../developer-safety";
 import { factionDeals } from "../faction-relations";
 import { carriedItems, caseAt } from "../law-case";
+import { alarmOn } from "../station-alarm";
 import { conductOf } from "../station-sight";
 import { stationPlaceOf } from "../station-visit";
 import { moneyOf } from "../wallet";
@@ -69,6 +70,7 @@ export function factsOf(
         ? { value: row.value, ageMs: nowMs(ctx) - row.atMs }
         : undefined;
     },
+    alarm: () => !!alarmOn(ctx, stationId),
     tester: () => {
       const owner = ctx.db.character.id.find(characterId)?.owner;
       if (!owner) return false;

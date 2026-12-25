@@ -1,7 +1,7 @@
 import type { AtlasMeasure } from "@sidereal/render/atlas";
 import { entries, type Entry } from "./library";
 
-const sizes = ["SM", "MD", "LG", "XL"];
+const sizes = ["SM", "MD", "LG", "XL", "XXL"];
 // Cargo doors end in .2m, .4m and .6m. The component name carries the
 // actual size class from the catalogue for these and the other components.
 export const sizeOf = (model: Entry) => model.name.split(" ").at(-1)!;
@@ -26,7 +26,8 @@ function collect() {
     const id = variants[kind]
       ? kind
       : model.id.slice(0, model.id.lastIndexOf("."));
-    const name = variants[kind] ?? model.name.replace(/ (SM|MD|LG|XL)$/, "");
+    const name =
+      variants[kind] ?? model.name.replace(/ (SM|MD|LG|XL|XXL)$/, "");
     if (!families.has(id)) families.set(id, { id, name, models: [] });
     families.get(id)!.models.push(model);
   }

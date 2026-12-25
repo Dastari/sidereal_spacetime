@@ -9,7 +9,7 @@ import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import { touchShipAtmosphere } from "./airlock-field";
 import { invalidateShipVoxelBreaches } from "./compartment-pressure";
-import { prefabBindingOf } from "./combat-damage";
+import { prefabBindingOf, setMountAvailability } from "./combat-damage";
 import { constructionCollision } from "./construction-doors";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { transaction } from "./inventory";
@@ -22,12 +22,10 @@ import {
   requireShipOperator,
 } from "./ship-operator";
 import { markShipFlightDirty } from "./construction-flight-dirty";
-import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { bayWantsFromGrid, takeFromGrid } from "./repair-bay-supply";
 import { wakeShipPower } from "./ship-rest";
 import { NORMAL_VECTOR } from "@sidereal/content/construction-grammar";
 import {
-  CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
   REPAIR_STOCK_ITEM_IDS,
   REPAIR_STOCK_MAX_STACK,
@@ -70,9 +68,13 @@ import {
   type RepairBay,
 } from "@sidereal/sim/repair-drones";
 import { noteHullRepair, noteMountRepair } from "./scrap";
+import { repairMount } from "./ship-mount-repair";
 import {
+  isRepairPace,
   queueRepairBatch,
+  repairRecipe,
   runBatch,
+  type RepairPace,
   type Workcell,
 } from "@sidereal/sim/manufacturing";
 import {
@@ -81,7 +83,9 @@ import {
   trimLoads,
   type PartLoads,
 } from "@sidereal/sim/batch-credit";
-import { effectsOf, payBatch } from "./progression";
+import { effectsOf, hasTalent } from "./ability-state";
+import { payBatch } from "./progression";
+import { noteShipWounds } from "./ship-wounds";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Read = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Binding = NonNullable<ReturnType<typeof prefabBindingOf>>;
@@ -95,7 +99,13 @@ type State = {
   maker?: string;
   /** When each of them last used this bay or was aboard for a finished batch, in milliseconds. */
   seen?: Record<string, number>;
+  /** Chosen by somebody with Rush Job (#471). It holds while they keep the skill. */
+  pace?: { by: string; kind: Exclude<RepairPace, ""> };
 };
+/** The pace that counts now. */
+const paceOf = (db: Read["db"], { pace }: State): RepairPace =>
+  pace && hasTalent(db, pace.by, PACE_NODE[pace.kind]) ? pace.kind : "";
+const PACE_NODE = { rush: "rush-job", thrift: "rush-job+" } as const;
 /** Remember that a loader is here now, and forget everyone who has nothing left in the bay. */
 function noteSeen(state: State, characterId: string, nowMs: number) {
   const working = new Set(
@@ -191,10 +201,12 @@ function layoutBoxes(binding: Binding) {
   return map;
 }
 
-function createReachChecker(
+/** Which placed parts of their own ship this character can reach from where they stand. */
+export function createReachChecker(
   ctx: Read,
   actor: { id: string; shipId: string; localX: number; localY: number },
   now?: bigint,
+  reachM = REPAIR_BAY_REACH_M,
 ): (mountId: string) => boolean {
   const { id, shipId } = actor;
   const visit = ctx.db.constructionLocation.characterId.find(id);
@@ -240,7 +252,7 @@ function createReachChecker(
     const dx = position[0] - x,
       dy = position[1] - y,
       distance = Math.hypot(dx, dy);
-    if (distance > REPAIR_BAY_REACH_M) return false;
+    if (distance > reachM) return false;
     if (!frame) {
       frame = constructionCollision(ctx, instance, visit.deckId);
       occupied = canOccupyDeck(frame, from, 0.3);
@@ -251,7 +263,7 @@ function createReachChecker(
       frame,
       from,
       { ...from, position: [x + dx * scale, y + dy * scale] },
-      REPAIR_BAY_REACH_M,
+      reachM,
     );
   };
 }
@@ -311,15 +323,13 @@ export function supplyRepairBay(
   });
 }
 
-export function setRepairBay(
-  ctx: Context,
-  args: { deviceId: string; enabled: boolean; expectedRevision: bigint },
-) {
+/** The installed bay of a ship its owner stands in, or a refusal. */
+function ownBay(ctx: Context, deviceId: string, expectedRevision: bigint) {
   const { db, sender } = ctx;
   const actor = activeCharacterFor(db, sender);
-  const device = db.shipPowerDevice.id.find(args.deviceId);
+  const device = db.shipPowerDevice.id.find(deviceId);
   const size = device ? repairBaySize(device.definition) : undefined;
-  const row = db.shipRepairBay.deviceId.find(args.deviceId);
+  const row = db.shipRepairBay.deviceId.find(deviceId);
   if (
     !device ||
     !size ||
@@ -330,31 +340,52 @@ export function setRepairBay(
     (row && (row.shipId !== device.shipId || row.mountId !== device.mountId))
   )
     throw new SenderError("Current ship owner aboard required");
-  const currentRevision = row?.revision ?? 0n;
-  const currentEnabled = row?.enabled ?? true;
-  if (currentRevision !== args.expectedRevision)
+  if ((row?.revision ?? 0n) !== expectedRevision)
     throw new SenderError("Repair bay settings changed");
-  if (currentEnabled !== args.enabled) {
-    if (row) {
-      const state = unpack(row);
-      noteSeen(state, actor.id, nowMsOf(ctx));
-      db.shipRepairBay.deviceId.update({
-        ...row,
-        stateJson: JSON.stringify(state),
-        enabled: args.enabled,
-        revision: row.revision + 1n,
-      });
-    } else
-      db.shipRepairBay.insert({
-        deviceId: device.id,
-        shipId: device.shipId,
-        mountId: device.mountId,
-        enabled: args.enabled,
-        revision: 1n,
-        stateJson: JSON.stringify(emptyState()),
-      });
+  const save = (change: { enabled?: boolean }, edit?: (s: State) => void) => {
+    const state = row ? unpack(row) : emptyState();
+    edit?.(state);
+    if (row) noteSeen(state, actor.id, nowMsOf(ctx));
+    const next = {
+      deviceId: device.id,
+      shipId: device.shipId,
+      mountId: device.mountId,
+      enabled: row?.enabled ?? true,
+      ...change,
+      revision: expectedRevision + 1n,
+      stateJson: JSON.stringify(state),
+    };
+    if (row) db.shipRepairBay.deviceId.update(next);
+    else db.shipRepairBay.insert(next);
     wakeShipPower(db, device.shipId);
-  }
+  };
+  return { actor, row, save };
+}
+
+export function setRepairBay(
+  ctx: Context,
+  args: { deviceId: string; enabled: boolean; expectedRevision: bigint },
+) {
+  const { row, save } = ownBay(ctx, args.deviceId, args.expectedRevision);
+  if ((row?.enabled ?? true) !== args.enabled) save({ enabled: args.enabled });
+}
+
+/** Rush Job (#471): the pace of every batch that starts from now on. */
+export function setRepairBayPace(
+  ctx: Context,
+  args: { deviceId: string; pace: string; expectedRevision: bigint },
+) {
+  const { pace } = args;
+  if (!isRepairPace(pace)) throw new SenderError("Unknown pace");
+  const { actor, save } = ownBay(ctx, args.deviceId, args.expectedRevision);
+  if (pace && !hasTalent(ctx.db, actor.id, PACE_NODE[pace]))
+    throw new SenderError(
+      pace === "rush" ? "Learn Rush Job first" : "Master Rush Job first",
+    );
+  save({}, (state) => {
+    if (pace) state.pace = { by: actor.id, kind: pace };
+    else delete state.pace;
+  });
 }
 
 export interface TransferRepairStockArgs {
@@ -475,7 +506,7 @@ export function transferRepairStock(
           a.defs.grid,
           LIQUID_DENSITY_KG_PER_LITRE,
           a.pockets!.id,
-          CHARACTER_CARRY_LIMIT_KG,
+          a.carryLimitKg,
         );
         db.inventoryItem.id.delete(item.id);
         if (db.inventoryItemPin?.itemId.find(item.id))
@@ -556,7 +587,7 @@ export function transferRepairStock(
             a.defs.grid,
             LIQUID_DENSITY_KG_PER_LITRE,
             a.pockets!.id,
-            CHARACTER_CARRY_LIMIT_KG,
+            a.carryLimitKg,
           );
         } else {
           const targets = automaticStorage(a.data, a.pockets?.id);
@@ -579,7 +610,7 @@ export function transferRepairStock(
               a.defs.grid,
               LIQUID_DENSITY_KG_PER_LITRE,
               a.pockets!.id,
-              CHARACTER_CARRY_LIMIT_KG,
+              a.carryLimitKg,
               newItemId,
               containerId,
             );
@@ -650,6 +681,8 @@ export const repairBayProjection = t.row("RepairBayStatus", {
   patchCapacity: t.u32(),
   stockJson: t.string(),
   canTransfer: t.bool(),
+  /** How it works a batch: "", "rush" or "thrift" (#471). */
+  pace: t.string(),
 });
 export function ownRepairBays(ctx: Read) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
@@ -672,7 +705,8 @@ export function ownRepairBays(ctx: Read) {
       existing.mountId === device.mountId
         ? existing
         : undefined;
-    const { stock, bench, bay } = row ? unpack(row) : emptyState();
+    const state = row ? unpack(row) : emptyState();
+    const { stock, bench, bay } = state;
     const canTransfer = canReach(device.mountId);
     return {
       deviceId: device.id,
@@ -696,42 +730,9 @@ export function ownRepairBays(ctx: Read) {
       patchCapacity: canTransfer ? patchCapacity({ bench, bay }) : 0,
       stockJson: canTransfer ? canonicalStockJson(stock) : "{}",
       canTransfer,
+      pace: paceOf(ctx.db, state),
     };
   });
-}
-
-export function repairMount(
-  ctx: Context,
-  shipId: string,
-  id: string,
-  objectId: string,
-) {
-  const db = ctx.db;
-  db.shipComponentDamage.id.delete(id);
-  const binding = db.constructionFlightBinding.shipId.find(shipId);
-  if (binding) {
-    const mount = "mount-" + objectId.slice("mount:".length);
-    for (const f of db.constructionFlightFitting.by_ship.filter(shipId)) {
-      if (
-        !f.installed ||
-        f.sourceDeviceId.split("#")[0] !== mount ||
-        (f.kind !== "actuator" && f.kind !== "computer")
-      )
-        continue;
-      db.constructionFlightFitting.id.update({
-        ...f,
-        availability: 1,
-        revision: f.revision + 1n,
-      });
-    }
-    db.constructionFlightBinding.shipId.update({
-      ...binding,
-      revision: binding.revision + 1n,
-    });
-    markShipFlightDirty(ctx, shipId);
-  }
-  markShipSystemsDirty(ctx, shipId, "damage");
-  wakeShipPower(db, shipId);
 }
 
 // A row can be removed and created again at revision 1. Include its write
@@ -787,6 +788,7 @@ function targets(
       );
       invalidateShipVoxelBreaches(shipId);
       touchShipAtmosphere(ctx, shipId);
+      noteShipWounds(ctx, shipId);
     });
   }
   for (const r of scan
@@ -807,7 +809,7 @@ function targets(
       kits,
     };
     finish.set(key, () => {
-      repairMount(ctx, shipId, r.id, r.objectId);
+      repairMount(ctx, r);
       noteMountRepair(ctx, shipId, r.objectId, kits);
     });
   }
@@ -964,7 +966,13 @@ export function prepareRepairBays(
       // Goods come from the cargo grid only while something waits for repair (#1241).
       if (!dispatchTick) steady = false;
       const wanted =
-        dispatchTick && bayWantsFromGrid(ctx, shipId, state.stock, bay);
+        dispatchTick && bayWantsFromGrid(
+          ctx,
+          shipId,
+          state.stock,
+          bay,
+          paceOf(ctx.db, state),
+        );
       if (
         wanted &&
         (shared ??= targets(ctx, shipId, input, claimed, dispatchTick)).finish
@@ -983,19 +991,27 @@ export function prepareRepairBays(
         markShipFlightDirty(ctx, shipId);
       }
     }
-    const build =
-      row.enabled &&
-      !bench.job &&
-      (["repair-drone", "patch-kit"] as const).find(
-        (id) =>
-          (id !== "repair-drone" || bay.drones.length < bay.slots) &&
-          (id !== "patch-kit" ||
-            (stock["patch-kit"] ?? 0) + REPAIR_RECIPES["patch-kit"].output <=
-              patchCapacity(state)) &&
-          Object.entries(REPAIR_RECIPES[id].inputs).every(
-            ([key, n]) => stock[key] >= n,
-          ),
+    const canBuild = (id: keyof typeof REPAIR_RECIPES, pace: RepairPace) => {
+      const { inputs, output } = repairRecipe(id, pace);
+      return (
+        (id === "repair-drone"
+          ? bay.drones.length + output <= bay.slots
+          : (stock["patch-kit"] ?? 0) + output <= patchCapacity(state)) &&
+        Object.entries(inputs).every(([key, n]) => stock[key] >= n)
       );
+    };
+    // Without room or parts for the chosen pace a batch runs as usual.
+    let pace = row.enabled && !bench.job ? paceOf(ctx.db, state) : "";
+    let build: keyof typeof REPAIR_RECIPES | undefined;
+    if (row.enabled && !bench.job)
+      for (const id of ["repair-drone", "patch-kit"] as const) {
+        if (pace && canBuild(id, pace)) build = id;
+        else if (canBuild(id, "")) {
+          build = id;
+          pace = "";
+        }
+        if (build) break;
+      }
     const crafting = row.enabled && (bench.job || build);
     const airborne = bay.drones.some((drone) => drone.phase !== "docked");
     const canDispatch =
@@ -1048,8 +1064,8 @@ export function prepareRepairBays(
         if (build) {
           state.maker =
             state.loads &&
-            takeLoads(state.loads, stock, REPAIR_RECIPES[build].inputs);
-          queueRepairBatch(bench, stock, build);
+            takeLoads(state.loads, stock, repairRecipe(build, pace).inputs);
+          queueRepairBatch(bench, stock, build, pace);
           bench.job!.remainingMs = Math.round(
             bench.job!.remainingMs * effectsOf(ctx.db, state.maker).craftTime,
           );
@@ -1076,7 +1092,8 @@ export function prepareRepairBays(
             noteSeen(state, maker, seen);
           }
         }
-        if (stock["repair-drone"] > 0) loadDrone(bay, stock);
+        while (stock["repair-drone"] > 0 && bay.drones.length < bay.slots)
+          loadDrone(bay, stock);
       }
       const stockAfter = canonicalStockJson(stock);
       const stateJson = JSON.stringify(state);

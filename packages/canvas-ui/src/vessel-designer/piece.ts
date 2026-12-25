@@ -1,6 +1,6 @@
 import { buttonWidth, drawButton, drawIconButton } from "../kit/display/button";
 import { drawPlate } from "../kit/display/hud";
-import type { KitIcon } from "../kit/display/icon";
+import { drawIcon, type KitIcon } from "../kit/display/icon";
 import { drawText, nameText, textWidth } from "../kit/display/text";
 import type { Rect } from "../layout";
 import { palette, type CanvasUI } from "../toolkit";
@@ -8,6 +8,8 @@ import { palette, type CanvasUI } from "../toolkit";
 export interface DesignerPieceProps {
   readonly name: string;
   readonly detail: string;
+  /** One more line: what it connects to, or advice that stops nobody. */
+  readonly note?: { readonly text: string; readonly advice?: boolean };
   /** In the hand: it follows the pointer until it is placed. */
   readonly held?: boolean;
   readonly actions: readonly {
@@ -28,7 +30,7 @@ export function drawDesignerPiece(
   area: Rect,
   p: DesignerPieceProps,
 ) {
-  const h = 62,
+  const h = p.note ? 82 : 62,
     icons = area.w < 720,
     widths = p.actions.map((a) =>
       icons
@@ -43,7 +45,11 @@ export function drawDesignerPiece(
     name = nameText(p.name),
     w = Math.min(
       area.w,
-      Math.max(textWidth(ui, name, 17), textWidth(ui, p.detail, 13)) +
+      Math.max(
+        textWidth(ui, name, 17),
+        textWidth(ui, p.detail, 13),
+        p.note ? textWidth(ui, p.note.text, 13) + 20 : 0,
+      ) +
         tools +
         44,
     ),
@@ -68,9 +74,22 @@ export function drawDesignerPiece(
     color: palette.muted,
     width: text,
   });
+  if (p.note) {
+    const { text: words, advice } = p.note,
+      color = advice ? palette.gold : palette.muted;
+    drawIcon(
+      ui,
+      { x: r.x + 16, y: r.y + 57, w: 13, h: 13 },
+      advice ? "warning" : "bolt",
+      { color },
+    );
+    drawText(ui, words, r.x + 36, r.y + 56, {
+      ...{ size: 13, color, width: text - 20 },
+    });
+  }
   let x = r.x + w - 12 - tools + 8;
   p.actions.forEach((a, i) => {
-    const at = { x, y: r.y + 12, w: widths[i]!, h: 38 },
+    const at = { x, y: r.y + (h - 38) / 2, w: widths[i]!, h: 38 },
       id = "designer-piece-" + a.id;
     if (icons)
       drawIconButton(ui, id, a.icon, a.blocked ?? a.label, at, a.run, {

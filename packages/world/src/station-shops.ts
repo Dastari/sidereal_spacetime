@@ -15,7 +15,6 @@ import {
 import type world from "./index";
 import type { inventoryContainer, inventoryItem } from "./inventory-tables";
 import {
-  CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
   type InventoryDefinition,
 } from "@sidereal/content/inventory";
@@ -54,7 +53,7 @@ import {
 import { CREDITS } from "@sidereal/content/currencies";
 import { activeCharacterFor } from "./active-character";
 import { factionDeals } from "./faction-relations";
-import { bindBought } from "./item-binding";
+import { bindBought, bindPickedUp } from "./item-binding";
 import { changeMoney, moneyOf } from "./wallet";
 import type { RollSource } from "@sidereal/content/item-rolls";
 import { isTestCopy } from "./armoury";
@@ -83,6 +82,7 @@ import { reachNow } from "./seat-reach";
 import { stationPower } from "./station-power";
 import { shopPlace, type ShopPlace } from "./station-shop-place";
 import { questEvent } from "./rules/quests";
+import { paySale } from "./progression";
 
 export type Context = ReducerCtx<InferSchema<typeof world>>;
 export type ReadContext = Pick<
@@ -165,7 +165,10 @@ export function deliver(
     definitionId,
     quality,
     level,
-  }: Pick<ShopOffer, "definitionId" | "quality" | "level">,
+  }: Pick<ShopOffer, "definitionId" | "level"> & {
+    /** Drawn when it is left out. */
+    quality?: ShopOffer["quality"];
+  },
   quantity: number,
   sale: string,
   bound = false,
@@ -173,6 +176,10 @@ export function deliver(
     itemSource?: string;
     rollSource?: RollSource;
     reason?: string;
+    /** This is the source of a Unique, and the character has not had it yet. */
+    unique?: boolean;
+    /** Who made it: their name stays on the item. */
+    makerId?: string;
   },
 ) {
   const itemSource = provenance?.itemSource ?? SHOP_ITEM_SOURCE;
@@ -260,7 +267,7 @@ export function deliver(
         a.defs.grid,
         LIQUID_DENSITY_KG_PER_LITRE,
         a.pockets!.id,
-        CHARACTER_CARRY_LIMIT_KG,
+        a.carryLimitKg,
         id,
         containerId,
       );
@@ -282,7 +289,7 @@ export function deliver(
       a.defs.grid,
       LIQUID_DENSITY_KG_PER_LITRE,
       a.pockets!.id,
-      CHARACTER_CARRY_LIMIT_KG,
+      a.carryLimitKg,
     );
   } catch {
     // Every new item has its place, so only a stack that grew can be too much.
@@ -308,8 +315,11 @@ export function deliver(
       event: `${sale}:${n}`,
       characterId: a.actor.id,
       quality,
+      unique: provenance?.unique,
+      makerId: provenance?.makerId,
     });
-    if (bound) bindBought(ctx, a.actor.id, row.id);
+    if (provenance?.unique) bindPickedUp(ctx, a.actor.id, row.id);
+    else if (bound) bindBought(ctx, a.actor.id, row.id);
     recordLifecycleEvent(ctx, itemRef(row), "object.created", cause, {
       reason,
       quantity: row.quantity ?? 1,
@@ -368,7 +378,7 @@ function noRoomReason(
     items
       .filter((i) => i.equipmentSlot)
       .reduce((sum, i) => sum + mass.itemMass(i.id), 0);
-  return carried + d.massKg > CHARACTER_CARRY_LIMIT_KG
+  return carried + d.massKg > a.carryLimitKg
     ? "Too heavy to carry"
     : "No room in your bag";
 }
@@ -494,7 +504,7 @@ export function resaleOf(
     data: Pick<Access["data"], "containers" | "items">;
   },
   item: Item,
-): { worth: bigint } | { refusal: string } {
+): { worth: bigint; source: string | undefined } | { refusal: string } {
   if (isTestCopy(ctx, item.id))
     return { refusal: "Free test items cannot be sold" };
   if (ctx.db.itemBinding?.itemId.find(item.id))
@@ -523,7 +533,9 @@ export function resaleOf(
       rollOf(ctx.db, item),
       source === CRAFTED_ITEM_SOURCE ? materialWorth(d) : undefined,
     );
-  return worth === undefined ? { refusal: "Shops do not buy this" } : { worth };
+  return worth === undefined
+    ? { refusal: "Shops do not buy this" }
+    : { worth, source };
 }
 export function sellShopItem(
   ctx: Context,
@@ -569,6 +581,8 @@ export function sellShopItem(
       fail(SHOP_REFUSAL_TEXT["price-changed"]);
     if (shopPurse(ctx, place.stationId, now) < credits)
       fail(SHOP_REFUSAL_TEXT["no-purse"]);
+    if (resale.source !== SHOP_ITEM_SOURCE)
+      paySale(ctx, a.actor.id, d.name, credits);
     for (const own of a.data.containers.filter(
       (c) => c.parentItemId === item.id,
     ))

@@ -1,8 +1,14 @@
 import { REPAIR_STOCK_MAX_STACK } from "@sidereal/content/inventory";
 import { REPAIR_RECIPES } from "@sidereal/content/industry-core";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import {
+  isRepairPace,
+  repairRecipe,
+  type RepairPace,
+} from "@sidereal/sim/manufacturing";
 import { uiTheme } from "@sidereal/ui/theme";
 import type { InventoryState } from "./inventory";
+import { drawSegmented } from "./kit/choices/toggles";
 import { drawButton } from "./kit/display/button";
 import { drawSurface } from "./kit/display/card";
 import { drawIcon } from "./kit/display/icon";
@@ -31,7 +37,15 @@ export type RepairStock = {
   /** Drones the bay has, with what each one is doing. */
   dronesJson?: string;
   componentId?: string;
+  /** How it works its batches (#471): "", "rush" or "thrift". */
+  pace?: string;
 };
+/** Rush Job: what the player has learned, and the command. */
+export interface RepairPaceChoice {
+  owned: readonly string[] | undefined;
+  set?: (bay: RepairStock, pace: RepairPace) => void;
+}
+const paceOf = ({ pace = "" }: RepairStock) => (isRepairPace(pace) ? pace : "");
 export type RepairTransfer = {
   deviceId: string;
   expectedRevision: bigint;
@@ -103,6 +117,11 @@ const PRODUCTS = {
   "repair-drone": { heading: "Repair drones" },
 } as const;
 type Made = keyof typeof PRODUCTS;
+const PACE_TEXT: Readonly<Record<RepairPace, string>> = {
+  "": "Batches take their normal time and materials.",
+  rush: "Half the time, for one more of each material.",
+  thrift: "Twice the time, for one more product.",
+};
 const PHASES: Readonly<Record<string, string>> = {
   docked: "Docked",
   launch: "Leaving",
@@ -148,7 +167,8 @@ function wantedOf(bay: RepairStock, stock: Record<string, number>) {
   return (Object.keys(PRODUCTS) as Made[]).filter((made) => {
     const coming = bay.manufacturing === made ? 1 : 0;
     return made === "patch-kit"
-      ? (stock[made] ?? 0) + REPAIR_RECIPES[made].output * (1 + coming) <=
+      ? (stock[made] ?? 0) +
+          repairRecipe(made, paceOf(bay)).output * (1 + coming) <=
           bay.patchCapacity
       : slots === undefined || dronesOf(bay).length + coming < slots;
   });
@@ -164,8 +184,12 @@ function bayStrip(
     bay.manufacturing === "patch-kit" || bay.manufacturing === "repair-drone"
       ? bay.manufacturing
       : undefined;
+  // A batch begun at another pace may have more time left than this one takes.
   const done = job
-    ? 1 - bay.remainingMs / (REPAIR_RECIPES[job].seconds * 1000)
+    ? Math.max(
+        0,
+        1 - bay.remainingMs / (repairRecipe(job, paceOf(bay)).seconds * 1000),
+      )
     : 0;
   if (waiting)
     return {
@@ -186,9 +210,7 @@ function bayStrip(
     };
   if (job) {
     const text =
-      job === "patch-kit"
-        ? `Making ${REPAIR_RECIPES[job].output} patch kits`
-        : "Making a repair drone";
+      job === "patch-kit" ? "Making patch kits" : "Making a repair drone";
     const value = `${Math.ceil(bay.remainingMs / 1000)} s`;
     return stalled(ui, bay)
       ? {
@@ -217,7 +239,7 @@ function bayStrip(
       text: "It has every patch kit and drone it can hold.",
     };
   const short = (made: Made) =>
-    Object.entries(REPAIR_RECIPES[made].inputs).filter(
+    Object.entries(repairRecipe(made, paceOf(bay)).inputs).filter(
       ([part, n]) => (stock[part] ?? 0) < n,
     );
   const ready = wanted.find((made) => !short(made).length);
@@ -252,6 +274,7 @@ export function drawRepairStock(
   /** Missing while an earlier command waits for the server. */
   transfer: ((input: RepairTransfer) => void) | undefined,
   paint: (definitionId: string, box: Rect) => void,
+  choice?: RepairPaceChoice,
 ) {
   const { x, w } = r;
   const prefix = stockWindow(bay.deviceId);
@@ -261,6 +284,38 @@ export function drawRepairStock(
     r.y +
     drawStateStrip(ui, prefix, r, bayStrip(ui, bay, stock, !transfer), 66) +
     18;
+  const setPace = choice?.set;
+  if (setPace && choice.owned?.includes("rush-job")) {
+    y += drawPanelTitle(ui, { x, y, w, h: 0 }, "Pace", "Rush Job");
+    const mastered = choice.owned.includes("rush-job+");
+    drawSegmented<RepairPace>(
+      ui,
+      prefix + "-pace",
+      { x, y, w, h: touch ? 44 : 36 },
+      {
+        label: "Pace",
+        options: [
+          { value: "rush", label: "Rush" },
+          { value: "", label: "Normal" },
+          {
+            value: "thrift",
+            label: "Slow",
+            disabled: !mastered,
+          },
+        ],
+        value: paceOf(bay),
+        change: (pace) => setPace(bay, pace),
+        disabled: !transfer,
+      },
+    );
+    y += (touch ? 44 : 36) + 6;
+    drawText(ui, PACE_TEXT[paceOf(bay)], x, y, {
+      size: 14,
+      width: w,
+      color: palette.muted,
+    });
+    y += 34;
+  }
   const drones = dronesOf(bay);
   const slots = droneSlots(bay);
   if (bay.dronesJson !== undefined) {
@@ -416,7 +471,7 @@ export function drawRepairStock(
     y += h + 4;
   }
   for (const made of Object.keys(PRODUCTS) as Made[]) {
-    const recipe = REPAIR_RECIPES[made];
+    const recipe = repairRecipe(made, paceOf(bay));
     y += drawPanelTitle(
       ui,
       { x, y, w, h: 0 },

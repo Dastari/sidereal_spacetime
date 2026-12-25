@@ -42,6 +42,7 @@ import {
   touchFieldRock,
   type AsteroidRockStateRow,
 } from "./asteroid-fields";
+import { payMined } from "./progression";
 import { canCharacterAccessShipCargo } from "./cargo-containers";
 import { isDead, isShipDestroyed } from "./combat-damage";
 import { hullBetween } from "./eva";
@@ -60,6 +61,7 @@ import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 import { loadRig, pilot } from "./ship-mount-activation";
 import { mountDisabled } from "./ship-shields";
+import { rememberedContacts, vicinityOf } from "./ship-place";
 import { rockInStation } from "./station-rocks";
 import { isShipLockedInTransit } from "./transit-gate";
 
@@ -444,6 +446,14 @@ export function stepShipMiningBeams(ctx: Context): number {
       ttlMicros: MINING_LIMITS.pieceTtlMicros,
     });
 
+    if (target.remainingUnits === cutUnits)
+      payMined(
+        ctx,
+        live.characterId,
+        def.name,
+        (target.cutUnits + cutUnits) * (def.massKg ?? 1),
+      );
+
     // Reveal an unclaimed rock find once when mining breaks into the rock.
     if (rock.find && !updatedState.findClaimed) {
       spawnRockFindOnce(
@@ -494,6 +504,8 @@ export function stepShipMiningBeams(ctx: Context): number {
   return processed;
 }
 
+/** Farther from its middle than this no ship reaches. Its true size stands in the long ship document. */
+const LARGEST_SHIP_M = 1000;
 /**
  * World step for flying up to floating `ore_chunk` pieces (contact collection, no window).
  * Shares `collectPile` with tractor beams and salvage drones; writes a clear throttled
@@ -515,8 +527,37 @@ export function stepMiningContactCollect(ctx: Context): number {
   let picked = 0;
   const shipsBySystem = new Map<
     string,
-    { shipId: string; x: number; y: number; radius: number; actorId: string }[]
+    { shipId: string; x: number; y: number; actorId: string }[]
   >();
+  // Who sits at the helm where. Most ships have nobody there, so nothing more is asked about them (#616).
+  let helms: Map<string, string> | undefined;
+  const radii = new Map<string, number>();
+  const radiusOf = (shipId: string) => {
+    let radius = radii.get(shipId);
+    if (radius === undefined)
+      radii.set(
+        shipId,
+        (radius =
+          shipPrefabBinding(ctx.db, shipId)?.eva?.radiusM ??
+          MINING_LIMITS.defaultShipRadiusM),
+      );
+    return radius;
+  };
+  /** May this ship take cargo in? Asked only for a piece within its reach. */
+  const taking = new Map<string, boolean>();
+  const takes = (shipId: string, actorId: string) => {
+    let yes = taking.get(shipId);
+    if (yes === undefined) {
+      const actor = ctx.db.character.id.find(actorId);
+      yes =
+        !!actor &&
+        !isShipDestroyed(ctx, shipId) &&
+        !isShipLockedInTransit(ctx.db, shipId) &&
+        canCharacterAccessShipCargo(ctx, shipId, actor, now);
+      taking.set(shipId, yes);
+    }
+    return yes;
+  };
 
   for (const pile of [...ctx.db.salvageContainer.iter()]) {
     if (picked >= MINING_LIMITS.maxContactPickupsPerStep) break;
@@ -538,29 +579,22 @@ export function stepMiningContactCollect(ctx: Context): number {
     let ships = shipsBySystem.get(pile.systemId);
     if (!ships) {
       ships = [];
+      helms ??= new Map(
+        [...(ctx.db.station?.iter() ?? [])].flatMap((seat) =>
+          seat.operational && seat.occupantId
+            ? [[seat.shipId, seat.occupantId]]
+            : [],
+        ),
+      );
       for (const motion of shipMotionsIn(ctx.db, pile.systemId)) {
-        if (
-          isShipDestroyed(ctx, motion.shipId) ||
-          isShipLockedInTransit(ctx.db, motion.shipId)
-        ) {
+        const occupant = helms.get(motion.shipId),
+          actor = occupant && ctx.db.character?.id.find(occupant);
+        if (!actor || !actor.connected || actor.shipId !== motion.shipId)
           continue;
-        }
-        const seat = ctx.db.station?.shipId.find(motion.shipId);
-        const actor =
-          seat?.operational && seat.occupantId
-            ? ctx.db.character?.id.find(seat.occupantId)
-            : undefined;
-        if (!actor?.connected || actor.shipId !== motion.shipId) continue;
-        if (!canCharacterAccessShipCargo(ctx, motion.shipId, actor, now))
-          continue;
-        const binding = shipPrefabBinding(ctx.db, motion.shipId);
-        const radius =
-          binding?.eva?.radiusM ?? MINING_LIMITS.defaultShipRadiusM;
         ships.push({
           shipId: motion.shipId,
           x: motion.x,
           y: motion.y,
-          radius,
           actorId: actor.id,
         });
       }
@@ -571,8 +605,13 @@ export function stepMiningContactCollect(ctx: Context): number {
     let nearest: { shipId: string; actorId: string; dist: number } | undefined;
     for (const s of ships) {
       const dist = Math.hypot(pile.x - s.x, pile.y - s.y);
-      const reach = s.radius + MINING_LIMITS.piecePickupMarginM;
-      if (dist <= reach && (!nearest || dist < nearest.dist)) {
+      if (dist > LARGEST_SHIP_M) continue;
+      const reach = radiusOf(s.shipId) + MINING_LIMITS.piecePickupMarginM;
+      if (
+        dist <= reach &&
+        (!nearest || dist < nearest.dist) &&
+        takes(s.shipId, s.actorId)
+      ) {
         nearest = { shipId: s.shipId, actorId: s.actorId, dist };
       }
     }
@@ -617,15 +656,25 @@ export function visibleMiningBeams(ctx: ReadContext) {
   const observer = spaceObserver(ctx);
   if (!observer || !ctx.db.shipMiningBeam) return [];
   const systemId = observer.admitted.systemId;
-  const center = observer.center;
+  const beams = [...ctx.db.shipMiningBeam.by_system.filter(systemId)];
+  if (!beams.length) return [];
+  const center = vicinityOf(ctx.db, observer.center),
+    ships = rememberedContacts(
+      ctx.db,
+      observer.center.shipId,
+      systemId,
+    )?.ships();
+  const shipInRange = (shipId: string) => {
+    if (shipId === observer.center.shipId) return true;
+    if (ships) return ships.includes(shipId);
+    const pose = shipMotionOf(ctx.db, shipId);
+    return !!pose && withinSpaceDiscovery(center, pose);
+  };
   const out = [];
-  for (const beam of ctx.db.shipMiningBeam.by_system.filter(systemId)) {
+  for (const beam of beams) {
     if (
       withinSpaceDiscovery(center, { x: beam.rockX, y: beam.rockY }) ||
-      (() => {
-        const pose = shipMotionOf(ctx.db, beam.shipId);
-        return !!pose && withinSpaceDiscovery(center, pose);
-      })()
+      shipInRange(beam.shipId)
     ) {
       out.push({
         mountKey: beam.mountKey,
@@ -652,7 +701,7 @@ export function nearbyFieldRockVeins(ctx: ReadContext) {
   return nearbyProceduralFieldRockVeins(
     ctx.db,
     systemId,
-    observer.center,
+    vicinityOf(ctx.db, observer.center),
     rockInStation(ctx.db, ctx.sender, systemId),
   );
 }

@@ -23,7 +23,7 @@ export interface ShipComponentLike {
   family: string;
   kind: string;
   variant: string;
-  sizeClass: MountSizeId | "XXL";
+  sizeClass: MountSizeId;
   mount: {
     sockets: readonly string[];
     cells: readonly [number, number];
@@ -32,8 +32,8 @@ export interface ShipComponentLike {
   };
   massKg: number;
   crew: { station: string | null; berths: number };
-  power: { activeKw: number; generationKw: number };
-  heat: { activeKw: number; rejectionKw: number };
+  power: { idleKw?: number; activeKw: number; generationKw: number };
+  heat: { idleKw?: number; activeKw: number; rejectionKw: number };
   propulsion: {
     role: string;
     thrustKn: number;
@@ -54,6 +54,9 @@ export interface ShipComponentCatalogLike {
 }
 
 const TEXELS_PER_M = 16;
+/** Sixteen metres of open roof: no frame on a ship holds it. */
+const openRoof = (c: ShipComponentLike) =>
+  c.sizeClass === "XXL" && c.mount.sockets.includes("top");
 
 /** Runtime URL for a component GLB (published from the component art revision). */
 export type ComponentVisualResolver = (
@@ -64,7 +67,7 @@ export function prefabSpecFromComponent(
   c: ShipComponentLike,
   visual?: ComponentVisualResolver,
 ): PrefabComponentSpec {
-  if (c.sizeClass === "XXL") throw Error(`${c.id} has no frame on a ship yet`);
+  if (openRoof(c)) throw Error(`${c.id} has no frame on a ship`);
   const [lo, hi] = c.mount.envelopeM;
   const attach: PrefabComponentSpec["attach"] = [];
   for (const s of c.mount.sockets)
@@ -77,9 +80,12 @@ export function prefabSpecFromComponent(
     )
       attach.push(s);
   const heightM = hi[2] - lo[2];
+  // A jump drive charges for a few seconds, with a rule of its own (`jumpDriveBuildProblems`).
+  // What a ship has to feed all the time is its rest.
+  const jumps = c.propulsion?.role === "jump";
   return {
     id: c.id,
-    label: /\b(SM|MD|LG|XL)\b/.test(c.name)
+    label: /\b(SM|MD|LG|XL|XXL)\b/.test(c.name)
       ? c.name
       : `${c.name} ${c.sizeClass}`,
     category:
@@ -87,7 +93,9 @@ export function prefabSpecFromComponent(
         ? `console.${c.variant}`
         : c.kind === "cargo-door"
           ? "cargo-door"
-          : c.family,
+          : jumps
+            ? "jump-drive"
+            : c.family,
     sizeClass: c.sizeClass,
     attach,
     cells: [c.mount.cells[0], c.mount.cells[1]],
@@ -112,8 +120,8 @@ export function prefabSpecFromComponent(
         ? c.propulsion.thrustKn * 1000
         : undefined,
     powerGenerationW: c.power.generationKw * 1000,
-    powerDrawW: c.power.activeKw * 1000,
-    heatW: c.heat.activeKw * 1000,
+    powerDrawW: ((jumps && c.power.idleKw) || c.power.activeKw) * 1000,
+    heatW: ((jumps && c.heat.idleKw) || c.heat.activeKw) * 1000,
     heatRejectionW: c.heat.rejectionKw * 1000,
     // Only control components (consoles) provide stations; crew.station on other parts names
     // the operator role, not a seat.
@@ -129,16 +137,14 @@ export function prefabSpecFromComponent(
 }
 
 /** Future-flagged components stay out of the prefab palette unless explicitly allowed. So do
- * XXL parts: the shipyard has no place for them yet. */
+ * the XXL parts for the open roof of a station. */
 export function prefabCatalogFromShipComponents(
   catalog: ShipComponentCatalogLike,
   options: { visual?: ComponentVisualResolver; includeFuture?: boolean } = {},
 ): PrefabComponentCatalog {
   const specs = catalog.components
     .filter(
-      (c) =>
-        c.sizeClass !== "XXL" &&
-        (options.includeFuture || c.status !== "future"),
+      (c) => !openRoof(c) && (options.includeFuture || c.status !== "future"),
     )
     .map((c) => prefabSpecFromComponent(c, options.visual));
   return componentCatalogFrom(`${catalog.id}@${catalog.revision}`, specs);

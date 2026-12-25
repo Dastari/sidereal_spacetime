@@ -55,6 +55,7 @@ import {
   visibilityLeakSmoke,
   watchRemoteExhaust,
 } from "./visibility-leak-smoke";
+import { visitorRoomsSmoke } from "./visitor-rooms-smoke";
 import {
   parseSmokeGroups,
   SMOKE_GROUP_NAMES,
@@ -1013,6 +1014,17 @@ if (restore) {
             await constructionDenialSmoke(a, b);
         });
 
+        await runner.step("ships", "visitor-rooms", async () => {
+          summary.visitor_rooms = await visitorRoomsSmoke({
+            host,
+            database,
+            client,
+            wait,
+            sql: ownerSql(host, database),
+            write: sqlQuery,
+          });
+        });
+
         restartEvidence.token = first.token;
         restartEvidence.shipId = ship.id;
         restartEvidence.bodyId = celestialId;
@@ -1023,6 +1035,7 @@ if (restore) {
           "ship-rename-and-movement",
           "system-map-denial",
           "construction-denial",
+          "visitor-rooms",
         ]) {
           runner.skip("ships", dep, "starter-prefab-and-views failed");
         }
@@ -1261,11 +1274,11 @@ if (restore) {
     });
   }
 
+  // A ship left at a berth, by a step that failed or by the freighter, would keep the next step
+  // from moving the station.
+  const freeBerths = () =>
+    operatorSql(host, database, "DELETE FROM station_berth_claim");
   async function runStationGroup() {
-    // A ship left at a berth, by a step that failed or by the freighter, would keep the next step
-    // from moving the station.
-    const freeBerths = () =>
-      operatorSql(host, database, "DELETE FROM station_berth_claim");
     await runner.step("station", "station-visit", async () => {
       summary.plan_station_visit = await stationSmoke(client, wait, operator);
     });
@@ -1286,8 +1299,12 @@ if (restore) {
         operator,
       );
     });
+  }
 
-    await runner.step("station", "station-airlock", async () => {
+  // The other half of the station work, in a database of its own: together they took eight of the
+  // eleven minutes, and no other group takes more than two.
+  async function runYardGroup() {
+    await runner.step("yard", "station-airlock", async () => {
       freeBerths();
       summary.plan_station_airlock = await stationAirlockSmoke(
         client,
@@ -1296,7 +1313,7 @@ if (restore) {
       );
     });
 
-    await runner.step("station", "station-cargo", async () => {
+    await runner.step("yard", "station-cargo", async () => {
       freeBerths();
       summary.plan_station_cargo = await stationCargoSmoke(
         client,
@@ -1305,7 +1322,7 @@ if (restore) {
       );
     });
 
-    await runner.step("station", "factory-line", async () => {
+    await runner.step("yard", "factory-line", async () => {
       freeBerths();
       summary.factory_line = await factorySmoke(
         client,
@@ -1321,6 +1338,7 @@ if (restore) {
     inventory: runInventoryGroup,
     combat: runCombatGroup,
     station: runStationGroup,
+    yard: runYardGroup,
   };
 
   for (const group of groups) {

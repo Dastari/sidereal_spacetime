@@ -5,6 +5,7 @@ import {
   newSystemMap,
   type AsteroidField,
 } from "@sidereal/content/system-map";
+import { EXPERIENCE } from "@sidereal/content/progression";
 import { uniqueModel } from "@sidereal/content/roll-models";
 import { fieldRocksInCell } from "@sidereal/sim/asteroid-fields";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
@@ -119,6 +120,14 @@ describe("asteroid mining loop (#1180, #1045)", () => {
       const alice = worldCtx.connectDevPlayer("alice-miner");
       const { shipId } = worldCtx.enterPlayer(alice, "Alice");
       worldCtx.stepWorldTicks(2);
+      // Without the crate it comes with: the hold of this test is a small one.
+      for (const { id } of [
+        ...harness.db.shipCargoContainer.by_ship.filter(shipId),
+      ]) {
+        harness.db.shipCargoContainer.id.delete(id);
+        harness.db.inventoryContainerScope.containerId.delete(id);
+        harness.db.inventoryContainer.id.delete(id);
+      }
 
       // Seat Alice at the helm of Rinsey (2x mining-laser.md + 1x tractor-projector.md).
       const st = harness.db.station.shipId.find(shipId)!;
@@ -153,6 +162,7 @@ describe("asteroid mining loop (#1180, #1045)", () => {
           cellX: BigInt(cell.cellX),
           cellY: BigInt(cell.cellY),
         });
+        harness.db.shipVicinity.shipId.delete(shipId);
       };
 
       // Idle check: zero beams & zero ore chunks -> 0 work, 0 rows.
@@ -238,6 +248,31 @@ describe("asteroid mining loop (#1180, #1045)", () => {
       expect(shownVein.hasFind).toBe(true);
       expect(shownVein.findClaimed).toBe(false);
 
+      // Rocks stand still: while the ship flies on, their views do not read where it is (#616).
+      const { systemId, x, y } = pose();
+      harness.db.shipVicinity.insert({ shipId, systemId, x, y });
+      const inFlight = () => {
+        const ctx = harness.viewContext(alice.auth);
+        return {
+          ...ctx,
+          db: Object.create(ctx.db, {
+            shipWorldMotion: {
+              value: {
+                shipId: {
+                  find() {
+                    throw Error("reads the exact position");
+                  },
+                },
+              },
+            },
+          }) as typeof ctx.db,
+        };
+      };
+      expect(worldModule.nearbyFieldRockVeins(inFlight())).toEqual(veinsView);
+      expect(worldModule.nearbyFieldAsteroids(inFlight())).toEqual(
+        worldModule.nearbyFieldAsteroids(harness.viewContext(alice.auth)),
+      );
+
       // 2. Start mining -> visible beam appears -> advancing clock cuts a floating ore_chunk piece!
       harness.withReducerTx(alice.auth, (ctx) => {
         worldModule.startMiningRock(ctx, {
@@ -248,6 +283,8 @@ describe("asteroid mining loop (#1180, #1045)", () => {
       expect(
         worldModule.visibleMiningBeams(harness.viewContext(alice.auth)),
       ).toHaveLength(1);
+
+      expect(worldModule.visibleMiningBeams(inFlight())).toHaveLength(1);
 
       // Step forward past one cut duration (10 seconds) with fresh ship power.
       worldCtx.advanceMicros(10_000_000n);
@@ -356,6 +393,11 @@ describe("asteroid mining loop (#1180, #1045)", () => {
           stepShipMiningBeams(ctx);
         });
       }
+      // Whoever steered is paid for the whole vein, once, and it counts towards a hull plan (#987).
+      const [plan] = [...harness.db.characterHullPlan.iter()];
+      expect(JSON.parse(plan!.waysJson).mining).toBe(
+        Math.floor(shownVein.remainingUnits / EXPERIENCE.minedKg),
+      );
       // Rock is now depleted: beams stopped, hidden from view & physics, cannot mine again.
       expect([...harness.db.shipMiningBeam.iter()]).toHaveLength(0);
       expect(

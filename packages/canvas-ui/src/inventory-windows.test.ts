@@ -2439,6 +2439,35 @@ test("a filter that matches nothing says so and clears in one press", () => {
   expect(hit("item-inventory-gun").disabled).toBe(false);
 });
 
+test("Strip It is in the menu of gear once learned, one material or a choice, and asks first", () => {
+  const { state, board, draw, actions, hit, ui } = fixture();
+  state.items[1] = {
+    ...state.items[1],
+    id: "vest",
+    definitionId: "crew-security-shoulders",
+  };
+  const run = vi.fn();
+  board.open("inventory");
+  const offers = () => {
+    draw();
+    const { rect, context } = hit("item-inventory-vest");
+    context!({ x: rect.x + 4, y: rect.y + 4, button: 2, shiftKey: false });
+    draw();
+    return ui.hits.filter((h) => h.label?.startsWith("Take apart"));
+  };
+  expect(offers()).toEqual([]);
+  Object.assign(actions, { takeApart: { choose: false, run } });
+  expect(offers()).toHaveLength(1);
+  Object.assign(actions, { takeApart: { choose: true, run } });
+  const both = offers();
+  expect(both).toHaveLength(2);
+  const asked = vi.spyOn(ui, "openDialog");
+  both[1]!.action!();
+  expect(run).not.toHaveBeenCalled();
+  asked.mock.lastCall![0].onAccept!();
+  expect(run).toHaveBeenCalledExactlyOnceWith("vest", "pressure-seal");
+});
+
 test("a silencer goes on a gun by dropping it there, and comes off through the menu of the gun", () => {
   const { state, board, draw, actions, hit, ui } = fixture();
   const loose = (id: string, definitionId: string, x: number, y = 0) => ({

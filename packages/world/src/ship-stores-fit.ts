@@ -434,6 +434,48 @@ function commitPiece(
   );
 }
 
+/** The crates a new ship may start with, biggest first. */
+const FIRST_CRATES: readonly Piece[] = [
+  { sizeClass: "cargo-crate-large", label: "Large crate" },
+  { sizeClass: "cargo-crate-medium", label: "Medium crate" },
+  { sizeClass: "cargo-crate-small", label: "Small crate" },
+];
+/**
+ * One empty crate in the cargo bay of a ship that was just issued, the biggest that stands there
+ * without being in the way: without a crate a ship cannot take ore or scrap aboard. The crew can
+ * move it or take it away like any other. Returns its id.
+ */
+export function issueCargoCrate(ctx: Context, shipId: string): string {
+  const instance = ctx.db.constructionInstance.id.find(shipId),
+    binding = instance && shipPrefabBinding(ctx.db, shipId),
+    deck = [...ctx.db.constructionDeck.by_instance.filter(shipId)].find(
+      (d) => d.sourceDeckId === PREFAB_DECK_ID,
+    );
+  if (!instance || !binding || !deck) fail("Prefab ship required");
+  for (const piece of FIRST_CRATES)
+    for (const { rect } of prefabCargoGrids(binding.doc, 0))
+      for (const quarterTurns of [0, 1]) {
+        const { width, height } = cargoFootprintForRotation(
+          cargoContainerSpec(piece.sizeClass)!,
+          quarterTurns,
+        )!;
+        const stack: Stack = {
+          ...{ key: "first-crate", pieces: [piece], quarterTurns },
+          candidates: [],
+          within: [rect[0]!, rect[1]!, rect[2]!, rect[3]!],
+        };
+        for (const y of steps(rect[1]!, rect[3]! - height))
+          for (const x of steps(rect[0]!, rect[2]! - width)) {
+            const rows = tryStack(ctx, instance, deck.id, stack, [x, y]);
+            if (typeof rows === "string") continue;
+            commitPiece(ctx, instance, rows[0]!, itemDefinitions(ctx));
+            markShipFlightDirty(ctx, shipId);
+            return rows[0]!.id;
+          }
+      }
+  return fail("No free place for a crate");
+}
+
 /** A fresh operator operation may expand dry grids in place. Never shrink
  * occupied or special storage. The same operation ID remains a no-op. */
 function reconcileDryStorage(

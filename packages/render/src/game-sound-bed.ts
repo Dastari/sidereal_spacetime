@@ -23,13 +23,14 @@ const systemFlights = new Map(
 const byId = new Map(catalogue.map((row) => [row.id, row]));
 export function listMusic() {
   return catalogue.map(
-    ({ id, title, tag, seconds, bytes, format, tracker }) => ({
+    ({ id, title, tag, seconds, bytes, format, tracker, phrases }) => ({
       id,
       title,
       tag,
       seconds,
-      bytes: bytes + (tracker?.enabled ? tracker.bytes : 0),
-      format: tracker?.enabled ? "tracker" : format,
+      bytes:
+        bytes + (phrases?.bytes ?? 0) + (tracker?.enabled ? tracker.bytes : 0),
+      format: phrases || tracker?.enabled ? "tracker" : format,
     }),
   );
 }
@@ -42,7 +43,7 @@ type Transport = Pick<
   | "load"
   | "play"
   | "duck"
-  | "addLayer"
+  | "layerInput"
   | "setState"
   | "nextBoundary"
   | "tap"
@@ -55,7 +56,9 @@ type Active = {
   adaptive: boolean;
   travelFrom?: number;
   endsAt?: number;
-  loop?: NonNullable<SongSource["sections"]>[number];
+  start: number;
+  fight?: Transport;
+  releaseAt?: number;
   layer?: "loading" | "ready";
 };
 
@@ -82,16 +85,15 @@ async function musicBytes(file: string, cancel?: AbortSignal) {
   }
   return data;
 }
-async function readScore(id: string, layers = false): Promise<SongSource> {
+async function readScore(id: string): Promise<SongSource> {
   const row = byId.get(id);
-  const file = layers ? row?.layers : row?.score;
+  const file = row?.score;
   if (!file || !/^[a-f0-9]{64}\.song\.json$/.test(file))
     throw Error("Unknown music");
   const data = await musicBytes(file);
   const score: SongSource = JSON.parse(new TextDecoder().decode(data));
   if (score.name !== id || !score.recording?.[0]?.clips.length)
     throw Error("Empty music");
-  if (layers) for (const part of score.recording) part.quantize = "bar";
   return score;
 }
 async function createPlayer(
@@ -102,6 +104,23 @@ async function createPlayer(
   const { Player, PCM_BUDGET } = await import("soundplan");
   const row = byId.get(id);
   const budget = PCM_BUDGET * Math.max(1, ctx.sampleRate / 48000);
+  if (row?.phrases) {
+    try {
+      const { PhrasePlayer } = await import("./music-phrases");
+      const file = row.phrases.file;
+      return new PhrasePlayer(
+        ctx,
+        output,
+        resolve,
+        budget,
+        (signal) => musicBytes(file, signal),
+        10 ** (row.gainDb / 20),
+        id === title,
+      );
+    } catch {
+      // Keep the recording available across a partial deployment.
+    }
+  }
   if (row?.tracker?.enabled) {
     try {
       const { TrackerPlayer } = await import("./music-tracker");
@@ -146,7 +165,7 @@ export function createBeds(
     fieldVisits = 0;
   let current: Active | undefined,
     pending: Transport | undefined,
-    retiring: Transport | undefined;
+    retiring: Active | undefined;
   let requested: string | undefined,
     generation = 0;
   let fadeEnd = 0,
@@ -191,12 +210,19 @@ export function createBeds(
     }
     if (combatEnd && now >= combatEnd) {
       combatEnd = 0;
-      if (current?.layer === "ready") current.player.setState("calm");
+      releaseCombat();
       choose();
+    }
+    if (current?.releaseAt && now >= current.releaseAt) {
+      current.fight?.dispose();
+      current.fight = undefined;
+      current.layer = undefined;
+      current.releaseAt = undefined;
     }
     if (fadeEnd && now >= fadeEnd) {
       fadeEnd = 0;
-      retiring?.dispose();
+      retiring?.fight?.dispose();
+      retiring?.player.dispose();
       retiring = undefined;
       fallback?.dispose();
       fallback = undefined;
@@ -207,6 +233,7 @@ export function createBeds(
       fadeEnd || Infinity,
       combatEnd || Infinity,
       current?.endsAt ?? Infinity,
+      current?.releaseAt ?? Infinity,
       restUntil || Infinity,
       travelAt ? travelAt - 0.008 : Infinity,
     );
@@ -219,47 +246,56 @@ export function createBeds(
         ),
       );
   }
+  function releaseCombat() {
+    if (current?.layer !== "ready" || current.releaseAt) return;
+    current.player.setState("calm");
+    // Every adaptive bed uses four beats at 80 BPM. Let its bar fade finish.
+    current.releaseAt = current.player.nextBoundary("bar") + 3.1;
+  }
   async function engage(active: Active) {
-    if (
-      !active.adaptive ||
-      active.layer === "loading" ||
-      override ||
-      ctx.currentTime >= combatEnd
-    )
-      return;
-    if (!active.layer) {
-      active.layer = "loading";
-      try {
-        const score = await read(combat, true);
-        // The approved 19 revision is a single stereo performance.
-        const layer = score.recording?.[0];
-        if (!layer || current !== active || closed) return;
-        if (!(await active.player.addLayer(layer))) {
-          active.layer = undefined;
-          return;
-        }
-        if (active.loop?.transition)
-          active.loop.transition.release = {
-            Combat: { delayBeats: 0, fadeBeats: 4 },
-          };
-        active.layer = "ready";
-      } catch {
-        active.layer = undefined;
-        return;
-      }
-    }
-    if (
+    const wanted = () =>
       current === active &&
       !closed &&
+      enabled &&
       !override &&
-      ctx.currentTime < combatEnd
-    )
+      !state.jump &&
+      ctx.currentTime < combatEnd;
+    if (!active.adaptive || active.layer === "loading" || !wanted()) return;
+    if (active.layer === "ready") {
+      active.releaseAt = undefined;
       active.player.setState("combat");
+      return;
+    }
+    active.layer = "loading";
+    try {
+      const score = await read(combat);
+      if (!wanted()) return;
+      const fight = await factory(ctx, active.player.layerInput(1), combat);
+      active.fight = fight;
+      if (!wanted()) return;
+      await fight.load(score);
+      if (!wanted()) return;
+      // Use the same clock reading for both boundaries. The calm transport
+      // may still be waiting to start after a transition out of deep space.
+      const now = Math.max(ctx.currentTime + 0.05, active.start);
+      const at = active.player.nextBoundary("bar", now);
+      fight.play({ at, intensity: 1, repeat: true });
+      active.player.setState("combat", now);
+      active.layer = "ready";
+    } catch {
+      // Stay calm on a missing recording. Retry on the next combat event.
+    } finally {
+      if (active.layer === "loading") {
+        active.fight?.dispose();
+        active.fight = undefined;
+        active.layer = undefined;
+      }
+    }
   }
   async function prepare(id: string, token: number) {
     let next: Transport | undefined;
     try {
-      const score = await read(id);
+      let score = await read(id);
       if (token !== generation) return;
       next = await factory(ctx, music, id);
       if (token !== generation) {
@@ -282,7 +318,27 @@ export function createBeds(
           fadeBeats: 4,
           quantize: "bar",
         });
-        if (loop) loop.transition = { leadBeats: 0, holdSeconds: 3 };
+        // A silent input costs no combat requests. The outer envelope also
+        // applies to the recording if individual phrases fail.
+        score = {
+          ...score,
+          recording: [
+            ...score.recording!,
+            {
+              name: "Combat",
+              clips: [],
+              floor: 0,
+              quantize: "bar",
+              fadeBeats: 4,
+            },
+          ],
+        };
+        if (loop)
+          loop.transition = {
+            leadBeats: 0,
+            holdSeconds: 3,
+            release: { Combat: { delayBeats: 0, fadeBeats: 4 } },
+          };
       }
       await next.load(score);
       if (token !== generation) return;
@@ -328,7 +384,7 @@ export function createBeds(
           quantize: "beat",
         });
         fadeEnd = start + overlap;
-        retiring = current.player;
+        retiring = current;
       } else {
         next.play(options);
         const t = ctx.currentTime + 0.05;
@@ -340,7 +396,7 @@ export function createBeds(
         id,
         player: next,
         adaptive,
-        loop,
+        start,
         travelFrom: drive ? travel : undefined,
         endsAt: once ? start + byId.get(id)!.seconds : undefined,
       };
@@ -422,7 +478,8 @@ export function createBeds(
     playMusic(id: string) {
       if (closed || !byId.has(id)) return false;
       override = id;
-      if (current?.layer === "ready") current.player.setState("calm");
+      releaseCombat();
+      tick();
       choose();
       return true;
     },
@@ -449,7 +506,7 @@ export function createBeds(
     },
     duck(seconds: number) {
       current?.player.duck(seconds, 0.72);
-      retiring?.duck(seconds, 0.72);
+      retiring?.player.duck(seconds, 0.72);
     },
     dispose() {
       closed = true;
@@ -457,8 +514,10 @@ export function createBeds(
       generation++;
       clearTimeout(timer);
       pending?.dispose();
+      current?.fight?.dispose();
       current?.player.dispose();
-      retiring?.dispose();
+      retiring?.fight?.dispose();
+      retiring?.player.dispose();
       fallback?.dispose();
       initial.disconnect();
     },

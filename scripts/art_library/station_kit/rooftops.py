@@ -79,7 +79,7 @@ def _(p):
             a, b = ring(x0, 1), ring(x1, 0.55)
             for q in range(12):
                 f = [a[q], a[(q + 1) % 12], b[(q + 1) % 12], b[q]]
-                p.face("primary", f[::-1] if x1 > x0 else f, shade=WEATHERED * 0.9)
+                p.face("primary", f if x1 > x0 else f[::-1], shade=WEATHERED * 0.9)
             p.face("primary", b if x1 > x0 else b[::-1], shade=WEATHERED * 0.8)
         for x in (1.2, 2.8):
             p.tube("accent" if i == 1 else "secondary", [(x - 0.10, y, 0.56), (x + 0.10, y, 0.56)], r + 0.03, 12)

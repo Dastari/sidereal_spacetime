@@ -13,7 +13,9 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { carryLimitOf } from "./ability-state";
 import type world from "./index";
+import { questDeed } from "./rules/quests";
 import { activeCharacterFor } from "./active-character";
 import {
   SALVAGE_LIMITS,
@@ -39,10 +41,7 @@ import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { conditionOf } from "@sidereal/sim/combat-damage";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
 import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
-import {
-  CHARACTER_CARRY_LIMIT_KG,
-  LIQUID_DENSITY_KG_PER_LITRE,
-} from "@sidereal/content/inventory";
+import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import { canReadGame } from "./auth";
 import { crateInStationBeam } from "./cargo-in-beam";
 import { gridStorageOf } from "./grid-storage";
@@ -1027,7 +1026,7 @@ function roomFor(
 
   if (carried) {
     const carriedBefore = carriedMassKg(ctx, defs, ownerId);
-    if (carriedBefore + itemMassKg > CHARACTER_CARRY_LIMIT_KG + 1e-8)
+    if (carriedBefore + itemMassKg > carryLimitOf(ctx.db, ownerId) + 1e-8)
       return { refusal: "Character carry weight limit exceeded" };
   }
 
@@ -1217,7 +1216,10 @@ export function collectPile(
   let moved = 0;
   for (const item of itemsInContainer(ctx, pile.containerId)) {
     if (item.characterId || holdsBoundItem(ctx, item.id)) continue;
-    if (moved >= maxItems) return { moved, done: false };
+    if (moved >= maxItems) {
+      if (cause.actorId) questDeed(ctx, cause.actorId, "salvage", moved);
+      return { moved, done: false };
+    }
     for (const dest of holds) {
       // Every move counts up the revision of the pile.
       const now = ctx.db.salvageContainer.id.find(salvageId)!;
@@ -1228,6 +1230,7 @@ export function collectPile(
       }
     }
   }
+  if (moved && cause.actorId) questDeed(ctx, cause.actorId, "salvage", moved);
   return { moved, done: true };
 }
 
@@ -1534,6 +1537,7 @@ export function lootSalvageItem(ctx: Context, args: LootSalvageItemArgs) {
     },
   });
   if (refusal !== undefined) fail(refusal);
+  questDeed(ctx, actor.id, "salvage");
   writeReceipt(ctx, receipt.key, actor.id, requestJson, revision);
 }
 

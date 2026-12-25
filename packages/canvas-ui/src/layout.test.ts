@@ -21,7 +21,7 @@ describe("canvas layout and authority input boundary", () => {
     for (const seated of [true, false])
       for (const interior of [true, false])
         expect(
-          gameplayIntent(new Set(["KeyW", "KeyD"]), seated, interior, true),
+          gameplayIntent(new Set(["forward", "right"]), seated, interior, true),
         ).toEqual({
           throttle: 0,
           turn: 0,
@@ -33,7 +33,7 @@ describe("canvas layout and authority input boundary", () => {
   it("view switching never supplies piloting authority or seated walk intent", () => {
     for (const interior of [true, false]) {
       const pilot = gameplayIntent(
-        new Set(["KeyW", "KeyA"]),
+        new Set(["forward", "left"]),
         true,
         interior,
         false,
@@ -44,22 +44,22 @@ describe("canvas layout and authority input boundary", () => {
       expect(pilot.horizontal).toBe(0);
     }
     expect(
-      gameplayIntent(new Set(["KeyW"]), false, false, false).throttle,
+      gameplayIntent(new Set(["forward"]), false, false, false).throttle,
     ).toBe(0);
-    expect(gameplayIntent(new Set(["KeyW"]), true, true, false).vertical).toBe(
-      0,
-    );
-    expect(gameplayIntent(new Set(["KeyW"]), true, false, false).throttle).toBe(
-      1,
-    );
-    expect(gameplayIntent(new Set(["KeyW"]), false, true, false).vertical).toBe(
-      1,
-    );
+    expect(
+      gameplayIntent(new Set(["forward"]), true, true, false).vertical,
+    ).toBe(0);
+    expect(
+      gameplayIntent(new Set(["forward"]), true, false, false).throttle,
+    ).toBe(1);
+    expect(
+      gameplayIntent(new Set(["forward"]), false, true, false).vertical,
+    ).toBe(1);
   });
 });
 
 it("Shift requests sprint only for moving, unseated, unblocked crew", () => {
-  const keys = new Set(["KeyW", "ShiftLeft"]);
+  const keys = new Set(["forward", "sprint"]);
   expect(gameplayIntent(keys, false, true, false).sprint).toBe(true);
   for (const [seated, interior, blocked] of [
     [true, true, false],
@@ -67,9 +67,9 @@ it("Shift requests sprint only for moving, unseated, unblocked crew", () => {
     [false, true, true],
   ])
     expect(gameplayIntent(keys, seated, interior, blocked).sprint).toBe(false);
-  expect(
-    gameplayIntent(new Set(["ShiftLeft"]), false, true, false).sprint,
-  ).toBe(false);
+  expect(gameplayIntent(new Set(["sprint"]), false, true, false).sprint).toBe(
+    false,
+  );
 });
 
 it("compassDegrees converts simulation CCW angles to clockwise compass degrees", () => {

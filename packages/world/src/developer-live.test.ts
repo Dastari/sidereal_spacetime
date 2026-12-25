@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
 import * as worldModule from "./index";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { newSystemMap } from "@sidereal/content/system-map";
 import { stationCameras } from "@sidereal/content/station-cameras";
 import { stationServicesOf } from "@sidereal/content/station-services";
 import { parseStationPlanBlueprint } from "@sidereal/sim/station-draft";
@@ -21,7 +22,9 @@ import type {
   DeveloperChange,
   DeveloperDone,
   DeveloperPlan,
+  DeveloperShops,
 } from "@sidereal/sim/developer-change";
+import { setUpShelves } from "./station-economy";
 import { leftCharacterSafety } from "./developer-safety";
 import { shipMotionOf } from "./ship-motion";
 import {
@@ -112,7 +115,7 @@ const rowsOf = (id: string) =>
       .filter(
         ([n, count]) =>
           count &&
-          !/lifecycle|dirty|shipRest|characterSight|characterCargoReach|scannerSight|spaceContacts/i.test(
+          !/lifecycle|dirty|shipRest|characterSight|characterCargoReach|scannerSight|spaceContacts|shipVicinity|viewMark/i.test(
             String(n),
           ),
       ),
@@ -124,6 +127,19 @@ const makeStation = (x = 9000) =>
     ...{ do: "make", kind: "station", design: DESIGN, name: "Test post" },
     to: at(x, 0),
   });
+/** The middle of the first room of the station. */
+const STATION_FLOOR = (() => {
+  const room = KEYSTONE_PLAN.rooms[0]!,
+    wing = KEYSTONE_PLAN.wings.find((w) => w.id === room.wing)!,
+    turn = (wing.angleDeg * Math.PI) / 180,
+    mx = (room.rect[0] + room.rect[2]) / 2,
+    my = (room.rect[1] + room.rect[3]) / 2;
+  return {
+    deck: room.deck,
+    x: wing.origin[0] + Math.cos(turn) * mx - Math.sin(turn) * my,
+    y: wing.origin[1] + Math.sin(turn) * mx + Math.cos(turn) * my,
+  };
+})();
 const stand = (who: Who) =>
   run(who.session, (ctx) => {
     const helm = ctx.db.station.shipId.find(who.shipId);
@@ -234,11 +250,51 @@ describe("ships", () => {
     const after = everything();
     for (const name of tables())
       // The history of objects and the numbers of a system only ever grow.
-      if (!/lifecycle|worldSystem|spaceContacts/i.test(name))
+      if (
+        !/lifecycle|worldSystem|spaceContacts|shipVicinity|viewMark/i.test(name)
+      )
         expect(after[name], name).toEqual(before[name]);
     expect(history().map(({ undone }) => undone)).toEqual([
       ...[false, false, true, true],
     ]);
+  });
+  test("a ship goes to another star system with everybody aboard, and back with undo", () => {
+    const admission = (who: Who) =>
+        db().worldAdmission.characterId.find(who.characterId),
+      home = db().worldSystem.id.find(systemId),
+      far = { ...home, id: "test-far" },
+      go = { do: "move", kind: "ship", id: player.shipId } as const,
+      to = { ...at(500, 40, 1), systemId: far.id },
+      before = shipMotionOf<any>(db(), player.shipId);
+    expect(refused({ ...go, to })).toBe("There is no such star system");
+    db().worldSystem.insert(far);
+    db().systemMapDefinition.insert({
+      ...{ id: far.id, revision: 1n },
+      documentJson: JSON.stringify({
+        ...newSystemMap(far.id, []),
+        name: "Far Test",
+      }),
+    });
+    const moved = does({ ...go, to });
+    expect(moved.lines[0]).toMatch(/ goes to another star system: Far Test$/);
+    expect(moved.warnings).toHaveLength(1);
+    expect(shipMotionOf<any>(db(), player.shipId)).toMatchObject(to);
+    expect(admission(player).systemId).toBe(far.id);
+    expect(admission(admin).systemId).toBe(systemId);
+    undo(moved.operationId);
+    const { x, y } = before!;
+    expect(shipMotionOf<any>(db(), player.shipId)).toMatchObject({
+      ...{ systemId, x, y },
+    });
+    expect(admission(player).systemId).toBe(systemId);
+    // Somebody who is on a station would lose their ship.
+    const { id } = makeStation();
+    does({ do: "stage", id: id!, stage: "public" });
+    does({
+      ...{ do: "stand", id: player.characterId },
+      to: { ...STATION_FLOOR, vesselId: id! },
+    });
+    expect(refused({ ...go, to })).toMatch(/ would stay behind\. /);
   });
   test("nothing is put on top of something else", () => {
     makeShip();
@@ -434,23 +490,46 @@ describe("stations and people", () => {
       }),
     ).toMatch("is in the way");
   });
+  test("a shop shuts and a shelf is filled, with a record, and both are taken back", () => {
+    const { id } = makeStation();
+    const shopsOf = (who = admin) =>
+      readDeveloperAnswer<DeveloperShops>(
+        worldModule.developerShops(asked(who), {}),
+      ).stations.find((s) => s.id === id)!.shops;
+    const shop = { id: id!, shopId: "general" };
+    run(admin.session, (ctx) => setUpShelves(ctx, id!, KEYSTONE_PLAN.id));
+    expect(() => shopsOf(player)).toThrow("Developer access required");
+    const general = () => shopsOf().find((s) => s.id === "general")!;
+    const [shelf] = general().shelves;
+    const { definitionId, quality, most } = shelf!;
+    const quantity = shelf!.quantity ? 0 : 1;
+    const stock = { do: "stock", ...shop, definitionId, quality } as const;
+
+    const shut = does({ do: "shop", ...shop, open: false });
+    expect(general().open).toBe(false);
+    expect(refused({ do: "shop", ...shop, open: false })).toMatch("already");
+    undo(shut.operationId);
+    expect(general().open).toBe(true);
+
+    const records = () => db().stationStockChange.count();
+    const before = records();
+    const set = does({ ...stock, quantity });
+    expect(set.warnings).toHaveLength(1);
+    expect(general().shelves[0]!.quantity).toBe(quantity);
+    expect(records()).toBe(before + 1n);
+    expect(refused({ ...stock, quantity: most + 1 })).toMatch("No more than");
+    undo(set.operationId);
+    expect(general().shelves[0]!.quantity).toBe(shelf!.quantity);
+  });
+
   test("a person goes to a station and back to where they stood", () => {
     const { id } = makeStation();
     does({ do: "stage", id: id!, stage: "public" });
     const before = db().character.id.find(player.characterId),
-      room = KEYSTONE_PLAN.rooms[0]!,
-      wing = KEYSTONE_PLAN.wings.find((w) => w.id === room.wing)!;
-    const turn = (wing.angleDeg * Math.PI) / 180,
-      mx = (room.rect[0] + room.rect[2]) / 2,
-      my = (room.rect[1] + room.rect[3]) / 2;
-    const moved = does({
-      ...{ do: "stand", id: player.characterId },
-      to: {
-        ...{ vesselId: id!, deck: room.deck },
-        x: wing.origin[0] + Math.cos(turn) * mx - Math.sin(turn) * my,
-        y: wing.origin[1] + Math.sin(turn) * mx + Math.cos(turn) * my,
-      },
-    });
+      moved = does({
+        ...{ do: "stand", id: player.characterId },
+        to: { ...STATION_FLOOR, vesselId: id! },
+      });
     expect(moved.warnings).toEqual([
       "Player is playing now and will notice it",
     ]);

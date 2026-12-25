@@ -57,7 +57,11 @@ it("composites a full-canvas UI and restores a cropped3D camera viewport", () =>
   });
   ui.layer!.onAfterRenderObservable.notifyObservers(ui.layer!);
   expect(engine.currentViewport).toMatchObject(cropped);
-  expect(scene.layers).toHaveLength(1);
+  // The marks that follow the world, and the panels over them.
+  expect(scene.layers.map((l) => l.name)).toEqual([
+    "game-interface-marks",
+    "game-interface",
+  ]);
   ui.dispose();
   scene.dispose();
   engine.dispose();
