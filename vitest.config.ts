@@ -1,6 +1,6 @@
 import { defineConfig, type Plugin } from "vitest/config";
 import { spacetimedbModuleTestPlugin } from "spacetimedb/server/test-utils/vitest";
-import { sharedAndOwn, TimedSequencer } from "./scripts/test-parts.ts";
+import { TimedSequencer } from "./scripts/test-parts.ts";
 
 /**
  * Work around a SpacetimeDB 2.19.0 packaging split where
@@ -131,12 +131,6 @@ function spacetimedbTestEnvShimPlugin(): Plugin {
   };
 }
 
-/**
- * Every test file used to load the whole game again: a fifth of the time of the suite. Files that
- * replace nothing global share what is loaded; the others keep a module graph of their own.
- */
-const tests = sharedAndOwn(["packages", "apps", "scripts/*.test.ts"]);
-
 export default defineConfig({
   plugins: [
     spacetimedbModuleTestPlugin(),
@@ -145,6 +139,12 @@ export default defineConfig({
     spacetimedbTestEnvShimPlugin(),
   ],
   test: {
+    include: [
+      "packages/**/*.test.ts",
+      "apps/**/*.test.ts",
+      "scripts/*.test.ts",
+    ],
+    exclude: ["reference/**", "assets/**"],
     // Native geometry/renderer suites are CPU and memory intensive.
     maxWorkers: 2,
     sequence: { sequencer: TimedSequencer },
@@ -152,14 +152,5 @@ export default defineConfig({
     // test takes over the usual 5 s without being wrong.
     testTimeout: 30_000,
     hookTimeout: 30_000,
-    // The module test plugin asks for this too, but a project does not get it from there.
-    server: { deps: { inline: ["spacetimedb"] } },
-    projects: [
-      {
-        extends: true,
-        test: { name: "shared", include: tests.shared, isolate: false },
-      },
-      { extends: true, test: { name: "own", include: tests.own } },
-    ],
   },
 });
