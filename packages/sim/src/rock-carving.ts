@@ -16,6 +16,7 @@ import {
   type AsteroidMineral,
 } from "./rock-shape";
 import type { P2 } from "./eva";
+import { MINING_LIMITS, miningChunkDurationMicros } from "./mining";
 
 export const CARVING = {
   /** From this radius on a rock is carved. */
@@ -167,16 +168,21 @@ export const veinWeight = (
   of: number,
 ) => cells.reduce((sum, k) => sum + (vein[k] === of ? weight[k]! : 0), 0);
 
-/** Seconds that a laser needs for a cell. A stronger one is quicker, above all in the hard core. */
+/**
+ * Seconds that a laser needs for a cell. A stronger one is quicker, above all in the hard core. Ore never
+ * comes quicker than out of a rock that breaks (`miningChunkDurationMicros`), however rich the rock is.
+ */
 export function cellSeconds(rateKgPerS: number, depth: number, kg: number) {
-  const strength = Math.max(0.1, rateKgPerS) / 0.4,
+  const rate = Math.max(0.1, rateKgPerS),
     rock =
       (CARVING.crustSeconds * (1 + (CARVING.coreHardness - 1) * depth ** 1.5)) /
-      Math.sqrt(strength),
-    ore = kg / (Math.max(0.1, rateKgPerS) * 14);
+      Math.sqrt(rate / 0.4),
+    { chunkUnits } = MINING_LIMITS,
+    kgPerS = (1e6 * chunkUnits) / Number(miningChunkDurationMicros(rate, 1));
   return Math.max(
     CARVING.minCellSeconds,
-    Math.min(CARVING.maxCellSeconds, rock + ore),
+    Math.min(CARVING.maxCellSeconds, rock),
+    kg / kgPerS,
   );
 }
 

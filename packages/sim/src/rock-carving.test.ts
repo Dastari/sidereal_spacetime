@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
+import { miningChunkDurationMicros } from "./mining";
 import {
+  cellSeconds,
   mayPart,
   nextCell,
   oreInCell,
@@ -87,4 +89,12 @@ test("a part that is cut off is never missed, and what is solid is just what is 
         covered[Math.round((y + R) / cell) * n + Math.round((x + R) / cell)]! +=
           1;
   expect([...covered]).toEqual([...left]);
+});
+
+test("gives ore no quicker than a rock that breaks, and takes longer for the core", () => {
+  for (const rate of [0.4, 1.2, 3])
+    expect(cellSeconds(rate, 0, 50)).toBeCloseTo(
+      10 * (Number(miningChunkDurationMicros(rate, 1, 5)) / 1e6),
+    );
+  expect(cellSeconds(0.4, 1, 0)).toBeGreaterThan(2 * cellSeconds(0.4, 0, 0));
 });
