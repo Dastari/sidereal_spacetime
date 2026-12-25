@@ -291,6 +291,9 @@ export function createMachineWindow(
       };
     }
     const name = inSentence(v.output.item.name);
+    const missing = v.inputs
+      .filter((i) => i.count + i.staged < i.batch && !arrives(v, i.item.id))
+      .map((i) => inSentence(i.item.name));
     const made = o?.done
       ? `Made ${number(o.done * v.output.batch)} × ${name}. `
       : "";
@@ -300,7 +303,7 @@ export function createMachineWindow(
       title: made ? "The order is done" : "Ready",
       text:
         a.start && o
-          ? `${made}Press Start to make ${o.endless ? "" : number(v.output.batch * o.batches) + " × "}${name}${o.endless ? " until you stop it" : ""}.`
+          ? `${made}${a.load && missing.length ? `Put in ${missing.join(" and ")}, then press` : "Press"} Start to make ${o.endless ? "" : number(v.output.batch * o.batches) + " × "}${name}${o.endless ? " until you stop it" : ""}.`
           : o && !o.active
             ? `${made}The machine waits for an order.`
             : "Everything for the next batch is here.",

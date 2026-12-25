@@ -516,7 +516,7 @@ export function openBuildLineService(
       };
     if (tool === "ramp" || tool === "splitter" || tool === "merger")
       return { do: tool, x, y, level, turns };
-    const [fx, fy] = snapFixture(tool, turns, at);
+    const [fx, fy] = snapFixture(tool, turns, at, layout.bounds);
     return { do: tool, x: fx, y: fy, turns };
   }
   type Look = {
@@ -565,6 +565,7 @@ export function openBuildLineService(
         x: site.at[0],
         y: site.at[1],
         level: levelNow(),
+        closed: site.taken,
         add: only(
           good.layout,
           new Set([...good.added.map(({ id }) => id), ...good.changed]),
@@ -680,8 +681,10 @@ export function openBuildLineService(
               status:
                 tool === "take"
                   ? "Choose a piece to take away"
-                  : "Choose a place on the grid",
-              tone: "idle",
+                  : hover
+                    ? "It fits here"
+                    : "Choose a place on the grid",
+              tone: hover && tool !== "take" ? "ok" : "idle",
             }
           : price.missing
             ? { status: `You need ${price.missing} more`, tone: "problem" }

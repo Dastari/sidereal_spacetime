@@ -2438,7 +2438,10 @@ export default function App({
           ? [{ id: "ship-systems", label: "Ship systems" }]
           : []),
         ...(ownsCurrentShip && !stationVisit
-          ? [{ id: "component-control", label: "Machines and lines" }]
+          ? [
+              { id: "component-control", label: "Machines and lines" },
+              { id: "build-line", label: "Build a production line" },
+            ]
           : []),
         ...(isAdmin && actor
           ? [{ id: "inventory-operations", label: "Inventory operations" }]
