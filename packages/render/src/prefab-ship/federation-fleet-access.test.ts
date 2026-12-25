@@ -139,7 +139,7 @@ describe("fleet native exterior doors", () => {
         { id: "airlock", open: 0.5, active: true, blocksBodies: false },
       ]);
       handle.setView("flight");
-      expect(finish.isEnabled()).toBe(false);
+      expect(frame.isEnabled()).toBe(false);
       handle.update(state);
       expect(leaf.isEnabled()).toBe(true);
       expect(leaf.position.x).toBeCloseTo(-1.225);
