@@ -3,7 +3,7 @@ import { cabinPaint } from "./cabin-paint";
 import { componentPaint } from "./ship-component-paint";
 
 it("paints consoles, seats and beds like the furniture beside them, and leaves the machines alone (#885)", () => {
-  for (const theme of ["federation", "riftjack", "crystalline"] as const) {
+  for (const theme of ["federation", "aurelian", "crystalline"] as const) {
     const strong = cabinPaint({ id: theme }, "cab_secondary_170");
     for (const piece of [
       "module.console.sensor.sm",
@@ -20,6 +20,10 @@ it("paints consoles, seats and beds like the furniture beside them, and leaves t
     ] as const)
       expect(componentPaint(theme, piece, surface), piece).toBeUndefined();
   }
+  // Yellow and black already.
+  expect(
+    componentPaint("riftjack", "module.console.sensor.sm", "trim"),
+  ).toBeUndefined();
 });
 
 it("gives every faction its own blankets, and Orion Crest keeps its blue (#885)", () => {

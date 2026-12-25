@@ -125,7 +125,12 @@ const FAMILIES: readonly Family[] = [
 ];
 
 /** Consoles, seats and beds: the colours of the furniture (`cabin-paint.ts`) that stands beside
- * them, and how much lighter or darker. Bare metal, screens, lamps and cloth stay. */
+ * them, and how much lighter or darker. Bare metal, screens, lamps and cloth stay. Raiders and
+ * miners keep the paint of the models: it is yellow and black already. */
+const BLACK_AND_YELLOW: ReadonlySet<ShipThemeId> = new Set([
+  "riftjack",
+  "industrial",
+]);
 type Inside = readonly [slot: string, shade: number];
 const INSIDE: readonly {
   of: RegExp;
@@ -216,7 +221,8 @@ export function componentPaint(
 ): RGB | undefined {
   if (!themeWearsParts(theme)) return;
   const inside = insideOf(piece, surface);
-  if (inside) return furnitureColour({ id: theme }, ...inside);
+  if (inside && !BLACK_AND_YELLOW.has(theme))
+    return furnitureColour({ id: theme }, ...inside);
   const role = ruleOf(piece, surface);
   if (!role) return;
   if (role === "metal") return METAL;
