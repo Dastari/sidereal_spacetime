@@ -266,6 +266,12 @@ export function gatePull(
     vy: share ? (y - ship.y) / STEP_S : 0,
   };
 }
+/** Metres that a ship is out of the light, `t` seconds after it came. */
+export function gateWayM({ light, outM }: GateLook, t: number) {
+  const left = EXIT_S - Math.min(EXIT_S, Math.max(0, t)),
+    k = (outM - light.atM - FREE_MS * EXIT_S) / EXIT_S ** 2;
+  return outM - light.atM - FREE_MS * left - k * left * left;
+}
 /** Out of the light: fast first, then at the speed at which the pilot takes over. */
 export function gateThrow(
   gate: GatePose,
@@ -278,7 +284,7 @@ export function gateThrow(
     k = (look.outM - look.light.atM - FREE_MS * EXIT_S) / EXIT_S ** 2,
     speed = FREE_MS + 2 * k * left;
   return {
-    ...gateToWorld(out, [lane, look.outM - FREE_MS * left - k * left * left]),
+    ...gateToWorld(out, [lane, look.light.atM + gateWayM(look, t)]),
     heading: out.heading,
     vx: -Math.sin(out.heading) * speed,
     vy: Math.cos(out.heading) * speed,
