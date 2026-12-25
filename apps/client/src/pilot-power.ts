@@ -4,10 +4,19 @@ const SERVER_BEHIND = [
   "Ship power state is stale; wait for the next server power tick",
   "Steering command arrived too late; send the current controls again",
 ];
-export function isStalePower(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
-  return SERVER_BEHIND.includes(message.replace(/^SenderError: /, ""));
-}
+const said = (error: unknown) =>
+  (error instanceof Error ? error.message : String(error)).replace(
+    /^SenderError: /,
+    "",
+  );
+export const isStalePower = (error: unknown) =>
+  SERVER_BEHIND.includes(said(error));
+
+/** The command came from somebody who does not sit at the helm (any more). */
+export const isSeatRefused = (error: unknown) =>
+  said(error) === "Occupy the control station to pilot";
+/** So long the page waits for the news that the seat is gone before it calls that an error. */
+export const SEAT_NEWS_MS = 1000;
 
 /** Two world steps: long enough for a server that is behind to solve power again. */
 export const SEAT_RETRY_MS = 100;

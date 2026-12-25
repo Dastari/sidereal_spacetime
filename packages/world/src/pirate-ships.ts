@@ -45,7 +45,7 @@ import { deleteRows, forgetMoments, shipRows } from "./developer-rows";
 import { gridStorageOf } from "./grid-storage";
 import type world from "./index";
 import type { pirateBase, pirateShip } from "./pirate-tables";
-import { isHelmBroken } from "./helm-damage";
+import { helmMounts, isHelmBroken } from "./helm-damage";
 import { installPrefabShip } from "./prefab-ship-authority";
 import { settleShipLoss } from "./ship-lost";
 import { forgetShipParts } from "./ship-parts-kept";
@@ -254,6 +254,17 @@ function fightingParts(ctx: Context, ship: ShipMotionRow) {
     ];
   }) satisfies (TargetPart & { weight: number })[];
 }
+/** The helms of a ship, where the captain spares it. */
+function helmsOf(ctx: Context, ship: ShipMotionRow): Fix[] {
+  const binding = shipPrefabBinding(ctx.db, ship.shipId);
+  if (!binding) return [];
+  return helmMounts(binding.doc).flatMap((id) => {
+    const at = placesOf(binding).get(id);
+    if (!at) return [];
+    const [x, y] = shipToWorld(ship, at);
+    return [{ x, y }];
+  });
+}
 function shareLeft(
   parts: ReturnType<typeof fightingParts>,
   kind: TargetPart["kind"],
@@ -448,8 +459,15 @@ function think(
           : target!.id,
     aimAt =
       stage === "attack"
-        ? (partToAimAt(parts.get(targetShipId)!, ship, same ? row.aimAt : "")
-            ?.id ?? "")
+        ? (partToAimAt(
+            parts.get(targetShipId)!,
+            ship,
+            same ? row.aimAt : "",
+            helmsOf(
+              ctx,
+              ships.find((s) => s.shipId === targetShipId)!,
+            ),
+          )?.id ?? "")
         : "",
     stageMicros =
       stage === row.stage && targetShipId === row.targetShipId

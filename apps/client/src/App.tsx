@@ -44,7 +44,12 @@ import {
 } from "@sidereal/sim/station-structure";
 import { syncVisibleStationPlans } from "./station-plan-loader";
 import { helmLayout, helmTrigger } from "./helm-mounts";
-import { enterOnFreshPower, isStalePower } from "./pilot-power";
+import {
+  enterOnFreshPower,
+  isSeatRefused,
+  isStalePower,
+  SEAT_NEWS_MS,
+} from "./pilot-power";
 import {
   autopilotLine,
   createAutopilot,
@@ -2939,7 +2944,15 @@ export default function App({
     autopilot: autopilotText,
     contextNotice:
       assignment.notice ??
-      (c ? pirateNotice(c.db) : undefined) ??
+      (c
+        ? pirateNotice(
+            c.db,
+            actor?.shipId,
+            outsideView && acceptedInterior
+              ? playerControls.word("view")
+              : undefined,
+          )
+        : undefined) ??
       autopilotNotice(ship?.id, shipOrder) ??
       batteryNews ??
       activeMiningNotice(c?.db, actor?.shipId) ??
@@ -6708,6 +6721,7 @@ export default function App({
       playerControls.ignoreHeldMove(),
     );
     const continuity = createHelmContinuity();
+    let acceptedAt = 0;
     const transmitter = createIntentTransmitter<DbConnection>({
       now: () => performance.now(),
       send: (c, intent) => {
@@ -6721,18 +6735,29 @@ export default function App({
               sequence: control.nextSequence(c),
             }),
           )
-          .then(() =>
+          .then(() => {
+            acceptedAt = performance.now();
             view.current?.walkAnswered(
               intent.dx !== 0 || intent.dy !== 0,
               order === walkOrder.current,
-            ),
-          );
+            );
+          });
       },
       onError: (e) => {
         cruise.cancel();
         refresh((v) => v + 1);
         // A server that is behind takes the controls again by itself.
-        if (!isStalePower(e)) setError(cargoFailure(e));
+        if (isStalePower(e)) return;
+        // Death, a hit on the helm or a lost seat overtook the last command. The ship and the character
+        // say that themselves; only a refusal that lasts is an error.
+        if (isSeatRefused(e)) {
+          const refusedAt = performance.now();
+          return void setTimeout(() => {
+            if (heldInput.current.seated && acceptedAt < refusedAt)
+              setError(cargoFailure(e));
+          }, SEAT_NEWS_MS);
+        }
+        setError(cargoFailure(e));
       },
       onStalled: (c) => {
         clearControlsRef.current();
