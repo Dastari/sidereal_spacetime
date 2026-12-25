@@ -45,7 +45,7 @@ import {
 import { channelUnderDoor } from "@sidereal/sim/station-channel";
 import { ATTACKER_BERTH_TEXT } from "@sidereal/sim/station-defence";
 import { stationDockDeck } from "@sidereal/sim/station-structure";
-import { evaExitThrough } from "@sidereal/sim/eva";
+import { EVA, doorwayCoords, evaExitThrough } from "@sidereal/sim/eva";
 import { activeCharacterFor } from "./active-character";
 import { freeDeckSpot } from "./character-death";
 import { isDead } from "./combat-damage";
@@ -822,14 +822,22 @@ export function tryStepAshore(
     )
   )
     return "stay";
+  // Who walks along the side of the door touches it: a hair further in there is room for sure.
+  const { along } = doorwayCoords(entry, [actor.localX, actor.localY]),
+    lane = (entry.clearHalfM ?? EVA.doorwayHalfM) - EVA.bodyRadiusM - 0.01,
+    inward = Math.max(-lane, Math.min(lane, along)) - along;
   const [x, y] = shipToStation(
     { x: claim.toX, y: claim.toY, heading: claim.toHeading },
-    [actor.localX, actor.localY],
+    [
+      actor.localX + entry.along[0] * inward,
+      actor.localY + entry.along[1] * inward,
+    ],
   );
   return placeOnStation(ctx, actor.id, claim.stationId, {
     deck: stationDockDeck(plan),
     x,
     y,
+    exact: true,
   })
     ? "ashore"
     : "stay";

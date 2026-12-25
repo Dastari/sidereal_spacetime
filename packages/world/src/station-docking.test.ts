@@ -1758,6 +1758,46 @@ describe("the channel under a hangar (#903)", () => {
     expect(out(side as never)).toBe("ashore");
   });
 
+  it("puts who steps out down in the door itself, also at its edge and behind somebody", () => {
+    const f = space(),
+      { x, y, heading } = poseAt("H2", 5),
+      who = f.install(1, { x, y, heading }, SMALL),
+      other = f.install(2, { x: -300, y: 0, heading: 0 }, SMALL);
+    f.ask(who, "H2");
+    f.run(20);
+    const claim = f.claim(who),
+      pose = { x: claim.toX, y: claim.toY, heading: claim.toHeading },
+      entry = shipPrefabBinding(f.db, who.shipId)!.eva.entries.find(
+        ({ id }) => id === claim.entryId,
+      )!,
+      edge = (entry.clearHalfM ?? 0.65) - 0.3,
+      stepOut = (person: typeof who, side: number) => {
+        const [localX, localY] = [0, 1].map(
+            (n) =>
+              entry.hatch[n]! + entry.along[n]! * side - entry.normal[n]! * 0.3,
+          ) as [number, number],
+          actor = {
+            ...f.db.character.id.find(person.id),
+            shipId: who.shipId,
+            localX,
+            localY,
+          };
+        f.db.stationVisit.characterId.delete(person.id);
+        f.db.character.id.update(actor);
+        expect(tryStepAshore(f.context(OPERATOR), actor, entry as never)).toBe(
+          "ashore",
+        );
+        const now = f.db.character.id.find(person.id),
+          want = shipToStation(pose, [localX, localY]);
+        expect(
+          Math.hypot(now.localX - want[0], now.localY - want[1]),
+          `${side} m beside the middle`,
+        ).toBeLessThan(0.05);
+      };
+    stepOut(other, 0);
+    for (const side of [-edge, 0, edge]) stepOut(who, side);
+  });
+
   it("stays shut for a ship of the old depth", () => {
     look.deep = false;
     const h = hangar("H2"),
