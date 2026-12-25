@@ -4535,7 +4535,13 @@ async function buildWorld(
     },
     /** The pile under the pointer, for whoever flies a ship. */
     salvageAtPointer() {
-      if (!pointerClient || !state.salvageReachM || focusedBodyId) return;
+      // A pilot without a beam is told what is missing.
+      if (
+        !pointerClient ||
+        !(state.salvageReachM || state.seated) ||
+        focusedBodyId
+      )
+        return;
       const rect = canvas.getBoundingClientRect(),
         px = pointerClient.x - rect.left,
         py = pointerClient.y - rect.top;

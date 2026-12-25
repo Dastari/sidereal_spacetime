@@ -200,7 +200,6 @@ export function shipSalvageTips(input: {
     hold,
     enemyNear = false,
   } = input;
-  if (!projectors.length && !droneBays.length) return [];
   const droneByPile = new Map(drones.map((d) => [d.salvageId, d]));
   const usedByMount = new Map<string, number>();
   for (const d of drones) {
@@ -279,6 +278,17 @@ export function shipSalvageTips(input: {
         ...(refusal ? { refusal } : {}),
       });
     }
+    // Say what is missing instead of nothing at all.
+    if (!offers.length)
+      offers.push({
+        id: "collect",
+        verb: "salvage",
+        label: "Bring it aboard",
+        distanceM: 0,
+        reachM: 1,
+        run: { kind: "collect", pile: pile.id },
+        refusal: "Needs a tractor projector",
+      });
     return {
       id: `salvage:${pile.id}`,
       name: pile.sourceName,
