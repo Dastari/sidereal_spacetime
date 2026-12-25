@@ -15,6 +15,7 @@
     "./notice": "./src/notice.ts",
     "./connection-lost": "./src/connection-lost.ts",
     "./ship-systems": "./src/ship-systems.ts",
+    "./component-control": "./src/component-control.ts",
     "./ship-refuel": "./src/ship-refuel.ts",
     "./ship-trouble": "./src/ship-trouble.ts",
     "./entry": "./src/entry.ts",

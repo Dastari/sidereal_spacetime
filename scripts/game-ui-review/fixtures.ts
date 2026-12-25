@@ -121,6 +121,7 @@ const foot: GameUIState = {
   accountKind: "oidc",
   vesselServices: [
     ["ship-systems", "Ship systems"],
+    ["component-control", "Machines and lines"],
     ["inventory-operations", "Inventory operations"],
     ["cargo", "Cargo manager"],
     ["atmosphere", "Atmosphere"],
