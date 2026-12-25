@@ -20,6 +20,7 @@ import {
 } from "@sidereal/content/station-things";
 import { createComponentPreview } from "../component-preview";
 import { createSight } from "../in-sight";
+import { createDistanceTest } from "../combat-pick";
 import { createSeenOutline } from "../seen-outline";
 import {
   followingProxy,
@@ -198,6 +199,7 @@ export function createStationInspector(
 ) {
   const outline = createSeenOutline(scene),
     sight = createSight(scene),
+    reach = createDistanceTest(),
     ray = Ray.Zero(),
     identity = Matrix.Identity();
   let hovered: Outlined | undefined,
@@ -338,7 +340,18 @@ export function createStationInspector(
     const machine =
       surface.mesh &&
       machines.find(({ meshes }) =>
-        (meshes as readonly unknown[]).includes(surface.mesh),
+        meshes.some(
+          (mesh) =>
+            mesh === surface.mesh ||
+            // Drawn together with the others of its line (#1402): the machine
+            // whose own surface is there is meant.
+            (!mesh.layerMask &&
+              mesh.isEnabled() &&
+              Math.abs(
+                (reach(mesh, origin, direction, surface.at + 0.01) ??
+                  Infinity) - surface.at,
+              ) < 0.01),
+        ),
       );
     if (machine) offer(stationThingId("machine", machine.id), surface.at, 0.01);
     if (!hovering) {
