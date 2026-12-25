@@ -388,9 +388,9 @@ describe("the work of the people on Keystone", () => {
         .find((c) => c.id === id)!.text,
       offered = () => talk().choices.some((c: any) => c.text === ask);
     start(giver);
-    if (talk().choices.some((c: any) => c.text === "Not now."))
-      choose("Not now.");
-    if (!offered()) choose("Do you have any work?");
+    for (const on of ["Not now.", "Something else.", "Do you have any work?"])
+      if (!offered() && talk().choices.some((c: any) => c.text === on))
+        choose(on);
     choose(ask);
     choose(words(`${id}-offer`, "accept"));
     return words(`${id}-back`, "report");

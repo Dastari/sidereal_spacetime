@@ -277,8 +277,14 @@ export const QUEST_KIND: DefinitionKindSpec = {
     { key: "when", type: "json", label: "Condition" },
     num("repeatMinutes", "Again after (minutes)", 5, 43_200, { integer: true }),
     num("minutes", "Time to do it (minutes)", 1, 1_440, { integer: true }),
-    { key: "gives", type: "json", label: "Hands out to carry" },
-    { key: "fails", type: "json", label: "Fails when" },
+    list(
+      "gives",
+      "Hands out to carry",
+      { key: "parcel", type: "json", label: "Parcel" },
+      1,
+      RULE_LIMITS.rewardItems,
+    ),
+    list("fails", "Fails when", text("reason", "Reason", 40), 1, 2),
     list(
       "steps",
       "Steps",

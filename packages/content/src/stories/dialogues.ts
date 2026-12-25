@@ -83,9 +83,10 @@ const state = (quest: string, state: QuestState): Condition => ({
   quest,
   state,
 });
-const canTake = ({ quest }: QuestTalk): Condition => ({
-  any: [state(quest, "free"), state(quest, "failed")],
-});
+const canTake = ({ quest, failed }: QuestTalk): Condition =>
+  failed
+    ? { any: [state(quest, "free"), state(quest, "failed")] }
+    : state(quest, "free");
 const asksFor = (q: QuestTalk): Choice => ({
   id: q.quest,
   kind: "quest",
@@ -116,7 +117,6 @@ const accepts = ({ quest, accept }: QuestTalk, text = accept): Choice => ({
 const questNodes = (
   q: QuestTalk,
   goods: readonly Choice[],
-  ask: readonly Choice[],
 ): Record<string, DialogueNode> => ({
   ...(q.news && {
     [`${q.quest}-news`]: {
@@ -125,7 +125,12 @@ const questNodes = (
         { do: "remember", key: `${q.quest}-news` },
         { do: "remember", key: "met" },
       ],
-      choices: [...goods, asksFor(q), ...ask, bye()],
+      choices: [
+        ...goods,
+        asksFor(q),
+        { id: "else", kind: "say", text: "Something else.", go: "again" },
+        bye(),
+      ],
     },
   }),
   [`${q.quest}-offer`]: {
@@ -365,7 +370,7 @@ function keeper(p: {
           },
         ]),
       ),
-      ...Object.assign({}, ...quests.map((q) => questNodes(q, goods, ask))),
+      ...Object.assign({}, ...quests.map((q) => questNodes(q, goods))),
       work: {
         mood: "amused",
         text: p.work,

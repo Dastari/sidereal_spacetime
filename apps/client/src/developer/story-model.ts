@@ -2115,7 +2115,7 @@ export function createQuestTryout(quest: Quest, preset: PlayerPreset) {
     take() {
       if (isJobQuest(quest)) return;
       const st = currentState();
-      if (!canTakeQuest(st)) {
+      if (st === "job" || !canTakeQuest(st)) {
         const why = explainQuest(quest, progress, facts(), nowMs);
         log(
           "Held back",
