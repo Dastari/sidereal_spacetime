@@ -94,9 +94,7 @@ test("an operator opens Acubens whole, and takes it away while nobody uses it", 
     );
     expect(estimatedRocks).toBeGreaterThan(150);
     expect(expectedUnitsPerCycle["water-ice"]).toBeGreaterThan(10_000);
-    expect(field.height + field.depth / 2 + field.maxRadius).toBeLessThan(
-      -20,
-    );
+    expect(field.height + field.depth / 2 + field.maxRadius).toBeLessThan(-20);
   }
   expect(() => open(true)).toThrow("open already");
   ship("s", ACUBENS.id);
