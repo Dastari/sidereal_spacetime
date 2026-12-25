@@ -325,9 +325,10 @@ export function drawBuildLine(
     clear!,
     wide || state.planned ? press("clear") : close,
     {
-      icon: "undo",
+      // The word is worth more than its picture where both do not fit.
+      icon: clear!.w >= 100 ? "undo" : undefined,
       disabled: pending || (wide && !state.planned),
-      description: "Take the whole plan back. Nothing is built yet.",
+      description: `${wide || state.planned ? "Clear" : "Leave"}. Take the whole plan back. Nothing is built yet.`,
     },
   );
   drawButton(ui, "build-commit", "Build", build!, press("build"), {
@@ -335,7 +336,7 @@ export function drawBuildLine(
     icon: "check",
     pending,
     disabled: pending || !state.canBuild,
-    description: `${state.status.replace(/\.$/, "")}. ${state.price}. ${state.metal}`,
+    description: `Build. ${state.status.replace(/\.$/, "")}. ${state.price}. ${state.metal}`,
   });
   if (!wide) return;
   let x = bar.x + 18;
