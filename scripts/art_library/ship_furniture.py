@@ -24,8 +24,9 @@ sys.dont_write_bytecode = True
 
 import cabin, cargo, control, counters, displays, goods, green, habitat, living, machines, seating, security, works  # noqa: E402,E401,F401
 from forms import FITTINGS  # noqa: E402
-from paints import PAINTS  # noqa: E402
 
+import ship_sofas  # noqa: E402,F401
+from ship_paint import LAMPS, PAINT, rows, surface, turned  # noqa: E402
 from ship_parts import ROOT, model  # noqa: E402
 
 KIT = ROOT / "assets/source/ship-kit/cabin-r001/cabin.kit.gz"
@@ -62,50 +63,12 @@ SHIP = {
     "cabin.desk.custody": ("Custody desk", "desk.staff.l"), "cabin.tree": "Tree in a planter", "cabin.crystal": "Singing crystal",
 }  # fmt: skip
 STORAGE = ("cabin.locker.suit", "cabin.locker.gun")
-
-# Lamps: colour (None: the ship's own light) and strength at rest.
-LAMPS = {
-    "emit_a@low-cab": (None, 1.0), "emit_a@low-cab-mid": (None, 0.45), "emit_a@low-cab-dim": (None, 0.14),
-    "emit_b@low-cab": ([1.0, 0.44, 0.07], 1.0), "emit_b@low-cab-mid": ([1.0, 0.44, 0.07], 0.35),
-    "emit_c@low-cab-white": ([0.72, 0.87, 1.0], 1.0), "emit_c@low-cab-green": ([0.05, 1.0, 0.27], 1.0),
-    "emit_c@low-cab-red": ([1.0, 0.04, 0.02], 1.0), "emit_c@low-cab-mark": ([0.0284, 0.8714, 0.3712], 1.0),
-    "emit_c@low-cab-amber": ([1.0, 0.42, 0.07], 1.0), "emit_c@low-cab-pink": ([1.0, 0.21, 0.52], 0.4), "emit_c@low-cab-water": ([0.03, 0.42, 1.0], 0.35),
-    **{f"trace.{i}": ([0.001, 0.2, 1.0], 1.0) for i in range(4)}, **{f"core.{i}": ([0.001, 0.2, 1.0], 1.0) for i in range(4)},
-    "ion": ([0.28, 0.82, 1.0], 1.0),
-}  # fmt: skip
-PINNED_LAMPS = {("lamp", "emit_a"): "white", ("signal", "emit_a"): "green", ("signal", "emit_b"): "red", ("mark", "emit_a"): "mark",
-                ("safety", "emit_a"): "amber", ("safety", "emit_b"): "amber", ("leaf", "emit_a"): "pink", ("lamp", "emit_b"): "white", ("screen", "emit_a"): "water"}  # fmt: skip
-PAINT = {}
-
-
-def surface(p, i):
-    """The material of a face of a drawing on a ship."""
-    slot, shade, pin = p.slots[i], p.shades[i], p.pins[i]
-    if i in p.breath:
-        return p.breath[i]
-    if slot.startswith("emit"):
-        if name := PINNED_LAMPS.get((pin, slot)):
-            return "emit_c@low-cab-" + name
-        step = "" if shade > 0.6 else "-mid" if shade > 0.2 or slot == "emit_b" else "-dim"
-        return f"{slot}@low-cab{step}"
-    if slot == "glass":
-        return "glass_cab"
-    if pin:
-        # Three steps for each doubling of the light: enough for leaves, and few enough paints.
-        shade = max(0.1, round(shade * 8) / 8)
-        colour = [min(1.0, v * shade) for v in PAINTS[pin][slot][:3]]
-        name = "fix_" + "".join(f"{round(v ** (1 / 2.2) * 255):02x}" for v in colour)
-        PAINT[name] = [round(v, 5) for v in colour]
-        return name
-    return f"cab_{slot}_{max(1, round(shade * 10)) * 10}"
-
-
-def turned(v):
-    return (-v[0], -v[1], v[2])
+# Drawn where a ship has a lounge sofa of 0.875 m depth; it is no design of its own.
+PLAIN = {"cabin.sofa.3": "Straight sofa for three"}
 
 
 def build(design):
-    row = SHIP[design]
+    row = SHIP.get(design) or PLAIN[design]
     label, source, dress = (row, design, None) if isinstance(row, str) else (*row, None)[:3]
     p = FITTINGS[source](0)
     if dress:
@@ -116,8 +79,7 @@ def build(design):
     for n in set(names):
         if n.startswith("cab_"):
             paint[n] = n.split("_")[1]
-    rows = [(n, [turned(p.verts[k]) for k in f], [turned(q) for q in p.normals[i]]) for i, (n, f) in enumerate(zip(names, p.faces))]
-    block, count = model("prop." + design, rows, lamps, paint)
+    block, count = model("prop." + design, rows(p), lamps, paint)
     w, d, h = p.size
     facts = dict(id=design, name=label, texels=[ceil(v * 16 - 1e-6) for v in (w, d, h)])
     if design in STORAGE:
@@ -139,12 +101,12 @@ def tidy(data):
     return subprocess.run(["node", str(ROOT / "node_modules/prettier/bin/prettier.cjs"), "--parser", "json"], input=json.dumps(data), capture_output=True, text=True, check=True).stdout
 
 
-blocks, pins, facts = zip(*(build(d) for d in SHIP))
+blocks, pins, facts = zip(*(build(d) for d in (*SHIP, *PLAIN)))
 packed = gzip.compress(b"".join(blocks), compresslevel=9, mtime=0)
 out = {
     KIT: packed,
     PINS: tidy(dict(bytes=len(packed), sha256=hashlib.sha256(packed).hexdigest(), pieces=pins)).encode(),
-    FACTS: tidy(dict(schema="sidereal.cabin-furniture/1", unit="1/16 metre: width along the wall, depth, height", designs=facts)).encode(),
+    FACTS: tidy(dict(schema="sidereal.cabin-furniture/1", unit="1/16 metre: width along the wall, depth, height", designs=facts[: len(SHIP)])).encode(),
 }
 if "--check" in sys.argv:
     wrong = [p.name for p, data in out.items() if not p.exists() or p.read_bytes() != data]

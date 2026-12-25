@@ -28,23 +28,16 @@ export const TEMPLATE_OBJECT_PIECES: Readonly<Record<string, string>> = {
 };
 const FACING = { fore: 0, port: 1, aft: 2, starboard: 3 } as const;
 
-/** In the opt-in Orbital study, a generated three-seat socket matches the straight Blender deck object.
- * Squeezing the deeper L-shaped study piece into it halves the seat height.
- * Leave these sockets to buildObjects and retain the study piece for fixtures. */
+/** The shallow socket of a generated room takes the straight sofa: the one with a corner would
+ * shrink to half its size in it. */
 export function authoredTemplateObjectPiece(
   o: DressedShip["objects"][number],
-  orbital = false,
 ): string | undefined {
   if (
-    orbital &&
     o.designId === "shipyard.equipment.lounge-sofa" &&
-    !o.fixture
-  ) {
-    const [width, depth] =
-      FACING[o.facing] % 2 ? o.size : [o.size[1], o.size[0]];
-    if (width === 40 * TEXEL && depth === 14 * TEXEL && o.heightTexels === 14)
-      return undefined;
-  }
+    Math.min(...o.size) < 1
+  )
+    return "prop.cabin.sofa.3";
   return TEMPLATE_OBJECT_PIECES[o.designId];
 }
 
@@ -93,7 +86,6 @@ export function fittedObjectMatrix(
 export function authoredTemplateObjects(
   dressed: DressedShip,
   pieces: ReadonlyMap<string, AuthoredStudyPiece>,
-  orbital = false,
   furnishings: import("@sidereal/content/wayfarer-furnishings").FurnishingOverrides = {},
 ): TemplateObjectInstance[] {
   const rooms = new Map<string, number>();
@@ -103,7 +95,7 @@ export function authoredTemplateObjects(
     rooms.set(o.room, n + 1);
     const crate = o.designId === "cargo.standard.medium",
       pose = crate ? furnishings[sourceId] : undefined;
-    const id = authoredTemplateObjectPiece(o, orbital);
+    const id = authoredTemplateObjectPiece(o);
     if (!id) return [];
     const piece = pieces.get(id);
     if (!piece) throw Error(`Missing authored furnishing source: ${id}`);
