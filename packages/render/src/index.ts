@@ -2933,7 +2933,9 @@ async function buildWorld(
     // Aboard it goes with the player's own place in the ship.
     stretched?.camera(viewKick, deckView ? -avatar.position.z : undefined);
     const drawnAside =
-      !options.onFrameCamera && (kicked || !!jolted || !!stretched);
+        !options.onFrameCamera && (kicked || !!jolted || !!stretched),
+      usualRadius = camera.radius;
+    if (drawnAside && stretched) camera.radius *= stretched.back(!deckView);
     if (drawnAside) camera.target.addInPlace(viewKick);
     camera.minZ = Math.max(0.1, camera.radius * 0.02);
     camera.maxZ = freePose
@@ -3464,6 +3466,7 @@ async function buildWorld(
     scene.render();
     if (drawnAside) {
       camera.target.subtractInPlace(viewKick);
+      camera.radius = usualRadius;
       camera.getViewMatrix(true);
     }
     const frameCpuMs = performance.now() - frameStarted;

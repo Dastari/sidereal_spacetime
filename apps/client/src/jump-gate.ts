@@ -46,8 +46,10 @@ import {
   gateAdvice,
   gateApproach,
   gateFare,
+  gateLaneOf,
   gateThrow,
   gateToWorld,
+  gateWayM,
   gateWait,
   inGate,
 } from "@sidereal/sim/jump-gate";
@@ -405,14 +407,21 @@ export function jumpGateScene(db: Db):
           }
         : undefined;
     // The ship is drawn standing here while the server still brings it out.
-    const place =
-        to && toLook && (own || to.systemId === systemId)
-          ? gateThrow(to, toLook, JUMP_LAND_S)
-          : undefined,
-      stands = place && {
-        ...place,
-        way: own ? undefined : inGate(to!, place).along - toLook!.light.atM,
-      };
+    const ship = db.visibleShipMotion.shipId.find(shipId) ?? undefined,
+      seen = !!to && !!toLook && (own || to.systemId === systemId),
+      lane =
+        seen && gate.phase === "exit" && ship
+          ? gateLaneOf(to, toLook, ship)
+          : GATE_LANE_M,
+      stands =
+        seen && lane !== undefined
+          ? {
+              ...gateThrow(to, toLook, JUMP_LAND_S, lane),
+              way: own ? undefined : gateWayM(toLook, JUMP_LAND_S),
+            }
+          : seen
+            ? ship
+            : undefined;
     return wavesOf(
       db,
       gate,
@@ -420,10 +429,7 @@ export function jumpGateScene(db: Db):
       { id: gate.gateId, shipId, drive: false, own },
       jumpThrownAt(look.light.pullS, own),
       light,
-      stands ??
-        (own
-          ? (db.visibleShipMotion.shipId.find(shipId) ?? undefined)
-          : undefined),
+      stands ?? (own ? ship : undefined),
     );
   });
   const gone: string[] = [];

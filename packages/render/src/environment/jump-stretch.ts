@@ -15,8 +15,10 @@ export interface JumpStretch {
   long: number;
   wide: number;
   shift: number;
-  /** The camera outside goes this far with it. */
+  /** The camera outside goes this far with it, and is this many times as far away: the bow and the window
+   * stay in the picture. */
   camera: number;
+  back: number;
   /** How hard the ship shakes, 0 to 1. */
   shake: number;
   /** How hard light and dust are drawn the same way, 0 to 1. */
@@ -34,7 +36,9 @@ const DRAWN = 0.7,
   THROWN = 0.9,
   BEHIND = 1.2;
 /** The camera goes this share of the way with a ship it looks at from outside. */
-const CAMERA = 0.4;
+const CAMERA = 0.6;
+/** And so much farther away for each length that it grows. */
+const BACK = 0.5;
 /** The bow stands after this share of the landing, the stern at its end. */
 const BOW = 0.45;
 /** Drawn to twice its length it is this share narrower. */
@@ -112,6 +116,7 @@ export function jumpStretch(
     wide: line * (1 - NARROW * Math.max(-0.5, Math.min(1, long - 1))),
     shift: (bow + stern) / 2,
     camera: ((bow + stern) / 2) * CAMERA,
+    back: 1 + BACK * clamp(long - 1),
     shake,
     tension,
   };
