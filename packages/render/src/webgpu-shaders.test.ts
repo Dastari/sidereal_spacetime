@@ -62,6 +62,8 @@ import type { SurfaceGeometry } from "./environment/planet-terrain";
 
 import { createCombatBatch } from "./ship-activation-batch";
 import { createFeelPlayer } from "./weapon-feel/player";
+import { createMining } from "./mining";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { createFogVolume } from "./environment/fog-volume";
 import { PATTERN_ATTRIBUTE, PatternPaint } from "./surface-pattern";
 import { createSignalBars } from "./signal-lights";
@@ -265,6 +267,57 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     expectClean(harness.failures.slice(failed), "weapon feel shaders");
     expect(harness.glslStages.count - stages).toBe(4);
     feel.dispose();
+    scene.dispose();
+  });
+  it("compiles a mining beam, the rock that it cuts and the ore that floats out", async () => {
+    const scene = sceneWithCamera(),
+      failed = harness.failures.length,
+      mining = createMining(scene, () => {}),
+      origin = { x: 0, y: 0 },
+      rock = {
+        id: "r",
+        kind: "asteroid",
+        x: 0,
+        y: 20,
+        height: 0,
+        radius: 5,
+        seed: 1,
+        heading: 0,
+        appearance: "silica",
+      };
+    for (let i = 0; i < 20; i++) {
+      mining.bodies(
+        [rock],
+        {
+          beams: [
+            {
+              id: "b",
+              shipId: "s",
+              mountId: "m",
+              rockId: "r",
+              rock,
+              from: origin,
+            },
+          ],
+          rocks: [{ id: "r", left: 10, total: 40 }],
+        },
+        origin,
+        0.1,
+        false,
+      );
+      mining.update([], origin, 0.1, 6, false);
+    }
+    // The ore is drawn in many places at once with the material of the rocks.
+    const ore = scene.getMeshByName("voxel-asteroid")!.clone("ore", null)!;
+    (ore as Mesh).thinInstanceSetBuffer(
+      "matrix",
+      new Float32Array([...Matrix.Identity().m, ...Matrix.Identity().m]),
+      16,
+      false,
+    );
+    await compileScene(scene);
+    expectClean(harness.failures.slice(failed), "mining shaders");
+    mining.dispose();
     scene.dispose();
   });
   it("compiles missile smoke and spatial fog", async () => {
