@@ -404,6 +404,8 @@ import {
   type JumpGateState,
 } from "./jump-gate";
 import { createJumpWaves } from "./environment/jump-wave-pass";
+import { createScreenEffects } from "./screen-effects/pass";
+import type { ScreenEffect } from "@sidereal/content/screen-effects";
 import { createJumpStretches } from "./environment/jump-stretches";
 import {
   stationKit,
@@ -612,6 +614,12 @@ export type SceneState = {
   reducedMotion?: boolean;
   /** The player's own choice; without one, weapon effects follow `reducedMotion`. */
   reducedFlash?: boolean;
+  /** Full screen effects that somebody has a reason for, asked again for each picture. */
+  screenEffects?: () => readonly ScreenEffect[];
+  /** The player's own strength of them, 0..1. */
+  screenEffectAmount?: number;
+  /** A slider is tried: no soft way in and out. */
+  screenEffectsAtOnce?: boolean;
   bodies?: readonly SpaceBodyState[];
   /** The jump the ship is making. Drawn only; the server says when each part begins. */
   jump?: JumpMoment;
@@ -985,6 +993,7 @@ async function buildWorld(
   let inTheLight: ReadonlySet<string> = new Set();
   const jumpWaves = createJumpWaves(scene);
   const jumpStretches = createJumpStretches();
+  const screenEffects = createScreenEffects(scene);
   /** Set with the first picture. */
   let quietAt = Infinity,
     quietBuilt = false,
@@ -1018,6 +1027,7 @@ async function buildWorld(
     });
     if (!quietBuilt && performance.now() >= quietAt) {
       quietBuilt = true;
+      screenEffects.prepare();
       const small = quietMeshes(scene);
       enqueueWebGPUPipelinePrewarm(scene, small, "scene");
       void buildShadersAhead(
@@ -3557,6 +3567,12 @@ async function buildWorld(
       flightActiveSet.invalidate();
     }
     showJumpWaves();
+    screenEffects.update(state.screenEffects?.() ?? [], dt, {
+      amount: state.screenEffectAmount,
+      atOnce: state.screenEffectsAtOnce,
+      calm: state.reducedFlash || state.reducedMotion,
+      areas: antialiasing.snapshot().effective.mode !== "off",
+    });
     inTheLight = shipsInTheLight(gatesNow?.gates ?? [], gatesNow?.gone);
     if (
       jumpDrive.update(
@@ -5480,6 +5496,7 @@ async function buildWorld(
       docks.dispose();
       jumpGates.dispose();
       jumpWaves.dispose();
+      screenEffects.dispose();
       surround.dispose();
       fastSnapshot?.dispose();
       flightActiveSet.dispose();

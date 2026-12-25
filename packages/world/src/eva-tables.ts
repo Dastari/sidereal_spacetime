@@ -109,6 +109,8 @@ export const evaSuit = table(
     sealIntegrity: t.f64().default(1),
     maglockRequested: t.bool().default(true),
     lastExposureMicros: t.u64().default(0n),
+    /** The wearer switched the night vision of the visor on. It works while the visor is shut. */
+    nightVision: t.bool().default(false),
   },
 );
 

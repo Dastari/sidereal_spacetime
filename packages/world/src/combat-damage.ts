@@ -773,13 +773,17 @@ function suitExposureFor(ctx: Pick<Context, "db">, characterId: string) {
  */
 export function closeVisor(ctx: Context, characterId: string) {
   const suit = ctx.db.evaSuit.characterId.find(characterId);
-  if (!suit || suit.helmetSealed) return;
+  if (!suit || suit.helmetSealed || !wearsVisor(ctx, characterId)) return;
+  ctx.db.evaSuit.characterId.update({ ...suit, helmetSealed: true });
+}
+
+/** A helmet with a visor is on the head. */
+export function wearsVisor(ctx: Pick<Context, "db">, characterId: string) {
   for (const item of ctx.db.inventoryItem?.by_character.filter(characterId) ??
     [])
-    if (item.equipmentSlot === "helmet" && isVisoredHelmet(item.definitionId)) {
-      ctx.db.evaSuit.characterId.update({ ...suit, helmetSealed: true });
-      return;
-    }
+    if (item.equipmentSlot === "helmet" && isVisoredHelmet(item.definitionId))
+      return true;
+  return false;
 }
 
 function interiorExposureFor(ctx: Pick<Context, "db">, characterId: string) {
@@ -878,6 +882,7 @@ export function stepDamage(ctx: Context) {
         sealIntegrity: 1,
         maglockRequested: true,
         lastExposureMicros,
+        nightVision: false,
         revision: 0n,
       });
     if (due === 0n) return;

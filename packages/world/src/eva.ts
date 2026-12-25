@@ -84,7 +84,7 @@ import {
   commitFlightCharacter,
   markShipFlightDirty,
 } from "./construction-flight-dirty";
-import { damageCharacter, isDead } from "./combat-damage";
+import { damageCharacter, isDead, wearsVisor } from "./combat-damage";
 import { clearAim } from "./combat";
 import { freeDeckSpot } from "./character-death";
 import { visibleEquipment, visibleAppearance } from "./crew-presentation";
@@ -515,6 +515,7 @@ export function normalizeSuit(row: SuitRow): SuitRow {
     sealIntegrity: row.sealIntegrity ?? 1,
     maglockRequested: row.maglockRequested ?? true,
     lastExposureMicros: row.lastExposureMicros ?? 0n,
+    nightVision: row.nightVision ?? false,
   };
 }
 
@@ -540,6 +541,7 @@ export function defaultSuitRow(
     maglockRequested: true,
     lastExposureMicros: 0n,
     revision: 0n,
+    nightVision: false,
   };
 }
 
@@ -704,6 +706,28 @@ export function evaSetHelmetSeal(
     revision: base.revision + 1n,
   });
   writeSuitReceipt(ctx, actor, op.id, op.request);
+}
+
+/**
+ * The night vision of the visor. Every helmet with a visor has it, and it works while the visor is shut.
+ * The server keeps the switch because it takes suit power outside; what it shows is the client's paint
+ * over what was sent anyway. Says the state that is wanted, so a repeat changes nothing.
+ */
+export function evaSetNightVision(ctx: Context, { on }: { on: boolean }) {
+  const actor = actorOf(ctx);
+  const existing = ctx.db.evaSuit.characterId.find(actor.id);
+  const base = existing
+    ? normalizeSuit(existing)
+    : defaultSuitRow(ctx, actor.id, actor.owner, 0);
+  if (base.nightVision === on) return;
+  if (on) {
+    if (!wearsVisor(ctx, actor.id))
+      throw new SenderError("Put on a helmet with a visor.");
+    if (!base.helmetSealed) throw new SenderError("Close the visor first.");
+    if (base.powerJ <= 0) throw new SenderError("The suit has no power.");
+  }
+  // No new revision: a seal request that is on its way still fits.
+  writeSuit(ctx, { ...base, nightVision: on });
 }
 
 /**
@@ -2410,6 +2434,7 @@ export const ownEvaSuitProjection = t.row("EvaSuitStatus", {
   maglockRequested: t.bool(),
   maglockActive: t.bool(),
   revision: t.u64(),
+  nightVision: t.bool(),
 });
 export const shipGravityProjection = t.row("ShipGravityStatus", {
   shipId: t.string().primaryKey(),
@@ -2534,6 +2559,7 @@ export function ownEvaSuit(ctx: ReadContext) {
       maglockRequested: suit.maglockRequested,
       maglockActive,
       revision: suit.revision,
+      nightVision: suit.nightVision,
     },
   ];
 }

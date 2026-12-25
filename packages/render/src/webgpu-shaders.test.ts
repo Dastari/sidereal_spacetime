@@ -38,6 +38,7 @@ import { createCurtain } from "./jump-gate";
 import { createRingLight } from "./jump-gate/ring";
 import { createStorm } from "./jump-gate/wild";
 import "./environment/jump-wave-pass";
+import "./screen-effects/shader";
 import { InstrumentMotion } from "./prefab-ship/orbital-instrument-motion";
 import { createObjectOutline } from "./object-outline";
 import { createSelectionSilhouette } from "./selection-silhouette";

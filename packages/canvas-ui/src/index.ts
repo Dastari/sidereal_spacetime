@@ -527,6 +527,10 @@ export type GameUIState = {
   reducedMotion: boolean;
   /** Signal lights hold still and gunfire is dimmer. */
   reducedFlash: boolean;
+  /** Strength of the full screen effects, 0..1. */
+  effectAmount?: number;
+  /** A shut visor or a helm that can show it. */
+  nightVision?: boolean;
   /** People on stations make short remarks. */
   chatter?: boolean;
   /** One line in space about what could be done next. */
@@ -703,6 +707,7 @@ export type GameUIActions = FireActions &
     vista: (id: string) => void;
     motion: (reduced: boolean) => void;
     flash: (reduced: boolean) => void;
+    effectAmount?: (amount: number) => void;
     camera: () => void;
     focusDestination: (id?: string) => void;
     crew: (appearance: CrewAppearance) => void;
@@ -1316,6 +1321,7 @@ export function createGameUI(
     const hidden = new Set<ActionId>();
     const fire = state.shipHud?.fire;
     if (!state.vaultPrompt) hidden.add("climb");
+    if (!state.nightVision) hidden.add("night-vision");
     if (!fire?.missile || fire.missile.variant === "standard")
       hidden.add("lock");
     return {
@@ -2005,6 +2011,8 @@ export function createGameUI(
         motion: actions.motion,
         reducedFlash: state.reducedFlash,
         flash: actions.flash,
+        effectAmount: state.effectAmount,
+        setEffectAmount: actions.effectAmount,
         chatter: state.chatter,
         setChatter: actions.chatter,
         ideas: state.ideas,
