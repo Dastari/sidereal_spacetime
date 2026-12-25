@@ -6,7 +6,8 @@ import {
   type ConstructionPilotContext,
 } from "./construction-pilot-authority";
 import { isHelmBroken } from "./helm-damage";
-export { HELM_BROKEN_ERROR } from "./construction-pilot";
+import { HELM_BROKEN_ERROR } from "./construction-pilot";
+export { HELM_BROKEN_ERROR };
 import { shipPowerExpired, shipPowerPassedCommand } from "./ship-power";
 import { tanksOf } from "./ship-running";
 
@@ -156,4 +157,27 @@ export function classifyPilotIntentRejection(
   if (isPrefabPowerStale(ctx, station.shipId)) return "stale-power";
   if (shipPowerPassedCommand(ctx, station.shipId)) return "late-command";
   return isShipOutOfFuel(ctx, station.shipId) ? "no-fuel" : "occupy-station";
+}
+
+/** What the pilot is told. `otherwise` is for a seat, a right or power that is really missing; a
+ * server that is only behind says so, and the client asks again by itself. */
+export function pilotRefusal(
+  ctx: ConstructionPilotContext,
+  characterId: string,
+  otherwise: string,
+): string {
+  switch (classifyPilotIntentRejection(ctx, characterId)) {
+    case "stale-power":
+      return STALE_SHIP_POWER_ERROR;
+    case "damage-update":
+      return DAMAGE_UPDATE_ERROR;
+    case "late-command":
+      return LATE_COMMAND_ERROR;
+    case "no-fuel":
+      return NO_FUEL_ERROR;
+    case "broken-helm":
+      return HELM_BROKEN_ERROR;
+    default:
+      return otherwise;
+  }
 }

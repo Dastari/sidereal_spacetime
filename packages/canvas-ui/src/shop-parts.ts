@@ -44,6 +44,8 @@ export interface ShopGood {
   readonly opensAt?: number;
   /** Too heavy to carry; it is delivered. */
   readonly freight?: boolean;
+  /** Where such goods wait on this station. */
+  readonly freightAt?: string;
   /** For sale, but not on show in the room. */
   readonly unshown?: boolean;
   /** Not for sale here: the shop that has it, "Ship Hall, deck 2". */

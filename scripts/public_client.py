@@ -146,10 +146,17 @@ def _command(action, cfg, lifecycle, *, artifact=None, artifact_sha256=None, exp
         staged = {'origin': cfg['auth']['client_origin'], 'sha256': digest, 'release': str(release), 'source': origin}
         (home / 'staged.json').write_text(json.dumps(staged, indent=2))
         print('Public build staged:', digest, source_words(staged))
-    if action in ('deploy', 'activate'):
-        staged = json.loads((home / 'staged.json').read_text())
+    if action in ('deploy', 'activate', 'rollback'):
+        from public_delivery import read, refuse_page_it_cannot_serve, verify
+        live = read(home / 'release.json') or {}
+        earlier = live.pop('earlier', [])
+        if action == 'rollback':
+            if not earlier:
+                raise RuntimeError('The live record names no page before this one')
+            staged = earlier[0]
+        else:
+            staged = json.loads((home / 'staged.json').read_text())
         if expected_staged_sha256 is not None:
-            live = json.loads((home / 'release.json').read_text())
             if live['sha256'] != expected_live_sha256 or staged['sha256'] != expected_staged_sha256:
                 raise RuntimeError('Public release changed since review; reconcile before activation')
             if current.resolve() != Path(live['release']).resolve() or validate_build(current.resolve()) != expected_live_sha256:
@@ -157,14 +164,18 @@ def _command(action, cfg, lifecycle, *, artifact=None, artifact_sha256=None, exp
         release = Path(staged['release'])
         if release.resolve().parent != (home / 'releases').resolve() or validate_build(release) != staged['sha256']:
             raise RuntimeError('Staged public release failed verification')
+        refuse_page_it_cannot_serve(release, verify(home, read(home / 'delivery.json')) or ROOT / 'scripts')
         lifecycle.down('public-client')
         pending = home / 'next'
         pending.unlink(missing_ok=True)
         pending.symlink_to(release)
         pending.replace(current)
-        (home / 'release.json').write_text(json.dumps(staged, indent=2))
+        # The pages that were really live, the last one first: the way back, and the files of pages still open.
+        # The folders alone do not tell, for most of them were only staged.
+        earlier = [record for record in ([live] if live else []) + earlier if record['sha256'] != staged['sha256']][:3]
+        (home / 'release.json').write_text(json.dumps({**staged, 'earlier': earlier}, indent=2))
         print('Public build activated:', staged['sha256'], source_words(staged))
-    if action in ('deploy', 'activate', 'up'):
+    if action in ('deploy', 'activate', 'rollback', 'up'):
         command, env = serve_command(cfg)
         existing = lifecycle.load().get('public-client')
         if not existing or not lifecycle.alive(existing):

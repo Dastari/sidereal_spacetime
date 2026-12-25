@@ -41,20 +41,34 @@ const nativeAir: Record<
   moon: [1, 1, 0],
 };
 
+/** The thin air of a moon has the colour of what rises from its ground (#240). */
+const moonAir: readonly [name: RegExp, colour: string, radius?: number][] = [
+  [/^crystal-moon-1/, "#c03cff"],
+  // Its plates leave gaps down to here, where the air must not shine through.
+  [/^crystal-moon-2/, "#c03cff", 0.8],
+  [/^ice-moon/, "#3f9dff"],
+  [/^desert-moon/, "#ff8a4a"],
+  [/^toxic-moon/, "#9dff3c"],
+  [/^volcanic-moon/, "#ff5a24"],
+  [/^(ocean|temperate)-moon/, "#3fa8ff"],
+];
+
 export function createNativePlanetAtmosphere(
   scene: Scene,
   name: string,
-  style: PlanetStyle,
+  { id, style }: { readonly id: string; readonly style: PlanetStyle },
   strength: number,
   lightDirection?: Vector3,
 ) {
-  const [radius, gain, haze, spread] = nativeAir[style];
+  const [air, gain, haze, spread] = nativeAir[style];
+  const [, colour, radius = air] =
+    (style === "moon" && moonAir.find(([moon]) => moon.test(id))) || [];
   return createPlanetAtmosphere(
     scene,
     name,
     radius,
-    planetAirColor(style),
-    Math.min(1, strength * gain),
+    colour ? Color3.FromHexString(colour) : planetAirColor(style),
+    Math.min(1, strength * (colour ? 3.2 : gain)),
     lightDirection,
     haze,
     spread,
