@@ -6,6 +6,7 @@
  */
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
@@ -22,9 +23,12 @@ import {
 import { createVoxelCrewVisual } from "../crew/voxel-crew";
 import { createVoxelCrewOutfit } from "../crew/voxel-crew-outfit";
 import { type LivingBody, livingBody } from "../station-people/body";
+import { addFarVersion, plainerVersion } from "../screen-detail";
 import { bake, dress, type Finishes, still } from "./bake";
 
 type Look = CrewAppearance & { figure?: true };
+/** A dressed body has 9,000 triangles and stands 80 dots high on the screen. */
+const FAR_TRIANGLES = 2400;
 /** The crew body looks to -Z, a customer stands at +Z. */
 const FACING = Matrix.RotationY(Math.PI);
 const textureOf = (mesh: Mesh) =>
@@ -210,8 +214,17 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         { origin: FACING },
       );
       for (const part of parts) {
+        // Figures are joined with the goods around them later, in one version.
+        const far = look.figure
+          ? undefined
+          : await plainerVersion(
+              VertexData.ExtractFromMesh(part, true, true),
+              FAR_TRIANGLES,
+            );
+        if (disposed || scene.isDisposed) return undefined;
         part.parent = node;
         part.isVisible = true;
+        if (far) addFarVersion(part, far);
       }
       if (!look.figure)
         for (const mesh of body)

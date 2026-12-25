@@ -243,7 +243,8 @@ export function modelsToCheck(
         far: () => stationTriangles(piece, 1),
         footprint: own && [own.size[0], own.size[1]],
         stands:
-          !/^(plant\.hang|tree\.|belt\.queue|pipe\.|fill\.|good\.|top\.)/.test(
+          // Pipes overhead turn round their machine or rack, the leaf of a gate round its hinge.
+          !/^(plant\.hang|tree\.|belt\.queue|pipe\.|rack\.pipe\.|riser\.|fence\.leaf\.|fill\.|good\.|top\.)/.test(
             piece.id,
           ) && (hangs ? "wall" : true),
         // Places for goods must be on or in the piece itself.
@@ -301,8 +302,9 @@ export function modelsToCheck(
   }
   for (const [path, prefix, kind] of [
     ["factory/conveyor/r002/pieces.glb", "belt", "machine"],
-    ["factory/conveyor/r002/stock-1.glb", "stock", "goods"],
-    ["factory/conveyor/r002/stock-2.glb", "stock", "goods"],
+    ["factory/conveyor/r003/stock-1.glb", "stock", "goods"],
+    ["factory/conveyor/r003/stock-2.glb", "stock", "goods"],
+    ["factory/conveyor/r003/stock-3.glb", "stock", "goods"],
   ] as const) {
     const bytes = read(path);
     if (!bytes) continue;

@@ -2,6 +2,10 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/art_library/stackable_freight.py
 Append -- --masks for selector paint maps, -- --thumbnails for factory icons, or both flags.
+
+freight-far-r001 holds each case once more with at most FAR triangles, for the usual height of the
+camera (#778). It is drawn by the same code without the small edges; of its faces those stay that
+show most from above.
 """
 
 import sys
@@ -17,6 +21,8 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 DEST = Path(__file__).resolve().parents[2] / "assets/runtime/ship-objects/freight-r001"
+DEST_FAR = DEST.with_name("freight-far-r001")
+FAR = 600
 
 # The role belongs to the part, independent of its RGB (e.g. medium case vs warning paint).
 PROTECTED, PRIMARY, SECONDARY, ACCENT, TRIM, METAL, DARK, STRIPE = range(8)
@@ -189,8 +195,13 @@ class Fabrication:
                 dye.data[corner].uv = (code.channel + wear, shade)
                 colors.data[corner].color_srgb = (*(pigment * shade), 1)
 
-    def export(self, name, finish, dimensions):
+    def export(self, name, finish, dimensions, far):
         self.check_contacts(dimensions)
+        self.build(name, finish, DEST, dimensions)
+        far.keep_seen(self)
+        far.build(name, finish, DEST_FAR)
+
+    def build(self, name, finish, folder, dimensions=None):
         mesh = bpy.data.meshes.new(name)
         mesh.from_pydata(self.vertices, [], self.faces)
         assert not mesh.validate()
@@ -201,17 +212,87 @@ class Fabrication:
         mesh.materials.append(finish)
         obj = bpy.data.objects.new("GEO-" + name, mesh)
         bpy.context.collection.objects.link(obj)
-        obj.select_set(True)
         bpy.context.view_layer.update()
-        assert (obj.dimensions - Vector(dimensions)).length < 0.00001, (name, obj.dimensions)
-        assert abs(min(p.co.z for p in mesh.vertices)) < 0.00001
+        if dimensions:
+            assert (obj.dimensions - Vector(dimensions)).length < 0.00001, (name, obj.dimensions)
+            assert abs(min(p.co.z for p in mesh.vertices)) < 0.00001
+        obj.select_set(True)
         bpy.ops.export_scene.gltf(
-            filepath=str(DEST / (name + ".glb")),
+            filepath=str(folder / (name + ".glb")),
             use_selection=True,
             export_format="GLB",
             export_animations=False,
         )
         obj.select_set(False)
+
+
+class Far(Fabrication):
+    """The same case from plain boxes and eight-sided tanks."""
+
+    def plate(self, color, center, size, cut=0, bevel=0, axis=UP):
+        super().plate(color, center, size, 0, 0, axis)
+
+    def lathe(self, center, sections, axis=UP, segments=24):
+        if segments < 20:
+            return
+        if len(sections) > 4:  # the vessel itself; its hoops keep their form
+            sections = [sections[0], sections[3], (*sections[8][:2], sections[6][2]), sections[-1]]
+        super().lathe(center, sections, axis, 10)
+
+    def keep_seen(self, near):
+        """Leave the faces that show most to a camera above, up to FAR triangles."""
+        tree = BVHTree.FromPolygons(self.vertices, self.faces)
+        seen = [0] * len(self.faces)
+        size = max((v.length for v in self.vertices)) + 0.1
+        steps = 90
+        for turn in range(9):
+            tilt = 0 if turn == 8 else 0.75
+            look = Matrix.Rotation(turn * tau / 8, 3, "Z") @ Matrix.Rotation(tilt, 3, "X")
+            for i in range(steps):
+                for j in range(steps):
+                    at = Vector(((i + 0.5) / steps * 2 - 1, (j + 0.5) / steps * 2 - 1, 2)) * size
+                    face = tree.ray_cast(look @ at, look @ Vector((0, 0, -1)))[2]
+                    if face is not None:
+                        seen[face] += 1
+        left, keep = FAR, []
+        for i in sorted(range(len(seen)), key=lambda i: -seen[i]):
+            cost = len(self.faces[i]) - 2
+            if seen[i] and cost <= left:
+                left -= cost
+                keep.append(i)
+        keep.sort()
+        smooth = set(self.smooth)
+        self.smooth = [n for n, i in enumerate(keep) if i in smooth]
+        self.faces, self.paint = ([list_[i] for i in keep] for list_ in (self.faces, self.paint))
+        used = sorted({v for face in self.faces for v in face})
+        at = {v: n for n, v in enumerate(used)}
+        self.vertices = [self.vertices[v] for v in used]
+        self.faces = [tuple(at[v] for v in face) for face in self.faces]
+        self.shadow = BVHTree.FromPolygons(near.vertices, near.faces)
+
+    def patina(self, mesh, colors):
+        """One shade for each face: the mean over it, as the near case has it."""
+        rays = []
+        for i in range(20):
+            r, a = ((i + 0.5) / 20) ** 0.5, i * pi * (3 - 5**0.5)
+            rays.append(Vector((r * cos(a), r * sin(a), (1 - r * r) ** 0.5)))
+        dye = mesh.uv_layers.new(name="Freight finish")
+        reach = 0.123
+        for face, code in zip(mesh.polygons, self.paint, strict=True):
+            rotate = Vector((0, 0, 1)).rotation_difference(face.normal)
+            corners = [self.vertices[v] for v in face.vertices]
+            shades = []
+            for corner in corners:
+                for part in (0.25, 0.55, 0.85):
+                    sample = corner.lerp(face.center, part) + face.normal * 0.004
+                    hits = (self.shadow.ray_cast(sample, rotate @ ray, reach)[3] for ray in rays)
+                    shadow = sum(1 - hit / reach for hit in hits if hit is not None)
+                    shades.append(max(0.36, 1 - 1.37 * (shadow / len(rays)) ** 0.77))
+            shade = sum(shades) / len(shades)
+            pigment = Vector(tuple(n / 255 for n in bytes.fromhex(code.rgb)))
+            for corner in face.loop_indices:
+                dye.data[corner].uv = (code.channel, shade)
+                colors.data[corner].color_srgb = (*(pigment * shade), 1)
 
 
 def cradle(m, w, d, h, paint):
@@ -722,6 +803,7 @@ def thumbnails():
 
 def main():
     DEST.mkdir(parents=True, exist_ok=True)
+    DEST_FAR.mkdir(exist_ok=True)
     bpy.ops.object.select_all(action="DESELECT")
     finish = bpy.data.materials.new("Freight powder coat")
     finish.use_nodes = True
@@ -734,11 +816,12 @@ def main():
     pigment.layer_name = "Finish"
     tree.links.new(pigment.outputs["Color"], shader.inputs["Base Color"])
     for style, (w, d, h, paint) in DESIGNS.items():
-        m = Fabrication()
-        cradle(m, w, d, h, Finish(paint, PRIMARY))
-        build = tanks if style.startswith("tank-") else cases
-        build(m, style, w, d, h, Finish(paint, ACCENT))
-        m.export("cargo-" + style, finish, (w, d, h))
+        both = Fabrication(), Far()
+        for m in both:
+            cradle(m, w, d, h, Finish(paint, PRIMARY))
+            build = tanks if style.startswith("tank-") else cases
+            build(m, style, w, d, h, Finish(paint, ACCENT))
+        both[0].export("cargo-" + style, finish, (w, d, h), both[1])
 
 
 if __name__ == "__main__":

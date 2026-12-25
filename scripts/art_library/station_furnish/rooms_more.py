@@ -969,6 +969,7 @@ def hq():
     for y in (1.25, 3.25, 5.25):
         r.put("fence.mesh.2", 13.6, y, 90)
     r.put("fence.gate.2", 14.7, 6.3)
+    r.put("fence.leaf.1", 13.78, 5.7, 90)
     r.put("fence.mesh.2", 16.7, 6.3)
     r.put("fence.mesh.2", 18.7, 6.3)
     r.wall("e", 0.5, ["rack.evidence.2", "rack.evidence.2"])

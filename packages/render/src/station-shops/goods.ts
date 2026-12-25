@@ -85,21 +85,32 @@ export function seatGood(
   box: GoodsBox,
   hold: ShopDisplay["hold"],
   full = false,
+  /** A ship part has its stand to itself and lies along it, or an engine shrinks to half its size. */
+  part = false,
 ): { matrix: Matrix; size: GoodsBox } {
-  const tilt =
-    !full &&
-    (hold === "upright"
-      ? size[0] > size[1]
-      : size[1] > size[0] && size[1] > box[1]);
-  const [w, h] = tilt ? [size[1], size[0]] : size;
-  const scale = Math.min(1, box[0] / w, box[1] / h, box[2] / size[2]);
+  const along = part && size[2] > size[0] && size[2] > box[2],
+    tilt =
+      !full &&
+      !along &&
+      (hold === "upright"
+        ? size[0] > size[1]
+        : size[1] > size[0] && size[1] > box[1]);
+  const [w, h, d] = along
+    ? [size[2], size[1], size[0]]
+    : tilt
+      ? [size[1], size[0], size[2]]
+      : size;
+  const scale = Math.min(1, box[0] / w, box[1] / h, box[2] / d);
   return {
-    matrix: Matrix.RotationZ(
-      tilt ? (hold === "upright" ? Math.PI / 2 : -Math.PI / 2) : 0,
+    matrix: (along
+      ? Matrix.RotationY(Math.PI / 2)
+      : Matrix.RotationZ(
+          tilt ? (hold === "upright" ? Math.PI / 2 : -Math.PI / 2) : 0,
+        )
     )
       .multiply(Matrix.Scaling(scale, scale, scale))
       .multiply(Matrix.Translation(0, (h * scale) / 2, 0)),
-    size: [w * scale, h * scale, size[2] * scale],
+    size: [w * scale, h * scale, d * scale],
   };
 }
 
@@ -329,6 +340,7 @@ export function createShopGoods(scene: Scene) {
         display.box,
         display.hold,
         !!provision(d.id),
+        display.floor,
       );
       const spots = goodsCopies(
         seat.size,
