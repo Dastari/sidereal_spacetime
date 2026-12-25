@@ -74,14 +74,15 @@ function trail(scene: Scene, widthM: number) {
       // the picture.
       for (const [back, light] of [
         [0, 0],
-        [0.3, 0.85],
+        [0.25, 1],
+        [0.55, 0.7],
         [1, 0],
       ] as const)
         for (const arm of [0, 1]) {
           positions.push(side * half * arm, 0, thick * back + half * arm - tip);
-          colors.push(tone.r, tone.g, tone.b, arm ? 0 : light * shine);
+          colors.push(tone.r, tone.g, tone.b, light * shine * (arm ? 0.2 : 1));
         }
-      for (const at of [first, first + 2])
+      for (const at of [first, first + 2, first + 4])
         indices.push(at, at + 1, at + 3, at, at + 3, at + 2);
     }
   }

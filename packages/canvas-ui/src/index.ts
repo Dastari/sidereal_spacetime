@@ -2771,7 +2771,14 @@ export function createGameUI(
         let bottom = bar.y - 6;
         const left = Math.max(12, bar.x),
           width = Math.min(w - left - 12, 420);
-        for (const r of [status, offered, vaulting && vault, tipAt])
+        for (const r of [
+          status,
+          offered,
+          vaulting && vault,
+          tipAt,
+          // The weapon, or the medkit in its place.
+          showCombat && weapon,
+        ])
           if (
             r &&
             r.x < left + width &&
