@@ -112,6 +112,7 @@ export const GAME_VIEW_KEYS = [
   "ownShipServiceRoutes",
   "ownSupercruise",
   "ownShipAutopilot",
+  "ownPirateNotices",
   "ownAfterburner",
   "ownShipPower",
   "ownShipCargoContainers",

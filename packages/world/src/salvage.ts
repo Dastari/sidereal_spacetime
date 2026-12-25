@@ -703,6 +703,8 @@ export function spawnShipWreckSalvage(
   cause?: { readonly causationId: string; readonly actorId?: string },
   /** Item level of what the loot table gives. */
   lootLevel = 1,
+  /** Goods that lie in it for certain, before the loot. */
+  goods: readonly string[] = [],
 ): SalvageRow {
   if (!systemId) fail("Ship wreck requires a valid system ID");
   try {
@@ -821,6 +823,25 @@ export function spawnShipWreckSalvage(
         placedItems++;
       }
     }
+  }
+
+  for (const itemId of goods) {
+    const def = defs?.find({ id: "", definitionId: itemId }),
+      [w, h] = [def?.width ?? 1, def?.height ?? 1],
+      slot = findGridSlot(
+        SALVAGE_GRID_WIDTH,
+        SALVAGE_GRID_HEIGHT,
+        occupied,
+        w,
+        h,
+      );
+    if (!slot) continue;
+    insertGoods(ctx, defs, containerId, { itemId, quantity: 1 }, slot);
+    occupied.push({
+      ...{ x: slot.x, y: slot.y },
+      ...(slot.rotated ? { w: h, h: w } : { w, h }),
+    });
+    placedItems++;
   }
 
   if (parsedLootTable && placedItems < SALVAGE_LIMITS.maxItemsPerSalvage) {

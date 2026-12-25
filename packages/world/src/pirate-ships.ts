@@ -1,0 +1,600 @@
+/**
+ * Pirate ships with a computer captain (#1224, wiki `Design/Features/Proposed/Computer-Flown
+ * Ships`). The captain only holds the controls: the physics, the fire control, the power and the
+ * damage are those of every ship, and it knows only what a pilot in its place could see. A ship
+ * comes out of the stock of its base while a player is near, and goes home when nobody is.
+ */
+import {
+  SenderError,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+} from "spacetimedb/server";
+import type { Infer } from "spacetimedb";
+import { shipName } from "@sidereal/content/display-names";
+import { prefabById } from "@sidereal/content/prefabs";
+import { SHARED_SYSTEM_MAX_TOTAL_SHIPS } from "@sidereal/content/shared-system";
+import { SHIP_AMMO_DEFINITIONS } from "@sidereal/content/ship-ammunition";
+import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
+import { canNavigate } from "@sidereal/sim/autopilot";
+import { shipToWorld } from "@sidereal/sim/eva";
+import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
+import {
+  planToShipMetres,
+  prefabShipObjects,
+} from "@sidereal/sim/prefab-deck-objects";
+import { componentFlightRole } from "@sidereal/sim/prefab-flight";
+import {
+  CAPTAIN,
+  fleeSteering,
+  holdNoseOn,
+  nextCaptainStage,
+  partToAimAt,
+  patrolSteering,
+  type CaptainStage,
+  type TargetPart,
+} from "@sidereal/sim/ship-captain";
+import { mountSlotKey } from "@sidereal/sim/ship-mounts";
+import { activeCharacterFor } from "./active-character";
+import { isDead, isShipDestroyed } from "./combat-damage";
+import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
+import { deleteRows, forgetMoments, shipRows } from "./developer-rows";
+import { gridStorageOf } from "./grid-storage";
+import type world from "./index";
+import type { pirateBase, pirateShip } from "./pirate-tables";
+import { installPrefabShip } from "./prefab-ship-authority";
+import { settleShipLoss } from "./ship-lost";
+import { shipPrefabBinding, type ShipPrefabBinding } from "./ship-logic";
+import {
+  shipMotionOf,
+  shipMotionsIn,
+  shipPlacesIn,
+  type ShipMotionRow,
+} from "./ship-motion";
+import {
+  fireAtPart,
+  gunsLoaded,
+  readShipArmament,
+  scannersSee,
+} from "./ship-mount-activation";
+import {
+  archiveJson,
+  priorOperation,
+  requireShipOperator,
+} from "./ship-operator";
+import { isRunningDark } from "./ship-running-dark";
+import { isShipLockedInTransit } from "./transit-gate";
+import { periodStarts } from "./world-clock";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type Definition = ReturnType<typeof resolveShipFlightDefinition>;
+type Captain = Infer<typeof pirateShip.rowType>;
+type BaseRow = Infer<typeof pirateBase.rowType>;
+type Fix = { x: number; y: number };
+
+const GREGALE = ACUBENS.map.bodies.find(({ name }) => name === "Gregale")!;
+/** All figures are a proposal. No base may lie in the first system: beginners live there. */
+export const PIRATE_BASES = [
+  {
+    id: "gregale",
+    systemId: ACUBENS.id,
+    /** The middle of the area it watches: the far side of the ice rocks. */
+    x: GREGALE.x + 60,
+    y: GREGALE.y + 1350,
+    prefabId: "rj.s.jackal-plan",
+  },
+] as const satisfies readonly (Fix & {
+  id: string;
+  systemId: string;
+  prefabId: string;
+})[];
+export const PIRATES = {
+  /** One ship in this time, while there is room in the stock. */
+  buildMicros: 43_200_000_000n,
+  /** Room for so many more ships than may be out. */
+  spare: 1,
+  /** It warns and fights this far from the middle, and follows a fight a little further. */
+  areaM: 900,
+  followM: 300,
+  gateM: 900,
+  stationM: 1000,
+  /** A player this near to the middle brings it out, and nobody may be near the place itself. */
+  callM: 1500,
+  outOfSightM: 1000,
+  /** Nobody this near for so long: it goes home. A ship that flees is gone sooner. */
+  aloneM: 2000,
+  aloneMicros: 60_000_000n,
+  lostSightM: 1000,
+  lostSightMicros: 10_000_000n,
+  wreckMicros: 1_800_000_000n,
+} as const;
+const SECOND = 1_000_000n,
+  LOOK = 200_000n;
+const baseOf = (id: string) => PIRATE_BASES.find((b) => b.id === id);
+const apart = (a: Fix, b: Fix) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** The stock at this moment: nothing is written while time goes by. */
+export function stockAt(row: BaseRow, now: bigint) {
+  const most = row.ships + PIRATES.spare;
+  if (row.stock >= most) return { stock: most, stockMicros: now };
+  const built = (now - row.stockMicros) / PIRATES.buildMicros;
+  return BigInt(row.stock) + built >= BigInt(most)
+    ? { stock: most, stockMicros: now }
+    : {
+        stock: row.stock + Number(built),
+        stockMicros: row.stockMicros + built * PIRATES.buildMicros,
+      };
+}
+
+/** The switch. Off in every world until an operator turns it on; then the stock is full. */
+export function setPirateBase(
+  ctx: Context,
+  args: { operationId: string; baseId: string; on: boolean; ships: number },
+) {
+  requireShipOperator(ctx);
+  const { db } = ctx,
+    kind = "set-pirate-base",
+    request = archiveJson(args);
+  if (priorOperation(db, ctx.sender, args.operationId, kind, request)) return;
+  const base = baseOf(args.baseId),
+    now = ctx.timestamp.microsSinceUnixEpoch;
+  if (!base || (base.systemId as string) === HOME_SYSTEM)
+    throw new SenderError("No such base");
+  if (!Number.isInteger(args.ships) || args.ships < 1 || args.ships > 5)
+    throw new SenderError("1 to 5 ships at once");
+  const { on, ships } = args,
+    old = db.pirateBase.id.find(base.id),
+    row = {
+      ...{ id: base.id, on, ships },
+      ...(old && old.ships === ships
+        ? stockAt(old, now)
+        : { stock: ships + PIRATES.spare, stockMicros: now }),
+    };
+  if (old) db.pirateBase.id.update(row);
+  else db.pirateBase.insert(row);
+  db.shipOperatorOperation.insert({
+    operationId: args.operationId,
+    principal: ctx.sender,
+    kind,
+    request,
+    summaryJson: archiveJson(row),
+    createdMicros: now,
+  });
+}
+
+/** Ships with somebody alive aboard, and people outside. Read at most once in a step. */
+function playersIn(ctx: Context, systemId: string) {
+  const { db } = ctx,
+    ships: ShipMotionRow[] = [],
+    all: Fix[] = [];
+  for (const ship of shipMotionsIn<ShipMotionRow>(db, systemId))
+    for (const person of db.character.by_ship.filter(ship.shipId))
+      if (person.connected && !isDead(ctx, person.id)) {
+        all.push(ship);
+        if (!db.evaBody.characterId.find(person.id)) {
+          ships.push(ship);
+          break;
+        }
+      }
+  for (const body of db.evaBody.iter())
+    if (body.systemId === systemId) all.push(body);
+  return { ships, all };
+}
+type Players = ReturnType<typeof playersIn>;
+
+/** Whoever is here is left alone: the gate with its depot, and every station. */
+function quietPlace(db: Context["db"], systemId: string, at: Fix) {
+  if (apart(at, ACUBENS.gate) < PIRATES.gateM) return true;
+  for (const host of db.stationPlanHost.by_system.filter(systemId))
+    if (host.stage !== "off" && apart(at, host) < PIRATES.stationM) return true;
+  return false;
+}
+
+const AMMO = new Set(SHIP_AMMO_DEFINITIONS.map(({ id }) => id));
+/** Goods on its cargo grid. Its own rounds are none. */
+function carriesCargo({ db }: Context, shipId: string) {
+  for (const { container } of gridStorageOf(db, shipId))
+    for (const item of db.inventoryItem.by_container.filter(container.id))
+      if (item.quantity > 0 && !AMMO.has(item.definitionId)) return true;
+  return false;
+}
+
+type Places = ReadonlyMap<string, readonly [number, number]>;
+const places = new WeakMap<ShipPrefabBinding, Places>();
+/** The middle of every part, in the ship's own frame. */
+function placesOf(binding: ShipPrefabBinding): Places {
+  let found = places.get(binding);
+  if (!found) {
+    const local = planToShipMetres(binding.doc);
+    found = new Map(
+      prefabShipObjects(binding.doc, binding.catalog).map(
+        ({ id, min, max }) => [
+          id,
+          local([(min[0] + max[0]) / 2, (min[1] + max[1]) / 2]),
+        ],
+      ),
+    );
+    places.set(binding, found);
+  }
+  return found;
+}
+/** What a ship fights and flies with, and how much of it works. */
+function fightingParts(ctx: Context, ship: ShipMotionRow) {
+  const { shipId } = ship,
+    rig = readShipArmament(ctx, shipId),
+    binding = shipPrefabBinding(ctx.db, shipId);
+  if (!rig || !binding) return [];
+  const middle = placesOf(binding),
+    guns = new Set(
+      rig.arcs
+        .filter((a) => a.category === "weapon" && a.rangeM > 0)
+        .map((a) => a.mount),
+    );
+  return rig.mounts.flatMap((mount) => {
+    const spec = binding.catalog.get(rig.installed(mount.id)?.id ?? ""),
+      gun = guns.has(mount.id) && !!rig.installed(mount.id)?.weapon,
+      main = !!spec && componentFlightRole(spec, "face") === "actuator";
+    if (!gun && !main) return [];
+    const id = "mount:" + mount.id,
+      [x, y] = shipToWorld(ship, middle.get(id) ?? [0, 0]),
+      hp = ctx.db.shipComponentDamage.id.find(`${shipId}|${id}`)?.hp;
+    return [
+      {
+        ...{ id, x, y },
+        kind: gun ? ("gun" as const) : ("main" as const),
+        works: hp === undefined || hp > 0,
+        weight: gun ? 1 : spec!.thrustN!,
+      },
+    ];
+  }) satisfies (TargetPart & { weight: number })[];
+}
+function shareLeft(
+  parts: ReturnType<typeof fightingParts>,
+  kind: TargetPart["kind"],
+) {
+  let all = 0,
+    left = 0;
+  for (const p of parts) {
+    if (p.kind !== kind) continue;
+    all += p.weight;
+    if (p.works) left += p.weight;
+  }
+  return all ? left / all : 0;
+}
+
+/** Everything of one step, for the physics. Undefined: no captain is flying. */
+export function captainsAtTheHelm(ctx: Context) {
+  const { db } = ctx,
+    captains = new Map<string, Captain>();
+  if (db.pirateShip.count() > 0n)
+    for (const row of db.pirateShip.iter())
+      if (row.stage !== "beaten") captains.set(row.shipId, row);
+  if (!captains.size) return undefined;
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  return {
+    ordered: (shipId: string) => captains.has(shipId),
+    steer(ship: ShipMotionRow, definition: Definition) {
+      const row = captains.get(ship.shipId),
+        base = row && baseOf(row.baseId);
+      if (!row || !base) return;
+      const envelope = definition.status === "ready" && {
+          ...definition.envelope,
+          cruiseSpeed: compiledCruiseSpeed(definition.actuators),
+        },
+        flies =
+          definition.status === "ready" &&
+          definition.computer.installed &&
+          definition.computer.powered &&
+          canNavigate(envelope || undefined);
+      if (flies === row.stuckMicros > 0n)
+        db.pirateShip.shipId.update({ ...row, stuckMicros: flies ? 0n : now });
+      if (!flies || !envelope) return;
+      const target = row.targetShipId
+        ? shipMotionOf<ShipMotionRow>(db, row.targetShipId)
+        : undefined;
+      if (row.stage === "leaving")
+        return fleeSteering(ship, target ?? ACUBENS.gate, envelope);
+      if (!target || row.stage === "patrol")
+        return patrolSteering(ship, base, envelope);
+      if (row.stage === "warning")
+        return holdNoseOn(ship, target, target, CAPTAIN.warnM, envelope);
+      const aim = aimOf(db, row, target);
+      return holdNoseOn(ship, target, aim, CAPTAIN.fightM, envelope);
+    },
+  };
+}
+function aimOf(db: Context["db"], row: Captain, target: ShipMotionRow): Fix {
+  const binding = shipPrefabBinding(db, target.shipId),
+    local = binding && placesOf(binding).get(row.aimAt);
+  if (!local) return target;
+  const [x, y] = shipToWorld(target, local);
+  return { x, y };
+}
+
+/** Once per world step, after the physics. */
+export function stepPirates(ctx: Context, previous: bigint | undefined) {
+  const { db } = ctx,
+    now = ctx.timestamp.microsSinceUnixEpoch;
+  if (db.pirateBase.count() === 0n) return;
+  const look = periodStarts(previous, now, LOOK),
+    second = periodStarts(previous, now, SECOND);
+  const seen = new Map<string, Players>(),
+    players = (systemId: string) => {
+      const known = seen.get(systemId) ?? playersIn(ctx, systemId);
+      seen.set(systemId, known);
+      return known;
+    };
+  for (const row of [...db.pirateShip.iter()]) {
+    if (row.stage === "beaten") {
+      if (second) clearWreck(ctx, row, players);
+    } else if (look) think(ctx, row, players);
+    const at = db.pirateShip.shipId.find(row.shipId);
+    if (at?.stage !== "attack") continue;
+    const target = shipMotionOf<ShipMotionRow>(db, at.targetShipId),
+      ship = shipMotionOf<ShipMotionRow>(db, at.shipId);
+    if (target && ship && apart(ship, target) <= CAPTAIN.seesM)
+      fireAtPart(ctx, ship, target.shipId, aimOf(db, at, target));
+  }
+  if (second)
+    for (const row of [...db.pirateBase.iter()])
+      if (row.on) sendShip(ctx, row, players);
+}
+
+/** Five times a second: whom it deals with, and what it does next. */
+function think(
+  ctx: Context,
+  row: Captain,
+  players: (systemId: string) => Players,
+) {
+  const { db } = ctx,
+    { shipId } = row,
+    now = ctx.timestamp.microsSinceUnixEpoch,
+    base = baseOf(row.baseId),
+    ship = shipMotionOf<ShipMotionRow>(db, shipId);
+  if (!base || !ship) return void db.pirateShip.shipId.delete(shipId);
+  const { ships, all } = players(ship.systemId),
+    leaving = row.stage === "leaving",
+    near = leaving ? PIRATES.lostSightM : PIRATES.aloneM,
+    alone = !all.some((p) => apart(p, ship) < near),
+    aloneMicros = alone ? row.aloneMicros || now : 0n;
+  if (
+    alone &&
+    now - aloneMicros >=
+      (leaving ? PIRATES.lostSightMicros : PIRATES.aloneMicros)
+  )
+    return goHome(ctx, row);
+
+  const hits = db.shipDefense.shipId.find(shipId),
+    shooter = hits && hits.untilMicros > now ? hits.attacker : "",
+    fights = row.stage === "attack" || row.stage === "warning";
+  const parts = new Map<string, ReturnType<typeof fightingParts>>();
+  const candidates = ships.flatMap((other) => {
+    const id = other.shipId,
+      far = apart(ship, other),
+      current = fights && id === row.targetShipId,
+      shotFirst = id === shooter;
+    if (
+      id === shipId ||
+      apart(other, base) >
+        PIRATES.areaM + (current || shotFirst ? PIRATES.followM : 0) ||
+      quietPlace(db, ship.systemId, other) ||
+      isShipLockedInTransit(db, id) ||
+      isShipDestroyed(ctx, id) ||
+      (far > CAPTAIN.seesM &&
+        !current &&
+        !shotFirst &&
+        (isRunningDark(db, id) || !scannersSee(ctx, ship, other)))
+    )
+      return [];
+    const cargo = carriesCargo(ctx, id);
+    if (!cargo && !shotFirst) return [];
+    const theirs = fightingParts(ctx, other);
+    if (!theirs.some((p) => p.works)) return [];
+    parts.set(id, theirs);
+    const rank = (shotFirst ? 0 : 2) + (current ? 0 : 1);
+    return [{ id, far, cargo, shotFirst, rank }];
+  });
+  candidates.sort((a, b) => a.rank - b.rank || a.far - b.far);
+  const target = candidates[0],
+    own = fightingParts(ctx, ship);
+  const seconds = (since: bigint) => Number(now - since) / 1e6;
+  const same = target?.id === row.targetShipId;
+  const stage = isShipDestroyed(ctx, shipId)
+    ? "beaten"
+    : nextCaptainStage({
+        // Another ship gets a warning of its own.
+        stage:
+          row.stage === "warning" && target && !same
+            ? "patrol"
+            : (row.stage as CaptainStage),
+        inStageS: seconds(row.stageMicros),
+        stuckS: row.stuckMicros ? seconds(row.stuckMicros) : 0,
+        guns: shareLeft(own, "gun"),
+        mains: shareLeft(own, "main"),
+        loaded: gunsLoaded(ctx, shipId),
+        recalled: !db.pirateBase.id.find(row.baseId)?.on,
+        target,
+      });
+  // It flees from the one it fought last, and that one reads that it is beaten.
+  const targetShipId =
+      stage === "patrol"
+        ? ""
+        : stage === "leaving" || stage === "beaten"
+          ? row.targetShipId || shooter
+          : target!.id,
+    aimAt =
+      stage === "attack"
+        ? (partToAimAt(parts.get(targetShipId)!, ship, same ? row.aimAt : "")
+            ?.id ?? "")
+        : "",
+    stageMicros =
+      stage === row.stage && targetShipId === row.targetShipId
+        ? row.stageMicros
+        : now;
+  if (
+    stage !== row.stage ||
+    targetShipId !== row.targetShipId ||
+    aimAt !== row.aimAt ||
+    aloneMicros !== row.aloneMicros
+  )
+    db.pirateShip.shipId.update({
+      ...row,
+      ...{ stage, targetShipId, aimAt, stageMicros, aloneMicros },
+    });
+  // Without a reactor the last hit has settled it already.
+  if (stage === "beaten" && row.stage !== "beaten")
+    settleShipLoss(ctx, shipId, { causationId: "gave-up:" + shipId });
+}
+
+/** A ship from the stock, when a player comes near and nobody would see it appear. */
+function sendShip(
+  ctx: Context,
+  row: BaseRow,
+  players: (systemId: string) => Players,
+) {
+  const { db } = ctx,
+    base = baseOf(row.id),
+    now = ctx.timestamp.microsSinceUnixEpoch;
+  if (!base || (base.systemId as string) === HOME_SYSTEM) return;
+  let out = 0;
+  for (const ship of db.pirateShip.iter())
+    if (ship.baseId === row.id && ship.stage !== "beaten") out++;
+  const left = stockAt(row, now);
+  if (out >= row.ships || left.stock < 1) return;
+  const { all } = players(base.systemId);
+  if (!all.some((p) => apart(p, base) < PIRATES.callM)) return;
+  if (shipPlacesIn(db, base.systemId) >= SHARED_SYSTEM_MAX_TOTAL_SHIPS - 6)
+    return;
+  // Round the area, the place that is farthest from everybody.
+  const others = [...shipMotionsIn(db, base.systemId), ...all];
+  let best: (Fix & { far: number }) | undefined;
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2,
+      at = {
+        x: base.x + Math.cos(a) * PIRATES.callM,
+        y: base.y + Math.sin(a) * PIRATES.callM,
+      },
+      far = Math.min(...others.map((o) => apart(o, at)));
+    if (
+      far >= PIRATES.outOfSightM &&
+      far > (best?.far ?? 0) &&
+      !quietPlace(db, base.systemId, at)
+    )
+      best = { ...at, far };
+  }
+  const design = prefabById(base.prefabId);
+  if (!best || !design) return;
+  const { x, y } = best;
+  const { shipId } = installPrefabShip(
+    ctx,
+    undefined,
+    {
+      prefabId: base.prefabId,
+      name: shipName(design),
+      pose: {
+        ...{ kind: "at", systemId: base.systemId, x, y },
+        heading: Math.atan2(x - base.x, base.y - y),
+      },
+    },
+    { boardActor: false, unowned: true },
+  );
+  db.pirateBase.id.update({ ...row, ...left, stock: left.stock - 1 });
+  db.pirateShip.insert({
+    ...{ shipId, baseId: row.id, stage: "patrol", stageMicros: now },
+    ...{ targetShipId: "", aimAt: "", stuckMicros: 0n, aloneMicros: 0n },
+  });
+}
+
+/** Whole ships go back into the stock. A damaged one is used for spare parts. */
+function goHome(ctx: Context, row: Captain) {
+  const { db } = ctx,
+    { shipId } = row,
+    whole =
+      ![...db.shipComponentDamage.by_ship.filter(shipId)].some(
+        (d) => d.hp < d.maxHp,
+      ) && ![...db.shipVoxelDamage.by_ship.filter(shipId)].length,
+    base = db.pirateBase.id.find(row.baseId);
+  if (!takeAway(ctx, row) || !whole || !base) return;
+  const { stock, stockMicros } = stockAt(
+    base,
+    ctx.timestamp.microsSinceUnixEpoch,
+  );
+  db.pirateBase.id.update({
+    ...base,
+    stock: Math.min(base.ships + PIRATES.spare, stock + 1),
+    stockMicros,
+  });
+}
+function clearWreck(
+  ctx: Context,
+  row: Captain,
+  players: (systemId: string) => Players,
+) {
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  if (now - row.stageMicros < PIRATES.wreckMicros) return;
+  const ship = shipMotionOf<ShipMotionRow>(ctx.db, row.shipId);
+  if (
+    ship &&
+    players(ship.systemId).all.some((p) => apart(p, ship) < CAPTAIN.seesM)
+  )
+    return;
+  takeAway(ctx, row);
+}
+/** Out of the world with everything that belongs to it. False: something still holds it. */
+function takeAway(ctx: Context, row: Captain) {
+  const { db } = ctx,
+    { shipId } = row,
+    now = ctx.timestamp.microsSinceUnixEpoch;
+  const held = () => {
+    // Look again after a minute, not at every step.
+    db.pirateShip.shipId.update(
+      row.stage === "beaten"
+        ? { ...row, stageMicros: now - PIRATES.wreckMicros + 60_000_000n }
+        : { ...row, aloneMicros: now },
+    );
+    return false;
+  };
+  for (const links of [
+    db.shipDockingLink.by_ship_a.filter(shipId),
+    db.shipDockingLink.by_ship_b.filter(shipId),
+    db.character.by_ship.filter(shipId),
+  ])
+    for (const _ of links) return held();
+  const mounts = readShipArmament(ctx, shipId)?.mounts ?? [];
+  let rows;
+  try {
+    // It only reads, and refuses a ship in which somebody has left something.
+    ({ rows } = shipRows(ctx, shipId));
+  } catch {
+    return held();
+  }
+  forgetMoments(ctx, shipId);
+  deleteRows(ctx, rows);
+  // Rounds and charge are counted by gun and name no ship.
+  for (const mount of mounts) {
+    const slot = mountSlotKey(shipId, mount.id);
+    db.shipReserve.key.delete(slot);
+    db.shipWeaponCharge.key.delete(slot);
+    for (const spent of [...db.shipAmmoSpent.by_slot.filter(slot)])
+      db.shipAmmoSpent.key.delete(spent.key);
+  }
+  db.pirateShip.shipId.delete(shipId);
+  return true;
+}
+
+/** For everybody aboard the ship it deals with. Where it is, only the scanner says. */
+export function ownPirateNotices(ctx: ReadContext) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.shipId) return [];
+  return [...ctx.db.pirateShip.by_target.filter(actor.shipId)].map(
+    ({ shipId, stage, stageMicros }) => ({
+      ...{ shipId, stage, stageMicros },
+      name: ctx.db.ship.id.find(shipId)?.name ?? "",
+      attackMicros:
+        stage === "warning"
+          ? stageMicros + BigInt(CAPTAIN.warningS) * SECOND
+          : stageMicros,
+    }),
+  );
+}

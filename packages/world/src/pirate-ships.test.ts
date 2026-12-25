@@ -1,0 +1,223 @@
+import { expect, test } from "vitest";
+import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
+import { shipPart } from "@sidereal/content/ship-part-items";
+import { spatialCell } from "@sidereal/sim/spatial-cells";
+import * as worldModule from "./index";
+import { damageComponent } from "./combat-damage";
+import { addGridCrate } from "./grid-storage-test-fixture";
+import { pilotedShip } from "./pilot-test-support";
+import { PIRATE_BASES, PIRATES, stockAt } from "./pirate-ships";
+import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
+import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
+import { saveShipMotion } from "./ship-place";
+
+const BASE = PIRATE_BASES[0];
+type Visit = ReturnType<typeof visit>;
+
+/** One player at the helm of a small ship, at the ice rocks in Acubens. */
+function visit(subject: string, { cargo = true, on = true } = {}) {
+  const ship = pilotedShip(subject, FED_WREN_PLAN_PIN),
+    { db, shipId } = ship;
+  ship.operator((ctx) => {
+    worldModule.operatorOpenStarSystem(ctx, {
+      ...{ operationId: `${subject}-open`, key: "acubens", open: true },
+    });
+    const admission = ctx.db.worldAdmission.characterId.find(ship.characterId)!;
+    ctx.db.worldAdmission.characterId.update({
+      ...admission,
+      systemId: ACUBENS.id,
+    });
+  });
+  ship.move({ systemId: ACUBENS.id, x: BASE.x, y: BASE.y, vx: 0, vy: 0 });
+  const hold = `${subject}-crate`;
+  ship.operator((ctx) => addGridCrate(ctx.db, shipId, hold));
+  const load = (goods: boolean) =>
+    ship.operator((ctx) => {
+      ctx.db.inventoryItem.id.delete(`${subject}-ore`);
+      if (goods)
+        ctx.db.inventoryItem.insert({
+          ...{ id: `${subject}-ore`, characterId: "", containerId: hold },
+          ...{ definitionId: "iron-ore", equipmentSlot: "", quantity: 20 },
+          ...{ x: 0, y: 0, rotated: false },
+        });
+    });
+  load(cargo);
+  const turn = (to: boolean, n: number) =>
+    ship.operator((ctx) =>
+      worldModule.operatorSetPirateBase(ctx, {
+        ...{ operationId: `${subject}-base-${n}`, baseId: BASE.id },
+        ...{ on: to, ships: 1 },
+      }),
+    );
+  if (on) turn(true, 1);
+  const pirate = () => [...db.pirateShip.iter()][0];
+  return {
+    ...{ ...ship, load, turn, pirate },
+    at: () => shipMotionOf(db, pirate()!.shipId)!,
+    stock: () => db.pirateBase.id.find(BASE.id)!.stock,
+    until(done: () => boolean, most: number) {
+      for (let i = 0; i < most; i += 2) {
+        if (done()) return i;
+        ship.stepWorldTicks(2);
+      }
+      throw Error(`Not within ${most} ticks: ${pirate()?.stage}`);
+    },
+    news: () =>
+      (
+        worldModule.ownPirateNotices as unknown as (
+          ctx: object,
+        ) => { stage: string; name: string; attackMicros: bigint }[]
+      )(ship.harness.viewContext(ship.pilot.auth))[0],
+    breakPart: (mount: string, { shipId } = pirate()!) =>
+      ship.operator((ctx) =>
+        damageComponent(ctx, shipId, "mount:" + mount, 100_000, false, {
+          causationId: "test",
+        }),
+      ),
+  };
+}
+/** The pirate is on its way; put it in sight, as it would be a minute later. */
+const near = (v: Visit, m = 380) => {
+  // The test database cannot be read from outside while a step is open.
+  const { shipId } = v.pirate()!;
+  v.operator((ctx) => {
+    const spot = { x: BASE.x, y: BASE.y + m },
+      { cellX, cellY } = spatialCell(spot);
+    saveShipMotion(ctx.db, {
+      ...shipMotionOf<ShipMotionRow>(ctx.db, shipId)!,
+      ...{ ...spot, heading: Math.PI, vx: 0, vy: 0, omega: 0 },
+      ...{ cellX: BigInt(cellX), cellY: BigInt(cellY) },
+    });
+  });
+};
+
+test("pirates are off until an operator turns them on, and never at home", () => {
+  for (const { systemId } of PIRATE_BASES)
+    expect(systemId).not.toBe(HOME_SYSTEM);
+  const v = visit("pirate-off", { on: false });
+  v.stepWorldTicks(60);
+  expect(v.pirate()).toBeUndefined();
+  expect(() =>
+    v.run(v.pilot.auth, (ctx) =>
+      worldModule.operatorSetPirateBase(ctx, {
+        ...{ operationId: "not-mine", baseId: BASE.id, on: true, ships: 1 },
+      }),
+    ),
+  ).toThrow("operator");
+  // The clock of the stock: one ship in twelve hours, never more than there is room for.
+  const row = { id: BASE.id, on: true, ships: 1, stock: 0, stockMicros: 0n };
+  expect(stockAt(row, PIRATES.buildMicros - 1n).stock).toBe(0);
+  expect(stockAt(row, PIRATES.buildMicros).stock).toBe(1);
+  expect(stockAt(row, PIRATES.buildMicros * 9n).stock).toBe(2);
+}, 60_000);
+
+test("it warns a ship with cargo, fights by the rules of guns, flees damaged, and gives up", () => {
+  const v = visit("pirate-fight");
+  v.until(() => !!v.pirate(), 60);
+  // Nobody sees it appear, and it is one of two in the stock.
+  expect(Math.hypot(v.at().x - BASE.x, v.at().y - BASE.y)).toBeGreaterThan(
+    PIRATES.outOfSightM,
+  );
+  expect(v.stock()).toBe(1);
+  near(v);
+  v.until(() => v.pirate()!.stage === "warning", 40);
+  const warned = v.pirate()!;
+  expect(v.news()).toMatchObject({ stage: "warning", name: "Snaffler" });
+  v.stepWorldTicks(200);
+  // Ten seconds of a warning write nothing about it.
+  expect(v.pirate()).toEqual(warned);
+  const fired = () => [...v.db.shipWeaponCycle.by_ship.filter(warned.shipId)];
+  expect(fired()).toHaveLength(0);
+
+  v.until(() => v.pirate()!.stage === "attack", 220);
+  expect(v.pirate()!.aimAt).toContain("mount:");
+  v.until(
+    () => [...v.db.shipVoxelDamage.by_ship.filter(v.shipId)].length > 0,
+    400,
+  );
+  // Real rounds out of a real magazine.
+  expect(
+    v.db.shipReserve.key.find(`${warned.shipId}/ammo`)!.spentGrams,
+  ).toBeGreaterThan(0n);
+
+  v.breakPart("guns");
+  v.until(() => v.pirate()!.stage === "leaving", 10);
+  const shots = fired().map((r) => r.sequence);
+  v.until(() => Math.hypot(v.at().vx, v.at().vy) > 40, 600);
+  expect(fired().map((r) => r.sequence)).toEqual(shots);
+
+  for (const mount of ["block", "block-b", "small"]) v.breakPart(mount);
+  v.until(() => v.pirate()!.stage === "beaten", 200);
+  expect(v.news()!.stage).toBe("beaten");
+  const pile = [...v.db.salvageContainer.by_system.filter(ACUBENS.id)].find(
+    ({ sourceId, kind }) =>
+      kind === "ship_wreck" ? sourceId === warned.shipId : false,
+  )!;
+  const parts = [
+    ...v.db.inventoryItem.by_container.filter(pile.containerId),
+  ].filter((i) => shipPart(i.definitionId));
+  expect(parts).toHaveLength(2);
+  for (const { definitionId } of parts)
+    expect(definitionId).not.toMatch(/autocannon|thrust-block/);
+
+  // A kill brings no new one: the second comes from the stock, then there is none.
+  v.until(() => v.stock() === 0, 100);
+  // The hull stays for half an hour, and longer while somebody is beside it.
+  v.advanceMicros(PIRATES.wreckMicros);
+  const { x, y } = shipMotionOf(v.db, warned.shipId)!;
+  v.move({ x: x + 200, y, vx: 0, vy: 0 });
+  v.stepWorldTicks(40);
+  expect(v.db.ship.id.find(warned.shipId)).toBeTruthy();
+  v.move({ x: x + 5_000, y });
+  v.stepWorldTicks(40);
+  expect(v.db.ship.id.find(warned.shipId)).toBeNull();
+}, 240_000);
+
+test("a ship without cargo is left alone, and alone the pirate goes home whole", () => {
+  const v = visit("pirate-peace", { cargo: false });
+  v.until(() => !!v.pirate(), 60);
+  const { shipId } = v.pirate()!;
+  near(v);
+  v.stepWorldTicks(100);
+  expect(v.pirate()!.stage).toBe("patrol");
+  v.load(true);
+  v.until(() => v.pirate()!.stage === "warning", 40);
+  // Cargo dropped: it loses interest.
+  v.load(false);
+  v.until(() => v.pirate()!.stage === "patrol", 20);
+
+  // Who shoots first is fought without a warning.
+  v.operator((ctx) => {
+    const row = ctx.db.shipDefense.shipId.find(shipId);
+    const next = {
+      ...(row ?? {
+        ...{ shipId, pilotId: "", connection: "", heading: 0 },
+        ...{ dueMicros: 0xffffffffffffffffn, updatedMicros: 0n },
+        ...{ status: "Manual", lastDamage: 0, shotsLeft: -1 },
+      }),
+      attacker: v.shipId,
+      untilMicros: ctx.timestamp.microsSinceUnixEpoch + 5_000_000n,
+    };
+    if (row) ctx.db.shipDefense.shipId.update(next);
+    else ctx.db.shipDefense.insert(next);
+  });
+  v.until(() => v.pirate()!.stage === "attack", 20);
+  v.until(() => v.pirate()!.stage === "patrol", 200);
+
+  // At the gate nobody is attacked, and far away from everybody it goes home.
+  v.move({ x: ACUBENS.gate.x, y: ACUBENS.gate.y - 2_000, vx: 0, vy: 0 });
+  v.until(() => !v.pirate(), 1_400);
+  expect(v.db.ship.id.find(shipId)).toBeNull();
+  // Nothing of it is left. Who shot at whom runs out by itself.
+  const text = (row: object) =>
+    Object.values(row)
+      .filter((x) => typeof x === "string")
+      .join();
+  for (const [name, table] of Object.entries(v.db))
+    if (!/lifecycle|Operation|Consumption|shipDefense/i.test(name))
+      for (const row of (table as { iter?(): Iterable<object> }).iter?.() ?? [])
+        expect(text(row), name).not.toContain(shipId);
+  // Only a damaged ship would cost it one.
+  const whole = v.stock();
+  expect(whole).toBe(2);
+}, 240_000);

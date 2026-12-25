@@ -698,6 +698,7 @@ export function stepShipPower(
   const hasSystemsDirty = tableNonEmpty(ctx.db.shipSystemsDirty);
   const hasTransit = tableNonEmpty(ctx.db.shipTransit);
   const hasAutopilot = tableNonEmpty(ctx.db.shipAutopilot);
+  const hasCaptains = tableNonEmpty(ctx.db.pirateShip);
   const hasAfterburner = tableNonEmpty(ctx.db.shipAfterburner);
   const hasJumpDrive = tableNonEmpty(ctx.db.shipJumpDrive);
   const hasDamage = tableNonEmpty(ctx.db.shipComponentDamage);
@@ -895,8 +896,14 @@ export function stepShipPower(
     const autopilot = hasAutopilot
       ? activeAutopilot(ctx.db, shipId)
       : undefined;
+    // A computer captain keeps guns and shields awake, and has none while it flees at cruise.
+    const captain = hasCaptains
+        ? ctx.db.pirateShip?.shipId.find(shipId)?.stage
+        : undefined,
+      captained = !!captain && captain !== "beaten";
     const mode =
       fieldActive ||
+      captain === "leaving" ||
       autopilot?.stage === "Cruising" ||
       (actor &&
         command &&
@@ -909,6 +916,7 @@ export function stepShipPower(
     // Nobody at the helm, and nobody shot at it for a while (#1220).
     const atRest =
       mode === "combat" &&
+      !captained &&
       !station?.occupantId &&
       (ctx.db.shipDefense?.shipId.find(shipId)?.untilMicros ?? 0n) <= now;
     const { fuel, devices, isolated } = prepareShipPowerDevices(
