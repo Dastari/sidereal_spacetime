@@ -38,7 +38,7 @@ const OUTLINE: Pt[] = [
 ];
 export const LONG_WATCH_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "cw.m.cutter-plan",
-  revision: 3,
+  revision: 4,
   name: "Long Watch",
   description:
     "Cutter of the Common Watch: who is brought in goes lock, desk, cell, and never through the crew's rooms.",

@@ -68,6 +68,7 @@ import {
   FED_WREN_R9_PIN,
   PREFAB_UPGRADE_SOURCES,
   REGISTERED_PREFAB_PINS,
+  SHIP_PLAN_CLOSED_SEAT_PINS,
   SHIP_PLAN_MAGAZINE_PINS,
   SHIP_PLAN_R1_PINS,
   RJ_MARAUDER_PIN,
@@ -374,6 +375,7 @@ test("upgrade table lists classify wiped per-ship tables once; the rest refuse",
     FED_WREN_R9_PIN,
     ...SHIP_PLAN_R1_PINS,
     ...SHIP_PLAN_MAGAZINE_PINS,
+    ...SHIP_PLAN_CLOSED_SEAT_PINS,
   ]);
   expect(trustedPrefabTemplate("fed.s.wren").snapshot.sha256).toBe(
     FED_WREN_PIN.blueprintSha256,
@@ -398,7 +400,7 @@ test("the plans without a magazine have room on a cargo grid for the rounds, and
   for (const pin of SHIP_PLAN_MAGAZINE_PINS) {
     const now = prefabById(pin.prefabId)!,
       old = planBefore(pin);
-    expect(now.revision, pin.prefabId).toBe(old.revision + 1);
+    expect(now.revision, pin.prefabId).toBeGreaterThan(old.revision);
     expect(
       now.mounts.filter((m) => m.component.startsWith("magazine.")),
       pin.prefabId,
@@ -412,6 +414,7 @@ test("the plans without a magazine have room on a cargo grid for the rounds, and
 test.each(
   [
     ...SHIP_PLAN_R1_PINS,
+    ...SHIP_PLAN_CLOSED_SEAT_PINS,
     ...SHIP_PLAN_MAGAZINE_PINS.filter((p) =>
       ["fed.s.wren-plan", "cw.s.patrol-plan", "fed.l.bastion-plan"].includes(
         p.prefabId,

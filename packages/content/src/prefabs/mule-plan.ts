@@ -49,7 +49,7 @@ const OUTLINE: Pt[] = [
 ];
 export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "ind.m.mule-plan",
-  revision: 2,
+  revision: 3,
   name: "Mule",
   description:
     "Mining hauler: ore comes in on one side, goods leave on the other, and the crew eats by the window between.",
