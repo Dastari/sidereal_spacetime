@@ -4,6 +4,7 @@ import {
   globeAnchor,
   seeded,
   unit,
+  widestGaps,
   type Vec,
 } from "./native_reference_assembly";
 import type { ReviewedComposerInput } from "./reviewed-composer-input";
@@ -156,15 +157,12 @@ export function youngCraters(
   young: () => number,
   { count = 7, rise = 0.8, ledges = 0.6 } = {},
 ) {
-  const taken = regions.flatMap(({ frame, pit }) => [frame.n, pit]);
-  const sites = Array.from({ length: 192 }, (_, i) =>
-    globeAnchor(i, 192, phase + 0.73),
+  const sites = widestGaps(
+    regions.flatMap(({ frame, pit }) => [frame.n, pit]),
+    count,
+    phase + 0.73,
   );
-  for (let i = 0; i < count; i++) {
-    const near = (p: Vec) =>
-      Math.max(...taken.map((t) => t[0] * p[0] + t[1] * p[1] + t[2] * p[2]));
-    const site = sites.reduce((a, b) => (near(b) < near(a) ? b : a));
-    taken.push(site);
+  for (const [i, site] of sites.entries()) {
     const frame = reliefFrame(site, young() * Math.PI * 2);
     const scale = 0.27 + 0.1 * young();
     emit("crater-small", "young-crater-" + i, {
