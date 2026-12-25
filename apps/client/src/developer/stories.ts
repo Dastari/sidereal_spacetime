@@ -724,10 +724,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
   /** Why players will not see it although it is published. */
   const unseen = ({ kind, id, value }: Work): string[] => {
     const name = (q: Quest) => `“${nameText(q.name)}”`;
-    if (value.off)
-      return [
-        "It is not in the game yet: switch on “In the game” to let players see it.",
-      ];
+    if (value.off) return ["Players will not see it: “In the game” is off."];
     if (kind === "quest") {
       if (!isOffered(id, value as Quest))
         return ["Nobody offers it yet, so no player can take it."];
