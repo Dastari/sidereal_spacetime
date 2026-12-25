@@ -73,7 +73,9 @@ export function applyShipStrike(
     return "Blocked";
   if (ctx.db.defensePlatform?.shipId.find(shipId))
     amount *= GUN_PLATFORM.shotShare;
-  if (ctx.db.pirateShip?.shipId.find(shipId)) amount *= CAPTAIN.shotShare;
+  const patrol = !!ctx.db.patrolShip?.shipId.find(shipId);
+  if (patrol || ctx.db.pirateShip?.shipId.find(shipId))
+    amount *= CAPTAIN.shotShare;
   const destroyed = new Set(
     [...ctx.db.shipComponentDamage.by_ship.filter(victimId)]
       .filter((d) => d.hp <= 0)
@@ -159,9 +161,12 @@ export function applyShipStrike(
     result.disabled ||
     (structure?.absorbed ?? 0) > 0
   ) {
-    const victim = readState(ctx, victimId);
-    victim.attacker = shipId;
-    victim.untilMicros = ctx.timestamp.microsSinceUnixEpoch + 30000000n;
+    const victim = readState(ctx, victimId),
+      now = ctx.timestamp.microsSinceUnixEpoch;
+    // A patrol helps: the fight, and what is learned from it, stays with whoever fought before it.
+    if (!patrol || !victim.attacker || victim.untilMicros < now)
+      victim.attacker = shipId;
+    victim.untilMicros = now + 30000000n;
     save(ctx, victim);
     // A resting ship gets its guns and shields back at once.
     wakeShipPower(ctx.db, victimId);

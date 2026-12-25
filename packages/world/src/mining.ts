@@ -74,6 +74,7 @@ import {
 } from "@sidereal/sim/rock-carving";
 import { rockHash } from "@sidereal/sim/rock-shape";
 import { payMined } from "./progression";
+import { questDeed } from "./rules/quests";
 import { canCharacterAccessShipCargo } from "./cargo-containers";
 import { isDead, isShipDestroyed } from "./combat-damage";
 import { hullBetween } from "./eva";
@@ -339,14 +340,11 @@ function aimLaser(
 
 /** Pays for what a laser has carved, and the ore that lies about is there for anybody. */
 function payOwed(ctx: Context, { characterId, owedKg, materialId }: OwedPay) {
-  if (owedKg > 0)
-    payMined(
-      ctx,
-      characterId,
-      itemDefinitions(ctx).find({ id: "", definitionId: materialId })?.name ??
-        "Asteroid",
-      owedKg,
-    );
+  if (owedKg <= 0) return;
+  const def = itemDefinitions(ctx).find({ id: "", definitionId: materialId });
+  payMined(ctx, characterId, def?.name ?? "Asteroid", owedKg);
+  const pieces = Math.round(owedKg / (def?.massKg ?? 1));
+  if (pieces) questDeed(ctx, characterId, "mine", pieces, materialId);
 }
 type OwedPay = Pick<MiningBeamRow, "characterId" | "owedKg" | "materialId">;
 /** A beam ends, for whatever reason. */

@@ -6,6 +6,7 @@ import { serverSeconds } from "./station-docking";
 type Tables = DbConnection["db"];
 type Db = {
   ownPirateNotices: Pick<Tables["ownPirateNotices"], "iter">;
+  ownPatrolNotices: Pick<Tables["ownPatrolNotices"], "iter">;
   visibleShipMotion: {
     shipId: Pick<Tables["visibleShipMotion"]["shipId"], "find">;
   };
@@ -26,6 +27,21 @@ function whereItIs(db: Db, shipId: string, pirateId: string) {
     side = SIDES[((Math.round(turn / (Math.PI / 2)) % 4) + 4) % 4];
   // In steps, so that the plate is not drawn again for every metre.
   return `${side}, ${Math.max(10, Math.round(Math.hypot(x, y) / 10) * 10)} m away.`;
+}
+
+/** What the patrol of a station does about it. */
+function patrolLine(db: Db) {
+  const [patrol] = [...db.ownPatrolNotices.iter()].filter(
+    ({ stage }) => stage !== "home" && stage !== "beaten",
+  );
+  if (!patrol) return [];
+  return [
+    patrol.stage === "coming"
+      ? `Help is on its way: ${patrol.name} of the Common Watch.`
+      : patrol.stage === "warning"
+        ? `${patrol.name} tells it to stop.`
+        : `${patrol.name} shoots at it. Keep out of the line.`,
+  ];
 }
 
 /** The ship a pirate deals with, and how long the news stands that it stopped (s of this page). */
@@ -94,23 +110,35 @@ export function pirateNotice(
           "It wants your cargo. Leave, or drop it.",
           ...place,
           left > 0 ? `It opens fire in ${left} s.` : "It opens fire.",
+          ...patrolLine(db),
         ],
       };
     }
     case "attack":
       return {
         title: "Pirate ship attacks",
-        lines: ["It shoots at your guns and engines.", ...place],
+        lines: [
+          "It shoots at your guns and engines.",
+          ...place,
+          ...patrolLine(db),
+        ],
       };
     case "leaving":
       return {
         title: "The pirate flees",
-        lines: ["It is badly damaged or out of rounds."],
+        lines: [
+          [...db.ownPatrolNotices.iter()].some((p) => p.stage === "attack")
+            ? "The Common Watch has driven it off."
+            : "It is badly damaged or out of rounds.",
+        ],
       };
     case "beaten":
       return {
         title: "The pirate has given up",
-        lines: ["You can search its wreck for 30 minutes."],
+        lines: [
+          "Guns or armour lie in its wreck, and whole ship parts.",
+          `They are yours for 30 minutes. ${place[0]}`,
+        ],
       };
   }
 }

@@ -45,6 +45,21 @@ it("puts the tag of a crate where the crate stands, not where the plan counts fr
   expect(maxY - minY).toBeCloseTo(2);
 });
 
+it("says of a crate for another station that it is sealed, not that something is in the way (#1438)", () => {
+  const crate = { sizeClass: "cargo-crate-half", x: 5, y: -2, baseZm: 1.5 },
+    tips = (sealed: boolean) =>
+      shipTips({
+        ...{ at: { x: 0, y: 0 }, interactions: [], containers: [] },
+        cargo: [{ ...crate, id: "a", quarterTurns: 0, sealed }],
+        ...{ ground: [], machines: [] },
+        details: () => ({ name: "Crate", actions: [] }) as any,
+      }).object("cargo:a")!.offers[0]!;
+  expect(tips(true)).toMatchObject({ refusal: "It is sealed" });
+  expect(tips(true).blocked).toBeFalsy();
+  expect(tips(false).blocked).toBe(true);
+  expect(tips(false).refusal).toBeUndefined();
+});
+
 it("offers the helm at the console before the switch of the console", () => {
   const at = { x: 0, y: 4 };
   const offers = (sits?: "helm") =>

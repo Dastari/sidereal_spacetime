@@ -91,7 +91,7 @@ import {
 import { saveShipMotion } from "./ship-place";
 import { leaveWake } from "./ship-wake";
 import { STEP_MICROS } from "./world-clock";
-import { availableJumpDrivePowerKw } from "./ship-power";
+import { availableJumpDrivePowerKw, prefabPowerStatus } from "./ship-power";
 import { wakeShipPower } from "./ship-rest";
 import { dropJets } from "./shown-figures";
 import {
@@ -303,6 +303,9 @@ function isAuthorizedActivePilot(
       ? ctx
       : { ...ctx, databaseIdentity, sender: databaseIdentity },
     actorId,
+    // On a busy server the power of the ship may be a moment old. Every step of the charge reads it
+    // again, so that is no reason to say that nobody is at the helm.
+    { shipId, corePowered: prefabPowerStatus(ctx, shipId) !== "unpowered" },
   );
 }
 
@@ -415,7 +418,9 @@ export function nearJumpExclusion(
     if (
       Math.hypot(host.x - pos.x, host.y - pos.y) < JUMP_DRIVE_EXCLUSION_RADIUS_M
     ) {
-      return host.name || "a station";
+      return host.stage === "found"
+        ? "something without a name"
+        : host.name || "a station";
     }
   }
   for (const gate of db.transitGateStructure.by_system.filter(systemId)) {

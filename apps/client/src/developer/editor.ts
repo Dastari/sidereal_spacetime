@@ -110,6 +110,8 @@ export interface DeveloperEditorHost {
     placeholder: string,
     commands: readonly PaletteCommand[],
   ) => void;
+  /** Goes to the room where a published design or definition was made. */
+  readonly openMade?: (kind: string, id: string) => void;
   /** The world has changed: read it again. */
   readonly changed: (done: DeveloperDone | undefined) => void;
 }
@@ -806,8 +808,14 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
           text: h.lines.join(". "),
           detail: `${h.mine ? "You" : h.by || "Somebody"}${h.undone ? " · taken back" : ""}`,
           at: Number(BigInt(h.micros) / 1000n),
-          icon: iconPainter(h.undoes ? "undo" : "edit"),
-          takeBack: h.undone ? undefined : () => takeBack(h),
+          icon: iconPainter(
+            h.published ? "upload" : h.undoes ? "undo" : "edit",
+          ),
+          takeBack: h.undone || h.published ? undefined : () => takeBack(h),
+          openIt:
+            h.published && h.kind && h.id && host.openMade
+              ? () => host.openMade!(h.kind!, h.id!)
+              : undefined,
         })),
         status: historyTrouble
           ? {
