@@ -23,7 +23,7 @@ import {
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
-const bench = "pale-studless.console.standard";
+const bench = "cabin.workbench";
 
 export const PETREL_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.s.petrel-plan",
@@ -110,7 +110,7 @@ export const PETREL_PLAN: ShipPrefabDocumentV1 = prefab({
   ],
   armed: [armed("dish", "fixed", "MD", [6, -5], "fore", "sensor-dish.md")],
   fixtures: [
-    fixture("bench-1", bench, [6.65, -5.8], "starboard"),
+    fixture("bench-1", bench, [6.65, -5.8], "port"),
     fixture("rack-1", locker, [4.25, -1.7], "starboard"),
     fixture("rack-2", locker, [5, -1.7], "starboard"),
     fixture("locker-1", locker, [4.2, 1.2], "port"),

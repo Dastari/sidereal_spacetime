@@ -33,6 +33,7 @@ import {
   prefabSeatsOfDocument,
   prefabBedTransitionFrame,
   qualifyPrefabBed,
+  walksToSeat,
   type PrefabSeatDefinition,
 } from "@sidereal/sim/prefab-seats";
 import {
@@ -210,6 +211,20 @@ function unobstructed(
     Math.hypot(swept.position[0] - to[0], swept.position[1] - to[1]) < 1e-5
   );
 }
+/** The clear way to an object: straight, and to a seat also round one corner. */
+const comesTo = (
+  actor: { localX: number; localY: number },
+  binding: ConstructionInteractionBinding,
+  q: ReturnType<typeof qualified>,
+) =>
+  "obstacleId" in q.definition
+    ? walksToSeat(
+        q.frame,
+        [actor.localX, actor.localY],
+        q.approach,
+        (q.definition as PrefabSeatDefinition).obstacleId,
+      )
+    : unobstructed(q.frame, binding, [actor.localX, actor.localY], q.approach);
 /** From a seat only an arm goes to the switch, not the whole body. */
 function armReaches(
   ctx: ReadContext,
@@ -519,14 +534,7 @@ export function interactWithConstructionObject(
     if (sits && q.definition.kind !== "light")
       throw new SenderError("Stand up before interacting");
     if (
-      sits
-        ? !armReaches(ctx, actor, binding, q)
-        : !unobstructed(
-            q.frame,
-            binding,
-            [actor.localX, actor.localY],
-            q.approach,
-          )
+      sits ? !armReaches(ctx, actor, binding, q) : !comesTo(actor, binding, q)
     )
       throw new SenderError("Move to the object's clear approach");
     if (args.action === "sit") {
@@ -658,12 +666,7 @@ export function constructionInteractionView(ctx: ReadContext) {
               (q.definition.kind === "light" &&
               bodyPose(ctx, actor.id) !== "standing"
                 ? armReaches(ctx, actor, binding, q)
-                : unobstructed(
-                    q.frame,
-                    binding,
-                    [actor.localX, actor.localY],
-                    q.approach,
-                  ))),
+                : comesTo(actor, binding, q))),
         },
       ];
     } catch {
@@ -707,12 +710,11 @@ export function constructionInteractionView(ctx: ReadContext) {
             actor.localY - definition.y,
           ) <= DEFAULT_INTERACTION_REACH_M &&
           // Whoever sits or lies has no floor to start from.
-          canOccupyDeck(frame, loc(binding, actor.localX, actor.localY), 0.3) &&
-          unobstructed(
+          walksToSeat(
             frame,
-            binding,
             [actor.localX, actor.localY],
             [definition.approachX, definition.approachY],
+            definition.obstacleId,
           ),
       },
     ];

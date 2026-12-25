@@ -24,7 +24,7 @@ import {
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
-const bench = "pale-studless.console.standard";
+const bench = "cabin.workbench";
 const crate = "cargo.standard.medium";
 
 const OUTLINE: Pt[] = [
@@ -160,8 +160,8 @@ export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("crate-9", crate, [11.8, 5.6], "aft"),
     fixture("crate-10", crate, [11.8, 6.6], "aft"),
     fixture("crate-11", crate, [10.9, 2.1], "port"),
-    fixture("bench-1", bench, [13.4, -4.8], "starboard"),
-    fixture("bench-2", bench, [14.9, -4.8], "starboard"),
+    fixture("bench-1", bench, [13.4, -4.8], "port"),
+    fixture("bench-2", bench, [14.9, -4.8], "port"),
     fixture("locker-1", locker, [15.35, -1.7], "starboard"),
     fixture("locker-2", locker, [16.05, -2.2], "starboard"),
     fixture("suits-1", "cabin.locker.suit", [17.2, -2.95], "fore"),

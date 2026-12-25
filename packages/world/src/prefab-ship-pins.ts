@@ -358,7 +358,7 @@ export const FED_WAYFARER_PLAN_PIN: PinnedPrefabShip = {
   prefabId: "fed.m.wayfarer-plan",
   catalogRevision: "ship-components-v1@4",
   blueprintSha256:
-    "9f51c2ed38bb17780db3c8ef434cc98fe0a87e602457e7b8ba8580dfbca3aec4",
+    "df897d8be804bd159f178f8da8d19f8eb40a050fc4c786ca299ee930f2c9e8bc",
   flightDefinitionSha256:
     "ddccacc4872dfff5d2785c7bd3dce4bf265da8b91a14d27ff10287ffd4dd8846",
   description: "Wayfarer (Orion Crest explorer, size M, plan r2)",
@@ -378,7 +378,7 @@ export const RJ_MARAUDER_PLAN_PIN: PinnedPrefabShip = {
   prefabId: "rj.m.marauder-plan",
   catalogRevision: "ship-components-v1@4",
   blueprintSha256:
-    "a7ac6644cb943a7400fc4cfaef66a7345b40b957f69dffb740d9fc46871fd16d",
+    "67a21f41d774ff77b612c19242b6287a883964f77b4fdb87cf3fab365dbc7b10",
   flightDefinitionSha256:
     "97bab9b2433db8638ece68fbf932a62fef50ffb455854339306a5d5ba242867c",
   description: "High Pad (Riftjack missile ship, size M, plan r2)",
@@ -422,7 +422,7 @@ const planPin = (
 export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   planPin(
     "fed.s.petrel-plan",
-    "f8880525ac9ffe150b5d224487138f3224b1825ed579c7b54f4d600d09e10c76",
+    "4779ad17348bb76e251b5a8d2931fd5a537e81b790ef38cbbb64901c4519c88e",
     "c6e508a1291898598bc303d9d7eafd3557b4914192263b4d60efbcd020bf8c39",
     "Petrel (Orion Crest survey cutter, size S, plan r2)",
     "lock/cabin.locker.suit",
@@ -443,7 +443,7 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "fed.m.crest-plan",
-    "239a2e5f6e316e1282814cd8568fb3eeb53e5e488c05c9d576b20bc2b3e7a732",
+    "6fd665d94ade84beb46e11f319263a29aaf03e8450c0c47cc0539181b433caf7",
     "a53304208084bd9f4e5e6c5e17140b14baadb09a91fd7dd730f60837c5a1ed3e",
     "Sand Key (Orion Crest corvette, size M, plan r2)",
     "lock/cabin.locker.suit",
@@ -457,7 +457,7 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "fed.m.heron-plan",
-    "d1aefff5f236650cfe8e484a0f6d8b70d524f48c1074c395239c50e4a1c5618f",
+    "bba103295f7eb820ab4aa1926f16156b8f7b8c3b092ed734c4903bc57c008c34",
     "9b8fbf857046d2aea4a40f2a635afe173c196b17a1223efa2a9746f007f09691",
     "Heron (Orion Crest medical tender, size M, plan r3)",
     "bay/cabin.locker.suit",
@@ -471,7 +471,7 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "ind.m.mule-plan",
-    "4b8da29cb5bbf288c517ad5882965d9072e4132816abd1e683595aeebd0b77ef",
+    "325eb56df151dd9bd8b1605e751d8d02daea22901d7821da678b571a62f5bb0b",
     "e84555694cbd7eb067f6de1032cfda48d3289452f4a11eb5a20ad07df4ea5f65",
     "Rinsey (Frontier Guilds mining hauler, size M, plan r2)",
     "suit/cabin.locker.suit",
@@ -485,35 +485,35 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "fed.l.kestrel-plan",
-    "e23905a7f28a02c54964817e43b1fbe34080112f7433c61bb32f72b0f4195a63",
+    "61708fbd4454f372a4abae13c95b18f19acad11a5bd64992462cf9be6f3de72d",
     "65dd6ba84e546bb6aabc944c46f76c5fb5a81c08773252cb0c5dc60ef0291e5d",
     "Lapwing (Orion Crest patrol frigate, size L, plan r2)",
     "lock/cabin.locker.suit",
   ),
   planPin(
     "fed.l.albatross-plan",
-    "35c9398289b945c53ad0d254d86dac8c8201b7bff933f7aa14f664d34aac7828",
+    "866cec4a2008b546c008d4fc9ceaa302ae158977ddac161bcc33ea12b507b1b6",
     "135480ed36759ec3a650cc4070ba13c723df5d53165e7495d3e7b14dcef491bf",
     "Albatross (Orion Crest freighter, size L, plan r2)",
     "suit/cabin.locker.suit",
   ),
   planPin(
     "fed.l.bastion-plan",
-    "5bace7e165cd244abd813ae6aa3d0c83b4f97919dbcab46f4bc1e13369a62b9e",
+    "1edd92dc922f390413ac4fbef35eab0fff7becf777b24738f6f81a9ed2bb31ce",
     "1ec2d9f7656464fe348707519e26ada13540efa424a59589b16a439045e7e8e7",
     "Minots (Orion Crest frigate, size L, plan r2)",
     "lock/cabin.locker.suit",
   ),
   planPin(
     "rj.l.maw-plan",
-    "feadbd0bf223a78e009fbff2d8ffa35508781385b81ea1c02839c02de512d098",
+    "ed6123fdcf49051fd60dc5cbce891d236ddf4a04e2b0eb171531539f7864a652",
     "581eea292670aa842c213e5e3cb9f8166a6287a953fe203830f3fedf0db3ca6a",
     "Maw (Riftjack carrier raider, size L, plan r2)",
     "muster/cabin.locker.suit",
   ),
   planPin(
     "au.l.cathedral-plan",
-    "48067c59a277dd5a61773e642ae380e1862f155eeae9772953eed716efecfc46",
+    "d125b2e92c22003ad4ef0dd3b04eadd3d0a9ef3e7b407213dd0016ee92038494",
     "368efcc8b8ffa76079254d7998b9af9bfe7e0e9f81a02b3c934eab197ff1e43f",
     "Cathedral (Aurelian capital envoy, size L, plan r2)",
     "suit/cabin.locker.suit",

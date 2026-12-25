@@ -22,7 +22,10 @@ import type { StationSpot } from "./station-arena";
 export const seatLabel = (pose: "sit" | "lie", name: string) =>
   actionText(
     pose === "sit"
-      ? "Sit on"
+      ? // A desk or a mess table has its seats with it, an operating table is sat on.
+        /^(?!operating).*(table|desk)\b(?! chair)/i.test(name)
+        ? "Sit at"
+        : "Sit on"
       : /bunk|pod/i.test(name)
         ? "Lie down in"
         : "Lie down on",

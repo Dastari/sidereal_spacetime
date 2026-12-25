@@ -170,12 +170,7 @@ export const KESTREL_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("cabinet-3", locker, [19.3, 3.75], "aft"),
     fixture("cabinet-4", locker, [19.3, 4.5], "aft"),
     // The bench where the guns are taken apart.
-    fixture(
-      "gun-bench",
-      "pale-studless.console.standard",
-      [12.4, -5.8],
-      "starboard",
-    ),
+    fixture("gun-bench", "cabin.workbench", [12.4, -5.8], "port"),
     fixture("arms-4", "cabin.locker.gun", [12.2, -2.4], "fore"),
     fixture("arms-1", "cabin.locker.gun", [14.2, -5.8], "port"),
     fixture("arms-2", "cabin.locker.gun", [15.3, -5.3], "aft"),

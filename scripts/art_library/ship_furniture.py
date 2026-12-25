@@ -90,7 +90,7 @@ def custody(p):
 # Design of a fixture: its label, the drawing it is made of and what a ship puts on it.
 SHIP = {
     "cabin.shower": "Shower", "cabin.toilet": "Toilet", "cabin.basin": "Wash basin", "cabin.stove": "Galley stove",
-    "cabin.sink": "Galley sink", "cabin.galley": "Small galley", "cabin.worktop": "Galley worktop", "cabin.counter": "Breakfast bar", "cabin.cold-store": "Cold store",
+    "cabin.sink": "Galley sink", "cabin.galley": "Small galley", "cabin.worktop": "Galley worktop", "cabin.workbench": "Workbench", "cabin.counter": "Breakfast bar", "cabin.cold-store": "Cold store",
     "cabin.table": ("Table for two", "table.cafe", laid), "cabin.table.wall": "Small table", "cabin.mess.2": "Mess table for four",
     "cabin.mess.3": "Mess table for six", "cabin.low-table.1": "Low table", "cabin.low-table.2": "Large low table",
     "cabin.chair": ("Chair", "chair.cafe"), "cabin.chair.desk": ("Desk chair", "chair.desk"), "cabin.stool": ("Bar stool", "stool.bar"),
@@ -102,7 +102,7 @@ SHIP = {
     "cabin.cell.bed": ("Cell bunk", "bunk.cell"), "cabin.cell.toilet": ("Cell toilet with basin", "toilet.steel"),
     "cabin.desk.custody": ("Custody desk", "desk.staff.l", custody), "cabin.tree": "Tree in a planter", "cabin.crystal": "Singing crystal",
 }  # fmt: skip
-STORAGE = ("cabin.locker.suit", "cabin.locker.gun")
+STORAGE = ("cabin.locker.suit", "cabin.locker.gun", "cabin.workbench")
 # Models of designs that have another name: the lounge sofa where a ship has 0.875 m for it, and the wall locker.
 PLAIN = {"cabin.sofa.3": "Straight sofa for three", "cabin.locker.gear": "Gear locker"}
 

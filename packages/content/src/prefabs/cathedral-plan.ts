@@ -28,7 +28,7 @@ import {
 const locker = "shipyard.equipment.wall-locker";
 const sofa = "shipyard.equipment.lounge-sofa";
 const bed = "shipyard.equipment.medical-bed";
-const bench = "pale-studless.console.standard";
+const bench = "cabin.workbench";
 const crate = "cargo.standard.medium";
 
 const OUTLINE: Pt[] = [
@@ -212,8 +212,8 @@ export const CATHEDRAL_PLAN: ShipPrefabDocumentV1 = prefab({
     ...commandPost([40, -0.5]),
     fixture("arms-1", "cabin.locker.gun", [10.3, 2.2], "aft"),
     fixture("arms-2", "cabin.locker.gun", [10.3, 3.2], "aft"),
-    fixture("bench-1", bench, [8.5, -7.8], "starboard"),
-    fixture("bench-2", bench, [10, -7.8], "starboard"),
+    fixture("bench-1", bench, [8.5, -7.8], "port"),
+    fixture("bench-2", bench, [10, -7.8], "port"),
     fixture("cabinet-1", locker, [8.2, -3.7], "fore"),
     fixture("cabinet-2", locker, [8.2, -2.95], "fore"),
     fixture("crate-1", crate, [12.25, -7.6], "fore"),
