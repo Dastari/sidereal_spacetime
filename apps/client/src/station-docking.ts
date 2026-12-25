@@ -2,6 +2,7 @@
  * The station docks as this client may see them (issue #490): lane lights and collars for the scene, and
  * the pilot's docking panel. Everything comes from accepted rows and the station plan; nothing here decides.
  */
+import { middleOf } from "./places";
 import type { DbConnection } from "@sidereal/net";
 import type { DockingPanelState } from "@sidereal/canvas-ui/docking-panel";
 import type {
@@ -437,11 +438,12 @@ export function dockingPanel(
   if (!near?.motion || near.visit) return;
   const { host, plan, claim, motion, rangeM, shipId } = near;
   if (rangeM > PANEL_RANGE_M && !claim) return;
-  const profile = profileOf(db, shipId);
+  const profile = profileOf(db, shipId),
+    middle = middleOf(host);
   const status = traffic(db, host.stationId, shipId);
   const base = {
     station: host.name,
-    rangeM,
+    rangeM: Math.hypot(motion.x - middle.x, motion.y - middle.y),
     pending: request.pending,
     error: request.error || undefined,
     free: [] as DockingPanelState["free"],

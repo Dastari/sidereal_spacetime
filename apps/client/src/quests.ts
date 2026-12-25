@@ -38,8 +38,8 @@ type Offer = NonNullable<
 export interface QuestHost {
   connection(): DbConnection | null;
   spot(): StationSpot | undefined;
-  /** Lights the way to a room on the floor. */
-  guide(room: string): void;
+  /** Lights the way to a room on the floor. False where there is none, as on a gangway. */
+  guide(room: string): boolean;
   /** The character whose quests these are, once the server has sent them. */
   who?(): string | undefined;
   /** Optional call point for the active quest's music track id (player supplied separately). */
@@ -193,6 +193,7 @@ export function createQuests(host: QuestHost) {
       ready: row.state === "ready",
       tracked: !hidden.has(row.questId),
       way: !!roomOf(row.leadsTo, host.spot()),
+      lesson: row.questId === "first-job",
     };
   }
   const say = (title: string, detail: string) =>
@@ -260,9 +261,8 @@ export function createQuests(host: QuestHost) {
           ? `${row.questId}|${row.leadsTo}|${spot.station.stationId}`
           : "";
     if (key === guided) return;
-    guided = key;
     const room = row && roomOf(row.leadsTo, spot);
-    if (room) host.guide(room);
+    if (!room || host.guide(room)) guided = key;
   }
   /** Tracked quests targeting a room on the current station, for the Station Map. */
   function pins(): StationMapQuestPin[] {

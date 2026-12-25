@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kitFixture } from "../kit/test-fixture";
-import { createQuestLog, type QuestLogView, type QuestView } from "./quest-log";
+import {
+  createQuestLog,
+  drawQuestTracker,
+  lessonKeys,
+  type QuestLogView,
+  type QuestView,
+} from "./quest-log";
 
 const quest = (id: string, more: Partial<QuestView> = {}): QuestView => ({
   id,
@@ -84,4 +90,23 @@ it("formats giver names in capitals and keeps the row unclipped on phone widths"
   phoneWords.length = 0;
   phone.paint();
   expect(phoneWords).toContain("Confirm");
+});
+it("shows the keys of the moment under the first job, and under nothing else", () => {
+  const track = (lesson: boolean, helm: boolean) => {
+    kit.ui.draw = () =>
+      void drawQuestTracker(
+        kit.ui,
+        { x: 0, y: 0, w: 220, h: 0 },
+        [quest("a", { lesson })],
+        1,
+        lessonKeys({ helm, deck: true }),
+      );
+    again();
+    return words;
+  };
+  expect(track(true, false)).toEqual(expect.arrayContaining(["W", "Walk"]));
+  expect(track(true, true)).toEqual(
+    expect.arrayContaining(["Turn", "Look outside"]),
+  );
+  expect(track(false, false)).not.toContain("Walk");
 });

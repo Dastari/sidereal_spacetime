@@ -1,7 +1,7 @@
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
 import { beforeEach, expect, it, vi } from "vitest";
-import { questLead } from "./quest-lead";
+import { questLead, shownFrom } from "./quest-lead";
 import { createQuests, roomOf, targetOf, type QuestHost } from "./quests";
 
 const station = { stationId: "s", planId: "keystone", planRevision: 1 };
@@ -43,7 +43,7 @@ const abandonQuest = vi.fn(async () => {}),
         db: { ownQuests: { iter: () => rows } },
       }) as never,
     spot: () => spot,
-    guide: vi.fn(),
+    guide: vi.fn((_room: string) => true),
     setMusic,
     failed: vi.fn(),
     changed: vi.fn(),
@@ -142,16 +142,29 @@ it("says a step that is done one time, with what comes next, and never what it f
 it("lights the way to each new room of the followed quest one time", () => {
   rows = [row("a")];
   const quests = createQuests(host);
+  // On the gangway there is no way yet: asked again until there is one.
+  host.guide.mockReturnValueOnce(false);
   quests.read();
   quests.read();
-  expect(host.guide.mock.calls).toEqual([["atrium"]]);
+  quests.read();
+  expect(host.guide.mock.calls).toEqual([["atrium"], ["atrium"]]);
   rows = [row("a", { leadsTo: "person:keystone.general" })];
   quests.read();
-  expect(host.guide).toHaveBeenCalledTimes(2);
+  expect(host.guide).toHaveBeenCalledTimes(3);
 });
 it("points from every place to where the followed quest goes on", () => {
   const target = targetOf("person:keystone.general"),
-    stations = [{ planId: "keystone", name: "Keystone", x: 5, y: 6 }],
+    stations = [
+      {
+        stationId: "far",
+        planId: "keystone",
+        planRevision: 0,
+        name: "Keystone",
+        x: 5,
+        y: 6,
+        heading: 0,
+      },
+    ],
     helm = { x: 1, y: 2 },
     exit = { planId: "keystone", x: 3, y: 0 };
   // Aboard and free: to the helm. Docked there: out of the door. In flight: to the station.
@@ -172,4 +185,22 @@ it("points from every place to where the followed quest goes on", () => {
   );
   expect(questLead({ target: room, stations, spot: here })).toEqual({});
   expect(questLead({ target: undefined, stations })).toEqual({});
+  // From a room far away: to the next door on the way, with the length of the whole way.
+  const arrived = { station, deck: 2, x: 100, y: 136 },
+    door = questLead({ target, stations, spot: arrived }).deck!;
+  expect(door.distance).toBeGreaterThan(Math.hypot(at.x - 100, at.y - 136));
+  expect(Math.hypot(door.x - 100, door.y - 136)).toBeLessThan(
+    door.distance! / 2,
+  );
+});
+it("points off the screen towards what lies behind the camera", () => {
+  const project = (x: number, y: number) =>
+    y < -20 ? undefined : { x: 400 + x * 10, y: 300 - y * 10 };
+  expect(shownFrom(project, { x: 0, y: 0 }, { x: 3, y: 4 })).toEqual({
+    x: 430,
+    y: 260,
+  });
+  const behind = shownFrom(project, { x: 0, y: 0 }, { x: -30, y: -60 })!;
+  expect(behind.x).toBeLessThan(0);
+  expect(behind.y).toBeGreaterThan(600);
 });

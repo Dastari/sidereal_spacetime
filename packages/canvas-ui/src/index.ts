@@ -163,6 +163,7 @@ import {
   createTalkWindow,
   drawQuestNotice,
   drawQuestTracker,
+  lessonKeys,
   QUEST_NOTICE_H,
   drawWarning,
   type QuestNoticeView,
@@ -1987,7 +1988,16 @@ export function createGameUI(
             w: width,
             h: 0,
           },
-          used = drawQuestTracker(ui, rect, quests, small ? 1 : 3);
+          used = drawQuestTracker(
+            ui,
+            rect,
+            quests,
+            small ? 1 : 3,
+            // A finger has no keys.
+            ui.pointerType === "touch"
+              ? []
+              : lessonKeys({ helm: state.seated, deck: state.interior }),
+          );
         if (used > 0) questPanel = { ...rect, h: used };
       }
       const noticed = noticedState();

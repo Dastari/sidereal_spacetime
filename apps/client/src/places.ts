@@ -11,7 +11,11 @@ import {
   stationToWorld,
   worldToStation,
 } from "@sidereal/sim/station-docking";
-import { hostedStation, wingToStation } from "@sidereal/sim/station-structure";
+import {
+  hostedStation,
+  wingToStation,
+  type StationPlanRef,
+} from "@sidereal/sim/station-structure";
 
 type Point = { x: number; y: number };
 type StationRow = Point & {
@@ -37,14 +41,18 @@ export interface PlaceRows {
 /** Outside the lanes and the guns' quiet zone, and near enough to ask for a berth. */
 const STOP_M = (STATION_DOCKING.noWeaponsM + STATION_DOCKING.requestRangeM) / 2;
 
-const planOf = (row: StationRow) => hostedStation(row)?.plan;
-function middleOf(row: StationRow): Point {
+const planOf = (row: StationPlanRef) => hostedStation(row)?.plan;
+/** The middle of a station: one point for the map, the markers and the berth panel, so that they
+ * agree about how far it is. */
+export function middleOf(
+  row: Point & StationPlanRef & { heading: number },
+): Point {
   const corners = planOf(row)?.wings.flatMap((wing) => {
     const [x0, y0, x1, y1] = wing.bounds;
     const at = (x: number, y: number) => wingToStation(wing, [x, y]);
     return [at(x0, y0), at(x1, y0), at(x0, y1), at(x1, y1)];
   });
-  if (!corners?.length) return row;
+  if (!corners?.length) return { x: row.x, y: row.y };
   const mid = (i: 0 | 1) => {
     const all = corners.map((p) => p[i]);
     return (Math.min(...all) + Math.max(...all)) / 2;

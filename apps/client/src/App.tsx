@@ -289,7 +289,7 @@ import {
   stationWayTo,
 } from "./station-map-service";
 import { reactionWarning } from "./reactions";
-import { questLead, type QuestLead } from "./quest-lead";
+import { questLead, shownFrom, type QuestLead } from "./quest-lead";
 import { createQuests } from "./quests";
 import { createScenePlayer } from "./scene-player";
 import { talkOfPanel } from "./npc-talk";
@@ -700,7 +700,8 @@ export default function App({
       claim: (c) => c.reducers.claimInputControl({}),
       release: (c) =>
         c.isActive ? c.reducers.releaseInputControl({}) : Promise.resolve(),
-      onError: (e) => setError(String(e)),
+      onError: (e) => setError(cargoFailure(e)),
+      onSilent: (c) => c.disconnect(),
     });
     movementControl.current = control;
     return () => {
@@ -743,8 +744,10 @@ export default function App({
       connection: () => connection.current,
       spot: () => stationSpot.current,
       guide(room) {
-        const spot = stationSpot.current;
-        if (spot) setStationWayLit(stationWayTo(spot, room));
+        const spot = stationSpot.current,
+          way = spot && stationWayTo(spot, room);
+        if (way) setStationWayLit(way);
+        return !!way;
       },
       who: () => {
         const c = connection.current;
@@ -4778,16 +4781,18 @@ export default function App({
                         at.deck !== stationSpot.current?.deck)
                     )
                       return;
-                    const point = view.current?.projectDeckPoint(
-                      at.x,
-                      at.y,
-                      at.deck,
+                    const point = shownFrom(
+                      (x, y) => view.current?.projectDeckPoint(x, y, at.deck),
+                      { x: localX, y: localY },
+                      at,
                     );
                     return (
                       point && {
                         ...point,
                         label: at.label,
-                        distance: Math.hypot(at.x - localX, at.y - localY),
+                        distance:
+                          at.distance ??
+                          Math.hypot(at.x - localX, at.y - localY),
                       }
                     );
                   },
@@ -6024,7 +6029,8 @@ export default function App({
         cruise.cancel();
         autopilot.cancel();
         refresh((v) => v + 1);
-        setError(String(e));
+        // A server that is behind takes the controls again by itself.
+        if (!isStalePower(e)) setError(cargoFailure(e));
       },
       onStalled: (c) => {
         clearControlsRef.current();

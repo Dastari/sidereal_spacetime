@@ -4,6 +4,7 @@ import { drawEmptyState, drawSurface } from "../kit/display/card";
 import { drawPlate } from "../kit/display/hud";
 import { drawIcon } from "../kit/display/icon";
 import { controlHeight } from "../kit/display/layout";
+import { drawKeyCaps } from "../kit/forms/settings";
 import {
   alpha,
   clampLines,
@@ -48,6 +49,8 @@ export interface QuestView {
   readonly tracked: boolean;
   /** There is a way to its next place from here. */
   readonly way: boolean;
+  /** The first job of a new player: the keys of the moment stand under it. */
+  readonly lesson?: boolean;
 }
 export interface QuestLogView {
   readonly quests: readonly QuestView[];
@@ -381,15 +384,34 @@ export function createQuestLog(
   };
 }
 
+/** The keys somebody needs who has never played, by where they are. */
+export const lessonKeys = (at: {
+  readonly helm: boolean;
+  /** The deck is in the picture, not the ship from outside. */
+  readonly deck: boolean;
+}): readonly (readonly [keys: string, does: string])[] =>
+  at.helm
+    ? [
+        ["KeyW+KeyS", "Forward, back"],
+        ["KeyA+KeyD", "Turn"],
+        ["Tab", at.deck ? "Look outside" : "Look inside"],
+      ]
+    : [
+        ["KeyW+KeyA+KeyS+KeyD", "Walk"],
+        ["KeyE", "Use"],
+      ];
+
 /** The followed quests at the edge of the screen: the name and what is next, nothing more. A small
- * screen has room for `most` of them. */
+ * screen has room for `most` of them. The first job shows `keys` too. */
 export function drawQuestTracker(
   ui: CanvasUI,
   r: Rect,
   quests: readonly QuestView[],
   most = 3,
+  keys: ReturnType<typeof lessonKeys> = [],
 ) {
-  const LINE = 18;
+  const LINE = 18,
+    KEY = 29;
   let y = r.y;
   for (const q of quests.filter((q) => q.tracked).slice(0, most)) {
     const step = q.ready ? undefined : q.steps.find((s) => !s.done),
@@ -403,7 +425,9 @@ export function drawQuestTracker(
         14,
         "label",
       ),
-      h = 40 + lines.length * LINE;
+      caps = q.lesson ? keys : [],
+      text = 40 + lines.length * LINE,
+      h = text + (caps.length && caps.length * KEY + 5);
     drawPlate(
       ui,
       { x: r.x, y, w: r.w, h },
@@ -428,6 +452,16 @@ export function drawQuestTracker(
         align: "right",
         color: palette.gold,
       });
+    caps.forEach(([binding, does], i) => {
+      const x = r.x + 14,
+        at = y + text + i * KEY,
+        used = drawKeyCaps(ui, x, at, binding);
+      drawText(ui, does, x + used + 10, at + 4, {
+        size: 14,
+        color: palette.muted,
+        width: r.w - 38 - used,
+      });
+    });
     y += h + 8;
   }
   return y - r.y;

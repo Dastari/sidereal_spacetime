@@ -4,8 +4,10 @@
  */
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
+import { middleOf } from "./places";
 import type { QuestTarget } from "./quests";
 import type { StationSpot } from "./station-arena";
+import { stationNextStep } from "./station-map-service";
 
 export interface LeadInput {
   target: QuestTarget | undefined;
@@ -17,13 +19,38 @@ export interface LeadInput {
     /** The way out while the ship is docked, and at which station. */
     exit?: { planId: string; x: number; y: number };
   };
-  stations: readonly { planId: string; name: string; x: number; y: number }[];
+  stations: readonly (Parameters<typeof middleOf>[0] & { name: string })[];
 }
 export interface QuestLead {
   /** In the world, in metres. */
   space?: { x: number; y: number; lines: readonly string[] };
-  /** On the deck the player stands on, in the frame of the ship or station. */
-  deck?: { x: number; y: number; deck?: number; label: string };
+  /** On the deck the player stands on, in the frame of the ship or station. The distance is given
+   * where it is longer than the straight line. */
+  deck?: {
+    x: number;
+    y: number;
+    deck?: number;
+    label: string;
+    distance?: number;
+  };
+}
+type Shown = { x: number; y: number };
+/** Where a point of the deck is on the screen. One behind the camera has no place there: then far out
+ * on the side where it lies. */
+export function shownFrom(
+  project: (x: number, y: number) => Shown | undefined,
+  here: Shown,
+  at: Shown,
+): Shown | undefined {
+  const shown = project(at.x, at.y);
+  if (shown) return shown;
+  const away = Math.hypot(at.x - here.x, at.y - here.y),
+    a = away ? project(here.x, here.y) : undefined,
+    b = project(
+      here.x + ((at.x - here.x) / away) * 2,
+      here.y + ((at.y - here.y) / away) * 2,
+    );
+  return a && b && { x: a.x + (b.x - a.x) * 1e3, y: a.y + (b.y - a.y) * 1e3 };
 }
 
 const middle = (points: readonly (readonly [number, number])[]) => {
@@ -40,14 +67,20 @@ export function questLead(input: LeadInput): QuestLead {
   if (spot) {
     const station = hostedStation(spot.station);
     if (target.kind === "helm" || target.planId !== station?.plan.id) return {};
-    const person = target.person && npcPlaces(station).get(target.person);
+    const person = target.person && npcPlaces(station).get(target.person),
+      here = station.roomAt(spot.deck, spot.x, spot.y)?.id,
+      goal = person
+        ? station.roomAt(person.deck, person.x, person.y)?.id
+        : target.room,
+      next = goal && goal !== here ? stationNextStep(spot, goal) : undefined;
+    if (next) return { deck: { ...next, label: "Go here" } };
     if (person)
       return {
         deck: { x: person.x, y: person.y, deck: person.deck, label: "Talk" },
       };
     const room = target.room ? station.rooms.get(target.room) : undefined;
     // In the room itself nothing is left to point at.
-    return room && station.roomAt(spot.deck, spot.x, spot.y)?.id !== room.id
+    return room && here !== room.id
       ? {
           deck: { ...middle(room.polygon), deck: room.deck, label: "Go here" },
         }
@@ -61,5 +94,5 @@ export function questLead(input: LeadInput): QuestLead {
   }
   if (target.kind !== "station") return {};
   const row = stations.find(({ planId }) => planId === target.planId);
-  return row ? { space: { x: row.x, y: row.y, lines: [row.name] } } : {};
+  return row ? { space: { ...middleOf(row), lines: [row.name] } } : {};
 }
