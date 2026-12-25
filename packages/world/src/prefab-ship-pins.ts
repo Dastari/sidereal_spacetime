@@ -544,8 +544,8 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "cw.s.shuttle-plan",
-    "997903f418738420466ba378dc9268384ab6805c7f3a5a5e8c11812fe6cf8146",
-    "026b56c7310d91c348ecbf06c881bde08002292ecc979a6978cee9a470110a85",
+    "de173e0d06aec2aa8b2858bc247133aa88ce260b737b72bf31abf0f6b242e187",
+    "530e29da26d13fa2e7a6e68b710626ea10eb5249cee825dde92bda71283aa359",
     "Provost (Common Watch shuttle, size S, plan r2)",
     "lock/shipyard.equipment.wall-locker",
   ),
