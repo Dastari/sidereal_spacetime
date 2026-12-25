@@ -2603,7 +2603,12 @@ export function createGameUI(
             // A finger has no keys.
             ui.pointerType === "touch"
               ? []
-              : lessonKeys({ helm: state.seated, deck: state.interior }),
+              : lessonKeys({
+                  helm: state.seated,
+                  deck: state.interior,
+                  call: canCall() && !dockingState()?.phase,
+                  docked: dockingState()?.phase === "docked",
+                }),
           );
         if (used > 0) questPanel = { ...rect, h: used };
       }

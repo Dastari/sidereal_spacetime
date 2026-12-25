@@ -15,6 +15,7 @@ import {
 import {
   chitsOf,
   CREDITS,
+  moneyText,
   type ChitFaction,
 } from "@sidereal/content/currencies";
 import {
@@ -76,6 +77,22 @@ export function rewardView(reward: Row["reward"]): QuestReward {
       return definition ? [{ definition, count }] : [];
     }),
   };
+}
+/** What was paid, in two short lines. The experience has a message of its own. */
+function payLines(name: string, reward: Row["reward"]) {
+  const { money, items } = rewardView(reward),
+    paid = money.map((m) => moneyText(m.currency, m.amount)).join(", "),
+    goods = items
+      .map(
+        ({ definition, count }) =>
+          (count > 1 ? `${count} × ` : "") + nameText(definition.name),
+      )
+      .join(", ");
+  return paid
+    ? ([`You got ${paid}`, goods || name] as const)
+    : goods
+      ? ([`Paid: ${name}`, goods] as const)
+      : undefined;
 }
 const againText = (minutes: number) =>
   !minutes
@@ -168,7 +185,15 @@ export function createQuests(host: QuestHost) {
     seen: Row[] = [],
     list: QuestView[] = [],
     /** The quests of `owner` as the last notice left them. */
-    told = new Map<string, { name: string; done: number; ready: boolean }>(),
+    told = new Map<
+      string,
+      {
+        name: string;
+        done: number;
+        ready: boolean;
+        paid: ReturnType<typeof payLines>;
+      }
+    >(),
     owner: string | undefined,
     notice: QuestNotice | undefined,
     guided = "";
@@ -222,8 +247,8 @@ export function createQuests(host: QuestHost) {
   const goesOn = (row: Row) => row.state !== "failed" && going(row);
   const say = (title: string, detail: string) =>
     (notice = { title, detail, until: performance.now() + NOTICE_MS });
-  /** A step that is done, a quest that begins and one that ends by itself are said one time. What is
-   * handed in is said by the person who takes it. */
+  /** A step that is done, a quest that begins and one that ends by itself are said one time, and what
+   * was paid for one that was handed in. */
   function tell(now: readonly Row[]) {
     const who = host.who?.();
     if (!who) return;
@@ -237,6 +262,7 @@ export function createQuests(host: QuestHost) {
           name: row.name,
           done: row.steps.filter((s) => s.done).length,
           ready: row.state === "ready",
+          paid: payLines(row.name, row.reward),
         },
       ]),
     );
@@ -246,6 +272,7 @@ export function createQuests(host: QuestHost) {
       // Without a row it is not over: the server does not show it for now.
       const over = now.find((row) => row.questId === id);
       if (over) say(going(over) ? "Quest failed" : "Quest done", was.name);
+      else if (was.ready && was.paid) say(...was.paid);
     }
     for (const row of now.filter(goesOn)) {
       const was = before.get(row.questId),

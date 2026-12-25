@@ -476,8 +476,14 @@ describe("the work of the people on Keystone", () => {
     for (const step of quest.steps) {
       if (step.kind !== "bring")
         expect(quests().find((q) => q.questId === id).state, id).toBe("active");
-      if (step.kind === "talk") start(step.person);
-      else if (step.kind === "deed")
+      if (step.kind === "talk") {
+        start(step.person);
+        // Their words for this job, also when the talk was its last step.
+        const words = dialogueOf(w.ctx, step.person)!.rule.nodes[
+          `during-${id}`
+        ]?.text.split(/[{}]/)[0];
+        if (words) expect(talk().text.startsWith(words), id).toBe(true);
+      } else if (step.kind === "deed")
         questDeed(w.as(1), "c1", step.deed, step.count, step.item);
       else if (step.kind === "visit") {
         if (step.takes) giveItems(w.as(1), "c1", [step.takes]);
@@ -487,6 +493,8 @@ describe("the work of the people on Keystone", () => {
     }
     expect(quests().find((q) => q.questId === id).state, id).toBe("ready");
     const before = credits();
+    // Whoever walks away with it unpaid is asked for it again, before goods and other work.
+    start(quest.giver);
     start(quest.giver);
     choose(report);
     expect(credits(), id).toBe(before + quest.reward.credits!);

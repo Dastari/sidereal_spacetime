@@ -268,6 +268,22 @@ it("says a step that is done one time, with what comes next, and never what it f
   quests.read();
   expect(quests.notice()).toBe(last);
 });
+it("says what was paid for a quest that is handed in, and nothing for one that is given up", () => {
+  rows = [row("a", { state: "ready" }), row("b", { state: "ready" })];
+  const quests = createQuests({ ...host, who: () => "me" });
+  quests.open(() => {});
+  quests.read();
+  log.abandon("b");
+  rows = [rows[0]!];
+  quests.read();
+  expect(quests.notice()).toBeUndefined();
+  rows = [];
+  quests.read();
+  expect(quests.notice()).toMatchObject({
+    title: "You got 200 cr, 15 Chits",
+    detail: "2 × FIELD MEDKIT",
+  });
+});
 it("lights the way to each new room of the followed quest one time", () => {
   rows = [row("a")];
   const quests = createQuests(host);
