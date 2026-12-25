@@ -17,8 +17,10 @@ import {
   arcAllows,
   mountTileAccepts,
   mountTileConfigs,
+  mountTilePiece,
   mountTileSizes,
 } from "./ship-mount-tiles";
+import { readFileSync } from "node:fs";
 import { buildShipComponentCatalog } from "./ship-components-source";
 
 const catalog = defaultPrefabComponentCatalog();
@@ -31,6 +33,20 @@ const codes = (d: ShipPrefabDocumentV1) =>
     .map((i) => i.code);
 
 describe("roof mount tile size table (owner 2026-09-29)", () => {
+  it("has a plate on disk for every size, so no gun stands on the bare roof", () => {
+    const { pieces } = JSON.parse(
+      readFileSync(
+        new URL(
+          "../../../assets/runtime/ship-kit/r002/manifest.json",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
+    for (const kind of ["fixed", "turret"] as const)
+      for (const size of mountTileSizes(kind))
+        expect(Object.keys(pieces)).toContain(mountTilePiece(kind, size));
+  });
   it("fixed mounts carry full size; turret mounts one size smaller", () => {
     const table = Object.fromEntries(
       (["fixed", "turret"] as const).flatMap((k) =>
