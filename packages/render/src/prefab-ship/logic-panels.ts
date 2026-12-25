@@ -258,11 +258,10 @@ export function createLogicPanels(
     }
   }
 
-  if (panels.length) {
-    const url = options.url === undefined ? LOGIC_PANEL_GLB : options.url;
-    if (url) void loadGlbGeometry(scene, url).then(build);
-    else build(null);
-  }
+  // Without a button too: a guest may not have seen the room with the first yet.
+  const url = options.url === undefined ? LOGIC_PANEL_GLB : options.url;
+  if (url) void loadGlbGeometry(scene, url).then(build);
+  else build(null);
 
   let hasInitialized = false;
   let lastFlashBucket = -1;
