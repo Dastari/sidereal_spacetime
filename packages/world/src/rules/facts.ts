@@ -9,11 +9,13 @@ import {
 import type { ChitFaction } from "@sidereal/content/currencies";
 import type { Facts } from "@sidereal/scripting/rules";
 import { levelProgress } from "@sidereal/sim/progression";
+import { berthHoldsShip } from "@sidereal/sim/station-docking";
 import { rightsOf } from "../developer-safety";
 import { factionDeals } from "../faction-relations";
 import { carriedItems, caseAt } from "../law-case";
+import { berthClaimOf } from "../station-berths";
 import { conductOf } from "../station-sight";
-import { stationPlaceOf } from "../station-visit";
+import { stationPlaceOf, stationStructureOf } from "../station-visit";
 import { moneyOf } from "../wallet";
 import { questStateOf } from "./quests";
 
@@ -33,6 +35,18 @@ export function factsOf(
   const facts: Facts = {
     weaponRaised: () => !!conductOf(ctx, { id: characterId }, false).armed,
     room: () => stationPlaceOf(ctx, characterId)?.room,
+    station: () => stationPlaceOf(ctx, characterId)?.station.plan.id,
+    atHelm: () => !!ctx.db.constructionPilotSeat?.characterId.find(characterId),
+    berth: (planId) => {
+      const shipId = ctx.db.character.id.find(characterId)?.shipId,
+        claim = shipId ? berthClaimOf(ctx.db, shipId) : undefined;
+      if (
+        !claim ||
+        stationStructureOf(ctx, claim.stationId)?.plan.id !== planId
+      )
+        return undefined;
+      return berthHoldsShip(claim.phase) ? "held" : "asked";
+    },
     wanted: () => !!caseAt(ctx.db, characterId, stationId),
     itemCount: (id) =>
       carriedItems(ctx.db, characterId, (d) => d === id).reduce(

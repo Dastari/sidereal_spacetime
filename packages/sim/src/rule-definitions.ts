@@ -285,6 +285,8 @@ export const QUEST_KIND: DefinitionKindSpec = {
       RULE_LIMITS.rewardItems,
     ),
     list("fails", "Fails when", text("reason", "Reason", 40), 1, 2),
+    text("begins", "Begins by itself (new-character)", 20),
+    text("ends", "Ends by itself (last-step)", 20),
     list(
       "steps",
       "Steps",

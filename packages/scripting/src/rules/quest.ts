@@ -43,10 +43,27 @@ export type QuestStep = {
       /** Where it can be done, for the marker. */
       readonly place?: string;
     }
+  /**
+   * Done as soon as `when` holds, whoever or whatever brought it about. Write `when` so that it also
+   * holds for somebody who is further already: then a player may do things in any order.
+   */
+  | {
+      readonly kind: "until";
+      readonly when: Condition;
+      /** Where the marker leads: `helm`, `station:<id>`, `place:<id>` or `person:<id>`. */
+      readonly leads: string;
+    }
   /** The last step: they are handed over with the report. */
   | { readonly kind: "bring"; readonly item: string; readonly count: number }
 );
-export const QUEST_STEPS = ["visit", "talk", "buy", "deed", "bring"] as const;
+export const QUEST_STEPS = [
+  "visit",
+  "talk",
+  "buy",
+  "deed",
+  "until",
+  "bring",
+] as const;
 export interface Goods {
   readonly item: string;
   readonly count: number;
@@ -94,6 +111,10 @@ export interface StepQuest extends QuestBase {
   readonly fails?: readonly QuestFail[];
   readonly steps: readonly QuestStep[];
   readonly reward: QuestReward;
+  /** Every new character has it from the beginning; nobody needs to offer it. */
+  readonly begins?: "new-character";
+  /** Over with its last step, without a report. It may pay experience only: that can never fail. */
+  readonly ends?: "last-step";
 }
 /** A job of a counter as a quest: its steps, its wait and its pay are the job's own. */
 export interface JobQuest extends QuestBase {
@@ -186,7 +207,9 @@ export type QuestEvent =
       readonly deed: QuestDeed;
       readonly count: number;
       readonly item?: string;
-    };
+    }
+  /** Time has passed: look whether it holds now. */
+  | { readonly kind: "until" };
 /** What a step counts to, or 0. */
 export const stepCount = (step: QuestStep) =>
   "count" in step
@@ -204,6 +227,8 @@ export function questStep(
   const step = countedSteps(quest)[progress.step];
   if (step?.kind !== event.kind) return undefined;
   if (step.when && facts && !holds(step.when, facts)) return undefined;
+  if (step.kind === "until")
+    return facts && { step: progress.step + 1, have: 0 };
   let counted = 0;
   if (step.kind === "visit" && event.kind === "visit")
     // It is asked once a second.

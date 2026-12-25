@@ -3,6 +3,7 @@
  * offer. The server sends the steps up to the one the player is at; which quests are followed is
  * only a wish of this screen, so it stays in the browser.
  */
+import { nameText } from "@sidereal/canvas-ui/kit";
 import type { StationMapQuestPin } from "@sidereal/canvas-ui/station-map";
 import {
   createQuestLog,
@@ -41,6 +42,8 @@ export interface QuestHost {
   spot(): StationSpot | undefined;
   /** Lights the way to a room on the floor. */
   guide(room: string): void;
+  /** The character whose quests these are, once the server has sent them. */
+  who?(): string | undefined;
   /** Optional call point for the active quest's music track id (player supplied separately). */
   setMusic?(trackId: string | undefined): void;
   failed(error: unknown): void;
@@ -116,6 +119,30 @@ export function roomOf(target: string, spot: StationSpot | undefined) {
     : undefined;
 }
 
+/** What a step points at, for the marker: the helm of the own ship, or something on a station. */
+export type QuestTarget =
+  | { kind: "helm" }
+  | { kind: "station"; planId: string; room?: string; person?: string };
+export function targetOf(leadsTo: string): QuestTarget | undefined {
+  if (leadsTo === "helm") return { kind: "helm" };
+  const [what, id = ""] = leadsTo.split(":");
+  if (what === "station") return { kind: "station", planId: id };
+  if (what === "place") {
+    const [planId, room] = id.split(".");
+    return { kind: "station", planId: planId!, room };
+  }
+  const npc = what === "person" ? npcProfile(id) : undefined;
+  return npc && { kind: "station", planId: npc.at.planId, person: id };
+}
+
+/** Long enough to read two short lines. */
+const NOTICE_MS = 6_000;
+export interface QuestNotice {
+  readonly title: string;
+  readonly detail: string;
+  readonly until: number;
+}
+
 const HIDDEN = "sidereal.quests.unfollowed";
 /** A browser that blocks its storage follows every quest again next time. */
 const stored = <T>(use: (storage: Storage) => T) => {
@@ -133,9 +160,15 @@ export function createQuests(host: QuestHost) {
     pending = "",
     lastMusic: string | undefined,
     seen: Row[] = [],
-    list: QuestView[] = [];
+    list: QuestView[] = [],
+    /** The quests of `owner` as the last notice left them. */
+    told = new Map<string, { name: string; done: number; ready: boolean }>(),
+    owner: string | undefined,
+    notice: QuestNotice | undefined,
+    guided = "";
+  const givenUp = new Set<string>();
   /** When this screen first heard of a failure. */
-  const told = new Map<string, number>();
+  const failedAt = new Map<string, number>();
   const rows = () => [...(host.connection()?.db.ownQuests.iter() ?? [])];
   function syncMusic(now: readonly Row[]) {
     const tracked = now.find((r) => !hidden.has(r.questId) && r.music);
@@ -176,6 +209,52 @@ export function createQuests(host: QuestHost) {
       ...(row.failed && { failed: FAILED[row.failed] ?? "" }),
     };
   }
+  const goesOn = (row: Row) => row.state !== "failed";
+  const say = (title: string, detail: string) =>
+    (notice = { title, detail, until: performance.now() + NOTICE_MS });
+  /** A step that is done, a quest that begins and one that ends by itself are said one time. What is
+   * handed in is said by the person who takes it. */
+  function tell(now: readonly Row[]) {
+    const who = host.who?.();
+    if (!who) return;
+    const first = owner !== who,
+      before = told;
+    owner = who;
+    told = new Map(
+      now.filter(goesOn).map((row) => [
+        row.questId,
+        {
+          name: row.name,
+          done: row.steps.filter((s) => s.done).length,
+          ready: row.state === "ready",
+        },
+      ]),
+    );
+    if (first) return void (notice = undefined);
+    for (const [id, was] of before)
+      if (!told.has(id) && !was.ready && !givenUp.delete(id))
+        say(
+          now.some((row) => row.questId === id) ? "Quest failed" : "Quest done",
+          was.name,
+        );
+    for (const row of now.filter(goesOn)) {
+      const was = before.get(row.questId),
+        is = told.get(row.questId)!,
+        next = row.steps.find((s) => !s.done)?.text ?? "";
+      if (!was) say(`New quest: ${row.name}`, next);
+      else if (is.ready && !was.ready)
+        say(
+          "All done",
+          `Report to ${nameText(npcProfile(row.giver)?.name ?? "")}`,
+        );
+      else if (is.done > was.done) say("Step done", next && `Next: ${next}`);
+    }
+  }
+  /** The followed quest that leads somewhere, the newest news first. */
+  const leader = () =>
+    rows().find(
+      (row) => goesOn(row) && !hidden.has(row.questId) && row.leadsTo,
+    );
   /** Asked in every frame: works only when the server sent something. */
   function read(again = false) {
     const now = rows();
@@ -187,10 +266,13 @@ export function createQuests(host: QuestHost) {
       seen = now;
       list = now.map(viewOf).sort((a, b) => Number(b.ready) - Number(a.ready));
       syncMusic(now.filter((row) => row.state !== "failed"));
+      tell(now);
       for (const { questId, failed } of now)
-        if (!failed) told.delete(questId);
-        else if (!told.has(questId)) told.set(questId, performance.now());
-    }
+        if (!failed) failedAt.delete(questId);
+        else if (!failedAt.has(questId))
+          failedAt.set(questId, performance.now());
+    } else if (owner === undefined) tell(now);
+    light();
     const timed = seen.filter((row) => row.endsMicros || row.failed);
     if (!timed.length) return list;
     const nowS = serverSeconds(timed.map((row) => row.startedMicros));
@@ -202,7 +284,7 @@ export function createQuests(host: QuestHost) {
             ...quest,
             tracked:
               quest.tracked &&
-              performance.now() - told.get(row.questId)! < FAILED_MS,
+              performance.now() - failedAt.get(row.questId)! < FAILED_MS,
           }
         : {
             ...quest,
@@ -252,6 +334,19 @@ export function createQuests(host: QuestHost) {
     }
     return [...people.values()].sort((a, b) => (a.giver < b.giver ? -1 : 1));
   }
+  /** Lights the way on the floor whenever a followed quest leads to a new room, one time each. */
+  function light() {
+    const spot = host.spot(),
+      row = leader(),
+      key =
+        spot && row
+          ? `${row.questId}|${row.leadsTo}|${spot.station.stationId}`
+          : "";
+    if (key === guided) return;
+    guided = key;
+    const room = row && roomOf(row.leadsTo, spot);
+    if (room) host.guide(room);
+  }
   /** Tracked quests targeting a room on the current station, for the Station Map. */
   function pins(): StationMapQuestPin[] {
     const spot = host.spot();
@@ -272,6 +367,13 @@ export function createQuests(host: QuestHost) {
     read,
     pins,
     marks,
+    /** Where the followed quest leads now. */
+    target: () => {
+      const row = leader();
+      return row && targetOf(row.leadsTo);
+    },
+    notice: () =>
+      notice && performance.now() < notice.until ? notice : undefined,
     /** The log with its window. It names ways from where the player stands when it opens. */
     open(close: () => void) {
       read(true);
@@ -314,9 +416,13 @@ export function createQuests(host: QuestHost) {
             const connection = host.connection();
             if (!connected() || pending) return;
             pending = id;
+            givenUp.add(id);
             connection!.reducers
               .abandonQuest({ questId: id })
-              .catch(host.failed)
+              .catch((error) => {
+                givenUp.delete(id);
+                host.failed(error);
+              })
               .finally(() => {
                 pending = "";
                 host.changed();

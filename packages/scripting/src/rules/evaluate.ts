@@ -1,11 +1,16 @@
 /** Answers conditions, and says why (#879). Pure: the server hands in what is true. */
 import type { QuestState } from "./quest";
-import type { Condition } from "./vocabulary";
+import type { BerthState, Condition } from "./vocabulary";
 
 /** What is known about one player at this moment. Each is asked only when a condition needs it. */
 export interface Facts {
   weaponRaised(): boolean;
   room(): string | undefined;
+  /** The plan of the station whose deck the player stands on. */
+  station(): string | undefined;
+  atHelm(): boolean;
+  /** How far the ship of the player is with docking at a station. */
+  berth(station: string): BerthState | undefined;
   wanted(): boolean;
   itemCount(definitionId: string): number;
   money(currency: string): number;
@@ -38,6 +43,14 @@ export function holds(condition: Condition | undefined, facts: Facts): boolean {
       return facts.weaponRaised();
     case "in-room":
       return condition.rooms.includes(facts.room() ?? "");
+    case "on-station":
+      return facts.station() === condition.station;
+    case "at-helm":
+      return facts.atHelm();
+    case "berth": {
+      const state = facts.berth(condition.station);
+      return state === "held" || state === condition.state;
+    }
     case "wanted":
       return facts.wanted();
     case "has-item":
@@ -97,6 +110,12 @@ function wordsFor(c: Leaf, facts: Facts): string {
         : "No weapon is raised";
     case "in-room":
       return `Room is ${facts.room() ?? "none"}, needs ${c.rooms.join(" or ")}`;
+    case "on-station":
+      return `Station is ${facts.station() ?? "none"}, needs ${c.station}`;
+    case "at-helm":
+      return facts.atHelm() ? "Sits at the helm" : "Is not at the helm";
+    case "berth":
+      return `Berth at ${c.station} is ${facts.berth(c.station) ?? "none"}, needs ${c.state}`;
     case "wanted":
       return facts.wanted() ? "Is wanted here" : "Is not wanted here";
     case "has-item":

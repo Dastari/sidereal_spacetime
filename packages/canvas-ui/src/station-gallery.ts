@@ -6,6 +6,7 @@ import { createDockingPanel, type DockingPanelState } from "./docking-panel";
 import {
   createDroneBoard,
   createDroneSetup,
+  footHeight,
   FIRST_ORDER,
   type DroneConsoleState,
 } from "./drone-console";
@@ -13,7 +14,9 @@ import { drawSpecimens, type KitPage } from "./kit/gallery-page";
 import { drawNoticeMeter } from "./notice-meter";
 import {
   drawQuestOffer,
+  drawQuestNotice,
   drawQuestTracker,
+  QUEST_NOTICE_H,
   type QuestView,
   drawTalkChoice,
   drawWarning,
@@ -131,7 +134,22 @@ const drones: KitPage = {
         scores: SCORES,
         falls: FALLS,
       };
-      const height = setup.draw(
+      const actions = {
+        spawn: ({ count }: { count: number }) => {
+          standing += count;
+          ui.invalidate();
+        },
+        clear: () => {
+          standing = 0;
+          ui.invalidate();
+        },
+        ammo: (on: boolean) => {
+          endlessAmmo = on;
+          ui.invalidate();
+        },
+        close: () => {},
+      };
+      const settings = setup.draw(
         { ...r, w: column },
         state,
         order,
@@ -139,21 +157,15 @@ const drones: KitPage = {
           order = next;
           ui.invalidate();
         },
-        {
-          spawn: ({ count }) => {
-            standing += count;
-            ui.invalidate();
-          },
-          clear: () => {
-            standing = 0;
-            ui.invalidate();
-          },
-          ammo: (on) => {
-            endlessAmmo = on;
-            ui.invalidate();
-          },
-          close: () => {},
-        },
+        actions,
+        touch,
+      );
+      const height = settings + 8 + footHeight(touch);
+      setup.foot(
+        { ...r, y: r.y + settings + 8, w: column },
+        state,
+        order,
+        actions,
         touch,
       );
       const at = wide
@@ -350,6 +362,20 @@ const lift: KitPage = {
           height: 196,
           draw: (r) =>
             void drawQuestTracker(ui, { ...r, w: Math.min(260, r.w) }, QUESTS),
+        },
+        {
+          label: "A step of a quest is done",
+          height: 70,
+          draw: (r) =>
+            drawQuestNotice(
+              ui,
+              { ...r, w: Math.min(360, r.w), h: QUEST_NOTICE_H },
+              {
+                title: "Step done",
+                detail: "Next: bring two medkits to the quartermaster",
+                until: Infinity,
+              },
+            ),
         },
         {
           label: "A quest offer",

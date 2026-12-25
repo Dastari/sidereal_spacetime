@@ -541,15 +541,17 @@ export const questClockRevision = (quests: readonly QuestView[]) =>
     .filter((q) => q.tracked && (q.leftS !== undefined || q.failed))
     .map((q) => `${q.id}:${Math.floor(q.leftS ?? -1)}`)
     .join("|");
-/** The followed quests at the edge of the screen: the name and what is next, nothing more. */
+/** The followed quests at the edge of the screen: the name and what is next, nothing more. A small
+ * screen has room for `most` of them. */
 export function drawQuestTracker(
   ui: CanvasUI,
   r: Rect,
   quests: readonly QuestView[],
+  most = 3,
 ) {
   const LINE = 18;
   let y = r.y;
-  for (const q of quests.filter((q) => q.tracked).slice(0, 3)) {
+  for (const q of quests.filter((q) => q.tracked).slice(0, most)) {
     const step = q.ready || q.failed ? undefined : q.steps.find((s) => !s.done),
       left = q.failed ? undefined : q.leftS,
       count = step?.of ? `${step.have ?? 0} / ${step.of}` : "",
@@ -599,4 +601,36 @@ export function drawQuestTracker(
     y += h + 8;
   }
   return y - r.y;
+}
+
+export interface QuestNoticeView {
+  readonly title: string;
+  readonly detail: string;
+  /** On the clock of `performance.now()`. */
+  readonly until: number;
+}
+export const QUEST_NOTICE_H = 60;
+/** "Step done" and what comes next, for a few seconds. */
+export function drawQuestNotice(
+  ui: CanvasUI,
+  r: Rect,
+  { title, detail, until }: QuestNoticeView,
+) {
+  drawPlate(ui, r, { accent: palette.green, passive: true });
+  drawIcon(ui, { x: r.x + 14, y: r.y + 17, w: 26, h: 26 }, "check", {
+    color: palette.green,
+    weight: 1.3,
+  });
+  const w = r.w - 64;
+  drawText(ui, title, r.x + 52, r.y + (detail ? 10 : 20), {
+    size: 17,
+    width: w,
+  });
+  if (detail)
+    drawText(ui, detail, r.x + 52, r.y + 34, {
+      size: 14,
+      color: palette.gold,
+      width: w,
+    });
+  ui.wake(Math.max(50, until - performance.now()));
 }

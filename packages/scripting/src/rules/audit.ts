@@ -712,6 +712,8 @@ export function storySetIssues(stories: StoryCollection): StoryAuditIssue[] {
   // Quest offer / finish reachability through the giver's winning enabled conversation(s).
   for (const [questId, quest] of stories.quests) {
     if (quest.off) continue;
+    const { begins, ends } = isJobQuest(quest) ? {} : quest;
+    if (begins && ends) continue;
     const giverDialogues = bestDialoguesForPerson(
       stories.dialogues,
       quest.giver,
@@ -737,7 +739,7 @@ export function storySetIssues(stories: StoryCollection): StoryAuditIssue[] {
         l.role === "offers" &&
         l.reachable,
     );
-    if (!hasOffer) {
+    if (!hasOffer && !begins) {
       issues.push({
         severity: "warning",
         code: "quest-not-offered",
@@ -756,7 +758,7 @@ export function storySetIssues(stories: StoryCollection): StoryAuditIssue[] {
         l.role === "finishes" &&
         l.reachable,
     );
-    if (!hasFinish) {
+    if (!hasFinish && !ends) {
       issues.push({
         severity: "warning",
         code: "quest-no-finish",

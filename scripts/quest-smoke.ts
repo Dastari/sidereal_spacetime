@@ -26,7 +26,9 @@ export async function questSmoke(
     { stationId } = [...db.ownStationVisit.iter()][0]!,
     station = stationStructure("keystone", 1)!,
     talk = () => [...db.ownDialogue.iter()][0],
-    quest = () => [...db.ownQuests.iter()][0],
+    // Every new character already has the first job.
+    quest = () =>
+      [...db.ownQuests.iter()].find((q) => q.questId === "find-your-feet"),
     credits = () => Number([...db.ownCharacterWallet.iter()][0]?.credits ?? 0n),
     goTo = (room: string) => putAboard(operator, p, wait, stationId, room);
   let ready = false;

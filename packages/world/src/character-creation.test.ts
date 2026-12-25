@@ -28,6 +28,7 @@ const PRIMARY: Record<string, string> = {
   activeCharacterSession: "owner",
   characterSelectionReceipt: "key",
   characterAppearance: "characterId",
+  characterWallet: "characterId",
   characterCreationReceipt: "characterId",
   characterUniformIssue: "characterId",
   combatAction: "characterId",
@@ -225,6 +226,14 @@ describe("createCrewCharacter authority (#217)", () => {
     expect(f.db.ship.rows).toHaveLength(0);
     // Personal kit is still server-authoritatively issued via onboardNewCharacter.
     expect(f.db.inventoryItem.rows.length).toBeGreaterThan(0);
+    // 500 credits, with their record.
+    const start = { characterId: characters[0]!.id, revision: 1n };
+    expect(f.db.characterWallet.rows).toMatchObject([
+      { ...start, credits: 500n },
+    ]);
+    expect(f.db.currencyChange.rows).toMatchObject([
+      { delta: 500n, balance: 500n, reason: "new-character" },
+    ]);
 
     const view = ownAppearance(f.ctx);
     expect(view).toHaveLength(1);
@@ -462,6 +471,8 @@ describe("createCrewCharacter authority (#217)", () => {
     );
     // Original character UUID and appearance are untouched, and prior characters are disconnected.
     expect(roster[0]!.id).toBe(existingId);
+    // Each place of the account pays one time, however often a request is sent again.
+    expect(f.db.currencyChange.rows).toHaveLength(MAX_CHARACTERS_PER_ACCOUNT);
     expect(roster[0]!.connected).toBe(false);
     expect(roster[3]!.connected).toBe(true);
     expect(

@@ -38,6 +38,7 @@ export type KnowsId = (
 ) => boolean;
 
 const NAME = /^[a-z][a-z0-9-]{0,39}$/;
+const LEADS = /^(?:(helm)|(station|place|person):(.+))$/;
 const TRACK = /^[a-z0-9][a-z0-9-]{0,63}$/;
 type Row = Record<string, unknown>;
 export const isRow = (v: unknown): v is Row =>
@@ -417,6 +418,8 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
             "gives",
             "minutes",
             "fails",
+            "begins",
+            "ends",
             "steps",
             "reward",
           ]),
@@ -462,7 +465,13 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
     const deed = s.kind === "deed",
       counts = s.kind === "buy" || s.kind === "bring" || deed,
       target =
-        s.kind === "visit" ? "place" : s.kind === "talk" ? "person" : "item";
+        s.kind === "visit"
+          ? "place"
+          : s.kind === "talk"
+            ? "person"
+            : s.kind === "until"
+              ? "leads"
+              : "item";
     check.only(
       s,
       [
@@ -494,7 +503,13 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
     if (s.hidden !== undefined && typeof s.hidden !== "boolean")
       check.add(`${at}.hidden`, "Yes or no");
     check.editor(s.editor, `${at}.editor`);
-    if (!deed || s.item !== undefined)
+    if (target === "leads") {
+      const [, helm, kind, id] = LEADS.exec(String(s.leads)) ?? [];
+      if (kind) known(kind as "place", id, `${at}.leads`);
+      else if (!helm)
+        check.add(`${at}.leads`, "helm, or a station, place or person");
+      if (!s.when) check.add(`${at}.when`, "When it is done");
+    } else if (!deed || s.item !== undefined)
       known(target, s[target], `${at}.${target}`);
     if (deed) {
       check.oneOf(
@@ -510,8 +525,18 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
     if (counts) check.number(s.count, `${at}.count`, 1, 99);
     if (s.kind === "bring" && i !== all.length - 1)
       check.add(`${at}.kind`, "Things are handed over last");
+    if (s.kind === "bring" && v.ends !== undefined)
+      check.add(`${at}.kind`, "Nobody is there to take them");
   });
+  check.oneOf(v.begins, ["new-character"], "begins", true);
+  if (v.begins !== undefined && (v.when !== undefined || v.level !== 1))
+    check.add("begins", "Every new character has it: level 1, no condition");
+  check.oneOf(v.ends, ["last-step"], "ends", true);
   const { reward } = v;
+  if (v.ends !== undefined && isRow(reward))
+    for (const pay of ["credits", "chits", "items"])
+      if (reward[pay] !== undefined)
+        check.add(`reward.${pay}`, "Without a report it pays experience only");
   if (!isRow(reward)) check.add("reward", "What it pays");
   else {
     check.only(reward, ["credits", "chits", "experience", "items"], "reward");

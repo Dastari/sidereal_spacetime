@@ -1,7 +1,8 @@
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
 import { beforeEach, expect, it, vi } from "vitest";
-import { createQuests, roomOf, type QuestHost } from "./quests";
+import { questLead } from "./quest-lead";
+import { createQuests, roomOf, targetOf, type QuestHost } from "./quests";
 
 const station = { stationId: "s", planId: "keystone", planRevision: 1 };
 const at = npcPlaces(hostedStation(station)!).get("keystone.general")!;
@@ -139,4 +140,66 @@ it("lists each person with work once, marks them, and lights the way to them", (
   expect(host.guide).toHaveBeenCalledWith("exchange");
   work = [];
   expect(quests.marks().size).toBe(0);
+});
+it("says a step that is done one time, with what comes next, and never what it finds at the start", () => {
+  const two = (done: boolean) => [
+    { text: "Sit down", done, have: 0, of: 0 },
+    ...(done ? [{ text: "Fly", done: false, have: 0, of: 0 }] : []),
+  ];
+  rows = [row("a", { steps: two(false) }), row("gone"), row("given")];
+  const quests = createQuests({ ...host, who: () => "me" });
+  quests.read();
+  expect(quests.notice()).toBeUndefined();
+  rows = [row("a", { steps: two(true) }), rows[1]!, rows[2]!];
+  quests.read();
+  expect(quests.notice()).toMatchObject({
+    title: "Step done",
+    detail: "Next: Fly",
+  });
+  rows = [rows[0]!, rows[2]!];
+  quests.read();
+  expect(quests.notice()).toMatchObject({
+    title: "Quest done",
+    detail: "Quest gone",
+  });
+  quests.open(() => {});
+  log.abandon("given");
+  const last = quests.notice();
+  rows = [rows[0]!];
+  quests.read();
+  expect(quests.notice()).toBe(last);
+});
+it("lights the way to each new room of the followed quest one time", () => {
+  rows = [row("a")];
+  const quests = createQuests(host);
+  quests.read();
+  quests.read();
+  expect(host.guide.mock.calls).toEqual([["atrium"]]);
+  rows = [row("a", { leadsTo: "person:keystone.general" })];
+  quests.read();
+  expect(host.guide).toHaveBeenCalledTimes(2);
+});
+it("points from every place to where the followed quest goes on", () => {
+  const target = targetOf("person:keystone.general"),
+    stations = [{ planId: "keystone", name: "Keystone", x: 5, y: 6 }],
+    helm = { x: 1, y: 2 },
+    exit = { planId: "keystone", x: 3, y: 0 };
+  // Aboard and free: to the helm. Docked there: out of the door. In flight: to the station.
+  expect(questLead({ target, stations, aboard: { helm } }).deck).toMatchObject(
+    helm,
+  );
+  expect(
+    questLead({ target, stations, aboard: { helm, exit } }).deck,
+  ).toMatchObject({ x: 3, y: 0 });
+  expect(questLead({ target, stations }).space).toMatchObject({ x: 5, y: 6 });
+  // On the station: to the person, and to a room only from outside of it.
+  expect(questLead({ target, stations, spot: here }).deck).toMatchObject({
+    x: at.x,
+    y: at.y,
+  });
+  const room = targetOf(
+    `place:keystone.${roomOf("person:keystone.general", here)}`,
+  );
+  expect(questLead({ target: room, stations, spot: here })).toEqual({});
+  expect(questLead({ target: undefined, stations })).toEqual({});
 });

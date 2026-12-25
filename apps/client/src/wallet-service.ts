@@ -46,6 +46,7 @@ const REASONS: Readonly<Record<string, string>> = {
   "shop-sell": "Sold in a shop",
   "ship-rearm": "Ship rearmed",
   "station-purchase": "Station",
+  "new-character": "Starting credits",
   grant: "Grant",
   "test-allowance": "Test credits",
   "contraband-buy": "Private purchase",

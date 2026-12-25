@@ -122,6 +122,7 @@ const PRIMARY: Record<string, string> = {
   scannerSight: "observerId",
   bodyWorldMotion: "bodyId",
   worldAdmission: "characterId",
+  characterWallet: "characterId",
   constructionFlightBinding: "shipId",
   constructionFlightCompiled: "shipId",
   constructionFlightDirty: "shipId",
