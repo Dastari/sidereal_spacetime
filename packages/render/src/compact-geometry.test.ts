@@ -88,5 +88,6 @@ test("other points for a mesh are kept the way its own were", () => {
   expect(bytes()).toEqual([...was, ...was]);
   expect(mesh.getTotalIndices()).toBe(before.indices!.length * 2);
   expect(mesh.geometry!.getIndexBuffer()).toBeTruthy();
+  expect(mesh.getScene().geometries).toEqual([mesh.geometry]);
   engine.dispose();
 });

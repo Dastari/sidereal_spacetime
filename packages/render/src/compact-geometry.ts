@@ -131,11 +131,14 @@ function compactGeometry(
 /** Gives a mesh other points, their colours as light, kept as it kept its own. */
 export function replacePoints(mesh: Mesh, data: VertexData) {
   if (!isCompact(mesh)) return data.applyToMesh(mesh);
+  const before = mesh.geometry;
   compactGeometry(
     mesh.getScene(),
     data,
     hasPackedLight(mesh) ? "pack" : undefined,
   ).applyToMesh(mesh);
+  // Nothing else lets go of the old points, on the graphics card too.
+  if (before && !before.meshes.length) before.dispose();
 }
 
 /**
