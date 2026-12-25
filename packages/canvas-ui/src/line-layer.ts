@@ -1,5 +1,4 @@
 import { Buffer } from "@babylonjs/core/Buffers/buffer";
-import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { DrawWrapper } from "@babylonjs/core/Materials/drawWrapper";
 import { Material } from "@babylonjs/core/Materials/material";
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
@@ -34,8 +33,8 @@ void main() {
 ShaderStore.ShadersStore[NAME + "PixelShader"] = `precision highp float;
 uniform vec4 view;
 varying vec3 vRun; varying vec4 vTone;
-float share(float at, float from, float to) {
-  return max(0.0, min(at + 0.5, to) - max(at - 0.5, from));
+float share(float at, float first, float last) {
+  return max(0.0, min(at + 0.5, last) - max(at - 0.5, first));
 }
 void main() {
   float a = 1.0;
@@ -46,36 +45,6 @@ void main() {
   }
   gl_FragColor = vec4(vTone.rgb, vTone.a * a);
 }`;
-ShaderStore.ShadersStoreWGSL[NAME + "VertexShader"] =
-  `attribute position: vec2f; attribute edge: vec2f; attribute run: vec3f; attribute tone: vec4f;
-uniform view: vec4f;
-varying vRun: vec3f; varying vTone: vec4f;
-@vertex
-fn main(input: VertexInputs) -> FragmentInputs {
-  let reach = ${HALF} + 1.0 / uniforms.view.z;
-  let p = (vertexInputs.position + vertexInputs.edge * reach) / uniforms.view.xy;
-  vertexOutputs.vRun = vec3f(vertexInputs.run.x * reach, vertexInputs.run.yz) * vec3f(uniforms.view.z, uniforms.view.z, 1.0);
-  vertexOutputs.vTone = vertexInputs.tone;
-  vertexOutputs.position = vec4f(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);
-}`;
-ShaderStore.ShadersStoreWGSL[NAME + "PixelShader"] = `uniform view: vec4f;
-varying vRun: vec3f; varying vTone: vec4f;
-fn share(at: f32, first: f32, last: f32) -> f32 {
-  return max(0.0, min(at + 0.5, last) - max(at - 0.5, first));
-}
-@fragment
-fn main(input: FragmentInputs) -> FragmentOutputs {
-  var a = 1.0;
-  if (fragmentInputs.vRun.z < 1.5) { a = share(fragmentInputs.vRun.x, -${HALF} * uniforms.view.z, ${HALF} * uniforms.view.z); }
-  if (fragmentInputs.vRun.z > 0.5 && fragmentInputs.vRun.z < 1.5) {
-    let period = ${PERIOD} * uniforms.view.z;
-    let on = ${ON} * uniforms.view.z;
-    let t = fragmentInputs.vRun.y - period * floor(fragmentInputs.vRun.y / period);
-    a *= share(t, 0.0, on) + share(t, period, period + on);
-  }
-  fragmentOutputs.color = vec4f(fragmentInputs.vTone.rgb, fragmentInputs.vTone.a * a);
-}`;
-
 /** Lines as triangles, drawn between the 3D picture and the canvases of the
  * interface. A change sends a few kilobytes, not the area it covers. */
 export class LineLayer extends Layer {
@@ -126,13 +95,6 @@ export class LineLayer extends Layer {
       ["view"],
       [],
       "",
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      this.scene.getEngine().isWebGPU
-        ? ShaderLanguage.WGSL
-        : ShaderLanguage.GLSL,
     );
     return !!wrapper.effect?.isReady();
   }
