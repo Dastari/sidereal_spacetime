@@ -409,6 +409,10 @@ const beyondOf = (
     bodies: from === to ? undefined : SYSTEM_LOOKS.get(to),
   };
 
+/** Where the own ship was last: for a moment after it came out its new place is not known yet, and the
+ * picture keeps the old one until then. */
+let stood: { shipId: string; ship: Placed } | undefined;
+
 /** For the scene, every frame. */
 export function jumpGateScene(db: Db):
   | {
@@ -484,7 +488,10 @@ export function jumpGateScene(db: Db):
   for (const drive of drives) {
     const { shipId } = drive,
       own = shipId === aboard,
-      ship = db.visibleShipMotion.shipId.find(shipId);
+      seen = db.visibleShipMotion.shipId.find(shipId);
+    if (own && seen) stood = { shipId, ship: seen };
+    const ship =
+      seen ?? (own && stood?.shipId === shipId ? stood.ship : undefined);
     if (!ship) continue;
     // Its row does not say where a ship of others comes out, only that it did.
     const into = own || drive.phase === "exit" ? ship : undefined;
