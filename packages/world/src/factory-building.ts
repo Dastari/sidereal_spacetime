@@ -261,9 +261,12 @@ export function buildFactoryLine(
     if (Object.keys(homeless).length)
       fail(
         `Your pack has no room for ${goodsText(a, homeless)}` +
-          (stores.some(({ storeId }) => removed.includes(storeId))
-            ? ". Leave one crate here until last, and they go into it"
-            : ", and no crate here has either"),
+          (layout.stores.length ||
+          !stores.some(({ storeId }) => removed.includes(storeId))
+            ? ", and no crate here has either"
+            : back.length > 1
+              ? ". Leave one crate here until last, and they go into it"
+              : ". Make room in it first"),
       );
     changePack(ctx, a, taken, "factory-building", sourceOf);
     if (
