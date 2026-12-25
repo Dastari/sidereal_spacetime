@@ -11,6 +11,7 @@ import {
   type DefinitionLine,
 } from "@sidereal/canvas-ui/developer";
 import { createCrewFigure } from "@sidereal/canvas-ui/crew-figure";
+import { drawItemPicture, drawSlot } from "@sidereal/canvas-ui/inventory";
 import { itemCard } from "@sidereal/canvas-ui/item-details";
 import {
   iconPainter,
@@ -45,6 +46,7 @@ import {
 } from "@sidereal/sim/content-definitions";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 import { definitionGroups, type Payload } from "./definition-form";
+import { besideOthers, createItemForge, iconPlaces } from "./item-forge";
 import {
   sourceGroup,
   sourceWarning,
@@ -173,7 +175,8 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
   const view = createDeveloperDefinitions(ui, "developer-definitions"),
     review = createDeveloperReview(ui, "developer-publish"),
     naming = createDeveloperNameDialog(ui, "developer-new-definition"),
-    figure = createCrewFigure(ui, "developer-figure");
+    figure = createCrewFigure(ui, "developer-figure"),
+    forge = createItemForge(ui);
   let kinds: readonly DefinitionKindRow[] = [],
     kind: DefinitionKind | undefined,
     trouble = "",
@@ -410,7 +413,9 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
     const w = work,
       row = rowOf();
     if (!w || !row) return;
-    const lacks = originOf(w)?.warning;
+    const lacks = originOf(w)?.warning,
+      weapon = asWeapon(),
+      odd = weapon && besideOthers(w.id, weapon)?.warning;
     const inUse = Object.values(detail?.uses ?? {}).reduce((a, b) => a + b, 0);
     agree({
       title: `Publish ${lineOf(row).name}, revision ${row.latest + 1}?`,
@@ -431,6 +436,7 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
         ...(lacks
           ? [`${lacks}. Give it a source before it goes into the game`]
           : []),
+        ...(odd ? [odd] : []),
       ],
       accept: `Publish revision ${row.latest + 1}`,
       run: async () => {
@@ -630,6 +636,30 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
       ? (work.value as unknown as InventoryDefinition)
       : undefined;
   };
+  /** The weapon with this draft, when its numbers can be used. */
+  const asWeapon = () =>
+    work?.kind === "weapon" &&
+    ["damage", "cooldownMs", "capacity", "shotCost"].every(
+      (key) => typeof work!.value[key] === "number",
+    )
+      ? (work.value as unknown as WeaponDefinition)
+      : undefined;
+  /** The picture where players meet it. */
+  const drawIcons = (r: Rect, d: InventoryDefinition) => {
+    const rarity = forge.copy(d, asWeapon())?.quality;
+    for (const { label, box, below } of iconPlaces(d, r)) {
+      drawSlot(ui, box, { rarity });
+      const edge = Math.min(4, box.w * 0.08);
+      drawItemPicture(ui, d, {
+        ...{ x: box.x + edge, y: box.y + edge },
+        ...{ w: box.w - edge * 2, h: box.h - edge * 2 },
+      });
+      ui.ctx.save();
+      ui.ctx.textAlign = "center";
+      ui.text(label, box.x + box.w / 2, below, 13, "#8fb3d9");
+      ui.ctx.restore();
+    }
+  };
   /** False: there is no picture of it (yet). */
   const paintModel = (r: Rect, d: InventoryDefinition) => {
     if (!preview) {
@@ -683,10 +713,8 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
         w,
         {
           icon: (_, item, box) => void paintModel(box, item),
-          weapon:
-            work?.kind === "weapon"
-              ? (work.value as unknown as WeaponDefinition)
-              : undefined,
+          weapon: asWeapon(),
+          roll: forge.copy(d, asWeapon()),
         },
         Infinity,
         // Two columns are too narrow to read in a small panel.
@@ -703,6 +731,7 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
           ? [{ value: "model", label: "Model" }]
           : []),
         ...(carried ? [{ value: "worn", label: "On somebody" }] : []),
+        { value: "icon", label: "Icon" },
         { value: "card", label: "Card" },
       ],
       value = options.some((o) => o.value === look) ? look : options[0]!.value;
@@ -728,6 +757,7 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
         c.rect(r.x, r.y, r.w, r.h);
         c.clip();
         if (value === "model") drawModel(r, d);
+        else if (value === "icon") drawIcons(r, d);
         else if (value === "worn")
           figure.draw(
             r,
@@ -758,8 +788,22 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
   // ------------------------------------------------------------ drawing
   const toolsOf = (row: DefinitionRow | undefined): ToolbarItem[] => {
     const n = older(),
-      w = work!;
+      w = work!,
+      d = asItem();
     return [
+      ...(d && forge.copy(d, asWeapon())
+        ? [
+            {
+              id: "another",
+              label: "Another copy",
+              icon: iconPainter("refresh"),
+              action: () => {
+                look = "card";
+                forge.another();
+              },
+            },
+          ]
+        : []),
       ...(may("definition.write")
         ? [
             {
@@ -807,6 +851,15 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
         : []),
     ];
   };
+  /** What copies get, and how strong the weapon is beside others. */
+  const forged = (w: Work) => {
+    const d = asItem(),
+      weapon = asWeapon();
+    return [
+      ...(d ? [forge.group(d, weapon)] : []),
+      ...(weapon ? [forge.strength(w.id, weapon)] : []),
+    ].filter((group) => !!group);
+  };
   const form = () => {
     const w = work;
     if (!w) return undefined;
@@ -838,6 +891,7 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
         ...(origin
           ? [sourceGroup(origin.sources, origin.warning, host.sources!)]
           : []),
+        ...forged(w),
         ...definitionGroups({
           ...{ fields: spec.fields, value: w.value, issues },
           base: read(row?.published),
