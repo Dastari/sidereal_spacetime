@@ -92,9 +92,9 @@ export const KEYSTONE_DEEP_FIELD: AsteroidField = {
   ...{ outerRadius: 700, edgeFalloff: 0.2 },
   vertices: [],
   density: 3.2,
-  // Where Keystone stands: rocks of 45, 66, 84 and 107 m, and each is in sight of the next. Three to
+  // Where Keystone stands: rocks of 44, 63, 77 and 111 m, and each is in sight of the next. Three to
   // five elsewhere.
-  seed: 30969,
+  seed: 200119,
   ...{ minRadius: 40, maxRadius: 120, sizeDistribution: "uniform" },
   resources: [],
   materials: [
