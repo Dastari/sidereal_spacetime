@@ -275,10 +275,7 @@ export function createShopWindow(
             `+${promise.more} more ${promise.more === 1 ? "bonus" : "bonuses"}, drawn when you buy`,
           ],
         });
-        const at = { x: page.x, y: page.y, w: page.w, h: card.height };
-        drawSurface(ui, at, { kind: "raised" });
-        card.draw(at);
-        let y = card.height + 14;
+        let y = 0;
         const line = (text: string, color: string = palette.muted) => {
           drawText(ui, text, page.x + 2, page.y + y, {
             size: 14,
@@ -287,6 +284,18 @@ export function createShopWindow(
           });
           y += 24;
         };
+        // What a trader decides by stands above the card: below it nobody sees it in a small window.
+        if (good.news) line(good.news, palette.green);
+        if (good.bulk)
+          line(
+            bulk
+              ? `Your crates have room for ${kilograms(bulk.room)}.`
+              : "Dock with a crate on the grid to buy by weight.",
+          );
+        const at = { x: page.x, y: page.y + y, w: page.w, h: card.height };
+        drawSurface(ui, at, { kind: "raised" });
+        card.draw(at);
+        y += card.height + 14;
         if (view.level !== undefined && view.level < needed)
           line(
             `Needs level ${needed}. You are level ${view.level}.`,
@@ -315,17 +324,6 @@ export function createShopWindow(
         y += drawPartScale(ui, { ...page, y: page.y + y, h: 0 }, d.id);
         if (good.unshown && !good.soldAt)
           line("In the store room: it has no place in the shop.");
-        if (good.bulk) {
-          line(
-            bulk
-              ? `Goes into the crates of your ship: room for ${kilograms(bulk.room)}.`
-              : "By hand only a few at a time.",
-          );
-          if (!bulk)
-            line(
-              "Dock with a crate on the cargo grid to buy it by the kilogram.",
-            );
-        }
         if (good.freight && !good.soldAt) {
           line("Too heavy to carry.", palette.gold);
           line("It goes into your docked ship if a crate has room.");

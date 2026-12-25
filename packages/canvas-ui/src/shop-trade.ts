@@ -125,7 +125,6 @@ export function stockNotes(
       : "";
   const change = good.usual ? good.price / good.usual : 1;
   return [
-    ...(good.news ? [{ text: good.news, tone: "cheap" as const }] : []),
     ...(coming ? [{ text: coming, tone: "plain" as const }] : []),
     ...(change > 1.02
       ? [

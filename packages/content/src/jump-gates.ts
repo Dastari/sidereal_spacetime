@@ -28,6 +28,9 @@ export interface GateLook {
   parts: readonly { at: StationPoint; heading: number }[];
   /** Drawn instead of the walls and roofs of the plan, which then only keeps ships and people out. */
   pods?: readonly GatePod[];
+  /** The circle of the pods leans back by so many degrees, so that a pilot, who looks straight down, sees it
+   * open. 0: it stands upright. Ships fly through its middle either way. */
+  leanDeg?: number;
   /** Whose colours a new gate of this look wears. */
   factionId?: string;
   /** Piece of the station kit under each lamp. */
@@ -85,6 +88,22 @@ const WATCH_FARES: GateFares = { XS: 0, S: 0, M: 100, L: 300, XL: 300 };
 const HALVES = halves as unknown as StationPlan,
   RING_LINE = ring as unknown as StationPlan,
   WILD_SIDE = wild as unknown as StationPlan;
+/** One of the two generators beside the way of a wild gate, 23 m wide. Leaning, it is this much deeper. */
+function wildSide(deeperM: number): StationPlan {
+  const depth = 10 + deeperM,
+    rect: [number, number, number, number] = [0, 0, 23, depth];
+  return {
+    ...WILD_SIDE,
+    // Another shape is another revision: a gate that stands somewhere keeps to what it was built from.
+    revision: WILD_SIDE.revision + deeperM,
+    wings: WILD_SIDE.wings.map((w) => ({
+      ...w,
+      origin: [w.origin[0], -depth / 2] as StationPoint,
+      bounds: rect,
+    })),
+    rooms: WILD_SIDE.rooms.map((room) => ({ ...room, rect })),
+  };
+}
 const lampRow = [0, 1, 2, 3, 4].map((i): StationPoint => [
     -26 - i,
     -(30 + i * 13),
@@ -93,6 +112,63 @@ const lampRow = [0, 1, 2, 3, 4].map((i): StationPoint => [
 
 const BEACON = "roof.equip.beacon.xxl",
   PYLON = "platform.pylon.roof";
+
+/** How far the circle of a wild gate leans back. The owner chose between 45 and 0, which is upright. This is
+ * the one number to change; gates that stand already must then be taken away and placed again. */
+const WILD_LEAN_DEG = 45;
+/** Five loose generators in a circle, made of scrap by raiders. The ship flies through the middle.
+ * Look approved by the owner on 25 December 2026. */
+export function wildGate(leanDeg: number): GateLook {
+  // 1 at 45 degrees.
+  const lean = Math.sin((leanDeg * Math.PI) / 180) * Math.SQRT2;
+  return {
+    label: "Wild gate",
+    plan: wildSide(Math.round(10 * lean)),
+    // Round the two generators that hang beside the way; the others are far above and below the ships.
+    parts: [
+      { at: [0, -4 + 3 * lean], heading: 0 },
+      { at: [-0.2, -0.6 + 3.6 * lean], heading: Math.PI },
+    ],
+    pods: [
+      { on: 94, r: 37, dy: 2, roll: 8, lean: 5 },
+      { on: 9, r: 37, dy: -2, roll: -10, lean: -6 },
+      { on: 170, r: 38, dy: 1.5, roll: 12, lean: 7 },
+      { on: -60, r: 35, dy: -1.5, roll: -7, lean: 8 },
+      { on: -128, r: 37.5, dy: 2.5, roll: 14, lean: -7 },
+    ],
+    leanDeg,
+    factionId: "riftjack",
+    roofs: [],
+    lampPiece: "dock.buoy",
+    mouthM: 24,
+    middleM: 36,
+    startM: 12,
+    light: {
+      kind: "storm",
+      sky: "red",
+      atM: 0,
+      pullS: 1,
+      deepM: 8,
+      charging: "#ff7c3f",
+      open: "#ff7c3f",
+    },
+    lamps: [
+      [-27, -46],
+      [-28, -62],
+      [-29, -78],
+    ],
+    posts: [
+      [-31, -94],
+      [-31, 60],
+    ],
+    waitM: 62,
+    outM: 74,
+    reachM: 110,
+    bowDeg: 30,
+    speedMs: 20,
+    fares: { XS: 0, S: 0, M: 0, L: 0, XL: 0 },
+  };
+}
 
 export const GATE_LOOKS: Readonly<Record<string, GateLook>> = {
   /** Two halves with light between them: the small local gate. */
@@ -213,54 +289,7 @@ export const GATE_LOOKS: Readonly<Record<string, GateLook>> = {
     speedMs: 20,
     fares: WATCH_FARES,
   },
-  /** Five loose generators in an upright circle, made of scrap by raiders. The ship flies through the middle.
-   * Look approved by the owner on 25 December 2026. */
-  wild: {
-    label: "Wild gate",
-    plan: WILD_SIDE,
-    // Round the two generators that hang beside the way; the others are far above and below the ships.
-    parts: [
-      { at: [0, -4], heading: 0 },
-      { at: [-0.2, -0.6], heading: Math.PI },
-    ],
-    pods: [
-      { on: 94, r: 37, dy: 2, roll: 8, lean: 5 },
-      { on: 9, r: 37, dy: -2, roll: -10, lean: -6 },
-      { on: 170, r: 38, dy: 1.5, roll: 12, lean: 7 },
-      { on: -60, r: 35, dy: -1.5, roll: -7, lean: 8 },
-      { on: -128, r: 37.5, dy: 2.5, roll: 14, lean: -7 },
-    ],
-    factionId: "riftjack",
-    roofs: [],
-    lampPiece: "dock.buoy",
-    mouthM: 24,
-    middleM: 36,
-    startM: 12,
-    light: {
-      kind: "storm",
-      sky: "red",
-      atM: 0,
-      pullS: 1,
-      deepM: 8,
-      charging: "#ff7c3f",
-      open: "#ff7c3f",
-    },
-    lamps: [
-      [-27, -46],
-      [-28, -62],
-      [-29, -78],
-    ],
-    posts: [
-      [-31, -94],
-      [-31, 60],
-    ],
-    waitM: 62,
-    outM: 74,
-    reachM: 110,
-    bowDeg: 30,
-    speedMs: 20,
-    fares: { XS: 0, S: 0, M: 0, L: 0, XL: 0 },
-  },
+  wild: wildGate(WILD_LEAN_DEG),
 };
 export const gateLook = (id: string | undefined): GateLook | undefined =>
   id !== undefined && Object.hasOwn(GATE_LOOKS, id)

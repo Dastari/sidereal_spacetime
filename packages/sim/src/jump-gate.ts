@@ -312,7 +312,9 @@ export function gateLaneOf(gate: GatePose, look: GateLook, ship: GatePose) {
   const { side, along } = inGate(gateWayOut(gate), ship);
   // How far aside it should be here.
   const aside = GATE_LANE_M * asideShare(look, along - look.light.atM);
-  return along < look.outM + 1 && Math.abs(Math.abs(side) - aside) < 0.5
+  // Out of the middle it moves aside, and the world has moved it straight on for one step since.
+  const slackM = look.middleM ? 3 : 0.5;
+  return along < look.outM + 1 && Math.abs(Math.abs(side) - aside) < slackM
     ? Math.sign(side) * GATE_LANE_M
     : undefined;
 }

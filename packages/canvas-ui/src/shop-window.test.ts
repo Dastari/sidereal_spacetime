@@ -129,12 +129,21 @@ it("sells metal by the kilogram into the crates of a ship (#1441)", () => {
     metal = f.view().goods.find((g) => g.definition.id === "iron-ingot")!,
     bulk = { room: 600, most: 450, credits: (n: number) => n * 5 };
   const show = (room: number) => {
-    f.state.goods = [{ ...metal, bulk: { ...bulk, room } }];
+    f.state.goods = [
+      { ...metal, news: "Tumbe paid 5.4 a kg.", bulk: { ...bulk, room } },
+    ];
     f.paint();
   };
   show(600);
   f.click("shop-good-iron-ingot");
+  // In a small window only what stands above the card is seen.
+  const drawn: string[] = [];
+  f.ui.ctx.fillText = ((text: string) => void drawn.push(text)) as never;
   f.paint();
+  const lineOf = (text: RegExp) => drawn.findIndex((t) => text.test(t));
+  expect(lineOf(/Tumbe paid/)).toBeGreaterThan(-1);
+  expect(lineOf(/Tumbe paid/)).toBeLessThan(lineOf(/^Mass/));
+  expect(lineOf(/room for 600/)).toBeLessThan(lineOf(/^Mass/));
   f.click("shop-quantity-all");
   f.paint();
   f.click("shop-buy");
