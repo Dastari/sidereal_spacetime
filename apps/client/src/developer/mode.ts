@@ -788,7 +788,7 @@ export function openDeveloperMode(host: DeveloperHost) {
             return (
               s && {
                 ...{ systemId, x: s.x, y: s.y, heading: s.heading },
-                ...{ name: s.name, stage: s.stage },
+                ...{ name: s.name, stage: s.stage, revision: s.revision },
                 design: `${s.planId}@${s.planRevision}`,
               }
             );
@@ -799,6 +799,7 @@ export function openDeveloperMode(host: DeveloperHost) {
               ...{ systemId, x: s.x, y: s.y, heading: s.heading },
               name: s.name || "the ship",
               design: prefabIdOfExterior(s.asset) ?? "",
+              revision: s.revision,
             }
           );
         },
