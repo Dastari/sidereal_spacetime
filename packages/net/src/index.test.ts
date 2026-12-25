@@ -299,6 +299,7 @@ describe("domain subscription revisions", () => {
 it("reports a game connection that was ended, so that the session opens a new one", () => {
   vi.stubGlobal("window", { location: { href: "http://game.example.test/" } });
   vi.stubGlobal("location", { search: "" });
+  vi.stubGlobal("localStorage", { getItem: () => null });
   vi.stubGlobal(
     "WebSocket",
     class {
