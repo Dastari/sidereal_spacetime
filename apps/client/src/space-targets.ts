@@ -21,7 +21,7 @@ import {
 import { celestialAsset } from "@sidereal/content/celestial-assets";
 import { gateLook, gateLookOfPlan } from "@sidereal/content/jump-gates";
 import { prefabById } from "@sidereal/content/prefabs";
-import { NAMED_BODIES, SERVICE_DEPOTS } from "@sidereal/content/star-systems";
+import { depotOf, NAMED_BODIES } from "@sidereal/content/star-systems";
 import { hasDockingControl } from "@sidereal/content/station-plan";
 import type { DbConnection } from "@sidereal/net";
 import type { ChartedField } from "@sidereal/sim/asteroid-fields";
@@ -394,8 +394,13 @@ const shipBerthsOf = (plan: ReturnType<typeof planOf>) =>
   plan?.berths.filter(({ kind }) => kind !== "eva").length ?? 0;
 const stationKind = (plan: ReturnType<typeof planOf>) =>
   shipBerthsOf(plan) > 4 ? "Station" : "Outpost";
-const depotAt = (systemId: string, at: Point, reachM: number) => {
-  const depot = SERVICE_DEPOTS[systemId];
+const depotAt = (
+  { visibleTransitGates }: DbConnection["db"],
+  systemId: string,
+  at: Point,
+  reachM: number,
+) => {
+  const depot = depotOf(systemId, (id) => visibleTransitGates.gateId.find(id));
   return !!depot && Math.hypot(depot.x - at.x, depot.y - at.y) <= reachM;
 };
 
@@ -479,7 +484,9 @@ export function targetDetails(
           ["Owner", factionName(row.factionPaletteId)],
           [
             "Services",
-            depotAt(from.systemId, row, 250) ? "Fuel and rounds" : undefined,
+            depotAt(db, from.systemId, row, 250)
+              ? "Fuel and rounds"
+              : undefined,
           ],
         ]),
       });
@@ -495,7 +502,7 @@ export function targetDetails(
         plan && hasDockingControl(plan) && "docking control",
         plan?.berths.some(({ kind }) => kind === "cargo") && "cargo bays",
         shops > 0 && (shops === 1 ? "1 shop" : `${shops} shops`),
-        depotAt(from.systemId, row, 1500) && "fuel and rounds",
+        depotAt(db, from.systemId, row, 1500) && "fuel and rounds",
       ].filter((text) => typeof text === "string");
       return card({
         name: row.name,

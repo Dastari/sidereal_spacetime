@@ -29,6 +29,8 @@ export interface ServiceDepot {
   x: number;
   y: number;
   radiusM: number;
+  /** The jump gate it stands at. It goes where the gate goes, see `depotOf`. */
+  gateId?: string;
 }
 export interface StarSystem {
   id: string;
@@ -230,6 +232,7 @@ export const ACUBENS: StarSystem = {
     x: GATE.x,
     y: GATE.y,
     radiusM: 250,
+    gateId: "gate-bosona-from-acubens",
   },
   rocks: "ice",
   gate: GATE,
@@ -255,3 +258,16 @@ export const SERVICE_DEPOTS: Readonly<Record<string, ServiceDepot>> = {
   },
   ...Object.fromEntries(STAR_SYSTEMS.map(({ id, depot }) => [id, depot])),
 };
+/** The depot of a system, at its gate as the gate stands in the world. */
+export function depotOf(
+  systemId: string,
+  gateOf: (
+    id: string,
+  ) => { systemId: string; x: number; y: number } | null | undefined,
+): ServiceDepot | undefined {
+  const depot = SERVICE_DEPOTS[systemId],
+    gate = depot?.gateId ? gateOf(depot.gateId) : undefined;
+  return gate?.systemId === systemId
+    ? { ...depot!, x: gate.x, y: gate.y }
+    : depot;
+}
