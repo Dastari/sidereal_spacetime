@@ -287,19 +287,19 @@ export const STATION_PLANS: readonly StationPlan[] = [
   TUMBE_PLAN,
 ];
 
-/** A landing bay with its hangar below, on the grid of a wing: the mouth looks west (-x). */
+/** A landing bay with its hangar below, on the grid of a wing: the mouth looks west (-x). The hangar
+ * ends below the mouth, or ships would hit it on their way in. */
 function landingPad(
   id: string,
   size: "S" | "M" | "L",
   /** The middle of the mouth. */
   at: StationPoint,
 ) {
-  const { padM, bayM, hangarM } = landingPadSize(size)!,
-    middle = at[0] + bayM[0] / 2,
-    rect = ([long, wide]: typeof padM): StationRect => [
-      middle - long / 2,
+  const { bayM, hangarM } = landingPadSize(size)!,
+    rect = ([long, wide]: typeof bayM): StationRect => [
+      at[0],
       at[1] - wide / 2,
-      middle + long / 2,
+      at[0] + long,
       at[1] + wide / 2,
     ];
   return {
@@ -342,7 +342,7 @@ export const KEYSTONE_PAD_PLAN: StationPlan = {
         ["own-hangar-P1", -1, padM.hangar, "room", "Your hangar", "B-F1"],
         ["own-hangar-P2", -1, padL.hangar, "room", "Your hangar", "B-F2"],
         ["hangar-way", -1, [40, 18, 82, 26], "room", "Hangar passage", "B-F3"],
-        ["hangar-way-2", -1, [56, -52, 64, 18], "room", "To bay 2", "B-F4"],
+        ["hangar-way-2", -1, [57, -52, 65, 18], "room", "To bay 2", "B-F4"],
         ["hangar-lifts", -1, [70, 10, 82, 18], "room", "Hangar lifts", "B-F5"],
         ["hangar-lobby", 2, [70, 10, 82, 20], "room", "Hangar lobby", "2-F14"],
       ] as const
@@ -390,7 +390,7 @@ export const KEYSTONE_PAD_PLAN: StationPlan = {
     ...(
       [
         ["own-hangar-P1", "hangar-way", "x", [47, 18]],
-        ["own-hangar-P2", "hangar-way-2", "y", [56, -40]],
+        ["own-hangar-P2", "hangar-way-2", "y", [57, -40]],
       ] as const
     ).map(([a, b, axis, at]): StationDoor => ({
       id: `${a}--way`,
@@ -408,7 +408,7 @@ export const KEYSTONE_PAD_PLAN: StationPlan = {
       a: "hangar-way-2",
       b: "hangar-way",
       axis: "x",
-      at: [60, 18],
+      at: [61, 18],
       width: 6,
       kind: "arch",
     },

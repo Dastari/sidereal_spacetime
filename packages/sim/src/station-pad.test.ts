@@ -14,7 +14,7 @@ import {
 } from "@sidereal/content/landing-pads";
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { canOccupyDeck, walkDeckCircle } from "./construction-collision";
-import { prefabEvaModel, rotate } from "./eva";
+import { evaSolidAt, prefabEvaModel, rotate } from "./eva";
 import { prefabComponentCatalogFor } from "./prefab-catalog";
 import { prefabComponentDefinition } from "./prefab-deck-objects";
 import {
@@ -34,6 +34,7 @@ import {
   padStairs,
   padTravelM,
 } from "./station-pad";
+import { stationHullModel } from "./station-hull";
 import {
   STATION_BODY_RADIUS_M,
   readStationDeckId,
@@ -150,6 +151,28 @@ describe("landing pad", () => {
         }
     },
   );
+
+  it("leaves the way into each bay clear, and the way from the south airlock to the mooring", () => {
+    const hull = stationHullModel(station),
+      solid = (x: number, y: number) => evaSolidAt(hull, [x, y], new Set());
+    for (const berth of plan.berths.filter(({ kind }) => kind === "pad")) {
+      const [x0, y0, x1, y1] = padRect(plan, berth)!;
+      for (let x = berth.at[0] - 40; x < x1; x += 0.5)
+        for (let y = y0; y <= y1; y += 2)
+          expect(solid(x, y), `${berth.id} at ${x}, ${y}`).toBe(false);
+      expect(solid(x0, y1 + 3.4)).toBe(true);
+    }
+    const from = plan.berths.find(({ id }) => id === "EVA-S")!.at,
+      to = plan.outside!.find(({ id }) => id === "mooring-1")!.at;
+    for (let t = 0.04; t <= 1; t += 0.01)
+      for (const side of [-3, 0, 3])
+        expect(
+          solid(
+            from[0] + (to[0] - from[0]) * t + side,
+            from[1] + (to[1] - from[1]) * t,
+          ),
+        ).toBe(false);
+  });
 
   it("is high enough for the highest gun, in the bay and under the shut hatch", () => {
     const mount = Math.max(...Object.values(G.mountTiles.heightTexels)) / 16,
