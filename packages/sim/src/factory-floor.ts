@@ -12,7 +12,11 @@ import {
   transportFor,
   type MachineSize,
 } from "@sidereal/content/factory";
-import type { Bill, Product } from "@sidereal/content/industry-core";
+import {
+  madeIn,
+  type Bill,
+  type Product,
+} from "@sidereal/content/industry-core";
 import type { FactoryLayout, FloorPort, MachineSpot } from "./conveyor-layout";
 import {
   carryOver,
@@ -147,6 +151,15 @@ export function createFloor(
   };
 }
 
+/** What a machine is set to make, by the recipe of its kind. */
+export const recipeOf = (
+  catalog: Floor["catalog"],
+  { target, facility }: Pick<Plant, "target" | "facility">,
+) => {
+  const product = catalog.get(target);
+  return product && madeIn(product, facility).recipe;
+};
+
 const total = (bill: Bill) =>
   Object.values(bill).reduce((sum, n) => sum + n, 0);
 const add = (bill: Bill, id: string, n: number) => {
@@ -165,7 +178,7 @@ function accept(floor: Floor, port: FloorPort, load: Load) {
     return true;
   }
   const plant = state.plants[port.owner];
-  const need = catalog.get(plant.target)?.recipe?.inputs[load.product] ?? 0;
+  const need = recipeOf(catalog, plant)?.inputs[load.product] ?? 0;
   if (!partRoom(plant, load.product, need)) return false;
   add(plant.input, load.product, 1);
   return true;
@@ -202,7 +215,7 @@ function pump({ state, catalog }: Floor) {
   for (const { id, machine } of state.layout.tanks ?? []) {
     const tank = state.tanks[id];
     const plant = state.plants[machine];
-    const need = catalog.get(plant.target)?.recipe?.inputs[tank.product] ?? 0;
+    const need = recipeOf(catalog, plant)?.inputs[tank.product] ?? 0;
     const n = Math.min(
       PIPE_UNITS,
       tank.stock,
@@ -679,7 +692,7 @@ export function floorReport(floor: Floor): FloorReport {
     })),
     machines: state.layout.machines.map((m) => {
       const plant = state.plants[m.id];
-      const recipe = catalog.get(plant.target)?.recipe;
+      const recipe = recipeOf(catalog, plant);
       const length = (recipe?.seconds ?? 1) * 1000;
       const remainingMs = plant.job?.remainingMs ?? 0;
       const missing: Bill = {};

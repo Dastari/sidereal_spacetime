@@ -56,6 +56,8 @@ export const FACTORY_GOODS_DEFINITIONS: readonly InventoryDefinition[] =
       "Mixed with polymer resin for reinforced polymer and cells",
       false,
     ),
+    // What is shot off ships (#422), and what a recycler makes of unwanted things.
+    goods("raw-scrap", "Scrap metal", "Sorted for metal in a recycler", false),
     goods("glass", "Glass panes", "For windows and lenses", false),
     goods("polymer-resin", "Polymer resin", "For paint and plastics", false),
     goods(

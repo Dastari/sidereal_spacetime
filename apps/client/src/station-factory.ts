@@ -12,6 +12,7 @@ import {
 import {
   MACHINE_MAX_HP,
   MACHINE_REPAIR_HP_PER_KIT,
+  recipeOf,
   type Floor,
 } from "@sidereal/sim/factory-floor";
 import type { LineStock } from "@sidereal/sim/factory-line";
@@ -29,6 +30,13 @@ import {
   inventoryDefinition,
   isInventoryItem,
 } from "@sidereal/content/inventory";
+import { madeIn } from "@sidereal/content/industry-core";
+import {
+  itemDefinitionOf,
+  itemHoldOf,
+  itemRollOf,
+} from "@sidereal/content/item-presentation";
+import { SCRAP, scrapOf } from "@sidereal/content/recycling";
 import { itemModelIcon, shipPartIcon } from "@sidereal/content/item-models";
 import { FIXTURE_REACH_M } from "@sidereal/sim/station-armoury";
 import {
@@ -36,6 +44,7 @@ import {
   createMachineService,
   machineName,
   productItem,
+  type CarriedStack,
   type MachineActions,
   type MachineSnapshot,
 } from "@sidereal/canvas-ui/machines";
@@ -181,6 +190,26 @@ const stacksFor = (
       height: 1,
     })),
   );
+/** Something in the bag as a recycler takes it. What nobody can make again is left out, and so is
+ * what belongs to somebody else; the server checks the rest. */
+function scrapStack(
+  item: ReturnType<typeof carriedStacks>[number],
+): CarriedStack {
+  const { id, definitionId } = item,
+    quantity = item.quantity ?? 1;
+  const units =
+    ["legendary", "unique"].includes(itemRollOf(item)?.quality ?? "") ||
+    itemHoldOf(item) === "test"
+      ? 0
+      : scrapOf(definitionId, quantity);
+  return {
+    ...{ id, definitionId, quantity },
+    ...(units && {
+      name: itemDefinitionOf(item)?.name,
+      scrap: { id: SCRAP, units },
+    }),
+  };
+}
 /** An order as somebody is putting it together, before Start. */
 interface Draft {
   product?: string;
@@ -201,7 +230,9 @@ function withDraft(
   };
   const target = draft.product ?? plant.target;
   if (target === plant.target) return { order };
-  const parts = Object.keys(catalog.get(target)?.recipe?.inputs ?? {});
+  const parts = Object.keys(
+    recipeOf(catalog, { ...plant, target })?.inputs ?? {},
+  );
   return {
     order: { ...order, done: 0 },
     plant: { ...plant, target },
@@ -264,12 +295,14 @@ export function openMachineService(
       last = now;
       const { floor } = state;
       if (line?.floor !== floor) {
-        recipes = [...floor.catalog.values()].filter(
-          ({ id }) =>
-            id === floor.state.plants[machine]?.target ||
-            (floor.catalog.get(id)?.recipe &&
-              !orderLimit(floor, machine, id, isInventoryItem)),
-        );
+        const own = floor.state.plants[machine];
+        recipes = [...floor.catalog.values()]
+          .filter(
+            ({ id, recipe }) =>
+              id === own?.target ||
+              (recipe && !orderLimit(floor, machine, id, isInventoryItem)),
+          )
+          .map((p) => (own ? madeIn(p, own.facility) : p));
         line = createFloorLine(floor, {
           ...Object.fromEntries(
             floor.state.layout.machines.map((m) => [
@@ -352,13 +385,15 @@ export function openMachineService(
         });
       const { reducers } = connection;
       const hands: Omit<MachineActions, "showLine"> = {
-        load: ({ definitionId, quantity }) =>
+        load: ({ id, definitionId, quantity, scrap }) =>
           hand("Putting it in", (once) =>
-            reducers.loadFactoryMachine({
-              ...once,
-              productId: definitionId,
-              units: quantity ?? 1,
-            }),
+            scrap
+              ? reducers.scrapInMachine({ ...once, itemId: id })
+              : reducers.loadFactoryMachine({
+                  ...once,
+                  productId: definitionId,
+                  units: quantity ?? 1,
+                }),
           ),
         unload: () =>
           hand("Taking it out", (once) =>
@@ -379,12 +414,12 @@ export function openMachineService(
             : undefined,
         line: line.read(
           Object.fromEntries(
-            Object.entries(plants).map(([id, { target }]) => [
+            Object.entries(plants).map(([id, of]) => [
               id,
               (own: MachineSnapshot): Partial<MachineSnapshot> => ({
                 history: history(
                   state.lastMinute(id),
-                  floor.catalog.get(target)?.recipe?.output ?? 1,
+                  recipeOf(floor.catalog, of)?.output ?? 1,
                 ),
                 elapsedMs: ((tick % 20) + state.ahead) * 50,
                 taps: {
@@ -401,7 +436,15 @@ export function openMachineService(
                     : undefined,
                   carried: byHand
                     ? [
-                        ...carriedStacks(connection.db),
+                        ...carriedStacks(connection.db).map((item) =>
+                          plant.facility === "recycler"
+                            ? scrapStack(item)
+                            : {
+                                id: item.id,
+                                definitionId: item.definitionId,
+                                quantity: item.quantity,
+                              },
+                        ),
                         ...Object.entries(crates?.goods(row) ?? {}).map(
                           ([definitionId, quantity]) => ({
                             id: "crates:" + definitionId,
@@ -409,10 +452,8 @@ export function openMachineService(
                             quantity,
                           }),
                         ),
-                      ].map(({ id, definitionId, quantity }) => ({
-                        id,
-                        definitionId,
-                        quantity,
+                      ].map((stack): CarriedStack => ({
+                        ...stack,
                         width: 1,
                         height: 1,
                       }))

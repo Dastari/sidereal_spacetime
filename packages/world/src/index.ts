@@ -5372,6 +5372,16 @@ export const loadFactoryMachine = db.reducer(
   },
   auth.gameAction(alive(factoryBuilding.loadFactoryMachine), true),
 );
+export const scrapInMachine = db.reducer(
+  {
+    lineId: t.string(),
+    machineId: t.string(),
+    itemId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(factoryBuilding.scrapInMachine), true),
+);
 export const unloadFactoryMachine = db.reducer(
   {
     lineId: t.string(),

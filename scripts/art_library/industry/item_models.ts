@@ -91,6 +91,27 @@ const GOODS: Record<string, Goods> = {
       accent: "#ad7546",
     },
   },
+  "raw-scrap": {
+    satin: true,
+    scale: 1.25,
+    pieces: [{ at: [0, 0, 0], turn: 0 }],
+    far: 0.35,
+    slots: {
+      Oxide: "primary",
+      "Anodized guard": "secondary",
+      "Bone enamel": "secondary",
+      Graphite: "dark",
+      Steel: "metal",
+      Brass: "accent",
+    },
+    colours: {
+      dark: "#1b1e26",
+      secondary: "#5d86b0",
+      metal: "#aebac8",
+      primary: "#c25a2c",
+      accent: "#f0ab3c",
+    },
+  },
   "copper-ore": {
     scale: 1,
     pieces: [{ at: [0, 0, 0], turn: 0 }],
