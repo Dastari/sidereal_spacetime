@@ -408,6 +408,24 @@ const lift: KitPage = {
             void drawQuestTracker(ui, { ...r, w: Math.min(260, r.w) }, QUESTS),
         },
         {
+          label: "Without a quest: what one could do in space",
+          height: 80,
+          draw: (r) =>
+            void drawQuestTracker(ui, { ...r, w: Math.min(260, r.w) }, [
+              {
+                ...quest,
+                ...{ id: "idea", name: "", ready: false },
+                idea: true,
+                steps: [
+                  {
+                    text: "You could cut ore in the Keystone asteroid field, 1.8 km away.",
+                    done: false,
+                  },
+                ],
+              },
+            ]),
+        },
+        {
           label: "A step of a quest is done",
           height: 70,
           draw: (r) =>
@@ -505,9 +523,14 @@ const lift: KitPage = {
         },
         {
           label: "What a station tells a ship that fired near it",
-          height: 206,
+          height: 272,
           draw: (r) => {
             const now = performance.now();
+            drawStationWayNotice(
+              ui,
+              { ...r, y: r.y + 198, h: 58 },
+              { kind: "stray", station: "Keystone", untilMs: now + 9000 },
+            );
             for (const [i, [armed, hostileAtMs]] of (
               [
                 [true, now + 4000],

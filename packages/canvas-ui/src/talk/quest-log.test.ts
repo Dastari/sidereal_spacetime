@@ -111,6 +111,17 @@ it("shows the keys of the moment under the first job, and under nothing else", (
   );
   expect(track(false, false)).not.toContain("Walk");
 });
+it("shows an idea as one quiet line without a name, and paints it again when it changes", () => {
+  const idea = (text: string) =>
+    quest("idea", { idea: true, name: "NAME", steps: [{ text, done: false }] });
+  kit.ui.draw = () =>
+    void drawQuestTracker(kit.ui, { x: 0, y: 0, w: 260, h: 0 }, [
+      idea("You could mine"),
+    ]);
+  again();
+  expect([...new Set(words)]).toEqual(["You could mine"]);
+  expect(questRevision([idea("one")])).not.toBe(questRevision([idea("two")]));
+});
 it("is painted again for a new quest, a step, a clock and a notice, and for nothing else", () => {
   const step = (have: number) => ({
       steps: [{ text: "Walk", done: false, have, of: 4 }],

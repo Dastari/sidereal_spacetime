@@ -21,6 +21,27 @@ export const stationAttacker = table(
     untilMicros: t.u64(),
   },
 );
+/** Ships that were warned of a stray shot near a station, for as long as a second one would count.
+ * Private: a pilot sees only their own ship's, through `own_station_cautions`. */
+export const stationCaution = table(
+  {
+    name: "station_caution",
+    public: false,
+    indexes: [{ accessor: "by_ship", algorithm: "btree", columns: ["shipId"] }],
+  },
+  {
+    /** `stationId/shipId`. */
+    id: t.string().primaryKey(),
+    stationId: t.string(),
+    shipId: t.string(),
+    warnedMicros: t.u64(),
+  },
+);
+export const ownStationCautionProjection = t.row("OwnStationCautionRow", {
+  stationId: t.string().primaryKey(),
+  shipId: t.string(),
+  warnedMicros: t.u64(),
+});
 export const ownStationWarningProjection = t.row("StationWarning", {
   stationId: t.string().primaryKey(),
   shipId: t.string(),

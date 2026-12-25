@@ -158,6 +158,13 @@ export type StationWayNotice =
   /** The Watch found goods on this person, who has not answered yet. */
   | { kind: "case" }
   | {
+      /** To the pilot of a ship whose shot near a station hit nobody: this one is forgiven. */
+      kind: "stray";
+      station: string;
+      /** On the clock of `performance.now()`. */
+      untilMs: number;
+    }
+  | {
       /** To the pilot of a ship that fired near a station or hit it. */
       kind: "attacker";
       station: string;
@@ -194,6 +201,11 @@ export function stationWayNotice(
             : notice.way === "airlock"
               ? "Crank once to shut the other door, again to open this one"
               : "Turn the crank to move this door",
+      };
+    case "stray":
+      return {
+        title: `Weapons fire near ${notice.station}`,
+        text: "Next time no berth for 2 minutes",
       };
     case "attacker": {
       const warning = Math.ceil((notice.hostileAtMs - nowMs) / 1000);
@@ -245,6 +257,7 @@ export function drawStationWayNotice(
   const { title, text } = stationWayNotice(notice);
   const accent =
     notice.kind === "no-power" ||
+    notice.kind === "stray" ||
     (notice.kind === "watch" && notice.stage === "wary") ||
     (notice.kind === "attacker" &&
       (!notice.armed || notice.hostileAtMs > performance.now()))

@@ -704,6 +704,7 @@ export function resolve(
           field.source.systemId,
           field.source,
           launched ? "" : hit?.shipId,
+          launched,
         )
       : undefined;
   if (peace?.blocked) return "No weapons near the station";

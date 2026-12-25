@@ -1246,6 +1246,7 @@ const db = schema(
     stationPowerFault: stationPowerTables.stationPowerFault,
     stationSectionPower: stationPowerTables.stationSectionPower,
     stationAttacker: stationDefenceTables.stationAttacker,
+    stationCaution: stationDefenceTables.stationCaution,
     stationRoomPolicy,
     stationVisitorAdmission,
     stationContainerPolicy,
@@ -5339,6 +5340,12 @@ export const ownStationWarnings = db.view(
   { name: "own_station_warnings", public: true },
   t.array(stationDefenceTables.ownStationWarningProjection),
   auth.gameView(stationDefence.ownStationWarnings),
+);
+/** Additive: the first stray shot near a station is only warned of. */
+export const ownStationCautions = db.view(
+  { name: "own_station_cautions", public: true },
+  t.array(stationDefenceTables.ownStationCautionProjection),
+  auth.gameView(stationDefence.ownStationCautions),
 );
 export const setStationSwitch = db.reducer(
   { targetId: t.string(), on: t.bool(), expectedRevision: t.u64() },

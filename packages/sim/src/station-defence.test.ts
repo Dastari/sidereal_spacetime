@@ -6,6 +6,7 @@ import {
   markAttacker,
   stationGunMayShoot,
   stationShot,
+  strayShot,
 } from "./station-defence";
 import { STATION_DOCKING } from "./station-docking";
 
@@ -20,6 +21,19 @@ it("marks who fires in the zone or hits the station, and nobody else", () => {
     "attack",
   );
   expect(stationShot(plan, { from: outside, hitsStation: false })).toBe("free");
+});
+
+it("forgives one stray shot, with all that belongs to it, and not a second one", () => {
+  const stray = { hitsStation: false, hitsNobody: true };
+  expect(stationShot(plan, { from: zone, ...stray })).toBe("stray");
+  expect(stationShot(plan, { from: outside, ...stray })).toBe("free");
+  const at = (s: number) =>
+    strayShot(100n * S, BigInt(Math.round((100 + s) * 1e6)));
+  expect(strayShot(undefined, 100n * S)).toBe("warn");
+  expect(at(0)).toBe("same");
+  expect(at(STATION_DEFENCE.salvoS)).toBe("attack");
+  expect(at(STATION_DEFENCE.strayS - 1)).toBe("attack");
+  expect(at(STATION_DEFENCE.strayS)).toBe("warn");
 });
 
 it("can be changed to a zone where no shot goes off", () => {

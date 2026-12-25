@@ -360,6 +360,7 @@ import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
 import { readReducedFlash, writeReducedFlash } from "./reduced-flash";
 import { readStationChatter, writeStationChatter } from "./station-chatter";
+import { ideaInSpace, readIdeas, writeIdeas } from "./ideas";
 import {
   activeAppearance,
   activeCharacter,
@@ -597,6 +598,8 @@ export default function App({
   const [flashChoice, setFlashChoice] = useState(readReducedFlash);
   const reducedFlash = flashChoice ?? reducedMotion;
   const [chatter, setChatter] = useState(readStationChatter);
+  const [ideas, setIdeas] = useState(readIdeas);
+  const spaceIdea = useRef<string | undefined>(undefined);
   const [loadedSceneKey, setLoadedSceneKey] = useState<string>();
   const [worldReady, setWorldReady] = useState(false);
   /** The station whose rooms are built and on the picture. */
@@ -812,6 +815,7 @@ export default function App({
         const [row] = connection.current?.db.ownProgress.iter() ?? [];
         return !!row && Number(row.experience) < levelStart(3);
       },
+      idea: () => spaceIdea.current,
       setMusic(track) {
         questMusicRef.current = track;
         syncStoryMusic();
@@ -2718,6 +2722,34 @@ export default function App({
     stations: stationRows,
   });
   questWayRef.current = questWay;
+  // With a berth asked for, or in the middle of a flight, they have something to do.
+  spaceIdea.current =
+    ideas &&
+    c &&
+    ready &&
+    actor?.connected &&
+    ship &&
+    sharedAdmission &&
+    !evaBody &&
+    !berthWay &&
+    !autopilot.active
+      ? ideaInSpace({
+          ship,
+          stations: placesOf(
+            { stations: stationRows, gates: [] },
+            sharedAdmission.systemId,
+          ).map((place) => ({
+            ...place,
+            planId:
+              stationRows.find((row) => row.stationId === place.id)?.planId ??
+              "",
+          })),
+          fields: activeSpaceRegion?.charted ?? [],
+          laser: shipMiningLasers.length > 0,
+          jobs: [...c.db.ownJobs.iter()],
+          nowMicros: Date.now() * 1000,
+        })
+      : undefined;
   const uiState: GameUIState = {
     networkTelemetry: network.read,
     flightTelemetry:
@@ -3267,6 +3299,7 @@ export default function App({
     reducedMotion,
     reducedFlash,
     chatter,
+    ideas,
     destinations: bodyDestinations(navigationBodies),
   };
 
@@ -5104,6 +5137,10 @@ export default function App({
                   chatter: (on) => {
                     setChatter(on);
                     writeStationChatter(on);
+                  },
+                  ideas: (on) => {
+                    setIdeas(on);
+                    writeIdeas(on);
                   },
                   camera: () => view.current?.resetCamera(),
                   diagnostics: (enabled) =>

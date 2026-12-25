@@ -10,6 +10,7 @@ import {
   applyStationStrike,
   isStationContact,
   markStationAttack,
+  ownStationCautions,
   ownStationWarnings,
   stationContacts,
   stationsShotAt,
@@ -264,6 +265,41 @@ describe("who the station takes for an attacker", () => {
     marks().forEach((m: any) => ctx.db.stationAttacker.id.delete(m.id));
     shoot("wren", near);
     expect(marks()).toHaveLength(1);
+  });
+
+  it("only warns of the first shot that hits nobody, and marks for the second", () => {
+    ctx.db.stationCaution = table("id", { by_ship: "shipId" });
+    const cautions = (sender: Identity) =>
+        ownStationCautions({ ...ctx, sender }),
+      later = (seconds: number) =>
+        (ctx.timestamp.microsSinceUnixEpoch += BigInt(seconds) * SECOND);
+    // Three guns, and the trigger held a little: one stray shot.
+    for (let i = 0; i < 3; i++) shoot("wren");
+    later(2);
+    shoot("wren");
+    expect(marks()).toEqual([]);
+    expect(cautions(tester)).toEqual([
+      { stationId: "keystone", shipId: "wren", warnedMicros: T },
+    ]);
+    expect(cautions(stranger)).toEqual([]);
+    // Somebody was hit, or a missile is on its way: no forgiveness.
+    shoot("wren", near, "mule");
+    expect(marks()).toHaveLength(1);
+    ctx.db.stationAttacker.id.delete("keystone/wren");
+    stationsShotAt(ctx, "wren", "sol", near, "", true).mark();
+    expect(marks()).toHaveLength(1);
+    ctx.db.stationAttacker.id.delete("keystone/wren");
+    // A second stray shot within ten minutes counts as before.
+    later(500);
+    shoot("wren");
+    expect(marks()).toHaveLength(1);
+    // After that the ship has a clean record again.
+    later(98);
+    stepStationDefence(ctx);
+    expect(cautions(tester)).toEqual([]);
+    ctx.db.stationAttacker.id.delete("keystone/wren");
+    shoot("wren");
+    expect(marks()).toEqual([]);
   });
 
   it("does not mark before the shot has gone off", () => {

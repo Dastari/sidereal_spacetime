@@ -2,9 +2,11 @@ import { expect, it } from "vitest";
 import { stationAttackNotice } from "./station-attack";
 
 const SECOND = 1_000_000n;
+let cautions: object[] = [];
 const db = (...rows: object[]) =>
   ({
     ownStationWarnings: { iter: () => rows },
+    ownStationCautions: { iter: () => cautions },
     visibleStations: {
       iter: () => [
         { stationId: "keystone", planId: "keystone", planRevision: 1 },
@@ -35,4 +37,19 @@ it("counts on the server's clock, however wrong the player's own is", () => {
     next = stationAttackNotice(db(row(1008n * SECOND, 1000n * SECOND)), later);
   if (next?.kind !== "attacker") throw Error("No warning");
   expect(next.hostileAtMs).toBeLessThan(later);
+});
+
+it("says for a few seconds that a stray shot is forgiven once, unless there is more to fear", () => {
+  const warnedMicros = 5000n * SECOND;
+  cautions = [{ stationId: "keystone", shipId: "wren", warnedMicros }];
+  const now = performance.now(),
+    stray = stationAttackNotice(db(), now);
+  expect(stray).toMatchObject({ kind: "stray", station: "Keystone" });
+  expect(stationAttackNotice(db(row(warnedMicros)), now)?.kind).toBe(
+    "attacker",
+  );
+  // Later the server's clock has gone on, which any newer row tells.
+  stationAttackNotice(db(row(warnedMicros + 10n * SECOND)));
+  expect(stationAttackNotice(db())).toBeUndefined();
+  cautions = [];
 });

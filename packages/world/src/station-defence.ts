@@ -31,6 +31,7 @@ import {
   STATION_STRIKE_REACH_M,
   markAttacker,
   stationShot,
+  strayShot,
 } from "@sidereal/sim/station-defence";
 import {
   stationDistanceM,
@@ -197,17 +198,20 @@ function damageEquipment(
 // ------------------------------------------------------------------- attackers
 
 /** What a shot of `shipId` from its place means for the stations it knows.
- * `hitId`: what it hit, if anything. Call `mark` once the shot has gone off. */
+ * `hitId`: what it hit, if anything. `aimed`: it is on its way to somebody, whatever it hits.
+ * Call `mark` once the shot has gone off. */
 export function stationsShotAt(
   ctx: Context,
   shipId: string,
   systemId: string,
   from: { x: number; y: number },
   hitId = "",
+  aimed = false,
 ): { blocked: boolean; mark(): void } {
   const { db } = ctx,
     owner = db.ship?.id.find(shipId)?.owner,
-    offended: string[] = [];
+    offended: string[] = [],
+    strayed: string[] = [];
   let blocked = false;
   for (const { shipId: contactId, x, y, heading } of stationContacts(
     ctx,
@@ -223,14 +227,34 @@ export function stationsShotAt(
         from.y,
       ]),
       hitsStation: contactId === hitId,
+      hitsNobody: !aimed && !hitId,
     });
     if (answer === "blocked") blocked = true;
     else if (answer === "attack") offended.push(contactId);
+    else if (answer === "stray") strayed.push(contactId);
   }
   return {
     blocked,
-    mark: () => offended.forEach((id) => markStationAttack(ctx, id, shipId)),
+    mark() {
+      for (const id of offended) markStationAttack(ctx, id, shipId);
+      for (const id of strayed) noteStrayShot(ctx, id, shipId);
+    },
   };
+}
+/** A shot that hit nobody: the first one is only warned of, unless the ship is an attacker already. */
+function noteStrayShot(ctx: Context, contactId: string, shipId: string) {
+  const table = ctx.db.stationCaution,
+    stationId = contactId.slice(PREFIX.length),
+    id = `${stationId}/${shipId}`,
+    now = ctx.timestamp.microsSinceUnixEpoch,
+    fights = (ctx.db.stationAttacker?.id.find(id)?.untilMicros ?? 0n) > now,
+    old = table?.id.find(id) ?? undefined,
+    answer = fights || !table ? "attack" : strayShot(old?.warnedMicros, now);
+  if (answer === "attack") return markStationAttack(ctx, contactId, shipId);
+  if (answer === "same") return;
+  const next = { id, stationId, shipId, warnedMicros: now };
+  if (old) table.id.update(next);
+  else table.insert(next);
 }
 /** `shipId` attacked the station with this contact id. */
 export function markStationAttack(
@@ -277,26 +301,42 @@ export function stepStationDefence(ctx: Context) {
     table.id.delete(row.id);
     calm.add(row.stationId);
   }
+  const forgotten = now - BigInt(STATION_DEFENCE.strayS) * 1_000_000n;
+  for (const row of [...(ctx.db.stationCaution?.iter() ?? [])])
+    if (row.warnedMicros <= forgotten) ctx.db.stationCaution.id.delete(row.id);
   for (const stationId of calm) {
     if (![...table.by_station.filter(stationId)].length)
       standDown(ctx, stationId);
   }
 }
 
-/** The warning on the screens of the ship that the sender is aboard. */
-export function ownStationWarnings(ctx: ViewContext) {
-  const { db, sender } = ctx,
-    session = db.activeCharacterSession.owner.find(sender),
+function ownShipId({ db, sender }: ViewContext) {
+  const session = db.activeCharacterSession.owner.find(sender),
     actor = session
       ? db.character.id.find(session.characterId)
       : activeCharacterFor(db, sender);
-  if (!actor?.owner.isEqual(sender)) return [];
+  return actor?.owner.isEqual(sender) ? actor.shipId : undefined;
+}
+/** Stray shots of the ship that the sender is aboard. */
+export function ownStationCautions(ctx: ViewContext) {
+  const shipId = ownShipId(ctx);
+  return shipId === undefined
+    ? []
+    : [...ctx.db.stationCaution.by_ship.filter(shipId)].map(
+        ({ stationId, warnedMicros }) => ({ stationId, shipId, warnedMicros }),
+      );
+}
+/** The warning on the screens of the ship that the sender is aboard. */
+export function ownStationWarnings(ctx: ViewContext) {
+  const { db } = ctx,
+    ownId = ownShipId(ctx);
+  if (ownId === undefined) return [];
   const armed = (stationId: string) => {
     const host = db.stationPlanHost.stationId.find(stationId),
       station = host && stationStructureFor(db, host);
     return !!station && stationArmed(ctx, station, stationId);
   };
-  return [...db.stationAttacker.by_ship.filter(actor.shipId)].map(
+  return [...db.stationAttacker.by_ship.filter(ownId)].map(
     ({ stationId, shipId, sinceMicros, untilMicros }) => ({
       armed: armed(stationId),
       stationId,
