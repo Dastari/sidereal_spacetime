@@ -2,13 +2,21 @@ import { expect, test, vi } from "vitest";
 import { prefabById } from "@sidereal/content/prefabs";
 import type { DbConnection } from "@sidereal/net";
 import { buildRooms } from "@sidereal/sim/factory-build";
+import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { serviceTestUi } from "@sidereal/canvas-ui/test-ui";
+import { gameAudio } from "./game-audio";
+vi.mock("./game-audio", () => ({
+  gameAudio: { prepare: vi.fn(), play: vi.fn() },
+}));
 import { openBuildLineService } from "./build-line";
 
 /** The build window of somebody in the first cargo room of a ship: what it says under
- * a tool before a place is chosen. */
+ * a tool before a place is chosen, and after clicks on cells of the room. */
 function says(prefabId: string, tool: string, smeltersElsewhere = 0) {
+  return openIn(prefabId, tool, smeltersElsewhere).said();
+}
+function openIn(prefabId: string, tool: string, smeltersElsewhere = 0) {
   vi.stubGlobal("window", new EventTarget());
   const document = prefabById(prefabId)!,
     catalog = "ship-components-v1@4";
@@ -26,6 +34,18 @@ function says(prefabId: string, tool: string, smeltersElsewhere = 0) {
     })),
   };
   const rows: Record<string, unknown[]> = {
+    ownInventoryState: [{ revision: 2n }],
+    ownBuildingMetal:
+      tool === "crate"
+        ? []
+        : [
+            {
+              deckId: "d",
+              x: localX,
+              y: localY,
+              goodsJson: JSON.stringify({ "iron-ingot": 100 }),
+            },
+          ],
     ownCharacters: [{ id: "c", shipId: "s", connected: true, localX, localY }],
     ownConstructionLocation: [
       { characterId: "c", instanceId: "s", deckId: "d" },
@@ -51,7 +71,9 @@ function says(prefabId: string, tool: string, smeltersElsewhere = 0) {
     onApplied: () => subscription,
     subscribe: () => ({ isActive: () => false }),
   };
+  const submit = vi.fn(async () => {});
   const connection = {
+    reducers: { buildFactoryLine: submit },
     isActive: true,
     subscriptionBuilder: () => subscription,
     db: new Proxy(
@@ -80,16 +102,56 @@ function says(prefabId: string, tool: string, smeltersElsewhere = 0) {
       if (id === "build-commit") said = o?.description ?? "";
     }) as never,
   });
+  const canvas = Object.assign(new EventTarget(), {
+    focus() {},
+    setPointerCapture() {},
+    hasPointerCapture: () => false,
+  }) as unknown as HTMLCanvasElement;
+  const zero = prefabToShipMetres(document)([0, 0]);
   const { display } = openBuildLineService(connection, vi.fn(), vi.fn(), {
-    canvas: new EventTarget() as HTMLCanvasElement,
-    renderer: () => undefined,
+    canvas,
+    renderer: () => ({
+      // Straight down, with the pointer in metres of the ship.
+      cargoRay: (x, y) => ({
+        origin: [y - zero[1], zero[0] - x, 10],
+        direction: [0, 0, -1],
+        floor: 0,
+      }),
+      planLine() {},
+    }),
     blocked: () => false,
   });
   display.draw(ui);
   buttons.get("build-tool-" + tool)!();
-  display.draw(ui);
-  return said;
+  const read = () => (display.draw(ui), said);
+  /** The mouse in a cell of the room, counted from its corner. */
+  const mouse = (type: string, cx: number, cy: number) =>
+    canvas.dispatchEvent(
+      Object.assign(new Event("pointer" + type, { cancelable: true }), {
+        ...{ button: 0, buttons: 0, pointerId: 1, pointerType: "mouse" },
+        clientX: Math.ceil(room.x0) + cx + 0.5,
+        clientY: Math.ceil(room.y0) + cy + 0.5,
+      }),
+    );
+  return {
+    said: read,
+    mouse,
+    submit,
+    commit: () => buttons.get("build-commit")!(),
+  };
 }
+
+test("a piece just placed is not called wrong until the mouse has moved on", () => {
+  const { said, mouse } = openIn("fed.l.albatross-plan", "crate");
+  mouse("move", 3, 3);
+  expect(said()).toMatch(/^It fits here/);
+  mouse("down", 3, 3);
+  mouse("up", 3, 3);
+  expect(said()).toMatch(/^You need 8 iron ingots more/);
+  mouse("move", 4, 3);
+  mouse("move", 3, 3);
+  expect(said()).toMatch(/^Another machine or crate stands there/);
+});
 
 test("before a place is chosen it says whether room, power or cooling stops a machine", () => {
   expect(says("fed.l.albatross-plan", "smelter")).toMatch(/^Choose a place/);
@@ -99,4 +161,43 @@ test("before a place is chosen it says whether room, power or cooling stops a ma
   expect(says("fed.l.albatross-plan", "smelter", 15)).toMatch(
     /^Not enough cooling: with it the ship gets \d+ kW more heat/,
   );
+});
+
+test.each([
+  ["belt", "snap"],
+  ["splitter", "gate"],
+  ["merger", "merge"],
+])(
+  "acknowledges a %s once after the server accepts the layout",
+  async (tool, cue) => {
+    vi.mocked(gameAudio.play).mockClear();
+    const { mouse, submit, commit, said } = openIn(
+      "fed.l.albatross-plan",
+      tool,
+    );
+    mouse("down", 3, 3);
+    mouse("up", tool === "belt" ? 6 : 3, 3);
+    expect(said()).toMatch(/^Fits/);
+    commit();
+    expect(submit).toHaveBeenCalledOnce();
+    expect(gameAudio.play).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(gameAudio.play).toHaveBeenCalledExactlyOnceWith(cue, 0.52);
+  },
+);
+
+test("a refused belt plan never sounds built", async () => {
+  vi.mocked(gameAudio.play).mockClear();
+  const { mouse, submit, commit, said } = openIn(
+    "fed.l.albatross-plan",
+    "belt",
+  );
+  mouse("down", 3, 3);
+  mouse("up", 6, 3);
+  expect(said()).toMatch(/^Fits/);
+  submit.mockRejectedValueOnce(new Error("changed"));
+  commit();
+  await Promise.resolve();
+  expect(submit).toHaveBeenCalledOnce();
+  expect(gameAudio.play).not.toHaveBeenCalled();
 });

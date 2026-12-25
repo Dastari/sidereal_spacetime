@@ -74,8 +74,10 @@ export function createCombatInput(options: {
   /** One reload request per weapon revision and second; the server refuses anything else. */
   async function reload(byHand = false) {
     const weapon = options.state().weapon;
-    if (!options.reload || !weapon?.canReload || !active()) return false;
+    if (!options.reload || !weapon || !active()) return false;
+    // No spare is needed to stop: the last one may be the one going in.
     const stop = byHand && weapon.reloading && weapon.canStopReload;
+    if (!stop && !weapon.canReload) return false;
     if (
       !stop &&
       (weapon.reloading ||

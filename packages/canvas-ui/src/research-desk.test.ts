@@ -44,6 +44,10 @@ const filled = (view: ResearchView): ResearchView => {
 it("studies the spare piece it names, and makes a piece of a known set", () => {
   const f = desk(filled);
   f.click(`research-study-${second!.id}`);
+  // The piece is lost: the desk asks first.
+  expect(f.actions.study).not.toHaveBeenCalled();
+  f.paint();
+  f.click("Take it apart");
   expect(f.actions.study).toHaveBeenCalledWith(second!.id);
   f.click(`research-open-${first!.id}`);
   f.paint();
@@ -66,6 +70,17 @@ it("starts nothing without material, without the level, or while the desk works"
     f.click(`research-study-${second!.id}`);
     expect(f.actions.study).not.toHaveBeenCalled();
   }
+  const studied = desk((v) => ({
+    ...filled(v),
+    job: work,
+    blueprints: v.blueprints.map((b) => ({
+      ...b,
+      studying: b.id === second!.id,
+    })),
+  }));
+  expect(
+    studied.ui.hits.some((h) => h.id === `research-study-${second!.id}`),
+  ).toBe(false);
   const busy = desk((v) => ({ ...v, job: work }));
   busy.click("research-collect");
   expect(busy.actions.collect).not.toHaveBeenCalled();

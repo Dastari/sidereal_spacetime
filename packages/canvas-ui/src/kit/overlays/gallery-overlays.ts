@@ -1288,8 +1288,8 @@ const actionTips: KitPage = {
             ]),
           },
           {
-            label: "Seated: another chair",
-            height: 120,
+            label: "Seated: another chair. The way up has its own place",
+            height: 100,
             draw: specimen("seated", "Chair", [
               {
                 id: "sit",
@@ -1297,7 +1297,6 @@ const actionTips: KitPage = {
                 allowed: false,
                 why: "Stand up first",
               },
-              { id: "up", label: "Stand up", key: "E", allowed: true },
             ]),
           },
           {

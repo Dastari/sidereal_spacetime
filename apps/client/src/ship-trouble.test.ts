@@ -120,9 +120,18 @@ test("the clock of a repair runs from its arrival and tells once how it ended", 
     finishAt: 14000,
   });
   now = 14000;
+  // A patch is not a repair: the card says what the rest takes.
   expect(clock.read({ ...idle, sequence: 5n, outcome: "done" }, "me")).toEqual({
-    ended: { at: 14000, text: "Repair finished", good: true },
+    ended: {
+      at: 14000,
+      text: "Patched. Full repair needs patch kits",
+      good: true,
+    },
   });
+  clock.read({ ...work, kits: 3, sequence: 5n, startedMicros: 70n }, "me");
+  expect(
+    clock.read({ ...idle, sequence: 6n, outcome: "done" }, "me").ended?.text,
+  ).toBe("Repair finished");
 });
 
 test("drones are offered only where there are some, and say what they wait for", () => {
@@ -136,6 +145,30 @@ test("drones are offered only where there are some, and say what they wait for",
   expect(droneRepair(undefined, { ...at, docked: true })?.order).toBe("send");
   expect(droneRepair(undefined, bay)?.order).toBe("send");
   expect(droneRepair(undefined, { ...bay, own: false })).toBeUndefined();
+
+  // At a berth the station does it for the sum on the button.
+  const offer = {
+    ...{ stationId: "s", stationName: "Keystone", goods: [], short: [] },
+    ...{ repairs: 9, possible: 9, possibleCredits: 900, seconds: 60 },
+  };
+  const berth = { ...at, docked: true };
+  expect(
+    droneRepair(undefined, {
+      ...berth,
+      offer: { ...offer, affordable: 4, credits: 1340 },
+    }),
+  ).toMatchObject({
+    order: "pay",
+    price: "1,340 cr",
+    detail: "4 of 9 repairs",
+  });
+  // Too poor: they still work with what the player brings.
+  expect(
+    droneRepair(undefined, {
+      ...berth,
+      offer: { ...offer, affordable: 0, credits: 0 },
+    })?.order,
+  ).toBe("send");
 
   const queue = {
     currentStep: 1,

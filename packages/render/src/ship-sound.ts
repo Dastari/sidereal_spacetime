@@ -8,6 +8,7 @@ import {
   revisedShipSounds,
   workShipSounds,
   miningShipSounds,
+  pressureShipSounds,
   LOOP_GUARD,
   LOOP_SECONDS,
   type ShipCue,
@@ -117,6 +118,8 @@ export type ShipTelemetry = {
   soon?: readonly ShipCue[];
   room?: "bridge" | "quarters" | "cargo" | "corridor" | "engine-room";
   alarms?: readonly Alarm[];
+  /** The occupied room already has a dedicated air warning. */
+  localPressureWarning?: boolean;
   machines?: readonly Machine[];
   belts?: readonly Belt[];
   beltBeat?: { beat: number; events: readonly BeltEvent[] };
@@ -159,7 +162,9 @@ export function beltMix(belts: readonly Belt[]) {
   };
 }
 export const shipUrl = (key: ShipCue | ShipLoop) =>
-  `/audio/ship/${miningShipSounds.has(key) ? "r005" : workShipSounds.has(key) ? "r004" : revisedShipSounds.has(key) ? "r003" : "r002"}/${key}.opus`;
+  key === "air-loss" || key === "departure"
+    ? `/audio/notices/r001/${key}.opus`
+    : `/audio/ship/${pressureShipSounds.has(key) ? "r006" : miningShipSounds.has(key) ? "r005" : workShipSounds.has(key) ? "r004" : revisedShipSounds.has(key) ? "r003" : "r002"}/${key}.opus`;
 export function shipSamples(ctx: BaseAudioContext) {
   const bank = sampleBank(ctx),
     last = new Map<ShipCue, number>();
@@ -437,6 +442,18 @@ export function shipBeds(
       for (const m of close) {
         const key = m.state === "working" ? m.facility : "machine-idle";
         const last = previous.get(m.id);
+        // Live floors go straight to working. A continuous order can cross
+        // batch-done on every cycle without restarting its motor.
+        if (
+          m.facility === "fabricator_sm" &&
+          m.state === "working" &&
+          last &&
+          last !== "working" &&
+          last !== "batch-done" &&
+          last !== "start" &&
+          m.power > 0
+        )
+          play("machine-start", range(m) * 0.74, m.pan, 0, 1, m);
         if (
           last &&
           last !== m.state &&
@@ -472,7 +489,13 @@ export function shipBeds(
       let call: Alarm | undefined;
       for (const a of s.alarms ?? [])
         if (!call || periods[a] < periods[call]) call = a;
-      if (call && call !== alarm)
+      // Remember the ship warning even when its local replacement takes
+      // precedence. Leaving that room must not call the same event again.
+      if (
+        call &&
+        call !== alarm &&
+        !(call === "oxygen" && s.localPressureWarning)
+      )
         play(
           call,
           call === "oxygen"

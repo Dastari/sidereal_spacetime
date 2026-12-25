@@ -5,6 +5,7 @@
  * door and every seat can be reached.
  */
 import keystone from "./station-keystone-furnish.v1.json";
+import tumbe from "./station-tumbe-furnish.v1.json";
 
 /** Piece, x, y, z in metres of the wing, degrees about Z, fixed paint. */
 export type StationFurnishRow = [
@@ -58,6 +59,7 @@ export interface StationFurnish {
 }
 
 export const KEYSTONE_FURNISH = keystone as unknown as StationFurnish;
+export const TUMBE_FURNISH = tumbe as unknown as StationFurnish;
 
 /**
  * Pieces that nobody may climb over although their size allows it, each with its reason. For

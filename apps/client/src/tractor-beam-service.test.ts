@@ -6,6 +6,7 @@ import {
   prefabConstructionDocument,
   prefabToShipMetres,
 } from "@sidereal/sim/prefab-construction";
+import { cargoCard } from "./grid-storage";
 import {
   crateTractorOffers,
   engagePersonalTractor,
@@ -243,6 +244,15 @@ test("a crate in the own beam shows the place that the command sends, or why the
   expect(snapped).toHaveBeenCalledWith(
     expect.objectContaining({ gridX: 5, gridY: -2, quarterTurns: 2 }),
   );
+
+  // The card of the crate says whether drones and shops reach it there.
+  const card = cargoCard(c.db, "cargo:held")!;
+  expect(card.stats.map(({ label }) => label)).toEqual([
+    "Room",
+    "Holds",
+    "Cargo grid",
+  ]);
+  expect(cargoCard(c.db, "cargo:unknown")).toBeUndefined();
 
   // Half on another crate: no place, and the tooltip says why.
   crates.push({ ...crate, id: "other", x: 5.5, y: -2 });

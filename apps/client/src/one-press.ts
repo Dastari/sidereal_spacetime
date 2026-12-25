@@ -44,6 +44,7 @@ export function onePress(now: () => number) {
                 : "Waiting for the answer",
             }),
           })),
+          leave: undefined,
           commands: new Map(),
         },
       };

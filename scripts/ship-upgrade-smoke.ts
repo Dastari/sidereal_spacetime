@@ -370,7 +370,7 @@ assert.match(refusedAgain, /already has the target revision/);
         "--socket",
         WREN_SUIT_LOCKER_SOCKET,
         "--container-name",
-        "EVA suit locker",
+        "Suit locker",
         "--kit",
         "eva-suit",
         "--confirm-database",

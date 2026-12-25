@@ -5,7 +5,7 @@
  */
 import {
   hostedStation,
-  pinnedStationPlan,
+  furnishOf,
   type CompiledStation,
   type StationPlanDocument,
   type StationPlanRef,
@@ -14,7 +14,7 @@ import {
   DEVELOPER_STATION_WORKSPACE,
   isDeveloperStationRevision,
   parseStationPlanBlueprint,
-} from "@sidereal/sim/station-draft";
+} from "@sidereal/sim/station-blueprint";
 
 interface BlueprintLookupDb {
   readonly constructionBlueprint?: {
@@ -63,11 +63,7 @@ const planDocument = (
   if (!canonical) return undefined;
   try {
     const plan = parseStationPlanBlueprint(canonical);
-    const baseRev = plan.baseRevision ?? 1;
-    return {
-      plan,
-      furnish: pinnedStationPlan(plan.id, baseRev)?.furnish,
-    };
+    return { plan, furnish: furnishOf(plan) };
   } catch {
     return undefined;
   }

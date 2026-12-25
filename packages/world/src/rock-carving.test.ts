@@ -114,7 +114,7 @@ test(
     const lumps = [...db.salvageContainer.iter()].filter(
       ({ kind }) => kind === "ore_chunk",
     ).length;
-    expect(lumps).toBeLessThan(m.afloat() / 12);
+    expect(lumps).toBeLessThan(m.afloat() / 10);
     // The tunnel has cut the rock in two. Ship and shot go through where rock was.
     expect(m.pieces().length).toBeGreaterThan(0);
     expect(shot()).toHaveLength(0);

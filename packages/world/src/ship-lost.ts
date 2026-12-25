@@ -105,16 +105,15 @@ export function settleShipLoss(
     cause.actorId ?? lastAttackerOf(ctx, shipId),
     binding.doc.sizeClass,
   );
-  // Players' ships leave their own cargo; a computer's warship carries guns and armour too.
+  // Players' ships leave their own cargo; a pirate carries guns and armour too, a gun platform nothing.
   const pirate = !!ctx.db.pirateShip?.shipId.find(shipId),
-    armed = pirate || !!ctx.db.defensePlatform?.shipId.find(shipId),
     whole = pirate ? wholeParts(ctx, shipId, binding.doc.mounts) : [];
   handleShipDestruction(
     ctx,
     shipId,
     cause,
-    armed ? JSON.stringify(warshipLootTable(shipId)) : undefined,
-    armed ? WARSHIP_LOOT_LEVEL : undefined,
+    pirate ? JSON.stringify(warshipLootTable(shipId)) : undefined,
+    pirate ? WARSHIP_LOOT_LEVEL : undefined,
     whole.map(({ itemId }) => itemId),
   );
   // Nobody mends it, so what still hangs on it comes down as scrap.

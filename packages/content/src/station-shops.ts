@@ -25,6 +25,8 @@ import {
 } from "./goods-prices";
 import { SHIP_AMMO_DEFINITIONS, shipAmmoPrice } from "./ship-ammunition";
 import { isShipFitting, shipPart } from "./ship-part-items";
+import { isContraband } from "./contraband";
+import { isFound } from "./never-made";
 import { needsShowroom } from "./ship-part-sizes";
 import { silencerItem, SILENCERS } from "./silencers";
 import { SHIP_COVERS, shipCoverItem } from "./ship-covers";
@@ -86,6 +88,8 @@ export interface ShopRule {
   qualities?: readonly ItemQuality[];
   /** Chits the customer must have earned from the faction in all. */
   opensAt?: number;
+  /** Units on a full shelf, for a small shop that has less room. */
+  full?: number;
   /** A fixed price instead of the one worked out. */
   price?: number;
 }
@@ -716,6 +720,37 @@ export const STATION_SHOPS: readonly StationShop[] = [
   kiosk(9, "Range supplies", "RELOAD", "ammo", "amber", "dark", RANGE),
   kiosk(10, "Ship Hall brew", "BREW", "cup", "amber", "warm", BREW),
   kiosk(11, "Mess snacks", "BITE", "bowl", "magenta", "warm", SNACK),
+  // The outpost at the wild gate: one trader with a little of what a ship needs far from home,
+  // at a higher price, and the counter in the workshop where heavy goods wait.
+  {
+    id: "outpost-trader",
+    planId: "tumbe",
+    name: "Fuel and stores",
+    neon: { text: "FUEL AND STORES", icon: "cargo", color: "amber" },
+    kind: "open-front",
+    fitout: "workshop",
+    place: { room: "store" },
+    sells: [
+      { section: "Ship fuel", goods: ["ship-fuel"], full: 6 },
+      { section: "Repair stock", goods: ["repair"], full: 20 },
+      { section: "Ship rounds", goods: ["ship-ammo"] },
+      { section: "Supplies", ids: [...TRAVEL, "ammo-mag-carbine"] },
+      { section: "Food and drink", ids: ["food-bean-stew", "drink-coffee"] },
+    ],
+    markup: 1.15,
+  },
+  {
+    id: FREIGHT_SHOP_ID,
+    planId: "tumbe",
+    name: "Freight exchange",
+    neon: { text: "FREIGHT", icon: "cargo", color: "amber" },
+    kind: "open-front",
+    fitout: "workshop",
+    place: { room: "workshop" },
+    sells: [],
+    markup: 1,
+    service: "freight",
+  },
 ];
 export const stationShop = (id: string, plan = planId) =>
   STATION_SHOPS.find((shop) => shop.id === id && shop.planId === plan);
@@ -783,7 +818,7 @@ export function buildShopOffers(
         })
         .map((quality) => {
           const full = Math.ceil(
-            (FULL_STOCK_OF[d.id] ?? FULL_STOCK[goods]) /
+            (rule.full ?? FULL_STOCK_OF[d.id] ?? FULL_STOCK[goods]) /
               (quality === "common" ? 1 : 2),
           );
           return {
@@ -874,6 +909,40 @@ export const shelfMovedFrom = (
   shopId: string,
   definitionId: string,
 ): string | undefined => MOVED_SHELVES[shopId]?.[definitionId];
+let handmade: ReadonlySet<string> | undefined;
+/** Guns, tools, ammunition and clothes that anybody may make by hand (#1436): every ordinary model,
+ * also the shapes no shop sells new. Not what is won or given, what a faction hands out, a shape of
+ * the armour its quartermaster keeps back, and the first models, which newer ones replaced. */
+export function isHandmade(definitionId: string) {
+  if (!handmade) {
+    const ordinary = STATION_SHOPS.filter((shop) => !shop.faction),
+      issued = new Set(
+        STATION_SHOPS.filter((shop) => shop.faction)
+          .flatMap(shopOffers)
+          .map((o) => o.definitionId),
+      );
+    const sold = new Set(
+        ordinary.flatMap(shopOffers).map((o) => o.definitionId),
+      ),
+      family = (d: InventoryDefinition) => arsenalPart(d)?.family,
+      kept = new Set(
+        INVENTORY_DEFINITIONS.filter((d) => issued.has(d.id)).map(family),
+      );
+    kept.delete(undefined);
+    handmade = new Set(
+      INVENTORY_DEFINITIONS.filter(
+        (d) =>
+          !isFound(d.id) &&
+          !isContraband(d.id) &&
+          (sold.has(d.id) || !(issued.has(d.id) || kept.has(family(d)))) &&
+          !OUTDATED.has(d.wardrobeId ?? "") &&
+          !(d.legacy && d.crewItemId && d.crewItemId !== d.id) &&
+          shopGoods(d),
+      ).map((d) => d.id),
+    );
+  }
+  return handmade.has(definitionId);
+}
 /** What a shop takes for its goods. */
 export const shopCurrency = (shop: StationShop) =>
   shop.faction ? chitsOf(shop.faction) : CREDITS;

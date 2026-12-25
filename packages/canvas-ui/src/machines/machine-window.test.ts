@@ -13,7 +13,7 @@ import {
 import { MACHINE_SIZES } from "@sidereal/content/factory";
 import { FACILITIES, type Facility } from "@sidereal/content/industry-core";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
-import { machineView, type MachineSnapshot } from "./view";
+import { machineView, productGroup, type MachineSnapshot } from "./view";
 import { every } from "@sidereal/content/test-every";
 
 const SIZES = [
@@ -292,6 +292,42 @@ test("every machine window fits every size and screen with its hardest recipes",
         }
       }
   }));
+
+test("over a thousand recipes are sorted into kinds, by mouse and by controller", () => {
+  const f = kitFixture(1200, 900);
+  const catalog = manufacturingCatalog();
+  const view = createMachineBench(MACHINE_BENCHES["small-fabricator"]).view({
+    catalog,
+    recipes: [...catalog.values()].filter(
+      (p) => p.recipe?.facility === "fabricator_sm",
+    ),
+  });
+  expect(view.recipes.length).toBeGreaterThan(1000);
+  const seen: string[] = [];
+  const item = (id: string) => void seen.push(id);
+  const window = createMachineWindow(f.ui, "m", { art: { item } });
+  f.ui.draw = () => {
+    seen.length = 0;
+    window.draw({ x: 20, y: 60, w: 880, h: 660 }, view, { choose() {} });
+  };
+  f.paint();
+  f.click("m-change");
+  // The first picture is the product in the head, the next are the rows in sight.
+  const kinds = () =>
+    new Set(seen.slice(1, 8).map((id) => productGroup({ id })));
+  f.click("m-group");
+  f.type("Ammu");
+  f.key("Enter");
+  expect(kinds()).toEqual(new Set(["Ammunition"]));
+  // A controller sends the same keys.
+  f.ui.focus = "m-group";
+  f.ui.keyboard = true;
+  f.key("Enter");
+  f.key("End");
+  f.key("Enter");
+  expect(kinds().size).toBe(1);
+  expect(kinds()).not.toEqual(new Set(["Ammunition"]));
+});
 
 test("a phone on its side shows supplies, production and the way out at once", () => {
   const f = kitFixture(844, 390);
