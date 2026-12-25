@@ -108,6 +108,9 @@ export const shipBuildQueue = table(
     revision: t.u64(),
     /** JSON of `ShipStores`: fuel and charge of what came out, until a later step has room for them. */
     heldJson: t.string().default(""),
+    /** JSON of `NewShip` (#1491) while there is no ship yet: it is made when the last step is done.
+     * Empty for work on a ship that exists. */
+    newShipJson: t.string().default(""),
   },
 );
 

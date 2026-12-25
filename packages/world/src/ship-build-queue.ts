@@ -69,7 +69,12 @@ import {
   SHIP_BUILD_SHOP_ID,
   type MaterialSourceBreakdown,
 } from "@sidereal/sim/ship-build-quote";
-import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
+import {
+  crateInTheWay,
+  crateInTheWork,
+  type CrateAboard,
+} from "@sidereal/sim/ship-crates-aboard";
+import { sameRooms, shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
 import {
   isVoxelBreached,
   voxelToMetresCenter,
@@ -145,6 +150,7 @@ import {
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { requireOpen, servedAt } from "./station-shops";
 import { noteShipWounds } from "./ship-wounds";
+import { wakeNewShip } from "./ship-build-new";
 import { shipPrefabBinding } from "./ship-logic";
 import { moveStock, setUpShelves, shelfRow } from "./station-economy";
 import { changeMoney, moneyOf } from "./wallet";
@@ -158,7 +164,7 @@ type QueueViewRow = Infer<typeof ownShipBuildQueueProjection>;
 
 export const SHIP_BUILD_POLICY_ID = "global";
 const COMMON = "common";
-const RETRY_NO_POWER_MICROS = 15_000_000n;
+export const RETRY_NO_POWER_MICROS = 15_000_000n;
 const COMBAT_PAUSE_MICROS = 15_000_000n;
 const WAKE_APART_MICROS = 50_000n;
 
@@ -229,7 +235,7 @@ export function operatorSetShipBuildMode(
 
 // ------------------------------------------------------------------ scheduling
 
-function scheduleQueueWake(ctx: Context, shipId: string, at: bigint) {
+export function scheduleQueueWake(ctx: Context, shipId: string, at: bigint) {
   const old = ctx.db.shipBuildWake.shipId.find(shipId);
   if (old) ctx.db.shipBuildWake.scheduledId.delete(old.scheduledId);
   const others = [...ctx.db.shipBuildWake.iter()]
@@ -251,7 +257,7 @@ function scheduleQueueWake(ctx: Context, shipId: string, at: bigint) {
   });
 }
 
-function clearQueueWake(db: Db, shipId: string) {
+export function clearQueueWake(db: Db, shipId: string) {
   const old = db.shipBuildWake.shipId.find(shipId);
   if (old) db.shipBuildWake.scheduledId.delete(old.scheduledId);
 }
@@ -509,7 +515,7 @@ export function availableMaterialSources(
   return out;
 }
 
-function availableMaterials(
+export function availableMaterials(
   ctx: Pick<ReadContext, "db">,
   actorId: string,
   shipId: string,
@@ -629,7 +635,7 @@ function isCraftedItem(db: Db, itemId: string): boolean {
 
 /** Atomically deducts as much of `bill` as is currently available across station freight,
  * ship hold, crates aboard, and inventory. Returns reserved quantities, shortfall, and crafted defs. */
-function reserveAvailableMaterials(
+export function reserveAvailableMaterials(
   ctx: Context,
   actor: Actor,
   shipId: string,
@@ -733,7 +739,7 @@ export function takeMaterials(
 }
 
 /** Ship-local [x, y, z] pickup point for drones (the cargo grid aboard, or berth edge when docked). */
-function supplyOriginLocal(
+export function supplyOriginLocal(
   db: Db,
   shipId: string,
   design: ShipPrefabDocumentV1,
@@ -868,58 +874,47 @@ function applyDamagedScrapRule(
   noteShipWounds(ctx, shipId);
 }
 
-type QueueRow = NonNullable<ReturnType<Db["shipBuildQueue"]["shipId"]["find"]>>;
-
-/** Pauses a build queue while preserving exact remaining time on the current piece. */
-/**
- * What a crate aboard says to a design: every one needs the floor of a room under it and nothing
- * else in its place. Asked before anything is written, because a step that fails while the ship is
- * rebuilt would leave the queue without its next wake.
- */
-function crateInTheWay(
-  db: Db,
-  shipId: string,
-  before: ShipPrefabDocumentV1,
-  after: ShipPrefabDocumentV1,
+/** What the drones fitted in this step, for the experience. */
+export const fittedIn = (
+  step: BuildQueueStep,
   catalog: PrefabComponentCatalog,
-): string | undefined {
-  const crates = [...db.shipCargoContainer.by_ship.filter(shipId)];
-  if (!crates.length) return undefined;
-  const stands = (doc: ShipPrefabDocumentV1) => {
-    const taken = vesselPieces(doc, catalog)
-        .filter((p) => p.kind === "part" || p.kind === "furniture")
-        .map((p) => p.rect),
-      rooms = doc.rooms.filter((r) => (r.deck ?? 0) === 0).map((r) => r.rect);
-    return ([x0, y0, x1, y1]: readonly [number, number, number, number]) =>
-      rooms.some((r) => x0 >= r[0] && y0 >= r[1] && x1 <= r[2] && y1 <= r[3]) &&
-      !taken.some(
-        (r) =>
-          x0 < r[2] - 0.01 &&
-          x1 > r[0] + 0.01 &&
-          y0 < r[3] - 0.01 &&
-          y1 > r[1] + 0.01,
-      );
-  };
-  const stood = stands(before),
-    still = stands(after);
-  for (const crate of crates) {
+) =>
+  step.commands.flatMap((c) =>
+    c.do === "place" || c.do === "replace"
+      ? [{ what: c.what, name: vesselPieceName(c.what, catalog) }]
+      : c.do === "hull-add"
+        ? [{ what: `hull:${c.shape ?? "square"}`, name: "hull tile" }]
+        : c.do === "room-stamp"
+          ? [
+              {
+                what: `room:${c.stamp}`,
+                name: shipRoomStamp(c.stamp)?.name ?? "room",
+              },
+            ]
+          : [],
+  );
+
+export type QueueRow = NonNullable<
+  ReturnType<Db["shipBuildQueue"]["shipId"]["find"]>
+>;
+
+/**
+ * The crates on the main deck. Asked before anything is written, because a step that fails while the
+ * ship is rebuilt would leave the queue without its next wake.
+ */
+export const cratesAboard = (db: Db, shipId: string): CrateAboard[] =>
+  [...db.shipCargoContainer.by_ship.filter(shipId)].flatMap((crate) => {
     const spec = cargoContainerSpec(crate.sizeClass),
       size = spec && cargoFootprintForRotation(spec, crate.quarterTurns),
-      elevation = db.constructionDeck.id.find(crate.deckId)?.elevation;
-    if (!size || planDeckOf(elevation) !== 0) continue;
-    const rect = [
-      crate.x,
-      crate.y,
-      crate.x + size.width,
-      crate.y + size.height,
-    ] as const;
-    if (stood(rect) && !still(rect))
-      return `${crate.label} is in the way. Move it first`;
-  }
-  return undefined;
-}
+      elevation = db.constructionDeck.id.find(crate.deckId)?.elevation,
+      { label, x, y } = crate;
+    return size && planDeckOf(elevation) === 0
+      ? [{ label, rect: [x, y, x + size.width, y + size.height] as const }]
+      : [];
+  });
 
-function pauseQueue(
+/** Pauses a build queue while preserving exact remaining time on the current piece. */
+export function pauseQueue(
   ctx: Context,
   queue: QueueRow,
   status: string,
@@ -946,7 +941,7 @@ function pauseQueue(
 }
 
 /** Resumes a paused queue from its preserved remaining time on the current piece. */
-function resumeQueue(ctx: Context, queue: QueueRow, now: bigint) {
+export function resumeQueue(ctx: Context, queue: QueueRow, now: bigint) {
   const remaining =
     queue.stepFinishesMicros > queue.stepStartedMicros
       ? queue.stepFinishesMicros - queue.stepStartedMicros
@@ -1333,7 +1328,7 @@ export function putGoods(
 }
 
 /** As `returnMaterials`, less what stays with a further free ship (#988). */
-function giveBack(
+export function giveBack(
   ctx: Context,
   actor: Actor,
   shipId: string,
@@ -1433,7 +1428,7 @@ export function startShipBuildQueue(
     !order.moves.length &&
     !Object.keys(order.needs).length &&
     !Object.keys(order.left).length &&
-    JSON.stringify(design.rooms) === JSON.stringify(after.rooms)
+    sameRooms(design, after)
   )
     fail("Nothing would change");
   // Check storage compatibility up front before taking any materials.
@@ -1482,21 +1477,13 @@ export function startShipBuildQueue(
   );
   if (!steps.length) fail("Nothing would change");
   // Not only in the finished ship: a room that comes out takes its floor along first.
-  let standing = design;
-  for (const { commands: work } of [
-    ...db.shipCargoContainer.by_ship.filter(shipId),
-  ].length
-    ? steps
-    : []) {
-    const edit = editVessel(standing, work, {
-      catalog,
-      profile: PLAYER_PROFILE,
-    });
-    if (!edit.ok) break;
-    standing = edit.document;
-    const problem = crateInTheWay(db, shipId, design, standing, catalog);
-    if (problem) fail(problem);
-  }
+  const inTheWay = crateInTheWork(
+    cratesAboard(db, shipId),
+    design,
+    steps,
+    catalog,
+  );
+  if (inTheWay) fail(inTheWay);
 
   // Atomically reserve everything available now across hold, crates, inventory, and station stock.
   // If anything is missing, drones wait cleanly in `paused_missing_material` with plain-words guidance.
@@ -1533,6 +1520,7 @@ export function startShipBuildQueue(
     createdMicros: now,
     revision: 1n,
     heldJson: "",
+    newShipJson: "",
   });
   scheduleQueueWake(
     ctx,
@@ -1729,6 +1717,7 @@ function queueRepair(
     createdMicros: now,
     revision: 1n,
     heldJson: "",
+    newShipJson: "",
   });
   scheduleQueueWake(
     ctx,
@@ -1970,41 +1959,21 @@ export function ownRepairOffer(
   ];
 }
 
-/** Scheduled reducer: executes ONE finished piece per wake, continuing offline and across restarts.
- * Cleanly pauses & resumes on undock, combat, missing material, lost power, or full hold. */
-export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
-  const { db } = ctx;
-  const { shipId } = args.wake;
-  const queue = db.shipBuildQueue.shipId.find(shipId);
-  if (!queue) return;
-
-  const now = ctx.timestamp.microsSinceUnixEpoch;
-  const actor = db.character.id.find(queue.characterId);
-  if (!actor) {
-    clearQueueWake(db, shipId);
-    db.shipBuildQueue.shipId.delete(shipId);
-    return;
-  }
-
-  const steps = JSON.parse(queue.stepsJson) as BuildQueueStep[];
-  const step = steps[queue.currentStep];
-  if (!step) {
-    clearQueueWake(db, shipId);
-    db.shipBuildQueue.shipId.delete(shipId);
-    return;
-  }
-  const isRepairQueue = steps.every((s) => !!s.repair);
-
-  // 1. Check undock, combat, occupied, or power blockers before advancing.
-  const blocker = queueBlocker(ctx, queue, actor, now, isRepairQueue);
-  if (blocker) {
-    pauseQueue(ctx, queue, blocker.status, blocker.reason, now);
-    return;
-  }
-
-  // 2. Check whether all remaining materials are reserved; if waiting for material, accept newly
-  //    acquired finished ship parts (`part.<id>`) in place of raw component bills, top up from
-  //    the 4 sources, and resume as soon as everything is on hand.
+/**
+ * Checks whether all remaining material is set aside. While something is missing it accepts newly
+ * acquired finished ship parts (`part.<id>`) in place of raw component bills and tops up from all
+ * sources; the drones go on as soon as everything is on hand. True when that was all for this wake.
+ */
+export function waitForMaterial(
+  ctx: Context,
+  queue: QueueRow,
+  actor: Actor,
+  steps: BuildQueueStep[],
+  liveStationId: string,
+  catalogOf: () => PrefabComponentCatalog | undefined,
+): boolean {
+  const { shipId } = queue,
+    now = ctx.timestamp.microsSinceUnixEpoch;
   let activeQueue = queue;
   const reserved = JSON.parse(activeQueue.reservedJson) as Bill;
   const craftedDefs = new Set<string>(
@@ -2015,17 +1984,13 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     Object.entries(neededRemaining).some(
       ([id, qty]) => qty > (reserved[id] ?? 0),
     );
-  if (hasShortfall()) {
-    const claim = berthClaimOf(db, shipId);
-    const liveStationId = claim?.phase === "docked" ? claim.stationId : "";
+  if (!hasShortfall()) return false;
+  {
     const availNow = availableMaterials(ctx, actor.id, shipId, liveStationId);
     const claimedParts = new Map<string, number>();
     let stepsChanged = false;
-    const shipDoc = JSON.parse(
-      db.constructionInstance.id.find(shipId)?.documentJson ?? "{}",
-    ) as unknown;
-    if (!isPrefabConstruction(shipDoc)) return;
-    const wakeCatalog = prefabComponentCatalogFor(shipDoc.prefab.catalog);
+    const wakeCatalog = catalogOf();
+    if (!wakeCatalog) return true;
     for (let i = activeQueue.currentStep; i < steps.length; i++) {
       const s = steps[i]!;
       const placedParts: Record<string, number> = {};
@@ -2127,12 +2092,75 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
         missingMaterialGuidance(topUp.missing),
         now,
       );
-      return;
+      return true;
     }
     // All missing material is now reserved! Resume from preserved step time.
     resumeQueue(ctx, activeQueue, now);
+    return true;
+  }
+}
+
+/** Scheduled reducer: executes ONE finished piece per wake, continuing offline and across restarts.
+ * Cleanly pauses & resumes on undock, combat, missing material, lost power, or full hold. */
+export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
+  const { db } = ctx;
+  const { shipId } = args.wake;
+  const queue = db.shipBuildQueue.shipId.find(shipId);
+  if (!queue) return;
+
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const actor = db.character.id.find(queue.characterId);
+  if (!actor) {
+    clearQueueWake(db, shipId);
+    db.shipBuildQueue.shipId.delete(shipId);
     return;
   }
+
+  const steps = JSON.parse(queue.stepsJson) as BuildQueueStep[];
+  const step = steps[queue.currentStep];
+  if (!step) {
+    clearQueueWake(db, shipId);
+    db.shipBuildQueue.shipId.delete(shipId);
+    return;
+  }
+  if (queue.newShipJson) {
+    wakeNewShip(ctx, queue, actor, steps);
+    return;
+  }
+  const isRepairQueue = steps.every((s) => !!s.repair);
+
+  // 1. Check undock, combat, occupied, or power blockers before advancing.
+  const blocker = queueBlocker(ctx, queue, actor, now, isRepairQueue);
+  if (blocker) {
+    pauseQueue(ctx, queue, blocker.status, blocker.reason, now);
+    return;
+  }
+
+  // 2. Everything for the steps that are left has to be set aside.
+  const claimNow = berthClaimOf(db, shipId);
+  if (
+    waitForMaterial(
+      ctx,
+      queue,
+      actor,
+      steps,
+      claimNow?.phase === "docked" ? claimNow.stationId : "",
+      () => {
+        const doc = JSON.parse(
+          db.constructionInstance.id.find(shipId)?.documentJson ?? "{}",
+        ) as unknown;
+        return isPrefabConstruction(doc)
+          ? prefabComponentCatalogFor(doc.prefab.catalog)
+          : undefined;
+      },
+    )
+  )
+    return;
+  const activeQueue = queue,
+    reserved = JSON.parse(queue.reservedJson) as Bill,
+    craftedDefs = new Set<string>(
+      JSON.parse(queue.craftedJson || "[]") as string[],
+    );
 
   // 3. If the queue was paused (undock, combat, power, room, occupied) and is now clear, resume
   //    from the exact remaining time on the current piece rather than snapping it finished.
@@ -2272,7 +2300,12 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   let storage: ReturnType<typeof matchStorage>;
   try {
     storage = matchStorage(ctx, berthed, after);
-    const problem = crateInTheWay(db, shipId, design, after, catalog);
+    const problem = crateInTheWay(
+      cratesAboard(db, shipId),
+      design,
+      after,
+      catalog,
+    );
     if (problem) fail(problem);
   } catch (error) {
     if (!(error instanceof SenderError)) throw error;
@@ -2365,24 +2398,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
 
   // Whoever has left meanwhile gets the ship, but no experience.
   if (actor.connected && Object.keys(step.materialBill).length)
-    payFitted(
-      ctx,
-      actor.id,
-      step.commands.flatMap((c) =>
-        c.do === "place" || c.do === "replace"
-          ? [{ what: c.what, name: vesselPieceName(c.what, catalog) }]
-          : c.do === "hull-add"
-            ? [{ what: `hull:${c.shape ?? "square"}`, name: "hull tile" }]
-            : c.do === "room-stamp"
-              ? [
-                  {
-                    what: `room:${c.stamp}`,
-                    name: shipRoomStamp(c.stamp)?.name ?? "room",
-                  },
-                ]
-              : [],
-      ),
-    );
+    payFitted(ctx, actor.id, fittedIn(step, catalog));
 
   const nextIndex = activeQueue.currentStep + 1;
   const nextWorkUsed = activeQueue.workSecondsUsed + step.workSeconds;
@@ -2448,6 +2464,8 @@ export function cancelShipBuildQueue(
   if (queue.characterId !== actor.id) fail("This is not your build queue");
 
   const reserved = JSON.parse(queue.reservedJson) as Bill;
+  // No ship stands there yet: what is built of it is taken to pieces again.
+  if (queue.newShipJson) addBill(reserved, JSON.parse(queue.spentJson) as Bill);
   const craftedDefs = new Set<string>(
     JSON.parse(queue.craftedJson || "[]") as string[],
   );

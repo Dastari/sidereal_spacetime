@@ -33,6 +33,7 @@ import { shipRoomStamp } from "@sidereal/content/ship-room-stamps";
 import {
   fixtureDesignTexels,
   placeMount,
+  prefabBounds,
   prefabOrigin,
   volumeGeometry,
   type PrefabComponentCatalog,
@@ -50,13 +51,16 @@ import {
   stepHaulItems,
   uniformDroneFleet,
 } from "./drone-rules";
+import { lookLabel } from "./ship-look";
 import { shipOrder, type ShipOrder } from "./ship-order";
 import {
   editVessel,
   PLAYER_PROFILE,
   vesselPieces,
   type VesselCommand,
+  type VesselProfile,
 } from "./vessel-edit";
+import { wallWords } from "./vessel-walls";
 
 export type ShipBuildMode = "instant" | "queue";
 /** Drone tier/quality stored in `ship_build_queue.droneTier` (keeps legacy "small"/"medium"). */
@@ -446,8 +450,13 @@ export function buildQueueSteps(
   options?: {
     readonly fleet?: readonly DroneSpec[];
     readonly distanceM?: number;
+    /** Another one than for a ship that exists. */
+    readonly profile?: VesselProfile;
+    /** The drones have worked so long already. */
+    readonly workSecondsUsed?: number;
   },
 ): BuildQueueStep[] {
+  const profile = options?.profile ?? PLAYER_PROFILE;
   // Group commands into atomic units: linked `replace` commands of the same component stay together.
   const groups: VesselCommand[][] = [];
   const seen = new Set<number>();
@@ -480,7 +489,7 @@ export function buildQueueSteps(
     pending.push(...group);
     const check = editVessel(cursor, pending, {
       catalog,
-      profile: PLAYER_PROFILE,
+      profile,
     });
     if (check.ok) {
       atomicGroups.push(pending);
@@ -491,7 +500,7 @@ export function buildQueueSteps(
   if (pending.length) {
     const finalCheck = editVessel(cursor, pending, {
       catalog,
-      profile: PLAYER_PROFILE,
+      profile,
     });
     if (!finalCheck.ok) {
       // Fallback to single combined step matching the already-validated whole order.
@@ -507,13 +516,13 @@ export function buildQueueSteps(
     const now = stepOrders.at(-1)?.next ?? before,
       edit = editVessel(now, stepCommands, {
         catalog,
-        profile: PLAYER_PROFILE,
+        profile,
       }),
       next = edit.ok ? edit.document : after;
     stepOrders.push({ next, order: shipOrder(now, next, catalog) });
   }
   const accounts = stepAccounts(stepOrders, reservedBill, catalog);
-  let workUsed = 0;
+  let workUsed = options?.workSecondsUsed ?? 0;
   let currentDoc = before;
   const steps: BuildQueueStep[] = [];
 
@@ -535,6 +544,7 @@ export function buildQueueSteps(
             ? "replace"
             : "install";
     const label = (() => {
+      if (first.do === "look") return lookLabel(stepOrd.look ?? []);
       if (first.do === "hull-add")
         return stepCommands.length > 1
           ? `${stepCommands.length} hull tiles`
@@ -555,6 +565,8 @@ export function buildQueueSteps(
         const rm = currentDoc.rooms.find((r) => r.id === first.id);
         return `Remove ${rm?.label ?? "room"}`;
       }
+      if (first.do === "wall" || first.do === "room-part")
+        return wallWords(first);
       if (stepOrd.goesIn.length)
         return stepOrd.goesIn.map((p) => p.name).join(", ");
       if (stepOrd.comesOut.length)
@@ -579,6 +591,13 @@ export function buildQueueSteps(
     const units = stepHaulItems(materialBill, stepOrd, freed, catalog);
 
     const hullTarget: readonly [number, number] | undefined = (() => {
+      if (first.do === "look") {
+        // They paint around the whole ship.
+        const [x0, y0, x1, y1] = prefabBounds(
+          nextDoc.volumes.map(volumeGeometry),
+        );
+        return [(x0 + x1) / 2, (y0 + y1) / 2];
+      }
       if (first.do === "hull-add") {
         const [tw, th] = placedTileSize({
           shape: first.shape ?? "square",
@@ -607,6 +626,8 @@ export function buildQueueSteps(
       return undefined;
     })();
     const roomTarget: readonly [number, number] | undefined = (() => {
+      if (first.do === "wall" || first.do === "room-part")
+        return [(first.a[0] + first.b[0]) / 2, (first.a[1] + first.b[1]) / 2];
       if (first.do === "room-stamp" || first.do === "room-move") {
         const rm = nextDoc.rooms.find((r) => r.id === first.id);
         return rm

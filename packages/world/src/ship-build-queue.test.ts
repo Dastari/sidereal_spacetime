@@ -22,6 +22,8 @@ import {
   hullTileOrientations,
   PLAYER_PROFILE,
   type VesselCommand,
+  vesselPieces,
+  wallAt,
 } from "@sidereal/sim/vessel-edit";
 import {
   prefabToShipMetres,
@@ -34,6 +36,7 @@ import {
 } from "@sidereal/sim/ship-build-queue";
 import { metresToVoxel } from "@sidereal/sim/ship-voxel-damage";
 import { shipOrder } from "@sidereal/sim/ship-order";
+import { crateInTheWork } from "@sidereal/sim/ship-crates-aboard";
 import { addGridCrate } from "./grid-storage-test-fixture";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
@@ -1082,7 +1085,7 @@ it("builds an exterior hull tile via the drone build queue and applies it to the
 }, 120_000);
 
 it("an order that takes the floor from under a crate is refused at once, not halfway", () => {
-  const { doc } = shipPrefabBinding(db(), S)!,
+  const { doc, catalog } = shipPrefabBinding(db(), S)!,
     crates = [...db().shipCargoContainer.by_ship.filter(S)],
     hold = doc.rooms.find(
       ({ rect: r }) =>
@@ -1091,12 +1094,18 @@ it("an order that takes the floor from under a crate is refused at once, not hal
         crates[0]!.y >= r[1] &&
         crates[0]!.y < r[3],
     )!;
-  const expectedInstanceRevision = instance().revision;
+  const expectedInstanceRevision = instance().revision,
+    commands = [{ do: "room-remove" as const, id: hold.id }];
+  // The ship builder says so before anything is ordered.
+  const seen = counter().ships.find((s) => s.shipId === S)!;
+  expect(crateInTheWork(seen.crates!, doc, [{ commands }], catalog)).toMatch(
+    /in the way/,
+  );
   expect(() =>
     world.harness.withReducerTx(session.auth, (ctx) =>
       worldModule.startShipBuildQueue(ctx, {
         ...{ shipId: S, expectedInstanceRevision },
-        commandsJson: JSON.stringify([{ do: "room-remove", id: hold.id }]),
+        commandsJson: JSON.stringify(commands),
         operationId: `crate-queue-${++ops}`,
       }),
     ),
@@ -1173,6 +1182,75 @@ it("drone build queue builds a stamped room with auto-door, pressurized air, and
       ([rx, ry]) => Math.hypot(rx - centerShip[0], ry - centerShip[1]) < 0.35,
     ),
   ).toBe(true);
+  const atmos = [...db().prefabCompartmentAtmosphere.by_ship.filter(S)];
+  expect(atmos.every((a: any) => a.pressureKpa > 90 && !a.vented)).toBe(true);
+}, 120_000);
+
+it("the drones set a door, take a wall out, part a room, and give back what is left (#1494)", () => {
+  const { doc, catalog } = shipPrefabBinding(db(), S)!;
+  const commands = [
+    // From the hold into the cabin, and the new corridor open to the hold.
+    { do: "wall" as const, a: [4, -1], b: [5, -1], to: "door" as const },
+    { do: "wall" as const, a: [5, -4], b: [7, -4], to: "open" as const },
+    // A wall right across the cabin, with a door in it.
+    ...vesselPieces(doc, catalog)
+      .filter(
+        ({ kind, rect: [x0, y0, x1, y1] }) =>
+          kind === "furniture" && x0 > 4 && x1 < 8 && y1 > 0 && y0 < 2,
+      )
+      .map(({ id }) => ({ do: "remove", id })),
+    {
+      ...{ do: "room-part", id: "cabin", newId: "mine" },
+      ...{ a: [4, 1], b: [8, 1], door: [5.5, 1] },
+    },
+  ] as VesselCommand[];
+  const planned = editVessel(doc, commands, {
+    ...{ catalog, profile: PLAYER_PROFILE },
+  });
+  if (!planned.ok) throw Error(planned.problems[0]!.text);
+  const { needs, left } = shipOrder(doc, planned.document, catalog);
+  const held = (id: string) =>
+    [...db().stationFreight.by_character.filter(me)]
+      .filter((r: any) => r.definitionId === id)
+      .reduce((sum: number, r: any) => sum + r.quantity, 0);
+  operator((ctx) => {
+    const actor = ctx.db.character.id.find(me)!;
+    for (const [id, n] of Object.entries(needs))
+      keepFreight(ctx, actor, STATION, id, "common", n, Infinity);
+  });
+  const had = Object.keys({ ...needs, ...left }).map((id) => [id, held(id)]);
+  const expectedInstanceRevision = instance().revision;
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipBuildQueue(ctx, {
+      ...{ shipId: S, expectedInstanceRevision },
+      commandsJson: JSON.stringify(commands),
+      operationId: `walls-${++ops}`,
+    }),
+  );
+  for (let guard = 0; guard < 20; guard++) {
+    const q = db().shipBuildQueue.shipId.find(S);
+    if (!q) break;
+    advanceTo(q.stepFinishesMicros + 1n);
+    const wake = db().shipBuildWake.shipId.find(S)!;
+    operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake }));
+  }
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  const built = shipPrefabBinding(db(), S)!;
+  const at = (a: [number, number], b: [number, number]) =>
+    wallAt(built.doc, built.catalog, a, b)?.kind;
+  expect(at([4, -1], [5, -1])).toBe("door");
+  expect(at([5, -4], [6, -4])).toBe("open");
+  expect(at([5, 1], [6, 1])).toBe("door");
+  expect(built.doc.rooms.filter((r) => /^CABIN/.test(r.label))).toMatchObject([
+    { id: "cabin", rect: [4, 1, 8, 4] },
+    { label: "CABIN 2", rect: [4, -1, 8, 1] },
+  ]);
+  for (const [id, n] of had as [string, number][])
+    expect([id, held(id)]).toEqual([
+      id,
+      n - (needs[id] ?? 0) + (left[id] ?? 0),
+    ]);
+  // The air of the two rooms is one now, and stays in.
   const atmos = [...db().prefabCompartmentAtmosphere.by_ship.filter(S)];
   expect(atmos.every((a: any) => a.pressureKpa > 90 && !a.vented)).toBe(true);
 }, 120_000);

@@ -45,6 +45,8 @@ import {
 } from "@sidereal/sim/prefab-construction";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { newBuildProblem } from "@sidereal/sim/ship-build-check";
+import type { ShipLock } from "@sidereal/sim/ship-refit-locks";
+import { nameAfterLook, namedShip } from "@sidereal/sim/ship-look";
 import {
   shipLeftovers,
   type ShipContents,
@@ -72,7 +74,7 @@ import {
 } from "@sidereal/sim/ship-exterior";
 import { ammoStore, ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
-import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
+import { sameRooms, shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
 import {
   editVessel,
   PLAYER_PROFILE,
@@ -87,8 +89,14 @@ import {
 } from "./cargo-containers";
 import { builtShipCatalog } from "./component-catalog";
 import { constructionCollision } from "./construction-doors";
-import { linesInDesign, moveLines, settleLines } from "./factory-refit";
+import {
+  linesInDesign,
+  locksOfLines,
+  moveLines,
+  settleLines,
+} from "./factory-refit";
 import { forgetMoments } from "./developer-rows";
+import { layPipes, locksOfPipes, pipesInDesign } from "./ship-service-refit";
 import {
   installPrefabShip,
   trustedPrefabTemplateFor,
@@ -98,6 +106,7 @@ import { settleBuiltJumpDrive } from "./jump-drive-parts";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { ownersPart } from "./ship-kept-material";
 import { issueEmptySocketStorage } from "./ship-cargo-operator";
+import { isBuiltFromHull, newShipAtCounter } from "./ship-build-new";
 import { shipBuildId } from "./ship-feature-qualification";
 import { shipPrefabBinding } from "./ship-logic";
 import { settleShipMotion, shipMotionOf } from "./ship-motion";
@@ -123,6 +132,7 @@ import {
   availableMaterialSources,
   buildDronesForShip,
   canInstantShipBuild,
+  cratesAboard,
   shipBuildMode,
 } from "./ship-build-queue";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
@@ -218,11 +228,6 @@ export function shipInBerth(
       [...db.shipVoxelDamage.by_ship.filter(shipId)].length)
   )
     fail(`Repair ${ship.name} first`);
-  if (
-    [...db.shipServiceRoute.by_ship.filter(shipId)].length ||
-    [...db.shipServiceFeedthrough.by_ship.filter(shipId)].length
-  )
-    fail("Lay the standard lines again first, at a console of this ship");
   // Structure and wiring that no design of a player can have, so nothing here could keep it.
   for (const [table, column] of [
     ...UPGRADE_REFUSED_SHIP_TABLES.filter(
@@ -251,7 +256,7 @@ export function shipInBerth(
     ship,
     instance,
     deck: decks[0]!,
-    design: readShipPrefab(document.prefab.document),
+    design: namedShip(readShipPrefab(document.prefab.document), ship.name),
     catalogPin: document.prefab.catalog,
     /** With the parts that only the ship builder knows: `rebuild` decides whether the ship needs it. */
     catalog: shipBuildCatalogFor(document.prefab.catalog),
@@ -309,9 +314,14 @@ export function readOrder(
         return { ...c, id: known(c.id) };
       case "restore":
       case "room-restore":
+      case "walls-restore":
         return fail("This order cannot be read");
+      case "room-part":
+        return { ...c, id: known(c.id), newId: fresh(c.newId) };
       case "hull-add":
       case "hull-remove":
+      case "look":
+      case "wall":
         return c;
       default:
         return { ...c, id: known(c.id) };
@@ -349,6 +359,31 @@ const planOf = (design: ShipPrefabDocumentV1, [x, y]: Point): Point => {
 const near = (a: Point, b: Point) =>
   Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.01;
 
+/** Every storage place of a design, with the piece of furniture it belongs to. */
+export function socketsOf(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+) {
+  const all = vesselPieces(doc, catalog),
+    furniture = all.filter((p) => p.kind === "furniture");
+  return prefabCargoSockets(doc, 0, catalog).map((socket) => {
+    const middle = planOf(doc, socket.centreM);
+    const piece = socket.mountId
+      ? all.find(({ id }) => id === socket.mountId)
+      : furniture.find(
+          ({ what, rect: [x0, y0, x1, y1] }) =>
+            what === socket.designId &&
+            near(middle, [(x0 + x1) / 2, (y0 + y1) / 2]),
+        );
+    return {
+      socket,
+      name: piece?.name ?? "Storage",
+      // One that comes with the room, and not from the list, stands where it stood.
+      id: piece?.id ?? `${socket.designId}@${middle.join()}`,
+    };
+  });
+}
+
 /** Which box belongs to which piece of furniture before and after. The key of a socket counts the
  * pieces of a room, so it changes when one of them goes; the piece itself does not. */
 export function matchStorage(
@@ -357,26 +392,7 @@ export function matchStorage(
   after: ShipPrefabDocumentV1,
 ) {
   const { db } = ctx;
-  const pieces = (doc: ShipPrefabDocumentV1) => {
-    const all = vesselPieces(doc, catalog),
-      furniture = all.filter((p) => p.kind === "furniture");
-    return prefabCargoSockets(doc, 0, catalog).map((socket) => {
-      const middle = planOf(doc, socket.centreM);
-      const piece = socket.mountId
-        ? all.find(({ id }) => id === socket.mountId)
-        : furniture.find(
-            ({ what, rect: [x0, y0, x1, y1] }) =>
-              what === socket.designId &&
-              near(middle, [(x0 + x1) / 2, (y0 + y1) / 2]),
-          );
-      return {
-        socket,
-        name: piece?.name ?? "Storage",
-        // One that comes with the room, and not from the list, stands where it stood.
-        id: piece?.id ?? `${socket.designId}@${middle.join()}`,
-      };
-    });
-  };
+  const pieces = (doc: ShipPrefabDocumentV1) => socketsOf(doc, catalog);
   const now = pieces(after),
     prefix = `${ship.id}:${deck.id}:`,
     kept: Kept[] = [],
@@ -414,6 +430,7 @@ export function matchStorage(
     gone,
     fresh: now.filter(({ id }) => !old.has(id)),
     lines: linesInDesign(ctx, ship.id, design, after, catalog),
+    pipes: pipesInDesign(ctx, ship.id, design, after, catalog),
   };
 }
 type Storage = ReturnType<typeof matchStorage>;
@@ -460,11 +477,18 @@ export function moveStorage(
 /** Storage and crates stand in the changed ship: same box, same contents, checked again. */
 export function settleStorage(
   ctx: Context,
-  { ship, deck }: Berthed,
-  { kept, fresh, lines }: Storage,
+  { ship, deck }: Pick<Berthed, "ship" | "deck">,
+  {
+    kept,
+    fresh,
+    lines = [],
+    pipes,
+  }: Pick<Storage, "kept" | "fresh"> &
+    Partial<Pick<Storage, "lines" | "pipes">>,
 ) {
   // Before the crates, which have to stand beside them.
   const ofLines = moveLines(ctx, ship.id, lines);
+  if (pipes) layPipes(ctx, ship.id, pipes);
   const { db } = ctx,
     instance = db.constructionInstance.id.find(ship.id)!,
     { revision } = instance,
@@ -609,6 +633,26 @@ export function berthFitAfter(
   };
 }
 
+/** Canonical exterior-only appearance when the outside differs from the base prefab (#1064). */
+export function publishExterior(
+  { db }: Context,
+  shipId: string,
+  after: ShipPrefabDocumentV1,
+) {
+  const basePrefab = prefabById(after.id, BigInt(after.revision));
+  const baseAssetId = prefabExteriorAssetId(after.id);
+  const exteriorAssetId = basePrefab
+    ? prefabExteriorAssetIdForDocument(basePrefab, after)
+    : baseAssetId;
+  if (exteriorAssetId !== baseAssetId) {
+    db.shipExterior.insert({
+      shipId,
+      publishedExteriorAssetId: exteriorAssetId,
+      appearanceRevision: BigInt(after.revision),
+    });
+  }
+}
+
 /** The same ship again, with the new design. */
 export function rebuild(
   ctx: Context,
@@ -646,7 +690,7 @@ export function rebuild(
     actor,
     {
       prefabId: after.id,
-      name: ship.name,
+      name: nameAfterLook(design, after, ship.name),
       pose: {
         kind: "at",
         systemId: motion.systemId,
@@ -740,19 +784,7 @@ export function rebuild(
         returnX: next.spawnX,
         returnY: next.spawnY,
       });
-  // Record canonical exterior-only appearance when outside mounts differ from the base prefab (#1064).
-  const basePrefab = prefabById(after.id, BigInt(after.revision));
-  const baseAssetId = prefabExteriorAssetId(after.id);
-  const exteriorAssetId = basePrefab
-    ? prefabExteriorAssetIdForDocument(basePrefab, after)
-    : baseAssetId;
-  if (exteriorAssetId !== baseAssetId) {
-    db.shipExterior.insert({
-      shipId: S,
-      publishedExteriorAssetId: exteriorAssetId,
-      appearanceRevision: BigInt(after.revision),
-    });
-  }
+  publishExterior(ctx, S, after);
   return { ...next, was: instance.revision };
 }
 
@@ -878,7 +910,7 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
     !order.moves.length &&
     !Object.keys(order.needs).length &&
     !Object.keys(order.left).length &&
-    JSON.stringify(design.rooms) === JSON.stringify(after.rooms)
+    sameRooms(design, after)
   )
     fail("Nothing would change");
   const storage = matchStorage(ctx, berthed, after);
@@ -1016,6 +1048,8 @@ function designUpgradeFor(
   catalog: PrefabComponentCatalog,
   latestOverride?: ShipPrefabDocumentV1,
 ) {
+  // One that somebody built from the bare hull has only the hull in common with the plan (#1491).
+  if (isBuiltFromHull(db, shipId)) return undefined;
   const latest = latestOverride ?? prefabById(design.id);
   if (!latest || latest.revision <= design.revision) return undefined;
   // The server only has the plan of today at hand. Compared with that one, everything it did away
@@ -1153,9 +1187,14 @@ export function shipsAtCounter(
       const instance = db.constructionInstance.id.find(shipId)!,
         motion = shipMotionOf(db, shipId)!;
       let problem = "";
-      let designUpdate: ReturnType<typeof summarizeDesignUpdate> | undefined;
+      let designUpdate: ReturnType<typeof summarizeDesignUpdate> | undefined,
+        locks: ShipLock[] = [];
       try {
         const berthed = shipInBerth(ctx, actor, stationId, shipId);
+        locks = [
+          ...locksOfLines(db, shipId, berthed.design, berthed.catalog),
+          ...locksOfPipes(db, shipId, berthed.design),
+        ];
         const plan = designUpgradeFor(
           db,
           shipId,
@@ -1168,7 +1207,8 @@ export function shipsAtCounter(
         if (!(error instanceof SenderError)) throw error;
         problem = error.message;
       }
-      const drones = buildDronesForShip(ctx, shipId, true);
+      const drones = buildDronesForShip(ctx, shipId, true),
+        crates = cratesAboard(db, shipId);
       return {
         shipId,
         name: db.ship.id.find(shipId)!.name,
@@ -1192,6 +1232,8 @@ export function shipsAtCounter(
         droneSource: drones.source,
         droneQuality: drones.quality,
         droneLevel: drones.itemLevel,
+        ...(locks.length ? { locks } : {}),
+        ...(crates.length ? { crates } : {}),
         problem,
       };
     });
@@ -1231,6 +1273,7 @@ export function shipsAtCounter(
     ships,
     shelves,
     coming,
+    newShip: newShipAtCounter(ctx, actor, place),
   };
   return JSON.stringify(answer);
 }
