@@ -221,6 +221,14 @@ describe("ship component catalog v1", () => {
     ).toEqual(["data", "fuel", "power", "ventilation"]);
   });
 
+  it("gives every part on the outside its connection points, but armour", () => {
+    // Lines will connect a whole ship later, and then no design may have to change for it (#989).
+    const without = catalog.components.filter(
+      (c) => !c.mount.sockets.includes("interior") && !c.ports.length,
+    );
+    expect([...new Set(without.map((c) => c.kind))]).toEqual(["armor-plate"]);
+  });
+
   it("links existing art-library designs and GLB paths", () => {
     expect(byId.get("reactor.md")!.art.artLibraryDesignId).toBe(
       "shipyard.equipment.reactor",

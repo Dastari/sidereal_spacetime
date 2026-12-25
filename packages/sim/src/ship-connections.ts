@@ -29,7 +29,11 @@ type Ship = ShipPrefabDocumentV1;
 const definitionOf = (what: string, catalog: PrefabComponentCatalog) =>
   prefabComponentDefinition(what, catalog.revision) ??
   prefabComponentDefinition(what);
-const placed = (ship: Ship, mount: PrefabMount, catalog: PrefabComponentCatalog) =>
+const placed = (
+  ship: Ship,
+  mount: PrefabMount,
+  catalog: PrefabComponentCatalog,
+) =>
   placeMount(
     mount,
     catalog.get(mount.component),

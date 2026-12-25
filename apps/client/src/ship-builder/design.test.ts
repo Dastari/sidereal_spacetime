@@ -468,3 +468,44 @@ test("places, rotates with R, previews polygon, and removes slope and arc hull t
   expect(arcPrev?.polygon?.length ?? 0).toBeGreaterThan(4);
   expect(design.place()).toEqual([]);
 });
+
+test("shows where lines meet a part, and advises a coolant line without stopping anything (#989)", () => {
+  const design = open(),
+    show = () => worldView(design, (x, y, z) => ({ x, y: y - z })),
+    note = () =>
+      pieceView(
+        design,
+        () => [],
+        () => {},
+      )?.note;
+  // An engine that stands on the ship: its points lie on the hull face, not in the room or in space.
+  const drive = design.pieces.find((p) => p.what === "thrust-block.sm")!;
+  design.select(drive.id);
+  const points = show().connections!;
+  expect(points.map(({ label }) => label)).toEqual([
+    ...["Power", "Data", "Coolant", "Fuel"],
+  ]);
+  for (const { at } of points) {
+    expect(at[0]).toBeCloseTo(drive.at[0]);
+    expect(Math.abs(at[1] - drive.at[1])).toBeLessThanOrEqual(0.5);
+  }
+  // A part in the hand shows its own, and they go along with it.
+  design.pick("radiator.sm");
+  design.point([1.5, 1.5]);
+  const first = show().connections!;
+  expect(first.map(({ label }) => label)).toEqual(["Coolant"]);
+  design.point([3.5, 1.5]);
+  expect(show().connections![0]!.at[0]).toBeCloseTo(first[0]!.at[0] + 2);
+  // Far from every hot machine it says so; the design has no problem by it.
+  const spots = [1.5, 3.5, 5.5, 7.5, 9.5].map((x) => {
+    design.point([x, 1.5]);
+    return note()!;
+  });
+  expect(spots.some(({ advice }) => !advice)).toBe(true);
+  design.point([40, 40]);
+  expect(note()).toEqual({
+    text: "No hot machine within 3 m: it will need a coolant line",
+    advice: true,
+  });
+  expect(design.problems).toEqual([]);
+});
