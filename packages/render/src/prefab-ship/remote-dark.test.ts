@@ -66,9 +66,13 @@ test("only lamps and windows change, never doors, fault lamps or paint", () => {
   expect(darkCover(far)).toBeUndefined();
   // The hull keeps its paint; only the points of light at its engines go out.
   const unlit = new PBRMaterial("formation-relief-unlit", scene);
-  far.metadata = { unlit };
   const { root, instances } = ship("dark", [far]);
-  createRemoteDarkness(scene).apply(root, "federation", true);
+  const look = createRemoteDarkness(scene);
+  look.apply(root, "federation", true);
+  // The crudest version is painted while the ship is already dark.
+  far.material = new PBRMaterial("formation-relief", scene);
+  far.metadata = { unlit };
+  look.apply(root, "federation", true);
   expect(twin(instances[0]!)!.sourceMesh.material).toBe(unlit);
   engine.dispose();
 });

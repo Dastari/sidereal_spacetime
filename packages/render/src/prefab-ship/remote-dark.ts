@@ -7,6 +7,7 @@
  * Doors, airlocks, fault lamps and door panels are not touched.
  */
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import type { Material } from "@babylonjs/core/Materials/material";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
@@ -37,7 +38,8 @@ export function darkCover(mesh: Mesh): Cover | undefined {
 export function createRemoteDarkness(scene: Scene) {
   const materials = new Map<string, PBRMaterial>();
   const sources = new Map<Mesh, Map<string, Mesh>>();
-  const covers = new WeakMap<Mesh, Cover | "none">();
+  /** By paint: the crudest version of a ship changes its paint once. */
+  const covers = new WeakMap<Material, Cover | "none">();
   const twins = new WeakSet<InstancedMesh>();
   const hidden = new WeakMap<
     InstancedMesh,
@@ -107,8 +109,10 @@ export function createRemoteDarkness(scene: Scene) {
         }
         if (!row) {
           const of = mesh.sourceMesh;
-          let cover = covers.get(of);
-          if (!cover) covers.set(of, (cover = darkCover(of) ?? "none"));
+          if (!of.material) continue;
+          let cover = covers.get(of.material);
+          if (!cover)
+            covers.set(of.material, (cover = darkCover(of) ?? "none"));
           if (cover === "none") continue;
           const twin = source(of, cover, theme).createInstance(
             `${mesh.name}:dark`,

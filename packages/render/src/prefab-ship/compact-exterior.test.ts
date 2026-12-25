@@ -1,5 +1,6 @@
 import { bakeHull } from "./distant-hull";
 import "@babylonjs/core/Meshes/instancedMesh";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
@@ -263,6 +264,19 @@ it.each([
       expect(Math.max(...at.filter((_, i) => i % 3 === 2))).toBeCloseTo(
         9 + 1.6 * 0.6,
       );
+      // The crudest version wears the same, and its engines shine at the same places.
+      const crude = scene.getMeshByName("proxy") as Mesh;
+      expect(crude.material).toBe(paint);
+      expect(crude.metadata.unlit).toBe(simple.metadata.unlit);
+      const stern = (mesh: Mesh) => {
+        const uv2 = mesh.getVerticesData("uv2")!;
+        return Array.from(
+          mesh.getVerticesData("position")!,
+          Math.fround,
+        ).filter((_, i) => uv2[2 * Math.floor(i / 3)]! > 0.5);
+      };
+      expect(stern(crude)).toHaveLength(36);
+      expect(stern(crude)).toEqual(stern(simple));
       a.releaseFull();
       next.dispose();
       bank.dispose();

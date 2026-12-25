@@ -309,11 +309,14 @@ export interface EnginePoints {
   colour: Color3;
 }
 /** A slim diamond that stands out of its nozzle, so it shows from above as well. */
-function withPoints(hull: BakedHull, jets: EnginePoints["jets"]) {
-  const positions = [...hull.positions],
-    normals = [...hull.normals],
-    uvs = [...hull.uvs],
-    indices = [...hull.indices],
+function withPoints(
+  hull: Record<"positions" | "normals" | "uvs" | "indices", ArrayLike<number>>,
+  jets: EnginePoints["jets"],
+) {
+  const positions = Array.from(hull.positions),
+    normals = Array.from(hull.normals),
+    uvs = Array.from(hull.uvs),
+    indices = Array.from(hull.indices),
     /** Which half of the small strip of light a corner reads: dark, or lit. */
     lit = new Array<number>((2 * positions.length) / 3).fill(0.25),
     /** Along the ship, metres. */
@@ -426,40 +429,59 @@ export function reliefMesh(
     finish.emissiveIntensity = ENGINE_LIGHT;
   }
   mesh.material = finish;
-  return { mesh, texture };
+  return mesh;
 }
 
-function paintProxy(mesh: Mesh, texture: RawTexture, data: BakedHull) {
-  const paint = mesh.material;
+/** The crudest version of a ship wears the same paint, finish and engine lights. */
+function paintProxy(
+  mesh: Mesh,
+  { material, metadata }: Mesh,
+  data: BakedHull,
+  engines?: EnginePoints,
+) {
   const p = mesh.getVerticesData("position"),
-    n = mesh.getVerticesData("normal");
-  if (!(paint instanceof PBRMaterial) || !p || !n || mesh.isDisposed())
-    return false;
-  const world = mesh.computeWorldMatrix(true);
-  const point = Vector3.Zero(),
-    normal = Vector3.Zero();
-  const uv = new Float32Array((2 * p.length) / 3);
-  for (let i = 0; i < p.length; i += 3) {
-    Vector3.TransformCoordinatesFromFloatsToRef(
-      p[i],
-      p[i + 1],
-      p[i + 2],
-      world,
-      point,
+    n = mesh.getVerticesData("normal"),
+    indices = mesh.getIndices();
+  if (!p || !n || !indices || mesh.isDisposed()) return false;
+  const world = mesh.computeWorldMatrix(true),
+    back = Matrix.Invert(world),
+    at = Vector3.Zero();
+  /** To the frame of the ship and back. */
+  const moved = (from: ArrayLike<number>, matrix: Matrix, point: boolean) => {
+    const to = new Float32Array(from.length);
+    for (let i = 0; i < from.length; i += 3) {
+      Vector3[
+        point
+          ? "TransformCoordinatesFromFloatsToRef"
+          : "TransformNormalFromFloatsToRef"
+      ](from[i]!, from[i + 1]!, from[i + 2]!, matrix, at);
+      at.toArray(to, i);
+    }
+    return to;
+  };
+  const positions = moved(p, world, true),
+    normals = moved(n, world, false),
+    uvs = new Float32Array((2 * p.length) / 3);
+  for (let i = 0; i < p.length; i += 3)
+    projectedPaint(
+      data,
+      [...positions.subarray(i, i + 3)],
+      [...normals.subarray(i, i + 3)],
+      uvs,
+      (2 * i) / 3,
     );
-    Vector3.TransformNormalFromFloatsToRef(
-      n[i],
-      n[i + 1],
-      n[i + 2],
-      world,
-      normal,
-    );
-    projectedPaint(data, point.asArray(), normal.asArray(), uv, (2 * i) / 3);
-  }
-  paint.unfreeze();
-  mesh.setVerticesData("uv", uv);
+  const hull = { positions, normals, uvs, indices },
+    made = engines?.jets.length ? withPoints(hull, engines.jets) : undefined,
+    vd = new VertexData();
+  vd.positions = made ? moved(made.positions, back, true) : p;
+  vd.normals = made ? moved(made.normals, back, false) : n;
+  vd.uvs = made?.uvs ?? uvs;
+  if (made) vd.uvs2 = made.lit;
+  vd.indices = made?.indices ?? indices;
   mesh.removeVerticesData("color");
-  paint.albedoTexture = texture;
+  vd.applyToMesh(mesh);
+  mesh.material = material;
+  mesh.metadata = { ...mesh.metadata, unlit: metadata?.unlit };
   return true;
 }
 
@@ -546,16 +568,16 @@ export function formationBank<T extends { mesh: Mesh }>(
     const layered = !!skinOn(result.mesh);
     if (layered) simple = [96, 112];
     cancel = scheduleBake(
-      result.surface,
+      { ...result.surface, always: layered },
       (data) => {
         if (!data || root.isDisposed() || scene.isDisposed) return;
-        const { mesh, texture } = reliefMesh(
+        const mesh = reliefMesh(
           root,
           data,
           result.mesh.material as PBRMaterial,
           engines,
         );
-        if (proxy) painted = paintProxy(proxy, texture, data);
+        if (proxy) painted = paintProxy(proxy, mesh, data, engines);
         sources.push(mesh);
         relief = part(mesh);
         moldedLightRig(scene).include([mesh]);
