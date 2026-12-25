@@ -6,16 +6,16 @@ import type {
   SoundState,
   SoundFrom,
 } from "@sidereal/render/game-sound";
+import type { JumpWave } from "@sidereal/render/environment/jump-wave";
 import { JUMP_ENTRY_S } from "@sidereal/render/environment/jump-look";
 import { gateLook } from "@sidereal/content/jump-gates";
 import { DEFAULT_TRANSIT_DURATIONS_MICROS } from "@sidereal/sim/transit-gate";
 import type { jumpGateScene } from "./jump-gate";
 import { falloff } from "./station-sounds";
 
-import {
-  JUMP_PULL_S,
-  type JumpWave,
-} from "@sidereal/render/environment/jump-wave";
+// Give Web Audio the last fraction of a second to hit the shared instant
+// between frames. A new arrival without a visible approach is immediate.
+const SCHEDULE_S = 0.075;
 
 type Scene = ReturnType<typeof jumpGateScene>;
 type Gate = NonNullable<Scene>["gates"][number];
@@ -91,33 +91,18 @@ export function createGateSounds(
     };
   }
 
-  function outside(
-    cue: SoundCue,
-    key: string,
-    level: number,
-    pan: number,
-    offset = 0,
-  ) {
-    if (level > 0)
-      play(cue, level * 0.75, pan, 0, 1, {
-        who: key,
-        muffle: 0.6,
-        waveOffset: offset,
-      });
-  }
-
   function waveSound(
     w: JumpWave,
     previous: JumpWave | undefined,
     listener: GateListener,
   ) {
     const leaving = w.kind === "leave",
-      lead = w.at < 0;
+      lead = w.at < -SCHEDULE_S;
     if (lead) {
       if (previous || w.at > -0.12) return;
-    } else if ((previous && previous.at >= 0) || w.at > FRESH_S) return;
-    // A drive arriving from outside the system discloses no position
-    // until exit. It can have an impact without a preceding front.
+    } else if ((previous && previous.at >= -SCHEDULE_S) || w.at > 0.1) return;
+    // On a remote drive the position first arrives part way through the
+    // sweep. Join at that offset and keep the impact on the landing.
     const impact = w.drive
       ? leaving
         ? "drive-enter"
@@ -126,9 +111,10 @@ export function createGateSounds(
         ? "jump-enter"
         : "jump-exit";
     const cue = lead ? (leaving ? "jump-pull" : "jump-front") : impact;
-    const offset = lead ? JUMP_PULL_S + w.at : 0;
+    const waveRemaining = lead ? -w.at : undefined;
+    const delay = lead ? 0 : Math.max(0, -w.at);
     if (w.own) {
-      play(cue, 1, 0, 0, 1, { waveOffset: offset });
+      play(cue, 1, 0, delay, 1, { waveRemaining });
       return;
     }
     const point = listener.placeOf(w.x, w.y);
@@ -140,7 +126,11 @@ export function createGateSounds(
       point.metres - (gate ? (gateLook(gate.look)?.waitM ?? 0) : 0),
     );
     if (distance < HEARD_M)
-      outside(cue, w.key, falloff(distance), point.pan, offset);
+      play(cue, falloff(distance) * 0.75, point.pan, delay, 1, {
+        who: w.key,
+        muffle: 0.6,
+        waveRemaining,
+      });
   }
   function stopLead() {
     if (scene?.jump?.phase === "build-up") stop("jump-pull");

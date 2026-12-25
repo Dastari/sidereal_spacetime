@@ -387,8 +387,8 @@ export const cueBytes: Record<ShipCue, readonly [number, number]> = {
   "station-alarm-end": [32457, 42260],
   "drive-enter": [11106, 11780],
   "drive-exit": [21241, 28580],
-  "jump-front": [5703, 7220],
-  "jump-pull": [6129, 7220],
+  "jump-front": [6220, 7220],
+  "jump-pull": [13741, 15620],
 };
 export const workShipSounds = new Set<string>([
   "builder-clamp",

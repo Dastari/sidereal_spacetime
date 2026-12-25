@@ -699,10 +699,10 @@ it("only dips the mix on board and schedules recovery even without a later impac
   sound.play("jump-pull", 0.4, 0, 0, 1, { who: "across" });
   expect(wave.dip.linearRampToValueAtTime).not.toHaveBeenCalled();
   ctx.currentTime = 1;
-  sound.play("jump-pull", 1, 0, 0, 1, { waveOffset: 0.05 });
+  sound.play("jump-pull", 1, 0, 0, 1, { waveRemaining: 0.55 });
   const source = voices().at(-1)!;
   expect(source.outputs[0].outputs[0].outputs).toContain(wave.output);
-  const end = ctx.currentTime + source.buffer!.duration - 0.05;
+  const end = ctx.currentTime + 0.55;
   expect(wave.dip.linearRampToValueAtTime).toHaveBeenCalledWith(
     0.012,
     end - 0.1,

@@ -35,8 +35,8 @@ export type SoundFrom = {
   muffle?: number;
   /** Who makes it: the steps of others must not swallow your own. */
   who?: string;
-  /** Offset into a jump wave on its first visible frame, seconds. */
-  waveOffset?: number;
+  /** Seconds left to the jump wave on its first visible frame. */
+  waveRemaining?: number;
 };
 export type SoundState = ShipTelemetry & {
   scene: "menu" | "deck" | "helm" | "eva" | "training";
@@ -309,21 +309,25 @@ export function createSoundscape(
       volume.disconnect();
       position.disconnect();
     };
+    const remaining = leading
+      ? (from?.waveRemaining ?? take.duration)
+      : take.duration;
+    const duration = Math.min(take.duration, remaining);
+    const offset = take.duration - duration;
     const when =
-      now + (Number.isFinite(delay) ? Math.min(0.09, Math.max(0, delay)) : 0);
-    const offset = leading
-      ? Math.min(take.duration, Math.max(0, from?.waveOffset ?? 0))
-      : 0;
+      now +
+      Math.max(0, remaining - duration) +
+      (Number.isFinite(delay) ? Math.min(0.09, Math.max(0, delay)) : 0);
     if (offset > 0) {
       const level = volume.gain.value;
       volume.gain.setValueAtTime(0, when);
       volume.gain.linearRampToValueAtTime(level, when + 0.009);
     }
-    voice.start(when, take.offset + offset, take.duration - offset);
+    voice.start(when, take.offset + offset, duration);
     if (aboard && leading && wave && wave.output.gain.value > 0.001) {
       // Fit the empty space to the end of the lead-in. Schedule recovery even
       // if the connection drops or the drive is disabled before the crossing.
-      const end = when + take.duration - offset;
+      const end = when + duration;
       const dip = wave.dip;
       dip.cancelScheduledValues(now);
       dip.setValueAtTime(dip.value, now);

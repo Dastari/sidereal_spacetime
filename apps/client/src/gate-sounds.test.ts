@@ -84,7 +84,7 @@ it("does not replay a charge already in view on joining", () => {
   expect(play).not.toHaveBeenCalled();
 });
 
-it("keeps the lead-in on the light and waits for the actual crossing on an own drive", () => {
+it("fits a late lead-in and schedules the drive strike on the shared crossing between frames", () => {
   const play = vi.fn(),
     stop = vi.fn(),
     sounds = createGateSounds(play, stop);
@@ -118,12 +118,16 @@ it("keeps the lead-in on the light and waits for the actual crossing on an own d
     );
   };
   frame("build-up");
-  frame("build-up", -0.58);
-  frame("build-up", -0.03);
+  frame("build-up", -1.45);
   expect(play).toHaveBeenCalledTimes(1);
-  expect(play.mock.calls[0][5].waveOffset).toBeCloseTo(0.07);
+  expect(play.mock.calls[0][5].waveRemaining).toBeCloseTo(1.45);
+  frame("build-up", -0.03);
+  expect(play.mock.calls[1][3]).toBeCloseTo(0.03);
   frame("travel", 0.01);
   frame("travel", -0.61);
+  frame("exit", -0.5);
+  frame("exit", -0.055);
+  expect(play.mock.calls[3][3]).toBeCloseTo(0.055);
   frame("exit", 0.01);
   expect(play.mock.calls.map(([cue]) => cue)).toEqual([
     "jump-pull",
@@ -168,6 +172,9 @@ it("hears a disclosed remote wave just once through the hull and never from a fr
     "jump-front",
     "drive-exit",
   ]);
+  sounds.moment({ gates: [], waves: [] }, listener);
+  moment(0.11, listener);
+  expect(play).toHaveBeenCalledTimes(2);
   expect(play.mock.calls[1][1]).toBeLessThan(0.5);
   expect(play.mock.calls[1][5]).toMatchObject({ who: "remote", muffle: 0.6 });
 });

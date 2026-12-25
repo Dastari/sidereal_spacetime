@@ -57,24 +57,24 @@
     "frames": 31200,
     "mp3": {
       "bytes": 7220,
-      "sha256": "1a7491bb27d1a33eb793e6b67a237243b1f2e986f8c5513caff1db62d1332778"
+      "sha256": "4e3c9064725c624e6abb2a0a5864b0cf860b4f82b85c71530bd59a19df36b121"
     },
     "opus": {
-      "bytes": 5703,
-      "sha256": "d322327de0cb398434eed1bb7ea4a83ba3db9c20bcdb8450b9ef07e2ab85ded3"
+      "bytes": 6220,
+      "sha256": "88535d5f36e5393f81f9139573e7af383eb1e1fca08b3cab0d5ef214ba64bcf3"
     }
   },
   "jump-pull": {
     "channels": 1,
     "count": 1,
-    "frames": 31200,
+    "frames": 72000,
     "mp3": {
-      "bytes": 7220,
-      "sha256": "968ae4d40c4b020676cf6854f9ea5beccf911dc9a3a12c86ac615c2d799d6997"
+      "bytes": 15620,
+      "sha256": "23e64f6010e860caab048e93a83d7deff5764d6c6558eb3c018b53acde6767be"
     },
     "opus": {
-      "bytes": 6129,
-      "sha256": "6ddac49684094f92d82084b537bd053d1a759866d9f37a89f840f373a7465973"
+      "bytes": 13741,
+      "sha256": "7615d1aab6b9d70554bbd83866ba701c8a05b3fc527559d6af1900db63dfd7ff"
     }
   },
   "station-alarm-end": {
