@@ -2851,7 +2851,8 @@ export default function App({
     objective:
       c && ready && (ship || evaBody) && !stationHere
         ? ((seated ? berthWay?.space : undefined) ??
-          job ??
+          // At the berth the task is on the station, not at its middle in space.
+          (berthWay?.exit ? undefined : job) ??
           (seated && !berthWay ? questWay.space : undefined))
         : undefined,
     tactical:
