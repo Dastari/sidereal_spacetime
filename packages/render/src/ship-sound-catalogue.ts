@@ -163,6 +163,10 @@ export const takes = {
   "item-composite": 4,
   "item-crystal": 4,
   "station-alarm-end": 4,
+  "drive-enter": 1,
+  "drive-exit": 1,
+  "jump-front": 1,
+  "jump-pull": 1,
 } as const;
 export type ShipCue = keyof typeof takes;
 /** Beds repeat this many seconds, starting after the guard. */
@@ -339,8 +343,8 @@ export const cueBytes: Record<ShipCue, readonly [number, number]> = {
   "drone-down": [36745, 46580],
   "gate-charge": [48308, 55700],
   "gate-charge-ring": [61671, 71540],
-  "jump-enter": [24972, 30980],
-  "jump-exit": [27039, 36980],
+  "jump-enter": [12167, 11780],
+  "jump-exit": [21186, 28580],
   "alarm-air": [9340, 9860],
   "alarm-detected": [7278, 7700],
   "alarm-magazine": [4712, 5300],
@@ -380,7 +384,11 @@ export const cueBytes: Record<ShipCue, readonly [number, number]> = {
   "item-mineral": [20475, 22580],
   "item-composite": [18145, 18980],
   "item-crystal": [20860, 22100],
-  "station-alarm-end": [35063, 45380],
+  "station-alarm-end": [32457, 42260],
+  "drive-enter": [11106, 11780],
+  "drive-exit": [21241, 28580],
+  "jump-front": [5703, 7220],
+  "jump-pull": [6129, 7220],
 };
 export const workShipSounds = new Set<string>([
   "builder-clamp",
@@ -410,6 +418,17 @@ export const workShipSounds = new Set<string>([
   "station-alarm-far",
   "station-alarm-near",
   "vein-break",
+]);
+export const pressureShipSounds = new Set<string>([
+  "drive-enter",
+  "drive-exit",
+  "jump-enter",
+  "jump-exit",
+  "jump-front",
+  "jump-pull",
+  "station-alarm-end",
+  "station-alarm-far",
+  "station-alarm-near",
 ]);
 export const miningShipSounds = new Set<string>(["cutter-bite", "ore-split"]);
 export const revisedShipSounds = new Set<string>([

@@ -16,7 +16,7 @@ type Row = {
 };
 const rows: Record<string, Row> = Object.assign(
   {},
-  ...["r002", "r003", "r004", "r005"].map((rev) =>
+  ...["r002", "r003", "r004", "r005", "r006"].map((rev) =>
     JSON.parse(file(`/audio/ship/${rev}/bank.json`).toString()),
   ),
 );
@@ -97,6 +97,10 @@ it("pins both formats by content and stays inside the download budget", () => {
   // only the net encoded increase to the existing budget below.
   total.opus -= 109_979 - 31_127;
   total.mp3 -= 127_240 - 36_020;
+  // r006 replaces the two gate impacts and three alarm files, and adds
+  // two 650 ms lead-ins and the drive pair. Charge only the net change.
+  total.opus -= 294_099 - 213_381;
+  total.mp3 -= 397_428 - 373_348;
   // r004 adds 19 actions with four takes each and five guarded 16 s
   // beds on demand. Keep the same allowance for the older recordings.
   // Two guarded station alarm perspectives and four short releases.
