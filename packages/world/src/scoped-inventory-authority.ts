@@ -900,7 +900,15 @@ export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
   for (const id of affectedRoots) settleAmmoStore(ctx, id);
   const racks = rackContents(ctx, affectedRoots);
   const result = transferScopedCargo(repo, request);
-  if (!result.ok) fail(result.error.code + ": " + result.error.message);
+  if (!result.ok) {
+    // The machine went on while the hand was on its way.
+    if (
+      result.error.code === "missing-item" &&
+      isMachineBox(request.sourceContainerId)
+    )
+      fail("A belt or somebody else has already taken it");
+    fail(result.error.code + ": " + result.error.message);
+  }
   // Throws propagate through the enclosing transaction, including its receipt.
   if (!result.replay) {
     afterCrateChange(ctx, machines);
