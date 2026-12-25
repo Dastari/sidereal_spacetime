@@ -41,7 +41,11 @@ export interface ShopPurchase {
  * that was seen before is filled again as soon as its room is built.
  * Attach before the view's first `update`, so every cut wall is heard of.
  */
-export function attachStationShops(scene: Scene, view: StationView) {
+export function attachStationShops(
+  scene: Scene,
+  view: StationView,
+  docked?: (berthId: string) => boolean,
+) {
   const { plan } = view.station;
   const goods = createShopGoods(scene, (shop) => shopNpc(shop, plan)!.look);
   const shops = STATION_SHOPS.flatMap((shop) => {
@@ -112,7 +116,13 @@ export function attachStationShops(scene: Scene, view: StationView) {
   const people = createStationPeople();
   /** Those without a counter. */
   const posts = attachStationPosts(scene, view, people, goods.keepers);
-  const visitors = attachStationVisitors(scene, view, people, goods.keepers);
+  const visitors = attachStationVisitors(
+    scene,
+    view,
+    people,
+    goods.keepers,
+    docked,
+  );
   /** Who sold something to the player since the last frame. */
   const sold = new Set<string>();
   let purchases: number | undefined;

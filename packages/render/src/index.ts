@@ -907,7 +907,11 @@ async function buildWorld(
   let inTheLight: ReadonlySet<string> = new Set();
   /** The own ship's jump, by a gate or shown by a test page. */
   const jumpNow = () => state.jump ?? gatesNow?.jump;
-  const stationBerths = { berths: () => docksNow?.berths };
+  const stationBerths = {
+    berths: () => docksNow?.berths,
+    docked: (id: string) =>
+      !!docksNow?.ships.some((s) => s.berthId === id && s.phase === "docked"),
+  };
   let vesselPresented = !!(
     options.construction ||
     options.constructionEgress ||
