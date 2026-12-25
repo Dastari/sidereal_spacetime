@@ -205,6 +205,29 @@ export const ArmouryTestItem = __t.object("ArmouryTestItem", {
 });
 export type ArmouryTestItem = __Infer<typeof ArmouryTestItem>;
 
+export const AsteroidRockPiece = __t.object("AsteroidRockPiece", {
+  id: __t.string(),
+  systemId: __t.string(),
+  fieldId: __t.string(),
+  cellX: __t.i64(),
+  cellY: __t.i64(),
+  x: __t.f64(),
+  y: __t.f64(),
+  height: __t.f64(),
+  radius: __t.f64(),
+  seed: __t.u32(),
+  rockRadius: __t.f64(),
+  frameX: __t.f64(),
+  frameY: __t.f64(),
+  fromX: __t.f64(),
+  fromY: __t.f64(),
+  cellsLeft: __t.string(),
+  veinsJson: __t.string(),
+  expiresMicros: __t.u64(),
+  lastMicros: __t.u64(),
+});
+export type AsteroidRockPiece = __Infer<typeof AsteroidRockPiece>;
+
 export const AsteroidRockState = __t.object("AsteroidRockState", {
   rockId: __t.string(),
   systemId: __t.string(),
@@ -217,6 +240,7 @@ export const AsteroidRockState = __t.object("AsteroidRockState", {
   respawnCount: __t.u32(),
   findClaimed: __t.bool(),
   updatedMicros: __t.u64(),
+  cellsLeft: __t.string(),
 });
 export type AsteroidRockState = __Infer<typeof AsteroidRockState>;
 
@@ -2712,6 +2736,22 @@ export type NearbyFieldRockVeinStatus = __Infer<typeof NearbyFieldRockVeinStatus
 
 export const NearbyFieldRockVeins = __t.object("NearbyFieldRockVeins", {});
 export type NearbyFieldRockVeins = __Infer<typeof NearbyFieldRockVeins>;
+
+export const NearbyRockShape = __t.object("NearbyRockShape", {
+  rockId: __t.string(),
+  systemId: __t.string(),
+  seed: __t.u32(),
+  rockRadius: __t.f64(),
+  frameX: __t.f64(),
+  frameY: __t.f64(),
+  fromX: __t.f64(),
+  fromY: __t.f64(),
+  cellsLeft: __t.string(),
+});
+export type NearbyRockShape = __Infer<typeof NearbyRockShape>;
+
+export const NearbyRockShapes = __t.object("NearbyRockShapes", {});
+export type NearbyRockShapes = __Infer<typeof NearbyRockShapes>;
 
 export const ObjectLifecycle = __t.object("ObjectLifecycle", {
   objectId: __t.string(),

@@ -92,6 +92,7 @@ export const GAME_VIEW_KEYS = [
   "ownShipZones",
   "nearbyFieldAsteroids",
   "nearbyFieldRockVeins",
+  "nearbyRockShapes",
   "visibleMiningBeams",
   "ownShipMiningNotice",
   "ownActuatorOutputs",
