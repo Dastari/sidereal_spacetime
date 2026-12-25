@@ -222,8 +222,8 @@ export function createInsetNativeBatches(
       start: number;
       count: number;
     }[];
-    indices: Uint32Array;
-    buffer: Uint32Array;
+    indices: Uint16Array | Uint32Array;
+    buffer: Uint16Array | Uint32Array;
     last: string;
   }[] = [];
   let disposed = false,
@@ -273,7 +273,8 @@ export function createInsetNativeBatches(
       combined.applyToMesh(batch);
       compactGeometry(batch);
       batch.parent = parent;
-      const indices = Uint32Array.from(combined.indices!);
+      const Indices = vertices < 65_535 ? Uint16Array : Uint32Array;
+      const indices = Indices.from(combined.indices!);
       batch.setIndices(indices, null, true);
       batch.material = source.material ?? sourceGeom.material;
       batch.sideOrientation = sourceGeom.sideOrientation;
@@ -314,7 +315,7 @@ export function createInsetNativeBatches(
         mesh: batch,
         members,
         indices,
-        buffer: new Uint32Array(indices.length),
+        buffer: new Indices(indices.length),
         last: "uninitialized",
       });
       vertexBudget += vertices;

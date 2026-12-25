@@ -1,41 +1,40 @@
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { expect, test } from "vitest";
-import { packColors, packNormals } from "./compact-geometry";
 import { createStationGeometry } from "./station/geometry";
 
-const bytes = (mesh: ReturnType<typeof build>["mesh"], kind: string) =>
-  mesh.getVertexBuffer(kind)!.effectiveByteStride;
-function build(shade: number, turn = 0) {
+test("a station mesh takes half the bytes and reads back the same, light above 1 too", () => {
   const engine = new NullEngine(),
-    scene = new Scene(engine),
-    geometry = createStationGeometry(0);
-  geometry.at(0, 0, 0, turn).box("primary", [0, 0, 0], [1, 2, 3], { shade });
-  const shades = [...geometry.shades()],
-    mesh = geometry.build("room", scene)!;
-  return { mesh, shades, end: () => engine.dispose() };
-}
+    geometry = createStationGeometry(37);
+  geometry
+    .at(0, 0, 0, 0.3)
+    .box("emit_b_low", [0, 0, 0], [1, 2, 3], { shade: 12.32 });
+  geometry.box("primary", [0, 0, 0], [1, 2, 3], { shade: 0.0021 });
+  const shades = geometry.shades(),
+    { paints } = geometry.raw(),
+    mesh = geometry.build("room", new Scene(engine))!;
+  expect(
+    ["color", "normal", "uv2"].map(
+      (kind) => mesh.getVertexBuffer(kind)!.effectiveByteStride,
+    ),
+  ).toEqual([8, 8, 4]);
 
-test("a station mesh keeps colours and normals in four bytes each and reads back the same", () => {
-  const { mesh, shades, end } = build(0.8);
-  expect([bytes(mesh, "color"), bytes(mesh, "normal")]).toEqual([4, 4]);
   const colors = mesh.getVerticesData("color")!;
   expect(colors).toHaveLength(shades.length);
-  colors.forEach((c, i) => expect(c).toBeCloseTo(shades[i]!, 6));
-  const up = mesh.getVerticesData("normal")!;
-  expect(up).toHaveLength(mesh.getTotalVertices() * 3);
-  expect(Math.max(...up)).toBe(1);
-  end();
-});
-
-test("light above 1, dark colours and slanted faces keep their finer steps", () => {
-  const { mesh, end } = build(1.7, 0.3);
-  expect([bytes(mesh, "color"), bytes(mesh, "normal")]).toEqual([8, 8]);
-  expect(mesh.getVerticesData("color")![0]).toBeCloseTo(1.7, 2);
-  end();
-  expect(packColors([0.0021, 0.0021, 0.0021, 1]).data.BYTES_PER_ELEMENT).toBe(
-    2,
+  // A step of a half float is a thousandth of its value.
+  colors.forEach((c, i) =>
+    expect(Math.abs(c - shades[i]!)).toBeLessThanOrEqual(shades[i]! / 1000),
   );
-  const slant = packNormals([0.6, 0.8, 0]).data;
-  expect(slant[0]! / 32767).toBeCloseTo(0.6, 4);
+  const normals = mesh.getVerticesData("normal")!;
+  expect(normals).toHaveLength(mesh.getTotalVertices() * 3);
+  for (let i = 0; i < normals.length; i += 3)
+    expect(
+      Math.hypot(normals[i]!, normals[i + 1]!, normals[i + 2]!),
+    ).toBeCloseTo(1, 4);
+  // The paint table is 16 by 1024: each point stays on its own field.
+  const table = mesh.getVerticesData("uv2")!;
+  expect(Array.from(table, (v, i) => v * (i % 2 ? 1024 : 16) - 0.5)).toEqual(
+    paints.map((slot) => expect.closeTo(slot, 1)),
+  );
+  engine.dispose();
 });

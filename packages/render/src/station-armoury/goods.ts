@@ -36,6 +36,7 @@ import {
   type CompiledStation,
   wingToStation,
 } from "@sidereal/sim/station-structure";
+import { compactGeometry } from "../compact-geometry";
 import { setPbrLightBudget, GAME_PBR_LIGHT_LIMIT } from "../pbr-light-budget";
 import { dress, type GoodsBox } from "../station-shops/bake";
 import { loadGood } from "../station-shops/goods";
@@ -287,6 +288,7 @@ function joined(
   const [first, ...rest] = parts,
     mesh = new Mesh(name, scene);
   (rest.length ? first!.merge(rest, true) : first!).applyToMesh(mesh);
+  compactGeometry(mesh);
   // Faces turn as in the file; this scene is right-handed.
   mesh.sideOrientation = Material.CounterClockWiseSideOrientation;
   mesh.material = finish;

@@ -7,6 +7,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
+import { compactGeometry } from "../compact-geometry";
 import { setMeshRole } from "../mesh-roles";
 
 /** The space one good may fill: along the rack, up, and out from the wall. */
@@ -143,6 +144,7 @@ export function bake(
     if (!first) return [];
     const mesh = new Mesh(`${name}:${kind}`, scene);
     (rest.length ? first.merge(rest, true) : first).applyToMesh(mesh);
+    compactGeometry(mesh);
     mesh.material = finishes[kind];
     mesh.isVisible = false;
     dress(mesh);
