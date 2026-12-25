@@ -9,6 +9,7 @@ import {
   LEVELS,
   SKILL_RANKS,
   TALENTS,
+  talentLive,
   type SkillId,
   type TalentEffect,
   type TalentNode,
@@ -185,7 +186,7 @@ export function talentRefusal(
   const node = byId.get(id);
   if (!node) return "Unknown skill";
   if (owned.has(id)) return "You already have this skill";
-  if (!node.effect) return "This skill is not in the game yet";
+  if (!talentLive(node)) return "This skill is not in the game yet";
   const missing = node.needs.find((need) => !owned.has(need));
   if (missing) return `Learn ${byId.get(missing)?.name ?? missing} first`;
   const free = pointsAt(level) - pointsSpent(owned);
@@ -209,6 +210,8 @@ export interface CharacterEffects {
   gunHeat: number;
   /** Multiplies how long a batch takes that you loaded the parts for. */
   craftTime: number;
+  /** Kilograms added to what the character can carry. */
+  carryKg: number;
 }
 export const NO_EFFECTS: Readonly<CharacterEffects> = Object.freeze({
   medkitHealth: 0,
@@ -218,6 +221,7 @@ export const NO_EFFECTS: Readonly<CharacterEffects> = Object.freeze({
   jetUse: 1,
   gunHeat: 1,
   craftTime: 1,
+  carryKg: 0,
 });
 /** Tree and skill ranks added up, with every limit applied once at the end. */
 export function characterEffects(
@@ -242,5 +246,6 @@ export function characterEffects(
     jetUse: 1 - cap(sum("propellant"), EFFECT_LIMITS.propellant),
     gunHeat: 1 - cap(sum("gunHeat") + rank("gunnery"), EFFECT_LIMITS.gunHeat),
     craftTime: 1 / (1 + rank("industry")),
+    carryKg: cap(sum("carryKg"), EFFECT_LIMITS.carryKg),
   };
 }

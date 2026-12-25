@@ -452,6 +452,9 @@ import {
 } from "./progression-tables";
 import * as progression from "./progression";
 import { medkitUse, medkitWait } from "./medkit-use-tables";
+import * as abilityTables from "./ability-tables";
+import * as abilities from "./abilities";
+import { ventedUntil } from "./ability-state";
 import * as medkits from "./medkit-use";
 import * as combatDamage from "./combat-damage";
 import * as characterDeath from "./character-death";
@@ -1172,6 +1175,7 @@ const db = schema(
     shipJumpDriveReceipt,
     medkitUse,
     medkitWait,
+    ...abilityTables,
     stationShopStock,
     stationShopState,
     stationEconomy,
@@ -2167,6 +2171,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     substances.stepSubstances(ctx);
     // After this tick's damage: a dead character never finishes a medkit.
     medkits.stepMedkits(ctx);
+    abilities.stepAbilities(ctx);
     shipSystems.stepShipSystems(ctx);
     characterDeath.stepRespawns(ctx);
     lifecycle.pruneLifecycleEvents(ctx);
@@ -2262,6 +2267,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     };
     const hasTransit = ctx.db.shipTransit.count() > 0n;
     const hasRunningDark = ctx.db.shipRunningDark.count() > 0n;
+    const hasVents = ctx.db.engineVent.count() > 0n;
     const hasBerths = ctx.db.defensePlatformBerth.count() > 0n;
     const hasClamps = ctx.db.stationBerthClaim.count() > 0n;
     let inLightShips: Set<string> | undefined;
@@ -2366,6 +2372,14 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
             const power = powerOf(shipId);
             return !!power?.corePowered && !power.brownout;
           },
+          vented: (shipId) =>
+            hasVents &&
+            !!ventedUntil(
+              ctx.db,
+              shipId,
+              ctx.timestamp.microsSinceUnixEpoch,
+            ),
+          redline: (row, mains) => abilities.redline(ctx, row, mains),
         },
         runningDark: (shipId) =>
           hasRunningDark && runningDark.isRunningDark(ctx.db, shipId),
@@ -2733,6 +2747,21 @@ export const resetTalents = db.reducer(
   { expectedRevision: t.u64(), operationId: t.string() },
   auth.gameAction(progression.resetTalents),
 );
+/** Additive (#471): press an ability button. The server knows what it does. */
+export const useAbility = db.reducer(
+  { ability: t.string(), aim: t.f64() },
+  auth.gameAction(alive(abilities.useAbility), true),
+);
+/** Additive (#471): choose which ability lies on which key. */
+export const readyAbility = db.reducer(
+  { ability: t.string(), slot: t.u8() },
+  auth.gameAction(abilities.readyAbility),
+);
+/** Additive (#471): take the map somebody beside you offers. */
+export const acceptMapOffer = db.reducer(
+  { characterId: t.string() },
+  auth.gameAction(alive(abilities.acceptMap), true),
+);
 export const transferLiquid = db.reducer(
   {
     sourceContainerId: t.string(),
@@ -2982,6 +3011,30 @@ export const ownTalents = db.view(
   t.array(progression.talentProjection),
   auth.gameView(progression.ownTalentsView),
 );
+/** Additive (#471): the player's own abilities, their keys and their waits. */
+export const ownAbilities = db.view(
+  { name: "own_abilities", public: true },
+  t.array(abilities.abilityProjection),
+  auth.gameView(abilities.ownAbilitiesView),
+);
+/** Additive (#471): abilities that work now on the bodies the viewer sees. */
+export const visibleAbilityCues = db.view(
+  { name: "visible_ability_cues", public: true },
+  t.array(abilities.abilityCueProjection),
+  auth.gameView((ctx) =>
+    abilities.visibleCuesView(
+      ctx,
+      ctx.db.abilityCue.count() === 0n
+        ? []
+        : [
+            ...(passengerViews.visibleInteriorBodies(ctx)?.bodies ?? []).map(
+              ({ body }) => body.id,
+            ),
+            ...eva.visibleEvaBodies(ctx).map((body) => body.characterId),
+          ],
+    ),
+  ),
+);
 /** Additive (#470): the player's own medkit use, wait and latest result. */
 export const ownMedkitUse = db.view(
   { name: "own_medkit_use", public: true },
@@ -3215,6 +3268,11 @@ export const applyShipDraftOperation = db.reducer(
 export const operatorSupplyRepairBay = db.reducer(
   { deviceId: t.string(), operationId: t.string() },
   repairBay.supplyRepairBay,
+);
+/** Additive (#471): how a repair bay works: "", "rush" or "thrift". */
+export const setRepairBayPace = db.reducer(
+  { deviceId: t.string(), pace: t.string(), expectedRevision: t.u64() },
+  auth.gameAction(alive(repairBay.setRepairBayPace), true),
 );
 export const setRepairBay = db.reducer(
   { deviceId: t.string(), enabled: t.bool(), expectedRevision: t.u64() },

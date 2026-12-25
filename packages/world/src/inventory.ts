@@ -1,3 +1,4 @@
+import { carryLimitOf } from "./ability-state";
 import {
   legacyInventorySnapshot,
   synchronizeLegacyInventory,
@@ -35,7 +36,7 @@ import {
 import type world from "./index";
 import {
   LEGACY_CREW_WARDROBE_DEFINITIONS,
-  CHARACTER_CARRY_LIMIT_KG,
+  a.carryLimitKg,
   LIQUID_DENSITY_KG_PER_LITRE,
 } from "../../content/src/inventory";
 import {
@@ -119,6 +120,8 @@ export function access(ctx: ReadContext, nowMicros = 0n) {
   );
   return {
     actor,
+    /** What this character can carry (#471). */
+    carryLimitKg: carryLimitOf(ctx.db, actor.id),
     data,
     pockets,
     canItem,
@@ -179,9 +182,9 @@ export function inventoryStateView(ctx: ReadContext) {
         a.defs.grid,
         LIQUID_DENSITY_KG_PER_LITRE,
         a.pockets.id,
-        CHARACTER_CARRY_LIMIT_KG,
+        a.carryLimitKg,
       ),
-      carryLimitKg: CHARACTER_CARRY_LIMIT_KG,
+      carryLimitKg: a.carryLimitKg,
     },
   ];
 }
@@ -379,7 +382,7 @@ function claimKitInternal(ctx: Context) {
     defs.grid,
     LIQUID_DENSITY_KG_PER_LITRE,
     pockets.id,
-    CHARACTER_CARRY_LIMIT_KG,
+    carryLimitOf(ctx.db, characterId),
   );
   ctx.db.inventoryState.insert({ characterId, revision: 1n, kitGranted: true });
   for (let slot = 0; slot < 5; slot++)
@@ -460,7 +463,7 @@ export function commitItems(
     a.defs.grid,
     LIQUID_DENSITY_KG_PER_LITRE,
     a.pockets!.id,
-    CHARACTER_CARRY_LIMIT_KG,
+    a.carryLimitKg,
   );
   for (const item of items) {
     const old = a.data.items.find((i) => i.id === item.id)!;
@@ -522,7 +525,7 @@ export function equip(
         a.defs.grid,
         LIQUID_DENSITY_KG_PER_LITRE,
         a.pockets!.id,
-        CHARACTER_CARRY_LIMIT_KG,
+        a.carryLimitKg,
         item.id,
         destination,
       );
@@ -609,7 +612,7 @@ export function equip(
           a.defs.grid,
           LIQUID_DENSITY_KG_PER_LITRE,
           a.pockets!.id,
-          CHARACTER_CARRY_LIMIT_KG,
+          a.carryLimitKg,
           previous.id,
           containerId,
         ),
@@ -718,7 +721,7 @@ export function unequipItem(
           a.defs.grid,
           LIQUID_DENSITY_KG_PER_LITRE,
           a.pockets!.id,
-          CHARACTER_CARRY_LIMIT_KG,
+          a.carryLimitKg,
           item.id,
           containerId,
         );
@@ -951,7 +954,7 @@ function seedCharacterUniformsInternal(
       defs.grid,
       LIQUID_DENSITY_KG_PER_LITRE,
       pockets.id,
-      CHARACTER_CARRY_LIMIT_KG,
+      carryLimitOf(ctx.db, characterId),
     );
   } catch {
     return false;

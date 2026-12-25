@@ -13,6 +13,7 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { carryLimitOf } from "./ability-state";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import {
@@ -39,7 +40,6 @@ import { conditionOf } from "@sidereal/sim/combat-damage";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
 import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import {
-  CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
 } from "@sidereal/content/inventory";
 import { canReadGame } from "./auth";
@@ -1025,7 +1025,7 @@ function roomFor(
 
   if (carried) {
     const carriedBefore = carriedMassKg(ctx, defs, ownerId);
-    if (carriedBefore + itemMassKg > CHARACTER_CARRY_LIMIT_KG + 1e-8)
+    if (carriedBefore + itemMassKg > carryLimitOf(ctx.db, ownerId) + 1e-8)
       return { refusal: "Character carry weight limit exceeded" };
   }
 

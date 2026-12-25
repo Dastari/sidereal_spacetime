@@ -11,6 +11,7 @@ import {
   EXPLORATION_OVERVIEW_CELL_M,
   EXPLORATION_CELL_M,
   addExploredCells,
+  decodeExplorationChunk,
   explorationPatches,
   overviewPatches,
   type ExplorationPatch,
@@ -270,6 +271,36 @@ export function setExplorationFocus(
   };
   if (current) focus.characterId.update(next);
   else focus.insert(next);
+}
+
+/** Everything `from` has mapped in this system is on the map of `to` as well. Returns how many
+ * areas were new. The receiver earns nothing. */
+export function copyExploration(
+  ctx: Context,
+  from: string,
+  to: string,
+  systemId: string,
+) {
+  let added = 0;
+  for (const row of [...ctx.db.explorationChunk.by_character.filter(from)]) {
+    if (row.systemId !== systemId) continue;
+    const bits = decodeExplorationChunk(row),
+      indices: number[] = [];
+    for (let i = 0; i < bits.length * 8; i++)
+      if (bits[i >> 3]! & (1 << (i & 7))) indices.push(i);
+    const { level, chunkX, chunkY } = row;
+    const before =
+      ctx.db.explorationChunk.key.find(
+        signature(to, systemId, level, chunkX, chunkY),
+      )?.exploredCount ?? 0;
+    apply(ctx, to, systemId, level, [{ chunkX, chunkY, indices }]);
+    if (level === 0)
+      added +=
+        ctx.db.explorationChunk.key.find(
+          signature(to, systemId, level, chunkX, chunkY),
+        )!.exploredCount - before;
+  }
+  return added;
 }
 
 export function ownExplorationChunks(ctx: Reader) {

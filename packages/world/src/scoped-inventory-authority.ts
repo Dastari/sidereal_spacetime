@@ -1,3 +1,4 @@
+import { carryLimitOf } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
 import {
   markShipFlightDirty,
@@ -72,7 +73,6 @@ import {
 import { requireItemLevel, settleWornHealth } from "./item-gear";
 import { bindPickedUp, bindWorn, requireBoundMove } from "./item-binding";
 import {
-  CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
 } from "@sidereal/content/inventory";
 import { constructionCollision } from "./construction-doors";
@@ -639,7 +639,7 @@ export function readCargoBase(
             characterId: id,
             revision: state.revision,
             pocketsId: pockets.id,
-            carryLimitKg: CHARACTER_CARRY_LIMIT_KG,
+            carryLimitKg: carryLimitOf(ctx.db, id),
           }
         : undefined;
     },

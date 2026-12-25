@@ -1,6 +1,7 @@
 import {
   isMainDrive,
   overdrive,
+  scaleThrust,
   shouldBrakeCruise,
   stepEngineHeat,
   type OverdriveMode,
@@ -24,6 +25,10 @@ export interface AfterburnerHooks {
   write(row: AfterburnerRow): void;
   /** Current solved power without a brownout. */
   supplied(shipId: string): boolean;
+  /** The main engines stay out: their heat was dumped just now (#471). */
+  vented?(shipId: string): boolean;
+  /** Whether this pilot may burn past the heat limit with these engines. */
+  redline?(row: AfterburnerRow, mains: ReadonlySet<string>): boolean;
 }
 export type Overdriven = { mode: OverdriveMode; mains: ReadonlySet<string> };
 
@@ -38,6 +43,11 @@ export function applyOverdrive(
   hooks: AfterburnerHooks,
 ): { control: SystemFlightControl; overdriven: Overdriven } {
   const row = hooks.read(control.bodyId);
+  if (hooks.vented?.(control.bodyId))
+    return {
+      control: scaleThrust(control, isMainDrive, "forward", 0, control.mass.massKg),
+      overdriven: { mode: "", mains: new Set() },
+    };
   // A main drive without power or switched off neither burns nor heats up.
   const mains = new Set(
     control.actuators
@@ -90,7 +100,17 @@ export function recordEngineHeat(
     for (const a of byShip.get(shipId) ?? [])
       if (mains.has(a.id)) load = Math.max(load, a.throttle);
     if (!old && !load && !mode) continue;
-    const next = stepEngineHeat(old ?? { heat: 0, locked: false }, load, mode);
+    const redline =
+      mode === "burn" &&
+      !!old &&
+      old.heat > 0.95 &&
+      !!hooks.redline?.(old, mains);
+    const next = stepEngineHeat(
+      old ?? { heat: 0, locked: false },
+      load,
+      mode,
+      redline,
+    );
     // A browned-out bus drops the request. The pilot has to light it again.
     const requested = !!old?.requested && hooks.supplied(shipId);
     if (

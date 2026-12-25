@@ -8,9 +8,9 @@ import {
   type InferSchema,
   type ReducerCtx,
 } from "spacetimedb/server";
+import { carryLimitOf } from "./ability-state";
 import type world from "./index";
 import {
-  CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
 } from "@sidereal/content/inventory";
 import { LAB_WEAPONS } from "@sidereal/content/weapons";
@@ -251,7 +251,7 @@ export function planPins(
           after.grid,
           LIQUID_DENSITY_KG_PER_LITRE,
           pockets?.id ?? "",
-          pockets ? CHARACTER_CARRY_LIMIT_KG : Number.POSITIVE_INFINITY,
+          pockets ? carryLimitOf(ctx.db, key.slice("character:".length)) : Number.POSITIVE_INFINITY,
         );
       }
     } catch (e) {

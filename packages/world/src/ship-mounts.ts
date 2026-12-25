@@ -19,6 +19,7 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { carryLimitOf } from "./ability-state";
 import type world from "./index";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
 import { canReadGame } from "./auth";
@@ -29,7 +30,6 @@ import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { recordLifecycleEvent } from "./lifecycle";
 import { itemDefinitions } from "./item-definitions";
 import {
-  CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
 } from "@sidereal/content/inventory";
 import { validateMount } from "@sidereal/content/ship-prefab";
@@ -416,7 +416,7 @@ function findGridPlacement(
           c.amountLitres * (LIQUID_DENSITY_KG_PER_LITRE[c.liquidType] ?? 0);
       }
     }
-    if (carriedMass > CHARACTER_CARRY_LIMIT_KG + 1e-8)
+    if (carriedMass > carryLimitOf(ctx.db, actorId) + 1e-8)
       fail("Character carry mass limit exceeded");
   }
 

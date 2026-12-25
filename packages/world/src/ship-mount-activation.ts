@@ -95,7 +95,7 @@ import { shipPrefabBinding, type ShipPrefabBinding } from "./ship-logic";
 import { isShipLockedInTransit } from "./transit-gate";
 import { ownGameShipAccess } from "./game-ship-access-authority";
 import { shipsActivelyDocked } from "./eva-docking";
-import { effectsOf } from "./progression";
+import { effectsOf } from "./ability-state";
 import { rememberedSight, saveSight } from "./scanner-sight";
 import { drivesOf } from "./ship-running";
 import {

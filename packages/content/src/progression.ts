@@ -95,6 +95,8 @@ export const EFFECT_LIMITS = Object.freeze({
   suitEndurance: 1,
   propellant: 0.35,
   gunHeat: 0.35,
+  /** 48 kg with the 32 kg everybody can carry. */
+  carryKg: 16,
 });
 
 export interface TalentEffect {
@@ -108,6 +110,8 @@ export interface TalentEffect {
   readonly propellant?: number;
   /** Share of heat removed from ship guns you fire. */
   readonly gunHeat?: number;
+  /** Extra kilograms you can carry. */
+  readonly carryKg?: number;
 }
 export interface TalentNode {
   readonly id: string;
@@ -117,10 +121,17 @@ export interface TalentNode {
   readonly text: string;
   readonly why: string;
   readonly needs: readonly string[];
-  /** Absent: the node is planned but does nothing yet, and cannot be bought. */
   readonly effect?: TalentEffect;
+  /** The server has its own rule for this node. */
+  readonly live?: true;
+  /** This node masters another one, and is shown inside it. */
+  readonly masters?: string;
 }
-/** The first nodes of the approved tree. Only nodes with an effect can be bought. */
+/** A node can be bought once it does something in the game. */
+export const talentLive = (node: Pick<TalentNode, "effect" | "live">) =>
+  !!node.effect || !!node.live;
+/** The first nodes of the approved tree: each start node, then the path skills behind it. A path
+ * skill costs 1 point to learn and 2 more to master. */
 export const TALENTS: readonly TalentNode[] = Object.freeze([
   {
     id: "brace",
@@ -130,6 +141,28 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     text: "For 2 seconds your armour counts as 60%, but you cannot move.",
     why: "Helps light gear most.",
     needs: [],
+    live: true,
+  },
+  {
+    id: "half-load",
+    branch: "combat",
+    name: "Half Load",
+    cost: 1,
+    text: "Press reload again to stop early and keep the rounds already in.",
+    why: "Reloading becomes a gamble you control.",
+    needs: ["brace"],
+    live: true,
+  },
+  {
+    id: "half-load+",
+    branch: "combat",
+    name: "Half Load, mastered",
+    cost: 2,
+    text: "Put the weapon away while it reloads, and it finishes on your back.",
+    why: "",
+    needs: ["half-load"],
+    masters: "half-load",
+    live: true,
   },
   {
     id: "patch-up",
@@ -142,6 +175,27 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     effect: { medkitHealth: 0.3 },
   },
   {
+    id: "slow-dose",
+    branch: "medicine",
+    name: "Slow Dose",
+    cost: 1,
+    text: "Take a medkit slowly: 80% more health over 10 seconds, but a hit stops it.",
+    why: "More healing if you find cover first.",
+    needs: ["patch-up"],
+    live: true,
+  },
+  {
+    id: "slow-dose+",
+    branch: "medicine",
+    name: "Slow Dose, mastered",
+    cost: 2,
+    text: "Set one in advance at full health. It starts by itself when you drop below half.",
+    why: "",
+    needs: ["slow-dose"],
+    masters: "slow-dose",
+    live: true,
+  },
+  {
     id: "deep-breath",
     branch: "exploration",
     name: "Deep Breath",
@@ -150,6 +204,26 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     why: "Longer trips, and time to fix a mistake.",
     needs: [],
     effect: { oxygen: 0.25, breathMs: 5_000 },
+  },
+  {
+    id: "map-swap",
+    branch: "exploration",
+    name: "Map Swap",
+    cost: 1,
+    text: "Offer everything you have mapped in this system to people within 4 m.",
+    why: "Your travels become something you can give or trade.",
+    needs: ["deep-breath"],
+    live: true,
+  },
+  {
+    id: "map-swap+",
+    branch: "exploration",
+    name: "Map Swap, mastered",
+    cost: 2,
+    text: "Offer it at any distance inside the same system.",
+    why: "",
+    needs: ["map-swap"],
+    masters: "map-swap",
   },
   {
     id: "light-touch",
@@ -162,6 +236,27 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     effect: { propellant: 0.25 },
   },
   {
+    id: "redline",
+    branch: "piloting",
+    name: "Redline",
+    cost: 1,
+    text: "Keep the afterburner lit past its heat limit. Each extra second wears the engines by 2%.",
+    why: "Catch them or keep your engines. You choose.",
+    needs: ["light-touch"],
+    live: true,
+  },
+  {
+    id: "redline+",
+    branch: "piloting",
+    name: "Redline, mastered",
+    cost: 2,
+    text: "Dump all engine heat at once. The main engines then stay out for 3 seconds.",
+    why: "",
+    needs: ["redline"],
+    masters: "redline",
+    live: true,
+  },
+  {
     id: "cool-hands",
     branch: "gunnery",
     name: "Cool Hands",
@@ -172,6 +267,27 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     effect: { gunHeat: 0.15 },
   },
   {
+    id: "shift-shields",
+    branch: "gunnery",
+    name: "Shift Shields",
+    cost: 1,
+    text: "Move half the charge of the opposite side of the shield to the side you aim at.",
+    why: "You block by guessing where the next hit lands.",
+    needs: ["cool-hands"],
+    live: true,
+  },
+  {
+    id: "shift-shields+",
+    branch: "gunnery",
+    name: "Shift Shields, mastered",
+    cost: 2,
+    text: "The generator then charges that side first for 12 seconds.",
+    why: "",
+    needs: ["shift-shields"],
+    masters: "shift-shields",
+    live: true,
+  },
+  {
     id: "fault-finder",
     branch: "engineering",
     name: "Fault Finder",
@@ -179,6 +295,28 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     text: "Damaged parts of the ship you are in glow for you through walls.",
     why: "You know where to run.",
     needs: [],
+    live: true,
+  },
+  {
+    id: "jury-rig",
+    branch: "engineering",
+    name: "Jury Rig",
+    cost: 1,
+    text: "A damaged part beside you works fully for 60 seconds. Then it runs at a quarter until it is repaired.",
+    why: "Save the ship now and pay later.",
+    needs: ["fault-finder"],
+    live: true,
+  },
+  {
+    id: "jury-rig+",
+    branch: "engineering",
+    name: "Jury Rig, mastered",
+    cost: 2,
+    text: "It also works on a destroyed part: half strength for 30 seconds.",
+    why: "",
+    needs: ["jury-rig"],
+    masters: "jury-rig",
+    live: true,
   },
   {
     id: "strong-back",
@@ -188,5 +326,104 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     text: "You can carry 4 kg more.",
     why: "One more rifle, or five more medkits.",
     needs: [],
+    effect: { carryKg: 4 },
+  },
+  {
+    id: "rush-job",
+    branch: "industry",
+    name: "Rush Job",
+    cost: 1,
+    text: "Set a repair bay to finish batches in half the time, for one more of each material.",
+    why: "Speed or thrift, batch by batch.",
+    needs: ["strong-back"],
+    live: true,
+  },
+  {
+    id: "rush-job+",
+    branch: "industry",
+    name: "Rush Job, mastered",
+    cost: 2,
+    text: "Or set it to work slowly: twice the time for one more product.",
+    why: "",
+    needs: ["rush-job"],
+    masters: "rush-job",
+    live: true,
   },
 ]);
+
+export type AbilitySeat = "foot" | "helm";
+export interface AbilityDefinition {
+  /** The node that brings the button. */
+  readonly id: string;
+  readonly name: string;
+  readonly seat: AbilitySeat;
+  /** How long it lasts, and how long until it can be used again. The wait starts with the use. */
+  readonly lastsMs: number;
+  readonly waitMs: number;
+}
+/** Skills with a button. The others always work, or are chosen at a machine. */
+export const ABILITIES: readonly AbilityDefinition[] = Object.freeze([
+  { id: "brace", name: "Brace", seat: "foot", lastsMs: 2_000, waitMs: 22_000 },
+  {
+    id: "slow-dose",
+    name: "Slow Dose",
+    seat: "foot",
+    lastsMs: 10_000,
+    waitMs: 20_000,
+  },
+  {
+    id: "jury-rig",
+    name: "Jury Rig",
+    seat: "foot",
+    lastsMs: 60_000,
+    waitMs: 60_000,
+  },
+  {
+    id: "map-swap",
+    name: "Map Swap",
+    seat: "foot",
+    lastsMs: 20_000,
+    waitMs: 20_000,
+  },
+  {
+    id: "shift-shields",
+    name: "Shift Shields",
+    seat: "helm",
+    lastsMs: 0,
+    waitMs: 12_000,
+  },
+  {
+    id: "redline+",
+    name: "Dump heat",
+    seat: "helm",
+    lastsMs: 3_000,
+    waitMs: 20_000,
+  },
+]);
+/** Ready abilities at a time: the last three places of the action bar, and two keys at the helm. */
+export const ABILITY_SLOTS: Readonly<Record<AbilitySeat, number>> =
+  Object.freeze({ foot: 3, helm: 2 });
+/** The ready set cannot change this soon after a shot or a hit. */
+export const ABILITY_SWAP_AFTER_FIGHT_MS = 10_000;
+
+export const ABILITY_RULES = Object.freeze({
+  /** A slow medkit heals this many times what it heals at once. */
+  slowDose: 1.8,
+  /** A dose set in advance starts below this share of full health. */
+  doseBelow: 0.5,
+  /** Reach of Map Swap, and of Jury Rig, in metres. */
+  mapReachM: 4,
+  rigReachM: 2,
+  /** Performance of a rigged part, of a rigged destroyed part, and of any part whose rig ran out. */
+  rigged: 1,
+  riggedDestroyed: 0.5,
+  rigDestroyedMs: 30_000,
+  rigSpent: 0.25,
+  /** Engine health lost each second past the heat limit, and where Redline stops. */
+  redlineWear: 0.02,
+  redlineStops: 0.25,
+  /** Share of the opposite shield side that Shift Shields moves. */
+  shift: 0.5,
+  rush: Object.freeze({ time: 0.5, extraInput: 1 }),
+  thrift: Object.freeze({ time: 2, extraOutput: 1 }),
+});

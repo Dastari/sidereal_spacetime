@@ -1,10 +1,10 @@
+import { carryLimitOf } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
 import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import type { inventoryContainer, inventoryItem } from "./inventory-tables";
 import { itemDefinitions, commitPin } from "./item-definitions";
 import {
-  CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
 } from "@sidereal/content/inventory";
 import { STARTER_CLOTHES } from "@sidereal/content/definition-references";
@@ -162,7 +162,7 @@ export function issuePersonalKit(ctx: Context, characterId: string) {
     defs.grid,
     LIQUID_DENSITY_KG_PER_LITRE,
     pockets,
-    CHARACTER_CARRY_LIMIT_KG,
+    carryLimitOf(ctx.db, characterId),
   );
   for (const c of containers) ctx.db.inventoryContainer.insert(c);
   for (const i of items) {
@@ -304,7 +304,7 @@ export function ensureStarterAmmo(ctx: Context, characterId: string): boolean {
         defs.grid,
         LIQUID_DENSITY_KG_PER_LITRE,
         pockets.id,
-        CHARACTER_CARRY_LIMIT_KG,
+        carryLimitOf(ctx.db, characterId),
         id,
         containerId,
       );
@@ -322,7 +322,7 @@ export function ensureStarterAmmo(ctx: Context, characterId: string): boolean {
       defs.grid,
       LIQUID_DENSITY_KG_PER_LITRE,
       pockets.id,
-      CHARACTER_CARRY_LIMIT_KG,
+      carryLimitOf(ctx.db, characterId),
     );
   } catch {
     return false;
@@ -426,7 +426,7 @@ export function giveStarterClothing(ctx: Context, characterId: string) {
           defs.grid,
           LIQUID_DENSITY_KG_PER_LITRE,
           pockets.id,
-          CHARACTER_CARRY_LIMIT_KG,
+          carryLimitOf(ctx.db, characterId),
         );
         planLegacyInventoryMetadata(characterId, before, after);
       }

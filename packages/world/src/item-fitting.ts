@@ -6,7 +6,6 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import {
-  CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
 } from "@sidereal/content/inventory";
 import {
@@ -62,7 +61,7 @@ export function returnToBags(
         a.defs.grid,
         LIQUID_DENSITY_KG_PER_LITRE,
         a.pockets!.id,
-        CHARACTER_CARRY_LIMIT_KG,
+        a.carryLimitKg,
         id,
         containerId,
       ),

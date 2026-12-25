@@ -5,7 +5,9 @@ import {
   shieldSectorOf,
   shieldResponse,
 } from "@sidereal/sim/combat-damage";
+import { shieldSide } from "@sidereal/sim/abilities";
 import type world from "./index";
+import { focusedSector } from "./ability-state";
 import { ownGameShipAccess } from "./game-ship-access-authority";
 import { visibleShipIds } from "./shared-world-views";
 import { wakeShipPower } from "./ship-rest";
@@ -121,9 +123,15 @@ export function tickShipShields(
   const previous = flags?.preReadSectors ?? [...table.by_ship.filter(shipId)];
   if (!previous.length && !(capacityHp > 0)) return !activeEvents;
   const capacity = Math.max(0, capacityHp) / SHIELD_SECTORS;
-  const charging = previous.filter(
+  const ready = previous.filter(
     (s) => s.chargeHp < capacity && s.rechargeAtMicros <= now,
-  ).length;
+  );
+  // Shift Shields, mastered: the chosen side takes everything until it is full (#471).
+  const focus = ready.length ? focusedSector(ctx.db, shipId, now) : undefined;
+  const side = focus === undefined ? undefined : shieldSide(focus);
+  const first = side && ready.filter((s) => side.includes(s.sector));
+  const served = new Set((first?.length ? first : ready).map((s) => s.sector));
+  const charging = served.size;
   const available = charging ? Math.max(0, rechargePerS) / charging : 0;
   const delayMicros = BigInt(Math.round(Math.max(0, rechargeDelayS) * 1e6));
   powered = powered && capacity > 0;
@@ -131,7 +139,7 @@ export function tickShipShields(
   for (let sector = 0; sector < SHIELD_SECTORS; sector++) {
     const old = previous.find((s) => s.sector === sector);
     const rate =
-      powered && old && old.chargeHp < capacity && old.rechargeAtMicros <= now
+      powered && old && served.has(sector)
         ? available
         : 0;
     const start =

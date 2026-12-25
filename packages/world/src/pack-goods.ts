@@ -12,7 +12,6 @@ import {
 import type world from "./index";
 import type { inventoryItem } from "./inventory-tables";
 import {
-  CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
 } from "@sidereal/content/inventory";
 import type { Bill } from "@sidereal/content/industry-core";
@@ -130,7 +129,7 @@ function planned(ctx: Context, a: Access, change: Bill): Item[] | undefined {
           a.defs.grid,
           LIQUID_DENSITY_KG_PER_LITRE,
           a.pockets!.id,
-          CHARACTER_CARRY_LIMIT_KG,
+          a.carryLimitKg,
           itemId,
           containerId,
         );
@@ -147,7 +146,7 @@ function planned(ctx: Context, a: Access, change: Bill): Item[] | undefined {
       a.defs.grid,
       LIQUID_DENSITY_KG_PER_LITRE,
       a.pockets!.id,
-      CHARACTER_CARRY_LIMIT_KG,
+      a.carryLimitKg,
     );
   } catch {
     return undefined;

@@ -9,6 +9,7 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { carryLimitOf } from "./ability-state";
 import type world from "./index";
 import { isDroneItemId } from "@sidereal/content/drone-rules";
 import {
@@ -17,7 +18,6 @@ import {
   type RollSource,
 } from "@sidereal/content/item-rolls";
 import {
-  CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
 } from "@sidereal/content/inventory";
 import { firstInventoryPlacement } from "@sidereal/sim/inventory";
@@ -279,7 +279,7 @@ export function issueRolledItem(
           defs.grid,
           LIQUID_DENSITY_KG_PER_LITRE,
           pockets.id,
-          CHARACTER_CARRY_LIMIT_KG,
+          carryLimitOf(ctx.db, actor.id),
           id,
           c.id,
         ),

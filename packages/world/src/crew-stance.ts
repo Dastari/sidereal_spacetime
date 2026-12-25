@@ -17,6 +17,7 @@ import { BODY_HEIGHT_M, crouchedWalk } from "@sidereal/sim/body";
 import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
 import { findVault } from "@sidereal/sim/cover";
 import { vaultPlace, vaultSeconds, type Vault } from "@sidereal/sim/vault";
+import { bracedUntil } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
 import { visibleBodiesToDraw } from "./construction-passenger-views";
 import type { crewStance } from "./crew-stance-tables";
@@ -25,7 +26,7 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Row = Infer<typeof crewStance.rowType>;
 /** Part of the database: some callers and tests describe only the tables they use. */
-type StanceDb = Partial<Pick<Context["db"], "crewStance">>;
+type StanceDb = Partial<Pick<Context["db"], "crewStance" | "abilityCue">>;
 
 /** What a step asks instead of walking: the landing place, or nothing. */
 export type StepOver = (
@@ -64,8 +65,8 @@ export const isVaulting = (db: StanceDb, characterId: string, now: bigint) => {
 };
 
 /**
- * The walk that is left of `micros` up to `now`: none on the way over an obstacle, slower while
- * crouched.
+ * The walk that is left of `micros` up to `now`: none on the way over an obstacle or while braced,
+ * slower while crouched.
  */
 export function walkInStance<
   T extends { dx: number; dy: number; sprint: boolean },
@@ -76,6 +77,8 @@ export function walkInStance<
   micros: bigint,
   now: bigint,
 ): { command: T; micros: bigint } {
+  // A braced body stands still.
+  if (bracedUntil(db, characterId, now)) return { command, micros: 0n };
   const row = stanceOf(db, characterId);
   if (!row) return { command, micros };
   const since = now - landsAt(row);
@@ -167,6 +170,8 @@ export function vault(
   const now = ctx.timestamp.microsSinceUnixEpoch,
     old = stanceOf(ctx.db, actor.id);
   if (old && now < landsAt(old)) return;
+  if (bracedUntil(ctx.db, actor.id, now))
+    throw new SenderError("Not while you are braced");
   let made: Vault | undefined;
   step(actor.id, (frame, [x, y]) => {
     made = findVault(

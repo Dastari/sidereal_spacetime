@@ -99,7 +99,7 @@ import {
   isCharacterInVacuumInterior,
 } from "./compartment-pressure";
 import { recordLifecycleEvent } from "./lifecycle";
-import { effectsOf } from "./progression";
+import { effectsOf } from "./ability-state";
 import {
   activeDockedCollarPartner,
   pairedCollarDoorsOpen,

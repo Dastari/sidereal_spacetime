@@ -39,6 +39,7 @@ import {
   hitCharacter,
   mitigateCharacterDamage,
   settledVitals,
+  MAX_CHARACTER_ARMOR_MITIGATION,
   REGEN_PER_SECOND,
   conditionOf,
   type CharacterTarget,
@@ -48,7 +49,8 @@ import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { wakeShipPower } from "./ship-rest";
 import { releaseForDeath, vitalsOf } from "./character-death";
-import { effectsOf, payShipDestroyed } from "./progression";
+import { bracedUntil, effectsOf, stopDose } from "./ability-state";
+import { payShipDestroyed } from "./progression";
 import { wornFigures } from "./item-gear";
 import { figuresNow, noRecoveryUntil } from "./substances";
 import { recordLifecycleEvent, type LifecycleCause } from "./lifecycle";
@@ -208,7 +210,9 @@ export function damageCharacter(
   const bypassArmor = options?.bypassArmor ?? implicitEvaImpactBypass;
   const mitigation =
     !bypassArmor && damage > 0
-      ? equippedArmorMitigationFor(ctx, characterId)
+      ? bracedUntil(ctx.db, characterId, now)
+        ? MAX_CHARACTER_ARMOR_MITIGATION
+        : equippedArmorMitigationFor(ctx, characterId)
       : 0;
   const armorPenetration =
     !bypassArmor && options?.armorPenetration !== undefined
@@ -239,6 +243,7 @@ export function damageCharacter(
   };
   if (row) ctx.db.characterVitals.characterId.update(next);
   else ctx.db.characterVitals.insert(next);
+  if (result.applied > 0) stopDose(ctx.db, characterId);
   // One lifecycle event per applied hit: the killing hit is the death.
   if (result.applied > 0)
     recordLifecycleEvent(
@@ -583,6 +588,31 @@ export function damageComponent(
   };
 }
 
+/** Use that costs a part some of its full health. Armour does not help, and nobody attacked. */
+export function wearComponent(
+  ctx: Context,
+  shipId: string,
+  objectId: string,
+  share: number,
+) {
+  const instance = ctx.db.constructionInstance.id.find(shipId);
+  const binding = instance && prefabBindingOf(instance);
+  const mount = binding?.doc.mounts.find((m) => "mount:" + m.id === objectId);
+  const hp =
+    mount &&
+    prefabComponentDefinition(mount.component, binding!.catalog)?.integrity.hp;
+  if (hp)
+    damageComponent(
+      ctx,
+      shipId,
+      objectId,
+      hp * share,
+      false,
+      { causationId: "wear:" + shipId },
+      0,
+    );
+}
+
 /** Apply an accepted shot's damage to whatever the authoritative beam stopped at. */
 export function applyShotDamage(
   ctx: Context,
@@ -859,6 +889,37 @@ function pushFittingDamage(ctx: Context, shipId: string) {
       // A full queue retries next tick; the world step must never abort on it.
     }
   }
+}
+
+/** The fittings of one part get this availability, after a repair or while the part is rigged. */
+export function setMountAvailability(
+  ctx: Context,
+  shipId: string,
+  objectId: string,
+  availability: number,
+) {
+  const { db } = ctx;
+  const binding = db.constructionFlightBinding.shipId.find(shipId);
+  if (!binding) return;
+  const mount = "mount-" + objectId.slice("mount:".length);
+  for (const f of db.constructionFlightFitting.by_ship.filter(shipId)) {
+    if (
+      !f.installed ||
+      f.sourceDeviceId.split("#")[0] !== mount ||
+      (f.kind !== "actuator" && f.kind !== "computer")
+    )
+      continue;
+    db.constructionFlightFitting.id.update({
+      ...f,
+      availability,
+      revision: f.revision + 1n,
+    });
+  }
+  db.constructionFlightBinding.shipId.update({
+    ...binding,
+    revision: binding.revision + 1n,
+  });
+  markShipFlightDirty(ctx, shipId);
 }
 
 export const vitalsProjection = t.row("CharacterVitalsStatus", {

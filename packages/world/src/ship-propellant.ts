@@ -7,7 +7,7 @@ import type world from "./index";
 import type { PrefabShipSystemsCompile } from "@sidereal/sim/prefab-ship-systems";
 import { POWER_STEP_SECONDS, type PowerDevice } from "@sidereal/sim/ship-power";
 import { serviceStation } from "./ship-service-station";
-import { effectsOf } from "./progression";
+import { effectsOf } from "./ability-state";
 import { fuelIsShown, syncFuel } from "./shown-figures";
 import { SIDE, saveFuel, tanksOf, type Tank } from "./ship-running";
 import { lastBurn } from "./construction-flight-consumption";

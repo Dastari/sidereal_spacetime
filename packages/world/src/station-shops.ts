@@ -15,7 +15,6 @@ import {
 import type world from "./index";
 import type { inventoryContainer, inventoryItem } from "./inventory-tables";
 import {
-  CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
   type InventoryDefinition,
 } from "@sidereal/content/inventory";
@@ -260,7 +259,7 @@ export function deliver(
         a.defs.grid,
         LIQUID_DENSITY_KG_PER_LITRE,
         a.pockets!.id,
-        CHARACTER_CARRY_LIMIT_KG,
+        a.carryLimitKg,
         id,
         containerId,
       );
@@ -282,7 +281,7 @@ export function deliver(
       a.defs.grid,
       LIQUID_DENSITY_KG_PER_LITRE,
       a.pockets!.id,
-      CHARACTER_CARRY_LIMIT_KG,
+      a.carryLimitKg,
     );
   } catch {
     // Every new item has its place, so only a stack that grew can be too much.
@@ -368,7 +367,7 @@ function noRoomReason(
     items
       .filter((i) => i.equipmentSlot)
       .reduce((sum, i) => sum + mass.itemMass(i.id), 0);
-  return carried + d.massKg > CHARACTER_CARRY_LIMIT_KG
+  return carried + d.massKg > a.carryLimitKg
     ? "Too heavy to carry"
     : "No room in your bag";
 }

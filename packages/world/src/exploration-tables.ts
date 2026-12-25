@@ -13,7 +13,14 @@ const fields = () => ({
 export const explorationChunk = table(
   {
     name: "exploration_chunk",
-    indexes: [{ accessor: "by_page", algorithm: "btree", columns: ["page"] }],
+    indexes: [
+      { accessor: "by_page", algorithm: "btree", columns: ["page"] },
+      {
+        accessor: "by_character",
+        algorithm: "btree",
+        columns: ["characterId"],
+      },
+    ],
   },
   { ...fields(), page: t.string() },
 );

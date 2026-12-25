@@ -7,6 +7,8 @@ import {
   REPAIR_RECIPES,
 } from "@sidereal/content/industry-core";
 
+import { ABILITY_RULES } from "@sidereal/content/progression";
+
 export interface Workcell {
   facility: Facility;
   job?: {
@@ -43,10 +45,40 @@ export function queueRepairBatch(
   cell: Workcell,
   stock: Bill,
   id: keyof typeof REPAIR_RECIPES,
+  pace: RepairPace = "",
 ) {
   if (cell.facility !== "fabricator_sm" || cell.job)
     throw Error("Repair fabricator unavailable");
-  beginBatch(cell, stock, id, REPAIR_RECIPES[id]);
+  beginBatch(cell, stock, id, repairRecipe(id, pace));
+}
+
+/** How a repair bay works a batch: as usual, faster for more material, or slower for more goods. */
+export type RepairPace = "" | "rush" | "thrift";
+export const isRepairPace = (value: string): value is RepairPace =>
+  value === "" || value === "rush" || value === "thrift";
+export function repairRecipe(
+  id: keyof typeof REPAIR_RECIPES,
+  pace: RepairPace,
+): Pick<NonNullable<Product["recipe"]>, "inputs" | "seconds" | "output"> {
+  const { inputs, seconds, output } = REPAIR_RECIPES[id];
+  if (pace === "rush")
+    return {
+      inputs: Object.fromEntries(
+        Object.entries(inputs).map(([key, n]) => [
+          key,
+          n + ABILITY_RULES.rush.extraInput,
+        ]),
+      ),
+      seconds: seconds * ABILITY_RULES.rush.time,
+      output,
+    };
+  if (pace === "thrift")
+    return {
+      inputs,
+      seconds: seconds * ABILITY_RULES.thrift.time,
+      output: output + ABILITY_RULES.thrift.extraOutput,
+    };
+  return { inputs, seconds, output };
 }
 
 function beginBatch(

@@ -12,6 +12,8 @@ export const medkitUse = table(
     seat: t.string(),
     hand: t.string(),
     kit: t.string(),
+    /** Slow Dose (#471): heals over time instead of at once. */
+    slow: t.bool().default(false),
   },
 );
 /** Private (#470): the wait before a character's next medkit, and how the latest use ended. Kept

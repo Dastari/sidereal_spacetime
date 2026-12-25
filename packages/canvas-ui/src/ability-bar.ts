@@ -1,0 +1,121 @@
+/**
+ * The buttons of the skills a player has learned (#471). On foot they take the last three places of
+ * the action bar, at the helm they stand above the instruments. The server decides what a press
+ * does; the wait shown here only follows the accepted time.
+ */
+import type { AbilitySeat } from "@sidereal/content/progression";
+import { abilityOf } from "@sidereal/sim/abilities";
+import { drawIcon } from "./kit/display/icon";
+import type { KitIcon } from "./kit/display";
+import { drawInputHint } from "./kit/display/input-hint";
+import { drawText } from "./kit/display/text";
+import type { Rect } from "./layout";
+import type { AbilityState } from "./skills-window";
+import { drawSlot } from "./slot-grid";
+import { palette, type CanvasUI } from "./toolkit";
+
+export const ABILITY_KEYS: Readonly<Record<AbilitySeat, readonly string[]>> =
+  Object.freeze({ foot: ["6", "7", "8"], helm: ["C", "B"] });
+export const ABILITY_ICONS: Readonly<Record<string, KitIcon>> = Object.freeze({
+  brace: "shield",
+  "slow-dose": "medkit",
+  "jury-rig": "wrench",
+  "map-swap": "map",
+  "shift-shields": "shield",
+  "redline+": "flame",
+});
+
+/** The ability on this key, if a learned one lies there. */
+export const abilityOnKey = (
+  abilities: readonly AbilityState[] | undefined,
+  seat: AbilitySeat,
+  slot: number,
+) =>
+  abilities?.find((a) => a.slot === slot && abilityOf(a.id)?.seat === seat);
+
+/** Whole seconds until it can be used again. */
+export const abilityWait = (state: AbilityState, now = performance.now()) =>
+  Math.max(0, Math.ceil((state.readyAt - now) / 1000));
+
+/** One button in the look of the action bar: picture, key, wait. */
+export function drawAbilitySlot(
+  ui: CanvasUI,
+  box: Rect,
+  seat: AbilitySeat,
+  slot: number,
+  state: AbilityState,
+  use: ((id: string) => void) | undefined,
+  narrow = false,
+) {
+  const ability = abilityOf(state.id)!,
+    key = ABILITY_KEYS[seat][slot]!,
+    id = `ability-${seat}-${slot}`,
+    wait = abilityWait(state),
+    disabled = !use;
+  drawSlot(ui, box, {
+    disabled,
+    selected: !!state.armed,
+    hovered: ui.hover === id,
+    focused: ui.focus === id,
+    empty: false,
+  });
+  const side = Math.min(box.w - 8, box.h - (narrow ? 24 : 14), 30);
+  drawIcon(
+    ui,
+    {
+      x: box.x + (box.w - side) / 2,
+      y: box.y + (box.h - side) / 2 + (narrow ? 8 : 4),
+      w: side,
+      h: side,
+    },
+    ABILITY_ICONS[state.id] ?? "star",
+    { color: wait ? palette.muted : palette.blue },
+  );
+  drawInputHint(ui, box.x + 4, box.y + 3, key, { size: 16, disabled });
+  if (wait) {
+    drawText(ui, String(wait), box.x + box.w / 2, box.y + box.h / 2 - 6, {
+      size: 20,
+      align: "center",
+      color: palette.text,
+      width: box.w,
+    });
+    ui.wake(250);
+  }
+  ui.hits.push({
+    id,
+    label: `${key}: ${ability.name}${wait ? `; again in ${wait} s` : state.armed ? "; set in advance" : ""}`,
+    rect: box,
+    disabled,
+    action: () => use?.(state.id),
+  });
+}
+
+const HELM = { size: 48, gap: 6 } as const;
+/** The helm abilities in a row that ends at `right`, above `bottom`. Returns their box. */
+export function drawHelmAbilities(
+  ui: CanvasUI,
+  right: number,
+  bottom: number,
+  abilities: readonly AbilityState[] | undefined,
+  use: ((id: string) => void) | undefined,
+): Rect | undefined {
+  const shown = ABILITY_KEYS.helm.flatMap((_, slot) => {
+    const state = abilityOnKey(abilities, "helm", slot);
+    return state ? [{ slot, state }] : [];
+  });
+  if (!shown.length) return undefined;
+  const { size, gap } = HELM,
+    w = shown.length * size + (shown.length - 1) * gap,
+    r = { x: right - w, y: bottom - size, w, h: size };
+  shown.forEach(({ slot, state }, i) =>
+    drawAbilitySlot(
+      ui,
+      { x: r.x + i * (size + gap), y: r.y, w: size, h: size },
+      "helm",
+      slot,
+      state,
+      use,
+    ),
+  );
+  return r;
+}

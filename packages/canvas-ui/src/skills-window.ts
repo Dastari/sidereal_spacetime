@@ -8,9 +8,12 @@ import {
   SKILLS,
   SKILL_RANKS,
   TALENTS,
+  talentLive,
   type SkillDefinition,
   type SkillId,
+  type TalentNode,
 } from "@sidereal/content/progression";
+import { abilityOf } from "@sidereal/sim/abilities";
 import {
   levelProgress,
   pointsAt,
@@ -30,6 +33,7 @@ import {
   drawText,
   type KitIcon,
 } from "./kit/display";
+import { ABILITY_KEYS } from "./ability-bar";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 import { createWindowManager } from "./window-manager";
@@ -43,10 +47,22 @@ export interface ProgressState {
   owned: readonly string[];
   /** Double experience left today. */
   dayBonusLeft: number;
+  /** Skills with a button: the key each one lies on (-1: none) and when it can be used again, in
+   * page time. */
+  abilities?: readonly AbilityState[];
   /** The latest paid deed. `sequence` grows by one each time. */
   gain?: { sequence: number; deed: string; skill: string; amount: number };
 }
+export interface AbilityState {
+  id: string;
+  slot: number;
+  readyAt: number;
+  /** A medkit is set in advance. */
+  armed?: boolean;
+}
 export interface ProgressActions {
+  /** Put an ability on one of its keys. */
+  readyAbility?: (ability: string, slot: number) => void;
   learnTalent?: (node: string) => void;
   resetTalents?: () => void;
 }
@@ -63,7 +79,7 @@ const ICONS: Record<SkillId, KitIcon> = {
 };
 /** Skills a player can use today come first. */
 const ready = (skill: SkillDefinition) =>
-  !!skill.trainedBy || TALENTS.some((n) => n.branch === skill.id && n.effect);
+  !!skill.trainedBy || TALENTS.some((n) => n.branch === skill.id && talentLive(n));
 const ORDER = [
   ...SKILLS.filter(ready),
   ...SKILLS.filter((skill) => !ready(skill)),
@@ -163,52 +179,100 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
       say(`Each rank: ${skill.perRank}.`, 14, palette.muted);
       y += 6;
     }
-    for (const node of TALENTS.filter((n) => n.branch === skill.id)) {
-      const have = state.owned.includes(node.id);
+    /** The words of a node, and the button that buys it. */
+    const offer = (node: TalentNode, title: string, badge: string) => {
+      const have = state.owned.includes(node.id),
+        live = talentLive(node);
       const refusal = have
         ? undefined
         : talentRefusal(node.id, new Set(state.owned), level);
-      if (paint) drawSeparator(ui, { x, y, w, h: 1 });
-      y += 12;
-      const side = node.effect ? 118 : 0;
-      const top = y;
+      const side = live ? 118 : 0,
+        top = y,
+        width = w - (side && side + 14);
       if (paint) {
-        drawText(ui, node.name, x, y, {
-          name: true,
-          size: 18,
-          color: node.effect ? palette.text : palette.muted,
+        drawText(ui, title, x, y, {
+          name: !node.masters,
+          size: node.masters ? 15 : 18,
+          color: live && !node.masters ? palette.text : palette.muted,
           width: w - (side || 130) - 12,
         });
         if (have)
-          drawBadge(ui, x + w, y, "Learned", {
+          drawBadge(ui, x + w, y, badge, {
             tone: "success",
             icon: "check",
             align: "right",
           });
-        else if (!node.effect)
+        else if (!live)
           drawBadge(ui, x + w, y, "Not in the game yet", {
             tone: "warning",
             align: "right",
           });
-        else
+        else {
+          const verb = node.masters ? "Master" : "Learn";
           drawButton(
             ui,
             "learn-" + node.id,
-            node.cost === 1 ? "Learn" : `Learn · ${node.cost}`,
+            node.cost === 1 ? verb : `${verb} · ${node.cost}`,
             { x: x + w - side, y, w: side, h: 44 },
             () => actions.learnTalent?.(node.id),
             {
               variant: refusal ? "secondary" : "primary",
               disabled: !!refusal || pending || !actions.learnTalent,
               reason: refusal,
-              description: `Learn ${node.name} for ${points(node.cost)}. ${node.text}`,
+              description: `${verb} ${node.name} for ${points(node.cost)}. ${node.text}`,
             },
           );
+        }
       }
-      y += 26;
-      say(node.text, 15, palette.text, w - (side && side + 14));
-      say(node.why, 14, palette.muted, w - (side && side + 14));
+      y += node.masters ? 22 : 26;
+      say(node.text, 15, live ? palette.text : palette.muted, width);
+      if (node.why) say(node.why, 14, palette.muted, width);
       y = Math.max(y, top + (side ? 50 : 0)) + 4;
+    };
+    /** Which key a learned ability lies on. */
+    const keys = (id: string) => {
+      const ability = abilityOf(id);
+      if (!ability || !state.owned.includes(id)) return;
+      const slot = state.abilities?.find((a) => a.id === id)?.slot ?? -1;
+      if (paint) {
+        let left = x;
+        left +=
+          drawText(ui, slot < 0 ? `${ability.name}: no key` : ability.name, x, y + 9, {
+            size: 14,
+            color: palette.muted,
+            width: w - 3 * 52,
+          }) + 12;
+        ABILITY_KEYS[ability.seat].forEach((key, n) =>
+          drawButton(
+            ui,
+            `ability-key-${id}-${n}`,
+            key,
+            { x: left + n * 48, y, w: 44, h: 34 },
+            () => actions.readyAbility?.(id, n),
+            {
+              selected: n === slot,
+              disabled: pending || n === slot || !actions.readyAbility,
+              description:
+                n === slot
+                  ? `${ability.name} is on key ${key}`
+                  : `Put ${ability.name} on key ${key}`,
+            },
+          ),
+        );
+      }
+      y += 42;
+    };
+    for (const node of TALENTS.filter(
+      (n) => n.branch === skill.id && !n.masters,
+    )) {
+      if (paint) drawSeparator(ui, { x, y, w, h: 1 });
+      y += 12;
+      offer(node, node.name, "Learned");
+      keys(node.id);
+      const master = TALENTS.find((n) => n.masters === node.id);
+      if (!master) continue;
+      offer(master, "Mastered", "Mastered");
+      keys(master.id);
     }
     return y + 8 - r.y;
   }

@@ -1,0 +1,555 @@
+/**
+ * Server adapter for the skills with a button (#471). A client only says which ability it wants and
+ * where it aims. Here is checked that the skill was bought, is ready and has waited long enough,
+ * and what it does. Rules and numbers: sim `abilities`, content `ABILITIES` and `ABILITY_RULES`.
+ */
+import {
+  SenderError,
+  t,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+} from "spacetimedb/server";
+import type world from "./index";
+import {
+  ABILITY_RULES,
+  ABILITY_SLOTS,
+  ABILITY_SWAP_AFTER_FIGHT_MS,
+  type AbilityDefinition,
+  type AbilitySeat,
+} from "@sidereal/content/progression";
+import {
+  abilityOf,
+  placeAbility,
+  readyAbilities,
+  shieldSide,
+  shiftShieldCharge,
+} from "@sidereal/sim/abilities";
+import {
+  SHIELD_OFFSET_M,
+  SHIELD_SECTORS,
+  healCharacter,
+  settledVitals,
+  shieldSectorOf,
+} from "@sidereal/sim/combat-damage";
+import { waitSeconds } from "@sidereal/sim/medkit-use";
+import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
+import { abilityKey, hasTalent, showCue } from "./ability-state";
+import { activeCharacterFor } from "./active-character";
+import { vitalsOf } from "./character-death";
+import {
+  isDead,
+  setMountAvailability,
+  wearComponent,
+} from "./combat-damage";
+import { copyExploration } from "./exploration";
+import {
+  medkitEffect,
+  startDose,
+  startMedkit,
+  takeCarriedMedkit,
+} from "./medkit-use";
+import { createReachChecker } from "./repair-bay";
+import { wakeShipPower } from "./ship-rest";
+import { burnerOf } from "./ship-running";
+import { shieldSectorsOf } from "./ship-shields";
+import { markShipSystemsDirty } from "./ship-systems-dirty";
+import { saveAfterburner } from "./shown-figures";
+import { stationDeckOf } from "./station-visit";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type Actor = NonNullable<
+  ReturnType<Context["db"]["character"]["id"]["find"]>
+>;
+
+function fail(message: string): never {
+  throw new SenderError(message);
+}
+const micros = (ms: number) => BigInt(Math.round(ms)) * 1000n;
+const ownedOf = (db: ReadContext["db"], characterId: string) =>
+  new Set(
+    [...db.characterTalent.by_character.filter(characterId)].map((r) => r.node),
+  );
+const listOf = (ids: string | undefined) => (ids ? ids.split(",") : []);
+function readyOf(
+  db: ReadContext["db"],
+  characterId: string,
+  owned = ownedOf(db, characterId),
+) {
+  const row = db.abilityReady.characterId.find(characterId);
+  return {
+    foot: readyAbilities(owned, listOf(row?.foot), "foot"),
+    helm: readyAbilities(owned, listOf(row?.helm), "helm"),
+  } satisfies Record<AbilitySeat, string[]>;
+}
+
+function setWait(ctx: Context, characterId: string, ability: string, ms: number) {
+  const key = abilityKey(characterId, ability);
+  const row = {
+    key,
+    characterId,
+    ability,
+    readyMicros: ctx.timestamp.microsSinceUnixEpoch + micros(ms),
+  };
+  if (ctx.db.abilityWait.key.find(key)) ctx.db.abilityWait.key.update(row);
+  else ctx.db.abilityWait.insert(row);
+}
+/** Press one ability button. `aim` is a ship-local heading for the abilities that need one. */
+export function useAbility(
+  ctx: Context,
+  args: { ability: string; aim: number },
+) {
+  const definition = abilityOf(args.ability);
+  if (!definition) fail("Unknown ability");
+  if (!Number.isFinite(args.aim) || Math.abs(args.aim) > 7)
+    fail("Invalid aim angle");
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected) fail("Character unavailable");
+  const owned = ownedOf(ctx.db, actor.id);
+  if (!owned.has(definition.id)) fail(`Learn ${definition.name} first`);
+  if (!readyOf(ctx.db, actor.id, owned)[definition.seat].includes(definition.id))
+    fail(`${definition.name} is not on one of your keys`);
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const stunned =
+    ctx.db.combatAction.characterId.find(actor.id)?.stunnedUntilMicros ?? 0n;
+  if (stunned > now) fail("You are stunned");
+  const wait = waitSeconds(
+    ctx.db.abilityWait.key.find(abilityKey(actor.id, definition.id))
+      ?.readyMicros ?? 0n,
+    now,
+  );
+  if (wait) fail(`${definition.name} again in ${wait} s`);
+  const helm = ctx.db.station.shipId.find(actor.shipId)?.occupantId === actor.id;
+  if (definition.seat === "helm" && !helm) fail("Occupy the helm first");
+  if (definition.seat === "foot" && helm) fail("Not at the helm");
+  USE[definition.id]!(ctx, actor, definition, owned, args.aim);
+}
+
+const USE: Readonly<
+  Record<
+    string,
+    (
+      ctx: Context,
+      actor: Actor,
+      ability: AbilityDefinition,
+      owned: ReadonlySet<string>,
+      aim: number,
+    ) => void
+  >
+> = {
+  brace(ctx, actor, { id, lastsMs, waitMs }) {
+    if (ctx.db.evaBody.characterId.find(actor.id))
+      fail("You need a deck under your feet");
+    if (ctx.db.couchSeat.characterId.find(actor.id)) fail("Stand up first");
+    showCue(ctx, actor.id, id, lastsMs);
+    setWait(ctx, actor.id, id, waitMs);
+  },
+  "slow-dose"(ctx, actor, _ability, owned) {
+    const medkit = takeCarriedMedkit(ctx, actor.id);
+    if (!medkit) fail("You carry no medkit");
+    const row = ctx.db.characterVitals.characterId.find(actor.id);
+    const vitals = row && settledVitals(vitalsOf(row), ctx.timestamp.microsSinceUnixEpoch);
+    if (!vitals || vitals.health >= vitals.maxHealth) {
+      const set = ctx.db.slowDose.characterId.find(actor.id);
+      if (set && !set.untilMicros) {
+        ctx.db.slowDose.characterId.delete(actor.id);
+        return;
+      }
+      if (!owned.has("slow-dose+")) fail("Health is already full");
+      if (set) fail("A dose is already working");
+      ctx.db.slowDose.insert({
+        characterId: actor.id,
+        perSecond: 0,
+        untilMicros: 0n,
+        paidMicros: 0n,
+      });
+      return;
+    }
+    startMedkit(ctx, actor, medkit, true);
+  },
+  "jury-rig"(ctx, actor, { id, waitMs }, owned) {
+    const now = ctx.timestamp.microsSinceUnixEpoch;
+    const reach = createReachChecker(
+      ctx,
+      actor,
+      now,
+      ABILITY_RULES.rigReachM,
+    );
+    const mastered = owned.has("jury-rig+");
+    let destroyed = false,
+      spent = false;
+    const part = [...ctx.db.shipComponentDamage.by_ship.filter(actor.shipId)]
+      .filter((d) => {
+        if (d.performance >= 1 || !reach(d.objectId)) return false;
+        if (ctx.db.juryRig.id.find(d.id)) spent = true;
+        else if (d.hp <= 0 && !mastered) destroyed = true;
+        else return true;
+        return false;
+      })
+      .sort(
+        (a, b) => a.performance - b.performance || (a.id < b.id ? -1 : 1),
+      )[0];
+    if (!part)
+      fail(
+        spent
+          ? "This part was rigged before. It needs a repair now"
+          : destroyed
+            ? "This part is destroyed. Master Jury Rig to make it work"
+            : "Stand beside a damaged part of your ship",
+      );
+    const broken = part.hp <= 0,
+      ms = broken ? ABILITY_RULES.rigDestroyedMs : waitMs;
+    ctx.db.juryRig.insert({
+      id: part.id,
+      shipId: actor.shipId,
+      characterId: actor.id,
+      untilMicros: now + micros(ms),
+    });
+    setPerformance(
+      ctx,
+      part.id,
+      broken ? ABILITY_RULES.riggedDestroyed : ABILITY_RULES.rigged,
+    );
+    showCue(ctx, actor.id, id, ms, part.objectId);
+    setWait(ctx, actor.id, id, waitMs);
+  },
+  "map-swap"(ctx, actor, { id, lastsMs, waitMs }) {
+    const system = ctx.db.worldAdmission.characterId.find(actor.id)?.systemId;
+    if (!system) fail("You are not in a system");
+    showCue(ctx, actor.id, id, lastsMs, system);
+    setWait(ctx, actor.id, id, waitMs);
+  },
+  "shift-shields"(ctx, actor, { id, waitMs }, owned, aim) {
+    const now = ctx.timestamp.microsSinceUnixEpoch;
+    const rows = shieldSectorsOf(ctx, actor.shipId);
+    if (rows.length !== SHIELD_SECTORS || rows.some((r) => !r.powered))
+      fail("Your shields are down");
+    const bySector = [...rows].sort((a, b) => a.sector - b.sector);
+    const sector = shieldSectorOf([-Math.sin(aim), Math.cos(aim)]);
+    const before = bySector.map((r) => r.chargeHp);
+    const after = shiftShieldCharge(before, bySector[0]!.capacityHp, sector);
+    if (after.every((hp, i) => hp === before[i]))
+      fail("There is no charge to move");
+    for (const row of bySector) {
+      const chargeHp = after[row.sector]!;
+      if (chargeHp !== row.chargeHp)
+        ctx.db.shieldSector.key.update({ ...row, chargeHp, updatedMicros: now });
+    }
+    // The ripple on the hull that everybody sees: like a hit the shield took, without one.
+    for (const lit of shieldSide(sector)) {
+      const key = actor.shipId + "|" + lit,
+        old = ctx.db.shieldImpact.key.find(key),
+        angle = (lit * Math.PI * 2) / SHIELD_SECTORS;
+      const row = {
+        key,
+        shipId: actor.shipId,
+        sector: lit,
+        activatedMicros: now,
+        sequence: old && old.sequence >= now ? old.sequence + 1n : now,
+        localX: -Math.sin(angle),
+        localY: Math.cos(angle),
+        strength: after[lit]! / bySector[lit]!.capacityHp,
+        kind: "energy",
+        absorbed: Math.max(0, after[lit]! - before[lit]!),
+        offsetM: SHIELD_OFFSET_M,
+      };
+      if (old) ctx.db.shieldImpact.key.update(row);
+      else ctx.db.shieldImpact.insert(row);
+    }
+    if (owned.has("shift-shields+")) {
+      const focus = {
+        shipId: actor.shipId,
+        sector,
+        untilMicros: now + micros(waitMs),
+      };
+      if (ctx.db.shieldFocus.shipId.find(actor.shipId))
+        ctx.db.shieldFocus.shipId.update(focus);
+      else ctx.db.shieldFocus.insert(focus);
+    }
+    setWait(ctx, actor.id, id, waitMs);
+    wakeShipPower(ctx.db, actor.shipId);
+  },
+  "redline+"(ctx, actor, { id, lastsMs, waitMs }) {
+    const burner = burnerOf(ctx.db, actor.shipId);
+    if (!burner || burner.heat < 0.05) fail("The engines are cold");
+    const vent = {
+      shipId: actor.shipId,
+      untilMicros: ctx.timestamp.microsSinceUnixEpoch + micros(lastsMs),
+    };
+    if (ctx.db.engineVent.shipId.find(actor.shipId))
+      ctx.db.engineVent.shipId.update(vent);
+    else ctx.db.engineVent.insert(vent);
+    saveAfterburner(ctx.db, {
+      ...burner,
+      heat: 0,
+      locked: false,
+      requested: false,
+      mode: "",
+    });
+    showCue(ctx, actor.id, id, lastsMs);
+    setWait(ctx, actor.id, id, waitMs);
+    wakeShipPower(ctx.db, actor.shipId);
+  },
+};
+
+/** Give a damaged part another performance, and everything that depends on it. */
+function setPerformance(ctx: Context, id: string, performance: number) {
+  const row = ctx.db.shipComponentDamage.id.find(id);
+  if (!row || row.performance === performance) return;
+  ctx.db.shipComponentDamage.id.update({
+    ...row,
+    performance,
+    revision: row.revision + 1n,
+    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+  setMountAvailability(ctx, row.shipId, row.objectId, performance);
+  markShipSystemsDirty(ctx, row.shipId, "damage");
+  wakeShipPower(ctx.db, row.shipId);
+}
+
+/**
+ * Redline: a pilot who learned it keeps the burner lit at the heat limit while every lit engine has
+ * health left. Once a second each of them pays for it.
+ */
+export function redline(
+  ctx: Context,
+  burner: { shipId: string; characterId: string; heat: number },
+  mains: ReadonlySet<string>,
+) {
+  const { shipId } = burner;
+  if (!hasTalent(ctx.db, burner.characterId, "redline")) return false;
+  const parts = new Set<string>();
+  for (const f of ctx.db.constructionFlightFitting.by_ship.filter(shipId)) {
+    const mount = mains.has(f.id) && prefabSourceMountId(f.sourceDeviceId);
+    if (mount) parts.add("mount:" + mount);
+  }
+  const rows = [...parts].map((id) => ({
+    id,
+    row: ctx.db.shipComponentDamage.id.find(shipId + "|" + id),
+  }));
+  if (
+    !rows.length ||
+    rows.some(
+      ({ row }) =>
+        row && row.hp <= row.maxHp * (ABILITY_RULES.redlineStops + 1e-9),
+    )
+  )
+    return false;
+  const second = ctx.timestamp.microsSinceUnixEpoch / 50_000n;
+  if (burner.heat >= 1 && second % 20n === 0n)
+    for (const { id } of rows)
+      wearComponent(ctx, shipId, id, ABILITY_RULES.redlineWear);
+  return true;
+}
+
+/** Choose what lies on an ability key. */
+export function readyAbility(
+  ctx: Context,
+  args: { ability: string; slot: number },
+) {
+  const definition = abilityOf(args.ability);
+  if (!definition) fail("Unknown ability");
+  const { seat, id } = definition;
+  if (args.slot >= ABILITY_SLOTS[seat]) fail("Unknown key");
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected) fail("Character unavailable");
+  const owned = ownedOf(ctx.db, actor.id);
+  if (!owned.has(id)) fail(`Learn ${definition.name} first`);
+  const now = ctx.timestamp.microsSinceUnixEpoch,
+    fight = [
+      ctx.db.characterVitals.characterId.find(actor.id)?.lastDamageMicros,
+      ctx.db.combatAction.characterId.find(actor.id)?.shotMicros,
+    ].reduce<bigint>((last, at) => (at && at > last ? at : last), 0n),
+    wait =
+      fight &&
+      waitSeconds(fight + micros(ABILITY_SWAP_AFTER_FIGHT_MS), now);
+  if (wait) fail(`You were just in a fight. Change your keys in ${wait} s`);
+  const ready = readyOf(ctx.db, actor.id, owned);
+  const row = {
+    characterId: actor.id,
+    foot: ready.foot.join(","),
+    helm: ready.helm.join(","),
+    [seat]: placeAbility(ready[seat], id, args.slot).join(","),
+  };
+  if (ctx.db.abilityReady.characterId.find(actor.id))
+    ctx.db.abilityReady.characterId.update(row);
+  else ctx.db.abilityReady.insert(row);
+}
+
+/** Two bodies on the same deck, or both in open space, this close to each other. */
+function together(ctx: Context, a: Actor, b: Actor, reachM: number) {
+  const eva = ctx.db.evaBody.characterId.find(a.id),
+    other = ctx.db.evaBody.characterId.find(b.id);
+  if (eva || other)
+    return (
+      !!eva &&
+      !!other &&
+      eva.systemId === other.systemId &&
+      Math.hypot(eva.x - other.x, eva.y - other.y) <= reachM
+    );
+  const deckOf = (id: string) =>
+    stationDeckOf(ctx, id) ??
+    ctx.db.constructionLocation.characterId.find(id)?.deckId ??
+    "";
+  return (
+    !!a.shipId &&
+    a.shipId === b.shipId &&
+    deckOf(a.id) === deckOf(b.id) &&
+    Math.hypot(a.localX - b.localX, a.localY - b.localY) <= reachM
+  );
+}
+/** Take the map that somebody beside you offers. It pays no experience. */
+export function acceptMap(ctx: Context, args: { characterId: string }) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected) fail("Character unavailable");
+  const giver = ctx.db.character.id.find(args.characterId),
+    offer =
+      giver &&
+      ctx.db.abilityCue.key.find(abilityKey(giver.id, "map-swap"));
+  if (
+    !giver ||
+    giver.id === actor.id ||
+    !giver.connected ||
+    isDead(ctx, giver.id) ||
+    !offer ||
+    offer.untilMicros <= ctx.timestamp.microsSinceUnixEpoch
+  )
+    fail("Nobody offers you a map");
+  if (!together(ctx, giver, actor, ABILITY_RULES.mapReachM))
+    fail(`Stand within ${ABILITY_RULES.mapReachM} m`);
+  if (
+    ctx.db.worldAdmission.characterId.find(actor.id)?.systemId !== offer.target
+  )
+    fail("That map is of another system");
+  if (!copyExploration(ctx, giver.id, actor.id, offer.target))
+    fail("You already know everything on this map");
+}
+
+/** World tick: heal by slow doses, start those set in advance, end rigs and take away old signs. */
+export function stepAbilities(ctx: Context) {
+  const now = ctx.timestamp.microsSinceUnixEpoch,
+    { db } = ctx;
+  if (db.slowDose.count())
+    for (const dose of [...db.slowDose.iter()]) stepDose(ctx, dose, now);
+  // Nothing below needs more than a quarter of a second.
+  if ((now / 50_000n) % 5n !== 0n) return;
+  if (db.juryRig.count())
+    for (const rig of [...db.juryRig.iter()]) {
+      const part = db.shipComponentDamage.id.find(rig.id);
+      if (!part) db.juryRig.id.delete(rig.id);
+      else if (rig.untilMicros && rig.untilMicros <= now) {
+        db.juryRig.id.update({ ...rig, untilMicros: 0n });
+        setPerformance(ctx, rig.id, part.hp <= 0 ? 0 : ABILITY_RULES.rigSpent);
+      }
+    }
+  if (db.abilityCue.count())
+    for (const cue of [...db.abilityCue.iter()])
+      if (cue.untilMicros <= now) db.abilityCue.key.delete(cue.key);
+  if (db.shieldFocus.count())
+    for (const row of [...db.shieldFocus.iter()])
+      if (row.untilMicros <= now) db.shieldFocus.shipId.delete(row.shipId);
+  if (db.engineVent.count())
+    for (const row of [...db.engineVent.iter()])
+      if (row.untilMicros <= now) db.engineVent.shipId.delete(row.shipId);
+}
+function stepDose(
+  ctx: Context,
+  dose: {
+    characterId: string;
+    perSecond: number;
+    untilMicros: bigint;
+    paidMicros: bigint;
+  },
+  now: bigint,
+) {
+  const { characterId: id } = dose,
+    row = ctx.db.characterVitals.characterId.find(id),
+    vitals = row && settledVitals(vitalsOf(row), now);
+  if (!vitals) return;
+  if (isDead(ctx, id) || !hasTalent(ctx.db, id, "slow-dose")) {
+    ctx.db.slowDose.characterId.delete(id);
+    return;
+  }
+  if (!dose.untilMicros) {
+    if (
+      vitals.health >= vitals.maxHealth * ABILITY_RULES.doseBelow ||
+      !hasTalent(ctx.db, id, "slow-dose+") ||
+      (ctx.db.medkitWait.characterId.find(id)?.readyMicros ?? 0n) > now ||
+      ctx.db.medkitUse.characterId.find(id)
+    )
+      return;
+    const medkit = takeCarriedMedkit(ctx, id, true);
+    if (medkit) startDose(ctx, id, medkitEffect(medkit.definitionId)!.healAmount);
+    return;
+  }
+  const end = dose.untilMicros < now ? dose.untilMicros : now;
+  // Four writes a second, like ordinary recovery.
+  if (end - dose.paidMicros < 250_000n && end < dose.untilMicros) return;
+  if (vitals.health < vitals.maxHealth && end > dose.paidMicros)
+    ctx.db.characterVitals.characterId.update({
+      ...row!,
+      ...healCharacter(
+        vitals,
+        (dose.perSecond * Number(end - dose.paidMicros)) / 1e6,
+        now,
+      ).vitals,
+    });
+  if (end >= dose.untilMicros) ctx.db.slowDose.characterId.delete(id);
+  else ctx.db.slowDose.characterId.update({ ...dose, paidMicros: end });
+}
+export const abilityProjection = t.row("OwnAbilityRow", {
+  ability: t.string().primaryKey(),
+  /** The key it lies on, from 0; -1 when it is not ready. */
+  slot: t.i32(),
+  readyMicros: t.u64(),
+  /** Slow Dose: a medkit is set in advance. */
+  armed: t.bool(),
+});
+export function ownAbilitiesView(ctx: ReadContext) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor) return [];
+  const owned = ownedOf(ctx.db, actor.id);
+  const ready = readyOf(ctx.db, actor.id, owned);
+  return [...owned].flatMap((id) => {
+    const definition = abilityOf(id);
+    if (!definition) return [];
+    const medkit = id === "slow-dose";
+    return [
+      {
+        ability: id,
+        slot: ready[definition.seat].indexOf(id),
+        readyMicros:
+          (medkit
+            ? ctx.db.medkitWait.characterId.find(actor.id)?.readyMicros
+            : ctx.db.abilityWait.key.find(abilityKey(actor.id, id))
+                ?.readyMicros) ?? 0n,
+        armed:
+          medkit &&
+          ctx.db.slowDose.characterId.find(actor.id)?.untilMicros === 0n,
+      },
+    ];
+  });
+}
+export const abilityCueProjection = t.row("VisibleAbilityCueRow", {
+  key: t.string().primaryKey(),
+  characterId: t.string(),
+  ability: t.string(),
+  target: t.string(),
+  startedMicros: t.u64(),
+  untilMicros: t.u64(),
+});
+/** Abilities that work now on bodies the viewer sees, the viewer included. */
+export const visibleCuesView = (ctx: ReadContext, bodies: Iterable<string>) =>
+  [...new Set(bodies)].flatMap((id) =>
+    [...ctx.db.abilityCue.by_character.filter(id)].map(
+      ({ key, characterId, ability, target, startedMicros, untilMicros }) => ({
+        key,
+        characterId,
+        ability,
+        target,
+        startedMicros,
+        untilMicros,
+      }),
+    ),
+  );
