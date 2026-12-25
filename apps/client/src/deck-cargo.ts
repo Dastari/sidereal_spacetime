@@ -8,7 +8,10 @@ import {
 } from "@sidereal/sim/cargo-containers";
 import { holdPointer } from "@sidereal/canvas-ui/canvas-overlay";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
-import { createDeckPlacementToolbar } from "@sidereal/canvas-ui/service-window";
+import {
+  createDeckPlacementToolbar,
+  drawDeckDragNote,
+} from "@sidereal/canvas-ui/service-window";
 import type { ShipCargoPlacement } from "@sidereal/render";
 import {
   crateTurn,
@@ -38,6 +41,8 @@ export type DeckCargoFrame = {
   title: string;
   supports: readonly PlacedCargoFootprint[];
   problem?: string;
+  /** The place where the crate stands already. Letting go there changes nothing. */
+  still?: boolean;
   stamp?: string;
 };
 
@@ -147,6 +152,8 @@ export function deckCargoEditor(
   let last: ShipCargoPlacement | undefined,
     lastValid = false;
   let paintProblem = "";
+  let at: Pick<PointerEvent, "clientX" | "clientY"> | undefined =
+    direct?.current;
   const current = () => {
     if (disposed || host.renderer() !== renderer) return;
     const frame = session.read();
@@ -183,6 +190,11 @@ export function deckCargoEditor(
     session.cancel();
   }
   function position(e: PointerEvent) {
+    if (at) {
+      at = e;
+      // The note follows the pointer, also between two cells.
+      session.invalidate();
+    }
     const frame = current();
     if (!frame || session.pending() || host.blocked()) return;
     const cell = snapCargoRay(
@@ -293,7 +305,7 @@ export function deckCargoEditor(
         last = undefined;
       } else {
         const { row } = frame;
-        const valid = !frame.problem;
+        const valid = !frame.problem || !!frame.still;
         if (
           !last ||
           row.x !== last.x ||
@@ -309,6 +321,17 @@ export function deckCargoEditor(
         }
       }
       if (!direct) toolbar.draw(ui);
+      else if (at && frame)
+        drawDeckDragNote(ui, at, {
+          problem: (!frame.still && frame.problem) || paintProblem || undefined,
+          status: session.pending()
+            ? "Moving…"
+            : frame.still
+              ? "Stands here now"
+              : frame.row.baseZM
+                ? "Fits on top"
+                : "Fits here",
+        });
     },
   };
   canvas.addEventListener("pointerdown", down, true);

@@ -8,7 +8,9 @@ import type { EvaTetherSceneState } from "@sidereal/render";
 import {
   cargoContainerSpec,
   cargoFootprintForRotation,
+  effectiveDeckClearHeightM,
   findStackedCargoAbove,
+  projectCargoFootprintToShipLocal,
   validateCargoGridPlacement,
 } from "@sidereal/sim/cargo-containers";
 import { type ShipPose, worldToShip } from "@sidereal/sim/eva";
@@ -18,6 +20,7 @@ import {
   TRACTOR_BEAM_LIMITS,
   type TractorTargetKind,
 } from "@sidereal/sim/tractor-beam";
+import { cargoLayout } from "./cargo-service-layout";
 import type { TipOffer } from "./object-tip";
 import { createOperationId } from "./operation-id";
 
@@ -29,6 +32,121 @@ function ownActor(db: DbConnection["db"]) {
 
 export function ownTractorLink(db: DbConnection["db"]) {
   return [...(db.ownTractorBeamLinks?.iter() ?? [])].find((l) => l.active);
+}
+
+let planOf: {
+  documentJson: string;
+  furnishingsJson?: string;
+  layout: ReturnType<typeof cargoLayout>;
+};
+/** The plan of a ship, read once: tooltips and pictures ask for it on every frame. */
+function shipPlan(db: DbConnection["db"], shipId: string) {
+  const instance = [...(db.ownConstructionInstances?.iter() ?? [])].find(
+    (i) => i.id === shipId,
+  );
+  if (!instance) return;
+  const { documentJson, furnishingsJson } = instance;
+  if (
+    planOf?.documentJson !== documentJson ||
+    planOf.furnishingsJson !== furnishingsJson
+  )
+    planOf = {
+      documentJson,
+      furnishingsJson,
+      layout: cargoLayout(documentJson, furnishingsJson),
+    };
+  return planOf.layout;
+}
+
+/** Where a crate in the own beam stands when it is set down now. The picture, the
+ * reason and the command all use this one place. */
+export function tractorLanding(db: DbConnection["db"]) {
+  const link = ownTractorLink(db);
+  if (link?.targetKind !== "cargo_crate") return;
+  const crates = [...(db.ownShipCargoContainers?.iter() ?? [])].map((row) => ({
+    ...row,
+    baseZM: row.baseZm,
+  }));
+  const crate = crates.find((c) => c.id === link.targetId);
+  const spec = crate && cargoContainerSpec(crate.sizeClass);
+  if (!crate || !spec) return;
+  // The beam counts its turns from the way the crate stood.
+  const quarterTurns =
+    (((crate.quarterTurns + Math.round(link.holdRotation / (Math.PI / 2))) %
+      4) +
+      4) %
+    4;
+  const { width, height } = cargoFootprintForRotation(spec, quarterTurns)!;
+  const plan = shipPlan(db, crate.shipId);
+  // The beam holds the middle of the crate, in metres of the ship.
+  const [u, v] = plan?.toPlan?.([link.holdX, link.holdY]) ?? [
+    link.holdX,
+    link.holdY,
+  ];
+  const { x, y } = snapPositionToHalfMeterGrid(
+    u - width / 2,
+    v - height / 2,
+    quarterTurns,
+  );
+  const deck = [...(db.ownConstructionDecks?.iter() ?? [])].find(
+    (d) => d.id === crate.deckId,
+  );
+  const placed = validateCargoGridPlacement({
+    containerId: crate.id,
+    deckId: crate.deckId,
+    sizeClass: crate.sizeClass,
+    x,
+    y,
+    quarterTurns,
+    bounds:
+      plan && deck
+        ? plan.bounds(deck)
+        : { minX: -50, maxX: 50, minY: -50, maxY: 50 },
+    existing: crates.filter((c) => c.shipId === crate.shipId),
+    deckClearHeightM: deck
+      ? effectiveDeckClearHeightM(deck.ceiling, !!plan?.isPrefab)
+      : undefined,
+  });
+  const actor = ownActor(db);
+  const { centreM } = projectCargoFootprintToShipLocal({
+    x,
+    y,
+    width,
+    height,
+    quarterTurns,
+    prefabOriginM: plan?.origin,
+  });
+  const clear =
+    plan && deck && actor
+      ? plan.clearance(
+          deck,
+          actor.localX,
+          actor.localY,
+          width,
+          height,
+          quarterTurns,
+        )
+      : undefined;
+  const refusal =
+    actor &&
+    Math.hypot(centreM[0] - actor.localX, centreM[1] - actor.localY) >
+      TRACTOR_BEAM_LIMITS.maxRangeM + 1e-6
+      ? `Out of range (max ${TRACTOR_BEAM_LIMITS.maxRangeM} m)`
+      : !placed.ok
+        ? placed.message
+        : clear && !clear(x, y)
+          ? "Choose clear floor away from crew and fittings."
+          : undefined;
+  return {
+    refusal,
+    row: {
+      ...crate,
+      x,
+      y,
+      quarterTurns,
+      baseZM: placed.ok ? placed.baseZM : (placed.previewBaseZM ?? 0),
+    },
+  };
 }
 
 /** Build tooltip offers (and refusal lines) for a ship cargo crate. */
@@ -50,30 +168,7 @@ export function crateTractorOffers(input: {
   if (!crate) return [];
 
   if (heldByMe && link) {
-    const snapped = snapPositionToHalfMeterGrid(
-      link.holdX,
-      link.holdY,
-      Math.round(link.holdRotation / (Math.PI / 2)),
-    );
-    const placed = validateCargoGridPlacement({
-      containerId: crate.id,
-      deckId: crate.deckId,
-      sizeClass: crate.sizeClass,
-      x: snapped.x,
-      y: snapped.y,
-      quarterTurns: snapped.rotationQuarterTurns,
-      bounds: { minX: -50, maxX: 50, minY: -50, maxY: 50 },
-      existing: crates,
-    });
-    const rangeOk =
-      !actor ||
-      Math.hypot(link.holdX - actor.localX, link.holdY - actor.localY) <=
-        TRACTOR_BEAM_LIMITS.maxRangeM + 1e-6;
-    const snapRefusal = !rangeOk
-      ? `Out of range (max ${TRACTOR_BEAM_LIMITS.maxRangeM} m)`
-      : !placed.ok
-        ? placed.message
-        : undefined;
+    const snapRefusal = tractorLanding(db)?.refusal;
     return [
       {
         id: "tractor-pull",
@@ -138,11 +233,21 @@ export function crateTractorOffers(input: {
   const fp = spec
     ? cargoFootprintForRotation(spec, crate.quarterTurns)
     : undefined;
-  const cx = crate.x + (fp?.width ?? 1) / 2;
-  const cy = crate.y + (fp?.height ?? 1) / 2;
+  const { centreM } = projectCargoFootprintToShipLocal({
+    x: crate.x,
+    y: crate.y,
+    width: fp?.width ?? 1,
+    height: fp?.height ?? 1,
+    quarterTurns: crate.quarterTurns,
+    prefabOriginM: shipPlan(db, shipId)?.origin,
+  });
   const massKg = spec?.tareMassKg ?? 100;
   const actorPos = { x: actor?.localX ?? 0, y: actor?.localY ?? 0, z: 0 };
-  const check = evaluateTractorEngage(actorPos, { x: cx, y: cy, z: 0 }, massKg);
+  const check = evaluateTractorEngage(
+    actorPos,
+    { x: centreM[0], y: centreM[1], z: 0 },
+    massKg,
+  );
   const heldByOther = [...(db.visibleTractorBeamLinks?.iter() ?? [])].some(
     (l) =>
       l.active &&
@@ -290,21 +395,15 @@ export async function rotatePersonalTractor(c: DbConnection) {
 export async function snapPersonalTractorToGrid(c: DbConnection) {
   const link = ownTractorLink(c.db);
   if (!link || link.targetKind !== "cargo_crate") return;
-  const crate = [...(c.db.ownShipCargoContainers?.iter() ?? [])].find(
-    (row) => row.id === link.targetId,
-  );
-  if (!crate) throw new Error("Cargo container not found");
-  const snapped = snapPositionToHalfMeterGrid(
-    link.holdX,
-    link.holdY,
-    Math.round(link.holdRotation / (Math.PI / 2)),
-  );
+  const landing = tractorLanding(c.db);
+  if (!landing) throw new Error("Cargo container not found");
+  const { id, x, y, quarterTurns, revision } = landing.row;
   await c.reducers.snapTractorCargoToGrid({
-    containerId: crate.id,
-    gridX: snapped.x,
-    gridY: snapped.y,
-    quarterTurns: snapped.rotationQuarterTurns,
-    expectedRevision: crate.revision,
+    containerId: id,
+    gridX: x,
+    gridY: y,
+    quarterTurns,
+    expectedRevision: revision,
     operationId: createOperationId(),
   });
   return true;

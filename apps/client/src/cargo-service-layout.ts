@@ -83,6 +83,8 @@ export function cargoLayout(documentJson?: string, furnishingsJson?: string) {
   const toPlan = prefab && shipToPlanMetres(prefab);
   return {
     isPrefab: Boolean(prefab),
+    origin,
+    toPlan,
     paintKey: freightPaintKey(prefab?.theme),
     actorCell(x: number, y: number) {
       const [u, v] = toPlan ? toPlan([x, y]) : [x, y];

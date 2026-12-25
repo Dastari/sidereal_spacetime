@@ -20,6 +20,7 @@ import { freightPaintWeights } from "@sidereal/content/freight-paint";
 import type { DbConnection } from "@sidereal/net";
 import {
   type CargoContainerSpec,
+  type CargoValidationErrorCode,
   CARGO_CONTAINER_SIZE_CLASSES,
   cargoContainerSpec,
   cargoFootprintForRotation,
@@ -93,6 +94,17 @@ type Command = {
   stamp: string;
   run: (id: string) => Promise<unknown>;
   success: string;
+};
+/** Short enough to read beside a crate that is being dragged. */
+const placementReasons: Partial<Record<CargoValidationErrorCode, string>> = {
+  overlap: "Another container is there.",
+  out_of_bounds: "Outside the deck.",
+  unsupported_stack: "It would hang over the crate below.",
+  supporting_cargo: "Another crate stands on this one.",
+  unsupported_floor: "There is no floor under all of it.",
+  wall_collision: "A wall or a door is in the way.",
+  crew_blocked: "Somebody stands there.",
+  no_access_approach: "Nobody could reach it there.",
 };
 const integer = (input: string) =>
   /^-?\d+$/.test(input) ? Number(input) : NaN;
@@ -878,9 +890,7 @@ export function openCargoService(
             )
           : undefined;
       const placementIssue = !result.ok
-        ? result.code === "overlap"
-          ? "Another container occupies this footprint."
-          : result.message
+        ? (placementReasons[result.code] ?? result.message)
         : clear && !clear(coords.x, coords.y)
           ? "Choose clear floor away from crew and fittings."
           : undefined;
@@ -971,6 +981,7 @@ export function openCargoService(
           width: footprint.width,
           height: footprint.height,
           problem,
+          still: !!unchanged && !error && !placementIssue,
           stamp: view.command?.stamp,
         };
       }
