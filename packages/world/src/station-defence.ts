@@ -225,7 +225,8 @@ export function noteStationHit(
   const { stationId, struck = "" } = stationStruck(ctx, contactId) ?? {},
     host = stationId && db.stationPlanHost.stationId.find(stationId),
     owner = db.ship.id.find(shipId)?.owner;
-  if (!stationId || !owner) return;
+  // Words are for players. A pirate would not listen.
+  if (!stationId || !owner || db.pirateShip?.shipId.find(shipId)) return;
   // Everybody knows a depot in open space. It has words, but no guns.
   if (
     !DEPOT_IDS.has(stationId) &&
