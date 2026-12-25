@@ -324,6 +324,7 @@ const skills: KitPage = {
                 "throw-medkit",
                 "slow-dose",
                 "jury-rig",
+                "push-it",
                 "map-swap",
                 "throw-line",
               ].forEach((id, slot) =>

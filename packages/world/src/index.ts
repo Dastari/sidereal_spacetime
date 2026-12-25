@@ -2375,6 +2375,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     const autopilot = autopilotStep(ctx, shipDocked);
     const hasRunningDark = ctx.db.shipRunningDark.count() > 0n;
     const hasVents = ctx.db.engineVent.count() > 0n;
+    const hasPushed = ctx.db.pushedPart.count() > 0n;
     const hasBerths = ctx.db.defensePlatformBerth.count() > 0n;
     const hasClamps = ctx.db.stationBerthClaim.count() > 0n;
     let inLightShips: Set<string> | undefined;
@@ -2490,6 +2491,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
             !!ventedUntil(ctx.db, shipId, ctx.timestamp.microsSinceUnixEpoch),
           redline: (row, mains) => abilities.redline(ctx, row, mains),
         },
+        pushedDrives: (shipId) =>
+          hasPushed ? abilities.pushedDrives(ctx, shipId) : undefined,
         runningDark: (shipId) =>
           hasRunningDark && runningDark.isRunningDark(ctx.db, shipId),
         untouchable: (shipId) =>
