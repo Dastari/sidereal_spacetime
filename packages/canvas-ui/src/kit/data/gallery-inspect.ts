@@ -370,7 +370,7 @@ export const propertyPage: KitPage = {
                       {
                         id: "power",
                         label: "Power limit",
-                        kind: "number",
+                        kind: "slider",
                         value: v.power,
                         min: 0,
                         max: 100,

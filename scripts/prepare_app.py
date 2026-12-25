@@ -51,6 +51,8 @@ PUBLISHED_RUNTIME = (
     "station/cameras-r001",
     # Jump drives of large ships and their quantum fuel tanks (#248).
     "jump-drive/r002",
+    # Ore that floats in space and the crate in a rock (#1180).
+    "mining/r001",
     # Guns and mounts of ships and stations (#761), and their machines (#858).
     "gun-kit/r002",
     "machine-kit/r001",
