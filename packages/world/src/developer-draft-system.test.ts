@@ -9,9 +9,11 @@ import type {
 import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
 import {
   newAsteroidField,
+  newMapGate,
   type MapBody,
   type SystemMapDocument,
 } from "@sidereal/content/system-map";
+import { gateLook } from "@sidereal/content/jump-gates";
 import * as worldModule from "./index";
 import { admittedSystemScapes } from "./system-map";
 import {
@@ -300,6 +302,99 @@ describe("going live", () => {
       edit(id, put({ ...leste, x: station.x, y: station.y, height: 0 }));
       expect(plan(goLive(id)).blocked).toContain("overlaps a live station");
     }
+  });
+
+  test("places, turns and connects jump gates, and undo gives the old partner back", () => {
+    const elsewhere = "second-system";
+    db().worldSystem.insert({
+      ...{ id: elsewhere, seedRevision: 0n, seedSha256: "" },
+      ...{ migrationRevision: 0n, lastSimulationTick: 0n },
+    });
+    const gate = (id: string, x: number, more = {}) => ({
+        ...{ do: "put", list: "gates" },
+        item: { ...newMapGate(id, x, 400_000), name: id, ...more },
+      }),
+      far = randomUUID(),
+      start = [...db().shipWorldMotion.iter()][0],
+      // Away from the moon beside the start.
+      ship = { ...start, x: start.x + 60_000, y: start.y + 60_000 },
+      rows = () =>
+        [...db().transitGateStructure.iter()]
+          .map(({ gateId, systemId, x, y, heading, ...r }: any) => ({
+            ...{ gateId, systemId, x, y, heading },
+            to: r.destinationGateId,
+            out: [r.destinationX, r.destinationY, r.destinationHeading],
+          }))
+          .sort((a, b) => (a.gateId < b.gateId ? -1 : 1)),
+      leads = () =>
+        Object.fromEntries(rows().map(({ gateId, to }) => [gateId, to]));
+    db().shipWorldMotion.shipId.update(ship);
+    // Two gates of the other system lead to each other.
+    change(far, {
+      ...{ do: "open", kind: "system", name: "Far", design: elsewhere },
+    });
+    edit(far, { do: "set", to: { radius: 2_000_000 } });
+    edit(
+      far,
+      gate("far-one", 0, { destinationGateId: "far-two" }),
+      gate("far-two", 5000),
+    );
+    act(goLive(far));
+    expect(leads()).toEqual({ "far-one": "far-two", "far-two": "far-one" });
+    expect(db().stationPlanHost.stationId.find("far-one-2").stage).toBe(
+      "testers",
+    );
+    const was = rows();
+
+    // One of them gets a partner here.
+    const id = open();
+    // The ship is where one half comes; the middle of a gate is free.
+    const [px, py] = gateLook("halves")!.parts[0]!.at;
+    edit(id, gate("home", ship.x - px, { y: ship.y - py }));
+    expect(plan(goLive(id)).blocked).toContain("is where home will stand");
+    edit(
+      id,
+      gate("home", ship.x, {
+        ...{ y: ship.y + 5000, heading: 1, look: "ring" },
+        destinationGateId: "far-one",
+      }),
+    );
+    expect(plan(goLive(id)).lines).toEqual(
+      expect.arrayContaining([
+        "home and far-one lead to each other",
+        "far-two leads nowhere from now on",
+      ]),
+    );
+    const done = act(goLive(id));
+    expect(leads()).toEqual({
+      ...{ "far-one": "home", "far-two": "", home: "far-one" },
+    });
+
+    // Turned, and the ships of the partner come out the other way as well. Not while one is under way.
+    edit(
+      id,
+      gate("home", ship.x, {
+        ...{ y: ship.y + 5000, heading: 2, look: "ring" },
+        destinationGateId: "far-one",
+      }),
+    );
+    const state = db().transitGateState.gateId.find("far-one");
+    db().transitGateState.gateId.update({ ...state, phase: "transit" });
+    expect(plan(goLive(id)).blocked).toBeUndefined();
+    db().transitGateState.gateId.update({
+      ...{ ...state, phase: "transit", destinationGateId: "home" },
+    });
+    expect(plan(goLive(id)).blocked).toContain("on its way through home");
+    db().transitGateState.gateId.update(state);
+    const turned = act(goLive(id));
+    expect(
+      rows().find(({ gateId }) => gateId === "far-one")!.out[2],
+    ).toBeCloseTo(2 - Math.PI);
+
+    act({ do: "undo", operationId: turned });
+    act({ do: "undo", operationId: done });
+    expect(rows()).toEqual(was);
+    expect(db().stationPlanHost.stationId.find("home-1")).toBeFalsy();
   });
 
   test("warns when undoing an older map edit after a newer one", () => {
