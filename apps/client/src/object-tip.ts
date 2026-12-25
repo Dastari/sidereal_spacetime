@@ -9,10 +9,10 @@ import {
   type ActionTarget,
   type ActorCondition,
   chooseActionTarget,
+  type ObjectAction,
   objectActions,
   type OfferedAction,
   type TargetChoice,
-  withStandUp,
 } from "@sidereal/sim/object-actions";
 import type { TractorTargetKind } from "@sidereal/sim/tractor-beam";
 import type { FixtureAction } from "./station-arena";
@@ -84,6 +84,8 @@ export interface TipObject {
   accent?: string;
   /** The character sits on it. */
   own?: boolean;
+  /** The own beam holds it. */
+  held?: boolean;
   /** Its refusal is news to somebody who walks up to it: a door that stays shut,
    * a lift without power. A chair that is taken shows that by itself. */
   speaks?: boolean;
@@ -112,6 +114,9 @@ export interface ObjectTip {
   object: TipObject;
   by: TargetChoice["by"];
   rows: ActionTipRow[];
+  /** The way out of the seat or the helm, while something else is shown. It stands at its own
+   * place and never among the actions of that thing. Its key does it unless a row has that key. */
+  leave?: ActionTipRow;
   /** The command of a row, by its id. */
   commands: ReadonlyMap<string, TipCommand>;
 }
@@ -129,11 +134,23 @@ export const boxGapM = (b: TipBox, x: number, y: number) =>
   Math.hypot(Math.max(b[0] - x, 0, x - b[3]), Math.max(b[1] - y, 0, y - b[4]));
 
 /** Something it offers could be done here, or it says why not. */
-function answers(object: TipObject, actor: ActorCondition) {
-  return objectActions(object.offers, actor).some(
+const answers = (object: TipObject, actions: readonly ObjectAction[]) =>
+  actions.some(
     ({ key, reason }) => !!key || (!!object.speaks && reason === "object"),
   );
-}
+const rowOf = ({
+  id,
+  label,
+  allowed,
+  key,
+  why,
+}: ObjectAction): ActionTipRow => ({
+  id,
+  label,
+  allowed,
+  ...(key && { key }),
+  ...(why && { why }),
+});
 
 export function readObjectTip(input: TipInput): ObjectTip | undefined {
   const { near, actor, at, selected, pointer } = input;
@@ -143,9 +160,12 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
     const object = id && !known.has(id) ? input.object(id) : undefined;
     if (object) known.set(object.id, object);
   }
+  const lists = new Map<string, ObjectAction[]>();
   const targets = [...known.values()].flatMap((object): ActionTarget[] => {
+    const actions = objectActions(object.offers, actor);
     // A chair behind glass offers nothing, and neither does a flower pot.
-    if (!object.offers.length) return [];
+    if (!actions.length) return [];
+    lists.set(object.id, actions);
     const { box } = object,
       x = (box[0] + box[3]) / 2,
       y = (box[1] + box[4]) / 2;
@@ -154,8 +174,9 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
         id: object.id,
         distanceM: object.farOff ? 0 : boxGapM(box, at.x, at.y),
         bearing: Math.atan2(x - at.x, y - at.y),
-        usable: !object.quiet && answers(object, actor),
+        usable: !object.quiet && answers(object, actions),
         own: object.own,
+        held: object.held,
         priority: object.priority,
       },
     ];
@@ -169,36 +190,24 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
     }),
     object = choice && known.get(choice.id);
   if (!choice || !object) return undefined;
-  const offers =
-      choice.by === "near"
-        ? object.offers
-        : (withStandUp(object.offers, actor) as readonly OfferedAction[]),
-    actions = objectActions(offers, actor);
-  if (!actions.length) return undefined;
+  const actions = lists.get(object.id)!,
+    rows = actions.map(rowOf),
+    seat = object.own ? undefined : near.find(({ own }) => own),
+    [way] = seat ? objectActions(seat.offers, actor) : [],
+    taken = way && rows.some(({ key }) => key === way.key),
+    leave = way && rowOf(taken ? { ...way, key: undefined } : way);
   const runs = new Map<string, TipCommand>(
-    object.offers.map(({ id, run }) => [id, run]),
+    [...object.offers, ...(seat?.offers ?? [])].map(({ id, run }) => [id, run]),
   );
   return {
     object,
     by: choice.by,
-    rows: actions.map(({ id, label, allowed, key, why }) => ({
-      id,
-      label,
-      allowed,
-      ...(key && { key }),
-      ...(why && { why }),
-    })),
+    rows,
+    ...(leave && { leave }),
     commands: new Map(
-      actions.flatMap(({ id, verb, allowed }) => {
-        const run =
-          runs.get(id) ??
-          (verb === "stand"
-            ? ({ kind: "stand" } as const)
-            : verb === "leave-helm"
-              ? ({ kind: "helm" } as const)
-              : undefined);
-        return allowed && run ? [[id, run] as const] : [];
-      }),
+      [...actions, ...(way ? [way] : [])].flatMap(({ id, allowed }) =>
+        allowed ? [[id, runs.get(id)!] as const] : [],
+      ),
     ),
   };
 }

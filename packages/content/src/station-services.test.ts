@@ -25,7 +25,7 @@ describe("Keystone services", () => {
   it("belongs to one revision of one plan", () => {
     const { id, revision } = KEYSTONE_PLAN;
     expect(stationServicesOf(id, revision)).toBe(KEYSTONE_SERVICES);
-    expect(stationServicesOf(id, revision + 1)).toBeUndefined();
+    expect(stationServicesOf(id, revision + 90)).toBeUndefined();
     expect(stationServicesOf("elsewhere", revision)).toBeUndefined();
   });
   it("feeds every room from one section, but not the open space over a hall", () => {

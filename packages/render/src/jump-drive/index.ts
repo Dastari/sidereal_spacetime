@@ -28,6 +28,7 @@ import {
   jumpDrivePlace,
   type JumpPartPlace,
 } from "@sidereal/sim/jump-drive-place";
+import { setGlowStrength } from "../glow-strength";
 import { applySurfaceFinish } from "../molded-plastic";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "../pbr-light-budget";
 import { fleetMaterialChannel } from "../prefab-ship/fleet-components";
@@ -444,7 +445,7 @@ export function createJumpDriveModel(
           : 1 - Math.exp((moment.clip === "jump" ? -14 : -5) * dt);
       for (const key of ["glow", "rim", "bend"] as const)
         light[key] += (moment[key] - light[key]) * follow;
-      part.lamp.emissiveIntensity = light.glow;
+      setGlowStrength(part.lamp, light.glow);
       part.ball.emissiveColor
         .copyFrom(LIGHT)
         .scaleInPlace(Math.min(1, light.rim * 0.8));

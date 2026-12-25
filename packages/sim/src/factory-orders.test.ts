@@ -10,6 +10,7 @@ import {
   changeOrder,
   goodsOfStore,
   orderLimit,
+  setRecipe,
   startOrder,
 } from "./factory-orders";
 
@@ -59,6 +60,20 @@ test("a counted order makes that many batches and then waits", () => {
     // An idle machine costs nothing until somebody comes.
     expect(ticksToRest(floor)).toBe(0);
   }
+});
+
+test("a waiting machine is set to another product before it has an order", () => {
+  const floor = line();
+  expect(() => setRecipe(floor, "smelter", "copper-cathode", any)).toThrow(
+    "Stop its order first",
+  );
+  stop(floor);
+  const { smelter } = floor.state.plants;
+  smelter.input = { "iron-ore": 7 };
+  const { store, goods } = setRecipe(floor, "smelter", "copper-cathode", any);
+  expect([smelter.target, smelter.input]).toEqual(["copper-cathode", {}]);
+  expect([store, goods]).toEqual(["ore", { "iron-ore": 7 }]);
+  expect(floor.state.orders!.smelter.stopped).toBe(true);
 });
 
 test("skipping repeats ends an order at the same moment as every single step", () => {

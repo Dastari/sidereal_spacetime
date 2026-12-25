@@ -1540,6 +1540,12 @@ const deg = (rad: number) =>
   Number((((rad * 180) / Math.PI + 360) % 360).toFixed(1));
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
 
+/** Which way a ship with this heading flies: 0 is north, and it grows to the west. */
+const compass = (heading: number) =>
+  ["north", "north-west", "west", "south-west"]
+    .concat(["south", "south-east", "east", "north-east"])
+    .at(Math.round((heading / Math.PI) * 4) % 8)!;
+
 export function gateGroups(
   d: Doc,
   gate: Gate,
@@ -1608,6 +1614,10 @@ export function gateGroups(
           },
           ...{ value: deg(gate.heading), min: 0, max: 360, step: 5 },
           onChange: (n: number) => change((g) => void (g.heading = rad(n))),
+        },
+        {
+          ...{ id: "front", label: "Ships go in", kind: "fact" },
+          value: `flying ${compass(gate.heading)}, and come out flying ${compass(gate.heading + Math.PI)}`,
         },
       ],
     },

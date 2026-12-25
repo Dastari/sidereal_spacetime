@@ -6,7 +6,7 @@
  */
 import { SenderError } from "spacetimedb/server";
 import {
-  KEYSTONE_PLAN,
+  STATION_PLANS,
   type StationPlan,
 } from "@sidereal/content/station-plan";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
@@ -24,6 +24,9 @@ import {
   stationStepWords,
   validateStationDraft,
 } from "@sidereal/sim/station-draft";
+import { peopleOfPlan, peopleProblems } from "@sidereal/sim/people-draft";
+import { dressPlan } from "@sidereal/sim/station-dress";
+import { compileStation, furnishOf } from "@sidereal/sim/station-structure";
 import { receipt } from "./construction";
 import type { Context, DraftBook } from "./developer-drafts";
 import { requireDeveloper } from "./developer";
@@ -33,9 +36,6 @@ export { DEVELOPER_STATION_WORKSPACE, STATION_BLUEPRINT_SCHEMA };
 export const STATION_BLUEPRINT_PREFIX = "bp:";
 export const LIVE_STATION_PREFIX = "station:";
 const MAX_PUBLISHED_BLUEPRINTS = 256;
-
-/** Shipped plans that can be worked on. */
-export const STATION_PLANS: readonly StationPlan[] = [KEYSTONE_PLAN];
 
 const fail = (why: string): never => {
   throw new SenderError(why);
@@ -111,8 +111,8 @@ export const STATION_DRAFTS: DraftBook<StationPlan> = {
       if (!plan) return fail("The game does not have this station plan");
       return { document: plan, source: from.design };
     }
-    const document = parseStationPlanJson(
-      JSON.stringify(from.document) ?? "null",
+    const document = dressPlan(
+      parseStationPlanJson(JSON.stringify(from.document) ?? "null"),
     );
     const wrong = validateStationDraft(document, baselineOf(document.id))[0];
     if (wrong) return fail(wrong.text);
@@ -188,14 +188,15 @@ export const STATION_DRAFTS: DraftBook<StationPlan> = {
     // Who works there is changed in the People room only. A layout that was begun before they
     // changed must not bring the old ones back.
     const people = newestStationPlan(ctx.db, designKey)?.people,
-      { people: _old, ...plain } = document;
-    return publishStationPlan(
-      ctx,
-      draft,
-      { ...plain, ...(people ? { people } : {}) },
-      designKey,
-      operationId,
-    );
+      { people: _old, ...plain } = document,
+      plan = { ...plain, ...(people ? { people } : {}) },
+      // They have to stand, sit and go round in the new rooms as well.
+      lost = peopleProblems(
+        peopleOfPlan(plan),
+        compileStation(plan, furnishOf(plan)),
+      ).find(({ severity }) => severity === "error");
+    if (lost) return fail(lost.text);
+    return publishStationPlan(ctx, draft, plan, designKey, operationId);
   },
 };
 

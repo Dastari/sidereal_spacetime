@@ -38,6 +38,7 @@ import {
 } from "@sidereal/sim/ship-captain";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import { activeCharacterFor } from "./active-character";
+import { rockInCircle } from "./asteroid-fields";
 import { isDead, isShipDestroyed } from "./combat-damage";
 import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
 import { deleteRows, forgetMoments, shipRows } from "./developer-rows";
@@ -83,9 +84,9 @@ export const PIRATE_BASES = [
   {
     id: "gregale",
     systemId: ACUBENS.id,
-    /** The middle of the area it watches: the far side of the ice rocks. */
+    /** The middle of the area it watches: free space behind the ice rocks, with their far half. */
     x: GREGALE.x + 60,
-    y: GREGALE.y + 1350,
+    y: GREGALE.y + 2050,
     prefabId: "rj.s.jackal-plan",
   },
 ] as const satisfies readonly (Fix & {
@@ -501,7 +502,8 @@ function sendShip(
     if (
       far >= PIRATES.outOfSightM &&
       far > (best?.far ?? 0) &&
-      !quietPlace(db, base.systemId, at)
+      !quietPlace(db, base.systemId, at) &&
+      !rockInCircle(db, base.systemId, at, 60, undefined, 12)
     )
       best = { ...at, far };
   }

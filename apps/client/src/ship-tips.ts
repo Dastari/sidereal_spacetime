@@ -178,6 +178,8 @@ export interface ShipTipsInput {
     reachable: boolean;
   }>;
   machines: readonly TipObject[];
+  /** The crate in the own beam, and where its middle hangs. */
+  carried?: { id: string; name: string; x: number; y: number };
   /** Personal tractor beam tooltip offers for a ship cargo crate. */
   tractorOffers?: (crateId: string, distanceM: number) => readonly TipOffer[];
   /** The details of any object: name and the commands that need them. */
@@ -186,7 +188,7 @@ export interface ShipTipsInput {
 
 /** The commands of the details of an object, as offers beside it. */
 function detailOffers({ actions, distance = 0 }: ObjectDetailsState) {
-  return actions.flatMap(({ id, label, enabled }): TipOffer[] => {
+  return actions.flatMap(({ id, label, enabled, remote, why }): TipOffer[] => {
     const offer = (
       verb: ActionVerb,
       rest: Partial<TipOffer> = {},
@@ -209,8 +211,13 @@ function detailOffers({ actions, distance = 0 }: ObjectDetailsState) {
     if (id === "component-control") return offer("screen");
     if (id.startsWith("repair-bay:"))
       return offer("switch", { distanceM: 0, clickOnly: true });
+    // Over the ship's network only for whoever means it: the key stays with what is close by.
+    if (remote) return offer("switch", { clickOnly: true });
     if (id.startsWith("switch:") || id.startsWith(HAND_START))
-      return offer("switch");
+      return offer(
+        "switch",
+        why ? { distanceM: 0, blocked: false, refusal: why } : {},
+      );
     return [];
   });
 }
@@ -372,6 +379,17 @@ export function shipTips(input: ShipTipsInput): {
         ? input.tractorOffers(stowed.id, boxGapM(box, at.x, at.y))
         : []),
     ]);
+  }
+  // The picture shows only where it would land, so nothing there can be pointed at. While it
+  // hangs in the beam it is moved or let go, not opened.
+  const { carried } = input;
+  if (carried && input.tractorOffers) {
+    const id = `cargo:${carried.id}`,
+      box = boxAt(carried.x, carried.y, 0.5);
+    found.set(id, {
+      ...{ id, name: carried.name, box, part: true, held: true },
+      offers: input.tractorOffers(carried.id, boxGapM(box, at.x, at.y)),
+    });
   }
   for (const thing of [...input.machines, ...groundTips(input.ground, at)])
     found.set(thing.id, thing);

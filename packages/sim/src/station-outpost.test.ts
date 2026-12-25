@@ -1,0 +1,136 @@
+import { describe, expect, it } from "vitest";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { prefabById } from "@sidereal/content/prefabs";
+import {
+  stationPlanErrors,
+  TUMBE_PLAN,
+  type StationPoint,
+} from "@sidereal/content/station-plan";
+import {
+  stationServicesErrors,
+  TUMBE_SERVICES,
+} from "@sidereal/content/station-services";
+import { shopLayout } from "@sidereal/content/station-shop-layout";
+import { STATION_SHOPS } from "@sidereal/content/station-shops";
+import { canOccupyDeck } from "./construction-collision";
+import { prefabEvaModel } from "./eva";
+import { fitBerth, shipDockProfile } from "./station-docking";
+import { stationFloor } from "./station-floor-signs";
+import {
+  compileStationPower,
+  freshStationPower,
+  solveStationPower,
+} from "./station-power";
+import { stationStructure, wingToStation } from "./station-structure";
+import { stationDeckFrame } from "./station-walk";
+
+/** The outpost at the wild gate: small, but everything in it works. */
+const station = stationStructure(TUMBE_PLAN.id, TUMBE_PLAN.revision)!,
+  { plan } = station;
+
+/** Everywhere a person gets to on foot from the first berth, every door open. */
+function onFoot() {
+  const doors = { doors: new Set(plan.doors.map(({ id }) => id)) },
+    STEP = 0.25,
+    seen = new Set<string>(),
+    todo: StationPoint[] = [[18, 22.5]];
+  while (todo.length) {
+    const [x, y] = todo.pop()!,
+      key = `${x},${y}`;
+    if (seen.has(key)) continue;
+    const frame = stationDeckFrame(station, "s", 2, doors, { x, y });
+    if (
+      !frame ||
+      !canOccupyDeck(
+        frame,
+        { shipId: "s", deckId: frame.deckId, position: [x, y] },
+        0.3,
+      )
+    )
+      continue;
+    seen.add(key);
+    todo.push([x + STEP, y], [x - STEP, y], [x, y + STEP], [x, y - STEP]);
+  }
+  return ([x, y]: readonly [number, number], slack = 0.5) => {
+    const [i, j] = [x, y].map((v) => Math.round(v / STEP)) as [number, number],
+      n = Math.ceil(slack / STEP);
+    for (let a = -n; a <= n; a++)
+      for (let b = -n; b <= n; b++)
+        if (seen.has(`${(i + a) * STEP},${(j + b) * STEP}`)) return true;
+    return false;
+  };
+}
+
+describe("the outpost Tumbe", () => {
+  it("is a valid plan with valid services, signs included", () => {
+    expect(stationPlanErrors(plan)).toEqual([]);
+    expect(stationServicesErrors(plan, TUMBE_SERVICES)).toEqual([]);
+    expect(stationFloor(plan, station.furnish).lines.length).toBeGreaterThan(0);
+  });
+
+  it("runs on its own reactor", () => {
+    const net = compileStationPower(plan, TUMBE_SERVICES),
+      power = solveStationPower(net, freshStationPower(net));
+    expect(power.cooled).toBe(true);
+    expect([...power.sections.values()].map(({ level }) => level)).toEqual(
+      TUMBE_SERVICES.sections.map(() => "mains"),
+    );
+  });
+
+  it("lets a person walk to both sides of every door, to every berth and counter", () => {
+    const reached = onFoot(),
+      wing = (id: string) => plan.wings.find((w) => w.id === id)!;
+    for (const door of plan.doors) {
+      if (door.kind === "window" || door.kind === "counter") continue;
+      const [x, y] = door.at,
+        across: StationPoint = door.axis === "x" ? [0, 1] : [1, 0];
+      for (const side of [-1, 1])
+        expect(
+          reached(
+            wingToStation(wing(door.wing), [
+              x + across[0] * side,
+              y + across[1] * side,
+            ]),
+          ),
+          `${door.id} ${side}`,
+        ).toBe(true);
+    }
+    for (const { id, room, kind, at, normal } of plan.berths) {
+      if (kind === "bay") continue;
+      const own = plan.rooms.find((r) => r.id === room)!.wing;
+      expect(
+        reached(
+          wingToStation(wing(own), [
+            at[0] - normal[0] * 1.2,
+            at[1] - normal[1] * 1.2,
+          ]),
+        ),
+        id,
+      ).toBe(true);
+    }
+    // The way round a ship in the bay, along its back wall.
+    expect(reached(wingToStation(wing("bay"), [6, 32]))).toBe(true);
+    const shops = STATION_SHOPS.filter(({ planId }) => planId === plan.id);
+    expect(shops).toHaveLength(2);
+    for (const shop of shops)
+      for (const desk of shopLayout(station, shop)!.desks)
+        expect(reached(desk.at), desk.id).toBe(true);
+  });
+
+  it("takes every small and medium ship at every berth", () => {
+    const catalog = defaultPrefabComponentCatalog();
+    for (const id of [
+      "fed.m.wayfarer-plan",
+      "ind.m.mule-plan",
+      "rj.m.marauder-plan",
+      "fed.s.wren-plan",
+    ]) {
+      const doc = prefabById(id)!,
+        profile = shipDockProfile(prefabEvaModel(doc, catalog), doc.sizeClass);
+      for (const berth of plan.berths)
+        expect(fitBerth(plan, berth.id, profile).ok, `${id} ${berth.id}`).toBe(
+          true,
+        );
+    }
+  });
+});

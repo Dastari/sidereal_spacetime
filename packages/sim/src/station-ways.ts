@@ -771,6 +771,15 @@ export function senseStationDoors(
         const blocked = off < IN_THE_WAY_M && beside < BODY_RADIUS_M;
         // In a lock the half a person stands in tells which side they want.
         const inLock = !!way.chamber && within(person.x, person.y, way.chamber);
+        // The lock stands in one of its two rooms: who waits beside it there is not at its far door.
+        const besideLock =
+          !!way.chamber &&
+          !inLock &&
+          (at[across] - way.a[across]) *
+            (way.chamber[across] +
+              way.chamber[across + 2]! -
+              2 * way.a[across]) >
+            0;
         const sweptNear =
           !!person.from &&
           !inLock &&
@@ -791,10 +800,11 @@ export function senseStationDoors(
             }));
         const near = inLock
           ? off <= way.door.chamber! / 2
-          : (off <= way.timing.senseM &&
+          : !besideLock &&
+            ((off <= way.timing.senseM &&
               beside <= 0.4 &&
               inRooms(ways, way.door, person)) ||
-            sweptNear;
+              sweptNear);
         if (!blocked && !near) continue;
         const free =
           (way.pad ? person.pad === way.pad : person.staff) ||

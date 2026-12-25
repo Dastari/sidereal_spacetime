@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { inventoryDefinition } from "@sidereal/content/inventory";
-import { combatNote, trackReload } from "./combat-status";
+import { combatNote, reloadOf, trackReload } from "./combat-status";
 import { createCombatInput, type CombatInputState } from "./combat-input";
 
 test("R reloads a reloadable, not-full weapon at most once a second", async () => {
@@ -113,22 +113,23 @@ test("the HUD says reloading, the weapon mode, or 'not yet usable' for held tool
   expect(until.current).toBe(0);
   trackReload({ ...action, reloadSequence: 2n }, until, seen, 1000);
   expect(until.current).toBe(3000);
-  expect(combatNote("rifle", undefined, action, until.current, 2000)).toBe(
-    "Reloading…",
+  expect(reloadOf("rifle", action, until.current, 2000)).toEqual({
+    until: 3000,
+    ms: 2000,
+  });
+  expect(reloadOf("rifle", action, until.current, 3000)).toBeUndefined();
+  expect(reloadOf("shotgun", action, until.current, 2000)).toBeUndefined();
+  expect(combatNote("rifle", undefined)).toBe("R reload");
+  expect(combatNote("grenade", undefined)).toMatch(/Throw/);
+  expect(combatNote("baton", undefined)).toMatch(/Melee/);
+  expect(combatNote(undefined, inventoryDefinition("repair-tool"))).toMatch(
+    /Tool · not yet usable/,
   );
-  expect(combatNote("rifle", undefined, action, until.current, 3500)).toBe(
-    "R reload",
+  expect(combatNote(undefined, inventoryDefinition("medkit"))).toBe(
+    "Use it from a quick slot",
   );
-  expect(combatNote("grenade", undefined, undefined, 0)).toMatch(/Throw/);
-  expect(combatNote("baton", undefined, undefined, 0)).toMatch(/Melee/);
-  expect(
-    combatNote(undefined, inventoryDefinition("repair-tool"), undefined, 0),
-  ).toMatch(/Tool · not yet usable/);
-  expect(
-    combatNote(undefined, inventoryDefinition("medkit"), undefined, 0),
-  ).toBe("Use it from a quick slot");
-  expect(
-    combatNote(undefined, inventoryDefinition("medgun"), undefined, 0),
-  ).toMatch(/Medical · not yet usable/);
-  expect(combatNote(undefined, undefined, undefined, 0)).toBeUndefined();
+  expect(combatNote(undefined, inventoryDefinition("medgun"))).toMatch(
+    /Medical · not yet usable/,
+  );
+  expect(combatNote(undefined, undefined)).toBeUndefined();
 });

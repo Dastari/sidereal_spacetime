@@ -38,6 +38,7 @@ import {
   wallRun,
   type KitRun,
 } from "./runs";
+import { roofParts } from "./roof-parts";
 import { roofTiles } from "./roof-tiles";
 
 /** Optional facts about an outer wall; without them it is still valid. */
@@ -70,13 +71,21 @@ type Kinds =
   | "roofItem"
   | "cargoBay";
 
-/** The look of each ship component on a roof mount of a station. */
-export const KIT_ROOF_ITEMS: Readonly<Record<string, string>> = {
-  "shield-emitter.lg": "platform.pylon.roof",
-  "radiator.xxl": "roof.equip.radiator.xxl",
-  "solar-array.xxl": "roof.equip.solar.xxl",
-  "radar-array.xxl": "roof.equip.radar.xxl",
-  "relay-beacon.xxl": "roof.equip.beacon.xxl",
+/** The look of each ship component on a roof mount of a station: the piece of
+ * the kit, and for one whose origin is a corner its middle and its scale. */
+export const KIT_ROOF_ITEMS: Readonly<
+  Record<string, { id: string; middle?: [number, number]; scale?: number }>
+> = {
+  "shield-emitter.lg": { id: "platform.pylon.roof" },
+  "radiator.xxl": { id: "roof.equip.radiator.xxl" },
+  "solar-array.xxl": { id: "roof.equip.solar.xxl" },
+  "radar-array.xxl": { id: "roof.equip.radar.xxl" },
+  "relay-beacon.xxl": { id: "roof.equip.beacon.xxl" },
+  // A small station wears what the rooftops of a large one have in passing.
+  "radiator.lg": { id: "roof.radiator.4x4", middle: [2, 2], scale: 0.78 },
+  "fuel-tank.lg": { id: "roof.tanks.4x4", middle: [2, 2], scale: 0.76 },
+  "radar-array.lg": { id: "roof.dish.2", middle: [1.12, 0.88], scale: 1.6 },
+  "relay-beacon.md": { id: "roof.mast.1", middle: [0.5, 0.5] },
 };
 /** Platforms that stand off the hull: where the arm leaves them. */
 const PLATFORMS = { "platform.pylon": 3, "platform.gun": 5.3 } as const,
@@ -600,8 +609,13 @@ export function stationKitPieces(
       stampFacadeCorner(kit, sink, front, layer, own);
     },
     roofItem(sink, { component }) {
-      const id = KIT_ROOF_ITEMS[component];
-      if (id) kit.stamp(sink, id, 0, 0, 0, 0, { lod: options.hullLod });
+      const item = KIT_ROOF_ITEMS[component];
+      if (!item) return;
+      const { id, middle: [x, y] = [0, 0], scale = 1 } = item;
+      kit.stamp(sink, id, -x * scale, -y * scale, 0, 0, {
+        stretch: [scale, scale, scale],
+        lod: options.hullLod,
+      });
     },
     pylon: (sink, { armM }) => platform(sink, "platform.pylon", armM),
     gunPlatform: (sink, { armM }) => platform(sink, "platform.gun", armM),
@@ -642,7 +656,7 @@ export function stationKitPieces(
           });
       }
     },
-    roof(sink, { w, d, room, bay, clear, taken }) {
+    roof(sink, { w, d, room, bay, clear, taken, busy }) {
       let seed = w * 31 + d;
       for (const c of room) seed = (seed * 33 + c.charCodeAt(0)) >>> 0;
       // A slab closes the roof and shows as seams between sheets of 4 m, small
@@ -670,14 +684,22 @@ export function stationKitPieces(
             ROOF_DECK * (0.85 + 0.3 * tone()),
           );
         }
-      for (const { id, x, y, z, stretch, shade = 1 } of roofTiles(
-        w,
-        d,
-        seed,
-        bay,
-        clear,
-        taken,
-      ))
+      const tiles = roofTiles(w, d, seed, bay, clear, taken),
+        small = busy && roofParts(w, d, seed, tiles, bay, clear, taken);
+      for (const [x0, y0, x1, y1, z] of small ? small.stripes : [])
+        sink.plate(
+          "accent",
+          [
+            [x0, y0],
+            [x1, y0],
+            [x1, y1],
+            [x0, y1],
+          ],
+          z,
+        );
+      for (const { id, x, y, z, stretch, shade = 1 } of small
+        ? [...tiles, ...small.parts]
+        : tiles)
         for (const layer of ["solid", "glow"] as const)
           kit.stamp(sink, id, x, y, z, 0, {
             stretch,

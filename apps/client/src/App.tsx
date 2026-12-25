@@ -11,6 +11,7 @@ import { courseTo, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
 import { useShipBuilder } from "./ship-builder/hook";
+import { buyStationRepair, stationRepairOffer } from "./station-repair";
 import { queueRepairBays } from "./ship-builder/queue-view";
 import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
@@ -118,7 +119,7 @@ import {
 import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { useSharedWorldEntry } from "./use-shared-world-entry";
 import { remoteExhaustByShip, remoteRedlineShips } from "./remote-exhaust";
-import { createDeliveryShips } from "./delivery-ships";
+import { createDeliveryShips, keepStationTime } from "./delivery-ships";
 import {
   buildConstructionDoors,
   createModulePreloader,
@@ -304,6 +305,7 @@ import { activeMiningNotice, shipMiningTips } from "./mining";
 import { miningForScene } from "./mining-scene";
 import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
 import {
+  carriedCrate,
   crateTractorOffers,
   engagePersonalTractor,
   ownTractorLink,
@@ -333,7 +335,7 @@ import { questLead, shownFrom, type QuestLead } from "./quest-lead";
 import { createQuests } from "./quests";
 import { createScenePlayer } from "./scene-player";
 import { talkOfPanel } from "./npc-talk";
-import { createTalk } from "./talk";
+import { createTalk, type TalkMusicStep } from "./talk";
 import {
   droneName,
   openDroneService,
@@ -373,7 +375,7 @@ import {
   createRosterReader,
   plainError,
 } from "./character-roster";
-import { combatNote, trackReload } from "./combat-status";
+import { combatNote, reloadOf, trackReload } from "./combat-status";
 import {
   objectDetails,
   interactionAction,
@@ -796,6 +798,11 @@ export default function App({
       failed: (reason) => setError(cargoFailure(reason)),
       still: () => sceneState.current.reducedMotion ?? false,
       changed: () => gui.current?.invalidate(),
+      // The music player that can do this comes with the soundplan.
+      music: (step) =>
+        (
+          gameAudio as { setTalkMusic?(step?: TalkMusicStep): void }
+        ).setTalkMusic?.(step),
     }),
   );
   useEffect(() => () => talk.dispose(), [talk]);
@@ -2919,6 +2926,7 @@ export default function App({
                 docked:
                   c.db.ownStationBerth.shipId.find(ship.id)?.phase === "docked",
                 mounts: prefabShip?.doc.mounts ?? [],
+                offer: stationRepairOffer(c.db, ship.id),
               },
             )
           : undefined,
@@ -2958,10 +2966,12 @@ export default function App({
       note: combatNote(
         combat?.weaponDefinitionId,
         heldHandheld,
+        combat?.weaponItemId,
+      ),
+      reload: reloadOf(
+        combat?.weaponDefinitionId,
         ownCombatAction,
         reloadingUntil.current,
-        performance.now(),
-        combat?.weaponItemId,
       ),
       energy: combat?.energy ?? 0,
       capacity: combat?.capacity ?? 0,
@@ -3505,6 +3515,7 @@ export default function App({
             !isRackContainer(row.id),
         ),
         cargo: [...c.db.ownShipCargoContainers.iter()],
+        carried: carriedCrate(c.db),
         tractorOffers: (crateId, distanceM) =>
           crateTractorOffers({
             db: c.db,
@@ -4080,7 +4091,7 @@ export default function App({
         (row) =>
           row.shipId === live.current.actor?.shipId &&
           PREFAB_OBJECT_PREFIX + "mount:" + row.mountId === placementId &&
-          row.reachable &&
+          (row.reachable || row.atConsole) &&
           deviceSwitchAction(row) === action,
       );
       if (!control) return;
@@ -4377,7 +4388,7 @@ export default function App({
         anchor: view.current?.objectOnScreen(eye).object,
       };
     if (!tip) return undefined;
-    const { object, rows, by } = tip,
+    const { object, rows, by, leave } = tip,
       { uiState, evaPhase } = live.current,
       seen = view.current?.objectOnScreen(object),
       // From outside, the seat is somewhere behind the hull.
@@ -4388,6 +4399,7 @@ export default function App({
       note: object.note,
       accent: object.accent,
       rows,
+      leave,
       brief: by === "near",
       anchor: hidden ? undefined : seen?.object,
       avoid:
@@ -4557,7 +4569,8 @@ export default function App({
   };
   /** The row of the tooltip with this key. False when there is none. */
   const interact = (key: "E" | "X" = "E") => {
-    const row = readTip()?.rows.find((r) => r.key === key);
+    const tip = readTip(),
+      row = [...(tip?.rows ?? []), tip?.leave].find((r) => r?.key === key);
     if (row) runTip(row.id);
     return !!row;
   };
@@ -4817,11 +4830,13 @@ export default function App({
                     if (!c || !shipId) return;
                     const args = { shipId, operationId: createOperationId() };
                     void (
-                      order === "send"
-                        ? c.reducers.startShipRepairQueue(args)
-                        : order === "stop"
-                          ? c.reducers.cancelShipBuildQueue(args)
-                          : c.reducers.resumeShipBuildQueue(args)
+                      order === "pay"
+                        ? buyStationRepair(c, shipId)
+                        : order === "send"
+                          ? c.reducers.startShipRepairQueue(args)
+                          : order === "stop"
+                            ? c.reducers.cancelShipBuildQueue(args)
+                            : c.reducers.resumeShipBuildQueue(args)
                     ).catch((e) => setError(cargoFailure(e)));
                   },
                   cancelMedkit: () =>
@@ -5849,7 +5864,10 @@ export default function App({
         return r;
       },
       weaponAudio: worldSound.weaponEvent,
-      stationAudio: worldSound.stationMoment,
+      stationAudio: (moment) => {
+        keepStationTime(moment.now);
+        worldSound.stationMoment(moment);
+      },
       factoryAudio: worldSound.factoryMoment,
       bayAudio: worldSound.bayMoment,
       shipSystems:
@@ -6392,7 +6410,7 @@ export default function App({
       entered: enteredWorld,
       work:
         ready && c && actor?.connected
-          ? workReadings(c.db, actor.shipId)
+          ? workReadings(c.db, actor.shipId, stationHere?.stationId)
           : undefined,
       systemId: sharedAdmission?.systemId,
       chargingDrive: jumpDrive?.own && jumpDrive.phase === "charging",

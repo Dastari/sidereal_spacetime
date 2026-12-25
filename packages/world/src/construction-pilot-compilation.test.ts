@@ -3,6 +3,7 @@ const state = vi.hoisted(() => ({
   dirty: true,
   compiles: 0,
   power: true,
+  status: "ready",
   powerStatus: "ready" as "ready" | "stale-power" | "unpowered",
 }));
 vi.mock("spacetimedb/server", async () =>
@@ -54,6 +55,9 @@ test("explicit entry resolves pending walking mass; consumption readers never ex
       constructionFlightDirty: {
         shipId: { find: () => (state.dirty ? { shipId: "ship" } : undefined) },
       },
+      constructionFlightCompiled: {
+        shipId: { find: () => ({ status: state.status }) },
+      },
     },
   };
   expect(
@@ -72,6 +76,12 @@ test("explicit entry resolves pending walking mass; consumption readers never ex
     ),
   ).toBe(true);
   expect(state.compiles).toBe(1);
+  // A ship refused by an older release is tried again when somebody takes the helm.
+  state.status = "rejected";
+  constructionPilotRepository(ctx, "actor", true).hasOperationalFlight("ship");
+  constructionPilotRepository(ctx, "actor").hasOperationalFlight("ship");
+  expect(state.compiles).toBe(2);
+  state.status = "ready";
 });
 
 test("command consumption fails closed on stale power before any pending flight compile", () => {

@@ -30,6 +30,8 @@ interface Colliders {
   floors: StationPoint[][];
   segments: DeckColliderSegment[];
   obstacles: DeckObstacle[];
+  /** Of the obstacles, made once: the frame is built again at every step of a door. */
+  edges?: DeckColliderSegment[];
   openings: StationOpening[];
   links: { key: string; obstacle: DeckObstacle }[];
 }
@@ -127,8 +129,7 @@ export function stationDeckFrame(
   const index = indexOf(deck),
     part = at ? near(index, at.x, at.y) : index.whole;
   const extra = passages.extra?.(deckNumber, at);
-  const obstacles = [
-    ...part.obstacles,
+  const more = [
     ...part.links
       .filter(({ key }) => !passages.ownLinks && !passages.links?.has(key))
       .map(({ obstacle }) => obstacle),
@@ -140,7 +141,7 @@ export function stationDeckFrame(
     fingerprint: `${station.plan.id}@${station.plan.revision}`,
     elevationM: deck.elevationM,
     floors: extra?.floors ? [...part.floors, ...extra.floors] : part.floors,
-    obstacles,
+    obstacles: [...part.obstacles, ...more],
     segments: [
       ...part.segments,
       ...(extra?.segments ?? []),
@@ -156,7 +157,8 @@ export function stationDeckFrame(
           b,
           halfWidthM: STATION_WALL_HALF_M,
         })),
-      ...obstacles.flatMap(obstacleEdges),
+      ...(part.edges ??= part.obstacles.flatMap(obstacleEdges)),
+      ...more.flatMap(obstacleEdges),
     ],
     pace: extra?.pace,
   };
