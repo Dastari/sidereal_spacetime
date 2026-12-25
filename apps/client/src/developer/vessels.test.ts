@@ -413,6 +413,7 @@ describe("createVesselsRoom", () => {
   });
 
   test("lists Station plans in the Vessels room, edits a room on a station draft, and publishes rev 2", async () => {
+    const live = vi.fn();
     const ui = { invalidate: vi.fn() } as unknown as {
       invalidate: ReturnType<typeof vi.fn>;
       view: DeveloperVesselsProps;
@@ -484,7 +485,8 @@ describe("createVesselsRoom", () => {
           by: "Admin",
           micros: "200",
           dropped: false,
-          document: id.startsWith("live:") ? KEYSTONE_PLAN : stationDoc,
+          document:
+            id.startsWith("live:") && !published ? KEYSTONE_PLAN : stationDoc,
           steps:
             stationDoc === KEYSTONE_PLAN
               ? []
@@ -527,6 +529,15 @@ describe("createVesselsRoom", () => {
       changed: vi.fn(),
       benchStateChanged: vi.fn(),
       choose: vi.fn(),
+      live,
+      shops: async () => ({
+        stations: [
+          {
+            ...{ id: "station-1", name: "Test station", shops: [] },
+            ...{ planId: "keystone", planRevision: 1 },
+          },
+        ],
+      }),
     });
 
     room.open();
@@ -570,6 +581,18 @@ describe("createVesselsRoom", () => {
     expect(room.state().stationList?.designs.some((d) => d.published)).toBe(
       true,
     );
+
+    // The world has not changed; the button that published it now brings it to the station.
+    expect(live).not.toHaveBeenCalled();
+    room.draw({ x: 12, y: 52, w: 1416, h: 800 });
+    expect(ui.view.inspector?.primary?.label).toBe(
+      "Bring Dev rev 1 to a station…",
+    );
+    ui.view.inspector!.primary!.run!();
+    expect(live.mock.calls[0]![0]).toEqual({
+      ...{ do: "design", kind: "station", id: "station-1" },
+      design: "keystone@1000001",
+    });
   });
 
   test("takes over a live ship or station into a new draft with expectedRevision 0 and human-readable Based on label", async () => {
