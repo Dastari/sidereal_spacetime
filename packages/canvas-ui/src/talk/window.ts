@@ -24,7 +24,7 @@ import {
   linkTextHeight,
   type LinkTextLayout,
 } from "./link-text";
-import { drawQuestOffer, questOfferHeight } from "./quest-card";
+import { drawQuestOffer, drawReward, questOfferHeight } from "./quest-card";
 import {
   CHOICE_LOOK,
   HINT_LOOK,
@@ -447,6 +447,19 @@ export function createTalkWindow(
       );
   }
 
+  /** What an offer pays, under the answers and always in sight. False where there is no room. */
+  function drawPay(ui: CanvasUI, view: TalkView, l: TalkLayout) {
+    if (!view.offer || history || l.stacked || !l.choices.w) return false;
+    const { x, y, w, h } = l.choices,
+      { reward } = view.offer,
+      tall = drawReward(ui, { x, y, w, h: 0 }, reward, false),
+      top = y + h - tall;
+    if (top - 22 < y + view.choices.length * (l.row + GAP)) return false;
+    drawText(ui, "Reward", x + 2, top - 20, { size: 14, color: palette.muted });
+    drawReward(ui, { x, y: top, w, h: 0 }, reward);
+    return true;
+  }
+
   function drawBody(ui: CanvasUI, view: TalkView, l: TalkLayout) {
     const r = l.text;
     if (history) {
@@ -473,6 +486,7 @@ export function createTalkWindow(
       return;
     }
     if (view.offer) {
+      const pay = !drawPay(ui, view, l);
       body ??= createScrollArea(ui, "talk-offer", { label: "The quest" });
       body.draw(r, (v) => {
         // First what they say about it, then what it is.
@@ -484,8 +498,9 @@ export function createTalkWindow(
           "talk-offer",
           { x: v.x, y: v.y + h, w: v.w, h: 0 },
           view.offer!,
+          pay,
         );
-        return { h: h + questOfferHeight(ui, view.offer!, v.w) };
+        return { h: h + questOfferHeight(ui, view.offer!, v.w, pay) };
       });
       return;
     }

@@ -546,13 +546,17 @@ export const lessonKeys = (at: {
   readonly helm: boolean;
   /** The deck is in the picture, not the ship from outside. */
   readonly deck: boolean;
+  /** At a berth: the ship does not move, and the way goes on by foot. */
+  readonly docked?: boolean;
 }): readonly (readonly [actions: readonly ActionId[], does: string])[] =>
   at.helm
-    ? [
-        [["forward", "back"], "Forward, back"],
-        [["left", "right"], "Turn"],
-        [["view"], at.deck ? "Look outside" : "Look inside"],
-      ]
+    ? at.docked
+      ? [[["interact"], "Leave the helm"]]
+      : [
+          [["forward", "back"], "Forward, back"],
+          [["left", "right"], "Turn"],
+          [["view"], at.deck ? "Look outside" : "Look inside"],
+        ]
     : [
         [["forward", "left", "back", "right"], "Walk"],
         [["interact"], "Use"],

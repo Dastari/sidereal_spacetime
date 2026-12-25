@@ -143,7 +143,11 @@ export function stationWaysView(
     return {
       id: "lift",
       verb: "lift",
-      label: "Call lift",
+      // It stands behind these doors.
+      label:
+        state.to === place.deck && state.phase !== "moving"
+          ? "Open lift"
+          : "Call lift",
       distanceM: stationLiftGapM(shaft, place),
       reachM: LIFT_CALL_REACH_M,
       refusal:

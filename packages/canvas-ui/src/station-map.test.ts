@@ -227,3 +227,38 @@ for (const [name, w, h] of [
       expect(drawn.some((t) => t.includes("FIND YOUR FEET"))).toBe(true);
     });
   });
+
+it("leads to the front of a lift or stair and away from it, never along its side", () => {
+  const bumps: string[] = [];
+  let seen = 0;
+  for (const from of plan.rooms)
+    for (const to of ["ring", "general", "wlobby"]) {
+      const guide = stationGuide(
+        ways,
+        {
+          wing: from.wing,
+          deck: from.deck,
+          room: from.id,
+          at: [
+            (from.rect[0] + from.rect[2]) / 2,
+            (from.rect[1] + from.rect[3]) / 2,
+          ],
+        },
+        to,
+      );
+      for (const leg of guide?.legs ?? []) {
+        const link = plan.links.find(({ id }) => id === leg.link?.id),
+          end = leg.points.at(-1)!,
+          before = leg.points.at(-2);
+        if (link?.kind !== "lift" || !before) continue;
+        seen++;
+        const [x0, , x1] = link.rect,
+          across = end[0] === x0 || end[0] === x1 ? 0 : 1;
+        // The last stretch goes straight at the door.
+        if (Math.abs(before[1 - across]! - end[1 - across]!) > 0.3)
+          bumps.push(`${from.id} > ${link.id}, ${before} > ${end}`);
+      }
+    }
+  expect(seen).toBeGreaterThan(20);
+  expect([...new Set(bumps)]).toEqual([]);
+});

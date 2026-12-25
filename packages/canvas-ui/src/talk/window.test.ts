@@ -107,3 +107,24 @@ it("uses full width and compact height without a choice divider when there are n
   expect(kit.ui.hits.some((h) => h.id === "talk-history")).toBe(false);
   expect(kit.ui.hits.some((h) => h.id === "talk-leave")).toBe(true);
 });
+it("keeps what an offer pays in sight, however long the talk about it is", () => {
+  view = {
+    ...view,
+    parts: ["It is a long story. ".repeat(60)],
+    offer: {
+      name: "Short weight",
+      level: 1,
+      summary: "Look at the scales.",
+      steps: ["Look", "Tell"],
+      reward: { money: [], experience: 60, items: [] },
+    },
+  };
+  const at: number[] = [];
+  kit.ui.ctx.fillText = (text, _x, y) => {
+    if (text === "60 XP") at.push(y);
+  };
+  kit.paint();
+  // In one place, and on the screen.
+  expect(new Set(at).size).toBe(1);
+  expect(at[0]).toBeLessThan(900);
+});

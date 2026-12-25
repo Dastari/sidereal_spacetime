@@ -56,7 +56,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
           ],
         },
         leads: "station:keystone",
-        text: "Request docking at Keystone",
+        text: "Select Keystone and request docking",
       },
       {
         id: "dock",

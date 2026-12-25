@@ -110,6 +110,10 @@ it("shows the keys of the moment under the first job, and under nothing else", (
     expect.arrayContaining(["Turn", "Look outside"]),
   );
   expect(track(false, false)).not.toContain("Walk");
+  // At a berth the ship does not move: the way goes on by foot.
+  expect(lessonKeys({ helm: true, deck: false, docked: true })).toEqual([
+    [["interact"], "Leave the helm"],
+  ]);
 });
 it("says a whole step beside its count at the edge of the screen", () => {
   const text = "Leave the last glass in the East gallery and wait";
