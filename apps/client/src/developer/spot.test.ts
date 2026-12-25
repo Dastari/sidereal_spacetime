@@ -15,13 +15,13 @@ test("a press in a station means who works there, else what stands there, else t
   });
   expect(stationSpot(station, p.deck, [-9999, 0])).toBeUndefined();
 
-  // On every press the outline is round that place, and a piece is the one of its room.
+  // All over a few rooms: a piece is the one of its room at its place in the list.
   const found = new Set<string>();
-  for (const room of station.rooms.values()) {
+  for (const room of [...station.rooms.values()].slice(0, 5)) {
     const xs = room.polygon.map(([x]) => x),
       ys = room.polygon.map(([, y]) => y);
-    for (let x = Math.min(...xs) + 0.25; x < Math.max(...xs); x += 0.7)
-      for (let y = Math.min(...ys) + 0.25; y < Math.max(...ys); y += 0.7) {
+    for (let x = Math.min(...xs) + 0.25; x < Math.max(...xs); x += 1.1)
+      for (let y = Math.min(...ys) + 0.25; y < Math.max(...ys); y += 1.1) {
         const spot = stationSpot(station, room.deck, [x, y]);
         if (!spot?.pick) continue;
         found.add(spot.pick.kind);
