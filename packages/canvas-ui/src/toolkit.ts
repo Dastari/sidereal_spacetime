@@ -561,9 +561,15 @@ export class CanvasUI {
   private get typing() {
     return (this.textInput ??= new TextInput(this));
   }
-  /** Opens an on-screen keyboard when a controller confirms a field.
-   * Return false to keep the field's ordinary Enter behaviour. */
-  textKeyboard?: (id: string) => boolean;
+  /** The on-screen keyboard, for a controller. */
+  textKeyboard?: {
+    /** A controller confirmed a field. False keeps the ordinary Enter of the field. */
+    open(id: string): boolean;
+    /** Buttons that type while it is open. False: not taken. */
+    pad(command: PadCommand): boolean;
+    /** Queues its overlay, once in every paint. */
+    draw(): void;
+  };
   private dialog?:
     | {
         kind: "confirmation";
@@ -906,6 +912,11 @@ export class CanvasUI {
       (isEditableTarget(document.activeElement) && !this.typing.owns())
     )
       return;
+    if (this.textKeyboard?.pad(command)) {
+      this.inputModality = "gamepad";
+      this.invalidate();
+      return;
+    }
     const hit = this.hits.find((h) => h.id === this.focus && !h.disabled);
     const direction = ["up", "down", "left", "right"].includes(command)
       ? (command as FocusDirection)
@@ -944,7 +955,7 @@ export class CanvasUI {
       !this.dialog &&
       !this.picker &&
       !this.actionMenu &&
-      this.textKeyboard?.(hit.id)
+      this.textKeyboard?.open(hit.id)
     ) {
       this.inputModality = "gamepad";
       this.invalidate();
@@ -2284,6 +2295,7 @@ export class CanvasUI {
     this.overlayQueue = [];
     marks?.draw();
     this.draw();
+    this.textKeyboard?.draw();
     const covered =
       !!(
         this.overlayQueue.length ||

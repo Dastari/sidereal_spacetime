@@ -1,3 +1,4 @@
+import { createOnScreenKeyboard } from "../kit/forms/on-screen-keyboard";
 import { buttonWidth, drawButton, drawIconButton } from "../kit/display/button";
 import { calloutHeight, drawCallout } from "../kit/display/card";
 import { drawPlate } from "../kit/display/hud";
@@ -78,8 +79,14 @@ export interface ShipDesignerProps {
 }
 
 /** The builder paints on a canvas of its own, over the ship that is drawn underneath. */
-export const createShipDesignerCanvas = (canvas: HTMLCanvasElement) =>
-  new CanvasUI(canvas, undefined, { label: "Ship builder", scopedInput: true });
+export function createShipDesignerCanvas(canvas: HTMLCanvasElement) {
+  const ui = new CanvasUI(canvas, undefined, {
+    label: "Ship builder",
+    scopedInput: true,
+  });
+  createOnScreenKeyboard(ui).attach();
+  return ui;
+}
 
 /** Shelf, ship and price around the ship, which stays in the open middle. */
 export function createShipDesigner(ui: CanvasUI) {
