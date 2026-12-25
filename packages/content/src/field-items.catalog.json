@@ -2875,15 +2875,15 @@
       "files": {
         "lod0": {
           "file": "field/part_silicon_wafer.glb",
-          "sha256": "06bc8d30fd1a5b9896da37400788212b1916a5ed77bc7e53eb7ae938cd4a9502",
-          "bytes": 344740,
-          "tris": 3496
+          "sha256": "70a55bc635ce625e1f55d59790345350da294b2f420b5363f547f0e818e664d1",
+          "bytes": 112168,
+          "tris": 1418
         },
         "lod1": {
           "file": "field/part_silicon_wafer.lod1.glb",
-          "sha256": "e058a5d88c69121160fc555314d6748eac9ab359d87cf91d4189afb910c32616",
-          "bytes": 96572,
-          "tris": 1040
+          "sha256": "d2f1d24f95522257a9ad815f64de79d219896bf0d4a6f0533b52c0e97e4f56f3",
+          "bytes": 32272,
+          "tris": 388
         }
       },
       "palette": {

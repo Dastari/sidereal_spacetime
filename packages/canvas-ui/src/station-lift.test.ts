@@ -3,6 +3,7 @@ import { kitFixture } from "./kit/test-fixture";
 import {
   drawStationLiftPanel,
   drawStationStaffButton,
+  drawStationWayNotice,
   stationLiftPanelHeight,
   stationLiftStatus,
   stationWayNotice,
@@ -99,6 +100,24 @@ it("says what the lift is doing", () => {
     "Down · Deck 1",
   );
   expect(stationLiftStatus({ ...state, full: true })).toBe("Too many people");
+});
+
+it("shows all it says, on as many lines as that takes", () => {
+  const kit = kitFixture(400, 300),
+    text = vi.spyOn(kit.ui, "text");
+  const draw = (step: number) => {
+    text.mockClear();
+    let h = 0;
+    const notice = { kind: "struck", gate: false, step, untilMs: 9 } as const;
+    kit.ui.draw = () =>
+      void (h = drawStationWayNotice(kit.ui, { x: 0, y: 0, w: 300 }, notice));
+    kit.paint();
+    return { h, words: text.mock.calls.map(([word]) => word).join(" ") };
+  };
+  const last = draw(3);
+  expect(last.words).toContain("treats you as an attacker");
+  expect(last.words).not.toContain("…");
+  expect(last.h).toBeGreaterThan(draw(2).h);
 });
 
 it("tells a refused person why, also for a reason it does not know", () => {

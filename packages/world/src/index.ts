@@ -101,13 +101,8 @@ import {
 } from "./exploration-tables";
 import * as exploration from "./exploration";
 import {
-  classifyPilotIntentRejection,
-  DAMAGE_UPDATE_ERROR,
-  HELM_BROKEN_ERROR,
-  LATE_COMMAND_ERROR,
-  NO_FUEL_ERROR,
   OCCUPY_CONTROL_STATION_ERROR,
-  STALE_SHIP_POWER_ERROR,
+  pilotRefusal,
 } from "./pilot-intent-guard";
 import { shipFurnishingState } from "./ship-furnishings-tables";
 import { editShipFurnishing as editFurnishing } from "./ship-furnishings";
@@ -1603,6 +1598,7 @@ export const releaseInputControl = db.reducer((ctx) => {
   auth.requireGame(ctx);
   inputControl.releaseInputControl(ctx);
 });
+const NO_FIELD = "Supercruise requires a powered helm in shared space";
 export const setSupercruise = db.reducer(
   {
     enabled: t.bool(),
@@ -1652,12 +1648,11 @@ export const setSupercruise = db.reducer(
       admission?.shipId !== shipId ||
       admission.systemId !== motion.systemId ||
       combatDamage.isDead(ctx, actor.id) ||
-      transitGate.isShipLockedInTransit(ctx.db, shipId) ||
-      !canRecordConstructionPilot(ctx, actor.id)
+      transitGate.isShipLockedInTransit(ctx.db, shipId)
     )
-      throw new SenderError(
-        "Supercruise requires a powered helm in shared space",
-      );
+      throw new SenderError(NO_FIELD);
+    if (!canRecordConstructionPilot(ctx, actor.id))
+      throw new SenderError(pilotRefusal(ctx, actor.id, NO_FIELD));
     if (!straightCruise(motion, { sprint: true, turn: 0, throttle: 1 }))
       throw new SenderError("Steady the ship before engaging supercruise");
     if (goalX !== undefined || goalY !== undefined) {
@@ -1898,21 +1893,9 @@ export const setIntent = db.reducer(
         seat?.operational &&
         seat.occupantId === actor.id &&
         boundFlight
-          ? classifyPilotIntentRejection(ctx, actor.id)
-          : "occupy-station";
-      throw new SenderError(
-        reason === "stale-power"
-          ? STALE_SHIP_POWER_ERROR
-          : reason === "damage-update"
-            ? DAMAGE_UPDATE_ERROR
-            : reason === "late-command"
-              ? LATE_COMMAND_ERROR
-              : reason === "no-fuel"
-                ? NO_FUEL_ERROR
-                : reason === "broken-helm"
-                  ? HELM_BROKEN_ERROR
-                  : OCCUPY_CONTROL_STATION_ERROR,
-      );
+          ? pilotRefusal(ctx, actor.id, OCCUPY_CONTROL_STATION_ERROR)
+          : OCCUPY_CONTROL_STATION_ERROR;
+      throw new SenderError(reason);
     }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
     if (combatDamage.isDead(ctx, actor.id)) return;
@@ -2478,12 +2461,13 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       captains = pirates.captainsAtTheHelm(ctx);
     const autopilot: typeof orders = captains
       ? {
-          ordered: (id) => captains.ordered(id) || !!orders?.ordered(id),
-          holdsField: (id) => !!orders?.holdsField(id),
+          ordered: (id) => captains.ordered(id) || orders.ordered(id),
+          holdsField: (id) => orders.holdsField(id),
+          leftAlone: orders.leftAlone,
           steer: (ship, definition, inField) =>
             captains.ordered(ship.shipId)
               ? captains.steer(ship, definition)
-              : orders?.steer(ship, definition, inField),
+              : orders.steer(ship, definition, inField),
         }
       : orders;
     const hasRunningDark = ctx.db.shipRunningDark.count() > 0n;

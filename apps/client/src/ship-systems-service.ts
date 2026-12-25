@@ -35,9 +35,14 @@ import {
   partDamageDirectoryEntries,
   severedRouteDirectoryEntries,
 } from "./ship-repair-fit";
+import { restingParts } from "./ship-stores";
 import { quantumTankState, runFillQuantumTank } from "./quantum-tank";
 import { buyStationRepair, stationRepairOffer } from "./station-repair";
 import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
+/** What each part gets of the power it asks for, when that is not all. */
+function shortSupply(grid: { shortJson: string } | undefined) {
+  return grid && (JSON.parse(grid.shortJson || "{}") as Record<string, number>);
+}
 /** SDK state/commands only. All service and inspection chrome is drawn by CanvasUI. */
 export function openShipSystemsService(
   connection: DbConnection,
@@ -127,6 +132,17 @@ export function openShipSystemsService(
             damage: db.ownShipComponentDamage.iter(),
             logic: db.visibleShipLogic.iter(),
             cargo: db.ownShipCargoContainers.iter(),
+            off: new Set([
+              ...restingParts(
+                instance.id,
+                db.ownShipSwitches.iter(),
+                undefined,
+              ),
+              ...state.engines.flatMap(({ id, connected }) =>
+                connected ? [] : [`mount:${id}`],
+              ),
+            ]),
+            short: shortSupply(gridOf(instance)),
           })
         : undefined;
     const shipId = instance?.id ?? actor?.shipId ?? "";
@@ -183,18 +199,22 @@ export function openShipSystemsService(
       callbacks.invalidate();
     }
   }
-  // Power summaries advance every simulation tick. Never rebuild the device list for a tick.
+  const gridOf = (instance: { id: string; revision: bigint }) =>
+    [...connection.db.ownShipPower.iter()].find(
+      (r) =>
+        r.shipId === instance.id && r.instanceRevision === instance.revision,
+    );
+  let listedShort: string | undefined;
+  // Power summaries advance every simulation tick. Never rebuild the device list for a tick, only
+  // when other parts go short.
   function refreshPower() {
     if (disposed) return;
     const { instance } = context();
-    const grid =
-      instance && state.directoryKey
-        ? [...connection.db.ownShipPower.iter()].find(
-            (r) =>
-              r.shipId === instance.id &&
-              r.instanceRevision === instance.revision,
-          )
-        : undefined;
+    const grid = instance && state.directoryKey ? gridOf(instance) : undefined;
+    if (grid?.shortJson !== listedShort) {
+      listedShort = grid?.shortJson;
+      scheduleDirectory();
+    }
     const power = grid
       ? (grid.brownout
           ? "Brownout"
@@ -660,6 +680,7 @@ export function openShipSystemsService(
     connection.db.ownShipPowerDevices,
     connection.db.visibleShipLogic,
     connection.db.visibleShipExhaust,
+    connection.db.ownShipSwitches,
     connection.db.ownRepairBays,
     connection.db.ownReachableCargoItems,
     connection.db.visibleShipJumpDrives,

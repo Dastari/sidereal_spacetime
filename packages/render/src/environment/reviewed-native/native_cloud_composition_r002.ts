@@ -230,10 +230,15 @@ export function composeNativeClouds(
         });
       }
     });
-    for (let k = 0; k < 14; k++) {
+    // The tails thin out into rows of loose bricks, so that banks which follow
+    // each other in one belt read as one broken front.
+    for (let k = 0; k < 34; k++) {
       const side = k % 2 ? 1 : -1,
-        x = side * (0.62 + 0.62 * crumb()),
-        size = 0.024 + 0.05 * crumb() * (1.5 - Math.abs(x));
+        reach = crumb(),
+        x = side * (0.62 + (k < 14 ? 0.62 : 1.5) * reach),
+        size =
+          0.024 +
+          0.05 * crumb() * (k < 14 ? 1.5 - Math.abs(x) : 1.15 - 0.75 * reach);
       bricks.push({
         centre: [
           x,
