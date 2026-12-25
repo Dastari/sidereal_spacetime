@@ -9,9 +9,9 @@ it("draws the beam over the mouth of a bay apart, so that it can open with the r
       length: 40,
       decks: [
         [
-          { from: 0, to: 8, behind: "service", room: "store" },
+          { from: 0, to: 8, behind: "freight", room: "store" },
           { from: 8, to: 32, behind: "mouth", room: "h1" },
-          { from: 32, to: 40, behind: "service", room: "store" },
+          { from: 32, to: 40, behind: "freight", room: "store" },
         ],
       ],
       ends: ["free", "free"],
