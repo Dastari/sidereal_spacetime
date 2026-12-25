@@ -3143,7 +3143,8 @@ async function buildWorld(
         state.reducedMotion,
         vesselPresented &&
           !eva &&
-          !insideStation &&
+          // Over a pad the station stays open round the ship until none of it is drawn any more.
+          (!insideStation || (!!pad?.liftM && !pad.hangar.alone)) &&
           ((state.interior &&
             state.berthHeading !== undefined &&
             constructionFrame) ||

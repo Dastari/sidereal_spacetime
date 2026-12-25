@@ -1008,7 +1008,8 @@ export function createStationExteriors(
         }
         if (own.roofs.step(known ? performance.now() : Infinity))
           changed = true;
-        if (turned) built.light(open);
+        // Round a ship under its hatch only the lamps of the hangar burn.
+        if (turned && !built.dark) built.light(open);
         if (built.print.sync()) changed = true;
         if (built.tilt.update(lean, performance.now())) changed = true;
         if (own.fade?.(performance.now())) changed = true;
