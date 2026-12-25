@@ -168,6 +168,8 @@ import {
   type SalvageDroneSceneState,
 } from "./salvage-drones";
 export type { SalvagePileSceneState } from "./salvage-piles";
+import { createMining, type MiningSceneState } from "./mining";
+export type { MiningBeamSceneState, MiningSceneState } from "./mining";
 export type { SalvageDroneSceneState } from "./salvage-drones";
 import { createDebugFeatures, type DebugFeature } from "./debug-features";
 import { createDebugCollisionSource } from "./debug-collision-source";
@@ -340,6 +342,13 @@ import {
 } from "./free-camera";
 export type { FreeCamera, FreeCameraPose, FreeCameraView } from "./free-camera";
 export type { LooseShow } from "./prefab-ship/loose-pieces";
+export {
+  dressHologramMeshes,
+  type HologramDressInput,
+  type HologramDressing,
+  type HologramFrameInput,
+  type HologramState,
+} from "./hologram-dress";
 import type { StationMoment, StationWaysState } from "./station-ways-link";
 export type { StationMoment, StationWaysState } from "./station-ways-link";
 import {
@@ -447,6 +456,7 @@ export type SceneState = {
   vy?: number;
   pilotMounts?: readonly PilotMount[];
   mountShipId?: string;
+  shipName?: string;
   mountEvents?: readonly MountEvent[];
   mountCharges?: readonly MountChargeEvent[];
   mountAudio?: MountAudio;
@@ -541,6 +551,8 @@ export type SceneState = {
   /** Accepted EVA links. Only visible and currently drawn endpoints can be joined. */
   evaTethers?: readonly EvaTetherSceneState[];
   salvagePiles?: readonly SalvagePileSceneState[];
+  /** Mining lasers that are on, and the rocks that have lost ore. */
+  mining?: MiningSceneState;
   salvageDrones?: readonly SalvageDroneSceneState[];
   /** How far the beam of the suit or of the flown ship reaches a pile. None: no beam. */
   salvageReachM?: number;
@@ -1393,7 +1405,9 @@ async function buildWorld(
   const spaceSight = createSight(scene);
   function pickSalvage(event: PointerEvent) {
     const items = salvagePiles.worldPositions();
-    if (!items.length) return undefined;
+    const bodies = visibleBodies(performance.now());
+    const hasAsteroids = bodies.some((b) => b.kind === "asteroid");
+    if (!items.length && !hasAsteroids) return undefined;
     const rect = canvas.getBoundingClientRect();
     const ray = scene.createPickingRay(
       event.clientX - rect.left,
@@ -1409,6 +1423,17 @@ async function buildWorld(
     );
     for (const item of items)
       pick.offer("salvage:" + item.id, item.x, item.y, item.z, item.radius);
+    for (const body of bodies) {
+      if (body.kind !== "asteroid") continue;
+      const p = environment.bodyPosition(body.id);
+      pick.offer(
+        "asteroid:" + body.id,
+        p ? p.x : body.x - displayed.x,
+        p ? p.y : body.height,
+        p ? p.z : displayed.y - body.y,
+        body.radius,
+      );
+    }
     return pick.id;
   }
   function pickStationOutside(event: PointerEvent) {
@@ -1480,11 +1505,20 @@ async function buildWorld(
           b.radius,
         );
     }
+    for (const item of salvagePiles.worldPositions())
+      pick.offer("salvage:" + item.id, item.x, item.y, item.z, item.radius);
     for (const t of docks.outsideTargets())
       pick.offer(t.id, t.x, t.y, t.z, t.radius);
     for (const body of visibleBodies(performance.now())) {
       const p = environment.bodyPosition(body.id);
-      if (p) pick.offer("space:body:" + body.id, p.x, p.y, p.z, body.radius);
+      if (p)
+        pick.offer(
+          (body.kind === "asteroid" ? "asteroid:" : "space:body:") + body.id,
+          p.x,
+          p.y,
+          p.z,
+          body.radius,
+        );
     }
     return pick.id;
   }
@@ -2839,7 +2873,8 @@ async function buildWorld(
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
     }
-    const named = aboard && remoteShips?.ownName(aboard);
+    const named =
+      (aboard && remoteShips?.ownName(aboard)) || state.shipName || undefined;
     if (named !== undefined) prefabView?.setName?.(named);
     deckLight.dim(prefabView?.darkRooms?.() ?? 0);
     // Per-actuator exhaust from the achieved allocation (own ship; FLIGHT-IFCS).
@@ -2907,6 +2942,14 @@ async function buildWorld(
       antialiasing.resetHistory();
     }
     gatesNow = options.sharedWorld?.gates?.();
+    const plainMining = !!state.reducedMotion || !renderQuality.glow,
+      wholeBodies = mining.bodies(
+        insideStation ? bodiesFromStation(bodies) : bodies,
+        state.mining,
+        displayed,
+        dt,
+        plainMining,
+      );
     environment.update({
       id: state.vistaId ?? DEFAULT_SPACE_VISTA,
       region: state.spaceRegion,
@@ -2925,7 +2968,7 @@ async function buildWorld(
       enabled: !state.grid && !surround.skyless,
       planetsEnabled: debugFeatures.snapshot().planets,
       reducedMotion: state.reducedMotion ?? false,
-      bodies: insideStation ? bodiesFromStation(bodies) : bodies,
+      bodies: wholeBodies,
       jump: focusedBodyId ? undefined : jumpNow(),
     });
     debugFeatures.afterFrame();
@@ -3183,9 +3226,8 @@ async function buildWorld(
           shieldImpacts: state.shieldImpacts ?? [],
           stationField: docks.field,
           stationMounts: docks.mounts,
-          pixelsPerM:
-            engine.getRenderHeight() /
-            (2 * Math.max(0.1, camera.radius) * Math.tan(camera.fov / 2)),
+          tools: mining.tools,
+          pixelsPerM: pixelsPerM(),
         },
       ) ||
       servicing
@@ -3193,6 +3235,13 @@ async function buildWorld(
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
     }
+    mining.update(
+      salvagePiles.finds(),
+      displayed,
+      dt,
+      pixelsPerM(),
+      plainMining,
+    );
     prefabView?.activeMounts?.(
       mountEffects.active,
       mountEffects.headings,
@@ -3334,6 +3383,13 @@ async function buildWorld(
     fastSnapshot?.invalidate();
     flightActiveSet.invalidate();
   });
+  const mining = createMining(scene, () => {
+    fastSnapshot?.invalidate();
+    flightActiveSet.invalidate();
+  });
+  const pixelsPerM = () =>
+    engine.getRenderHeight() /
+    (2 * Math.max(0.1, camera.radius) * Math.tan(camera.fov / 2));
   const salvageDrones = createSalvageDroneView(scene);
   const evaTethers = createEvaTethers(scene, shipRoot, (id, out) =>
     id === state.selfCharacterId
@@ -3353,8 +3409,26 @@ async function buildWorld(
       at: [x, y, z],
     } as const;
   };
+  /** An asteroid body in the frame of the ship, for hovering and mining tooltips. */
+  const asteroidBounds = (id: string) => {
+    const body = visibleBodies(performance.now()).find(
+      (b) => b.kind === "asteroid" && b.id === id,
+    );
+    if (!body) return undefined;
+    const p = environment.bodyPosition(id);
+    if (p) pileAt.copyFrom(p);
+    else pileAt.set(body.x - displayed.x, body.height, displayed.y - body.y);
+    shipRoot.getWorldMatrix().invertToRef(toShipRoot);
+    const { x, y, z } = Vector3.TransformCoordinates(pileAt, toShipRoot);
+    const r = Math.max(1.5, body.radius);
+    return {
+      min: [-r, -r, -r],
+      max: [r, r, r],
+      at: [x, y, z],
+    } as const;
+  };
   const combatObserver = scene.onAfterAnimationsObservable.add(() => {
-    evaTethers.update(state.evaTethers);
+    evaTethers.update(state.evaTethers, displayed);
     combatAim.update(
       debugFeatures.snapshot().characters &&
         !!state.combat?.active &&
@@ -3869,6 +3943,15 @@ async function buildWorld(
         prefabView = undefined;
         disposeConstruction = undefined;
       }
+      const sameShipRebuild =
+        !!source?.instanceId &&
+        source.instanceId === input.construction?.instanceId &&
+        source.deckId === input.construction?.deckId &&
+        !options.station &&
+        !input.station &&
+        !options.constructionEgress &&
+        !input.constructionEgress &&
+        vesselPresented;
       options.ownedVesselId = owner;
       options.construction = input.construction;
       options.constructionEgress = input.constructionEgress;
@@ -3878,6 +3961,7 @@ async function buildWorld(
         input.construction || input.constructionEgress || input.station
           ? input
           : undefined,
+        sameShipRebuild,
       );
       fromAhead = undefined;
       return installed;
@@ -4260,6 +4344,17 @@ async function buildWorld(
         )
           return `salvage:${id}`;
       }
+      for (const body of visibleBodies(performance.now())) {
+        if (body.kind !== "asteroid") continue;
+        const bounds = asteroidBounds(body.id),
+          seen = bounds && screenBounds(bounds);
+        if (
+          seen &&
+          Math.abs(px - seen.x - seen.w / 2) <= Math.max(18, seen.w / 2) &&
+          Math.abs(py - seen.y - seen.h / 2) <= Math.max(18, seen.h / 2)
+        )
+          return `asteroid:${body.id}`;
+      }
       return;
     },
     /** What the beam reaches, on the screen or beyond its edge. */
@@ -4377,9 +4472,11 @@ async function buildWorld(
         ? undefined
         : object.id.startsWith("salvage:")
           ? pileBounds(object.id.slice("salvage:".length))
-          : stationVessel
-            ? stationInspector.bounds(object.id)
-            : prefabPicker?.bounds(object.id);
+          : object.id.startsWith("asteroid:")
+            ? asteroidBounds(object.id.slice("asteroid:".length))
+            : stationVessel
+              ? stationInspector.bounds(object.id)
+              : prefabPicker?.bounds(object.id);
       return {
         object: screenBounds(
           own ?? {
@@ -4704,6 +4801,7 @@ async function buildWorld(
       evaCollars.dispose();
       evaTethers.dispose();
       salvagePiles.dispose();
+      mining.dispose();
       salvageDrones.dispose();
       evaCrew?.dispose();
       evaCrew = undefined;
