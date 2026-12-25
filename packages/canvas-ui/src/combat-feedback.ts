@@ -330,12 +330,6 @@ export function carriedRefills(
   }, 0);
 }
 
-/** A reload under way, on the clock of `performance.now()`. */
-export interface ReloadState {
-  until: number;
-  ms: number;
-}
-
 export function combatSupplyLine(
   weapon: {
     definitionId?: string;
@@ -344,10 +338,8 @@ export function combatSupplyLine(
     capacity: number;
     shotCost: number;
     note?: string;
-    reload?: ReloadState;
   },
   inventory?: InventoryState,
-  now = performance.now(),
 ) {
   const supply = weaponSupplySummary(
     weapon.definitionId ?? "",
@@ -357,24 +349,14 @@ export function combatSupplyLine(
   );
   const magazine = supply.supplyKind === "magazine";
   const finite = supply.supplyKind !== "charge";
-  const suffix = finite ? supply.calibreShortLabel : "";
-  // The server fills the magazine when a reload starts. It only counts once it is in.
-  const left = weapon.reload ? weapon.reload.until - now : 0;
-  if (weapon.reload && left > 0)
-    return {
-      text: "Reloading…",
-      ratio: 1 - Math.min(1, left / Math.max(1, weapon.reload.ms)),
-      waiting: true,
-      reloading: true,
-      suffix,
-    };
   const remaining =
     weapon.spares ?? carriedRefills(weapon.definitionId, inventory);
   const count = magazine
     ? supply.current + " / " + supply.max + " rounds"
     : (finite ? "Battery " : "Charge ") + supply.current + " / " + supply.max;
-  const status =
-    finite && remaining !== undefined
+  const status = weapon.note?.startsWith("Reloading")
+    ? weapon.note
+    : finite && remaining !== undefined
       ? remaining
         ? remaining + " spare · R reload"
         : "No spares"
@@ -382,8 +364,7 @@ export function combatSupplyLine(
   return {
     text: count + (status ? " · " + status : ""),
     ratio: supply.current / Math.max(1, supply.max),
-    waiting: weapon.energy < weapon.shotCost,
-    reloading: false,
-    suffix,
+    empty: weapon.energy < weapon.shotCost,
+    suffix: finite ? supply.calibreShortLabel : "",
   };
 }

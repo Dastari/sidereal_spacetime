@@ -9,7 +9,7 @@ export interface OwnCombatAction {
 }
 
 /**
- * Presentation-only reload timer: a new accepted reload (reloadSequence change) starts the bar
+ * Presentation-only reload timer: a new accepted reload (reloadSequence change) shows "Reloading"
  * for the weapon's reload time. The server refuses fire until its own reload time; this only labels
  * the HUD. The first sequence seen is a baseline.
  */
@@ -28,20 +28,6 @@ export function trackReload(
   seen.current = action.reloadSequence;
 }
 
-/** The reload that the HUD shows for the weapon in the hand. */
-export function reloadOf(
-  weaponDefinitionId: string | undefined,
-  action: OwnCombatAction | undefined,
-  until: number,
-  now = performance.now(),
-) {
-  if (until <= now || action?.definitionId !== weaponDefinitionId) return;
-  const ms = weaponDefinitionOf({
-    definitionId: weaponDefinitionId!,
-  })?.reloadMs;
-  return ms ? { until, ms } : undefined;
-}
-
 /**
  * Second HUD line under the weapon name. Tools, medical and utility items are held and equipped in
  * batch A, but their use (repair, heal, scan, cut) is batch B: say so instead of showing energy.
@@ -49,6 +35,9 @@ export function reloadOf(
 export function combatNote(
   weaponDefinitionId: string | undefined,
   held: InventoryDefinition | undefined,
+  action: OwnCombatAction | undefined,
+  reloadingUntil: number,
+  now = performance.now(),
   /** The weapon instance, so its pinned revision (X-2) names mode and reach. */
   weaponItemId?: string,
 ): string | undefined {
@@ -57,6 +46,8 @@ export function combatNote(
       id: weaponItemId,
       definitionId: weaponDefinitionId,
     });
+    if (reloadingUntil > now && action?.definitionId === weaponDefinitionId)
+      return "Reloading…";
     if (weapon?.mode === "thrown")
       return "Throw · lands at the aim · area damage";
     if (weapon?.mode === "melee")
