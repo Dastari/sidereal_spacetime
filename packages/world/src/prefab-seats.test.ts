@@ -353,6 +353,44 @@ test("warm seat geometry still reflects document replacements", () => {
   expect(bed()?.enabled).toBe(true);
 });
 
+test("used places cost the list no further look at the plan of the ship (#616)", () => {
+  const f = fixture("fed.m.crest");
+  const list = () => constructionInteractionView(f.ctx);
+  const before = list();
+  for (const { id, placementId } of before) {
+    const placedObjectId = `ship:deck:${placementId}`;
+    f.db.interactionObject.insert({
+      id,
+      shipId: "ship",
+      placementId: placedObjectId,
+      revision: 1n,
+      enabled: true,
+    });
+    f.db.constructionInteractionBinding.insert({
+      objectId: id,
+      placedObjectId,
+      instanceId: "ship",
+      deckId: "deck",
+      sourceId: placementId,
+      instanceRevision: 1n,
+      recoveryRequested: false,
+      recoveryReason: "",
+    });
+  }
+  const plans = vi.spyOn(f.db.constructionInstance.id, "find");
+  const parsed = vi.spyOn(JSON, "parse");
+  const used = list();
+  const [plansRead, documentsParsed] = [
+    plans.mock.calls.length,
+    parsed.mock.calls.filter(([text]) => String(text).length > 10_000).length,
+  ];
+  parsed.mockRestore();
+  expect(before.length).toBeGreaterThan(5);
+  expect(used).toEqual(before);
+  expect(documentsParsed).toBe(0);
+  expect(plansRead).toBeLessThan(before.length);
+});
+
 test("bed descriptors are read-only; first sit uses existing exclusive seat, clears input and safe exit", () => {
   const f = fixture();
   const rows = constructionInteractionView(f.ctx);
