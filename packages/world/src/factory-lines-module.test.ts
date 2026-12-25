@@ -389,6 +389,33 @@ describe("the hand machines of the hall", () => {
     // It is empty again.
     order(bo);
   });
+  test("a day after its owner was there, a machine is free and their goods wait in the freight", () => {
+    operator("operatorPlaceFactoryLine", {
+      instanceId: STATION,
+      designId: "keystone-benches",
+    });
+    timers();
+    const ada = visitor("Ada", false, 91.5, 49.9);
+    const bo = visitor("Bo", false, 91.5, 49.9);
+    give(ada, { "iron-ore": 15 });
+    order(ada);
+    load(ada, 15);
+    pass(23n * HOUR);
+    expect(() => order(bo)).toThrow("Somebody else's goods");
+    pass(2n * HOUR);
+    order(bo);
+    const waiting = [
+      ...db().stationFreight.by_character.filter(ada.characterId),
+    ].map((row) => [row.stationId, row.definitionId, row.quantity]);
+    // One batch of ten is done; the other five never made a batch.
+    expect(waiting.sort()).toEqual([
+      [STATION, "iron-ingot", 8],
+      [STATION, "iron-ore", 5],
+    ]);
+    expect([
+      ...db().stationFreight.by_character.filter(bo.characterId),
+    ]).toEqual([]);
+  });
 });
 
 describe("people at the line", () => {
