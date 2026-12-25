@@ -50,6 +50,7 @@
     "./shop-metal": "./src/shop-metal.ts",
     "./yard-ships": "./src/yard-ships.ts",
     "./shop-works": "./src/shop-works.ts",
+    "./station-workshops": "./src/station-workshops.ts",
     "./station-shop-pieces": "./src/station-shop-pieces.ts",
     "./station-shop-layout": "./src/station-shop-layout.ts",
     "./ship-part-items": "./src/ship-part-items.ts",
