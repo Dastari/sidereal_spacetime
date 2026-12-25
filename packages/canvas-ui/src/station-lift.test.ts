@@ -145,7 +145,17 @@ it("shows a lift without power as dark, and says what to do instead", () => {
   );
 });
 
-it("a ship that fired near a station reads when its guns wake, then for how long", () => {
+it("reads one friendly word, a plea and a last warning before it is an attacker", () => {
+  const say = (step: number, gate = false) =>
+    stationWayNotice({ kind: "struck", gate, step, untilMs: 9 });
+  expect(say(1).title).toBe("Careful, you hit the station");
+  expect(say(2, true).title).toBe("Stop firing at the gate");
+  expect(say(3)).toEqual({
+    title: "Last warning",
+    text: "Hit the station again and it treats you as an attacker",
+  });
+});
+it("a ship that goes on after that reads when its guns wake, then for how long", () => {
   const notice = {
     kind: "attacker",
     station: "Keystone",

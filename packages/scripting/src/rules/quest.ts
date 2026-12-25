@@ -52,6 +52,9 @@ export type QuestStep = {
       readonly when: Condition;
       /** Where the marker leads: `helm`, `station:<id>`, `place:<id>` or `person:<id>`. */
       readonly leads: string;
+      /** When this ends while the step waits, the quest goes back to its first step that is not done:
+       * whoever has flown away again is told the way back. */
+      readonly needs?: Condition;
     }
   /** The last step: they are handed over with the report. */
   | { readonly kind: "bring"; readonly item: string; readonly count: number }
@@ -247,6 +250,22 @@ export function questStep(
   return have < stepCount(step)
     ? { step: progress.step, have }
     : { step: progress.step + 1, have: 0 };
+}
+
+/** The step a quest falls back to, because what its step needs is over. */
+export function stepBack(
+  quest: StepQuest,
+  { step }: Pick<QuestProgress, "step">,
+  facts: Facts,
+): number | undefined {
+  const steps = countedSteps(quest),
+    now = steps[step];
+  if (now?.kind !== "until" || !now.needs || holds(now.needs, facts))
+    return undefined;
+  const back = steps.findIndex(
+    (one, i) => i < step && one.kind === "until" && !holds(one.when, facts),
+  );
+  return back < 0 ? undefined : back;
 }
 
 /** Why it can be taken, or not. */

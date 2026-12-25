@@ -366,6 +366,7 @@ import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
 import { readReducedFlash, writeReducedFlash } from "./reduced-flash";
 import { readStationChatter, writeStationChatter } from "./station-chatter";
+import { ideaInSpace, readIdeas, writeIdeas } from "./ideas";
 import {
   activeAppearance,
   activeCharacter,
@@ -374,7 +375,7 @@ import {
   createRosterReader,
   plainError,
 } from "./character-roster";
-import { combatNote, reloadOf, trackReload } from "./combat-status";
+import { combatNote, createReloadClock } from "./combat-status";
 import {
   objectDetails,
   interactionAction,
@@ -609,6 +610,8 @@ export default function App({
   const [flashChoice, setFlashChoice] = useState(readReducedFlash);
   const reducedFlash = flashChoice ?? reducedMotion;
   const [chatter, setChatter] = useState(readStationChatter);
+  const [ideas, setIdeas] = useState(readIdeas);
+  const spaceIdea = useRef<string | undefined>(undefined);
   const [loadedSceneKey, setLoadedSceneKey] = useState<string>();
   const [worldReady, setWorldReady] = useState(false);
   /** The station whose rooms are built and on the picture. */
@@ -626,8 +629,7 @@ export default function App({
   entryBlocked.current = !enteredWorld;
   const pausedRef = useRef(false);
   // HUD-only reload label timing (see combat-status.ts).
-  const reloadingUntil = useRef(0);
-  const reloadSeen = useRef<bigint | undefined>(undefined);
+  const reloadClock = useRef(createReloadClock());
   const medkitClock = useRef(createMedkitClock());
   const abilityClock = useRef(createAbilityClock());
   const repairClock = useRef(createHandRepairClock());
@@ -795,6 +797,7 @@ export default function App({
       openShop: (panel) => openServicePanel(panel),
       closeShop: () => closeServicePanel(),
       failed: (reason) => setError(cargoFailure(reason)),
+      asked: () => setError(""),
       still: () => sceneState.current.reducedMotion ?? false,
       changed: () => gui.current?.invalidate(),
       // The music player that can do this comes with the soundplan.
@@ -829,6 +832,7 @@ export default function App({
         const [row] = connection.current?.db.ownProgress.iter() ?? [];
         return !!row && Number(row.experience) < levelStart(3);
       },
+      idea: () => spaceIdea.current,
       setMusic(track) {
         questMusicRef.current = track;
         syncStoryMusic();
@@ -2325,7 +2329,16 @@ export default function App({
           (row) => row.characterId === actor.id,
         )
       : undefined;
-  trackReload(ownCombatAction, reloadingUntil, reloadSeen);
+  const reloadNow = reloadClock.current.read(
+    ownCombatAction,
+    combat?.weaponItemId
+      ? {
+          itemId: combat.weaponItemId,
+          definitionId: combat.weaponDefinitionId,
+          energy: combat.energy,
+        }
+      : undefined,
+  );
   // Skills at work on bodies in view, own included.
   const abilityCues =
     c && ready && actor?.connected ? [...c.db.visibleAbilityCues.iter()] : [];
@@ -2751,6 +2764,34 @@ export default function App({
     stations: stationRows,
   });
   questWayRef.current = questWay;
+  // With a berth asked for, or in the middle of a flight, they have something to do.
+  spaceIdea.current =
+    ideas &&
+    c &&
+    ready &&
+    actor?.connected &&
+    ship &&
+    sharedAdmission &&
+    !evaBody &&
+    !berthWay &&
+    !autopilot.active
+      ? ideaInSpace({
+          ship,
+          stations: placesOf(
+            { stations: stationRows, gates: [] },
+            sharedAdmission.systemId,
+          ).map((place) => ({
+            ...place,
+            planId:
+              stationRows.find((row) => row.stationId === place.id)?.planId ??
+              "",
+          })),
+          fields: activeSpaceRegion?.charted ?? [],
+          laser: shipMiningLasers.length > 0,
+          jobs: [...c.db.ownJobs.iter()],
+          nowMicros: Date.now() * 1000,
+        })
+      : undefined;
   const uiState: GameUIState = {
     networkTelemetry: network.read,
     flightTelemetry:
@@ -2966,14 +3007,11 @@ export default function App({
         heldHandheld,
         combat?.weaponItemId,
       ),
-      reload: reloadOf(
-        combat?.weaponDefinitionId,
-        ownCombatAction,
-        reloadingUntil.current,
-      ),
+      reload: reloadNow && { ...reloadNow, canStop: learned("half-load") },
       energy: combat?.energy ?? 0,
       capacity: combat?.capacity ?? 0,
       shotCost: combat?.shotCost ?? 0,
+      kept: combat?.kept,
       lastHit,
     },
     suit: evaSuitRow && {
@@ -3332,6 +3370,7 @@ export default function App({
     reducedMotion,
     reducedFlash,
     chatter,
+    ideas,
     destinations: bodyDestinations(navigationBodies),
   };
 
@@ -5216,6 +5255,10 @@ export default function App({
                     setChatter(on);
                     writeStationChatter(on);
                   },
+                  ideas: (on) => {
+                    setIdeas(on);
+                    writeIdeas(on);
+                  },
                   camera: () => view.current?.resetCamera(),
                   diagnostics: (enabled) =>
                     view.current?.getDiagnostics(enabled),
@@ -6478,8 +6521,16 @@ export default function App({
           : undefined,
       crouched: !!stances.get(actor?.id ?? "")?.crouched,
       tractor: ready && c ? ownTractorLink(c.db)?.targetId : undefined,
-      collar:
-        berth && !berthOpensToSpace(berth.kind) ? claim?.phase : undefined,
+      berth:
+        claim && claim.shipId === actor?.shipId
+          ? {
+              shipId: claim.shipId,
+              stationId: claim.stationId,
+              berthId: claim.berthId,
+              phase: claim.phase,
+              collar: !!berth && !berthOpensToSpace(berth.kind),
+            }
+          : undefined,
       weaponDefinitionId: combat?.weaponDefinitionId,
       cabin:
         !stationHere && constructionInstance && constructionVisit
@@ -7190,9 +7241,10 @@ export default function App({
                 spinUpMs: rules?.spinUpMs,
                 canStopReload: learned("half-load"),
                 canReload:
-                  liveState.uiState.combat?.spares !== 0 && !!rules?.reloadMs,
+                  (liveState.uiState.combat?.spares !== 0 || row.kept > 0) &&
+                  !!rules?.reloadMs,
                 // The view shows a reloading weapon as full; hold fire until it completes.
-                reloading: reloadingUntil.current > performance.now(),
+                reloading: reloadClock.current.now(),
               }
             : undefined,
         };

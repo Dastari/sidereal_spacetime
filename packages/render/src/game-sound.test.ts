@@ -736,3 +736,43 @@ it("does not double the compartment call with general oxygen or replay it on lea
   expect(calls()).toHaveLength(1);
   sound.dispose();
 });
+
+it("starts a small fabricator on an observed run, never on join or on each batch", () => {
+  const { sound, starts, ctx } = graph();
+  const tick = (state: "idle" | "working" | "batch-done") => {
+    ctx.currentTime += 1;
+    sound.update({
+      scene: "deck",
+      powered: true,
+      speed: 0,
+      thrust: 0,
+      cruise: false,
+      machines: [
+        {
+          id: "a",
+          facility: "fabricator_sm",
+          size: "sm",
+          distance: 2,
+          pan: 0,
+          power: 1,
+          state,
+        },
+      ],
+    });
+  };
+  const count = (name: string) =>
+    starts.filter((n) =>
+      (n.buffer as { url?: string })?.url?.endsWith("/" + name + ".opus"),
+    ).length;
+  tick("working");
+  expect(count("machine-start")).toBe(0);
+  expect(count("fabricator_sm")).toBe(1);
+  tick("idle");
+  tick("working");
+  tick("working");
+  tick("batch-done");
+  tick("working");
+  expect(count("machine-start")).toBe(1);
+  expect(count("batch-done")).toBe(1);
+  sound.dispose();
+});
