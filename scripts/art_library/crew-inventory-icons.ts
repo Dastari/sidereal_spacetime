@@ -14,6 +14,10 @@ import { createStudyCrewOutfit } from "../../packages/render/src/crew/crew-study
 import { paintChannels } from "../../packages/canvas-ui/src/gear-paint";
 import { gearIconPlan, gearIconSource } from "./crew-inventory-icon-source";
 
+/** Two pieces with nothing between them. */
+const isPair = (slot: string, part: string) =>
+  slot === "gloves" || slot === "shoulders" || part === "acc.earring_gold";
+
 // Grip and shoulder pairs span the whole skeleton in their bind pose.
 // Remove only a transparent centre gap so both parts read in one small slot.
 function framePair(
@@ -183,15 +187,17 @@ export async function bake(revision?: string) {
     camera.alpha =
       slot === "back"
         ? 2.13
-        : part === "acc.earring_gold"
-          ? -Math.PI / 2
+        : isPair(slot, part)
+          ? // Straight from the front, or one of the two shows only its inside.
+            -Math.PI / 2
           : -1.05;
     // Belts, trousers and neckwear are closed on top. From lower down that lid does not show.
     camera.beta =
-      revision &&
-      (slot === "belt" ||
-        slot === "legs" ||
-        /^wear\.(?:bow|neck|scarf|shawl)\./.test(part))
+      slot === "belt" ||
+      slot === "legs" ||
+      /^(?:wear\.(?:bow|neck|scarf|shawl)\.|acc\.(?:scarf|balaclava))/.test(
+        part,
+      )
         ? 1.46
         : 1.21;
     key.direction.z = slot === "back" ? -0.75 : 0.75;
@@ -236,12 +242,7 @@ export async function bake(revision?: string) {
     const x = (index % columns) * size,
       y = Math.floor(index / columns) * size;
     ctx.drawImage(tile, x, y, size, size);
-    if (
-      slot === "gloves" ||
-      slot === "shoulders" ||
-      part === "acc.earring_gold"
-    )
-      framePair(ctx, tile, x, y, size);
+    if (isPair(slot, part)) framePair(ctx, tile, x, y, size);
     const pixels = ctx.getImageData(x, y, size, size).data;
     let count = 0;
     for (let i = 0; i < size * size; i++)
@@ -256,7 +257,7 @@ export async function bake(revision?: string) {
         count++;
       }
     if (count < 30) throw Error("Empty thumbnail " + id);
-    if (revision) lightDarkEdge(ctx, x, y, size);
+    lightDarkEdge(ctx, x, y, size);
     // Turn every paint channel off, then isolate one at a time. The
     // difference identifies the actual visible coverage, including the
     // crown, pack and role-specific overrides. Fixed fittings stay untouched.
@@ -271,12 +272,7 @@ export async function bake(revision?: string) {
       scene.render();
       sample.clearRect(0, 0, size, size);
       sample.drawImage(tile, 0, 0, size, size);
-      if (
-        slot === "gloves" ||
-        slot === "shoulders" ||
-        part === "acc.earring_gold"
-      )
-        framePair(sample, tile, 0, 0, size);
+      if (isPair(slot, part)) framePair(sample, tile, 0, 0, size);
       return sample.getImageData(0, 0, size, size).data;
     };
     const black = renderProbe();
