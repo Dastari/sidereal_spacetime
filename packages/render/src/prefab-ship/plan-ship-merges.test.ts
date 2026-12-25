@@ -1,0 +1,522 @@
+import "@babylonjs/core/Meshes/thinInstanceMesh";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Scene } from "@babylonjs/core/scene";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Constants } from "@babylonjs/core/Engines/constants";
+import type { DressedShip } from "@sidereal/sim/ship-dresser";
+import { orbitalBatchRegions } from "./orbital-batch";
+import { paintFamily, tintShipPaint } from "./ship-palette";
+import { ShipFinishes } from "./ship-finishes";
+import { instanceRepeatedJoints } from "./instanced-joints";
+import { articulateParts } from "../orbital-parts";
+import { playback } from "../orbital-motion";
+import {
+  applyDecalTheme,
+  buildDecals,
+  decalInk,
+  disposeDecals,
+  writeDecalName,
+} from "./decals";
+
+const engines: NullEngine[] = [];
+function makeScene() {
+  const engine = new NullEngine();
+  engines.push(engine);
+  const scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  return scene;
+}
+
+afterEach(() => {
+  for (const engine of engines.splice(0)) engine.dispose();
+  vi.unstubAllGlobals();
+});
+
+describe("orbitalBatchRegions equipment coalescing", () => {
+  const row = (
+    object: string,
+    role: string,
+    piece: string,
+    region: string,
+    x: number,
+    y: number,
+    view?: string,
+  ) => ({
+    object,
+    role,
+    piece,
+    region,
+    ...(view ? { view } : {}),
+    matrix: [
+      [1, 0, 0, x],
+      [0, 1, 0, y],
+      [0, 0, 1, 0],
+      [0, 0, 0, 1],
+    ],
+  });
+
+  it("coalesces unlit flight-bank equipment across >32 m bounds while preserving hull 32 m cells and lit groups", () => {
+    const local = new Map<string, unknown>([["module.radiator.lg", true]]);
+    const regions = orbitalBatchRegions(
+      [
+        row(
+          "mount:rad-1",
+          "equipment",
+          "module.radiator.lg",
+          "ext",
+          -10,
+          -10,
+          "both",
+        ),
+        row(
+          "mount:rad-2",
+          "equipment",
+          "module.radiator.lg",
+          "ext",
+          45,
+          35,
+          "both",
+        ),
+        row(
+          "prop:a",
+          "equipment",
+          "prop.props_bridge.chair",
+          "bridge",
+          -10,
+          0,
+          "flight",
+        ),
+        row(
+          "prop:b",
+          "equipment",
+          "prop.props_bridge.chair",
+          "bridge",
+          45,
+          0,
+          "flight",
+        ),
+        row("mount:lit", "equipment", "module.lamp.sm", "lit-room", 0, 0),
+        row("hull:a", "hull", "hull.straight.a", "hull", -10, 0),
+        row("hull:b", "hull", "hull.straight.a", "hull", 45, 0),
+      ],
+      local,
+      (id) => id === "module.lamp.sm",
+    );
+    expect(regions.get("mount:rad-1")).toBe(regions.get("mount:rad-2"));
+    expect(regions.get("prop:a")).toBe(regions.get("prop:b"));
+    // Local coated equipment stays separate from non-local props.
+    expect(regions.get("mount:rad-1")).not.toBe(regions.get("prop:a"));
+    // Lit receiver groups stay independent.
+    expect(regions.get("mount:lit")).toBe("equipment:lit-room");
+    // Hull tiles keep 32 m cell culling.
+    expect(regions.get("hull:a")).not.toBe(regions.get("hull:b"));
+  });
+
+  it("preserves 32 m cells on deck banks so cabin reactor-bounce and sheltering stay quadrant-local", () => {
+    const local = new Map<string, unknown>();
+    const regions = orbitalBatchRegions(
+      [
+        row(
+          "furnishing:galley",
+          "equipment",
+          "prop.props_galley.counter",
+          "galley",
+          0,
+          0,
+          "deck",
+        ),
+        row(
+          "furnishing:arms",
+          "equipment",
+          "prop.props_armory.locker",
+          "armory",
+          40,
+          0,
+          "deck",
+        ),
+      ],
+      local,
+      () => false,
+    );
+    expect(regions.get("furnishing:galley")).not.toBe(
+      regions.get("furnishing:arms"),
+    );
+  });
+});
+
+describe("paintFamily moving joint suffixes", () => {
+  it("normalizes projector, slew, field and jaw suffixes identically to yaw/scan", () => {
+    const scene = makeScene();
+    const make = (name: string) => {
+      const m = new PBRMaterial(name, scene);
+      m.metallic = 0;
+      m.roughness = 0.3;
+      return m;
+    };
+    const base = paintFamily(make("primary~yaw"), true);
+    expect(base).toBeDefined();
+    expect(paintFamily(make("primary~projector"), true)).toBe(base);
+    expect(paintFamily(make("trim~slew"), true)).toBe(base);
+    expect(paintFamily(make("secondary~field"), true)).toBe(base);
+    expect(paintFamily(make("accent~jaw0"), true)).toBe(base);
+  });
+});
+
+describe("instanceRepeatedJoints", () => {
+  function makeJointMesh(
+    scene: Scene,
+    parent: TransformNode,
+    material: PBRMaterial,
+    name: string,
+    object: string,
+    tag: string,
+    piece: string,
+    frame: Matrix,
+    offset: Vector3,
+  ) {
+    // Asymmetric triangle so any rotation sign or axis bug is immediately caught.
+    const localPts = [
+      new Vector3(0.4, 0.05, 0.1),
+      new Vector3(-0.2, 0.05, 0.35),
+      new Vector3(-0.15, -0.05, -0.3),
+    ];
+    const localNorm = new Vector3(0.1, 0.9, 0.424264).normalize();
+    const positions: number[] = [];
+    const normals: number[] = [];
+    for (const p of localPts) {
+      const world = Vector3.TransformCoordinates(p.add(offset), frame);
+      positions.push(world.x, world.y, world.z);
+      const wn = Vector3.TransformNormal(localNorm, frame).normalize();
+      normals.push(wn.x, wn.y, wn.z);
+    }
+    const mesh = new Mesh(name, scene);
+    const vd = new VertexData();
+    vd.positions = positions;
+    vd.normals = normals;
+    vd.indices = [0, 1, 2];
+    vd.applyToMesh(mesh);
+    mesh.parent = parent;
+    mesh.material = material;
+    mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
+    mesh.hasVertexAlpha = false;
+    mesh.metadata = {
+      orbitalJoint: tag,
+      orbitalFrame: frame,
+      orbitalPiece: piece,
+      paintSpans: [
+        { start: 0, name: "metal", piece, colour: [0.5, 0.5, 0.5], finish: 3 },
+      ],
+      authoredStudy: {
+        materialKey: "solid",
+        placementRanges: [
+          {
+            object,
+            piece,
+            role: "equipment",
+            material: "metal",
+            indexStart: 0,
+            indexCount: 3,
+          },
+        ],
+        equipmentOnly: true,
+      },
+    };
+    return mesh;
+  }
+
+  function transformedVertices(mesh: Mesh, instanceMatrix?: Matrix): Vector3[] {
+    const pos = mesh.getVerticesData("position")!;
+    const world = instanceMatrix
+      ? instanceMatrix.multiply(mesh.computeWorldMatrix(true))
+      : mesh.computeWorldMatrix(true);
+    const out: Vector3[] = [];
+    for (let i = 0; i < pos.length; i += 3) {
+      out.push(
+        Vector3.TransformCoordinates(
+          new Vector3(pos[i], pos[i + 1], pos[i + 2]),
+          world,
+        ),
+      );
+    }
+    return out;
+  }
+
+  it("collapses identical solid fan joints across mounts and matches non-instanced rotation & per-mount faults", () => {
+    const scene = makeScene();
+    const parentA = new TransformNode("ref", scene);
+    const parentB = new TransformNode("inst", scene);
+    const solid = new PBRMaterial("solid", scene);
+    new ShipFinishes(solid);
+
+    const frame1 = Matrix.RotationY(Math.PI / 2).multiply(
+      Matrix.Translation(4, 2, -3),
+    );
+    const frame2 = Matrix.RotationY(-Math.PI / 2).multiply(
+      Matrix.Translation(-6, 2, 5),
+    );
+    const specs = [
+      ["mount:rad-1", "fan0", frame1, new Vector3(0.5, 0, 0.5)],
+      ["mount:rad-1", "fan1", frame1, new Vector3(-0.5, 0, 0.5)],
+      ["mount:rad-2", "fan0", frame2, new Vector3(0.5, 0, 0.5)],
+      ["mount:rad-2", "fan1", frame2, new Vector3(-0.5, 0, 0.5)],
+    ] as const;
+
+    const refMeshes = specs.map(([obj, tag, fr, off], i) =>
+      makeJointMesh(
+        scene,
+        parentA,
+        solid,
+        `ref-${i}`,
+        obj,
+        tag,
+        "module.radiator.lg",
+        fr,
+        off,
+      ),
+    );
+    const instMeshes = specs.map(([obj, tag, fr, off], i) =>
+      makeJointMesh(
+        scene,
+        parentB,
+        solid,
+        `inst-${i}`,
+        obj,
+        tag,
+        "module.radiator.lg",
+        fr,
+        off,
+      ),
+    );
+
+    const saved = instanceRepeatedJoints(instMeshes, parentB, "ship");
+    expect(saved).toBe(3);
+    expect(instMeshes).toHaveLength(1);
+    const master = instMeshes[0];
+    expect(master.material).toBe(solid);
+    expect(master.thinInstanceCount).toBe(4);
+    expect(tintShipPaint(master, () => [0.2, 0.4, 0.8])).toBe(true);
+
+    const controls = playback();
+    controls.mountFaults = new Map([["mount:rad-2", "off"]]);
+    const stepRef = articulateParts(refMeshes, controls)!;
+    const stepInst = articulateParts(instMeshes, controls)!;
+    for (let k = 0; k < 5; k++) {
+      stepRef(0.05);
+      stepInst(0.05);
+    }
+
+    const buf = master.metadata.instancedJointMatrices as Float32Array;
+    for (let i = 0; i < specs.length; i++) {
+      const expected = transformedVertices(refMeshes[i]);
+      const actual = transformedVertices(master, Matrix.FromArray(buf, i * 16));
+      for (let v = 0; v < expected.length; v++) {
+        expect(Vector3.Distance(actual[v], expected[v])).toBeLessThan(1e-4);
+      }
+    }
+  });
+
+  it("keeps mount-scoped deck louvers grouped per mount and matches exact louver tilt", () => {
+    const scene = makeScene();
+    const parentA = new TransformNode("ref", scene);
+    const parentB = new TransformNode("inst", scene);
+    const solid = new PBRMaterial("solid", scene);
+    new ShipFinishes(solid);
+
+    const frame1 = Matrix.Translation(2, 1, 0);
+    const frame2 = Matrix.Translation(-8, 1, 4);
+    const specs = [
+      ["mount:ls-1", "louver0", frame1, new Vector3(0, 0.2, 0)],
+      ["mount:ls-1", "louver1", frame1, new Vector3(0, 0.4, 0)],
+      ["mount:ls-2", "louver0", frame2, new Vector3(0, 0.2, 0)],
+      ["mount:ls-2", "louver1", frame2, new Vector3(0, 0.4, 0)],
+    ] as const;
+
+    const refMeshes = specs.map(([obj, tag, fr, off], i) =>
+      makeJointMesh(
+        scene,
+        parentA,
+        solid,
+        `ref-${i}`,
+        obj,
+        tag,
+        "module.life-support.md",
+        fr,
+        off,
+      ),
+    );
+    const instMeshes = specs.map(([obj, tag, fr, off], i) =>
+      makeJointMesh(
+        scene,
+        parentB,
+        solid,
+        `inst-${i}`,
+        obj,
+        tag,
+        "module.life-support.md",
+        fr,
+        off,
+      ),
+    );
+
+    const saved = instanceRepeatedJoints(instMeshes, parentB, "mount");
+    expect(saved).toBe(2);
+    expect(instMeshes).toHaveLength(2);
+    expect(instMeshes[0].thinInstanceCount).toBe(2);
+    expect(instMeshes[1].thinInstanceCount).toBe(2);
+
+    const controls = playback();
+    const stepRef = articulateParts(refMeshes, controls)!;
+    const stepInst = articulateParts(instMeshes, controls)!;
+    stepRef(0.08);
+    stepInst(0.08);
+
+    for (let g = 0; g < 2; g++) {
+      const master = instMeshes[g];
+      const buf = master.metadata.instancedJointMatrices as Float32Array;
+      for (let j = 0; j < 2; j++) {
+        const expected = transformedVertices(refMeshes[g * 2 + j]);
+        const actual = transformedVertices(
+          master,
+          Matrix.FromArray(buf, j * 16),
+        );
+        for (let v = 0; v < expected.length; v++)
+          expect(Vector3.Distance(actual[v], expected[v])).toBeLessThan(1e-4);
+      }
+    }
+  });
+});
+
+describe("buildDecals atlas mode", () => {
+  function stubCanvas() {
+    const ops: string[] = [];
+    const ctx: Record<string, unknown> = {
+      save: () => ops.push("save"),
+      restore: () => ops.push("restore"),
+      beginPath: () => {},
+      rect: () => {},
+      clip: () => {},
+      translate: () => {},
+      clearRect: () => {},
+      fillText: (text: string) => ops.push(`text:${text}`),
+      measureText: () => ({ width: 100 }),
+      beginPath2: () => {},
+      arc: () => {},
+      fill: () => {},
+      stroke: () => {},
+      ellipse: () => {},
+      moveTo: () => {},
+      lineTo: () => {},
+      closePath: () => {},
+      fillRect: () => {},
+      rotate: () => {},
+    };
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        constructor(
+          public width: number,
+          public height: number,
+        ) {}
+        getContext() {
+          return ctx;
+        }
+      },
+    );
+    return ops;
+  }
+
+  const quad = (x: number) =>
+    [
+      [x, 0, 0],
+      [x + 2, 0, 0],
+      [x + 2, 0, 0.5],
+      [x, 0, 0.5],
+    ] as const;
+
+  it("packs decals per view into one atlas mesh, updates theme vertex colors, redraws names, and disposes cleanly", () => {
+    const ops = stubCanvas();
+    const scene = makeScene();
+    const parent = new TransformNode("ship", scene);
+    const dressed = {
+      id: "test-ship",
+      markings: { name: "OLD NAME", number: "FG-01", emblem: "planet" },
+      decals: [
+        {
+          kind: "name",
+          view: "both",
+          normal: [0, 1, 0],
+          corners: quad(0),
+          light: true,
+        },
+        {
+          kind: "number",
+          view: "both",
+          normal: [0, 1, 0],
+          corners: quad(4),
+          light: false,
+        },
+        {
+          kind: "emblem",
+          view: "flight",
+          normal: [0, 1, 0],
+          corners: quad(8),
+          light: false,
+        },
+        {
+          kind: "name",
+          view: "flight",
+          normal: [0, 1, 0],
+          corners: quad(12),
+          light: true,
+        },
+      ],
+    } as unknown as DressedShip;
+
+    const handles = buildDecals(
+      scene,
+      parent,
+      dressed,
+      "federation",
+      true,
+      true,
+      true,
+    );
+    expect(handles).toHaveLength(2);
+    expect(handles[0].slots).toHaveLength(2);
+    expect(handles[1].slots).toHaveLength(2);
+    expect(handles[0].mesh.getTotalVertices()).toBe(8);
+    expect(handles[0].mesh.getTotalIndices()).toBe(12);
+    expect(handles[0].mesh.hasVertexAlpha).toBe(false);
+
+    // Per-quad ink colors reflect each decal's own `light` flag independently.
+    const colorsBefore = handles[0].mesh.getVerticesData(
+      VertexBuffer.ColorKind,
+    )!;
+    const inkLight = decalInk("federation", dressed.decals[0], true, true);
+    const inkDark = decalInk("federation", dressed.decals[1], true, true);
+    expect(colorsBefore[0]).toBeCloseTo(inkLight[0], 4);
+    expect(colorsBefore[16]).toBeCloseTo(inkDark[0], 4);
+
+    // Theme switch updates vertex colors cleanly.
+    applyDecalTheme(handles[0], "riftjack");
+    const colorsAfter = handles[0].mesh.getVerticesData(
+      VertexBuffer.ColorKind,
+    )!;
+    const rjInk0 = decalInk("riftjack", dressed.decals[0], true, true);
+    expect(colorsAfter[0]).toBeCloseTo(rjInk0[0], 4);
+
+    // Renaming redraws only the `name` slots across atlases.
+    ops.length = 0;
+    writeDecalName(handles, "NEW NAME");
+    expect(ops.filter((o) => o === "text:NEW NAME")).toHaveLength(2);
+
+    disposeDecals(handles);
+    expect(handles.every((h) => h.mesh.isDisposed())).toBe(true);
+  });
+});

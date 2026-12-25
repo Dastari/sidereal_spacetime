@@ -88,6 +88,7 @@ import { installedFurnishings } from "./installed-furnishings";
 import { orbitalServiceRoutes, orbitalServices } from "./orbital-services";
 import { tintCabinBounce } from "./orbital-bounce";
 import { bakeOrbitalDeckLighting, berthDye } from "./orbital-deck-light";
+import { instanceRepeatedJoints } from "./instanced-joints";
 import { orbitalDressing, resolveOrbitalDecor } from "./orbital-dressing";
 import { panelLayer } from "./panel-coating";
 import { shipPatternLayer } from "./ship-pattern";
@@ -601,6 +602,7 @@ export async function buildAuthoredTemplateView(
             named: dressedParts
               ? (piece, name) => componentWears(doc.theme, piece, name)
               : undefined,
+            mergeStaticSolid: tag === "flight",
             reuseSources: true,
             parent,
             transformGeometry: (row, geometry, transform, materialName) => {
@@ -928,6 +930,17 @@ export async function buildAuthoredTemplateView(
                 ({ view }) => view === "both" || view === tag,
               ),
             },
+          );
+        if (
+          !options.exteriorOnly &&
+          !review &&
+          equipment &&
+          shipBatchesEnabled(scene)
+        )
+          instanceRepeatedJoints(
+            loaded.meshes,
+            parent,
+            tag === "deck" ? "mount" : "ship",
           );
         const motion = equipment && machineryMotion(loaded.meshes, controls);
         const guns = equipment && gunLamps(loaded.meshes, controls);
