@@ -80,7 +80,12 @@ import type {
   ConstructionTraversalAcceptedState,
   resolveConstructionTraversalFrame,
 } from "./construction-traversal";
-import { createGroundItems, type GroundItem } from "./ground-items";
+import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import {
+  createGroundItems,
+  loadGroundItem,
+  type GroundItem,
+} from "./ground-items";
 import { createScreenBounds, type SceneBox } from "./object-on-screen";
 import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
 export type { ShipCargoPlacement } from "./ship-cargo";
@@ -1888,7 +1893,20 @@ async function buildWorld(
     onMesh: (mesh) => includeLocalGlowMesh(mesh),
   };
   const medkitFx = createMedkitFx(scene, shipRoot, bodyFx);
-  const abilityFx = createAbilityFx(scene, shipRoot, bodyFx);
+  const abilityFx = createAbilityFx(scene, shipRoot, {
+    ...bodyFx,
+    loadKit: async () => {
+      const kit = itemDefinitionOf({ definitionId: "medkit" });
+      if (!kit) throw new Error("No medkit model");
+      const { root } = await loadGroundItem(scene, kit);
+      if (crewOutfit) {
+        const meshes = root.getChildMeshes();
+        toneCrewEmissive(meshes);
+        moldedLightRig(scene).include(meshes);
+      }
+      return root;
+    },
+  });
   const partMark = createPartMark(
     scene,
     (id) => remoteShips?.activationTarget(id),

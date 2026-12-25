@@ -2631,6 +2631,20 @@ export const MapShipProjection = __t.object("MapShipProjection", {
 });
 export type MapShipProjection = __Infer<typeof MapShipProjection>;
 
+export const MedkitFlight = __t.object("MedkitFlight", {
+  characterId: __t.string(),
+  targetId: __t.string(),
+  definitionId: __t.string(),
+  landsMicros: __t.u64(),
+  frameId: __t.string(),
+  deckId: __t.string(),
+  localX: __t.f64(),
+  localY: __t.f64(),
+  itemId: __t.string(),
+  placementId: __t.string(),
+});
+export type MedkitFlight = __Infer<typeof MedkitFlight>;
+
 export const MedkitUse = __t.object("MedkitUse", {
   characterId: __t.string(),
   itemId: __t.string(),
@@ -3680,6 +3694,15 @@ export type PublishedItemDefinition = __Infer<typeof PublishedItemDefinition>;
 export const PublishedItemDefinitions = __t.object("PublishedItemDefinitions", {});
 export type PublishedItemDefinitions = __Infer<typeof PublishedItemDefinitions>;
 
+export const PushedPart = __t.object("PushedPart", {
+  id: __t.string(),
+  shipId: __t.string(),
+  objectId: __t.string(),
+  characterId: __t.string(),
+  untilMicros: __t.u64(),
+});
+export type PushedPart = __Infer<typeof PushedPart>;
+
 export const QuestItemRow = __t.object("QuestItemRow", {
   item: __t.string(),
   count: __t.u32(),
@@ -3820,6 +3843,7 @@ export const RunningDarkReading = __t.object("RunningDarkReading", {
   sinceMicros: __t.u64(),
   heat: __t.f64(),
   ended: __t.string(),
+  skill: __t.u8(),
 });
 export type RunningDarkReading = __Infer<typeof RunningDarkReading>;
 
@@ -5172,6 +5196,7 @@ export const ShipRunningDark = __t.object("ShipRunningDark", {
   sinceMicros: __t.u64(),
   heat: __t.f64(),
   ended: __t.string(),
+  skill: __t.u8(),
 });
 export type ShipRunningDark = __Infer<typeof ShipRunningDark>;
 

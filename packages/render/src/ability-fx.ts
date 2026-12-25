@@ -24,10 +24,15 @@ export interface AbilityCueState {
   ability: string;
   /** Whom it works on; for some skills, people with commas between them. */
   target?: string;
+  startedMicros?: bigint;
+  untilMicros?: bigint;
 }
 /** Every skill that others can see has its own ring at the feet, wider than the medkit's. */
 export const CUE_RINGS: Readonly<
-  Record<string, { color: string; diameterM: number; line?: true }>
+  Record<
+    string,
+    { color: string; diameterM: number; line?: true; thrown?: true }
+  >
 > = {
   brace: { color: "#38a8ff", diameterM: 1.3 },
   "slow-dose": { color: "#2ff0a4", diameterM: 1.45 },
@@ -37,7 +42,9 @@ export const CUE_RINGS: Readonly<
   "throw-line": { color: "#5fe3ff", diameterM: 1.6, line: true },
   // A bright line joins the body to everybody it works on.
   "cover-me": { color: "#ffd23f", diameterM: 1.9, line: true },
-  "throw-medkit": { color: "#2ff0a4", diameterM: 1.45, line: true },
+  "throw-medkit": { color: "#2ff0a4", diameterM: 1.45, thrown: true },
+  // Shown at the feet of whoever caught it.
+  "caught-medkit": { color: "#2ff0a4", diameterM: 1.3 },
 };
 function glowMaterial(scene: Scene, name: string, color: string) {
   const material = new StandardMaterial(name, scene);
@@ -49,6 +56,11 @@ function glowMaterial(scene: Scene, name: string, color: string) {
   return material;
 }
 
+/** Heights over the feet where a throw begins and ends, and how long the streak behind it is. */
+const THROW_FROM_M = 1.35,
+  THROW_TO_M = 1.1,
+  STREAK_M = 0.8;
+
 /** Shows everyone who sees the body which skill works on it, for as long as the server says so. */
 export function createAbilityFx(
   scene: Scene,
@@ -57,16 +69,93 @@ export function createAbilityFx(
     bodyOf: (characterId: string) => { root: TransformNode } | undefined;
     reducedMotion: () => boolean;
     onMesh?: (mesh: AbstractMesh) => void;
+    /** The medkit that flies, loaded for the first throw. Without it only its streak shows. */
+    loadKit?: () => Promise<TransformNode>;
+    now?: () => number;
   },
 ) {
+  const now = options.now ?? (() => performance.now());
+  interface Flight {
+    to: string;
+    from?: Vector3;
+    began: number;
+    lastsMs: number;
+    streak: Mesh;
+    kit?: TransformNode;
+  }
   interface Entry {
     ring: Mesh;
     characterId: string;
     lines: { mesh: Mesh; to: string }[];
+    flight?: Flight;
   }
+  let kit: TransformNode | undefined,
+    asked = false,
+    disposed = false;
+  const loadKit = () => {
+    if (asked || !options.loadKit) return;
+    asked = true;
+    void options.loadKit().then(
+      (root) => {
+        if (disposed) return root.dispose();
+        kit = root;
+        kit.parent = shipRoot;
+        kit.setEnabled(false);
+      },
+      // The streak alone still shows the throw.
+      () => undefined,
+    );
+  };
   const live = new Map<string, Entry>(),
     materials = new Map<string, StandardMaterial>();
   const along = new Vector3();
+  const spot = new Vector3(),
+    before = new Vector3();
+  /** Where it is after this share of the way: a low arc to where the person is now. */
+  const onArc = (from: Vector3, to: Vector3, share: number, out: Vector3) => {
+    Vector3.LerpToRef(from, to, share, out);
+    out.y +=
+      4 * share * (1 - share) * (0.25 + 0.08 * Vector3.Distance(from, to));
+  };
+  const fly = (flight: Flight, thrower: TransformNode | undefined) => {
+    const target = options.bodyOf(flight.to)?.root,
+      share = (now() - flight.began) / flight.lastsMs,
+      seen = !!thrower && !!target && !target.isDisposed() && share < 1;
+    if (seen && !flight.kit && kit)
+      flight.kit =
+        kit.instantiateHierarchy(shipRoot, { doNotInstantiate: true }) ??
+        undefined;
+    flight.streak.setEnabled(seen);
+    flight.kit?.setEnabled(seen);
+    if (!seen) return;
+    flight.from ??= thrower.position.add(new Vector3(0, THROW_FROM_M, 0));
+    const to = target.position.add(new Vector3(0, THROW_TO_M, 0)),
+      way = Math.max(0.01, Vector3.Distance(flight.from, to));
+    onArc(flight.from, to, share, spot);
+    onArc(flight.from, to, Math.max(0, share - STREAK_M / way), before);
+    if (flight.kit) {
+      flight.kit.position.copyFrom(spot);
+      flight.kit.rotationQuaternion = null;
+      flight.kit.rotation.set(
+        options.reducedMotion() ? 0 : share * Math.PI * 2,
+        Math.atan2(to.x - flight.from.x, to.z - flight.from.z),
+        0,
+      );
+    }
+    stretch(flight.streak, before, spot);
+  };
+  /** Lays a cylinder of one metre between two points. */
+  const stretch = (mesh: Mesh, from: Vector3, to: Vector3) => {
+    to.subtractToRef(from, along);
+    const length = Math.max(0.01, along.length());
+    mesh.position.copyFrom(from).addInPlace(along.scale(0.5));
+    mesh.scaling.y = length;
+    Quaternion.FromUnitVectorsToRef(
+      Vector3.UpReadOnly,
+      along.scaleInPlace(1 / length),
+      mesh.rotationQuaternion!,
+    );
+  };
   const place = (entry: Entry) => {
     const root = options.bodyOf(entry.characterId)?.root,
       shown = !!root && !root.isDisposed() && root.isEnabled();
@@ -76,17 +165,10 @@ export function createAbilityFx(
         joined = shown && !!other && !other.isDisposed() && other.isEnabled();
       mesh.setEnabled(joined);
       if (!joined) continue;
-      other.position.subtractToRef(root.position, along);
-      const length = Math.max(0.01, along.length());
-      mesh.position.copyFrom(root.position).addInPlace(along.scale(0.5));
+      stretch(mesh, root.position, other.position);
       mesh.position.y += 1.1;
-      mesh.scaling.y = length;
-      Quaternion.FromUnitVectorsToRef(
-        Vector3.UpReadOnly,
-        along.scaleInPlace(1 / length),
-        mesh.rotationQuaternion!,
-      );
     }
+    if (entry.flight) fly(entry.flight, shown ? root : undefined);
     if (!shown) return;
     entry.ring.position.copyFrom(root.position);
     entry.ring.position.y += 0.06;
@@ -96,8 +178,10 @@ export function createAbilityFx(
         : 1 + 0.05 * Math.sin((performance.now() / 400) * Math.PI),
     );
   };
-  const remove = ({ ring, lines }: Entry) => {
+  const remove = ({ ring, lines, flight }: Entry) => {
     ring.dispose();
+    flight?.streak.dispose();
+    flight?.kit?.dispose();
     for (const { mesh } of lines) mesh.dispose();
   };
   const observer = scene.onBeforeRenderObservable.add(() => {
@@ -111,7 +195,8 @@ export function createAbilityFx(
           remove(entry);
           live.delete(key);
         }
-      for (const { key, ability, characterId, target } of cues) {
+      for (const cue of cues) {
+        const { key, ability, characterId, target } = cue;
         const look = CUE_RINGS[ability];
         if (!look || live.has(key)) continue;
         let material = materials.get(ability);
@@ -131,24 +216,38 @@ export function createAbilityFx(
         setMeshRole(ring, "effect");
         options.onMesh?.(ring);
         const people = look.line && target ? target.split(",") : [];
+        const beam = (name: string) => {
+          const mesh = CreateCylinder(
+            name,
+            { height: 1, diameter: 0.05, tessellation: 8 },
+            scene,
+          );
+          mesh.parent = shipRoot;
+          mesh.material = material!;
+          mesh.isPickable = false;
+          mesh.rotationQuaternion = Quaternion.Identity();
+          setMeshRole(mesh, "effect");
+          options.onMesh?.(mesh);
+          return mesh;
+        };
         const entry: Entry = {
           ring,
           characterId,
-          lines: people.map((to) => {
-            const mesh = CreateCylinder(
-              "ability-line",
-              { height: 1, diameter: 0.05, tessellation: 8 },
-              scene,
-            );
-            mesh.parent = shipRoot;
-            mesh.material = material;
-            mesh.isPickable = false;
-            mesh.rotationQuaternion = Quaternion.Identity();
-            setMeshRole(mesh, "effect");
-            options.onMesh?.(mesh);
-            return { mesh, to };
-          }),
+          lines: people.map((to) => ({ mesh: beam("ability-line"), to })),
         };
+        if (look.thrown && target) {
+          loadKit();
+          entry.flight = {
+            to: target,
+            began: now(),
+            lastsMs: Math.max(
+              1,
+              Number((cue.untilMicros ?? 0n) - (cue.startedMicros ?? 0n)) /
+                1000,
+            ),
+            streak: beam("ability-streak"),
+          };
+        }
         live.set(key, entry);
         place(entry);
       }
@@ -160,6 +259,8 @@ export function createAbilityFx(
       scene.onBeforeRenderObservable.remove(observer);
       for (const entry of live.values()) remove(entry);
       live.clear();
+      disposed = true;
+      kit?.dispose();
       for (const material of materials.values()) material.dispose();
     },
   };
