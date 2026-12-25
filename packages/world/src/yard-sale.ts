@@ -6,6 +6,7 @@
 import { SenderError } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { CREDITS } from "@sidereal/content/currencies";
+import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import { shipLeftovers } from "@sidereal/sim/ship-build-contents";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
@@ -137,10 +138,17 @@ function used({ db }: Reader, shipId: string) {
   return (
     binding && {
       ...{ binding },
-      ship: usedShip(binding.doc, binding.catalog, {
-        voxels: [...db.shipVoxelDamage.by_ship.filter(shipId)],
-        components: [...db.shipComponentDamage.by_ship.filter(shipId)],
-      }),
+      ship: usedShip(
+        binding.doc,
+        binding.catalog,
+        {
+          voxels: [...db.shipVoxelDamage.by_ship.filter(shipId)],
+          components: [...db.shipComponentDamage.by_ship.filter(shipId)],
+        },
+        [...db.shipCargoContainer.by_ship.filter(shipId)].flatMap(
+          ({ sizeClass }) => cargoContainerSpec(sizeClass)?.sizeClass ?? [],
+        ),
+      ),
     }
   );
 }
