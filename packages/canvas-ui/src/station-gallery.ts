@@ -242,16 +242,28 @@ const buildLine: KitPage = {
           id: "smelter",
           name: "Small smelter",
           short: "Smelter",
-          text: "16 iron ingots, 4 copper cathodes",
+          text: "16 iron, 4 copper",
           icon: "smelter",
         },
-        {
-          id: "heavyFabricator",
-          name: "Small heavy fabricator",
-          short: "Heavy fabricator",
-          text: "62 iron ingots, 16 copper cathodes",
-          icon: "fabricator",
-        },
+        // As many as a ship offers, so that a full list is what gets looked at.
+        ...(
+          [
+            "Press",
+            "Refinery",
+            "Polymer plant",
+            "Parts fabricator",
+            "Module fabricator",
+            "Heavy fabricator",
+            "Composite fabricator",
+            "Recycler",
+          ] as const
+        ).map((short) => ({
+          id: short,
+          name: `Small ${short.toLowerCase()}`,
+          short,
+          text: "62 iron, 16 copper",
+          icon: "fabricator" as const,
+        })),
         {
           id: "take",
           name: "Take away",

@@ -3,7 +3,11 @@
  * going again. Until then it is disabled, and a patch by hand brings it back.
  */
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
+import { constructionHash } from "@sidereal/sim/construction-transactions";
 import { WARSHIP_LOOT_LEVEL, warshipLootTable } from "@sidereal/sim/mining";
+import { SALVAGE_LIMITS } from "@sidereal/sim/salvage";
 import type world from "./index";
 import {
   handleShipDestruction,
@@ -13,6 +17,8 @@ import {
 } from "./combat-damage";
 import type { LifecycleCause } from "./lifecycle";
 import { payShipDestroyed } from "./progression";
+import { shedPart } from "./scrap";
+import { shipPrefabBinding } from "./ship-logic";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -25,7 +31,51 @@ function crewLives(ctx: Pick<ReadContext, "db">, shipId: string) {
 }
 
 export function isShipLost(ctx: Pick<ReadContext, "db">, shipId: string) {
-  return isShipDestroyed(ctx, shipId) && !crewLives(ctx, shipId);
+  return (
+    (isShipDestroyed(ctx, shipId) && !crewLives(ctx, shipId)) ||
+    // Its computer captain has given up (#1224).
+    ctx.db.pirateShip?.shipId.find(shipId)?.stage === "beaten"
+  );
+}
+
+/** The most a wreck of a pirate leaves whole; the rest is scrap. */
+const WHOLE_PARTS = 2;
+/**
+ * Undamaged parts of a ship that can be taken whole out of its wreck. The server picks them, and
+ * they lie side by side in the wreck's grid. A part that is no goods, or too large, is scrap.
+ */
+export function wholeParts(
+  ctx: Pick<ReadContext, "db">,
+  shipId: string,
+  mounts: readonly { id: string; component: string }[],
+) {
+  const { gridWidth, gridHeight } = SALVAGE_LIMITS;
+  const whole = mounts
+    .flatMap(({ id, component }) => {
+      const itemId = shipPartItemId(component),
+        hit = ctx.db.shipComponentDamage.id.find(`${shipId}|mount:${id}`);
+      if (!shipPart(itemId) || (hit && hit.hp < hit.maxHp)) return [];
+      const { width, height } = inventoryDefinition(itemId);
+      return width <= gridWidth && height <= gridHeight
+        ? [{ id, itemId, width, height, order: constructionHash(shipId + id) }]
+        : [];
+    })
+    .sort((a, b) => (a.order < b.order ? -1 : 1));
+  const taken: typeof whole = [];
+  let width = 0,
+    height = 0;
+  for (const part of whole) {
+    if (taken.length === WHOLE_PARTS) break;
+    if (
+      taken.length &&
+      width + part.width > gridWidth &&
+      height + part.height > gridHeight
+    )
+      continue;
+    taken.push(part);
+    ({ width, height } = part);
+  }
+  return taken;
 }
 
 /** The pilot whose ship hit this one last, while that is not long ago. */
@@ -56,12 +106,21 @@ export function settleShipLoss(
     binding.doc.sizeClass,
   );
   // Players' ships leave their own cargo; a computer's warship carries guns and armour too.
-  const armed = !!ctx.db.defensePlatform?.shipId.find(shipId);
+  const pirate = !!ctx.db.pirateShip?.shipId.find(shipId),
+    armed = pirate || !!ctx.db.defensePlatform?.shipId.find(shipId),
+    whole = pirate ? wholeParts(ctx, shipId, binding.doc.mounts) : [];
   handleShipDestruction(
     ctx,
     shipId,
     cause,
     armed ? JSON.stringify(warshipLootTable(shipId)) : undefined,
     armed ? WARSHIP_LOOT_LEVEL : undefined,
+    whole.map(({ itemId }) => itemId),
   );
+  // Nobody mends it, so what still hangs on it comes down as scrap.
+  const ship = pirate && shipPrefabBinding(ctx.db, shipId);
+  if (ship)
+    for (const { id, component } of ship.doc.mounts)
+      if (!whole.some((w) => w.id === id))
+        shedPart(ctx, shipId, ship, "mount:" + id, component);
 }

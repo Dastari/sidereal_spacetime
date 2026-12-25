@@ -26,7 +26,19 @@ import {
   ownShipAutopilotProjection,
   shipAutopilot,
 } from "./ship-autopilot-tables";
+import * as pirates from "./pirate-ships";
+import {
+  ownPirateNoticeProjection,
+  pirateBase,
+  pirateShip,
+} from "./pirate-tables";
 import { shipRestOf, wakeShip, wakeShipAir } from "./ship-rest";
+import {
+  flightFittings,
+  shipPart,
+  shipPlan,
+  trustShipParts,
+} from "./ship-parts-kept";
 import { rememberingRows } from "./step-memory";
 import { refreshSignals } from "./scanner-signals";
 import { syncShipPlacesWithMotions } from "./ship-place";
@@ -215,7 +227,7 @@ import {
   beginConstructionFlightReview,
   returnConstructionFlightReview,
 } from "./construction-flight-review";
-import { resolveShipFlightDefinition } from "./construction-flight-resolver";
+import { keptFlightDefinition } from "./construction-flight-resolver";
 import {
   compileDirtyFlights,
   markFlightDirty,
@@ -223,7 +235,7 @@ import {
 import { readConstructionFlightInput } from "./construction-flight-input";
 import { HOME_SYSTEM } from "@sidereal/content/star-systems";
 import * as starSystem from "./star-system";
-import { applySystemFields } from "./system-fields";
+import { applySystemFields, removeSystemField } from "./system-fields";
 import { constructionFlightDamageEvent } from "./construction-flight-damage-tables";
 import { constructionFlightConsumption } from "./construction-flight-consumption-tables";
 import { recordFlightConsumption } from "./construction-flight-consumption";
@@ -586,6 +598,7 @@ import * as cargoContainers from "./cargo-containers";
 import { fitShipStores } from "./ship-stores-fit";
 import { refillSuitPropellant as refillSuitPropellantAction } from "./suit-propellant";
 import { fillQuantumTank as fillQuantumTankAction } from "./jump-drive-parts";
+import { buyShipFuel as buyShipFuelAction } from "./ship-fuel-sale";
 import { refuelShipFromCanister as refuelShipFromCanisterAction } from "./ship-propellant";
 import {
   stationConveyorLane,
@@ -1002,6 +1015,8 @@ const db = schema(
     shipMotion,
     shipTransit,
     shipAutopilot,
+    pirateBase,
+    pirateShip,
     shipAfterburner,
     systemBody,
     bodyWorldMotion,
@@ -1669,6 +1684,11 @@ export const ownShipAutopilot = db.view(
   t.array(ownShipAutopilotProjection),
   auth.gameView(ownAutopilotView),
 );
+export const ownPirateNotices = db.view(
+  { name: "own_pirate_notices", public: true },
+  t.array(ownPirateNoticeProjection),
+  auth.gameView(pirates.ownPirateNotices),
+);
 /** Edge of the held afterburner key. The physics tick rechecks the helm, lease,
  * power and engine temperature every step; this row grants nothing by itself. */
 export const setAfterburner = db.reducer(
@@ -2191,6 +2211,7 @@ export const stepWorld = db.reducer(
     quickIdentities(ctx.sender);
     if (!ctx.sender.isEqual(ctx.databaseIdentity))
       throw new SenderError("Server schedule only");
+    trustShipParts();
     const now = ctx.timestamp.microsSinceUnixEpoch;
     if (nobodyOnline(ctx.db))
       runWorldSteps(ctx, sleepingSteps(lastStepMicros(ctx.db), now), true);
@@ -2325,7 +2346,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     // constructionFlightCompiled (~19 kB) rows across hooks (#361).
     const instanceOf = (shipId: string) => {
       if (!instanceCache.has(shipId))
-        instanceCache.set(shipId, ctx.db.constructionInstance.id.find(shipId));
+        instanceCache.set(shipId, shipPlan(ctx.db, shipId));
       return instanceCache.get(shipId);
     };
     const bindingCache = new Map<
@@ -2336,7 +2357,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       if (!bindingCache.has(shipId))
         bindingCache.set(
           shipId,
-          ctx.db.constructionFlightBinding.shipId.find(shipId),
+          shipPart(ctx.db, "constructionFlightBinding", shipId),
         );
       return bindingCache.get(shipId);
     };
@@ -2348,22 +2369,15 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       if (!compiledCache.has(shipId))
         compiledCache.set(
           shipId,
-          ctx.db.constructionFlightCompiled.shipId.find(shipId),
+          shipPart(ctx.db, "constructionFlightCompiled", shipId),
         );
       return compiledCache.get(shipId);
     };
-    const fittingsCache = new Map<
-      string,
-      ReturnType<
-        typeof ctx.db.constructionFlightFitting.by_ship.filter
-      > extends Iterable<infer R>
-        ? R[]
-        : never
-    >();
+    const fittingsCache = new Map<string, ReturnType<typeof flightFittings>>();
     const fittingsOf = (shipId: string) => {
       let list = fittingsCache.get(shipId);
       if (!list) {
-        list = [...ctx.db.constructionFlightFitting.by_ship.filter(shipId)];
+        list = flightFittings(ctx.db, shipId);
         fittingsCache.set(shipId, list);
       }
       return list;
@@ -2385,7 +2399,18 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       return powerCache.get(shipId);
     };
     const hasTransit = ctx.db.shipTransit.count() > 0n;
-    const autopilot = autopilotStep(ctx, shipDocked);
+    const orders = autopilotStep(ctx, shipDocked),
+      captains = pirates.captainsAtTheHelm(ctx);
+    const autopilot: typeof orders = captains
+      ? {
+          ordered: (id) => captains.ordered(id) || !!orders?.ordered(id),
+          holdsField: (id) => !!orders?.holdsField(id),
+          steer: (ship, definition, inField) =>
+            captains.ordered(ship.shipId)
+              ? captains.steer(ship, definition)
+              : orders?.steer(ship, definition, inField),
+        }
+      : orders;
     const hasRunningDark = ctx.db.shipRunningDark.count() > 0n;
     const hasVents = ctx.db.engineVent.count() > 0n;
     const hasPushed = ctx.db.pushedPart.count() > 0n;
@@ -2418,7 +2443,13 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       }
     }
     const stepSystem = (id: string) => {
-      stepFieldRespawns(ctx.db, id, ctx.timestamp.microsSinceUnixEpoch);
+      stepFieldRespawns(
+        ctx.db,
+        id,
+        ctx.timestamp.microsSinceUnixEpoch,
+        undefined,
+        (place) => mining.shipIn(ctx, id, place),
+      );
       mining.stepRemains(ctx, id);
       return stepSharedWorld(ctx, id, {
         preRead: {
@@ -2578,7 +2609,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           }),
         definitionForShip: (shipId) => {
           const hasDirty = ctx.db.constructionFlightDirty.count() > 0n;
-          return resolveShipFlightDefinition(
+          return keptFlightDefinition(
             {
               binding: (sid) => bindingOf(sid),
               constructionInstanceExists: (sid) => !!instanceOf(sid),
@@ -2664,6 +2695,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     shipLogic.stepShipLogic(ctx);
     shipMountActivations.stepShipDefense(ctx);
     stepDefensePlatforms(ctx, previous?.last);
+    pirates.stepPirates(ctx, previous?.last);
     shipMountActivations.stepMissileLocks(ctx);
     shipMountActivations.stepWeaponCooling(ctx, previous?.last);
     shipMountActivations.stepRailCharges(ctx);
@@ -3654,6 +3686,17 @@ export const rearmShip = db.reducer(
   },
   auth.gameAction(alive(rearm.rearmShip), true),
 );
+/** Fuel for the tanks of a ship at a station or depot, by the litre. See ship-fuel-sale.ts. */
+export const buyShipFuel = db.reducer(
+  {
+    shipId: t.string(),
+    stationId: t.string(),
+    litres: t.f64(),
+    mostCredits: t.u32(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(buyShipFuelAction), true),
+);
 export const setShipAmmoTest = db.reducer(
   {
     shipId: t.string(),
@@ -4634,6 +4677,11 @@ export const operatorInstallSentinel = db.reducer(
   { operationId: t.string(), x: t.f64(), y: t.f64() },
   withComponentSnapshots(installSentinel),
 );
+/** The pirates of a base (#1224): off in every world until somebody turns them on. */
+export const operatorSetPirateBase = db.reducer(
+  { operationId: t.string(), baseId: t.string(), on: t.bool(), ships: t.u32() },
+  withComponentSnapshots(pirates.setPirateBase),
+);
 /** Put an uncrewed ship of the Common Watch at a station's berth, and take one away. */
 export const operatorParkWatchShip = db.reducer(
   {
@@ -5158,6 +5206,10 @@ export const startMiningRock = db.reducer(
     veinIndex: t.i32().optional(),
   },
   auth.gameAction(alive(mining.startMiningRock), true),
+);
+export const carveRock = db.reducer(
+  { shipId: t.string(), rockId: t.string(), x: t.f64(), y: t.f64() },
+  auth.gameAction(alive(mining.carveRock), true),
 );
 export const stopMiningRock = db.reducer(
   {
@@ -6025,6 +6077,17 @@ export const operatorApplySystemFields = db.reducer(
     expectedRevision: t.u64(),
   },
   applySystemFields,
+);
+/** Takes one of these fields off the live map again. */
+export const operatorRemoveSystemField = db.reducer(
+  {
+    operationId: t.string(),
+    system: t.string(),
+    fieldId: t.string(),
+    dryRun: t.bool(),
+    expectedRevision: t.u64(),
+  },
+  removeSystemField,
 );
 /** The way home from another star system for a ship that cannot fly any more. */
 export const callShipTow = db.reducer(

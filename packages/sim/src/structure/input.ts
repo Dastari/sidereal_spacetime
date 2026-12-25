@@ -63,6 +63,8 @@ export interface StructureMount {
   z?: [number, number];
   /** Side only: a way in for people or goods; the door is drawn too. */
   door?: boolean;
+  /** Side only: it pushes the ship. */
+  engine?: true;
 }
 export interface StructureInput {
   id: string;
@@ -174,3 +176,6 @@ export interface WallPlate {
 }
 
 export type Range = [number, number];
+/** A part without rooms from this height on is an engine block or a cargo bin, as
+ * strong as the hull, and not a wing. Texels. */
+export const POD_HEIGHT = 28;

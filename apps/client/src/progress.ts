@@ -6,6 +6,7 @@ import {
   type SkillId,
 } from "@sidereal/content/progression";
 import type { ProgressState } from "@sidereal/canvas-ui";
+import { nameText } from "@sidereal/canvas-ui/kit";
 import { abilityOf } from "@sidereal/sim/abilities";
 
 interface ProgressRow {
@@ -111,6 +112,50 @@ export const pushedParts = (
   [...cues].flatMap(({ ability, target }) =>
     ability === "push-it" && target ? target.split(",") : [],
   );
+/** What the running skill of the player does, in one line above the action bar. Brace and the other
+ * short ones show enough on the body. */
+export function skillNote(
+  cues: Iterable<{ characterId: string; ability: string; target: string }>,
+  me: string | undefined,
+  learned: (node: string) => boolean,
+  personOf: (id: string) => string | undefined,
+  partOf: (id: string) => string | undefined,
+  /** Health of a part of this ship, from 0 to 1. */
+  healthOf: (id: string) => number,
+) {
+  for (const { characterId, ability, target } of cues) {
+    if (characterId !== me) continue;
+    const targets = target ? target.split(",") : [],
+      names = (of: typeof personOf, other: string) => {
+        const known = targets.map((id) => of(id)).filter((n) => !!n);
+        return known.length === targets.length && known.length < 3
+          ? known.map((n) => nameText(n!)).join(" and ")
+          : other;
+      };
+    switch (ability) {
+      case "cover-me":
+        return `Half of what hits ${names(personOf, `${targets.length} people`)} lands on you`;
+      case "map-swap":
+        return learned("map-swap+")
+          ? "Everybody in this system can take your map now"
+          : `People within ${ABILITY_RULES.mapReachM} m can take your map now`;
+      case "throw-line":
+        return `Your line waits until ${names(personOf, "they")} take${targets.length && personOf(targets[0]!) ? "s" : ""} it`;
+      case "push-it":
+        return `At ${ABILITY_RULES.pushed * 100}% and wearing out: ${targets
+          .map(
+            (id) =>
+              `${nameText(partOf(id) ?? "part")} ${Math.round(healthOf(id) * 100)}%`,
+          )
+          .join(", ")}`;
+      case "jury-rig":
+        return `${names(partOf, "The part")} holds for now. Repair it soon`;
+      case "called-shot":
+        return "Your hits near the mark go to that part first";
+    }
+  }
+  return undefined;
+}
 interface Offer {
   characterId: string;
   ability: string;
