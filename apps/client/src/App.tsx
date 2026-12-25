@@ -329,6 +329,7 @@ import {
   stationWayTo,
 } from "./station-map-service";
 import { reactionWarning } from "./reactions";
+import { LET_GO } from "@sidereal/sim/supercruise";
 import { levelStart } from "@sidereal/sim/progression";
 import { questLead, shownFrom, type QuestLead } from "./quest-lead";
 import { createQuests } from "./quests";
@@ -2437,12 +2438,24 @@ export default function App({
   const transit = field?.reason === "" ? field : undefined;
   const fieldRequest = useRef<"enter" | "exit" | undefined>(undefined);
   const previousField = useRef(false);
+  /** Why the field falls together, from the moment it begins. */
+  const fieldFall =
+    transit?.ending && transit.ending !== LET_GO ? transit.ending : undefined;
+  const fieldEnd = fieldFall ?? field?.reason;
   useEffect(() => {
-    if (previousField.current && !transit && seated) {
-      // A missing row is a manual drop or a gap in the view. The autopilot says
-      // itself why it stops.
-      if (field?.reason && field.reason !== "Arrived" && !field.guided)
-        setError("Supercruise ended · " + field.reason);
+    // The autopilot says itself why it stops.
+    if (
+      previousField.current &&
+      seated &&
+      fieldEnd &&
+      fieldEnd !== "Arrived" &&
+      !field?.guided
+    )
+      setError("Supercruise ended · " + fieldEnd);
+  }, [fieldEnd, seated]);
+  useEffect(() => {
+    // Let go, the row is gone at the end and the ship is in ordinary cruise. Every other end brakes it.
+    if (previousField.current && !transit && seated && field?.reason) {
       cruise.cancel();
       refresh((v) => v + 1);
     }
@@ -3134,6 +3147,7 @@ export default function App({
                 ? `Flight ${compiledPhysics.status}`
                 : "Flight telemetry unavailable",
           transitSpeed: transit?.speed,
+          transitEnding: !!transit?.ending,
           afterburner:
             c && ship
               ? [...c.db.ownAfterburner.iter()].find(
@@ -3818,6 +3832,9 @@ export default function App({
     )
       return;
     cruise.cancel();
+    // The field runs down into ordinary cruise.
+    if (!enabled)
+      cruise.toggle(live.current.cruiseRelation, 0, SHIP_FLIGHT_SPEED.forward);
     const action = enabled ? "enter" : "exit";
     const epoch = connectionEpoch.current;
     fieldRequest.current = action;
@@ -3849,7 +3866,8 @@ export default function App({
       (!live.current.transit && fieldRequest.current !== "enter")
     )
       return false;
-    requestField(false);
+    // It runs down already: nothing to stop, and no new field before it is gone.
+    if (!live.current.transit?.ending) requestField(false);
     return true;
   };
   /** Another mark: whoever is at the helm has the ship in hand again. */
@@ -3858,7 +3876,8 @@ export default function App({
     else stopField();
   };
   const toggleCruise = () => {
-    if (!autopilot.active && stopField()) return;
+    if (!autopilot.active && !live.current.transit?.ending && stopField())
+      return;
     const current = live.current;
     const conn = connection.current;
     const eligible =
@@ -6405,6 +6424,7 @@ export default function App({
       vistaId: systemScape ? DEFAULT_SPACE_VISTA : vistaId,
       spaceRegion: activeSpaceRegion,
       transitSpeed: transit?.speed,
+      transitFall: !!fieldFall,
       transitArrival:
         transit?.guided && autopilot.waypoint?.scope === routeScope
           ? autopilot.waypoint
@@ -6803,16 +6823,21 @@ export default function App({
         // deliberate control ends the run from here.
         if ((suspended && !field?.guided) || intent.throttle) stopField();
         const burn = fieldRequest.current !== "exit";
+        // Let go: what the ship is to do as soon as the field is gone.
+        const after =
+          field?.ending === LET_GO
+            ? cruise.demand(intent.throttle, relation, suspended)
+            : 0;
         transmitter.offer(
           c,
           {
             // The field ignores throttle. A zero keeps the lease fresh even
             // on a tick where the server cannot accept thrust.
-            throttle: 0,
+            throttle: Math.max(0, after),
             turn: burn && !field?.guided ? intent.turn : 0,
             dx: 0,
             dy: 0,
-            sprint: false,
+            sprint: after > 0 && cruise.active,
           },
           true,
           live.current.ship

@@ -1,5 +1,5 @@
 import { proxySurface } from "./hull-proxy";
-import { createFlightMotion } from "../flight-motion";
+import { createFlightMotion, seenFieldSpeed } from "../flight-motion";
 import { formationBank } from "./compact-exterior";
 import { loadDeferredExterior } from "./deferred-exteriors";
 import { createDoorFields } from "./door-fields";
@@ -521,6 +521,14 @@ async function createExteriorAccess(
 interface Entry extends ExteriorMotion {
   flight?: ReturnType<typeof createFlightMotion>;
   displayed?: { x: number; y: number; heading: number };
+  /** The latest place, and the field speed it was reached with. */
+  observed?: {
+    x: number;
+    y: number;
+    heading: number;
+    tick: bigint;
+    transitSpeed?: number;
+  };
   pinLifetime?: AbortController;
   accessCompletion?: Promise<void>;
   accessRoot?: TransformNode;
@@ -1103,9 +1111,15 @@ export function createRemoteShipExteriors(
         if (smooth && sample.serverTick !== undefined && sample.systemId) {
           const flight = (entry.flight ??= createFlightMotion());
           const displayed = (entry.displayed ??= { x: 0, y: 0, heading: 0 });
+          const tick = sample.serverTick;
+          if (entry.observed?.tick !== tick)
+            entry.observed = {
+              ...{ x: sample.x, y: sample.y, heading: sample.heading, tick },
+              transitSpeed: seenFieldSpeed(entry.observed, { ...sample, tick }),
+            };
           flight.receive(
-            { scope: sample.systemId, tick: sample.serverTick },
-            sample,
+            { scope: sample.systemId, tick },
+            { ...sample, transitSpeed: entry.observed.transitSpeed },
             nowMs,
           );
           const nearby =

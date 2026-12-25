@@ -183,9 +183,12 @@ export function dustCell(
 }
 
 /** A field translation is kilometres per packet. Keep grain travel continuous at
- * render cadence while using field strength, not optical drift, to stretch it. */
+ * render cadence while using field strength, not optical drift, to stretch it.
+ * The grains keep their place when the field ends, so they do not jump. */
 export function createTransitDust() {
-  let eye: { x: number; y: number } | undefined;
+  let eye: { x: number; y: number } | undefined,
+    shiftX = 0,
+    shiftY = 0;
   return <
     T extends {
       x: number;
@@ -198,36 +201,29 @@ export function createTransitDust() {
   >(
     input: T,
   ) => {
-    if (input.transitSpeed === undefined || input.transitSpeed <= 200) {
-      eye = undefined;
-      if (input.transitSpeed === undefined || input.reducedMotion) return input;
-      const heading = input.heading ?? 0;
-      return {
-        ...input,
-        vx: -Math.sin(heading) * input.transitSpeed,
-        vy: Math.cos(heading) * input.transitSpeed,
-      };
-    }
-    eye ??= { x: input.x, y: input.y };
-    const strength = Math.min(
-      1,
-      Math.max(0, input.transitSpeed / TRANSIT_SPEED),
-    );
-    const heading = input.heading ?? 0,
+    const { transitSpeed: speed, heading = 0 } = input,
       ux = -Math.sin(heading),
       uy = Math.cos(heading);
+    if (speed === undefined || speed <= 200) {
+      const at = { x: input.x + shiftX, y: input.y + shiftY };
+      eye = undefined;
+      return speed === undefined || input.reducedMotion
+        ? { ...input, ...at }
+        : { ...input, ...at, vx: ux * speed, vy: uy * speed };
+    }
+    eye ??= { x: input.x + shiftX, y: input.y + shiftY };
+    // From the true 200 m/s of ordinary cruise to a pace the eye can follow.
     const drift = input.reducedMotion
       ? 0
-      : Math.min(1, strength * 10) * 52 * Math.min(0.1, input.dt);
+      : (52 + (148 * 200) / speed) * Math.min(0.1, input.dt);
     eye.x += ux * drift;
     eye.y += uy * drift;
+    shiftX = eye.x - input.x;
+    shiftY = eye.y - input.y;
     const stretch = input.reducedMotion
       ? 0
       : 200 +
-        2800 *
-          Math.sqrt(
-            Math.max(0, (input.transitSpeed - 200) / (TRANSIT_SPEED - 200)),
-          );
+        2800 * Math.sqrt(Math.max(0, (speed - 200) / (TRANSIT_SPEED - 200)));
     return { ...input, ...eye, vx: ux * stretch, vy: uy * stretch };
   };
 }

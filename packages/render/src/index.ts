@@ -29,6 +29,7 @@ import {
   type OrdnanceImpactEvent,
   type ShieldImpactEvent,
 } from "./ship-activation";
+import { createFieldJolt } from "./field-jolt";
 import { createFlightMotion, type FlightStamp } from "./flight-motion";
 import { createEvaReturn } from "./eva-return";
 import { sessionTemplate } from "./orbital-session";
@@ -393,6 +394,8 @@ export type SceneState = {
   interiorScope?: InteriorScopeState;
   flightStamp?: FlightStamp;
   transitSpeed?: number;
+  /** The supercruise field falls together: a hit, or power, drive or helm lost. */
+  transitFall?: boolean;
   /** Destination of the pilot's own guided run, for loading bodies already
    * disclosed to this client. It never requests anything from the server. */
   transitArrival?: { x: number; y: number };
@@ -1850,6 +1853,7 @@ async function buildWorld(
     : undefined;
   const feelSettings = weaponFeelSettings(scene);
   const viewKick = new Vector3();
+  const fieldJolt = createFieldJolt();
   const combatFx = fxPlayer
     ? createCombatFx(
         scene,
@@ -2918,12 +2922,18 @@ async function buildWorld(
     feelSettings.reducedFlash = state.reducedFlash;
     const kicked =
       !options.onFrameCamera && !!combatFx?.cameraKick(dt, viewKick);
-    if (stretched) {
-      if (!kicked) viewKick.setAll(0);
-      // Aboard it goes with the player's own place in the ship.
-      stretched.camera(viewKick, deckView ? -avatar.position.z : undefined);
-    }
-    const drawnAside = kicked || (!!stretched && !options.onFrameCamera),
+    const jolted =
+      !options.onFrameCamera &&
+      fieldJolt.step(dt, !!state.transitFall && !state.reducedMotion, {
+        heading: displayed.heading,
+        zoomM: camera.radius,
+      });
+    if (!kicked) viewKick.setAll(0);
+    if (jolted) viewKick.addInPlace(jolted);
+    // Aboard it goes with the player's own place in the ship.
+    stretched?.camera(viewKick, deckView ? -avatar.position.z : undefined);
+    const drawnAside =
+        !options.onFrameCamera && (kicked || !!jolted || !!stretched),
       usualRadius = camera.radius;
     if (drawnAside && stretched) camera.radius *= stretched.back(!deckView);
     if (drawnAside) camera.target.addInPlace(viewKick);

@@ -3,6 +3,7 @@ import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabEvaModel } from "@sidereal/sim/eva";
 import { compilePrefabFlight } from "@sidereal/sim/prefab-handling";
+import { LET_GO } from "@sidereal/sim/supercruise";
 import { PREFAB_FLIGHT_PROFILE } from "@sidereal/sim/prefab-flight";
 import { ZoneBudgetError } from "@sidereal/sim/zones";
 vi.mock("./character-sight", () => ({ syncSight: () => {} }));
@@ -901,12 +902,14 @@ it("keeps field momentum outside contacts, bills installed drives, traces zones 
   expect(write).not.toHaveBeenCalled();
   ctx.timestamp.microsSinceUnixEpoch += 50000n;
   stepSharedWorld(ctx, record, { transit: { ...transit, ready: () => false } });
-  expect(write).toHaveBeenCalledWith({
-    ...row,
-    speed: 0,
-    reason: "Drive offline",
-  });
-  expect(f.db.shipWorldMotion.shipId.find("ship1").y).toBeCloseTo(next.y, 1);
+  // Without a drive the field falls together, but not in one step.
+  const fallen = write.mock.calls[0][0];
+  expect(fallen).toMatchObject({ reason: "", ending: "Drive offline" });
+  expect(fallen.speed).toBeGreaterThan(150000);
+  expect(f.db.shipWorldMotion.shipId.find("ship1").y).toBeCloseTo(
+    next.y + (200000 + fallen.speed) * 0.025,
+    1,
+  );
 });
 
 describe("cruise continuity and engine overdrive", () => {
@@ -947,6 +950,7 @@ describe("cruise continuity and engine overdrive", () => {
       goalY: undefined,
       reason: "",
       holdTicks: 0,
+      ending: "",
     };
     return {
       get row() {
@@ -961,6 +965,18 @@ describe("cruise continuity and engine overdrive", () => {
     };
   }
 
+  function until(
+    f: ReturnType<typeof flying>,
+    t: ReturnType<typeof field>,
+    extra: Parameters<typeof stepSharedWorld>[2],
+  ) {
+    for (let ticks = 1; ticks < 200; ticks++) {
+      const ship = f.tick(extra);
+      if (t.row.reason) return { ship, ticks };
+    }
+    throw new Error("the field never ended");
+  }
+
   it("coasts through a short missing reading, then drops if it persists", () => {
     const f = flying(),
       t = field();
@@ -973,7 +989,28 @@ describe("cruise continuity and engine overdrive", () => {
     for (let i = 0; i < 6; i++) f.tick({ transit: t.hooks(false) });
     expect(t.row).toMatchObject({ reason: "", holdTicks: 6 });
     f.tick({ transit: t.hooks(false) });
+    expect(t.row).toMatchObject({ reason: "", ending: "Drive offline" });
+    const left = until(f, t, { transit: t.hooks(false) });
+    expect(left.ticks).toBeLessThan(21);
     expect(t.row).toMatchObject({ reason: "Drive offline", speed: 0 });
+    // The ship keeps the way of ordinary cruise.
+    expect(left.ship.vy).toBeGreaterThan(80);
+    expect(left.ship.vy).toBeLessThanOrEqual(200);
+  });
+
+  it("runs down in three seconds when it is let go, into ordinary cruise", () => {
+    const f = flying(),
+      t = field();
+    t.row.ending = LET_GO;
+    // Whoever lets go may stand up: it runs down all the same.
+    f.db.station.shipId.update({
+      ...f.db.station.shipId.find("ship1"),
+      occupantId: undefined,
+    });
+    const left = until(f, t, { transit: t.hooks(true) });
+    expect(left.ticks).toBe(60);
+    expect(t.row).toMatchObject({ reason: LET_GO, speed: 0 });
+    expect(left.ship.vy).toBeGreaterThan(80);
   });
 
   it("stops in front of what stands in its way in this step, and asks only in the field", () => {
@@ -1036,7 +1073,7 @@ describe("cruise continuity and engine overdrive", () => {
     const f = flying(),
       t = field();
     f.tick({ transit: t.hooks(false, false) });
-    expect(t.row.reason).toBe("Drive offline");
+    expect(t.row.ending).toBe("Drive offline");
     const g = flying(),
       u = field();
     g.db.station.shipId.update({
@@ -1044,7 +1081,7 @@ describe("cruise continuity and engine overdrive", () => {
       occupantId: undefined,
     });
     g.tick({ transit: u.hooks(true) });
-    expect(u.row.reason).toBe("Helm control lost");
+    expect(u.row.ending).toBe("Helm control lost");
   });
 
   function burner(row?: object) {

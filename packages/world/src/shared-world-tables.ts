@@ -159,6 +159,8 @@ export const shipTransit = table(
     speed: t.f64(),
     reason: t.string(),
     holdTicks: t.u32().default(0),
+    /** Why the field is running down. Empty while it is held. `reason` says it when the field is gone. */
+    ending: t.string().default(""),
   },
 );
 
