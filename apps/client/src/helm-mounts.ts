@@ -249,7 +249,7 @@ export function helmTrigger() {
               due.set(token, now + Math.min(400, m.cadenceMs));
               return;
             }
-            mouse = key = false;
+            held.clear();
             fail(err);
           })
           .finally(() => {

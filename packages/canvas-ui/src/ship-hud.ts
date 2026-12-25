@@ -856,7 +856,7 @@ function drawSlots(ui: CanvasUI, r: Rect, slots: Slot[]) {
       {
         label: slot.label,
         icon: slot.icon,
-        hint: actionHint(slot.key, "helm"),
+        hint: slot.key && actionHint(slot.key, "helm"),
         selected: slot.active,
         disabled: !slot.action,
         description: [

@@ -239,7 +239,12 @@ import {
   drawActionTip,
   type ActionTipRow,
 } from "./kit/overlays/action-tip";
-import { actionBarRect, playerStatusRect, contextHudRects } from "./action-bar";
+import {
+  actionBarRect,
+  contextHudRects,
+  helmBarRect,
+  playerStatusRect,
+} from "./action-bar";
 import { drawEffectStatus, type EffectStatus } from "./effect-status";
 import { drawMedkitHud, medkitName, medkitPanel } from "./medkit-hud";
 import {
@@ -257,7 +262,7 @@ import {
 import { createDiagnosticsUI } from "./diagnostics";
 import type { RenderDiagnostics } from "@sidereal/render/diagnostics";
 import { destinationBearing, type Rect } from "./layout";
-export { gameplayIntent } from "./layout";
+export { gameplayIntent, steeringOf } from "./layout";
 export {
   dialogLayout,
   isEditableTarget,
