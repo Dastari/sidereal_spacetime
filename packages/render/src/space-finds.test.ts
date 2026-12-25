@@ -3,6 +3,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Scene } from "@babylonjs/core/scene";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { expect, test } from "vitest";
+import { createSkillGear } from "./skill-gear";
 import { createSpaceFinds, wakeStrength } from "./space-finds";
 
 test("a tank shows how many it still serves, a trail points the way the ship went, and both go", () => {
@@ -13,6 +14,7 @@ test("a tank shows how many it still serves, a trail points the way the ship wen
     reducedMotion: () => true,
     changed: () => changes++,
     nowMicros: () => 0,
+    models: createSkillGear(scene),
   });
   const cache = { id: "c", x: 110, y: 205, left: 2 },
     // Heading 90 degrees to the left: the ship went towards smaller x.

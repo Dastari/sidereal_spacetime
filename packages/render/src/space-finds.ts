@@ -3,14 +3,13 @@
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
-import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { setMeshRole } from "./mesh-roles";
+import type { SkillGearModels } from "./skill-gear";
 
 export interface AirCacheState {
   id: string;
@@ -31,8 +30,7 @@ export interface ShipWakeState {
 }
 
 const AIR = "#1fe08a",
-  TRAIL = "#ff8a1f",
-  SHELL = "#24457d";
+  TRAIL = "#ff8a1f";
 /** At the height of a body in a suit. */
 const HEIGHT_M = 0.9;
 /** The light of a cache is never smaller than this on the screen, so that a pilot finds it. */
@@ -97,6 +95,7 @@ export function createSpaceFinds(
     /** A thing came or went: the picture has to be drawn anew. */
     changed: () => void;
     nowMicros: () => number;
+    models: SkillGearModels;
   },
 ) {
   interface Tank {
@@ -127,61 +126,24 @@ export function createSpaceFinds(
   };
   function tank(): Tank {
     const root = new TransformNode("air-cache", scene);
-    const part = (
-      mesh: Mesh,
-      material: StandardMaterial,
-      at: readonly [number, number, number],
-    ) => {
-      effect(mesh).parent = root;
-      mesh.material = material;
-      mesh.position.set(...at);
-      return mesh;
-    };
-    const shell = paint(SHELL, 0.35),
-      glow = paint(AIR, 1);
-    // Two bottles that lie beside each other in a frame.
-    for (const side of [-0.27, 0.27]) {
-      const bottle = part(
-        CreateCylinder(
-          "air-bottle",
-          { height: 1.1, diameter: 0.46, tessellation: 12 },
-          scene,
-        ),
-        shell,
-        [side, 0, 0],
-      );
-      bottle.rotation.x = Math.PI / 2;
-      for (const end of [-0.55, 0.55]) {
-        const cap = part(
-          CreateSphere("air-cap", { diameter: 0.46, segments: 8 }, scene),
-          shell,
-          [side, 0, end],
+    const glow = paint(AIR, 1),
+      ball = (name: string, diameter: number, y: number, z: number) => {
+        const mesh = effect(
+          CreateSphere(name, { diameter, segments: 8 }, scene),
         );
-        cap.scaling.z = 0.7;
-      }
-      const band = part(
-        CreateTorus(
-          "air-band",
-          { diameter: 0.47, thickness: 0.06, tessellation: 16 },
-          scene,
-        ),
-        glow,
-        [side, 0, 0.36],
-      );
-      band.rotation.x = Math.PI / 2;
-    }
+        mesh.parent = root;
+        mesh.material = glow;
+        mesh.position.set(0, y, z);
+        return mesh;
+      };
+    // Two bottles in a frame. Its lights are here, because they say how much is left.
+    void options.models.put("air", root, glow).then((parts) => {
+      if (parts) options.changed();
+    });
     const lamps = Array.from({ length: ABILITY_RULES.cacheGuests }, (_, n) =>
-      part(
-        CreateSphere("air-lamp", { diameter: 0.13, segments: 6 }, scene),
-        glow,
-        [0, 0.3, -0.35 + n * 0.22],
+        ball("air-lamp", 0.13, 0.3, -0.35 + n * 0.22),
       ),
-    );
-    const light = part(
-      CreateSphere("air-light", { diameter: 0.3, segments: 8 }, scene),
-      glow,
-      [0, 0.45, -0.62],
-    );
+      light = ball("air-light", 0.3, 0.45, -0.62);
     return { root, light, lamps };
   }
   return {

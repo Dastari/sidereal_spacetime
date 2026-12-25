@@ -241,6 +241,7 @@ import {
   type FaultState,
 } from "./ability-fx";
 import { createPlacedGear, type PlacedGearState } from "./placed-gear";
+import { createSkillGear } from "./skill-gear";
 import {
   createSpaceFinds,
   type AirCacheState,
@@ -1393,12 +1394,14 @@ async function buildWorld(
   ]);
   // People, and the gear on the floor beside them: one light for both, so that a dropped piece
   // keeps the colours it has on a person.
-  let groundMeshes = (): AbstractMesh[] => [];
+  let groundMeshes = (): AbstractMesh[] => [],
+    gearMeshes: AbstractMesh[] = [];
   const lightRoomActors = () =>
     deckLight.actors([
       ...(crew?.root.getChildMeshes() ?? avatar.getChildMeshes()),
       ...(remoteCrew?.meshes() ?? []),
       ...groundMeshes(),
+      ...(gearMeshes = gearMeshes.filter((mesh) => !mesh.isDisposed())),
     ]);
   const lightGroundItems = () => {
     if (crewOutfit) {
@@ -2053,8 +2056,20 @@ async function buildWorld(
     onMesh: (mesh) => includeLocalGlowMesh(mesh),
   };
   const medkitFx = createMedkitFx(scene, shipRoot, bodyFx);
+  const skillGear = createSkillGear(scene, (meshes, name) => {
+    if (crewOutfit) {
+      toneCrewEmissive(meshes);
+      moldedLightRig(scene).include(meshes);
+    }
+    if (name !== "air") {
+      gearMeshes.push(...meshes);
+      lightRoomActors();
+    }
+    for (const mesh of meshes) includeLocalGlowMesh(mesh);
+  });
   const abilityFx = createAbilityFx(scene, shipRoot, {
     ...bodyFx,
+    models: skillGear,
     loadKit: async () => {
       const kit = itemDefinitionOf({ definitionId: "medkit" });
       if (!kit) throw new Error("No medkit model");
@@ -2074,6 +2089,7 @@ async function buildWorld(
     reducedMotion: () => !!state.reducedMotion,
     onMesh: (mesh) => includeLocalGlowMesh(mesh),
     nowMicros: () => Date.now() * 1000,
+    models: skillGear,
   });
   const shipSkills = createShipSkillFx(scene, {
     shipOf: (id) =>
@@ -3788,6 +3804,7 @@ async function buildWorld(
       flightActiveSet.invalidate();
     },
     nowMicros: () => Date.now() * 1000,
+    models: skillGear,
   });
   const salvageDrones = createSalvageDroneView(scene);
   /** The mounts at work, with the drone bays of the own ship that a drone flies in or out of. */
@@ -5432,6 +5449,7 @@ async function buildWorld(
       shipSkills.dispose();
       placedGear.dispose();
       spaceFinds.dispose();
+      skillGear.dispose();
       partMark.dispose();
       faultGlow.dispose();
       fxPlayer?.dispose();

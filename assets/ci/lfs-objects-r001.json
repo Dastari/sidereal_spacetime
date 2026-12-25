@@ -33706,6 +33706,30 @@
           "bytes": 114092
         }
       ]
+    },
+    {
+      "path": "assets/ci/skill-gear-r001-lfs.tar.xz",
+      "bytes": 44496,
+      "sha256": "617ff7878222911d8c3ae82a6ecc99ed4099e90618da57a6c1438b23ef4e5585",
+      "status": "provisional, not owner-approved; CI-only runtime fixtures",
+      "objects": [
+        {
+          "sha256": "2cc70a7e0a15fe6ddf660ed2a1f1ab1831258b7ee36bc9464241cd45cb14b5f4",
+          "bytes": 94088
+        },
+        {
+          "sha256": "4ab244f8ffdb2ef0f76ce9bcd410e7a680b3304b92ccd5c3ba7af977c8d782a6",
+          "bytes": 65016
+        },
+        {
+          "sha256": "66673253df649b8e5f3efedbc4eb2eabbb7a115f0051c6e38ac08f22058b8a48",
+          "bytes": 103340
+        },
+        {
+          "sha256": "f009b6f5407298cf1513e73ee0d04771723265dc59e83c46f471135d07c459de",
+          "bytes": 100144
+        }
+      ]
     }
   ]
 }
