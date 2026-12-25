@@ -76,7 +76,14 @@ test("a held mesh stays off the graphics card until it is asked for", () => {
     drawn.getBoundingInfo().boundingBox.maximum,
   );
 
+  // The browser took the graphics card away and gave it back.
+  scene._rebuildGeometries();
+  expect(onCard()).toEqual([false, false, false, false, false]);
   uploadGeometry(held);
+  const normals = held.getVertexBuffer("normal")!,
+    lost = normals.getBuffer();
+  scene._rebuildGeometries();
+  expect(normals.getBuffer()).not.toBe(lost);
   expect(onCard()).toEqual([true, true, true, true, true]);
   engine.dispose();
 });

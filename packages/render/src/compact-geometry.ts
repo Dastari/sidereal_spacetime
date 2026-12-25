@@ -199,6 +199,8 @@ export function createCompactMesh(
   geometry.delayLoadState = Constants.DELAYLOADSTATE_NOTLOADED;
   geometry.applyToMesh(mesh);
   geometry.delayLoadState = Constants.DELAYLOADSTATE_NONE;
+  // A graphics card that comes back gets what was on it, not this.
+  geometry._rebuild = () => {};
   const { minimum, maximum } = geometry.extend;
   mesh.setBoundingInfo(new BoundingInfo(minimum, maximum));
   mesh.subMeshes = [];
@@ -217,6 +219,7 @@ export function createCompactMesh(
 export function uploadGeometry(mesh: Mesh) {
   const { geometry } = mesh;
   if (!geometry || geometry.getIndexBuffer()) return;
+  delete (geometry as Partial<Geometry>)._rebuild;
   for (const buffer of Object.values(geometry.getVertexBuffers() ?? {}))
     if (!buffer.getBuffer()) buffer.create();
   const indices = geometry.getIndices();
