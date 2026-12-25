@@ -10,13 +10,15 @@ export interface SelectedPiece {
   instance?: Matrix;
   /** Colour of each source vertex, four numbers, where the mesh has a picture. */
   paint?: Float32Array;
+  /** Colour of this one copy, where copies of one mesh have their own. */
+  colour?: readonly number[];
 }
 
 /** One pose for the mask and inspection portrait. Work in ship coordinates
  * so neither a flying hull nor an origin shift invalidates a stationary part. */
 export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
   let size = 0;
-  const sources = parts.map(({ mesh, vertices, instance, paint }) => {
+  const sources = parts.map(({ mesh, vertices, instance, paint, colour }) => {
     const offset = size;
     size += vertices.length * 3;
     return {
@@ -28,6 +30,7 @@ export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
       p: mesh.getVerticesData("position")!,
       colors: paint ?? mesh.getVerticesData("color"),
       whole: !!paint,
+      colour,
       tint: [NaN, 0, 0, 0, 0, 0, 1],
     };
   });
@@ -50,6 +53,7 @@ export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
       offset,
       colors: paint,
       whole,
+      colour,
       tint,
     } of sources) {
       if (mesh.isDisposed()) continue;
@@ -78,9 +82,9 @@ export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
       const glow = material?.emissiveColor;
       const strength = material?.emissiveIntensity ?? 1;
       // Colours read from a picture are complete: nothing is mixed into them.
-      const r = whole ? 1 : (base?.r ?? 0.32),
-        g = whole ? 1 : (base?.g ?? 0.42),
-        b = whole ? 1 : (base?.b ?? 0.55);
+      const r = whole ? 1 : (base?.r ?? 0.32) * (colour?.[0] ?? 1),
+        g = whole ? 1 : (base?.g ?? 0.42) * (colour?.[1] ?? 1),
+        b = whole ? 1 : (base?.b ?? 0.55) * (colour?.[2] ?? 1);
       const lit = whole ? 0 : strength;
       const er = (glow?.r ?? 0) * lit,
         eg = (glow?.g ?? 0) * lit,
@@ -176,6 +180,16 @@ export function drawComponent(
     projected[i] = u;
     projected[i + 1] = v;
     projected[i + 2] = front * 0.8 + y * 0.6;
+    // What is not there now, as the boards of a door in the other view, is one point far away.
+    const face = i - (i % 9);
+    if (
+      [0, 1, 2].every(
+        (k) =>
+          positions[face + k] === positions[face + 3 + k] &&
+          positions[face + k] === positions[face + 6 + k],
+      )
+    )
+      continue;
     x0 = Math.min(x0, u);
     x1 = Math.max(x1, u);
     y0 = Math.min(y0, v);
