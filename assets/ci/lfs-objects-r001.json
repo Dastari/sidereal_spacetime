@@ -31316,6 +31316,33 @@
           "bytes": 57656
         }
       ]
+    },
+    {
+      "path": "assets/ci/builder-drones-r002-lfs.tar.xz",
+      "bytes": 60916,
+      "sha256": "48edf2d9d980521aa71e4c471f9657ae1bb827bded84117491a40b659fe167e7",
+      "objects": [
+        {
+          "sha256": "3dc7af41f10ef9086eb1c76286c9eadc170460aa748f0454ceea824dd492c7b4",
+          "bytes": 178792
+        },
+        {
+          "sha256": "82eee5a4bbabc8b279a19df11f59929ea1a82a9186421cd45d75cdf348114b0d",
+          "bytes": 177840
+        },
+        {
+          "sha256": "83cb2aacb26a537bbfcf686f367596aeb1fde7ee0aef193abc2ea6d89f5c0d94",
+          "bytes": 176636
+        },
+        {
+          "sha256": "a81bcaafcb4e569309436900d6ab0bb16c528060b8008ab1d85f77557768d40e",
+          "bytes": 182392
+        },
+        {
+          "sha256": "f8b906e77c76a6f20dd801a5e2085f9d19042e662663f6955fb173a38432e0a5",
+          "bytes": 179968
+        }
+      ]
     }
   ]
 }

@@ -17,21 +17,6 @@
   "brute": {
     "triangles": 9776
   },
-  "builder-common": {
-    "triangles": 9626
-  },
-  "builder-epic": {
-    "triangles": 17968
-  },
-  "builder-legendary": {
-    "triangles": 21724
-  },
-  "builder-rare": {
-    "triangles": 16648
-  },
-  "builder-uncommon": {
-    "triangles": 10910
-  },
   "canopy.straight": {
     "triangles": 6048
   },
