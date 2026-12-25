@@ -33,7 +33,6 @@ function open(
       ammo: vi.fn(),
       collect: vi.fn(),
       close: vi.fn(),
-      collect: vi.fn(),
     },
     painted: string[] = [];
   const buttons = new Map<string, { run: () => void; off: boolean }>();
