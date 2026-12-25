@@ -3875,25 +3875,6 @@ export const ShipAfterburner = __t.object("ShipAfterburner", {
 });
 export type ShipAfterburner = __Infer<typeof ShipAfterburner>;
 
-export const ShipAutopilot = __t.object("ShipAutopilot", {
-  shipId: __t.string(),
-  active: __t.bool(),
-  systemId: __t.string(),
-  goalX: __t.f64(),
-  goalY: __t.f64(),
-  legX: __t.option(__t.f64()),
-  legY: __t.option(__t.f64()),
-  stage: __t.string(),
-  reason: __t.string(),
-  orderedBy: __t.string(),
-  stageMicros: __t.u64(),
-  attempts: __t.u32(),
-  retryMicros: __t.u64(),
-  lostMicros: __t.u64(),
-  aloneMicros: __t.u64(),
-});
-export type ShipAutopilot = __Infer<typeof ShipAutopilot>;
-
 export const ShipAmmoSpent = __t.object("ShipAmmoSpent", {
   key: __t.string(),
   slot: __t.string(),
@@ -3922,6 +3903,25 @@ export const ShipAtmosphereStatus = __t.object("ShipAtmosphereStatus", {
   updatedMicros: __t.u64(),
 });
 export type ShipAtmosphereStatus = __Infer<typeof ShipAtmosphereStatus>;
+
+export const ShipAutopilot = __t.object("ShipAutopilot", {
+  shipId: __t.string(),
+  active: __t.bool(),
+  systemId: __t.string(),
+  goalX: __t.f64(),
+  goalY: __t.f64(),
+  legX: __t.option(__t.f64()),
+  legY: __t.option(__t.f64()),
+  stage: __t.string(),
+  reason: __t.string(),
+  orderedBy: __t.string(),
+  stageMicros: __t.u64(),
+  attempts: __t.u32(),
+  retryMicros: __t.u64(),
+  lostMicros: __t.u64(),
+  aloneMicros: __t.u64(),
+});
+export type ShipAutopilot = __Infer<typeof ShipAutopilot>;
 
 export const ShipBarrelStatus = __t.object("ShipBarrelStatus", {
   key: __t.string(),
