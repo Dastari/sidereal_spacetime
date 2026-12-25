@@ -81,7 +81,8 @@ export async function stationShopSmoke(
     /credits/i,
   );
   await c.reducers.claimTestAllowance({ operationId: `${run}-allowance` });
-  const purse = begins + 25_000n;
+  // It fills the wallet up to this, whatever was in it.
+  const purse = 25_000n;
   await wait(() => credits() === purse, "test credits");
 
   const medkits = carried("medkit");
