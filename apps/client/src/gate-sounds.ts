@@ -99,8 +99,11 @@ export function createGateSounds(
   ) {
     // The strike is handed to Web Audio with the first frame of the wave, and moved there while it waits:
     // a slow frame neither delays nor swallows it. Without a visible approach it is immediate.
+    // A wave that stands still waits for the word of the server: what is booked stays.
     const lead = !led.has(w.key) && !previous && w.at < -0.12,
-      strike = w.at <= 0.1 && !(previous && previous.at >= 0);
+      strike =
+        w.at <= 0.1 &&
+        !(previous && (previous.at >= 0 || previous.at === w.at));
     if (!lead && !strike) return;
     let level = 1,
       pan = 0,

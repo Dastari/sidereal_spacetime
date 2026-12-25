@@ -142,6 +142,8 @@ it("fits a late lead-in and hands the drive strike over before the crossing, onc
   frame("travel", 0.01);
   frame("travel", 0.05);
   frame("travel", -0.61);
+  // It holds until the server says that the ship is out.
+  frame("travel", -0.61);
   // For a frame nobody knows where the ship is.
   frame("exit");
   frame("exit", -0.4);
