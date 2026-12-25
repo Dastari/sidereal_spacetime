@@ -14,7 +14,7 @@ import {
 } from "@sidereal/content/faction-emblems";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
-import { NPC_MANNER_TEXT, npcId, npcProfile } from "@sidereal/content/npcs";
+import { NPC_MANNER_TEXT, npcId, npcIn } from "@sidereal/content/npcs";
 import { shipPartSize } from "@sidereal/content/ship-part-items";
 import { stationServicesOf } from "@sidereal/content/station-services";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
@@ -444,7 +444,7 @@ export function stationObjectDetails(
       const shop = STATION_SHOPS.find(
           (s) => s.id === id && s.planId === plan.id,
         ),
-        npc = npcProfile(npcId(plan.id, id)),
+        npc = npcIn(plan, npcId(plan.id, id)),
         place = npc && npcPlaces(station).get(npc.id);
       if (!npc || !place) return undefined;
       const text = stationThingText("person", "staff");

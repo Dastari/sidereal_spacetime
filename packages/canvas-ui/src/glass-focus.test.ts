@@ -312,4 +312,37 @@ describe("glass-focus accessibility, multi-input navigation & focus ring", () =>
     expect(stroke).toHaveBeenCalledOnce();
     ui.dispose();
   });
+
+  it("moves by direction in a modal window and hands the pad to the world without one", () => {
+    const { ui, paint, key, pressPadButton } = canvasFixture();
+    let modal = true;
+    const read = vi.fn(),
+      leave = vi.fn();
+    ui.padWorld = { owns: () => !modal, read, leave };
+    ui.draw = () => {
+      ui.modal = modal;
+      if (!modal) return;
+      ui.button("one", "One", { x: 20, y: 20, w: 80, h: 30 }, () => {});
+      ui.button("two", "Two", { x: 200, y: 20, w: 80, h: 30 }, () => {});
+      ui.button("three", "Three", { x: 200, y: 90, w: 80, h: 30 }, () => {});
+    };
+    paint();
+    ui.focus = "one";
+    key("ArrowDown");
+    paint();
+    expect(ui.focus).toBe("three");
+    key("ArrowDown");
+    expect(ui.focus).toBe("three");
+    pressPadButton(12);
+    expect(ui.focus).toBe("two");
+    pressPadButton(null);
+    pressPadButton(14);
+    expect(ui.focus).toBe("one");
+    expect(read).not.toHaveBeenCalled();
+    modal = false;
+    pressPadButton(null);
+    pressPadButton(0);
+    expect(read).toHaveBeenCalled();
+    ui.dispose();
+  });
 });

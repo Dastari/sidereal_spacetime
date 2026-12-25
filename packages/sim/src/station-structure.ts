@@ -5,8 +5,9 @@
  * metres (+X east, +Y north), also inside a turned wing, so nobody changes
  * coordinates when they walk through a joint.
  */
+import { hearPeople } from "@sidereal/content/npcs";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
-import { STATION_POSTS } from "@sidereal/content/station-posts";
+import { stationPeople } from "@sidereal/content/station-posts";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
   KEYSTONE_PLAN,
@@ -735,8 +736,9 @@ export function compileStation(
   };
   // People at their posts (#877). Guards look like guards, but what a camera or
   // drone sees past them must not depend on who stands there.
-  for (const { id, planId, place } of STATION_POSTS) {
-    if (planId !== plan.id || "seat" in place) continue;
+  for (const { id, place, round } of stationPeople(plan).posts) {
+    // Who has a round is not there all day.
+    if (round || "seat" in place) continue;
     const [x, y] = place.at,
       room = roomAt(place.deck, x, y);
     if (!room) continue;
@@ -801,6 +803,7 @@ export function registerPublishedStationPlan(
   const pinnedBase = pinnedStationPlan(plan.id, baseRev);
   const normalized: StationPlan =
     plan.baseRevision === baseRev ? plan : { ...plan, baseRevision: baseRev };
+  hearPeople(normalized);
   registerStationPlanDocument({
     plan: normalized,
     furnish: pinnedBase?.furnish,

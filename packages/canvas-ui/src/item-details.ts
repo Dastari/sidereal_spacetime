@@ -43,6 +43,7 @@ import {
   type ItemStat,
 } from "@sidereal/content/item-rolls";
 import { ITEM_EFFECTS } from "@sidereal/content/item-effects";
+import { MINING_LIMITS, miningChunkDurationMicros } from "@sidereal/sim/mining";
 import {
   requiredLevel,
   rollModel,
@@ -278,8 +279,13 @@ export function itemDescription(d: InventoryDefinition) {
   const cover = shipCoverItem(d.id);
   if (cover)
     return `${cover.about} For the look only. Aboard your own ship, fit it in the ship systems window.`;
-  if (shipPart(d.id))
-    return isJumpDrivePart(shipPart(d.id)!.id)
+  const part = shipPart(d.id);
+  if (part?.tool?.kind === "mining")
+    return `Cuts ore out of asteroids. Have it built onto the roof of your ship at the Ship Hall. It gets hot, so the ship may need another radiator, and a cargo crate to put the ore in.`;
+  if (part?.tool?.kind === "tractor")
+    return `Pulls floating ore, scrap and crates into the cargo crates of your ship. Have it built onto the roof at the Ship Hall.`;
+  if (part)
+    return isJumpDrivePart(part.id)
       ? `${d.role}. Too heavy for a crate: it waits at the Freight exchange until you build it in.`
       : `${d.role}. Too heavy to carry: it travels in the cargo containers of a ship.`;
   if (d.id === QUANTUM_CANISTER_ID)
@@ -339,6 +345,7 @@ export function itemDetails(
     : plain
       ? d.role!
       : category;
+  const { tool, heat } = shipPart(d.id) ?? {};
   const effect = supplyEffect(d.id);
   const usable = (!d.category && !plain) || !!weapon || !!effect;
   const description = itemDescription(d);
@@ -370,24 +377,37 @@ export function itemDetails(
         : (weaponStats(d.id, weapon) ??
           (d.id === QUANTUM_CANISTER_ID
             ? [["Holds", `${QUANTUM_FUEL_CANISTER_L} l of quantum fuel`]]
-            : shipPart(d.id)
-              ? [["Use", "Built into a ship"]]
-              : plain
-                ? [["Use", "Not yet usable"]]
-                : d.category
-                  ? [
-                      ["Use", "Not yet usable"],
-                      ["Hold", d.twoHanded ? "Two hands" : "One hand"],
-                    ]
-                  : d.storage
+            : tool
+              ? ([
+                  ["Range", tool.rangeM + " m"],
+                  ...(tool.kind === "mining"
                     ? [
                         [
-                          "Grid capacity",
-                          d.storage.width + " × " + d.storage.height,
+                          "Cuts",
+                          `about ${Math.round((60e6 * MINING_LIMITS.chunkUnits) / Number(miningChunkDurationMicros(tool.rateKgPerS, 1)))} kg a minute`,
                         ],
-                        ["Payload", d.storage.maxMassKg + " kg"],
                       ]
-                    : []));
+                    : []),
+                  ...(heat ? [["Heat", heat.activeKw + " kW"]] : []),
+                ] as [string, string][])
+              : shipPart(d.id)
+                ? [["Use", "Built into a ship"]]
+                : plain
+                  ? [["Use", "Not yet usable"]]
+                  : d.category
+                    ? [
+                        ["Use", "Not yet usable"],
+                        ["Hold", d.twoHanded ? "Two hands" : "One hand"],
+                      ]
+                    : d.storage
+                      ? [
+                          [
+                            "Grid capacity",
+                            d.storage.width + " × " + d.storage.height,
+                          ],
+                          ["Payload", d.storage.maxMassKg + " kg"],
+                        ]
+                      : []));
   const stops =
     d.equipSlot && !d.category
       ? armorRatingForDefinition(d.id, d.equipSlot)

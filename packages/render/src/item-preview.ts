@@ -1,4 +1,5 @@
 /** One item model on a stand, for the definitions of developer mode (#876). Drawn only when asked. */
+import { ROOM_LIGHT_URL } from "./environment/room-light";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
@@ -97,7 +98,7 @@ function build(onInvalidate: () => void) {
     );
   };
   const environment = new HDRCubeTexture(
-    "/assets/materials/frontier-workshop.hdr",
+    ROOM_LIGHT_URL,
     scene,
     64,
     false,

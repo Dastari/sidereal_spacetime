@@ -34,7 +34,10 @@ describe("Wayfarer legacy and active access geometry qualification", () => {
       obstacles: prefabDeckObstacles(d, catalog).map(
         ({ topM: _top, ...obstacle }) => obstacle,
       ),
-      objects: prefabShipObjects(d, catalog),
+      // Nor does what the details window draws of them.
+      objects: prefabShipObjects(d, catalog).map(
+        ({ drawnAs: _drawnAs, front: _front, ...object }) => object,
+      ),
     };
     expect(
       Object.fromEntries(Object.entries(actual).map(([k, v]) => [k, hash(v)])),

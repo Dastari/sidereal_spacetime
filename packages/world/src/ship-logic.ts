@@ -126,9 +126,20 @@ export function shipPrefabBindingOfInstance(
   bindings.set(key, binding);
   return binding;
 }
-/** Parsed prefab binding of a construction instance (cached per instance revision), or null. */
+/** Parsed prefab binding of a construction instance (cached per instance revision), or null.
+ *
+ * The row of the instance holds the whole ship document, some 30 KB to decode. The short row of an
+ * active flight binding names the revision too, and `refitInstance` ends the binding before it could
+ * name an old one, so a revision that was parsed before is found without the document (#616). */
 export function shipPrefabBinding(
   db: {
+    constructionFlightBinding?: {
+      shipId: {
+        find(
+          id: string,
+        ): { instanceRevision: bigint; lifecycle: string } | null | undefined;
+      };
+    };
     constructionInstance: {
       id: {
         find(
@@ -142,7 +153,14 @@ export function shipPrefabBinding(
   },
   shipId: string,
 ): ShipPrefabBinding | null {
-  return shipPrefabBindingOfInstance(db.constructionInstance.id.find(shipId));
+  const flight = db.constructionFlightBinding?.shipId.find(shipId),
+    known =
+      flight?.lifecycle === "active" &&
+      bindings.get(shipId + ":" + flight.instanceRevision);
+  return (
+    known ||
+    shipPrefabBindingOfInstance(db.constructionInstance.id.find(shipId))
+  );
 }
 
 const stateKey = (shipId: string, deviceId: string) => `${shipId}/${deviceId}`;

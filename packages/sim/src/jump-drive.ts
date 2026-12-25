@@ -4,12 +4,11 @@
  * The ship is its own gate: check, charge, open, go through (transit), arrive (exit),
  * cool down. No database, clock or random globals; every calculation is deterministic.
  */
-import { jumpTravelMicros } from "./jump-travel";
-
 import {
   QUANTUM_FUEL_CANISTER_KG,
   QUANTUM_FUEL_CANISTER_L,
 } from "@sidereal/content/jump-parts";
+import { jumpTravelMicros } from "./jump-travel";
 
 export const JUMP_DRIVE_ALLOWED_SIZES = ["L", "XL"] as const;
 
@@ -246,7 +245,7 @@ export type JumpDriveStartDecision =
     };
 
 export const jumpPowerText = (availableKw: number) =>
-  `The jump drive needs at least ${JUMP_DRIVE_MIN_POWER_KW.toLocaleString("en-US")} kW to charge. The ship has ${Math.max(0, Math.floor(availableKw) || 0).toLocaleString("en-US")} kW left for it.`;
+  `Charging needs ${JUMP_DRIVE_MIN_POWER_KW.toLocaleString("en-US")} kW. The ship has ${Math.max(0, Math.floor(availableKw) || 0).toLocaleString("en-US")} kW left.`;
 
 export function formatJumpCooldown(remainingMicros: bigint): string {
   const totalSeconds = Math.max(

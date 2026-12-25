@@ -55,6 +55,7 @@ import {
   visibilityLeakSmoke,
   watchRemoteExhaust,
 } from "./visibility-leak-smoke";
+import { visitorRoomsSmoke } from "./visitor-rooms-smoke";
 import {
   parseSmokeGroups,
   SMOKE_GROUP_NAMES,
@@ -198,16 +199,8 @@ const sharedBodies = (c: DbConnection) =>
       : [];
   });
 
-const operator = (reducer: string, ...args: string[]) => {
-  // A step leaves its ship at the berth, and a station with a ship at a berth is not moved (#876).
-  if (reducer === "operator_place_station")
-    operatorSql(
-      host,
-      database,
-      `DELETE FROM station_berth_claim WHERE station_id = '${JSON.parse(args[1]!)}'`,
-    );
+const operator = (reducer: string, ...args: string[]) =>
   operatorCall(host, database, reducer, ...args);
-};
 const sqlQuery = (query: string) => operatorSql(host, database, query);
 const putCharacter = (id: string, x: number, y: number) =>
   operatorSql(
@@ -1021,6 +1014,17 @@ if (restore) {
             await constructionDenialSmoke(a, b);
         });
 
+        await runner.step("ships", "visitor-rooms", async () => {
+          summary.visitor_rooms = await visitorRoomsSmoke({
+            host,
+            database,
+            client,
+            wait,
+            sql: ownerSql(host, database),
+            write: sqlQuery,
+          });
+        });
+
         restartEvidence.token = first.token;
         restartEvidence.shipId = ship.id;
         restartEvidence.bodyId = celestialId;
@@ -1031,6 +1035,7 @@ if (restore) {
           "ship-rename-and-movement",
           "system-map-denial",
           "construction-denial",
+          "visitor-rooms",
         ]) {
           runner.skip("ships", dep, "starter-prefab-and-views failed");
         }
@@ -1269,6 +1274,10 @@ if (restore) {
     });
   }
 
+  // A ship left at a berth, by a step that failed or by the freighter, would keep the next step
+  // from moving the station.
+  const freeBerths = () =>
+    operatorSql(host, database, "DELETE FROM station_berth_claim");
   async function runStationGroup() {
     await runner.step("station", "station-visit", async () => {
       summary.plan_station_visit = await stationSmoke(client, wait, operator);
@@ -1283,6 +1292,7 @@ if (restore) {
     });
 
     await runner.step("station", "station-hangar", async () => {
+      freeBerths();
       summary.plan_station_hangar = await stationHangarSmoke(
         client,
         wait,
@@ -1295,6 +1305,7 @@ if (restore) {
   // eleven minutes, and no other group takes more than two.
   async function runYardGroup() {
     await runner.step("yard", "station-airlock", async () => {
+      freeBerths();
       summary.plan_station_airlock = await stationAirlockSmoke(
         client,
         wait,
@@ -1303,6 +1314,7 @@ if (restore) {
     });
 
     await runner.step("yard", "station-cargo", async () => {
+      freeBerths();
       summary.plan_station_cargo = await stationCargoSmoke(
         client,
         wait,
@@ -1311,6 +1323,7 @@ if (restore) {
     });
 
     await runner.step("yard", "factory-line", async () => {
+      freeBerths();
       summary.factory_line = await factorySmoke(
         client,
         wait,

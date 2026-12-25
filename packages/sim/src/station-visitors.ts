@@ -2,12 +2,14 @@
  * Where the visitors of a station are at a moment (#879). A pure rule over the clock that all players
  * share: the server opens doors for them, the client draws them, and nothing is stored or sent.
  */
-import {
-  VISITOR_ROUNDS,
-  type VisitorRound,
-} from "@sidereal/content/station-rounds";
 import type { StationPoint } from "@sidereal/content/station-plan";
-import { stationPostPlace, type PostPlace } from "./station-posts";
+import type { StationPost } from "@sidereal/content/station-posts";
+import type { PostRound } from "@sidereal/content/station-rounds";
+import {
+  stationPostPlace,
+  stationPosts,
+  type PostPlace,
+} from "./station-posts";
 import type { CompiledStation } from "./station-structure";
 
 /** They have time, metres per second. */
@@ -37,8 +39,8 @@ interface Timetable {
   periodMs: number;
   offsetMs: number;
 }
-const tables = new WeakMap<VisitorRound, Timetable>();
-function timetable(round: VisitorRound): Timetable {
+const tables = new WeakMap<PostRound, Timetable>();
+function timetable(round: PostRound): Timetable {
   let found = tables.get(round);
   if (found) return found;
   const legs: Leg[] = [];
@@ -54,7 +56,7 @@ function timetable(round: VisitorRound): Timetable {
     const stay = round.stops[stop];
     if (stay) legs.push({ stop, untilMs: (t += stay.minutes * 60_000) });
   });
-  const periodMs = round.everyMinutes * 60_000,
+  const periodMs = Math.max(round.everyMinutes * 60_000, t),
     offsetMs = [...round.party].reduce(
       (h, c) => (h * 31 + c.charCodeAt(0)) % 3_600_000,
       7,
@@ -63,15 +65,13 @@ function timetable(round: VisitorRound): Timetable {
   return found;
 }
 
-/** The timetable of somebody, when they have one. */
-export const visitorRound = (planId: string, postId: string) =>
-  VISITOR_ROUNDS.find(
-    (round) => round.planId === planId && round.postId === postId,
-  );
+/** On their feet and at the stops, minutes. */
+export const roundMinutes = (round: PostRound) =>
+  timetable(round).legs.at(-1)!.untilMs / 60_000;
 
 export function visitorNow(
   station: CompiledStation,
-  round: VisitorRound,
+  round: PostRound,
   sharedMs: number,
 ): VisitorNow {
   const { legs, periodMs, offsetMs } = timetable(round),
@@ -108,7 +108,7 @@ export function visitorNow(
 }
 export function visitorStop(
   station: CompiledStation,
-  round: VisitorRound,
+  round: PostRound,
   stop: number,
 ): PostPlace | undefined {
   const at = round.stops[stop]!;
@@ -118,7 +118,7 @@ export function visitorStop(
 }
 
 /** Where they were seen last, and are seen first: at the gate, looking out of it. */
-export function visitorGate(round: VisitorRound) {
+export function visitorGate(round: PostRound) {
   const [from, at] = round.ways.at(-1)!.slice(-2) as [
     StationPoint,
     StationPoint,
@@ -131,10 +131,23 @@ export function visitorGate(round: VisitorRound) {
   };
 }
 
+/** Where somebody of the station is now: at their post, or on their round. */
+export function postNow(
+  station: CompiledStation,
+  post: StationPost,
+  sharedMs: number,
+): Pick<PostPlace, "deck" | "x" | "y" | "facing"> | undefined {
+  if (!post.round) return stationPostPlace(station, post);
+  const now = visitorNow(station, post.round, sharedMs);
+  return now.doing === "away"
+    ? undefined
+    : now.doing === "stays"
+      ? now.place
+      : now;
+}
 /** Who is on their feet now, for doors that open for them. */
 export const visitorsWalking = (station: CompiledStation, sharedMs: number) =>
-  VISITOR_ROUNDS.flatMap((round) => {
-    if (round.planId !== station.plan.id) return [];
-    const now = visitorNow(station, round, sharedMs);
-    return now.doing === "walks" ? [{ id: round.postId, ...now }] : [];
+  stationPosts(station.plan).flatMap(({ id, round }) => {
+    const now = round && visitorNow(station, round, sharedMs);
+    return now?.doing === "walks" ? [{ id, ...now }] : [];
   });

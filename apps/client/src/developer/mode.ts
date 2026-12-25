@@ -3,7 +3,10 @@
  * It draws the running world with the game's own renderer from a camera that follows nobody, and
  * reads what the character does not see through calls the server answers only to such an account.
  */
-import { mountCanvasOverlay } from "@sidereal/canvas-ui/canvas-overlay";
+import {
+  holdPointer,
+  mountCanvasOverlay,
+} from "@sidereal/canvas-ui/canvas-overlay";
 import {
   createDeveloperCanvas,
   createDeveloperNameDialog,
@@ -57,6 +60,7 @@ import { createDeveloperEditor, type DeveloperEditCalls } from "./editor";
 import { createDeveloperFeed } from "./feed";
 import { createDeveloperFlight, type FlightKey } from "./flight";
 import { createMusicRoom } from "./music";
+import type { DeveloperShops } from "@sidereal/sim/developer-change";
 import { createPeopleRoom } from "./people";
 import {
   distance,
@@ -195,6 +199,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
     false;
   ui.reducedMotion = still;
+  ui.padPoints = () => true;
   const renderer = host.renderer()!,
     feed = createDeveloperFeed(),
     benchStore = new SharedWorldStore(),
@@ -526,16 +531,18 @@ export function openDeveloperMode(host: DeveloperHost) {
         return { id: p.id, name: p.name, x, y, z: p.elevation };
       });
   };
+  const openSystem = (id: string, x: number, y: number) => {
+    if (id === systemId) return;
+    systemId = id;
+    look = undefined;
+    still_ = {};
+    stillAt = -Infinity;
+    anchor = { kind: "open", x, y };
+    setPlace({ kind: "open", x, y });
+  };
   const goTo = (f: { kind: DeveloperKind; id: string; at?: Found["at"] }) => {
     openRoom("world");
-    if (f.at && f.at.systemId !== systemId) {
-      systemId = f.at.systemId;
-      look = undefined;
-      still_ = {};
-      stillAt = -Infinity;
-      anchor = { kind: "open", x: f.at.x, y: f.at.y };
-      setPlace({ kind: "open", x: f.at.x, y: f.at.y });
-    }
+    if (f.at) openSystem(f.at.systemId, f.at.x, f.at.y);
     const at = whereIs(f.kind, f.id) ?? f.at;
     if (!at) return;
     const radius = "radius" in at ? (at.radius ?? 0) : 0;
@@ -782,6 +789,13 @@ export function openDeveloperMode(host: DeveloperHost) {
     ? createDeveloperEditor(ui, {
         ask,
         systemId: () => systemId,
+        systems: () => systems,
+        openSystem: (id) => {
+          const { x, y } = flight.pose;
+          openSystem(id, x, y);
+          anchoredAt = -Infinity;
+          ui.invalidate();
+        },
         vessel: (kind, id) => {
           if (kind === "station") {
             const s = look?.stations.find((v) => v.id === id);
@@ -874,6 +888,22 @@ export function openDeveloperMode(host: DeveloperHost) {
   });
   const people = createPeopleRoom(ui, {
     ask,
+    live:
+      editor &&
+      ((change, title, accept) =>
+        void editor.begin(change, title, accept, true)),
+    shops: async () =>
+      host.rights().includes("developer.edit")
+        ? ask<DeveloperShops>((c) => c.shops())
+        : undefined,
+    talks: (id) =>
+      stories.of(id).map((story) => ({
+        ...story,
+        open: () => {
+          openRoom("stories");
+          story.open();
+        },
+      })),
     may: () => host.rights().includes("developer.design"),
     choose: pickOne,
     storage: localStorage,
@@ -1513,7 +1543,7 @@ export function openDeveloperMode(host: DeveloperHost) {
   canvas.addEventListener("pointerdown", (e) => {
     canvas.focus();
     if (room !== "world") return;
-    canvas.setPointerCapture(e.pointerId);
+    holdPointer(canvas, e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     pinch = 0;
     press = {

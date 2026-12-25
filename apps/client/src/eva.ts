@@ -8,6 +8,7 @@
  * next to the ship in the ordinary deck view; far away (`free`) the top-down space view follows it.
  */
 import type { ContextNotice } from "@sidereal/canvas-ui";
+import { playerControls } from "./player-input";
 import {
   evaMissingNames,
   isVisoredHelmet,
@@ -591,7 +592,7 @@ export function airlockNotice(
           title: "Outer hatch closed",
           lines: [
             logicButtonAction({ shipId, logic, aboard: at, rows })?.cycle
-              ? "Press E to cycle out. Stay clear of the inner door."
+              ? `Press ${playerControls.word("interact")} to cycle out. Stay clear of the inner door.`
               : "Move to the chamber wall panel to cycle out.",
           ],
         };

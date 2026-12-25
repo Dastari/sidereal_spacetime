@@ -6,6 +6,7 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import type { Material } from "@babylonjs/core/Materials/material";
 import type { Scene } from "@babylonjs/core/scene";
+import { compactGeometry } from "./compact-geometry";
 import { transformAuthoredVertices } from "./structural-batches";
 import { insetNativeMaterialKey } from "./inset-native-materials";
 const controls = new WeakMap<AbstractMesh, (visibility: number) => void>();
@@ -221,8 +222,8 @@ export function createInsetNativeBatches(
       start: number;
       count: number;
     }[];
-    indices: Uint32Array;
-    buffer: Uint32Array;
+    indices: Uint16Array | Uint32Array;
+    buffer: Uint16Array | Uint32Array;
     last: string;
   }[] = [];
   let disposed = false,
@@ -270,8 +271,10 @@ export function createInsetNativeBatches(
       const batch = new Mesh(`${prefix}${tileTag}--${source.name}`, scene);
       meshes.push(batch);
       combined.applyToMesh(batch);
+      compactGeometry(batch);
       batch.parent = parent;
-      const indices = Uint32Array.from(combined.indices!);
+      const Indices = vertices < 65_535 ? Uint16Array : Uint32Array;
+      const indices = Indices.from(combined.indices!);
       batch.setIndices(indices, null, true);
       batch.material = source.material ?? sourceGeom.material;
       batch.sideOrientation = sourceGeom.sideOrientation;
@@ -312,7 +315,7 @@ export function createInsetNativeBatches(
         mesh: batch,
         members,
         indices,
-        buffer: new Uint32Array(indices.length),
+        buffer: new Indices(indices.length),
         last: "uninitialized",
       });
       vertexBudget += vertices;
