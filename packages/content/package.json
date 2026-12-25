@@ -145,6 +145,7 @@
     "./interior": "./src/interior.ts",
     "./hull-paint": "./src/hull-paint.ts",
     "./system-map": "./src/system-map.ts",
+    "./asteroid-fields": "./src/asteroid-fields.ts",
     "./zones": "./src/zones.ts",
     "./celestial-assets": "./src/celestial-assets.ts",
     "./construction-grammar": "./src/construction-grammar.ts",

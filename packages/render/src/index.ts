@@ -1393,7 +1393,9 @@ async function buildWorld(
   const spaceSight = createSight(scene);
   function pickSalvage(event: PointerEvent) {
     const items = salvagePiles.worldPositions();
-    if (!items.length) return undefined;
+    const bodies = visibleBodies(performance.now());
+    const hasAsteroids = bodies.some((b) => b.kind === "asteroid");
+    if (!items.length && !hasAsteroids) return undefined;
     const rect = canvas.getBoundingClientRect();
     const ray = scene.createPickingRay(
       event.clientX - rect.left,
@@ -1409,6 +1411,17 @@ async function buildWorld(
     );
     for (const item of items)
       pick.offer("salvage:" + item.id, item.x, item.y, item.z, item.radius);
+    for (const body of bodies) {
+      if (body.kind !== "asteroid") continue;
+      const p = environment.bodyPosition(body.id);
+      pick.offer(
+        "asteroid:" + body.id,
+        p ? p.x : body.x - displayed.x,
+        p ? p.y : body.height,
+        p ? p.z : displayed.y - body.y,
+        body.radius,
+      );
+    }
     return pick.id;
   }
   function pickStationOutside(event: PointerEvent) {
@@ -1480,11 +1493,20 @@ async function buildWorld(
           b.radius,
         );
     }
+    for (const item of salvagePiles.worldPositions())
+      pick.offer("salvage:" + item.id, item.x, item.y, item.z, item.radius);
     for (const t of docks.outsideTargets())
       pick.offer(t.id, t.x, t.y, t.z, t.radius);
     for (const body of visibleBodies(performance.now())) {
       const p = environment.bodyPosition(body.id);
-      if (p) pick.offer("space:body:" + body.id, p.x, p.y, p.z, body.radius);
+      if (p)
+        pick.offer(
+          (body.kind === "asteroid" ? "asteroid:" : "space:body:") + body.id,
+          p.x,
+          p.y,
+          p.z,
+          body.radius,
+        );
     }
     return pick.id;
   }
@@ -3356,8 +3378,26 @@ async function buildWorld(
       at: [x, y, z],
     } as const;
   };
+  /** An asteroid body in the frame of the ship, for hovering and mining tooltips. */
+  const asteroidBounds = (id: string) => {
+    const body = visibleBodies(performance.now()).find(
+      (b) => b.kind === "asteroid" && b.id === id,
+    );
+    if (!body) return undefined;
+    const p = environment.bodyPosition(id);
+    if (p) pileAt.copyFrom(p);
+    else pileAt.set(body.x - displayed.x, body.height, displayed.y - body.y);
+    shipRoot.getWorldMatrix().invertToRef(toShipRoot);
+    const { x, y, z } = Vector3.TransformCoordinates(pileAt, toShipRoot);
+    const r = Math.max(1.5, body.radius);
+    return {
+      min: [-r, -r, -r],
+      max: [r, r, r],
+      at: [x, y, z],
+    } as const;
+  };
   const combatObserver = scene.onAfterAnimationsObservable.add(() => {
-    evaTethers.update(state.evaTethers);
+    evaTethers.update(state.evaTethers, displayed);
     combatAim.update(
       debugFeatures.snapshot().characters &&
         !!state.combat?.active &&
@@ -4263,6 +4303,17 @@ async function buildWorld(
         )
           return `salvage:${id}`;
       }
+      for (const body of visibleBodies(performance.now())) {
+        if (body.kind !== "asteroid") continue;
+        const bounds = asteroidBounds(body.id),
+          seen = bounds && screenBounds(bounds);
+        if (
+          seen &&
+          Math.abs(px - seen.x - seen.w / 2) <= Math.max(18, seen.w / 2) &&
+          Math.abs(py - seen.y - seen.h / 2) <= Math.max(18, seen.h / 2)
+        )
+          return `asteroid:${body.id}`;
+      }
       return;
     },
     /** What the beam reaches, on the screen or beyond its edge. */
@@ -4380,9 +4431,11 @@ async function buildWorld(
         ? undefined
         : object.id.startsWith("salvage:")
           ? pileBounds(object.id.slice("salvage:".length))
-          : stationVessel
-            ? stationInspector.bounds(object.id)
-            : prefabPicker?.bounds(object.id);
+          : object.id.startsWith("asteroid:")
+            ? asteroidBounds(object.id.slice("asteroid:".length))
+            : stationVessel
+              ? stationInspector.bounds(object.id)
+              : prefabPicker?.bounds(object.id);
       return {
         object: screenBounds(
           own ?? {

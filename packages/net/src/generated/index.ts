@@ -209,6 +209,7 @@ import ResumeShipBuildQueueReducer from "./resume_ship_build_queue_reducer";
 import RetireDefinitionReducer from "./retire_definition_reducer";
 import ReturnAuthoredFlightReviewReducer from "./return_authored_flight_review_reducer";
 import ReturnShipPassengerReducer from "./return_ship_passenger_reducer";
+import RevealRockFindReducer from "./reveal_rock_find_reducer";
 import RevokeShipPassengerReducer from "./revoke_ship_passenger_reducer";
 import SaveConstructionDraftReducer from "./save_construction_draft_reducer";
 import SaveDefinitionDraftReducer from "./save_definition_draft_reducer";
@@ -248,8 +249,10 @@ import SocketShipComponentReducer from "./socket_ship_component_reducer";
 import SpawnConstructionBlueprintReducer from "./spawn_construction_blueprint_reducer";
 import SpawnDronesReducer from "./spawn_drones_reducer";
 import SplitInventoryStackReducer from "./split_inventory_stack_reducer";
+import StartMiningRockReducer from "./start_mining_rock_reducer";
 import StartShipBuildQueueReducer from "./start_ship_build_queue_reducer";
 import StartTalkReducer from "./start_talk_reducer";
+import StopMiningRockReducer from "./stop_mining_rock_reducer";
 import StoreAllInventoryItemsReducer from "./store_all_inventory_items_reducer";
 import SwitchConstructionReviewReducer from "./switch_construction_review_reducer";
 import TakeAllInventoryItemsReducer from "./take_all_inventory_items_reducer";
@@ -301,6 +304,7 @@ import ComponentCatalogSnapshotsRow from "./component_catalog_snapshots_table";
 import CurrentInteriorCrewRow from "./current_interior_crew_table";
 import CurrentPassengerInteriorRow from "./current_passenger_interior_table";
 import NearbyFieldAsteroidsRow from "./nearby_field_asteroids_table";
+import NearbyFieldRockVeinsRow from "./nearby_field_rock_veins_table";
 import OwnActiveCharacterRow from "./own_active_character_table";
 import OwnActuatorOutputsRow from "./own_actuator_outputs_table";
 import OwnAfterburnerRow from "./own_afterburner_table";
@@ -390,6 +394,7 @@ import OwnShipDockingLinksRow from "./own_ship_docking_links_table";
 import OwnShipGravityRow from "./own_ship_gravity_table";
 import OwnShipInventoryGrantsRow from "./own_ship_inventory_grants_table";
 import OwnShipManifestRow from "./own_ship_manifest_table";
+import OwnShipMiningNoticeRow from "./own_ship_mining_notice_table";
 import OwnShipMountSlotsRow from "./own_ship_mount_slots_table";
 import OwnShipNetworksRow from "./own_ship_networks_table";
 import OwnShipPowerRow from "./own_ship_power_table";
@@ -447,6 +452,7 @@ import VisibleEvaTetherLinksRow from "./visible_eva_tether_links_table";
 import VisibleFactoryLinesRow from "./visible_factory_lines_table";
 import VisibleGroundItemsRow from "./visible_ground_items_table";
 import VisibleMedkitUseRow from "./visible_medkit_use_table";
+import VisibleMiningBeamsRow from "./visible_mining_beams_table";
 import VisibleMissilesRow from "./visible_missiles_table";
 import VisibleOrdnanceImpactsRow from "./visible_ordnance_impacts_table";
 import VisibleRackSlotsRow from "./visible_rack_slots_table";
@@ -572,6 +578,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, NearbyFieldAsteroidsRow),
+  nearbyFieldRockVeins: __table({
+    name: 'nearby_field_rock_veins',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, NearbyFieldRockVeinsRow),
   ownActiveCharacter: __table({
     name: 'own_active_character',
     indexes: [
@@ -1195,6 +1208,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipManifestRow),
+  ownShipMiningNotice: __table({
+    name: 'own_ship_mining_notice',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipMiningNoticeRow),
   ownShipMountSlots: __table({
     name: 'own_ship_mount_slots',
     indexes: [
@@ -1594,6 +1614,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleMedkitUseRow),
+  visibleMiningBeams: __table({
+    name: 'visible_mining_beams',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleMiningBeamsRow),
   visibleMissiles: __table({
     name: 'visible_missiles',
     indexes: [
@@ -2025,6 +2052,7 @@ const reducersSchema = __reducers(
   __reducerSchema("retire_definition", RetireDefinitionReducer),
   __reducerSchema("return_authored_flight_review", ReturnAuthoredFlightReviewReducer),
   __reducerSchema("return_ship_passenger", ReturnShipPassengerReducer),
+  __reducerSchema("reveal_rock_find", RevealRockFindReducer),
   __reducerSchema("revoke_ship_passenger", RevokeShipPassengerReducer),
   __reducerSchema("save_construction_draft", SaveConstructionDraftReducer),
   __reducerSchema("save_definition_draft", SaveDefinitionDraftReducer),
@@ -2064,8 +2092,10 @@ const reducersSchema = __reducers(
   __reducerSchema("spawn_construction_blueprint", SpawnConstructionBlueprintReducer),
   __reducerSchema("spawn_drones", SpawnDronesReducer),
   __reducerSchema("split_inventory_stack", SplitInventoryStackReducer),
+  __reducerSchema("start_mining_rock", StartMiningRockReducer),
   __reducerSchema("start_ship_build_queue", StartShipBuildQueueReducer),
   __reducerSchema("start_talk", StartTalkReducer),
+  __reducerSchema("stop_mining_rock", StopMiningRockReducer),
   __reducerSchema("store_all_inventory_items", StoreAllInventoryItemsReducer),
   __reducerSchema("switch_construction_review", SwitchConstructionReviewReducer),
   __reducerSchema("take_all_inventory_items", TakeAllInventoryItemsReducer),
