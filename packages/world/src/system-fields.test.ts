@@ -168,19 +168,21 @@ test(
       placeOnStation(ctx, me, "keystone", counterOf(SHIP_BUILD_SHOP_ID)),
     );
     start([
-      { do: "place", id: "cooler", what: "radiator.sm", at: [13, 0] },
+      { do: "place", id: "cooler", what: "radiator.sm", at: [11, 1] },
       laser,
     ]);
     // The drones take the two parts that were bought, and nothing else is needed.
     for (let i = 0; i < 20 && db.shipBuildQueue.shipId.find(shipId); i++) {
-      const row: any = db.shipBuildQueue.shipId.find(shipId),
+      const row = db.shipBuildQueue.shipId.find(shipId),
         wake = db.shipBuildWake.shipId.find(shipId);
       expect(row.statusReason).toBe("");
-      operator((ctx: any) => {
+      operator((ctx) =>
         world.advanceMicros(
-          row.stepFinishesMicros - ctx.timestamp.microsSinceUnixEpoch + 1n,
-        );
-      });
+          BigInt(row.stepFinishesMicros) +
+            1n -
+            BigInt(ctx.timestamp.microsSinceUnixEpoch),
+        ),
+      );
       operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake }));
     }
     expect(miningLasers(shipPrefabBinding(db, shipId)!.doc)).toHaveLength(1);
