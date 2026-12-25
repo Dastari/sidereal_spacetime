@@ -125,7 +125,13 @@ export function createScenePlayer(host: ScenePlayerHost) {
     });
     lastState = state;
     if (state.speech?.person) lastSpeechPerson = state.speech.person;
-    applyMusic(state.music);
+    // An authored empty track or a silence cue restores the underlying
+    // quest or zone. Only an unscored scene gets the approved piano opening.
+    const noScore =
+      active.scene.music === undefined &&
+      !active.scene.cues.some((c) => c.kind === "music" && c.atMs <= elapsedMs);
+    if (!state.ended)
+      applyMusic(state.music ?? (noScore ? "06-theme-finale-v02b" : undefined));
     if (state.ended) {
       const ended = active;
       if (ended.local) {

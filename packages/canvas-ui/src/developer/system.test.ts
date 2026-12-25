@@ -129,3 +129,69 @@ it("selects and drags jump gate and service depot point marks", () => {
   expect(to.x).toBeGreaterThan(4e6);
   expect(to.y).toBeGreaterThan(2e6);
 });
+
+it("paints blob field strokes on drag and click without selecting bodies or moving", () => {
+  const stroke = vi.fn();
+  const f = open({
+    paint: {
+      op: "add",
+      label: "Paint field (Add). Drag on the map. Esc stops",
+      radiusM: 4e5,
+      stroke,
+    },
+    map: {
+      edge: { x: 0, y: 0, radius: 1e7 },
+      bodies: [world("sun", 0, 0)],
+      areas: [
+        {
+          id: "fields:ring-1",
+          name: "Ring",
+          color: "#d4a660",
+          outline: [
+            { x: -2e6, y: -2e6 },
+            { x: 2e6, y: -2e6 },
+            { x: 2e6, y: 2e6 },
+            { x: -2e6, y: 2e6 },
+          ],
+          holes: [
+            [
+              { x: -1e6, y: -1e6 },
+              { x: 1e6, y: -1e6 },
+              { x: 1e6, y: 1e6 },
+              { x: -1e6, y: 1e6 },
+            ],
+          ],
+        },
+      ],
+      previewDots: [
+        { x: 1.5e6, y: 0, radius: 10, color: "#e8804a", find: true },
+      ],
+      things: [],
+    },
+  });
+
+  // Dragging across the map emits start -> move -> end in world metres.
+  const { map } = systemLayout({ x: 0, y: 0, w: 1400, h: 800 }, false);
+  const sx = map.x + map.w * 0.45;
+  const sy = map.y + map.h * 0.55;
+  f.pointer("pointermove", sx, sy);
+  f.pointer("pointerdown", sx, sy);
+  f.pointer("pointermove", sx + 40, sy - 30);
+  f.paint();
+  f.pointer("pointerup", sx + 40, sy - 30);
+  f.paint();
+
+  const phases = stroke.mock.calls.map((c) => c[1]);
+  expect(phases[0]).toBe("start");
+  expect(phases).toContain("move");
+  expect(phases.at(-1)).toBe("end");
+  expect(stroke.mock.calls.at(-1)![0].x).toBeGreaterThan(
+    stroke.mock.calls[0]![0].x,
+  );
+  expect(f.state.select).not.toHaveBeenCalled();
+
+  // Single click dab also emits start -> end.
+  stroke.mockClear();
+  f.clickAt(sx, sy);
+  expect(stroke.mock.calls.map((c) => c[1])).toEqual(["start", "end"]);
+});
