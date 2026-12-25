@@ -1,10 +1,11 @@
 /** Cover Me (#471): who stands in for whom. Damage asks here on every hit. */
-import type { InferSchema, ReducerCtx } from "spacetimedb/server";
+import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { stationDeckOf } from "./station-visit";
 
 type Context = Pick<ReducerCtx<InferSchema<typeof world>>, "db" | "timestamp">;
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db">;
 type Body = NonNullable<ReturnType<Context["db"]["character"]["id"]["find"]>>;
 
 /** Metres between two bodies on the same deck, or both in open space; otherwise undefined. */
@@ -22,7 +23,10 @@ export function apartM(ctx: Pick<Context, "db">, a: Body, b: Body) {
     : undefined;
 }
 /** The deck somebody aboard a ship or station stands on, or "". */
-export const deckOf = (ctx: Pick<Context, "db">, id: string) =>
+export const deckOf = (
+  ctx: Parameters<typeof stationDeckOf>[0] & Pick<ReadContext, "db">,
+  id: string,
+) =>
   stationDeckOf(ctx, id) ??
   ctx.db.constructionLocation.characterId.find(id)?.deckId ??
   "";

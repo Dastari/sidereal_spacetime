@@ -3745,6 +3745,22 @@ export const PirateShip = __t.object("PirateShip", {
 });
 export type PirateShip = __Infer<typeof PirateShip>;
 
+export const PlacedGear = __t.object("PlacedGear", {
+  id: __t.string(),
+  characterId: __t.string(),
+  kind: __t.string(),
+  shipId: __t.string(),
+  deckId: __t.string(),
+  localX: __t.f64(),
+  localY: __t.f64(),
+  health: __t.f64(),
+  startedMicros: __t.u64(),
+  untilMicros: __t.u64(),
+  chosenBy: __t.string(),
+  foes: __t.string(),
+});
+export type PlacedGear = __Infer<typeof PlacedGear>;
+
 export const PrefabCompartmentAtmosphere = __t.object("PrefabCompartmentAtmosphere", {
   id: __t.string(),
   shipId: __t.string(),
@@ -7188,6 +7204,25 @@ export type VisibleMissiles = __Infer<typeof VisibleMissiles>;
 
 export const VisibleOrdnanceImpacts = __t.object("VisibleOrdnanceImpacts", {});
 export type VisibleOrdnanceImpacts = __Infer<typeof VisibleOrdnanceImpacts>;
+
+export const VisiblePlacedGear = __t.object("VisiblePlacedGear", {});
+export type VisiblePlacedGear = __Infer<typeof VisiblePlacedGear>;
+
+export const VisiblePlacedGearRow = __t.object("VisiblePlacedGearRow", {
+  id: __t.string(),
+  kind: __t.string(),
+  name: __t.string(),
+  own: __t.bool(),
+  shown: __t.bool(),
+  localX: __t.f64(),
+  localY: __t.f64(),
+  health: __t.f64(),
+  startedMicros: __t.u64(),
+  untilMicros: __t.u64(),
+  open: __t.bool(),
+  chosen: __t.bool(),
+});
+export type VisiblePlacedGearRow = __Infer<typeof VisiblePlacedGearRow>;
 
 export const VisibleRackSlot = __t.object("VisibleRackSlot", {
   id: __t.string(),

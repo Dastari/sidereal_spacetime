@@ -85,6 +85,7 @@ import CollectArenaPrizeReducer from "./collect_arena_prize_reducer";
 import CollectResearchReducer from "./collect_research_reducer";
 import CollectSalvageReducer from "./collect_salvage_reducer";
 import CollectSalvageByDroneReducer from "./collect_salvage_by_drone_reducer";
+import ComeBackAtBeaconReducer from "./come_back_at_beacon_reducer";
 import CommitShipServiceGraphReducer from "./commit_ship_service_graph_reducer";
 import CreateCrewCharacterReducer from "./create_crew_character_reducer";
 import CycleShipVentReducer from "./cycle_ship_vent_reducer";
@@ -499,6 +500,7 @@ import VisibleMedkitUseRow from "./visible_medkit_use_table";
 import VisibleMiningBeamsRow from "./visible_mining_beams_table";
 import VisibleMissilesRow from "./visible_missiles_table";
 import VisibleOrdnanceImpactsRow from "./visible_ordnance_impacts_table";
+import VisiblePlacedGearRow from "./visible_placed_gear_table";
 import VisibleRackSlotsRow from "./visible_rack_slots_table";
 import VisibleSalvageContainersRow from "./visible_salvage_containers_table";
 import VisibleSalvageItemsRow from "./visible_salvage_items_table";
@@ -1787,6 +1789,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleOrdnanceImpactsRow),
+  visiblePlacedGear: __table({
+    name: 'visible_placed_gear',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisiblePlacedGearRow),
   visibleRackSlots: __table({
     name: 'visible_rack_slots',
     indexes: [
@@ -2101,6 +2110,7 @@ const reducersSchema = __reducers(
   __reducerSchema("collect_research", CollectResearchReducer),
   __reducerSchema("collect_salvage", CollectSalvageReducer),
   __reducerSchema("collect_salvage_by_drone", CollectSalvageByDroneReducer),
+  __reducerSchema("come_back_at_beacon", ComeBackAtBeaconReducer),
   __reducerSchema("commit_ship_service_graph", CommitShipServiceGraphReducer),
   __reducerSchema("create_crew_character", CreateCrewCharacterReducer),
   __reducerSchema("cycle_ship_vent", CycleShipVentReducer),

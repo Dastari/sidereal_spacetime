@@ -114,3 +114,31 @@ export const medkitFlight = table(
     placementId: t.string(),
   },
 );
+/** Private (#1465): something a player set down with a skill. */
+export const placedGear = table(
+  {
+    name: "placed_gear",
+    indexes: [
+      byCharacter,
+      { accessor: "by_ship", algorithm: "btree", columns: ["shipId"] },
+    ],
+  },
+  {
+    id: t.string().primaryKey(),
+    characterId: t.string(),
+    /** The skill it came from. */
+    kind: t.string(),
+    /** The ship or station it stands in, and the deck there. */
+    shipId: t.string(),
+    deckId: t.string(),
+    localX: t.f64(),
+    localY: t.f64(),
+    health: t.f64(),
+    startedMicros: t.u64(),
+    untilMicros: t.u64(),
+    /** Rally Point, as ids with commas between: who died and chose to come back here, and who was in
+     * a fight with the owner since it stands. */
+    chosenBy: t.string(),
+    foes: t.string(),
+  },
+);

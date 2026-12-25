@@ -31,7 +31,14 @@ export interface AbilityCueState {
 export const CUE_RINGS: Readonly<
   Record<
     string,
-    { color: string; diameterM: number; line?: true; thrown?: true }
+    {
+      color: string;
+      diameterM: number;
+      line?: true;
+      thrown?: true;
+      /** How far it breathes, as a share of its size. */
+      pulse?: number;
+    }
   >
 > = {
   brace: { color: "#38a8ff", diameterM: 1.3 },
@@ -43,6 +50,7 @@ export const CUE_RINGS: Readonly<
   // A bright line joins the body to everybody it works on.
   "cover-me": { color: "#ffd23f", diameterM: 1.9, line: true },
   "throw-medkit": { color: "#2ff0a4", diameterM: 1.45, thrown: true },
+  "last-stand": { color: "#ff2f3d", diameterM: 1.5, pulse: 0.22 },
   // Shown at the feet of whoever caught it.
   "caught-medkit": { color: "#2ff0a4", diameterM: 1.3 },
 };
@@ -86,6 +94,7 @@ export function createAbilityFx(
   interface Entry {
     ring: Mesh;
     characterId: string;
+    pulse: number;
     lines: { mesh: Mesh; to: string }[];
     flight?: Flight;
   }
@@ -175,7 +184,7 @@ export function createAbilityFx(
     entry.ring.scaling.setAll(
       options.reducedMotion()
         ? 1
-        : 1 + 0.05 * Math.sin((performance.now() / 400) * Math.PI),
+        : 1 + entry.pulse * Math.sin((performance.now() / 400) * Math.PI),
     );
   };
   const remove = ({ ring, lines, flight }: Entry) => {
@@ -233,6 +242,7 @@ export function createAbilityFx(
         const entry: Entry = {
           ring,
           characterId,
+          pulse: look.pulse ?? 0.05,
           lines: people.map((to) => ({ mesh: beam("ability-line"), to })),
         };
         if (look.thrown && target) {

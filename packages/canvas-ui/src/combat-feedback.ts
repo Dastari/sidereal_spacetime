@@ -17,7 +17,8 @@ import type { InventoryState } from "./inventory";
 import { drawHitDirection } from "./kit/display/hit-direction";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
-import { drawText } from "./kit/display/text";
+import { buttonWidth, drawButton } from "./kit/display/button";
+import { actionText, drawText, nameText } from "./kit/display/text";
 import { drawImpact } from "./glass-controls";
 import { contextHudRects } from "./action-bar";
 import { CanvasUI, palette } from "./toolkit";
@@ -44,6 +45,8 @@ export interface VitalsFeedback {
   lastHitDamage: number;
   /** Name of the ship the character respawns aboard, when known (presentation only). */
   respawnAboard?: string;
+  /** The beacon of somebody (Rally Point) where the player may come back instead. */
+  beacon?: { id: string; name: string; chosen: boolean };
 }
 
 export interface StruckFeedback {
@@ -78,14 +81,21 @@ export function screenAngle(
 
 /** Death screen lines for the countdown (exported for tests). */
 export function deathText(
-  vitals: Pick<VitalsFeedback, "downedUntilMicros" | "respawnAboard">,
+  vitals: Pick<
+    VitalsFeedback,
+    "downedUntilMicros" | "respawnAboard" | "beacon"
+  >,
   wallMicros: number,
 ) {
   const left = Math.max(
     0,
     Math.ceil((Number(vitals.downedUntilMicros) - wallMicros) / 1e6),
   );
-  const where = vitals.respawnAboard ? ` aboard ${vitals.respawnAboard}` : "";
+  const where = vitals.beacon?.chosen
+    ? ` at the beacon of ${nameText(vitals.beacon.name)}`
+    : vitals.respawnAboard
+      ? ` aboard ${vitals.respawnAboard}`
+      : "";
   return {
     title: "You died",
     countdown:
@@ -145,6 +155,7 @@ export function createCombatFeedback(
     /** Top of the panels at the weapon; the damage dealt shows above it. */
     weapon = contextHudRects(w, h, true).weapon.y,
     compass?: BodyCompass,
+    comeBackAt?: (beaconId: string, yes: boolean) => void,
   ) {
     const now = clock();
     const hit = state.combat?.lastHit;
@@ -307,6 +318,30 @@ export function createCombatFeedback(
         color: palette.muted,
         width: room,
       });
+      const { beacon } = vitals;
+      if (beacon) {
+        const label = beacon.chosen
+            ? "Come back as usual, with full health"
+            : actionText(
+                "Come back with half health at the beacon of",
+                beacon.name,
+              ),
+          wide = Math.min(w - 32, buttonWidth(ui, label));
+        drawButton(
+          ui,
+          "come-back-at-beacon",
+          label,
+          { x: (w - wide) / 2, y: r.y + r.h + 10, w: wide, h: 44 },
+          () => comeBackAt?.(beacon.id, !beacon.chosen),
+          {
+            align: "center",
+            fontSize: 16,
+            variant: beacon.chosen ? "secondary" : "primary",
+            disabled: !state.connected || !comeBackAt,
+            reason: "Waiting for the connection.",
+          },
+        );
+      }
       // Keep the countdown ticking until the server respawns the character.
       animating = true;
     }

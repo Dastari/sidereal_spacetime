@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  ABILITY_RULES,
   EXPERIENCE,
   LEVELS,
   SKILL_IDS,
@@ -145,11 +146,29 @@ test("points, repeats and needs are refused, and every node can be bought", () =
   );
   // Everything on sale can be bought in some order, and costs what it says.
   const owned = new Set<string>();
-  for (const node of TALENTS) {
+  for (const node of TALENTS.filter((n) => !n.final)) {
     expect(talentRefusal(node.id, owned, 50)).toBeUndefined();
     owned.add(node.id);
   }
   expect(pointsSpent(owned)).toBe(47);
+});
+
+test("a final skill needs its path mastered, and a branch has only one", () => {
+  const path = ["brace", "half-load", "half-load+", "cover-me"];
+  expect(talentRefusal("rally-point", new Set(path), 50)).toBe(
+    "Master Cover Me first",
+  );
+  const both = new Set([...path, "cover-me+"]);
+  expect(talentRefusal("last-stand", both, 11)).toBe("This costs 5 points");
+  expect(talentRefusal("last-stand", both, 12)).toBeUndefined();
+  expect(talentRefusal("rally-point", both.add("last-stand"), 50)).toBe(
+    "You chose Last Stand. Each branch has one final skill",
+  );
+  for (const node of TALENTS.filter((n) => n.final))
+    expect(node).toMatchObject({
+      cost: 5,
+      needs: [expect.stringMatching(/\+$/)],
+    });
 });
 
 test("no tree and no ranks change nothing", () => {
@@ -184,7 +203,7 @@ test("effects match their wording and stay inside every limit", () => {
 /**
  * The promise: two new players beat a veteran at least half the time. Damage, armour, piercing,
  * magazine, reload and the medkit times are the server's own. The veteran has every node and rank
- * on sale, the most armour anyone can have and four medkits; the new players have light armour,
+ * on sale, Last Stand, the most armour anyone can have and four medkits; the new players have light armour,
  * one medkit each and no points spent. Everyone holds a carbine and hits with half their shots.
  */
 test("two new players still beat a veteran", () => {
@@ -205,6 +224,8 @@ test("two new players still beat a veteran", () => {
     kits,
     heal: medkit.healAmount * (1 + extra),
     rounds: magazine,
+    /** Last Stand is left. */
+    stands: extra > 0,
     /** Moments, in ms, when the next shot, the running heal and the next medkit are due. */
     shot: random() * 300,
     healing: 0,
@@ -224,6 +245,11 @@ test("two new players still beat a veteran", () => {
     if (now < me.shot) return;
     if (random() < 0.5)
       foe.hp -= mitigateCharacterDamage(gun.damage, foe.armour, piercing);
+    if (foe.hp <= 0 && foe.stands) {
+      foe.stands = false;
+      foe.hp = ABILITY_RULES.lastStandHealth;
+      foe.shot = Math.max(foe.shot, now + ABILITY_RULES.lastStandMs);
+    }
     me.shot = now + gun.cooldownMs;
     if (!--me.rounds) {
       me.rounds = magazine;

@@ -38,12 +38,18 @@ import { waitSeconds } from "@sidereal/sim/medkit-use";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { partDistanceM } from "@sidereal/sim/ship-defense";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
-import { abilityKey, hasTalent, pushedParts, showCue } from "./ability-state";
+import {
+  abilityKey,
+  hasTalent,
+  pushedParts,
+  setWait,
+  showCue,
+} from "./ability-state";
 import { activeCharacterFor } from "./active-character";
 import { vitalsOf } from "./character-death";
 import { isDead, setMountAvailability, wearComponent } from "./combat-damage";
 import { constructionCollision } from "./construction-doors";
-import { apartM } from "./cover";
+import { apartM, deckOf } from "./cover";
 import { hullBetween } from "./eva";
 import { activeDockedCollarPartner } from "./eva-docking";
 import { reelToDoor } from "./eva-tether";
@@ -56,6 +62,7 @@ import {
   takeCarriedMedkit,
 } from "./medkit-use";
 import { stepThrownKits, throwKit } from "./medkit-throw";
+import { RALLY, placeGear, stepGear } from "./placed-gear";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { createReachChecker } from "./repair-bay";
 import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
@@ -93,22 +100,6 @@ function readyOf(
   } satisfies Record<AbilitySeat, string[]>;
 }
 
-function setWait(
-  ctx: Context,
-  characterId: string,
-  ability: string,
-  ms: number,
-) {
-  const key = abilityKey(characterId, ability);
-  const row = {
-    key,
-    characterId,
-    ability,
-    readyMicros: ctx.timestamp.microsSinceUnixEpoch + micros(ms),
-  };
-  if (ctx.db.abilityWait.key.find(key)) ctx.db.abilityWait.key.update(row);
-  else ctx.db.abilityWait.insert(row);
-}
 /** Press one ability button. `aim` is a ship-local heading for the abilities that need one. */
 export function useAbility(
   ctx: Context,
@@ -169,6 +160,10 @@ const USE: Readonly<
       .map((body) => body.id);
     if (!people.length) fail(`Nobody is within ${coverReachM} m`);
     showCue(ctx, actor.id, id, lastsMs, people.join(","));
+    setWait(ctx, actor.id, id, waitMs);
+  },
+  [RALLY](ctx, actor, { id, lastsMs, waitMs }, _owned, aim) {
+    placeGear(ctx, actor, id, inFront(ctx, actor, aim), lastsMs);
     setWait(ctx, actor.id, id, waitMs);
   },
   "throw-medkit"(ctx, actor, { id, waitMs }) {
@@ -559,8 +554,34 @@ const peopleNear = (ctx: Context, actor: Actor, reachM: number) =>
     .filter(({ body, far }) => far <= reachM && !isDead(ctx, body.id))
     .sort((a, b) => a.far - b.far || (a.body.id < b.body.id ? -1 : 1))
     .map(({ body }) => body);
+/** The place on the deck where somebody sets a thing down: in front of them, or at their feet when
+ * something is in the way. */
+function inFront(ctx: Context, actor: Actor, aim: number) {
+  if (
+    ctx.db.evaBody.characterId.find(actor.id) ||
+    ctx.db.constructionTraversal.characterId.find(actor.id) ||
+    ctx.db.constructionStairWalk.characterId.find(actor.id) ||
+    !deckOf(ctx, actor.id)
+  )
+    fail("You need a deck under your feet");
+  if (ctx.db.couchSeat.characterId.find(actor.id)) fail("Stand up first");
+  const { gearAheadM, gearRadiusM } = ABILITY_RULES,
+    ahead = (m: number) => ({
+      localX: actor.localX - Math.sin(aim) * m,
+      localY: actor.localY + Math.cos(aim) * m,
+    });
+  const at = clearThrow(ctx, actor, ahead(gearAheadM + gearRadiusM), 2)
+    ? ahead(gearAheadM)
+    : actor;
+  return { x: at.localX, y: at.localY };
+}
 /** Nothing solid stands between two people in reach of each other. */
-function clearThrow(ctx: Context, from: Actor, to: Actor, reachM: number) {
+function clearThrow(
+  ctx: Context,
+  from: Actor,
+  to: Pick<Actor, "localX" | "localY">,
+  reachM: number,
+) {
   if (ctx.db.evaBody.characterId.find(from.id)) return true;
   const place = stationPlaceOf(ctx, from.id);
   if (place)
@@ -573,7 +594,7 @@ function clearThrow(ctx: Context, from: Actor, to: Actor, reachM: number) {
   const instance = ctx.db.constructionInstance.id.find(from.shipId),
     deckId = ctx.db.constructionLocation.characterId.find(from.id)?.deckId;
   if (!instance || !deckId) return false;
-  const at = (body: Actor) => ({
+  const at = (body: Pick<Actor, "localX" | "localY">) => ({
     shipId: instance.id,
     deckId,
     position: [body.localX, body.localY] as [number, number],
@@ -709,6 +730,7 @@ export function stepAbilities(ctx: Context) {
       }
     }
   if (db.pushedPart.count()) stepPushed(ctx, now);
+  stepGear(ctx);
   if (db.abilityCue.count())
     for (const cue of [...db.abilityCue.iter()])
       if (cue.untilMicros <= now) db.abilityCue.key.delete(cue.key);

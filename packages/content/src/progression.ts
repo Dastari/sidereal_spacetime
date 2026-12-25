@@ -146,12 +146,14 @@ export interface TalentNode {
   readonly live?: true;
   /** This node masters another one, and is shown inside it. */
   readonly masters?: string;
+  /** The end of a path. Only one of them in each branch. */
+  readonly final?: true;
 }
 /** A node can be bought once it does something in the game. */
 export const talentLive = (node: Pick<TalentNode, "effect" | "live">) =>
   !!node.effect || !!node.live;
-/** The first nodes of the approved tree: each start node, then the path skills behind it. A path
- * skill costs 1 point to learn and 2 more to master. */
+/** The approved tree: each start node, then the path skills behind it, and at the end of a path its
+ * final skill. A path skill costs 1 point to learn and 2 more to master, a final skill 5. */
 export const TALENTS: readonly TalentNode[] = Object.freeze([
   {
     id: "brace",
@@ -203,6 +205,28 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     why: "",
     needs: ["cover-me"],
     masters: "cover-me",
+    live: true,
+  },
+  {
+    id: "last-stand",
+    branch: "combat",
+    name: "Last Stand",
+    cost: 5,
+    text: "A hit that would kill you leaves you at 10 health, once in 10 minutes. You cannot shoot for 3 seconds.",
+    why: "A second chance that needs a friend or an exit.",
+    needs: ["half-load+"],
+    final: true,
+    live: true,
+  },
+  {
+    id: "rally-point",
+    branch: "combat",
+    name: "Rally Point",
+    cost: 5,
+    text: "Set down a beacon for 5 minutes. Friends who die aboard that ship or station can come back at it with half health.",
+    why: "A losing fight can turn, if you defend the beacon.",
+    needs: ["cover-me+"],
+    final: true,
     live: true,
   },
   {
@@ -564,6 +588,13 @@ export const ABILITIES: readonly AbilityDefinition[] = Object.freeze([
     waitMs: 36_000,
   },
   {
+    id: "rally-point",
+    name: "Rally Point",
+    seat: "foot",
+    lastsMs: 300_000,
+    waitMs: 900_000,
+  },
+  {
     id: "throw-medkit",
     name: "Throw Medkit",
     seat: "foot",
@@ -611,6 +642,18 @@ export const ABILITY_RULES = Object.freeze({
   coverShare: 0.5,
   covers: 1,
   coversMastered: 3,
+  /** Last Stand: the health a killing hit leaves, how long the gun is down, and the wait. */
+  lastStandHealth: 10,
+  lastStandMs: 3_000,
+  lastStandWaitMs: 600_000,
+  /** Things a player sets down on a deck: how far in front of them, their size, and their health. A
+   * level shot, at 1.3 m, does not pass over them. */
+  gearAheadM: 0.8,
+  gearRadiusM: 0.25,
+  gearTopM: 1.4,
+  gearHealth: 100,
+  /** Rally Point: the share of full health somebody comes back with. */
+  rallyShare: 0.5,
   /** Throw Medkit: its reach, how fast it flies, how near its place somebody has to be to catch it,
    * and what a mastered throw heals the thrower. */
   throwReachM: 12,

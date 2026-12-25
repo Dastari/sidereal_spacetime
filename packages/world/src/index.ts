@@ -509,6 +509,7 @@ import {
 import * as progression from "./progression";
 import { medkitUse, medkitWait } from "./medkit-use-tables";
 import * as abilityTables from "./ability-tables";
+import * as placedGear from "./placed-gear";
 import * as abilities from "./abilities";
 import { ventedUntil } from "./ability-state";
 import * as medkits from "./medkit-use";
@@ -2943,6 +2944,11 @@ export const acceptLineOffer = db.reducer(
   { characterId: t.string() },
   auth.gameAction(alive(abilities.acceptLine), true),
 );
+/** Additive (#1465): the fallen choose to come back at the beacon of a friend, or not to. */
+export const comeBackAtBeacon = db.reducer(
+  { gearId: t.string(), yes: t.bool() },
+  auth.gameAction(placedGear.comeBackAt),
+);
 export const transferLiquid = db.reducer(
   {
     sourceContainerId: t.string(),
@@ -3234,6 +3240,12 @@ export const visibleAbilityCues = db.view(
           ],
     ),
   ),
+);
+/** Additive (#1465): what players set down with a skill, where the viewer is. */
+export const visiblePlacedGear = db.view(
+  { name: "visible_placed_gear", public: true },
+  t.array(placedGear.gearProjection),
+  auth.gameView(placedGear.visibleGearView),
 );
 /** Additive (#470): the player's own medkit use, wait and latest result. */
 export const ownMedkitUse = db.view(
