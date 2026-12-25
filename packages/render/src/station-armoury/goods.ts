@@ -36,7 +36,8 @@ import {
   type CompiledStation,
   wingToStation,
 } from "@sidereal/sim/station-structure";
-import { compactGeometry } from "../compact-geometry";
+import { createCompactMesh, pointsOf } from "../compact-geometry";
+import { canReadPackedLight } from "../packed-light";
 import { setPbrLightBudget, GAME_PBR_LIGHT_LIMIT } from "../pbr-light-budget";
 import { dress, type GoodsBox } from "../station-shops/bake";
 import { loadGood } from "../station-shops/goods";
@@ -291,9 +292,12 @@ function joined(
   parent: TransformNode,
 ) {
   const [first, ...rest] = parts,
-    mesh = new Mesh(name, scene);
-  (rest.length ? first!.merge(rest, true) : first!).applyToMesh(mesh);
-  compactGeometry(mesh);
+    mesh = createCompactMesh(
+      name,
+      scene,
+      rest.length ? first!.merge(rest, true) : first!,
+      { light: canReadPackedLight(finish) ? "pack" : undefined },
+    );
   // Faces turn as in the file; this scene is right-handed.
   mesh.sideOrientation = Material.CounterClockWiseSideOrientation;
   mesh.material = finish;
@@ -514,7 +518,7 @@ function drawRackChanges(
             Object.fromEntries(
               good.parts.map((part) => [
                 part.name.endsWith(":glow") ? "glow" : "lit",
-                VertexData.ExtractFromMesh(part, true, true),
+                pointsOf(part),
               ]),
             ),
           );

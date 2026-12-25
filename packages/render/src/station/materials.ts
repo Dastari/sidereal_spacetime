@@ -16,6 +16,7 @@ import {
   type StationKitFaction,
   type StationKitRow,
 } from "../station-kit/paints";
+import { readsPackedLight } from "../packed-light";
 import { stationIsWorks } from "./layout";
 import {
   STATION_PALETTE_COLUMNS as COLUMNS,
@@ -209,7 +210,7 @@ export function createStationMaterials(
   const colors = table(albedo, "station-paint"),
     lamps = table(emissive, "station-lamps"),
     surface = table(finish, "station-finish");
-  const solid = new PBRMaterial("station-solid", scene);
+  const solid = readsPackedLight(new PBRMaterial("station-solid", scene));
   solid.albedoTexture = colors;
   solid.emissiveTexture = lamps;
   solid.emissiveColor = Color3.White();
@@ -221,7 +222,7 @@ export function createStationMaterials(
   solid.metallic = 1;
   solid.roughness = 1;
   // Seen through: windows, glass doors and the curtains of the bays.
-  const clear = new PBRMaterial("station-clear", scene);
+  const clear = readsPackedLight(new PBRMaterial("station-clear", scene));
   clear.albedoTexture = colors;
   clear.emissiveTexture = lamps;
   clear.emissiveColor = Color3.White();

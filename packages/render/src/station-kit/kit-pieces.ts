@@ -146,7 +146,6 @@ const lowerPainted = (sink: StationSink): StationSink => ({
             slot,
             positions: pick(part.positions, 3),
             normals: pick(part.normals, 3),
-            uvs: part.uvs && pick(part.uvs, 2),
             shades: used.map((corner) => (part.shades?.[corner] ?? 1) * light),
             indices: indices.map((corner) => place.get(corner)!),
           });
@@ -282,7 +281,6 @@ export function stationKitPieces(
       for (const dark of [false, true]) {
         const positions: number[] = [],
           normals: number[] = [],
-          uvs: number[] = [],
           indices: number[] = [];
         for (const check of band) {
           if (check.dark !== dark) continue;
@@ -298,7 +296,6 @@ export function stationKitPieces(
           ] as const) {
             positions.push(x, BAND_Y, z);
             normals.push(0, -1, 0);
-            uvs.push(x, z);
           }
           indices.push(n, n + 1, n + 2, n, n + 2, n + 3);
         }
@@ -308,7 +305,6 @@ export function stationKitPieces(
             palette: STATION_FIXED_PAINT_ROW.checker,
             positions,
             normals,
-            uvs,
             indices,
           });
       }
