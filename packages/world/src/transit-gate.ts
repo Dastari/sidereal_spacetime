@@ -79,7 +79,7 @@ import type {
   transitGateState,
   transitGateStructure,
 } from "./transit-gate-tables";
-import { shipMotionOf, shipMotionsIn } from "./ship-motion";
+import { everyShipIn, shipMotionOf, shipMotionsIn } from "./ship-motion";
 import { CREDITS } from "@sidereal/content/currencies";
 import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
 import { SHARED_SYSTEM_MAX_TOTAL_SHIPS } from "@sidereal/content/shared-system";
@@ -320,7 +320,7 @@ export function shipHeldBack(
   const { db } = ctx;
   if (destinationSystemId !== systemId) {
     let ships = 0;
-    for (const _ of shipMotionsIn(db, destinationSystemId)) ships++;
+    for (const _ of everyShipIn(db, destinationSystemId)) ships++;
     for (const state of db.transitGateState?.iter() ?? [])
       if (
         isActiveSequencePhase(state.phase) &&

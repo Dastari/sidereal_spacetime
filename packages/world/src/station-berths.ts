@@ -16,6 +16,7 @@ import {
   stationToShip,
   type BerthedShip,
 } from "@sidereal/sim/station-berth-floor";
+import { inOwnHangar } from "@sidereal/sim/station-pad";
 import { EVA } from "@sidereal/sim/eva";
 import {
   openExteriorDoors,
@@ -51,7 +52,7 @@ export function openToStationAir(
     !!claim &&
     claim.kind !== "cargo" &&
     (claim.phase === "docked" || claim.phase === "releasing") &&
-    (claim.kind === "bay" || claim.entryId === entryId)
+    (claim.kind === "bay" || claim.kind === "pad" || claim.entryId === entryId)
   );
 }
 
@@ -64,7 +65,12 @@ export function berthTraffic(
   const taken = new Set<string>(),
     closed = new Set<string>();
   for (const claim of db.stationBerthClaim.by_station.filter(stationId))
-    if (claim.berthId && claim.shipId !== exceptShipId)
+    // The pad above a ship in its own hangar is free.
+    if (
+      claim.berthId &&
+      claim.shipId !== exceptShipId &&
+      !inOwnHangar(claim.kind, claim.phase)
+    )
       taken.add(claim.berthId);
   for (const { berthId } of db.stationDeliveryShip?.by_station.filter(
     stationId,
@@ -86,11 +92,13 @@ export function shipDockingProfile(
   );
 }
 
-/** The held ships of a station that people can walk to, for `berthPassages` and `berthBoarding`. */
+/** The held ships of a station that people can walk to, for `berthPassages` and `berthBoarding`. A ship
+ * in its own hangar is there only for who is in that hangar. */
 export function berthedShips(
   tables: ClaimDb &
     Partial<Pick<Db, "constructionInstance" | "shipLogicState">>,
   stationId: string,
+  hangarId = "",
 ): BerthedShip[] {
   const ships: BerthedShip[] = [];
   const { constructionInstance, shipLogicState } = tables;
@@ -99,13 +107,19 @@ export function berthedShips(
   const db = { constructionInstance, shipLogicState };
   for (const claim of tables.stationBerthClaim.by_station.filter(stationId)) {
     if (!berthHoldsShip(claim.phase) || claim.kind === "cargo") continue;
+    const pad = claim.kind === "pad";
+    if (
+      pad &&
+      (claim.shipId !== hangarId || !inOwnHangar(claim.kind, claim.phase))
+    )
+      continue;
     const binding = shipPrefabBinding(db, claim.shipId);
     if (!binding) continue;
     const bay = claim.kind === "bay";
     ships.push({
       shipId: claim.shipId,
       berthId: claim.berthId,
-      kind: bay ? "bay" : "collar",
+      kind: bay ? "bay" : pad ? "pad" : "collar",
       collarM: claim.collarM,
       shiftM: claim.shiftM,
       pose: { x: claim.toX, y: claim.toY, heading: claim.toHeading },
@@ -138,7 +152,11 @@ export function stationWalkerInDoor(
   const claim = berthClaimOf(ctx.db, shipId);
   if (claim?.phase !== "docked" || claim.kind === "cargo") return false;
   const pose = { x: claim.toX, y: claim.toY, heading: claim.toHeading };
-  for (const { x, y } of stationPeople(ctx, claim.stationId)) {
+  for (const { x, y } of stationPeople(
+    ctx,
+    claim.stationId,
+    claim.kind === "pad" ? shipId : "",
+  )) {
     const p = stationToShip(pose, [x, y]),
       d = [p[0] - entry.hatch[0]!, p[1] - entry.hatch[1]!],
       out = d[0]! * entry.normal[0]! + d[1]! * entry.normal[1]!,

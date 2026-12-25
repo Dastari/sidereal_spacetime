@@ -38,6 +38,7 @@ import {
   type StationMotion,
   type StationPose,
 } from "@sidereal/sim/station-docking";
+import { PAD_SECONDS, inOwnHangar, padStairs } from "@sidereal/sim/station-pad";
 import {
   berthBoarding,
   shipToStation,
@@ -84,10 +85,12 @@ import {
 } from "./station-berths";
 import {
   distanceToStation,
+  placeInStationRoom,
   placeOnStation,
   returnToShip,
   stationKnownTo,
 } from "./station-plan-host";
+import { shipBelowChanged } from "./ship-place";
 import { shipMayLeaveCargoBay } from "./station-cargo";
 import { stationStructureFor } from "./station-plans";
 import { stationPeople } from "./station-visit";
@@ -313,10 +316,12 @@ export function moorNewShip(
   if (!fit) return;
   ctx.db.stationBerthClaim.insert({
     ...reserve(ctx, claim, fit),
+    ...(fit.kind === "pad" && { berthKey: belowKey(shipId) }),
     phase: "docked",
     expiresMicros: 0n,
   });
   hold(ctx, host, motion, still(fit.pose));
+  if (fit.kind === "pad") shipBelowChanged(ctx.db, shipId);
   wakeShip(ctx.db, shipId);
   return fit.berthId;
 }
@@ -434,7 +439,9 @@ export function leaveStationBerth(ctx: Context, args: { operationId: string }) {
     fail(
       claim.kind === "bay"
         ? "Someone is in the doorway"
-        : "Someone is in the collar",
+        : claim.kind === "pad"
+          ? "Someone is on the stairs"
+          : "Someone is in the collar",
     );
   if (claim.kind === "cargo" && !shipMayLeaveCargoBay(ctx, shipId))
     fail("A crate is in the beams. Wait, or take it back");
@@ -473,6 +480,19 @@ function someoneBetween(
     { x: claim.toX, y: claim.toY, heading: claim.toHeading },
     entry.hatch,
   );
+  if (claim.kind === "pad") {
+    const stairs = padStairs(
+      { x: claim.toX, y: claim.toY, heading: claim.toHeading },
+      entry,
+    );
+    for (const { visit, x, y } of stationPeople(
+      ctx,
+      claim.stationId,
+      claim.shipId,
+    ))
+      if (visit.hangarId && stairs.heightM([x, y]) > 0) return true;
+    return false;
+  }
   for (const { deck, x, y } of stationPeople(ctx, claim.stationId))
     if (
       deck === dock &&
@@ -705,21 +725,33 @@ function stepClaim(
       );
       hold(ctx, host, motion, pose);
       if (elapsed < claim.moveSeconds) return;
-      save(ctx, claim, { phase: "docked", phaseMicros: now(ctx) });
-      recordLifecycleEvent(
-        ctx,
-        { objectId: claim.shipId, objectKind: "ship" },
-        "object.updated",
-        {
-          causationId: `dock:${claim.shipId}:${claim.phaseMicros}`,
-          actorId: claim.characterId,
-        },
-        {
-          action: "ship.docked-at-station",
-          stationId: claim.stationId,
-          berthId: claim.berthId,
-        },
-      );
+      const pad = claim.kind === "pad";
+      save(ctx, claim, {
+        phase: pad ? "sinking" : "docked",
+        phaseMicros: now(ctx),
+      });
+      if (pad) return;
+      arrived(ctx, claim);
+      return;
+    }
+    case "sinking": {
+      hold(ctx, host, motion, still(target));
+      if (elapsed < PAD_SECONDS) return;
+      // The hatch is shut: from here on the ship is nowhere in space, and the pad is free.
+      save(ctx, claim, {
+        phase: "docked",
+        berthKey: belowKey(claim.shipId),
+        phaseMicros: now(ctx),
+      });
+      shipBelowChanged(ctx.db, claim.shipId);
+      arrived(ctx, claim);
+      return;
+    }
+    case "rising": {
+      hold(ctx, host, motion, still(target));
+      if (elapsed < PAD_SECONDS) return;
+      zeroShipPilotInputs(ctx, claim.shipId);
+      save(ctx, claim, { phase: "departing", phaseMicros: now(ctx) });
       return;
     }
     case "docked": {
@@ -747,6 +779,10 @@ function stepClaim(
           save(ctx, claim, { phaseMicros: now(ctx) });
         return;
       }
+      if (claim.kind === "pad") {
+        if (elapsed >= D.collarSeconds) riseWhenFree(ctx, host, plan, claim);
+        return;
+      }
       const push = releaseMove(f, target),
         t = elapsed - D.collarSeconds;
       // Only a collar pushes. From a cargo bay that would be into the next lane.
@@ -769,6 +805,59 @@ function stepClaim(
     default:
       dropClaim(ctx, claim.shipId);
   }
+}
+/** The place in `berthKey` of a ship that is down in its own hangar: the berth is not taken. */
+const belowKey = (shipId: string) => `below/${shipId}`;
+/** Up to the bay as soon as no other ship has it or stands in it. */
+function riseWhenFree(
+  ctx: Context,
+  host: Host,
+  plan: StationPlan,
+  claim: BerthClaim,
+) {
+  const berthKey = `${claim.stationId}/${claim.berthId}`,
+    binding = shipPrefabBinding(ctx.db, claim.shipId),
+    fit = binding && fitOf(plan, claim, shipDockingProfile(binding));
+  if (
+    ctx.db.stationBerthClaim.berthKey.find(berthKey) ||
+    (fit && obstructed(ctx, host, fit, claim.shipId, binding.eva.radiusM))
+  )
+    return;
+  clearHangar(ctx, plan, claim);
+  save(ctx, claim, { phase: "rising", berthKey, phaseMicros: now(ctx) });
+  shipBelowChanged(ctx.db, claim.shipId);
+}
+/** Whoever is still in the hangar stands outside its lock before the ship leaves. */
+function clearHangar(ctx: Context, plan: StationPlan, claim: BerthClaim) {
+  const hangar = plan.berths.find(({ id }) => id === claim.berthId)?.hangar,
+    way = plan.doors.find(({ a, b }) => a === hangar || b === hangar);
+  if (!way) return;
+  for (const { body, visit } of [
+    ...stationPeople(ctx, claim.stationId, claim.shipId),
+  ])
+    if (visit.hangarId)
+      placeInStationRoom(
+        ctx,
+        body.id,
+        claim.stationId,
+        way.a === hangar ? way.b : way.a,
+      );
+}
+function arrived(ctx: Context, claim: BerthClaim) {
+  recordLifecycleEvent(
+    ctx,
+    { objectId: claim.shipId, objectKind: "ship" },
+    "object.updated",
+    {
+      causationId: `dock:${claim.shipId}:${claim.phaseMicros}`,
+      actorId: claim.characterId,
+    },
+    {
+      action: "ship.docked-at-station",
+      stationId: claim.stationId,
+      berthId: claim.berthId,
+    },
+  );
 }
 const still = (pose: StationPose): StationMotion => ({
   ...pose,
@@ -805,7 +894,10 @@ export function tryStepAshore(
   const claim = berthClaimOf(ctx.db, actor.shipId);
   if (!claim || !berthHoldsShip(claim.phase) || claim.kind === "cargo")
     return "none";
-  const bay = claim.kind === "bay";
+  const bay = claim.kind === "bay",
+    pad = claim.kind === "pad";
+  // On a pad only one door has stairs. The others stay a wall: outside is a long drop.
+  if (pad && entry.id !== claim.entryId) return "stay";
   // The other doors of a ship at a collar open to space. In a bay every door has floor outside.
   if (!bay && entry.id !== claim.entryId) return "none";
   if (claim.phase !== "docked" || !claim.collarOut) return "stay";
@@ -826,10 +918,17 @@ export function tryStepAshore(
     { x: claim.toX, y: claim.toY, heading: claim.toHeading },
     [actor.localX, actor.localY],
   );
+  const hangar =
+    pad &&
+    plan.rooms.find(
+      ({ id }) =>
+        id === plan.berths.find((b) => b.id === claim.berthId)?.hangar,
+    );
   return placeOnStation(ctx, actor.id, claim.stationId, {
-    deck: stationDockDeck(plan),
+    deck: hangar ? hangar.deck : stationDockDeck(plan),
     x,
     y,
+    hangarId: hangar ? claim.shipId : "",
   })
     ? "ashore"
     : "stay";
@@ -845,9 +944,10 @@ export function tryBoardFromStation(
   if (!visit || visit.stationId !== actor.shipId) return false;
   const host = ctx.db.stationPlanHost.stationId.find(visit.stationId);
   const plan = host && planOf(ctx.db, host);
-  if (!plan || visit.deck !== stationDockDeck(plan)) return false;
+  if (!plan || (visit.deck !== stationDockDeck(plan) && !visit.hangarId))
+    return false;
   const board = berthBoarding(
-    berthedShips(ctx.db, visit.stationId),
+    berthedShips(ctx.db, visit.stationId, visit.hangarId),
     [actor.localX, actor.localY],
     [walk.dx, walk.dy],
   );
@@ -899,6 +999,8 @@ export function visibleStationBerths(ctx: ReadContext) {
       host.stationId,
     )) {
       if (!claim.berthId) continue;
+      // Nobody learns of a ship in its own hangar. Its people have `own_station_berth`.
+      if (inOwnHangar(claim.kind, claim.phase)) continue;
       used.add(claim.berthId);
       rows.push({
         key: `${host.stationId}/${claim.berthId}`,

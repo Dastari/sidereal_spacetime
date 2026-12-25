@@ -36,6 +36,14 @@ export type StationReadContext = {
       >
     >;
 };
+/** Everybody on a station, also in the hangars that ships have for themselves. */
+export const ALL_HANGARS = "*";
+/** The deck of a visit, as every shared row names it. */
+export const visitDeckId = (visit: {
+  stationId: string;
+  deck: number;
+  hangarId?: string;
+}) => stationDeckId(visit.stationId, visit.deck, visit.hangarId);
 type Actor = { id: string; shipId: string; localX: number; localY: number };
 
 export function stationStructureOf(
@@ -60,7 +68,9 @@ export function stationPlace(ctx: StationReadContext, actor: Actor) {
       station,
       stationId: visit.stationId,
       deck: visit.deck,
-      deckId: stationDeckId(visit.stationId, visit.deck),
+      /** The ship whose own hangar this is, or "". */
+      hangarId: visit.hangarId ?? "",
+      deckId: visitDeckId(visit),
       elevationM: visit.z,
       get room() {
         return station.roomAt(visit.deck, actor.localX, actor.localY)?.id;
@@ -103,10 +113,24 @@ export const stationReach = (
     maximumM,
   );
 
-/** Everyone standing on a station, connected or not. Positions are read on use. */
-export function* stationPeople(ctx: StationReadContext, stationId: string) {
+/**
+ * Everyone standing in the shared part of a station, connected or not. Positions are read on use.
+ * Who is in a ship's own hangar is known only to who names it: with `hangarId` the people of that one
+ * come too, with ALL_HANGARS everybody. Never give a player what ALL_HANGARS says.
+ */
+export function* stationPeople(
+  ctx: StationReadContext,
+  stationId: string,
+  hangarId = "",
+) {
   for (const visit of ctx.db.stationVisit?.by_station?.filter(stationId) ??
     []) {
+    if (
+      visit.hangarId &&
+      visit.hangarId !== hangarId &&
+      hangarId !== ALL_HANGARS
+    )
+      continue;
     const body = ctx.db.character.id.find(visit.characterId);
     if (body?.shipId === stationId)
       yield {
@@ -125,7 +149,7 @@ export function* stationPeople(ctx: StationReadContext, stationId: string) {
 /** The deck a character stands on when that is a plan station's deck. */
 export function stationDeckOf(ctx: StationReadContext, characterId: string) {
   const visit = ctx.db.stationVisit?.characterId?.find(characterId);
-  return visit ? stationDeckId(visit.stationId, visit.deck) : undefined;
+  return visit ? visitDeckId(visit) : undefined;
 }
 /**
  * What a visitor may be told about: true for a point in a room they can see.
@@ -219,25 +243,26 @@ export function stationShotModel(
   const model = stationBeamModel(
     station,
     visit.deck,
-    stationPassages(ctx, visit.stationId),
+    stationPassages(ctx, visit.stationId, visit.hangarId),
   );
-  const lines = factoryCover(
-    ctx,
-    visit.stationId,
-    stationDeckId(visit.stationId, visit.deck),
-  );
+  const lines = factoryCover(ctx, visit.stationId, visitDeckId(visit));
   return model && withStanding(model, () => lines);
 }
 /** The deck collision around a place, with the doors as they are now. */
 export const stationFrame = (
   ctx: StationReadContext,
-  place: Pick<StationPlace, "station" | "stationId" | "deck">,
+  place: Pick<StationPlace, "station" | "stationId" | "deck"> & {
+    hangarId?: string;
+  },
   at?: { x: number; y: number },
-) =>
-  stationDeckFrame(
+) => ({
+  ...stationDeckFrame(
     place.station,
     place.stationId,
     place.deck,
-    stationPassages(ctx, place.stationId),
+    stationPassages(ctx, place.stationId, place.hangarId),
     at,
-  )!;
+  )!,
+  // Where a body is said to stand; in an own hangar its deck has the ship in its name.
+  deckId: stationDeckId(place.stationId, place.deck, place.hangarId),
+});

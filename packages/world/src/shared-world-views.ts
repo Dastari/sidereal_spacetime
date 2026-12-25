@@ -41,7 +41,12 @@ import type {
   SystemBodyRow,
   AdmissionRow,
 } from "./shared-world";
-import { shipMotionOf, shipMotionsAt, shipsForViews } from "./ship-motion";
+import {
+  shipsBelow,
+  shipMotionOf,
+  shipMotionsAt,
+  shipsForViews,
+} from "./ship-motion";
 import { sightFromStation } from "./space-sight";
 export interface SharedViewContext {
   sender: Identity;
@@ -326,10 +331,12 @@ export function spaceObserver(ctx: SharedViewContext) {
     outside || !aboard
       ? undefined
       : sightFromStation(ctx.db as object, aboard, admitted.characterId);
+  // From a ship down in its own hangar nobody sees space.
+  const below = !from && shipsBelow(ctx.db).has(admitted.shipId);
   const seesShip = (ship: { shipId: string; x: number; y: number }) =>
-      !sight || sight.ship(ship),
+      !below && (!sight || sight.ship(ship)),
     sees = (at: { x: number; y: number }, reachM?: number) =>
-      !sight || sight.thing(at, reachM),
+      !below && (!sight || sight.thing(at, reachM)),
     named = () => sight?.named() ?? [];
   const cell = from ? undefined : placedCellOf(center);
   if (cell)

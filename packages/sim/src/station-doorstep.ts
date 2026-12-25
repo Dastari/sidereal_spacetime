@@ -8,6 +8,14 @@ const TUBE_M = 20;
 /** How far inside a hatch the player is thought to stand. */
 const HATCH_STEP_M = 1.5;
 
+/** The deck people come in on from a ship at this berth. */
+export const berthDoorDeck = (station: CompiledStation, berthId: string) => {
+  const hangar = station.plan.berths.find(({ id }) => id === berthId)?.hangar;
+  return (
+    station.plan.rooms.find(({ id }) => id === hangar)?.deck ??
+    stationDockDeck(station.plan)
+  );
+};
 /** Just inside a berth, where somebody from the ship there comes in. */
 export function berthDoorstep(
   station: CompiledStation,
@@ -15,6 +23,11 @@ export function berthDoorstep(
 ): StationPoint | undefined {
   const berth = station.plan.berths.find(({ id }) => id === berthId);
   if (!berth) return;
+  if (berth.hangar) {
+    // Beside the ship in its own hangar, on the side of the lock.
+    const door = station.plan.doors.find(({ a }) => a === berth.hangar);
+    return door && [door.at[0], door.at[1] - HATCH_STEP_M];
+  }
   const { at, out } = berthFrame(station.plan, berth),
     deck = stationDockDeck(station.plan);
   // A place in a bay is in its room already.
@@ -31,7 +44,8 @@ export function stationDoorstep(
   if (deck !== stationDockDeck(station.plan)) return;
   let best: StationPoint | undefined,
     least = TUBE_M;
-  for (const { id } of station.plan.berths) {
+  for (const { id, hangar } of station.plan.berths) {
+    if (hangar) continue;
     const point = berthDoorstep(station, id),
       metres = point
         ? Math.hypot(point[0] - player[0], point[1] - player[1])

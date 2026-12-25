@@ -1,5 +1,6 @@
 import {
   stationDoorGlazed,
+  stationHangars,
   stationLinkOpening,
   stationStairRun,
   type StationDoor,
@@ -61,6 +62,8 @@ export interface StationDoorway {
   inner: string;
   /** Asks for permission, except on the way out. */
   staffOnly: boolean;
+  /** Leads to the hangar under this pad: only for people whose ship is there. */
+  pad?: string;
   /** The other leaves of the same airlock. */
   pair?: string;
   /** The lock between the two. */
@@ -142,7 +145,8 @@ const within = (x: number, y: number, r: StationRect, pad = 0) =>
 
 export function compileStationWays(plan: StationPlan): StationWays {
   const rooms = new Map(plan.rooms.map((room) => [room.id, room]));
-  const zeroDeck = stationDockDeck(plan);
+  const zeroDeck = stationDockDeck(plan),
+    hangars = stationHangars(plan);
   const doorways = new Map<string, StationDoorway>(),
     stairs = new Map<string, StationStair>(),
     shafts = new Map<string, StationShaft>(),
@@ -241,6 +245,7 @@ export function compileStationWays(plan: StationPlan): StationWays {
         inner,
         staffOnly:
           door.kind === "staff" || rooms.get(inner)!.access === "staff",
+        ...(hangars.has(inner) && { pad: hangars.get(inner)!.id }),
         ...extra,
       };
       doorways.set(id, way);
@@ -660,6 +665,8 @@ export interface StationWalker extends StationPlace {
   id: string;
   /** May this person open staff doors here? */
   staff: boolean;
+  /** The pad their own ship is under now. */
+  pad?: string;
   /** Previous position on the same wing and deck since the last look (#639). */
   from?: StationPoint;
 }
@@ -790,7 +797,7 @@ export function senseStationDoors(
             sweptNear;
         if (!blocked && !near) continue;
         const free =
-          person.staff ||
+          (way.pad ? person.pad === way.pad : person.staff) ||
           inLock ||
           within(person.x, person.y, ways.rooms.get(way.inner)!.rect);
         const crowd = found.get(way.id) ?? {

@@ -62,7 +62,14 @@ interface Segment extends Omit<FacadeStretch, "from" | "to"> {
 /** Metres to each side of the middle of a door in the outer wall where nothing
  * stands out: a collar slides 5 m along the wall and has its clamps beside it,
  * a liner's gate stays where it is, people step out on a porch 4 m wide. */
-const CLEAR_M = { collar: 9, gate: 4, eva: 2.5, bay: 0, cargo: 0 } as const;
+const CLEAR_M = {
+  collar: 9,
+  gate: 4,
+  eva: 2.5,
+  bay: 0,
+  cargo: 0,
+  pad: 0,
+} as const;
 interface Mass {
   key: string;
   base: number;

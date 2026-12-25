@@ -1,6 +1,7 @@
 import type { StationPeople } from "./station-posts";
 import keystone from "./station-keystone.v1.json";
 import { KEYSTONE_SERVICES, stationServiceFixtures } from "./station-services";
+import { recordStationBaseRevision } from "./station-base-revision";
 
 export {
   recordStationBaseRevision,
@@ -128,8 +129,9 @@ export interface StationBerth {
   /**
    * collar and gate: a tube to the ship's airlock. bay: the ship lands inside. cargo: the ship stops
    * in front, and the station's tractor beams move crates through its cargo door. eva: people in suits.
+   * pad: the ship flies in over a pad, which sinks with it into the hangar below.
    */
-  kind: "collar" | "gate" | "bay" | "cargo" | "eva";
+  kind: "collar" | "gate" | "bay" | "cargo" | "eva" | "pad";
   at: StationPoint;
   /** Unit vector pointing away from the station. */
   normal: StationPoint;
@@ -137,10 +139,12 @@ export interface StationBerth {
   lane: string;
   /** Rows of lamps lead in from the lane. Only large cargo bays have them (owner, 2026-12-23). */
   approachLights?: boolean;
+  /** Pads: the room below. Each ship has it for itself: its people see nobody else's ship or people. */
+  hangar?: string;
 }
 /** The whole side of the room is open to space, behind a force curtain. */
 export const berthOpensToSpace = (kind: StationBerth["kind"]) =>
-  kind === "bay" || kind === "cargo";
+  kind === "bay" || kind === "cargo" || kind === "pad";
 /** A large cargo bay: beams between a waiting ship and the landing zone, lifts down to the store. */
 export interface StationCargoBay {
   id: string;
@@ -246,6 +250,161 @@ export const KEYSTONE_PLAN: StationPlan = {
   ...layout,
   fixtures: [...layout.fixtures, ...stationServiceFixtures(KEYSTONE_SERVICES)],
 };
+
+const padBay: StationRect = [14, -8, 54, 16];
+/**
+ * The same station with a landing pad and a hangar for each ship below it: a wing at its free
+ * south-west corner. Nothing uses it until an operator places the station with this revision.
+ */
+export const KEYSTONE_PAD_PLAN: StationPlan = {
+  ...KEYSTONE_PLAN,
+  revision: 2,
+  baseRevision: 1,
+  wings: KEYSTONE_PLAN.wings.map((wing) => ({
+    ...wing,
+    bounds: [0, -12, 220, 144],
+    decks: [0, ...wing.decks],
+  })),
+  rooms: [
+    ...KEYSTONE_PLAN.rooms,
+    ...(
+      [
+        ["pad-bay", 2, padBay, "bay", "Landing bay", "2-F13", "staff", 1],
+        [
+          "own-hangar",
+          0,
+          [14, -12, 54, 20],
+          "room",
+          "Your hangar",
+          "0-F1",
+          "staff",
+          2,
+        ],
+        [
+          "hangar-way",
+          0,
+          [40, 20, 82, 28],
+          "room",
+          "Hangar passage",
+          "0-F2",
+          "public",
+          1,
+        ],
+        [
+          "hangar-lifts",
+          0,
+          [70, 10, 82, 20],
+          "room",
+          "Hangar lifts",
+          "0-F3",
+          "public",
+          1,
+        ],
+        [
+          "hangar-lobby",
+          2,
+          [70, 10, 82, 20],
+          "room",
+          "Hangar lobby",
+          "2-F14",
+          "public",
+          1,
+        ],
+      ] as const
+    ).map(([id, deck, rect, kind, name, code, access, storeys]) => ({
+      id,
+      wing: "main",
+      deck,
+      rect: [...rect] as StationRect,
+      kind,
+      district: "freight",
+      name,
+      code,
+      access,
+      storeys,
+    })),
+  ],
+  doors: [
+    ...KEYSTONE_PLAN.doors,
+    {
+      id: "own-hangar--way",
+      wing: "main",
+      deck: 0,
+      a: "own-hangar",
+      b: "hangar-way",
+      axis: "x",
+      at: [47, 20],
+      width: 4,
+      kind: "airlock",
+      chamber: 3,
+    },
+    {
+      id: "hangar-way--lifts",
+      wing: "main",
+      deck: 0,
+      a: "hangar-way",
+      b: "hangar-lifts",
+      axis: "x",
+      at: [76, 20],
+      width: 6,
+      kind: "arch",
+    },
+    {
+      id: "hangar-lobby--mess",
+      wing: "main",
+      deck: 2,
+      a: "hangar-lobby",
+      b: "mess",
+      axis: "x",
+      at: [77, 20],
+      width: 2,
+      kind: "sliding",
+    },
+  ],
+  links: [
+    ...KEYSTONE_PLAN.links,
+    ...([71, 77] as const).map((x, i): StationLink => ({
+      id: `hangar-lift-${i + 1}`,
+      name: "Hangars",
+      wing: "main",
+      kind: "lift",
+      rect: [x, 11, x + 4, 15],
+      stops: [
+        { deck: 0, room: "hangar-lifts", side: "n" },
+        { deck: 2, room: "hangar-lobby", side: "n" },
+      ],
+    })),
+  ],
+  berths: [
+    ...KEYSTONE_PLAN.berths,
+    {
+      id: "P1",
+      wing: "main",
+      room: "pad-bay",
+      kind: "pad",
+      at: [14, 4],
+      normal: [-1, 0],
+      maxClass: "M",
+      lane: "freight",
+      hangar: "own-hangar",
+    },
+  ],
+};
+recordStationBaseRevision(
+  KEYSTONE_PAD_PLAN.id,
+  KEYSTONE_PAD_PLAN.revision,
+  KEYSTONE_PLAN.revision,
+);
+
+/** The rooms that each ship has for itself, and the pad above each. */
+export const stationHangars = (
+  plan: Pick<StationPlan, "berths">,
+): ReadonlyMap<string, StationBerth> =>
+  new Map(
+    plan.berths.flatMap((berth) =>
+      berth.hangar ? [[berth.hangar, berth] as const] : [],
+    ),
+  );
 
 /** Doors a person can walk through when they are open. */
 export const stationDoorPassable = (kind: StationDoorKind) => kind !== "window";
@@ -477,6 +636,23 @@ export function stationPlanErrors(plan: StationPlan): string[] {
   }
   for (const item of [...plan.fixtures, ...plan.berths])
     if (!rooms.has(item.room)) errors.push(`${item.id} is in a missing room`);
+  for (const berth of plan.berths) {
+    if (berth.kind !== "pad") continue;
+    const bay = rooms.get(berth.room),
+      hangar = rooms.get(berth.hangar ?? "");
+    if (!bay || !hangar) {
+      errors.push(`${berth.id} has no hangar`);
+      continue;
+    }
+    join(bay.id, hangar.id);
+    if (
+      hangar.wing !== bay.wing ||
+      hangar.deck + hangar.storeys !== bay.deck ||
+      !inside([bay.rect[0], bay.rect[1]], hangar.rect) ||
+      !inside([bay.rect[2], bay.rect[3]], hangar.rect)
+    )
+      errors.push(`${berth.id} is not right above ${hangar.id}`);
+  }
   for (const fixture of plan.fixtures) {
     const room = rooms.get(fixture.room);
     if (room && !inside(fixture.at, room.rect))

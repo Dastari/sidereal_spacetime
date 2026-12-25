@@ -787,11 +787,7 @@ import { walk, assertRevision } from "@sidereal/sim";
 import { CABIN_COLLIDERS } from "@sidereal/content/interior";
 import { bodyDiscoverable } from "@sidereal/content/space";
 import { actuatorOutput, spaceBody } from "./space";
-import {
-  noticeForeignMotions,
-  shipMotionOf,
-  shipMotionsIn,
-} from "./ship-motion";
+import { noticeForeignMotions, shipMotionOf, everyShipIn } from "./ship-motion";
 const character = table(
   {
     name: "character",
@@ -2574,7 +2570,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
             }
           } else {
             let count = 0;
-            for (const ship of shipMotionsIn(ctx.db, systemId)) {
+            for (const ship of everyShipIn(ctx.db, systemId)) {
               if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS)
                 throw Error("Flight migration admission budget");
               if (shipRestOf(ctx.db, ship.shipId)?.flight) continue;

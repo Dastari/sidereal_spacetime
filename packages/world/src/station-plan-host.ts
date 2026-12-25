@@ -40,7 +40,12 @@ import {
 import { saveCharacter } from "./character-place";
 import type { StepOver } from "./crew-stance";
 import { stationFrame, stationPeople, stationPlace } from "./station-visit";
-import { settleOnStation, stationPassages } from "./station-passages";
+import {
+  hangarStairM,
+  settleOnStation,
+  stationPassages,
+} from "./station-passages";
+import { hangarOf, padUnder } from "./station-hangars";
 import {
   findPublishedStationBlueprint,
   stationStructureFor,
@@ -294,9 +299,15 @@ export function requireFree(ctx: Context, actor: Actor) {
   if (db.evaBody.characterId.find(id)) fail("Come back inside first");
 }
 const taken =
-  (ctx: Context, stationId: string, deck: number, self: string) =>
+  (
+    ctx: Context,
+    stationId: string,
+    deck: number,
+    self: string,
+    hangarId: string,
+  ) =>
   (x: number, y: number) => {
-    for (const other of stationPeople(ctx, stationId))
+    for (const other of stationPeople(ctx, stationId, hangarId))
       if (
         other.body.id !== self &&
         other.deck === deck &&
@@ -313,29 +324,42 @@ export function placeOnStation(
   ctx: Context,
   characterId: string,
   stationId: string,
-  at: { deck: number; x: number; y: number },
+  at: { deck: number; x: number; y: number; hangarId?: string },
 ): boolean {
   const { db } = ctx,
     host = db.stationPlanHost.stationId.find(stationId),
     actor = db.character.id.find(characterId),
     station = host && stationStructureFor(ctx.db, host);
   if (!actor || !station) return false;
+  const pad = padUnder(station, at),
+    hangarId = pad
+      ? at.hangarId || hangarOf(ctx, characterId, stationId, pad)
+      : "";
+  // A hangar without its ship is nobody's.
+  if (pad && !hangarId) return false;
   const spot = freeStationSpot(
     station,
     stationId,
     at.deck,
-    stationPassages(ctx, stationId),
+    stationPassages(ctx, stationId, hangarId),
     at,
-    taken(ctx, stationId, at.deck, characterId),
+    taken(ctx, stationId, at.deck, characterId, hangarId),
   );
-  if (!spot) return false;
+  if (!spot || padUnder(station, { deck: at.deck, ...spot }) !== pad)
+    return false;
+  const z =
+    stationDeckElevation(station.plan, at.deck) +
+    (hangarId
+      ? hangarStairM(ctx, { stationId, hangarId }, [spot.x, spot.y])
+      : 0);
   const old = db.stationVisit.characterId.find(characterId);
   if (old?.stationId === stationId)
     db.stationVisit.characterId.update({
       ...old,
       deck: at.deck,
-      z: stationDeckElevation(station.plan, at.deck),
+      z,
       linkId: "",
+      hangarId,
       revision: old.revision + 1n,
     });
   else {
@@ -346,8 +370,9 @@ export function placeOnStation(
       stationId,
       visitId: ctx.newUuidV4().toString(),
       deck: at.deck,
-      z: stationDeckElevation(station.plan, at.deck),
+      z,
       linkId: "",
+      hangarId,
       returnShipId: actor.shipId,
       returnX: actor.localX,
       returnY: actor.localY,
@@ -543,21 +568,38 @@ export function stepStationActor(
       ).position;
   if (!to) return true;
   const [localX, localY] = to;
+  // Through the inner door of the lock everybody comes into the hangar of their own ship.
+  const pad = padUnder(place.station, {
+      deck: place.deck,
+      x: localX,
+      y: localY,
+    }),
+    hangarId = !pad
+      ? ""
+      : place.hangarId || hangarOf(ctx, actor.id, place.stationId, pad);
+  if (pad && !hangarId) return true;
   const moved = localX !== actor.localX || localY !== actor.localY,
     sprinting = command.sprint && moved;
   if (moved || sprinting !== actor.sprinting)
     saveCharacter(ctx, { ...actor, localX, localY, sprinting });
-  const next = settleOnStation(ctx, place, { x: localX, y: localY }),
+  const next = {
+      ...settleOnStation(ctx, place, { x: localX, y: localY }),
+      hangarId,
+    },
     { visit } = place;
   if (
     next.deck !== visit.deck ||
     next.z !== visit.z ||
-    next.linkId !== visit.linkId
+    next.linkId !== visit.linkId ||
+    hangarId !== place.hangarId
   )
     ctx.db.stationVisit.characterId.update({
       ...visit,
       ...next,
-      revision: next.deck === visit.deck ? visit.revision : visit.revision + 1n,
+      revision:
+        next.deck === visit.deck && hangarId === place.hangarId
+          ? visit.revision
+          : visit.revision + 1n,
     });
   return true;
 }
@@ -632,6 +674,7 @@ export function ownStationVisit(ctx: ReadContext) {
           linkId: visit.linkId,
           returnShipId: visit.returnShipId,
           revision: visit.revision,
+          hangarId: visit.hangarId ?? "",
         },
       ]
     : [];

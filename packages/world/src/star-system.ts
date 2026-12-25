@@ -22,7 +22,7 @@ import {
   priorOperation,
   requireShipOperator,
 } from "./ship-operator";
-import { shipMotionOf, shipMotionsIn } from "./ship-motion";
+import { shipMotionOf, everyShipIn } from "./ship-motion";
 import { bodiesChanged } from "./ship-place";
 import { forgetRockPieces } from "./rock-pieces";
 import { writeMapFields } from "./system-map";
@@ -34,12 +34,12 @@ type Placed = { systemId: string } | null | undefined;
 
 /** The systems this step has work in: always the first one, another only while a ship is there. */
 export function systemsWithShips(
-  db: Pick<Db, "worldSystem"> & Parameters<typeof shipMotionsIn>[0],
+  db: Pick<Db, "worldSystem"> & Parameters<typeof everyShipIn>[0],
 ): string[] {
   const ids = [HOME_SYSTEM];
   for (const { id } of db.worldSystem.iter()) {
     if (id === HOME_SYSTEM) continue;
-    for (const _ of shipMotionsIn(db, id)) {
+    for (const _ of everyShipIn(db, id)) {
       ids.push(id);
       break;
     }
@@ -143,7 +143,7 @@ function removeSystem({ db }: Context, id: string) {
       (row.originSystemId === id || row.targetSystemId === id),
   );
   const inUse =
-    [...shipMotionsIn(db, id)].length > 0 ||
+    [...everyShipIn(db, id)].length > 0 ||
     [...db.stationPlanHost.by_system.filter(id)].length > 0 ||
     [...db.worldAdmission.by_system.filter(id)].length > 0 ||
     [...db.evaBody.iter()].some((row) => row.systemId === id) ||

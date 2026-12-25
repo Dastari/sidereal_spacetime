@@ -17,6 +17,7 @@ import {
   type CompiledStation,
   type StationOpening,
 } from "@sidereal/sim/station-structure";
+import { padRect } from "@sidereal/sim/station-pad";
 import { wallPrintsOf } from "@sidereal/sim/station-wall-signs";
 import {
   createStationFurniture,
@@ -178,37 +179,56 @@ function wallsOfFloor(
   return out;
 }
 
-/** The channel of the berth in this bay, in the floor's own metres. */
-function channelOfFloor(
+/** The channel or the landing pad of the berth in this bay, in the floor's own metres. */
+function openingOfFloor(
   plan: CompiledStation["plan"],
   roomId: string,
   a: StationPoint,
   b: StationPoint,
   d: StationPoint,
-): StationFloorSpec["channel"] {
-  const berth = plan.berths.find(({ room }) => room === roomId),
-    channel = berth && stationChannel(plan, berth);
-  if (!channel) return undefined;
-  const { at, along, out } = berthFrame(plan, berth),
-    on = (end: StationPoint, x: number, y: number) =>
+): Pick<StationFloorSpec, "channel" | "hole"> {
+  const berth = plan.berths.find(({ room }) => room === roomId);
+  if (!berth) return {};
+  const on = (end: StationPoint, [x, y]: StationPoint) =>
       ((x - a[0]) * (end[0] - a[0]) + (y - a[1]) * (end[1] - a[1])) /
       Math.hypot(end[0] - a[0], end[1] - a[1]),
-    [p, q] = (
-      [
-        [channel.sides[0], 0],
-        [channel.sides[1], channel.rows * STATION_CHANNEL.rowM],
-      ] as const
-    ).map(([u, v]) => {
-      const x = at[0] + along[0] * u - out[0] * v,
-        y = at[1] + along[1] * u - out[1] * v;
-      return [on(b, x, y), on(d, x, y)] as const;
-    }) as [readonly [number, number], readonly [number, number]];
-  return [
-    Math.min(p[0], q[0]),
-    Math.min(p[1], q[1]),
-    Math.max(p[0], q[0]),
-    Math.max(p[1], q[1]),
-  ];
+    rect = (ends: readonly StationPoint[]) => {
+      const [us, vs] = [b, d].map((end) => ends.map((p) => on(end, p)));
+      return [
+        Math.min(...us!),
+        Math.min(...vs!),
+        Math.max(...us!),
+        Math.max(...vs!),
+      ] as const;
+    };
+  if (berth.kind === "pad") {
+    const pad = padRect(plan, berth),
+      wing = wingOf(plan, berth.wing);
+    return pad
+      ? {
+          hole: rect([
+            wingToStation(wing, [pad[0], pad[1]]),
+            wingToStation(wing, [pad[2], pad[3]]),
+          ]),
+        }
+      : {};
+  }
+  const channel = stationChannel(plan, berth);
+  if (!channel) return {};
+  const { at, along, out } = berthFrame(plan, berth);
+  return {
+    channel: rect(
+      (
+        [
+          [channel.sides[0], 0],
+          [channel.sides[1], channel.rows * STATION_CHANNEL.rowM],
+        ] as const
+      ).map(([u, v]) => [
+        at[0] + along[0] * u - out[0] * v,
+        at[1] + along[1] * u - out[1] * v,
+      ]),
+    ),
+  };
 }
 
 const WALL_ANGLE = { s: 0, e: 90, n: 180, w: 270 } as const;
@@ -407,7 +427,7 @@ export function* stationRoomSteps(
         ...size,
         bay: room.kind === "bay",
         walls: wallsOfFloor(layout.sides, a, b, d),
-        channel: channelOfFloor(plan, roomId, a, b, d),
+        ...openingOfFloor(plan, roomId, a, b, d),
         // Many doors: people pass through here on their way.
         street:
           deck.openings.filter(({ rooms }) => rooms.includes(roomId)).length >

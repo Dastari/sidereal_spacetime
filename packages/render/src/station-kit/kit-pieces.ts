@@ -359,7 +359,18 @@ export function stationKitPieces(
 
   return {
     floor(sink, spec) {
-      const { w, d, bay, seed, style, walls = [], street, channel } = spec,
+      const {
+          w,
+          d,
+          bay,
+          seed,
+          style,
+          walls = [],
+          street,
+          channel,
+          hole,
+        } = spec,
+        open = channel ?? hole,
         columns = Math.max(1, Math.round(w)),
         rows = Math.max(1, Math.round(d)),
         look = style ?? (bay ? "bay" : "public"),
@@ -377,22 +388,22 @@ export function stationKitPieces(
                 : undefined,
         border = kind && floorBorder(columns, rows, kind, walls, from),
         pit = (x: number, y: number) =>
-          !!channel &&
-          x + 0.99 > channel[0] &&
-          x + 0.01 < channel[2] &&
-          y + 0.99 > channel[1] &&
-          y + 0.01 < channel[3];
+          !!open &&
+          x + 0.99 > open[0] &&
+          x + 0.01 < open[2] &&
+          y + 0.99 > open[1] &&
+          y + 0.01 < open[3];
       if (channel) channelPit(kit, sink, channel, [w, d]);
       for (const { id, at, y, length, stretch, turn } of border?.parts ?? []) {
         // The rim of a channel has marks of its own, and nothing lies on covers.
-        if (channel) {
+        if (open) {
           const [dx, dy] = QUARTERS[turn]!,
             [mx, my] = [at + (dx * length) / 2, y + (dy * length) / 2];
           if (
-            mx > channel[0] - 0.6 &&
-            mx < channel[2] + 0.6 &&
-            my > channel[1] - 0.6 &&
-            my < channel[3] + 0.6
+            mx > open[0] - 0.6 &&
+            mx < open[2] + 0.6 &&
+            my > open[1] - 0.6 &&
+            my < open[3] + 0.6
           )
             continue;
         }

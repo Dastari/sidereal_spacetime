@@ -32,7 +32,7 @@ import {
   stationOfShopInView,
   type ReadContext,
 } from "./station-shops";
-import { stationPeople } from "./station-visit";
+import { ALL_HANGARS, stationPeople } from "./station-visit";
 import { changeMoney } from "./wallet";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -109,7 +109,11 @@ function saleProblem(
     [...db.constructionPassengerVisit.by_ship.filter(shipId)].length
   )
     return "Somebody is still aboard";
-  for (const { visit } of stationPeople(ctx as ReadContext, stationId))
+  for (const { visit } of stationPeople(
+    ctx as ReadContext,
+    stationId,
+    ALL_HANGARS,
+  ))
     if (visit.returnShipId === shipId && visit.characterId !== actor.id)
       return "Somebody who came with it is still on the station";
   if (db.shipBuildQueue?.shipId.find(shipId))
