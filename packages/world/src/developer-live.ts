@@ -335,12 +335,12 @@ function aboard(db: Db, shipId: string) {
   ]);
   return [...ids].flatMap((id) => db.character.id.find(id) ?? []);
 }
-/** Not coupled to anything, and not travelling. */
+/** Not coupled to anything, and not travelling (the record of an ended trip stays). */
 function requireLoose(db: Db, id: string) {
   const name = shipName(db, id);
   if (shipsDockedTo(db, id))
     fail(`${name} is docked to another ship. Undock it first`);
-  if (db.shipTransit.shipId.find(id))
+  if (db.shipTransit.shipId.find(id)?.reason === "")
     fail(`${name} is travelling fast. Wait until it has stopped`);
 }
 /** The ship can go to another star system, and nobody who belongs to it stays behind. */

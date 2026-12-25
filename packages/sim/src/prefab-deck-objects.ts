@@ -953,3 +953,10 @@ export function shipToPlanMetres(
   const [ox, oy] = prefabOrigin(doc);
   return ([x, y]) => [y + ox + 0, -x + oy + 0];
 }
+/** The other way round: a place in the plan, in the ship's own frame. */
+export function planToShipMetres(
+  doc: ShipPrefabDocumentV1,
+): (p: readonly [number, number]) => Pt {
+  const [ox, oy] = prefabOrigin(doc);
+  return ([x, y]) => [oy - y + 0, x - ox + 0];
+}
