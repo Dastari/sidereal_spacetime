@@ -492,6 +492,9 @@ describe("shop sums", () => {
     expect(buyBlock(view({ balance: 5 }), good)).toBe("Not enough credits");
     expect(buyBlock(view({ closed: "Shut" }), good)).toBe("Shut");
     expect(buyBlock(view({}), good)).toBeUndefined();
+    expect(buyBlock(view({}), { ...good, counterOnly: true })).toBe(
+      "Only at the counter",
+    );
   });
   it("marks better and worse, and lighter as better", () => {
     const rows = compareItems(

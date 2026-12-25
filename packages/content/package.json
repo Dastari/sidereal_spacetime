@@ -17,6 +17,7 @@
     "./arena-prizes": "./src/arena-prizes.ts",
     "./research": "./src/research.ts",
     "./taking-apart": "./src/taking-apart.ts",
+    "./recycling": "./src/recycling.ts",
     "./item-rolls": "./src/item-rolls.ts",
     "./item-effects": "./src/item-effects.ts",
     "./uniques": "./src/uniques.ts",

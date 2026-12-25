@@ -13,6 +13,7 @@ import {
   publishedShipExterior,
   SHIP_CONTACT_CANDIDATE_BUDGET,
   visibleActuatorExhaust,
+  visibleShipExhaust,
   visibleShipDescriptions,
   visibleShipMotion,
   type SharedViewContext,
@@ -294,6 +295,14 @@ describe("remote thruster exhaust (exterior-only, coarse)", () => {
 
   it("shows firing prefab thrusters of perceived ships only, keyed by blueprint mount, with cruise/overload redline flag", () => {
     const f = exhaustSetup();
+    expect(visibleShipExhaust(f.view())).toEqual([
+      {
+        shipId: "ship2",
+        sources: ["mount-main-c", "mount-rcs-bow-s#fore"],
+        levels: [6, 2],
+        redline: false,
+      },
+    ]);
     const rows = visibleActuatorExhaust(f.view());
     expect(rows).toEqual([
       {

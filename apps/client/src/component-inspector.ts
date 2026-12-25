@@ -6,11 +6,12 @@ import {
 import { prefabPartSourceId } from "@sidereal/sim/prefab-flight";
 import type { ComponentDirectory } from "@sidereal/canvas-ui/ship-systems";
 import { describeFrameKind } from "./ship-repair-fit";
+import { jetsOfExhaust, type RemoteExhaustRow } from "./remote-exhaust";
 import type { SystemsDesignSource } from "./systems-design-source";
 
 type Rows<T> = Iterable<T & { shipId: string }>;
 export type ComponentReadings = {
-  exhaust: Rows<{ sourceId: string; throttle: number }>;
+  exhaust: Iterable<RemoteExhaustRow>;
   slots: Rows<{
     mountId: string;
     socketedItemId: string;
@@ -75,9 +76,11 @@ export function componentDirectory(
   const power = new Map(here(data.devices).map((d) => [d.mountId, d]));
   const damage = new Map(here(data.damage).map((d) => [d.objectId, d]));
   const output = new Map<string, number>();
-  for (const jet of here(data.exhaust)) {
-    const sourceId = jet.sourceId.split("#", 1)[0];
-    output.set(sourceId, Math.max(output.get(sourceId) ?? 0, jet.throttle));
+  for (const [source, throttle] of here(data.exhaust).flatMap((ship) => [
+    ...jetsOfExhaust(ship),
+  ])) {
+    const sourceId = source.split("#", 1)[0];
+    output.set(sourceId, Math.max(output.get(sourceId) ?? 0, throttle));
   }
   const signals = new Map(here(data.logic).map((d) => [d.deviceId, d]));
   const result: ComponentDirectory[number][] = [];

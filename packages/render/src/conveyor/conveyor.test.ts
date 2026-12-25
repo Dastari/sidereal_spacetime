@@ -26,6 +26,7 @@ import {
   transportFor,
 } from "@sidereal/content/factory";
 import { batchMesh, conveyorMaterials, crateShape } from "./assets";
+import { createMachine } from "./machines";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 
 const library = "assets/art-library/";
@@ -298,6 +299,35 @@ test("machine heights used for clearance cover the exported machines", () => {
       wrong.push(`${facility} is ${top.toFixed(2)} m, table says ${height}`);
   }
   expect(wrong).toEqual([]);
+});
+test("a larger machine keeps the parts of every lane", async () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  const file = machineModelPath("recycler", "federation", "md");
+  const gltf = read(file);
+  const vertices = gltf.nodes
+    .flatMap((n) =>
+      n.mesh === undefined ? [] : gltf.meshes[n.mesh].primitives,
+    )
+    .reduce((sum, p) => sum + gltf.accessors[p.attributes.POSITION].count, 0);
+  const machine = await createMachine(
+    scene,
+    (path) => "data:;base64," + readFileSync(library + path).toString("base64"),
+    "federation",
+    {
+      id: "test",
+      facility: "recycler",
+      size: "md",
+      x: 0,
+      y: 0,
+      turns: 0,
+    } as never,
+  );
+  const shown = machine.meshes.reduce((n, m) => n + m.getTotalVertices(), 0);
+  expect(shown).toBe(vertices);
+  scene.dispose();
+  engine.dispose();
 });
 test("conveyor paint shows the outside of imported models", async () => {
   const engine = new NullEngine();

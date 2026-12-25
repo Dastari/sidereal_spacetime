@@ -61,17 +61,19 @@ import {
 import {
   bulkOffers,
   bulkWorth,
+  canReachShop,
   shopTakesBack,
 } from "@sidereal/sim/station-shops";
 import {
   stationPowerAnswers,
   type StationSectionState,
 } from "@sidereal/sim/station-sections";
-import { hostedStation } from "@sidereal/sim/station-structure";
+import { hostedStation, stationToWing } from "@sidereal/sim/station-structure";
 import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
 import { tradeOf } from "./shop-trade";
 import { jobsOf } from "./station-jobs";
+import type { StationSpot } from "./component-control-station";
 import { atWarWith, purse } from "./wallet-service";
 
 /** The service-panel name of a shop, and back. */
@@ -398,6 +400,23 @@ function shownIn(
   const layout = shop.kind === "full" ? shopLayout(station, shop) : undefined;
   return layout && new Set(layout.displays.map((d) => d.definitionId));
 }
+/** What the server serves this customer with where they stand (#1241): everything at the counter, at a
+ * shelf only what is on it. Without a place nothing is known, and the server answers. */
+function servesHere(
+  station: ReturnType<typeof hostedStation>,
+  shop: StationShop,
+  spot: StationSpot | undefined,
+): (definitionId?: string) => boolean {
+  const layout = station && shopLayout(station, shop),
+    room = spot && station?.roomAt(spot.deck, spot.x, spot.y),
+    wing = station?.plan.wings.find((w) => w.id === room?.wing);
+  if (!layout || !spot || !room || !wing) return () => true;
+  const visitor = {
+    room: room.id,
+    at: stationToWing(wing, [spot.x, spot.y]),
+  };
+  return (definitionId) => canReachShop(layout, visitor, definitionId);
+}
 /** One open shop. What it sells and asks is content; the server sends only the
  * shelves that are not full, and checks the price again when it sells. */
 export function openStationShopService(
@@ -410,6 +429,8 @@ export function openStationShopService(
     reducedMotion(): boolean;
     /** Show this good first. */
     definitionId?: string;
+    /** Where the customer stands: a shelf serves only what is on it. */
+    spot?(): StationSpot | undefined;
   },
 ) {
   const shop = stationShop(shopId);
@@ -465,7 +486,9 @@ export function openStationShopService(
       ),
       station = hosted && hostedStation(hosted),
       shown = station && shownIn(station, shop!),
-      hallAt = station && hall && shopLayout(station, hall.shop);
+      hallAt = station && hall && shopLayout(station, hall.shop),
+      serves = servesHere(station, shop!, host.spot?.()),
+      atShelf = serves() ? undefined : "Only at the counter";
     const { items } = host.inventory();
     const carried = new Map(items.map((i) => [i.id, i]));
     const trade = tradeOf(connection, shop!, left, (host.now ?? Date.now)());
@@ -490,7 +513,7 @@ export function openStationShopService(
             ? "It has enough of these"
             : credits > (trade.view.purse ?? Infinity)
               ? "Not enough money left here"
-              : undefined,
+              : atShelf,
       };
     };
     const taken = new Map(bulkOffers(shop!).map((o) => [o.definitionId, o]));
@@ -521,7 +544,7 @@ export function openStationShopService(
               : !room
                 ? "It has enough of these"
                 : credits(most) >= 1
-                  ? undefined
+                  ? atShelf
                   : most < room
                     ? "Not enough money left here"
                     : "Too little for one credit",
@@ -561,6 +584,7 @@ export function openStationShopService(
           opensAt: offer.opensAt,
           freight: offer.freight,
           unshown: shown && !shown.has(definition.id),
+          counterOnly: !serves(definition.id),
         })),
         // What is too big for this shop: to be seen, and where to go for it.
         ...elsewhere.map(({ offer, definition }) => ({

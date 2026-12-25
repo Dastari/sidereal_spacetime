@@ -25,9 +25,9 @@ OUT = ROOT / "assets/runtime/crew/field-items-r001/icons"
 CELL_PX = 96
 SAMPLES = 3
 # Degrees to turn a model so that its best side shows; hand items show their left side.
-TURN = {"scanner": 118, "repair_box": 62, "ammo_box": 62, "ship_pd": 62, "ship_flak": 62, "ship_cannon": 62, "ship_rail": 62, "ship_missile": 62, "ship_torpedo": 62, "data_pad": -90, "drone": 62, "builder_drone": 40, "cargo_box": 62, "shield_pack": -30, "field_pack": -66, "part_flight_controller": 150, "part_patch_kit": -30, "part_weld_head": -20, "part_iron_ingot": -40, "part_nickel_ingot": -40, "part_copper_cathode": -40, "part_glass": -40, "part_polymer_resin": -85, "part_metal_frame": -35, "part_wire": -30, "part_hull_paint": 60, "part_plastics_feedstock": -85, "part_pressure_vessel": -85, "part_quantum_canister": -72, "part_carbon_powder": -20, "part_reinforced_polymer": -30, "part_phase_quartz": 30, "part_titanium_ore": -45, "bilgefire": -94, "food_noodle_bowl": -94, "food_dumplings": -88, "food_bean_stew": -94, "food_garden_wrap": -92, "food_ration_bar": -78, "drink_coffee": -98, "drink_tea": -94, "drink_water": -98, "drink_citrus_fizz": -98, "drink_ring_tonic": -94, "part_coil": -20, "part_heat_exchanger": 140}
+TURN = {"part_armor_liner": -35, "scanner": 118, "repair_box": 62, "ammo_box": 62, "ship_pd": 62, "ship_flak": 62, "ship_cannon": 62, "ship_rail": 62, "ship_missile": 62, "ship_torpedo": 62, "data_pad": -90, "drone": 62, "builder_drone": 40, "cargo_box": 62, "shield_pack": -30, "field_pack": -66, "part_flight_controller": 150, "part_patch_kit": -30, "part_weld_head": -20, "part_iron_ingot": -40, "part_nickel_ingot": -40, "part_copper_cathode": -40, "part_glass": -40, "part_polymer_resin": -85, "part_metal_frame": -35, "part_wire": -30, "part_hull_paint": 60, "part_plastics_feedstock": -85, "part_pressure_vessel": -85, "part_quantum_canister": -72, "part_carbon_powder": -20, "part_reinforced_polymer": -30, "part_phase_quartz": 30, "part_titanium_ore": -45, "bilgefire": -94, "food_noodle_bowl": -94, "food_dumplings": -88, "food_bean_stew": -94, "food_garden_wrap": -92, "food_ration_bar": -78, "drink_coffee": -98, "drink_tea": -94, "drink_water": -98, "drink_citrus_fizz": -98, "drink_ring_tonic": -94, "part_coil": -20, "part_heat_exchanger": 140}
 # Flat things are looked at from higher up than the usual 14 degrees, or only their edge would show.
-TILT = {"builder_drone": 30, "part_drone_frame": 42, "part_flight_controller": 40, "part_alloy_sheet": 32, "part_pressure_seal": 42, "part_patch_kit": 42, "part_weld_head": 24, "part_battery_cell": 20, "part_microdrive": 20, "part_iron_ingot": 34, "part_iron_ore": 24, "part_nickel_ingot": 34, "part_copper_cathode": 34, "part_copper_ore": 24, "part_nickel_ore": 24, "part_titanium_ore": 22, "part_glass": 34, "part_polymer_resin": 20, "part_metal_frame": 38, "part_wire": 30, "part_hull_paint": 34, "part_silica": 20, "part_carbonaceous_rock": 28, "part_plastics_feedstock": 20, "part_carbon_powder": 38, "part_reinforced_polymer": 34, "part_water_ice": 20, "part_phase_quartz": 20, "part_phase_quartz_lattice": 40, "part_pressure_vessel": 20, "part_quantum_canister": 22, "bilgefire": 28, "food_noodle_bowl": 34, "food_dumplings": 36, "food_bean_stew": 34, "food_garden_wrap": 30, "food_ration_bar": 52, "drink_coffee": 26, "drink_tea": 26, "drink_water": 20, "drink_citrus_fizz": 26, "drink_ring_tonic": 28, "part_coil": 40, "part_heat_exchanger": 28}
+TILT = {"part_armor_liner": 40, "part_raw_scrap": 28, "builder_drone": 30, "part_drone_frame": 42, "part_flight_controller": 40, "part_alloy_sheet": 32, "part_pressure_seal": 42, "part_patch_kit": 42, "part_weld_head": 24, "part_battery_cell": 20, "part_microdrive": 20, "part_iron_ingot": 34, "part_iron_ore": 24, "part_nickel_ingot": 34, "part_copper_cathode": 34, "part_copper_ore": 24, "part_nickel_ore": 24, "part_titanium_ore": 22, "part_glass": 34, "part_polymer_resin": 20, "part_metal_frame": 38, "part_wire": 30, "part_hull_paint": 34, "part_silica": 20, "part_carbonaceous_rock": 28, "part_plastics_feedstock": 20, "part_carbon_powder": 38, "part_reinforced_polymer": 34, "part_water_ice": 20, "part_phase_quartz": 20, "part_phase_quartz_lattice": 40, "part_pressure_vessel": 20, "part_quantum_canister": 22, "bilgefire": 28, "food_noodle_bowl": 34, "food_dumplings": 36, "food_bean_stew": 34, "food_garden_wrap": 30, "food_ration_bar": 52, "drink_coffee": 26, "drink_tea": 26, "drink_water": 20, "drink_citrus_fizz": 26, "drink_ring_tonic": 28, "part_coil": 40, "part_heat_exchanger": 28}
 # Clear parts are left out of a picture, except where they hold the model together: the neck of a bottle.
 CLEAR = {"bilgefire"}
 # Held upright in the fist, but longer than they are tall in the bag: laid down with the top forward.
@@ -52,7 +52,7 @@ def wanted():
         import {CREW_ITEMS} from './packages/content/src/crew-items';
         import {FIELD_ITEMS, crewStudyUrl} from './packages/content/src/crew-study';
         import {wornItemPalette} from './packages/render/src/crew/worn-item-view';
-        import {handheldPalette, handheldStyle} from './packages/render/src/equipment/handheld-style';
+        import {handheldPalette} from './packages/render/src/equipment/handheld-style';
         const out = {};
         for (const d of INVENTORY_DEFINITIONS) {
           const m = itemModel(d);
@@ -62,8 +62,7 @@ def wanted():
           const cells = item ? item.grid : d;
           const worn = !m.item && wornModel(d);
           const palette = worn ? wornItemPalette(d, worn) : item && handheldPalette(item);
-          const style = item && handheldStyle(item);
-          out[m.key] = {url: m.near, palette: palette ?? {}, ...(style?.stripes && {bands: [style.stripes, style.family]}), cells: [cells.width, cells.height], ...(worn && {suit: palette.suit_primary})};
+          out[m.key] = {url: m.near, palette: palette ?? {}, cells: [cells.width, cells.height], ...(worn && {suit: palette.suit_primary})};
         }
         // Goods whose model came before their item (#1045).
         for (const [key, {files}] of Object.entries(FIELD_ITEMS.items))
@@ -125,30 +124,6 @@ def spin(axis, degrees):
 
 def linear(colour):
     return np.array([(int(colour[i:i + 2], 16) / 255) ** 2.2 for i in (1, 3, 5)])
-
-
-def bands(stripes, family, shell):
-    """The enamel bands round the standard guns (`styleHandheld` in packages/render/src/equipment/handheld-style.ts)."""
-    band = 40 if family in ("laser", "plasma") else 80
-    strip = [(band - 10 * i, band - 10 * i + (4 if i else 9), "#202c40") for i in range(stripes)] + [(band + 12, band + 16, "#ffb759")]
-
-    def paint(at):
-        there, colour, u = np.zeros(len(at), bool), np.zeros((len(at), 3)), at[:, 0] * 128
-        for left, right, c in strip:
-            here = (u >= left) & (u < right)
-            there |= here
-            colour[here] = linear(c) * linear(shell)
-        return there, colour
-
-    def pattern(parts):
-        out = {}
-        for k, p in enumerate(parts):
-            lo, hi = p[0].min((0, 1)), p[0].max((0, 1))
-            if p[3]["name"].startswith("slot:primary@") and hi[2] - lo[2] >= 0.12:
-                u = (hi[2] - p[0][..., 2] + 0.25 * (p[0][..., 1] - hi[1])) / (hi[2] - lo[2])
-                out[k] = (np.stack([u, u, u], -1), paint)
-        return out
-    return pattern
 
 
 def picture(key, path, palette, cells, turn_by=None, tilt=None, cell_px=CELL_PX, pattern=None, gleam=0.5, clear_parts=False):
@@ -224,8 +199,7 @@ def bake(job):
     key, spec = job
     name = key.removeprefix("item.")
     model = ROOT / "assets/runtime" / spec["url"].removeprefix("/assets/")
-    pattern = bands(*spec["bands"], spec["palette"]["suit_primary"]) if "bands" in spec else None
-    image = picture(name, model, spec["palette"], spec["cells"], pattern=pattern)
+    image = picture(name, model, spec["palette"], spec["cells"])
     OUT.mkdir(parents=True, exist_ok=True)
     image.save(OUT / f"{name}.png", optimize=True)
     pin = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()  # noqa: E731
