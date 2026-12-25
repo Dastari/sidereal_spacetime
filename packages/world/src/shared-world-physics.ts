@@ -844,6 +844,8 @@ export function stepSharedWorld(
       outline: ReturnType<typeof contactOutline> | undefined;
     }
   >();
+  /** Ships that changed their weight and wait to be compiled again. */
+  const weighing = new Set<string>();
   let totalActuators = 0;
   for (const candidate of selectedCandidates) {
     let ship = candidate.ship;
@@ -852,6 +854,8 @@ export function stepSharedWorld(
     const definition = cached
       ? cached.definition
       : hooks.definitionForShip(ship.shipId);
+    if (definition.reason === "flight-compilation-pending")
+      weighing.add(ship.shipId);
     if (definition.status === "invalid") {
       if (flightSafetyRecheck.has(ship.shipId))
         warnUnwokenDrift(ship.shipId, "flight");
@@ -1394,6 +1398,12 @@ export function stepSharedWorld(
       }
     }
     const current = outputs.get(ship.shipId);
+    if (!current && weighing.has(ship.shipId)) {
+      // It waits for its turn to be weighed again and has the same engines: they stop, the list stays.
+      dropJets(ctx.db, ship.shipId);
+      KNOWN_OUTPUT_IDS.delete(ship.shipId);
+      continue;
+    }
     const oldOutputs = limited(
       ctx.db.actuatorOutput.by_ship.filter(ship.shipId),
       256,

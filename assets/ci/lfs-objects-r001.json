@@ -33730,6 +33730,46 @@
           "bytes": 100144
         }
       ]
+    },
+    {
+      "path": "assets/ci/machine-kit-r004-lfs.tar.xz",
+      "bytes": 296524,
+      "sha256": "9cf679923a118d15d9a98b1f9333a976b0c89791d740dd4916133a6e20d2a7ce",
+      "status": "provisional, not owner-approved; CI-only runtime fixtures",
+      "objects": [
+        {
+          "sha256": "078b76adfa17fd51ab97ecba8febd62521915cbf8cfb45e18c65cb59118e0eda",
+          "bytes": 718524
+        },
+        {
+          "sha256": "1a57a299834abadfe949a0bceec2f6a959a50de0bf297e76e6e993e7b872fd70",
+          "bytes": 1843660
+        },
+        {
+          "sha256": "203b30873e58ba8a8aa3ec7c1dae08ad20760b8fc7dc0f34bf75408384e20e0b",
+          "bytes": 191492
+        },
+        {
+          "sha256": "70ed88ce69c496ffd243fd40b12e57eff4c17cf40c957bb004f07eaea4560dc7",
+          "bytes": 197456
+        },
+        {
+          "sha256": "a15e25c4c5a1a10691429763258adc33717bb6a992852ad9ff5c07b28ff39bc4",
+          "bytes": 231388
+        },
+        {
+          "sha256": "dea5b101e592f7c9601b1e593b6a4e28dc77c996417aa780006d207f5b7e2e79",
+          "bytes": 770284
+        },
+        {
+          "sha256": "ecfd97c4df466012156559bae5e418cb561f354d2e57e327ab94cf22658f163f",
+          "bytes": 288896
+        },
+        {
+          "sha256": "fe61fdc9a72b2c023fcaead48a526c424b223d03e4e67c35bb4f52713048afcf",
+          "bytes": 251068
+        }
+      ]
     }
   ]
 }

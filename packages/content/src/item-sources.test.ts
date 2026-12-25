@@ -53,6 +53,8 @@ it("records raw goods as mined without inventing shops and never sells crystals"
   ]);
   expect(itemSources({ id: "water-ice" })).toEqual([
     { kind: "mined", from: "comet core" },
+    // The outpost beside the ice field has more than it needs (#1441).
+    { kind: "shop", shops: ["outpost-trader"] },
   ]);
   expect(itemSources({ id: "phase-quartz" })).toEqual([
     { kind: "mined", from: "comet core" },

@@ -59,7 +59,7 @@ PUBLISHED_RUNTIME = (
     "equipment/skill-gear-r001",
     # Guns and mounts of ships and stations (#761), and their machines (#858).
     "gun-kit/r002",
-    "machine-kit/r003",
+    "machine-kit/r004",
     "station/drones-r001",
     "station/kit-r001",
     "station/furnish-r007",

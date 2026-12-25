@@ -31,6 +31,50 @@ function inField(name: string, speed: number) {
   return { ship, press, field, forward };
 }
 
+test("no supercruise at the clamps of a berth: the shields keep their power", () => {
+  const ship = pilotedShip("supercruise-berth");
+  ship.db.stationBerthClaim.insert({
+    shipId: ship.shipId,
+    stationId: "station",
+    berthKey: "station/1",
+    berthId: "1",
+    wantedBerthId: "",
+    entryId: "",
+    kind: "collar",
+    characterId: ship.characterId,
+    phase: "docked",
+    collarM: 0,
+    shiftM: 0,
+    fromX: 0,
+    fromY: 0,
+    fromVx: 0,
+    fromVy: 0,
+    fromHeading: 0,
+    fromOmega: 0,
+    toX: 0,
+    toY: 0,
+    toHeading: 0,
+    moveSeconds: 0,
+    collarOut: true,
+    doorOpened: false,
+    queuedMicros: 0n,
+    phaseMicros: 0n,
+    expiresMicros: 0n,
+    revision: 1n,
+  });
+  expect(() =>
+    ship.run(ship.pilot.auth, (ctx) =>
+      worldModule.setSupercruise(ctx, {
+        enabled: true,
+        goalX: undefined,
+        goalY: undefined,
+        sequence: ship.next(),
+      }),
+    ),
+  ).toThrow("Undock first");
+  expect(ship.db.shipTransit.shipId.find(ship.shipId)).toBeNull();
+});
+
 test("a pilot who lets go is in ordinary cruise when the field has run down, and can brake", () => {
   const { ship, press, field, forward } = inField("supercruise-let-go", 50_000);
   press(false);

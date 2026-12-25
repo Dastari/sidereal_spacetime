@@ -210,16 +210,27 @@ test("a name needs two letters", () => {
 test("the list of changes takes back the chosen one", () => {
   const f = kitFixture(1400, 800),
     history = createDeveloperHistory(f.ui, "history");
-  const takeBack = vi.fn();
+  const takeBack = vi.fn(),
+    openIt = vi.fn();
   f.ui.draw = () =>
     history.draw({
-      events: [{ id: "a", text: "Wren 12 moves 5 m", takeBack }],
+      events: [
+        { id: "a", text: "Wren 12 moves 5 m", takeBack },
+        { id: "b", text: "Keystone was published", openIt },
+      ],
       closed: () => {},
     });
   history.open();
   expect(spoken(f)).toContain("Wren 12 moves 5 m");
   f.click("history-back");
   expect(takeBack).not.toHaveBeenCalled();
+  // A published design is opened, a change of the world is taken back, and never the other way.
+  f.click("history-list:b");
+  f.paint();
+  f.click("history-back");
+  expect(takeBack).not.toHaveBeenCalled();
+  f.click("history-open");
+  expect(openIt).toHaveBeenCalledOnce();
 });
 test("placing something can be turned and stopped, and its strip is no world", () => {
   for (const width of [390, 1400]) {

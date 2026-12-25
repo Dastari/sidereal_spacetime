@@ -71,7 +71,7 @@ export function vesselInputOf(
     : {};
 }
 
-const structureOf = (s: LookStation) =>
+export const structureOf = (s: LookStation) =>
   hostedStation({
     stationId: s.id,
     planId: s.planId,

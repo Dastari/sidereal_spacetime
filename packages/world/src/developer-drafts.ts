@@ -28,6 +28,7 @@ import { PEOPLE_DRAFTS } from "./developer-draft-people";
 import { STATION_DRAFTS } from "./developer-draft-station";
 import { SYSTEM_DRAFTS } from "./developer-draft-system";
 import { VESSEL_DRAFTS } from "./developer-draft-vessel";
+import { notePublished } from "./developer-published";
 import { requireOperationId } from "./ship-operator";
 
 export type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -159,7 +160,7 @@ export function developerDraftChange(
     const book = BOOKS[kindOf(prior.kind)];
     if (!book.publish)
       return fail("This kind of draft cannot be published yet");
-    said(() =>
+    const { resultId } = said(() =>
       book.publish!(
         ctx,
         prior,
@@ -167,6 +168,7 @@ export function developerDraftChange(
         args.operationId,
       ),
     );
+    notePublished(ctx, prior, args.operationId, resultId);
     write({});
     return;
   }
