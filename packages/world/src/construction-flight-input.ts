@@ -1,3 +1,4 @@
+import { isMachineBox } from "@sidereal/sim/machine-box";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import {
   LINE_CRATE_TARE_KG,
@@ -512,6 +513,8 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
     1024,
   )) {
     if (root.parentItemId || root.carried || roots.has(root.id)) continue;
+    // Goods in a machine count with its line.
+    if (isMachineBox(root.id)) continue;
     const scope = ctx.db.inventoryContainerScope.containerId.find(root.id);
     if (scope?.rootKind === "instance")
       throw Error("unbound-flight-cargo-root");

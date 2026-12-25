@@ -11,7 +11,7 @@ import type {
 } from "@sidereal/content/ship-prefab";
 import { linesAfter } from "@sidereal/sim/factory-refit";
 import { LINE_ABOARD } from "./factory-floor-space";
-import { middleOf, settleLine } from "./factory-lines";
+import { closeMachineBoxes, middleOf, settleLine } from "./factory-lines";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Kept = { id: string; shift: readonly [number, number] }[];
@@ -43,8 +43,10 @@ export function linesInDesign(
 
 /** Before the ship is taken apart. */
 export function settleLines(ctx: Context, lines: Kept) {
-  for (const { id } of lines)
+  for (const { id } of lines) {
     if (!settleLine(ctx, id)) throw new SenderError("This line cannot go on");
+    closeMachineBoxes(ctx, ctx.db.factoryLine.id.find(id)!, true);
+  }
 }
 
 /** The lines stand in the changed ship. Returns the containers of their crates. */

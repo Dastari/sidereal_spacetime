@@ -239,6 +239,8 @@ export interface MachineActions {
   /** Stop the order once the batch in the machine is finished. */
   readonly stop?: () => void;
   readonly dismissRefusal?: () => void;
+  /** Open what lies in it as a storage. */
+  readonly openStorage?: () => void;
   /** Show the machines and belts this one is linked to. */
   readonly showLine?: () => void;
 }

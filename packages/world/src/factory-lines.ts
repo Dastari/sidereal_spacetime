@@ -56,7 +56,11 @@ import {
   type LineDesign,
 } from "@sidereal/sim/factory-line-designs";
 import { BUILD_MACHINES } from "@sidereal/sim/factory-build";
+import { isMachineBox, readMachineBoxId } from "@sidereal/sim/machine-box";
 import {
+  handLoad,
+  handRoom,
+  handTake,
   changeOrder,
   serveOrders,
   setRecipe,
@@ -83,6 +87,14 @@ import {
   requireShipOperator,
 } from "./ship-operator";
 import { layoutOf } from "./factory-floor-space";
+import {
+  addMachineBox,
+  boxGoods,
+  dropMachineBox,
+  fillMachineBox,
+  openBoxes,
+  type BoxGoods,
+} from "./machine-box";
 import { shipLinesCooled, shipLinesPowered } from "./factory-power";
 import { constructionCollision } from "./construction-doors";
 import { canAccessShipCargo } from "./cargo-containers";
@@ -468,6 +480,8 @@ export function settleLine(
     Number(nowOf(ctx) / 1000n),
   );
   change?.(floor);
+  for (const { machine, id } of openBoxes(ctx, line, floor.state.layout))
+    fillMachineBox(ctx, defs, floor, machine.id, id);
   ctx.db.factoryRun.lineId.update({
     lineId,
     stateJson: saveLine(floor),
@@ -489,6 +503,7 @@ export function settleLine(
  * new ones, and settles the line afterwards. */
 export function relayLine(ctx: Context, line: LineRow, layout: FactoryLayout) {
   const run = ctx.db.factoryRun.lineId.find(line.id)!;
+  closeMachineBoxes(ctx, line, true);
   const { floor } = openLine(ctx, line, run);
   const produced = new Set<string>();
   for (const plant of Object.values(floor.state.plants)) {
@@ -532,6 +547,7 @@ export function wakeLine(ctx: Context, { wake }: { wake: { lineId: string } }) {
   const { lineId } = wake;
   const row = ctx.db.factoryLine.id.find(lineId);
   if (!row) return;
+  closeMachineBoxes(ctx, row);
   const budget = wakeBudget(layoutOf(row.layoutJson).layout);
   const floor = settleLine(ctx, lineId, undefined, budget);
   const run = ctx.db.factoryRun.lineId.find(lineId);
@@ -586,11 +602,98 @@ export function beforeCrateChange(
   containerIds: readonly (string | undefined)[],
 ) {
   const lines = new Set<string>();
+  const boxes = new Map<string, BoxGoods>();
   for (const id of containerIds) {
     const store = id && ctx.db.factoryStore?.containerId.find(id);
     if (store) lines.add(store.lineId);
+    const box = id && readMachineBoxId(id);
+    if (!box) continue;
+    commanded(ctx, box, true);
+    lines.add(box.lineId);
+    boxes.set(id, { in: {}, out: {} });
   }
-  for (const lineId of lines) settleLine(ctx, lineId, () => {});
+  for (const lineId of lines)
+    if (!settleLine(ctx, lineId, () => {}) && boxes.size)
+      fail("This line cannot go on");
+  for (const id of boxes.keys()) boxes.set(id, boxGoods(ctx, id));
+  return boxes;
+}
+/** After things moved: what somebody put into a machine or took out of it counts in the machine.
+ * Throws when it does not take that. */
+export function afterCrateChange(
+  ctx: Context,
+  before: ReturnType<typeof beforeCrateChange>,
+) {
+  for (const [id, was] of before) {
+    const now = boxGoods(ctx, id);
+    const { lineId, machineId } = readMachineBoxId(id)!;
+    settleLine(ctx, lineId, (floor) => {
+      for (const side of ["out", "in"] as const)
+        for (const good of new Set([
+          ...Object.keys(was[side]),
+          ...Object.keys(now[side]),
+        ])) {
+          const n = (now[side][good] ?? 0) - (was[side][good] ?? 0);
+          if (n < 0) handTake(floor, machineId, side, { [good]: -n });
+          if (n <= 0) continue;
+          const { room, reason } = handRoom(floor, machineId, good);
+          if (side === "out" || reason) fail(reason ?? "Nothing goes in there");
+          if (n > room) fail(`It has room for ${room} more. Split the stack`);
+          handLoad(floor, machineId, good, n);
+        }
+    });
+  }
+}
+/** Open a machine as a storage: the things in it lie there until nobody stands at it. */
+export function openFactoryMachine(
+  ctx: Context,
+  args: { lineId: string; machineId: string },
+) {
+  const { line, actor } = commanded(ctx, args, true);
+  const { machines } = layoutOf(line.layoutJson).layout;
+  const place = stationPlace(ctx, actor),
+    deck = ctx.db.constructionDeck.id.find(line.deckId),
+    ship = ctx.db.constructionInstance.id.find(line.instanceId);
+  addMachineBox(
+    ctx,
+    line,
+    machines.find(({ id }) => id === args.machineId)!,
+    place
+      ? { elevationM: place.elevationM, revision: 1n }
+      : {
+          elevationM: deck!.elevation + CARGO_STANDING_OFFSET_M,
+          revision: ship!.revision,
+        },
+  );
+  if (!settleLine(ctx, line.id)) fail("This line cannot go on");
+}
+/** Does this person stand at the machine that a box belongs to? */
+export function atMachineBox(
+  ctx: ViewContext & Parameters<typeof reachNow>[0],
+  actor: { id: string; localX: number; localY: number },
+  containerId: string,
+) {
+  const box = readMachineBoxId(containerId),
+    line = box && ctx.db.factoryLine.id.find(box.lineId);
+  return !!line && machineWithin(ctx, line, box.machineId, actor);
+}
+/** Forget the boxes that nobody stands at, or all of them before the ship changes. */
+export function closeMachineBoxes(ctx: Context, line: LineRow, all = false) {
+  const { layout } = layoutOf(line.layoutJson);
+  const boxes = openBoxes(ctx, line, layout);
+  if (!boxes.length) return;
+  const people = all
+    ? []
+    : readStationDeckId(line.deckId)
+      ? [...stationPeople(ctx, line.instanceId)].map(({ body }) => body)
+      : [...ctx.db.character.by_ship.filter(line.instanceId)];
+  for (const { machine, id } of boxes)
+    if (
+      !people.some(
+        (one) => one.connected && machineWithin(ctx, line, machine.id, one),
+      )
+    )
+      dropMachineBox(ctx, id);
 }
 // ---------------------------------------------------------------------- people
 
@@ -714,6 +817,20 @@ function freeMachines(ctx: Context, line: LineRow) {
 }
 const sumOf = (bill: Record<string, number>) =>
   Object.values(bill).reduce((all, n) => all + n, 0);
+function machineWithin(
+  ctx: Parameters<typeof reachNow>[0],
+  line: Pick<LineRow, "layoutJson" | "x" | "y">,
+  machineId: string,
+  actor: { id: string; localX: number; localY: number },
+) {
+  const gap = machineGapM(layoutOf(line.layoutJson).layout, machineId, [
+    actor.localX - line.x,
+    actor.localY - line.y,
+  ]);
+  // A step more than the client asks for: they may be walking.
+  const reachM = reachNow(ctx, actor.id, "screen", FIXTURE_REACH_M + 0.5);
+  return reachM !== undefined && gap <= reachM;
+}
 /** The line and machine that a person stands at and may command. `hands`: only
  * to put goods in or take them out. */
 export function commanded(
@@ -729,14 +846,8 @@ export function commanded(
       fail("You need access to the cargo of this ship");
   } else if (!mayOrder(ctx, line))
     fail("Only the owner can give this machine orders");
-  const { layout } = layoutOf(line.layoutJson);
-  const gap = machineGapM(layout, machineId, [
-    actor.localX - line.x,
-    actor.localY - line.y,
-  ]);
-  // A step more than the client asks for: they may be walking.
-  const reachM = reachNow(ctx, actor.id, "screen", FIXTURE_REACH_M + 0.5);
-  if (reachM === undefined || gap > reachM) fail("Go to the machine first");
+  if (!machineWithin(ctx, line, machineId, actor))
+    fail("Go to the machine first");
   freeMachines(ctx, line);
   if (isPublic(line)) checkTurn(ctx, { lineId, machineId }, actor, hands);
   return { actor, line };
@@ -919,6 +1030,7 @@ export function visibleFactoryLines(ctx: ViewContext) {
 export function lookAtFactory(ctx: Context) {
   for (const line of linesInView(ctx)) {
     freeMachines(ctx, line);
+    closeMachineBoxes(ctx, line);
     noteSeen(ctx, line.id);
     const run = ctx.db.factoryRun.lineId.find(line.id);
     if (!run || nowOf(ctx) - run.savedMicros < 1_000_000n) continue;
@@ -1140,6 +1252,7 @@ export function dropCrate({ db }: Context, containerId: string) {
 /** Forget a line whose crates are gone. */
 export function dropLine(ctx: Context, line: LineRow) {
   const { db } = ctx;
+  closeMachineBoxes(ctx, line, true);
   const wake = db.factoryWake.lineId.find(line.id);
   if (wake) db.factoryWake.scheduledId.delete(wake.scheduledId);
   for (const { id } of [...db.factoryOrder.by_line.filter(line.id)])

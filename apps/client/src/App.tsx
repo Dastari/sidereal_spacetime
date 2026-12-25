@@ -1111,6 +1111,11 @@ export default function App({
             connection,
             closeServicePanel,
             () => fixture.current?.id ?? "",
+            Date.now,
+            async (containerId) => {
+              await untilOpen(containerId);
+              closeServicePanel();
+            },
           );
         case "account":
           return openAccountService(connection, {
@@ -4222,18 +4227,21 @@ export default function App({
       }),
     );
   };
+  /** Show a storage that the server has just filled. */
+  const untilOpen = async (id: string) => {
+    for (let tries = 0; tries < 40; tries++) {
+      if (gui.current?.openContainer(id)) return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw Error("Step up to it to open it.");
+  };
   /** A rack has rows only while it is in use, so the server fills it first. */
   const openRack = (current: DbConnection, rackId: string) =>
     void perform(async () => {
       const spot = stationSpot.current;
       if (!spot) return;
       await current.reducers.openStationRack({ rackId });
-      const id = rackContainerId(spot.station.stationId, rackId);
-      for (let tries = 0; tries < 40; tries++) {
-        if (gui.current?.openContainer(id)) return;
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
-      throw Error("Step up to it to open it.");
+      await untilOpen(rackContainerId(spot.station.stationId, rackId));
     });
   const useSeat = (objectId: string, action: string, revision = 0n) =>
     void perform(() =>

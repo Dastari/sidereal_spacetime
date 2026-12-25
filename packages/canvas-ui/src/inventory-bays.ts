@@ -6,6 +6,7 @@
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import {
   GOODS_SHELF_KIND,
+  MACHINE_BOX_KIND,
   isSuitLockerKind,
   slotName,
   slotRule,
@@ -26,7 +27,11 @@ export function bayView(
   policy: ContainerSlotPolicy | null | undefined,
 ): BayView | undefined {
   if (!policy) return undefined;
-  if ([WEAPON_RACK_KIND, GOODS_SHELF_KIND].includes(policy.fixtureKind))
+  if (
+    [WEAPON_RACK_KIND, GOODS_SHELF_KIND, MACHINE_BOX_KIND].includes(
+      policy.fixtureKind,
+    )
+  )
     return "rack";
   return isSuitLockerKind(policy.fixtureKind) ? "stand" : undefined;
 }

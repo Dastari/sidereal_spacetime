@@ -383,6 +383,115 @@ test("a refit elsewhere keeps a line at work, its goods and the way to its crate
   expect(lineRow()!.id).toBe(lineId);
 });
 
+test("a small machine opens as a storage, and what moves there moves in the machine", () => {
+  strip(owner);
+  give(owner, BUILD_PRICES.smelter);
+  build([SMELTER]);
+  const { id: lineId, x, y } = lineRow()!;
+  const machine = { lineId, machineId: "p1" };
+  const box = lineId + "/box/p1";
+  give(owner, { "iron-ore": 20, "iron-ingot": 1 });
+  put(owner, x + 3.4, y + 10.5);
+  expect(() => as(owner, "openFactoryMachine", machine)).toThrow("Go to the");
+  put(owner, x + 3.4, y + 5.5);
+  as(owner, "openFactoryMachine", machine);
+  expect(
+    (worldModule.ownReachableCargoContainers as any)(
+      world.harness.viewContext(owner.session.auth),
+    ).map((c: { id: string }) => c.id),
+  ).toContain(box);
+
+  const places = () =>
+    JSON.parse(
+      db().inventoryContainerSlotPolicy.containerId.find(box)!.policyJson,
+    ).slots as { slotId: string; x: number; y: number }[];
+  const lies = () =>
+    [...db().inventoryItem.by_container.filter(box)].map(
+      ({ definitionId, quantity }) => [definitionId, quantity],
+    );
+  const pockets = () =>
+    [...db().inventoryItem.by_character.filter(owner.id)].filter(
+      ({ containerId }) => containerId,
+    );
+  const move = (
+    definitionId: string,
+    from: string | undefined,
+    to: string,
+    at: { x: number; y: number },
+  ) => {
+    const scope = (id: string) =>
+      db().inventoryContainerScope.containerId.find(id)!;
+    const item = (
+      from ? [...db().inventoryItem.by_container.filter(from)] : pockets()
+    ).find((i) => i.definitionId === definitionId)!;
+    as(owner, "transferScopedCargoItem", {
+      ...{ operationId: op(), itemId: item.id, ...at, rotated: false },
+      sourceContainerId: item.containerId,
+      destinationContainerId: to,
+      expectedItemRevision: db().inventoryItemMembership.itemId.find(item.id)!
+        .revision,
+      expectedSourceRevision: scope(item.containerId).revision,
+      expectedDestinationRevision: scope(to).revision,
+      expectedCharacterRevision: revision(owner),
+    });
+  };
+  const [first, made] = places();
+  expect([first!.slotId, made!.slotId]).toEqual(["in-1", "out-2"]);
+  move("iron-ore", undefined, box, first!);
+  expect(state().plants.p1.input).toEqual({ "iron-ore": 10 });
+  // A free place came for the next stack.
+  expect(places()).toHaveLength(3);
+  move("iron-ore", undefined, box, places()[1]!);
+  expect(state().plants.p1.input).toEqual({ "iron-ore": 20 });
+  expect(lies()).toEqual([
+    ["iron-ore", 10],
+    ["iron-ore", 10],
+  ]);
+  // Neither among the ore nor among what it made.
+  expect(() => move("iron-ingot", undefined, box, places()[2]!)).toThrow(
+    "Ore and raw rock only",
+  );
+  expect(() => move("iron-ingot", undefined, box, places()[3]!)).toThrow(
+    "only come out",
+  );
+
+  as(owner, "orderFactoryMachine", {
+    ...{ ...machine, productId: "iron-ingot", batches: 1 },
+  });
+  pass(1_000_000n);
+  pass(HOUR);
+  as(owner, "openFactoryMachine", machine);
+  expect(lies()).toEqual([
+    ["iron-ore", 10],
+    ["iron-ingot", 8],
+  ]);
+  const pocket = pockets().find((i) => i.definitionId === "iron-ingot")!;
+  const free = [0, 1, 2, 3].flatMap((px) =>
+    [0, 1, 2, 3].map((py) => ({ x: px, y: py })),
+  );
+  // Into the first cell that is free, as the window finds one.
+  expect(
+    free.some((at) => {
+      try {
+        move("iron-ingot", box, pocket.containerId, at);
+        return true;
+      } catch {
+        return false;
+      }
+    }),
+  ).toBe(true);
+  expect(carried(owner)["iron-ingot"]).toBe(9);
+  expect(state().plants.p1.output).toEqual({});
+  expect(lies()).toEqual([["iron-ore", 10]]);
+
+  // Nobody there: the things go, the goods stay in the machine.
+  put(owner, x + 3.4, y + 10.5);
+  as(owner, "lookAtFactory", {});
+  expect(db().inventoryContainer.id.find(box)).toBeFalsy();
+  expect(lies()).toEqual([]);
+  expect(state().plants.p1.input).toEqual({ "iron-ore": 10 });
+});
+
 test("a refit of the room of a line is refused and names the room", () => {
   strip(owner);
   give(owner, BUILD_PRICES.smelter);

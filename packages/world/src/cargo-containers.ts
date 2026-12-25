@@ -34,6 +34,7 @@ import {
   type CargoTransferItemState,
   type DeckCargoGridBounds,
 } from "@sidereal/sim/cargo-containers";
+import { isMachineBox } from "@sidereal/sim/machine-box";
 import {
   canOccupyDeck,
   type DeckCollisionFrame,
@@ -1204,6 +1205,8 @@ export function transferBetweenContainers(
   const receipt = checkCargoReceipt(ctx, actor.id, args.operationId, request);
   if (receipt.replay) return;
 
+  if (isMachineBox(args.sourceContainerId))
+    fail("Open the machine and take it out there");
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const sourceAccess = resolveContainerAccess(
     ctx,
