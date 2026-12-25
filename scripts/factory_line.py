@@ -10,7 +10,9 @@
 metal puts 100 iron ingots and 24 copper cathodes into the crate for what the line makes, enough
 to build two small lines (#699), until a shop sells them.
 
-Designs: keystone-iron, keystone-frames, keystone-cells and keystone-benches for the station,
+Designs for the station: keystone-iron, -frames, -cells and -benches in the factory hall, -sheets,
+-press, -glass and -crystals in the refinery, -sorting at the ore hoppers, -street-west and
+-street-east in Belt Street (each name begins with keystone-);
 bastion-iron for a ship of the kind fed.l.bastion.
 
 Server and database are always explicit, and the database name is repeated to confirm. Taking a
