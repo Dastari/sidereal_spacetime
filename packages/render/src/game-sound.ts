@@ -38,6 +38,8 @@ export type SoundFrom = {
   who?: string;
   /** Seconds left to the jump wave on its first visible frame. */
   waveRemaining?: number;
+  /** Join an already moving mechanism at its disclosed progress, without pitch jitter. */
+  motion?: { elapsed: number; duration: number };
 };
 export type SoundState = ShipTelemetry & {
   scene: "menu" | "deck" | "helm" | "eva" | "training";
@@ -69,6 +71,8 @@ const menuCues: SoundCue[] = [
 ];
 const uiCues = new Set<SoundCue>([
   ...menuCues,
+  "target-inspect",
+  "target-pick",
   "quest-accept",
   "quest-step",
   "quest-done",
@@ -119,6 +123,16 @@ const intervals: Partial<Record<SoundCue, number>> = {
   departure: 12,
   "hull-patch": 0.45,
   "quest-step": 1.2,
+  "target-pick": 0.12,
+  "target-inspect": 0.12,
+  "rock-round": 0.19,
+  "rock-laser": 0.19,
+  "rock-blast": 0.35,
+  "rock-shatter": 0.43,
+  "missile-load": 0.45,
+  "missile-take": 0.3,
+  "box-in": 0.35,
+  "box-out": 0.35,
   "hatch-refused": 0.45,
   "hold-full": 8,
   "ore-catch": 0.25,
@@ -245,6 +259,16 @@ export function createSoundscape(
     rate = 1,
     from?: SoundFrom,
   ) {
+    const motion = from?.motion;
+    if (
+      motion &&
+      !(
+        motion.elapsed >= 0 &&
+        motion.elapsed < motion.duration &&
+        Number.isFinite(motion.duration)
+      )
+    )
+      return;
     const leading = cue === "jump-pull" || cue === "jump-front";
     const impact =
       cue === "jump-enter" ||
@@ -276,7 +300,12 @@ export function createSoundscape(
       volume = ctx.createGain(),
       position = ctx.createStereoPanner();
     voice.buffer = take.buffer;
-    if (cue === "gate-charge" || cue === "gate-charge-ring") {
+    if (motion) voice.playbackRate.value = take.duration / motion.duration;
+    else if (
+      cue === "gate-charge" ||
+      cue === "gate-charge-ring" ||
+      cue === "target-pick"
+    ) {
       if (Number.isFinite(rate) && rate > 0) voice.playbackRate.value = rate;
     } else if (!ui && !critical.has(cue)) {
       voice.playbackRate.value =
@@ -315,9 +344,11 @@ export function createSoundscape(
       volume.disconnect();
       position.disconnect();
     };
-    const remaining = leading
-      ? (from?.waveRemaining ?? take.duration)
-      : take.duration;
+    const remaining = motion
+      ? take.duration * (1 - motion.elapsed / motion.duration)
+      : leading
+        ? (from?.waveRemaining ?? take.duration)
+        : take.duration;
     const duration = Math.min(take.duration, remaining);
     const offset = take.duration - duration;
     const when =

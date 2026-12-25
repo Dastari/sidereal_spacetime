@@ -77,7 +77,11 @@ function graph() {
     disconnect = vi.fn();
     stop = vi.fn();
     when = 0;
-    start(when = 0) {
+    offset = 0;
+    duration = 0;
+    start(when = 0, offset = 0, duration = 0) {
+      this.offset = offset;
+      this.duration = duration;
       this.when = when;
       starts.push(this);
     }
@@ -809,5 +813,22 @@ it("starts a small fabricator on an observed run, never on join or on each batch
   tick("working");
   expect(count("machine-start")).toBe(1);
   expect(count("batch-done")).toBe(1);
+  sound.dispose();
+});
+
+it("joins a timed pad movement at its server phase and finishes on the visual edge", () => {
+  const { sound, starts } = graph();
+  sound.play("pad-down", 0.56, 0, 0, 1, {
+    motion: { elapsed: 2, duration: 10 },
+  });
+  // Five seconds in this fake buffer, four takes, stretched to ten seconds.
+  expect(starts.at(-1)?.playbackRate.value).toBe(0.125);
+  expect(starts.at(-1)!.offset % 1.25).toBeCloseTo(0.25);
+  expect(starts.at(-1)!.duration).toBeCloseTo(1);
+  const count = starts.length;
+  sound.play("pad-up", 0.56, 0, 0, 1, {
+    motion: { elapsed: 10, duration: 10 },
+  });
+  expect(starts.length).toBe(count);
   sound.dispose();
 });
