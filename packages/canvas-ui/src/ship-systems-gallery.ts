@@ -264,10 +264,16 @@ const skills: KitPage = {
               ),
           },
           {
-            label: "On foot, in the action bar",
+            label: "On foot: three of these lie in the action bar",
             height: 70,
             draw: (r) =>
-              ["brace", "slow-dose", "jury-rig"].forEach((id, slot) =>
+              [
+                "brace",
+                "cover-me",
+                "throw-medkit",
+                "slow-dose",
+                "jury-rig",
+              ].forEach((id, slot) =>
                 drawAbilitySlot(
                   ui,
                   { x: r.x + slot * 60, y: r.y, w: 54, h: 62 },
