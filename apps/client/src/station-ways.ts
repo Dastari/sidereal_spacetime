@@ -7,7 +7,7 @@ import type {
   StationWayNotice,
 } from "@sidereal/canvas-ui/station-lift";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
-import type { StationWaysState } from "@sidereal/render";
+import type { StationBatteryRow, StationWaysState } from "@sidereal/render";
 import {
   stationDoorDrive,
   stationPowerAnswers,
@@ -48,6 +48,8 @@ export interface StationWaysInput {
   staff?: boolean;
   /** Sections that do not have all their power. */
   sections?: Iterable<Omit<StationSectionState, "level"> & { level: string }>;
+  /** What the lamps of its batteries show. */
+  batteries?: Iterable<StationBatteryRow>;
   /** The lit way of this player. */
   way?: StationGuide;
   /** Milliseconds, about the server's time. */
@@ -91,6 +93,7 @@ export function stationWaysView(
         visit: `${input.characterId}/${row.stationId}/${visit.visitId}`,
         deck: visit.deck,
         ...rows,
+        batteries: [...(input.batteries ?? [])],
       },
       near,
       door: () => undefined,

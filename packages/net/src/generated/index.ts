@@ -543,6 +543,7 @@ import VisibleShipWoundsRow from "./visible_ship_wounds_table";
 import VisibleShipsRunningDarkRow from "./visible_ships_running_dark_table";
 import VisibleShopShelvesRow from "./visible_shop_shelves_table";
 import VisibleSkillPactsRow from "./visible_skill_pacts_table";
+import VisibleStationBatteriesRow from "./visible_station_batteries_table";
 import VisibleStationBerthsRow from "./visible_station_berths_table";
 import VisibleStationCargoRow from "./visible_station_cargo_table";
 import VisibleStationDeliveriesRow from "./visible_station_deliveries_table";
@@ -2014,6 +2015,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleSkillPactsRow),
+  visibleStationBatteries: __table({
+    name: 'visible_station_batteries',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleStationBatteriesRow),
   visibleStationBerths: __table({
     name: 'visible_station_berths',
     indexes: [
