@@ -10,8 +10,9 @@ const RECEIPTS = new URL(
  * For tests: a long measurement of files that seldom change. It runs whenever one of its inputs
  * differs from the last time it passed, and never twice for the same bytes. The inputs must be
  * everything the result depends on: the models, the tables and the code that measures. After a
- * change, once for all of them:
- *   MEASURED_WRITE=1 npx vitest run <the test files>
+ * change, once, one file after the other:
+ *   MEASURED_WRITE=1 npx vitest run --no-file-parallelism <the test files>
+ * or without this machine: `node scripts/github-tests.mjs <the test files>` prints the new list.
  */
 export async function measured(
   name: string,
