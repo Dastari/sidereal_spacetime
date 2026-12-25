@@ -142,8 +142,7 @@ export function airlockReadout({
   for (const row of atmosphere) {
     if (row.shipId !== shipId || row.compartmentId !== chamber.room) continue;
     if (row.updatedMicros === 0n) continue;
-    const contradictsVacuum =
-      status.phase === "Vacuum" && row.pressureKpa > 15;
+    const contradictsVacuum = status.phase === "Vacuum" && row.pressureKpa > 15;
     const contradictsPressurised =
       status.phase === "Pressurised" && row.pressureKpa < 50;
     if (contradictsVacuum || contradictsPressurised) {
