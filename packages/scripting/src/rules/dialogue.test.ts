@@ -10,6 +10,7 @@ import {
   RULE_LIMITS,
   type Dialogue,
   type Facts,
+  firstWords,
 } from "./index";
 
 const facts = (over: Partial<Facts> = {}): Facts => ({
@@ -149,4 +150,16 @@ describe("what an author may publish", () => {
       issue("nodes.armed.choices", [{ ...bye, when: { is: "wanted" } }]),
     ).toMatch(/nobody is stuck/);
   });
+});
+
+test("the first words of a page name its links and never begin with a comma", () => {
+  expect(firstWords("{player}, how nice. Sit down.", 20)).toBe(
+    "How nice. Sit down.",
+  );
+  expect(
+    firstWords(
+      "Go to {place:keystone.atrium}. Bring {item:medkit|two kits}.",
+      60,
+    ),
+  ).toBe("Go to atrium. Bring two kits.");
 });

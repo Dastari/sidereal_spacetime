@@ -124,8 +124,10 @@ describe("a new ship from an empty plan (#1491)", () => {
           { do: "place", id: "n-d1", what: "radiator.md", at: [1, 1] },
           { do: "place", id: "n-d2", what: "radiator.md", at: [1, -3] },
         ],
-        [],
+        // Radiators alone cool nothing: a pump has to bring them the heat.
+        ["cooling"],
       ],
+      [[place("n-p", "coolant-pump.sm", 6, -2)], []],
     ] as [VesselCommand[], string[]][]) {
       const next = does(ship, commands, PLAYER_PROFILE);
       expect(newBuildProblem(ship, next, catalog)).toBeUndefined();

@@ -292,6 +292,7 @@ import type { AbilitySeat } from "@sidereal/content/progression";
 import {
   abilityOnKey,
   drawHelmAbilities,
+  hasHelmAbilities,
   drawSkillNote,
   SKILL_NOTE_H,
 } from "./ability-bar";
@@ -2748,7 +2749,13 @@ export function createGameUI(
         );
       }
       let noteAt: Rect | undefined;
-      if (state.skillNote && !talk && !menu) {
+      // At the helm it stands above the row of skills, once that is drawn.
+      const besideSkills =
+        !!helm &&
+        !!state.shipHud &&
+        !inventory?.isOpen() &&
+        hasHelmAbilities(abilities());
+      if (state.skillNote && !talk && !menu && !besideSkills) {
         // Above the action bar, and above whatever stands there already.
         let bottom = bar.y - 6;
         const left = Math.max(12, bar.x),
@@ -2962,12 +2969,14 @@ export function createGameUI(
           window && window.x < 200 && window.y < leftTop + 44
             ? window.x + window.w + 10
             : 12;
-      berthPanel = drawTargetHint(
-        ui,
-        { x, y: leftTop, w: w - x - 12 },
-        hint,
-        () => selectTarget(hint.id),
-      );
+      // Beside the window it would lie on the notice in the middle.
+      if (x === 12 || !contextPlate || contextPlate.y > leftTop + 44)
+        berthPanel = drawTargetHint(
+          ui,
+          { x, y: leftTop, w: w - x - 12 },
+          hint,
+          () => selectTarget(hint.id),
+        );
     }
     // Use the open space to the right of the instruments in landscape.
     // In portrait reserve the actual bounds of prompts and status below.
