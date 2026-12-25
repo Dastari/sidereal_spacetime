@@ -319,6 +319,7 @@ const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [
     ways: [
       [
         [98, 90.5],
+        [97, 90],
         [96.25, 69],
         [94.5, 67],
         [94.5, 62.25],
@@ -357,6 +358,7 @@ const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [
         [102.5, 77.75],
         [101.75, 78.75],
         [97.25, 88.25],
+        [97, 90],
         [98, 90.5],
       ],
     ],
