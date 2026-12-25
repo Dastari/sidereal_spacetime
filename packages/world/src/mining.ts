@@ -42,7 +42,7 @@ import {
   touchFieldRock,
   type AsteroidRockStateRow,
 } from "./asteroid-fields";
-import { canAccessShipCargo } from "./cargo-containers";
+import { canCharacterAccessShipCargo } from "./cargo-containers";
 import { isDead, isShipDestroyed } from "./combat-damage";
 import { hullBetween } from "./eva";
 import { itemDefinitions } from "./item-definitions";
@@ -551,7 +551,8 @@ export function stepMiningContactCollect(ctx: Context): number {
             ? ctx.db.character?.id.find(seat.occupantId)
             : undefined;
         if (!actor?.connected || actor.shipId !== motion.shipId) continue;
-        if (!canAccessShipCargo(ctx, motion.shipId, actor, now)) continue;
+        if (!canCharacterAccessShipCargo(ctx, motion.shipId, actor, now))
+          continue;
         const binding = shipPrefabBinding(ctx.db, motion.shipId);
         const radius =
           binding?.eva?.radiusM ?? MINING_LIMITS.defaultShipRadiusM;

@@ -256,7 +256,11 @@ import {
   salvageTips,
 } from "./salvage";
 import { miningLasers } from "@sidereal/sim/mining";
-import { activeMiningNotice, shipMiningTips } from "./mining";
+import {
+  activeMiningNotice,
+  miningBeamsForScene,
+  shipMiningTips,
+} from "./mining";
 import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
 import {
   crateTractorOffers,
@@ -1070,7 +1074,8 @@ export default function App({
   );
   const readFieldBodies = () => {
     const conn = connection.current;
-    return fieldBodiesCache.get(conn, getDomainRevisions(conn).asteroids);
+    const rev = getDomainRevisions(conn);
+    return fieldBodiesCache.get(conn, rev.asteroids + rev.world);
   };
 
   // The server decides which of the account's characters is active.
@@ -3821,7 +3826,11 @@ export default function App({
     if (!tip || !command || !current || !live.current.actor?.connected) return;
     const target = tip.object.id;
     // A window opens or the player goes elsewhere: the thing is done with.
-    if (!/^(object|button|door|lift|place)$/.test(command.kind))
+    if (
+      !/^(object|button|door|lift|place|mine-start|mine-stop|mine-find)$/.test(
+        command.kind,
+      )
+    )
       setSelectedObject(undefined);
     switch (command.kind) {
       case "stand":
@@ -5305,6 +5314,12 @@ export default function App({
               ...(evaBody ? beamForScene(c.db) : []),
               ...tractorBeamsForScene(evaShipPose, c.db, Boolean(evaBody)),
               ...shipSalvageBeams(salvagePiles),
+              ...miningBeamsForScene({
+                ownShip: evaShipPose,
+                ownLasers: shipMiningLasers,
+                beams: [...(c.db.visibleMiningBeams?.iter() ?? [])],
+                ships: [...c.db.visibleShipMotion.iter()],
+              }),
             ]
           : [],
       salvagePiles: [
@@ -5328,6 +5343,7 @@ export default function App({
               0,
               ...salvageBeams.map(({ rangeM }) => rangeM),
               ...salvageBays.map(({ rangeM }) => rangeM),
+              ...shipMiningLasers.map(({ rangeM }) => rangeM),
             )
           : 0,
       evaBodies:

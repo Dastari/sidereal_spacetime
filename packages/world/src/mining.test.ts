@@ -299,8 +299,11 @@ describe("asteroid mining loop (#1180, #1045)", () => {
         quantity: 20,
         equipmentSlot: "",
       });
+      // Scheduled world tick runs with module/non-owner ctx.sender — contact collect must check
+      // actor.owner (the pilot's identity), not ctx.sender.
+      const schedulerAuth = worldCtx.connectDevPlayer("scheduler-tick").auth;
       moveShip(firstPiece.x + 2, firstPiece.y);
-      harness.withReducerTx(alice.auth, (ctx) => {
+      harness.withReducerTx(schedulerAuth, (ctx) => {
         expect(stepMiningContactCollect(ctx)).toBe(0);
       });
       const noticesFull = worldModule.ownShipMiningNotice(
@@ -327,7 +330,7 @@ describe("asteroid mining loop (#1180, #1045)", () => {
         width: 6,
         height: 6,
       });
-      harness.withReducerTx(alice.auth, (ctx) => {
+      harness.withReducerTx(schedulerAuth, (ctx) => {
         expect(stepMiningContactCollect(ctx)).toBe(1);
       });
       expect(harness.db.salvageContainer.id.find(firstPiece.id)).toBeNull();

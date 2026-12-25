@@ -3,6 +3,7 @@
  * No modal windows: uses the existing canvas tooltip offers and HUD context notice line.
  */
 import type { DbConnection } from "@sidereal/net";
+import type { EvaTetherSceneState } from "@sidereal/render";
 import { shipToWorld, worldToShip, type ShipPose } from "@sidereal/sim/eva";
 import { MINING_LIMITS, type MiningLaserMount } from "@sidereal/sim/mining";
 import { boxAt, type TipObject } from "./object-tip";
@@ -31,6 +32,8 @@ export interface MiningBeamRow {
   readonly mountId: string;
   readonly rockId: string;
   readonly materialId: string;
+  readonly rockX?: number;
+  readonly rockY?: number;
 }
 
 function materialLabel(id: string): string {
@@ -134,6 +137,48 @@ export function shipMiningTips(input: {
       quiet: true,
       farOff: true,
       offers,
+    });
+  }
+  return out;
+}
+
+/** Active mining laser beams rendered as continuous glowing beams from mount to rock surface. */
+export function miningBeamsForScene(input: {
+  ownShip?: ShipPose & { id: string };
+  ownLasers: readonly MiningLaserMount[];
+  beams: readonly MiningBeamRow[];
+  ships: readonly (ShipPose & { shipId: string })[];
+}): EvaTetherSceneState[] {
+  const { ownShip, ownLasers, beams, ships } = input;
+  const laserByMount = new Map(ownLasers.map((l) => [l.mountId, l]));
+  const shipById = new Map(ships.map((s) => [s.shipId, s]));
+  const out: EvaTetherSceneState[] = [];
+  for (const beam of beams) {
+    if (beam.rockX === undefined || beam.rockY === undefined) continue;
+    let fromX: number;
+    let fromY: number;
+    if (ownShip && beam.shipId === ownShip.id) {
+      const mount = laserByMount.get(beam.mountId);
+      const [wx, wy] = mount
+        ? shipToWorld(ownShip, mount.at)
+        : [ownShip.x, ownShip.y];
+      fromX = wx;
+      fromY = wy;
+    } else {
+      const other = shipById.get(beam.shipId);
+      if (!other) continue;
+      fromX = other.x;
+      fromY = other.y;
+    }
+    out.push({
+      sourceCharacterId: `mining-beam:${beam.mountKey}`,
+      targetKind: "salvage",
+      targetId: beam.rockId,
+      mode: "tow",
+      maxLengthM: 400,
+      width: 18,
+      fromWorld: { x: fromX, y: fromY },
+      toWorld: { x: beam.rockX, y: beam.rockY },
     });
   }
   return out;
