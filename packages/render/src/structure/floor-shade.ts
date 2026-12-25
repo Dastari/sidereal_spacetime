@@ -18,10 +18,10 @@ export interface FloorShade {
 /** Metres from the line of a wall, and how dark it is there. A wall is about an
  * eighth thick on each side, with its fittings a little more. */
 const STOPS = [
-    [0.1, 0.5],
-    [0.19, 0.5],
-    [0.36, 0.24],
-    [0.82, 0],
+    [0.1, 0.56],
+    [0.19, 0.56],
+    [0.38, 0.29],
+    [0.92, 0],
   ] as const,
   /** Across a doorway there is less of it. */
   DOORWAY = 0.35,
