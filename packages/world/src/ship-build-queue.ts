@@ -122,6 +122,7 @@ import {
   priorOperation,
   requireShipOperator,
 } from "./ship-operator";
+import { pourInto, shipStoresOf, type ShipStores } from "./ship-power";
 import { devicesOf } from "./ship-running";
 import { enemyNearSalvage } from "./ship-salvage-drone";
 import { berthClaimOf } from "./station-berths";
@@ -1477,6 +1478,7 @@ export function startShipBuildQueue(
     materialsRevision: SHIP_MATERIALS_REVISION,
     createdMicros: now,
     revision: 1n,
+    heldJson: "",
   });
   scheduleQueueWake(
     ctx,
@@ -1644,6 +1646,7 @@ export function startShipRepairQueue(
     materialsRevision: SHIP_MATERIALS_REVISION,
     createdMicros: now,
     revision: 1n,
+    heldJson: "",
   });
   scheduleQueueWake(
     ctx,
@@ -2005,9 +2008,19 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   );
 
   moveStorage(ctx, berthed, storage);
+  const had = shipStoresOf(db, shipId);
   const built = rebuild(ctx, actor, berthed, after, revision);
   settleStorage(ctx, berthed, storage);
   settleGuns(ctx, shipId, order, catalog);
+  // The old tank comes out long before the new one is in: the drones keep the fuel until then.
+  const has = shipStoresOf(db, shipId),
+    carried: ShipStores = activeQueue.heldJson
+      ? JSON.parse(activeQueue.heldJson)
+      : { energyJ: 0, fuelL: 0 };
+  const held = pourInto(ctx, shipId, {
+    energyJ: carried.energyJ + Math.max(0, had.energyJ - has.energyJ),
+    fuelL: carried.fuelL + Math.max(0, had.fuelL - has.fuelL),
+  });
 
   // Move this step's material from reserved -> spent.
   const spent = JSON.parse(activeQueue.spentJson) as Bill;
@@ -2089,6 +2102,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     reservedJson: JSON.stringify(reserved),
     spentJson: JSON.stringify(spent),
     craftedJson: JSON.stringify([...craftedDefs].sort()),
+    heldJson: JSON.stringify(held),
     status: "active",
     statusReason: "",
     revision: activeQueue.revision + 1n,

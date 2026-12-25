@@ -665,15 +665,17 @@ export function orderView(
           ),
     })),
     ...(left
-      ? [
-          {
-            id: "material-left",
+      ? // One line for each material: a long list in one line was cut off.
+        Object.entries(left)
+          .filter(([, quantity]) => quantity > 0)
+          .sort(([, a], [, b]) => b - a)
+          .map(([id, quantity], i) => ({
+            id: `material-left-${id}`,
             group: "Comes out",
-            label: "Material left over",
-            before: "WALLS AND FLOORS",
-            after: returnedMaterialText(left),
-          },
-        ]
+            label: i ? "" : "Material left over",
+            before: i ? "" : "WALLS AND FLOORS",
+            after: returnedMaterialText({ [id]: quantity }),
+          }))
       : []),
     ...Object.entries(rounds).map(([id, quantity]) => ({
       ...{ id, group: "Comes out", label: roundsText(id, quantity) },

@@ -42,6 +42,7 @@ import { ownShipBuildQueue, shipBuildMode } from "./ship-build-queue";
 import { keptWithShip, noteShipIssue } from "./ship-kept-material";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
+import { devicesOf, tanksOf } from "./ship-running";
 import { placeOnStation } from "./station-plan-host";
 import { keepFreight, loadFreight } from "./station-freight";
 import { insertPart } from "./ship-parts-kept";
@@ -1136,17 +1137,27 @@ it("drone build queue builds a stamped room with auto-door, pressurized air, and
   expect(atmos.every((a: any) => a.pressureKpa > 90 && !a.vented)).toBe(true);
 }, 120_000);
 
-it("a machine that comes out and goes in again is not paid out as well", () => {
+it("a machine that comes out and goes in again is not paid out as well, and its fuel and charge come back", () => {
   const binding = shipPrefabBinding(db(), S)!,
-    unit = binding.doc.mounts.find((m) => m.component === "battery.sm")!;
-  const again = [
-    { do: "remove" as const, id: unit.id },
+    unit = binding.doc.mounts.find((m) => m.component === "battery.sm")!,
+    tank = binding.doc.mounts.find((m) =>
+      m.component.startsWith("fuel-tank."),
+    )!;
+  const again = [unit, tank].flatMap((m) => [
+    { do: "remove" as const, id: m.id },
     {
-      ...{ do: "place" as const, id: "same-again", what: "battery.sm" },
-      ...{ at: [unit.at[0], unit.at[1]] as [number, number] },
+      ...{ do: "place" as const, id: `${m.id}-again`, what: m.component },
+      ...{ at: [m.at[0], m.at[1]] as [number, number] },
       turn: "fore" as const,
     },
-  ];
+  ]);
+  const fuelL = () =>
+    tanksOf(db(), S).reduce((sum, t) => sum + t.remainingL, 0);
+  const chargeJ = () =>
+    devicesOf(db(), S).reduce((sum, d) => sum + d.energyJ, 0);
+  const full = { fuelL: fuelL(), chargeJ: chargeJ() };
+  expect(full.fuelL).toBeGreaterThan(300);
+  expect(full.chargeJ).toBeGreaterThan(0);
   // Something else too, or the ship would not change at all.
   const loose = binding.doc.fixtures!.find(
     ({ id }) =>
@@ -1183,6 +1194,8 @@ it("a machine that comes out and goes in again is not paid out as well", () => {
   expect(batteries).toHaveLength(1);
   expect(batteries[0]!.id).not.toBe(unit.id);
   expect(paidOut()).toBe(had);
+  expect(fuelL()).toBeCloseTo(full.fuelL, 3);
+  expect(chargeJ()).toBeGreaterThan(full.chargeJ * 0.9);
 }, 120_000);
 
 it("waits for missing material, pauses on undock/combat without losing progress, and applies #981 scrap rule to damaged pieces", () => {
