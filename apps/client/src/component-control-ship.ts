@@ -8,6 +8,7 @@ import type {
 import { SHIP_POWER_STOP } from "@sidereal/canvas-ui/machines";
 import { volumeGeometry } from "@sidereal/content/ship-prefab";
 import type { DbConnection } from "@sidereal/net";
+import { constructionInstances } from "@sidereal/net/visited-ship";
 import {
   kilowatts,
   readControl,
@@ -174,6 +175,16 @@ export function shipLaying(db: Db) {
   };
 }
 
+/** Somebody works on the ship of another person, who let them aboard and use the cargo. */
+export function isCrewHere(db: Db) {
+  const actor = [...db.ownCharacters.iter()].find((c) => c.connected);
+  return (
+    !!actor &&
+    ![...db.ownShips.iter()].some((s) => s.id === actor.shipId) &&
+    [...db.ownShipSwitches.iter()].some((s) => s.shipId === actor.shipId)
+  );
+}
+
 export function shipControl(
   db: Db,
   draft?: LinePlan,
@@ -181,15 +192,15 @@ export function shipControl(
   lines = createShipLines(),
 ): ControlReadings {
   const actor = [...db.ownCharacters.iter()].find((c) => c.connected),
-    instance = [...db.ownConstructionInstances.iter()].find(
-      (i) => i.id === actor?.shipId,
-    ),
+    instance = constructionInstances(db).find((i) => i.id === actor?.shipId),
     owned = [...db.ownShips.iter()].some((s) => s.id === actor?.shipId),
-    source = owned && instance && sourceOf(instance);
+    // The server gives the switches to the owner and to the crew, to nobody else.
+    crew = isCrewHere(db),
+    source = (owned || crew) && instance && sourceOf(instance);
   if (!instance || !source)
     return empty(
-      "No ship of yours here",
-      "Only the owner of a ship reads and switches its machines.",
+      "Not a ship you work on",
+      "The owner and the crew read and switch its machines. The owner makes somebody aboard crew with Cargo access.",
     );
   const { doc, catalogRevision } = source,
     shipId = instance.id;

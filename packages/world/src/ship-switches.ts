@@ -29,6 +29,7 @@ import { prefabBindingOf } from "./combat-damage";
 import { constructionCollision } from "./construction-doors";
 import { canConsumeConstructionPilot } from "./construction-pilot-authority";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
+import { isShipCrew } from "./ship-crew-access";
 import { bodyPose, reachNow } from "./seat-reach";
 import { REACTOR_HAND_START_MS } from "@sidereal/sim/ship-power";
 import { reactorCanRun } from "./ship-power";
@@ -138,7 +139,8 @@ function installedSwitches(ctx: Reader, now?: bigint): Switch[] {
   if (
     !instance ||
     visit.deckId !== instance.spawnDeckId ||
-    !ownedGameShipAccess(ctx, shipId, visit.deckId, now).useObjects
+    (!ownedGameShipAccess(ctx, shipId, visit.deckId, now).useObjects &&
+      !isShipCrew(ctx, actor, shipId, now))
   )
     return [];
   const binding = prefabBindingOf(instance);
@@ -180,7 +182,7 @@ function installedSwitches(ctx: Reader, now?: bigint): Switch[] {
     const dx = position[0] - x,
       dy = position[1] - y,
       distance = Math.hypot(dx, dy);
-    // Installed controls remain visible to the authorised owner. Only test
+    // Installed controls remain visible to the owner and the crew. Only test
     // collision and sight lines for casings close enough to operate.
     let inReach = false;
     if (distance <= farthest) {

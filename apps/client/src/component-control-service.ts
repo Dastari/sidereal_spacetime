@@ -17,7 +17,12 @@ import {
 } from "@sidereal/sim/service-laying";
 import { channelToServiceNetworkKind } from "@sidereal/sim/ship-service-routes";
 import { createShipLines } from "./component-control-aboard";
-import { shipControl, shipLaying, shipSwitch } from "./component-control-ship";
+import {
+  isCrewHere,
+  shipControl,
+  shipLaying,
+  shipSwitch,
+} from "./component-control-ship";
 import { stationControl, type StationSpot } from "./component-control-station";
 import { gameAudio } from "./game-audio";
 import { lineSound } from "./fitting-audio";
@@ -95,7 +100,8 @@ export function openComponentControlService(
     const reading = options.onStation
       ? stationControl(db, options.station(), clock())
       : shipControl(db, draft, lines);
-    if (options.onStation || reading.empty)
+    // The lines of a ship are its owner's to lay.
+    if (options.onStation || reading.empty || isCrewHere(db))
       return (state = { ...reading, ready, error, pending });
     // Only what the plan does: machines that lose a line they had.
     const lost = draft
