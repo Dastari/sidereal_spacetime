@@ -536,6 +536,10 @@ export function damageComponent(
     catalogDamageStates(binding.catalog),
   );
   if (applied > 0) {
+    // Nobody can come back to a computer's warship: it is lost once, not with every hit on its wreck.
+    const wreckAlready =
+      !!ctx.db.defensePlatform?.shipId.find(shipId) &&
+      isShipDestroyed(ctx, shipId, binding);
     ctx.db.shipTow?.shipId.delete(shipId);
     if (
       definition.kind === "reactor" ||
@@ -600,7 +604,7 @@ export function damageComponent(
     const parts = lost && shipPrefabBinding(ctx.db, shipId);
     if (parts) shedPart(ctx, shipId, parts, objectId, mount.component);
     // A repaired and destroyed ship meets the repeat limits of the experience.
-    settleShipLoss(ctx, shipId, cause);
+    if (!wreckAlready) settleShipLoss(ctx, shipId, cause);
   }
   return {
     damage: applied,
