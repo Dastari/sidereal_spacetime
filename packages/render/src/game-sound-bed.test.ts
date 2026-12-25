@@ -248,7 +248,7 @@ it("keeps the bows of the field away until the player is outside, and silences t
   beds.update({ ...helm, scene: "eva", musicZone: "field" });
   await advance(3);
   expect(read.mock.calls).toEqual([["23-field-long-v01"]]);
-  expect(gain.setTargetAtTime.mock.calls.map(([v]) => v)).toEqual([0, 1]);
+  expect(gain.setTargetAtTime.mock.calls.map(([v]) => v)).toEqual([0, 0.8]);
   expect(first.load.mock.calls[0]![0].recording).toMatchObject([
     { name: "far", ceiling: 0 },
     { name: "near", floor: 1, ceiling: 0 },
