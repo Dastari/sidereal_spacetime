@@ -151,6 +151,7 @@ import {
 import { quickIdentities } from "./identity-compare";
 import { tablesWithoutQueryBuilder } from "./view-query-builder";
 import { nearbyFieldRocksForMover, stepFieldRespawns } from "./asteroid-fields";
+import { cruiseObstacles } from "./cruise-obstacles";
 import {
   nearbyFieldRockVeinProjection,
   ownShipMiningNoticeProjection,
@@ -2512,6 +2513,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
             : isShipInTheLight(ctx.db, shipId),
         fixedBodies: (systemId, movers) =>
           stationHull.stationBodies(ctx.db, systemId, movers),
+        cruiseObstacles: (systemId, ship, hullM) =>
+          cruiseObstacles(ctx.db, systemId, ship, hullM),
         fixedObstaclesForMover: (systemId, mover) =>
           nearbyFieldRocksForMover(ctx.db, systemId, mover),
         hullForShip: (shipId) =>
