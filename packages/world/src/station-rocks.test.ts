@@ -1,11 +1,24 @@
+import { readFileSync } from "node:fs";
 import { Identity } from "spacetimedb";
 import { expect, test, vi } from "vitest";
 vi.mock("./character-sight", () => ({ syncSight: () => {} }));
+import { GATE_LOOKS } from "@sidereal/content/jump-gates";
+import { KEYSTONE_FIELD } from "@sidereal/content/mapped-fields";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import {
+  newSystemMap,
+  type SystemMapDocument,
+} from "@sidereal/content/system-map";
+import {
+  fieldRocksInCell,
+  fieldWorldBounds,
+} from "@sidereal/sim/asteroid-fields";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { LEGACY_SYSTEM_SEED } from "@sidereal/content/shared-system";
 import { compilePrefabFlight } from "@sidereal/sim/prefab-handling";
 import { PREFAB_FLIGHT_PROFILE } from "@sidereal/sim/prefab-flight";
+import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { stationDistanceM } from "@sidereal/sim/station-structure";
 import { joinSharedSystem } from "./shared-world";
 import {
@@ -14,7 +27,17 @@ import {
 } from "./shared-world-physics";
 import { fixture, owner } from "./shared-world-test-fixture";
 import { stationBodies } from "./station-hull";
-import { rockInStation } from "./station-rocks";
+import {
+  nearbyFieldPhysicsBodies,
+  nearbyProceduralFieldRocks,
+  resolveProceduralFieldRock,
+} from "./asteroid-fields";
+import {
+  keepClear,
+  type KeepClearDb,
+  ROCK_CLEAR_M,
+  rockInStation,
+} from "./station-rocks";
 
 const flight = compilePrefabFlight(
   prefabById("fed.s.sentinel")!,
@@ -141,3 +164,136 @@ test("leaves field rocks out of a station, for who may know of it", () => {
   expect(seen({ ...rock, x: far - 4 })).toBe(false);
   expect(rockInStation(db, stranger, system)(rock)).toBe(false);
 });
+
+test("a field drawn over a station and a gate leaves both and every way to them free, for everybody", () => {
+  const gate = { gateId: "g", systemId: system, x: 3_000, y: -2_000 },
+    host = {
+      ...{ stationId: "keystone", planId: "keystone", planRevision: 1 },
+      ...{ systemId: system, x: 0, y: 0, heading: 0.7, stage: "testers" },
+    },
+    doc = {
+      ...newSystemMap(system),
+      fields: [
+        {
+          ...{ ...KEYSTONE_FIELD, x: 0, y: 0, height: 0, depth: 2 },
+          ...{ innerRadius: 0, outerRadius: 4_000, arcSweepRad: 7 },
+        },
+      ],
+    },
+    row = { id: system, revision: 1n, documentJson: JSON.stringify(doc) },
+    db: any = {
+      systemMapDefinition: { id: { find: () => row } },
+      stationPlanHost: { by_system: { filter: () => [host] } },
+      transitGateStructure: { by_system: { filter: () => [gate] } },
+    },
+    rocks = () => {
+      const all = new Map<string, { x: number; y: number; radius: number }>();
+      for (let x = -4_000; x <= 4_000; x += 400)
+        for (let y = -4_000; y <= 4_000; y += 400)
+          for (const rock of nearbyProceduralFieldRocks(
+            db,
+            system,
+            { x, y },
+            () => false,
+          ))
+            all.set(rock.id, rock);
+      return all;
+    },
+    toGate = (r: { x: number; y: number }) =>
+      Math.hypot(r.x - gate.x, r.y - gate.y),
+    free = rocks();
+  expect(free.size).toBeGreaterThan(300);
+  for (const rock of free.values()) {
+    expect(stationDistanceM(host, rock) - rock.radius).toBeGreaterThan(499);
+    expect(toGate(rock) - rock.radius).toBeGreaterThan(499);
+  }
+  // Without them the field goes on there, and a rock of it is gone for the ship as well as for the eye.
+  host.stage = "off";
+  gate.x = 90_000;
+  const more = [...rocks()].filter(([id]) => !free.has(id));
+  expect(more.length).toBeGreaterThan(20);
+  const [id, rock] = more.find(([, r]) => stationDistanceM(host, r) < 300)!,
+    solid = () =>
+      nearbyFieldPhysicsBodies(
+        db,
+        system,
+        [{ id: "ship", kind: "ship", x: rock.x, y: rock.y }],
+        50,
+      ).some((body) => body.id === id);
+  expect([solid(), !!resolveProceduralFieldRock(db, system, id)]).toEqual([
+    true,
+    true,
+  ]);
+  host.stage = "public";
+  expect([solid(), !!resolveProceduralFieldRock(db, system, id)]).toEqual([
+    false,
+    false,
+  ]);
+});
+
+test("the free space round a station holds its ways and is farther than a mining laser reaches", () => {
+  const host = {
+      ...{ stationId: "keystone", planId: "keystone", planRevision: 1 },
+      ...{ x: 0, y: 0, heading: 0 },
+    },
+    plan = KEYSTONE_PLAN;
+  for (const [x, y] of [
+    ...plan.lanes.flatMap(({ points }) => points),
+    ...(plan.outside ?? []).map(({ at }) => at),
+  ])
+    // Room for the largest ship beside the end of its way.
+    expect(stationDistanceM(host, { x, y })).toBeLessThan(ROCK_CLEAR_M - 150);
+  const lasers = ["sm", "md", "lg", "xl"].flatMap((size) => {
+    const tool = prefabComponentDefinition(`mining-laser.${size}`)?.tool;
+    return tool?.kind === "mining" ? [tool.rangeM] : [];
+  });
+  expect(lasers.length).toBeGreaterThan(2);
+  expect(Math.max(...lasers)).toBeLessThan(ROCK_CLEAR_M);
+  for (const look of Object.values(GATE_LOOKS))
+    expect(Math.max(look.reachM, look.outM)).toBeLessThan(ROCK_CLEAR_M - 150);
+});
+
+test.each([
+  ["home", 0],
+  // The gate stands in the ice field.
+  ["acubens", 16],
+])(
+  "the kept map %s loses %i rocks to the free space round its station and gate",
+  (name, left) => {
+    const doc = JSON.parse(
+        readFileSync(
+          new URL(`../../content/src/systems/${name}.json`, import.meta.url),
+          "utf8",
+        ),
+      ) as SystemMapDocument,
+      bodies = new Map(doc.bodies.map((b) => [b.id, b])),
+      gates = doc.gates!.map(({ id, x, y }) => ({ gateId: id, x, y })),
+      keystone = {
+        ...{ stationId: "keystone", planId: "keystone", planRevision: 1 },
+        ...{ x: 599_880, y: 554_185, heading: 0, stage: "public" },
+      },
+      { blocks } = keepClear(
+        {
+          stationPlanHost: {
+            by_system: { filter: () => (name === "home" ? [keystone] : []) },
+          },
+          transitGateStructure: { by_system: { filter: () => gates } },
+        } as unknown as KeepClearDb,
+        doc.id,
+      );
+    let rocks = 0,
+      gone = 0;
+    for (const field of doc.fields.filter(({ procedural }) => procedural)) {
+      const { minX, maxX, minY, maxY } = fieldWorldBounds(field, bodies);
+      for (let x = Math.floor(minX / 400); x <= maxX / 400; x++)
+        for (let y = Math.floor(minY / 400); y <= maxY / 400; y++)
+          for (const rock of fieldRocksInCell(field, bodies, x, y)) {
+            rocks++;
+            if (blocks(rock)) gone++;
+          }
+    }
+    expect(gates.length).toBeGreaterThan(0);
+    expect(gone).toBe(left);
+    expect(rocks).toBeGreaterThan(200);
+  },
+);

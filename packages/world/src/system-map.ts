@@ -1,6 +1,6 @@
 import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
 import { SERVICE_DEPOTS } from "@sidereal/content/star-systems";
-import { rockInStation } from "./station-rocks";
+import { keepClear, rockInStation } from "./station-rocks";
 import { stationDistanceM } from "@sidereal/sim/station-structure";
 import { stationStructureFor } from "./station-plans";
 import { bodiesChanged, placedCellOf, vicinityOf } from "./ship-place";
@@ -395,9 +395,11 @@ export function putSystemMap(
         : generateMapFields(doc);
   if (population?.some(overShip))
     throw new SenderError("Asteroid field overlaps a live ship safety area");
+  const clear = keepClear(db, doc.id);
   if (
-    ships.some((s) => proceduralFieldsOverlapPoint(doc, s, 100)) ||
-    evas.some((e) => proceduralFieldsOverlapPoint(doc, e, 100))
+    [...ships, ...evas].some((s) =>
+      proceduralFieldsOverlapPoint(doc, s, 100, clear),
+    )
   )
     throw new SenderError("Asteroid field overlaps a live ship safety area");
   if (trial) return old?.revision ?? 0n;
