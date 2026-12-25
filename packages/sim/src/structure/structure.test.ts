@@ -689,6 +689,12 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "cw.m.cutter": "2364f7e521345a84",
     "fed.s.sentinel": "3589e51de194ee40",
     "fed.s.wren": "0d75266155cf9f3b",
+    "fed.xs.fighter-plan": "bb562e395ef81a04",
+    "rj.xs.fighter-plan": "6c51b7b3132d817e",
+    "au.xs.fighter-plan": "d596c0fcd7d98296",
+    "cw.xs.fighter-plan": "b23afca630151a37",
+    "ind.xs.fighter-plan": "29453be5c836a3f3",
+    "cry.xs.fighter-plan": "04d65c3492826a4b",
   };
   const seen = new Set<string>();
   const all = [

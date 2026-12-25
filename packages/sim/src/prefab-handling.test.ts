@@ -42,8 +42,11 @@ const small = PREFAB_SHIPS.filter((p) => p.sizeClass === "S");
 const large = PREFAB_SHIPS.filter((p) => p.sizeClass !== "S");
 
 describe("prefab handling envelope (catalog revision 4, proposed)", () => {
-  for (const p of [...small, ...SHIP_PLANS.filter((p) => p.sizeClass === "S")])
-    it(`${p.id} (S) accelerates, turns and stops snappily with budgets closing`, () => {
+  for (const p of [
+    ...small,
+    ...SHIP_PLANS.filter((p) => /^X?S$/.test(p.sizeClass)),
+  ])
+    it(`${p.id} (${p.sizeClass}) accelerates, turns and stops snappily with budgets closing`, () => {
       const h = handling.get(p.id)!;
       expect(h.zeroToCruiseS).toBeLessThanOrEqual(5);
       expect(h.stopS).toBeLessThanOrEqual(9);

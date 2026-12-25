@@ -6,6 +6,7 @@ import {
   PREFAB_SHIPS,
   SHUTTLE_PLAN,
   SHIP_PLANS,
+  SNUB_FIGHTERS,
   STARTER_CANDIDATES,
   WREN_PLAN,
   prefabById,
@@ -27,18 +28,73 @@ import {
 } from "./prefab-construction";
 import { prefabConstructionSpawnPreference } from "./prefab-deck-objects";
 import { inDoorway, reachablePanel, shipLogicModel } from "./ship-logic-model";
+import { compilePrefabShipSystems } from "./prefab-ship-systems";
+import { powerDevices, stepPower, type PowerDeviceState } from "./ship-power";
 import { shipBuildProblems } from "./ship-build-check";
 import { prefabHandling } from "./prefab-handling";
 import { blockedDoors, piecesOutOfReach } from "./ship-plan-walk";
+import {
+  SNUB_DRIVES,
+  SNUB_NOSES,
+  SNUB_WINGS,
+  VIREO_PLAN,
+  snubFighter,
+  type SnubFighter,
+} from "@sidereal/content/prefabs/snub-fighters";
 import { every } from "@sidereal/content/test-every";
+import {
+  SHIP_COMPONENT_CATALOG_ID,
+  SHIP_COMPONENT_CATALOG_REVISION,
+} from "@sidereal/content/ship-components-source";
 
-const catalog = defaultPrefabComponentCatalog();
+const catalog = defaultPrefabComponentCatalog(),
+  COMPONENTS = `${SHIP_COMPONENT_CATALOG_ID}@${SHIP_COMPONENT_CATALOG_REVISION}`;
 
 /** All plans of the new kind: those in the game and those still to look at. */
 const PLANS = [WREN_PLAN, ...SHIP_PLANS],
-  SHUTTLES = [SHUTTLE_PLAN, ...FACTION_SHUTTLES];
+  SHUTTLES = [SHUTTLE_PLAN, ...FACTION_SHUTTLES],
+  BEDLESS = [...SHUTTLES, ...SNUB_FIGHTERS];
 
 describe("every ship plan", () => {
+  it("cools itself under way, and its cold reactor starts", () =>
+    every(
+      PLANS.map((ship) => [ship.id, ship] as const),
+      (_, ship) => {
+        const { input, report } = compilePrefabShipSystems(ship, COMPONENTS);
+        const faults = report.issues.filter(
+          (i) => i.severity === "error" && /heat|power|coolant/.test(i.code),
+        );
+        expect(faults).toEqual([]);
+        const devices = powerDevices(input, "cruise");
+        // As a new ship is handed over: full batteries, everything else off.
+        let states: PowerDeviceState[] = devices.map((d) => ({
+          id: d.id,
+          uuid: d.id,
+          energyJ: d.capacityJ,
+          running: false,
+        }));
+        let step;
+        for (let i = 0; i < 20; i++) {
+          step = stepPower(devices, report.networks, states);
+          states = step.devices;
+        }
+        expect(step!.networks.some((n) => n.brownout)).toBe(false);
+        expect(step!.supply["mount:reactor"] ?? 1).toBe(1);
+      },
+    ));
+
+  it("shuts its lock while somebody stands at the button inside", () =>
+    every(
+      PLANS.map((ship) => [ship.id, ship] as const),
+      (_, ship) => {
+        const { doors, panels } = shipLogicModel(ship, catalog)!;
+        const inner = doors.filter((d) => !d.exterior);
+        for (const { deviceId, front } of panels)
+          if (/-inside$/.test(deviceId))
+            expect(inner.some((d) => inDoorway(d, front))).toBe(false);
+      },
+    ));
+
   it("passes the ship rules and survives storage", () =>
     every(
       PLANS.map((ship) => [ship.id, ship] as const),
@@ -58,10 +114,10 @@ describe("every ship plan", () => {
       },
     ));
 
-  // A shuttle has no bed: one wakes at the pilot's place.
+  // Shuttles and fighters have no bed: one wakes at the pilot's place.
   it("wakes people beside a bunk, on free floor", () =>
     every(
-      PLANS.filter((ship) => !SHUTTLES.includes(ship)).map(
+      PLANS.filter((ship) => !BEDLESS.includes(ship)).map(
         (ship) => [ship.id, ship] as const,
       ),
       (_, ship) => {
@@ -152,8 +208,8 @@ describe("the place where people wake", () => {
 });
 
 it("nobody who presses a lock button stands in a door", () => {
-  // Two locks have no other free wall. There one steps clear.
-  const left = [SHUTTLE_PLAN, JACKAL_PLAN];
+  // These locks have no other free wall. There one steps clear, or sits down.
+  const left = [SHUTTLE_PLAN, JACKAL_PLAN, ...SNUB_FIGHTERS];
   every(
     PLANS.filter((ship) => !left.includes(ship)).map(
       (ship) => [ship.id, ship] as const,
@@ -219,4 +275,38 @@ it("the Bastion speeds up, stops and turns like the ship it replaces", () => {
   expect(plan.zeroToCruiseS).toBeLessThanOrEqual(now.zeroToCruiseS);
   expect(plan.stopS).toBeLessThanOrEqual(now.stopS);
   expect(plan.turn90S).toBeLessThanOrEqual(now.turn90S * 1.05);
+});
+
+it("a snub fighter flies with any nose, wings and drive", () => {
+  const kinds = <T extends object>(of: T) => Object.keys(of) as (keyof T)[],
+    all = kinds(SNUB_NOSES).flatMap((nose) =>
+      kinds(SNUB_WINGS).flatMap((wings) =>
+        kinds(SNUB_DRIVES).map(
+          (drive): Pick<SnubFighter, "nose" | "wings" | "drive"> => ({
+            nose,
+            wings,
+            drive,
+          }),
+        ),
+      ),
+    );
+  expect(all).toHaveLength(36);
+  every(
+    all.map((set) => [Object.values(set).join(" "), set] as const),
+    (_, set) =>
+      expect(
+        validateShipPrefab(
+          snubFighter({
+            id: VIREO_PLAN.id,
+            name: VIREO_PLAN.name,
+            description: VIREO_PLAN.description,
+            faction: VIREO_PLAN.faction,
+            theme: VIREO_PLAN.theme,
+            markings: VIREO_PLAN.markings,
+            ...set,
+          }),
+          catalog,
+        ),
+      ).toEqual([]),
+  );
 });
