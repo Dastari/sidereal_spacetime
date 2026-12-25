@@ -3,6 +3,7 @@ import * as worldModule from "./index";
 import { outlineArea } from "@sidereal/content/construction-grammar";
 import { prefabById, WREN_PLAN } from "@sidereal/content/prefabs";
 import { deriveInterior } from "@sidereal/content/ship-prefab";
+import { REPAIR_RECIPES } from "@sidereal/content/industry-core";
 import { SHIP_MATERIALS_REVISION } from "@sidereal/content/ship-materials";
 import { shipPart } from "@sidereal/content/ship-part-items";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
@@ -26,6 +27,7 @@ import { wingToStation } from "@sidereal/sim/station-structure";
 import { ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import {
+  editVessel,
   engineSockets,
   hullAddCandidates,
   hullTileOrientations,
@@ -49,6 +51,7 @@ import { shipFeatureQualified } from "./ship-feature-qualification";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { devicesOf, tanksOf } from "./ship-running";
+import { keepFreight } from "./station-freight";
 import { placeOnStation } from "./station-plan-host";
 import { changeMoney } from "./wallet";
 
@@ -493,6 +496,47 @@ it("never makes fuel, charge or ammunition", () => {
     publishedExteriorAssetId: "prefab:fed.s.wren-plan;#3:0:fore=-",
     appearanceRevision: BigInt(WREN_PLAN.revision),
   });
+}, 120_000);
+
+it("a drone bay that comes out gives back all that was in it", () => {
+  // On the first free place of the roof.
+  const { doc, catalog } = shipPrefabBinding(db(), S)!;
+  const place = Array.from({ length: 1200 }, (_, i): VesselCommand => ({
+    ...{ do: "place", id: "bay", what: "drone-bay.md", turn: "fore" },
+    at: [(i % 40) / 2, Math.floor(i / 40) / 2],
+  })).find(
+    (command) =>
+      editVessel(doc, [command], { catalog, profile: PLAYER_PROFILE }).ok,
+  )!;
+  operator((ctx) =>
+    keepFreight(
+      ...([ctx, ctx.db.character.id.find(me), STATION] as const),
+      ...(["part.drone-bay.md", "common", 1] as const),
+    ),
+  );
+  change([place]);
+  const device = devicesOf(db(), S).find((d) =>
+    d.definition.includes("/drone-bay."),
+  )!;
+  const parts = REPAIR_RECIPES["repair-drone"].inputs;
+  operator((ctx) => {
+    ctx.db.shipRepairBay.deviceId.delete(device.id);
+    ctx.db.shipRepairBay.insert({
+      ...{ deviceId: device.id, shipId: S, mountId: device.mountId },
+      ...{ enabled: false, revision: 1n },
+      stateJson: JSON.stringify({
+        stock: { "patch-kit": 11 },
+        bench: { facility: "fabricator_sm" },
+        bay: { drones: [{ slot: 0, phase: "docked", carryingPatch: false }] },
+      }),
+    });
+  });
+  const had = waiting("patch-kit"),
+    frames = waiting("drone-frame");
+  change([{ do: "remove", id: device.mountId.slice("mount:".length) }]);
+  expect(waiting("patch-kit") - had).toBe(11);
+  expect(waiting("drone-frame") - frames).toBe(parts["drone-frame"]);
+  expect([...db().shipRepairBay.by_ship.filter(S)]).toEqual([]);
 }, 120_000);
 
 it("reports and applies a newer design revision to a player-changed ship, or refuses on conflict (#1065)", () => {

@@ -33,6 +33,7 @@ import {
   type WorldTestContext,
 } from "./module-test-harness";
 import { changePack, packTakes } from "./pack-goods";
+import { linesAboard } from "./factory-refit";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
 import {
   legacyInventorySnapshot,
@@ -530,6 +531,11 @@ test("a refit of the room of a line is refused and names the room", () => {
     "A production line stands in STARBOARD CARGO. Leave this room as it is",
   );
   expect(db().constructionInstance.id.find(shipId)!.revision).toBe(revision);
+  // What the ship builder draws there (#1673).
+  const [line] = linesAboard(db(), shipId);
+  expect(JSON.parse(line!.layoutJson).machines).toMatchObject([
+    { facility: "smelter", x: 1.5, y: 5.5 },
+  ]);
 });
 
 test("taking away gives everything back once and loses nothing", () => {

@@ -123,6 +123,7 @@ import {
   designAfter,
   matchStorage,
   moveStorage,
+  madeAboard,
   nextRevision,
   readOrder,
   rebuild,
@@ -2493,7 +2494,15 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   addBill(reserved, kept);
 
   // Return any removed parts, material, and magazine rounds from this step.
-  giveBack(ctx, actor, shipId, returnStationId, back, craftedDefs, reserved);
+  giveBack(
+    ctx,
+    actor,
+    shipId,
+    returnStationId,
+    back,
+    new Set([...craftedDefs, ...madeAboard(rounds)]),
+    reserved,
+  );
 
   db.shipBuild.insert({
     id: shipBuildId(shipId, revision),

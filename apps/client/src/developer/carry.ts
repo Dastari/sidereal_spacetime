@@ -1,5 +1,5 @@
 /** Where something goes that follows the pointer (#876): the grid, the turning and the outline. */
-import { WATCH_SHIPS, prefabById } from "@sidereal/content/prefabs";
+import { prefabById } from "@sidereal/content/prefabs";
 import type {
   DeveloperChange,
   FloorPlace,
@@ -37,7 +37,7 @@ function around(shapes: readonly (readonly Point[])[], middle?: Point) {
 }
 /** Ships turn around their own origin. */
 export function shipOutline(design: string): Outline {
-  const doc = prefabById(design) ?? WATCH_SHIPS.find(({ id }) => id === design);
+  const doc = prefabById(design);
   return doc
     ? around(
         prefabHull(doc).map(({ outline }) => outline.outer as Point[]),

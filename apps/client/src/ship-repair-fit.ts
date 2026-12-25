@@ -577,22 +577,11 @@ export function enrichMountDirectoryEntries(
         item.definitionId,
         catalog,
       );
-      const refusal = compat.ok
-        ? undefined
-        : compat.reason
-            ?.replace(
-              `'${frameKind}'`,
-              describeFrameKind(frameKind).toLowerCase(),
-            )
-            .replace(/\b(sm|md|lg|xl|xxl)\b/gi, (m) => {
-              const word = SIZE_WORDS[m.toLowerCase()];
-              return word ?? m;
-            });
       return {
         itemId: item.id,
         name,
         compatible: compat.ok,
-        refusal,
+        refusal: compat.reason ?? undefined,
       };
     });
     const socketedComp = slot?.componentDefinitionId

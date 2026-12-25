@@ -35,7 +35,7 @@ import {
   partDamageDirectoryEntries,
   severedRouteDirectoryEntries,
 } from "./ship-repair-fit";
-import { restingParts } from "./ship-stores";
+import { powerText, reactorsKw, restingParts } from "./ship-stores";
 import { quantumTankState, runFillQuantumTank } from "./quantum-tank";
 import { buyStationRepair, stationRepairOffer } from "./station-repair";
 import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
@@ -222,10 +222,10 @@ export function openShipSystemsService(
             ? "Core on"
             : "Core off") +
         " · " +
-        (grid.generationW / 1000).toFixed(1) +
-        " kW gen / " +
-        (grid.demandW / 1000).toFixed(1) +
-        " kW demand"
+        powerText(
+          grid,
+          reactorsKw(grid.shipId, connection.db.ownShipPowerDevices.iter()),
+        )
       : "Grid reading unavailable";
     if (state.power !== power) {
       state.power = power;

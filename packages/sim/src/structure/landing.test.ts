@@ -19,6 +19,7 @@ import {
   type PiecePose,
   type StrutSize,
 } from "./landing";
+import { editVessel, NEW_SHIP_PROFILE } from "../vessel-edit";
 import { strutPlaces } from "./landing-places";
 import { corner, layerBounds, layerErrors, TEXELS, toPlan } from "./layers";
 import { holds } from "./outline";
@@ -169,6 +170,38 @@ describe("struts and stairs", () => {
       expect(strutPlaces(input).length, id).toBe(places.length);
     }
     expect(groundUnder(true)).toBeGreaterThan(groundUnder(false));
+  });
+  it("a changed hull stands on its new edge, and one that kept its edge on its old struts", () => {
+    const id = "ind.m.mule-plan",
+      /** Some tiles are taken by what stands on them: those stay as they are. */
+      wider = (rows: number[], length: number) =>
+        rows
+          .flatMap((y) =>
+            Array.from({ length }, (_, x): [number, number] => [x + 3, y]),
+          )
+          .reduce((doc, cell) => {
+            const made = editVessel(doc, [{ do: "hull-add", cell }], {
+              catalog,
+              profile: NEW_SHIP_PROFILE,
+            });
+            return made.ok ? made.document : doc;
+          }, prefabById(id)!),
+      input = structureOfShip(wider([-6, -7, -8, -9, 5, 6, 7, 8], 15), catalog);
+    expect(input.struts!.length).toBeGreaterThanOrEqual(3);
+    expect(input.struts).not.toEqual(ship(id).struts);
+    for (const { frame } of input.struts!) {
+      const over = (across: number) =>
+        input.volumes.some(({ outline }) =>
+          holds(outline, ...toPlan(frame, 0, across)),
+        );
+      expect([over(6), over(-6)], `${frame.x},${frame.y}`).toEqual([
+        true,
+        false,
+      ]);
+    }
+    expect(structureOfShip(wider([8], 9), catalog).struts).toEqual(
+      ship(id).struts,
+    );
   });
   it("shut doors pass over the sill of a hangar", () => {
     const { pieces } = JSON.parse(

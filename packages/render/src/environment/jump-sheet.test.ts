@@ -67,3 +67,47 @@ it("lays the fading sky over planets and under a gate, also for a low camera", (
   engine.dispose();
   ready.mockRestore();
 });
+
+it("builds both skies of a jump ahead, one at a time, and the jump builds nothing", () => {
+  const ready = vi
+    .spyOn(ShaderMaterial.prototype, "isReady")
+    .mockReturnValue(true);
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    root = new TransformNode("space", scene),
+    picture = RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, scene),
+    sky = CreateSphere("sky", { diameter: 1200 }, scene),
+    starfield = {
+      mesh: CreateSphere("stars", {}, scene),
+      jump: () => {},
+    } as unknown as Parameters<typeof createJumpSky>[2];
+  sky.parent = root;
+  let cube: typeof picture | undefined;
+  const jump = createJumpSky(scene, sky, starfield, {
+      cube: () => cube,
+      nebula: picture,
+      violet: picture,
+    }),
+    ordinary = sky.material,
+    built = () => scene.materials.length;
+  // The picture of the sky is part of the shader.
+  expect([jump.prepare(), built()]).toEqual([false, 0]);
+  cube = picture;
+  expect([jump.prepare(), built()]).toEqual([false, 2]);
+  expect([jump.prepare(), built()]).toEqual([true, 2]);
+  expect(sky.material).toBe(ordinary);
+  jump.update(
+    {
+      ...{ phase: "build-up", elapsed: 1, length: 3.1 },
+      ship: { length: 19.5, width: 9 },
+    },
+    { camera: new Vector3(0, 60, 0), heading: 0, reducedMotion: false },
+    { tint: Vector3.One(), tint2: Vector3.One(), gas: 1 },
+  );
+  expect(sky.material).not.toBe(ordinary);
+  expect(built()).toBe(2);
+  jump.dispose();
+  scene.dispose();
+  engine.dispose();
+  ready.mockRestore();
+});

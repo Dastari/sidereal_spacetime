@@ -418,7 +418,7 @@ export function createPropertyGrid(
         break;
       case "level": {
         const text = f.text ?? `${Math.round(f.value * 100)}%`,
-          tw = Math.min(box.w * 0.5, textWidth(ui, text, 14) + 2);
+          tw = Math.min(box.w - 40, textWidth(ui, text, 14) + 2); // A short bar, never one under its number.
         drawLevel(
           ui,
           { x: box.x, y: y + h / 2 - 2, w: box.w - tw - 10, h: 5 },

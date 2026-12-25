@@ -6,6 +6,7 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import { ammoStore } from "@sidereal/sim/ship-ammo-store";
 import { createEmptyTubes, launcherTubes } from "./loaded-tubes";
+import { quietMeshes } from "./shader-keeping";
 
 const parts = shipComponentCatalogFor(
   defaultPrefabComponentCatalog().revision,
@@ -41,8 +42,12 @@ it("opens the mouths of the missiles that are gone and closes them again", () =>
     };
   expect(show(0xff)).toBe(false);
   expect(scene.meshes).toHaveLength(0);
+  // One hidden mouth, so that its shader is there before the first launch (#1637).
+  const [ahead] = quietMeshes(scene);
+  expect(ahead.isEnabled()).toBe(false);
   expect(show(0b11110101)).toBe(true);
   const [mesh] = scene.meshes as import("@babylonjs/core/Meshes/mesh").Mesh[];
+  expect(mesh).toBe(ahead);
   expect(mesh.thinInstanceCount).toBe(2);
   const second = mesh.thinInstanceGetWorldMatrices()[0].getTranslation(),
     own = launcherTubes("missile-pod.md")[1].getTranslation();
