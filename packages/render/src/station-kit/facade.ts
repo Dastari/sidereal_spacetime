@@ -31,6 +31,8 @@ export interface FacadeStretch {
   channel?: true;
   /** Of a mouth two storeys high: which half this is. Nothing crosses between them. */
   half?: "low" | "high";
+  /** The mouth of a bay lies right above: nothing may stand on this wall. */
+  underMouth?: boolean;
   /** Of a gate: metres to each side of its middle where nothing may stand out
    * from the wall: a collar slides here, or people step out. */
   clearM?: number;
@@ -678,7 +680,8 @@ export function composeFacade(spec: FacadeSpec): Facade {
         [Math.max(a, from), Math.min(b, stop)],
         { decks: 1 },
       );
-    if (centre && width >= 14) put("crest.8", (from + to) / 2 - 4, 8, 8);
+    if (centre && width >= 14 && !zone.decks.some((s) => s?.underMouth))
+      put("crest.8", (from + to) / 2 - 4, 8, 8);
   }
   function lay(name: string, from: number, width: number, decks = tall) {
     const whole = Math.max(1, Math.round(width));

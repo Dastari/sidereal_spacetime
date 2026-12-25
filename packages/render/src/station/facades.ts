@@ -291,6 +291,10 @@ function masses(all: readonly Segment[]): Mass[] {
             // The storey under the channel of a bay stays below the ships in it.
             under = here.some(
               ({ segment: s }) => s.channel && s.deck === segment.deck + 1,
+            ),
+            underMouth = here.some(
+              ({ segment: s }) =>
+                s.behind === "mouth" && s.deck === segment.deck + 1,
             );
           if (
             last &&
@@ -298,12 +302,14 @@ function masses(all: readonly Segment[]): Mass[] {
             segment.wall &&
             last.channel === segment.channel &&
             (last.behind === "channel") === under
-          )
+          ) {
             last.to = to - mass.from;
-          else
+            last.underMouth ||= underMouth;
+          } else
             row.push({
               ...segment,
               ...(under && { behind: "channel", glass: undefined }),
+              ...(underMouth && { underMouth }),
               from: at,
               to: to - mass.from,
             });

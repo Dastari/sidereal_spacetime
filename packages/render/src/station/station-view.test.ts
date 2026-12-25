@@ -444,15 +444,28 @@ it("opens a bay two storeys high from its floor to its roof", () => {
     compiled = stationStructure(plan.id, plan.revision)!,
     pads = plan.berths.filter(({ kind }) => kind === "pad");
   // Nothing crosses the mouth halfway up: only the beam at its very top does.
-  const across = stationFronts(compiled, new Map(), new Set()).flatMap(
-    ({ elevationM, facade }) =>
+  const fronts = stationFronts(compiled, new Map(), new Set()),
+    across = fronts.flatMap(({ elevationM, facade }) =>
       facade.parts.flatMap(({ id, over }) =>
         pads.some(({ room }) => room === over) && /mouth/.test(id)
           ? [elevationM]
           : [],
       ),
-  );
+    );
   expect(new Set(across)).toEqual(new Set([plan.deckPitchM]));
+  // Nothing stands on the front of the hangar below it, where ships pass.
+  for (const { at } of pads) {
+    const below = fronts.filter(
+      (front) =>
+        front.elevationM < 0 &&
+        Math.abs(front.at[0] - at[0]) < 0.1 &&
+        Math.abs(front.at[1] - front.length / 2 - at[1]) < 0.1,
+    );
+    expect(below.length).toBeGreaterThan(0);
+    for (const { elevationM, decks, facade } of below)
+      if (elevationM + decks * plan.deckPitchM === 0)
+        expect(facade.parts.some(({ id }) => /crest/.test(id))).toBe(false);
+  }
   // The roof belongs to the bay, not to the open storey under it.
   const outside = createStationExteriors(scene, { glassFadeMs: 0 }),
     camera = new FreeCamera("c", new Vector3(30, 200, 30), scene),
