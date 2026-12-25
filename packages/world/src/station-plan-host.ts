@@ -25,6 +25,10 @@ import {
 } from "@sidereal/sim/station-structure";
 import { shuttleStop } from "@sidereal/sim/station-shuttle";
 import { freeStationSpot } from "@sidereal/sim/station-walk";
+import {
+  inWayOfNewPeople,
+  onlyPeopleDiffer,
+} from "@sidereal/sim/station-people-change";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { activeCharacterFor } from "./active-character";
 import { clearAim } from "./combat";
@@ -109,11 +113,40 @@ export function placeStation(
     createdMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
 }
+type Placed = Omit<Host, "revision" | "updatedMicros">;
+/** Both layouts, when a station stays where it is and gets nothing but other people. */
+function otherPeopleOnly(db: Context["db"], old: Placed, next: Placed) {
+  if (
+    old.planId !== next.planId ||
+    old.planRevision === next.planRevision ||
+    old.systemId !== next.systemId ||
+    old.x !== next.x ||
+    old.y !== next.y ||
+    old.heading !== next.heading
+  )
+    return undefined;
+  const before = stationStructureFor(db, old),
+    after = stationStructureFor(db, next);
+  return before && after && onlyPeopleDiffer(before, after)
+    ? { before, after }
+    : undefined;
+}
+/** True when a new revision has only other people, and may come while the station is in use. Fails
+ * when somebody aboard is where a new person will be. */
+export function peopleMayChange(ctx: Context, old: Placed, next: Placed) {
+  const both = otherPeopleOnly(ctx.db, old, next);
+  if (!both) return false;
+  for (const { body, deck, x, y } of stationPeople(ctx, old.stationId)) {
+    const who = inWayOfNewPeople(both.before, both.after, { deck, x, y });
+    if (who)
+      fail(
+        `${body.name} is where ${who} will be. They have to step aside first`,
+      );
+  }
+  return true;
+}
 /** The one check and write of a station's place, plan and stage. The caller has the right to it. */
-export function writeStation(
-  ctx: Context,
-  args: Omit<Host, "revision" | "updatedMicros">,
-) {
+export function writeStation(ctx: Context, args: Placed) {
   const { db } = ctx;
   if (!/^[a-z0-9][a-z0-9-]{2,62}$/.test(args.stationId))
     fail("Station ID must be 3-63 lower-case letters, digits or '-'");
@@ -133,6 +166,7 @@ export function writeStation(
   const old = db.stationPlanHost.stationId.find(args.stationId);
   const moved =
     old &&
+    !peopleMayChange(ctx, old, args) &&
     (old.planId !== args.planId ||
       old.planRevision !== args.planRevision ||
       old.systemId !== args.systemId ||
@@ -150,7 +184,7 @@ export function writeStation(
   )
     fail("A ship is docked at the station or on its way to a berth");
   if (
-    old &&
+    moved &&
     (old.planId !== args.planId || old.planRevision !== args.planRevision) &&
     [...(db.factoryLine?.by_instance.filter(args.stationId) ?? [])].length
   )

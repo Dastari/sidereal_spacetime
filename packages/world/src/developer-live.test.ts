@@ -8,6 +8,7 @@ import { newSystemMap } from "@sidereal/content/system-map";
 import { stationCameras } from "@sidereal/content/station-cameras";
 import { stationServicesOf } from "@sidereal/content/station-services";
 import { parseStationPlanBlueprint } from "@sidereal/sim/station-draft";
+import { stationPosts } from "@sidereal/sim/station-posts";
 import { stationStructureFor } from "./station-plans";
 import { stationPower } from "./station-power";
 import { SERVICE_DEPOTS } from "@sidereal/content/star-systems";
@@ -808,6 +809,73 @@ describe("stations and people", () => {
       )?.name,
     ).toBe("The Wharf");
     expect(history()[0]?.undoes).toBe(applied.operationId);
+  });
+
+  test("other people come to a station that is in use, but never into somebody's place", () => {
+    grant(admin, "developer.design");
+    // A name of its own: compiled plans are kept by station and revision.
+    const { id } = does({
+      ...{ do: "make", kind: "station", design: DESIGN, name: "Shift post" },
+      to: at(9000, 0),
+    });
+    const host = () => db().stationPlanHost.stationId.find(id);
+    does({ do: "stage", id: id!, stage: "public" });
+    const publish = (kind: string, commands: readonly unknown[]) => {
+      const draftId = randomUUID();
+      for (const [n, what] of [
+        { do: "open", kind, name: "Next shift", design: KEYSTONE_PLAN.id },
+        { do: "edit", commands },
+        { do: "publish" },
+      ].entries())
+        run(admin.session, (ctx) =>
+          worldModule.developerDraftChange(ctx, {
+            draftId,
+            operationId: "shift-draft-" + String(++operations),
+            expectedRevision: BigInt(n),
+            changeJson: JSON.stringify(what),
+          }),
+        );
+    };
+    const gate = stationPosts(KEYSTONE_PLAN).find(
+      (post) => post.id === "arrivals-gate",
+    )!;
+    if (!("at" in gate.place)) throw new Error("The gate guard stands");
+    const [x, y] = gate.place.at,
+      { deck } = gate.place,
+      next = [x + 1.5, y] as const;
+    publish("people", [
+      { do: "put", post: { ...gate, place: { ...gate.place, at: next } } },
+    ]);
+    const shift: DeveloperChange = {
+      ...{ do: "design", kind: "station", id: id! },
+      design: "keystone@1000001",
+    };
+    // A player, a production line: in use.
+    does({
+      ...{ do: "stand", id: player.characterId },
+      to: { vesselId: id!, deck, x: next[0], y: next[1] },
+    });
+    db().factoryLine.insert({
+      ...{ id: "line", instanceId: id!, deckId: "deck-2", designId: "smelter" },
+      ...{ name: "Line", x: 0, y: 0, layoutJson: "{}", createdMicros: 1n },
+    });
+    expect(refused(shift)).toMatch("Player is where Gate guard will be");
+    const own = db().character.id.find(player.characterId);
+    db().character.id.update({ ...own, localY: own.localY - 2 });
+    const applied = does(shift);
+    expect(applied.lines.join()).toContain("Only the people change");
+    expect(host().planRevision).toBe(1_000_001);
+    expect(db().character.id.find(player.characterId).shipId).toBe(id);
+    undo(applied.operationId);
+    expect(host().planRevision).toBe(1);
+
+    // One other thing in the same revision, and it is a new layout again.
+    publish("station", [
+      { do: "set-room", id: "wharf", patch: { name: "The Main Wharf" } },
+    ]);
+    expect(refused({ ...shift, design: "keystone@1000002" })).toMatch(
+      "Player is on",
+    );
   });
 });
 
