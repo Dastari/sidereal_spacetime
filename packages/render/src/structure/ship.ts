@@ -100,7 +100,9 @@ const ROLE: Record<Kind, MeshRole> = {
 /** Plants are green on every ship. */
 const LEAF: [number, number, number] = [0.05, 0.36, 0.035],
   /** So are the marks on the floor amber. */
-  MARK: [number, number, number] = [0.6, 0.27, 0.02];
+  MARK: [number, number, number] = [0.6, 0.27, 0.02],
+  /** On black where a door is kept clear, as on a station. */
+  BAND: [number, number, number] = [0.012, 0.013, 0.018];
 const LAMP = 1.6,
   /** How much stronger the thin lamps are in the glow. */
   HALO = 4;
@@ -524,13 +526,17 @@ export function createShipStructure(
               ? floor
               : layer.part === "floor.mark"
                 ? MARK
-                : layer.part === "wall.leaf"
-                  ? LEAF
-                  : !own && layer.zone === "outside" && BEAM.test(layer.part)
-                    ? slate
-                    : !own && layer.zone === "outside" && DEEP.test(layer.part)
-                      ? deep
-                      : (layer.zone === "outside" ? hull : rooms)[worn],
+                : layer.part === "floor.band"
+                  ? BAND
+                  : layer.part === "wall.leaf"
+                    ? LEAF
+                    : !own && layer.zone === "outside" && BEAM.test(layer.part)
+                      ? slate
+                      : !own &&
+                          layer.zone === "outside" &&
+                          DEEP.test(layer.part)
+                        ? deep
+                        : (layer.zone === "outside" ? hull : rooms)[worn],
           alpha = finishAlpha(finishRow(FINISH[worn])),
           end = part.spans[i + 1]?.start ?? vertices;
         for (let v = start; v < end; v++) {
