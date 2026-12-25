@@ -3479,8 +3479,14 @@ export function createGameUI(
           abilities(),
           atHelm() ? actions.useAbility : undefined,
         );
-        if (row && state.skillNote)
-          drawSkillNote(ui, row.x, row.y - 6, state.skillNote);
+        // Also for a pilot without such keys, who joined somebody else.
+        if (state.skillNote)
+          drawSkillNote(
+            ui,
+            row?.x ?? helm.weapons.x,
+            (row?.y ?? over + 6) - 6,
+            state.skillNote,
+          );
         // The heat runs on without a new row from the server.
         const { next } = darkReading(state.shipHud.dark) ?? {};
         if (next) darkTimer = setTimeout(() => ui.invalidate(), next);
