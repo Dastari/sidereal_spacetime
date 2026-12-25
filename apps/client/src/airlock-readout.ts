@@ -114,9 +114,21 @@ export function airlockReadout({
       case "pressurised":
         status = { phase: "Pressurised" };
         break;
-      case "vacuum":
-        status = { phase: "Vacuum", warning: true };
+      case "vacuum": {
+        const outer = device(
+          logic?.graph.wires.get(`${chamber.controllerId}.outer`)?.[0]?.device,
+          "door",
+        );
+        // With power the field in the open hatch holds the air: no vacuum, but one step from it.
+        status = {
+          phase:
+            outer?.open && outer.light === "field"
+              ? "Field holds the air"
+              : "Vacuum",
+          warning: true,
+        };
         break;
+      }
       case "pressurising":
       case "depressurising": {
         const cycleMicros = logic?.graph.devices.get(
