@@ -17,4 +17,5 @@ export default __t.row({
   target: __t.string(),
   startedMicros: __t.u64().name("started_micros"),
   untilMicros: __t.u64().name("until_micros"),
+  name: __t.string(),
 });

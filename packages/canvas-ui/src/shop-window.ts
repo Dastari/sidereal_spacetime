@@ -25,6 +25,7 @@ import { drawButton } from "./kit/display/button";
 import { drawEmptyState, drawSurface } from "./kit/display/card";
 import { controlHeight } from "./kit/display/layout";
 import {
+  clampLines,
   drawSeparator,
   drawText,
   nameLines,
@@ -63,8 +64,10 @@ const BACK_W = 88;
 /** The details beside the shelf, on a wide screen. */
 const PANEL_W = 344;
 const ALL = "All";
+const kilograms = (n: number) => `${n.toLocaleString("en-AU")} kg`;
 /** The quality of an owned item in words and colour. Common says nothing. */
-const rarityNote = ({ definition, itemId }: ShopResale) => {
+const rarityNote = ({ definition, itemId, bulk }: ShopResale) => {
+  if (bulk) return { note: bulk.have ? kilograms(bulk.have) : "" };
   const rarity = itemRarity(definition.id, itemId);
   const { label, edge } = ITEM_RARITY_PALETTES[rarity];
   return rarity === "common" ? { note: "" } : { note: label, noteColor: edge };
@@ -90,7 +93,11 @@ export function createShopWindow(
     section = sectionOf(start.definitionId),
     chosen = start.definitionId ?? "",
     quality: ShopGood["quality"] = "common",
+    /** The player pressed this quality: it stays on show when it is sold out. */
+    asked = false,
     offered = "",
+    /** Of ore or metal. Unset: as much as the shop takes. */
+    weight: number | undefined,
     quantity = 1,
     trying = false,
     /** The job that is about to be given up. */
@@ -105,6 +112,7 @@ export function createShopWindow(
   const pick = (good: ShopGood) => {
     if (chosen !== good.definition.id) {
       chosen = good.definition.id;
+      asked = false;
       quantity = 1;
       trying &&= wearable(good.definition);
       about.scrollTo({ y: 0 });
@@ -399,29 +407,71 @@ export function createShopWindow(
   function sale(ui: CanvasUI, r: Rect, view: ShopView, item: ShopResale) {
     figure?.release();
     const h = controlHeight(ui, "lg");
-    about.draw({ ...r, h: r.h - h - 14 }, (page) => {
+    const { bulk } = item;
+    const units = bulk && Math.max(1, Math.min(weight ?? bulk.most, bulk.most));
+    const picking = bulk && !item.refusal ? 150 : 0;
+    about.draw({ ...r, h: r.h - h - 14 - picking }, (page) => {
+      // Where it lies comes first: it decides whether it can be sold.
+      let y = 0;
+      if (item.cargo) {
+        const { lines } = clampLines(ui, item.cargo, page.w - 4, 4, 14);
+        for (const text of lines) {
+          drawText(ui, text, page.x + 2, page.y + y + 2, {
+            size: 14,
+            color: item.refusal ? palette.gold : palette.muted,
+          });
+          y += 19;
+        }
+        y += 10;
+      }
       const ref = { id: item.itemId, definitionId: item.definition.id };
       const card = itemCard(ui, item.definition, page.w, {
         icon: drawInventoryIcon,
         itemId: item.itemId,
         weapon: weaponDefinitionOf(ref),
       });
-      const at = { x: page.x, y: page.y, w: page.w, h: card.height };
+      const at = { x: page.x, y: page.y + y, w: page.w, h: card.height };
       drawSurface(ui, at, { kind: "raised" });
       card.draw(at);
-      return { h: card.height };
+      return { h: y + card.height };
     });
+    if (picking)
+      amount.draw(
+        { x: r.x, y: r.y + r.h - h - picking, w: r.w, h: 0 },
+        {
+          label: "How much",
+          value: units!,
+          max: bulk!.most,
+          unit: "kg",
+          change: (n) => {
+            weight = n;
+            ui.invalidate();
+          },
+        },
+      );
+    const credits = bulk ? bulk.credits(units!) : item.credits;
     drawButton(
       ui,
       "shop-sell",
-      item.refusal ?? `Sell for ${creditText(item.credits)}`,
+      item.refusal ??
+        (bulk
+          ? `Sell ${kilograms(units!)} for ${creditText(credits)}`
+          : `Sell for ${creditText(credits)}`),
       { x: r.x, y: r.y + r.h - h, w: r.w, h },
-      () => actions.sell(item.itemId, item.credits),
+      () => {
+        weight = undefined;
+        if (units) actions.sell(item.itemId, credits, units);
+        else actions.sell(item.itemId, credits);
+      },
       {
         variant: "primary",
         icon: "credits",
         pending: view.pending,
-        disabled: !view.connected || !!view.closed || !!item.refusal,
+        disabled:
+          !view.connected ||
+          !!view.closed ||
+          !!item.refusal ||
+          (!!bulk && credits < 1),
         reason: view.closed ?? item.refusal,
       },
     );
@@ -601,7 +651,7 @@ export function createShopWindow(
       if (!list.length)
         return empty(
           "Nothing to sell here",
-          "This shop buys the kind of goods it sells. Bound items and things you were given for free have no price.",
+          `This shop buys the kind of goods it sells: what you carry, and what stands in a container on the cargo grid of your docked ship. ${view.buysOre ? "It buys ore as well, for the smelter of the station. " : ""}Bound items and things you were given for free have no price.`,
         );
       if (wide || !opened)
         tiles(
@@ -613,9 +663,10 @@ export function createShopWindow(
             amount: i.credits,
             currency: CREDITS,
             ...rarityNote(i),
-            dim: false,
+            dim: !!i.cargo && !!i.refusal,
             selected: wide && i === item,
             run: () => {
+              if (offered !== i.itemId) weight = undefined;
               offered = i.itemId;
               opened = true;
               ui.invalidate();
@@ -634,8 +685,12 @@ export function createShopWindow(
     const versions = (id?: string) =>
       view.goods.filter((g) => g.definition.id === id);
     const version = (id?: string) => {
-      const all = versions(id);
-      return all.find((g) => g.quality === quality) ?? all[0];
+      const all = versions(id),
+        same = all.find((g) => g.quality === quality) ?? all[0];
+      // The last one of a quality may just have been bought, with others still there.
+      return same?.left || asked
+        ? same
+        : (all.find((g) => g.left > 0 && !locked(view, g)) ?? same);
     };
     const good = version(chosen);
     if (!sections.includes(section)) section = sections[0]!;
@@ -721,6 +776,7 @@ export function createShopWindow(
           value: current.quality,
           change: (id) => {
             quality = id as typeof quality;
+            asked = true;
             quantity = 1;
             ui.invalidate();
           },

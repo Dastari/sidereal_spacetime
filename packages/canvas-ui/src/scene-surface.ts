@@ -134,6 +134,9 @@ export const sceneSurface =
     // Drawn in this order: the marks lie under the panels.
     const marks = layerOf("game-interface-marks");
     marks.layer.isEnabled = false;
+    // Empty, but sent: a texture that never was keeps the whole scene "not ready",
+    // and the game then opens only after its 20 s of patience.
+    marks.texture.update(true);
     const main = layerOf("game-interface");
     // The scene's before-render hook still holds the previous camera transform.
     // This hook runs after the displayed camera's view/projection is installed.

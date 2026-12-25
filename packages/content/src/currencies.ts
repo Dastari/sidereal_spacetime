@@ -9,6 +9,10 @@ export const LODESTARS = "lodestars";
 /** The most of one kind a character can hold. Credits have no limit. */
 export const CHIT_LIMIT = 2_000;
 export const LODESTAR_LIMIT = 200;
+/** What every new character has in the wallet (owner, 2026-12-25). An account has a fixed number of
+ * characters and none can be removed, so this is no way to earn. Before characters can be removed,
+ * pay it once for each place of the account. */
+export const STARTING_CREDITS = 500;
 /** What one Chit is worth in goods. A job pays this for each Chit over the limit. */
 export const CREDITS_PER_CHIT = 25;
 /** Prices in Chits are whole steps of this. */

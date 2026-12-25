@@ -102,7 +102,7 @@ describe("the roster", () => {
         visibleStations: rows({ stationId: "ship-b", name: "Keystone" }),
       }),
     );
-    expect(b.shipName).toBe("Keystone");
+    expect(b).toMatchObject({ shipName: "Keystone", onStation: true });
   });
   it("keeps every character in its slot whatever order the rows arrive in", () => {
     const read = (...ids: string[]) =>

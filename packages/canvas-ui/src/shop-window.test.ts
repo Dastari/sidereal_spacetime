@@ -88,6 +88,39 @@ it("offers the better one with its own price when the common one is sold out", (
   expect(f.actions.buy).toHaveBeenCalledWith("rifle", 1, 1080, "uncommon");
 });
 
+it("sells a chosen weight of ore", () => {
+  const f = open("hull-and-paint");
+  f.click("Sell");
+  expect(f.find("shop-resale-bulk:iron-ore").label).toMatch(/640 kg/);
+  f.click("shop-resale-bulk:iron-ore");
+  f.click("shop-quantity-half");
+  expect(f.find("shop-sell").label).toMatch(/Sell 320 kg for 160/);
+  f.click("shop-sell");
+  expect(f.actions.sell).toHaveBeenCalledWith("bulk:iron-ore", 160, 320);
+});
+
+it("goes on with the next quality when the last common one was bought", () => {
+  const f = open("weapons");
+  f.click("Rifles");
+  f.click("shop-good-rifle");
+  f.click("shop-buy");
+  expect(f.actions.buy).toHaveBeenLastCalledWith("rifle", 1, 720, "common");
+  f.state.goods = f
+    .view()
+    .goods.map((g) =>
+      g.definition.id === "rifle" && g.quality === "common"
+        ? { ...g, left: 0 }
+        : g,
+    );
+  f.paint();
+  expect(f.find("shop-buy").label).toMatch(/1,080 cr/);
+  f.click("shop-buy");
+  expect(f.actions.buy).toHaveBeenLastCalledWith("rifle", 1, 1080, "uncommon");
+  // Who presses a quality themselves sees that one, also when it is gone.
+  f.click("Common");
+  expect(f.find("shop-buy").label).toMatch(/720 cr/);
+});
+
 describe("quartermaster", () => {
   const said = (f: ReturnType<typeof open>) => {
     const drawn: string[] = [];
@@ -289,6 +322,21 @@ describe("full shop", () => {
     f.click("shop-resale-owned-0");
     f.click("shop-sell");
     expect(f.actions.sell).toHaveBeenCalledWith("owned-0", 288);
+  });
+  it("sells out of a crate on the cargo grid, and says where other goods must go", () => {
+    const f = open("weapons");
+    f.click("Sell");
+    f.click("shop-resale-crated");
+    f.click("shop-sell");
+    expect(f.actions.sell).toHaveBeenCalledWith("crated", 96);
+    f.click("shop-resale-locked");
+    const drawn: string[] = [];
+    f.ui.ctx.fillText = ((text: string) => void drawn.push(text)) as never;
+    f.paint();
+    expect(drawn.join(" ")).toMatch(
+      /In Weapon locker in Armory: put it in a\s+container on the cargo grid/,
+    );
+    expect(f.find("shop-sell").disabled).toBe(true);
   });
   it("opens details over the shelf on a phone and returns", () => {
     const f = open("weapons", [360, 640]);

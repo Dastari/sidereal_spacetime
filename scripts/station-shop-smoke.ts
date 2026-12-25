@@ -14,6 +14,7 @@ import {
 } from "../packages/sim/src/station-economy";
 import { wingToStation } from "../packages/sim/src/station-structure";
 import type { StationPlayer } from "./station-smoke";
+import { STARTING_CREDITS } from "../packages/content/src/currencies";
 import { KEYSTONE_FURNISH } from "../packages/content/src/station-furnish";
 const KEYSTONE = { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH };
 
@@ -29,6 +30,7 @@ export async function stationShopSmoke(
       tables.visibleStationShops,
       tables.visibleShopShelves,
       tables.ownResaleOffers,
+      tables.ownBulkOffers,
       tables.ownCharacterWallet,
       tables.ownInventoryState,
       tables.ownInventoryItems,
@@ -71,9 +73,18 @@ export async function stationShopSmoke(
     [p.at()[0], desk[1]],
     [desk[0], desk[1]],
   ]);
-  await assert.rejects(c.reducers.buyShopItem(order("medkit")), /credits/i);
+  // What a new character begins with is not enough for this many.
+  const begins = BigInt(STARTING_CREDITS),
+    tooMany = Number(begins / price("medkit")) + 1;
+  assert.equal(credits(), begins);
+  await assert.rejects(
+    c.reducers.buyShopItem(order("medkit", { quantity: tooMany })),
+    /credits/i,
+  );
   await c.reducers.claimTestAllowance({ operationId: `${run}-allowance` });
-  await wait(() => credits() === 25_000n, "test credits");
+  // It fills the wallet up to this, whatever was in it.
+  const purse = 25_000n;
+  await wait(() => credits() === purse, "test credits");
 
   const medkits = carried("medkit");
   const onShelf = () =>
@@ -92,7 +103,7 @@ export async function stationShopSmoke(
   const first = order("medkit");
   await c.reducers.buyShopItem(first);
   await wait(
-    () => credits() === 25_000n - price("medkit"),
+    () => credits() === purse - price("medkit"),
     "the wallet goes down",
   );
   await wait(() => carried("medkit") === medkits + 1, "the medkit is carried");
@@ -112,10 +123,10 @@ export async function stationShopSmoke(
   const drink = order("drink-water");
   await c.reducers.buyShopItem(drink);
   const spent = price("medkit") + price("drink-water");
-  await wait(() => credits() === 25_000n - spent, "the drink is paid once");
+  await wait(() => credits() === purse - spent, "the drink is paid once");
   // Each change is written down once, with what was paid.
   await wait(
-    () => [...c.db.ownCurrencyChanges.iter()].length === 3,
+    () => [...c.db.ownCurrencyChanges.iter()].length === 4,
     "the record of the wallet",
   );
   assert.deepEqual(
@@ -123,10 +134,23 @@ export async function stationShopSmoke(
       .sort((a, b) => Number(a.createdMicros - b.createdMicros))
       .map((r) => [r.currency, r.reason, r.delta]),
     [
-      ["credits", "test-allowance", 25_000n],
+      ["credits", "new-character", begins],
+      ["credits", "test-allowance", purse - begins],
       ["credits", "shop-buy", -price("medkit")],
       ["credits", "shop-buy", -price("drink-water")],
     ],
+  );
+  // Ore is bought at the counter that takes it, and only what is there.
+  assert.equal(c.db.ownBulkOffers.count(), 0n);
+  await assert.rejects(
+    c.reducers.sellBulkGoods({
+      shopId: "hull-and-paint",
+      definitionId: "iron-ore",
+      quantity: 10,
+      expectedCredits: 1n,
+      operationId: `${run}-ore`,
+    }),
+    /counter/,
   );
   // A patrol is handed out and paid at its own counter only, and nobody grants themselves money.
   const job = { jobId: "patrol-federation", operationId: `${run}-job` };

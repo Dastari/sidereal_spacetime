@@ -1,5 +1,6 @@
 /** Building a line in the cargo rooms of real ships (#699). */
 import { expect, test, vi } from "vitest";
+import { isInventoryItem } from "@sidereal/content/inventory";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import type { StationPoint } from "@sidereal/content/station-plan";
@@ -395,6 +396,7 @@ test("a piece snaps to the grid under the cursor", () => {
     "refinery",
     "polymer",
     "fabricator",
+    "moduleFabricator",
   ] as const)
     for (const turns of [0, 1, 2, 3] as const) {
       const [x, y] = snapFixture(kind, turns, [2.3, 4.7]);
@@ -619,6 +621,37 @@ test("quantum fuel chain: crystals, ice, alloy sheets and seals yield quantum ca
   expect(stock["phase-quartz-lattice"]).toBe(3);
   expect(stock["water-ice"]).toBe(0);
   expect(stock["pressure-vessel"]).toBe(0);
+});
+
+test("a heavy fabricator turns alloy and vessels into a quantum tank, by hand and never for a belt", () => {
+  const [x, y] = snapFixture("heavyFabricator", 1, [1.5, 2.5]);
+  const { layout, problem } = wing().draft([
+    { do: "heavyFabricator", x, y, turns: 1 },
+  ]);
+  expect(problem).toBeUndefined();
+  const floor = createFloor(catalog, { ...layout, ...EMPTY }, {}, {});
+  rebuildFloor(floor, layout, () => BUILD_MACHINES.heavyFabricator.target);
+  const { id } = layout.machines[0]!;
+  const tank = "component:quantum-tank.lg";
+  const limit = (product: string) =>
+    orderLimit(floor, id, product, isInventoryItem);
+  expect(limit(tank)).toBeUndefined();
+  expect(limit("component:warp-drive.lg")).toBeUndefined();
+  // Nobody can own this one yet, so nobody makes it.
+  expect(limit("component:reactor.lg")).toMatch("cannot take that away");
+
+  startOrder(floor, id, tank, 1, isInventoryItem);
+  const { inputs, seconds } = catalog.get(tank)!.recipe!;
+  for (const [part, n] of Object.entries(inputs)) {
+    expect(handRoom(floor, id, part).room).toBe(n);
+    // In two loads, as from two crates.
+    handLoad(floor, id, part, 100);
+    advanceFloor(floor, 20);
+    handLoad(floor, id, part, n - 100);
+    advanceFloor(floor, 20);
+  }
+  advanceFloor(floor, seconds * 20 + 40);
+  expect(handStock(floor, id, "out")).toEqual({ [tank]: 1 });
 });
 
 test("a request with anything else in it is refused", () => {

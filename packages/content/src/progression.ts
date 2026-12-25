@@ -285,6 +285,17 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     why: "",
     needs: ["map-swap"],
     masters: "map-swap",
+    live: true,
+  },
+  {
+    id: "throw-line",
+    branch: "exploration",
+    name: "Throw a Line",
+    cost: 1,
+    text: "From an open airlock, throw a line to somebody outside within 40 m and reel them in.",
+    why: "You can save people without going out yourself.",
+    needs: ["deep-breath"],
+    live: true,
   },
   {
     id: "light-touch",
@@ -346,6 +357,27 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     why: "",
     needs: ["shift-shields"],
     masters: "shift-shields",
+    live: true,
+  },
+  {
+    id: "called-shot",
+    branch: "gunnery",
+    name: "Called Shot",
+    cost: 1,
+    text: "Mark the part of a ship you aim at. For 10 seconds your hits within 2 m of it go to that part first.",
+    why: "You decide what breaks.",
+    needs: ["cool-hands"],
+    live: true,
+  },
+  {
+    id: "called-shot+",
+    branch: "gunnery",
+    name: "Called Shot, mastered",
+    cost: 2,
+    text: "When the part breaks, you can mark the next one at once.",
+    why: "",
+    needs: ["called-shot"],
+    masters: "called-shot",
     live: true,
   },
   {
@@ -468,6 +500,13 @@ export const ABILITIES: readonly AbilityDefinition[] = Object.freeze([
     waitMs: 20_000,
   },
   {
+    id: "throw-line",
+    name: "Throw a Line",
+    seat: "foot",
+    lastsMs: 10_000,
+    waitMs: 10_000,
+  },
+  {
     id: "cover-me",
     name: "Cover Me",
     seat: "foot",
@@ -487,6 +526,13 @@ export const ABILITIES: readonly AbilityDefinition[] = Object.freeze([
     seat: "helm",
     lastsMs: 0,
     waitMs: 12_000,
+  },
+  {
+    id: "called-shot",
+    name: "Called Shot",
+    seat: "helm",
+    lastsMs: 10_000,
+    waitMs: 30_000,
   },
   {
     id: "redline+",
@@ -518,6 +564,10 @@ export const ABILITY_RULES = Object.freeze({
   /** Throw Medkit: its reach, and what a mastered throw heals the thrower. */
   throwReachM: 12,
   throwSelf: 0.5,
+  /** Throw a Line: its reach, how near the open door the thrower stands, and how fast it reels. */
+  lineReachM: 40,
+  lineDoorM: 3,
+  lineReelMs: 3,
   /** Performance of a rigged part, of a rigged destroyed part, and of any part whose rig ran out. */
   rigged: 1,
   riggedDestroyed: 0.5,
@@ -528,6 +578,8 @@ export const ABILITY_RULES = Object.freeze({
   redlineStops: 0.25,
   /** Share of the opposite shield side that Shift Shields moves. */
   shift: 0.5,
+  /** Called Shot: hits this near the marked part, in metres, go to it. */
+  markM: 2,
   rush: Object.freeze({ time: 0.5, extraInput: 1 }),
   thrift: Object.freeze({ time: 2, extraOutput: 1 }),
 });

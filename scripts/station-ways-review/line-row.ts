@@ -22,7 +22,9 @@ export function lineRow(
       crates.map(({ store, lanes }) => [
         store,
         {
-          stock: lanes ? { [lanes[0]![0]!]: ore } : {},
+          stock: Object.fromEntries(
+            (lanes ?? []).flat().map((product) => [product, ore]),
+          ),
           capacity: 1200,
           ...(lanes && { lanes }),
         },

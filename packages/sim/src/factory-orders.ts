@@ -4,6 +4,7 @@
 import { STORE } from "@sidereal/content/conveyor";
 import { FACTORY_PROFILES, transportFor } from "@sidereal/content/factory";
 import type { Bill, Product } from "@sidereal/content/industry-core";
+import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
 import type { FloorPort } from "./conveyor-layout";
 import type { Network } from "./conveyor-network";
 import type { Floor, FloorState } from "./factory-floor";
@@ -16,6 +17,14 @@ export type Order = {
   paused?: boolean;
   /** Stopped before its end. The batch in the machine is still finished. */
   stopped?: boolean;
+};
+/** The part, as people own it, that a machine makes with this product (#1251).
+ * Undefined for other goods, and for parts that nobody can have yet. */
+export const shipPartOf = (productId: string): string | undefined => {
+  const id = productId.startsWith("component:")
+    ? shipPartItemId(productId.slice("component:".length))
+    : "";
+  return shipPart(id) && id;
 };
 /** Most batches in one order. */
 export const MAX_BATCHES = 9999;
@@ -97,7 +106,8 @@ export function goodsOfStore(
     if (held?.length && sinksFrom(net, first).some(arrives))
       for (const { product } of held) goods.add(product);
   });
-  return [...goods];
+  // A finished ship part waits in its machine: no belt takes it, no crate holds it.
+  return [...goods].filter((id) => !shipPartOf(id));
 }
 
 type Plan = {
@@ -124,7 +134,7 @@ function planFor(
     (source, i) => source.owner === machineId && sinksFrom(net, i).length > 0,
   );
   if (
-    !isItem(product.id) ||
+    !(isItem(product.id) || (byHand && shipPartOf(product.id))) ||
     (transportFor(product) !== "belt" && (!byHand || beltedOut))
   )
     return "A belt cannot take that away";
