@@ -110,6 +110,7 @@ export const GAME_VIEW_KEYS = [
   "ownShipComponentDamage",
   "ownShipServiceRoutes",
   "ownSupercruise",
+  "ownShipAutopilot",
   "ownAfterburner",
   "ownShipPower",
   "ownShipCargoContainers",

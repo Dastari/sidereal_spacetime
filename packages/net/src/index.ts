@@ -169,6 +169,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     // Ship logic, power, atmosphere, damage, cargo containers & zones
     visibleShipLogic: "shipLogic",
     ownSupercruise: "shipLogic",
+    ownShipAutopilot: "shipLogic",
     ownAfterburner: "shipLogic",
     ownShipPower: "shipLogic",
     ownShipRunningDark: "shipLogic",

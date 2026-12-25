@@ -301,6 +301,17 @@ export const AuthoredRule = __t.object("AuthoredRule", {
 });
 export type AuthoredRule = __Infer<typeof AuthoredRule>;
 
+export const AutopilotReading = __t.object("AutopilotReading", {
+  shipId: __t.string(),
+  active: __t.bool(),
+  goalX: __t.f64(),
+  goalY: __t.f64(),
+  stage: __t.string(),
+  reason: __t.string(),
+  struckUntilMicros: __t.u64(),
+});
+export type AutopilotReading = __Infer<typeof AutopilotReading>;
+
 export const BodyWorldMotion = __t.object("BodyWorldMotion", {
   bodyId: __t.string(),
   systemId: __t.string(),
@@ -3197,6 +3208,9 @@ export type OwnSceneRow = __Infer<typeof OwnSceneRow>;
 export const OwnShipAtmosphere = __t.object("OwnShipAtmosphere", {});
 export type OwnShipAtmosphere = __Infer<typeof OwnShipAtmosphere>;
 
+export const OwnShipAutopilot = __t.object("OwnShipAutopilot", {});
+export type OwnShipAutopilot = __Infer<typeof OwnShipAutopilot>;
+
 export const OwnShipBuildQueue = __t.object("OwnShipBuildQueue", {});
 export type OwnShipBuildQueue = __Infer<typeof OwnShipBuildQueue>;
 
@@ -4081,6 +4095,25 @@ export const ShipAtmosphereStatus = __t.object("ShipAtmosphereStatus", {
   updatedMicros: __t.u64(),
 });
 export type ShipAtmosphereStatus = __Infer<typeof ShipAtmosphereStatus>;
+
+export const ShipAutopilot = __t.object("ShipAutopilot", {
+  shipId: __t.string(),
+  active: __t.bool(),
+  systemId: __t.string(),
+  goalX: __t.f64(),
+  goalY: __t.f64(),
+  legX: __t.option(__t.f64()),
+  legY: __t.option(__t.f64()),
+  stage: __t.string(),
+  reason: __t.string(),
+  orderedBy: __t.string(),
+  stageMicros: __t.u64(),
+  attempts: __t.u32(),
+  retryMicros: __t.u64(),
+  lostMicros: __t.u64(),
+  aloneMicros: __t.u64(),
+});
+export type ShipAutopilot = __Infer<typeof ShipAutopilot>;
 
 export const ShipBarrelStatus = __t.object("ShipBarrelStatus", {
   key: __t.string(),
