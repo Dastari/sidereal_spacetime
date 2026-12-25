@@ -16,6 +16,7 @@ import {
 } from "../packages/sim/src/cargo-containers";
 import { prefabEvaModel } from "../packages/sim/src/eva";
 import { prefabCargoSockets } from "../packages/sim/src/prefab-cargo-sockets";
+import { prefabToShipMetres } from "../packages/sim/src/prefab-construction";
 import { standsOnCargoGrid } from "../packages/sim/src/grid-storage";
 import { shipLogicModel } from "../packages/sim/src/ship-logic-model";
 import {
@@ -152,6 +153,8 @@ export async function gridCrateSmoke(
     }
     const [forCrate, forLocker] = bought().map(({ id }) => id);
     await shuttleHome(operator, p, wait, shipId);
+    // Like the game: from here on they walk in the directions of the ship, not of the station.
+    await p.push(0, 0);
 
     // One into the crate that stands on the cargo grid, one into a locker of the cabin.
     const crate = () =>
@@ -168,15 +171,19 @@ export async function gridCrateSmoke(
       find: () => string | undefined,
       what: string,
     ) => {
+      const tried: string[] = [];
       for (const spot of spots) {
-        await walkStarterTo(c, spot).catch(() => {});
+        await walkStarterTo(c, spot).catch((error) =>
+          tried.push(String(error).slice(0, 160)),
+        );
         const until = Date.now() + 3000;
         while (!find() && Date.now() < until)
           await new Promise((r) => setTimeout(r, 50));
         if (find()) break;
+        tried.push(`nothing at ${spot}, standing at ${p.at()}`);
       }
       const containerId = find();
-      assert(containerId, `${what} in reach`);
+      assert(containerId, `${what} in reach: ${tried.join("; ")}`);
       const item = c.db.ownCarriedInventoryRevisions.id.find(itemId)!,
         from = c.db.ownInventoryItems.id.find(itemId)!.containerId;
       await c.reducers.transferScopedCargoItem({
@@ -205,13 +212,15 @@ export async function gridCrateSmoke(
     const reach = (
       test: (r: { id: string; placedObjectId: string }) => boolean,
     ) => [...c.db.ownReachableCargoContainers.iter()].find(test)?.id;
-    const { x, y } = home;
+    // Crates stand in metres of the plan, people walk in metres of the ship.
+    const { x, y } = home,
+      toShip = prefabToShipMetres(doc);
     await store(
       forCrate!,
       [
-        [x + 0.5, y - 0.6],
-        [x + size.width / 2, y - 0.6],
-        [x - 0.5, y + size.height / 2],
+        toShip([x + 0.5, y - 0.6]),
+        toShip([x + size.width / 2, y - 0.6]),
+        toShip([x - 0.5, y + size.height / 2]),
       ],
       () => reach((r) => r.id === crateId),
       "crate",
