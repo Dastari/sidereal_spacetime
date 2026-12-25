@@ -291,7 +291,7 @@ class PrepareAppTests(unittest.TestCase):
                     released.add(pin["sha256"])
             cabin = json.loads((root / "packages/render/src/prefab-ship/cabin-kit.json").read_text())
             released.update(pin["sha256"] for pin in cabin["pieces"])
-            self.assertEqual({p.stem for p in (public / "ship-components/fleet").glob("*.bin")}, released)
+            self.assertEqual({p.stem for p in (public / "ship-components/fleet/plain").glob("*.bin")}, released)
             self.assertFalse(list(public.rglob("orbital.kit.gz")))
 
     def test_repeat_prepare_syncs_in_place_without_replacing_unchanged_tree(self):

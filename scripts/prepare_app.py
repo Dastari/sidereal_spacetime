@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -330,8 +331,8 @@ def _fleet_assets(root: Path, output: Path) -> dict[str, Path]:
         if hashlib.sha256(block).hexdigest() != digest:
             raise ValueError("Fleet asset digest mismatch")
         path = output / (digest + ".bin")
-        path.write_bytes(gzip.compress(block, compresslevel=2, mtime=0))
-        files["ship-components/fleet/" + path.name] = path
+        path.write_bytes(block)
+        files["ship-components/fleet/plain/" + path.name] = path
 
     cursor = 512 * 512 * 4 * 3
     stage(data[:cursor], manifest["surfaceSha256"])
@@ -373,6 +374,32 @@ def check_references(public_assets: Path) -> None:
         raise RuntimeError("Published manifests reference unpublished assets:\n" + "\n".join(sorted(missing)))
 
 
+PLANET_CATALOG = "packages/render/src/environment/reviewed-native-planet-catalog.json"
+
+
+def _pack_planets() -> None:
+    """Writes the packed planet kits that `.runtime/planet-packs` does not hold yet."""
+    subprocess.run(["node", str(ROOT / "scripts/pack_planets.mjs")], check=True)
+
+
+def _celestial_files(root: Path, name: str) -> dict[str, Path]:
+    """Published files of one celestial folder: planets with their packed kits, not with the sources."""
+    files = _collect_directory_files(root / "assets/reviewed-celestials" / name)
+    catalog = root / PLANET_CATALOG
+    if name != "reviewed-planets" or not catalog.is_file():
+        return files
+    _pack_planets()
+    for planet in json.loads(catalog.read_text()):
+        for kit in (planet, planet.get("weather")):
+            if not kit:
+                continue
+            files.pop(f"{kit['revision']}/{kit['source']['file']}", None)
+            files.pop(f"{kit['revision']}/provenance.json", None)
+            packed = kit["kitURL"].removeprefix("/reviewed-planets/")
+            files[packed] = ROOT / ".runtime/planet-packs" / packed
+    return files
+
+
 def prepare(app: str, root: Path = ROOT) -> None:
     if app not in PUBLIC_HELP:
         raise ValueError("Unknown app")
@@ -394,8 +421,7 @@ def prepare(app: str, root: Path = ROOT) -> None:
         _sync_tree(public_assets, desired)
     check_references(public_assets)
     for name in ("reviewed-planets", "reviewed-stars", "map-snapshots"):
-        source = root / "assets/reviewed-celestials" / name
-        _sync_tree(public / name, _collect_directory_files(source))
+        _sync_tree(public / name, _celestial_files(root, name))
     help_desired: dict[str, Path] = {}
     for source, destination in PUBLIC_HELP[app].items():
         rel = Path(destination)
@@ -411,6 +437,7 @@ if __name__ == "__main__":
     parser.add_argument("app", choices=[*PUBLIC_HELP, "prefab-harness"])
     args = parser.parse_args()
     if args.app == "prefab-harness":
+        _pack_planets()
         with tempfile.TemporaryDirectory() as scratch:
             _sync_tree(ROOT / ".runtime/prefab-harness", _fleet_assets(ROOT, Path(scratch)))
         raise SystemExit(0)
