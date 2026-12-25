@@ -106,22 +106,24 @@ attribute vec3 position;attribute vec2 uv;
 uniform mat4 world;
 uniform mat4 viewProjection;
 uniform vec3 eye;
-varying vec2 vBeam;varying float vFacing;
+varying vec3 vBeam;varying float vFacing;
 void main(){
  float size=length(world[0].xyz);
  vec3 along=normalize(mat3(world)*vec3(0.,position.y<0.?-1.:1.,0.));
  float s=uv.x;
  vec3 rel=along*s*${BEAM_LENGTH.toFixed(1)},side=cross(along,normalize(eye-rel));
  vFacing=length(side);
- rel+=side/max(vFacing,.05)*uv.y*(.8+s*7.);
- vBeam=uv;
+ // Distance from the middle and width go on their own: a share of the width would bend in every triangle.
+ float wide=.8+s*7.;
+ rel+=side/max(vFacing,.05)*uv.y*wide;
+ vBeam=vec3(s,uv.y*wide,wide);
  gl_Position=viewProjection*vec4(world[3].xyz+rel*size,1.);
 }`;
 const beamFragment = /* glsl */ `
-precision highp float;varying vec2 vBeam;varying float vFacing;
+precision highp float;varying vec3 vBeam;varying float vFacing;
 ${own}${noise}
 void main(){
- float s=vBeam.x,x=abs(vBeam.y);
+ float s=vBeam.x,x=abs(vBeam.y)/vBeam.z;
  float soft=pow(max(0.,1.-x),2.2),middle=exp(-x*x*26.);
  float fade=exp(-s*2.6)*(1.-smoothstep(.55,1.,s))*smoothstep(0.,.035,s);
  float drift=.85+.3*noise3(vec3(s*9.-time*.8,2.,4.));
@@ -217,7 +219,7 @@ function beamMesh(scene: Scene, name: string) {
   const positions: number[] = [],
     uvs: number[] = [],
     indices: number[] = [],
-    STEPS = 72;
+    STEPS = 8;
   for (const way of [-1, 1])
     for (let i = 0; i <= STEPS; i++) {
       const s = i / STEPS,
