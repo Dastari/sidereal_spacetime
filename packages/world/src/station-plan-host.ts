@@ -337,7 +337,13 @@ export function placeOnStation(
   ctx: Context,
   characterId: string,
   stationId: string,
-  at: { deck: number; x: number; y: number },
+  at: {
+    deck: number;
+    x: number;
+    y: number;
+    /** Here or not at all, also where somebody stands: the next free place can be behind a wall. */
+    exact?: boolean;
+  },
 ): boolean {
   const { db } = ctx,
     host = db.stationPlanHost.stationId.find(stationId),
@@ -350,9 +356,9 @@ export function placeOnStation(
     at.deck,
     stationPassages(ctx, stationId),
     at,
-    taken(ctx, stationId, at.deck, characterId),
+    at.exact ? undefined : taken(ctx, stationId, at.deck, characterId),
   );
-  if (!spot) return false;
+  if (!spot || (at.exact && (spot.x !== at.x || spot.y !== at.y))) return false;
   const old = db.stationVisit.characterId.find(characterId);
   if (old?.stationId === stationId)
     db.stationVisit.characterId.update({
