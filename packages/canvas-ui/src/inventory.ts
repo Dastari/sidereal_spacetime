@@ -79,6 +79,7 @@ import {
   inventoryDefinition,
   type InventoryDefinition,
 } from "@sidereal/content/inventory";
+import { fieldRecipesWith } from "@sidereal/content/field-bench";
 import { strippedParts } from "@sidereal/content/taking-apart";
 import { itemModel, itemModelIcon } from "@sidereal/content/item-models";
 import { silencerFor, silencerItem } from "@sidereal/content/silencers";
@@ -235,6 +236,8 @@ export interface InventoryActions {
     choose: boolean;
     run(itemId: string, material: string): void;
   };
+  /** There once Field Bench is learned: make this out of the bag. */
+  fieldBench?(productId: string): void;
   assignHotbar(slot: number, itemId: string): void;
   activateHotbar(slot: number): void;
 }
@@ -293,6 +296,17 @@ function isCarried(state: InventoryState, item: InventoryItem) {
     state.containers.some((c) => c.id === item.containerId && c.carried)
   );
 }
+/** Units of these goods that somebody has with them, not worn. */
+const looseUnits = (state: InventoryState, definitionId: string) =>
+  state.items
+    .filter(
+      (i) =>
+        i.definitionId === definitionId &&
+        !i.equipmentSlot &&
+        itemHoldOf(i) !== "test" &&
+        isCarried(state, i),
+    )
+    .reduce((n, i) => n + (i.quantity ?? 1), 0);
 const QUICK_REQUIRES_CARRY = "Carry this item before binding a quick slot.";
 /** Shared logical cell size; overflow scrolls instead of shrinking footprints. */
 export const INVENTORY_CELL_SIZE = SLOT_SIZE;
@@ -3162,6 +3176,30 @@ export function createInventoryUI(
             askToTakeApart(ui, item, gives, () =>
               takeApart.run(item.id, part.id),
             );
+            cancelHeld();
+          },
+        });
+      }
+    const { fieldBench } = actions;
+    if (fieldBench && carried && !item.equipmentSlot)
+      for (const recipe of fieldRecipesWith(item.definitionId)) {
+        const missing = Object.entries(recipe.inputs).flatMap(([id, n]) => {
+          const more = n - looseUnits(state, id);
+          return more > 0
+            ? [`${more} ${nameText(inventoryDefinition(id).name)}`]
+            : [];
+        });
+        entries.push({
+          id: "field-bench-" + recipe.id,
+          icon: "wrench",
+          label: `Make ${recipe.output} ${nameText(inventoryDefinition(recipe.id).name)}`,
+          hint: `${recipe.ms / 1000} s`,
+          disabled: missing.length > 0,
+          reason: missing.length
+            ? `Also needs ${missing.join(", ")}`
+            : undefined,
+          action: () => {
+            fieldBench(recipe.id);
             cancelHeld();
           },
         });

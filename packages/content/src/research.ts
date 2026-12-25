@@ -5,6 +5,7 @@
  */
 import type { Bill } from "./industry-core";
 import { inventoryDefinition } from "./inventory";
+import { QUALITY_BUDGET, type ItemStat } from "./item-rolls";
 import { rollModel } from "./roll-models";
 
 /** The desk in the furniture of a station, and the room it stands in. */
@@ -73,6 +74,34 @@ export const blueprintOf = (definitionId: string) => byPiece.get(definitionId);
 export const pieceBill = (definitionId: string) =>
   blueprintOf(definitionId)?.pieces.find((p) => p.definitionId === definitionId)
     ?.bill;
+/** Custom Order: how much more material it takes, and how many stats somebody names. The first ones
+ * go in, as many as the quality of the piece has room for. */
+export const ORDER_BILL = 2;
+export const orderedStats = (definitionId: string) =>
+  rollModel(definitionId)?.pool ?? [];
+export const orderLength = (definitionId: string) =>
+  Math.min(
+    ...[
+      orderedStats(definitionId).length,
+      Math.max(...Object.values(QUALITY_BUDGET).map((q) => q.lines)),
+    ],
+  );
+/** The list is complete, and this model can have all of it. */
+export function isOrder(
+  definitionId: string,
+  stats: readonly string[],
+): stats is readonly ItemStat[] {
+  const can: readonly string[] = orderedStats(definitionId);
+  return (
+    stats.length === orderLength(definitionId) &&
+    new Set(stats).size === stats.length &&
+    stats.every((s) => can.includes(s))
+  );
+}
+export const orderBill = (bill: Bill): Bill =>
+  Object.fromEntries(
+    Object.entries(bill).map(([id, n]) => [id, n * ORDER_BILL]),
+  );
 /** A piece that can be taken apart. A backpack may have things in it. */
 export const canStudy = (definitionId: string) =>
   !!blueprintOf(definitionId) && !definitionId.endsWith("-back");

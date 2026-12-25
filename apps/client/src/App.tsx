@@ -274,6 +274,8 @@ import {
   type TipObject,
   type TipOffer,
 } from "./object-tip";
+import { fieldRecipe } from "@sidereal/content/field-bench";
+import { fieldWorkDone } from "./field-bench";
 import { heldFor, onePress } from "./one-press";
 import { REACTOR_HAND_START_MS } from "@sidereal/sim/ship-power";
 import {
@@ -2351,7 +2353,7 @@ export default function App({
   /** Whom a hit almost killed (Last Stand): they are on one knee. */
   const kneeling = new Set(
     abilityCues
-      .filter((cue) => cue.ability === "last-stand")
+      .filter((cue) => ["last-stand", "field-bench"].includes(cue.ability))
       .map((cue) => cue.characterId),
   );
   const placedGear =
@@ -3956,6 +3958,37 @@ export default function App({
       crypto.randomUUID?.() ??
       `inventory-${Date.now()}-${Array.from(crypto.getRandomValues(new Uint32Array(2))).join("-")}`,
   });
+  /** Kneel down, wait, and take what was made. The server ends it when they move or are hit. */
+  const workAtFieldBench = async (productId: string) => {
+    const conn = connection.current,
+      me = live.current.actor?.id,
+      recipe = fieldRecipe(productId);
+    if (!conn || !me || !recipe) return;
+    const turn = async (step: "begin" | "finish") => {
+      let done = false;
+      await perform(async () => {
+        await conn.reducers.fieldBench({
+          productId,
+          step,
+          ...inventoryCommand(),
+        });
+        done = true;
+      });
+      return done;
+    };
+    if (!(await turn("begin"))) return;
+    const finished = await fieldWorkDone(
+      recipe.ms + 100,
+      () =>
+        connection.current === conn &&
+        [...conn.db.visibleAbilityCues.iter()].some(
+          (cue) => cue.characterId === me && cue.ability === "field-bench",
+        ),
+    );
+    if (connection.current !== conn || live.current.actor?.id !== me) return;
+    if (finished) await turn("finish");
+    else setError("Your work stopped. Nothing was used up");
+  };
   const useControlStation = () => {
     const current = connection.current;
     const actorNow = current && activeCharacter(current.db);
@@ -5573,6 +5606,9 @@ export default function App({
                           ...inventoryCommand(),
                         }),
                       ),
+                    fieldBench: learned("field-bench")
+                      ? (productId) => void workAtFieldBench(productId)
+                      : undefined,
                     takeApart: learned("strip-it")
                       ? {
                           choose: learned("strip-it+"),

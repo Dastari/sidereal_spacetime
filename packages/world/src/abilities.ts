@@ -68,6 +68,7 @@ import {
 import { constructionCollision } from "./construction-doors";
 import { apartM, deckOf } from "./cover";
 import { hullBetween } from "./eva";
+import { stepFieldWork } from "./field-bench";
 import { activeDockedCollarPartner } from "./eva-docking";
 import { reelToDoor } from "./eva-tether";
 import { copyExploration } from "./exploration";
@@ -961,6 +962,7 @@ export function stepAbilities(ctx: Context) {
   stepWakes(ctx);
   stepPacts(ctx);
   stepOvercharge(ctx);
+  stepFieldWork(ctx);
   stepNumb(
     ctx,
     (id, damage, cause) =>

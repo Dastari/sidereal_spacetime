@@ -517,6 +517,7 @@ import * as abilities from "./abilities";
 import { ventedUntil } from "./ability-state";
 import * as medkits from "./medkit-use";
 import { handRepair, handRepairEnd } from "./hand-repair-tables";
+import { workAtFieldBench } from "./field-bench";
 import * as handRepairs from "./hand-repair";
 import * as combatDamage from "./combat-damage";
 import * as characterDeath from "./character-death";
@@ -2953,6 +2954,16 @@ export const acceptLineOffer = db.reducer(
 export const stripShipPart = db.reducer(
   { targetId: t.string(), donorId: t.string() },
   auth.gameAction(alive(handRepairs.stripPart), true),
+);
+/** Additive (#1465): make a small thing out of the bag: "begin", "finish" when it is ready, or "cancel". */
+export const fieldBench = db.reducer(
+  {
+    productId: t.string(),
+    step: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(workAtFieldBench), true),
 );
 /** Additive (#1465): say yes to what the pilot of another ship offers. */
 export const acceptSkillOffer = db.reducer(
@@ -5706,6 +5717,16 @@ export const startStudy = db.reducer(
 export const startMaking = db.reducer(
   {
     definitionId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(research.startMaking), true),
+);
+/** Additive (#1465): the same with the stats the maker chose, for twice the material. */
+export const startCustomOrder = db.reducer(
+  {
+    definitionId: t.string(),
+    stats: t.array(t.string()),
     expectedRevision: t.u64(),
     operationId: t.string(),
   },

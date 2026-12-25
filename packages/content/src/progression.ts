@@ -631,6 +631,17 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     live: true,
   },
   {
+    id: "custom-order",
+    branch: "industry",
+    name: "Custom Order",
+    cost: 5,
+    text: "Choose which stats a piece of armour gets when you make it, for twice the material. At the research desk of a station.",
+    why: "People will come to you for the thing no loot gives.",
+    needs: ["rush-job+"],
+    final: true,
+    live: true,
+  },
+  {
     id: "strip-it",
     branch: "industry",
     name: "Strip It",
@@ -649,6 +660,17 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     why: "",
     needs: ["strip-it"],
     masters: "strip-it",
+    live: true,
+  },
+  {
+    id: "field-bench",
+    branch: "industry",
+    name: "Field Bench",
+    cost: 5,
+    text: "Make patch kits, medkits and power cells out of your bag, with no bench. It takes three times as long, and you must stand still. In the menu of the material.",
+    why: "You can live far from any station.",
+    needs: ["strip-it+"],
+    final: true,
     live: true,
   },
 ]);
@@ -890,6 +912,9 @@ export const ABILITY_RULES = Object.freeze({
   shift: 0.5,
   /** Called Shot: hits this near the marked part, in metres, go to it. */
   markM: 2,
+  /** Field Bench: how much longer than at the bench, and how far a step ends the work. */
+  fieldTimes: 3,
+  fieldSlackM: 0.3,
   rush: Object.freeze({ time: 0.5, extraInput: 1 }),
   thrift: Object.freeze({ time: 2, extraOutput: 1 }),
 });

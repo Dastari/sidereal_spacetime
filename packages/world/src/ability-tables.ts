@@ -192,6 +192,21 @@ export const emergencyPower = table(
   { name: "emergency_power" },
   { shipId: t.string().primaryKey(), untilMicros: t.u64() },
 );
+/** Private (#1465): what somebody makes out of their bag, on their knees. The goods change hands only
+ * at the end. */
+export const fieldWork = table(
+  { name: "field_work" },
+  {
+    characterId: t.string().primaryKey(),
+    productId: t.string(),
+    /** Where they began: a step away ends it, and so does a hit after this one. */
+    shipId: t.string(),
+    x: t.f64(),
+    y: t.f64(),
+    hits: t.u64(),
+    finishMicros: t.u64(),
+  },
+);
 /** Private (#1465): two ships whose pilots agreed to work together through a skill. */
 export const skillPact = table(
   {

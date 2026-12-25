@@ -15,6 +15,7 @@ import { isDroneItemId } from "@sidereal/content/drone-rules";
 import {
   ITEM_ROLL_REVISION,
   type ItemQuality,
+  type ItemStat,
   type RollSource,
 } from "@sidereal/content/item-rolls";
 import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
@@ -65,6 +66,8 @@ export interface RollRequest {
   makerId?: string;
   /** Only for an operator and a shop, which sells a named quality. */
   quality?: ItemQuality;
+  /** Custom Order: the stats its maker asked for, most wanted first. */
+  ordered?: readonly ItemStat[];
   /** The source of a Unique gives it to `characterId`. */
   unique?: boolean;
 }
@@ -117,7 +120,14 @@ export function createRoll(ctx: Context, request: RollRequest) {
   else ctx.db.itemRollChain.insert({ id: 0, link });
   const roll = unique
     ? uniqueItem(definitionId, request.level, source)!
-    : rollItem(seed, definitionId, request.level, source, quality)!;
+    : rollItem(
+        seed,
+        definitionId,
+        request.level,
+        source,
+        quality,
+        request.ordered,
+      )!;
   const effects = rollEffects(
     seed,
     definitionId,
@@ -149,6 +159,7 @@ export function createRoll(ctx: Context, request: RollRequest) {
     ...rollGunLook(seed, definitionId, source),
     silencerId: "",
     silencerSource: "",
+    ordered: request.ordered?.join() ?? "",
   });
 }
 /** The item is gone for good, with its roll and its owner. Its receipt stays. */
@@ -372,6 +383,7 @@ export function checkItemRolls(ctx: Context) {
           row.qualityChosen && isItemQuality(row.quality)
             ? row.quality
             : undefined,
+          (row.ordered || undefined)?.split(",") as ItemStat[] | undefined,
         );
     const effects = ctx.db.itemEffect.itemId.find(row.itemId);
     if (

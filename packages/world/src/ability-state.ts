@@ -25,6 +25,8 @@ export const OVERCHARGE = "overcharge";
 export const UMBRELLA = "umbrella";
 export const EMERGENCY_RESTART = "emergency-restart";
 export const CANNIBALISE = "cannibalise";
+export const FIELD_BENCH = "field-bench";
+export const CUSTOM_ORDER = "custom-order";
 export const LAST_STAND = "last-stand";
 export const NUMB = "numb";
 export const RALLY = "rally-point";
@@ -113,6 +115,8 @@ export function handsBusy(
     numb = cueUntil(db, characterId, NUMB, now),
     knee = cueUntil(db, characterId, LAST_STAND, now);
   if (numb) return `You are numb. ${again(numb)}`;
+  if (cueUntil(db, characterId, FIELD_BENCH, now))
+    return "Your hands are at work. Step away to stop";
   if (reload) return undefined;
   if (knee) return `You are on one knee. ${again(knee)}`;
   if (db.placedGear?.count())

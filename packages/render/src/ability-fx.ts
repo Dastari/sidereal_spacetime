@@ -48,6 +48,7 @@ export const CUE_RINGS: Readonly<
   "jury-rig": { color: "#ff9a2e", diameterM: 1.6 },
   "push-it": { color: "#4fb4ff", diameterM: 1.6 },
   "emergency-restart": { color: "#ffd23f", diameterM: 1.7, pulse: 0.25 },
+  "field-bench": { color: "#ff9a2e", diameterM: 1.6, pulse: 0.12 },
   "map-swap": { color: "#b58cff", diameterM: 1.75 },
   "throw-line": { color: "#5fe3ff", diameterM: 1.6, line: true },
   "line-haul": { color: "#5fe3ff", diameterM: 1.6 },
