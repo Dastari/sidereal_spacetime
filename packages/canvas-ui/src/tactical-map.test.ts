@@ -357,7 +357,8 @@ it("keeps the names of two places on one spot apart, and calls neither a waypoin
     {
       tactical: {
         ...tactical,
-        waypoint: gate,
+        // The bar with range and bearing says this one, so any "Waypoint" is on the chart.
+        ...{ waypoint: gate, stage: "Cruising" },
         stations: [
           { id: "k", kind: "station", name: "Keystone", x: 0, y: 0 },
           { id: "g", kind: "gate", name: "Far Gate", ...gate },
