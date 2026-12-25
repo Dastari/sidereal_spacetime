@@ -4,6 +4,7 @@ import type { Bill } from "@sidereal/content/industry-core";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { prefabById } from "@sidereal/content/prefabs";
 import {
+  BUILD_PRICES,
   buildRooms,
   snapFixture,
   type BuildEdit,
@@ -553,6 +554,51 @@ test("only in the room, on free floor, and never by a stranger", () => {
   });
   expect(() => build(ORE, stranger)).toThrow();
   expect(lineRow()).toBeUndefined();
+});
+
+test("a recycler takes scrap and unwanted things, never what a player would miss", () => {
+  strip(owner);
+  const price = BUILD_PRICES.recycler;
+  give(owner, price);
+  build([{ do: "recycler", x: 1.5, y: 5.5, turns: 1 }]);
+  expect(carried(owner)).toEqual({});
+  const machine = { lineId: lineRow()!.id, machineId: "p1" };
+  put(owner, lineRow()!.x + 3.4, lineRow()!.y + 5.5);
+  const things = (id: string) =>
+    [...db().inventoryItem.by_character.filter(owner.id)].filter(
+      (i) => i.definitionId === id,
+    );
+  const scrap = (itemId: string) =>
+    as(owner, "scrapInMachine", { ...operation(owner), ...machine, itemId });
+  const slot = () => state().plants.p1.input["raw-scrap"] ?? 0;
+
+  give(owner, { "alloy-sheet": 5, "iron-ingot": 1, "polymer-resin": 2 });
+  // Five plates of one kilogram, a quarter of it lost.
+  scrap(things("alloy-sheet")[0]!.id);
+  expect([slot(), things("alloy-sheet").length]).toEqual([3, 0]);
+  // Bars are metal already, and resin has none in it.
+  for (const id of ["iron-ingot", "polymer-resin"])
+    expect(() => scrap(things(id)[0]!.id)).toThrow("too little metal");
+  const worn = [...db().inventoryItem.by_character.filter(owner.id)].find(
+    (i) => i.equipmentSlot,
+  )!;
+  expect(() => scrap(worn.id)).toThrow("Only things in your bag");
+  expect(() => scrap("somebody-elses")).toThrow("Only things in your bag");
+
+  // With loose scrap it makes a batch: ten in, seven ingots out.
+  give(owner, { "raw-scrap": 7 });
+  as(owner, "loadFactoryMachine", {
+    ...{ ...operation(owner), ...machine },
+    ...{ productId: "raw-scrap", units: 7 },
+  });
+  as(owner, "orderFactoryMachine", {
+    ...{ ...machine, productId: "iron-ingot", batches: 1 },
+  });
+  pass(20_000_000n);
+  as(owner, "unloadFactoryMachine", {
+    ...{ ...operation(owner), ...machine, slot: "out" },
+  });
+  expect(carried(owner)["iron-ingot"]).toBe(1 + 7);
 });
 
 test("a pack takes as much as fits", () => {

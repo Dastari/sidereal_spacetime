@@ -2799,6 +2799,41 @@
         "metal": "plastic"
       },
       "fixedGlow": true
+    },
+    "item.part_raw_scrap": {
+      "files": {
+        "lod0": {
+          "file": "field/part_raw_scrap.glb",
+          "sha256": "fbf5e32692011fd3a0947038d987f52b2e8ff07d15d2b07b9a71db01df40110a",
+          "bytes": 106156,
+          "tris": 1288
+        },
+        "lod1": {
+          "file": "field/part_raw_scrap.lod1.glb",
+          "sha256": "7f6b39c8a95757f73794a7ed7cc1304d7ab2e15a6b6ffb83f0f4b21f9a45671c",
+          "bytes": 50016,
+          "tris": 450
+        }
+      },
+      "palette": {
+        "dark": "#1b1e26",
+        "suit_secondary": "#5d86b0",
+        "metal": "#aebac8",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#c25a2c",
+        "accent": "#f0ab3c"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor",
+        "metal": "plastic"
+      },
+      "fixedGlow": true
     }
   }
 }

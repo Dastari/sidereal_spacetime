@@ -306,6 +306,11 @@
       "model": "3ba5e38793fd8f173b7275803735a3978fe6785fd75293808188ca07ee796d2b",
       "cells": [1, 1]
     },
+    "item.part_raw_scrap": {
+      "sha256": "8e6a090ee771e35bc2ca35d917dcf9cbc3f38d6149f83028ee7744b54e6681a5",
+      "model": "fbf5e32692011fd3a0947038d987f52b2e8ff07d15d2b07b9a71db01df40110a",
+      "cells": [1, 1]
+    },
     "item.part_reinforced_polymer": {
       "sha256": "51c0b397a6515d2097d5394827175cdcdd4b616c030689c504695962a8da4326",
       "model": "3184c959964c98e5cad5f804e93d6d0d916c4d82fee50f6557fd06b1962fbeb4",

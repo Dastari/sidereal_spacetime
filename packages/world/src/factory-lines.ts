@@ -28,6 +28,7 @@ import {
   nextScheduledRepairMicros,
   plantGoods,
   rebuildFloor,
+  recipeOf,
   repairMachineInFloor,
   type Floor,
 } from "@sidereal/sim/factory-floor";
@@ -447,7 +448,7 @@ export function settleLine(
       CRAFTED_ITEM_SOURCE,
     );
   const { at, turns, coolTurns, finished, behind } = done;
-  payOrders(ctx, lineId, finished);
+  payOrders(ctx, lineId, finished, floor.state.plants);
   let turned =
     turns.length < run.turns.length || coolTurns.length < run.coolTurns.length;
   if (!behind) {
@@ -596,6 +597,7 @@ function payOrders(
   ctx: Context,
   lineId: string,
   finished: ReturnType<typeof replay>["finished"],
+  plants: Floor["state"]["plants"],
 ) {
   if (!finished.length) return;
   for (const machine of new Set(finished.map((batch) => batch.machine))) {
@@ -624,7 +626,10 @@ function payOrders(
       order.characterId,
       order.productId,
       parts.reduce((sum, { count }) => sum + count, 0) *
-        (catalog().get(order.productId)?.recipe?.output ?? 0),
+        (recipeOf(catalog(), {
+          target: order.productId,
+          facility: plants[machine]!.facility,
+        })?.output ?? 0),
     );
   }
 }

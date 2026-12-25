@@ -32447,6 +32447,26 @@
           "bytes": 275944
         }
       ]
+    },
+    {
+      "path": "assets/ci/scrap-goods-r001-lfs.tar.xz",
+      "bytes": 33336,
+      "sha256": "702c8e1561fabbd4236c5e38698da988d15f32b43ea0db909555bdef9a2e6e6e",
+      "status": "Scrap metal as an item; CI hydration only",
+      "objects": [
+        {
+          "sha256": "7f6b39c8a95757f73794a7ed7cc1304d7ab2e15a6b6ffb83f0f4b21f9a45671c",
+          "bytes": 50016
+        },
+        {
+          "sha256": "8e6a090ee771e35bc2ca35d917dcf9cbc3f38d6149f83028ee7744b54e6681a5",
+          "bytes": 7501
+        },
+        {
+          "sha256": "fbf5e32692011fd3a0947038d987f52b2e8ff07d15d2b07b9a71db01df40110a",
+          "bytes": 106156
+        }
+      ]
     }
   ]
 }

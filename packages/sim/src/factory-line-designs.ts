@@ -10,7 +10,7 @@ import {
   type PieceLook,
 } from "@sidereal/content/conveyor";
 import { machineLayout } from "@sidereal/content/factory";
-import { FACILITIES } from "@sidereal/content/industry-core";
+import { FACILITIES, type Facility } from "@sidereal/content/industry-core";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type {
   DeckCollisionFrame,
@@ -122,7 +122,7 @@ function cellLayout() {
   return lay(f, "parts", [21, 9], [24, 9]);
 }
 /** Crate, one medium machine, crate. */
-function shortLayout(facility: "smelter") {
+function shortLayout(facility: "smelter" | "recycler") {
   let f = emptyLayout(13, 8);
   f.stores = [
     { id: "ore", x: 2, y: 4, turns: 0 },
@@ -249,9 +249,12 @@ const BENCHES = [
   ["polymer", "polymer_plant", "polymer-resin"],
   ["parts", "fabricator_sm", "patch-kit"],
 ] as const;
-function benchLayout() {
-  const f = emptyLayout(28, 5);
-  f.machines = BENCHES.map(([id, facility], i) => ({
+function benchLayout(
+  benches: readonly (readonly [string, Facility, string])[] = BENCHES,
+  width = 28,
+) {
+  const f = emptyLayout(width, 5);
+  f.machines = benches.map(([id, facility], i) => ({
     id,
     facility,
     size: "sm",
@@ -473,6 +476,36 @@ export const LINE_DESIGNS: readonly LineDesign[] = [
         policy: "staff_only",
       },
     ],
+  },
+  {
+    id: "keystone-recycling",
+    name: "Recycling line",
+    place: { planId: "keystone", room: "recycle" },
+    // Under the hoppers, where the scrap comes down.
+    origin: [67, 25],
+    layout: shortLayout("recycler"),
+    orders: { recycler: "iron-ingot" },
+    crates: [
+      oreCrate("ore", "Scrap crate", "raw-scrap", [2, 5.5]),
+      {
+        store: "goods",
+        name: "Ingot crate",
+        access: [12, 5.5],
+        policy: "staff_only",
+      },
+    ],
+  },
+  {
+    // Recycling itself is for the people who work there, so this one stands beside the
+    // other hand machines.
+    id: "keystone-bench-recycler",
+    name: "Hand recycler",
+    place: { planId: "keystone", room: "factory" },
+    origin: [116, 49],
+    layout: benchLayout([["recycler", "recycler", "iron-ingot"]], 8),
+    orders: { recycler: "iron-ingot" },
+    crates: [],
+    public: true,
   },
   {
     id: "keystone-sorting",

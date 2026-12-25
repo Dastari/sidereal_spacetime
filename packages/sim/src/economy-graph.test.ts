@@ -26,6 +26,9 @@ it("gives every thing a source and a use, all the way from rock to the end", () 
 });
 it("follows the chains of mining and quantum fuel", () => {
   expect(FIELD_RAW_MATERIALS.length).toBeGreaterThan(5);
+  expect(of("raw-scrap")).toMatchObject({
+    ...{ needed: true, uses: ["iron-ingot", "copper-cathode"] },
+  });
   for (const id of FIELD_RAW_MATERIALS.filter((id) => id !== "raw-scrap"))
     expect(of(id), id).toMatchObject({ sources: ["mined"], needed: true });
   expect(of("quantum-canister")).toMatchObject({
@@ -65,6 +68,9 @@ it("finds each kind of leak", () => {
   // A skill that gives a fifth more goods for the same metal, twice round.
   const melt = { id: "iron-ingot", output: 12, inputs: { "alloy-sheet": 10 } };
   expect(leak({ make: [...rules.make, melt] })).toContain("without end");
+  // A recycler that loses nothing: scrap it, make it again, and there is more of it.
+  const whole = { id: "iron-ingot", output: 12, inputs: { "raw-scrap": 7 } };
+  expect(leak({ make: [...rules.make, whole] })).toContain("without end");
   expect(leak({ resell: [{ id: "medkit", paid: 40, gets: 41 }] })).toContain(
     "medkit: bought for",
   );

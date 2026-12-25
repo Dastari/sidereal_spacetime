@@ -1096,12 +1096,10 @@ def ware():
 
 
 def recycle():
-    """Its belt stays drawn: no recipe of today uses the recycler, so there is nothing it could carry."""
+    """Its line is real (keystone-recycling in factory-line-designs.ts) and stands under the hoppers."""
     r = Room("recycle")
     for x in (3.0, 7.6):
         r.put("hopper.4", x, 3.2, 180)
-    for i in range(5):
-        r.put("scan.belt.2", 5.0 + i * 2, 9.0)
     r.wall("e", 2.0, ["crate.stack.a", "crate.stack.b", 0.4, "barrel.4", "barrel.4", 0.4, "cabinet.power", "cabinet.power", 0.4, "locker.row.2"])
     r.wall("w", 11.0, ["cage.2", "cage.2", 0.4, "bin.sort", "bin.sort", 0.4, "bench.work.3"])
     r.put("arm.loader", 15.4, 12.0, 160)

@@ -49,6 +49,7 @@ test.each([
   ["refinery", [34, 42]],
   ["hopper", [34, 38]],
   ["belts", [66, 82]],
+  ["recycle", [74, 42]],
 ] as const)(
   "the lines of the %s stand on free floor, and people reach every crate and machine",
   (id, from) => {

@@ -5,6 +5,7 @@ export {
   FACILITY_NAMES,
   machineName,
   productItem,
+  type CarriedStack,
   type MachineActions,
   type MachineSnapshot,
 } from "./view";
