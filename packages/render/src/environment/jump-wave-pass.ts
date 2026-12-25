@@ -78,8 +78,9 @@ void main(){
   vec3 to=ground+vec3(sum.x,0.0,sum.y)-eye;
   float deep=max(0.01,dot(to,ahead));
   vec2 uv=0.5+0.5*vec2(dot(to,right)/dot(right,right),dot(to,up)/dot(up,up))/deep;
-  // Beyond the edge of the picture nothing is known: there it is seen as in a mirror.
-  uv=1.0-abs(1.0-abs(uv));
+  // Beyond the edge of the picture nothing is known: the way there gets shorter and shorter.
+  vec2 way=uv-vUV,room=max(mix(vUV,1.0-vUV,step(0.0,way)),0.001);
+  uv=vUV+sign(way)*room*(1.0-exp(-abs(way)/room));
   vec3 c=texture2D(textureSampler,clamp(uv,0.001,0.999)).rgb;
   c=c*(1.0+sum.z*0.9)*(1.0-min(0.92,sum.w))+vec3(0.78,0.88,1.0)*sum.z*0.24;
   gl_FragColor=vec4(c,here.a);
