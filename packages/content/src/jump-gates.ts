@@ -8,13 +8,35 @@
  */
 import halves from "./station-gate-halves.v1.json";
 import ring from "./station-gate-ring.v1.json";
+import wild from "./station-gate-wild.v1.json";
 import type { BlueprintSizeClassId } from "./construction-grammar";
 import type { StationPlan, StationPoint } from "./station-plan";
 
+/** A loose generator of a wild gate, in the upright circle round the way: its place on the circle (0 right,
+ * 90 on top), metres from the middle and along the way, and how far it hangs askew, all angles in degrees. */
+export interface GatePod {
+  on: number;
+  r: number;
+  dy: number;
+  roll: number;
+  lean: number;
+}
 export interface GateLook {
+  label: string;
   /** The solid parts: this plan, once for each place. Nobody goes in, so it has no berths. */
   plan: StationPlan;
   parts: readonly { at: StationPoint; heading: number }[];
+  /** Drawn instead of the walls and roofs of the plan, which then only keeps ships and people out. */
+  pods?: readonly GatePod[];
+  /** The circle of the pods leans back by so many degrees, so that a pilot, who looks straight down, sees it
+   * open. 0: it stands upright. Ships fly through its middle either way. */
+  leanDeg?: number;
+  /** Whose colours a new gate of this look wears. */
+  factionId?: string;
+  /** Piece of the station kit under each lamp. */
+  lampPiece?: string;
+  /** Ships come out of the middle of the light, and are in their half of the way after so many metres. */
+  middleM?: number;
   /** Machines on the roofs, in the frame of a wing: piece of the station kit, middle, size, quarter turns. */
   roofs: readonly {
     piece: string;
@@ -33,8 +55,8 @@ export interface GateLook {
   /** The light that opens, and how far it reaches along the way. */
   light: {
     /** `rings`: light runs from ring to ring into the last one. For a ship that comes out it runs the
-     * other way, and the first one opens. */
-    kind: "curtain" | "rings";
+     * other way, and the first one opens. `storm`: lightning from the generators into the middle. */
+    kind: "curtain" | "rings" | "storm";
     /** Ships go into the light here, metres along the way, and come out of it as far before the middle. */
     atM: number;
     /** The gate needs this time to bring the ship from its place into the light. */
@@ -64,7 +86,24 @@ export type GateFares = Readonly<Record<BlueprintSizeClassId, number>>;
 const WATCH_FARES: GateFares = { XS: 0, S: 0, M: 100, L: 300, XL: 300 };
 
 const HALVES = halves as unknown as StationPlan,
-  RING_LINE = ring as unknown as StationPlan;
+  RING_LINE = ring as unknown as StationPlan,
+  WILD_SIDE = wild as unknown as StationPlan;
+/** One of the two generators beside the way of a wild gate, 23 m wide. Leaning, it is this much deeper. */
+function wildSide(deeperM: number): StationPlan {
+  const depth = 10 + deeperM,
+    rect: [number, number, number, number] = [0, 0, 23, depth];
+  return {
+    ...WILD_SIDE,
+    // Another shape is another revision: a gate that stands somewhere keeps to what it was built from.
+    revision: WILD_SIDE.revision + deeperM,
+    wings: WILD_SIDE.wings.map((w) => ({
+      ...w,
+      origin: [w.origin[0], -depth / 2] as StationPoint,
+      bounds: rect,
+    })),
+    rooms: WILD_SIDE.rooms.map((room) => ({ ...room, rect })),
+  };
+}
 const lampRow = [0, 1, 2, 3, 4].map((i): StationPoint => [
     -26 - i,
     -(30 + i * 13),
@@ -74,9 +113,67 @@ const lampRow = [0, 1, 2, 3, 4].map((i): StationPoint => [
 const BEACON = "roof.equip.beacon.xxl",
   PYLON = "platform.pylon.roof";
 
+/** How far the circle of a wild gate leans back. The owner chose between 45 and 0, which is upright. This is
+ * the one number to change; gates that stand already must then be taken away and placed again. */
+const WILD_LEAN_DEG = 45;
+/** Five loose generators in a circle, made of scrap by raiders. The ship flies through the middle.
+ * Look approved by the owner on 25 December 2026. */
+export function wildGate(leanDeg: number): GateLook {
+  // 1 at 45 degrees.
+  const lean = Math.sin((leanDeg * Math.PI) / 180) * Math.SQRT2;
+  return {
+    label: "Wild gate",
+    plan: wildSide(Math.round(10 * lean)),
+    // Round the two generators that hang beside the way; the others are far above and below the ships.
+    parts: [
+      { at: [0, -4 + 3 * lean], heading: 0 },
+      { at: [-0.2, -0.6 + 3.6 * lean], heading: Math.PI },
+    ],
+    pods: [
+      { on: 94, r: 37, dy: 2, roll: 8, lean: 5 },
+      { on: 9, r: 37, dy: -2, roll: -10, lean: -6 },
+      { on: 170, r: 38, dy: 1.5, roll: 12, lean: 7 },
+      { on: -60, r: 35, dy: -1.5, roll: -7, lean: 8 },
+      { on: -128, r: 37.5, dy: 2.5, roll: 14, lean: -7 },
+    ],
+    leanDeg,
+    factionId: "riftjack",
+    roofs: [],
+    lampPiece: "dock.buoy",
+    mouthM: 24,
+    middleM: 36,
+    startM: 12,
+    light: {
+      kind: "storm",
+      sky: "red",
+      atM: 0,
+      pullS: 1,
+      deepM: 8,
+      charging: "#ff7c3f",
+      open: "#ff7c3f",
+    },
+    lamps: [
+      [-27, -46],
+      [-28, -62],
+      [-29, -78],
+    ],
+    posts: [
+      [-31, -94],
+      [-31, 60],
+    ],
+    waitM: 62,
+    outM: 74,
+    reachM: 110,
+    bowDeg: 30,
+    speedMs: 20,
+    fares: { XS: 0, S: 0, M: 0, L: 0, XL: 0 },
+  };
+}
+
 export const GATE_LOOKS: Readonly<Record<string, GateLook>> = {
   /** Two halves with light between them: the small local gate. */
   halves: {
+    label: "Two halves",
     plan: HALVES,
     parts: [
       { at: [0, 0], heading: 0 },
@@ -145,6 +242,7 @@ export const GATE_LOOKS: Readonly<Record<string, GateLook>> = {
   },
   /** Four rings that throw the ship: the large gate between star systems. */
   ring: {
+    label: "Ring accelerator",
     plan: RING_LINE,
     parts: [
       { at: [0, 0], heading: 0 },
@@ -191,6 +289,7 @@ export const GATE_LOOKS: Readonly<Record<string, GateLook>> = {
     speedMs: 20,
     fares: WATCH_FARES,
   },
+  wild: wildGate(WILD_LEAN_DEG),
 };
 export const gateLook = (id: string | undefined): GateLook | undefined =>
   id !== undefined && Object.hasOwn(GATE_LOOKS, id)
@@ -199,3 +298,9 @@ export const gateLook = (id: string | undefined): GateLook | undefined =>
 /** The look whose solid parts are this plan. */
 export const gateLookOfPlan = (planId: string): GateLook | undefined =>
   Object.values(GATE_LOOKS).find(({ plan }) => plan.id === planId);
+/** Plans that only keep ships and people out: something else is drawn there. */
+export const UNDRAWN_PLANS: ReadonlySet<string> = new Set(
+  Object.values(GATE_LOOKS).flatMap(({ plan, pods }) =>
+    pods ? [plan.id] : [],
+  ),
+);

@@ -445,9 +445,9 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
       {
         id: "scales",
         kind: "visit",
-        place: "keystone.cargo",
+        place: "keystone.inspect",
         seconds: 10,
-        text: "Watch the scales in the cargo bay",
+        text: "Watch the scales in Cargo inspection",
       },
       {
         id: "list",

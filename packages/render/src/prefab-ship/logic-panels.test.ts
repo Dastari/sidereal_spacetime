@@ -7,7 +7,11 @@ import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { shipLogicModel } from "@sidereal/sim/ship-logic-model";
 import { hasHood, hullButton } from "@sidereal/sim/structure/from-ship";
-import { createExteriorPanelLibrary, panelMatrix } from "./logic-panels";
+import {
+  createExteriorPanelLibrary,
+  createLogicPanels,
+  panelMatrix,
+} from "./logic-panels";
 
 test("fleet panels share exterior geometry but isolate state, transforms and removal", () => {
   const engine = new NullEngine();
@@ -52,6 +56,26 @@ test("fleet panels share exterior geometry but isolate state, transforms and rem
     second.dispose();
     library.dispose();
     expect(mesh.isDisposed()).toBe(true);
+  } finally {
+    engine.dispose();
+  }
+});
+
+test("lamps that no button shows have copies too, so that their shader is built ahead", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine),
+      panels = createLogicPanels(
+        scene,
+        new TransformNode("ship", scene),
+        prefabById("fed.s.wren")!,
+        defaultPrefabComponentCatalog(),
+        undefined,
+        { url: null },
+      ),
+      hidden = panels.meshes().filter((mesh) => !mesh.isEnabled());
+    expect(hidden.length).toBeGreaterThan(0);
+    expect(hidden.every((mesh) => mesh.hasThinInstances)).toBe(true);
   } finally {
     engine.dispose();
   }

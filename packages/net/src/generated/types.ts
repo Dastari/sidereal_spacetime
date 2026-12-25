@@ -2238,6 +2238,33 @@ export const FieldWork = __t.object("FieldWork", {
 });
 export type FieldWork = __Infer<typeof FieldWork>;
 
+export const Freighter = __t.object("Freighter", {
+  shipId: __t.string(),
+  deliveryId: __t.string(),
+  stationId: __t.string(),
+  arrivesMicros: __t.i64(),
+  stage: __t.string(),
+  stageMicros: __t.i64(),
+  threatShipId: __t.string(),
+  stuckMicros: __t.i64(),
+  aloneMicros: __t.i64(),
+});
+export type Freighter = __Infer<typeof Freighter>;
+
+export const FreighterSwitch = __t.object("FreighterSwitch", {
+  id: __t.string(),
+  on: __t.bool(),
+});
+export type FreighterSwitch = __Infer<typeof FreighterSwitch>;
+
+export const FreighterTrip = __t.object("FreighterTrip", {
+  id: __t.string(),
+  arrivesMicros: __t.i64(),
+  news: __t.string(),
+  damage: __t.string(),
+});
+export type FreighterTrip = __Infer<typeof FreighterTrip>;
+
 export const GameReadAccess = __t.object("GameReadAccess", {
   owner: __t.identity(),
   allowed: __t.bool(),
@@ -3578,6 +3605,7 @@ export const OwnStationCautionRow = __t.object("OwnStationCautionRow", {
   shipId: __t.string(),
   step: __t.u8(),
   saidMicros: __t.u64(),
+  struck: __t.string(),
 });
 export type OwnStationCautionRow = __Infer<typeof OwnStationCautionRow>;
 
@@ -5979,6 +6007,16 @@ export const StationAttacker = __t.object("StationAttacker", {
 });
 export type StationAttacker = __Infer<typeof StationAttacker>;
 
+export const StationBatteryInView = __t.object("StationBatteryInView", {
+  deviceId: __t.string(),
+  stationId: __t.string(),
+  charge: __t.f64(),
+  perSecond: __t.f64(),
+  sinceMicros: __t.u64(),
+  working: __t.bool(),
+});
+export type StationBatteryInView = __Infer<typeof StationBatteryInView>;
+
 export const StationBeamJob = __t.object("StationBeamJob", {
   containerId: __t.string(),
   emitterKey: __t.string(),
@@ -6129,6 +6167,7 @@ export const StationCaution = __t.object("StationCaution", {
   step: __t.u8(),
   saidMicros: __t.u64(),
   hitMicros: __t.u64(),
+  struck: __t.string(),
 });
 export type StationCaution = __Infer<typeof StationCaution>;
 
@@ -7608,6 +7647,9 @@ export type VisibleSkillPactRow = __Infer<typeof VisibleSkillPactRow>;
 export const VisibleSkillPacts = __t.object("VisibleSkillPacts", {});
 export type VisibleSkillPacts = __Infer<typeof VisibleSkillPacts>;
 
+export const VisibleStationBatteries = __t.object("VisibleStationBatteries", {});
+export type VisibleStationBatteries = __Infer<typeof VisibleStationBatteries>;
+
 export const VisibleStationBerths = __t.object("VisibleStationBerths", {});
 export type VisibleStationBerths = __Infer<typeof VisibleStationBerths>;
 
@@ -7624,6 +7666,7 @@ export const VisibleStationDelivery = __t.object("VisibleStationDelivery", {
   arrivesMicros: __t.i64(),
   loaded: __t.bool(),
   goods: __t.string(),
+  news: __t.string(),
 });
 export type VisibleStationDelivery = __Infer<typeof VisibleStationDelivery>;
 

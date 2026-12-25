@@ -13,6 +13,8 @@ export interface ShopTrade {
     readonly when: string;
     /** How many of the goods here it brings. Undefined until it is loaded. */
     readonly brings?: number;
+    /** The one before it was shot down, or it was attacked itself and comes later. */
+    readonly news?: "lost" | "late";
   };
   /** Names of what is sold out. */
   readonly short: readonly string[];
@@ -50,7 +52,15 @@ export function tradeLines(trade: ShopTrade, mode: "buy" | "sell"): string[] {
         ? `, with ${ship.brings} of the goods here`
         : ", with nothing for this shop";
   return [
-    ...(ship ? [`${ship.name} ${ship.when}${cargo}`] : []),
+    ...(!ship
+      ? []
+      : ship.news === "lost"
+        ? [
+            `The ${ship.name.toLowerCase()} was lost. The next one comes ${ship.when}`,
+          ]
+        : [
+            `${ship.name} ${ship.news === "late" ? "held up, now " : ""}${ship.when}${cargo}`,
+          ]),
     ...(short.length ? [`Sold out: ${some(short.map(nameText))}`] : []),
   ];
 }

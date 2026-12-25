@@ -5,6 +5,7 @@ import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
 import * as worldModule from "./index";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { newSystemMap } from "@sidereal/content/system-map";
+import { PUMP_ID } from "@sidereal/content/service-depots";
 import { stationCameras } from "@sidereal/content/station-cameras";
 import { stationServicesOf } from "@sidereal/content/station-services";
 import { parseStationPlanBlueprint } from "@sidereal/sim/station-draft";
@@ -535,6 +536,19 @@ describe("stations and people", () => {
     expect(refused({ ...stock, quantity: most + 1 })).toMatch("No more than");
     undo(set.operationId);
     expect(general().shelves[0]!.quantity).toBe(shelf!.quantity);
+
+    // The pumps at the berths have a tank, but no door.
+    const pump = () => shopsOf().find((s) => s.id === PUMP_ID)!;
+    const [tank] = pump().shelves;
+    expect(pump().open).toBeUndefined();
+    does({
+      ...{ do: "stock", id: id!, shopId: PUMP_ID, quantity: 7 },
+      ...{ definitionId: tank!.definitionId, quality: tank!.quality },
+    });
+    expect(pump().shelves[0]!.quantity).toBe(7);
+    expect(refused({ ...shop, do: "shop", shopId: PUMP_ID, open: false })).toBe(
+      "There is no such shop on this station",
+    );
   });
 
   test("a person goes to a station and back to where they stood", () => {

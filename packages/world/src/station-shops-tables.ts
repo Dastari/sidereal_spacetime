@@ -112,6 +112,8 @@ export const visibleStationDeliveryProjection = t.row(
     loaded: t.bool(),
     /** JSON list of [shopId, definitionId, quality, count], only for the shops in this room. */
     goods: t.string(),
+    /** lost: the ship before this one never came (#1441). late: this one was held up. */
+    news: t.string(),
   },
 );
 /** Goods in the docked ships of the caller that shops buy (#1241). */

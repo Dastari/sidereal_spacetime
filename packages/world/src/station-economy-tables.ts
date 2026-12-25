@@ -104,7 +104,7 @@ export const stationStockChange = table(
     id: t.string().primaryKey(),
     stationId: t.string(),
     /** opening | new-goods | supply | parts | metal | residents | works | yard | ship-called |
-     * player-buy | player-sell | ship-buy | developer */
+     * freighter-lost (its goods are gone) | freighter-late (ref: the arrival it had before) | player-buy | player-sell | ship-buy | developer */
     kind: t.string(),
     /** The character who bought or sold, the account that called the ship, or empty. */
     actorId: t.string(),

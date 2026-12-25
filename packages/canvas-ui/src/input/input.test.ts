@@ -207,6 +207,8 @@ it.each([
         expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(b.r);
       }
     }
+    // Every skill that can lie ready at the helm has its place.
+    expect(hud.skills.w).toBe(3 * 48 + 2 * 6);
     expect(hud.weapon.y + hud.weapon.h).toBeLessThanOrEqual(hud.interaction.y);
     for (const r of [hud.status, hud.interaction, hud.weapon])
       expect(

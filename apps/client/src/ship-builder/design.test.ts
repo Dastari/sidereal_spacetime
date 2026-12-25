@@ -1,3 +1,4 @@
+import { designLineNodes, editDesignLines } from "@sidereal/sim/vessel-lines";
 import { expect, test } from "vitest";
 import { prefabById, WREN_PLAN } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -13,6 +14,7 @@ import {
   roomStampToolId,
 } from "./design";
 import { looseShow } from "./bench";
+import { modulesView } from "./modules-view";
 import { previewDocument } from "./ships";
 import { pieceUnder, planFrame } from "./plan-frame";
 import { counterPrices, createReviewLock } from "./prices";
@@ -51,6 +53,43 @@ test("a second bunk goes in where the lockers stood, and undo brings all back", 
   while (design.redoLabel) design.redo();
   expect(design.pieces.filter((p) => p.what === "crew-bunk.sm")).toHaveLength(
     2,
+  );
+});
+test("a fighter gets another nose and drive on a page of its own, and undo gives them back", () => {
+  const design = createShipDesign(
+      prefabById("fed.xs.fighter-plan")!,
+      defaultPrefabComponentCatalog(),
+    ),
+    chosen: string[] = [],
+    view = () =>
+      modulesView(design, {
+        locked: false,
+        choose: (slot, to) => {
+          chosen.push(...design.setModule(slot, to).map(({ text }) => text));
+        },
+      })!;
+  expect(view().groups.map((g) => g.value)).toEqual(["lance", "delta", "twin"]);
+  // Every picture shows the ship, and on it the part.
+  for (const { options } of view().groups)
+    for (const { shapes } of options) {
+      expect(shapes.some((s) => s.strong)).toBe(true);
+      expect(shapes.some((s) => !s.strong)).toBe(true);
+    }
+  view().choose("nose", "hammer");
+  view().choose("drive", "ion");
+  expect(chosen).toEqual([]);
+  expect(design.undoLabel).toBe("Drive: ion drive");
+  const { changes } = orderView(design, counter().quote);
+  expect(changes.slice(0, 2)).toMatchObject([
+    { label: "Nose", before: "Long point", after: "Blunt" },
+    { label: "Drive", before: "Two short engines", after: "Ion drive" },
+  ]);
+  expect(changes.some(({ id }) => id.startsWith("hull-tiles"))).toBe(false);
+  while (design.undoLabel) design.undo();
+  expect(design.ship).toEqual(design.original);
+  // A Wren is not put together from such parts.
+  expect(modulesView(open(), { locked: false, choose: () => {} })).toBe(
+    undefined,
   );
 });
 test("a swap offers only what fits in that place", () => {
@@ -627,4 +666,38 @@ test("one door, one wall out, one wall up, and the order says the same (#1494)",
   expect(orderView(design, counter().quote).changes?.length).toBeGreaterThan(3);
   while (design.undoLabel) design.undo();
   expect(inside(design.ship)).toEqual(inside(WREN_PLAN));
+});
+
+test("pipes and cables are one more step of the design, unless some were laid at the console", () => {
+  const catalog = defaultPrefabComponentCatalog(),
+    nodes = designLineNodes(WREN_PLAN, catalog.revision),
+    laid = nodes
+      .flatMap((a) => nodes.map((b) => [a.id, b.id] as const))
+      .map(([from, to]) =>
+        editDesignLines(
+          WREN_PLAN,
+          { do: "lay-line", kind: "power", from, to, corners: [] },
+          catalog,
+        ),
+      )
+      .find((done) => "document" in done);
+  if (!laid || !("document" in laid)) throw Error("Nothing could be laid");
+  const design = open();
+  expect(design.setLines(laid.document)).toEqual([]);
+  expect(design.undoLabel).toBe("Pipes and cables");
+  expect(design.commands()).toEqual([
+    { do: "under-floor", lines: laid.document.serviceLines },
+  ]);
+  expect(orderView(design, counter().quote).changes).toContainEqual(
+    expect.objectContaining({ label: "Pipes and cables", before: "STANDARD" }),
+  );
+  design.undo();
+  expect(design.ship.serviceLines).toBeUndefined();
+  const why = "You laid pipes at the console",
+    kept = createShipDesign(
+      ...([WREN_PLAN, catalog, undefined, undefined] as const),
+      [{ lines: true, why }],
+    );
+  expect(kept.linesLock).toBe(why);
+  expect(kept.setLines(laid.document)[0]?.text).toBe(why);
 });

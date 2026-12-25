@@ -131,6 +131,8 @@ export function tradeOf(
         name: DELIVERY_ROUTES[next.route as DeliveryRoute].name,
         when: inTime(Number(next.arrivesMicros) / 1000 - now),
         brings: next.loaded ? cargo.size : undefined,
+        news:
+          next.news === "lost" || next.news === "late" ? next.news : undefined,
       },
       short: shopModels(shop)
         .filter(({ definitionId }) =>

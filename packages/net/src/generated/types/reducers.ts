@@ -153,6 +153,7 @@ import OperatorSetDefinitionGrantReducer from "../operator_set_definition_grant_
 import OperatorSetDeveloperGrantReducer from "../operator_set_developer_grant_reducer";
 import OperatorSetFactionPolicyReducer from "../operator_set_faction_policy_reducer";
 import OperatorSetFactoryCratePolicyReducer from "../operator_set_factory_crate_policy_reducer";
+import OperatorSetFreightersReducer from "../operator_set_freighters_reducer";
 import OperatorSetItemLookReducer from "../operator_set_item_look_reducer";
 import OperatorSetPirateBaseReducer from "../operator_set_pirate_base_reducer";
 import OperatorSetShipAmmoTestAccessReducer from "../operator_set_ship_ammo_test_access_reducer";
@@ -437,6 +438,7 @@ export type OperatorSetDefinitionGrantParams = __Infer<typeof OperatorSetDefinit
 export type OperatorSetDeveloperGrantParams = __Infer<typeof OperatorSetDeveloperGrantReducer>;
 export type OperatorSetFactionPolicyParams = __Infer<typeof OperatorSetFactionPolicyReducer>;
 export type OperatorSetFactoryCratePolicyParams = __Infer<typeof OperatorSetFactoryCratePolicyReducer>;
+export type OperatorSetFreightersParams = __Infer<typeof OperatorSetFreightersReducer>;
 export type OperatorSetItemLookParams = __Infer<typeof OperatorSetItemLookReducer>;
 export type OperatorSetPirateBaseParams = __Infer<typeof OperatorSetPirateBaseReducer>;
 export type OperatorSetShipAmmoTestAccessParams = __Infer<typeof OperatorSetShipAmmoTestAccessReducer>;

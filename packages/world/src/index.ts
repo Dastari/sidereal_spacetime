@@ -32,6 +32,8 @@ import {
   ownShipAutopilotProjection,
   shipAutopilot,
 } from "./ship-autopilot-tables";
+import * as freighters from "./freighters";
+import { freighter, freighterSwitch, freighterTrip } from "./freighter-tables";
 import * as pirates from "./pirate-ships";
 import {
   ownPirateNoticeProjection,
@@ -1045,6 +1047,9 @@ const db = schema(
     shipAutopilot,
     pirateBase,
     pirateShip,
+    freighterSwitch,
+    freighter,
+    freighterTrip,
     shipAfterburner,
     systemBody,
     bodyWorldMotion,
@@ -2461,16 +2466,22 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     };
     const hasTransit = ctx.db.shipTransit.count() > 0n;
     const orders = autopilotStep(ctx, shipDocked),
-      captains = pirates.captainsAtTheHelm(ctx);
-    const autopilot: typeof orders = captains
+      captains = [
+        pirates.captainsAtTheHelm(ctx),
+        freighters.freightersAtTheHelm(ctx),
+      ].flatMap((c) => c ?? []),
+      captainOf = (id: string) => captains.find((c) => c.ordered(id));
+    const autopilot: typeof orders = captains.length
       ? {
-          ordered: (id) => captains.ordered(id) || orders.ordered(id),
+          ordered: (id) => !!captainOf(id) || orders.ordered(id),
           holdsField: (id) => orders.holdsField(id),
           leftAlone: orders.leftAlone,
-          steer: (ship, definition, inField) =>
-            captains.ordered(ship.shipId)
-              ? captains.steer(ship, definition)
-              : orders.steer(ship, definition, inField),
+          steer: (ship, definition, inField) => {
+            const captain = captainOf(ship.shipId);
+            return captain
+              ? captain.steer(ship, definition)
+              : orders.steer(ship, definition, inField);
+          },
         }
       : orders;
     const hasRunningDark = ctx.db.shipRunningDark.count() > 0n;
@@ -2767,6 +2778,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     shipMountActivations.stepShipDefense(ctx);
     stepDefensePlatforms(ctx, previous?.last);
     pirates.stepPirates(ctx, previous?.last);
+    freighters.stepFreighters(ctx, previous?.last);
     shipMountActivations.stepMissileLocks(ctx);
     shipMountActivations.stepWeaponCooling(ctx, previous?.last);
     shipMountActivations.stepRailCharges(ctx);
@@ -4843,6 +4855,11 @@ export const operatorSetPirateBase = db.reducer(
   { operationId: t.string(), baseId: t.string(), on: t.bool(), ships: t.u32() },
   withComponentSnapshots(pirates.setPirateBase),
 );
+/** Supply ships that fly near players and can be attacked (#1441): off until somebody turns them on. */
+export const operatorSetFreighters = db.reducer(
+  { operationId: t.string(), on: t.bool() },
+  withComponentSnapshots(freighters.setFreighters),
+);
 /** Put an uncrewed ship of the Common Watch at a station's berth, and take one away. */
 export const operatorParkWatchShip = db.reducer(
   {
@@ -5543,6 +5560,11 @@ export const visibleStationSections = db.view(
   { name: "visible_station_sections", public: true },
   t.array(stationPowerTables.visibleStationSectionProjection),
   auth.gameView(stationPower.visibleStationSections),
+);
+export const visibleStationBatteries = db.view(
+  { name: "visible_station_batteries", public: true },
+  t.array(stationPowerTables.visibleStationBatteryProjection),
+  auth.gameView(stationPower.visibleStationBatteries),
 );
 export const ownStationPower = db.view(
   { name: "own_station_power", public: true },
