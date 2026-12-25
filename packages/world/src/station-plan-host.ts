@@ -50,6 +50,7 @@ import {
   stationPassages,
 } from "./station-passages";
 import { hangarOf, padUnder } from "./station-hangars";
+import { partsMayChange } from "./station-parts";
 import {
   findPublishedStationBlueprint,
   stationStructureFor,
@@ -163,6 +164,7 @@ export function writeStation(ctx: Context, args: Placed) {
   const moved =
     old &&
     !peopleMayChange(ctx, old, args) &&
+    !partsMayChange(ctx, old, args) &&
     (old.planId !== args.planId ||
       old.planRevision !== args.planRevision ||
       old.systemId !== args.systemId ||

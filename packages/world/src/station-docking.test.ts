@@ -94,6 +94,7 @@ import {
   leaveStation,
   placeCharacter,
   placeOnStation,
+  writeStation,
   stepStationActor,
 } from "./station-plan-host";
 import { stationPassages } from "./station-passages";
@@ -2200,6 +2201,39 @@ describe("landing pad with a hangar for each ship", () => {
     chooseHangar(w.f.context(a.owner), { shipId: second.shipId });
     expect(w.go(a, [47, 14])).toBe(true);
     expect(w.spot(a)).toMatchObject({ hangarId: second.shipId });
+  });
+
+  it("is built on, and taken away again, while ships are docked and people walk about", () => {
+    const f = fixture(),
+      host = () => f.db.stationPlanHost.stationId.find(STATION),
+      place = (planRevision: number) => {
+        const { revision: _, updatedMicros: __, ...row } = host();
+        writeStation(f.context(OPERATOR), { ...row, planRevision });
+      };
+    f.db.worldSystem ??= mockTable("id");
+    if (!f.db.worldSystem.id.find("sol"))
+      f.db.worldSystem.insert({ id: "sol" });
+    // Docked at a collar all the while.
+    const a = f.install(1, { x: 60, y: 186, heading: Math.PI / 2 });
+    moorShip(f.context(a.owner), host(), a.shipId, a.id);
+    const claim = { ...f.claim(a) };
+    expect(claim).toMatchObject({ phase: "docked" });
+    // Nobody is built in.
+    const b = f.install(2, { x: 26, y: -2, heading: 0 });
+    expect(() => place(2)).toThrow("is where Landing bay 1 will be");
+    f.db.shipWorldMotion.shipId.update({
+      ...f.db.shipWorldMotion.shipId.find(b.shipId),
+      ...{ x: 5000, y: 5000 },
+    });
+    place(2);
+    expect(host().planRevision).toBe(2);
+    expect(f.claim(a)).toEqual(claim);
+    // A ship below keeps its hangar.
+    expect(moorShip(f.context(b.owner), host(), b.shipId, b.id)).toBe("P1");
+    expect(() => place(1)).toThrow("is at berth P1");
+    f.db.stationBerthClaim.shipId.delete(b.shipId);
+    place(1);
+    expect(f.claim(a)).toEqual(claim);
   });
 
   it("does not let anybody in who has no ship there", () => {

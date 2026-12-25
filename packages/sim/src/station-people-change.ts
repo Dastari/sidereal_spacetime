@@ -18,7 +18,7 @@ import {
 } from "./station-structure";
 
 /** The same content, whatever the order of the keys: a published plan is written down sorted. */
-function alike(a: unknown, b: unknown): boolean {
+export function alike(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;

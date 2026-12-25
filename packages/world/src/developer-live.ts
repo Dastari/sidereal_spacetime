@@ -122,6 +122,7 @@ import {
   stationKnownTo,
   writeStation,
 } from "./station-plan-host";
+import { partsMayChange } from "./station-parts";
 import { applyShipJumpDriveConfig } from "./jump-drive";
 import { isShipLockedInTransit, relocateShip } from "./transit-gate";
 import { stationStructureFor } from "./station-plans";
@@ -959,6 +960,10 @@ function editStation(
     if (peopleOnly)
       w.lines.push(
         "Only the people change, so everybody aboard and every docked ship can stay",
+      );
+    else if (partsMayChange(w.ctx, host, after))
+      w.lines.push(
+        "All that stays is the same, so everybody aboard and every docked ship can stay",
       );
     else {
       requireEmptyStation(w, host);
