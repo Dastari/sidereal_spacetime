@@ -5083,6 +5083,8 @@ export default function App({
                     } else setServicePanel("");
                     return true;
                   },
+                  // The page that opens is the list of characters: nothing of this one is left.
+                  changeCharacter: () => location.reload(),
                   signOut: () => onSignOutRef.current(),
                   objectDetails: {
                     preview: (id, invalidate) =>
