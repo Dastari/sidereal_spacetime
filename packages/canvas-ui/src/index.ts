@@ -438,10 +438,9 @@ export type GameUIState = {
 /** What a pilot can choose as a destination: first the stations and jump gates, then the bodies. */
 function navigationPlaces(state: GameUIState) {
   return [
-    ...(state.tactical?.stations ?? []).map((place) => ({
-      ...place,
-      place: true,
-    })),
+    ...(state.tactical?.stations ?? [])
+      .filter(({ id }) => id !== state.tactical?.onStation?.stationId)
+      .map((place) => ({ ...place, place: true })),
     ...state.destinations.map((body) => ({ ...body, place: false })),
   ];
 }
