@@ -2484,6 +2484,9 @@ export default function App({
         ...((ownsCurrentShip || worksHere) && !stationVisit
           ? [{ id: "component-control", label: "Machines and lines" }]
           : []),
+        ...(ownsCurrentShip && !stationVisit
+          ? [{ id: "build-line", label: "Build a production line" }]
+          : []),
         ...(isAdmin && actor
           ? [{ id: "inventory-operations", label: "Inventory operations" }]
           : []),

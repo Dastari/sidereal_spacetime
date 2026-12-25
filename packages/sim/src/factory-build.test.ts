@@ -241,11 +241,14 @@ test("why something cannot stand there", () => {
     "That is outside this room.",
   );
   expect(why({ do: "take", x: 1, y: 1 })).toMatch(/Nothing of this line/);
-  expect(why(LINE[0]!, LINE[0]!)).toMatch(/own floor space/);
+  expect(why(LINE[0]!, LINE[0]!)).toMatch(/Another machine or crate/);
   // The builder stands in the door; somebody else in the middle of the room.
   const [px, py] = [site.at[0] + 1.5, site.at[1] + 5];
   const crowd = wing({ people: [[px, py]] });
   expect(crowd.draft([LINE[1]!]).problem).toBe("Someone stands there.");
+  expect(
+    wing({ builder: [px, py], people: [[px, py]] }).draft([LINE[1]!]).problem,
+  ).toBe("You stand there.");
   expect(
     crowd.draft([{ do: "belt", from: [dx, dy], to: [dx, dy + 1] }]).problem,
   ).toBe("Keep the floor in front of the door free.");
@@ -439,6 +442,15 @@ test("the line an operator set up can be changed in the same way", () => {
 test("a piece snaps to the grid under the cursor", () => {
   expect(snapFixture("crate", 0, [2.2, 3.9])).toEqual([2, 4]);
   expect(snapFixture("smelter", 1, [1.4, 6.6])).toEqual([1.5, 6.5]);
+  // At a wall it moves into the room, so that a narrow hold is no puzzle.
+  const { bounds } = wing().layout;
+  for (const x of [0.1, 2, 3.9])
+    for (const turns of [0, 1] as const) {
+      const [px, py] = snapFixture("recycler", turns, [x, 11], bounds);
+      expect(
+        wing().draft([{ do: "recycler", x: px, y: py, turns }]).problem,
+      ).toBeUndefined();
+    }
   for (const kind of [
     "smelter",
     "press",
