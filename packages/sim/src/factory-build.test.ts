@@ -239,7 +239,7 @@ test("why something cannot stand there", () => {
     "That is outside this room.",
   );
   expect(why({ do: "take", x: 1, y: 1 })).toMatch(/Nothing of this line/);
-  expect(why(LINE[0]!, LINE[0]!)).toMatch(/own floor space/);
+  expect(why(LINE[0]!, LINE[0]!)).toMatch(/Another machine or crate/);
   // The builder stands in the door; somebody else in the middle of the room.
   const [px, py] = [site.at[0] + 1.5, site.at[1] + 5];
   const crowd = wing({ people: [[px, py]] });

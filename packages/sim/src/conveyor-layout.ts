@@ -93,7 +93,7 @@ export const PROBLEMS = {
   support: "This piece needs a floor support, and the space below is taken.",
   span: "Too long without a support. Leave a gap below at least every fifth metre.",
   anchor: "A bridge must join a belt that stands on this level.",
-  overlap: "Machines and stock bins need their own floor space.",
+  overlap: "Another machine or crate stands there.",
   grid: "The ports of this machine miss the belt grid. Move it by half a metre.",
   "too-many": "Too many belts meet here. Use a splitter, a merger or a sorter.",
   "no-inlet": "Nothing here can take another belt.",
