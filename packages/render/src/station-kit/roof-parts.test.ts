@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { STATION_PLANS } from "@sidereal/content/station-plan";
+import { roofHeight } from "../station-docking";
 import { stationBerthSigns } from "../station-docking/roof-codes";
 import { roofParts } from "./roof-parts";
 import type { KitRoofTile } from "./roof-tiles";
@@ -23,8 +24,13 @@ it("puts parts and painted edges on the plates of a roof, and none on its letter
 });
 
 it("writes the number beside each airlock of a small station only", () => {
-  const signs = (id: string) =>
-    stationBerthSigns(STATION_PLANS.find((plan) => plan.id === id)!);
-  expect(signs("tumbe").map(({ text }) => text)).toEqual(["T1", "T2"]);
-  expect(signs("keystone")).toEqual([]);
+  const [tumbe, keystone] = ["tumbe", "keystone"].map((id) =>
+      STATION_PLANS.find((plan) => plan.id === id)!,
+    ),
+    signs = stationBerthSigns(tumbe!);
+  expect(signs.map(({ text }) => text)).toEqual(["T1", "T2"]);
+  // At the height of the roof, in a turned wing too: lower the cornice covers them.
+  for (const { roofAt } of signs)
+    expect(roofHeight(tumbe!, roofAt)).toBe(tumbe!.deckPitchM);
+  expect(stationBerthSigns(keystone!)).toEqual([]);
 });

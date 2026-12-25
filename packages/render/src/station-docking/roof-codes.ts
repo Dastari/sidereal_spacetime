@@ -74,6 +74,8 @@ export function stationBerthSigns(plan: StationPlan) {
           at[0] + along[0] * SIGN_SIDE_M + out[0] * SIGN_OUT_M,
           at[1] + along[1] * SIGN_SIDE_M + out[1] * SIGN_OUT_M,
         ] as StationPoint,
+        /** Inside the wall: the roof whose height the sign has, above the cornice. */
+        roofAt: [at[0] - out[0], at[1] - out[1]] as StationPoint,
         height: 4,
       };
     });

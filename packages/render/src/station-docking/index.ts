@@ -454,14 +454,9 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
       { text, at, up: roofHeight(plan, at) + 0.6, height },
       berth.kind === "eva" ? "#ffffff" : (district(berth.lane)?.color ?? PALE),
     );
-  for (const { berth, text, at, height } of stationBerthSigns(plan))
+  for (const { berth, text, at, roofAt, height } of stationBerthSigns(plan))
     add(
-      {
-        text,
-        at,
-        up: roofHeight(plan, berthFrame(plan, berth).at) + 0.6,
-        height,
-      },
+      { text, at, up: roofHeight(plan, roofAt) + 0.6, height },
       district(berth.lane)?.color ?? PALE,
     );
   for (const gate of laneGates(plan)) {
