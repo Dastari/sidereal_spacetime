@@ -32,3 +32,24 @@ it("matches accepted hatch and field states to visible rooms on the current ship
   readings[0].breathable = readings[1].breathable = true;
   expect(unsafe()).toEqual([]);
 });
+it("raises no alarm for the hatch that is open to a station, as long as the air there is good", () => {
+  const readings = [
+      { shipId: "here", compartmentId: "lock", breathable: true },
+    ],
+    entries = [
+      { id: "collar", room: "lock" },
+      { id: "side", room: "lock" },
+    ],
+    doors = new Map([["collar", true]]);
+  const unsafe = (intoStation?: (id: string) => boolean) =>
+    pressureWarnings("here", readings, entries, { doors, intoStation });
+  const docked = (id: string) => id === "collar";
+  expect(unsafe()).toEqual(["lock"]);
+  expect(unsafe(docked)).toEqual([]);
+  // Another hatch of the same room still leads into space.
+  doors.set("side", true);
+  expect(unsafe(docked)).toEqual(["lock"]);
+  doors.set("side", false);
+  readings[0]!.breathable = false;
+  expect(unsafe(docked)).toEqual(["lock"]);
+});

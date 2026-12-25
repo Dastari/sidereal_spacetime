@@ -17,6 +17,7 @@ import {
   atStationBerth,
   cratesInBeams,
   dockingPanel,
+  hatchesIntoStation,
   stationDockingScene,
 } from "./station-docking";
 
@@ -372,6 +373,24 @@ describe("the guns of the station", () => {
     expect(powered({ stationId: "other", armed: false })).toBe(true);
     expect(powered({ stationId: "keystone", armed: false })).toBe(false);
   });
+});
+
+it("knows which hatches of a docked ship open into the station", () => {
+  const open = (more: Record<string, unknown>) => {
+    const into = hatchesIntoStation(
+      world({ claim: { ...claim, entryId: "lock", ...more } }),
+      "wren",
+    );
+    return ["lock", "other"].filter((id) => into?.(id));
+  };
+  expect(open({})).toEqual(["lock"]);
+  expect(open({ phase: "clamping" })).toEqual([]);
+  expect(open({ phase: "departing" })).toEqual([]);
+  const of = (kind: string) =>
+    plan.berths.find((berth) => berth.kind === kind)!.id;
+  // A hangar has air all around the ship, a cargo bay has none.
+  expect(open({ berthId: of("bay") })).toEqual(["lock", "other"]);
+  expect(open({ berthId: of("cargo") })).toEqual([]);
 });
 
 describe("the way across a collar", () => {

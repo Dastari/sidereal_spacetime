@@ -13,13 +13,7 @@ import { uniqueQuality } from "./item-rolls";
 import { isFound } from "./never-made";
 import { blueprintOf } from "./research";
 import { shipPart } from "./ship-part-items";
-import {
-  isHandmade,
-  isLoot,
-  STATION_SHOPS,
-  shopOffers,
-  stationShop,
-} from "./station-shops";
+import { isHandmade, isLoot, STATION_SHOPS, shopOffers } from "./station-shops";
 
 export type ItemSource =
   | {
@@ -197,7 +191,7 @@ export function describeItemWhere(definitionId: string): string {
     const names = [
       ...new Set(
         shopSource.shops
-          .map((id) => stationShop(id)?.name ?? id)
+          .map((id) => STATION_SHOPS.find((shop) => shop.id === id)?.name)
           .filter(Boolean),
       ),
     ];

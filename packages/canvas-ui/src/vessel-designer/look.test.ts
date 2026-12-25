@@ -1,6 +1,10 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { kitFixture } from "../kit/test-fixture";
-import { createShipDesigner, type DesignerLookProps } from ".";
+import {
+  createShipDesigner,
+  type DesignerLookProps,
+  type DesignerModulesProps,
+} from ".";
 
 vi.mock("../faction-emblem", () => ({ drawFactionEmblem: () => {} }));
 afterEach(() => vi.unstubAllGlobals());
@@ -50,4 +54,46 @@ test("the look has a page of its own beside the parts, and says what was chosen"
   expect(f.has("designer-cockpit-dome")).toBe(false);
   f.click("designer-colours-b");
   expect(look.setColour).toHaveBeenCalledTimes(1);
+});
+
+test("whole parts of a ship are chosen by a picture of the ship, and the page goes with that ship", () => {
+  const f = kitFixture(1280, 800),
+    screen = createShipDesigner(f.ui),
+    choose = vi.fn(),
+    shape = {
+      strong: true,
+      points: [
+        [0, -1],
+        [3, 0],
+        [0, 1],
+      ],
+    } as const,
+    modules = {
+      groups: [
+        {
+          ...{ id: "nose", label: "Nose", value: "long" },
+          options: [
+            { id: "long", label: "Long", shapes: [shape] },
+            { id: "blunt", label: "Blunt", shapes: [shape] },
+          ],
+        },
+      ],
+      choose,
+    } satisfies DesignerModulesProps;
+  let props: { modules?: DesignerModulesProps } = { modules };
+  f.ui.draw = () =>
+    void screen.draw({
+      ...{ title: "Ship builder", shipName: "Teal", place: "Berth" },
+      ...{ leave: () => {}, shelf: { groups: [], pick: () => {} } },
+      ...{ numbers: [], problems: [], ...props },
+    });
+  f.paint();
+  f.click("designer-sides-modules");
+  f.click("designer-module-nose-long");
+  f.click("designer-module-nose-blunt");
+  expect(choose.mock.calls).toEqual([["nose", "blunt"]]);
+  props = {};
+  f.paint();
+  expect(f.has("designer-module-nose-blunt")).toBe(false);
+  expect(f.has("designer-sides-modules")).toBe(false);
 });

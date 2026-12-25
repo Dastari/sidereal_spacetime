@@ -164,6 +164,17 @@ test("S4-2: all twelve prefabs close their catalogue budgets and carry black-sta
   }
 });
 
+test("a ship for its pilot alone has nothing to complain about, not even that it has no bed", () => {
+  for (const faction of ["fed", "au", "rj", "cw", "ind", "cry"])
+    for (const kind of ["s.shuttle-plan", "xs.fighter-plan"]) {
+      const doc = prefabById(`${faction}.${kind}`)!;
+      expect(
+        compilePrefabShipSystems(doc, catalog.revision).report.issues,
+        doc.id,
+      ).toEqual([]);
+    }
+});
+
 test("healthy damage rows are the identity condition and do not change the systems hash", () => {
   const doc = PREFAB_SHIPS[0];
   const baseline = compilePrefabShipSystems(

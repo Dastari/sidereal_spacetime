@@ -5,6 +5,9 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { prefabById, SHIP_PLANS } from "@sidereal/content/prefabs";
@@ -25,6 +28,9 @@ import {
   mergeVisitorDocument,
   splitVisitorDocument,
 } from "@sidereal/sim/visitor-document";
+import { cabinLighting } from "../cabin-lighting";
+import { moldedLightRig } from "../molded-plastic";
+import { createPbrLightBudget, protectPbrLight } from "../pbr-light-budget";
 import { loadPrefabShipPresentation } from "../prefab-ship-presentation";
 import { configureShipBatches } from "./ship-palette";
 
@@ -190,6 +196,70 @@ it("a guest who sees another room gets the same ship as if it was built anew, an
   fresh.view.dispose();
   view.dispose();
   expect(before.isDisposed()).toBe(true);
+}, 120_000);
+
+it("the shaders of new rooms, and no others, are built before the rooms are shown", async () => {
+  serveAssets();
+  const scene = makeScene();
+  scene.activeCamera = new FreeCamera("eye", Vector3.Zero(), scene);
+  const sun = new DirectionalLight("sun", Vector3.Down(), scene),
+    cabin = cabinLighting(scene, [sun, ...moldedLightRig(scene).globalLights]),
+    budget = createPbrLightBudget(scene);
+  protectPbrLight(sun, 0);
+  configureShipBatches(scene);
+  const ship = guest("fed.s.wren-plan"),
+    root = new TransformNode("ship", scene),
+    view = (await loadPrefabShipPresentation(
+      scene,
+      root,
+      ship.knows(3),
+      undefined,
+      "{}",
+      undefined,
+      true,
+    ))!,
+    built = () =>
+      Object.keys(
+        (scene.getEngine() as unknown as { _compiledEffects: object })
+          ._compiledEffects,
+      ).sort(),
+    draw = (inside: boolean) => {
+      view.setInterior(inside);
+      cabin.structure(root.getChildMeshes());
+      cabin.update(inside);
+      budget.update(Vector3.Zero());
+      scene.incrementRenderId();
+      const used = new Set<string>();
+      for (const mesh of root.getChildMeshes())
+        if (mesh.isEnabled() && mesh.isVisible && mesh.getTotalVertices()) {
+          mesh.isReady(true);
+          for (const { effect } of mesh.subMeshes)
+            if (effect) used.add(effect._key);
+        }
+      return used;
+    };
+  // The model of the wall buttons comes a moment later.
+  const settled = () => new Promise((done) => setTimeout(done, 50));
+  await settled();
+  draw(true);
+  for (let i = 0; i < 20; i++) view.warmInactiveBank!(50);
+  const before = built(),
+    rooms = (await view.prepareRooms!(
+      ship.knows(4),
+      "{}",
+      async () => {},
+      cabin.cover,
+    ))!,
+    ready = built(),
+    ahead = ready.filter((shader) => !before.includes(shader));
+  expect(ahead).not.toEqual([]);
+  rooms.show();
+  await settled();
+  const used = draw(true);
+  expect(built().filter((shader) => !ready.includes(shader))).toEqual([]);
+  for (const shader of draw(false)) used.add(shader);
+  expect(ahead.filter((shader) => !used.has(shader))).toEqual([]);
+  view.dispose();
 }, 120_000);
 
 it("the hull seen from outside needs no more than the rooms that show there", () => {

@@ -130,6 +130,15 @@ export function drawSkillNote(
 }
 
 const HELM = { size: 48, gap: 6 } as const;
+const helmSlots = (abilities: readonly AbilityState[] | undefined) =>
+  ABILITY_ACTIONS.helm.flatMap((_, slot) => {
+    const state = abilityOnKey(abilities, "helm", slot);
+    return state ? [{ slot, state }] : [];
+  });
+/** Whether the helm shows a row of skills. */
+export const hasHelmAbilities = (
+  abilities: readonly AbilityState[] | undefined,
+) => helmSlots(abilities).length > 0;
 /** The helm abilities in a row from `left`, above `bottom`. Returns their box. */
 export function drawHelmAbilities(
   ui: CanvasUI,
@@ -138,10 +147,7 @@ export function drawHelmAbilities(
   abilities: readonly AbilityState[] | undefined,
   use: ((id: string) => void) | undefined,
 ): Rect | undefined {
-  const shown = ABILITY_ACTIONS.helm.flatMap((_, slot) => {
-    const state = abilityOnKey(abilities, "helm", slot);
-    return state ? [{ slot, state }] : [];
-  });
+  const shown = helmSlots(abilities);
   if (!shown.length) return undefined;
   const { size, gap } = HELM,
     w = shown.length * size + (shown.length - 1) * gap,

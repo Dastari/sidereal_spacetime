@@ -4,7 +4,9 @@
  */
 import type { ChartStation } from "@sidereal/canvas-ui";
 import { gateLook, gateLookOfPlan } from "@sidereal/content/jump-gates";
-import { gateWait } from "@sidereal/sim/jump-gate";
+import { freeStop, type SolidPlace } from "@sidereal/sim/autopilot";
+import { gateKeepOut, gateWait } from "@sidereal/sim/jump-gate";
+import { stationHullModel } from "@sidereal/sim/station-hull";
 import {
   STATION_DOCKING,
   stationOutlineDistance,
@@ -96,20 +98,67 @@ export function placesOf(
   ];
 }
 
+/** So near its waiting point a goal belongs to a gate. Beside a gate the ship is on its way elsewhere. */
+const GATE_GOAL_M = 100;
+/** The places that give the goal of the autopilot its name. */
+export const goalPlaces = (rows: PlaceRows, systemId: string) => {
+  const gates = [...rows.gates];
+  return placesOf({ stations: rows.stations, gates }, systemId).map((place) => {
+    const gate =
+        place.kind === "gate"
+          ? gates.find((row) => row.gateId === place.id)
+          : undefined,
+      look = gateLook(gate?.look);
+    return gate && look
+      ? { name: place.name, ...gateWait(gate, look), reachM: GATE_GOAL_M }
+      : place;
+  });
+};
+
+/** Half the size of a ship, and the free space that the autopilot likes to leave. More than the server
+ * asks for, so that it takes the point as it is. */
+const SHIP_ROOM_M = 180;
+/** The free point to stop at on the way to something at `to`. The server has the same rule, but it only
+ * knows the goal: beside a gate it could choose the wrong side. */
+export function stopBeside(
+  { stations, gates }: PlaceRows,
+  systemId: string,
+  ship: Point,
+  goal: Point,
+  to: Point = goal,
+): Point {
+  const solid: SolidPlace[] = [];
+  for (const row of stations) {
+    const station = row.systemId === systemId && hostedStation(row);
+    if (station)
+      solid.push({
+        ...{ x: row.x, y: row.y },
+        hullM: stationHullModel(station).radiusM,
+      });
+  }
+  for (const row of gates)
+    if (row.systemId === systemId)
+      solid.push(...gateKeepOut(row, gateLook(row.look)));
+  return freeStop(ship, goal, solid, SHIP_ROOM_M, to);
+}
+
 /** Where a ship stops that flies to this place. Undefined when it is there already. */
 export function courseTo(
-  { stations, gates }: PlaceRows,
+  rows: PlaceRows,
   id: string,
   ship: Point,
 ): Point | undefined {
-  const gate = [...gates].find((row) => row.gateId === id),
+  // A table can be read only once.
+  const stations = [...rows.stations],
+    gates = [...rows.gates],
+    gate = gates.find((row) => row.gateId === id),
     look = gateLook(gate?.look);
   if (gate && look) {
     // The server flies round the gate and up its middle.
     const wait = gateWait(gate, look);
     return Math.hypot(ship.x - wait.x, ship.y - wait.y) < 12 ? undefined : wait;
   }
-  const station = [...stations].find((row) => row.stationId === id),
+  const station = stations.find((row) => row.stationId === id),
     plan = station && planOf(station);
   if (!station) return;
   const from = middleOf(station),
@@ -126,5 +175,11 @@ export function courseTo(
   });
   let m = STOP_M;
   while (m < away && out(at(m)) < STOP_M) m += 10;
-  return at(Math.min(m, away));
+  return stopBeside(
+    { stations, gates },
+    station.systemId,
+    ship,
+    at(Math.min(m, away)),
+    from,
+  );
 }

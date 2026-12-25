@@ -1,5 +1,13 @@
 import { GATE_LOOKS } from "@sidereal/content/jump-gates";
-import { gateParts } from "@sidereal/sim/jump-gate";
+import { SERVICE_DEPOTS, STAR_SYSTEMS } from "@sidereal/content/star-systems";
+import { freeStop } from "@sidereal/sim/autopilot";
+import {
+  gateParts,
+  gateKeepOut,
+  gateToWorld,
+  gateWait,
+} from "@sidereal/sim/jump-gate";
+import { stationHullModel } from "@sidereal/sim/station-hull";
 import {
   STATION_DOCKING,
   stationOutlineDistance,
@@ -7,7 +15,8 @@ import {
 } from "@sidereal/sim/station-docking";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { expect, it } from "vitest";
-import { courseTo, placesOf } from "./places";
+import { autopilotLine } from "./autopilot";
+import { courseTo, goalPlaces, placesOf } from "./places";
 
 const gate = {
   gateId: "g",
@@ -58,5 +67,101 @@ it("stops where a pilot may ask for a berth, well outside the station", () => {
     expect(away).toBeGreaterThan(500);
     expect(away).toBeLessThan(STATION_DOCKING.requestRangeM);
     expect(courseTo(rows, "k", { x, y })).toBeUndefined();
+  }
+});
+
+it("calls the goal beside a gate by the station the ship flies to, not by the gate", () => {
+  // As in Acubens: the ship is in front of the ring, the outpost behind it.
+  const ring = { ...gate, look: "ring", x: 0, y: 0, heading: Math.PI },
+    outpost = {
+      ...{ ...keystone, planId: "tumbe", name: "Outpost" },
+      ...{ x: -900, y: -700, heading: 0 },
+    },
+    near = { stations: [outpost], gates: [ring] },
+    ship = { x: 0, y: 197 },
+    named = (goal: { x: number; y: number }) =>
+      autopilotLine(
+        {
+          ...{ active: true, stage: "Cruising", reason: "" },
+          goalX: goal.x,
+          goalY: goal.y,
+        },
+        { x: 0, y: 0 },
+        goalPlaces(near, "home"),
+        undefined,
+        false,
+      );
+  expect(named(courseTo(near, "k", ship)!)).toBe("Outpost");
+  expect(named(courseTo(near, "g", ship)!)).toBe("Gate");
+});
+
+// Issue 1590: from the front of the gate in Acubens the way to the outpost led away from it.
+it("stops at each station near each kind of gate where the server lets the ship stop", () => {
+  const wrong: string[] = [];
+  let moved = 0;
+  for (const look of ["halves", "ring"])
+    for (const planId of ["tumbe", "keystone"])
+      for (let turn = 0; turn < 24; turn++) {
+        const a = (turn * Math.PI) / 12,
+          near = { ...gate, look, x: 0, y: 0, heading: 1 },
+          // As near to the gate as the placing tool allows.
+          far = planId === "tumbe" ? 1140 : 1500,
+          station = {
+            ...{ ...keystone, stationId: "s", planId },
+            ...{ x: Math.cos(a) * far, y: Math.sin(a) * far },
+          },
+          parts = gateParts("g", GATE_LOOKS[look]!, near).map((part) => ({
+            ...keystone,
+            ...part,
+          })),
+          built = stationStructure(planId, 1)!,
+          solid = [
+            { ...station, hullM: stationHullModel(built).radiusM },
+            ...gateKeepOut(near, GATE_LOOKS[look]),
+          ],
+          out = (p: { x: number; y: number }) =>
+            stationOutlineDistance(
+              built.plan,
+              worldToStation(station, [p.x, p.y]),
+            );
+        for (const ship of [
+          gateWait(near, GATE_LOOKS[look]!),
+          gateToWorld(near, [-14, -GATE_LOOKS[look]!.outM - 100]),
+          gateToWorld(near, [300, 900]),
+          { x: 40_000, y: -9_000 },
+        ]) {
+          const goal = courseTo(
+            { stations: [station, ...parts], gates: [near] },
+            "s",
+            ship,
+          );
+          if (!goal) continue;
+          // No ship reaches farther than 45 m from its middle.
+          const server = freeStop(ship, goal, solid, 45);
+          if (Math.hypot(goal.x, goal.y) < 400) moved++;
+          if (
+            server !== goal ||
+            out(goal) > STATION_DOCKING.requestRangeM ||
+            out(goal) > out(ship)
+          )
+            wrong.push(`${look} ${planId} ${turn}: ${out(ship)} ${out(goal)}`);
+        }
+      }
+  expect(wrong).toEqual([]);
+  expect(moved).toBeGreaterThan(0);
+});
+
+it("lets a ship stop inside the range of each depot, also of one at a gate", () => {
+  for (const [systemId, depot] of Object.entries(SERVICE_DEPOTS)) {
+    const at = STAR_SYSTEMS.find(({ id }) => id === systemId)?.gate,
+      solid = Object.values(GATE_LOOKS).map((look) =>
+        gateKeepOut(at ?? { x: 1e6, y: 1e6, heading: 0 }, look),
+      );
+    for (const one of solid) {
+      const stop = freeStop({ x: 0, y: 9e6 }, depot, one, 45);
+      expect(Math.hypot(stop.x - depot.x, stop.y - depot.y)).toBeLessThan(
+        depot.radiusM,
+      );
+    }
   }
 });

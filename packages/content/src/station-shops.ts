@@ -735,16 +735,21 @@ export const STATION_SHOPS: readonly StationShop[] = [
     sells: [
       { section: "Ship fuel", goods: ["ship-fuel"], full: 6 },
       { section: "Repair stock", goods: ["repair"], full: 20 },
+      // What the repair bay mends ships with (#1626). One reactor takes 600 iron and 750 copper.
+      { section: "Repair metal", ids: SHOP_METALS, full: 800 },
+      { section: "Repair metal", ids: ["alloy-sheet", "glass"], full: 100 },
       { section: "Ship rounds", goods: ["ship-ammo"] },
       { section: "Supplies", ids: [...TRAVEL, "ammo-mag-carbine"] },
       { section: "Food and drink", ids: ["food-bean-stew", "drink-coffee"] },
     ],
+    // The rest of what repairs take. The ships bring some, players may sell more.
+    wants: ["nickel-ingot", "polymer-resin"],
     markup: 1.15,
   },
   {
     id: FREIGHT_SHOP_ID,
     planId: "tumbe",
-    name: "Freight exchange",
+    name: "Workshop counter",
     neon: { text: "FREIGHT", icon: "cargo", color: "amber" },
     kind: "open-front",
     fitout: "workshop",
@@ -756,6 +761,10 @@ export const STATION_SHOPS: readonly StationShop[] = [
 ];
 export const stationShop = (id: string, plan = planId) =>
   STATION_SHOPS.find((shop) => shop.id === id && shop.planId === plan);
+
+/** What a station calls its counter for heavy goods, for texts that send somebody there. */
+export const freightShopName = (plan: string) =>
+  stationShop(FREIGHT_SHOP_ID, plan)?.name ?? "freight counter";
 
 /** What weighs more goes to the Freight exchange instead of into the bag. */
 export const SHOP_CARRY_MAX_KG = 20;

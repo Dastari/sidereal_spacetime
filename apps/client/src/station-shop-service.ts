@@ -27,6 +27,7 @@ import {
 } from "@sidereal/content/item-presentation";
 import type { ItemQuality } from "@sidereal/content/item-rolls";
 import {
+  freightShopName,
   SHOP_BUY_LIMIT,
   shopCurrency,
   type ShopOffer,
@@ -457,6 +458,7 @@ export function openStationShopService(
     return openFreight(connection, shop, host);
   }
   gameAudio.prepare("buy", "sell");
+  const freightAt = freightShopName(shop.planId);
   const named = (list: readonly ShopOffer[]) =>
     list.flatMap((offer) => {
       const definition = inventoryDefinition(offer.definitionId);
@@ -587,7 +589,7 @@ export function openStationShopService(
     return {
       ...front,
       ...orders.state(),
-      buysOre: !!shop!.wants,
+      buysOre: shop!.wants?.includes("iron-ore"),
       goods: [
         ...offers.map(({ offer, definition }) => ({
           definition,
@@ -599,7 +601,7 @@ export function openStationShopService(
           left: left(offer),
           level: offer.level,
           opensAt: offer.opensAt,
-          freight: offer.freight,
+          ...{ freight: offer.freight, freightAt },
           unshown: shown && !shown.has(definition.id),
           counterOnly: !serves(definition.id),
         })),
@@ -610,7 +612,7 @@ export function openStationShopService(
           section: offer.section,
           price: offer.price,
           left: offer.full,
-          freight: offer.freight,
+          ...{ freight: offer.freight, freightAt },
           soldAt: `${hall!.shop.name}${hallAt ? `, deck ${hallAt.deck}` : ""}`,
         })),
       ],
@@ -730,7 +732,7 @@ export function openStationShopService(
       : [...connection.db.ownStationFreight.iter()].some(
             (g) => g.definitionId === definitionId,
           )
-        ? ". Collect it at the Freight exchange"
+        ? `. Collect it at the ${freightAt}`
         : ". Loaded into your ship";
   const nameOf = (d: InventoryDefinition | undefined) =>
     nameText(d?.name ?? "item");

@@ -27,7 +27,10 @@ import {
 } from "@sidereal/scripting/rules";
 import { validateDefinition } from "@sidereal/sim/content-definitions";
 import { npcPlaces } from "@sidereal/sim/npc-places";
-import { wingToStation } from "@sidereal/sim/station-structure";
+import {
+  stationStructure,
+  wingToStation,
+} from "@sidereal/sim/station-structure";
 import { QUEST_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { issuePersonalKit } from "../personal-kit";
 import { STATION, stationWorld, table } from "../station-test-world";
@@ -393,6 +396,8 @@ describe("a quest from the first talk to the pay", () => {
       expect(quests()[0]).toMatchObject({
         state: "active",
         steps: [{ have: own, of: 2 }],
+        // Nothing to go back with yet.
+        leadsTo: "",
       });
       giveItems(w.as(1), "c1", [{ item: "medkit", count: need }]);
     }
@@ -443,7 +448,7 @@ describe("a quest from the first talk to the pay", () => {
   });
 });
 
-describe("the work of the people on Keystone", () => {
+describe("the work of the people on the stations", () => {
   const pass = (seconds: number) => {
     w.ctx.timestamp = {
       microsSinceUnixEpoch:
@@ -476,8 +481,14 @@ describe("the work of the people on Keystone", () => {
     for (const step of quest.steps) {
       if (step.kind !== "bring")
         expect(quests().find((q) => q.questId === id).state, id).toBe("active");
-      if (step.kind === "talk") start(step.person);
-      else if (step.kind === "deed")
+      if (step.kind === "talk") {
+        start(step.person);
+        // Their words for this job, also when the talk was its last step.
+        const words = dialogueOf(w.ctx, step.person)!.rule.nodes[
+          `during-${id}`
+        ]?.text.split(/[{}]/)[0];
+        if (words) expect(talk().text.startsWith(words), id).toBe(true);
+      } else if (step.kind === "deed")
         questDeed(w.as(1), "c1", step.deed, step.count, step.item);
       else if (step.kind === "visit") {
         if (step.takes) giveItems(w.as(1), "c1", [step.takes]);
@@ -485,8 +496,13 @@ describe("the work of the people on Keystone", () => {
           inRoom(step.place.split(".")[1]!);
       } else if (step.kind !== "until") giveItems(w.as(1), "c1", [step]);
     }
-    expect(quests().find((q) => q.questId === id).state, id).toBe("ready");
+    expect(quests().find((q) => q.questId === id)).toMatchObject({
+      state: "ready",
+      leadsTo: `person:${quest.giver}`,
+    });
     const before = credits();
+    // Whoever walks away with it unpaid is asked for it again, before goods and other work.
+    start(quest.giver);
     start(quest.giver);
     choose(report);
     expect(credits(), id).toBe(before + quest.reward.credits!);
@@ -498,10 +514,19 @@ describe("the work of the people on Keystone", () => {
   test("each short job is taken in a talk, done, paid, and comes back later", () => {
     expect(short.length).toBeGreaterThanOrEqual(8);
     for (const [id, quest] of short) {
+      // Those of Tumbe are asked for and done there.
+      const planId = quest.giver.split(".")[0]!;
+      Object.assign(w.db.stationPlanHost.stationId.find(STATION), { planId });
+      w.structure = () => stationStructure(planId, 1)!;
       work(id);
       expect(() => take(id), id).toThrow();
       pass(!isJobQuest(quest) ? quest.repeatMinutes! * 60 + 1 : 0);
       take(id);
+      if (id === "ore-for-the-belts")
+        // Rock is cut in a field, not at the counter.
+        expect(quests().find((q) => q.questId === id).leadsTo).toBe(
+          "field:keystone.cargo-loader",
+        );
       abandonQuest(w.as(1), { questId: id });
     }
   });
@@ -920,7 +945,12 @@ describe("limits and changes", () => {
       questDeed(w.as(1), "c1", "arena-drone", 2);
       start(QUARTERMASTER);
       expect(carried("cargo-box")).toBe(0);
-      expect(quests()[0].state).toBe("ready");
+      // The work is done in time. The way back to the giver is not on the clock.
+      wait(6);
+      expect(quests()[0]).toMatchObject({ state: "ready", endsMicros: 0n });
+    });
+    test("fails when the time is over before the last step", () => {
+      take();
       wait(6);
       expect(quests()[0]).toMatchObject({ state: "failed", failed: "time" });
     });

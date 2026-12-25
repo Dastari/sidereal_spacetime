@@ -1,5 +1,21 @@
-import { ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
-import { settleAmmoStores } from "./ship-ammo-stores";
+import { ammoStore, ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
+import { ammoBoxes, fitAmmoStores } from "./ship-ammo-stores";
+import { readShipArmament } from "./ship-mount-activation";
+import { reseatInBerth } from "./ship-berth-seat";
+import { GATE_HOLD_TEXT, isShipLockedInTransit } from "./gate-hold";
+import { settleBuiltJumpDrive } from "./jump-drive-parts";
+import { berthClaimOf } from "./station-berths";
+import { forgetShipPrefabs } from "./ship-logic";
+import {
+  accountFaults,
+  followRevision,
+  moveRounds,
+  partsWithSomething,
+  planPeople,
+  planRounds,
+  settlePeople,
+  shipAccount,
+} from "./ship-upgrade-contents";
 import {
   isWayfarerHullAccessProfile,
   HULL_ACCESS_DOORS,
@@ -17,9 +33,13 @@ import {
  *   see the old layout);
  * - rebound: storage-socket containers move to the equivalent socket (same `<room>/<design>`
  *   key) with a freshly qualified standing approach; ground drops stay where a body can still
- *   stand, otherwise they move to the spawn point; the character aboard stands at the spawn.
- * Unsafe cases are refused before anything changes: an unknown source pin, a moving or piloted
- * ship, other characters or visitors aboard, pending traversals/passengers/reviews, native
+ *   stand, otherwise they move to the spawn point;
+ * - moved (#1605): the rounds of a magazine that the newer plan has no more go into the weapons, then
+ *   into the crates on the cargo grid, then into new ammunition crates there;
+ * - the owner may be anywhere. Whoever is aboard stays where they stand, or on the nearest free floor.
+ * `shipAccount` counts everything of worth before and after, damage included: one difference and
+ * nothing has happened. Unsafe cases are refused before anything changes: a ship that a player
+ * changed, a moving or piloted ship, a running autopilot, pending traversals or reviews, native
  * airlock or cargo-grid structure, a container without an equivalent socket, or any other
  * ship-held container the upgrade does not understand. Every deleted or updated row is archived
  * (`ship_wipe_archive`) under the operation ID and the plan/result is recorded in the operator
@@ -40,6 +60,8 @@ import {
 } from "@sidereal/content/ship-prefab";
 import {
   cargoContainerCollision,
+  cargoContainerSpec,
+  cargoFootprintForRotation,
   effectiveDeckClearHeightM,
   projectCargoFootprintToShipLocal,
   validateCargoDeckPlacement,
@@ -198,9 +220,17 @@ export const UPGRADE_REBUILT_SHIP_TABLES = [
   ["prefabCompartmentAtmosphere", "shipId"],
 ] as const satisfies readonly (readonly [keyof Db, string])[];
 
+/** Of those above, damage: an upgrade is no free repair, so it stays (`partsWithSomething`). */
+const DAMAGE_TABLES = new Set<string>([
+  "shipComponentDamage",
+  "shipVoxelDamage",
+  "shipWound",
+  "shipPieceShed",
+]);
+
 /**
  * Ship-scoped rows that make an in-place upgrade unsafe: someone is seated, moving between
- * decks, visiting, reviewing, or the ship has structure a prefab reinstall cannot carry over.
+ * decks, reviewing, or the ship has structure a prefab reinstall cannot carry over.
  * `deck` columns hold a deck id of the ship.
  */
 export const UPGRADE_REFUSED_SHIP_TABLES = [
@@ -211,9 +241,6 @@ export const UPGRADE_REFUSED_SHIP_TABLES = [
   ["constructionTraversalLink", "instanceId"],
   ["constructionTraversal", "instanceId"],
   ["constructionTraversalReservation", "instanceId"],
-  ["constructionPassengerGrant", "shipId"],
-  ["constructionPassengerVisit", "shipId"],
-  ["shipInventoryGrant", "shipId"],
   ["constructionFlightReview", "instanceId"],
   ["constructionReviewOrigin", "instanceId"],
   ["wayfarerRefitAttachment", "instanceId"],
@@ -229,6 +256,12 @@ export const UPGRADE_REFUSED_SHIP_TABLES = [
 
 /** Per-ship rows the upgrade leaves untouched (the ship id and pose are kept). */
 export const UPGRADE_KEPT_SHIP_TABLES = [
+  // Guests stay, and invitations follow the ship (`followRevision`).
+  "constructionPassengerGrant",
+  "constructionPassengerVisit",
+  "shipInventoryGrant",
+  "shipCover",
+  "shipJumpDrive",
   "shipIssue",
   "shipPowerDevice",
   "shipDeviceSwitch",
@@ -264,7 +297,12 @@ export const UPGRADE_PRESENCE_TABLES = [
   "couchSeat",
 ] as const satisfies readonly (keyof Db)[];
 
+/** Scrap that becomes a pile outside in the next moment would be gone with its row. */
+const WAIT_FOR = ["scrapPending", "shipSalvageBeam"] as const;
+
 const UPGRADE_CLASSIFIED_TABLES = new Set<string>([
+  // One that flies refuses, one that ended goes.
+  "shipAutopilot",
   ...UPGRADE_REBUILT_SHIP_TABLES.map(([t]) => t),
   ...UPGRADE_REFUSED_SHIP_TABLES.map(([t]) => t),
   "factoryLine",
@@ -319,14 +357,8 @@ function migrateFurnishingOverrides(
   const rebasedKeys: string[] = [];
   const relocatedKeys: string[] = [];
   const audit: { sourceObjectId: string; reason: string }[] = [];
-  if (
-    source.id === "fed.l.bastion" &&
-    source.revision === 4 &&
-    target.id === source.id &&
-    target.revision === 5 &&
-    Object.keys(overrides).length
-  ) {
-    // The new wing door moves default cargo sockets to a different wall.
+  if (!isWayfarerGameplay(target) && Object.keys(overrides).length) {
+    // Another plan may have default cargo sockets at a different wall (Bastion r5).
     // Preserve player placements in ship metres, including both crates of a stack.
     const before = prefabCargoSockets(source, 0, catalog, state.overrides);
     const after = prefabCargoSockets(target, 0, catalog);
@@ -336,11 +368,10 @@ function migrateFurnishingOverrides(
       );
       const next = after.find((s) => s.sourceId === id && s.key === old?.key);
       if (!old || !next) continue;
-      overrides[id] = {
-        ...pose,
-        dx: round(old.centreM[1] - next.centreM[1]),
-        dy: round(next.centreM[0] - old.centreM[0]),
-      };
+      const dx = round(old.centreM[1] - next.centreM[1]),
+        dy = round(next.centreM[0] - old.centreM[0]);
+      if (Math.hypot(dx - pose.dx, dy - pose.dy) < 1e-5) continue;
+      overrides[id] = { ...pose, dx, dy };
       rebasedKeys.push(id);
       audit.push({
         sourceObjectId: id,
@@ -495,17 +526,15 @@ function qualifyFurnishingCarryOver(
   frame: DeckCollisionFrame,
   spawn: Point,
 ) {
-  if (
-    doc.id === "fed.l.bastion" &&
-    (doc.revision === 5 || doc.revision === 6)
-  ) {
+  if (!isWayfarerGameplay(doc)) {
     const crates = prefabShipObjects(doc, catalog, overrides).filter(
       (o) => o.kind === "furniture" && o.designId === "cargo.standard.medium",
     );
     const blockers = prefabDeckBlockers(doc, catalog, 0, overrides);
     for (const [id, pose] of Object.entries(overrides)) {
       const crate = crates.find((o) => o.sourceId === id);
-      if (!crate || pose.deleted) throw Error("Missing deck crate");
+      if (pose.deleted) continue;
+      if (!crate) throw Error("Missing deck crate");
       if (pose.lift) {
         if (
           !crates.some(
@@ -523,18 +552,13 @@ function qualifyFurnishingCarryOver(
       validateFurnishingPlacement(id, overrides, frame, [], doc, catalog);
     }
   } else qualifyFurnishingGeometry(doc, overrides, frame);
-  const sockets = prefabCargoSockets(doc, 0, catalog, overrides);
   const beds = prefabBedSeats(doc, catalog, overrides);
   for (const bed of beds)
     if (!qualifyPrefabBed(frame, bed))
       throw Error(`Furnishing blocks berth ${bed.placementId}`);
-  const panels =
-    shipLogicModel(doc, catalog)?.panels.filter((p) => p.side === "interior") ??
-    [];
   const pilot = prefabFlightModel(doc, catalog).station;
   if (!pilot) throw Error("Furnishing target pilot station is missing");
   const pilotPose = prefabPilotPose(pilot);
-  const pilotApproach = pilotPose.approach;
   if (
     !canApproachPilot(
       frame,
@@ -544,49 +568,79 @@ function qualifyFurnishingCarryOver(
     )
   )
     throw Error("Furnishing blocks the pilot seat/approach sweep");
-  const toShip = prefabToShipMetres(doc);
-  const rooms = doc.rooms
-    .filter(
-      (r) =>
-        r.deck === 0 && !["cargo_service", "utility_service"].includes(r.id),
-    )
-    .map((room) => {
-      const points: Point[] = [];
-      for (let x = room.rect[0] + 0.125; x < room.rect[2]; x += 0.25)
-        for (let y = room.rect[1] + 0.125; y < room.rect[3]; y += 0.25)
-          points.push(toShip([x, y]));
-      return { id: room.id, points };
-    });
-  const points = [
-    spawn,
-    pilotApproach,
-    ...panels.map((p) => p.front),
-    ...beds.map((b) => [b.approachX, b.approachY] as Point),
-    ...sockets.flatMap((s) => s.approachesM),
-    ...rooms.flatMap((r) => r.points),
-  ];
-  const groups = deckRouteGroups(frame, points, 0.1);
-  const group = groups[0];
-  if (group < 0) throw Error("Furnishing target spawn has no supported route");
-  const fixed = 1 + panels.length + beds.length;
-  if (groups.slice(1, 1 + fixed).some((g) => g !== group))
-    throw Error("Furnishing disconnects a berth or interior control");
-  let offset = 1 + fixed;
+  const routes = deckRoutes(doc, catalog, overrides, frame, spawn, 0.1);
+  if (!routes) throw Error("Furnishing target spawn has no supported route");
   const approaches = new Map<string, Point>();
-  for (const socket of sockets) {
-    const found = socket.approachesM.find(
-      (_, i) => groups[offset + i] === group,
-    );
-    offset += socket.approachesM.length;
-    if (!found) throw Error(`Furnishing disconnects storage ${socket.key}`);
-    approaches.set(socket.key, found);
-  }
-  for (const room of rooms) {
-    if (!groups.slice(offset, offset + room.points.length).includes(group))
-      throw Error(`Furnishing disconnects standing space in ${room.id}`);
-    offset += room.points.length;
-  }
+  for (const { kind, id, reached } of routes)
+    if (kind === "storage") {
+      if (!reached) throw Error(`Furnishing disconnects storage ${id}`);
+      approaches.set(id, reached);
+    } else if (!reached)
+      throw Error(
+        kind === "room"
+          ? `Furnishing disconnects standing space in ${id}`
+          : "Furnishing disconnects a berth or interior control",
+      );
   return approaches;
+}
+
+/** What people have to get to on this deck, each with the first of its places that one can walk to from
+ * the entrance. Undefined: nobody can stand at the entrance. */
+function deckRoutes(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  overrides: FurnishingOverrides,
+  frame: DeckCollisionFrame,
+  spawn: Point,
+  step: 0.25 | 0.1,
+  more: readonly { kind: "crate"; id: string; points: Point[] }[] = [],
+) {
+  const toShip = prefabToShipMetres(doc),
+    pilot = prefabFlightModel(doc, catalog).station;
+  const goals: {
+    kind: string;
+    id: string;
+    points: readonly (readonly [number, number])[];
+  }[] = [
+    ...(pilot
+      ? [{ kind: "helm", id: "", points: [prefabPilotPose(pilot).approach] }]
+      : []),
+    ...(shipLogicModel(doc, catalog)?.panels ?? [])
+      .filter((p) => p.side === "interior")
+      .map((p) => ({ kind: "panel", id: p.deviceId, points: [p.front] })),
+    ...prefabBedSeats(doc, catalog, overrides).map((b) => ({
+      ...{ kind: "bed", id: b.placementId },
+      points: [[b.approachX, b.approachY] as Point],
+    })),
+    ...prefabCargoSockets(doc, 0, catalog, overrides).map((s) => ({
+      ...{ kind: "storage", id: s.key, points: s.approachesM },
+    })),
+    ...doc.rooms
+      .filter(
+        (r) =>
+          r.deck === 0 && !["cargo_service", "utility_service"].includes(r.id),
+      )
+      .map(({ id, rect }) => {
+        const points: Point[] = [];
+        for (let x = rect[0] + 0.125; x < rect[2]; x += 0.25)
+          for (let y = rect[1] + 0.125; y < rect[3]; y += 0.25)
+            points.push(toShip([x, y]));
+        return { kind: "room", id, points };
+      }),
+    ...more,
+  ];
+  const [group, ...groups] = deckRouteGroups(
+    frame,
+    [spawn, ...goals.flatMap((g) => g.points)],
+    step,
+  );
+  if (group! < 0) return undefined;
+  let offset = 0;
+  return goals.map(({ kind, id, points }) => {
+    const reached = points.find((_, i) => groups[offset + i] === group);
+    offset += points.length;
+    return { kind, id, reached: reached && ([...reached] as Point) };
+  });
 }
 
 /** Plans the upgrade from current rows. Pure reads; throws only on malformed identity. */
@@ -656,7 +710,7 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
         ?.blueprintSha256 === instance.blueprintSha256;
     refuse(
       custom
-        ? `player-modified ship (design ${sourcePrefab.id} r${sourcePrefab.revision}): owner must review or apply the newer design at the Ship Hall`
+        ? `a player changed this ship (design ${sourcePrefab.id} r${sourcePrefab.revision}); its owner takes the newer plan at the Ship Hall`
         : `instance blueprint ${instance.blueprintSha256} is not a known upgradable pin`,
     );
   }
@@ -716,16 +770,29 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
   if (actor.owner.toHexString() !== ship.owner.toHexString())
     refuse("ship owner and access character owner differ");
   if (access.lifecycle !== "active") refuse("game-ship access is not active");
-  if (actor.shipId !== S) refuse("the owner's character is not aboard");
-  const aboard = [...ctx.db.character.by_ship.filter(S)].map((c) => c.id);
-  if (aboard.some((id) => id !== actor.id))
-    refuse("other characters are aboard");
-  const visitors = rowsWhere(
-    ctx.db,
-    "constructionLocation",
-    (r) => r.instanceId === S && r.characterId !== actor.id,
-  );
-  if (visitors.length) refuse("other characters are visiting the ship");
+  if (ctx.db.shipAutopilot?.shipId.find(S)?.active)
+    refuse("the autopilot is flying the ship; stop it first");
+  if (isShipLockedInTransit(ctx.db, S)) refuse(GATE_HOLD_TEXT);
+  const berth = berthClaimOf(ctx.db, S);
+  if (berth && berth.phase !== "docked")
+    refuse("the ship is on its way into or out of a berth");
+  for (const table of WAIT_FOR)
+    if (rowsWhere(ctx.db, table, (r) => r.shipId === S).length)
+      refuse("scrap is on its way out of or into the ship; try again shortly");
+  for (const slot of ctx.db.shipMountSlot.by_ship.filter(S))
+    if (
+      sourcePrefab.mounts.find((m) => m.id === slot.mountId)?.component !==
+      targetPrefab.mounts.find((m) => m.id === slot.mountId)?.component
+    )
+      refuse(`a player changed the part on ${slot.mountId}`);
+  for (const reason of partsWithSomething(
+    ctx,
+    S,
+    sourcePrefab,
+    targetPrefab,
+    target.catalogRevision,
+  ))
+    refuse(reason);
   const objects = new Set(
     rowsWhere(ctx.db, "interactionObject", (r) => r.shipId === S).map(
       (r) => r.id as string,
@@ -1023,24 +1090,8 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
   }[] = [];
   for (const b of bindings) {
     boundRoots.set(b.containerId, b);
-    // Rounds go along with their gun or magazine (`settleAmmoStores`), where that stays.
-    const mountId = ammoStoreMount(b.placedObjectId);
-    if (mountId) {
-      const partOf = (doc: ShipPrefabDocumentV1) =>
-        doc.mounts.find((m) => m.id === mountId)?.component;
-      if (
-        partOf(sourcePrefab) !== partOf(targetPrefab) &&
-        rowsWhere(
-          ctx.db,
-          "inventoryItem",
-          (r) => r.containerId === b.containerId,
-        ).length
-      )
-        refuse(
-          `${mountId} has rounds in it and is not in the target revision; take them out first`,
-        );
-      continue;
-    }
+    // Rounds go along with their gun or magazine, or where `planRounds` says.
+    if (ammoStoreMount(b.placedObjectId)) continue;
     const key = b.placedObjectId.startsWith(prefix)
       ? b.placedObjectId.slice(prefix.length)
       : "";
@@ -1065,7 +1116,9 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
     const found = furnishingRow
       ? furnishingApproaches?.get(key)
       : to.approachesM.find((p) => standable(p));
-    if (!found) refuse(`storage socket ${key} has no standing approach`);
+    // Not looked for when something else is in the way already.
+    if (!found && !(furnishingRow && refusals.length))
+      refuse(`storage socket ${key} has no standing approach`);
     const nestedIds = nested
       .map((r) => r.containerId as string)
       .filter((id) => id !== b.containerId)
@@ -1140,6 +1193,65 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
     refuse(`ship-held container ${c.id} has no known upgrade mapping`);
   }
 
+  // The rounds of what goes, and then the people, who must not stand in a new crate.
+  const upgradeDeck = {
+    ...{ shipId: S, deckId: deck.id, target: targetPrefab },
+    ...{ catalogRevision: target.catalogRevision, bounds: targetBounds },
+    ...{ clearHeightM: targetClearHeightM, floorZM: z },
+    protectedSegments: targetProtectedOpenings,
+    ...{ frame, crates: placedCargoOnDeck },
+    otherCrates: sockets
+      .filter((x) => x.socketKey.includes("/cargo.standard."))
+      .map((x) => x.containerId),
+    people: [
+      spawn,
+      ...[...ctx.db.character.by_ship.filter(S)].map((c): Point => [
+        c.localX,
+        c.localY,
+      ]),
+    ],
+    reached: (at: DeckCollisionFrame, crates: typeof placedCargoOnDeck) =>
+      new Set(
+        deckRoutes(
+          targetPrefab,
+          targetCatalog,
+          furnishings.overrides,
+          at,
+          spawn,
+          0.25,
+          crates.map((c) => {
+            const { width, height } = cargoFootprintForRotation(
+              cargoContainerSpec(c.sizeClass)!,
+              c.quarterTurns,
+            )!;
+            return {
+              ...{ kind: "crate" as const, id: c.id },
+              points: projectCargoFootprintToShipLocal({
+                ...{ x: c.x, y: c.y, width, height },
+                quarterTurns: c.quarterTurns,
+                prefabOriginM: targetOriginM,
+              }).approachesM.map(([x, y]): Point => [x, y]),
+            };
+          }),
+        )?.flatMap((g) => (g.reached ? [`${g.kind} ${g.id}`] : [])),
+      ),
+  };
+  const rounds = refusals.length
+    ? undefined
+    : planRounds(ctx, sourcePrefab, upgradeDeck);
+  for (const reason of rounds?.refusals ?? []) refuse(reason);
+  const people = planPeople(
+    ctx,
+    S,
+    deck.id,
+    cargoContainerCollision(
+      frame,
+      rounds?.taken ?? placedCargoOnDeck,
+      targetOriginM,
+    ),
+    [round(spawn[0]), round(spawn[1])],
+  );
+
   const rebuilt: Record<string, number> = {};
   for (const [table, column] of UPGRADE_REBUILT_SHIP_TABLES)
     rebuilt[table] = rowsWhere(ctx.db, table, (r) => r[column] === S).length;
@@ -1154,6 +1266,8 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
     targetPrefab,
     target,
     template,
+    rounds,
+    people,
     furnishings,
     furnishingBefore,
     furnishingAfter: archiveJson(
@@ -1212,14 +1326,60 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
       placedCargo,
       groundDrops,
       inventoryBefore: shipInventory(ctx, S),
+      ownerAboard: actor.shipId === S,
+      people,
+      rounds: rounds && {
+        from: rounds.from,
+        intoParts: rounds.parts,
+        intoCrates: rounds.inCrates.map((op) => ({
+          containerId: op.containerId,
+          definitionId: op.definitionId,
+          quantity: op.kind === "merge" ? op.add : op.quantity,
+        })),
+        newCrates: rounds.newCrates.map(({ row, inside }) => ({
+          ...{ label: row.label, sizeClass: row.sizeClass },
+          ...{ x: row.x, y: row.y, quarterTurns: row.quarterTurns },
+          rounds: inside.items.map(({ definitionId, quantity }) => ({
+            ...{ definitionId, quantity },
+          })),
+        })),
+      },
+      parts: {
+        goes: partsOnlyIn(sourcePrefab, targetPrefab),
+        comes: partsOnlyIn(targetPrefab, sourcePrefab),
+      },
+      account: { before: shipAccount(ctx, S, actor.id) },
       rebuiltRows: rebuilt,
       refusals,
     },
   };
 }
 
+const hasLedgerOnly = (ctx: Context, shipId: string) => {
+  const boxes = ammoBoxes(ctx.db, shipId),
+    rig = readShipArmament(ctx, shipId);
+  return !!rig?.mounts.some(({ id }) => {
+    const part = rig.installed(id);
+    return part && ammoStore(part) && !boxes.has(id);
+  });
+};
+const partsOnlyIn = (a: ShipPrefabDocumentV1, b: ShipPrefabDocumentV1) =>
+  a.mounts.flatMap(({ id, component }) =>
+    b.mounts.some((m) => m.id === id && m.component === component)
+      ? []
+      : [`${id}: ${component}`],
+  );
+
 /** Plans and (unless dryRun) commits the upgrade. Throws, rolling back, on any failed check. */
 export function upgradePrefabShip(ctx: Context, args: UpgradePrefabShipArgs) {
+  try {
+    runUpgrade(ctx, args);
+  } catch (error) {
+    forgetShipPrefabs();
+    throw error;
+  }
+}
+function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
   requireShipOperator(ctx);
   const kind = args.dryRun ? "upgrade-prefab-dry-run" : "upgrade-prefab";
   const baseRequest = JSON.stringify({
@@ -1237,7 +1397,7 @@ export function upgradePrefabShip(ctx: Context, args: UpgradePrefabShipArgs) {
     : baseRequest;
   if (priorOperation(ctx.db, ctx.sender, args.operationId, kind, request))
     return;
-  const plan = planPrefabUpgrade(ctx, args);
+  let plan = planPrefabUpgrade(ctx, args);
   const record = (summary: unknown) =>
     ctx.db.shipOperatorOperation.insert({
       operationId: args.operationId,
@@ -1287,6 +1447,12 @@ export function upgradePrefabShip(ctx: Context, args: UpgradePrefabShipArgs) {
       )
         fail("Upgrade target effects changed since the chosen dry-run");
   }
+  // Rounds that only the ledger of a magazine knows become goods first, as in every ship that flies.
+  if (hasLedgerOnly(ctx, args.shipId)) {
+    fitAmmoStores(ctx, args.shipId);
+    plan = planPrefabUpgrade(ctx, args);
+    if (plan.refusals.length) fail(plan.refusals.join("; "));
+  }
   const S = args.shipId;
   const { actor, deck, ship, motion, instance } = plan;
   const op = args.operationId;
@@ -1299,6 +1465,7 @@ export function upgradePrefabShip(ctx: Context, args: UpgradePrefabShipArgs) {
       row.id,
     ]),
   );
+  const accountBefore = shipAccount(ctx, S, actor.id);
   const oldStation = ctx.db.station.shipId.find(S);
   if (oldStation) flightIdentityBySource.set("station", oldStation.id);
 
@@ -1307,27 +1474,23 @@ export function upgradePrefabShip(ctx: Context, args: UpgradePrefabShipArgs) {
   dropCompactShown(ctx.db, S);
   settleShipMotion(ctx.db, S);
   // 1. Archive and delete the rebuilt ship rows (containers, items and bindings stay).
-  for (const [table, column] of UPGRADE_REBUILT_SHIP_TABLES)
+  for (const [table, column] of [
+    ...UPGRADE_REBUILT_SHIP_TABLES.filter(([t]) => !DAMAGE_TABLES.has(t)),
+    ["shipAutopilot", "shipId"] as const,
+  ])
     for (const row of rowsWhere(ctx.db, table, (r) => r[column] === S)) {
       archiveRow(ctx.db, op, sequence, table, "deleted", row);
       (ctx.db[table] as unknown as { delete(row: Row): boolean }).delete(row);
     }
-  for (const table of [
-    "character",
-    "constructionLocation",
-    "worldAdmission",
-    "input",
-  ] as const) {
-    const row =
-      table === "character"
-        ? ctx.db.character.id.find(actor.id)
-        : (
-            ctx.db[table] as unknown as {
-              characterId: { find(id: string): Row | undefined };
-            }
-          ).characterId.find(actor.id);
-    if (row) archiveRow(ctx.db, op, sequence, table, "updated", row);
-  }
+  for (const { characterId } of plan.people)
+    archiveRow(
+      ctx.db,
+      op,
+      sequence,
+      "character",
+      "updated",
+      ctx.db.character.id.find(characterId)!,
+    );
 
   // Audit the explicit, qualified cold-state migration under this same atomic
   // operation. Install and all subsequent socket/frame reads see the target state.
@@ -1371,6 +1534,7 @@ export function upgradePrefabShip(ctx: Context, args: UpgradePrefabShipArgs) {
       reuseIds: [S, deck.id],
       instanceRevision: revision,
       flightIdentityBySource,
+      boardActor: false,
     },
   );
   if (installed.shipId !== S || installed.deckId !== deck.id)
@@ -1585,6 +1749,17 @@ export function upgradePrefabShip(ctx: Context, args: UpgradePrefabShipArgs) {
       localY: g.toM[1],
     });
   }
+  moveRounds(ctx, actor, next, plan.rounds!);
+  settleBuiltJumpDrive(ctx, S, plan.sourcePrefab, plan.targetPrefab);
+  reseatInBerth(
+    ctx,
+    S,
+    plan.sourcePrefab,
+    plan.targetPrefab,
+    prefabComponentCatalogFor(plan.target.catalogRevision),
+  );
+  followRevision(ctx, next);
+  settlePeople(ctx, plan.people);
   markShipFlightDirty(ctx, S);
 
   if (
@@ -1593,40 +1768,56 @@ export function upgradePrefabShip(ctx: Context, args: UpgradePrefabShipArgs) {
   )
     fail("Furnishing state changed during upgrade");
 
-  // 4. Verify: same containers and items (ids, containers, grid positions), crew standing,
-  // access active at the new revision, map state untouched.
+  // 4. Verify: everything of worth is there, and all that was stored is where it was; people on
+  // their feet, access active at the new revision, map state untouched.
+  const accountAfter = shipAccount(ctx, S, actor.id),
+    faults = accountFaults(accountBefore, accountAfter);
+  if (faults.length)
+    fail(`the account differs, so nothing was changed: ${faults.join("; ")}`);
   const after = shipInventory(ctx, S);
-  if (archiveJson(after) !== archiveJson(inventoryBefore))
-    fail("Ship inventory changed during the upgrade");
-  const boarded = ctx.db.character.id.find(actor.id);
+  for (const kind of [
+    "containers",
+    "items",
+    "placedCargo",
+    "slotPolicies",
+  ] as const) {
+    const now = new Set<string>(after[kind].map((row) => archiveJson(row)));
+    for (const row of inventoryBefore[kind])
+      if (
+        !now.has(archiveJson(row)) &&
+        !wasFilledUp(row, plan.rounds!.inCrates)
+      )
+        fail("Ship inventory changed during the upgrade");
+  }
   const access = ctx.db.gameShipAccess.shipId.find(S);
+  const finalFrame = constructionCollision(ctx, next, deck.id);
+  for (const { characterId } of plan.people) {
+    const c = ctx.db.character.id.find(characterId);
+    if (
+      c?.shipId !== S ||
+      !canOccupyDeck(
+        finalFrame,
+        { shipId: S, deckId: deck.id, position: [c.localX, c.localY] },
+        0.3,
+      )
+    )
+      fail(`${characterId} would not stand on free floor`);
+  }
   if (
-    !boarded ||
-    boarded.shipId !== S ||
-    !canOccupyDeck(
-      installedFrame,
-      {
-        shipId: S,
-        deckId: deck.id,
-        position: [boarded.localX, boarded.localY],
-      },
-      0.3,
-    ) ||
     !access ||
     access.characterId !== actor.id ||
     access.lifecycle !== "active" ||
     access.instanceRevision !== revision ||
     access.templateSha256 !== plan.target.blueprintSha256
   )
-    fail("Upgraded ship did not board the owner with active access");
+    fail("Upgraded ship has no active access for its owner");
   if (archiveJson(mapRowCounts(ctx.db)) !== mapBefore)
     fail("Upgrade would change map state; aborted");
-  settleAmmoStores(ctx, S);
   record({
     mode: kind,
     ...plan.summary,
     refusals: [],
-    characterM: [boarded.localX, boarded.localY],
+    account: { before: accountBefore, after: accountAfter },
     archivedRows: sequence.next,
     inventory: after,
   });
@@ -1663,10 +1854,19 @@ function targetCargoGridBounds(
   return { minX, minY, maxX, maxY };
 }
 
-/** Ship containers, placed cargo, policies and items: identities, nesting, fluids and grid positions. */
+/** A stack in a crate on the grid that took some of the rounds. */
+const wasFilledUp = (
+  row: object,
+  ops: NonNullable<ReturnType<typeof planPrefabUpgrade>["rounds"]>["inCrates"],
+) =>
+  ops.some((op) => op.kind === "merge" && "id" in row && op.itemId === row.id);
+
+/** Ship containers, placed cargo, policies and items: identities, nesting, fluids and grid positions.
+ * Without the rounds in guns and magazines: those are in the account. */
 function shipInventory(ctx: Context, shipId: string) {
+  const rounds = new Set(ammoBoxes(ctx.db, shipId).values());
   const containers = [...ctx.db.inventoryContainer.iter()]
-    .filter((c) => c.shipId === shipId)
+    .filter((c) => c.shipId === shipId && !rounds.has(c.id))
     .map((c) => ({
       id: c.id,
       characterId: c.characterId,
@@ -1711,6 +1911,7 @@ function shipInventory(ctx: Context, shipId: string) {
   const slotPolicies = [
     ...(ctx.db.inventoryContainerSlotPolicy?.by_instance.filter(shipId) ?? []),
   ]
+    .filter((p) => !rounds.has(p.containerId))
     .map((p) => ({
       containerId: p.containerId,
       instanceId: p.instanceId,

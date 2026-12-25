@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { CREW_ITEMS, crewItem } from "@sidereal/content/crew-items";
 
@@ -20,6 +21,9 @@ vi.mock("../equipment/voxel-items", async (original) => {
       loaded.push(id);
       const root = new TransformNode("item:" + id, scene);
       root.parent = parent;
+      const body = new Mesh("body:" + id, scene);
+      body.parent = root;
+      body.metadata = { role: "equipment" };
       const supportTarget = new TransformNode("support:" + id, scene);
       supportTarget.parent = root;
       return {
@@ -46,6 +50,7 @@ import {
 } from "./voxel-held-item";
 
 import { equipVoxelCrewItem } from "./voxel-crew-kit";
+import { opensForPlayer } from "../see-player";
 
 const engines: NullEngine[] = [];
 afterEach(() => {
@@ -153,6 +158,19 @@ describe("held item attachments", () => {
     expect(y).toBeCloseTo(0.183017, 5);
     expect(z).toBeCloseTo(0.183017, 5);
     expect(w).toBeCloseTo(0.683012, 5);
+  });
+
+  it("stays whole when the circle opens a wall in front of the person", async () => {
+    const engine = new NullEngine();
+    engines.push(engine);
+    const scene = new Scene(engine);
+    const held = createVoxelHeldItem(scene, fakeCrew(scene) as never);
+    held.set("rifle");
+    await vi.waitFor(() => expect(held.phase).toBe("held"));
+    const parts = held.visual!.root.getChildMeshes();
+    expect(parts).toHaveLength(1);
+    expect(parts.some(opensForPlayer)).toBe(false);
+    held.dispose();
   });
 
   it("pins a held item's support grip while held and releases it on clear and disposal", async () => {

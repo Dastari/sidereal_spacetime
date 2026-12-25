@@ -32,6 +32,8 @@ import {
   ownShipAutopilotProjection,
   shipAutopilot,
 } from "./ship-autopilot-tables";
+import * as freighters from "./freighters";
+import { freighter, freighterSwitch, freighterTrip } from "./freighter-tables";
 import * as pirates from "./pirate-ships";
 import {
   ownPirateNoticeProjection,
@@ -101,13 +103,8 @@ import {
 } from "./exploration-tables";
 import * as exploration from "./exploration";
 import {
-  classifyPilotIntentRejection,
-  DAMAGE_UPDATE_ERROR,
-  HELM_BROKEN_ERROR,
-  LATE_COMMAND_ERROR,
-  NO_FUEL_ERROR,
   OCCUPY_CONTROL_STATION_ERROR,
-  STALE_SHIP_POWER_ERROR,
+  pilotRefusal,
 } from "./pilot-intent-guard";
 import { shipFurnishingState } from "./ship-furnishings-tables";
 import { editShipFurnishing as editFurnishing } from "./ship-furnishings";
@@ -1048,6 +1045,9 @@ const db = schema(
     shipAutopilot,
     pirateBase,
     pirateShip,
+    freighterSwitch,
+    freighter,
+    freighterTrip,
     shipAfterburner,
     systemBody,
     bodyWorldMotion,
@@ -1603,6 +1603,7 @@ export const releaseInputControl = db.reducer((ctx) => {
   auth.requireGame(ctx);
   inputControl.releaseInputControl(ctx);
 });
+const NO_FIELD = "Supercruise requires a powered helm in shared space";
 export const setSupercruise = db.reducer(
   {
     enabled: t.bool(),
@@ -1652,12 +1653,11 @@ export const setSupercruise = db.reducer(
       admission?.shipId !== shipId ||
       admission.systemId !== motion.systemId ||
       combatDamage.isDead(ctx, actor.id) ||
-      transitGate.isShipLockedInTransit(ctx.db, shipId) ||
-      !canRecordConstructionPilot(ctx, actor.id)
+      transitGate.isShipLockedInTransit(ctx.db, shipId)
     )
-      throw new SenderError(
-        "Supercruise requires a powered helm in shared space",
-      );
+      throw new SenderError(NO_FIELD);
+    if (!canRecordConstructionPilot(ctx, actor.id))
+      throw new SenderError(pilotRefusal(ctx, actor.id, NO_FIELD));
     if (!straightCruise(motion, { sprint: true, turn: 0, throttle: 1 }))
       throw new SenderError("Steady the ship before engaging supercruise");
     if (goalX !== undefined || goalY !== undefined) {
@@ -1898,21 +1898,9 @@ export const setIntent = db.reducer(
         seat?.operational &&
         seat.occupantId === actor.id &&
         boundFlight
-          ? classifyPilotIntentRejection(ctx, actor.id)
-          : "occupy-station";
-      throw new SenderError(
-        reason === "stale-power"
-          ? STALE_SHIP_POWER_ERROR
-          : reason === "damage-update"
-            ? DAMAGE_UPDATE_ERROR
-            : reason === "late-command"
-              ? LATE_COMMAND_ERROR
-              : reason === "no-fuel"
-                ? NO_FUEL_ERROR
-                : reason === "broken-helm"
-                  ? HELM_BROKEN_ERROR
-                  : OCCUPY_CONTROL_STATION_ERROR,
-      );
+          ? pilotRefusal(ctx, actor.id, OCCUPY_CONTROL_STATION_ERROR)
+          : OCCUPY_CONTROL_STATION_ERROR;
+      throw new SenderError(reason);
     }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
     if (combatDamage.isDead(ctx, actor.id)) return;
@@ -2475,15 +2463,22 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     };
     const hasTransit = ctx.db.shipTransit.count() > 0n;
     const orders = autopilotStep(ctx, shipDocked),
-      captains = pirates.captainsAtTheHelm(ctx);
-    const autopilot: typeof orders = captains
+      captains = [
+        pirates.captainsAtTheHelm(ctx),
+        freighters.freightersAtTheHelm(ctx),
+      ].flatMap((c) => c ?? []),
+      captainOf = (id: string) => captains.find((c) => c.ordered(id));
+    const autopilot: typeof orders = captains.length
       ? {
-          ordered: (id) => captains.ordered(id) || !!orders?.ordered(id),
-          holdsField: (id) => !!orders?.holdsField(id),
-          steer: (ship, definition, inField) =>
-            captains.ordered(ship.shipId)
-              ? captains.steer(ship, definition)
-              : orders?.steer(ship, definition, inField),
+          ordered: (id) => !!captainOf(id) || orders.ordered(id),
+          holdsField: (id) => orders.holdsField(id),
+          leftAlone: orders.leftAlone,
+          steer: (ship, definition, inField) => {
+            const captain = captainOf(ship.shipId);
+            return captain
+              ? captain.steer(ship, definition)
+              : orders.steer(ship, definition, inField);
+          },
         }
       : orders;
     const hasRunningDark = ctx.db.shipRunningDark.count() > 0n;
@@ -2780,6 +2775,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     shipMountActivations.stepShipDefense(ctx);
     stepDefensePlatforms(ctx, previous?.last);
     pirates.stepPirates(ctx, previous?.last);
+    freighters.stepFreighters(ctx, previous?.last);
     shipMountActivations.stepMissileLocks(ctx);
     shipMountActivations.stepWeaponCooling(ctx, previous?.last);
     shipMountActivations.stepRailCharges(ctx);
@@ -4856,6 +4852,11 @@ export const operatorSetPirateBase = db.reducer(
   { operationId: t.string(), baseId: t.string(), on: t.bool(), ships: t.u32() },
   withComponentSnapshots(pirates.setPirateBase),
 );
+/** Supply ships that fly near players and can be attacked (#1441): off until somebody turns them on. */
+export const operatorSetFreighters = db.reducer(
+  { operationId: t.string(), on: t.bool() },
+  withComponentSnapshots(freighters.setFreighters),
+);
 /** Put an uncrewed ship of the Common Watch at a station's berth, and take one away. */
 export const operatorParkWatchShip = db.reducer(
   {
@@ -5556,6 +5557,11 @@ export const visibleStationSections = db.view(
   { name: "visible_station_sections", public: true },
   t.array(stationPowerTables.visibleStationSectionProjection),
   auth.gameView(stationPower.visibleStationSections),
+);
+export const visibleStationBatteries = db.view(
+  { name: "visible_station_batteries", public: true },
+  t.array(stationPowerTables.visibleStationBatteryProjection),
+  auth.gameView(stationPower.visibleStationBatteries),
 );
 export const ownStationPower = db.view(
   { name: "own_station_power", public: true },

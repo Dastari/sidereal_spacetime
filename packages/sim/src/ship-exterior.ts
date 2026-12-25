@@ -17,6 +17,12 @@ import {
   type ShipThemeId,
 } from "@sidereal/content/ship-prefab";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
+import {
+  FIGHTER_MODULES,
+  fighterModules,
+  withWings,
+  type FighterModules,
+} from "./fighter-modules";
 import type { DressedShip } from "./ship-dresser";
 
 /** Published exterior id of a trusted developer prefab hull: `prefab:<prefabId>` (or with sorted
@@ -52,6 +58,7 @@ const LOOK: Record<string, (value: string) => boolean> = {
   [LETTERS]: (v) => /^(?:\d|1[0-6])$/.test(v),
   number: (v) => /^[A-Z0-9_./-]{0,10}$/.test(v),
   [BARE]: (v) => v === "1",
+  wings: (v) => Object.hasOwn(FIGHTER_MODULES.wings, v),
 };
 const MAX_EXTERIOR_SWAPS = 256;
 
@@ -235,6 +242,9 @@ export function prefabExteriorAssetIdForDocument(
     swaps.push(["emblem", wears.emblem]);
   if (actual.cockpit && actual.cockpit !== base.cockpit)
     swaps.push(["cockpit", actual.cockpit]);
+  const wings = fighterModules(actual)?.wings;
+  if (wings && wings !== fighterModules(base)?.wings)
+    swaps.push(["wings", wings]);
   // Deck-0 hull tile additions and removals (#940).
   const baseHull = base.volumes.find((v) => v.kind === "hull" && v.deck === 0);
   const actualHull = actual.volumes.find(
@@ -304,6 +314,11 @@ export function applyExteriorSwaps(
       );
     }
   }
+  if (swaps.wings)
+    volumes = withWings(
+      { ...base, volumes },
+      swaps.wings as FighterModules["wings"],
+    );
   const goneTiles = new Set(
       (base.mountTiles ?? [])
         .filter((t) => swaps[roofTileKey(t)] !== undefined)

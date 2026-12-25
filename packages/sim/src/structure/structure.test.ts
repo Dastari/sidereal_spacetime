@@ -471,6 +471,47 @@ describe("coloured floors", () => {
   });
 });
 
+it("marks the doors that must be kept clear, and lays no mark under what stands there", () => {
+  for (const { id } of SHIP_PLANS) {
+    const input = structureOfShip(prefabById(id)!, catalog, 0, 32),
+      marks = buildStructure(input).layers.filter(({ part }) =>
+        /^floor\.(mark|band)$/.test(part),
+      ),
+      use = (room: string | null) =>
+        input.rooms.find((r) => r.id === room)?.use;
+    // Every lock with a door to space warns on its floor.
+    for (const { rooms } of input.doors) {
+      const lock =
+        rooms.includes(null) && rooms.find((r) => use(r) === "airlock");
+      if (lock)
+        expect(
+          marks.some((m) => m.part === "floor.band" && m.zone === lock),
+          `${id} ${lock}`,
+        ).toBe(true);
+    }
+    // Goods hide what lies below them.
+    for (const room of input.rooms) {
+      const bars = marks.filter(
+        ({ zone, part, points }) =>
+          zone === room.id &&
+          part === "floor.mark" &&
+          points.length === 4 &&
+          Math.min(
+            Math.abs(points[0]![0] - points[2]![0]),
+            Math.abs(points[0]![1] - points[2]![1]),
+          ) < 1.7,
+      );
+      for (const [x0, y0, x1, y1] of input.grids ?? [])
+        for (const { points } of bars)
+          for (const [x, y] of points)
+            expect(
+              x > x0 * 16 && x < x1 * 16 && y > y0 * 16 && y < y1 * 16,
+              `${id} ${room.id}`,
+            ).toBe(false);
+    }
+  }
+});
+
 describe("wall equipment", () => {
   it("dresses the walls of every room without blocking clearance", () => {
     for (const id of ["fed.s.wren", "fed.l.bastion"]) {
@@ -804,7 +845,7 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "cry.s.shuttle-plan": "333737c257af3278",
     "cw.s.patrol": "d63c2be2e33132e3",
     "cw.m.cutter": "0b48bf1cf2e8979f",
-    "fed.s.sentinel": "c4d1eb9000f3302a",
+    "fed.s.sentinel": "671b47018ae30b7b",
     "fed.s.wren": "0d75266155cf9f3b",
     "fed.xs.fighter-plan": "3efb8dbe321e33ef",
     "rj.xs.fighter-plan": "77742adb1fa176fe",
@@ -1207,10 +1248,10 @@ it("adding a hull tile keeps existing red accent panels, roof paint, and ship na
 });
 
 it("gives a gun platform a buttress on each slanted side, and no ship one", () => {
-  const forts = (id: string) =>
-    buildStructure(structureOfShip(prefabById(id)!, catalog)).layers.filter(
-      ({ part }) => part.startsWith("fort."),
-    );
+  const built = (id: string) =>
+      buildStructure(structureOfShip(prefabById(id)!, catalog)),
+    forts = (id: string) =>
+      built(id).layers.filter(({ part }) => part.startsWith("fort."));
   const platform = forts("fed.s.sentinel"),
     ways = (part: string) =>
       platform
@@ -1223,4 +1264,14 @@ it("gives a gun platform a buttress on each slanted side, and no ship one", () =
   // Its thrusters are on the other two sides.
   expect(new Set(ways("fort.hoist"))).toEqual(new Set([90, 270]));
   expect(forts("fed.s.wren-plan")).toEqual([]);
+  // The name stands whole between the cheeks of each, and on no side behind them.
+  const written = built("fed.s.sentinel").names.filter(
+    ({ what, flat }) => what === "name" && !flat,
+  );
+  expect(
+    written
+      .map(({ turn }) => Math.round((turn * 180) / Math.PI + 360) % 360)
+      .sort((a, b) => a - b),
+  ).toEqual([45, 135, 225, 315]);
+  for (const { w } of written) expect(w).toBeLessThan(2);
 });

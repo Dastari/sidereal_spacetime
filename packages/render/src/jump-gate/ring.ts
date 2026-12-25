@@ -17,6 +17,7 @@ import type { GateLook } from "@sidereal/content/jump-gates";
 import { setMeshRole } from "../mesh-roles";
 import type { Point3, StationSink, StationSlot } from "../station/geometry";
 import type { StationKit } from "../station-kit/kit-file";
+import { add, cross, dot, framed, QUAD, type Frame } from "./frame";
 
 /** Metres from the middle of the way, and how wide one ring is along it. */
 const INNER = 32,
@@ -29,96 +30,6 @@ const INNER = 32,
   RAD = Math.PI / 180,
   /** The lighter pieces: nobody comes nearer than their own ship. */
   LOD = 1;
-
-const add = (a: Point3, b: Point3, k = 1): Point3 => [
-    a[0] + b[0] * k,
-    a[1] + b[1] * k,
-    a[2] + b[2] * k,
-  ],
-  cross = (a: Point3, b: Point3): Point3 => [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0],
-  ],
-  dot = (a: Point3, b: Point3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-
-interface Frame {
-  o: Point3;
-  x: Point3;
-  y: Point3;
-  z: Point3;
-}
-const QUAD = [0, 1, 2, 0, 2, 3];
-/** The kit only turns about the vertical; this sink stands in any direction. */
-function framed(base: StationSink, f: Frame): StationSink {
-  const dir = ([a, b, c]: Point3) =>
-      add(add(add([0, 0, 0], f.x, a), f.y, b), f.z, c),
-    pos = (p: Point3) => add(f.o, dir(p)),
-    each = (list: ArrayLike<number>, turn: (p: Point3) => Point3) => {
-      const out: number[] = [];
-      for (let i = 0; i < list.length; i += 3)
-        out.push(...turn([list[i]!, list[i + 1]!, list[i + 2]!]));
-      return out;
-    };
-  return {
-    mesh: (part) =>
-      base.mesh({
-        ...part,
-        positions: each(part.positions, pos),
-        normals: each(part.normals, dir),
-      }),
-    box(slot, a, b, { shade = 1 } = {}) {
-      const positions: number[] = [],
-        normals: number[] = [],
-        indices: number[] = [];
-      for (const axis of [0, 1, 2] as const)
-        for (const end of [a, b]) {
-          const u = (axis + 1) % 3,
-            v = (axis + 2) % 3,
-            n: Point3 = [0, 0, 0],
-            at = positions.length / 3;
-          n[axis] = end === b ? 1 : -1;
-          for (const [i, j] of [
-            [a, a],
-            [b, a],
-            [b, b],
-            [a, b],
-          ] as const) {
-            const p: Point3 = [0, 0, 0];
-            p[axis] = end[axis];
-            p[u] = i[u]!;
-            p[v] = j[v]!;
-            positions.push(...p);
-            normals.push(...n);
-          }
-          indices.push(
-            ...(end === b ? QUAD : [0, 2, 1, 0, 3, 2]).map((k) => at + k),
-          );
-        }
-      this.mesh({
-        slot,
-        positions,
-        normals,
-        indices,
-        shades: Array<number>(24).fill(shade),
-      });
-    },
-    // Not used by the pieces that stand on a ring.
-    plate() {},
-    drum() {},
-    lamp: (at, watts, slot, palette) =>
-      base.lamp?.(pos(at), watts, slot, palette),
-    glow: ({ at, u, v, ...rest }, palette) =>
-      base.glow?.({ ...rest, at: pos(at), u: dir(u), v: dir(v) }, palette),
-    at: (x, y, z = 0, turn = 0) =>
-      framed(base, {
-        o: pos([x, y, z]),
-        x: dir([Math.cos(turn), Math.sin(turn), 0]),
-        y: dir([-Math.sin(turn), Math.cos(turn), 0]),
-        z: f.z,
-      }),
-  };
-}
 
 /** On the ring at `turn` degrees (0 right, 90 on top): along the ring, inwards, towards who comes in. */
 const onRing = (y: number, turn: number, r: number): Frame => {

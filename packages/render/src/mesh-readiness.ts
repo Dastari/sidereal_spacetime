@@ -1,5 +1,6 @@
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { steps, type Pause } from "./steps";
 
 /** The draw cohort beneath a hidden staging root. Respect disabled child groups
  * and invisible source meshes, but ignore the staging root's own disabled flag. */
@@ -65,4 +66,25 @@ export function waitForRenderRoot(
     };
     check();
   });
+}
+
+/** Builds the shaders of meshes that will be shown, a step for each frame. The
+ * lights must be on them already. A slow graphics card gets a second at most. */
+export async function buildShadersAhead(
+  meshes: readonly AbstractMesh[],
+  pause: Pause,
+  current: () => boolean,
+) {
+  const step = steps(pause);
+  let waiting = meshes.filter((mesh) => mesh.getTotalVertices() > 0);
+  for (let turn = 0; turn < 200 && waiting.length; turn++) {
+    const left: AbstractMesh[] = [];
+    for (const mesh of waiting) {
+      if (step.due()) await step.rest();
+      if (!current() || mesh.getScene().isDisposed) return;
+      if (!mesh.isDisposed() && !mesh.isReady(true)) left.push(mesh);
+    }
+    waiting = left;
+    await step.rest();
+  }
 }

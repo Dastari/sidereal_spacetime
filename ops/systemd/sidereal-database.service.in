@@ -34,6 +34,9 @@ RestartSteps=6
 RestartMaxDelaySec=300
 SyslogIdentifier=sidereal-database
 UMask=0077
+# Its memory never goes to swap. The program touches all of it now and then, and while the machine is
+# short of memory the world then stood still for about two seconds, again and again.
+MemorySwapMax=0
 LimitNOFILE=524288
 NoNewPrivileges=true
 PrivateTmp=true

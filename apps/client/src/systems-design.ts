@@ -1,4 +1,3 @@
-import { shipName } from "@sidereal/content/display-names";
 import { withSceneCoordinateContext } from "@sidereal/render";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
@@ -7,11 +6,13 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { buildSystemsDesign } from "@sidereal/sim/ship-systems-design";
 import { createSystemsInspectionUI } from "@sidereal/canvas-ui/systems-design";
 import { mountCanvasOverlay } from "@sidereal/canvas-ui/canvas-overlay";
+import { shipParts } from "./part-places";
 import { servicePlan, type PlanScope } from "./service-plan";
 import type { SystemsDesignSource } from "./systems-design-source";
 /** Paint controls immediately; the same engine/scene survives the delayed3D module load. */
 export function openSystemsDesign(
   source: SystemsDesignSource,
+  name: string,
   close: () => void,
   covered?: HTMLCanvasElement,
   reportError?: (message: string) => void,
@@ -60,7 +61,7 @@ export function openSystemsDesign(
       host.canvas,
       allocatedScene,
       model,
-      shipName(source.doc),
+      name,
       {
         close,
         plan,
@@ -73,6 +74,11 @@ export function openSystemsDesign(
         focus: (id) => renderer?.focus(id),
         viewport: (r, w, h) => renderer?.viewport(r, w, h),
       },
+      new Map(
+        [...shipParts(source.doc, source.catalogRevision)].flatMap(
+          ([id, { place }]) => (place ? [[id, place] as const] : []),
+        ),
+      ),
     );
     allocatedResize = new ResizeObserver(() => allocatedEngine?.resize());
     allocatedResize.observe(host.canvas);

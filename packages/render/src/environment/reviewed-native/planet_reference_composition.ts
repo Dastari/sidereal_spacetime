@@ -29,6 +29,9 @@ export function composeDesertReference(
             ? -0.005
             : undefined,
         ),
+    undefined,
+    // The mesas and towers stand deep in the ball, and no list names them.
+    (x, y, z) => x * x + y * y + z * z < 0.985 ** 2,
   );
   const random = seeded(seed);
   const phase = random() * Math.PI * 2;
@@ -71,8 +74,8 @@ export function composeDesertReference(
     if (!unitOnly && i % 4 < 2) {
       emit("tower-group", "butte-" + i, {
         frame,
-        scale: 0.169,
-        height: 0.435,
+        scale: 0.205,
+        height: 0.31,
         offset: [0.19, 0.046, -0.012],
         spin: angle,
       });
@@ -136,7 +139,7 @@ export function composeDesertReference(
         height: (high ? 0.347 : 0.251) + 0.067 * rise,
         offset: [0, 0, -0.009],
       });
-      if (lod === 0)
+      if (lod < 2)
         emit("tiny-rock-group", "talus-" + i, {
           frame: reliefFrame(anchor, angle),
           scale: 0.18,
@@ -190,9 +193,9 @@ export function composeDesertReference(
   }
   // The common six shelves use a separate stream, so fading out smaller
   // rock groups does not move their anchors or alter their profile.
-  if (!unitOnly && lod < 2) {
+  if (!unitOnly) {
     const basin = seeded(seed ^ 0x3f712);
-    for (let i = 0; i < (lod === 0 ? 12 : 6); i++) {
+    for (let i = 0; i < 12; i++) {
       const frame = reliefFrame(
         gap(),
         (basin() - 0.5) * 1.08,
@@ -213,15 +216,19 @@ export function composeDesertReference(
         offset: [0, 0, -0.004],
       });
     }
-    if (lod === 0)
+    // Seen from further off only the widest banks are more than a few pixels.
+    if (lod < 2)
       for (let i = 0; i < 19; i++) {
-        const frame = reliefFrame(gap(), basin() * Math.PI * 2);
-        emit("tiny-rock-group", "bank-" + i, {
-          frame,
-          scale: 0.12 + basin() * 0.17,
-          height: 0.22 + basin() * 0.2,
-          offset: [0, 0, -0.006],
-        });
+        const frame = reliefFrame(gap(), basin() * Math.PI * 2),
+          scale = 0.12 + basin() * 0.17,
+          height = 0.22 + basin() * 0.2;
+        if (lod === 0 || scale > 0.19)
+          emit("tiny-rock-group", "bank-" + i, {
+            frame,
+            scale,
+            height,
+            offset: [0, 0, -0.006],
+          });
       }
   }
   if (!unitOnly) {
@@ -269,7 +276,7 @@ export function composeDesertReference(
           offset: [along, side * (0.16 + 0.12 * basin()), -0.006] as Vec,
           spin: basin() * Math.PI * 2,
         };
-        if (k === 0 || lod === 0)
+        if (k < [5, 3, 1][lod])
           emit("tiny-rock-group", "rubble-" + i + "-" + k, stone);
       }
     }
