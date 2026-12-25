@@ -10,6 +10,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { ABILITY_RULES } from "@sidereal/content/progression";
+import { buildWhenQuiet } from "./shader-keeping";
 import { setMeshRole } from "./mesh-roles";
 
 export interface AirCacheState {
@@ -129,6 +130,26 @@ export function createSpaceFinds(
     mesh.isPickable = false;
     return setMeshRole(mesh, "effect") as T;
   };
+  function wake(hull: string) {
+    const mesh = effect(trail(scene, WAKE_WIDTH_M[hull] ?? WAKE_WIDTH_M.S!));
+    let material = materials.get("wake");
+    if (!material) {
+      material = new StandardMaterial("ship-wake", scene);
+      material.disableLighting = true;
+      material.backFaceCulling = false;
+      material.emissiveColor = Color3.White();
+      material.disableDepthWrite = true;
+      materials.set("wake", material);
+    }
+    mesh.material = material;
+    return mesh;
+  }
+  let first: Mesh | undefined;
+  const forget = buildWhenQuiet(scene, () => {
+    first ??= wake("S");
+    first.setEnabled(false);
+    return [first];
+  });
   function tank(): Tank {
     const root = new TransformNode("air-cache", scene);
     const part = (
@@ -221,17 +242,7 @@ export function createSpaceFinds(
         here.add(id);
         let mesh = trails.get(id);
         if (!mesh) {
-          mesh = effect(trail(scene, WAKE_WIDTH_M[hull] ?? WAKE_WIDTH_M.S!));
-          let material = materials.get("wake");
-          if (!material) {
-            material = new StandardMaterial("ship-wake", scene);
-            material.disableLighting = true;
-            material.backFaceCulling = false;
-            material.emissiveColor = Color3.White();
-            material.disableDepthWrite = true;
-            materials.set("wake", material);
-          }
-          mesh.material = material;
+          mesh = wake(hull);
           mesh.rotation.y = heading;
           trails.set(id, mesh);
           changed = true;
@@ -257,6 +268,8 @@ export function createSpaceFinds(
     dispose() {
       for (const { root } of tanks.values()) root.dispose();
       for (const mesh of trails.values()) mesh.dispose();
+      forget();
+      first?.dispose();
       for (const material of materials.values()) material.dispose();
       tanks.clear();
       trails.clear();
