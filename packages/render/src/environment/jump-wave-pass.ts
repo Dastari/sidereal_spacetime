@@ -35,14 +35,14 @@ vec4 wave(vec2 p,vec4 place,vec4 ring,vec4 pull,vec4 ship){
   // The ring runs round the middle of the ship, everything else happens at its stern.
   float r=max(length(d),0.01),x=(r-ring.x)/ring.y;
   float edge=exp(-x*x);
-  vec2 from=-d/r*ring.z*edge;
+  vec2 moved=-d/r*ring.z*edge;
   // A thin bright front, and thinner space after it.
   float light=ring.w*exp(-x*x*5.0),shade=ring.w*0.35*exp(-(x+1.3)*(x+1.3)*1.6);
   vec2 s=d+bow*ship.x*0.8;
   float q=max(length(s),0.01),k=q/pull.y;
   // Stronger behind the ship than before it.
   float behind=smoothstep(-0.5,0.7,-dot(s,bow)/q);
-  from+=s/q*pull.x*k*exp(1.0-k)*(0.3+0.7*behind);
+  moved+=s/q*pull.x*k*exp(1.0-k)*(0.3+0.7*behind);
   if(pull.z>0.0){
     // The hollow: a drop with its round end at the ship, drawn together to a point behind.
     float along=-dot(s,bow)/pull.z,across=dot(s,side);
@@ -50,12 +50,12 @@ vec4 wave(vec2 p,vec4 place,vec4 ring,vec4 pull,vec4 ship){
     if(open>0.01){
       float a=abs(across)/open,inside=1.0-smoothstep(0.55,1.0,a);
       float rim=exp(-(a-1.0)*(a-1.0)*9.0)*smoothstep(0.0,0.15,along);
-      from+=side*sign(across)*open*(inside*0.6+rim*0.8);
+      moved+=side*sign(across)*open*(inside*0.6+rim*0.8);
       shade+=ship.z*inside;
       light+=ship.z*0.4*rim;
     }
   }
-  return vec4(from,light,shade)*vec4(free,free,free,free);
+  return vec4(moved,light,shade)*vec4(free,free,free,free);
 }
 void main(){
   vec4 here=texture2D(textureSampler,vUV);
@@ -211,7 +211,9 @@ export function createJumpWaves(scene: Scene) {
       for (const wave of off ? [] : waves) {
         const look = jumpWaveLook(wave, wave.ship, still);
         if (!look) continue;
-        let { x, y, heading } = wave.own ? own : wave;
+        // At a gate the place is known; else it is where the ship is when it lands.
+        let { x, y, heading } =
+          wave.own && (wave.drive || wave.kind === "leave") ? own : wave;
         if (wave.own && wave.kind === "arrive" && wave.at >= 0) {
           if (out?.key !== wave.key) out = { key: wave.key, x, y };
           ({ x, y } = out);

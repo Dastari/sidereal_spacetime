@@ -31,7 +31,7 @@ const smooth = (v: number) => {
   return t * t * (3 - 2 * t);
 };
 /** The ring of an arrival runs this fast, metres a second. */
-export const JUMP_RING_MS = 100;
+export const JUMP_RING_MS = 130;
 
 /** `ship`: half of its length and width, metres. */
 export function jumpWaveLook(
@@ -39,7 +39,7 @@ export function jumpWaveLook(
   ship: { length: number; width: number },
   calm = false,
 ): JumpWaveLook | undefined {
-  if (!jumpWaveRuns(kind, at)) return;
+  if (at < -JUMP_PULL_S || !jumpWaveRuns(kind, at)) return;
   const large = Math.max(1, Math.sqrt(ship.length / 12)),
     look: JumpWaveLook = {
       ...{ ring: 0, thick: 5 * large, push: 0, light: 0 },

@@ -13,6 +13,7 @@ import {
   type JumpMoment,
 } from "@sidereal/render/environment/jump-look";
 import {
+  JUMP_LAND_S,
   jumpThrownAt,
   jumpWaveRuns,
   type JumpWave,
@@ -44,6 +45,7 @@ import {
   gateAdvice,
   gateApproach,
   gateFare,
+  gateThrow,
   gateToWorld,
   gateWait,
   inGate,
@@ -312,7 +314,7 @@ function clientNearExclusion(
   return undefined;
 }
 
-type Placed = { x: number; y: number; heading: number };
+type Placed = { x: number; y: number; heading: number; way?: number };
 /** The waves of one jump that run now. `out` and `into`: where the ship leaves and comes out, for those who
  * could see it there. */
 function wavesOf(
@@ -339,20 +341,20 @@ function wavesOf(
     place: Placed | undefined,
   ) => {
     if (!place || !jumpWaveRuns(kind, at)) return;
-    const { x, y, heading } = place;
+    const { x, y, heading, way } = place;
     waves.push({
       ...rest,
       ...{ key: `${id}|${row.sequenceId}|${kind}`, kind },
-      ...{ x, y, heading, at },
+      ...{ x, y, heading, way, at },
       ship: shipHalfSize(db, jump.shipId) ?? { length: 10, width: 5 },
     });
   };
   if (row.phase === "opening") add("leave", left - thrownAt, out);
   if (row.phase === "transit") {
     add("leave", t - thrownAt, out);
-    if (left < 0) add("arrive", left, into);
+    if (left < 0) add("arrive", left - JUMP_LAND_S, into);
   }
-  if (row.phase === "exit") add("arrive", t, into);
+  if (row.phase === "exit") add("arrive", t - JUMP_LAND_S, into);
   return waves;
 }
 
@@ -393,9 +395,22 @@ export function jumpGateScene(db: Db):
       to = rows.find(({ gateId }) => gateId === gate.destinationGateId),
       toLook = gateLook(to?.look);
     if (!look || !shipId) return [];
-    const light = (at: Gate | undefined, { light }: GateLook) =>
-      at && (own || at.systemId === systemId)
-        ? { ...gateToWorld(at, [0, light.atM]), heading: at.heading }
+    const light =
+      own || gate.systemId === systemId
+        ? {
+            ...gateToWorld(gate, [0, look.light.atM]),
+            heading: gate.heading,
+          }
+        : undefined;
+    // The ship is drawn standing here while the server still brings it out.
+    const stands =
+      to && toLook && (own || to.systemId === systemId)
+        ? {
+            ...gateThrow(to, toLook, JUMP_LAND_S),
+            way:
+              inGate(to, gateThrow(to, toLook, JUMP_LAND_S)).along -
+              toLook.light.atM,
+          }
         : undefined;
     return wavesOf(
       db,
@@ -403,8 +418,8 @@ export function jumpGateScene(db: Db):
       now,
       { id: gate.gateId, shipId, drive: false, own },
       jumpThrownAt(look.light.pullS, own),
-      light(gate, look),
-      (toLook && light(to, toLook)) ??
+      light,
+      stands ??
         (own
           ? (db.visibleShipMotion.shipId.find(shipId) ?? undefined)
           : undefined),

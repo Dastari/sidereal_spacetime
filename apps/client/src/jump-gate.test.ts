@@ -371,12 +371,13 @@ it("has one pressure wave where a ship leaves and one where it comes out, for th
   expect(waves("other", "transit", 0.2)).toEqual([["leave", false, -0.6]]);
   expect(waves("other", "transit", 1)).toEqual([["leave", false, 0.2]]);
   expect(waves("other", "transit", 1, "b")).toEqual([]);
-  expect(waves("other", "transit", 11.6, "b")).toEqual([
-    ["arrive", false, -0.4],
+  // It is out half a second before it stands, and that is when the wave runs.
+  expect(waves("other", "transit", 11.9, "b")).toEqual([
+    ["arrive", false, -0.6],
   ]);
-  expect(waves("other", "exit", 1, "b")).toEqual([["arrive", false, 1]]);
+  expect(waves("other", "exit", 1, "b")).toEqual([["arrive", false, 0.5]]);
   expect(waves("other", "exit", 1)).toEqual([]);
-  expect(waves("wren", "exit", 1)).toEqual([["arrive", true, 1]]);
+  expect(waves("wren", "exit", 1)).toEqual([["arrive", true, 0.5]]);
 });
 
 it("shows the wave of another ship's own drive, and nothing of that ship on its way", () => {

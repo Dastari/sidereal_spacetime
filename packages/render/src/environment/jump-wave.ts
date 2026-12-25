@@ -5,12 +5,21 @@
  */
 import { JUMP_ENTRY_S } from "./jump-look";
 
-/** Space is drawn in this long before a ship leaves, and presses this long before one comes out. */
+/**
+ * One clock for both moments, in seconds, with 0 at the hit.
+ * Leaving, 0 is when the ship enters the other space: it is drawn out from JUMP_STRETCH_S before that,
+ * space behind it is drawn in from JUMP_PULL_S before, and the stern lets go JUMP_SNAP_S before.
+ * Arriving, 0 is when the ship stands: that is JUMP_LAND_S after it came out.
+ */
+export const JUMP_STRETCH_S = 1.5;
 export const JUMP_PULL_S = 0.65;
-/** Then the hollow behind the ship closes. */
+export const JUMP_SNAP_S = 0.12;
+/** After the hit the hollow behind the ship closes. */
 export const JUMP_CLOSE_S = 0.6;
-/** The ring of a ship that came out is gone after this. */
-export const JUMP_RING_S = 1.6;
+/** From the first of the bow to the ship standing in its full weight. */
+export const JUMP_LAND_S = 0.5;
+/** The ring of a ship that landed is gone after this: with the phase of the server, 1.5 s after it came out. */
+export const JUMP_RING_S = 1;
 
 export interface JumpWave {
   /** The same during one wave, and never used again. */
@@ -21,19 +30,23 @@ export interface JumpWave {
   readonly drive: boolean;
   /** Of the ship the player is aboard. */
   readonly own: boolean;
-  /** World: where the ship leaves or comes out, and its bow. */
+  /** World: where the ship leaves or stands after it came out, and its bow. */
   readonly x: number;
   readonly y: number;
   readonly heading: number;
+  /** Metres from the light of a gate to where the ship stands. */
+  readonly way?: number;
   /** Half of the ship, metres. */
   readonly ship: { readonly length: number; readonly width: number };
-  /** Seconds since the ship was thrown away or came out; negative before it. */
+  /** Seconds since the hit; negative before it. */
   readonly at: number;
 }
 
 /** Is there anything to see or to hear of it now? */
 export const jumpWaveRuns = (kind: JumpWave["kind"], at: number) =>
-  at >= -JUMP_PULL_S && at < (kind === "leave" ? JUMP_CLOSE_S : JUMP_RING_S);
+  kind === "leave"
+    ? at >= -JUMP_STRETCH_S && at < JUMP_CLOSE_S
+    : at >= -JUMP_PULL_S && at < JUMP_RING_S;
 
 /** Seconds of the travel until the ship is thrown away: those aboard feel it when the other space takes
  * them, those outside when the ship is gone. */
