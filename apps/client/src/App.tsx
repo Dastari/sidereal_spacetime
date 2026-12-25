@@ -222,6 +222,7 @@ import {
   dockingKey,
   type DockingPanelState,
 } from "@sidereal/canvas-ui/docking-panel";
+import type { CommsContact } from "@sidereal/canvas-ui/comms-window";
 import type { TargetHint, TargetView } from "@sidereal/canvas-ui/target-window";
 import { createEvaSuitInput } from "./eva-suit-input";
 import { evaDockingForScene, evaTethersForScene } from "./eva-tether-scene";
@@ -4775,6 +4776,10 @@ export default function App({
       ? () => pressDocking(docking)
       : undefined;
   };
+  const lastContacts = useRef<{
+    at: number;
+    contacts: readonly CommsContact[];
+  }>(undefined);
   const lastHint = useRef<{
     at: number;
     selected?: string;
@@ -5564,10 +5569,17 @@ export default function App({
                     step: stepToTarget,
                     contacts: () => {
                       const conn = connection.current,
-                        from = observerNow();
-                      return conn && from
-                        ? commsContacts(conn.db, from, berthNow())
-                        : [];
+                        now = performance.now(),
+                        last = lastContacts.current;
+                      // Asked each frame while the list is open.
+                      if (last && now - last.at < 250) return last.contacts;
+                      const from = observerNow(),
+                        contacts =
+                          conn && from
+                            ? commsContacts(conn.db, from, berthNow())
+                            : [];
+                      lastContacts.current = { at: now, contacts };
+                      return contacts;
                     },
                     hint: () => {
                       const conn = connection.current,
