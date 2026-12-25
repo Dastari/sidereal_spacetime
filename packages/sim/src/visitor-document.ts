@@ -7,6 +7,7 @@
  * gives the document of the owner again, letter for letter.
  */
 import { CONSTRUCTION_GRAMMAR as G } from "@sidereal/content/construction-grammar";
+import { compileConstruction } from "./construction-transactions";
 import type { FurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
 import type {
   PrefabRoom,
@@ -73,6 +74,14 @@ function roomAt(
   return { room: best, away: least };
 }
 
+const UNSEEN = "unseen-";
+/** For the client: a ship as this player knows it. While rooms are missing it differs from its design,
+ * so only the server's word stands for it. */
+export const compileShownShip = (documentJson: string) =>
+  compileConstruction(documentJson, {
+    prefabDerivation: documentJson.includes(`"id":"${UNSEEN}`),
+  });
+
 /** Undefined for a document without a prefab or without rooms: there is nothing to hide by. */
 export function splitVisitorDocument(
   documentJson: string,
@@ -93,7 +102,8 @@ export function splitVisitorDocument(
     for (const [index, value] of list.entries()) {
       const to = of(value);
       if (!to) left.push(value);
-      else for (const room of to) pieces[room]?.push([path, index, value, null]);
+      else
+        for (const room of to) pieces[room]?.push([path, index, value, null]);
     }
     list.splice(0, list.length, ...left);
   };
@@ -155,7 +165,7 @@ export function splitVisitorDocument(
     const name = `room-${room.id}`;
     pieces[i].push([[...DOCUMENT, "rooms"], i, room, null, true]);
     const plain: PrefabRoom = {
-      id: `unseen-${i}`,
+      id: `${UNSEEN}${i}`,
       label: "Room",
       type: PLAIN,
       deck: room.deck,
@@ -226,8 +236,7 @@ export function mergeVisitorDocument(
     }
   }
   // A wire between the panels of two rooms waits until both ends are known.
-  const logic = inside([...DOCUMENT, "logic"]) as
-    ShipPrefabDocumentV1["logic"];
+  const logic = inside([...DOCUMENT, "logic"]) as ShipPrefabDocumentV1["logic"];
   if (logic) {
     const known = new Set(logic.devices.map(({ id }) => id));
     logic.links = logic.links.filter(

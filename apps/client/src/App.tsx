@@ -1,3 +1,4 @@
+import { constructionInstances } from "@sidereal/net/visited-ship";
 import {
   contactVitals,
   observeIntel,
@@ -1301,7 +1302,7 @@ export default function App({
   const constructionScene = constructionPresentation(
     actor?.id,
     ownLocations,
-    c ? [...c.db.ownConstructionInstances.iter()] : [],
+    c ? constructionInstances(c.db) : [],
     c ? [...c.db.ownConstructionStairWalks.iter()] : [],
     c ? [...c.db.ownConstructionStairEgressGeometry.iter()] : [],
   );
@@ -1320,6 +1321,7 @@ export default function App({
   );
   const sceneDocument = useRef({
     json: undefined as string | undefined,
+    ship: "",
     version: 0,
   });
   // Its rows go and come back when a dropped connection is taken up again.
@@ -1327,9 +1329,14 @@ export default function App({
     constructionInstance &&
     sceneDocument.current.json !== constructionInstance.documentJson
   ) {
+    const { json, version } = sceneDocument.current,
+      ship = `${constructionInstance.id}/${constructionInstance.revision}`;
     sceneDocument.current = {
       json: constructionInstance.documentJson,
-      version: sceneDocument.current.version + 1,
+      ship,
+      // The same ship with one more room that a guest has seen: `showRooms` adds it.
+      version:
+        json && ship === sceneDocument.current.ship ? version : version + 1,
     };
   }
   // A passenger's previous visit never qualifies for owner-only reuse.
@@ -5139,6 +5146,13 @@ export default function App({
       window.removeEventListener("resize", draw);
     };
   }, [rendererFailed]);
+  // Aboard somebody else's ship another room has been seen (#493).
+  useEffect(() => {
+    if (acceptedInterior && installedSceneKey.current === sceneKey)
+      void view.current
+        ?.showRooms(requestedVessel.current.input)
+        .catch((e) => console.error("The room could not be shown", e));
+  }, [constructionInstance?.documentJson, loadedSceneKey, acceptedInterior]);
   // Child placement effects restore/recreate their transient ghost from this revision.
   // Commit the retained world's accepted baseline before those passive effects run.
   useLayoutEffect(() => {

@@ -1,3 +1,4 @@
+import { constructionInstances } from "@sidereal/net/visited-ship";
 import {
   createServiceWindow,
   type ServiceRow,
@@ -182,9 +183,7 @@ function boardingRows(c: DbConnection, state: Contacts): Row[] {
   const flight = [...c.db.ownAuthoredFlights.iter()].find(
     (f) => f.shipId === shipId && f.active,
   );
-  const instance = [...c.db.ownConstructionInstances.iter()].find(
-    (i) => i.id === shipId,
-  );
+  const instance = constructionInstances(c.db).find((i) => i.id === shipId);
   const rows: Row[] = [];
   for (const link of docks.values()) {
     if (link.state !== "docked") continue;
@@ -371,8 +370,7 @@ function passengerRows(c: DbConnection, state: Contacts): Row[] {
     // Interior data disappears in EVA. The owner power view still carries the
     // instance revision. The grant reducer checks both revisions again.
     const expectedInstanceRevision =
-      [...c.db.ownConstructionInstances.iter()].find((i) => i.id === shipId)
-        ?.revision ??
+      constructionInstances(c.db).find((i) => i.id === shipId)?.revision ??
       (body
         ? [...c.db.ownShipPower.iter()].find((p) => p.shipId === shipId)
             ?.instanceRevision

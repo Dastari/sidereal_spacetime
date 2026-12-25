@@ -3554,6 +3554,7 @@ async function buildWorld(
     },
     discard: discardVessel,
   });
+  let roomsAsked = 0;
   /** What `vesselAhead` had for the vessel that is now being installed. */
   let fromAhead: ReturnType<typeof vesselAhead.take>;
   /** A part of each frame for a station behind the hatch. */
@@ -3828,6 +3829,43 @@ async function buildWorld(
   });
   return {
     updateFurnishings,
+    /** The same ship with more of its rooms known (#493). It is built out of view, and the ship on
+     * screen stays until the other can take its place. */
+    async showRooms(input: VesselInput) {
+      const here = options.construction,
+        next = input.construction,
+        mine = ++roomsAsked;
+      if (
+        !here ||
+        !next ||
+        here.documentJson === next.documentJson ||
+        here.instanceId !== next.instanceId ||
+        here.deckId !== next.deckId
+      )
+        return;
+      const old = prefabView,
+        root = new TransformNode("local-vessel", scene);
+      root.parent = aheadFrame;
+      root.setEnabled(false);
+      const value = await loadVessel(input, root, true);
+      if (
+        mine !== roomsAsked ||
+        !old ||
+        prefabView !== old ||
+        root.isDisposed()
+      )
+        return discardVessel(value);
+      const presented = vesselPresented;
+      fromAhead = { root, ready: Promise.resolve(value), loaded: true };
+      root.parent = shipRoot;
+      const placed = vesselLifecycle.replace(vesselKey(input), input);
+      fromAhead = undefined;
+      if (!(await placed) || !presented) return;
+      vesselPresented = true;
+      vesselRoot.setEnabled(true);
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    },
     /** Nothing but the own ship is left in the picture of a jump; the rest may be hidden. */
     get jumpCovers() {
       return environment.jumpCovers;

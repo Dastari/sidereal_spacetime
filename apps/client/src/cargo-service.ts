@@ -1,3 +1,4 @@
+import { constructionInstances } from "@sidereal/net/visited-ship";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import {
   deckCargoEditor,
@@ -364,7 +365,7 @@ export function openCargoService(
     if (notice) text(notice, "normal");
 
     const currentLayout = () => {
-      const instance = [...db.ownConstructionInstances.iter()].find(
+      const instance = constructionInstances(db).find(
         (i) => i.id === actor.shipId,
       );
       if (

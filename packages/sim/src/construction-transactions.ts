@@ -332,8 +332,13 @@ export function readConstructionDraft(
   }
   return { canonical, sha256: constructionHash(canonical) };
 }
-export function compileConstruction(raw: string): ConstructionSnapshot {
-  const snapshot = readConstructionDraft(raw),
+/** `options` as for `readConstructionDraft`. Only a client that was sent a part of a ship leaves out the
+ * comparison with the design (`compileShownShip`); a reducer never does. */
+export function compileConstruction(
+  raw: string,
+  options: { prefabDerivation?: boolean } = {},
+): ConstructionSnapshot {
+  const snapshot = readConstructionDraft(raw, options),
     input = JSON.parse(snapshot.canonical) as ConstructionDocument,
     layout = input.layout;
   const inset = input.boundaryKit?.id === CONSTRUCTION_INSET_VISUAL_PIN.id;

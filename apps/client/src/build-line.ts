@@ -3,6 +3,7 @@
  * grid of a cargo room. The rules are those of the server, which checks the whole
  * plan again and takes the price. Nothing changes until it has answered.
  */
+import { constructionInstances } from "@sidereal/net/visited-ship";
 import {
   createBuildLineView,
   type BuildLineState,
@@ -313,9 +314,7 @@ export function openBuildLineService(
   let frame: ReturnType<typeof prefabWalkFrame> | undefined;
   let read: { document?: string; furnishings?: string } = {};
   function shipHere(shipId: string) {
-    const row = [...db.ownConstructionInstances.iter()].find(
-      ({ id }) => id === shipId,
-    );
+    const row = constructionInstances(db).find(({ id }) => id === shipId);
     const document = row?.documentJson;
     const furnishings = row?.furnishingsJson;
     if (document !== read.document || furnishings !== read.furnishings) {

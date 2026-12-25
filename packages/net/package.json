@@ -9,6 +9,7 @@
     "./connection-session": "./src/connection-session.ts",
     "./generated": "./src/generated/index.ts",
     "./construction": "./src/construction.ts",
+    "./visited-ship": "./src/visited-ship.ts",
     "./content-definitions": "./src/content-definitions.ts"
   },
   "dependencies": {
