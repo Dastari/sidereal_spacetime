@@ -342,7 +342,7 @@ class NativeGeology extends MaterialPluginBase {
       moon: `${rim}${grain}${blocks(11)}
         finalDiffuse *= (1.12 + geoGrain * 0.34) * max(${v}(0.0), ${v}(1.0) + geoBlockTone * ${v}(0.62,0.56,0.44)
           + geoLitLip * ${v}(0.7,0.68,0.8) - geoFoot * ${v}(0.9,0.9,0.7));
-        finalDiffuse *= ${v}(1.0) + (pitRim0 + pitRim1) * ${v}(0.6,0.56,0.62) - (pitFloor0 + 0.8 * pitFloor1) * ${v}(0.6,0.58,0.46);
+        finalDiffuse *= ${v}(1.0) + (pitRim0 + pitRim1) * ${v}(0.6,0.56,0.62) - max(pitFloor0,0.8 * pitFloor1) * ${v}(0.66,0.64,0.5);
         finalEmissive += surfaceAlbedo * (0.9 * geoRim) + ${v}(0.012,0.016,0.05) * (geoRim + 0.25);`,
       moonsand: `${rim}${grain}
         ${f} geoTop = smoothstep(0.37,0.9,${stone}.w);
@@ -352,15 +352,16 @@ class NativeGeology extends MaterialPluginBase {
         finalEmissive += surfaceAlbedo * ${v}(1.3,0.8,0.6) * geoRim + ${v}(0.02,0.006,0.02) * 0.4;`,
       regolith: `${rim}${grain}${erosion}${blocks(13)}
         ${vec} geoSea = abs(fract(${stone}.xyz * ${v}(0.83,0.71,0.94) + ${stone}.yzx * 0.52 + ${v}(0.2,0.6,0.4)) - ${v}(0.5));
-        ${f} geoMare = smoothstep(0.03,0.07,dot(geoSea,${v}(0.9,-0.74,0.52)) - 0.09 + 0.05 * (geoTerrace - 0.5));
+        ${f} geoMare = smoothstep(0.03,0.07,dot(geoSea,${v}(0.9,-0.74,0.52)) - 0.09 + 0.05 * (geoTerrace - 0.5))
+          * (1.0 - 0.8 * smoothstep(1.015,1.045,length(${stone}.xyz)));
         ${f} geoWall = 1.0 - smoothstep(0.42,0.87,${stone}.w);
         ${vec} geoVein = abs(fract(${stone}.xyz * ${v}(2.2,3.5,2.8) + ${stone}.yzx) - ${v}(0.5));
         ${f} geoOre = smoothstep(0.41,0.69,dot(geoVein,${v}(-0.57,0.95,0.82)) + 0.09*geoGrain);
         finalDiffuse *= ${v}(1.34,1.10,1.23)*(0.8 + geoGrain*0.36 + 0.55 * geoLip - 0.5 * geoPit);
         finalDiffuse *= max(${v}(0.0), ${v}(1.0) + geoBlockTone * ${v}(0.84,0.8,0.62)
           + geoLitLip * ${v}(0.84,0.76,0.9) - geoFoot * ${v}(0.95,0.95,0.75));
-        finalDiffuse *= mix(${v}(2.05,1.2,0.8),${v}(0.34,0.42,1.12),geoMare);
-        finalDiffuse *= ${v}(1.0) + (pitRim0 + pitRim1) * ${v}(0.8,0.72,0.8) - (pitFloor0 + 0.8 * pitFloor1) * ${v}(0.62,0.6,0.42);
+        finalDiffuse *= mix(${v}(2.15,1.16,0.66),${v}(0.3,0.42,1.15),geoMare);
+        finalDiffuse *= ${v}(1.0) + (pitRim0 + pitRim1) * ${v}(1.1,0.95,0.9) - max(pitFloor0,0.85 * pitFloor1) * ${v}(0.8,0.78,0.6);
         finalEmissive += ${v}(0.024,0.019,0.036) * geoLip * smoothstep(0.0,0.37,geoGrain);
         finalEmissive += ${v}(0.93,0.072,0.003) * geoWall * geoOre * smoothstep(0.93,1.005,length(${stone}.xyz));
         finalEmissive += ${v}(0.11,0.12,0.72)*geoRim*(0.13+${stone}.w);`,

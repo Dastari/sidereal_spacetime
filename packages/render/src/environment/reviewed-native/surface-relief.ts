@@ -7,8 +7,8 @@ export type SurfaceRelief = "craters" | "dunes";
 
 type Craters = { perUnit: number; offset: string; share: number };
 const CRATERS: Craters[] = [
-  { perUnit: 2.7, offset: "0.31,0.77,0.12", share: 0.7 },
-  { perUnit: 6.1, offset: "0.64,0.18,0.43", share: 0.6 },
+  { perUnit: 2.7, offset: "0.31,0.77,0.12", share: 0.86 },
+  { perUnit: 6.1, offset: "0.64,0.18,0.43", share: 0.72 },
 ];
 
 export function surfaceRelief(kind: SurfaceRelief, wgsl: boolean) {
@@ -34,7 +34,7 @@ export function surfaceRelief(kind: SurfaceRelief, wgsl: boolean) {
     ${vec} pitCell${n} = floor(pitAt${n});
     ${f} pitDice${n} = fract(dot(pitCell${n},pitCell${n}.yzx*${v}(0.36,0.92,0.58) + ${v}(0.49,0.277,0.713)));
     ${vec} pitJitter${n} = fract(pitDice${n} * ${v}(7.31,13.7,23.9)) - ${v}(0.5);
-    ${f} pitWide${n} = 0.2 + 0.12 * fract(pitDice${n} * 41.3);
+    ${f} pitWide${n} = 0.23 + 0.13 * fract(pitDice${n} * 41.3);
     ${vec} pitAway${n} = fract(pitAt${n}) - ${v}(0.5) - pitJitter${n} * 0.18;
     ${f} pitDeep${n} = dot(pitAway${n},pitDirection);
     ${vec} pitTo${n} = pitAway${n} - pitDirection * pitDeep${n};
@@ -46,11 +46,11 @@ export function surfaceRelief(kind: SurfaceRelief, wgsl: boolean) {
     ${f} pitThere${n} = step(${(1 - share).toFixed(2)},fract(pitDice${n} * 31.7)) *
       (1.0 - smoothstep(0.2,0.3,abs(pitDeep${n}))) *
       (1.0 - smoothstep(0.06,0.14,length(fwidth(pitAt${n}))));
-    ${f} pitFloor${n} = (1.0 - smoothstep(0.42,0.74,pitOut${n})) * pitThere${n};
+    ${f} pitFloor${n} = (1.0 - smoothstep(0.52,0.78,pitOut${n})) * pitThere${n};
     ${f} pitRim${n} = smoothstep(0.7,0.84,pitOut${n}) * (1.0 - smoothstep(0.88,1.04,pitOut${n})) * pitThere${n};
     ${f} pitUp${n} = clamp((pitOut${n} - 0.36) * 2.08,0.0,1.0);
     ${f} pitDown${n} = clamp((pitOut${n} - 0.84) * 2.8,0.0,1.0);
-    ${vec} pitSlope${n} = pitWay${n} * (pitThere${n} * (5.2 * pitUp${n} * (1.0 - pitUp${n}) - 2.9 * pitDown${n} * (1.0 - pitDown${n})));
+    ${vec} pitSlope${n} = pitWay${n} * (pitThere${n} * (7.0 * pitUp${n} * (1.0 - pitUp${n}) - 4.2 * pitDown${n} * (1.0 - pitDown${n})));
   `;
   // Long swells with a slow windward side and a steep lee. Their crests bend,
   // split and end where the wind fails.

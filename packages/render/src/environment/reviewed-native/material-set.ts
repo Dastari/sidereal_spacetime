@@ -221,7 +221,7 @@ export async function createReviewedMaterialSet(
 const MOON_COLOURS: Record<string, readonly [number, number, number]> = {
   "desert-moon-1": [1.45, 0.52, 0.44],
   "desert-moon-2": [1.6, 1.12, 0.62],
-  "rocky-moon-2": [1.75, 1.16, 0.66],
+  "rocky-moon-2": [1.9, 1.02, 0.48],
   "gas-giant-moon-1": [1.3, 0.92, 1.45],
   "gas-giant-moon-2": [0.82, 1.08, 1.75],
   "gas-giant-moon-3": [1.24, 0.94, 1.5],
