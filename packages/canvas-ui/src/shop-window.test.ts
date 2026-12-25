@@ -99,6 +99,31 @@ it("sells a chosen weight of ore", () => {
   expect(f.actions.sell).toHaveBeenCalledWith("bulk:iron-ore", 160, 320);
 });
 
+it("asks once more before it buys a ship, and says what the next one waits for", () => {
+  const ship = { stock: 0, built: 0.5, waitsFor: ["Glass panes"] };
+  const f = open("ship-hall", [1280, 720], {
+    yard: [
+      {
+        ...{ ...ship, id: "a", name: "Curlew", about: "small" },
+        ...{ price: 1_900, stock: 1 },
+      },
+      { ...ship, id: "b", name: "Telfer", about: "small", price: 90_000 },
+    ],
+  });
+  const buyShip = vi.fn();
+  Object.assign(f.actions, { buyShip });
+  f.click("Ships");
+  const drawn: string[] = [];
+  f.ui.ctx.fillText = ((text: string) => void drawn.push(text)) as never;
+  f.paint();
+  expect(drawn.join(" | ")).toMatch(/Waits for: GLASS PANES/);
+  expect(f.find("shop-yard-b").label).toMatch(/None ready now/);
+  f.click("shop-yard-a");
+  expect(buyShip).not.toHaveBeenCalled();
+  f.click("shop-yard-a");
+  expect(buyShip).toHaveBeenCalledWith("a", 1_900);
+});
+
 describe("quartermaster", () => {
   const said = (f: ReturnType<typeof open>) => {
     const drawn: string[] = [];

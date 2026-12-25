@@ -33,6 +33,8 @@ export const METAL_A_DAY: Readonly<Record<string, number>> = {
     ]),
   ),
   ...SHIP_GOODS_A_DAY,
+  // Not for sale: the yard builds with it, and with the nickel (`yard-ships.ts`).
+  "polymer-resin": 60,
 };
 /** A shelf holds two visits. */
 export const METAL_SHELF: Readonly<Record<string, number>> = Object.fromEntries(

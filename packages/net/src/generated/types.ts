@@ -6441,6 +6441,17 @@ export const StationWorkEntry = __t.object("StationWorkEntry", {
 });
 export type StationWorkEntry = __Infer<typeof StationWorkEntry>;
 
+export const StationYard = __t.object("StationYard", {
+  id: __t.string(),
+  stationId: __t.string(),
+  prefabId: __t.string(),
+  stock: __t.u32(),
+  doneJson: __t.string(),
+  waitsForJson: __t.string(),
+  sinceMicros: __t.i64(),
+});
+export type StationYard = __Infer<typeof StationYard>;
+
 export const StorageBinding = __t.object("StorageBinding", {
   id: __t.string(),
   characterId: __t.string(),
@@ -7238,6 +7249,18 @@ export type VisibleTransitGates = __Infer<typeof VisibleTransitGates>;
 
 export const VisibleWatchingCameras = __t.object("VisibleWatchingCameras", {});
 export type VisibleWatchingCameras = __Infer<typeof VisibleWatchingCameras>;
+
+export const VisibleYardShip = __t.object("VisibleYardShip", {
+  id: __t.string(),
+  prefabId: __t.string(),
+  stock: __t.u32(),
+  doneKg: __t.u32(),
+  waitsForJson: __t.string(),
+});
+export type VisibleYardShip = __Infer<typeof VisibleYardShip>;
+
+export const VisibleYardShips = __t.object("VisibleYardShips", {});
+export type VisibleYardShips = __Infer<typeof VisibleYardShips>;
 
 export const WatchPerson = __t.object("WatchPerson", {
   characterId: __t.string(),

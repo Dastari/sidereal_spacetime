@@ -47,6 +47,7 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
     sellShopItem = vi.fn(async (_: unknown) => {}),
     sellShipCargo = vi.fn(async (_: unknown) => {}),
     sellBulkGoods = vi.fn(async (_: unknown) => {}),
+    buyYardShip = vi.fn(async (_: unknown) => {}),
     claimTestAllowance = vi.fn(async (_: unknown) => {}),
     loadStationFreight = vi.fn(async (_: unknown) => {}),
     takeStationJob = vi.fn(async (_: unknown) => {}),
@@ -88,6 +89,7 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
       sellShopItem,
       sellShipCargo,
       sellBulkGoods,
+      buyYardShip,
       claimTestAllowance,
       loadStationFreight,
       takeStationJob,
@@ -117,6 +119,7 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
     sellShopItem,
     sellShipCargo,
     sellBulkGoods,
+    buyYardShip,
     claimTestAllowance,
     loadStationFreight,
     takeStationJob,
@@ -383,6 +386,34 @@ it("sells ore by the kilogram, as much as the shop has room and money for", asyn
   expect(offer(2_000, 5_000n).item.refusal).toMatch(/enough/);
   expect(offer(0, 0n).item.refusal).toMatch(/money/);
   expect(offer(0, 50n).item.cargo).toMatch(/money for \d+ kg/);
+});
+it("offers the ships of the yard with their price, and loads freight into the ship one came with", async () => {
+  const w = world("ship-hall", {
+    visibleYardShips: [
+      {
+        ...{ id: "y", prefabId: "fed.s.shuttle-plan", stock: 1, doneKg: 0 },
+        waitsForJson: '["glass"]',
+      },
+    ],
+  });
+  const [ship] = windows.read().yard;
+  expect(ship).toMatchObject({ stock: 1, waitsFor: ["Glass panes"] });
+  expect(ship.price).toBeGreaterThan(20_000);
+  windows.actions.buyShip(ship.id, ship.price);
+  await settled();
+  expect(w.buyYardShip.mock.calls[0]![0]).toMatchObject({
+    prefabId: ship.id,
+    expectedCredits: BigInt(ship.price),
+  });
+  const berth = { phase: "docked", stationId: "s1" };
+  world("freight", {
+    ownStationBerth: [
+      { ...berth, shipId: "new" },
+      { ...berth, shipId: "wren" },
+    ],
+    ownStationVisit: [{ returnShipId: "wren" }],
+  });
+  expect(windows.read().ship).toBe("Morning Star");
 });
 it("shows test credits only when the server offers them, and no goods once out of reach", () => {
   world("weapons");

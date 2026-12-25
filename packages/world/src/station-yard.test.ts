@@ -1,0 +1,124 @@
+import { beforeAll, expect, it } from "vitest";
+import * as worldModule from "./index";
+import { CREDITS } from "@sidereal/content/currencies";
+import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { shopLayout } from "@sidereal/content/station-shop-layout";
+import { stationShop } from "@sidereal/content/station-shops";
+import { YARD_SHIPS } from "@sidereal/content/yard-ships";
+import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
+import { wingToStation } from "@sidereal/sim/station-structure";
+import { yardShip } from "@sidereal/sim/station-yard";
+import { createWorldTestContext } from "./module-test-harness";
+import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
+import { shipMotionOf } from "./ship-motion";
+import { ownStationBerths } from "./station-docking";
+import { setUpShelves } from "./station-economy";
+import { placeOnStation } from "./station-plan-host";
+import { stepYard, visibleYardShips } from "./station-yard";
+import { changeMoney } from "./wallet";
+
+const STATION = "yard-keystone";
+let world: ReturnType<typeof createWorldTestContext>;
+let session: ReturnType<typeof world.connectDevPlayer>;
+let me: string, wren: string;
+const db = () => world.harness.db as any;
+const run = <T>(f: (ctx: any) => T) =>
+  world.harness.withReducerTx(session.auth, f);
+const operator = (f: (ctx: any) => void) =>
+  world.harness.withReducerTx(world.operatorAuth, f);
+const [curlew, telfer] = YARD_SHIPS as [string, string, string];
+const price = yardShip(curlew)!.price;
+const buy = (operationId: string, prefabId = curlew, credits = price) =>
+  run((ctx) =>
+    worldModule.buyYardShip(ctx, {
+      ...{ prefabId, operationId },
+      expectedCredits: BigInt(credits),
+    }),
+  );
+const credits = () => db().characterWallet.characterId.find(me)?.credits ?? 0n;
+const pay = (delta: bigint) =>
+  operator((ctx) =>
+    changeMoney(ctx, ctx.db.character.id.find(me), {
+      ...{ currency: CREDITS, delta, reason: "test" },
+      operationId: `pay-${delta}`,
+    } as never),
+  );
+const myShips = () =>
+  [...db().gameShipAccess.iter()].filter((a: any) => a.characterId === me);
+
+beforeAll(() => {
+  world = createWorldTestContext();
+  world.configureStarterPrefab(FED_WREN_PLAN_PIN);
+  session = world.connectDevPlayer("yard-buyer");
+  ({ characterId: me, shipId: wren } = world.enterPlayer(session, "Buyer"));
+  const layout = shopLayout(
+    { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
+    stationShop(SHIP_BUILD_SHOP_ID)!,
+  )!;
+  const wing = KEYSTONE_PLAN.wings.find((w) => w.id === layout.wing)!;
+  const [x, y] = wingToStation(wing, layout.desks[0]!.at);
+  operator((ctx) => {
+    ctx.db.stationPlanHost.insert({
+      ...{ stationId: STATION, planId: KEYSTONE_PLAN.id, name: "Keystone" },
+      planRevision: KEYSTONE_PLAN.revision,
+      systemId: (shipMotionOf(ctx.db, wren) as any).systemId,
+      ...{ factionId: "", x: 5_000, y: 5_000, heading: 0.5, stage: "public" },
+      ...{ revision: 1n, updatedMicros: 0n },
+    });
+    setUpShelves(ctx, STATION, KEYSTONE_PLAN.id);
+    expect(placeOnStation(ctx, me, STATION, { deck: layout.deck, x, y })).toBe(
+      true,
+    );
+  });
+}, 120_000);
+
+it("sells the ship that is ready once, moored at a berth, and builds the next from the shelves", () => {
+  expect(() => buy("poor")).toThrow(/credits/);
+  expect(myShips()).toHaveLength(1);
+  pay(BigInt(price) * 2n);
+  expect(() => buy("cheap", curlew, 1)).toThrow(/price/);
+  expect(() => buy("early", telfer, yardShip(telfer)!.price)).toThrow(/none/);
+  expect(() => buy("other", "fed.s.wren-plan")).toThrow(/does not build/);
+
+  const before = credits();
+  buy("one");
+  buy("one");
+  expect(before - credits()).toBe(BigInt(price));
+  expect(myShips()).toHaveLength(2);
+  const shipId = myShips().find((a: any) => a.shipId !== wren)!.shipId;
+  const [berth] = run(ownStationBerths).filter((b) => b.shipId === shipId);
+  expect(berth).toMatchObject({ stationId: STATION, phase: "docked" });
+  // The player stays where they are, and their own ship as well.
+  expect(db().stationVisit.characterId.find(me)?.stationId).toBe(STATION);
+  const motion = shipMotionOf(db(), shipId) as any;
+  expect(Math.hypot(motion.x - 5_000, motion.y - 5_000)).toBeLessThan(400);
+  // Held there: the doors open to the station, and the world does not move it.
+  world.stepWorldTicks(120);
+  const [later] = run(ownStationBerths).filter((b) => b.shipId === shipId);
+  expect(later!.phase).toBe("docked");
+  expect(shipMotionOf(db(), shipId)).toMatchObject({
+    x: motion.x,
+    y: motion.y,
+  });
+  expect(db().stationBerthClaim.shipId.find(shipId).doorOpened).toBe(true);
+  expect(() => buy("two")).toThrow(/none/);
+
+  const metal = () =>
+    [...db().stationShopStock.iter()].reduce(
+      (sum: number, r: any) => sum + r.quantity,
+      0,
+    );
+  operator((ctx) => {
+    for (const r of [...ctx.db.stationShopStock.iter()])
+      if (r.definitionId === "iron-ingot")
+        ctx.db.stationShopStock.id.update({ ...r, quantity: 2_400 });
+  });
+  const inWork = () =>
+    run(visibleYardShips).reduce((sum, y) => sum + y.doneKg, 0);
+  const full = metal(),
+    begun = inWork();
+  operator((ctx) => stepYard(ctx, STATION, KEYSTONE_PLAN.id));
+  expect(inWork()).toBeGreaterThan(begun);
+  expect(full - metal()).toBe(inWork() - begun);
+}, 120_000);
