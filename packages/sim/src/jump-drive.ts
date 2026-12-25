@@ -8,6 +8,7 @@ import {
   QUANTUM_FUEL_CANISTER_KG,
   QUANTUM_FUEL_CANISTER_L,
 } from "@sidereal/content/jump-parts";
+import { jumpTravelMicros } from "./jump-travel";
 
 export const JUMP_DRIVE_ALLOWED_SIZES = ["L", "XL"] as const;
 
@@ -28,7 +29,6 @@ export const JUMP_DRIVE_ENERGY_MJ: Readonly<Record<"L" | "XL", number>> = {
 };
 
 export const JUMP_DRIVE_OPENING_MICROS = 1_500_000n;
-export const JUMP_DRIVE_TRANSIT_MICROS = 5_200_000n;
 export const JUMP_DRIVE_EXIT_MICROS = 1_500_000n;
 export const JUMP_DRIVE_COOLDOWN_MICROS = 600_000_000n; // 10 minutes
 export const JUMP_DRIVE_MAX_PRECOMMIT_GAP_MICROS = 10_000_000n;
@@ -411,6 +411,8 @@ export interface JumpDriveStepEnv {
   readonly exclusionName?: string;
   readonly driveDamaged: boolean;
   readonly powerAvailableKw: number;
+  /** From the ship to its target; the time in hyperspace follows it. Only read as the ship goes in. */
+  readonly distanceM: number;
 }
 
 export type JumpDriveEvent =
@@ -556,7 +558,7 @@ export function stepJumpDriveSequence(
           ...state,
           phase: "transit",
           phaseStartedAtMicros: now,
-          phaseDurationMicros: JUMP_DRIVE_TRANSIT_MICROS,
+          phaseDurationMicros: jumpTravelMicros(env.distanceM),
           lastSteppedMicros: now,
           fuelAvailableL: Math.max(0, state.fuelAvailableL - consumed),
           reasonCode: "",
@@ -593,7 +595,8 @@ export function stepJumpDriveSequence(
         events: [{ kind: "arrival_commit" }],
       };
     }
-    return { state: { ...state, lastSteppedMicros: now }, events: [] };
+    // Nothing changes on the way, so nothing is written for up to 45 seconds.
+    return { state, events: [] };
   }
 
   // exit
