@@ -1649,9 +1649,9 @@ test("an uncrewed Sentinel uses each powered turret, turns its traces and pays f
 });
 
 test("a platform hits a ship that keeps still and mostly misses one that flies across its sights", () => {
-  const hits = (vx: number) => {
+  const hits = (vx: number, vy = 0) => {
     const { ctx, db, near, far, tick, advance } = platformFixture();
-    Object.assign(near, { vx });
+    Object.assign(near, { vx, vy });
     far.systemId = "away";
     ctx.contacts = [{ shipId }];
     let n = 0,
@@ -1671,6 +1671,9 @@ test("a platform hits a ship that keeps still and mostly misses one that flies a
   expect(hits(0)).toBeGreaterThan(0.95);
   expect(hits(30)).toBeLessThan(0.7);
   expect(hits(60)).toBeLessThan(0.4);
+  // Straight at it, or away from it, is no better a target.
+  expect(hits(0, -30)).toBeLessThan(0.7);
+  expect(hits(0, 30)).toBeLessThan(0.7);
 });
 
 test("the three guns of a starter ship need about half a minute for a platform", () => {

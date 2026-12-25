@@ -13,8 +13,8 @@ export const GUN_PLATFORM = {
   reloadMs: 1800,
   /** Its light rounds do this part of the damage of the same gun on a ship. */
   shotShare: 0.55,
-  /** Its shots go by turns to where a ship was so long ago (s): the faster somebody flies across its
-   * sights, the more of them miss. */
+  /** It is so much too slow for a ship that moves (s, by turns): the faster somebody flies, the farther
+   * beside them its shots go. */
   lagsS: [0.12, 0.24, 0.36, 0.48],
   /** And across the whole ship, in parts of its radius, not into the same hole. */
   spread: [0, -0.5, 0.3, -0.2, 0.55, -0.35, 0.15],
@@ -26,7 +26,8 @@ interface Moving {
   vx: number;
   vy: number;
 }
-/** Where shot number `shot` is aimed at a ship. */
+/** Where shot number `shot` is aimed at a ship: behind one that crosses its sights, and beside one
+ * that comes nearer or flies away. */
 export function platformAim(
   own: Moving,
   target: Moving,
@@ -35,12 +36,18 @@ export function platformAim(
 ) {
   const { lagsS, spread } = GUN_PLATFORM,
     lag = lagsS[shot % lagsS.length]!,
-    beside = spread[shot % spread.length]! * radiusM,
-    x = target.x - (target.vx - own.vx) * lag,
-    y = target.y - (target.vy - own.vy) * lag,
-    far = Math.hypot(x - own.x, y - own.y) || 1;
+    vx = target.vx - own.vx,
+    vy = target.vy - own.vy,
+    dx = target.x - own.x,
+    dy = target.y - own.y,
+    far = Math.hypot(dx, dy) || 1,
+    across = (vy * dx - vx * dy) / far,
+    behind = across ? -Math.sign(across) : 1,
+    beside =
+      spread[shot % spread.length]! * radiusM +
+      behind * Math.hypot(vx, vy) * lag;
   return {
-    x: x - ((y - own.y) / far) * beside,
-    y: y + ((x - own.x) / far) * beside,
+    x: target.x - (dy / far) * beside,
+    y: target.y + (dx / far) * beside,
   };
 }
