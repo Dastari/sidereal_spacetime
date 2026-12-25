@@ -7,8 +7,9 @@
  * moves the mark, so a step reads one small row for each ship.
  *
  * Only rows that are saved for good are kept. A step may still fail, and then its writes and its marks
- * are gone, and another write gets the same mark. So whoever wrote rows of a ship asks the database for
- * them until the next scheduled step, which is a new transaction.
+ * are gone, and a write in another process of the module gets the same mark (this one never uses a number
+ * twice). So whoever wrote rows of a ship asks the database for them until the next scheduled step, which
+ * is a new transaction.
  *
  * As with ships at rest (ship-rest.ts), each ship is read again every ten seconds. That finds rows an
  * operator changed by hand; a difference also logs a warning, for it may be a write that forgot this file.
@@ -47,7 +48,8 @@ const kept = new Map<string, Kept>();
 /** The ships this step asked for; `null` for those it must ask the database about. */
 const ASKED = Symbol("kept ship parts"),
   NOTED = Symbol("noted ship parts");
-let steps = 0;
+let steps = 0,
+  highest = 0n;
 /** Ships written here since the last scheduled step began. Nobody knows yet whether that lasts. */
 const unsure = new Set<string>();
 
@@ -72,8 +74,9 @@ export function noteShipParts(db: object, shipId: string) {
   asked(db)?.set(shipId, null);
   unsure.add(shipId);
   const id = topicOf(shipId),
-    old = table.id.find(id),
-    row = { id, mark: (old?.mark ?? 0n) + 1n };
+    old = table.id.find(id);
+  if (old && old.mark > highest) highest = old.mark;
+  const row = { id, mark: ++highest };
   if (old) table.id.update(row);
   else table.insert(row);
 }
