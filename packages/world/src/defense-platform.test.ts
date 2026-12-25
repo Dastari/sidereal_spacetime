@@ -57,6 +57,7 @@ function rig(others: any[] = [], receipt = true) {
     ]),
     defensePlatformBerth: table("shipId", []),
     shipDefense: table("shipId", []),
+    shipPieceShed: { by_ship: { filter: () => [] } },
     shipWorldMotion: table("shipId", [drifted, ...others]),
     systemBody: table("id", []),
     bodyWorldMotion: table("bodyId", []),

@@ -302,10 +302,10 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
   "gun-platform": {
     name: "One platform less",
     summary:
-      "Somebody left gun platforms out there, switched on. {faction:security} pays for every one that stops. They are heavily armoured and they shoot back, so keep moving.",
+      "Somebody left gun platforms out there, switched on. {faction:security} pays for every one that stops. They are heavily armoured and they shoot back, so keep moving. When one is gone, somebody puts it back in order within the hour.",
     giver: "keystone.arrivals-baggage",
     level: 1,
-    repeatMinutes: 60,
+    repeatMinutes: 1440,
     fails: ["fallen"],
     steps: [
       {

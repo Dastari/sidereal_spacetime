@@ -1,13 +1,18 @@
-/** Where good items come from, on the real module: the arena, a warship's wreck and a quest. */
+/** Where good items come from, on the real module: the arena and a quest, never a wreck. */
 import { beforeAll, expect, test } from "vitest";
 import * as worldModule from "./index";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { uniqueModel } from "@sidereal/sim/item-rolls";
-import { WARSHIP_LOOT_LEVEL } from "@sidereal/sim/mining";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { ownArenaPrizes } from "./arena-prizes";
-import { damageComponent, prefabBindingOf } from "./combat-damage";
+import {
+  damageComponent,
+  prefabBindingOf,
+  shipHullPercent,
+} from "./combat-damage";
+import { stepDefensePlatforms } from "./defense-platform";
 import { hitDrone, stepStationDrones } from "./drones";
+import { saveCharacter } from "./character-place";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { giveItems } from "./rules/quests";
@@ -127,7 +132,7 @@ test("the fifth wave of a faction's drones wins its Unique once, and the console
   expect(prizes()).toHaveLength(1);
 }, 120_000);
 
-test("a computer's warship leaves guns and armour of its level, a player's ship does not", () => {
+test("a gun platform leaves only scrap, and is put back in order once nobody is near", () => {
   const destroy = (shipId: string) =>
     operator((ctx) => {
       const binding = prefabBindingOf(
@@ -156,15 +161,31 @@ test("a computer's warship leaves guns and armour of its level, a player's ship 
     }),
   );
   const sentinel = [...db().defensePlatform.iter()][0].shipId;
+  // Half an hour later, and nobody sees it happen.
+  const later = (minutes: number) => {
+    world.advanceMicros(BigInt(minutes) * 60_000_000n);
+    operator((ctx) => stepDefensePlatforms(ctx));
+    return [...db().shipComponentDamage.by_ship.filter(sentinel)].length > 0;
+  };
+  const shed = () => [...db().shipPieceShed.by_ship.filter(sentinel)].length;
+  const nextTo = (y: number) =>
+    operator((ctx) => {
+      const at = shipMotionOf(ctx.db, ship)!;
+      ctx.db.shipWorldMotion.shipId.update({ ...at, x: 9_000, y });
+      saveCharacter(ctx, { ...ctx.db.character.id.find(me), shipId: ship });
+    });
   destroy(sentinel);
-  const loot = inWreck(sentinel);
-  expect(loot).toHaveLength(3);
-  for (const item of loot) {
-    const roll = db().itemRoll.itemId.find(item.id);
-    expect(roll).toMatchObject({ source: "found" });
-    expect(roll.itemLevel).toBeLessThanOrEqual(WARSHIP_LOOT_LEVEL);
-    expect(uniqueModel(item.definitionId)).toBeUndefined();
-  }
+  expect(inWreck(sentinel)).toEqual([]);
+  expect(shed()).toBeGreaterThan(0);
+  nextTo(300);
+  expect(later(29)).toBe(true);
+  expect(later(2), "a player is near").toBe(true);
+  nextTo(2_000);
+  expect(later(0)).toBe(false);
+  expect(shed()).toBe(0);
+  expect(shipHullPercent({ db: db() }, sentinel)).toBe(100);
+  destroy(sentinel);
+  expect(shed(), "scrap each time").toBeGreaterThan(0);
   // Once the wreck is gone, more hits on the dead hull leave no second one.
   operator((ctx) => {
     for (const pile of [...ctx.db.salvageContainer.iter()])
@@ -180,10 +201,6 @@ test("a computer's warship leaves guns and armour of its level, a player's ship 
     ).toBeGreaterThan(0);
   });
   expect([...db().salvageContainer.iter()]).toEqual([]);
-  destroy(ship);
-  expect(
-    inWreck(ship).filter((i: any) => db().itemRoll.itemId.find(i.id)),
-  ).toEqual([]);
 }, 60_000);
 
 test("a quest pays gear of its own level, and a Unique only once", () => {

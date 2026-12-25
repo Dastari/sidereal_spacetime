@@ -429,8 +429,6 @@ export function handleShipDestruction(
   ctx: Context,
   shipId: string,
   cause: LifecycleCause = { causationId: "ship-destroyed:" + shipId },
-  lootTableJson?: string,
-  lootLevel?: number,
 ) {
   if (
     !shipId ||
@@ -482,9 +480,8 @@ export function handleShipDestruction(
     systemId,
     lootX,
     lootY,
-    lootTableJson,
+    undefined,
     cause,
-    lootLevel,
   );
 
   if (!alreadyActive && ctx.db.objectLifecycle) {

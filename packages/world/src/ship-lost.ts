@@ -3,7 +3,6 @@
  * going again. Until then it is disabled, and a patch by hand brings it back.
  */
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
-import { WARSHIP_LOOT_LEVEL, warshipLootTable } from "@sidereal/sim/mining";
 import type world from "./index";
 import {
   handleShipDestruction,
@@ -55,13 +54,5 @@ export function settleShipLoss(
     cause.actorId ?? lastAttackerOf(ctx, shipId),
     binding.doc.sizeClass,
   );
-  // Players' ships leave their own cargo; a computer's warship carries guns and armour too.
-  const armed = !!ctx.db.defensePlatform?.shipId.find(shipId);
-  handleShipDestruction(
-    ctx,
-    shipId,
-    cause,
-    armed ? JSON.stringify(warshipLootTable(shipId)) : undefined,
-    armed ? WARSHIP_LOOT_LEVEL : undefined,
-  );
+  handleShipDestruction(ctx, shipId, cause);
 }
