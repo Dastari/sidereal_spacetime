@@ -15,6 +15,7 @@ import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { shownMarkings } from "@sidereal/content/display-names";
 import { TEXELS, type Pt2 } from "./layers";
 import { blunt } from "./outline";
+import { LOGIC_PANEL_HEIGHT_M } from "../ship-logic-model";
 import type { StructureInput, StructureMount } from "./build";
 
 const WORKS = new Set([
@@ -91,6 +92,10 @@ const COCKPITS: Record<string, StructureInput["cockpit"]> = {
 /** Its cockpit is a hood that opens. */
 export const hasHood = ({ id }: Pick<ShipPrefabDocumentV1, "id">) =>
   COCKPITS[id] === "hood";
+/** Middle of the button beside the hatch over the deck, m. On a tub it sits under the sill, or it would hang
+ * in the air while the hood is open. */
+export const hullButtonHeight = (doc: Pick<ShipPrefabDocumentV1, "id">) =>
+  hasHood(doc) ? 0.62 : LOGIC_PANEL_HEIGHT_M;
 /** `cut`: the height the walls are cut at while walking, texels; without it
  * the ship is seen from outside, with its roof. */
 export function structureOfShip(
