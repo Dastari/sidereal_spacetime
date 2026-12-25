@@ -30,7 +30,6 @@ export interface RockBody {
 /** Rocks farther than this, and all but the nearest few, are drawn whole. */
 const NEAR_M = 500;
 const MOST = 12;
-const DETAIL = 20;
 const BREAK_S = 4;
 /** A cut glows for this long after the beam has left it. */
 const COOL_S = 1.6;
@@ -98,7 +97,8 @@ export function createWorkedRocks(
     return buildAsteroid({
       ...rockRecipe(rock.body),
       mineral: rock.mineral,
-      resolution: DETAIL,
+      // As fine as the environment draws one that is near.
+      resolution: rock.body.radius < 8 ? 20 : 32,
       cuts: rock.cuts.map((cut, i) => ({
         ...cut,
         heat: step(cool * Math.max(0, 1 - (last - i) * 0.5)),

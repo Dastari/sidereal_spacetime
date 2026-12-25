@@ -118,8 +118,8 @@ export function createFinds(
     const slots = new Map<ShipKitSlot, Corners & { lid: number }>(),
       inside: Mesh[] = [],
       meshes: Crate["meshes"] = [];
-    // The lid comes last in every paint, so that it can turn by itself.
-    for (const name of ["crate-body", "crate-lid"])
+    // The lid with its lamp comes last in every paint, so that it can turn by itself.
+    for (const name of ["crate-body", "crate-lid", "crate-lamp"])
       for (const piece of crate!.get(name) ?? []) {
         const slot = slotOfMaterialName(piece.paint);
         if (!slot) continue;
