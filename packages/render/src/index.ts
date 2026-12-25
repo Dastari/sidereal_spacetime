@@ -409,11 +409,14 @@ import {
   stationKit,
   stationKitOrNone,
   stationPiecesFromKit,
+  STATION_KIT_URLS,
 } from "./station-kit/game-kit";
+import { lateFiles, onLateFiles } from "./late-files";
 import { stationFurnishPaintSets } from "./station-furnish/furnish";
 import {
   stationFurnishByRoom,
   stationFurnishPieces,
+  onLateFurniture,
 } from "./station-furnish/game-furnish";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
@@ -758,6 +761,9 @@ export interface WorldOptions {
   ) => void;
   /** The rooms round the player are built and on the picture. */
   onStationShown?: (stationId: string) => void;
+  /** Pieces that were missing from the ship or station came after all. `setVessel` with
+   * the same place builds it again; the one from before stays until then. */
+  onVesselOutdated?: () => void;
   onPreviewError?: (message: string) => void;
   signal?: AbortSignal;
 }
@@ -801,8 +807,8 @@ const JUMP_NEAR_M = 25_000,
   BEYOND_NEAR_M = 3000,
   QUIET_MS = 5000;
 /** What draws the inside of a hosted station: walls, and furniture room by room. */
-const stationInside = async () => {
-  const kit = await stationKitOrNone();
+const stationInside = async (redraw: () => void) => {
+  const kit = await stationKitOrNone(redraw);
   return {
     kit,
     ...stationFurnishByRoom,
@@ -1091,6 +1097,22 @@ async function buildWorld(
   // Stations are built before the switches exist.
   let glowOn = () => true;
   const stationGlow = () => glowOn();
+  /** How often pieces of the place came late. */
+  let vesselOutdated = 0;
+  const redrawVessel = () => {
+    vesselOutdated++;
+    options.onVesselOutdated?.();
+  };
+  const missingFromShip = (url: string) => lateFiles.ask(url, redrawVessel);
+  const stopLateFurniture = onLateFurniture(() => {
+    if (options.station) redrawVessel();
+    stationExteriors.askAgain();
+  });
+  const stopLateFiles = onLateFiles(() => {
+    invalidateStaticMaterials(scene);
+    fastSnapshot?.invalidate();
+    flightActiveSet.invalidate();
+  });
   const stationExteriors = createStationExteriors(scene, {
     pieces: async () => {
       const [walls, furniture] = await Promise.all([
@@ -1102,7 +1124,11 @@ async function buildWorld(
     paintSets: stationFurnishPaintSets(),
     glow: stationGlow,
     fadeInMs: FADE_IN_MS,
-    onError: (error) => console.warn("station exterior unavailable", error),
+    onError(error) {
+      console.warn("station exterior unavailable", error);
+      for (const url of STATION_KIT_URLS)
+        lateFiles.ask(url, stationExteriors.askAgain);
+    },
     crew: (root) =>
       createRemoteCrew(scene, root, {
         onMeshesChanged: () => refreshCrewPresentation(),
@@ -1219,17 +1245,18 @@ async function buildWorld(
           options.prefabVisualVariant,
           options.construction.furnishingsJson,
           publishedAccessBytes,
+          undefined,
+          missingFromShip,
         );
         if (prefabView)
           for (const mesh of imported.meshes) mesh.setEnabled(false);
       }
     } else if (options.station) {
       stationVessel = createStationVessel(scene, vesselRoot, options.station, {
-        ...(await stationInside()),
         glow: stationGlow,
         ...stationBerths,
         onCameraFault,
-        ...(await stationInside()),
+        ...(await stationInside(redrawVessel)),
       });
       walkingElevation = stationVessel.walkingElevation;
       constructionFrame = stationVessel.cameraFrame;
@@ -3781,6 +3808,7 @@ async function buildWorld(
       loadProgress.end("finish");
       worldPipelinePrewarm.markFirstFrameReady();
       evaPrewarmDirty = true;
+      lateFiles.play();
       onReady("Vessel ready");
       presentationFrames.ready();
     }
@@ -4019,6 +4047,7 @@ async function buildWorld(
   >;
   const vesselKey = (input: VesselInput) =>
     JSON.stringify([
+      vesselOutdated,
       input.construction?.instanceId,
       input.construction?.deckId,
       input.construction?.documentJson,
@@ -4044,11 +4073,10 @@ async function buildWorld(
       if (!ahead) loadProgress.begin("place");
       loaded = input.station
         ? createStationVessel(scene, root, input.station, {
-            ...(await stationInside()),
             glow: stationGlow,
             ...stationBerths,
             onCameraFault,
-            ...(await stationInside()),
+            ...(await stationInside(redrawVessel)),
           })
         : input.constructionEgress
           ? await loadNativeStairEgress(scene, root, input.constructionEgress)
@@ -4067,6 +4095,7 @@ async function buildWorld(
           input.construction.furnishingsJson,
           publishedAccessBytes,
           ahead || state.interior || !!state.awaitingInterior,
+          missingFromShip,
         );
         if (prefab) for (const mesh of loaded.meshes) mesh.setEnabled(false);
       }
@@ -4559,6 +4588,12 @@ async function buildWorld(
         !options.constructionEgress &&
         !input.constructionEgress &&
         vesselPresented;
+      const sameStationRebuild =
+        !!input.station &&
+        options.station?.id === input.station.id &&
+        options.station.planId === input.station.planId &&
+        options.station.planRevision === input.station.planRevision &&
+        vesselPresented;
       options.ownedVesselId = owner;
       options.construction = input.construction;
       options.constructionEgress = input.constructionEgress;
@@ -4568,7 +4603,7 @@ async function buildWorld(
         input.construction || input.constructionEgress || input.station
           ? input
           : undefined,
-        sameShipRebuild,
+        sameShipRebuild || sameStationRebuild,
       );
       fromAhead = undefined;
       return installed;
@@ -5464,6 +5499,8 @@ async function buildWorld(
     dispose() {
       if (disposed) return;
       disposed = true;
+      stopLateFurniture();
+      stopLateFiles();
       interiorScope?.dispose();
       interiorScope = undefined;
       parkedEvaRoot = undefined;

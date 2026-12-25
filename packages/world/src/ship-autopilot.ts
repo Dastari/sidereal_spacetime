@@ -51,11 +51,14 @@ import {
 } from "./asteroid-fields";
 import { isDead } from "./combat-damage";
 import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
-import { canRecordConstructionPilot } from "./construction-pilot-authority";
 import type world from "./index";
 import * as inputControl from "./input-control";
 import { isShipInAnyGate } from "./jump-drive";
-import { isShipOutOfFuel, pilotRefusal } from "./pilot-intent-guard";
+import {
+  isShipOutOfFuel,
+  pilotHoldsHelm,
+  pilotRefusal,
+} from "./pilot-intent-guard";
 import type { ShipMotionRow } from "./shared-world";
 import { ownWorldAdmission } from "./shared-world-views";
 import {
@@ -426,7 +429,7 @@ function mayOrder(
     admission.systemId !== motion.systemId
   )
     throw new SenderError(NO_HELM);
-  if (!canRecordConstructionPilot(ctx, actor.id))
+  if (!pilotHoldsHelm(ctx, actor.id, shipId))
     throw new SenderError(pilotRefusal(ctx, actor.id, NO_HELM));
   const taken = takenOver(ctx, shipId, docked);
   if (taken) throw new SenderError(`No autopilot now: ${taken}`);

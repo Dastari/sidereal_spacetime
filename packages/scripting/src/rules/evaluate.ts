@@ -1,6 +1,6 @@
 /** Answers conditions, and says why (#879). Pure: the server hands in what is true. */
 import type { QuestState } from "./quest";
-import type { BerthState, Condition } from "./vocabulary";
+import type { BerthState, Condition, HiddenPlace } from "./vocabulary";
 
 /** What is known about one player at this moment. Each is asked only when a condition needs it. */
 export interface Facts {
@@ -25,6 +25,8 @@ export interface Facts {
   tester?(): boolean;
   /** The alarm of the station is on. */
   alarm?(): boolean;
+  /** A hidden place that is in the world, and new to the player. */
+  unknownPlace?(place: HiddenPlace): boolean;
 }
 
 export interface Answer {
@@ -79,6 +81,8 @@ export function holds(condition: Condition | undefined, facts: Facts): boolean {
       return facts.tester?.() ?? false;
     case "alarm":
       return facts.alarm?.() ?? false;
+    case "unknown-place":
+      return facts.unknownPlace?.(condition.place) ?? false;
   }
 }
 
@@ -145,6 +149,10 @@ function wordsFor(c: Leaf, facts: Facts): string {
       return facts.tester?.() ? "Is a tester" : "Is not a tester";
     case "alarm":
       return facts.alarm?.() ? "The alarm is on" : "No alarm";
+    case "unknown-place":
+      return facts.unknownPlace?.(c.place)
+        ? `Does not know ${c.place}`
+        : `Knows ${c.place}, or it is not in the world`;
   }
 }
 /** An explanation as indented lines, for a log or an editor. */

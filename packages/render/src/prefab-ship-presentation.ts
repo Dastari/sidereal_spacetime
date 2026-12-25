@@ -174,6 +174,7 @@ export async function loadPrefabShipPresentation(
     piece: import("@sidereal/content/ship-access-doors").ShipAccessDoorPiece,
   ) => Promise<Uint8Array>,
   initialInteriorVisibility = false,
+  onMissing?: (url: string) => void,
 ): Promise<PrefabShipViewHandle | undefined> {
   const binding = readBinding(documentJson);
   if (!binding || typeof binding.catalog !== "string") return undefined;
@@ -212,6 +213,7 @@ export async function loadPrefabShipPresentation(
       furnishings: readFurnishingOverrides(furnishingsJson),
       installations: installationsOf(binding),
       visualVariant,
+      onMissing,
       view: interior ? "deck" : "flight",
       parent: shipRoot,
       // Closed, animated door leaves (doors.ts) replace the airlock GLB's baked leaves.

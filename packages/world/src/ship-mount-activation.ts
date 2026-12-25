@@ -1,3 +1,4 @@
+import { HIDDEN_SIGNAL, hiddenFrom, roughly } from "./hidden-places";
 import { shipPart } from "./ship-parts-kept";
 import { ammoBoxes, fireRounds, weaponLoad } from "./ship-ammo-stores";
 import { ammoCapacity, ammoStore } from "@sidereal/sim/ship-ammo-store";
@@ -2346,6 +2347,17 @@ export function ownScannerPlot(ctx: ReadContext) {
       ({ arc, sensitivity }) => arc.rangeM * Math.sqrt(sensitivity),
     ),
   );
+  // Something there gives off far more power than anything on the chart. Only about where it is.
+  for (const place of hiddenFrom(ctx.db, source.systemId, ctx.sender))
+    if (
+      mark &&
+      Math.hypot(place.x - source.x, place.y - source.y) <
+        HIDDEN_SIGNAL * passive
+    )
+      echoes.push({
+        ...{ ...UNKNOWN, channel: "EM", station: false },
+        ...{ contactId: mark(place.id), ...roughly(place, source) },
+      });
   for (const { body, motion } of bodies) {
     if (
       Math.hypot(motion.x - source.x, motion.y - source.y) >

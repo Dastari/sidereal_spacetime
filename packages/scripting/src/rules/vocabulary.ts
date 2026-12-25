@@ -46,6 +46,9 @@ const MILLION = 1_000_000;
 /** How far a ship is with docking. The later one includes the one before it. */
 export const BERTH_STATES = ["asked", "held"] as const;
 export type BerthState = (typeof BERTH_STATES)[number];
+/** Places on no map until somebody finds them, or is told. */
+export const HIDDEN_PLACES = ["wild-gates"] as const;
+export type HiddenPlace = (typeof HIDDEN_PLACES)[number];
 
 export const CONDITIONS = [
   {
@@ -173,6 +176,13 @@ export const CONDITIONS = [
     label: "Is a tester",
     about: "This account is marked as a tester or holds developer rights.",
     values: [],
+  },
+  {
+    id: "unknown-place",
+    label: "Does not know a hidden place",
+    about:
+      "The place is in the world, and the player has neither found it nor heard where it is.",
+    values: [value("place", "choice", "Place", { options: HIDDEN_PLACES })],
   },
 ] as const satisfies readonly TermSpec[];
 
@@ -315,6 +325,13 @@ export const ACTIONS = [
     uses: ["request", "reaction"],
     values: [value("scene", "scene", "Scene")],
   },
+  {
+    id: "tell-place",
+    label: "Tell where a hidden place is",
+    about: "From now on it is on the map of the player, if it is in the world.",
+    uses: ["request"],
+    values: [value("place", "choice", "Place", { options: HIDDEN_PLACES })],
+  },
 ] as const satisfies readonly ActionSpec[];
 
 /** What the server tells a reaction about one person. */
@@ -398,7 +415,8 @@ export type Condition =
       readonly withinMinutes?: number;
     }
   | { readonly is: "alarm" }
-  | { readonly is: "tester" };
+  | { readonly is: "tester" }
+  | { readonly is: "unknown-place"; readonly place: HiddenPlace };
 export type Tone = "calm" | "warning" | "danger";
 export type Action =
   | {
@@ -432,7 +450,8 @@ export type Action =
       readonly item: string;
       readonly count?: number;
     }
-  | { readonly do: "play-scene"; readonly scene: string };
+  | { readonly do: "play-scene"; readonly scene: string }
+  | { readonly do: "tell-place"; readonly place: HiddenPlace };
 
 /** A definition over one of these is refused when it is published. */
 export const RULE_LIMITS = {

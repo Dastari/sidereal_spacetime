@@ -1,3 +1,4 @@
+import { lateFiles } from "./late-files";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
@@ -270,9 +271,10 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
       at.y = origin.y;
       if (!loading && piles.some(({ find }) => !find)) {
         loading = true;
-        void load().catch((error) =>
-          console.warn("salvage unavailable", error),
-        );
+        void load().catch((error) => {
+          console.warn("salvage unavailable", error);
+          lateFiles.ask(MODEL, () => (loading = false));
+        });
       }
       const far = (p: SalvagePileSceneState) =>
           p.local ? 0 : Math.hypot(p.x - origin.x, p.y - origin.y),
