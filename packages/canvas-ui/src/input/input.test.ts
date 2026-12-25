@@ -4,7 +4,8 @@ import { CONTROLS_STORE, createBindings } from "./bindings";
 import { createPlayerControls, type ActionPress } from "./controls";
 import { nextInDirection } from "./focus-direction";
 import { createPadPointer } from "./pad-pointer";
-import { touchLayout } from "./touch-controls";
+import { touchHudRects, touchLayout } from "./touch-controls";
+import { actionBarRect, helmBarRect } from "../action-bar";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -183,6 +184,30 @@ it.each([
       }
       expect(buttons.length).toBeGreaterThan(3);
     }
+});
+
+it.each([
+  ["phone upright", 390, 844],
+  ["phone on its side", 844, 390],
+  ["tablet", 1024, 768],
+])("keeps readings and prompts off the thumbs on a %s", (_name, w, h) => {
+  for (const situation of ["foot", "helm"] as Situation[]) {
+    const now = { situation, aiming: true },
+      settings = { leftHanded: false, touchSize: 1 },
+      bar = (situation === "helm" ? helmBarRect : actionBarRect)(w, h),
+      hud = touchHudRects(bar, 64, w, now, settings),
+      { stick, buttons } = touchLayout(hud.area, now, settings);
+    for (const r of [hud.status, hud.interaction, hud.weapon]) {
+      expect(r.x).toBeGreaterThanOrEqual(0);
+      expect(r.x + r.w).toBeLessThanOrEqual(w);
+      for (const b of [stick, ...buttons]) {
+        const dx = b.x - Math.min(r.x + r.w, Math.max(r.x, b.x)),
+          dy = b.y - Math.min(r.y + r.h, Math.max(r.y, b.y));
+        expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(b.r);
+      }
+    }
+    expect(hud.weapon.y + hud.weapon.h).toBeLessThanOrEqual(hud.interaction.y);
+  }
 });
 
 it("points into a room with the right stick and presses with the trigger", () => {

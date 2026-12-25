@@ -118,6 +118,50 @@ export function touchLayout(
   };
 }
 
+/** Where the instruments go while two thumbs have the lower corners: one row
+ * over the action bar, and prompts between the thumbs or above them. */
+export function touchHudRects(
+  bar: Rect,
+  top: number,
+  width: number,
+  now: TouchSituation,
+  settings: Pick<ControlSettings, "leftHanded" | "touchSize">,
+) {
+  const status = { x: bar.x, y: bar.y - 34, w: bar.w, h: 30 };
+  const area = {
+    x: 0,
+    y: top,
+    w: width,
+    h: Math.max(120, status.y - 6 - top),
+  };
+  const { stick, buttons } = touchLayout(area, now, settings);
+  const rims = [stick, ...buttons];
+  const crown = Math.min(...rims.map(({ y, r }) => y - r));
+  const left = Math.max(
+    ...rims.filter(({ x }) => x < width / 2).map(({ x, r }) => x + r + 10),
+  );
+  const right = Math.min(
+    ...rims.filter(({ x }) => x >= width / 2).map(({ x, r }) => x - r - 10),
+  );
+  const between = right - left >= 200;
+  const interaction = between
+    ? { x: (left + right - 184) / 2, y: status.y - 47, w: 184, h: 39 }
+    : { x: width - 200, y: Math.max(top + 6, crown - 49), w: 184, h: 39 };
+  const weaponW = Math.min(300, between ? right - left : width - 24);
+  return {
+    area,
+    status,
+    interaction,
+    airlock: { ...interaction, y: interaction.y - 47, h: 43 },
+    weapon: {
+      x: between ? (left + right - weaponW) / 2 : (width - weaponW) / 2,
+      y: between ? interaction.y - 72 : top + 6,
+      w: weaponW,
+      h: 64,
+    },
+  };
+}
+
 const near = (b: TouchButton, x: number, y: number) =>
   Math.hypot(x - b.x, y - b.y) <= b.r + 5;
 const inside = (r: Rect, x: number, y: number) =>

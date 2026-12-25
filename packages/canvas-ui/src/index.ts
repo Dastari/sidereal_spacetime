@@ -26,7 +26,11 @@ export type { FlightReading } from "./flight-diagnostics-model";
 import type { AudioMix } from "./audio-menu";
 import { createSystemMenu } from "./system-menu";
 import type { ActionId } from "./input/actions";
-import { createTouchControls } from "./input/touch-controls";
+import {
+  createTouchControls,
+  touchHudRects,
+  type TouchSituation,
+} from "./input/touch-controls";
 import {
   connectControls,
   createPlayerControls,
@@ -249,6 +253,7 @@ import { drawEffectStatus, type EffectStatus } from "./effect-status";
 import { drawMedkitHud, medkitName, medkitPanel } from "./medkit-hud";
 import {
   drawHudStatus,
+  drawTouchStatus,
   darkReading,
   drawShipActions,
   drawShipNavigation,
@@ -1004,7 +1009,8 @@ export function createGameUI(
   ui.padPoints = () => !!currentActions.scene?.();
   /** Under the buttons at the top, from the last paint. */
   let touchTop = 60;
-  const touch = createTouchControls(ui, controls, () => {
+  /** What thumbs can do now; nothing while something else has the screen. */
+  const touchNow = (): TouchSituation | undefined => {
     const { touchButtons } = controls.bindings.settings;
     if (
       touchButtons === "off" ||
@@ -1023,23 +1029,30 @@ export function createGameUI(
     if (!state.vaultPrompt) hidden.add("climb");
     if (!fire?.missile || fire.missile.variant === "standard")
       hidden.add("lock");
+    return {
+      situation: controls.situation(),
+      aiming: controls.aiming(),
+      hidden,
+    };
+  };
+  const touchHud = () => {
+    const now = touchNow();
+    if (!now) return;
     const bar = state.seated
       ? helmBarRect(ui.width, ui.height)
       : actionBarRect(ui.width, ui.height);
     return {
-      area: {
-        x: 0,
-        y: touchTop,
-        w: ui.width,
-        h: Math.max(120, bar.y - 6 - touchTop),
-      },
-      now: {
-        situation: controls.situation(),
-        aiming: controls.aiming(),
-        hidden,
-      },
+      now,
+      ...touchHudRects(
+        bar,
+        touchTop,
+        ui.width,
+        now,
+        controls.bindings.settings,
+      ),
     };
-  });
+  };
+  const touch = createTouchControls(ui, controls, touchHud);
   ui.scroll = (delta, x, y, horizontalDelta) => {
     if (factions.open) return factions.scroll(delta);
     if (skills.open) return skills.scroll(delta);
@@ -1866,17 +1879,19 @@ export function createGameUI(
       !talk &&
       state.vitals?.state !== "dead" &&
       !!state.vaultPrompt;
-    const status = playerStatusRect(w, h, shipContext);
     touchTop = topHud.bottom;
-    const { interaction, weapon, airlock } = contextHudRects(
-      w,
-      h,
-      showCombat,
-      shipContext,
-    );
+    const thumbs = touchHud();
+    const status = thumbs?.status ?? playerStatusRect(w, h, shipContext);
+    const { interaction, weapon, airlock } =
+      thumbs ?? contextHudRects(w, h, showCombat, shipContext);
     const bar = helm?.weapons ?? actionBarRect(w, h);
     let payload: Rect | undefined;
-    if (
+    if (thumbs && helm && state.shipHud?.fire?.missile) {
+      // Between the thumbs, or under the buttons at the top.
+      const { x, y, w } = weapon;
+      payload = { x, y, w, h: payloadHeight(w) };
+      drawPayload(ui, payload, state.shipHud.fire.missile, actions, overlay);
+    } else if (
       helm &&
       state.shipHud?.fire?.missile &&
       !(navVisible && h < 680 && w < 1320)
@@ -1925,7 +1940,7 @@ export function createGameUI(
         !state.resting &&
         state.vitals?.state !== "dead" &&
         hasNearbyEvaGear(state.inventory);
-      readings = drawHudStatus(ui, r, {
+      readings = (thumbs ? drawTouchStatus : drawHudStatus)(ui, r, {
         name: state.actorName,
         mode: state.eva
           ? "EVA"
