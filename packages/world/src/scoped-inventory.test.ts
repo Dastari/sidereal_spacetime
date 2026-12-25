@@ -12,6 +12,7 @@ import {
   type CargoGrant,
   type AcceptedCrewVisit,
 } from "./scoped-inventory";
+import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
 import type {
   ScopedContainer,
   ScopedItem,
@@ -433,7 +434,7 @@ describe("unregistered scoped cargo authority adapter", () => {
       ok: false,
       error: { code: "budget" },
     });
-    expect(reads).toBe(129);
+    expect(reads).toBe(SCOPED_INVENTORY_LIMITS.items + 1);
     expect(f.writes).toEqual([]);
   });
   it("lets storage failures escape so enclosing reducer transaction rolls back everything", () => {

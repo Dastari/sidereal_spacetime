@@ -131,6 +131,9 @@ export function inventoryMass(
     },
   };
 }
+/** Why `validateInventory` refuses for weight. */
+export const PAYLOAD_LIMIT = "Container payload limit exceeded",
+  CARRY_LIMIT = "Character carry limit exceeded";
 export function validateInventory(
   snapshot: InventorySnapshot,
   definitions: GridDefinitions,
@@ -231,14 +234,13 @@ export function validateInventory(
   const mass = inventoryMass(snapshot, definitions, liquidDensity);
   for (const container of snapshot.containers)
     if (mass.containerMass(container.id) > container.maxMassKg + 1e-8)
-      throw new Error("Container payload limit exceeded");
+      throw new Error(PAYLOAD_LIMIT);
   const carried =
     mass.containerMass(pocketsId) +
     snapshot.items
       .filter((i) => i.equipmentSlot)
       .reduce((sum, item) => sum + mass.itemMass(item.id), 0);
-  if (carried > carryLimitKg + 1e-8)
-    throw new Error("Character carry limit exceeded");
+  if (carried > carryLimitKg + 1e-8) throw new Error(CARRY_LIMIT);
   return carried;
 }
 export function placeInventoryItem(

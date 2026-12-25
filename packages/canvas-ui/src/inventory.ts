@@ -448,7 +448,8 @@ export function inventoryPlacement(
  * square catalogue icons keep their diagonal rifle presentation.
  */
 export function iconAngle(
-  d: Pick<InventoryDefinition, "crewItemId" | "pose">,
+  d: Pick<InventoryDefinition, "crewItemId" | "pose"> &
+    Partial<Pick<InventoryDefinition, "width" | "height">>,
   r: { w: number; h: number },
   imageW: number,
   imageH: number,
@@ -462,7 +463,12 @@ export function iconAngle(
       ? -Math.PI / 2
       : 0;
   }
-  return d.pose === "rifle" ? (r.h > r.w * 1.15 ? -1.35 : -1.05) : 0;
+  if (d.pose === "rifle") return r.h > r.w * 1.15 ? -1.35 : -1.05;
+  // A long thing stored on end, such as a missile, has its picture on end too.
+  const { width = 1, height = 1 } = d;
+  return width > height && imageW > imageH && r.h > r.w * 1.05
+    ? -Math.PI / 2
+    : 0;
 }
 // Built by scripts/build_inventory_icon_bounds.py. Different revisions and aspect
 // ratios may share an asset ID, so both caches use the exact image URL.

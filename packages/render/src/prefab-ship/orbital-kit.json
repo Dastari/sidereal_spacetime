@@ -1,7 +1,7 @@
 {
   "surfaceSha256": "32d9869bb179010ac11c33e4e0cbd2813ce07ab87d30abd70d564394a6d6f9bb",
-  "bytes": 13082992,
-  "sha256": "e1eae473b135f47990d27e60c7937594072e5b4a114788cea6a5d0d8d99e1eab",
+  "bytes": 13082995,
+  "sha256": "afb4989688fc34c16d89ca8b8a7d17d5a149ce593eb9edb6296c9206fc8a0d2c",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -1529,7 +1529,7 @@
     },
     {
       "id": "module.missile-pod.lg",
-      "sha256": "83ed96fa7ad5e18f6318a0042951489057fa1f3c95b502b1e89448738297fbca",
+      "sha256": "6996015df7c7a6559cd1fa6bb0afbe5f389b2aa69d27c9e19f07edb45e902a0b",
       "triangles": 3296,
       "bytes": 108592
     },

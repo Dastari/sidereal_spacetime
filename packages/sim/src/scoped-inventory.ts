@@ -1,7 +1,9 @@
 import {
   definitionResolver,
   automaticStorage,
+  CARRY_LIMIT,
   firstInventoryPlacement,
+  PAYLOAD_LIMIT,
   validateInventory,
   type GridContainer,
   type GridDefinition,
@@ -682,10 +684,14 @@ export function planScopedInventoryTransfer(
         state.character.pocketsId,
         state.character.carryLimitKg,
       );
-    } catch {
+    } catch (error) {
       throw new Reject(
         "inventory-invalid",
-        "Transfer violates placement, nesting, payload or carry limits",
+        {
+          [PAYLOAD_LIMIT]: `Too heavy: this storage holds at most ${destination.maxMassKg} kg`,
+          [CARRY_LIMIT]: "Too heavy to carry",
+        }[(error as Error).message] ??
+          "Transfer violates placement, nesting, payload or carry limits",
       );
     }
     const resolveDef = definitionResolver(definitions);

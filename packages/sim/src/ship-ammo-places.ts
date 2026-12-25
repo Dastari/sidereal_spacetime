@@ -8,6 +8,7 @@ import type {
   ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import type { ShipComponentDefinition } from "@sidereal/content/ship-components";
+import { evaBodyBlocked, prefabHull, type EvaShipModel } from "./eva";
 import { planToShip, plansBeside } from "./prefab-cargo-sockets";
 import { prefabShipObjects } from "./prefab-deck-objects";
 import { ammoStore, ammoStoreKey, type AmmoStore } from "./ship-ammo-store";
@@ -63,11 +64,44 @@ export function ammoSockets(
 }
 /** How far an arm and a leash reach on a spacewalk. */
 export const OUTSIDE_REACH_M = 2.5;
-export const reachesFromOutside = (
+const FARTHEST_M = 16;
+/** From how far a weapon is loaded outside. Nobody floats over a roof, so a weapon in the middle of
+ * one is loaded from the nearest place beside the hull, and a little more to find it. */
+export function outsideReachM(
+  doc: ShipPrefabDocumentV1,
+  weapon: Pick<AmmoSocket, "minM" | "maxM">,
+) {
+  const { minM, maxM } = weapon,
+    model = { hull: prefabHull(doc), entries: [] } as unknown as EvaShipModel,
+    shut: ReadonlySet<string> = new Set();
+  let best = FARTHEST_M;
+  // Ring by ring, until the next one is farther than the best place so far.
+  for (let r = 0; r < best; r += 0.5) {
+    const wide = maxM[0] - minM[0] + 2 * r,
+      deep = maxM[1] - minM[1] + 2 * r;
+    const look = (x: number, y: number) => {
+      const far = distanceTo(weapon, [x, y]);
+      if (far < best && !evaBodyBlocked(model, [x, y], shut)) best = far;
+    };
+    for (let i = 0, n = Math.ceil(wide * 2); i <= n; i++)
+      for (const y of [minM[1] - r, maxM[1] + r])
+        look(minM[0] - r + (wide * i) / n, y);
+    for (let i = 0, n = Math.ceil(deep * 2); i <= n; i++)
+      for (const x of [minM[0] - r, maxM[0] + r])
+        look(x, minM[1] - r + (deep * i) / n);
+  }
+  return Math.max(OUTSIDE_REACH_M, best + 1);
+}
+const distanceTo = (
   { minM, maxM }: Pick<AmmoSocket, "minM" | "maxM">,
   [x, y]: readonly [number, number],
 ) =>
   Math.hypot(
     Math.max(minM[0] - x, 0, x - maxM[0]),
     Math.max(minM[1] - y, 0, y - maxM[1]),
-  ) <= OUTSIDE_REACH_M;
+  );
+export const reachesFromOutside = (
+  weapon: Pick<AmmoSocket, "minM" | "maxM">,
+  at: readonly [number, number],
+  reachM = OUTSIDE_REACH_M,
+) => distanceTo(weapon, at) <= reachM;
