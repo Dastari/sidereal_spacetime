@@ -852,10 +852,12 @@ async function buildWorld(
   });
   const lighting = createConstructionLighting(scene, []);
   environment.setPrimaryLight(lighting.primaryLight);
-  const deckLight = cabinLighting(scene, [
+  const outside = [
     ...lighting.globalLights,
     ...moldedLightRig(scene).globalLights,
-  ]);
+  ];
+  environment.setJumpLamps(outside);
+  const deckLight = cabinLighting(scene, outside);
   const sharedShips = options.sharedWorld?.ships;
   const docks = createStationDockingView(scene);
   const surround = createStationSurround(scene);

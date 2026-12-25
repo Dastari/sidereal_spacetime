@@ -7,6 +7,7 @@ import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { setMeshRole } from "../mesh-roles";
+import type { WallLight } from "./jump-light";
 import { jumpLook, type JumpColour, type JumpMoment } from "./jump-look";
 import { noise, skyPlates, skyVertex } from "./shaders";
 import type { createDistantStarfield } from "./starfield";
@@ -240,8 +241,7 @@ export interface JumpSkyState {
   readonly bodies: number;
   /** They are drawn under the sheet although nothing is seen of them yet: they are built in time. */
   readonly building: boolean;
-  /** The walls light the ship: their colour, and how much of the star's light it replaces, 0 to 1. */
-  readonly light?: { readonly colour: Color3; readonly amount: number };
+  readonly light?: WallLight;
 }
 const NO_JUMP: JumpSkyState = { covers: false, bodies: 1, building: false };
 
