@@ -547,8 +547,8 @@ export const LINE_DESIGNS: readonly LineDesign[] = [
     id: "keystone-street-west",
     name: "Sheet belt",
     place: { planId: "keystone", room: "belts" },
-    // From the refinery to the warehouse.
-    origin: [90, 78],
+    // From the refinery to the warehouse, clear of the sign over x 108.
+    origin: [87, 78],
     layout: carryLayout(20),
     orders: {},
     crates: [
