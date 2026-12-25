@@ -10,12 +10,14 @@ import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTexture";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/loaders/glTF";
+import { cabinPaint } from "@sidereal/content/cabin-paint";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { itemModel, wornModel } from "@sidereal/content/item-models";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
@@ -66,7 +68,7 @@ export interface Entry {
     | "belt"
     | "freight";
   id: string;
-  /** Path under /assets for ship, glb and freight. */
+  /** Path under /assets for ship, glb and freight; for fleet only to show another model. */
   file?: string;
   /** Only the meshes with this name, up to a colon, or this pattern. */
   node?: string;
@@ -230,11 +232,13 @@ async function place(entry: Entry): Promise<TransformNode> {
     const asset = adopt(
       entry.from === "ship"
         ? await load()
-        : await LoadAssetContainerAsync(
-            await fleetBytes(pin!.sha256, pin!.bytes),
-            scene,
-            { pluginExtension: ".glb" },
-          ),
+        : entry.file
+          ? await load()
+          : await LoadAssetContainerAsync(
+              await fleetBytes(pin!.sha256, pin!.bytes),
+              scene,
+              { pluginExtension: ".glb" },
+            ),
     );
     const theme = entry.theme ?? "federation",
       role = entry.role ?? "hull";
@@ -245,6 +249,10 @@ async function place(entry: Entry): Promise<TransformNode> {
       );
       if (slot && isShipKitSlot(slot))
         mesh.material = roleSlotMaterial(scene, theme, slot, role);
+      // Ship furniture names a colour of the faction and a shade of it.
+      const paint = name && cabinPaint({ id: theme }, name);
+      if (paint && mesh.material instanceof PBRMaterial)
+        mesh.material.albedoColor.fromArray(paint);
     }
   } else if (entry.from === "glb") {
     const wanted = entry.node && new RegExp(`^(?:${entry.node})(?::|$)`);

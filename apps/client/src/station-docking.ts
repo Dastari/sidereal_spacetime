@@ -2,6 +2,7 @@
  * The station docks as this client may see them (issue #490): lane lights and collars for the scene, and
  * the pilot's docking panel. Everything comes from accepted rows and the station plan; nothing here decides.
  */
+import { middleOf } from "./places";
 import type { DbConnection } from "@sidereal/net";
 import type { DockingPanelState } from "@sidereal/canvas-ui/docking-panel";
 import type {
@@ -32,12 +33,18 @@ import {
   shipDockProfile,
   withWorkingDoors,
   stationOutlineDistance,
+  stationToWorld,
   worldToStation,
   type BerthTraffic,
   type ShipDockProfile,
 } from "@sidereal/sim/station-docking";
 import { ATTACKER_BERTH_TEXT } from "@sidereal/sim/station-defence";
-import { approachAdvice } from "@sidereal/sim/station-lanes";
+import {
+  approachAdvice,
+  holdRings,
+  laneGates,
+  berthRoute,
+} from "@sidereal/sim/station-lanes";
 import {
   CARGO_WAIT_TEXT,
   STATION_CARGO,
@@ -401,11 +408,12 @@ export function dockingPanel(
   if (!near?.motion || near.visit) return;
   const { host, plan, claim, motion, rangeM, shipId } = near;
   if (rangeM > PANEL_RANGE_M && !claim) return;
-  const profile = profileOf(db, shipId);
+  const profile = profileOf(db, shipId),
+    middle = middleOf(host);
   const status = traffic(db, host.stationId, shipId);
   const base = {
     station: host.name,
-    rangeM,
+    rangeM: Math.hypot(motion.x - middle.x, motion.y - middle.y),
     pending: request.pending,
     error: request.error || undefined,
     free: [] as DockingPanelState["free"],
@@ -442,6 +450,61 @@ export function dockingPanel(
           ? "No berth here is the right size for your ship."
           : undefined,
     free: berths?.free ?? [],
+  };
+}
+
+/** Where the berth that the ship has asked for leads: a point in space to steer to, or, when the
+ * ship is docked, the door to leave it by (in the frame of the ship). */
+export function berthLead(db: Db):
+  | {
+      planId: string;
+      space?: { x: number; y: number; lines: readonly string[] };
+      exit?: { x: number; y: number };
+    }
+  | undefined {
+  const near = around(db);
+  if (!near?.claim || !near.motion || near.visit) return;
+  const { host, plan, claim, motion, shipId } = near,
+    planId = plan.id,
+    profile = profileOf(db, shipId),
+    result = profile && fitBerth(plan, claim.berthId, profile),
+    fit = result?.ok ? result.fit : undefined;
+  if (claim.phase === "docked") {
+    const door = profile?.airlocks.find(({ id }) => id === fit?.entryId);
+    return { planId, exit: door && { x: door.hatch[0], y: door.hatch[1] } };
+  }
+  const { step } = approachAdvice(
+      plan,
+      claim,
+      fit,
+      motionInStation(host, motion),
+    ),
+    route = berthRoute(plan, claim.berthId),
+    gate =
+      step === "gate"
+        ? laneGates(plan).find(({ laneId }) => laneId === route?.lane.id)
+        : undefined,
+    at =
+      claim.phase === "hold"
+        ? holdRings(plan, route?.lane)[0]?.at
+        : claim.phase !== "assigned"
+          ? undefined
+          : (gate?.at ?? (fit && ([fit.pose.x, fit.pose.y] as const)));
+  if (!at) return { planId };
+  const [x, y] = stationToWorld(host, at);
+  return {
+    planId,
+    space: {
+      x,
+      y,
+      lines: [
+        claim.phase === "hold"
+          ? "Wait here"
+          : gate
+            ? `Gate ${gate.letter}`
+            : `Berth ${claim.berthId}`,
+      ],
+    },
   };
 }
 

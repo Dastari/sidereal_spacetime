@@ -184,10 +184,27 @@ function placementRangesEqual(
   return true;
 }
 
+/** The merged corners and triangles of one mask, and what they were made of. */
+interface BuiltMask {
+  luminous: boolean;
+  sources: { mesh: Mesh; geometry: unknown; version: number; place?: Matrix }[];
+  positions: VertexData["positions"];
+  indices: Uint16Array | Uint32Array;
+  uvs: VertexData["uvs"];
+  ranges: readonly GlowPlacementRange[];
+}
+/** A ship on its way gives the same part another last digit in every frame. */
+const samePlace = (a?: Matrix, b?: Matrix) => {
+  if (!a || !b) return a === b;
+  for (let i = 0; i < 16; i++)
+    if (Math.abs(a.m[i]! - b.m[i]!) > (i < 12 ? 1e-5 : 1e-4)) return false;
+  return true;
+};
+
 /** The black mask only reads position. Share corners split for UVs and normals
  * in the lit mesh. Keep the index stream in triangle order for placement lookup.
  * Compare the actual float32 coordinates, with no rounding tolerance at seams. */
-function compactMask(data: VertexData) {
+function compactMask(data: Pick<VertexData, "positions" | "indices">) {
   const positions = data.positions as Float32Array;
   const bits = new Uint32Array(positions.buffer);
   const count = positions.length / 3;
@@ -485,6 +502,10 @@ export function createShipGlowOccluders(
         },
       )
     : undefined;
+  // A lamp with a new material, or one part more, concerns one mask of about twenty.
+  // The others come from here instead of being merged again.
+  const built = new Map<string, BuiltMask>();
+  const geometryVersions = new WeakMap<object, number>();
   const registeredPatchSources: Mesh[] = [];
   const patchPreviewPlacement: PreviewPatcher = (source, objectId, hidden) => {
     if (disposed || dirty) return;
@@ -841,6 +862,104 @@ export function createShipGlowOccluders(
       sources.length <= caps.maxTextureSize
     );
   }
+  function mergeMask(
+    group: readonly Mesh[],
+    inverse: Matrix | undefined,
+    luminous: boolean,
+  ) {
+    const data = new VertexData();
+    // Pre-size the two immutable banks. Avoid allocating a boxed copy of
+    // every triangle and growing another list while merging the ship.
+    const vertices = group.reduce((sum, m) => sum + m.getTotalVertices(), 0);
+    const positions = new Float32Array(vertices * 3);
+    const indices = new Uint32Array(
+      group.reduce((sum, m) => sum + m.getTotalIndices(), 0),
+    );
+    data.positions = positions;
+    data.indices = indices;
+    let offset = 0,
+      cursor = 0;
+    const ranges: GlowPlacementRange[] = [];
+    const uv: number[] = [];
+    let slot = 0;
+    for (const source of group) {
+      if (luminous) {
+        const u = (slot++ + 0.5) / group.length;
+        for (let v = 0; v < source.getTotalVertices(); v++) uv.push(u, 0.5);
+      }
+      const points = source.getVerticesData("position")!,
+        triangles = source.getIndices()!;
+      positions.set(points, offset * 3);
+      for (let i = 0; i < triangles.length; i++)
+        indices[cursor + i] = triangles[i] + offset;
+      if (inverse) {
+        // Transform only owned slices. Babylon flips triangle winding for mirrors.
+        const part = new VertexData();
+        part.positions = positions.subarray(
+          offset * 3,
+          offset * 3 + points.length,
+        );
+        part.indices = indices.subarray(cursor, cursor + triangles.length);
+        part.transform(source.computeWorldMatrix(true).multiply(inverse));
+      }
+      const start = cursor / 3;
+      for (const range of placementRanges(source)!)
+        ranges.push({ ...range, start: start + range.start });
+      cursor += triangles.length;
+      offset += points.length / 3;
+    }
+    if (luminous) data.uvs = uv;
+    return {
+      positions: data.positions,
+      indices: data.indices as Uint32Array,
+      uvs: data.uvs,
+      ranges,
+    };
+  }
+  function builtMask(
+    key: string,
+    group: readonly Mesh[],
+    inverse: Matrix | undefined,
+    luminous: boolean,
+  ): BuiltMask {
+    const sources = group.map((mesh) => ({
+      mesh,
+      geometry: mesh.geometry,
+      version: geometryVersions.get(mesh.geometry!) ?? 0,
+      place: inverse && mesh.computeWorldMatrix(true).multiply(inverse),
+    }));
+    const old = built.get(key);
+    if (
+      old?.luminous === luminous &&
+      old.sources.length === sources.length &&
+      old.sources.every((was, i) => {
+        const is = sources[i]!;
+        return (
+          was.mesh === is.mesh &&
+          was.geometry === is.geometry &&
+          was.version === is.version &&
+          samePlace(was.place, is.place)
+        );
+      })
+    ) {
+      // Who owns which triangles can change without a new geometry.
+      let start = 0;
+      const ranges = group.flatMap((mesh) => {
+        const own = placementRanges(mesh)!.map((range) => ({
+          ...range,
+          start: start + range.start,
+        }));
+        start += mesh.getTotalIndices() / 3;
+        return own;
+      });
+      return { ...old, ranges };
+    }
+    const made = mergeMask(group, inverse, luminous);
+    if (!luminous) compactMask(made);
+    const mask = { luminous, sources, ...made };
+    built.set(key, mask);
+    return mask;
+  }
   function rebuild() {
     clear();
     retained = [];
@@ -900,11 +1019,16 @@ export function createShipGlowOccluders(
           previous = geometry.onGeometryUpdated;
         const callback: typeof previous = (geometry, kind) => {
           previous?.(geometry, kind);
+          geometryVersions.set(
+            geometry,
+            (geometryVersions.get(geometry) ?? 0) + 1,
+          );
           if (!previewPatchedGeometries.has(geometry)) dirty = true;
         };
         geometry.onGeometryUpdated = callback;
         geometryCallbacks.set(geometry, { previous, callback });
       }
+    for (const key of built.keys()) if (!groups.has(key)) built.delete(key);
     for (const [key, group] of groups) {
       const joint = group[0].metadata.orbitalJoint;
       const moving = sharedJoint(group[0]);
@@ -929,48 +1053,17 @@ export function createShipGlowOccluders(
       const inverse = joint
         ? undefined
         : Matrix.Invert(parent!.computeWorldMatrix(true));
-      const data = new VertexData();
-      // Pre-size the two immutable banks. Avoid allocating a boxed copy of
-      // every triangle and growing another list while merging the ship.
-      const vertices = group.reduce((sum, m) => sum + m.getTotalVertices(), 0);
-      const positions = new Float32Array(vertices * 3);
-      const indices = new Uint32Array(
-        group.reduce((sum, m) => sum + m.getTotalIndices(), 0),
-      );
-      data.positions = positions;
-      data.indices = indices;
-      let offset = 0,
-        cursor = 0;
-      const ranges: GlowPlacementRange[] = [];
       const luminous = group.some((source) => emitters.has(source));
-      const uv: number[] = [];
-      let slot = 0;
-      for (const source of group) {
-        if (luminous) {
-          const u = (slot++ + 0.5) / group.length;
-          for (let v = 0; v < source.getTotalVertices(); v++) uv.push(u, 0.5);
-        }
-        const points = source.getVerticesData("position")!,
-          triangles = source.getIndices()!;
-        positions.set(points, offset * 3);
-        for (let i = 0; i < triangles.length; i++)
-          indices[cursor + i] = triangles[i] + offset;
-        if (inverse) {
-          // Transform only owned slices. Babylon flips triangle winding for mirrors.
-          const part = new VertexData();
-          part.positions = positions.subarray(
-            offset * 3,
-            offset * 3 + points.length,
-          );
-          part.indices = indices.subarray(cursor, cursor + triangles.length);
-          part.transform(source.computeWorldMatrix(true).multiply(inverse));
-        }
-        const start = cursor / 3;
-        for (const range of placementRanges(source)!)
-          ranges.push({ ...range, start: start + range.start });
-        cursor += triangles.length;
-        offset += points.length / 3;
-      }
+      // Moving masks change their own corners.
+      const made = moving
+        ? mergeMask(group, inverse, luminous)
+        : builtMask(key, group, inverse, luminous);
+      const data = new VertexData();
+      data.positions = made.positions;
+      // Room by room and in a preview, triangles are taken out of the list.
+      data.indices = made.indices.slice();
+      if (made.uvs) data.uvs = made.uvs;
+      const ranges = made.ranges.map((range) => ({ ...range }));
       const source = group[0],
         mat = source.material!;
       let black = materials.get(key);
@@ -1000,11 +1093,7 @@ export function createShipGlowOccluders(
         proxy.metadata.glowPalette = true;
         black.emissiveTexture = palette.texture;
         black.emissiveColor.set(1, 1, 1);
-        data.uvs = uv;
-      } else if (!moving) {
-        compactMask(data);
-        still.push(proxy);
-      }
+      } else if (!moving) still.push(proxy);
       data.applyToMesh(proxy);
       proxy.parent = parent;
       if (moving) movingMasks.push(jointVertices(proxy, group, false));
@@ -1345,6 +1434,8 @@ export function createShipGlowOccluders(
       transformSet.clear();
       dirty = true;
       update(true);
+      // Asleep: changes of the geometry are not followed until the next rebuild.
+      if (dirty) built.clear();
     },
     update: () => update(true),
     get proxies() {
@@ -1366,6 +1457,7 @@ export function createShipGlowOccluders(
         layer.mainTexture.refreshRate = previousRate;
       }
       clear();
+      built.clear();
       for (const source of sources)
         layer.removeIncludedOnlyMesh(source as Mesh);
       for (const material of materials.values()) material.dispose();

@@ -12,7 +12,7 @@ import {
 import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
 import { playerShipComponents } from "./ship-components-source";
 import { shipPart } from "./ship-part-items";
-import { FED_SENTINEL, PREFAB_SHIPS } from "./prefabs/index";
+import { FED_SENTINEL, PREFAB_SHIPS, SMALL_CRAFT } from "./prefabs/index";
 import { machineBuildPrice } from "./build-prices";
 import { jumpDriveCrystalKg, shipMaterials } from "./ship-materials";
 import { defaultPrefabComponentCatalog } from "./ship-prefab-catalog";
@@ -535,7 +535,7 @@ export function manufacturingCatalog() {
     );
   }
   const shipParts = defaultPrefabComponentCatalog();
-  for (const hull of [...PREFAB_SHIPS, FED_SENTINEL]) {
+  for (const hull of [...PREFAB_SHIPS, FED_SENTINEL, ...SMALL_CRAFT]) {
     const inputs = { ...shipMaterials(hull, shipParts).built };
     for (const mount of hull.mounts) {
       const id = "component:" + mount.component;

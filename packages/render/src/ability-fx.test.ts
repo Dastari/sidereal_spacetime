@@ -4,7 +4,10 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { expect, test } from "vitest";
-import { createAbilityFx } from "./ability-fx";
+import { prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import { createAbilityFx, createPartMark } from "./ability-fx";
 
 test("Cover Me draws a line from the guardian to everybody it covers and the viewer sees", () => {
   const engine = new NullEngine(),
@@ -41,5 +44,38 @@ test("Cover Me draws a line from the guardian to everybody it covers and the vie
   fx.sync([]);
   expect(scene.meshes).toHaveLength(0);
   fx.dispose();
+  engine.dispose();
+});
+
+test("Called Shot flashes on the marked part while that ship is drawn", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    root = new TransformNode("prey", scene),
+    doc = prefabById("fed.s.wren")!,
+    catalog = defaultPrefabComponentCatalog(),
+    part = prefabShipObjects(doc, catalog).find((o) => o.attach === "top")!;
+  new FreeCamera("eye", new Vector3(0, 5, -5), scene);
+  let drawn = true;
+  const mark = createPartMark(
+    scene,
+    (id) => (drawn && id === "prey" ? { root, doc, catalog } : undefined),
+    () => true,
+  );
+  const cue = (target: string) => [
+    { key: "k", characterId: "me", ability: "called-shot", target },
+  ];
+  const shown = () => scene.meshes.filter((m) => m.name === "part-mark");
+  mark.sync(cue("prey|" + part.id));
+  scene.render();
+  expect(shown()).toHaveLength(1);
+  expect(shown()[0]!.parent).toBe(root);
+  drawn = false;
+  scene.render();
+  expect(shown()).toHaveLength(0);
+  drawn = true;
+  scene.render();
+  mark.sync(cue(""));
+  expect(shown()).toHaveLength(0);
+  mark.dispose();
   engine.dispose();
 });

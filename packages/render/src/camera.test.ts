@@ -17,7 +17,9 @@ import {
   screenToDeck,
   angleDelta,
   RPG_BETA,
+  SHIP_ORBIT,
   STATION_ORBIT,
+  firstDeckOrbit,
   easeCameraZoom,
   createObservationCamera,
   deckCameraActorWeight,
@@ -137,6 +139,19 @@ test("screen-relative walking follows an angled, orbiting camera at any ship hea
     engine.dispose();
   }
 });
+test("the picture keeps its direction through a gangway, whatever way the ship lies", () => {
+  for (const station of [0, 0.4])
+    for (const ship of [-2, 0.7, 3])
+      expect(
+        angleDelta(
+          cameraAlpha(ship, true, firstDeckOrbit(false, ship, station)),
+          cameraAlpha(station, true, firstDeckOrbit(true, station)),
+        ),
+      ).toBeCloseTo(0);
+  // In space a ship is seen from behind.
+  expect(firstDeckOrbit(false, 2)).toBe(SHIP_ORBIT);
+});
+
 test("diagonal walking remains inside server input limits after orbit rotation", () => {
   for (const alpha of [0, 0.4, Math.PI / 4, Math.PI, 5]) {
     const d = screenToDeck(1, 1, alpha, 0.3);

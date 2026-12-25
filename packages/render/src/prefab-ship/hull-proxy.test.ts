@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { shipStructurePaint } from "@sidereal/content/ship-structure-paint";
 import { proxySurface } from "./hull-proxy";
 import { every } from "@sidereal/content/test-every";
 
@@ -40,3 +41,20 @@ it("builds a finite cheap exterior for every ship", () =>
       surface.indices.every((index) => index < surface.positions.length / 3),
     ).toBe(true);
   }));
+
+it("wears the blue of the near ship from far away, and an old hull keeps its own paint", () => {
+  const saturation = (id: string) => {
+    const { colors } = proxySurface(
+      prefabById(id)!,
+      defaultPrefabComponentCatalog(),
+    )!;
+    let best = 0;
+    for (let i = 0; i < colors.length; i += 4)
+      if (colors[i + 2]! > colors[i]! * 1.5)
+        best = Math.max(best, colors[i + 2]! - colors[i]!);
+    return best;
+  };
+  const [red, , blue] = shipStructurePaint("federation").hull.secondary;
+  expect(saturation("fed.s.wren-plan")).toBeGreaterThan(blue - red);
+  expect(saturation("fed.s.wren")).toBeLessThan(blue - red);
+});

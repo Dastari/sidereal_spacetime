@@ -16,6 +16,7 @@ import { wallEquipment } from "./wall-equipment";
 import { hullSides } from "./hull";
 import { floors } from "./floors";
 import { roof } from "./roof";
+import { hood } from "./hood";
 import { crystals } from "./crystals";
 import { jaws } from "./jaws";
 import { house, noseInside, noseMate, withCockpit } from "./cockpit";
@@ -36,11 +37,16 @@ export function buildStructure(plain: StructureInput): BuiltStructure {
     walls(plan, input);
     equipment = wallEquipment(plan.walls, input);
   }
-  const out: BuiltStructure = { ...empty(), equipment };
+  const out: BuiltStructure = {
+    ...empty(),
+    equipment,
+    ...(input.hood && { hood: input.hood }),
+  };
   for (const volume of input.volumes) {
     hullSides(out, input, volume);
     if (input.patched) jaws(out, input, volume);
     if (inside && volume.rooms) lining(out, input, volume);
+    else if (volume.tub) hood(out, input);
     else {
       roof(out, input, volume);
       if (input.crystals && !volume.rooms && volume.z[1] - volume.z[0] < 28)

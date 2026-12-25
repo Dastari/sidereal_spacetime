@@ -18,6 +18,7 @@ import {
   noteShipGoodsMade,
   ownHullPlans,
 } from "./hull-plans";
+import { addGridCrate } from "./grid-storage-test-fixture";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { payExperience } from "./progression";
@@ -193,8 +194,8 @@ it("credits non-daily-bonus XP via the single progression hook, rejects bought s
   expect(otherRow!.planXpSinceUnlock).toBe(0n);
 
   // Bought shop goods (not crafted) MUST be rejected for trial delivery.
-  const holdId = [...db().instanceInventoryBinding.by_instance.filter(S)][0]!
-    .containerId;
+  // The crate a new ship comes with stands on its cargo grid.
+  const holdId = [...db().shipCargoContainer.by_ship.filter(S)][0]!.id;
   operator((ctx) => {
     ctx.db.inventoryItem.insert({
       id: "bought-alloy",
