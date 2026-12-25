@@ -497,6 +497,8 @@ export function createStationPeople() {
         else if (wished && !noise) one.wish = { on: wished, left: WISH_S };
         else if (one.wish && (one.wish.left -= frame.dt) <= 0)
           one.wish = undefined;
+        // It is over, for instance while the page lay in the background.
+        if (!alarm && one.wish?.on === "alarm") one.wish = undefined;
         const wish = one.wish?.on;
         one.silent = Math.max(0, one.silent - frame.dt);
         // The conversation is over: nothing of it stays in the mouth.
