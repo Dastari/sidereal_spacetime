@@ -329,7 +329,8 @@ export function loadDelivery(
   }
   if (route === "metal") {
     load(
-      shelves.filter(({ kind }) => kind === "metal"),
+      // Of what the station only buys, the ship brings what the yard needs.
+      shelves.filter(({ kind }) => kind === "metal" || kind === "works"),
       Infinity,
       0,
       ({ offer }) => METAL_A_DAY[offer.definitionId] ?? 0,

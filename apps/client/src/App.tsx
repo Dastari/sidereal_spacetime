@@ -16,7 +16,9 @@ import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
 import { flightReading } from "./flight-diagnostics";
 import { gameAudio } from "./game-audio";
+import { lockerSound, lockerDesign } from "./fitting-audio";
 import { workReadings } from "./train-audio";
+import { soundOnSuccess } from "./skill-audio";
 import { createWorldSound } from "./game-audio-events";
 import {
   controls,
@@ -80,6 +82,7 @@ import {
   lineOffer,
   mapOffer,
   progressState,
+  pushedParts,
 } from "./progress";
 import { createEffectClock } from "./item-effects";
 import { createMedkitClock, crewWithMedkit, medkitInHand } from "./medkit-use";
@@ -268,9 +271,9 @@ import {
 import { heldFor, onePress } from "./one-press";
 import { REACTOR_HAND_START_MS } from "@sidereal/sim/ship-power";
 import {
-  batteryNotice,
   batteryReading,
-  batteryWarnings,
+  NO_POWER_NOTICE,
+  powerNews,
   roomPower,
   useShipStores,
 } from "./ship-stores";
@@ -321,6 +324,7 @@ import {
   stationWayTo,
 } from "./station-map-service";
 import { reactionWarning } from "./reactions";
+import { levelStart } from "@sidereal/sim/progression";
 import { questLead, shownFrom, type QuestLead } from "./quest-lead";
 import { createQuests } from "./quests";
 import { createScenePlayer } from "./scene-player";
@@ -672,14 +676,14 @@ export default function App({
   const remoteExhaustCache = useMemo(
     () =>
       createVersionedCache((conn: DbConnection | null) =>
-        remoteExhaustByShip(conn?.db.visibleActuatorExhaust.iter() ?? []),
+        remoteExhaustByShip(conn?.db.visibleShipExhaust.iter() ?? []),
       ),
     [],
   );
   const remoteRedlineCache = useMemo(
     () =>
       createVersionedCache((conn: DbConnection | null) =>
-        remoteRedlineShips(conn?.db.visibleActuatorExhaust.iter() ?? []),
+        remoteRedlineShips(conn?.db.visibleShipExhaust.iter() ?? []),
       ),
     [],
   );
@@ -803,6 +807,10 @@ export default function App({
       who: () => {
         const c = connection.current;
         return c?.isActive ? activeCharacter(c.db)?.id : undefined;
+      },
+      newcomer: () => {
+        const [row] = connection.current?.db.ownProgress.iter() ?? [];
+        return !!row && Number(row.experience) < levelStart(3);
       },
       setMusic(track) {
         questMusicRef.current = track;
@@ -974,6 +982,7 @@ export default function App({
       if (shop)
         return openStationShopService(connection, shop.shopId, {
           definitionId: shop.definitionId,
+          spot: () => stationSpot.current,
           bought: (shopId) => {
             const { count } = shopPurchase.current;
             shopPurchase.current = { shopId, count: count + 1 };
@@ -1904,13 +1913,13 @@ export default function App({
               row.stationId === stationHere.stationId && row.role === "staff",
           ),
           sections: c.db.visibleStationSections.iter(),
+          way: stationWayLit,
         })
       : undefined;
   const onStationWays =
     ready && actor?.connected && acceptedInterior && !seated;
   // Out of a station in a suit, or in from space.
-  const hatches =
-    c && actor ? hatchesNow(c.db, stationVisit?.returnShipId) : undefined;
+  const hatches = c && actor ? hatchesNow(c.db) : undefined;
   const stationAirlock =
     ready && actor?.connected && (evaBody || onStationWays)
       ? stationAirlockAction({
@@ -2032,19 +2041,6 @@ export default function App({
     constructionInstance?.id,
     prefabShip?.catalog.revision,
   );
-  const [batteryNews, setBatteryNews] =
-    useState<ReturnType<typeof batteryNotice>>();
-  const [warnOfBattery] = useState(batteryWarnings);
-  const batteryShip = constructionInstance?.id;
-  useEffect(() => {
-    const news = batteryShip && warnOfBattery(batteryShip, shipStores?.battery);
-    if (news) setBatteryNews(batteryNotice(news));
-  }, [batteryShip, shipStores, warnOfBattery]);
-  useEffect(() => {
-    if (!batteryNews) return;
-    const timer = setTimeout(setBatteryNews, 12_000, undefined);
-    return () => clearTimeout(timer);
-  }, [batteryNews]);
   const salvageBeams = useMemo(
     () => (prefabShip ? salvageProjectors(prefabShip.doc) : []),
     [prefabShip],
@@ -2088,6 +2084,14 @@ export default function App({
           }
         : undefined,
     );
+  const shipPower =
+    c && ship
+      ? [...c.db.ownShipPower.iter()].find(
+          (row) =>
+            row.shipId === ship.id &&
+            row.instanceRevision === constructionInstance?.revision,
+        )
+      : undefined;
   /** What is known of a thing on the ship, and the commands that go with it. */
   const prefabDetailsOf = (id: string) =>
     storageObjectDetails(
@@ -2187,6 +2191,17 @@ export default function App({
   const prefabDetails = selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
     ? prefabDetailsOf(selectedObject)
     : undefined;
+  const nearLocker = inventory.containers.some((c) =>
+    lockerDesign(c.placementId),
+  );
+  useEffect(() => {
+    if (nearLocker)
+      gameAudio.prepare("breaker", "equip", "item-composite", "item-titanium");
+  }, [nearLocker]);
+  const openedPlacement = storageSelection.containerId
+    ? inventory.containers.find((c) => c.id === storageSelection.containerId)
+        ?.placementId
+    : undefined;
   const [opening, setOpening] = useState<{ id: string; ship: string }>();
   useEffect(() => {
     if (!opening) return;
@@ -2204,6 +2219,7 @@ export default function App({
     const frame = storageSelection.containerId
       ? requestAnimationFrame(() => {
           if (gui.current?.openContainer(storageSelection.containerId!)) {
+            lockerSound(gameAudio.play, openedPlacement);
             setSelectedObject(undefined);
             setOpening(undefined);
           }
@@ -2218,6 +2234,7 @@ export default function App({
     selectedObject,
     constructionInstance?.id,
     storageSelection.containerId,
+    openedPlacement,
   ]);
   useEffect(() => {
     setFurnishingEdit(undefined);
@@ -2300,12 +2317,14 @@ export default function App({
     actor?.id,
     ready && !!actor?.connected,
   );
-  const handRepair = repairClock.current.read(
+  const handRepairRow =
     c && ready
       ? [...c.db.ownHandRepair.iter()].find(
           (row) => row.characterId === actor?.id,
         )
-      : undefined,
+      : undefined;
+  const handRepair = repairClock.current.read(
+    handRepairRow,
     ready && actor?.connected ? actor.id : undefined,
   );
   const aboardHere = <T extends { shipId: string }>(rows: Iterable<T>) =>
@@ -2353,14 +2372,19 @@ export default function App({
           (row) => row.shipId === ship.id && row.kind === "computer",
         )
       : undefined;
-  const shipPower =
-    c && ship
-      ? [...c.db.ownShipPower.iter()].find(
-          (row) =>
-            row.shipId === ship.id &&
-            row.instanceRevision === constructionInstance?.revision,
-        )
-      : undefined;
+  const lights = roomPower(shipStores, shipPower);
+  const [readPowerNews] = useState(powerNews),
+    [batteryNews, setBatteryNews] = useState<typeof NO_POWER_NOTICE>();
+  const powerShip = constructionInstance?.id;
+  useEffect(() => {
+    const news = powerShip && readPowerNews(powerShip, shipStores, lights);
+    if (news || news === null) setBatteryNews(news ?? undefined);
+  }, [powerShip, shipStores, lights, readPowerNews]);
+  useEffect(() => {
+    if (!batteryNews) return;
+    const timer = setTimeout(setBatteryNews, 12_000, undefined);
+    return () => clearTimeout(timer);
+  }, [batteryNews]);
   // Presentation eligibility is deliberately narrower than a readable ship view.
   // setIntent and scheduled consumption remain the authoritative validators.
   const field =
@@ -3347,7 +3371,7 @@ export default function App({
           ways: stationWays,
           airlock: stationAirlock,
           hatchFree: (id) => {
-            const own = hatches?.own === `${spot.station.stationId}/${id}`;
+            const own = hatches?.own.has(`${spot.station.stationId}/${id}`);
             return (
               !own &&
               hatches?.use(spot.station.stationId, id) === "free" &&
@@ -3954,13 +3978,26 @@ export default function App({
         );
       if (!control) return;
       const { shipId, mountId, deviceId } = control,
-        turn = (step: string) =>
-          connectionNow.reducers.startReactorByHand({
+        turn = async (step: "begin" | "cancel" | "finish") => {
+          await connectionNow.reducers.startReactorByHand({
             shipId,
             mountId,
             deviceId,
             step,
           });
+          if (
+            connection.current !== connectionNow ||
+            live.current.actor?.shipId !== shipId ||
+            live.current.actor?.id !== actor?.id
+          )
+            return;
+          if (step === "begin") gameAudio.play("door-crank", 0.59, 0, 0, 0.78);
+          else if (step === "cancel") {
+            gameAudio.stop("door-crank");
+            gameAudio.play("breaker", 0.38, 0, 0, 1.16);
+          } else gameAudio.play("reactor-breaker-on", 0.56);
+        };
+      gameAudio.prepare("door-crank", "breaker", "reactor-breaker-on");
       void perform(async () => {
         // Let go while the first answer is still open, and it is over too.
         const held = heldFor(REACTOR_HAND_START_MS + 100);
@@ -3972,7 +4009,6 @@ export default function App({
         if (short > 0 && !(await heldFor(short)))
           return void (await turn("cancel"));
         await turn("finish");
-        gameAudio.play("engine-switch", 0.69);
       });
       return;
     }
@@ -4062,9 +4098,10 @@ export default function App({
       live.current.actor?.connected
     ) {
       const visit = [...connectionNow.db.ownConstructionLocation.iter()][0];
+      const { containers } = inventoryView(connectionNow, true);
       const selected = containerSelection(
         placementId,
-        inventoryView(connectionNow, true).containers,
+        containers,
         visit &&
           live.current.constructionInstance && {
             ...visit,
@@ -4076,6 +4113,10 @@ export default function App({
         selected.containerId &&
         gui.current?.openContainer(selected.containerId)
       ) {
+        lockerSound(
+          gameAudio.play,
+          containers.find((c) => c.id === selected.containerId)?.placementId,
+        );
         setSelectedObject(undefined);
       } else if (
         selected.storage &&
@@ -4394,6 +4435,7 @@ export default function App({
           }),
         );
       case "mine-start":
+        gameAudio.prepare("cutter-bite", "ore-split", "vein-break");
         return void perform(() =>
           current.reducers.startMiningRock({
             shipId: live.current.ship!.id,
@@ -4755,9 +4797,18 @@ export default function App({
                     if (!conn?.isActive || !live.current.ready) return;
                     // The skills that need a side take the one the pointer is on.
                     const aim = view.current?.pointerHeading() ?? 0;
-                    conn.reducers
-                      .useAbility({ ability, aim })
-                      .catch((e) => setError(cargoFailure(e)));
+                    const actorId = live.current.actor?.id;
+                    soundOnSuccess(
+                      gameAudio,
+                      ability,
+                      () => conn.reducers.useAbility({ ability, aim }),
+                      () =>
+                        connection.current === conn &&
+                        conn.isActive &&
+                        !!actorId &&
+                        live.current.actor?.id === actorId &&
+                        !!live.current.actor.connected,
+                    ).catch((e) => setError(cargoFailure(e)));
                   },
                   readyAbility: (ability, slot) =>
                     void perform(() =>
@@ -5151,7 +5202,7 @@ export default function App({
                   bodyCompass: (space) => view.current?.bodyCompass(space),
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
-                  quests: () => quests.read(),
+                  quests: () => quests.followed(),
                   workMarks: () => {
                     const marks = quests.marks();
                     return marks.size
@@ -5385,11 +5436,26 @@ export default function App({
                       ? {
                           choose: learned("strip-it+"),
                           run: (itemId, keep) =>
-                            void perform(() =>
-                              connection.current!.reducers.takeApartInventoryItem(
-                                { itemId, keep, ...inventoryCommand() },
-                              ),
-                            ),
+                            void perform(() => {
+                              const conn = connection.current!,
+                                actorId = live.current.actor?.id;
+                              return soundOnSuccess(
+                                gameAudio,
+                                "strip-it",
+                                () =>
+                                  conn.reducers.takeApartInventoryItem({
+                                    itemId,
+                                    keep,
+                                    ...inventoryCommand(),
+                                  }),
+                                () =>
+                                  connection.current === conn &&
+                                  conn.isActive &&
+                                  !!actorId &&
+                                  live.current.actor?.id === actorId &&
+                                  !!live.current.actor.connected,
+                              );
+                            }),
                         }
                       : undefined,
                     destroyItem: (itemId) =>
@@ -5695,6 +5761,7 @@ export default function App({
       weaponAudio: worldSound.weaponEvent,
       stationAudio: worldSound.stationMoment,
       factoryAudio: worldSound.factoryMoment,
+      bayAudio: worldSound.bayMoment,
       shipSystems:
         deliverInterior &&
         c &&
@@ -5720,7 +5787,7 @@ export default function App({
                 generationW: shipPower.generationW,
                 energyJ: shipPower.energyJ,
               },
-              lights: roomPower(shipStores, shipPower),
+              lights,
               reactors: shipStores?.reactors,
               stores: shipStores?.stores,
               damage: currentShipDamage?.map(
@@ -5808,7 +5875,7 @@ export default function App({
       shopStock: c && stationVisit ? shopStock(c) : undefined,
       shopPurchase: shopPurchase.current,
       rackSlots:
-        c && stationVisit ? [...c.db.visibleRackSlots.iter()] : undefined,
+        c && deliverInterior ? [...c.db.visibleRackSlots.iter()] : undefined,
       stationGuide: stationWayLit,
       stationBerths:
         c && deliverInterior && stationHere
@@ -6004,6 +6071,7 @@ export default function App({
               beams: [...(c.db.visibleMiningBeams?.iter() ?? [])],
               ships: [...c.db.visibleShipMotion.iter()],
               veins: [...(c.db.nearbyFieldRockVeins?.iter() ?? [])],
+              shapes: [...(c.db.nearbyRockShapes?.iter() ?? [])],
             })
           : undefined,
       salvagePiles: [
@@ -6165,15 +6233,21 @@ export default function App({
         c && stationVisit ? [...c.db.arenaBoard.iter()][0] : undefined,
       medkitUses,
       abilityCues,
-      faults:
-        c && ready && actor?.connected && learned("fault-finder")
+      faults: [
+        ...(c && ready && actor?.connected && learned("fault-finder")
           ? [...c.db.ownShipComponentDamage.iter()]
               .filter((d) => d.shipId === actor.shipId && d.performance < 1)
               .map((d) => ({
                 id: PREFAB_OBJECT_PREFIX + d.objectId,
                 performance: d.performance,
               }))
-          : undefined,
+          : []),
+        ...pushedParts(abilityCues).map((id) => ({
+          id: PREFAB_OBJECT_PREFIX + id,
+          performance: 1,
+          pushed: true as const,
+        })),
+      ],
       itemEffects,
       vistaId: systemScape ? DEFAULT_SPACE_VISTA : vistaId,
       spaceRegion: activeSpaceRegion,
@@ -6224,6 +6298,8 @@ export default function App({
       ? currentShipDamage?.find((d) => d.componentId.startsWith("warp-drive"))
       : undefined;
     worldSound(sceneState.current, {
+      repair: handRepairRow,
+      entered: enteredWorld,
       work:
         ready && c && actor?.connected
           ? workReadings(c.db, actor.shipId)
@@ -6371,6 +6447,7 @@ export default function App({
     bindingChange,
     variant,
     warhead,
+    enteredWorld,
   ]);
   const hasActiveBuildQueue =
     ready && !!c && [...c.db.ownShipBuildQueue.iter()].length > 0;

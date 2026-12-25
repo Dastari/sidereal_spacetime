@@ -11,7 +11,12 @@ import {
   type Overdriven,
 } from "./afterburner";
 import { dropJets, saveJets } from "./shown-figures";
-import { AFTERBURNER, isMainDrive } from "@sidereal/sim/afterburner";
+import {
+  AFTERBURNER,
+  isMainDrive,
+  scaleThrust,
+} from "@sidereal/sim/afterburner";
+import { ABILITY_RULES } from "@sidereal/content/progression";
 import {
   darkThrust,
   heldInTheDark,
@@ -439,6 +444,8 @@ export function stepSharedWorld(
           }
         | undefined;
     };
+    /** The main engines that run above their limits (Push It). */
+    pushedDrives?(shipId: string): ReadonlySet<string> | undefined;
     /** The ship runs dark: no burner, and its main engines at a low limit. */
     runningDark?(shipId: string): boolean;
     compileDirty(systemId: string, shipIds?: readonly string[]): void;
@@ -990,9 +997,17 @@ export function stepSharedWorld(
             : definition.speed.forward,
         maxReverseSpeed: definition.speed.reverse,
       };
-      const control = dark
-        ? darkThrust(ordinary, ordinary.mass.massKg)
+      const pushed = !inField && hooks.pushedDrives?.(ship.shipId);
+      const driven = pushed
+        ? scaleThrust(
+            ordinary,
+            (a) => isMainDrive(a) && pushed.has(a.id),
+            "forward",
+            ABILITY_RULES.pushed,
+            ordinary.mass.massKg,
+          )
         : ordinary;
+      const control = dark ? darkThrust(driven, driven.mass.massKg) : driven;
       if (dark) {
         const ids = (of: typeof isMainDrive) =>
           new Set(control.actuators.filter(of).map((a) => a.id));

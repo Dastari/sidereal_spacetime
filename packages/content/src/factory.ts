@@ -133,13 +133,18 @@ const PIPE_OFFSET_M = 0.84;
 /** Model coordinates in metres, centred in plan, Z up. SM has two UI interaction points.
  * Only solid and fluid connectors accept product routes. Larger machines have
  * one belt inlet and one pipe inlet per lane, side by side on the intake face. */
+/** Drawn with fewer triangles, the same to look at, since R006 (#778). */
+const LIGHTER = new Set<Facility>(["recycler", "chemical_refinery"]);
 /** The model of a machine, below `assets/art-library/` and `/assets/factory/`.
  * Only small machines have belt gates over their hand trays, since R005. */
 export const machineModelPath = (
   id: Facility,
   theme: string,
   size: MachineSize,
-) => `industry/${size === "sm" ? "r005" : "r004"}/${id}/${theme}-${size}.glb`;
+) => {
+  const revision = LIGHTER.has(id) ? "r006" : size === "sm" ? "r005" : "r004";
+  return `industry/${revision}/${id}/${theme}-${size}.glb`;
+};
 
 export function machineLayout(id: Facility, size: MachineSize) {
   const profile = FACTORY_PROFILES[id];

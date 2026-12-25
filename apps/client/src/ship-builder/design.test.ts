@@ -395,10 +395,10 @@ test("places, rotates with R, previews polygon, and removes slope and arc hull t
   const arc2Tool = hullShapeToolId("arc2");
   expect(outside!.parts.some((p) => p.id === slope2Tool)).toBe(true);
   expect(outside!.parts.some((p) => p.id === arc2Tool)).toBe(true);
-  // Concave arcs are not offered until #1021 is fixed.
-  expect(outside!.parts.some((p) => p.id === hullShapeToolId("arc2c"))).toBe(
-    false,
-  );
+  // A piece that curves inwards is offered, and says what it needs while the ship has no inner corner for it.
+  expect(
+    outside!.parts.find((p) => p.id === hullShapeToolId("arc4c"))?.off,
+  ).toMatch(/inner corner/);
 
   // Pick Slope 1:2, rotate with R until a valid anchor exists along Heron's side, inspect polygon preview, place.
   design.pick(slope2Tool);

@@ -18,17 +18,24 @@ import {
 
 interface Node {
   name: string;
+  mesh?: number;
   children?: number[];
   translation?: number[];
   extras?: { tags?: string };
 }
-const nodes = (build: string): Node[] => {
+interface File {
+  nodes: Node[];
+  meshes: { primitives: { indices: number }[] }[];
+  accessors: { count: number }[];
+}
+const model = (build: string): File => {
   const file = readFileSync(
       `assets/runtime/station/drones-r001/builder-${build}.glb`,
     ),
     size = file.readUInt32LE(12);
-  return JSON.parse(file.subarray(20, 20 + size).toString()).nodes;
+  return JSON.parse(file.subarray(20, 20 + size).toString());
 };
+const nodes = (build: string) => model(build).nodes;
 const count = (all: Node[], tag: string) =>
   all.filter((n) => n.extras?.tags?.split(" ").includes(tag)).length;
 
@@ -50,6 +57,20 @@ describe("builder drones", () => {
       expect(Math.hypot(...tip.translation!)).toBeCloseTo(ARM.fore, 3);
     }
     expect(droneBuild("station")).toBe("common");
+  });
+
+  it("stays light enough for eight of them around one ship", () => {
+    for (const build of DRONE_BUILDS) {
+      const { nodes, meshes, accessors } = model(build),
+        triangles = { near: 0, far: 0 };
+      for (const { name, mesh } of nodes)
+        if (mesh !== undefined)
+          for (const { indices } of meshes[mesh]!.primitives)
+            triangles[/\.(body|light)1$/.test(name) ? "far" : "near"] +=
+              accessors[indices]!.count / 3;
+      expect(triangles.far, build).toBeGreaterThan(1_000);
+      expect(triangles.far / triangles.near, build).toBeLessThan(0.5);
+    }
   });
 
   it("lights one more lamp at each level that carries more", () => {

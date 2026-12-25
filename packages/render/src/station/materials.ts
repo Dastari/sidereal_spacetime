@@ -38,6 +38,14 @@ const GLOWING = new Set<StationSlot>([
 ]);
 /** Lamps of rows without a kit paint, against the gain of the kit (sRGB). */
 const PLAIN_LAMP = 0.77;
+/** The light lines of both colours, and their parts that shine less. The rest of `emit_b` is rooms
+ * behind glass: those stay as they are. */
+const ALARM_COLUMNS = [
+  [STATION_SLOTS.indexOf("emit_a"), 1],
+  [STATION_SLOTS.indexOf("emit_a_mid"), 0.4],
+  [STATION_SLOTS.indexOf("emit_a_low"), 0.12],
+  [STATION_SLOTS.indexOf("emit_b"), 1],
+] as const;
 type Paint = readonly [r: number, g: number, b: number];
 const read = (hex: string, part = 1): Paint => [
   parseInt(hex.slice(1, 3), 16) * part,
@@ -73,6 +81,13 @@ const EMERGENCY = {
   /** The stripe along the walls lights up and leads to the doors. */
   accent: [150, 70, 16],
 } as const;
+/** The light lines during an alarm. Red, because amber is what a power cut looks like. */
+export const STATION_ALARM_LAMP = [255, 30, 18] as const;
+/** `in`: how far the lines have turned from their own colour; `level`: how bright they burn. */
+export interface StationAlarmTone {
+  in: number;
+  level: number;
+}
 /** Machines and signs are off; the lamps burn at half. */
 const LOW_LAMPS = 0.73;
 /** Row of the outside: hull, roofs and docks. */
@@ -273,15 +288,41 @@ export function createStationMaterials(
     }
     return block;
   }
+  const lit = new Map<string, StationLighting>();
+  let alarmed: ReadonlySet<string> = new Set();
+  function alarmRows(section: string, tone?: StationAlarmTone) {
+    const at = sectionBlock(plan, section) * BLOCK;
+    if (!at) return;
+    const own = blockOf(lit.get(section) ?? "mains").emissive;
+    for (const [column, part] of ALARM_COLUMNS)
+      for (let row = 0; row < ROWS; row++) {
+        const texel = (row * COLUMNS + column) * 4;
+        for (let i = 0; i < 3; i++)
+          emissive[at + texel + i] = tone
+            ? own[texel + i]! * (1 - tone.in) +
+              STATION_ALARM_LAMP[i]! * part * tone.level * tone.in
+            : own[texel + i]!;
+      }
+  }
   return {
     solid,
     clear,
+    /** The light lines of these power sections turn red, also on emergency lamps. One small
+     * texture, no light and no draw. */
+    alarm(sections: ReadonlySet<string>, tone: StationAlarmTone) {
+      if (!sections.size && !alarmed.size) return;
+      for (const id of alarmed) if (!sections.has(id)) alarmRows(id);
+      for (const id of sections) alarmRows(id, tone);
+      alarmed = sections;
+      lamps.update(emissive);
+    },
     /** Light one power section differently: its rooms with all that stands in
      * them. Cheap: two small textures. */
     light(section: string, how: StationLighting) {
       const at = sectionBlock(plan, section) * BLOCK;
       if (!at) return;
       const block = blockOf(how);
+      lit.set(section, how);
       albedo.set(block.albedo, at);
       emissive.set(block.emissive, at);
       colors.update(albedo);

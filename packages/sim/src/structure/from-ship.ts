@@ -121,6 +121,14 @@ export const hullButton = (doc: Pick<ShipPrefabDocumentV1, "id">) =>
   hasHood(doc)
     ? { height: 0.68, out: 0.12 }
     : { height: LOGIC_PANEL_HEIGHT_M, out: 0 };
+const HOLLOWS: Partial<
+  Record<ShipPrefabDocumentV1["theme"], StructureInput["works"]>
+> = {
+  riftjack: "rough",
+  aurelian: "clean",
+  crystalline: "clean",
+  industrial: "heavy",
+};
 /** `cut`: the height the walls are cut at while walking, texels; without it
  * the ship is seen from outside, with its roof. */
 export function structureOfShip(
@@ -265,6 +273,7 @@ export function structureOfShip(
     ...(hasHood(doc) && { tub: tubOf(doc, catalog) }),
     ...(doc.theme === "aurelian" && { crystals: true }),
     ...(doc.theme === "riftjack" && { patched: true }),
+    ...(HOLLOWS[doc.theme] && { works: HOLLOWS[doc.theme] }),
     floor: FLOOR,
     wall: cut ?? CONSTRUCTION_GRAMMAR.deck.wallTopTexels,
     ...(cut !== undefined && { cut }),

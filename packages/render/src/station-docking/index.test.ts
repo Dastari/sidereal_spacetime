@@ -4,7 +4,8 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
 import { stationCratePose } from "./cargo";
 import {
@@ -241,6 +242,47 @@ it("opens a hangar to everybody while a ship flies in, and hides one that rests 
   expect([...shipsUnderRoof({ ...over(0), inside: true }, resting)]).toEqual(
     [],
   );
+});
+
+it("opens the field of a hangar round an engine that reaches out, only while the ship is drawn (#1305)", async () => {
+  const sizes = vi.spyOn(ShaderMaterial.prototype, "setArray2"),
+    openings = () =>
+      sizes.mock.lastCall![1].filter((size, i) => i % 2 === 0 && size > 0);
+  const resting = (inside: boolean) =>
+    state({
+      inside,
+      pose: { x: 0, y: 0, heading: 0 },
+      deep: [
+        {
+          berthId: "REFIT",
+          heldId: "ship",
+          ship: {
+            // The bow points in; the engine starts 1 m inside the mouth and is 4 m long.
+            pose: { x: 200, y: 40, heading: Math.PI / 2 },
+            model: {
+              hull: [],
+              entries: [],
+              engines: [
+                {
+                  at: [2, -19],
+                  upM: 1.5,
+                  lengthM: 4,
+                  halfWidthM: 1.4,
+                  halfHeightM: 1.2,
+                },
+              ],
+            },
+            ahead: 0,
+            bridge: 1,
+          },
+        },
+      ],
+    });
+  const view = await dockingView(resting(true));
+  expect(openings()).toEqual([1.5]);
+  view.update(resting(false), origin, 1);
+  expect(openings()).toEqual([]);
+  sizes.mockRestore();
 });
 
 it("brings the collar out once the clamps hold the ship", async () => {

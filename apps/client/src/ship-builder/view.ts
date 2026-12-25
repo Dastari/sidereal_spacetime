@@ -345,7 +345,11 @@ export function shelfGroups(
                 : "",
             ...(design.hasPlace(toolId)
               ? {}
-              : { off: "No room left inside your hull plan" }),
+              : {
+                  off: spec.concave
+                    ? `Goes into an inner corner of the hull with ${spec.size[0]} m of side both ways`
+                    : "No room left inside your hull plan",
+                }),
           };
         }),
         {
@@ -1139,6 +1143,7 @@ export function pieceView(
               id: "out",
               label: "Take out",
               icon: "remove" as const,
+              hint: "Delete",
               danger: true,
               run: act(() => void design.takeOut(selected.id)),
             },

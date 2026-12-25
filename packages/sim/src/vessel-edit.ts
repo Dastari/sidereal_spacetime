@@ -2203,7 +2203,7 @@ export function sideGunArcClearance(
 
 // ---------------------------------------------------------------- exterior hull & sockets (#940)
 
-/** All player-buildable deck-0 hull tile shapes (no inward-curving concave arcs until #1021). */
+/** All player-buildable deck-0 hull tile shapes. */
 export const PLAYER_HULL_SHAPES: readonly ShapeTileId[] = [
   "square",
   "slope1",
@@ -2214,6 +2214,9 @@ export const PLAYER_HULL_SHAPES: readonly ShapeTileId[] = [
   "arc2",
   "arc3",
   "arc4",
+  "arc2c",
+  "arc3c",
+  "arc4c",
 ];
 
 export interface HullTileSpec {
@@ -2935,6 +2938,14 @@ function hasSharpConcaveNotch(outer: readonly Pt[]): boolean {
   return false;
 }
 
+/** An end that runs out to nothing: a curve that bends inwards with no hull beside its tip. */
+const TOO_THIN: VesselProblem = {
+  code: "hull.tip",
+  text: "The thin end of a piece that curves inwards needs hull beside it",
+};
+const hasKnifeTip = (outer: readonly Pt[]) =>
+  outer.some((_, i) => bendAt(outer, i) > 2.95);
+
 /** Number of contiguous hull runs along the 1-cell perimeter ring around [x..x+w-1, y..y+h-1]. */
 function hullRunsAroundRect(
   hullCells: ReadonlyMap<string, number>,
@@ -2982,7 +2993,7 @@ export function hullTileAtCell(
   return idx !== undefined ? a.hull.tiles[idx] : undefined;
 }
 
-/** Plain-words check for adding or removing a hull tile (square, slope, or convex arc) (#940). */
+/** Plain-words check for adding or removing a hull tile (square, slope, or arc) (#940). */
 export function hullTileReason(
   doc: ShipPrefabDocumentV1,
   mode: "add" | "remove",
@@ -3001,11 +3012,6 @@ export function hullTileReason(
     const tileSpec = G.shapeTiles[spec.shape];
     if (!tileSpec)
       return { code: "hull.shape", text: "There is no such hull tile" };
-    if (tileSpec.concave && profile.withinPlan)
-      return {
-        code: "hull.concave",
-        text: "Inward-curving hull tiles are not available yet",
-      };
     const tile: ShapeTilePlacement = {
       shape: spec.shape,
       x,
@@ -3149,6 +3155,7 @@ export function hullTileReason(
       }
     }
     if (
+      tileSpec.concave ||
       nearCanopy ||
       nonStraightTouch ||
       touchesShapedNeighbor ||
@@ -3168,6 +3175,7 @@ export function hullTileReason(
           code: "hull.pinch",
           text: "This leaves too sharp a notch in the hull — turn the piece (R) or fill the corner first",
         };
+      if (tileSpec.concave && hasKnifeTip(geom.outline.outer)) return TOO_THIN;
       if (
         nearCanopy &&
         !keepsCanopyVertices(geom.outline.outer, a.canopyEndpoints)
@@ -3231,6 +3239,7 @@ export function hullTileReason(
           code: "hull.not-closed",
           text: "The hull must stay one closed shape with no holes",
         };
+      if (hasKnifeTip(geom.outline.outer)) return TOO_THIN;
     }
     return undefined;
   }
@@ -3243,6 +3252,7 @@ export function hullTileReason(
       code: "hull.not-closed",
       text: "The hull must stay one closed shape with no holes",
     };
+  if (hasKnifeTip(geom.outline.outer)) return TOO_THIN;
   if (!keepsCanopyVertices(geom.outline.outer, a.canopyEndpoints))
     return {
       code: "hull.wall",

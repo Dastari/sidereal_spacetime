@@ -300,7 +300,7 @@ def classify(path, crew):
             if kind == "facial":
                 category = "Facial hair"
             return "Crew", category, title + (" · " + variant if variant else "")
-        if revision in ("military-guns-r001", "military-guns-r002"):
+        if revision in ("military-guns-r001", "military-guns-r002", "first-guns-r001"):
             return "Equipment", "Firearms", name
         if revision == "gun-looks-r001":
             gun, mark = name.rsplit(" mk", 1)

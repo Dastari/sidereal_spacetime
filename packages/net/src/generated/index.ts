@@ -54,6 +54,7 @@ import BoardTetheredRescueReducer from "./board_tethered_rescue_reducer";
 import BuildFactoryLineReducer from "./build_factory_line_reducer";
 import BuyContrabandReducer from "./buy_contraband_reducer";
 import BuyShopItemReducer from "./buy_shop_item_reducer";
+import BuyYardShipReducer from "./buy_yard_ship_reducer";
 import CallShipTowReducer from "./call_ship_tow_reducer";
 import CallStationDeliveryReducer from "./call_station_delivery_reducer";
 import CallStationLiftReducer from "./call_station_lift_reducer";
@@ -222,6 +223,7 @@ import RevokeShipPassengerReducer from "./revoke_ship_passenger_reducer";
 import SaveConstructionDraftReducer from "./save_construction_draft_reducer";
 import SaveDefinitionDraftReducer from "./save_definition_draft_reducer";
 import SavePrefabShipDraftReducer from "./save_prefab_ship_draft_reducer";
+import ScrapInMachineReducer from "./scrap_in_machine_reducer";
 import SelectCharacterReducer from "./select_character_reducer";
 import SellBulkGoodsReducer from "./sell_bulk_goods_reducer";
 import SellContrabandReducer from "./sell_contraband_reducer";
@@ -326,6 +328,7 @@ import CurrentInteriorCrewRow from "./current_interior_crew_table";
 import CurrentPassengerInteriorRow from "./current_passenger_interior_table";
 import NearbyFieldAsteroidsRow from "./nearby_field_asteroids_table";
 import NearbyFieldRockVeinsRow from "./nearby_field_rock_veins_table";
+import NearbyRockShapesRow from "./nearby_rock_shapes_table";
 import OwnAbilitiesRow from "./own_abilities_table";
 import OwnActiveCharacterRow from "./own_active_character_table";
 import OwnActuatorOutputsRow from "./own_actuator_outputs_table";
@@ -495,6 +498,7 @@ import VisibleShipBarrelsRow from "./visible_ship_barrels_table";
 import VisibleShipCoversRow from "./visible_ship_covers_table";
 import VisibleShipDescriptionsRow from "./visible_ship_descriptions_table";
 import VisibleShipDockingLinksRow from "./visible_ship_docking_links_table";
+import VisibleShipExhaustRow from "./visible_ship_exhaust_table";
 import VisibleShipJumpDrivesRow from "./visible_ship_jump_drives_table";
 import VisibleShipLogicRow from "./visible_ship_logic_table";
 import VisibleShipMotionRow from "./visible_ship_motion_table";
@@ -522,6 +526,7 @@ import VisibleStationsRow from "./visible_stations_table";
 import VisibleTractorBeamLinksRow from "./visible_tractor_beam_links_table";
 import VisibleTransitGatesRow from "./visible_transit_gates_table";
 import VisibleWatchingCamerasRow from "./visible_watching_cameras_table";
+import VisibleYardShipsRow from "./visible_yard_ships_table";
 
 /** Type-only namespace exports for generated type groups. */
 
@@ -618,6 +623,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, NearbyFieldRockVeinsRow),
+  nearbyRockShapes: __table({
+    name: 'nearby_rock_shapes',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, NearbyRockShapesRow),
   ownAbilities: __table({
     name: 'own_abilities',
     indexes: [
@@ -1801,6 +1813,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipDockingLinksRow),
+  visibleShipExhaust: __table({
+    name: 'visible_ship_exhaust',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipExhaustRow),
   visibleShipJumpDrives: __table({
     name: 'visible_ship_jump_drives',
     indexes: [
@@ -1990,6 +2009,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleWatchingCamerasRow),
+  visibleYardShips: __table({
+    name: 'visible_yard_ships',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleYardShipsRow),
 });
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
@@ -2014,6 +2040,7 @@ const reducersSchema = __reducers(
   __reducerSchema("build_factory_line", BuildFactoryLineReducer),
   __reducerSchema("buy_contraband", BuyContrabandReducer),
   __reducerSchema("buy_shop_item", BuyShopItemReducer),
+  __reducerSchema("buy_yard_ship", BuyYardShipReducer),
   __reducerSchema("call_ship_tow", CallShipTowReducer),
   __reducerSchema("call_station_delivery", CallStationDeliveryReducer),
   __reducerSchema("call_station_lift", CallStationLiftReducer),
@@ -2182,6 +2209,7 @@ const reducersSchema = __reducers(
   __reducerSchema("save_construction_draft", SaveConstructionDraftReducer),
   __reducerSchema("save_definition_draft", SaveDefinitionDraftReducer),
   __reducerSchema("save_prefab_ship_draft", SavePrefabShipDraftReducer),
+  __reducerSchema("scrap_in_machine", ScrapInMachineReducer),
   __reducerSchema("select_character", SelectCharacterReducer),
   __reducerSchema("sell_bulk_goods", SellBulkGoodsReducer),
   __reducerSchema("sell_contraband", SellContrabandReducer),

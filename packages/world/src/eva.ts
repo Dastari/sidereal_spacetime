@@ -1,4 +1,5 @@
 import { stationBeside, stationContact } from "./station-hull";
+import { fieldRocksForShot } from "./asteroid-fields";
 import { rockInStation } from "./station-rocks";
 import { isBackdrop } from "@sidereal/content/shared-system";
 import { saveCharacter } from "./character-place";
@@ -2192,7 +2193,16 @@ export function resolveEvaShot(
         point: hit.point,
       };
   }
-  const circles: CircleBeamTarget[] = [];
+  const circles: CircleBeamTarget[] = fieldRocksForShot(
+    ctx.db,
+    body.systemId,
+    body,
+    {
+      x: body.x + Math.sin(angle) * rangeM,
+      y: body.y + Math.cos(angle) * rangeM,
+    },
+    rockInStation(ctx.db, ctx.sender, body.systemId),
+  );
   const cells = neighboringSpatialCells(spatialCell(body));
   if (ctx.db.fieldAsteroid?.by_cell) {
     const inStation = rockInStation(ctx.db, ctx.sender, body.systemId);

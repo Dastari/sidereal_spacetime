@@ -45,6 +45,7 @@ import {
   type StationMoment,
   type StationWaysState,
 } from "../station-ways-link";
+import { createStationAlarmLight } from "../station-alarm-light";
 import { createStationPowerLights } from "../station-power-lights";
 import {
   attachStationSigns,
@@ -83,6 +84,7 @@ interface StationSceneState {
   /** Ships at the berths, for the boards. */
   stationBerths?: readonly BerthNow[];
   reducedMotion?: boolean;
+  reducedFlash?: boolean;
   /** Nobody stands here: every room of the deck this near is shown (#876). */
   overview?: { readonly reachM: number };
   /** Who watches the player, and the cameras that do not work. */
@@ -103,6 +105,8 @@ export function createStationVessel(
     kit?: StationKit;
     /** A camera breaks, or its wires spark. */
     onCameraFault?: (fault: CameraFault) => void;
+    /** Is a ship, or a shuttle, fast at this gate? */
+    docked?: (berthId: string) => boolean;
     /** The computer's clock, for review pages that step time themselves. */
     localMs?: () => number;
   } = {},
@@ -142,8 +146,9 @@ export function createStationVessel(
   );
   const overview = createStationOverview(view.station);
   const lights = createStationPowerLights(view.station.plan, view.materials);
-  const shops = attachStationShops(scene, view);
+  const shops = attachStationShops(scene, view, options.docked);
   const armoury = attachStationArmoury(scene, view);
+  const alarm = createStationAlarmLight(view.station, view.materials, view);
   let faults: CameraFault[] = [];
   const cameras = attachStationCameras(
     scene,
@@ -369,7 +374,13 @@ export function createStationVessel(
         state.reducedMotion,
       );
       if (lit) view.setDark((dark = lights.dark()));
-      changed = lit || changed;
+      const sharedMs = live ? ways.nowMs() : Date.now();
+      const warned = alarm.update(state.stationAlarm, {
+        dt,
+        nowMs: sharedMs,
+        still: state.reducedMotion || state.reducedFlash,
+      });
+      changed = lit || warned || changed;
       shops.look(frame.deck, [at.x, at.y]);
       changed =
         shops.live({
@@ -385,7 +396,7 @@ export function createStationVessel(
           onlyCamera: !!state.overview,
           // The first look has no length.
           dt: Number.isFinite(dt) ? Math.min(dt, 0.1) : 0,
-          sharedMs: live ? ways.nowMs() : Date.now(),
+          sharedMs,
           alarm: state.stationAlarm,
           quiet: state.stationTalk?.quiet,
           busy: state.stationTalk?.busy,

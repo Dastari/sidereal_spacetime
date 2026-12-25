@@ -541,11 +541,13 @@ export function damageComponent(
       !!ctx.db.defensePlatform?.shipId.find(shipId) &&
       isShipDestroyed(ctx, shipId, binding);
     ctx.db.shipTow?.shipId.delete(shipId);
+    // Wear is no hit: a pushed reactor may fill the jump drive.
     if (
-      definition.kind === "reactor" ||
-      definition.kind === "warp-drive" ||
-      mount.component.startsWith("reactor.") ||
-      mount.component.startsWith("warp-drive.")
+      armorMultiplier > 0 &&
+      (definition.kind === "reactor" ||
+        definition.kind === "warp-drive" ||
+        mount.component.startsWith("reactor.") ||
+        mount.component.startsWith("warp-drive."))
     ) {
       interruptJumpDriveOnHit(
         ctx,
