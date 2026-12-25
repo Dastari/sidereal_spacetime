@@ -632,8 +632,8 @@ export function autopilotStep(
           way = lock
             ? lockSteering(ctx, order, ship, definition, solid)
             : order.leaves
-            ? undockSteering(ctx, order, ship, definition, solid)
-            : dockSteering(ctx, order, ship, definition, solid);
+              ? undockSteering(ctx, order, ship, definition, solid)
+              : dockSteering(ctx, order, ship, definition, solid);
         if (!way && docked(ctx, shipId))
           return void save(endedOrder(order, "Docked"));
         if (!way && lock) {

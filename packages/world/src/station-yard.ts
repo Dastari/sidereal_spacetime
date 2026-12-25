@@ -149,8 +149,7 @@ export const SYSTEM_FULL =
 export const hasPlaceForShip = (
   { db }: { db: Parameters<typeof shipPlacesIn>[0] },
   systemId: string,
-) =>
-  shipPlacesIn(db, systemId) < SHARED_SYSTEM_MAX_TOTAL_SHIPS - 6;
+) => shipPlacesIn(db, systemId) < SHARED_SYSTEM_MAX_TOTAL_SHIPS - 6;
 
 export function buyYardShip(
   ctx: Context,

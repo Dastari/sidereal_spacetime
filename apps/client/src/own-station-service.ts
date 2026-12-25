@@ -101,12 +101,17 @@ export function openOwnStationService(
           description: "May use the storages and machines",
           on: guest.uses,
           disabled: pending,
-          change: (uses: boolean) => void set(guest.name, { allow: true, uses }),
+          change: (uses: boolean) =>
+            void set(guest.name, { allow: true, uses }),
         },
         ending === guest.characterId
           ? {
               ...{ kind: "button", id: `station-end-${guest.characterId}` },
-              ...{ text: `Yes, ${guest.name} stays out`, danger: true, pending },
+              ...{
+                text: `Yes, ${guest.name} stays out`,
+                danger: true,
+                pending,
+              },
               run: () => void set(guest.name, { allow: false, uses: false }),
             }
           : {
@@ -129,7 +134,11 @@ export function openOwnStationService(
         },
       },
       {
-        ...{ kind: "button", id: "station-guest-add", text: "Give them a pass" },
+        ...{
+          kind: "button",
+          id: "station-guest-add",
+          text: "Give them a pass",
+        },
         ...{ primary: true, pending, disabled: !wanted || full },
         reason: full
           ? `${OWN_STATION.guests} guests are the most`

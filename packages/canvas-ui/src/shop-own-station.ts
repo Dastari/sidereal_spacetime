@@ -210,10 +210,7 @@ export function createOwnStationPage(ui: CanvasUI) {
     const y = r.y + h + 8,
       room = r.h - h - 8,
       mapH = wide ? room : Math.max(150, room * 0.42);
-    drawMap(
-      { x: r.x, y, w: wide ? r.w - formW - 14 : r.w, h: mapH },
-      view,
-    );
+    drawMap({ x: r.x, y, w: wide ? r.w - formW - 14 : r.w, h: mapH }, view);
     const side = wide
         ? { x: r.x + r.w - formW, y, w: formW, h: room }
         : { x: r.x, y: y + mapH + 8, w: r.w, h: room - mapH - 8 },

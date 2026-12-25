@@ -4118,9 +4118,7 @@ export default function App({
       !conn?.isActive ||
       !control?.canSend(conn) ||
       !live.current.helmIdentity ||
-      (typeof goal === "object" &&
-        "x" in goal &&
-        !live.current.cruiseRelation)
+      (typeof goal === "object" && "x" in goal && !live.current.cruiseRelation)
     )
       return;
     cruise.cancel();
@@ -4135,11 +4133,11 @@ export default function App({
           ? conn.reducers.undockShipAutopilot({ sequence, operationId })
           : goal && "stationId" in goal
             ? conn.reducers.dockAtOwnStation({ ...goal, sequence })
-          : goal
-            ? conn.reducers.startShipAutopilot({
-                ...{ goalX: goal.x, goalY: goal.y, sequence },
-              })
-            : conn.reducers.stopShipAutopilot({ sequence }),
+            : goal
+              ? conn.reducers.startShipAutopilot({
+                  ...{ goalX: goal.x, goalY: goal.y, sequence },
+                })
+              : conn.reducers.stopShipAutopilot({ sequence }),
     ).catch((e) => {
       if (conn !== connection.current || connectionEpoch.current !== epoch)
         return;

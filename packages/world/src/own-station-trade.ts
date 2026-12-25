@@ -29,6 +29,7 @@ import { yardIntake } from "@sidereal/sim/station-yard";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { activeCharacterFor } from "./active-character";
 import { rockInCircle } from "./asteroid-fields";
+import { crateSealed } from "./cargo-in-beam";
 import { connectedActor } from "./cargo-containers";
 import { builtShipCatalog, currentComponentCatalog } from "./component-catalog";
 import { forgetMoments, shipRows, takeRows } from "./developer-rows";
@@ -262,7 +263,7 @@ export function buyOwnStation(
 // -------------------------------------------------------------------------- sale
 
 /** Every storage aboard but the rounds in guns and magazines, which `ownGoodsOn` counts. */
-function storagesOn({ db }: Reader, shipId: string) {
+export function storagesOn({ db }: Reader, shipId: string) {
   const rounds = new Set(ammoBoxes(db, shipId).values());
   const boxes = new Map(
     [
@@ -304,6 +305,12 @@ function saleProblem(ctx: Reader, shipId: string): string | undefined {
     [...db.constructionPassengerVisit.by_ship.filter(shipId)].length
   )
     return "Somebody is still in your station";
+  if (
+    [...db.shipCargoContainer.by_ship.filter(shipId)].some(({ id }) =>
+      crateSealed(db, id),
+    )
+  )
+    return "A sealed crate that belongs to somebody else is still in it. Deliver it first";
   if (shipsDockedTo(db, shipId)) return "A ship is still docked to it";
   if (db.shipBuildQueue?.shipId.find(shipId))
     return "Drones are at work on it. Wait, or stop them first";

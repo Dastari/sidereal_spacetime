@@ -8,7 +8,11 @@ import { DOCK_PILOT, dockCommand, type DockRun } from "./dock-pilot";
 import type { EvaEntry, EvaShipModel } from "./eva";
 import { computeDockedPoseB } from "./eva-docking";
 import type { FlightEnvelope } from "./ifcs";
-import { dockingOffset, HELD_SHIP, type StationMotion } from "./station-docking";
+import {
+  dockingOffset,
+  HELD_SHIP,
+  type StationMotion,
+} from "./station-docking";
 
 type Collar = Pick<EvaEntry, "id" | "outside" | "normal">;
 

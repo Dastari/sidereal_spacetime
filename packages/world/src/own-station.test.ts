@@ -14,7 +14,7 @@ import { damageComponent, isShipDestroyed } from "./combat-damage";
 import { createWorldTestContext } from "./module-test-harness";
 import { ownStationGuests, visibleOwnStations } from "./own-station";
 import { lockAhead, lockOf, lockSteering } from "./own-station-docking";
-import { ownStationOffers } from "./own-station-trade";
+import { ownStationOffers, storagesOn } from "./own-station-trade";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
@@ -49,7 +49,10 @@ const buy = (operationId: string, more: object = {}, as = owner) =>
     as,
   );
 const credits = () => db().characterWallet.characterId.find(me)?.credits ?? 0n;
-const mine = () => db().ownStation.characterId.find(me)?.shipId as string;
+const own = () => db().ownStation.characterId.find(me)?.shipId as string;
+/** Set once it is bought: nobody may read the database from outside in the middle of a transaction. */
+let home = "";
+const mine = () => home;
 /** Straight to the desk of the yard, wherever they are. */
 const toCounter = (characterId: string) => {
   const layout = shopLayout(
@@ -134,7 +137,7 @@ it("is bought once for money and with the plan for its size, on a place that is 
     }
   });
   expect(() => buy("poor")).toThrow(/credits/);
-  expect(mine()).toBeUndefined();
+  expect(own()).toBeUndefined();
   operator((ctx) =>
     changeMoney(ctx, ctx.db.character.id.find(me), {
       ...{ currency: CREDITS, delta: price * 2n, reason: "test" },
@@ -147,9 +150,11 @@ it("is bought once for money and with the plan for its size, on a place that is 
   expect(() => buy("far", { x: 90_000 })).toThrow(/Too far/);
   expect(() => buy("name", { name: "?" })).toThrow(/name/);
   expect(() => buy("cheap", { expectedCredits: 1n })).toThrow(/price/);
+  const before = credits();
   buy("one");
   buy("one");
-  expect(credits()).toBe(price);
+  home = own();
+  expect(before - credits()).toBe(price);
   expect(() => buy("two", { x: 0, y: 9_000 })).toThrow(/already/);
 
   expect(shipMotionOf(db(), mine())).toMatchObject({ ...AT, vx: 0, vy: 0 });
@@ -177,7 +182,10 @@ it("is bought once for money and with the plan for its size, on a place that is 
 }, 120_000);
 
 it("stays where it is, costs the step nothing, and is a wall to ships", () => {
-  world.stepWorldTicks(100);
+  // Its shields fill first.
+  let n = 0;
+  for (; n < 60 && !shipRestOf(db(), mine())?.power; n++)
+    world.stepWorldTicks(50);
   const before = shipMotionOf(db(), mine()) as any;
   // Straight at it, faster than any door would like.
   operator((ctx) =>
@@ -226,11 +234,12 @@ it("lets in whom its owner names, and tells the others whose it is", () => {
   expect(link()).toMatchObject({ state: "docked", shipAId: mine() });
   world.stepWorldTicks(20);
   expect(shipMotionOf(db(), mine())).toEqual(place);
+  const docked = link();
   run(
     (ctx) =>
       worldModule.undockShip(ctx, {
-        ...{ linkId: link().id, operationId: "undock-guest" },
-        expectedRevision: link().revision,
+        ...{ linkId: docked.id, operationId: "undock-guest" },
+        expectedRevision: docked.revision,
       }),
     guest,
   );
@@ -244,16 +253,16 @@ it("lets in whom its owner names, and tells the others whose it is", () => {
 
 it("brings a ship to a free lock by itself, and closes the collars there", () => {
   const { lock } = beside(wren),
-    ship = () => shipMotionOf(db(), wren) as any,
+    ship = shipMotionOf(db(), wren) as any,
     order = operator((ctx) => {
       const pilot = ctx.db.character.id.find(me),
-        { dock } = lockAhead(ctx, pilot, ship(), mine());
+        { dock } = lockAhead(ctx, pilot, ship, mine());
       return { dock, orderedBy: me };
     }) as any;
   expect(lockOf(order)).toMatchObject({ stationId: mine() });
   expect(() =>
     operator((ctx) =>
-      lockAhead(ctx, ctx.db.character.id.find(them), ship(), mine()),
+      lockAhead(ctx, ctx.db.character.id.find(them), ship, mine()),
     ),
   ).toThrow(/belongs to Owner/);
   const door = lockOf(order)!.doorId;
@@ -261,13 +270,14 @@ it("brings a ship to a free lock by itself, and closes the collars there", () =>
     lockSteering(
       ctx,
       { ...order, dock: `own-station/${mine()}/${lock.id}/${door}` },
-      ship(),
+      ship,
       undefined as never,
       [],
     ),
   );
-  expect(link()).toMatchObject({ state: "docked", shipBId: wren });
-  operator((ctx) => ctx.db.shipDockingLink.id.delete(link().id));
+  const docked = link();
+  expect(docked).toMatchObject({ state: "docked", shipBId: wren });
+  operator((ctx) => ctx.db.shipDockingLink.id.delete(docked.id));
 }, 120_000);
 
 it("cannot be destroyed, but its guns and shields can", () => {
@@ -336,9 +346,7 @@ it("is sold with nobody in it, and what lay in it waits at the Freight exchange"
     run((ctx) =>
       worldModule.sellOwnStation(ctx, { operationId, expectedCredits }),
     );
-  const [box] = [
-    ...db().instanceInventoryBinding.by_instance.filter(mine()),
-  ].map(({ containerId }: any) => containerId as string);
+  const [box] = operator((ctx) => storagesOn(ctx, mine()).map(({ id }) => id));
   const put = (id: string, definitionId: string, quantity: number) =>
     operator((ctx) => {
       const [item] = [...ctx.db.inventoryItem.iter()];
@@ -378,7 +386,7 @@ it("is sold with nobody in it, and what lay in it waits at the Freight exchange"
   sell("sold", offer!.pays);
   sell("sold", offer!.pays);
   expect(credits() - before).toBeGreaterThanOrEqual(offer!.pays);
-  expect(mine()).toBeUndefined();
+  expect(own()).toBeUndefined();
   expect(db().ship.id.find(id)).toBeFalsy();
   expect(shipMotionOf(db(), id)).toBeFalsy();
   const waiting = new Map(

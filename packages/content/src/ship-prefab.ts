@@ -3580,7 +3580,11 @@ function checkShipPrefab(
   }
   const stats = prefabStats(doc, catalog);
   if (doc.station) {
-    if (doc.mounts.some((m) => catalog.get(m.component)?.category === "propulsion"))
+    if (
+      doc.mounts.some(
+        (m) => catalog.get(m.component)?.category === "propulsion",
+      )
+    )
       push("error", "station.engine", "A station has no engines", docRef);
   } else if (stats.thrustN <= 0)
     push(
