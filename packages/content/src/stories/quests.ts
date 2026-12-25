@@ -116,7 +116,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
   "ore-for-the-belts": {
     name: "Ten pieces of ore",
     about:
-      "Off until a ship can mine asteroids (#1184). Then take `off` away: nothing else changes.",
+      "Off until a field that ships can reach has veins of iron (#1180). Then take `off` away: nothing else changes.",
     off: true,
     summary:
       "The belts to the refinery run empty, and {person:keystone.cargo-loader} is the one who has to listen to it. Bring {item:iron-ore|ten pieces of iron ore}.",
