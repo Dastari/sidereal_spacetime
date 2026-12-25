@@ -44,6 +44,10 @@ export interface WayNode {
   at: StationPoint;
   /** Direction of a door opening, for a square approach to it. */
   axis?: "x" | "y";
+  /** An airlock stands inside one of the rooms: there one comes to this door of it first. */
+  lock?: { room: string; at: StationPoint };
+  /** Half the width of that airlock. */
+  halfM?: number;
   link?: { id: string; kind: StationLinkKind };
   /** A serving counter: the room behind it. People come as far as this for that room, and never walk
    * through. Not set where the counter is the only way in. */
@@ -78,6 +82,14 @@ export interface StationWays {
   reachable(room: string): boolean;
   /** Where a walk from here begins: in front of a counter, not in the room behind it. */
   start(from: WayPlace): WayPlace;
+}
+/** An airlock reaches into room b, as `compileStationWays` builds it. */
+function lockFront(door: StationPlan["doors"][number], room: StationRoom) {
+  if (door.kind !== "airlock" || !door.chamber) return undefined;
+  const i = door.axis === "x" ? 1 : 0,
+    at: StationPoint = [...door.at];
+  at[i] += (room.rect[i] >= door.at[i] ? 1 : -1) * door.chamber;
+  return { room: door.b, at };
 }
 /** A counter stands a little inside its room, so its customers do too. */
 const COUNTER_FRONT_M = 0.8;
@@ -154,6 +166,8 @@ export function stationWays(
         rooms: [door.a, door.b],
         at: door.at,
         axis: door.axis,
+        lock: lockFront(door, rooms.get(door.b)!),
+        halfM: door.width / 2,
         across: [],
       });
   for (const joint of plan.joints)
@@ -890,6 +904,8 @@ export interface StationGuideLeg {
   deck: number;
   room: string;
   points: StationPoint[];
+  /** Set when the way out of this room is an airlock that stands in it: its near door. */
+  lock?: StationPoint;
   /** Set when this leg ends at a stair or lift. */
   link?: { id: string; kind: StationLinkKind; toDeck: number };
 }
@@ -918,14 +934,27 @@ export function stationGuide(
         onward &&
         node.link &&
         node.across.some(({ node: id }) => id === onward.id);
+      const lock =
+        node.lock?.room === room && !insideLock(at, node)
+          ? node.lock.at
+          : undefined;
       legs.push({
         wing: node.wing,
         deck: node.deck,
         room,
-        points: roundCircles(
-          squareWay(at, node.at, axis, node.axis, ways.rooms.get(room)?.rect),
-          roundObstacles(ways.plan, room),
-        ),
+        points: lock
+          ? lockWay(at, lock, node.at)
+          : roundCircles(
+              squareWay(
+                at,
+                node.at,
+                axis,
+                node.axis,
+                ways.rooms.get(room)?.rect,
+              ),
+              roundObstacles(ways.plan, room),
+            ),
+        lock,
         link: jump ? { ...node.link!, toDeck: onward.deck } : undefined,
       });
     }
@@ -965,6 +994,31 @@ export function stationGuide(
 /** How far from a wall the way runs between two doors in it: clear of what stands along it. */
 const OFF_WALL_M = 2.5,
   NEAR_WALL_M = 1.5;
+/** So far in front of an airlock the way runs along it: what lies in a bay is close behind. */
+const LOCK_FRONT_M = 0.9;
+/** To the near door of an airlock that stands in the room and through it, never through its side. */
+function lockWay(
+  a: StationPoint,
+  lock: StationPoint,
+  door: StationPoint,
+): StationPoint[] {
+  const i = lock[0] === door[0] ? 1 : 0,
+    front = lock[i] + Math.sign(lock[i] - door[i]) * LOCK_FRONT_M,
+    row = (along: number): StationPoint =>
+      i ? [along, front] : [front, along];
+  return Math.abs(a[1 - i]! - lock[1 - i]!) < 0.3
+    ? [a, door]
+    : [a, row(a[1 - i]!), row(lock[1 - i]!), door];
+}
+/** Between the two doors of an airlock. */
+function insideLock(at: StationPoint, { lock, at: door, halfM = 0 }: WayNode) {
+  if (!lock) return false;
+  const i = lock.at[0] === door[0] ? 1 : 0;
+  return (
+    (at[i] - lock.at[i]) * (at[i] - door[i]) <= 0 &&
+    Math.abs(at[1 - i]! - door[1 - i]!) <= halfM
+  );
+}
 /** Leave and reach doors squarely, with one straight run between. */
 function squareWay(
   a: StationPoint,
