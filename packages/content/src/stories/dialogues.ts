@@ -387,7 +387,8 @@ function keeper(p: {
               { do: "remember", key },
               { do: "remember", key: "met" },
             ],
-            choices: [...goods, ...ask, bye("Good to know.")],
+            // The sign of a job hangs over them already: it is there to take.
+            choices: [...goods, ...wants, ...ask, bye("Good to know.")],
           },
         ]),
       ),

@@ -459,7 +459,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
     about:
       "The one source of the set of armour that this bar left behind. A box with five drinks for five regulars of a bar that has closed.",
     summary:
-      "An old bar on the wharf closed on a night when five people had ordered and nobody had poured. {person:keystone.zenith-bar} still has the list. Take the box, and bring all five their drink before the old sign goes out. What hangs under the sign is yours.",
+      "Five drinks for five regulars of a bar that closed before it poured. Bring all five before the old sign goes out. What hangs under the sign is yours.",
     giver: "keystone.zenith-bar",
     level: 8,
     when: { is: "quest", quest: "find-your-feet", state: "done" },

@@ -6,8 +6,8 @@ import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
 import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
-import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import {
   prefabOrigin,
@@ -266,6 +266,61 @@ export function createAbilityFx(
   };
 }
 
+/** A part of a ship in a frame with a faint filling, so that the part itself stays visible. */
+function framePart(
+  scene: Scene,
+  name: string,
+  [x, y, z]: readonly number[],
+  size: readonly number[],
+  fill: StandardMaterial,
+  edge: StandardMaterial,
+) {
+  const root = new TransformNode(name, scene),
+    box = CreateBox(
+      name,
+      { width: size[0], height: size[1], depth: size[2] },
+      scene,
+    ),
+    bars = [0, 1, 2].flatMap((axis) =>
+      [0, 1, 2, 3].map((n) => {
+        const [a, b] = [0, 1, 2].filter((i) => i !== axis) as [number, number],
+          s = [FRAME_M, FRAME_M, FRAME_M],
+          at = [0, 0, 0];
+        s[axis] = size[axis]! + FRAME_M;
+        at[a] = (n & 1 ? 0.5 : -0.5) * size[a]!;
+        at[b] = (n & 2 ? 0.5 : -0.5) * size[b]!;
+        const bar = CreateBox(
+          name,
+          { width: s[0], height: s[1], depth: s[2] },
+          scene,
+        );
+        bar.position.set(at[0]!, at[1]!, at[2]!);
+        return bar;
+      }),
+    ),
+    frame = Mesh.MergeMeshes(bars, true)!;
+  frame.name = name + "-frame";
+  root.position.set(x!, y!, z!);
+  box.material = fill;
+  frame.material = edge;
+  for (const mesh of [box, frame]) {
+    mesh.parent = root;
+    mesh.isPickable = false;
+    setMeshRole(mesh, "effect");
+  }
+  return root;
+}
+const FRAME_M = 0.08;
+/** Width of the ring round a marked part, as a share of its distance from the camera. */
+const RING_VIEW = 0.038;
+/** Drawn over the walls that stand in front of it. */
+function throughWalls(scene: Scene, name: string, color: string) {
+  const material = glowMaterial(scene, name, color);
+  material.disableDepthWrite = true;
+  material.depthFunction = Constants.ALWAYS;
+  return material;
+}
+
 /** A damaged part: its object id in the ship, and how well it still works, from 0 to 1. */
 export interface FaultState {
   id: string;
@@ -292,26 +347,32 @@ export function createFaultGlow(
     | undefined,
   reducedMotion: () => boolean,
 ) {
-  const live = new Map<string, { box: Mesh; look: FaultLook }>(),
-    materials = new Map<FaultLook, StandardMaterial>();
-  const materialOf = (look: FaultLook) => {
-    let material = materials.get(look);
-    if (!material) {
-      material = glowMaterial(scene, "fault-glow", FAULT_COLORS[look]);
-      material.alpha = 0.3;
-      material.disableDepthWrite = true;
-      // Drawn over the walls that stand in front of it.
-      material.depthFunction = Constants.ALWAYS;
-      materials.set(look, material);
+  const live = new Map<string, { box: TransformNode; look: FaultLook }>(),
+    materials = new Map<
+      FaultLook,
+      { fill: StandardMaterial; edge: StandardMaterial }
+    >();
+  const materialsOf = (look: FaultLook) => {
+    let pair = materials.get(look);
+    if (!pair) {
+      const color = FAULT_COLORS[look];
+      pair = {
+        fill: throughWalls(scene, "fault-glow", color),
+        edge: throughWalls(scene, "fault-glow-frame", color),
+      };
+      materials.set(look, pair);
     }
-    return material;
+    return pair;
   };
   const observer = scene.onBeforeRenderObservable.add(() => {
     if (!live.size) return;
-    const alpha = reducedMotion()
-      ? 0.3
-      : 0.27 + 0.11 * Math.sin((performance.now() / 600) * Math.PI);
-    for (const material of materials.values()) material.alpha = alpha;
+    const beat = reducedMotion()
+      ? 0.5
+      : 0.5 + 0.5 * Math.sin((performance.now() / 600) * Math.PI);
+    for (const { fill, edge } of materials.values()) {
+      fill.alpha = 0.06 + 0.1 * beat;
+      edge.alpha = 0.6 + 0.35 * beat;
+    }
   });
   return {
     sync(faults: readonly FaultState[]) {
@@ -333,15 +394,16 @@ export function createFaultGlow(
       for (const [id, look] of current) {
         const at = !live.has(id) && boundsOf(id);
         if (!at) continue;
-        const box = CreateBox("fault-glow", { size: 1 }, scene),
-          mid = (i: number) => (at.min[i]! + at.max[i]!) / 2,
-          size = (i: number) => Math.max(0.1, at.max[i]! - at.min[i]!);
-        box.position.set(mid(0), mid(1), mid(2));
-        box.scaling.set(size(0), size(1), size(2));
+        const { fill, edge } = materialsOf(look),
+          box = framePart(
+            scene,
+            "fault-glow",
+            [0, 1, 2].map((i) => (at.min[i]! + at.max[i]!) / 2),
+            [0, 1, 2].map((i) => Math.max(0.1, at.max[i]! - at.min[i]!)),
+            fill,
+            edge,
+          );
         box.parent = shipRoot;
-        box.material = materialOf(look);
-        box.isPickable = false;
-        setMeshRole(box, "effect");
         live.set(id, { box, look });
       }
     },
@@ -352,7 +414,10 @@ export function createFaultGlow(
       scene.onBeforeRenderObservable.remove(observer);
       for (const { box } of live.values()) box.dispose();
       live.clear();
-      for (const material of materials.values()) material.dispose();
+      for (const { fill, edge } of materials.values()) {
+        fill.dispose();
+        edge.dispose();
+      }
     },
   };
 }
@@ -369,12 +434,12 @@ export function createPartMark(
     | undefined,
   reducedMotion: () => boolean,
 ) {
-  let mark: { target: string; box: Mesh } | undefined,
+  let mark:
+      | { target: string; box: TransformNode; ring: Mesh; sizeM: number }
+      | undefined,
     wanted: string | undefined;
-  const material = glowMaterial(scene, "part-mark", "#ff5a36");
-  material.disableDepthWrite = true;
-  // Drawn over the hull in front of it.
-  material.depthFunction = Constants.ALWAYS;
+  const fill = throughWalls(scene, "part-mark", "#ff5a36"),
+    edge = throughWalls(scene, "part-mark-frame", "#ff5a36");
   const clear = () => {
     mark?.box.dispose();
     mark = undefined;
@@ -393,23 +458,42 @@ export function createPartMark(
       if (!part) return;
       const [ox, oy] = prefabOrigin(ship.doc),
         { min, max } = part,
-        box = CreateBox("part-mark", { size: 1 }, scene);
-      box.position.set(
-        oy - (min[1] + max[1]) / 2,
-        (min[2] + max[2]) / 2,
-        ox - (min[0] + max[0]) / 2,
+        box = framePart(
+          scene,
+          "part-mark",
+          [
+            oy - (min[1] + max[1]) / 2,
+            (min[2] + max[2]) / 2,
+            ox - (min[0] + max[0]) / 2,
+          ],
+          [max[1] - min[1], max[2] - min[2], max[0] - min[0]].map(
+            (m) => m * 1.05,
+          ),
+          fill,
+          edge,
+        );
+      const ring = CreateTorus(
+        "part-mark-ring",
+        { diameter: 1, thickness: 0.09, tessellation: 40 },
+        scene,
       );
-      box.scaling.set(max[1] - min[1], max[2] - min[2], max[0] - min[0]);
-      box.scaling.scaleInPlace(1.05);
-      box.material = material;
-      box.isPickable = false;
-      setMeshRole(box, "effect");
-      mark = { target: wanted, box };
+      ring.parent = box;
+      ring.material = edge;
+      ring.isPickable = false;
+      setMeshRole(ring, "effect");
+      const sizeM = 1.6 * Math.hypot(max[0] - min[0], max[1] - min[1]);
+      mark = { target: wanted, box, ring, sizeM };
     }
     mark.box.parent = ship.root;
-    material.alpha = reducedMotion()
+    // A part is a dot on the screen from fight distance: the ring never gets smaller than a finger.
+    const eye = scene.activeCamera?.globalPosition,
+      far = eye ? Vector3.Distance(eye, mark.box.getAbsolutePosition()) : 0;
+    mark.ring.scaling.setAll(Math.max(mark.sizeM, far * RING_VIEW));
+    const beat = reducedMotion()
       ? 0.5
-      : 0.45 + 0.3 * Math.sin((performance.now() / 250) * Math.PI);
+      : 0.5 + 0.5 * Math.sin((performance.now() / 250) * Math.PI);
+    fill.alpha = 0.12 + 0.2 * beat;
+    edge.alpha = 0.7 + 0.3 * beat;
   };
   const observer = scene.onBeforeRenderObservable.add(place);
   return {
@@ -422,7 +506,8 @@ export function createPartMark(
     dispose() {
       scene.onBeforeRenderObservable.remove(observer);
       clear();
-      material.dispose();
+      fill.dispose();
+      edge.dispose();
     },
   };
 }

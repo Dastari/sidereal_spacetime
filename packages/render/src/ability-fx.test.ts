@@ -115,7 +115,12 @@ test("Called Shot flashes on the marked part while that ship is drawn", () => {
   mark.sync(cue("prey|" + part.id));
   scene.render();
   expect(shown()).toHaveLength(1);
-  expect(shown()[0]!.parent).toBe(root);
+  expect(shown()[0]!.parent!.parent).toBe(root);
+  const ring = scene.getMeshByName("part-mark-ring")!,
+    near = ring.scaling.x;
+  scene.activeCamera!.position.y += 400;
+  scene.render();
+  expect(ring.scaling.x).toBeGreaterThan(near * 2);
   drawn = false;
   scene.render();
   expect(shown()).toHaveLength(0);
