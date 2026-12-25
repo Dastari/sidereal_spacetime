@@ -4225,10 +4225,7 @@ export interface PrefabStats {
   mountsByCategory: Record<string, number>;
   /** Roof mount tiles by kind and their own mass (included in componentMassKg). */
   mountTiles: { fixed: number; turret: number; massKg: number };
-  /** People to run it with; never less than one. */
   crew: number;
-  /** Places to sleep in. */
-  beds: number;
   cargoCells: number;
 }
 
@@ -4445,7 +4442,6 @@ export function prefabStats(
       interior.sockets.filter((s) => s.designId.endsWith("crew-bunk")).length,
     0,
   );
-  const beds = berths + bunks * 2;
   return {
     lengthM: x1 - x0,
     beamM: y1 - y0,
@@ -4467,8 +4463,7 @@ export function prefabStats(
     mountsBySize,
     mountsByCategory,
     mountTiles,
-    crew: Math.max(1, beds),
-    beds,
+    crew: Math.max(1, berths + bunks * 2),
     cargoCells: interiors.reduce(
       (sum, interior) =>
         sum +
