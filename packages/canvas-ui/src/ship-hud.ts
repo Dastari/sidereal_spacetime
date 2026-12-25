@@ -21,6 +21,7 @@ import {
 } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import {
+  alpha,
   drawSeparator,
   drawText,
   nameText,
@@ -291,6 +292,56 @@ export function drawHudStatus(ui: CanvasUI, r: Rect, state: HudStatus): Rect {
   return state.ship
     ? drawHelmStatus(ui, r, state, state.ship)
     : drawCrewStatus(ui, r, state);
+}
+
+/** The same readings in one row: on a touch screen the thumbs have the place
+ * where the plate stands. */
+export function drawTouchStatus(ui: CanvasUI, r: Rect, state: HudStatus): Rect {
+  const readings: {
+    icon: StatusMeter["icon"];
+    color: string;
+    fraction?: number;
+  }[] = state.ship
+    ? shipMeters(state.ship, state.mass).filter((row) => "fraction" in row)
+    : evaMeters(state.eva?.reserves, state.health)
+        .slice(0, state.eva ? 4 : 1)
+        .map(({ icon, color, current, max }) => ({
+          ...{ icon, color },
+          fraction: ratio(current, max) ?? NaN,
+        }));
+  drawPlate(ui, r, { passive: true });
+  const size = 15,
+    y = r.y + (r.h - size) / 2;
+  let x = r.x + 10;
+  if (state.ship || state.eva) {
+    const speed =
+      state.ship?.transitSpeed !== undefined
+        ? transitReading(state.ship.transitSpeed)
+        : velocity(state.speed);
+    x +=
+      drawText(ui, `${speed}  ${facing(state.heading)}`, x, y, { size }) + 12;
+  }
+  const each = (r.x + r.w - 8 - x) / Math.max(1, readings.length);
+  readings.forEach(({ icon, color, fraction = NaN }, i) => {
+    const at = x + i * each,
+      known = Number.isFinite(fraction);
+    drawIcon(ui, { x: at, y: y - 1, w: size + 1, h: size + 1 }, icon, {
+      color,
+    });
+    const from = at + size + 5,
+      label = known ? `${Math.round(fraction * 100)}` : "—",
+      bar = each - size - 13 - 26;
+    // Numbers alone where a bar would be too short to read.
+    if (bar > 24) {
+      const { ctx } = ui;
+      ctx.fillStyle = alpha(color, 0.2);
+      ctx.fillRect(from, y + 5, bar, 5);
+      ctx.fillStyle = color;
+      ctx.fillRect(from, y + 5, bar * (known ? fraction : 0), 5);
+    }
+    drawText(ui, label, bar > 24 ? from + bar + 5 : from, y, { size: 14 });
+  });
+  return r;
 }
 
 function drawTitle(

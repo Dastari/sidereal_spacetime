@@ -271,6 +271,7 @@ export const PLAYER_ACTIONS = {
     keys: ["KeyB"],
     pad: "Pad13",
     hint: "B",
+    touch: { icon: "siren", order: 5 },
   },
 
   look: {
