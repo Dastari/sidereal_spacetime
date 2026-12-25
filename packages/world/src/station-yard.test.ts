@@ -81,7 +81,7 @@ beforeAll(() => {
 it("sells the ship that is ready once, moored at a berth, and builds the next from the shelves", () => {
   // The page is there at once, before the yard has worked for an hour.
   expect(run(visibleYardShips).map(({ stock }) => stock)).toEqual([
-    ...[1, 0, 0, 0, 0, 0],
+    ...YARD_SHIPS.map((_, i) => (i ? 0 : 1)),
   ]);
   expect(() => buy("poor")).toThrow(/credits/);
   expect(myShips()).toHaveLength(1);
