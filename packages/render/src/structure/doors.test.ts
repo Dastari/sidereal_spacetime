@@ -47,7 +47,7 @@ it("has a leaf for every door of every ship", () => {
         doors
           .meshes()
           .flatMap((mesh) => doorInstancePoses(mesh, spec.id) ?? [])
-          .some((pose) => pose.determinant() > 0),
+          .some(({ instance }) => instance.determinant() > 0),
         `${doc.id} ${spec.id}`,
       ).toBe(true);
     doors.dispose();
@@ -76,7 +76,7 @@ it("keeps the leaves of a half open door inside its frame", () => {
     logic: new Map([[spec.id, true]]),
     dt: DOOR_TRAVEL_S / 2,
   });
-  for (const pose of doors
+  for (const { instance: pose } of doors
     .meshes()
     .flatMap((mesh) => doorInstancePoses(mesh, spec.id) ?? [])) {
     if (!pose.determinant()) continue;

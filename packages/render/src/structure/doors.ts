@@ -182,6 +182,7 @@ export function createStructureDoors(
             slot
           ],
           glass = layer.slot === "glass",
+          colour: [number, number, number] = [r * shade, g * shade, b * shade],
           pose = Matrix.Zero();
         const as = glass
           ? "pane"
@@ -190,7 +191,7 @@ export function createStructureDoors(
             : u1 - u0 > 1.1
               ? "gate"
               : "hatch";
-        rememberDoorPose(meshes[as], door.spec.id, pose);
+        rememberDoorPose(meshes[as], door.spec.id, pose, colour);
         return {
           frame,
           middle,
@@ -202,7 +203,7 @@ export function createStructureDoors(
           side: (u0 + u1) / 2 < middle ? -1 : 1,
           as,
           pose,
-          colour: [r * shade, g * shade, b * shade],
+          colour,
         };
       });
       door.boards[view] = {
