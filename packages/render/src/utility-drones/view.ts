@@ -3,7 +3,8 @@
  * build are drawn once for all drones that wear the same colours, so eight drones cost no more draw
  * calls than one. Models: scripts/art_library/station_drones/utility.py.
  *
- * The light of the weld itself is not made here: `seams()` names every torch that burns.
+ * The light of the weld itself is not made here: `seams()` names every torch that burns and
+ * repair-drone-view.ts lights it.
  */
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import { Material } from "@babylonjs/core/Materials/material";

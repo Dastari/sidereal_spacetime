@@ -6,6 +6,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
+import { createWeldLight } from "../../packages/render/src/repair-drone-view";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTexture";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
@@ -95,7 +96,7 @@ const guards = createStationDrones(scene, root, {
 });
 let seconds = 0;
 let arena: Parameters<typeof guards.update>[0] = [];
-const flames: ReturnType<typeof CreateBox>[] = [];
+const welds = createWeldLight(scene, root, drones.seams);
 const wait = () => new Promise(requestAnimationFrame);
 
 const review = {
@@ -122,22 +123,9 @@ const review = {
       drones.update(rows, seconds, dt, { far });
       guards.update(arena, seconds * 1000, dt, { floorM: 0 });
     }
-    // A plain mark where a torch burns: the light itself is another piece of work.
-    const seams = drones.seams();
-    seams.forEach((s, i) => {
-      flames[i] ??= CreateBox("flame", { size: 0.035 }, scene);
-      flames[i]!.parent = root;
-      const m = (flames[i]!.material ??= new StandardMaterial(
-        "flame",
-        scene,
-      )) as StandardMaterial;
-      m.emissiveColor = new Color3(0.8, 1, 1);
-      m.disableLighting = true;
-      flames[i]!.position.copyFrom(s.at).addInPlace(s.along.scale(0.02));
-    });
-    flames.forEach((f, i) => f.setEnabled(i < seams.length));
+    welds.update(seconds * 1000);
     scene.render();
-    return seams.length;
+    return drones.seams().length;
   },
   async load(rows: readonly UtilityDrone[]) {
     for (let i = 0; i < 40; i++) {
