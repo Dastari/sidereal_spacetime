@@ -17,6 +17,7 @@ import {
   brotliDecompressSync,
   gunzipSync,
   gzipSync,
+  zstdDecompressSync,
 } from "node:zlib";
 import { createHash } from "node:crypto";
 import {
@@ -586,39 +587,94 @@ test("managed preview configuration serves assets, SPA and restricted game gatew
   }
 });
 
-test("a program file may serve as the base of the next one, and is still sent whole", async () => {
-  const folder = await mkdtemp(join(tmpdir(), "base-"));
-  const program = "export const ship = 1;\n".repeat(200);
-  await mkdir(join(folder, "assets"));
-  for (const name of ["ship-view-Ab_d-234.js", "ship.json"])
-    await writeFile(join(folder, "assets", name), program);
-  const deliver = assetDelivery(folder);
+test("a browser that holds a part of an earlier release gets the difference, all others the whole", async () => {
+  const home = await mkdtemp(join(tmpdir(), "differences-"));
+  const program = (n) =>
+    Array.from({ length: 900 }, (_, i) => `export const v${i}=${i * n};`).join(
+      "\n",
+    ) + "\n// the same end ".repeat(200);
+  const before = program(1),
+    now = before.replace("v5=5", "v5=6");
+  const names = [
+    "20261225-100000-aaaaaaaaaaaa",
+    "20261226-100000-bbbbbbbbbbbb",
+  ];
+  for (const [i, files] of [
+    { "ship-view-Ab_d-234.js": before },
+    { "ship-view-Zz_d-999.js": now, "crew-Zz_d-999.js": now, "a.json": now },
+  ].entries())
+    for (const [name, text] of Object.entries(files)) {
+      const file = join(home, names[i], "assets", name);
+      await mkdir(dirname(file), { recursive: true });
+      // As published: the packed file alone.
+      await writeFile(file + ".br", brotliCompressSync(text));
+    }
+  const deliver = assetDelivery(join(home, names[1]));
+  await deliver.ready;
   const server = createServer((req, res) => deliver(req, res, () => res.end()));
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
-  const get = (name, headers) =>
-    fetch(`http://127.0.0.1:${server.address().port}/assets/${name}`, {
-      headers,
-    });
-  const base = (answer) => answer.headers.get("use-as-dictionary");
+  const get = (name, headers = {}) =>
+    new Promise((done, fail) =>
+      request(
+        {
+          port: server.address().port,
+          host: "127.0.0.1",
+          path: "/assets/" + name,
+          headers: {
+            "accept-encoding": "gzip, deflate, br, zstd, dcb, dcz",
+            ...headers,
+          },
+        },
+        async (res) => {
+          const parts = [];
+          for await (const part of res) parts.push(part);
+          done({ headers: res.headers, bytes: Buffer.concat(parts) });
+        },
+      )
+        .on("error", fail)
+        .end(),
+    );
+  const hash = createHash("sha256").update(before).digest(),
+    held = { "available-dictionary": `:${hash.toString("base64")}:` },
+    part = "ship-view-Zz_d-999.js";
   try {
-    // What Chrome sends once it holds a base; this delivery knows no differences.
-    const whole = await get("ship-view-Ab_d-234.js", {
-      "accept-encoding": "gzip, br, zstd, dcb, dcz",
-      "available-dictionary": `:${"A".repeat(43)}=:`,
-    });
-    assert.equal(base(whole), 'match="/assets/ship-view-*.js"');
-    assert.equal(whole.headers.get("content-encoding"), "gzip");
-    assert.equal(await whole.text(), program);
-    const piece = await get("ship-view-Ab_d-234.js", {
-      range: "bytes=0-9",
-      "accept-encoding": "identity",
-    });
-    assert.equal(piece.status, 206);
-    assert.equal(base(piece), null);
-    assert.equal(base(await get("ship.json")), null);
+    const { headers, bytes } = await get(part, held);
+    assert.equal(headers["content-encoding"], "dcz");
+    assert.equal(headers.vary, "Accept-Encoding, Available-Dictionary");
+    // It is the base of the next one itself.
+    assert.equal(
+      headers["use-as-dictionary"],
+      'match="/assets/ship-view-*.js"',
+    );
+    assert.deepEqual(bytes.subarray(8, 40), hash);
+    assert.equal(
+      zstdDecompressSync(bytes.subarray(40), {
+        dictionary: Buffer.from(before),
+      }).toString(),
+      now,
+    );
+    for (const [name, asked] of [
+      [part, {}],
+      [part, { "available-dictionary": `:${"A".repeat(43)}=:` }],
+      [part, { "available-dictionary": "nonsense" }],
+      [part, { ...held, cookie: "a=b; whole=1" }],
+      [part, { ...held, "accept-encoding": "br, zstd" }],
+      ["crew-Zz_d-999.js", held],
+    ]) {
+      const whole = await get(name, asked);
+      assert.equal(whole.headers["content-encoding"], "br");
+      assert.equal(brotliDecompressSync(whole.bytes).toString(), now);
+    }
+    const piece = await get(part, { ...held, range: "bytes=0-9" });
+    assert.equal(piece.bytes.toString(), now.slice(0, 10));
+    assert.equal(piece.headers["use-as-dictionary"], undefined);
+    assert.equal(
+      (await get("a.json", held)).headers["use-as-dictionary"],
+      undefined,
+    );
   } finally {
     server.close();
-    await rm(folder, { recursive: true });
+    await rm(home, { recursive: true });
   }
 });
 
