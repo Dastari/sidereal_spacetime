@@ -125,6 +125,7 @@ import {
   createKeyHandover,
   retainsHeldInput,
   createAfterburnerControl,
+  DIRECTIONS,
 } from "./flight-controls";
 import { shipComponentIntegrity } from "./ship-hud";
 import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
@@ -372,6 +373,7 @@ import {
   createGameUI,
   carriedRefills,
   isEditableTarget,
+  type ActionPress,
   type ObjectDetailsState,
   type GameUIState,
   type MenuService,
