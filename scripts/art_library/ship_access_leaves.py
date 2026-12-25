@@ -162,7 +162,8 @@ def lighter(path, output):
     for t, (a, b, c) in zip(data.loop_triangles, triangles):
         size = max((b - a).length, (c - b).length, (a - c).length)
         unseen.DIRECTIONS, unseen.SPACING = (few, 0.05) if size < 0.12 else (many, max(0.05, size / 12))
-        if not unseen.seen((a, b, c), around):
+        # Both sides: the materials show them, and mirrored parts have their front inside.
+        if not unseen.seen((a, b, c), around) and not unseen.seen((a, c, b), around):
             hidden.add(t.polygon_index)
     import bmesh
 

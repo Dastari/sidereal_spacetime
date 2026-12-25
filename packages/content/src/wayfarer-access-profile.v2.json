@@ -1263,22 +1263,22 @@
     {
       "boundsMax": [4.503999710083008, 7.375, 2.4375],
       "boundsMin": [-11.550000190734863, -6.5, -2.569999933242798],
-      "bytes": 3713036,
+      "bytes": 3714468,
       "file": "native.deck.glb",
       "frame": "piece-local",
       "id": "native.deck",
-      "sha256": "ca534ff075a8791776db5cc00b194f7dd171510c41de7a7592462b13abf7f522",
-      "triangles": 81086
+      "sha256": "5d2797093784506917a917fd141a05d2610426462e27ff60659fe84e8db42d34",
+      "triangles": 81154
     },
     {
       "boundsMax": [4.284999847412109, 7.375, 3.117164134979248],
       "boundsMin": [-11.550000190734863, -6.5, -2.569999933242798],
-      "bytes": 2367348,
+      "bytes": 2972344,
       "file": "native.flight.glb",
       "frame": "piece-local",
       "id": "native.flight",
-      "sha256": "4fc1a05166c6917ca59b208de162e5ca10ea11839800f3a5eed5bceae9716e05",
-      "triangles": 50014
+      "sha256": "026cea990d055249d96e1ef1415ced4dbfddc3fd20b16db621da3d5061691c03",
+      "triangles": 61955
     }
   ],
   "revision": "wayfarer-access-r003",

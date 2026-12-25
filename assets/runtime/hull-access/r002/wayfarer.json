@@ -2206,12 +2206,12 @@
         -6.5,
         -2.569999933242798
       ],
-      "bytes": 4355076,
+      "bytes": 4357392,
       "file": "native.deck.glb",
       "frame": "piece-local",
       "id": "native.deck",
-      "sha256": "a4a96079230ff90c0eac1665c203d86f098156faea82801b19938f8f0d9b93ee",
-      "triangles": 99074
+      "sha256": "dca22949823a15a63ddb95820ac4e291d3e4ca59537a38c6ac66c6aa881dbb6f",
+      "triangles": 99165
     },
     {
       "boundsMax": [
@@ -2224,12 +2224,12 @@
         -6.5,
         -2.569999933242798
       ],
-      "bytes": 1989932,
+      "bytes": 2284424,
       "file": "native.flight.glb",
       "frame": "piece-local",
       "id": "native.flight",
-      "sha256": "227117c9adc8ebdc2fbaefc6737e2d8b2cbd9d54ea9fab42376d852eec19216d",
-      "triangles": 43331
+      "sha256": "ba4ddc9f2cf58a88798fb676b107e71a00050445050539627ff5c684865bd971",
+      "triangles": 49490
     },
     {
       "boundsMax": [

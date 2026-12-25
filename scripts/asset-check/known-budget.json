@@ -335,9 +335,6 @@
   "prop.cabin.tree": {
     "triangles": 4184
   },
-  "prop.props_bridge.command_station": {
-    "triangles": 12478
-  },
   "prop.props_lounge.crew_chibi": {
     "triangles": 6796
   },
@@ -620,7 +617,7 @@
     "triangles": 6184
   },
   "wayfarer-access:native.deck": {
-    "triangles": 81086
+    "triangles": 81154
   },
   "wayfarer-access:personnel.frame": {
     "triangles": 5614
