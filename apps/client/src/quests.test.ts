@@ -366,6 +366,22 @@ it("points from every place to where the followed quest goes on", () => {
     y: 0,
     lines: ["Near"],
   });
+  // To a station that is not in this system: through its only gate. From the deck of another: to the
+  // own ship.
+  const beyond = targetOf("person:tumbe.freight"),
+    gate = { name: "Wild Gate", x: 7, y: 8 };
+  expect(questLead({ target: beyond, stations, gates: [gate] }).space).toEqual({
+    ...{ x: 7, y: 8, lines: ["Wild Gate"] },
+  });
+  expect(
+    questLead({ target: beyond, stations, gates: [gate, { ...gate, x: 9 }] }),
+  ).toEqual({});
+  expect(
+    questLead({
+      ...{ target: beyond, stations, spot: here },
+      ownShip: { deck: 2, x: at.x + 1, y: at.y },
+    }).deck,
+  ).toMatchObject({ label: "Your ship" });
   // On the station: to the person, and to a room only from outside of it.
   expect(questLead({ target, stations, spot: here }).deck).toMatchObject({
     x: at.x,
