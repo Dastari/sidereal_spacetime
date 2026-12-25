@@ -18,7 +18,7 @@ const fresh: ProgressState = {
   dayBonusLeft: 1000,
 };
 let kit: ReturnType<typeof kitFixture>;
-const mount = (state: ProgressState, width = 960, height = 2400) => {
+const mount = (state: ProgressState, width = 960, height = 3200) => {
   kit = kitFixture(width, height);
   const actions = { learnTalent: vi.fn(), resetTalents: vi.fn() };
   const view = { state, pending: false, error: "" };
