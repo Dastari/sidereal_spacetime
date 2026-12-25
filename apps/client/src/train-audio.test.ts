@@ -6,6 +6,7 @@ function rows(change: Record<string, unknown> = {}): Work {
   return {
     shipId: "a",
     quests: [],
+    pirates: [],
     items: [],
     pressure: [],
     holes: 0,
@@ -247,4 +248,89 @@ it("calls only the same station visitor changing from docked to release", () => 
   read("releasing");
   read("releasing");
   expect(play.mock.calls).toEqual([["departure", 0.44]]);
+});
+
+it("acknowledges a new earned level, never a first reading or an ordinary gain", () => {
+  const play = vi.fn(),
+    work = createWorkSounds(play);
+  const progress = (level: number, sequence: bigint, characterId = "me") =>
+    work(
+      s,
+      rows({ progress: { level, sequence, characterId, step: 100, into: 92 } }),
+    );
+  expect(progress(4, 3n).soon).toContain("builder-finished");
+  progress(4, 4n);
+  progress(5, 5n);
+  progress(5, 5n);
+  work(s, rows());
+  progress(7, 8n);
+  progress(8, 9n, "other");
+  expect(play.mock.calls).toEqual([["builder-finished", 0.57]]);
+});
+it("calls once at the desk deadline for the same witnessed study, independently of collection", () => {
+  const play = vi.fn(),
+    work = createWorkSounds(play);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(5000);
+  const job = (startedMicros: bigint, readyMicros: bigint) =>
+    rows({
+      research: {
+        startedMicros,
+        readyMicros,
+        characterId: "me",
+        targetId: "set",
+      },
+    });
+  try {
+    const study = job(1n, 6000000n);
+    expect(work(s, study).soon).toContain("console");
+    clock.mockReturnValue(6100);
+    work(s, study);
+    work(s, study);
+    clock.mockReturnValue(5500);
+    work(s, study);
+    clock.mockReturnValue(6100);
+    work(s, study);
+    work(s, rows());
+    work(s, study);
+    work(s, job(2n, 7000000n));
+    work(s, job(3n, 5800000n));
+    expect(play.mock.calls).toEqual([["console", 0.59]]);
+  } finally {
+    clock.mockRestore();
+  }
+});
+it("confirms only a known opponent giving up on the same ship", () => {
+  const play = vi.fn(),
+    work = createWorkSounds(play);
+  const at = (stage: string, stageMicros: bigint, shipId = "a", id = "p") =>
+    work(
+      { ...s, mountShipId: shipId },
+      rows({ shipId, pirates: [{ shipId: id, stage, stageMicros }] }),
+    );
+  at("beaten", 1n);
+  at("attack", 2n);
+  at("beaten", 3n, "a", "other");
+  at("attack", 4n);
+  at("beaten", 5n, "b");
+  at("attack", 6n);
+  at("leaving", 7n);
+  at("beaten", 8n);
+  at("beaten", 8n);
+  expect(play.mock.calls).toEqual([["confirm", 0.68]]);
+});
+it("distinguishes a failed quest from taking it again", () => {
+  const play = vi.fn(),
+    work = createWorkSounds(play);
+  const quest = (state: string) =>
+    rows({ quests: [{ questId: "again", steps: [], state }] });
+  work(s, rows());
+  work(s, quest("failed"));
+  expect(play).not.toHaveBeenCalled();
+  work(s, quest("active"));
+  work(s, quest("ready"));
+  work(s, quest("done"));
+  expect(play.mock.calls.map(([k]) => k)).toEqual([
+    "quest-accept",
+    "quest-done",
+  ]);
 });
