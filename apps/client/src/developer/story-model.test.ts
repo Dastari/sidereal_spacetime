@@ -262,6 +262,21 @@ describe("live diff and try-out", () => {
   });
 });
 
+test("a new opening is one change, not one for each opening below it", () => {
+  const before = DIALOGUES["general-keystone"]!,
+    entries = [
+      ...before.entries.slice(0, 2),
+      { when: { is: "tester" as const }, go: "hello" },
+      ...before.entries.slice(2),
+    ];
+  const added = storyDifferences("dialogue", before, { ...before, entries });
+  expect(added.map((c) => [c.id, c.before])).toEqual([
+    ["entries.2", undefined],
+  ]);
+  const gone = storyDifferences("dialogue", { ...before, entries }, before);
+  expect(gone.map((c) => [c.id, c.after])).toEqual([["entries.2", undefined]]);
+});
+
 describe("quest board and audit helpers", () => {
   test("lays out all shipped stories with offer/finish and talk-step edges and clean checks", () => {
     const stories = {

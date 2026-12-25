@@ -148,9 +148,12 @@ export interface StoryCatalogues {
 
 let cachedCatalogues: StoryCatalogues | undefined;
 let questOptions: readonly Option[] = [];
+let questNames: ReadonlyMap<string, Quest> = new Map();
+const questName = (id: string) => `“${questNames.get(id)?.name ?? id}”`;
 let sceneOptions: readonly Option[] = [];
 /** The quests that the server gave the editor. The stories never go into the browser's own code. */
 export function setQuestOptions(quests: ReadonlyMap<string, Quest>) {
+  questNames = quests;
   questOptions = [...quests].map(([value, { name }]) => ({
     value,
     label: `${name} (${value})`,
@@ -314,7 +317,7 @@ export function conditionSummary(c: Condition | undefined): string {
     case "berth":
       return `Berth ${c.state} at ${c.station}`;
     case "has-item":
-      return `Carries ${c.count ?? 1}× ${c.item}`;
+      return `Carries ${c.count ?? 1}× ${itemLabel(c.item)}`;
     case "has-money":
       return `${c.atLeast} ${c.currency}`;
     case "level":
@@ -326,7 +329,7 @@ export function conditionSummary(c: Condition | undefined): string {
     case "remembers":
       return `Remembers ${c.key}${c.withinMinutes ? ` (${c.withinMinutes}m)` : ""}`;
     case "quest":
-      return `Quest ${c.quest}: ${c.state}`;
+      return `Quest ${questName(c.quest)}: ${c.state}`;
   }
 }
 
@@ -345,13 +348,13 @@ export function actionSummary(a: Action): string {
     case "open-shop":
       return "Open the shop";
     case "start-quest":
-      return `Start quest ${a.quest}`;
+      return `Start quest ${questName(a.quest)}`;
     case "finish-quest":
-      return `Finish quest ${a.quest}`;
+      return `Finish quest ${questName(a.quest)}`;
     case "take-money":
       return `Take ${a.amount} ${a.currency}`;
     case "take-item":
-      return `Take ${a.count ?? 1}× ${a.item}`;
+      return `Take ${a.count ?? 1}× ${itemLabel(a.item)}`;
     case "give-money":
       return `Give ${a.amount} ${a.currency} (${a.once})`;
     case "give-item":
@@ -1628,33 +1631,38 @@ export function storyDifferences(
     push("music", "Music", b.music ?? "None", a.music ?? "None");
     if (JSON.stringify(b.people) !== JSON.stringify(a.people))
       push("people", "Who talks", b.people.join(", "), a.people.join(", "));
-    const maxE = Math.max(b.entries.length, a.entries.length);
-    for (let i = 0; i < maxE; i++) {
-      const be = b.entries[i],
-        ae = a.entries[i];
-      if (JSON.stringify(be) !== JSON.stringify(ae))
-        push(
-          `entries.${i}`,
-          `Opening ${i + 1}`,
-          be ? `${conditionSummary(be.when)} → ${be.go}` : "None",
-          ae ? `${conditionSummary(ae.when)} → ${ae.go}` : "Removed",
-        );
-    }
+    // A new opening moves the ones below it. Only what differs in the middle is a change.
+    const same = (x?: DialogueEntry, y?: DialogueEntry) =>
+        !!x && JSON.stringify(x) === JSON.stringify(y),
+      opening = (e?: DialogueEntry) =>
+        e && `${conditionSummary(e.when)} → ${e.go}`;
+    let top = 0,
+      below = 0;
+    while (same(b.entries[top], a.entries[top])) top++;
+    const most = Math.max(b.entries.length, a.entries.length) - top,
+      least = Math.min(b.entries.length, a.entries.length) - top;
+    while (
+      below < least &&
+      same(b.entries.at(-1 - below), a.entries.at(-1 - below))
+    )
+      below++;
+    for (let i = top; i < top + most - below; i++)
+      push(
+        `entries.${i}`,
+        `Opening ${i + 1}`,
+        i < b.entries.length - below ? opening(b.entries[i]) : undefined,
+        i < a.entries.length - below ? opening(a.entries[i]) : undefined,
+      );
     const keys = new Set([...Object.keys(b.nodes), ...Object.keys(a.nodes)]);
     for (const k of keys) {
       const bn = b.nodes[k],
         an = a.nodes[k];
       if (!bn && an) {
-        push(
-          `nodes.${k}`,
-          `Line ${k}`,
-          undefined,
-          `Added (“${an.text.slice(0, 32)}”)`,
-        );
+        push(`nodes.${k}`, `Line ${k}`, undefined, `“${an.text.slice(0, 32)}”`);
         continue;
       }
       if (bn && !an) {
-        push(`nodes.${k}`, `Line ${k}`, `“${bn.text.slice(0, 32)}”`, "Removed");
+        push(`nodes.${k}`, `Line ${k}`, `“${bn.text.slice(0, 32)}”`);
         continue;
       }
       if (!bn || !an) continue;
@@ -1691,8 +1699,8 @@ export function storyDifferences(
             push(
               `nodes.${k}.choices.${cid}`,
               `Line ${k} · Choice ${cid}`,
-              bc ? `${bc.text} → ${bc.go}` : "None",
-              ac ? `${ac.text} → ${ac.go}` : "Removed",
+              bc && `${bc.text} → ${bc.go}`,
+              ac && `${ac.text} → ${ac.go}`,
             );
         }
       }

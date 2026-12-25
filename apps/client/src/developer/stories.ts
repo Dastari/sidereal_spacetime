@@ -755,9 +755,12 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     agree({
       title: `Publish ${w.value.name}, revision ${row.latest + 1}?`,
       lines: [
-        ...diff.map(
-          (d) =>
-            `${d.label}: ${d.before ?? "nothing"} → ${d.after ?? "nothing"}`,
+        ...diff.map((d) =>
+          d.before === undefined
+            ? `${d.label} is new: ${d.after}`
+            : d.after === undefined
+              ? `${d.label} goes away: ${d.before}`
+              : `${d.label}: ${d.before} → ${d.after}`,
         ),
         w.kind === "dialogue"
           ? "New talks follow this revision; active talks finish cleanly on the revision they started with."
