@@ -137,16 +137,16 @@
       "model": "9b4767dcea02ce0ff1e6f31e03d697d056d807ca85f614a9616af263deab647a"
     },
     "magazine.ballistic.md": {
-      "sha256": "9e75c102985813fdb71ec19cd5f803140750d0aa40961819a22443d6550a7604",
-      "model": "c1229a7ff99bfbbbe70a773291eab4cdfb1d40357c72599a2a5f4673cc54cc40"
+      "sha256": "09a507c133cf5e0c5ce4b322a56e6ecad7752f792fdf2044b32d61a3a84bbbbc",
+      "model": "0ac2e8b55e95d95250f79ea14194d66763da75c743671526163f44bc98141fd5"
     },
     "magazine.ballistic.sm": {
-      "sha256": "00b196d1814230a33482e333388c63b95d78a3dbf8af8d5678f6fb82e5940025",
-      "model": "45932a4e1ed2c0f2e121b3a3cfde99b2fdeff3394c651cd4f17a268a49c15be1"
+      "sha256": "187b8e5c4c988ba8f5012e7843756ebe9ddd9802a56685157ef7d2da507d8748",
+      "model": "ce3b86221acece5f36802d5e9394b4e0fe829e9d2250d35e0d6d5a21fe99af92"
     },
     "magazine.missile.md": {
-      "sha256": "87aeb20133ea6b1ed4de7c65bca8546b97e65b8ffcaed7b66cca45d26b1df962",
-      "model": "d274e3f64bfb08baedba7b097721cac995206e8ad438b72a156056bf46387981"
+      "sha256": "9f64c398659795c39e6a0586dca9594a25f5e507735d5f34aa826e7c18208cc5",
+      "model": "387caf849e49110e0620a0b88906aa762c1a67941be40b662c5acf5b1326ebeb"
     },
     "missile-pod.md": {
       "sha256": "559898a34a715be0b8599046c07cd63450dcf7286cfc2d58ddd78806a0a30330",

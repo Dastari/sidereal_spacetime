@@ -1,156 +1,168 @@
 {
   "parts": {
     "cabin.basin": {
-      "sha256": "7dc42d19cde1e94d6288093f8457092eb4398e9338e57b8a7c22e5ab217aafa7",
-      "model": "2457613cc366d3ad9dc20cd091dda5b0d41841fcbf9ebc2f0f0ae67a3d63c42e"
+      "sha256": "71846154f63f3edf1bc8ad384638dfff14e4ad2b9cfa0d6cc7c62af7dcfca015",
+      "model": "18a72181ea11b1e3b07f5bdd2652686d85b9d110821db0d6883b1542c6853382"
     },
     "cabin.bed": {
-      "sha256": "9fa6c32b4ece9c449c08f9856540151f442e174361ecfabbc8885862603cb32d",
-      "model": "321bea9d7780d20deb0f3155f50412c9723f751546be9ec10bd09f218cf925d9"
+      "sha256": "10e80455cf27ccbbb5eec39ea4a5d38e2cb0ba7d0b38e486398dc4f7cf3435dc",
+      "model": "b9d244f27bd2bba340b6afd20519e2a48300e7e47d08e8b87df8fa04ae0bf964"
     },
     "cabin.bench.1": {
-      "sha256": "a6fe9ca1d50ccf24f45e52be12c78f404abc7e5525f038002e3c10a9fa2f6d05",
-      "model": "38e9765ba7047dd022e2eb06fbaf06a6b849697851e0b39a5ae742ac24dd6f30"
+      "sha256": "d0706995666964ab61fb789f6e0d12dcf7ff5329320b8fede8bb7d6c1a6610c9",
+      "model": "beb8304ff32184c74b3bfb5de8672aa39ac7ab9480b371c352259df97c450e4f"
     },
     "cabin.bench.2": {
-      "sha256": "274f88b1f56e0d08104f48b2e044f885ba69036b48cd0cd8bfdc3d43e1c5741e",
-      "model": "77c0493154cea6b789938aae570eb6202b493cd8708af803c0d7d6989349d34b"
+      "sha256": "f432172af678176d33296d7b7b731f2643b0c36fd1c1569076f6fe132c3fdee1",
+      "model": "d0085d7701e91772cb83ee74ce20c7733f05f9cc3bda7eec35aa609ab844a8d4"
     },
     "cabin.cell.bed": {
-      "sha256": "b71b135d2193fd62e05b530b230f1b09151dd76ccc65e459c650c8c1b4322dd5",
-      "model": "dce8eaf1b1bcb246e5c75f400c26782fb2f960644c5c0f899854e5802867f619"
+      "sha256": "cc5fc19c169252ce41ec97f2e806b6cfb46d1bbd62ef444ec1e0ef2c50a83e82",
+      "model": "8065ef4d7a64cce5cab7f7992796c423ff7c8c70dc680338d34c27386dbba3ae"
     },
     "cabin.cell.toilet": {
-      "sha256": "493376a282ef36c25196765da22eb2ddba66d7890b9c1af940db0891232cf163",
-      "model": "83eb6815b1992b7c2e0991bfa4675d8e5e7299ace8f3075cd552718e2a7e0d25"
+      "sha256": "7d3cd89b9e18b40f6c8223f0281d2d433c3ac02b3b122a88a8357ad0a6765f4b",
+      "model": "f1469aa95c1d5211769d9316b8ac01d883b0cebf2b537915882a95b0b358bfec"
     },
     "cabin.chair": {
-      "sha256": "42d4e2200a63680c25fe1712213dd38c4079f4c34c8ec851c63a72e6895d4a0f",
-      "model": "1a76b3afc11e9019d4a544b5a02d4e8bcbf3ab63f80058e7facedf6ef9f7681f"
+      "sha256": "a59f733be716564d05b2fc584842198d9b356dcdbe31da67057bd6429130bb2f",
+      "model": "d75338da95888296bde1edc4c65f84b0784fd6f9428f6e76aff8b2ebe25d27ec"
     },
     "cabin.chair.desk": {
-      "sha256": "d799840a70dd0bc83f79dde879abe93f13eb7b6a2a94f6e668d7cdcfbc81e69d",
-      "model": "c51c6e14d0dcec105c328b51a56300f296239426fdf6adbc47ce9d8b04124003"
+      "sha256": "42ec1b2eafe7b4cb10776bebe7bb20749a68aa1f0479eaa84ddfa8eff015eb22",
+      "model": "f9b90042f000afd3ab8545dfbfbe010b7cac98c1361385fa588d2aee4a83130b"
     },
     "cabin.cold-store": {
-      "sha256": "ae061c1213cf19c9e49983cd0c0160cd54760d419fd39b069b6ad306d7b4e969",
-      "model": "306136c6f8916365adc2d764266f95c97a891a413327606023fa968e8e737f5a"
+      "sha256": "c1de0dbf29296450ffd9545e9e6c0f99dc4ddcd3906e998172a6c0514236160f",
+      "model": "a5cc60741c24eadc29afa89ddba2858ba7c15768ee5afdf0e5c28ea7b421656c"
+    },
+    "cabin.command.front": {
+      "sha256": "d6f104556f02be1b85d345ff0c29ae48a6edc924a605f3bbce473b642f0e84fb",
+      "model": "7231e6cdb6ad872a0ab1f104740664001adfd9373bc0b262dfbef8d35d698d9e"
+    },
+    "cabin.command.side": {
+      "sha256": "cd5e3046f1da55233d170e62850cbb2109172167f06a569ea593c2cfa25de3eb",
+      "model": "f458caf8d95470497f5b58b5d2fc598f65f61a454d1375bc2f5492aa55afc9b1"
     },
     "cabin.counter": {
-      "sha256": "c1ac142144c74a59aaa01c446125478f9b0ec2068a4ee172d001db6749ccf5e7",
-      "model": "e301fd52e25ea62b6627ccdc9a18ce0c38e64bc1fb9f9f1bb7894576873110b5"
+      "sha256": "12533273d7fab0c650900372fb8861eb693a009a76ba970080afe86e6410c8a9",
+      "model": "10b3371f819338e1806fb39a83d8272eca08e04e74bf9df6ecc79e3d1d971881"
     },
     "cabin.crystal": {
-      "sha256": "e5fb97d1b57a902934ca04f692e98621ae7df9dfd31bc15022b358c05e292695",
-      "model": "f709a5bd3e05d6d25fe10ae30f8f3dcc26c3fc620d15350018b32c630a9d50c8"
+      "sha256": "53db86e8b53a136989ca1724cb8ddae283b5f76458bfa2c7ae6d40a43ecef968",
+      "model": "44307eb0d1c2410677d41f3f1f1b1b7bd5d9caceaf008540a4f4b69a5b13e643"
     },
     "cabin.cushion": {
-      "sha256": "c8bff9c6cc8fa050632c517d09254a2e10045b6b91ba2c473d50c5c2dfddf16d",
-      "model": "51df2a53bf4614e7f19bd6a32a1d4f3a243753bb6ba70adca6c6b2c7d2b7cd25"
+      "sha256": "7e7a97437b78eae169188c485c023b40c7d01007d85a9514a88b2e63b84bc57c",
+      "model": "973b405b275ca99ceca4ab0dbb28fb49833f562a2315e05d9d202a60f617e4db"
     },
     "cabin.desk": {
-      "sha256": "d22fbe3da3d2c249ca6880130a85fb01873f6fbf27f95190ddc68e30aa9165a6",
-      "model": "d8a44fd6092dd35dfa5ec8f25884c6734e27484c3ac861d4f39a9bda3a91caf9"
+      "sha256": "f228614eb43d7e6b4f4b186dd061d651779426140cb5587a223da5bbb4fdda70",
+      "model": "937a896677bcbb7102095d87cb749b0566a5ebc5d3954e0b21c59af303155279"
     },
     "cabin.desk.custody": {
-      "sha256": "080b74115f7bcf3b08598ec7ef6b151d3da66ba2f7502629aadde784bb46a895",
-      "model": "31958cd36e3e3afa8bc2e09ce4343624ff3102ce6bfb77012717a45cd2bcb9ed"
+      "sha256": "dca073fb8b9bda9e156ce31ce97b2f466935372e1505e9e80d53c69968332b18",
+      "model": "b102d90627d6b5bb87e54652d4292d50751e8378bdeeb239835968e123171e22"
     },
     "cabin.finds": {
-      "sha256": "2108788ba47d924a32045473cabafa4eff36f8b7bd8239d2cccb7153f23e49d4",
-      "model": "460b634a77fd23d4476d6d6f6002b4b011e7776ab84ce2fc763769ac29dc92b7"
+      "sha256": "dc6fa503a89fce4477b102ef5fa23688a52b6511faa4077041ff6f4ef76d8a85",
+      "model": "0383458fcf3f4709d50235e16d67009435e52d529e5015bb2e697f2a97df96d6"
     },
     "cabin.galley": {
-      "sha256": "0d910aa7bc970dddd0834df650be08634ef5abfce44cbd194a1a9efd1c57b64f",
-      "model": "d1e23e08759123e5f9d3c511d01ffc4c0e98a2746dce09858f2bdc14c8cb8e22"
+      "sha256": "c45905d29c6d2feda5385d914fd4440ee86d2817235b3b4d6e89ea5b77f3acc8",
+      "model": "8f49c61ccaf92d5fd52f80344ab1b7a993025fae8bd2791ef4c8048cf8177191"
     },
     "cabin.locker.gun": {
-      "sha256": "5f21703e63055c2c6e3870ab6735eea8a47fd58af091402b902705c9b5c2399d",
-      "model": "eb613e14366fc090ebe34d88665dc29f0c99c588122bfbc3f54c821e7b55d9a7"
+      "sha256": "7a92b26dcc565ff4acd40eee2e0dc9f25b803613286a00b3ed6c8b2130afc17f",
+      "model": "b94ea38c412f017b9dc3a357e39908102c6975283ea63065e6da139c4d01adf1"
     },
     "cabin.locker.suit": {
-      "sha256": "258ebcbc93072487a629a06c24356ca86073066f230393f9bf1088fc794b0fd0",
-      "model": "951de941d84013f1053f3454f37e29de0ae6eed72b404be1f8ee0285950df751"
+      "sha256": "57d567648f04d9aeb75b0042b8a580194aeee3ebebe7b9fefe7d51e8d8a832b3",
+      "model": "8724da1f65ed300764170639b87b6882e54f7a081210e80cef4bc9ef678e4699"
     },
     "cabin.low-table.1": {
-      "sha256": "920369ba54e1fefd35d9b8fe292d823abacb8e4c26ab13d98742f874f81be6c5",
-      "model": "dec0be50d2b34521228a9df0e95815dabf0eec1827f7cf8ba0b65b4df0bb883a"
+      "sha256": "09f8426b8dd375686e43b21970658209dd837c948e9dff715d3808d3c487ac60",
+      "model": "e713e5470d22e15f7734c520c1b67f25b2c668e68dbd6a3f60a5e87e3fe0a50d"
     },
     "cabin.low-table.2": {
-      "sha256": "3a5fd1406d722a0ba4f4f4a26d4c439177ca24820367bcb7f359bb0407e83803",
-      "model": "6028ab03f17e463ca7a43f83d28bfce6dd4c82aa701852091040ef48ce823675"
+      "sha256": "b957644af1256ae692dcc167b9b5c34774b15afb3e3d88d2d9059f576413ad39",
+      "model": "6e4bff0d243e6174679ca961c5626388c7f5293e298fedc7f5313c2c2c5451cf"
     },
     "cabin.mess.2": {
-      "sha256": "65e7d1beabd337948bc596c7f2819424b4f5fa845295266899a2db17e6eafd89",
-      "model": "88d84e0111f4da15481246901736c74cc795e543611b9a0eb158e3e4ab37a03e"
+      "sha256": "7b0f6b8985c0b5449ec316e63f1c7d85e5c9e6866d30bf4fe8ed3b57c1ef1bf1",
+      "model": "7c9b82e707d1a1dc437bacab330a634bdb502fd37b139581882e834bc9702d67"
     },
     "cabin.mess.3": {
-      "sha256": "7d9402a5de32c7a948d4f44b70ec7fa03d583304fc79fd263d1585974d29dcd8",
-      "model": "ff083ddf951a132901a960fa0c83113875b3eec73261806f0543ac6700c5967c"
+      "sha256": "65a0d44d3bfdf3da5eef2cf4584834a7d6d34902c180fb4db437583d4f7d81f7",
+      "model": "f17fcf6c3bfcf37d7149f0a174e0d85b548e727e1ae3df47f464974cf9e22598"
     },
     "cabin.safe": {
-      "sha256": "d7b538bf8caaf750688d6a6918910594bb7305085fab357cf6cb395a237473e6",
-      "model": "b7728ac670b6ab17dac0f5e3e4a2a78283324a848c57abbc574276a1a8e0378f"
+      "sha256": "6fa9f555c06ad8d77888ba6071c317efffe3bbbe1f36edc2d1e8c52dabc832f9",
+      "model": "e7cd5eb4bc501f53b756aad3b8767ac5ec14d87fe4c4b17d79dc5d1b3ca179fa"
     },
     "cabin.scanner": {
-      "sha256": "eb7fa74f662b1f512e62532581543fe2ab71db26dd3e600ca7af0c4884bbfdfb",
-      "model": "d0a8b83c17cdb858376bc0e849fb94ca3a26a2829552952839406588f4c70dbf"
+      "sha256": "6ad57810c7dfb76efb9120179a1437e067ba9dee3b74203b142f7249d39b3d43",
+      "model": "687afbc62717891946fff5e39cbc5b3af1021cf99c50eb98e401c6a74e507337"
     },
     "cabin.shower": {
-      "sha256": "135bfb5d9f9dacd4c0f2401f33e52a0320218a45e1684be5a55c427751caed88",
-      "model": "009cd3ea1736c3b97b44974bb7a453ae397f6b70dd49e0b6aaa109ca935a48ae"
+      "sha256": "615461654b64e4aaeaf58ca7657ce93e119126f2e29e768ffc8eb961847329a0",
+      "model": "bdbb78a48ac9e3c772ecc7eda0d7dcfb21d41038c377a4374d6d61dab13365d2"
     },
     "cabin.sink": {
-      "sha256": "530506174aee37ec6258900b94e943c5b518c96efb2286f6a6debf18ca814e40",
-      "model": "5ff8eae32422d44fe6f277152d60e6e748036cd2916f7f4a3077459eeb9bab21"
+      "sha256": "49820eea04190613ec014a24b3a51707baf087694546e3e2f51b67c8a433afc7",
+      "model": "ebbcfd0e84bc856f1ee8de51f59679f3ade020bc47726ca593f396b15d9d0772"
     },
     "cabin.sofa.2": {
-      "sha256": "25d822c6486feea849a34327eb1895cda0983f110a2ff001908dae54e983caef",
-      "model": "5672731623cdd6ea4069264de3cc7865fb66921f6cacf949924fb0693354df21"
+      "sha256": "91eef58c8df2ec2caa4054c66ec74b2272d4324cdaa956d9080cdb34854ecc3e",
+      "model": "5f502a5628bd096d73a83d040c749e38366eec0f22a1e085677932458b7993d7"
+    },
+    "cabin.sofa.3": {
+      "sha256": "43de7544607cd3fb2c890e03e78db5ccc7e966a47022f266f16c00f1e21395b7",
+      "model": "c87e5506ba2c48a2827e7f4df3a4035d216ae71a15abdb5b39e09c742abbabe4"
     },
     "cabin.stool": {
-      "sha256": "12b7cfa083b193f33e3df367d49cadcf9b7e1d0cd440663403a1833ead7cd796",
-      "model": "8e1698a5df38ef4040cad9c13e6813f55ba81959645ded108dfbc71414c746e3"
+      "sha256": "add3106c4269d96e905efdde142e683d0c3e5d76b52866a04618f6ee2c0a4f05",
+      "model": "22531164feffa2cbfe6243cc172711e6f2c100b8538a1b7796c07253cb7b56cb"
     },
     "cabin.stove": {
-      "sha256": "663df494668a620fd55006448cee16bb4080229e933111dc15035d1e4c303959",
-      "model": "76c88f70806d5fb21e10741483880322afeda7c5f114280c54e80cd874a1e6f3"
+      "sha256": "05c0340858be88eca8a9f1c2e77d956d5f43cd13a906de42f51be0e1050f6bea",
+      "model": "64d0bd5353e9605d758af605bf2db5b84d27ae0e6b94987be0ad3e26feee698f"
     },
     "cabin.stretcher": {
-      "sha256": "b735511bd892069e50c6461154c29a4cde3a5202413ff6eca464a7a0163383d1",
-      "model": "39c7d22b2c0f1d04cd1ecb5e89b5af309c248962125afda7e942f92ba991628c"
+      "sha256": "401731a474332498322f3ff64fcef2ee1f2ec6bf1c6233d77290b9c679d363e9",
+      "model": "e8c7631de0e66491156aceb13ab338eb1c96979fac7abcbceb6b31e5c10fe371"
     },
     "cabin.table": {
-      "sha256": "212e54c46ec015fb8cb67faae4c5ef6974820958e0c7d88739ee49bf398a698d",
-      "model": "ee80f8c6dfc70b3c753da6cdbfee336988bd07ec61edfa4677cafa981ea73def"
+      "sha256": "d52fdcc624ecedb58fab92d1aa98d7a7276c4f0711e6fff3f667db71e03be5ed",
+      "model": "0a2958d2d4a4bcb666cd331b1f407b6e69cde04a14f7ad097b2848abf6a05085"
     },
     "cabin.table.map": {
-      "sha256": "e9cce4ed82a3b89e525216d82a0484841e7958771105dec37f18b15aca519b77",
-      "model": "9368d44cda5e7c2179b7c74b70e22e811e456ee5e947c6fe7e40bf29d3d0347e"
+      "sha256": "aa7a011d9b13f8db5bdbb843c16707ea5ce1357bb6e912d92a16af21b067a130",
+      "model": "70ef003aaf9c51beb1660fa94c382389fb03b693291bbf7c0c4d3a31fc245711"
     },
     "cabin.table.operating": {
-      "sha256": "6ee7aab07613a545cfb319622c26ba64f0f50ce19888d827c719d2ff7512232a",
-      "model": "9fbed815c7bdec691bd11ae7371529286de7e6411677ee02da9be30f51fd8587"
+      "sha256": "3d9177f78e3e496e4c4d179ca82aff5301cf0a8735c538455070ab6259109f05",
+      "model": "6b0a043a9305934d33668ea3dd16a27663bed7e0b2362fe9ed8b86290a97cca7"
     },
     "cabin.table.wall": {
-      "sha256": "84c42545a183a4a9901ec5f4664b7d411a527d779457882e50517735ec8eaa88",
-      "model": "c82f25028c53e1c1a985258735d972fe44434cd5213ec4678316d15b4b2210c8"
+      "sha256": "7c15d25d0006b5cb0fffd1c36f4e655926e9b7d0a28aa0f1866b532c48204718",
+      "model": "7d4a7815745ed45269baf351693c64c91ee0389d4cb776b73c7b876d310691a5"
     },
     "cabin.telescope": {
-      "sha256": "fe0dd59e29f1cc5818e5feede9f156b2db8a5a19e63f42c2ce4c7eb4e900d175",
-      "model": "276fd86e54f73331ff3df07896f9332e2e8c7ef799cfd7a131d8a8751ff1472c"
+      "sha256": "a541c714a37b63f5baf9351b8c7860fe48d1633c088d3301791ad34c6fc2d6bc",
+      "model": "3cfcbb180c061fcfb03493d5aef2bfacad7a8095895e1b035d94afd8b2b45542"
     },
     "cabin.toilet": {
-      "sha256": "a41b4f18e44138da7e2996882a2dcb287bbad4d5bed6668151d63dae33790f4c",
-      "model": "3ae74e630c98596319a10ce80c9b51b416e29cac7403a33c4924d4ae6bc553fd"
+      "sha256": "bdb040c7d12f190f99893b9cae179d1ad5ff5752b01c8467bd21eff6f3a70f81",
+      "model": "a7edef7b9347ce10eebe1de6432c7fa4b3caa94309598ba196c27bcd213df3db"
     },
     "cabin.tree": {
-      "sha256": "c379ab20f27feb817f70bb316b5ec06a3c304ed2ae68821d8c73a7e9a0c196f0",
-      "model": "6ce087aeec0f55e6e1375c1342d2bb8fe7da71279da33ab3b05d857307914e29"
+      "sha256": "01430b8a6f47c1683bbb3ff4c7e880020bf2e6c178a8d50b175d08a24556199e",
+      "model": "5530d97d6bf9758114fc926c39d8f2b86369b4d9e94cb83c22b73e1b80b74eb1"
     },
     "cabin.worktop": {
-      "sha256": "e73f6b1e69fc82fc529fca7229e22511e30a177ce294e0bac8453e7eb0f525d8",
-      "model": "c7dd8fba4b4c5aa9a7bf6b518d6ae69869fa19a1f8668215075cafdf3a35bfff"
+      "sha256": "aac20aa67d5a231e090b54f9d699f4989d537dbf8e480f97f5e713493614efa7",
+      "model": "547fc5bfb0ebd99d56869c39f6bc458a3061df2e2253b1678356c649a8c4ba9d"
     }
   }
 }
