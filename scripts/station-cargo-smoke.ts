@@ -281,8 +281,6 @@ export async function stationCargoSmoke(
     assert.equal(added()[0]!.id, ids[0]);
     await until(() => !own(ids[0]!), "nothing left of it at the station", 600n);
     assert.equal(own(ids[1]!)?.place, "store");
-    // The ship stays docked: the crate that came back may stand on the way to the helm. The test
-    // operator frees the berth before the station moves (smoke.ts); `station-berth` flies away.
     return { bay: bay.id, unloadMs, loadMs: Date.now() - started - unloadMs };
   } finally {
     await leaveStationCleanly(operator, p, wait);
