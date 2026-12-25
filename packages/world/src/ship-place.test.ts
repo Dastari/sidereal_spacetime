@@ -32,6 +32,7 @@ const TABLES = [
   "shipFuelMeter",
   "shipTanksShown",
   "scannerSight",
+  "viewMark",
 ] as const;
 const json = (value: unknown) =>
   JSON.stringify(value, (_key, v) => (typeof v === "bigint" ? `${v}n` : v));

@@ -14,6 +14,7 @@ import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import type { Infer } from "spacetimedb/server";
 import type { shipRest } from "./ship-rest-tables";
 import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
+import { rowsOfStep } from "./step-memory";
 import type { contactOutline } from "@sidereal/sim/collision";
 
 export type ShipRestRow = Infer<typeof shipRest.rowType>;
@@ -149,10 +150,43 @@ export function clearRestCaches() {
   LAST_SAFETY_TICK.clear();
 }
 
+const REST = Symbol("ship rest rows");
+/** During a world step every rest row (#616): each step asks for every ship in air, power and physics.
+ * All writes are in this file and noted here. */
+const restRows = (db: object | undefined) =>
+  rowsOfStep(
+    db,
+    REST,
+    () =>
+      new Map(
+        [...((db as RestDb).shipRest?.iter() ?? [])].map((row) => [
+          row.shipId,
+          Object.freeze(row),
+        ]),
+      ),
+  );
+function keepRest(db: object | undefined, row: ShipRestRow, isNew = false) {
+  // Before the write, so that the first question of a step does not read the row it adds.
+  const rows = restRows(db),
+    table = (db as RestDb).shipRest!;
+  if (isNew) table.insert(row);
+  else table.shipId.update(row);
+  rows?.set(row.shipId, Object.freeze(row));
+}
+function dropRest(db: object | undefined, shipId: string) {
+  (db as RestDb).shipRest!.shipId.delete(shipId);
+  restRows(db)?.delete(shipId);
+}
+/** Every rest row. */
+export const allShipRests = (db: object): Iterable<ShipRestRow> =>
+  restRows(db)?.values() ?? (db as RestDb).shipRest?.iter() ?? [];
+
 export function shipRestOf(
   db: object | undefined,
   shipId: string,
 ): ShipRestRow | undefined {
+  const rows = restRows(db);
+  if (rows) return rows.get(shipId);
   return (db as RestDb | undefined)?.shipRest?.shipId.find(shipId) ?? undefined;
 }
 
@@ -163,7 +197,7 @@ export function setShipRest(
 ) {
   const table = (db as RestDb | undefined)?.shipRest;
   if (!table || !shipId) return;
-  const old = table.shipId.find(shipId);
+  const old = shipRestOf(db, shipId);
   const next: ShipRestRow = {
     shipId,
     power: old?.power ?? false,
@@ -175,10 +209,10 @@ export function setShipRest(
     ...patch,
   };
   if (!next.power && !next.flight && !next.air) {
-    if (old) table.shipId.delete(shipId);
+    if (old) dropRest(db, shipId);
     return;
   }
-  if (!old) table.insert(next);
+  if (!old) keepRest(db, next, true);
   else if (
     old.power !== next.power ||
     old.flight !== next.flight ||
@@ -187,14 +221,14 @@ export function setShipRest(
     old.airRows !== next.airRows ||
     old.checkedTick !== next.checkedTick
   )
-    table.shipId.update(next);
+    keepRest(db, next);
 }
 
 /** Wake all subsystems of a ship (power, flight, air). */
 export function wakeShip(db: object | undefined, shipId: string) {
   const table = (db as RestDb | undefined)?.shipRest;
   if (!table || !shipId) return;
-  if (table.shipId.find(shipId)) table.shipId.delete(shipId);
+  if (shipRestOf(db, shipId)) dropRest(db, shipId);
   LAST_SAFETY_TICK.delete(shipId + "|power");
   LAST_SAFETY_TICK.delete(shipId + "|flight");
   LAST_SAFETY_TICK.delete(shipId + "|air");
@@ -204,13 +238,13 @@ export function wakeShip(db: object | undefined, shipId: string) {
 export function wakeShipPower(db: object | undefined, shipId: string) {
   const table = (db as RestDb | undefined)?.shipRest;
   if (!table || !shipId) return;
-  const old = table.shipId.find(shipId);
+  const old = shipRestOf(db, shipId);
   if (!old || (!old.power && !old.air)) return;
   LAST_SAFETY_TICK.delete(shipId + "|power");
   LAST_SAFETY_TICK.delete(shipId + "|air");
-  if (!old.flight) table.shipId.delete(shipId);
+  if (!old.flight) dropRest(db, shipId);
   else
-    table.shipId.update({
+    keepRest(db, {
       ...old,
       power: false,
       air: false,
@@ -222,20 +256,20 @@ export function wakeShipPower(db: object | undefined, shipId: string) {
 export function wakeShipFlight(db: object | undefined, shipId: string) {
   const table = (db as RestDb | undefined)?.shipRest;
   if (!table || !shipId) return;
-  const old = table.shipId.find(shipId);
+  const old = shipRestOf(db, shipId);
   if (!old || !old.flight) return;
   LAST_SAFETY_TICK.delete(shipId + "|flight");
-  if (!old.power && !old.air) table.shipId.delete(shipId);
-  else table.shipId.update({ ...old, flight: false, flightKey: "" });
+  if (!old.power && !old.air) dropRest(db, shipId);
+  else keepRest(db, { ...old, flight: false, flightKey: "" });
 }
 
 /** Wake compartment atmosphere stepping for a ship. */
 export function wakeShipAir(db: object | undefined, shipId: string) {
   const table = (db as RestDb | undefined)?.shipRest;
   if (!table || !shipId) return;
-  const old = table.shipId.find(shipId);
+  const old = shipRestOf(db, shipId);
   if (!old || !old.air) return;
   LAST_SAFETY_TICK.delete(shipId + "|air");
-  if (!old.power && !old.flight) table.shipId.delete(shipId);
-  else table.shipId.update({ ...old, air: false, airRows: 0 });
+  if (!old.power && !old.flight) dropRest(db, shipId);
+  else keepRest(db, { ...old, air: false, airRows: 0 });
 }

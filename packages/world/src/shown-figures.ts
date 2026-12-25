@@ -28,6 +28,7 @@ import {
 } from "./ship-running";
 import { wakeShipFlight, wakeShipPower } from "./ship-rest";
 import type { shipAfterburner } from "./shared-world-tables";
+import { JETS, JET_ORDERS, noteChange, sharedRows } from "./view-marks";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 type ReadDb = ViewCtx<InferSchema<typeof world>>["db"];
@@ -352,6 +353,7 @@ export function saveJets(
         }
         const redlineChanged = oldRedline !== redline;
         if (changed > 0 || redlineChanged || old.length !== percent.length) {
+          noteChange(db, JETS);
           shipPlumes.id.update({ id: order.runId, percent, redline });
         }
         return changed + Number(redlineChanged);
@@ -367,6 +369,8 @@ export function saveJets(
         : [],
     ),
     drives = new Map<string, number>();
+  // Not the steady path: the list of engines or the row itself is new.
+  noteChange(db, JETS);
   for (const { id, throttle } of engines) {
     const mount = prefabSourceMountId(names.get(id) ?? "");
     if (mount) drives.set(mount, Math.max(drives.get(mount) ?? 0, throttle));
@@ -443,14 +447,33 @@ export function dropJets(db: object, shipId: string) {
   const { shipPlumes, shipJetsShown, shipEnginesShown, shipRunning } =
     db as ShownDb & Partial<RunningDb>;
   const runId = orderOf(db, shipId)?.runId ?? 0;
-  if (runId > 0 && shipPlumes?.id.find(runId)) shipPlumes.id.delete(runId);
+  if (runId > 0 && shipPlumes?.id.find(runId)) {
+    noteChange(db, JETS);
+    shipPlumes.id.delete(runId);
+  }
   for (const table of [shipJetsShown, shipEnginesShown])
-    if (table?.shipId.find(shipId)) table.shipId.delete(shipId);
+    if (table?.shipId.find(shipId)) {
+      noteChange(db, JETS);
+      table.shipId.delete(shipId);
+    }
   if (shipRunning?.shipId.find(shipId)?.throttles.length)
     saveDrives(db as RunningDb, shipId, new Map());
 }
 const orderOf = (db: object, shipId: string) =>
   (db as Partial<RunningDb>).shipRunningOrder?.shipId.find(shipId);
+function jetsOfPlume(
+  sources: readonly string[],
+  plume: { percent: ArrayLike<number>; redline: boolean },
+): ShownJet[] {
+  const redline = Boolean(plume.redline);
+  return sources.flatMap((sourceId, i) => {
+    if (!sourceId) return [];
+    const step = plumeSteps((plume.percent[i] ?? 0) / 100);
+    return step
+      ? [{ sourceId, throttle: step / EXHAUST_THROTTLE_STEPS, redline }]
+      : [];
+  });
+}
 /** The jets of a ship that can be seen firing. */
 export function shownJets(db: object, shipId: string): ShownJet[] {
   const order = orderOf(db, shipId);
@@ -459,16 +482,7 @@ export function shownJets(db: object, shipId: string): ShownJet[] {
     order.runId > 0
       ? (db as ShownDb).shipPlumes?.id.find(order.runId)
       : undefined;
-  if (compact) {
-    const redline = Boolean(compact.redline);
-    return order.sources.flatMap((sourceId, i) => {
-      if (!sourceId) return [];
-      const step = plumeSteps((compact.percent[i] ?? 0) / 100);
-      return step
-        ? [{ sourceId, throttle: step / EXHAUST_THROTTLE_STEPS, redline }]
-        : [];
-    });
-  }
+  if (compact) return jetsOfPlume(order.sources, compact);
   const row = (db as ShownDb).shipJetsShown?.shipId.find(shipId);
   if (!row) return [];
   const redline = Boolean(row.redline);
@@ -477,6 +491,39 @@ export function shownJets(db: object, shipId: string): ShownJet[] {
     return sourceId && step
       ? [{ sourceId, throttle: step / EXHAUST_THROTTLE_STEPS, redline }]
       : [];
+  });
+}
+/** For views: `shownJets` of any ship. Those of every flying ship are read once for everybody. */
+export function jetsForViews(db: object): (shipId: string) => ShownJet[] {
+  const { shipRunningOrder, shipPlumes } = db as Partial<RunningDb>;
+  if (!remembers(db) || !shipRunningOrder || !shipPlumes)
+    return (shipId) => shownJets(db, shipId);
+  return sharedRows(db, JETS, () => {
+    const orders = sharedRows(db, JET_ORDERS, () => {
+      const byRun = new Map<number, { shipId: string; sources: string[] }>(),
+        older: string[] = [];
+      for (const { shipId, runId, sources } of shipRunningOrder.iter())
+        if (runId > 0) byRun.set(runId, { shipId, sources });
+        else older.push(shipId);
+      return { byRun, older };
+    });
+    const jets = new Map<string, ShownJet[]>(),
+      plumed = new Set<number>();
+    for (const plume of shipPlumes.iter()) {
+      const order = orders.byRun.get(plume.id);
+      if (!order) continue;
+      plumed.add(plume.id);
+      const firing = jetsOfPlume(order.sources, plume);
+      if (firing.length) jets.set(order.shipId, firing);
+    }
+    for (const shipId of [
+      ...orders.older,
+      ...[...orders.byRun].flatMap(([id, o]) =>
+        plumed.has(id) ? [] : o.shipId,
+      ),
+    ])
+      jets.set(shipId, shownJets(db, shipId));
+    return (shipId: string) => jets.get(shipId) ?? [];
   });
 }
 /** How hard each engine of a ship fires, 0 to 1, by actuator ID. */

@@ -25,6 +25,7 @@ import type {
   shipPlumes,
 } from "./shown-figures-tables";
 import { wakeShipPower } from "./ship-rest";
+import { JETS, JET_ORDERS, noteChange } from "./view-marks";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 type Running = Infer<typeof shipRunning.rowType>;
@@ -312,6 +313,9 @@ export function saveOrder(
     ...old,
     ...lists,
   };
+  // Views remember which engines a ship lists, not its tanks and stores.
+  if (!old || old.runId !== next.runId || !same(old.sources, next.sources))
+    for (const topic of [JET_ORDERS, JETS]) noteChange(db, topic);
   if (!old) db.shipRunningOrder.insert(next);
   else if (!sameRow(old, next)) db.shipRunningOrder.shipId.update(next);
 }
@@ -362,6 +366,7 @@ export function dropCompactShown(
   clearTransientBurns(shipId);
   const runId = db.shipRunningOrder?.shipId.find(shipId)?.runId ?? 0;
   if (runId <= 0) return;
+  noteChange(db, JETS);
   for (const table of [db.shipPlumes, db.shipFuelMeter, db.shipBurnerMeter] as (
     | {
         id: {

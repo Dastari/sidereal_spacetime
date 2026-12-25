@@ -66,6 +66,7 @@ const PRIVATE_TABLES = [
   "station_camera_watch",
   "ship_place",
   "space_contacts",
+  "view_mark",
   "station_outlook",
   "scanner_mark_key",
   "ship_power_level",

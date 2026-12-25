@@ -11,9 +11,11 @@ import {
   shipPowerLevel,
   spaceContacts,
   systemPlace,
+  viewMark,
 } from "./ship-place-tables";
 import { shipRest } from "./ship-rest-tables";
 import { shipRestOf, wakeShip, wakeShipAir } from "./ship-rest";
+import { rememberingRows } from "./step-memory";
 import { syncShipPlacesWithMotions } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
 import {
@@ -706,7 +708,11 @@ import { walk, assertRevision } from "@sidereal/sim";
 import { CABIN_COLLIDERS } from "@sidereal/content/interior";
 import { bodyDiscoverable } from "@sidereal/content/space";
 import { actuatorOutput, spaceBody } from "./space";
-import { shipMotionOf, shipMotionsIn } from "./ship-motion";
+import {
+  noticeForeignMotions,
+  shipMotionOf,
+  shipMotionsIn,
+} from "./ship-motion";
 const character = table(
   {
     name: "character",
@@ -1062,6 +1068,7 @@ const db = schema(
     shipCell,
     systemPlace,
     spaceContacts,
+    viewMark,
     scannerMarkKey,
     shipPowerLevel,
     shipRest,
@@ -2088,7 +2095,8 @@ function nobodyOnline(db: StepContext["db"]) {
 /** Run whole world steps at the given times, all in this transaction. Twenty steps at once
  * give exactly the state of twenty transactions, but only their net change is logged. */
 function runWorldSteps(ctx: StepContext, times: bigint[], asleep: boolean) {
-  for (const time of times) runWorldStep(ctx, time, asleep);
+  for (const time of times)
+    rememberingRows(ctx.db, () => runWorldStep(ctx, time, asleep));
 }
 /** Steps belong to the server, also when a login is what wakes the world. Returns the undo. */
 function actAsServer(ctx: StepContext, time: bigint) {
@@ -2528,7 +2536,14 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     // Legacy rows remain preserved for explicit validated migration. A missing
     // shared admission/compiled definition may never invoke fixture flight.
     // Clear old telemetry without inventing inertia or rewriting saved motion.
-    for (const target of ctx.db.ship.iter()) {
+    // While both tables are equally long there is none; once a second looks at every ship anyway.
+    const newSecond =
+      (previous?.last ?? 0n) / 1_000_000n !==
+      ctx.timestamp.microsSinceUnixEpoch / 1_000_000n;
+    if (newSecond) noticeForeignMotions(ctx.db);
+    const legacy =
+      newSecond || ctx.db.ship.count() !== ctx.db.shipWorldMotion.count();
+    for (const target of legacy ? ctx.db.ship.iter() : []) {
       if (shipMotionOf(ctx.db, target.id)) continue;
       let count = 0;
       for (const output of ctx.db.actuatorOutput.by_ship.filter(target.id)) {

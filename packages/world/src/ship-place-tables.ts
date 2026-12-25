@@ -16,6 +16,11 @@ export const shipCell = table(
   { name: "ship_cell" },
   { shipId: t.string().primaryKey(), cellX: t.i64(), cellY: t.i64() },
 );
+/** Goes up by one in every transaction that writes under its topic; see view-marks.ts. */
+export const viewMark = table(
+  { name: "view_mark" },
+  { id: t.string().primaryKey(), mark: t.u64() },
+);
 /** Which systems exist. `world_system` also holds the tick of the last movement. */
 export const systemPlace = table(
   { name: "system_place" },
