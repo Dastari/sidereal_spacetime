@@ -29,6 +29,7 @@ const row = (questId: string, more = {}) => ({
   steps: [{ text: "Walk", done: false, have: 0, of: 0 }],
   leadsTo: "place:keystone.atrium",
   music: "",
+  endsMicros: 0n,
   ...more,
 });
 let rows: ReturnType<typeof row>[],

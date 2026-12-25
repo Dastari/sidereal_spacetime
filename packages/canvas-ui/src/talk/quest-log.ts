@@ -555,10 +555,11 @@ export const lessonKeys = (at: {
     ? [[["interact"], "Leave the helm"]]
     : at.helm
       ? [
+          ...(at.deck ? ([[["view"], "Look outside"]] as const) : []),
           ...(at.call ? ([[["comms"], "Call the station"]] as const) : []),
           [["forward", "back"], "Forward, back"],
           [["left", "right"], "Turn"],
-          [["view"], at.deck ? "Look outside" : "Look inside"],
+          ...(at.deck ? [] : ([[["view"], "Look inside"]] as const)),
         ]
       : [
           [["forward", "left", "back", "right"], "Walk"],

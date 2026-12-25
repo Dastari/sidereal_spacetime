@@ -89,9 +89,9 @@ function payLines(name: string, reward: Row["reward"]) {
       )
       .join(", ");
   return paid
-    ? ([`You got ${paid}`, goods || name] as const)
+    ? { title: `You got ${paid}`, detail: goods || name }
     : goods
-      ? ([`Paid: ${name}`, goods] as const)
+      ? { title: `Paid: ${name}`, detail: goods }
       : undefined;
 }
 const againText = (minutes: number) =>
@@ -276,7 +276,7 @@ export function createQuests(host: QuestHost) {
       if (over) say(going(over) ? "Quest failed" : "Quest done", was.name);
       else if (was.ready) {
         paidBy = was.giver;
-        if (was.paid) say(...was.paid);
+        if (was.paid) say(was.paid.title, was.paid.detail);
       }
     }
     for (const row of now.filter(goesOn)) {
