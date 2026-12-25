@@ -735,9 +735,12 @@ function createStation(
         glow.set(light.quad, color, seen ? level * light.gain : 0);
       }
       // The field of a hangar opens round engines that are longer than the room (#1305).
-      const holes = (state.deep ?? []).flatMap(({ berthId, ship }) => {
+      // From space a ship at rest is not drawn (`shipsUnderRoof`), and its field is whole.
+      const hidden = shipsUnderRoof(state, new Set()),
+        holes = (state.deep ?? []).flatMap(({ berthId, heldId, ship }) => {
           const berth = plan.berths.find(({ id }) => id === berthId);
-          if (berth?.kind !== "bay") return [];
+          if (berth?.kind !== "bay" || (heldId && hidden.has(heldId)))
+            return [];
           const { at, along } = berthFrame(plan, berth);
           return enginesInMouth(plan, berth, ship).map(
             ({ u, upM, halfWidthM, halfHeightM }) => ({
