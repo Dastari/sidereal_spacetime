@@ -276,6 +276,7 @@ export function modelsToCheck(
       file,
       stands: false,
       triangles: () => readGlb(bytes!, (n) => !/\d$/.test(n)).triangles,
+      far: () => readGlb(bytes!, (n) => /\.(body|light)1$/.test(n)).triangles,
     });
   }
   for (const file of [
