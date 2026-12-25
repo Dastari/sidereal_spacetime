@@ -41,6 +41,8 @@ import { BUILD_MACHINES } from "./factory-build";
 import type { CharacterEffects } from "./progression";
 import { askPrice, payPrice } from "./station-economy";
 import {
+  bulkOffers,
+  bulkWorth,
   CRAFTED_ITEM_SOURCE,
   resaleWorth,
   shopTakesBack,
@@ -251,6 +253,9 @@ export function economyRules(): EconomyRules {
       resell.push({ id: d.id, paid: paid * cheaper, gets });
     }
   }
+  const bulk = new Set(
+    STATION_SHOPS.flatMap(bulkOffers).map((o) => o.definitionId),
+  );
   const make = [...keptProducts()].flatMap(([id, { recipe }]) =>
     recipe
       ? [
@@ -285,6 +290,9 @@ export function economyRules(): EconomyRules {
           )
         : 0;
     if (gets) sell.set(d.id, gets);
+    // Ore and metal by the kilogram, without rounding.
+    else if (bulk.has(d.id))
+      sell.set(d.id, bulkWorth(d)! * SHOP_PRICES.pay.empty);
   }
   return { buy, make, apart, sell, resell };
 }

@@ -37,6 +37,7 @@ const OUTLINE: Pt[] = [
 ];
 export const SHARD_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "cry.m.shard-plan",
+  revision: 2,
   name: "Shard",
   description:
     "Envoy of the Vitreous Choir: no corridor, only the choir with every room as a facet round it, and a bow that is one crystal.",
@@ -74,7 +75,12 @@ export const SHARD_PLAN: ShipPrefabDocumentV1 = prefab({
       room("eng", "RESONANCE", "engineering", [0, -6, 5, 6]),
       room("choir", "CHOIR", "lounge", [5, -2, 15, 2]),
       room("garden", "LATTICE", "hydro", [5, -6, 8, -2]),
-      room("med", "MENDING", "medbay", [8, -6, 12, -2]),
+      room("sickbay", "MENDING", "medbay", [8, -6, 10, -2]),
+      room("med", "MENDING", "medbay", [10, -4, 12, -2]),
+      {
+        ...room("hold", "HOLD", "cargo", [10, -6, 12, -4]),
+        cargoGrid: [10, -6, 12, -5] as [number, number, number, number],
+      },
       room("lock", "AIRLOCK", "airlock", [12, -6, 15, -2]),
       room("cells", "FACETS", "quarters", [5, 2, 9, 6]),
       room("wash", "WASHROOM", "corridor", [9, 2, 11, 6]),
@@ -96,7 +102,10 @@ export const SHARD_PLAN: ShipPrefabDocumentV1 = prefab({
     door("d-garden", [6, -2], [7, -2]),
     door("d-garden-med", [8, -4], [8, -3]),
     door("d-med", [9, -2], [11, -2], "door.forcefield"),
+    edge("o-med", [10, -4], [10, -2], "open"),
     door("d-med-lock", [12, -4], [12, -3], "door.airlock"),
+    // The hold opens on the lock only: no crate passes the sickbed or the choir.
+    door("d-hold", [12, -5], [12, -4], "door.airlock"),
     door("d-lock", [13, -2], [15, -2], "door.airlock"),
     door("d-lock-apex", [15, -4], [15, -3], "door.airlock"),
     door("d-cells", [7, 2], [8, 2]),
@@ -143,12 +152,12 @@ export const SHARD_PLAN: ShipPrefabDocumentV1 = prefab({
   ],
   fixtures: [
     ...commandPost([22, -0.5]),
-    fixture("sickbed-1", bed, [8.2, -5.8], "port"),
-    fixture("cabinet-1", locker, [11.3, -5.8], "aft"),
-    fixture("cabinet-2", locker, [11.3, -5.05], "aft"),
+    fixture("sickbed-1", bed, [8.2, -5.8], "fore"),
+    fixture("cabinet-1", locker, [10.2, -3.8], "port"),
+    fixture("cabinet-2", locker, [11.05, -2.7], "starboard"),
     fixture("locker-1", locker, [5.2, 2.2], "port"),
     fixture("locker-2", locker, [5.95, 2.2], "port"),
-    fixture("suits", "cabin.locker.suit", [12.2, -5], "fore"),
+    fixture("suits", "cabin.locker.suit", [14.3, -5], "aft"),
     fixture("shower", "cabin.shower", [9.2, 4.95], "starboard"),
     fixture("toilet", "cabin.toilet", [10.1, 5.1], "starboard"),
     fixture("basin", "cabin.basin", [9.2, 4.05], "fore"),
@@ -171,10 +180,12 @@ export const SHARD_PLAN: ShipPrefabDocumentV1 = prefab({
   wakeBeside: "bunk-1",
   logic: lockLogic({
     lock: {
-      inner: ["d-lock", "d-med-lock", "d-lock-apex"],
+      inner: ["d-lock", "d-med-lock", "d-lock-apex", "d-hold"],
       outer: "lock-outer",
       normal: "starboard",
       hullButton: [12.5, -6],
+      // Across the lock from the door of the hold.
+      lockButton: [12.5, -2, "starboard"],
       hallButton: [12.5, -2],
       hallNormal: "port",
     },

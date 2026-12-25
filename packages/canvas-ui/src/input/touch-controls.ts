@@ -118,6 +118,19 @@ export function touchLayout(
   };
 }
 
+/** The stick and every button as rectangles, for what has to stay clear of them. */
+export function touchRects(
+  ...of: Parameters<typeof touchLayout>
+): readonly Rect[] {
+  const { stick, buttons } = touchLayout(...of);
+  return [stick, ...buttons].map(({ x, y, r }) => ({
+    x: x - r,
+    y: y - r,
+    w: r * 2,
+    h: r * 2,
+  }));
+}
+
 /** Where the instruments go while two thumbs have the lower corners: one row
  * over the action bar, and prompts between the thumbs or above them. */
 export function touchHudRects(

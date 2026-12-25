@@ -942,10 +942,10 @@ function capitalMount(pen: Pen, [cx, cy]: Pt2, half: number, top: number) {
           ],
           [top + 9, top + 10],
         );
-    // The corner between two shoes: a bolted block of steel.
+    // The corner between two shoes: a painted block, lower than they are.
     put(
       "mount.corner",
-      "metal",
+      "trim",
       [
         [inner - 3, inner - 3],
         [outer, 29],

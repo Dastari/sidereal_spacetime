@@ -64,7 +64,7 @@ describe("Ship Hall build queue UI states (#986)", () => {
     const [firstMat, firstQty] = Object.entries(bunkMats)[0]!;
     const confirm = queueConfirmView(design, {
       materialSources: {
-        [firstMat]: { station: 2, hold: 3, crates: 0, inventory: 0 },
+        [firstMat]: { station: 2, crates: 3, inventory: 0 },
       },
       droneCount: 4,
       droneSource: "station",
@@ -173,7 +173,7 @@ describe("Ship Hall build queue UI states (#986)", () => {
     const stocked = Object.fromEntries(
       Object.entries(bunkMats).map(([id, qty]) => [
         id,
-        { station: qty, hold: 0, crates: 0, inventory: 0 },
+        { station: qty, crates: 0, inventory: 0 },
       ]),
     );
     const confirm = queueConfirmView(design, {

@@ -276,12 +276,13 @@ export function cancelMedkit(ctx: Context) {
   interruptMedkit(ctx, actor.id, "cancelled");
 }
 
-/** Take one unit of an item out of the game, with its hotbar, pin and energy rows. */
+/** Take one unit of an item, or more, out of the game, with its hotbar, pin and energy rows. */
 export function spendItemUnit(
   ctx: Context,
   item: ItemRow,
   cause: { causationId: string; actorId: string },
   reason = "consumed",
+  units = 1,
 ) {
   if (nothingIsLost(ctx, item.characterId)) return;
   const quantity = item.quantity ?? 1;
@@ -291,11 +292,11 @@ export function spendItemUnit(
     definitionRef: item.definitionId,
     frameId: item.containerId,
   };
-  if (quantity > 1) {
-    ctx.db.inventoryItem.id.update({ ...item, quantity: quantity - 1 });
+  if (quantity > units) {
+    ctx.db.inventoryItem.id.update({ ...item, quantity: quantity - units });
     recordLifecycleEvent(ctx, object, "object.updated", cause, {
-      quantity: quantity - 1,
-      consumed: 1,
+      quantity: quantity - units,
+      consumed: units,
     });
     return;
   }

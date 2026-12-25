@@ -316,6 +316,21 @@ async function main() {
         }
       : {}),
   };
+  // `power=low|out`: the light of the rooms when the power fails, `power=dark` a ship that hides.
+  const power = q.get("power");
+  if (power)
+    state.shipSystems = {
+      shipId: doc.id,
+      revision: 1n,
+      dark: power === "dark",
+      lights: power === "low" || power === "out" ? power : "normal",
+      power: {
+        corePowered: power !== "out",
+        brownout: false,
+        generationW: power === "normal" || power === "dark" ? 1000 : 0,
+        energyJ: power === "out" ? 0 : 1000,
+      },
+    };
   if (asteroidCount)
     state.bodies = [
       ...(state.bodies ?? []),

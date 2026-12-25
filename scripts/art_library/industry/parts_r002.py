@@ -202,6 +202,8 @@ for i, (id, m) in enumerate(
         [black, white, violet, light, amber, cu, brass, blue, iron],
     )
 ):
+    if id == "coil":  # A wound ring of its own, further down.
+        continue
     r = 0.13 if i < 6 else 0.17
     for z in [0.012, 0.226]:
         disc(z, r * 2 + 0.064, 0.024, iron if i != 8 else slate, 16)
@@ -454,14 +456,11 @@ for i, id in enumerate(
         disc(h + 0.063, 0.084, 0.047, slate)
     save(id)
 
-for i, id in enumerate("receiver magnetic-rail launch-rail heat-exchanger".split()):
+for i, id in enumerate("receiver magnetic-rail launch-rail".split()):
     piece((0, 0, 0.032), (0.265, 0.56, 0.064), slate)
     for x in [-0.1, 0.1]:
-        piece((x, 0, 0.08), (0.054, 0.59, 0.084), [iron, cu, white, brass][i])
-    if i == 3:
-        for j in range(12):
-            piece((0, -0.23 + j * 0.042, 0.132), (0.24, 0.018, 0.18), iron)
-    elif i == 0:
+        piece((x, 0, 0.08), (0.054, 0.59, 0.084), [iron, cu, white][i])
+    if i == 0:
         piece((0, 0, 0.116), (0.153, 0.31, 0.133), black)
         piece((0, 0.042, 0.189), (0.095, 0.103, 0.029), iron)
     else:
@@ -594,3 +593,49 @@ for j in range(7):
     piece((*at, 0.055 + h / 2), (0.108, 0.0935, h), pink, 6)
     piece((*at, 0.055 + h + 0.018), (0.1, 0.0866, 0.036), pink, 6, taper=0.52)
 save("phase-quartz-lattice")
+
+# Magnet coil of a jump drive: a dark ring core under eight bundles of thick copper, clamped to a plate.
+def around(a, r, z, size, m, sides=0, tilt=(0, 0, 0), taper=1):
+    piece((r * cos(a), r * sin(a), z), size, m, sides, (tilt[0], tilt[1], a + tilt[2]), taper)
+
+
+disc(0.016, 0.46, 0.032, slate, 8)
+disc(0.036, 0.41, 0.014, iron, 8)
+for j in range(16):
+    around(j * pi / 8, 0.155, 0.105, (0.1, 0.066, 0.1), black, 8, (pi / 2, 0, 0))
+for j in range(8):
+    for k in (-1, 0, 1):
+        d = 0.15 if k == 0 else 0.136
+        around(j * pi / 4 + k * 0.165, 0.155, 0.105, (d, d, 0.026), cu, 10, (pi / 2, 0, 0))
+for j in range(4):
+    a = pi / 8 + j * pi / 2
+    around(a, 0.155, 0.11, (0.17, 0.026, 0.148), amber)
+    around(a, 0.208, 0.188, (0.03, 0.03, 0.014), iron, 6)
+    around(a, 0.102, 0.188, (0.03, 0.03, 0.014), iron, 6)
+disc(0.075, 0.094, 0.09, slate, 8)
+disc(0.128, 0.076, 0.02, iron, 8)
+for x in (-0.018, 0.018):
+    piece((x, 0, 0.158), (0.022, 0.022, 0.06), brass, 8)
+save("coil")
+
+# Heat exchanger: a stack of cooling plates between two blue tanks, crossed by copper tubes.
+for y in (-0.135, 0.135):
+    piece((0, y, 0.018), (0.5, 0.05, 0.036), black)
+for x in (-0.17, 0.17):
+    piece((x, 0, 0.165), (0.026, 0.33, 0.27), slate)
+for j in range(9):
+    piece((-0.128 + j * 0.032, 0, 0.165), (0.014, 0.3, 0.236), iron)
+for z in (0.098, 0.232):
+    for y in (-0.1, 0, 0.1):
+        piece((0, y, z), (0.036, 0.036, 0.4), cu, 8, (0, pi / 2, 0))
+for y in (-0.1, 0, 0.1):  # The tubes turn back at this end.
+    piece((0.205, y, 0.165), (0.046, 0.046, 0.18), cu, 8)
+piece((-0.222, 0, 0.165), (0.084, 0.31, 0.25), blue)
+piece((-0.222, 0, 0.165), (0.092, 0.05, 0.262), slate)
+for y, m in ((-0.092, amber), (0.092, light)):  # Hot in, cold out.
+    piece((-0.222, y, 0.306), (0.05, 0.05, 0.05), iron, 8)
+    piece((-0.222, y, 0.338), (0.084, 0.084, 0.024), m, 8)
+    piece((-0.222, y, 0.351), (0.046, 0.046, 0.008), black, 8)
+for y in (-0.128, 0.128):
+    piece((0, y, 0.296), (0.366, 0.034, 0.026), amber)
+save("heat-exchanger")

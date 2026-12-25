@@ -306,7 +306,7 @@ export function shipTips(input: ShipTipsInput): {
       ...ownSeatObject("helm", at, atHelm, nameOf(atHelm, "Helm")),
       ...(helmBox && { box: helmBox }),
     });
-  else if (helm)
+  else if (helm) {
     add(atHelm, nameOf(atHelm, "Helm"), helmBox ?? boxAt(helm.x, helm.y), [
       {
         id: "helm",
@@ -318,6 +318,9 @@ export function shipTips(input: ShipTipsInput): {
         run: { kind: "helm" },
       },
     ]);
+    // On a small bridge a locker is as near as the chair, but the chair is what one comes for.
+    if (!helm.taken) found.set(atHelm, { ...found.get(atHelm)!, priority: 1 });
+  }
 
   const { button, logic } = input;
   const panel =
@@ -467,8 +470,10 @@ function cargoOffers(
   ];
 }
 
-const panelBox = ([x, y]: readonly [number, number]): TipBox =>
-  boxAt(x, y, 0.15, LOGIC_PANEL_HEIGHT_M - 0.2, LOGIC_PANEL_HEIGHT_M + 0.2);
+const panelBox = (
+  [x, y]: readonly [number, number],
+  height = LOGIC_PANEL_HEIGHT_M,
+): TipBox => boxAt(x, y, 0.15, height - 0.2, height + 0.2);
 /** Only the button that can be pressed is known by name, so it is in reach. */
 const buttonOffer = (
   { step, label, shipId, deviceId }: NonNullable<EvaAction>,
@@ -515,7 +520,7 @@ export function spaceTips(input: {
   ship: ShipPose;
   button?: NonNullable<EvaAction>;
   /** The ship with the button, and its panels. */
-  hull?: { pose: ShipPose; logic: ShipLogicModel };
+  hull?: { pose: ShipPose; logic: ShipLogicModel; buttonHeight?: number };
   hatch?: {
     id: string;
     stationId: string;
@@ -536,7 +541,10 @@ export function spaceTips(input: {
     out.push({
       id: `panel:${button.deviceId}`,
       name: "Hull button",
-      box: panelBox(worldToShip(ship, shipToWorld(hull!.pose, panel.surface))),
+      box: panelBox(
+        worldToShip(ship, shipToWorld(hull!.pose, panel.surface)),
+        hull!.buttonHeight,
+      ),
       offers: [buttonOffer(button, true)],
     });
   if (hatch)

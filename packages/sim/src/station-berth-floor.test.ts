@@ -95,6 +95,21 @@ it.each(["fed.s.wren", "fed.m.crest", "fed.m.heron-fleet"])(
   },
 );
 
+it.each([-0.7, -0.3, 0.3, 0.7])(
+  "leads a walker %s m beside the middle of the collar through the ship door",
+  (aside) => {
+    const ship = berthed("N2", "fed.s.wren"),
+      x = 134 + ship.shiftM + aside;
+    const { board } = walkTo(
+      ship,
+      [x, 138 + ship.collarM - 3],
+      [[x, 138 + ship.collarM + 1]],
+      60,
+    );
+    expect(board?.entry.id).toBe(ship.entryId);
+  },
+);
+
 it("has a solid wall while the collar is not out", () => {
   const ship = berthed("N2", "fed.s.wren", false);
   const { at, board } = walkTo(ship, [134, 133], [[134, 146]], 60);

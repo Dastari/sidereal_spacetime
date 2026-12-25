@@ -7,8 +7,11 @@ import {
   type LayingActions,
 } from "@sidereal/canvas-ui/component-control";
 import { tables, type DbConnection } from "@sidereal/net";
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
+  costChange,
   layLine,
+  linesCost,
   removeLine,
   type LinePlan,
 } from "@sidereal/sim/service-laying";
@@ -17,6 +20,40 @@ import { shipControl, shipLaying, shipSwitch } from "./component-control-ship";
 import { stationControl, type StationSpot } from "./component-control-station";
 import { gameAudio } from "./game-audio";
 import { createOperationId } from "./operation-id";
+
+type Laying = ReturnType<typeof shipLaying>;
+const sameLines = (a: LinePlan, b: LinePlan) => {
+  const text = ({ routes, feedthroughs }: LinePlan) =>
+    [
+      ...routes.map(
+        (r) =>
+          `${r.networkKind} ${r.fromNodeId} ${r.toNodeId} ${JSON.stringify(r.waypoints)}${r.severed ? " cut" : ""}`,
+      ),
+      ...feedthroughs.map(
+        (f) =>
+          `${f.networkKind} ${f.feedthroughId} ${f.x} ${f.y}${f.severed ? " cut" : ""}`,
+      ),
+    ]
+      .sort()
+      .join("\n");
+  return text(a) === text(b);
+};
+const listed = (bill: Readonly<Record<string, number>>) =>
+  Object.entries(bill)
+    .map(([id, n]) => `${n} ${inventoryDefinition(id).name.toLowerCase()}`)
+    .join(", ");
+/** What laying a plan takes or gives back. The server counts again. */
+function priceText(plan: LinePlan, now: NonNullable<Laying>) {
+  const { takes, back } = costChange(
+    now.live.paid,
+    linesCost(plan, now.standard()),
+  );
+  const parts = [
+    ...(Object.keys(takes).length ? [`Takes ${listed(takes)}`] : []),
+    ...(Object.keys(back).length ? [`Gives back ${listed(back)}`] : []),
+  ];
+  return parts.join(". ") || "Costs nothing";
+}
 
 export function openComponentControlService(
   connection: DbConnection,
@@ -63,6 +100,8 @@ export function openComponentControlService(
           e.missing.some((m) => /^No .* reaches it$/.test(m)),
         )
       : [];
+    const now = draft && past.length ? shipLaying(db) : undefined,
+      price = now ? `. ${priceText(draft!, now)}` : "";
     return (state = {
       ...reading,
       ready,
@@ -77,14 +116,15 @@ export function openComponentControlService(
           ? {
               bad: true,
               text:
-                lost.length === 1
+                (lost.length === 1
                   ? `${lost[0]!.name} would stand without a line that it needs`
-                  : `${lost.length} machines would stand without a line that they need`,
+                  : `${lost.length} machines would stand without a line that they need`) +
+                price,
             }
           : {
               bad: false,
               text: past.length
-                ? "Every machine is joined. The ship changes when you lay them"
+                ? `Every machine is joined${price}`
                 : "The ship runs on these lines now",
             },
       },
@@ -165,7 +205,10 @@ export function openComponentControlService(
     save() {
       const now = shipLaying(db);
       if (!now || !draft || pending || !connection.isActive) return;
-      const { routes, feedthroughs } = draft;
+      // Without lines of its own a ship runs on the standard ones, and can be rebuilt again.
+      const { routes, feedthroughs } = sameLines(draft, now.standard())
+        ? { routes: [], feedthroughs: [] }
+        : draft;
       pending = "lay-lines";
       error = "";
       refresh();

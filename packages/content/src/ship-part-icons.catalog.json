@@ -169,12 +169,12 @@
       "model": "5b645a103fc38186dccf5062cba084688a4ea59a88fd5ff38e89dc2504d36312"
     },
     "drone-bay.lg": {
-      "sha256": "458369bc59af2ea0d6e23f988819ba76b20608ef4c541ed94208c21b9d813363",
-      "model": "8ee4b8f72e99978eca822c29e9bf324effdf0d2f2a65ebc6f0a401a41a1fee8d"
+      "sha256": "12c2438795ca61278ff47adfdd7c2c6f12af7e274cad97c29eb0ce7486bcb812",
+      "model": "67fb11c6f55701ef3d0bfd6e4921ba874ea51fedd50a289a3c68a4b0067e44b4"
     },
     "drone-bay.md": {
-      "sha256": "1f86d9f4553680bada668e51ef27f792a80617693d9d2a9f4b9bd87152c21def",
-      "model": "04d08c23f791bac39b3c091dd685990c5c98af62de1eb28484fdf4b2e02590ef"
+      "sha256": "2f64eae6c776f976badefe63b9f1f1443094fae0757def2e428fd97471a1e6a0",
+      "model": "9e91c9e3b80b43ac1cd673f27d91934522b4d993765f56873ff585fd66380dce"
     },
     "flak-cannon.lg": {
       "sha256": "3355753932961ec23bc0c64747f004d553e1619514aba431d2e466f821af6420",
@@ -285,24 +285,24 @@
       "model": "9b4767dcea02ce0ff1e6f31e03d697d056d807ca85f614a9616af263deab647a"
     },
     "magazine.ballistic.lg": {
-      "sha256": "0837ff74585b3723f130cf22f58d6ccafa143848c8e95381a00e7091ffc06b71",
-      "model": "56dfa14c68626783a467e79400f9d62312b61b79dcc5f0ee88343a32b959f618"
+      "sha256": "421cf57df21eaade62de1f4045973aa6127a48fc48d6c6b12695d7d5895f0dbb",
+      "model": "0f9f54090b1f10555e60e23ea87f0a2e02cb9f90881246d4350c82690f943a29"
     },
     "magazine.ballistic.md": {
-      "sha256": "9e75c102985813fdb71ec19cd5f803140750d0aa40961819a22443d6550a7604",
-      "model": "c1229a7ff99bfbbbe70a773291eab4cdfb1d40357c72599a2a5f4673cc54cc40"
+      "sha256": "b6ee5847e72f83b456107022c21989f910b793a7cef37d8e86bd597b32e4e9fc",
+      "model": "0ac2e8b55e95d95250f79ea14194d66763da75c743671526163f44bc98141fd5"
     },
     "magazine.ballistic.sm": {
-      "sha256": "00b196d1814230a33482e333388c63b95d78a3dbf8af8d5678f6fb82e5940025",
-      "model": "45932a4e1ed2c0f2e121b3a3cfde99b2fdeff3394c651cd4f17a268a49c15be1"
+      "sha256": "0eb7d85ea1d1b738574a6e95a3a4c1cae8a540d1709d08215ae1ce5b01a9d865",
+      "model": "ce3b86221acece5f36802d5e9394b4e0fe829e9d2250d35e0d6d5a21fe99af92"
     },
     "magazine.missile.lg": {
-      "sha256": "8df541aec4fc8d6a4bb8006245d0d30aeae2e8d2ab460524332fabd7d621976e",
-      "model": "c2d414fdffa0f2b4c94caf4490d4a72542c2b369c8866a89f925c19527dc6252"
+      "sha256": "91ad84a73b2dee3f7fe05a842e7306cfdc40f8a560b8654973efc1132c73fe35",
+      "model": "0c1868e1d270573a57c04662361e097b118e087e980954fb1bd275769227d41e"
     },
     "magazine.missile.md": {
-      "sha256": "87aeb20133ea6b1ed4de7c65bca8546b97e65b8ffcaed7b66cca45d26b1df962",
-      "model": "d274e3f64bfb08baedba7b097721cac995206e8ad438b72a156056bf46387981"
+      "sha256": "9fbcc4da7d410fad90ee746dbfcfbb85b0201fe49862d74e9169bd04b7407225",
+      "model": "387caf849e49110e0620a0b88906aa762c1a67941be40b662c5acf5b1326ebeb"
     },
     "magazine.torpedo.lg": {
       "sha256": "f30f0db06cae075e19529c147749e53c01dfd0f5f5fa363549ec2722702b21dd",
@@ -549,11 +549,11 @@
       "model": "baead2cfd39ba3594a65d1f631f19e1a57fa30cff6c2b3776268dc18c6383fc1"
     },
     "warp-drive.lg": {
-      "sha256": "eab21b62024ea225be233694eeca20d82ae14a0ab3d385694a8ff3de2b9acc31",
+      "sha256": "98c89887a92cae394d8a47e516d8af4f0a6ff91a74fd0b1f913c6fe23326f511",
       "model": "febe5f5e4e44ac2e1ddfff8cf63a15eabeeda499139a8b4092164c50082769bc"
     },
     "warp-drive.xl": {
-      "sha256": "41236fb0b46c74a754e9c92e8c026581e36257249b5dd66eea3100bcb2e6cea6",
+      "sha256": "eb6958c81048e7daef373aad9b574b8a7692968f549e1e197c25daa75f36b288",
       "model": "0867e8080d537d175e79fb8682825a6a61e5f68c790b0920092114cc45825a73"
     }
   }

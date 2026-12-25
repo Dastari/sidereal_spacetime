@@ -13,7 +13,7 @@ import { FACILITY_NAMES, machineName } from "@sidereal/canvas-ui/machines";
 import { holdPointer } from "@sidereal/canvas-ui/canvas-overlay";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { Heading } from "@sidereal/content/conveyor";
-import type { Bill } from "@sidereal/content/industry-core";
+import { FACILITIES, type Bill } from "@sidereal/content/industry-core";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import { tables, type DbConnection } from "@sidereal/net";
@@ -162,6 +162,15 @@ const TOOLS: readonly BuildTool[] = [
     text: goodsText(BUILD_PRICES.fabricator).replace(" and ", ", "),
     icon: "fabricator",
   },
+  ...(["moduleFabricator", "heavyFabricator"] as const).map(
+    (id): BuildTool => ({
+      id,
+      name: machineName(BUILD_MACHINES[id].facility, BUILD_MACHINES[id].size),
+      short: FACILITY_NAMES[BUILD_MACHINES[id].facility],
+      text: goodsText(BUILD_PRICES[id]).replace(" and ", ", "),
+      icon: "fabricator",
+    }),
+  ),
   {
     id: "take",
     name: "Take away",
@@ -193,6 +202,8 @@ const pieceNames: Record<BuildKind, readonly [string, string]> = {
   refinery: ["a refinery", "refineries"],
   polymer: ["a polymer plant", "polymer plants"],
   fabricator: ["a parts fabricator", "parts fabricators"],
+  moduleFabricator: ["a module fabricator", "module fabricators"],
+  heavyFabricator: ["a heavy fabricator", "heavy fabricators"],
 };
 /** `3 belts, a crate and a smelter` */
 export function piecesText(kinds: readonly BuildKind[]) {
@@ -204,6 +215,14 @@ export function piecesText(kinds: readonly BuildKind[]) {
   const last = parts.pop() ?? "";
   return parts.length ? `${parts.join(", ")} and ${last}` : last;
 }
+/** What new machines draw from the ship while they work. */
+const powerText = (added: BuildDraft["added"]) => {
+  const kw = added.reduce((sum, { kind }) => {
+    const machine = BUILD_MACHINES[kind as keyof typeof BUILD_MACHINES];
+    return sum + ((machine && FACILITIES[machine.facility][0]) ?? 0);
+  }, 0);
+  return kw ? `. Needs ${kw} kW at work` : "";
+};
 const only = (layout: FactoryLayout, ids: ReadonlySet<string>) => ({
   ...layout,
   tanks: [],
@@ -646,7 +665,7 @@ export function openBuildLineService(
             }
           : price.missing
             ? { status: `You need ${price.missing} more`, tone: "problem" }
-            : { status: "Fits: " + wants, tone: "ok" };
+            : { status: "Fits: " + wants + powerText(added), tone: "ok" };
     return {
       ...base,
       ...said,

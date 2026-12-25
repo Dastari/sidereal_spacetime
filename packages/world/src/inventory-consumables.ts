@@ -70,9 +70,12 @@ export function useItemInternal(
     if (weaponSupplyKind(target.definitionId) !== "battery")
       fail("Power cells only recharge battery-powered weapons");
     const action = ctx.db.combatAction?.characterId.find(a.actor.id);
-    if (action?.reloadItemId === target.id && action.reloadUntilMicros > now)
-      fail("Cannot recharge a weapon while reloading");
     const oldEnergy = ctx.db.weaponEnergy.itemId.find(target.id);
+    if (
+      (action?.reloadItemId === target.id && action.reloadUntilMicros > now) ||
+      (oldEnergy?.checkpointMicros ?? 0n) > now
+    )
+      fail("Cannot recharge a weapon while reloading");
     const currentEnergy = oldEnergy
       ? settledWeaponEnergy(
           target.definitionId,
@@ -118,9 +121,12 @@ export function useItemInternal(
     if (!isCompatibleAmmoItem(target.definitionId, item.definitionId))
       fail("Incompatible magazine for this weapon");
     const action = ctx.db.combatAction?.characterId.find(a.actor.id);
-    if (action?.reloadItemId === target.id && action.reloadUntilMicros > now)
-      fail("Weapon is already reloading");
     const oldEnergy = ctx.db.weaponEnergy.itemId.find(target.id);
+    if (
+      (action?.reloadItemId === target.id && action.reloadUntilMicros > now) ||
+      (oldEnergy?.checkpointMicros ?? 0n) > now
+    )
+      fail("Weapon is already reloading");
     const currentEnergy = oldEnergy
       ? settledWeaponEnergy(
           target.definitionId,

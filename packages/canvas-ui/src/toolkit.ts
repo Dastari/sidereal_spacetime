@@ -3152,6 +3152,20 @@ export class CanvasUI {
       this.button(id + "-close", "×", closeRect, close, {
         variant: this.hover === id + "-close" ? "danger" : "ghost",
         disabled: options.closeDisabled,
+        content: ({ style, offset }) => {
+          // Drawn, not lettered: the character of the font is a few pixels wide.
+          const x = closeRect.x + closeW / 2,
+            y = closeRect.y + closeH / 2 + offset,
+            arm = touch ? 7 : 5.5;
+          c.beginPath();
+          c.moveTo(x - arm, y - arm);
+          c.lineTo(x + arm, y + arm);
+          c.moveTo(x + arm, y - arm);
+          c.lineTo(x - arm, y + arm);
+          c.strokeStyle = style.text;
+          c.lineWidth = 2;
+          c.stroke();
+        },
       });
       const closeHit = this.hits.at(-1)!;
       closeHit.label = "Close " + title;

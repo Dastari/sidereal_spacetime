@@ -31,6 +31,7 @@ import { SHIP_COVERS, shipCoverItem } from "./ship-covers";
 import { AMMO_ITEM_IDS } from "./weapon-ammunition";
 import { LAB_WEAPONS, weaponMode } from "./weapons";
 import { METAL_SHELF } from "./shop-metal";
+import { WORKS_GOODS, WORKS_SHELF } from "./shop-works";
 
 /**
  * Shops as data (#490, #244). A shop says where it is and which kinds of goods
@@ -105,6 +106,8 @@ export interface StationShop {
   /** Ids of the plan. A kiosk is a fixture, every other shop is a room. */
   place: { room: string } | { fixture: string };
   sells: readonly ShopRule[];
+  /** Goods it buys for the smelter of the station and does not sell. */
+  wants?: readonly string[];
   /** Times the base price. */
   markup: number;
   /** Set while the shop is not trading yet; shown on its door. */
@@ -605,6 +608,7 @@ export const STATION_SHOPS: readonly StationShop[] = [
       { section: "Ship building", ids: SHIP_GOODS },
       { section: "Repair stock", goods: ["repair"] },
     ],
+    wants: WORKS_GOODS,
     markup: 1,
   },
   {
@@ -803,6 +807,27 @@ export function shopOffers(shop: StationShop): readonly ShopOffer[] {
   const key = `${shop.planId}/${shop.id}`;
   let offers = built.get(key);
   if (!offers) built.set(key, (offers = buildShopOffers(shop)));
+  return offers;
+}
+const wanted = new Map<string, readonly ShopOffer[]>();
+/** The shelves of what a shop only buys. Nobody can buy from them, so `shopOffers` leaves them out;
+ * they have no price to ask. */
+export function wantedOffers(shop: StationShop): readonly ShopOffer[] {
+  if (!shop.wants) return [];
+  const key = `${shop.planId}/${shop.id}`;
+  let offers = wanted.get(key);
+  if (!offers)
+    wanted.set(
+      key,
+      (offers = shop.wants.map((definitionId) => ({
+        definitionId,
+        quality: "common",
+        section: "Ore and metal",
+        goods: "metal",
+        price: 0,
+        full: WORKS_SHELF[definitionId]!,
+      }))),
+    );
   return offers;
 }
 /** One offer for each model, in its plainest quality: what stands on the shelves. */
