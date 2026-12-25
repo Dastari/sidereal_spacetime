@@ -13,14 +13,22 @@ export function lineRow(
   query: URLSearchParams,
 ): FactoryLineRow {
   const { layout, orders, crates } = design;
-  const floor = createFloor(manufacturingCatalog(), layout, orders, {
-    ore: {
-      stock: { "iron-ore": Number(query.get("ore") ?? 1200) },
-      capacity: 1200,
-      lanes: crates[0]!.lanes,
-    },
-    goods: { stock: {}, capacity: 1200 },
-  });
+  const ore = Number(query.get("ore") ?? 1200);
+  const floor = createFloor(
+    manufacturingCatalog(),
+    layout,
+    orders,
+    Object.fromEntries(
+      crates.map(({ store, lanes }) => [
+        store,
+        {
+          stock: lanes ? { [lanes[0]![0]!]: ore } : {},
+          capacity: 1200,
+          ...(lanes && { lanes }),
+        },
+      ]),
+    ),
+  );
   advanceFloor(floor, Number(query.get("warm") ?? 90) * 20);
   if (query.get("factory") === "power") floor.state.powered = false;
   if (query.get("factory") === "damaged") floor.state.broken = ["smelter"];
