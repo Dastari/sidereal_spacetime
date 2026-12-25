@@ -49,23 +49,26 @@ interface Line {
   /** The last of the party is this much behind the first, seconds. */
   behindS: number;
 }
+/** The gate for ships that a round begins and ends at. */
+export const visitorBerth = (
+  { plan }: CompiledStation,
+  { deck, ways }: PostRound,
+) =>
+  shipBerths(plan).find(
+    ({ kind, at, room }) =>
+      kind === "gate" &&
+      plan.rooms.find(({ id }) => id === room)?.deck === deck &&
+      Math.hypot(at[0] - ways[0]![0]![0], at[1] - ways[0]![0]![1]) < GATE_M,
+  );
 const lines = new WeakMap<CompiledStation, readonly Line[]>();
 /** The parties that come through a gate for ships, and through which one. */
 function linesOf(station: CompiledStation): readonly Line[] {
   let found = lines.get(station);
   if (found) return found;
-  const { plan } = station,
-    gates = shipBerths(plan).filter(({ kind }) => kind === "gate"),
-    parties = new Map<string, Line>();
-  for (const { round } of stationPosts(plan)) {
-    const from = round?.everyMinutes && round.ways[0]?.[0];
-    if (!round || !from) continue;
-    const gate = gates.find(
-      ({ at, room }) =>
-        plan.rooms.find(({ id }) => id === room)?.deck === round.deck &&
-        Math.hypot(at[0] - from[0], at[1] - from[1]) < GATE_M,
-    );
-    if (!gate) continue;
+  const parties = new Map<string, Line>();
+  for (const { round } of stationPosts(station.plan)) {
+    const gate = round?.everyMinutes && visitorBerth(station, round);
+    if (!round || !gate) continue;
     const line = parties.get(round.party);
     if (!line || round.behindS < line.round.behindS)
       parties.set(round.party, {

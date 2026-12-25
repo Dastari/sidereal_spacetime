@@ -103,6 +103,8 @@ export function createStationVessel(
     kit?: StationKit;
     /** A camera breaks, or its wires spark. */
     onCameraFault?: (fault: CameraFault) => void;
+    /** Is a ship, or a shuttle, fast at this gate? */
+    docked?: (berthId: string) => boolean;
     /** The computer's clock, for review pages that step time themselves. */
     localMs?: () => number;
   } = {},
@@ -142,7 +144,7 @@ export function createStationVessel(
   );
   const overview = createStationOverview(view.station);
   const lights = createStationPowerLights(view.station.plan, view.materials);
-  const shops = attachStationShops(scene, view);
+  const shops = attachStationShops(scene, view, options.docked);
   const armoury = attachStationArmoury(scene, view);
   let faults: CameraFault[] = [];
   const cameras = attachStationCameras(
