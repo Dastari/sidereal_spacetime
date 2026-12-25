@@ -46,10 +46,10 @@ export const STARTER_HULL_PLANS: readonly HullPlanId[] = ["XS", "S"];
 export type UnlockableHullPlanId = "M" | "L" | "XL";
 
 /**
- * While true, plans above S are visible and usable only to testers and operators
- * (same `stationTester` gate as jump gates). Flip to `false` to open M/L/XL to everyone.
+ * While true, plans above S are usable only to testers and operators. Open to everybody since the
+ * large ship parts can be made (#1435, owner decision 2026-12-25).
  */
-export const HULL_PLANS_TESTER_ONLY_ABOVE_S = true;
+export const HULL_PLANS_TESTER_ONLY_ABOVE_S: boolean = false;
 
 export interface HullPlanRequirement {
   readonly plan: UnlockableHullPlanId;

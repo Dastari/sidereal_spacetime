@@ -24,7 +24,11 @@ import {
   repairPartMaterials,
   STRUCTURE_MATERIALS,
 } from "@sidereal/content/ship-materials";
-import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
+import {
+  isMadeOnly,
+  shipPart,
+  shipPartItemId,
+} from "@sidereal/content/ship-part-items";
 import { shipRoomStamp } from "@sidereal/content/ship-room-stamps";
 import {
   fixtureDesignTexels,
@@ -303,6 +307,17 @@ export function pieceMaterialBill(
   }
   const massKg = catalog.get(what)?.massKg ?? 0;
   return { ...partMaterials(what, massKg) };
+}
+
+/** Away from a station nothing can hold a large part, so what comes off the ship is its material. */
+export function breakUpLargeParts(back: Bill) {
+  for (const [id, n] of Object.entries(back)) {
+    const part = isMadeOnly(id) && shipPart(id);
+    if (!part) continue;
+    delete back[id];
+    addBill(back, partMaterials(part.id, part.massKg), n);
+  }
+  return back;
 }
 
 /**

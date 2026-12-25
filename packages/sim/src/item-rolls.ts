@@ -69,6 +69,7 @@ export function rollItem(
   level: number,
   source: RollSource,
   quality?: ItemQuality,
+  ordered?: readonly ItemStat[],
 ): ItemRoll | undefined {
   if (isDroneItemId(definitionId)) {
     const next = createSeededPrng(seed);
@@ -81,7 +82,7 @@ export function rollItem(
     return { quality: q, itemLevel, points: {} };
   }
   const m = rollModel(definitionId);
-  return m && drawItem(m, seed, level, source, quality);
+  return m && drawItem(m, seed, level, source, quality, ordered);
 }
 /** A Unique has one design, so every copy has the same stats. Only the level of its source counts. */
 export function uniqueItem(
@@ -101,13 +102,15 @@ export function uniqueItem(
     )
   );
 }
-/** One copy with these values, also of a model that nobody has published yet. */
+/** One copy with these values, also of a model that nobody has published yet. `ordered`: the stats its
+ * maker wants, most wanted first. They change which lines it has, never how many or how much. */
 export function drawItem(
   m: RollModel,
   seed: string,
   level: number,
   source: RollSource,
   quality?: ItemQuality,
+  ordered?: readonly ItemStat[],
 ): ItemRoll {
   const next = createSeededPrng(seed),
     drawn = rollQuality(next(), source);
@@ -119,6 +122,9 @@ export function drawItem(
     picked: ItemStat[] = [];
   while (picked.length < budget.lines && pool.length)
     picked.push(...pool.splice(Math.floor(next() * pool.length), 1));
+  const wanted = ordered?.filter((s) => m.pool.includes(s)) ?? [];
+  if (wanted.length >= picked.length)
+    picked.splice(0, picked.length, ...wanted.slice(0, picked.length));
   const weights = picked.map(() => 1 + (next() * 2 - 1) * LINE_SPREAD),
     whole = weights.reduce((a, b) => a + b, 0),
     share = base * budget.line * budget.lines;

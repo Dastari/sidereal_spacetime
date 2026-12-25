@@ -442,7 +442,15 @@ export function stepSharedWorld(
         ship: ShipMotionRow,
         definition: ReturnType<typeof resolveShipFlightDefinition>,
         inField: boolean,
-      ): { throttle: number; turn: number; sprint: boolean } | undefined;
+      ):
+        | {
+            throttle: number;
+            turn: number;
+            sprint: boolean;
+            /** This motion instead of the stick: into a berth it also goes sideways. */
+            desired?: SystemFlightControl["desired"];
+          }
+        | undefined;
     };
     /** The main engines that run above their limits (Push It). */
     pushedDrives?(shipId: string): ReadonlySet<string> | undefined;
@@ -993,6 +1001,7 @@ export function stepSharedWorld(
         intent: command
           ? { throttle: command.throttle, turn: command.turn }
           : { throttle: 0, turn: 0 },
+        ...(steered?.desired && { desired: steered.desired }),
         mass: definition.mass,
         actuators: definition.actuators,
         profile: definition.profile,

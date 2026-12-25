@@ -7,6 +7,7 @@ import {
   hitText,
   createCombatFeedback,
 } from "./combat-feedback";
+import { kitFixture } from "./kit/test-fixture";
 
 const hit = {
   shotSequence: 3n,
@@ -50,18 +51,44 @@ describe("combat hit feedback", () => {
     ).toBe("-10  Crewmate killed");
   });
   it("counts the death screen down to the automatic respawn aboard the own ship", () => {
-    const vitals = { downedUntilMicros: 20_000_000n, respawnAboard: "Wren" };
+    const vitals = { downedUntilMicros: 20_000_000n, respawnAt: "aboard Wren" };
     expect(deathText(vitals, 12_500_000)).toEqual({
       title: "You died",
-      countdown: "Respawning aboard Wren in 8 s",
+      countdown: "You wake up aboard Wren in 8 s",
       note: "Your inventory is safe. Nothing was dropped.",
     });
     expect(deathText(vitals, 20_000_001).countdown).toBe(
-      "Respawning aboard Wren…",
+      "You wake up aboard Wren…",
     );
     expect(
       deathText({ downedUntilMicros: 20_000_000n }, 19_000_000).countdown,
-    ).toBe("Respawning in 1 s");
+    ).toBe("You wake up in 1 s");
+  });
+  it("offers the beacon of a friend on the death screen, and the way back", () => {
+    const kit = kitFixture(960, 540),
+      comeBackAt = vi.fn(),
+      state = {
+        connected: true,
+        vitals: {
+          ...{ health: 0, maxHealth: 100, state: "dead", hitSequence: 1n },
+          ...{ lastHitDamage: 5, downedUntilMicros: 8_000_000n },
+          beacon: { id: "b", name: "Mio", chosen: false },
+        },
+      };
+    const draw = createCombatFeedback(
+      () => 0,
+      () => 0,
+    );
+    kit.ui.draw = () =>
+      draw(kit.ui, 960, 540, state, () => {}, 1, 1, undefined, comeBackAt);
+    kit.paint();
+    kit.click("come-back-at-beacon");
+    expect(comeBackAt).toHaveBeenLastCalledWith("b", true);
+    state.vitals.beacon.chosen = true;
+    kit.paint();
+    kit.click("come-back-at-beacon");
+    expect(comeBackAt).toHaveBeenLastCalledWith("b", false);
+    expect(deathText(state.vitals, 0).countdown).toMatch(/beacon of MIO/);
   });
 });
 

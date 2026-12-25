@@ -2,6 +2,7 @@ import type { InventoryState } from "@sidereal/canvas-ui";
 import { nameText } from "@sidereal/canvas-ui/kit";
 import {
   createResearchDesk,
+  orderChoices,
   type ResearchView,
 } from "@sidereal/canvas-ui/research-desk";
 import type { Bill } from "@sidereal/content/industry-core";
@@ -13,6 +14,8 @@ import {
   BLUEPRINTS,
   canStudy,
   MAKE_MICROS,
+  orderBill,
+  orderLength,
   RESEARCH_LEVEL,
   setLevel,
   STUDY_BILL,
@@ -49,7 +52,8 @@ export function openResearchService(
       level = levelProgress(
         Number([...db.ownProgress.iter()][0]?.experience ?? 0n),
       ).level,
-      loose = items.filter((i) => !i.equipmentSlot);
+      loose = items.filter((i) => !i.equipmentSlot),
+      custom = [...db.ownTalents.iter()].some((t) => t.node === "custom-order");
     const needs = (bill: Bill) =>
       billNames(bill).map(({ id, name, units }) => ({
         ...{ name, units },
@@ -108,6 +112,13 @@ export function openResearchService(
           pieces: b.pieces.map((p) => ({
             definition: inventoryDefinition(p.definitionId),
             needs: needs(p.bill),
+            ...(custom && {
+              order: {
+                stats: orderChoices(p.definitionId),
+                count: orderLength(p.definitionId),
+                needs: needs(orderBill(p.bill)),
+              },
+            }),
           })),
         };
       }),
@@ -133,6 +144,17 @@ export function openResearchService(
       void orders.send(
         "The work has begun",
         () => connection.reducers.startMaking({ definitionId, ...order() }),
+        "builder-clamp",
+      ),
+    order: (definitionId, stats) =>
+      void orders.send(
+        "The work has begun",
+        () =>
+          connection.reducers.startCustomOrder({
+            definitionId,
+            stats: [...stats],
+            ...order(),
+          }),
         "builder-clamp",
       ),
     collect() {

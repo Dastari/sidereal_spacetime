@@ -1,9 +1,19 @@
 import type { InventoryDefinition } from "./inventory";
 
-// One inventory unit is one round. The footprint is a crate even when partly empty.
-// Unit masses match the ship component catalog. Prices are provisional credits per round, and at
-// least 1.25 times the material in the recipe (#750); rearming at a station charges the same.
-const rounds = [
+// One inventory unit is one round. Shells come in crates, a footprint even when partly empty; a
+// missile and a torpedo are single long pieces. Unit masses match the ship component catalog, but
+// for the missile: there 45 kg count with its launch canister, and one person has to carry it.
+// Prices are provisional credits per round, and at least 1.25 times the material in the recipe
+// (#750); rearming at a station charges the same.
+const rounds: readonly {
+  type: string;
+  name: string;
+  massKg: number;
+  maxStack: number;
+  /** Cells of the grid, for a piece without a crate. */
+  size?: readonly [number, number];
+  price: number;
+}[] = [
   {
     type: "pd-20mm",
     name: "20 mm point defence",
@@ -36,8 +46,9 @@ const rounds = [
   {
     type: "missile-std",
     name: "Standard missile",
-    massKg: 45,
-    maxStack: 8,
+    massKg: 18,
+    maxStack: 1,
+    size: [4, 1],
     price: 340,
   },
   {
@@ -45,6 +56,7 @@ const rounds = [
     name: "Heavy torpedo",
     massKg: 600,
     maxStack: 1,
+    size: [6, 2],
     price: 4440,
   },
 ];
@@ -53,6 +65,13 @@ export function shipAmmoItemId(ammoType: string): string {
   return "ship-ammo-" + ammoType;
 }
 
+export const shipAmmoTypeOf = (itemId: string): string =>
+  itemId.slice("ship-ammo-".length);
+
+/** "30 mm autocannon", in a sentence. */
+export const shipAmmoName = (ammoType: string): string =>
+  rounds.find((r) => r.type === ammoType)?.name ?? ammoType;
+
 export function shipAmmoPrice(ammoType: string): number {
   const round = rounds.find((r) => r.type === ammoType);
   if (!round) throw new Error("Unknown ship ammunition type");
@@ -60,13 +79,13 @@ export function shipAmmoPrice(ammoType: string): number {
 }
 
 export const SHIP_AMMO_DEFINITIONS: readonly InventoryDefinition[] = rounds.map(
-  ({ type, name, massKg, maxStack }) => ({
+  ({ type, name, massKg, maxStack, size }) => ({
     id: shipAmmoItemId(type),
-    name: name + " crate",
+    name: size ? name : name + " crate",
     massKg,
     maxStack,
-    width: 3,
-    height: 2,
+    width: size?.[0] ?? 3,
+    height: size?.[1] ?? 2,
     assetId: "supply-crate",
     role: "Ship ammunition",
   }),

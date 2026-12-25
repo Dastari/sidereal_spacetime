@@ -23,7 +23,7 @@ export function spacePick(
         dy - t * direction.y,
         dz - t * direction.z,
       );
-      if (miss > Math.max(radius, t * pixelSlope * 9)) return;
+      if (miss > Math.max(radius, t * pixelSlope * 12)) return;
       const near = t - Math.sqrt(Math.max(0, radius * radius - miss * miss));
       if (near < best && near < seenM) {
         best = near;

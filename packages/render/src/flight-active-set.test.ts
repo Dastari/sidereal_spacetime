@@ -174,6 +174,17 @@ test("exposes active-set telemetry and backs off futile full-scene scans during 
       beforeDynamic.invalidations,
     );
 
+    // A beam that changes its geometry in every frame does not end the backoff.
+    const beforeFight = owner.metrics();
+    for (let i = 0; i < 30; i++) {
+      mesh.position.x += 0.25;
+      mesh.geometry!.onGeometryUpdated(mesh.geometry!, "position");
+      frame();
+    }
+    expect(owner.metrics().attempts - beforeFight.attempts).toBeLessThanOrEqual(
+      3,
+    );
+
     // Explicit invalidate() resets cooldown immediately so the next frame probes.
     const beforeInvalidate = owner.metrics();
     owner.invalidate();

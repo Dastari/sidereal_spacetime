@@ -11,6 +11,7 @@ import type {
   ProceduralFieldRock,
 } from "@sidereal/content/asteroid-fields";
 import {
+  bareStone,
   ROCK_RULES,
   bite,
   breakLines,
@@ -306,7 +307,7 @@ export function loosenParts(
     const part = partCircle(cells, grid.n, frame.radius),
       crumb =
         cells.length < CARVING.crumbCells ||
-        // Bare stone of this size goes to dust. Nobody could break it.
+        // Bare stone of this size goes to dust. A laser could not cut it.
         (part.radius <= CARVING.pieceRadiusM &&
           rest.every((_, v) => !veinWeight(inside, cells, v)));
     if (!crumb && about >= ROCK_RULES.maxPiecesPerField) return;
@@ -476,10 +477,16 @@ export function breakRock(
   },
 ): string[] | undefined {
   const { frame, grid, left } = form,
-    remaining = units(veins, "remainingUnits"),
-    total = remaining + units(veins, "cutUnits"),
+    // Stone without ore breaks too, but only guns get so far.
+    bare = !veins.length,
+    stone = bare && bareStone(left, grid, rock.radius, frame.radius),
+    remaining = stone ? stone.left : units(veins, "remainingUnits"),
+    total = stone ? stone.total : remaining + units(veins, "cutUnits"),
     table = db.asteroidRockPiece;
-  if (rock.radius < ROCK_RULES.minRadiusM || remaining < ROCK_RULES.minUnits)
+  if (
+    rock.radius < ROCK_RULES.minRadiusM ||
+    remaining < (bare ? 1 : ROCK_RULES.minUnits)
+  )
     return;
   if (remaining > total * (1 - ROCK_RULES.breakAt)) {
     // Too early, unless the laser has cut it in two.
@@ -522,6 +529,16 @@ export function breakRock(
         ),
       })),
     ids: string[] = [];
+  // No part of a rock with ore is bare: a laser could not cut it, and it would be in the way.
+  if (!bare)
+    parts.forEach((_, i) => {
+      if (shares.some(({ of }) => of[i])) return;
+      const most = shares
+        .flatMap(({ of }) => of.map((units, part) => ({ of, units, part })))
+        .sort((a, b) => b.units - a.units)[0]!;
+      most.of[most.part]!--;
+      most.of[i] = 1;
+    });
   driftApart(parts, grid.n, frame.radius).forEach((part, i) => {
     const held: PieceVein[] = shares.flatMap(({ index, materialId, of }) =>
       of[i]
@@ -536,7 +553,6 @@ export function breakRock(
           ]
         : [],
     );
-    if (!held.length) return;
     // Out of the way of ships and other rocks. In its old place there is room in any case.
     const far =
         [1, 0.6, 0.3].find(

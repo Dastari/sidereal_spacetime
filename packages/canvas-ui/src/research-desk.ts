@@ -1,4 +1,6 @@
 import type { InventoryDefinition } from "@sidereal/content/inventory";
+import { ITEM_STATS } from "@sidereal/content/item-rolls";
+import { orderedStats } from "@sidereal/content/research";
 import { drawInventoryIcon } from "./inventory";
 import { drawMeterBar } from "./kit/charts/meters";
 import { drawButton } from "./kit/display/button";
@@ -47,15 +49,33 @@ export interface ResearchView extends Omit<ShopFront, "balance"> {
     readonly pieces: readonly {
       readonly definition: InventoryDefinition;
       readonly needs: readonly ResearchNeed[];
+      /** Custom Order: somebody who learned it names `count` of these stats, for its own bill. */
+      readonly order?: {
+        readonly stats: readonly {
+          readonly id: string;
+          readonly name: string;
+        }[];
+        readonly count: number;
+        readonly needs: readonly ResearchNeed[];
+      };
     }[];
   }[];
 }
 export interface ResearchActions {
   study(itemId: string): void;
   make(definitionId: string): void;
+  /** With these stats, most wanted first. */
+  order?(definitionId: string, stats: readonly string[]): void;
   collect(): void;
   close(): void;
 }
+
+/** The stats that somebody can ask for in this piece. */
+export const orderChoices = (definitionId: string) =>
+  orderedStats(definitionId).map((id) => {
+    const { label } = ITEM_STATS[id];
+    return { id, name: label[0]!.toUpperCase() + label.slice(1) };
+  });
 
 const FRONT = 48,
   JOB = 92,
@@ -101,6 +121,9 @@ export function createResearchDesk(
   let manager: ReturnType<typeof createWindowManager>;
   /** The blueprint whose pieces are listed. */
   let open: string | undefined;
+  /** The piece whose stats are chosen now, and what was chosen for each, most wanted first. */
+  let ordering: string | undefined;
+  const chosen = new Map<string, readonly string[]>();
 
   const line = (
     ui: CanvasUI,
@@ -114,6 +137,90 @@ export function createResearchDesk(
     );
     return lines.length * 18;
   };
+  type Piece = ResearchView["blueprints"][number]["pieces"][number];
+  /** The stats of a custom piece. Returns how high it was. */
+  function paintOrder(
+    ui: CanvasUI,
+    at: { x: number; y: number; w: number },
+    view: ResearchView,
+    { definition: { id, name } }: Piece,
+    order: NonNullable<Piece["order"]>,
+  ) {
+    const h = controlHeight(ui, "md"),
+      picks = chosen.get(id) ?? [],
+      left = order.count - picks.length,
+      rows = Math.ceil(order.stats.length / 3),
+      high = 44 + rows * (h + 6) + h + 16,
+      w = (at.w - 24 - 2 * 6) / 3;
+    drawSurface(ui, { ...at, h: high }, { kind: "inset" });
+    drawText(
+      ui,
+      "Most wanted first. The better the piece turns out, the more of them it gets",
+      at.x + 12,
+      at.y + 14,
+      { size: 14, color: palette.muted, width: at.w - 24 },
+    );
+    order.stats.forEach((stat, i) => {
+      const n = picks.indexOf(stat.id),
+        full = n < 0 && !left;
+      drawButton(
+        ui,
+        `research-stat-${stat.id}`,
+        n < 0 ? stat.name : `${n + 1}. ${stat.name}`,
+        {
+          x: at.x + 12 + (i % 3) * (w + 6),
+          y: at.y + 36 + Math.floor(i / 3) * (h + 6),
+          w,
+          h,
+        },
+        () => {
+          chosen.set(
+            id,
+            n < 0 ? [...picks, stat.id] : picks.filter((s) => s !== stat.id),
+          );
+          ui.invalidate();
+        },
+        {
+          selected: n >= 0,
+          disabled: full,
+          reason: full ? "Take another one out first" : undefined,
+        },
+      );
+    });
+    const y = at.y + high - h - 10,
+      block =
+        researchBlock(view, order.needs) ??
+        (left ? `Choose ${left} more` : undefined);
+    drawText(
+      ui,
+      `${needText(order.needs)}, ${workTime(view.make.takesMs)}`,
+      at.x + 12,
+      y + h / 2 - 8,
+      {
+        size: 14,
+        color: short(order.needs) ? palette.gold : palette.muted,
+        width: at.w - 24 - 132,
+      },
+    );
+    drawButton(
+      ui,
+      `research-order-${id}`,
+      "Make this",
+      { x: at.x + at.w - 116 - 12, y, w: 116, h },
+      () => {
+        ordering = undefined;
+        actions.order?.(id, picks);
+      },
+      {
+        variant: "primary",
+        pending: view.pending,
+        disabled: !!block,
+        reason: block,
+        description: `Make ${name} with these stats`,
+      },
+    );
+    return high;
+  }
   /** Draws from the top of `r` down. Returns how high it was. */
   function paint(ui: CanvasUI, r: Rect) {
     const view = read(),
@@ -236,8 +343,36 @@ export function createResearchDesk(
         );
         if (shown)
           for (const p of b.pieces) {
-            const piece = row(PIECE, p.definition),
+            const { id } = p.definition,
+              piece = row(PIECE, p.definition),
               block = researchBlock(view, p.needs);
+            if (p.order) {
+              const at = { ...piece.button, x: piece.button.x - button - GAP };
+              piece.w -= button + GAP;
+              drawButton(
+                ui,
+                `research-stats-${id}`,
+                ordering === id ? "Hide stats" : "Pick stats",
+                at,
+                () => {
+                  ordering = ordering === id ? undefined : id;
+                  ui.invalidate();
+                },
+                {
+                  selected: ordering === id,
+                  description: `Choose the stats of ${p.definition.name}, for twice the material`,
+                },
+              );
+              if (ordering === id)
+                y +=
+                  paintOrder(
+                    ui,
+                    { x: r.x + 12, y, w: r.w - 12 },
+                    view,
+                    p,
+                    p.order,
+                  ) + GAP;
+            }
             drawText(ui, p.definition.name, piece.x, piece.y + 20, {
               name: true,
               size: 16,

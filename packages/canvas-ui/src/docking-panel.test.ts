@@ -35,13 +35,18 @@ function draw(
     requestBerth: vi.fn(),
     cancelBerth: vi.fn(),
     leaveBerth: vi.fn(),
+    dockByItself: vi.fn(),
     moveCargo: vi.fn(),
     stopCargo: vi.fn(),
     useGate: vi.fn(),
+    keepGuns: vi.fn(),
   };
   const changed = vi.fn();
   const rect = panel.draw(ui, area, { ...base, ...change }, actions, changed);
-  return { buttons, words, actions, changed, rect };
+  const toggles = new Map(
+    ui.hits.map((hit) => [hit.id, () => void hit.action?.()]),
+  );
+  return { buttons, toggles, words, actions, changed, rect };
 }
 
 it("opens the free berths and asks for one, or for any", () => {
@@ -84,6 +89,38 @@ it("says what to do next, with distance, speed and sideways offset", () => {
     expect(words).toContain(word);
   buttons.get("dock-cancel")!();
   expect(actions.cancelBerth).toHaveBeenCalled();
+});
+
+it("offers the docking control of a station that has one, and flying by hand again", () => {
+  const kept = {
+      phase: "assigned",
+      berthId: "N2",
+      approach: { text: "Turn left.", distanceM: 90, speedMs: 4, offsetM: 1 },
+    },
+    none = draw(createDockingPanel(), kept),
+    offer = draw(createDockingPanel(), { ...kept, control: true });
+  // Without the service there is not a word about it.
+  expect([...none.buttons.keys()]).toEqual(["dock-cancel"]);
+  expect(none.words.join(" ")).not.toMatch(/control|dock/i);
+  expect(offer.words.join(" ")).toContain("docking control can dock for you");
+  expect([...offer.buttons.keys()]).toEqual(["dock-self", "dock-cancel"]);
+  offer.buttons.get("dock-self")!();
+  expect(offer.actions.dockByItself).toHaveBeenCalledWith(true);
+  const flying = draw(createDockingPanel(), {
+    ...{ ...kept, control: true },
+    flies: "in",
+  });
+  // It does not tell the pilot where to steer now.
+  expect(flying.words.join(" ")).toMatch(
+    /Docking control flies.*Any flight key/,
+  );
+  expect(flying.words.join(" ")).not.toContain("Turn left");
+  expect([...flying.buttons.keys()]).toEqual(["dock-by-hand"]);
+  flying.buttons.get("dock-by-hand")!();
+  expect(flying.actions.dockByItself).toHaveBeenCalledWith(false);
+  expect(
+    draw(createDockingPanel(), { ...kept, flies: "waits" }).words.join(" "),
+  ).toContain("in the way");
 });
 
 it("says when a berth is no longer kept, but not after the pilot gave it up", () => {
@@ -139,6 +176,25 @@ it("unloads and loads at a cargo bay, and says why crates wait", () => {
   expect(busy.actions.stopCargo).toHaveBeenCalled();
 });
 
+it("keeps the guns fed in a jump, only for somebody who learned it", () => {
+  const drive = (guns?: boolean) => ({
+    free: [],
+    gate: {
+      ...{ title: "Ready", tone: "ready" as const, text: "To Waypoint.", guns },
+      command: { id: "open" as const, text: "Start jump drive" },
+    },
+  });
+  const without = draw(createDockingPanel(), drive());
+  expect([...without.toggles.keys()]).toEqual([]);
+  const off = draw(createDockingPanel(), drive(false));
+  expect(off.rect.h).toBeGreaterThan(without.rect.h);
+  off.toggles.get("gate-guns")!();
+  expect(off.actions.keepGuns).toHaveBeenCalledWith(true);
+  expect(dockingRevision({ ...base, ...drive(true) })).not.toBe(
+    dockingRevision({ ...base, ...drive(false) }),
+  );
+});
+
 it("paints again only when something readable changes", () => {
   const a = dockingRevision(base);
   expect(dockingRevision({ ...base, rangeM: 640.3 })).toBe(a);
@@ -188,6 +244,7 @@ it("keeps every button inside the panel in a small window", () => {
             requestBerth: vi.fn(),
             cancelBerth: vi.fn(),
             leaveBerth: vi.fn(),
+            dockByItself: vi.fn(),
             moveCargo: vi.fn(),
             stopCargo: vi.fn(),
             useGate: vi.fn(),

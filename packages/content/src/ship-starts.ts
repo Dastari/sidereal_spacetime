@@ -56,6 +56,7 @@ export function shipStart(id: string): ShipPrefabDocumentV1 | undefined {
     logic: _logic,
     wakeBeside: _bunk,
     authoredGameplay: _fixed,
+    serviceLines: _lines,
     ...rest
   } = plan;
   const bare = readShipPrefab({

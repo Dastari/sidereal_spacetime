@@ -1,7 +1,9 @@
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import {
   fitDefinitionInSlot,
+  placeRefusal,
   slotForPlacement,
+  slotName,
   validateContainerAgainstSlotPolicy,
   type ContainerSlotPolicy,
   type ContainerSlotSpec,
@@ -30,6 +32,8 @@ export function compartmentError(
 ) {
   const policy = container.slotPolicy;
   if (!policy) return UNAVAILABLE;
+  const closed = placement && placeRefusal(policy, placement.x, placement.y);
+  if (closed) return closed;
   const contents = state.items.filter(
     (i) => i.containerId === container.id && i.id !== placement?.id,
   );
@@ -97,7 +101,6 @@ export function drawCompartment(
   ui: CanvasUI,
   box: Rect,
   index: number,
-  size: ContainerSlotSpec["sizeClass"],
   status: CompartmentStatus,
   details: {
     slot: ContainerSlotSpec;
@@ -110,8 +113,7 @@ export function drawCompartment(
   const { slot, stock, dim } = details;
   const item = itemDefinitionOf(stock);
   const refused = status === "Incompatible";
-  const label =
-    size === "long" ? "Long" : size === "compact" ? "Compact" : "Universal";
+  const label = slotName(slot) ?? "Any item";
   const number = String(index + 1).padStart(2, "0");
   const frame = { x: box.x + 2, y: box.y + 2, w: box.w - 4, h: box.h - 4 };
   drawSlot(ui, frame, {

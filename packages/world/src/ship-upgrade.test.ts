@@ -46,6 +46,8 @@ import {
   clearConstructionCollisionCache,
   constructionCollision,
 } from "./construction-doors";
+import { ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
+import { settleAmmoStores } from "./ship-ammo-stores";
 import { compileShipFlight } from "./construction-flight-compilation";
 import { readConstructionFlightInput } from "./construction-flight-input";
 import {
@@ -66,6 +68,7 @@ import {
   FED_WREN_R9_PIN,
   PREFAB_UPGRADE_SOURCES,
   REGISTERED_PREFAB_PINS,
+  SHIP_PLAN_MAGAZINE_PINS,
   SHIP_PLAN_R1_PINS,
   RJ_MARAUDER_PIN,
   RJ_MARAUDER_R4_PIN,
@@ -162,8 +165,11 @@ const FIELD: Record<string, string> = {
   by_container: "containerId",
 };
 
+/** Every fixture has ids of its own: what a ship is made of is remembered by them. */
+let started = 0;
 /** In-memory tables with the SpacetimeDB accessor shape (copied from ship-wipe.test.ts). */
-function fixture(sequence = 1) {
+function fixture() {
+  let sequence = 1 + 100_000 * started++;
   const tables = new Map<string, Row[]>();
   const key = (v: unknown) => String(v);
   const db = new Proxy({} as Record<string, any>, {
@@ -307,9 +313,15 @@ function liveWren(pin: PinnedPrefabShip, revision: number) {
   return { f, characterId, shipId, deckId };
 }
 
+/** Guns that had no places for their rounds get them with the upgrade; those are not counted. */
 const heldInventory = (f: ReturnType<typeof fixture>, shipId: string) => {
+  const rounds = new Set(
+    f.db.instanceInventoryBinding.rows
+      .filter((b: Row) => ammoStoreMount(b.placedObjectId))
+      .map((b: Row) => b.containerId),
+  );
   const containers = f.db.inventoryContainer.rows
-    .filter((c: Row) => c.shipId === shipId)
+    .filter((c: Row) => c.shipId === shipId && !rounds.has(c.id))
     .map((c: Row) => c.id)
     .sort();
   const items = f.db.inventoryItem.rows
@@ -361,35 +373,61 @@ test("upgrade table lists classify wiped per-ship tables once; the rest refuse",
     FED_WREN_R8_PIN,
     FED_WREN_R9_PIN,
     ...SHIP_PLAN_R1_PINS,
+    ...SHIP_PLAN_MAGAZINE_PINS,
   ]);
   expect(trustedPrefabTemplate("fed.s.wren").snapshot.sha256).toBe(
     FED_WREN_PIN.blueprintSha256,
   );
 });
 
-// The plans that got a cargo grid (#1241): the grid is new, the outside is the same, and a ship that
-// was issued before keeps its plan until an operator upgrades it with what lies aboard.
-test.each(SHIP_PLAN_R1_PINS.map((pin) => [pin.prefabId, pin] as const))(
-  "a ship of the first %s upgrades in place to the plan with a cargo grid",
-  HEAVY,
-  (prefabId, pin) => {
-    clearConstructionCollisionCache();
-    const old = readShipPrefab(
-        JSON.parse(
-          readFileSync(
-            new URL(
-              `./fixtures/${prefabId.replaceAll(".", "-")}-r1.prefab.json`,
-              import.meta.url,
-            ),
-            "utf8",
-          ),
+/** The plan of a pin that is no longer sold. Its description names the revision. */
+const planBefore = ({ prefabId, description }: PinnedPrefabShip) =>
+  readShipPrefab(
+    JSON.parse(
+      readFileSync(
+        new URL(
+          `./fixtures/${prefabId.replaceAll(".", "-")}-${/r\d+(?=\)$)/.exec(description)![0]}.prefab.json`,
+          import.meta.url,
         ),
+        "utf8",
       ),
+    ),
+  );
+
+test("the plans without a magazine have room on a cargo grid for the rounds, and the old ones are kept", () => {
+  for (const pin of SHIP_PLAN_MAGAZINE_PINS) {
+    const now = prefabById(pin.prefabId)!,
+      old = planBefore(pin);
+    expect(now.revision, pin.prefabId).toBe(old.revision + 1);
+    expect(
+      now.mounts.filter((m) => m.component.startsWith("magazine.")),
+      pin.prefabId,
+    ).toEqual([]);
+    expect(prefabCargoGrids(now).length, pin.prefabId).toBeGreaterThan(0);
+  }
+});
+
+// The plans that got a cargo grid (#1241), and three that lost their magazines: the outside is the same,
+// and a ship that was issued before keeps its plan until an operator upgrades it with what lies aboard.
+test.each(
+  [
+    ...SHIP_PLAN_R1_PINS,
+    ...SHIP_PLAN_MAGAZINE_PINS.filter((p) =>
+      ["fed.s.wren-plan", "cw.s.patrol-plan", "fed.l.bastion-plan"].includes(
+        p.prefabId,
+      ),
+    ),
+  ].map((pin) => [pin.description, pin] as const),
+)(
+  "a ship of the older plan %s upgrades in place to the plan of today",
+  HEAVY,
+  (_, pin) => {
+    clearConstructionCollisionCache();
+    const { prefabId } = pin,
+      old = planBefore(pin),
       now = prefabById(prefabId)!,
       target = REGISTERED_PREFAB_PINS.find((p) => p.prefabId === prefabId)!;
-    expect([old.revision, now.revision]).toEqual([1, 2]);
-    expect(prefabCargoGrids(old)).toEqual([]);
-    expect(prefabCargoGrids(now)).toHaveLength(1);
+    expect(prefabCargoGrids(now).length).toBeGreaterThan(0);
     const outside = (d: typeof old) => [
       d.volumes,
       d.mounts.filter((m) => m.attach !== "interior"),
@@ -425,14 +463,37 @@ test.each(SHIP_PLAN_R1_PINS.map((pin) => [pin.prefabId, pin] as const))(
       containerName: suit.containerName,
       definitionIdsJson: JSON.stringify(CREW_WARDROBE_KITS[suit.kit]),
     });
-    const before = heldInventory(f, shipId);
-    upgradePrefabShip(
-      f.ctx,
-      upgradeArgs(shipId, pin, {
-        targetPrefabId: prefabId,
-        expectedTargetBlueprintSha256: target.blueprintSha256,
-      }),
-    );
+    // The rounds are goods by now, as in every ship that has flown.
+    settleAmmoStores(f.ctx, shipId);
+    const before = heldInventory(f, shipId),
+      rounds = () =>
+        f.db.instanceInventoryBinding.rows.flatMap((b: Row) => {
+          const mountId = ammoStoreMount(b.placedObjectId);
+          if (!mountId) return [];
+          return f.db.inventoryItem.rows
+            .filter((i: Row) => i.containerId === b.containerId)
+            .map((i: Row) => ({ mountId, id: i.id, quantity: i.quantity }));
+        }),
+      kept = rounds().filter((r: Row) =>
+        now.mounts.some((m) => m.id === r.mountId),
+      ),
+      upgrade = () =>
+        upgradePrefabShip(
+          f.ctx,
+          upgradeArgs(shipId, pin, {
+            targetPrefabId: prefabId,
+            expectedTargetBlueprintSha256: target.blueprintSha256,
+          }),
+        );
+    // Nothing is thrown away: whoever has rounds in a magazine that goes takes them out first.
+    if (rounds().length > kept.length) {
+      expect(upgrade).toThrow(/rounds in it/);
+      for (const r of rounds())
+        if (!kept.some((k: Row) => k.id === r.id))
+          f.db.inventoryItem.id.delete(r.id);
+    }
+    upgrade();
+    expect(rounds()).toEqual(kept);
     expect(f.db.constructionInstance.id.find(shipId).blueprintSha256).toBe(
       target.blueprintSha256,
     );
@@ -440,8 +501,6 @@ test.each(SHIP_PLAN_R1_PINS.map((pin) => [pin.prefabId, pin] as const))(
   },
 );
 
-// Construction collision caches by instance id + revision, and every fixture mints the same ids
-// for different source revisions, so each liveWren starts from an empty cache.
 const upgradeCase = (pin: PinnedPrefabShip, revision: number) =>
   test(
     `a live Wren r${revision} upgrades to r10 in place: same ship, deck, pose, containers and items; the suit locker is stocked after`,
@@ -534,7 +593,9 @@ const upgradeCase = (pin: PinnedPrefabShip, revision: number) =>
       // Every container and item kept its identity, container and grid position.
       expect(heldInventory(f, shipId)).toEqual(before);
       expect(
-        f.db.instanceInventoryBinding.rows.map((b: Row) => ({ ...b })),
+        f.db.instanceInventoryBinding.rows
+          .filter((b: Row) => !ammoStoreMount(b.placedObjectId))
+          .map((b: Row) => ({ ...b })),
       ).toEqual(bound);
       // ...and the storage roots now sit at the r8 sockets with a qualified approach.
       const sockets = new Map(
@@ -1074,7 +1135,7 @@ test(
   HEAVY,
   () => {
     clearConstructionCollisionCache();
-    const f = fixture(120_000);
+    const f = fixture();
     f.as(OWNER);
     const characterId = onboardNewCharacter(f.ctx, "Marauder qualification");
     f.as(SHIP_OPERATOR);
@@ -1162,8 +1223,7 @@ test.each([false, true])(
   HEAVY,
   (moved) => {
     clearConstructionCollisionCache();
-    // Keep this instance distinct from the Wren/Wayfarer logic binding cache.
-    const f = fixture(moved ? 110_000 : 100_000);
+    const f = fixture();
     f.as(OWNER);
     const characterId = onboardNewCharacter(f.ctx, "Bastion qualification");
     f.as(SHIP_OPERATOR);
@@ -1427,7 +1487,7 @@ test(
   HEAVY,
   () => {
     clearConstructionCollisionCache();
-    const f = fixture(165_000);
+    const f = fixture();
     f.as(OWNER);
     const characterId = onboardNewCharacter(f.ctx, "Repair trial");
     f.as(SHIP_OPERATOR);
@@ -1480,9 +1540,9 @@ test(
 );
 
 /** Place a Bastion r5 with a floor crate, stacked crate, half-full propellant tank, and stocked suit locker (#432). */
-function bastionWithPlacedCargo(sequence = 175_000) {
+function bastionWithPlacedCargo() {
   clearConstructionCollisionCache();
-  const f = fixture(sequence);
+  const f = fixture();
   f.as(OWNER);
   const characterId = onboardNewCharacter(f.ctx, "Cargo upgrade trial");
   f.as(SHIP_OPERATOR);
@@ -1712,7 +1772,7 @@ test(
       stackedCrateId,
       tankId,
       lockerId,
-    } = bastionWithPlacedCargo(175_000);
+    } = bastionWithPlacedCargo();
     const cargoBefore = f.db.shipCargoContainer.rows.map((r: Row) => ({
       ...r,
     }));
@@ -1809,7 +1869,7 @@ test(
   HEAVY,
   () => {
     const { f, shipId, prefabId, baseCrateId, stackedCrateId, tankId } =
-      bastionWithPlacedCargo(180_000);
+      bastionWithPlacedCargo();
     // 1. Stale dry-run check when tank contents change between dry-run and apply.
     const dryArgs = upgradeArgs(shipId, FED_BASTION_PIN, {
       operationId: "cargo-stale-dry",

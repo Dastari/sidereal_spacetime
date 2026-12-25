@@ -532,6 +532,22 @@ export function isCompartmentSealed(
   ).has(compartmentId);
 }
 
+/** Shots have opened the hull, and a room behind it has lost its air. An open door is no such thing. */
+export const hullLostItsAir = (
+  ctx: Pick<ReadContext, "db">,
+  shipId: string,
+): boolean => {
+  const binding = shipPrefabBinding(ctx.db, shipId);
+  return (
+    !!binding &&
+    [
+      ...(ctx.db.prefabCompartmentAtmosphere?.by_ship.filter(shipId) ?? []),
+    ].some(({ pressureKpa }) => !isBreathablePressure(pressureKpa)) &&
+    directShipBreaches(ctx, binding, compartmentGeometry(binding)).hullLeakCells
+      .size > 0
+  );
+};
+
 /**
  * Invalidate cached voxel breaches and ensure any room breached by hull voxel
  * damage has an atmosphere row so the next world step tracks its leak (#892).

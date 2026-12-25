@@ -38,7 +38,8 @@ export const FACTORY_PROFILES = {
   drydock: machine("Assemble and launch", 8, 4, 410, 0, 32768),
   fabricator_sm: machine("Print and finish", 2, 2, 5, 0, 1024),
   fabricator_md: machine("Machine and fit", 3, 2, 24, 0, 2048),
-  fabricator_lg: machine("Assemble on gantry", 5, 3, 76, 0, 8192),
+  // Holds the 27 t of the largest reactor.
+  fabricator_lg: machine("Assemble on gantry", 5, 3, 76, 0, 32768),
   recycler: machine("Shred and sort", 3, 2, 17, 0, 48),
 } satisfies Record<Facility, ReturnType<typeof machine>>;
 
@@ -50,7 +51,7 @@ export const FACILITY_NAMES: Readonly<Record<Facility, string>> = {
   polymer_plant: "Polymer plant",
   composite_fabricator: "Composite fabricator",
   advanced_alloy_forge: "Press",
-  biotech_vat: "Biotech vat",
+  biotech_vat: "Plant vat",
   capital_forge: "Capital forge",
   drydock: "Drydock",
   // The rules number these by the size of what they build, not of the machine.
@@ -59,6 +60,14 @@ export const FACILITY_NAMES: Readonly<Record<Facility, string>> = {
   fabricator_lg: "Heavy fabricator",
   recycler: "Recycler",
 };
+const SIZE_NAMES: Readonly<Record<MachineSize, string>> = {
+  sm: "Small",
+  md: "Medium",
+  lg: "Large",
+  xl: "Extra large",
+};
+export const machineName = (facility: Facility, size: MachineSize) =>
+  `${SIZE_NAMES[size]} ${FACILITY_NAMES[facility].toLowerCase()}`;
 
 const liquids = new Set(
   "lithium-brine acidic-brine crude-hydrocarbons distilled-water liquid-hydrogen liquid-oxygen ammonia methanol plastics-feedstock industrial-acids ceramic-slurry neutron-paste coolant polymer-resin thermal-gel cryoresin neurogel med-gel".split(

@@ -153,6 +153,13 @@ export function splitVisitorDocument(
     );
     return to.length ? [...new Set(to)] : undefined;
   });
+  // A line would say what stands at its ends.
+  take([...DOCUMENT, "serviceLines"], doc.serviceLines, (line) => {
+    const to = [line.from, line.to].flatMap(
+      (id) => mountRoom.get(id.slice("mount:".length)) ?? [],
+    );
+    return to.length ? [...new Set(to)] : undefined;
+  });
   const bed = doc.wakeBeside && mountRoom.get(doc.wakeBeside);
   if (typeof bed === "number") {
     pieces[bed].push([

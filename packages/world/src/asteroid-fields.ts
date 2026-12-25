@@ -646,7 +646,7 @@ type InStation = (rock: {
   radius: number;
 }) => boolean;
 /** Every rock and piece that a circle meets on a straight way. Zero DB writes. */
-function fieldRocksAlong(
+export function fieldRocksAlong(
   db: FieldReadDb,
   systemId: string,
   from: { x: number; y: number },
@@ -731,7 +731,7 @@ function fieldRocksAlong(
 
 /** The cells that are left of a rock that is carved, for those who only look. Undefined for the others,
  * which are round. */
-function carvedForm(
+export function carvedForm(
   db: FieldReadDb,
   rock: Pick<ProceduralFieldRock, "id" | "x" | "y" | "radius" | "seed">,
 ) {
@@ -874,8 +874,7 @@ export const rockInCircle = (
       : Math.hypot(rock.x - at.x, rock.y - at.y) < rock.radius + radius;
   });
 
-/** The rocks that a shot in the plane of the ships can hit on its way. One below or above that plane
- * stops nothing. Of a rock that is carved it is the place where the first solid cell is met. */
+/** The rocks that a shot in the plane of the ships can hit on its way: those that stop a ship. Of a rock that is carved it is the place where the first solid cell is met. */
 export const fieldRocksForShot = (
   db: FieldReadDb,
   systemId: string,
@@ -883,14 +882,18 @@ export const fieldRocksForShot = (
   to: { x: number; y: number },
   inStation?: InStation,
 ): { id: string; x: number; y: number; radius: number }[] =>
-  fieldRocksAlong(db, systemId, from, to, 0, 0, inStation).flatMap((rock) => {
-    const { id, x, y, radius, height } = rock,
+  fieldRocksAlong(
+    db,
+    systemId,
+    from,
+    to,
+    0,
+    FIELD_FLIGHT_PLANE_MARGIN_M,
+    inStation,
+  ).flatMap((rock) => {
+    const { id, x, y, radius } = rock,
       form = carvedForm(db, rock);
-    if (!form)
-      return {
-        ...{ id, x, y },
-        radius: Math.sqrt(Math.max(0, radius * radius - height * height)),
-      };
+    if (!form) return { id, x, y, radius };
     const { frame, grid, left, inFrame } = form,
       far = Math.hypot(to.x - from.x, to.y - from.y),
       [ux, uy] = [(to.x - from.x) / far, (to.y - from.y) / far],

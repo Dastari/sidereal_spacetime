@@ -6,7 +6,7 @@ import {
   type SkillId,
 } from "@sidereal/content/progression";
 import type { ProgressState } from "@sidereal/canvas-ui";
-import { nameText } from "@sidereal/canvas-ui/kit";
+import { actionText, nameText } from "@sidereal/canvas-ui/kit";
 import { abilityOf } from "@sidereal/sim/abilities";
 
 interface ProgressRow {
@@ -124,7 +124,16 @@ export function skillNote(
   healthOf: (id: string) => number,
 ) {
   for (const { characterId, ability, target } of cues) {
-    if (characterId !== me) continue;
+    if (characterId !== me) {
+      // The other end of a line reads about it too.
+      if (!me || target !== me) continue;
+      if (ability === "treat") return "Somebody treats you. Stay close";
+      if (ability === "air-hose")
+        return "Your suits share their air and power. Stay close";
+      if (ability === "scoop-ready")
+        return "The ship takes you aboard when it passes you slowly";
+      continue;
+    }
     const targets = target ? target.split(",") : [],
       names = (of: typeof personOf, other: string) => {
         const known = targets.map((id) => of(id)).filter((n) => !!n);
@@ -141,6 +150,18 @@ export function skillNote(
           : `People within ${ABILITY_RULES.mapReachM} m can take your map now`;
       case "throw-line":
         return `Your line waits until ${names(personOf, "they")} take${targets.length && personOf(targets[0]!) ? "s" : ""} it`;
+      case "convoy":
+        return `Pilots within ${ABILITY_RULES.convoyReachM} m can join your next jump`;
+      case "overcharge":
+        return "Your guns fire twice as fast in a moment";
+      case "guns-locked":
+        return "Your weapons are locked until they cool down";
+      case "break-lock":
+        return "Nobody can lock a missile on you for a moment";
+      case "line-haul":
+        return "Your line brings it in. Keep the door open";
+      case "air-refill":
+        return "An air cache filled your suit up to half";
       case "push-it":
         return `At ${ABILITY_RULES.pushed * 100}% and wearing out: ${targets
           .map(
@@ -148,13 +169,76 @@ export function skillNote(
               `${nameText(partOf(id) ?? "part")} ${Math.round(healthOf(id) * 100)}%`,
           )
           .join(", ")}`;
+      case "emergency-restart":
+        return `Emergency power for ${abilityOf("emergency-restart")!.lastsMs / 1000} seconds. Then the batteries are empty`;
+      case "field-bench":
+        return `Making ${nameText(inventoryDefinition(target).name)}. Stand still`;
       case "jury-rig":
         return `${names(partOf, "The part")} holds for now. Repair it soon`;
+      case "numb":
+        return target && target !== "0"
+          ? `Numb: ${target} damage waits. It lands afterwards, over ${ABILITY_RULES.numbPaysMs / 1000} s`
+          : "Numb: damage waits. You cannot use a weapon";
+      case "numb-lands":
+        return `${target} damage still lands. Heal it if you can`;
+      case "last-stand":
+        return `Last Stand: ${ABILITY_RULES.lastStandHealth} health left. You cannot shoot for ${ABILITY_RULES.lastStandMs / 1000} s`;
+      case "treat":
+        return `Treating ${names(personOf, "them")}. Stay close`;
+      case "shared-air":
+        return `Your hose waits until ${names(personOf, "they")} take${targets.length && personOf(targets[0]!) ? "s" : ""} it`;
+      case "air-hose":
+        return "Your suits share their air and power. Stay close";
+      case "scoop":
+        return `Waiting for ${names(personOf, "them")} to say yes`;
+      case "scoop-ready":
+        return `Pass ${names(personOf, "them")} within ${ABILITY_RULES.scoopReachM} m, slower than ${ABILITY_RULES.scoopMps} m/s`;
       case "called-shot":
         return "Your hits near the mark go to that part first";
     }
   }
   return undefined;
+}
+/** Tanks of the own crew and trails of ships, as marks on the chart. */
+export function findsOnChart(
+  caches: readonly {
+    id: string;
+    crew: boolean;
+    left: number;
+    x: number;
+    y: number;
+  }[],
+  wakes: readonly {
+    id: string;
+    hull: string;
+    own: boolean;
+    heading: number;
+    jumpedMicros: bigint;
+    x: number;
+    y: number;
+  }[],
+  nowMicros: number,
+) {
+  return [
+    ...caches
+      .filter(({ crew }) => crew)
+      .map(({ id, x, y, left }) => ({
+        ...{ id, x, y },
+        name: "Air cache",
+        note: `For ${left} more`,
+      })),
+    ...wakes.map(({ id, x, y, heading, hull, own, jumpedMicros }) => {
+      const minutes = Math.max(
+        0,
+        Math.floor((nowMicros - Number(jumpedMicros)) / 60e6),
+      );
+      return {
+        ...{ id, x, y, heading },
+        name: own ? "Your wake" : `Wake of a size ${hull} ship`,
+        note: minutes ? `${minutes} min ago` : "Just now",
+      };
+    }),
+  ];
 }
 interface Offer {
   characterId: string;
@@ -163,11 +247,77 @@ interface Offer {
   /** Set when the server says this is offered to the player from however far. */
   name: string;
 }
-/** Whoever throws the player a line. */
-export function lineOffer(cues: Iterable<Offer>) {
-  for (const { characterId, ability, name } of cues)
-    if (ability === "throw-line" && name) return { characterId, name };
+/** Rally Point: the beacon that may bring the player back when they die. The one they chose first,
+ * then the newest. */
+export function beaconToComeBack(
+  gear: readonly {
+    id: string;
+    name: string;
+    open: boolean;
+    chosen: boolean;
+    startedMicros: bigint;
+  }[],
+) {
+  const beacon = gear
+    .filter(({ open }) => open)
+    .sort(
+      (a, b) =>
+        Number(b.chosen) - Number(a.chosen) ||
+        Number(b.startedMicros - a.startedMicros),
+    )[0];
+  return beacon && { id: beacon.id, name: beacon.name, chosen: beacon.chosen };
+}
+/** What the button says for each skill the server offers to the player, the one that may save a
+ * life first. */
+const OFFERS = [
+  ["throw-line", "Take the line of"],
+  ["scoop", "Come aboard with"],
+  ["shared-air", "Join suits with"],
+  ["umbrella", "Take the cover of"],
+  ["convoy", "Jump with"],
+  ["drone-foreman", "Take the repair drones of"],
+] as const;
+export function skillOffer(cues: Iterable<Offer>) {
+  const open = [...cues].filter(({ name }) => name);
+  for (const [ability, does] of OFFERS) {
+    const cue = open.find((cue) => cue.ability === ability);
+    if (cue)
+      return {
+        characterId: cue.characterId,
+        ability,
+        name: cue.name,
+        label: actionText(does, cue.name),
+      };
+  }
   return undefined;
+}
+/** What the pilot reads about the ships that work with theirs. */
+export function shipsNote(
+  pacts: readonly { kind: string; name: string; note: string; lead: boolean }[],
+) {
+  const cover = pacts.find(({ kind, name }) => kind === "umbrella" && name);
+  return (
+    convoyNote(pacts) ??
+    (cover &&
+      (cover.lead
+        ? `Your flak guns also cover ${nameText(cover.name)}`
+        : `${nameText(cover.name)} also shoots at missiles that fly at you`))
+  );
+}
+function convoyNote(
+  pacts: Iterable<{ kind: string; name: string; note: string; lead: boolean }>,
+) {
+  const own = [...pacts].filter(({ kind, name }) => kind === "convoy" && name);
+  if (!own.length) return undefined;
+  const led = own.filter(({ lead }) => lead),
+    stays = own.find(({ note }) => note);
+  if (stays)
+    return stays.lead
+      ? `${nameText(stays.name)} cannot come along: ${stays.note}`
+      : `Your ship cannot come along: ${stays.note}`;
+  return led.length
+    ? `${led.length === 1 ? nameText(led[0]!.name) : `${led.length} ships`} will make your next jump with you`
+    : `You make the next jump of ${nameText(own[0]!.name)} with them`;
 }
 /** Whoever stands near enough, or has mastered it, and offers a map of this system. The server
  * checks it again. */
@@ -187,7 +337,10 @@ export function mapOffer(
   for (const { characterId, ability, target, name } of cues) {
     const from = name || near.get(characterId);
     if (ability === "map-swap" && target === systemId && from)
-      return { characterId, name: from };
+      return {
+        ...{ characterId, ability, name: from },
+        label: actionText("Take the map of", from),
+      };
   }
   return undefined;
 }

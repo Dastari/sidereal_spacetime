@@ -340,3 +340,69 @@ export function solidParts(
     }
   return out;
 }
+
+/**
+ * Where a small circle that touches or lies in a carved rock is pushed to: along the walls of a cut, or
+ * out of the stone to the nearest open place. `at` is in metres from the middle of the grid. Undefined
+ * when it touches nothing. The circle is smaller than half a cell.
+ */
+export function pushOutOfCells(
+  left: Uint8Array,
+  n: number,
+  radiusM: number,
+  at: { x: number; y: number },
+  body: number,
+): { x: number; y: number } | undefined {
+  const cell = (2 * radiusM) / n,
+    column = (v: number) => Math.floor((v + radiusM) / cell),
+    solid = (cx: number, cy: number) =>
+      cx >= 0 && cy >= 0 && cx < n && cy < n && !!left[cy * n + cx],
+    /** Nearest place to `v` in this row or column of cells, `room` away from its borders. */
+    within = (v: number, c: number, room: number) => {
+      const from = c * cell - radiusM;
+      return Math.max(from + room, Math.min(from + cell - room, v));
+    };
+  let { x, y } = at;
+  if (solid(column(x), column(y))) {
+    // The middle lies in stone: to the nearest open cell, ring by ring.
+    const cx = column(x),
+      cy = column(y);
+    let best: { x: number; y: number; apart: number } | undefined;
+    for (let ring = 1; ring <= n; ring++) {
+      if (best && (ring - 1) * cell > best.apart) break;
+      for (let j = -ring; j <= ring; j++)
+        for (
+          let i = -ring;
+          i <= ring;
+          i += Math.abs(j) === ring ? 1 : 2 * ring
+        ) {
+          if (solid(cx + i, cy + j)) continue;
+          const px = within(x, cx + i, i ? body : 0),
+            py = within(y, cy + j, j ? body : 0),
+            apart = Math.hypot(px - x, py - y);
+          if (!best || apart < best.apart) best = { x: px, y: py, apart };
+        }
+    }
+    if (best) ({ x, y } = best);
+  }
+  // Away from every cell that it still touches. A corner takes more than one round.
+  for (let round = 0; round < 4; round++) {
+    let deepest = 1e-6,
+      to: { x: number; y: number } | undefined;
+    for (let cy = column(y - body); cy <= column(y + body); cy++)
+      for (let cx = column(x - body); cx <= column(x + body); cx++) {
+        if (!solid(cx, cy)) continue;
+        const dx = x - within(x, cx, 0),
+          dy = y - within(y, cy, 0),
+          far = Math.hypot(dx, dy),
+          deep = body - far;
+        if (far && deep > deepest) {
+          deepest = deep;
+          to = { x: x + (dx / far) * deep, y: y + (dy / far) * deep };
+        }
+      }
+    if (!to) break;
+    ({ x, y } = to);
+  }
+  return x === at.x && y === at.y ? undefined : { x, y };
+}

@@ -23,6 +23,7 @@ import {
   autopilotStep,
   ownShipAutopilot as ownAutopilotView,
   startAutopilot,
+  startDocking,
   stopAutopilot,
 } from "./ship-autopilot";
 import { endShipAutopilot } from "./ship-autopilot-order";
@@ -113,6 +114,8 @@ import * as passengerViews from "./construction-passenger-views";
 import { queueWayfarerFixedMainCorrection } from "./wayfarer-fixed-main-migration";
 import * as crewStanceRules from "./crew-stance";
 import { crewStance } from "./crew-stance-tables";
+import { ownRescueSuitProjection, rescueSuit } from "./rescue-suit-tables";
+import * as rescueSuits from "./rescue-suit";
 import * as crewPresentation from "./crew-presentation";
 import * as rosterEquipment from "./roster-equipment";
 import * as passengers from "./construction-passenger-authority";
@@ -254,6 +257,8 @@ import {
   enterConstructionPilotAuthority,
   canConsumeConstructionPilot,
   canRecordConstructionPilot,
+  noteSteering,
+  steeredJustNow,
   recoverConstructionPilotAuthority,
   recoverPendingConstructionPilots,
 } from "./construction-pilot-authority";
@@ -385,6 +390,8 @@ import {
 } from "./ship-mount-activation-tables";
 import {
   shipAmmoSpent,
+  shipLoadedTubes,
+  loadedTubesProjection,
   shipAmmoTest,
   rearmProjection,
   rearmStationProjection,
@@ -412,6 +419,7 @@ import {
   incomingMissileProjection,
 } from "./ordnance-tables";
 import * as missiles from "./missile-flight";
+import * as rockShots from "./rock-shots";
 import {
   shieldSector,
   shieldImpact,
@@ -514,10 +522,16 @@ import {
 import * as progression from "./progression";
 import { medkitUse, medkitWait } from "./medkit-use-tables";
 import * as abilityTables from "./ability-tables";
+import * as airCaches from "./air-cache";
+import * as placedGear from "./placed-gear";
+import * as shipWakes from "./ship-wake";
+import * as skillPacts from "./skill-pacts";
 import * as abilities from "./abilities";
+import * as droneForeman from "./drone-foreman";
 import { ventedUntil } from "./ability-state";
 import * as medkits from "./medkit-use";
 import { handRepair, handRepairEnd } from "./hand-repair-tables";
+import { workAtFieldBench } from "./field-bench";
 import * as handRepairs from "./hand-repair";
 import * as combatDamage from "./combat-damage";
 import * as characterDeath from "./character-death";
@@ -604,7 +618,10 @@ import { fitShipStores } from "./ship-stores-fit";
 import { refillSuitPropellant as refillSuitPropellantAction } from "./suit-propellant";
 import { fillQuantumTank as fillQuantumTankAction } from "./jump-drive-parts";
 import { buyShipFuel as buyShipFuelAction } from "./ship-fuel-sale";
-import { refuelShipFromCanister as refuelShipFromCanisterAction } from "./ship-propellant";
+import {
+  fillCanisterFromShip as fillCanisterFromShipAction,
+  refuelShipFromCanister as refuelShipFromCanisterAction,
+} from "./ship-propellant";
 import {
   stationConveyorLane,
   stationConveyorReceipt,
@@ -659,6 +676,11 @@ import * as lawAnswer from "./law-answer";
 import * as substances from "./substances";
 import { ownStationFreight as ownStationFreightRows } from "./station-freight";
 import * as stationJobs from "./station-jobs";
+import * as stationOrders from "./station-orders";
+import {
+  stationOrder,
+  visibleStationOrderProjection,
+} from "./station-orders-tables";
 import * as shipBuilding from "./ship-build";
 import * as shipBuildNew from "./ship-build-new";
 import * as shipBuildQueueOps from "./ship-build-queue";
@@ -730,6 +752,7 @@ import * as armouryTables from "./armoury-tables";
 import * as factoryBuilding from "./factory-building";
 import * as buildingMetal from "./building-metal";
 import * as gunLockers from "./gun-lockers";
+import * as ammoStores from "./ship-ammo-stores";
 import * as stationRacks from "./station-racks";
 import * as stationRacksTables from "./station-racks-tables";
 import * as factoryLines from "./factory-lines";
@@ -1086,6 +1109,7 @@ const db = schema(
     shipDisruption,
     shipMountActivation,
     shipMountTrace,
+    shipLoadedTubes,
     shipAmmoSpent,
     shipAmmoTest,
     shipMissileLock,
@@ -1278,6 +1302,7 @@ const db = schema(
     transitGateState,
     transitGateReceipt,
     shipTow,
+    rescueSuit,
     shipJumpDrive,
     shipJumpDriveReceipt,
     medkitUse,
@@ -1292,6 +1317,7 @@ const db = schema(
     stationDelivery,
     stationDeliveryShip,
     stationYard,
+    stationOrder,
     stationStockChange,
     stationFreight,
     stationFreightOrigin,
@@ -1340,6 +1366,15 @@ const alive =
   (ctx: C, args: A) => {
     combatDamage.requireAlive(ctx);
     action(ctx, args);
+  };
+/** For work that is done beside a talk: whoever stands there knows of it. */
+const thenTalk =
+  <C extends Parameters<typeof dialogues.refreshTalk>[0], A>(
+    action: (ctx: C, args: A) => void,
+  ) =>
+  (ctx: C, args: A) => {
+    action(ctx, args);
+    dialogues.refreshTalk(ctx);
   };
 /** Wrap an action callable either by the deployment operator or a live standing game character. */
 const operatorOrGameAction = <A>(
@@ -1684,6 +1719,14 @@ export const startShipAutopilot = db.reducer(
     startAutopilot(ctx, args, shipDocked);
   },
 );
+/** Docking control of the station flies the ship into the berth it keeps for it. */
+export const dockShipAutopilot = db.reducer(
+  { sequence: t.u64() },
+  (ctx, args) => {
+    auth.requireGame(ctx);
+    startDocking(ctx, args, shipDocked);
+  },
+);
 export const stopShipAutopilot = db.reducer(
   { sequence: t.u64() },
   (ctx, { sequence }) => {
@@ -1825,12 +1868,20 @@ export const setIntent = db.reducer(
     const boundFlight = !!ctx.db.constructionFlightBinding.shipId.find(
       actor.shipId,
     );
+    const repeats =
+      command.throttle === args.throttle &&
+      command.turn === args.turn &&
+      command.sprint === (args.sprint && args.throttle > 0) &&
+      !args.dx &&
+      !args.dy;
     const controlled =
       !onStair &&
       !evaBody &&
       seat?.operational &&
       seat.occupantId === actor.id &&
-      (!boundFlight || canRecordConstructionPilot(ctx, actor.id));
+      (!boundFlight ||
+        (repeats && steeredJustNow(ctx, actor.id, actor.shipId)) ||
+        canRecordConstructionPilot(ctx, actor.id));
     if ((args.throttle !== 0 || args.turn !== 0) && !controlled && !jetpack) {
       const reason =
         !onStair &&
@@ -2349,6 +2400,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     });
     const shipCountBeforeEconomy = ctx.db.ship.count();
     stepStationEconomy(ctx, previous?.last);
+    stationOrders.stepStationOrders(ctx, previous?.last);
     stepDeliveryShips(ctx, previous?.last);
     if (ctx.db.ship.count() !== shipCountBeforeEconomy) {
       shipExistsCache.clear();
@@ -2646,7 +2698,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           stepZones(ctx, systemId, ships, trace, tick),
         canPilot: (characterId, shipId, definition, shipMotion) => {
           const actor = ctx.db.character.id.find(characterId);
-          return (
+          const able =
             !!actor &&
             !combatDamage.isDead(ctx, characterId) &&
             !(lockedTransitShips
@@ -2671,8 +2723,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
                         !!powerOf(shipId)?.corePowered,
                     }
                   : undefined,
-              ))
-          );
+              ));
+          noteSteering(ctx, characterId, actor?.shipId ?? "", able);
+          return able;
         },
       });
     };
@@ -2710,7 +2763,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stationDocking.stepStationBerths(ctx);
     stationCargo.stepStationCargo(ctx);
     transitGate.stepTransitGatesTick(ctx);
-    jumpDrive.stepShipJumpDrives(ctx);
+    jumpDrive.stepShipJumpDrives(ctx, (shipId) =>
+      skillPacts.convoyWaitsMicros(ctx, shipId),
+    );
     shipTows.stepShipTows(ctx);
     shipLogic.stepShipLogic(ctx);
     shipMountActivations.stepShipDefense(ctx);
@@ -2719,7 +2774,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     shipMountActivations.stepMissileLocks(ctx);
     shipMountActivations.stepWeaponCooling(ctx, previous?.last);
     shipMountActivations.stepRailCharges(ctx);
+    ammoStores.stepAmmoStores(ctx, previous?.last);
     missiles.stepMissileFlights(ctx);
+    rockShots.stepRockShots(ctx);
     stationHatches.stepStationHatches(ctx);
     eva.stepEva(ctx);
     // Legacy rows remain preserved for explicit validated migration. A missing
@@ -2817,9 +2874,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       stationJobs.stepStationJobs(ctx);
       quests.stepQuestVisits(ctx);
       quests.stepQuestTimes(ctx);
-    }
-    if (!asleep && lifecycle.authorityTick(ctx) % 60n === 0n)
       stationWork.stepStationWork(ctx);
+    }
     tractorBeam.stepTractorBeams(ctx);
     dropScrap(ctx);
     stepShipSalvageBeams(ctx);
@@ -2953,6 +3009,11 @@ export const readyAbility = db.reducer(
   { ability: t.string(), slot: t.u8() },
   auth.gameAction(abilities.readyAbility),
 );
+/** Additive (#1465): switch a skill without a button on or off. */
+export const setSkillChoice = db.reducer(
+  { ability: t.string(), on: t.bool() },
+  auth.gameAction(abilities.setSkillChoice),
+);
 /** Additive (#471): take the map somebody beside you offers. */
 export const acceptMapOffer = db.reducer(
   { characterId: t.string() },
@@ -2962,6 +3023,41 @@ export const acceptMapOffer = db.reducer(
 export const acceptLineOffer = db.reducer(
   { characterId: t.string() },
   auth.gameAction(alive(abilities.acceptLine), true),
+);
+/** Additive (#1465): the health of one part goes into another of the same kind. */
+export const stripShipPart = db.reducer(
+  { targetId: t.string(), donorId: t.string() },
+  auth.gameAction(alive(handRepairs.stripPart), true),
+);
+/** Additive (#1465): the part that repair drones fix first, or "" for none. */
+export const aimRepairDrones = db.reducer(
+  { objectId: t.string() },
+  auth.gameAction(alive(repairBay.aimRepairDrones), true),
+);
+/** Additive (#1465): offer the repair drones to a docked ship, or call them back with "". */
+export const sendRepairDrones = db.reducer(
+  { shipId: t.string() },
+  auth.gameAction(alive(droneForeman.sendRepairDrones), true),
+);
+/** Additive (#1465): make a small thing out of the bag: "begin", "finish" when it is ready, or "cancel". */
+export const fieldBench = db.reducer(
+  {
+    productId: t.string(),
+    step: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(workAtFieldBench), true),
+);
+/** Additive (#1465): say yes to what the pilot of another ship offers. */
+export const acceptSkillOffer = db.reducer(
+  { characterId: t.string(), ability: t.string() },
+  auth.gameAction(alive(abilities.acceptSkillOffer), true),
+);
+/** Additive (#1465): the fallen choose to come back at the beacon of a friend, or not to. */
+export const comeBackAtBeacon = db.reducer(
+  { gearId: t.string(), yes: t.bool() },
+  auth.gameAction(placedGear.comeBackAt),
 );
 export const transferLiquid = db.reducer(
   {
@@ -3255,6 +3351,36 @@ export const visibleAbilityCues = db.view(
     ),
   ),
 );
+/** Additive (#1465): what players set down with a skill, where the viewer is. */
+export const visiblePlacedGear = db.view(
+  { name: "visible_placed_gear", public: true },
+  t.array(placedGear.gearProjection),
+  auth.gameView(placedGear.visibleGearView),
+);
+/** Additive (#1465): tanks that players left in space. */
+export const visibleAirCaches = db.view(
+  { name: "visible_air_caches", public: true },
+  t.array(airCaches.cacheProjection),
+  auth.gameView(airCaches.visibleCachesView),
+);
+/** Additive (#1465): ships that work together through a skill. */
+export const visibleSkillPacts = db.view(
+  { name: "visible_skill_pacts", public: true },
+  t.array(skillPacts.pactProjection),
+  auth.gameView(skillPacts.visiblePactsView),
+);
+/** Additive (#1465): signs of the skills of pilots on their ships. */
+export const visibleShipCues = db.view(
+  { name: "visible_ship_cues", public: true },
+  t.array(skillPacts.shipCueProjection),
+  auth.gameView(skillPacts.visibleShipCuesView),
+);
+/** Additive (#1465): trails of ships that jumped. */
+export const visibleShipWakes = db.view(
+  { name: "visible_ship_wakes", public: true },
+  t.array(shipWakes.wakeProjection),
+  auth.gameView(shipWakes.visibleWakesView),
+);
 /** Additive (#470): the player's own medkit use, wait and latest result. */
 export const ownMedkitUse = db.view(
   { name: "own_medkit_use", public: true },
@@ -3351,6 +3477,15 @@ export const refuelShipFromCanister = db.reducer(
   },
   auth.gameAction(alive(refuelShipFromCanisterAction), true),
 );
+/** Fill a fuel canister in reach from the tanks of the ship. */
+export const fillCanisterFromShip = db.reducer(
+  {
+    containerId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(fillCanisterFromShipAction), true),
+);
 /** Pour a canister of quantum fuel in reach into the tank of the ship's jump drive. */
 export const fillQuantumTank = db.reducer(
   {
@@ -3397,6 +3532,11 @@ export const ownExposure = db.view(
   { name: "own_exposure", public: true },
   t.array(eva.exposureProjection),
   auth.gameView(eva.ownExposure),
+);
+export const ownRescueSuit = db.view(
+  { name: "own_rescue_suit", public: true },
+  t.array(ownRescueSuitProjection),
+  auth.gameView(rescueSuits.ownRescueSuit),
 );
 export const ownEvaSuit = db.view(
   { name: "own_eva_suit", public: true },
@@ -3579,6 +3719,11 @@ export const visibleShipBarrels = db.view(
     ...shipMountActivations.visibleShipBarrels(ctx),
     ...stationDefence.visibleStationBarrels(ctx),
   ]),
+);
+export const visibleShipTubes = db.view(
+  { name: "visible_ship_tubes", public: true },
+  t.array(loadedTubesProjection),
+  auth.gameView(shipMountActivations.visibleShipTubes),
 );
 export const visibleShipRailCharges = db.view(
   { name: "visible_ship_rail_charges", public: true },
@@ -5479,6 +5624,11 @@ export const buildFactoryLine = db.reducer(
   },
   auth.gameAction(alive(factoryBuilding.buildFactoryLine), true),
 );
+/** A machine as a storage: what lies in it is there to take, and a small one is filled there. */
+export const openFactoryMachine = db.reducer(
+  { lineId: t.string(), machineId: t.string() },
+  auth.gameAction(alive(factoryLines.openFactoryMachine), true),
+);
 /** The hand slots of a small machine (#699). */
 export const loadFactoryMachine = db.reducer(
   {
@@ -5621,7 +5771,7 @@ export const ownStationWork = db.view(
 );
 export const abandonQuest = db.reducer(
   { questId: t.string() },
-  auth.gameAction(quests.abandonQuest, true),
+  auth.gameAction(thenTalk(quests.abandonQuest), true),
 );
 export const visibleBrokenCameras = db.view(
   { name: "visible_broken_cameras", public: true },
@@ -5686,6 +5836,16 @@ export const startMaking = db.reducer(
   },
   auth.gameAction(alive(research.startMaking), true),
 );
+/** Additive (#1465): the same with the stats the maker chose, for twice the material. */
+export const startCustomOrder = db.reducer(
+  {
+    definitionId: t.string(),
+    stats: t.array(t.string()),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(research.startMaking), true),
+);
 export const collectResearch = db.reducer(
   { expectedRevision: t.u64(), operationId: t.string() },
   auth.gameAction(alive(research.collectResearch), true),
@@ -5718,6 +5878,7 @@ export const visibleRackSlots = db.view(
   auth.gameView((ctx) => [
     ...stationRacks.visibleRackSlots(ctx),
     ...gunLockers.visibleGunLockers(ctx),
+    ...ammoStores.visibleMagazines(ctx),
   ]),
 );
 
@@ -5970,6 +6131,20 @@ export const sellBulkGoods = db.reducer(
   },
   auth.gameAction(alive(bulkSale.sellBulkGoods), true),
 );
+/** Additive (#1438): what the shops in this room ask players to bring. */
+export const visibleStationOrders = db.view(
+  { name: "visible_station_orders", public: true },
+  t.array(visibleStationOrderProjection),
+  auth.gameView(stationOrders.visibleStationOrders),
+);
+export const takeStationOrder = db.reducer(
+  { orderId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(stationOrders.takeStationOrder), true),
+);
+export const deliverStationOrder = db.reducer(
+  { orderId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(stationOrders.deliverStationOrder), true),
+);
 /** Additive (#1036): buy a finished ship at the counter of the yard. */
 export const buyYardShip = db.reducer(
   {
@@ -6058,15 +6233,15 @@ export const ownJobs = db.view(
 );
 export const takeStationJob = db.reducer(
   { jobId: t.string(), operationId: t.string() },
-  auth.gameAction(alive(stationJobs.takeStationJob), true),
+  auth.gameAction(alive(thenTalk(stationJobs.takeStationJob)), true),
 );
 export const claimStationJob = db.reducer(
   { jobId: t.string(), operationId: t.string() },
-  auth.gameAction(alive(stationJobs.claimStationJob), true),
+  auth.gameAction(alive(thenTalk(stationJobs.claimStationJob)), true),
 );
 export const dropStationJob = db.reducer(
   { jobId: t.string() },
-  auth.gameAction(alive(stationJobs.dropStationJob), true),
+  auth.gameAction(alive(thenTalk(stationJobs.dropStationJob)), true),
 );
 export const operatorGrantCurrency = db.reducer(
   {
@@ -6141,7 +6316,8 @@ export const operatorRemoveSystemField = db.reducer(
 /** The way home from another star system for a ship that cannot fly any more. */
 export const callShipTow = db.reducer(
   { call: t.bool() },
-  auth.gameAction(alive(shipTows.callShipTow), true),
+  // Also for the dead: the death screen offers it.
+  auth.gameAction(shipTows.callShipTow, true),
 );
 export const visibleShipTows = db.view(
   { name: "visible_ship_tows", public: true },
@@ -6189,7 +6365,18 @@ export const requestShipJumpDrive = db.reducer(
     targetY: t.f64(),
     targetName: t.string(),
   },
-  auth.gameAction(alive(jumpDrive.requestShipJumpDrive), true),
+  auth.gameAction(
+    alive(
+      (
+        ctx: Parameters<typeof jumpDrive.requestShipJumpDrive>[0],
+        args: jumpDrive.RequestShipJumpDriveArgs,
+      ) => {
+        if (jumpDrive.requestShipJumpDrive(ctx, args))
+          skillPacts.jumpTogether(ctx, args);
+      },
+    ),
+    true,
+  ),
 );
 export const cancelShipJumpDrive = db.reducer(
   {

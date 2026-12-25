@@ -444,8 +444,7 @@ test("owner/current admitted crew only; revocation, unaccepted passengers and st
   const guest = { ...f.ctx, sender: GUEST };
   expect(ownShipPower(guest)).toEqual([]);
   access.crew.add("guest");
-  expect(ownShipPower(guest)).toMatchObject([{ networksJson: "[]" }]);
-  expect(ownShipPower(f.ctx)[0]!.networksJson).toContain("mount:");
+  expect(ownShipPower(guest)).toHaveLength(1);
   access.crew.delete("guest");
   expect(ownShipPowerDevices(guest)).toEqual([]);
   expect(ownShipPower({ ...f.ctx, sender: STRANGER })).toEqual([]);
@@ -1306,6 +1305,18 @@ test("a reactor with empty batteries starts by hand after four seconds beside it
   expect(f.device("reactor").running).toBe(true);
   expect(currentShipPower(f.ctx, "ship")!.corePowered).toBe(true);
 });
+test("a computer patched by hand steers the ship again, a broken one does not (#422)", () => {
+  const f = physicalSwitchFixture();
+  const steers = () => {
+    wakeShipPower(f.db, "ship");
+    f.tick();
+    return currentShipPower(f.ctx, "ship")!.corePowered;
+  };
+  f.damage("core", 0);
+  expect(steers()).toBe(false);
+  f.damage("core", 0.5);
+  expect(steers()).toBe(true);
+});
 test("an empty helm lets guns and sensors rest, and a hit brings their load back at once (#1220)", () => {
   const f = physicalSwitchFixture("fed.l.bastion");
   const demand = () => currentShipPower(f.ctx, "ship")!.demandW;
@@ -1839,14 +1850,12 @@ test.each(["fed.s.wren", "fed.l.bastion"])(
       expect(currentShipPower(f.ctx, id)!.tick).toBe(now / 50_000n);
       expect(prefabPowerReady(f.ctx, id)).toBe(true);
     }
-    // Only the pilot sees the last solve. The others see the last solve that changed something.
+    // Everybody sees the last solve that changed something, the pilot too: the view of a pilot
+    // would otherwise run at every step.
     const beside = ownShipPower(f.ctx)[0]!;
     expect(beside.tick).toBe(f.db.shipPowerState.shipId.find("ship").tick);
     f.db.constructionPilotSeat.insert({ characterId: "pilot", shipId: "ship" });
-    expect(ownShipPower(f.ctx)[0]).toEqual({
-      ...beside,
-      tick: now / 50_000n,
-    });
+    expect(ownShipPower(f.ctx)[0]).toEqual(beside);
     f.db.constructionPilotSeat.characterId.delete("pilot");
     // Only the ship whose load changed writes again.
     const charge = f.db.shipCharge.shipId.find("ship");

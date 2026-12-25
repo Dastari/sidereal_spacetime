@@ -31,6 +31,7 @@ import {
   loadPieceShapes,
 } from "../../packages/render/src/conveyor/assets";
 import { loadFlightlinePart } from "../../packages/render/src/crew/crew-flightline";
+import { createEmptyTubes } from "../../packages/render/src/loaded-tubes";
 import { studyMaterials } from "../../packages/render/src/crew/crew-study-materials";
 import { loadWornItem } from "../../packages/render/src/crew/worn-item-view";
 import { finishFreight } from "../../packages/render/src/freight-paint";
@@ -77,6 +78,8 @@ export interface Entry {
   theme?: ShipThemeId;
   faction?: string;
   far?: boolean;
+  /** A launcher that is not full: its loaded tubes, the first in the lowest bit. */
+  tubes?: number;
   /** Text under the picture instead of the id. */
   label?: string;
   /** Degrees; the default looks at the front from the right. */
@@ -313,6 +316,7 @@ async function place(entry: Entry): Promise<TransformNode> {
   return root;
 }
 
+const emptyTubes = createEmptyTubes(scene);
 const sheet = document.createElement("canvas"),
   paper = sheet.getContext("2d")!;
 async function draw(entries: Entry[], options: Options = {}) {
@@ -370,6 +374,14 @@ async function draw(entries: Entry[], options: Options = {}) {
       camera.minZ = camera.radius * 0.02;
       camera.maxZ = camera.radius * 5;
       metre = height / (2 * camera.radius * Math.tan(camera.fov / 2));
+      emptyTubes.begin();
+      if (entry.tubes !== undefined)
+        emptyTubes.add(
+          entry.id.replace(/^module\./, ""),
+          entry.tubes,
+          root.computeWorldMatrix(true),
+        );
+      emptyTubes.end();
       await scene.whenReadyAsync();
       scene.render();
       paper.drawImage(engine.getRenderingCanvas()!, x, y, width, height);

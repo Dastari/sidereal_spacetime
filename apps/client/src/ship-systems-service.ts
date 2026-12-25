@@ -479,6 +479,16 @@ export function openShipSystemsService(
         // The work shows on the HUD, and moving away ends it.
         callbacks.close();
       }),
+    stripPart: (targetId, donorId) =>
+      void runRepairOrFit("hand:" + targetId, async () => {
+        await connection.reducers.stripShipPart({ targetId, donorId });
+      }),
+    aimDrones: (targetId, first) =>
+      void runRepairOrFit("hand:" + targetId, async () => {
+        await connection.reducers.aimRepairDrones({
+          objectId: first ? targetId : "",
+        });
+      }),
     repairRoute: (routeId) => {
       const shipId = context().instance?.id ?? context().actor?.shipId;
       if (!shipId) return;

@@ -1,7 +1,7 @@
 {
   "surfaceSha256": "32d9869bb179010ac11c33e4e0cbd2813ce07ab87d30abd70d564394a6d6f9bb",
-  "bytes": 12736281,
-  "sha256": "e7a286502174a2a8f2e69d4f5a37e6adc5eef7203b87eda259c3de5314dc99d7",
+  "bytes": 12732399,
+  "sha256": "187b8773e651fcdd853e13d97ed1f908c2dda78b796eaf1aaef19eff0e490631",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -1517,21 +1517,21 @@
     },
     {
       "id": "module.missile-pod.sm",
-      "sha256": "762d55be9389ef3a5961c7fe183ba3acc1813db6009aed94b9b9dd74d815de60",
+      "sha256": "2d729e15dc30b56ee034f1461d5953b9e662bb56019115d05f56ad0046bf58ef",
       "triangles": 1224,
       "bytes": 45680
     },
     {
       "id": "module.missile-pod.md",
-      "sha256": "831e225a9782b10f8d25d7618c6c6919d8759c31397979c45700a076ccd73f32",
-      "triangles": 2660,
-      "bytes": 88136
+      "sha256": "7cc052cf469e29f073bb61027241ad3160c25ec687332f6a45329fcad04fcf44",
+      "triangles": 2312,
+      "bytes": 77208
     },
     {
       "id": "module.missile-pod.lg",
-      "sha256": "d88007753d9229a8224ad63b1eb2576f7d7681a758a885edc2cba72552b02f52",
-      "triangles": 3782,
-      "bytes": 123032
+      "sha256": "6996015df7c7a6559cd1fa6bb0afbe5f389b2aa69d27c9e19f07edb45e902a0b",
+      "triangles": 3296,
+      "bytes": 108592
     },
     {
       "id": "module.torpedo-launcher.md",
@@ -1595,39 +1595,39 @@
     },
     {
       "id": "module.magazine.ballistic.sm",
-      "sha256": "5ab40582ef511c394e3f4bc4930e66b62aa7ebb80dffbde19e076bd97a191450",
-      "triangles": 1331,
-      "bytes": 45400
+      "sha256": "4a41e2e6e48ca75c04fb094ebb72cc37c8109b2fc4c9f57e88ac1d5d07033340",
+      "triangles": 1412,
+      "bytes": 45332
     },
     {
       "id": "module.magazine.ballistic.md",
-      "sha256": "252bbffa8f4d506ba65cb8a2ddad8f4c3113dc7de1a9d6f60d7e875333987503",
-      "triangles": 2568,
-      "bytes": 78512
+      "sha256": "d1f6cf6e4c8c1dfa0f8436057e885fb329ca06ae6975e1904787762863ba29ac",
+      "triangles": 2754,
+      "bytes": 79428
     },
     {
       "id": "module.magazine.ballistic.lg",
-      "sha256": "b0110ceb474d7b016a415ca4c87589b4cf733e154a8cb3ed7d569a7ea7c31ea5",
-      "triangles": 2998,
-      "bytes": 88656
+      "sha256": "27b2d088ef2f050de2769d2b1f58c87cfa865ac10baa0f6c492108de06abce97",
+      "triangles": 3252,
+      "bytes": 90312
     },
     {
       "id": "module.magazine.missile.md",
-      "sha256": "c672b3b065b6b5a0edb5c67801d60bc7b65dcf9622582cb0a3db037378c0d95c",
-      "triangles": 1378,
-      "bytes": 52972
+      "sha256": "a5f8f03c06fee8304406a9057b7959cbff7595fa3447258bdbf5ef8c9e2fe213",
+      "triangles": 1534,
+      "bytes": 56324
     },
     {
       "id": "module.magazine.missile.lg",
-      "sha256": "da1afe4febaefbf619b45042869a90df52305ffe25539b24897d1f424ebdc8cb",
-      "triangles": 4214,
-      "bytes": 143812
+      "sha256": "0cad77baa2f8b35c7da5300ed448f01e7490397a2a1a12300b622d59aaf5c1f8",
+      "triangles": 4870,
+      "bytes": 161080
     },
     {
       "id": "module.magazine.torpedo.lg",
-      "sha256": "dd5eb54be4c72b75a0ec79818a70dda5f8fea6f5e50bb99d4df64b6bc887c78a",
+      "sha256": "8dd8f49c7889bea64a3e60936b07aad5d550ab37a149d66e000e20b5bf98ade7",
       "triangles": 3348,
-      "bytes": 100364
+      "bytes": 100428
     },
     {
       "id": "module.shield-generator.sm",

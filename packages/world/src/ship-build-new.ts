@@ -87,7 +87,7 @@ import {
   type QueueRow,
 } from "./ship-build-queue";
 import { shipBuildId } from "./ship-feature-qualification";
-import { hasFreeBerth, moorNewShip } from "./station-docking";
+import { hasFreeBerth, moorShip } from "./station-docking";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { stationStructureFor } from "./station-plans";
 import { requireOpen, servedAt } from "./station-shops";
@@ -382,7 +382,7 @@ function launch(
   );
   settleGuns(ctx, shipId, newShipOrder(design, catalog), catalog);
   publishExterior(ctx, shipId, design);
-  if (!moorNewShip(ctx, host, shipId, actor.id))
+  if (!moorShip(ctx, host, shipId, actor.id))
     throw Error("The berth is not free any more");
 }
 

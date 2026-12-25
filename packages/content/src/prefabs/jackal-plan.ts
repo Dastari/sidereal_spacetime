@@ -41,6 +41,7 @@ const OUTLINE: Pt[] = [
 ];
 export const JACKAL_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "rj.s.jackal-plan",
+  revision: 2,
   name: "Jackal",
   description: "Salvage cutter for two: one room to live in, one hold to fill.",
   faction: "Riftjack",
@@ -61,7 +62,7 @@ export const JACKAL_PLAN: ShipPrefabDocumentV1 = prefab({
       room("eng", "ENGINE", "engineering", [0, -5, 3, 4]),
       {
         ...room("hold", "LOOT HOLD", "cargo", [3, -5, 8, -1]),
-        cargoGrid: [5, -3, 7, -2] as [number, number, number, number],
+        cargoGrid: [5, -3, 8, -2] as [number, number, number, number],
       },
       room("den", "DEN", "lounge", [3, -1, 8, 2]),
       room("nook", "BUNK", "quarters", [3, 2, 6, 4]),
@@ -74,7 +75,8 @@ export const JACKAL_PLAN: ShipPrefabDocumentV1 = prefab({
     door("d-engine", [3, -1], [3, 1], "door.blast"),
     door("d-eng-hold", [3, -4], [3, -2], "door.blast"),
     door("d-hold", [4, -1], [6, -1], "door.airlock"),
-    door("d-hold-bridge", [8, -3], [8, -2], "door.airlock"),
+    // Along the window, past the crates.
+    door("d-hold-bridge", [8, -2], [8, -1], "door.airlock"),
     edge("o-nook", [3, 2], [6, 2], "open"),
     door("d-wash", [6, 2], [7, 2]),
     door("d-bridge", [8, -1], [8, 1], "door.sliding"),
@@ -99,7 +101,6 @@ export const JACKAL_PLAN: ShipPrefabDocumentV1 = prefab({
     module("battery", "battery.sm", [2, -5], "port"),
     module("life", "life-support.sm", [0, -3], "fore"),
     module("bunk", "crew-bunk.sm", [3, 3], "starboard"),
-    module("ammo", "magazine.ballistic.sm", [7, -2], "aft"),
     module("helm", "console.navigation.sm", [11, 0.5]),
     module("core", "computer-core.sm", [8, 3], "starboard"),
   ],

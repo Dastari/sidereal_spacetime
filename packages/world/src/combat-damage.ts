@@ -21,7 +21,10 @@ import { stationDeckOf } from "./station-visit";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import { SenderError, t } from "spacetimedb/server";
 import type world from "./index";
-import { readShipPrefab } from "@sidereal/content/ship-prefab";
+import {
+  sharedShipPrefab,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
 import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { shipToWorld, type EvaShipModel } from "@sidereal/sim/eva";
@@ -29,6 +32,7 @@ import { GUN_PLATFORM } from "@sidereal/sim/gun-platform";
 import { EVA_SUIT_RESOURCES, evaExposureKind } from "@sidereal/sim/eva-suit";
 import { isBreathablePressure } from "@sidereal/sim/compartment-pressure";
 import { characterInteriorExposure, isAirUnsafe } from "./compartment-pressure";
+import { stepRescueSuits, wearsRescueSuit } from "./rescue-suit";
 import { parseFactoryMachineBeamId } from "@sidereal/sim/factory-line-designs";
 import { damageFactoryMachineByShot } from "./factory-lines";
 import {
@@ -53,7 +57,17 @@ import { noteSafetyChecked, safetyCheckDue, wakeShipPower } from "./ship-rest";
 import { releaseForDeath, vitalsOf } from "./character-death";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { guardianOf } from "./cover";
-import { bracedUntil, effectsOf, hasTalent, stopDose } from "./ability-state";
+import {
+  SHIELD_PATIENT,
+  bracedUntil,
+  cueUntil,
+  effectsOf,
+  hasTalent,
+  stopDose,
+} from "./ability-state";
+import { standsAgain } from "./last-stand";
+import { forgetNumb, keepsForLater } from "./numb";
+import { noteFoes } from "./placed-gear";
 import { settleShipLoss } from "./ship-lost";
 import { wornFigures } from "./item-gear";
 import { figuresNow, noRecoveryUntil } from "./substances";
@@ -149,6 +163,8 @@ export interface DamageCharacterOptions {
   bypassArmor?: boolean;
   /** Fraction `[0, 1]` of equipped character armour mitigation pierced by this calibre. */
   armorPenetration?: number;
+  /** It waited already (Numb) and lands now. */
+  waited?: boolean;
   /** A hit by somebody: from where, and whether they could be noticed. */
   strike?: Strike;
 }
@@ -217,7 +233,8 @@ export function damageCharacter(
   const bypassArmor = options?.bypassArmor ?? implicitEvaImpactBypass;
   const mitigation =
     !bypassArmor && damage > 0
-      ? bracedUntil(ctx.db, characterId, now)
+      ? bracedUntil(ctx.db, characterId, now) ||
+        cueUntil(ctx.db, characterId, SHIELD_PATIENT, now)
         ? MAX_CHARACTER_ARMOR_MITIGATION
         : equippedArmorMitigationFor(ctx, characterId)
       : 0;
@@ -252,7 +269,32 @@ export function damageCharacter(
   if (covered)
     damageCharacter(ctx, guardian!, covered, cause, { bypassArmor: true });
   const effectiveDamage = landed - covered;
-  const result = hitCharacter(baseVitals, effectiveDamage, now);
+  if (cause?.actorId) noteFoes(ctx, characterId, cause.actorId);
+  if (
+    !options?.waited &&
+    conditionOf(baseVitals.state) !== "dead" &&
+    keepsForLater(ctx, characterId, effectiveDamage, cause)
+  ) {
+    const waits = {
+      hitSequence: 0n,
+      lastHitDamage: 0,
+      ...row,
+      characterId,
+      ...settledVitals(baseVitals, now),
+      lastDamageMicros: now,
+      checkpointMicros: now,
+    };
+    if (row) ctx.db.characterVitals.characterId.update(waits);
+    else ctx.db.characterVitals.insert(waits);
+    stopDose(ctx.db, characterId);
+    return { ...NO_DAMAGE, damage: effectiveDamage };
+  }
+  const struck = hitCharacter(baseVitals, effectiveDamage, now),
+    result = standsAgain(ctx, characterId, struck, {
+      now,
+      // Bad air is not a hit.
+      hit: !bypassArmor || !!cause?.actorId,
+    });
   const next = {
     characterId,
     ...result.vitals,
@@ -262,7 +304,8 @@ export function damageCharacter(
   };
   if (row) ctx.db.characterVitals.characterId.update(next);
   else ctx.db.characterVitals.insert(next);
-  if (result.applied > 0) stopDose(ctx.db, characterId);
+  // Damage that waited is no new hit.
+  if (result.applied > 0 && !options?.waited) stopDose(ctx.db, characterId);
   // One lifecycle event per applied hit: the killing hit is the death.
   if (result.applied > 0)
     recordLifecycleEvent(
@@ -283,6 +326,7 @@ export function damageCharacter(
       },
     );
   if (result.killed) {
+    forgetNumb(ctx, characterId);
     releaseForDeath(ctx, characterId);
     const shipId = ctx.db.character.id.find(characterId)?.shipId;
     // The last one who could have saved a ship without power.
@@ -304,7 +348,7 @@ export function damageCharacter(
 }
 
 type PrefabBinding = {
-  doc: ReturnType<typeof readShipPrefab>;
+  doc: ShipPrefabDocumentV1;
   catalog: string;
 };
 const bindings = new Map<
@@ -336,7 +380,7 @@ function parseBinding(documentJson: string): PrefabBinding | undefined {
     ).prefab;
     if (!binding || typeof binding.catalog !== "string") return;
     return {
-      doc: readShipPrefab(binding.document),
+      doc: sharedShipPrefab(binding.document, binding.catalog),
       catalog: binding.catalog,
     };
   } catch {
@@ -509,6 +553,8 @@ export function handleShipDestruction(
   return wreck;
 }
 
+/** How the cause of the damage to a part begins that was stripped to mend another one. */
+export const STRIPPED = "strip:";
 /** Damage a placed component (`mount:<id>`) of the prefab ship `shipId`. */
 export function damageComponent(
   ctx: Context,
@@ -611,7 +657,11 @@ export function damageComponent(
       markShipFlightDirty(ctx, shipId);
     }
     const lost = state.state === "destroyed" && row?.state !== "destroyed";
-    const parts = lost && shipPrefabBinding(ctx.db, shipId);
+    // A part that was stripped for another has nothing left to lose into space (#1465).
+    const parts =
+      lost &&
+      !cause.causationId.startsWith(STRIPPED) &&
+      shipPrefabBinding(ctx.db, shipId);
     if (parts) shedPart(ctx, shipId, parts, objectId, mount.component);
     // A repaired and destroyed ship meets the repeat limits of the experience.
     if (!wreckAlready) settleShipLoss(ctx, shipId, cause);
@@ -734,7 +784,8 @@ export function closeVisor(ctx: Context, characterId: string) {
 
 function interiorExposureFor(ctx: Pick<Context, "db">, characterId: string) {
   const interior = characterInteriorExposure(ctx, characterId);
-  if (interior === "none") return "none" as const;
+  if (interior === "none" || wearsRescueSuit(ctx, characterId))
+    return "none" as const;
   const suitExposure = suitExposureFor(ctx, characterId);
   if (suitExposure === "none") return "none" as const;
   if (interior === "hypoxia") return "hypoxia" as const;
@@ -781,6 +832,7 @@ export function stepDamage(ctx: Context) {
     )
       ctx.db.characterVitals.characterId.update({ ...row, ...settled });
   }
+  stepRescueSuits(ctx);
   // One clock follows a character through an airlock, even when the
   // exposure changes kind. Zero means safe. Otherwise this is the next
   // damage deadline, including a single breath reserve on initial exposure.

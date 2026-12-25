@@ -1,10 +1,7 @@
 /** Invented belongings for review captures. Nothing here reaches a server. */
 import type { InventoryState } from "@sidereal/canvas-ui";
 import { ARMOURY_ENTRIES } from "@sidereal/content/gear-sets";
-import {
-  HANDHELD_DEFINITIONS,
-  inventoryDefinition,
-} from "@sidereal/content/inventory";
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
   buildHandheldDisplayPolicy,
   buildSuitLockerPolicy,
@@ -81,10 +78,7 @@ const bays = (
   name: string,
   kind: Parameters<typeof buildHandheldDisplayPolicy>[0],
 ) => {
-  const preset = buildHandheldDisplayPolicy(
-    kind,
-    HANDHELD_DEFINITIONS.map((d) => d.id),
-  );
+  const preset = buildHandheldDisplayPolicy(kind);
   return fixture(id, name, preset);
 };
 
@@ -184,15 +178,18 @@ export function fixtureInventory(kind: string): InventoryState {
       fixture(
         "guns",
         "Gun rack",
-        buildWeaponRackPolicy([["long-gun", "long-gun", "long-gun"]], true),
+        buildWeaponRackPolicy(
+          [["weapon.long-gun", "weapon.long-gun", "weapon.long-gun"]],
+          true,
+        ),
       ),
       fixture(
         "wall",
         "Armoury rack",
         buildWeaponRackPolicy([
-          ["long-gun", "long-gun"],
-          ["long-gun", "heavy"],
-          ["sidearm", "sidearm"],
+          ["weapon.long-gun", "weapon.long-gun"],
+          ["weapon.long-gun", "weapon.heavy"],
+          ["weapon.sidearm", "weapon.sidearm"],
         ]),
       ),
       fixture("ship-guns", "Gun locker", GUN_LOCKER_RACK),

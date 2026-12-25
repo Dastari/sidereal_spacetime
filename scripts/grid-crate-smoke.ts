@@ -16,6 +16,7 @@ import {
 } from "../packages/sim/src/cargo-containers";
 import { prefabEvaModel } from "../packages/sim/src/eva";
 import { prefabCargoSockets } from "../packages/sim/src/prefab-cargo-sockets";
+import { FITTED_STORAGE } from "../packages/sim/src/fitted-storage";
 import { prefabToShipMetres } from "../packages/sim/src/prefab-construction";
 import { standsOnCargoGrid } from "../packages/sim/src/grid-storage";
 import { shipLogicModel } from "../packages/sim/src/ship-logic-model";
@@ -212,7 +213,7 @@ export async function gridCrateSmoke(
     const reach = (
       test: (r: { id: string; placedObjectId: string }) => boolean,
     ) => [...c.db.ownReachableCargoContainers.iter()].find(test)?.id;
-    // Crates stand in metres of the plan, people walk in metres of the ship.
+    // Crates stand in metres of the plan, people walk in metres of the ship. One side is an aisle.
     const { x, y } = home,
       toShip = prefabToShipMetres(doc);
     await store(
@@ -220,6 +221,8 @@ export async function gridCrateSmoke(
       [
         toShip([x + 0.5, y - 0.6]),
         toShip([x + size.width / 2, y - 0.6]),
+        toShip([x + size.width / 2, y + size.height + 0.6]),
+        toShip([x + size.width + 0.6, y + size.height / 2]),
         toShip([x - 0.5, y + size.height / 2]),
       ],
       () => reach((r) => r.id === crateId),
@@ -274,7 +277,8 @@ export async function gridCrateSmoke(
     assert(onGrid(), "back on the grid");
 
     const lockers = prefabCargoSockets(doc, 0, STARTER_CATALOG).filter(
-      ({ key }) => key.startsWith("cabin/"),
+      ({ key, designId }) =>
+        key.startsWith("cabin/") && !FITTED_STORAGE[designId],
     );
     await store(
       forLocker!,

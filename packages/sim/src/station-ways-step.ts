@@ -115,15 +115,19 @@ export function stepStationWays(
         shut = !!input.pressed?.has(side === id ? `${id}~b` : id);
         felt.welcome = !!input.pressed?.has(side) || (!!state?.open && !shut);
       }
+      const open = stationDoorFraction(state, way.timing, now);
       return {
         way,
         state,
         felt,
         shut,
-        open: stationDoorFraction(state, way.timing, now),
+        open,
         wanted: felt.welcome,
         blocked: felt.blocked,
-        tired: !!state?.open && now - state.since > AIRLOCK_PATIENCE_MICROS,
+        // Once it closes for those who wait at the other side, it does not turn round again.
+        tired: state?.open
+          ? now - state.since > AIRLOCK_PATIENCE_MICROS
+          : open > 0,
         since: state?.since ?? 0n,
       };
     });

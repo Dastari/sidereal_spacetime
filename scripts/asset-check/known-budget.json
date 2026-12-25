@@ -89,6 +89,9 @@
   "factory/industry/r*/advanced_alloy_forge/federation-sm.glb": {
     "materials": 16
   },
+  "factory/industry/r*/biotech_vat/federation-sm.glb": {
+    "materials": 16
+  },
   "factory/industry/r*/chemical_refinery/federation-md.glb": {
     "materials": 15
   },
@@ -340,9 +343,6 @@
   },
   "prop.props_lounge.crew_chibi": {
     "triangles": 6796
-  },
-  "prop.props_lounge.shelf_unit": {
-    "triangles": 4716
   },
   "prop.props_quarters.bunk_bed": {
     "triangles": 2668
@@ -610,7 +610,7 @@
     "triangles": 4644
   },
   "wayfarer-access/r*/native.deck.glb": {
-    "materials": 216,
+    "materials": 198,
     "pictures": 2
   },
   "wayfarer-access/r*/personnel.frame.glb": {
@@ -623,18 +623,12 @@
     "triangles": 6184
   },
   "wayfarer-access:native.deck": {
-    "triangles": 133165
+    "triangles": 81154
   },
   "wayfarer-access:personnel.frame": {
     "triangles": 5614
   },
-  "wayfarer-access:personnel.leaf": {
-    "triangles": 2624
-  },
   "wayfarer-access:personnel.reverse.frame": {
     "triangles": 5662
-  },
-  "wayfarer-access:personnel.reverse.leaf": {
-    "triangles": 2624
   }
 }

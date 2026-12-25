@@ -109,6 +109,16 @@ export const FACTORY_GOODS_DEFINITIONS: readonly InventoryDefinition[] =
     goods("cartridge", "Cartridge", "For ammunition", false),
     goods("uraninite", "Uraninite", "Refined into reactor fuel", false),
     goods("enriched-uranium", "Enriched uranium", "For reactors", false),
+    // What people live on, out of ice (#1437).
+    goods(
+      "distilled-water",
+      "Distilled water",
+      "For plants, food, medicine and oxygen",
+      false,
+    ),
+    goods("greens", "Greens", "For food, drinks and medical gel", false),
+    goods("med-gel", "Medical gel", "For medkits", false),
+    goods("liquid-oxygen", "Liquid oxygen", "Fills the tank of a suit", false),
   ]);
 /** What the hull, walls and floors of every ship are built from (#1045), the most used first. Two of
  * them are parts of the patch kit as well and stand with the repair stock in `inventory.ts`. */

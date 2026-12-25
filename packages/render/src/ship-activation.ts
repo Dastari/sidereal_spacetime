@@ -11,6 +11,8 @@ import {
 } from "./ship-shield-wave";
 import type { RoundEmitter } from "./game-sound-rounds";
 export type { MissileEvent, OrdnanceImpactEvent, ShieldImpactEvent };
+import { createEmptyTubes, type LoadedTubes } from "./loaded-tubes";
+export type { LoadedTubes };
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import {
@@ -19,7 +21,7 @@ import {
   type ShipPrefabDocumentV1,
   type PrefabComponentCatalog,
 } from "@sidereal/content/ship-prefab";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { PDC_BURST } from "@sidereal/sim/ship-defense";
 import { shipGunMuzzles, sideGunMuzzles } from "./orbital-sockets";
 import { gunPlinth } from "./gun-kit/plinths";
@@ -86,6 +88,8 @@ export type MountFrame = {
   charges?: readonly MountChargeEvent[];
   missiles?: readonly MissileEvent[];
   ordnanceImpacts?: readonly OrdnanceImpactEvent[];
+  /** Launchers that are not full. */
+  tubes?: readonly LoadedTubes[];
   shieldImpacts?: readonly ShieldImpactEvent[];
   /** The field of a station's wing, by the id its impacts carry. */
   stationField?: (id: string) => StationField | undefined;
@@ -133,7 +137,8 @@ export function muzzleSockets(
   return muzzles;
 }
 
-function mountOrigins(
+/** Where the weapons of a ship stand, and their muzzles. */
+export function mountOrigins(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
 ) {
@@ -750,7 +755,11 @@ export function createMountEffects(scene: Scene) {
     remotes,
   };
   const ordnance = createOrdnance(),
-    shields = createShieldWaves();
+    shields = createShieldWaves(),
+    emptyTubes = createEmptyTubes(scene),
+    // Where the guns of other ships were left when they fell silent.
+    turned = new Map<string, ReadonlyMap<string, number>>(),
+    standing = new Matrix();
   const empty: readonly never[] = [];
   const pool: Burst[] = [];
   const idle: Burst[] = [];
@@ -1015,8 +1024,25 @@ export function createMountEffects(scene: Scene) {
           remote.headings,
           remote.kicks,
         );
+        turned.set(id, remote.headings);
         if (!remote.active.size && !remote.kicks.size) remotes.delete(id);
       }
+      for (const id of turned.keys()) if (!resolve(id)) turned.delete(id);
+      emptyTubes.begin();
+      for (const { shipId, mountId, mask } of frame.tubes ?? empty) {
+        const target = resolve(shipId),
+          origin = target && layout(target).get(mountId);
+        if (!target || !origin) continue;
+        const headings = shipId === own ? local.headings : turned.get(shipId);
+        Matrix.RotationYToRef(
+          origin.rest + (headings?.get(origin.id) ?? 0),
+          standing,
+        );
+        standing.setTranslationFromFloats(origin.x, origin.deck, origin.z);
+        standing.multiplyToRef(target.root.computeWorldMatrix(true), standing);
+        emptyTubes.add(origin.component, mask, standing);
+      }
+      const reloaded = emptyTubes.end();
       const missiles = frame.missiles ?? empty,
         impacts = frame.ordnanceImpacts ?? empty,
         fields = frame.shieldImpacts ?? empty;
@@ -1049,7 +1075,7 @@ export function createMountEffects(scene: Scene) {
           frame.cabin ? own : undefined,
         );
       }
-      return batch?.flush() ?? false;
+      return (batch?.flush() ?? false) || reloaded;
     },
   };
 }

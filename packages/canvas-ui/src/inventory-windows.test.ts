@@ -2489,6 +2489,31 @@ test("Strip It is in the menu of gear once learned, one material or a choice, an
   expect(run).toHaveBeenCalledExactlyOnceWith("vest", "pressure-seal");
 });
 
+test("Field Bench is in the menu of a material, and says what else it needs", () => {
+  const { state, board, draw, actions, hit, ui } = fixture();
+  const loose = (id: string, definitionId: string, x: number) => ({
+    ...state.items[1],
+    ...{ id, definitionId, x, y: 0, quantity: 1 },
+  });
+  state.items[1] = loose("sheet", "alloy-sheet", 0);
+  const fieldBench = vi.fn();
+  Object.assign(actions, { fieldBench });
+  board.open("inventory");
+  const offer = () => {
+    draw();
+    const { rect, context } = hit("item-inventory-sheet");
+    context!({ x: rect.x + 4, y: rect.y + 4, button: 2, shiftKey: false });
+    draw();
+    return ui.hits.find((h) => h.label?.startsWith("Make 2"))!;
+  };
+  expect(offer().disabled).toBe(true);
+  state.items.push(loose("seal", "pressure-seal", 5));
+  const ready = offer();
+  expect(ready.disabled).toBeFalsy();
+  ready.action!();
+  expect(fieldBench).toHaveBeenCalledExactlyOnceWith("patch-kit");
+});
+
 test("a silencer goes on a gun by dropping it there, and comes off through the menu of the gun", () => {
   const { state, board, draw, actions, hit, ui } = fixture();
   const loose = (id: string, definitionId: string, x: number, y = 0) => ({

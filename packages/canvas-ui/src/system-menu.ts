@@ -289,8 +289,8 @@ export function createSystemMenu(ui: CanvasUI) {
         "ideas",
         { x: r.x - 8, y, w: r.w + 16, h: 44 },
         {
-          label: "Ideas in space",
-          description: "What a new player could do next, without a quest.",
+          label: "Ideas and goals",
+          description: "What to do or to save for next, without a quest.",
           on: d.ideas ?? true,
           change: d.setIdeas,
         },
@@ -381,7 +381,7 @@ export function createSystemMenu(ui: CanvasUI) {
     });
     y += rows * (h + gap) + 10;
     if (v.rearm) {
-      const h = rearmHeight(r.w);
+      const h = rearmHeight(r.w, !!v.rearm.stationId);
       drawShipRearm(ui, { ...r, y, h }, v.rearm, v.sendRearm);
       y += h + 20;
     }

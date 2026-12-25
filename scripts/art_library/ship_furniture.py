@@ -25,7 +25,7 @@ sys.dont_write_bytecode = True
 import cabin, cargo, control, counters, displays, goods, green, habitat, living, machines, seating, security, works  # noqa: E402,E401,F401
 from forms import FITTINGS, fillet, octagon, screen  # noqa: E402
 
-import ship_sofas  # noqa: E402,F401
+import ship_first_wayfarer, ship_sofas  # noqa: E402,E401,F401
 from ship_paint import LAMPS, PAINT, rows, surface, turned  # noqa: E402
 from ship_parts import ROOT, model  # noqa: E402
 
@@ -90,7 +90,7 @@ def custody(p):
 # Design of a fixture: its label, the drawing it is made of and what a ship puts on it.
 SHIP = {
     "cabin.shower": "Shower", "cabin.toilet": "Toilet", "cabin.basin": "Wash basin", "cabin.stove": "Galley stove",
-    "cabin.sink": "Galley sink", "cabin.galley": "Small galley", "cabin.worktop": "Galley worktop", "cabin.counter": "Breakfast bar", "cabin.cold-store": "Cold store",
+    "cabin.sink": "Galley sink", "cabin.galley": "Small galley", "cabin.worktop": "Galley worktop", "cabin.workbench": "Workbench", "cabin.counter": "Breakfast bar", "cabin.cold-store": "Cold store",
     "cabin.table": ("Table for two", "table.cafe", laid), "cabin.table.wall": "Small table", "cabin.mess.2": "Mess table for four",
     "cabin.mess.3": "Mess table for six", "cabin.low-table.1": "Low table", "cabin.low-table.2": "Large low table",
     "cabin.chair": ("Chair", "chair.cafe"), "cabin.chair.desk": ("Desk chair", "chair.desk"), "cabin.stool": ("Bar stool", "stool.bar"),
@@ -102,9 +102,15 @@ SHIP = {
     "cabin.cell.bed": ("Cell bunk", "bunk.cell"), "cabin.cell.toilet": ("Cell toilet with basin", "toilet.steel"),
     "cabin.desk.custody": ("Custody desk", "desk.staff.l", custody), "cabin.tree": "Tree in a planter", "cabin.crystal": "Singing crystal",
 }  # fmt: skip
-STORAGE = ("cabin.locker.suit", "cabin.locker.gun")
+STORAGE = (
+    "cabin.locker.suit",
+    "cabin.locker.gun",
+    "cabin.cold-store",
+    "cabin.safe",
+    "cabin.workbench",
+)
 # Models of designs that have another name: the lounge sofa where a ship has 0.875 m for it, and the wall locker.
-PLAIN = {"cabin.sofa.3": "Straight sofa for three", "cabin.locker.gear": "Gear locker"}
+PLAIN = {"cabin.sofa.3": "Straight sofa for three", "cabin.locker.gear": "Gear locker", "props_lounge.shelf_unit": "Wall shelf"}
 
 
 def build(design):
@@ -113,13 +119,16 @@ def build(design):
     p = FITTINGS[source](0)
     if dress:
         dress(p)
-    names = [surface(p, i) for i in range(len(p.faces))]
+    names, faces = [surface(p, i) for i in range(len(p.faces))], rows(p)
+    if design in ship_first_wayfarer.BOX:
+        faces = ship_first_wayfarer.few_paints(faces)
+        names = [name for name, *_ in faces]
     lamps = [(n, *LAMPS[n]) for n in sorted(set(names)) if n in LAMPS]
     paint = dict(PAINT)
     for n in set(names):
         if n.startswith("cab_"):
             paint[n] = n.split("_")[1]
-    block, count = model("prop." + design, rows(p), lamps, paint)
+    block, count = model("prop." + design, faces, lamps, paint)
     w, d, h = p.size
     facts = dict(id=design, name=label, texels=[ceil(v * 16 - 1e-6) for v in (w, d, h)])
     if design in STORAGE:
@@ -132,6 +141,9 @@ def build(design):
         facts["lie"] = [[0.0, 0.08, 0]]
     pin = dict(id="prop." + design, sha256=hashlib.sha256(block).hexdigest(), triangles=count, bytes=len(block),
                boundsMin=[-w / 2, -d / 2, 0], boundsMax=[w / 2, d / 2, h])
+    if box := ship_first_wayfarer.BOX.get(design):
+        pin.update(boundsMin=box[0], boundsMax=box[1])
+        w, d = (2 * max(abs(box[0][a]), abs(box[1][a])) for a in (0, 1))
     over = [round(max(abs(turned(v)[a]) for v in p.verts) - s / 2, 3) for a, s in ((0, w), (1, d))]
     print("SHIP", design, count, len(block), len(set(names)), "materials", "stands out" if max(over) > 0.02 else "", over if max(over) > 0.02 else "")
     return block, pin, facts

@@ -1,8 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { BLUEPRINTS } from "@sidereal/content/research";
+import { BLUEPRINTS, orderLength } from "@sidereal/content/research";
 import { kitFixture } from "./kit/test-fixture";
 import {
   createResearchDesk,
+  orderChoices,
   type ResearchView,
   workTime,
 } from "./research-desk";
@@ -20,6 +21,7 @@ function desk(change: (view: ResearchView) => ResearchView = (v) => v) {
     actions = {
       study: vi.fn(),
       make: vi.fn(),
+      order: vi.fn(),
       collect: vi.fn(),
       close: vi.fn(),
     },
@@ -87,6 +89,38 @@ it("starts nothing without material, without the level, or while the desk works"
   const ready = desk((v) => ({ ...v, job: { ...work, leftMs: 0 } }));
   ready.click("research-collect");
   expect(ready.actions.collect).toHaveBeenCalledOnce();
+});
+it("names the stats of a piece in the order they were picked, once Custom Order is learned", () => {
+  const { definitionId } = first!.pieces[0]!,
+    plain = desk((v) => ({
+      ...filled(v),
+      blueprints: v.blueprints.map((b) => ({
+        ...b,
+        pieces: b.pieces.map(({ order: _, ...p }) => p),
+      })),
+    })),
+    f = desk(filled);
+  for (const d of [plain, f]) {
+    d.click(`research-open-${first!.id}`);
+    d.paint();
+  }
+  expect(plain.ui.hits.some((h) => h.id.startsWith("research-stats-"))).toBe(
+    false,
+  );
+  f.click(`research-stats-${definitionId}`);
+  f.paint();
+  const picks = orderChoices(definitionId)
+    .slice(0, orderLength(definitionId))
+    .map((s) => s.id)
+    .reverse();
+  for (const id of picks) {
+    f.click(`research-order-${definitionId}`);
+    expect(f.actions.order).not.toHaveBeenCalled();
+    f.click(`research-stat-${id}`);
+    f.paint();
+  }
+  f.click(`research-order-${definitionId}`);
+  expect(f.actions.order).toHaveBeenCalledExactlyOnceWith(definitionId, picks);
 });
 it("says how long work takes", () => {
   expect([7_200_000, 6_000_000, 540_000, 40_000, -5].map(workTime)).toEqual([

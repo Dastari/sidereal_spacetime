@@ -288,7 +288,9 @@ test("insufficient or invalid requests and container items cause no partial writ
 test("a partial debit removes empty stacks and sidecars, preserves surviving UUIDs and invalidates every ancestor once", () => {
   const { db, manifest, debit } = stores();
   db.weaponEnergy.insert({ itemId: "b" });
-  debit(6);
+  db.inventoryItem.id.find("c").quantity = 6;
+  // The smaller stack is used up first.
+  debit(10);
   expect(db.inventoryItem.id.find("b")).toBeUndefined();
   expect(db.inventoryItemMembership.itemId.find("b")).toBeUndefined();
   expect(db.inventoryItemPin.itemId.find("b")).toBeUndefined();
@@ -317,10 +319,7 @@ test("a partial debit removes empty stacks and sidecars, preserves surviving UUI
   expect(db.constructionFlightDirty.shipId.find(shipId)).toBeDefined();
   expect(
     lifecycleEvents(db).map((e) => [e.objectId, e.kind, e.payload.consumed]),
-  ).toEqual([
-    ["b", "object.destroyed", 5],
-    ["c", "object.updated", 1],
-  ]);
+  ).toEqual([["b", "object.destroyed", 5]]);
   expect(() => debit(2)).toThrow("Insufficient");
   debit(1);
   expect(manifest().map((r) => r.itemId)).toEqual(["a", "bag", "tool"]);
@@ -336,14 +335,14 @@ test("a bound cargo crate contributes its nested stack only once and preserves t
   });
   item("case", "pouch", 1, "backpack");
   storage("inner", "crate", "case");
-  item("d", "inner", 3);
+  item("d", "inner", 6);
   expect(
     manifest()
       .filter((row) => row.definitionId === ammo)
       .map((row) => row.itemId),
   ).toEqual(["a", "b", "c", "d"]);
-  expect(() => debit(11)).toThrow("Insufficient");
-  debit(9);
+  expect(() => debit(14)).toThrow("Insufficient");
+  debit(12);
   expect(manifest().find((row) => row.itemId === "d")).toMatchObject({
     quantity: 1,
     revision: 5n,

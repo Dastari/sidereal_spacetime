@@ -250,6 +250,31 @@ export function resolveShipStrike(
   return { physical, absorbed, disabled, offsetM };
 }
 
+/** The ripple that everybody sees on some sectors: like a hit the shield took, without one. */
+export function flashShields(
+  ctx: Context,
+  shipId: string,
+  lit: readonly { sector: number; strength: number; absorbed: number }[],
+) {
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  for (const { sector, strength, absorbed } of lit) {
+    const key = keyOf(shipId, sector),
+      old = ctx.db.shieldImpact.key.find(key),
+      angle = (sector * Math.PI * 2) / SHIELD_SECTORS;
+    const row = {
+      ...{ key, shipId, sector, strength, absorbed },
+      activatedMicros: now,
+      sequence: old && old.sequence >= now ? old.sequence + 1n : now,
+      localX: -Math.sin(angle),
+      localY: Math.cos(angle),
+      kind: "energy",
+      offsetM: SHIELD_OFFSET_M,
+    };
+    if (old) ctx.db.shieldImpact.key.update(row);
+    else ctx.db.shieldImpact.insert(row);
+  }
+}
+
 export function ownShipShields(ctx: ReadContext) {
   const [access] = ownGameShipAccess(ctx);
   if (!access || !ctx.db.character.id.find(access.characterId)?.connected)

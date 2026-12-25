@@ -1,10 +1,15 @@
 import { expect, it, vi } from "vitest";
-import { ABILITIES } from "@sidereal/content/progression";
+import { ABILITIES, TALENTS } from "@sidereal/content/progression";
 import { soundOnSuccess } from "./skill-audio";
 it("answers the acting player once per accepted skill, never on refusal or after they leave", async () => {
   const audio = { prepare: vi.fn(), play: vi.fn() };
   const send = vi.fn(async () => {});
-  for (const id of [...ABILITIES.map((a) => a.id), "strip-it"]) {
+  // The final skills and the links (#1465) get theirs with the sound work that follows them.
+  const silent = new Set(
+      TALENTS.filter((n) => n.final || n.joins).map((n) => n.id),
+    ),
+    loud = ABILITIES.map((a) => a.id).filter((id) => !silent.has(id));
+  for (const id of [...loud, "strip-it"]) {
     audio.play.mockClear();
     await soundOnSuccess(audio, id, send, () => true);
     expect(audio.play, id).toHaveBeenCalledTimes(1);

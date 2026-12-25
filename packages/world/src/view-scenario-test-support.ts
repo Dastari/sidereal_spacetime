@@ -42,9 +42,7 @@ export function answer(name: string, ctx: object) {
     .map((row) =>
       JSON.stringify(row, (key, value) =>
         // The charge of a store is shown once a second, and is another one in between.
-        name === "ownShipPowerDevices" && (key === "energyJ" || key === "flowW")
-          ? undefined
-          : value,
+        ONCE_A_SECOND[name]?.includes(key) ? undefined : value,
       ),
     )
     .sort()
@@ -52,9 +50,16 @@ export function answer(name: string, ctx: object) {
 }
 
 /** The charge of a store is shown once a second, so between two showings it is not the same. */
+const ONCE_A_SECOND: Record<string, readonly string[]> = {
+  ownShipPowerDevices: ["energyJ", "flowW"],
+  ownShipPower: ["energyJ", "generationW", "demandW"],
+};
 const exact = (view: string, rows: string) =>
-  view === "ownShipPowerDevices"
-    ? rows.replace(/"(energyJ|flowW)":[^,}]+/g, "")
+  ONCE_A_SECOND[view]
+    ? rows.replace(
+        new RegExp(`"(${ONCE_A_SECOND[view].join("|")})":[^,}]+`, "g"),
+        "",
+      )
     : rows;
 
 /**
@@ -331,6 +336,7 @@ export function playViewScenario(check: (moment: ScenarioMoment) => void) {
       hand: "",
       kit: "",
       slow: false,
+      patientId: "",
     });
   });
   step("medkit and dropped item", 2);

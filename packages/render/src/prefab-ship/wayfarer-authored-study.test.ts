@@ -731,7 +731,7 @@ it("keeps native access geometry and provenance while pooling Blender material c
   const bytes = new Uint8Array(
     readFileSync(
       new URL(
-        "../../../../assets/runtime/wayfarer-access/r002/native.flight.glb",
+        "../../../../assets/runtime/wayfarer-access/r003/native.flight.glb",
         import.meta.url,
       ),
     ),
@@ -755,7 +755,7 @@ it("keeps native access geometry and provenance while pooling Blender material c
   try {
     expect(candidate.report.placedTriangles).toBe(piece.triangles);
     const definitions = source.json.materials as { name: string }[];
-    expect(definitions.length).toBeGreaterThan(200);
+    expect(definitions.length).toBeGreaterThan(100);
     expect(
       candidate.meshes.filter(
         (mesh) => !mesh.material!.needAlphaBlendingForMesh(mesh),
@@ -801,7 +801,7 @@ it("preserves independent theme policies for otherwise identical Blender aliases
   const bytes = new Uint8Array(
     readFileSync(
       new URL(
-        "../../../../assets/runtime/wayfarer-access/r002/native.flight.glb",
+        "../../../../assets/runtime/wayfarer-access/r003/native.flight.glb",
         import.meta.url,
       ),
     ),

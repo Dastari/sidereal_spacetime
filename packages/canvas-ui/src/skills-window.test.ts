@@ -107,6 +107,22 @@ test("a learned skill offers its mastery, and its key can be chosen", () => {
   expect(readyAbility).toHaveBeenCalledOnce();
 });
 
+test("a link stands on its own card, and needs points in both of its skills", () => {
+  const link = (owned: string[]) => {
+    const { actions, scrollThrough, click } = mount({
+      ...fresh,
+      experience: 1e6,
+      owned,
+    });
+    const { words } = scrollThrough();
+    expect(words).toContain("Combat and Medicine");
+    click("learn-shield-patient");
+    return actions.learnTalent.mock.calls.length;
+  };
+  expect(link(["brace", "half-load"])).toBe(0);
+  expect(link(["brace", "half-load", "patch-up", "slow-dose"])).toBe(1);
+});
+
 test("says which skill comes first while there are points for it", () => {
   const { scrollThrough, view } = mount(fresh);
   expect(scrollThrough().words).toContain("Learn Brace first.");
@@ -114,6 +130,17 @@ test("says which skill comes first while there are points for it", () => {
   const { words } = scrollThrough();
   expect(words).not.toContain("Learn Brace first.");
   expect(words).toContain("Level 2 brings the next one");
+});
+
+test("the end of a path is a choice of one of two", () => {
+  const { actions, scrollThrough, click } = mount({
+    ...fresh,
+    experience: 50_000,
+    owned: ["brace", "cover-me", "cover-me+", "half-load", "half-load+"],
+  });
+  expect(scrollThrough().words).toContain("Final skill: choose one of two");
+  click("learn-rally-point");
+  expect(actions.learnTalent).toHaveBeenCalledExactlyOnceWith("rally-point");
 });
 
 test("without points nothing more can be learned, and taking back asks first", () => {

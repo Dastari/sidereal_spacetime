@@ -23,7 +23,7 @@ it("drives both hull leaves and traversable fields only from accepted door state
         new Uint8Array(
           readFileSync(
             new URL(
-              `../../../../assets/runtime/hull-access/r001/${p.file}`,
+              `../../../../assets/runtime/hull-access/r002/${p.file}`,
               import.meta.url,
             ),
           ),
