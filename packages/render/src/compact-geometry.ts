@@ -162,8 +162,13 @@ function compactGeometry(
  * paint now and then. Light above 1 stays, and the number of a ship's finish in
  * the fourth channel stays exact. Not for colours that change in place: those
  * need floats. */
-export const setCompactColors = (mesh: Mesh, colors: ArrayLike<number>) =>
-  putColors(mesh.geometry!, colors);
+export function setCompactColors(mesh: Mesh, colors: ArrayLike<number>) {
+  const geometry = mesh.geometry!;
+  putColors(geometry, colors);
+  // Babylon brings the numbers to the graphics card only with their first mesh.
+  if (geometry.getVertexBuffer(VertexBuffer.PositionKind)!.getBuffer())
+    geometry.getVertexBuffer(VertexBuffer.ColorKind)!.create();
+}
 /** Gives a mesh other points, their colours as light, kept as it kept its own. */
 export function replacePoints(mesh: Mesh, data: VertexData) {
   if (!isCompact(mesh)) return data.applyToMesh(mesh);

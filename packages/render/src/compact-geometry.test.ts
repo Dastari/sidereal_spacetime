@@ -118,6 +118,7 @@ test("a ship is painted in half the bytes, its finishes stay exact and its parts
   for (const light of [0.0037, 0.42, 9]) {
     setCompactColors(mesh, paint(light));
     expect(mesh.getVertexBuffer("color")!.byteStride).toBe(8);
+    expect(mesh.getVertexBuffer("color")!.getBuffer()).toBeTruthy();
     mesh.getVerticesData("color")!.forEach((value, i) => {
       const wanted = paint(light)[i]!;
       if (i % 4 === 3) expect(value).toBe(wanted);
