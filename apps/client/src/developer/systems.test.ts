@@ -229,7 +229,7 @@ it("sends quick steps one after the other and drops them all when one is refused
   });
   expect(place(view, "cers").x).toBe(3e6);
 });
-it("keeps the number of asteroids when a field is stretched", async () => {
+it("keeps the number of asteroids when a legacy field is stretched", async () => {
   const b = bench();
   b.room.open();
   await b.settle();
@@ -237,15 +237,151 @@ it("keeps the number of asteroids when a field is stretched", async () => {
   let view = await b.press("new-fields");
   view.placing!.put({ x: 0, y: 5e6 });
   view = await b.settle();
-  const count = () =>
-    b.ui.view
-      .form!.groups.flatMap((g) => g.fields)
-      .find((f) => f.id === "count");
-  expect(count()).toMatchObject({ value: 250 });
+  const fieldById = (id: string) =>
+    b.ui.view.form!.groups.flatMap((g) => g.fields).find((f) => f.id === id);
+  // Switch to legacy ellipsoid shape and confirm fixed asteroid count is preserved on resize.
+  (fieldById("shape") as { onChange: (v: string) => void }).onChange(
+    "ellipsoid",
+  );
+  view = await b.settle();
+  expect(fieldById("count")).toMatchObject({ value: 250 });
   view.reshape!("width", { x: 3e6, y: 5e6 }, true);
   view = await b.settle();
-  expect(count()).toMatchObject({ value: 250 });
+  expect(fieldById("count")).toMatchObject({ value: 250 });
   expect([...b.drafts.values()][0]!.document.fields[0]!.width).toBeCloseTo(6e6);
+});
+it("authors procedural ring/arc fields with density, materials, finds, live preview, and server limits", async () => {
+  const b = bench();
+  b.room.open();
+  await b.settle();
+  await b.press("draft");
+  let view = await b.press("new-fields");
+  view.placing!.put({ x: 0, y: 5e6 });
+  view = await b.settle();
+
+  const fieldById = (id: string) =>
+    b.ui.view.form!.groups.flatMap((g) => g.fields).find((f) => f.id === id);
+  const currentField = () => [...b.drafts.values()][0]!.document.fields[0]!;
+
+  // Starts as a procedural ring with inner hole + live rock preview dots + 3-day stats.
+  expect(currentField().procedural).toBe(true);
+  expect(currentField().shape).toBe("ring");
+  expect(view.map!.areas[0]!.holes?.length).toBe(1);
+  expect(view.map!.previewDots!.length).toBeGreaterThan(0);
+  expect(fieldById("est-rocks")).toBeDefined();
+
+  // Anchor to planet cers, trim to a 180-degree arc, adjust density, add water-ice & loot-crate find.
+  (fieldById("anchor") as { onChange: (v: string) => void }).onChange("cers");
+  view = await b.settle();
+  expect(currentField().anchorBodyId).toBe("cers");
+  (fieldById("arcSweep") as { onChange: (v: number) => void }).onChange(180);
+  view = await b.settle();
+  expect(view.map!.areas[0]!.holes).toBeUndefined(); // Arc wedge has no inner hole loop.
+  expect(view.handles!.map((h) => h.id)).toEqual(
+    expect.arrayContaining(["outer", "inner", "arc-start", "arc-end"]),
+  );
+
+  (fieldById("density") as { onChange: (v: number) => void }).onChange(50);
+  view = await b.settle();
+  (fieldById("mat-water-ice") as { onChange: (v: number) => void }).onChange(
+    40,
+  );
+  view = await b.settle();
+  (fieldById("find-loot-crate") as { onChange: (v: number) => void }).onChange(
+    15,
+  );
+  view = await b.settle();
+
+  expect(currentField().density).toBe(50);
+  expect(
+    currentField().materials?.some(
+      (m) => m.materialId === "water-ice" && m.chancePct === 40,
+    ),
+  ).toBe(true);
+  expect(
+    currentField().finds?.some(
+      (f) => f.kind === "loot-crate" && f.chancePct === 15,
+    ),
+  ).toBe(true);
+  expect(fieldById("yield-water-ice")).toBeDefined();
+  expect(fieldById("find-est-loot-crate")).toBeDefined();
+
+  // Server-exact limit check refuses density above FIELD_LIMITS.maxDensityPerKm2 (100).
+  const beforeCalls = b.calls.draftChange.mock.calls.length;
+  (fieldById("density") as { onChange: (v: number) => void }).onChange(250);
+  await b.settle();
+  expect(b.ui.said!.at(-1)!.title).toBe("That is not possible");
+  expect(b.calls.draftChange).toHaveBeenCalledTimes(beforeCalls);
+  expect(currentField().density).toBe(50);
+
+  // Ready to publish through Go live.
+  view.live!.run();
+  await b.settle();
+  expect(b.live).toHaveBeenCalledTimes(1);
+});
+it("paints blob fields with add, erase, and density brushes and undoes a stroke atomically", async () => {
+  const b = bench();
+  b.room.open();
+  await b.settle();
+  await b.press("draft");
+  let view = await b.press("new-fields");
+  view.placing!.put({ x: 1e6, y: 1e6 });
+  view = await b.settle();
+
+  const fieldById = (id: string) =>
+    b.ui.view.form!.groups.flatMap((g) => g.fields).find((f) => f.id === id);
+  const currentField = () => [...b.drafts.values()][0]!.document.fields[0]!;
+
+  // Switch to painted blob shape -> starter add stroke created, brush toolbar appears.
+  (fieldById("shape") as { onChange: (v: string) => void }).onChange("blob");
+  view = await b.settle();
+  expect(currentField().shape).toBe("blob");
+  expect(currentField().strokes).toHaveLength(1);
+
+  // Activate Add brush, drag a multi-dab stroke across the map -> committed as ONE undoable step.
+  view = await b.press("brush-add");
+  expect(view.paint?.op).toBe("add");
+  const beforeStrokeCalls = b.calls.draftChange.mock.calls.length;
+  view.paint!.stroke({ x: 1.001e6, y: 1.001e6 }, "start");
+  view.paint!.stroke({ x: 1.002e6, y: 1.001e6 }, "move");
+  view.paint!.stroke({ x: 1.003e6, y: 1.001e6 }, "move");
+  // Still only previewing while dragging — zero server edits sent yet.
+  expect(b.calls.draftChange).toHaveBeenCalledTimes(beforeStrokeCalls);
+  view.paint!.stroke({ x: 1.003e6, y: 1.001e6 }, "end");
+  view = await b.settle();
+  expect(b.calls.draftChange).toHaveBeenCalledTimes(beforeStrokeCalls + 1);
+  expect(currentField().strokes!.length).toBeGreaterThan(1);
+  const afterAddCount = currentField().strokes!.length;
+
+  // Erase brush & Density brush strokes also commit cleanly.
+  view = await b.press("brush-erase");
+  expect(view.paint?.op).toBe("erase");
+  view.paint!.stroke({ x: 1.002e6, y: 1.001e6 }, "start");
+  view.paint!.stroke({ x: 1.002e6, y: 1.001e6 }, "end");
+  view = await b.settle();
+  expect(currentField().strokes!.at(-1)!.op).toBe("erase");
+
+  view = await b.press("brush-density");
+  expect(view.paint?.op).toBe("density");
+  view.paint!.stroke({ x: 1.001e6, y: 1.001e6 }, "start");
+  view.paint!.stroke({ x: 1.001e6, y: 1.001e6 }, "end");
+  view = await b.settle();
+  expect(currentField().strokes!.at(-1)!.op).toBe("density");
+
+  // Undo reverts the density brush stroke, then erase, then the entire multi-dab add stroke in one step each.
+  b.room.steps().undo!.run();
+  await b.settle();
+  b.room.steps().undo!.run();
+  await b.settle();
+  expect(currentField().strokes!.length).toBe(afterAddCount);
+  b.room.steps().undo!.run();
+  await b.settle();
+  expect(currentField().strokes).toHaveLength(1);
+
+  // Esc stops brush painting cleanly.
+  expect(b.room.stop()).toBe(true);
+  view = await b.settle();
+  expect(view.paint).toBeUndefined();
 });
 it("places, edits, and lists jump gates and service depots on the map", async () => {
   const b = bench();
