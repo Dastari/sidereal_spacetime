@@ -495,6 +495,8 @@ export function stepShipMiningBeams(ctx: Context): number {
   return processed;
 }
 
+/** Farther from its middle than this no ship reaches. Its true size stands in the long ship document. */
+const LARGEST_SHIP_M = 1000;
 /**
  * World step for flying up to floating `ore_chunk` pieces (contact collection, no window).
  * Shares `collectPile` with tractor beams and salvage drones; writes a clear throttled
@@ -516,8 +518,37 @@ export function stepMiningContactCollect(ctx: Context): number {
   let picked = 0;
   const shipsBySystem = new Map<
     string,
-    { shipId: string; x: number; y: number; radius: number; actorId: string }[]
+    { shipId: string; x: number; y: number; actorId: string }[]
   >();
+  // Who sits at the helm where. Most ships have nobody there, so nothing more is asked about them (#616).
+  let helms: Map<string, string> | undefined;
+  const radii = new Map<string, number>();
+  const radiusOf = (shipId: string) => {
+    let radius = radii.get(shipId);
+    if (radius === undefined)
+      radii.set(
+        shipId,
+        (radius =
+          shipPrefabBinding(ctx.db, shipId)?.eva?.radiusM ??
+          MINING_LIMITS.defaultShipRadiusM),
+      );
+    return radius;
+  };
+  /** May this ship take cargo in? Asked only for a piece within its reach. */
+  const taking = new Map<string, boolean>();
+  const takes = (shipId: string, actorId: string) => {
+    let yes = taking.get(shipId);
+    if (yes === undefined) {
+      const actor = ctx.db.character.id.find(actorId);
+      yes =
+        !!actor &&
+        !isShipDestroyed(ctx, shipId) &&
+        !isShipLockedInTransit(ctx.db, shipId) &&
+        canCharacterAccessShipCargo(ctx, shipId, actor, now);
+      taking.set(shipId, yes);
+    }
+    return yes;
+  };
 
   for (const pile of [...ctx.db.salvageContainer.iter()]) {
     if (picked >= MINING_LIMITS.maxContactPickupsPerStep) break;
@@ -539,29 +570,22 @@ export function stepMiningContactCollect(ctx: Context): number {
     let ships = shipsBySystem.get(pile.systemId);
     if (!ships) {
       ships = [];
+      helms ??= new Map(
+        [...(ctx.db.station?.iter() ?? [])].flatMap((seat) =>
+          seat.operational && seat.occupantId
+            ? [[seat.shipId, seat.occupantId]]
+            : [],
+        ),
+      );
       for (const motion of shipMotionsIn(ctx.db, pile.systemId)) {
-        if (
-          isShipDestroyed(ctx, motion.shipId) ||
-          isShipLockedInTransit(ctx.db, motion.shipId)
-        ) {
+        const occupant = helms.get(motion.shipId),
+          actor = occupant && ctx.db.character?.id.find(occupant);
+        if (!actor || !actor.connected || actor.shipId !== motion.shipId)
           continue;
-        }
-        const seat = ctx.db.station?.shipId.find(motion.shipId);
-        const actor =
-          seat?.operational && seat.occupantId
-            ? ctx.db.character?.id.find(seat.occupantId)
-            : undefined;
-        if (!actor?.connected || actor.shipId !== motion.shipId) continue;
-        if (!canCharacterAccessShipCargo(ctx, motion.shipId, actor, now))
-          continue;
-        const binding = shipPrefabBinding(ctx.db, motion.shipId);
-        const radius =
-          binding?.eva?.radiusM ?? MINING_LIMITS.defaultShipRadiusM;
         ships.push({
           shipId: motion.shipId,
           x: motion.x,
           y: motion.y,
-          radius,
           actorId: actor.id,
         });
       }
@@ -572,8 +596,13 @@ export function stepMiningContactCollect(ctx: Context): number {
     let nearest: { shipId: string; actorId: string; dist: number } | undefined;
     for (const s of ships) {
       const dist = Math.hypot(pile.x - s.x, pile.y - s.y);
-      const reach = s.radius + MINING_LIMITS.piecePickupMarginM;
-      if (dist <= reach && (!nearest || dist < nearest.dist)) {
+      if (dist > LARGEST_SHIP_M) continue;
+      const reach = radiusOf(s.shipId) + MINING_LIMITS.piecePickupMarginM;
+      if (
+        dist <= reach &&
+        (!nearest || dist < nearest.dist) &&
+        takes(s.shipId, s.actorId)
+      ) {
         nearest = { shipId: s.shipId, actorId: s.actorId, dist };
       }
     }
