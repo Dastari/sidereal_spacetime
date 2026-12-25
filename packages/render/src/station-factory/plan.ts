@@ -4,7 +4,8 @@ import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
@@ -22,6 +23,8 @@ export type LinePlan = {
   y: number;
   /** The belts that are drawn now lie on this level; its grid shows. */
   level?: number;
+  /** Cells where nothing can stand: past the hull, or under other things. */
+  closed?: readonly { x: number; y: number }[];
   /** New pieces. */
   add: FactoryLayout;
   /** Pieces that go, or that cannot be here. */
@@ -181,17 +184,40 @@ export function createLinePlan(
   let changes = 0;
   let loading = false;
   let gone = false;
-  function ground({ x0, y0, x1, y1 }: FactoryLayout["bounds"]) {
-    const size = [x0, y0, x1, y1].join();
+  function ground(
+    { x0, y0, x1, y1 }: FactoryLayout["bounds"],
+    closed: NonNullable<LinePlan["closed"]>,
+  ) {
+    const shut = new Set(closed.map(({ x, y }) => `${x},${y}`));
+    const size = [x0, y0, x1, y1, ...shut].join();
     if (floor?.size === size) return;
     floor?.dispose();
     const [w, d] = [x1 - x0, y1 - y0];
-    const mesh = CreateGround("line grid", { width: w, height: d }, scene);
+    const mesh = new Mesh("line grid", scene);
+    const cells = new VertexData();
+    const [positions, indices]: number[][] = [[], []];
+    for (let x = x0; x < x1; x++)
+      for (let y = y0; y < y1; y++) {
+        if (shut.has(`${x},${y}`)) continue;
+        const n = positions.length / 3;
+        for (const [i, j] of [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+        ] as const)
+          positions.push(x + i - x0 - w / 2, 0, d / 2 - (y + j - y0));
+        indices.push(n, n + 1, n + 2, n, n + 2, n + 3);
+      }
+    cells.positions = positions;
+    cells.indices = indices;
+    cells.applyToMesh(mesh);
     const ink = new ShaderMaterial("line grid", scene, grid, {
       attributes: ["position"],
       uniforms: ["worldViewProjection", "halfSize"],
       needAlphaBlending: true,
     });
+    ink.backFaceCulling = false;
     ink.setVector2("halfSize", { x: w / 2, y: d / 2 });
     ink.disableDepthWrite = true;
     mesh.material = ink;
@@ -213,7 +239,7 @@ export function createLinePlan(
   function paint() {
     changes++;
     if (!plan) return;
-    ground(plan.add.bounds);
+    ground(plan.add.bounds, plan.closed ?? []);
     floor!.lift(plan.level ?? 0);
     if (ghosts.length) {
       ghosts[0]!.show(plan.add);

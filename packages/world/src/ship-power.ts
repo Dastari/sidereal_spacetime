@@ -60,7 +60,9 @@ import {
 } from "./factory-power";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
+import { captainCruises } from "./pirate-ships";
 import { isShipCrew } from "./ship-crew-access";
+import { visitorSeesMount } from "./visitor-ship";
 import { persistedMountSlotsOf } from "./ship-mounts";
 import {
   persistedServiceFeedthroughsOf,
@@ -731,6 +733,7 @@ export function stepShipPower(
   const hasSystemsDirty = tableNonEmpty(ctx.db.shipSystemsDirty);
   const hasTransit = tableNonEmpty(ctx.db.shipTransit);
   const hasAutopilot = tableNonEmpty(ctx.db.shipAutopilot);
+  const hasCaptains = tableNonEmpty(ctx.db.pirateShip);
   const hasAfterburner = tableNonEmpty(ctx.db.shipAfterburner);
   const hasJumpDrive = tableNonEmpty(ctx.db.shipJumpDrive);
   const hasDamage = tableNonEmpty(ctx.db.shipComponentDamage);
@@ -924,8 +927,14 @@ export function stepShipPower(
     const autopilot = hasAutopilot
       ? activeAutopilot(ctx.db, shipId)
       : undefined;
+    // A computer captain keeps guns and shields awake, and has none while it flees at cruise.
+    const captain = hasCaptains
+        ? ctx.db.pirateShip?.shipId.find(shipId)
+        : undefined,
+      captained = !!captain && captain.stage !== "beaten";
     const mode =
       fieldActive ||
+      (!!captain && captainCruises(ctx.db, captain)) ||
       autopilot?.stage === "Cruising" ||
       (actor &&
         command &&
@@ -938,6 +947,7 @@ export function stepShipPower(
     // Nobody at the helm, and nobody shot at it for a while (#1220).
     const atRest =
       mode === "combat" &&
+      !captained &&
       !station?.occupantId &&
       (ctx.db.shipDefense?.shipId.find(shipId)?.untilMicros ?? 0n) <= now;
     const { fuel, devices, isolated } = prepareShipPowerDevices(
@@ -1676,7 +1686,8 @@ function shortOf(shipId: string, supplyJson: string) {
  * it is the last solve that changed something, so the row changes only with its figures and the
  * view does not run at every step (#512). */
 export function ownShipPower(ctx: ReadContext) {
-  const { ids, actors } = readableShipsWithActors(ctx);
+  const { ids, actors } = readableShipsWithActors(ctx),
+    owned = ownedShips(ctx);
   return [...ids].flatMap((id) => {
     const row = currentShipPower(ctx, id);
     if (!row) return [];
@@ -1707,20 +1718,25 @@ export function ownShipPower(ctx: ReadContext) {
         demandW,
         brownout,
         corePowered,
-        networksJson,
+        // A network has the name of one of its parts, which may stand in a room a guest does not see.
+        networksJson: owned.has(id) ? networksJson : "[]",
         shortJson: reads ? shortOf(shipId, supplyJson) : "",
       },
     ];
   });
 }
-/** What each store holds and how fast it fills, in the steps of `savePowerMeter`. */
+/** What each store holds and how fast it fills, in the steps of `savePowerMeter`. A visitor reads only
+ * of the parts in sight, for a row says what its owner has built in (#493). */
 export function ownShipPowerDevices(ctx: ReadContext) {
+  const owned = ownedShips(ctx);
   return [...readableShips(ctx)].flatMap((shipId) => {
     const shown = shownPower(ctx.db, shipId);
-    const rows = shown
-      ? fittedDevices(ctx.db, shipId)
-      : devicesOf(ctx.db, shipId);
-    return [...rows].map(({ id, mountId, definition, energyJ, running }) => {
+    const all = [
+      ...(shown ? fittedDevices(ctx.db, shipId) : devicesOf(ctx.db, shipId)),
+    ];
+    const sees = owned.has(shipId) ? undefined : visitorSeesMount(ctx, shipId),
+      rows = sees ? all.filter((row) => sees(row.mountId)) : all;
+    return rows.map(({ id, mountId, definition, energyJ, running }) => {
       const store = shown?.get(id);
       return {
         id,
