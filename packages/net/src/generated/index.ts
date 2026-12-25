@@ -161,6 +161,7 @@ import OperatorPlaceFactoryLineReducer from "./operator_place_factory_line_reduc
 import OperatorPlaceStationReducer from "./operator_place_station_reducer";
 import OperatorRecoverStrandedEvaReducer from "./operator_recover_stranded_eva_reducer";
 import OperatorRemoveFactoryLineReducer from "./operator_remove_factory_line_reducer";
+import OperatorRemoveSystemFieldReducer from "./operator_remove_system_field_reducer";
 import OperatorRemoveWatchShipReducer from "./operator_remove_watch_ship_reducer";
 import OperatorReplacePrefabShipReducer from "./operator_replace_prefab_ship_reducer";
 import OperatorResetTestShipReducer from "./operator_reset_test_ship_reducer";
@@ -2157,6 +2158,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_place_station", OperatorPlaceStationReducer),
   __reducerSchema("operator_recover_stranded_eva", OperatorRecoverStrandedEvaReducer),
   __reducerSchema("operator_remove_factory_line", OperatorRemoveFactoryLineReducer),
+  __reducerSchema("operator_remove_system_field", OperatorRemoveSystemFieldReducer),
   __reducerSchema("operator_remove_watch_ship", OperatorRemoveWatchShipReducer),
   __reducerSchema("operator_replace_prefab_ship", OperatorReplacePrefabShipReducer),
   __reducerSchema("operator_reset_test_ship", OperatorResetTestShipReducer),

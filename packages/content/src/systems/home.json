@@ -501,6 +501,59 @@
       ],
       "dangerLevel": 15,
       "policeLevel": 40
+    },
+    {
+      "id": "keystone-deep",
+      "name": "Keystone deep field",
+      "shape": "disc",
+      "x": 597780,
+      "y": 546485,
+      "height": 0,
+      "width": 1400,
+      "length": 1400,
+      "depth": 1,
+      "vertices": [],
+      "density": 3.2,
+      "seed": 30969,
+      "minRadius": 40,
+      "maxRadius": 120,
+      "resources": [],
+      "procedural": true,
+      "outerRadius": 700,
+      "edgeFalloff": 0.2,
+      "sizeDistribution": "uniform",
+      "materials": [
+        {
+          "materialId": "iron-ore",
+          "chancePct": 100,
+          "richness": {
+            "small": 500,
+            "medium": 1000,
+            "large": 1400
+          }
+        },
+        {
+          "materialId": "water-ice",
+          "chancePct": 100,
+          "richness": {
+            "small": 1000,
+            "medium": 2000,
+            "large": 2800
+          }
+        },
+        {
+          "materialId": "phase-quartz",
+          "chancePct": 100,
+          "richness": {
+            "small": 3,
+            "medium": 5,
+            "large": 7
+          }
+        }
+      ],
+      "finds": [],
+      "dangerLevel": 20,
+      "policeLevel": 30
     }
   ],
   "zones": [

@@ -229,7 +229,7 @@ import {
 import { readConstructionFlightInput } from "./construction-flight-input";
 import { HOME_SYSTEM } from "@sidereal/content/star-systems";
 import * as starSystem from "./star-system";
-import { applySystemFields } from "./system-fields";
+import { applySystemFields, removeSystemField } from "./system-fields";
 import { constructionFlightDamageEvent } from "./construction-flight-damage-tables";
 import { constructionFlightConsumption } from "./construction-flight-consumption-tables";
 import { recordFlightConsumption } from "./construction-flight-consumption";
@@ -6040,6 +6040,17 @@ export const operatorApplySystemFields = db.reducer(
     expectedRevision: t.u64(),
   },
   applySystemFields,
+);
+/** Takes one of these fields off the live map again. */
+export const operatorRemoveSystemField = db.reducer(
+  {
+    operationId: t.string(),
+    system: t.string(),
+    fieldId: t.string(),
+    dryRun: t.bool(),
+    expectedRevision: t.u64(),
+  },
+  removeSystemField,
 );
 /** The way home from another star system for a ship that cannot fly any more. */
 export const callShipTow = db.reducer(

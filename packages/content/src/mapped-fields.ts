@@ -77,6 +77,35 @@ export const KEYSTONE_ICE_FIELD: AsteroidField = {
   ...{ dangerLevel: 15, policeLevel: 40 },
 };
 
+/**
+ * Four massive asteroids eight kilometres south of the station, to be carved instead of broken: away from
+ * the lane to the gate, from the two fields above and from the ways to the planets, and further out than
+ * the 5 km around a station. About 3 t in a rock of 100 m, because the amount of ore sets the pace of
+ * carving. The crystals are the core; there are as few of them to the ice as in the ice field.
+ */
+export const KEYSTONE_DEEP_FIELD: AsteroidField = {
+  id: "keystone-deep",
+  name: "Keystone deep field",
+  shape: "disc",
+  procedural: true,
+  ...{ x: -2100, y: -7700, height: 0, width: 1400, length: 1400, depth: 1 },
+  ...{ outerRadius: 700, edgeFalloff: 0.2 },
+  vertices: [],
+  density: 3.2,
+  // Where Keystone stands: rocks of 45, 66, 84 and 107 m, and each is in sight of the next. Three to
+  // five elsewhere.
+  seed: 30969,
+  ...{ minRadius: 40, maxRadius: 120, sizeDistribution: "uniform" },
+  resources: [],
+  materials: [
+    vein("iron-ore", 100, [500, 1000, 1400]),
+    vein("water-ice", 100, [1000, 2000, 2800]),
+    vein("phase-quartz", 100, [3, 5, 7]),
+  ],
+  finds: [],
+  ...{ dangerLevel: 20, policeLevel: 30 },
+};
+
 export interface MappedFields {
   /** The word an operator types. */
   readonly key: string;
@@ -88,7 +117,7 @@ export interface MappedFields {
 export const MAPPED_FIELDS: readonly MappedFields[] = [
   {
     ...{ key: "home", systemId: HOME_SYSTEM, station: "keystone" },
-    fields: [KEYSTONE_FIELD, KEYSTONE_ICE_FIELD],
+    fields: [KEYSTONE_FIELD, KEYSTONE_ICE_FIELD, KEYSTONE_DEEP_FIELD],
   },
   { key: ACUBENS.key, systemId: ACUBENS.id, fields: ACUBENS.map.fields },
 ];
