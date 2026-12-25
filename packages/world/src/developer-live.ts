@@ -62,6 +62,7 @@ import {
   commitFlightCharacter,
 } from "./construction-flight-dirty";
 import { requireDeveloper } from "./developer";
+import { publishedChanges } from "./developer-published";
 import {
   archivedRows,
   forgetMoments,
@@ -1508,7 +1509,7 @@ export function developerChange(
 // ------------------------------------------------------------------ lists
 
 const HISTORY_MOST = 100;
-/** What was changed with this tool, newest first. */
+/** What was changed with this tool, and what was published, newest first. */
 export function developerHistory(ctx: Context): string {
   requireDeveloper(ctx, "developer.edit");
   const { db } = ctx,
@@ -1517,20 +1518,23 @@ export function developerHistory(ctx: Context): string {
     .filter(({ kind }) => kind === KIND)
     .sort((a, b) => (a.createdMicros < b.createdMicros ? 1 : -1))
     .slice(0, HISTORY_MOST);
+  const live = rows.map((row): DeveloperDone => {
+    const { lines, effect, undoes } = JSON.parse(row.summaryJson) as Receipt;
+    return {
+      operationId: row.operationId,
+      micros: String(row.createdMicros),
+      by: [...db.character.by_owner.filter(row.principal)][0]?.name ?? "",
+      mine: row.principal.isEqual(ctx.sender),
+      undone: back.has(row.operationId),
+      kind: "kind" in effect ? effect.kind : KIND_OF[effect.did],
+      id: effect.id,
+      ...{ lines, undoes },
+    };
+  });
   return JSON.stringify(
-    rows.map((row): DeveloperDone => {
-      const { lines, effect, undoes } = JSON.parse(row.summaryJson) as Receipt;
-      return {
-        operationId: row.operationId,
-        micros: String(row.createdMicros),
-        by: [...db.character.by_owner.filter(row.principal)][0]?.name ?? "",
-        mine: row.principal.isEqual(ctx.sender),
-        undone: back.has(row.operationId),
-        kind: "kind" in effect ? effect.kind : KIND_OF[effect.did],
-        id: effect.id,
-        ...{ lines, undoes },
-      };
-    }),
+    [...live, ...publishedChanges(ctx, HISTORY_MOST)]
+      .sort((a, b) => Number(BigInt(b.micros) - BigInt(a.micros)))
+      .slice(0, HISTORY_MOST),
   );
 }
 const KIND_OF: Readonly<Record<string, string>> = {

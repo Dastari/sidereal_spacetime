@@ -257,11 +257,15 @@ export function createDeveloperNameDialog(ui: CanvasUI, id: string) {
 }
 
 export interface DeveloperHistoryProps {
-  readonly events: readonly (FeedEvent & { readonly takeBack?: () => void })[];
+  readonly events: readonly (FeedEvent & {
+    readonly takeBack?: () => void;
+    /** Goes to where it was made. */
+    readonly openIt?: () => void;
+  })[];
   readonly status?: CollectionStatus;
   readonly closed: () => void;
 }
-/** Everything that was changed with this tool, newest first. */
+/** Everything that was changed or published with this tool, newest first. */
 export function createDeveloperHistory(ui: CanvasUI, id: string) {
   const dialog = createDialog(ui, id),
     feed = createActivityFeed(ui, id + "-list", { label: "Changes" });
@@ -279,12 +283,19 @@ export function createDeveloperHistory(ui: CanvasUI, id: string) {
         size: "lg",
         height: 560,
         flush: true,
-        title: "Changes to the running game",
-        subtitle: "Choose one to take it back.",
+        title: "What was changed",
+        subtitle:
+          "Choose one to take it back. What was published is opened instead.",
         icon: "clock",
         onClose: p.closed,
         actions: [
           { id: "close", label: "Close", action: () => {} },
+          {
+            id: "open",
+            label: "Open it",
+            disabled: !chosen?.openIt,
+            action: () => chosen?.openIt?.(),
+          },
           {
             id: "back",
             label: "Take it back",
