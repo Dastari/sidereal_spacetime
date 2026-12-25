@@ -9,7 +9,7 @@ const bytes = (file: string) =>
   Uint8Array.from(
     readFileSync(
       new URL(
-        `../../../../assets/runtime/wayfarer-access/r002/${file}`,
+        `../../../../assets/runtime/wayfarer-access/r003/${file}`,
         import.meta.url,
       ),
     ),
@@ -31,8 +31,8 @@ test("normal game resolves native deck and flight pieces through exact public pi
       ),
     ).toBe(true);
   expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
-    "/assets/wayfarer-access/r002/native.deck.glb",
-    "/assets/wayfarer-access/r002/native.flight.glb",
+    "/assets/wayfarer-access/r003/native.deck.glb",
+    "/assets/wayfarer-access/r003/native.flight.glb",
   ]);
 });
 
