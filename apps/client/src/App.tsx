@@ -676,14 +676,14 @@ export default function App({
   const remoteExhaustCache = useMemo(
     () =>
       createVersionedCache((conn: DbConnection | null) =>
-        remoteExhaustByShip(conn?.db.visibleActuatorExhaust.iter() ?? []),
+        remoteExhaustByShip(conn?.db.visibleShipExhaust.iter() ?? []),
       ),
     [],
   );
   const remoteRedlineCache = useMemo(
     () =>
       createVersionedCache((conn: DbConnection | null) =>
-        remoteRedlineShips(conn?.db.visibleActuatorExhaust.iter() ?? []),
+        remoteRedlineShips(conn?.db.visibleShipExhaust.iter() ?? []),
       ),
     [],
   );

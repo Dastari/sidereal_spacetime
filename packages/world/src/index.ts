@@ -4367,6 +4367,12 @@ export const ownWorldAdmission = db.view(
   auth.gameView(sharedViews.ownWorldAdmission),
 );
 // Remote plumes and RCS puffs: firing thrusters of perceived ships (exterior-only, coarse).
+export const visibleShipExhaust = db.view(
+  { name: "visible_ship_exhaust", public: true },
+  t.array(sharedViews.visibleShipExhaustProjection),
+  auth.gameView(sharedViews.visibleShipExhaust),
+);
+// The same for pages opened before release 45. No client asks for it any more: remove it after that.
 export const visibleActuatorExhaust = db.view(
   { name: "visible_actuator_exhaust", public: true },
   t.array(sharedViews.visibleActuatorExhaustProjection),

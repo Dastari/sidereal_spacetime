@@ -3695,6 +3695,15 @@ export type PublishedItemDefinition = __Infer<typeof PublishedItemDefinition>;
 export const PublishedItemDefinitions = __t.object("PublishedItemDefinitions", {});
 export type PublishedItemDefinitions = __Infer<typeof PublishedItemDefinitions>;
 
+export const PushedPart = __t.object("PushedPart", {
+  id: __t.string(),
+  shipId: __t.string(),
+  objectId: __t.string(),
+  characterId: __t.string(),
+  untilMicros: __t.u64(),
+});
+export type PushedPart = __Infer<typeof PushedPart>;
+
 export const QuestItemRow = __t.object("QuestItemRow", {
   item: __t.string(),
   count: __t.u32(),
@@ -4054,6 +4063,14 @@ export const SharedShipDescriptionProjection = __t.object("SharedShipDescription
   displayName: __t.string(),
 });
 export type SharedShipDescriptionProjection = __Infer<typeof SharedShipDescriptionProjection>;
+
+export const SharedShipExhaust = __t.object("SharedShipExhaust", {
+  shipId: __t.string(),
+  sources: __t.array(__t.string()),
+  levels: __t.byteArray(),
+  redline: __t.bool(),
+});
+export type SharedShipExhaust = __Infer<typeof SharedShipExhaust>;
 
 export const SharedShipMotionProjection = __t.object("SharedShipMotionProjection", {
   shipId: __t.string(),
@@ -7164,6 +7181,9 @@ export type VisibleShipDescriptions = __Infer<typeof VisibleShipDescriptions>;
 
 export const VisibleShipDockingLinks = __t.object("VisibleShipDockingLinks", {});
 export type VisibleShipDockingLinks = __Infer<typeof VisibleShipDockingLinks>;
+
+export const VisibleShipExhaust = __t.object("VisibleShipExhaust", {});
+export type VisibleShipExhaust = __Infer<typeof VisibleShipExhaust>;
 
 export const VisibleShipJumpDrives = __t.object("VisibleShipJumpDrives", {});
 export type VisibleShipJumpDrives = __Infer<typeof VisibleShipJumpDrives>;

@@ -621,7 +621,7 @@ export interface WorldOptions {
       store: import("./prefab-ship/remote-exteriors").RemoteShipStore;
       localShipId: () => string | undefined;
       warmShipId?: () => string | undefined;
-      /** `visible_actuator_exhaust`: firing thrusters per perceived ship (source id -> throttle). */
+      /** `visible_ship_exhaust`: firing thrusters per perceived ship (source id -> throttle). */
       exhaust?: () => ReadonlyMap<string, ReadonlyMap<string, number>>;
       exteriorLogic?: () => ReadonlyMap<
         string,
@@ -633,7 +633,7 @@ export interface WorldOptions {
       >;
       /** `visible_ships_running_dark`: ships with their lamps out and their windows shut. */
       runningDark?: () => ReadonlySet<string>;
-      /** `visible_actuator_exhaust`: perceived ships whose firing exhaust is in cruise or overload (#398). */
+      /** `visible_ship_exhaust`: perceived ships whose firing exhaust is in cruise or overload (#398). */
       redline?: () => ReadonlySet<string>;
       /** `visible_ship_covers`: ship -> `engines,dishes`, the player's own ship as well. */
       covers?: () => ReadonlyMap<string, string>;
