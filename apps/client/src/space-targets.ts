@@ -559,7 +559,7 @@ export function targetDetails(
 const speed = (ms: number) =>
   ms < 9_950
     ? `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} m/s`
-    : `${(ms / 1000).toFixed(1)} km/s`;
+    : `${(ms / 1000).toFixed(ms < 99_950 ? 1 : 0)} km/s`;
 const compass = (x: number, y: number) =>
   `${((Math.round((Math.atan2(x, y) * 180) / Math.PI) % 360) + 360) % 360}°`;
 export function targetReadings(

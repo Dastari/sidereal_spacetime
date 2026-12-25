@@ -1396,6 +1396,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         step = 1,
         beacon: Rect | undefined;
       const labels = new Map<string, Rect>();
+      const chosenId = () =>
+        state.objectDetails?.target
+          ? state.objectDetails.placementId
+          : undefined;
       const choose = (
         point: Point,
         x: number,
@@ -1405,13 +1409,18 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         const inside = (b: Rect | undefined) =>
           !!b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
         const away = (t: Named) => Math.hypot(t.pixel.x - x, t.pixel.y - y);
+        // A gate or a station is drawn over the planet it stands at.
+        const under = (t: Named) => (/^(body|field):/.test(t.id) ? 1 : 0),
+          near = chart.targets
+            .filter((t) => away(t) <= t.radius + 5)
+            .sort((a, b) => under(a) - under(b) || away(a) - away(b)),
+          // Another click on the same spot takes what lies under it.
+          last = near.findIndex((t) => spaceTargetId(t.id, nav) === chosenId());
         const hit =
           chart.targets.find((t) => inside(labels.get(t.id))) ??
           (inside(beacon)
             ? chart.targets.find((t) => t.id === "station")
-            : chart.targets
-                .filter((t) => away(t) <= t.radius + 5)
-                .sort((a, b) => away(a) - away(b))[0]);
+            : near[anywhere ? 0 : (last + 1) % near.length]);
         if (!hit && !anywhere) return;
         // The window of the target has the way there; the menu stays on the other button.
         const target = !anywhere && hit && spaceTargetId(hit.id, nav);
@@ -1528,8 +1537,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             }
             drawFieldNames(chart);
             drawPublicStations(chart, ship);
-            const chosen =
-              state.objectDetails?.target && state.objectDetails.placementId;
+            const chosen = chosenId();
             const mark =
               chosen &&
               targets.find((t) => spaceTargetId(t.id, nav) === chosen);

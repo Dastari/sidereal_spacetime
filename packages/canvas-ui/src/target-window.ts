@@ -105,9 +105,18 @@ export function drawTargetReadings(
   r: Rect,
   readings: readonly TargetReading[],
 ) {
-  const cell = r.w / Math.max(1, readings.length);
+  // As wide as each needs: a bearing is short, the way to a planet long.
+  const widths = readings.map(
+      ({ label, value }) =>
+        Math.max(textWidth(ui, label, 13), textWidth(ui, value, 18, "number")) +
+        8,
+    ),
+    spare =
+      (r.w - widths.reduce((sum, w) => sum + w, 0)) /
+      Math.max(1, readings.length);
+  let x = r.x;
   readings.forEach(({ label, value }, i) => {
-    const x = r.x + i * cell;
+    const cell = widths[i]! + spare;
     drawText(ui, label, x, r.y, {
       size: 13,
       color: palette.muted,
@@ -118,6 +127,7 @@ export function drawTargetReadings(
       face: "number",
       width: cell - 6,
     });
+    x += cell;
   });
   return READINGS_H;
 }

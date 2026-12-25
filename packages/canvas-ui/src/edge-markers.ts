@@ -30,7 +30,7 @@ export function rangeLabel(m: number) {
     ? (m < 10 ? m.toFixed(1) : Math.round(m)) + " m"
     : m < 1e6
       ? (m / 1000).toFixed(1) + " km"
-      : (m / 1e6).toFixed(2) + " Mm";
+      : Math.round(m / 1000).toLocaleString("en") + " km";
 }
 /** Half width, and the reach above and below, of a marker with its range. */
 const HALF = 40,
