@@ -41,6 +41,7 @@ PUBLISHED_RUNTIME = (
     "ship-structure/r002",
     "ship-objects/r001",
     "ship-objects/freight-r001",
+    "ship-objects/freight-far-r001",
     # Pictures of ship furniture for the ship builder (#985).
     "ship-objects/icons-r001",
     "ship-objects/airlock-r001/eva-propellant.glb",
@@ -57,8 +58,9 @@ PUBLISHED_RUNTIME = (
     "machine-kit/r001",
     "station/drones-r001",
     "station/kit-r001",
-    "station/furnish-r005",
+    "station/furnish-r006",
     "station/armoury-r001",
+    "station/armoury-far-r001",
     "ship-access/r002",
     "wayfarer-access/r002",
     "hull-access/r001",
