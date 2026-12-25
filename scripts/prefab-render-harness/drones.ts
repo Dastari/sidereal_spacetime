@@ -96,8 +96,6 @@ const guards = createStationDrones(scene, root, {
 });
 let seconds = 0;
 let arena: Parameters<typeof guards.update>[0] = [];
-/** The ship under them, if there is one: its parts move with the same clock. */
-let ship: Awaited<ReturnType<typeof loadPrefabShipPresentation>> | undefined;
 const welds = createWeldLight(scene, root, drones.seams);
 const wait = () => new Promise(requestAnimationFrame);
 
@@ -126,8 +124,10 @@ const review = {
       guards.update(arena, seconds * 1000, dt, { floorM: 0 });
     }
     welds.update(seconds * 1000);
-    ship?.updateSystems(undefined, seconds * 1000);
+    // Parts of a ship move by the clock of the engine, which counts from frame to frame.
+    engine.beginFrame();
     scene.render();
+    engine.endFrame();
     return drones.seams().length;
   },
   async load(rows: readonly UtilityDrone[]) {
@@ -249,10 +249,9 @@ void (async () => {
       publishedShipAccessBytes,
       params.has("deck"),
     );
-    ship = shown;
     Object.assign(window, { shown });
     review.bay = (open) =>
-      shown.activeMounts?.(new Set(open ? ["mount:repair"] : []));
+      shown?.activeMounts?.(new Set(open ? ["mount:repair"] : []));
     const { min, max } = root.getHierarchyBoundingVectors();
     review.box = [min.asArray(), max.asArray()];
   }
