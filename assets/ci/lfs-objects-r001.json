@@ -28959,26 +28959,6 @@
           "bytes": 3754
         }
       ]
-    },
-    {
-      "path": "assets/ci/magazine-icons-r001-lfs.tar.xz",
-      "bytes": 13456,
-      "sha256": "a19ed2e83835f89eac68a5679115451bd42099d95a4c77a58d0bd9c2bafe3b20",
-      "status": "Pictures of the magazines with their ammunition; provisional, CI hydration only",
-      "objects": [
-        {
-          "sha256": "09a507c133cf5e0c5ce4b322a56e6ecad7752f792fdf2044b32d61a3a84bbbbc",
-          "bytes": 3822
-        },
-        {
-          "sha256": "187b8e5c4c988ba8f5012e7843756ebe9ddd9802a56685157ef7d2da507d8748",
-          "bytes": 3916
-        },
-        {
-          "sha256": "9f64c398659795c39e6a0586dca9594a25f5e507735d5f34aa826e7c18208cc5",
-          "bytes": 5362
-        }
-      ]
     }
   ]
 }

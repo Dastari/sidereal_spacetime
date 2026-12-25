@@ -8,7 +8,6 @@ import { createObjectPresentation } from "./object-presentation";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { readFileSync } from "node:fs";
-import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import farHashes from "./freight-far-hashes.json";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
@@ -635,7 +634,7 @@ it("shows the plain crate at the usual height of the camera and the full one clo
         eye.add(new Vector3(0, heightM, 0)),
         scene,
       );
-      scene.activeCamera.computeWorldMatrix(true);
+      scene.activeCamera.computeWorldMatrix();
       scene.onBeforeActiveMeshesEvaluationObservable.notifyObservers(scene);
       return crate.subMeshes[0]!.indexCount / 3;
     };
