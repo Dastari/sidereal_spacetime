@@ -372,6 +372,7 @@ import {
   shipsInTheLight,
   type JumpGateState,
 } from "./jump-gate";
+import { createJumpWaves } from "./environment/jump-wave-pass";
 import {
   stationKit,
   stationKitOrNone,
@@ -920,6 +921,16 @@ async function buildWorld(
     NonNullable<NonNullable<typeof options.sharedWorld>["gates"]>
   >;
   let inTheLight: ReadonlySet<string> = new Set();
+  const jumpWaves = createJumpWaves(scene);
+  const showJumpWaves = () => {
+    const near = !!gatesNow?.gates.length || !!gatesNow?.driveTank;
+    jumpWaves.update(near ? (gatesNow?.waves ?? []) : [], displayed, {
+      still: state.reducedMotion,
+      // Players on weak machines turn the smoothing off, and with it all that bends the picture.
+      off: antialiasing.snapshot().effective.mode === "off",
+      near,
+    });
+  };
   /** The own ship's jump, by a gate or shown by a test page. */
   const jumpNow = () => state.jump ?? gatesNow?.jump;
   const stationBerths = {
@@ -3247,6 +3258,7 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
     }
+    showJumpWaves();
     inTheLight = shipsInTheLight(gatesNow?.gates ?? [], gatesNow?.gone);
     if (
       jumpDrive.update(
@@ -5078,6 +5090,7 @@ async function buildWorld(
       remoteShips?.dispose();
       docks.dispose();
       jumpGates.dispose();
+      jumpWaves.dispose();
       surround.dispose();
       fastSnapshot?.dispose();
       flightActiveSet.dispose();

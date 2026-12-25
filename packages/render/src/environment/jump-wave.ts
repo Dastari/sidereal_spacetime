@@ -25,6 +25,8 @@ export interface JumpWave {
   readonly x: number;
   readonly y: number;
   readonly heading: number;
+  /** Half of the ship, metres. */
+  readonly ship: { readonly length: number; readonly width: number };
   /** Seconds since the ship was thrown away or came out; negative before it. */
   readonly at: number;
 }

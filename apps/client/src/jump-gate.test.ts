@@ -378,3 +378,34 @@ it("has one pressure wave where a ship leaves and one where it comes out, for th
   expect(waves("other", "exit", 1)).toEqual([]);
   expect(waves("wren", "exit", 1)).toEqual([["arrive", true, 1]]);
 });
+
+it("shows the wave of another ship's own drive, and nothing of that ship on its way", () => {
+  const seen = (phase: string) => {
+    const db = world([0, 0]) as unknown as Record<string, unknown>;
+    const ships = [
+      ...(db.visibleShipMotion as { iter(): Iterable<object> }).iter(),
+      { shipId: "other", systemId: "s", x: 1000, y: -300, heading: 1 },
+    ];
+    db.visibleShipMotion = table("shipId", ships as Record<string, unknown>[]);
+    db.visibleShipJumpDrives = table("shipId", [
+      {
+        ...{ shipId: "other", own: false, installed: true, sequenceId: 3n },
+        // Later than every time before: the phase begins now.
+        phaseStartedAtMicros: BigInt(
+          Math.round((performance.now() + 4e9) * 1000),
+        ),
+        ...{ phase, phaseDurationMicros: 1_500_000n },
+      },
+    ]);
+    return jumpGateScene(db as unknown as DbConnection["db"])!;
+  };
+  const away = seen("transit");
+  expect(away.gone).toEqual(["other"]);
+  expect(away.waves).toMatchObject([
+    { kind: "leave", drive: true, own: false, x: 1000, y: -300, heading: 1 },
+  ]);
+  expect(away.jump).toBeUndefined();
+  const back = seen("exit");
+  expect(back.gone).toEqual([]);
+  expect(back.waves).toMatchObject([{ kind: "arrive", shipId: "other" }]);
+});

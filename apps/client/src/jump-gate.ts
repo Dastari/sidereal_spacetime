@@ -316,6 +316,7 @@ type Placed = { x: number; y: number; heading: number };
 /** The waves of one jump that run now. `out` and `into`: where the ship leaves and comes out, for those who
  * could see it there. */
 function wavesOf(
+  db: Db,
   row: {
     phase: string;
     phaseStartedAtMicros: bigint;
@@ -343,6 +344,7 @@ function wavesOf(
       ...rest,
       ...{ key: `${id}|${row.sequenceId}|${kind}`, kind },
       ...{ x, y, heading, at },
+      ship: shipHalfSize(db, jump.shipId) ?? { length: 10, width: 5 },
     });
   };
   if (row.phase === "opening") add("leave", left - thrownAt, out);
@@ -396,6 +398,7 @@ export function jumpGateScene(db: Db):
         ? { ...gateToWorld(at, [0, light.atM]), heading: at.heading }
         : undefined;
     return wavesOf(
+      db,
       gate,
       now,
       { id: gate.gateId, shipId, drive: false, own },
@@ -418,6 +421,7 @@ export function jumpGateScene(db: Db):
     if (!own && drive.phase === "transit") gone.push(shipId);
     waves.push(
       ...wavesOf(
+        db,
         drive,
         now,
         { id: shipId, shipId, drive: true, own },
