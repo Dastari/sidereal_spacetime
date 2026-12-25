@@ -400,7 +400,11 @@ export type GameUIState = {
   tactical?: Navigation;
   markerTarget?: { x: number; y: number; key?: string; vitals?: TargetVitals };
   /** Where the ship comes out of supercruise, or to a stand, when the pilot lets go now. */
-  letGo?: { x: number; y: number; label: string; lines?: readonly string[] };
+  letGo?: Pick<BearingMarker, "lines" | "alert"> & {
+    x: number;
+    y: number;
+    label: string;
+  };
   /** Where the job of the player leads, and what to do there. */
   objective?: { x: number; y: number; lines?: readonly string[] };
   /** For somebody in space: the ways inside, in world metres from them. */
@@ -1439,7 +1443,7 @@ export function createGameUI(
       local = false,
       track?: Pick<
         TrackedMarker,
-        "key" | "position" | "vitals" | "label" | "lines"
+        "key" | "position" | "vitals" | "label" | "lines" | "alert"
       >,
     ) => {
       const from = local ? { x: 0, y: 0 } : (state.floating ?? state);
@@ -1466,8 +1470,12 @@ export function createGameUI(
     )
       add("waypoint", course);
     if (state.letGo) {
-      const { label, lines } = state.letGo;
-      add("exit", state.letGo, false, { label, ...(lines ? { lines } : {}) });
+      const { label, lines, alert } = state.letGo;
+      add("exit", state.letGo, false, {
+        label,
+        ...(lines ? { lines } : {}),
+        ...(alert ? { alert } : {}),
+      });
     }
     const locked = state.markerTarget;
     add("target", locked, false, { key: locked?.key, vitals: locked?.vitals });
@@ -1521,7 +1529,12 @@ export function createGameUI(
       );
       if (way) markers.push({ kind: "salvage", label: "Salvage", ...way });
     }
-    const guide = questGuide();
+    // The window of the target lies over the marks.
+    const window =
+        state.objectDetails && objectDetails?.isOpen()
+          ? objectDetails.bounds()
+          : undefined,
+      guide = questGuide();
     if (guide && !guide.shown) markers.push(guide.marker);
     const { framed, edge } = resolveMarkers(
       markers,
@@ -1531,7 +1544,10 @@ export function createGameUI(
     );
     return {
       framed,
-      edge: edgeLayout(ui.width, ui.height, edge, instruments),
+      edge: edgeLayout(ui.width, ui.height, edge, [
+        ...instruments,
+        ...(window ? [window] : []),
+      ]),
       guide: guide?.shown ? guide : undefined,
     };
   };

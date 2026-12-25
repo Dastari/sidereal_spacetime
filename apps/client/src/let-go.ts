@@ -1,35 +1,57 @@
-import { cruiseSpeed } from "@sidereal/sim/autopilot";
+import { cruiseSpeed, meets } from "@sidereal/sim/autopilot";
 import type { FlightEnvelope } from "@sidereal/sim/ifcs";
 import { letGoPoint, letGoSeconds } from "@sidereal/sim/supercruise";
 
 type Point = { x: number; y: number };
 
+const seconds = (left: number) =>
+  left < 100 ? `${Math.floor(left)} s` : `${Math.round(left / 60)} min`;
+
 /** What the HUD and the map say about letting go now: where the ship comes out of supercruise or to a
- * stand, and with a goal ahead how long the pilot still has. */
+ * stand, with a goal ahead how long the pilot still has, and in ordinary flight a rock in the way. */
 export function letGoMark(
   ship: Point & { vx: number; vy: number; heading: number },
   envelope: FlightEnvelope,
-  /** The running field, if any. */
-  field?: { speed: number; ending: string },
-  /** The waypoint or what is selected. A planet ends the field by itself. */
-  goal?: Point,
+  {
+    field,
+    goal,
+    rocks = [],
+    radiusM = 0,
+  }: {
+    /** The running field, if any. */
+    field?: { speed: number; ending: string };
+    /** The waypoint or what is selected. A planet ends the field by itself. */
+    goal?: Point;
+    /** The rocks that the ship can see. */
+    rocks?: Iterable<Point & { radius: number }>;
+    /** Of the ship itself. */
+    radiusM?: number;
+  },
 ) {
   const ceiling = cruiseSpeed(envelope),
-    at = letGoPoint(ship, ceiling, envelope.reverse, field?.speed);
+    at = letGoPoint(ship, ceiling, envelope, field?.speed);
   if (!at) return;
+  if (!field) {
+    for (const { x, y, radius } of rocks)
+      if (meets(ship, at, { x, y, radius: radius + radiusM }) !== undefined)
+        return {
+          ...{ ...at, label: "Stops", alert: true },
+          lines: ["Rock in the way"],
+        };
+    return { ...at, label: "Stops" };
+  }
   const left =
-    field && goal && !field.ending
+    goal && !field.ending
       ? letGoSeconds(ship, goal, ceiling, field.speed)
       : undefined;
   return {
-    ...at,
-    label: field ? "Comes out" : "Stops",
+    ...{ ...at, label: "Comes out" },
     ...(left === undefined
       ? {}
       : {
           lines: [
             left >= 1
-              ? `Let go in ${Math.floor(left)} s`
+              ? `Let go in ${seconds(left)}`
               : left > -0.5
                 ? "Let go now"
                 : "Flies past the goal",

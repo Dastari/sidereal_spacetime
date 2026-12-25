@@ -20,7 +20,11 @@ export type BearingMarker = {
   label?: string;
   /** What to do there, one short line each, under the range. */
   lines?: readonly string[];
+  /** Something is wrong there: the mark turns red. */
+  alert?: boolean;
 };
+const colorOf = (p: Pick<BearingMarker, "kind" | "alert">) =>
+  p.alert ? markerColors.target : markerColors[p.kind];
 /** What the player has selected, in the world and on the map. */
 export const SELECTED_COLOR = "#64eaff";
 export const markerColors = {
@@ -189,7 +193,7 @@ export function drawMarker(
   y: number,
 ) {
   const c = ui.ctx,
-    color = markerColors[p.kind];
+    color = colorOf(p);
   c.save();
   c.translate(x, y - 7);
   c.lineJoin = "round";
@@ -268,7 +272,7 @@ export function drawMarkerLines(
       line,
       x,
       y + i * NAME,
-      i ? uiTheme.colors.text : markerColors[p.kind],
+      i ? uiTheme.colors.text : colorOf(p),
     ),
   );
 }

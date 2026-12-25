@@ -9,7 +9,9 @@ const envelope = {
   ship = { x: 500, y: -900, vx: 0, vy: 0, heading: 0.6 };
 
 it("marks the place where the field really ends, and the moment for a goal", () => {
-  const mark = letGoMark(ship, envelope, { speed: TRANSIT_SPEED, ending: "" })!;
+  const mark = letGoMark(ship, envelope, {
+    field: { speed: TRANSIT_SPEED, ending: "" },
+  })!;
   let at = { ...ship, speed: TRANSIT_SPEED as number, reason: "" };
   const course = { initialHeading: ship.heading };
   while (!at.reason)
@@ -23,30 +25,46 @@ it("marks the place where the field really ends, and the moment for a goal", () 
   expect(Math.hypot(mark.x - at.x, mark.y - at.y)).toBeLessThan(100);
 
   const says = (beyondM: number) =>
-    letGoMark(
-      ship,
-      envelope,
-      { speed: TRANSIT_SPEED, ending: "" },
-      {
+    letGoMark(ship, envelope, {
+      field: { speed: TRANSIT_SPEED, ending: "" },
+      goal: {
         x: mark.x - Math.sin(ship.heading) * beyondM,
         y: mark.y + Math.cos(ship.heading) * beyondM,
       },
-    )!.lines;
+    })!.lines;
+  expect(says(60_000_000)).toEqual(["Let go in 5 min"]);
   expect(says(700_000)).toEqual(["Let go in 3 s"]);
   expect(says(50_000)).toEqual(["Let go now"]);
   expect(says(-150_000)).toEqual(["Flies past the goal"]);
 });
 
-it("marks the stop of ordinary flight only while the brakes can do it", () => {
+it("marks where ordinary flight stops, also out of a slide, and a rock before it", () => {
   const { heading } = ship,
     going = (speed: number, turn = 0) => ({
       ...ship,
       vx: -Math.sin(heading + turn) * speed,
       vy: Math.cos(heading + turn) * speed,
-    });
-  const stop = letGoMark(going(150), envelope)!;
-  expect(stop.label).toBe("Stops");
-  expect(Math.hypot(stop.x - ship.x, stop.y - ship.y)).toBeGreaterThan(600);
-  expect(letGoMark(going(8), envelope)).toBeUndefined();
-  expect(letGoMark(going(150, 1.2), envelope)).toBeUndefined();
+    }),
+    away = (at?: { x: number; y: number }) =>
+      Math.hypot(at!.x - ship.x, at!.y - ship.y);
+  const stop = letGoMark(going(150), envelope, {})!;
+  expect(stop).toMatchObject({ label: "Stops" });
+  expect(away(stop)).toBeGreaterThan(600);
+  // Only the side jets stop a ship that slides sideways: 150² / (2 × 1 m/s²).
+  const slide = letGoMark(going(150, Math.PI / 2), envelope, {});
+  expect(away(slide)).toBeCloseTo(11_250, -2);
+  expect(letGoMark(going(8), envelope, {})).toBeUndefined();
+
+  const lines = (part: number) => {
+    const rock = {
+      x: ship.x + (stop.x - ship.x) * part,
+      y: ship.y + (stop.y - ship.y) * part,
+      radius: 30,
+    };
+    return letGoMark(going(150), envelope, { rocks: [rock], radiusM: 20 })!
+      .lines;
+  };
+  expect(lines(0.8)).toEqual(["Rock in the way"]);
+  expect(lines(1.3)).toBeUndefined();
+  expect(lines(-0.3)).toBeUndefined();
 });

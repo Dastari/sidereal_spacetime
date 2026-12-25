@@ -879,14 +879,18 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     c.restore();
   }
   /** Where the ship ends up when the pilot lets go now, with the way there. */
-  function drawLetGo(at: Point & { label: string }, { pixel, project }: Chart) {
+  function drawLetGo(
+    at: Point & { label: string; alert?: boolean },
+    { pixel, project }: Chart,
+  ) {
     const c = ui.ctx,
+      color = at.alert ? markerColors.target : markerColors.exit,
       p = project(at),
       far = Math.hypot(p.x - pixel.x, p.y - pixel.y);
     // Under the arrow of the ship it would only be a smudge.
     if (far < 26) return;
     c.save();
-    c.strokeStyle = markerColors.exit;
+    c.strokeStyle = color;
     c.lineWidth = 1.4;
     c.setLineDash([2, 5]);
     c.beginPath();
@@ -903,7 +907,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     c.restore();
     drawText(ui, at.label, p.x + 16, p.y - 8, {
       size: 13,
-      color: markerColors.exit,
+      color,
     });
   }
   function drawGoal(goal: Point, chart: Chart, beacon?: Rect) {

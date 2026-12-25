@@ -2183,6 +2183,13 @@ export default function App({
       ),
     [constructionInstance?.documentJson, constructionInstance?.furnishingsJson],
   );
+  const shipRadiusM = useMemo(
+    () =>
+      constructionInstance
+        ? evaModelOfDocument(constructionInstance.documentJson)?.radiusM
+        : undefined,
+    [constructionInstance?.documentJson],
+  );
   const shipStores = useShipStores(
     ready ? c : null,
     constructionInstance?.id,
@@ -3072,16 +3079,17 @@ export default function App({
     // The autopilot lets go by itself.
     letGo:
       seated && ship && envelope && !evaBody && !autopilot.active
-        ? letGoMark(
-            ship,
-            envelope,
-            transit,
-            autopilot.waypoint?.scope === routeScope
-              ? autopilot.waypoint
-              : selectedTarget?.kind !== "body" && contactKey
-                ? targetAt(c!.db, contactKey, observer!, systemPlaces)
-                : undefined,
-          )
+        ? letGoMark(ship, envelope, {
+            field: transit,
+            goal:
+              autopilot.waypoint?.scope === routeScope
+                ? autopilot.waypoint
+                : selectedTarget?.kind !== "body" && contactKey
+                  ? targetAt(c!.db, contactKey, observer!, systemPlaces)
+                  : undefined,
+            rocks: c?.db.nearbyFieldAsteroids.iter(),
+            radiusM: shipRadiusM,
+          })
         : undefined,
     objective:
       c && ready && (ship || evaBody) && !stationHere
