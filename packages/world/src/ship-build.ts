@@ -92,6 +92,7 @@ import {
 } from "./prefab-ship-authority";
 import { GATE_HOLD_TEXT, isShipLockedInTransit } from "./gate-hold";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
+import { ownersPart } from "./ship-kept-material";
 import { issueEmptySocketStorage } from "./ship-cargo-operator";
 import { shipBuildId } from "./ship-feature-qualification";
 import { settleShipMotion, shipMotionOf } from "./ship-motion";
