@@ -87,6 +87,13 @@ const ARRANGE_REACH_M = 3;
 const granted = (ok: boolean, distanceM: number, reachM = REACH_M) =>
   ok ? { distanceM: 0, reachM } : { distanceM, reachM, blocked: true };
 
+/** Going closer does not open it. */
+const NOT_YOURS = {
+  distanceM: 0,
+  blocked: false,
+  refusal: "Not your ship",
+};
+
 const boxes = new WeakMap<PrefabShipBinding, Map<string, TipBox>>();
 /** The boxes of the placed things of a ship, by the id the picture knows. */
 export function shipObjectBoxes(ship: PrefabShipBinding) {
@@ -158,6 +165,10 @@ export interface ShipTipsInput {
     doorId: string,
   ) => readonly { id: string; label: string; enabled: boolean }[];
   shipId?: string;
+  /** Somebody else's ship: its storage stays shut. */
+  foreign?: boolean;
+  /** With a controller there is no pointer: the way the character looks takes its place. */
+  byFacing?: boolean;
   /** Crates in reach, as the server disclosed them. */
   containers: readonly { id: string; name: string; placedObjectId: string }[];
   /** What one of them does in one press, beside opening it. */
@@ -171,6 +182,7 @@ export interface ShipTipsInput {
     y: number;
     baseZm: number;
     quarterTurns: number;
+    sealed?: boolean;
   }[];
   ground: Iterable<{
     id: string;
@@ -191,7 +203,10 @@ export interface ShipTipsInput {
 }
 
 /** The commands of the details of an object, as offers beside it. */
-function detailOffers({ actions, distance = 0 }: ObjectDetailsState) {
+function detailOffers(
+  { actions, distance = 0 }: ObjectDetailsState,
+  foreign = false,
+) {
   return actions.flatMap(({ id, label, enabled, remote, why }): TipOffer[] => {
     const offer = (
       verb: ActionVerb,
@@ -207,7 +222,8 @@ function detailOffers({ actions, distance = 0 }: ObjectDetailsState) {
         ...rest,
       },
     ];
-    if (id === "open-storage") return offer("crate");
+    if (id === "open-storage")
+      return offer("crate", foreign && !enabled ? NOT_YOURS : {});
     if (id.startsWith("furnishing-"))
       return offer("crate", { clickOnly: true }, ARRANGE_REACH_M);
     if (id === "repair-stock") return offer("crate");
@@ -352,7 +368,11 @@ export function shipTips(input: ShipTipsInput): {
     add(id, "Wall button", panelBox(panel.surface), [buttonOffer(button)]);
     if (insideAirlock) {
       const entry = found.get(id);
-      if (entry) found.set(id, { ...entry, priority: 1 });
+      if (entry)
+        found.set(id, {
+          ...entry,
+          ...(input.byFacing ? { byFacing: true } : { priority: 1 }),
+        });
     }
   }
 
@@ -422,7 +442,10 @@ export function shipTips(input: ShipTipsInput): {
           name: details.name,
           box,
           offers: [
-            ...cargoOffers(details, gap),
+            ...cargoOffers(details, gap, {
+              foreign: input.foreign,
+              sealed: stowed.sealed,
+            }),
             ...(input.tractorOffers ? input.tractorOffers(stowed.id, gap) : []),
           ],
         };
@@ -437,7 +460,9 @@ export function shipTips(input: ShipTipsInput): {
           // The console in front of the chair is the helm too: E on it takes or
           // leaves the helm before it switches the console off.
           ...((!base && id === HELM_OBJECT && found.get(atHelm)?.offers) || []),
-          ...detailOffers(details).filter((offer) => !known.has(offer.id)),
+          ...detailOffers(details, input.foreign).filter(
+            (offer) => !known.has(offer.id),
+          ),
         ];
       const door = PREFAB_OBJECT_PREFIX + "door:";
       if (id.startsWith(door) && input.shipId)
@@ -475,10 +500,11 @@ function cargoBox(
       : [[row.x, row.y] as const, , [right, top] as const];
   return [...min!, row.baseZm, ...max!, row.baseZm + (spec?.heightM ?? 0.5)];
 }
-/** A tank that fills the suit, or a crate that is out of reach. */
+/** A tank that fills the suit, or a crate that is sealed or out of reach. */
 function cargoOffers(
   { actions, name }: ObjectDetailsState,
   distanceM: number,
+  { foreign, sealed }: { foreign?: boolean; sealed?: boolean } = {},
 ): TipOffer[] {
   const refill = actions.find(({ id }) => id === REFILL_SUIT_PROPELLANT);
   if (!refill)
@@ -487,7 +513,9 @@ function cargoOffers(
         id: "open-storage",
         verb: "crate",
         label: actionText("Open", name),
-        ...granted(false, distanceM),
+        ...granted(!!sealed, distanceM),
+        ...(sealed && { refusal: "It is sealed" }),
+        ...(foreign && NOT_YOURS),
         run: { kind: "object", action: "open-storage" },
       },
     ];

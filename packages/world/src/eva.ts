@@ -41,6 +41,7 @@ import {
   evaRecaptureShip,
   evaEntryThrough,
   evaExitThrough,
+  inDoorwayLane,
   evaImpactDamage,
   evaReference,
   evaReleaseReason,
@@ -1064,9 +1065,9 @@ export function tryStepOut(
   }
   // Physical crossing is independent of protective equipment. Exposure damage is deferred.
   const pose = poseOf(motion);
+  const [x, y] = inDoorwayLane(entry, [actor.localX, actor.localY]);
   const local = {
-    x: actor.localX,
-    y: actor.localY,
+    ...{ x, y },
     vx: entry.normal[0] * STEP_OUT_SPEED,
     vy: entry.normal[1] * STEP_OUT_SPEED,
     heading: Math.atan2(-entry.normal[0], entry.normal[1]),

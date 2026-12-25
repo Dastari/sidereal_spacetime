@@ -1,13 +1,26 @@
 /** Sends the files the engine loads by itself through `asset-downloads.ts`. */
 import { FileToolsOptions } from "@babylonjs/core/Misc/fileTools";
 import { WebRequest } from "@babylonjs/core/Misc/webRequest";
-import { downloads, isGameFile } from "./asset-downloads";
+import {
+  AGAIN_MS,
+  downloads,
+  isGameFile,
+  isPassing,
+  offline,
+} from "./asset-downloads";
 
 let installed = false;
 export function installBabylonDownloads() {
   if (installed) return;
   installed = true;
   FileToolsOptions.PreprocessUrl = (url) => downloads.address(url);
+  // Models and pictures. A broken line has the status 0.
+  FileToolsOptions.DefaultRetryStrategy = (url, { status }, tries) => {
+    const passing = status === 0 || isPassing(status),
+      wait = (passing && AGAIN_MS[offline() ? Math.min(tries, 1) : tries]) || 0;
+    downloads.again(url, wait);
+    return wait || -1;
+  };
   WebRequest.CustomRequestModifiers.push((request, url) => {
     // Requests made with `fetch` pass a stand-in here; the page counts those.
     if (!(request instanceof XMLHttpRequest) || !isGameFile(url)) return;
@@ -19,6 +32,7 @@ export function installBabylonDownloads() {
     request.addEventListener("abort", () => downloads.end(url));
     request.addEventListener("load", () => {
       if (request.status >= 400) downloads.fail(url);
+      else downloads.again(url, 0);
     });
   });
 }

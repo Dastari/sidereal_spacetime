@@ -30,6 +30,7 @@ function open(
   const actions = {
     buy: vi.fn(),
     sell: vi.fn(),
+    buyBulk: vi.fn(),
     close: vi.fn(),
     allowance: vi.fn(),
   };
@@ -132,6 +133,35 @@ it("sells a chosen weight of ore", () => {
   expect(f.actions.sell).toHaveBeenCalledWith("bulk:iron-ore", 160, 320);
 });
 
+it("sells metal by the kilogram into the crates of a ship (#1441)", () => {
+  const f = open("general"),
+    metal = f.view().goods.find((g) => g.definition.id === "iron-ingot")!,
+    bulk = { room: 600, most: 450, credits: (n: number) => n * 5 };
+  const show = (room: number) => {
+    f.state.goods = [
+      { ...metal, news: "Tumbe paid 5.4 a kg.", bulk: { ...bulk, room } },
+    ];
+    f.paint();
+  };
+  show(600);
+  f.click("shop-good-iron-ingot");
+  // In a small window only what stands above the card is seen.
+  const drawn: string[] = [];
+  f.ui.ctx.fillText = ((text: string) => void drawn.push(text)) as never;
+  f.paint();
+  const lineOf = (text: RegExp) => drawn.findIndex((t) => text.test(t));
+  expect(lineOf(/Tumbe paid/)).toBeGreaterThan(-1);
+  expect(lineOf(/Tumbe paid/)).toBeLessThan(lineOf(/^Mass/));
+  expect(lineOf(/room for 600/)).toBeLessThan(lineOf(/^Mass/));
+  f.click("shop-quantity-all");
+  f.paint();
+  f.click("shop-buy");
+  expect(f.actions.buyBulk).toHaveBeenCalledWith("iron-ingot", 450, 2_250);
+  // Without a crate a few by hand, as ever.
+  show(0);
+  f.click("shop-buy");
+  expect(f.actions.buy.mock.lastCall![1]).toBeLessThanOrEqual(20);
+});
 it("asks once more before it buys a ship, and says what the next one waits for", () => {
   const ship = { stock: 0, built: 0.5, waitsFor: ["Glass panes"] };
   const f = open("ship-hall", [1280, 1000], {
@@ -213,7 +243,7 @@ it("holds the ships of the yard against one's own, and says what is missing", ()
     return drawn.join(" ");
   };
   const first = read();
-  expect(first).toMatch(/cheapest ship here costs 40,000 credits/);
+  expect(first).toMatch(/cheapest ship that is ready costs 40,000 credits/);
   expect(first).toMatch(/A patrol pays 600/);
   expect(first).toMatch(/35,000 credits short/);
   expect(first).toMatch(

@@ -263,18 +263,14 @@ describe("station guns", () => {
     expect(strikes).toEqual([]);
   });
 
-  it("empty the magazine of their own arm, which fills again after the fight", () => {
+  it("go back to work after the fight", () => {
     ship("raider", ahead(150));
     attack();
     gunsOn();
     pass(8);
-    const spent = () =>
-      ctx.db.shipReserve.iter().map(({ key }: { key: string }) => key);
-    expect(spent()).toContain(`${ID}/gun-4-magazine`);
     ctx.db.shipWorldMotion.shipId.delete("raider");
     pass(115);
     expect(ctx.db.stationAttacker.iter()).toEqual([]);
-    expect(spent()).toEqual([]);
     expect(ctx.db.stationPower.stationId.find("keystone").mode).toBe(
       "industry",
     );

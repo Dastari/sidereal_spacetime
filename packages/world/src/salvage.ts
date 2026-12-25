@@ -45,7 +45,7 @@ import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import { isTestCopy } from "./armoury";
 import { canReadGame } from "./auth";
-import { crateInStationBeam } from "./cargo-in-beam";
+import { CRATE_SEALED, crateInStationBeam, crateSealed } from "./cargo-in-beam";
 import { gridStorageOf } from "./grid-storage";
 import { canAccessShipCargo } from "./cargo-containers";
 import {
@@ -161,7 +161,7 @@ function itemDims(
   return item.rotated ? { width: h, height: w } : { width: w, height: h };
 }
 
-function findGridSlot(
+export function findGridSlot(
   width: number,
   height: number,
   existing: readonly { x: number; y: number; w: number; h: number }[],
@@ -1583,6 +1583,8 @@ export function layCargo(
   from: {
     shipId: string;
     name: string;
+    /** The colours of the crates. */
+    theme: string;
     systemId: string;
     x: number;
     y: number;
@@ -1629,7 +1631,7 @@ export function layCargo(
         x: from.x + Math.cos(a) * from.besideM,
         y: from.y + Math.sin(a) * from.besideM,
         ttlMicros: SALVAGE_LIMITS.shipWreckTtlMicros,
-        theme: "industrial",
+        theme: from.theme,
         debris: "machine:6",
       });
       massLeft = WRECK_MAX_MASS_KG;
@@ -1821,6 +1823,7 @@ export function lootSalvageItem(ctx: Context, args: LootSalvageItemArgs) {
     destShipId = cargoRow?.shipId ?? dest.shipId;
     if (!destShipId || !canAccessShipCargo(ctx, destShipId, actor, now))
       fail("Target ship container access denied");
+    if (crateSealed(ctx.db, dest.id)) fail(CRATE_SEALED);
     if (eva || actor.shipId !== destShipId)
       fail("Board the target ship to loot into its cargo container");
     const dist = Math.hypot(

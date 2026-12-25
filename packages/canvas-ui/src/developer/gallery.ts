@@ -311,9 +311,10 @@ const changes: KitPage = {
     const events = [
       "Wren 12 moves 120 m",
       "A new ship, Heron 01, appears here",
+      "Heron draft was published",
     ].map((text, i) => ({
       ...{ id: String(i), text, detail: "Sample", time: `${i + 2} min` },
-      takeBack: nothing,
+      ...(i === 2 ? { openIt: nothing } : { takeBack: nothing }),
     }));
     const buttons = [
       {
@@ -1700,7 +1701,7 @@ const vesselsPage: KitPage = {
                 text: "Power reserve drops to 26% under full boost",
               },
             ],
-            note: "Publishing creates an immutable design revision. Live ships are never modified here (refit and capture stay in World).",
+            note: "Publishing creates an immutable design revision. No ship in the world changes here.",
           },
           inspector: {
             title: "WREN COURIER MK II",

@@ -96,8 +96,9 @@ export function deathText(
       : "";
   return {
     title: "You died",
+    // The time first: a long name must not push it off the line.
     countdown:
-      left > 0 ? `You wake up${where} in ${left} s` : `You wake up${where}…`,
+      left > 0 ? `You wake up in ${left} s${where}` : `You wake up${where}…`,
     note: "Your inventory is safe. Nothing was dropped.",
   };
 }

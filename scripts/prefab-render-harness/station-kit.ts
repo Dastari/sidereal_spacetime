@@ -57,6 +57,10 @@ import {
   attachStationBatteryLamps,
   stationPiecesWithBatteryLamps,
 } from "../../packages/render/src/station-battery-lamps";
+import {
+  attachStationMachines,
+  stationPiecesWithoutMachineParts,
+} from "../../packages/render/src/station-machines";
 import { stationFurnishPieces } from "../../packages/render/src/station-furnish/game-furnish";
 
 const params = new URLSearchParams(location.search);
@@ -142,6 +146,9 @@ interface Look {
   /** What every battery holds, 0..1, and whether it fills. Below 0 it is switched off. */
   charge?: number;
   charging?: boolean;
+  /** Machines that are switched off, and what part of their power the reactors give. */
+  resting?: string[];
+  load?: number;
   /** Rooms without power; the whole power section of each goes dark. */
   dark?: string[];
 }
@@ -166,7 +173,9 @@ void (async () => {
       factionId,
     };
   const view = createStationView(scene, root, input, {
-      pieces: stationPiecesWithBatteryLamps(pieces),
+      pieces: stationPiecesWithoutMachineParts(
+        stationPiecesWithBatteryLamps(pieces),
+      ),
       paintSets,
       glow: () => glow.on,
     }),
@@ -175,6 +184,7 @@ void (async () => {
       view,
       pieces.fixture!["equipment:battery"]!,
     ),
+    machines = attachStationMachines(scene, view),
     // Goods and people of the shops, unless the bare rooms are wanted.
     shops = params.has("empty") ? undefined : attachStationShops(scene, view),
     exteriors = createStationExteriors(scene, {
@@ -325,6 +335,8 @@ void (async () => {
     stock = [],
     charge = 1,
     charging = false,
+    resting = [],
+    load = 0.3,
   }: Look) {
     const a = (orbit * Math.PI) / 180,
       from = performance.now();
@@ -374,6 +386,15 @@ void (async () => {
       for (let i = 0; i < 4; i++) {
         batteries.update(rows, { dt: 0.1, nowMs: 0, dark });
         view.addGlow(batteries.glows());
+        machines.update(
+          plan.fixtures.map(({ id }) => ({
+            deviceId: id,
+            stationId: input.id,
+            running: !resting.includes(id),
+            load,
+          })),
+          { dt: 0.1, dark, still: true },
+        );
         await new Promise((done) => setTimeout(done));
       }
     }

@@ -150,7 +150,11 @@ export type {
 } from "./target-window";
 import { drawStepper, drawBearing } from "./glass-controls";
 import type { CanvasServiceView } from "./ship-systems";
-import { drawShipTrouble, type ShipTroubleState } from "./ship-trouble";
+import {
+  drawShipTrouble,
+  SHIP_TROUBLE_W,
+  type ShipTroubleState,
+} from "./ship-trouble";
 import { logicalUiScale } from "@sidereal/ui/theme";
 import { createKitGalleryWindow } from "./kit/gallery-window";
 import { onboardingCopy } from "./onboarding-copy";
@@ -2457,6 +2461,8 @@ export function createGameUI(
         }
       }
     }
+    let rescueLeft = Infinity,
+      rescueEnd = 0;
     if (
       state.rescue &&
       showStatus &&
@@ -2464,14 +2470,16 @@ export function createGameUI(
       state.vitals?.state !== "dead"
     ) {
       const width = Math.min(360, w - 24);
+      rescueLeft = (w - width) / 2;
       messageTop +=
         drawRescue(
           ui,
-          { x: (w - width) / 2, y: messageTop, w: width },
+          { x: rescueLeft, y: messageTop, w: width },
           state.rescue,
           false,
           actions.callTow,
         ) + 8;
+      rescueEnd = messageTop;
       if (typeof state.rescue.tow === "object")
         towTimer = setTimeout(() => ui.invalidate(), 1000);
     }
@@ -2785,7 +2793,14 @@ export function createGameUI(
         let bottom = bar.y - 6;
         const left = Math.max(12, bar.x),
           width = Math.min(w - left - 12, 420);
-        for (const r of [status, offered, vaulting && vault, tipAt])
+        for (const r of [
+          status,
+          offered,
+          vaulting && vault,
+          tipAt,
+          // The weapon, or the medkit in its place.
+          showCombat && weapon,
+        ])
           if (
             r &&
             r.x < left + width &&
@@ -2947,7 +2962,9 @@ export function createGameUI(
       );
     }
     // The left side below the top row: first the damage, then the berth.
-    let leftTop = topHud.bottom + 10,
+    // On a small screen it begins under the notice of a ship without air.
+    let leftTop =
+        rescueLeft < SHIP_TROUBLE_W + 20 ? rescueEnd : topHud.bottom + 10,
       troublePanel: Rect | undefined;
     if (showStatus && state.connected && state.vitals?.state !== "dead") {
       const trouble = drawShipTrouble(
@@ -3493,8 +3510,14 @@ export function createGameUI(
           abilities(),
           atHelm() ? actions.useAbility : undefined,
         );
-        if (row && state.skillNote)
-          drawSkillNote(ui, row.x, row.y - 6, state.skillNote);
+        // Also for a pilot without such keys, who joined somebody else.
+        if (state.skillNote)
+          drawSkillNote(
+            ui,
+            row?.x ?? helm.weapons.x,
+            (row?.y ?? over + 6) - 6,
+            state.skillNote,
+          );
         // The heat runs on without a new row from the server.
         const { next } = darkReading(state.shipHud.dark) ?? {};
         if (next) darkTimer = setTimeout(() => ui.invalidate(), next);

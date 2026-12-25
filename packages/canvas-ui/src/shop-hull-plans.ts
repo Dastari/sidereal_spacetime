@@ -1,5 +1,9 @@
 import { HULL_PLAN_SHIPS } from "@sidereal/content/hull-plans";
 import {
+  RESEARCH_LEVEL,
+  STUDY_RESEARCH_DATA,
+} from "@sidereal/content/research";
+import {
   HULL_PLAN_ORDER,
   HULL_PLAN_REQUIREMENTS,
   hullPlanSpec,
@@ -470,13 +474,25 @@ export function drawShopHullPlans(
             13,
           ).lines
         : [];
+    const workLines = next.shipyardWorkDone
+      ? []
+      : clampLines(
+          ui,
+          `Make alloy sheet, frames, seals or paint at the hand machines on the Factory floor of Keystone, or on machines of your own, and hand them over here. Or study at the research desk of its library, from level ${RESEARCH_LEVEL}: each study gives ${STUDY_RESEARCH_DATA} research data.`,
+          innerW,
+          7,
+          13,
+        ).lines;
     const progressRowH = narrow ? 54 : 38;
     const cardH =
       14 +
       titleLines.length * 22 +
       10 +
       progressRowH * 3 +
-      (skillLines.length ? skillLines.length * 18 + 2 : 0) +
+      [skillLines, workLines].reduce(
+        (sum, l) => sum + (l.length ? l.length * 18 + 2 : 0),
+        0,
+      ) +
       10 +
       deliveryBlockH +
       missingBlockH +
@@ -516,21 +532,23 @@ export function drawShopHullPlans(
       next.skillsNeed > 0 ? next.skillsHave / next.skillsNeed : 1,
       next.skillsHave >= next.skillsNeed,
     );
-    if (skillLines.length) {
-      skillLines.forEach((line, i) =>
+    const hint = (lines: readonly string[]) => {
+      if (!lines.length) return;
+      lines.forEach((line, i) =>
         drawText(ui, line, r.x + pad, ny - 4 + i * 18, {
           ...{ size: 13, color: palette.muted, width: innerW },
         }),
       );
-      ny += skillLines.length * 18 + 2;
-    }
+      ny += lines.length * 18 + 2;
+    };
+    hint(skillLines);
     ny = drawProgressRow(
       ui,
       r.x + pad,
       ny,
       innerW,
       narrow,
-      "3. Shipyard work (crafted trial material or research data)",
+      "3. Shipyard work (material you made yourself, or research data)",
       `have ${tonnes(next.trialKgHave)}, need ${tonnes(next.trialKgNeed)}`,
       next.shipyardWorkDone
         ? 1
@@ -539,6 +557,7 @@ export function drawShopHullPlans(
           : 0,
       next.shipyardWorkDone,
     );
+    hint(workLines);
     ny += 6;
 
     // Compact crafted material delivery row

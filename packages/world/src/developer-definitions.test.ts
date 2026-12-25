@@ -6,10 +6,11 @@ import * as worldModule from "./index";
 import { LAB_WEAPONS } from "@sidereal/content/weapons";
 import { sceneIssues, type Scene } from "@sidereal/scripting/rules";
 import { runningScene } from "./rules/definitions";
-import type {
-  DeveloperChange,
-  DeveloperDone,
-  DeveloperPlan,
+import {
+  undoAndRedo,
+  type DeveloperChange,
+  type DeveloperDone,
+  type DeveloperPlan,
 } from "@sidereal/sim/developer-change";
 import {
   definitionDifferences,
@@ -189,6 +190,11 @@ describe("publishing", () => {
       worldModule.developerHistory(ctx, {}),
     );
     expect(history[0]).toMatchObject({ kind: "weapon", id: GUN });
+    // The publishing itself stands below it, and Undo never means that one.
+    expect(history[1]).toMatchObject({ id: GUN, published: true, by: "Admin" });
+    expect(history[1]!.lines[0]).toMatch(/revision 2 was published$/);
+    expect(history).toHaveLength(2);
+    expect(undoAndRedo(history.slice(1)).undo).toBeUndefined();
     const back = does({
       do: "undo",
       operationId: (done as { operationId: string }).operationId,

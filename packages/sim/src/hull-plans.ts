@@ -233,7 +233,7 @@ export function hullPlanProgress(input: HullPlanProgressInput): HullPlanStatus {
     const kgLeft = Math.max(0, req.trialKg - trialKgHave);
     const dataLeft = Math.max(0, req.researchData - researchHave);
     missing.push(
-      `Shipyard work: ${tonnesText(kgLeft)} more crafted trial material (or ${fmt(dataLeft)} research data)`,
+      `Shipyard work: ${tonnesText(kgLeft)} more material you made yourself (or ${fmt(dataLeft)} research data)`,
     );
   }
 

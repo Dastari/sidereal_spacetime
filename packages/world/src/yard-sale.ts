@@ -6,11 +6,17 @@
 import { SenderError } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { CREDITS } from "@sidereal/content/currencies";
+import { shipCover } from "@sidereal/content/ship-covers";
+import { addBill } from "@sidereal/content/ship-materials";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import { shipLeftovers } from "@sidereal/sim/ship-build-contents";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
-import { SHOP_REFUSAL_TEXT } from "@sidereal/sim/station-shops";
+import { vesselPieces } from "@sidereal/sim/vessel-edit";
+import {
+  CRAFTED_ITEM_SOURCE,
+  SHOP_REFUSAL_TEXT,
+} from "@sidereal/sim/station-shops";
 import { usedShip, yardIntake } from "@sidereal/sim/station-yard";
 import { activeCharacterFor } from "./active-character";
 import { connectedActor } from "./cargo-containers";
@@ -20,12 +26,11 @@ import { LINE_ABOARD } from "./factory-floor-space";
 import { isShipLockedInTransit } from "./gate-hold";
 import { containerName, otherStorageOf, roomOfContainer } from "./grid-storage";
 import type world from "./index";
-import { ammoBoxes } from "./ship-ammo-stores";
-import { contentsOf } from "./ship-build";
+import { ammoBoxes, removeItem } from "./ship-ammo-stores";
+import { contentsOf, keepFromShip, madeAboard } from "./ship-build";
 import { shipPrefabBinding } from "./ship-logic";
 import { berthClaimOf } from "./station-berths";
 import { moveStock, shopPurse, stockedShelves } from "./station-economy";
-import { keepFreight } from "./station-freight";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import {
   requireOpen,
@@ -215,25 +220,8 @@ export function sellShipToYard(
   if (credits < expectedCredits) fail(SHOP_REFUSAL_TEXT["price-changed"]);
   if (credits < 1n) fail(SHOP_REFUSAL_TEXT["no-purse"]);
 
-  // The rounds in its guns and magazines wait at the Freight exchange.
-  const { rounds } = shipLeftovers(
-    {
-      comesOut: binding.doc.mounts.map((m) => ({ ...m, kind: "mount" })),
-    } as never,
-    { ...binding.doc, mounts: [] },
-    binding.catalog,
-    contentsOf(ctx, shipId),
-  );
-  for (const [definitionId, quantity] of Object.entries(rounds))
-    keepFreight(
-      ctx,
-      actor,
-      stationId,
-      definitionId,
-      "common",
-      quantity,
-      Infinity,
-    );
+  const { goods, crafted } = ownGoodsOn(ctx, shipId, binding);
+  keepFromShip(ctx, actor, stationId, goods, [...crafted]);
 
   leaveFor(
     ctx,
@@ -283,6 +271,44 @@ export function sellShipToYard(
     creditsDelta: credits,
     resultingRevision: paid.revision,
   });
+}
+
+/** What the yard does not pay for because it is not of the ship: it waits at the Freight exchange. That
+ * is what lies in the guns, magazines and drone bays, covers, the material of lines that the owner laid,
+ * and parts they put on a mount frame. Only fuel and charge go along. */
+function ownGoodsOn(
+  ctx: Context,
+  shipId: string,
+  { doc, catalog }: NonNullable<ReturnType<typeof used>>["binding"],
+) {
+  const { db } = ctx,
+    { rounds: goods } = shipLeftovers(
+      { comesOut: vesselPieces(doc, catalog), renamed: [] },
+      { ...doc, mounts: [] },
+      catalog,
+      contentsOf(ctx, shipId),
+    ),
+    crafted = new Set(madeAboard(goods)),
+    add = (id: string, source?: string) => {
+      addBill(goods, { [id]: 1 });
+      if (source === CRAFTED_ITEM_SOURCE) crafted.add(id);
+    };
+  for (const { kind, source } of db.shipCover.by_ship.filter(shipId))
+    add(shipCover(kind)!.id, source);
+  const lines = db.shipServiceGraphState.shipId.find(shipId);
+  if (lines) {
+    addBill(goods, JSON.parse(lines.paidJson));
+    for (const id of JSON.parse(lines.craftedJson)) crafted.add(id);
+  }
+  for (const { socketedItemId: id } of db.shipMountSlot.by_ship.filter(
+    shipId,
+  )) {
+    const item = id && db.inventoryItem.id.find(id);
+    if (!item) continue;
+    add(item.definitionId, db.inventoryItemPin.itemId.find(id)?.source);
+    removeItem(ctx, id);
+  }
+  return { goods, crafted };
 }
 
 /** Whoever came in the ship that is sold belongs to their other one from now on. */

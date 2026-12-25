@@ -70,6 +70,8 @@ export interface ShopYardOptions {
   readonly ask: (id: string) => void;
   readonly buy: (id: string, price: number) => void;
 }
+/** What the yard pays when its shops have the money, which they have once somebody buys a ship there. */
+const worth = (ship: YardOwnShip) => ship.worth ?? ship.credits;
 const PAD = 14;
 const LINE = 19;
 const credits = (n: number) => `${n.toLocaleString("en-US")} credits`;
@@ -164,11 +166,11 @@ function drawOwnShips(
         : []),
     ];
     const under = [
-      ...(ship.refusal && ship.credits
+      ...(ship.refusal && worth(ship)
         ? [
             say(
               ui,
-              `The yard would pay ${credits(ship.credits)} for it, but not now:`,
+              `The yard would pay ${credits(worth(ship))} for it, but not now:`,
               w,
             ),
           ]
@@ -186,9 +188,11 @@ function drawOwnShips(
                 ship.crates
                   ? ` ${ship.crates === 1 ? "The empty crate" : `The ${ship.crates} empty crates`} in it go${ship.crates === 1 ? "es" : ""} with it.`
                   : "",
-                " Rounds left in its magazines wait for you at the Freight exchange. You cannot get the ship back.",
+                " Things in its guns and drone bays, its covers and the material of your own lines wait for you at the Freight exchange. The fuel goes with the ship. You cannot get the ship back.",
               ].join(""),
               w,
+              palette.text,
+              12,
             )
           : say(ui, `The yard pays ${credits(ship.credits)} for it.`, w),
     ];
@@ -285,7 +289,7 @@ export function drawShopYard(
     longestM = Math.max(1, ...all.map((s) => s.facts?.lengthM ?? 0)),
     balance = p.balance ?? 0,
     // The one that brings most when the new ship is theirs.
-    trade = [...own].sort((a, b) => b.credits - a.credits)[0],
+    trade = [...own].sort((a, b) => worth(b) - worth(a))[0],
     fleet = p.fleet,
     full = fleet && fleet.owned + fleet.building >= fleet.most,
     fullText = `You have ${fleet?.owned} ships${fleet?.building ? ` and one that is being built` : ""}, and ${fleet?.most} is the most`;
@@ -295,7 +299,11 @@ export function drawShopYard(
     drawCallout(ui, id, box, message);
     y += box.h + 12;
   };
-  const cheapest = Math.min(...ships.map((s) => s.price));
+  const cheapest = Math.min(
+    ...(ships.some((s) => s.stock) ? ships.filter((s) => s.stock) : ships).map(
+      (s) => s.price,
+    ),
+  );
   if (full)
     note("shop-yard-full", {
       ...{ tone: "warning", title: `${fullText}.` },
@@ -303,7 +311,7 @@ export function drawShopYard(
     });
   else if (balance < cheapest)
     note("shop-yard-earn", {
-      title: `You have ${credits(balance)}. The cheapest ship here costs ${credits(cheapest)}.`,
+      title: `You have ${credits(balance)}. The cheapest ship ${ships.some((s) => s.stock) ? "that is ready" : "here"} costs ${credits(cheapest)}.`,
       detail: `You need no level to buy a ship, only its price. ${(p.earn ?? []).join(" ")}`,
     });
   if (own.length) {
@@ -350,11 +358,11 @@ export function drawShopYard(
       ...(short > 0
         ? [say(ui, `You are ${credits(short)} short.`, w, palette.gold)]
         : []),
-      ...(trade?.credits
+      ...(trade && worth(trade)
         ? [
             say(
               ui,
-              `When it is yours, the yard buys your empty ${nameText(trade.name)} for ${credits(trade.credits)}. The change then costs you ${credits(Math.max(0, ship.price - trade.credits))}.`,
+              `When it is yours, the yard buys your empty ${nameText(trade.name)} for ${credits(worth(trade))}. The change then costs you ${credits(Math.max(0, ship.price - worth(trade)))}.`,
               w,
               palette.muted,
             ),

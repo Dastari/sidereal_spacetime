@@ -104,6 +104,8 @@ export interface TipObject {
   farOff?: boolean;
   /** Higher wins among unpointed near targets (e.g. airlock cycle over locker). */
   priority?: number;
+  /** Beside this one the way the character looks decides which thing is meant. */
+  byFacing?: boolean;
   offers: readonly TipOffer[];
 }
 export interface TipInput {
@@ -187,6 +189,7 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
         own: object.own,
         held: object.held,
         priority: object.priority,
+        byFacing: object.byFacing,
       },
     ];
   });

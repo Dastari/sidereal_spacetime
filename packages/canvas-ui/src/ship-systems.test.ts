@@ -137,7 +137,7 @@ test("a brownout is named above the budget report", () => {
   f.state.status = "All systems within budget";
   f.paint();
   expect(f.words()).toContain("All systems within budget");
-  f.state.power = "Brownout · 210.0 kW gen / 612.0 kW demand";
+  f.state.power = "Brownout · 612 kW of 210 kW";
   f.paint();
   expect(f.words()).toContain("Brownout");
   expect(f.words()).not.toContain("All systems within budget");

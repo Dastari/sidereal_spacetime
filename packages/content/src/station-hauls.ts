@@ -1,0 +1,29 @@
+/**
+ * Sealed crates between two stations (#1438): what one has plenty of and the other lacks
+ * (`station-trade.ts`) goes there in the hold of a player, for a fee. The goods come off the shelf of
+ * the one and land on the shelf of the other. All numbers are proposals.
+ */
+export const STATION_HAULS = {
+  /** Kilograms in one crate. The small one is for a new player, who can pay no large deposit. */
+  crates: {
+    "iron-ingot": [200, 70],
+    glass: [40],
+    "water-ice": [200, 120],
+    "polymer-resin": [100, 70],
+  } as Readonly<Record<string, readonly number[]>>,
+  /** Offered while the shelf it comes from is at least this full … */
+  giverShare: 0.75,
+  /** … and the other one, with what is on the way, stays at or below this. The rest is for traders. */
+  takerShare: 0.5,
+  /** The fee is this share of what a kilogram is worth more over there: less than trading earns, as
+   * whoever hauls risks nothing on the price. */
+  gapShare: 0.25,
+  /** Crates of one player on the way at a time, if the cargo grid has room for them. */
+  most: 2,
+  /** Time to bring one. After that the deposit is gone and the goods belong to whoever has them. */
+  hours: 24,
+  /** One that ended badly stands in the log until it is put away, or this long. */
+  lateHours: 24,
+} as const;
+/** A haul in the quest log is `haul:<its id>`. */
+export const HAUL_QUEST = "haul:";

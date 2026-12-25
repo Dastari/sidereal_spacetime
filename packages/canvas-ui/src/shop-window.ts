@@ -225,7 +225,8 @@ export function createShopWindow(
   function details(ui: CanvasUI, r: Rect, view: ShopView, good: ShopGood) {
     const d = good.definition;
     const h = controlHeight(ui, "lg");
-    const max = affordable(view, good);
+    const bulk = good.bulk?.room ? good.bulk : undefined;
+    const max = bulk ? bulk.most : affordable(view, good);
     const several = (d.maxStack ?? 1) > 1;
     quantity = Math.max(1, Math.min(quantity, Math.max(1, max)));
     const actionsH = h + 8 + (several ? 150 : 0);
@@ -276,10 +277,7 @@ export function createShopWindow(
             `+${promise.more} more ${promise.more === 1 ? "bonus" : "bonuses"}, drawn when you buy`,
           ],
         });
-        const at = { x: page.x, y: page.y, w: page.w, h: card.height };
-        drawSurface(ui, at, { kind: "raised" });
-        card.draw(at);
-        let y = card.height + 14;
+        let y = 0;
         const line = (text: string, color: string = palette.muted) => {
           drawText(ui, text, page.x + 2, page.y + y, {
             size: 14,
@@ -288,6 +286,18 @@ export function createShopWindow(
           });
           y += 24;
         };
+        // What a trader decides by stands above the card: below it nobody sees it in a small window.
+        if (good.news) line(good.news, palette.green);
+        if (good.bulk)
+          line(
+            bulk
+              ? `Your crates have room for ${kilograms(bulk.room)}.`
+              : "Dock with a crate on the grid to buy by weight.",
+          );
+        const at = { x: page.x, y: page.y + y, w: page.w, h: card.height };
+        drawSurface(ui, at, { kind: "raised" });
+        card.draw(at);
+        y += card.height + 14;
         if (view.level !== undefined && view.level < needed)
           line(
             `Needs level ${needed}. You are level ${view.level}.`,
@@ -370,9 +380,10 @@ export function createShopWindow(
       amount.draw(
         { x: r.x, y, w: r.w, h: 0 },
         {
-          label: "How many",
+          label: bulk ? "How much" : "How many",
           value: quantity,
           max,
+          ...(bulk && { unit: "kg" }),
           limit: max ? undefined : buyBlock(view, good),
           change: (n) => {
             quantity = n;
@@ -396,22 +407,33 @@ export function createShopWindow(
         },
         { icon: trying ? "info" : "shirt" },
       );
-    const block = buyBlock(view, good, quantity);
+    // By the kilogram each one costs a little more than the one before.
+    const credits = bulk ? bulk.credits(quantity) : good.price * quantity,
+      price = priceText(view, credits),
+      what = bulk ? kilograms(quantity) : `${quantity}`;
+    const block =
+      buyBlock(view, good, bulk ? 1 : quantity) ??
+      ((view.balance ?? 0) < credits ? "Not enough credits" : undefined);
     const gap = canTry ? 8 : 0;
     drawButton(
       ui,
       "shop-buy",
       block && !view.pending
         ? block
-        : `Buy for ${priceText(view, good.price * quantity)}`,
+        : bulk
+          ? `Buy ${what} for ${price}`
+          : `Buy for ${price}`,
       { x: r.x + tryW + gap, y, w: r.w - tryW - gap, h },
-      () => actions.buy(d.id, quantity, good.price, good.quality),
+      () =>
+        bulk
+          ? actions.buyBulk?.(d.id, quantity, credits)
+          : actions.buy(d.id, quantity, good.price, good.quality),
       {
         variant: "primary",
         pending: view.pending,
         disabled: !!block,
         fontSize: 17,
-        description: `Buy ${quantity} ${d.name} for ${priceText(view, good.price * quantity)}`,
+        description: `Buy ${what} ${d.name} for ${price}`,
       },
     );
   }

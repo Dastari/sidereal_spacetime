@@ -51,7 +51,6 @@ import {
   PREFAB_SHIPS,
   prefabById,
   SHIP_PLANS,
-  WATCH_SHIPS,
 } from "@sidereal/content/prefabs";
 import { shipName } from "@sidereal/content/display-names";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
@@ -106,9 +105,10 @@ export const REPLACEABLE_PINS = [
   FED_BASTION_REPAIR_PIN,
 ];
 const DESIGN_NAMES: ReadonlySet<string> = new Set(
-  [FED_SENTINEL, ...PREFAB_SHIPS, ...SHIP_PLANS, ...WATCH_SHIPS].flatMap(
-    (design) => [design.name, shipName(design)],
-  ),
+  [FED_SENTINEL, ...PREFAB_SHIPS, ...SHIP_PLANS].flatMap((design) => [
+    design.name,
+    shipName(design),
+  ]),
 );
 /** The name of a ship that becomes another design: a name its owner gave stays, the name of the
  * old design gives way to that of the new one. */

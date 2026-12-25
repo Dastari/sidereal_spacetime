@@ -7,7 +7,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import type { ShipAccessDoorPiece } from "@sidereal/content/ship-access-doors";
 import { prefabFrameMatrix } from "./frames";
-import { prefabNozzleLayout } from "./exhaust";
+import { enginePoints, prefabNozzleLayout } from "./exhaust";
 import { moldedLightRig } from "../molded-plastic";
 import { createPrefabShipView } from "./ship-view";
 import {
@@ -214,19 +214,20 @@ export async function loadDeferredExterior(
       };
     }
   };
-  const bank = formationBank(
-    root,
-    () => fullParts,
-    (mesh) => parts([mesh])[0],
-    instanceParts,
-    proxy[0],
-  );
   let nozzles: ReturnType<typeof prefabNozzleLayout> = [];
   try {
     nozzles = prefabNozzleLayout(resolved.doc, resolved.catalog);
   } catch (error) {
     console.warn("Remote exhaust layout unavailable", error);
   }
+  const bank = formationBank(
+    root,
+    () => fullParts,
+    (mesh) => parts([mesh])[0],
+    instanceParts,
+    proxy[0],
+    enginePoints(scene, resolved.doc, nozzles),
+  );
   return {
     key: resolved.key,
     exact: true,

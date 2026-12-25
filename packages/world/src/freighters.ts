@@ -67,6 +67,7 @@ import {
 } from "./pirate-ships";
 import { installPrefabShip, prepareShipDesign } from "./prefab-ship-authority";
 import { layCargo } from "./salvage";
+import { armCrewShip, takeRoundsOff } from "./crew-ship-rounds";
 import { shipPrefabBinding } from "./ship-logic";
 import { settleShipLoss } from "./ship-lost";
 import {
@@ -234,6 +235,8 @@ function wayOf(db: Db, place: Place, course: Course) {
   for (const row of db.transitGateStructure.by_system.filter(host.systemId))
     if (
       row.destinationSystemId !== host.systemId &&
+      // The road of the haulers, not the one that nobody talks about.
+      db.stationPlanHost.stationId.find(`${row.gateId}-1`)?.stage !== "found" &&
       (!gate || apart(row, host) < apart(gate, host))
     )
       gate = row;
@@ -388,6 +391,8 @@ function wake(
     },
     { boardActor: false, unowned: true },
   );
+  // It hauls and flees and does not fight, so it needs no more than what its guns hold.
+  armCrewShip(ctx, shipId, false);
   const trip = db.freighterTrip.id.find(id);
   if (trip?.arrivesMicros === arrivesMicros)
     putDamage(ctx, shipId, trip.damage);
@@ -496,8 +501,9 @@ function delayed(ctx: Context, row: Freighter, arrivesMicros: bigint) {
     noteTrip(ctx, row.deliveryId, { news: "late" });
   return { ...row, arrivesMicros: arrives };
 }
-/** The berth takes it over, where the drawn ship begins (`station-delivery-ship.ts`). At a depot it stays
- * until its goods are on the shelves, and leaves. True: this look is done. */
+/** The berth takes it over, where the drawn ship begins (`station-delivery-ship.ts`). At a depot, or when
+ * every berth is taken, it waits until its goods are on the shelves, and leaves. True: this look is
+ * done. */
 function atItsEnd(
   ctx: Context,
   row: Freighter,
@@ -507,7 +513,8 @@ function atItsEnd(
   const { db } = ctx,
     now = nowOf(ctx),
     delivery = db.stationDelivery.id.find(row.deliveryId),
-    berthed = !!db.stationPlanHost.stationId.find(row.stationId);
+    kept = db.stationDeliveryShip.id.find(row.deliveryId),
+    berthed = kept?.arrivesMicros === row.arrivesMicros && !!kept.berthId;
   if (!delivery) return false;
   if (delivery.arrivesMicros > row.arrivesMicros && !berthed) {
     db.freighter.shipId.update({
@@ -555,18 +562,21 @@ function lost(ctx: Context, row: Freighter, ship: ShipMotionRow) {
   const shooter = db.shipDefense.shipId.find(shipId)?.attacker;
   if (shooter && db.stationCaution.id.find(`${row.stationId}/${shooter}`))
     markStationAttack(ctx, row.stationId, shooter);
-  if (!due || due.arrivesMicros !== row.arrivesMicros) return;
-  const goods = loseDelivery(ctx, deliveryId);
-  if (!goods.length) return;
-  noteTrip(ctx, deliveryId, { news: "lost", damage: "" });
+  const goods =
+    due?.arrivesMicros === row.arrivesMicros
+      ? loseDelivery(ctx, deliveryId)
+      : [];
+  if (goods.length) noteTrip(ctx, deliveryId, { news: "lost", damage: "" });
+  const hull = shipPrefabBinding(db, shipId);
   layCargo(
     ctx,
     {
       ...{ shipId, systemId: ship.systemId, x: ship.x, y: ship.y },
-      name: `${DELIVERY_ROUTES[due.route as DeliveryRoute].name} crate`,
-      besideM: (shipPrefabBinding(db, shipId)?.eva.radiusM ?? 20) + 12,
+      theme: hull?.doc.theme ?? "",
+      name: `${due ? DELIVERY_ROUTES[due.route as DeliveryRoute].name : "Ship"} crate`,
+      besideM: (hull?.eva.radiusM ?? 20) + 12,
     },
-    crateGoods(goods),
+    [...crateGoods(goods), ...takeRoundsOff(ctx, shipId)],
   );
 }
 /** Fuel is in tanks and goes with the ship. */

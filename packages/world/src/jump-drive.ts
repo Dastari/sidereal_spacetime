@@ -197,7 +197,10 @@ function shipSizeClassOf(
   return shipPrefabBinding(db, shipId)?.doc.sizeClass;
 }
 
-function shipRadiusOf(
+/** So much space stays between the hulls of a convoy when it comes out. One ship is out a moment
+ * before the other and flies on, so the last look before that asks for less. */
+export const CONVOY_GAP_M = 40;
+export function shipRadiusOf(
   db: Pick<Context["db"], "constructionInstance">,
   shipId: string,
 ): number {
@@ -412,7 +415,9 @@ export function nearJumpExclusion(
     if (
       Math.hypot(host.x - pos.x, host.y - pos.y) < JUMP_DRIVE_EXCLUSION_RADIUS_M
     ) {
-      return host.name || "a station";
+      return host.stage === "found"
+        ? "something without a name"
+        : host.name || "a station";
     }
   }
   for (const gate of db.transitGateStructure.by_system.filter(systemId)) {
@@ -450,6 +455,8 @@ function arrivalObstaclesIn(
   >,
   systemId: string,
   selfShipId: string,
+  /** The ships of its convoy come out beside it: they only must not touch. */
+  convoy: readonly string[] = [],
 ): JumpArrivalObstacle[] {
   const obstacles: JumpArrivalObstacle[] = [];
   for (const other of shipMotionsIn(db, systemId)) {
@@ -457,7 +464,9 @@ function arrivalObstaclesIn(
     obstacles.push({
       x: other.x,
       y: other.y,
-      clearanceM: shipRadiusOf(db, other.shipId) + 150,
+      clearanceM:
+        shipRadiusOf(db, other.shipId) +
+        (convoy.includes(other.shipId) ? CONVOY_GAP_M / 8 : 150),
     });
   }
   for (const host of db.stationPlanHost.by_system.filter(systemId)) {
@@ -1007,6 +1016,7 @@ export function stepShipJumpDrives(
   ctx: Context,
   /** How long other ships of its convoy still load. A ready ship waits for them. */
   waitsMicros: (shipId: string) => bigint = () => 0n,
+  convoyOf: (shipId: string) => readonly string[] = () => [],
 ): void {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const rows = [...ctx.db.shipJumpDrive.iter()]
@@ -1058,6 +1068,7 @@ export function stepShipJumpDrives(
         ctx.db,
         row.targetSystemId,
         row.shipId,
+        convoyOf(row.shipId),
       );
       const radius = shipRadiusOf(ctx.db, row.shipId),
         isFree = freeOfRocks(ctx.db, row.targetSystemId, radius),
@@ -1225,6 +1236,7 @@ export function stepShipJumpDrives(
             ctx.db,
             destSystemId,
             row.shipId,
+            convoyOf(row.shipId),
           );
           const radius = shipRadiusOf(ctx.db, row.shipId),
             isFree = freeOfRocks(ctx.db, destSystemId, radius);
