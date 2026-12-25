@@ -11,6 +11,7 @@ import {
   buildWeaponRackPolicy,
   type DisplayFixturePreset,
 } from "@sidereal/sim/inventory-slot-policy";
+import { GUN_LOCKER_RACK } from "@sidereal/sim/gun-locker";
 import { ROSTERS } from "../character-select-review/fixtures";
 
 type Item = InventoryState["items"][number];
@@ -148,6 +149,10 @@ export function fixtureInventory(kind: string): InventoryState {
             item("wall-4", "heavy-gun", "wall", 4, 2),
             item("wall-5", "pistol", "wall", 0, 4),
             item("wall-6", "heavy-handgun", "wall", 3, 4),
+            item("ship-guns-1", "rifle", "ship-guns", 0, 0, 1, true),
+            item("ship-guns-2", "shotgun", "ship-guns", 4, 0, 1, true),
+            item("ship-guns-3", "ammo-mag-carbine", "ship-guns", 0, 4, 4),
+            item("ship-guns-4", "power-cell", "ship-guns", 2, 4, 2),
             ...SUIT.items.map(onStand),
             item("cubby-scanner", "scanner", "cubby", 0, 0),
             item("cubby-tool", "multi-tool", "cubby", 2, 0),
@@ -190,6 +195,7 @@ export function fixtureInventory(kind: string): InventoryState {
           ["sidearm", "sidearm"],
         ]),
       ),
+      fixture("ship-guns", "Gun locker", GUN_LOCKER_RACK),
       fixture("stand", "Suit stand", STAND),
       bays("case", "Weapon display", "display-case"),
       bays("rack", "Rifle rack", "equipment-locker"),

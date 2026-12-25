@@ -13,6 +13,7 @@ import {
   prefabBeamModel,
   withStanding,
 } from "./prefab-beam";
+import { prefabShipObjects } from "./prefab-deck-objects";
 import { BODY_HEIGHT_M, CROUCHED_AIM_M, MUZZLE_HEIGHT_M } from "./body";
 import { cargoBeamObjects } from "./cargo-containers";
 import { castCharacterBeam } from "./combat-damage";
@@ -287,4 +288,20 @@ it("aligns ship deck objects and crates to their exact drawn height above the fl
     castPrefabBeam(placedModel, from, FORE, 10, placedTopAboveFloor + 0.02)
       .kind,
   ).toBe("none");
+});
+
+it("a half wall that a door opening cut stops a shot only where it still stands", () => {
+  const doc = prefabById("fed.m.wayfarer")!,
+    ship = prefabBeamModel(doc, catalog),
+    at = prefabToShipMetres(doc),
+    // Along the deck to port, at knee height, over the line of the wall.
+    shot = (x: number) =>
+      castPrefabBeam(ship, at([x, 1]), PORT, 1, 0.5).targetId;
+  expect(shot(2.5)).toBe("socket:PART_near_3");
+  expect(shot(3.5)).not.toBe("socket:PART_near_3");
+  // The box to select is as long as what is drawn.
+  const wall = prefabShipObjects(doc, catalog).find(
+    (o) => o.id === "socket:PART_near_0",
+  )!;
+  expect(wall.max[0] - wall.min[0]).toBeCloseTo(1.754, 2);
 });

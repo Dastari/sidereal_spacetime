@@ -10,10 +10,12 @@ import {
 } from "@sidereal/content/factory";
 import {
   FACILITIES,
+  madeIn,
   type Facility,
   type Product,
 } from "@sidereal/content/industry-core";
 import type { Link, Plant, Services, Transport } from "@sidereal/sim/factory";
+import { recipeOf } from "@sidereal/sim/factory-floor";
 import type { SlotStack } from "../slot-grid";
 import { describeStop, inSentence } from "./status";
 
@@ -106,6 +108,12 @@ export interface MachineStop {
   readonly tone: "warning" | "danger" | "primary";
   readonly action?: "load" | "unload" | "collect";
 }
+/** Something in the bag. `scrap` is what a recycler gets out of it: it goes in as that much of the
+ * named goods, and is gone. */
+export interface CarriedStack extends SlotStack {
+  readonly name?: string;
+  readonly scrap?: { readonly id: string; readonly units: number };
+}
 export interface MachineView {
   readonly id: string;
   readonly facility: Facility;
@@ -144,7 +152,7 @@ export interface MachineView {
   readonly order?: MachineOrder;
   readonly history?: readonly MachineSample[];
   /** Carried stacks that fit this recipe, for hand loading. */
-  readonly carried?: readonly SlotStack[];
+  readonly carried?: readonly CarriedStack[];
   /** `carried` counts what lies in the crates of the room as well. */
   readonly crates?: boolean;
   /** Everything carried, to tell which other recipes are ready. */
@@ -184,7 +192,7 @@ export interface MachineSnapshot {
   readonly order?: MachineOrder;
   readonly history?: readonly MachineSample[];
   /** Every stack the player carries, or what lies in the crate that feeds it. */
-  readonly carried?: readonly SlotStack[];
+  readonly carried?: readonly CarriedStack[];
   readonly crates?: boolean;
   readonly pending?: string;
   readonly refused?: string;
@@ -196,7 +204,7 @@ export interface MachineSnapshot {
  * and the server decides whether each one succeeds. */
 export interface MachineActions {
   readonly choose?: (productId: string) => void;
-  readonly load?: (stack: SlotStack) => void;
+  readonly load?: (stack: CarriedStack) => void;
   readonly unload?: () => void;
   readonly collect?: () => void;
   readonly setOn?: (on: boolean) => void;
@@ -260,8 +268,9 @@ const STATE_OF: Readonly<Record<PlantStatus, MachineState>> = {
 export function machineView(s: MachineSnapshot): MachineView {
   const { plant, catalog } = s;
   const { facility, size } = plant;
-  const product = catalog.get(plant.target);
-  if (!product) throw Error("Unknown product " + plant.target);
+  const target = catalog.get(plant.target);
+  if (!target) throw Error("Unknown product " + plant.target);
+  const product = madeIn(target, facility);
   const profile = FACTORY_PROFILES[facility];
   const [powerKw, minimumSeconds] = FACILITIES[facility];
   const recipe = product.recipe;
@@ -340,9 +349,9 @@ export function machineView(s: MachineSnapshot): MachineView {
     product,
     recipes:
       s.recipes ??
-      [...catalog.values()].filter(
-        (p) => (p.recipe?.facility ?? "extractor") === facility,
-      ),
+      [...catalog.values()]
+        .map((p) => madeIn(p, facility))
+        .filter((p) => (p.recipe?.facility ?? "extractor") === facility),
     itemOf,
     seconds: recipe?.seconds ?? minimumSeconds,
     remainingMs:
@@ -383,7 +392,9 @@ export function machineView(s: MachineSnapshot): MachineView {
     aboard: s.aboard,
     order: s.order,
     history: s.history,
-    carried: s.carried?.filter((i) => product.recipe?.inputs[i.definitionId]),
+    carried: s.carried?.filter(
+      (i) => recipe?.inputs[i.scrap?.id ?? i.definitionId],
+    ),
     crates: s.crates,
     bag: s.carried,
     pending: s.pending,
@@ -422,7 +433,7 @@ export function factoryLinks(
       link.via === "belt" || link.via === "gantry" ? "solid" : "fluid";
     const lane = (out ? link.fromLane : link.toLane) ?? link.lane ?? 0;
     const to = plants[link.to];
-    const need = catalog.get(to.target)?.recipe?.inputs[link.product] ?? 0;
+    const need = recipeOf(catalog, to)?.inputs[link.product] ?? 0;
     const room =
       need > (to.input[link.product] ?? 0) &&
       total(to.input) < FACTORY_PROFILES[to.facility].bufferUnits;

@@ -70,7 +70,14 @@ export async function createMachine(
   const cache = containers.get(scene) ?? new Map();
   containers.set(scene, cache);
   if (!cache.has(path))
-    cache.set(path, LoadAssetContainerAsync(url(path), scene));
+    // The lanes of a larger machine share their meshes. As instances the others
+    // would go away with the first one, which is joined below.
+    cache.set(
+      path,
+      LoadAssetContainerAsync(url(path), scene, {
+        pluginOptions: { gltf: { createInstances: false } },
+      }),
+    );
   const container: AssetContainer = await cache.get(path)!;
   const copy = container.instantiateModelsToScene((name) => name, false, {
     doNotInstantiate: true,

@@ -331,6 +331,27 @@ export const STATE_SAMPLES: readonly {
         keeps: "Kept for you for 24 hours, then at the Freight exchange",
       },
     },
+    {
+      id: "scrap",
+      label: "Worn things for the recycler",
+      bench: { facility: "recycler", size: "sm", target: "reclaimed-alloy" },
+      over: {
+        carried: [
+          { id: "loose", definitionId: "raw-scrap", quantity: 14 },
+          {
+            ...{ id: "gun", definitionId: "ballistic-rifle", quantity: 1 },
+            ...{
+              name: "Ballistic rifle",
+              scrap: { id: "raw-scrap", units: 2 },
+            },
+          },
+          {
+            ...{ id: "plates", definitionId: "alloy-sheet", quantity: 20 },
+            ...{ name: "Alloy plates", scrap: { id: "raw-scrap", units: 15 } },
+          },
+        ],
+      },
+    },
   ];
 })();
 export function stateSample(id: string) {

@@ -3,6 +3,9 @@
  * a soft circle around them, and stays solid everywhere else (#754). A solid part
  * keeps its depth, so nothing is sorted and lamps behind it look as they should.
  * It only takes parts of the picture away: a room that is not sent stays black.
+ *
+ * At a berth the station can stand between the camera and the whole ship. Then its
+ * outside opens as wide as the ship, for as long as the player looks at the ship's deck.
  */
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import type { Material } from "@babylonjs/core/Materials/material";
@@ -11,7 +14,8 @@ import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase
 import { RegisterMaterialPlugin } from "@babylonjs/core/Materials/materialPluginManager";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Node } from "@babylonjs/core/node";
+import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import { createBlockedTest } from "./combat-pick";
 
@@ -63,7 +67,23 @@ export function alwaysOpens(mesh: Pick<AbstractMesh, "metadata">) {
   mesh.metadata = { ...mesh.metadata, seePlayer: true };
 }
 
+/** The outside of a station: all below this node opens for a docked ship. */
+export function opensForShip(root: Node) {
+  root.metadata = { ...root.metadata, seeShip: true };
+}
+function hidesShip(mesh: Node) {
+  for (let node: Node | null = mesh; node; node = node.parent)
+    if (node.metadata?.seeShip) return true;
+  return false;
+}
+/** The soft edge of that opening (m). */
+const SHIP_EDGE_M = 3;
+
 interface Circle {
+  /** The middle of a ship at a berth, how wide it is, and how far it is opened. */
+  readonly ship: Vector3;
+  shipM: number;
+  shipStrength: number;
   readonly middle: Vector3;
   strength: number;
   /** Size of one dot with its gap, in drawn pixels. */
@@ -108,6 +128,8 @@ export function openedForPlayer(
 /** The code is always present: the first wall never waits for a shader. */
 class SeePlayer extends MaterialPluginBase {
   private readonly middle = new Vector3();
+  private readonly ship = new Vector3();
+  private readonly lastShip = new Vector4(NaN, 0, 0, 0);
   private lastBuf: UniformBuffer | null = null;
   private lastX = NaN;
   private lastY = NaN;
@@ -118,7 +140,7 @@ class SeePlayer extends MaterialPluginBase {
     material: Material,
     private readonly circle: Circle,
   ) {
-    super(material, NAME, 301, { SEE_PLAYER: false });
+    super(material, NAME, 301, { SEE_PLAYER: false, SEE_SHIP: false });
     this.doNotSerialize = true;
     // Without this `hardBindForSubMesh` is never called. Before `_enable`.
     this.registerForExtraEvents = true;
@@ -136,9 +158,10 @@ class SeePlayer extends MaterialPluginBase {
     mesh: AbstractMesh,
   ) {
     defines.SEE_PLAYER = opensForPlayer(mesh);
+    defines.SEE_SHIP = hidesShip(mesh);
   }
   override getUniforms(language = ShaderLanguage.GLSL) {
-    const names = ["seePlayer", "seePlayerDots"];
+    const names = ["seePlayer", "seePlayerDots", "seeShip"];
     return {
       ubo: names.map((name) => ({ name, size: 4, type: "vec4" })),
       fragment:
@@ -149,11 +172,15 @@ class SeePlayer extends MaterialPluginBase {
   }
   /** Called for every draw, also of a frozen material. */
   override hardBindForSubMesh(buffer: UniformBuffer, scene: Scene) {
-    const { strength, cell } = this.circle,
+    const { strength, cell, shipM, shipStrength } = this.circle,
       // The game draws around the camera, so far places stay exact.
       middle = this.circle.middle.subtractToRef(
         scene.floatingOriginOffset,
         this.middle,
+      ),
+      ship = this.circle.ship.subtractToRef(
+        scene.floatingOriginOffset,
+        this.ship,
       );
     if (
       buffer.useUbo &&
@@ -163,7 +190,8 @@ class SeePlayer extends MaterialPluginBase {
       this.lastY === middle.y &&
       this.lastZ === middle.z &&
       this.lastStrength === strength &&
-      this.lastCell === cell
+      this.lastCell === cell &&
+      this.lastShip.equalsToFloats(ship.x, ship.y, ship.z, shipStrength)
     )
       return;
     this.lastBuf = buffer;
@@ -172,8 +200,10 @@ class SeePlayer extends MaterialPluginBase {
     this.lastZ = middle.z;
     this.lastStrength = strength;
     this.lastCell = cell;
+    this.lastShip.set(ship.x, ship.y, ship.z, shipStrength);
     buffer.updateFloat4("seePlayer", middle.x, middle.y, middle.z, strength);
-    buffer.updateFloat4("seePlayerDots", cell, 0, 0, 0);
+    buffer.updateFloat4("seePlayerDots", cell, shipM, 0, 0);
+    buffer.updateFloat4("seeShip", ship.x, ship.y, ship.z, shipStrength);
   }
   override getCustomCode(
     type: string,
@@ -182,6 +212,7 @@ class SeePlayer extends MaterialPluginBase {
     if (type !== "fragment") return null;
     const gpu = language === ShaderLanguage.WGSL,
       circle = gpu ? "uniforms.seePlayer" : "seePlayer",
+      ship = gpu ? "uniforms.seeShip" : "seeShip",
       dots = gpu ? "uniforms.seePlayerDots" : "seePlayerDots",
       eye = gpu ? "scene.vEyePosition" : "vEyePosition",
       place = gpu ? "fragmentInputs.vPositionW" : "vPositionW",
@@ -191,6 +222,20 @@ class SeePlayer extends MaterialPluginBase {
       gpu ? `let ${name} = ${to};` : `${kind} ${name} = ${to};`;
     return {
       CUSTOM_FRAGMENT_MAIN_BEGIN: `
+#ifdef SEE_SHIP
+if (${ship}.w > 0.0) {
+  ${set("vec3", "ssWay", `${eye}.xyz - ${ship}.xyz`)}
+  ${set("float", "ssFar", "length(ssWay)")}
+  ${set("vec3", "ssAt", `${place}.xyz - ${ship}.xyz`)}
+  ${set("float", "ssNear", "dot(ssAt, ssWay) / ssFar")}
+  if (ssNear > 0.0 && ssNear < ssFar) {
+    ${set("float", "ssOff", "length(ssAt - ssWay * (ssNear / ssFar)) * ssFar / (ssFar - ssNear)")}
+    ${set("float", "ssOpen", `${ship}.w * (1.0 - smoothstep(${dots}.y, ${dots}.y + ${SHIP_EDGE_M.toFixed(1)}, ssOff))`)}
+    ${set("vec2", "ssCell", `fract(${v2}(${pixel}.x + ${pixel}.y, ${pixel}.x - ${pixel}.y) * 0.7071 / ${dots}.x) - ${v2}(0.5)`)}
+    if (ssOpen > 0.01 && dot(ssCell, ssCell) >= 0.5 * (1.0 - ssOpen)) { discard; }
+  }
+}
+#endif
 #ifdef SEE_PLAYER
 if (${circle}.w > 0.0) {
   ${set("vec3", "spWay", `${eye}.xyz - ${circle}.xyz`)}
@@ -217,7 +262,10 @@ if (${circle}.w > 0.0) {
 
 /** Call before the scene's first material is made. */
 export function createSeePlayer(scene: Scene) {
-  const circle: Circle = { middle: new Vector3(), strength: 0, cell: 4 };
+  const circle: Circle = {
+    ...{ middle: new Vector3(), strength: 0, cell: 4 },
+    ...{ ship: new Vector3(), shipM: 0, shipStrength: 0 },
+  };
   circles.set(scene, circle);
   // Registered per process, so other scenes are left alone.
   RegisterMaterialPlugin(NAME, (material) => {
@@ -291,8 +339,19 @@ export function createSeePlayer(scene: Scene) {
       eye: Vector3,
       dt: number,
       reducedMotion = false,
+      /** The player's own ship at a berth, while its deck is shown. */
+      docked?: { middle: Vector3; radiusM: number },
     ) {
-      const before = circle.strength;
+      const before = circle.strength,
+        shipBefore = circle.shipStrength;
+      if (docked) {
+        circle.ship.copyFrom(docked.middle);
+        circle.shipM = docked.radiusM;
+      }
+      const shipStep = reducedMotion ? 1 : dt / EASE_S;
+      circle.shipStrength = docked
+        ? Math.min(1, shipBefore + shipStep)
+        : Math.max(0, shipBefore - shipStep);
       if (feet) {
         look(feet, eye);
         circle.middle.set(feet.x, feet.y + MIDDLE_M, feet.z);
@@ -306,7 +365,7 @@ export function createSeePlayer(scene: Scene) {
       circle.strength = hidden
         ? Math.min(1, before + step)
         : Math.max(0, before - step);
-      return circle.strength !== before;
+      return circle.strength !== before || circle.shipStrength !== shipBefore;
     },
     /** The body is hidden, or the circle is still closing. */
     get active() {

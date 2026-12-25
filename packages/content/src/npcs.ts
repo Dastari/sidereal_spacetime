@@ -30,6 +30,12 @@ export const NPC_MANNERS = [
 /** How somebody stands, moves and speaks. */
 export type NpcManner = (typeof NPC_MANNERS)[number];
 
+/** How somebody meets a player, where that is not left to their manner: with a
+ * greeting for everybody, with their eyes on them and hardly a word, or without
+ * any words of their own. */
+export const NPC_REACTIONS = ["friendly", "wary", "silent"] as const;
+export type NpcReaction = (typeof NPC_REACTIONS)[number];
+
 /** What one can tell by looking at them. */
 export const NPC_MANNER_TEXT: Readonly<Record<NpcManner, string>> = {
   cheerful: "In a good mood. Always. Nobody knows why.",
@@ -70,6 +76,7 @@ export interface NpcProfile {
   role: string;
   trade: NpcTrade;
   manner: NpcManner;
+  reaction?: NpcReaction;
   faction?: string;
   look: NpcLook;
   /** Behind the counter of a shop, or at a post of the station. */
@@ -169,6 +176,7 @@ function keeper(shop: StationShop, own?: StationKeeper): NpcProfile {
     role,
     trade,
     manner: own?.manner ?? pick(NPC_MANNERS, id, "manner"),
+    ...(own?.reaction ? { reaction: own.reaction } : {}),
     ...(shop.faction ? { faction: shop.faction } : {}),
     look,
     indoors: !("fixture" in shop.place),
@@ -184,6 +192,7 @@ function poster(post: StationPost): NpcProfile {
     role: post.role,
     trade: post.trade,
     manner: post.manner,
+    ...(post.reaction ? { reaction: post.reaction } : {}),
     look: postLook(post),
     indoors: false,
     at: { planId: post.planId, postId: post.id },

@@ -1096,12 +1096,10 @@ def ware():
 
 
 def recycle():
-    """Its belt stays drawn: no recipe of today uses the recycler, so there is nothing it could carry."""
+    """Its line is real (keystone-recycling in factory-line-designs.ts) and stands under the hoppers."""
     r = Room("recycle")
     for x in (3.0, 7.6):
         r.put("hopper.4", x, 3.2, 180)
-    for i in range(5):
-        r.put("scan.belt.2", 5.0 + i * 2, 9.0)
     r.wall("e", 2.0, ["crate.stack.a", "crate.stack.b", 0.4, "barrel.4", "barrel.4", 0.4, "cabinet.power", "cabinet.power", 0.4, "locker.row.2"])
     r.wall("w", 11.0, ["cage.2", "cage.2", 0.4, "bin.sort", "bin.sort", 0.4, "bench.work.3"])
     r.put("arm.loader", 15.4, 12.0, 160)
@@ -1279,7 +1277,7 @@ def plant():
 
 
 def shops():
-    """Workshops: rows of benches with stores between them."""
+    """Workshops: rows of benches with stores between them. Its line is real (keystone-drones in factory-line-designs.ts)."""
     r = Room("shops", window=(0, 14, 24, 40))
     for y in (8.0, 13.0, 30.0):
         for x in (5.0, 8.2, 14.0, 17.2):
@@ -1297,14 +1295,12 @@ def shops():
     r.put("arm.loader", 9.0, 21.0, 180)
     r.put("arm.loader", 34.0, 21.0, 180)
     r.put("crate.stack.a", 15.0, 21.0)
-    r.put("crate.stack.b", 39.0, 30.0)
-    r.put("crate.stack.a", 39.0, 27.6, 90)
+    r.put("crate.stack.b", 39.0, 19.6)
+    r.put("crate.stack.a", 39.0, 17.2, 90)
     r.put("drum.cable", 5.4, 21.4, 30, "cargo:amber")
     r.wall("s", 2.0, ["barrel.4", "barrel.4", 0.4, "crate.stack.b"])
     r.person("crew.a", 8.6, 28.8, 180)
     r.person("crew.b", 12.0, 14.6, 40)
-    for x in (30.0, 34.0):
-        r.put("machine.fabricator_sm", x, 30.0)
     return r
 
 

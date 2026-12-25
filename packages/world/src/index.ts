@@ -706,6 +706,7 @@ import * as armoury from "./armoury";
 import * as armouryTables from "./armoury-tables";
 import * as factoryBuilding from "./factory-building";
 import * as buildingMetal from "./building-metal";
+import * as gunLockers from "./gun-lockers";
 import * as stationRacks from "./station-racks";
 import * as stationRacksTables from "./station-racks-tables";
 import * as factoryLines from "./factory-lines";
@@ -4366,6 +4367,12 @@ export const ownWorldAdmission = db.view(
   auth.gameView(sharedViews.ownWorldAdmission),
 );
 // Remote plumes and RCS puffs: firing thrusters of perceived ships (exterior-only, coarse).
+export const visibleShipExhaust = db.view(
+  { name: "visible_ship_exhaust", public: true },
+  t.array(sharedViews.visibleShipExhaustProjection),
+  auth.gameView(sharedViews.visibleShipExhaust),
+);
+// The same for pages opened before release 45. No client asks for it any more: remove it after that.
 export const visibleActuatorExhaust = db.view(
   { name: "visible_actuator_exhaust", public: true },
   t.array(sharedViews.visibleActuatorExhaustProjection),
@@ -5395,6 +5402,16 @@ export const loadFactoryMachine = db.reducer(
   },
   auth.gameAction(alive(factoryBuilding.loadFactoryMachine), true),
 );
+export const scrapInMachine = db.reducer(
+  {
+    lineId: t.string(),
+    machineId: t.string(),
+    itemId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(factoryBuilding.scrapInMachine), true),
+);
 export const unloadFactoryMachine = db.reducer(
   {
     lineId: t.string(),
@@ -5609,7 +5626,10 @@ export const restStationRack = db.reducer(
 export const visibleRackSlots = db.view(
   { name: "visible_rack_slots", public: true },
   t.array(stationRacksTables.visibleRackSlotProjection),
-  auth.gameView(stationRacks.visibleRackSlots),
+  auth.gameView((ctx) => [
+    ...stationRacks.visibleRackSlots(ctx),
+    ...gunLockers.visibleGunLockers(ctx),
+  ]),
 );
 
 export const visibleStationInstances = db.view(

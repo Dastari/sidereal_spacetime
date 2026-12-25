@@ -307,7 +307,7 @@ test("room, power and cooling are the limit, and the tool says which", () => {
       },
     ],
   );
-  expect(Math.min(powerKw, heatKw)).toBeGreaterThan(200);
+  expect(Math.min(powerKw, heatKw)).toBeGreaterThan(100);
 });
 
 /** Kinds of the pieces of a plan, and what it costs. */

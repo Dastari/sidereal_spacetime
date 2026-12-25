@@ -177,6 +177,26 @@ const TOOLS: readonly BuildTool[] = [
     }),
   ),
   {
+    id: "composite",
+    name: machineName(
+      BUILD_MACHINES.composite.facility,
+      BUILD_MACHINES.composite.size,
+    ),
+    short: FACILITY_NAMES[BUILD_MACHINES.composite.facility],
+    text: goodsText(BUILD_PRICES.composite).replace(" and ", ", "),
+    icon: "layers",
+  },
+  {
+    id: "recycler",
+    name: machineName(
+      BUILD_MACHINES.recycler.facility,
+      BUILD_MACHINES.recycler.size,
+    ),
+    short: FACILITY_NAMES[BUILD_MACHINES.recycler.facility],
+    text: goodsText(BUILD_PRICES.recycler).replace(" and ", ", "),
+    icon: "recycle",
+  },
+  {
     id: "take",
     name: "Take away",
     text: "Gives its materials back",
@@ -209,6 +229,8 @@ const pieceNames: Record<BuildKind, readonly [string, string]> = {
   fabricator: ["a parts fabricator", "parts fabricators"],
   moduleFabricator: ["a module fabricator", "module fabricators"],
   heavyFabricator: ["a heavy fabricator", "heavy fabricators"],
+  recycler: ["a recycler", "recyclers"],
+  composite: ["a composite fabricator", "composite fabricators"],
 };
 /** `3 belts, a crate and a smelter` */
 export function piecesText(kinds: readonly BuildKind[]) {

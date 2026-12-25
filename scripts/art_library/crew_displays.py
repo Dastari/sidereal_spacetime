@@ -17,9 +17,10 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, str(Path(__file__).parent))
 from refit_crew_joints import Glb
 
-INK, NAVY, SLATE = "172433", "314359", "64778a"
-STEEL, HULL, IVORY = "90a7b5", "d6d9d7", "fff4dd"
-RED, COPPER, CYAN = "b54050", "ee9b51", "83f5f4"
+# Orion Crest: the navy, warm white and crimson of its ships and stations (station_kit/themes.py).
+INK, NAVY, SLATE = "12161f", "303a73", "6f7683"
+STEEL, HULL, IVORY = "a3a8b0", "d2c9bf", "fff4dd"
+RED, COPPER, CYAN = "ae1d38", "f0a030", "7fd0ff"
 
 
 def colour(hex_rgb):
@@ -209,7 +210,7 @@ def suit_locker(model):
     glass.points = [(x, y, z) for z in (.125, 2.15)
                     for x, y in ((-.55, -.4), (.55, -.4), (.55, .41), (-.55, .41))]
     glass.faces = [(1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7)]
-    glass.pigments = [colour("76e3f0")] * 4
+    glass.pigments = [colour("7fd0ff")] * 4
     glass.bake("locker-glazing", glass=True)
 
 

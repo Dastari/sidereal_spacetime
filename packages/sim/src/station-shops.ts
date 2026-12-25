@@ -119,7 +119,8 @@ export const CRAFTED_ITEM_SOURCE = "crafted";
 export const QUEST_ITEM_SOURCE = "quest";
 /** Things of somebody else that a player carries for a quest: `lent:<quest>`. They are taken back. */
 export const lentSource = (questId: string) => `lent:${questId}`;
-const isLent = (source: string | undefined) => !!source?.startsWith("lent:");
+export const isLent = (source: string | undefined) =>
+  !!source?.startsWith("lent:");
 /** A shop never pays more than this share of the material for it (owner, 2026-12-25), guns and ship
  * parts alike, or making and selling would beat everything else. What is found, won or bought keeps
  * its price. */

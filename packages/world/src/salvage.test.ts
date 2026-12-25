@@ -830,6 +830,12 @@ describe("salvage world authority", () => {
     expect(sum(Object.values(part))).toBeGreaterThan(massKg * 0.09);
     expect(sum(Object.values(part))).toBeLessThan(massKg * 0.11);
     const lying = sum(units());
+    // What is shot off is scrap for a recycler, not new plates.
+    expect(
+      new Set(
+        [...db.inventoryItem.iter()].map((i: Row) => i.definitionId as string),
+      ),
+    ).toEqual(new Set(["raw-scrap"]));
     expect(lying).toBe(sum(Object.values(part)) + 1);
 
     // Mended without paying for the material, it sheds nothing more.
