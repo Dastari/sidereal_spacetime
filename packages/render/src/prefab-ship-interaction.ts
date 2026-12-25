@@ -4,6 +4,7 @@ import {
   type SelectedPiece,
 } from "./component-preview";
 import { createIndexedPicker } from "./combat-pick";
+import { wholePieces, type TriangleSoup } from "./whole-pieces";
 import { inHelmBatch } from "./prefab-ship/helm-detail-batches";
 import {
   doorInstancePoses,
@@ -373,6 +374,30 @@ const shipTriangleCache = new WeakMap<
   Mesh,
   { positions: Float32Array; indices: IndicesArray }
 >();
+const batches = new WeakMap<TriangleSoup, TriangleSoup[]>();
+/** The triangles of each placed thing in a merged mesh by themselves: what only touches
+ * another thing does not hang together with it. Floor plates are left out, with their bolts. */
+function batchesOf(mesh: Mesh, all: TriangleSoup) {
+  let own = batches.get(all);
+  if (!own) {
+    const ranges = mesh.metadata?.authoredStudy?.placementRanges as
+      { role?: string; indexStart: number; indexCount: number }[] | undefined;
+    own = ranges?.length
+      ? ranges
+          .filter((range) => range.role !== "floor")
+          .map(({ indexStart, indexCount }) => ({
+            positions: all.positions,
+            indices: Array.prototype.slice.call(
+              all.indices,
+              indexStart,
+              indexStart + indexCount,
+            ) as number[],
+          }))
+      : [all];
+    batches.set(all, own);
+  }
+  return own;
+}
 /** Accepted furniture edits preserve batch identities but replace their geometry. */
 export function invalidatePrefabShipTriangles(meshes: readonly Mesh[]) {
   for (const mesh of meshes) shipTriangleCache.delete(mesh);
@@ -556,6 +581,50 @@ export function objectProxyMesh(
   const parts = placementId
     ? placedParts(sources, placementId, look.drawnAs)
     : [];
+  // A wall beside a door is drawn as part of the deck: its pieces are found by their place.
+  if (!parts.length && placementId?.startsWith("socket:")) {
+    const edge = new Vector3(slack, slack, slack),
+      // Its foot is under the floor.
+      low = box.min.subtract(edge).subtractFromFloats(0, FLOOR_TOP_M, 0),
+      high = box.max.add(edge);
+    for (const mesh of sources) {
+      const tris = shipTriangles(mesh, shipRoot);
+      if (!tris) continue;
+      const vertices: number[] = [];
+      for (const batch of batchesOf(mesh, tris)) {
+        const { positions: p, indices } = batch,
+          middle = (t: number, axis: number) =>
+            (p[indices[t * 3]! * 3 + axis]! +
+              p[indices[t * 3 + 1]! * 3 + axis]! +
+              p[indices[t * 3 + 2]! * 3 + axis]!) /
+            3,
+          within = (min: Vector3, max: Vector3) => (t: number) => {
+            const x = middle(t, 0),
+              y = middle(t, 1),
+              z = middle(t, 2);
+            return (
+              x > min.x &&
+              x < max.x &&
+              y > min.y &&
+              y < max.y &&
+              z > min.z &&
+              z < max.z
+            );
+          },
+          mine = wholePieces(batch, within(low, high));
+        if (!mine.length) continue;
+        const others = new Set(
+          exclude.flatMap((e) =>
+            wholePieces(batch, within(e.min.subtract(edge), e.max.add(edge))),
+          ),
+        );
+        for (const t of mine)
+          if (!others.has(t))
+            for (let i = t * 3; i < t * 3 + 3; i++) vertices.push(indices[i]!);
+      }
+      if (vertices.length) parts.push({ mesh, vertices });
+    }
+  }
   // Older batches have no matching placement record.
   if (!parts.length)
     for (const mesh of sources) {
