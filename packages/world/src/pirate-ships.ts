@@ -45,7 +45,7 @@ import { gridStorageOf } from "./grid-storage";
 import type world from "./index";
 import type { pirateBase, pirateShip } from "./pirate-tables";
 import { isHelmBroken } from "./helm-damage";
-import { installPrefabShip } from "./prefab-ship-authority";
+import { installPrefabShip, prepareShipDesign } from "./prefab-ship-authority";
 import { settleShipLoss } from "./ship-lost";
 import { forgetShipParts } from "./ship-parts-kept";
 import { shipPrefabBinding, type ShipPrefabBinding } from "./ship-logic";
@@ -506,7 +506,8 @@ function sendShip(
       best = { ...at, far };
   }
   const design = prefabById(base.prefabId);
-  if (!best || !design) return;
+  // The world step sends the ship: the work for its design is spread over the seconds before.
+  if (!best || !design || !prepareShipDesign(design.id)) return;
   const { x, y } = best;
   const { shipId } = installPrefabShip(
     ctx,
