@@ -6289,6 +6289,7 @@ export default function App({
       : undefined;
     worldSound(sceneState.current, {
       repair: handRepairRow,
+      entered: enteredWorld,
       work:
         ready && c && actor?.connected
           ? workReadings(c.db, actor.shipId)
@@ -6436,6 +6437,7 @@ export default function App({
     bindingChange,
     variant,
     warhead,
+    enteredWorld,
   ]);
   const hasActiveBuildQueue =
     ready && !!c && [...c.db.ownShipBuildQueue.iter()].length > 0;
