@@ -5,8 +5,7 @@
  */
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { Matrix, Quaternion } from "@babylonjs/core/Maths/math.vector";
+import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
@@ -191,12 +190,6 @@ interface Model {
   readonly parts: readonly Mesh[];
   readonly bounds: Bounds;
 }
-const TINTS: Readonly<Record<LooseTint, readonly [number, number, number]>> = {
-  // A little light of its own, so it stands out from what is built.
-  plan: [0.02, 0.06, 0.1],
-  fits: [0.02, 0.32, 0.1],
-  blocked: [0.5, 0.03, 0.02],
-};
 
 export function createLoosePieces(
   scene: Scene,
@@ -209,22 +202,16 @@ export function createLoosePieces(
     ready = new Map<string, Model>(),
     drawn = new Map<
       string,
-      { key: string; meshes: Mesh[]; hologram: HologramDressing }
+      { key: string; place: TransformNode; hologram: HologramDressing }
     >();
   const hide = createHiddenPieces(parent);
   let show: LooseShow | undefined,
     disposed = false;
-  const finishes = Object.fromEntries(
-    (Object.keys(TINTS) as LooseTint[]).map((tint) => {
-      const lit = new PBRMaterial(`loose-${tint}`, scene),
-        glow = new PBRMaterial(`loose-${tint}-glow`, scene);
-      lit.metallic = 0.15;
-      lit.roughness = 0.6;
-      lit.emissiveColor = new Color3(...TINTS[tint]);
-      glow.unlit = true;
-      return [tint, { lit, glow }];
-    }),
-  ) as unknown as Record<LooseTint, Finishes>;
+  // Never seen: a loose piece is drawn as a projection, which reads its paint from the shape.
+  const finishes: Finishes = {
+    lit: new PBRMaterial("loose-lit", scene),
+    glow: new PBRMaterial("loose-glow", scene),
+  };
 
   async function load(key: string, what: string, prop?: string) {
     const bytes = prop
@@ -241,7 +228,7 @@ export function createLoosePieces(
         asset.meshes.filter(
           (m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0,
         ),
-        finishes.plan,
+        finishes,
         scene,
         { origin: Matrix.Identity() },
       );
@@ -263,7 +250,7 @@ export function createLoosePieces(
     const prev = drawn.get(id);
     if (!prev) return;
     prev.hologram.dispose();
-    for (const mesh of prev.meshes) mesh.dispose();
+    prev.place.dispose();
     drawn.delete(id);
   };
   function draw() {
@@ -290,36 +277,39 @@ export function createLoosePieces(
         remove(piece.id);
         continue;
       }
-      const state = `${key}|${tint}`;
-      if (drawn.get(piece.id)?.key !== state) {
+      // The builder draws on change, not all the time, so the projection stands still.
+      const frame = {
+        progress: 0,
+        state: tint,
+        timeMs: 0,
+        reducedMotion: true,
+      };
+      const prev = drawn.get(piece.id);
+      if (prev?.key === key) prev.hologram.update(frame);
+      else {
         remove(piece.id);
+        const place = new TransformNode(`loose:${piece.id}`, scene);
+        place.parent = root;
         const meshes = loaded.parts.map((part) => {
-          const mesh = part.clone(`${part.name}:${piece.id}`, root)!;
+          const mesh = part.clone(`${part.name}:${piece.id}`, place)!;
           mesh.isVisible = true;
-          mesh.isPickable = false;
           return mesh;
         });
-        const hologram = dressHologramMeshes({
-          scene,
-          meshes,
-          name: `loose:${piece.id}`,
-          progress: 0,
-          state: tint,
-          timeMs: performance.now(),
-        });
         drawn.set(piece.id, {
-          key: state,
-          meshes,
-          hologram,
+          key,
+          place,
+          hologram: dressHologramMeshes({
+            parent: place,
+            meshes,
+            reveal: false,
+            ...frame,
+          }),
         });
       }
       const matrix = Matrix.FromArray(
         looseMatrix({ piece, ship, catalog }, loaded.bounds, !!model.prop),
       );
-      for (const mesh of drawn.get(piece.id)!.meshes) {
-        mesh.rotationQuaternion ??= new Quaternion();
-        matrix.decompose(mesh.scaling, mesh.rotationQuaternion, mesh.position);
-      }
+      drawn.get(piece.id)!.place.setPreTransformMatrix(matrix);
     }
     for (const id of [...drawn.keys()]) if (!wanted.has(id)) remove(id);
     changed();
@@ -335,10 +325,8 @@ export function createLoosePieces(
       for (const id of [...drawn.keys()]) remove(id);
       for (const { parts } of ready.values())
         for (const part of parts) part.dispose();
-      for (const { lit, glow } of Object.values(finishes)) {
-        lit.dispose();
-        glow.dispose();
-      }
+      finishes.lit.dispose();
+      finishes.glow.dispose();
       root.dispose();
     },
   };
