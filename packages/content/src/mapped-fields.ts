@@ -54,6 +54,29 @@ export const KEYSTONE_FIELD: AsteroidField = {
   ...{ dangerLevel: 5, policeLevel: 60 },
 };
 
+/**
+ * Ice rocks four to five kilometres north-west of the station. A few of them hold the raw crystals of
+ * quantum fuel, about 0.2 kg to 100 kg of ice (#1045): enough for the first jumps out to Acubens, where
+ * there is twenty times as much (#1250).
+ */
+export const KEYSTONE_ICE_FIELD: AsteroidField = {
+  id: "keystone-ice",
+  name: "Keystone ice field",
+  shape: "ring",
+  procedural: true,
+  ...{ x: 0, y: 0, height: -8, width: 10400, length: 10400, depth: 40 },
+  ...{ innerRadius: 4000, outerRadius: 5200 },
+  ...{ arcStartRad: 1.9, arcSweepRad: 0.95, edgeFalloff: 0.35 },
+  vertices: [],
+  density: 60,
+  seed: 1250,
+  ...{ minRadius: 5, maxRadius: 16, sizeDistribution: "small-heavy" },
+  resources: [],
+  materials: [vein("water-ice", 90, FULL), vein("phase-quartz", 8, [2, 3, 5])],
+  finds: [{ kind: "scrap", chancePct: 3, rarity: "common" }],
+  ...{ dangerLevel: 15, policeLevel: 40 },
+};
+
 export interface MappedFields {
   /** The word an operator types. */
   readonly key: string;
@@ -65,7 +88,7 @@ export interface MappedFields {
 export const MAPPED_FIELDS: readonly MappedFields[] = [
   {
     ...{ key: "home", systemId: HOME_SYSTEM, station: "keystone" },
-    fields: [KEYSTONE_FIELD],
+    fields: [KEYSTONE_FIELD, KEYSTONE_ICE_FIELD],
   },
   { key: ACUBENS.key, systemId: ACUBENS.id, fields: ACUBENS.map.fields },
 ];
