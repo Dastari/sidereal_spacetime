@@ -81,6 +81,7 @@ const worker = createPlanetWorkerClient(),
   instruments = new SceneInstrumentation(scene);
 shadows.setPrimaryLight(sun);
 glow.intensity = 0.45;
+glow.isEnabled = false;
 let body: ReviewedPlanetRuntime | undefined,
   hasGlow = false,
   emitters: Mesh[] = [];
@@ -130,7 +131,8 @@ const review = {
       prepareMaterial: (mesh, nextFrame, opaqueRefraction) =>
         shadows.prepare(mesh, nextFrame, { opaqueRefraction }),
     });
-    hasGlow = descriptor.glow;
+    // The software WebGPU of a test machine does not survive the blur.
+    hasGlow = descriptor.glow && params.get("api") !== "webgpu";
     const air = createNativePlanetAtmosphere(
       scene,
       id,
