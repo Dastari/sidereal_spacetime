@@ -2876,6 +2876,11 @@ export const acceptMapOffer = db.reducer(
   { characterId: t.string() },
   auth.gameAction(alive(abilities.acceptMap), true),
 );
+/** Additive (#471): hold on to the line somebody throws you from an airlock. */
+export const acceptLineOffer = db.reducer(
+  { characterId: t.string() },
+  auth.gameAction(alive(abilities.acceptLine), true),
+);
 export const transferLiquid = db.reducer(
   {
     sourceContainerId: t.string(),

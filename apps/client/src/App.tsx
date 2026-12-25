@@ -75,7 +75,12 @@ import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { equipmentAppearance } from "./inventory";
-import { createAbilityClock, mapOffer, progressState } from "./progress";
+import {
+  createAbilityClock,
+  lineOffer,
+  mapOffer,
+  progressState,
+} from "./progress";
 import { createEffectClock } from "./item-effects";
 import { createMedkitClock, crewWithMedkit, medkitInHand } from "./medkit-use";
 import {
@@ -3076,6 +3081,7 @@ export default function App({
                 ),
     vaultPrompt:
       vaultHere && !assignment.notice && !seated && !constructionSeat,
+    lineOffer: evaBody && lineOffer(abilityCues),
     mapOffer:
       c && ready && actor?.connected && !seated && abilityCues.length
         ? mapOffer(
@@ -4727,6 +4733,12 @@ export default function App({
                   acceptMap: (characterId) =>
                     void perform(() =>
                       connection.current!.reducers.acceptMapOffer({
+                        characterId,
+                      }),
+                    ),
+                  acceptLine: (characterId) =>
+                    void perform(() =>
+                      connection.current!.reducers.acceptLineOffer({
                         characterId,
                       }),
                     ),

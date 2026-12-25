@@ -1966,6 +1966,7 @@ export const EvaTetherLink = __t.object("EvaTetherLink", {
   revision: __t.u64(),
   createdMicros: __t.u64(),
   updatedMicros: __t.u64(),
+  thrownBy: __t.string(),
 });
 export type EvaTetherLink = __Infer<typeof EvaTetherLink>;
 
@@ -6708,6 +6709,7 @@ export const VisibleAbilityCueRow = __t.object("VisibleAbilityCueRow", {
   target: __t.string(),
   startedMicros: __t.u64(),
   untilMicros: __t.u64(),
+  name: __t.string(),
 });
 export type VisibleAbilityCueRow = __Infer<typeof VisibleAbilityCueRow>;
 

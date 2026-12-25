@@ -285,6 +285,17 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     why: "",
     needs: ["map-swap"],
     masters: "map-swap",
+    live: true,
+  },
+  {
+    id: "throw-line",
+    branch: "exploration",
+    name: "Throw a Line",
+    cost: 1,
+    text: "From an open airlock, throw a line to somebody outside within 40 m and reel them in.",
+    why: "You can save people without going out yourself.",
+    needs: ["deep-breath"],
+    live: true,
   },
   {
     id: "light-touch",
@@ -468,6 +479,13 @@ export const ABILITIES: readonly AbilityDefinition[] = Object.freeze([
     waitMs: 20_000,
   },
   {
+    id: "throw-line",
+    name: "Throw a Line",
+    seat: "foot",
+    lastsMs: 10_000,
+    waitMs: 10_000,
+  },
+  {
     id: "cover-me",
     name: "Cover Me",
     seat: "foot",
@@ -518,6 +536,10 @@ export const ABILITY_RULES = Object.freeze({
   /** Throw Medkit: its reach, and what a mastered throw heals the thrower. */
   throwReachM: 12,
   throwSelf: 0.5,
+  /** Throw a Line: its reach, how near the open door the thrower stands, and how fast it reels. */
+  lineReachM: 40,
+  lineDoorM: 3,
+  lineReelMs: 3,
   /** Performance of a rigged part, of a rigged destroyed part, and of any part whose rig ran out. */
   rigged: 1,
   riggedDestroyed: 0.5,

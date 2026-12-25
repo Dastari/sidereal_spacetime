@@ -27,6 +27,7 @@ export const CUE_RINGS: Readonly<
   "slow-dose": { color: "#2ff0a4", diameterM: 1.45 },
   "jury-rig": { color: "#ff9a2e", diameterM: 1.6 },
   "map-swap": { color: "#b58cff", diameterM: 1.75 },
+  "throw-line": { color: "#5fe3ff", diameterM: 1.6, line: true },
   // A bright line joins the body to everybody it works on.
   "cover-me": { color: "#ffd23f", diameterM: 1.9, line: true },
   "throw-medkit": { color: "#2ff0a4", diameterM: 1.45, line: true },
