@@ -1,9 +1,10 @@
 /**
- * What the parts outside a ship wear (issue #885): the strong colours of its
- * hull. A model only names its surfaces; here every family says which colour goes on which
+ * What the parts of a ship wear (issue #885): outside the strong colours of its
+ * hull, inside those of its furniture. A model only names its surfaces; here every family says which colour goes on which
  * surface, so a faction needs no list of its own. The colours come from
  * `ship-structure-paint.ts`. Everything else on a ship keeps its usual paint.
  */
+import { furnitureColour } from "./cabin-paint";
 import type { ShipKitSlot } from "./ship-kit";
 import type { ShipThemeId } from "./ship-prefab";
 import { SHIP_THEMES } from "./ship-themes";
@@ -123,6 +124,53 @@ const FAMILIES: readonly Family[] = [
   },
 ];
 
+/** Consoles, seats and beds: the colours of the furniture (`cabin-paint.ts`) that stands beside
+ * them, and how much lighter or darker. Bare metal, screens, lamps and cloth stay. */
+type Inside = readonly [slot: string, shade: number];
+const INSIDE: readonly {
+  of: RegExp;
+  surfaces: Readonly<Record<string, Inside>>;
+}[] = [
+  // Pale cases in strong frames, a seam of the signal colour.
+  {
+    of: /^(module\.console\.|prop\.props_bridge\.|prop\.props_workrooms\.utility_console)/,
+    surfaces: {
+      primary: ["primary", 1],
+      trim: ["secondary", 1.7],
+      secondary: ["secondary", 1.1],
+      x_bridge_navyblue: ["accent", 1],
+    },
+  },
+  {
+    of: /^(module\.crew-bunk|prop\.props_quarters\.(bunk_bed|bed_single))/,
+    surfaces: {
+      primary: ["primary", 1],
+      trim: ["secondary", 1.7],
+      secondary: ["secondary", 1.4],
+    },
+  },
+  {
+    of: /^(module\.hydroponics|prop\.props_workrooms\.(grow_hood|planter_row))/,
+    surfaces: {
+      primary: ["primary", 1],
+      trim: ["secondary", 1.7],
+      secondary: ["secondary", 1.1],
+    },
+  },
+];
+const insides = new Map<string, Inside | undefined>();
+const insideOf = (piece: string, surface: string) => {
+  const key = `${piece} ${surface}`;
+  if (!insides.has(key))
+    insides.set(
+      key,
+      INSIDE.find(({ of }) => of.test(piece))?.surfaces[
+        surface.split(/[@~]/)[0]!
+      ],
+    );
+  return insides.get(key);
+};
+
 const rules = new Map<string, Role | undefined>();
 const ruleOf = (piece: string, surface: string) => {
   const key = `${piece} ${surface}`;
@@ -135,7 +183,7 @@ const ruleOf = (piece: string, surface: string) => {
     );
   return rules.get(key);
 };
-/** Factions whose outside parts have this look. */
+/** Factions whose parts have this look. */
 export const themeWearsParts = (theme: ShipThemeId) => theme !== "covert";
 
 const METAL: RGB = [0.34, 0.35, 0.38];
@@ -167,8 +215,11 @@ export function componentPaint(
   piece: string,
   surface: string,
 ): RGB | undefined {
+  if (!themeWearsParts(theme)) return;
+  const inside = insideOf(piece, surface);
+  if (inside) return furnitureColour({ id: theme }, ...inside);
   const role = ruleOf(piece, surface);
-  if (!role || !themeWearsParts(theme)) return;
+  if (!role) return;
   if (role === "metal") return METAL;
   if (role === "glow") {
     // The Federation keeps the blue of the model.

@@ -56,9 +56,16 @@ export function cabinPaint(
   surface: string,
 ): RGB | undefined {
   const [, slot, shade] = /^cab_([a-z]+)_(\d+)$/.exec(surface) ?? [];
-  if (!slot) return;
+  return slot ? furnitureColour(theme, slot, Number(shade) / 100) : undefined;
+}
+/** One colour of the furniture on a ship, lighter or darker. */
+export function furnitureColour(
+  theme: Pick<ShipTheme, "id">,
+  slot: string,
+  shade: number,
+): RGB | undefined {
   let colours = painted.get(theme.id);
   if (!colours) painted.set(theme.id, (colours = slots(theme)));
   const colour = colours[slot];
-  return colour && times(colour, Number(shade) / 100);
+  return colour && times(colour, shade);
 }
