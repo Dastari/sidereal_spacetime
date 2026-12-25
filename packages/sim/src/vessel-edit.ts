@@ -2,6 +2,7 @@ import {
   FACE_NORMALS,
   G,
   SHAPE_TILE_IDS,
+  ccw,
   fullCells,
   insideOutline,
   placedTilePolygon,
@@ -17,6 +18,7 @@ import {
   type ShapeTileId,
   type ShapeTilePlacement,
 } from "@sidereal/content/construction-grammar";
+import { lockControls } from "@sidereal/content/prefabs/builders";
 import { knownFurnitureName } from "@sidereal/content/furniture-names";
 import {
   isSideGun,
@@ -71,11 +73,13 @@ import {
   type ShipPrefabDocumentV1,
   type VolumeGeometry,
 } from "@sidereal/content/ship-prefab";
+import type { PrefabLogic } from "@sidereal/content/ship-logic";
 import {
   engineExhaustBlocker,
   exteriorClearanceZones,
   gunArcBlocker,
 } from "./ship-build-check";
+import { STATION_DOCKING } from "./station-docking";
 import { bendAt } from "./structure/outline";
 import { outsidePlan, vesselPlan } from "./vessel-plan";
 
@@ -175,6 +179,9 @@ export type VesselCommand =
       pieces: StoredPiece[];
       removeEdges?: string[];
       replace?: true;
+      /** The outer door of an airlock, and all wiring as it was with it (#1491). */
+      openings?: PrefabMount[];
+      logic?: PrefabLogic;
     };
 
 export interface VesselProblem {
@@ -192,6 +199,8 @@ export interface VesselProfile {
   alikeOutside?: true;
   /** Nothing goes over the border of the hull plan. */
   withinPlan?: true;
+  /** The ship is only a design yet (#1491): its bridge and its airlock can be taken out again. */
+  unbuilt?: true;
   /** Steps in metres. */
   grid: { parts: 1 | 0.5; furniture: 0.05 };
 }
@@ -205,6 +214,12 @@ export const PLAYER_PROFILE: VesselProfile = {
   alikeOutside: true,
   withinPlan: true,
   grid: { parts: 1, furniture: 0.05 },
+};
+
+/** A ship that is still to be built from an empty hull (#1491). */
+export const NEW_SHIP_PROFILE: VesselProfile = {
+  ...PLAYER_PROFILE,
+  unbuilt: true,
 };
 
 export interface VesselPiece extends Omit<StoredPiece, "order" | "wake"> {
@@ -243,6 +258,7 @@ const MOUNT_KIND = {
 } as const;
 /** A design may lack these while somebody works on it. */
 const MAY_LACK = new Set(["rooms.station"]);
+const UNBUILT_MAY_LACK = new Set([...MAY_LACK, "rooms.control"]);
 
 class Refused extends Error {
   constructor(
@@ -1129,7 +1145,7 @@ function readCommand(value: unknown): VesselCommand {
       const o = fields(
         value,
         ["do", "room", "order", "edges", "pieces"],
-        ["removeEdges", "replace"],
+        ["removeEdges", "replace", "openings", "logic"],
       );
       if (!Number.isInteger(o.order) || (o.order as number) < 0)
         throw new Refused("command", "An order in the command is not valid");
@@ -1145,6 +1161,10 @@ function readCommand(value: unknown): VesselCommand {
           ? { removeEdges: o.removeEdges as string[] }
           : {}),
         ...(o.replace === true ? { replace: true as const } : {}),
+        ...(Array.isArray(o.openings)
+          ? { openings: o.openings as PrefabMount[] }
+          : {}),
+        ...(o.logic ? { logic: o.logic as PrefabLogic } : {}),
       };
     }
     default:
@@ -1744,13 +1764,33 @@ function apply(w: Working, c: VesselCommand) {
         newId(w.doc, m.id);
         mayPlace(w, m.component, m.id);
       }
-      const doorEdge = makeRoomDoorEdge(w.doc, c.id, res.door.a, res.door.b);
+      const doorEdge =
+        res.door && makeRoomDoorEdge(w.doc, c.id, res.door.a, res.door.b);
+      if (doorEdge && res.lock) doorEdge.type = "door.airlock";
+      const lock =
+        doorEdge && res.lock && lockParts(c.id, doorEdge.id, res.lock);
       w.doc = {
         ...w.doc,
         rooms: [...w.doc.rooms, built.room],
-        edges: [...w.doc.edges, doorEdge],
-        mounts: [...w.doc.mounts, ...built.mounts],
+        edges: [
+          ...w.doc.edges,
+          ...(doorEdge ? [doorEdge] : []),
+          ...glassOf(stamp, c.id),
+        ],
+        mounts: [
+          ...w.doc.mounts,
+          ...built.mounts,
+          ...(lock ? [lock.outer] : []),
+        ],
         fixtures: [...(w.doc.fixtures ?? []), ...built.fixtures],
+        ...(lock
+          ? {
+              logic: {
+                devices: [...(w.doc.logic?.devices ?? []), ...lock.devices],
+                links: [...(w.doc.logic?.links ?? []), ...lock.links],
+              },
+            }
+          : {}),
       };
       for (const f of built.fixtures) w.changed.add(f.id);
       for (const m of built.mounts) w.changed.add(m.id);
@@ -1880,10 +1920,11 @@ function apply(w: Working, c: VesselCommand) {
         mounts: nextMounts,
         fixtures: nextFixtures,
       };
-      const doorEdge = makeRoomDoorEdge(baseDoc, c.id, res.door.a, res.door.b);
+      const doorEdge =
+        res.door && makeRoomDoorEdge(baseDoc, c.id, res.door.a, res.door.b);
       w.doc = {
         ...baseDoc,
-        edges: [...keptEdges, doorEdge],
+        edges: doorEdge ? [...keptEdges, doorEdge] : keptEdges,
       };
       undo({
         do: "room-restore",
@@ -1891,7 +1932,7 @@ function apply(w: Working, c: VesselCommand) {
         order: roomIdx,
         edges: removedEdges,
         pieces: origPieces,
-        removeEdges: [doorEdge.id],
+        removeEdges: doorEdge ? [doorEdge.id] : [],
         replace: true,
       });
       return;
@@ -1902,13 +1943,20 @@ function apply(w: Working, c: VesselCommand) {
       );
       if (roomIdx < 0)
         throw new Refused("room.gone", "This room is not there", c.id);
-      const why = roomRemoveReason(w.doc, c.id, w.catalog);
+      const why = roomRemoveReason(w.doc, c.id, w.catalog, w.profile);
       if (why) throw new Refused(why.code, why.text, c.id);
       const room = w.doc.rooms[roomIdx]!;
       const removedPieces: StoredPiece[] = [];
       const removedMountIds = new Set<string>();
       const keptMounts: PrefabMount[] = [];
+      // What an airlock or a bridge brought along has its name (`lockParts`, `glassOf`).
+      const own = `${c.id}-`,
+        openings: PrefabMount[] = [];
       w.doc.mounts.forEach((m, idx) => {
+        if (m.attach === "edge" && m.id.startsWith(own)) {
+          openings.push(m);
+          return;
+        }
         if (m.attach === "interior") {
           const p = placeMount(m, w.catalog.get(m.component), [], w.doc);
           if (rectCenterInside(p.rect, room.rect)) {
@@ -1960,17 +2008,33 @@ function apply(w: Working, c: VesselCommand) {
       w.doc = {
         ...w.doc,
         rooms: nextRooms,
-        edges: keptEdges,
+        edges: keptEdges.filter((e) => !isGlassOf(e, c.id)),
         mounts: keptMounts,
         fixtures: keptFixtures,
         ...(wakeBeside !== undefined ? { wakeBeside } : {}),
       };
+      const { logic } = w.doc,
+        wired = !!openings.length && logic;
+      if (wired) {
+        const devices = logic.devices.filter((d) => !d.id.startsWith(own));
+        if (devices.length)
+          w.doc.logic = {
+            devices,
+            links: logic.links.filter((l) => !l.id.startsWith(own)),
+          };
+        else delete w.doc.logic;
+      }
       undo({
         do: "room-restore",
         room,
         order: roomIdx,
-        edges: removedEdges,
+        edges: [
+          ...removedEdges,
+          ...keptEdges.filter((e) => isGlassOf(e, c.id)),
+        ],
         pieces: removedPieces,
+        ...(openings.length ? { openings } : {}),
+        ...(wired ? { logic } : {}),
       });
       return;
     }
@@ -2044,7 +2108,8 @@ function apply(w: Working, c: VesselCommand) {
         ...w.doc,
         rooms,
         edges,
-        mounts,
+        mounts: [...mounts, ...(c.openings ?? [])],
+        ...(c.logic ? { logic: c.logic } : {}),
         fixtures,
         ...(wakeBeside !== undefined ? { wakeBeside } : {}),
       };
@@ -2123,7 +2188,7 @@ export function editVessel(
       if (
         i.severity === "error" &&
         !before.has(key(i)) &&
-        !MAY_LACK.has(i.code)
+        !(profile.unbuilt ? UNBUILT_MAY_LACK : MAY_LACK).has(i.code)
       )
         worse.push({
           code: i.code,
@@ -3806,12 +3871,69 @@ export interface RoomDoorChoice {
 }
 
 export type RoomStampCheck =
-  | { readonly ok: true; readonly rect: Rect; readonly door: RoomDoorChoice }
+  | {
+      readonly ok: true;
+      readonly rect: Rect;
+      /** Undefined for the first room of a ship: there is nothing yet to open a door to. */
+      readonly door?: RoomDoorChoice;
+      /** Where the parts of an airlock go. */
+      readonly lock?: LockPlace;
+    }
   | {
       readonly ok: false;
       readonly rect: Rect;
       readonly problem: VesselProblem;
     };
+
+interface WallSpot {
+  readonly at: [number, number];
+  readonly normal: Turn;
+}
+interface LockPlace {
+  readonly component: string;
+  readonly outer: WallSpot;
+  readonly hullButton: WallSpot;
+  readonly hallButton: WallSpot;
+}
+
+/** The outer door of an airlock room with its buttons and wires, as every approved plan has them. All
+ * of it begins with the name of the room, so that it leaves with the room. */
+function lockParts(roomId: string, inner: string, place: LockPlace) {
+  const outer: PrefabMount = {
+    id: `${roomId}-outer`,
+    component: place.component,
+    attach: "edge",
+    at: place.outer.at,
+    normal: place.outer.normal,
+  };
+  const { devices, links } = lockControls(roomId, {
+    inner,
+    outer: outer.id,
+    normal: place.hullButton.normal,
+    hullButton: place.hullButton.at,
+    hallButton: place.hallButton.at,
+    hallNormal: place.hallButton.normal,
+  });
+  return {
+    outer,
+    devices,
+    links: links.map((link, i) => ({ ...link, id: `${roomId}-wire-${i}` })),
+  };
+}
+
+const glassId = (roomId: string) => `${roomId}-glass-`;
+const isGlassOf = (e: PrefabEdge, roomId: string) =>
+  e.id.startsWith(glassId(roomId));
+/** The windows that a bridge brings to the bow of its hull. */
+const glassOf = (stamp: ShipRoomStamp, roomId: string): PrefabEdge[] =>
+  (stamp.bow?.glass ?? []).map(({ type, a, b }, i) => {
+    const [x, y] = stamp.bow!.at;
+    return {
+      ...{ id: `${glassId(roomId)}${i + 1}`, deck: 0, type },
+      a: [x + a[0], y + a[1]],
+      b: [x + b[0], y + b[1]],
+    };
+  });
 
 interface RoomAnalysis {
   /** Full 1 × 1 m cells inside the deck-0 hull outline where rooms can stand. */
@@ -4236,7 +4358,13 @@ function checkRoomPlacement(
   profile: VesselProfile,
   ignoreRoomId?: string,
   door?: readonly [number, number],
-): RoomStampCheck {
+  special: {
+    /** The bow has slopes: a bridge covers them too. */
+    slopes?: true;
+    /** The only walls that may hold the door, each with the button beside it. */
+    doors?: ReadonlyMap<string, readonly LockButton[]>;
+  } = {},
+): RoomStampCheck & { readonly hallButton?: WallSpot } {
   const a = roomAnalysisOf(doc, catalog);
   const plan = profile.withinPlan && vesselPlan(doc);
   if (plan && outsidePlan(plan, rect)) {
@@ -4254,6 +4382,7 @@ function checkRoomPlacement(
     for (let y = y0; y < y1; y++) {
       const k = `${x},${y}`;
       if (!a.fullHullCells.has(k)) {
+        if (special.slopes) continue;
         return {
           ok: false,
           rect,
@@ -4277,6 +4406,9 @@ function checkRoomPlacement(
     }
   }
 
+  if (!special.doors && !doc.rooms.some((r) => (r.deck ?? 0) === 0))
+    return { ok: true, rect };
+
   // Scan the perimeter for valid 1 m shared walls with adjacent rooms for an automatic door.
   let touchedAnyNonAirlock = false;
   let blockedBySelfOnly = false;
@@ -4286,6 +4418,7 @@ function checkRoomPlacement(
     b: [number, number];
     neighbor: PrefabRoom;
     centerDist: number;
+    button?: WallSpot;
   }
   const candidates: DoorCandidate[] = [];
   const cx = (x0 + x1) / 2;
@@ -4300,6 +4433,8 @@ function checkRoomPlacement(
     const outKey = `${outsideCell[0]},${outsideCell[1]}`;
     const neighbor = a.cellRoom.get(outKey);
     if (!neighbor || neighbor.id === ignoreRoomId) return;
+    const buttons = special.doors?.get(unitEdgeKey(sa, sb));
+    if (special.doors && !buttons) return;
     if (a.airlockRoomIds.has(neighbor.id)) {
       touchedAirlockOnly = true;
       return;
@@ -4321,9 +4456,19 @@ function checkRoomPlacement(
       blockedBySelfOnly = true;
       return;
     }
+    const button = buttons?.find(({ cell, approach }) => {
+      const k = cell.join();
+      return (
+        a.cellRoom.has(k) &&
+        !a.airlockRoomIds.has(a.cellRoom.get(k)!.id) &&
+        !a.blockedCells.get(k)?.some((b) => planRectsOverlap(b.rect, approach))
+      );
+    });
+    if (buttons && !button) return;
     const mx = (sa[0] + sb[0]) / 2;
     const my = (sa[1] + sb[1]) / 2;
     candidates.push({
+      ...(button ? { button: button.spot } : {}),
       a: sa,
       b: sb,
       neighbor,
@@ -4344,25 +4489,32 @@ function checkRoomPlacement(
     return {
       ok: false,
       rect,
-      problem: blockedBySelfOnly
+      problem: special.doors
         ? {
-            code: "room.door-blocked",
-            text: "Turn this room (R) so its doorway faces the neighbouring room",
+            code: "room.lock-door",
+            text: touchedAnyNonAirlock
+              ? "Something blocks the inner door of the airlock or the button beside it"
+              : "The inner door of the airlock has to open into a room. Turn it (R), or place a room beside it first",
           }
-        : touchedAnyNonAirlock
+        : blockedBySelfOnly
           ? {
               code: "room.door-blocked",
-              text: "Something in the neighbouring room blocks the doorway",
+              text: "Turn this room (R) so its doorway faces the neighbouring room",
             }
-          : touchedAirlockOnly
+          : touchedAnyNonAirlock
             ? {
-                code: "room.airlock-only",
-                text: "Connect rooms to a corridor or cabin, not directly to the airlock",
+                code: "room.door-blocked",
+                text: "Something in the neighbouring room blocks the doorway",
               }
-            : {
-                code: "room.disconnected",
-                text: "A room must touch an existing room so a door can open into it",
-              },
+            : touchedAirlockOnly
+              ? {
+                  code: "room.airlock-only",
+                  text: "Connect rooms to a corridor or cabin, not directly to the airlock",
+                }
+              : {
+                  code: "room.disconnected",
+                  text: "A room must touch an existing room so a door can open into it",
+                },
     };
   }
 
@@ -4390,6 +4542,107 @@ function checkRoomPlacement(
       neighborId: best.neighbor.id,
       neighborLabel: best.neighbor.label,
     },
+    ...(best.button ? { hallButton: best.button } : {}),
+  };
+}
+
+/** A bridge fills the bow of its own hull, once. */
+function bowProblem(
+  doc: ShipPrefabDocumentV1,
+  stamp: ShipRoomStamp,
+  at: readonly [number, number],
+  turn: Turn,
+): string | undefined {
+  const bow = stamp.bow!;
+  if (doc.id !== bow.hull) return "This bridge belongs to another hull";
+  if (doc.rooms.some((r) => G.roomTypes[r.type].control))
+    return "The ship has a bridge already";
+  if (turn !== "fore" || at[0] !== bow.at[0] || at[1] !== bow.at[1])
+    return `The ${stamp.name.toLowerCase()} goes into the bow of the ship`;
+  const outer = cachedVolumeGeoms(doc).find(
+    (g) => g.volume.kind === "hull" && g.volume.deck === 0,
+  )?.outline?.outer;
+  const glass = glassOf(stamp, "probe");
+  return outer &&
+    glass.every(
+      (e) => canopySegments({ ...doc, edges: [e] }, ccw(outer)).length,
+    )
+    ? undefined
+    : `The bow of the hull has to be as it was for the ${stamp.name.toLowerCase()}`;
+}
+
+interface LockButton {
+  readonly cell: readonly [number, number];
+  readonly approach: Rect;
+  readonly spot: WallSpot;
+}
+
+/** Everything about an airlock that follows from where it stands and how it is turned. */
+function lockPlaceOf(
+  { lock, size: [w, h] }: ShipRoomStamp,
+  at: readonly [number, number],
+  turn: Turn,
+) {
+  const q = turnQuarterSteps(turn),
+    spot = (x: number, y: number): [number, number] => {
+      const [px, py] = rotateLocalRect([x, y, x, y], w, h, q);
+      return [at[0] + px, at[1] + py];
+    },
+    box = (rect: Rect): Rect =>
+      translateLocalRect(rotateLocalRect(rect, w, h, q), at[0], at[1]),
+    outward = rotateFaceNormal("starboard", q);
+  /** The inner door is in any other wall: `n` metres long, `at` along it, `out` of it by so much. */
+  const wall = (
+    n: number,
+    normal: Turn,
+    on: (at: number, out: number) => [number, number],
+  ) => {
+    const area = (a: number, b: number, out: number) => {
+      const [p, r] = [on(a, 0), on(b, out)];
+      return box([
+        Math.min(p[0], r[0]),
+        Math.min(p[1], r[1]),
+        Math.max(p[0], r[0]),
+        Math.max(p[1], r[1]),
+      ]);
+    };
+    const button = (i: number): LockButton => {
+      const [x, y] = area(i, i + 1, 1);
+      return {
+        cell: [x, y],
+        approach: area(i + 0.2, i + 0.8, 0.9),
+        spot: {
+          at: spot(...on(i + 0.5, 0)),
+          normal: rotateFaceNormal(normal, q),
+        },
+      };
+    };
+    return Array.from({ length: n }, (_, i): [string, LockButton[]] => [
+      unitEdgeKey(spot(...on(i, 0)), spot(...on(i + 1, 0))),
+      [i - 1, i + 1].filter((k) => k >= 0 && k < n).map(button),
+    ]);
+  };
+  return {
+    place: {
+      component: lock!.outer,
+      outer: { at: spot(lock!.outerAt, 0), normal: outward },
+      hullButton: { at: spot(lock!.buttonAt, 0), normal: outward },
+    },
+    /** Just outside of the hull along the whole outer side, and where a station docks its collar. */
+    outside: [
+      ...Array.from({ length: w * 4 }, (_, i) => [(i + 0.5) / 4, -0.2]),
+      ...[-0.9, 0, 0.9].flatMap((x) =>
+        Array.from(
+          { length: Math.ceil(STATION_DOCKING.collarMinM * 2) },
+          (_, i) => [lock!.outerAt + x, -(i + 0.5) / 2],
+        ),
+      ),
+    ].map(([x, y]) => spot(x!, y!)),
+    doors: new Map([
+      ...wall(w, "port", (at, out) => [at, h + out]),
+      ...wall(h, "aft", (at, out) => [-out, at]),
+      ...wall(h, "fore", (at, out) => [w + out, at]),
+    ]),
   };
 }
 
@@ -4413,7 +4666,15 @@ export function roomStampCheck(
       return [...mountOccupiedRects(p), ...mountClearanceRects(p)];
     }),
   ];
-  return checkRoomPlacement(
+  const refuse = (code: string, text: string): RoomStampCheck => ({
+    ok: false,
+    rect,
+    problem: { code, text },
+  });
+  const wrongBow = stamp.bow && bowProblem(doc, stamp, at, turn);
+  if (wrongBow) return refuse("room.bow", wrongBow);
+  const lock = stamp.lock && lockPlaceOf(stamp, at, turn);
+  const res = checkRoomPlacement(
     doc,
     rect,
     ownObstacles,
@@ -4421,7 +4682,29 @@ export function roomStampCheck(
     profile,
     undefined,
     door,
+    {
+      ...(stamp.bow ? { slopes: true as const } : {}),
+      ...(lock ? { doors: lock.doors } : {}),
+    },
   );
+  if (!res.ok || !lock) return res;
+  if (
+    cachedVolumeGeoms(doc).some(
+      ({ outline, z }) =>
+        outline &&
+        z[0] < G.deck.wallTopTexels &&
+        z[1] > 0 &&
+        lock.outside.some(([x, y]) => insideOutline(outline, x, y)),
+    )
+  )
+    return refuse(
+      "room.lock-hull",
+      "The outer door of the airlock needs a straight side of the hull with free space before it. Turn it (R)",
+    );
+  return {
+    ...res,
+    lock: { ...lock.place, hallButton: res.hallButton! },
+  };
 }
 
 /** O(w × h + R) check for moving an existing deck-0 room to integer corner `at` with orientation `turn` (#940). */
@@ -4545,11 +4828,14 @@ export function roomRemoveReason(
   doc: ShipPrefabDocumentV1,
   roomId: string,
   catalog: Catalog,
+  profile: VesselProfile = PLAYER_PROFILE,
 ): VesselProblem | undefined {
   const room = doc.rooms.find((r) => r.id === roomId && (r.deck ?? 0) === 0);
   if (!room) return { code: "room.gone", text: "This room is not there" };
   const a = roomAnalysisOf(doc, catalog);
+  const { unbuilt } = profile;
   if (
+    !unbuilt &&
     G.roomTypes[room.type].control &&
     doc.rooms.filter(
       (r) =>
@@ -4561,13 +4847,16 @@ export function roomRemoveReason(
       text: "The ship needs a bridge or cockpit room",
     };
   }
-  if (a.airlockRoomIds.has(room.id) || a.logicLockedRoomIds.has(room.id)) {
+  const holdsLock = a.airlockRoomIds.has(room.id);
+  if (holdsLock ? !unbuilt : a.logicLockedRoomIds.has(room.id)) {
     return {
       code: "room.fixed",
-      text: "This room holds the ship's airlock",
+      text: holdsLock
+        ? "This room holds the ship's airlock"
+        : `The airlock opens into this room${unbuilt ? ". Take the airlock out first" : ""}`,
     };
   }
-  if (a.helmRoomId === room.id) {
+  if (a.helmRoomId === room.id && !unbuilt) {
     return {
       code: "room.helm",
       text: "Move the helm out of this room first",
@@ -4621,6 +4910,13 @@ export function hasRoomStampSpot(
   const hit = byDoc.get(key);
   if (hit !== undefined) return hit;
 
+  if (stamp.bow) {
+    const { ok } = roomStampCheck(
+      ...([doc, stamp, stamp.bow.at, "fore", catalog, profile] as const),
+    );
+    byDoc.set(key, ok);
+    return ok;
+  }
   const a = roomAnalysisOf(doc, catalog);
   const minCells = stamp.size[0] * stamp.size[1];
   if (a.freeHullCells.length < minCells) {
