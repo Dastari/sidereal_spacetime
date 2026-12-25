@@ -36,6 +36,7 @@ import {
   severedRouteDirectoryEntries,
 } from "./ship-repair-fit";
 import { quantumTankState, runFillQuantumTank } from "./quantum-tank";
+import { buyStationRepair, stationRepairOffer } from "./station-repair";
 import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 /** SDK state/commands only. All service and inspection chrome is drawn by CanvasUI. */
 export function openShipSystemsService(
@@ -304,6 +305,9 @@ export function openShipSystemsService(
       fuel: actor?.shipId
         ? buildShipFuelState(connection.db, { shipId: actor.shipId, owned })
         : undefined,
+      repair: actor?.shipId
+        ? stationRepairOffer(connection.db, actor.shipId)
+        : undefined,
       quantum: actor?.shipId
         ? quantumTankState(connection.db, { shipId: actor.shipId, owned })
         : undefined,
@@ -524,6 +528,13 @@ export function openShipSystemsService(
         }),
       );
     },
+    buyRepair: (credits) => {
+      const shipId = context().actor?.shipId;
+      if (shipId)
+        void runRepairOrFit("ship-repair", () =>
+          buyStationRepair(connection, shipId, credits),
+        );
+    },
     fillQuantum: (canisterId) =>
       void runRepairOrFit("quantum-fill", () =>
         runFillQuantumTank(connection, canisterId),
@@ -590,6 +601,7 @@ export function openShipSystemsService(
     connection.db.ownShipPropellant,
     connection.db.ownShipTanks,
     connection.db.ownRearmStation,
+    connection.db.ownRepairOffer,
     connection.db.ownCharacterWallet,
     connection.db.visibleShipCovers,
     connection.db.ownInventoryState,

@@ -143,3 +143,24 @@ export const ownShipBuildQueueProjection = t.row(
     revision: t.u64(),
   },
 );
+
+/** What a station asks for mending the ship at its berth (#1442). */
+export const ownRepairOfferProjection = t.row("OwnRepairOfferProjection", {
+  shipId: t.string().primaryKey(),
+  stationId: t.string(),
+  stationName: t.string(),
+  /** Damaged places of the ship. */
+  repairs: t.u32(),
+  /** So many of them the station has the material for, and their price. */
+  possible: t.u32(),
+  possibleCredits: t.u32(),
+  /** So many the owner can pay now, and their price. */
+  affordable: t.u32(),
+  credits: t.u32(),
+  /** How long the drones of the station take for those. */
+  seconds: t.u32(),
+  /** JSON Record<definitionId, quantity>: what comes off the shelves for those. */
+  goodsJson: t.string(),
+  /** JSON string[]: goods the shops are short of. */
+  shortJson: t.string(),
+});

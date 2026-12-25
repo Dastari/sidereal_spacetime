@@ -140,6 +140,7 @@ function makeSampleState(
     },
   ];
 
+  let mended = 0;
   const read = (): ShipSystemsState => ({
     ready: true,
     name: "Wren Freighter",
@@ -176,6 +177,20 @@ function makeSampleState(
         credits,
       },
     },
+    repair:
+      mended < 9
+        ? {
+            ...{ stationId: "sample-station", stationName: "Keystone" },
+            ...{ repairs: 9 - mended, possible: 8 - mended },
+            ...{ possibleCredits: 1840, affordable: mended ? 2 : 6 },
+            ...{ credits: mended ? 380 : 1460, seconds: 250 },
+            goods: [
+              { name: "alloy sheet", quantity: 86 },
+              { name: "metal frame", quantity: 40 },
+            ],
+            short: ["glass"],
+          }
+        : undefined,
     quantum: {
       ...{ shipId: "ship-1", fuelL: quantumL, capacityL: 140, canisterL: 10 },
       ...{ tankDestroyed: false, canFill: true, canisters: quantumCanisters },
@@ -245,6 +260,11 @@ function makeSampleState(
       buyFuel: (litres, price) => {
         credits -= price;
         fuelRemainingL = Math.min(fuelCapacityL, fuelRemainingL + litres);
+        invalidate();
+      },
+      buyRepair: (price) => {
+        credits = Math.max(0, credits - price);
+        mended = mended ? 9 : 6;
         invalidate();
       },
       fillQuantum: () => {
