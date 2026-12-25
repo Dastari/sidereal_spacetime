@@ -24,6 +24,7 @@
     "./faction-marks": "./src/station-signs/faction-marks.ts",
     "./station-preview": "./src/station-preview.ts",
     "./atlas-paint": "./src/atlas-paint.ts",
+    "./atlas-pieces": "./src/atlas-pieces.ts",
     "./floor-finishes": "./src/floor-finishes.ts",
     "./equipment": "./src/equipment/index.ts",
     "./equipment/assets": "./src/equipment/assets.ts",

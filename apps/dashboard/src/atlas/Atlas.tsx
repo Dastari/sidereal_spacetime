@@ -196,6 +196,7 @@ function useModels(
           undefined,
           false,
           asset.maps ? selected.kitId : undefined,
+          selected.piece,
         );
         if (!signal.aborted) setMaterials([...new Set(names)]);
       } catch {
@@ -228,6 +229,8 @@ function useModels(
             compare,
             compare && row.grid ? socketOutline(row.grid) : undefined,
             row.grid?.mount === "floor",
+            undefined,
+            row.piece,
           );
           if (!signal.aborted)
             url = surface.canvas.toDataURL("image/webp", 0.92);

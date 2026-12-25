@@ -16,6 +16,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import "@babylonjs/loaders/glTF";
+import { loadAtlasPiece, type AtlasPiece } from "./atlas-pieces";
 import { orbitalSurface } from "./prefab-ship/orbital-surface";
 import { panelLayer, panelRole } from "./prefab-ship/panel-coating";
 import {
@@ -159,6 +160,7 @@ export function createAtlasStage(
       footprint?: [number, number, number][],
       floorCentered = false,
       kitId?: string,
+      piece?: AtlasPiece,
     ) {
       if (stopped) return;
       panels = undefined;
@@ -200,9 +202,11 @@ export function createAtlasStage(
       );
       rim.diffuse = new Color3(0.53, 0.73, 1);
       rim.intensity = 3.2;
-      const model = await LoadAssetContainerAsync(bytes, world, {
-        pluginExtension: ".glb",
-      });
+      const model = piece
+        ? await loadAtlasPiece(world, bytes, piece)
+        : await LoadAssetContainerAsync(bytes, world, {
+            pluginExtension: ".glb",
+          });
       if (world !== scene) {
         model.dispose();
         return;

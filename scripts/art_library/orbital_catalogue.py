@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter
+import gzip
 import hashlib
 import json
 import math
@@ -446,6 +447,66 @@ def classify(path, crew):
     raise ValueError(f"Unclassified asset {path}")
 
 
+def nodes_of(path):
+    with path.open("rb") as stream:
+        length = struct.unpack("<12xI4x", stream.read(20))[0]
+        return json.loads(stream.read(length))
+
+
+def triangles_of(doc, mesh):
+    return sum(doc["accessors"][p["indices"]]["count"] // 3 for p in doc["meshes"][mesh]["primitives"])
+
+
+def pieces_in_files(public):
+    """One row for each model of a file that holds several: the drones and the pieces of stations. The library
+    takes the near version out (packages/render/src/atlas-pieces.ts). The goods in station/armoury-r001 are copies."""
+    rows = []
+    for relative in sorted(p for p in public if p.startswith("station/") and not p.startswith("station/armoury-")):
+        file = Path(relative)
+        doc = nodes_of(RUNTIME / relative)
+        row = dict(path="/assets/" + relative, materials=[])
+        if file.parent.name.startswith("drones-"):
+            near = [n["mesh"] for n in doc["nodes"] if "mesh" in n and not n["name"].endswith("1")]
+            rows.append(dict(row, id=relative[:-4], name=label(file.stem) + " drone", group="Equipment", category="Guard drones",
+                             triangles=sum(triangles_of(doc, m) for m in near), piece=dict(set="drone", id=file.stem)))
+            continue
+        found = {}
+        for node in doc["nodes"]:
+            match = re.match(r"(.+)\.lod0(\.|$)", node["name"])
+            if match:
+                found[match[1]] = found.get(match[1], 0) + triangles_of(doc, node["mesh"])
+        furniture = file.parent.name.startswith("furnish-")
+        for key, count in sorted(found.items()):
+            rows.append(dict(row, id=f"{relative[:-4]}/{key}", name=label(key), group="Interiors" if furniture else "Structure",
+                             category="Station " + file.stem, triangles=count, piece=dict(set="station", id=key)))
+    return rows
+
+
+def packed_clothing():
+    """Clothing and armour made after the crew study: one row for each part, in one fit."""
+    parts = json.loads(subprocess.check_output([ROOT / "node_modules/.bin/tsx", "-e", """
+        import { ARSENAL_CATALOGUES } from './packages/content/src/crew-arsenal';
+        import { flightlineUrl } from './packages/content/src/crew-study';
+        console.log(JSON.stringify(ARSENAL_CATALOGUES.flatMap((c) => Object.entries(c.parts).flatMap(([id, part]) => {
+          const { file } = part.files.all ?? part.files.wide ?? part.files.narrow;
+          // Issued pieces are the released ones in the colours of a faction.
+          return part.modelOf ? [] : [{ id, path: flightlineUrl(file), slot: part.slot,
+            name: part.label }];
+        }))));"""], cwd=ROOT))
+    slots = {"back": "Packs", "helmet": "Headwear", "neck": "Neckwear", "visor": "Headwear"}
+    rows = []
+    for part in parts:
+        relative = part["path"].removeprefix("/assets/")
+        data = gzip.decompress((RUNTIME / relative).read_bytes())
+        doc = json.loads(data[20:20 + struct.unpack("<I", data[12:16])[0]])
+        armour = part["id"].startswith("armor.")
+        rows.append(dict(id="crew/arsenal/" + part["id"], name=part["name"], group="Crew",
+                         category=slots.get(part["slot"], "Armor" if armour else "Clothing"), path=part["path"],
+                         triangles=sum(triangles_of(doc, n["mesh"]) for n in doc["nodes"] if "mesh" in n),
+                         materials=[], piece=dict(set="worn", id=part["id"])))
+    return rows
+
+
 def replaced(path):
     """Item models that stay as files but are no longer drawn in the game."""
     file = Path(path)
@@ -469,7 +530,7 @@ def include(path):
             "crew/study-v2-r001/",
             "crew/heads/refinement-",
             "construction/boundary-r001/",
-            # Station files hold hundreds of loose pieces, all at one place.
+            # Rows of their own, one for each piece (`pieces_in_files`).
             "station/",
             # The near and the far version stand in one file, at one place.
             "machine-kit/",
@@ -597,6 +658,7 @@ def build():
             row["icon"] = "/assets/" + icon
         rows.append(row)
     paths = {row["path"] for row in rows if row["path"]}
+    rows += pieces_in_files(public) + packed_clothing()
     assert len({row["id"] for row in rows}) == len(rows)
     assert all(p.removeprefix("/assets/") in public for p in paths)
     required = {
