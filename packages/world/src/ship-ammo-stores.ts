@@ -75,7 +75,7 @@ export function ammoBoxes(db: Db, shipId: string) {
     const mountId = ammoStoreMount(b.placedObjectId);
     if (mountId) out.set(mountId, b.containerId);
   }
-  return out;
+  return new Map([...out].sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 const itemsIn = (db: Db, containerId: string) => [
   ...db.inventoryItem.by_container.filter(containerId),
@@ -380,7 +380,9 @@ export function fitAmmoStores(ctx: Context, shipId: string) {
     );
   if (!rig) return;
   const magazinesFirst = [...spots].sort(
-    (a, b) => Number(a.socket.outside) - Number(b.socket.outside),
+    (a, b) =>
+      Number(a.socket.outside) - Number(b.socket.outside) ||
+      (a.socket.mountId < b.socket.mountId ? -1 : 1),
   );
   for (const {
     socket,
@@ -548,6 +550,12 @@ export function markEmpty(db: Context["db"], key: string) {
 /** Ships that have been looked at, by their revision. The module forgets it with itself. */
 const looked = new Map<string, bigint>();
 let laidOut = false;
+/** What a restart of the server does, for a test that goes through two worlds. */
+export function forgetShips() {
+  looked.clear();
+  hungry.clear();
+  laidOut = false;
+}
 const SHELLS_MICROS = 5_000_000n;
 const PIECES_MICROS = 1_000_000n;
 /** Shells leave their stacks, weapons take more from the cargo grid, and a ship that has no places

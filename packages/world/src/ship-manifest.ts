@@ -235,8 +235,17 @@ export function consumeShipStores(
   const affected = new Map<string, Scope>();
   let remaining = quantity;
   const roots = roundsRoots(db, shipId);
-  for (const { item, membership, root, path } of storedItems(db, shipId)) {
-    if (item.definitionId !== definitionId || !roots.has(root.id)) continue;
+  // What is begun is used up first, and the last places empty before the first.
+  const stacks = [...storedItems(db, shipId)]
+    .filter(
+      ({ item, root }) =>
+        item.definitionId === definitionId && roots.has(root.id),
+    )
+    .sort(
+      ({ item: a }, { item: b }) =>
+        a.quantity - b.quantity || b.y - a.y || b.x - a.x,
+    );
+  for (const { item, membership, path } of stacks) {
     const [child] = db.inventoryContainer.by_parent_item.filter(item.id);
     if (child || db.stationConveyorParcelItem.itemId.find(item.id))
       throw new SenderError("Supply is unavailable");
