@@ -87,7 +87,7 @@ export function ownShipDoor(db: DbConnection["db"]) {
     station = host && hostedStation(host),
     point = station && claim && berthDoorstep(station, claim.berthId);
   return point
-    ? { deck: stationDockDeck(station.plan), x: point[0], y: point[1] }
+    ? { deck: berthDoorDeck(station, claim!.berthId), x: point[0], y: point[1] }
     : undefined;
 }
 /** The inside of a ship as the player last saw it. */

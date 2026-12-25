@@ -28,6 +28,7 @@ import {
   type BerthedShip,
 } from "./station-berth-floor";
 import { fitBerth, shipDockProfile } from "./station-docking";
+import { berthDoorDeck, berthDoorstep } from "./station-doorstep";
 import {
   LANE_LAMPS,
   lampSignal,
@@ -373,6 +374,16 @@ describe("landing pad", () => {
     expect(inOwnHangar("bay", "docked")).toBe(false);
   });
 
+  it("knows the place beside the lock in each hangar", () => {
+    for (const { id, hangar } of plan.berths)
+      if (hangar)
+        expect(
+          station.roomAt(
+            berthDoorDeck(station, id),
+            ...berthDoorstep(station, id)!,
+          )?.id,
+        ).toBe(hangar);
+  });
   it("gives every hangar a deck of its own", () => {
     const mine = stationDeckId("keystone", 0, "ship-a");
     expect(mine).not.toBe(stationDeckId("keystone", 0, "ship-b"));

@@ -25,8 +25,15 @@ export function berthDoorstep(
   if (!berth) return;
   if (berth.hangar) {
     // Beside the ship in its own hangar, on the side of the lock.
-    const door = station.plan.doors.find(({ a }) => a === berth.hangar);
-    return door && [door.at[0], door.at[1] - HATCH_STEP_M];
+    const door = station.plan.doors.find(({ a }) => a === berth.hangar),
+      room = station.plan.rooms.find(({ id }) => id === berth.hangar);
+    if (!door || !room) return;
+    // The wall runs along `axis`; the hangar is on the side of its middle.
+    const across = door.axis === "x" ? 1 : 0,
+      middle = (room.rect[across]! + room.rect[across + 2]!) / 2,
+      at: [number, number] = [door.at[0], door.at[1]];
+    at[across] += Math.sign(middle - at[across]!) * HATCH_STEP_M;
+    return at;
   }
   const { at, out } = berthFrame(station.plan, berth),
     deck = stationDockDeck(station.plan);
