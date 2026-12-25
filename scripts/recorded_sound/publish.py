@@ -34,11 +34,12 @@ def takes(bank, name):
     return ship.EVENTS[name][1] if name in ship.EVENTS else 1
 
 
-def encode(job):
+def encode(job, *, count=None):
     bank, name = job
     wav = WORK / "out" / bank / f"{name}.wav"
     info = sf.info(wav)
-    count = takes(bank, name)
+    if count is None:
+        count = takes(bank, name)
     assert info.samplerate == SR and info.frames % count == 0, name
     rate = 96 if info.channels == 2 else 56 if bank == "ship" and info.duration > 16 else 72
     row = dict(count=count, frames=info.frames // count, channels=info.channels)
