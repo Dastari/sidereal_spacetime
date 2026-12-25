@@ -5,6 +5,8 @@
  * Query: ?prefab=<id>&object=<id without "prefab:">&at=<x>,<y> (crew, metres of the plan)
  *   &cam=alpha,beta,radius[,x,y] holds the camera (x, y: metres of the plan). Every storage piece has a container in reach
  *   while the crew stands within 2.5 m of it.
+ *   &guns=<item>,<item>,... hangs these in the gun lockers, one after another and again from
+ *   the first; an empty name leaves a place empty.
  * &view=flight shows the ship from outside, with the parts of its hull and roof.
  * window.__inspect.sheet(ids?) answers a PNG with the previews of these pieces, or of every
  * different piece aboard.
@@ -16,6 +18,7 @@ import { createGameUI, type GameUIState } from "@sidereal/canvas-ui";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { createWorld, type SceneState } from "@sidereal/render";
+import { GUN_LOCKER_DESIGN, GUN_LOCKER_HOOKS } from "@sidereal/sim/gun-locker";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
 import {
   prefabConstructionDocument,
@@ -135,6 +138,19 @@ const ui = (): GameUIState => ({
   objectDetails: selected ? details(selected) : undefined,
 });
 const nothing = () => {};
+/** Hangs these in the gun lockers of the ship, three in each. */
+const hang = (guns: readonly string[]) =>
+    prefabCargoSockets(doc, 0, catalog)
+      .filter(({ designId }) => designId === GUN_LOCKER_DESIGN)
+      .flatMap(({ key }, i) =>
+        GUN_LOCKER_HOOKS.map((slotId, j) => ({
+          rackId: `${shipId}:${deckId}:${key}`,
+          slotId,
+          definitionId: guns[(i * 3 + j) % guns.length]!,
+        })),
+      )
+      .filter((row) => row.definitionId),
+  guns = query.get("guns");
 const state: SceneState = {
   heading: 0,
   x: 0,
@@ -145,6 +161,8 @@ const state: SceneState = {
   inspect: false,
   grid: false,
   selectedObject: selected,
+  constructionDeckId: deckId,
+  rackSlots: guns === null ? undefined : hang(guns.split(",")),
 };
 const world = await createWorld(canvas, nothing, {
   construction: {
@@ -246,6 +264,10 @@ async function sheet(ids: readonly string[] = kinds(), columns = 5) {
   dispatchEvent(new Event("resize"));
   for (const [i, id] of ids.entries()) {
     await select(`prefab:${id}`, 1);
+    world.objectPreview(`prefab:${id}`, nothing);
+    // Printed pictures are read first, and it is drawn at most every 50 ms.
+    await new Promise((done) => setTimeout(done, 60));
+    await frames(2);
     const picture = world.objectPreview(`prefab:${id}`, nothing),
       left = (i % columns) * w,
       top = Math.floor(i / columns) * h;
@@ -259,6 +281,25 @@ async function sheet(ids: readonly string[] = kinds(), columns = 5) {
   }
   return out.toDataURL("image/png");
 }
+/** Draws and triangles of a frame with these guns in the lockers. */
+async function cost(names: readonly string[], over = 20) {
+  state.rackSlots = hang(names);
+  world.update({ ...state });
+  await new Promise((done) => setTimeout(done, 6000));
+  const engine = scene.getEngine() as unknown as {
+    _drawCalls: { current: number };
+  };
+  await frames(2);
+  const before = engine._drawCalls.current;
+  await frames(over);
+  return {
+    draws: (engine._drawCalls.current - before) / over,
+    triangles: scene.getActiveIndices() / 3,
+    racks: scene.meshes
+      .filter((m) => m.name.startsWith("ship-racks:"))
+      .map((m) => [m.name, m.isEnabled(), m.getTotalIndices() / 3]),
+  };
+}
 Object.assign(window, {
-  __inspect: { objects, sheet, select, tip, scene, world, kinds },
+  __inspect: { objects, sheet, select, tip, scene, world, kinds, cost },
 });

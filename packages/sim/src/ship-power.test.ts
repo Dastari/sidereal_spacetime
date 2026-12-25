@@ -93,6 +93,27 @@ test("incomplete startup is free; distinct priorities then stable identity break
   expect(first).toEqual(second);
   expect(first.supply).toMatchObject({ a: 1, z: 0.5 });
 });
+test("the order kept with the islands of a ship follows its list of devices (#616)", () => {
+  const nets = [island("a", "z", "battery")],
+    stored = [state("battery", 75)],
+    [a, z] = ["a", "z"].map((id) => device(id, { demandW: 1000, priority: 4 })),
+    supplies = (devices: PowerDevice[]) =>
+      stepPower(devices, nets, stored).supply;
+  expect(supplies([a, z, battery])).toMatchObject({ a: 1, z: 0.5 });
+  // The same islands: devices in other places, another priority, one more device.
+  expect(supplies([battery, z, a])).toMatchObject({ a: 1, z: 0.5 });
+  expect(supplies([battery, { ...z, priority: 0 }, a])).toMatchObject({
+    a: 0.5,
+    z: 1,
+  });
+  expect(supplies([battery, z, a, device("alone")])).toEqual({
+    a: 1,
+    alone: 1,
+    battery: 1,
+    z: 0.5,
+  });
+  expect(() => supplies([battery, z])).toThrow("Unknown power island member");
+});
 test("a generator derated below its own idle demand cannot repeatedly consume startup energy", () => {
   const damaged = { ...reactor, generationW: 1000 };
   let previous = [state("battery", 1000), state("reactor", 0, true)];

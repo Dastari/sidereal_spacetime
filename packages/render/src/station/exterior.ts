@@ -23,7 +23,7 @@ import {
   type StationWall,
 } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
-import { opensOverShip } from "../see-player";
+import { opensForShip } from "../see-player";
 import { projectedRadiusPx } from "../presentation-lod";
 import { roomsSeenFromSpace } from "@sidereal/sim/station-visibility";
 import {
@@ -249,7 +249,6 @@ function* buildExterior(
       mesh.parent = owner;
       mesh.material = material;
       setMeshRole(mesh, "remote");
-      opensOverShip(mesh);
       if (material === materials.solid) tilt.add(mesh);
     }
     return whole;
@@ -676,6 +675,7 @@ export function createStationExteriors(
       if (pose.planRevision >= 1_000_000) return found;
       found?.dispose();
       const root = new TransformNode(`station-exterior:${pose.id}`, scene);
+      opensForShip(root);
       found = {
         key,
         root,
@@ -692,6 +692,7 @@ export function createStationExteriors(
     }
     found?.dispose();
     const root = new TransformNode(`station-exterior:${pose.id}`, scene);
+    opensForShip(root);
     const materials = createStationMaterials(
       scene,
       structure.plan,

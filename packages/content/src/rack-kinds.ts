@@ -1,4 +1,5 @@
 import type { InventoryDefinition } from "./inventory";
+import { AMMO_ITEM_IDS } from "./weapon-ammunition";
 import { LAB_WEAPONS } from "./weapons";
 
 /** What a place on a weapon rack can be made for (#654). */
@@ -8,6 +9,12 @@ export const RACK_KINDS = {
   sidearm: { label: "Sidearm", many: "sidearms", width: 3, height: 2 },
   blade: { label: "Blade", many: "blades", width: 3, height: 1 },
   tool: { label: "Tool", many: "tools", width: 3, height: 2 },
+  magazine: {
+    label: "Magazines",
+    many: "magazines and power cells",
+    width: 1,
+    height: 2,
+  },
 } as const;
 export type RackKind = keyof typeof RACK_KINDS;
 /** From this mass on a gun needs the strong hooks. */
@@ -20,6 +27,7 @@ export function rackKindOf(
     equipSlot?: string;
   },
 ): RackKind | undefined {
+  if (AMMO_ITEM_IDS.includes(d.id) || d.id === "power-cell") return "magazine";
   if (d.equipSlot !== "hand") return undefined;
   if (d.category !== "weapon") return "tool";
   const mode = LAB_WEAPONS[d.id]?.mode;

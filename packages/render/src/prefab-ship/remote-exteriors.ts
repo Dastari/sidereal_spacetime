@@ -551,7 +551,7 @@ interface Entry extends ExteriorMotion {
   proxy?: TransformNode;
   marker: InstancedMesh;
   tier?: ShipLodTier;
-  /** Plumes and RCS puffs from `visible_actuator_exhaust` (created when a jet first fires). */
+  /** Plumes and RCS puffs from `visible_ship_exhaust` (created when a jet first fires). */
   exhaust?: ShipExhaust;
   /** How far this ship has gone dark, 0 to 1. Undefined until it is seen with a hull. */
   dark?: number;
@@ -1042,7 +1042,7 @@ export function createRemoteShipExteriors(
       /** Ships that run dark (`visible_ships_running_dark`). */
       runningDark?: ReadonlySet<string>,
       reducedMotion = false,
-      /** Ships whose firing exhaust is in cruise or overload (`visible_actuator_exhaust`). */
+      /** Ships whose firing exhaust is in cruise or overload (`visible_ship_exhaust`). */
       redline?: ReadonlySet<string>,
     ) {
       if (disposed) return;

@@ -11871,33 +11871,34 @@
       ]
     },
     {
-      "path": "assets/ci/crew-displays-r001-lfs.tar.xz",
-      "sha256": "c212c51053a65b09f6de05daa06499dc25db60ce4073470a7bb36fc380d11e69",
-      "bytes": 63332,
+      "path": "assets/ci/crew-displays-r002-lfs.tar.xz",
+      "bytes": 63836,
+      "sha256": "8dfa082ea30e15bfe6f8c60e315c4b28a87b2383532cd4af19705218fb2f6b15",
+      "status": "Lockers, racks and crate of the training range in Orion Crest colours; CI hydration only",
       "objects": [
         {
-          "sha256": "12d30f62dec246ed2c42065db2114672fab8281eaf16bd16d233ed25e55f5dac",
-          "bytes": 153584
-        },
-        {
-          "sha256": "24c35ea4469058523be3d8006ee726e376e9562eae328ee48b33e7e10854e60b",
+          "sha256": "245be9af3f93d18daaf715dcb88473cc4984c5818ef40086a38a41e341e880c6",
           "bytes": 101628
         },
         {
-          "sha256": "89fe1a26b5637dd9a2f6b82816ac8237aaa659d32a8bafe83cdb1e6a46d65544",
-          "bytes": 21712
-        },
-        {
-          "sha256": "99afaffd6da4bfcda604d5663ae135ad3a26756d73a641b88618a8f697f9760f",
+          "sha256": "4a2a242d834012c0feda183d0b5ee40047812af3dc4636b6c064e4fc8507e64a",
           "bytes": 105368
         },
         {
-          "sha256": "c7de73497bf6c9cd4ab7fc212b4a18381a3577cd8a97057238fcf92f5ee71967",
+          "sha256": "4a570b0d27c60cba9f48f23ac1c57e083c4a3f647330848ee48073356e6b8afc",
           "bytes": 149284
+        },
+        {
+          "sha256": "76d62a7cc60c9703a79a3c50ded8278659bc2ca5296df78cd99577bab9bf6e67",
+          "bytes": 153584
         },
         {
           "sha256": "c90b3f45f84e4b8f4061539844513ca31041fe77378babb0297631fb7e4b3c8f",
           "bytes": 129224
+        },
+        {
+          "sha256": "e0c011bc670e28f733c044c7c131dd5071ef7d8cebb4b630fa21ff39438af849",
+          "bytes": 21712
         }
       ]
     },
@@ -26298,8 +26299,8 @@
     },
     {
       "path": "assets/ci/cabin-icons-r001-lfs.tar.xz",
-      "bytes": 242176,
-      "sha256": "0e263c07b5db025d5b792697fa48d3bfc80a70a51a10b1adf4103be85175fc45",
+      "bytes": 241396,
+      "sha256": "d4a34d49a46e657c89d9419149c90c42c89039c8e1e470d29e4388d1bf138905",
       "status": "Pictures of the ship furniture; provisional, CI hydration only",
       "objects": [
         {
@@ -26351,6 +26352,10 @@
           "bytes": 6944
         },
         {
+          "sha256": "5d7e63d1e840cf3fa039d2cf96b5ca420e8fc730691d3ee301066f1bdf41e5a5",
+          "bytes": 7508
+        },
+        {
           "sha256": "615461654b64e4aaeaf58ca7657ce93e119126f2e29e768ffc8eb961847329a0",
           "bytes": 4276
         },
@@ -26397,10 +26402,6 @@
         {
           "sha256": "a59f733be716564d05b2fc584842198d9b356dcdbe31da67057bd6429130bb2f",
           "bytes": 3700
-        },
-        {
-          "sha256": "a5c712e1f69953c8a4c1c7dcceea868e657ef3349293aadc5257d43ef6062157",
-          "bytes": 8274
         },
         {
           "sha256": "aa7a011d9b13f8db5bdbb843c16707ea5ce1357bb6e912d92a16af21b067a130",
@@ -32108,6 +32109,382 @@
         {
           "sha256": "2d507b03833d75e6f4d2bd59cdf53db99f7f1875b5ee43f8490828428969ee86",
           "bytes": 120580
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/factory-machines-r001-lfs.tar.xz",
+      "bytes": 179848,
+      "sha256": "fa00bd33faed2eb3fdc658f2a6ca1eedc12c437c03c236410919ba23f12b3dfb",
+      "status": "Factory machines without the triangles that nobody can see; CI hydration only",
+      "objects": [
+        {
+          "sha256": "1092fedd090174deb088d32c7e164138df485e53b4b4b7f0d02deb0276aa8d9f",
+          "bytes": 296532
+        },
+        {
+          "sha256": "1944a1e893cff12ae268a8912bcaf376512a4b348135c3eff9a19f3ed1932e3a",
+          "bytes": 304212
+        },
+        {
+          "sha256": "3c98ef80ac4080b43f5ab3f6766b46388341eeff3f1503cfc1012ae053da5774",
+          "bytes": 309532
+        },
+        {
+          "sha256": "4c5c191c4744b8d0d9a4f83230f9f850d6e5892b0de2d2690e3c78e7f19013f7",
+          "bytes": 282224
+        },
+        {
+          "sha256": "71970c2763c8b279060da0b1ba7759b389f396d4b335278190ce6c9eec02b314",
+          "bytes": 239368
+        },
+        {
+          "sha256": "733c51e725500a2112cd601b7fb418aaffb59c969ae03dd2ccd6041c74e1dbcc",
+          "bytes": 244444
+        },
+        {
+          "sha256": "9e2b2a112bd26bec1357727a1d819f9b81b4177475227abc6aa73b41c7252230",
+          "bytes": 294440
+        },
+        {
+          "sha256": "abf0ec2e5433dbee6f56dcde245a9c09c13cf1062642ce273b2c5568a94b94dc",
+          "bytes": 234356
+        },
+        {
+          "sha256": "b71f0c083438f01d26ac53dbad64f4945c494849c2fe29d4b412082244499f62",
+          "bytes": 275756
+        },
+        {
+          "sha256": "c464d39d03bd1b27d295218311236dd8d5db658eaf88c13c3f484ce982ac353a",
+          "bytes": 359880
+        },
+        {
+          "sha256": "c859c494f5e1441757296c15e350a1992023ebe9c651b8148acae5672b4bfbb3",
+          "bytes": 255816
+        },
+        {
+          "sha256": "cc50da09f5cf21d442b1b700ac41d1a7ad8542b958862f0c4b819ba8b834ac3b",
+          "bytes": 302980
+        },
+        {
+          "sha256": "d7de154b6234add0919e78383582b315f67fd2da65a3e6ce68a94a8099de1375",
+          "bytes": 199652
+        },
+        {
+          "sha256": "db3f672579eb15b39dbafdb3e5dc767c14ce7a2d3a22f77b0597518a5384f616",
+          "bytes": 303668
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/first-guns-r001-lfs.tar.xz",
+      "bytes": 332092,
+      "sha256": "2d6170ac02ac2c9f53fb65af962d11f6c8c1dea192451d6f7ca3806fe8a38e4e",
+      "status": "art direction approved by the owner 2026-12-25; this revision not shown yet",
+      "objects": [
+        {
+          "sha256": "073a6a5507aedf1f94b9ce0d494286b92625397e9e2b9a970185a5163e203706",
+          "bytes": 39564
+        },
+        {
+          "sha256": "086eb60f9f6481007d4ef52deb1d2ccd182415a138b01c2e2dbf6b1688090955",
+          "bytes": 21420
+        },
+        {
+          "sha256": "16983748600dc6ae5385aa7d987ed59efdf091e32f42bd958e9e5e0b395698e8",
+          "bytes": 65268
+        },
+        {
+          "sha256": "2316a430627984a8cf4e951b15b96d77486384ae4c1ac75ce61578f216183b05",
+          "bytes": 55184
+        },
+        {
+          "sha256": "2ffac512aa947b9d8f1faac69cd4eefa0d462a1f43d79ed8764bc8a0f0c27d7d",
+          "bytes": 27948
+        },
+        {
+          "sha256": "3059a03aea26b205528fb6ad3e672feff802553b48c6a76777746e758a57ddfa",
+          "bytes": 117712
+        },
+        {
+          "sha256": "32e08a5169254022e7b14c0253f0b149b3a653f6c9e7bcd5c8838fd4d09d8234",
+          "bytes": 57404
+        },
+        {
+          "sha256": "39a365424652bc5082d567580f0ad6067b25b7d7be60ad833993d084effd6a81",
+          "bytes": 20729
+        },
+        {
+          "sha256": "456da6c173657796af83cc1ab917a429e014033d25b41dc7626151b1dc6a4324",
+          "bytes": 19348
+        },
+        {
+          "sha256": "5848adc370407f4d370edda4ac3545843df6d8da1ee4f679498d9fbf38fe20ad",
+          "bytes": 84892
+        },
+        {
+          "sha256": "589758cac0601395ba64eda8d4bc41782ee839a076030668731a6fee2bbc469d",
+          "bytes": 201392
+        },
+        {
+          "sha256": "5b173d110ab5738818ca7283d2e972e70bcf3ff78efa3c8fbacd8b103ac82ede",
+          "bytes": 136656
+        },
+        {
+          "sha256": "6ca9fb0389141171b8306556c419caa97f5450b6846b3db084864b0c6d89a55d",
+          "bytes": 57344
+        },
+        {
+          "sha256": "72d7f641fbd06de9d31f4df24a855583ab6cb00d127718f1be0c219796189c33",
+          "bytes": 57548
+        },
+        {
+          "sha256": "874e80ebe2d7288f7e1a56b1820ed9568061ef61ee93883a0535adc1b32b4f91",
+          "bytes": 25503
+        },
+        {
+          "sha256": "8e1b797c55b664e62eab1af25b1646ebf972d20cc960cddbce24da36299c1360",
+          "bytes": 173704
+        },
+        {
+          "sha256": "9849e63dd5fd3e88d6ef5ed5990977b45497ccefee186009d65ec2aabca81cc0",
+          "bytes": 184172
+        },
+        {
+          "sha256": "9b5b33e5ba412a9a58e147b60b0114ab4f80fba178758fec0cf4e49ccf32925c",
+          "bytes": 26386
+        },
+        {
+          "sha256": "a75253969539e84f288d8811c9ee68959424d6395ed55c88e3188d1230c7a0c2",
+          "bytes": 163900
+        },
+        {
+          "sha256": "a7f9a84e7af4c8d2a474ec42737510b834930033961bd0a50f732d5eec1d7452",
+          "bytes": 26726
+        },
+        {
+          "sha256": "c7bea8cb054ff426a76fd8b8aed0b11cd43deefdbe9f7a705d26fa68914b9f0c",
+          "bytes": 198500
+        },
+        {
+          "sha256": "d530a7057551f90b4209599e6ff59f94dc6e30087ed3819cbf3b995610f50775",
+          "bytes": 78840
+        },
+        {
+          "sha256": "d6946b3ddf731196c6a21b86e759b84770d35454bdc7c0c6619f8f0130b48dd3",
+          "bytes": 27740
+        },
+        {
+          "sha256": "fcc195460d3e1b1b840fb2db81011ec303105fd1e2de4fafec046b341d66cc91",
+          "bytes": 184620
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/machines-r006-lfs.tar.xz",
+      "bytes": 83264,
+      "sha256": "27ed99fb65d7adf9308ae95f9bdc21eefeb7ab0828a3743119174da75c7daa72",
+      "status": "Recycler and chemical refinery with fewer triangles (#778)",
+      "objects": [
+        {
+          "sha256": "06b7ab7a2b3204198bff285a7969d33227d68b3a5b786b8efbb940c9e994b203",
+          "bytes": 277184
+        },
+        {
+          "sha256": "0bba5a4df9f611368a33244b3d3c1652e60cd3d09f1f9024707c2c4acc7f9dec",
+          "bytes": 314220
+        },
+        {
+          "sha256": "1437c6940cb9750bfd8cb90700d339d7f4f804e3dd6e61d4f1c6112ca19a4ed1",
+          "bytes": 275688
+        },
+        {
+          "sha256": "20c6d53084b937201385fdf3c678fdcaccc6c90ac492098f8a42e506e13df5d5",
+          "bytes": 306508
+        },
+        {
+          "sha256": "2102a62fd5835420ed0293a78520357220cf1e48c1c5e04448bd0fc35756859f",
+          "bytes": 305216
+        },
+        {
+          "sha256": "257176d6339c5df71c62779a9a6735305896bbff9a6967d92b6a09f419c2788d",
+          "bytes": 310724
+        },
+        {
+          "sha256": "25d895f4a63025b12ac5d11e84347f774ea4cd5eb885b03545d662e335626ab5",
+          "bytes": 266696
+        },
+        {
+          "sha256": "38dc45fbc62e8b5036f6b0c395c5c681fdd017479764d644934181665b5a48bc",
+          "bytes": 272632
+        },
+        {
+          "sha256": "3ae97ffa592bed832d63086e36042690584bcf3c2914fbd08aeeef73f4aa3ad9",
+          "bytes": 270680
+        },
+        {
+          "sha256": "3c0f5318ee280d8d80add95d35c6c7219c87d3e3993dc8a8fd721005fd2f9ed0",
+          "bytes": 275908
+        },
+        {
+          "sha256": "4386de49257254392d8b1f2bb3f758178efdc81f527f9c90ced467402167ca67",
+          "bytes": 300996
+        },
+        {
+          "sha256": "547ee2f2a24e24f90f44c255adb699ef0ce5bbe0a8d7bfe7b987a4709cd1dfef",
+          "bytes": 303200
+        },
+        {
+          "sha256": "5eeaa85f68ba685e9ef134cfb9d3304bf35c4258cc4df831cd531b822d8a5ec6",
+          "bytes": 316244
+        },
+        {
+          "sha256": "661088b81b546f4ae6ebe27968110bf5ab744d7977fb6990d0ffa11e43c26fec",
+          "bytes": 312728
+        },
+        {
+          "sha256": "74dc79f08e7c4c3c4d90d11e7a65685fa27c5a7e0fd6aa28cd1f6eea491fb074",
+          "bytes": 215780
+        },
+        {
+          "sha256": "76f65904c020e13b3176d37057b4f79dc7ca79f799558f7e8e556bcedb655414",
+          "bytes": 281164
+        },
+        {
+          "sha256": "7e4ead0308494ce0741e6c405bf1bfc2043456e4106fa5003fc79902c6332c9f",
+          "bytes": 268900
+        },
+        {
+          "sha256": "863ed62f57d6b04baa79374c9cf128abb01fc6895249f06c8ab5d3170c1d93d9",
+          "bytes": 312016
+        },
+        {
+          "sha256": "89de5b386830d4f0a1e7f04d14a845230b06e8a643e375982de98c9d27db30cb",
+          "bytes": 301708
+        },
+        {
+          "sha256": "8f869322c741b11eae542c52b69a99454add753f6566a0c8e867c4a700176868",
+          "bytes": 281204
+        },
+        {
+          "sha256": "949c432f5a4e5be6781a47788ddf31db76ac102720627626a7484736df65d404",
+          "bytes": 219056
+        },
+        {
+          "sha256": "956fe772e7203c408f491b8c159a68362eec012effe95d6f0ff8da4266e8922e",
+          "bytes": 270716
+        },
+        {
+          "sha256": "9810beb74fd251a598c5df1471984be779257455c83fff0bffbc48d92570152b",
+          "bytes": 215072
+        },
+        {
+          "sha256": "a233b48fab3c362ac86565317867bca7638f6ec7f7839461de907440dde9b7e3",
+          "bytes": 279908
+        },
+        {
+          "sha256": "a8c2b6f4f05acec8660ff7e4af2529fef2a8a89f51a86b4fed7806aed360681d",
+          "bytes": 310488
+        },
+        {
+          "sha256": "a97bae8dee9974136216124955726ede12680f4d701586c165b4ead33acfb32d",
+          "bytes": 304980
+        },
+        {
+          "sha256": "ace83aaa1ec1a1cfd34cc09cd1150c6ff32750d9d57f23022194548872527f4d",
+          "bytes": 219092
+        },
+        {
+          "sha256": "ae748875d5f5935c0bb344b25e6f60ab017923b30d306b2829ca52e780b0b98f",
+          "bytes": 277892
+        },
+        {
+          "sha256": "b049a865bf0c36702ac3ba553c3a5900c436734ec9374a1d7fbf0f15bebf8557",
+          "bytes": 279668
+        },
+        {
+          "sha256": "b2e14b74147053dad3521cf9b42b495163f6c57d50f6f77b64bbafa52a2f85a3",
+          "bytes": 217276
+        },
+        {
+          "sha256": "c0d842c0b9d100e14516905d55224d6fd4e2252f9822728361bb1d7e76d2c12a",
+          "bytes": 274132
+        },
+        {
+          "sha256": "cce9eeb34fda770980d77943cc317878f66c4811fe1a1f561bdfbcb3802f392a",
+          "bytes": 316000
+        },
+        {
+          "sha256": "cf0fb2c95a6505686b19ae4af594b6122257565dc9fb1331157f58d8b6872227",
+          "bytes": 267404
+        },
+        {
+          "sha256": "d4eaeb7e3af44c8de3d09d49b0ee0bebb4bb7dc8992770aaca43fd8d5ed5da8c",
+          "bytes": 277892
+        },
+        {
+          "sha256": "dd722a171990963298ba36509edea8ce894c0d8fcb9a29995028fe8ea3931f51",
+          "bytes": 276396
+        },
+        {
+          "sha256": "de35bbcf9fee80b8445d92fb70e062030ee6daa791903b7f23de89bbce3a362b",
+          "bytes": 307216
+        },
+        {
+          "sha256": "e3689f04e563810079a9b4e6c00bf2d63b40ba6fdd8916a70c292980e14c2fe7",
+          "bytes": 271928
+        },
+        {
+          "sha256": "eb67ec018fe24bcdfc592698466081ee18d2c8d2b7c0bef3b9bcad8c42e25901",
+          "bytes": 279388
+        },
+        {
+          "sha256": "f45bc090316a72557eee3fc739316ef7cb04d98360d280f483dea5108de86bb0",
+          "bytes": 308712
+        },
+        {
+          "sha256": "f47d70e2fdd0e5a0ac8f8d951d0edd9f663f20056138f090d254551bf54aae22",
+          "bytes": 275944
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/scrap-goods-r001-lfs.tar.xz",
+      "bytes": 33336,
+      "sha256": "702c8e1561fabbd4236c5e38698da988d15f32b43ea0db909555bdef9a2e6e6e",
+      "status": "Scrap metal as an item; CI hydration only",
+      "objects": [
+        {
+          "sha256": "7f6b39c8a95757f73794a7ed7cc1304d7ab2e15a6b6ffb83f0f4b21f9a45671c",
+          "bytes": 50016
+        },
+        {
+          "sha256": "8e6a090ee771e35bc2ca35d917dcf9cbc3f38d6149f83028ee7744b54e6681a5",
+          "bytes": 7501
+        },
+        {
+          "sha256": "fbf5e32692011fd3a0947038d987f52b2e8ff07d15d2b07b9a71db01df40110a",
+          "bytes": 106156
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/lining-goods-r001-lfs.tar.xz",
+      "bytes": 20148,
+      "sha256": "72ae63568efde4fd9c030f6e66fecd2476aef7a9db54a094b777b260779f85b1",
+      "status": "Armour lining as an item; CI hydration only",
+      "objects": [
+        {
+          "sha256": "9082e7f2144aa9e03457762e28e98f30eb7705e8f89690a219d52e95e0f53a08",
+          "bytes": 62384
+        },
+        {
+          "sha256": "af07bee0f8e3fda947a153599249b92ce2021d6ec0ef5e56c4187e53a98548e4",
+          "bytes": 5595
+        },
+        {
+          "sha256": "b370fa69becc0f78b21eb6aa4c48d8490318687b5b4973b303d41cb4691d1c6a",
+          "bytes": 151648
         }
       ]
     }

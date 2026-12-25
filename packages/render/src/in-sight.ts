@@ -2,7 +2,8 @@
  * What the picture shows at one point (#916): the first solid surface on a ray of
  * the camera, over the meshes that were drawn in the last frame. So a cut wall
  * hides only up to its cut, a room out of view hides nothing and shows nothing,
- * and one sees through glass and through what is open around the player or over their ship (#754).
+ * and one sees through glass and through what is open around the player (#754)
+ * or, at a berth, in front of their ship.
  * Only what lies in front of it may be hovered, selected or outlined.
  */
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -10,9 +11,9 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import { createDistanceTest } from "./combat-pick";
 import {
-  isOpenOverShip,
+  hidesShip,
   openedForPlayer,
-  openedOverShip,
+  openedForShip,
   opensForPlayer,
 } from "./see-player";
 
@@ -38,7 +39,7 @@ export function createSight(scene: Scene) {
   return (origin: Vector3, direction: Vector3, maxM = Infinity): Surface => {
     const drawn = scene.getActiveMeshes(),
       opened = openedForPlayer(scene, origin, direction),
-      overShip = openedOverShip(scene, origin, direction),
+      forShip = openedForShip(scene, origin, direction),
       start = new Vector3(),
       seen: Surface = { at: Infinity };
     let best = Math.min(maxM, 1e7);
@@ -47,7 +48,7 @@ export function createSight(scene: Scene) {
       if (!hides(mesh)) continue;
       const skipped = Math.max(
           opened && opensForPlayer(mesh) ? opened : 0,
-          overShip && isOpenOverShip(mesh) ? overShip : 0,
+          forShip && hidesShip(mesh) ? forShip : 0,
         ),
         at = distance(
           mesh,
