@@ -10,7 +10,7 @@ import type { ReviewedComposerInput } from "./reviewed-composer-input";
 const piece = (name: string, size = 1) => ({
   name,
   positions: [0, 0, 0.1, size, 0, 0.1, 0, size, 0.1].concat([
-    0, 0, -0.4, 0, 0.1, -0.4, 0.1, 0, -0.4,
+    1.5, 1.2, -0.4, 1.5, 1.3, -0.4, 1.6, 1.2, -0.4,
   ]),
   normals: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, -1, 0, 0, -1],
   uvs: new Array(12).fill(0),
@@ -51,7 +51,7 @@ it("dresses a moon in rocks and young craters, without faces under the ground", 
   expect(["crust-", "ejecta-", "young-crater-"].map(count)).toEqual([
     12, 84, 7,
   ]);
-  // The undersides of the big regions, deep in the ball.
+  // The undersides of the big regions, beside their holes deep in the ball.
   expect(
     batches[5].ranges.filter((r) => r.partId.startsWith("crust-")),
   ).toEqual([]);
