@@ -19,7 +19,12 @@ import {
   gzipSync,
 } from "node:zlib";
 import { createHash } from "node:crypto";
-import { assetDelivery, IMMUTABLE, REVALIDATE } from "./glb_delivery.mjs";
+import {
+  assetDelivery,
+  earlierReleases,
+  IMMUTABLE,
+  REVALIDATE,
+} from "./glb_delivery.mjs";
 import { dropPlain, precompress } from "./precompress_assets.mjs";
 const sha = (data) => createHash("sha256").update(data).digest("hex");
 
@@ -627,6 +632,23 @@ test("a page that stays open during a release still gets the files of its own", 
     ]);
     assert.equal((await get("/assets/early.glb"))[0], 404);
     assert.equal((await get("/assets/never.glb"))[0], 404);
+    // Four that were only staged do not push out the one that was live.
+    const folder = (n) =>
+      join(home, "releases", `20261226-10000${n}-${"e".repeat(12)}`);
+    for (const n of [0, 1, 2, 3, 4, 5])
+      await mkdir(folder(n), { recursive: true });
+    await writeFile(
+      join(home, "release.json"),
+      JSON.stringify({
+        release: folder(5),
+        earlier: [{ release: folder(0) }, { release: folder(9) }],
+      }),
+    );
+    assert.deepEqual(earlierReleases(folder(5)), [
+      folder(0),
+      folder(4),
+      folder(3),
+    ]);
   } finally {
     server.close();
     await rm(home, { recursive: true });

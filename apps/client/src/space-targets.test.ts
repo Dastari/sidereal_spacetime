@@ -207,6 +207,10 @@ it("keeps the key for actions free of the autopilot, which has its own, and none
       flying: targetCourse(c.db, "space:body:p", from, places),
     })!.rows.map(({ id }) => id),
   ).toEqual(["stop-flight"]);
+  // The server would refuse it: the clamps have the ship.
+  expect(
+    targetView(c, "space:body:p", { ...input, held: true })!.rows,
+  ).toMatchObject([{ id: "fly", allowed: false, why: "Undock first" }]);
 });
 
 it("calls stations and gates in range, with the free berths of the one that answers", () => {

@@ -196,16 +196,37 @@ function packedList(folder) {
 }
 
 const RELEASE = /^\d{8}-\d{6}-[0-9a-f]{12}$/;
-/** The folders of the releases before this one, the latest first (`public_client.py` names them by time). */
+/**
+ * The folders of the releases before this one, the latest first: those that
+ * were live, as `public_client.py` wrote them down, then others by the time in
+ * their names. Many of those were only staged.
+ */
 export function earlierReleases(root, count = 3) {
   const own = basename(root);
   if (!RELEASE.test(own)) return [];
-  return readdirSync(dirname(root), { withFileTypes: true })
-    .filter((e) => e.isDirectory() && RELEASE.test(e.name) && e.name < own)
-    .map(({ name }) => join(dirname(root), name))
+  const releases = dirname(root),
+    there = readdirSync(releases, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && RELEASE.test(e.name))
+      .map(({ name }) => name);
+  let live = [];
+  try {
+    const record = JSON.parse(
+      readFileSync(join(releases, "../release.json"), "utf8"),
+    );
+    if (basename(record.release) === own)
+      live = (record.earlier ?? [])
+        .map(({ release }) => basename(release))
+        .filter((name) => there.includes(name));
+  } catch {
+    // No record, as in a test.
+  }
+  const older = there
+    .filter((name) => name < own)
     .sort()
-    .reverse()
-    .slice(0, count);
+    .reverse();
+  return [...new Set([...live, ...older])]
+    .slice(0, count)
+    .map((name) => join(releases, name));
 }
 
 export function assetDelivery(root) {

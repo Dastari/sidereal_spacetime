@@ -254,7 +254,8 @@ import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawInputHint, hintWidth, hintWords } from "./kit/display/input-hint";
 import { actionText, drawText, textWidth, nameText } from "./kit/display/text";
-import { drawBanner } from "./kit/overlays/toast";
+import { bannerHeight, drawBanner } from "./kit/overlays/toast";
+import { freePlace } from "./free-place";
 import {
   combatSupplyLine,
   type ReloadReading,
@@ -2163,7 +2164,7 @@ export function createGameUI(
           seconds: GUNS_NOTE_S,
         }
       : state.contextNotice;
-    contextNotice.draw(notice, {
+    const contextPlate = contextNotice.draw(notice, {
       x: 12,
       y: state.seated && !state.interior ? 128 : 64,
       w: w - 24,
@@ -2904,7 +2905,8 @@ export function createGameUI(
       );
     }
     // The left side below the top row: first the damage, then the berth.
-    let leftTop = topHud.bottom + 10;
+    let leftTop = topHud.bottom + 10,
+      troublePanel: Rect | undefined;
     if (showStatus && state.connected && state.vitals?.state !== "dead") {
       const trouble = drawShipTrouble(
         ui,
@@ -2922,6 +2924,7 @@ export function createGameUI(
         },
       );
       if (trouble) leftTop = trouble.y + trouble.h + 8;
+      troublePanel = trouble;
     }
     let berthPanel: Rect | undefined;
     if (
@@ -3195,6 +3198,13 @@ export function createGameUI(
       const beside = topHud.vessel.x + topHud.vessel.w + 12;
       const wide = w - beside >= 260;
       const noticeX = wide ? beside : 12;
+      const banner = {
+        title: "Action could not complete",
+        text: state.error,
+        tone: "danger" as const,
+        dismiss: actions.dismiss,
+      };
+      const width = Math.min(500, w - 36);
       // A short screen has room only under the buttons.
       const box =
         h < 500
@@ -3204,13 +3214,29 @@ export function createGameUI(
               w: Math.min(500, w - 12 - noticeX),
               h: 0,
             }
-          : { x: 18, y: 155, w: Math.min(500, w - 36), h: 0 };
-      const height = drawBanner(ui, "error", box, {
-        title: "Action could not complete",
-        text: state.error,
-        tone: "danger",
-        dismiss: actions.dismiss,
-      });
+          : freePlace(
+              { w: width, h: bannerHeight(ui, width, banner) },
+              [18, (w - width) / 2, w - 18 - width],
+              [topHud.bottom + 8, Math.max(status.y - 8, h / 2)],
+              // Never over a button (#1589), nor over what somebody reads.
+              [
+                ...ui.hits
+                  .filter(
+                    ({ rect, ...hit }) =>
+                      (hit.action || hit.edit || hit.change) &&
+                      rect.w * rect.h < (w * h) / 3,
+                  )
+                  .map((hit) => hit.rect),
+                ...[berthPanel, destinationPanel, offerPanel, questPanel],
+                ...[stepRect, contextPlate, troublePanel],
+                {
+                  ...{ x: w / 2 - 215, y: topHud.bottom },
+                  ...{ w: 430, h: messageTop - topHud.bottom - 8 },
+                },
+                ...(state.objectDetails ? [objectDetails?.bounds()] : []),
+              ],
+            );
+      const height = drawBanner(ui, "error", box, banner);
       ui.panels.push({ ...box, h: height });
     }
     if (!state.hasActor || state.status !== "ready") {

@@ -2049,6 +2049,15 @@ export class CanvasUI {
       this.invalidate();
       return;
     }
+    // Beside an open window the keys still belong to the game. The browser would
+    // move its focus off the picture and nobody could walk (#1591).
+    if (
+      e.code === "Tab" &&
+      !(e.ctrlKey || e.altKey || e.metaKey) &&
+      !this.scopedInput &&
+      document.activeElement === this.canvas
+    )
+      e.preventDefault();
     // The D-pad types arrows too. Those are for the buttons, never for the room.
     if (!pad && !this.dialog && this.sceneKeyCodes?.has(e.code)) return;
     if (!this.blocked()) return;
