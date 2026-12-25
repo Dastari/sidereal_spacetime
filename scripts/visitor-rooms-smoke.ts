@@ -122,9 +122,19 @@ export async function visitorRoomsSmoke(options: {
       operationId: crypto.randomUUID(),
     });
     await wait(() => guest.actor().shipId === shipId, "guest aboard");
+    /** The rooms of a built ship have ids of their own; the design names them. */
     const seen = () => {
-      const row = [...spy.db.ownInteriorVisibility.iter()][0];
-      return row ? (JSON.parse(row.visibleRoomIdsJson) as string[]) : [];
+      const row = [...spy.db.ownInteriorVisibility.iter()][0],
+        ship = [...spy.db.ownConstructionInstances.iter()].find(
+          ({ id }) => id === shipId,
+        );
+      if (!row || !ship) return [];
+      const ids = JSON.parse(row.visibleRoomIdsJson) as string[],
+        names = JSON.parse(ship.documentJson).prefab.identities as Record<
+          string,
+          string
+        >;
+      return Object.keys(names).filter((name) => ids.includes(names[name]));
     };
     await wait(
       () => seen().length > 0 && spy.db.ownInteriorRooms.count() > 0n,
