@@ -191,6 +191,10 @@ test("drones are offered only where there are some, and say what they wait for",
     waiting: true,
     order: "resume",
   });
+  // Begun at another station: only stopping it helps here.
+  expect(
+    droneRepair({ ...short, status: "paused_undocked" }, bay),
+  ).toMatchObject({ waiting: true, order: "stop" });
   // The same drones build: then this is no repair.
   expect(
     droneRepair({ ...queue, currentLabel: "Build hull [1, 1]" }, bay),

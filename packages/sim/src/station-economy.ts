@@ -400,11 +400,16 @@ export function makingOf({ shop, offer, kind }: Shelf): Making | undefined {
   makings.set(definitionId, making);
   return making;
 }
+/** Only a station that buys ore has a kitchen, a press and a workshop. An outpost keeps its little metal
+ * for repairs (#1626). */
+const makesGoods = (shelves: readonly Shelf[]) =>
+  shelves.some(({ offer }) => offer.definitionId === "iron-ore");
 /** One hour in the kitchen, the ammunition press and the workshop (#1440): the emptiest shelves first,
  * as long as there is material and time. */
 export function workshopRound(
   shelves: readonly StockedShelf[],
 ): { shelf: Shelf; change: number }[] {
+  if (!makesGoods(shelves)) return [];
   const stock = new Map(
       shelves.filter(isMaterial).map((shelf) => {
         const keep = shelf.kind === "metal" ? WORKSHOP.keepMetal : 0,
@@ -540,7 +545,8 @@ export function loadDelivery(
           : Infinity,
       ),
   );
-  const ordinary = shelves.filter(({ kind }) => kind === "ordinary");
+  const makes = makesGoods(shelves),
+    ordinary = shelves.filter(({ kind }) => kind === "ordinary");
   const filled =
     ordinary.reduce(
       (sum, s) => sum + Math.min(1, s.quantity / s.offer.full),
@@ -551,6 +557,7 @@ export function loadDelivery(
   load(
     below(SUPPLY_FILL, "ordinary", "basic").filter(
       (shelf) =>
+        !makes ||
         !makingOf(shelf) ||
         shelf.quantity < shelf.offer.full * WORKSHOP.shipFill,
     ),
