@@ -6,6 +6,7 @@
  * A definition is `kind:id`; each publish freezes an immutable `kind:id@revision`. Runtime code
  * still reads the TypeScript catalogues until X-2 switches items and weapons to pinned revisions.
  */
+import { QUANTUM_CANISTER_DEFINITION } from "@sidereal/content/quantum-canister";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import {
@@ -191,6 +192,7 @@ const CREW_ITEM_IDS = [
       ...HANDHELD_DEFINITIONS,
       ...GUN_ITEM_DEFINITIONS,
       ...MEDKIT_DEFINITIONS,
+      QUANTUM_CANISTER_DEFINITION,
     ].flatMap((d) => (d.crewItemId ? [d.crewItemId] : [])),
     ...Object.values(LEGACY_HANDHELD_ART),
   ]),
@@ -214,8 +216,8 @@ const ITEM_FIELDS: readonly FieldSpec[] = [
     integer: true,
     unit: "cells",
   }),
-  // A crated reactor weighs 1,500 kg; the largest cargo crate takes 3,600.
-  num("massKg", "Mass", 0, 3600, { required: true, unit: "kg" }),
+  // The largest cargo crate takes 3,600 kg. A jump drive weighs 6,500 and waits at the exchange.
+  num("massKg", "Mass", 0, 8000, { required: true, unit: "kg" }),
   text("assetId", "World model asset", 80, {
     required: true,
     pattern: ASSET_ID,

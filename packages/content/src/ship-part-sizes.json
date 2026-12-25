@@ -54,5 +54,8 @@
   "life-support.sm": [0.74, 1.79, 0.74],
   "computer-core.sm": [0.74, 1.19, 0.74],
   "console.navigation.sm": [0.75, 1.29, 0.75],
-  "crew-bunk.sm": [1.75, 1.58, 0.75]
+  "crew-bunk.sm": [1.75, 1.58, 0.75],
+  "warp-drive.lg": [3.75, 2.22, 2.75],
+  "quantum-tank.md": [1.75, 1.37, 0.75],
+  "quantum-tank.lg": [1.75, 1.37, 1.75]
 }

@@ -17,12 +17,14 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { G, TEXEL } from "@sidereal/content/construction-grammar";
+import { JUMP_PART_FILES } from "@sidereal/content/jump-parts";
 import {
   prefabOrigin,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import {
+  builtJumpParts,
   jumpDrivePlace,
   type JumpPartPlace,
 } from "@sidereal/sim/jump-drive-place";
@@ -51,7 +53,7 @@ import { createJumpLens, type JumpLens } from "./lens";
 
 export * from "./clock";
 
-const FILES = "/assets/jump-drive/r002/";
+const FILES = JUMP_PART_FILES;
 const TURNS = { fore: 0, port: 1, aft: 2, starboard: 3 } as const;
 /** The one light of the drive, in every livery. */
 const LIGHT = new Color3(0.92, 0.96, 1);
@@ -486,13 +488,25 @@ export interface JumpDriveShip {
 
 /** Seconds of the clip in which a drive breaks. */
 const BREAKS = 3;
+/** What stands in a ship of which the server tells nothing: at the counter of the yard. */
+const RESTING: JumpDriveState = {
+  ...{ phase: "standby", part: 0, charge: 0, fuel: 0 },
+  damaged: false,
+};
+type Built = ReturnType<typeof builtJumpParts>;
+const NOTHING: Built = {};
+const NONE: readonly string[] = [];
 
 export function createShipJumpDrive(scene: Scene, parent: TransformNode) {
   let home: TransformNode | undefined,
     ship: ShipPrefabDocumentV1 | undefined,
-    size = "",
+    size: string | undefined = "",
+    built: Built = NOTHING,
+    builtOf: ShipPrefabDocumentV1 | undefined,
     drive: ReturnType<typeof createJumpDriveModel> | undefined,
     tank: JumpPart | undefined,
+    drivePlace: TransformNode | undefined,
+    tankPlace: TransformNode | undefined,
     charge = 0,
     breaking = 1,
     last = "",
@@ -502,6 +516,7 @@ export function createShipJumpDrive(scene: Scene, parent: TransformNode) {
     drive?.dispose();
     tank?.root.dispose();
     home = ship = drive = tank = undefined;
+    drivePlace = tankPlace = undefined;
     size = last = "";
   };
   function stand({ at, facing }: JumpPartPlace, doc: ShipPrefabDocumentV1) {
@@ -524,17 +539,25 @@ export function createShipJumpDrive(scene: Scene, parent: TransformNode) {
   }
   return {
     /** True when something changed in the picture. `still`: no movement by itself; `bend`: light may bend;
-     * `person`: where the player stands, who is not bent before the ball. */
+     * `person`: where the player stands, who is not bent before the ball; `gone`: pieces of the plan
+     * that a new design has moved or taken out. */
     update(
-      state: JumpDriveState | undefined,
+      told: JumpDriveState | undefined,
       on: JumpDriveShip | undefined,
       seconds: number,
       dt: number,
       still: boolean,
       bend = true,
       person?: Vector3,
+      gone: readonly string[] = NONE,
     ): boolean {
       const had = !!home?.isEnabled();
+      if (on && builtOf !== on.doc) {
+        builtOf = on.doc;
+        built = builtJumpParts(on.doc, on.catalog);
+      }
+      const own = !!(built.drive || built.tank),
+        state = told ?? (on && own ? RESTING : undefined);
       if (!state || !on) {
         // Kept while the roof is on, dropped with the drive.
         if (!state) clear();
@@ -544,26 +567,27 @@ export function createShipJumpDrive(scene: Scene, parent: TransformNode) {
         }
         return had;
       }
-      if (ship !== on.doc || size !== state.tank) {
+      const holds = own ? built.tank?.size : state.tank;
+      if (ship !== on.doc || size !== holds) {
         clear();
         ship = on.doc;
-        size = state.tank;
+        size = holds;
         charge = state.charge;
         const under = (home = new TransformNode("jump-drive", scene));
         home.parent = parent;
-        const place = jumpDrivePlace(on.doc, on.catalog, state.tank),
+        // Parts of the plan stand where the plan says, one fitted afterwards where there is room.
+        const place = own
+            ? { ...built, size: on.doc.sizeClass === "XL" ? "xl" : "lg" }
+            : jumpDrivePlace(on.doc, on.catalog, holds),
           theme = on.doc.theme,
           // A picture that does not come must not stop the game.
           lost = () => {};
         if (place) {
-          // A drive that is part of the plan is drawn with the other machines of the plan.
-          if (
-            !on.doc.mounts.some((m) => m.component.startsWith("warp-drive."))
-          ) {
+          if (place.drive) {
             drive = createJumpDriveModel(
               scene,
-              stand(place.drive, on.doc),
-              place.size,
+              (drivePlace = stand(place.drive, on.doc)),
+              place.size as "lg" | "xl",
               theme,
             );
             drive.ready.catch(lost);
@@ -571,14 +595,18 @@ export function createShipJumpDrive(scene: Scene, parent: TransformNode) {
           if (place.tank)
             loadJumpPart(
               scene,
-              `${FILES}quantum-tank.${state.tank}.glb`,
+              `${FILES}quantum-tank.${holds}.glb`,
               theme,
-              stand(place.tank, on.doc),
+              (tankPlace = stand(place.tank, on.doc)),
               () => disposed || home !== under,
             ).then((part) => (tank = part), lost);
         }
       }
       home!.setEnabled(true);
+      const driveSeen = !(built.drive && gone.includes(built.drive.id)),
+        tankSeen = !(built.tank && gone.includes(built.tank.id));
+      drivePlace?.setEnabled(driveSeen);
+      tankPlace?.setEnabled(tankSeen);
       // The server tells the charge a few times a second.
       const step = state.charge - charge;
       charge =
@@ -596,7 +624,7 @@ export function createShipJumpDrive(scene: Scene, parent: TransformNode) {
           seconds,
           still,
         ),
-        now = `${moment.clip}:${moment.t.toFixed(4)}:${state.fuel.toFixed(3)}:${!!tank}:${bend}`;
+        now = `${moment.clip}:${moment.t.toFixed(4)}:${state.fuel.toFixed(3)}:${!!tank}:${bend}:${driveSeen}:${tankSeen}`;
       if (now === last && had && !drive?.settling) {
         drive?.look();
         return false;

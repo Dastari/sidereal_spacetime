@@ -2,7 +2,7 @@
  * Authoritative large-ship jump drive tables and filtered view projection (#248).
  *
  * Base tables remain private (`public: false`). Clients read jump drive state only
- * through the tester-gated, actor-scoped public view `visible_ship_jump_drives`,
+ * through the actor-scoped public view `visible_ship_jump_drives`,
  * which never discloses private pilot identifiers or non-crew fuel/target/cooldown.
  */
 import { table, t } from "spacetimedb/server";

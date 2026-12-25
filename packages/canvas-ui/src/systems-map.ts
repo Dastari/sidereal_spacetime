@@ -56,6 +56,7 @@ const colors: Record<string, string> = {
   fluid: "#c993ff",
   fuel: "#ed98cf",
   ventilation: "#7de29a",
+  quantum: "#f4f7ff",
 };
 const PRODUCES = "#ff8a45",
   REJECTS = "#68deff";
@@ -65,6 +66,7 @@ const CHANNELS = {
   coolant: ["Coolant", "snowflake"],
   fuel: ["Fuel", "fuel"],
   ventilation: ["Air", "life-support"],
+  quantum: ["Quantum fuel", "fuel"],
 } as const satisfies Record<string, readonly [string, KitIcon]>;
 type Channel = keyof typeof CHANNELS;
 const ORDER = Object.keys(CHANNELS) as Channel[];
@@ -178,10 +180,16 @@ export function createSystemsMapView(ui: CanvasUI) {
         reason,
       });
     const counted = mode === "Heat" ? "Installed" : mode;
+    // Few ships have a jump drive: the others have no pipe for it to show.
+    const shown = ORDER.filter(
+      (value) =>
+        value !== "quantum" ||
+        [...model.installed, ...model.planned].some((l) => l.channel === value),
+    );
     const rows =
       layout.channels.length > 1
-        ? [ORDER.slice(0, 3), ORDER.slice(3)]
-        : [ORDER];
+        ? [shown.slice(0, 3), shown.slice(3)]
+        : [shown];
     rows.forEach((row, i) => {
       const each = layout.channels[i].w / row.length - 6;
       const icons = layout.stacked || each >= 120 || each < 96;

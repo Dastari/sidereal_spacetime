@@ -48,6 +48,7 @@ import {
   shipLeftovers,
   type ShipContents,
 } from "@sidereal/sim/ship-build-contents";
+import { jumpPartHullProblem } from "@sidereal/sim/ship-build-check";
 import type { ShipQuote } from "@sidereal/sim/ship-build-quote";
 import { pieceMaterialBill } from "@sidereal/sim/ship-build-queue";
 import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
@@ -275,8 +276,11 @@ export function shelfGroups(
       id: "machines",
       label: "Machines",
       icon: "reactor",
-      parts: parts(true, ({ cells }) =>
-        hasFloorFor(design, cells) ? "" : `Needs ${tiles(cells)} of floor`,
+      parts: parts(
+        true,
+        ({ id, cells }) =>
+          jumpPartHullProblem(id, design.ship.sizeClass) ??
+          (hasFloorFor(design, cells) ? "" : `Needs ${tiles(cells)} of floor`),
       ),
     },
     {
@@ -673,6 +677,9 @@ export function orderView(
   const [short] = quote.missing;
   const gone = [
     ...(lost.fuelL >= 1 ? [`${number(lost.fuelL)} L of fuel`] : []),
+    ...(lost.quantumL >= 1
+      ? [`${number(lost.quantumL)} L of quantum fuel`]
+      : []),
     ...(lost.chargeKwh >= 0.1
       ? [`${number(lost.chargeKwh, 1)} kWh of charge`]
       : []),

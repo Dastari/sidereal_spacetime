@@ -201,6 +201,7 @@ export function channelToServiceNetworkKind(
     case "ventilation":
       return "life_support";
     case "ammo":
+    case "quantum":
       return null;
   }
 }

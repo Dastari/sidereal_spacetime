@@ -60,7 +60,8 @@ import type { Strike } from "@sidereal/sim/first-shot";
 
 import { bodyInStance } from "./crew-stance";
 import { activeCharacterFor } from "./active-character";
-import { interruptJumpDriveOnHit } from "./gate-hold";
+import { isQuantumTankPart } from "@sidereal/content/jump-parts";
+import { interruptJumpDriveOnHit, spillQuantumFuel } from "./gate-hold";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -524,6 +525,8 @@ export function damageComponent(
           : "reactor_hit",
       );
     }
+    if (state.state === "destroyed" && isQuantumTankPart(mount.component))
+      spillQuantumFuel(ctx, shipId);
     const next = {
       id,
       shipId,

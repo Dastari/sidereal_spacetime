@@ -3,7 +3,7 @@
  * `Systems/Content Definitions`).
  *
  * A prefab ship pins its component catalogue by a string stored in its construction document:
- * - `ship-components-v1@N` (N = 1..4): the code catalogue at revision N, exactly as before.
+ * - `ship-components-v1@N`: the code catalogue at revision N, exactly as before.
  * - `ship-components-v1@N+<hash>`: code catalogue N with registry revisions applied (changed or
  *   new components replace or join it; components whose every revision is retired leave it). The
  *   hash is the first 16 hex of the sha256 of the canonical snapshot, so a pin names exactly one
@@ -100,7 +100,11 @@ export function composeShipComponentCatalog(
 
 const composed = new Map<
   string,
-  { ship: ShipComponentCatalog; prefab: PrefabComponentCatalog }
+  {
+    ship: ShipComponentCatalog;
+    prefab: PrefabComponentCatalog;
+    snapshot: ComponentCatalogSnapshot;
+  }
 >();
 
 /** Register a stored snapshot (content-addressed: the pin must match its hash). Idempotent. */
@@ -119,7 +123,11 @@ export function registerComponentCatalogSnapshot(
   const prefab = prefabCatalogFromShipComponents(ship, {
     visual: (d) => (d.art.glb ? { url: componentVisualUrl(d.id) } : undefined),
   });
-  composed.set(pin, { ship, prefab: { ...prefab, revision: pin } });
+  composed.set(pin, {
+    ship,
+    prefab: { ...prefab, revision: pin },
+    snapshot,
+  });
 }
 export const registeredComponentCatalogCount = () => composed.size;
 
@@ -137,6 +145,9 @@ export function composedShipComponentCatalog(
 ): ShipComponentCatalog | undefined {
   return isComposedCatalogPin(pin) ? composedEntry(pin).ship : undefined;
 }
+/** What a composed pin was made of. */
+export const composedCatalogSnapshot = (pin: string) =>
+  composedEntry(pin).snapshot;
 export function composedPrefabComponentCatalog(
   pin: string,
 ): PrefabComponentCatalog | undefined {

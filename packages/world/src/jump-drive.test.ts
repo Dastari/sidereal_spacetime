@@ -30,6 +30,9 @@ import {
   JUMP_DRIVE_OPENING_MICROS,
   JUMP_DRIVE_TRANSIT_MICROS,
 } from "@sidereal/sim/jump-drive";
+import { module } from "@sidereal/content/prefabs/builders";
+import { shipBuildCatalogFor } from "@sidereal/sim/prefab-catalog";
+import { settleBuiltJumpDrive } from "./jump-drive-parts";
 import { damageComponent } from "./combat-damage";
 import {
   clearConstructionCollisionCache,
@@ -106,7 +109,29 @@ const bastion = prefabById("fed.l.bastion")!;
 const wren = prefabById("fed.s.wren")!;
 let fixtureSeq = 0;
 
-function createFixture(prefab = albatross, fullConstruction = false) {
+/** The Albatross as its owner built it: with a drive and a tank of the plan (#1203). */
+const buildCatalog = shipBuildCatalogFor(
+  defaultPrefabComponentCatalog().revision,
+);
+const builtAlbatross = (() => {
+  const place = jumpDrivePlace(albatross, defaultPrefabComponentCatalog())!;
+  const part = (id: string, component: string, at: typeof place.drive) =>
+    module(id, component, [at.at[0], at.at[1]], at.facing);
+  return {
+    ...albatross,
+    mounts: [
+      ...albatross.mounts,
+      part("jump", "warp-drive.lg", place.drive),
+      part("jump-tank", "quantum-tank.lg", place.tank!),
+    ],
+  };
+})();
+
+function createFixture(
+  prefab = albatross,
+  fullConstruction = false,
+  catalog = defaultPrefabComponentCatalog(),
+) {
   const pilotOwner = makeIdentity("owner-pilot");
   const guestOwner = makeIdentity("owner-guest");
   const bystanderOwner = makeIdentity("owner-bystander");
@@ -115,7 +140,6 @@ function createFixture(prefab = albatross, fullConstruction = false) {
 
   let nowMicros = 100_000_000n;
   const shipId = `ship-jump-${++fixtureSeq}`;
-  const catalog = defaultPrefabComponentCatalog();
   const catalogRevision = catalog.revision;
   const constructionDoc = fullConstruction
     ? prefabConstructionDocument(prefab, catalog)
@@ -467,7 +491,8 @@ describe("server jump-drive authority", () => {
     const plannedFuel = started.fuelPlannedL;
     expect(plannedFuel).toBeGreaterThan(90);
 
-    // Bystander tester sees active charge without leaking private fuel/target.
+    // Anyone near sees an active charge, without the private fuel and target.
+    f.db.stationTester.owner.delete(f.bystanderOwner);
     const bystanderRows = visibleShipJumpDrives(f.ctx(f.bystanderOwner));
     expect(bystanderRows).toHaveLength(1);
     expect(bystanderRows[0]).toMatchObject({
@@ -477,8 +502,6 @@ describe("server jump-drive authority", () => {
       fuelL: 0,
       targetName: "",
     });
-    // Non-tester sees nothing.
-    expect(visibleShipJumpDrives(f.ctx(f.guestOwner))).toEqual([]);
 
     // Advance charging in 5 s slices (fleet Albatross has ~1.5-2.0 MW; allow up to 25 s).
     for (let i = 0; i < 6; i++) {
@@ -597,10 +620,8 @@ describe("server jump-drive authority", () => {
         ...over,
       });
 
-    // 2. Non-tester refused.
+    // 2. An ordinary player may jump: from here on nobody is a tester.
     f.db.stationTester.owner.delete(f.pilotOwner);
-    expect(() => req("ref-tester")).toThrow(/testers only/i);
-    f.db.stationTester.insert({ owner: f.pilotOwner, addedMicros: 1n });
 
     // 3. Uncompiled ship mass refused (no invented default mass).
     f.db.constructionFlightCompiled.shipId.delete(f.shipId);
@@ -735,6 +756,45 @@ describe("server jump-drive authority", () => {
       fuelL: 280,
       reasonCode: "cancelled",
     });
+  });
+
+  it("follows the plan of the ship: built, tank shot to pieces, taken out (#1203)", () => {
+    const f = createFixture(builtAlbatross, false, buildCatalog);
+    const row = () => f.db.shipJumpDrive.shipId.find(f.shipId);
+    settleBuiltJumpDrive(f.ctx(), f.shipId, albatross, builtAlbatross);
+    expect(row()).toMatchObject({
+      installed: true,
+      tankSize: "large",
+      tankCapacityL: 280,
+      fuelL: 0,
+    });
+    // Built again without a change of the drive: nothing is written.
+    const { revision } = row();
+    settleBuiltJumpDrive(f.ctx(), f.shipId, builtAlbatross, builtAlbatross);
+    expect(row().revision).toBe(revision);
+
+    f.db.shipJumpDrive.shipId.update({ ...row(), fuelL: 280 });
+    damageComponent(
+      f.ctx(f.pilotOwner),
+      f.shipId,
+      "mount:jump-tank",
+      100_000,
+      true,
+    );
+    expect(row().fuelL).toBe(0);
+    expect(() =>
+      requestShipJumpDrive(f.ctx(f.pilotOwner), {
+        operationId: "without-tank",
+        shipId: f.shipId,
+        targetSystemId: ACUBENS.id,
+        targetX: ACUBENS.gate.x,
+        targetY: ACUBENS.gate.y,
+        targetName: ACUBENS.name,
+      }),
+    ).toThrow(/tank is destroyed/i);
+
+    settleBuiltJumpDrive(f.ctx(), f.shipId, builtAlbatross, albatross);
+    expect(row()).toBeUndefined();
   });
 
   it("refuses fitting when no free place exists, when a person stands on the spot, or when loose crates block it", () => {

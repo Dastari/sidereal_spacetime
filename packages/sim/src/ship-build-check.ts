@@ -1,5 +1,10 @@
 import { insideOutline } from "@sidereal/content/construction-grammar";
 import {
+  isJumpDrivePart,
+  isJumpPart,
+  isQuantumTankPart,
+} from "@sidereal/content/jump-parts";
+import {
   deriveInterior,
   placeMount,
   prefabOrigin,
@@ -17,9 +22,14 @@ import {
   canOccupyDeck,
   type DeckCollisionFrame,
 } from "./construction-collision";
+import { isJumpDriveSizeAllowed, JUMP_DRIVE_MIN_POWER_KW } from "./jump-drive";
 import { prefabWalkFrame } from "./prefab-construction";
-import { prefabShipObjects } from "./prefab-deck-objects";
+import {
+  prefabComponentDefinition,
+  prefabShipObjects,
+} from "./prefab-deck-objects";
 import { prefabBedSeats, qualifyPrefabBed } from "./prefab-seats";
+import { shipPowerDemandKw, shipPowerPriority } from "./ship-systems";
 
 type Point = readonly [number, number];
 const BODY_M = 0.3;
@@ -119,6 +129,85 @@ export function walkFrom(frame: DeckCollisionFrame, start: Point) {
   return places.map(([i, j]): Point => [i * STEP_M, j * STEP_M]);
 }
 
+/** Why a drive or its tank is nothing for a hull of this size. */
+export function jumpPartHullProblem(
+  component: string,
+  size: string,
+): string | undefined {
+  if (!isJumpPart(component)) return undefined;
+  if (!isJumpDriveSizeAllowed(size))
+    return "Only ships of size L and XL can have a jump drive";
+  const fits = size === "L" ? "lg" : "xl";
+  return isJumpDrivePart(component) && component !== `warp-drive.${fits}`
+    ? `A ship of size ${size} needs the jump drive of size ${fits.toUpperCase()}`
+    : undefined;
+}
+
+/** The jump drive (#1203): one drive of the size of the hull, one tank, and enough power and cooling
+ * for the charge. While it charges everything runs but engines, shields and guns, and batteries help. */
+export function jumpDriveBuildProblems(
+  ship: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+): PrefabIssue[] {
+  const drives = ship.mounts.filter((m) => isJumpDrivePart(m.component)),
+    tanks = ship.mounts.filter((m) => isQuantumTankPart(m.component));
+  if (!drives.length && !tanks.length) return [];
+  const problems: PrefabIssue[] = [];
+  const stop = (code: string, message: string, on?: PrefabMount) =>
+    problems.push({
+      severity: "error",
+      code: `jump-drive.${code}`,
+      message,
+      ref: on ? { kind: "mount", id: on.id } : { kind: "document" },
+    });
+  const [drive] = drives,
+    wrong = drive ?? tanks[0]!,
+    problem = jumpPartHullProblem(wrong.component, ship.sizeClass);
+  if (problem) stop("hull-size", problem, wrong);
+  if (drives.length > 1)
+    stop("one-drive", "A ship can have only one jump drive", drives[1]);
+  if (tanks.length > 1)
+    stop("one-tank", "A ship can have only one quantum fuel tank", tanks[1]);
+  if (!tanks.length)
+    stop("no-tank", "The jump drive needs a quantum fuel tank", drive);
+  if (!drive)
+    return (
+      stop("no-drive", "A quantum fuel tank needs a jump drive", tanks[0]),
+      problems
+    );
+
+  let powerKw = 0,
+    coolingKw = 0;
+  for (const { component } of ship.mounts) {
+    const part = prefabComponentDefinition(component, catalog.revision);
+    if (!part) continue;
+    const { power, heat } = part;
+    powerKw += power.generationKw + power.maxDischargeKw;
+    coolingKw += heat.rejectionKw;
+    if (component === drive.component) {
+      coolingKw -= heat.activeKw;
+      continue;
+    }
+    // Lower numbers are served before the drive.
+    if (shipPowerPriority(part) > 2) continue;
+    powerKw -= shipPowerDemandKw(part, "combat");
+    coolingKw -= heat.activeKw;
+  }
+  if (powerKw < JUMP_DRIVE_MIN_POWER_KW)
+    stop(
+      "power",
+      `The jump drive needs ${JUMP_DRIVE_MIN_POWER_KW} kW to charge, this ship has ${Math.max(0, Math.floor(powerKw))} kW left for it`,
+      drive,
+    );
+  if (coolingKw < 0)
+    stop(
+      "heat",
+      `The jump drive gets too hot: ${Math.ceil(-coolingKw)} kW of cooling is missing`,
+      drive,
+    );
+  return problems;
+}
+
 /** Fast structural/systems build checks without the 0.1 m deck walk (safe on every edit click). */
 export function fastShipBuildProblems(
   ship: ShipPrefabDocumentV1,
@@ -180,6 +269,7 @@ export function fastShipBuildProblems(
       "Nobody can fly the ship without a computer core",
       { kind: "document" },
     );
+  problems.push(...jumpDriveBuildProblems(ship, catalog));
   return problems;
 }
 

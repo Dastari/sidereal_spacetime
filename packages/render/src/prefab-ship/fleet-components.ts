@@ -1,6 +1,7 @@
 import { assetSha256 } from "../asset-digest";
 import cabin from "./cabin-kit.json";
 import pins from "./orbital-kit.json";
+import { isJumpPart } from "@sidereal/content/jump-parts";
 import type { AuthoredStudyPiece } from "@sidereal/content/wayfarer-authored-study";
 import type { LocalTemplate } from "./ship-view";
 import type { DressedShip } from "@sidereal/sim/ship-dresser";
@@ -79,7 +80,9 @@ export async function fleetComponents(
   for (const { component, placement } of dressed.components) {
     if (
       placement.mount.attach === "edge" ||
-      (exteriorOnly && placement.mount.attach === "interior")
+      (exteriorOnly && placement.mount.attach === "interior") ||
+      // `../jump-drive` draws them.
+      isJumpPart(component)
     )
       continue;
     if (models.has(component)) ids.add(component);

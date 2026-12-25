@@ -21,7 +21,7 @@ import {
 
 /** One more whenever a number or a material below changes. What a player has built is recorded with
  * the revision it was paid by. */
-export const SHIP_MATERIALS_REVISION = 2;
+export const SHIP_MATERIALS_REVISION = 3;
 
 /** The few materials that ships are built from, with the credits for one unit: what a shop asks,
  * at least 1.25 times the ore and energy in it (`goods-prices.ts`). Hull, walls and floors are made
@@ -31,6 +31,10 @@ export const SHIP_MATERIAL_PRICE = {
   "copper-cathode": 4,
   "nickel-ingot": 4,
   "polymer-resin": 7,
+  // Only the jump drive takes these, and no shop sells them (#1203).
+  coil: 4,
+  "heat-exchanger": 4,
+  "phase-quartz-lattice": 95,
   ...SHIP_GOODS_PRICE,
 } as const;
 export type ShipMaterial = keyof typeof SHIP_MATERIAL_PRICE;
@@ -39,8 +43,19 @@ type Mix = Partial<Record<ShipMaterial, number>>;
 /** Shares of what is built in place (#1045). */
 const SHELL: Mix = { "alloy-sheet": 6, "metal-frame": 3, "pressure-seal": 1 };
 const HALF: Mix = { "alloy-sheet": 1, "metal-frame": 1 };
+/** The crystal in a jump drive: 200 kg in one of 6.5 t. */
+const CRYSTAL_PARTS = 2,
+  JUMP_DRIVE_PARTS = 65;
+export const jumpDriveCrystalKg = (massKg: number) =>
+  Math.floor((massKg * CRYSTAL_PARTS) / JUMP_DRIVE_PARTS);
 /** Tenths of the weight, by what the part does. */
 const MIX = {
+  jump: {
+    "metal-frame": 21,
+    coil: 21,
+    "heat-exchanger": 21,
+    "phase-quartz-lattice": CRYSTAL_PARTS,
+  },
   drive: { "iron-ingot": 5, "nickel-ingot": 3, "copper-cathode": 2 },
   power: { "iron-ingot": 4, "copper-cathode": 5, "nickel-ingot": 1 },
   cooling: { "copper-cathode": 5, "nickel-ingot": 3, "iron-ingot": 2 },
@@ -52,11 +67,12 @@ const MIX = {
   soft: { "iron-ingot": 5, "polymer-resin": 5 },
 } as const satisfies Record<string, Mix>;
 const KINDS: Record<keyof typeof MIX, string> = {
-  drive: "ion-drive thrust-block resonance-drive rcs vtol-thruster warp-drive",
+  jump: "warp-drive",
+  drive: "ion-drive thrust-block resonance-drive rcs vtol-thruster",
   power:
     "reactor battery capacitor aux-generator shield-generator shield-emitter gravity-unit tractor-projector",
   cooling: "radiator coolant-pump heat-sink",
-  tank: "fuel-tank oxygen-tank life-support air-filter hydroponics",
+  tank: "fuel-tank quantum-tank oxygen-tank life-support air-filter hydroponics",
   gun: "autocannon flak-cannon side-cannon point-defense railgun plasma-turret missile-pod torpedo-launcher magazine salvage-arm docking-clamp drone-bay",
   lens: "laser-cannon mining-laser solar-array sensor-dish radar-array scanner-mast relay-beacon computer-core console",
   hatch: "airlock hatch cargo-door docking-port",

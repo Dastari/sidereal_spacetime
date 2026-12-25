@@ -1667,9 +1667,12 @@ function prepareShipPowerDevices(
  * read-only `stepPower` trial through the shared `prepareShipPowerDevices` path.
  */
 export function availableJumpDrivePowerKw(
-  ctx: Pick<Context, "db" | "timestamp">,
+  /** Without a clock, in a view, every disruption on record counts. */
+  ctx: Pick<ReadContext, "db"> & { timestamp?: Context["timestamp"] },
   shipId: string,
 ): number {
+  // Nothing here writes.
+  const db = ctx.db as Db;
   const powerState = ctx.db.shipPowerState.shipId.find(shipId);
   if (powerState) {
     if (!powerState.corePowered) return 0;
@@ -1688,18 +1691,18 @@ export function availableJumpDrivePowerKw(
   const installed = devicesOf(ctx.db, shipId);
   if (installed.length === 0) return 0;
 
-  const serviceRoutes = persistedServiceRoutesOf(ctx.db, shipId);
-  const compiled = compile(ctx, { instance, binding }, serviceRoutes);
+  const serviceRoutes = persistedServiceRoutesOf(db, shipId);
+  const compiled = compile({ db }, { instance, binding }, serviceRoutes);
   const fieldActive = ctx.db.shipTransit.shipId.find(shipId)?.reason === "";
   const { devices } = prepareShipPowerDevices(
-    ctx.db,
+    db,
     shipId,
     compiled,
     installed,
     fieldActive ? "cruise" : "combat",
     fieldActive,
   );
-  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const now = ctx.timestamp?.microsSinceUnixEpoch ?? 0n;
   const disrupted = new Set(
     [...ctx.db.shipDisruption.by_ship.filter(shipId)]
       .filter((row) => row.untilMicros > now)

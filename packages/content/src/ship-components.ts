@@ -65,8 +65,9 @@ export type ShipComponentFamily = (typeof SHIP_COMPONENT_FAMILIES)[number];
 
 /** Utility channels. The first five are the existing layout `ServiceChannel`
  * values (`ventilation` is the air channel); `ammo` is a mechanical feed
- * between magazines and weapons that construction-services does not route yet. */
-export type ShipComponentChannel = ServiceChannel | "ammo";
+ * between magazines and weapons, `quantum` the pipe between a quantum fuel tank
+ * and the jump drive. construction-services routes neither of the two. */
+export type ShipComponentChannel = ServiceChannel | "ammo" | "quantum";
 export const SHIP_COMPONENT_CHANNELS: readonly ShipComponentChannel[] = [
   "power",
   "data",
@@ -74,6 +75,7 @@ export const SHIP_COMPONENT_CHANNELS: readonly ShipComponentChannel[] = [
   "fuel",
   "ventilation",
   "ammo",
+  "quantum",
 ];
 /** Catalog units per channel. Conversions to the construction-services
  * quantities (J, byte, kg, kg, mol per second) are in `SHIP_CHANNEL_TO_SERVICE_RATE`. */
@@ -86,6 +88,7 @@ export const SHIP_COMPONENT_CHANNEL_UNITS: Readonly<
   fuel: "L/s",
   ventilation: "m3/s",
   ammo: "rounds/s",
+  quantum: "L/s",
 };
 /** Multiply a catalog capacity by this factor to get the per-second quantity
  * used by `packages/sim/src/construction-services.ts` (null: not routed there). */
@@ -98,6 +101,7 @@ export const SHIP_CHANNEL_TO_SERVICE_RATE: Readonly<
   fuel: 0.8, // L/s -> kg/s, matches inventory `liquid:fuel` 0.8 kg/L
   ventilation: 41.6, // m3/s at 1 atm, 20 C -> mol/s
   ammo: null,
+  quantum: null,
 };
 /** Physical constants for the proposed thermal model. */
 export const SHIP_THERMAL_MODEL = {
@@ -256,6 +260,8 @@ export interface ShipComponentFluids {
   fuelIdleLps: number;
   fuelActiveLps: number;
   fuelCapacityL: number;
+  /** Revision 6+: quantum fuel in a tank. Only the jump drive burns it. */
+  quantumFuelCapacityL?: number;
   /** Breathable air supply/demand and crew-life capacity. */
   airSupplyM3s: number;
   crewSupported: number;
@@ -543,6 +549,8 @@ export function validateShipComponentCatalog(
       bad(id, "burns fuel without a fuel input");
     if (c.fluids.fuelCapacityL > 0 && !has("fuel", "out"))
       bad(id, "stores fuel without a fuel output");
+    if (c.fluids.quantumFuelCapacityL && !has("quantum", "out"))
+      bad(id, "stores quantum fuel without a quantum fuel output");
     if (c.data.demandKbps > 0 && !has("data", "in"))
       bad(id, "needs data without a data input");
     if (c.data.supplyKbps > 0 && !has("data", "out"))

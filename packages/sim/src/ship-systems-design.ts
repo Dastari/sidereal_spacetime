@@ -24,6 +24,7 @@ export const DESIGN_CHANNELS = [
   "coolant",
   "fuel",
   "ventilation",
+  "quantum",
 ] as const;
 export type DesignChannel = (typeof DESIGN_CHANNELS)[number];
 export type DesignPoint = [number, number, number];

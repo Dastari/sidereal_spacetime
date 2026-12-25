@@ -7,6 +7,11 @@ import {
   type ShipFuelCanister,
   type ShipFuelState,
 } from "./ship-refuel";
+import {
+  drawQuantumTank,
+  quantumTankRowHeight,
+  type QuantumTankState,
+} from "./quantum-tank";
 export type { ShipFuelCanister, ShipFuelState };
 import { drawMeter } from "./kit/charts/meters";
 import { choiceRowHeight, drawSwitch } from "./kit/choices/toggles";
@@ -110,6 +115,8 @@ export type ShipSystemsState = {
   }[];
   /** Ship propellant tank status and reachable fuel canisters for hand refuelling. */
   fuel?: ShipFuelState;
+  /** Only on a ship with a jump drive. */
+  quantum?: QuantumTankState;
   canInspect: boolean;
 };
 type Entry = ComponentDirectory[number];
@@ -152,6 +159,7 @@ export function createShipSystemsWindow(
     socketPart?: (mountId: string, itemId: string) => void;
     unsocketPart?: (mountId: string) => void;
     refuel?: (containerId: string, litres: number) => void;
+    fillQuantum?: (canisterId: string) => void;
   },
   options?: { initialGroup?: Group; frame?: () => Rect },
 ): CanvasServiceView {
@@ -347,9 +355,27 @@ export function createShipSystemsWindow(
     return y - r.y;
   }
 
+  function quantum(ui: CanvasUI, r: Row, state: ShipSystemsState) {
+    if (!state.quantum) return 0;
+    const y = r.y + heading(ui, r, "Quantum fuel"),
+      h = quantumTankRowHeight(r.w);
+    drawQuantumTank(
+      ui,
+      { x: r.x, y, w: r.w, h },
+      state.quantum,
+      actions.fillQuantum,
+      {
+        disabled: !state.ready || !!state.pending,
+        pending: state.pending === "quantum-fill",
+      },
+    );
+    return y + h + 16 - r.y;
+  }
+
   function overview(ui: CanvasUI, r: Row, state: ShipSystemsState) {
     let y = r.y + status(ui, r, state);
     y += fuel(ui, { ...r, y }, state);
+    y += quantum(ui, { ...r, y }, state);
     if (r.w < BESIDE) {
       y += connections(ui, { ...r, y }, state);
       y += covers(ui, { ...r, y }, state);

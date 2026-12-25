@@ -1531,6 +1531,8 @@ async function buildWorld(
   };
   const repairDrones = createRepairDroneView(scene, shipRoot);
   const jumpDrive = createShipJumpDrive(scene, shipRoot);
+  /** Pieces of the ship that the design in the builder has moved or taken out. */
+  let looseGone: readonly string[] | undefined;
   const arenaDrones = createArenaDrones(scene, shipRoot, () => stationVessel, {
     onMesh: (mesh) => {
       if (mesh.metadata?.signalLamps) glowLamps(mesh);
@@ -3085,6 +3087,7 @@ async function buildWorld(
         // Players on weak machines turn the smoothing off; they keep the ball and lose the bending.
         antialiasing.snapshot().effective.mode !== "off",
         eva ? undefined : avatar.getAbsolutePosition(),
+        looseGone,
       )
     ) {
       fastSnapshot?.invalidate();
@@ -4607,6 +4610,7 @@ async function buildWorld(
           flightActiveSet.invalidate();
           antialiasing.resetHistory();
         });
+      looseGone = next?.hidden;
       loosePieces?.show(next);
     },
     freeCameraView: createFreeCameraView(scene, camera, canvas, displayed),

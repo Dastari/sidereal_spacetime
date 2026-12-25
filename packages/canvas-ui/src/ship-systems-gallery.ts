@@ -16,6 +16,8 @@ function makeSampleState(
   let patchKits = 3;
   let fuelRemainingL = 42;
   const fuelCapacityL = 100;
+  let quantumL = 30,
+    quantumCanisters = 3;
   let canisterFuelL = 20;
   let frameInstalled = true;
   let socketedItemId: string | undefined;
@@ -141,6 +143,11 @@ function makeSampleState(
       canisterFuelL,
       canisterCount: 1,
     },
+    quantum: {
+      ...{ shipId: "ship-1", fuelL: quantumL, capacityL: 140, canisterL: 10 },
+      ...{ tankDestroyed: false, canFill: true, canisters: quantumCanisters },
+      canisterId: quantumCanisters ? "quantum-1" : undefined,
+    },
     canInspect: false,
     directoryKey: "sample-ship",
     directory: directory(),
@@ -194,6 +201,11 @@ function makeSampleState(
         canisterFuelL = Math.max(0, canisterFuelL - poured);
         fuelRemainingL = Math.min(fuelCapacityL, fuelRemainingL + poured);
         error = "";
+        invalidate();
+      },
+      fillQuantum: () => {
+        quantumL += 10;
+        quantumCanisters -= 1;
         invalidate();
       },
     },

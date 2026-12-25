@@ -6,6 +6,7 @@
  */
 import { shipCoverItem } from "./ship-covers";
 import { shipPart } from "./ship-part-items";
+import { QUANTUM_CANISTER_ID } from "./quantum-canister";
 import { METAL_A_DAY } from "./shop-metal";
 import type { ShopOffer, StationShop } from "./station-shops";
 
@@ -36,7 +37,9 @@ export const stockKind = (
     ? "issue"
     : BASIC_GOODS.has(definitionId)
       ? "basic"
-      : shipPart(definitionId) || shipCoverItem(definitionId)
+      : shipPart(definitionId) ||
+          shipCoverItem(definitionId) ||
+          definitionId === QUANTUM_CANISTER_ID
         ? "scarce"
         : METAL_A_DAY[definitionId]
           ? "metal"

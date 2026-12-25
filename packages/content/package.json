@@ -21,6 +21,8 @@
     "./station-space": "./src/station-space.ts",
     "./station-plan": "./src/station-plan.ts",
     "./jump-gates": "./src/jump-gates.ts",
+    "./jump-parts": "./src/jump-parts.ts",
+    "./quantum-canister": "./src/quantum-canister.ts",
     "./hull-plans": "./src/hull-plans.ts",
     "./drone-rules": "./src/drone-rules.ts",
     "./station-cameras": "./src/station-cameras.ts",

@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { WREN_PLAN } from "@sidereal/content/prefabs";
+import { prefabById, WREN_PLAN } from "@sidereal/content/prefabs";
 import { module } from "@sidereal/content/prefabs/builders";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "./prefab-construction";
-import { shipBuildProblems } from "./ship-build-check";
+import { jumpDrivePlace } from "./jump-drive-place";
+import { shipBuildCatalogFor } from "./prefab-catalog";
+import { jumpDriveBuildProblems, shipBuildProblems } from "./ship-build-check";
 
 const catalog = defaultPrefabComponentCatalog();
 /** The Wren after a change, and what stops it from being built. */
@@ -84,5 +86,59 @@ describe("what stops a ship from being built", () => {
       },
     ]);
     expect(secondBunk(1)).toEqual([]);
+  });
+});
+
+describe("a jump drive in the ship builder (#1203)", () => {
+  const large = prefabById("fed.l.albatross-fleet")!,
+    parts = shipBuildCatalogFor(catalog.revision),
+    place = jumpDrivePlace(large, catalog)!,
+    drive = module(
+      "jump",
+      "warp-drive.lg",
+      [...place.drive.at],
+      place.drive.facing,
+    ),
+    tank = module(
+      "tank",
+      "quantum-tank.lg",
+      [...place.tank!.at],
+      place.tank!.facing,
+    );
+  const problems = (
+    ship: ShipPrefabDocumentV1,
+    ...mounts: ShipPrefabDocumentV1["mounts"]
+  ) =>
+    jumpDriveBuildProblems(
+      { ...ship, mounts: [...ship.mounts, ...mounts] },
+      parts,
+    ).map((p) => p.message);
+
+  it("goes into a large ship with its tank, and nowhere else", () => {
+    const built = { ...large, mounts: [...large.mounts, drive, tank] };
+    expect(shipBuildProblems(built, parts)).toEqual(
+      shipBuildProblems(large, catalog),
+    );
+    expect(problems(large, drive)).toEqual([
+      "The jump drive needs a quantum fuel tank",
+    ]);
+    expect(problems(large, tank)).toEqual([
+      "A quantum fuel tank needs a jump drive",
+    ]);
+    expect(problems(WREN_PLAN, drive, tank)).toContain(
+      "Only ships of size L and XL can have a jump drive",
+    );
+  });
+  it("says how much power and cooling is missing", () => {
+    const without = (kind: string) => ({
+      ...large,
+      mounts: large.mounts.filter((m) => !m.component.startsWith(kind)),
+    });
+    expect(problems(without("reactor."), drive, tank)).toContainEqual(
+      expect.stringMatching(/needs 1500 kW to charge, this ship has \d+ kW/),
+    );
+    expect(problems(without("radiator."), drive, tank)).toContainEqual(
+      expect.stringMatching(/gets too hot: \d+ kW of cooling is missing/),
+    );
   });
 });

@@ -5,7 +5,8 @@
  * cool down. Powered by the pure rules in `@sidereal/sim/jump-drive`.
  *
  * Authority guarantees:
- * - Tester-gated like jump gates (`stationTester`).
+ * - Any pilot may use a drive that is part of the ship (#1203); fitting one without parts is a tool
+ *   for testers and developers.
  * - Only size L and XL ships may carry or use a jump drive.
  * - Ship ownership grants NO piloting; only an alive, connected pilot occupying an
  *   operational control station (checked via `canConsumeConstructionPilot` for
@@ -31,6 +32,10 @@ import {
   STAR_SYSTEMS,
 } from "@sidereal/content/star-systems";
 import { isBackdrop } from "@sidereal/content/shared-system";
+import {
+  isJumpDrivePart,
+  isQuantumTankPart,
+} from "@sidereal/content/jump-parts";
 import { planRectsOverlap } from "@sidereal/content/ship-prefab";
 import {
   cargoContainerSpec,
@@ -46,6 +51,7 @@ import {
   JUMP_DRIVE_EXIT_SPEED_MPS,
   JUMP_DRIVE_EXCLUSION_RADIUS_M,
   JUMP_DRIVE_NOMINAL_POWER_KW,
+  QUANTUM_FUEL_KG_PER_L,
   QUANTUM_FUEL_TANKS,
   chooseJumpArrivalPoint,
   evaluateJumpDriveStart,
@@ -68,6 +74,7 @@ import { clearAim } from "./combat";
 import { isDead, isShipDestroyed, requireAlive } from "./combat-damage";
 import { canConsumeConstructionPilot } from "./construction-pilot-authority";
 import { isShipLockedInTransit } from "./gate-hold";
+import { isQuantumTankDestroyed } from "./jump-drive-parts";
 import { recordLifecycleEvent } from "./lifecycle";
 import { visibleShipIds } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
@@ -177,13 +184,6 @@ function writeDriveReceipt(
   });
 }
 
-function isTester(
-  db: Pick<ReadContext["db"], "stationTester">,
-  owner: ReadContext["sender"],
-): boolean {
-  return !!db.stationTester.owner.find(owner);
-}
-
 function shipSizeClassOf(
   db: Pick<Context["db"], "constructionInstance">,
   shipId: string,
@@ -229,16 +229,10 @@ export function shipJumpMassKg(
   ) {
     return compiled;
   }
-  // If the prefab itself already contains a warp-drive mount, do not double-count the drive mass.
-  const hasNativeDrive = !!binding?.doc.mounts.some((m) =>
-    m.component.startsWith("warp-drive."),
-  );
-  const extra = virtualJumpDriveMassKg(sizeClass, drive.tankSize, drive.fuelL);
-  return hasNativeDrive
-    ? compiled +
-        QUANTUM_FUEL_TANKS[drive.tankSize].emptyKg +
-        Math.max(0, drive.fuelL) * 2
-    : compiled + extra;
+  // A drive of the plan is weighed with the ship, and so is its tank: only the fuel is not.
+  return binding?.doc.mounts.some((m) => isJumpDrivePart(m.component))
+    ? compiled + Math.max(0, drive.fuelL) * QUANTUM_FUEL_KG_PER_L
+    : compiled + virtualJumpDriveMassKg(sizeClass, drive.tankSize, drive.fuelL);
 }
 
 function isDriveMountDamaged(
@@ -248,7 +242,7 @@ function isDriveMountDamaged(
   const binding = shipPrefabBinding(db, shipId);
   if (!binding) return false;
   for (const mount of binding.doc.mounts) {
-    if (!mount.component.startsWith("warp-drive.")) continue;
+    if (!isJumpDrivePart(mount.component)) continue;
     const dmg = db.shipComponentDamage.id.find(`${shipId}|mount:${mount.id}`);
     if (dmg && (dmg.state === "destroyed" || dmg.hp <= 0)) return true;
   }
@@ -501,6 +495,21 @@ export function applyShipJumpDriveConfig(
   if (existing && isJumpDriveActivePhase(existing.phase)) {
     fail("Cannot change the jump drive while a jump is running");
   }
+  const plan = shipPrefabBinding(db, input.shipId)?.doc.mounts,
+    planTank = plan?.find((m) => isQuantumTankPart(m.component));
+  if (plan?.some((m) => isJumpDrivePart(m.component)) || planTank) {
+    // Parts of the plan are changed in the ship builder. Only the fuel is free here.
+    if (!input.installed || !existing || !planTank)
+      fail(
+        "This jump drive is part of the ship. Change it in the ship builder",
+      );
+    const fuelL = input.fuelL ?? existing.fuelL;
+    if (!(fuelL >= 0 && fuelL <= existing.tankCapacityL))
+      fail(`Quantum fuel must be between 0 and ${existing.tankCapacityL} l`);
+    const after = { ...existing, fuelL, revision: existing.revision + 1n };
+    if (fuelL !== existing.fuelL) db.shipJumpDrive.shipId.update(after);
+    return { before: existing, after };
+  }
   if (!input.installed) {
     if (existing) db.shipJumpDrive.shipId.delete(input.shipId);
     return { before: existing ?? undefined, after: undefined };
@@ -723,10 +732,6 @@ export function requestShipJumpDrive(
   if (!actor?.connected || !actor.owner.isEqual(ctx.sender)) {
     fail("Connected character required for jump drive");
   }
-  if (!isTester(ctx.db, ctx.sender)) {
-    fail("Jump drives are open to testers only");
-  }
-
   const requestJson = encodeCanonicalRequest({
     op: "request-ship-jump-drive-v1",
     shipId: args.shipId,
@@ -785,6 +790,11 @@ export function requestShipJumpDrive(
     sizeClass,
     installed: !!row?.installed,
     driveDamaged: isDriveMountDamaged(ctx.db, args.shipId),
+    ...(!isQuantumTankSize(row?.tankSize ?? "")
+      ? { tank: "none" as const }
+      : isQuantumTankDestroyed(ctx.db, args.shipId)
+        ? { tank: "destroyed" as const }
+        : {}),
     phase,
     nowMicros: now,
     cooldownUntilMicros: row?.cooldownUntilMicros ?? 0n,
@@ -1224,15 +1234,13 @@ export function stepShipJumpDrives(ctx: Context): void {
 // ------------------------------------------------------------------ filtered view
 
 /**
- * Tester-gated, actor-scoped view of large-ship jump drives.
+ * Actor-scoped view of large-ship jump drives.
  * Own ship (aboard or owner) receives full drive telemetry; nearby visible ships
  * receive only active jump cues (`charging` / `opening` / `transit` / `exit`) with
  * zero private pilot, fuel, target or cooldown disclosure.
  */
 export function visibleShipJumpDrives(ctx: ReadContext) {
-  if (!ctx.db.shipJumpDrive.count() || !isTester(ctx.db, ctx.sender)) {
-    return [];
-  }
+  if (!ctx.db.shipJumpDrive.count()) return [];
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   const aboardShipId = actor?.shipId ?? "";
   const ids = new Set(visibleShipIds(ctx));
@@ -1262,7 +1270,14 @@ export function visibleShipJumpDrives(ctx: ReadContext) {
       targetName: own ? row.targetName : "",
       energyChargedMJ: row.energyChargedMJ,
       energyRequiredMJ: row.energyRequiredMJ,
-      powerAvailableKw: own ? row.powerAvailableKw : 0,
+      // Before a charge: what the drive would get, so that the pilot knows what is missing (#1208).
+      powerAvailableKw: !own
+        ? 0
+        : isJumpDriveActivePhase(row.phase)
+          ? row.powerAvailableKw
+          : shipId === aboardShipId
+            ? Math.floor(availableJumpDrivePowerKw(ctx, shipId) / 10) * 10
+            : 0,
       fuelPlannedL: own ? row.fuelPlannedL : 0,
       shipMassKg: own ? (shipJumpMassKg(ctx.db, shipId, row) ?? 0) : 0,
       reasonCode: own ? row.reasonCode : "",

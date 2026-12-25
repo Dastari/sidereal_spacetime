@@ -32,8 +32,8 @@ export interface ShipComponentLike {
   };
   massKg: number;
   crew: { station: string | null; berths: number };
-  power: { activeKw: number; generationKw: number };
-  heat: { activeKw: number; rejectionKw: number };
+  power: { idleKw?: number; activeKw: number; generationKw: number };
+  heat: { idleKw?: number; activeKw: number; rejectionKw: number };
   propulsion: {
     role: string;
     thrustKn: number;
@@ -77,6 +77,9 @@ export function prefabSpecFromComponent(
     )
       attach.push(s);
   const heightM = hi[2] - lo[2];
+  // A jump drive charges for a few seconds, with a rule of its own (`jumpDriveBuildProblems`).
+  // What a ship has to feed all the time is its rest.
+  const jumps = c.propulsion?.role === "jump";
   return {
     id: c.id,
     label: /\b(SM|MD|LG|XL)\b/.test(c.name)
@@ -87,7 +90,9 @@ export function prefabSpecFromComponent(
         ? `console.${c.variant}`
         : c.kind === "cargo-door"
           ? "cargo-door"
-          : c.family,
+          : jumps
+            ? "jump-drive"
+            : c.family,
     sizeClass: c.sizeClass,
     attach,
     cells: [c.mount.cells[0], c.mount.cells[1]],
@@ -112,8 +117,8 @@ export function prefabSpecFromComponent(
         ? c.propulsion.thrustKn * 1000
         : undefined,
     powerGenerationW: c.power.generationKw * 1000,
-    powerDrawW: c.power.activeKw * 1000,
-    heatW: c.heat.activeKw * 1000,
+    powerDrawW: ((jumps && c.power.idleKw) || c.power.activeKw) * 1000,
+    heatW: ((jumps && c.heat.idleKw) || c.heat.activeKw) * 1000,
     heatRejectionW: c.heat.rejectionKw * 1000,
     // Only control components (consoles) provide stations; crew.station on other parts names
     // the operator role, not a seat.

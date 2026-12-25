@@ -11,6 +11,10 @@
 import { GUN_ITEMS, gunItem } from "./gun-items";
 import { splitLook } from "./gun-looks";
 import { MEDKIT_KINDS } from "./medkits";
+import {
+  QUANTUM_CANISTER_CREW_ITEM,
+  QUANTUM_CANISTER_DEFINITION,
+} from "./quantum-canister";
 import raw from "./crew-items-r001.json";
 import armedRaw from "./crew-items-r001-armed.json";
 import {
@@ -369,10 +373,25 @@ const MEDKIT_ITEMS = MEDKIT_KINDS.map((m): CrewItemDefinition => ({
   references: [],
   grid: { width: m.width, height: m.height, view: "side" },
 }));
+/** Carried in both hands like the cargo box; its own model is in the study catalogue. */
+const QUANTUM_CANISTER: CrewItemDefinition = {
+  ...R001_ITEMS.find((i) => i.id === "cargo-box")!,
+  id: QUANTUM_CANISTER_CREW_ITEM,
+  name: QUANTUM_CANISTER_DEFINITION.name,
+  label: QUANTUM_CANISTER_DEFINITION.name.toUpperCase(),
+  subLabel: "QUANTUM FUEL",
+  references: [],
+  grid: {
+    width: QUANTUM_CANISTER_DEFINITION.width,
+    height: QUANTUM_CANISTER_DEFINITION.height,
+    view: "side",
+  },
+};
 export const CREW_ITEMS: readonly CrewItemDefinition[] = [
   ...R001_ITEMS,
   ...OWN_GUNS,
   ...MEDKIT_ITEMS,
+  QUANTUM_CANISTER,
 ];
 export const CREW_ITEM_FX: readonly CrewItemFxDefinition[] =
   CREW_ITEM_CATALOG.fx;

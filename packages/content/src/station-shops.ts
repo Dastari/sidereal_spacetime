@@ -16,6 +16,7 @@ import { isDroneItemId } from "./drone-rules";
 import { type ItemQuality, QUALITY_PRICE, uniqueQuality } from "./item-rolls";
 import { rollModel } from "./roll-models";
 import { provision } from "./provisions";
+import { QUANTUM_CANISTER_ID } from "./quantum-canister";
 import { isShipGoods, SHIP_GOODS } from "./factory-goods";
 import {
   REPAIR_PART_PRICE,
@@ -67,7 +68,8 @@ export type ShopGoods =
   | "ship-gun"
   | "shield"
   | "plate"
-  | "ship-fitting";
+  | "ship-fitting"
+  | "ship-fuel";
 export interface ShopRule {
   /** Tab in the shop window. */
   section: string;
@@ -164,6 +166,7 @@ export function shopGoods(d: InventoryDefinition): ShopGoods | undefined {
           ? "clothing"
           : "armour";
   if (d.storage) return "bag";
+  if (d.id === QUANTUM_CANISTER_ID) return "ship-fuel";
   if (d.reservoir) return "canister";
   if (SHOP_METALS.includes(d.id) || isShipGoods(d.id)) return "metal";
   const part = shipPart(d.id);
@@ -219,6 +222,7 @@ const FIXED_PRICE: Readonly<Record<string, number>> = {
   "medkit-cuff": 95,
   medgun: 380,
   "resource-canister": 60,
+  [QUANTUM_CANISTER_ID]: 120,
   "patch-kit": 45,
   "repair-drone": 180,
   ...Object.fromEntries(
@@ -290,6 +294,7 @@ const FULL_STOCK: Readonly<Record<ShopGoods, number>> = {
   shield: 2,
   plate: 8,
   "ship-fitting": 2,
+  "ship-fuel": 24,
 };
 /** Rounds go by the hundred, a missile or a torpedo is one heavy piece. */
 const FULL_STOCK_OF: Readonly<Record<string, number>> = {
@@ -298,6 +303,7 @@ const FULL_STOCK_OF: Readonly<Record<string, number>> = {
   "ship-ammo-flak-40mm": 200,
   "ship-ammo-missile-std": 16,
   "ship-ammo-torpedo-hvy": 2,
+  "part.warp-drive.lg": 1,
   ...METAL_SHELF,
 };
 export const SHOP_BUY_LIMIT = 20;
@@ -528,6 +534,7 @@ export const STATION_SHOPS: readonly StationShop[] = [
         section: "Air and computers",
         ids: ["part.life-support.sm", "part.computer-core.sm"],
       },
+      { section: "Quantum fuel", goods: ["ship-fuel"] },
     ],
     markup: 1,
   },

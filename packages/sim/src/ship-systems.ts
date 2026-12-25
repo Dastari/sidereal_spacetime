@@ -476,7 +476,8 @@ function loadOf(
   mode: ShipSystemsMode,
   p?: ShipComponentPlacement,
 ): Load {
-  if (d.status === "future") return "idle";
+  // A jump drive draws more only while it charges, and the world adds that itself.
+  if (d.status === "future" || d.kind === "warp-drive") return "idle";
   if (mode === "cruise" && p && d.propulsion?.role === "main") {
     const [, fy] = orientShipVector([0, 1, 0], p.quarterTurns, p.reflected);
     if (fy <= 0.5) return "idle";
@@ -761,6 +762,7 @@ export function compileShipSystems(input: ShipSystemsInput): ShipSystemsReport {
           port.direction !== "out" &&
           !port.id.startsWith("shore-") &&
           port.channel !== "ammo" &&
+          port.channel !== "quantum" &&
           !connected.has(`${p.id}:${port.id}`)
         )
           issue(
@@ -1618,6 +1620,7 @@ export function autoWireShipComponents(
     "coolant",
     "fuel",
     "ventilation",
+    "quantum",
   ],
 ): ShipComponentConnection[] {
   if (components.length > SHIP_SYSTEMS_LIMITS.components)
@@ -1712,7 +1715,8 @@ export function shipComponentServicePorts(
   const out: ServicePort[] = [];
   for (const port of definition.ports) {
     const rate = SHIP_CHANNEL_TO_SERVICE_RATE[port.channel];
-    if (rate === null || port.channel === "ammo") continue;
+    if (rate === null || port.channel === "ammo" || port.channel === "quantum")
+      continue;
     const { position } = placedShipPort(
       placement,
       port,

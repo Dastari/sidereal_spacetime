@@ -255,6 +255,18 @@ it("shows large-ship jump drive status, fuel shortage, hyperspace moment and com
     title: "Ready",
     command: { id: "open", text: "Start jump drive" },
   });
+  // Never "Ready" while the ship itself lacks something (#1208).
+  const missing = (over: Record<string, unknown>) =>
+    gatePanel(driveWorld(over), true, idle)?.gate;
+  expect(missing({ powerAvailableKw: 340 })).toMatchObject({
+    title: "Not ready",
+    text: expect.stringMatching(/1,500 kW.*340 kW/),
+    command: undefined,
+  });
+  expect(missing({ tankSize: "", tankCapacityL: 0, fuelL: 0 })).toMatchObject({
+    title: "Not ready",
+    text: "The jump drive has no quantum fuel tank.",
+  });
 
   expect(jumpGateScene(driveWorld({ phase: "transit" }))?.jump).toMatchObject({
     phase: "travel",

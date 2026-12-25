@@ -1,0 +1,167 @@
+/**
+ * The jump drive as parts of a ship (#1203): what the plan has decides what `ship_jump_drive` says.
+ * A drive that testers fitted without a plan stays as it is.
+ */
+import {
+  SenderError,
+  type InferSchema,
+  type ReducerCtx,
+} from "spacetimedb/server";
+import type world from "./index";
+import {
+  isJumpDrivePart,
+  isQuantumTankPart,
+  QUANTUM_TANK_PARTS,
+} from "@sidereal/content/jump-parts";
+import { QUANTUM_CANISTER_ID } from "@sidereal/content/quantum-canister";
+import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import {
+  isJumpDrivePreCommitPhase,
+  isQuantumTankSize,
+  QUANTUM_FUEL_CANISTER,
+  QUANTUM_FUEL_TANKS,
+} from "@sidereal/sim/jump-drive";
+import { ownedGameShipAccess } from "./game-ship-access-authority";
+import { transaction } from "./inventory";
+import { spendItemUnit } from "./medkit-use";
+import { shipPrefabBinding } from "./ship-logic";
+import { wakeShipPower } from "./ship-rest";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type Db = Pick<
+  Context["db"],
+  "constructionInstance" | "shipComponentDamage" | "shipJumpDrive"
+>;
+
+function fail(message: string): never {
+  throw new SenderError(message);
+}
+
+const partsOf = (doc: ShipPrefabDocumentV1 | undefined) => ({
+  drive: doc?.mounts.find((m) => isJumpDrivePart(m.component)),
+  tank: doc?.mounts.find((m) => isQuantumTankPart(m.component)),
+});
+
+/** Brings the drive and the tank of a ship in line with its plan, after it was built from `before`. */
+export function settleBuiltJumpDrive(
+  ctx: Context,
+  shipId: string,
+  before: ShipPrefabDocumentV1 | undefined,
+  after: ShipPrefabDocumentV1,
+) {
+  const had = partsOf(before),
+    has = partsOf(after);
+  if (!had.drive && !had.tank && !has.drive && !has.tank) return;
+  const table = ctx.db.shipJumpDrive,
+    row = table.shipId.find(shipId);
+  if (!has.drive && !has.tank) {
+    if (row) table.shipId.delete(shipId);
+    return;
+  }
+  const installed = !!has.drive,
+    tankSize = has.tank ? QUANTUM_TANK_PARTS[has.tank.component]! : "",
+    tankCapacityL = tankSize ? QUANTUM_FUEL_TANKS[tankSize].capacityL : 0,
+    fuelL = Math.min(row?.fuelL ?? 0, tankCapacityL);
+  if (
+    row?.installed === installed &&
+    row.tankSize === tankSize &&
+    row.tankCapacityL === tankCapacityL &&
+    row.fuelL === fuelL
+  )
+    return;
+  const now = ctx.timestamp.microsSinceUnixEpoch,
+    stopped = !row || isJumpDrivePreCommitPhase(row.phase);
+  const next = {
+    ...(row ?? {
+      shipId,
+      cooldownUntilMicros: 0n,
+      sequenceId: 0n,
+      originSystemId: "",
+      targetSystemId: "",
+      targetX: 0,
+      targetY: 0,
+      targetName: "",
+      arrivalX: 0,
+      arrivalY: 0,
+      arrivalHeading: 0,
+      revision: 0n,
+    }),
+    // A charge does not go on in a drive that was just worked on.
+    ...(stopped && {
+      phase: "standby",
+      phaseStartedAtMicros: now,
+      phaseDurationMicros: 0n,
+      lastSteppedMicros: now,
+      activePilotCharacterId: "",
+      energyChargedMJ: 0,
+      energyRequiredMJ: 0,
+      powerAvailableKw: 0,
+      fuelPlannedL: 0,
+      reasonCode: "",
+    }),
+    ...{ installed, tankSize, tankCapacityL, fuelL },
+  } as Parameters<typeof table.insert>[0];
+  next.revision += 1n;
+  if (row) table.shipId.update(next);
+  else table.insert(next);
+  wakeShipPower(ctx.db, shipId);
+}
+
+/** The tank of the plan is shot to pieces; one that testers fitted has nothing that can be hit. */
+export function isQuantumTankDestroyed(db: Db, shipId: string) {
+  const { tank } = partsOf(shipPrefabBinding(db, shipId)?.doc);
+  return (
+    !!tank &&
+    db.shipComponentDamage.id.find(`${shipId}|mount:${tank.id}`)?.state ===
+      "destroyed"
+  );
+}
+
+export interface FillQuantumTankArgs {
+  /** A canister of quantum fuel in reach. */
+  itemId: string;
+  expectedRevision: bigint;
+  operationId: string;
+}
+/** Pours one canister into the tank of the jump drive. It is sealed: all of it goes in, or nothing. */
+export function fillQuantumTank(ctx: Context, args: FillQuantumTankArgs) {
+  transaction(ctx, args, "fill-quantum-tank", [args.itemId], (a) => {
+    const { db } = ctx,
+      { shipId } = a.actor,
+      location = db.constructionLocation.characterId.find(a.actor.id);
+    if (!shipId || location?.instanceId !== shipId)
+      fail("Board a ship to fill its tank");
+    if (
+      !ownedGameShipAccess(
+        ctx,
+        shipId,
+        location.deckId,
+        ctx.timestamp.microsSinceUnixEpoch,
+      ).useObjects
+    )
+      fail("You cannot fill the tank of this ship");
+    const item = db.inventoryItem.id.find(args.itemId);
+    if (!item || !a.canItem(item.id)) fail("The canister is out of reach");
+    if (item.definitionId !== QUANTUM_CANISTER_ID)
+      fail("Only quantum fuel goes into this tank");
+    const row = db.shipJumpDrive.shipId.find(shipId);
+    if (!row || !isQuantumTankSize(row.tankSize))
+      fail("This ship has no quantum fuel tank");
+    if (isQuantumTankDestroyed(db, shipId))
+      fail("The quantum fuel tank is destroyed. Repair it first");
+    const { litres } = QUANTUM_FUEL_CANISTER;
+    if (row.tankCapacityL - row.fuelL < litres)
+      fail(
+        `The tank is full: a canister of ${litres} l does not go in any more`,
+      );
+    db.shipJumpDrive.shipId.update({
+      ...row,
+      fuelL: row.fuelL + litres,
+      revision: row.revision + 1n,
+    });
+    spendItemUnit(ctx, item, {
+      causationId: a.causationId ?? `quantum-fuel:${a.actor.id}`,
+      actorId: a.actor.id,
+    });
+  });
+}

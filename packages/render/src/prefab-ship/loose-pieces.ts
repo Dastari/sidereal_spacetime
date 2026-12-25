@@ -235,7 +235,11 @@ export function createLoosePieces(
       const { parts } = bake(
         `loose:${key}`,
         asset.meshes.filter(
-          (m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0,
+          (m): m is Mesh =>
+            m instanceof Mesh &&
+            m.getTotalVertices() > 0 &&
+            // In one plain colour the glass of a jump drive and its ball would hide the rest.
+            !/^(ball|glass_dark|puff)\b/.test(m.material?.name ?? ""),
         ),
         finishes.plan,
         scene,

@@ -4,6 +4,11 @@
  * The ship is its own gate: check, charge, open, go through (transit), arrive (exit),
  * cool down. No database, clock or random globals; every calculation is deterministic.
  */
+import {
+  QUANTUM_FUEL_CANISTER_KG,
+  QUANTUM_FUEL_CANISTER_L,
+} from "@sidereal/content/jump-parts";
+
 export const JUMP_DRIVE_ALLOWED_SIZES = ["L", "XL"] as const;
 
 /** Nominal power draw while charging (kW) and minimum power to start or hold a charge (kW). */
@@ -42,8 +47,8 @@ export const JUMP_DRIVE_EXIT_SPEED_MPS = 8;
 
 export const QUANTUM_FUEL_KG_PER_L = 2;
 export const QUANTUM_FUEL_CANISTER = {
-  litres: 10,
-  massKg: 25,
+  litres: QUANTUM_FUEL_CANISTER_L,
+  massKg: QUANTUM_FUEL_CANISTER_KG,
 } as const;
 
 export const QUANTUM_FUEL_TANKS = {
@@ -191,6 +196,8 @@ export type JumpDriveRefusalCode =
   | "only_large_ships"
   | "no_drive"
   | "drive_damaged"
+  | "no_tank"
+  | "tank_destroyed"
   | "already_active"
   | "on_cooldown"
   | "ship_docked"
@@ -205,7 +212,10 @@ export type JumpDriveRefusalCode =
 export interface JumpDriveStartInput {
   readonly sizeClass: string | undefined;
   readonly installed: boolean;
+  /** Shot to pieces: one that was only hit still works. */
   readonly driveDamaged: boolean;
+  /** What is wrong with the tank. */
+  readonly tank?: "none" | "destroyed";
   readonly phase: JumpDrivePhase;
   readonly nowMicros: bigint;
   readonly cooldownUntilMicros: bigint;
@@ -233,6 +243,9 @@ export type JumpDriveStartDecision =
       readonly code: JumpDriveRefusalCode;
       readonly message: string;
     };
+
+export const jumpPowerText = (availableKw: number) =>
+  `The jump drive needs at least ${JUMP_DRIVE_MIN_POWER_KW.toLocaleString("en-US")} kW to charge. The ship has ${Math.max(0, Math.floor(availableKw) || 0).toLocaleString("en-US")} kW left for it.`;
 
 export function formatJumpCooldown(remainingMicros: bigint): string {
   const totalSeconds = Math.max(
@@ -267,8 +280,21 @@ export function evaluateJumpDriveStart(
     return {
       ok: false,
       code: "drive_damaged",
-      message: "The jump drive is damaged",
+      message: "The jump drive is destroyed. Repair it first",
     };
+  }
+  if (input.tank) {
+    return input.tank === "none"
+      ? {
+          ok: false,
+          code: "no_tank",
+          message: "The jump drive has no quantum fuel tank",
+        }
+      : {
+          ok: false,
+          code: "tank_destroyed",
+          message: "The quantum fuel tank is destroyed. Repair it first",
+        };
   }
   if (isJumpDriveActivePhase(input.phase)) {
     return {
@@ -336,7 +362,7 @@ export function evaluateJumpDriveStart(
     return {
       ok: false,
       code: "insufficient_power",
-      message: "Needs at least 1,500 kW of power to charge the jump drive",
+      message: jumpPowerText(input.powerAvailableKw),
     };
   }
   const fuelRequiredL = quantumFuelRequiredL(input.shipMassKg, input.distanceM);

@@ -1,3 +1,4 @@
+import { isJumpPart, jumpPartModel } from "./jump-parts";
 import { isContraband } from "./contraband";
 import { silencerItem } from "./silencers";
 import { shipCoverItem } from "./ship-covers";
@@ -9,11 +10,11 @@ import {
   refineryRuns,
 } from "./factory";
 import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
-import { buildShipComponentCatalog } from "./ship-components-source";
+import { playerShipComponents } from "./ship-components-source";
 import { shipPart } from "./ship-part-items";
 import { FED_SENTINEL, PREFAB_SHIPS } from "./prefabs/index";
 import { machineBuildPrice } from "./build-prices";
-import { shipMaterials } from "./ship-materials";
+import { jumpDriveCrystalKg, shipMaterials } from "./ship-materials";
 import { defaultPrefabComponentCatalog } from "./ship-prefab-catalog";
 import { shipPartPrice } from "./goods-prices";
 
@@ -236,7 +237,9 @@ const PARTS: Record<string, string> = {
   rcs: "alloy-sheet nozzle",
   "vtol-thruster": "alloy-sheet nozzle servo",
   "resonance-drive": "alloy-sheet nozzle coil phase-quartz-lattice",
-  "warp-drive": "metal-frame coil heat-exchanger phase-quartz-lattice",
+  // And the crystal: `jumpDriveCrystalKg`.
+  "warp-drive": "metal-frame coil heat-exchanger",
+  "quantum-tank": "alloy-sheet pressure-vessel",
   reactor: "alloy-sheet heat-exchanger pressure-vessel enriched-uranium",
   "aux-generator": "alloy-sheet coil pressure-vessel",
   battery: "alloy-sheet battery-cell wire",
@@ -500,7 +503,7 @@ export function manufacturingCatalog() {
       output,
     );
   }
-  for (const c of buildShipComponentCatalog().components) {
+  for (const c of playerShipComponents()) {
     const facility = (
       {
         SM: "fabricator_sm",
@@ -515,8 +518,16 @@ export function manufacturingCatalog() {
     recipe(
       "component:" + c.id,
       facility,
-      bill(inputs, c.massKg),
-      c.art.glb ?? model(c.id),
+      c.kind === "warp-drive"
+        ? {
+            ...bill(inputs, c.massKg),
+            "phase-quartz-lattice": jumpDriveCrystalKg(c.massKg),
+          }
+        : bill(inputs, c.massKg),
+      c.art.glb ??
+        (isJumpPart(c.id)
+          ? jumpPartModel(c.id)!.replace("/assets/", "assets/runtime/")
+          : model(c.id)),
       c.massKg,
       c.name,
       shipPartPrice(c),

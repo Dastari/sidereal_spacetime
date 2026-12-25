@@ -13,6 +13,12 @@ import {
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import {
+  isJumpDrivePart,
+  isQuantumTankPart,
+  QUANTUM_TANK_PARTS,
+  type QuantumTankSize,
+} from "@sidereal/content/jump-parts";
 import type { DeckObstacle } from "./construction-collision";
 import { planRectToShip, prefabDeckBlockers } from "./prefab-deck-objects";
 
@@ -35,6 +41,8 @@ export interface JumpDriveFootprints {
   readonly drive: PlanRect;
   /** True when the prefab already defines a native `warp-drive.*` mount (already in static blockers). */
   readonly hasNativeDrive: boolean;
+  /** The same for a `quantum-tank.*` mount. */
+  readonly hasNativeTank: boolean;
   /** Solid model/collision footprint of the quantum fuel tank in plan metres, when placed. */
   readonly tank?: PlanRect;
 }
@@ -51,7 +59,49 @@ interface ResolvedPlacement {
   readonly size: "lg" | "xl";
   readonly drive: JumpPartPlace & { readonly rect: Rect };
   readonly hasNativeDrive: boolean;
+  readonly hasNativeTank: boolean;
   readonly tank?: JumpPartPlace & { readonly rect: Rect };
+}
+
+export interface BuiltJumpPart extends JumpPartPlace {
+  /** The mount in the plan. */
+  readonly id: string;
+  readonly component: string;
+  readonly rect: Rect;
+}
+/** The drive and the tank that a plan has as parts of its own, either one alone as well. */
+export function builtJumpParts(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+): {
+  drive?: BuiltJumpPart;
+  tank?: BuiltJumpPart & { size: QuantumTankSize };
+} {
+  const part = (is: (component: string) => boolean) => {
+    const own = doc.mounts.find((m) => is(m.component));
+    if (!own) return undefined;
+    const place = placeMount(
+      own,
+      catalog.get(own.component),
+      doc.volumes.map(volumeGeometry),
+      doc,
+    );
+    return {
+      id: own.id,
+      component: own.component,
+      at: place.anchor,
+      facing: FACINGS[place.quarterTurns]!,
+      rect: place.rect as Rect,
+    };
+  };
+  const drive = part(isJumpDrivePart),
+    tank = part(isQuantumTankPart);
+  return {
+    ...(drive && { drive }),
+    ...(tank && {
+      tank: { ...tank, size: QUANTUM_TANK_PARTS[tank.component]! },
+    }),
+  };
 }
 
 function insetRect(r: Rect): Rect {
@@ -133,22 +183,10 @@ function resolveJumpDrivePlacement(
     return { best, m: bestM };
   };
   const tanks = places(TANK[tank], 0, [...taken, ...pads]);
-  const own = doc.mounts.find((m) => m.component.startsWith("warp-drive."));
-  let drive: (JumpPartPlace & { rect: Rect }) | undefined;
-  const hasNativeDrive = Boolean(own);
-  if (own) {
-    const place = placeMount(
-      own,
-      catalog.get(own.component),
-      doc.volumes.map(volumeGeometry),
-      doc,
-    );
-    drive = {
-      at: place.anchor,
-      facing: FACINGS[place.quarterTurns],
-      rect: place.rect,
-    };
-  }
+  const built = builtJumpParts(doc, catalog),
+    hasNativeDrive = !!built.drive,
+    hasNativeTank = !!built.tank;
+  let drive: (JumpPartPlace & { rect: Rect }) | undefined = built.drive;
   if (!drive) {
     let choice = places(CELLS[size], 1, [...taken, ...pads]);
     if (!choice.length) choice = places(CELLS[size], 1, taken);
@@ -162,11 +200,13 @@ function resolveJumpDrivePlacement(
     }
   }
   if (!drive) return;
-  const { best } = nearest(drive);
+  // A drive of the plan has the tank of the plan, or none yet.
+  const best = built.tank ?? (hasNativeDrive ? undefined : nearest(drive).best);
   return {
     size,
     drive,
     hasNativeDrive,
+    hasNativeTank,
     ...(best && { tank: best }),
   };
 }
@@ -201,7 +241,12 @@ export function jumpDriveFootprints(
       ? placed.drive.rect
       : insetRect(placed.drive.rect),
     hasNativeDrive: placed.hasNativeDrive,
-    ...(placed.tank && { tank: insetRect(placed.tank.rect) }),
+    hasNativeTank: placed.hasNativeTank,
+    ...(placed.tank && {
+      tank: placed.hasNativeTank
+        ? placed.tank.rect
+        : insetRect(placed.tank.rect),
+    }),
   };
 }
 
@@ -226,7 +271,7 @@ export function jumpDriveDeckObstacles(
       vertices: planRectToShip(doc, fp.drive),
     });
   }
-  if (fp.tank) {
+  if (fp.tank && !fp.hasNativeTank) {
     out.push({
       id: "jump-drive:tank",
       definitionId: `quantum-tank:${tank}`,

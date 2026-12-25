@@ -39,6 +39,8 @@ import {
   PREFAB_UPGRADE_SOURCES,
   REGISTERED_PREFAB_PINS,
 } from "./prefab-ship-pins";
+import { prefabBindingOf } from "./combat-damage";
+import { settleBuiltJumpDrive } from "./jump-drive-parts";
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import { TRUSTED_PREFAB_BLUEPRINT_PREFIX } from "@sidereal/sim/game-ship-access";
@@ -614,6 +616,12 @@ export function applyPrefabReplacement(
     motion.heading !== p.motion.heading
   )
     fail("reinstall did not preserve identity, pose and qualified target pins");
+  settleBuiltJumpDrive(
+    ctx,
+    p.ship.id,
+    prefabBindingOf(p.instance)?.doc,
+    p.template.prefab,
+  );
   if (ship.revision <= p.ship.revision)
     ctx.db.ship.id.update({ ...ship, revision: p.ship.revision + 1n });
   // Source identity sets still identify all newly created source-scoped rows; other rows must remain identical.

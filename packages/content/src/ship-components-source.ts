@@ -51,9 +51,14 @@ export const SHIP_COMPONENT_CATALOG_ID = "ship-components-v1";
  * - 5 (2026-12-23, #806; one building system: size and power limit a part, not the word station):
  *   adds the XXL roof parts, everything else as in revision 4. Keystone reads it. Ships stay on 4
  *   until there is a hull class and a place in the shipyard for XXL parts.
+ * - 6 (2026-12-25, #1203): the jump drive is real and takes quantum fuel from one of two tanks,
+ *   everything else as in revision 5. The ship builder reads it (`SHIP_BUILD_CATALOG_REVISION`). A
+ *   ship keeps its own revision until a jump drive is built into it.
  */
 export const SHIP_COMPONENT_CATALOG_REVISION = 4;
-export const SHIP_COMPONENT_CATALOG_REVISIONS = [1, 2, 3, 4, 5] as const;
+export const SHIP_COMPONENT_CATALOG_REVISIONS = [1, 2, 3, 4, 5, 6] as const;
+/** What a player can build with, and what shops and factories know. */
+export const SHIP_BUILD_CATALOG_REVISION = 6;
 export type ShipComponentCatalogRevision =
   (typeof SHIP_COMPONENT_CATALOG_REVISIONS)[number];
 /** Art-library revision directory that holds the exported component GLBs. */
@@ -127,6 +132,7 @@ const CONNECTOR: Record<ShipComponentChannel, [string, string]> = {
   fuel: ["fuel", "fuel-std"],
   ventilation: ["air", "atm-std"],
   ammo: ["ballistic", "feed-std"],
+  quantum: ["quantum-fuel", "quantum-std"],
 };
 interface PortSpec {
   id: string;
@@ -217,6 +223,7 @@ interface KindSpec {
     active?: PerSize<number>;
     capacityL?: PerSize<number>;
     outLps?: PerSize<number>;
+    quantumCapacityL?: PerSize<number>;
   };
   air?: {
     supplyM3s?: PerSize<number>;
@@ -420,6 +427,7 @@ function build(spec: KindSpec): ShipComponentDefinition[] {
         fuelIdleLps: at(spec.fuel?.idle, i),
         fuelActiveLps: fuelActive,
         fuelCapacityL: fuelCap,
+        quantumFuelCapacityL: spec.fuel?.quantumCapacityL?.[i],
         airSupplyM3s: airOut,
         crewSupported: at(spec.air?.crewSupported, i),
         reserveCrewHours: at(spec.air?.reserveCrewHours, i),
@@ -852,11 +860,13 @@ const vtolSpec: KindSpec = {
     "FUTURE: vertical gameplay needs its own design and tests (AGENTS.md). Rejected by the compiler unless future parts are allowed; never feeds planar flight.",
 };
 
-const warpSpec: KindSpec = {
+const warpSpec = (rev: number): KindSpec => ({
   kind: "warp-drive",
-  name: "Warp drive",
+  name: rev >= 6 ? "Jump drive" : "Warp drive",
   family: "propulsion",
-  status: "future",
+  ...(rev >= 6
+    ? { extraPorts: () => [QUANTUM_IN], revision: () => 6 }
+    : { status: "future" as const }),
   sizes: ["LG", "XL"],
   sockets: ["interior"],
   cells: (i) =>
@@ -864,14 +874,19 @@ const warpSpec: KindSpec = {
       [3, 4],
       [4, 5],
     ][i] as [number, number],
-  envelope: (i) => interior([3, 4][i], [4, 5][i], [2.6, 3.2][i]),
+  envelope: (i) =>
+    interior([3, 4][i], [4, 5][i], (rev >= 6 ? [2.22, 2.31] : [2.6, 3.2])[i]),
   massKg: [6500, 12000],
   hp: [600, 1000],
   armor: [6, 8],
   destroyedEffect: "explosion",
   explosionDamage: [1500, 3000],
   crew: { automation: "manual", station: "engineer", operators: 1 },
-  power: { idle: [5, 10], active: [1500, 4000], peak: [1800, 4800] },
+  // From revision 6 what the jump needs (`jump-drive.ts` in packages/sim): 2 MW for either size.
+  power:
+    rev >= 6
+      ? { idle: [5, 10], active: [2000, 2000], peak: [2000, 2000] }
+      : { idle: [5, 10], active: [1500, 4000], peak: [1800, 4800] },
   heat: { idle: [2, 4], active: [300, 800] },
   data: { demandKbps: [500, 1000], slotsUsed: [2, 2] },
   stats: () => propulsion("jump", 0, 0, 0, 30, null),
@@ -880,7 +895,49 @@ const warpSpec: KindSpec = {
   techTier: [4, 4],
   kitKey: (_i, s) => `x.warp.${s}`,
   notes:
-    "FUTURE: jump travel is not designed. Charge draw shown so power planning can reserve it.",
+    rev >= 6
+      ? "Takes the ship to another star system. Active power and heat are only drawn while it charges, 15 s (LG) or 20 s (XL)."
+      : "FUTURE: jump travel is not designed. Charge draw shown so power planning can reserve it.",
+});
+const QUANTUM_LPS = 40;
+const QUANTUM_IN: PortSpec = {
+  id: "quantum-in",
+  channel: "quantum",
+  direction: "in",
+  capacity: QUANTUM_LPS,
+};
+const quantumTankSpec: KindSpec = {
+  kind: "quantum-tank",
+  name: "Quantum fuel tank",
+  family: "power",
+  sizes: ["MD", "LG"],
+  sockets: ["interior"],
+  cells: (i) =>
+    [
+      [2, 1],
+      [2, 2],
+    ][i] as [number, number],
+  envelope: (i) => interior(2, [1, 2][i], 0.92),
+  massKg: [450, 900],
+  hp: [220, 420],
+  armor: [3, 4],
+  destroyedEffect: "fuel-leak",
+  fuel: { quantumCapacityL: [140, 280] },
+  extraPorts: () => [
+    {
+      id: "quantum-out",
+      channel: "quantum",
+      direction: "out",
+      capacity: QUANTUM_LPS,
+    },
+  ],
+  revision: () => 6,
+  cost: [9000, 18000],
+  buildTimeS: [240, 360],
+  techTier: [3, 4],
+  kitKey: () => null,
+  notes:
+    "Dry mass shown; quantum fuel adds 2 kg/L. Filled from canisters of 10 L. Only the jump drive burns it.",
 };
 
 // --------------------------------------------------------------------- power
@@ -2642,7 +2699,7 @@ const specsFor = (rev: number): readonly KindSpec[] => [
   resonanceSpec(rev),
   rcsSpec(rev),
   vtolSpec,
-  warpSpec,
+  warpSpec(rev),
   reactorSpec,
   batterySpec,
   capacitorSpec,
@@ -2681,6 +2738,7 @@ const specsFor = (rev: number): readonly KindSpec[] => [
   ...consoleSpecs,
   bunkSpec,
   ...(rev >= 5 ? XXL_SPECS : []),
+  ...(rev >= 6 ? [quantumTankSpec] : []),
 ];
 
 /** XL propulsion is rear-only (grammar rule, design doc r006). */
@@ -2745,6 +2803,9 @@ export function buildShipComponentCatalog(
       data: "kbit/s",
       ventilation: "m3/s",
       ammo: "rounds/s (capacity kg)",
+      ...(revision >= 6
+        ? { quantum: "L/s (capacity L, 2 kg/L)" }
+        : ({} as Record<string, string>)),
       thrust: "kN",
       distance: "m",
       angle: "deg",
@@ -2763,3 +2824,9 @@ export function buildShipComponentCatalog(
     components,
   };
 }
+
+/** Every component that a player can build with: XXL parts belong to stations. */
+export const playerShipComponents = () =>
+  buildShipComponentCatalog(SHIP_BUILD_CATALOG_REVISION).components.filter(
+    (c) => c.sizeClass !== "XXL",
+  );
