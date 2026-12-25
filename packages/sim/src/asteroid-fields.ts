@@ -277,6 +277,129 @@ export function fieldWorldBounds(
   };
 }
 
+type Loop = [x: number, y: number][];
+/** A field as a chart shows it: its name and border, never what is in it. World metres, whole. The
+ * loops are one shape by the nonzero rule: those that overlap are one, a turned one is a hole. */
+export interface ChartedField {
+  id: string;
+  name: string;
+  /** In the middle of the rocks. */
+  at: [x: number, y: number];
+  loops: Loop[];
+}
+export function chartField(
+  field: AsteroidField,
+  bodies?: BodyLookup,
+): ChartedField {
+  const o = fieldOrigin(field, bodies);
+  const r = field.outerRadius ?? Math.max(field.width, field.length) / 2;
+  let middle = { x: 0, y: 0 };
+  /** Around one point, against the clock, or the part `from` to `from + sweep`. */
+  const around = (
+    a: number,
+    b = a,
+    { x = 0, y = 0, turn = 0, from = 0, sweep = TWO_PI, steps = 48 } = {},
+  ): Loop =>
+    Array.from({ length: sweep < TWO_PI ? steps + 1 : steps }, (_, i) => {
+      const angle = from + (sweep * i) / steps,
+        [px, py] = [Math.cos(angle) * a, Math.sin(angle) * b];
+      return [
+        x + px * Math.cos(turn) - py * Math.sin(turn),
+        y + px * Math.sin(turn) + py * Math.cos(turn),
+      ];
+    });
+  const loops = ((): Loop[] => {
+    switch (field.shape) {
+      case "disc":
+        return [around(r)];
+      case "ring": {
+        const inner = field.innerRadius ?? 0,
+          sweep = Math.min(TWO_PI, field.arcSweepRad ?? TWO_PI),
+          from = field.arcStartRad ?? 0,
+          part = sweep < TWO_PI - 1e-6,
+          half = part ? from + sweep / 2 : Math.PI / 2;
+        middle = {
+          x: (Math.cos(half) * (inner + r)) / 2,
+          y: (Math.sin(half) * (inner + r)) / 2,
+        };
+        if (!part)
+          return inner > 0 ? [around(r), around(inner).reverse()] : [around(r)];
+        const steps = 24,
+          arc = around(r, r, { from, sweep, steps });
+        return [
+          inner > 0
+            ? [
+                ...arc,
+                ...around(inner, inner, { from, sweep, steps }).reverse(),
+              ]
+            : [...arc, [0, 0]],
+        ];
+      }
+      case "ellipse":
+        return [
+          around(field.width / 2, field.length / 2, {
+            turn: field.rotationRad ?? 0,
+          }),
+        ];
+      case "ellipsoid":
+        return [around(field.width / 2, field.length / 2)];
+      case "box": {
+        const [x, y] = [field.width / 2, field.length / 2];
+        return [
+          [
+            [x, y],
+            [-x, y],
+            [-x, -y],
+            [x, -y],
+          ],
+        ];
+      }
+      case "polygon":
+        return [
+          (field.vertices.some((v) => v.in || v.out)
+            ? compileZonePath(field.vertices)
+            : field.vertices
+          ).map(({ x, y }) => [x, y]),
+        ];
+      case "belt": {
+        const half = (field.beltWidth ?? Math.max(field.width, 100)) / 2,
+          points = field.vertices;
+        middle = points[Math.floor(points.length / 2)] ?? middle;
+        return points.slice(1).map((to, i) => {
+          const from = points[i]!,
+            along = Math.atan2(to.y - from.y, to.x - from.x),
+            end = { sweep: Math.PI, steps: 12 };
+          return [
+            ...around(half, half, {
+              ...{ ...end, x: to.x, y: to.y },
+              from: along - Math.PI / 2,
+            }),
+            ...around(half, half, {
+              ...{ ...end, x: from.x, y: from.y },
+              from: along + Math.PI / 2,
+            }),
+          ];
+        });
+      }
+      case "blob": {
+        const drawn = (field.strokes ?? []).filter(({ op }) => op === "add");
+        middle = drawn[Math.floor(drawn.length / 2)] ?? middle;
+        const steps = drawn.length > 24 ? 12 : 24;
+        return drawn.map(({ x, y, radius }) =>
+          around(radius, radius, { x, y, steps }),
+        );
+      }
+    }
+  })();
+  return {
+    ...{ id: field.id, name: field.name },
+    at: [Math.round(o.x + middle.x), Math.round(o.y + middle.y)],
+    loops: loops.map((loop) =>
+      loop.map(([x, y]) => [Math.round(o.x + x), Math.round(o.y + y)]),
+    ),
+  };
+}
+
 /** Normalized angle delta from `start` moving counter-clockwise in [0, 2*PI). */
 function wrapAngle(rad: number): number {
   const m = rad % TWO_PI;

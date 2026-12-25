@@ -31,6 +31,7 @@ import {
 } from "./kit/overlays/menu";
 import { compassDegrees, type Rect } from "./layout";
 import type { GameUIState, GameUIActions } from "./index";
+import type { ChartedField } from "@sidereal/sim/asteroid-fields";
 import {
   EXPLORATION_CELL_M,
   EXPLORATION_OVERVIEW_CELL_M,
@@ -64,6 +65,8 @@ export type Navigation = {
   stage?: string;
   /** Public stations in this system; always visible without scanning. */
   stations?: readonly ChartStation[];
+  /** The asteroid fields of this system: everybody has them on the chart. */
+  fields?: readonly ChartedField[];
   /** Set while on foot inside a station so the chart marks you and your docked ship. */
   onStation?: {
     stationId: string;
@@ -340,6 +343,87 @@ export function drawStationBeacon(
   return { x, y, w, h };
 }
 
+/** The screen box of a field, or nothing when it is out of sight or a mere dot beside its station. */
+export function fieldOnScreen(
+  field: ChartedField,
+  project: (p: Point) => Point,
+  r: Rect,
+) {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const loop of field.loops)
+    for (const [x, y] of loop) {
+      const p = project({ x, y });
+      x0 = Math.min(x0, p.x);
+      y0 = Math.min(y0, p.y);
+      x1 = Math.max(x1, p.x);
+      y1 = Math.max(y1, p.y);
+    }
+  return x1 - x0 + (y1 - y0) > 60 &&
+    x1 > r.x &&
+    y1 > r.y &&
+    x0 < r.x + r.w &&
+    y0 < r.y + r.h
+    ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+    : undefined;
+}
+/** Asteroid fields: a faint patch full of small rocks, under everything else on the chart. The rocks
+ * are only a pattern. Where the real ones are the chart does not say. */
+export function drawFields(
+  ui: CanvasUI,
+  r: Rect,
+  fields: readonly ChartedField[],
+  project: (p: Point) => Point,
+  v: MapCamera,
+) {
+  const c = ui.ctx,
+    // Fixed to the world and doubled with the zoom, so nothing shimmers.
+    step = 2 ** Math.round(Math.log2(v.scale * 26));
+  for (const field of fields) {
+    const box = fieldOnScreen(field, project, r);
+    if (!box) continue;
+    c.save();
+    c.beginPath();
+    for (const loop of field.loops) {
+      loop.forEach(([x, y], i) => {
+        const p = project({ x, y });
+        if (i) c.lineTo(p.x, p.y);
+        else c.moveTo(p.x, p.y);
+      });
+      c.closePath();
+    }
+    c.fillStyle = alpha(palette.gold, 0.07);
+    c.fill();
+    if (field.loops.length === 1) {
+      c.strokeStyle = alpha(palette.gold, 0.45);
+      c.lineWidth = 1;
+      c.setLineDash([3, 5]);
+      c.stroke();
+      c.setLineDash([]);
+    }
+    c.clip();
+    const a = mapPlace(v, r, {
+        x: Math.max(r.x, box.x),
+        y: Math.max(r.y, box.y),
+      }),
+      b = mapPlace(v, r, {
+        x: Math.min(r.x + r.w, box.x + box.w),
+        y: Math.min(r.y + r.h, box.y + box.h),
+      });
+    c.fillStyle = alpha(palette.gold, 0.5);
+    for (let i = Math.floor(a.x / step); i <= b.x / step; i++)
+      for (let j = Math.floor(b.y / step); j <= a.y / step; j++) {
+        const n = Math.abs(Math.sin(i * 12.9898 + j * 78.233) * 43758.5453),
+          p = project({
+            x: (i + (n % 1)) * step,
+            y: (j + ((n * 7) % 1)) * step,
+          }),
+          size = 1 + Math.floor((n * 31) % 3);
+        c.fillRect(Math.round(p.x), Math.round(p.y), size, size);
+      }
+    c.restore();
+  }
+}
+
 /** One thing on the chart that can be pointed at. */
 type Named = ChartTarget;
 const fits = (r: Rect, boxes: readonly Rect[]) =>
@@ -436,6 +520,14 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         pixel: project(ps),
         radius: 18,
       });
+    for (const field of state.tactical?.fields ?? []) {
+      const [x, y] = field.at;
+      if (fieldOnScreen(field, project, r))
+        targets.push({
+          ...{ id: "field:" + field.id, name: field.name, point: { x, y } },
+          ...{ pixel: project({ x, y }), radius: 18 },
+        });
+    }
     const onStation = state.tactical?.onStation;
     let dockedShipPixel: Point | undefined;
     if (onStation) {
@@ -609,6 +701,9 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       ...(goal ? [goal] : []),
       ...(station ? [station] : []),
       ...(state.tactical?.stations ?? []),
+      ...(state.tactical?.fields ?? []).flatMap(({ loops }) =>
+        loops.flatMap((loop) => loop.map(([x, y]) => ({ x, y }))),
+      ),
       ...(state.tactical?.onStation?.dockedShip
         ? [state.tactical.onStation.dockedShip]
         : []),
@@ -735,6 +830,14 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       align: left ? "right" : undefined,
     });
   }
+  function drawFieldNames({ targets }: Chart) {
+    for (const { id, name, pixel } of targets)
+      if (id.startsWith("field:"))
+        drawText(ui, name, pixel.x, pixel.y - 9, {
+          ...{ name: true, size: 14, align: "center", width: 220 },
+          color: palette.gold,
+        });
+  }
   function drawPublicStations(chart: Chart) {
     const c = ui.ctx;
     for (const ps of chart.publicStations) {
@@ -808,7 +911,9 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       });
       if (onStation.dockedShip && dockedShipPixel) {
         const real = project(onStation.dockedShip);
-        if (Math.hypot(real.x - dockedShipPixel.x, real.y - dockedShipPixel.y) > 2) {
+        if (
+          Math.hypot(real.x - dockedShipPixel.x, real.y - dockedShipPixel.y) > 2
+        ) {
           c.beginPath();
           c.moveTo(real.x, real.y);
           c.lineTo(dockedShipPixel.x, dockedShipPixel.y);
@@ -1212,6 +1317,9 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
                   (i * step) / scale,
                   alpha(palette.blue, 0.26),
                 );
+            drawFields(ui, r, nav.fields ?? [], chart.project, {
+              ...frame.camera,
+            });
             drawReach(state, ship, chart);
             for (const mark of chart.marks)
               if (chart.gravity.has(mark.id))
@@ -1285,6 +1393,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
                 width,
               });
             }
+            drawFieldNames(chart);
             drawPublicStations(chart);
             if (goal) drawGoal(goal, chart, beacon);
             drawHelm(state, chart, goal);

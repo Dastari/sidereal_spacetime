@@ -7,6 +7,7 @@
     "./navigation-operator-activation.generated": "./src/navigation-operator-activation.generated.ts",
     ".": "./src/index.ts",
     "./star-systems": "./src/star-systems.ts",
+    "./mapped-fields": "./src/mapped-fields.ts",
     "./test-every": "./src/test-every.ts",
     "./silencers": "./src/silencers.ts",
     "./first-shot": "./src/first-shot.ts",

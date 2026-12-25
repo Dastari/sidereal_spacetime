@@ -134,6 +134,7 @@ import MergeInventoryStacksReducer from "./merge_inventory_stacks_reducer";
 import MoveCargoContainerReducer from "./move_cargo_container_reducer";
 import MoveInventoryItemReducer from "./move_inventory_item_reducer";
 import OpenStationRackReducer from "./open_station_rack_reducer";
+import OperatorApplySystemFieldsReducer from "./operator_apply_system_fields_reducer";
 import OperatorAssignPrefabShipReducer from "./operator_assign_prefab_ship_reducer";
 import OperatorCheckItemRollsReducer from "./operator_check_item_rolls_reducer";
 import OperatorDamageFactoryMachineReducer from "./operator_damage_factory_machine_reducer";
@@ -1976,6 +1977,7 @@ const reducersSchema = __reducers(
   __reducerSchema("move_cargo_container", MoveCargoContainerReducer),
   __reducerSchema("move_inventory_item", MoveInventoryItemReducer),
   __reducerSchema("open_station_rack", OpenStationRackReducer),
+  __reducerSchema("operator_apply_system_fields", OperatorApplySystemFieldsReducer),
   __reducerSchema("operator_assign_prefab_ship", OperatorAssignPrefabShipReducer),
   __reducerSchema("operator_check_item_rolls", OperatorCheckItemRollsReducer),
   __reducerSchema("operator_damage_factory_machine", OperatorDamageFactoryMachineReducer),

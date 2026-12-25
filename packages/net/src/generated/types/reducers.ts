@@ -106,6 +106,7 @@ import MergeInventoryStacksReducer from "../merge_inventory_stacks_reducer";
 import MoveCargoContainerReducer from "../move_cargo_container_reducer";
 import MoveInventoryItemReducer from "../move_inventory_item_reducer";
 import OpenStationRackReducer from "../open_station_rack_reducer";
+import OperatorApplySystemFieldsReducer from "../operator_apply_system_fields_reducer";
 import OperatorAssignPrefabShipReducer from "../operator_assign_prefab_ship_reducer";
 import OperatorCheckItemRollsReducer from "../operator_check_item_rolls_reducer";
 import OperatorDamageFactoryMachineReducer from "../operator_damage_factory_machine_reducer";
@@ -345,6 +346,7 @@ export type MergeInventoryStacksParams = __Infer<typeof MergeInventoryStacksRedu
 export type MoveCargoContainerParams = __Infer<typeof MoveCargoContainerReducer>;
 export type MoveInventoryItemParams = __Infer<typeof MoveInventoryItemReducer>;
 export type OpenStationRackParams = __Infer<typeof OpenStationRackReducer>;
+export type OperatorApplySystemFieldsParams = __Infer<typeof OperatorApplySystemFieldsReducer>;
 export type OperatorAssignPrefabShipParams = __Infer<typeof OperatorAssignPrefabShipReducer>;
 export type OperatorCheckItemRollsParams = __Infer<typeof OperatorCheckItemRollsReducer>;
 export type OperatorDamageFactoryMachineParams = __Infer<typeof OperatorDamageFactoryMachineReducer>;

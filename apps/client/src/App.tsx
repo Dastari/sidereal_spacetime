@@ -2578,6 +2578,7 @@ export default function App({
                 x: row.x,
                 y: row.y,
               })),
+            fields: activeSpaceRegion?.charted,
             onStation: stationHere
               ? (() => {
                   const ownShip = c

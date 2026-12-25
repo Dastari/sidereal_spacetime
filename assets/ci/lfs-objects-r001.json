@@ -28697,6 +28697,30 @@
           "bytes": 1306888
         }
       ]
+    },
+    {
+      "path": "assets/ci/mining-parts-r001-lfs.tar.xz",
+      "bytes": 37040,
+      "sha256": "eee7c823cf5b10705cebe73efcb0059562c3e312ea0b8bb6f522eac7cac8878f",
+      "status": "Icons of the mining laser and the tractor projector; CI hydration only",
+      "objects": [
+        {
+          "sha256": "05bf95e7d3715d38e150fc3b9f9b40739c1b77060b29444c74638dc75879be23",
+          "bytes": 8030
+        },
+        {
+          "sha256": "2ea8fae33035e9c767dde0ecd60108550cb9dd5bf9211b364c315b7532bb17a7",
+          "bytes": 9354
+        },
+        {
+          "sha256": "b22f531b45c0a242ac1a619e37abd39b75665bb7a59209982bc3e014c17379da",
+          "bytes": 10240
+        },
+        {
+          "sha256": "d280fab49fe0bda43b5b172cd66235059707a0001e65fd44201dca7bee5aa7eb",
+          "bytes": 8718
+        }
+      ]
     }
   ]
 }

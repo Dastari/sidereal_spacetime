@@ -148,6 +148,14 @@
       "sha256": "87aeb20133ea6b1ed4de7c65bca8546b97e65b8ffcaed7b66cca45d26b1df962",
       "model": "d274e3f64bfb08baedba7b097721cac995206e8ad438b72a156056bf46387981"
     },
+    "mining-laser.md": {
+      "sha256": "b22f531b45c0a242ac1a619e37abd39b75665bb7a59209982bc3e014c17379da",
+      "model": "7e1dbab10f7951c324515bc6e401131d424f09a8c46033baef9ebcfc92cd465a"
+    },
+    "mining-laser.sm": {
+      "sha256": "05bf95e7d3715d38e150fc3b9f9b40739c1b77060b29444c74638dc75879be23",
+      "model": "5810bbccd3bda2b38a0978657cc14a1208bc2d39c75dac4c54bf08fff80fc23b"
+    },
     "missile-pod.md": {
       "sha256": "559898a34a715be0b8599046c07cd63450dcf7286cfc2d58ddd78806a0a30330",
       "model": "831e225a9782b10f8d25d7618c6c6919d8759c31397979c45700a076ccd73f32"
@@ -239,6 +247,14 @@
     "thrust-block.sm": {
       "sha256": "3b7bd847cbbed7f6f7a583d155159fae483f9ad74c005fb86c04ccc30e6af0e7",
       "model": "707323172decac63229f8f7ef3f0b56071e65c4102c029879cbed63f4fd791cf"
+    },
+    "tractor-projector.md": {
+      "sha256": "2ea8fae33035e9c767dde0ecd60108550cb9dd5bf9211b364c315b7532bb17a7",
+      "model": "613c7c3a4ba324bb3bd5b1b32229f608e5a5876160b6872acd4f647372ae027a"
+    },
+    "tractor-projector.sm": {
+      "sha256": "d280fab49fe0bda43b5b172cd66235059707a0001e65fd44201dca7bee5aa7eb",
+      "model": "baead2cfd39ba3594a65d1f631f19e1a57fa30cff6c2b3776268dc18c6383fc1"
     }
   }
 }

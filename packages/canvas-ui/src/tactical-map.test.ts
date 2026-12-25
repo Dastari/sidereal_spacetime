@@ -304,3 +304,32 @@ it("shows public stations without scanning and marks you and your docked ship wh
   expect(shown).toContain("TEAL");
   expect(shown).toContain("KEYSTONE");
 });
+
+it("shows an asteroid field by name, and not as a speck when the whole system is in view", () => {
+  const square = [
+    [400, -400],
+    [1200, -400],
+    [1200, 400],
+    [400, 400],
+  ] as [number, number][];
+  const chart = open(
+    {},
+    {
+      tactical: {
+        ...tactical,
+        fields: [
+          { id: "rocks", name: "Ice field", at: [800, 0], loops: [square] },
+        ],
+      },
+    },
+  );
+  chart.click("chart-fit");
+  expect(chart.show()).toContain("ICE FIELD");
+  chart.show({
+    destinations: [
+      { id: "far", name: "Far", kind: "planet", x: 9e6, y: 0, radius: 10 },
+    ] as unknown as GameUIState["destinations"],
+  });
+  chart.click("chart-fit");
+  expect(chart.show()).not.toContain("ICE FIELD");
+});

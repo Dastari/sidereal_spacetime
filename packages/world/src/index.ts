@@ -199,6 +199,7 @@ import {
 import { readConstructionFlightInput } from "./construction-flight-input";
 import { HOME_SYSTEM } from "@sidereal/content/star-systems";
 import * as starSystem from "./star-system";
+import { applySystemFields } from "./system-fields";
 import { constructionFlightDamageEvent } from "./construction-flight-damage-tables";
 import { constructionFlightConsumption } from "./construction-flight-consumption-tables";
 import { recordFlightConsumption } from "./construction-flight-consumption";
@@ -5620,6 +5621,16 @@ export const registerTransitGate = db.reducer(
 export const operatorOpenStarSystem = db.reducer(
   { operationId: t.string(), key: t.string(), open: t.bool() },
   starSystem.openStarSystem,
+);
+/** Release step: the asteroid fields of a star system onto its live map (#1180). */
+export const operatorApplySystemFields = db.reducer(
+  {
+    operationId: t.string(),
+    system: t.string(),
+    dryRun: t.bool(),
+    expectedRevision: t.u64(),
+  },
+  applySystemFields,
 );
 /** The way home from another star system for a ship that cannot fly any more. */
 export const callShipTow = db.reducer(

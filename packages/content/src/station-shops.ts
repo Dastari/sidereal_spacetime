@@ -543,6 +543,10 @@ export const STATION_SHOPS: readonly StationShop[] = [
       { section: "Guns", goods: ["ship-gun"], parts: "small" },
       { section: "Shields", goods: ["shield"], parts: "small" },
       { section: "Sensors", ids: ["part.sensor-dish.sm"] },
+      {
+        section: "Mining",
+        ids: ["part.mining-laser.sm", "part.tractor-projector.sm"],
+      },
       { section: "Ship ammunition", goods: ["ship-ammo"] },
     ],
     markup: 1,
@@ -565,6 +569,10 @@ export const STATION_SHOPS: readonly StationShop[] = [
       },
       { section: "Guns", goods: ["ship-gun"], parts: "showroom" },
       { section: "Shields", goods: ["shield"], parts: "showroom" },
+      {
+        section: "Mining",
+        ids: ["part.mining-laser.md", "part.tractor-projector.md"],
+      },
       // Small, but the counter where a ship is changed stands here too (#985).
       {
         section: "Cabin and bridge",

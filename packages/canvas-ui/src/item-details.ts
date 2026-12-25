@@ -37,6 +37,7 @@ import {
   type ItemStat,
 } from "@sidereal/content/item-rolls";
 import { ITEM_EFFECTS } from "@sidereal/content/item-effects";
+import { MINING_LIMITS, miningChunkDurationMicros } from "@sidereal/sim/mining";
 import {
   requiredLevel,
   rollModel,
@@ -271,7 +272,12 @@ export function itemDescription(d: InventoryDefinition) {
   const cover = shipCoverItem(d.id);
   if (cover)
     return `${cover.about} For the look only. Aboard your own ship, fit it in the ship systems window.`;
-  if (shipPart(d.id))
+  const part = shipPart(d.id);
+  if (part?.tool?.kind === "mining")
+    return `Cuts ore out of asteroids. Have it built onto the roof of your ship at the Ship Hall. It gets hot, so the ship may need another radiator, and a cargo crate to put the ore in.`;
+  if (part?.tool?.kind === "tractor")
+    return `Pulls floating ore, scrap and crates into the cargo crates of your ship. Have it built onto the roof at the Ship Hall.`;
+  if (part)
     return `${d.role}. Too heavy to carry: it travels in the cargo containers of a ship.`;
   const rating = evaRating(d.id);
   if (rating && d.equipSlot === "uniform")
@@ -328,6 +334,7 @@ export function itemDetails(
     : plain
       ? d.role!
       : category;
+  const { tool, heat } = shipPart(d.id) ?? {};
   const effect = supplyEffect(d.id);
   const usable = (!d.category && !plain) || !!weapon || !!effect;
   const description = itemDescription(d);
@@ -357,22 +364,35 @@ export function itemDetails(
             ["Contents", d.reservoir.liquidType],
           ]
         : (weaponStats(d.id, weapon) ??
-          (plain
-            ? [["Use", "Not yet usable"]]
-            : d.category
-              ? [
-                  ["Use", "Not yet usable"],
-                  ["Hold", d.twoHanded ? "Two hands" : "One hand"],
-                ]
-              : d.storage
+          (tool
+            ? ([
+                ["Range", tool.rangeM + " m"],
+                ...(tool.kind === "mining"
+                  ? [
+                      [
+                        "Cuts",
+                        `about ${Math.round((60e6 * MINING_LIMITS.chunkUnits) / Number(miningChunkDurationMicros(tool.rateKgPerS, 1)))} kg a minute`,
+                      ],
+                    ]
+                  : []),
+                ...(heat ? [["Heat", heat.activeKw + " kW"]] : []),
+              ] as [string, string][])
+            : plain
+              ? [["Use", "Not yet usable"]]
+              : d.category
                 ? [
-                    [
-                      "Grid capacity",
-                      d.storage.width + " × " + d.storage.height,
-                    ],
-                    ["Payload", d.storage.maxMassKg + " kg"],
+                    ["Use", "Not yet usable"],
+                    ["Hold", d.twoHanded ? "Two hands" : "One hand"],
                   ]
-                : []));
+                : d.storage
+                  ? [
+                      [
+                        "Grid capacity",
+                        d.storage.width + " × " + d.storage.height,
+                      ],
+                      ["Payload", d.storage.maxMassKg + " kg"],
+                    ]
+                  : []));
   const size = shipPartSize(d.id);
   if (size)
     values.push(

@@ -1,5 +1,9 @@
 import { compileZones, type CompiledZone } from "./zones";
-import { fieldWorldBounds } from "./asteroid-fields";
+import {
+  chartField,
+  fieldWorldBounds,
+  type ChartedField,
+} from "./asteroid-fields";
 import {
   isProceduralFieldShape,
   systemCenter,
@@ -33,6 +37,8 @@ export interface SpaceRegion {
   feather?: number;
   fields: BackgroundField[];
   zones?: CompiledZone[];
+  /** The asteroid fields that everybody finds on the chart. */
+  charted?: ChartedField[];
 }
 export interface BackgroundWeight {
   id: string;
@@ -47,6 +53,7 @@ export function spaceRegion(doc: SystemMapDocument): SpaceRegion {
     backgroundId: doc.backgroundId,
     feather: doc.feather,
     zones: compileZones(doc),
+    charted: doc.fields.map((f) => chartField(f, doc.bodies)),
     fields: doc.fields
       .filter((f) => f.backgroundId)
       .map((f) => {

@@ -1,0 +1,260 @@
+import { expect, test } from "vitest";
+import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
+import { KEYSTONE_FIELD } from "@sidereal/content/mapped-fields";
+import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { shopLayout } from "@sidereal/content/station-shop-layout";
+import { shopOffers, stationShop } from "@sidereal/content/station-shops";
+import type {
+  AsteroidField,
+  SystemMapDocument,
+} from "@sidereal/content/system-map";
+import { fieldRocksInCell } from "@sidereal/sim/asteroid-fields";
+import { miningLasers } from "@sidereal/sim/mining";
+import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
+import type { SpaceRegion } from "@sidereal/sim/space-background";
+import { spatialCell } from "@sidereal/sim/spatial-cells";
+import { shipBerths } from "@sidereal/sim/station-docking";
+import { wingToStation } from "@sidereal/sim/station-structure";
+import { saveCharacter } from "./character-place";
+import * as worldModule from "./index";
+import { stepMiningContactCollect } from "./mining";
+import { createWorldTestContext } from "./module-test-harness";
+import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
+import { shipPrefabBinding } from "./ship-logic";
+import { shipMotionOf } from "./ship-motion";
+import { placeOnStation, returnToShip } from "./station-plan-host";
+import { changeMoney } from "./wallet";
+
+const GUNS = "guns-and-shields",
+  POWER = "power";
+test(
+  "a new captain finds the field on the chart, buys a laser and brings ore home",
+  { timeout: 180_000 },
+  () => {
+    const world = createWorldTestContext(),
+      { harness } = world,
+      db = harness.db as any,
+      operator = <T>(run: (ctx: any) => T) =>
+        harness.withReducerTx(world.operatorAuth, run);
+    world.configureStarterPrefab(FED_WREN_PLAN_PIN);
+    const session = world.connectDevPlayer("miner"),
+      player = <T>(run: (ctx: any) => T) =>
+        harness.withReducerTx(session.auth, run),
+      { characterId: me, shipId } = world.enterPlayer(session, "Miner");
+    if (!db.inventoryState.characterId.find(me))
+      player((ctx) => worldModule.claimStarterKit(ctx, {}));
+    // The ship comes with a crate for what it brings home.
+    const [crate, ...more] = [...db.shipCargoContainer.by_ship.filter(shipId)];
+    expect(crate).toMatchObject({ sizeClass: "cargo-crate-medium" });
+    expect(more).toEqual([]);
+
+    const station = { x: 9_000, y: 5_000 },
+      counterOf = (shopId: string) => {
+        const { deck, wing, desks } = shopLayout(
+            { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
+            stationShop(shopId)!,
+          )!,
+          [x, y] = wingToStation(
+            KEYSTONE_PLAN.wings.find((w) => w.id === wing)!,
+            desks[0]!.at,
+          );
+        return { deck, x, y };
+      },
+      berth = shipBerths(KEYSTONE_PLAN).find((b) => b.kind === "collar")!;
+    operator((ctx) => {
+      ctx.db.stationPlanHost.insert({
+        ...{ stationId: "keystone", planId: "keystone", name: "Keystone" },
+        ...{ planRevision: KEYSTONE_PLAN.revision, systemId: HOME_SYSTEM },
+        ...{ factionId: "", ...station, heading: 0, stage: "public" },
+        ...{ revision: 1n, updatedMicros: 0n },
+      });
+      ctx.db.stationBerthClaim.insert({
+        ...{ shipId, stationId: "keystone", berthKey: `keystone/${berth.id}` },
+        ...{ berthId: berth.id, wantedBerthId: "", kind: "collar" },
+        entryId: shipPrefabBinding(ctx.db, shipId)!.eva!.entries[0]!.id,
+        ...{ characterId: me, phase: "docked", collarM: 0, shiftM: 0 },
+        ...{ fromX: 0, fromY: 0, fromVx: 0, fromVy: 0 },
+        ...{ fromHeading: 0, fromOmega: 0, toX: 0, toY: 0, toHeading: 0 },
+        ...{ moveSeconds: 0, collarOut: true, doorOpened: false },
+        ...{ queuedMicros: 0n, expiresMicros: 0n, phaseMicros: 0n },
+        revision: 1n,
+      });
+      expect(placeOnStation(ctx, me, "keystone", counterOf(GUNS))).toBe(true);
+      changeMoney(ctx, ctx.db.character.id.find(me), {
+        ...{ currency: "credits", delta: 10_000n },
+        ...{ reason: "test", operationId: "test-money" },
+      });
+    });
+
+    // The step of the release: it says first what will be, then does it, and has nothing to do again.
+    let n = 0;
+    const map = () => db.systemMapDefinition.id.find(HOME_SYSTEM),
+      apply = (dryRun: boolean, expectedRevision = 0n, system = "home") => {
+        const operationId = `fields-${++n}-test`;
+        operator((ctx) =>
+          worldModule.operatorApplySystemFields(ctx, {
+            ...{ operationId, system, dryRun, expectedRevision },
+          }),
+        );
+        return JSON.parse(
+          db.shipOperatorOperation.operationId.find(operationId).summaryJson,
+        );
+      };
+    expect(() =>
+      player((ctx) =>
+        worldModule.operatorApplySystemFields(ctx, {
+          ...{ operationId: "not-allowed", system: "home" },
+          ...{ dryRun: true, expectedRevision: 0n },
+        }),
+      ),
+    ).toThrow("operator");
+    expect(apply(true)).toMatchObject({
+      changed: true,
+      differences: [`New asteroid field: ${KEYSTONE_FIELD.name}`],
+    });
+    expect(map()).toBeFalsy();
+    expect(() => apply(false, 7n)).toThrow("new dry run");
+    expect(() => apply(true, 0n, ACUBENS.key)).toThrow("not in the world");
+    expect(apply(false)).toMatchObject({ changed: true, revision: "1" });
+    expect(apply(false, 1n)).toMatchObject({ changed: false, revision: "1" });
+    expect(map().revision).toBe(1n);
+
+    // Everybody has it on the chart, without what is in it, and Keystone is not inside.
+    const [scape] = [
+        ...worldModule.admittedSystemScapes(harness.viewContext(session.auth)),
+      ],
+      region = JSON.parse(scape!.regionsJson) as SpaceRegion;
+    expect(region.charted!.map(({ name }) => name)).toEqual([
+      KEYSTONE_FIELD.name,
+    ]);
+    expect(scape!.regionsJson).not.toMatch(/iron-ore|"seed"/);
+
+    // The shelves are what everybody buys from.
+    const buy = (id: string, shopId: string) => {
+      const price = shopOffers(stationShop(shopId)!).find(
+        (o) => o.definitionId === id,
+      )!.price;
+      const args = {
+        ...{ shopId, definitionId: id, quality: "common", quantity: 1 },
+        // A shelf that is not full asks for more.
+        expectedUnitPrice: BigInt(price * 2),
+        expectedRevision: db.inventoryState.characterId.find(me).revision,
+        operationId: `buy-${++n}`,
+      };
+      player((ctx) => worldModule.buyShopItem(ctx, args));
+    };
+    buy("part.mining-laser.sm", GUNS);
+    const start = (commands: object[]) => {
+      const args = {
+        ...{ shipId, commandsJson: JSON.stringify(commands) },
+        expectedInstanceRevision:
+          db.constructionInstance.id.find(shipId).revision,
+        operationId: `order-${++n}`,
+      };
+      player((ctx) => worldModule.startShipBuildQueue(ctx, args));
+    };
+    const laser = {
+      ...{ do: "place", id: "laser", what: "mining-laser.sm", at: [12, -2] },
+    };
+    operator((ctx) =>
+      placeOnStation(ctx, me, "keystone", counterOf(SHIP_BUILD_SHOP_ID)),
+    );
+    // It gets hot, and the counter says what is missing.
+    expect(() => start([laser])).toThrow(/Heat surplus/);
+    operator((ctx) => placeOnStation(ctx, me, "keystone", counterOf(POWER)));
+    buy("part.radiator.sm", POWER);
+    operator((ctx) =>
+      placeOnStation(ctx, me, "keystone", counterOf(SHIP_BUILD_SHOP_ID)),
+    );
+    start([
+      { do: "place", id: "cooler", what: "radiator.sm", at: [13, 0] },
+      laser,
+    ]);
+    // The drones take the two parts that were bought, and nothing else is needed.
+    for (let i = 0; i < 20 && db.shipBuildQueue.shipId.find(shipId); i++) {
+      const row: any = db.shipBuildQueue.shipId.find(shipId),
+        wake = db.shipBuildWake.shipId.find(shipId);
+      expect(row.statusReason).toBe("");
+      operator((ctx: any) => {
+        world.advanceMicros(
+          row.stepFinishesMicros - ctx.timestamp.microsSinceUnixEpoch + 1n,
+        );
+      });
+      operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake }));
+    }
+    expect(miningLasers(shipPrefabBinding(db, shipId)!.doc)).toHaveLength(1);
+    expect([...db.stationFreight.by_character.filter(me)]).toEqual([]);
+    expect([...db.shipCargoContainer.by_ship.filter(shipId)]).toHaveLength(1);
+
+    // Out to the first rock that has something in it.
+    const doc = JSON.parse(map().documentJson) as SystemMapDocument,
+      field = doc.fields[0] as AsteroidField,
+      middle = spatialCell(station),
+      rock = Array.from({ length: 256 }, (_, i) =>
+        fieldRocksInCell(
+          field,
+          doc.bodies,
+          middle.cellX - 8 + (i % 16),
+          middle.cellY - 8 + Math.floor(i / 16),
+          { systemId: HOME_SYSTEM },
+        ),
+      )
+        .flat()
+        .find((r) => r.veins.length)!;
+    const away = Math.hypot(rock.x - station.x, rock.y - station.y);
+    expect(away).toBeGreaterThan(1_200);
+    expect(away).toBeLessThan(2_600);
+    const fly = (to: { x: number; y: number }) =>
+      operator((ctx) => {
+        const cell = spatialCell(to);
+        ctx.db.shipWorldMotion.shipId.update({
+          ...ctx.db.shipWorldMotion.shipId.find(shipId),
+          ...{ x: to.x, y: to.y, vx: 0, vy: 0 },
+          ...{ cellX: BigInt(cell.cellX), cellY: BigInt(cell.cellY) },
+        });
+      });
+    operator((ctx) => {
+      returnToShip(ctx, me);
+      ctx.db.stationBerthClaim.shipId.delete(shipId);
+    });
+    fly({ x: rock.x - rock.radius - 60, y: rock.y });
+    world.stepWorldTicks(2);
+    const seat = db.station.shipId.find(shipId);
+    player((ctx) => {
+      worldModule.claimInputControl(ctx, {});
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(me),
+        ...{ localX: seat.localX, localY: seat.localY },
+      });
+    });
+    const flight = [
+      ...worldModule.ownAuthoredFlights(harness.viewContext(session.auth)),
+    ].find((row) => row.shipId === shipId)!;
+    player((ctx) =>
+      worldModule.enterAuthoredPilot(ctx, {
+        ...{ stationId: flight.stationId, operationId: "seat" },
+        expectedStationRevision: flight.stationRevision,
+      }),
+    );
+    player((ctx) =>
+      worldModule.startMiningRock(ctx, { shipId, rockId: rock.id }),
+    );
+    let piece: any;
+    for (let i = 0; !piece && i < 40; i++) {
+      world.advanceMicros(500_000n);
+      world.stepWorldTicks(1);
+      piece = [...db.salvageContainer.iter()].find(
+        (p) => p.kind === "ore_chunk",
+      );
+    }
+    expect(piece).toBeTruthy();
+    fly(piece);
+    operator(stepMiningContactCollect);
+    expect(shipMotionOf(db, shipId)).toBeTruthy();
+    const hold = [...db.inventoryItem.by_container.filter(crate.id)];
+    expect(hold.map((i) => i.definitionId)).toEqual([
+      rock.veins[0]!.materialId,
+    ]);
+  },
+);
