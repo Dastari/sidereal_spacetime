@@ -580,6 +580,32 @@ test("what the pack cannot hold when a piece goes away lies in a crate of the ro
   expect(lineRow()).toBeUndefined();
 });
 
+test("with a full pack the last crate says what helps", () => {
+  const fill = () =>
+    give(owner, {
+      "iron-ore": world.harness.withReducerTx(
+        owner.session.auth,
+        (ctx) =>
+          packTakes(ctx as any, access(ctx as any)!, { "iron-ore": 640 })[
+            "iron-ore"
+          ]!,
+      ),
+    });
+  const crate: BuildEdit = { do: "take", x: 1, y: 9 };
+  strip(owner);
+  give(owner, BUILD_PRICES.crate);
+  build([{ do: "crate", x: 2, y: 9, turns: 1 }]);
+  fill();
+  expect(() => build([crate])).toThrow("Make room in it first");
+  strip(owner);
+  give(owner, BUILD_PRICES.smelter);
+  build([SMELTER]);
+  fill();
+  expect(() => build([{ do: "take", x: 1, y: 5 }, crate])).toThrow(
+    "Leave one crate here until last",
+  );
+});
+
 test("a shot aboard ends at a machine and at a crate, and goes on when they are gone", () => {
   const shot = (at: number[], height: number) => {
     const { shipId, id, localX, localY } = db().character.id.find(owner.id)!;
