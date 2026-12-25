@@ -357,6 +357,7 @@ import {
 } from "./station-airlock";
 import { stationBerthsNow } from "./station-berth-board";
 import { stationWaysView } from "./station-ways";
+import { pirateNotice } from "./pirate-notice";
 import { stationAttackNotice } from "./station-attack";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
@@ -2392,14 +2393,16 @@ export default function App({
           (row) => row.shipId === ship.id && row.kind === "computer",
         )
       : undefined;
-  const lights = roomPower(shipStores, shipPower);
+  // A guest reads only of the batteries in sight, which say nothing about the whole ship (#493).
+  const allStores = ownsCurrentShip ? shipStores : undefined,
+    lights = roomPower(allStores, shipPower);
   const [readPowerNews] = useState(powerNews),
     [batteryNews, setBatteryNews] = useState<typeof NO_POWER_NOTICE>();
   const powerShip = constructionInstance?.id;
   useEffect(() => {
-    const news = powerShip && readPowerNews(powerShip, shipStores, lights);
+    const news = powerShip && readPowerNews(powerShip, allStores, lights);
     if (news || news === null) setBatteryNews(news ?? undefined);
-  }, [powerShip, shipStores, lights, readPowerNews]);
+  }, [powerShip, allStores, lights, readPowerNews]);
   useEffect(() => {
     if (!batteryNews) return;
     const timer = setTimeout(setBatteryNews, 12_000, undefined);
@@ -2870,6 +2873,7 @@ export default function App({
     autopilot: autopilotText,
     contextNotice:
       assignment.notice ??
+      (c ? pirateNotice(c.db) : undefined) ??
       autopilotNotice(ship?.id, shipOrder) ??
       batteryNews ??
       activeMiningNotice(c?.db, actor?.shipId) ??
@@ -3003,7 +3007,7 @@ export default function App({
             generationW: shipPower.generationW,
             demandW: shipPower.demandW,
             brownout: shipPower.brownout,
-            battery: batteryReading(shipStores, shipPower),
+            battery: batteryReading(allStores, shipPower),
           },
           weapons: seated && ready && prefabShip ? weapons : undefined,
           fire:
