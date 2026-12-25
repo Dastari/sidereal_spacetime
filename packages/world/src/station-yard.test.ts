@@ -1,5 +1,6 @@
 import { beforeAll, expect, it } from "vitest";
 import * as worldModule from "./index";
+import { SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
 import { CREDITS } from "@sidereal/content/currencies";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -223,8 +224,10 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
   const purse = () => db().stationEconomy.stationId.find(STATION).purse;
   const stock = () =>
     [...db().stationShopStock.iter()]
-      // The depots in open space have shelves as well.
-      .filter((r) => r.shopKey.includes(STATION))
+      // The depots in open space have shelves as well, and fuel is no item.
+      .filter(
+        (r) => r.shopKey.includes(STATION) && r.definitionId !== SHIP_FUEL_ID,
+      )
       .reduce(
         (sum: number, r: any) =>
           sum + r.quantity * (inventoryDefinition(r.definitionId)?.massKg ?? 1),

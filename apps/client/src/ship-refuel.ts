@@ -3,7 +3,7 @@ import {
   type ShipFuelCanister,
   type ShipFuelState,
 } from "@sidereal/canvas-ui/ship-refuel";
-import { SHIP_FUEL_ID } from "@sidereal/content/service-depots";
+import { SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
 import type { DbConnection } from "@sidereal/net";
 import { carriedStacks } from "./carried-goods";
 import { createOperationId } from "./operation-id";

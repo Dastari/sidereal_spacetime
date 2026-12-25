@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { SHIP_FUEL_ID } from "@sidereal/content/service-depots";
+import { PUMP_ID } from "@sidereal/content/service-depots";
+import { SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
 import { HOME_SYSTEM, SERVICE_DEPOTS } from "@sidereal/content/star-systems";
 import * as worldModule from "./index";
 import {
@@ -236,7 +237,43 @@ test("a depot gives the first tenth of a tank and sells the rest by the litre", 
   buy(100, 25);
   expect([fuel(), credits(), shelf().quantity]).toEqual([20, 445n, 0]);
   expect(() => buy(100, 25)).toThrow("no fuel left here");
+  // An empty pump strands nobody: the free tenth still flows.
+  empty();
+  world.stepWorldTicks(400);
+  expect(fuel()).toBeGreaterThan(capacity * 0.09);
+  expect(shelf().quantity).toBe(0);
   // Only next to a pump.
   place(depot.x + depot.radiusM + 900);
   expect(() => buy(100, 25)).toThrow("Stop at a station or depot");
+
+  // The pump at a berth runs dry as well.
+  const stationId = "port",
+    pump = () =>
+      [...db().stationShopStock.iter()].find(
+        (r) => r.shopKey === JSON.stringify([stationId, PUMP_ID]),
+      )!;
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    const { systemId } = ctx.db.shipWorldMotion.shipId.find(shipId)!;
+    ctx.db.stationPlanHost.insert({
+      ...{ stationId, name: "Port", planId: "keystone", planRevision: 1 },
+      ...{ systemId, factionId: "", x: 0, y: 0, heading: 0, stage: "off" },
+      ...{ revision: 1n, updatedMicros: 0n },
+    });
+    ctx.db.stationBerthClaim.insert({
+      ...{ shipId, stationId, berthKey: "port/b1", berthId: "b1" },
+      ...{ wantedBerthId: "", entryId: "", kind: "collar", characterId },
+      ...{ phase: "docked", collarM: 0, shiftM: 0, fromX: 0, fromY: 0 },
+      ...{ fromVx: 0, fromVy: 0, fromHeading: 0, fromOmega: 0 },
+      ...{ toX: 0, toY: 0, toHeading: 0, moveSeconds: 0, collarOut: true },
+      ...{ doorOpened: true, queuedMicros: 0n, phaseMicros: 0n },
+      ...{ expiresMicros: 0n, revision: 1n },
+    });
+  });
+  buy(100, 25, { stationId });
+  expect(pump().quantity).toBe(24_000 - 100);
+  const dry = { ...pump(), quantity: 0 };
+  world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+    ctx.db.stationShopStock.id.update(dry),
+  );
+  expect(() => buy(100, 25, { stationId })).toThrow("no fuel left here");
 });

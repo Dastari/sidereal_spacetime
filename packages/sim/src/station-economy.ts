@@ -26,8 +26,11 @@ import {
   DEPOT_PLAN,
   DEPOT_SHOP,
   depotOffers,
-  SHIP_FUEL_ID,
+  PUMP_ID,
+  PUMP_OFFERS,
+  stationPump,
 } from "@sidereal/content/service-depots";
+import { SHIP_FUEL_A_VISIT, SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
 import {
   shopOffers,
   STATION_SHOPS,
@@ -53,13 +56,21 @@ const MINUTE = 60_000_000n;
 const HOUR = 60n * MINUTE;
 const RESERVE_MICROS = BigInt(SHOP_STOCK.reserveMinutes) * MINUTE;
 
-/** The shops of a place: those of a station's plan, or the one of a depot in open space. */
+/** The shops of a place: those of a station's plan and the pumps at its berths, or the one of a depot in
+ * open space. */
 const shopsOf = (planId: string): readonly StationShop[] =>
   planId === DEPOT_PLAN
     ? [DEPOT_SHOP]
-    : STATION_SHOPS.filter((s) => s.planId === planId);
+    : [
+        ...STATION_SHOPS.filter((s) => s.planId === planId),
+        stationPump(planId),
+      ];
 const offersOf = (shop: StationShop) =>
-  shop === DEPOT_SHOP ? depotOffers() : shopOffers(shop);
+  shop === DEPOT_SHOP
+    ? depotOffers()
+    : shop.id === PUMP_ID
+      ? PUMP_OFFERS
+      : shopOffers(shop);
 const plans = new Map<string, readonly Shelf[]>();
 /** Every shelf of the shops of a plan that sells something. */
 export function planShelves(planId: string): readonly Shelf[] {
@@ -108,7 +119,7 @@ export function goodsKey(planId: string): string {
   return key;
 }
 
-/** What a ship can take at such a place from the helm: rounds, and at a depot fuel. */
+/** What a ship can take at such a place from the helm: rounds and fuel. */
 export const shipSupplies = (planId: string): readonly Shelf[] =>
   planShelves(planId).filter(
     ({ offer }) =>
@@ -245,7 +256,7 @@ export function openingAmount(stationId: string, shelf: Shelf): number {
       shelf.offer.quality,
       what,
     );
-  if (shelf.kind === "basic") return full;
+  if (shelf.kind === "basic" || shelf.kind === "fuel") return full;
   // Only what players bring.
   if (shelf.kind === "works") return 0;
   // At least one of each, or a ship builder could be stuck on the first day.
@@ -364,7 +375,8 @@ export function loadDelivery(
         kinds.includes(kind) && quantity < Math.max(1, offer.full * share),
     );
   if (route === "parts") {
-    const isFuel = ({ offer }: Shelf) => offer.goods === "ship-fuel";
+    const isFuel = ({ kind, offer }: Shelf) =>
+      kind === "scarce" && offer.goods === "ship-fuel";
     load(shelves.filter(isFuel), Infinity, 0, () => QUANTUM_FUEL_A_DAY);
     load(
       below(0.5, "scarce").filter((shelf) => !isFuel(shelf)),
@@ -385,6 +397,9 @@ export function loadDelivery(
     );
     return lines;
   }
+  // In tanks, not in the hold, and always the same: much may be sold after the ship was loaded.
+  for (const shelf of shelves)
+    if (shelf.kind === "fuel") lines.push({ shelf, count: SHIP_FUEL_A_VISIT });
   const ordinary = shelves.filter(({ kind }) => kind === "ordinary");
   const filled =
     ordinary.reduce(

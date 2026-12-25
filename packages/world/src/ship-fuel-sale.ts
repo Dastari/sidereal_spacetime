@@ -8,8 +8,7 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import { CREDITS } from "@sidereal/content/currencies";
-import { SHIP_FUEL_ID } from "@sidereal/content/service-depots";
-import { fuelPrice } from "@sidereal/content/ship-fuel";
+import { fuelPrice, SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import { markShipFlightDirty } from "./construction-flight-dirty";
@@ -53,7 +52,7 @@ export function buyShipFuel(
   if (serviceStation(ctx.db, shipId)?.stationId !== stationId)
     fail("Stop at a station or depot to buy fuel");
   const tanks = tanksOf(ctx.db, shipId);
-  // A depot has only what its supply ship brought. A station pumps without end.
+  // Every place has only what its supply ship brought. The free tenth does not come from here.
   const plan = tradingPlanOf(ctx, stationId),
     shelf =
       plan &&
