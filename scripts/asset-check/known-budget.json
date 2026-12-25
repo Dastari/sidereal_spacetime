@@ -128,6 +128,9 @@
   "factory/industry/r*/composite_fabricator/federation-md.glb": {
     "materials": 15
   },
+  "factory/industry/r*/composite_fabricator/federation-sm.glb": {
+    "materials": 15
+  },
   "factory/industry/r*/fabricator_lg/federation-sm.glb": {
     "materials": 15
   },

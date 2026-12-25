@@ -42,6 +42,9 @@ it("follows the chains of mining and quantum fuel", () => {
     "hull-paint",
   ]))
     expect(madeByPlayers(), id).toContain(id);
+  // Lining and the frame of a drone need the small composite fabricator (#422).
+  for (const id of ["armor-liner", "drone-frame"])
+    expect(madeByPlayers(), id).toContain(id);
 });
 
 const rules = economyRules();
