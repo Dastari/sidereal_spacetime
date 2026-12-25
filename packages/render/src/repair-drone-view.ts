@@ -1,7 +1,5 @@
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
-import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -11,8 +9,6 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Plane } from "@babylonjs/core/Maths/math.plane";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
-import { itemModel } from "@sidereal/content/item-models";
 import { placedTileSize } from "@sidereal/content/construction-grammar";
 import {
   prefabOrigin,
@@ -24,7 +20,6 @@ import {
   PLAYER_PROFILE,
   type VesselCommand,
 } from "@sidereal/sim/vessel-edit";
-import { studyMaterials } from "./crew/crew-study-materials";
 import {
   dressHologramMeshes,
   type HologramDressing,
@@ -32,13 +27,16 @@ import {
 } from "./hologram-dress";
 import type { PrefabShipBinding } from "./prefab-ship-interaction";
 import type { PrefabShipView } from "./prefab-ship/ship-view";
+import { createUtilityDrones, type UtilityDrone } from "./utility-drones";
 
-const DRONE = itemModel({ id: "drone", crewItemId: "drone" })!;
-const ALLOY_SHEET = itemModel({ id: "alloy-sheet" });
+/** A bay holds its hatches open for a drone that is no farther away than this. */
+const HATCH_REACH_M = 2.5;
 
 type Bay = {
   shipId: string;
   deviceId: string;
+  /** Mount of the drone bay on the ship. Drones of a shipyard have none. */
+  mountId?: string;
   dronesJson: string;
   buildStageJson?: string;
 };
@@ -48,7 +46,13 @@ type Flight = {
   position: [number, number, number];
   workMs: number;
   carryingPiece?: boolean;
+  /** The bay of the ship itself says it like this. */
+  carryingPatch?: boolean;
   quality?: string;
+  level?: number;
+  load?: number | "crate";
+  /** Ship-local metres, as `position`. */
+  seam?: [number, number, number];
 };
 type RepairStageTarget =
   | { kind: "hull"; cell: [number, number] }
@@ -373,19 +377,11 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
     string,
     { source: string; flights: Flight[]; stamp: number }
   >();
-  const models = new Map<
-    string,
-    {
-      root: TransformNode;
-      arc: TransformNode;
-      cargo: TransformNode;
-      cargoLoaded: boolean;
-      clips: AnimationGroup[];
-      workMs: number;
-      lastWork: number;
-      stamp: number;
-    }
-  >();
+  const drones = createUtilityDrones(scene, parent);
+  /** Last welding step of each drone: the torch burns only while the work goes on. */
+  const work = new Map<string, { ms: number; at: number }>();
+  const cradles = new Map<string, readonly number[]>();
+  const launching = new Set<string>();
   const stages = new Map<
     string,
     {
@@ -407,12 +403,7 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
     }
   >();
 
-  let asset: AssetContainer | undefined,
-    alloyAsset: AssetContainer | undefined,
-    requested = false,
-    disposed = false,
-    stamp = 0;
-  let light: StandardMaterial | undefined;
+  let stamp = 0;
   let activeOutlineMat: StandardMaterial | undefined;
   let pausedOutlineMat: StandardMaterial | undefined;
   let weldEdgeMat: StandardMaterial | undefined;
@@ -420,11 +411,6 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
   const tmpLocalCut = new Vector3();
   const tmpWorldCut = new Vector3();
   const tmpWorldUp = new Vector3();
-
-  function drop(model: { root: TransformNode; clips: AnimationGroup[] }) {
-    for (const clip of model.clips) clip.dispose();
-    model.root.dispose();
-  }
 
   function dropStage(st: {
     disposed: boolean;
@@ -445,144 +431,6 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
     for (const mat of st.clonedMaterials) mat.dispose();
     st.clonedMaterials.length = 0;
     st.root.dispose();
-  }
-
-  function attachAlloySheet(cargo: TransformNode, key: string): boolean {
-    if (!alloyAsset) return false;
-    const copy = alloyAsset.instantiateModelsToScene(
-      (name) => `${key}-alloy-${name}`,
-      false,
-      { doNotInstantiate: true },
-    );
-    const holder = new TransformNode(`${key}-alloy-holder`, scene);
-    holder.parent = cargo;
-    for (const node of copy.rootNodes) node.parent = holder;
-    // Measure the instantiated alloy-sheet GLB in holder-local space and normalize its footprint beneath the drone.
-    holder.computeWorldMatrix(true);
-    const invHolder = holder.getWorldMatrix().clone().invert();
-    let minX = Infinity,
-      maxX = -Infinity,
-      minY = Infinity,
-      maxY = -Infinity,
-      minZ = Infinity,
-      maxZ = -Infinity;
-    for (const mesh of holder.getChildMeshes()) {
-      mesh.isPickable = false;
-      mesh.metadata = { ...mesh.metadata, role: "effect" };
-      if (mesh.getTotalVertices() === 0) continue;
-      mesh.computeWorldMatrix(true);
-      for (const wc of mesh.getBoundingInfo().boundingBox.vectorsWorld) {
-        const lc = Vector3.TransformCoordinates(wc, invHolder);
-        minX = Math.min(minX, lc.x);
-        maxX = Math.max(maxX, lc.x);
-        minY = Math.min(minY, lc.y);
-        maxY = Math.max(maxY, lc.y);
-        minZ = Math.min(minZ, lc.z);
-        maxZ = Math.max(maxZ, lc.z);
-      }
-    }
-    const span = Math.max(maxX - minX, maxY - minY, maxZ - minZ);
-    if (Number.isFinite(span) && span > 0.001) {
-      const targetSpan = 0.48;
-      const s = targetSpan / span;
-      holder.scaling.set(s, s, s);
-      holder.position.set(
-        -((minX + maxX) * 0.5) * s,
-        -((minY + maxY) * 0.5) * s,
-        -((minZ + maxZ) * 0.5) * s,
-      );
-    }
-    return true;
-  }
-
-  function request() {
-    requested = true;
-    void LoadAssetContainerAsync(DRONE.far, scene)
-      .then((data) => {
-        if (disposed) {
-          data.dispose();
-          return;
-        }
-        studyMaterials(data.materials, undefined, DRONE.item?.families);
-        asset = data;
-      })
-      .catch(() => {
-        /* A missing optional model must not stop the frame. */
-      });
-    if (ALLOY_SHEET) {
-      void LoadAssetContainerAsync(ALLOY_SHEET.far, scene)
-        .then((data) => {
-          if (disposed) {
-            data.dispose();
-            return;
-          }
-          studyMaterials(data.materials, undefined, ALLOY_SHEET.item?.families);
-          alloyAsset = data;
-        })
-        .catch(() => {
-          /* A missing optional item model must not stop the frame. */
-        });
-    }
-  }
-
-  function spawn(key: string, x: number, y: number, z: number) {
-    const root = new TransformNode("repair-drone:" + key, scene);
-    root.parent = parent;
-    root.position.set(x, z, -y);
-    const visual = new TransformNode("drone-body", scene);
-    visual.parent = root;
-    visual.position.y = -0.25;
-    const copy = asset!.instantiateModelsToScene(
-      (name) => key + "-" + name,
-      false,
-      { doNotInstantiate: true },
-    );
-    for (const node of copy.rootNodes) node.parent = visual;
-    // In flight the launch stem stays behind and the fans turn.
-    for (const node of visual.getChildTransformNodes(false))
-      if (node.name.endsWith("part.dock")) node.setEnabled(false);
-    for (const spin of copy.animationGroups)
-      if (spin.name.endsWith("idle")) spin.start(true);
-    if (!light) {
-      light = new StandardMaterial("welding-arc", scene);
-      light.disableLighting = true;
-      light.emissiveColor = new Color3(0.34, 1.7, 2.6);
-    }
-    const arc = MeshBuilder.CreateCylinder(
-      "repair-arc",
-      {
-        diameterTop: 0.022,
-        diameterBottom: 0.08,
-        height: 0.65,
-        tessellation: 6,
-      },
-      scene,
-    );
-    arc.position.y = -0.325;
-    arc.material = light;
-    arc.parent = root;
-    // Real alloy-sheet item model slung beneath the drone during outbound trips (no custom slab).
-    const cargo = new TransformNode("drone-cargo", scene);
-    cargo.parent = root;
-    cargo.position.y = -0.36;
-    const cargoLoaded = attachAlloySheet(cargo, key);
-    cargo.setEnabled(false);
-    for (const mesh of root.getChildMeshes()) {
-      mesh.isPickable = false;
-      mesh.metadata = { ...mesh.metadata, role: "effect" };
-    }
-    const model = {
-      root,
-      arc,
-      cargo,
-      cargoLoaded,
-      clips: copy.animationGroups,
-      workMs: 0,
-      lastWork: -Infinity,
-      stamp,
-    };
-    models.set(key, model);
-    return model;
   }
 
   function ensureStageMaterials() {
@@ -685,7 +533,7 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
             }),
           )
           .then((view) => {
-            if (disposed || entry.disposed || scene.isDisposed) {
+            if (entry.disposed || scene.isDisposed) {
               view.dispose();
               return;
             }
@@ -802,6 +650,47 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
     return entry;
   }
 
+  function asDrone(
+    id: string,
+    f: Flight,
+    now: number,
+    binding: PrefabShipBinding | undefined,
+  ): UtilityDrone {
+    const [x, y, z] = f.position,
+      at: [number, number, number] = [x, z, -y],
+      welding = f.phase === "welding",
+      load = f.load ?? (f.carryingPiece || f.carryingPatch ? 1 : undefined);
+    let last = work.get(id);
+    if (!last) work.set(id, (last = { ms: f.workMs, at: -Infinity }));
+    if (f.workMs > last.ms) last.at = now;
+    last.ms = f.workMs;
+    return {
+      id,
+      at,
+      task: welding
+        ? "weld"
+        : f.phase === "charging"
+          ? "charge"
+          : f.phase === "waiting"
+            ? "wait"
+            : load
+              ? "haul"
+              : "fly",
+      quality: f.quality,
+      level: f.level,
+      // Lent by a station: the plain shell. Everybody else flies the colours of the ship.
+      paint: f.quality === "station" ? undefined : binding?.doc.theme,
+      load,
+      seam:
+        welding && now - last.at < 160
+          ? f.seam
+            ? [f.seam[0], f.seam[2], -f.seam[1]]
+            : // The bay of a ship hovers right above the hole it mends.
+              [x, z - 0.36, -y]
+          : undefined,
+    };
+  }
+
   return {
     update(
       bays: readonly Bay[] | undefined,
@@ -809,10 +698,16 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
       dt: number,
       now: number,
       binding?: PrefabShipBinding,
+      view?: { reducedFlash?: boolean; reducedMotion?: boolean },
     ) {
-      if (!bays?.length && !rows.size && !stages.size) return false;
+      if (!bays?.length && !rows.size && !stages.size) {
+        launching.clear();
+        return false;
+      }
       stamp++;
-      const previous = models.size + stages.size;
+      const previous = rows.size + stages.size;
+      const flying: UtilityDrone[] = [];
+      launching.clear();
       const parentWorld = parent.computeWorldMatrix(true);
 
       for (const bay of bays ?? []) {
@@ -828,32 +723,20 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
         }
         row.stamp = stamp;
         for (const flight of row.flights) {
+          if (flight.phase === "docked" || !cradles.has(bay.deviceId))
+            cradles.set(bay.deviceId, flight.position);
           if (flight.phase === "docked") continue;
-          if (!requested) request();
-          if (!asset) continue;
-          const key = bay.deviceId + "/" + flight.slot;
-          const [x, y, z] = flight.position;
-          const model = models.get(key) ?? spawn(key, x, y, z);
-          model.stamp = stamp;
-          if (!model.cargoLoaded && alloyAsset) {
-            model.cargoLoaded = attachAlloySheet(model.cargo, key);
-          }
-          const p = model.root.position;
-          const dx = x - p.x,
-            dz = -y - p.z,
-            k = 1 - Math.exp(-28 * dt);
-          if (Math.hypot(dx, dz) > 0.025)
-            model.root.rotation.y = Math.atan2(dx, dz);
-          p.x += k * dx;
-          p.z += k * dz;
-          p.y += k * (z - p.y);
-          if (flight.workMs > model.workMs) model.lastWork = now;
-          model.workMs = flight.workMs;
-          model.arc.setEnabled(
-            flight.phase === "welding" && now - model.lastWork < 160,
-          );
-          model.cargo.setEnabled(
-            Boolean(flight.carryingPiece) && model.cargoLoaded,
+          const home = cradles.get(bay.deviceId)!;
+          if (
+            bay.mountId &&
+            Math.hypot(
+              flight.position[0] - home[0]!,
+              flight.position[1] - home[1]!,
+            ) < HATCH_REACH_M
+          )
+            launching.add("mount:" + bay.mountId.replace(/^mount:/, ""));
+          flying.push(
+            asDrone(`${bay.deviceId}/${flight.slot}`, flight, now, binding),
           );
         }
         if (bay.buildStageJson) {
@@ -953,31 +836,27 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
         }
       }
       for (const [id, r] of rows) if (r.stamp !== stamp) rows.delete(id);
-      for (const [id, m] of models)
-        if (m.stamp !== stamp) {
-          drop(m);
-          models.delete(id);
-        }
+      drones.update(flying, now / 1000, dt, view);
+      if (!flying.length) work.clear();
       for (const [id, st] of stages)
         if (st.stamp !== stamp) {
           dropStage(st);
           stages.delete(id);
         }
-      return !!(models.size || stages.size || previous);
+      return !!(flying.length || stages.size || previous);
     },
+    /** Torches that burn now, in the frame of the ship: the place for the light of the weld (#986). */
+    seams: drones.seams,
+    /** Bays with a drone right over them: their hatches stand open. */
+    launching: launching as ReadonlySet<string>,
     dispose() {
-      disposed = true;
-      for (const m of models.values()) drop(m);
-      models.clear();
+      drones.dispose();
       for (const st of stages.values()) dropStage(st);
       stages.clear();
       rows.clear();
-      light?.dispose();
       activeOutlineMat?.dispose();
       pausedOutlineMat?.dispose();
       weldEdgeMat?.dispose();
-      asset?.dispose();
-      alloyAsset?.dispose();
     },
   };
 }

@@ -442,7 +442,6 @@ export const DRONE_ITEM_DEFINITIONS: readonly InventoryDefinition[] =
       height: 2,
       massKg: 7,
       assetId: "drone",
-      crewItemId: "drone",
       iconUrl: handheldGridIconUrl("drone"),
       role: "Ship utility drone",
       maxStack: 1,

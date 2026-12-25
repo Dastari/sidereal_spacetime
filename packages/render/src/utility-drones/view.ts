@@ -26,6 +26,7 @@ import {
   createDronePoses,
   DRONE_SHAPE,
   droneBuild,
+  FOLD_TURN,
   levelPips,
   SHEET_M,
   type DroneBuild,
@@ -38,7 +39,8 @@ export const droneModelUrl = (build: DroneBuild) =>
 /** Warning yellow. The five combat drones each have another accent. */
 const ACCENT = "#ffb400";
 const CAPACITY = 24;
-const FOLD_TURN = 1.62;
+/** From this far away the simple models are drawn, metres. */
+const FAR_M = 11;
 const linear = (hex: string, k = 1) => {
   const c = Color3.FromHexString(hex).toLinearSpace();
   return [c.r * k, c.g * k, c.b * k] as const;
@@ -211,9 +213,9 @@ export function createUtilityDrones(
     const crate = itemModel({ id: "cargo-box", crewItemId: "cargo-box" }),
       sheet = itemModel({ id: "alloy-sheet" });
     const size = {
-      sheet: new Vector3(0.8, SHEET_M / 0.1625, 0.8),
-      crate: new Vector3(0.5, 0.5, 0.5),
-    };
+      sheet: [0.8, SHEET_M / 0.1625, 0.8],
+      crate: [0.5, 0.5, 0.5],
+    } as const;
     for (const [kind, model] of [
       ["sheet", sheet],
       ["crate", crate],
@@ -240,6 +242,7 @@ export function createUtilityDrones(
             low = Vector3.Minimize(low, minimum);
             high = Vector3.Maximize(high, maximum);
           }
+          const [x, y, z] = size[kind] as [number, number, number];
           // The long side of the crate lies along the drone.
           const fit = Matrix.Translation(
             -(low.x + high.x) / 2,
@@ -247,13 +250,15 @@ export function createUtilityDrones(
             -(low.z + high.z) / 2,
           )
             .multiply(Matrix.RotationY(kind === "crate" ? Math.PI / 2 : 0))
-            .multiply(Matrix.ScalingFromVector(size[kind]));
+            .multiply(Matrix.Scaling(x, y, z));
           loads[kind] = meshes.map((m) => {
             m.bakeTransformIntoVertices(fit);
             return batch(m, m.material, kind === "sheet" ? 7 : 1, false);
           });
         })
-        .catch(() => undefined);
+        .catch((error) =>
+          console.warn(`No ${kind} for the builder drones`, error),
+        );
     }
   }
   function put(b: Batch | undefined, m: Matrix, c?: Light, k = 1) {
@@ -267,7 +272,9 @@ export function createUtilityDrones(
   const turn = new Matrix(),
     other = new Matrix(),
     root = new Matrix(),
-    axis = new Vector3();
+    axis = new Vector3(),
+    eye = new Vector3(),
+    here = new Vector3();
   function partTurn(part: Kit["parts"][number], p: DronePose, hinge: Vector3) {
     if (part.is("spin")) return void Matrix.RotationYToRef(p.fan, turn);
     if (part.is("arm")) {
@@ -288,7 +295,7 @@ export function createUtilityDrones(
       other.multiplyToRef(turn, turn);
     } else if (part.is("fold") && p.fold) {
       // The ring swings up around the hinge at the body, whichever way it points.
-      axis.set(hinge.x > 0 ? 0 : 0, 0, hinge.x > 0 ? 1 : -1);
+      axis.set(0, 0, hinge.x > 0 ? 1 : -1);
       Matrix.RotationAxisToRef(axis, p.fold * FOLD_TURN, other);
       turn.multiplyToRef(other, turn);
     }
@@ -308,6 +315,21 @@ export function createUtilityDrones(
     Matrix.RotationYToRef(p.yaw, other);
     root.multiplyToRef(other, root);
     root.setTranslationFromFloats(...p.at);
+    if (!far && scene.activeCamera) {
+      eye.copyFrom(scene.activeCamera.globalPosition);
+      far =
+        Vector3.DistanceSquared(
+          parent
+            ? Vector3.TransformCoordinatesFromFloatsToRef(
+                ...p.at,
+                parent.getWorldMatrix(),
+                here,
+              )
+            : here.copyFromFloats(...p.at),
+          eye,
+        ) >
+        FAR_M * FAR_M;
+    }
     const resting = d.task === "dock" || d.task === "charge",
       state = d.task === "weld" ? WELD : d.load ? WORK : CALM,
       // Asleep at the plug the eyes breathe.
@@ -316,7 +338,7 @@ export function createUtilityDrones(
         : still
           ? 0.35
           : 0.32 + 0.2 * Math.sin(seconds * 1.6),
-      beacon = resting ? 0.1 : beaconGlow(seconds + p.fan * 0, still),
+      beacon = resting ? 0.1 : beaconGlow(seconds, still),
       lit = levelPips(d.quality ?? "common", d.level);
     kit.parts.forEach((part, i) => {
       const at = kit.at[i]!,
@@ -333,7 +355,11 @@ export function createUtilityDrones(
       if (lamp) {
         if (part.is("beacon")) put(lamp, at, AMBER, beacon);
         else if (part.is("pip"))
-          put(lamp, at, Number(part.name.slice(4)) < lit ? PIPS[kit.build] : DARK);
+          put(
+            lamp,
+            at,
+            Number(part.name.slice(4)) < lit ? PIPS[kit.build] : DARK,
+          );
         else put(lamp, at, state, bright);
       }
       if (part.is("load") && d.load) carry(d, kit, at);
@@ -352,10 +378,7 @@ export function createUtilityDrones(
       return;
     }
     const { rows } = DRONE_SHAPE[kit.build],
-      count = Math.min(
-        d.load ?? 0,
-        rows * Math.floor(CLAW_SPACE_M / SHEET_M),
-      );
+      count = Math.min(d.load ?? 0, rows * Math.floor(CLAW_SPACE_M / SHEET_M));
     for (let i = 0; i < count; i++) {
       // The last layer starts in the middle, so the load hangs straight.
       const layer = Math.floor(i / rows),
@@ -382,15 +405,19 @@ export function createUtilityDrones(
       drones: readonly UtilityDrone[],
       seconds: number,
       dt: number,
-      view: { far?: boolean; reducedFlash?: boolean; reducedMotion?: boolean } = {},
+      view: {
+        far?: boolean;
+        reducedFlash?: boolean;
+        reducedMotion?: boolean;
+      } = {},
     ) {
       if (!drones.length && !drawn) return false;
       if (drones.length && !goods) fetchLoads();
       torches.length = 0;
       for (const b of batches()) b.count = 0;
-      const here = new Set<string>();
+      const named = new Set<string>();
       for (const d of drones) {
-        here.add(d.id);
+        named.add(d.id);
         place(
           d,
           poses.step(d, dt, view.reducedMotion),
@@ -399,7 +426,7 @@ export function createUtilityDrones(
           !!(view.reducedFlash || view.reducedMotion),
         );
       }
-      poses.keep(here);
+      poses.keep(named);
       let now = "";
       for (const b of batches()) {
         b.mesh.setEnabled(b.count > 0);
@@ -414,7 +441,8 @@ export function createUtilityDrones(
       return changed;
     },
     /** Every torch that burns now, with the way its flame points, in the frame of the drones. */
-    seams: (): readonly { id: string; at: Vector3; along: Vector3 }[] => torches,
+    seams: (): readonly { id: string; at: Vector3; along: Vector3 }[] =>
+      torches,
     dispose() {
       disposed = true;
       for (const kit of kits.values()) if (kit !== "loading") kit.dispose();

@@ -91,8 +91,7 @@ const short = (a: number) => {
   return r - Math.PI;
 };
 const near = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
-const clamp = (v: number, a: number, b: number) =>
-  v < a ? a : v > b ? b : v;
+const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 
 /** Angles that put the torch at a point, seen from the shoulder: x right, y up, front is -z. */
 export function reachFor([x, y, z]: Vec3): {
@@ -116,8 +115,10 @@ export function reachFor([x, y, z]: Vec3): {
     reached: Math.abs(away - d) < 0.05,
   };
 }
+/** Turn of a lift ring about its hinge, folded up beside the body. */
+export const FOLD_TURN = 1.62;
 /** Arm over the roof while docked, tucked under the eyes in flight. */
-const STOWED: [number, number, number] = [0, 2.35, -2.75],
+export const STOWED: [number, number, number] = [0, 2.35, -2.75],
   TUCKED: [number, number, number] = [0, 1.15, -2.45];
 
 /** Where a drone stands to weld a seam: beside it and a little higher, on the side it came from. */
@@ -207,7 +208,8 @@ export function createDronePoses() {
       p.press +=
         ((loaded ? CLAW_SPACE_M - high - 0.05 : 0) - p.press) * near(8, dt);
       p.press = Math.max(0, p.press);
-      if (!folded && !still) p.fan = (p.fan + (26 + 9 * Math.hypot(...t.v)) * dt) % (TURN * 1000);
+      if (!folded && !still)
+        p.fan = (p.fan + (26 + 9 * Math.hypot(...t.v)) * dt) % (TURN * 1000);
       p.burning = false;
       const half = DRONE_SHAPE[build].long / 2 - 0.012;
       p.arms.forEach((arm, i) => {
@@ -228,9 +230,11 @@ export function createDronePoses() {
             ]);
           want = r.arm;
           p.burning ||=
-            r.reached && Math.abs(arm[1] - want[1]) + Math.abs(arm[2] - want[2]) < 0.35;
+            r.reached &&
+            Math.abs(arm[1] - want[1]) + Math.abs(arm[2] - want[2]) < 0.35;
         }
-        for (let a = 0; a < 3; a++) arm[a]! += (want[a]! - arm[a]!) * near(10, dt);
+        for (let a = 0; a < 3; a++)
+          arm[a]! += (want[a]! - arm[a]!) * near(10, dt);
       });
       return p;
     },

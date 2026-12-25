@@ -29,12 +29,7 @@ import {
   type SignalBar,
 } from "../signal-lights";
 import { droneItemId } from "./actions";
-import {
-  droneBar,
-  droneTheme,
-  markDronePart,
-  signalOf,
-} from "./faction-paint";
+import { droneBar, droneTheme, markDronePart, signalOf } from "./faction-paint";
 import {
   loadDroneModel,
   PAINT_SLOTS,

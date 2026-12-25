@@ -32,6 +32,14 @@
         2
       ]
     },
+    "item.builder_drone": {
+      "sha256": "4b3e14bfd32b1a9ed2ab3a4bc5198078c4835fc88bab3345bc0b3476a1adaf69",
+      "model": "9045b741e248814bb0cc098efbcdfdc7d5dd7205dd9f476c5fbda537cdb19ef5",
+      "cells": [
+        2,
+        2
+      ]
+    },
     "item.cargo_box": {
       "sha256": "8b9f2655b50dd18ef126d46432dd9405155e633aad8f2a7fc47d91375fed4834",
       "model": "fb1b5add55fedc16ede532bc6142048a7e32bc12c2158bfde291b4216f36ca87",

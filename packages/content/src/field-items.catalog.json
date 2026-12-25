@@ -2660,6 +2660,40 @@
         "metal": "plastic"
       },
       "fixedGlow": true
+    },
+    "item.builder_drone": {
+      "files": {
+        "lod0": {
+          "file": "field/builder_drone.glb",
+          "sha256": "9045b741e248814bb0cc098efbcdfdc7d5dd7205dd9f476c5fbda537cdb19ef5",
+          "bytes": 134856,
+          "tris": 1794
+        },
+        "lod1": {
+          "file": "field/builder_drone.lod1.glb",
+          "sha256": "642a0ec4746734be6c936b9998b6b924fcb85a9cf7aedddc7f877c839bbbefb9",
+          "bytes": 73304,
+          "tris": 752
+        }
+      },
+      "palette": {
+        "dark": "#12151d",
+        "suit_secondary": "#34406b",
+        "metal": "#9aa3b5",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#ffb21e",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#eceef4",
+        "accent": "#ffb400"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
     }
   }
 }

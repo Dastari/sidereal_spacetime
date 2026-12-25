@@ -48,6 +48,18 @@
       "bytes": 226248
     },
     {
+      "part": "module.drone-bay.lg",
+      "sha256": "67fb11c6f55701ef3d0bfd6e4921ba874ea51fedd50a289a3c68a4b0067e44b4",
+      "triangles": 2456,
+      "bytes": 191060
+    },
+    {
+      "part": "module.drone-bay.md",
+      "sha256": "9e91c9e3b80b43ac1cd673f27d91934522b4d993765f56873ff585fd66380dce",
+      "triangles": 2174,
+      "bytes": 163704
+    },
+    {
       "part": "module.radiator.lg",
       "sha256": "d4e86b454a718d496af113cc295655f33e39dfed53162c0918e56fe1db8de78a",
       "triangles": 2534,

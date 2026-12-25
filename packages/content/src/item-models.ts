@@ -49,6 +49,8 @@ export interface ItemModel {
 /** Items that are never held, by the model that shows them. Hand magazines have the shape of the ones
  * the military guns load. */
 const GOODS = new Map<string, { key: string }>([
+  // The builder drones that fly out of a bay, folded (#986).
+  ["repair-drone", { key: "item.builder_drone" }],
   ["power-cell", { key: "item.power_cell" }],
   ["resource-canister", { key: "item.resource_canister" }],
   ["ammo-mag-sidearm", { key: "item.mag_sidearm" }],
@@ -143,7 +145,9 @@ export function itemModel(d: {
     crated = cover ? `cover.${cover.kind}` : shipPart(d.id)?.id;
   const goods = GOODS.get(d.id) ?? (crated ? CRATED : undefined);
   // An item made before its definition named a model is still the same thing.
-  const [crewItemId, look] = splitLook(d.crewItemId ?? HELD_AS.get(d.id) ?? "");
+  const [crewItemId, look] = splitLook(
+    GOODS.has(d.id) ? "" : (d.crewItemId ?? HELD_AS.get(d.id) ?? ""),
+  );
   const key = crewItemId ? studyItemKey(crewItemId) : goods?.key;
   const item = crewItemId
     ? crewStudyItem({ id: crewItemId, look })

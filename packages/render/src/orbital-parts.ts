@@ -19,6 +19,9 @@ export const salvoPeriod = 0.82;
 /** Without power the barrels of a gun sink by this angle in this time. */
 const SINK_RAD = (8 * Math.PI) / 180,
   SINK_S = 0.9;
+/** A leaf over the lift of a drone bay stands this far open, and takes this long. */
+const HATCH_RAD = 1.9,
+  HATCH_S = 0.55;
 /** A torpedo leaves when the doors stand open and the next one comes out of the
  * loader when they are shut. Shares of `launchPeriod`. */
 const LEAVES = 0.28,
@@ -45,6 +48,17 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
   const pitch = axis(Vector3.Right()),
     yaw = axis(Vector3.Up()),
     roll = axis(Vector3.Forward());
+  /** Which way from its middle the hinge of a door leaf is. */
+  const hatch = tag.startsWith("hatchL")
+    ? -1
+    : tag.startsWith("hatchR")
+      ? 1
+      : 0;
+  const across = (v: Vector3) =>
+    (Math.abs(v.x) * span.x + Math.abs(v.y) * span.y + Math.abs(v.z) * span.z) /
+    2;
+  let ajar = 0,
+    since = 0;
   const gun = gunKitPiece(
     meshes[0].metadata?.orbitalPiece?.replace(/^module\./, "") ?? "",
   );
@@ -74,7 +88,12 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
                 2,
             ),
           )
-        : centre;
+        : hatch
+          ? // The outer edge of the leaf, where it lies on the case.
+            centre
+              .add(pitch.scale(hatch * across(pitch)))
+              .subtract(yaw.scale(across(yaw)))
+          : centre;
   const loaded = tag === "load";
   // The axis on which the barrels tilt, from the foot of the gun.
   const tilt =
@@ -121,6 +140,14 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
     rotation.set(0, 0, 0, 1);
     offset.setAll(0);
 
+    if (hatch) {
+      // Without power it stays as it stands; damaged it hangs a little open.
+      const goal = damage ? 0.18 : active ? 1 : 0,
+        by = off ? 0 : Math.max(0, time - since) / HATCH_S;
+      since = time;
+      ajar += Math.max(-by, Math.min(by, goal - ajar));
+      turn(roll, hatch * HATCH_RAD * ajar * ajar * (3 - 2 * ajar));
+    }
     if (!off) {
       if (fan)
         turn(

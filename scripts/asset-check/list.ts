@@ -536,7 +536,11 @@ for (const file of files("station/drones-r001"))
     files: [file],
     near: glbTriangles(file),
     use: "used",
-    where: ["Keystone combat arena"],
+    where: [
+      file.includes("/builder-")
+        ? "ships and stations"
+        : "Keystone combat arena",
+    ],
   });
 add({
   id: "armoury goods",

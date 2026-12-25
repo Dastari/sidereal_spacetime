@@ -1,5 +1,6 @@
 /** Builder drones (#986) in the light of the game: standing beside the five combat drones, a person and a
- * ship, or working. `?ship=fed.s.wayfarer-plan` puts a ship there. The capture script calls `review`. */
+ * ship, or working. `?ship=fed.m.wayfarer-plan` puts a ship there, `&roof=drone-bay.md@10,-1` a part on its
+ * roof and `&shipParts=old` shows the parts of before. The capture script calls `review`. */
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -18,7 +19,8 @@ import {
   INVENTORY_DEFINITIONS,
 } from "@sidereal/content/inventory";
 import { itemModel } from "@sidereal/content/item-models";
-import { prefabById } from "@sidereal/content/prefabs";
+import { BASTION_REPAIR_FIT, prefabById } from "@sidereal/content/prefabs";
+import { top } from "@sidereal/content/prefabs/builders";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { cabinLighting } from "../../packages/render/src/cabin-lighting";
 import { createVoxelCrewVisual } from "../../packages/render/src/crew/voxel-crew";
@@ -62,7 +64,13 @@ scene.environmentIntensity = 0.28;
 configureShipGlass(scene, params);
 configureShipBatches(scene, params);
 configureStructuralDetail(scene, params);
-configureShipStructure(scene, new URLSearchParams({ shipStructure: "new" }));
+configureShipStructure(
+  scene,
+  new URLSearchParams({
+    shipStructure: "new",
+    ...(params.has("shipParts") && { shipParts: params.get("shipParts")! }),
+  }),
+);
 const camera = new ArcRotateCamera("review", 0, 1, 5, Vector3.Zero(), scene);
 camera.fov = 0.5;
 camera.minZ = 0.1;
@@ -92,6 +100,9 @@ const wait = () => new Promise(requestAnimationFrame);
 
 const review = {
   ready: false,
+  /** Opens or shuts the hatches of the bay. */
+  bay: (_open: boolean): void => undefined,
+  box: [] as number[][],
   look(
     [x, y, z]: [number, number, number],
     /** 0 looks north, at the back of a drone that flies north. */
@@ -190,6 +201,22 @@ const review = {
     feet.position.set(x, y, z);
     feet.rotation.y = turn;
   },
+  /** A plain solid to work on: a pile of sheets, a wall. Size 0 takes it away. */
+  solid(
+    name: string,
+    at: [number, number, number],
+    [width, height, depth]: [number, number, number],
+    colour = "#8b95a8",
+  ) {
+    scene.getMeshByName(name)?.dispose(false, true);
+    if (!width) return;
+    const box = CreateBox(name, { width, height, depth }, scene),
+      m = new StandardMaterial(name, scene);
+    box.position.set(...at);
+    m.diffuseColor = Color3.FromHexString(colour);
+    m.specularColor = new Color3(0.1, 0.1, 0.1);
+    box.material = m;
+  },
   /** What the drones cost in this picture. */
   cost() {
     let draws = 0,
@@ -208,7 +235,18 @@ Object.assign(window, { review });
 void (async () => {
   const ship = params.get("ship");
   if (ship) {
-    const doc = prefabById(ship)!,
+    const plan =
+        ship === "bastion-repair" ? BASTION_REPAIR_FIT : prefabById(ship)!,
+      roof = params.get("roof")?.match(/^(.+)@(-?\d+),(-?\d+)$/),
+      doc = roof
+        ? {
+            ...plan,
+            mounts: [
+              ...plan.mounts,
+              top("repair", roof[1]!, [Number(roof[2]), Number(roof[3])]),
+            ],
+          }
+        : plan,
       catalog = defaultPrefabComponentCatalog();
     const shown = await loadPrefabShipPresentation(
       scene,
@@ -222,6 +260,10 @@ void (async () => {
       params.has("deck"),
     );
     Object.assign(window, { shown });
+    review.bay = (open) =>
+      shown.activeMounts?.(new Set(open ? ["mount:repair"] : []));
+    const { min, max } = root.getHierarchyBoundingVectors();
+    review.box = [min.asArray(), max.asArray()];
   }
   review.ready = true;
 })();
