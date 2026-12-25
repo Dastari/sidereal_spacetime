@@ -5279,7 +5279,9 @@ export default function App({
                     read: () => {
                       if (!connection.current) return;
                       const { db } = connection.current,
-                        { seated, tactical } = live.current.uiState,
+                        // This is made once, when the picture opens: what changes comes from `live`.
+                        { cruiseRelation, envelope, uiState } = live.current,
+                        { seated, tactical } = uiState,
                         { request } = dockingCommands,
                         waypoint =
                           tactical &&
