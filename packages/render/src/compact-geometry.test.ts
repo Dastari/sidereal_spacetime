@@ -15,7 +15,7 @@ test("a station mesh takes half the bytes and reads back the same, light above 1
     mesh = geometry.build("room", new Scene(engine))!;
   expect(
     ["color", "normal", "uv2"].map(
-      (kind) => mesh.getVertexBuffer(kind)!.effectiveByteStride,
+      (kind) => mesh.getVertexBuffer(kind)!.byteStride,
     ),
   ).toEqual([8, 8, 4]);
 
