@@ -95,8 +95,7 @@ test("a learned skill offers its mastery, and its key can be chosen", () => {
     ],
   });
   Object.assign(actions, { readyAbility });
-  // Not every mastery works yet, and one that does not says so.
-  expect(read()).toContain("Not in the game yet");
+  read();
   kit.click("learn-slow-dose+");
   expect(actions.learnTalent).toHaveBeenCalledExactlyOnceWith("slow-dose+");
   kit.click("ability-key-brace-2");

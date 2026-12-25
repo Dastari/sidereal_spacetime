@@ -677,6 +677,7 @@ export const CombatAction = __t.object("CombatAction", {
   spinShotMicros: __t.u64(),
   reloadStartMicros: __t.u64(),
   reloadFromEnergy: __t.f64(),
+  reloadPaid: __t.bool(),
 });
 export type CombatAction = __Infer<typeof CombatAction>;
 
@@ -777,6 +778,7 @@ export const CombatStatus = __t.object("CombatStatus", {
   revision: __t.u64(),
   shotSequence: __t.u64(),
   lastShotAngle: __t.f64(),
+  kept: __t.f64(),
 });
 export type CombatStatus = __Infer<typeof CombatStatus>;
 
@@ -7498,6 +7500,7 @@ export const WeaponEnergy = __t.object("WeaponEnergy", {
   revision: __t.u64(),
   shotSequence: __t.u64(),
   lastShotAngle: __t.f64(),
+  kept: __t.f64(),
 });
 export type WeaponEnergy = __Infer<typeof WeaponEnergy>;
 
