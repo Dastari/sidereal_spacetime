@@ -75,7 +75,7 @@ export function drawShopYard(
     const status = ship.stock
       ? "Ready at the yard."
       : ship.waitsFor.length
-        ? `Being built. Waits for: ${ship.waitsFor.map(nameText).join(", ")}.`
+        ? `${ship.built ? "Being built. " : ""}Waits for: ${ship.waitsFor.map(nameText).join(", ")}.`
         : ship.built
           ? "Being built."
           : "Not begun yet.";
