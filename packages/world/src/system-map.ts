@@ -181,10 +181,8 @@ function projection(ctx: Rows, id: string) {
     ? JSON.parse(stored.documentJson)
     : firstMap(ctx, id, bodies);
   // The world has the gates, a map only shows them: gates change without their map as well.
-  if (ctx.db.transitGateStructure) {
-    const gates = liveGates(ctx, id);
-    if (gates.length || doc.gates) doc.gates = gates;
-  }
+  // Also when there are none, so that undo takes away the first one.
+  if (ctx.db.transitGateStructure) doc.gates = liveGates(ctx, id);
   if (doc.depots === undefined) {
     const depots = liveDepots(id);
     if (depots.length) doc.depots = depots;

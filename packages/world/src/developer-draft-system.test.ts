@@ -349,8 +349,8 @@ describe("going live", () => {
     // One of them gets a partner here.
     const id = open();
     // The ship is where one half comes; the middle of a gate is free.
-    const [px, py] = gateLook("halves")!.parts[0]!.at;
-    edit(id, gate("home", ship.x - px, { y: ship.y - py }));
+    const wall = gateLook("halves")!.mouthM + 8;
+    edit(id, gate("home", ship.x - wall, { y: ship.y }));
     expect(plan(goLive(id)).blocked).toContain("is where home will stand");
     edit(
       id,
@@ -361,7 +361,7 @@ describe("going live", () => {
     );
     expect(plan(goLive(id)).lines).toEqual(
       expect.arrayContaining([
-        "home and far-one lead to each other",
+        "far-one and home lead to each other",
         "far-two leads nowhere from now on",
       ]),
     );
