@@ -373,7 +373,7 @@ import {
   createRosterReader,
   plainError,
 } from "./character-roster";
-import { combatNote, trackReload } from "./combat-status";
+import { combatNote, reloadOf, trackReload } from "./combat-status";
 import {
   objectDetails,
   interactionAction,
@@ -2963,10 +2963,12 @@ export default function App({
       note: combatNote(
         combat?.weaponDefinitionId,
         heldHandheld,
+        combat?.weaponItemId,
+      ),
+      reload: reloadOf(
+        combat?.weaponDefinitionId,
         ownCombatAction,
         reloadingUntil.current,
-        performance.now(),
-        combat?.weaponItemId,
       ),
       energy: combat?.energy ?? 0,
       capacity: combat?.capacity ?? 0,

@@ -144,7 +144,21 @@ it("only counts compatible carried spares and hides fractional magazine energy",
   );
   expect(current.text).toBe("0 / 12 rounds · 2 spare · R reload");
   expect(current.ratio).toBe(0);
-  expect(current.empty).toBe(true);
+  expect(current.waiting).toBe(true);
+  // A reload shows how far it is, not the full magazine the server already counts.
+  const reload = { until: 5000, ms: 2000 };
+  const full = {
+    definitionId: "compact-pistol",
+    ...{ energy: 100, capacity: 100, shotCost: 8, reload },
+  };
+  expect(combatSupplyLine(full, inventory, 3500)).toMatchObject({
+    text: "Reloading…",
+    ratio: 0.25,
+  });
+  expect(combatSupplyLine(full, inventory, 5000)).toMatchObject({
+    text: "12 / 12 rounds · 2 spare · R reload",
+    ratio: 1,
+  });
   const cell = combatSupplyLine(
     { definitionId: "beam-rifle", energy: 138, capacity: 150, shotCost: 12 },
     inventory,
