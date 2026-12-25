@@ -1,0 +1,60 @@
+{
+  "name": "21-station-quiet-v03",
+  "bpm": 80.0,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 20,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 20,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.5572042,
+      "clips": [
+        {
+          "file": "680269b2f4d29158745e27b2d30cdbb0ad115f48c2ac21a6d345304e842ed88c.opus",
+          "step": 0,
+          "frames": 576000,
+          "offset": 0.0
+        },
+        {
+          "file": "aa9b08446a4a6a54fed4db6e72e1899b1dfbeefaa676d9c5f5617b46b72b4923.opus",
+          "step": 1536,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "d4ba4179cd004b123c04cb11ac8b2a397d319aa8955c0ff20391f89acb8ab56c.opus",
+          "step": 3072,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "97ebe632eb5d40ca6cb96945a4c84dd1ca645f7a2262f7853f6381bcb10dbaab.opus",
+          "step": 4608,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "e6600b10e8b618853070ff2f63cd3731dd236d305b85ec2dd325498f8dc2d6cf.opus",
+          "step": 6144,
+          "frames": 576000,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}

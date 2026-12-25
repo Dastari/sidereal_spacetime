@@ -1,6 +1,11 @@
 import { compileZonePath } from "./zone-path";
 import { compileZones, zoneContains } from "./zones";
-import { validateProceduralField } from "./asteroid-fields";
+import {
+  estimateFieldStats,
+  fieldOrigin,
+  fieldWorldBounds,
+  validateProceduralField,
+} from "./asteroid-fields";
 import { gateLook } from "@sidereal/content/jump-gates";
 import {
   isProceduralField,
@@ -82,7 +87,23 @@ export function insidePolygon(p: XY, vertices: XY[]) {
   }
   return inside;
 }
-export function fieldBounds(f: AsteroidField) {
+export function fieldBounds(
+  f: AsteroidField,
+  bodies?: readonly Pick<
+    SystemMapDocument["bodies"][number],
+    "id" | "x" | "y" | "height"
+  >[],
+) {
+  if (isProceduralField(f)) {
+    const b = fieldWorldBounds(f, bodies);
+    const o = fieldOrigin(f, bodies);
+    return {
+      minX: b.minX - o.x,
+      maxX: b.maxX - o.x,
+      minY: b.minY - o.y,
+      maxY: b.maxY - o.y,
+    };
+  }
   if (f.shape === "polygon" && f.vertices.some((v) => v.in || v.out))
     f = { ...f, vertices: compileZonePath(f.vertices) };
   return f.shape === "polygon"
@@ -110,8 +131,16 @@ export function fieldVolume(f: AsteroidField) {
             : f.vertices,
         ) * f.depth;
 }
-export const fieldCount = (f: AsteroidField) =>
-  Math.round((fieldVolume(f) / 1e9) * f.density);
+export const fieldCount = (
+  f: AsteroidField,
+  bodies?: readonly Pick<
+    SystemMapDocument["bodies"][number],
+    "id" | "x" | "y" | "height"
+  >[],
+) =>
+  isProceduralField(f)
+    ? estimateFieldStats(f, bodies).estimatedRocks
+    : Math.round((fieldVolume(f) / 1e9) * f.density);
 export function containsFieldPoint(f: AsteroidField, p: MapPoint) {
   const x = p.x - f.x,
     y = p.y - f.y,

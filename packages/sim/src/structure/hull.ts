@@ -446,7 +446,10 @@ export function hullSides(
     open = cut < full,
     rim = tall ? (open ? CUT_RIM : 6) : 3,
     xs = outline.map((p) => p[0]),
-    [west, east] = [Math.min(...xs), Math.max(...xs)],
+    [west, east] =
+      volume.rooms && input.baseBox
+        ? [input.baseBox[0], input.baseBox[2]]
+        : [Math.min(...xs), Math.max(...xs)],
     /** A ship is dark at its stern and at its bow. */
     darkAt = (x: number) =>
       !!input.front &&
@@ -499,7 +502,26 @@ export function hullSides(
       b = outline[(i + 1) % n]!,
       length = lengthOf(a, b) * TEXELS,
       frame = frameOf(a, b),
-      pen = new Pen(out, "outside", frame, undefined, depth);
+      pen = new Pen(out, "outside", frame, undefined, depth),
+      baseEdgeIdx =
+        volume.rooms && input.baseOutline
+          ? input.baseOutline.findIndex((p, k) => {
+              const q =
+                input.baseOutline![(k + 1) % input.baseOutline!.length]!;
+              return (
+                Math.abs(p[0] - a[0]) < 1e-6 &&
+                Math.abs(p[1] - a[1]) < 1e-6 &&
+                Math.abs(q[0] - b[0]) < 1e-6 &&
+                Math.abs(q[1] - b[1]) < 1e-6
+              );
+            })
+          : -1,
+      sideSeed =
+        baseEdgeIdx >= 0
+          ? String(baseEdgeIdx)
+          : volume.rooms && input.baseOutline
+            ? `${a[0]},${a[1]}-${b[0]},${b[1]}`
+            : String(i);
     if (covered[i]) {
       // While walking the other part is cut lower: its neighbour shows a side.
       const free = input.cut ?? full;
@@ -651,7 +673,7 @@ export function hullSides(
         ends,
         top: z0,
         deep: input.belly,
-        seed: `${input.id}:${volume.id}:${i}`,
+        seed: `${input.id}:${volume.id}:${sideSeed}`,
         curve,
         // Many sides of a curve reach under the ship at one place.
         own: own + (curve ? 0.0011 * i : 0),
@@ -671,7 +693,7 @@ export function hullSides(
         length,
         ends,
         top: z1,
-        seed: `${input.id}:${volume.id}:rim:${i}`,
+        seed: `${input.id}:${volume.id}:rim:${sideSeed}`,
         curve,
         // Its edges are thin: the heights differ by less there.
         own: own * 0.7,
@@ -788,7 +810,7 @@ export function hullSides(
               at += w;
             }
           },
-          name = `${input.id}:${volume.id}:${i}:${from}`;
+          name = `${input.id}:${volume.id}:${sideSeed}:${from}`;
         if (board && board[0] >= from && board[1] <= to) {
           run(lo, board[0] - 3, name);
           armourChin(pen, board, { z: [knee, 14.5], own }, "name");
@@ -807,7 +829,7 @@ export function hullSides(
       let u = from;
       const blocks = hullBlocks(
         to - from,
-        `${input.id}:${volume.id}:${i}:${from}`,
+        `${input.id}:${volume.id}:${sideSeed}:${from}`,
         to - from >= 64 ? runs++ : 0,
       );
       blocks.forEach((block, k) => {
@@ -817,7 +839,7 @@ export function hullSides(
           block,
           range,
           glass ? { ...bays, high: top[1], cut: top[1] } : bays,
-          `${input.id}:${i}:${k}`,
+          `${input.id}:${sideSeed}:${k}`,
           blocks.findIndex(({ kind }) => kind === "lid") === k,
           darkAt(a[0] + (Math.cos(frame.turn) * (u + block.w / 2)) / TEXELS),
         );
