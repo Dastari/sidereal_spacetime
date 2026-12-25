@@ -34,7 +34,7 @@ export const FACTORY_PROFILES = {
   advanced_alloy_forge: machine("Hydraulic press", 4, 2, 80, 0, 96),
   biotech_vat: machine("Culture and harvest", 3, 2, 12, 0, 48),
   capital_forge: machine("Induction forge", 5, 3, 210, 65, 128),
-  drydock: machine("Assemble and launch", 8, 4, 410, 0, 16384),
+  drydock: machine("Assemble and launch", 8, 4, 410, 0, 32768),
   fabricator_sm: machine("Print and finish", 2, 2, 5, 0, 1024),
   fabricator_md: machine("Machine and fit", 3, 2, 24, 0, 2048),
   fabricator_lg: machine("Assemble on gantry", 5, 3, 76, 0, 8192),

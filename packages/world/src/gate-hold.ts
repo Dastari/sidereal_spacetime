@@ -41,7 +41,7 @@ export const isShipInTheLight = (db: Db, shipId: string) =>
 export function interruptJumpDriveOnHit(
   ctx: WriteCtx,
   shipId: string,
-  reason: "reactor_hit" | "drive_hit",
+  reason: "reactor_hit" | "drive_hit" | "tank_destroyed",
 ): boolean {
   const table = ctx.db.shipJumpDrive;
   const row = table?.shipId.find(shipId);
@@ -62,4 +62,13 @@ export function interruptJumpDriveOnHit(
     revision: row.revision + 1n,
   });
   return true;
+}
+
+/** The quantum fuel tank of the plan is destroyed: what was in it is gone, and so is the charge. */
+export function spillQuantumFuel(ctx: WriteCtx, shipId: string) {
+  interruptJumpDriveOnHit(ctx, shipId, "tank_destroyed");
+  const table = ctx.db.shipJumpDrive,
+    row = table?.shipId.find(shipId);
+  if (table && row?.fuelL)
+    table.shipId.update({ ...row, fuelL: 0, revision: row.revision + 1n });
 }

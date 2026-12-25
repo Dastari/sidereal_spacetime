@@ -30,4 +30,5 @@ export default __t.row({
   reloadUntilMicros: __t.u64().name("reload_until_micros"),
   stunnedUntilMicros: __t.u64().name("stunned_until_micros"),
   stunSequence: __t.u64().name("stun_sequence"),
+  spinStartMicros: __t.u64().name("spin_start_micros"),
 });

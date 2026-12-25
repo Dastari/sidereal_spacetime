@@ -91,13 +91,13 @@ test("a paused, stocked, ready and waiting bay each say so", () => {
 
 test("a countdown that stops moving is reported, and recovers with it", () => {
   const m = mount({ manufacturing: "patch-kit", remainingMs: 3000 });
-  expect(m.words()).toContain("Making 2 patch kits");
+  expect(m.words()).toContain("Making patch kits");
   m.advance(6000);
   m.paint();
   expect(m.words()).toContain("The batch has stopped");
   m.bay.remainingMs = 2000;
   m.paint();
-  expect(m.words()).toContain("Making 2 patch kits");
+  expect(m.words()).toContain("Making patch kits");
 });
 
 test("drones show only when the server sends them", () => {

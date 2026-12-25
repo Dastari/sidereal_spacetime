@@ -1,0 +1,74 @@
+import { expect, test, vi } from "vitest";
+import { kitFixture } from "./kit/test-fixture";
+import { drawShipTrouble, type ShipTrouble } from "./ship-trouble";
+
+const fault = (id: string, patch?: string): ShipTrouble => ({
+  id,
+  icon: "hull",
+  title: `${id} is broken`,
+  detail: "port side",
+  danger: id === "worst",
+  patch,
+});
+const items = [
+  fault("worst", "cell-1"),
+  fault("next"),
+  fault("third"),
+  fault("last"),
+];
+const area = { x: 12, y: 60, w: 900, h: 400 };
+
+test("the damage plate offers a patch only in reach, keeps the worst on top and shows the work", () => {
+  const { ui } = kitFixture();
+  const words = vi.spyOn(ui, "text");
+  const patch = vi.fn(),
+    cancel = vi.fn(),
+    open = vi.fn(),
+    order = vi.fn();
+  const draw = (state: Parameters<typeof drawShipTrouble>[2], h = area.h) => {
+    ui.hits = [];
+    words.mockClear();
+    const r = drawShipTrouble(
+      ui,
+      { ...area, h },
+      state,
+      { patch, cancel, open, drones: order },
+      1000,
+    );
+    return { r, ids: ui.hits.map((hit) => hit.id) };
+  };
+
+  expect(draw({ items: [] }).r).toBeUndefined();
+
+  const full = draw({ items });
+  expect(full.ids).toEqual(["patch-worst", "ship-trouble-more"]);
+  ui.hits[0]!.action?.();
+  expect(patch).toHaveBeenCalledWith("cell-1");
+
+  // Little room: fewer rows, and the plate stays inside.
+  const small = draw({ items }, 130);
+  expect(small.r!.h).toBeLessThanOrEqual(130);
+  expect(small.ids).toContain("patch-worst");
+
+  // One pair of hands: no second patch while one is going on.
+  const work = { label: "Patching", startedAt: 0, finishAt: 5000 };
+  expect(draw({ items, work }).ids).toEqual([
+    "repair-cancel",
+    "ship-trouble-more",
+  ]);
+  // Drones have a row of their own, also when only the worst fault still fits.
+  const drones = { title: "Repair drones", detail: "Ready", order: "send" };
+  const sent = draw({ items, drones } as never, 170);
+  expect(sent.r!.h).toBeLessThanOrEqual(170);
+  expect(sent.ids).toEqual([
+    "patch-worst",
+    "repair-drones",
+    "ship-trouble-more",
+  ]);
+  ui.hits[1]!.action?.();
+  expect(order).toHaveBeenCalledWith("send");
+  // The end of the work stays readable after the last fault is gone.
+  const ended = { at: 900, text: "Repair finished", good: true };
+  expect(draw({ items: [], ended }).r).toBeDefined();
+  expect(draw({ items: [], ended: { ...ended, at: -9000 } }).r).toBeUndefined();
+});

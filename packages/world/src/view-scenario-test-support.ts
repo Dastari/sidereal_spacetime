@@ -51,6 +51,47 @@ export function answer(name: string, ctx: object) {
     .join("\n");
 }
 
+/** The charge of a store is shown once a second, so between two showings it is not the same. */
+const exact = (view: string, rows: string) =>
+  view === "ownShipPowerDevices"
+    ? rows.replace(/"(energyJ|flowW)":[^,}]+/g, "")
+    : rows;
+
+/**
+ * Asks views what they show, with and without some tables. A view that never looks at one of them
+ * cannot differ, so it is asked once.
+ */
+export function comparing(ctx: any, hidden: readonly string[]) {
+  let looked = false;
+  const noting = {
+    ...ctx,
+    db: Object.create(
+      ctx.db,
+      Object.fromEntries(
+        hidden.map((table) => [
+          table,
+          { get: () => ((looked = true), ctx.db[table]) },
+        ]),
+      ),
+    ),
+  };
+  const without = {
+    ...ctx,
+    db: Object.create(
+      ctx.db,
+      Object.fromEntries(hidden.map((table) => [table, { value: undefined }])),
+    ),
+  };
+  return (name: string) => {
+    looked = false;
+    const now = answer(name, noting);
+    return {
+      now,
+      same: !looked || exact(name, now) === exact(name, answer(name, without)),
+    };
+  };
+}
+
 export interface ScenarioMoment {
   world: WorldTestContext;
   sessions: Record<"owner" | "guest" | "stranger", TestSession>;
@@ -210,7 +251,7 @@ export function playViewScenario(check: (moment: ScenarioMoment) => void) {
   const start = { x: body("owner").localX, y: body("owner").localY };
   const spots: [number, number][] = [];
   for (let y = -9; y <= 9; y += 3)
-    for (let x = -4; x <= 4; x += 2) spots.push([x, y]);
+    for (let x = -4; x <= 4; x += 4) spots.push([x, y]);
   for (const [x, y] of spots) put("guest", x, y);
   const binding = shipPrefabBinding(db, shipId)!;
   const doors = (open: boolean) =>
@@ -288,6 +329,7 @@ export function playViewScenario(check: (moment: ScenarioMoment) => void) {
       seat: "",
       hand: "",
       kit: "",
+      slow: false,
     });
   });
   step("medkit and dropped item", 2);

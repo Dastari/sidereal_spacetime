@@ -1,6 +1,9 @@
 import type { StationPoint } from "@sidereal/content/station-plan";
 import { signTextWidth } from "@sidereal/content/station-sign-text";
-import { FLOOR_LINE_WIDTH_M } from "@sidereal/content/station-wayfinding";
+import {
+  FLOOR_LINE_WIDTH_M,
+  type SignArrow,
+} from "@sidereal/content/station-wayfinding";
 import {
   FACING_DIR,
   FLOOR_CAPS,
@@ -138,8 +141,19 @@ export function floorBand(out: SignQuads, band: FloorBand, z: number) {
 }
 
 /** One print. It faces the person who walks up to it and never turns. */
+/** A station is seen with north up. Words for somebody who walks south are painted the
+ * other way round, so that they never stand on their head; their arrow turns with them. */
+export function seenUpright({ facing, arrow }: FloorPrint) {
+  return facing === 2
+    ? {
+        facing: 0 as const,
+        arrow: arrow === undefined ? arrow : (((arrow + 4) % 8) as SignArrow),
+      }
+    : { facing, arrow };
+}
 export function floorPrint(out: SignQuads, print: FloorPrint, z: number) {
-  const { scale, facing } = print;
+  const { scale } = print,
+    { facing, arrow } = seenUpright(print);
   const [fx, fy] = FACING_DIR[facing];
   const page = new SignPage(
     out,
@@ -161,7 +175,8 @@ export function floorPrint(out: SignQuads, print: FloorPrint, z: number) {
     y = bottom - 0.24 * scale;
     return bottom;
   };
-  if (print.arrow !== undefined) {
+  const point = () => {
+    if (arrow === undefined) return;
     const bottom = line(1.1);
     page.mark(
       "arrow",
@@ -171,9 +186,12 @@ export function floorPrint(out: SignQuads, print: FloorPrint, z: number) {
       1.1 * scale,
       PAINT,
       0,
-      (print.arrow * Math.PI) / 4,
+      (arrow * Math.PI) / 4,
     );
-  }
+  };
+  // Ahead of the words on the way there, also when that is down the screen.
+  const last = facing !== print.facing;
+  if (!last) point();
   if (print.icon && !print.code) {
     const bottom = line(1.7),
       medical = print.icon === "medical";
@@ -284,6 +302,7 @@ export function floorPrint(out: SignQuads, print: FloorPrint, z: number) {
       color,
     );
   }
+  if (last) point();
 }
 const printWidth = (text: string, cap: number) =>
   signTextWidth(text, cap, "label");

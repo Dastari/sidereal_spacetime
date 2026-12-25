@@ -1,0 +1,26 @@
+import { expect, test } from "vitest";
+import {
+  MAX_SHOWN_HOLES,
+  readShipWounds,
+  writeShipWounds,
+} from "./ship-wounds";
+
+test("the wounds of a ship read back as they were written, in any order of rows", () => {
+  const holes = [
+    { vx: 55, vy: 31 },
+    { vx: -56, vy: -1 },
+  ];
+  const text = writeShipWounds(holes, ["turret", "dish"]);
+  expect(writeShipWounds([...holes].reverse(), ["dish", "turret"])).toBe(text);
+  const read = readShipWounds(text);
+  expect(read.lost).toEqual(["dish", "turret"]);
+  expect(read.holes).toContainEqual([55.5 / 16, 31.5 / 16]);
+  expect(read.holes).toHaveLength(2);
+  expect(writeShipWounds([], [])).toBe("");
+  expect(readShipWounds("")).toEqual({ holes: [], lost: [] });
+  // A wreck full of holes stays one short row.
+  const many = Array.from({ length: 500 }, (_, vx) => ({ vx, vy: 0 }));
+  expect(readShipWounds(writeShipWounds(many, [])).holes).toHaveLength(
+    MAX_SHOWN_HOLES,
+  );
+});

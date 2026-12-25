@@ -89,7 +89,8 @@ import {
   coronaFragment,
 } from "./shaders";
 import { createBakedSky } from "./baked-sky";
-import { createJumpSky } from "./hyperspace";
+import { belowJumpSheet, createJumpSky } from "./hyperspace";
+import { createWallLight } from "./jump-light";
 import type { JumpMoment } from "./jump-look";
 /** The sky behind everything. */
 export const SKY_URLS = {
@@ -169,9 +170,11 @@ export function createSpaceEnvironment(
     instanceStaticAsteroids?: boolean;
   } = {},
 ) {
-  const planetWorker = createPlanetWorkerClient();
+  const GLOW = 0.45,
+    planetWorker = createPlanetWorkerClient();
   const heroShadows = createPlanetShadows(scene);
   let primaryLight: DirectionalLight | undefined;
+  const wallLight = createWallLight();
   const root = new TransformNode("space-environment", scene);
   const sky = CreateSphere(
     "surrounding-galaxy",
@@ -208,7 +211,7 @@ export function createSpaceEnvironment(
     excludeByDefault: true,
   });
   const planetOccluders = createGlowOccluders(planetGlow);
-  planetGlow.intensity = 0.45;
+  planetGlow.intensity = GLOW;
   planetGlow.isEnabled = false;
   const light = new Vector3(0.6, 1, -0.45).normalize();
   const reviewedSystem = createReviewedSystemBodies(
@@ -760,6 +763,8 @@ export function createSpaceEnvironment(
       primaryLight = light;
       heroShadows.setPrimaryLight(light);
     },
+    /** Lamps outside the ship that the walls of a jump colour. */
+    setJumpLamps: wallLight.set,
     /** Disabled/arrival celestial body meshes ready for bounded WebGPU pipeline prewarming. */
     prewarmMeshes(): AbstractMesh[] {
       const meshes = reviewedSystem.prewarmMeshes();
@@ -842,7 +847,7 @@ export function createSpaceEnvironment(
       fog?.update(options.x, options.y, age);
       sky.position.copyFrom(camera);
       starfield.update(camera, backgroundMotion(options));
-      jumpCovers = !!jumpSky?.update(
+      const jumped = jumpSky?.update(
         options.jump,
         {
           camera,
@@ -851,7 +856,18 @@ export function createSpaceEnvironment(
         },
         tints,
       );
-      if (jumpCovers) options = { ...options, bodies: [] };
+      jumpCovers = !!jumped?.covers;
+      planetGlow.intensity = GLOW * (jumped?.bodies ?? 1);
+      if (jumped && !jumped.bodies && !jumped.building)
+        options = {
+          ...options,
+          // Those in the plane of the ships are not under the sheet.
+          bodies: jumpCovers
+            ? []
+            : options.bodies.filter((body) => !belowJumpSheet(body)),
+        };
+      else if (jumpCovers)
+        options = { ...options, bodies: options.bodies.filter(belowJumpSheet) };
       visibleBodyIds.clear();
       for (let i = 0; i < options.bodies.length; i++)
         visibleBodyIds.add(options.bodies[i].id);
@@ -871,6 +887,7 @@ export function createSpaceEnvironment(
         orientStellarLight(primaryLight, tempStarPos, camera);
       }
       if (primaryLight) primaryLight.direction.negateToRef(light).normalize();
+      wallLight.update(jumped?.light);
       const arrival = arrivalPreload(
         options,
         options.transitArrival,

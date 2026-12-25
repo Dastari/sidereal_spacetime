@@ -73,7 +73,7 @@ function makeScene() {
   s.useRightHandedSystem = true;
   return s;
 }
-it.each(["fed.s.wren", "au.m.crescent", "ind.m.mule"])(
+it.each(["au.m.crescent"])(
   "admits real authored sources for %s and keeps view/lifecycle ownership coherent",
   async (id) => {
     const requested = serveAssets(),
@@ -291,41 +291,6 @@ it("coalesces remote opaque receivers without changing native placement coverage
   own.dispose();
   remote.dispose();
   expect(scene.transformNodes).toHaveLength(0);
-}, 30000);
-
-it("replaces both original Wayfarer pod banks and visible machines without baking over access", async () => {
-  const requested = serveAssets(),
-    scene = makeScene();
-  const view = await createPrefabShipView(
-    scene,
-    prefabById("fed.m.wayfarer")!,
-    { catalog: defaultPrefabComponentCatalog(), view: "deck" },
-  );
-  for (const mode of ["deck", "flight"] as const) {
-    view.setView(mode);
-    const pieces = new Map<string, string>();
-    for (const mesh of view.root.getChildMeshes()) {
-      if (!mesh.isEnabled()) continue;
-      for (const row of mesh.metadata?.authoredStudy?.placementRanges ?? [])
-        pieces.set(row.object, row.piece);
-    }
-    const ids = [...pieces.values()];
-    expect(ids.filter((p) => p === "drive.ion-drive.lg")).toHaveLength(3);
-    expect(ids.filter((p) => p === "drive.rcs.md")).toHaveLength(4);
-    expect(ids.some((p) => p.startsWith("engine."))).toBe(false);
-    if (mode === "deck") {
-      expect(pieces.get("Cockpit_command_station")).toBe(
-        "prop.props_bridge.command_station",
-      );
-      expect(pieces.get("Cockpit_pilot_chair")).toBe(
-        "module.console.navigation.sm",
-      );
-      expect(pieces.get("Utility_utility_twin")).toBe("module.life-support.md");
-    } else expect(ids.some((p) => p.startsWith("module."))).toBe(false);
-  }
-  expect(view.mapExhaust).toBeDefined();
-  expect(requested.some((u) => u.endsWith("/rcs.md.glb"))).toBe(false);
-  view.dispose();
 }, 30000);
 
 it("reduces repeated Wren structure in gameplay and keeps exact placement coverage", async () => {

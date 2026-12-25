@@ -42,6 +42,7 @@ const NAMES: Record<DesignChannel, string> = {
   coolant: "Coolant",
   fuel: "Fuel",
   ventilation: "Ventilation",
+  quantum: "Quantum fuel",
 };
 const ICONS: Record<DesignChannel, KitIcon> = {
   power: "bolt",
@@ -49,6 +50,7 @@ const ICONS: Record<DesignChannel, KitIcon> = {
   coolant: "snowflake",
   fuel: "fuel",
   ventilation: "life-support",
+  quantum: "fuel",
 };
 const DIRECTIONS: Record<string, string> = { in: "Input", out: "Output" };
 const mountId = (id: string) => id.replace("mount:", "");
@@ -98,6 +100,10 @@ export function createSystemsInspectionUI(
       ch,
       model.routes.filter((r) => r.channel === ch).length,
     ]),
+  );
+  /** Few ships have a jump drive: the others have no pipe for it to show. */
+  const shown = DESIGN_CHANNELS.filter(
+    (ch) => ch !== "quantum" || counts.get(ch),
   );
   const notices = [
     model.unconnected.length &&
@@ -161,8 +167,8 @@ export function createSystemsInspectionUI(
       });
     const rows =
       layout.channels.length > 1
-        ? [DESIGN_CHANNELS.slice(0, 3), DESIGN_CHANNELS.slice(3)]
-        : [DESIGN_CHANNELS];
+        ? [shown.slice(0, 3), shown.slice(3)]
+        : [shown];
     rows.forEach((row, i) => {
       // Names matter more than icons, and icons more than counts.
       const each = layout.channels[i].w / row.length - 6;

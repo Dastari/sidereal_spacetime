@@ -15,6 +15,8 @@
 import type { Infer } from "spacetimedb/server";
 import { HOME_SYSTEM } from "@sidereal/content/star-systems";
 import type * as tables from "./shared-world-tables";
+import { forgetRowsOfStep, rowsOfStep } from "./step-memory";
+import { noteChange, sharedRows } from "./view-marks";
 
 type WideRow = Infer<typeof tables.shipWorldMotion.rowType>;
 type SmallRow = Infer<typeof tables.shipMotion.rowType>;
@@ -44,18 +46,52 @@ interface MotionDb {
   };
 }
 
+const plain = (wide: WideRow, moving: Omit<SmallRow, "id">): ShipMotionRow => {
+  const { x, y, vx, vy, heading, omega, serverTick } = moving;
+  const { shipId, systemId, cellX, cellY } = wide;
+  return {
+    ...{ shipId, systemId, x, y, vx, vy, heading, omega, serverTick },
+    ...{ cellX, cellY },
+  };
+};
+
+/**
+ * The ships' rows during one world step (#616): the first question reads both tables in one go. Every
+ * write goes through this file and is noted here, so an answer is always what the database holds.
+ */
+type Known = { wide: WideRow; small: boolean; motion: ShipMotionRow };
+const SHIPS = Symbol("ship motions");
+/** One row serves many readers, so nobody may write into it. */
+const known = (wide: WideRow, small?: Omit<SmallRow, "id">): Known => ({
+  wide,
+  small: !!small,
+  motion: Object.freeze(plain(wide, small ?? wide)),
+});
+function readShips({ shipWorldMotion, shipMotion }: MotionDb) {
+  const small = new Map<number, SmallRow>(),
+    ships = new Map<string, Known>();
+  for (const row of shipMotion?.iter() ?? []) small.set(row.id, row);
+  for (const wide of shipWorldMotion?.iter() ?? [])
+    ships.set(wide.shipId, known(wide, small.get(wide.motionId)));
+  return ships;
+}
+const knownShips = (db: object) =>
+  rowsOfStep(db, SHIPS, () => readShips(db as MotionDb));
+function* motionsWhere<R extends object>(
+  ships: ReadonlyMap<string, Known>,
+  test: (wide: WideRow) => boolean,
+) {
+  // As from the database, somebody may write while they go through the rows.
+  for (const { wide, motion } of [...ships.values()])
+    if (test(wide)) yield motion as unknown as Omit<R, "motionId">;
+}
+
 function exact<R extends object>(db: object, row: R): Omit<R, "motionId"> {
   const wide = row as unknown as WideRow,
     small = wide.motionId
       ? (db as MotionDb).shipMotion?.id.find(wide.motionId)
       : undefined;
-  if (!small) return row;
-  const { x, y, vx, vy, heading, omega, serverTick } = small;
-  const { shipId, systemId, cellX, cellY } = wide;
-  return {
-    ...{ shipId, systemId, x, y, vx, vy, heading, omega, serverTick },
-    ...{ cellX, cellY },
-  } as unknown as Omit<R, "motionId">;
+  return small ? (plain(wide, small) as unknown as Omit<R, "motionId">) : row;
 }
 function* exactRows<R extends object>(db: object, rows: Iterable<R>) {
   for (const row of rows) yield exact(db, row);
@@ -65,6 +101,10 @@ export function shipMotionOf<R extends object>(
   db: { shipWorldMotion?: { shipId?: Finds<R> } },
   shipId: string,
 ) {
+  const ships = knownShips(db);
+  if (ships)
+    return ships.get(shipId)?.motion as unknown as
+      Omit<R, "motionId"> | undefined;
   const row = db.shipWorldMotion?.shipId?.find(shipId);
   return row ? exact(db, row) : undefined;
 }
@@ -73,14 +113,33 @@ export const shipMotionsIn = <R extends object>(
     shipWorldMotion: { by_system: { filter(id: string): Iterable<R> } };
   },
   systemId: string,
-) => exactRows(db, db.shipWorldMotion.by_system.filter(systemId));
+) => {
+  const ships = knownShips(db);
+  return ships
+    ? motionsWhere<R>(ships, (r) => r.systemId === systemId)
+    : exactRows(db, db.shipWorldMotion.by_system.filter(systemId));
+};
 export const shipMotionsAt = <R extends object>(
   db: { shipWorldMotion: { by_cell: { filter(cell: Cell): Iterable<R> } } },
   cell: Cell,
-) => exactRows(db, db.shipWorldMotion.by_cell.filter(cell));
+) => {
+  const ships = knownShips(db),
+    [systemId, x, y] = cell;
+  return ships
+    ? motionsWhere<R>(
+        ships,
+        (r) => r.cellX === x && r.cellY === y && r.systemId === systemId,
+      )
+    : exactRows(db, db.shipWorldMotion.by_cell.filter(cell));
+};
 export const allShipMotions = <R extends object>(db: {
   shipWorldMotion: { iter(): Iterable<R> };
-}) => exactRows(db, db.shipWorldMotion.iter());
+}) => {
+  const ships = knownShips(db);
+  return ships
+    ? motionsWhere<R>(ships, () => true)
+    : exactRows(db, db.shipWorldMotion.iter());
+};
 /** Ships that take one of the places of a star system. One that is away in another system keeps its
  * place in the first one, so that it can always come home (#248). */
 export function shipPlacesIn(
@@ -98,6 +157,48 @@ export function shipPlacesIn(
   return count;
 }
 
+const topicOf = (systemId: string) => "motion/" + systemId;
+function moved(db: object, systemId: string, from = systemId) {
+  noteChange(db, topicOf(systemId));
+  if (from !== systemId) noteChange(db, topicOf(from));
+}
+/** Where the ships of each system were when this module last looked, as one number. */
+const lastSeen = new Map<string, number>();
+/** Once a second: rows that were written past this file, by an operator's SQL or by the name of their
+ * table, reach the views too. */
+export function noticeForeignMotions(db: Parameters<typeof allShipMotions>[0]) {
+  const now = new Map<string, number>();
+  for (const row of allShipMotions(db)) {
+    const m = row as unknown as ShipMotionRow;
+    let sum = now.get(m.systemId) ?? 0;
+    for (const v of [1, m.x, m.y, m.vx, m.vy, m.heading, m.omega])
+      sum = sum * 1.0000001 + v;
+    now.set(m.systemId, sum);
+  }
+  for (const id of new Set([...now.keys(), ...lastSeen.keys()]))
+    if (!Object.is(now.get(id), lastSeen.get(id))) noteChange(db, topicOf(id));
+  lastSeen.clear();
+  for (const [id, sum] of now) lastSeen.set(id, sum);
+}
+/** For views: the ships of a system, read once for everybody who looks. */
+export function shipsForViews<R extends object>(
+  db: Parameters<typeof shipMotionsIn<R>>[0],
+  systemId: string,
+) {
+  return sharedRows(db, topicOf(systemId), () => {
+    const cells = new Map<string, Omit<R, "motionId">[]>();
+    for (const ship of shipMotionsIn<R>(db, systemId)) {
+      const { cellX, cellY } = ship as unknown as ShipMotionRow,
+        key = cellX + "/" + cellY,
+        list = cells.get(key);
+      if (list) list.push(ship);
+      else cells.set(key, [ship]);
+    }
+    return (cellX: number, cellY: number) =>
+      cells.get(cellX + "/" + cellY) ?? [];
+  });
+}
+
 /** A free number, after the rows that no ship names any more are gone. */
 function freeNumber(db: MotionDb) {
   const named = new Set([...db.shipWorldMotion.iter()].map((r) => r.motionId));
@@ -111,18 +212,27 @@ function freeNumber(db: MotionDb) {
 export function writeShipMotion(db: object, row: ShipMotionRow, every = false) {
   const at = db as MotionDb,
     { shipWorldMotion, shipMotion } = at,
-    wide = shipWorldMotion.shipId.find(row.shipId);
+    ships = knownShips(db),
+    before = ships?.get(row.shipId),
+    wide = ships ? before?.wide : shipWorldMotion.shipId.find(row.shipId);
   if (!wide || !shipMotion) {
-    shipWorldMotion.shipId.update({ ...row, motionId: 0 });
+    const next = { ...row, motionId: 0 };
+    moved(db, row.systemId, wide?.systemId);
+    shipWorldMotion.shipId.update(next);
+    ships?.set(row.shipId, known(next));
     return;
   }
-  const old = wide.motionId ? shipMotion.id.find(wide.motionId) : undefined;
+  const old = before
+    ? before.small
+    : !!(wide.motionId && shipMotion.id.find(wide.motionId));
   const { x, y, vx, vy, heading, omega, serverTick } = row,
     id = old ? wide.motionId : freeNumber(at),
     small = { id, x, y, vx, vy, heading, omega, serverTick };
+  moved(db, row.systemId, wide.systemId);
   if (old) shipMotion.id.update(small);
   else shipMotion.insert(small);
   const age = serverTick - wide.serverTick;
+  let next = wide;
   if (
     every ||
     !old ||
@@ -132,15 +242,22 @@ export function writeShipMotion(db: object, row: ShipMotionRow, every = false) {
     age < 0n ||
     age >= WIDE_TICKS
   )
-    shipWorldMotion.shipId.update({ ...row, motionId: id });
+    shipWorldMotion.shipId.update((next = { ...row, motionId: id }));
+  ships?.set(row.shipId, known(next, small));
 }
 export function insertShipMotion(db: object, row: ShipMotionRow) {
-  (db as MotionDb).shipWorldMotion.insert({ ...row, motionId: 0 });
+  const wide = { ...row, motionId: 0 },
+    ships = knownShips(db);
+  moved(db, row.systemId);
+  (db as MotionDb).shipWorldMotion.insert(wide);
+  ships?.set(row.shipId, known(wide));
 }
 /** Before the wide row is archived or removed: it holds everything again, the small row is gone. */
 export function settleShipMotion(db: object, shipId: string) {
+  forgetRowsOfStep(db);
   const at = db as MotionDb,
     wide = at.shipWorldMotion.shipId.find(shipId);
+  if (wide) moved(db, wide.systemId);
   if (!wide?.motionId) return;
   at.shipWorldMotion.shipId.update({ ...exact(db, wide), motionId: 0 });
   at.shipMotion?.id.delete(wide.motionId);

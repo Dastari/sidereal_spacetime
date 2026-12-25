@@ -1,12 +1,16 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { afterAll, describe, expect, it } from "vitest";
+import { measured } from "@sidereal/content/test-measured";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationFixtureSize } from "@sidereal/sim/station-structure";
 import {
   flatOverlaps,
   meshFaces,
+  meshInputs,
   type FlatFaces,
 } from "../station/flat-overlaps";
 import {
@@ -31,11 +35,18 @@ interface Solid {
   faces: FlatFaces;
   box: Box;
 }
+/** What was drawn, when a measurement asks whether it is the same as last time. */
+let drawn: ReturnType<typeof createHash> | undefined;
 function solid(name: string, draw: (sink: StationGeometry) => void): Solid[] {
   const sink = createStationGeometry(0);
   draw(sink);
   const mesh = sink.build(name, scene);
   if (!mesh) return [];
+  if (drawn) {
+    for (const input of meshInputs(mesh)) drawn.update(input);
+    mesh.dispose();
+    return [];
+  }
   const [faces] = meshFaces(mesh);
   mesh.dispose();
   const around: Box = [
@@ -86,6 +97,17 @@ const CAMERA = Array.from({ length: 8 }, (_, i) => {
     Math.cos(turn) * Math.sin(down),
   ] as const;
 });
+const CODE = ["../station/flat-overlaps.ts", "./shared-planes.test.ts"].map(
+  (file) => readFileSync(new URL(file, import.meta.url)),
+);
+/** Draws everything, and measures it unless the very same was measured already. */
+const once = (name: string, measure: () => string[]) => {
+  drawn = createHash("sha256");
+  measure();
+  const digest = drawn.digest("hex");
+  drawn = undefined;
+  return measured(name, [...CODE, digest], () => expect(measure()).toEqual([]));
+};
 const GAP_M = 0.0004;
 const AROUND_M = 0.3;
 function overlaps(solids: readonly Solid[]) {
@@ -131,33 +153,36 @@ describe("furniture and fixtures", () => {
   });
   it.each([false, true])(
     "never share a surface in any room (far: %s)",
-    (far) => {
-      const found = KEYSTONE_PLAN.rooms.flatMap(({ id }) =>
-        overlaps(solidsOf(id, far)).map((text) => `${id}: ${text}`),
-      );
-      expect(found).toEqual([]);
-    },
+    (far) =>
+      once(`furniture in rooms, far: ${far}`, () =>
+        KEYSTONE_PLAN.rooms.flatMap(({ id }) =>
+          overlaps(solidsOf(id, far)).map((text) => `${id}: ${text}`),
+        ),
+      ),
     120_000,
   );
   it.each([false, true])(
     "have no two surfaces in one place in themselves (far: %s)",
-    (far) => {
-      const found = [...kit.ids()].flatMap((id) =>
-        solid(id, (sink) =>
-          dress(sink, createStationGeometry(0), { row: [id, 0, 0, 0, 0], far }),
-        ).flatMap(({ faces }) =>
-          flatOverlaps([faces], {
-            gapM: GAP_M,
-            towards: CAMERA,
-            leastM2: 0.0005,
-          }).map(
-            ({ areaM2, at, normal, gapM, paints }) =>
-              `${id}: ${(areaM2 * 1e4).toFixed(0)} cm2 at ${at.map((v) => v.toFixed(2))} n ${normal.map((v) => v.toFixed(1))} gap ${(gapM * 1000).toFixed(1)} ${paints.join(" and ")}`,
+    (far) =>
+      once(`each piece of furniture, far: ${far}`, () =>
+        [...kit.ids()].flatMap((id) =>
+          solid(id, (sink) =>
+            dress(sink, createStationGeometry(0), {
+              row: [id, 0, 0, 0, 0],
+              far,
+            }),
+          ).flatMap(({ faces }) =>
+            flatOverlaps([faces], {
+              gapM: GAP_M,
+              towards: CAMERA,
+              leastM2: 0.0005,
+            }).map(
+              ({ areaM2, at, normal, gapM, paints }) =>
+                `${id}: ${(areaM2 * 1e4).toFixed(0)} cm2 at ${at.map((v) => v.toFixed(2))} n ${normal.map((v) => v.toFixed(1))} gap ${(gapM * 1000).toFixed(1)} ${paints.join(" and ")}`,
+            ),
           ),
         ),
-      );
-      expect(found).toEqual([]);
-    },
+      ),
     120_000,
   );
 });

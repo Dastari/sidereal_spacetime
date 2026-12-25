@@ -11,7 +11,7 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { SharedWorldStore } from "@sidereal/net";
 import type { SceneState } from "@sidereal/render";
-import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
+import { shipBuildCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { newBuildProblem } from "@sidereal/sim/ship-build-check";
 import type { ShipsAtCounter } from "@sidereal/sim/ship-build-quote";
@@ -99,7 +99,7 @@ const designOf = (ship: CounterShip) => {
   };
   return createShipDesign(
     readShipPrefab(prefab.document),
-    prefabComponentCatalogFor(prefab.catalog),
+    shipBuildCatalogFor(prefab.catalog),
   );
 };
 
@@ -356,7 +356,15 @@ export function openShipBuilder(
   };
   const designNotice = () => {
     const update = ship.designUpdate;
-    if (!update) return undefined;
+    if (!update)
+      return ship.keepsMaterial
+        ? {
+            tone: "primary" as const,
+            title: "A free ship keeps its material",
+            detail:
+              "What this ship came with stays with it and is used first when you change it. What you add is yours.",
+          }
+        : undefined;
     const summary = update.whatsNew.join(" · ");
     if (update.canApply) {
       return {

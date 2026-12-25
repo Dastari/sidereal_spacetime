@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!-- People on seats in one picture, for asset-sheet-capture.mjs: js "window.__feel.stills('x', takes)". -->
+<style>
+  html,
+  body {
+    margin: 0;
+    background: #05070b;
+  }
+  #view {
+    position: absolute;
+    left: 0;
+    top: 700px;
+  }
+  #out {
+    display: grid;
+    grid-template-columns: repeat(3, 373px);
+  }
+  #out img {
+    width: 373px;
+    display: block;
+  }
+</style>
+<div id="out"></div>
+<canvas id="view"></canvas>
+<script>
+  const real = window.fetch.bind(window);
+  window.fetch = async (url, o) => {
+    if (!String(url).startsWith("/frame/")) return real(url, o);
+    const i = document.createElement("img");
+    i.src = URL.createObjectURL(o.body);
+    await i.decode();
+    document.getElementById("out").append(i);
+    return new Response("");
+  };
+</script>
+<script type="module" src="./seats.ts"></script>

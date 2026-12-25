@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ALBATROSS_PLAN,
   CREST_PLAN,
+  prefabById,
   SHIP_PLANS,
   WREN_PLAN,
 } from "@sidereal/content/prefabs";
@@ -9,8 +10,12 @@ import { module } from "@sidereal/content/prefabs/builders";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "./prefab-construction";
+import { jumpDrivePlace } from "./jump-drive-place";
+import { shipBuildCatalogFor } from "./prefab-catalog";
+import { buildSystemsDesign } from "./ship-systems-design";
 import {
   fastShipBuildProblems,
+  jumpDriveBuildProblems,
   newBuildProblem,
   shipBuildProblems,
 } from "./ship-build-check";
@@ -292,19 +297,44 @@ describe("what stops a ship from being built", () => {
         expect(gunFarHull.problems[0]!.text).toMatch(/firing arc/i);
       }
     }
-    // Roof fixed gun arc blocked by a mount placed directly ahead of its boresight:
-    const roofBlocked = structuredClone(WREN_PLAN);
-    roofBlocked.mounts.push({
-      id: "rad-in-gun-arc",
-      component: "radiator.md",
-      attach: "top",
-      at: [10, -1],
-    });
+    // A roof gun fires past the parts on the roof, as the server decides its shots (#815), but not
+    // from a low wing through the hull beside it.
+    const arcs = (change: (ship: typeof WREN_PLAN) => void) => {
+      const ship = structuredClone(WREN_PLAN);
+      change(ship);
+      return fastShipBuildProblems(ship, catalog).flatMap(({ code, ref }) =>
+        code === "gun.arc-blocked" ? [ref] : [],
+      );
+    };
     expect(
-      fastShipBuildProblems(roofBlocked, catalog).some(
-        (p) => p.code === "gun.arc-blocked" && /firing arc/i.test(p.message),
+      arcs((ship) =>
+        ship.mounts.push({
+          id: "dish-in-gun-arc",
+          component: "sensor-dish.md",
+          attach: "top",
+          at: [10, -1],
+        }),
       ),
-    ).toBe(true);
+    ).toEqual([]);
+    const onWing = (facing: "port" | "starboard") =>
+      arcs((ship) => {
+        ship.mountTiles!.push({
+          id: "low",
+          kind: "fixed",
+          size: "SM",
+          at: [2, 4],
+          facing,
+        });
+        ship.mounts.push({
+          id: "low",
+          component: "autocannon.sm",
+          attach: "top",
+          at: [2, 4],
+          tile: "low",
+        });
+      });
+    expect(onWing("starboard")).toHaveLength(1);
+    expect(onWing("port")).toEqual([]);
   });
 
   it("keeps core Federation ship plans free of clearance blocks and never blocks unchanged ship plans", () => {
@@ -326,5 +356,65 @@ describe("what stops a ship from being built", () => {
         prefab.id,
       ).toBeUndefined();
     }
+  });
+});
+
+describe("a jump drive in the ship builder (#1203)", () => {
+  const large = prefabById("fed.l.albatross-fleet")!,
+    parts = shipBuildCatalogFor(catalog.revision),
+    place = jumpDrivePlace(large, catalog)!,
+    drive = module(
+      "jump",
+      "warp-drive.lg",
+      [...place.drive.at],
+      place.drive.facing,
+    ),
+    tank = module(
+      "tank",
+      "quantum-tank.lg",
+      [...place.tank!.at],
+      place.tank!.facing,
+    );
+  const problems = (
+    ship: ShipPrefabDocumentV1,
+    ...mounts: ShipPrefabDocumentV1["mounts"]
+  ) =>
+    jumpDriveBuildProblems(
+      { ...ship, mounts: [...ship.mounts, ...mounts] },
+      parts,
+    ).map((p) => p.message);
+
+  it("goes into a large ship with its tank, and nowhere else", () => {
+    const built = { ...large, mounts: [...large.mounts, drive, tank] };
+    expect(shipBuildProblems(built, parts)).toEqual(
+      shipBuildProblems(large, catalog),
+    );
+    // The tank feeds the drive through a pipe of its own under the floor.
+    expect(
+      buildSystemsDesign(built, parts.revision)
+        .routes.filter((l) => l.channel === "quantum")
+        .map((l) => [l.from, l.to]),
+    ).toEqual([["mount:tank/quantum-out", "mount:jump/quantum-in"]]);
+    expect(problems(large, drive)).toEqual([
+      "The jump drive needs a quantum fuel tank",
+    ]);
+    expect(problems(large, tank)).toEqual([
+      "A quantum fuel tank needs a jump drive",
+    ]);
+    expect(problems(WREN_PLAN, drive, tank)).toContain(
+      "Only ships of size L and XL can have a jump drive",
+    );
+  });
+  it("says how much power and cooling is missing", () => {
+    const without = (kind: string) => ({
+      ...large,
+      mounts: large.mounts.filter((m) => !m.component.startsWith(kind)),
+    });
+    expect(problems(without("reactor."), drive, tank)).toContainEqual(
+      expect.stringMatching(/needs 1500 kW to charge, this ship has \d+ kW/),
+    );
+    expect(problems(without("radiator."), drive, tank)).toContainEqual(
+      expect.stringMatching(/gets too hot: \d+ kW of cooling is missing/),
+    );
   });
 });

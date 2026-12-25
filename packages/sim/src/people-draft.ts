@@ -1,11 +1,27 @@
 /**
- * Work on the people (station posts) of a station in developer mode (#876, #877).
- * Every step puts or takes a post so undo is symmetric. Pure; client and server run
+ * Work on the people of a station in developer mode (#876, #877): posts, and who stands behind the
+ * counters. Every step puts or takes one of them so undo is symmetric. Pure; client and server run
  * the same rules against the compiled station plan.
  */
-import { NPC_MANNERS, type NpcManner } from "@sidereal/content/npcs";
-import type { StationPost } from "@sidereal/content/station-posts";
+import {
+  isSourcedName,
+  NPC_MANNERS,
+  npcId,
+  type NpcManner,
+} from "@sidereal/content/npcs";
+import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
+import type { PostRound, VisitorStop } from "@sidereal/content/station-rounds";
+import {
+  stationPeople,
+  type StationKeeper,
+  type StationPeople,
+  type PostWatch,
+  type StationPost,
+} from "@sidereal/content/station-posts";
+import { STATION_SHOPS, stationShop } from "@sidereal/content/station-shops";
+import type { DraftProblem } from "./developer-draft";
 import { stationPostPlace } from "./station-posts";
+import { roundBlocked } from "./station-round-ways";
 import { stationSeat } from "./station-seats";
 import type { CompiledStation } from "./station-structure";
 
@@ -36,15 +52,31 @@ export const PEOPLE_HAIR_COLOURS = [
   "#8A8D93",
 ] as const;
 
+/** What eyes and ears can be given to somebody, metres and degrees. */
+export const PEOPLE_WATCH = {
+  seesM: [2, 34],
+  angleDeg: [20, 360],
+  hearsM: [0, 40],
+} as const;
+export const ROUND_LIMITS = {
+  stops: [2, 12],
+  minutes: [0.1, 60],
+  everyMinutes: [0, 240],
+  behindS: [0, 600],
+} as const;
+
 export interface StationPeopleDocument {
   version: 1;
   planId: string;
   name: string;
   posts: StationPost[];
+  /** Shopkeepers who differ from those that ship with the game. */
+  keepers: StationKeeper[];
 }
 export type PeopleCommand =
   | { readonly do: "put"; readonly post: StationPost; readonly at?: number }
-  | { readonly do: "take"; readonly id: string };
+  | { readonly do: "take"; readonly id: string }
+  | { readonly do: "keep"; readonly keeper: StationKeeper };
 
 const COMMANDS_MOST = 64;
 const ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
@@ -70,6 +102,122 @@ const cleanText = (v: unknown, label: string, most = 60): string => {
   return v.trim();
 };
 
+const readName = (v: unknown): string => {
+  const name = cleanText(v, "name", 60);
+  return isSourcedName(name)
+    ? name
+    : refuse(`${name} is not in the lists of names`);
+};
+const readBody = (v: unknown) =>
+  PEOPLE_BODY_TYPES.find((b) => b === v) ?? refuse("Unknown body type");
+const readManner = (v: unknown): NpcManner =>
+  NPC_MANNERS.find((m) => m === v) ?? refuse("Unknown manner");
+const readHair = (v: unknown): StationPost["hair"] => {
+  if (!Array.isArray(v) || v.length !== 2) return refuse("Invalid hair");
+  const [style, colour] = v as [unknown, unknown];
+  if (!(PEOPLE_HAIR_STYLES as readonly unknown[]).includes(style))
+    return refuse("Invalid hair style");
+  if (typeof colour !== "string" || !COLOUR_RE.test(colour))
+    return refuse("Invalid hair colour");
+  return [style as `hair.${string}`, colour];
+};
+const readClothes = (v: unknown): string =>
+  PEOPLE_CLOTHES.find((c) => c === v) ?? refuse("Unknown clothes");
+
+/** What is said about a shopkeeper; with nothing but the shop they are as they ship. */
+export function readKeeper(v: unknown, planId: string): StationKeeper {
+  const r = record(v);
+  const shop =
+    (typeof r.shopId === "string" && stationShop(r.shopId, planId)) ||
+    refuse("There is no such shop on this station");
+  return {
+    shopId: shop.id,
+    ...(r.name === undefined ? {} : { name: readName(r.name) }),
+    ...(r.bodyType === undefined ? {} : { bodyType: readBody(r.bodyType) }),
+    ...(r.manner === undefined ? {} : { manner: readManner(r.manner) }),
+    ...(r.hair === undefined ? {} : { hair: readHair(r.hair) }),
+    ...(r.clothes === undefined ? {} : { clothes: readClothes(r.clothes) }),
+  };
+}
+const saysNothing = (keeper: StationKeeper) => Object.keys(keeper).length === 1;
+
+const number = (
+  v: unknown,
+  label: string,
+  [least, most]: readonly [number, number],
+) =>
+  typeof v === "number" && v >= least && v <= most
+    ? Number(v.toFixed(2))
+    : refuse(`${label} must be from ${least} to ${most}`);
+const readFace = (v: unknown) =>
+  typeof v === "number" && Number.isFinite(v)
+    ? Number(((((v % 360) + 540) % 360) - 180).toFixed(1))
+    : refuse("Invalid facing angle");
+const readPoint = (v: unknown): StationPoint => {
+  if (!Array.isArray(v) || v.length !== 2) return refuse("Invalid floor place");
+  const [x, y] = v as [unknown, unknown];
+  return typeof x === "number" &&
+    typeof y === "number" &&
+    Number.isFinite(x) &&
+    Number.isFinite(y)
+    ? [Number(x.toFixed(2)), Number(y.toFixed(2))]
+    : refuse("Invalid floor coordinates");
+};
+const readDeck = (v: unknown) =>
+  Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 20
+    ? (v as number)
+    : refuse("Invalid deck");
+/** All ways together have at most this many corners. */
+const CORNERS_MOST = 2_000;
+function readRound(v: unknown): PostRound {
+  const r = record(v),
+    { stops, ways } = r;
+  if (
+    !Array.isArray(stops) ||
+    stops.length < ROUND_LIMITS.stops[0] ||
+    stops.length > ROUND_LIMITS.stops[1]
+  )
+    return refuse(`A round has ${ROUND_LIMITS.stops.join(" to ")} stops`);
+  if (
+    !Array.isArray(ways) ||
+    ways.length !== stops.length + 1 ||
+    !ways.every((way) => Array.isArray(way) && way.length > 0) ||
+    (ways as unknown[][]).flat().length > CORNERS_MOST
+  )
+    return refuse("The ways of this round are missing");
+  const read = (ways as unknown[][]).map((way) => way.map(readPoint));
+  return {
+    party: cleanText(r.party, "party", 60),
+    behindS: number(r.behindS, "Seconds behind", ROUND_LIMITS.behindS),
+    deck: readDeck(r.deck),
+    // Without a door they cannot leave, and go round without a break.
+    everyMinutes:
+      read[0]!.length > 1
+        ? number(
+            r.everyMinutes,
+            "Minutes from round to round",
+            ROUND_LIMITS.everyMinutes,
+          )
+        : 0,
+    stops: (stops as unknown[]).map((one): VisitorStop => {
+      const s = record(one),
+        minutes = number(s.minutes, "Minutes at a stop", ROUND_LIMITS.minutes);
+      return s.seat === undefined
+        ? { at: readPoint(s.at), faceDeg: readFace(s.faceDeg), minutes }
+        : { seat: cleanText(s.seat, "seat", 120), minutes };
+    }),
+    ways: read,
+  };
+}
+const readWatch = (v: unknown): PostWatch => {
+  const r = record(v);
+  return {
+    seesM: number(r.seesM, "Sees", PEOPLE_WATCH.seesM),
+    angleDeg: number(r.angleDeg, "View", PEOPLE_WATCH.angleDeg),
+    hearsM: number(r.hearsM, "Hears", PEOPLE_WATCH.hearsM),
+  };
+};
+
 export function readPost(v: unknown, planId?: string): StationPost {
   const r = record(v);
   const id =
@@ -84,57 +232,30 @@ export function readPost(v: unknown, planId?: string): StationPost {
   const trade =
     PEOPLE_TRADES.find((t) => t === r.trade) ?? refuse("Unknown trade");
   const role = cleanText(r.role, "role", 60);
-  const bodyType =
-    PEOPLE_BODY_TYPES.find((b) => b === r.bodyType) ??
-    refuse("Unknown body type");
-  const manner =
-    (NPC_MANNERS as readonly string[]).find((m) => m === r.manner) ??
-    refuse("Unknown manner");
-  if (!Array.isArray(r.hair) || r.hair.length !== 2)
-    return refuse("Invalid hair");
-  const [hairStyle, hairColour] = r.hair as [unknown, unknown];
-  if (
-    typeof hairStyle !== "string" ||
-    !hairStyle.startsWith("hair.") ||
-    hairStyle.length > 40
-  )
-    return refuse("Invalid hair style");
-  if (typeof hairColour !== "string" || !COLOUR_RE.test(hairColour))
-    return refuse("Invalid hair colour");
-  const clothes = cleanText(r.clothes, "clothes", 80);
-  const p = record(r.place);
+  const name = r.name === undefined ? undefined : readName(r.name);
+  const bodyType = readBody(r.bodyType);
+  const manner = readManner(r.manner);
+  const hair = readHair(r.hair);
+  const clothes = readClothes(r.clothes);
+  const p = record(r.place),
+    round = r.round === undefined ? undefined : readRound(r.round),
+    watches = r.watches === undefined ? undefined : readWatch(r.watches);
   let place: StationPost["place"];
-  if ("seat" in p && p.seat !== undefined) {
-    const seat = cleanText(p.seat, "seat", 120);
-    place = { seat };
-  } else {
-    const deck = p.deck;
-    if (
-      typeof deck !== "number" ||
-      !Number.isInteger(deck) ||
-      deck < 0 ||
-      deck > 20
-    )
-      return refuse("Invalid deck");
-    if (!Array.isArray(p.at) || p.at.length !== 2)
-      return refuse("Invalid floor place");
-    const [x, y] = p.at as [unknown, unknown];
-    if (
-      typeof x !== "number" ||
-      typeof y !== "number" ||
-      !Number.isFinite(x) ||
-      !Number.isFinite(y)
-    )
-      return refuse("Invalid floor coordinates");
-    const faceDeg = p.faceDeg;
-    if (typeof faceDeg !== "number" || !Number.isFinite(faceDeg))
-      return refuse("Invalid facing angle");
+  const first = round?.stops[0];
+  if (first)
+    // Where a round begins is their place.
+    place =
+      "seat" in first
+        ? { seat: first.seat }
+        : { deck: round.deck, at: first.at, faceDeg: first.faceDeg };
+  else if (p.seat !== undefined)
+    place = { seat: cleanText(p.seat, "seat", 120) };
+  else
     place = {
-      deck,
-      at: [Number(x.toFixed(2)), Number(y.toFixed(2))],
-      faceDeg: Number(((((faceDeg % 360) + 540) % 360) - 180).toFixed(1)),
+      deck: readDeck(p.deck),
+      at: readPoint(p.at),
+      faceDeg: readFace(p.faceDeg),
     };
-  }
   const mate =
     r.mate === undefined || r.mate === ""
       ? undefined
@@ -146,12 +267,15 @@ export function readPost(v: unknown, planId?: string): StationPost {
     planId: pid,
     trade,
     role,
+    ...(name ? { name } : {}),
     bodyType,
-    manner: manner as NpcManner,
-    hair: [hairStyle as `hair.${string}`, hairColour],
+    manner,
+    hair,
     clothes,
     place,
     ...(mate ? { mate } : {}),
+    ...(round ? { round } : {}),
+    ...(watches ? { watches } : {}),
   };
 }
 
@@ -170,7 +294,84 @@ export function plainPeopleDocument(v: unknown): StationPeopleDocument {
     planId,
     name,
     posts: (r.posts as unknown[]).map((p) => readPost(p, planId)),
+    // Lists that were written before shopkeepers could be changed have none.
+    keepers: (Array.isArray(r.keepers)
+      ? (r.keepers as unknown[]).slice(0, STATION_SHOPS.length)
+      : []
+    ).map((k) => readKeeper(k, planId)),
   };
+}
+/** The people of a plan as a list to work on. */
+export const peopleOfPlan = (plan: StationPlan): StationPeopleDocument => {
+  const { posts, keepers } = stationPeople(plan);
+  return plainPeopleDocument({
+    version: 1,
+    planId: plan.id,
+    name: plan.name,
+    ...{ posts, keepers },
+  });
+};
+/** What a plan keeps of the list. */
+export const peopleForPlan = ({
+  posts,
+  keepers,
+}: StationPeopleDocument): StationPeople => ({ posts, keepers });
+/** Why this list cannot be published for a station. `needed`: people a story has a part for. */
+export function peopleProblems(
+  doc: StationPeopleDocument,
+  station: CompiledStation,
+  needed: readonly { readonly id: string; readonly story: string }[] = [],
+): DraftProblem[] {
+  const out: DraftProblem[] = [],
+    here = new Set([
+      ...doc.posts.map(({ id }) => npcId(doc.planId, id)),
+      ...STATION_SHOPS.map(({ planId, id }) => npcId(planId, id)),
+    ]);
+  for (const post of doc.posts) {
+    if (!stationPostPlace(station, post))
+      out.push({
+        code: "bad-place",
+        piece: post.id,
+        text: `${post.role} has no valid place on ${doc.name}`,
+        severity: "error",
+      });
+    const blocked = post.round && roundBlocked(station, post.round);
+    if (blocked)
+      out.push({
+        code: "round-blocked",
+        piece: post.id,
+        text: `${post.role} cannot go round: ${blocked}. Search the ways again`,
+        severity: "error",
+      });
+    const mate = post.mate && doc.posts.find((p) => p.id === post.mate);
+    if (mate && mate.mate !== post.id)
+      out.push({
+        code: "one-way-mate",
+        piece: post.id,
+        text: `${post.role} chats with ${mate.role}, who does not name them back`,
+        severity: "warning",
+      });
+  }
+  const round = new Set(
+    doc.posts.flatMap(({ id, round }) =>
+      round ? [npcId(doc.planId, id)] : [],
+    ),
+  );
+  for (const { id, story } of needed)
+    if (round.has(id))
+      out.push({
+        code: "story-person-walks",
+        piece: id.slice(doc.planId.length + 1),
+        text: `${story} needs somebody who can be talked to at their place, and this person goes round`,
+        severity: "error",
+      });
+    else if (id.startsWith(`${doc.planId}.`) && !here.has(id))
+      out.push({
+        code: "story-person-missing",
+        text: `${story} needs somebody who is not here any more (${id.slice(doc.planId.length + 1)})`,
+        severity: "error",
+      });
+  return out;
 }
 
 export function validatePeopleDocument(
@@ -189,10 +390,19 @@ export function validatePeopleDocument(
     ids.add(post.id);
     if (post.planId !== doc.planId)
       refuse(`${post.role} belongs to another station plan`);
-    if ("seat" in post.place) {
-      if (seats.has(post.place.seat))
-        refuse(`Two people cannot share seat ${post.place.seat}`);
-      seats.add(post.place.seat);
+    const taken = new Set(
+      (post.round?.stops ?? [post.place]).flatMap((stop) =>
+        "seat" in stop ? [stop.seat] : [],
+      ),
+    );
+    for (const seat of taken) {
+      if (seats.has(seat)) refuse(`Two people cannot share seat ${seat}`);
+      seats.add(seat);
+      const known = station && stationSeat(station, seat);
+      if (station && !known)
+        refuse(`${post.role}: seat ${seat} is not on this station`);
+      if (known && post.round && known.deck !== post.round.deck)
+        refuse(`${post.role} cannot change the deck on their round`);
     }
     if (station) {
       if ("seat" in post.place) {
@@ -231,6 +441,8 @@ export function readPeopleCommands(
       };
     if (c.do === "take" && typeof c.id === "string" && ID_RE.test(c.id))
       return { do: "take", id: c.id };
+    if (c.do === "keep" && planId)
+      return { do: "keep", keeper: readKeeper(c.keeper, planId) };
     return refuse("Unknown change");
   });
 }
@@ -243,6 +455,17 @@ export function editPeopleDocument(
   const document = copy(before);
   const undo: PeopleCommand[] = [];
   for (const c of commands) {
+    if (c.do === "keep") {
+      const { keeper } = c,
+        { shopId } = keeper,
+        old = document.keepers.find((k) => k.shopId === shopId);
+      document.keepers = [
+        ...document.keepers.filter((k) => k.shopId !== shopId),
+        ...(saysNothing(keeper) ? [] : [copy(keeper)]),
+      ].sort((a, b) => (a.shopId < b.shopId ? -1 : 1));
+      undo.unshift({ do: "keep", keeper: old ?? { shopId } });
+      continue;
+    }
     const id = c.do === "put" ? c.post.id : c.id;
     const at = document.posts.findIndex((p) => p.id === id);
     const old = at >= 0 ? document.posts[at] : undefined;
@@ -279,6 +502,14 @@ export function peopleCommands(
     old.delete(post.id);
   }
   for (const id of old.keys()) out.push({ do: "take", id });
+  const kept = new Map(before.keepers.map((k) => [k.shopId, k]));
+  for (const keeper of after.keepers) {
+    if (!same(kept.get(keeper.shopId), keeper))
+      out.push({ do: "keep", keeper });
+    kept.delete(keeper.shopId);
+  }
+  for (const shopId of kept.keys())
+    out.push({ do: "keep", keeper: { shopId } });
   return out;
 }
 
@@ -297,8 +528,10 @@ export function peopleDifference(
     }
     if (same(old, post)) continue;
     const parts: string[] = [];
-    if (old.role !== post.role) parts.push(`is called ${post.role}`);
-    if (!same(old.place, post.place))
+    if (old.role !== post.role) parts.push(`works as ${post.role}`);
+    if (old.name !== post.name)
+      parts.push(post.name ? `is called ${post.name}` : "loses the name");
+    if (!post.round && !same(old.place, post.place))
       parts.push("seat" in post.place ? `sits at ${post.place.seat}` : "moves");
     if (
       old.clothes !== post.clothes ||
@@ -309,9 +542,41 @@ export function peopleDifference(
     if (old.manner !== post.manner) parts.push(`is ${post.manner}`);
     if (old.trade !== post.trade) parts.push(`works in ${post.trade}`);
     if (old.mate !== post.mate) parts.push("changes mate");
+    if (!same(old.round, post.round))
+      parts.push(
+        !post.round
+          ? "stays at one place"
+          : old.round
+            ? "has another round"
+            : `goes round ${post.round.stops.length} stops`,
+      );
+    if (!same(old.watches, post.watches))
+      parts.push(
+        post.watches ? "watches for the security" : "watches for nobody",
+      );
     lines.push(`${old.role} ${parts.length ? parts.join(", ") : "changes"}`);
   }
   for (const post of before.values()) lines.push(`${post.role} is removed`);
+  const keeperOf = (doc: StationPeopleDocument, shopId: string) =>
+    doc.keepers.find((k) => k.shopId === shopId) ?? { shopId };
+  for (const shop of STATION_SHOPS) {
+    if (shop.planId !== is.planId) continue;
+    const old: StationKeeper = keeperOf(was, shop.id),
+      now: StationKeeper = keeperOf(is, shop.id);
+    if (same(old, now)) continue;
+    const parts: string[] = [];
+    if (old.name !== now.name)
+      parts.push(now.name ? `is ${now.name}` : "has the old name again");
+    if (old.manner !== now.manner)
+      parts.push(now.manner ? `is ${now.manner}` : "behaves as before");
+    if (
+      old.clothes !== now.clothes ||
+      old.bodyType !== now.bodyType ||
+      !same(old.hair, now.hair)
+    )
+      parts.push("changes look");
+    lines.push(`Behind the counter of ${shop.name}: ${parts.join(", ")}`);
+  }
   return lines;
 }
 

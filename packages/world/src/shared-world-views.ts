@@ -1,4 +1,4 @@
-import { shownJets } from "./shown-figures";
+import { jetsForViews } from "./shown-figures";
 import {
   activeCharacterFor,
   type ActiveCharacterReadDb,
@@ -22,7 +22,12 @@ import {
 import { FED_SENTINEL } from "@sidereal/content/prefabs";
 import { isWatchShip } from "./faction-relations";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
-import { HATCH_RANGE_M, placedCellOf, rememberedContacts } from "./ship-place";
+import {
+  HATCH_RANGE_M,
+  placedCellOf,
+  rememberedContacts,
+  remembers,
+} from "./ship-place";
 import { TRUSTED_PREFAB_BLUEPRINT_PREFIX } from "@sidereal/sim/game-ship-access";
 import {
   prefabExteriorAssetId,
@@ -35,7 +40,7 @@ import type {
   SystemBodyRow,
   AdmissionRow,
 } from "./shared-world";
-import { shipMotionOf, shipMotionsAt } from "./ship-motion";
+import { shipMotionOf, shipMotionsAt, shipsForViews } from "./ship-motion";
 import { sightFromStation } from "./space-sight";
 export interface SharedViewContext {
   sender: Identity;
@@ -373,12 +378,13 @@ function shipContacts(ctx: SharedViewContext): ShipMotionRow[] {
       Math.abs(a.cellY - cy) -
       (Math.abs(b.cellX - cx) + Math.abs(b.cellY - cy)),
   );
-  scan: for (const cell of cells)
-    for (const motion of shipMotionsAt(ctx.db, [
-      origin.admitted.systemId,
-      BigInt(cell.cellX),
-      BigInt(cell.cellY),
-    ])) {
+  const { systemId } = origin.admitted,
+    shared = remembers(ctx.db)
+      ? shipsForViews<ShipMotionRow>(ctx.db, systemId)
+      : undefined;
+  scan: for (const { cellX, cellY } of cells)
+    for (const motion of shared?.(cellX, cellY) ??
+      shipMotionsAt(ctx.db, [systemId, BigInt(cellX), BigInt(cellY)])) {
       if (++examined > SHIP_CONTACT_CANDIDATE_BUDGET) break scan;
       if (motion.systemId !== origin.admitted.systemId) continue;
       try {
@@ -577,9 +583,13 @@ export function visibleActuatorExhaust(
     throttle: number;
     redline: boolean;
   }[] = [];
+  const jetsOf = jetsForViews(ctx.db);
   for (const shipId of visibleShipIds(ctx)) {
-    if (ctx.db.constructionFlightDirty.shipId.find(shipId)) continue;
-    for (const jet of shownJets(ctx.db, shipId))
+    const jets = jetsOf(shipId);
+    // Most ships fire nothing, and then nobody needs to know more about them.
+    if (!jets.length || ctx.db.constructionFlightDirty.shipId.find(shipId))
+      continue;
+    for (const jet of jets)
       out.push({ key: `${shipId}/${jet.sourceId}`, shipId, ...jet });
   }
   return out;

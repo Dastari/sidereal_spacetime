@@ -12,11 +12,14 @@
  *   runtime asset directories (`rNNN`) are immutable. Plain runtime names
  *   revalidate with a strong sha256 ETag, unless the address carries the first
  *   digits of that hash (`?v=`, see asset_list.mjs) and they fit the bytes sent.
+ * - A page that stays open during a release goes on asking for the files of its
+ *   own release. What the current one no longer has, or has with other bytes
+ *   than the address names, comes from the releases before it.
  */
-import { createReadStream } from "node:fs";
+import { createReadStream, readdirSync } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { extname, resolve, sep } from "node:path";
+import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { createGzip } from "node:zlib";
 import { pipeline } from "node:stream/promises";
 
@@ -142,8 +145,22 @@ async function sidecar(file, info, suffix) {
   return undefined;
 }
 
+const RELEASE = /^\d{8}-\d{6}-[0-9a-f]{12}$/;
+/** The folders of the releases before this one, the latest first (`public_client.py` names them by time). */
+export function earlierReleases(root, count = 3) {
+  const own = basename(root);
+  if (!RELEASE.test(own)) return [];
+  return readdirSync(dirname(root), { withFileTypes: true })
+    .filter((e) => e.isDirectory() && RELEASE.test(e.name) && e.name < own)
+    .map(({ name }) => join(dirname(root), name))
+    .sort()
+    .reverse()
+    .slice(0, count);
+}
+
 export function assetDelivery(root) {
   const base = resolve(root);
+  const earlier = earlierReleases(base);
   const hashes = new Map();
   async function digest(file, info) {
     const key = `${info.size}:${info.mtimeMs}:${info.ctimeMs}`;
@@ -169,6 +186,28 @@ export function assetDelivery(root) {
       throw error;
     }
   }
+  async function inRelease(folder, pathname) {
+    const file = resolve(folder, `.${pathname}`);
+    if (!file.startsWith(folder + sep)) return undefined;
+    try {
+      if ((await realpath(file)) !== file) return undefined;
+      const info = await stat(file);
+      if (info.isFile()) return { file, info, sha: await digest(file, info) };
+    } catch (error) {
+      if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+    }
+    return undefined;
+  }
+  async function locate(pathname, wanted) {
+    const current = await inRelease(base, pathname);
+    const exact = wanted.length >= ASSET_HASH_DIGITS;
+    if (current && (!exact || current.sha.startsWith(wanted))) return current;
+    for (const folder of earlier) {
+      const old = await inRelease(folder, pathname);
+      if (old && (!exact || old.sha.startsWith(wanted))) return old;
+    }
+    return current;
+  }
   return function middleware(req, res, next) {
     let pathname, wanted;
     try {
@@ -191,23 +230,18 @@ export function assetDelivery(root) {
       return;
     }
     void (async () => {
-      const file = resolve(base, `.${pathname}`);
-      if (!file.startsWith(base + sep) || (await realpath(file)) !== file) {
+      const found = await locate(pathname, wanted);
+      if (!found) {
         res.writeHead(404).end();
         return;
       }
-      const info = await stat(file);
-      if (!info.isFile()) {
-        res.writeHead(404).end();
-        return;
-      }
+      const { file, info, sha } = found;
       const q = qualities(req.headers["accept-encoding"]);
       res.setHeader("Vary", "Accept-Encoding");
       if (q.br === 0 && q.gzip === 0 && q.identity === 0) {
         res.writeHead(406).end();
         return;
       }
-      const sha = await digest(file, info);
       const identityTag = `"sha256-${sha}"`;
       const modified = Math.floor(info.mtimeMs / 1000) * 1000;
       const ifRange = req.headers["if-range"];

@@ -59,6 +59,8 @@ function spacetimedbLazyTablesPlugin(): Plugin {
   return freeze3(db);
 }
 `;
+  // Every key of a row goes through this: eight steps for each byte became one call for the number.
+  const hex = "return uint8ArrayToHexString(u256ToUint8Array(data));";
   const builderCall = "from: makeQueryBuilder(this.#schema.schemaType)";
   const builders = `const queryBuilders = new WeakMap();
 function queryBuilderOf(schema) {
@@ -81,6 +83,7 @@ function queryBuilderOf(schema) {
       return {
         code: code
           .replace(dbView, () => builders + lazyDbView)
+          .replace(hex, 'return data.toString(16).padStart(64, "0");')
           .replaceAll(
             builderCall,
             "from: queryBuilderOf(this.#schema.schemaType)",
