@@ -264,12 +264,15 @@ export function stationWayNotice(
       };
   }
 }
+/** Draws as many lines as the words need, and says how high it is. */
 export function drawStationWayNotice(
   ui: CanvasUI,
-  r: Rect,
+  at: Pick<Rect, "x" | "y" | "w">,
   notice: StationWayNotice,
 ) {
-  const { title, text } = stationWayNotice(notice);
+  const { title, text } = stationWayNotice(notice),
+    lines = ui.wrap(text, at.w - 28, 14),
+    r = { ...at, h: 40 + 18 * lines.length };
   const accent =
     notice.kind === "no-power" ||
     (notice.kind === "struck" && notice.step < 3) ||
@@ -284,9 +287,12 @@ export function drawStationWayNotice(
     color: accent,
     width: r.w - 28,
   });
-  drawText(ui, text, r.x + 14, r.y + 31, {
-    size: 14,
-    color: palette.text,
-    width: r.w - 28,
-  });
+  lines.forEach((line, i) =>
+    drawText(ui, line.trimEnd(), r.x + 14, r.y + 31 + 18 * i, {
+      size: 14,
+      color: palette.text,
+      width: r.w - 28,
+    }),
+  );
+  return r.h;
 }
