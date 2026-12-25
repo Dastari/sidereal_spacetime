@@ -81,6 +81,10 @@ export function itemSources(d: Thing): readonly ItemSource[] {
       sources.push({ kind: "found", where: "Wrecks" });
     else if (source) sources.push({ kind: "mined", from: source });
   }
+  if (product?.recycled) {
+    const { facility, seconds, output, inputs } = product.recycled;
+    sources.push({ kind: "made", facility, seconds, output, inputs });
+  }
   if (isContraband(d.id)) sources.push({ kind: "found", where: "Not told" });
   else if (arenaPrize(d.id))
     sources.push({ kind: "found", where: "Won from the drones in an arena" });

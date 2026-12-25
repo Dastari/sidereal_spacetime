@@ -37,6 +37,7 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
     "shipId",
   ],
   visibleShipSystemEffects: ["power", "shipId"],
+  visibleShipExhaust: ["levels", "redline", "shipId", "sources"],
   visibleActuatorExhaust: ["key", "redline", "shipId", "sourceId", "throttle"],
   visibleShipLogic: [
     "deviceId",
@@ -479,15 +480,15 @@ export async function watchRemoteExhaust(options: {
     .onConnect((c) => {
       const record = (_ctx: unknown, row: Record<string, unknown>) =>
         seen.push({ ...row });
-      c.db.visibleActuatorExhaust.onInsert(record as never);
-      c.db.visibleActuatorExhaust.onUpdate(((
+      c.db.visibleShipExhaust.onInsert(record as never);
+      c.db.visibleShipExhaust.onUpdate(((
         _ctx: unknown,
         _old: unknown,
         row: Record<string, unknown>,
       ) => seen.push({ ...row })) as never);
       c.subscriptionBuilder()
         .onApplied(() => (applied = true))
-        .subscribe([tables.visibleActuatorExhaust]);
+        .subscribe([tables.visibleShipExhaust]);
     })
     .build();
   await wait(() => applied, "observer subscribed to remote exhaust");
@@ -502,17 +503,23 @@ export async function watchRemoteExhaust(options: {
         for (const row of seen) {
           assert.deepEqual(
             Object.keys(row).sort(),
-            EXTERIOR_VIEWS.visibleActuatorExhaust,
-            "visible_actuator_exhaust exposes only its exterior columns",
+            EXTERIOR_VIEWS.visibleShipExhaust,
+            "visible_ship_exhaust exposes only its exterior columns",
           );
+          const sources = row.sources as string[],
+            levels = [...(row.levels as Iterable<number>)];
           assert(
-            PREFAB_SOURCE.test(String(row.sourceId)),
-            `blueprint source id, never a fitting UUID: ${json(row)}`,
+            sources.length && sources.length === levels.length,
+            "every firing jet has a level",
           );
-          const throttle = Number(row.throttle);
+          for (const source of sources)
+            assert(
+              PREFAB_SOURCE.test(source),
+              `blueprint source id, never a fitting UUID: ${json(row)}`,
+            );
           assert(
-            throttle > 0 && throttle <= 1 && Number.isInteger(throttle * 16),
-            `coarse throttle: ${throttle}`,
+            levels.every((l) => Number.isInteger(l) && l >= 1 && l <= 8),
+            `coarse throttle: ${levels}`,
           );
           const text = json(row);
           for (const secret of secrets)

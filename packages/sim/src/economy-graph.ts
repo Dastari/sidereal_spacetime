@@ -29,6 +29,7 @@ import {
   SHIP_MATERIAL_PRICE,
 } from "@sidereal/content/ship-materials";
 import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
+import { SCRAP, scrapOf, scrapShare } from "@sidereal/content/recycling";
 import { SHOP_PRICES } from "@sidereal/content/shop-economy";
 import { silencerItem } from "@sidereal/content/silencers";
 import { strippedParts } from "@sidereal/content/taking-apart";
@@ -53,7 +54,6 @@ import {
 export const NO_USE_YET: Readonly<Record<string, string>> = {
   "liquid-oxygen": "Air for ships and suits, step 7 of the production chains",
   "liquid-hydrogen": "Left over from making oxygen, let out into space",
-  "raw-scrap": "Scrap lies in space as plates and frames; needs the recycler",
   "shield-pack": "Worn shields have no rule yet",
 };
 /** Eating and drinking have no rule yet, but the people of the station buy both. */
@@ -116,7 +116,10 @@ export function economyThings(): readonly EconomyThing[] {
     ids = [...new Set([...products.keys(), ...items.keys()])];
   const parts = new Map<string, string[]>();
   for (const [id, p] of products)
-    for (const input of Object.keys(p.recipe?.inputs ?? {})) {
+    for (const input of Object.keys({
+      ...p.recipe?.inputs,
+      ...p.recycled?.inputs,
+    })) {
       const part = nameOf(input);
       parts.set(part, [...(parts.get(part) ?? []), id]);
     }
@@ -137,15 +140,15 @@ export function economyThings(): readonly EconomyThing[] {
     ),
     needed = new Set(ids.filter((id) => endUse(id, items.get(id))));
   // What is left over is there as soon as its machine runs.
-  const made = [...products].flatMap(([id, { recipe }]) =>
-    recipe
-      ? [
-          {
-            outputs: [id, ...Object.keys(recipe.waste ?? {})],
-            inputs: Object.keys(recipe.inputs).map(nameOf),
-          },
-        ]
-      : [],
+  const made = [...products].flatMap(([id, { recipe, recycled }]) =>
+    [recipe, recycled].flatMap((way) =>
+      way
+        ? {
+            outputs: [id, ...Object.keys(way.waste ?? {})],
+            inputs: Object.keys(way.inputs).map(nameOf),
+          }
+        : [],
+    ),
   );
   for (let before = -1; before !== reached.size + needed.size;) {
     before = reached.size + needed.size;
@@ -256,19 +259,24 @@ export function economyRules(): EconomyRules {
   const bulk = new Set(
     STATION_SHOPS.flatMap(bulkOffers).map((o) => o.definitionId),
   );
-  const make = [...keptProducts()].flatMap(([id, { recipe }]) =>
-    recipe
-      ? [
-          {
+  const make = [...keptProducts()].flatMap(([id, { recipe, recycled }]) =>
+    [recipe, recycled].flatMap((way) =>
+      way
+        ? {
             id,
-            output: recipe.output * more,
+            output: way.output * more,
             inputs: Object.fromEntries(
-              Object.entries(recipe.inputs).map(([i, n]) => [nameOf(i), n]),
+              Object.entries(way.inputs).map(([i, n]) => [nameOf(i), n]),
             ),
-          },
-        ]
-      : [],
+          }
+        : [],
+    ),
   );
+  // Whatever goes into a recycler by hand becomes scrap, which becomes metal, and so on around.
+  for (const { id, maxStack } of items.values()) {
+    const output = (maxStack ?? 1) > 1 ? scrapShare(id) : scrapOf(id);
+    if (output) make.push({ id: SCRAP, output, inputs: { [id]: 1 } });
+  }
   const apart: { id: string; gives: Bill }[] = [],
     sell = new Map<string, number>();
   for (const d of items.values()) {

@@ -23,6 +23,7 @@ import {
   type StationWall,
 } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
+import { opensForShip } from "../see-player";
 import { projectedRadiusPx } from "../presentation-lod";
 import { roomsSeenFromSpace } from "@sidereal/sim/station-visibility";
 import {
@@ -674,6 +675,7 @@ export function createStationExteriors(
       if (pose.planRevision >= 1_000_000) return found;
       found?.dispose();
       const root = new TransformNode(`station-exterior:${pose.id}`, scene);
+      opensForShip(root);
       found = {
         key,
         root,
@@ -690,6 +692,7 @@ export function createStationExteriors(
     }
     found?.dispose();
     const root = new TransformNode(`station-exterior:${pose.id}`, scene);
+    opensForShip(root);
     const materials = createStationMaterials(
       scene,
       structure.plan,
