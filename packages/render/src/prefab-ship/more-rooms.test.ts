@@ -218,17 +218,22 @@ it("the shaders of new rooms are built before the rooms are shown", async () => 
           ._compiledEffects,
       ).sort(),
     draw = () => {
+      scene.incrementRenderId();
       for (const mesh of root.getChildMeshes())
         if (mesh.isEnabled() && mesh.getTotalVertices()) mesh.isReady(true);
     };
-  await new Promise((done) => setTimeout(done, 50));
+  // The model of the wall buttons comes a moment later.
+  const settled = () => new Promise((done) => setTimeout(done, 50));
+  await settled();
   view.setInterior(true);
   draw();
+  for (let i = 0; i < 20; i++) view.warmInactiveBank!(50);
   const before = built(),
     rooms = (await view.prepareRooms!(ship.knows(4), "{}", async () => {}))!,
     ready = built();
   expect(ready.some((shader) => !before.includes(shader))).toBe(true);
   rooms.show();
+  await settled();
   draw();
   expect(built().filter((shader) => !ready.includes(shader))).toEqual([]);
   view.dispose();

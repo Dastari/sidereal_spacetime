@@ -317,6 +317,8 @@ export interface PrefabShipView {
   ): Promise<{
     /** What will be new in the picture. */
     meshes: readonly AbstractMesh[];
+    /** Those of its own lamps that will be on. */
+    lamps: readonly Light[];
     show(): void;
     drop(): void;
   }>;
@@ -1909,11 +1911,18 @@ async function createPrefabShipViewImpl(
         ({ mesh }) => mesh,
       );
       for (const mesh of loose) mesh.setEnabled(false);
+      const fresh = (next.authored?.banks ?? [])
+        .filter((bank) => !built?.authored?.banks.includes(bank))
+        .map((bank) => bank.parent);
       return {
-        meshes: (next.authored?.banks ?? [])
-          .filter((bank) => !built?.authored?.banks.includes(bank))
-          .flatMap((bank): AbstractMesh[] => bank.parent.getChildMeshes())
+        meshes: fresh
+          .flatMap((node): AbstractMesh[] => node.getChildMeshes())
           .concat(loose),
+        lamps: fresh.flatMap((node) =>
+          node
+            .getDescendants<Light>(false, (n) => n instanceof Light)
+            .filter((lamp) => lamp.isEnabled(false)),
+        ),
         show() {
           if (disposed || mine !== generation) release(next);
           else show(next);

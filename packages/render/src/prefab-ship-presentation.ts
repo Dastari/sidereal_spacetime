@@ -271,7 +271,11 @@ export async function loadPrefabShipPresentation(
     if (scene.isDisposed || shipRoot.isDisposed())
       throw Error("Prefab presentation load cancelled");
     // Ship logic wall buttons (wiki Systems/Ship Logic): lights follow `visible_ship_logic`.
-    let panels = createLogicPanels(scene, view.root, doc, catalog);
+    const createPanels = () =>
+      createLogicPanels(scene, view.root, doc, catalog, undefined, {
+        finish: (meshes) => light(meshes),
+      });
+    let panels = createPanels();
     cleanups.push(() => panels.dispose());
     doors.setView(interior ? "deck" : "flight");
     panels.setView(interior ? "deck" : "flight");
@@ -570,6 +574,10 @@ export async function loadPrefabShipPresentation(
           pause,
         );
         light(rooms.meshes);
+        // Babylon gives a lamp to its meshes only when it is in the picture.
+        for (const lamp of rooms.lamps)
+          for (const { lightSources } of lamp.includedOnlyMeshes)
+            if (!lightSources.includes(lamp)) lightSources.push(lamp);
         await buildShadersAhead(rooms.meshes, pause, () => !disposed);
         return {
           drop: rooms.drop,
@@ -589,14 +597,7 @@ export async function loadPrefabShipPresentation(
               view: shown,
               open,
             });
-            panels = createLogicPanels(
-              scene,
-              view.root,
-              doc,
-              catalog,
-              undefined,
-              { finish: light },
-            );
+            panels = createPanels();
             panels.setView(shown);
             systems = systemsOf();
             adapt();
