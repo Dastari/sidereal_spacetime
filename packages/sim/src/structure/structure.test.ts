@@ -802,6 +802,7 @@ it("puts a single small engine between blocks of armour, and leaves its way out 
 // Again (#509): great slabs on sides of 18 m and more (Albatross, Maw, Crest), white corners and squares on
 // the larger Watch ships, a golden line at the foot of Aurelian armour.
 // Doors of the struts and of the stairs in the lower hull of the ships in `ship-landing.ts`.
+// The plates under the large number on the left fin of the Watch ships lie flat (#1652).
 it("keeps the layers of the approved ship plans as they are", () => {
   const expected: Record<string, string> = {
     "fed.s.wren-plan": "c813380fdb91efff",

@@ -37,7 +37,8 @@ export const stationPlanHost = table(
     x: t.f64(),
     y: t.f64(),
     heading: t.f64(),
-    /** off: nobody sees it | testers: only `station_tester` | public */
+    /** off: nobody sees it | testers: only `station_tester` | public |
+     * found: whoever has found it, `station_found` */
     stage: t.string(),
     revision: t.u64(),
     updatedMicros: t.u64(),
@@ -47,6 +48,21 @@ export const stationPlanHost = table(
 export const stationTester = table(
   { name: "station_tester", public: false },
   { owner: t.identity().primaryKey(), addedMicros: t.u64() },
+);
+/** Who has found a station of stage "found", or was told of it. The key is the owner and the station. */
+export const stationFound = table(
+  {
+    name: "station_found",
+    public: false,
+    indexes: [
+      { accessor: "by_station", algorithm: "btree", columns: ["stationId"] },
+    ],
+  },
+  {
+    key: t.string().primaryKey(),
+    stationId: t.string(),
+    foundMicros: t.u64(),
+  },
 );
 /** A person on a station. Position is `character.local_x/local_y` in the
  * station frame; `character.ship_id` is the station id. */

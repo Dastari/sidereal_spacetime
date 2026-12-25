@@ -9,7 +9,7 @@ import {
 import { SHIP_AMMO_DEFINITIONS } from "@sidereal/content/ship-ammunition";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
 import { ammoStoreMount, OUTSIDE_DECK } from "@sidereal/sim/ship-ammo-store";
-import { crateInStationBeam } from "./cargo-in-beam";
+import { crateInStationBeam, crateSealed } from "./cargo-in-beam";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { ownGameShipAccess } from "./game-ship-access-authority";
 import { gridStorageOf } from "./grid-storage";
@@ -148,7 +148,7 @@ function storedItems(db: Db, shipId: string) {
   };
   // Prefer the crate's effective revision if a placement is also bound.
   for (const crate of db.shipCargoContainer.by_ship.filter(shipId))
-    if (!crateInStationBeam(db, crate.id))
+    if (!crateInStationBeam(db, crate.id) && !crateSealed(db, crate.id))
       visit(crate.id, crate.deckId, `cargo:${crate.id}`, crate.revision);
   for (const binding of db.instanceInventoryBinding.by_instance.filter(shipId))
     visit(binding.containerId, binding.deckId, binding.placedObjectId);
