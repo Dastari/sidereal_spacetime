@@ -397,7 +397,14 @@ export function questEvent(
       const waits = waitsFor(quest, next.step);
       if (waits === "report" && quest.ends === "last-step")
         endWithoutReport(ctx, { ...row, ...next }, quest);
-      else ctx.db.characterQuest.id.update({ ...row, ...next, waits });
+      else
+        ctx.db.characterQuest.id.update({
+          ...row,
+          ...next,
+          waits,
+          // The clock is for the work, not for the way back to who pays.
+          ...(waits === "report" && !broughtStep(quest) && { endsMicros: 0n }),
+        });
       if (next.step > row.step && step?.do?.length) {
         const stationId = stationPlaceOf(ctx, characterId)?.stationId ?? "";
         for (const action of step.do) {
@@ -861,7 +868,11 @@ function stepRow(ctx: Db, row: QuestRow) {
         steps.length <= row.step && !over
           ? [...steps, { text: REPORT, done: false, have: 0, of: 0 }]
           : steps,
-      leadsTo: over ? "" : leadsTo(quest, row.step),
+      // Back to its giver only with all of it.
+      leadsTo:
+        over || (quest.steps[row.step]?.kind === "bring" && state !== "ready")
+          ? ""
+          : leadsTo(quest, row.step),
       music: over ? "" : questMusicOf(quest, row.step),
     },
   ];

@@ -191,6 +191,7 @@ export function createQuests(host: QuestHost) {
         name: string;
         done: number;
         ready: boolean;
+        giver: string;
         paid: ReturnType<typeof payLines>;
       }
     >(),
@@ -262,6 +263,7 @@ export function createQuests(host: QuestHost) {
           name: row.name,
           done: row.steps.filter((s) => s.done).length,
           ready: row.state === "ready",
+          giver: row.giver,
           paid: payLines(row.name, row.reward),
         },
       ]),
@@ -272,7 +274,10 @@ export function createQuests(host: QuestHost) {
       // Without a row it is not over: the server does not show it for now.
       const over = now.find((row) => row.questId === id);
       if (over) say(going(over) ? "Quest failed" : "Quest done", was.name);
-      else if (was.ready && was.paid) say(...was.paid);
+      else if (was.ready) {
+        paidBy = was.giver;
+        if (was.paid) say(...was.paid);
+      }
     }
     for (const row of now.filter(goesOn)) {
       const was = before.get(row.questId),
@@ -292,6 +297,8 @@ export function createQuests(host: QuestHost) {
   let nextWork: string | undefined,
     lookedAt = -Infinity;
   const walkedOn = new Set<string>();
+  /** Who paid last. Their next job waits: the way goes on to somebody else, if there is one. */
+  let paidBy: string | undefined;
   function workLead(): { questId: string; leadsTo: string } | undefined {
     const spot = host.spot(),
       station = spot && hostedStation(spot.station);
@@ -326,17 +333,24 @@ export function createQuests(host: QuestHost) {
             way = room && stationWayTo(spot, room);
           return way ? [{ id, far: way.distance }] : [];
         })
-        .sort((a, b) => a.far - b.far)[0]?.id;
+        .sort(
+          (a, b) =>
+            Number(a.id === paidBy) - Number(b.id === paidBy) || a.far - b.far,
+        )[0]?.id;
     }
     return nextWork
       ? { questId: `work:${nextWork}`, leadsTo: `person:${nextWork}` }
       : undefined;
   }
-  /** The followed quest that leads somewhere, the newest news first. */
+  /** The followed quest that leads somewhere: the one whose time runs out, then the newest. */
   const leader = () =>
-    rows().find(
-      (row) => goesOn(row) && !hidden.has(row.questId) && row.leadsTo,
-    ) ?? workLead();
+    rows()
+      .filter((row) => goesOn(row) && !hidden.has(row.questId) && row.leadsTo)
+      .sort(
+        (a, b) =>
+          Number(!a.endsMicros) - Number(!b.endsMicros) ||
+          Number((b.startedMicros ?? 0n) - (a.startedMicros ?? 0n)),
+      )[0] ?? workLead();
   /** What stands at the edge of the screen. */
   function followed(): readonly QuestView[] {
     const quests = read(),

@@ -284,6 +284,36 @@ it("says what was paid for a quest that is handed in, and nothing for one that i
     detail: "2 × FIELD MEDKIT",
   });
 });
+it("leads to the quest whose time runs out, then to the newest, and after the pay to somebody else", () => {
+  const micros = (seconds: number) =>
+      BigInt(Math.round((Date.now() / 1000 + seconds) * 1e6)),
+    old = row("a", { startedMicros: micros(-900), endsMicros: 0n }),
+    young = row("b", {
+      startedMicros: micros(-60),
+      endsMicros: 0n,
+      leadsTo: "person:keystone.freight",
+    });
+  rows = [old, young];
+  const quests = createQuests({
+    ...host,
+    who: () => "me",
+    newcomer: () => true,
+  });
+  expect(quests.target()).toMatchObject({ person: "keystone.freight" });
+  rows = [{ ...old, endsMicros: micros(300) }, young];
+  expect(quests.target()).toMatchObject({ room: "atrium" });
+  work = [
+    { npcId: "keystone.general", name: "Near", ready: false },
+    { npcId: "keystone.freight", name: "Far", ready: false },
+  ];
+  rows = [row("a", { state: "ready" })];
+  quests.followed();
+  rows = [];
+  expect(quests.followed()[0]!.id).toBe("work:keystone.freight");
+  work = [work[0]!];
+  expect(quests.followed()[0]!.id).toBe("work:keystone.general");
+  work = [];
+});
 it("lights the way to each new room of the followed quest one time", () => {
   rows = [row("a")];
   const quests = createQuests(host);

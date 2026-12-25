@@ -393,6 +393,8 @@ describe("a quest from the first talk to the pay", () => {
       expect(quests()[0]).toMatchObject({
         state: "active",
         steps: [{ have: own, of: 2 }],
+        // Nothing to go back with yet.
+        leadsTo: "",
       });
       giveItems(w.as(1), "c1", [{ item: "medkit", count: need }]);
     }
@@ -928,7 +930,12 @@ describe("limits and changes", () => {
       questDeed(w.as(1), "c1", "arena-drone", 2);
       start(QUARTERMASTER);
       expect(carried("cargo-box")).toBe(0);
-      expect(quests()[0].state).toBe("ready");
+      // The work is done in time. The way back to the giver is not on the clock.
+      wait(6);
+      expect(quests()[0]).toMatchObject({ state: "ready", endsMicros: 0n });
+    });
+    test("fails when the time is over before the last step", () => {
+      take();
       wait(6);
       expect(quests()[0]).toMatchObject({ state: "failed", failed: "time" });
     });
