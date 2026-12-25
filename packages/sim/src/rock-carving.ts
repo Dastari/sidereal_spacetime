@@ -25,6 +25,8 @@ export const CARVING = {
   pieceRadiusM: 14,
   /** The laser clears a way this much wider than the ship on either side. */
   roomM: 2.5,
+  /** Half of the widest way that a laser clears. */
+  widestWayM: 20,
   /** Seconds for a cell of the crust with a laser of 0.4 kg a second. */
   crustSeconds: 1.1,
   /** How many times longer a cell in the very middle takes. */
@@ -33,6 +35,10 @@ export const CARVING = {
   maxCellSeconds: 9,
   /** A loose part with fewer cells falls apart into floating ore. */
   crumbCells: 5,
+  /** With fewer cells than this a rock may have become one that breaks. */
+  smallCells: 140,
+  /** Work is paid for in shares of this size. */
+  payKg: 60,
 } as const;
 
 export const isMassive = (radiusM: number) => radiusM >= CARVING.minRadiusM;
@@ -121,8 +127,14 @@ export function rockInside(
           vein[k] = (i + Math.floor(4 * (x + y))) % ores.length;
           break;
         }
-    weight[k] = vein[k]! < 0 ? 0 : 1 + 2.5 * depth[k]! ** 2;
   }
+  // No vein is without a place, or its ore could never be cut.
+  for (let i = 0; i < ores.length; i++)
+    if (!vein.includes(i))
+      for (let k = 0; k < solid.length; k++)
+        if (solid[k] && (k * 7 + i * 13) % 17 === 0) vein[k] = i;
+  for (let k = 0; k < solid.length; k++)
+    if (vein[k]! >= 0) weight[k] = 1 + 2.5 * depth[k]! ** 2;
   if (insides.size >= 64) insides.clear();
   insides.set(key, (inside = { grid, depth, vein, weight }));
   return inside;

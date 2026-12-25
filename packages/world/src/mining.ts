@@ -6,6 +6,8 @@
  * - Full hold emits a clear throttled "Cargo full" notice (`ownShipMiningNotice`) without dropping items.
  * - A rock that has lost 40% of its ore, or that is cut in two, breaks into real pieces which share out
  *   the rest of its ore and can break again (`rock-pieces.ts`). A small one is cut to the end.
+ * - A massive rock is carved instead (`rock-carving.ts`): the laser takes one cell after another out of a
+ *   way as wide as the ship, and what it cuts off drifts away as a rock of its own.
  * - Emptied and broken rocks deplete and vanish for ~3 days (`respawnSeconds`), then relocate in the field.
  * - Field finds (`loot-crate`, `wreck`, `scrap`) spawn at most once per rock respawn cycle through
  *   existing `rollLootTable`+`createRoll` and `layScrap` rules. Nothing endless for free.
@@ -30,6 +32,7 @@ import {
   miningLasers,
   miningPiecePosition,
   veinAppearanceForMaterial,
+  type MiningLaserMount,
 } from "@sidereal/sim/mining";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
@@ -38,23 +41,36 @@ import { activeCharacterFor } from "./active-character";
 import { canReadGame } from "./auth";
 import {
   depleteFieldRock,
-  fieldRocksForShot,
   nearbyProceduralFieldRockVeins,
   nearbyRockForms,
   readRockVeins,
+  rockInCircle,
   resolveProceduralFieldRock,
   touchFieldRock,
   type AsteroidRockStateRow,
+  type ResolvedProceduralRock,
   type TouchedRockVein,
 } from "./asteroid-fields";
 import {
   breakRock,
   eatRock,
+  isCarved,
   isPieceId,
+  loosenParts,
+  mineralsOf,
   rockForm,
   stepRockPieces,
+  type RockForm,
 } from "./rock-pieces";
-import { packCells } from "@sidereal/sim/rock-pieces";
+import { cellAt, packCells } from "@sidereal/sim/rock-pieces";
+import {
+  CARVING,
+  cellSeconds,
+  mayPart,
+  nextCell,
+  oreInCell,
+  rockInside,
+} from "@sidereal/sim/rock-carving";
 import { payMined } from "./progression";
 import { canCharacterAccessShipCargo } from "./cargo-containers";
 import { isDead, isShipDestroyed } from "./combat-damage";
@@ -71,7 +87,7 @@ import {
 } from "./salvage";
 import { spaceObserver } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
-import { shipMotionOf, shipMotionsIn } from "./ship-motion";
+import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
 import { loadRig, pilot } from "./ship-mount-activation";
 import { mountDisabled } from "./ship-shields";
 import { rememberedContacts, vicinityOf } from "./ship-place";
@@ -149,6 +165,8 @@ function spawnRockFindOnce(
   toward: { x: number; y: number },
   actorId: string | undefined,
   now: bigint,
+  /** Where it comes to light; otherwise beside the rock, toward the ship. */
+  place?: { x: number; y: number },
 ): boolean {
   if (!rock.find || state?.findClaimed) return false;
   const veins = readRockVeins(rock, state);
@@ -159,7 +177,8 @@ function spawnRockFindOnce(
     { veins, findClaimed: true },
     now,
   );
-  const spot = miningPiecePosition(rock, toward, nextState.respawnCount + 3);
+  const spot =
+    place ?? miningPiecePosition(rock, toward, nextState.respawnCount + 3);
   if (rock.find.kind === "loot-crate") {
     const table = fieldFindLootTable(
       rock.find.level,
@@ -202,13 +221,156 @@ function spawnRockFindOnce(
   return true;
 }
 
+const formOf = (
+  ctx: Context,
+  rock: ProceduralFieldRock,
+  state: AsteroidRockStateRow | null | undefined,
+) =>
+  rockForm(
+    rock,
+    isPieceId(rock.id) ? ctx.db.asteroidRockPiece.id.find(rock.id) : undefined,
+    state?.cellsLeft,
+  );
+
+/**
+ * What a laser does next on a rock, as the part of its row that says so. A rock is cut vein by vein, a
+ * massive one cell by cell on the way to `aim`. Undefined when nothing on it is in reach.
+ */
+function aimLaser(
+  ctx: Context,
+  mountKey: string,
+  { rock, state }: Pick<ResolvedProceduralRock, "rock" | "state">,
+  form: RockForm,
+  laser: MiningLaserMount,
+  pose: ShipMotionRow,
+  /** Undefined: the middle of the rock. */
+  aim: { x: number; y: number } | undefined,
+  now: bigint,
+  veinIndex?: number,
+) {
+  const defs = itemDefinitions(ctx),
+    massOf = (definitionId: string) =>
+      defs.find({ id: "", definitionId })?.massKg ?? 1,
+    veins = readRockVeins(rock, state),
+    [x, y] = shipToWorld(pose, laser.at),
+    of = {
+      rockId: rock.id,
+      fieldId: rock.fieldId,
+      cellX: BigInt(rock.cellX),
+      cellY: BigInt(rock.cellY),
+    };
+  const { frame, grid, left, inFrame } = form;
+  if (!isCarved(rock, frame.radius)) {
+    if (Math.hypot(rock.x - x, rock.y - y) - rock.radius > laser.rangeM) return;
+    const vein =
+      veins.find((v) => v.index === veinIndex && v.remainingUnits > 0) ??
+      veins.find((v) => v.remainingUnits > 0);
+    return (
+      vein && {
+        ...of,
+        ...{ veinIndex: vein.index, materialId: vein.materialId },
+        ...{ rockX: rock.x, rockY: rock.y, rockRadius: rock.radius },
+        ...{ cell: -1, aimX: 0, aimY: 0 },
+        nextChunkMicros:
+          now +
+          miningChunkDurationMicros(
+            laser.rateKgPerS,
+            massOf(vein.materialId),
+            Math.min(MINING_LIMITS.chunkUnits, vein.remainingUnits),
+          ),
+      }
+    );
+  }
+  let to = aim ?? { x: frame.x, y: frame.y };
+  const wide =
+    (shipPrefabBinding(ctx.db, pose.shipId)?.eva?.radiusM ??
+      MINING_LIMITS.defaultShipRadiusM) + CARVING.roomM;
+  // At the end of its way it goes on where the ship points.
+  if (Math.hypot(to.x - x, to.y - y) < wide)
+    to = {
+      x: x - Math.sin(pose.heading) * laser.rangeM,
+      y: y + Math.cos(pose.heading) * laser.rangeM,
+    };
+  const taken = new Set<number>();
+  for (const other of ctx.db.shipMiningBeam.by_rock.filter(rock.id))
+    if (other.mountKey !== mountKey) taken.add(other.cell);
+  const cell = nextCell(
+    left,
+    grid.n,
+    inFrame({ x, y }),
+    inFrame(to),
+    Math.min(CARVING.widestWayM, wide) / frame.radius,
+    laser.rangeM / frame.radius,
+    taken,
+  );
+  if (cell < 0) return;
+  const inside = rockInside(rock.seed, frame.radius, mineralsOf(rock)),
+    vein = veins[inside.vein[cell]!],
+    at = cellAt(cell, grid.n),
+    units = vein ? oreInCell(inside, left, cell, vein.remainingUnits) : 0;
+  return {
+    ...of,
+    ...{ veinIndex: vein?.index ?? 0, materialId: vein?.materialId ?? "" },
+    rockX: frame.x + at.x * frame.radius,
+    rockY: frame.y + at.y * frame.radius,
+    rockRadius: frame.radius / grid.n,
+    ...{ cell, aimX: to.x, aimY: to.y },
+    nextChunkMicros:
+      now +
+      BigInt(
+        Math.round(
+          1e6 *
+            cellSeconds(
+              laser.rateKgPerS,
+              inside.depth[cell]!,
+              vein ? units * massOf(vein.materialId) : 0,
+            ),
+        ),
+      ),
+  };
+}
+
+/** Pays for what a laser has carved, and the ore that lies about is there for anybody. */
+function payOwed(ctx: Context, { characterId, owedKg, materialId }: OwedPay) {
+  if (owedKg > 0)
+    payMined(
+      ctx,
+      characterId,
+      itemDefinitions(ctx).find({ id: "", definitionId: materialId })?.name ??
+        "Asteroid",
+      owedKg,
+    );
+}
+type OwedPay = Pick<MiningBeamRow, "characterId" | "owedKg" | "materialId">;
+/** A beam ends, for whatever reason. */
+function endBeam(ctx: Context, beam: MiningBeamRow) {
+  ctx.db.shipMiningBeam.mountKey.delete(beam.mountKey);
+  payOwed(ctx, beam);
+}
+
 /** Stop all active mining laser beams for a ship (exit seat, disconnect, death, transit). */
 export function stopMiningForShip(ctx: Context, shipId: string) {
   if (!ctx.db.shipMiningBeam) return;
   for (const beam of [...ctx.db.shipMiningBeam.by_ship.filter(shipId)]) {
-    ctx.db.shipMiningBeam.mountKey.delete(beam.mountKey);
+    endBeam(ctx, beam);
   }
 }
+
+/** Engage a mining laser on a massive rock, on the way to a point in the world. Lasers that are on it
+ * already turn there. */
+export const carveRock = (
+  ctx: Context,
+  {
+    shipId,
+    rockId,
+    x,
+    y,
+  }: { shipId: string; rockId: string; x: number; y: number },
+) => {
+  if (![x, y].every((at) => Number.isFinite(at) && Math.abs(at) < 1e9))
+    return fail("Aim at the rock");
+  startMiningRock(ctx, { shipId, rockId, aim: { x, y } });
+};
 
 /** Engage an installed, powered mining laser on a nearby procedural asteroid rock. */
 export function startMiningRock(
@@ -217,10 +379,15 @@ export function startMiningRock(
     shipId,
     rockId,
     veinIndex,
-  }: { shipId: string; rockId: string; veinIndex?: number },
+    aim,
+  }: {
+    shipId: string;
+    rockId: string;
+    veinIndex?: number;
+    aim?: { x: number; y: number };
+  },
 ) {
   const actor = pilot(ctx, shipId);
-  const now = ctx.timestamp.microsSinceUnixEpoch;
   const binding = shipPrefabBinding(ctx.db, shipId);
   const pose = shipMotionOf(ctx.db, shipId);
   if (!binding || !pose) return fail("Ship is not in space");
@@ -229,77 +396,106 @@ export function startMiningRock(
   if (!resolved) return fail("Rock is no longer there");
   const { rock, state } = resolved;
 
-  const veins = readRockVeins(rock, state);
-  const chosen =
-    veinIndex !== undefined && veinIndex >= 0
-      ? veins.find((v) => v.index === veinIndex && v.remainingUnits > 0)
-      : veins.find((v) => v.remainingUnits > 0);
-  if (!chosen) return fail("No ore left on this rock");
-  if (!isFieldRawMaterial(chosen.materialId))
-    return fail("Material cannot be mined");
-  const defs = itemDefinitions(ctx);
-  const chosenDef = defs.find({ id: "", definitionId: chosen.materialId });
-  if (!chosenDef) return fail("This material cannot be carried yet");
+  const form = formOf(ctx, rock, state),
+    carved = isCarved(rock, form.frame.radius);
+  let chosen: TouchedRockVein | undefined;
+  if (!carved) {
+    const veins = readRockVeins(rock, state);
+    chosen =
+      veinIndex !== undefined && veinIndex >= 0
+        ? veins.find((v) => v.index === veinIndex && v.remainingUnits > 0)
+        : veins.find((v) => v.remainingUnits > 0);
+    if (!chosen) return fail("No ore left on this rock");
+    if (!isFieldRawMaterial(chosen.materialId))
+      return fail("Material cannot be mined");
+    if (!itemDefinitions(ctx).find({ id: "", definitionId: chosen.materialId }))
+      return fail("This material cannot be carried yet");
+  }
 
   const lasers = miningLasers(binding.doc);
   if (!lasers.length) return fail("This ship has no mining laser");
 
-  const beams = ctx.db.shipMiningBeam;
-  const busy = new Set([...beams.by_ship.filter(shipId)].map((b) => b.mountId));
+  const beams = ctx.db.shipMiningBeam,
+    now = ctx.timestamp.microsSinceUnixEpoch;
 
-  let why = "Too far away";
+  let why = "Too far away",
+    turned = false;
   for (const laser of lasers) {
-    const [x, y] = shipToWorld(pose, laser.at);
-    const apart = Math.hypot(rock.x - x, rock.y - y) - rock.radius;
-    if (apart > laser.rangeM) continue;
+    const mountKey = mountKeyOf(shipId, laser.mountId),
+      existing = beams.mountKey.find(mountKey);
+    if (existing) {
+      why = "The mining laser is busy";
+      if (existing.rockId !== rockId) continue;
+      if (!carved) {
+        if (existing.veinIndex === chosen!.index) return;
+        continue;
+      }
+      const next = aimLaser(
+        ctx,
+        mountKey,
+        resolved,
+        form,
+        laser,
+        pose,
+        aim,
+        now,
+      );
+      if (!next) continue;
+      turned = true;
+      // On the same cell it goes on, so that no click makes it slower or quicker.
+      if (next.cell !== existing.cell)
+        beams.mountKey.update({ ...existing, ...next });
+      else if (next.aimX !== existing.aimX || next.aimY !== existing.aimY)
+        beams.mountKey.update({
+          ...existing,
+          ...{ aimX: next.aimX, aimY: next.aimY },
+        });
+      continue;
+    }
+    const next = aimLaser(
+      ctx,
+      mountKey,
+      resolved,
+      form,
+      laser,
+      pose,
+      aim,
+      now,
+      chosen?.index,
+    );
+    if (!next) continue;
     const no = idleLaser(ctx, shipId, laser.mountId);
     if (no) {
       why = no;
       continue;
     }
-    if (busy.has(laser.mountId)) {
-      const existing = beams.mountKey.find(mountKeyOf(shipId, laser.mountId));
-      if (existing?.rockId === rockId && existing.veinIndex === chosen.index)
-        return;
-      why = "The mining laser is busy";
-      continue;
-    }
-    if (hullBetween(ctx, pose.systemId, { x, y }, rock, shipId)) {
+    const [x, y] = shipToWorld(pose, laser.at);
+    if (
+      hullBetween(
+        ctx,
+        pose.systemId,
+        { x, y },
+        { x: next.rockX, y: next.rockY },
+        shipId,
+      )
+    ) {
       why = "A hull is in the way";
       continue;
     }
-    const unitMass = chosenDef.massKg ?? 1.0;
-    const chunkUnits = Math.min(
-      MINING_LIMITS.chunkUnits,
-      chosen.remainingUnits,
-    );
-    const duration = miningChunkDurationMicros(
-      laser.rateKgPerS,
-      unitMass,
-      chunkUnits,
-    );
     beams.insert({
-      mountKey: mountKeyOf(shipId, laser.mountId),
+      mountKey,
       shipId,
       mountId: laser.mountId,
       characterId: actor.id,
       systemId: pose.systemId,
-      rockId: rock.id,
-      fieldId: rock.fieldId,
-      cellX: BigInt(rock.cellX),
-      cellY: BigInt(rock.cellY),
-      veinIndex: chosen.index,
-      materialId: chosen.materialId,
-      rockX: rock.x,
-      rockY: rock.y,
-      rockRadius: rock.radius,
       startMicros: now,
-      nextChunkMicros: now + duration,
       chunksCut: 0,
+      owedKg: 0,
+      ...next,
     });
     return;
   }
-  fail(why);
+  if (!turned) fail(why);
 }
 
 /** Stop mining on one mount (if `mountId` is set) or all mining lasers on the ship. */
@@ -309,10 +505,10 @@ export function stopMiningRock(
 ) {
   pilot(ctx, shipId);
   if (mountId) {
-    const key = mountKeyOf(shipId, mountId);
-    if (ctx.db.shipMiningBeam.mountKey.find(key)) {
-      ctx.db.shipMiningBeam.mountKey.delete(key);
-    }
+    const beam = ctx.db.shipMiningBeam.mountKey.find(
+      mountKeyOf(shipId, mountId),
+    );
+    if (beam) endBeam(ctx, beam);
     return;
   }
   stopMiningForShip(ctx, shipId);
@@ -337,26 +533,31 @@ export function revealRockFind(
   spawnRockFindOnce(ctx, pose.systemId, rock, state, pose, actor.id, now);
 }
 
+const shipCircles = (ctx: Context, systemId: string) =>
+  [...shipMotionsIn(ctx.db, systemId)].map((ship) => ({
+    x: ship.x,
+    y: ship.y,
+    radius:
+      shipPrefabBinding(ctx.db, ship.shipId)?.eva?.radiusM ??
+      MINING_LIMITS.defaultShipRadiusM,
+  }));
+export const shipIn = (
+  ctx: Context,
+  systemId: string,
+  { x, y, radius }: { x: number; y: number; radius: number },
+) =>
+  shipCircles(ctx, systemId).some(
+    (ship) => Math.hypot(ship.x - x, ship.y - y) < ship.radius + radius + 2,
+  );
 /** Is a ship or another rock in the place where a piece would come to rest? */
 function placeTaken(ctx: Context, systemId: string, rockId: string) {
-  let ships: { x: number; y: number; radius: number }[] | undefined;
+  let ships: ReturnType<typeof shipCircles> | undefined;
   return (x: number, y: number, radius: number) => {
-    ships ??= [...shipMotionsIn(ctx.db, systemId)].map((ship) => ({
-      x: ship.x,
-      y: ship.y,
-      radius:
-        shipPrefabBinding(ctx.db, ship.shipId)?.eva?.radiusM ??
-        MINING_LIMITS.defaultShipRadiusM,
-    }));
+    ships ??= shipCircles(ctx, systemId);
     return (
       ships.some(
         (ship) => Math.hypot(ship.x - x, ship.y - y) < ship.radius + radius + 2,
-      ) ||
-      fieldRocksForShot(ctx.db, systemId, { x, y }, { x, y }).some(
-        (rock) =>
-          rock.id !== rockId &&
-          Math.hypot(rock.x - x, rock.y - y) < rock.radius + radius,
-      )
+      ) || rockInCircle(ctx.db, systemId, { x, y }, radius, rockId)
     );
   };
 }
@@ -368,54 +569,47 @@ function goOnWith(
   pieces: readonly string[],
   now: bigint,
 ) {
-  const beams = ctx.db.shipMiningBeam,
-    pose = shipMotionOf(ctx.db, beam.shipId),
+  const pose = shipMotionOf(ctx.db, beam.shipId),
     binding = shipPrefabBinding(ctx.db, beam.shipId),
     laser =
       binding &&
       miningLasers(binding.doc).find((m) => m.mountId === beam.mountId);
-  let best:
-    | { rock: ProceduralFieldRock; vein: TouchedRockVein; apart: number }
-    | undefined;
   if (pose && laser) {
-    const [x, y] = shipToWorld(pose, laser.at);
-    for (const id of pieces) {
-      const found = resolveProceduralFieldRock(ctx.db, beam.systemId, id);
-      if (!found) continue;
-      const { rock, state } = found,
-        apart = Math.hypot(rock.x - x, rock.y - y) - rock.radius,
-        vein = readRockVeins(rock, state).find((v) => v.remainingUnits > 0);
-      if (vein && apart <= laser.rangeM && !(best && best.apart <= apart))
-        best = { rock, vein, apart };
+    const [x, y] = shipToWorld(pose, laser.at),
+      near = pieces
+        .flatMap((id) => {
+          const found = resolveProceduralFieldRock(ctx.db, beam.systemId, id);
+          return found
+            ? {
+                found,
+                apart:
+                  Math.hypot(found.rock.x - x, found.rock.y - y) -
+                  found.rock.radius,
+              }
+            : [];
+        })
+        .sort((a, b) => a.apart - b.apart);
+    for (const { found } of near) {
+      const next = aimLaser(
+        ctx,
+        beam.mountKey,
+        found,
+        formOf(ctx, found.rock, found.state),
+        laser,
+        pose,
+        undefined,
+        now,
+      );
+      if (!next) continue;
+      ctx.db.shipMiningBeam.mountKey.update({
+        ...beam,
+        ...next,
+        chunksCut: beam.chunksCut + 1,
+      });
+      return;
     }
   }
-  const def =
-    best &&
-    itemDefinitions(ctx).find({ id: "", definitionId: best.vein.materialId });
-  if (!best || !def || !laser) {
-    beams.mountKey.delete(beam.mountKey);
-    return;
-  }
-  const { rock, vein } = best;
-  beams.mountKey.update({
-    ...beam,
-    rockId: rock.id,
-    cellX: BigInt(rock.cellX),
-    cellY: BigInt(rock.cellY),
-    veinIndex: vein.index,
-    materialId: vein.materialId,
-    rockX: rock.x,
-    rockY: rock.y,
-    rockRadius: rock.radius,
-    nextChunkMicros:
-      now +
-      miningChunkDurationMicros(
-        laser.rateKgPerS,
-        def.massKg ?? 1,
-        Math.min(MINING_LIMITS.chunkUnits, vein.remainingUnits),
-      ),
-    chunksCut: beam.chunksCut + 1,
-  });
+  endBeam(ctx, beam);
 }
 
 /** When each system was last looked through for pieces whose time is over. */
@@ -431,6 +625,122 @@ export function stepRemains(ctx: Context, systemId: string) {
       withinSpaceDiscovery(ship, piece),
     ),
   );
+}
+
+/** A laser has done with a cell of a massive rock: its ore floats free, whatever hung by it alone comes
+ * loose, and the laser takes the next cell of its way. */
+function carve(
+  ctx: Context,
+  beam: MiningBeamRow,
+  laser: MiningLaserMount,
+  pose: ShipMotionRow,
+  resolved: ResolvedProceduralRock,
+  now: bigint,
+) {
+  const { field, rock, state } = resolved,
+    { systemId, characterId, cell } = beam,
+    form = formOf(ctx, rock, state),
+    { grid, left } = form,
+    aim = { x: beam.aimX, y: beam.aimY },
+    respawnSeconds = field.respawnSeconds ?? DEFAULT_FIELD_RESPAWN_SECONDS;
+  let owedKg = beam.owedKg,
+    pieces: string[] = [],
+    after: typeof state = state;
+  // Another laser may have taken the cell, or it went away with a part.
+  if (left[cell]) {
+    const inside = rockInside(rock.seed, form.frame.radius, mineralsOf(rock)),
+      of = inside.vein[cell]!;
+    let veins = readRockVeins(rock, state);
+    const units =
+      of >= 0 ? oreInCell(inside, left, cell, veins[of]!.remainingUnits) : 0;
+    left[cell] = 0;
+    const loose: { x: number; y: number; index: number; units: number }[] = [
+      { x: beam.rockX, y: beam.rockY, index: of, units },
+    ];
+    if (units)
+      veins = veins.map((vein, v) =>
+        v === of
+          ? {
+              ...vein,
+              remainingUnits: vein.remainingUnits - units,
+              cutUnits: vein.cutUnits + units,
+            }
+          : vein,
+      );
+    if (
+      mayPart(left, grid.n, cell) ||
+      left.reduce((sum, one) => sum + one, 0) < CARVING.smallCells
+    ) {
+      const parted = loosenParts(ctx.db, systemId, rock, form, inside, veins, {
+        nowMicros: now,
+        respawnSeconds,
+        respawnCount: state?.respawnCount ?? 0,
+        blocked: placeTaken(ctx, systemId, rock.id),
+      });
+      veins = parted.veins;
+      pieces = parted.pieces;
+      loose.push(...parted.crumbs);
+    }
+    after = touchFieldRock(
+      ctx.db,
+      systemId,
+      rock,
+      { veins, cellsLeft: packCells(left) },
+      now,
+    );
+    for (const { x, y, index, units } of loose) {
+      const materialId = veins[index]?.materialId,
+        def =
+          materialId &&
+          itemDefinitions(ctx).find({ id: "", definitionId: materialId });
+      if (!units || !def) continue;
+      spawnMiningPiece(ctx, {
+        ...{ rockId: rock.id, materialId, materialName: def.name, units },
+        ...{ systemId, x, y },
+        theme: veinAppearanceForMaterial(materialId),
+        ttlMicros: MINING_LIMITS.pieceTtlMicros,
+      });
+      owedKg += units * (def.massKg ?? 1);
+    }
+    if (rock.find && !after.findClaimed && inside.depth[cell]! >= 0.6)
+      spawnRockFindOnce(ctx, systemId, rock, after, pose, characterId, now, {
+        x: beam.rockX,
+        y: beam.rockY,
+      });
+    if (owedKg >= CARVING.payKg) {
+      payOwed(ctx, { ...beam, owedKg });
+      owedKg = 0;
+    }
+  }
+  const mine = { ...beam, owedKg };
+  if (!left.includes(1)) {
+    depleteFieldRock(ctx.db, systemId, rock, now, respawnSeconds);
+    for (const other of [...ctx.db.shipMiningBeam.by_rock.filter(rock.id)])
+      goOnWith(
+        ctx,
+        other.mountKey === beam.mountKey ? mine : other,
+        pieces,
+        now,
+      );
+    return;
+  }
+  const next = aimLaser(
+    ctx,
+    beam.mountKey,
+    { rock, state: after },
+    form,
+    laser,
+    pose,
+    aim,
+    now,
+  );
+  if (next)
+    ctx.db.shipMiningBeam.mountKey.update({
+      ...mine,
+      ...next,
+      chunksCut: beam.chunksCut + 1,
+    });
+  else endBeam(ctx, mine);
 }
 
 /**
@@ -453,7 +763,7 @@ export function stepShipMiningBeams(ctx: Context): number {
     const live = beams.mountKey.find(beam.mountKey);
     if (!live) continue;
 
-    const drop = () => beams.mountKey.delete(live.mountKey);
+    const drop = () => endBeam(ctx, live);
     const pose = shipMotionOf(ctx.db, live.shipId);
     const binding = shipPrefabBinding(ctx.db, live.shipId);
     const seat = ctx.db.station?.shipId.find(live.shipId);
@@ -490,7 +800,8 @@ export function stepShipMiningBeams(ctx: Context): number {
     }
     const { field, rock, state } = resolved;
     const [mx, my] = shipToWorld(pose, laser.at);
-    const apart = Math.hypot(rock.x - mx, rock.y - my) - rock.radius;
+    const apart =
+      Math.hypot(live.rockX - mx, live.rockY - my) - live.rockRadius;
     if (
       apart > laser.rangeM * MINING_LIMITS.beamHoldMargin ||
       idleLaser(ctx, live.shipId, live.mountId)
@@ -501,6 +812,10 @@ export function stepShipMiningBeams(ctx: Context): number {
 
     if (live.nextChunkMicros > now) continue;
     processed++;
+    if (live.cell >= 0) {
+      carve(ctx, live, laser, pose, resolved, now);
+      continue;
+    }
 
     const veins = readRockVeins(rock, state);
     const target =
@@ -516,7 +831,7 @@ export function stepShipMiningBeams(ctx: Context): number {
         field.respawnSeconds ?? DEFAULT_FIELD_RESPAWN_SECONDS,
       );
       for (const other of [...beams.by_rock.filter(live.rockId)]) {
-        beams.mountKey.delete(other.mountKey);
+        endBeam(ctx, other);
       }
       continue;
     }
@@ -537,13 +852,7 @@ export function stepShipMiningBeams(ctx: Context): number {
           }
         : v,
     );
-    const form = rockForm(
-      rock,
-      isPieceId(rock.id)
-        ? ctx.db.asteroidRockPiece.id.find(rock.id)
-        : undefined,
-      state?.cellsLeft,
-    );
+    const form = formOf(ctx, rock, state);
     eatRock(form, rock, { x: mx, y: my }, veins, cutUnits);
     const updatedState = touchFieldRock(
       ctx.db,
@@ -627,7 +936,7 @@ export function stepShipMiningBeams(ctx: Context): number {
         field.respawnSeconds ?? DEFAULT_FIELD_RESPAWN_SECONDS,
       );
       for (const other of [...beams.by_rock.filter(live.rockId)]) {
-        beams.mountKey.delete(other.mountKey);
+        endBeam(ctx, other);
       }
       continue;
     }
@@ -865,6 +1174,7 @@ export function nearbyRockShapes(ctx: ReadContext) {
     ctx.db,
     observer.admitted.systemId,
     vicinityOf(ctx.db, observer.center),
+    rockInStation(ctx.db, ctx.sender, observer.admitted.systemId),
   );
 }
 
