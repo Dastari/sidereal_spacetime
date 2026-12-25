@@ -32,18 +32,22 @@ import {
   settledVitals,
   shieldSectorOf,
 } from "@sidereal/sim/combat-damage";
+import { canReachOnDeck } from "@sidereal/sim/construction-collision";
 import { waitSeconds } from "@sidereal/sim/medkit-use";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { abilityKey, hasTalent, showCue } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
 import { vitalsOf } from "./character-death";
 import { isDead, setMountAvailability, wearComponent } from "./combat-damage";
+import { constructionCollision } from "./construction-doors";
+import { apartM } from "./cover";
 import { copyExploration } from "./exploration";
 import {
   medkitEffect,
   startDose,
   startMedkit,
   takeCarriedMedkit,
+  treatAtOnce,
 } from "./medkit-use";
 import { createReachChecker } from "./repair-bay";
 import { wakeShipPower } from "./ship-rest";
@@ -51,7 +55,7 @@ import { burnerOf } from "./ship-running";
 import { shieldSectorsOf } from "./ship-shields";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { saveAfterburner } from "./shown-figures";
-import { stationDeckOf } from "./station-visit";
+import { stationPlaceOf, stationReach } from "./station-visit";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -145,6 +149,40 @@ const USE: Readonly<
       fail("You need a deck under your feet");
     if (ctx.db.couchSeat.characterId.find(actor.id)) fail("Stand up first");
     showCue(ctx, actor.id, id, lastsMs);
+    setWait(ctx, actor.id, id, waitMs);
+  },
+  "cover-me"(ctx, actor, { id, lastsMs, waitMs }, owned) {
+    const { coverReachM, covers, coversMastered } = ABILITY_RULES;
+    const people = peopleNear(ctx, actor, coverReachM)
+      .slice(0, owned.has("cover-me+") ? coversMastered : covers)
+      .map((body) => body.id);
+    if (!people.length) fail(`Nobody is within ${coverReachM} m`);
+    showCue(ctx, actor.id, id, lastsMs, people.join(","));
+    setWait(ctx, actor.id, id, waitMs);
+  },
+  "throw-medkit"(ctx, actor, { id, lastsMs, waitMs }, owned) {
+    const now = ctx.timestamp.microsSinceUnixEpoch,
+      { throwReachM, throwSelf } = ABILITY_RULES;
+    const busy = waitSeconds(
+      ctx.db.medkitWait.characterId.find(actor.id)?.readyMicros ?? 0n,
+      now,
+    );
+    if (busy) fail(`Next medkit in ${busy} s`);
+    if (!takeCarriedMedkit(ctx, actor.id)) fail("You carry no medkit");
+    const hurt = peopleNear(ctx, actor, throwReachM).filter((body) => {
+      const row = ctx.db.characterVitals.characterId.find(body.id);
+      return !!row && settledVitals(vitalsOf(row), now).health < row.maxHealth;
+    });
+    if (!hurt.length) fail(`Nobody within ${throwReachM} m is hurt`);
+    const target = hurt.find((body) =>
+      clearThrow(ctx, actor, body, throwReachM),
+    );
+    if (!target) fail("Something is in the way");
+    const kit = takeCarriedMedkit(ctx, actor.id, true)!;
+    treatAtOnce(ctx, actor.id, target.id, kit.definitionId, 1);
+    if (owned.has("throw-medkit+"))
+      treatAtOnce(ctx, actor.id, actor.id, kit.definitionId, throwSelf);
+    showCue(ctx, actor.id, id, lastsMs, target.id);
     setWait(ctx, actor.id, id, waitMs);
   },
   "slow-dose"(ctx, actor, _ability, owned) {
@@ -378,26 +416,43 @@ export function readyAbility(
   else ctx.db.abilityReady.insert(row);
 }
 
-/** Two bodies on the same deck, or both in open space, this close to each other. */
-function together(ctx: Context, a: Actor, b: Actor, reachM: number) {
-  const eva = ctx.db.evaBody.characterId.find(a.id),
-    other = ctx.db.evaBody.characterId.find(b.id);
-  if (eva || other)
-    return (
-      !!eva &&
-      !!other &&
-      eva.systemId === other.systemId &&
-      Math.hypot(eva.x - other.x, eva.y - other.y) <= reachM
+/** Living people in reach, the nearest first. */
+const peopleNear = (ctx: Context, actor: Actor, reachM: number) =>
+  (ctx.db.evaBody.characterId.find(actor.id)
+    ? [...ctx.db.evaBody.iter()].flatMap(
+        (eva) => ctx.db.character.id.find(eva.characterId) ?? [],
+      )
+    : [...ctx.db.character.by_ship.filter(actor.shipId)]
+  )
+    .filter((other) => other.id !== actor.id && other.connected)
+    .map((body) => ({ body, far: apartM(ctx, actor, body) ?? Infinity }))
+    .filter(({ body, far }) => far <= reachM && !isDead(ctx, body.id))
+    .sort((a, b) => a.far - b.far || (a.body.id < b.body.id ? -1 : 1))
+    .map(({ body }) => body);
+/** Nothing solid stands between two people in reach of each other. */
+function clearThrow(ctx: Context, from: Actor, to: Actor, reachM: number) {
+  if (ctx.db.evaBody.characterId.find(from.id)) return true;
+  const place = stationPlaceOf(ctx, from.id);
+  if (place)
+    return stationReach(
+      ctx,
+      place,
+      { deck: place.deck, x: to.localX, y: to.localY },
+      reachM,
     );
-  const deckOf = (id: string) =>
-    stationDeckOf(ctx, id) ??
-    ctx.db.constructionLocation.characterId.find(id)?.deckId ??
-    "";
-  return (
-    !!a.shipId &&
-    a.shipId === b.shipId &&
-    deckOf(a.id) === deckOf(b.id) &&
-    Math.hypot(a.localX - b.localX, a.localY - b.localY) <= reachM
+  const instance = ctx.db.constructionInstance.id.find(from.shipId),
+    deckId = ctx.db.constructionLocation.characterId.find(from.id)?.deckId;
+  if (!instance || !deckId) return false;
+  const at = (body: Actor) => ({
+    shipId: instance.id,
+    deckId,
+    position: [body.localX, body.localY] as [number, number],
+  });
+  return canReachOnDeck(
+    constructionCollision(ctx, instance, deckId),
+    at(from),
+    at(to),
+    reachM,
   );
 }
 /** Take the map that somebody beside you offers. It pays no experience. */
@@ -416,7 +471,7 @@ export function acceptMap(ctx: Context, args: { characterId: string }) {
     offer.untilMicros <= ctx.timestamp.microsSinceUnixEpoch
   )
     fail("Nobody offers you a map");
-  if (!together(ctx, giver, actor, ABILITY_RULES.mapReachM))
+  if ((apartM(ctx, giver, actor) ?? Infinity) > ABILITY_RULES.mapReachM)
     fail(`Stand within ${ABILITY_RULES.mapReachM} m`);
   if (
     ctx.db.worldAdmission.characterId.find(actor.id)?.systemId !== offer.target
@@ -541,16 +596,25 @@ export const abilityCueProjection = t.row("VisibleAbilityCueRow", {
   untilMicros: t.u64(),
 });
 /** Abilities that work now on bodies the viewer sees, the viewer included. */
-export const visibleCuesView = (ctx: ReadContext, bodies: Iterable<string>) =>
-  [...new Set(bodies)].flatMap((id) =>
+export function visibleCuesView(ctx: ReadContext, bodies: Iterable<string>) {
+  const seen = new Set(bodies);
+  // People the viewer does not see are not named as targets.
+  const shown = (ability: string, target: string) =>
+    ability === "cover-me" || ability === "throw-medkit"
+      ? listOf(target)
+          .filter((id) => seen.has(id))
+          .join(",")
+      : target;
+  return [...seen].flatMap((id) =>
     [...ctx.db.abilityCue.by_character.filter(id)].map(
       ({ key, characterId, ability, target, startedMicros, untilMicros }) => ({
         key,
         characterId,
         ability,
-        target,
+        target: shown(ability, target),
         startedMicros,
         untilMicros,
       }),
     ),
   );
+}

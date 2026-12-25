@@ -5021,6 +5021,17 @@ export default function App({
                           ...inventoryCommand(),
                         }),
                       ),
+                    takeApart: learned("strip-it")
+                      ? {
+                          choose: learned("strip-it+"),
+                          run: (itemId, keep) =>
+                            void perform(() =>
+                              connection.current!.reducers.takeApartInventoryItem(
+                                { itemId, keep, ...inventoryCommand() },
+                              ),
+                            ),
+                        }
+                      : undefined,
                     destroyItem: (itemId) =>
                       void perform(() =>
                         connection.current!.reducers.destroyInventoryItem({

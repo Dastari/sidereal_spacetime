@@ -56,6 +56,22 @@ export function askBeforeBinding(
   });
 }
 
+/** Strip It: the thing is gone afterwards, so say what comes out of it. */
+export function askToTakeApart(
+  ui: Pick<CanvasUI, "openDialog">,
+  item: InventoryItem,
+  gives: string,
+  run: () => void,
+) {
+  ui.openDialog({
+    id: "take-apart-item",
+    title: `Take ${nameOf(item)} apart?`,
+    message: `You get ${gives}. The rest of it is gone for good.`,
+    acceptLabel: "Take apart",
+    onAccept: run,
+  });
+}
+
 /** A bound item cannot be dropped, so the way to get rid of it is to destroy it. */
 export function askToDestroy(
   ui: Pick<CanvasUI, "openDialog">,

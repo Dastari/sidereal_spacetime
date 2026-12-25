@@ -179,7 +179,7 @@ export function takeCarriedMedkit(
     .sort((a, b) => strength(b) - strength(a) || (a.id < b.id ? -1 : 1))[0];
   if (item && spend) {
     const now = ctx.timestamp.microsSinceUnixEpoch;
-    spendMedkit(ctx, characterId, item, `slow-dose:${characterId}@${now}`);
+    spendMedkit(ctx, characterId, item, `medkit:${characterId}@${now}`);
     end(ctx, { characterId, definitionId: item.definitionId }, "healed");
   }
   return item;
@@ -210,14 +210,15 @@ function end(
   else ctx.db.medkitWait.insert(row);
 }
 
+/** How much stronger medkits are in these hands. */
+const medicineOf = (ctx: Context, characterId: string) =>
+  1 +
+  effectsOf(ctx.db, characterId).medkitHealth +
+  wornFigures(ctx.db, characterId).medicine / 100;
 /** What a slow medkit heals in a second: more in all, over its whole time. */
 function dosePerSecond(ctx: Context, characterId: string, amount: number) {
-  const share =
-    1 +
-    effectsOf(ctx.db, characterId).medkitHealth +
-    wornFigures(ctx.db, characterId).medicine / 100;
   return (
-    (amount * ABILITY_RULES.slowDose * share) /
+    (amount * ABILITY_RULES.slowDose * medicineOf(ctx, characterId)) /
     (abilityOf("slow-dose")!.lastsMs / 1000)
   );
 }
@@ -235,6 +236,27 @@ export function startDose(ctx: Context, characterId: string, amount: number) {
     ctx.db.slowDose.characterId.update(row);
   else ctx.db.slowDose.insert(row);
   showCue(ctx, characterId, id, lastsMs);
+}
+
+/** A medkit works at once on somebody, with the skill and the gear of who gives it. */
+export function treatAtOnce(
+  ctx: Context,
+  giverId: string,
+  characterId: string,
+  definitionId: string,
+  share: number,
+) {
+  const now = ctx.timestamp.microsSinceUnixEpoch,
+    row = ctx.db.characterVitals.characterId.find(characterId);
+  if (!row) return;
+  const { vitals } = healCharacter(
+    settledVitals(vitalsOf(row), now),
+    (medkitEffect(definitionId)?.healAmount ?? 0) *
+      medicineOf(ctx, giverId) *
+      share,
+    now,
+  );
+  ctx.db.characterVitals.characterId.update({ ...row, ...vitals });
 }
 
 /** Stop a running use now. The medkit is kept and no wait starts; nothing happens without one. */
@@ -310,10 +332,7 @@ function finish(ctx: Context, use: UseRow) {
   else {
     const healed = healCharacter(
       vitals,
-      effect.healAmount *
-        (1 +
-          effectsOf(ctx.db, use.characterId).medkitHealth +
-          wornFigures(ctx.db, use.characterId).medicine / 100),
+      effect.healAmount * medicineOf(ctx, use.characterId),
       now,
     );
     ctx.db.characterVitals.characterId.update({ ...row, ...healed.vitals });

@@ -18,6 +18,8 @@ export const ABILITY_KEYS: Readonly<Record<AbilitySeat, readonly string[]>> =
   Object.freeze({ foot: ["6", "7", "8"], helm: ["C", "B"] });
 export const ABILITY_ICONS: Readonly<Record<string, KitIcon>> = Object.freeze({
   brace: "shield",
+  "cover-me": "users",
+  "throw-medkit": "medkit",
   "slow-dose": "medkit",
   "jury-rig": "wrench",
   "map-swap": "star-map",

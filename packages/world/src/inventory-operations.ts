@@ -1,4 +1,4 @@
-import { keepTestMark, refuseMixedStacks } from "./armoury";
+import { isTestCopy, keepTestMark, refuseMixedStacks } from "./armoury";
 import { SenderError, t } from "spacetimedb/server";
 import { access, transaction, commitItems, equip } from "./inventory";
 import { prepareGroundDrop } from "./inventory-ground";
@@ -9,6 +9,7 @@ import {
   type InventoryLocation,
 } from "@sidereal/sim/inventory";
 import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
+import { strippedParts } from "@sidereal/content/taking-apart";
 import { canReachOnDeck } from "@sidereal/sim/construction-collision";
 import { readGroundPlacement } from "@sidereal/sim/ground-placement";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
@@ -27,7 +28,7 @@ import {
 } from "./station-visit";
 import { commitPin } from "./item-definitions";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
-import { missingItemLevel } from "./item-gear";
+import { missingItemLevel, rollOf } from "./item-gear";
 import {
   bindPickedUp,
   bindWorn,
@@ -36,7 +37,11 @@ import {
   wouldBind,
 } from "./item-binding";
 import { hasSilencer } from "./gun-looks";
+import { hasTalent } from "./ability-state";
+import { nothingIsLost } from "./drones";
 import { forgetRoll } from "./item-rolls";
+import { spendItemUnit } from "./medkit-use";
+import { changePack } from "./pack-goods";
 import { recordItemMove, recordLifecycleEvent } from "./lifecycle";
 import { resolveCargoAccess } from "./scoped-inventory";
 import {
@@ -250,6 +255,62 @@ export function destroyItem(ctx: Context, args: Mutation & { itemId: string }) {
       },
       { reason: "destroyed-by-owner" },
     );
+  });
+}
+/**
+ * Strip It (#471): one piece of gear out of the bag becomes some of the material it is made of.
+ * `keep` names the material; only the mastery may name another one than the first.
+ */
+export function takeApartItem(
+  ctx: Context,
+  args: Mutation & { itemId: string; keep: string },
+) {
+  transaction(ctx, args, "take-apart", [args.itemId, args.keep], (a) => {
+    const no = (message: string): never => {
+      throw new SenderError(message);
+    };
+    if (!hasTalent(ctx.db, a.actor.id, "strip-it")) no("Learn Strip It first");
+    const item = a.data.items.find((i) => i.id === args.itemId);
+    if (!item || !a.carriedContainer(item.containerId) || item.equipmentSlot)
+      return no("Only things in your bag can be taken apart");
+    if (isTestCopy(ctx, item.id)) no("Free test items cannot be taken apart");
+    if (nothingIsLost(ctx, a.actor.id)) no("Not inside an arena");
+    if (["legendary", "unique"].includes(rollOf(ctx.db, item)?.quality ?? ""))
+      no("This is too rare to be taken apart");
+    if (hasSilencer(ctx.db, item)) no("Take the silencer off first");
+    const boxes = a.data.containers.filter((c) => c.parentItemId === item.id),
+      inside = new Set(boxes.map((c) => c.id));
+    if (
+      boxes.some((c) => c.amountLitres > 0) ||
+      a.data.items.some((i) => inside.has(i.containerId))
+    )
+      no("Empty it first");
+    const parts = strippedParts(a.defs.item(item)),
+      part = args.keep ? parts.find((p) => p.id === args.keep) : parts[0];
+    if (!part) return no("Nothing useful would be left of this");
+    if (part !== parts[0] && !hasTalent(ctx.db, a.actor.id, "strip-it+"))
+      no("Master Strip It to choose the material");
+    for (const { id } of boxes) ctx.db.inventoryContainer.id.delete(id);
+    spendItemUnit(
+      ctx,
+      item,
+      {
+        causationId: a.causationId ?? `inventory:${a.actor.id}`,
+        actorId: a.actor.id,
+      },
+      "taken-apart",
+    );
+    const data = {
+      items: a.data.items.flatMap((i) =>
+        i.id !== item.id
+          ? i
+          : (i.quantity ?? 1) > 1
+            ? { ...i, quantity: i.quantity! - 1 }
+            : [],
+      ),
+      containers: a.data.containers.filter((c) => !inside.has(c.id)),
+    };
+    changePack(ctx, { ...a, data }, { [part.id]: part.units }, "taken-apart");
   });
 }
 export const groundItemProjection = t.row("VisibleGroundItem", {

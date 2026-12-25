@@ -1,5 +1,7 @@
 /** The skills with a button on the real module (#471): who may use them, what they do, what ends. */
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import { ABILITY_RULES } from "@sidereal/content/progression";
+import { strippedParts } from "@sidereal/content/taking-apart";
 import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
 import { prefabPilotPose } from "@sidereal/sim/construction-pilot";
 import { expect, test } from "vitest";
@@ -63,8 +65,34 @@ function world(...nodes: string[]) {
       }),
     );
   const vitals = () => db.characterVitals.characterId.find(me);
+  /** Somebody else on the same deck, so many metres beside the player. */
+  const friend = (name: string, metres: number, health = 40): string => {
+    const { characterId: id } = w.enterPlayer(w.connectDevPlayer(name), name);
+    operator((ctx) => {
+      const { localX, localY } = ctx.db.character.id.find(me),
+        { instanceId, deckId } =
+          ctx.db.constructionLocation.characterId.find(me);
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(id),
+        shipId,
+        localX: localX + metres,
+        localY,
+      });
+      ctx.db.constructionLocation.characterId.update({
+        ...ctx.db.constructionLocation.characterId.find(id),
+        instanceId,
+        deckId,
+      });
+      ctx.db.characterVitals.characterId.update({
+        ...ctx.db.characterVitals.characterId.find(id),
+        health,
+      });
+    });
+    return id;
+  };
   return {
-    ...{ w, db, me, shipId, operator, learn, stand, vitals },
+    ...{ w, db, me, shipId, operator, learn, stand, vitals, friend },
+    healthOf: (id: string) => db.characterVitals.characterId.find(id).health,
     call: (act: (ctx: any) => void) => call(session.auth, act),
     upgrade: () => ({ session } = w.upgradeBastionToRepairBay(session, shipId)),
     use: (ability: string, aim = 0) =>
@@ -79,9 +107,9 @@ function world(...nodes: string[]) {
           health,
         }),
       ),
-    hit: (amount: number) =>
+    hit: (amount: number, id = me) =>
       operator(
-        (ctx) => void damageCharacter(ctx, me, amount, { causationId: "test" }),
+        (ctx) => void damageCharacter(ctx, id, amount, { causationId: "test" }),
       ),
     see: (view: string) => {
       const shown = answer(view, w.harness.viewContext(session.auth));
@@ -154,6 +182,102 @@ test("Slow Dose heals 80% more over ten seconds and a hit stops it", () => {
   p.hit(1);
   expect(p.db.slowDose.characterId.find(p.me)).toBeFalsy();
   expect(p.see("visibleAbilityCues")).toEqual([]);
+});
+
+test("Cover Me takes half of what hits the nearest person, for three people once mastered", () => {
+  const p = world("brace", "cover-me");
+  expect(p.use("cover-me")).toBe("Nobody is within 10 m");
+  const far = p.friend("Far", 1.2),
+    near = p.friend("Near", 0.6);
+  p.health(100);
+  expect(p.use("cover-me")).toBe("");
+  p.hit(20, near);
+  expect(p.healthOf(near)).toBeCloseTo(30, 5);
+  expect(p.vitals().health).toBeCloseTo(90, 5);
+  p.hit(20, far);
+  expect(p.healthOf(far)).toBeCloseTo(20, 5);
+  expect(p.vitals().health).toBeCloseTo(90, 5);
+
+  p.learn("cover-me+");
+  p.operator((ctx) => {
+    for (const row of [...ctx.db.abilityWait.iter()])
+      ctx.db.abilityWait.key.delete(row.key);
+  });
+  expect(p.use("cover-me")).toBe("");
+  p.hit(10, far);
+  expect(p.healthOf(far)).toBeCloseTo(15, 5);
+  expect(p.vitals().health).toBeCloseTo(85, 5);
+  // Only in reach, and a guardian who falls covers nobody.
+  p.operator((ctx) => {
+    const body = ctx.db.character.id.find(far);
+    saveCharacter(ctx, { ...body, localX: body.localX + 11 });
+  });
+  p.hit(10, far);
+  expect(p.healthOf(far)).toBeCloseTo(5, 5);
+  p.hit(500);
+  p.hit(10, near);
+  expect(p.healthOf(near)).toBeCloseTo(20, 5);
+});
+
+test("Throw Medkit heals the nearest hurt person and spends one medkit", () => {
+  const p = world("patch-up", "throw-medkit");
+  const kits = () =>
+    [...p.db.inventoryItem.by_character.filter(p.me)]
+      .filter((i: any) => i.definitionId.startsWith("medkit"))
+      .reduce((n: number, i: any) => n + i.quantity, 0);
+  const hurt = p.friend("Hurt", 0.6, 10);
+  expect(p.use("throw-medkit")).toBe("You carry no medkit");
+  p.call((ctx) => worldModule.claimStarterKit(ctx, {}));
+  const had = kits();
+  p.health(50);
+  p.learn("throw-medkit+");
+  expect(p.use("throw-medkit")).toBe("");
+  expect(kits()).toBe(had - 1);
+  const healed = p.healthOf(hurt) - 10;
+  expect(healed).toBeGreaterThan(20);
+  expect(p.vitals().health - 50).toBeCloseTo(
+    Math.min(50, healed * ABILITY_RULES.throwSelf),
+    5,
+  );
+  expect(p.use("throw-medkit")).toMatch(/again in \d+ s$/);
+  expect(kits()).toBe(had - 1);
+});
+
+test("Strip It turns gear out of the bag into some of its material, once", () => {
+  const p = world("strong-back");
+  p.call((ctx) => worldModule.claimStarterKit(ctx, {}));
+  const items = () =>
+      [...p.db.inventoryItem.by_character.filter(p.me)] as any[],
+    gun = items().find(
+      (i) =>
+        !i.equipmentSlot &&
+        strippedParts(inventoryDefinition(i.definitionId)).length,
+    );
+  expect(gun).toBeTruthy();
+  const [part, other] = strippedParts(inventoryDefinition(gun.definitionId));
+  const strip = (operationId: string, keep = "", itemId = gun.id) =>
+    p.call((ctx) =>
+      worldModule.takeApartInventoryItem(ctx, {
+        itemId,
+        keep,
+        operationId,
+        expectedRevision: ctx.db.inventoryState.characterId.find(p.me).revision,
+      }),
+    );
+  const amount = (id: string) =>
+    items()
+      .filter((i) => i.definitionId === id)
+      .reduce((n, i) => n + i.quantity, 0);
+  expect(strip("a")).toBe("Learn Strip It first");
+  p.learn("strip-it");
+  if (other) expect(strip("b", other.id)).toMatch(/^Master Strip It/);
+  const worn = items().find((i) => i.equipmentSlot);
+  expect(strip("c", "", worn.id)).toMatch(/in your bag/);
+  const had = amount(part!.id);
+  expect(strip("d")).toBe("");
+  expect(amount(part!.id)).toBe(had + part!.units);
+  expect(items().some((i) => i.id === gun.id)).toBe(false);
+  expect(strip("e")).toMatch(/in your bag/);
 });
 
 test("Jury Rig brings a part beside you back for a minute, once until it is repaired", () => {
