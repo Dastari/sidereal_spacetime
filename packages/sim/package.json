@@ -24,6 +24,7 @@
     "./ship-design-upgrade": "./src/ship-design-upgrade.ts",
     "./ship-issue": "./src/ship-issue.ts",
     "./ship-order": "./src/ship-order.ts",
+    "./ship-new": "./src/ship-new.ts",
     "./vessel-draft": "./src/vessel-draft.ts",
     "./station-draft": "./src/station-draft.ts",
     "./station-blueprint": "./src/station-blueprint.ts",

@@ -1,0 +1,236 @@
+import { beforeAll, expect, it } from "vitest";
+import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { shopLayout } from "@sidereal/content/station-shop-layout";
+import { stationShop } from "@sidereal/content/station-shops";
+import { bridgeStampId } from "@sidereal/content/ship-starts";
+import {
+  SHIP_BUILD_SHOP_ID,
+  type ShipsAtCounter,
+} from "@sidereal/sim/ship-build-quote";
+import type { VesselCommand } from "@sidereal/sim/vessel-edit";
+import { shipBerths } from "@sidereal/sim/station-docking";
+import { wingToStation } from "@sidereal/sim/station-structure";
+import * as worldModule from "./index";
+import { createWorldTestContext } from "./module-test-harness";
+import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
+import { shipsAtCounter } from "./ship-build";
+import { ownShipBuildQueue } from "./ship-build-queue";
+import { shipPrefabBinding } from "./ship-logic";
+import { shipMotionOf } from "./ship-motion";
+import { ownStationBerths } from "./station-docking";
+import { keepFreight } from "./station-freight";
+import { placeOnStation } from "./station-plan-host";
+
+const STATION = "new-keystone",
+  HULL = "fed.s.wren-plan";
+let world: ReturnType<typeof createWorldTestContext>;
+let session: ReturnType<typeof world.connectDevPlayer>;
+let me: string, first: string;
+let ops = 0;
+const db = () => world.harness.db as any;
+const run = <T>(f: (ctx: any) => T) =>
+  world.harness.withReducerTx(session.auth, f);
+const operator = (f: (ctx: any) => void) =>
+  world.harness.withReducerTx(world.operatorAuth, f);
+const counter = (): ShipsAtCounter => JSON.parse(run(shipsAtCounter));
+const room = (
+  id: string,
+  stamp: string,
+  x: number,
+  y: number,
+): VesselCommand => ({ do: "room-stamp", id, stamp, at: [x, y] });
+const SHELL = [
+  room("bridge", bridgeStampId(HULL), 10, -4),
+  room("hall", "room.corridor.3x2", 7, -1),
+  room("lock", "room.airlock.3x3", 7, -4),
+];
+const begin = (commands: VesselCommand[], startId = HULL) =>
+  run((ctx) =>
+    worldModule.startNewShip(ctx, {
+      ...{ startId, commandsJson: JSON.stringify(commands) },
+      operationId: `new-${++ops}`,
+    }),
+  );
+const works = () =>
+  [...db().shipBuildQueue.by_character.filter(me)].find(
+    (q: any) => q.newShipJson,
+  ) as any;
+/** Let the drones work until the number of steps is done, or they stop. */
+const work = (steps = Infinity) => {
+  for (let i = 0; i < steps && works(); i++) {
+    const { stepFinishesMicros, currentStep } = works();
+    const late = stepFinishesMicros - now();
+    if (late > 0n) world.advanceMicros(late);
+    wake();
+    if (works()?.currentStep === currentStep) return;
+  }
+};
+const now = () =>
+  world.harness.withReducerTx(
+    world.operatorAuth,
+    (ctx) => ctx.timestamp.microsSinceUnixEpoch as bigint,
+  );
+const wake = () => {
+  const row = db().shipBuildWake.shipId.find(works().shipId);
+  operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake: row }));
+};
+const mine = () =>
+  Object.fromEntries(
+    [...db().stationFreight.by_character.filter(me)]
+      .filter((r: any) => r.quantity)
+      .map((r: any) => [r.definitionId, r.quantity]),
+  );
+const bring = (bill: Record<string, number>) =>
+  operator((ctx) => {
+    for (const [id, n] of Object.entries(bill))
+      keepFreight(
+        ...([ctx, ctx.db.character.id.find(me), STATION, id] as const),
+        ...(["common", n, Infinity] as const),
+      );
+  });
+const MATERIAL = {
+  ...{ "alloy-sheet": 600, "metal-frame": 400, "pressure-seal": 100 },
+  ...{ wire: 20, glass: 100, "hull-paint": 60, "polymer-resin": 300 },
+  ...{ "iron-ingot": 2_000, "copper-cathode": 1_000, "nickel-ingot": 500 },
+};
+
+beforeAll(() => {
+  world = createWorldTestContext();
+  world.configureStarterPrefab(FED_WREN_PLAN_PIN);
+  session = world.connectDevPlayer("new-builder");
+  ({ characterId: me, shipId: first } = world.enterPlayer(session, "Builder"));
+  const layout = shopLayout(
+    { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
+    stationShop(SHIP_BUILD_SHOP_ID)!,
+  )!;
+  const wing = KEYSTONE_PLAN.wings.find((w) => w.id === layout.wing)!;
+  const [x, y] = wingToStation(wing, layout.desks[0]!.at);
+  operator((ctx) => {
+    ctx.db.stationPlanHost.insert({
+      ...{ stationId: STATION, planId: KEYSTONE_PLAN.id, name: "Keystone" },
+      planRevision: KEYSTONE_PLAN.revision,
+      systemId: (shipMotionOf(ctx.db, first) as any).systemId,
+      ...{ factionId: "", x: 5_000, y: 5_000, heading: 0.5, stage: "public" },
+      ...{ revision: 1n, updatedMicros: 0n },
+    });
+    expect(placeOnStation(ctx, me, STATION, { deck: layout.deck, x, y })).toBe(
+      true,
+    );
+  });
+}, 120_000);
+
+it("refuses a hull nobody has the plan for, and one that nobody could stand in", () => {
+  expect(counter().newShip).toMatchObject({ problem: "" });
+  expect(() => begin([], "fed.s.wren")).toThrow(/not built here/);
+  expect(() => begin(SHELL.slice(0, 1))).toThrow(/Airlock is missing/);
+  const wayfarer = "fed.m.wayfarer-plan";
+  expect(() =>
+    begin([room("b", bridgeStampId(wayfarer), 0, 0)], wayfarer),
+  ).toThrow();
+  expect(works()).toBeUndefined();
+});
+
+it("gives everything back when it is cancelled, also what stands already", () => {
+  bring(MATERIAL);
+  const before = mine();
+  begin(SHELL);
+  expect(works().status).toBe("active");
+  expect(mine()).not.toEqual(before);
+  work(3);
+  expect(works().currentStep).toBe(3);
+  expect(counter().newShip?.problem).toBe("");
+  const { shipId } = works();
+  run((ctx) =>
+    worldModule.cancelShipBuildQueue(ctx, { shipId, operationId: "stop" }),
+  );
+  expect(works()).toBeUndefined();
+  expect(mine()).toEqual(before);
+});
+
+it("stands at a free berth when it is done, waits when there is none, and is changed like any ship", () => {
+  // Nothing in store: the drones wait, and go on by themselves.
+  const held = mine();
+  operator((ctx) => {
+    for (const r of [...ctx.db.stationFreight.by_character.filter(me)])
+      ctx.db.stationFreight.id.delete(r.id);
+  });
+  begin(SHELL);
+  expect(works()).toMatchObject({ status: "paused_missing_material" });
+  expect(() => begin(SHELL)).toThrow(/being built/);
+  bring(held);
+  world.advanceMicros(20_000_000n);
+  wake();
+  expect(works().status).toBe("active");
+  const { shipId } = works();
+  work(5);
+  const building = counter().newShip!.building!;
+  expect(building).toMatchObject({ shipId, startId: HULL });
+  expect(building.done.map((c) => c.do)).toEqual(["room-stamp"]);
+  const [row] = run(ownShipBuildQueue);
+  expect(row).toMatchObject({
+    shipId,
+    currentStep: 5,
+    currentLabel: "Corridor",
+  });
+
+  // Every berth is taken at the moment it is ready.
+  operator((ctx) => {
+    for (const { id } of shipBerths(KEYSTONE_PLAN))
+      ctx.db.stationBerthClaim.insert({
+        ...{ shipId: `other-${id}`, stationId: STATION, berthId: id },
+        ...{ berthKey: `${STATION}/${id}`, wantedBerthId: "", entryId: "" },
+        ...{ kind: "collar", characterId: "", phase: "assigned" },
+        ...{ collarM: 0, shiftM: 0, fromX: 0, fromY: 0, fromVx: 0, fromVy: 0 },
+        ...{ fromHeading: 0, fromOmega: 0, toX: 0, toY: 0, toHeading: 0 },
+        ...{ moveSeconds: 0, collarOut: false, doorOpened: false },
+        ...{ queuedMicros: 0n, phaseMicros: 0n, expiresMicros: 0n },
+        revision: 1n,
+      });
+  });
+  work();
+  expect(works()).toMatchObject({ status: "paused_no_berth" });
+  expect(db().ship.id.find(shipId)).toBeNull();
+  operator((ctx) => {
+    for (const c of [...ctx.db.stationBerthClaim.iter()])
+      if (c.shipId.startsWith("other-"))
+        ctx.db.stationBerthClaim.shipId.delete(c.shipId);
+  });
+  for (let i = 0; i < 3 && works(); i++) {
+    world.advanceMicros(20_000_000n);
+    wake();
+  }
+  expect(works()).toBeUndefined();
+  expect(db().gameShipAccess.shipId.find(shipId)).toMatchObject({
+    ...{ characterId: me, lifecycle: "active" },
+  });
+  expect(run(ownStationBerths).find((b) => b.shipId === shipId)).toMatchObject({
+    ...{ stationId: STATION, phase: "docked" },
+  });
+  world.stepWorldTicks(120);
+  expect(db().stationBerthClaim.shipId.find(shipId).doorOpened).toBe(true);
+  const { doc } = shipPrefabBinding(db(), shipId)!;
+  expect(doc.rooms.map((r) => r.type).sort()).toEqual([
+    ...["airlock", "bridge", "corridor"],
+  ]);
+
+  // Now it is a ship like the others: the next room and the reactor are an ordinary order.
+  const ship = counter().ships.find((s) => s.shipId === shipId)!;
+  expect(ship).toMatchObject({ problem: "" });
+  expect(ship.designUpdate).toBeUndefined();
+  run((ctx) =>
+    worldModule.startShipBuildQueue(ctx, {
+      shipId,
+      expectedInstanceRevision: BigInt(ship.revision),
+      commandsJson: JSON.stringify([
+        room("plant", "room.cargo.m", 4, -2),
+        {
+          ...{ do: "place", id: "r", what: "reactor.sm" },
+          ...{ at: [4, -2], turn: "fore" },
+        },
+      ]),
+      operationId: "plant",
+    }),
+  );
+  expect(db().shipBuildQueue.shipId.find(shipId).status).toBe("active");
+});

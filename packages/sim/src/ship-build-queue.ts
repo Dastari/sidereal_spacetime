@@ -52,6 +52,7 @@ import {
   PLAYER_PROFILE,
   vesselPieces,
   type VesselCommand,
+  type VesselProfile,
 } from "./vessel-edit";
 
 export type ShipBuildMode = "instant" | "queue";
@@ -431,8 +432,13 @@ export function buildQueueSteps(
   options?: {
     readonly fleet?: readonly DroneSpec[];
     readonly distanceM?: number;
+    /** Another one than for a ship that exists. */
+    readonly profile?: VesselProfile;
+    /** The drones have worked so long already. */
+    readonly workSecondsUsed?: number;
   },
 ): BuildQueueStep[] {
+  const profile = options?.profile ?? PLAYER_PROFILE;
   // Group commands into atomic units: linked `replace` commands of the same component stay together.
   const groups: VesselCommand[][] = [];
   const seen = new Set<number>();
@@ -465,7 +471,7 @@ export function buildQueueSteps(
     pending.push(...group);
     const check = editVessel(cursor, pending, {
       catalog,
-      profile: PLAYER_PROFILE,
+      profile,
     });
     if (check.ok) {
       atomicGroups.push(pending);
@@ -476,7 +482,7 @@ export function buildQueueSteps(
   if (pending.length) {
     const finalCheck = editVessel(cursor, pending, {
       catalog,
-      profile: PLAYER_PROFILE,
+      profile,
     });
     if (!finalCheck.ok) {
       // Fallback to single combined step matching the already-validated whole order.
@@ -492,13 +498,13 @@ export function buildQueueSteps(
     const now = stepOrders.at(-1)?.next ?? before,
       edit = editVessel(now, stepCommands, {
         catalog,
-        profile: PLAYER_PROFILE,
+        profile,
       }),
       next = edit.ok ? edit.document : after;
     stepOrders.push({ next, order: shipOrder(now, next, catalog) });
   }
   const accounts = stepAccounts(stepOrders, reservedBill, catalog);
-  let workUsed = 0;
+  let workUsed = options?.workSecondsUsed ?? 0;
   let currentDoc = before;
   const steps: BuildQueueStep[] = [];
 

@@ -17,6 +17,7 @@ import type { HullPlanStatus } from "./hull-plans";
 import type { ShipBuildMode } from "./ship-build-queue";
 import type { ShipDesignUpdate } from "./ship-design-upgrade";
 import type { ShipOrder } from "./ship-order";
+import type { VesselCommand } from "./vessel-edit";
 import {
   askPrice,
   planShelves,
@@ -216,4 +217,22 @@ export interface ShipsAtCounter {
   }[];
   /** Goods on ships that are on their way. */
   coming: { definitionId: string; arrivesMicros: string }[];
+  /** A ship from the bare hull of a plan (#1491), or the one that the drones build now. */
+  newShip?: {
+    x: number;
+    y: number;
+    heading: number;
+    /** Component catalogue of new ships. */
+    catalog: string;
+    materialSources: Record<string, MaterialSourceBreakdown>;
+    /** Why none can be begun now, in words for the player. */
+    problem: string;
+    building?: {
+      shipId: string;
+      startId: string;
+      name: string;
+      /** What stands already: `VesselCommand[]` on the bare hull. */
+      done: VesselCommand[];
+    };
+  };
 }

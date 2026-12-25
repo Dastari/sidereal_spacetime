@@ -660,6 +660,7 @@ import * as substances from "./substances";
 import { ownStationFreight as ownStationFreightRows } from "./station-freight";
 import * as stationJobs from "./station-jobs";
 import * as shipBuilding from "./ship-build";
+import * as shipBuildNew from "./ship-build-new";
 import * as shipBuildQueueOps from "./ship-build-queue";
 import * as hullPlansOps from "./hull-plans";
 import {
@@ -5841,6 +5842,15 @@ export const startShipBuildQueue = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(shipBuildQueueOps.startShipBuildQueue), true),
+);
+/** Additive (#1491): drones build a new ship from the bare hull of a plan; it is moored when done. */
+export const startNewShip = db.reducer(
+  {
+    startId: t.string(),
+    commandsJson: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipBuildNew.startNewShip), true),
 );
 /** Additive (#986): repair damaged/destroyed hull sections and components via the same drone build queue. */
 export const startShipRepairQueue = db.reducer(

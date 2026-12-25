@@ -97,6 +97,7 @@ import { settleBuiltJumpDrive } from "./jump-drive-parts";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { ownersPart } from "./ship-kept-material";
 import { issueEmptySocketStorage } from "./ship-cargo-operator";
+import { isBuiltFromHull, newShipAtCounter } from "./ship-build-new";
 import { shipBuildId } from "./ship-feature-qualification";
 import { shipPrefabBinding } from "./ship-logic";
 import { settleShipMotion, shipMotionOf } from "./ship-motion";
@@ -343,6 +344,30 @@ const planOf = (design: ShipPrefabDocumentV1, [x, y]: Point): Point => {
 const near = (a: Point, b: Point) =>
   Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.01;
 
+/** Every storage place of a design, with the piece of furniture it belongs to. */
+export function socketsOf(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+) {
+  const furniture = vesselPieces(doc, catalog).filter(
+    (p) => p.kind === "furniture",
+  );
+  return prefabCargoSockets(doc, 0, catalog).map((socket) => {
+    const middle = planOf(doc, socket.centreM);
+    const piece = furniture.find(
+      ({ what, rect: [x0, y0, x1, y1] }) =>
+        what === socket.designId &&
+        near(middle, [(x0 + x1) / 2, (y0 + y1) / 2]),
+    );
+    return {
+      socket,
+      name: piece?.name ?? "Storage",
+      // One that comes with the room, and not from the list, stands where it stood.
+      id: piece?.id ?? `${socket.designId}@${middle.join()}`,
+    };
+  });
+}
+
 /** Which box belongs to which piece of furniture before and after. The key of a socket counts the
  * pieces of a room, so it changes when one of them goes; the piece itself does not. */
 export function matchStorage(
@@ -350,25 +375,7 @@ export function matchStorage(
   { ship, deck, design, catalog }: Berthed,
   after: ShipPrefabDocumentV1,
 ) {
-  const pieces = (doc: ShipPrefabDocumentV1) => {
-    const furniture = vesselPieces(doc, catalog).filter(
-      (p) => p.kind === "furniture",
-    );
-    return prefabCargoSockets(doc, 0, catalog).map((socket) => {
-      const middle = planOf(doc, socket.centreM);
-      const piece = furniture.find(
-        ({ what, rect: [x0, y0, x1, y1] }) =>
-          what === socket.designId &&
-          near(middle, [(x0 + x1) / 2, (y0 + y1) / 2]),
-      );
-      return {
-        socket,
-        name: piece?.name ?? "Storage",
-        // One that comes with the room, and not from the list, stands where it stood.
-        id: piece?.id ?? `${socket.designId}@${middle.join()}`,
-      };
-    });
-  };
+  const pieces = (doc: ShipPrefabDocumentV1) => socketsOf(doc, catalog);
   const now = pieces(after),
     prefix = `${ship.id}:${deck.id}:`,
     kept: Kept[] = [],
@@ -440,8 +447,8 @@ export function moveStorage(
 /** Storage and crates stand in the changed ship: same box, same contents, checked again. */
 export function settleStorage(
   ctx: Context,
-  { ship, deck }: Berthed,
-  { kept, fresh }: Storage,
+  { ship, deck }: Pick<Berthed, "ship" | "deck">,
+  { kept, fresh }: Pick<Storage, "kept" | "fresh">,
 ) {
   const { db } = ctx,
     instance = db.constructionInstance.id.find(ship.id)!,
@@ -582,6 +589,26 @@ export function berthFitAfter(
   };
 }
 
+/** Canonical exterior-only appearance when the outside differs from the base prefab (#1064). */
+export function publishExterior(
+  { db }: Context,
+  shipId: string,
+  after: ShipPrefabDocumentV1,
+) {
+  const basePrefab = prefabById(after.id, BigInt(after.revision));
+  const baseAssetId = prefabExteriorAssetId(after.id);
+  const exteriorAssetId = basePrefab
+    ? prefabExteriorAssetIdForDocument(basePrefab, after)
+    : baseAssetId;
+  if (exteriorAssetId !== baseAssetId) {
+    db.shipExterior.insert({
+      shipId,
+      publishedExteriorAssetId: exteriorAssetId,
+      appearanceRevision: BigInt(after.revision),
+    });
+  }
+}
+
 /** The same ship again, with the new design. */
 export function rebuild(
   ctx: Context,
@@ -713,19 +740,7 @@ export function rebuild(
         returnX: next.spawnX,
         returnY: next.spawnY,
       });
-  // Record canonical exterior-only appearance when outside mounts differ from the base prefab (#1064).
-  const basePrefab = prefabById(after.id, BigInt(after.revision));
-  const baseAssetId = prefabExteriorAssetId(after.id);
-  const exteriorAssetId = basePrefab
-    ? prefabExteriorAssetIdForDocument(basePrefab, after)
-    : baseAssetId;
-  if (exteriorAssetId !== baseAssetId) {
-    db.shipExterior.insert({
-      shipId: S,
-      publishedExteriorAssetId: exteriorAssetId,
-      appearanceRevision: BigInt(after.revision),
-    });
-  }
+  publishExterior(ctx, S, after);
   return { ...next, was: instance.revision };
 }
 
@@ -985,6 +1000,8 @@ function designUpgradeFor(
   catalog: PrefabComponentCatalog,
   latestOverride?: ShipPrefabDocumentV1,
 ) {
+  // One that somebody built from the bare hull has only the hull in common with the plan (#1491).
+  if (isBuiltFromHull(db, shipId)) return undefined;
   const latest = latestOverride ?? prefabById(design.id);
   if (!latest || latest.revision <= design.revision) return undefined;
   const base = prefabById(design.id, BigInt(design.revision));
@@ -1180,6 +1197,7 @@ export function shipsAtCounter(
     ships,
     shelves,
     coming,
+    newShip: newShipAtCounter(ctx, actor, place),
   };
   return JSON.stringify(answer);
 }

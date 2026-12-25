@@ -15,6 +15,7 @@ import {
   vesselPieces,
   type VesselCommand,
   type VesselPiece,
+  type VesselProfile,
 } from "./vessel-edit";
 
 type Bill = Record<string, number>;
@@ -199,6 +200,7 @@ function applyValidHullSteps(
   cursor: ShipPrefabDocumentV1,
   pending: VesselCommand[],
   catalog: PrefabComponentCatalog,
+  profile: VesselProfile,
 ): { cursor: ShipPrefabDocumentV1; applied: VesselCommand[] } {
   const applied: VesselCommand[] = [];
   while (pending.length) {
@@ -207,7 +209,7 @@ function applyValidHullSteps(
       const cmd = pending[i]!;
       const step = editVessel(cursor, [cmd], {
         catalog,
-        profile: PLAYER_PROFILE,
+        profile,
       });
       if (step.ok) {
         applied.push(cmd);
@@ -228,6 +230,7 @@ export function orderCommands(
   before: ShipPrefabDocumentV1,
   after: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
+  profile: VesselProfile = PLAYER_PROFILE,
 ): VesselCommand[] {
   // Hull tile additions run before new exterior pieces and rooms; removals run after (#940).
   const hullOf = (doc: ShipPrefabDocumentV1) =>
@@ -306,7 +309,7 @@ export function orderCommands(
   for (const cmd of removedExterior) {
     const applied = editVessel(cursor, [cmd], {
       catalog,
-      profile: PLAYER_PROFILE,
+      profile,
     });
     if (applied.ok) {
       prefix.push(cmd);
@@ -315,7 +318,7 @@ export function orderCommands(
   }
   const pendingHullAdds: VesselCommand[] = [...disjointAdds];
   {
-    const step = applyValidHullSteps(cursor, pendingHullAdds, catalog);
+    const step = applyValidHullSteps(cursor, pendingHullAdds, catalog, profile);
     prefix.push(...step.applied);
     cursor = step.cursor;
   }
@@ -346,7 +349,7 @@ export function orderCommands(
       const cmd: VesselCommand = { do: "remove", id: p.id };
       const step = editVessel(cursor, [cmd], {
         catalog,
-        profile: PLAYER_PROFILE,
+        profile,
       });
       if (step.ok) {
         prefix.push(cmd);
@@ -371,7 +374,7 @@ export function orderCommands(
       };
       const step = editVessel(cursor, [cmd], {
         catalog,
-        profile: PLAYER_PROFILE,
+        profile,
       });
       if (step.ok) {
         prefix.push(cmd);
@@ -398,7 +401,7 @@ export function orderCommands(
     };
     const step = editVessel(cursor, [cmd], {
       catalog,
-      profile: PLAYER_PROFILE,
+      profile,
     });
     if (step.ok) cursor = step.document;
     prefix.push(cmd);
@@ -420,7 +423,7 @@ export function orderCommands(
       };
       const step = editVessel(cursor, [cmd], {
         catalog,
-        profile: PLAYER_PROFILE,
+        profile,
       });
       if (step.ok) {
         prefix.push(cmd);
@@ -449,7 +452,7 @@ export function orderCommands(
   for (const cmd of pieceRest) {
     const step = editVessel(cursor, [cmd], {
       catalog,
-      profile: PLAYER_PROFILE,
+      profile,
     });
     if (step.ok) cursor = step.document;
     appliedPieces.push(cmd);
@@ -463,7 +466,7 @@ export function orderCommands(
     ...overlapAdds,
   ];
   {
-    const step = applyValidHullSteps(cursor, remainingHull, catalog);
+    const step = applyValidHullSteps(cursor, remainingHull, catalog, profile);
     tailHull.push(...step.applied);
     cursor = step.cursor;
   }

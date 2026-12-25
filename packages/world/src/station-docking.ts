@@ -278,9 +278,9 @@ function chooseBerth(
   host: Host,
   plan: StationPlan,
   claim: BerthClaim,
-  binding: ShipPrefabBinding,
+  ship: ShipDockProfile,
+  radiusM: number,
 ): BerthFit | undefined {
-  const ship = shipDockingProfile(binding);
   let offers = berthOffers(
     plan,
     ship,
@@ -290,10 +290,22 @@ function chooseBerth(
     const berthId = assignBerth(offers, claim.wantedBerthId);
     if (!berthId) return;
     const fit = fitOf(plan, { berthId }, ship);
-    if (fit && !obstructed(ctx, host, fit, claim.shipId, binding.eva.radiusM))
-      return fit;
+    if (fit && !obstructed(ctx, host, fit, claim.shipId, radiusM)) return fit;
     offers = offers.filter((offer) => offer.berthId !== berthId);
   }
+}
+
+/** Whether a ship of this shape finds a berth here now. */
+export function hasFreeBerth(
+  ctx: Context,
+  host: Host,
+  shipId: string,
+  ship: ShipDockProfile,
+  radiusM: number,
+) {
+  const plan = planOf(ctx.db, host),
+    claim = freshClaim(ctx, shipId, "", host.stationId, "");
+  return !!plan && !!chooseBerth(ctx, host, plan, claim, ship, radiusM);
 }
 
 /** Moor a ship that was made just now at a free berth with a way in on foot, without a flight there.
@@ -309,7 +321,11 @@ export function moorNewShip(
     motion = shipMotionOf(ctx.db, shipId);
   if (!plan || !binding || !motion) return;
   const claim = freshClaim(ctx, shipId, characterId, host.stationId, "");
-  const fit = chooseBerth(ctx, host, plan, claim, binding);
+  const fit = chooseBerth(
+    ...([ctx, host, plan, claim] as const),
+    shipDockingProfile(binding),
+    binding.eva.radiusM,
+  );
   if (!fit) return;
   ctx.db.stationBerthClaim.insert({
     ...reserve(ctx, claim, fit),
@@ -370,7 +386,11 @@ export function requestStationBerth(
   // Asking again keeps the place in the queue.
   if (old?.phase === "hold" && old.stationId === host.stationId)
     claim = { ...claim, queuedMicros: old.queuedMicros };
-  const fit = chooseBerth(ctx, host, plan, claim, binding);
+  const fit = chooseBerth(
+    ...([ctx, host, plan, claim] as const),
+    shipDockingProfile(binding),
+    binding.eva.radiusM,
+  );
   if (fit) claim = reserve(ctx, claim, fit);
   else {
     let waiting = 0;
@@ -609,12 +629,11 @@ export function stepStationBerths(ctx: Context) {
   if (!waiting.length || (now(ctx) / 50_000n) % 10n) return;
   for (const claim of waiting) {
     const host = ctx.db.stationPlanHost.stationId.find(claim.stationId)!;
+    const binding = shipPrefabBinding(ctx.db, claim.shipId)!;
     const fit = chooseBerth(
-      ctx,
-      host,
-      planOf(ctx.db, host)!,
-      claim,
-      shipPrefabBinding(ctx.db, claim.shipId)!,
+      ...([ctx, host, planOf(ctx.db, host)!, claim] as const),
+      shipDockingProfile(binding),
+      binding.eva.radiusM,
     );
     if (fit) save(ctx, claim, reserve(ctx, claim, fit));
   }
