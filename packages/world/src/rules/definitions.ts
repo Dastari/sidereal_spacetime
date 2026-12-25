@@ -135,13 +135,17 @@ export const runningBehaviours = (ctx: Context, by: Behaviour["by"]) =>
     .filter(({ rule }) => rule.by === by)
     .slice(0, RULE_LIMITS.behaviours);
 /** What this person says: their own dialogue before one for everybody there, and a published one
- * before one that ships with the game. */
+ * before one that ships with the game. Of two such, the one that is theirs alone. */
 export function dialogueOf(ctx: Context, personId: string) {
   let best: Running<"dialogue"> | undefined,
     fits = 0;
   for (const one of running(ctx, "dialogue")) {
     const fit = dialogueFits(one.rule, personId),
-      now = fit && fit * 2 + (one.ref.endsWith("@0") ? 0 : 1);
+      now =
+        fit &&
+        fit * 4 +
+          (one.ref.endsWith("@0") ? 0 : 2) +
+          (one.rule.people.length === 1 ? 1 : 0);
     if (now > fits) {
       best = one;
       fits = now;

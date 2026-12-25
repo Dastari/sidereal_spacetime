@@ -199,7 +199,8 @@ export function openDeveloperMode(host: DeveloperHost) {
     globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
     false;
   ui.reducedMotion = still;
-  ui.padPoints = () => true;
+  // Stories and music are windows only: a controller goes through them like through any other.
+  ui.padPoints = () => room !== "stories" && room !== "music";
   ui.padEdits = true;
   const renderer = host.renderer()!,
     feed = createDeveloperFeed(),

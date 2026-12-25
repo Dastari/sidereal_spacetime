@@ -23,9 +23,8 @@ import {
   authoredTemplatePropulsion,
   type TemplatePropulsionInstance,
 } from "./authored-template-propulsion";
-import { fleetBytes } from "./fleet-components";
+import { fleetSurface } from "./fleet-components";
 import { coatingUV, orbitalSurface } from "./orbital-surface";
-import fleet from "./orbital-kit.json";
 import manifest from "./part-covers.json";
 import { pinnedModel } from "./pinned-models";
 import { shipBatchesEnabled, tintShipPaint } from "./ship-palette";
@@ -139,10 +138,7 @@ export function createShipCovers(
     try {
       const plan = await placeShipCovers(doc, catalog, kinds);
       const finish = plan.instances.length
-        ? orbitalSurface(
-            scene,
-            await fleetBytes(fleet.surfaceSha256, 512 * 512 * 12),
-          )
+        ? orbitalSurface(scene, await fleetSurface())
         : undefined;
       for (const tag of options.exteriorOnly
         ? (["flight"] as const)

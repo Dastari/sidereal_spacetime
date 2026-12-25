@@ -31,8 +31,7 @@ export function drawDesignerPiece(
   area: Rect,
   p: DesignerPieceProps,
 ) {
-  const h = p.note ? 82 : 62,
-    icons = area.w < 720,
+  const icons = area.w < 720,
     widths = p.actions.map((a) =>
       icons
         ? 44
@@ -54,6 +53,15 @@ export function drawDesignerPiece(
         tools +
         44,
     ),
+    text = w - tools - 34,
+    // What stops somebody is read to its end.
+    lines =
+      textWidth(ui, p.detail, 13) <= text
+        ? [p.detail]
+        : ui.wrap(p.detail, text - 20, 13),
+    detail = [...lines.slice(0, 2), lines.slice(2).join(" ")].filter(Boolean),
+    more = Math.max(0, detail.length - 1) * 17,
+    h = (p.note ? 82 : 62) + more,
     r = {
       x: area.x + (area.w - w) / 2,
       y: area.y + area.h - h - 4,
@@ -64,27 +72,26 @@ export function drawDesignerPiece(
     opacity: 0.96,
     accent: p.held ? palette.gold : palette.blue,
   });
-  const text = w - tools - 34;
   drawText(ui, p.name, r.x + 16, r.y + 12, {
     size: 17,
     width: text,
     name: true,
   });
-  drawText(ui, p.detail, r.x + 16, r.y + 36, {
-    size: 13,
-    color: palette.muted,
-    width: text,
-  });
+  detail.forEach((line, i) =>
+    drawText(ui, line, r.x + 16, r.y + 36 + i * 17, {
+      ...{ size: 13, color: palette.muted, width: text },
+    }),
+  );
   if (p.note) {
     const { text: words, advice } = p.note,
       color = advice ? palette.gold : palette.muted;
     drawIcon(
       ui,
-      { x: r.x + 16, y: r.y + 57, w: 13, h: 13 },
+      { x: r.x + 16, y: r.y + 57 + more, w: 13, h: 13 },
       advice ? "warning" : "bolt",
       { color },
     );
-    drawText(ui, words, r.x + 36, r.y + 56, {
+    drawText(ui, words, r.x + 36, r.y + 56 + more, {
       ...{ size: 13, color, width: text - 20 },
     });
   }

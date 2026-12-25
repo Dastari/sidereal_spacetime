@@ -241,13 +241,17 @@ class SeePlayer extends MaterialPluginBase {
   }
   /** Called for every draw, also of a frozen material. */
   override hardBindForSubMesh(buffer: UniformBuffer, scene: Scene) {
-    const { strength, cell, shipStrength, ship: area } = this.circle,
-      // The game draws around the camera, so far places stay exact.
-      middle = this.circle.middle.subtractToRef(
-        scene.floatingOriginOffset,
-        this.middle,
-      ),
-      ship = this.ship
+    const { strength, cell, shipStrength } = this.circle,
+      area = shipStrength ? this.circle.ship : NO_SHIP,
+      middle = this.middle.setAll(0),
+      ship = this.ship.setAll(0);
+    // The game draws around the camera, so far places stay exact. While closed the
+    // shader asks for no place: one that moves with the camera would send all
+    // settings of every material again for each picture.
+    if (strength)
+      this.circle.middle.subtractToRef(scene.floatingOriginOffset, middle);
+    if (shipStrength)
+      ship
         .set(area.x, area.floor, area.z)
         .subtractInPlace(scene.floatingOriginOffset);
     if (

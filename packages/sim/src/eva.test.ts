@@ -181,6 +181,35 @@ describe("hull collision from outside (ship frame)", () => {
     expect(evaEntryThrough(model, [s.x, s.y], SHUT)).toBeUndefined();
   });
 
+  it("whoever floats at the opening at a slant slides in, and never sticks at its edge", () => {
+    const stuck: string[] = [];
+    for (const degrees of [-60, -45, -20, 0, 20, 45, 60])
+      for (const offset of [-0.6, -0.4, 0, 0.4, 0.6]) {
+        const angle = (degrees * Math.PI) / 180,
+          way = [0, 1].map(
+            (i) =>
+              hatch.along[i]! * Math.sin(angle) -
+              hatch.normal[i]! * Math.cos(angle),
+          );
+        let s: EvaLocalState = {
+          ...outsideHatch(0),
+          x: hatch.hatch[0] + hatch.along[0] * offset - way[0]! * 1.2,
+          y: hatch.hatch[1] + hatch.along[1] * offset - way[1]! * 1.2,
+        };
+        let entered = false;
+        for (let i = 0; i < 80 && !entered; i++) {
+          s = stepEvaLocal(model, s, push(way[0]!, way[1]!), OPEN, MASS).state;
+          entered = !!evaEntryThrough(model, [s.x, s.y], OPEN);
+        }
+        const { along, depth } = doorwayCoords(hatch, [s.x, s.y]);
+        if (!entered)
+          stuck.push(
+            `${degrees}° at ${offset}: ${along.toFixed(2)}, ${depth.toFixed(2)}`,
+          );
+      }
+    expect(stuck).toEqual([]);
+  });
+
   it("slides along the hull instead of sticking", () => {
     const start = outsideHatch(EVA.bodyRadiusM + 0.02);
     const { s } = drift(
