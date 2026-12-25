@@ -531,7 +531,19 @@ function registry(scene: Scene) {
 export function protectPbrLight(light: Light, order: number) {
   const r = registry(light.getScene());
   r.protected.set(light, order);
+  // The same order in the scene: a mesh made ready before `update` has seen it
+  // would otherwise build its shaders once more for the order of `update`.
+  light.renderPriority = 100 - order;
   light.onDisposeObservable.addOnce(() => r.protected.delete(light));
+}
+
+/** The order in which the picture will have these lights, for shaders that are
+ * built ahead. Without a budget it stays the one of Babylon. */
+export function pbrLightOrder(scene: Scene, lights: readonly Light[]): Light[] {
+  const order = registries.get(scene)?.protected;
+  if (!order || !activeControllers.has(scene)) return [...lights];
+  const at = (light: Light) => order.get(light) ?? Infinity;
+  return [...lights].sort((a, b) => (at(a) < at(b) ? -1 : +(at(a) > at(b))));
 }
 
 export function registerLocalPbrLight(light: Light, id: string) {
@@ -681,9 +693,16 @@ export function createPbrLightBudget(
     // accessor's uninitialized storage until a completed material is assigned.
     const get = () => stockGet.call(material);
     const set = (requested: number) => {
+      // Every finished GLB raises all materials to the number of scene lights.
+      // At once to the limit, or each lamp that came since builds them anew.
+      const loader = requested > get() && requested === scene.lights.length;
       const bounded = Math.min(
         limit,
-        Number.isFinite(requested) ? Math.max(0, Math.floor(requested)) : 4,
+        loader
+          ? limit
+          : Number.isFinite(requested)
+            ? Math.max(0, Math.floor(requested))
+            : 4,
       );
       if (get() !== bounded) {
         stockSet.call(material, bounded);
@@ -712,6 +731,11 @@ export function createPbrLightBudget(
     };
     const materialDisposal = material.onDisposeObservable.addOnce(restore);
     guards.set(material, restore);
+    // Babylon's own 4 is nobody's choice, and the next loaded file raises it.
+    // Do it as soon as the material is complete, before its first shader.
+    queueMicrotask(() => {
+      if (guards.get(material) === restore && get() === 4) set(limit);
+    });
   };
   // glTF's completion loop raises all scene materials before returning assets.
   // Guard public assignments synchronously, before readiness can compile them.

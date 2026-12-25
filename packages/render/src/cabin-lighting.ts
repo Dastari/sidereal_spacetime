@@ -342,6 +342,17 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       state.finish.clear();
       dirty = true;
     },
+    /** Rooms that will be shown: the cabin's light instead of the outside lamps, so that
+     * their shaders can be built before. */
+    cover(meshes: readonly AbstractMesh[]) {
+      if (!visible) return;
+      for (const m of meshes)
+        if (cabinReceiver(m) && !covered.has(m)) {
+          m.layerMask |= COVERED;
+          m._resyncLightSources();
+          covered.add(m);
+        }
+    },
     actors(meshes: AbstractMesh[]) {
       crew = meshes;
       rimPeople();
