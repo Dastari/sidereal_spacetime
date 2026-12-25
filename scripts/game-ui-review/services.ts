@@ -351,6 +351,13 @@ function shipPanel(scene: string): Tables {
   return {
     ...data,
     ownShipServiceRoutes: [],
+    ownShipPower: [{ ...(data.ownShipPower![0] as object), energyJ: 5e7 }],
+    ownShipPowerDevices: document.mounts.map(({ id }) => ({
+      shipId: "a",
+      mountId: "mount:" + id,
+      running: true,
+      energyJ: 5e7,
+    })),
     ownShipSwitches: document.mounts.map(({ id }, i) => ({
       shipId: "a",
       mountId: id,
