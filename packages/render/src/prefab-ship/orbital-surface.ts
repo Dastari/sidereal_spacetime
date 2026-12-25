@@ -211,6 +211,35 @@ export function satinCoating(orm: Uint8Array) {
   return result;
 }
 
+// Fittings stretch the clean centre of cell zero over a whole piece, so the
+// fine grain of the plates turns into lumps as wide as a hand, and single
+// shiny ones glint like snow. Keep the mean colour and gloss there and only
+// a quarter of the grain, with a soft border to the plate around it.
+export function calmFittings(plane: Uint8Array) {
+  const result = new Uint8Array(plane),
+    centre = 64,
+    field = 34,
+    border = 10;
+  for (let channel = 0; channel < 4; channel++) {
+    let sum = 0;
+    for (let y = centre - 32; y < centre + 32; y++)
+      for (let x = centre - 32; x < centre + 32; x++)
+        sum += plane[(y * 512 + x) * 4 + channel];
+    const mean = sum / 4096,
+      reach = field + border;
+    for (let y = centre - reach; y < centre + reach; y++)
+      for (let x = centre - reach; x < centre + reach; x++) {
+        const out =
+            Math.max(Math.abs(x + 0.5 - centre), Math.abs(y + 0.5 - centre)) -
+            field,
+          keep = 0.25 + 0.75 * Math.max(0, Math.min(1, out / border)),
+          i = (y * 512 + x) * 4 + channel;
+        result[i] = Math.round(mean + (plane[i] - mean) * keep);
+      }
+  }
+  return result;
+}
+
 const coated = new Set([
   "primary",
   "secondary",
@@ -235,7 +264,9 @@ export function orbitalSurface(scene: Scene, maps: Uint8Array) {
   if (!textures) {
     textures = ["pigment", "occlusion-roughness-metal", "normal-height"].map(
       (name, i) => {
-        const plane = maps.subarray(i * stride, (i + 1) * stride);
+        const plane = calmFittings(
+          maps.subarray(i * stride, (i + 1) * stride),
+        );
         const t = RawTexture.CreateRGBATexture(
           i === 1 ? satinCoating(plane) : plane,
           512,
