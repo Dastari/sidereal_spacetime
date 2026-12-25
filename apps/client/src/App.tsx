@@ -97,6 +97,7 @@ import {
 } from "@sidereal/content/item-presentation";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { openShipSystemsService } from "./ship-systems-service";
+import { refillHere, suppliesAt } from "./ship-supplies";
 import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
@@ -3195,7 +3196,11 @@ export default function App({
                   bank: weapons.selected,
                   left,
                   spares: guns ? magazine.gunSpares : magazine.missileSpares,
-                  price: guns ? magazine.gunPrice : magazine.missilePrice,
+                  ...refillHere(
+                    guns ? magazine.gunPrice : magazine.missilePrice,
+                    guns ? magazine.gunNeedJson : magazine.missileNeedJson,
+                    depot && suppliesAt(depot, Date.now()),
+                  ),
                   stationId: depot?.stationId ?? "",
                   stationName: depot?.stationName ?? "",
                   credits: magazine.credits,

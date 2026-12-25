@@ -20,6 +20,8 @@ export default __t.row({
   credits: __t.u64(),
   gunPrice: __t.u32().name("gun_price"),
   missilePrice: __t.u32().name("missile_price"),
+  gunNeedJson: __t.string().name("gun_need_json"),
+  missileNeedJson: __t.string().name("missile_need_json"),
   unlimited: __t.bool(),
   canTest: __t.bool().name("can_test"),
 });

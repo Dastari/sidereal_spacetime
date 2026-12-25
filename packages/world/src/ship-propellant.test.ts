@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { SHIP_FUEL_ID } from "@sidereal/content/service-depots";
 import { HOME_SYSTEM, SERVICE_DEPOTS } from "@sidereal/content/star-systems";
 import * as worldModule from "./index";
 import {
@@ -218,6 +219,23 @@ test("a depot gives the first tenth of a tank and sells the rest by the litre", 
   // More than the purse holds changes nothing.
   expect(() => buy(capacity, 10_000)).toThrow("Not enough credits");
   expect([credits(), fuel() < before + 201]).toEqual([450n, true]);
+  // The depot sells what it has, and then nothing until the supply ship comes.
+  const shelf = () =>
+    [...db().stationShopStock.iter()].find(
+      (r) => r.definitionId === SHIP_FUEL_ID && r.shopKey.includes(depot.id),
+    )!;
+  expect(shelf().quantity).toBe(12_000 - 200);
+  empty();
+  const last = { ...shelf(), quantity: 20 };
+  world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+    ctx.db.stationShopStock.id.update({
+      ...last,
+      sinceMicros: ctx.timestamp.microsSinceUnixEpoch,
+    }),
+  );
+  buy(100, 25);
+  expect([fuel(), credits(), shelf().quantity]).toEqual([20, 445n, 0]);
+  expect(() => buy(100, 25)).toThrow("no fuel left here");
   // Only next to a pump.
   place(depot.x + depot.radiusM + 900);
   expect(() => buy(100, 25)).toThrow("Stop at a station or depot");

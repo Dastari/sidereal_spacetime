@@ -268,7 +268,7 @@ export type {
   StruckFeedback,
   VitalsFeedback,
 } from "./combat-feedback";
-import type { RearmIntent } from "./ship-rearm";
+import { stillOffered, type RearmIntent } from "./ship-rearm";
 import {
   actionTipSize,
   drawActionTip,
@@ -949,14 +949,7 @@ export function createGameUI(
       return;
     if (intent.source === "test") {
       if (!s.canTest || s.unlimited === intent.enabled) return;
-    } else if (
-      s.bank !== intent.bank ||
-      s.unlimited ||
-      s.stationId !== intent.stationId ||
-      s.price !== intent.expectedPrice ||
-      s.credits < BigInt(s.price)
-    )
-      return;
+    } else if (!stillOffered(s, intent)) return;
     actions.rearmShip?.(intent);
   };
   /** A key code, or "@map" for an action that came from a button or a finger. */

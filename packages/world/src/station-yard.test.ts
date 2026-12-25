@@ -222,11 +222,14 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
   expect(worth).toBeGreaterThan(5_000n);
   const purse = () => db().stationEconomy.stationId.find(STATION).purse;
   const stock = () =>
-    [...db().stationShopStock.iter()].reduce(
-      (sum: number, r: any) =>
-        sum + r.quantity * (inventoryDefinition(r.definitionId)?.massKg ?? 1),
-      0,
-    );
+    [...db().stationShopStock.iter()]
+      // The depots in open space have shelves as well.
+      .filter((r) => r.shopKey.includes(STATION))
+      .reduce(
+        (sum: number, r: any) =>
+          sum + r.quantity * (inventoryDefinition(r.definitionId)?.massKg ?? 1),
+        0,
+      );
   const before = { mine: credits(), purse: purse(), stock: stock() };
   expect(() => sell(small, "more", worth + 1n)).toThrow(/price/);
   sell(small, "sold", worth);

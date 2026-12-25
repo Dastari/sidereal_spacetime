@@ -3,7 +3,12 @@ vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
 import { stationShop, shopOffers } from "@sidereal/content/station-shops";
-import { planShelves } from "@sidereal/sim/station-economy";
+import {
+  DEPOT_IDS,
+  DEPOT_PLAN,
+  SHIP_FUEL_ID,
+} from "@sidereal/content/service-depots";
+import { planShelves, tradedShelves } from "@sidereal/sim/station-economy";
 import {
   callDelivery,
   moveStock,
@@ -53,7 +58,11 @@ const step = (by = MINUTE) => {
 };
 const idOf = (shopId: string, definitionId: string, quality = "common") =>
   JSON.stringify(["s1", shopId, definitionId, quality]);
-const records = () => ctx.db.stationStockChange.iter();
+const recordsOf = (stationId: string) =>
+  ctx.db.stationStockChange
+    .iter()
+    .filter((r: any) => r.stationId === stationId);
+const records = () => recordsOf("s1");
 const kinds = () => records().map((r: any) => r.kind);
 const rifle = () => {
   const shop = stationShop("weapons")!;
@@ -94,7 +103,9 @@ describe("shop economy on the server", () => {
         const key = idOf(shopId, id, quality);
         sums.set(key, (sums.get(key) ?? 0) + change);
       }
-    for (const row of ctx.db.stationShopStock.iter())
+    for (const row of ctx.db.stationShopStock
+      .iter()
+      .filter((r: any) => r.shopKey.includes('"s1"')))
       expect(sums.get(row.id), row.id).toBe(row.quantity);
     const ordinary = all.filter((s) => s.kind === "ordinary");
     const back = ordinary.filter(({ shop, offer }) =>
@@ -105,6 +116,38 @@ describe("shop economy on the server", () => {
       expect(
         left(idOf(shop.id, offer.definitionId, offer.quality)),
       ).toBeLessThanOrEqual(offer.full);
+  });
+  it("fills an empty depot in open space by the supply ship, with rounds and fuel", () => {
+    step();
+    const [depot] = DEPOT_IDS;
+    const shelves = tradedShelves(DEPOT_PLAN);
+    const shelf = (id: string) =>
+      ctx.db.stationShopStock.id.find(
+        JSON.stringify([depot, "depot", id, "common"]),
+      )!;
+    expect(shelves.map((s) => s.offer.definitionId)).toContain(SHIP_FUEL_ID);
+    for (const { offer } of shelves)
+      ctx.db.stationShopStock.id.update({
+        ...{ ...shelf(offer.definitionId), quantity: 0, sinceMicros: now },
+      });
+    // Before the ship only the basics come back, and those to a quarter.
+    for (let i = 0; i < 60; i++) step();
+    const missing = shelves.filter((s) => s.kind !== "basic");
+    expect(missing.length).toBeGreaterThan(2);
+    for (const { offer } of missing)
+      expect(shelf(offer.definitionId).quantity).toBe(0);
+    // The first ship was loaded before that. The next brings a quarter of everything.
+    for (let i = 0; i < 12 * 60; i++) step();
+    for (const { offer } of missing)
+      expect(shelf(offer.definitionId).quantity).toBeGreaterThanOrEqual(
+        Math.ceil(offer.full / 4),
+      );
+    expect(shelf(SHIP_FUEL_ID).quantity).toBeGreaterThanOrEqual(6_000);
+    // Nobody lives there, and no other ship comes.
+    for (let i = 0; i < 24 * 60; i++) step();
+    expect(new Set(recordsOf(depot!).map((r: any) => r.kind))).toEqual(
+      new Set(["opening", "supply"]),
+    );
   });
   it("takes the shelves of a running station over once, also those that moved to another shop", () => {
     const EMITTER = "part.shield-emitter.md";
