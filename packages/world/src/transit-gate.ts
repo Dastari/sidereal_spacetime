@@ -265,9 +265,11 @@ export const knownGates = (
   >,
   systemId: string,
   owner: Context["sender"],
+  /** Asked first, because the plan of a gate is long. */
+  near: (at: { x: number; y: number }) => boolean = () => true,
 ) =>
-  [...db.transitGateStructure.by_system.filter(systemId)].filter((row) =>
-    gateKnownTo(db, row, lookOf(row), owner),
+  [...db.transitGateStructure.by_system.filter(systemId)].filter(
+    (row) => near(row) && gateKnownTo(db, row, lookOf(row), owner),
   );
 /** A gate that works leads from this system to another one, and this player may use it. */
 export const gateLeadsOut = (

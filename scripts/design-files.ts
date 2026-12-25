@@ -54,6 +54,12 @@ export interface DesignFile {
   readonly value: object;
   /** What the file says otherwise, one line each. Empty: it says the same. */
   readonly differences: (old: unknown) => readonly string[];
+  /** Copies in the file that this database never had. They stay: after a lost database they are the
+   * only ones, until somebody publishes them again. */
+  readonly lost?: (old: unknown) => {
+    readonly names: readonly string[];
+    readonly value: object;
+  };
 }
 
 const same = (a: unknown, b: unknown) =>
@@ -156,14 +162,17 @@ export function designFiles(rows: DesignRows): DesignFile[] {
     if (!same(value, shipped.get(`${kind}/${id}`)))
       (kept[kind] ??= {})[id] = value;
   }
+  const known = new Set(rows.definitions.map((d) => `${d.kind}/${d.id}`)),
+    names = (of: typeof kept) =>
+      Object.entries(of).flatMap(([kind, all]) =>
+        Object.keys(all).map((id) => [kind, id] as const),
+      ),
+    onlyIn = (before: typeof kept) =>
+      names(before).filter(([kind, id]) => !known.has(`${kind}/${id}`));
   files.push({
     ...{ path: DEFINITIONS_FILE, title: "Definitions", value: kept },
     differences(old) {
-      const before = (old ?? {}) as typeof kept,
-        names = (of: typeof kept) =>
-          Object.entries(of).flatMap(([kind, all]) =>
-            Object.keys(all).map((id) => [kind, id] as const),
-          );
+      const before = (old ?? {}) as typeof kept;
       return [
         ...names(kept)
           .filter(([kind, id]) => !same(before[kind]?.[id], kept[kind]![id]))
@@ -172,9 +181,21 @@ export function designFiles(rows: DesignRows): DesignFile[] {
               `${kind} ${id} ${before[kind]?.[id] ? "is older" : "is missing"}`,
           ),
         ...names(before)
-          .filter(([kind, id]) => !kept[kind]?.[id])
+          .filter(
+            ([kind, id]) => !kept[kind]?.[id] && known.has(`${kind}/${id}`),
+          )
           .map(([kind, id]) => `${kind} ${id} is not published any more`),
       ];
+    },
+    lost(old) {
+      const before = (old ?? {}) as typeof kept,
+        value = structuredClone(kept);
+      for (const [kind, id] of onlyIn(before))
+        (value[kind] ??= {})[id] = before[kind]![id];
+      return {
+        value,
+        names: onlyIn(before).map(([kind, id]) => `${kind} ${id}`),
+      };
     },
   });
   return files;

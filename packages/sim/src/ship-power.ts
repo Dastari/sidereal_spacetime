@@ -8,6 +8,7 @@ import { withMount } from "./mount-draw";
 import {
   degradeShipComponent,
   shipPowerDemandKw,
+  COMFORT_PRIORITY,
   shipPowerPriority,
 } from "./ship-systems";
 
@@ -127,9 +128,10 @@ export function restingDevices(
   return devices.map((d) => {
     if (d.generationW > 0 || d.capacityJ > 0 || !(d.demandW > d.idleW))
       return d;
-    // The rooms (0), the engines (4), whose load follows their thrust, and shields that fill.
+    // The rooms (0 and comfort), the engines (4), whose load follows their thrust, and shields that fill.
     if (
       d.priority === 0 ||
+      d.priority === COMFORT_PRIORITY ||
       d.priority === 4 ||
       d.definition.startsWith("shield-")
     )

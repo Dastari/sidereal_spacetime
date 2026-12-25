@@ -206,6 +206,36 @@ test("the fire key lights the ship up and shoots only after the warning", () => 
   expect(shots()).toBeDefined();
 }, 120_000);
 
+test("Run Cold fills the store at half the speed, and mastered it has the guns ready at once", () => {
+  const t = world();
+  const learn = (node: string) =>
+    t.operator((ctx) =>
+      ctx.db.characterTalent.insert({
+        key: JSON.stringify([t.me.characterId, node]),
+        ...{ characterId: t.me.characterId, node, learnedMicros: 0n },
+      }),
+    );
+  learn("run-cold");
+  t.fly(40, 0);
+  expect(t.dark(true)).toBe("");
+  t.fly(200, 0);
+  expect(t.dark(false)).toBe("");
+  expect(t.row().heat).toBeCloseTo(10 / RUNNING_DARK.fillS / 2, 2);
+  t.fly(4, 0);
+  expect(t.fire()).toBe("Weapons are cold");
+
+  learn("run-cold+");
+  t.fly(RUNNING_DARK.restS * 20, 0);
+  expect(t.dark(true)).toBe("");
+  t.fly(4, 0);
+  // The fire key only lights the ship up; the shot comes with the next step.
+  expect(t.fire()).toBe("");
+  expect(t.row()).toMatchObject({ dark: false, ended: "fire" });
+  t.fly(2, 0);
+  expect(t.fire()).toBe("");
+  expect(t.db.shipRailCharge.key.find(`${t.S}/${t.gun}`)).toBeTruthy();
+}, 120_000);
+
 test("a full store, the burner, a jump, a dock, an empty helm or a lost connection end it", () => {
   const t = world();
   const { row } = t;

@@ -1,3 +1,4 @@
+import { insertPart } from "./ship-parts-kept";
 import { SHARED_SYSTEM_MAX_TOTAL_SHIPS } from "@sidereal/content/shared-system";
 import { addShipMotion } from "./ship-place";
 import { markShipFlightDirty } from "./construction-flight-dirty";
@@ -85,7 +86,7 @@ export function insertQualifiedFlightPlan(
     revision: 1n,
   });
   const c = plan.computer;
-  ctx.db.constructionFlightFitting.insert({
+  insertPart(ctx.db, "constructionFlightFitting", {
     id: c.id,
     shipId: c.shipId,
     placedObjectId: c.placedObjectId,
@@ -99,7 +100,7 @@ export function insertQualifiedFlightPlan(
     revision: 1n,
   });
   for (const a of plan.actuators)
-    ctx.db.constructionFlightFitting.insert({
+    insertPart(ctx.db, "constructionFlightFitting", {
       id: a.id,
       shipId: a.shipId,
       placedObjectId: a.placedObjectId,
@@ -112,7 +113,7 @@ export function insertQualifiedFlightPlan(
       availability: a.availability,
       revision: 1n,
     });
-  ctx.db.constructionFlightBinding.insert({
+  insertPart(ctx.db, "constructionFlightBinding", {
     shipId: plan.ship.id,
     instanceId: plan.instanceId,
     owner: ctx.sender,

@@ -113,7 +113,12 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
         (
           JSON.parse(
             show("ownShipPower", harness.viewContext(sessions[who].auth)),
-          ) as { shipId: string; tick: string; corePowered: boolean }[]
+          ) as {
+            shipId: string;
+            tick: string;
+            corePowered: boolean;
+            shortJson: string;
+          }[]
         ).find((row) => row.shipId === ships.pilot),
       );
       if (power[0] && power[1]) {
@@ -129,7 +134,13 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
           fuel[who].push(read(who, "ownShipPropellant"));
         guestTanks.push(read("guest", "ownShipTanks"));
 
-        const [mine, theirs] = power.map((row) => ({ ...row, tick: "" }));
+        // Which parts are short is for the owner and the crew (#337).
+        if (power[1].shortJson) untrue.push(`${what}: a guest reads the parts`);
+        // The networks have the names of parts, which a guest may not see (#493).
+        const [mine, theirs] = [
+          { ...power[0], tick: "", shortJson: "", networksJson: "[]" },
+          { ...power[1], tick: "", shortJson: "" },
+        ];
         if (json(mine) !== json(theirs)) untrue.push(`${what}: power figures`);
         guestPower.push({ ...power[1], figures: json(theirs) });
       }
@@ -672,7 +683,7 @@ test("every write of a ship's motion outside physics goes through ship-place.ts"
   ).toEqual(["ship-power.ts", "ship-propellant.ts", "ship-running.ts"]);
   expect(
     writes(
-      /\.(actuatorOutput|constructionFlightCompiled)\s*\.(insert|(id|shipId)\s*\.(update|delete))\b/,
+      /\.actuatorOutput\s*\.(insert|id\s*\.(update|delete))\b|(insert|update|delete)Part\([^"]*"constructionFlightCompiled"/,
     ),
     "call saveJets or dropJets",
   ).toEqual([

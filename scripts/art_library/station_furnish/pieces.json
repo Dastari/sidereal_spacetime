@@ -1394,38 +1394,46 @@
     {
       "id": "bunk.cell",
       "group": "habitat",
-      "note": "Bed of a cell: a steel shelf with a thin mattress; the head is at +Y",
+      "note": "Bed of a cell: a riveted steel box with locked drawers, an orange mattress and a folded blanket; the head is at +Y",
       "size": [1.0, 2.0, 0.7],
       "cells": [1, 2],
       "bounds": [
-        [-0.46, -0.97, 0.0],
-        [0.46, 0.97, 0.55]
+        [-0.488, -0.999, 0.0],
+        [0.488, 0.982, 0.7]
       ],
       "lamps": 0,
-      "slots": ["primary", "metal"],
-      "pinned": ["cargo:blue", "cargo:dark", "paper"],
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "metal",
+        "dark",
+        "emit_a",
+        "emit_b"
+      ],
+      "pinned": ["cargo:amber", "cargo:blue", "lamp", "paper", "signal"],
       "collision": [[-0.5, -1.0, 0.5, 1.0, 0.7]],
       "paint": "faction",
-      "lod0": { "triangles": 196, "vertices": 136, "draws": 1 },
-      "lod1": { "triangles": 68, "vertices": 136, "draws": 1 }
+      "lod0": { "triangles": 1072, "vertices": 884, "draws": 1 },
+      "lod1": { "triangles": 308, "vertices": 584, "draws": 1 }
     },
     {
       "id": "toilet.steel",
       "group": "habitat",
-      "note": "Steel toilet with a hand basin on top, for cells",
+      "note": "Steel toilet for cells: a hand basin with a tap on top, paper in a niche, one push button",
       "size": [0.6, 0.7, 1.05],
       "cells": [1, 1],
       "bounds": [
-        [-0.24, -0.183, -0.0],
-        [0.24, 0.34, 1.052]
+        [-0.285, -0.348, -0.002],
+        [0.285, 0.345, 1.047]
       ],
       "lamps": 0,
-      "slots": ["metal", "dark"],
-      "pinned": [],
-      "collision": [[-0.25, -0.19, 0.25, 0.35, 1.05]],
+      "slots": ["primary", "secondary", "accent", "metal", "dark", "emit_a"],
+      "pinned": ["cargo:dark", "paper", "screen"],
+      "collision": [[-0.27, -0.35, 0.27, 0.35, 1.05]],
       "paint": "faction",
-      "lod0": { "triangles": 224, "vertices": 219, "draws": 1 },
-      "lod1": { "triangles": 90, "vertices": 158, "draws": 1 }
+      "lod0": { "triangles": 848, "vertices": 950, "draws": 1 },
+      "lod1": { "triangles": 412, "vertices": 634, "draws": 1 }
     },
     {
       "id": "rack.evidence.2",
@@ -2906,11 +2914,11 @@
       "size": [2, 2, 0.58],
       "cells": [2, 2],
       "bounds": [
-        [-0.96, -0.98, 0.0],
-        [0.96, 0.96, 0.58]
+        [-0.963, -0.983, 0.0],
+        [0.96, 0.96, 0.583]
       ],
       "lamps": 0,
-      "slots": ["primary", "metal", "dark", "emit_b"],
+      "slots": ["primary", "secondary", "accent", "metal", "dark", "emit_b"],
       "pinned": [],
       "collision": [
         [-0.96, -0.98, 0.96, -0.2, 0.58],
@@ -2925,8 +2933,8 @@
         { "kind": "customer", "at": [0.2, -1.5], "faceDeg": 0 }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 581, "vertices": 452, "draws": 1 },
-      "lod1": { "triangles": 236, "vertices": 432, "draws": 1 }
+      "lod0": { "triangles": 635, "vertices": 554, "draws": 1 },
+      "lod1": { "triangles": 272, "vertices": 498, "draws": 1 }
     },
     {
       "id": "chair.desk",
@@ -4732,13 +4740,13 @@
         [0.223, 0.28, 0.634]
       ],
       "lamps": 0,
-      "slots": ["secondary", "metal"],
-      "pinned": ["leather"],
+      "slots": ["primary", "secondary", "accent", "metal", "dark"],
+      "pinned": [],
       "collision": [[-0.25, -0.25, 0.25, 0.25, 0.655]],
       "use": [{ "kind": "sit", "at": [0, -0.02], "faceDeg": 180 }],
       "paint": "faction",
-      "lod0": { "triangles": 412, "vertices": 264, "draws": 1 },
-      "lod1": { "triangles": 88, "vertices": 144, "draws": 1 }
+      "lod0": { "triangles": 494, "vertices": 348, "draws": 1 },
+      "lod1": { "triangles": 138, "vertices": 220, "draws": 1 }
     },
     {
       "id": "rug.3",

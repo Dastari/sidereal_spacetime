@@ -8,6 +8,7 @@
  * activation). Boarding the EXISTING character is optional for an additive fleet install. It never creates a
  * character, personal kit or starter receipt and never writes map state.
  */
+import { updatePart } from "./ship-parts-kept";
 import { saveCharacter } from "./character-place";
 import { saveShipMotion } from "./ship-place";
 import { insertInstance } from "./construction-instance-head";
@@ -361,7 +362,7 @@ export function installPrefabShip(
     pose: prefabPilotPose([station.localX, station.localY]),
   });
   ctx.db.station.id.update({ ...station, operational: !!actor });
-  ctx.db.constructionFlightBinding.shipId.update({
+  updatePart(ctx.db, "constructionFlightBinding", {
     ...binding,
     lifecycle: "active",
     revision: binding.revision + 1n,

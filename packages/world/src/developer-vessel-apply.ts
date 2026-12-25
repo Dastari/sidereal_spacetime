@@ -10,6 +10,7 @@
  *   berthed, active airlock/hatch/stair traversal, crew standing where a wall/piece would stand,
  *   active ship build queue, factory lines, repair bay jobs, depot refuelling, or cargo transfers).
  */
+import { insertPart } from "./ship-parts-kept";
 import {
   SenderError,
   type InferSchema,
@@ -107,6 +108,7 @@ import {
   settleShip,
   tanksOf,
 } from "./ship-running";
+import { FREE_FUEL_SHARE } from "@sidereal/content/ship-fuel";
 import { serviceStation } from "./ship-service-station";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { berthClaimOf } from "./station-berths";
@@ -223,7 +225,10 @@ export function requireNoActiveShipJobs(db: Db, shipId: string, name: string) {
   )
     fail(`${name} is moving. Bring it to a stop first`);
 
-  if (db.shipTransit.shipId.find(shipId) || isShipLockedInTransit(db, shipId))
+  if (
+    db.shipTransit.shipId.find(shipId)?.reason === "" ||
+    isShipLockedInTransit(db, shipId)
+  )
     fail(`${name} is travelling through a gate. Wait until it has stopped`);
 
   const jumpDrive = db.shipJumpDrive?.shipId.find(shipId);
@@ -272,7 +277,7 @@ export function requireNoActiveShipJobs(db: Db, shipId: string, name: string) {
 
   if (motion && serviceStation(db, shipId, motion)) {
     const refuelling = tanksOf(db, shipId).some(
-      (tank) => tank.remainingL + FUEL_EPS_L < tank.capacityL,
+      (tank) => tank.remainingL + FUEL_EPS_L < tank.capacityL * FREE_FUEL_SHARE,
     );
     if (refuelling)
       fail(`${name} is taking on fuel. Wait until refuelling finishes`);
@@ -1047,7 +1052,8 @@ export function applyPublishedShipDesign(
   // Re-insert surviving power/fuel state so `installPrefabShip(..., { refit: true })` preserves
   // matching power device IDs, switch states, and fuel levels.
   if (oldPowerInstall) db.shipPowerInstallation.insert(oldPowerInstall);
-  for (const row of survivingPowerDevices) db.shipPowerDevice.insert(row);
+  for (const row of survivingPowerDevices)
+    insertPart(db, "shipPowerDevice", row);
   for (const row of survivingSwitches) db.shipDeviceSwitch.insert(row);
   putRows(
     ctx,

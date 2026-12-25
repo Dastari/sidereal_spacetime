@@ -76,11 +76,13 @@ import { openShipSystemsService } from "./ship-systems-service";
 import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
+import { nameText } from "@sidereal/canvas-ui/kit";
 import { equipmentAppearance } from "./inventory";
 import {
   createAbilityClock,
   lineOffer,
   mapOffer,
+  skillNote,
   progressState,
   pushedParts,
 } from "./progress";
@@ -318,6 +320,7 @@ import { shipSeatPose } from "@sidereal/sim/prefab-seats";
 import { stationHatches } from "@sidereal/sim/station-airlock";
 import { stationSeatAt } from "@sidereal/sim/station-seats";
 import { openComponentControlService } from "./component-control-service";
+import { isCrewHere } from "./component-control-ship";
 import {
   openStationMap,
   stationRoomHere,
@@ -354,6 +357,7 @@ import {
 } from "./station-airlock";
 import { stationBerthsNow } from "./station-berth-board";
 import { stationWaysView } from "./station-ways";
+import { pirateNotice } from "./pirate-notice";
 import { stationAttackNotice } from "./station-attack";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
@@ -480,6 +484,12 @@ export default function App({
   const crateGesture = useRef<ReturnType<typeof observeCrateDrag> | undefined>(
     undefined,
   );
+  /** Whose map the player just took: said for a moment, and not offered again by the same sign. */
+  const [takenMap, setTakenMap] = useState<{
+    sign: string;
+    name: string;
+    news: boolean;
+  }>();
   const [selectedObject, setSelectedObject] = useState<string>();
   const [objectMenuAt, setObjectMenuAt] =
     useState<GameUIState["objectMenuAt"]>();
@@ -2057,6 +2067,7 @@ export default function App({
     !!c &&
     !!actor &&
     [...c.db.ownShips.iter()].some((row) => row.id === actor.shipId);
+  const worksHere = !!c && ready && isCrewHere(c.db);
   const placementBinding = useMemo(
     () =>
       ownsCurrentShip && prefabShip ? preparePlacement(prefabShip) : undefined,
@@ -2124,7 +2135,17 @@ export default function App({
                 throttles: ready ? displayedOutputs : [],
                 damage: currentShipDamage ?? [],
               }
-            : {}),
+            : worksHere && c && ship
+              ? {
+                  shipId: ship.id,
+                  switches: [...c.db.ownShipSwitches.iter()],
+                  stores: shipStores,
+                  generationW: shipPower?.generationW,
+                  damage: [...c.db.ownShipComponentDamage.iter()].filter(
+                    (d) => d.shipId === ship.id,
+                  ),
+                }
+              : {}),
         },
         actor,
         prefabShip?.furnishings,
@@ -2372,14 +2393,16 @@ export default function App({
           (row) => row.shipId === ship.id && row.kind === "computer",
         )
       : undefined;
-  const lights = roomPower(shipStores, shipPower);
+  // A guest reads only of the batteries in sight, which say nothing about the whole ship (#493).
+  const allStores = ownsCurrentShip ? shipStores : undefined,
+    lights = roomPower(allStores, shipPower);
   const [readPowerNews] = useState(powerNews),
     [batteryNews, setBatteryNews] = useState<typeof NO_POWER_NOTICE>();
   const powerShip = constructionInstance?.id;
   useEffect(() => {
-    const news = powerShip && readPowerNews(powerShip, shipStores, lights);
+    const news = powerShip && readPowerNews(powerShip, allStores, lights);
     if (news || news === null) setBatteryNews(news ?? undefined);
-  }, [powerShip, shipStores, lights, readPowerNews]);
+  }, [powerShip, allStores, lights, readPowerNews]);
   useEffect(() => {
     if (!batteryNews) return;
     const timer = setTimeout(setBatteryNews, 12_000, undefined);
@@ -2461,8 +2484,11 @@ export default function App({
         ...(actor?.shipId
           ? [{ id: "ship-systems", label: "Ship systems" }]
           : []),
-        ...(ownsCurrentShip && !stationVisit
+        ...((ownsCurrentShip || worksHere) && !stationVisit
           ? [{ id: "component-control", label: "Machines and lines" }]
+          : []),
+        ...(ownsCurrentShip && !stationVisit
+          ? [{ id: "build-line", label: "Build a production line" }]
           : []),
         ...(isAdmin && actor
           ? [{ id: "inventory-operations", label: "Inventory operations" }]
@@ -2847,6 +2873,7 @@ export default function App({
     autopilot: autopilotText,
     contextNotice:
       assignment.notice ??
+      (c ? pirateNotice(c.db) : undefined) ??
       autopilotNotice(ship?.id, shipOrder) ??
       batteryNews ??
       activeMiningNotice(c?.db, actor?.shipId) ??
@@ -2980,7 +3007,7 @@ export default function App({
             generationW: shipPower.generationW,
             demandW: shipPower.demandW,
             brownout: shipPower.brownout,
-            battery: batteryReading(shipStores, shipPower),
+            battery: batteryReading(allStores, shipPower),
           },
           weapons: seated && ready && prefabShip ? weapons : undefined,
           fire:
@@ -3144,10 +3171,36 @@ export default function App({
     vaultPrompt:
       vaultHere && !assignment.notice && !seated && !constructionSeat,
     lineOffer: evaBody && lineOffer(abilityCues),
+    skillNote: takenMap?.news
+      ? `You have the map of ${nameText(takenMap.name)} now`
+      : c && abilityCues.length
+        ? skillNote(
+            abilityCues,
+            actor?.id,
+            learned,
+            (id) =>
+              [...c.db.currentInteriorCrew.iter()].find(
+                (b) => b.characterId === id,
+              )?.name ??
+              [...c.db.visibleEvaBodies.iter()].find(
+                (b) => b.characterId === id,
+              )?.name,
+            (id) => prefabDetailsOf(PREFAB_OBJECT_PREFIX + id)?.name,
+            (id) => {
+              const part = [...c.db.ownShipComponentDamage.iter()].find(
+                (row) => row.shipId === actor?.shipId && row.objectId === id,
+              );
+              return part ? part.hp / part.maxHp : 1;
+            },
+          )
+        : undefined,
     mapOffer:
       c && ready && actor?.connected && !seated && abilityCues.length
         ? mapOffer(
-            abilityCues,
+            abilityCues.filter(
+              (cue) =>
+                takenMap?.sign !== `${cue.characterId}@${cue.startedMicros}`,
+            ),
             {
               id: actor.id,
               x: evaBody?.x ?? actor.localX,
@@ -3379,6 +3432,7 @@ export default function App({
             );
           },
           shops: shopThings(c),
+          work: quests.marks(),
           shuttle: !atStationBerth(c.db),
           staff: [...c.db.ownStationPower.iter()].length > 0,
         }),
@@ -3497,6 +3551,7 @@ export default function App({
             rocks: [...c.db.nearbyFieldAsteroids.iter()],
             veins: [...(c.db.nearbyFieldRockVeins?.iter() ?? [])],
             beams: [...(c.db.visibleMiningBeams?.iter() ?? [])],
+            shapes: [...(c.db.nearbyRockShapes?.iter() ?? [])],
           }),
         ];
     }
@@ -4357,7 +4412,7 @@ export default function App({
     const target = tip.object.id;
     // A window opens or the player goes elsewhere: the thing is done with.
     if (
-      !/^(object|button|door|lift|place|mine-start|mine-stop|mine-find)$/.test(
+      !/^(object|button|door|lift|place|mine-start|carve|mine-stop|mine-find)$/.test(
         command.kind,
       )
     )
@@ -4440,6 +4495,24 @@ export default function App({
             rockId: command.rockId,
           }),
         );
+      case "carve": {
+        const rock = [...current.db.nearbyFieldAsteroids.iter()].find(
+            ({ id }) => id === command.rockId,
+          ),
+          at = view.current?.spaceAtPointer();
+        if (!rock) return;
+        // The key also answers for a rock that was clicked before: then to its middle.
+        const { x, y } =
+          at && Math.hypot(at.x - rock.x, at.y - rock.y) < rock.radius * 1.1
+            ? at
+            : rock;
+        return void perform(() =>
+          current.reducers.carveRock({
+            ...{ shipId: live.current.ship!.id, rockId: rock.id },
+            ...{ x, y },
+          }),
+        );
+      }
       case "mine-stop":
         return void perform(() =>
           current.reducers.stopMiningRock({
@@ -4816,11 +4889,30 @@ export default function App({
                       }),
                     ),
                   acceptMap: (characterId) =>
-                    void perform(() =>
-                      connection.current!.reducers.acceptMapOffer({
-                        characterId,
-                      }),
-                    ),
+                    void perform(async () => {
+                      const { db, reducers } = connection.current!,
+                        sign = [...db.visibleAbilityCues.iter()].find(
+                          (cue) =>
+                            cue.characterId === characterId &&
+                            cue.ability === "map-swap",
+                        ),
+                        name = live.current.uiState.mapOffer?.name ?? "";
+                      await reducers.acceptMapOffer({ characterId });
+                      const taken = {
+                        sign: `${characterId}@${sign?.startedMicros}`,
+                        name,
+                      };
+                      setTakenMap({ ...taken, news: true });
+                      setTimeout(
+                        () =>
+                          setTakenMap((now) =>
+                            now?.sign === taken.sign
+                              ? { ...taken, news: false }
+                              : now,
+                          ),
+                        5000,
+                      );
+                    }),
                   acceptLine: (characterId) =>
                     void perform(() =>
                       connection.current!.reducers.acceptLineOffer({
@@ -6510,7 +6602,7 @@ export default function App({
     return () => {
       heldInput.current = { ...heldInput.current, ready: false };
     };
-  }, [actor?.connected, seated, interior, ready, network, inEva]);
+  }, [actor?.id, actor?.connected, seated, interior, ready, network, inEva]);
   useEffect(() => {
     const keys = heldKeys.current;
     const context = heldInput.current;
@@ -6573,7 +6665,7 @@ export default function App({
       ticker.sync(automated && document.hidden);
       const active =
         !!c?.isActive && !!actor?.connected && ready && (focused || automated);
-      control?.activate(active ? c : null);
+      control?.activate(active ? c : null, actor?.id);
       if (!active || !c || !control?.canSend(c)) {
         if (cruise.active) {
           cruise.cancel();
@@ -7029,7 +7121,7 @@ export default function App({
       window.removeEventListener("blur", blur);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [actor?.connected, seated, interior, ready, network, inEva]);
+  }, [actor?.id, actor?.connected, seated, interior, ready, network, inEva]);
   useEffect(() => {
     const element = canvas.current!;
     let focused = true;

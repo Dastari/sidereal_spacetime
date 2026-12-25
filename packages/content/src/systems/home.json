@@ -1,0 +1,596 @@
+{
+  "version": 1,
+  "id": "ad7bf00a-caa0-50ee-b307-332afaac71a1",
+  "name": "Bosona system",
+  "center": {
+    "x": -15000120,
+    "y": 210,
+    "height": -160
+  },
+  "primaryStarId": "7a99b4e9-c8b8-5bae-8626-9fe2c7f2ee35",
+  "feather": 2000000,
+  "radius": 76000000,
+  "backgroundId": "orion-veil",
+  "bodies": [
+    {
+      "id": "04482c63-55de-5807-b5de-14a7917ccd8e",
+      "name": "Cers",
+      "kind": "planet",
+      "parentId": "7a99b4e9-c8b8-5bae-8626-9fe2c7f2ee35",
+      "appearance": "desert-r014",
+      "seed": 117,
+      "radius": 32,
+      "x": -23812699.77101627,
+      "y": -6582983.585143522,
+      "height": -81
+    },
+    {
+      "id": "0abe3b56-1574-5efa-ac64-8e46e9171a87",
+      "name": "Pampero I",
+      "kind": "planet",
+      "parentId": "181bead1-f8a9-58b5-83a5-14985b64bd20",
+      "appearance": "ocean-moon-1-r001",
+      "seed": 117,
+      "radius": 8.36,
+      "x": -3949483.7538710264,
+      "y": 14366344.222004125,
+      "height": -57.36
+    },
+    {
+      "id": "181bead1-f8a9-58b5-83a5-14985b64bd20",
+      "name": "Pampero",
+      "kind": "planet",
+      "parentId": "7a99b4e9-c8b8-5bae-8626-9fe2c7f2ee35",
+      "appearance": "ocean-r007",
+      "seed": 117,
+      "radius": 38,
+      "x": -3811140.5711280406,
+      "y": 14100094.373294702,
+      "height": -87
+    },
+    {
+      "id": "1ee700fd-d300-5f07-994e-39e8542a5ffe",
+      "name": "Sarma I",
+      "kind": "planet",
+      "parentId": "e4b37879-64ef-5e35-9e1e-69ebd3c1b792",
+      "appearance": "gas-giant-moon-1-r005",
+      "seed": 117,
+      "radius": 11.88,
+      "x": -36091967.8210822,
+      "y": 15414417.682601746,
+      "height": -60.88
+    },
+    {
+      "id": "2193aac5-5da2-5ba6-86a4-42d4dc308b48",
+      "name": "Bise",
+      "kind": "planet",
+      "parentId": "7a99b4e9-c8b8-5bae-8626-9fe2c7f2ee35",
+      "appearance": "temperate-r003",
+      "seed": 117,
+      "radius": 36,
+      "x": -120,
+      "y": 210,
+      "height": -85
+    },
+    {
+      "id": "28d33f21-7894-5fe6-8037-22a39c152415",
+      "name": "Karakaze I",
+      "kind": "planet",
+      "parentId": "68c229bd-ca74-5d63-b6ed-8146635647e0",
+      "appearance": "ice-moon-1-r002",
+      "seed": 117,
+      "radius": 7.92,
+      "x": -5391078.228307854,
+      "y": 57323623.94801698,
+      "height": -56.92
+    },
+    {
+      "id": "30061a60-06fc-5d89-985b-622cf95891c2",
+      "name": "Leste I",
+      "kind": "planet",
+      "parentId": "6e1c58ab-aef5-5df9-b3ec-40775cf582ac",
+      "appearance": "volcanic-moon-1-r003",
+      "seed": 117,
+      "radius": 5.72,
+      "x": -10772580.888316624,
+      "y": -3563868.249682073,
+      "height": -54.72
+    },
+    {
+      "id": "47705f74-5cf1-5dd9-a516-7e71346ac1d5",
+      "name": "Cierzo I",
+      "kind": "planet",
+      "parentId": "7e7b4c4f-7cbf-535f-b71f-676c0eb089b4",
+      "appearance": "toxic-moon-1-r001",
+      "seed": 117,
+      "radius": 7.48,
+      "x": 25746100.74724337,
+      "y": -16929677.15919786,
+      "height": -56.480000000000004
+    },
+    {
+      "id": "535b72e1-1f83-5373-8654-168a653d9558",
+      "name": "Cers II",
+      "kind": "planet",
+      "parentId": "04482c63-55de-5807-b5de-14a7917ccd8e",
+      "appearance": "desert-moon-2-r001",
+      "seed": 117,
+      "radius": 5.44,
+      "x": -23594546.834252443,
+      "y": -6277922.316571008,
+      "height": -54.44
+    },
+    {
+      "id": "5a626553-f791-50dc-b8d1-46c8ec2f552f",
+      "name": "Ostro",
+      "kind": "planet",
+      "parentId": "7a99b4e9-c8b8-5bae-8626-9fe2c7f2ee35",
+      "appearance": "rocky-r010",
+      "seed": 117,
+      "radius": 24,
+      "x": -16030875.954364197,
+      "y": 7933528.483619749,
+      "height": -73
+    },
+    {
+      "id": "68c229bd-ca74-5d63-b6ed-8146635647e0",
+      "name": "Karakaze",
+      "kind": "planet",
+      "parentId": "7a99b4e9-c8b8-5bae-8626-9fe2c7f2ee35",
+      "appearance": "ice-r026",
+      "seed": 117,
+      "radius": 36,
+      "x": -5142025.711786021,
+      "y": 57156294.33933069,
+      "height": -85
+    },
+    {
+      "id": "6b8916ca-8ae6-5856-8aba-05d5e4f655d4",
+      "name": "Lodos II",
+      "kind": "planet",
+      "parentId": "fa8106a1-5917-5189-8f43-3b9ae57366b9",
+      "appearance": "crystal-moon-2-r010",
+      "seed": 117,
+      "radius": 5.1,
+      "x": -22754664.330010682,
+      "y": -32736750.074225917,
+      "height": -54.1
+    },
+    {
+      "id": "6e1c58ab-aef5-5df9-b3ec-40775cf582ac",
+      "name": "Leste",
+      "kind": "planet",
+      "parentId": "7a99b4e9-c8b8-5bae-8626-9fe2c7f2ee35",
+      "appearance": "volcanic-r023",
+      "seed": 117,
+      "radius": 26,
+      "x": -11048928.402572218,
+      "y": -3680706.1047244864,
+      "height": -75
+    },
+    {
+      "id": "7320d8e3-fd3d-5ffb-85ca-2d5351f08fad",
+      "name": "Karakaze II",
+      "kind": "planet",
+      "parentId": "68c229bd-ca74-5d63-b6ed-8146635647e0",
+      "appearance": "ice-moon-2-r003",
+      "seed": 117,
+      "radius": 6.12,
+      "x": -5090578.516848219,
+      "y": 56784797.66652308,
+      "height": -55.12
+    },
+    {
+      "id": "785e893b-2be8-5cb4-ad24-9886c4044550",
+      "name": "Cierzo II",
+      "kind": "planet",
+      "parentId": "7e7b4c4f-7cbf-535f-b71f-676c0eb089b4",
+      "appearance": "toxic-moon-2-r001",
+      "seed": 117,
+      "radius": 5.78,
+      "x": 25153096.001169648,
+      "y": -17099894.182279993,
+      "height": -54.78
+    },
+    {
+      "id": "7a99b4e9-c8b8-5bae-8626-9fe2c7f2ee35",
+      "name": "Bosona",
+      "kind": "star",
+      "parentId": null,
+      "appearance": "yellow-main-sequence-r013",
+      "seed": 3901,
+      "radius": 72,
+      "x": -15000120,
+      "y": 210,
+      "height": -160
+    },
+    {
+      "id": "7e7b4c4f-7cbf-535f-b71f-676c0eb089b4",
+      "name": "Cierzo",
+      "kind": "planet",
+      "parentId": "7a99b4e9-c8b8-5bae-8626-9fe2c7f2ee35",
+      "appearance": "toxic-r007",
+      "seed": 117,
+      "radius": 34,
+      "x": 25526563.736126944,
+      "y": -17134197.061580624,
+      "height": -83
+    },
+    {
+      "id": "830d3aeb-7565-5eaf-9c03-bcfd23c584e3",
+      "name": "Cers I",
+      "kind": "planet",
+      "parentId": "04482c63-55de-5807-b5de-14a7917ccd8e",
+      "appearance": "desert-moon-1-r001",
+      "seed": 117,
+      "radius": 7.04,
+      "x": -23746989.214867294,
+      "y": -6875738.68473141,
+      "height": -56.04
+    },
+    {
+      "id": "83ebab23-3a86-5d27-a0ae-d0359c3a2684",
+      "name": "Lodos I",
+      "kind": "planet",
+      "parentId": "fa8106a1-5917-5189-8f43-3b9ae57366b9",
+      "appearance": "crystal-moon-1-r010",
+      "seed": 117,
+      "radius": 6.6,
+      "x": -22486136.943333216,
+      "y": -33292187.521401897,
+      "height": -55.6
+    },
+    {
+      "id": "b094dbc5-38d9-5bf1-82e6-6d4c8081ae36",
+      "name": "Sarma II",
+      "kind": "planet",
+      "parentId": "e4b37879-64ef-5e35-9e1e-69ebd3c1b792",
+      "appearance": "gas-giant-moon-2-r001",
+      "seed": 117,
+      "radius": 9.18,
+      "x": -35475417.285280704,
+      "y": 15437819.527803514,
+      "height": -58.18
+    },
+    {
+      "id": "d00e938a-29ab-51b7-962b-48acd827ced6",
+      "name": "Ostro I",
+      "kind": "planet",
+      "parentId": "5a626553-f791-50dc-b8d1-46c8ec2f552f",
+      "appearance": "rocky-moon-r002",
+      "seed": 117,
+      "radius": 5.28,
+      "x": -16318240.16964044,
+      "y": 8019780.304678714,
+      "height": -54.28
+    },
+    {
+      "id": "deb62ed7-b3d3-545d-bf11-ab5296816dce",
+      "name": "Pampero II",
+      "kind": "planet",
+      "parentId": "181bead1-f8a9-58b5-83a5-14985b64bd20",
+      "appearance": "ocean-moon-2-r002",
+      "seed": 117,
+      "radius": 6.46,
+      "x": -3944097.2319941223,
+      "y": 13749408.084272685,
+      "height": -55.46
+    },
+    {
+      "id": "e4b37879-64ef-5e35-9e1e-69ebd3c1b792",
+      "name": "Sarma",
+      "kind": "planet",
+      "parentId": "7a99b4e9-c8b8-5bae-8626-9fe2c7f2ee35",
+      "appearance": "gas-r005",
+      "seed": 117,
+      "radius": 54,
+      "x": -35829854.00422028,
+      "y": 15560485.74670287,
+      "height": -103
+    },
+    {
+      "id": "e5644b16-4c38-545b-9be2-388ad9afcd38",
+      "name": "Leste II",
+      "kind": "planet",
+      "parentId": "6e1c58ab-aef5-5df9-b3ec-40775cf582ac",
+      "appearance": "volcanic-moon-2-r006",
+      "seed": 117,
+      "radius": 4.42,
+      "x": -11387982.957703177,
+      "y": -3520425.6487408434,
+      "height": -53.42
+    },
+    {
+      "id": "f23b5e08-d802-5548-a8aa-ac57e10b425a",
+      "name": "Bise II",
+      "kind": "planet",
+      "parentId": "2193aac5-5da2-5ba6-86a4-42d4dc308b48",
+      "appearance": "temperate-moon-2-r002",
+      "seed": 117,
+      "radius": 6.12,
+      "x": -357466.963176063,
+      "y": -113630.85243417611,
+      "height": -55.12
+    },
+    {
+      "id": "f4cdcce4-231b-569d-b4f0-3ce53848aa5f",
+      "name": "Bise I",
+      "kind": "planet",
+      "parentId": "2193aac5-5da2-5ba6-86a4-42d4dc308b48",
+      "appearance": "temperate-moon-1-r002",
+      "seed": 117,
+      "radius": 7.92,
+      "x": 122444.17303365085,
+      "y": 274079.2706704125,
+      "height": -56.92
+    },
+    {
+      "id": "f715117d-0d1a-5e6b-b5d2-777eeb545b68",
+      "name": "Ostro II",
+      "kind": "planet",
+      "parentId": "5a626553-f791-50dc-b8d1-46c8ec2f552f",
+      "appearance": "rocky-moon-2-r001",
+      "seed": 117,
+      "radius": 4.08,
+      "x": -15871947.748081371,
+      "y": 7593840.559141692,
+      "height": -53.08
+    },
+    {
+      "id": "f79d3361-1fc3-54b9-90ae-be1bb027486c",
+      "name": "Sarma III",
+      "kind": "planet",
+      "parentId": "e4b37879-64ef-5e35-9e1e-69ebd3c1b792",
+      "appearance": "gas-giant-moon-3-r005",
+      "seed": 117,
+      "radius": 14.58,
+      "x": -36003467.03066733,
+      "y": 15975720.913507313,
+      "height": -63.58
+    },
+    {
+      "id": "fa8106a1-5917-5189-8f43-3b9ae57366b9",
+      "name": "Lodos",
+      "kind": "planet",
+      "parentId": "7a99b4e9-c8b8-5bae-8626-9fe2c7f2ee35",
+      "appearance": "crystal-r013",
+      "seed": 117,
+      "radius": 30,
+      "x": -22724991.21956496,
+      "y": -33110609.449858636,
+      "height": -79
+    }
+  ],
+  "fields": [
+    {
+      "id": "keystone-rocks",
+      "name": "Keystone asteroid field",
+      "shape": "ring",
+      "x": 599880,
+      "y": 554185,
+      "height": -8,
+      "width": 5200,
+      "length": 5200,
+      "depth": 40,
+      "vertices": [],
+      "density": 60,
+      "seed": 1180,
+      "minRadius": 5,
+      "maxRadius": 16,
+      "resources": [],
+      "procedural": true,
+      "innerRadius": 1200,
+      "outerRadius": 2600,
+      "arcStartRad": -1.5,
+      "arcSweepRad": 1.45,
+      "edgeFalloff": 0.35,
+      "sizeDistribution": "small-heavy",
+      "materials": [
+        {
+          "materialId": "iron-ore",
+          "chancePct": 80,
+          "richness": {
+            "small": 50,
+            "medium": 120,
+            "large": 260
+          }
+        },
+        {
+          "materialId": "copper-ore",
+          "chancePct": 40,
+          "richness": {
+            "small": 50,
+            "medium": 120,
+            "large": 260
+          }
+        },
+        {
+          "materialId": "silica",
+          "chancePct": 35,
+          "richness": {
+            "small": 50,
+            "medium": 120,
+            "large": 260
+          }
+        },
+        {
+          "materialId": "carbonaceous-rock",
+          "chancePct": 30,
+          "richness": {
+            "small": 50,
+            "medium": 120,
+            "large": 260
+          }
+        },
+        {
+          "materialId": "water-ice",
+          "chancePct": 25,
+          "richness": {
+            "small": 50,
+            "medium": 120,
+            "large": 260
+          }
+        }
+      ],
+      "finds": [
+        {
+          "kind": "loot-crate",
+          "rarity": "common",
+          "chancePct": 2,
+          "minLevel": 1,
+          "maxLevel": 3
+        },
+        {
+          "kind": "scrap",
+          "rarity": "common",
+          "chancePct": 4
+        }
+      ],
+      "dangerLevel": 5,
+      "policeLevel": 60
+    },
+    {
+      "id": "keystone-ice",
+      "name": "Keystone ice field",
+      "shape": "ring",
+      "x": 599880,
+      "y": 554185,
+      "height": -8,
+      "width": 10400,
+      "length": 10400,
+      "depth": 40,
+      "vertices": [],
+      "density": 60,
+      "seed": 1250,
+      "minRadius": 5,
+      "maxRadius": 16,
+      "resources": [],
+      "procedural": true,
+      "innerRadius": 4000,
+      "outerRadius": 5200,
+      "arcStartRad": 1.9,
+      "arcSweepRad": 0.95,
+      "edgeFalloff": 0.35,
+      "sizeDistribution": "small-heavy",
+      "materials": [
+        {
+          "materialId": "water-ice",
+          "chancePct": 90,
+          "richness": {
+            "small": 50,
+            "medium": 120,
+            "large": 260
+          }
+        },
+        {
+          "materialId": "phase-quartz",
+          "chancePct": 8,
+          "richness": {
+            "small": 2,
+            "medium": 3,
+            "large": 5
+          }
+        }
+      ],
+      "finds": [
+        {
+          "kind": "scrap",
+          "rarity": "common",
+          "chancePct": 3
+        }
+      ],
+      "dangerLevel": 15,
+      "policeLevel": 40
+    },
+    {
+      "id": "keystone-deep",
+      "name": "Keystone deep field",
+      "shape": "disc",
+      "x": 597780,
+      "y": 546485,
+      "height": 0,
+      "width": 1400,
+      "length": 1400,
+      "depth": 1,
+      "vertices": [],
+      "density": 3.2,
+      "seed": 200119,
+      "minRadius": 40,
+      "maxRadius": 120,
+      "resources": [],
+      "procedural": true,
+      "outerRadius": 700,
+      "edgeFalloff": 0.2,
+      "sizeDistribution": "uniform",
+      "materials": [
+        {
+          "materialId": "iron-ore",
+          "chancePct": 100,
+          "richness": {
+            "small": 500,
+            "medium": 1000,
+            "large": 1400
+          }
+        },
+        {
+          "materialId": "water-ice",
+          "chancePct": 100,
+          "richness": {
+            "small": 1000,
+            "medium": 2000,
+            "large": 2800
+          }
+        },
+        {
+          "materialId": "phase-quartz",
+          "chancePct": 100,
+          "richness": {
+            "small": 3,
+            "medium": 5,
+            "large": 7
+          }
+        }
+      ],
+      "finds": [],
+      "dangerLevel": 20,
+      "policeLevel": 30
+    }
+  ],
+  "zones": [
+    {
+      "id": "orion-bank",
+      "name": "Fastnet",
+      "backgroundId": "veil-expanse",
+      "feather": 175,
+      "shape": "ellipsoid",
+      "x": 2000,
+      "y": 0,
+      "height": 0,
+      "width": 1800,
+      "length": 1200,
+      "depth": 480,
+      "vertices": []
+    }
+  ],
+  "gates": [
+    {
+      "id": "gate-acubens-from-bosona",
+      "name": "Acubens Gate",
+      "x": 603880,
+      "y": 557185,
+      "heading": 0,
+      "look": "ring",
+      "destinationSystemId": "3ad2d360-961a-5d83-8dd4-9ce340bca4be",
+      "destinationGateId": "gate-bosona-from-acubens"
+    }
+  ],
+  "depots": [
+    {
+      "id": "service:shared-berths",
+      "name": "Berth depot",
+      "x": 0,
+      "y": 0,
+      "radiusM": 150
+    }
+  ]
+}

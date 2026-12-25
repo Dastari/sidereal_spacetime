@@ -104,7 +104,8 @@ await withCatalog((catalog) =>
       metal: "#9aa3b5",
       primary: "#eceef4",
       accent: "#ffb400",
-      emit: "#ffb21e",
+      // The blue of a drone at rest (view.ts, CALM).
+      emit: "#2fa8ff",
     },
   }),
 );

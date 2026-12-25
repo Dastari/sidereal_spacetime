@@ -292,7 +292,12 @@ export function shipsActivelyDocked(
 
 /** The ship is coupled to any other ship. */
 export function shipsDockedTo(
-  db: Partial<Pick<Db, "shipDockingLink">>,
+  db: {
+    shipDockingLink?: Record<
+      "by_ship_a" | "by_ship_b",
+      { filter(shipId: string): Iterable<{ state: string }> }
+    >;
+  },
   shipId: string,
 ): boolean {
   if (!db.shipDockingLink) return false;

@@ -689,37 +689,25 @@ it("fits all role, tier and EVA sets on both body variants and keeps the pixel f
   }
 }, 30000);
 
-it("loads the original pinned GLB when a pack is missing, invalid or gzip is unavailable", async () => {
+it("asks once more for a pack that did not arrive, and never for the unpacked file (#759)", async () => {
   const engine = new NullEngine(),
     scene = new Scene(engine);
-  const file = "parts/armor/armor.helmet.t3@all.glb";
-  const source = crewStudyUrl(file);
-  const glb = new Uint8Array(read(source));
-  const load = SceneLoader.LoadAssetContainerAsync.bind(SceneLoader);
-  const sceneLoader = vi
-    .spyOn(SceneLoader, "LoadAssetContainerAsync")
-    .mockImplementation((root, file, scene, progress, extension) =>
-      load(root, file === source ? glb : file, scene, progress, extension),
-    );
+  const file = "parts/armor/armor.helmet.t3@all.glb",
+    url = flightlineUrl(file)!;
   const warnings = vi.spyOn(console, "warn").mockImplementation(() => {});
   const fetchFile = vi
     .fn()
     .mockResolvedValueOnce(new Response(null, { status: 404 }))
-    .mockResolvedValueOnce(new Response("unexpected index.html"));
+    .mockImplementation(async () => new Response(new Uint8Array(read(url))));
   vi.stubGlobal("fetch", fetchFile);
   try {
-    for (let i = 0; i < 3; i++) {
-      if (i === 2) vi.stubGlobal("DecompressionStream", undefined);
-      const part = await loadFlightlinePart(scene, file);
-      expect(part.skeletons[0].bones).toHaveLength(34);
-      expect(sceneLoader.mock.calls.at(-1)?.[1]).toBe(source);
-      part.dispose();
-    }
-    expect(fetchFile).toHaveBeenCalledTimes(2);
-    expect(warnings).toHaveBeenCalledTimes(2);
+    const part = await loadFlightlinePart(scene, file);
+    expect(part.skeletons[0]!.bones).toHaveLength(34);
+    expect(fetchFile.mock.calls).toEqual([[url], [url]]);
+    fetchFile.mockResolvedValue(new Response("unexpected index.html"));
+    await expect(loadFlightlinePart(scene, file)).rejects.toThrow();
   } finally {
     warnings.mockRestore();
-    sceneLoader.mockRestore();
     vi.unstubAllGlobals();
     scene.dispose();
     engine.dispose();

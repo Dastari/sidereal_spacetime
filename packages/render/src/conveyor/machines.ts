@@ -149,6 +149,8 @@ export async function createMachine(
   return {
     id: spot.id,
     meshes: meshes.filter((m) => m.getTotalVertices() > 0),
+    /** A clip or a gate moves this node of the model. */
+    moves: (node: unknown) => moving.has(node),
     /** `seconds` is simulation time, `progress` 0..1 through the batch. */
     update(
       seconds: number,

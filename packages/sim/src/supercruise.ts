@@ -6,6 +6,8 @@ export const AUTO_TRANSIT_DISTANCE = 10_000;
 export const TRANSIT_HOLD_TICKS = 6;
 const trim = Math.PI / 60;
 const dt = 0.05;
+/** The farthest a field carries a ship in one step. */
+export const TRANSIT_STEP_M = TRANSIT_SPEED * dt;
 const THRUST_SECONDS = 3;
 export const spoolSeconds = (cruise: number) =>
   cruise >= 199.99 ? 6 : cruise >= 149.99 ? 6.5 : 7;

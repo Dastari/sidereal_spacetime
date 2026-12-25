@@ -48,7 +48,7 @@ deck-tile bulkhead patch-kit
 # Drawn from the item in the hand (industry/item_models.ts), so that both have the same colours.
 ITEMS = Path.cwd() / "assets/runtime/crew/field-items-r001/field"
 AS_ITEM = """silica carbonaceous-rock carbon-powder reinforced-polymer water-ice phase-quartz
-phase-quartz-lattice pressure-vessel patch-kit coil heat-exchanger""".split()
+phase-quartz-lattice pressure-vessel patch-kit coil heat-exchanger armor-liner""".split()
 # Thin plates that lie on each other: joined, they lose their sides.
 LOOSE = ("silicon-wafer",)
 # Closed with fewer, but its windings fray.
