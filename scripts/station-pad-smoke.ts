@@ -162,7 +162,8 @@ export async function stationPadSmoke(
       start.systemId,
       players.map((p) => p.actor().id),
       undefined,
-      { at: [-110, mouth[1]], heading: Math.PI / 2 },
+      // Not the way of the hangar step: its ship is left just where the pad would be.
+      { at: [-110, mouth[1]], heading: -Math.PI / 2 },
       plan.revision,
     );
     await Promise.all(players.map((p) => subscribeBerths(p, wait)));

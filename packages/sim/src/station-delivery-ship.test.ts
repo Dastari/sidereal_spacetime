@@ -1,4 +1,5 @@
 import {
+  KEYSTONE_PAD_PLAN,
   KEYSTONE_PLAN as plan,
   type StationPoint,
 } from "@sidereal/content/station-plan";
@@ -78,6 +79,16 @@ describe("the ship of a delivery", () => {
       expect(kinds).not.toContain("bay");
     }
   });
+  it("leaves the landing pads to players", () => {
+    const all = shipBerths(KEYSTONE_PAD_PLAN).map(({ id }) => id),
+      taken = new Set(all.filter((id) => id !== "P1"));
+    expect(all).toContain("P1");
+    for (const route of ROUTES)
+      expect(
+        deliveryBerth(KEYSTONE_PAD_PLAN, route, { taken, closed: none }),
+      ).toBeUndefined();
+  });
+
   it("comes in and leaves without a jump, clear of the station", () => {
     const { wayInSeconds, staySeconds, wayOutSeconds } = DELIVERY_SHIP;
     for (const route of ROUTES) {
