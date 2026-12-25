@@ -90,19 +90,19 @@
     "snrDb": 28.02
   },
   {
-    "id": "18-classical-guitar-v01",
-    "title": "18 · Classical guitar · v01",
+    "id": "18-classical-guitar-v03",
+    "title": "18 · Classical guitar · v03",
     "tag": "Story and piano",
     "bpm": 65,
-    "sourceHash": "65f4c215b4dc97d266c9f973bbda53c395f1483f839ee29762036ff9be20fa3b",
+    "sourceHash": "2508162d8cfda54cc95e93595694858b889da00c8d8068cb85330f18e8479cc4",
     "format": "interim",
-    "seconds": 72.0,
-    "score": "f59c63c67c4fa987c8881041957ebef313172aeadde70ad61aa16c061a4ac5de.song.json",
-    "bytes": 1477441,
-    "sourceLufs": -21.6,
-    "gainDb": 1.6,
-    "pcmScale": 1.83691545,
-    "snrDb": 29.69
+    "seconds": 49.475,
+    "score": "c10eb4e771b46eab0fcdedaf3281bb639613e9efad1e73afe222b2eefb152507.song.json",
+    "bytes": 1017411,
+    "sourceLufs": -19.0,
+    "gainDb": -1.0,
+    "pcmScale": 1.37568116,
+    "snrDb": 27.67
   },
   {
     "id": "25-station-synth-v01",
@@ -152,7 +152,12 @@
     "sourceLufs": -20.1,
     "gainDb": 0.1,
     "pcmScale": 1.88134897,
-    "snrDb": 25.66
+    "snrDb": 25.66,
+    "tracker": {
+      "enabled": true,
+      "file": "801e95a493658171b6f428a26cecf4eb7ed4a5aa3c01be63e3a8941e71e3bdf9.tracker.json",
+      "bytes": 2623867
+    }
   },
   {
     "id": "26-flight-synth-v01",
@@ -170,49 +175,49 @@
     "snrDb": 23.31
   },
   {
-    "id": "21-station-v01",
-    "title": "21 · Station · v01",
+    "id": "21-station-v02",
+    "title": "21 · Station · v02",
     "tag": "Stations, flight and background",
     "bpm": 80,
-    "sourceHash": "b75d748c17e294b0d13489a8a876a1141e40b2e11d17f61d5908555414ea0b91",
+    "sourceHash": "ecd46b0e86d5f7d2cf8d569950a28e38583f8e5ffc65e58ba771fef425776450",
     "format": "interim",
     "seconds": 60.0,
-    "score": "661ecacb5d257ba0e02ec503a2a2a8e3621d5657b8ec66dca50b5472e76bba13.song.json",
-    "bytes": 1235868,
-    "sourceLufs": -18.5,
-    "gainDb": -1.5,
-    "pcmScale": 1.89834916,
-    "snrDb": 29.09
+    "score": "55fcc66808f44e9d90fde5c5418f4b3873d18b72a21d74c184316f598c060c9d.song.json",
+    "bytes": 1235753,
+    "sourceLufs": -19.0,
+    "gainDb": -1.0,
+    "pcmScale": 2.19103321,
+    "snrDb": 25.95
   },
   {
-    "id": "21-station-quiet-v02",
-    "title": "21 · Quiet ship · v02",
+    "id": "21-station-quiet-v03",
+    "title": "21 · Quiet ship · v03",
     "tag": "Stations, flight and background",
     "bpm": 80,
-    "sourceHash": "6598a898fb509f6ac93571a21c1958aa3c3a49fc1ff682c7f8ef6c9853ee4f58",
+    "sourceHash": "d1b81285c96d020a02a2bf3951cda5afa36f818c203ee4dd91fe09dffd217652",
     "format": "interim",
     "seconds": 60.0,
-    "score": "ebd3cacc07fe4b7c69ed316ab1f7d2d3fefd7f18e5813aa7cf195506af0f8f61.song.json",
-    "bytes": 1190222,
-    "sourceLufs": -24.4,
-    "gainDb": 4.4,
-    "pcmScale": 3.50505717,
-    "snrDb": 27.84
+    "score": "8e05cad61f798366b785e0ef839b4ce842eff06c145972fe646b478599150d66.song.json",
+    "bytes": 1235679,
+    "sourceLufs": -19.0,
+    "gainDb": -1.0,
+    "pcmScale": 1.59950507,
+    "snrDb": 27.32
   },
   {
-    "id": "16-violin-synth-v01",
-    "title": "16 · Violin and synth · v01",
+    "id": "16-violin-synth-v02",
+    "title": "16 · Violin and synth · v02",
     "tag": "Stations, flight and background",
     "bpm": 100,
-    "sourceHash": "508c1fbc119519d0d70661e1d67183d3cfa3da849e1b99e221f7311fb4db51d0",
+    "sourceHash": "de5764a5fbd3abed4fb9f5f83e9e3e9aa6d836ca1268c3a997234748e4435cdf",
     "format": "interim",
     "seconds": 72.0,
-    "score": "018f3178c937e4eba138fb9ad405d0858bf6ec8a45621a46e67182bd9bd4efe5.song.json",
-    "bytes": 1495728,
-    "sourceLufs": -18.7,
-    "gainDb": -1.3,
-    "pcmScale": 1.97222434,
-    "snrDb": 26.37
+    "score": "cb4bcc02ca81a63019858ddf3b35c06e39127111e5a07d94b3e7bb5aa06ea946.song.json",
+    "bytes": 1495572,
+    "sourceLufs": -19.0,
+    "gainDb": -1.0,
+    "pcmScale": 2.254315,
+    "snrDb": 24.35
   },
   {
     "id": "13-question-synth-v01",
@@ -306,19 +311,19 @@
     "snrDb": 24.29
   },
   {
-    "id": "17-string-harmonics-v01",
-    "title": "17 · String harmonics · v01",
+    "id": "17-string-harmonics-v03",
+    "title": "17 · String harmonics · v03",
     "tag": "Creepy violin",
     "bpm": 75,
-    "sourceHash": "d2052df33ae8a966deaa2dc463ea4fbfb43138146261a1fb36ccd71aa980f339",
+    "sourceHash": "b9452aa695413e640f4c3954fdf2672900cebf132152428f99ab6fba26a6cbf2",
     "format": "interim",
-    "seconds": 72.0,
-    "score": "b7da091cdd94e529cde455d8bc4a6bea10e63fa9d6e0b1de32af8200d4d71df5.song.json",
-    "bytes": 1482055,
-    "sourceLufs": -39.7,
-    "gainDb": 19.7,
-    "pcmScale": 12.20559727,
-    "snrDb": 27.37
+    "seconds": 60.0,
+    "score": "db41817417a7c9230c379ffe7e3141c9faf26d652c9631eaf76a9b25e39005a5.song.json",
+    "bytes": 1235147,
+    "sourceLufs": -19.0,
+    "gainDb": -1.0,
+    "pcmScale": 1.85222187,
+    "snrDb": 26.74
   },
   {
     "id": "24-dark-heartbeat-v01",
@@ -396,20 +401,20 @@
     "snrDb": 22.56
   },
   {
-    "id": "19-riff-combat-v01",
-    "title": "19 · Riff combat · v01",
+    "id": "19-riff-combat-v02",
+    "title": "19 · Riff combat · v02",
     "tag": "Combat",
     "bpm": 80,
-    "sourceHash": "14a9050b63b13bf090ff2595d9f0772767832b7ba8f1bc0974e43bbabd4f40eb",
+    "sourceHash": "8f0062e63c83854c1390ea600f30339549f57a130ee1671df9b0ccbad46c48b2",
     "format": "interim",
     "seconds": 60.0,
-    "score": "a9861fc4beae068de289f061bbcde1552861f621d74cdf621345b1977448cc12.song.json",
-    "bytes": 1235684,
-    "sourceLufs": -14.8,
-    "gainDb": -5.2,
-    "pcmScale": 1.53679729,
-    "snrDb": 24.67,
-    "layers": "a4a275be3a08efe5f8128b7a0171991d1e6563f9f5fcef794f68c235eaa4bc74.song.json"
+    "score": "2b354377a625782d9369302a595b4b35681e459acbd9d0f7d714b93391739115.song.json",
+    "bytes": 1236332,
+    "sourceLufs": -19.0,
+    "gainDb": -1.0,
+    "pcmScale": 1.49190638,
+    "snrDb": 23.4,
+    "layers": "d97ad918e6c2202affeeaf48f62686c48ed4d78f1d044162a0717cfd2a3c8350.song.json"
   },
   {
     "id": "05-space-combat-v01",
@@ -427,19 +432,19 @@
     "snrDb": 23.05
   },
   {
-    "id": "22-quantum-v02",
-    "title": "22 · Quantum travel · v02",
+    "id": "22-quantum-v03",
+    "title": "22 · Quantum travel · v03",
     "tag": "Quantum",
     "bpm": 100,
-    "sourceHash": "d09da8842338a5b7c9a16ffdd86354e4238e79a839461b440bfb56e22cf183a8",
+    "sourceHash": "4d4481142f6bfe7c428ed744eb6dfac437b09a10ae318e3e5412261753d41fca",
     "format": "interim",
     "seconds": 60.0,
-    "score": "2c62d2d7f74e0dd0dde75d73ae99d85e22b8cd5a5c2f24a922f18f676b05a7b5.song.json",
-    "bytes": 1247681,
-    "sourceLufs": -16.4,
-    "gainDb": -3.6,
-    "pcmScale": 1.4540934,
-    "snrDb": 24.55
+    "score": "98a7548e2e787560d4a7160695928cc8ed76eb3e13677301ffdf654123d08ad1.song.json",
+    "bytes": 1247521,
+    "sourceLufs": -19.0,
+    "gainDb": -1.0,
+    "pcmScale": 1.49577731,
+    "snrDb": 24.52
   },
   {
     "id": "22-station-charge-travel-arrival-v02",

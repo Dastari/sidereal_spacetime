@@ -29,9 +29,11 @@ import {
   type DeveloperChange,
   type DeveloperDone,
   type DeveloperPlan,
+  type DeveloperUnplacedItem,
   type FloorPlace,
   type SpacePlace,
   type VesselKind,
+  type VesselPlacementChoice,
 } from "@sidereal/sim/developer-change";
 import { peopleDifference, peopleOfPlan } from "@sidereal/sim/people-draft";
 import {
@@ -70,7 +72,14 @@ import {
 } from "./developer-rows";
 import { goLive, mapBefore } from "./developer-draft-system";
 import { openShop, setStock, type ShopEffect } from "./developer-shops";
+import { VESSEL_BLUEPRINT_PREFIX } from "./developer-draft-vessel";
 import { takeLeftCharactersAlong } from "./developer-safety";
+import {
+  applyPublishedShipDesign,
+  findPublishedShipDesign,
+  publishedShipDesigns,
+  requireNoActiveShipJobs,
+} from "./developer-vessel-apply";
 import {
   shipsDockedTo,
   updateShipWorldPose,
@@ -133,7 +142,13 @@ type Effect =
   | { did: "stood"; id: string; from: FloorPlace }
   | { did: "made"; kind: VesselKind; id: string }
   | { did: "gone"; kind: VesselKind; id: string }
-  | { did: "swapped"; id: string }
+  | {
+      did: "swapped";
+      id: string;
+      /** Post-swap instance revision & blueprint hash so Undo refuses if the ship changed since. */
+      afterRevision?: string;
+      afterSha256?: string;
+    }
   | {
       did: "edited";
       id: string;
@@ -164,6 +179,7 @@ interface Work {
   readonly trial: boolean;
   readonly lines: string[];
   readonly warnings: string[];
+  readonly unplaced: DeveloperUnplacedItem[];
   /** What the answer rests on. Nothing that moves by itself belongs in here. */
   readonly basis: unknown[];
 }
@@ -329,12 +345,9 @@ function requireQuiet(w: Work, id: string) {
     { db } = ctx,
     name = shipName(db, id),
     captain = captainOf(db, id);
-  requireLoose(db, id);
+  requireNoActiveShipJobs(db, id, name);
   if (db.defensePlatform.shipId.find(id))
     fail(`${name} is a gun platform that keeps its own post`);
-  if (berthClaimOf(db, id)) fail(`${name} is at a berth. Undock it first`);
-  if ([...db.factoryLine.by_instance.filter(id)].length)
-    fail(LINE_ABOARD[0].toUpperCase() + LINE_ABOARD.slice(1));
   const others = aboard(db, id).filter((p) => p.id !== captain?.id);
   if (others.length)
     fail(`${listed(others.map((p) => p.name))} is aboard ${name}`);
@@ -348,9 +361,6 @@ function requireQuiet(w: Work, id: string) {
   } catch {
     fail(`${captain.name} sits or is at the controls. They have to stand up`);
   }
-  const m = motionOf(db, id);
-  if (Math.hypot(m.vx, m.vy) > 0.05 || Math.abs(m.omega) > 0.01)
-    fail(`${name} has to stand still`);
   w.basis.push(captain.id);
   return captain;
 }
@@ -427,8 +437,9 @@ const sharesName = (id: string, name: string) =>
   shipDesigns().some((p) => p.name === name && p.id !== id);
 const designName = ({ id, name }: { id: string; name: string }) =>
   sharesName(id, name) ? `${name} (${id})` : name;
-function shipDesign(design: string) {
+function shipDesign(db: Db, design: string) {
   return (
+    findPublishedShipDesign(db, design)?.doc ??
     shipDesigns().find(({ id }) => id === design) ??
     fail("The game does not have this ship design")
   );
@@ -440,7 +451,7 @@ function makeShip(
   to: SpacePlace,
 ): Effect {
   const { ctx } = w,
-    prefab = shipDesign(design);
+    prefab = shipDesign(ctx.db, design);
   const ships = shipPlacesIn(ctx.db, to.systemId) + 1;
   if (ships > SHARED_SYSTEM_MAX_TOTAL_SHIPS)
     fail(
@@ -449,7 +460,7 @@ function makeShip(
   const { shipId } = installPrefabShip(
     ctx,
     undefined,
-    { prefabId: design, name, pose: { kind: "at", ...to } },
+    { prefabId: prefab.id, name, pose: { kind: "at", ...to } },
     {
       ...{ boardActor: false, unowned: true },
       template: trustedPrefabTemplateFor(prefab, currentComponentCatalog(ctx)),
@@ -467,10 +478,40 @@ function makeShip(
   w.basis.push(design);
   return { did: "made", kind: "ship", id: shipId };
 }
-function changeShipDesign(w: Work, id: string, design: string): Effect {
+function changeShipDesign(
+  w: Work,
+  id: string,
+  design: string,
+  expectedRevision?: number,
+  placements?: Readonly<Record<string, VesselPlacementChoice>>,
+): Effect {
   const { ctx } = w,
-    { db } = ctx,
-    prefab = shipDesign(design),
+    { db } = ctx;
+  if (design.startsWith(VESSEL_BLUEPRINT_PREFIX)) {
+    const captain = requireQuiet(w, id);
+    const crew = aboard(db, id);
+    const applied = applyPublishedShipDesign(ctx, {
+      shipId: id,
+      design,
+      trial: w.trial,
+      operationId: w.operationId,
+      expectedRevision,
+      placements,
+      captain,
+      crew,
+      lines: w.lines,
+      warnings: w.warnings,
+      basis: w.basis,
+      unplaced: w.unplaced,
+    });
+    return {
+      did: "swapped",
+      id,
+      afterRevision: applied.afterRevision,
+      afterSha256: applied.afterSha256,
+    };
+  }
+  const prefab = shipDesign(db, design),
     name = shipName(db, id),
     motion = motionOf(db, id),
     captain = requireQuiet(w, id),
@@ -479,6 +520,13 @@ function changeShipDesign(w: Work, id: string, design: string): Effect {
       fail("That ship is not there any more"),
     catalog = currentComponentCatalog(ctx),
     template = trustedPrefabTemplateFor(prefab, catalog);
+  if (
+    expectedRevision !== undefined &&
+    BigInt(expectedRevision) !== instance.revision
+  )
+    fail(
+      `${name} changed since you looked (expected revision ${expectedRevision}, now ${instance.revision})`,
+    );
   if (template.snapshot.sha256 === instance.blueprintSha256)
     fail(`${name} already has this design`);
   w.basis.push(shipBasis(db, id), design);
@@ -539,10 +587,20 @@ function changeShipDesign(w: Work, id: string, design: string): Effect {
       `${counted(stored, "thing")} in its storage go away. Undo brings them back`,
     );
   w.basis.push(stored);
-  return { did: "swapped", id };
+  return {
+    did: "swapped",
+    id,
+    afterRevision: String(instance.revision + 1n),
+    afterSha256: template.snapshot.sha256,
+  };
 }
 /** Back to the rows that an exchange took out; what is there now goes into the archive instead. */
-function swapBack(w: Work, id: string, operationId: string): Effect {
+function swapBack(
+  w: Work,
+  id: string,
+  operationId: string,
+  expectedAfter?: { afterRevision?: string; afterSha256?: string },
+): Effect {
   const { ctx } = w,
     { db } = ctx,
     name = shipName(db, id),
@@ -551,6 +609,16 @@ function swapBack(w: Work, id: string, operationId: string): Effect {
     now =
       db.constructionInstance.id.find(id) ??
       fail("That ship is not there any more");
+  if (
+    (expectedAfter?.afterRevision &&
+      String(now.revision) !== expectedAfter.afterRevision) ||
+    (expectedAfter?.afterSha256 &&
+      now.blueprintSha256 !== expectedAfter.afterSha256)
+  ) {
+    fail(
+      `${name} has changed since then, so this change cannot be taken back safely`,
+    );
+  }
   const old = archivedRows(ctx, w.schema, operationId),
     before = old.find(({ table }) => table === "constructionInstance")?.row as
       typeof now | undefined;
@@ -567,21 +635,35 @@ function swapBack(w: Work, id: string, operationId: string): Effect {
   if (w.trial) return { did: "swapped", id };
   const had = before.revision,
     revision = now.revision + 1n,
-    place = captain && db.constructionLocation.characterId.find(captain.id),
-    admission = captain && db.worldAdmission.characterId.find(captain.id),
+    crewNow = aboard(db, id),
+    archivedCrew = new Map(
+      [...crewNow, ...(captain ? [captain] : [])].map((c) => [c.id, c]),
+    ),
+    places = new Map(
+      [...archivedCrew.keys()].map((cid) => [
+        cid,
+        db.constructionLocation.characterId.find(cid),
+      ]),
+    ),
+    admissions = new Map(
+      [...archivedCrew.keys()].map((cid) => [
+        cid,
+        db.worldAdmission.characterId.find(cid),
+      ]),
+    ),
     shipRevision = db.ship.id.find(id)!.revision + 1n,
-    state = captain && db.inventoryState.characterId.find(captain.id);
+    states = new Map(
+      [...archivedCrew.keys()].map((cid) => [
+        cid,
+        db.inventoryState.characterId.find(cid),
+      ]),
+    );
   forgetMoments(ctx, id);
   takeRows(ctx, w.operationId, current.rows);
-  if (captain)
-    archiveRow(
-      db,
-      w.operationId,
-      { next: 9_000_000 },
-      "character",
-      "updated",
-      captain,
-    );
+  const charSeq = { next: 9_000_000 };
+  for (const person of archivedCrew.values()) {
+    archiveRow(db, w.operationId, charSeq, "character", "updated", person);
+  }
   for (const { table, row } of old) {
     // A ship never has a number again that it had with other parts.
     if (row.instanceRevision === had) row.instanceRevision = revision;
@@ -590,41 +672,58 @@ function swapBack(w: Work, id: string, operationId: string): Effect {
     if (table === "shipWorldMotion") row.motionId = 0;
     if (table === "shipRunningOrder") row.runId = 0;
     if (table === "constructionLocation") {
+      const cid = String(row.characterId ?? "");
       row.visitId = ctx.newUuidV4().toString();
-      row.revision = (place?.revision ?? 0n) + 1n;
+      row.revision = (places.get(cid)?.revision ?? 0n) + 1n;
     }
-    if (table === "worldAdmission")
-      row.revision = (admission?.revision ?? 0n) + 1n;
+    if (table === "worldAdmission") {
+      const cid = String(row.characterId ?? "");
+      row.revision = (admissions.get(cid)?.revision ?? 0n) + 1n;
+    }
   }
   putRows(ctx, old);
   updateShipWorldPose(ctx, motionOf(db, id), {
     ...{ x: motion.x, y: motion.y, heading: motion.heading },
     ...{ vx: 0, vy: 0, omega: 0 },
   });
-  if (captain) {
-    const stood = archivedRows(ctx, w.schema, operationId, "updated").find(
-      ({ table }) => table === "character",
-    )?.row as typeof captain | undefined;
+  const stoodRows = archivedRows(ctx, w.schema, operationId, "updated")
+    .filter(({ table }) => table === "character")
+    .map(({ row }) => row as NonNullable<typeof captain>);
+  const stoodById = new Map(stoodRows.map((r) => [r.id, r]));
+  const restoreIds = new Set<string>([
+    ...stoodById.keys(),
+    ...(captain ? [captain.id] : []),
+  ]);
+  for (const cid of restoreIds) {
+    const liveChar = db.character.id.find(cid);
+    if (!liveChar || (liveChar.shipId !== id && cid !== captain?.id)) continue;
+    const stood = stoodById.get(cid);
     commitFlightCharacter(
       ctx,
       {
-        ...db.character.id.find(captain.id)!,
+        ...liveChar,
         localX: stood?.localX ?? now.spawnX,
         localY: stood?.localY ?? now.spawnY,
         sprinting: false,
       },
       (row) => saveCharacter(ctx, row),
     );
-    clearControls(ctx, captain.id);
-    if (state)
+    clearControls(ctx, cid);
+    const invState = states.get(cid) ?? db.inventoryState.characterId.find(cid);
+    if (invState)
       db.inventoryState.characterId.update({
-        ...state,
-        revision: state.revision + 1n,
+        ...invState,
+        revision: invState.revision + 1n,
       });
   }
   markShipFlightDirty(ctx, id);
   markShipSystemsDirty(ctx, id, "refit");
-  return { did: "swapped", id };
+  return {
+    did: "swapped",
+    id,
+    afterRevision: String(revision),
+    afterSha256: before.blueprintSha256,
+  };
 }
 function removeShip(w: Work, id: string): Effect {
   const { ctx } = w,
@@ -1113,7 +1212,10 @@ function undo(w: Work, operationId: string): Effect {
         ? bringShipBack(w, effect.id, operationId)
         : bringStationBack(w, effect.id, operationId);
     case "swapped":
-      return swapBack(w, effect.id, operationId);
+      return swapBack(w, effect.id, operationId, {
+        afterRevision: effect.afterRevision,
+        afterSha256: effect.afterSha256,
+      });
     case "edited":
       return editStation(w, effect.id, effect.before);
     case "named":
@@ -1190,7 +1292,13 @@ function perform(w: Work, change: DeveloperChange): Effect {
       return copy(w, change);
     case "design": {
       if (change.kind === "ship")
-        return changeShipDesign(w, change.id, change.design);
+        return changeShipDesign(
+          w,
+          change.id,
+          change.design,
+          change.expectedRevision,
+          change.placements,
+        );
       const plan = stationDesign(w.ctx.db, change.design);
       return editStation(w, change.id, {
         planId: plan.id,
@@ -1239,7 +1347,7 @@ const workOf = (
   trial: boolean,
 ): Work => ({
   ...{ ctx, operationId, trial, schema: schema as SchemaTables },
-  ...{ lines: [], warnings: [], basis: [] },
+  ...{ lines: [], warnings: [], unplaced: [], basis: [] },
 });
 const basisOf = (change: DeveloperChange, { basis, warnings }: Work) =>
   archiveJson([change, basis, warnings]);
@@ -1274,9 +1382,16 @@ export function developerPlan(
           lines: w.lines,
           warnings: w.warnings,
           basis: basisOf(change, w),
+          ...(w.unplaced.length ? { unplaced: w.unplaced } : {}),
         };
       } catch (error) {
-        plan = { lines: [], warnings: [], basis: "", blocked: reason(error) };
+        plan = {
+          lines: [],
+          warnings: [],
+          basis: "",
+          blocked: reason(error),
+          ...(w.unplaced.length ? { unplaced: w.unplaced } : {}),
+        };
       }
       throw new TakenBack();
     });
@@ -1372,12 +1487,18 @@ const KIND_OF: Readonly<Record<string, string>> = {
 /** Designs that can be put into the world now. */
 export function developerDesigns(ctx: Context): string {
   requireDeveloper(ctx, "developer.edit");
+  const published = publishedShipDesigns(ctx.db).map((p) => ({
+    id: p.id,
+    name: p.name.slice(0, VESSEL_NAME_MOST),
+    detail: p.detail,
+  }));
+  const shipped = shipDesigns().map((p) => ({
+    id: p.id,
+    name: p.name.slice(0, VESSEL_NAME_MOST),
+    detail: `${p.role} · size ${p.sizeClass}${sharesName(p.id, p.name) ? ` · ${p.id}` : ""}`,
+  }));
   return JSON.stringify({
-    ship: shipDesigns().map((p) => ({
-      id: p.id,
-      name: p.name.slice(0, VESSEL_NAME_MOST),
-      detail: `${p.role} · size ${p.sizeClass}${sharesName(p.id, p.name) ? ` · ${p.id}` : ""}`,
-    })),
+    ship: [...published, ...shipped],
     station: stationDesigns(ctx.db).map(({ id, name, detail }) => ({
       id,
       name,

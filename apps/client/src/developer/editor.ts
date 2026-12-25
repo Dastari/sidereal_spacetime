@@ -79,6 +79,7 @@ export interface DeveloperEditorHost {
         readonly name: string;
         readonly design: string;
         readonly stage?: string;
+        readonly revision?: number;
       })
     | undefined;
   /** The vessel whose rooms are open, and the deck that is shown. */
@@ -113,7 +114,7 @@ const words = (error: unknown) =>
 interface Looking {
   readonly title: string;
   readonly accept: string;
-  readonly change: DeveloperChange;
+  change: DeveloperChange;
   plan?: DeveloperPlan;
   pending?: boolean;
 }
@@ -458,7 +459,15 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
             [kind],
             (_, d) =>
               void begin(
-                { do: "design", kind, id, design: d.id },
+                {
+                  do: "design",
+                  kind,
+                  id,
+                  design: d.id,
+                  ...(at.revision && at.revision > 0
+                    ? { expectedRevision: at.revision }
+                    : {}),
+                },
                 kind === "station"
                   ? `Apply ${d.name} to ${at.name}?`
                   : `Change ${at.name} to ${d.name}?`,
@@ -711,6 +720,25 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
           acceptLabel: looking.accept,
           removes: looking.change.do === "remove",
           ...{ plan: looking.plan, pending: looking.pending },
+          placements:
+            looking.change.do === "design"
+              ? looking.change.placements
+              : undefined,
+          onPickPlacement:
+            looking.change.do === "design"
+              ? (key, value) => {
+                  if (!looking || looking.change.do !== "design") return;
+                  looking.change = {
+                    ...looking.change,
+                    placements: {
+                      ...looking.change.placements,
+                      [key]: value as
+                        "move-to-spawn" | "move-to-storage" | "remove",
+                    },
+                  };
+                  void again();
+                }
+              : undefined,
           accept: () => void agree(),
           again: () => void again(),
           closed: () => {
