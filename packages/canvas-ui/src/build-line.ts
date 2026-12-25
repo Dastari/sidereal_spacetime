@@ -5,7 +5,7 @@ import { drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawInputHint, type InputHint } from "./kit/display/input-hint";
-import { clampLines, drawText, nameLines } from "./kit/display/text";
+import { clampLines, drawText } from "./kit/display/text";
 import { flex, type Rect } from "./layout";
 import { drawPanelTitle } from "./machines/parts";
 import type { CanvasServiceView } from "./ship-systems";
@@ -66,9 +66,6 @@ const HINTS: readonly (readonly [InputHint, string])[] = [
   ["Esc", "Leave"],
 ];
 
-/** The longest word of a piece fits into this, two words lie on two lines. */
-const NAME_W = 80;
-
 /** Where the panels go. On a small screen the pieces lie above the plan. The last
  * place of `list` is for the level. */
 export function buildLineLayout(view: Rect, tools: number) {
@@ -79,15 +76,9 @@ export function buildLineLayout(view: Rect, tools: number) {
   const wideRows = Math.ceil(places / cols);
   const pitch = Math.min(58, Math.floor((view.h - 360) / wideRows));
   const wide = view.w >= 900 && pitch >= 44;
-  const barW = Math.min(wide ? 700 : 980, view.w - 2 * edge);
+  const barW = Math.min(wide ? 700 : 720, view.w - 2 * edge);
   const stacked = barW < 560;
-  // As many rows as the names need, and the same number of pieces in each.
-  const most = Math.max(4, Math.floor((barW - 20 + 6) / (NAME_W + 6)));
-  const rows = Math.ceil(places / most);
-  const across = Math.ceil(places / rows);
-  const rowH = rows > 2 ? 34 : 40;
-  const tiles = rows * (rowH + 6);
-  const barH = wide ? 106 : tiles + (stacked ? 150 : 78);
+  const barH = wide ? 106 : stacked ? 242 : 124;
   const bar = {
     x: view.x + view.w - edge - barW,
     y: view.y + view.h - edge - barH,
@@ -124,9 +115,11 @@ export function buildLineLayout(view: Rect, tools: number) {
     };
     return { wide, stacked, panel, bar, list, buttons, text };
   }
-  const row = { x: bar.x + 10, y: bar.y + 10, w: bar.w - 20, h: rowH };
+  const row = { x: bar.x + 10, y: bar.y + 10, w: bar.w - 20, h: 40 };
+  const rows = stacked ? 2 : 1;
+  const across = Math.ceil(places / rows);
   const list = Array.from({ length: rows }, (_, i) =>
-    flex({ ...row, y: row.y + (rowH + 6) * i }, Array(across).fill(1), 6),
+    flex({ ...row, y: row.y + 46 * i }, Array(across).fill(1), 6),
   )
     .flat()
     .slice(0, places);
@@ -144,7 +137,7 @@ export function buildLineLayout(view: Rect, tools: number) {
   );
   const text = {
     x: row.x,
-    y: bar.y + tiles + 14,
+    y: bar.y + (stacked ? 106 : 60),
     w: stacked ? row.w : row.w - 312,
     h: stacked ? 78 : 60,
   };
@@ -218,24 +211,25 @@ export function drawBuildLine(
         const y = r.y + offset;
         const color = selected ? palette.text : palette.muted;
         if (!wide) {
-          const left = r.w >= 112 ? 31 : 5;
-          if (left > 5)
+          const withIcon = r.w >= 96;
+          if (withIcon)
             drawIcon(
               ui,
-              { x: r.x + 8, y: y + r.h / 2 - 9, w: 18, h: 18 },
+              { x: r.x + 9, y: y + r.h / 2 - 9, w: 18, h: 18 },
               icon,
               { color },
             );
-          const said = nameLines(ui, short ?? name, r.w - left - 5, 2, 14),
-            high = said.size + 1;
-          said.lines.forEach((line, i) =>
-            drawText(
-              ui,
-              line,
-              r.x + left,
-              y + (r.h - said.lines.length * high) / 2 + i * high,
-              { size: said.size },
-            ),
+          drawText(
+            ui,
+            short ?? name,
+            r.x + (withIcon ? 33 : 6),
+            y + r.h / 2 - 8,
+            {
+              name: true,
+              size: 14,
+              least: 10,
+              width: r.w - (withIcon ? 39 : 12),
+            },
           );
           return;
         }

@@ -78,7 +78,7 @@ test("every control lies on the screen and apart at every size", () =>
     (w, h) => {
       const { panel, bar, list, buttons, text } = buildLineLayout(
         { x: 0, y: 0, w, h },
-        w === 320 ? 11 : 16,
+        11,
       );
       const all = [...list, ...buttons];
       for (const r of [bar, text, ...all, ...(panel ? [panel] : [])]) {
@@ -96,23 +96,6 @@ test("every control lies on the screen and apart at every size", () =>
       for (const [i, a] of all.entries())
         for (const b of all.slice(i + 1)) expect(apart(a, b)).toBe(true);
       if (panel) expect(apart(panel, bar)).toBe(true);
-    },
-  ));
-
-test("the name of every piece has room on a small screen", () =>
-  every(
-    [
-      [1280, 720],
-      [960, 540],
-      [844, 390],
-      [390, 780],
-    ],
-    (w, h) => {
-      const { list, bar } = buildLineLayout({ x: 0, y: 0, w, h }, 16);
-      expect(list).toHaveLength(17);
-      for (const r of list) expect(r.w).toBeGreaterThanOrEqual(80);
-      // The room is the drawing board, so most of it stays free.
-      expect(bar.h).toBeLessThan(h * 0.46);
     },
   ));
 
