@@ -6433,7 +6433,7 @@ export default function App({
     return () => {
       heldInput.current = { ...heldInput.current, ready: false };
     };
-  }, [actor?.connected, seated, interior, ready, network, inEva]);
+  }, [actor?.id, actor?.connected, seated, interior, ready, network, inEva]);
   useEffect(() => {
     const keys = heldKeys.current;
     const context = heldInput.current;
@@ -6952,7 +6952,7 @@ export default function App({
       window.removeEventListener("blur", blur);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [actor?.connected, seated, interior, ready, network, inEva]);
+  }, [actor?.id, actor?.connected, seated, interior, ready, network, inEva]);
   useEffect(() => {
     const element = canvas.current!;
     let focused = true;
