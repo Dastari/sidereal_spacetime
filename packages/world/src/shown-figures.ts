@@ -156,8 +156,17 @@ function fuelOf(banks: readonly Tank[]) {
   };
 }
 /** Whole litres, as the card of a tank shows them. */
-function tanksOf(db: FuelDb, shipId: string, banks: readonly Tank[]) {
+function tanksOf(
+  db: FuelDb,
+  shipId: string,
+  banks: readonly Tank[],
+  mountById?: ReadonlyMap<string, string>,
+) {
   return banks.flatMap(({ id, remainingL, capacityL }): ShownTank[] => {
+    const mountId = mountById?.get(id);
+    if (mountId !== undefined) {
+      return [{ id, mountId, remainingL: Math.floor(remainingL), capacityL }];
+    }
     const device = db.shipPowerDevice.id.find(id);
     return device?.shipId === shipId
       ? [
@@ -172,9 +181,16 @@ function tanksOf(db: FuelDb, shipId: string, banks: readonly Tank[]) {
   });
 }
 /** After any change of what is in the tanks of a ship, or of which are installed. */
-export function syncFuel(db: FuelDb & ShownDb, shipId: string) {
+export function syncFuel(
+  db: FuelDb & ShownDb,
+  shipId: string,
+  preRead?: {
+    banks?: readonly Tank[];
+    mountById?: ReadonlyMap<string, string>;
+  },
+) {
   if ((!db.shipFuelMeter && !db.shipFuelShown) || !db.shipTanksShown) return;
-  const banks = fuelIn(db, shipId);
+  const banks = preRead?.banks ?? fuelIn(db, shipId);
   const fuel = fuelOf(banks);
   if (db.shipFuelMeter && db.shipRunningOrder) {
     const id = ensureRunId(db as unknown as RunningDb, shipId);
@@ -193,7 +209,7 @@ export function syncFuel(db: FuelDb & ShownDb, shipId: string) {
   }
   show(db.shipTanksShown, {
     shipId,
-    tanksJson: JSON.stringify(tanksOf(db, shipId, banks)),
+    tanksJson: JSON.stringify(tanksOf(db, shipId, banks, preRead?.mountById)),
   });
 }
 /** False once after the release that adds the rows, or when an operator removed one. */
@@ -278,7 +294,7 @@ export function exhaustSources(shipId: string, json: string) {
   } catch {
     sources = [];
   }
-  if (EXHAUST_SOURCES.size >= 256) EXHAUST_SOURCES.clear();
+  if (EXHAUST_SOURCES.size >= 512) EXHAUST_SOURCES.clear();
   EXHAUST_SOURCES.set(shipId, { json, sources });
   return sources;
 }
@@ -299,12 +315,50 @@ export function saveJets(
   redline = false,
 ): number {
   const {
-      shipPlumes,
-      shipJetsShown,
-      shipEnginesShown,
-      constructionFlightCompiled,
-    } = db as ShownDb & Pick<Db, "constructionFlightCompiled">,
-    compiled = constructionFlightCompiled?.shipId.find(shipId),
+    shipPlumes,
+    shipJetsShown,
+    shipEnginesShown,
+    constructionFlightCompiled,
+  } = db as ShownDb & Pick<Db, "constructionFlightCompiled">;
+  const runningDb = db as Partial<RunningDb>;
+  // Steady-state fast path (#361): when compact plumes already exist for this exact engine
+  // list (and `saveDrives` is a no-op under `shipRun`), update `shipPlumes` directly without
+  // re-reading `constructionFlightCompiled` or rewriting `shipRunningOrder`.
+  if (shipPlumes && runningDb.shipRun && runningDb.shipRunningOrder) {
+    const order = runningDb.shipRunningOrder.shipId.find(shipId);
+    if (
+      order &&
+      order.runId > 0 &&
+      order.engines.length === engines.length &&
+      order.sources.length === engines.length &&
+      (engines.length === 0 || order.sources.some(Boolean)) &&
+      engines.every((e, i) => order.engines[i] === e.id)
+    ) {
+      const before = shipPlumes.id.find(order.runId);
+      if (before) {
+        const old = before.percent;
+        const oldRedline = Boolean(before.redline);
+        let changed = 0;
+        const percent = new Array<number>(engines.length);
+        for (let i = 0; i < engines.length; i++) {
+          const raw = percentOf(engines[i]!.throttle);
+          const prev = old[i] ?? 0;
+          const next =
+            raw !== 0 && prev !== 0 && raw !== 100 && Math.abs(raw - prev) < 10
+              ? prev
+              : raw;
+          percent[i] = next;
+          if (next !== prev) changed++;
+        }
+        const redlineChanged = oldRedline !== redline;
+        if (changed > 0 || redlineChanged || old.length !== percent.length) {
+          shipPlumes.id.update({ id: order.runId, percent, redline });
+        }
+        return changed + Number(redlineChanged);
+      }
+    }
+  }
+  const compiled = constructionFlightCompiled?.shipId.find(shipId),
     names = new Map(
       compiled?.status === "ready"
         ? exhaustSources(shipId, compiled.actuatorsJson).map(

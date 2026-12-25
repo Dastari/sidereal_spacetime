@@ -487,6 +487,9 @@ export async function loadAuthoredStudy(
     paintKit?: ReadonlyMap<string, unknown>;
     /** Surfaces with a paint of their own, by model and by name. */
     named?: (piece: string, material: string) => boolean;
+    /** Merge static uncoated equipment surfaces (even with UVs) into the
+     * shared `solid` finish batch. Safe on flight banks without cabin lights. */
+    mergeStaticSolid?: boolean;
     /** Source-pinned reusable object metadata; independent of scene and placement names. */
     assetLighting?: ReadonlyMap<string, AuthoredAssetLighting>;
     /** Optional grammar clipping/deformation, after the native node and instance transforms.
@@ -698,10 +701,13 @@ export async function loadAuthoredStudy(
         const coated = !!options.paintKit?.has(piece.id);
         // A moving part has one mesh for all its solid colours and finishes.
         // Surfaces that get the panel texture, lamps and glass stay apart.
-        // So have the fixed parts of a gun and of ship furniture, which have no
-        // texture coordinates.
+        // Static untextured/uncoated equipment surfaces share the same solid
+        // material unless the caller preserves a material name for deck bounce.
         const fixed =
-          !joint && !data.uvs && /^(module|prop\.cabin)\./.test(piece.id);
+          !joint &&
+          (options.mergeStaticSolid
+            ? /^(drive|module|prop)\./.test(piece.id)
+            : !data.uvs && /^(module|prop\.cabin)\./.test(piece.id));
         const solid =
           (joint || fixed) &&
           paint &&
@@ -743,9 +749,7 @@ export async function loadAuthoredStudy(
             solid === undefined &&
             coated &&
             data.uvs &&
-            /^(primary|secondary|trim|accent)(~(yaw|scan|recoil))?$/.test(
-              original.name,
-            ) &&
+            /^(primary|secondary|trim|accent)(~[^~]+)?$/.test(original.name) &&
             family.startsWith("plastic-");
           const surfaceKey =
             solid !== undefined
@@ -790,8 +794,18 @@ export async function loadAuthoredStudy(
               : compatibleKey;
           let group = groups.get(batchKey);
           if (!group) {
-            const shared =
-              solid !== undefined ? materials.get(familyKey!) : undefined;
+            // Keep static solid batches on their own `ShipFinishes` material
+            // per receiver region so local deck lights (e.g. `reactor-bounce`)
+            // on a static equipment mesh never unfreeze moving joints' shared `solid`.
+            const solidMaterialKey =
+              solid !== undefined
+                ? joint
+                  ? familyKey!
+                  : canonical([familyKey!, "static", region])
+                : undefined;
+            const shared = solidMaterialKey
+              ? materials.get(solidMaterialKey)
+              : undefined;
             const material =
               shared ??
               (ownLamp || familyKey
@@ -799,10 +813,7 @@ export async function loadAuthoredStudy(
                 : pooled);
             if (familyKey && !shared) {
               material.albedoColor.set(1, 1, 1);
-              materials.set(
-                solid !== undefined ? familyKey : batchKey,
-                material,
-              );
+              materials.set(solidMaterialKey ?? batchKey, material);
               if (solid !== undefined) {
                 // The copy brought its own copy of the studio picture.
                 const { reflectionTexture } = material;
@@ -819,10 +830,14 @@ export async function loadAuthoredStudy(
               materials.set(compatibleKey, material);
               for (const texture of material.getActiveTextures())
                 clonedTextures.add(texture);
-              material.metadata = {
-                ...material.metadata,
-                mutableMaterial: true,
-              };
+              // Drive lamps pulse every frame; gun lamps are steady while idle
+              // and unfreeze on demand in gun-lamps.ts only when state changes.
+              if (drive) {
+                material.metadata = {
+                  ...material.metadata,
+                  mutableMaterial: true,
+                };
+              }
             }
             group = {
               geometry: {

@@ -16,14 +16,17 @@ type Context = Pick<ReducerCtx<InferSchema<typeof world>>, "db">;
 type Burn = { id: string; newtonSeconds: number };
 /** IFCS reports delivered impulse by fitting, including reversers and RCS nozzles. Add up those of
  * one physical drive; its sideways nozzles apart, because they have their own rating. */
+type FittingRow = { id: string; sourceDeviceId: string };
 function byDrive(
   db: Pick<Context["db"], "constructionFlightFitting">,
   shipId: string,
   burns: readonly Burn[],
+  preReadFittings?: Iterable<FittingRow>,
 ) {
   const byId = new Map(burns.map((b) => [b.id, b.newtonSeconds]));
   const sums = new Map<string, number>();
-  for (const fitting of db.constructionFlightFitting.by_ship.filter(shipId)) {
+  for (const fitting of preReadFittings ??
+    db.constructionFlightFitting.by_ship.filter(shipId)) {
     const impulse = byId.get(fitting.id),
       source = fitting.sourceDeviceId,
       mount = prefabSourceMountId(source);
@@ -55,7 +58,11 @@ export function recordFlightConsumption(
   ctx: Context,
   sampleTick: bigint,
   usage: readonly SystemActuatorConsumption[],
-  options?: { transient?: boolean },
+  options?: {
+    transient?: boolean;
+    compiledOf?: (shipId: string) => { status: string } | null | undefined;
+    fittingsOf?: (shipId: string) => Iterable<FittingRow>;
+  },
 ) {
   if (usage.length > 64 || sampleTick < 0n)
     throw Error("Flight consumption budget");
@@ -85,12 +92,17 @@ export function recordFlightConsumption(
       ids.add(actuator.id);
     }
     if (!sample.actuators.some((a) => a.newtonSeconds > 0)) continue;
-    const compiled = ctx.db.constructionFlightCompiled.shipId.find(
-      sample.bodyId,
-    );
+    const compiled = options?.compiledOf
+      ? options.compiledOf(sample.bodyId)
+      : ctx.db.constructionFlightCompiled.shipId.find(sample.bodyId);
     if (compiled?.status !== "ready")
       throw Error("Compiled flight consumption required");
-    const burns = byDrive(ctx.db, sample.bodyId, sample.actuators);
+    const burns = byDrive(
+      ctx.db,
+      sample.bodyId,
+      sample.actuators,
+      options?.fittingsOf?.(sample.bodyId),
+    );
     const old = lastBurn(ctx.db, sample.bodyId);
     if (old && old.tick >= sampleTick) {
       if (
@@ -115,7 +127,10 @@ export function recordFlightConsumption(
       saveBurns(ctx.db, shipId, sampleTick, burns);
     }
     wakeShipPower(ctx.db, shipId);
-    if (ctx.db.constructionFlightConsumption.shipId.find(shipId))
+    const hasLegacy =
+      typeof ctx.db.constructionFlightConsumption.count !== "function" ||
+      ctx.db.constructionFlightConsumption.count() > 0n;
+    if (hasLegacy && ctx.db.constructionFlightConsumption.shipId.find(shipId))
       ctx.db.constructionFlightConsumption.shipId.delete(shipId);
   }
 }

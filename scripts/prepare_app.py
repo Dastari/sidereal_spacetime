@@ -48,6 +48,8 @@ PUBLISHED_RUNTIME = (
     "ship-objects/salvage-r002/debris.glb",
     "ship-logic/r001",
     "station/cameras-r001",
+    # Jump drives of large ships and their quantum fuel tanks (#248).
+    "jump-drive/r002",
     # Guns and mounts of ships and stations (#761), and their machines (#858).
     "gun-kit/r002",
     "machine-kit/r001",

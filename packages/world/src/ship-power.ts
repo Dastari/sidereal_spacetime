@@ -1,9 +1,10 @@
 import { prepareRepairBays } from "./repair-bay";
 import { isRunningDark } from "./ship-running-dark";
 import {
+  isShieldCharging,
+  shieldSectorsOf,
   suspendShipShields,
   tickShipShields,
-  shieldCharging,
 } from "./ship-shields";
 import { applyPropulsionLoad } from "./ship-propellant";
 import { laserPulseJ } from "@sidereal/sim/ship-defense";
@@ -66,12 +67,12 @@ import {
 } from "./ship-power-level";
 import { shownFuel, shownTanks, syncFuel } from "./shown-figures";
 import {
-  burnTickOf,
   devicesOf,
   ensureDurableBurnsOnIsolateMiss,
   saveCharge,
   saveFigures,
   settleCharge,
+  transientBurnTickOf,
   withFigures,
   tanksOf,
 } from "./ship-running";
@@ -105,6 +106,60 @@ type StateRow = NonNullable<ReturnType<Db["shipPowerState"]["shipId"]["find"]>>;
 type PrefabBinding = NonNullable<ReturnType<typeof prefabBindingOf>>;
 type PinnedShip = { instance: InstanceRow; binding: PrefabBinding };
 const COMPILES = new Map<string, PrefabShipSystemsCompile>();
+interface CompiledPowerMeta {
+  combatDevices: readonly PowerDevice[];
+  cruiseDevices: readonly PowerDevice[];
+  combatFuel: ReturnType<typeof shipSystemsAvailability>;
+  cruiseFuel: ReturnType<typeof shipSystemsAvailability>;
+  componentById: ReadonlyMap<
+    string,
+    PrefabShipSystemsCompile["input"]["catalog"]["components"][number]
+  >;
+  coreIds: readonly string[];
+  combatMountIds: ReadonlySet<string>;
+  hasDroneBay: boolean;
+}
+const COMPILED_META = new WeakMap<
+  PrefabShipSystemsCompile,
+  CompiledPowerMeta
+>();
+function compiledMetaOf(compiled: PrefabShipSystemsCompile): CompiledPowerMeta {
+  let meta = COMPILED_META.get(compiled);
+  if (meta) return meta;
+  const combatDevices = powerDevices(compiled.input, "combat");
+  const cruiseDevices = powerDevices(compiled.input, "cruise");
+  const combatFuel = shipSystemsAvailability(compiled, "combat");
+  const cruiseFuel = shipSystemsAvailability(compiled, "cruise");
+  const componentById = new Map(
+    compiled.input.catalog.components.map((c) => [c.id, c]),
+  );
+  const coreIds = compiled.input.components
+    .filter((p) => p.componentId.startsWith("computer-core."))
+    .map((p) => p.id);
+  const combatMountIds = new Set<string>();
+  for (const p of compiled.input.components) {
+    const def = componentById.get(p.componentId);
+    if (def && (def.weapon || def.id.startsWith("shield-")))
+      combatMountIds.add(p.id);
+  }
+  const hasDroneBay = combatDevices.some((d) =>
+    d.definition.startsWith("drone-bay."),
+  );
+  meta = {
+    combatDevices,
+    cruiseDevices,
+    combatFuel,
+    cruiseFuel,
+    componentById,
+    coreIds,
+    combatMountIds,
+    hasDroneBay,
+  };
+  COMPILED_META.set(compiled, meta);
+  return meta;
+}
+const tableNonEmpty = (table: { count?(): bigint } | undefined) =>
+  !table || typeof table.count !== "function" || table.count() > 0n;
 /** The instance row carries the whole ship document. Decode it once per ship and
  * pass it on; nothing in a power solve can change the pinned document. */
 function pinnedShip(ctx: Pick<Context, "db">, shipId: string): PinnedShip {
@@ -117,27 +172,47 @@ function pinnedShip(ctx: Pick<Context, "db">, shipId: string): PinnedShip {
 function compile(
   ctx: Pick<Context, "db">,
   { instance, binding }: PinnedShip,
-  serviceRoutes = persistedServiceRoutesOf(ctx.db, instance.id),
+  serviceRoutes?: ReturnType<typeof persistedServiceRoutesOf>,
+  flags?: {
+    hasDamage?: boolean;
+    hasMountSlots?: boolean;
+    hasServiceRoutes?: boolean;
+    hasServiceFeedthroughs?: boolean;
+  },
 ) {
   const shipId = instance.id;
-  const conditions = [...ctx.db.shipComponentDamage.by_ship.filter(shipId)].map(
-    (r) => ({ objectId: r.objectId, performance: r.performance }),
-  );
-  const mountSlots = persistedMountSlotsOf(ctx.db, shipId);
-  const serviceFeedthroughs = persistedServiceFeedthroughsOf(ctx.db, shipId);
+  const routes =
+    serviceRoutes ??
+    (flags?.hasServiceRoutes === false
+      ? []
+      : persistedServiceRoutesOf(ctx.db, shipId));
+  const conditions =
+    flags?.hasDamage === false
+      ? []
+      : [...ctx.db.shipComponentDamage.by_ship.filter(shipId)].map((r) => ({
+          objectId: r.objectId,
+          performance: r.performance,
+        }));
+  const mountSlots =
+    flags?.hasMountSlots === false ? [] : persistedMountSlotsOf(ctx.db, shipId);
+  const serviceFeedthroughs =
+    flags?.hasServiceFeedthroughs === false
+      ? []
+      : persistedServiceFeedthroughsOf(ctx.db, shipId);
   const topology =
-    mountSlots.length > 0 ||
-    serviceRoutes.length > 0 ||
-    serviceFeedthroughs.length > 0
-      ? { mountSlots, serviceRoutes, serviceFeedthroughs }
+    mountSlots.length > 0 || routes.length > 0 || serviceFeedthroughs.length > 0
+      ? { mountSlots, serviceRoutes: routes, serviceFeedthroughs }
       : undefined;
-  const key = JSON.stringify([
-    instance.blueprintSha256,
-    instance.revision.toString(),
-    binding.catalog,
-    conditions,
-    topology ?? null,
-  ]);
+  const key =
+    conditions.length === 0 && !topology
+      ? `${instance.blueprintSha256}|${instance.revision}|${binding.catalog}`
+      : JSON.stringify([
+          instance.blueprintSha256,
+          instance.revision.toString(),
+          binding.catalog,
+          conditions,
+          topology ?? null,
+        ]);
   let value = COMPILES.get(key);
   if (!value) {
     value = compilePrefabShipSystems(
@@ -146,7 +221,7 @@ function compile(
       conditions,
       topology,
     );
-    if (COMPILES.size >= 128) COMPILES.clear();
+    if (COMPILES.size >= 512) COMPILES.clear();
     COMPILES.set(key, value);
   }
   return value;
@@ -165,17 +240,25 @@ function reconcile(
     if (!changed) settleCharge(ctx.db, shipId);
     changed = true;
   };
-  const devices = powerDevices(compiled.input);
+  const meta = compiledMetaOf(compiled);
+  const devices = meta.combatDevices;
   const old = devicesOf(ctx.db, shipId);
+  const oldByMount = new Map<string, (typeof old)[number][]>();
+  for (const r of old) {
+    let list = oldByMount.get(r.mountId);
+    if (!list) {
+      list = [];
+      oldByMount.set(r.mountId, list);
+    }
+    list.push(r);
+  }
   const seen = new Set<string>();
   for (const d of devices) {
     const identity = `${catalog}/${d.definition}`;
-    const found = old.find(
-      (r) =>
-        r.mountId === d.id &&
-        r.definition.split("/").at(-1)?.split("@")[0] ===
-          d.definition.split("@")[0],
-    );
+    const baseDef = d.definition.split("@")[0];
+    const found = oldByMount
+      .get(d.id)
+      ?.find((r) => r.definition.split("/").at(-1)?.split("@")[0] === baseDef);
     if (found) {
       seen.add(found.id);
       if (found.definition !== identity || found.energyJ > d.capacityJ) {
@@ -203,9 +286,7 @@ function reconcile(
       running: policy === "legacy" && performance === 1 && d.generationW > 0,
       issuedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
-    const capacityL = compiled.input.catalog.components.find(
-      (c) => c.id === d.definition.split("@")[0],
-    )?.fluids.fuelCapacityL;
+    const capacityL = meta.componentById.get(baseDef)?.fluids.fuelCapacityL;
     if (capacityL)
       ctx.db.shipPropellant.insert({
         id,
@@ -227,18 +308,20 @@ function reconcile(
       { mountId: d.id, energyJ, policy },
     );
   }
-  const fuel = new Map(
-    tanksOf(ctx.db, shipId).map((tank) => [tank.id, tank.remainingL]),
-  );
   let spareJ = 0,
     spareL = 0;
-  for (const row of old)
-    if (!seen.has(row.id)) {
-      change();
-      spareJ += row.energyJ;
-      spareL += fuel.get(row.id) ?? 0;
-      retire(ctx, row);
-    }
+  if (seen.size < old.length) {
+    const fuel = new Map(
+      tanksOf(ctx.db, shipId).map((tank) => [tank.id, tank.remainingL]),
+    );
+    for (const row of old)
+      if (!seen.has(row.id)) {
+        change();
+        spareJ += row.energyJ;
+        spareL += fuel.get(row.id) ?? 0;
+        retire(ctx, row);
+      }
+  }
   if (policy === "refit") pourOver(ctx, shipId, devices, spareJ, spareL);
   if (changed) syncFuel(ctx.db, shipId);
   return changed ? devicesOf(ctx.db, shipId) : old;
@@ -248,7 +331,7 @@ function reconcile(
 function pourOver(
   ctx: Context,
   shipId: string,
-  devices: ReturnType<typeof powerDevices>,
+  devices: readonly PowerDevice[],
   energyJ: number,
   fuelL: number,
 ) {
@@ -526,7 +609,15 @@ export function replaceInstalledPowerDevice(
  * `shipPowerState` row was solved then; a ship that was skipped, failed or left the island
  * has no row. An idle ship therefore needs no write of its own, and the stamp itself is
  * the world step's own clock row. */
-export function stepShipPower(ctx: Context) {
+export interface ShipPowerStepCaches {
+  instances?: Map<string, ReturnType<Db["constructionInstance"]["id"]["find"]>>;
+  ships?: Map<string, boolean>;
+  stations?: Map<string, ReturnType<Db["station"]["shipId"]["find"]>>;
+}
+export function stepShipPower(
+  ctx: Context,
+  sharedCaches?: ShipPowerStepCaches,
+) {
   const now = ctx.timestamp.microsSinceUnixEpoch,
     tick = now / 50_000n;
   const existingClock = ctx.db.shipPowerClock.id.find(0);
@@ -583,21 +674,68 @@ export function stepShipPower(ctx: Context) {
   }
   const current = new Set<string>();
   const written = new Set<string>();
-  const awakeMotions: typeof admitted = [];
+  const awakeMotions: {
+    motion: (typeof admitted)[number];
+    hasShip: boolean;
+  }[] = [];
   const safetyRecheck = new Set<string>();
+  // Hoist empty-table checks once per tick so resting and steady-state ships skip
+  // hundreds of empty-table ABI lookups (#361).
+  const hasSystemsDirty = tableNonEmpty(ctx.db.shipSystemsDirty);
+  const hasTransit = tableNonEmpty(ctx.db.shipTransit);
+  const hasAfterburner = tableNonEmpty(ctx.db.shipAfterburner);
+  const hasJumpDrive = tableNonEmpty(ctx.db.shipJumpDrive);
+  const hasDamage = tableNonEmpty(ctx.db.shipComponentDamage);
+  const hasMountSlots = tableNonEmpty(ctx.db.shipMountSlot);
+  const hasServiceRoutes = tableNonEmpty(ctx.db.shipServiceRoute);
+  const hasServiceFeedthroughs = tableNonEmpty(ctx.db.shipServiceFeedthrough);
+  const hasDisruption = tableNonEmpty(ctx.db.shipDisruption);
+  const hasDeviceSwitch = tableNonEmpty(ctx.db.shipDeviceSwitch);
+  const hasFactoryLoad = tableNonEmpty(ctx.db.factoryLoad);
+  const hasRunningDark = tableNonEmpty(ctx.db.shipRunningDark);
+  const hasShieldImpact = tableNonEmpty(ctx.db.shieldImpact);
+  const hasRepairBay = tableNonEmpty(ctx.db.shipRepairBay);
+  const compileFlags = {
+    hasDamage,
+    hasMountSlots,
+    hasServiceRoutes,
+    hasServiceFeedthroughs,
+  };
+  const shieldFlags = { hasDisruption, hasShieldImpact };
+  const instanceCache = sharedCaches?.instances;
+  const shipCache = sharedCaches?.ships;
+  const stationCache = sharedCaches?.stations;
+  const shipExistsOf = (shipId: string) => {
+    if (shipCache?.has(shipId)) return shipCache.get(shipId)!;
+    const exists = Boolean(ctx.db.ship.id.find(shipId));
+    shipCache?.set(shipId, exists);
+    return exists;
+  };
+  const stationOf = (shipId: string) => {
+    if (stationCache?.has(shipId)) return stationCache.get(shipId);
+    const row = ctx.db.station?.shipId.find(shipId);
+    stationCache?.set(shipId, row);
+    return row;
+  };
   for (const motion of admitted) {
     const shipId = motion.shipId;
     const rest = shipRestOf(ctx.db, shipId);
+    let checkedShip: boolean | undefined;
     if (rest?.power && tick > last.tick) {
       const safetyDue = safetyCheckDue(shipId, "power", tick);
+      checkedShip = shipExistsOf(shipId);
+      // `recordFlightConsumption` and `saveAfterburner` always call `wakeShipPower` on
+      // new burns or afterburner mode changes, so a resting ship only needs an O(1)
+      // in-memory transient-burn check here; the staggered 10-second safety re-check
+      // catches any direct SQL edits to `shipRun` / `shipAfterburner` (#361).
       const fastGuardsOk =
-        Boolean(ctx.db.ship.id.find(shipId)) &&
-        !ctx.db.shipSystemsDirty.shipId.find(shipId) &&
-        !ctx.db.station?.shipId.find(shipId)?.occupantId &&
-        ctx.db.shipTransit?.shipId.find(shipId)?.reason !== "" &&
-        !ctx.db.shipAfterburner?.shipId.find(shipId)?.mode &&
-        !shipJumpDriveDevice(ctx.db, shipId) &&
-        burnTickOf(ctx.db, shipId) < last.tick &&
+        checkedShip &&
+        (!hasSystemsDirty || !ctx.db.shipSystemsDirty.shipId.find(shipId)) &&
+        !stationOf(shipId)?.occupantId &&
+        (!hasTransit ||
+          ctx.db.shipTransit?.shipId.find(shipId)?.reason !== "") &&
+        (!hasJumpDrive || !shipJumpDriveDevice(ctx.db, shipId)) &&
+        transientBurnTickOf(shipId) < last.tick &&
         (ctx.db.shipPowerLevel
           ? !!ctx.db.shipPowerLevel.shipId.find(shipId)
           : !!ctx.db.shipPowerState.shipId.find(shipId));
@@ -607,12 +745,24 @@ export function stepShipPower(ctx: Context) {
       }
       if (safetyDue) safetyRecheck.add(shipId);
     }
-    awakeMotions.push(motion);
+    awakeMotions.push({ motion, hasShip: checkedShip ?? false });
   }
-  const awakeCandidates = awakeMotions.flatMap((motion) => {
-    const instance = ctx.db.constructionInstance.id.find(motion.shipId);
+  const awakeCandidates = awakeMotions.flatMap(({ motion, hasShip }) => {
+    let instance: ReturnType<Db["constructionInstance"]["id"]["find"]>;
+    if (instanceCache) {
+      if (!instanceCache.has(motion.shipId))
+        instanceCache.set(
+          motion.shipId,
+          ctx.db.constructionInstance.id.find(motion.shipId),
+        );
+      instance = instanceCache.get(motion.shipId) ?? null;
+    } else {
+      instance = ctx.db.constructionInstance.id.find(motion.shipId);
+    }
     const binding =
-      instance && ctx.db.ship.id.find(instance.id) && prefabBindingOf(instance);
+      instance &&
+      (hasShip || shipExistsOf(instance.id)) &&
+      prefabBindingOf(instance);
     return instance && binding ? [{ instance, binding, motion }] : [];
   });
   let selected: typeof awakeCandidates;
@@ -673,7 +823,7 @@ export function stepShipPower(ctx: Context) {
     const previous = ctx.db.shipPowerState.shipId.find(shipId);
     if (
       !row ||
-      ctx.db.shipSystemsDirty.shipId.find(shipId) ||
+      (hasSystemsDirty && ctx.db.shipSystemsDirty.shipId.find(shipId)) ||
       row.instanceRevision !== instance.revision
     ) {
       if (safetyRecheck.has(shipId)) warnUnwokenDrift(shipId, "power");
@@ -693,21 +843,24 @@ export function stepShipPower(ctx: Context) {
       current.add(shipId);
       continue;
     }
-    const serviceRoutes = persistedServiceRoutesOf(ctx.db, shipId);
-    const compiled = compile(ctx, pinned, serviceRoutes);
+    const serviceRoutes = hasServiceRoutes
+      ? persistedServiceRoutesOf(ctx.db, shipId)
+      : [];
+    const compiled = compile(ctx, pinned, serviceRoutes, compileFlags);
     if (compiled.inputHash !== row.inputHash) {
       if (safetyRecheck.has(shipId)) warnUnwokenDrift(shipId, "power");
       markShipSystemsDirty(ctx, shipId, "backfill");
       invalidate(ctx, shipId, previous, last.tick);
       continue;
     }
+    const meta = compiledMetaOf(compiled);
     const installed = initializeLegacy(ctx, marker, binding.catalog, compiled);
     // Already solved this tick under an older compile. Consumers refuse the mismatched row.
     if (lastSolvedTick >= tick) {
       if (previous) current.add(shipId);
       continue;
     }
-    const station = ctx.db.station?.shipId.find(shipId);
+    const station = stationOf(shipId);
     const actor =
       station?.operational && station.occupantId
         ? ctx.db.character.id.find(station.occupantId)
@@ -716,7 +869,8 @@ export function stepShipPower(ctx: Context) {
       actor?.connected && actor.shipId === shipId
         ? ctx.db.input.characterId.find(actor.id)
         : undefined;
-    const fieldActive = ctx.db.shipTransit?.shipId.find(shipId)?.reason === "";
+    const fieldActive =
+      hasTransit && ctx.db.shipTransit?.shipId.find(shipId)?.reason === "";
     const mode =
       fieldActive ||
       (actor &&
@@ -734,6 +888,7 @@ export function stepShipPower(ctx: Context) {
       installed,
       mode,
       fieldActive,
+      { hasRunningDark, hasDeviceSwitch },
     );
     const driveSupply = applyPropulsionLoad(
       ctx.db,
@@ -744,15 +899,25 @@ export function stepShipPower(ctx: Context) {
       lastSolvedTick,
       tick,
       isolated,
+      {
+        occupantId: station?.occupantId,
+        afterburnerMode: hasAfterburner ? undefined : "",
+        motion,
+        componentById: meta.componentById,
+        deferFuelSave: true,
+      },
     );
-    const disrupted = new Set(
-      [...ctx.db.shipDisruption.by_ship.filter(shipId)]
-        .filter((row) => row.untilMicros > now)
-        .map((row) => row.mountId.replace(/^mount:/, "")),
-    );
-    const charging = mode === "combat" && shieldCharging(ctx, shipId);
+    const disrupted = hasDisruption
+      ? new Set(
+          [...ctx.db.shipDisruption.by_ship.filter(shipId)]
+            .filter((r) => r.untilMicros > now)
+            .map((r) => r.mountId.replace(/^mount:/, "")),
+        )
+      : EMPTY_STRINGS;
+    const shieldSectors = shieldSectorsOf(ctx, shipId);
+    const charging = mode === "combat" && isShieldCharging(shieldSectors, now);
     for (const d of devices) {
-      if (disrupted.has(d.id.replace(/^mount:/, ""))) {
+      if (disrupted.size > 0 && disrupted.has(d.id.replace(/^mount:/, ""))) {
         d.alive = false;
         d.demandW = 0;
         d.generationW = 0;
@@ -766,6 +931,8 @@ export function stepShipPower(ctx: Context) {
     const chargeLasers: ((supply: Readonly<Record<string, number>>) => void)[] =
       [];
     let lasersSteady = true;
+    const installedByMount = new Map(installed.map((r) => [r.mountId, r]));
+    const installedById = new Map(installed.map((r) => [r.id, r]));
     for (const d of devices) {
       if (
         isolated.has(d.id) ||
@@ -773,10 +940,8 @@ export function stepShipPower(ctx: Context) {
         !d.id.startsWith("mount:")
       )
         continue;
-      const component = compiled.input.catalog.components.find(
-        (c) => c.id === d.definition.split("@")[0],
-      );
-      const installedLaser = installed.find((r) => r.mountId === d.id);
+      const component = meta.componentById.get(d.definition.split("@")[0]);
+      const installedLaser = installedByMount.get(d.id);
       if (!installedLaser || !component) continue;
       const capacity = laserPulseJ(component);
       if (!capacity) continue;
@@ -807,16 +972,21 @@ export function stepShipPower(ctx: Context) {
         else ctx.db.shipWeaponCharge.insert(next);
       });
     }
-    const advanceBays = prepareRepairBays(
-      ctx,
-      shipId,
-      compiled.input,
-      devices,
-      isolated,
-      fieldActive,
-    );
-    const lines = shipLinesDevice(ctx, shipId);
-    const jumpDrive = shipJumpDriveDevice(ctx.db, shipId);
+    const advanceBays =
+      meta.hasDroneBay && hasRepairBay
+        ? prepareRepairBays(
+            ctx,
+            shipId,
+            compiled.input,
+            devices,
+            isolated,
+            fieldActive,
+          )
+        : undefined;
+    const lines = hasFactoryLoad ? shipLinesDevice(ctx, shipId) : undefined;
+    const jumpDrive = hasJumpDrive
+      ? shipJumpDriveDevice(ctx.db, shipId)
+      : undefined;
     const extraDevices = [
       ...(lines ? [lines] : []),
       ...(jumpDrive ? [jumpDrive] : []),
@@ -843,7 +1013,7 @@ export function stepShipPower(ctx: Context) {
     let devicesSteady = true;
     for (const state of result.devices) {
       if (state.id === lines?.id || state.id === jumpDrive?.id) continue;
-      const old = installed.find((r) => r.id === state.uuid)!;
+      const old = installedById.get(state.uuid)!;
       if (old.energyJ !== state.energyJ || old.running !== state.running)
         devicesSteady = false;
       if (old.running !== state.running)
@@ -875,7 +1045,9 @@ export function stepShipPower(ctx: Context) {
     // through `allocateConstructionServices` so severed conduits/feedthroughs cut supply.
     const hasPowerRoutes = serviceRoutes.some((r) => r.networkKind === "power");
     if (hasPowerRoutes) {
-      const shipFeedthroughs = persistedServiceFeedthroughsOf(ctx.db, shipId);
+      const shipFeedthroughs = hasServiceFeedthroughs
+        ? persistedServiceFeedthroughsOf(ctx.db, shipId)
+        : [];
       const stateById = new Map(result.devices.map((s) => [s.id, s]));
       const routeSupplies = devices
         .map((d) => {
@@ -915,9 +1087,7 @@ export function stepShipPower(ctx: Context) {
     if (jumpDrive) supply[jumpDrive.id] = result.supply[jumpDrive.id] ?? 0;
     for (const charge of chargeLasers) charge(supply);
     advanceBays?.(supply);
-    const coreIds = compiled.input.components
-      .filter((p) => p.componentId.startsWith("computer-core."))
-      .map((p) => p.id);
+    const coreIds = meta.coreIds;
     for (const id of coreIds)
       if ((compiled.input.performance?.[id] ?? 1) < 1) supply[id] = 0;
     const corePowered = coreIds.some(
@@ -931,9 +1101,7 @@ export function stepShipPower(ctx: Context) {
       generator = false;
     for (const d of devices) {
       if (!d.definition.startsWith("shield-")) continue;
-      const shield = compiled.input.catalog.components.find(
-        (c) => c.id === d.definition.split("@")[0],
-      )?.shield;
+      const shield = meta.componentById.get(d.definition.split("@")[0])?.shield;
       if (!shield) continue;
       const ready = d.alive && (supply[d.id] ?? 0) >= 1;
       if (shield.role === "emitter") {
@@ -955,6 +1123,7 @@ export function stepShipPower(ctx: Context) {
       charging ? rechargePerS : 0,
       delayS,
       mode === "combat" && corePowered && emitter && generator,
+      { ...shieldFlags, preReadSectors: shieldSectors },
     );
     const supplyJson = JSON.stringify(supply);
     const next = {
@@ -974,11 +1143,19 @@ export function stepShipPower(ctx: Context) {
       brownout: result.networks.some((r) => r.brownout),
       corePowered,
       supplyJson,
-      networksJson: JSON.stringify(result.networks),
+      networksJson: "",
     };
-    const figuresChanged = saveFigures(ctx.db, shipId, next);
+    const figuresChanged = saveFigures(
+      ctx.db,
+      shipId,
+      next,
+      driveSupply.pendingFuel,
+    );
+    if (driveSupply.pendingFuel && figuresChanged)
+      wakeShipPower(ctx.db, shipId);
     const solveChanged = !previous || !sameSolve(previous, next);
     if (solveChanged) {
+      next.networksJson = JSON.stringify(result.networks);
       written.add(shipId);
       if (previous) ctx.db.shipPowerState.shipId.update(next);
       else ctx.db.shipPowerState.insert(next);
@@ -1224,13 +1401,17 @@ export function prefabPowerStatus(
 export function prefabPowerReady(
   ctx: { db: ReadContext["db"]; timestamp?: Context["timestamp"] },
   shipId: string,
+  instance?: InstanceRow | null,
 ) {
-  const instance = ctx.db.constructionInstance.id.find(shipId);
+  const row =
+    instance === undefined
+      ? ctx.db.constructionInstance.id.find(shipId)
+      : instance;
   // The power runtime governs prefab ships only; other construction admissions retain their gate.
   return (
-    !instance ||
-    !prefabBindingOf(instance) ||
-    !!currentShipPower(ctx, shipId, instance)?.corePowered
+    !row ||
+    !prefabBindingOf(row) ||
+    !!currentShipPower(ctx, shipId, row)?.corePowered
   );
 }
 export function powerSupplyOf(
@@ -1249,10 +1430,12 @@ function ownedShips(ctx: ReadContext) {
   }
   return ids;
 }
-function readableShips(ctx: ReadContext) {
+const EMPTY_STRINGS: ReadonlySet<string> = new Set();
+function readableShipsWithActors(ctx: ReadContext) {
   const ids = ownedShips(ctx);
+  const actors = activeCharacterListFor(ctx.db, ctx.sender);
   let count = 0;
-  for (const actor of activeCharacterListFor(ctx.db, ctx.sender)) {
+  for (const actor of actors) {
     if (++count > 4) break;
     const visit = ctx.db.constructionPassengerVisit.characterId.find(actor.id);
     if (
@@ -1261,7 +1444,10 @@ function readableShips(ctx: ReadContext) {
     )
       ids.add(actor.shipId);
   }
-  return ids;
+  return { ids, actors };
+}
+function readableShips(ctx: ReadContext) {
+  return readableShipsWithActors(ctx).ids;
 }
 export const tankProjection = t.row("ShipTankStatus", {
   id: t.string().primaryKey(),
@@ -1311,8 +1497,12 @@ export const powerDeviceProjection = t.row("ShipPowerDeviceStatus", {
   running: t.bool(),
 });
 /** The sender's active character sits at the helm of this ship. */
-function pilotsShip(ctx: ReadContext, shipId: string) {
-  return activeCharacterListFor(ctx.db, ctx.sender).some(
+function pilotsShip(
+  ctx: ReadContext,
+  shipId: string,
+  actors = activeCharacterListFor(ctx.db, ctx.sender),
+) {
+  return actors.some(
     ({ id }) =>
       ctx.db.constructionPilotSeat.characterId.find(id)?.shipId === shipId ||
       ctx.db.station.shipId.find(shipId)?.occupantId === id,
@@ -1322,10 +1512,11 @@ function pilotsShip(ctx: ReadContext, shipId: string) {
  * it is the last solve that changed something, so the row changes only with its figures and the
  * view does not run at every step (#512). */
 export function ownShipPower(ctx: ReadContext) {
-  return [...readableShips(ctx)].flatMap((id) => {
+  const { ids, actors } = readableShipsWithActors(ctx);
+  return [...ids].flatMap((id) => {
     const row = currentShipPower(ctx, id);
     if (!row) return [];
-    const { tick } = pilotsShip(ctx, id)
+    const { tick } = pilotsShip(ctx, id, actors)
       ? row
       : ctx.db.shipPowerState.shipId.find(id)!;
     const {
@@ -1429,38 +1620,43 @@ function prepareShipPowerDevices(
   installed: readonly { id: string; mountId: string }[],
   mode: "combat" | "cruise",
   fieldActive: boolean,
+  flags?: { hasRunningDark?: boolean; hasDeviceSwitch?: boolean },
 ) {
-  const fuel = shipSystemsAvailability(compiled, mode);
+  const meta = compiledMetaOf(compiled);
+  const fuel = mode === "cruise" ? meta.cruiseFuel : meta.combatFuel;
+  const baseDevices =
+    mode === "cruise" ? meta.cruiseDevices : meta.combatDevices;
   // A reactor needs a connected fuel source to start.
   // An intact but starved source is stopped without damaging any installed store.
-  const devices = powerDevices(compiled.input, mode).map((d) =>
+  const devices = baseDevices.map((d) =>
     d.generationW > 0 && (fuel[d.id]?.fuel ?? 1) < 1
       ? { ...d, generationW: 0, demandW: 0, idleW: 0 }
-      : d,
+      : { ...d },
   );
   // Settle the previous flight impulse even if a switch just opened.
   // Do not simulate destruction or discharge storage when a device is isolated.
   const isolated = new Set<string>();
   // Transit temporarily cuts the bus from spool-up through drop. Keep physical switch settings.
   // A dark ship gives its shields and weapons no power either.
-  if (fieldActive || isRunningDark(db, shipId)) {
-    const combat = new Set(
-      compiled.input.catalog.components
-        .filter((c) => c.weapon || c.id.startsWith("shield-"))
-        .map((c) => c.id),
-    );
-    for (const p of compiled.input.components)
-      if (combat.has(p.componentId)) isolated.add(p.id);
+  if (
+    fieldActive ||
+    (flags?.hasRunningDark !== false && isRunningDark(db, shipId))
+  ) {
+    for (const id of meta.combatMountIds) isolated.add(id);
   }
-  for (const sw of db.shipDeviceSwitch.by_ship.filter(shipId)) {
-    if (!sw.enabled) {
-      const device = installed.find((d) => d.id === sw.deviceId);
-      if (device) isolated.add(device.mountId);
+  if (flags?.hasDeviceSwitch !== false) {
+    for (const sw of db.shipDeviceSwitch.by_ship.filter(shipId)) {
+      if (!sw.enabled) {
+        const device = installed.find((d) => d.id === sw.deviceId);
+        if (device) isolated.add(device.mountId);
+      }
     }
   }
-  for (const d of devices) {
-    if (!isolated.has(d.id)) continue;
-    d.generationW = d.demandW = d.idleW = 0;
+  if (isolated.size > 0) {
+    for (const d of devices) {
+      if (!isolated.has(d.id)) continue;
+      d.generationW = d.demandW = d.idleW = 0;
+    }
   }
   return { fuel, devices, isolated };
 }

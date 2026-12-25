@@ -125,6 +125,7 @@ export interface SharedPhysicsContext extends Omit<InputControlContext, "db"> {
           update(row: Output): unknown;
         };
         insert(row: Output): unknown;
+        count?(): bigint;
       };
     };
 }
@@ -307,9 +308,17 @@ const CLUSTER_PROXIMITY_MARGIN_M = 150;
 const DEFAULT_SHIP_BOUND_M = 60;
 const STEP_SECONDS = 0.05;
 
+/** Last verified `actuator_output` actuator-id list per ship, gated by `actuatorOutput.count()`
+ * so steady-state flight skips re-reading ~18 `actuator_output` rows per active ship (#361). */
+const KNOWN_OUTPUT_IDS = new Map<string, readonly string[]>();
+let lastVerifiedOutputCount: bigint | undefined;
+const MAX_KNOWN_OUTPUT_ENTRIES = 512;
+
 export function clearPhysicsStepCursor() {
   LAST_PHYSICS_STEP_SEQ.clear();
   DEFERRED_COAST_STEPS.clear();
+  KNOWN_OUTPUT_IDS.clear();
+  lastVerifiedOutputCount = undefined;
   nextPhysicsStepSeq = 1n;
 }
 
@@ -420,7 +429,12 @@ export function stepSharedWorld(
     definitionForShip(
       shipId: string,
     ): ReturnType<typeof resolveShipFlightDefinition>;
-    canPilot(characterId: string): boolean;
+    canPilot(
+      characterId: string,
+      shipId?: string,
+      definition?: ReturnType<typeof resolveShipFlightDefinition>,
+      shipMotion?: ShipMotionRow,
+    ): boolean;
     recordConsumption(
       sampleTick: bigint,
       usage: readonly SystemActuatorConsumption[],
@@ -431,6 +445,13 @@ export function stepSharedWorld(
       trace: readonly MotionSegment[],
       tick: bigint,
     ): boolean;
+    /** Optional per-step read caches shared with `stepShipPower` (#361). */
+    preRead?: {
+      shipExists?(shipId: string): boolean;
+      stationOf?(
+        shipId: string,
+      ): ReturnType<SharedPhysicsContext["db"]["station"]["shipId"]["find"]>;
+    };
     /** The world step's own clock. Without it the system row keeps the tick itself and
      * every moving body is written on every step. */
     clock?: {
@@ -505,6 +526,8 @@ export function stepSharedWorld(
     reason: string,
     targetShips: readonly ShipMotionRow[] = allStoredShips,
   ): SharedPhysicsReport => {
+    KNOWN_OUTPUT_IDS.clear();
+    lastVerifiedOutputCount = undefined;
     // No command was integrated. Clear retained telemetry for the affected ships
     // so a rejected initial definition cannot leave another ship's old burn lit.
     for (const ship of targetShips) {
@@ -590,19 +613,36 @@ export function stepSharedWorld(
     radius: number;
     canMove: boolean;
     lastStepped: bigint;
+    station: ReturnType<
+      SharedPhysicsContext["db"]["station"]["shipId"]["find"]
+    >;
+    transit: ReturnType<TransitHooks["read"]> | undefined;
+    inField: boolean;
+    berth: StationBerth | undefined;
+    untouchable: boolean;
   };
   const restingCandidates: Candidate[] = [];
   const activeCandidates: Candidate[] = [];
   const flightDirtyTable = (
     ctx.db as {
-      constructionFlightDirty?: { shipId: { find(id: string): unknown } };
+      constructionFlightDirty?: {
+        shipId: { find(id: string): unknown };
+        count?(): bigint;
+      };
     }
   ).constructionFlightDirty;
+  const hasFlightDirty =
+    Boolean(flightDirtyTable) &&
+    (!flightDirtyTable!.count || flightDirtyTable!.count() > 0n);
   for (const ship of allStoredShips) {
-    if (ship.systemId !== systemId || !ctx.db.ship.id.find(ship.shipId))
+    const shipExists = hooks.preRead?.shipExists
+      ? hooks.preRead.shipExists(ship.shipId)
+      : Boolean(ctx.db.ship.id.find(ship.shipId));
+    if (ship.systemId !== systemId || !shipExists)
       return rejectIsland("invalid-system-ship");
     const rest = shipRestOf(ctx.db, ship.shipId);
-    const flightDirty = Boolean(flightDirtyTable?.shipId.find(ship.shipId));
+    const flightDirty =
+      hasFlightDirty && Boolean(flightDirtyTable!.shipId.find(ship.shipId));
     const safetyDue = Boolean(
       rest?.flight &&
       !flightDirty &&
@@ -613,7 +653,9 @@ export function stepSharedWorld(
         ? cachedFlightDefinition(ship.shipId, rest.flightKey)
         : undefined;
     const behind = drift?.behind(ship.shipId, ship.serverTick) ?? 0;
-    const station = ctx.db.station.shipId.find(ship.shipId);
+    const station = hooks.preRead?.stationOf
+      ? hooks.preRead.stationOf(ship.shipId)
+      : ctx.db.station.shipId.find(ship.shipId);
     const transit = hooks.transit?.read(ship.shipId);
     const inField = transit?.reason === "";
     const berth = hooks.stationKeeping?.(ship.shipId);
@@ -641,6 +683,11 @@ export function stepSharedWorld(
       radius,
       canMove,
       lastStepped: LAST_PHYSICS_STEP_SEQ.get(ship.shipId) ?? 0n,
+      station,
+      transit,
+      inField,
+      berth,
+      untouchable,
     };
     if (cached && !canMove && !untouchable) restingCandidates.push(candidate);
     else activeCandidates.push(candidate);
@@ -812,7 +859,7 @@ export function stepSharedWorld(
           return model ? contactOutline(model) : undefined;
         })();
     if (cached) flightRest.add(ship.shipId);
-    const berth = hooks.stationKeeping?.(ship.shipId);
+    const { berth, untouchable, station, transit, inField } = candidate;
     bodies.push({
       ...motion,
       ...definition.hull,
@@ -821,7 +868,7 @@ export function stepSharedWorld(
       massKg: mass.massKg,
       inertia: mass.inertiaKgM2,
       ...(berth ? { contactMassFactor: STATION_KEEPING.massFactor } : {}),
-      ...(hooks.untouchable?.(ship.shipId) && { solidFor: NOBODY }),
+      ...(untouchable && { solidFor: NOBODY }),
     });
     if (berth) {
       // Unmanned platforms accept no helm, transit or overdrive. Their keeper is
@@ -852,7 +899,6 @@ export function stepSharedWorld(
       }
       continue;
     }
-    const station = ctx.db.station.shipId.find(ship.shipId);
     const actor = station?.occupantId
       ? ctx.db.character.id.find(station.occupantId)
       : undefined;
@@ -863,8 +909,6 @@ export function stepSharedWorld(
     const age = input
       ? ctx.timestamp.microsSinceUnixEpoch - input.updatedMicros
       : -1n;
-    const transit = hooks.transit?.read(ship.shipId);
-    const inField = transit?.reason === "";
     // Holding the seat and lease is separate from a drive reading being ready.
     const helm = !!(
       station?.operational &&
@@ -885,7 +929,7 @@ export function stepSharedWorld(
       definition.status === "ready" &&
       definition.computer.installed &&
       definition.computer.powered &&
-      hooks.canPilot(actor.id)
+      hooks.canPilot(actor.id, ship.shipId, definition, ship)
     );
     if (definition.status === "ready") {
       const dark = !inField && !!hooks.runningDark?.(ship.shipId);
@@ -1060,6 +1104,12 @@ export function stepSharedWorld(
     throw error;
   }
   for (const row of updates) hooks.transit!.write(row);
+  const updatedTransit = updates.length
+    ? new Map(updates.map((row) => [row.shipId, row]))
+    : undefined;
+  const candidateByShip = new Map(
+    selectedCandidates.map((c) => [c.ship.shipId, c]),
+  );
   if (hooks.afterburner) {
     const heatShips =
       flightRest.size > 0
@@ -1160,9 +1210,25 @@ export function stepSharedWorld(
     ]),
   );
   // Which engines a ship has. What they do is in `ship_running` and the shown rows.
+  const outputCount = ctx.db.actuatorOutput.count?.();
+  if (outputCount === undefined || outputCount !== lastVerifiedOutputCount)
+    KNOWN_OUTPUT_IDS.clear();
+  const verifiedOutputs = new Set<string>();
   const listed = new Set<string>();
   for (const ship of ships) {
     if (skipOutputShips.has(ship.shipId)) continue;
+    const cmd = commandByShip.get(ship.shipId);
+    if (outputCount !== undefined && cmd) {
+      const known = KNOWN_OUTPUT_IDS.get(ship.shipId);
+      if (
+        known &&
+        known.length === cmd.actuators.length &&
+        cmd.actuators.every((a, i) => known[i] === a.id)
+      ) {
+        verifiedOutputs.add(ship.shipId);
+        continue;
+      }
+    }
     const current = outputs.get(ship.shipId);
     const oldOutputs = limited(
       ctx.db.actuatorOutput.by_ship.filter(ship.shipId),
@@ -1179,27 +1245,42 @@ export function stepSharedWorld(
       ctx.db.actuatorOutput.id.delete(old.id);
       report.changedOutputs++;
     }
-    if (!current) dropJets(ctx.db, ship.shipId);
+    if (!current) {
+      dropJets(ctx.db, ship.shipId);
+      KNOWN_OUTPUT_IDS.delete(ship.shipId);
+    }
   }
   for (const command of result.commands) {
     if (skipOutputShips.has(command.bodyId)) continue;
-    for (const actuator of command.actuators) {
-      const id = `${command.bodyId}:${actuator.id}`,
-        motion = shipRows.get(command.bodyId)!;
-      if (listed.has(id)) continue;
-      // Engine-status views promise the complete installed actuator set. Backfill
-      // each missing row once, then preserve steady idle silence.
-      // This also repairs ships admitted before automatic shared entry existed.
-      ctx.db.actuatorOutput.insert({
-        id,
-        shipId: command.bodyId,
-        actuatorId: actuator.id,
-        throttle: 0,
-        tick: sampleTick > motion.serverTick ? sampleTick : motion.serverTick,
-      });
-      report.changedOutputs++;
+    if (!verifiedOutputs.has(command.bodyId)) {
+      for (const actuator of command.actuators) {
+        const id = `${command.bodyId}:${actuator.id}`,
+          motion = shipRows.get(command.bodyId)!;
+        if (listed.has(id)) continue;
+        // Engine-status views promise the complete installed actuator set. Backfill
+        // each missing row once, then preserve steady idle silence.
+        // This also repairs ships admitted before automatic shared entry existed.
+        ctx.db.actuatorOutput.insert({
+          id,
+          shipId: command.bodyId,
+          actuatorId: actuator.id,
+          throttle: 0,
+          tick: sampleTick > motion.serverTick ? sampleTick : motion.serverTick,
+        });
+        report.changedOutputs++;
+      }
+      if (outputCount !== undefined) {
+        if (KNOWN_OUTPUT_IDS.size >= MAX_KNOWN_OUTPUT_ENTRIES)
+          KNOWN_OUTPUT_IDS.clear();
+        KNOWN_OUTPUT_IDS.set(
+          command.bodyId,
+          command.actuators.map((a) => a.id),
+        );
+      }
     }
-    const transitNow = hooks.transit?.read(command.bodyId);
+    const transitNow =
+      updatedTransit?.get(command.bodyId) ??
+      candidateByShip.get(command.bodyId)?.transit;
     const flight = flights.get(command.bodyId);
     const inCruise =
       Boolean(transitNow && transitNow.reason === "") &&
@@ -1241,6 +1322,8 @@ export function stepSharedWorld(
       wakeShipFlight(ctx.db, command.bodyId);
     }
   }
+  if (outputCount !== undefined)
+    lastVerifiedOutputCount = ctx.db.actuatorOutput.count!();
   // The step clock already says this sample ran. Without one, write one small clock
   // per active sample. Admission motion stamps are not proof that physics has run.
   if (

@@ -1,11 +1,18 @@
 import {
   FACE_NORMALS,
   G,
+  SHAPE_TILE_IDS,
   fullCells,
   insideOutline,
+  placedTilePolygon,
   placedTileSize,
+  signedArea,
   type FaceNormal,
+  type Pt,
+  type QuarterTurn,
   type RoomTypeId,
+  type ShapeTileId,
+  type ShapeTilePlacement,
 } from "@sidereal/content/construction-grammar";
 import { cabinPiece } from "@sidereal/content/cabin-furniture";
 import { ROOM_PROPS } from "@sidereal/content/ship-furniture";
@@ -28,6 +35,7 @@ import {
   PILOT_CHAIR,
   PREFAB_FIXTURE_DESIGNS,
   WAKE_ZONE_ID,
+  canopySegments,
   deckApproachZones,
   deriveInterior,
   fixtureIssues,
@@ -59,6 +67,7 @@ import {
   type VolumeGeometry,
 } from "@sidereal/content/ship-prefab";
 import { engineExhaustBlocked } from "./ship-build-check";
+import { bendAt } from "./structure/outline";
 import { outsidePlan, vesselPlan } from "./vessel-plan";
 
 /**
@@ -107,9 +116,15 @@ export type VesselCommand =
   | { do: "replace"; id: string; newId: string; what: string }
   /** Only undo makes it; it is checked like "place". */
   | { do: "restore"; piece: StoredPiece }
-  /** Add one 1 × 1 m hull tile inside the hull plan border (#940). */
-  | { do: "hull-add"; cell: [number, number] }
-  /** Remove one 1 × 1 m exterior hull tile outside rooms (#940). */
+  /** Add one hull tile (square, slope, or convex arc) inside the hull plan border (#940). */
+  | {
+      do: "hull-add";
+      cell: [number, number];
+      shape?: ShapeTileId;
+      rot?: QuarterTurn;
+      reflected?: boolean;
+    }
+  /** Remove one exterior hull tile (square, slope, or arc) outside rooms (#940). */
   | { do: "hull-remove"; cell: [number, number] }
   /** Stamp a predefined room onto free deck-0 hull tiles (#940). */
   | {
@@ -904,12 +919,50 @@ function readCommand(value: unknown): VesselCommand {
         },
       };
     }
-    case "hull-add":
+    case "hull-add": {
+      const o = fields(value, ["do", "cell"], ["shape", "rot", "reflected"]);
+      const cell = spot(o.cell);
+      if (!Number.isInteger(cell[0]) || !Number.isInteger(cell[1]))
+        throw new Refused("command", "A hull tile must stand on whole metres");
+      let shape: ShapeTileId | undefined;
+      if (o.shape !== undefined) {
+        if (
+          typeof o.shape !== "string" ||
+          !SHAPE_TILE_IDS.includes(o.shape as ShapeTileId)
+        )
+          throw new Refused("command", "A hull tile shape is not valid");
+        shape = o.shape as ShapeTileId;
+      }
+      let rot: QuarterTurn | undefined;
+      if (o.rot !== undefined) {
+        if (
+          typeof o.rot !== "number" ||
+          !Number.isInteger(o.rot) ||
+          o.rot < 0 ||
+          o.rot > 3
+        )
+          throw new Refused("command", "A hull tile rotation is not valid");
+        rot = o.rot as QuarterTurn;
+      }
+      let reflected: boolean | undefined;
+      if (o.reflected !== undefined) {
+        if (typeof o.reflected !== "boolean")
+          throw new Refused("command", "A hull tile mirror flag is not valid");
+        reflected = o.reflected;
+      }
+      return {
+        do: "hull-add",
+        cell,
+        ...(shape !== undefined ? { shape } : {}),
+        ...(rot !== undefined ? { rot } : {}),
+        ...(reflected !== undefined ? { reflected } : {}),
+      };
+    }
     case "hull-remove": {
       const cell = spot(fields(value, ["do", "cell"]).cell);
       if (!Number.isInteger(cell[0]) || !Number.isInteger(cell[1]))
         throw new Refused("command", "A hull tile must stand on whole metres");
-      return { do: kind, cell };
+      return { do: "hull-remove", cell };
     }
     case "room-stamp": {
       const o = fields(value, ["do", "id", "stamp", "at"], ["turn"]);
@@ -1327,7 +1380,19 @@ function apply(w: Working, c: VesselCommand) {
     }
     case "hull-add": {
       const [x, y] = c.cell;
-      const why = hullTileReason(w.doc, "add", [x, y], w.catalog, w.profile);
+      const spec: HullTileSpec = {
+        shape: c.shape ?? "square",
+        rot: c.rot ?? 0,
+        reflected: c.reflected ?? false,
+      };
+      const why = hullTileReason(
+        w.doc,
+        "add",
+        [x, y],
+        w.catalog,
+        w.profile,
+        spec,
+      );
       if (why) throw new Refused(why.code, why.text);
       const { hullIdx, hull } = hullAnalysisOf(w.doc, w.catalog);
       const nextHull = {
@@ -1335,11 +1400,11 @@ function apply(w: Working, c: VesselCommand) {
         tiles: [
           ...hull!.tiles,
           {
-            shape: "square" as const,
+            shape: spec.shape,
             x,
             y,
-            rot: 0 as const,
-            reflected: false,
+            rot: spec.rot,
+            reflected: spec.reflected,
           },
         ],
       };
@@ -1356,6 +1421,7 @@ function apply(w: Working, c: VesselCommand) {
       if (why) throw new Refused(why.code, why.text);
       const { hullIdx, hull, hullTileAt } = hullAnalysisOf(w.doc, w.catalog);
       const tileIdx = hullTileAt.get(`${x},${y}`)!;
+      const removed = hull!.tiles[tileIdx]!;
       const nextHull = {
         ...hull!,
         tiles: swapped(hull!.tiles, tileIdx, 1),
@@ -1364,7 +1430,17 @@ function apply(w: Working, c: VesselCommand) {
         ...w.doc,
         volumes: swapped(w.doc.volumes, hullIdx, 1, nextHull),
       };
-      undo({ do: "hull-add", cell: [x, y] });
+      undo({
+        do: "hull-add",
+        cell: [removed.x, removed.y],
+        ...(removed.shape !== "square" || removed.rot !== 0 || removed.reflected
+          ? {
+              shape: removed.shape,
+              rot: removed.rot,
+              reflected: removed.reflected,
+            }
+          : {}),
+      });
       return;
     }
     case "room-stamp": {
@@ -2062,6 +2138,80 @@ export function sideGunArcClearance(
 
 // ---------------------------------------------------------------- exterior hull & sockets (#940)
 
+/** All player-buildable deck-0 hull tile shapes (no inward-curving concave arcs until #1021). */
+export const PLAYER_HULL_SHAPES: readonly ShapeTileId[] = [
+  "square",
+  "slope1",
+  "slope2",
+  "slope3",
+  "slope4",
+  "arc1",
+  "arc2",
+  "arc3",
+  "arc4",
+];
+
+export interface HullTileSpec {
+  readonly shape: ShapeTileId;
+  readonly rot: QuarterTurn;
+  readonly reflected: boolean;
+}
+
+const SYMMETRIC_ORIENTATIONS: readonly {
+  readonly rot: QuarterTurn;
+  readonly reflected: boolean;
+}[] = [
+  { rot: 0, reflected: false },
+  { rot: 1, reflected: false },
+  { rot: 2, reflected: false },
+  { rot: 3, reflected: false },
+];
+
+const ASYMMETRIC_ORIENTATIONS: readonly {
+  readonly rot: QuarterTurn;
+  readonly reflected: boolean;
+}[] = [
+  { rot: 0, reflected: false },
+  { rot: 0, reflected: true },
+  { rot: 1, reflected: false },
+  { rot: 1, reflected: true },
+  { rot: 2, reflected: false },
+  { rot: 2, reflected: true },
+  { rot: 3, reflected: false },
+  { rot: 3, reflected: true },
+];
+
+const SQUARE_ORIENTATIONS: readonly {
+  readonly rot: QuarterTurn;
+  readonly reflected: boolean;
+}[] = [{ rot: 0, reflected: false }];
+
+/** All distinct orientations reachable with R for a hull tile shape (#940). */
+export function hullTileOrientations(
+  shape: ShapeTileId,
+): readonly { readonly rot: QuarterTurn; readonly reflected: boolean }[] {
+  if (shape === "square") return SQUARE_ORIENTATIONS;
+  const spec = G.shapeTiles[shape];
+  if (spec && spec.size[0] !== spec.size[1]) return ASYMMETRIC_ORIENTATIONS;
+  return SYMMETRIC_ORIENTATIONS;
+}
+
+const shapeAreaCache = new Map<ShapeTileId, number>();
+
+/** Footprint area in m² of a hull tile shape. */
+export function hullTileArea(shape: ShapeTileId): number {
+  let a = shapeAreaCache.get(shape);
+  if (a === undefined) {
+    a = Math.abs(
+      signedArea(
+        placedTilePolygon({ x: 0, y: 0, shape, rot: 0, reflected: false }),
+      ),
+    );
+    shapeAreaCache.set(shape, a);
+  }
+  return a;
+}
+
 interface HullAnalysis {
   readonly hullIdx: number;
   readonly hull: ShipPrefabDocumentV1["volumes"][number] | undefined;
@@ -2072,6 +2222,8 @@ interface HullAnalysis {
   readonly squareCells: ReadonlySet<string>;
   /** Cells occupied by any non-hull volume (wings, plates, pods). */
   readonly otherVolumeCells: ReadonlySet<string>;
+  /** Canopy endpoint vertices on deck-0 outline that must stay intact. */
+  readonly canopyEndpoints: readonly (readonly [number, number])[];
   /** Single-pass Tarjan articulation points on the 4-connected hull tile graph. */
   readonly articulationPoints: ReadonlySet<string>;
   /** Exterior air cells reachable from outside the hull bounding box. */
@@ -2229,11 +2381,6 @@ function hullAnalysisOf(
           hullTileAt.set(k, i);
           hullCoords.push([cx, cy]);
           if (t.shape === "square" && w === 1 && h === 1) squareCells.add(k);
-          else
-            removeBlockers.set(k, {
-              code: "hull.shaped",
-              text: "Shaped bow and stern pieces cannot be removed one tile at a time",
-            });
           if (cx < minX) minX = cx;
           if (cy < minY) minY = cy;
           if (cx > maxX) maxX = cx;
@@ -2246,7 +2393,7 @@ function hullAnalysisOf(
   for (let vIdx = 0; vIdx < doc.volumes.length; vIdx++) {
     if (vIdx === hullIdx) continue;
     const v = doc.volumes[vIdx]!;
-    const touchingHull = new Set<string>();
+    const touchingTiles = new Set<number>();
     for (const t of v.tiles) {
       const [w, h] = placedTileSize(t);
       for (let dx = 0; dx < w; dx++) {
@@ -2255,22 +2402,25 @@ function hullAnalysisOf(
           const cy = t.y + dy;
           otherVolumeCells.add(`${cx},${cy}`);
           for (const [ox, oy] of DIRS4) {
-            const nk = `${cx + ox},${cy + oy}`;
-            if (hullTileAt.has(nk)) touchingHull.add(nk);
+            const tileIdx = hullTileAt.get(`${cx + ox},${cy + oy}`);
+            if (tileIdx !== undefined) touchingTiles.add(tileIdx);
           }
         }
       }
     }
     // Any hull tile that is the sole attachment for a wing/plate must stay.
-    if (touchingHull.size === 1) {
-      const [only] = touchingHull;
-      const [hx, hy] = only!.split(",").map(Number) as [number, number];
-      blockRemove(
-        hx,
-        hy,
-        "hull.plate",
-        "A wing or hull plate attaches to this tile",
-      );
+    if (touchingTiles.size === 1 && hull) {
+      const [onlyIdx] = touchingTiles;
+      const onlyTile = hull.tiles[onlyIdx!]!;
+      const [tw, th] = placedTileSize(onlyTile);
+      for (let dx = 0; dx < tw; dx++)
+        for (let dy = 0; dy < th; dy++)
+          blockRemove(
+            onlyTile.x + dx,
+            onlyTile.y + dy,
+            "hull.plate",
+            "A wing or hull plate attaches to this tile",
+          );
     }
   }
 
@@ -2317,6 +2467,52 @@ function hullAnalysisOf(
         blockRemove(x - 1, y, "hull.wall", removeMsg);
         blockAdd(x, y, "hull.wall", addMsg);
         blockAdd(x - 1, y, "hull.wall", addMsg);
+      }
+    }
+  }
+  // Protect every bridge canopy segment (not just its two endpoints) from being covered or removed.
+  if (hullGeom?.outline && canopyEndpoints.length) {
+    const canopyOnly = {
+      ...doc,
+      edges: doc.edges.filter(
+        (e) => (e.deck ?? 0) === 0 && e.type === "canopy",
+      ),
+    };
+    for (const [sa, sb] of canopySegments(
+      canopyOnly,
+      hullGeom.outline.outer,
+      0,
+    )) {
+      const dx = sb[0] - sa[0];
+      const dy = sb[1] - sa[1];
+      const len = Math.hypot(dx, dy);
+      if (len < 1e-6) continue;
+      // Pick the unit normal pointing outside the hull outline.
+      let nx = dy / len;
+      let ny = -dx / len;
+      const mx = (sa[0] + sb[0]) / 2;
+      const my = (sa[1] + sb[1]) / 2;
+      if (insideOutline(hullGeom.outline, mx + nx * 0.2, my + ny * 0.2)) {
+        nx = -nx;
+        ny = -ny;
+      }
+      const steps = Math.max(2, Math.ceil(len * 2));
+      for (let k = 1; k < steps; k++) {
+        const t = k / steps;
+        const px = sa[0] + dx * t;
+        const py = sa[1] + dy * t;
+        blockAdd(
+          Math.floor(px + nx * 0.45),
+          Math.floor(py + ny * 0.45),
+          "hull.wall",
+          "A bridge window opens onto this tile",
+        );
+        blockRemove(
+          Math.floor(px - nx * 0.45),
+          Math.floor(py - ny * 0.45),
+          "hull.wall",
+          "A bridge window stands on this hull wall",
+        );
       }
     }
   }
@@ -2533,6 +2729,7 @@ function hullAnalysisOf(
     hullTileAt,
     squareCells,
     otherVolumeCells,
+    canopyEndpoints,
     articulationPoints,
     outsideAir,
     removeBlockers,
@@ -2542,13 +2739,162 @@ function hullAnalysisOf(
   return analysis;
 }
 
-/** O(1) plain-words check for adding or removing a single 1 x 1 m hull tile (#940). */
+interface StraightLegUnit {
+  /** Index of the straight side of the tile polygon that owns this 1 m unit. */
+  readonly legIndex: number;
+  /** Neighboring cell outside this straight leg. */
+  readonly nx: number;
+  readonly ny: number;
+  /** Local cell offset inside the tile [0..w-1, 0..h-1] that owns this straight unit segment. */
+  readonly dx: number;
+  readonly dy: number;
+  /** Outward unit step from the tile into the neighboring hull cell. */
+  readonly ox: number;
+  readonly oy: number;
+  /** Midpoint and two 0.35 m offset points just inside the neighboring cell (0.05 m past the edge). */
+  readonly probes: readonly (readonly [number, number])[];
+}
+
+const straightLegCache = new Map<string, readonly StraightLegUnit[]>();
+
+/** Axis-aligned 1 m straight leg segments on the boundary of a tile placed at (0, 0). */
+function straightLegUnits(spec: HullTileSpec): readonly StraightLegUnit[] {
+  const k = `${spec.shape}:${spec.rot}:${spec.reflected ? 1 : 0}`;
+  const hit = straightLegCache.get(k);
+  if (hit) return hit;
+  const poly = placedTilePolygon({
+    x: 0,
+    y: 0,
+    shape: spec.shape,
+    rot: spec.rot,
+    reflected: spec.reflected,
+  });
+  const out: StraightLegUnit[] = [];
+  let legIndex = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!;
+    const b = poly[(i + 1) % poly.length]!;
+    if (Math.abs(a[1] - b[1]) < 1e-6) {
+      // CCW polygon: b.x > a.x => bottom edge (outward normal [0, -1]); b.x < a.x => top ([0, +1]).
+      const y = Math.round(a[1]);
+      const dir = b[0] > a[0] ? -1 : 1;
+      const x0 = Math.round(Math.min(a[0], b[0]));
+      const x1 = Math.round(Math.max(a[0], b[0]));
+      const thisLeg = legIndex++;
+      for (let cx = x0; cx < x1; cx++) {
+        const ny = dir < 0 ? y - 1 : y;
+        const dy = dir < 0 ? y : y - 1;
+        const py = y + dir * 0.05;
+        out.push({
+          legIndex: thisLeg,
+          nx: cx,
+          ny,
+          dx: cx,
+          dy,
+          ox: 0,
+          oy: dir,
+          probes: [
+            [cx + 0.5, py],
+            [cx + 0.15, py],
+            [cx + 0.85, py],
+          ],
+        });
+      }
+    } else if (Math.abs(a[0] - b[0]) < 1e-6) {
+      // CCW polygon: b.y > a.y => right edge (outward normal [+1, 0]); b.y < a.y => left ([-1, 0]).
+      const x = Math.round(a[0]);
+      const dir = b[1] > a[1] ? 1 : -1;
+      const y0 = Math.round(Math.min(a[1], b[1]));
+      const y1 = Math.round(Math.max(a[1], b[1]));
+      const thisLeg = legIndex++;
+      for (let cy = y0; cy < y1; cy++) {
+        const nx = dir > 0 ? x : x - 1;
+        const dx = dir > 0 ? x - 1 : x;
+        const px = x + dir * 0.05;
+        out.push({
+          legIndex: thisLeg,
+          nx,
+          ny: cy,
+          dx,
+          dy: cy,
+          ox: dir,
+          oy: 0,
+          probes: [
+            [px, cy + 0.5],
+            [px, cy + 0.15],
+            [px, cy + 0.85],
+          ],
+        });
+      }
+    }
+  }
+  straightLegCache.set(k, out);
+  return out;
+}
+
+/** True when any corner of `outer` forms an acute concave notch tighter than 45° (-137.5° bend). */
+function hasSharpConcaveNotch(outer: readonly Pt[]): boolean {
+  for (let i = 0; i < outer.length; i++) {
+    if (bendAt(outer, i) < -2.4) return true;
+  }
+  return false;
+}
+
+/** Number of contiguous hull runs along the 1-cell perimeter ring around [x..x+w-1, y..y+h-1]. */
+function hullRunsAroundRect(
+  hullCells: ReadonlyMap<string, number>,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): number {
+  if (w === 1 && h === 1) return hullRunsInRing8(hullCells, x, y);
+  const ring: [number, number][] = [];
+  for (let cx = x - 1; cx <= x + w; cx++) ring.push([cx, y - 1]);
+  for (let cy = y; cy <= y + h; cy++) ring.push([x + w, cy]);
+  for (let cx = x + w - 1; cx >= x - 1; cx--) ring.push([cx, y + h]);
+  for (let cy = y + h - 1; cy >= y; cy--) ring.push([x - 1, cy]);
+  let runs = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]!;
+    const b = ring[(i + 1) % ring.length]!;
+    if (hullCells.has(`${a[0]},${a[1]}`) && !hullCells.has(`${b[0]},${b[1]}`))
+      runs++;
+  }
+  return runs;
+}
+
+function keepsCanopyVertices(
+  outer: readonly Pt[] | undefined,
+  canopyEndpoints: readonly (readonly [number, number])[],
+): boolean {
+  if (!canopyEndpoints.length) return true;
+  if (!outer) return false;
+  return canopyEndpoints.every(([px, py]) =>
+    outer.some((q) => Math.abs(q[0] - px) < 1e-6 && Math.abs(q[1] - py) < 1e-6),
+  );
+}
+
+/** Deck-0 hull tile covering `cell`, if any (#940). */
+export function hullTileAtCell(
+  doc: ShipPrefabDocumentV1,
+  cell: readonly [number, number],
+  catalog: Catalog,
+): ShapeTilePlacement | undefined {
+  const a = hullAnalysisOf(doc, catalog);
+  if (!a.hull) return undefined;
+  const idx = a.hullTileAt.get(`${cell[0]},${cell[1]}`);
+  return idx !== undefined ? a.hull.tiles[idx] : undefined;
+}
+
+/** Plain-words check for adding or removing a hull tile (square, slope, or convex arc) (#940). */
 export function hullTileReason(
   doc: ShipPrefabDocumentV1,
   mode: "add" | "remove",
   cell: readonly [number, number],
   catalog: Catalog,
   profile: VesselProfile = PLAYER_PROFILE,
+  spec: HullTileSpec = { shape: "square", rot: 0, reflected: false },
 ): VesselProblem | undefined {
   const [x, y] = cell;
   const a = hullAnalysisOf(doc, catalog);
@@ -2557,52 +2903,183 @@ export function hullTileReason(
   const key = `${x},${y}`;
 
   if (mode === "add") {
+    const tileSpec = G.shapeTiles[spec.shape];
+    if (!tileSpec)
+      return { code: "hull.shape", text: "There is no such hull tile" };
+    if (tileSpec.concave && profile.withinPlan)
+      return {
+        code: "hull.concave",
+        text: "Inward-curving hull tiles are not available yet",
+      };
+    const tile: ShapeTilePlacement = {
+      shape: spec.shape,
+      x,
+      y,
+      rot: spec.rot,
+      reflected: spec.reflected,
+    };
+    const [w, h] = placedTileSize(tile);
     const plan = profile.withinPlan && vesselPlan(doc);
-    if (plan && outsidePlan(plan, [x, y, x + 1, y + 1]))
+    if (plan && outsidePlan(plan, [x, y, x + w, y + h]))
       return {
         code: "plan.outside",
         text: `Outside your plan of ${plan.length} × ${plan.width} m`,
       };
-    if (a.hullTileAt.has(key))
-      return { code: "hull.occupied", text: "A hull tile already stands here" };
-    if (a.otherVolumeCells.has(key))
-      return {
-        code: "hull.occupied",
-        text: "Another part of the hull stands here",
-      };
-    const addBlock = a.addBlockers.get(key);
-    if (addBlock) return addBlock;
-    // Must touch an existing solid edge of the deck-0 hull outline (not just a diagonal slope corner).
+    for (let dx = 0; dx < w; dx++) {
+      for (let dy = 0; dy < h; dy++) {
+        const ck = `${x + dx},${y + dy}`;
+        if (a.hullTileAt.has(ck))
+          return {
+            code: "hull.occupied",
+            text: "A hull tile already stands here",
+          };
+        if (a.otherVolumeCells.has(ck))
+          return {
+            code: "hull.occupied",
+            text: "Another part of the hull stands here",
+          };
+        const addBlock = a.addBlockers.get(ck);
+        if (addBlock) return addBlock;
+      }
+    }
+    // Must touch an existing straight solid edge along one of this tile's straight legs.
     const outline = a.hullGeom?.outline;
-    const touchesFullEdge = DIRS4.some(([dx, dy]) => {
-      if (!a.hullTileAt.has(`${x + dx},${y + dy}`)) return false;
-      if (!outline) return true;
-      const ex = x + 0.5 + dx * 0.55;
-      const ey = y + 0.5 + dy * 0.55;
-      return (
-        insideOutline(outline, ex, ey) &&
-        insideOutline(outline, ex - dy * 0.35, ey + dx * 0.35) &&
-        insideOutline(outline, ex + dy * 0.35, ey - dx * 0.35)
-      );
-    });
-    if (!touchesFullEdge)
+    const legs = straightLegUnits(spec);
+    let touchesStraight = false;
+    let maxLegContact = 0;
+    let hasWideNeck = false;
+    const legContacts = new Map<number, number>();
+    const straightNeighborKeys = new Set<string>();
+    for (const leg of legs) {
+      const nx = x + leg.nx;
+      const ny = y + leg.ny;
+      const nk = `${nx},${ny}`;
+      straightNeighborKeys.add(nk);
+      if (!a.hullTileAt.has(nk)) continue;
+      if (
+        !outline ||
+        leg.probes.every(([px, py]) => insideOutline(outline, x + px, y + py))
+      ) {
+        touchesStraight = true;
+        const count = (legContacts.get(leg.legIndex) ?? 0) + 1;
+        legContacts.set(leg.legIndex, count);
+        if (count > maxLegContact) maxLegContact = count;
+        if (!hasWideNeck) {
+          // Check that the hull behind this touching edge is wider than a 1 m protruding neck.
+          const tx = -leg.oy;
+          const ty = leg.ox;
+          const sideSolid = (cx: number, cy: number) =>
+            a.hullTileAt.has(`${cx},${cy}`) &&
+            (!outline || insideOutline(outline, cx + 0.5, cy + 0.5));
+          const flanked =
+            sideSolid(nx + tx, ny + ty) || sideSolid(nx - tx, ny - ty);
+          const backed = sideSolid(nx + leg.ox, ny + leg.oy);
+          if (flanked && (backed || count >= 2)) hasWideNeck = true;
+        }
+      }
+    }
+    if (!touchesStraight) {
+      if (spec.shape !== "square") {
+        let nearHull = false;
+        for (let dx = 0; dx < w && !nearHull; dx++) {
+          if (
+            a.hullTileAt.has(`${x + dx},${y - 1}`) ||
+            a.hullTileAt.has(`${x + dx},${y + h}`)
+          )
+            nearHull = true;
+        }
+        for (let dy = 0; dy < h && !nearHull; dy++) {
+          if (
+            a.hullTileAt.has(`${x - 1},${y + dy}`) ||
+            a.hullTileAt.has(`${x + w},${y + dy}`)
+          )
+            nearHull = true;
+        }
+        if (nearHull)
+          return {
+            code: "hull.turn",
+            text: "Turn this hull tile (R) so a straight side meets the hull",
+          };
+      }
       return {
         code: "hull.disconnected",
         text: "A hull tile must touch a straight side of the hull",
       };
-    // Only run volumeGeometry when adding this tile bridges two separate hull runs (potential hole).
-    if (hullRunsInRing8(a.hullTileAt, x, y) >= 2) {
+    }
+    // Refuse loose wedges dangling off a 1 m short leg or a 1 m-wide hull neck (#940).
+    if (spec.shape !== "square") {
+      if (Math.max(w, h) >= 2 && maxLegContact < 2) {
+        return {
+          code: "hull.neck",
+          text: "Attach this piece along at least 2 m of hull side, or add hull tiles beside it first",
+        };
+      }
+      if (!hasWideNeck) {
+        return {
+          code: "hull.neck",
+          text: "Hull behind this piece is only 1 m wide — add hull tiles beside it first",
+        };
+      }
+    }
+    // Check whether adding this tile could enclose a hole, kiss a non-straight side, create a sharp notch, or alter a canopy vertex.
+    const nearCanopy =
+      spec.shape !== "square" &&
+      a.canopyEndpoints.some(
+        ([px, py]) =>
+          px >= x - 1 && px <= x + w + 1 && py >= y - 1 && py <= y + h + 1,
+      );
+    let nonStraightTouch = false;
+    let touchesShapedNeighbor = false;
+    if (spec.shape !== "square") {
+      for (let dx = -1; dx <= w && !touchesShapedNeighbor; dx++) {
+        for (const ny of [y - 1, y + h]) {
+          const nk = `${x + dx},${ny}`;
+          if (!a.hullTileAt.has(nk)) continue;
+          if (!a.squareCells.has(nk)) touchesShapedNeighbor = true;
+          if (dx >= 0 && dx < w && !straightNeighborKeys.has(nk))
+            nonStraightTouch = true;
+        }
+      }
+      for (
+        let dy = 0;
+        dy < h && (!nonStraightTouch || !touchesShapedNeighbor);
+        dy++
+      ) {
+        for (const nx of [x - 1, x + w]) {
+          const nk = `${nx},${y + dy}`;
+          if (!a.hullTileAt.has(nk)) continue;
+          if (!a.squareCells.has(nk)) touchesShapedNeighbor = true;
+          if (!straightNeighborKeys.has(nk)) nonStraightTouch = true;
+        }
+      }
+    }
+    if (
+      nearCanopy ||
+      nonStraightTouch ||
+      touchesShapedNeighbor ||
+      hullRunsAroundRect(a.hullTileAt, x, y, w, h) >= 2
+    ) {
       const geom = volumeGeometry({
         ...a.hull,
-        tiles: [
-          ...a.hull.tiles,
-          { shape: "square", x, y, rot: 0, reflected: false },
-        ],
+        tiles: [...a.hull.tiles, tile],
       });
       if (!geom.outline || geom.outline.holes.length > 0)
         return {
           code: "hull.not-closed",
           text: "The hull must stay one closed shape with no holes",
+        };
+      if (spec.shape !== "square" && hasSharpConcaveNotch(geom.outline.outer))
+        return {
+          code: "hull.pinch",
+          text: "This leaves too sharp a notch in the hull — turn the piece (R) or fill the corner first",
+        };
+      if (
+        nearCanopy &&
+        !keepsCanopyVertices(geom.outline.outer, a.canopyEndpoints)
+      )
+        return {
+          code: "hull.wall",
+          text: "A bridge window opens onto this tile",
         };
     }
     return undefined;
@@ -2617,36 +3094,65 @@ export function hullTileReason(
       code: "hull.not-closed",
       text: "The ship cannot lose its last hull tile",
     };
-  const remBlock = a.removeBlockers.get(key);
-  if (remBlock) return remBlock;
-  if (a.articulationPoints.has(key))
-    return {
-      code: "hull.not-closed",
-      text: "Removing this tile would split the hull",
-    };
-  const touchesAir = DIRS4.some(([dx, dy]) =>
-    a.outsideAir.has(`${x + dx},${y + dy}`),
-  );
+  const tile = a.hull.tiles[tileIdx]!;
+  const [w, h] = placedTileSize(tile);
+  let touchesAir = false;
+  for (let dx = 0; dx < w; dx++) {
+    for (let dy = 0; dy < h; dy++) {
+      const cx = tile.x + dx;
+      const cy = tile.y + dy;
+      const ck = `${cx},${cy}`;
+      const remBlock = a.removeBlockers.get(ck);
+      if (remBlock) return remBlock;
+      if (
+        !touchesAir &&
+        DIRS4.some(([ox, oy]) => a.outsideAir.has(`${cx + ox},${cy + oy}`))
+      )
+        touchesAir = true;
+    }
+  }
   if (!touchesAir)
     return {
       code: "hull.not-closed",
       text: "The hull must stay one closed shape with no holes",
     };
-  const touchesShaped = RING8.some(([dx, dy]) => {
-    const nk = `${x + dx},${y + dy}`;
-    return a.hullTileAt.has(nk) && !a.squareCells.has(nk);
-  });
-  if (touchesShaped || hullRunsInRing8(a.hullTileAt, x, y) >= 2) {
-    const geom = volumeGeometry({
-      ...a.hull,
-      tiles: swapped(a.hull.tiles, tileIdx, 1),
-    });
-    if (!geom.outline || geom.outline.holes.length > 0)
+  if (tile.shape === "square" && w === 1 && h === 1) {
+    if (a.articulationPoints.has(key))
       return {
         code: "hull.not-closed",
-        text: "The hull must stay one closed shape with no holes",
+        text: "Removing this tile would split the hull",
       };
+    const touchesShaped = RING8.some(([dx, dy]) => {
+      const nk = `${x + dx},${y + dy}`;
+      return a.hullTileAt.has(nk) && !a.squareCells.has(nk);
+    });
+    if (touchesShaped || hullRunsInRing8(a.hullTileAt, x, y) >= 2) {
+      const geom = volumeGeometry({
+        ...a.hull,
+        tiles: swapped(a.hull.tiles, tileIdx, 1),
+      });
+      if (!geom.outline || geom.outline.holes.length > 0)
+        return {
+          code: "hull.not-closed",
+          text: "The hull must stay one closed shape with no holes",
+        };
+    }
+    return undefined;
   }
+  const geom = volumeGeometry({
+    ...a.hull,
+    tiles: swapped(a.hull.tiles, tileIdx, 1),
+  });
+  if (!geom.outline || geom.outline.holes.length > 0)
+    return {
+      code: "hull.not-closed",
+      text: "The hull must stay one closed shape with no holes",
+    };
+  if (!keepsCanopyVertices(geom.outline.outer, a.canopyEndpoints))
+    return {
+      code: "hull.wall",
+      text: "A bridge window stands on this hull wall",
+    };
   return undefined;
 }
 
@@ -2655,13 +3161,19 @@ const hullCandidateCache = new WeakMap<
   Map<string, readonly [number, number][]>
 >();
 
-/** Valid adjacent 1 × 1 m cells inside the hull plan where a hull tile can be added (#940). */
+const hullShapeSpotCache = new WeakMap<
+  ShipPrefabDocumentV1,
+  Map<string, boolean>
+>();
+
+/** Valid adjacent anchor cells inside the hull plan where `spec` can be added (#940). */
 export function hullAddCandidates(
   doc: ShipPrefabDocumentV1,
   catalog: Catalog,
   profile: VesselProfile = PLAYER_PROFILE,
+  spec: HullTileSpec = { shape: "square", rot: 0, reflected: false },
 ): [number, number][] {
-  const cacheKey = `add|${catalog.revision}|${profile.withinPlan ? 1 : 0}`;
+  const cacheKey = `add|${catalog.revision}|${profile.withinPlan ? 1 : 0}|${spec.shape}|${spec.rot}|${spec.reflected ? 1 : 0}`;
   let byDoc = hullCandidateCache.get(doc);
   if (!byDoc) {
     byDoc = new Map();
@@ -2672,19 +3184,20 @@ export function hullAddCandidates(
 
   const a = hullAnalysisOf(doc, catalog);
   if (!a.hull) return [];
+  const legs = straightLegUnits(spec);
   const tried = new Set<string>();
   const out: [number, number][] = [];
   for (const key of a.hullTileAt.keys()) {
     const [tx, ty] = key.split(",").map(Number) as [number, number];
-    for (const [dx, dy] of DIRS4) {
-      const nx = tx + dx;
-      const ny = ty + dy;
-      const nk = `${nx},${ny}`;
-      if (a.hullTileAt.has(nk) || a.otherVolumeCells.has(nk) || tried.has(nk))
-        continue;
-      tried.add(nk);
-      if (!hullTileReason(doc, "add", [nx, ny], catalog, profile))
-        out.push([nx, ny]);
+    for (const leg of legs) {
+      const ax = tx - leg.nx;
+      const ay = ty - leg.ny;
+      const ak = `${ax},${ay}`;
+      if (tried.has(ak)) continue;
+      tried.add(ak);
+      if (a.hullTileAt.has(ak) || a.otherVolumeCells.has(ak)) continue;
+      if (!hullTileReason(doc, "add", [ax, ay], catalog, profile, spec))
+        out.push([ax, ay]);
     }
   }
   out.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
@@ -2692,7 +3205,69 @@ export function hullAddCandidates(
   return out.map(([x, y]) => [x, y]);
 }
 
-/** Valid exterior 1 × 1 m hull cells outside rooms, mounts, and walls that can be removed cleanly (#940). */
+/** Fast check whether at least one valid spot exists for `shape` in any orientation (#940). */
+export function hasHullAddSpot(
+  doc: ShipPrefabDocumentV1,
+  shape: ShapeTileId,
+  catalog: Catalog,
+  profile: VesselProfile = PLAYER_PROFILE,
+): boolean {
+  const cacheKey = `${catalog.revision}|${profile.withinPlan ? 1 : 0}|${shape}`;
+  let byDoc = hullShapeSpotCache.get(doc);
+  if (!byDoc) {
+    byDoc = new Map();
+    hullShapeSpotCache.set(doc, byDoc);
+  }
+  const hit = byDoc.get(cacheKey);
+  if (hit !== undefined) return hit;
+
+  const a = hullAnalysisOf(doc, catalog);
+  if (!a.hull) {
+    byDoc.set(cacheKey, false);
+    return false;
+  }
+  for (const orient of hullTileOrientations(shape)) {
+    const spec: HullTileSpec = { shape, ...orient };
+    const legs = straightLegUnits(spec);
+    const tried = new Set<string>();
+    for (const key of a.hullTileAt.keys()) {
+      const [tx, ty] = key.split(",").map(Number) as [number, number];
+      for (const leg of legs) {
+        const ax = tx - leg.nx;
+        const ay = ty - leg.ny;
+        const ak = `${ax},${ay}`;
+        if (tried.has(ak)) continue;
+        tried.add(ak);
+        if (a.hullTileAt.has(ak) || a.otherVolumeCells.has(ak)) continue;
+        if (!hullTileReason(doc, "add", [ax, ay], catalog, profile, spec)) {
+          byDoc.set(cacheKey, true);
+          return true;
+        }
+      }
+    }
+  }
+  byDoc.set(cacheKey, false);
+  return false;
+}
+
+/** Valid exterior hull tiles (square, slope, or arc) outside rooms, mounts, and walls that can be removed cleanly (#940). */
+export function hullRemoveCandidateTiles(
+  doc: ShipPrefabDocumentV1,
+  catalog: Catalog,
+  profile: VesselProfile = PLAYER_PROFILE,
+): ShapeTilePlacement[] {
+  const a = hullAnalysisOf(doc, catalog);
+  if (!a.hull) return [];
+  const out: ShapeTilePlacement[] = [];
+  for (const tile of a.hull.tiles) {
+    if (!hullTileReason(doc, "remove", [tile.x, tile.y], catalog, profile))
+      out.push(tile);
+  }
+  out.sort((p, q) => p.x - q.x || p.y - q.y);
+  return out;
+}
+
+/** Valid exterior hull tile anchor cells that can be removed cleanly (#940). */
 export function hullRemoveCandidates(
   doc: ShipPrefabDocumentV1,
   catalog: Catalog,
@@ -2707,15 +3282,11 @@ export function hullRemoveCandidates(
   const hit = byDoc.get(cacheKey);
   if (hit) return hit.map(([x, y]) => [x, y]);
 
-  const a = hullAnalysisOf(doc, catalog);
-  if (!a.hull) return [];
-  const out: [number, number][] = [];
-  for (const key of a.squareCells) {
-    const [x, y] = key.split(",").map(Number) as [number, number];
-    if (!hullTileReason(doc, "remove", [x, y], catalog, profile))
-      out.push([x, y]);
-  }
-  out.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const out: [number, number][] = hullRemoveCandidateTiles(
+    doc,
+    catalog,
+    profile,
+  ).map((tile) => [tile.x, tile.y]);
   byDoc.set(cacheKey, out);
   return out.map(([x, y]) => [x, y]);
 }

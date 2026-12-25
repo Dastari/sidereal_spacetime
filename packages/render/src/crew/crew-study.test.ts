@@ -1394,3 +1394,46 @@ it("all 29 saved hairstyles hide under a full equipped helmet and return unchang
   scene.dispose();
   engine.dispose();
 }, 30000);
+
+it("hidden crew pauses owned animation tracks and skips frame observers until re-enabled", async () => {
+  const { engine, scene, crew } = await load();
+  const parent = crew.root.parent as TransformNode;
+  try {
+    crew.update({ moving: true, seated: false });
+    const playingGroups = () =>
+      scene.animationGroups.filter((g) => g.isPlaying);
+    expect(playingGroups().length).toBeGreaterThan(0);
+    const faceTick = vi.spyOn(crew.face, "tick");
+    // Disabling crew.root pauses tracks immediately and skips observers.
+    crew.root.setEnabled(false);
+    expect(playingGroups()).toHaveLength(0);
+    scene.onBeforeAnimationsObservable.notifyObservers(scene);
+    scene.onAfterAnimationsObservable.notifyObservers(scene);
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    expect(faceTick).not.toHaveBeenCalled();
+    // Re-enabling crew.root resumes tracks and observers on the next frame.
+    crew.root.setEnabled(true);
+    expect(playingGroups().length).toBeGreaterThan(0);
+    scene.onBeforeAnimationsObservable.notifyObservers(scene);
+    scene.onAfterAnimationsObservable.notifyObservers(scene);
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    expect(faceTick).toHaveBeenCalledTimes(1);
+    // Disabling an ancestor parent pauses tracks on the next animation pass too.
+    faceTick.mockClear();
+    parent.setEnabled(false);
+    scene.onBeforeAnimationsObservable.notifyObservers(scene);
+    expect(playingGroups()).toHaveLength(0);
+    scene.onAfterAnimationsObservable.notifyObservers(scene);
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    expect(faceTick).not.toHaveBeenCalled();
+    parent.setEnabled(true);
+    scene.onBeforeAnimationsObservable.notifyObservers(scene);
+    expect(playingGroups().length).toBeGreaterThan(0);
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    expect(faceTick).toHaveBeenCalledTimes(1);
+  } finally {
+    crew.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+});

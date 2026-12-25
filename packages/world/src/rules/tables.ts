@@ -264,3 +264,38 @@ export const authoredRuleProjection = t.row("AuthoredRule", {
   kind: t.string(),
   payloadJson: t.string(),
 });
+/** One active scripted scene for one player (#876). Private; only that player sees their own row. */
+export const activeScene = table(
+  {
+    name: "active_scene",
+    public: false,
+    indexes: [
+      { accessor: "by_owner", algorithm: "btree", columns: ["owner"] },
+      { accessor: "by_station", algorithm: "btree", columns: ["stationId"] },
+    ],
+  },
+  {
+    characterId: t.string().primaryKey(),
+    owner: t.identity(),
+    /** Unique per playback so finishing or skipping runs `onEnd` at most once. */
+    playId: t.string(),
+    stationId: t.string(),
+    sceneId: t.string(),
+    /** Exact pinned scene revision (`scene:<id>@<rev>`). */
+    ref: t.string(),
+    /** NPC/Watch context used when running `onEnd` actions like `remember`. */
+    personId: t.string(),
+    /** Resolved scene JSON for this player, with server-only `onEnd` stripped. */
+    payloadJson: t.string(),
+    startedMicros: t.u64(),
+    durationMs: t.u32(),
+  },
+);
+export const ownSceneProjection = t.row("OwnSceneRow", {
+  playId: t.string().primaryKey(),
+  sceneId: t.string(),
+  stationId: t.string(),
+  payloadJson: t.string(),
+  startedMicros: t.u64(),
+  durationMs: t.u32(),
+});

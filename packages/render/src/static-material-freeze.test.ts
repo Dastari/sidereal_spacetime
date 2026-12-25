@@ -11,6 +11,7 @@ import {
   createStaticMaterialFreeze,
   invalidateStaticMaterials,
 } from "./static-material-freeze";
+import { createDrawMeshCandidates } from "./draw-mesh-candidates";
 
 test("hidden static banks avoid material preparation, with a live veto and first-visible binding", () => {
   const engine = new NullEngine(),
@@ -255,6 +256,57 @@ test("shared compiled static material stays live across different receiver light
   expect(material.isFrozen).toBe(false);
   owner.dispose();
   for (const mesh of [a, b]) mesh.subMeshes[0].setEffect(null);
+  scene.dispose();
+  engine.dispose();
+});
+
+test("shared materialUseScan avoids duplicate mesh walks and falls back when disabled", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const material = new StandardMaterial("shared-scan", scene);
+  const visible = CreateBox("visible-scan", {}, scene),
+    hidden = CreateBox("hidden-scan", {}, scene);
+  for (const mesh of [visible, hidden]) {
+    mesh.metadata = { role: "hull" };
+    mesh.material = material;
+    const defines = new MaterialDefines();
+    defines.markAsProcessed();
+    mesh.subMeshes[0].setEffect({ isReady: () => true } as Effect, defines);
+  }
+  hidden.setEnabled(false);
+  let scanEnabled = true;
+  const hiddenMaterial = vi.spyOn(hidden.subMeshes[0], "getMaterial");
+  const candidates = createDrawMeshCandidates(scene, () => scanEnabled);
+  const owner = createStaticMaterialFreeze(
+    scene,
+    () => scanEnabled,
+    () => candidates.materialUses(),
+    () => candidates.materialUseScan(),
+  );
+  const tick = () => {
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    scene.onAfterRenderObservable.notifyObservers(scene);
+  };
+  scene.onBeforeRenderObservable.notifyObservers(scene);
+  expect(hiddenMaterial).not.toHaveBeenCalled();
+  scene.onAfterRenderObservable.notifyObservers(scene);
+  expect(material.isFrozen).toBe(true);
+  // A mutable hidden use still vetoes freeze via materialUseScan.
+  hidden.metadata.mutableMaterial = true;
+  scene.onBeforeRenderObservable.notifyObservers(scene);
+  expect(material.isFrozen).toBe(false);
+  expect(hiddenMaterial).toHaveBeenCalled();
+  delete hidden.metadata.mutableMaterial;
+  tick();
+  expect(material.isFrozen).toBe(true);
+  // Disabling candidates falls back cleanly to scene.meshes.
+  scanEnabled = false;
+  hiddenMaterial.mockClear();
+  scene.onBeforeRenderObservable.notifyObservers(scene);
+  expect(hiddenMaterial).toHaveBeenCalled();
+  candidates.dispose();
+  owner.dispose();
+  for (const mesh of [visible, hidden]) mesh.subMeshes[0].setEffect(null);
   scene.dispose();
   engine.dispose();
 });

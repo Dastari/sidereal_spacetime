@@ -160,6 +160,7 @@ export function createVesselCull(
       mesh.geometry!.meshes.length === 1 &&
       mesh.subMeshes.length === 1 &&
       !mesh.hasInstances &&
+      !mesh.hasThinInstances &&
       !mesh.skeleton &&
       !mesh.metadata?.orbitalJoint &&
       !mesh.metadata?.authoredAccessDoor;

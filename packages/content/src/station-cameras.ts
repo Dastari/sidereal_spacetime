@@ -5,6 +5,7 @@
  * goods, not every corner: blind spots are on purpose.
  */
 import list from "./station-keystone-cameras.v1.json";
+import { stationBaseRevisionFor } from "./station-base-revision";
 import type { StationPoint } from "./station-plan";
 
 export interface StationCamera {
@@ -38,8 +39,13 @@ export const STATION_CAMERAS: Readonly<
 export const stationCameras = (
   planId: string,
   planRevision: number,
-): readonly StationCamera[] =>
-  Object.hasOwn(STATION_CAMERAS, planId) &&
-  STATION_CAMERAS[planId]!.planRevision === planRevision
-    ? STATION_CAMERAS[planId]!.cameras
+  baseRevision?: number,
+): readonly StationCamera[] => {
+  if (!Object.hasOwn(STATION_CAMERAS, planId)) return [];
+  const entry = STATION_CAMERAS[planId]!;
+  const fallback = baseRevision ?? stationBaseRevisionFor(planId, planRevision);
+  return entry.planRevision === planRevision ||
+    (fallback !== undefined && entry.planRevision === fallback)
+    ? entry.cameras
     : [];
+};

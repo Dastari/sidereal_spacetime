@@ -30,6 +30,7 @@ import {
   type DeveloperOutlinerProps,
 } from "./outliner";
 import { drawDeveloperPanel } from "./panel";
+import { createSceneTimeline, type StoryTimelineProps } from "./scene-timeline";
 
 type Place = { readonly x: number; readonly y: number };
 
@@ -43,6 +44,7 @@ export interface StoryGraphNode extends Place {
   readonly subtitle?: string;
   readonly icon?: KitIcon;
   readonly badge?: { readonly label: string; readonly tone?: KitTone };
+  readonly tone?: KitTone;
   readonly width?: number;
   readonly height?: number;
   /** Highlighted during live preview (current node or state). */
@@ -69,6 +71,17 @@ export interface StoryTraceRow {
   readonly badge: string;
   readonly tone?: KitTone;
   readonly text: string;
+  readonly press?: () => void;
+}
+
+export interface StoryLinkRow {
+  readonly id: string;
+  readonly label: string;
+  readonly detail?: string;
+  readonly badge?: string;
+  readonly tone?: KitTone;
+  readonly icon?: KitIcon;
+  readonly press: () => void;
 }
 
 export interface StoryTryoutChip {
@@ -94,6 +107,8 @@ export interface StoryFormProps {
   readonly close?: () => void;
   readonly tools: readonly ToolbarItem[];
   readonly groups: readonly PropertyGroup[];
+  readonly links?: readonly StoryLinkRow[];
+  readonly linksTitle?: string;
   readonly problems: readonly string[];
   readonly changes: readonly ChangeItem[];
   readonly discard?: () => void;
@@ -112,12 +127,17 @@ export interface DeveloperStoriesProps {
     readonly edges: readonly StoryGraphEdge[];
     readonly key: string;
   };
+  /** Alternative center view for scripted scenes (live stage + 6-track timeline). */
+  readonly timeline?: StoryTimelineProps;
   readonly status?: CollectionStatus;
   readonly selected?: string;
   readonly select: (id: string | undefined) => void;
   readonly move?: (id: string, to: Place, done: boolean) => void;
   readonly tryout?: StoryTryoutBar;
   readonly traces: readonly StoryTraceRow[];
+  readonly tracesTitle?: string;
+  readonly tracesIcon?: KitIcon;
+  readonly tracesEmpty?: string;
   readonly tracesDetail?: string;
   readonly form?: StoryFormProps;
   /** Space kept free at the bottom (e.g. while the live TalkWindow preview is open). */
@@ -189,11 +209,12 @@ function nodeBounds(
     maxY = -Infinity;
   for (const n of nodes) {
     const hw = (n.width ?? NODE_W[n.kind]) / 2 + 16,
-      hh = (n.height ?? NODE_H[n.kind]) / 2 + 16;
+      hh = (n.height ?? NODE_H[n.kind]) / 2 + 16,
+      topPad = n.badge ? 20 : 0;
     if (n.x - hw < minX) minX = n.x - hw;
     if (n.x + hw > maxX) maxX = n.x + hw;
     if (n.y - hh < minY) minY = n.y - hh;
-    if (n.y + hh > maxY) maxY = n.y + hh;
+    if (n.y + hh + topPad > maxY) maxY = n.y + hh + topPad;
   }
   return [minX, minY, maxX, maxY];
 }
@@ -245,14 +266,18 @@ function drawArrowHead(
 /** Stories workspace: grouped list, interactive node graph, trace log, and live inspector. */
 export function createDeveloperStories(ui: CanvasUI, id: string) {
   const outliner = createDeveloperOutliner(ui, id + "-list", {
-      expanded: ["conversations", "quests", "reactions"],
+      expanded: ["conversations", "quests", "reactions", "scenes"],
     }),
+    timeline = createSceneTimeline(ui, id + "-timeline"),
     grid = createPropertyGrid(ui, id + "-fields", { label: "Values" }),
     changes = createChangeList(ui, id + "-changes", {
       label: "What this changes",
     }),
     traceScroll = createScrollArea(ui, id + "-traces", {
       label: "Why did it start, or not?",
+    }),
+    linkScroll = createScrollArea(ui, id + "-links", {
+      label: "Used by",
     }),
     view = createMapView(ui, id + "-graph", {
       label: "Story graph",
@@ -390,6 +415,10 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
       w: all.w,
       h: Math.max(0, all.y + all.h - top),
     };
+    if (p.timeline) {
+      timeline.draw(r, p.timeline);
+      return;
+    }
     if (!p.graph) {
       drawPlate(ui, r, { opacity: 0.95 });
       if (p.status) drawStatusMessage(ui, id + "-status", r, p.status);
@@ -534,11 +563,13 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
                 ? palette.red
                 : selected || n.active
                   ? palette.gold
-                  : n.kind === "opening"
-                    ? uiTheme.colors.accent
-                    : n.kind === "end"
-                      ? palette.muted
-                      : palette.blue;
+                  : n.tone
+                    ? toneColor(n.tone)
+                    : n.kind === "opening"
+                      ? uiTheme.colors.accent
+                      : n.kind === "end"
+                        ? palette.muted
+                        : palette.blue;
             c.save();
             chamfer(ui, box, Math.max(4, 7 * zoom));
             c.fillStyle = selected
@@ -574,17 +605,7 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
                 );
                 tx += iconSize + 6;
               }
-              let right = box.x + box.w - pad;
-              if (n.badge && zoom >= 0.55) {
-                const bw = drawBadge(
-                  ui,
-                  right,
-                  box.y + Math.max(4, pad - 2),
-                  n.badge.label,
-                  { tone: n.badge.tone ?? "neutral", align: "right" },
-                );
-                right -= bw + 6;
-              }
+              const right = box.x + box.w - pad;
               drawText(ui, n.title, tx, box.y + pad, {
                 size: titleSize,
                 face: "title",
@@ -604,6 +625,21 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
                     width: Math.max(20, box.w - pad * 2),
                   },
                 );
+              if (n.badge && zoom >= 0.42) {
+                // Sit above the card's top edge so the badge never covers the title or subtitle.
+                const bw = Math.ceil(textWidth(ui, n.badge.label, 12) + 18),
+                  bx = box.x + box.w - 6,
+                  by = Math.round(box.y - 12);
+                c.save();
+                chamfer(ui, { x: bx - bw, y: by, w: bw, h: 20 }, 4);
+                c.fillStyle = uiTheme.surface.inset;
+                c.fill();
+                c.restore();
+                drawBadge(ui, bx, by, n.badge.label, {
+                  tone: n.badge.tone ?? "neutral",
+                  align: "right",
+                });
+              }
             }
             const canDrag = !!n.draggable && !!p.move;
             pushControl(ui, {
@@ -628,15 +664,16 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
 
   const drawTraces = (r: Rect, p: DeveloperStoriesProps) => {
     const body = drawDeveloperPanel(ui, id + "-trace-panel", r, {
-      title: "Why did it start, or not?",
+      title: p.tracesTitle ?? "Why did it start, or not?",
       detail:
         p.tracesDetail ?? (p.traces.length ? `${p.traces.length} recent` : ""),
-      icon: "history",
+      icon: p.tracesIcon ?? "history",
     });
     if (!p.traces.length) {
       drawText(
         ui,
-        "Run Talk to them now or Try out, or wait for a live rule to fire, to see why each rule ran or held back.",
+        p.tracesEmpty ??
+          "Run Talk to them now or Try out, or wait for a live rule to fire, to see why each rule ran or held back.",
         body.x,
         body.y + 6,
         { size: 13, color: palette.muted, width: body.w },
@@ -646,26 +683,53 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
     traceScroll.draw(body, (v) => {
       let y = v.y;
       for (const row of p.traces) {
-        drawText(ui, row.time, v.x, y + 3, {
+        const key = `${id}-trace-${row.id}`,
+          hovered = !!row.press && ui.hover === key,
+          bw = textWidth(ui, row.badge, 11) + 16,
+          textX = v.x + 56 + bw,
+          textW = Math.max(80, v.w - (textX - v.x) - 4),
+          lines = clampLines(ui, row.text, textW, 2, 13, "body").lines,
+          rowH = Math.max(26, lines.length * 16 + 8),
+          rowRect = { x: v.x, y, w: Math.max(0, v.w - 4), h: rowH - 2 };
+        if (hovered) {
+          const c = ui.ctx;
+          c.save();
+          chamfer(ui, rowRect, 4);
+          c.fillStyle = alpha(palette.blue, 0.16);
+          c.fill();
+          c.strokeStyle = alpha(palette.gold, 0.7);
+          c.lineWidth = 1;
+          c.stroke();
+          c.restore();
+        }
+        drawText(ui, row.time, v.x + 2, y + 3, {
           size: 12,
           color: palette.muted,
           width: 44,
         });
-        const bw = drawBadge(ui, v.x + 48, y, row.badge, {
+        const actualBw = drawBadge(ui, v.x + 48, y + 1, row.badge, {
           tone: row.tone ?? "neutral",
         });
-        const textX = v.x + 56 + bw,
-          textW = Math.max(80, v.w - (textX - v.x) - 4),
-          lines = clampLines(ui, row.text, textW, 2, 13, "body").lines;
+        const actualTextX = v.x + 56 + actualBw,
+          actualTextW = Math.max(80, v.w - (actualTextX - v.x) - 4);
         lines.forEach((line, i) =>
-          drawText(ui, line, textX, y + 2 + i * 16, {
+          drawText(ui, line, actualTextX, y + 2 + i * 16, {
             size: 13,
             face: "body",
-            color: palette.text,
-            width: textW,
+            color: hovered ? "#ffffff" : palette.text,
+            width: actualTextW,
           }),
         );
-        y += Math.max(26, lines.length * 16 + 8);
+        if (row.press) {
+          pushControl(ui, {
+            id: key,
+            label: row.text,
+            rect: rowRect,
+            a11y: { role: "button", label: `${row.badge}: ${row.text}` },
+            action: row.press,
+          });
+        }
+        y += rowH;
       }
       return { h: y - v.y };
     });
@@ -777,10 +841,104 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
         floor -= 8;
       }
     }
-    grid.draw(
-      { x: body.x - 4, y, w: body.w + 8, h: Math.max(0, floor - y) },
-      { groups: p.groups },
-    );
+    if (p.links?.length) {
+      const onlyLinks = !p.groups.length;
+      const desired = 30 + p.links.length * 42;
+      const h = onlyLinks
+        ? Math.max(0, floor - y)
+        : Math.min(Math.max(84, (floor - y) * 0.34), desired);
+      if (onlyLinks ? h > 36 : floor - y > h + 80) {
+        const top = onlyLinks ? y : floor - h;
+        if (!onlyLinks) floor -= h + 8;
+        drawSectionHeading(
+          ui,
+          { x: body.x, y: top, w: body.w, h: 24 },
+          p.linksTitle ?? "Used by",
+        );
+        linkScroll.draw(
+          { x: body.x, y: top + 26, w: body.w, h: Math.max(0, h - 28) },
+          (v) => {
+            let ly = v.y;
+            const c = ui.ctx;
+            for (const link of p.links!) {
+              const key = `${id}-link-${link.id}`,
+                hovered = ui.hover === key,
+                rowH = link.detail ? 38 : 28,
+                rowRect = { x: v.x, y: ly, w: Math.max(0, v.w - 4), h: rowH };
+              c.save();
+              chamfer(ui, rowRect, 5);
+              c.fillStyle = hovered
+                ? alpha(palette.blue, 0.22)
+                : alpha(uiTheme.surface.inset, 0.72);
+              c.fill();
+              c.strokeStyle = hovered
+                ? palette.gold
+                : alpha(link.tone ? toneColor(link.tone) : palette.blue, 0.45);
+              c.lineWidth = hovered ? 1.4 : 1;
+              c.stroke();
+              c.restore();
+              let tx = rowRect.x + 8;
+              if (link.icon) {
+                drawIcon(
+                  ui,
+                  { x: tx, y: rowRect.y + (link.detail ? 6 : 6), w: 14, h: 14 },
+                  link.icon,
+                  {
+                    color: hovered
+                      ? palette.gold
+                      : link.tone
+                        ? toneColor(link.tone)
+                        : palette.blue,
+                  },
+                );
+                tx += 20;
+              }
+              let right = rowRect.x + rowRect.w - 8;
+              if (link.badge) {
+                const bw = drawBadge(ui, right, rowRect.y + 4, link.badge, {
+                  tone: link.tone ?? "neutral",
+                  align: "right",
+                });
+                right -= bw + 6;
+              }
+              drawText(ui, link.label, tx, rowRect.y + 5, {
+                size: 13,
+                color: hovered ? "#ffffff" : palette.text,
+                width: Math.max(40, right - tx),
+              });
+              if (link.detail) {
+                drawText(ui, link.detail, tx, rowRect.y + 21, {
+                  size: 11.5,
+                  color: palette.muted,
+                  width: Math.max(40, rowRect.x + rowRect.w - 8 - tx),
+                });
+              }
+              pushControl(ui, {
+                id: key,
+                label: link.label,
+                rect: rowRect,
+                a11y: {
+                  role: "button",
+                  label: link.badge
+                    ? `${link.label} (${link.badge})`
+                    : link.label,
+                },
+                action: link.press,
+              });
+              ly += rowH + 4;
+            }
+            return { h: ly - v.y };
+          },
+        );
+        if (onlyLinks) return;
+      }
+    }
+    if (p.groups.length) {
+      grid.draw(
+        { x: body.x - 4, y, w: body.w + 8, h: Math.max(0, floor - y) },
+        { groups: p.groups },
+      );
+    }
   };
 
   return {

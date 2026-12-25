@@ -738,3 +738,63 @@ test("deck, flight and EVA park switches reuse only the visible bank's glow buff
     engine.dispose();
   }
 });
+
+test("per-frame beforeRender catches bank toggle, shared material alpha change and active move without explicit batch.update", () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  const root = new TransformNode("Bastion", scene);
+  const layer = new GlowLayer("glow", scene);
+  const batch = createShipGlowOccluders(scene, root, layer, true);
+  const shared = new PBRMaterial("shared-paint", scene);
+  const deckBank = new TransformNode(
+    "authored-template:fed.l.bastion:deck",
+    scene,
+  );
+  const flightBank = new TransformNode(
+    "authored-template:fed.l.bastion:flight",
+    scene,
+  );
+  deckBank.parent = root;
+  flightBank.parent = root;
+  deckBank.setEnabled(false);
+  flightBank.setEnabled(true);
+  const deckMesh = CreateBox("deck-box", {}, scene);
+  const flightMesh = CreateBox("flight-box", {}, scene);
+  deckMesh.parent = deckBank;
+  flightMesh.parent = flightBank;
+  deckMesh.material = shared;
+  flightMesh.material = shared;
+  deckMesh.metadata = { role: "hull", partId: "deck-box" };
+  flightMesh.metadata = { role: "hull", partId: "flight-box" };
+  const stepFrame = () => scene.onBeforeRenderObservable.notifyObservers(scene);
+  try {
+    batch.set([deckMesh, flightMesh]);
+    const initialProxies = [...batch.proxies];
+    expect(initialProxies).toHaveLength(2);
+    // Steady frames skip parked deck bank without rebuilding.
+    stepFrame();
+    stepFrame();
+    expect(batch.proxies).toEqual(initialProxies);
+    // A mutation while deck bank is parked is caught on the exact frame deck wakes.
+    deckMesh.position.x = 5;
+    stepFrame();
+    expect(batch.proxies).toEqual(initialProxies);
+    deckBank.setEnabled(true);
+    stepFrame();
+    expect(batch.proxies[0]).not.toBe(initialProxies[0]);
+    const afterWake = batch.proxies[0];
+    // Shared material alpha mutation is caught immediately via unique material scan.
+    shared.alpha = 0.5;
+    stepFrame();
+    expect(batch.proxies).toHaveLength(0);
+    expect(batch.retained).toEqual([deckMesh, flightMesh]);
+    shared.alpha = 1;
+    stepFrame();
+    expect(batch.proxies).toHaveLength(2);
+    expect(batch.proxies[0]).not.toBe(afterWake);
+  } finally {
+    batch.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+});

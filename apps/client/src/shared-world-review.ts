@@ -1,3 +1,13 @@
+/** True only when a construction visit is a separate review, not the active character's own live ship. */
+export function isInConstructionReview(
+  characters: readonly { shipId: string; connected: boolean }[],
+  locations: readonly { instanceId: string }[],
+): boolean {
+  const actors = characters.filter((row) => row.connected);
+  const ownShipId = actors.length === 1 ? actors[0]!.shipId : undefined;
+  return locations.some((row) => !ownShipId || row.instanceId !== ownShipId);
+}
+
 /** UI decision only; the reducer rechecks ownership, revisions and native visits. */
 export function sharedWorldJoinDecision(input: {
   active: boolean;

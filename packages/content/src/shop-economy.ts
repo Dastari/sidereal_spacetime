@@ -85,21 +85,21 @@ export const DELIVERY_ROUTES: Readonly<Record<DeliveryRoute, DeliveryRule>> = {
     everyHours: 6,
     offsetHours: 0,
     massKg: 4_800,
-    ship: "ind.m.mule",
+    ship: "ind.m.mule-plan",
   },
   parts: {
     name: "Parts ship",
     everyHours: 24,
     offsetHours: 3,
     massKg: 9_600,
-    ship: "fed.l.albatross-fleet",
+    ship: "fed.l.albatross-plan",
   },
   metal: {
     name: "Metal ship",
     everyHours: 24,
     offsetHours: 9,
     massKg: 24_000,
-    ship: "ind.m.mule",
+    ship: "ind.m.mule-plan",
   },
 };
 /** A ship is loaded this long before it arrives. What it brings is known from then on. */

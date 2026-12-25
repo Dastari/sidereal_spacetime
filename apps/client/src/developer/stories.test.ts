@@ -256,4 +256,306 @@ describe("createStoriesRoom", () => {
     room.close();
     ui.dispose();
   });
+
+  test("opens the Quest board, jumps via Used by to exact dialogue node, and jumps from a check finding", async () => {
+    const ui = createDeveloperCanvas(stubCanvas());
+    const brokenGeneral = {
+      ...DIALOGUES["general-keystone"]!,
+      nodes: {
+        ...DIALOGUES["general-keystone"]!.nodes,
+        orphan: {
+          text: "Unreachable line.",
+          choices: [
+            { id: "bye", kind: "leave" as const, text: "Bye.", go: "end" },
+          ],
+        },
+      },
+    };
+    const calls: DefinitionCalls = {
+      definitionKinds: async () =>
+        JSON.stringify([
+          {
+            kind: "dialogue",
+            may: ["definition.read", "definition.write"],
+            count: 2,
+            drafts: 0,
+          },
+          {
+            kind: "quest",
+            may: ["definition.read", "definition.write"],
+            count: 2,
+            drafts: 0,
+          },
+          {
+            kind: "behaviour",
+            may: ["definition.read", "definition.write"],
+            count: 1,
+            drafts: 0,
+          },
+        ]),
+      definitions: async ({ kind }) =>
+        JSON.stringify(
+          kind === "dialogue"
+            ? [
+                {
+                  id: "general-keystone",
+                  revision: "0",
+                  latest: 0,
+                  current: 0,
+                  published: stableStringify(brokenGeneral),
+                },
+                {
+                  id: "freight-keystone",
+                  revision: "0",
+                  latest: 0,
+                  current: 0,
+                  published: stableStringify(DIALOGUES["freight-keystone"]!),
+                },
+              ]
+            : kind === "quest"
+              ? [
+                  {
+                    id: "find-your-feet",
+                    revision: "0",
+                    latest: 0,
+                    current: 0,
+                    published: stableStringify(QUESTS["find-your-feet"]!),
+                  },
+                  {
+                    id: "patrol-federation",
+                    revision: "0",
+                    latest: 0,
+                    current: 0,
+                    published: stableStringify(QUESTS["patrol-federation"]!),
+                  },
+                ]
+              : [
+                  {
+                    id: "raised-weapon",
+                    revision: "0",
+                    latest: 0,
+                    current: 0,
+                    published: stableStringify(REACTIONS["raised-weapon"]!),
+                  },
+                ],
+        ),
+      definition: async () => JSON.stringify({ past: [] }),
+      saveDefinition: async () => ({}),
+      discardDefinition: async () => ({}),
+      publishDefinition: async () => ({}),
+      retireDefinition: async () => ({}),
+    };
+
+    const room = createStoriesRoom(ui, {
+      ask: async (q) => JSON.parse(await q(calls)),
+      choose: () => {},
+      still: () => true,
+    });
+    room.open();
+    await new Promise((r) => setTimeout(r, 20));
+    ui.draw = () => room.draw({ x: 0, y: 0, w: 1440, h: 860 });
+    const paint = () => {
+      ui.fluid = true;
+      ui.invalidate();
+      ui.paint();
+    };
+    paint();
+
+    // Open Quest board via toolbar toggle.
+    const boardBtn = ui.hits.find(
+      (h) => h.id === "developer-stories-tools-board-view",
+    );
+    expect(boardBtn).toBeDefined();
+    boardBtn!.action?.();
+    paint();
+
+    // Board renders cards for quests and dialogues plus clickable check rows.
+    const feetCard = ui.hits.find(
+      (h) => h.id === "developer-stories-node-quest:find-your-feet",
+    );
+    expect(feetCard).toBeDefined();
+    feetCard!.action?.();
+    paint();
+
+    // Click the incoming "Offers" Used-by link -> opens general-keystone right at find-your-feet-offer!
+    const offerLink = ui.hits.find((h) =>
+      h.id.startsWith(
+        "developer-stories-link-0-incoming-dialogue-general-keystone-offers",
+      ),
+    );
+    expect(offerLink).toBeDefined();
+    offerLink!.action?.();
+    paint();
+    expect(
+      ui.hits.some(
+        (h) => h.id === "developer-stories-node-node:find-your-feet-offer",
+      ),
+    ).toBe(true);
+
+    // Return to Board and click the unreachable-node check row -> jumps straight to orphan node.
+    const boardCmd = room.commands().find((c) => c.id === "story-board");
+    expect(boardCmd).toBeDefined();
+    boardCmd!.run();
+    paint();
+    const orphanCheck = ui.hits.find((h) =>
+      h.id.includes("general-keystone-unreachable-node"),
+    );
+    expect(orphanCheck).toBeDefined();
+    orphanCheck!.action?.();
+    paint();
+    expect(
+      ui.hits.some((h) => h.id === "developer-stories-node-node:orphan"),
+    ).toBe(true);
+
+    room.close();
+    ui.dispose();
+  });
+
+  test("opens a scene timeline, adds cast and cues with undo, and toggles reduced motion", async () => {
+    const ui = createDeveloperCanvas(stubCanvas());
+    const sampleScene = {
+      name: "Dock briefing",
+      station: "keystone",
+      room: "atrium",
+      durationMs: 12000,
+      cast: [
+        { id: "visitor", person: "player", x: 0, y: 0, deck: 2, facing: 0 },
+        {
+          id: "oliver",
+          person: "keystone.general",
+          x: 2,
+          y: 0,
+          deck: 2,
+          facing: Math.PI,
+        },
+      ],
+      cues: [
+        {
+          id: "fade-in",
+          atMs: 0,
+          kind: "fade",
+          to: "clear",
+          durationMs: 600,
+        },
+        {
+          id: "line-1",
+          atMs: 800,
+          kind: "say",
+          actor: "oliver",
+          text: "Welcome aboard.",
+          durationMs: 2400,
+        },
+      ],
+    };
+    const calls: DefinitionCalls = {
+      definitionKinds: async () =>
+        JSON.stringify([
+          {
+            kind: "scene",
+            may: ["definition.read", "definition.write", "definition.publish"],
+            count: 1,
+            drafts: 0,
+          },
+        ]),
+      definitions: async () =>
+        JSON.stringify([
+          {
+            id: "dock-briefing",
+            revision: "0",
+            latest: 0,
+            current: 0,
+            published: stableStringify(sampleScene),
+          },
+        ]),
+      definition: async () => JSON.stringify({ past: [] }),
+      saveDefinition: async () => ({}),
+      discardDefinition: async () => ({}),
+      publishDefinition: async () => ({}),
+      retireDefinition: async () => ({}),
+    };
+
+    let picked: readonly { id: string; run: () => void }[] = [];
+    const tryScene = vi.fn((_scene: unknown, done: () => void) => done());
+    const room = createStoriesRoom(ui, {
+      ask: async (q) => JSON.parse(await q(calls)),
+      choose: (_placeholder, items) => {
+        picked = items;
+      },
+      tryScene,
+      still: () => true,
+    });
+    room.open();
+    await new Promise((r) => setTimeout(r, 20));
+    ui.draw = () => room.draw({ x: 0, y: 0, w: 1440, h: 860 });
+    const paint = () => {
+      ui.fluid = true;
+      ui.invalidate();
+      ui.paint();
+    };
+    paint();
+
+    // Timeline stage and cue hits render.
+    expect(
+      ui.hits.some(
+        (h) => h.id === "developer-stories-timeline-stage-actor-visitor",
+      ),
+    ).toBe(true);
+    expect(
+      ui.hits.some((h) => h.id === "developer-stories-timeline-cue-line-1"),
+    ).toBe(true);
+
+    // "Try in game" launches local playback when the scene is valid.
+    const tryGame = ui.hits.find(
+      (h) => h.id === "developer-stories-tools-scene-try-game",
+    );
+    expect(tryGame).toBeDefined();
+    expect(tryGame!.disabled).toBeFalsy();
+    tryGame!.action?.();
+    expect(tryScene).toHaveBeenCalledTimes(1);
+    expect(tryScene.mock.calls[0]![0]).toMatchObject({
+      name: "Dock briefing",
+      station: "keystone",
+    });
+
+    // Add a cast member and undo/redo it.
+    const addCast = ui.hits.find(
+      (h) => h.id === "developer-stories-tools-scene-add-actor",
+    );
+    expect(addCast).toBeDefined();
+    addCast!.action?.();
+    expect(room.steps().undo?.label).toMatch(/Add actor/);
+    room.steps().undo!.run();
+    expect(room.steps().redo?.label).toMatch(/Add actor/);
+    room.steps().redo!.run();
+    paint();
+
+    // Add a speech cue via the + Cue palette.
+    const addCue = ui.hits.find(
+      (h) => h.id === "developer-stories-tools-scene-add-cue",
+    );
+    expect(addCue).toBeDefined();
+    addCue!.action?.();
+    const sayChoice = picked.find((p) => p.id === "cue-say");
+    expect(sayChoice).toBeDefined();
+    sayChoice!.run();
+    expect(room.steps().undo?.label).toMatch(/Add say cue/);
+    paint();
+
+    // Toggle Reduced motion and Play/Pause cleanly.
+    const reducedBtn = ui.hits.find(
+      (h) => h.id === "developer-stories-tools-scene-still",
+    );
+    expect(reducedBtn).toBeDefined();
+    reducedBtn!.action?.();
+    const playBtn = ui.hits.find(
+      (h) => h.id === "developer-stories-tools-scene-play",
+    );
+    expect(playBtn).toBeDefined();
+    playBtn!.action?.();
+    paint();
+    playBtn!.action?.();
+
+    room.close();
+    ui.dispose();
+  });
 });

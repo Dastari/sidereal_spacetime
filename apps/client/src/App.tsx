@@ -30,7 +30,12 @@ import { weaponsCold } from "@sidereal/sim/running-dark";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { isRackContainer, rackContainerId } from "@sidereal/sim/station-racks";
 import { berthOpensToSpace } from "@sidereal/content/station-plan";
-import { hostedStation, stationDeckId } from "@sidereal/sim/station-structure";
+import {
+  hasStationPlan,
+  hostedStation,
+  stationDeckId,
+} from "@sidereal/sim/station-structure";
+import { syncVisibleStationPlans } from "./station-plan-loader";
 import { helmLayout, helmTrigger } from "./helm-mounts";
 import { enterOnFreshPower, isStalePower } from "./pilot-power";
 import {
@@ -279,6 +284,7 @@ import {
 } from "./station-map-service";
 import { reactionWarning } from "./reactions";
 import { createQuests } from "./quests";
+import { createScenePlayer } from "./scene-player";
 import { talkOfPanel } from "./npc-talk";
 import { createTalk } from "./talk";
 import {
@@ -708,6 +714,11 @@ export default function App({
     }),
   );
   useEffect(() => () => talk.dispose(), [talk]);
+  const questMusicRef = useRef<string | undefined>(undefined);
+  const sceneMusicRef = useRef<string | undefined>(undefined);
+  const syncStoryMusic = () => {
+    gameAudio.setQuestMusic(sceneMusicRef.current ?? questMusicRef.current);
+  };
   const [quests] = useState(() =>
     createQuests({
       connection: () => connection.current,
@@ -716,11 +727,47 @@ export default function App({
         const spot = stationSpot.current;
         if (spot) setStationWayLit(stationWayTo(spot, room));
       },
-      setMusic: gameAudio.setQuestMusic,
+      setMusic(track) {
+        questMusicRef.current = track;
+        syncStoryMusic();
+      },
       failed: (reason) => setError(cargoFailure(reason)),
       changed: () => gui.current?.invalidate(),
     }),
   );
+  const [scenePlayer] = useState(() =>
+    createScenePlayer({
+      connection: () => connection.current,
+      spot: () => stationSpot.current,
+      guide(room) {
+        const spot = stationSpot.current;
+        if (spot) setStationWayLit(stationWayTo(spot, room));
+      },
+      playerName: () => {
+        const cNow = connection.current;
+        return (cNow && activeCharacter(cNow.db)?.name) || "Visitor";
+      },
+      playerOrigin: () => {
+        const st = sceneState.current;
+        const spot = stationSpot.current;
+        if (!spot) return undefined;
+        return {
+          x: st.localX,
+          y: st.localY,
+          deck: spot.deck,
+          facing: view.current?.playerFacing() ?? 0,
+        };
+      },
+      reducedMotion: () => sceneState.current.reducedMotion ?? false,
+      setMusic(track) {
+        sceneMusicRef.current = track;
+        syncStoryMusic();
+      },
+      failed: (reason) => setError(cargoFailure(reason)),
+      changed: () => gui.current?.invalidate(),
+    }),
+  );
+  useEffect(() => () => scenePlayer.dispose(), [scenePlayer]);
   const questLogOpen = useRef(false);
   useEffect(
     () => (shopOfPanel(servicePanel) ? () => talk.goodsClosed() : undefined),
@@ -1088,6 +1135,35 @@ export default function App({
       : undefined;
   // Plan stations (#490): on foot in one, the station takes the ship's place.
   const stationRows = c ? [...c.db.visibleStations.iter()] : [];
+  const stationRowsRef = useRef(stationRows);
+  stationRowsRef.current = stationRows;
+  const stationPlanKeys = stationRows
+    .map((row) => `${row.planId}@${row.planRevision}`)
+    .sort()
+    .join(",");
+  useEffect(() => {
+    if (!c?.isActive) return;
+    let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const loadMissing = () => {
+      if (cancelled || !c.isActive) return;
+      const pending = syncVisibleStationPlans(c, stationRowsRef.current, () => {
+        if (!cancelled) refresh((v) => v + 1);
+      });
+      if (pending) {
+        void pending.then((allReady) => {
+          if (!cancelled && !allReady) {
+            retryTimer = setTimeout(loadMissing, 1_500);
+          }
+        });
+      }
+    };
+    loadMissing();
+    return () => {
+      cancelled = true;
+      if (retryTimer !== undefined) clearTimeout(retryTimer);
+    };
+  }, [c, stationPlanKeys]);
   const stationVisit =
     c && actor
       ? [...c.db.ownStationVisit.iter()].find(
@@ -1098,6 +1174,9 @@ export default function App({
   const stationHere =
     stationVisit &&
     stationRows.find((row) => row.stationId === stationVisit.stationId);
+  const stationPlanReady =
+    !stationHere ||
+    hasStationPlan(stationHere.planId, stationHere.planRevision);
   // Its parts come in next to the rest instead of after it, for a ship on its way to a berth too.
   const lastInside = useRef<ShipInside | undefined>(undefined);
   const boarding =
@@ -1216,7 +1295,7 @@ export default function App({
     status === "ready" &&
     actor?.connected &&
     !evaBody &&
-    (stationHere ||
+    ((stationHere && stationPlanReady) ||
       (constructionScene.active &&
         constructionVisit &&
         constructionInstance &&
@@ -1261,6 +1340,7 @@ export default function App({
     stationHere?.stationId,
     stationHere?.planId,
     stationHere?.planRevision,
+    stationPlanReady,
   ]);
   const vesselNow = {
     ownedVesselId,
@@ -1302,6 +1382,7 @@ export default function App({
     },
     builtKey: installedSceneKey,
     showStore: showToolStore,
+    tryScene: (scene, onDone) => scenePlayer.playLocal(scene, onDone),
     refresh: () => refresh((v) => v + 1),
     notice: setError,
   });
@@ -1319,7 +1400,8 @@ export default function App({
     opened: closeServicePanel,
   });
   openBuilder.current = builder.open;
-  developerOpen.current = developer.active || builder.active;
+  developerOpen.current =
+    (developer.active && !developer.tryingScene()) || builder.active;
   onBench.current = builder.active || developer.onBench();
   openDeveloper.current = developer.open;
   developerField.current = developer.rocks;
@@ -1369,6 +1451,7 @@ export default function App({
   acceptedSceneKey.current = sceneKey;
   loadingRef.current =
     !worldReady ||
+    !stationPlanReady ||
     loadedSceneKey !== sceneKey ||
     status !== "ready" ||
     paused ||
@@ -2815,16 +2898,18 @@ export default function App({
           : (ship?.name ?? ""))),
     seated,
     interior,
-    speed:
-      transit?.speed ??
-      (staticConstruction
-        ? 0
-        : ship
-          ? Math.hypot(ship.vx, ship.vy)
-          : undefined),
-    heading: ship
-      ? ((((ship.heading * 180) / Math.PI) % 360) + 360) % 360
-      : undefined,
+    speed: stationHere
+      ? undefined
+      : (transit?.speed ??
+        (staticConstruction
+          ? 0
+          : ship
+            ? Math.hypot(ship.vx, ship.vy)
+            : undefined)),
+    heading:
+      !stationHere && ship
+        ? ((((ship.heading * 180) / Math.PI) % 360) + 360) % 360
+        : undefined,
     mass: compiledPhysics?.massKg || undefined,
     thrust: availableForwardThrust,
     x: ship?.x,
@@ -4512,13 +4597,32 @@ export default function App({
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
                   quests: () => quests.read(),
-                  speech: () => view.current?.speech() ?? [],
+                  speech: () => [
+                    ...(view.current?.speech() ?? []),
+                    ...scenePlayer.speechBubbles((x, y, deck) =>
+                      view.current?.projectStationPoint(x, y, deck),
+                    ),
+                  ],
                   faces: () => view.current?.faces() ?? [],
                   warning: () =>
                     connection.current
                       ? reactionWarning(connection.current.db)
                       : undefined,
-                  talk,
+                  scene: () => scenePlayer.overlay(),
+                  talk: {
+                    read: () => scenePlayer.talkView() ?? talk.read(),
+                    choose: (n) => {
+                      if (!scenePlayer.active()) talk.choose(n);
+                    },
+                    leave: () => {
+                      if (scenePlayer.active()) scenePlayer.skip();
+                      else talk.leave();
+                    },
+                    portrait: (...args) =>
+                      scenePlayer.talkView()
+                        ? scenePlayer.portrait(...args)
+                        : talk.portrait(...args),
+                  },
                   inventory: {
                     openOperation: (section, id) =>
                       openServicePanel("inventory-operations", { section, id }),
@@ -4968,6 +5072,11 @@ export default function App({
       medkitUses.map((use) => [use.characterId, use.definitionId]),
     );
     sceneState.current = {
+      scriptedScene: () => {
+        const r = scenePlayer.renderState();
+        if (r) gui.current?.invalidate();
+        return r;
+      },
       weaponAudio: worldSound.weaponEvent,
       stationAudio: worldSound.stationMoment,
       factoryAudio: worldSound.factoryMoment,
@@ -5461,13 +5570,53 @@ export default function App({
       combat && combat.shotCost > 0
         ? Math.floor(combat.energy / combat.shotCost)
         : undefined;
+    const jumpDrive = ship && c?.db.visibleShipJumpDrives?.shipId.find(ship.id);
+    const driveSize = prefabShip?.doc.sizeClass;
+    const driveHit = jumpDrive?.installed
+      ? currentShipDamage?.find((d) => d.componentId.startsWith("warp-drive"))
+      : undefined;
     worldSound(sceneState.current, {
+      systemId: sharedAdmission?.systemId,
+      chargingDrive: jumpDrive?.own && jumpDrive.phase === "charging",
+      // Visibility of another drive is for the picture only. The owner may
+      // have several ships in view, but can hear just the one they're on.
+      jumpDrive:
+        ready &&
+        jumpDrive?.installed &&
+        jumpDrive.own &&
+        actor?.shipId === jumpDrive.shipId &&
+        (driveSize === "L" || driveSize === "XL")
+          ? {
+              shipId: jumpDrive.shipId,
+              size: driveSize,
+              phase: jumpDrive.phase,
+              charge:
+                jumpDrive.energyRequiredMj > 0
+                  ? Math.max(
+                      0,
+                      Math.min(
+                        1,
+                        jumpDrive.energyChargedMj / jumpDrive.energyRequiredMj,
+                      ),
+                    )
+                  : 0,
+              powerKw: jumpDrive.powerAvailableKw,
+              fuelL: jumpDrive.fuelL,
+              damaged: !!driveHit && driveHit.hp < driveHit.maxHp / 2,
+              destroyed: !!driveHit && driveHit.hp <= 0,
+              dark:
+                !!shipPower &&
+                shipPower.generationW <= 0 &&
+                shipPower.energyJ <= 0,
+            }
+          : undefined,
       station: !!stationHere,
       field:
         !!sharedAdmission &&
         !stationHere &&
         !deliverInterior &&
-        readFieldBodies().length > 0,
+        (readFieldBodies().length > 0 ||
+          salvagePiles.some((pile) => !!pile.debris)),
       helmetSealed: evaSuitRow?.helmetSealed,
       lowAir:
         reserve && reserve.max > 0

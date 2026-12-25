@@ -1,6 +1,12 @@
 import keystone from "./station-keystone.v1.json";
 import { KEYSTONE_SERVICES, stationServiceFixtures } from "./station-services";
 
+export {
+  recordStationBaseRevision,
+  stationBaseRevision,
+  stationBaseRevisionFor,
+} from "./station-base-revision";
+
 /**
  * A station as data: wings joined at any angle, each with its own 1 m grid.
  * Metres; +X east and +Y north in the wing frame. The layout is fixed content
@@ -211,6 +217,8 @@ export interface StationPlan {
   schema: "sidereal.station-plan.v1";
   id: string;
   revision: number;
+  /** For developer-published revisions, the shipped authored revision this draft came from (fallback for services, cameras, furnishing). */
+  baseRevision?: number;
   name: string;
   status: string;
   districts: StationDistrict[];

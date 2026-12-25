@@ -27,9 +27,13 @@ import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import {
   engineSockets,
   hullAddCandidates,
+  hullTileOrientations,
   PLAYER_PROFILE,
   type VesselCommand,
 } from "@sidereal/sim/vessel-edit";
+import { buildStructure } from "@sidereal/sim/structure/build";
+import { structureOfShip } from "@sidereal/sim/structure/from-ship";
+import { layerErrors } from "@sidereal/sim/structure/layers";
 import { shipDockingProfile } from "./station-berths";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
@@ -874,6 +878,144 @@ it("stamps a room with auto-door, pressurized air, walkability from spawn, move,
   expect(expectedBack["alloy-sheet"]).toBeGreaterThan(0);
   expect(expectedBack["metal-frame"]).toBeGreaterThan(0);
   expect(expectedBack.wire).toBeGreaterThanOrEqual(1);
+  for (const [defId, qty] of Object.entries(expectedBack)) {
+    const afterQty =
+      [...db().stationFreight.by_character.filter(me)].find(
+        (r) => r.stationId === STATION && r.definitionId === defId,
+      )?.quantity ?? 0;
+    expect(afterQty - (freightBefore.get(defId) ?? 0)).toBe(qty);
+  }
+}, 120_000);
+
+it("adds and removes slope and arc hull tiles with walkability, airtightness, berth fit, visibility, zero structure errors, and 100% return (#940)", () => {
+  const startBind = shipPrefabBinding(db(), S)!;
+  const startRev = instance().revision;
+  const startDocJson = instance().documentJson;
+
+  // Find valid slope2 and arc2 spots on the ship's current hull.
+  const pickSpot = (
+    doc: typeof startBind.doc,
+    shape: "slope2" | "arc2",
+  ): VesselCommand => {
+    for (const orient of hullTileOrientations(shape)) {
+      const spots = hullAddCandidates(doc, startBind.catalog, PLAYER_PROFILE, {
+        shape,
+        ...orient,
+      });
+      if (spots.length) {
+        return {
+          do: "hull-add",
+          cell: spots[0]!,
+          shape,
+          rot: orient.rot,
+          reflected: orient.reflected,
+        };
+      }
+    }
+    throw new Error(`No valid ${shape} spot found on ship`);
+  };
+
+  const arcCmd = pickSpot(startBind.doc, "arc2");
+  change([arcCmd]);
+
+  const afterArcBind = shipPrefabBinding(db(), S)!;
+  const slopeCmd = pickSpot(afterArcBind.doc, "slope2");
+  change([slopeCmd]);
+
+  const afterBind = shipPrefabBinding(db(), S)!;
+  const hullTiles =
+    afterBind.doc.volumes.find((v) => v.kind === "hull" && v.deck === 0)
+      ?.tiles ?? [];
+  expect(hullTiles.some((t) => t.shape === "slope2")).toBe(true);
+  expect(hullTiles.some((t) => t.shape === "arc2")).toBe(true);
+
+  // Other players see the updated ship revision & documentJson.
+  expect(instance().revision).toBeGreaterThan(startRev);
+  expect(instance().documentJson).not.toBe(startDocJson);
+
+  // Zero structure layer errors inside and outside.
+  expect(
+    layerErrors(
+      buildStructure(
+        structureOfShip(afterBind.doc, afterBind.catalog, 0, undefined),
+      ).layers,
+    ),
+  ).toEqual([]);
+  expect(
+    layerErrors(
+      buildStructure(structureOfShip(afterBind.doc, afterBind.catalog, 0, 32))
+        .layers,
+    ),
+  ).toEqual([]);
+
+  // Walkability from spawn stays intact.
+  const frame = prefabWalkFrame(afterBind.doc, afterBind.catalog);
+  const reached = walkFrom(frame, [instance().spawnX, instance().spawnY]);
+  expect(reached.length).toBeGreaterThan(10);
+  expect(
+    canOccupyDeck(
+      frame,
+      {
+        shipId: frame.shipId,
+        deckId: frame.deckId,
+        position: [instance().spawnX, instance().spawnY],
+      },
+      0.3,
+    ),
+  ).toBe(true);
+
+  // Airtightness: every compartment stays sealed, breathable, > 90 kPa.
+  let atmRows: ReturnType<typeof ownShipAtmosphere> = [];
+  let allSealed = true;
+  world.harness.withReducerTx(session.auth, (ctx) => {
+    atmRows = ownShipAtmosphere(ctx);
+    for (const r of afterBind.doc.rooms) {
+      if ((r.deck ?? 0) === 0 && !isCompartmentSealed(ctx, S, r.id))
+        allSealed = false;
+    }
+  });
+  expect(allSealed).toBe(true);
+  expect(
+    atmRows
+      .filter((a) => a.shipId === S)
+      .every((a) => a.pressureKpa > 90 && a.breathable && !a.vented),
+  ).toBe(true);
+
+  // Berth fit check passes with the new slope & arc hull tiles.
+  const claim = db().stationBerthClaim.shipId.find(S)!;
+  expect(claim).toBeTruthy();
+  const fit = fitBerth(
+    KEYSTONE_PLAN,
+    claim.berthId,
+    shipDockingProfile(afterBind),
+  );
+  expect(fit.ok).toBe(true);
+  if (fit.ok) {
+    expect(claim.collarM).toBeCloseTo(fit.fit.collarM, 4);
+    expect(claim.shiftM).toBeCloseTo(fit.fit.shiftM, 4);
+  }
+
+  // Removing both shaped tiles returns 100% of their material to station Freight exchange.
+  const beforeRemoveBind = shipPrefabBinding(db(), S)!;
+  const freightBefore = new Map<string, number>();
+  for (const row of db().stationFreight.by_character.filter(me)) {
+    if (row.stationId === STATION)
+      freightBefore.set(row.definitionId, row.quantity);
+  }
+  const arcCell = (arcCmd as { cell: [number, number] }).cell;
+  const slopeCell = (slopeCmd as { cell: [number, number] }).cell;
+  change([
+    { do: "hull-remove", cell: arcCell },
+    { do: "hull-remove", cell: slopeCell },
+  ]);
+  const afterRemoveBind = shipPrefabBinding(db(), S)!;
+  const expectedBack = shipOrder(
+    beforeRemoveBind.doc,
+    afterRemoveBind.doc,
+    beforeRemoveBind.catalog,
+  ).left;
+  expect(expectedBack["alloy-sheet"]).toBeGreaterThan(0);
+  expect(expectedBack["metal-frame"]).toBeGreaterThan(0);
   for (const [defId, qty] of Object.entries(expectedBack)) {
     const afterQty =
       [...db().stationFreight.by_character.filter(me)].find(

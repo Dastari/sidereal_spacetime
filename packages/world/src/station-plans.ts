@@ -3,10 +3,9 @@
  * Checks published developer station plan revisions in `constructionBlueprint`
  * (`developer:station`) first and falls back to the plans shipped with the game.
  */
-import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
-import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import {
   hostedStation,
+  pinnedStationPlan,
   type CompiledStation,
   type StationPlanDocument,
   type StationPlanRef,
@@ -29,6 +28,25 @@ interface BlueprintLookupDb {
   };
 }
 
+/** Finds the immutable published blueprint JSON for a developer-published station revision. */
+export function findPublishedStationBlueprint(
+  db: unknown,
+  planId: string,
+  planRevision: number,
+): string | undefined {
+  if (!isDeveloperStationRevision(planRevision)) return undefined;
+  const byWs = (db as BlueprintLookupDb | undefined)?.constructionBlueprint
+    ?.by_workspace;
+  if (!byWs) return undefined;
+  const wantedRev = BigInt(planRevision);
+  for (const bp of byWs.filter(DEVELOPER_STATION_WORKSPACE)) {
+    if (bp.draftId === planId && bp.sourceRevision === wantedRev) {
+      return bp.canonical;
+    }
+  }
+  return undefined;
+}
+
 /** Undefined: use the plan that ships with the game.
  * Only revisions in the developer range (`>= DEVELOPER_STATION_REVISION_BASE`)
  * consult `developer:station`, so a future shipped authored revision can never
@@ -37,26 +55,22 @@ const planDocument = (
   db: unknown,
   ref: StationPlanRef,
 ): StationPlanDocument | undefined => {
-  if (!isDeveloperStationRevision(ref.planRevision)) return undefined;
-  const byWs = (db as BlueprintLookupDb | undefined)?.constructionBlueprint
-    ?.by_workspace;
-  if (!byWs) return undefined;
-  const wantedRev = BigInt(ref.planRevision);
-  for (const bp of byWs.filter(DEVELOPER_STATION_WORKSPACE)) {
-    if (bp.draftId === ref.planId && bp.sourceRevision === wantedRev) {
-      try {
-        const plan = parseStationPlanBlueprint(bp.canonical);
-        return {
-          plan,
-          furnish:
-            ref.planId === KEYSTONE_PLAN.id ? KEYSTONE_FURNISH : undefined,
-        };
-      } catch {
-        return undefined;
-      }
-    }
+  const canonical = findPublishedStationBlueprint(
+    db,
+    ref.planId,
+    ref.planRevision,
+  );
+  if (!canonical) return undefined;
+  try {
+    const plan = parseStationPlanBlueprint(canonical);
+    const baseRev = plan.baseRevision ?? 1;
+    return {
+      plan,
+      furnish: pinnedStationPlan(plan.id, baseRev)?.furnish,
+    };
+  } catch {
+    return undefined;
   }
-  return undefined;
 };
 
 export const stationStructureFor = (

@@ -224,6 +224,7 @@
     "./transit-gate": "./src/transit-gate.ts",
     "./jump-gate": "./src/jump-gate.ts",
     "./jump-drive": "./src/jump-drive.ts",
+    "./jump-drive-place": "./src/jump-drive-place.ts",
     "./interior-visibility": "./src/interior-visibility.ts",
     "./station-ways-client": "./src/station-ways-client.ts"
   },

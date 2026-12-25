@@ -4,7 +4,7 @@
  */
 import type { EditorNote } from "./behaviour";
 import { explain, holds, type Answer, type Facts } from "./evaluate";
-import type { Condition } from "./vocabulary";
+import type { Action, Condition } from "./vocabulary";
 
 export type QuestStep = {
   readonly id: string;
@@ -13,6 +13,8 @@ export type QuestStep = {
   readonly when?: Condition;
   /** Optional soundplan track id played while this step is active. */
   readonly music?: string;
+  /** Optional actions run on the server when this step finishes (e.g. `play-scene`). */
+  readonly do?: readonly Action[];
   /** Not named in the offer. The player reads it when they get there. */
   readonly hidden?: boolean;
   readonly editor?: EditorNote;

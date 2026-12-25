@@ -24,6 +24,7 @@ import { createDeveloperMusic } from "./music";
 import { createDeveloperOutliner } from "./outliner";
 import { createDeveloperPeople } from "./people";
 import { createDeveloperStories } from "./stories";
+import { createSceneTimeline } from "./scene-timeline";
 import { createDeveloperSystem } from "./system";
 import { createDeveloperVessels } from "./vessels";
 import { createTalkWindow } from "../talk";
@@ -1293,6 +1294,27 @@ const storiesPage: KitPage = {
               },
             ],
             problems: [],
+            linksTitle: "Used by & links",
+            links: [
+              {
+                id: "q-patrol",
+                label: "Patrol around the station",
+                detail: "Offered & finished here",
+                badge: "Quest",
+                tone: "primary",
+                icon: "task-list",
+                press: nothing,
+              },
+              {
+                id: "q-locker",
+                label: "A locker without medkits",
+                detail: "Offered & finished here",
+                badge: "Quest",
+                tone: "primary",
+                icon: "task-list",
+                press: nothing,
+              },
+            ],
             changes: [
               {
                 id: "nodes.again.mood",
@@ -1557,6 +1579,120 @@ const vesselsPage: KitPage = {
   },
 };
 
+const sceneTimelinePage: KitPage = {
+  id: "scene-timeline",
+  title: "Scene timeline",
+  create(ui) {
+    const timeline = createSceneTimeline(ui, "sample-scene-timeline");
+    let playheadMs = 3_400;
+    let selectedCueId: string | undefined = "line-1";
+    let selectedActor = "host";
+    const cues = [
+      {
+        id: "cam-open",
+        kind: "camera" as const,
+        atMs: 0,
+        durationMs: 2_000,
+        label: "Atrium entry",
+      },
+      {
+        id: "fade-in",
+        kind: "fade" as const,
+        atMs: 0,
+        durationMs: 600,
+        label: "Fade clear",
+      },
+      {
+        id: "walk-1",
+        kind: "move" as const,
+        atMs: 800,
+        durationMs: 2_200,
+        label: "Player walks in",
+      },
+      {
+        id: "look-1",
+        kind: "turn" as const,
+        atMs: 2_600,
+        durationMs: 0,
+        label: "Host looks at player",
+      },
+      {
+        id: "line-1",
+        kind: "say" as const,
+        atMs: 3_000,
+        durationMs: 4_500,
+        label: "Welcome line",
+      },
+      {
+        id: "music-1",
+        kind: "music" as const,
+        atMs: 0,
+        durationMs: 0,
+        label: "27-story-v01",
+      },
+    ];
+    return ({ area }) => {
+      const h = Math.max(520, area.h - 20);
+      timeline.draw(
+        { x: area.x, y: area.y, w: area.w, h },
+        {
+          key: "sample-scene",
+          durationMs: 12_000,
+          playheadMs,
+          playing: false,
+          reducedMotion: false,
+          fadeAlpha: 0,
+          camera: { x: 0, y: 1.2, distance: 9, yaw: 0 },
+          actors: [
+            {
+              id: "host",
+              label: npcProfile("keystone.general")?.name ?? "Shopkeeper",
+              isPlayer: false,
+              x: 0,
+              y: 0,
+              facing: 0,
+              moving: false,
+              speaking: true,
+              selected: selectedActor === "host",
+            },
+            {
+              id: "visitor",
+              label: "Player",
+              isPlayer: true,
+              x: 0,
+              y: 2.1,
+              facing: Math.PI,
+              moving: false,
+              speaking: false,
+              selected: selectedActor === "visitor",
+            },
+          ],
+          speech: {
+            speaker: npcProfile("keystone.general")?.name ?? "Shopkeeper",
+            text: "Start at the Atrium and follow the signs on the walls.",
+            bubble: false,
+          },
+          cues,
+          selectedCueId,
+          selectCue: (id) => {
+            selectedCueId = id;
+            ui.invalidate();
+          },
+          selectActor: (id) => {
+            selectedActor = id;
+            ui.invalidate();
+          },
+          scrub: (ms) => {
+            playheadMs = ms;
+            ui.invalidate();
+          },
+        },
+      );
+      return h;
+    };
+  },
+};
+
 export const pages: readonly KitPage[] = [
   parts,
   changes,
@@ -1565,5 +1701,6 @@ export const pages: readonly KitPage[] = [
   peoplePage,
   musicPage,
   storiesPage,
+  sceneTimelinePage,
   vesselsPage,
 ];

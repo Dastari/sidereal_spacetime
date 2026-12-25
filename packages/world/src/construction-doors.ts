@@ -1,9 +1,20 @@
 import { activeCharacterFor } from "./active-character";
 import { furnishingState } from "./ship-furnishings-tables";
 import type { FurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
-import { prefabOrigin, readShipPrefab } from "@sidereal/content/ship-prefab";
+import {
+  prefabOrigin,
+  readShipPrefab,
+  type PrefabComponentCatalog,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
 import { cargoContainerCollision } from "@sidereal/sim/cargo-containers";
 import { withLines } from "@sidereal/sim/factory-line-designs";
+import {
+  isQuantumTankSize,
+  type QuantumTankSize,
+} from "@sidereal/sim/jump-drive";
+import { jumpDriveDeckObstacles } from "@sidereal/sim/jump-drive-place";
+import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { factoryObstacles } from "./factory-floor-space";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { acceptedStationVisitorAccess } from "./construction-passenger-views";
@@ -43,6 +54,7 @@ import {
   resolveDeckCollision,
   canReachOnDeck,
   type CompiledDeckCollision,
+  type DeckObstacle,
 } from "@sidereal/sim/construction-collision";
 import {
   doorMotionStep,
@@ -70,6 +82,12 @@ const baseCache = new Map<
     source: string;
     base: CompiledDeckCollision;
     origin?: readonly [number, number];
+    prefab?: {
+      doc: ShipPrefabDocumentV1;
+      catalog: PrefabComponentCatalog;
+      deckOrder: number;
+      jumpDrive: Partial<Record<QuantumTankSize, readonly DeckObstacle[]>>;
+    };
   }
 >();
 /** Drop cached deck collision (tests: fixtures mint the same instance ids for different ships). */
@@ -148,6 +166,31 @@ function safePrefabOrigin(document: {
   if (!document.prefab?.document) return undefined;
   try {
     return prefabOrigin(readShipPrefab(document.prefab.document));
+  } catch {
+    return undefined;
+  }
+}
+function safePrefabJumpBinding(
+  document: {
+    prefab?: { document?: unknown; catalog?: unknown };
+    layout?: { decks?: readonly { id: string; order: number }[] };
+  },
+  deckId: string,
+) {
+  if (!document.prefab?.document || !document.prefab.catalog) return undefined;
+  try {
+    const doc = readShipPrefab(document.prefab.document);
+    const catalog = prefabComponentCatalogFor(String(document.prefab.catalog));
+    const deckOrder =
+      document.layout?.decks?.find((d) => d.id === deckId)?.order ?? 0;
+    return {
+      doc,
+      catalog,
+      deckOrder,
+      jumpDrive: {} as Partial<
+        Record<QuantumTankSize, readonly DeckObstacle[]>
+      >,
+    };
   } catch {
     return undefined;
   }
@@ -278,10 +321,17 @@ export function constructionCollision(
       source: instance.documentJson,
       base,
       origin: safePrefabOrigin(document as { prefab?: { document?: unknown } }),
+      prefab: safePrefabJumpBinding(
+        document as {
+          prefab?: { document?: unknown; catalog?: unknown };
+          layout?: { decks?: readonly { id: string; order: number }[] };
+        },
+        deckId,
+      ),
     };
     if (!previewFurnishings) baseCache.set(key, cached);
   }
-  const { base, origin } = cached;
+  const { base, origin, prefab } = cached;
   const doors = [...ctx.db.constructionDoor.by_deck.filter(deckId)].filter(
     (d) => d.instanceId === instance.id,
   );
@@ -318,9 +368,20 @@ export function constructionCollision(
       ),
     ],
   });
+  const drive = prefab && ctx.db.shipJumpDrive?.shipId.find(instance.id);
+  const driveObstacles =
+    prefab && drive?.installed && isQuantumTankSize(drive.tankSize)
+      ? (prefab.jumpDrive[drive.tankSize] ??= jumpDriveDeckObstacles(
+          prefab.doc,
+          prefab.catalog,
+          drive.tankSize,
+          prefab.deckOrder,
+        ))
+      : [];
+  const lines = factoryObstacles(ctx, instance.id, deckId);
   return withLines(
     shipCargoContainerCollision(ctx, instance.id, deckId, origin, withCarriers),
-    factoryObstacles(ctx, instance.id, deckId),
+    driveObstacles.length ? [...lines, ...driveObstacles] : lines,
   );
 }
 export function requestDoor(

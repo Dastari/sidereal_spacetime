@@ -639,6 +639,7 @@ export function* stationRoomSteps(
     yield node;
     const whole = full(),
       cut = low?.();
+    for (const mesh of cut?.meshes ?? []) mesh.setEnabled(false);
     sides.push({
       side,
       full: whole.meshes,
@@ -651,6 +652,7 @@ export function* stationRoomSteps(
     allowUnidentified: true,
     namePrefix: `station-room-batch:${roomId}`,
     manualUpdate: true,
+    tileSizeM: 16,
   } as const;
   const wallBatch = fromSpace
     ? undefined
