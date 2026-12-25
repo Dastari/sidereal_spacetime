@@ -100,6 +100,8 @@ export const GAME_VIEW_KEYS = [
   "ownProgress",
   "ownSkills",
   "ownTalents",
+  "ownAbilities",
+  "visibleAbilityCues",
   "ownShipComponentDamage",
   "ownSupercruise",
   "ownAfterburner",

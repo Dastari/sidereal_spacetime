@@ -162,7 +162,6 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     why: "",
     needs: ["half-load"],
     masters: "half-load",
-    live: true,
   },
   {
     id: "patch-up",

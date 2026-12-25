@@ -20,7 +20,7 @@ export const ABILITY_ICONS: Readonly<Record<string, KitIcon>> = Object.freeze({
   brace: "shield",
   "slow-dose": "medkit",
   "jury-rig": "wrench",
-  "map-swap": "map",
+  "map-swap": "star-map",
   "shift-shields": "shield",
   "redline+": "flame",
 });
@@ -30,8 +30,7 @@ export const abilityOnKey = (
   abilities: readonly AbilityState[] | undefined,
   seat: AbilitySeat,
   slot: number,
-) =>
-  abilities?.find((a) => a.slot === slot && abilityOf(a.id)?.seat === seat);
+) => abilities?.find((a) => a.slot === slot && abilityOf(a.id)?.seat === seat);
 
 /** Whole seconds until it can be used again. */
 export const abilityWait = (state: AbilityState, now = performance.now()) =>
@@ -91,10 +90,10 @@ export function drawAbilitySlot(
 }
 
 const HELM = { size: 48, gap: 6 } as const;
-/** The helm abilities in a row that ends at `right`, above `bottom`. Returns their box. */
+/** The helm abilities in a row from `left`, above `bottom`. Returns their box. */
 export function drawHelmAbilities(
   ui: CanvasUI,
-  right: number,
+  left: number,
   bottom: number,
   abilities: readonly AbilityState[] | undefined,
   use: ((id: string) => void) | undefined,
@@ -106,7 +105,7 @@ export function drawHelmAbilities(
   if (!shown.length) return undefined;
   const { size, gap } = HELM,
     w = shown.length * size + (shown.length - 1) * gap,
-    r = { x: right - w, y: bottom - size, w, h: size };
+    r = { x: left, y: bottom - size, w, h: size };
   shown.forEach(({ slot, state }, i) =>
     drawAbilitySlot(
       ui,

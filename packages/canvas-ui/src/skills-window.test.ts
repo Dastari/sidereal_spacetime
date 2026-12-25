@@ -1,6 +1,6 @@
 import { nameText } from "./kit/display/text";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { TALENTS } from "@sidereal/content/progression";
+import { TALENTS, talentLive } from "@sidereal/content/progression";
 import { kitFixture } from "./kit/test-fixture";
 import {
   createGainMessage,
@@ -55,11 +55,32 @@ test("a node with an effect can be learned; a waiting one has no button and says
   expect(actions.learnTalent).toHaveBeenCalledExactlyOnceWith("patch-up");
   const ids = kit.ui.hits.map((hit) => hit.id);
   for (const node of TALENTS)
-    expect(ids.includes("learn-" + node.id), node.id).toBe(!!node.effect);
+    if (!node.masters)
+      expect(ids.includes("learn-" + node.id), node.id).toBe(talentLive(node));
   const words = read();
-  expect(words).toContain("Not in the game yet");
-  for (const node of TALENTS) expect(words).toContain(nameText(node.name));
+  for (const node of TALENTS)
+    if (!node.masters) expect(words).toContain(nameText(node.name));
   expect(words).toContain("1 point to spend");
+});
+
+test("a learned skill offers its mastery, and its key can be chosen", () => {
+  const readyAbility = vi.fn();
+  const { actions, read } = mount({
+    ...fresh,
+    experience: 5000,
+    owned: ["brace", "half-load", "patch-up", "slow-dose"],
+    abilities: [
+      { id: "brace", slot: 0, readyAt: 0 },
+      { id: "slow-dose", slot: 1, readyAt: 0 },
+    ],
+  });
+  Object.assign(actions, { readyAbility });
+  // Not every mastery works yet, and one that does not says so.
+  expect(read()).toContain("Not in the game yet");
+  kit.click("learn-slow-dose+");
+  expect(actions.learnTalent).toHaveBeenCalledExactlyOnceWith("slow-dose+");
+  kit.click("ability-key-brace-2");
+  expect(readyAbility).toHaveBeenCalledExactlyOnceWith("brace", 2);
 });
 
 test("without points nothing more can be learned, and taking back asks first", () => {

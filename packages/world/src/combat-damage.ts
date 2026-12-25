@@ -49,7 +49,7 @@ import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { wakeShipPower } from "./ship-rest";
 import { releaseForDeath, vitalsOf } from "./character-death";
-import { bracedUntil, effectsOf, stopDose } from "./ability-state";
+import { bracedUntil, effectsOf, hasTalent, stopDose } from "./ability-state";
 import { payShipDestroyed } from "./progression";
 import { wornFigures } from "./item-gear";
 import { figuresNow, noRecoveryUntil } from "./substances";
@@ -966,8 +966,15 @@ export const componentDamageProjection = t.row("ShipComponentDamageStatus", {
 /** Damaged components of ships the sender owns (passengers see no owner systems state). */
 export function componentDamageView(ctx: ReadContext) {
   const rows = [];
-  for (const ship of ctx.db.ship.by_owner.filter(ctx.sender))
-    for (const r of ctx.db.shipComponentDamage.by_ship.filter(ship.id))
+  const ships = new Set(
+    [...ctx.db.ship.by_owner.filter(ctx.sender)].map((ship) => ship.id),
+  );
+  // Fault Finder (#471) also reads the ship of somebody else, while aboard.
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (actor?.shipId && hasTalent(ctx.db, actor.id, "fault-finder"))
+    ships.add(actor.shipId);
+  for (const shipId of ships)
+    for (const r of ctx.db.shipComponentDamage.by_ship.filter(shipId))
       rows.push({
         id: r.id,
         shipId: r.shipId,

@@ -18,7 +18,7 @@ import {
   type RadarContact,
 } from "./fire-envelope";
 import { projectTracks, type SpaceTrack } from "./space-projection";
-import { createHelmAim, type PilotMount } from "./helm-aim";
+import { createHelmAim, pointerHeading, type PilotMount } from "./helm-aim";
 import type { MountAudio } from "./game-sound";
 import {
   createMountEffects,
@@ -204,6 +204,12 @@ import {
 import { isPlateArmor } from "@sidereal/content/weapon-feel";
 import { weaponFeelSettings } from "./weapon-feel/settings";
 import type { WeaponEventListener } from "./weapon-events";
+import {
+  createAbilityFx,
+  createFaultGlow,
+  type AbilityCueState,
+  type FaultState,
+} from "./ability-fx";
 import { createMedkitFx, type MedkitUseState } from "./medkit-fx";
 export type { RemoteCrewState } from "./crew/remote-crew";
 export {
@@ -480,6 +486,10 @@ export type SceneState = {
   itemEffects?: readonly BodyEffect[];
   /** Bodies in view that are using a medkit, own included (visible_medkit_use). */
   medkitUses?: readonly MedkitUseState[];
+  /** Skills at work on bodies in view (#471). */
+  abilityCues?: readonly AbilityCueState[];
+  /** Damaged parts of this ship that glow through walls: object id and what is left of them. */
+  faults?: readonly FaultState[];
   heading: number;
   x: number;
   y: number;
@@ -1796,7 +1806,7 @@ async function buildWorld(
         },
       )
     : undefined;
-  const medkitFx = createMedkitFx(scene, shipRoot, {
+  const bodyFx: Parameters<typeof createMedkitFx>[2] = {
     bodyOf: (id) => {
       if (id === state.selfCharacterId)
         return crew && "bundle" in crew
@@ -1824,7 +1834,15 @@ async function buildWorld(
     },
     reducedMotion: () => !!state.reducedMotion,
     onMesh: (mesh) => includeLocalGlowMesh(mesh),
-  });
+  };
+  const medkitFx = createMedkitFx(scene, shipRoot, bodyFx);
+  const abilityFx = createAbilityFx(scene, shipRoot, bodyFx);
+  const faultGlow = createFaultGlow(
+    scene,
+    shipRoot,
+    (id) => prefabPicker?.bounds(id),
+    () => !!state.reducedMotion,
+  );
   let state: SceneState = {
     heading: 0,
     x: 0,
@@ -4144,6 +4162,12 @@ async function buildWorld(
     helmBearing(shipId: string, mountId: string) {
       return helmAim.fire(shipId, mountId);
     },
+    /** The side of the ship the pointer is on. */
+    pointerHeading() {
+      return (
+        pointerClient && pointerHeading(scene, canvas, shipRoot, pointerClient)
+      );
+    },
     refreshHelmAim() {
       trackHelm(0);
     },
@@ -4519,6 +4543,8 @@ async function buildWorld(
       );
       combatFx?.syncEffects(next.itemEffects ?? []);
       medkitFx.sync(next.medkitUses ?? []);
+      abilityFx.sync(next.abilityCues ?? []);
+      faultGlow.sync(next.interior ? (next.faults ?? []) : []);
       const impact = combatFx ? undefined : next.combat?.impact;
       if (impact && lastImpactSequence === undefined)
         lastImpactSequence = impact.shotSequence;
@@ -4687,6 +4713,8 @@ async function buildWorld(
       impactFlash.dispose();
       combatFx?.dispose();
       medkitFx.dispose();
+      abilityFx.dispose();
+      faultGlow.dispose();
       fxPlayer?.dispose();
       heldItem?.dispose();
       up();

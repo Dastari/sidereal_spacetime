@@ -79,7 +79,8 @@ const ICONS: Record<SkillId, KitIcon> = {
 };
 /** Skills a player can use today come first. */
 const ready = (skill: SkillDefinition) =>
-  !!skill.trainedBy || TALENTS.some((n) => n.branch === skill.id && talentLive(n));
+  !!skill.trainedBy ||
+  TALENTS.some((n) => n.branch === skill.id && talentLive(n));
 const ORDER = [
   ...SKILLS.filter(ready),
   ...SKILLS.filter((skill) => !ready(skill)),
@@ -92,6 +93,7 @@ export function progressSummary(state: ProgressState) {
     level,
     into,
     step,
+    owned: state.owned,
     spent,
     free: Math.max(0, pointsAt(level) - spent),
   };
@@ -237,17 +239,23 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
       if (paint) {
         let left = x;
         left +=
-          drawText(ui, slot < 0 ? `${ability.name}: no key` : ability.name, x, y + 9, {
-            size: 14,
-            color: palette.muted,
-            width: w - 3 * 52,
-          }) + 12;
+          drawText(
+            ui,
+            slot < 0 ? `${ability.name}: no key` : ability.name,
+            x,
+            y + 9,
+            {
+              size: 14,
+              color: palette.muted,
+              width: w - 3 * 52,
+            },
+          ) + 12;
         ABILITY_KEYS[ability.seat].forEach((key, n) =>
           drawButton(
             ui,
             `ability-key-${id}-${n}`,
             key,
-            { x: left + n * 48, y, w: 44, h: 34 },
+            { x: left + n * 48, y, w: 44, h: 44 },
             () => actions.readyAbility?.(id, n),
             {
               selected: n === slot,
@@ -260,7 +268,7 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
           ),
         );
       }
-      y += 42;
+      y += 52;
     };
     for (const node of TALENTS.filter(
       (n) => n.branch === skill.id && !n.masters,

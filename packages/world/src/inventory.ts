@@ -36,7 +36,6 @@ import {
 import type world from "./index";
 import {
   LEGACY_CREW_WARDROBE_DEFINITIONS,
-  a.carryLimitKg,
   LIQUID_DENSITY_KG_PER_LITRE,
 } from "../../content/src/inventory";
 import {
