@@ -164,6 +164,21 @@ test("a computer's warship leaves guns and armour of its level, a player's ship 
     expect(roll.itemLevel).toBeLessThanOrEqual(WARSHIP_LOOT_LEVEL);
     expect(uniqueModel(item.definitionId)).toBeUndefined();
   }
+  // Once the wreck is gone, more hits on the dead hull leave no second one.
+  operator((ctx) => {
+    for (const pile of [...ctx.db.salvageContainer.iter()])
+      ctx.db.salvageContainer.id.delete(pile.id);
+    const [part] = shipPrefabBinding(ctx.db, sentinel)!.doc.mounts.filter(
+      (m) => !m.component.startsWith("reactor."),
+    );
+    expect(
+      damageComponent(ctx, sentinel, `mount:${part!.id}`, 1e6, false, {
+        causationId: "test",
+        actorId: me,
+      }).damage,
+    ).toBeGreaterThan(0);
+  });
+  expect([...db().salvageContainer.iter()]).toEqual([]);
   destroy(ship);
   expect(
     inWreck(ship).filter((i: any) => db().itemRoll.itemId.find(i.id)),
