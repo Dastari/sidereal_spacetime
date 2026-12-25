@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { DbConnection, tables } from "../packages/net/src/generated";
 import { prefabShipObjects } from "../packages/sim/src/prefab-deck-objects";
+import { isRoomSocket } from "../packages/content/src/wayfarer-furnishings";
 import type { ownerSql } from "./lifecycle-smoke";
 import { STARTER_CATALOG, STARTER_PREFAB } from "./native-starter-smoke";
 
@@ -22,48 +23,52 @@ export async function visitorRoomsSmoke(options: {
   /** Changes a table, as the owner of the test database. */
   write: (statement: string) => void;
 }) {
-  const { client, wait, write } = options;
+  const { client, wait, write } = options,
+    open: DbConnection[] = [];
   const enter = async (name: string) => {
     const { connection: c, token } = await client();
+    open.push(c);
     await c.reducers.enterLab({ name });
     await c.reducers.claimInputControl({});
     await wait(() => c.db.ownWorldAdmission.count() === 1n, `${name} aboard`);
     return { c, token, actor: () => [...c.db.ownCharacters.iter()][0]! };
   };
-  const host = await enter("Room Host"),
-    guest = await enter("Room Guest"),
-    { shipId } = host.actor();
-
-  const moved = new Map<string, { source: string; dx: number }>();
-  for (const { sourceId, room } of prefabShipObjects(
-    STARTER_PREFAB,
-    STARTER_CATALOG,
-  ))
-    if (room && !moved.has(room))
-      moved.set(room, { source: sourceId, dx: (moved.size * 8 + 1) / 1024 });
-  assert(moved.size > 2, "the starter ship has several furnished rooms");
-  const overrides = Object.fromEntries(
-    [...moved.values()].map(({ source, dx }) => [
-      source,
-      { dx, dy: 0, yaw: 0, snap: false, deleted: false },
-    ]),
-  );
-  write(
-    `INSERT INTO ship_furnishing_state (ship_id, revision, overrides_json) VALUES ('${shipId}', 1, '${JSON.stringify(overrides)}')`,
-  );
-
-  let spyReady = false;
-  const spy = DbConnection.builder()
-    .withUri(options.host)
-    .withDatabaseName(options.database)
-    .withToken(guest.token)
-    .onConnect((c) => {
-      c.subscriptionBuilder()
-        .onApplied(() => (spyReady = true))
-        .subscribe(Object.values(tables) as never);
-    })
-    .build();
   try {
+    const host = await enter("Room Host"),
+      guest = await enter("Room Guest"),
+      { shipId } = host.actor();
+
+    const moved = new Map<string, { source: string; dx: number }>();
+    for (const { sourceId, room } of prefabShipObjects(
+      STARTER_PREFAB,
+      STARTER_CATALOG,
+    ))
+      // Only things in the sockets of a room can be moved.
+      if (room && isRoomSocket(sourceId) && !moved.has(room))
+        moved.set(room, { source: sourceId, dx: (moved.size * 8 + 1) / 1024 });
+    assert(moved.size > 1, "the starter ship has several furnished rooms");
+    const overrides = Object.fromEntries(
+      [...moved.values()].map(({ source, dx }) => [
+        source,
+        { dx, dy: 0, yaw: 0, snap: false, deleted: false },
+      ]),
+    );
+    write(
+      `INSERT INTO ship_furnishing_state (ship_id, revision, overrides_json) VALUES ('${shipId}', 1, '${JSON.stringify(overrides)}')`,
+    );
+
+    let spyReady = false;
+    const spy = DbConnection.builder()
+      .withUri(options.host)
+      .withDatabaseName(options.database)
+      .withToken(guest.token)
+      .onConnect((c) => {
+        c.subscriptionBuilder()
+          .onApplied(() => (spyReady = true))
+          .subscribe(Object.values(tables) as never);
+      })
+      .build();
+    open.push(spy);
     await wait(() => spyReady, "guest subscribed to every view");
     const told = () => {
       const all = Object.keys(tables)
@@ -136,8 +141,6 @@ export async function visitorRoomsSmoke(options: {
     assert(known.length < all.length, "some rooms stay hidden");
     return { changedRooms: all.length, told: known };
   } finally {
-    spy.disconnect();
-    guest.c.disconnect();
-    host.c.disconnect();
+    for (const c of open) c.disconnect();
   }
 }
