@@ -61,7 +61,7 @@ export const stationAlarm = table(
     untilMs: t.f64(),
   },
 );
-export const stationAlarmProjection = t.row("StationAlarm", {
+export const stationAlarmProjection = t.row("OwnStationAlarmRow", {
   stationId: t.string().primaryKey(),
   deck: t.u32(),
   room: t.string(),
