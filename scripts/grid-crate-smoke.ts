@@ -213,7 +213,7 @@ export async function gridCrateSmoke(
     const reach = (
       test: (r: { id: string; placedObjectId: string }) => boolean,
     ) => [...c.db.ownReachableCargoContainers.iter()].find(test)?.id;
-    // Crates stand in metres of the plan, people walk in metres of the ship.
+    // Crates stand in metres of the plan, people walk in metres of the ship. One side is an aisle.
     const { x, y } = home,
       toShip = prefabToShipMetres(doc);
     await store(
@@ -221,6 +221,8 @@ export async function gridCrateSmoke(
       [
         toShip([x + 0.5, y - 0.6]),
         toShip([x + size.width / 2, y - 0.6]),
+        toShip([x + size.width / 2, y + size.height + 0.6]),
+        toShip([x + size.width + 0.6, y + size.height / 2]),
         toShip([x - 0.5, y + size.height / 2]),
       ],
       () => reach((r) => r.id === crateId),

@@ -20,6 +20,7 @@ import { roomsOnRoof } from "./roof-cargo";
 import { hood } from "./hood";
 import { crystals } from "./crystals";
 import { jaws } from "./jaws";
+import { stairsHousing, strutHousing, underside } from "./landing";
 import { house, noseInside, noseMate, withCockpit } from "./cockpit";
 export type * from "./input";
 export { fillTiles } from "./outline";
@@ -58,6 +59,9 @@ export function buildStructure(plain: StructureInput): BuiltStructure {
       if (volume.rooms) house(out, input, volume.z[1]);
     }
   }
+  if (input.struts) underside(out, input);
+  for (const strut of input.struts ?? []) strutHousing(out, strut);
+  for (const stairs of input.stairs ?? []) stairsHousing(out, stairs);
   if (inside) {
     floors(out, input);
     walls(out, input);
