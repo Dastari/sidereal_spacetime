@@ -433,7 +433,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     createStorm(
       scene,
       new TransformNode("wild gate", scene),
-      GATE_LOOKS.wild!.pods!,
+      GATE_LOOKS.wild!,
       () => Color3.White(),
     );
     const { failures, modules } = await compileScene(scene);

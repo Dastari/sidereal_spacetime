@@ -1,5 +1,5 @@
 /**
- * The wild gate (#248): loose generators of scrap in an upright circle, which throw lightning into its
+ * The wild gate (#248): loose generators of scrap in a circle, which throw lightning into its
  * middle until a hole opens there. Nothing holds them together. Look approved by the owner on
  * 25 December 2026. Where they hang is said in `@sidereal/content/jump-gates`.
  */
@@ -13,7 +13,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import type { GatePod } from "@sidereal/content/jump-gates";
+import type { GateLook, GatePod } from "@sidereal/content/jump-gates";
 import { setMeshRole } from "../mesh-roles";
 import {
   createStationGeometry,
@@ -45,14 +45,27 @@ const spin = (v: Point3, about: Point3, deg: number): Point3 => {
     dot(about, v) * (1 - c),
   );
 };
-/** `y` leads away from the middle, `z` (its roof) towards the ship that comes in. */
-export function podFrame({ on, r, dy, roll, lean }: GatePod): Frame {
+/** The upright circle leans back round its middle: what is above it goes behind the gate, and what is below
+ * it comes to the front. */
+const leaning = (deg = 0) => {
+  const c = Math.cos(deg * RAD),
+    s = Math.sin(deg * RAD),
+    turn = ([x, y, z]: Point3): Point3 => [x, y * c + z * s, z * c - y * s];
+  return { turn, place: (p: Point3) => add(turn(add(p, HEART, -1)), HEART) };
+};
+/** In the upright circle: `y` leads away from the middle, `z` (its roof) towards the ship that comes in. */
+function uprightFrame({ on, r, dy, roll, lean }: GatePod): Frame {
   const out: Point3 = [Math.cos(on * RAD), 0, Math.sin(on * RAD)],
     up = spin([0, -1, 0], out, roll),
     side = cross(out, up),
     y = spin(out, side, lean),
     z = spin(up, side, lean);
   return { o: [out[0] * r, dy, out[2] * r], x: cross(y, z), y, z };
+}
+function podFrame(pod: GatePod, leanDeg?: number): Frame {
+  const { o, x, y, z } = uprightFrame(pod),
+    { turn, place } = leaning(leanDeg);
+  return { o: place(o), x: turn(x), y: turn(y), z: turn(z) };
 }
 const placeOf = (f: Frame, [x, y, z]: Point3) =>
   add(add(add(f.o, f.x, x), f.y, y), f.z, z);
@@ -64,7 +77,7 @@ const along = (f: Frame, o: Point3): Frame => ({
   z: [-f.y[0], -f.y[1], -f.y[2]],
 });
 const BOILER: Point3 = [0, 8, 2],
-  tipOf = (pod: GatePod) => placeOf(podFrame(pod), [0, -12.4, 2]);
+  tipOf = (pod: GatePod) => placeOf(uprightFrame(pod), [0, -12.4, 2]);
 
 const LAYERS = ["solid", "glow", "signal"] as const,
   LONG = ["hull.pipes.4", "hull.radiator.4", "hull.patch.4"],
@@ -121,9 +134,10 @@ export function podBody(
   sink: StationSink,
   pod: GatePod,
   i: number,
+  leanDeg?: number,
   kit?: StationKit,
 ) {
-  const frame = podFrame(pod),
+  const frame = podFrame(pod, leanDeg),
     f = framed(sink, frame),
     axis = framed(sink, along(frame, BOILER)),
     sides = kit ? 14 : 8,
@@ -190,7 +204,7 @@ export function podBody(
 export function createPods(
   scene: Scene,
   root: TransformNode,
-  pods: readonly GatePod[],
+  { pods = [], leanDeg }: Pick<GateLook, "pods" | "leanDeg">,
   kit: StationKit,
   { solid, lampColor }: ReturnType<typeof createStationMaterials>,
 ) {
@@ -218,13 +232,13 @@ export function createPods(
       return { mesh, glows: geometry.glows };
     },
     near = finish("jump-gate-pods", solid, (sink) =>
-      pods.forEach((pod, i) => podBody(sink, pod, i, kit)),
+      pods.forEach((pod, i) => podBody(sink, pod, i, leanDeg, kit)),
     ),
     far = finish("jump-gate-pods-far", solid, (sink) =>
-      pods.forEach((pod, i) => podBody(sink, pod, i)),
+      pods.forEach((pod, i) => podBody(sink, pod, i, leanDeg)),
     ),
     turning = finish("jump-gate-horns", solid, horns).mesh,
-    frames = pods.map((pod) => along(podFrame(pod), BOILER)),
+    frames = pods.map((pod) => along(podFrame(pod, leanDeg), BOILER)),
     matrices = new Float32Array(16 * pods.length);
   far.mesh.setEnabled(false);
   let angle = 0,
@@ -401,7 +415,7 @@ function strokesOf(pods: readonly GatePod[]): Stroke[] {
 export function createStorm(
   scene: Scene,
   root: TransformNode,
-  pods: readonly GatePod[],
+  { pods = [], leanDeg }: Pick<GateLook, "pods" | "leanDeg">,
   colour: (power: number) => Color3,
 ) {
   const positions: number[] = [],
@@ -409,13 +423,17 @@ export function createStorm(
     uvs: number[] = [],
     parts: number[] = [],
     indices: number[] = [],
-    next = random(7);
+    next = random(7),
+    { turn, place } = leaning(leanDeg);
+  // Everything here is drawn in the upright circle.
   const corner = (
-    [x, y, z]: Point3,
-    [nx, ny, nz]: Point3,
+    at: Point3,
+    normal: Point3,
     uv: readonly [number, number],
     part: readonly [number, number, number, number],
   ) => {
+    const [x, y, z] = place(at),
+      [nx, ny, nz] = turn(normal);
     positions.push(x, z, -y);
     normals.push(nx, nz, -ny);
     uvs.push(...uv);
