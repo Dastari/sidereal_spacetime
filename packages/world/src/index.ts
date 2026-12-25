@@ -35,6 +35,12 @@ import {
 import * as freighters from "./freighters";
 import { freighter, freighterSwitch, freighterTrip } from "./freighter-tables";
 import * as pirates from "./pirate-ships";
+import * as patrols from "./patrol-ships";
+import {
+  ownPatrolNoticeProjection,
+  patrolShip,
+  stationPatrol,
+} from "./patrol-tables";
 import {
   ownPirateNoticeProjection,
   pirateBase,
@@ -1048,6 +1054,8 @@ const db = schema(
     freighterSwitch,
     freighter,
     freighterTrip,
+    stationPatrol,
+    patrolShip,
     shipAfterburner,
     systemBody,
     bodyWorldMotion,
@@ -1752,6 +1760,11 @@ export const ownPirateNotices = db.view(
   { name: "own_pirate_notices", public: true },
   t.array(ownPirateNoticeProjection),
   auth.gameView(pirates.ownPirateNotices),
+);
+export const ownPatrolNotices = db.view(
+  { name: "own_patrol_notices", public: true },
+  t.array(ownPatrolNoticeProjection),
+  auth.gameView(patrols.ownPatrolNotices),
 );
 /** Edge of the held afterburner key. The physics tick rechecks the helm, lease,
  * power and engine temperature every step; this row grants nothing by itself. */
@@ -2466,6 +2479,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       captains = [
         pirates.captainsAtTheHelm(ctx),
         freighters.freightersAtTheHelm(ctx),
+        patrols.patrolsAtTheHelm(ctx),
       ].flatMap((c) => c ?? []),
       captainOf = (id: string) => captains.find((c) => c.ordered(id));
     const autopilot: typeof orders = captains.length
@@ -2776,6 +2790,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stepDefensePlatforms(ctx, previous?.last);
     pirates.stepPirates(ctx, previous?.last);
     freighters.stepFreighters(ctx, previous?.last);
+    patrols.stepPatrols(ctx, previous?.last);
     shipMountActivations.stepMissileLocks(ctx);
     shipMountActivations.stepWeaponCooling(ctx, previous?.last);
     shipMountActivations.stepRailCharges(ctx);
@@ -4856,6 +4871,11 @@ export const operatorSetPirateBase = db.reducer(
 export const operatorSetFreighters = db.reducer(
   { operationId: t.string(), on: t.bool() },
   withComponentSnapshots(freighters.setFreighters),
+);
+/** The patrol of a station that helps against pirates (#1224): off until somebody turns it on. */
+export const operatorSetStationPatrol = db.reducer(
+  { operationId: t.string(), stationId: t.string(), on: t.bool() },
+  withComponentSnapshots(patrols.setStationPatrol),
 );
 /** Put an uncrewed ship of the Common Watch at a station's berth, and take one away. */
 export const operatorParkWatchShip = db.reducer(

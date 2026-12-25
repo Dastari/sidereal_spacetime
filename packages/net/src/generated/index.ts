@@ -189,6 +189,7 @@ import OperatorSetShipJumpDriveReducer from "./operator_set_ship_jump_drive_redu
 import OperatorSetStarterPrefabReducer from "./operator_set_starter_prefab_reducer";
 import OperatorSetStationBerthClosedReducer from "./operator_set_station_berth_closed_reducer";
 import OperatorSetStationFaultReducer from "./operator_set_station_fault_reducer";
+import OperatorSetStationPatrolReducer from "./operator_set_station_patrol_reducer";
 import OperatorSetStationTesterReducer from "./operator_set_station_tester_reducer";
 import OperatorShieldRangePulseReducer from "./operator_shield_range_pulse_reducer";
 import OperatorStockShipCargoReducer from "./operator_stock_ship_cargo_reducer";
@@ -424,6 +425,7 @@ import OwnMissileLockRow from "./own_missile_lock_table";
 import OwnNativeAirlocksRow from "./own_native_airlocks_table";
 import OwnPassengerGrantsRow from "./own_passenger_grants_table";
 import OwnPassengerVisitRow from "./own_passenger_visit_table";
+import OwnPatrolNoticesRow from "./own_patrol_notices_table";
 import OwnPirateNoticesRow from "./own_pirate_notices_table";
 import OwnProgressRow from "./own_progress_table";
 import OwnQuestsRow from "./own_quests_table";
@@ -1176,6 +1178,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnPassengerVisitRow),
+  ownPatrolNotices: __table({
+    name: 'own_patrol_notices',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnPatrolNoticesRow),
   ownPirateNotices: __table({
     name: 'own_pirate_notices',
     indexes: [
@@ -2301,6 +2310,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_set_starter_prefab", OperatorSetStarterPrefabReducer),
   __reducerSchema("operator_set_station_berth_closed", OperatorSetStationBerthClosedReducer),
   __reducerSchema("operator_set_station_fault", OperatorSetStationFaultReducer),
+  __reducerSchema("operator_set_station_patrol", OperatorSetStationPatrolReducer),
   __reducerSchema("operator_set_station_tester", OperatorSetStationTesterReducer),
   __reducerSchema("operator_shield_range_pulse", OperatorShieldRangePulseReducer),
   __reducerSchema("operator_stock_ship_cargo", OperatorStockShipCargoReducer),

@@ -574,6 +574,7 @@ export function stepAmmoStores(ctx: Context, previous: bigint | undefined) {
   for (const { shipId } of [
     ...db.gameShipAccess.iter(),
     ...(db.pirateShip?.iter() ?? []),
+    ...(db.patrolShip?.iter() ?? []),
   ]) {
     const revision = (
       db.constructionInstanceHead ?? db.constructionInstance
