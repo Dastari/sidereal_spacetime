@@ -2,7 +2,7 @@
  * the hoists under its guns on the others, and a stepped keel with a mast. It has no
  * front, so every side is as strong as the next. */
 import { type BuiltStructure, type Range, type StructureInput } from "./input";
-import { TEXELS, type Pt2, type StructureFrame } from "./layers";
+import { TEXELS, toPlan, type Pt2, type StructureFrame } from "./layers";
 import { EDGE, frameOf, lengthOf, octagon, Pen } from "./pen";
 
 const HEAVY: [number, number] = [0.9, 0.95],
@@ -13,7 +13,7 @@ const HEAVY: [number, number] = [0.9, 0.95],
 /** From the outer side down, along the bottom and up again. */
 const profile = (by: number): Pt2[] => [
     [-14 - by, 32],
-    [-14 - by, 9],
+    [-14 - by, -1],
     [-7 - by, -9 - by],
     [3, -9 - by],
     [9.5, 44],
@@ -68,6 +68,11 @@ export function fort(out: BuiltStructure, input: StructureInput) {
       );
     if (Math.abs(Math.sin(frame.turn * 2)) > 0.5) {
       clear(out, frame, [m - CHEEK + 0.5, m + CHEEK - 0.5], COVERED);
+      const at = toPlan(frame, m, 0);
+      // The board of the side would lie half behind it: a buttress has its own.
+      out.names = out.names.filter(
+        (board) => board.flat || lengthOf(board.at, at) * TEXELS > CHEEK * 1.5,
+      );
       buttress(pen, m);
     } else if (!taken) {
       clear(out, frame, [m - HOIST, m + HOIST], SIDE);
@@ -141,6 +146,16 @@ function buttress(pen: Pen, m: number) {
     [m - 12.5, m + 12.5],
     { soft: HEAVY, skin: "lid", hide: [2] },
   );
+  // The name between the cheeks, on every buttress: no side is the front.
+  pen.out.names.push({
+    what: "name",
+    light: true,
+    at: toPlan(pen.frame, m, pen.before(-14)),
+    turn: pen.frame.turn,
+    z: 6 / TEXELS,
+    w: (CORE * 2 - 5) / TEXELS,
+    h: 9 / TEXELS,
+  });
   // A slot with fins: the machines behind it breathe there.
   pen.box(
     "fort.slot",
