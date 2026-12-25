@@ -47,4 +47,3 @@ data = (json.dumps(doc, separators=(',', ':'))+'\n').encode()
 row['tracker'] = dict(enabled=True, file=music.store(data, '.tracker.json'),
                       bytes=len(data)+sum((music.PUBLIC / f).stat().st_size for f in doc['origin']['edits']))
 music.INDEX.write_text(json.dumps(rows, indent=2, ensure_ascii=False)+'\n')
-
