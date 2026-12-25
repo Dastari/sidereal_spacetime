@@ -264,9 +264,7 @@ export function orbitalSurface(scene: Scene, maps: Uint8Array) {
   if (!textures) {
     textures = ["pigment", "occlusion-roughness-metal", "normal-height"].map(
       (name, i) => {
-        const plane = calmFittings(
-          maps.subarray(i * stride, (i + 1) * stride),
-        );
+        const plane = calmFittings(maps.subarray(i * stride, (i + 1) * stride));
         const t = RawTexture.CreateRGBATexture(
           i === 1 ? satinCoating(plane) : plane,
           512,
