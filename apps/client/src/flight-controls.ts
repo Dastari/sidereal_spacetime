@@ -104,12 +104,16 @@ export function retainsHeldInput(
 
 /** Keys already down when a flight mode engages are not a takeover. Forget them
  * until they are released and pressed again, including keyboard auto-repeat. */
-export function createKeyHandover(keys: Set<string>) {
+export const DIRECTIONS = ["forward", "left", "back", "right"] as const;
+export function createKeyHandover(keys: Set<string>, onEngage?: () => void) {
   let automated = false;
   return {
     sync(next: boolean) {
-      if (next && !automated)
-        for (const key of ["KeyW", "KeyA", "KeyS", "KeyD"]) keys.delete(key);
+      if (next && !automated) {
+        for (const key of DIRECTIONS) keys.delete(key);
+        // A stick that is still pushed is not a takeover either.
+        onEngage?.();
+      }
       automated = next;
     },
     press(code: string, repeat: boolean) {

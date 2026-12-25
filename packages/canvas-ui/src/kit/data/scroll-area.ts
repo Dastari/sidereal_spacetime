@@ -1,6 +1,7 @@
 import type { Rect } from "../../layout";
 import { palette, type CanvasKey, type CanvasUI } from "../../toolkit";
 import { drawGlassFocusRing } from "../../glass-focus";
+import { arrowDirection } from "../../input/focus-direction";
 import {
   clamp,
   keyboardOnly,
@@ -176,6 +177,21 @@ export function createScrollArea(
       if (e.key === "ArrowLeft" && x > 0) return go({ x: x - step });
     }
     return false;
+  };
+  /** An arrow key goes to the next control when that is in sight or nearly so.
+   * Otherwise the area scrolls, so nothing between two controls is skipped. */
+  const toControl = (e: CanvasKey) => {
+    const direction = arrowDirection(e.key);
+    if (!direction || e.ctrlKey || e.metaKey || e.altKey) return false;
+    const next = ui.focusInDirection(direction);
+    const r = next?.home ?? next?.rect;
+    if (!r) return false;
+    const near =
+      r.y < box.y + box.h + step &&
+      r.y + r.h > box.y - step &&
+      r.x < box.x + box.w + step &&
+      r.x + r.w > box.x - step;
+    return (near || !next!.home) && ui.moveFocus(direction);
   };
   const intoView = (r: Rect, margin = 8, animate = false) => {
     const reach = (from: number, size: number, start: number, view: number) =>
@@ -430,11 +446,13 @@ export function createScrollArea(
             h: rect.h,
           });
       }
+      if (stop && (!visible || h < rect.h || w < rect.w)) hit.home ??= rect;
       hit.rect = visible ? { x, y, w, h } : keyboardOnly(box);
       makePannable(hit);
       if (!hit.edit && !hit.change && !hit.grid && !hit.choices) {
         const own = hit.key;
-        hit.key = (e) => (own?.(e) ?? false) || (ownsKeyboard(ui) && key(e));
+        hit.key = (e) =>
+          (own?.(e) ?? false) || (ownsKeyboard(ui) && (toControl(e) || key(e)));
       }
       ui.hits.push(hit);
     }

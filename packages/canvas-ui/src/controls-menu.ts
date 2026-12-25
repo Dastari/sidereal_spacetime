@@ -1,155 +1,306 @@
+import { drawSegmented, drawSwitch } from "./kit/choices/toggles";
+import { drawSlider, sliderHeight } from "./kit/choices/sliders";
+import { drawButton } from "./kit/display/button";
 import { drawSectionHeading, drawText, textWidth } from "./kit/display/text";
-import { drawKeyCaps } from "./kit/forms/settings";
-import { bindingKeys } from "./kit/forms/parse";
+import { drawKeybindField, drawKeyCaps } from "./kit/forms/settings";
+import {
+  ACTION_IDS,
+  actionRow,
+  type ActionGroup,
+  type ActionId,
+} from "./input/actions";
+import {
+  DEFAULT_CONTROL_SETTINGS,
+  type ControlSettings,
+  type InputDevice,
+} from "./input/bindings";
+import type { PlayerControls } from "./input/controls";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
-import { canvasFont } from "./typography";
 
 type Row = Pick<Rect, "x" | "y" | "w">;
-/** What every key does, by situation. Joined keys such as "KeyW+KeyS" are drawn
- * as separate caps. */
-export const CONTROL_GROUPS: readonly {
-  readonly title: string;
-  readonly keys: readonly (readonly [string, string])[];
-  readonly note?: string;
-}[] = [
-  {
-    title: "On foot",
-    keys: [
-      ["KeyW+KeyA+KeyS+KeyD", "Walk"],
-      ["Shift", "Sprint"],
-      ["KeyC", "Crouch, or stand up. Aiming stands up too"],
-      ["Space", "Climb over cover and low furniture. Faster in a sprint"],
-      ["KeyE", "Use, cycle an airlock, take or leave a seat"],
-      ["KeyX", "Sit on a bed, or lie down on a bench"],
-      ["LMB", "Fire at the cursor"],
-      ["KeyR", "Reload"],
-      ["1–5", "Action bar"],
-      ["Digit9+Digit0", "Quick slots"],
-      ["KeyH", "Open or close the helmet visor"],
-    ],
-  },
-  {
-    title: "Helm",
-    keys: [
-      ["KeyW+KeyS", "Thrust"],
-      ["KeyA+KeyD", "Turn"],
-      ["Shift+KeyW", "Afterburner. Uses extra fuel and heats the engines"],
-      ["KeyX", "Cruise"],
-      ["KeyQ", "Supercruise. A and D trim, Q drops out"],
-      ["KeyP", "Autopilot to the waypoint"],
-      ["1–6", "Select or clear a fire group"],
-      ["LMB+Space", "Fire at the cursor"],
-      ["KeyL", "Lock or release a missile target"],
-      ["KeyR", "Reload the selected group from ship storage"],
-      ["KeyT", "Return fire at recent attackers"],
-      ["KeyG", "Run dark. Weapons and shields off, heat builds up"],
-    ],
-    note: "W, A, S or D cancels cruise and autopilot.",
-  },
-  {
-    title: "EVA",
-    keys: [
-      ["KeyW+KeyA+KeyS+KeyD", "Fly the way you press on the screen"],
-      ["Shift+KeyA+KeyD", "Turn on the spot"],
-      ["KeyX", "Stabilise"],
-      ["KeyB", "Rescue beacon when stranded"],
-    ],
-    note: "Tethers are in Docking & rescue and magnetic boots in EVA suit, both on the Vessel tab.",
-  },
-  {
-    title: "Windows and view",
-    keys: [
-      ["KeyU", "Character"],
-      ["KeyI", "Inventory"],
-      ["KeyM", "Tactical map. Right-click sets a waypoint"],
-      ["KeyN", "Navigation"],
-      ["KeyY", "Ship systems"],
-      ["KeyF", "Factions and war"],
-      ["KeyK", "Skills, level and points"],
-      ["KeyJ", "Quests"],
-      ["KeyV", "Combat mode"],
-      ["Tab", "Deck or outside view, at the helm"],
-      ["KeyZ", "Loot labels"],
-      ["Right-drag", "Turn the view, on foot and in EVA"],
-      ["KeyO", "Turn the view back. North up in EVA and on a station"],
-      ["Wheel", "Zoom"],
-      ["Escape", "Menu, or close a window"],
-      ["F2", "Ship diagnostics"],
-      ["F3+F4", "Render and network diagnostics"],
-      ["F6", "Move keyboard focus to the interface"],
-    ],
-  },
+type Kind = "keys" | "pad";
+const GROUPS: readonly ActionGroup[] = [
+  "On foot",
+  "Helm",
+  "EVA",
+  "Windows and view",
 ];
-const CAPS = CONTROL_GROUPS.map((group) =>
-  group.keys.map(([binding]) => bindingKeys(binding)),
-);
-const ROW = 30;
+/** What has no row of its own: sticks, wheels and keys of the interface. */
+const NOTES: Readonly<Record<InputDevice, readonly string[]>> = {
+  keyboard: [
+    "Forward, left, back and right also fly the ship and the suit. They cancel cruise and autopilot.",
+    "Hold the right mouse button to turn the view. The wheel zooms.",
+    "In windows the arrow keys move to the next control, Enter presses it and Escape goes back. F6 moves the keyboard to the interface and back.",
+    "F2 shows ship diagnostics, F3 and F4 show render and network diagnostics.",
+  ],
+  gamepad: [
+    "The left stick walks and flies. The right stick aims a raised weapon, or turns the view and zooms.",
+    "LB is a second set: hold it and press another button. With LB held the right stick zooms.",
+    "Press the left stick once to sprint until you let it go.",
+    "In windows the left stick or the D-pad moves, A presses, B goes back, X opens more choices, LB and RB step through everything and the right stick scrolls.",
+  ],
+  touch: [
+    "Put a thumb on the left half to walk or fly. Push past the ring to sprint.",
+    "Hold the large button to fire and drag it to aim.",
+    "Drag anywhere else to turn the view. Pinch to zoom. Tap a thing to use it.",
+  ],
+};
 const HEADING = 18;
-const TEXT = 14;
+const NOTE = 14;
 
-/** The full key guide. Two columns when there is room. Rows outside `view`
- * are measured, not painted. Returns its height. */
-export function drawControlsGuide(
-  ui: CanvasUI,
-  r: Row,
-  view?: Pick<Rect, "y" | "h">,
-) {
-  const seen = (y: number, h: number) =>
-    !view || (y < view.y + view.h && y + h > view.y);
-  const columns = r.w >= 560 ? 2 : 1;
-  const gap = 32;
-  const w = (r.w - gap * (columns - 1)) / columns;
-  const bottoms = Array.from({ length: columns }, () => r.y);
-  CONTROL_GROUPS.forEach((group, i) => {
-    // Reading order: down the first column, then the second.
-    const column = columns > 1 && i > 1 ? 1 : 0;
-    const x = r.x + column * (w + gap);
-    let y = bottoms[column];
-    if (y > r.y) y += 18;
-    if (seen(y, HEADING))
-      drawSectionHeading(ui, { x, y, w, h: HEADING }, group.title);
-    y += HEADING + 12;
-    const caps = Math.max(
-      ...CAPS[i].map((keys) =>
-        keys.reduce(
-          (sum, key) =>
-            sum + 5 + Math.max(24, ui.measureWidth(canvasFont(14), key) + 14),
-          -5,
-        ),
-      ),
-    );
-    for (const [binding, action] of group.keys) {
-      const left = caps + 14;
-      const lines =
-        textWidth(ui, action, TEXT) <= w - left
-          ? [action]
-          : ui.wrap(action, w - left, TEXT);
-      const height = ROW + (lines.length - 1) * 18;
-      if (seen(y, height)) {
-        drawKeyCaps(ui, x, y, binding);
-        lines.forEach((line, n) =>
-          drawText(ui, line.trimEnd(), x + left, y + 5 + n * 18, {
-            size: TEXT,
-            color: palette.text,
-            width: w - left,
-          }),
-        );
-      }
-      y += height;
+/** The key guide and its settings in one place: every action with the key or
+ * button it has now, which is also where the player changes it. */
+export function createControlsMenu(ui: CanvasUI) {
+  let shown: InputDevice | undefined;
+  let answer: { readonly text: string; readonly refused?: boolean } | undefined;
+
+  const bindingRow = (
+    controls: PlayerControls,
+    kind: Kind,
+    id: ActionId,
+    r: Row,
+    row: number,
+  ) => {
+    const { bindings } = controls;
+    const { label, fixed } = actionRow(id);
+    const value = bindings.current(kind, id);
+    const field = Math.min(210, r.w * 0.54);
+    drawText(ui, label, r.x, r.y + (row - 15) / 2, {
+      size: 15,
+      width: r.w - field - 10,
+    });
+    const box = { x: r.x + r.w - field, y: r.y + 2, w: field };
+    if (fixed) {
+      drawKeyCaps(ui, box.x + 8, r.y + (row - 24) / 2, value, {
+        room: field - 8,
+      });
+      return;
     }
-    if (group.note) {
-      const lines = ui.wrap(group.note, w, 13, "body");
-      lines.forEach((line, n) =>
-        drawText(ui, line.trimEnd(), x, y + 4 + n * 18, {
-          size: 13,
+    drawKeybindField(ui, `bind-${kind}-${id}`, box, {
+      label,
+      layout: "bare",
+      gamepad: kind === "pad",
+      layer: "Pad4",
+      clearable: true,
+      value: value || null,
+      change(next) {
+        const taken = next && bindings.conflict(kind, id, next);
+        const before = value;
+        if (!bindings.set(kind, id, next ?? ""))
+          answer = {
+            refused: true,
+            text: `${label} cannot use that ${kind === "pad" ? "button" : "key"}. It is taken by the game.`,
+          };
+        else if (taken)
+          answer = {
+            text: before
+              ? `${label} and ${actionRow(taken).label.toLowerCase()} changed places.`
+              : `${label} took it. ${actionRow(taken).label} has nothing now.`,
+          };
+        else answer = undefined;
+        ui.invalidate();
+      },
+      reset: bindings.changed(kind, id)
+        ? () => {
+            bindings.reset(kind, id);
+            answer = undefined;
+          }
+        : undefined,
+    });
+  };
+
+  const settings = (
+    controls: PlayerControls,
+    device: InputDevice,
+    r: Row,
+  ): number => {
+    if (device === "keyboard") return 0;
+    const { bindings } = controls;
+    const s = bindings.settings;
+    let y = r.y;
+    const slider = (
+      name: "moveDeadZone" | "aimDeadZone" | "turnSpeed" | "touchSize",
+      label: string,
+      min: number,
+      max: number,
+    ) => {
+      const props = {
+        label,
+        value: s[name] * 100,
+        min,
+        max,
+        step: 1,
+        format: (v: number) => Math.round(v) + "%",
+        change: (v: number) => bindings.configure({ [name]: v / 100 }),
+      };
+      const h = sliderHeight(ui, props);
+      drawSlider(ui, name, { ...r, y, h }, props);
+      y += h + 12;
+    };
+    const toggle = (
+      name: "swapSticks" | "leftHanded",
+      label: string,
+      description: string,
+    ) => {
+      y += drawSwitch(
+        ui,
+        name,
+        { x: r.x - 8, y, w: r.w + 16, h: 44 },
+        {
+          label,
+          description,
+          on: s[name],
+          change: (on: boolean) => bindings.configure({ [name]: on }),
+        },
+      );
+    };
+    if (device === "gamepad") {
+      slider("moveDeadZone", "Dead zone of the walking stick", 5, 50);
+      slider("aimDeadZone", "Dead zone of the aiming stick", 5, 50);
+      slider("turnSpeed", "Speed of turning the view", 25, 200);
+      toggle(
+        "swapSticks",
+        "Swap the sticks",
+        "Walk with the right stick, aim with the left.",
+      );
+    } else {
+      drawText(ui, "Buttons on the screen", r.x, y, { size: 15, width: r.w });
+      y += 24;
+      drawSegmented(
+        ui,
+        "touch-buttons",
+        { ...r, y, h: 40 },
+        {
+          label: "Buttons on the screen",
+          options: [
+            { value: "auto", label: "When touched" },
+            { value: "on", label: "Always" },
+            { value: "off", label: "Never" },
+          ],
+          value: s.touchButtons,
+          change: (value) =>
+            bindings.configure({
+              touchButtons: value as ControlSettings["touchButtons"],
+            }),
+        },
+      );
+      y += 54;
+      slider("touchSize", "Size of the stick and buttons", 80, 140);
+      slider("turnSpeed", "Speed of turning the view", 25, 200);
+      toggle(
+        "leftHanded",
+        "Left-handed",
+        "The stick on the right, the buttons on the left.",
+      );
+    }
+    return y + 10 - r.y;
+  };
+
+  /** Draws the page and returns its height. */
+  return (r: Row, controls: PlayerControls) => {
+    const { bindings } = controls;
+    const device = shown ?? controls.device;
+    let y = r.y;
+    drawSectionHeading(ui, { ...r, y, h: HEADING }, "Keys and buttons");
+    y += HEADING + 12;
+    drawSegmented(
+      ui,
+      "controls-device",
+      { ...r, y, h: 40 },
+      {
+        label: "Show the controls for",
+        options: [
+          { value: "keyboard", label: "Keyboard" },
+          { value: "gamepad", label: "Gamepad" },
+          { value: "touch", label: "Touch" },
+        ],
+        value: device,
+        change: (value) => {
+          shown = value as InputDevice;
+          answer = undefined;
+          ui.invalidate();
+        },
+      },
+    );
+    y += 54;
+    for (const note of NOTES[device]) {
+      for (const line of ui.wrap(note, r.w, NOTE, "body")) {
+        drawText(ui, line.trimEnd(), r.x, y, {
+          size: NOTE,
           face: "body",
           color: palette.muted,
-        }),
-      );
-      y += lines.length * 18 + 6;
+        });
+        y += 19;
+      }
+      y += 5;
     }
-    bottoms[column] = y;
-  });
-  return Math.max(...bottoms) - r.y;
+    y += 10;
+    y += settings(controls, device, { ...r, y });
+    const changed =
+      Object.entries(DEFAULT_CONTROL_SETTINGS).some(
+        ([name, value]) =>
+          bindings.settings[name as keyof ControlSettings] !== value,
+      ) ||
+      ACTION_IDS.some(
+        (id) => bindings.changed("keys", id) || bindings.changed("pad", id),
+      );
+    if (changed) {
+      const label = "Reset all controls";
+      drawButton(
+        ui,
+        "controls-reset",
+        label,
+        { x: r.x, y, w: Math.min(r.w, textWidth(ui, label, 15) + 56), h: 40 },
+        () => {
+          bindings.reset();
+          answer = undefined;
+        },
+        { icon: "refresh", fontSize: 15 },
+      );
+      y += 52;
+    }
+    if (device === "touch") return y - r.y;
+
+    if (answer) {
+      for (const line of ui.wrap(answer.text, r.w, 14, "body")) {
+        drawText(ui, line.trimEnd(), r.x, y, {
+          size: 14,
+          face: "body",
+          color: answer.refused ? palette.gold : palette.blue,
+        });
+        y += 19;
+      }
+      y += 8;
+    }
+    const kind: Kind = device === "gamepad" ? "pad" : "keys";
+    const columns = r.w >= 680 ? 2 : 1;
+    const gap = 32;
+    const w = (r.w - gap * (columns - 1)) / columns;
+    const row = ui.pointerType === "touch" ? 50 : 42;
+    const bottoms = Array.from({ length: columns }, () => y);
+    GROUPS.forEach((group, i) => {
+      const column = columns > 1 ? i % 2 : 0;
+      const x = r.x + column * (w + gap);
+      let at = bottoms[column];
+      drawSectionHeading(ui, { x, y: at, w, h: HEADING }, group);
+      at += HEADING + 8;
+      for (const id of ACTION_IDS) {
+        if (actionRow(id).group !== group) continue;
+        // The stick does these.
+        if (kind === "pad" && MOVES.has(id)) continue;
+        bindingRow(controls, kind, id, { x, y: at, w }, row);
+        at += row;
+      }
+      bottoms[column] = at + 18;
+    });
+    return Math.max(...bottoms) - r.y;
+  };
 }
+const MOVES: ReadonlySet<ActionId> = new Set([
+  "forward",
+  "left",
+  "back",
+  "right",
+  "fire-key",
+]);

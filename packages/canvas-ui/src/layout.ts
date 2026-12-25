@@ -35,25 +35,37 @@ export function flex(
     return next;
   });
 }
+/** Held direction actions and the stick, as -1 to 1. A key beats the stick. */
+export function steeringOf(
+  held: ReadonlySet<string>,
+  stick: { readonly x: number; readonly y: number } = { x: 0, y: 0 },
+) {
+  const down = (id: string) => Number(held.has(id));
+  return {
+    across: down("right") - down("left") || stick.x,
+    // A stick reads down as positive.
+    ahead: down("forward") - down("back") || 0 - stick.y,
+  };
+}
 export function gameplayIntent(
   keys: ReadonlySet<string>,
   seated: boolean,
   interior: boolean,
   blocked: boolean,
+  stick: { readonly x: number; readonly y: number } = { x: 0, y: 0 },
 ) {
-  const vertical = blocked
-    ? 0
-    : Number(keys.has("KeyW")) - Number(keys.has("KeyS"));
-  const horizontal = blocked
-    ? 0
-    : Number(keys.has("KeyD")) - Number(keys.has("KeyA"));
+  const { across, ahead } = blocked
+    ? { across: 0, ahead: 0 }
+    : steeringOf(keys, stick);
+  const vertical = ahead;
+  const horizontal = across;
   return {
     sprint:
       !blocked &&
       !seated &&
       interior &&
       (horizontal !== 0 || vertical !== 0) &&
-      (keys.has("ShiftLeft") || keys.has("ShiftRight")),
+      keys.has("sprint"),
     throttle: seated ? vertical : 0,
     turn: seated && horizontal ? -horizontal : 0,
     horizontal: !seated && interior ? horizontal : 0,

@@ -236,7 +236,7 @@ it("keeps guidance through modal windows, clears held keys and yields on fresh m
   const pilot = createAutopilot();
   pilot.set("wren", { x: 0, y: 10000 });
   pilot.toggle("wren", "helm");
-  const keys = new Set(["KeyD"]);
+  const keys = new Set(["right"]);
   function step(open: boolean, suspended = false) {
     const { interrupt } = flightInput(keys, true, false, suspended, open);
     return pilot.step("wren", "helm", ship, envelope, interrupt);
@@ -244,7 +244,7 @@ it("keeps guidance through modal windows, clears held keys and yields on fresh m
   expect(step(true)?.throttle).toBeGreaterThan(0);
   expect(keys.size).toBe(0);
   expect(step(false)?.throttle).toBeGreaterThan(0);
-  keys.add("KeyA");
+  keys.add("left");
   expect(step(false)).toBeUndefined();
   expect(pilot.active).toBe(false);
   pilot.toggle("wren", "helm");
@@ -297,7 +297,7 @@ it("keeps the route through a brief reading gap and a refused transit", () => {
 });
 
 it("suppresses walking during scene restore and resumes without keyboard repeat", () => {
-  const keys = new Set(["KeyW"]);
+  const keys = new Set(["forward"]);
   const before = flightInput(keys, false, true, false, false).intent;
   expect(before.vertical).not.toBe(0);
   expect(
@@ -306,7 +306,7 @@ it("suppresses walking during scene restore and resumes without keyboard repeat"
   expect(flightInput(keys, false, true, false, false).intent).toEqual(before);
   flightInput(keys, false, true, false, true, true);
   expect(keys.size).toBe(0);
-  keys.add("KeyW");
+  keys.add("forward");
   flightInput(keys, true, false, false, false, true);
   expect(keys.size).toBe(0);
 });

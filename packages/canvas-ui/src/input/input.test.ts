@@ -1,0 +1,185 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { ACTION_IDS, actionRow, type Situation } from "./actions";
+import { CONTROLS_STORE, createBindings } from "./bindings";
+import { createPlayerControls, type ActionPress } from "./controls";
+import { nextInDirection } from "./focus-direction";
+import { touchLayout } from "./touch-controls";
+
+afterEach(() => vi.restoreAllMocks());
+
+const store = (text?: string) => {
+  let saved = text ?? null;
+  return {
+    getItem: (key: string) => (key === CONTROLS_STORE ? saved : null),
+    setItem: (_key: string, value: string) => {
+      saved = value;
+    },
+  };
+};
+const pad = (pressed: readonly number[] = [], axes = [0, 0, 0, 0]) => ({
+  axes,
+  buttons: Array.from({ length: 16 }, (_, i) => ({
+    pressed: pressed.includes(i),
+  })),
+});
+function listen(controls: ReturnType<typeof createPlayerControls>) {
+  const seen: string[] = [];
+  controls.subscribe({
+    press({ id, down, repeat }: ActionPress) {
+      if (!repeat) seen.push((down ? "+" : "-") + id);
+      return true;
+    },
+  });
+  return seen;
+}
+
+it("gives every key and button one meaning in each situation", () => {
+  const bindings = createBindings();
+  for (const situation of ["foot", "helm", "eva"] as Situation[]) {
+    const seen = new Map<string, string>();
+    for (const id of ACTION_IDS) {
+      if (!actionRow(id).when.includes(situation)) continue;
+      for (const code of [...bindings.keys(id), bindings.pad(id, situation)]) {
+        if (!code) continue;
+        expect(seen.get(code), `${code} ${situation} ${id}`).toBeUndefined();
+        seen.set(code, id);
+      }
+    }
+  }
+});
+
+it("swaps a taken binding, takes it back, and never binds what the game keeps", () => {
+  const memory = store();
+  const bindings = createBindings(memory);
+  expect(bindings.conflict("keys", "crouch", "KeyR")).toBe("reload");
+  bindings.set("keys", "crouch", "KeyR");
+  expect(bindings.keys("reload")).toEqual(["KeyC"]);
+  // A new visit reads the same choice.
+  expect(createBindings(memory).forKey("KeyR", "foot")).toEqual(["crouch"]);
+  bindings.reset("keys", "crouch");
+  expect(bindings.keys("reload")).toEqual(["KeyR"]);
+  expect(bindings.changed("keys", "reload")).toBe(false);
+  for (const key of ["Escape", "F6", "MouseLeft"])
+    expect(bindings.set("keys", "crouch", key)).toBe(false);
+  expect(bindings.set("pad", "crouch", "Pad7")).toBe(false);
+  expect(bindings.keys("crouch")).toEqual(["KeyC"]);
+});
+
+it("ignores damaged settings", () => {
+  const bindings = createBindings(
+    store(
+      '{"keys":{"crouch":"<b>","reload":7,"menu":"KeyQ"},"settings":{"moveDeadZone":9}}',
+    ),
+  );
+  expect(bindings.keys("crouch")).toEqual(["KeyC"]);
+  expect(bindings.keys("menu")).toEqual(["Escape"]);
+  expect(bindings.settings.moveDeadZone).toBe(0.5);
+});
+
+it("reads the second set while LB is held and lets go of what was pressed", () => {
+  const controls = createPlayerControls(createBindings());
+  const seen = listen(controls);
+  controls.readPad(pad([2]));
+  controls.readPad(pad([2, 4]));
+  controls.readPad(pad([4]));
+  controls.readPad(pad([2, 4]));
+  controls.readPad(pad());
+  expect(seen).toEqual(["+reload", "-reload", "+slot-1", "-slot-1"]);
+  expect(controls.hints("reload")).toEqual([{ pad: "x" }]);
+  controls.keyDown("KeyR", false);
+  expect(controls.hints("reload")).toEqual(["KeyR"]);
+});
+
+it("needs a stick and button to rest after a window before they act again", () => {
+  const controls = createPlayerControls(createBindings());
+  const seen = listen(controls);
+  controls.readPad(pad([], [0, -1, 0, 0]));
+  expect(controls.move.y).toBe(-1);
+  controls.leavePad(pad([0], [0, -1, 0, 0]));
+  expect(controls.move.y).toBe(0);
+  seen.length = 0;
+  controls.readPad(pad([0], [0, -1, 0, 0]));
+  expect([seen, controls.move.y]).toEqual([[], 0]);
+  controls.readPad(pad());
+  controls.readPad(pad([0], [0, -1, 0, 0]));
+  expect(seen).toEqual(["+interact", "+forward"]);
+  expect(controls.move.y).toBe(-1);
+});
+
+it("keeps a sprint until the stick rests and releases all keys on blur", () => {
+  const controls = createPlayerControls(createBindings());
+  controls.readPad(pad([10], [0, -1, 0, 0]));
+  controls.readPad(pad([], [0, -1, 0, 0]));
+  expect(controls.isHeld("sprint")).toBe(true);
+  controls.readPad(pad());
+  expect(controls.isHeld("sprint")).toBe(false);
+  controls.keyDown("KeyW", false);
+  controls.blur();
+  expect(controls.isHeld("forward")).toBe(false);
+});
+
+it("points a raised weapon with the right stick and turns the view otherwise", () => {
+  let time = 0;
+  const controls = createPlayerControls(createBindings(), () => time);
+  const aim = vi.fn(),
+    turn = vi.fn();
+  controls.subscribe({ aim, turn });
+  const read = (axes: number[]) => {
+    time += 16;
+    controls.readPad(pad([], axes));
+  };
+  read([0, 0, 0, 0]);
+  read([0, 0, 1, 0]);
+  expect(aim).not.toHaveBeenCalled();
+  expect(turn.mock.lastCall![0]).toBeGreaterThan(0);
+  turn.mockClear();
+  controls.aiming = () => true;
+  read([0, 0, 1, 0]);
+  expect(turn).not.toHaveBeenCalled();
+  expect(aim).toHaveBeenLastCalledWith({ x: 1, y: 0 });
+});
+
+it("moves to the control that lies that way", () => {
+  const at = (id: string, x: number, y: number) => ({
+    id,
+    rect: { x, y, w: 40, h: 20 },
+  });
+  const stops = [
+    at("a", 0, 0),
+    at("b", 60, 0),
+    at("c", 0, 40),
+    at("d", 60, 45),
+  ];
+  const go = (from: number, direction: "left" | "right" | "up" | "down") =>
+    nextInDirection(stops[from].rect, stops, direction)?.id;
+  expect(go(0, "right")).toBe("b");
+  expect(go(0, "down")).toBe("c");
+  expect(go(3, "up")).toBe("b");
+  expect(go(0, "left")).toBeUndefined();
+});
+
+it.each([
+  ["phone upright", 390, 520],
+  ["phone on its side", 844, 210],
+  ["tablet", 1024, 600],
+])("keeps thumbs apart on a %s", (_name, w, h) => {
+  for (const leftHanded of [false, true])
+    for (const situation of ["foot", "helm", "eva"] as Situation[]) {
+      const area = { x: 0, y: 70, w, h };
+      const { stick, buttons } = touchLayout(
+        area,
+        { situation, aiming: true },
+        { leftHanded, touchSize: 1 },
+      );
+      const discs = [stick, ...buttons];
+      for (const [i, a] of discs.entries()) {
+        expect(a.x - a.r).toBeGreaterThanOrEqual(0);
+        expect(a.x + a.r).toBeLessThanOrEqual(w);
+        expect(a.y - a.r).toBeGreaterThanOrEqual(area.y);
+        expect(a.y + a.r).toBeLessThanOrEqual(area.y + h);
+        for (const b of discs.slice(i + 1))
+          expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(a.r + b.r);
+      }
+      expect(buttons.length).toBeGreaterThan(3);
+    }
+});
