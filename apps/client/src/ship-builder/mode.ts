@@ -12,10 +12,14 @@ import {
 import { SharedWorldStore } from "@sidereal/net";
 import type { SceneState } from "@sidereal/render";
 import { shipBuildCatalogFor } from "@sidereal/sim/prefab-catalog";
-import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
+import {
+  prefabConstructionDocument,
+  prefabDocumentAsShip,
+} from "@sidereal/sim/prefab-construction";
 import { newBuildProblem } from "@sidereal/sim/ship-build-check";
 import type { ShipsAtCounter } from "@sidereal/sim/ship-build-quote";
 import { orderCommands } from "@sidereal/sim/ship-order";
+import { editVessel, PLAYER_PROFILE } from "@sidereal/sim/vessel-edit";
 import { vesselPlan } from "@sidereal/sim/vessel-plan";
 import { developerScene, vesselInputOf } from "../developer/scene";
 import { openShipBench, type BenchShip, type ShipBenchHost } from "./bench";
@@ -130,6 +134,20 @@ const structureSignature = (doc: ShipPrefabDocumentV1) => {
   return `${hull}|${rooms}|${edges}|${mounts}`;
 };
 
+/** The changed design as the renderer takes it: in the place of the ship itself, with its ids. */
+export const previewDocument = (
+  doc: ShipPrefabDocumentV1,
+  catalog: Parameters<typeof prefabConstructionDocument>[1],
+  { shipId, deckId }: Pick<CounterShip, "shipId" | "deckId">,
+) =>
+  JSON.stringify(
+    prefabDocumentAsShip(
+      prefabConstructionDocument(doc, catalog),
+      shipId,
+      deckId,
+    ),
+  );
+
 export function openShipBuilder(
   host: ShipBuilderHost,
   first: ShipsAtCounter,
@@ -156,10 +174,13 @@ export function openShipBuilder(
       previewDoc = design.original;
       previewDocJson = ship.documentJson;
     } else {
-      previewDoc = nextDoc;
-      previewDocJson = JSON.stringify(
-        prefabConstructionDocument(nextDoc, design.catalog),
-      );
+      try {
+        previewDocJson = previewDocument(nextDoc, design.catalog, ship);
+        previewDoc = nextDoc;
+      } catch {
+        // Not a whole ship at this moment: the last picture stays until it is one again.
+        return;
+      }
     }
     host.changed("place");
   };
@@ -404,6 +425,15 @@ export function openShipBuilder(
    * has rested for a second (#940). */
   let seen = design.ship,
     walked: { ship: ShipPrefabDocumentV1; why?: string } | undefined;
+  /** The server gets the difference, not the design, and has to come to the same ship with it. */
+  const orderProblem = (now: ShipPrefabDocumentV1) => {
+    const built = editVessel(
+      design.original,
+      orderCommands(design.original, now, design.catalog),
+      { catalog: design.catalog, profile: PLAYER_PROFILE },
+    );
+    return built.ok ? undefined : built.problems[0]?.text;
+  };
   const walkWhenResting = () => {
     const now = design.ship,
       rests = seen === now;
@@ -413,7 +443,9 @@ export function openShipBuilder(
     if (design.problems.length) return;
     walked = {
       ship: now,
-      why: newBuildProblem(design.original, now, design.catalog),
+      why:
+        newBuildProblem(design.original, now, design.catalog) ??
+        orderProblem(now),
     };
     if (walked.why) bench.ui.invalidate();
   };
@@ -668,7 +700,7 @@ export function openShipBuilder(
             },
           ],
         } as unknown as Parameters<typeof developerScene>[2],
-        { built: host.built(), rooms: true, at: bench.pose },
+        { built: host.built(), rooms: !bench.roof, at: bench.pose },
       );
       const q = activeQueue();
       return q

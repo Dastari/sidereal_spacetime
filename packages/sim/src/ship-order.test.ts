@@ -91,3 +91,34 @@ it("takes what the player owns first, and never asks for a part that no shop has
     { definitionId: "part.crew-bunk.sm", quantity: 1 },
   ]);
 });
+
+it("opens a new room where the player saw its door, not where an empty ship would (#940)", () => {
+  const design = after([
+    ...["eng", "wash", "hold"].map(
+      (id) => ({ do: "room-remove", id }) as const,
+    ),
+    {
+      ...{ do: "room-stamp", id: "stores", stamp: "room.cargo.m" },
+      ...{ at: [1, -4], turn: "fore" },
+    },
+    {
+      ...{ do: "place", id: "air", what: "life-support.sm" },
+      ...{ at: [2, -1], turn: "fore" },
+    },
+    {
+      ...{ do: "room-stamp", id: "washing", stamp: "room.washroom.2x3" },
+      ...{ at: [2, 0], turn: "fore" },
+    },
+  ]);
+  const built = editVessel(
+    WREN_PLAN,
+    orderCommands(WREN_PLAN, design, catalog),
+    {
+      catalog,
+      profile: PLAYER_PROFILE,
+    },
+  );
+  if (!built.ok) throw Error(built.problems[0]!.text);
+  const doors = (doc: typeof WREN_PLAN) => doc.edges.map((e) => e.id).sort();
+  expect(doors(built.document)).toEqual(doors(design));
+});

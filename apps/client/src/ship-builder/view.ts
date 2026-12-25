@@ -482,9 +482,9 @@ export function numberGroups(
   ];
 }
 
-const roomAt = (design: ShipDesign, p: VesselPiece) => {
+const roomAt = (ship: ShipPrefabDocumentV1, p: VesselPiece) => {
   const [x, y] = [(p.rect[0] + p.rect[2]) / 2, (p.rect[1] + p.rect[3]) / 2];
-  return design.ship.rooms.find(
+  return ship.rooms.find(
     ({ rect: r }) => x >= r[0] && x < r[2] && y >= r[1] && y < r[3],
   )?.label;
 };
@@ -602,7 +602,9 @@ export function orderView(
     for (const { name } of counted(order.moves.map(({ to }) => to)))
       prices.push({ label: `${name}, moved`, price: credits(0) });
   }
-  const place = (p: VesselPiece) => roomAt(design, p) ?? "ON THE HULL";
+  const place = (p: VesselPiece, ship = design.ship) =>
+      roomAt(ship, p) ?? "ON THE HULL",
+    left = Object.keys(order.left).length ? order.left : undefined;
   const changes: ChangeItem[] = [
     ...(hullAdded > 0
       ? [
@@ -633,7 +635,7 @@ export function orderView(
             group: "Comes out",
             label: hullTileSummary(removedHullTiles),
             before: "HULL EXTERIOR",
-            after: `${returnedMaterialText(order.left)} (100%)`,
+            after: "All material back",
           },
         ]
       : []),
@@ -642,7 +644,7 @@ export function orderView(
       group: "Comes out",
       label: nameText(r.label),
       before: "DECK ROOM",
-      after: `${returnedMaterialText(order.left)} (100%)`,
+      after: "All material back",
     })),
     ...movedRooms.map((r) => ({
       id: `room-move-${r.id}`,
@@ -655,13 +657,24 @@ export function orderView(
       id: p.id,
       group: "Comes out",
       label: nameText(p.name),
-      before: place(p),
+      before: place(p, design.original),
       after: isPart(p)
-        ? "Freight exchange (100%)"
+        ? "All of it back"
         : returnedMaterialText(
             pieceMaterialBill("furniture", p.what, design.catalog),
           ),
     })),
+    ...(left
+      ? [
+          {
+            id: "material-left",
+            group: "Comes out",
+            label: "Material left over",
+            before: "WALLS AND FLOORS",
+            after: returnedMaterialText(left),
+          },
+        ]
+      : []),
     ...Object.entries(rounds).map(([id, quantity]) => ({
       ...{ id, group: "Comes out", label: roundsText(id, quantity) },
       ...{ before: "Magazine", after: "Freight exchange" },
@@ -670,8 +683,11 @@ export function orderView(
       id: to.id,
       group: "Moves",
       label: nameText(to.name),
-      before: place(from),
-      after: place(from) === place(to) ? movedBy(from, to) : place(to),
+      before: place(from, design.original),
+      after:
+        place(from, design.original) === place(to)
+          ? movedBy(from, to)
+          : place(to),
     })),
     {
       id: "stays",
@@ -1133,7 +1149,7 @@ export function pieceView(
     ? `${selected.turn === "starboard" ? "Starboard" : "Port"} side${arc ? ` · Firing arc ${arc.freePercent}% free (±${Math.round(arc.arcDeg / 2)}°)` : ""}`
     : engine
       ? `Hull socket (${selected.turn ?? "aft"} exhaust)`
-      : (roomAt(design, selected) ?? "On the hull");
+      : (roomAt(design.ship, selected) ?? "On the hull");
   return {
     name: selected.name,
     detail: sideDetail,

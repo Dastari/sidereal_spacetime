@@ -153,6 +153,8 @@ export type VesselCommand =
       stamp: string;
       at: [number, number];
       turn?: Turn;
+      /** Middle of the door it opens; without it, or when nothing opens there, the best place. */
+      door?: [number, number];
     }
   /** Move an existing deck-0 room and everything inside it onto free hull tiles (#940). */
   | {
@@ -160,6 +162,7 @@ export type VesselCommand =
       id: string;
       at: [number, number];
       turn?: Turn;
+      door?: [number, number];
     }
   /** Remove an existing deck-0 room, its interior pieces, and its shared edges (#940). */
   | { do: "room-remove"; id: string }
@@ -1091,7 +1094,7 @@ function readCommand(value: unknown): VesselCommand {
       return { do: "hull-remove", cell };
     }
     case "room-stamp": {
-      const o = fields(value, ["do", "id", "stamp", "at"], ["turn"]);
+      const o = fields(value, ["do", "id", "stamp", "at"], ["turn", "door"]);
       const at = spot(o.at);
       if (!Number.isInteger(at[0]) || !Number.isInteger(at[1]))
         throw new Refused("command", "A room must stand on whole metres");
@@ -1101,10 +1104,11 @@ function readCommand(value: unknown): VesselCommand {
         stamp: text(o.stamp),
         at,
         ...(o.turn === undefined ? {} : { turn: turnOf(o.turn) }),
+        ...(o.door === undefined ? {} : { door: spot(o.door) }),
       };
     }
     case "room-move": {
-      const o = fields(value, ["do", "id", "at"], ["turn"]);
+      const o = fields(value, ["do", "id", "at"], ["turn", "door"]);
       const at = spot(o.at);
       if (!Number.isInteger(at[0]) || !Number.isInteger(at[1]))
         throw new Refused("command", "A room must stand on whole metres");
@@ -1113,6 +1117,7 @@ function readCommand(value: unknown): VesselCommand {
         id: idText(o.id),
         at,
         ...(o.turn === undefined ? {} : { turn: turnOf(o.turn) }),
+        ...(o.door === undefined ? {} : { door: spot(o.door) }),
       };
     }
     case "room-remove":
@@ -1727,6 +1732,7 @@ function apply(w: Working, c: VesselCommand) {
         turn,
         w.catalog,
         w.profile,
+        c.door,
       );
       if (!res.ok) throw new Refused(res.problem.code, res.problem.text, c.id);
       const built = buildStampedRoom(stamp, c.id, c.at, turn, w.catalog);
@@ -1759,7 +1765,15 @@ function apply(w: Working, c: VesselCommand) {
         throw new Refused("room.gone", "This room is not there", c.id);
       const origRoom = w.doc.rooms[roomIdx]!;
       const turn = c.turn ?? origRoom.stampTurn ?? "fore";
-      const res = roomMoveCheck(w.doc, c.id, c.at, turn, w.catalog, w.profile);
+      const res = roomMoveCheck(
+        w.doc,
+        c.id,
+        c.at,
+        turn,
+        w.catalog,
+        w.profile,
+        c.door,
+      );
       if (!res.ok) throw new Refused(res.problem.code, res.problem.text, c.id);
       const prevTurn = origRoom.stampTurn ?? "fore";
       const q = ((turnQuarterSteps(turn) - turnQuarterSteps(prevTurn) + 4) %
@@ -4221,6 +4235,7 @@ function checkRoomPlacement(
   catalog: Catalog,
   profile: VesselProfile,
   ignoreRoomId?: string,
+  door?: readonly [number, number],
 ): RoomStampCheck {
   const a = roomAnalysisOf(doc, catalog);
   const plan = profile.withinPlan && vesselPlan(doc);
@@ -4359,7 +4374,13 @@ function checkRoomPlacement(
       return p.centerDist - q.centerDist;
     return p.a[0] - q.a[0] || p.a[1] - q.a[1];
   });
-  const best = candidates[0]!;
+  const best =
+    (door &&
+      candidates.find(
+        ({ a: [ax, ay], b: [bx, by] }) =>
+          ax + bx === 2 * door[0] && ay + by === 2 * door[1],
+      )) ||
+    candidates[0]!;
   return {
     ok: true,
     rect,
@@ -4380,6 +4401,7 @@ export function roomStampCheck(
   turn: Turn,
   catalog: Catalog,
   profile: VesselProfile = PLAYER_PROFILE,
+  door?: readonly [number, number],
 ): RoomStampCheck {
   const [rw, rh] = roomStampSize(stamp, turn);
   const rect: Rect = [at[0], at[1], at[0] + rw, at[1] + rh];
@@ -4391,7 +4413,15 @@ export function roomStampCheck(
       return [...mountOccupiedRects(p), ...mountClearanceRects(p)];
     }),
   ];
-  return checkRoomPlacement(doc, rect, ownObstacles, catalog, profile);
+  return checkRoomPlacement(
+    doc,
+    rect,
+    ownObstacles,
+    catalog,
+    profile,
+    undefined,
+    door,
+  );
 }
 
 /** O(w × h + R) check for moving an existing deck-0 room to integer corner `at` with orientation `turn` (#940). */
@@ -4402,6 +4432,7 @@ export function roomMoveCheck(
   turn: Turn,
   catalog: Catalog,
   profile: VesselProfile = PLAYER_PROFILE,
+  door?: readonly [number, number],
 ): RoomStampCheck {
   const room = doc.rooms.find((r) => r.id === roomId && (r.deck ?? 0) === 0);
   if (!room) {
@@ -4489,7 +4520,24 @@ export function roomMoveCheck(
       );
     }
   }
-  return checkRoomPlacement(doc, rect, ownObstacles, catalog, profile, room.id);
+  return checkRoomPlacement(
+    doc,
+    rect,
+    ownObstacles,
+    catalog,
+    profile,
+    room.id,
+    door,
+  );
+}
+
+/** Middle of the door a stamped or moved room was given, so that a replay opens the same one. */
+export function roomDoorOf(
+  doc: ShipPrefabDocumentV1,
+  roomId: string,
+): [number, number] | undefined {
+  const edge = doc.edges.find(({ id }) => id.startsWith(roomId + "-d-"));
+  return edge && [(edge.a[0] + edge.b[0]) / 2, (edge.a[1] + edge.b[1]) / 2];
 }
 
 /** O(R) plain-words check whether an existing deck-0 room can be removed cleanly (#940). */

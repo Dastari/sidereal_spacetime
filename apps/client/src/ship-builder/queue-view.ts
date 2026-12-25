@@ -223,11 +223,9 @@ export function queueConfirmView(
         ? (src.elsewhereAt ?? describeItemWhere(id))
         : describeSources(src);
     return {
-      label: `${itemName(id)} (${where})`,
-      price:
-        short > 0
-          ? `need ${needed}, have ${have} (short ${short})`
-          : `need ${needed}, have ${have}`,
+      label: itemName(id),
+      detail: where[0]!.toUpperCase() + where.slice(1),
+      price: `${Math.min(have, needed)} of ${needed}`,
       ...(short > 0 ? { tone: "danger" as const } : {}),
     };
   });
@@ -239,7 +237,8 @@ export function queueConfirmView(
       const name = nameText(vesselPieceName(what, design.catalog));
       return [
         {
-          label: `Sold ready-made: ${name}${n > 1 ? ` × ${n}` : ""} (${shop})`,
+          label: `${name}${n > 1 ? ` × ${n}` : ""}`,
+          detail: `Sold ready-made: ${shop}`,
           price: credits(price * n),
         },
       ];

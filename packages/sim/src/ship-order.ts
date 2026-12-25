@@ -11,6 +11,7 @@ import { addBill, shipMaterials } from "@sidereal/content/ship-materials";
 import {
   editVessel,
   PLAYER_PROFILE,
+  roomDoorOf,
   vesselPieces,
   type VesselCommand,
   type VesselPiece,
@@ -354,6 +355,11 @@ export function orderCommands(
     }
   }
 
+  // Parts come after the rooms, so an empty room would choose another door than the one shown.
+  const doorOf = (id: string) => {
+    const door = roomDoorOf(after, id);
+    return door ? { door } : {};
+  };
   // Remove rooms iteratively (leaf-first so connectivity holds at every step).
   const pendingRemoves = [...removedRooms];
   while (pendingRemoves.length) {
@@ -388,6 +394,7 @@ export function orderCommands(
       id: rm.id,
       at: [rm.rect[0], rm.rect[1]],
       ...(rm.stampTurn ? { turn: rm.stampTurn } : {}),
+      ...doorOf(rm.id),
     };
     const step = editVessel(cursor, [cmd], {
       catalog,
@@ -409,6 +416,7 @@ export function orderCommands(
         stamp: rm.stamp!,
         at: [rm.rect[0], rm.rect[1]],
         ...(rm.stampTurn ? { turn: rm.stampTurn } : {}),
+        ...doorOf(rm.id),
       };
       const step = editVessel(cursor, [cmd], {
         catalog,
@@ -430,6 +438,7 @@ export function orderCommands(
           stamp: rm.stamp!,
           at: [rm.rect[0], rm.rect[1]],
           ...(rm.stampTurn ? { turn: rm.stampTurn } : {}),
+          ...doorOf(rm.id),
         });
       }
     }

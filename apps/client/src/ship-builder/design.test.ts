@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { prefabById, WREN_PLAN } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { compileShownShip } from "@sidereal/sim/visitor-document";
 import { DEVELOPER_PROFILE } from "@sidereal/sim/vessel-edit";
 import {
   createShipDesign,
@@ -11,6 +12,7 @@ import {
   roomStampToolId,
 } from "./design";
 import { looseShow } from "./bench";
+import { previewDocument } from "./mode";
 import { pieceUnder, planFrame } from "./plan-frame";
 import { counterPrices, createReviewLock } from "./prices";
 import { orderView, pieceView, shelfGroups, statsOf, worldView } from "./view";
@@ -527,4 +529,22 @@ test("shows where lines meet a part, and advises a coolant line without stopping
     advice: true,
   });
   expect(design.problems).toEqual([]);
+});
+
+/** What the renderer asks before it draws a ship; without it the whole ship is gone from the picture. */
+test("a changed design is drawn in the place of the ship it changes", () => {
+  const design = open(),
+    ship = {
+      shipId: "0b8f2b1e-1a55-4c0e-9d0a-2f6f0c1d7a11",
+      deckId: "5d1c7f04-93a1-4b6e-8b1d-6a1f6f0e2b22",
+    };
+  const room = design.ship.rooms.find(({ type }) => type === "cargo")!;
+  expect(design.takeOutRoom(room.id)).toEqual([]);
+  const { layout } = JSON.parse(
+    compileShownShip(previewDocument(design.ship, design.catalog, ship))
+      .canonical,
+  ) as { layout: { id: string; decks: { id: string }[]; rooms: unknown[] } };
+  expect(layout.id).toBe(ship.shipId);
+  expect(layout.decks.map(({ id }) => id)).toContain(ship.deckId);
+  expect(layout.rooms).toHaveLength(design.ship.rooms.length);
 });
