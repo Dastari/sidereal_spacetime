@@ -10,7 +10,7 @@ import {
   type ArrivalAhead,
   isReviewedSystemBody,
 } from "./reviewed-system-bodies";
-import { transmissionReady } from "../transmission-lifecycle";
+import { createGlassShaders } from "../transmission-lifecycle";
 import { orientStellarLight } from "./yellow-star-runtime";
 import { createNativeIceLODRuntime } from "./native-ice-lod-runtime";
 import { createNativeVolcanicLODRuntime } from "./native-volcanic-lod-runtime";
@@ -253,8 +253,8 @@ export function createSpaceEnvironment(
         nebula,
         violet,
       });
-  let jumpCovers = false,
-    refractionReady = false;
+  const glassShaders = createGlassShaders(scene);
+  let jumpCovers = false;
   const tints = { tint: new Vector3(), tint2: new Vector3(), gas: 0 };
   const fog = workshop ? undefined : createFogVolume(scene, root);
   let region: SpaceRegion | undefined,
@@ -796,6 +796,8 @@ export function createSpaceEnvironment(
       transitArrival?: { x: number; y: number };
       /** The other end of a gate the ship is at, or of the jump that began. */
       beyond?: ArrivalAhead;
+      /** The game is loaded: time to build what comes later. */
+      quiet?: boolean;
       heading?: number;
       dustParallax?: boolean;
       deckDust?: boolean;
@@ -907,11 +909,8 @@ export function createSpaceEnvironment(
         arrival,
         unseen,
       );
-      // An icy planet mirrors the scene through a picture of its own, for which ship and gate need other
-      // shaders (#1637).
-      if (!options.beyond) refractionReady = false;
-      else if (!refractionReady && reviewedSystem.aheadReady)
-        refractionReady = transmissionReady(scene);
+      if (options.quiet)
+        glassShaders(options.beyond && reviewedSystem.aheadReady ? "gate" : "");
       const blend = 1 - Math.exp(-Math.min(options.dt, 0.1) * 18);
       for (const body of options.bodies) {
         if (isReviewedSystemBody(body)) continue;

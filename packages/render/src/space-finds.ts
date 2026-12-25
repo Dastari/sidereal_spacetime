@@ -141,7 +141,7 @@ export function createSpaceFinds(
     return mesh;
   }
   let first: Mesh | undefined;
-  buildWhenQuiet(scene, () => {
+  const forget = buildWhenQuiet(scene, () => {
     first ??= wake("S");
     first.setEnabled(false);
     return [first];
@@ -264,6 +264,7 @@ export function createSpaceFinds(
     dispose() {
       for (const { root } of tanks.values()) root.dispose();
       for (const mesh of trails.values()) mesh.dispose();
+      forget();
       first?.dispose();
       for (const material of materials.values()) material.dispose();
       tanks.clear();

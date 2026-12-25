@@ -3375,6 +3375,7 @@ async function buildWorld(
       transitSpeed: focusedBodyId ? undefined : state.transitSpeed,
       transitArrival: focusedBodyId ? undefined : state.transitArrival,
       beyond: focusedBodyId ? undefined : beyondNow(),
+      quiet: performance.now() >= quietAt,
       heading: displayed.heading,
       x: displayed.x,
       y: displayed.y,

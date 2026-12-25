@@ -3,19 +3,19 @@ import type { Effect } from "@babylonjs/core/Materials/effect";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Scene } from "@babylonjs/core/scene";
 
-const later = new WeakMap<Scene, (() => readonly AbstractMesh[])[]>();
-/** Small things that show for the first time in the middle of the game: a flame, a wake. `meshes` is asked
- * for them once, some seconds after the first picture; they may be hidden. */
+const later = new WeakMap<Scene, Set<() => readonly AbstractMesh[]>>();
+/** Small things that show for the first time in the middle of the game: a flame, a wake. Some seconds after
+ * the first picture their shaders are built; the meshes may be hidden. Returns what takes them off again. */
 export function buildWhenQuiet(
   scene: Scene,
   meshes: () => readonly AbstractMesh[],
 ) {
-  const all = later.get(scene) ?? [];
-  if (!all.length) later.set(scene, all);
-  all.push(meshes);
+  const all = later.get(scene) ?? new Set();
+  later.set(scene, all.add(meshes));
+  return () => void all.delete(meshes);
 }
 export const quietMeshes = (scene: Scene) =>
-  (later.get(scene) ?? []).flatMap((meshes) => meshes());
+  [...(later.get(scene) ?? [])].flatMap((meshes) => meshes());
 
 /** Shaders nobody uses at the moment that stay built. */
 const UNUSED_KEPT = 64;

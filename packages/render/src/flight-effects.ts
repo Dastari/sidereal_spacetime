@@ -183,7 +183,7 @@ export function createFlightEffects(scene: Scene, shipRoot: TransformNode) {
   });
   const engines = new Map<string, { node: TransformNode; pieces: Mesh[] }>();
   const meshes: Mesh[] = [];
-  buildWhenQuiet(scene, () => meshes);
+  const forget = buildWhenQuiet(scene, () => meshes);
   return {
     meshes,
     update(rows: readonly FlightEffectActuator[] = [], _reducedMotion = false) {
@@ -238,6 +238,7 @@ export function createFlightEffects(scene: Scene, shipRoot: TransformNode) {
       return changed;
     },
     dispose() {
+      forget();
       root.dispose();
       engines.clear();
       meshes.length = 0;

@@ -20,6 +20,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { buildWhenQuiet } from "../shader-keeping";
 import { registerExhaustBatch } from "./exhaust-batching";
 import { registerExhaustInstanceSetting } from "./exhaust-settings";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -662,6 +663,7 @@ export function createShipExhaust(
   };
   templates.hot.parent = root;
   templates.cold.parent = root;
+  const forget = buildWhenQuiet(scene, () => [templates.hot, templates.cold]);
   let useInstances = false;
   let disposed = false;
   const entries = new Map<
@@ -812,6 +814,7 @@ export function createShipExhaust(
   );
   const ownerDisposed = root.onDisposeObservable.addOnce(() => dispose());
   function dispose() {
+    forget();
     if (disposed) return;
     disposed = true;
     releaseSetting();

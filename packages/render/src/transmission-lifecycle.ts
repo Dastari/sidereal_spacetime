@@ -13,6 +13,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { MultiMaterial } from "@babylonjs/core/Materials/multiMaterial";
 import type { Material } from "@babylonjs/core/Materials/material";
+import { quietMeshes } from "./shader-keeping";
 import { prepareTemporalInstanceAttributes } from "./temporal-instance-attributes";
 
 // Babylon 9.25 boundary. Mixed meshes are in the opaque cache, but their glass
@@ -99,31 +100,59 @@ function captureMotionState(scene: Scene, target: RenderTargetTexture) {
   return values;
 }
 
-/** Farther away nothing is behind the glass of a planet. */
+/** Farther away nothing is seen through glass. */
 const BEHIND_GLASS_M = 3000;
-/** Starts the shaders that what is near needs in the picture behind glass, one with each call. True when
- * all are there. */
-export function transmissionReady(scene: Scene) {
-  const target = (
-      scene as Scene & Partial<ITransmissionHelperHolder>
-    )._transmissionHelper?.getOpaqueTarget(),
-    camera = scene.activeCamera;
-  if (!(target instanceof RenderTargetTexture) || !camera) return true;
-  const before = target.customIsReadyFunction;
-  target.customIsReadyFunction = (mesh) => {
-    const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
-    return (
-      !(mesh.layerMask & camera.layerMask) ||
-      Vector3.Distance(centerWorld, camera.globalPosition) - radiusWorld >
-        BEHIND_GLASS_M ||
-      mesh.isReady(true)
-    );
+/** A browser that waits for each shader builds one with each call. After so many calls it is given up. */
+const STEP_MS = 8,
+  CALLS = 600;
+/** Icy planets show the scene behind them through a picture of its own, for which everything needs a second
+ * shader. Call it in every quiet frame: it builds them for what is near, and for what shows later (#1637).
+ * `place` says when to look again. */
+export function createGlassShaders(scene: Scene) {
+  let looked: { target: RenderTargetTexture; place: string } | undefined,
+    passed = new WeakSet<AbstractMesh>(),
+    calls = 0;
+  return (place: string) => {
+    const target = (
+        scene as Scene & Partial<ITransmissionHelperHolder>
+      )._transmissionHelper?.getOpaqueTarget(),
+      camera = scene.activeCamera;
+    if (!(target instanceof RenderTargetTexture) || !camera) return;
+    if (looked?.target !== target || looked.place !== place) {
+      looked = { target, place };
+      passed = new WeakSet();
+      calls = 0;
+    }
+    if (calls >= CALLS) return;
+    calls++;
+    const before = target.customIsReadyFunction,
+      until = performance.now() + STEP_MS,
+      ready = (mesh: AbstractMesh) => {
+        if (passed.has(mesh)) return true;
+        if (performance.now() >= until || !mesh.isReady(true)) return false;
+        passed.add(mesh);
+        return true;
+      };
+    let hidden = false;
+    // It is asked while the scene is set up for this picture.
+    target.customIsReadyFunction = (mesh) => {
+      hidden ||= quietMeshes(scene).every(ready);
+      const { centerWorld, radiusWorld } =
+        mesh.getBoundingInfo().boundingSphere;
+      return (
+        hidden &&
+        (!(mesh.layerMask & camera.layerMask) ||
+          Vector3.Distance(centerWorld, camera.globalPosition) - radiusWorld >
+            BEHIND_GLASS_M ||
+          ready(mesh))
+      );
+    };
+    try {
+      if (target.isReadyForRendering() && hidden) calls = CALLS;
+    } finally {
+      target.customIsReadyFunction = before;
+    }
   };
-  try {
-    return target.isReadyForRendering();
-  } finally {
-    target.customIsReadyFunction = before;
-  }
 }
 
 /** Babylon 9.25's glTF helper owns one scene-wide refraction target. A disposed
