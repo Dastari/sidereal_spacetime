@@ -43,6 +43,7 @@ import {
   productionEntries,
 } from "./component-control-aboard";
 import { shipEngines } from "./engine-names";
+import { powerText } from "./ship-stores";
 import {
   systemsDesignSource,
   type SystemsDesignSource,
@@ -186,21 +187,6 @@ export function shipLaying(db: Db) {
   };
 }
 
-/** Where the power comes from, also when no reactor runs. */
-export const powerText = (
-  grid: { demandW: number; generationW: number; energyJ: number },
-  /** What the running reactors can give. */
-  availableKw: number,
-) => {
-  const use = kilowatts(grid.demandW / 1000);
-  return availableKw > 0
-    ? `${use} of ${kilowatts(availableKw)}`
-    : grid.generationW > 0
-      ? `${use} from the station`
-      : grid.energyJ > 0
-        ? `${use} from the batteries`
-        : `${use} needed`;
-};
 /** Somebody works on the ship of another person, who let them aboard and use the cargo. Not told by
  * the switches: in an airlock or on the stairs there are none, for the owner either. */
 export function isCrewHere(db: Db) {

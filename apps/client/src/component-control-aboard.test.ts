@@ -11,7 +11,7 @@ import {
   doorEntries,
   productionEntries,
 } from "./component-control-aboard";
-import { powerText } from "./component-control-ship";
+import { powerText } from "./ship-stores";
 
 const design = lineDesign("bastion-iron")!,
   CATALOG = "ship-components-v1@4",

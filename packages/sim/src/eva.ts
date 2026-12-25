@@ -76,6 +76,8 @@ export const EVA = {
   impactDamagePerMs: 12,
   /** Half width of an exterior doorway's clear lane (m): leaves slide into 0.35 m jambs. */
   doorwayHalfM: 0.65,
+  /** The jamb beside that lane (m). The deck ends behind it: feet reach it, a body outside does not. */
+  doorwayJambM: 0.35,
   /** A walker at most this deep inside the hull line and pushing out steps outside (m). */
   exitDepthM: 0.33,
   /** A spacewalker at least this deep inside the hull line in an open doorway steps aboard (m). */
@@ -539,7 +541,8 @@ export function evaImpactDamage(speed: number): number {
 
 /**
  * Deck → outside: the exterior door a walker steps out through, or none. The walker must stand in
- * the lane of an OPEN door, at the hull line (within `EVA.exitDepthM` of it), pushing outward.
+ * an OPEN door, at the hull line (within `EVA.exitDepthM` of it), pushing outward. Whoever comes at a
+ * slant ends at the jamb and goes out too: `inDoorwayLane` puts them beside it.
  */
 export function evaExitThrough(
   model: EvaShipModel,
@@ -555,7 +558,9 @@ export function evaExitThrough(
     const push = (walk[0] * e.normal[0] + walk[1] * e.normal[1]) / len;
     if (
       Math.abs(c.along) <=
-        (e.clearHalfM ?? EVA.doorwayHalfM) - EVA.bodyRadiusM + 1e-6 &&
+        (e.clearHalfM ?? EVA.doorwayHalfM + EVA.doorwayJambM) -
+          EVA.bodyRadiusM +
+          1e-6 &&
       c.depth >= -0.05 &&
       c.depth <= EVA.exitDepthM &&
       push >= EVA.exitPush
@@ -563,6 +568,15 @@ export function evaExitThrough(
       return e;
   }
   return;
+}
+
+/** The same point, moved along the door as far as a body needs to be clear of its sides. */
+export function inDoorwayLane(entry: EvaEntry, p: readonly [number, number]) {
+  const { along } = doorwayCoords(entry, p),
+    // A hair further in there is room for sure.
+    lane = (entry.clearHalfM ?? EVA.doorwayHalfM) - EVA.bodyRadiusM - 0.01,
+    side = Math.max(-lane, Math.min(lane, along)) - along;
+  return [p[0] + entry.along[0] * side, p[1] + entry.along[1] * side] as const;
 }
 
 /** Outside → deck: the open exterior door a spacewalker at `p` has floated in through, or none. */
