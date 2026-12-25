@@ -1519,10 +1519,11 @@ it("accepts newly bought finished parts (part.<id>) when resuming a queue paused
 
 it("keeps the material of a further free ship with that ship, and uses it first (#988)", () => {
   const finish = (command: VesselCommand) => {
+    const { revision } = instance();
     world.harness.withReducerTx(session.auth, (ctx) =>
       worldModule.startShipBuildQueue(ctx, {
         shipId: S,
-        expectedInstanceRevision: instance().revision,
+        expectedInstanceRevision: revision,
         commandsJson: JSON.stringify([command]),
         operationId: `issue-${++ops}`,
       }),
