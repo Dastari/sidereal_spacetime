@@ -1530,8 +1530,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
               {
                 id: `node-${nid}-cue`,
                 label: "Music",
-                description:
-                  "The part of the talk's own piece that holds while this page waits.",
+                description: "This part holds while the page waits.",
                 kind: "choice",
                 value: node.cue ?? "",
                 options: CUE_OPTIONS,
@@ -1546,7 +1545,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
               {
                 id: `node-${nid}-quest`,
                 label: "Shows quest",
-                description: "Its steps and its pay stand beside the words.",
+                description: "Shown beside the words.",
                 kind: "choice",
                 value: node.quest ?? "",
                 options: [
@@ -1838,8 +1837,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
               {
                 id: "story-music",
                 label: "Music",
-                description:
-                  "A piece that moves with the talk. Each page says which part of it holds.",
+                description: "Moves with the talk, page by page.",
                 kind: "choice",
                 value: d.music ?? "",
                 options: trackOptions(d.music),
