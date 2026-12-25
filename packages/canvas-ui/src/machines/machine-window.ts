@@ -620,6 +620,11 @@ export function createMachineWindow(
         { icon: "backpack", disabled: !kept.count || !!v.pending },
       );
       y += h + 8;
+      if (v.keeps && mode !== "short")
+        for (const line of clampLines(ui, v.keeps, r.w, 4, 12).lines) {
+          drawText(ui, line, r.x, y, { size: 12, color: palette.muted });
+          y += 16;
+        }
     }
     return { used: y - r.y, at: [slot.y + size / 2] };
   }

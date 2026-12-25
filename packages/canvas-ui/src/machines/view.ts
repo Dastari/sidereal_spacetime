@@ -147,6 +147,8 @@ export interface MachineView {
   readonly bag?: readonly SlotStack[];
   readonly pending?: string;
   readonly refused?: string;
+  /** How long goods may lie in a machine that other people wait for. */
+  readonly keeps?: string;
 }
 
 export interface MachineSnapshot {
@@ -180,6 +182,8 @@ export interface MachineSnapshot {
   readonly carried?: readonly SlotStack[];
   readonly pending?: string;
   readonly refused?: string;
+  /** How long goods may lie in a machine that other people wait for. */
+  readonly keeps?: string;
 }
 
 /** What the player may do. The window leaves out the control for a missing action,
@@ -376,6 +380,7 @@ export function machineView(s: MachineSnapshot): MachineView {
     bag: s.carried,
     pending: s.pending,
     refused: s.refused,
+    keeps: s.keeps,
   };
   return { ...view, stop: describeStop(view) };
 }
