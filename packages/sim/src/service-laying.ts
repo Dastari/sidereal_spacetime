@@ -4,6 +4,12 @@
  * a half finished change never runs. Pure: the client edits with it, and the server
  * checks the ends with the same rule.
  */
+import type { Bill } from "@sidereal/content/industry-core";
+import {
+  addBill,
+  DECK_LINE_M,
+  LINE_MATERIALS_PER_M,
+} from "@sidereal/content/ship-materials";
 import {
   serviceNetworkKindChannels,
   validateRouteWaypoints,
@@ -173,4 +179,53 @@ export function lineEndsMeet(
   const near = (p: RouteWaypoint2D | undefined, q: RouteWaypoint2D) =>
     !p || Math.hypot(p[0] - q[0], p[1] - q[1]) <= LINE_END_REACH_M;
   return near(from, waypoints[0]!) && near(to, waypoints.at(-1)!);
+}
+
+type Drawn = {
+  routes: readonly Pick<
+    PersistedServiceRouteInput,
+    "networkKind" | "waypoints"
+  >[];
+  feedthroughs: readonly Pick<
+    PersistedServiceFeedthroughInput,
+    "networkKind"
+  >[];
+};
+/** Material in all lines of a plan. */
+export function lineBill(plan: Drawn): Bill {
+  const metres: Partial<Record<ServiceRouteNetworkKind, number>> = {};
+  const add = (kind: ServiceRouteNetworkKind, m: number) =>
+    (metres[kind] = (metres[kind] ?? 0) + m);
+  for (const { networkKind, waypoints } of plan.routes)
+    waypoints.forEach(([x, y], i) => {
+      const next = waypoints[i + 1];
+      if (next) add(networkKind, Math.hypot(next[0] - x, next[1] - y));
+    });
+  for (const { networkKind } of plan.feedthroughs)
+    add(networkKind, DECK_LINE_M);
+  const sum: Bill = {};
+  for (const [kind, m] of Object.entries(metres))
+    addBill(sum, LINE_MATERIALS_PER_M[kind as ServiceRouteNetworkKind], m);
+  for (const id of Object.keys(sum)) sum[id] = Math.ceil(sum[id]! - 1e-6);
+  return sum;
+}
+/** What the owner of a ship has to have paid for its lines. The material of the standard lines, which
+ * every ship comes with, is used again but never paid out: that would be material for nothing. */
+export function linesCost(plan: Drawn, standard: Drawn): Bill {
+  const free = lineBill(standard),
+    cost: Bill = {};
+  for (const [id, n] of Object.entries(lineBill(plan)))
+    if (n > (free[id] ?? 0)) cost[id] = n - (free[id] ?? 0);
+  return cost;
+}
+/** What to take, and what to give back in full, when lines that cost `paid` come to cost `cost`. */
+export function costChange(paid: Readonly<Bill>, cost: Readonly<Bill>) {
+  const takes: Bill = {},
+    back: Bill = {};
+  for (const id of new Set([...Object.keys(paid), ...Object.keys(cost)])) {
+    const n = (cost[id] ?? 0) - (paid[id] ?? 0);
+    if (n > 0) takes[id] = n;
+    else if (n < 0) back[id] = -n;
+  }
+  return { takes, back };
 }

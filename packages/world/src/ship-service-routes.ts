@@ -29,10 +29,16 @@ import { prefabBindingOf, requireAlive } from "./combat-damage";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
+import { takeMaterials, returnMaterials } from "./ship-build-queue";
+import { berthClaimOf } from "./station-berths";
 import { persistedMountSlotsOf } from "./ship-mounts";
 import { recordLifecycleEvent } from "./lifecycle";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
-import { lineEndsMeet } from "@sidereal/sim/service-laying";
+import {
+  costChange,
+  lineEndsMeet,
+  linesCost,
+} from "@sidereal/sim/service-laying";
 import {
   isVoxelBreached,
   metresToVoxel,
@@ -49,6 +55,7 @@ import {
   assertValidServiceNodeId,
   assertValidServiceOperationId,
   assertValidServiceRouteId,
+  deriveDefaultPrefabServiceGraph,
   derivePrefabServiceEndpoints,
   feedthroughIntersectsCircle,
   isValidServiceNetworkKind,
@@ -196,6 +203,7 @@ export function ownShipServiceGraphState(ctx: ReadContext) {
         shipId: state.shipId,
         revision: state.revision,
         updatedMicros: state.updatedMicros,
+        paidJson: state.paidJson,
       });
     }
   }
@@ -272,7 +280,7 @@ function bumpShipServiceGraphState(
   const updatedMicros = ctx.timestamp.microsSinceUnixEpoch;
   if (prev) {
     table.shipId.update({
-      shipId,
+      ...prev,
       revision: nextRevision,
       updatedMicros,
     });
@@ -281,6 +289,8 @@ function bumpShipServiceGraphState(
       shipId,
       revision: nextRevision,
       updatedMicros,
+      paidJson: "{}",
+      craftedJson: "[]",
     });
   }
   return nextRevision;
@@ -494,6 +504,8 @@ function requireRouteActor(
       fail("Ship ownership or occupancy required to repair service routes");
   } else {
     if (!ownsShip) fail("Ship ownership required to edit service routes");
+    if (ctx.db.shipBuildQueue?.shipId.find(shipId))
+      fail("Drones are at work on this ship. Lay lines when they are done");
   }
   return { actor, ship, instance, ownsShip };
 }
@@ -568,6 +580,46 @@ function dirtySystemsAndFlight(
   if (ctx.db.constructionFlightBinding) {
     markShipFlightDirty(ctx as Context, shipId);
   }
+}
+
+/** Takes the material for lines that somebody laid, or gives back in full what lines cost that are
+ * gone. Runs after the lines are written: a refusal undoes them. */
+function settleLineMaterial(
+  ctx: Context,
+  actor: NonNullable<ReturnType<typeof activeCharacterFor>>,
+  shipId: string,
+) {
+  const state = ctx.db.shipServiceGraphState.shipId.find(shipId),
+    instance = ctx.db.constructionInstance?.id.find(shipId),
+    binding = instance && prefabBindingOf(instance);
+  if (!state || !binding) return;
+  const paid = JSON.parse(state.paidJson) as Record<string, number>,
+    crafted = new Set(JSON.parse(state.craftedJson) as string[]);
+  const cost = linesCost(
+    {
+      routes: persistedServiceRoutesOf(ctx.db, shipId),
+      feedthroughs: persistedServiceFeedthroughsOf(ctx.db, shipId),
+    },
+    assertPure(() =>
+      deriveDefaultPrefabServiceGraph(binding.doc, binding.catalog, {
+        mountSlots: persistedMountSlotsOf(ctx.db, shipId),
+      }),
+    ),
+  );
+  const { takes, back } = costChange(paid, cost);
+  if (!Object.keys(takes).length && !Object.keys(back).length) return;
+  const claim = berthClaimOf(ctx.db, shipId),
+    stationId = claim?.phase === "docked" ? claim.stationId : "";
+  if (Object.keys(back).length)
+    returnMaterials(ctx, actor, shipId, stationId, back, crafted);
+  if (Object.keys(takes).length)
+    for (const id of takeMaterials(ctx, actor, shipId, stationId, takes))
+      crafted.add(id);
+  ctx.db.shipServiceGraphState.shipId.update({
+    ...state,
+    paidJson: JSON.stringify(cost),
+    craftedJson: JSON.stringify([...crafted].filter((id) => cost[id]).sort()),
+  });
 }
 
 /** A new or changed line lies where it says: a hit there must be able to cut it. */
@@ -885,6 +937,7 @@ export function commitShipServiceGraph(
   }
 
   const nextGraphRevision = bumpShipServiceGraphState(ctx, args.shipId);
+  settleLineMaterial(ctx, actor, args.shipId);
   recordReceipt(ctx, actor.id, op.key, canonicalRequest);
   dirtySystemsAndFlight(ctx, args.shipId, "refit");
 
@@ -1115,6 +1168,7 @@ export function editShipServiceRoute(
   }
 
   bumpShipServiceGraphState(ctx, args.shipId);
+  settleLineMaterial(ctx, actor, args.shipId);
   recordReceipt(ctx, actor.id, op.key, canonicalRequest);
   dirtySystemsAndFlight(ctx, args.shipId, "refit");
 
@@ -1313,6 +1367,7 @@ export function editShipServiceFeedthrough(
   }
 
   bumpShipServiceGraphState(ctx, args.shipId);
+  settleLineMaterial(ctx, actor, args.shipId);
   recordReceipt(ctx, actor.id, op.key, canonicalRequest);
   dirtySystemsAndFlight(ctx, args.shipId, "refit");
 }
