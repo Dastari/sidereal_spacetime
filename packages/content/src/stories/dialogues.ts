@@ -184,7 +184,7 @@ const questNodes = (
     text: q.back,
     do: [{ do: "remember", key: `${q.quest}-back` }],
     choices: [
-      // The pay comes before the shopping.
+      ...goods,
       {
         id: "report",
         kind: "quest",
@@ -212,7 +212,6 @@ const questNodes = (
             } as const,
           ]
         : []),
-      ...goods,
       { id: "later", kind: "say", text: "In a moment.", go: "again" },
     ],
   },
