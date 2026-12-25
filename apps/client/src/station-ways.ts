@@ -6,6 +6,7 @@ import type {
   StationStaffControl,
   StationWayNotice,
 } from "@sidereal/canvas-ui/station-lift";
+import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import type { StationWaysState } from "@sidereal/render";
 import {
   stationDoorDrive,
@@ -47,6 +48,8 @@ export interface StationWaysInput {
   staff?: boolean;
   /** Sections that do not have all their power. */
   sections?: Iterable<Omit<StationSectionState, "level"> & { level: string }>;
+  /** The lit way of this player. */
+  way?: StationGuide;
   /** Milliseconds, about the server's time. */
   clock?: () => number;
 }
@@ -118,6 +121,7 @@ export function stationWaysView(
         to: state.to,
         phase: state.phase,
         ...(dead ? { dead } : {}),
+        way: input.way?.legs.find(({ link }) => link?.id === id)?.link?.toDeck,
         called: shaft.spec.decks.filter((deck) => state.calls & (1 << deck)),
       };
     else {

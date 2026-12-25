@@ -111,7 +111,7 @@ export function openShipSystemsService(
     const baseDirectory =
       available && source
         ? componentDirectory(source, instance.id, {
-            exhaust: db.visibleActuatorExhaust.iter(),
+            exhaust: db.visibleShipExhaust.iter(),
             slots: db.ownShipMountSlots.iter(),
             routes: db.ownShipServiceRoutes.iter(),
             devices: db.ownShipPowerDevices.iter(),
@@ -614,7 +614,7 @@ export function openShipSystemsService(
   const readings = [
     connection.db.ownShipPowerDevices,
     connection.db.visibleShipLogic,
-    connection.db.visibleActuatorExhaust,
+    connection.db.visibleShipExhaust,
     connection.db.ownRepairBays,
     connection.db.ownReachableCargoItems,
     connection.db.visibleShipJumpDrives,

@@ -154,7 +154,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownStationWarnings: "combat",
     ownConstructionGrants: "admission",
     // Remote actuator exhaust plumes
-    visibleActuatorExhaust: "exhaust",
+    visibleShipExhaust: "exhaust",
     // Own-ship flight physics, authored flight fittings & actuator outputs
     ownAuthoredFlights: "flight",
     ownAuthoredFlightFittings: "flight",

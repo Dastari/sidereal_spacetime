@@ -1,5 +1,6 @@
 import { drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
+import { drawIcon } from "./kit/display/icon";
 import { drawText, nameText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
@@ -19,6 +20,8 @@ export interface StationLiftPanelState {
   called: readonly number[];
   /** More people than it carries: it waits with open doors. */
   full?: boolean;
+  /** The deck where the lit way of this player goes on. */
+  way?: number;
   /** No power: it stands open at a deck and its buttons are dark. */
   dead?: boolean;
 }
@@ -70,16 +73,18 @@ export function drawStationLiftPanel(
   });
   stops.forEach(({ deck, name }, i) => {
     const here = !moving && deck === state.at,
+      way = deck === state.way && !here && !state.dead,
       called = state.called.includes(deck) || (moving && deck === state.to);
+    const at = {
+      x: r.x + 10,
+      y: r.y + HEAD + i * (ROW + GAP),
+      w: r.w - 20,
+      h: ROW,
+    };
     ui.button(
       `station-lift-${state.liftId}-${deck}`,
       `${deck}  ${nameText(name)}`,
-      {
-        x: r.x + 10,
-        y: r.y + HEAD + i * (ROW + GAP),
-        w: r.w - 20,
-        h: ROW,
-      },
+      at,
       () => choose(deck),
       {
         selected: called,
@@ -90,9 +95,16 @@ export function drawStationLiftPanel(
             ? "You are on this deck"
             : called
               ? "The lift will stop here"
-              : `Go to deck ${deck}`,
+              : `Go to deck ${deck}${way ? ". Your way goes on there" : ""}`,
       },
     );
+    if (way)
+      drawIcon(
+        ui,
+        { x: at.x + at.w - 34, y: at.y + (ROW - 22) / 2, w: 22, h: 22 },
+        "star",
+        { color: palette.gold },
+      );
   });
   return r;
 }

@@ -222,6 +222,7 @@ import RevokeShipPassengerReducer from "./revoke_ship_passenger_reducer";
 import SaveConstructionDraftReducer from "./save_construction_draft_reducer";
 import SaveDefinitionDraftReducer from "./save_definition_draft_reducer";
 import SavePrefabShipDraftReducer from "./save_prefab_ship_draft_reducer";
+import ScrapInMachineReducer from "./scrap_in_machine_reducer";
 import SelectCharacterReducer from "./select_character_reducer";
 import SellBulkGoodsReducer from "./sell_bulk_goods_reducer";
 import SellContrabandReducer from "./sell_contraband_reducer";
@@ -496,6 +497,7 @@ import VisibleShipBarrelsRow from "./visible_ship_barrels_table";
 import VisibleShipCoversRow from "./visible_ship_covers_table";
 import VisibleShipDescriptionsRow from "./visible_ship_descriptions_table";
 import VisibleShipDockingLinksRow from "./visible_ship_docking_links_table";
+import VisibleShipExhaustRow from "./visible_ship_exhaust_table";
 import VisibleShipJumpDrivesRow from "./visible_ship_jump_drives_table";
 import VisibleShipLogicRow from "./visible_ship_logic_table";
 import VisibleShipMotionRow from "./visible_ship_motion_table";
@@ -1810,6 +1812,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipDockingLinksRow),
+  visibleShipExhaust: __table({
+    name: 'visible_ship_exhaust',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipExhaustRow),
   visibleShipJumpDrives: __table({
     name: 'visible_ship_jump_drives',
     indexes: [
@@ -2198,6 +2207,7 @@ const reducersSchema = __reducers(
   __reducerSchema("save_construction_draft", SaveConstructionDraftReducer),
   __reducerSchema("save_definition_draft", SaveDefinitionDraftReducer),
   __reducerSchema("save_prefab_ship_draft", SavePrefabShipDraftReducer),
+  __reducerSchema("scrap_in_machine", ScrapInMachineReducer),
   __reducerSchema("select_character", SelectCharacterReducer),
   __reducerSchema("sell_bulk_goods", SellBulkGoodsReducer),
   __reducerSchema("sell_contraband", SellContrabandReducer),

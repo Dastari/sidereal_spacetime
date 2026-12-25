@@ -540,7 +540,7 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       "ownScannerContacts",
       "ownShipPropellant",
       "ownShipTanks",
-      "visibleActuatorExhaust",
+      "visibleShipExhaust",
     ])
       expect(seen.get(name)?.size, name).toBeGreaterThan(1);
   });
@@ -576,7 +576,12 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       engines = ["ownShipPropellant"],
       // The far marks of the scanner plot are looked at once a second.
       scanner = ["ownTargetIntel"],
-      outside = ["visibleActuatorExhaust", "visibleShipMotion"],
+      // The first one is for pages opened before release 45.
+      outside = [
+        "visibleActuatorExhaust",
+        "visibleShipExhaust",
+        "visibleShipMotion",
+      ],
       // The Watch flies its round in the hall where the visitor stands.
       patrol = ["visibleDrones"];
     expect(listed("rest")).toEqual({
