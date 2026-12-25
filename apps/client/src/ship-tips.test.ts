@@ -246,3 +246,21 @@ it("somebody else's locker says whose it is not, near and far (#1580)", () => {
     ]);
   expect(read(false, 8)).toMatchObject([{ why: "Too far away" }]);
 });
+
+it("a guest reads at the fuel tank why their canister stays full", () => {
+  const read = (refusal?: string) =>
+    shipTips({
+      ...{ at: { x: 0, y: 0 }, interactions: [], cargo: [], ground: [] },
+      machines: [],
+      containers: [{ id: "tank", name: "Fuel tank", placedObjectId: "tank" }],
+      shortcuts: () => [
+        { id: "fill-tank", label: "Fill from canister", refusal },
+      ],
+      details: () => undefined,
+    }).near[0]!.offers.map((offer) => [offer.label, offer.refusal]);
+  expect(read("Not your ship")).toEqual([
+    [expect.stringMatching(/^Open/), undefined],
+    ["Fill from canister", "Not your ship"],
+  ]);
+  expect(read()[1]).toEqual(["Fill from canister", undefined]);
+});
