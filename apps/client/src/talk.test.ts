@@ -58,6 +58,7 @@ const reducers = {
     openShop: vi.fn(),
     closeShop: vi.fn(),
     failed: vi.fn(),
+    asked: vi.fn(),
     still: () => true,
     changed: vi.fn(),
   } satisfies TalkHost;
@@ -78,6 +79,8 @@ it("answers once, and remembers both sides", async () => {
     choice: 1,
   });
   expect(talk.read()!.pending).toBe(true);
+  // The refusal of an earlier answer goes away with it.
+  expect(host.asked).toHaveBeenCalledOnce();
   rows = [row(2n)];
   await settled();
   expect(talk.read()).toMatchObject({

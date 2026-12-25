@@ -498,7 +498,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         takes: { item: "cargo-box", count: 1 },
         seconds: 15,
         hidden: true,
-        text: "Set the last glass down in the East gallery, and stay a moment",
+        text: "Leave the last glass in the East gallery and wait",
       },
     ],
     reward: {
