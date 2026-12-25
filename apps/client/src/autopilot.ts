@@ -12,6 +12,8 @@ export type ShipOrder = {
   stage: string;
   reason: string;
 };
+/** Stages beside those of a flight to a point: into a berth, and to a stop. */
+type OwnStage = "Docking" | "Waiting" | "Stopping";
 /** How long the helm trusts its own command before the server has answered it. */
 const ANSWER_MS = 3000;
 
@@ -38,10 +40,10 @@ export function createAutopilot(now = () => performance.now()) {
     get active() {
       return waiting()?.on ?? !!order?.active;
     },
-    get stage(): RouteStage | "Stopping" | undefined {
+    get stage(): RouteStage | OwnStage | undefined {
       if (!this.active) return undefined;
       return order?.active
-        ? (order.stage as RouteStage | "Stopping")
+        ? (order.stage as RouteStage | OwnStage)
         : "Aligning";
     },
     /** The running goal, or this player's own mark. */
@@ -91,13 +93,15 @@ export function autopilotLine(
   const place = places
     .filter((at) => distance(at) <= NEAR_PLACE_M)
     .sort((a, b) => distance(a) - distance(b))[0];
+  if (order.stage === "Docking" || order.stage === "Waiting")
+    return [place?.name, order.stage].filter(Boolean).join(" · ");
   const left =
     envelope &&
     timeLeft(routeSeconds(Math.max(0, distance(ship)), envelope, inField));
   return [place?.name ?? "Waypoint", left].filter(Boolean).join(" · ");
 }
-/** The pilot did this, so it needs no notice. */
-const BY_HAND = ["Stopped", "Manual control"];
+/** The pilot did this, or the docking panel says it, so it needs no notice. */
+const QUIET = ["Stopped", "Manual control", "Docked"];
 /** For everybody aboard: hits during the flight, and why it ended. */
 export function createAutopilotNotice() {
   let shipId: string | undefined,
@@ -121,7 +125,7 @@ export function createAutopilotNotice() {
         ? { title: "Ship under fire", lines: ["The autopilot flies on."] }
         : undefined;
     }
-    if (flying && !BY_HAND.includes(order.reason)) ended = order.reason;
+    if (flying && !QUIET.includes(order.reason)) ended = order.reason;
     flying = false;
     return ended
       ? {

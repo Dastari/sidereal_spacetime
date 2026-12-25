@@ -41,6 +41,7 @@ export const endedOrder = (
   ...order,
   ...{ active: false, stage: "", reason, legX: undefined, legY: undefined },
   ...{ attempts: 0, retryMicros: 0n, lostMicros: 0n, aloneMicros: 0n },
+  ...{ dock: "", stillMicros: 0n },
 });
 
 /** Lets go of the ship at once, and of the supercruise field it holds. Without an order: nothing. */

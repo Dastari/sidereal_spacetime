@@ -16,6 +16,7 @@ import {
   routeLeg,
   type RouteObstacle,
 } from "@sidereal/sim/autopilot";
+import { DOCK_PILOT, canDockItself } from "@sidereal/sim/dock-pilot";
 import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
 import { MAX_SPACE_COORDINATE_METERS } from "@sidereal/sim/spatial-cells";
 import { stationHullModel } from "@sidereal/sim/station-hull";
@@ -36,6 +37,7 @@ import {
   heldByAutopilot,
   type AutopilotOrder,
 } from "./ship-autopilot-order";
+import { berthAhead, dockSteering } from "./ship-dock-pilot";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { wakeShip } from "./ship-rest";
@@ -91,7 +93,12 @@ function takenOver(
   return "";
 }
 /** What it needs to fly and does not have. */
-function missing(ctx: Context, shipId: string, definition: Definition) {
+function missing(
+  ctx: Context,
+  shipId: string,
+  definition: Definition,
+  docks: boolean,
+) {
   const power = ctx.db.shipPowerState.shipId.find(shipId);
   if (power && !power.corePowered) return "No power";
   if (isShipOutOfFuel(ctx, shipId)) return "No fuel";
@@ -99,6 +106,8 @@ function missing(ctx: Context, shipId: string, definition: Definition) {
   const { computer, envelope, actuators } = definition;
   if (!computer.installed || !computer.powered)
     return "No working helm computer";
+  if (docks)
+    return canDockItself(envelope) ? "" : "Thrusters missing on one side";
   return canNavigate({
     ...envelope,
     cruiseSpeed: compiledCruiseSpeed(actuators),
@@ -124,6 +133,8 @@ function inTheWay(
   db: Context["db"],
   systemId: string,
   shipId: string,
+  /** The station it flies into, if any. */
+  exceptStation?: string,
 ): (RouteObstacle & { hullM: number })[] {
   const owner = db.ship.id.find(shipId)?.owner;
   if (!owner) return [];
@@ -137,6 +148,7 @@ function inTheWay(
       radius: own + theirs + AUTOPILOT.clearanceM,
     });
   for (const host of db.stationPlanHost.by_system.filter(systemId)) {
+    if (host.stationId === exceptStation) continue;
     if (host.stage === "off" || !stationKnownTo(db, host, owner)) continue;
     const station = stationStructureFor(db, host);
     if (station) add(poseOf(host), stationHullModel(station).radiusM);
@@ -152,14 +164,10 @@ function inTheWay(
   return found;
 }
 
-/** Start it, or give it a new goal. Only from the helm, by whoever may fly the ship. */
-export function startAutopilot(
+/** Whoever may fly the ship, at its helm, with nothing else that has the ship. */
+function mayOrder(
   ctx: Context,
-  {
-    goalX,
-    goalY,
-    sequence,
-  }: { goalX: number; goalY: number; sequence: bigint },
+  sequence: bigint,
   docked: (ctx: Context, shipId: string) => boolean,
 ) {
   const { db } = ctx,
@@ -176,6 +184,43 @@ export function startAutopilot(
     throw new SenderError("The autopilot needs a powered helm");
   const taken = takenOver(ctx, shipId, docked);
   if (taken) throw new SenderError(`No autopilot now: ${taken}`);
+  return { actor, shipId, motion };
+}
+function giveOrder(
+  ctx: Context,
+  { actor, shipId, motion }: ReturnType<typeof mayOrder>,
+  goal: { x: number; y: number },
+  sequence: bigint,
+  rest: Pick<AutopilotOrder, "stage" | "dock">,
+) {
+  const { db } = ctx;
+  if (db.shipTransit.shipId.find(shipId)) db.shipTransit.shipId.delete(shipId);
+  const row: AutopilotOrder = {
+    ...{ shipId, active: true, systemId: motion.systemId },
+    ...{ goalX: goal.x, goalY: goal.y, legX: undefined, legY: undefined },
+    ...{ reason: "", orderedBy: actor.id },
+    stageMicros: ctx.timestamp.microsSinceUnixEpoch,
+    ...{ attempts: 0, retryMicros: 0n, lostMicros: 0n, aloneMicros: 0n },
+    ...{ stillMicros: 0n, ...rest },
+  };
+  if (db.shipAutopilot.shipId.find(shipId)) db.shipAutopilot.shipId.update(row);
+  else db.shipAutopilot.insert(row);
+  letGoOfStick(ctx, actor.id, sequence);
+  wakeShip(db, shipId);
+}
+
+/** Start it, or give it a new goal. Only from the helm, by whoever may fly the ship. */
+export function startAutopilot(
+  ctx: Context,
+  {
+    goalX,
+    goalY,
+    sequence,
+  }: { goalX: number; goalY: number; sequence: bigint },
+  docked: (ctx: Context, shipId: string) => boolean,
+) {
+  const order = mayOrder(ctx, sequence, docked),
+    { shipId, motion } = order;
   if (
     ![goalX, goalY].every(
       (n) => Number.isFinite(n) && Math.abs(n) <= MAX_SPACE_COORDINATE_METERS,
@@ -184,7 +229,7 @@ export function startAutopilot(
     throw new SenderError("That point is outside this system");
   // A point inside a station: stop beside its wall, on this side.
   const goal = { x: goalX, y: goalY };
-  for (const o of inTheWay(db, motion.systemId, shipId)) {
+  for (const o of inTheWay(ctx.db, motion.systemId, shipId)) {
     if (Math.hypot(goal.x - o.x, goal.y - o.y) >= o.hullM) continue;
     const dx = motion.x - o.x,
       dy = motion.y - o.y,
@@ -193,18 +238,23 @@ export function startAutopilot(
     goal.x = o.x + (dx / away) * out;
     goal.y = o.y + (dy / away) * out;
   }
-  if (db.shipTransit.shipId.find(shipId)) db.shipTransit.shipId.delete(shipId);
-  const row: AutopilotOrder = {
-    ...{ shipId, active: true, systemId: motion.systemId },
-    ...{ goalX: goal.x, goalY: goal.y, legX: undefined, legY: undefined },
-    ...{ stage: "Aligning", reason: "", orderedBy: actor.id },
-    stageMicros: ctx.timestamp.microsSinceUnixEpoch,
-    ...{ attempts: 0, retryMicros: 0n, lostMicros: 0n, aloneMicros: 0n },
-  };
-  if (db.shipAutopilot.shipId.find(shipId)) db.shipAutopilot.shipId.update(row);
-  else db.shipAutopilot.insert(row);
-  letGoOfStick(ctx, actor.id, sequence);
-  wakeShip(db, shipId);
+  giveOrder(ctx, order, goal, sequence, { stage: "Aligning", dock: "" });
+}
+/** "Dock for me": into the berth that the station keeps for this ship. The same rights as any order;
+ * the station decides about the berth as always. */
+export function startDocking(
+  ctx: Context,
+  { sequence }: { sequence: bigint },
+  docked: (ctx: Context, shipId: string) => boolean,
+) {
+  const order = mayOrder(ctx, sequence, docked),
+    berth = berthAhead(ctx, order.shipId);
+  if (!berth || berth.host.systemId !== order.motion.systemId)
+    throw new SenderError("Ask the station for a berth first");
+  giveOrder(ctx, order, berth, sequence, {
+    stage: "Docking",
+    dock: berth.claim.berthKey,
+  });
 }
 /** The Stop button at the helm. The ship keeps its way on, as when a pilot lets go. */
 export function stopAutopilot(ctx: Context, sequence: bigint) {
@@ -277,7 +327,7 @@ export function autopilotStep(
             ? "The ship is in another system"
             : takenOver(ctx, shipId, docked);
       if (taken) return void save(endedOrder(order, taken));
-      const lost = missing(ctx, shipId, definition);
+      const lost = missing(ctx, shipId, definition, !!order.dock);
       if (lost || definition.status !== "ready") {
         if (!order.lostMicros) save({ ...order, lostMicros: now });
         else if (now - order.lostMicros >= AUTOPILOT.lostMicros)
@@ -302,6 +352,24 @@ export function autopilotStep(
         return still;
       }
       if (inField) return { throttle: 1, turn: 0, sprint: true };
+      if (order.dock) {
+        const { dock } = order,
+          solid = inTheWay(db, ship.systemId, shipId, dock.split("/")[0]),
+          way = dockSteering(ctx, order, ship, definition, solid);
+        if (!way) {
+          stopping(order, `Berth ${dock.split("/")[1]} is no longer kept`);
+          return still;
+        }
+        const stage = way.waits ? "Waiting" : "Docking",
+          since = way.still ? order.stillMicros || now : 0n;
+        if (since && now - since >= DOCK_PILOT.patienceMicros) {
+          stopping(order, "The way is blocked");
+          return still;
+        }
+        if (since !== order.stillMicros || stage !== order.stage)
+          save({ ...order, stage, stillMicros: since });
+        return { ...still, desired: way.desired };
+      }
       // Its last supercruise run ended before the goal.
       const field = db.shipTransit.shipId.find(shipId);
       if (field && heldByAutopilot(field)) {

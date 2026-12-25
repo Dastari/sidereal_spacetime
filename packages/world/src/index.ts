@@ -19,6 +19,7 @@ import {
   autopilotStep,
   ownShipAutopilot as ownAutopilotView,
   startAutopilot,
+  startDocking,
   stopAutopilot,
 } from "./ship-autopilot";
 import { endShipAutopilot } from "./ship-autopilot-order";
@@ -1638,6 +1639,14 @@ export const startShipAutopilot = db.reducer(
   (ctx, args) => {
     auth.requireGame(ctx);
     startAutopilot(ctx, args, shipDocked);
+  },
+);
+/** The ship flies into the berth that the station keeps for it. */
+export const dockShipAutopilot = db.reducer(
+  { sequence: t.u64() },
+  (ctx, args) => {
+    auth.requireGame(ctx);
+    startDocking(ctx, args, shipDocked);
   },
 );
 export const stopShipAutopilot = db.reducer(

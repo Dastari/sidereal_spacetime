@@ -788,7 +788,7 @@ export function stationOutlineDistance(plan: StationPlan, at: StationPoint) {
   );
 }
 /** Room for the largest ship at a berth: to each side of the mouth's middle, and out from the wall (m). */
-const HELD_SHIP = { sideM: 35, outM: 45 } as const;
+export const HELD_SHIP = { sideM: 35, outM: 45 } as const;
 /** Clear round the middle of a mooring, for a ship of 40 m at any heading, and to each side of the way there (m). */
 export const MOORING = { shipM: 30, wayM: 6 } as const;
 /**

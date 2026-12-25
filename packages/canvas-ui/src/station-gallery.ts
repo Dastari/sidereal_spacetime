@@ -568,6 +568,16 @@ const DOCKING: readonly [
       },
     },
   ],
+  [
+    "Docking by itself",
+    240,
+    {
+      phase: "assigned",
+      berthId: "N2",
+      flies: "in",
+      approach: { text: "", distanceM: 96, speedMs: 6, offsetM: 0 },
+    },
+  ],
   ["Every berth is taken", 152, { phase: "hold" }],
   ["Docked", 152, { phase: "docked", berthId: "N2" }],
   [
@@ -633,6 +643,7 @@ const docking: KitPage = {
                 requestBerth: nothing,
                 cancelBerth: nothing,
                 leaveBerth: nothing,
+                dockByItself: nothing,
                 moveCargo: nothing,
                 stopCargo: nothing,
                 useGate: nothing,

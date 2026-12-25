@@ -30,6 +30,8 @@ export interface DockingPanelState {
     speedMs: number;
     offsetM: number;
   };
+  /** The ship flies into its berth by itself, or waits because something is in the way. */
+  flies?: "in" | "waits";
   /** At a cargo bay: how many of the pilot's crates are where. */
   cargo?: {
     /** Aboard and not released. */
@@ -58,6 +60,8 @@ export interface DockingPanelActions {
   requestBerth(berthId: string): void;
   cancelBerth(): void;
   leaveBerth(): void;
+  /** The ship flies into its berth by itself, or lets go again. */
+  dockByItself(on: boolean): void;
   /** Give every crate aboard to the bay, or bring every own crate from the station aboard. */
   moveCargo(load: boolean): void;
   /** Take back the crates that still wait or fly. */
@@ -113,6 +117,7 @@ export function dockingRevision(s: DockingPanelState | undefined) {
     s.free.map(({ id }) => id).join(","),
     s.berthId,
     s.queue,
+    s.flies,
     s.approach?.text,
     s.approach && readings(s.approach).join(),
     s.cargo && Object.values(s.cargo).join(),
@@ -153,12 +158,15 @@ export function createDockingPanel() {
         ? gateTones[state.gate.tone]
         : (signal[state.phase] ?? palette.blue);
       const command = primary(state),
+        self = state.phase === "assigned" && !state.flies,
         cargo = state.cargo ? cargoButtons(state.cargo) : [],
         approach = state.approach && !/docked|releasing/.test(state.phase);
       /** Every part at this width. Tight: berths without headings, cargo buttons side by side. */
       const measure = (w: number, tight: boolean) => {
         const inner = w - pad * 2;
-        const text = state.approach?.text ?? note(state, ranOut),
+        const text =
+            (state.flies ? undefined : state.approach?.text) ??
+            note(state, ranOut),
           lines =
             text && !(tight && choosing)
               ? clampLines(
@@ -200,6 +208,7 @@ export function createDockingPanel() {
           Math.ceil(cargo.length / cargoColumns) * (button + 6);
         if (cargoText.length) h += 6;
         if (command || choosing) h += button + 8;
+        if (self) h += button + 6;
         h += 6;
         return {
           w,
@@ -326,6 +335,22 @@ export function createDockingPanel() {
         ),
       );
       y += Math.ceil(cargo.length / cargoColumns) * (button + 6);
+      if (self) {
+        drawButton(
+          ui,
+          "dock-self",
+          "Dock for me",
+          { x, y, w: inner, h: button },
+          () => actions.dockByItself(true),
+          {
+            variant: "primary",
+            icon: "dock",
+            pending: state.pending,
+            description: "The ship flies into its berth by itself",
+          },
+        );
+        y += button + 6;
+      }
       if (choosing) {
         drawButton(
           ui,
@@ -380,15 +405,17 @@ export function createDockingPanel() {
                 }
               : command.id === "dock-leave"
                 ? () => actions.leaveBerth()
-                : command.id === "dock-queue"
-                  ? () => actions.requestBerth("")
-                  : () => {
-                      gaveUp = true;
-                      actions.cancelBerth();
-                    },
+                : command.id === "dock-by-hand"
+                  ? () => actions.dockByItself(false)
+                  : command.id === "dock-queue"
+                    ? () => actions.requestBerth("")
+                    : () => {
+                        gaveUp = true;
+                        actions.cancelBerth();
+                      },
           {
             variant:
-              command.id === "dock-cancel" || command.gate === "stop"
+              /cancel|by-hand/.test(command.id) || command.gate === "stop"
                 ? "secondary"
                 : "primary",
             icon: command.id === "dock-leave" ? "undock" : undefined,
@@ -427,6 +454,10 @@ const badge = (s: DockingPanelState) => (s.phase === "hold" ? "" : s.berthId);
 function note(s: DockingPanelState, ranOut: string) {
   if (s.gate) return s.gate.text;
   if (s.phase === "hold") return "All berths are taken. Wait at the hold ring.";
+  if (s.phase === "assigned" && s.flies)
+    return s.flies === "in"
+      ? "Your ship docks by itself. Any flight key takes over."
+      : "Something is in the way. Your ship waits.";
   if (s.phase) return "";
   if (s.refusal) return s.refusal;
   if (s.tooFar) return "Fly closer to ask for a berth.";
@@ -455,6 +486,8 @@ function primary(
       id: "dock-cancel",
       text: `Leave the queue (place ${s.queue})`,
     };
+  if (s.phase === "assigned" && s.flies)
+    return { id: "dock-by-hand", text: "Fly by hand" };
   if (s.phase === "assigned")
     return { id: "dock-cancel", text: "Give up the berth" };
   if (s.phase === "docked") return { id: "dock-leave", text: "Undock" };

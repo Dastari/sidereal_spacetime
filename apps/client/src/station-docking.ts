@@ -428,6 +428,17 @@ function cargoAtBay(db: Db, shipId: string, stationId: string, bayId: string) {
   };
 }
 
+/** The order "Dock for me" that the ship flies now. */
+function fliesIn(db: Db, shipId: string): DockingPanelState["flies"] {
+  for (const row of db.ownShipAutopilot.iter())
+    if (row.shipId === shipId && row.active)
+      return row.stage === "Docking"
+        ? "in"
+        : row.stage === "Waiting"
+          ? "waits"
+          : undefined;
+}
+
 /** For the HUD, while the player is in the pilot seat near a station. */
 export function dockingPanel(
   db: Db,
@@ -459,6 +470,7 @@ export function dockingPanel(
       ...base,
       cargo: bay && cargoAtBay(db, shipId, host.stationId, bay.id),
       phase: claim.phase,
+      flies: fliesIn(db, shipId),
       approach: approachAdvice(
         plan,
         claim,

@@ -47,6 +47,7 @@ function world(options: {
   own?: Record<string, unknown>[];
   aboard?: Record<string, unknown>[];
   warnings?: Record<string, unknown>[];
+  order?: Record<string, unknown>[];
 }) {
   const host = { x: 900, y: -400, heading: 0.6 },
     [x, y] = options.at ?? [134, 147.5],
@@ -102,6 +103,7 @@ function world(options: {
     visibleStationCargo: table("containerId", options.crates),
     ownStationCargo: table("containerId", options.own),
     ownStationWarnings: table("stationId", options.warnings),
+    ownShipAutopilot: table("shipId", options.order),
     ownShipCargoContainers: table("id", options.aboard),
   };
   return db as unknown as DbConnection["db"];

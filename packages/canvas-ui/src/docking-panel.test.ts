@@ -35,6 +35,7 @@ function draw(
     requestBerth: vi.fn(),
     cancelBerth: vi.fn(),
     leaveBerth: vi.fn(),
+    dockByItself: vi.fn(),
     moveCargo: vi.fn(),
     stopCargo: vi.fn(),
     useGate: vi.fn(),
@@ -84,6 +85,28 @@ it("says what to do next, with distance, speed and sideways offset", () => {
     expect(words).toContain(word);
   buttons.get("dock-cancel")!();
   expect(actions.cancelBerth).toHaveBeenCalled();
+});
+
+it("offers to dock by itself, and the way back to flying by hand", () => {
+  const kept = {
+      phase: "assigned",
+      berthId: "N2",
+      approach: { text: "Turn left.", distanceM: 90, speedMs: 4, offsetM: 1 },
+    },
+    offer = draw(createDockingPanel(), kept);
+  expect([...offer.buttons.keys()]).toEqual(["dock-self", "dock-cancel"]);
+  offer.buttons.get("dock-self")!();
+  expect(offer.actions.dockByItself).toHaveBeenCalledWith(true);
+  const flying = draw(createDockingPanel(), { ...kept, flies: "in" });
+  // It does not tell the pilot where to steer now.
+  expect(flying.words.join(" ")).toMatch(/docks by itself.*Any flight key/);
+  expect(flying.words.join(" ")).not.toContain("Turn left");
+  expect([...flying.buttons.keys()]).toEqual(["dock-by-hand"]);
+  flying.buttons.get("dock-by-hand")!();
+  expect(flying.actions.dockByItself).toHaveBeenCalledWith(false);
+  expect(
+    draw(createDockingPanel(), { ...kept, flies: "waits" }).words.join(" "),
+  ).toContain("in the way");
 });
 
 it("says when a berth is no longer kept, but not after the pilot gave it up", () => {
@@ -188,6 +211,7 @@ it("keeps every button inside the panel in a small window", () => {
             requestBerth: vi.fn(),
             cancelBerth: vi.fn(),
             leaveBerth: vi.fn(),
+            dockByItself: vi.fn(),
             moveCargo: vi.fn(),
             stopCargo: vi.fn(),
             useGate: vi.fn(),

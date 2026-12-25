@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./autopilot": "./src/autopilot.ts",
+    "./dock-pilot": "./src/dock-pilot.ts",
     "./structure/layers": "./src/structure/layers.ts",
     "./structure/from-ship": "./src/structure/from-ship.ts",
     "./structure/build": "./src/structure/build.ts",

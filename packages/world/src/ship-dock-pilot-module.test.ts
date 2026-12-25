@@ -1,0 +1,136 @@
+import { afterEach, expect, test, vi } from "vitest";
+import * as worldModule from "./index";
+import { stationToWorld } from "@sidereal/sim/station-docking";
+import { spatialCell } from "@sidereal/sim/spatial-cells";
+import { markShipFlightDirty } from "./construction-flight-dirty";
+import { pilotedShip } from "./pilot-test-support";
+import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
+import { saveShipMotion } from "./ship-place";
+
+afterEach(() => vi.restoreAllMocks());
+
+const STATION = "dock-keystone";
+/** A pilot at the helm, Keystone 1 km away, and a berth granted. */
+function near(subject: string, berthId: string) {
+  const ship = pilotedShip(subject),
+    { db, shipId, run, pilot } = ship,
+    here = ship.motion();
+  let n = 0;
+  const id = () => `${subject}-${++n}-dock`;
+  ship.operator((ctx) => {
+    worldModule.operatorPlaceStation(ctx, {
+      ...{ operationId: id(), stationId: STATION, planId: "keystone" },
+      ...{ planRevision: 1, systemId: here.systemId, name: "Keystone" },
+      ...{ factionId: "federation", stage: "testers", heading: 0.4 },
+      ...{ x: here.x - 900, y: here.y - 450 },
+    });
+    worldModule.operatorSetStationTester(ctx, {
+      ...{ operationId: id(), characterId: ship.characterId, allowed: true },
+    });
+  });
+  const ask = () =>
+    run(pilot.auth, (ctx) =>
+      worldModule.requestStationBerth(ctx, {
+        ...{ stationId: STATION, berthId, operationId: id() },
+      }),
+    );
+  const dock = () =>
+    run(pilot.auth, (ctx) =>
+      worldModule.dockShipAutopilot(ctx, { sequence: ship.next() }),
+    );
+  return {
+    ...ship,
+    ...{ id, ask, dock },
+    claim: () => db.stationBerthClaim.shipId.find(shipId),
+    order: () => db.shipAutopilot.shipId.find(shipId),
+    /** Steps until this holds, and says after how many seconds. */
+    until(done: () => boolean, seconds: number) {
+      for (let i = 0; i < seconds * 20; i++) {
+        if (done()) return i / 20;
+        ship.stepWorldTicks(1);
+      }
+      throw Error(
+        `Not within ${seconds} s: ${JSON.stringify([ship.motion(), db.shipAutopilot.shipId.find(shipId)], (_, v) => (typeof v === "bigint" ? String(v) : v))}`,
+      );
+    },
+  };
+}
+
+test("a loaded ship flies into a hangar by itself, also with nobody in the seat", () => {
+  const ship = near("dock-loaded", "H2"),
+    mass = () =>
+      ship.db.constructionFlightCompiled.shipId.find(ship.shipId)!.massKg,
+    before = mass();
+  ship.operator((ctx) => {
+    const holds = new Set(
+        [...ctx.db.inventoryContainerScope.iter()]
+          .filter(({ instanceId }) => instanceId === ship.shipId)
+          .map(({ containerId }) => containerId),
+      ),
+      item = [...ctx.db.inventoryItem.iter()].find((i) =>
+        holds.has(i.containerId),
+      )!;
+    ctx.db.inventoryItem.id.update({ ...item, quantity: 10_000 });
+    markShipFlightDirty(ctx, ship.shipId);
+  });
+  ship.stepWorldTicks(10);
+  expect(mass()).toBeGreaterThan(before * 2);
+  expect(ship.dock).toThrow("Ask the station for a berth first");
+  ship.ask();
+  ship.dock();
+  ship.stepWorldTicks(40);
+  expect(ship.order()).toMatchObject({ active: true, stage: "Docking" });
+  ship.helm(false);
+  ship.until(() => ship.claim()?.phase !== "assigned", 200);
+  expect(ship.claim()).toMatchObject({ phase: "clamping", berthId: "H2" });
+  expect(ship.order()).toMatchObject({ active: false, reason: "Docked" });
+}, 120_000);
+
+test("a flight key takes over at once, and it says why it ends without the pilot", () => {
+  const ship = near("dock-ends", "N2");
+  ship.ask();
+  ship.dock();
+  ship.until(() => Math.hypot(ship.motion().vx, ship.motion().vy) > 10, 40);
+  ship.intent(0, 0);
+  expect(ship.order()!.active).toBe(true);
+  ship.intent(0, 0.5);
+  expect(ship.order()).toMatchObject({
+    active: false,
+    reason: "Manual control",
+  });
+  expect(ship.claim()).toMatchObject({ phase: "assigned" });
+
+  // The berth is given up under way.
+  ship.dock();
+  ship.stepWorldTicks(20);
+  ship.run(ship.pilot.auth, (ctx) =>
+    worldModule.cancelStationBerth(ctx, { operationId: ship.id() }),
+  );
+  ship.until(() => !ship.order()!.active, 60);
+  expect(ship.order()!.reason).toBe("Berth N2 is no longer kept");
+  expect(ship.motion()).toMatchObject({ vx: 0, vy: 0, omega: 0 });
+}, 120_000);
+
+test("it waits before a ship that stands in its berth, and gives up after a while", () => {
+  const ship = near("dock-blocked", "N2");
+  const other = ship.connectDevPlayer("dock-in-the-way"),
+    { shipId } = ship.enterPlayer(other, "Other");
+  ship.ask();
+  const { toX, toY } = ship.claim()!,
+    host = ship.db.stationPlanHost.stationId.find(STATION)!,
+    [x, y] = stationToWorld(host, [toX, toY]);
+  ship.operator((ctx) => {
+    const at = shipMotionOf<ShipMotionRow>(ctx.db, shipId)!,
+      { cellX, cellY } = spatialCell({ x, y });
+    saveShipMotion(ctx.db, {
+      ...{ ...at, x, y, vx: 0, vy: 0, omega: 0 },
+      ...{ cellX: BigInt(cellX), cellY: BigInt(cellY) },
+    });
+  });
+  ship.dock();
+  ship.until(() => ship.order()!.stage === "Waiting", 100);
+  const waited = ship.until(() => !ship.order()!.active, 100);
+  expect(waited).toBeGreaterThan(39);
+  expect(ship.order()!.reason).toBe("The way is blocked");
+  expect(ship.claim()).toMatchObject({ phase: "assigned" });
+}, 120_000);

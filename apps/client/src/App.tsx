@@ -3647,14 +3647,14 @@ export default function App({
     );
   };
   /** Only from the helm: the server flies there from now on, or lets go. */
-  const orderAutopilot = (goal?: { x: number; y: number }) => {
+  const orderAutopilot = (goal?: { x: number; y: number } | "berth") => {
     const conn = connection.current,
       control = movementControl.current;
     if (
       !conn?.isActive ||
       !control?.canSend(conn) ||
       !live.current.helmIdentity ||
-      (goal && !live.current.cruiseRelation)
+      (goal && goal !== "berth" && !live.current.cruiseRelation)
     )
       return;
     cruise.cancel();
@@ -3662,11 +3662,13 @@ export default function App({
     const epoch = connectionEpoch.current;
     const sequence = control.nextSequence(conn);
     void (
-      goal
-        ? conn.reducers.startShipAutopilot({
-            ...{ goalX: goal.x, goalY: goal.y, sequence },
-          })
-        : conn.reducers.stopShipAutopilot({ sequence })
+      goal === "berth"
+        ? conn.reducers.dockShipAutopilot({ sequence })
+        : goal
+          ? conn.reducers.startShipAutopilot({
+              ...{ goalX: goal.x, goalY: goal.y, sequence },
+            })
+          : conn.reducers.stopShipAutopilot({ sequence })
     ).catch((e) => {
       if (conn !== connection.current || connectionEpoch.current !== epoch)
         return;
@@ -5108,6 +5110,8 @@ export default function App({
                   salvageGuidance: () => view.current?.salvageGuidance() ?? [],
                   docking: {
                     ...dockingCommands,
+                    dockByItself: (on) =>
+                      orderAutopilot(on ? "berth" : undefined),
                     useGate: createGateCommand(
                       dockingCommands.send,
                       (point) => {
