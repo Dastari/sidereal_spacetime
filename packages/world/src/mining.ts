@@ -570,6 +570,23 @@ export function placeTaken(ctx: Context, systemId: string, rockId: string) {
   };
 }
 
+/** What else is left of the rock that a piece came from. */
+export function otherPieces(
+  ctx: Context,
+  systemId: string,
+  { id, fieldId }: { id: string; fieldId: string },
+) {
+  if (!isPieceId(id)) return [];
+  const from = id.slice(0, id.indexOf("~") + 1),
+    out: string[] = [];
+  for (const row of ctx.db.asteroidRockPiece.by_field.filter([
+    systemId,
+    fieldId,
+  ]))
+    if (row.id !== id && row.id.startsWith(from) && row.veinsJson !== "[]")
+      out.push(row.id);
+  return out;
+}
 /** The rock under a laser broke: the laser goes on with the nearest piece in its reach. */
 export function goOnWith(
   ctx: Context,
@@ -887,13 +904,21 @@ export function stepShipMiningBeams(ctx: Context): number {
       ttlMicros: MINING_LIMITS.pieceTtlMicros,
     });
 
-    if (target.remainingUnits === cutUnits)
-      payMined(
-        ctx,
-        live.characterId,
-        def.name,
-        (target.cutUnits + cutUnits) * (def.massKg ?? 1),
-      );
+    // Paid when a vein ends. In the pieces of a broken rock it adds up, so that no small one is lost to
+    // rounding.
+    const mine = {
+      ...live,
+      owedKg: live.owedKg + cutUnits * (def.massKg ?? 1),
+    };
+    if (
+      mine.owedKg >= CARVING.payKg ||
+      (target.remainingUnits === cutUnits && !isPieceId(rock.id))
+    ) {
+      payOwed(ctx, mine);
+      mine.owedKg = 0;
+    }
+    const beamOf = (other: MiningBeamRow) =>
+      other.mountKey === live.mountKey ? mine : other;
 
     // Reveal an unclaimed rock find once when mining breaks into the rock.
     if (rock.find && !updatedState.findClaimed) {
@@ -922,19 +947,8 @@ export function stepShipMiningBeams(ctx: Context): number {
         now,
         field.respawnSeconds ?? DEFAULT_FIELD_RESPAWN_SECONDS,
       );
-      // The veins that go on in the pieces: paid for what has been cut of them so far.
-      for (const vein of updatedVeins) {
-        const of = defs.find({ id: "", definitionId: vein.materialId });
-        if (vein.cutUnits && vein.remainingUnits && of)
-          payMined(
-            ctx,
-            live.characterId,
-            of.name,
-            vein.cutUnits * (of.massKg ?? 1),
-          );
-      }
       for (const other of [...beams.by_rock.filter(live.rockId)])
-        goOnWith(ctx, other, pieces, now);
+        goOnWith(ctx, beamOf(other), pieces, now);
       continue;
     }
 
@@ -947,9 +961,10 @@ export function stepShipMiningBeams(ctx: Context): number {
         now,
         field.respawnSeconds ?? DEFAULT_FIELD_RESPAWN_SECONDS,
       );
-      for (const other of [...beams.by_rock.filter(live.rockId)]) {
-        endBeam(ctx, other);
-      }
+      // One command works through all pieces of a rock that are in reach.
+      const others = otherPieces(ctx, live.systemId, rock);
+      for (const other of [...beams.by_rock.filter(live.rockId)])
+        goOnWith(ctx, beamOf(other), others, now);
       continue;
     }
 
@@ -965,7 +980,7 @@ export function stepShipMiningBeams(ctx: Context): number {
       nextChunk,
     );
     beams.mountKey.update({
-      ...live,
+      ...mine,
       veinIndex: nextVein.index,
       materialId: nextVein.materialId,
       nextChunkMicros: now + nextDuration,

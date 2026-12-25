@@ -74,6 +74,34 @@ test("shots break a rock into pieces and those to dust, and a quarter of the ore
   expect(settle(m, ROCK_SHOTS.forgetMicros * 2n)).toBe(0);
 });
 
+test("stone without ore breaks as well, and its large pieces break again, down to dust", () => {
+  const m = miner({ materials: [] }),
+    { rock, db } = m,
+    fell: number[] = [];
+  expect(rock.veins).toHaveLength(0);
+  for (let i = 0; i < 40 && !m.pieces().length; i++) {
+    shoot(m, rock, rockHp(rock.radius) / 20);
+    settle(m);
+  }
+  expect(m.pieces().length).toBeGreaterThan(1);
+  expect(db.asteroidRockState.rockId.find(rock.id)!.depleted).toBe(true);
+  let again = 0;
+  for (let i = 0; i < 900 && m.pieces().length; i++) {
+    const piece = m.pieces()[0]!,
+      before = m.pieces().length;
+    shoot(m, piece, rockHp(piece.radius) / 20);
+    settle(m);
+    if (m.pieces().some(({ id }) => id === piece.id)) continue;
+    if (m.pieces().length < before) fell.push(piece.radius);
+    else again++;
+  }
+  expect(m.pieces()).toHaveLength(0);
+  expect(again).toBeGreaterThan(0);
+  // Only what is too small to break goes to dust in one go.
+  expect(Math.max(...fell)).toBeLessThan(4);
+  expect(m.afloat()).toBe(0);
+});
+
 test("a warhead leaves a crater in a massive rock, and guns fire at what they are aimed at", () => {
   const m = miner({
       ...{ minRadius: 45, maxRadius: 45, density: 5, depth: 300, height: -8 },

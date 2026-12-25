@@ -14,10 +14,11 @@ import {
   rockInside,
 } from "@sidereal/sim/rock-carving";
 import {
+  bareStone,
+  bite,
   cellAt,
   firstCell,
   packCells,
-  ROCK_RULES,
   shareUnits,
 } from "@sidereal/sim/rock-pieces";
 import {
@@ -32,11 +33,12 @@ import {
   readRockVeins,
   resolveProceduralFieldRock,
   touchFieldRock,
+  type AsteroidRockStateRow,
   type TouchedRockVein,
 } from "./asteroid-fields";
 import type world from "./index";
 import { itemDefinitions } from "./item-definitions";
-import { endBeam, goOnWith, placeTaken, spawnRockFindOnce } from "./mining";
+import { goOnWith, otherPieces, placeTaken, spawnRockFindOnce } from "./mining";
 import {
   breakRock,
   eatRock,
@@ -147,10 +149,23 @@ function settle(
     lumps: (Spot & { materialId: string; units: number })[] = [],
     gone = (pieces: readonly string[]) => {
       depleteFieldRock(ctx.db, systemId, rock, now, respawnSeconds);
-      for (const beam of [...ctx.db.shipMiningBeam.by_rock.filter(rock.id)])
-        if (pieces.length) goOnWith(ctx, beam, pieces, now);
-        else endBeam(ctx, beam);
+      const beams = [...ctx.db.shipMiningBeam.by_rock.filter(rock.id)];
+      if (!beams.length) return;
+      const others = pieces.length ? pieces : otherPieces(ctx, systemId, rock);
+      for (const beam of beams) goOnWith(ctx, beam, others, now);
     };
+  const reveal = (after: AsteroidRockStateRow) => {
+    if (rock.find && !after.findClaimed)
+      spawnRockFindOnce(
+        ctx,
+        systemId,
+        rock,
+        after,
+        shipMotionOf(ctx.db, shipId) ?? spot,
+        ctx.db.station.shipId.find(shipId)?.occupantId || undefined,
+        now,
+      );
+  };
   /** Takes units out of the veins. A few of them float free. */
   const lose = (veins: TouchedRockVein[], units: readonly number[], at: Spot) =>
     veins.map((vein, v) => {
@@ -220,26 +235,27 @@ function settle(
       remaining = before.reduce((sum, v) => sum + v.remainingUnits, 0),
       total = remaining + before.reduce((sum, v) => sum + v.cutUnits, 0);
     if (!remaining) {
-      // Bare stone: it is chipped away until too little is left.
-      const whole = grid.solid.reduce((sum, one) => sum + one, 0),
-        cells = Math.floor((damage / hp) * whole * ROCK_RULES.eaten),
-        whatIsLeft = left.reduce((sum, one) => sum + one, 0);
+      // Bare stone: chipped off cell by cell, until it breaks or the rest is dust.
+      const stone = bareStone(left, grid, rock.radius, frame.radius),
+        cells = Math.floor((damage / hp) * stone.total);
       if (!cells) return damage;
       damage = 0;
-      const veinless = [
-        { index: 0, materialId: "", remainingUnits: whatIsLeft, cutUnits: 0 },
-      ];
-      if (whatIsLeft - cells <= whole * (1 - ROCK_RULES.eaten)) gone([]);
-      else {
-        eatRock(form, rock, spot, veinless, cells / ROCK_RULES.eaten);
-        touchFieldRock(
+      bite(left, grid.n, form.inFrame(spot), form.inFrame(rock), cells);
+      const after = touchFieldRock(
           ctx.db,
           systemId,
           rock,
           { cellsLeft: packCells(left) },
           now,
-        );
-      }
+        ),
+        pieces =
+          cells < stone.left &&
+          breakRock(ctx.db, systemId, rock, form, [], {
+            ...options,
+            round: after.respawnCount,
+          });
+      reveal(after);
+      if (pieces || cells >= stone.left) gone(pieces || []);
     } else {
       const units = Math.min(remaining, Math.floor((damage * total) / hp));
       if (!units) return damage;
@@ -270,16 +286,7 @@ function settle(
             ...options,
             round: after.respawnCount,
           });
-      if (rock.find && !after.findClaimed)
-        spawnRockFindOnce(
-          ctx,
-          systemId,
-          rock,
-          after,
-          shipMotionOf(ctx.db, shipId) ?? spot,
-          ctx.db.station.shipId.find(shipId)?.occupantId || undefined,
-          now,
-        );
+      reveal(after);
       if (pieces || units === remaining) {
         gone(pieces || []);
         // The rest of this moment's damage was for the rock that is no more.
