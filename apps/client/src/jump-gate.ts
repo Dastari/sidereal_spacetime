@@ -379,7 +379,8 @@ function wavesOf(
   if (row.phase === "opening") add("leave", left - thrownAt, out);
   if (row.phase === "transit") {
     add("leave", t - thrownAt, out);
-    if (left < 0) add("arrive", left - JUMP_LAND_S, into);
+    // It holds at the light until the server says that the ship is out: never a frame without it.
+    add("arrive", Math.min(0, left) - JUMP_LAND_S, into);
   }
   if (row.phase === "exit") add("arrive", t - JUMP_LAND_S, into);
   return waves;

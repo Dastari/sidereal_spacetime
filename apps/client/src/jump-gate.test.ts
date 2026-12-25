@@ -396,6 +396,8 @@ it("has one pressure wave where a ship leaves and one where it comes out, for th
   expect(waves("other", "transit", 11.9, "b")).toEqual([
     ["arrive", false, -0.6],
   ]);
+  // The word that the ship is out comes a little later than it: the wave does not go away until then.
+  expect(waves("wren", "transit", 12.1)).toEqual([["arrive", true, -0.5]]);
   expect(waves("other", "exit", 1, "b")).toEqual([["arrive", false, 0.5]]);
   expect(waves("other", "exit", 1)).toEqual([]);
   expect(waves("wren", "exit", 1)).toEqual([["arrive", true, 0.5]]);

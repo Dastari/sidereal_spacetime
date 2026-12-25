@@ -143,13 +143,20 @@ it("fits a late lead-in and hands the drive strike over before the crossing, onc
   frame("travel", 0.01);
   frame("travel", 0.05);
   frame("travel", -0.61);
+  // For a frame nobody knows where the ship is.
+  frame("exit");
+  frame("exit", -0.4);
   frame("exit", 0.4);
   expect(strikes()).toEqual([
     ["drive-enter", "launch", 0.4],
     ["drive-enter", "launch", 0.03],
     ["drive-enter", "launch", 0],
     ["drive-exit", "exit", 0.61],
+    ["drive-exit", "exit", 0.4],
   ]);
+  expect(play.mock.calls.filter(([cue]) => cue === "jump-front")).toHaveLength(
+    1,
+  );
   expect(callOff).not.toHaveBeenCalled();
   frame("build-up");
   frame("build-up", -0.48);

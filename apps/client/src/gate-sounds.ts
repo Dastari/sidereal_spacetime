@@ -73,6 +73,8 @@ export function createGateSounds(
 ) {
   let scene: Scene,
     live = false;
+  /** The waves whose lead-in was heard: one that is out of view for a moment does not begin again. */
+  const led = new Set<string>();
   const seen = new Map<string, Gate>(),
     charging = new Map<string, keyof typeof chargeSeconds>();
   function cancel(id: string) {
@@ -99,7 +101,7 @@ export function createGateSounds(
     previous: JumpWave | undefined,
     listener: GateListener,
   ) {
-    const lead = !previous && w.at < -0.12,
+    const lead = !led.has(w.key) && !previous && w.at < -0.12,
       strike =
         w.at >= -SCHEDULE_S && w.at <= 0.1 && !(previous && previous.at >= 0);
     if (!lead && !strike) return;
@@ -122,11 +124,13 @@ export function createGateSounds(
     }
     // On a remote drive the position first arrives part way through the
     // sweep. Join at that offset and keep the strike on the crossing.
-    if (lead)
+    if (lead) {
+      led.add(w.key);
       play(w.kind === "leave" ? "jump-pull" : "jump-front", level, pan, 0, 1, {
         ...from,
         waveRemaining: -w.at,
       });
+    }
     // Said again in each frame until then: the clock of the server is known better and better.
     if (strike)
       play(strikeOf(w), level, pan, Math.max(0, -w.at), 1, {
@@ -146,6 +150,7 @@ export function createGateSounds(
       for (const cue of new Set(charging.values())) stop(cue);
       scene = undefined;
       live = false;
+      led.clear();
       charging.clear();
       seen.clear();
     },
