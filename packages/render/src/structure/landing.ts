@@ -49,7 +49,8 @@ interface Shape {
   positions: number[];
   normals: number[];
   shades: number[];
-  slots: StructureSlot[];
+  /** Name of the part, and its colour. */
+  wears: (readonly [string, StructureSlot])[];
   uvs: number[];
   indices: number[];
 }
@@ -58,7 +59,7 @@ const shape = (): Shape => ({
   positions: [],
   normals: [],
   shades: [],
-  slots: [],
+  wears: [],
   uvs: [],
   indices: [],
 });
@@ -72,10 +73,11 @@ function shapesOf(key: string, pieces: () => MovingPiece[], far: boolean) {
     const row = { paint: shape(), emit_a: shape(), emit_b: shape() };
     drawLayers(
       layers,
-      ({ slot }) => ({
+      ({ part, slot }) => ({
         mesh(m) {
           const into =
               row[slot === "emit_a" || slot === "emit_b" ? slot : "paint"],
+            own = [part, slot] as const,
             first = into.positions.length / 3,
             corners = m.positions.length / 3;
           for (let i = 0; i < corners * 3; i++) {
@@ -86,7 +88,7 @@ function shapesOf(key: string, pieces: () => MovingPiece[], far: boolean) {
             into.indices.push(first + m.indices[i]!);
           for (let i = 0; i < corners; i++) {
             into.shades.push(m.shades?.[i] ?? 1);
-            into.slots.push(slot);
+            into.wears.push(own);
             into.uvs.push(
               m.uvs?.[i * 2] ?? PLAIN_AT[0],
               m.uvs?.[i * 2 + 1] ?? PLAIN_AT[1],
@@ -190,12 +192,14 @@ export function createShipLanding(
       part.start[kind] = positions.length / 3;
       for (const name of part.names) {
         const own = part.shapes.get(pieceOf(name))![kind],
+          { shades } = own,
           first = positions.length / 3;
         for (const v of own.positions) positions.push(v);
         for (const i of own.indices) indices.push(first + i);
         for (const v of own.uvs) uvs.push(v);
-        own.slots.forEach((slot, i) => {
-          const shade = own.shades[i]!;
+        own.wears.forEach(([name, base], i) => {
+          const [slot, tone] = paint.parts[name] ?? [base, 1],
+            shade = shades[i]! * tone;
           for (const v of paint.hull[slot]) colours.push(v * shade);
           colours.push(outsideFinish(slot));
         });

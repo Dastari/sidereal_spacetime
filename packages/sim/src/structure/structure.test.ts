@@ -26,6 +26,7 @@ import {
   type StructureInput,
 } from "./build";
 import { armourBays } from "./armour";
+import { stairsPieces, strutPieces } from "./landing";
 import { withCockpit } from "./cockpit";
 import { editVessel, PLAYER_PROFILE, type VesselCommand } from "../vessel-edit";
 import { structureOfShip } from "./from-ship";
@@ -525,11 +526,17 @@ describe("walls and hull blocks", () => {
 
 describe("paint", () => {
   it("every theme has a full set of colours and names only existing parts", () => {
-    const layers = [CUT, undefined].flatMap((cut) =>
-        ["fed.m.crest", "fed.s.wren"].flatMap(
-          (id) => ship(id, cut).built.layers,
+    const layers = [CUT, undefined]
+        .flatMap((cut) =>
+          ["fed.m.crest", "fed.s.wren", "fed.m.wayfarer-plan"].flatMap(
+            (id) => ship(id, cut).built.layers,
+          ),
+        )
+        .concat(
+          [...strutPieces("M"), ...stairsPieces(false)].flatMap(
+            (piece) => piece.layers,
+          ),
         ),
-      ),
       names = new Set(layers.map(({ part }) => part)),
       slots = new Set(layers.map(({ slot }) => slot));
     for (const theme of Object.keys(SHIP_THEMES) as ShipThemeId[]) {
