@@ -10,6 +10,8 @@ import {
 import { PREFAB_FLIGHT_PROFILE } from "./prefab-flight";
 import { AUTO_TRANSIT_DISTANCE, TRANSIT_SPEED } from "./supercruise";
 
+/** Why a ship stops that nobody flies (#1592): the server writes it, the client knows it by this text. */
+export const NOBODY_FLIES = "Nobody at the helm";
 type Fix = { x: number; y: number };
 export type RouteMotion = Fix & {
   heading: number;

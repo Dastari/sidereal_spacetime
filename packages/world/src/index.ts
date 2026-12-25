@@ -2478,12 +2478,13 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       captains = pirates.captainsAtTheHelm(ctx);
     const autopilot: typeof orders = captains
       ? {
-          ordered: (id) => captains.ordered(id) || !!orders?.ordered(id),
-          holdsField: (id) => !!orders?.holdsField(id),
+          ordered: (id) => captains.ordered(id) || orders.ordered(id),
+          holdsField: (id) => orders.holdsField(id),
+          leftAlone: orders.leftAlone,
           steer: (ship, definition, inField) =>
             captains.ordered(ship.shipId)
               ? captains.steer(ship, definition)
-              : orders?.steer(ship, definition, inField),
+              : orders.steer(ship, definition, inField),
         }
       : orders;
     const hasRunningDark = ctx.db.shipRunningDark.count() > 0n;

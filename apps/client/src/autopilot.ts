@@ -1,6 +1,10 @@
 import { gameplayIntent } from "@sidereal/canvas-ui";
 import type { ContextNotice } from "@sidereal/canvas-ui";
-import { routeSeconds, type RouteStage } from "@sidereal/sim/autopilot";
+import {
+  NOBODY_FLIES,
+  routeSeconds,
+  type RouteStage,
+} from "@sidereal/sim/autopilot";
 import type { FlightEnvelope } from "@sidereal/sim/ifcs";
 
 type Fix = { x: number; y: number };
@@ -15,7 +19,7 @@ export type ShipOrder = {
 /** Stages beside those of a flight to a point: into a berth or out of it, and to a stop. */
 type OwnStage = "Docking" | "Undocking" | "Waiting" | "Stopping";
 /** The pilot did this, or the docking panel says it, so it needs no notice. */
-const QUIET = ["Stopped", "Manual control", "Docked"];
+const QUIET = ["Stopped", "Manual control", "Docked", NOBODY_FLIES];
 /** It ended because it did what it was asked to. */
 const DONE: Record<string, string> = {
   Arrived: "The ship has stopped.",
@@ -160,6 +164,12 @@ export function createAutopilotNotice() {
     if (order.active) {
       flying = true;
       ended = "";
+      if (order.reason === NOBODY_FLIES)
+        return {
+          title: NOBODY_FLIES,
+          lines: ["The ship comes to rest by itself."],
+          seconds: 8,
+        };
       return Number(order.struckUntilMicros / 1000n) > nowMs
         ? { title: "Ship under fire", lines: ["The autopilot flies on."] }
         : undefined;
