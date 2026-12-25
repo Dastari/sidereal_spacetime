@@ -451,22 +451,24 @@ describe("createStoriesRoom", () => {
       },
     } as unknown as DefinitionCalls;
     let picked: readonly { id: string; run: () => void }[] = [],
-      kept: string | null = null;
-    const room = createStoriesRoom(ui, {
-      storage: {
-        getItem: () => kept,
-        setItem: (_key, value) => {
-          kept = value;
+      room!: ReturnType<typeof createStoriesRoom>;
+    const kept = new Map<string, string>();
+    const enter = () => {
+      room = createStoriesRoom(ui, {
+        storage: {
+          getItem: (key) => kept.get(key) ?? null,
+          setItem: (key, value) => void kept.set(key, value),
+          removeItem: (key) => void kept.delete(key),
         },
-        removeItem: () => {},
-      },
-      ask: async (q) => JSON.parse(await q(calls)),
-      choose: (_placeholder, items) => {
-        picked = items;
-      },
-      still: () => true,
-    });
-    room.open();
+        ask: async (q) => JSON.parse(await q(calls)),
+        choose: (_placeholder, items) => {
+          picked = items;
+        },
+        still: () => true,
+      });
+      room.open();
+    };
+    enter();
     const settle = () => new Promise((r) => setTimeout(r, 20));
     await settle();
     ui.draw = () => room.draw({ x: 0, y: 0, w: 1440, h: 860 });
@@ -500,6 +502,11 @@ describe("createStoriesRoom", () => {
       .run();
     expect(hit("developer-stories-tools-add-step")).toBeTruthy();
     expect(hit("developer-stories-form-tools-quest-offer")).toBeUndefined();
+    // From the game back into the editor, it goes on where the author left.
+    room.close();
+    enter();
+    await settle();
+    expect(hit("developer-stories-fields-quest-meta-quest-name")).toBeTruthy();
     room.close();
     ui.dispose();
   });

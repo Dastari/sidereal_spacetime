@@ -171,6 +171,8 @@ const KEPT = "sidereal.developer.stories.v1",
     "behaviour",
     "scene",
   ];
+/** The story that was open last: an author goes to the game and back to try it. */
+const OPEN = "sidereal.developer.story-open.v1";
 
 const words = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).replace(
@@ -362,6 +364,11 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       trouble = words(error);
     }
     await Promise.all(kinds.map((k) => load(k.kind as StoryKind)));
+    const [last, id = ""] = host.storage?.getItem(OPEN)?.split(":") ?? [];
+    if (!work && rowOf(last as StoryKind, id)) {
+      openStoryAt(last as StoryKind, id);
+      showInList = `${last}:${id}`;
+    }
     if (!work) {
       for (const kind of STORY_KINDS) {
         const first = rows.get(kind)?.[0];
@@ -442,6 +449,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       parseStory(row?.draft) ??
       parseStory(row?.published);
     work = value ? { kind, id, value, before: [], after: [] } : undefined;
+    if (work) host.storage?.setItem(OPEN, `${kind}:${id}`);
     if (work?.kind === "dialogue") {
       const firstNode = Object.keys((work.value as Dialogue).nodes)[0];
       selection = firstNode
@@ -772,6 +780,11 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       ],
       warnings: [
         ...unseen(w),
+        ...(w.kind === "quest" &&
+        (w.value as Quest).summary ===
+          DEFINITION_KIND_SPECS.quest.template("").summary
+          ? ["The summary still has the words of the example."]
+          : []),
         "A published revision cannot be edited, only followed by another.",
       ],
       accept: `Publish revision ${row.latest + 1}`,

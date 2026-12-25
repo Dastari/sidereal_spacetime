@@ -40,6 +40,8 @@ function menus({ entries, nodes }: Dialogue): string[] {
   ];
 }
 
+const ASK = "Do you have something for me to do?";
+
 /** The same talk with this quest in it, or nothing when there is no room for it. */
 export function offerQuest(
   talk: Dialogue,
@@ -60,7 +62,12 @@ export function offerQuest(
       {
         id: page("ask"),
         kind: "quest",
-        text: "Do you have something for me to do?",
+        // With two quests of one person nobody could tell the questions apart.
+        text: at.some((go) =>
+          talk.nodes[go]?.choices.some((c) => c.text === ASK),
+        )
+          ? `Tell me about “${quest.name}”.`
+          : ASK,
         when: fails ? { any: [state("free"), state("failed")] } : state("free"),
         go: page("offer"),
       },
@@ -104,7 +111,8 @@ export function offerQuest(
   const pages: Record<string, DialogueNode> = {
     [page("offer")]: {
       cue: "offer",
-      text: quest.summary,
+      // The window shows the summary under these words.
+      text: "There is something you could do for me, {player}.",
       quest: id,
       choices: [
         {

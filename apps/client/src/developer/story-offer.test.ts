@@ -55,6 +55,20 @@ test.each([
   }
 });
 
+test("two quests of one person are asked for in different words", () => {
+  const both = offerQuest(offerQuest(blank, "lost-crate", quest)!, "second", {
+    ...quest,
+    name: "Second",
+  })!;
+  const asked = both.nodes[blank.entries.at(-1)!.go]!.choices.flatMap((c) =>
+    c.id.endsWith("-ask") ? [c.text] : [],
+  );
+  expect(asked).toEqual([
+    "Do you have something for me to do?",
+    "Tell me about “Second”.",
+  ]);
+});
+
 test("a full page gives no room for another quest", () => {
   const [home, node] = Object.entries(blank.nodes)[0]!;
   expect(
