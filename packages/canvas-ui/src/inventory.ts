@@ -48,7 +48,11 @@ import {
   drawCountTabs,
   drawSearchField,
 } from "./inventory-controls";
-import { GEAR_ICON_SHEETS, type GearIconSheet } from "./gear-icon-sheets";
+import {
+  FIRST_GEAR_ICONS,
+  GEAR_ICON_SHEETS,
+  type GearIconSheet,
+} from "./gear-icon-sheets";
 import iconCrops from "./inventory-icon-bounds.json";
 import {
   characterComponentImageUrl,
@@ -535,7 +539,9 @@ const garments = new Map<
   { source?: string; bounds: readonly number[]; sheet: GearIconSheet }
 >();
 for (const d of INVENTORY_DEFINITIONS) {
-  const sheet = GEAR_ICON_SHEETS.find((s) => Object.hasOwn(s.cells, d.id));
+  const sheet = [FIRST_GEAR_ICONS, ...GEAR_ICON_SHEETS].find((s) =>
+    Object.hasOwn(s.cells, d.id),
+  );
   if (!sheet) continue;
   const cell = sheet.cells[d.id],
     { columns, size } = sheet;

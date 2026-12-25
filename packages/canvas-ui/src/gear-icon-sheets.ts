@@ -8,6 +8,7 @@ import arsenalSecurity from "./gear-icons-arsenal-security-r001.json";
 import arsenalCovert from "./gear-icons-arsenal-covert-r001.json";
 import arsenalEpicPacks from "./gear-icons-arsenal-epics-r002.json";
 import crew from "./crew-inventory-icons.json";
+import first from "./first-gear-icons.json";
 
 /** Icons of worn gear, drawn from the worn models by scripts/art_library/crew-inventory-icons.mjs. */
 export interface GearIconSheet {
@@ -24,6 +25,9 @@ export interface GearIconSheet {
   /** Digest of the models it was drawn from. */
   source?: string;
 }
+/** What a new character wears, cut out of the sheet of all crew gear by scripts/build_first_gear_icons.py:
+ * 30 KB before the first picture and not 620. */
+export const FIRST_GEAR_ICONS: GearIconSheet = first;
 export const GEAR_ICON_SHEETS: readonly GearIconSheet[] = [
   crew,
   { catalogue: "arsenal-armor-r001", ...arsenalArmor },
