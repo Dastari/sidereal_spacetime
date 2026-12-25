@@ -5,6 +5,7 @@ import {
   rockNoise as noise,
   type AsteroidMineral,
   type AsteroidShape,
+  type RockColumns,
 } from "@sidereal/sim/rock-shape";
 import { crystalCluster } from "./asteroid-crystal";
 import {
@@ -42,6 +43,8 @@ export interface AsteroidRecipe {
   glow?: Float32Array;
   /** Per column, the part that it will belong to when the rock breaks. */
   parts?: Uint8Array;
+  /** Columns of another make than the usual ones, and what each of them holds. */
+  columns?: RockColumns & { mineralOf(column: number): AsteroidMineral };
 }
 export const MAX_ASTEROID_CUTS = 32;
 type RGB = readonly [number, number, number];
@@ -62,7 +65,7 @@ const hosts: Partial<Record<AsteroidMineral, RGB>> = {
   silica: [0.72, 0.41, 0.17],
   carbon: [0.135, 0.145, 0.2],
 };
-const MOLTEN: RGB = [4.2, 1.2, 0.16];
+export const MOLTEN: RGB = [4.2, 1.2, 0.16];
 /** The rock around the ore; plain stone varies a little with its seed. */
 export function hostRock(mineral: AsteroidMineral, seed: number): RGB {
   const hue = hash(seed, 3, 8);
@@ -83,21 +86,24 @@ export function buildAsteroid({
   left,
   glow,
   parts,
+  columns: given,
 }: AsteroidRecipe) {
   if (
     !Number.isInteger(n) ||
     n < 6 ||
-    n > 64 ||
+    n > (given ? 128 : 64) ||
     cuts.length > MAX_ASTEROID_CUTS
   )
     throw new RangeError("Asteroid preview exceeds the mesh budget");
   const unit = 2 / n;
-  const { high, low, pit, ore, grain } = rockColumns({
-    seed,
-    resolution: n,
-    mineral,
-    shape,
-  });
+  const { high, low, pit, ore, grain } = given
+    ? {
+        ...given,
+        high: given.high.slice(),
+        low: given.low.slice(),
+        ore: given.ore.slice(),
+      }
+    : rockColumns({ seed, resolution: n, mineral, shape });
   const sectors =
     parts ?? (fracture === "intact" ? undefined : new Uint8Array(n * n));
   const removed = new Uint8Array(n * n),
@@ -218,7 +224,8 @@ export function buildAsteroid({
         j = Math.floor(k / n);
       const x = (i + 0.5) * unit - 1,
         z = 1 - (j + 0.5) * unit;
-      const vein = ore[k] && mineral !== "none" ? seams[mineral] : null;
+      const holds = given?.mineralOf(k) ?? mineral,
+        vein = ore[k] && holds !== "none" ? seams[holds] : null;
       const fleck = hash(seed + 9, i, j),
         band = noise(seed + 10, x * 4, z * 4);
       const craterShadow = 1 - pit[k] * (cratered ? 0.82 : 0.56);
@@ -233,16 +240,12 @@ export function buildAsteroid({
         vein &&
         // From afar there are too few cells for any of them to be hidden.
         (n < 12 ||
-          mineral === "ice" ||
-          mineral === "titanium" ||
-          mineral === "silica" ||
-          mineral === "carbon" ||
+          holds === "ice" ||
+          holds === "titanium" ||
+          holds === "silica" ||
+          holds === "carbon" ||
           noise(seed + 8, x * 4, z * 4) >
-            (mineral === "crystal"
-              ? 0.095
-              : mineral === "iron"
-                ? -0.3
-                : -0.12));
+            (holds === "crystal" ? 0.095 : holds === "iron" ? -0.3 : -0.12));
       const veinTop = outcrop
         ? high[k]
         : Math.max(1, Math.floor(high[k] * 0.45));

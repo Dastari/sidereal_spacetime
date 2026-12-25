@@ -14,7 +14,17 @@ import {
   type Facility,
   type Product,
 } from "@sidereal/content/industry-core";
-import type { Link, Plant, Services, Transport } from "@sidereal/sim/factory";
+import {
+  inventoryDefinition,
+  isInventoryItem,
+} from "@sidereal/content/inventory";
+import {
+  manualRoom,
+  type Link,
+  type Plant,
+  type Services,
+  type Transport,
+} from "@sidereal/sim/factory";
 import { recipeOf } from "@sidereal/sim/factory-floor";
 import type { SlotStack } from "../slot-grid";
 import { describeStop, inSentence } from "./status";
@@ -58,6 +68,8 @@ export interface MachineStock {
   readonly batch: number;
   /** Small machines only: already taken out of the slot for the next batch. */
   readonly staged: number;
+  /** How many more a person can put into a small machine. */
+  readonly room?: number;
 }
 export type LinkState = "moving" | "empty" | "held" | "broken";
 export interface MachineLink {
@@ -83,6 +95,8 @@ export interface MachineService {
   readonly needKw: number;
   readonly gotKw?: number;
   readonly connected?: boolean;
+  /** Aboard a ship nothing is unplugged: the ship itself gives none. */
+  readonly aboard?: boolean;
 }
 export interface MachineOrder {
   readonly batches: number;
@@ -139,6 +153,8 @@ export interface MachineView {
   };
   /** What sits in a small machine's input slot. */
   readonly loaded?: MachineStock;
+  /** A small machine has laid goods of a recipe with several parts aside. */
+  readonly aside?: boolean;
   readonly deposit?: { readonly remaining: number };
   /** A small machine has one belt each way at most, beside its hand slots. */
   readonly ports: readonly MachinePortView[];
@@ -249,8 +265,12 @@ export function productItem(
     via: p ? transportFor(p) : "belt",
   };
 }
-/** The catalogue writes "Iron Ingot"; screens write "Iron ingot". */
-export const productName = (p: Product) => capital(inSentence(p.name));
+/** Goods have the name they have in the bag. The catalogue writes "Iron Ingot"; screens
+ * write "Iron ingot". */
+export const productName = (p: Product) =>
+  capital(
+    inSentence(isInventoryItem(p.id) ? inventoryDefinition(p.id).name : p.name),
+  );
 const STATE_OF: Readonly<Record<PlantStatus, MachineState>> = {
   working: "working",
   completed: "working",
@@ -282,12 +302,14 @@ export function machineView(s: MachineSnapshot): MachineView {
     batch,
     staged,
   });
-  const inputs = Object.entries(recipe?.inputs ?? {}).map(([id, n]) =>
-    stock(id, plant.input[id] ?? 0, n, plant.staged?.inputs[id] ?? 0),
-  );
+  const inputs = Object.entries(recipe?.inputs ?? {}).map(([id, n]) => ({
+    ...stock(id, plant.input[id] ?? 0, n, plant.staged?.inputs[id] ?? 0),
+    room: small ? manualRoom(plant, recipe!.inputs, id) : 0,
+  }));
   const other = Object.keys(plant.output).find(
     (id) => id !== product.id && plant.output[id] > 0,
   );
+  const aside = total(plant.staged?.inputs ?? {});
   const inSlot = small
     ? Object.keys(plant.input).find((id) => plant.input[id] > 0)
     : undefined;
@@ -309,7 +331,7 @@ export function machineView(s: MachineSnapshot): MachineView {
     needKw: number,
     gotKw?: number,
     connected?: boolean,
-  ) => (needKw ? [{ kind, needKw, gotKw, connected }] : []);
+  ) => (needKw ? [{ kind, needKw, gotKw, connected, aboard: s.aboard }] : []);
   const output = plant.output[product.id] ?? 0;
   const held = total(plant.output);
   const running = !!plant.job;
@@ -368,9 +390,10 @@ export function machineView(s: MachineSnapshot): MachineView {
     leftover: other ? stock(other, plant.output[other], 0) : undefined,
     buffer: {
       capacity: profile.bufferUnits,
-      input: total(plant.input),
+      input: total(plant.input) + aside,
       output: held,
     },
+    aside: aside > 0,
     loaded: inSlot
       ? stock(inSlot, plant.input[inSlot], recipe?.inputs[inSlot] ?? 0)
       : undefined,

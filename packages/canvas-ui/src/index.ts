@@ -266,7 +266,12 @@ import {
   playerStatusRect,
 } from "./action-bar";
 import type { AbilitySeat } from "@sidereal/content/progression";
-import { abilityOnKey, drawHelmAbilities } from "./ability-bar";
+import {
+  abilityOnKey,
+  drawHelmAbilities,
+  drawSkillNote,
+  SKILL_NOTE_H,
+} from "./ability-bar";
 import { drawEffectStatus, type EffectStatus } from "./effect-status";
 import { drawMedkitHud, medkitName, medkitPanel } from "./medkit-hud";
 import {
@@ -432,6 +437,8 @@ export type GameUIState = {
   mapOffer?: { characterId: string; name: string };
   /** Somebody throws the player a line from an airlock. */
   lineOffer?: { characterId: string; name: string };
+  /** What the running skill of the player does (#471). */
+  skillNote?: string;
   /** On a station: the panel of the lift the player stands in. */
   stationLift?: StationLiftPanelState;
   /** On a station: why the door or gate in front stays shut. At the helm: that
@@ -495,6 +502,11 @@ function navigationPlaces(state: GameUIState) {
       .map((place) => ({ ...place, place: true })),
     ...state.destinations.map((body) => ({ ...body, place: false })),
   ];
+}
+/** Beside the bars at the top there is picture too: what is up there has its tooltip under them. */
+export function belowTopHud(r: Rect, bottom: number): Rect {
+  const y = r.y + r.h / 2;
+  return y >= 0 && y < bottom ? { ...r, y: bottom - r.h / 2 } : r;
 }
 /** What stands in the tooltip beside an object. Places are on the canvas, in
  * CSS pixels. */
@@ -2349,7 +2361,7 @@ export function createGameUI(
           at = drawActionTip(ui, "object-tip", {
             ...tip,
             rows,
-            anchor: tip.anchor && onUi(tip.anchor),
+            anchor: tip.anchor && belowTopHud(onUi(tip.anchor), topHud.bottom),
             avoid: [
               ...(tip.avoid ?? []).map(onUi),
               ...(actions.faces?.() ?? []).flatMap(({ x, y, h }) =>
@@ -2436,6 +2448,23 @@ export function createGameUI(
           },
         );
       }
+      let noteAt: Rect | undefined;
+      if (state.skillNote && !state.seated && !talk && !menu) {
+        // Above the action bar, and above whatever stands there already.
+        let bottom = bar.y - 6;
+        const left = Math.max(12, bar.x),
+          width = Math.min(w - left - 12, 420);
+        for (const r of [status, offered, vaulting && vault, tipAt])
+          if (
+            r &&
+            r.x < left + width &&
+            r.x + r.w > left &&
+            r.y < bottom &&
+            r.y + r.h > bottom - SKILL_NOTE_H
+          )
+            bottom = Math.min(bottom, r.y - 6);
+        noteAt = drawSkillNote(ui, left, bottom, state.skillNote);
+      }
       // The tooltip beside the object and the bars come first: a remark gives
       // way to them and stays clear of other people's faces.
       const faceRects = (actions.faces?.() ?? []).map(({ x, y, h }) =>
@@ -2451,6 +2480,7 @@ export function createGameUI(
               ...(tipAt ? [tipAt] : []),
               ...(vaulting ? [vault] : []),
               ...(offered ? [offered] : []),
+              ...(noteAt ? [noteAt] : []),
               ...(details ? [details] : []),
               ...faceRects,
               ...placedBubbles,
@@ -3079,7 +3109,7 @@ export function createGameUI(
           dark: atHelm() ? actions.dark : undefined,
         });
         const over = (payload ?? helm.weapons).y - 6;
-        drawHelmAbilities(
+        const row = drawHelmAbilities(
           ui,
           thumbs
             ? thumbs.skills.x
@@ -3091,6 +3121,8 @@ export function createGameUI(
           abilities(),
           atHelm() ? actions.useAbility : undefined,
         );
+        if (row && state.skillNote)
+          drawSkillNote(ui, row.x, row.y - 6, state.skillNote);
         // The heat runs on without a new row from the server.
         const { next } = darkReading(state.shipHud.dark) ?? {};
         if (next) darkTimer = setTimeout(() => ui.invalidate(), next);

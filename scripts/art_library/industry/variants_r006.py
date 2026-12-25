@@ -1,8 +1,8 @@
 """Lighter recycler and chemical refinery (#778): the same machines without the triangles nobody can see.
 
 The parts, colours, ports and five clips are those of R004 and R005. Two things go:
-- triangles that no camera above the floor can see in any pose of the moving parts, such as the
-  inside of a joint, the back of a tooth in its rotor and the underside of the chassis;
+- triangles that cannot be seen from any side in any pose of the moving parts, such as the inside of
+  a joint or the back of a tooth in its rotor (the underside stays closed);
 - the bevels of slats and stripes thinner than THIN, which are smaller than a pixel in the game.
 
 Run from the project root:

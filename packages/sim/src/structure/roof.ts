@@ -5,6 +5,7 @@ import { hash01 } from "@sidereal/content/construction-grammar";
 import { TEXELS, toPlan, type Pt2, type StructureSlot } from "./layers";
 import {
   type StructureMount,
+  POD_HEIGHT,
   type StructureVolume,
   type StructureInput,
   type StructureBoard,
@@ -77,7 +78,7 @@ export function roof(
           ]
         : [x0, y0, x1, y1],
     // As high as the hull itself: an engine block or a cargo bin, not a wing.
-    pod = !tall && top - volume.z[0] >= 28,
+    pod = !tall && top - volume.z[0] >= POD_HEIGHT,
     // What stands on this roof, not on a wing or on the hull above it.
     seats = input.mounts.filter(({ on, at: [x, y], cells: [w, d] }) => {
       if (on !== "roof") return false;
@@ -616,7 +617,7 @@ function rowRects(free: ReadonlySet<string>, [x, y, w, d]: Rect, seed: string) {
 }
 function paintOf(
   input: StructureInput,
-  { box: [x0, y0, x1, y1], tall, seed }: Armour,
+  { box: [x0, y0, x1, y1], tall, pod, seed }: Armour,
   band: string,
   [x, y, w, d]: Rect,
   at: number,
@@ -625,6 +626,17 @@ function paintOf(
   const dice = hash01(seed, band, i),
     vent = w * d >= 4 && dice < 0.3,
     high = dice > 0.62 ? HIGH : PLATE;
+  if (pod) {
+    // The armour of the hull runs on round its edge; machines lie in the middle.
+    const edge = x <= x0 || y <= y0 || x + w >= x1 || y + d >= y1;
+    if (!edge && w * d >= 4)
+      return { kind: "block", slot: "accent", high: PLATE };
+    return {
+      kind: vent ? "vent" : "plate",
+      slot: edge && dice < 0.75 ? "primary" : "secondary",
+      high,
+    };
+  }
   if (!tall)
     return { kind: vent ? "vent" : "plate", slot: "secondary", high: 4 };
   if (!input.front) {
@@ -641,7 +653,10 @@ function paintOf(
   }
   // Light armour nearly everywhere: the dark colour is the ground, the deck, and
   // now and then one plate at an end.
-  const dark = (band === "end" || at < 0.2) && dice > 0.3 && dice < 0.55;
+  const dark =
+    (band === "end" || at < 0.2 || input.works === "heavy") &&
+    dice > 0.3 &&
+    dice < 0.55;
   return {
     kind: vent ? "vent" : "plate",
     slot: dark ? "secondary" : "primary",

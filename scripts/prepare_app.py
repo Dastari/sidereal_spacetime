@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 # Source -> public URL. Internal docs, ledgers and references are not public.
@@ -59,7 +60,7 @@ PUBLISHED_RUNTIME = (
     "machine-kit/r001",
     "station/drones-r001",
     "station/kit-r001",
-    "station/furnish-r006",
+    "station/furnish-r007",
     "station/armoury-r001",
     "station/armoury-far-r001",
     "ship-access/r002",
@@ -198,6 +199,28 @@ def superseded_crew_files(root: Path = ROOT) -> set[str]:
     return old | {f"crew/{refit['revision']}/{file}" for file in anims["packs"]}
 
 
+CREW_MODEL = re.compile(r"crew/(?:[a-z0-9-]+-r\d+/(?:parts|items)/.+\.(?:glb|glb\.pack)|components/[^/]+\.glb)$")
+
+
+def crew_models_in_use(root: Path = ROOT) -> set[str] | None:
+    """Published paths of the crew models the game can ask for, told by the code that asks."""
+    if not (root / "packages/content/src/crew-study.ts").is_file():
+        return None
+    told = subprocess.run(
+        [str(ROOT / "node_modules/.bin/tsx"), str(ROOT / "scripts/crew-model-urls.ts")],
+        cwd=ROOT, check=True, capture_output=True, text=True).stdout
+    return {unquote(url).removeprefix("/assets/") for url in json.loads(told)}
+
+
+def drop_unused_crew_models(desired: dict[str, Path], used: set[str]) -> None:
+    """Leaves out old models and unpacked doubles (#759). A model that is missing stops the build."""
+    missing = used - desired.keys()
+    if missing:
+        raise RuntimeError("The game asks for crew models that are not published:\n" + "\n".join(sorted(missing)))
+    for path in [path for path in desired if CREW_MODEL.match(path) and path not in used]:
+        del desired[path]
+
+
 _TEMP_PREFIX = ".prepare-tmp-"
 _INLINE_COMPARE_BYTES = 65536
 
@@ -229,6 +252,9 @@ def _collect_published_files(
     if app == "client":
         for unused in (*DASHBOARD_ONLY_FILES, *superseded_crew_files(resolved_root)):
             desired.pop(unused, None)
+        used = crew_models_in_use(resolved_root)
+        if used is not None:
+            drop_unused_crew_models(desired, used)
     return desired
 
 

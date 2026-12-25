@@ -5,8 +5,10 @@ import type {
   ControlEntry,
   ControlRun,
 } from "@sidereal/canvas-ui/component-control";
+import { SHIP_POWER_STOP } from "@sidereal/canvas-ui/machines";
 import { volumeGeometry } from "@sidereal/content/ship-prefab";
 import type { DbConnection } from "@sidereal/net";
+import { constructionInstances } from "@sidereal/net/visited-ship";
 import {
   kilowatts,
   readControl,
@@ -16,6 +18,12 @@ import {
 } from "@sidereal/sim/component-control";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
+import {
+  POWER_CLASSES,
+  powerClassOf,
+  shipPowerPriority,
+  type PowerClass,
+} from "@sidereal/sim/ship-systems";
 import {
   feedthroughLines,
   lineNodes,
@@ -27,6 +35,13 @@ import {
   derivePrefabServiceEndpoints,
   parseAndValidateRouteWaypoints,
 } from "@sidereal/sim/ship-service-routes";
+import {
+  airEntries,
+  createShipLines,
+  doorEntries,
+  numbered,
+  productionEntries,
+} from "./component-control-aboard";
 import { shipEngines } from "./engine-names";
 import {
   systemsDesignSource,
@@ -54,6 +69,11 @@ export const empty = (title: string, detail: string): ControlReadings => ({
   decks: [],
   runs: [],
 });
+const STEP_NAMES: Record<PowerClass, string> = {
+  comfort: "Comfort",
+  production: "Production and tools",
+  flight: "Flight, defence and air",
+};
 const parsed = new WeakMap<object, SystemsDesignSource>();
 /** The document is long and changes only with the ship. */
 function sourceOf(instance: { documentJson: string }) {
@@ -63,19 +83,6 @@ function sourceOf(instance: { documentJson: string }) {
     if (source) parsed.set(instance, source);
   }
   return source;
-}
-/** The same name twice says nothing, so parts that share one are numbered. */
-function numbered(names: readonly (readonly [id: string, name: string])[]) {
-  const total = new Map<string, number>(),
-    used = new Map<string, number>();
-  for (const [, name] of names) total.set(name, (total.get(name) ?? 0) + 1);
-  return new Map(
-    names.map(([id, name]) => {
-      const n = (used.get(name) ?? 0) + 1;
-      used.set(name, n);
-      return [id, total.get(name)! > 1 ? `${name} ${n}` : name];
-    }),
-  );
 }
 /** The switches of the server's view, by the id that the lines use. */
 export const shipSwitch = (db: Db, shipId: string, id: string) =>
@@ -179,17 +186,51 @@ export function shipLaying(db: Db) {
   };
 }
 
-export function shipControl(db: Db, draft?: LinePlan): ControlReadings {
+/** Where the power comes from, also when no reactor runs. */
+export const powerText = (
+  grid: { demandW: number; generationW: number; energyJ: number },
+  /** What the running reactors can give. */
+  availableKw: number,
+) => {
+  const use = kilowatts(grid.demandW / 1000);
+  return availableKw > 0
+    ? `${use} of ${kilowatts(availableKw)}`
+    : grid.generationW > 0
+      ? `${use} from the station`
+      : grid.energyJ > 0
+        ? `${use} from the batteries`
+        : `${use} needed`;
+};
+/** Somebody works on the ship of another person, who let them aboard and use the cargo. Not told by
+ * the switches: in an airlock or on the stairs there are none, for the owner either. */
+export function isCrewHere(db: Db) {
+  const actor = [...db.ownCharacters.iter()].find((c) => c.connected);
+  return (
+    !!actor &&
+    ![...db.ownShips.iter()].some((s) => s.id === actor.shipId) &&
+    [...db.ownShipInventoryGrants.iter()].some(
+      (g) =>
+        g.shipId === actor.shipId && g.granteeId === actor.id && !g.revoked,
+    )
+  );
+}
+
+export function shipControl(
+  db: Db,
+  draft?: LinePlan,
+  /** Lives as long as the window, so that machines go on between two messages. */
+  lines = createShipLines(),
+): ControlReadings {
   const actor = [...db.ownCharacters.iter()].find((c) => c.connected),
-    instance = [...db.ownConstructionInstances.iter()].find(
-      (i) => i.id === actor?.shipId,
-    ),
+    instance = constructionInstances(db).find((i) => i.id === actor?.shipId),
     owned = [...db.ownShips.iter()].some((s) => s.id === actor?.shipId),
-    source = owned && instance && sourceOf(instance);
+    // The server answers the owner and the crew, nobody else.
+    crew = isCrewHere(db),
+    source = (owned || crew) && instance && sourceOf(instance);
   if (!instance || !source)
     return empty(
-      "No ship of yours here",
-      "Only the owner of a ship reads and switches its machines.",
+      "Not a ship you work on",
+      "The owner and the crew read and switch its machines. The owner makes somebody aboard crew with Cargo access.",
     );
   const { doc, catalogRevision } = source,
     shipId = instance.id;
@@ -216,6 +257,7 @@ export function shipControl(db: Db, draft?: LinePlan): ControlReadings {
       here(db.ownShipComponentDamage.iter()).map((d) => [d.objectId, d]),
     ),
     grid = here(db.ownShipPower.iter())[0],
+    short = JSON.parse(grid?.shortJson || "{}") as Record<string, number>,
     fittings = here(db.ownAuthoredFlightPowerFittings.iter()),
     engines = new Map(
       shipEngines(fittings, doc).map((e) => [`mount:${e.mountId}`, e]),
@@ -245,11 +287,14 @@ export function shipControl(db: Db, draft?: LinePlan): ControlReadings {
         performance: hit?.performance,
         running: device?.running,
         energyJ: device?.energyJ,
-        supply: powered
-          ? Number(powered.powered)
-          : !grid || grid.brownout
-            ? undefined
-            : Number(grid.corePowered),
+        // What the solve gave it. A guest is not told, and reads only the state of the ship.
+        supply:
+          short[id] ??
+          (powered
+            ? Number(powered.powered)
+            : !grid || (grid.brownout && !grid.shortJson)
+              ? undefined
+              : Number(grid.corePowered)),
       },
     ];
   });
@@ -271,15 +316,13 @@ export function shipControl(db: Db, draft?: LinePlan): ControlReadings {
     deck: deckOf(r.deckId),
     points: r.waypoints,
   }));
-  const readings = sortControl(
-    readControl(
-      catalogRevision,
-      parts,
-      [...runs, ...feedthroughLines(plan)],
-      true,
-    ),
+  const readings = readControl(
+    catalogRevision,
+    parts,
+    [...runs, ...feedthroughLines(plan)],
+    true,
   );
-  const entries = readings.map((reading): ControlEntry => {
+  const fitments = readings.map((reading): ControlEntry => {
     const place = places.get(reading.id),
       control = switches.get(reading.id);
     return {
@@ -313,6 +356,33 @@ export function shipControl(db: Db, draft?: LinePlan): ControlReadings {
         : [];
     });
   const used = new Set(endpoints.map((e) => e.deckId)),
+    deckAt = (deck: number) =>
+      [...used].find((id) => Number(/\d+$/.exec(id)?.[0] ?? 0) === deck),
+    spot = [...db.ownConstructionLocation.iter()].find(
+      (l) => l.characterId === actor?.id,
+    ),
+    logic = here(db.visibleShipLogic.iter()),
+    production = productionEntries(
+      lines(
+        [...db.visibleFactoryLines.iter()].filter(
+          (l) => l.instanceId === shipId,
+        ),
+      ),
+      { deckId: spot?.deckId, x: actor?.localX ?? 0, y: actor?.localY ?? 0 },
+      deckOf,
+    ),
+    entries = sortControl([
+      ...fitments,
+      ...production,
+      ...airEntries(
+        doc,
+        catalogRevision,
+        here(db.ownShipAtmosphere.iter()),
+        logic,
+        deckAt,
+      ),
+      ...doorEntries(doc, catalogRevision, logic, deckAt),
+    ]),
     decks = [...used].sort().map((id, i) => ({
       id,
       name: `Deck ${i + 1}`,
@@ -330,6 +400,49 @@ export function shipControl(db: Db, draft?: LinePlan): ControlReadings {
         channel: CHANNEL[f.networkKind]!,
       })),
     );
+  // Tools and production lines share a step. What makes or stores power has none.
+  const steps = new Map(
+    parts.flatMap((p) => {
+      const def = defs.get(p.component);
+      return def &&
+        def.power.activeKw > 0 &&
+        !def.power.generationKw &&
+        !def.power.storageKwh &&
+        p.on &&
+        !p.destroyed
+        ? [
+            [
+              p.id,
+              {
+                step: powerClassOf(shipPowerPriority(def)),
+                dark: (p.supply ?? 1) < 0.995,
+              },
+            ] as const,
+          ]
+        : [];
+    }),
+  );
+  const drawing = [
+    ...steps.values(),
+    ...production
+      .filter((e) => e.id.startsWith("machine:"))
+      .map((e) => ({
+        step: "production" as const,
+        dark: e.missing[0] === SHIP_POWER_STOP.title,
+      })),
+  ];
+  const shortage = POWER_CLASSES.flatMap((step) => {
+    const all = drawing.filter((d) => d.step === step);
+    return all.length
+      ? [
+          {
+            name: STEP_NAMES[step],
+            total: all.length,
+            dark: all.filter((d) => d.dark).length,
+          },
+        ]
+      : [];
+  });
   const cuts = runs.filter((r) => r.cut).length,
     stores = entries.filter((e) => e.charge !== undefined),
     capacity = parts.reduce(
@@ -365,7 +478,16 @@ export function shipControl(db: Db, draft?: LinePlan): ControlReadings {
               detail: "Check the reactor, its fuel and the batteries.",
             },
           ]
-        : []),
+        : production.some((e) => e.missing[0] === SHIP_POWER_STOP.title)
+          ? [
+              {
+                id: "production",
+                tone: "warning" as const,
+                title: "Production waits for ship power",
+                detail: SHIP_POWER_STOP.advice,
+              },
+            ]
+          : []),
     ...(cuts
       ? [
           {
@@ -375,20 +497,39 @@ export function shipControl(db: Db, draft?: LinePlan): ControlReadings {
           },
         ]
       : []),
+    // The server shows whoever is not the owner only the rooms they can see.
+    ...(crew
+      ? [
+          {
+            id: "sight",
+            tone: "primary" as const,
+            title: "Production and air: only rooms in your sight",
+            detail: "Go there to read the machines and the air of the others.",
+          },
+        ]
+      : []),
   ];
   return {
     title: "Machines and lines",
     alerts:
-      alerts.length || !grid
+      alerts.some((a) => a.tone !== "primary") || !grid
         ? alerts
-        : [{ id: "fine", tone: "success", title: "Every machine has power" }],
+        : [
+            {
+              id: "fine",
+              tone: "success",
+              title: crew ? "Every part has power" : "Every machine has power",
+            },
+            ...alerts,
+          ],
     meters: grid
       ? [
           {
             label: "Power in use",
+            // A station that feeds the ship gives what it asks for: no warning.
             value: grid.demandW,
-            max: Math.max(available * 1000, 1),
-            text: `${kilowatts(grid.demandW / 1000)} of ${kilowatts(available)}`,
+            max: Math.max(available * 1000, grid.generationW * 1.25, 1),
+            text: powerText(grid, available),
             bad: "high",
           },
           ...(stores.length
@@ -404,6 +545,7 @@ export function shipControl(db: Db, draft?: LinePlan): ControlReadings {
             : []),
         ]
       : [],
+    shortage: grid && shortage,
     breakers: [],
     entries,
     decks,

@@ -349,8 +349,12 @@ export function createDeveloperVessels(ui: CanvasUI, id: string) {
         }
 
         // Separation reminder pinned cleanly at bottom of stage body
-        if (p.stage.note && !compactStage) {
-          const noteH = 30;
+        const noteH = 30;
+        if (
+          p.stage.note &&
+          !compactStage &&
+          (p.stage.stationMap || y <= stageBody.y + stageBody.h - noteH)
+        ) {
           const noteRect: Rect = {
             x: stageBody.x,
             y: stageBody.y + stageBody.h - noteH,

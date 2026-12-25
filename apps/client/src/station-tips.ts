@@ -81,6 +81,8 @@ export interface StationTipsInput {
   /** Hatches one could go out by, if one stood there. */
   hatchFree?: (berthId: string) => boolean;
   shops?: ShopThings;
+  /** Who has a job sign over the head, by their id: E talks with them before it takes a stool. */
+  work?: Pick<ReadonlyMap<string, unknown>, "has">;
   /** The shuttle comes only for somebody whose ship is not docked here. */
   shuttle?: boolean;
   /** Staff may open and switch the equipment (#337). */
@@ -382,6 +384,8 @@ export function stationTips(
       ];
     });
   }
+  const hasWork = (npc: { id: string } | undefined) =>
+    npc && input.work?.has(npc.id) ? { priority: 1 } : {};
   function shopOffers({ shop: at }: Thing): TipOffer[] {
     if (!at || !shops) return [];
     const outside = !at.rooms.includes(room ?? ""),
@@ -547,6 +551,8 @@ export function stationTips(
     return {
       id,
       name,
+      ...(thing.shop?.desks.length &&
+        hasWork(shopNpc(thing.shop.shop, station.plan))),
       ...(note && { note }),
       box,
       ...(part && { part }),
@@ -631,6 +637,7 @@ export function stationTips(
       id: stationThingId("staff", id),
       name: npc.name,
       note: npc.role,
+      ...hasWork(at),
       box: [at.x - 0.3, at.y - 0.3, 0, at.x + 0.3, at.y + 0.3, 1.7],
       offers: [
         {

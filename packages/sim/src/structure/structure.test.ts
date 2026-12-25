@@ -703,35 +703,60 @@ it("hangs no light in the air before the teeth when the deck is open", () => {
   expect(count("horn.line", CUT)).toBeLessThan(count("horn.line"));
 });
 
+it("puts a single small engine between blocks of armour, and leaves its way out free", () => {
+  for (const id of [
+    "ind.s.shuttle-plan",
+    "cry.s.shuttle-plan",
+    "au.s.shuttle-plan",
+  ]) {
+    const { input, built } = ship(id),
+      { at, z } = input.mounts.find(({ engine }) => engine)!,
+      [y, middle] = [at[1] * 16, (z![0] + z![1]) / 2],
+      /** How far something stands out behind the stern there, texels. */
+      out = (y: number, z: number) => {
+        let far = 0;
+        for (let d = 1; d < 30; d++)
+          if (built.layers.some((l) => layerHolds(l, at[0] * 16 - d, y, z)))
+            far = d;
+        return far;
+      };
+    for (const side of [-15, 15])
+      expect(out(y + side, middle), `${id} beside`).toBeGreaterThan(12);
+    expect(out(y, middle), `${id} behind`).toBeLessThan(6);
+  }
+});
+
 // Changed on purpose since release 40: fed.s.petrel-fleet (slits in its curved bow), and on every ship the
 // blocks of the roof edge at corners, which end equally high now (#1021).
+// Changed on purpose after release 44 (#509): armour on engine pods (the Kestrel, the first Marauder and Maw),
+// a house round a single small engine (three shuttles), dark steel feet with stripes on miners.
 it("keeps the layers of the approved ship plans as they are", () => {
   const expected: Record<string, string> = {
     "fed.s.wren-plan": "c9ed185e32ad7960",
     "fed.m.crest": "b95186fafbd1de7e",
     "fed.l.bastion": "36354257aa80cfad",
     "rj.s.jackal": "3a8e81eca3366f7b",
-    "rj.m.marauder": "641e4d4be9e5b51b",
-    "rj.l.maw": "0c1afb2b3f074321",
+    "rj.m.marauder": "cc5116c444f91bc6",
+    "rj.l.maw": "072de49b55a997b3",
     "au.s.lumen": "faa22f7bc74b780b",
     "au.m.crescent": "a93e98c4c5b5db51",
     "au.l.cathedral": "fe3be7af5a7e518a",
-    "ind.m.mule": "c5bb9a6e5a9ce900",
+    "ind.m.mule": "2ae49476eebcae24",
     "cry.m.shard": "115983387a8a1d27",
     "fed.m.wayfarer": "43ee9a429705c6d7",
     "fed.s.petrel-fleet": "bd658a5da6317863",
     "fed.m.heron-fleet": "891aefd7c36cbff9",
-    "fed.l.kestrel-fleet": "f0bc1bea90365b89",
+    "fed.l.kestrel-fleet": "9ef7bc34d3045ff9",
     "fed.l.albatross-fleet": "1bdee8656161250a",
     "fed.m.wayfarer-plan": "7d9c130b45e2234f",
     "fed.s.petrel-plan": "8b210928d208474e",
     "fed.m.crest-plan": "ad8ec80c5455fdb4",
-    "fed.l.kestrel-plan": "7ab41beb80dec984",
+    "fed.l.kestrel-plan": "983347952acc4004",
     "fed.l.bastion-plan": "af382a51d1d1403e",
     "au.s.lumen-plan": "917905df665c21e2",
     "au.m.crescent-plan": "189ce1bdf3a7df84",
     "au.l.cathedral-plan": "240c6f400feadaf7",
-    "ind.m.mule-plan": "d4d41dc6ddcac83a",
+    "ind.m.mule-plan": "cfe579bb801c1694",
     "cry.m.shard-plan": "6c4d1d4110595f74",
     "rj.m.marauder-plan": "5225cf2b8a1d17b6",
     "fed.m.heron-plan": "663abbb189b90371",
@@ -741,11 +766,11 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "cw.s.patrol-plan": "142266a048913ba5",
     "cw.m.cutter-plan": "4e0ee098a3685c49",
     "fed.s.shuttle-plan": "3cc852d8e3ffa6bc",
-    "au.s.shuttle-plan": "97bf78bd898a34e8",
+    "au.s.shuttle-plan": "40d5fcd721d1a1e3",
     "rj.s.shuttle-plan": "d2855173e5250503",
     "cw.s.shuttle-plan": "4b5baeb97c208205",
-    "ind.s.shuttle-plan": "8aac2c387a69b510",
-    "cry.s.shuttle-plan": "8a562b1c68fc3dfc",
+    "ind.s.shuttle-plan": "139abf6a5979ca82",
+    "cry.s.shuttle-plan": "758b3736bf336270",
     "cw.s.patrol": "97bbf85be8b5b6c5",
     "cw.m.cutter": "2364f7e521345a84",
     "fed.s.sentinel": "3589e51de194ee40",
@@ -754,7 +779,7 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "rj.xs.fighter-plan": "6c51b7b3132d817e",
     "au.xs.fighter-plan": "d596c0fcd7d98296",
     "cw.xs.fighter-plan": "b23afca630151a37",
-    "ind.xs.fighter-plan": "29453be5c836a3f3",
+    "ind.xs.fighter-plan": "c7990b94362a922d",
     "cry.xs.fighter-plan": "04d65c3492826a4b",
   };
   const seen = new Set<string>();

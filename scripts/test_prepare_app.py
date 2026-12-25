@@ -5,12 +5,14 @@ import re
 import tempfile
 import unittest
 
+from check_published import missing_files
 from prepare_app import (
     DASHBOARD_ONLY_MANIFESTS,
     DASHBOARD_ONLY_RUNTIME,
     PUBLISHED_RUNTIME,
     ROOT,
     check_references,
+    drop_unused_crew_models,
     prepare,
     published_runtime_entries,
     superseded_crew_files,
@@ -300,8 +302,20 @@ class PrepareAppTests(unittest.TestCase):
             for file in old:
                 self.assertFalse((public / file).exists(), file)
             for file in ("crew/anims-r001/anim/crew-anims.glb", "crew/refit-r002/crew-body.glb",
-                         "crew/refit-r002/parts/outfits/gloves.black@narrow.glb"):
+                         "crew/flightline-r005/parts/outfits/gloves.black-narrow.glb.pack"):
                 self.assertTrue((public / file).is_file(), file)
+            # The game loads the packed glove (#759), so the unpacked one stays here.
+            self.assertFalse((public / "crew/refit-r002/parts/outfits/gloves.black@narrow.glb").exists())
+
+    def test_a_missing_file_stops_the_build(self):
+        with self.assertRaisesRegex(RuntimeError, "gone.glb"):
+            drop_unused_crew_models({}, {"crew/packs-r001/parts/gone.glb"})
+        with tempfile.TemporaryDirectory() as folder:
+            dist = Path(folder)
+            write(dist, "assets/there.glb")
+            write(dist, "assets/game.js", 'a("/assets/there.glb?v=1");b("/assets/gone.glb");c(`/assets/${x}.glb`)')
+            self.assertEqual(missing_files(dist, set()), {"/assets/gone.glb": {"assets/game.js"}})
+            self.assertEqual(missing_files(dist, {"/assets/gone.glb"}), {})
 
     def test_repeat_prepare_syncs_in_place_without_replacing_unchanged_tree(self):
         with tempfile.TemporaryDirectory() as folder:
