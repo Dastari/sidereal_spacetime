@@ -216,8 +216,9 @@ const ITEM_FIELDS: readonly FieldSpec[] = [
     integer: true,
     unit: "cells",
   }),
-  // The largest cargo crate takes 3,600 kg. A jump drive weighs 6,500 and waits at the exchange.
-  num("massKg", "Mass", 0, 8000, { required: true, unit: "kg" }),
+  // The largest cargo crate takes 3,600 kg. Heavier ship parts wait at the exchange: a jump drive
+  // weighs 6,500, the largest reactor 27,300.
+  num("massKg", "Mass", 0, 40_000, { required: true, unit: "kg" }),
   text("assetId", "World model asset", 80, {
     required: true,
     pattern: ASSET_ID,
