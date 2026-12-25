@@ -17,6 +17,7 @@ import type world from "./index";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { remembers } from "./ship-place";
 import {
+  orderOf,
   burnerOf,
   ensureRunId,
   sameRow,
@@ -326,7 +327,7 @@ export function saveJets(
   // list (and `saveDrives` is a no-op under `shipRun`), update `shipPlumes` directly without
   // re-reading `constructionFlightCompiled` or rewriting `shipRunningOrder`.
   if (shipPlumes && runningDb.shipRun && runningDb.shipRunningOrder) {
-    const order = runningDb.shipRunningOrder.shipId.find(shipId);
+    const order = orderOf(runningDb, shipId);
     if (
       order &&
       order.runId > 0 &&
@@ -459,8 +460,6 @@ export function dropJets(db: object, shipId: string) {
   if (shipRunning?.shipId.find(shipId)?.throttles.length)
     saveDrives(db as RunningDb, shipId, new Map());
 }
-const orderOf = (db: object, shipId: string) =>
-  (db as Partial<RunningDb>).shipRunningOrder?.shipId.find(shipId);
 function jetsOfPlume(
   sources: readonly string[],
   plume: { percent: ArrayLike<number>; redline: boolean },

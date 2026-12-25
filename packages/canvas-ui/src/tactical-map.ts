@@ -808,7 +808,9 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       });
       if (onStation.dockedShip && dockedShipPixel) {
         const real = project(onStation.dockedShip);
-        if (Math.hypot(real.x - dockedShipPixel.x, real.y - dockedShipPixel.y) > 2) {
+        if (
+          Math.hypot(real.x - dockedShipPixel.x, real.y - dockedShipPixel.y) > 2
+        ) {
           c.beginPath();
           c.moveTo(real.x, real.y);
           c.lineTo(dockedShipPixel.x, dockedShipPixel.y);

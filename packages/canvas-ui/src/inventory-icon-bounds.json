@@ -1,115 +1,115 @@
 {
   "/assets/crew/components/captain-back.png?revision=r002": [5, 4, 91, 92],
-  "/assets/crew/components/captain-belt.png?revision=r002": [4, 30, 92, 66],
-  "/assets/crew/components/captain-boots.png?revision=r002": [3, 16, 92, 80],
-  "/assets/crew/components/captain-chest.png?revision=r002": [4, 15, 92, 81],
-  "/assets/crew/components/captain-gloves.png?revision=r002": [5, 15, 91, 81],
-  "/assets/crew/components/captain-helmet.png?revision=r002": [4, 20, 92, 76],
-  "/assets/crew/components/captain-legs.png?revision=r002": [16, 12, 80, 92],
+  "/assets/crew/components/captain-belt.png?revision=r002": [2, 38, 94, 58],
+  "/assets/crew/components/captain-boots.png?revision=r002": [2, 15, 94, 81],
+  "/assets/crew/components/captain-chest.png?revision=r002": [4, 15, 94, 82],
+  "/assets/crew/components/captain-gloves.png?revision=r002": [6, 26, 90, 70],
+  "/assets/crew/components/captain-helmet.png?revision=r002": [4, 20, 92, 78],
+  "/assets/crew/components/captain-legs.png?revision=r002": [12, 5, 84, 94],
   "/assets/crew/components/captain-shoulders.png?revision=r002": [
-    5, 21, 91, 75
+    6, 30, 90, 67
   ],
-  "/assets/crew/components/engineer-back.png?revision=r002": [4, 5, 92, 91],
-  "/assets/crew/components/engineer-belt.png?revision=r002": [4, 16, 92, 80],
-  "/assets/crew/components/engineer-boots.png?revision=r002": [3, 19, 92, 77],
-  "/assets/crew/components/engineer-chest.png?revision=r002": [4, 16, 92, 80],
-  "/assets/crew/components/engineer-gloves.png?revision=r002": [5, 15, 91, 81],
-  "/assets/crew/components/engineer-helmet.png?revision=r002": [4, 9, 92, 87],
-  "/assets/crew/components/engineer-legs.png?revision=r002": [10, 4, 86, 92],
+  "/assets/crew/components/engineer-back.png?revision=r002": [2, 3, 93, 93],
+  "/assets/crew/components/engineer-belt.png?revision=r002": [2, 21, 94, 74],
+  "/assets/crew/components/engineer-boots.png?revision=r002": [2, 18, 94, 79],
+  "/assets/crew/components/engineer-chest.png?revision=r002": [2, 16, 94, 81],
+  "/assets/crew/components/engineer-gloves.png?revision=r002": [4, 25, 92, 71],
+  "/assets/crew/components/engineer-helmet.png?revision=r002": [4, 9, 93, 88],
+  "/assets/crew/components/engineer-legs.png?revision=r002": [5, 4, 91, 94],
   "/assets/crew/components/engineer-shoulders.png?revision=r002": [
-    5, 18, 91, 78
+    5, 25, 91, 73
   ],
-  "/assets/crew/components/engineer-visor.png?revision=r002": [4, 28, 92, 68],
+  "/assets/crew/components/engineer-visor.png?revision=r002": [2, 28, 94, 70],
   "/assets/crew/components/legacy-armor-expedition-chest.png?revision=r002": [
-    4, 15, 92, 81
+    4, 15, 92, 83
   ],
   "/assets/crew/components/legacy-helmet-explorer-helmet.png?revision=r002": [
-    4, 9, 92, 87
+    4, 9, 93, 88
   ],
   "/assets/crew/components/legacy-helmet-explorer-visor.png?revision=r002": [
-    4, 28, 92, 68
+    2, 28, 94, 70
   ],
   "/assets/crew/components/legacy-helmet-standard-helmet.png?revision=r002": [
-    4, 16, 92, 80
+    2, 16, 92, 82
   ],
   "/assets/crew/components/legacy-visor-standard-visor.png?revision=r002": [
-    4, 28, 92, 68
+    2, 28, 94, 70
   ],
-  "/assets/crew/components/marine-back.png?revision=r002": [4, 4, 92, 92],
-  "/assets/crew/components/marine-belt.png?revision=r002": [4, 26, 92, 70],
-  "/assets/crew/components/marine-boots.png?revision=r002": [3, 18, 92, 78],
-  "/assets/crew/components/marine-chest.png?revision=r002": [4, 14, 92, 82],
-  "/assets/crew/components/marine-gloves.png?revision=r002": [5, 12, 91, 84],
-  "/assets/crew/components/marine-helmet.png?revision=r002": [4, 4, 92, 92],
-  "/assets/crew/components/marine-legs.png?revision=r002": [9, 4, 87, 92],
-  "/assets/crew/components/marine-shoulders.png?revision=r002": [5, 17, 91, 79],
-  "/assets/crew/components/marine-visor.png?revision=r002": [4, 28, 92, 68],
-  "/assets/crew/components/mechanic-back.png?revision=r002": [4, 5, 92, 91],
-  "/assets/crew/components/mechanic-belt.png?revision=r002": [4, 16, 92, 80],
-  "/assets/crew/components/mechanic-boots.png?revision=r002": [3, 19, 92, 77],
-  "/assets/crew/components/mechanic-chest.png?revision=r002": [4, 16, 92, 80],
-  "/assets/crew/components/mechanic-gloves.png?revision=r002": [5, 15, 91, 81],
-  "/assets/crew/components/mechanic-helmet.png?revision=r002": [4, 16, 92, 80],
-  "/assets/crew/components/mechanic-legs.png?revision=r002": [8, 4, 88, 92],
+  "/assets/crew/components/marine-back.png?revision=r002": [3, 2, 92, 94],
+  "/assets/crew/components/marine-belt.png?revision=r002": [2, 33, 94, 63],
+  "/assets/crew/components/marine-boots.png?revision=r002": [2, 18, 94, 79],
+  "/assets/crew/components/marine-chest.png?revision=r002": [2, 14, 94, 83],
+  "/assets/crew/components/marine-gloves.png?revision=r002": [4, 20, 92, 77],
+  "/assets/crew/components/marine-helmet.png?revision=r002": [4, 4, 93, 94],
+  "/assets/crew/components/marine-legs.png?revision=r002": [3, 3, 93, 94],
+  "/assets/crew/components/marine-shoulders.png?revision=r002": [4, 21, 92, 75],
+  "/assets/crew/components/marine-visor.png?revision=r002": [2, 28, 94, 70],
+  "/assets/crew/components/mechanic-back.png?revision=r002": [2, 3, 93, 93],
+  "/assets/crew/components/mechanic-belt.png?revision=r002": [2, 21, 94, 74],
+  "/assets/crew/components/mechanic-boots.png?revision=r002": [2, 18, 94, 79],
+  "/assets/crew/components/mechanic-chest.png?revision=r002": [4, 16, 92, 82],
+  "/assets/crew/components/mechanic-gloves.png?revision=r002": [4, 25, 92, 71],
+  "/assets/crew/components/mechanic-helmet.png?revision=r002": [2, 16, 93, 82],
+  "/assets/crew/components/mechanic-legs.png?revision=r002": [4, 3, 93, 94],
   "/assets/crew/components/mechanic-shoulders.png?revision=r002": [
-    5, 18, 91, 78
+    5, 25, 91, 73
   ],
-  "/assets/crew/components/medic-back.png?revision=r008": [3, 5, 92, 91],
-  "/assets/crew/components/medic-belt.png?revision=r008": [4, 23, 92, 73],
-  "/assets/crew/components/medic-boots.png?revision=r008": [3, 18, 92, 78],
-  "/assets/crew/components/medic-chest.png?revision=r008": [4, 16, 92, 80],
-  "/assets/crew/components/medic-gloves.png?revision=r008": [5, 15, 91, 81],
-  "/assets/crew/components/medic-helmet.png?revision=r008": [7, 4, 89, 92],
-  "/assets/crew/components/medic-legs.png?revision=r008": [11, 4, 85, 92],
-  "/assets/crew/components/medic-shoulders.png?revision=r008": [5, 18, 91, 78],
-  "/assets/crew/components/medic-visor.png?revision=r008": [4, 28, 92, 68],
-  "/assets/crew/components/pilot-back.png?revision=r002": [3, 8, 92, 88],
-  "/assets/crew/components/pilot-belt.png?revision=r002": [4, 28, 92, 68],
-  "/assets/crew/components/pilot-boots.png?revision=r002": [3, 21, 92, 75],
-  "/assets/crew/components/pilot-chest.png?revision=r002": [4, 15, 92, 81],
-  "/assets/crew/components/pilot-gloves.png?revision=r002": [5, 16, 91, 80],
-  "/assets/crew/components/pilot-helmet.png?revision=r002": [6, 4, 90, 92],
-  "/assets/crew/components/pilot-legs.png?revision=r002": [12, 4, 84, 92],
-  "/assets/crew/components/pilot-shoulders.png?revision=r002": [5, 18, 91, 78],
-  "/assets/crew/components/pilot-visor.png?revision=r002": [4, 28, 92, 68],
-  "/assets/crew/components/recon-back.png?revision=r002": [9, 4, 87, 92],
-  "/assets/crew/components/recon-belt.png?revision=r002": [4, 22, 92, 74],
-  "/assets/crew/components/recon-boots.png?revision=r002": [3, 18, 92, 78],
-  "/assets/crew/components/recon-chest.png?revision=r002": [4, 16, 92, 80],
-  "/assets/crew/components/recon-gloves.png?revision=r002": [5, 15, 91, 81],
-  "/assets/crew/components/recon-helmet.png?revision=r002": [9, 4, 87, 92],
-  "/assets/crew/components/recon-legs.png?revision=r002": [12, 4, 85, 92],
-  "/assets/crew/components/recon-shoulders.png?revision=r002": [5, 18, 91, 78],
-  "/assets/crew/components/recon-visor.png?revision=r002": [4, 20, 92, 76],
-  "/assets/crew/components/salvage-back.png?revision=r002": [5, 4, 91, 92],
-  "/assets/crew/components/salvage-belt.png?revision=r002": [4, 16, 92, 80],
-  "/assets/crew/components/salvage-boots.png?revision=r002": [3, 19, 92, 77],
-  "/assets/crew/components/salvage-chest.png?revision=r002": [4, 16, 92, 80],
-  "/assets/crew/components/salvage-gloves.png?revision=r002": [5, 15, 91, 81],
-  "/assets/crew/components/salvage-helmet.png?revision=r002": [4, 16, 92, 80],
-  "/assets/crew/components/salvage-legs.png?revision=r002": [11, 4, 85, 92],
+  "/assets/crew/components/medic-back.png?revision=r008": [2, 4, 94, 92],
+  "/assets/crew/components/medic-belt.png?revision=r008": [2, 31, 93, 66],
+  "/assets/crew/components/medic-boots.png?revision=r008": [2, 17, 94, 79],
+  "/assets/crew/components/medic-chest.png?revision=r008": [2, 16, 93, 82],
+  "/assets/crew/components/medic-gloves.png?revision=r008": [6, 26, 90, 70],
+  "/assets/crew/components/medic-helmet.png?revision=r008": [7, 4, 90, 94],
+  "/assets/crew/components/medic-legs.png?revision=r008": [6, 4, 90, 92],
+  "/assets/crew/components/medic-shoulders.png?revision=r008": [5, 25, 91, 73],
+  "/assets/crew/components/medic-visor.png?revision=r008": [2, 28, 94, 70],
+  "/assets/crew/components/pilot-back.png?revision=r002": [2, 6, 93, 90],
+  "/assets/crew/components/pilot-belt.png?revision=r002": [2, 35, 94, 62],
+  "/assets/crew/components/pilot-boots.png?revision=r002": [3, 21, 94, 76],
+  "/assets/crew/components/pilot-chest.png?revision=r002": [4, 15, 93, 82],
+  "/assets/crew/components/pilot-gloves.png?revision=r002": [4, 27, 92, 71],
+  "/assets/crew/components/pilot-helmet.png?revision=r002": [6, 4, 91, 94],
+  "/assets/crew/components/pilot-legs.png?revision=r002": [7, 3, 89, 94],
+  "/assets/crew/components/pilot-shoulders.png?revision=r002": [5, 25, 91, 73],
+  "/assets/crew/components/pilot-visor.png?revision=r002": [2, 28, 94, 70],
+  "/assets/crew/components/recon-back.png?revision=r002": [7, 4, 87, 94],
+  "/assets/crew/components/recon-belt.png?revision=r002": [2, 26, 94, 71],
+  "/assets/crew/components/recon-boots.png?revision=r002": [2, 18, 94, 80],
+  "/assets/crew/components/recon-chest.png?revision=r002": [3, 16, 94, 82],
+  "/assets/crew/components/recon-gloves.png?revision=r002": [4, 25, 92, 71],
+  "/assets/crew/components/recon-helmet.png?revision=r002": [8, 3, 88, 94],
+  "/assets/crew/components/recon-legs.png?revision=r002": [6, 4, 90, 94],
+  "/assets/crew/components/recon-shoulders.png?revision=r002": [5, 25, 91, 73],
+  "/assets/crew/components/recon-visor.png?revision=r002": [2, 20, 94, 78],
+  "/assets/crew/components/salvage-back.png?revision=r002": [4, 2, 91, 92],
+  "/assets/crew/components/salvage-belt.png?revision=r002": [2, 21, 94, 74],
+  "/assets/crew/components/salvage-boots.png?revision=r002": [2, 18, 94, 79],
+  "/assets/crew/components/salvage-chest.png?revision=r002": [2, 16, 94, 81],
+  "/assets/crew/components/salvage-gloves.png?revision=r002": [4, 25, 92, 71],
+  "/assets/crew/components/salvage-helmet.png?revision=r002": [2, 16, 92, 82],
+  "/assets/crew/components/salvage-legs.png?revision=r002": [6, 3, 90, 94],
   "/assets/crew/components/salvage-shoulders.png?revision=r002": [
-    5, 18, 91, 78
+    5, 25, 91, 73
   ],
-  "/assets/crew/components/salvage-visor.png?revision=r002": [4, 28, 92, 68],
-  "/assets/crew/components/scientist-back.png?revision=r002": [4, 4, 92, 92],
-  "/assets/crew/components/scientist-belt.png?revision=r002": [4, 28, 92, 68],
-  "/assets/crew/components/scientist-boots.png?revision=r002": [3, 18, 92, 78],
+  "/assets/crew/components/salvage-visor.png?revision=r002": [2, 28, 94, 70],
+  "/assets/crew/components/scientist-back.png?revision=r002": [2, 3, 93, 93],
+  "/assets/crew/components/scientist-belt.png?revision=r002": [2, 35, 94, 62],
+  "/assets/crew/components/scientist-boots.png?revision=r002": [2, 17, 94, 79],
   "/assets/crew/components/scientist-chest.png?revision=r002": [4, 15, 92, 81],
-  "/assets/crew/components/scientist-gloves.png?revision=r002": [5, 15, 91, 81],
-  "/assets/crew/components/scientist-legs.png?revision=r002": [17, 5, 79, 92],
+  "/assets/crew/components/scientist-gloves.png?revision=r002": [6, 26, 90, 70],
+  "/assets/crew/components/scientist-legs.png?revision=r002": [14, 5, 81, 92],
   "/assets/crew/components/scientist-shoulders.png?revision=r002": [
-    5, 18, 91, 78
+    5, 25, 91, 73
   ],
-  "/assets/crew/components/security-back.png?revision=r002": [5, 4, 91, 92],
-  "/assets/crew/components/security-belt.png?revision=r002": [4, 22, 92, 74],
-  "/assets/crew/components/security-boots.png?revision=r002": [3, 18, 92, 78],
-  "/assets/crew/components/security-chest.png?revision=r002": [4, 16, 92, 80],
-  "/assets/crew/components/security-gloves.png?revision=r002": [5, 15, 91, 81],
-  "/assets/crew/components/security-helmet.png?revision=r002": [4, 18, 92, 78],
-  "/assets/crew/components/security-legs.png?revision=r002": [12, 4, 84, 92],
+  "/assets/crew/components/security-back.png?revision=r002": [5, 3, 91, 94],
+  "/assets/crew/components/security-belt.png?revision=r002": [2, 26, 94, 71],
+  "/assets/crew/components/security-boots.png?revision=r002": [2, 18, 94, 80],
+  "/assets/crew/components/security-chest.png?revision=r002": [4, 16, 94, 82],
+  "/assets/crew/components/security-gloves.png?revision=r002": [4, 25, 92, 71],
+  "/assets/crew/components/security-helmet.png?revision=r002": [2, 18, 94, 79],
+  "/assets/crew/components/security-legs.png?revision=r002": [7, 3, 89, 94],
   "/assets/crew/components/security-shoulders.png?revision=r002": [
-    5, 18, 91, 78
+    5, 25, 91, 73
   ],
   "/assets/crew/faction-uniques-r001/icons/unique-aegis-bulkhead.png": [
     29, 9, 355, 183
@@ -403,7 +403,7 @@
     45, 9, 243, 183
   ],
   "/assets/crew/field-items-r001/icons/baton.png?v=2747a84f": [14, 11, 274, 85],
-  "/assets/crew/field-items-r001/icons/beam_rifle.png?v=10e50e01": [
+  "/assets/crew/field-items-r001/icons/beam_rifle.png?v=e26c81c3": [
     72, 9, 312, 183
   ],
   "/assets/crew/field-items-r001/icons/bilgefire.png?v=bc86b3a7": [
@@ -412,7 +412,7 @@
   "/assets/crew/field-items-r001/icons/cargo_box.png?v=8b9f2655": [
     9, 28, 183, 164
   ],
-  "/assets/crew/field-items-r001/icons/compact_carbine.png?v=7c4253b5": [
+  "/assets/crew/field-items-r001/icons/compact_carbine.png?v=05397ce3": [
     91, 9, 293, 183
   ],
   "/assets/crew/field-items-r001/icons/data_pad.png?v=98faf95a": [
@@ -459,7 +459,7 @@
     9, 50, 183, 142
   ],
   "/assets/crew/field-items-r001/icons/grenade.png?v=e544bf33": [21, 4, 75, 92],
-  "/assets/crew/field-items-r001/icons/heavy_gun.png?v=8baf5744": [
+  "/assets/crew/field-items-r001/icons/heavy_gun.png?v=1dfd74d6": [
     80, 9, 304, 183
   ],
   "/assets/crew/field-items-r001/icons/mag_carbine.png?v=ede4cdd3": [
@@ -579,13 +579,13 @@
   "/assets/crew/field-items-r001/icons/part_wire.png?v=dcf61c02": [
     10, 4, 86, 92
   ],
-  "/assets/crew/field-items-r001/icons/pistol.png?v=9d41d1c8": [
+  "/assets/crew/field-items-r001/icons/pistol.png?v=6bbc6b85": [
     43, 9, 245, 183
   ],
   "/assets/crew/field-items-r001/icons/power_cell.png?v=a093121a": [
     4, 23, 92, 169
   ],
-  "/assets/crew/field-items-r001/icons/rail_rifle.png?v=18e5bbc0": [
+  "/assets/crew/field-items-r001/icons/rail_rifle.png?v=c8164398": [
     62, 9, 322, 183
   ],
   "/assets/crew/field-items-r001/icons/repair_tool.png?v=bff0eb72": [
@@ -594,7 +594,7 @@
   "/assets/crew/field-items-r001/icons/resource_canister.png?v=0929db39": [
     4, 24, 92, 168
   ],
-  "/assets/crew/field-items-r001/icons/rifle.png?v=66e27c02": [44, 9, 340, 183],
+  "/assets/crew/field-items-r001/icons/rifle.png?v=bdb33b17": [44, 9, 340, 183],
   "/assets/crew/field-items-r001/icons/sample_scanner.png?v=7fa69a40": [
     14, 9, 178, 183
   ],
@@ -623,7 +623,7 @@
   "/assets/crew/field-items-r001/icons/ship_torpedo.png?v=9a505edc": [
     14, 14, 274, 178
   ],
-  "/assets/crew/field-items-r001/icons/shotgun.png?v=674c99fe": [
+  "/assets/crew/field-items-r001/icons/shotgun.png?v=96e0a5b0": [
     27, 9, 357, 183
   ],
   "/assets/crew/field-items-r001/icons/silencer_l.png?v=4d2de7a3": [
@@ -635,7 +635,7 @@
   "/assets/crew/field-items-r001/icons/silencer_s.png?v=a1c78f90": [
     4, 25, 92, 71
   ],
-  "/assets/crew/field-items-r001/icons/smg.png?v=a808ca99": [46, 9, 242, 183],
+  "/assets/crew/field-items-r001/icons/smg.png?v=b6477787": [46, 9, 242, 183],
   "/assets/crew/field-items-r001/icons/stun_gun.png?v=ba7e63c8": [
     9, 11, 183, 181
   ],
@@ -647,49 +647,49 @@
   ],
   "/assets/crew/field-items-r001/icons/wrench.png?v=c35064da": [38, 4, 250, 92],
   "/assets/crew/legendary-guns-r001/icons/legend-am20-headland.png": [
-    30, 19, 371, 169
+    19, 17, 365, 175
   ],
   "/assets/crew/legendary-guns-r001/icons/legend-br71-treeline.png": [
-    44, 7, 356, 180
+    39, 9, 345, 183
   ],
   "/assets/crew/legendary-guns-r001/icons/legend-bs12-hatchway.png": [
-    30, 18, 373, 173
+    19, 14, 365, 178
   ],
   "/assets/crew/legendary-guns-r001/icons/legend-cb1-shearline.png": [
-    38, 20, 288, 76
+    14, 16, 274, 80
   ],
   "/assets/crew/legendary-guns-r001/icons/legend-hg30-drumfire.png": [
-    29, 9, 372, 177
+    21, 9, 363, 183
   ],
   "/assets/crew/legendary-guns-r001/icons/legend-hr12-bailiff.png": [
-    23, 11, 280, 176
+    14, 9, 274, 183
   ],
   "/assets/crew/legendary-guns-r001/icons/legend-la8-halyard.png": [
-    45, 10, 355, 178
+    38, 9, 346, 183
   ],
   "/assets/crew/legendary-guns-r001/icons/legend-lp4-proctor.png": [
-    37, 13, 260, 176
+    33, 9, 255, 183
   ],
   "/assets/crew/legendary-guns-r001/icons/legend-ls9-tandem.png": [
-    24, 14, 276, 172
+    14, 13, 274, 179
   ],
   "/assets/crew/legendary-guns-r001/icons/legend-lx14-plumbline.png": [
-    29, 20, 377, 166
+    19, 21, 365, 171
   ],
   "/assets/crew/legendary-guns-r001/icons/legend-pa21-mainstay.png": [
-    44, 9, 356, 178
+    36, 9, 348, 183
   ],
   "/assets/crew/legendary-guns-r001/icons/legend-pc17-vedette.png": [
-    56, 9, 341, 182
+    51, 9, 333, 183
   ],
   "/assets/crew/legendary-guns-r001/icons/legend-pr2-overmatch.png": [
-    29, 18, 379, 167
+    19, 19, 365, 173
   ],
   "/assets/crew/legendary-guns-r001/icons/legend-ps16-scour.png": [
-    61, 11, 331, 177
+    52, 9, 332, 183
   ],
   "/assets/crew/legendary-guns-r001/icons/legend-sx5-stillwater.png": [
-    31, 9, 270, 176
+    24, 9, 264, 183
   ],
   "/assets/crew/military-guns-r001/icons/bastion-ballistic.png": [
     25, 9, 359, 183
@@ -783,58 +783,58 @@
     39, 9, 249, 183
   ],
   "/assets/crew/wardrobe/r001/icons/suit-body.png?revision=r001": [
-    12, 4, 84, 92
+    10, 4, 86, 94
   ],
   "/assets/crew/wardrobe/r001/icons/suit-boots.png?revision=r001": [
-    3, 18, 92, 78
+    2, 18, 94, 79
   ],
   "/assets/crew/wardrobe/r001/icons/suit-helmet.png?revision=r001": [
-    6, 4, 90, 92
+    4, 4, 92, 94
   ],
   "/assets/crew/wardrobe/r001/icons/suit-pack.png?revision=r001": [
-    9, 4, 87, 92
+    7, 2, 88, 93
   ],
-  "/assets/crew/wardrobe/r001/icons/t1-back.png?revision=r001": [3, 6, 92, 90],
-  "/assets/crew/wardrobe/r001/icons/t1-belt.png?revision=r001": [4, 22, 92, 74],
+  "/assets/crew/wardrobe/r001/icons/t1-back.png?revision=r001": [2, 5, 93, 91],
+  "/assets/crew/wardrobe/r001/icons/t1-belt.png?revision=r001": [2, 26, 94, 71],
   "/assets/crew/wardrobe/r001/icons/t1-boots.png?revision=r001": [
-    3, 18, 92, 78
+    2, 17, 94, 80
   ],
   "/assets/crew/wardrobe/r001/icons/t1-chest.png?revision=r001": [
-    4, 15, 92, 81
+    4, 15, 92, 83
   ],
   "/assets/crew/wardrobe/r001/icons/t1-gloves.png?revision=r001": [
-    5, 10, 91, 86
+    4, 17, 92, 79
   ],
-  "/assets/crew/wardrobe/r001/icons/t1-legs.png?revision=r001": [10, 4, 86, 92],
+  "/assets/crew/wardrobe/r001/icons/t1-legs.png?revision=r001": [5, 4, 90, 94],
   "/assets/crew/wardrobe/r001/icons/t1-shoulders.png?revision=r001": [
-    5, 18, 91, 78
+    5, 25, 91, 73
   ],
-  "/assets/crew/wardrobe/r001/icons/t2-back.png?revision=r001": [4, 4, 92, 92],
-  "/assets/crew/wardrobe/r001/icons/t2-belt.png?revision=r001": [4, 22, 92, 74],
+  "/assets/crew/wardrobe/r001/icons/t2-back.png?revision=r001": [2, 3, 93, 93],
+  "/assets/crew/wardrobe/r001/icons/t2-belt.png?revision=r001": [2, 26, 94, 71],
   "/assets/crew/wardrobe/r001/icons/t2-boots.png?revision=r001": [
-    3, 18, 92, 78
+    2, 18, 94, 80
   ],
   "/assets/crew/wardrobe/r001/icons/t2-chest.png?revision=r001": [
-    4, 14, 92, 82
+    4, 14, 93, 83
   ],
   "/assets/crew/wardrobe/r001/icons/t2-gloves.png?revision=r001": [
-    5, 10, 91, 86
+    4, 17, 92, 79
   ],
-  "/assets/crew/wardrobe/r001/icons/t2-legs.png?revision=r001": [10, 4, 86, 92],
+  "/assets/crew/wardrobe/r001/icons/t2-legs.png?revision=r001": [5, 4, 91, 94],
   "/assets/crew/wardrobe/r001/icons/t2-shoulders.png?revision=r001": [
-    5, 18, 91, 78
+    4, 24, 91, 73
   ],
   "/assets/crew/wardrobe/r001/icons/uniform-command.png?revision=r001": [
-    11, 4, 85, 92
+    11, 4, 86, 94
   ],
   "/assets/crew/wardrobe/r001/icons/uniform-engineering.png?revision=r001": [
-    11, 4, 85, 92
+    10, 4, 86, 94
   ],
   "/assets/crew/wardrobe/r001/icons/uniform-medical.png?revision=r001": [
-    12, 4, 84, 92
+    10, 4, 85, 92
   ],
   "/assets/crew/wardrobe/r001/icons/uniform-security.png?revision=r001": [
-    11, 4, 85, 92
+    11, 4, 86, 94
   ],
   "/assets/ship-components/icons-r001/airlock.exterior.md.webp?v=02e1a918": [
     74, 8, 178, 160
@@ -989,8 +989,8 @@
   "/assets/ship-components/icons-r001/resonance-drive.aurelian.sm.webp?v=1fc1199a": [
     28, 10, 227, 194
   ],
-  "/assets/ship-components/icons-r001/sensor-dish.sm.webp?v=6b42bdab": [
-    6, 51, 122, 205
+  "/assets/ship-components/icons-r001/sensor-dish.sm.webp?v=608ee69b": [
+    6, 52, 122, 204
   ],
   "/assets/ship-components/icons-r001/shield-emitter.md.webp?v=0d12f060": [
     6, 52, 122, 204

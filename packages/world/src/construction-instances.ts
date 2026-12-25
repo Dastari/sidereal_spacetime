@@ -1,3 +1,4 @@
+import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { saveCharacter, saveWalkStep, supportedBody } from "./character-place";
 import { activeCharacterFor } from "./active-character";
 import { furnishingState } from "./ship-furnishings-tables";
@@ -510,6 +511,8 @@ export function refitInstance(
     spawnY: plan.spawn.positionM[1],
   };
   ctx.db.constructionInstance.id.update(nextInstance);
+  if (ctx.db.shipSystemsState?.shipId.find(instance.id))
+    markShipSystemsDirty(ctx, instance.id, "refit");
 
   // Sync decks atomically (keep stable deck UUIDs for matching source decks).
   const nextDeckIds = new Set<string>();

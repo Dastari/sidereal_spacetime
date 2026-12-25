@@ -25,6 +25,7 @@ import type {
   shipPlumes,
 } from "./shown-figures-tables";
 import { wakeShipPower } from "./ship-rest";
+import { rowsOfStep } from "./step-memory";
 import { JETS, JET_ORDERS, noteChange } from "./view-marks";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
@@ -149,7 +150,7 @@ export function ensureDurableBurnsOnIsolateMiss(
   )
     return false;
   if (burnTickOf(db, shipId) >= expectedTick) return false;
-  const order = db.shipRunningOrder?.shipId.find(shipId);
+  const order = orderOf(db, shipId);
   const plumes =
     order?.runId && db.shipPlumes
       ? db.shipPlumes.id.find(order.runId)
@@ -190,13 +191,39 @@ const trimTrailingZeros = (values: number[]) => {
   return end === values.length ? values : values.slice(0, end);
 };
 
+const ORDERS = Symbol("running orders"),
+  RUNS = Symbol("running figures");
+const kept = <K, R>(db: object, key: symbol) =>
+  rowsOfStep(db, key, () => new Map<K, R | undefined>());
+function keptRow<K, R>(
+  db: object,
+  key: symbol,
+  id: K,
+  read: () => R | null | undefined,
+): R | undefined {
+  const rows = kept<K, R>(db, key);
+  if (!rows) return read() ?? undefined;
+  if (!rows.has(id)) rows.set(id, read() ?? undefined);
+  return rows.get(id);
+}
+/** The names of the places in the lists of a ship. A step asks for them some fifteen times for each
+ * ship, so it reads them once (#616); `saveOrder` is the only one to write them. */
+export const orderOf = (
+  db: Pick<ReadDb, "shipRunningOrder">,
+  shipId: string,
+): Order | undefined =>
+  keptRow(db, ORDERS, shipId, () => db.shipRunningOrder?.shipId.find(shipId));
+/** Written only by `save` below. */
+const runOf = (db: ReadDb, id: number): CompactRun | undefined =>
+  keptRow(db, RUNS, id, () => db.shipRun?.id.find(id));
+
 function runRowOf(
   db: ReadDb,
   shipId: string,
 ): Omit<CompactRun, "id"> | undefined {
-  const runId = db.shipRunningOrder?.shipId.find(shipId)?.runId ?? 0;
+  const runId = orderOf(db, shipId)?.runId ?? 0;
   if (runId > 0) {
-    const compact = db.shipRun?.id.find(runId);
+    const compact = runOf(db, runId);
     if (compact) return compact;
   }
   return db.shipRunning?.shipId.find(shipId) ?? undefined;
@@ -210,10 +237,7 @@ export function tanksOf(
   shipId: string,
 ): Tank[] {
   const rows = [...db.shipPropellant.by_ship.filter(shipId)],
-    now = byId(
-      db.shipRunningOrder?.shipId.find(shipId)?.tanks,
-      runRowOf(db, shipId)?.fuelL,
-    );
+    now = byId(orderOf(db, shipId)?.tanks, runRowOf(db, shipId)?.fuelL);
   return rows.map((row) => {
     const remainingL = now.get(row.id);
     return remainingL === undefined ? row : { ...row, remainingL };
@@ -226,7 +250,7 @@ export function devicesOf(
 ): Device[] {
   const rows = [...db.shipPowerDevice.by_ship.filter(shipId)],
     now = byId(
-      db.shipRunningOrder?.shipId.find(shipId)?.stores,
+      orderOf(db, shipId)?.stores,
       db.shipCharge?.shipId.find(shipId)?.energyJ,
     );
   return rows.map((row) => {
@@ -270,12 +294,12 @@ export function burnsOf(db: ReadDb, shipId: string) {
     return { tick: transient.tick, burns: new Map(transient.burns) };
   }
   if (!row?.burnTick) return undefined;
-  const { burns } = db.shipRunningOrder!.shipId.find(shipId)!;
+  const { burns } = orderOf(db, shipId)!;
   return { tick: row.burnTick, burns: byId(burns, row.burns) };
 }
 /** How hard each drive of a ship fires, 0 to 1, by blueprint mount. */
 export function drivesOf(db: ReadDb, shipId: string) {
-  const order = db.shipRunningOrder?.shipId.find(shipId);
+  const order = orderOf(db, shipId);
   const plumes =
     order?.runId && db.shipPlumes
       ? db.shipPlumes.id.find(order.runId)
@@ -304,7 +328,7 @@ export function saveOrder(
   shipId: string,
   lists: Lists,
 ) {
-  const old = db.shipRunningOrder.shipId.find(shipId);
+  const old = orderOf(db, shipId);
   const next = {
     shipId,
     ...{ tanks: [], stores: [], burns: [], drives: [], engines: [] },
@@ -318,9 +342,9 @@ export function saveOrder(
     for (const topic of [JET_ORDERS, JETS]) noteChange(db, topic);
   if (!old) db.shipRunningOrder.insert(next);
   else if (!sameRow(old, next)) db.shipRunningOrder.shipId.update(next);
+  else return;
+  kept<string, Order>(db, ORDERS)?.set(shipId, next);
 }
-const orderOf = (db: ReadDb, shipId: string) =>
-  db.shipRunningOrder?.shipId.find(shipId);
 type RunIdDb = Pick<Db, "shipRunningOrder"> &
   Partial<
     Pick<Db, "shipRun" | "shipPlumes" | "shipFuelMeter" | "shipBurnerMeter">
@@ -364,7 +388,7 @@ export function dropCompactShown(
   shipId: string,
 ) {
   clearTransientBurns(shipId);
-  const runId = db.shipRunningOrder?.shipId.find(shipId)?.runId ?? 0;
+  const runId = orderOf(db, shipId)?.runId ?? 0;
   if (runId <= 0) return;
   noteChange(db, JETS);
   for (const table of [db.shipPlumes, db.shipFuelMeter, db.shipBurnerMeter] as (
@@ -388,8 +412,7 @@ function save(
   if (db.shipRun) {
     const order = orderOf(db, shipId);
     const currentId = order?.runId ?? 0;
-    const oldCompact =
-      currentId > 0 ? db.shipRun.id.find(currentId) : undefined;
+    const oldCompact = currentId > 0 ? runOf(db, currentId) : undefined;
     if (!oldCompact) {
       const legacy = db.shipRunning.shipId.find(shipId);
       const tanks = legacy ? [] : [...db.shipPropellant.by_ship.filter(shipId)];
@@ -397,7 +420,7 @@ function save(
         saveOrder(db, shipId, { tanks: tanks.map((t) => t.id) });
       const id = currentId > 0 ? currentId : freeRunId(db);
       saveOrder(db, shipId, { runId: id });
-      db.shipRun.insert({
+      const first = db.shipRun.insert({
         id,
         burnTick: change.burnTick ?? legacy?.burnTick ?? 0n,
         energyJ: change.energyJ ?? legacy?.energyJ ?? 0,
@@ -414,6 +437,7 @@ function save(
         fuelL: change.fuelL ?? legacy?.fuelL ?? tanks.map((t) => t.remainingL),
         burns: trimTrailingZeros([...(change.burns ?? legacy?.burns ?? [])]),
       });
+      kept<number, CompactRun>(db, RUNS)?.set(id, first);
       if (legacy) db.shipRunning.shipId.delete(shipId);
       return true;
     }
@@ -439,6 +463,7 @@ function save(
     };
     if (!sameRow(oldCompact, next)) {
       db.shipRun.id.update(next);
+      kept<number, CompactRun>(db, RUNS)?.set(next.id, next);
       return true;
     }
     return false;
@@ -587,6 +612,7 @@ export function settleShip(
   const order = orderOf(db, shipId);
   if (order?.runId && db.shipRun) {
     if (db.shipRun.id.find(order.runId)) db.shipRun.id.delete(order.runId);
+    kept<number, CompactRun>(db, RUNS)?.delete(order.runId);
   }
   if (db.shipRunning?.shipId.find(shipId)) db.shipRunning.shipId.delete(shipId);
   wakeShipPower(db, shipId);
