@@ -552,6 +552,12 @@ describe("the work of the people on the stations", () => {
     start("keystone.cargo-inspector");
     expect(talk().text).toMatch(/^The loader works where I can see/);
   });
+  test("the last person of a job says what they have to say about it", () => {
+    take("short-weight");
+    for (let n = 0; n < 10; n++) inRoom("cargo");
+    start("keystone.cargo-inspector");
+    expect(talk().text).toMatch(/^Show me that list/);
+  });
 });
 
 describe("the first job of a new player", () => {

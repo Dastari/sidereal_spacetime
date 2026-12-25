@@ -6,7 +6,6 @@ import type { CanvasUI } from "./toolkit";
 import { palette } from "./toolkit";
 import type { Rect } from "./layout";
 import { ITEM_RARITY_PALETTES, itemRarity } from "./item-frame";
-import { drawHudIcon, type HudIconKind } from "./hud-icons";
 import { drawStackBadge } from "./inventory-controls";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { uiTheme } from "@sidereal/ui/theme";
@@ -221,16 +220,6 @@ export function drawActionBar(
       main.y + 6,
       { size: 13, color: palette.muted, align: "right", width: main.w - 90 },
     );
-  const glyphs: HudIconKind[] = [
-    "dash",
-    "crosshair",
-    "shield",
-    "scan",
-    "medkit",
-    "emp",
-    "gear",
-    "bolt",
-  ];
   function cell(entry: Entry, box: Rect, index: number, isQuick = false) {
     const id = isQuick ? "quick-slot-" + index : "tool-" + index,
       key = isQuick ? (index ? "0" : "9") : String(index + 1);
@@ -268,7 +257,6 @@ export function drawActionBar(
     const cx = box.x + box.w / 2;
     const cy = box.y + box.h / 2 + (narrow ? 8 : 4);
     const side = Math.max(1, Math.min(box.w - 5, box.h - (narrow ? 22 : 10)));
-    const glyph = Math.min(side, 28);
     if (entry) {
       options.icon(ui, entry.definition, {
         x: cx - side / 2,
@@ -276,21 +264,15 @@ export function drawActionBar(
         w: side,
         h: side,
       });
-    } else if (!isQuick && index < 5) {
-      drawHudIcon(
-        ui,
-        { x: cx - glyph / 2, y: cy - glyph / 2, w: glyph, h: glyph },
-        glyphs[index],
-        { color: options.binding ? palette.blue : palette.muted },
-      );
     } else if (!isQuick) {
-      // Reserved positions cannot accept an assignment.
-      const mark = Math.min(side, 18);
+      // The first five take an item; the others wait for an ability.
+      const open = index < 5,
+        mark = Math.min(side, 18);
       drawIcon(
         ui,
         { x: cx - mark / 2, y: cy - mark / 2, w: mark, h: mark },
-        "lock",
-        { color: colors.border },
+        open ? "add" : "lock",
+        { color: open && options.binding ? palette.blue : colors.border },
       );
     }
     drawInputHint(
@@ -306,7 +288,7 @@ export function drawActionBar(
       ui.text("◆", box.x + box.w - 13, box.y + box.h - 15, 10, palette.blue);
     const label = isQuick
       ? `${key}: ${entry?.definition.name ?? "empty quick slot"}; ${options.binding ? "bind selected item" : entry?.supply ? "review supply" : entry ? "inspect item" : "open inventory"}`
-      : `${key}: ${entry?.definition.name ?? (index >= 5 ? "place for an ability from the Skills window" : "unassigned action")}${options.assign && index < 5 ? "; assign selected item" : ""}`;
+      : `${key}: ${entry?.definition.name ?? (index >= 5 ? "place for an ability from the Skills window" : "empty; choose an item in the inventory")}${options.assign && index < 5 ? "; assign selected item" : ""}`;
     ui.hits.push({
       id,
       label:

@@ -49,7 +49,8 @@ interface News {
 const during = (quest: string, text: string): News => ({
   key: `during-${quest}`,
   text,
-  when: state(quest, "active"),
+  // Where talking to them is the last thing to do, the quest is ready before they say a word.
+  when: { any: [state(quest, "active"), state(quest, "ready")] },
   minutes: 3,
 });
 /** What somebody says around one quest of theirs. */

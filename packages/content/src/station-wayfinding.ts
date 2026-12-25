@@ -1050,7 +1050,7 @@ export function stationGuide(
   return { to, distance: ways.next(from, to)?.distance ?? 0, legs };
 }
 /** How far from a wall the way runs between two doors in it: clear of what stands along it. */
-const OFF_WALL_M = 2.5,
+const OFF_WALL_M = 5,
   NEAR_WALL_M = 1.5;
 /** So far in front of an airlock the way runs along it: what lies in a bay is close behind. */
 const LOCK_FRONT_M = 0.9;
