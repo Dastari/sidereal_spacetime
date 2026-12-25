@@ -51,6 +51,7 @@ const order = {
   armourId: "none",
   fire: "full",
   returns: "never",
+  side: "",
 };
 
 export async function subscribeArena(p: StationPlayer, wait: Wait) {
