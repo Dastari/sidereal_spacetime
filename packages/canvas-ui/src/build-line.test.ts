@@ -99,6 +99,18 @@ test("every control lies on the screen and apart at every size", () =>
     },
   ));
 
+test("every piece has room for its name on a small screen", () =>
+  every(
+    [
+      [1024, 640],
+      [390, 780],
+    ],
+    (w, h) => {
+      const { list } = buildLineLayout({ x: 0, y: 0, w, h }, 15);
+      expect(Math.min(...list.map((r) => r.w))).toBeGreaterThan(70);
+    },
+  ));
+
 test("the room takes the pointer and the keys for turning and walking", () => {
   const { ui, view } = open({ width: 1280, height: 720 });
   expect([ui.modal, ui.allowScenePointer]).toEqual([true, true]);
@@ -115,7 +127,7 @@ test("it builds the plan that is drawn, never a later one", () => {
   buttons.get("build-commit")!.run();
   expect(actions.build).not.toHaveBeenCalled();
   // What the pointer says meanwhile does not matter.
-  change({ plan: "one belt", status: "Something stands there already." });
+  change({ plan: "one belt", status: "There is no free floor." });
   buttons.get("build-commit")!.run();
   expect(actions.build).toHaveBeenCalledOnce();
   buttons.get("build-tool-take")!.run();

@@ -6,6 +6,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { playback } from "../orbital-motion";
 import { DARK_ROOM, roomPowerLight } from "./running-dark";
+import { shipSystems, type ShipSystems } from "./orbital-systems";
 import { bindCabinBounce, type CabinBounce } from "./orbital-bounce";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { createStaticMaterialFreeze } from "../static-material-freeze";
@@ -84,4 +85,32 @@ it("rooms go dim on the last of the batteries and dark without power, and do not
   const { amount, out } = light("out", 3.3, 0.3);
   expect([amount, out]).toEqual([0.5, 0.5]);
   expect({ ...light("out", 4, 0.7) }).toEqual({ amount: 1, out: 1 });
+});
+
+it("keeps the lamps frozen while only the output of the reactor changes", () => {
+  engine = new NullEngine();
+  const scene = new Scene(engine);
+  const root = new TransformNode("ship", scene);
+  const lamp = CreateBox("lamp", {}, scene);
+  lamp.parent = root;
+  lamp.metadata = { authoredStudy: true };
+  const glass = new PBRMaterial("emit_w", scene);
+  glass.emissiveIntensity = 2;
+  lamp.material = glass;
+  const controls = playback();
+  const update = shipSystems(root, controls, 1000);
+  const at = (generationW: number, corePowered = true) =>
+    ({
+      shipId: "a",
+      power: { generationW, energyJ: 5, corePowered, brownout: false },
+    }) as unknown as ShipSystems;
+  update(at(200), 0, false);
+  glass.freeze();
+  expect(update(at(600), 50, false)).toBe(true);
+  expect(controls.load).toBe(0.6);
+  expect(glass.isFrozen).toBe(true);
+  expect(glass.emissiveIntensity).toBe(2);
+  expect(update(at(600, false), 100, false)).toBe(true);
+  expect(glass.isFrozen).toBe(false);
+  expect(glass.emissiveIntensity).toBeLessThan(2);
 });

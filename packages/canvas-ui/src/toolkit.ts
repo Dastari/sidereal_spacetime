@@ -1,4 +1,8 @@
-import { canvasFont, loadCanvasFonts, type CanvasTypeface } from "./typography";
+import {
+  canvasFont,
+  watchCanvasFonts,
+  type CanvasTypeface,
+} from "./typography";
 import type { Layer } from "@babylonjs/core/Layers/layer";
 import { contains, type Rect } from "./layout";
 import { measureInk, unite } from "./ink";
@@ -1201,6 +1205,7 @@ export class CanvasUI {
   }
   pointerAction: (event: PointerAction) => boolean = () => false;
   private dirty = true;
+  private unwatchFonts?: () => void;
   private lastPaint = 0;
   private repaintCount = 0;
   private skippedUnchangedCount = 0;
@@ -1333,7 +1338,7 @@ export class CanvasUI {
     // re-evaluate once the move has finished propagating.
     window.addEventListener("pointermove", this.afterMove);
     document.addEventListener?.("pointerlockchange", this.afterMove);
-    loadCanvasFonts().then(() => {
+    this.unwatchFonts = watchCanvasFonts(() => {
       this.measureCache?.clear();
       this.textInput?.resetMetrics();
       this.invalidate();
@@ -3582,6 +3587,7 @@ export class CanvasUI {
     this.clipboardRequest++;
     this.surface?.stop();
     if (this.rasterFrame) cancelAnimationFrame(this.rasterFrame);
+    this.unwatchFonts?.();
     this.canvas.removeEventListener("pointerdown", this.down, true);
     this.canvas.removeEventListener("pointermove", this.move, true);
     this.canvas.removeEventListener("pointerup", this.up, true);
