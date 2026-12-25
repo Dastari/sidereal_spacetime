@@ -138,6 +138,10 @@ const PRINT_WALL_M = 0.55;
  */
 const NEAR_WALL_M = 1.75;
 export const BAND_WIDTH_M = 0.5;
+/** Doors with a keep-clear band: goods pass, or the door can kill. The edge of a
+ * lift shaft has one too. Bands at every door said nothing any more and crowded
+ * the halls (#775). */
+const CLEAR_DOORS: ReadonlySet<string> = new Set(["cargo", "blast", "airlock"]);
 
 type Dir = readonly [number, number];
 export const FACING_DIR: readonly Dir[] = [
@@ -437,8 +441,7 @@ export function stationFloor(
     band(id, room, left > 0 ? [p, q] : [q, p]);
   };
   for (const door of plan.doors) {
-    if (door.kind === "window" || door.kind === "arch" || door.kind === "glass")
-      continue;
+    if (!CLEAR_DOORS.has(door.kind)) continue;
     for (const id of [door.a, door.b]) {
       const room = roomById.get(id)!,
         c = middle(room.rect);
@@ -450,11 +453,6 @@ export function stationFloor(
           : c[0] > door.at[0]
             ? 1
             : 3;
-      // At a serving counter only the side of the people being served.
-      if (door.kind === "counter" && !["promw", "row"].includes(id)) {
-        const other = roomById.get(door.a === id ? door.b : door.a)!;
-        if (area(other.rect) >= area(room.rect)) continue;
-      }
       const h = door.width / 2;
       const [a, b]: StationPoint[] =
         door.axis === "x"
@@ -473,7 +471,7 @@ export function stationFloor(
     for (const stop of link.stops) {
       const open = stationLinkOpening(link, stop.deck),
         room = roomById.get(stop.room);
-      if (open && room && link.kind !== "hoist")
+      if (open && room && link.kind.endsWith("lift"))
         strip(
           `${link.id}/${stop.deck}`,
           room,

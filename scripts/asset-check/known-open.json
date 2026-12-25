@@ -77,7 +77,6 @@
   "sign.frame.12": ["underside"],
   "sign.frame.4": ["underside"],
   "sign.frame.8": ["underside"],
-  "roof.tanks.4x4": ["left", "right", "front", "back", "top"],
   "service.tee": ["top"],
   "service.up": ["top"],
   "stair.step.1": ["front left top", "front right top"],
