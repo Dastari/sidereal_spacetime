@@ -73,13 +73,15 @@ interface Bay {
   own: number;
   /** The ship is put together from parts of others. */
   patched?: boolean;
+  /** Feet and heads of the armour are bare steel, with warning stripes. */
+  steel?: boolean;
 }
 /** One bay of the side. The hull line is across 0, space lies below it. */
 export function armourBay(
   pen: Pen,
   kind: ArmourKind,
   [a, b]: Range,
-  { z: [low, high], cut, seed, own, patched }: Bay,
+  { z: [low, high], cut, seed, own, patched, steel }: Bay,
 ) {
   const m = Math.round((a + b) / 2),
     shade = 1 + (hash01(seed, "tone") - 0.5) * 0.14,
@@ -146,13 +148,42 @@ export function armourBay(
         lamp(light, [c - 1.2, c + 1.2], [6, 17], out);
       }
     },
-    head = (u: Range, out: number, slot: StructureSlot = "primary") =>
-      block("hull.plate", slot, u, [high - 8, high], out, { skin: "rail" }),
-    foot = (u: Range, out: number, slot: StructureSlot = "primary") =>
-      block("hull.plate", slot, u, [low, low + 11], out, {
+    head = (
+      u: Range,
+      out: number,
+      slot: StructureSlot = steel ? "secondary" : "primary",
+    ) => block("hull.plate", slot, u, [high - 8, high], out, { skin: "rail" }),
+    foot = (u: Range, out: number, slot: StructureSlot = "primary") => {
+      block("hull.plate", steel ? "secondary" : slot, u, [low, low + 11], out, {
         skin: "rail",
         cut: 2,
       });
+      if (steel) stripes(u, [low + 2.2, low + 8.8], out);
+    },
+    /** Slanting stripes in the strong colour on a block of steel. */
+    stripes = (u: Range, [v0, v1]: Range, out: number) => {
+      const face = -out - own * 0.3,
+        n = Math.floor((u[1] - u[0] - 6) / 8),
+        from = (u[0] + u[1] - n * 8) / 2;
+      if (v1 > cut) return;
+      for (let k = 0; k < n; k++) {
+        const c = from + k * 8;
+        pen.prism(
+          "hull.stripe",
+          "paint",
+          "primary",
+          "across",
+          [
+            [c, v0],
+            [c + 4, v0],
+            [c + 8, v1],
+            [c + 4, v1],
+          ],
+          [face - 0.12, face],
+          { skip: ">|", shade: 1.15 },
+        );
+      }
+    };
   /** What one sees from close by: a rail to hold on to, or a small box with its
    * cable. */
   const small = (u: Range, z: Range, out: number, key: string) => {
@@ -243,10 +274,18 @@ export function armourBay(
         break;
       }
       // A short side: one plate over the whole height, stepped once.
-      block("hull.plate", "primary", [a + 1, b - 1], [low, 14], 11, {
-        skin: "panel",
-        cut: 2,
-      });
+      block(
+        "hull.plate",
+        steel ? "secondary" : "primary",
+        [a + 1, b - 1],
+        [low, 14],
+        11,
+        {
+          skin: "panel",
+          cut: 2,
+        },
+      );
+      if (steel) stripes([a + 1, b - 1], [low + 3, low + 11], 11);
       block("hull.plate", "primary", [a + 1.6, b - 1.6], [15.5, high], 8.5, {
         skin: "plate",
       });
