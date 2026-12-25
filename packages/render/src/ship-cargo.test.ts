@@ -257,7 +257,8 @@ it("previews the exact prop, hides just its accepted ID, and restores the latest
   const pad = scene.getMeshByName("cargo-footprint")!;
   expect(ghost.isPickable || pad.isPickable).toBe(false);
   expect(ghost.getTotalIndices()).toBe(
-    meshes().reduce((n, m) => n + m.getTotalIndices(), 0),
+    // Only the version that is drawn, near or far.
+    meshes().reduce((n, m) => n + m.subMeshes[0]!.indexCount, 0),
   );
   ghost.computeWorldMatrix(true);
   const box = ghost.getBoundingInfo().boundingBox;

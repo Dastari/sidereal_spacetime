@@ -44,6 +44,10 @@
       "sha256": "b2538e53d6356d2ec004e15732a2747457b16a1e64f437aec28ef3404eab2a24",
       "model": "ebec973deb62356563972f377b6e02458a2ac7b7ccc285fec01c79110593ca77"
     },
+    "autocannon.xl": {
+      "sha256": "36cbc9436ee60c01da14cb508b53fccd6d800e5427fb3fea1e4b91fca58385f1",
+      "model": "bd771073984e4ab422feb8c74fda0013a1c5efbaed30171e58b2c4a91d05ef90"
+    },
     "aux-generator.sm": {
       "sha256": "fdb740f10019c8f0a067547ba1debaac4e6315b35ac9d7d8d9aabc3cf6f25b1b",
       "model": "6c45dac2d089f227cf21fa96dcb2852c09d4c8baecf47f17da89c9e1d20d0473"
@@ -403,6 +407,10 @@
     "reactor.xl": {
       "sha256": "cce0794a08263cca5e7de7fd280b31a56723c968adfcbaf4fdd6350209fd5ec5",
       "model": "f31ba3667005678c8fdd06b14986fe3c5892a34ce3988143a3e872dfb8f98b13"
+    },
+    "reactor.xxl": {
+      "sha256": "abe322c0b9cd50d5d189cdb0ddb4b5fbc5ce2f349353534b5d3f8cd2f7ddee37",
+      "model": "af533bc9bea2e9d0f392c3bd0aae920d5f57b2e8b03f46d3267747d891783523"
     },
     "relay-beacon.md": {
       "sha256": "018ab9747cdfe4f019e704fe8fe176bd76a0a6cab398785464996f0d8829fa58",
