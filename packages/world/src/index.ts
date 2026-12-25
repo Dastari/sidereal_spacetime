@@ -519,6 +519,7 @@ import * as placedGear from "./placed-gear";
 import * as shipWakes from "./ship-wake";
 import * as skillPacts from "./skill-pacts";
 import * as abilities from "./abilities";
+import * as droneForeman from "./drone-foreman";
 import { ventedUntil } from "./ability-state";
 import * as medkits from "./medkit-use";
 import { handRepair, handRepairEnd } from "./hand-repair-tables";
@@ -2959,6 +2960,11 @@ export const readyAbility = db.reducer(
   { ability: t.string(), slot: t.u8() },
   auth.gameAction(abilities.readyAbility),
 );
+/** Additive (#1465): switch a skill without a button on or off. */
+export const setSkillChoice = db.reducer(
+  { ability: t.string(), on: t.bool() },
+  auth.gameAction(abilities.setSkillChoice),
+);
 /** Additive (#471): take the map somebody beside you offers. */
 export const acceptMapOffer = db.reducer(
   { characterId: t.string() },
@@ -2973,6 +2979,16 @@ export const acceptLineOffer = db.reducer(
 export const stripShipPart = db.reducer(
   { targetId: t.string(), donorId: t.string() },
   auth.gameAction(alive(handRepairs.stripPart), true),
+);
+/** Additive (#1465): the part that repair drones fix first, or "" for none. */
+export const aimRepairDrones = db.reducer(
+  { objectId: t.string() },
+  auth.gameAction(alive(repairBay.aimRepairDrones), true),
+);
+/** Additive (#1465): offer the repair drones to a docked ship, or call them back with "". */
+export const sendRepairDrones = db.reducer(
+  { shipId: t.string() },
+  auth.gameAction(alive(droneForeman.sendRepairDrones), true),
 );
 /** Additive (#1465): make a small thing out of the bag: "begin", "finish" when it is ready, or "cancel". */
 export const fieldBench = db.reducer(

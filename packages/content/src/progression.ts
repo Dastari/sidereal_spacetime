@@ -148,7 +148,11 @@ export interface TalentNode {
   readonly masters?: string;
   /** The end of a path. Only one of them in each branch. */
   readonly final?: true;
+  /** A link between these two branches. It needs `LINK_POINTS` in both, and belongs to neither. */
+  readonly joins?: readonly [SkillId, SkillId];
 }
+/** Points a link needs in each of its two branches. */
+export const LINK_POINTS = 2;
 /** A node can be bought once it does something in the game. */
 export const talentLive = (node: Pick<TalentNode, "effect" | "live">) =>
   !!node.effect || !!node.live;
@@ -673,6 +677,73 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     final: true,
     live: true,
   },
+  // The links between two branches.
+  {
+    id: "shield-patient",
+    branch: "combat",
+    joins: ["combat", "medicine"],
+    name: "Shield the Patient",
+    cost: 3,
+    text: "While you treat somebody beside you with a medkit, your armour and theirs count as 60%.",
+    why: "Two people can stop in the open and live.",
+    needs: [],
+    live: true,
+  },
+  {
+    id: "shared-air",
+    branch: "medicine",
+    joins: ["medicine", "exploration"],
+    name: "Shared Air",
+    cost: 3,
+    text: "Join your suit with somebody within 2 m who agrees. Your oxygen and power even out.",
+    why: "One good tank can bring two people home.",
+    needs: [],
+    live: true,
+  },
+  {
+    id: "scoop",
+    branch: "exploration",
+    joins: ["exploration", "piloting"],
+    name: "Scoop",
+    cost: 3,
+    text: "Ask somebody in space. If they agree and you then pass within 20 m, slower than 15 m/s, they come aboard.",
+    why: "A rescue you can do under fire.",
+    needs: [],
+    live: true,
+  },
+  {
+    id: "parting-shot",
+    branch: "piloting",
+    joins: ["piloting", "gunnery"],
+    name: "Parting Shot",
+    cost: 3,
+    text: "Your guns keep their power while the jump drive charges. The charge takes half as long again, and your shields are down.",
+    why: "Leave fast, or leave shooting.",
+    needs: [],
+    live: true,
+  },
+  {
+    id: "vent-arc",
+    branch: "gunnery",
+    joins: ["gunnery", "engineering"],
+    name: "Vent the Arc",
+    cost: 3,
+    text: "Empty the shield side you aim at and cool all your guns at once. That side needs at least half its charge.",
+    why: "Trade safety on one side for another volley.",
+    needs: [],
+    live: true,
+  },
+  {
+    id: "drone-foreman",
+    branch: "engineering",
+    joins: ["engineering", "industry"],
+    name: "Drone Foreman",
+    cost: 3,
+    text: "Choose the damage your repair drones fix first, or send them to a ship docked with yours.",
+    why: "Your ship can be the repair ship.",
+    needs: [],
+    live: true,
+  },
 ]);
 
 export type AbilitySeat = "foot" | "helm";
@@ -726,6 +797,13 @@ export const ABILITIES: readonly AbilityDefinition[] = Object.freeze([
   {
     id: "throw-line",
     name: "Throw a Line",
+    seat: "foot",
+    lastsMs: 10_000,
+    waitMs: 10_000,
+  },
+  {
+    id: "shared-air",
+    name: "Shared Air",
     seat: "foot",
     lastsMs: 10_000,
     waitMs: 10_000,
@@ -813,6 +891,20 @@ export const ABILITIES: readonly AbilityDefinition[] = Object.freeze([
     seat: "helm",
     lastsMs: 30_000,
     waitMs: 1_000,
+  },
+  {
+    id: "scoop",
+    name: "Scoop",
+    seat: "helm",
+    lastsMs: 20_000,
+    waitMs: 20_000,
+  },
+  {
+    id: "vent-arc",
+    name: "Vent the Arc",
+    seat: "helm",
+    lastsMs: 0,
+    waitMs: 45_000,
   },
 ]);
 /** Ready abilities at a time: the last three places of the action bar, and three keys at the helm. */
@@ -917,6 +1009,26 @@ export const ABILITY_RULES = Object.freeze({
   /** Field Bench: how much longer than at the bench, and how far a step ends the work. */
   fieldTimes: 3,
   fieldSlackM: 0.3,
+  /** Somebody treats another person with a medkit from this near. */
+  treatReachM: 2,
+  /** Shield the Patient: how long until a treatment protects two people again. */
+  shieldRestMs: 20_000,
+  /** Shared Air: how near the two suits stay, and how long it takes until they are even. */
+  hoseReachM: 2,
+  hoseMs: 5_000,
+  /** Scoop: how near the hull of the ship passes, and how fast at most. */
+  scoopReachM: 20,
+  scoopMps: 15,
+  /** From how far it asks, how long the cable then waits for the ship, and how long it is seen. */
+  scoopAsksM: 300,
+  scoopHoldsMs: 30_000,
+  scoopCableMs: 900,
+  /** Parting Shot: how much longer the drive charges. */
+  partingTime: 1.5,
+  /** Vent the Arc: the share of its charge the side needs. */
+  ventNeeds: 0.5,
+  /** Drone Foreman: damage this near the chosen part comes first. */
+  foremanM: 3,
   rush: Object.freeze({ time: 0.5, extraInput: 1 }),
   thrift: Object.freeze({ time: 2, extraOutput: 1 }),
 });

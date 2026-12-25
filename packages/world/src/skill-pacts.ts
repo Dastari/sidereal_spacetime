@@ -15,15 +15,19 @@ import { abilityOf } from "@sidereal/sim/abilities";
 import { isJumpDriveActivePhase } from "@sidereal/sim/jump-drive";
 import {
   CONVOY,
+  DRONE_FOREMAN,
   OVERCHARGE,
+  PARTING_SHOT,
   UMBRELLA,
   abilityKey,
   hasTalent,
+  jumpKeepsGuns,
   setWait,
   showCue,
 } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
 import { isDead } from "./combat-damage";
+import { lendHolds } from "./drone-foreman";
 import { startShipJump, type RequestShipJumpDriveArgs } from "./jump-drive";
 import { visibleShipIds } from "./shared-world-views";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
@@ -249,6 +253,10 @@ export function stepPacts(ctx: Context) {
         const phase = ctx.db.shipJumpDrive.shipId.find(id)?.phase;
         return !!phase && isJumpDriveActivePhase(phase);
       });
+    if (kind === DRONE_FOREMAN) {
+      if (!lendHolds(ctx, pact)) ctx.db.skillPact.key.delete(pact.key);
+      continue;
+    }
     if (kind === CONVOY && jumping) continue;
     if (
       pact.used ||
@@ -299,24 +307,30 @@ export function visiblePactsView(ctx: ReadContext) {
 }
 
 /** Signs of skills that show on the ship and not on the pilot. */
-const ON_SHIPS = ["break-lock"] as const;
+const ON_SHIPS = ["break-lock", "scoop-cable"] as const;
 export const shipCueProjection = t.row("VisibleShipCueRow", {
   key: t.string().primaryKey(),
   shipId: t.string(),
   ability: t.string(),
-  /** Break Lock: the ship-local side the kick goes to, 1 or -1. Overcharge: what the guns do now. */
+  /** Break Lock: the ship-local side the kick goes to, 1 or -1. Overcharge: what the guns do now.
+   * Scoop: ship-local metres of the door and of the person, "x,y,x,y". */
   target: t.string(),
   startedMicros: t.u64(),
   untilMicros: t.u64(),
 });
 export function visibleShipCuesView(ctx: ReadContext) {
-  const anyGuns = !!ctx.db.gunOvercharge?.count();
-  if (!anyGuns && !ctx.db.abilityCue?.count()) return [];
+  const anyGuns = !!ctx.db.gunOvercharge?.count(),
+    anyJump = !!ctx.db.shipJumpDrive?.count();
+  if (!anyGuns && !anyJump && !ctx.db.abilityCue?.count()) return [];
   const me = activeCharacterFor(ctx.db, ctx.sender);
   if (!me) return [];
   return [...new Set([...visibleShipIds(ctx), me.shipId])].flatMap((shipId) => {
     const pilot = ctx.db.station.shipId.find(shipId)?.occupantId,
       guns = anyGuns && ctx.db.gunOvercharge.shipId.find(shipId),
+      jump =
+        anyJump &&
+        jumpKeepsGuns(ctx.db, shipId) &&
+        ctx.db.shipJumpDrive.shipId.find(shipId),
       cues = pilot
         ? ON_SHIPS.flatMap(
             (id) => ctx.db.abilityCue.key.find(abilityKey(pilot, id)) ?? [],
@@ -324,6 +338,17 @@ export function visibleShipCuesView(ctx: ReadContext) {
         : [];
     return [
       ...cues,
+      ...(jump
+        ? [
+            {
+              key: abilityKey(shipId, PARTING_SHOT),
+              ability: PARTING_SHOT,
+              target: "",
+              startedMicros: jump.phaseStartedAtMicros,
+              untilMicros: jump.phaseStartedAtMicros + jump.phaseDurationMicros,
+            },
+          ]
+        : []),
       ...(guns
         ? [
             {

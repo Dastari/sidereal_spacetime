@@ -6,6 +6,7 @@ import {
   SKILL_IDS,
   SKILLS,
   TALENTS,
+  type SkillId,
 } from "@sidereal/content/progression";
 import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import { weaponCalibre } from "@sidereal/content/weapon-ammunition";
@@ -20,6 +21,7 @@ import {
   MAX_EXPERIENCE,
   MAX_SKILL_EXPERIENCE,
   NO_EFFECTS,
+  branchPoints,
   characterEffects,
   deedPays,
   levelProgress,
@@ -127,7 +129,7 @@ test("the tree data is consistent", () => {
   // Every branch starts with a node for one point.
   for (const id of SKILL_IDS)
     expect(
-      TALENTS.filter((n) => n.branch === id && !n.needs.length),
+      TALENTS.filter((n) => n.branch === id && !n.needs.length && !n.joins),
     ).toMatchObject([{ cost: 1 }]);
   // A skill that says what a rank gives must also be trainable, and the other way round.
   for (const s of SKILLS) expect(!!s.trainedBy).toBe(!!s.perRank);
@@ -146,7 +148,7 @@ test("points, repeats and needs are refused, and every node can be bought", () =
   );
   // Everything on sale can be bought in some order, and costs what it says.
   const owned = new Set<string>();
-  for (const node of TALENTS.filter((n) => !n.final)) {
+  for (const node of TALENTS.filter((n) => !n.final && !n.joins)) {
     expect(talentRefusal(node.id, owned, 50)).toBeUndefined();
     owned.add(node.id);
   }
@@ -170,6 +172,106 @@ test("a final skill needs its path mastered, and a branch has only one", () => {
       needs: [expect.stringMatching(/\+$/)],
     });
 });
+
+test("a link needs two points in both of its branches, and links do not count", () => {
+  const first = ["brace", "patch-up", "half-load"];
+  expect(talentRefusal("shield-patient", new Set(first), 50)).toBe(
+    "Spend 2 points in Medicine first",
+  );
+  const both = new Set([...first, "slow-dose"]);
+  expect(talentRefusal("shield-patient", both, 50)).toBeUndefined();
+  // Three points of a link are none for the next one.
+  expect(
+    talentRefusal("shared-air", new Set([...both, "shield-patient"]), 50),
+  ).toBe("Spend 2 points in Exploration first");
+  expect(talentRefusal("vent-arc", new Set(), 50)).toBe(
+    "Spend 2 points in Gunnery and in Engineering first",
+  );
+  for (const node of TALENTS.filter((n) => n.joins))
+    expect(node).toMatchObject({ cost: 3, needs: [], branch: node.joins![0] });
+  expect(TALENTS.filter((n) => n.joins)).toHaveLength(6);
+});
+
+/** The seven example characters of the approved tree, as it writes them down. */
+test.each([
+  [
+    "Tolland",
+    50,
+    "10 9 5 9 4 4",
+    "engineering gunnery industry combat medicine exploration",
+    "emergency-restart umbrella rally-point vent-arc drone-foreman shield-patient",
+  ],
+  [
+    "Rook",
+    50,
+    "10 9 9 9 4",
+    "engineering piloting gunnery industry exploration",
+    "cannibalise break-lock overcharge field-bench parting-shot vent-arc drone-foreman",
+  ],
+  [
+    "Imre",
+    50,
+    "10 9 9 9 4",
+    "medicine combat exploration piloting engineering",
+    "triage-field rally-point air-cache convoy shield-patient shared-air scoop",
+  ],
+  [
+    "Sable",
+    50,
+    "12 10 4 9 4 4 4",
+    "piloting exploration gunnery medicine engineering industry combat",
+    "break-lock read-wake numb parting-shot",
+  ],
+  [
+    "Wen",
+    50,
+    "12 10 9 4 9",
+    "industry exploration engineering piloting combat",
+    "field-bench air-cache cannibalise last-stand drone-foreman scoop",
+  ],
+  [
+    "Mio",
+    15,
+    "9 2 1",
+    "medicine exploration combat",
+    "triage-field shared-air",
+  ],
+  ["Dax", 15, "9 2 1", "piloting gunnery combat", "break-lock parting-shot"],
+])(
+  "%s of the approved tree can be bought in some order",
+  (_, level, sums, branches, ends) => {
+    const owned = new Set<string>(),
+      buy = (id: string): void => {
+        if (owned.has(id)) return;
+        for (const need of TALENTS.find((n) => n.id === id)!.needs) buy(need);
+        expect([id, talentRefusal(id, owned, level)]).toEqual([id, undefined]);
+        owned.add(id);
+      };
+    const wanted = ends
+      .split(" ")
+      .map((id) => TALENTS.find((n) => n.id === id)!);
+    for (const { id } of wanted.filter((n) => n.final)) buy(id);
+    branches.split(" ").forEach((branch, n) => {
+      const most = Number(sums.split(" ")[n]);
+      // The rest of a branch: skills first, then what masters them.
+      for (const node of TALENTS)
+        if (
+          node.branch === branch &&
+          !node.final &&
+          !node.joins &&
+          branchPoints(owned, node.branch) + node.cost <= most &&
+          node.needs.every((need) => owned.has(need))
+        )
+          buy(node.id);
+      expect([branch, branchPoints(owned, branch as SkillId)]).toEqual([
+        branch,
+        most,
+      ]);
+    });
+    for (const { id } of wanted) buy(id);
+    expect(pointsSpent(owned)).toBe(level);
+  },
+);
 
 test("no tree and no ranks change nothing", () => {
   expect(characterEffects([])).toEqual(NO_EFFECTS);

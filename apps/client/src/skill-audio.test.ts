@@ -4,8 +4,10 @@ import { soundOnSuccess } from "./skill-audio";
 it("answers the acting player once per accepted skill, never on refusal or after they leave", async () => {
   const audio = { prepare: vi.fn(), play: vi.fn() };
   const send = vi.fn(async () => {});
-  // The final skills (#1465) get theirs with the sound work that follows them.
-  const silent = new Set(TALENTS.filter((n) => n.final).map((n) => n.id)),
+  // The final skills and the links (#1465) get theirs with the sound work that follows them.
+  const silent = new Set(
+      TALENTS.filter((n) => n.final || n.joins).map((n) => n.id),
+    ),
     loud = ABILITIES.map((a) => a.id).filter((id) => !silent.has(id));
   for (const id of [...loud, "strip-it"]) {
     audio.play.mockClear();

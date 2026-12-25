@@ -6,6 +6,7 @@ import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { CHARACTER_CARRY_LIMIT_KG } from "@sidereal/content/inventory";
 import { SKILL_IDS, type SkillId } from "@sidereal/content/progression";
+import { isJumpDrivePreCommitPhase } from "@sidereal/sim/jump-drive";
 import { waitSeconds } from "@sidereal/sim/medkit-use";
 import {
   NO_EFFECTS,
@@ -31,6 +32,15 @@ export const LAST_STAND = "last-stand";
 export const NUMB = "numb";
 export const RALLY = "rally-point";
 export const TRIAGE = "triage-field";
+export const SHIELD_PATIENT = "shield-patient";
+export const SHARED_AIR = "shared-air";
+export const SCOOP = "scoop";
+export const PARTING_SHOT = "parting-shot";
+export const VENT_ARC = "vent-arc";
+export const DRONE_FOREMAN = "drone-foreman";
+/** The signs of somebody who treats another person, and of two suits joined by a hose. */
+export const TREAT = "treat";
+export const AIR_HOSE = "air-hose";
 export const abilityKey = (characterId: string, ability: string) =>
   JSON.stringify([characterId, ability]);
 
@@ -71,6 +81,18 @@ export const hasTalent = (
 ) =>
   !!characterId &&
   !!db.characterTalent?.key.find(abilityKey(characterId, node));
+
+/** True while a skill that is a choice is both learned and switched on. */
+export const chosen = (
+  db: Partial<Pick<Db, "characterTalent" | "abilityReady">>,
+  characterId: string,
+  node: string,
+) =>
+  hasTalent(db, characterId, node) &&
+  !!db.abilityReady?.characterId
+    .find(characterId)
+    ?.choices.split(",")
+    .includes(node);
 
 /** What this character can carry, in kilograms. Every check of a load asks here. */
 export const carryLimitOf = (
@@ -168,6 +190,14 @@ export function lockBroken(
   return !!pilot && !!cueUntil(db, pilot, BREAK_LOCK, now);
 }
 
+/** Parting Shot (#1465): the jump that loads now leaves the guns their power. */
+export function jumpKeepsGuns(
+  db: Partial<Pick<Db, "shipJumpDrive">>,
+  shipId: string,
+) {
+  const row = db.shipJumpDrive?.shipId.find(shipId);
+  return !!row?.guns && isJumpDrivePreCommitPhase(row.phase);
+}
 /** Overcharge: what the guns of a ship do now. */
 export const overcharged = (
   db: Partial<Pick<Db, "gunOvercharge">>,

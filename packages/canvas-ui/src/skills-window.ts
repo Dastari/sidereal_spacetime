@@ -5,6 +5,7 @@
 import { GUN_PLATFORM_NAME } from "@sidereal/content/display-names";
 import {
   EXPERIENCE,
+  LINK_POINTS,
   SKILLS,
   SKILL_RANKS,
   TALENTS,
@@ -72,7 +73,14 @@ export interface ProgressActions {
 }
 
 const number = new Intl.NumberFormat("en-US");
-const ICONS: Record<SkillId, KitIcon> = {
+/** The card with the skills that join two branches. It has no ranks. */
+interface LinksCard {
+  readonly id: "links";
+  readonly name: string;
+}
+const LINKS: LinksCard = { id: "links", name: "Links" };
+const ICONS: Record<SkillId | LinksCard["id"], KitIcon> = {
+  links: "link",
   combat: "crosshair",
   medicine: "medkit",
   exploration: "compass",
@@ -84,11 +92,13 @@ const ICONS: Record<SkillId, KitIcon> = {
 /** Skills a player can use today come first. */
 const ready = (skill: SkillDefinition) =>
   !!skill.trainedBy ||
-  TALENTS.some((n) => n.branch === skill.id && talentLive(n));
+  TALENTS.some((n) => n.branch === skill.id && !n.joins && talentLive(n));
 const ORDER = [
   ...SKILLS.filter(ready),
   ...SKILLS.filter((skill) => !ready(skill)),
+  LINKS,
 ];
+const nameOf = (id: SkillId) => SKILLS.find((skill) => skill.id === id)!.name;
 
 export function progressSummary(state: ProgressState) {
   const { level, into, step } = levelProgress(state.experience);
@@ -127,16 +137,17 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
 
   /** One skill with its ranks and its nodes. Without `paint` it only measures. */
   function card(
-    skill: SkillDefinition,
+    card: SkillDefinition | LinksCard,
     r: Rect,
     state: ProgressState,
     level: number,
     pending: boolean,
     paint: boolean,
   ): number {
-    const live = ready(skill);
+    const skill = card.id === "links" ? undefined : card,
+      live = !skill || ready(skill);
     const { free } = progressSummary(state);
-    const rank = skillProgress(state.skills[skill.id] ?? 0);
+    const rank = skillProgress(skill ? (state.skills[skill.id] ?? 0) : 0);
     const x = r.x + 16,
       w = r.w - 32;
     let y = r.y + 14;
@@ -147,10 +158,10 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
     };
     if (paint) {
       drawSurface(ui, r, { kind: live ? "raised" : "inset" });
-      drawIcon(ui, { x, y, w: 24, h: 24 }, ICONS[skill.id], {
+      drawIcon(ui, { x, y, w: 24, h: 24 }, ICONS[card.id], {
         color: live ? palette.blue : palette.muted,
       });
-      drawText(ui, skill.name, x + 34, y + 1, {
+      drawText(ui, card.name, x + 34, y + 1, {
         name: true,
         size: 20,
         color: live ? palette.text : palette.muted,
@@ -158,16 +169,26 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
       });
       drawText(
         ui,
-        skill.trainedBy
+        skill?.trainedBy
           ? `Rank ${rank.rank} of ${SKILL_RANKS.max}`
-          : "No ranks yet",
+          : skill
+            ? "No ranks yet"
+            : "",
         x + w,
         y + 5,
         { size: 14, color: palette.muted, align: "right", width: 110 },
       );
     }
     y += 36;
-    if (skill.trainedBy) {
+    if (!skill) {
+      say(
+        `Each link joins two skills. It needs ${LINK_POINTS} points in both of them.`,
+        14,
+        palette.muted,
+      );
+      y += 6;
+    }
+    if (skill?.trainedBy) {
       if (paint)
         drawMeterBar(
           ui,
@@ -232,6 +253,8 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
         }
       }
       y += node.masters ? 22 : 26;
+      if (node.joins)
+        say(node.joins.map(nameOf).join(" and "), 14, palette.blue, width);
       say(node.text, 15, live ? palette.text : palette.muted, width);
       if (node.why) say(node.why, 14, palette.muted, width);
       // The window's head says when no points are left; a mastery stands below the skill it needs.
@@ -285,7 +308,9 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
       }
       y += 52;
     };
-    const nodes = TALENTS.filter((n) => n.branch === skill.id && !n.masters);
+    const nodes = TALENTS.filter((n) =>
+      skill ? n.branch === skill.id && !n.masters && !n.joins : !!n.joins,
+    );
     for (const node of [
       ...nodes.filter((n) => !n.final),
       ...nodes.filter((n) => n.final),

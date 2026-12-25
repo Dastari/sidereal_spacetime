@@ -23,6 +23,8 @@ export const abilityReady = table(
     characterId: t.string().primaryKey(),
     foot: t.string(),
     helm: t.string(),
+    /** Skills without a button that are switched on (#1465), as ids with commas between. */
+    choices: t.string().default(""),
   },
 );
 /** Private (#471): an ability that works now. Whoever sees the body gets this sign and nothing
