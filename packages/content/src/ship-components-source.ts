@@ -882,7 +882,11 @@ const warpSpec = (rev: number): KindSpec => ({
   armor: [6, 8],
   destroyedEffect: "explosion",
   explosionDamage: [1500, 3000],
-  crew: { automation: "manual", station: "engineer", operators: 1 },
+  // Charged and started from the helm since revision 6.
+  crew:
+    rev >= 6
+      ? { automation: "computer", station: "pilot" }
+      : { automation: "manual", station: "engineer", operators: 1 },
   // From revision 6 what the jump needs (`jump-drive.ts` in packages/sim): 2 MW for either size.
   power:
     rev >= 6
