@@ -513,6 +513,13 @@ export function refitInstance(
   ctx.db.constructionInstance.id.update(nextInstance);
   if (ctx.db.shipSystemsState?.shipId.find(instance.id))
     markShipSystemsDirty(ctx, instance.id, "refit");
+  // It belongs to the old revision, with which nobody may fly any more (construction-flight-resolver.ts).
+  const flight = ctx.db.constructionFlightBinding?.shipId.find(instance.id);
+  if (flight?.lifecycle === "active")
+    ctx.db.constructionFlightBinding.shipId.update({
+      ...flight,
+      lifecycle: "refitted",
+    });
 
   // Sync decks atomically (keep stable deck UUIDs for matching source decks).
   const nextDeckIds = new Set<string>();

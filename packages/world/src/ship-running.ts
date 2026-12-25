@@ -208,11 +208,12 @@ function keptRow<K, R>(
 }
 /** The names of the places in the lists of a ship. A step asks for them some fifteen times for each
  * ship, so it reads them once (#616); `saveOrder` is the only one to write them. */
-export const orderOf = (
-  db: Pick<ReadDb, "shipRunningOrder">,
-  shipId: string,
-): Order | undefined =>
-  keptRow(db, ORDERS, shipId, () => db.shipRunningOrder?.shipId.find(shipId));
+export const orderOf = (db: object, shipId: string): Order | undefined =>
+  keptRow(db, ORDERS, shipId, () =>
+    (db as Partial<Pick<Db, "shipRunningOrder">>).shipRunningOrder?.shipId.find(
+      shipId,
+    ),
+  );
 /** Written only by `save` below. */
 const runOf = (db: ReadDb, id: number): CompactRun | undefined =>
   keptRow(db, RUNS, id, () => db.shipRun?.id.find(id));
