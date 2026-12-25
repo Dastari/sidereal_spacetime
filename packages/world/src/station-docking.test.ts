@@ -1920,6 +1920,64 @@ describe("landing pad with a hangar for each ship", () => {
     expect(w.crew(b)).toEqual([b.id]);
   });
 
+  it("puts who steps out down in the door itself, also at its edge and behind somebody", () => {
+    const w = padWorld(),
+      a = w.land(1);
+    w.down(a);
+    const entry = w.entryOf(a),
+      { toX: x, toY: y, toHeading: heading } = w.f.claim(a),
+      edge = (entry.clearHalfM ?? 0.65) - 0.3,
+      inDoor = (side: number) =>
+        [0, 1].map(
+          (n) =>
+            entry.hatch[n]! + entry.along[n]! * side - entry.normal[n]! * 0.3,
+        ) as [number, number];
+    const [aheadX, aheadY] = shipToStation({ x, y, heading }, inDoor(0));
+    w.f.db.character.insert({
+      ...w.f.db.character.id.find(a.id),
+      id: "ahead",
+      shipId: STATION,
+      localX: aheadX,
+      localY: aheadY,
+    });
+    for (const side of [-edge, 0, edge]) {
+      w.f.db.stationVisit.characterId.delete(a.id);
+      const [localX, localY] = inDoor(side),
+        actor = {
+          ...w.f.db.character.id.find(a.id),
+          shipId: a.shipId,
+          localX,
+          localY,
+        };
+      w.f.db.character.id.update(actor);
+      // Somebody stands right there.
+      w.f.db.stationVisit.characterId.delete("ahead");
+      w.f.db.stationVisit.insert({
+        characterId: "ahead",
+        owner: OPERATOR,
+        stationId: STATION,
+        visitId: "v",
+        deck: 0,
+        z: -7.6,
+        linkId: "",
+        returnShipId: a.shipId,
+        returnX: 0,
+        returnY: 0,
+        revision: 1n,
+        hangarId: a.shipId,
+      });
+      expect(tryStepAshore(w.f.context(OPERATOR), actor, entry as never)).toBe(
+        "ashore",
+      );
+      const now = w.f.db.character.id.find(a.id),
+        want = shipToStation({ x, y, heading }, [localX, localY]);
+      expect(
+        Math.hypot(now.localX - want[0], now.localY - want[1]),
+        `${side} m beside the middle`,
+      ).toBeLessThan(0.05);
+    }
+  });
+
   it("does not let anybody in who has no ship there", () => {
     const w = padWorld(),
       a = w.land(1);

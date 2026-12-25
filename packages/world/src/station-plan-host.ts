@@ -314,7 +314,14 @@ export function placeOnStation(
   ctx: Context,
   characterId: string,
   stationId: string,
-  at: { deck: number; x: number; y: number; hangarId?: string },
+  at: {
+    deck: number;
+    x: number;
+    y: number;
+    hangarId?: string;
+    /** Here or not at all, also where somebody stands: the next free place can be behind a wall. */
+    exact?: boolean;
+  },
 ): boolean {
   const { db } = ctx,
     host = db.stationPlanHost.stationId.find(stationId),
@@ -333,8 +340,11 @@ export function placeOnStation(
     at.deck,
     stationPassages(ctx, stationId, hangarId),
     at,
-    taken(ctx, stationId, at.deck, characterId, hangarId),
+    at.exact
+      ? undefined
+      : taken(ctx, stationId, at.deck, characterId, hangarId),
   );
+  if (at.exact && (spot?.x !== at.x || spot.y !== at.y)) return false;
   if (!spot || padUnder(station, { deck: at.deck, ...spot }) !== pad)
     return false;
   const z =
