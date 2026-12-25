@@ -118,7 +118,7 @@ export function helmDetail(
         cancel = scheduleBake(batches, (data) => {
           if (!data || disposed || bank.isDisposed() || scene.isDisposed)
             return;
-          const { mesh } = reliefMesh(bank, data);
+          const mesh = reliefMesh(bank, data);
           const finish = mesh.material as PBRMaterial;
           finish.metallic = 0;
           finish.roughness = 0.36;
