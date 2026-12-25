@@ -395,13 +395,13 @@ export function listenToKeyboard(
 }
 
 /** Give an interface the hints of these controls, and the world the controller
- * while no window is open. */
+ * while no window is open. Returns the way to let go again. */
 export function connectControls(
   ui: CanvasUI,
   controls: PlayerControls,
   worldOwns: () => boolean,
 ) {
-  controls.onDevice((device) => {
+  const unheard = controls.onDevice((device) => {
     ui.inputModality =
       device === "gamepad"
         ? "gamepad"
@@ -410,11 +410,15 @@ export function connectControls(
           : "keyboard";
     ui.invalidate();
   });
-  controls.bindings.subscribe(() => ui.invalidate());
+  const deaf = controls.bindings.subscribe(() => ui.invalidate());
   ui.actionHints = (id) => controls.hints(id);
   ui.padWorld = {
     owns: worldOwns,
     read: (pad) => controls.readPad(pad),
     leave: (pad) => controls.leavePad(pad),
+  };
+  return () => {
+    deaf();
+    unheard();
   };
 }

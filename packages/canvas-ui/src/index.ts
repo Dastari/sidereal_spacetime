@@ -997,7 +997,7 @@ export function createGameUI(
     if (used) ui.invalidate();
     return used;
   };
-  connectControls(
+  const disconnectControls = connectControls(
     ui,
     controls,
     () =>
@@ -2925,6 +2925,7 @@ export function createGameUI(
       releaseCharacterPreview?.();
       tactical.close();
       touch.dispose();
+      disconnectControls();
       inventory?.dispose();
       objectDetails?.dispose();
       networkInfo.close();

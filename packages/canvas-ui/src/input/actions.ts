@@ -279,7 +279,7 @@ export const PLAYER_ACTIONS = {
     when: body,
     label: "Turn the view, held",
     keys: ["MouseRight"],
-    pad: "Pad5",
+    pad: { foot: "Pad5" },
     hold: true,
     fixed: true,
   },
