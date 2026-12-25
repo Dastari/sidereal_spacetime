@@ -283,14 +283,14 @@ async function parkSmoke(
         "operator_park_watch_ship",
         ...[
           `watch-park-${suffix}-${op}`,
-          "cw.s.patrol",
+          "cw.s.patrol-plan",
           stationId,
           berthId,
         ].map((v) => JSON.stringify(v)),
       ),
     ship = () =>
       [...p.c.db.visibleShipDescriptions.iter()].find(
-        (d) => d.publishedExteriorAssetId === "prefab:cw.s.patrol",
+        (d) => d.publishedExteriorAssetId === "prefab:cw.s.patrol-plan",
       );
   park("a", "N3");
   await wait(() => !!ship(), "the patrol ship is seen");

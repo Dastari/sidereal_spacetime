@@ -368,7 +368,7 @@ describe("ships", () => {
       old = sha();
     const swapped = does({
       ...{ do: "design", kind: "ship", id },
-      design: "cw.s.patrol",
+      design: "cw.s.patrol-plan",
     });
     expect(sha()).not.toBe(old);
     expect(revision()).toBe(2n);
@@ -1257,6 +1257,24 @@ describe("apply published developer:vessel design to a live ship", () => {
     const shaBefore = db().constructionInstance.id.find(admin.shipId)
       .blueprintSha256 as string;
 
+    // Kits in a drone bay and a cover, which no part of the design names.
+    const stock = (deviceId: string, mountId: string) => ({
+      ...{ deviceId, shipId: admin.shipId, mountId: `mount:${mountId}` },
+      ...{ enabled: false, revision: 1n },
+      stateJson: JSON.stringify({ stock: { "patch-kit": 6 }, bench: {} }),
+    });
+    run(admin.session, (ctx) => {
+      ctx.db.shipRepairBay.insert(stock("bay-stays", "fuel"));
+      ctx.db.shipCover.insert({
+        ...{ key: `${admin.shipId}/engines`, shipId: admin.shipId },
+        ...{ kind: "engines", itemId: "c", fittedMicros: 0n, source: "" },
+      });
+    });
+    const keepsBoth = () => {
+      expect(db().shipRepairBay.deviceId.find("bay-stays")).toBeTruthy();
+      expect([...db().shipCover.by_ship.filter(admin.shipId)]).toHaveLength(1);
+    };
+
     // 1. Clean edit: move chair-a (nothing removed, nothing blocked) -> applies with zero unplaced
     const bpClean = publishVesselDraft(
       "fed.s.wren-plan",
@@ -1284,6 +1302,7 @@ describe("apply published developer:vessel design to a live ship", () => {
       expectedRevision: rev1,
     });
 
+    keepsBoth();
     // Every matching fitting ID, helm ID, container ID, item ID, and crate ID is preserved!
     expect(db().station.shipId.find(admin.shipId)!.id).toBe(helmIdBefore);
     for (const [src, fid] of fittingsBefore) {
@@ -1443,6 +1462,15 @@ describe("apply published developer:vessel design to a live ship", () => {
           : u.options[0]!.value,
       ]),
     );
+    run(admin.session, (ctx) =>
+      ctx.db.shipRepairBay.insert(stock("bay-goes", removableMount!.id)),
+    );
+    expect(
+      plan({
+        ...{ do: "design", kind: "ship", id: admin.shipId },
+        ...{ design: bpRemoved, expectedRevision: revNow, placements },
+      }).warnings.join(),
+    ).toMatch(/drone bay .*Patch kit ×6/i);
     const appliedRemoved = does({
       do: "design",
       kind: "ship",

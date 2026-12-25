@@ -1701,7 +1701,7 @@ const vesselsPage: KitPage = {
                 text: "Power reserve drops to 26% under full boost",
               },
             ],
-            note: "Publishing creates an immutable design revision. Live ships are never modified here (refit and capture stay in World).",
+            note: "Publishing creates an immutable design revision. No ship in the world changes here.",
           },
           inspector: {
             title: "WREN COURIER MK II",

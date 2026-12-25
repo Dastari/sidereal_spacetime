@@ -1252,7 +1252,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       blocked = `No changes since published revision ${latest.revision ?? 1}`;
     const lines = [
       `Writes immutable revision ${nextRev} of ${nameText(doc.name)} to published ship designs`,
-      "Live ships in the world are NOT changed (use World to refit or capture a live ship)",
+      "No ship in the world changes. To give one this design, choose it under World",
       ...diff.lines.slice(0, 8),
       ...(diff.lines.length > 8
         ? [`…and ${diff.lines.length - 8} more changes`]

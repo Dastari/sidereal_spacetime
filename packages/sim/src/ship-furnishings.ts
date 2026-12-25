@@ -226,7 +226,7 @@ export function deckRouteGroups(
   const legal = (x: number, y: number) => {
     const key = x + "," + y;
     if (!nodes.has(key)) {
-      if (nodes.size >= (resolution === 0.1 ? 65536 : 8192))
+      if (nodes.size >= 65536)
         throw Error("Furnishing route validation budget exceeded");
       nodes.set(key, clear(frame, point(x, y)));
     }

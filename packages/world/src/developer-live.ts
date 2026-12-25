@@ -17,7 +17,7 @@ import {
 import type world from "./index";
 import { isJumpDriveActivePhase } from "@sidereal/sim/jump-drive";
 import { resolveItemDefinition } from "@sidereal/sim/pinned-definitions";
-import { prefabById, WATCH_SHIPS } from "@sidereal/content/prefabs";
+import { prefabById } from "@sidereal/content/prefabs";
 import {
   isBackdrop,
   SHARED_SYSTEM_MAX_TOTAL_SHIPS,
@@ -123,6 +123,7 @@ import {
   stationKnownTo,
   writeStation,
 } from "./station-plan-host";
+import { dropStationGunStores } from "./station-gun-stores";
 import { applyShipJumpDriveConfig } from "./jump-drive";
 import { isShipLockedInTransit, relocateShip } from "./transit-gate";
 import { stationStructureFor } from "./station-plans";
@@ -472,12 +473,9 @@ function moveShip(
   w.basis.push(id, here.map((p) => p.id).sort());
   return { did: "moved", kind: "ship", id, from, claimOf: left };
 }
-/** Designs a ship may have: those the game can issue, and the Watch's own. */
+/** Designs a ship may have: those the game can issue, the plans of the Watch among them. */
 const shipDesigns = () =>
-  [
-    ...prefabShipSpawners().map(({ prefabId }) => prefabId),
-    ...WATCH_SHIPS.map(({ id }) => id),
-  ].flatMap((id) => prefabById(id) ?? []);
+  prefabShipSpawners().flatMap(({ prefabId }) => prefabById(prefabId) ?? []);
 /** Two designs can share a name, such as an old and a new Wren. */
 const sharesName = (id: string, name: string) =>
   shipDesigns().some((p) => p.name === name && p.id !== id);
@@ -1024,6 +1022,7 @@ function removeStation(w: Work, id: string): Effect {
   w.lines.push(`${host.name} goes away. Undo brings it back`);
   w.basis.push(id, String(host.revision));
   takeRows(w.ctx, w.operationId, rows);
+  dropStationGunStores(w.ctx, id);
   return { did: "gone", kind: "station", id };
 }
 function bringStationBack(w: Work, id: string, operationId: string): Effect {
