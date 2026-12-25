@@ -1,4 +1,8 @@
-import { canvasFont, loadCanvasFonts, type CanvasTypeface } from "./typography";
+import {
+  canvasFont,
+  watchCanvasFonts,
+  type CanvasTypeface,
+} from "./typography";
 import type { Layer } from "@babylonjs/core/Layers/layer";
 import { contains, type Rect } from "./layout";
 import { measureInk, unite } from "./ink";
@@ -995,6 +999,12 @@ export class CanvasUI {
         this.invalidate();
         return;
       }
+      // A whole screen says what Enter does before anything is chosen, like Play.
+      if (confirm && this.modal && this.shortcut("Enter")) {
+        this.inputModality = "gamepad";
+        this.invalidate();
+        return;
+      }
     }
     if (
       !own &&
@@ -1024,7 +1034,7 @@ export class CanvasUI {
     if (!code) return;
     this.inputModality = "gamepad";
     if (code === "Tab" || hit?.grid) this.keyboard = true;
-    this.key(padEvent(code, shiftKey));
+    this.key(padEvent(code, shiftKey), true);
   }
   private stops() {
     return this.reachableHits().filter(
@@ -1114,6 +1124,9 @@ export class CanvasUI {
   private readonly padPointer: ReturnType<typeof createPadPointer>;
   /** Only these editor shortcuts may reach the canvas host during this frame. */
   sceneKeyCodes?: ReadonlySet<string>;
+  /** Whether a line is being drawn in the room now. Then the sticks of a
+   * controller move its end and nobody walks. Set anew in every frame. */
+  sceneDraws?: () => boolean;
   private active?: {
     hit: Hit;
     x: number;
@@ -1192,6 +1205,7 @@ export class CanvasUI {
   }
   pointerAction: (event: PointerAction) => boolean = () => false;
   private dirty = true;
+  private unwatchFonts?: () => void;
   private lastPaint = 0;
   private repaintCount = 0;
   private skippedUnchangedCount = 0;
@@ -1283,7 +1297,12 @@ export class CanvasUI {
       this.rasterFrame = requestAnimationFrame(paint);
     }
     this.ctx = this.texture.getContext() as CanvasRenderingContext2D;
-    this.padPointer = createPadPointer(this, undefined, () => this.padEdits);
+    this.padPointer = createPadPointer(
+      this,
+      undefined,
+      () => this.padEdits,
+      () => !!this.sceneDraws?.(),
+    );
     canvas.addEventListener("pointerdown", this.down, true);
     canvas.addEventListener("pointermove", this.move, true);
     canvas.addEventListener("pointerup", this.up, true);
@@ -1319,7 +1338,7 @@ export class CanvasUI {
     // re-evaluate once the move has finished propagating.
     window.addEventListener("pointermove", this.afterMove);
     document.addEventListener?.("pointerlockchange", this.afterMove);
-    loadCanvasFonts().then(() => {
+    this.unwatchFonts = watchCanvasFonts(() => {
       this.measureCache?.clear();
       this.textInput?.resetMetrics();
       this.invalidate();
@@ -1792,7 +1811,7 @@ export class CanvasUI {
       lineHeight
     );
   }
-  private key = (e: KeyboardEvent) => {
+  private key = (e: KeyboardEvent, pad = false) => {
     const typing = !!this.textInput?.owns(e.target);
     if (this.scopedInput && !typing && document.activeElement !== this.canvas)
       return;
@@ -2026,7 +2045,8 @@ export class CanvasUI {
       this.invalidate();
       return;
     }
-    if (!this.dialog && this.sceneKeyCodes?.has(e.code)) return;
+    // The D-pad types arrows too. Those are for the buttons, never for the room.
+    if (!pad && !this.dialog && this.sceneKeyCodes?.has(e.code)) return;
     if (!this.blocked()) return;
     e.stopImmediatePropagation();
     const list = this.reachableHits().filter(
@@ -2299,6 +2319,7 @@ export class CanvasUI {
     this.passiveRegions = undefined;
     this.allowScenePointer = false;
     this.sceneKeyCodes = undefined;
+    this.sceneDraws = undefined;
     this.fluid = false;
     this.wakeAt = 0;
     this.actionMenu = undefined;
@@ -3570,6 +3591,7 @@ export class CanvasUI {
     this.clipboardRequest++;
     this.surface?.stop();
     if (this.rasterFrame) cancelAnimationFrame(this.rasterFrame);
+    this.unwatchFonts?.();
     this.canvas.removeEventListener("pointerdown", this.down, true);
     this.canvas.removeEventListener("pointermove", this.move, true);
     this.canvas.removeEventListener("pointerup", this.up, true);

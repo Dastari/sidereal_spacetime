@@ -1,3 +1,4 @@
+import { shipPart } from "./ship-parts-kept";
 import { fieldRocksForShot } from "./asteroid-fields";
 import { gunPowerLack, mountedDraw } from "@sidereal/sim/mount-draw";
 import { isBackdrop } from "@sidereal/content/shared-system";
@@ -51,6 +52,7 @@ import {
   type ShipPose,
 } from "@sidereal/sim/eva";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import { GUN_PLATFORM, platformAim } from "@sidereal/sim/gun-platform";
 import { applyShipStrike, readState, save, type State } from "./ship-strike";
 import { findHitShipSalvageDrone } from "./ship-salvage-drone";
 import {
@@ -1173,6 +1175,15 @@ function track(ctx: Context, state: State, now: bigint) {
     ? "Tracking"
     : (result ?? "Returning fire");
 }
+/** A platform's turret waits longer after a shot than the same gun of a ship. */
+const reloadedMicros = (ctx: Context, shipId: string, mountId: string) => {
+  const last = ctx.db.shipMountActivation.key.find(
+    mountSlotKey(shipId, mountId),
+  );
+  return last
+    ? last.activatedMicros + BigInt(GUN_PLATFORM.reloadMs) * 1000n
+    : 0n;
+};
 // Only the world tick can supply the platform registry's hostility policy.
 // This path has no player observer or fabricated helm lease. Sample the
 // bounded physics island once. Keep neutrals and obscuring bodies in the
@@ -1183,7 +1194,8 @@ export function stepPlatformDefense(
   hostile: (targetShipId: string) => boolean,
 ) {
   const { db } = ctx;
-  const source = shipMotionOf(db, shipId);
+  const source = shipMotionOf(db, shipId),
+    now = ctx.timestamp.microsSinceUnixEpoch;
   if (
     !source ||
     db.station.shipId.find(shipId)?.occupantId ||
@@ -1212,7 +1224,8 @@ export function stepPlatformDefense(
       a.category === "weapon" &&
       a.rangeM > 0 &&
       rig.installed(a.mount)?.crew.automation === "computer" &&
-      online(a.mount),
+      online(a.mount) &&
+      now >= reloadedMicros(ctx, shipId, a.mount),
   );
   if (!guns.length) return;
   const nearby: (typeof source)[] = [];
@@ -1257,11 +1270,28 @@ export function stepPlatformDefense(
           : 0),
   );
   const state = readState(ctx, shipId);
-  for (const gun of guns) {
-    const arc = { ...gun, rangeM: mountTraceRange(gun) };
+  for (const [i, gun] of guns.entries()) {
+    const arc = { ...gun, rangeM: mountTraceRange(gun) },
+      last = db.shipMountActivation.key.find(mountSlotKey(shipId, gun.mount)),
+      shot = Number(last?.sequence ?? 0n) + i;
     for (const { target } of targets) {
-      const bearing = scanBearing(source, rig.doc, arc, target);
+      if (scanBearing(source, rig.doc, arc, target) === undefined) continue;
+      const bearing = scanBearing(
+        source,
+        rig.doc,
+        arc,
+        platformAim(
+          source,
+          target,
+          field.contacts.find((c) => c.shipId === target.shipId)?.hull
+            .radiusM ?? 0,
+          shot,
+        ),
+      );
       if (bearing === undefined) continue;
+      const trace = traceMount(ctx, source, rig.doc, gun, bearing, field);
+      // It may miss, but never into somebody else or a rock.
+      const missed = !trace.hit && !trace.blocked;
       // resolve rechecks the first hull before spending rounds or heat.
       // It also limits traverse from the last accepted trace per turret.
       const error = resolve(
@@ -1272,10 +1302,93 @@ export function stepPlatformDefense(
         () => field,
         bearing,
         "",
-        target.shipId,
+        missed ? undefined : target.shipId,
       );
       if (error !== "Blocked" && error !== "Disabled contact") break;
     }
+  }
+}
+
+/** The scanners of `source` reach `other`: what its pilot would have on the plot. */
+export function scannersSee(
+  ctx: Context,
+  source: ShipMotionRow,
+  other: { x: number; y: number },
+) {
+  const rig = readShipArmament(ctx, source.shipId),
+    may = (a: PrefabMountArc) =>
+      a.rangeM > 0 &&
+      rig!.installed(a.mount)?.sensor &&
+      scanBearing(source, rig!.doc, a, other) !== undefined;
+  if (!rig?.arcs.some(may)) return false;
+  return !!loadRig(ctx, source.shipId)?.arcs.some(
+    (a) =>
+      may(a) &&
+      !mountDisabled(ctx, source.shipId, a.mount) &&
+      !partGone(ctx, source.shipId, a.mount),
+  );
+}
+const partGone = ({ db }: Context, shipId: string, mountId: string) =>
+  (db.shipComponentDamage.id.find(`${shipId}|mount:${mountId}`)?.hp ?? 1) <= 0;
+/** A gun that still works has a round for its next shot. Without power there is no telling: true. */
+export function gunsLoaded(ctx: Context, shipId: string) {
+  const rig = loadRig(ctx, shipId);
+  return (
+    !rig ||
+    rig.arcs.some(
+      (a) =>
+        a.category === "weapon" &&
+        a.rangeM > 0 &&
+        !partGone(ctx, shipId, a.mount) &&
+        !!reserve(ctx, rig, a.mount, 1),
+    )
+  );
+}
+/** All guns of a computer captain that bear, at one place on a ship (#1224). `resolve` holds them
+ * to the rules of every gun: cooldown, heat, rounds, the peace of stations, and the first hull in
+ * the way must be the target. Most steps end at the cooldown. */
+export function fireAtPart(
+  ctx: Context,
+  source: ShipMotionRow,
+  target: string,
+  at: { x: number; y: number },
+) {
+  const { db } = ctx,
+    { shipId, systemId } = source,
+    now = ctx.timestamp.microsSinceUnixEpoch,
+    guns = (readShipArmament(ctx, shipId)?.arcs ?? []).filter(
+      (a) =>
+        a.category === "weapon" &&
+        a.rangeM > 0 &&
+        (db.shipWeaponCycle.key.find(mountSlotKey(shipId, a.mount))
+          ?.nextFireMicros ?? 0n) <= now,
+    );
+  if (!guns.length || isShipLockedInTransit(db, shipId)) return;
+  const rig = loadRig(ctx, shipId);
+  if (!rig) return;
+  let field: ReturnType<typeof fieldAround> | null = null;
+  const look = () => {
+    if (field !== null) return field;
+    field = fieldAround(
+      ctx,
+      source,
+      [...shipMotionsIn(db, systemId)].filter((s) => s.shipId !== shipId),
+    );
+    field?.contacts.push(
+      ...stationContacts(ctx, systemId, db.ship.id.find(shipId)?.owner, source),
+    );
+    return field;
+  };
+  const state = readState(ctx, shipId);
+  for (const gun of guns) {
+    const bearing = scanBearing(
+      source,
+      rig.doc,
+      { ...gun, rangeM: mountTraceRange(gun) },
+      at,
+    );
+    if (bearing !== undefined)
+      resolve(ctx, rig, state, gun, look, bearing, "", target);
   }
 }
 
@@ -1869,7 +1982,8 @@ function cachedScannersFor(
   hasMountSlots: boolean,
 ) {
   const bindingRow = !hasMountSlots
-    ? ctx.db.constructionFlightBinding?.shipId.find(shipId)
+    ? ctx.db.constructionFlightBinding &&
+      shipPart(ctx.db, "constructionFlightBinding", shipId)
     : undefined;
   if (bindingRow && bindingRow.lifecycle === "active") {
     const cached = SCANNER_RIG_CACHE.get(shipId);

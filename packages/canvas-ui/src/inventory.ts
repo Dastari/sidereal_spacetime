@@ -1571,7 +1571,7 @@ export function createInventoryUI(
     named = false,
     /** The bay around the item is already its frame. */
     framed = false,
-    /** Where a gun hangs on its rack, with the muzzle down as in the room. */
+    /** Where a gun stands on its rack, with the muzzle up as in the room. */
     hung?: Rect,
   ) {
     const d = definition(item);
@@ -1593,19 +1593,16 @@ export function createInventoryUI(
     const art = label
       ? { ...box, h: box.h - 6 - label.lines.length * 14 }
       : box;
-    if (hung) {
-      ui.ctx.translate(0, hung.y * 2 + hung.h);
-      ui.ctx.scale(1, -1);
-      iconOf(state, item)(ui, d, hung);
-      ui.ctx.scale(1, -1);
-      ui.ctx.translate(0, -(hung.y * 2 + hung.h));
-    } else
-      iconOf(state, item)(ui, d, {
+    iconOf(state, item)(
+      ui,
+      d,
+      hung ?? {
         x: art.x + 5,
         y: art.y + 5,
         w: art.w - 10,
         h: art.h - 10,
-      });
+      },
+    );
     label?.lines.forEach((line, i) =>
       drawText(ui, line, box.x + box.w / 2, art.y + art.h + i * 14, {
         size: label.size,

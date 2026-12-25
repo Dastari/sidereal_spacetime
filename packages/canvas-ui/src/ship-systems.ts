@@ -2,6 +2,7 @@ import { nameText } from "./kit/display/text";
 import { createSystemsMapView, type SystemsMap } from "./systems-map";
 export type { MapPoint, MapLine, SystemsMap } from "./systems-map";
 import {
+  drawFuelSale,
   drawShipFuel,
   fuelRowHeight,
   type ShipFuelCanister,
@@ -169,6 +170,8 @@ export function createShipSystemsWindow(
     socketPart?: (mountId: string, itemId: string) => void;
     unsocketPart?: (mountId: string) => void;
     refuel?: (containerId: string, litres: number) => void;
+    /** At a station or depot, for the credits that the button showed. */
+    buyFuel?: (litres: number, credits: number) => void;
     fillQuantum?: (canisterId: string) => void;
   },
   options?: { initialGroup?: Group; frame?: () => Rect },
@@ -361,7 +364,12 @@ export function createShipSystemsWindow(
       disabled: !state.ready || !!state.pending,
       pending: state.pending === "ship-refuel",
     });
-    y += h + 16;
+    y += h + 6;
+    y +=
+      drawFuelSale(ui, { x: r.x, y, w: r.w }, state.fuel, actions.buyFuel, {
+        disabled: !state.ready || !!state.pending,
+        pending: state.pending === "ship-fuel",
+      }) + 16;
     return y - r.y;
   }
 

@@ -27,12 +27,13 @@ import {
   readBuildEdits,
   type Box,
 } from "@sidereal/sim/factory-build";
-import { createFloor } from "@sidereal/sim/factory-floor";
+import { createFloor, type Floor } from "@sidereal/sim/factory-floor";
 import { emptyLayout } from "@sidereal/sim/factory-floor-demo";
 import { saveLine } from "@sidereal/sim/factory-line";
 import {
   handLoad,
   handRoom,
+  orderNeeds,
   handStock,
   handTake,
   shipPartOf,
@@ -309,7 +310,15 @@ export function loadFactoryMachine(
     if (!units) fail("Choose what to put in");
     const before = settleLine(ctx, lineId);
     if (!before) return fail("This line cannot go on");
-    const wanted = Math.min(units, handRoom(before, machineId, productId).room);
+    // One press brings all that fits and that the order still asks for.
+    const roomIn = (floor: Floor) => {
+      const { room, reason } = handRoom(floor, machineId, productId);
+      const needs = room && orderNeeds(floor, machineId, productId);
+      return needs || !room
+        ? { room: Math.min(room, needs), reason }
+        : { room: 0, reason: "It has all of that for its order" };
+    };
+    const wanted = Math.min(units, roomIn(before).room);
     const cargo =
       wanted > carriedGoods(ctx, a, productId) &&
       line.instanceId === a.actor.shipId
@@ -319,7 +328,7 @@ export function loadFactoryMachine(
     const left = cargo ? payFromCrates(ctx, a, cargo, line.deckId, due) : due;
     const fetched = wanted + left[productId]!;
     const floor = settleLine(ctx, lineId, (now) => {
-      const { room, reason } = handRoom(now, machineId, productId);
+      const { room, reason } = roomIn(now);
       if (reason) fail(reason);
       const own = Math.min(
         units - fetched,

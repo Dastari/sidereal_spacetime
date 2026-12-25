@@ -18,7 +18,7 @@ import {
   gridStorageOf,
   otherStorageOf,
   whereNotOnGrid,
-  shownContainerName,
+  containerName,
 } from "./grid-storage";
 import type { inventoryContainer, inventoryItem } from "./inventory-tables";
 import { itemDefinitions } from "./item-definitions";
@@ -86,7 +86,7 @@ export function ownCargoResaleOffers(ctx: ReadContext) {
                 {
                   itemId: item.id,
                   shipId,
-                  containerName: shownContainerName(ctx.db, container),
+                  containerName: containerName(ctx.db, container),
                   definitionId: item.definitionId,
                   quality: rollOf(ctx.db, item)?.quality ?? "common",
                   credits: resale.worth,

@@ -186,3 +186,25 @@ test("speed and heading alone leave the other panels as they are", () => {
     } as unknown as GameUIState),
   ).toBe(false);
 });
+
+test("fuel burnt in flight changes the readings only, also in the tank of the inventory", () => {
+  const at = (remainingL: number, heat: number, hot = {}) =>
+    ({
+      speed: 10,
+      shipHud: {
+        propellant: { remainingL, capacityL: 900 },
+        afterburner: { active: false, locked: false, heat, ...hot },
+      },
+      inventory: { items: [], shipFuel: { amountL: remainingL } },
+    }) as unknown as GameUIState;
+  // The engines cool down without a sign on the panels.
+  expect(onlyReadingsDiffer(at(800, 0.5), at(799, 0.4))).toBe(true);
+  const hot = { locked: true };
+  expect(onlyReadingsDiffer(at(800, 0.5, hot), at(799, 0.4, hot))).toBe(false);
+  expect(
+    onlyReadingsDiffer(at(800, 0.5), {
+      ...at(799, 0.5),
+      inventory: { items: [{}] },
+    } as unknown as GameUIState),
+  ).toBe(false);
+});

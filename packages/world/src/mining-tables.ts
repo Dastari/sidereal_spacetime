@@ -35,6 +35,12 @@ export const shipMiningBeam = table(
     startMicros: t.u64(),
     nextChunkMicros: t.u64(),
     chunksCut: t.u32().default(0),
+    /** Of a massive rock, which is carved: the cell under the laser, the point in the world that the way
+     * leads to, and kilograms cut that nobody was paid for yet. */
+    cell: t.i32().default(-1),
+    aimX: t.f64().default(0),
+    aimY: t.f64().default(0),
+    owedKg: t.f64().default(0),
   },
 );
 

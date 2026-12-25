@@ -62,11 +62,12 @@ it("keeps only the definitions that differ from what ships with the game", () =>
     ) => ({
       ...{ kind: "weapon", id, revision, status, json: JSON.stringify(value) },
     });
-  const { value, differences } = byPath({
+  const { value, differences, lost } = byPath({
     definitions: [
       row(id, 1, shipped),
       row("changed", 2, { damage: 5 }),
       row("changed", 3, { damage: 9 }, "retired"),
+      row("gone", 1, { damage: 1 }, "retired"),
     ],
   }).get(DEFINITIONS_FILE)!;
   expect(value).toEqual({ weapon: { changed: { damage: 5 } } });
@@ -76,4 +77,11 @@ it("keeps only the definitions that differ from what ships with the game", () =>
     "weapon gone is not published any more",
   ]);
   expect(differences(value)).toEqual([]);
+  // A new database never had it. Then the file is the only copy.
+  const old = { weapon: { gone: {}, only: { damage: 7 } } };
+  expect(differences({ ...value, ...old }).join()).not.toContain("only");
+  expect(lost!(old)).toEqual({
+    names: ["weapon only"],
+    value: { weapon: { changed: { damage: 5 }, only: { damage: 7 } } },
+  });
 });

@@ -8,26 +8,26 @@ import { constructionInstances } from "@sidereal/net/visited-ship";
 import { createOperationId } from "./operation-id";
 import { prefabShipOf } from "./prefab-objects";
 
-type Reading =
+export type AirReading =
   ReturnType<DbConnection["db"]["ownShipAtmosphere"]["iter"]> extends Iterable<
     infer T
   >
     ? T
     : never;
 type Target = Pick<
-  Reading,
+  AirReading,
   "shipId" | "compartmentId" | "revision" | "vented"
 > & {
   actor: string;
   currentShip: string;
 };
 
-function condition(row: Reading) {
+export function condition(row: AirReading) {
   if (row.exposureSeverity === "vacuum") return "Vacuum";
   if (row.exposureSeverity === "hypoxia") return "Hypoxia";
   return row.breathable ? "Breathable" : "Unsafe air";
 }
-function pressure(row: Reading) {
+export function pressure(row: AirReading) {
   // Never round an unsafe reading up across a pressure threshold.
   return (Math.floor(row.pressureKpa * 10) / 10).toFixed(1) + " kPa";
 }
@@ -296,7 +296,7 @@ export function openAtmosphereService(
       );
       return view;
     }
-    const groups = new Map<string, Reading[]>([[character.shipId, []]]);
+    const groups = new Map<string, AirReading[]>([[character.shipId, []]]);
     for (const row of db.ownShipAtmosphere.iter()) {
       const group = groups.get(row.shipId);
       if (group) group.push(row);

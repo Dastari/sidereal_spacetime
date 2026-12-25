@@ -52,6 +52,8 @@ export type TipCommand =
   | { kind: "drone-collect"; pile: string }
   /** Cut a vein on a nearby asteroid rock with an installed mining laser. */
   | { kind: "mine-start"; rockId: string }
+  /** Carve a massive rock on the way to where the pointer is. */
+  | { kind: "carve"; rockId: string }
   /** Stop active mining laser(s) on the flown ship. */
   | { kind: "mine-stop"; mountId?: string }
   /** Reveal a hidden loot crate, wreck, or scrap find on a nearby rock. */

@@ -4,15 +4,15 @@
  * may use them is the question of the caller (`canAccessShipCargo`, in ticks
  * `canCharacterAccessShipCargo`).
  */
-import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import { storageName } from "@sidereal/content/furniture-names";
+import { storagePlaceDesign } from "@sidereal/sim/prefab-cargo-sockets";
+import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import {
   notOnGridText,
   planDeckOf,
   roomNameAt,
   standsOnCargoGrid,
 } from "@sidereal/sim/grid-storage";
-import { storagePlaceDesign } from "@sidereal/sim/prefab-cargo-sockets";
 import { shipToPlanMetres } from "@sidereal/sim/prefab-deck-objects";
 import { crateInStationBeam } from "./cargo-in-beam";
 import type world from "./index";
@@ -56,40 +56,46 @@ export function otherStorageOf(db: Db, shipId: string) {
   });
 }
 
-/** What a container is called on the screen (`placedName` in the client): like the piece of
- * furniture that holds it. */
-export const shownContainerName = (
-  db: Db,
-  container: { id: string; name: string },
-) =>
-  storageName(
-    storagePlaceDesign(
-      db.instanceInventoryBinding?.containerId.find(container.id)
-        ?.placedObjectId ?? "",
-    ),
-    container.name,
-  );
-
-/** "In Weapon locker in Armory: put it in a container on the cargo grid". */
-export function whereNotOnGrid(
+/** The name of the room of a ship that a container stands in. */
+export function roomOfContainer(
   db: Db,
   shipId: string,
-  container: { id: string; name: string; localX: number; localY: number },
+  container: { id: string; localX: number; localY: number },
 ) {
   const plan = planOf(db, shipId);
   const deckId =
     db.shipCargoContainer.id.find(container.id)?.deckId ??
     db.instanceInventoryBinding?.containerId.find(container.id)?.deckId;
-  return notOnGridText(
-    shownContainerName(db, container),
+  return (
     plan &&
-      roomNameAt(
-        plan,
-        deckId ? deckOf(db, deckId) : 0,
-        shipToPlanMetres(plan)([container.localX, container.localY]),
-      ),
+    roomNameAt(
+      plan,
+      deckId ? deckOf(db, deckId) : 0,
+      shipToPlanMetres(plan)([container.localX, container.localY]),
+    )
   );
 }
+/** What a container is called aboard: like the piece of furniture that holds it. */
+export const containerName = (
+  db: Db,
+  { id, name }: { id: string; name: string },
+) =>
+  storageName(
+    storagePlaceDesign(
+      db.inventoryContainerScope?.containerId.find(id)?.placedObjectId ?? "",
+    ),
+    name,
+  );
+/** "In Weapon locker in Armory: put it in a container on the cargo grid". */
+export const whereNotOnGrid = (
+  db: Db,
+  shipId: string,
+  container: { id: string; name: string; localX: number; localY: number },
+) =>
+  notOnGridText(
+    containerName(db, container),
+    roomOfContainer(db, shipId, container),
+  );
 
 /** For a refusal: goods of this kind are aboard, but not on the grid. */
 export function goodsNotOnGrid(

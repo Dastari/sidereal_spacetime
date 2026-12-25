@@ -11,6 +11,8 @@ export function createMovementControl<T extends object>(options: {
 }) {
   let desired: T | null = null;
   let held: T | null = null;
+  /** The character who holds it: on one connection a player may change to another. */
+  let holder: string | undefined;
   let queue = Promise.resolve();
   let disposed = false;
   let epoch = 0;
@@ -105,9 +107,23 @@ export function createMovementControl<T extends object>(options: {
       }
     });
   };
+  const reset = () => {
+    if (disposed) return;
+    epoch++;
+    desired = null;
+    held = null;
+    failedConnection = null;
+    retryAt = 0;
+  };
   return {
-    activate(connection: T | null) {
-      if (disposed || desired === connection) return;
+    activate(connection: T | null, characterId?: string) {
+      if (disposed) return;
+      if (connection && characterId !== holder) {
+        // The server has taken it from the one who left; this one has to ask.
+        reset();
+        holder = characterId;
+      }
+      if (desired === connection) return;
       if (connection && connection === failedConnection && now() < retryAt)
         return;
       desired = connection;
@@ -115,14 +131,7 @@ export function createMovementControl<T extends object>(options: {
     },
     /** Clear local lease immediately on transport disconnect so recovery must
      * explicitly re-claim server authority on the new socket connectionId. */
-    reset() {
-      if (disposed) return;
-      epoch++;
-      desired = null;
-      held = null;
-      failedConnection = null;
-      retryAt = 0;
-    },
+    reset,
     canSend(connection: T) {
       return !disposed && desired === connection && held === connection;
     },

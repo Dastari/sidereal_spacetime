@@ -17,6 +17,7 @@ import {
 } from "@sidereal/sim/running-dark";
 import type { Signature } from "@sidereal/sim/sensor-signature";
 import type world from "./index";
+import { hasTalent } from "./ability-state";
 import { isDead, isShipDestroyed } from "./combat-damage";
 import { canConsumeConstructionPilot } from "./construction-pilot-authority";
 import { signalsChanged } from "./scanner-signals";
@@ -121,6 +122,11 @@ export function setRunningDark(
     sinceMicros: now,
     heat: darkHeat(row, now),
     ended: "",
+    skill: hasTalent(ctx.db, actor.id, "run-cold+")
+      ? 2
+      : hasTalent(ctx.db, actor.id, "run-cold")
+        ? 1
+        : 0,
   };
   if (row) ctx.db.shipRunningDark.shipId.update(next);
   else ctx.db.shipRunningDark.insert(next);
@@ -153,8 +159,8 @@ export function ownShipRunningDark(ctx: ReadContext) {
   const [admitted] = ownWorldAdmission(ctx);
   const row = admitted && rowOf(ctx.db, admitted.shipId);
   if (!row) return [];
-  const { shipId, dark, sinceMicros, heat, ended } = row;
-  return [{ shipId, dark, sinceMicros, heat, ended }];
+  const { shipId, dark, sinceMicros, heat, ended, skill } = row;
+  return [{ shipId, dark, sinceMicros, heat, ended, skill }];
 }
 
 /** For everybody who sees the ship from near by: its look. */

@@ -1,4 +1,4 @@
-"""Magazines of the ships with their ammunition in sight (#779): shells stand in open trays, missiles in cradles.
+"""Magazines of the ships with their ammunition in sight (#779): shells stand in open trays, missiles in cradles, torpedoes lie on steps.
 
 blender -b --factory-startup -noaudio -P scripts/art_library/ship_magazines.py [-- --check]
 
@@ -18,10 +18,12 @@ from paints import PAINTS, table  # noqa: E402
 
 # Brass, a red and an amber tip, and the white and orange of a missile: the same on every ship.
 PAINTS["shell"] = table("#e0a13a", "#e0402a", "#ffb52e", "#7a4a1c", "#e0a13a", "#1a1208", "#ffb45e", "#ff9430", 1.0, 1.0)
+PAINTS["torpedo"] = table("#6f86a3", "#e0402a", "#ffc42e", "#39455a", "#9aa3b5", "#15181d", "#ffb45e", "#ff9430", 1.0, 1.0)
 PAINTS["missile"] = table("#eef0ec", "#ff5a1f", "#d63a24", "#5b626c", "#9aa3b5", "#15181d", "#ffb45e", "#ff9430", 1.0, 1.0)
 SIZE = {
     "magazine.ballistic.sm": (0.718, 0.726, 1.164), "magazine.ballistic.md": (1.618, 0.726, 1.358), "magazine.ballistic.lg": (1.618, 1.624, 1.552),
     "magazine.missile.md": (1.618, 0.726, 1.358), "magazine.missile.lg": (2.618, 1.624, 1.746),
+    "magazine.torpedo.lg": (2.618, 1.624, 1.746),
 }  # fmt: skip
 
 
@@ -41,6 +43,22 @@ def missile(p, x, y, z, r, h):
         for k in range(4):
             with p.at(x, y, 0, pi / 4 + k * pi / 2):
                 p.prism("secondary", [(r * 0.9, z + 0.02), (r * 1.62, z + 0.0), (r * 1.62, z + h * 0.10), (r * 0.9, z + h * 0.24)], -0.007, 0.007, "y", 0)
+
+
+def torpedo(p, y, z, r, half):
+    """A heavy torpedo on its side, the nose to +X: steel, two yellow bands, a red nose and a ring round the screw."""
+    with p.pin("torpedo"), p.at(-half, y, z, 0, 0, pi / 2):
+        long = 2 * half
+        p.lathe("dark", [(r * 0.34, 0.0), (r * 0.42, 0.10), (r * 0.80, 0.30)], sides=12, sharp=0.5)
+        p.lathe("trim", [(r * 0.80, 0.02), (r * 0.98, 0.02), (r * 0.98, 0.15), (r * 0.80, 0.15), (r * 0.80, 0.02)], sides=12, sharp=0.5)
+        p.lathe("primary", [(r * 0.80, 0.30), (r, 0.42), (r, long - 0.46)], sides=12, sharp=0.5)
+        for a in (0.44, 0.52, long - 0.60):
+            p.lathe("accent", [(r + 0.006, a), (r + 0.006, a + 0.045)], sides=12)
+        p.lathe("secondary", [(r, long - 0.46), (r * 0.94, long - 0.30), (r * 0.72, long - 0.13), (r * 0.40, long - 0.03)], sides=12, sharp=0.5)
+        p.lathe("dark", [(r * 0.40, long - 0.03), (r * 0.34, long), (0.0, long)], sides=12, sharp=0.5)
+        for k in range(4):
+            with p.at(0, 0, 0, pi / 4 + k * pi / 2):
+                p.prism("secondary", [(r * 0.6, 0.12), (r * 1.0, 0.03), (r * 1.0, 0.13), (r * 0.9, 0.40)], -0.009, 0.009, "y", 0)
 
 
 def tub(p, a, f, b, top, bays):
@@ -127,11 +145,54 @@ def missiles(name, bays, across, deep, r):
                 p.box("secondary", (x0, x1), (y + r * 0.7, y + r * 1.02 + 0.06), (top - 0.03, z + 0.05), 0.014)
 
 
+def torpedoes(name, rows, r):
+    """Heavy torpedoes on their sides, each a step higher than the one before it, so that all of them show from above."""
+    w, d, high = SIZE[name]
+    a, f, b, base = w / 2, -d / 2, d / 2, 0.30
+
+    @fitting("module." + name, (w, d, high), "Torpedoes on a stepped rack", "ammunition")
+    def _(p):
+        # The base, with a drawer for each third of the width.
+        p.box("dark", (-a + 0.05, a - 0.05), (f + 0.06, b - 0.02), (0, 0.075), 0, skip="d")
+        p.box("primary", (-a, a), (f + 0.03, b), (0.065, base), 0.02)
+        for i in range(3):
+            x = -a + 0.05 + i * (w - 0.1) / 3
+            panel(p, "secondary", x + 0.02, 0.10, x + (w - 0.1) / 3 - 0.02, base - 0.03, f + 0.03, 0.03, 0.028, 0.010)
+        # Four saddles cut in steps; the outer two are the pale cheeks of the rack.
+        half = a - 0.10
+        for x, thick, slot, rim in ((-0.80, 0.07, "primary", 0.0), (-0.27, 0.05, "trim", 0.03), (0.27, 0.05, "trim", 0.03), (0.80, 0.07, "primary", 0.0)):
+            side = [(b - 0.06, base - 0.01), (f + 0.07, base - 0.01)]
+            for y, z in rows:
+                side += [(y - r - 0.05, z - rim), (y - r * 0.92, z - rim), (y - r * 0.6, z - r * 0.8), (y + r * 0.6, z - r * 0.8), (y + r * 0.92, z - rim)]
+            side += [(b - 0.06, rows[-1][1] - rim)]
+            p.prism(slot, side, x - thick / 2, x + thick / 2, "x", 0.012)
+        # A dark bed under each torpedo, so that the rack is not hollow, with its lamp along the front edge.
+        for y, z in rows:
+            p.box("dark", (-a + 0.14, a - 0.14), (y - r * 0.9, min(y + r * 0.95, b - 0.07)), (base - 0.01, z - r * 0.98), 0, skip="d")
+            strip(p, "emit_b", (-a + 0.16, y - r * 0.9 - 0.002), (a - 0.16, y - r * 0.9 - 0.002), z - r * 0.98 - 0.06, 0.035)
+            torpedo(p, y, z, r, half)
+            # The clamps over it.
+            for x in (-0.53, 0.53):
+                bow = [(x, y + r * 1.07 * cos(t), z + r * 1.07 * sin(t)) for t in (-0.3, 0.3, 0.9, pi / 2, pi - 0.9, pi - 0.3, pi + 0.3)]
+                p.tube("secondary", bow, 0.026, 4)
+                p.box("accent", (x - 0.05, x + 0.05), (y - 0.055, y + 0.055), (z + r * 1.05, z + r * 1.05 + 0.05), 0.012)
+        # Two posts and the rail of the hoist that lifts them to the launcher.
+        for s in (-1, 1):
+            x0, x1 = sorted((s * a, s * (a - 0.10)))
+            p.box("secondary", (x0, x1), (b - 0.14, b - 0.01), (base - 0.01, high), 0.02)
+            p.box("primary", (x0 + 0.012, x1 - 0.012), (f + 0.10, b - 0.13), (base - 0.01, base + 0.10), 0.018)
+        p.box("trim", (-a + 0.09, a - 0.09), (b - 0.13, b - 0.03), (high - 0.13, high - 0.03), 0.018)
+        strip(p, "emit_b", (-a + 0.14, b - 0.132), (a - 0.14, b - 0.132), high - 0.10, 0.035)
+        p.box("accent", (-0.17, 0.17), (b - 0.20, b - 0.02), (high - 0.17, high), 0.02)
+        ticks(p, -a + 0.06, base - 0.028, w - 0.12, 0.05, f + 0.0285)
+
+
 ballistic("magazine.ballistic.sm", 1, 4, 3, 0.066, 0.36)
 ballistic("magazine.ballistic.md", 2, 8, 3, 0.076, 0.42)
 ballistic("magazine.ballistic.lg", 2, 6, 5, 0.108, 0.52)
 missiles("magazine.missile.md", 2, 4, 1, 0.125)
 missiles("magazine.missile.lg", 3, 6, 3, 0.14)
+torpedoes("magazine.torpedo.lg", [(-0.50, 0.62), (0.0, 0.95), (0.47, 1.28)], 0.215)
 
 if __name__ == "__main__":
     from ship_paint import LAMPS, PAINT, rows  # noqa: E402

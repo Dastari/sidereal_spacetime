@@ -83,7 +83,11 @@ export function createSeenOutline(scene: Scene) {
       before = new Set(
         seen.flatMap(([, { points }]) =>
           points.flatMap(({ before }) =>
-            before && !(before instanceof InstancedMesh) ? [before] : [],
+            before &&
+            !(before instanceof InstancedMesh) &&
+            !(before as Mesh).hasThinInstances
+              ? [before]
+              : [],
           ),
         ),
       );

@@ -1,6 +1,8 @@
 import { beforeAll, expect, it } from "vitest";
 import * as worldModule from "./index";
 import { CREDITS } from "@sidereal/content/currencies";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
@@ -8,7 +10,7 @@ import { stationShop } from "@sidereal/content/station-shops";
 import { YARD_SHIPS } from "@sidereal/content/yard-ships";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import { wingToStation } from "@sidereal/sim/station-structure";
-import { yardShip } from "@sidereal/sim/station-yard";
+import { usedShip, yardShip } from "@sidereal/sim/station-yard";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { shipMotionOf } from "./ship-motion";
@@ -17,8 +19,11 @@ import { setUpShelves } from "./station-economy";
 import { placeOnStation } from "./station-plan-host";
 import { stepYard, visibleYardShips } from "./station-yard";
 import { changeMoney } from "./wallet";
+import { ownYardOffers } from "./yard-sale";
 
 const STATION = "yard-keystone";
+const catalog = defaultPrefabComponentCatalog();
+const unharmed = { voxels: [], components: [] };
 let world: ReturnType<typeof createWorldTestContext>;
 let session: ReturnType<typeof world.connectDevPlayer>;
 let me: string, wren: string;
@@ -144,4 +149,114 @@ it("sells the ship that is ready once, moored at a berth, and builds the next fr
   operator((ctx) => stepYard(ctx, STATION, KEYSTONE_PLAN.id));
   expect(inWork()).toBeGreaterThan(begun);
   expect(full - metal()).toBe(inWork() - begun);
+}, 120_000);
+
+it("buys an empty ship back: the money is the station's, and all of the ship is on the shelves", () => {
+  const offers = () =>
+    new Map(run(ownYardOffers).map((o) => [o.name, o] as const));
+  const [small, other] = run(ownYardOffers).map((o) => o.shipId) as [
+    string,
+    string,
+  ];
+  const offer = (id: string) =>
+    [...offers().values()].find((o) => o.shipId === id)!;
+  const sell = (shipId: string, operationId: string, credits = 1n) =>
+    run((ctx) =>
+      worldModule.sellShipToYard(ctx, {
+        ...{ shipId, operationId, expectedCredits: credits },
+      }),
+    );
+  // The ship they came with flies outside, so it is not offered.
+  expect(offers().size).toBe(2);
+  expect(() => sell(wren, "far")).toThrow(/your own ship at a berth/);
+
+  // Nobody else's ship, not with somebody or something in it.
+  operator((ctx) => {
+    const row = ctx.db.gameShipAccess.shipId.find(small);
+    ctx.db.gameShipAccess.shipId.update({ ...row, characterId: "other" });
+  });
+  expect(() => sell(small, "theirs")).toThrow(/your own ship/);
+  operator((ctx) => {
+    const row = ctx.db.gameShipAccess.shipId.find(small);
+    ctx.db.gameShipAccess.shipId.update({ ...row, characterId: me });
+    const seat = ctx.db.station.shipId.find(small);
+    ctx.db.station.id.update({ ...seat, occupantId: "other" });
+  });
+  expect(() => sell(small, "aboard")).toThrow(/still aboard/);
+  const thing = { id: "left-gun", containerId: "left-box", quantity: 3 };
+  operator((ctx) => {
+    const seat = ctx.db.station.shipId.find(small);
+    ctx.db.station.id.update({ ...seat, occupantId: undefined });
+    const [any] = [...ctx.db.inventoryContainer.iter()];
+    const [item] = [...ctx.db.inventoryItem.iter()];
+    ctx.db.inventoryContainer.insert({
+      ...{ ...any, id: "left-box", shipId: small, name: "EVA suit locker" },
+      ...{ parentItemId: "", carried: false, characterId: "" },
+    });
+    const [scope] = [...ctx.db.inventoryContainerScope.iter()];
+    ctx.db.inventoryContainerScope.insert({
+      ...{ ...scope, containerId: "left-box", instanceId: small },
+      placedObjectId: `${small}:deck:lock/shipyard.equipment.wall-locker`,
+    });
+    ctx.db.inventoryItem.insert({ ...item, ...thing, equipmentSlot: "" });
+  });
+  expect(offer(small).refusal).toMatch(/Still aboard: 3 things in Gear locker/);
+  expect(() => sell(small, "full")).toThrow(/Gear locker/);
+  operator((ctx) => {
+    ctx.db.inventoryItem.id.delete("left-gun");
+    ctx.db.inventoryContainer.id.delete("left-box");
+    ctx.db.inventoryContainerScope.containerId.delete("left-box");
+  });
+
+  // As if they had come in it: afterwards the other ship is the one they leave in.
+  operator((ctx) => {
+    const visit = ctx.db.stationVisit.characterId.find(me);
+    ctx.db.stationVisit.characterId.update({ ...visit, returnShipId: small });
+    const admission = ctx.db.worldAdmission.characterId.find(me);
+    ctx.db.worldAdmission.characterId.update({ ...admission, shipId: small });
+    const purse = ctx.db.stationEconomy.stationId.find(STATION);
+    ctx.db.stationEconomy.stationId.update({ ...purse, purse: 24_000n });
+  });
+  const { credits: worth, refusal } = offer(small);
+  expect(refusal).toBe("");
+  expect(worth).toBeGreaterThan(5_000n);
+  const purse = () => db().stationEconomy.stationId.find(STATION).purse;
+  const stock = () =>
+    [...db().stationShopStock.iter()].reduce(
+      (sum: number, r: any) =>
+        sum + r.quantity * (inventoryDefinition(r.definitionId)?.massKg ?? 1),
+      0,
+    );
+  const before = { mine: credits(), purse: purse(), stock: stock() };
+  expect(() => sell(small, "more", worth + 1n)).toThrow(/price/);
+  sell(small, "sold", worth);
+  sell(small, "sold", worth);
+  expect(credits() - before.mine).toBe(worth);
+  expect(before.purse - purse()).toBe(worth);
+  const design = YARD_SHIPS.map((id) => yardShip(id)!).find(
+    (y) => BigInt(usedShip(y.prefab, catalog, unharmed).credits) === worth,
+  )!;
+  expect(Math.abs(stock() - before.stock - design.massKg)).toBeLessThan(12);
+  expect(db().stationVisit.characterId.find(me).returnShipId).toBe(other);
+  expect(db().worldAdmission.characterId.find(me).shipId).toBe(other);
+
+  // Nothing of it stays behind but the books, and the world goes on without it.
+  world.stepWorldTicks(60);
+  // (The mark of its parts stays, so that no process goes on with rows it kept: one short row.)
+  const books =
+    /Receipt|Archive|stationStockChange|currencyChange|Lifecycle|lifecycle|shipBuild$|viewMark/;
+  const left = Object.keys(db()).filter(
+    (table) =>
+      !books.test(table) &&
+      [...(db()[table]?.iter?.() ?? [])].some((row: any) =>
+        Object.values(row).some(
+          (v) => typeof v === "string" && v.includes(small),
+        ),
+      ),
+  );
+  expect(left).toEqual([]);
+
+  // It would be the last one here.
+  expect(offer(other).refusal).toMatch(/Another ship of yours/);
+  expect(() => sell(other, "last")).toThrow(/Another ship of yours/);
 }, 120_000);

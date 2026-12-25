@@ -21,8 +21,8 @@
       "cells": [1, 2]
     },
     "item.builder_drone": {
-      "sha256": "4b3e14bfd32b1a9ed2ab3a4bc5198078c4835fc88bab3345bc0b3476a1adaf69",
-      "model": "9045b741e248814bb0cc098efbcdfdc7d5dd7205dd9f476c5fbda537cdb19ef5",
+      "sha256": "ad5e43db4bf0776e1bbc78fc252b666d8fb88242ab1e71d069308f404ee88d24",
+      "model": "54ba35f632d9615d3f64fc87b909797a55e807765162c821bf6723e0e5a9c7f0",
       "cells": [2, 2]
     },
     "item.cargo_box": {
@@ -182,8 +182,13 @@
       "cells": [1, 1]
     },
     "item.part_armor_liner": {
-      "sha256": "af07bee0f8e3fda947a153599249b92ce2021d6ec0ef5e56c4187e53a98548e4",
-      "model": "b370fa69becc0f78b21eb6aa4c48d8490318687b5b4973b303d41cb4691d1c6a",
+      "sha256": "9bae567e360a346203b43bcd212da09a5c2bda23b41760481a6919f1fb7c2bf2",
+      "model": "61c3c12eebe9636821263d6a7f28a58835021641ba0242577e5693eca2f2de47",
+      "cells": [1, 1]
+    },
+    "item.part_barrel": {
+      "sha256": "15e72d2a64346703f77a8a70819570fc67888b7710212c9e3c336598fcee0ca2",
+      "model": "1cca18430c61b354f066c2b8f7bc33e18e4b8e296c1d1ed537ddf0f3c8224a24",
       "cells": [1, 1]
     },
     "item.part_battery_cell": {
@@ -199,6 +204,11 @@
     "item.part_carbonaceous_rock": {
       "sha256": "18811f44984bffb1b835f028aff9d6d44c73d235a16bc962bdf0555aadbe7f8f",
       "model": "f6075807c30b35e8c454ee1ecafe5443e5bf03871112b617753c30059b2b5260",
+      "cells": [1, 1]
+    },
+    "item.part_cartridge": {
+      "sha256": "fd9a4a7a2abe17d97a294fba15716f805bf0981ffc616ae7465e5be78f1e4124",
+      "model": "1989ace3dd8164cccd50dd5be59e06c85d3f0eb5327a679a348eb25456437d06",
       "cells": [1, 1]
     },
     "item.part_coil": {
@@ -219,6 +229,11 @@
     "item.part_drone_frame": {
       "sha256": "f679a75bd07c60d61f4f79b1075d97c69f2644fb9b5033d7c71ecea038275015",
       "model": "d70370d5882ed295074878afbea65c4c54270ef84ff0f143551d79e0dc80cce5",
+      "cells": [1, 1]
+    },
+    "item.part_enriched_uranium": {
+      "sha256": "1f71c44f7dd0f4df4b320ef5cef1a5d713143416c6c5a7af584fec2af9ab0e31",
+      "model": "3658d30a143c408908a772debab989047f0fd08e789a627a18dba4a961b2b443",
       "cells": [1, 1]
     },
     "item.part_flight_controller": {
@@ -251,6 +266,11 @@
       "model": "35b9224f1b7942e864a665038e5e4647ad6efceeb8e503cc5a77e0bf2352cf47",
       "cells": [1, 1]
     },
+    "item.part_logic_board": {
+      "sha256": "651a5df793e1fb01b402394a788c30ec89ccc6ec537d4b584aff7c3e1f85a351",
+      "model": "7de47cee6a245cdb87498b5079ba19c3aad80f81fa053020ea53ceed9a166c20",
+      "cells": [1, 1]
+    },
     "item.part_metal_frame": {
       "sha256": "7525373b2f7a43ca0a615f2c0619e4cdb06addb19adb8ad9e3b7a64b2fdf2e2c",
       "model": "2bd67cbb83360120ab832d33e6d4045c4923a90f451e954c7b547197be0214eb",
@@ -269,6 +289,16 @@
     "item.part_nickel_ore": {
       "sha256": "98069fd2a245465094f48df2c7f435d78decd521df042dfe5f7ae6d048064cfe",
       "model": "ddc07fe335457e527ba83bed901a4ce995f5a1ec23bbd90c4aabcb9ab6245339",
+      "cells": [1, 1]
+    },
+    "item.part_nozzle": {
+      "sha256": "5b7f3b1591a14a7b26ef8d51149ae106061cb43ea350e77a2e5c3dbef09ec573",
+      "model": "4d4b6c2d88bbbc7a1ba6b7d42fc21c23aaf888e701eb9370da30106a9617a56d",
+      "cells": [1, 1]
+    },
+    "item.part_optics": {
+      "sha256": "3c37e5c0941bef8f5fa7a4a9336f08bebdf238e9d20b0df1beb4555b89d5266d",
+      "model": "723946a047a24ca7a7161e5ebb5bbc985c860bd365066319a2e14b3f750503eb",
       "cells": [1, 1]
     },
     "item.part_patch_kit": {
@@ -321,14 +351,29 @@
       "model": "3184c959964c98e5cad5f804e93d6d0d916c4d82fee50f6557fd06b1962fbeb4",
       "cells": [1, 1]
     },
+    "item.part_servo": {
+      "sha256": "795184dafce334c126453bbe7cf8ba68a0e0ae23cca14c7d24b00a762aa3397a",
+      "model": "8b4715c2ed5f935ba3064d3bce3441e1fd8e4eb8d645735fa6b1bd714a97fd23",
+      "cells": [1, 1]
+    },
     "item.part_silica": {
       "sha256": "9d1080ca7ea4dc4101504a6756fc923f31d28868b5e1e25a095e86e4ace9a9c0",
       "model": "c73217dc1f4c5ddf7d488060975406817733294bfa45d4774e4b10501400f755",
       "cells": [1, 1]
     },
+    "item.part_silicon_wafer": {
+      "sha256": "9ee04a1f64844574724007890e6f2714640bbf6aa5021f73f5fa5237b7a4cac5",
+      "model": "06bc8d30fd1a5b9896da37400788212b1916a5ed77bc7e53eb7ae938cd4a9502",
+      "cells": [1, 1]
+    },
     "item.part_titanium_ore": {
       "sha256": "5824d307d3ae7cf76238b01f27d839b0b1d504560f7434128936c9bd277db70a",
       "model": "607e5760315e57f54bd6792b39bc49a7bfab430df8288c23cbab5769147cf82d",
+      "cells": [1, 1]
+    },
+    "item.part_uraninite": {
+      "sha256": "88674a7d7cc9710ff91285b22720d0071297f2f98914148a6d2473f68d6493fc",
+      "model": "3aa9bf5d9d3cc5041f732ad053073801b0930cdd1ec1a440242fbdd1e1cb5508",
       "cells": [1, 1]
     },
     "item.part_water_ice": {

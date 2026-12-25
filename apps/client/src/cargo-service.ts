@@ -501,6 +501,9 @@ export function openCargoService(
           false,
           grantDurationSec === option.seconds,
         );
+      text(
+        "Whoever is also your passenger becomes crew: they read and switch the machines of this ship.",
+      );
       text("Allowed now", "normal");
       if (!grants.issued.length) {
         text("Only you can use this ship's cargo.");
