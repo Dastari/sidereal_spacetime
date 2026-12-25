@@ -12,7 +12,7 @@ import type { Bill } from "@sidereal/content/manufacturing";
 
 // Test-range tuning per struck structural cell. An impact must first be
 // resolved to an occupied cell by the collision authority.
-export const ARMOUR_HP = { hull: 360, roof: 120, deck: 90, bulkhead: 100 };
+export const ARMOUR_HP = { hull: 300, roof: 120, deck: 90, bulkhead: 100 };
 export type Layer = keyof typeof ARMOUR_HP;
 export interface Fracture {
   cell: VoxelCoord;
