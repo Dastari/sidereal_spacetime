@@ -85,7 +85,7 @@ export const PROBLEMS = {
   bounds: "Outside the factory floor.",
   level: "Belts can only be stacked four levels high.",
   occupied: "Another belt is already here on this level.",
-  machine: "A machine or stock bin is in the way.",
+  machine: "A machine or crate is in the way.",
   ceiling: "The ceiling is too low for a load at this height.",
   taken: "Something stands here.",
   walkway: "People walk here. Cross it above head height.",
