@@ -294,10 +294,10 @@ export const AU_LUMEN_PIN: PinnedPrefabShip = {
   prefabId: "au.s.lumen-plan",
   catalogRevision: "ship-components-v1@4",
   blueprintSha256:
-    "72575ed96e0945c0c4195af93eca7bb69fd2d92db193844d4eae0a4169a4d36a",
+    "d4d2021e254e2821344f4ee0d15fa54b9d1533d9b3ef13c21ae0aef06b2e60df",
   flightDefinitionSha256:
     "d5daa8e0fe1fa22188000d793ded9b3277a670c8100e7aa1514432bae96927f3",
-  description: "Lumen (Aurelian scout, size S, plan r1)",
+  description: "Lumen (Aurelian scout, size S, plan r2)",
   // The suit locker in the airlock. All others stay empty.
   issueStock: [
     {
@@ -425,9 +425,9 @@ const planPin = (
 export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   planPin(
     "fed.s.petrel-plan",
-    "63420adf214d8cdcc8fe91fc83664b250e193a263d764a71ec359374732d3a47",
+    "f8880525ac9ffe150b5d224487138f3224b1825ed579c7b54f4d600d09e10c76",
     "c6e508a1291898598bc303d9d7eafd3557b4914192263b4d60efbcd020bf8c39",
-    "Petrel (Orion Crest survey cutter, size S, plan r1)",
+    "Petrel (Orion Crest survey cutter, size S, plan r2)",
     "lock/cabin.locker.suit",
   ),
   planPin(
@@ -453,23 +453,23 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "cw.m.cutter-plan",
-    "dba92b4ffde30a58ce649aa7fdad0a93e372f65c6cce09f32c73babd7bc3d273",
+    "2d0b066b2f26177521607405eceddb513b05f43ae50edaeba7f53797a821a83e",
     "48dae2b5b95be6303ce0c0aaa87872b01714a8c41970a88b805977faecdcb22e",
-    "Long Watch (Common Watch cutter, size M, plan r1)",
+    "Long Watch (Common Watch cutter, size M, plan r2)",
     "lock/cabin.locker.suit",
   ),
   planPin(
     "fed.m.heron-plan",
-    "ba422d173c582c6f8d310b0e138e41020a1b521386af7650dccef89d0097dc15",
-    "9b8fbf857046d2aea4a40f2a635afe173c196b17a1223efa2a9746f007f09691",
-    "Heron (Orion Crest medical tender, size M, plan r1)",
+    "43265befc40fdcfdf29f24fa5316fb7d2b3c1aa7899d4a3d9a1de43546e4abb9",
+    "f5758a7ed5fd142b0e62930582d7fff51fa4b5be7ed81c223ddeb5b738dda2c3",
+    "Heron (Orion Crest medical tender, size M, plan r2)",
     "bay/cabin.locker.suit",
   ),
   planPin(
     "au.m.crescent-plan",
-    "0d431b7f8b6339f7b91d894f812ffcd960a58e621a129fa7fe1ac9d959d62210",
+    "302ffeaed891b33540ac225d73b80f8a941084db61577274267f297782f312eb",
     "4c8e600ef841aab64320df5ce046a028ae70f89058ce2ad3a12942ed0a0b2473",
-    "Crescent (Aurelian envoy, size M, plan r1)",
+    "Crescent (Aurelian envoy, size M, plan r2)",
     "suit/cabin.locker.suit",
   ),
   {
@@ -482,13 +482,16 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
     ),
     issueCrate: true,
   },
-  planPin(
-    "cry.m.shard-plan",
-    "945ffbb5f9d961a39bfa9d1574df75d33788fa106bb599e26fe8a7adfcfc267c",
-    "d4e74c6b2e0b3c5fe3827220c354bda84ffd1b7a0a6f71a96cd81694c60b3649",
-    "Dulcian (Vitreous Choir envoy, size M, plan r1)",
-    "lock/cabin.locker.suit",
-  ),
+  {
+    ...planPin(
+      "cry.m.shard-plan",
+      "c2a4293ac9c8978235a334f224da13d9ac557643c04042450d53c110be030655",
+      "968526aac514c773099c427667f0c80b3935ac1b65d3d50855de89ba9cd7843c",
+      "Dulcian (Vitreous Choir envoy, size M, plan r2)",
+      "lock/cabin.locker.suit",
+    ),
+    issueCrate: true,
+  },
   planPin(
     "fed.l.kestrel-plan",
     "8e47f125b4dea2f1ff1d572d54db0c511ab62b3508b1905677911d4c9e577305",
@@ -562,6 +565,55 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
 ];
 
+/**
+ * The first revision of the plans that got a cargo grid on 2026-12-25 (#1241). Ships already issued
+ * keep it until an operator upgrades them. The plans are in `fixtures/<id>-r1.prefab.json`.
+ */
+export const SHIP_PLAN_R1_PINS: readonly PinnedPrefabShip[] = [
+  planPin(
+    "fed.m.heron-plan",
+    "ba422d173c582c6f8d310b0e138e41020a1b521386af7650dccef89d0097dc15",
+    "9b8fbf857046d2aea4a40f2a635afe173c196b17a1223efa2a9746f007f09691",
+    "Heron (Orion Crest medical tender, size M, plan r1)",
+    "bay/cabin.locker.suit",
+  ),
+  planPin(
+    "au.s.lumen-plan",
+    "72575ed96e0945c0c4195af93eca7bb69fd2d92db193844d4eae0a4169a4d36a",
+    "d5daa8e0fe1fa22188000d793ded9b3277a670c8100e7aa1514432bae96927f3",
+    "Lumen (Aurelian scout, size S, plan r1)",
+    "lock/cabin.locker.suit",
+  ),
+  planPin(
+    "cry.m.shard-plan",
+    "945ffbb5f9d961a39bfa9d1574df75d33788fa106bb599e26fe8a7adfcfc267c",
+    "d4e74c6b2e0b3c5fe3827220c354bda84ffd1b7a0a6f71a96cd81694c60b3649",
+    "Dulcian (Vitreous Choir envoy, size M, plan r1)",
+    "lock/cabin.locker.suit",
+  ),
+  planPin(
+    "fed.s.petrel-plan",
+    "63420adf214d8cdcc8fe91fc83664b250e193a263d764a71ec359374732d3a47",
+    "c6e508a1291898598bc303d9d7eafd3557b4914192263b4d60efbcd020bf8c39",
+    "Petrel (Orion Crest survey cutter, size S, plan r1)",
+    "lock/cabin.locker.suit",
+  ),
+  planPin(
+    "au.m.crescent-plan",
+    "0d431b7f8b6339f7b91d894f812ffcd960a58e621a129fa7fe1ac9d959d62210",
+    "4c8e600ef841aab64320df5ce046a028ae70f89058ce2ad3a12942ed0a0b2473",
+    "Crescent (Aurelian envoy, size M, plan r1)",
+    "suit/cabin.locker.suit",
+  ),
+  planPin(
+    "cw.m.cutter-plan",
+    "dba92b4ffde30a58ce649aa7fdad0a93e372f65c6cce09f32c73babd7bc3d273",
+    "48dae2b5b95be6303ce0c0aaa87872b01714a8c41970a88b805977faecdcb22e",
+    "Long Watch (Common Watch cutter, size M, plan r1)",
+    "lock/cabin.locker.suit",
+  ),
+];
+
 /** Explicit range refit only. Regular Bastion issue and upgrades still target r5. */
 export const FED_BASTION_REPAIR_PIN: PinnedPrefabShip = {
   ...FED_BASTION_PIN,
@@ -626,4 +678,5 @@ export const PREFAB_UPGRADE_SOURCES: readonly PinnedPrefabShip[] = [
   FED_WREN_R7_PIN,
   FED_WREN_R8_PIN,
   FED_WREN_R9_PIN,
+  ...SHIP_PLAN_R1_PINS,
 ];

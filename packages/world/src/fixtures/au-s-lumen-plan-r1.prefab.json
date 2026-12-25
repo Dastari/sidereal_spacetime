@@ -1,0 +1,1409 @@
+{
+  "schema": "sidereal.ship-prefab.v1",
+  "revision": 1,
+  "decks": [
+    {
+      "index": 0,
+      "name": "Main deck"
+    }
+  ],
+  "edges": [
+    {
+      "id": "d-eng",
+      "deck": 0,
+      "a": [4, -1],
+      "b": [4, 1],
+      "type": "door.forcefield"
+    },
+    {
+      "id": "d-crown",
+      "deck": 0,
+      "a": [11, -1],
+      "b": [11, 1],
+      "type": "door.forcefield"
+    },
+    {
+      "id": "d-store",
+      "deck": 0,
+      "a": [4, -3],
+      "b": [4, -2],
+      "type": "door.blast"
+    },
+    {
+      "id": "d-store-lock",
+      "deck": 0,
+      "a": [6, -3],
+      "b": [6, -2],
+      "type": "door.airlock"
+    },
+    {
+      "id": "d-lock",
+      "deck": 0,
+      "a": [7, -1],
+      "b": [9, -1],
+      "type": "door.airlock"
+    },
+    {
+      "id": "d-lock-garden",
+      "deck": 0,
+      "a": [9, -4],
+      "b": [9, -3],
+      "type": "door.airlock"
+    },
+    {
+      "id": "o-sanctum",
+      "deck": 0,
+      "a": [6, -1],
+      "b": [6, 2],
+      "type": "open"
+    },
+    {
+      "id": "d-wash",
+      "deck": 0,
+      "a": [4, 2],
+      "b": [5, 2],
+      "type": "door.standard"
+    },
+    {
+      "id": "d-garden",
+      "deck": 0,
+      "a": [9, -1],
+      "b": [9, 1],
+      "type": "door.sliding"
+    },
+    {
+      "id": "w-crown-s",
+      "deck": 0,
+      "a": [11, -4],
+      "b": [11, -1],
+      "type": "wall.glazed"
+    },
+    {
+      "id": "w-crown-p",
+      "deck": 0,
+      "a": [11, 1],
+      "b": [11, 4],
+      "type": "wall.glazed"
+    },
+    {
+      "id": "canopy-bow",
+      "deck": 0,
+      "a": [11, -4],
+      "b": [11, 4],
+      "type": "canopy"
+    }
+  ],
+  "skylights": [],
+  "id": "au.s.lumen-plan",
+  "name": "Lumen",
+  "description": "Seedling scout: a round bow of glass and a garden you walk through on the way to the helm.",
+  "faction": "Aurelian Synod",
+  "theme": "aurelian",
+  "sizeClass": "S",
+  "role": "Scout",
+  "volumes": [
+    {
+      "id": "hull",
+      "kind": "hull",
+      "height": "deck",
+      "deck": 0,
+      "tiles": [
+        {
+          "x": 0,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 11,
+          "y": 0,
+          "shape": "arc4",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 11,
+          "y": -4,
+          "shape": "arc4",
+          "rot": 3,
+          "reflected": false
+        }
+      ],
+      "logo": true
+    },
+    {
+      "id": "fin-p",
+      "kind": "plate",
+      "height": "wing",
+      "deck": 0,
+      "tiles": [
+        {
+          "x": 0,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": 5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": 5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": 5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": 4,
+          "shape": "arc2",
+          "rot": 0,
+          "reflected": false
+        }
+      ]
+    },
+    {
+      "id": "fin-s",
+      "kind": "plate",
+      "height": "wing",
+      "deck": 0,
+      "tiles": [
+        {
+          "x": 0,
+          "y": -6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": -6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": -6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": -6,
+          "shape": "arc2",
+          "rot": 3,
+          "reflected": false
+        }
+      ]
+    }
+  ],
+  "rooms": [
+    {
+      "id": "eng",
+      "label": "RESONATOR",
+      "type": "engineering",
+      "deck": 0,
+      "rect": [0, -4, 4, 4],
+      "placedOnly": true
+    },
+    {
+      "id": "store",
+      "label": "STORE",
+      "type": "engineering",
+      "deck": 0,
+      "rect": [4, -4, 6, -1],
+      "placedOnly": true,
+      "finish": {
+        "lamp": "warm"
+      }
+    },
+    {
+      "id": "lock",
+      "label": "AIRLOCK",
+      "type": "airlock",
+      "deck": 0,
+      "rect": [6, -4, 9, -1],
+      "placedOnly": true
+    },
+    {
+      "id": "wash",
+      "label": "WASHROOM",
+      "type": "corridor",
+      "deck": 0,
+      "rect": [4, 2, 6, 4],
+      "placedOnly": true,
+      "finish": {
+        "use": "washroom"
+      }
+    },
+    {
+      "id": "entry",
+      "label": "ENTRY",
+      "type": "corridor",
+      "deck": 0,
+      "rect": [4, -1, 6, 2],
+      "placedOnly": true
+    },
+    {
+      "id": "sanctum",
+      "label": "SANCTUM",
+      "type": "quarters",
+      "deck": 0,
+      "rect": [6, -1, 9, 4],
+      "placedOnly": true
+    },
+    {
+      "id": "garden",
+      "label": "GARDEN",
+      "type": "hydro",
+      "deck": 0,
+      "rect": [9, -4, 11, 4],
+      "placedOnly": true
+    },
+    {
+      "id": "crown",
+      "label": "CROWN",
+      "type": "bridge",
+      "deck": 0,
+      "rect": [11, -4, 15, 4],
+      "placedOnly": true
+    }
+  ],
+  "mounts": [
+    {
+      "id": "lock-outer",
+      "component": "airlock.exterior.md",
+      "attach": "edge",
+      "at": [8, -4],
+      "normal": "starboard"
+    },
+    {
+      "id": "drive-0",
+      "component": "resonance-drive.aurelian.md",
+      "attach": "face",
+      "at": [0, -2.5],
+      "normal": "aft"
+    },
+    {
+      "id": "drive-1",
+      "component": "resonance-drive.aurelian.md",
+      "attach": "face",
+      "at": [0, 0],
+      "normal": "aft"
+    },
+    {
+      "id": "drive-2",
+      "component": "resonance-drive.aurelian.md",
+      "attach": "face",
+      "at": [0, 2.5],
+      "normal": "aft"
+    },
+    {
+      "id": "rcs-stern-s",
+      "component": "rcs.md",
+      "attach": "face",
+      "at": [0.5, -6],
+      "normal": "starboard"
+    },
+    {
+      "id": "rcs-stern-p",
+      "component": "rcs.md",
+      "attach": "face",
+      "at": [0.5, 6],
+      "normal": "port"
+    },
+    {
+      "id": "rcs-bow-s",
+      "component": "rcs.md",
+      "attach": "face",
+      "at": [9.5, -4],
+      "normal": "starboard"
+    },
+    {
+      "id": "rcs-bow-p",
+      "component": "rcs.md",
+      "attach": "face",
+      "at": [9.5, 4],
+      "normal": "port"
+    },
+    {
+      "id": "rad-a",
+      "component": "radiator.md",
+      "attach": "top",
+      "at": [1, 2]
+    },
+    {
+      "id": "rad-b",
+      "component": "radiator.md",
+      "attach": "top",
+      "at": [1, -4]
+    },
+    {
+      "id": "rad-c",
+      "component": "radiator.sm",
+      "attach": "top",
+      "at": [1, -0.5]
+    },
+    {
+      "id": "reactor",
+      "component": "reactor.md",
+      "attach": "interior",
+      "at": [0, -1.5],
+      "normal": "port"
+    },
+    {
+      "id": "coolant",
+      "component": "coolant-pump.md",
+      "attach": "interior",
+      "at": [0, -4],
+      "normal": "port"
+    },
+    {
+      "id": "life",
+      "component": "life-support.sm",
+      "attach": "interior",
+      "at": [0, 3],
+      "normal": "starboard"
+    },
+    {
+      "id": "capacitor",
+      "component": "capacitor.sm",
+      "attach": "interior",
+      "at": [1, 3],
+      "normal": "starboard"
+    },
+    {
+      "id": "fuel",
+      "component": "fuel-tank.sm",
+      "attach": "interior",
+      "at": [4, -4],
+      "normal": "port"
+    },
+    {
+      "id": "battery",
+      "component": "battery.sm",
+      "attach": "interior",
+      "at": [5, -4],
+      "normal": "port"
+    },
+    {
+      "id": "core",
+      "component": "computer-core.sm",
+      "attach": "interior",
+      "at": [5, -2],
+      "normal": "aft"
+    },
+    {
+      "id": "bunk",
+      "component": "crew-bunk.sm",
+      "attach": "interior",
+      "at": [7, 3],
+      "normal": "starboard"
+    },
+    {
+      "id": "garden-p",
+      "component": "hydroponics.sm",
+      "attach": "interior",
+      "at": [9, 1],
+      "normal": "fore"
+    },
+    {
+      "id": "garden-s",
+      "component": "hydroponics.sm",
+      "attach": "interior",
+      "at": [9, -3],
+      "normal": "fore"
+    },
+    {
+      "id": "helm",
+      "component": "console.navigation.sm",
+      "attach": "interior",
+      "at": [13, -0.5],
+      "normal": "fore"
+    },
+    {
+      "id": "plasma",
+      "component": "plasma-turret.md",
+      "attach": "top",
+      "at": [4, -1],
+      "tile": "plasma"
+    },
+    {
+      "id": "sensor",
+      "component": "sensor-dish.sm",
+      "attach": "top",
+      "at": [6, 2],
+      "tile": "sensor"
+    }
+  ],
+  "fixtures": [
+    {
+      "id": "locker-b",
+      "design": "shipyard.equipment.wall-locker",
+      "at": [5.05, 1.3],
+      "facing": "starboard"
+    },
+    {
+      "id": "suits",
+      "design": "cabin.locker.suit",
+      "at": [8.3, -2.8],
+      "facing": "aft"
+    },
+    {
+      "id": "shower",
+      "design": "cabin.shower",
+      "at": [4.2, 2.95],
+      "facing": "starboard"
+    },
+    {
+      "id": "toilet",
+      "design": "cabin.toilet",
+      "at": [5.15, 3.1],
+      "facing": "starboard"
+    },
+    {
+      "id": "basin",
+      "design": "cabin.basin",
+      "at": [5.3, 2.2],
+      "facing": "aft"
+    },
+    {
+      "id": "table",
+      "design": "cabin.low-table.1",
+      "at": [6.25, 1.95],
+      "facing": "aft"
+    },
+    {
+      "id": "cushion-a",
+      "design": "cabin.cushion",
+      "at": [6.2, 1.35],
+      "facing": "port"
+    },
+    {
+      "id": "cushion-b",
+      "design": "cabin.cushion",
+      "at": [6.8, 1.35],
+      "facing": "port"
+    },
+    {
+      "id": "galley",
+      "design": "cabin.galley",
+      "at": [8.15, 1],
+      "facing": "aft"
+    },
+    {
+      "id": "locker",
+      "design": "shipyard.equipment.wall-locker",
+      "at": [9.2, 3.05],
+      "facing": "fore"
+    },
+    {
+      "id": "bench-p",
+      "design": "cabin.bench.2",
+      "at": [11.2, 1],
+      "facing": "fore"
+    },
+    {
+      "id": "bench-s",
+      "design": "cabin.bench.2",
+      "at": [11.2, -3],
+      "facing": "fore"
+    },
+    {
+      "id": "telescope",
+      "design": "cabin.telescope",
+      "at": [12.3, -2.9],
+      "facing": "fore"
+    },
+    {
+      "id": "chair",
+      "design": "shipyard.equipment.pilot-seat",
+      "at": [12, -0.5],
+      "facing": "fore"
+    }
+  ],
+  "wakeBeside": "bunk",
+  "logic": {
+    "devices": [
+      {
+        "id": "lock-controller",
+        "kind": "airlock-controller",
+        "cycleS": 3
+      },
+      {
+        "id": "lock-inner-actuator",
+        "kind": "door",
+        "door": "d-lock"
+      },
+      {
+        "id": "lock-inner-actuator-2",
+        "kind": "door",
+        "door": "d-store-lock"
+      },
+      {
+        "id": "lock-inner-actuator-3",
+        "kind": "door",
+        "door": "d-lock-garden"
+      },
+      {
+        "id": "lock-outer-actuator",
+        "kind": "door",
+        "door": "lock-outer"
+      },
+      {
+        "id": "lock-inside",
+        "kind": "button",
+        "at": [6, -3.5],
+        "normal": "fore"
+      },
+      {
+        "id": "lock-outside",
+        "kind": "button",
+        "at": [6.5, -4],
+        "normal": "starboard"
+      },
+      {
+        "id": "lock-hall",
+        "kind": "button",
+        "at": [6.5, -1],
+        "normal": "port"
+      }
+    ],
+    "links": [
+      {
+        "id": "w.lock-controller.inner.lock-inner-actuator.command",
+        "from": {
+          "device": "lock-controller",
+          "port": "inner"
+        },
+        "to": {
+          "device": "lock-inner-actuator",
+          "port": "command"
+        }
+      },
+      {
+        "id": "w.lock-controller.inner.lock-inner-actuator-2.command",
+        "from": {
+          "device": "lock-controller",
+          "port": "inner"
+        },
+        "to": {
+          "device": "lock-inner-actuator-2",
+          "port": "command"
+        }
+      },
+      {
+        "id": "w.lock-controller.inner.lock-inner-actuator-3.command",
+        "from": {
+          "device": "lock-controller",
+          "port": "inner"
+        },
+        "to": {
+          "device": "lock-inner-actuator-3",
+          "port": "command"
+        }
+      },
+      {
+        "id": "w.lock-controller.outer.lock-outer-actuator.command",
+        "from": {
+          "device": "lock-controller",
+          "port": "outer"
+        },
+        "to": {
+          "device": "lock-outer-actuator",
+          "port": "command"
+        }
+      },
+      {
+        "id": "w.lock-inner-actuator.state.lock-controller.inner-state",
+        "from": {
+          "device": "lock-inner-actuator",
+          "port": "state"
+        },
+        "to": {
+          "device": "lock-controller",
+          "port": "inner_state"
+        }
+      },
+      {
+        "id": "w.lock-inner-actuator-2.state.lock-controller.inner-state-2",
+        "from": {
+          "device": "lock-inner-actuator-2",
+          "port": "state"
+        },
+        "to": {
+          "device": "lock-controller",
+          "port": "inner_state_2"
+        }
+      },
+      {
+        "id": "w.lock-inner-actuator-3.state.lock-controller.inner-state-3",
+        "from": {
+          "device": "lock-inner-actuator-3",
+          "port": "state"
+        },
+        "to": {
+          "device": "lock-controller",
+          "port": "inner_state_3"
+        }
+      },
+      {
+        "id": "w.lock-outer-actuator.state.lock-controller.outer-state",
+        "from": {
+          "device": "lock-outer-actuator",
+          "port": "state"
+        },
+        "to": {
+          "device": "lock-controller",
+          "port": "outer_state"
+        }
+      },
+      {
+        "id": "w.lock-inside.pressed.lock-controller.cycle",
+        "from": {
+          "device": "lock-inside",
+          "port": "pressed"
+        },
+        "to": {
+          "device": "lock-controller",
+          "port": "cycle"
+        }
+      },
+      {
+        "id": "w.lock-controller.light.lock-inside.light",
+        "from": {
+          "device": "lock-controller",
+          "port": "light"
+        },
+        "to": {
+          "device": "lock-inside",
+          "port": "light"
+        }
+      },
+      {
+        "id": "w.lock-outside.pressed.lock-controller.cycle",
+        "from": {
+          "device": "lock-outside",
+          "port": "pressed"
+        },
+        "to": {
+          "device": "lock-controller",
+          "port": "cycle"
+        }
+      },
+      {
+        "id": "w.lock-controller.light.lock-outside.light",
+        "from": {
+          "device": "lock-controller",
+          "port": "light"
+        },
+        "to": {
+          "device": "lock-outside",
+          "port": "light"
+        }
+      },
+      {
+        "id": "w.lock-hall.pressed.lock-controller.open-inner",
+        "from": {
+          "device": "lock-hall",
+          "port": "pressed"
+        },
+        "to": {
+          "device": "lock-controller",
+          "port": "open_inner"
+        }
+      },
+      {
+        "id": "w.lock-controller.light.lock-hall.light",
+        "from": {
+          "device": "lock-controller",
+          "port": "light"
+        },
+        "to": {
+          "device": "lock-hall",
+          "port": "light"
+        }
+      }
+    ]
+  },
+  "markings": {
+    "name": "LUMEN",
+    "number": "AS-03",
+    "emblem": "sun"
+  },
+  "mountTiles": [
+    {
+      "id": "plasma",
+      "kind": "fixed",
+      "size": "MD",
+      "at": [4, -1],
+      "facing": "fore"
+    },
+    {
+      "id": "sensor",
+      "kind": "turret",
+      "size": "MD",
+      "at": [6, 2],
+      "facing": "fore"
+    }
+  ]
+}
