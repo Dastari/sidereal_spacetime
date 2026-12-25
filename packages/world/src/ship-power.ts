@@ -8,7 +8,7 @@ import {
 } from "./ship-shields";
 import { applyPropulsionLoad } from "./ship-propellant";
 import { laserPulseJ } from "@sidereal/sim/ship-defense";
-import { straightCruise } from "@sidereal/sim/ifcs";
+import { holdsCruise } from "@sidereal/sim/ifcs";
 import { consumeInputControl } from "./input-control";
 /** S4-2: installed state owns joules; S4-1 compiles only topology and pinned rules. */
 import {
@@ -875,7 +875,7 @@ export function stepShipPower(
       fieldActive ||
       (actor &&
         command &&
-        straightCruise(motion, command) &&
+        holdsCruise(command) &&
         command.updatedMicros <= now &&
         now - command.updatedMicros < 300000n &&
         consumeInputControl(ctx, actor.id))
