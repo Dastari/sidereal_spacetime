@@ -77,3 +77,42 @@ export function addGridCrate(
   });
   return id;
 }
+
+/** An empty crate for dry goods on the cargo grid of a ship. */
+export function addCargoCrate(
+  db: any,
+  shipId: string,
+  id: string,
+  width = 6,
+  height = 6,
+) {
+  db.shipCargoContainer.insert({
+    id,
+    shipId,
+    deckId: "deck-0",
+    sizeClass: "cargo-crate-quarter",
+    label: "Cargo Crate",
+    ...gridCorner(db, shipId),
+    baseZM: 0,
+    quarterTurns: 0,
+    revision: 1n,
+    updatedMicros: 0n,
+  });
+  db.inventoryContainer.insert({
+    id,
+    characterId: "",
+    parentItemId: "",
+    kind: "grid",
+    name: "Cargo Crate",
+    width,
+    height,
+    maxMassKg: 100_000,
+    capacityLitres: 0,
+    amountLitres: 0,
+    liquidType: "",
+    shipId,
+    localX: 0,
+    localY: 0,
+    carried: false,
+  });
+}

@@ -49,6 +49,9 @@ export const CUE_RINGS: Readonly<
   "push-it": { color: "#4fb4ff", diameterM: 1.6 },
   "map-swap": { color: "#b58cff", diameterM: 1.75 },
   "throw-line": { color: "#5fe3ff", diameterM: 1.6, line: true },
+  "line-haul": { color: "#5fe3ff", diameterM: 1.6 },
+  // A tank left in space filled this suit.
+  "air-refill": { color: "#1fe08a", diameterM: 1.5, pulse: 0.2 },
   // A bright line joins the body to everybody it works on.
   "cover-me": { color: "#ffd23f", diameterM: 1.9, line: true },
   "throw-medkit": { color: "#2ff0a4", diameterM: 1.45, thrown: true },

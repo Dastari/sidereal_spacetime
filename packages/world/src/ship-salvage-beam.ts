@@ -9,6 +9,7 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { ABILITY_RULES } from "@sidereal/content/progression";
 import { salvageProjectors } from "@sidereal/sim/salvage-projector";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
@@ -16,7 +17,7 @@ import { canAccessShipCargo } from "./cargo-containers";
 import { hullBetween } from "./eva";
 import { collectPile, holdHasRoom, NO_HOLD, shipHolds } from "./salvage";
 import { outsideHull } from "./scrap";
-import { shipPrefabBinding } from "./ship-logic";
+import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { loadRig, pilot } from "./ship-mount-activation";
 import { mountDisabled } from "./ship-shields";
@@ -31,12 +32,32 @@ const EXTRA_S = 1.5;
 const HOLD_MARGIN = 1.1;
 const ITEMS_PER_STEP = 24;
 
+/** Throw a Line (#1465) pulls the same way: from an open door, without power, at its own speed. */
+const LINE = "line:";
+/** Where the pull of this row comes from. */
+function pullsFrom(
+  ctx: Context,
+  binding: NonNullable<ReturnType<typeof shipPrefabBinding>>,
+  mountId: string,
+) {
+  if (!mountId.startsWith(LINE))
+    return salvageProjectors(binding.doc).find((p) => p.mountId === mountId);
+  const id = mountId.slice(LINE.length),
+    door =
+      openExteriorDoors(ctx.db, binding).has(id) &&
+      binding.eva.entries.find((entry) => entry.id === id);
+  return door
+    ? { mountId, at: door.hatch, rangeM: ABILITY_RULES.lineReachM }
+    : undefined;
+}
+
 const fail = (message: string): never => {
   throw new SenderError(message);
 };
 
 /** Why this projector does not work now, if it does not. */
 function idle(ctx: Context, shipId: string, mountId: string) {
+  if (mountId.startsWith(LINE)) return undefined;
   if (
     ctx.db.shipComponentDamage.id.find(`${shipId}|mount:${mountId}`)?.state ===
     "destroyed"
@@ -46,6 +67,40 @@ function idle(ctx: Context, shipId: string, mountId: string) {
     !loadRig(ctx, shipId)?.ready(mountId)
     ? "The tractor projector has no power"
     : undefined;
+}
+
+const taken = (ctx: Context, salvageId: string) =>
+  !!ctx.db.shipSalvageBeam.salvageId.find(salvageId) ||
+  !!ctx.db.shipSalvageDrone?.salvageId.find(salvageId) ||
+  !!ctx.db.tractorBeamLink.by_target
+    .filter(["salvage_container", salvageId])
+    [Symbol.iterator]()
+    .next().value?.active;
+
+/** Pull a pile to an open door of the ship with a thrown line. */
+export function linePile(
+  ctx: Context,
+  characterId: string,
+  shipId: string,
+  doorId: string,
+  salvageId: string,
+  apartM: number,
+) {
+  const now = ctx.timestamp.microsSinceUnixEpoch,
+    pile = ctx.db.salvageContainer.id.find(salvageId)!;
+  if (taken(ctx, salvageId)) fail("Another beam has it");
+  if (!shipHolds(ctx, shipId).length) fail(NO_HOLD);
+  if (!holdHasRoom(ctx, pile, shipId)) fail("The hold is full");
+  const seconds = EXTRA_S + apartM / ABILITY_RULES.lineReelMs;
+  ctx.db.shipSalvageBeam.insert({
+    salvageId,
+    shipId,
+    mountId: LINE + doorId,
+    characterId,
+    startMicros: now,
+    endMicros: now + BigInt(Math.round(seconds * 1e6)),
+  });
+  return seconds;
 }
 
 export function collectSalvage(
@@ -71,15 +126,7 @@ export function collectSalvage(
     return fail("It is no longer there");
   const held = beams.salvageId.find(salvageId);
   if (held?.shipId === shipId) return;
-  if (
-    held ||
-    ctx.db.shipSalvageDrone?.salvageId.find(salvageId) ||
-    ctx.db.tractorBeamLink.by_target
-      .filter(["salvage_container", salvageId])
-      [Symbol.iterator]()
-      .next().value?.active
-  )
-    fail("Another beam has it");
+  if (taken(ctx, salvageId)) fail("Another beam has it");
   const all = salvageProjectors(binding.doc);
   if (!all.length) fail("This ship has no tractor projector");
   if (!shipHolds(ctx, shipId).length) fail(NO_HOLD);
@@ -122,9 +169,7 @@ export function stepShipSalvageBeams(ctx: Context) {
       binding = shipPrefabBinding(ctx.db, shipId),
       pose = shipMotionOf(ctx.db, shipId),
       pile = ctx.db.salvageContainer.id.find(salvageId),
-      projector =
-        binding &&
-        salvageProjectors(binding.doc).find((p) => p.mountId === mountId);
+      projector = binding && pullsFrom(ctx, binding, mountId);
     if (
       !pose ||
       !pile ||

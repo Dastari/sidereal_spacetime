@@ -345,6 +345,39 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     live: true,
   },
   {
+    id: "throw-line+",
+    branch: "exploration",
+    name: "Throw a Line, mastered",
+    cost: 2,
+    text: "It also catches loose crates and wreckage up to 1,500 kg, and brings what is in them into your hold.",
+    why: "",
+    needs: ["throw-line"],
+    masters: "throw-line",
+    live: true,
+  },
+  {
+    id: "read-wake",
+    branch: "exploration",
+    name: "Read the Wake",
+    cost: 5,
+    text: "Where a ship jumped in the last 10 minutes you see a trail. It shows the way it went and the size of its hull.",
+    why: "You can follow, hunt or find a lost friend.",
+    needs: ["map-swap+"],
+    final: true,
+    live: true,
+  },
+  {
+    id: "air-cache",
+    branch: "exploration",
+    name: "Air Cache",
+    cost: 5,
+    text: "Leave half of the oxygen, power and jet fuel of your suit in space. The next three people who come with a low suit fill up to half from it.",
+    why: "You help strangers you may never meet.",
+    needs: ["throw-line+"],
+    final: true,
+    live: true,
+  },
+  {
     id: "light-touch",
     branch: "piloting",
     name: "Light Touch",
@@ -603,6 +636,13 @@ export const ABILITIES: readonly AbilityDefinition[] = Object.freeze([
     waitMs: 10_000,
   },
   {
+    id: "air-cache",
+    name: "Air Cache",
+    seat: "foot",
+    lastsMs: 1_800_000,
+    waitMs: 600_000,
+  },
+  {
     id: "cover-me",
     name: "Cover Me",
     seat: "foot",
@@ -709,6 +749,20 @@ export const ABILITY_RULES = Object.freeze({
   lineReachM: 40,
   lineDoorM: 3,
   lineReelMs: 3,
+  /** What a mastered line can pull. */
+  lineMassKg: 1_500,
+  /** Air Cache: the share of a suit that has to be in it, and what it pays in; how near somebody has
+   * to come, how low their suit is, how full it gets, and how many people it serves. */
+  cacheNeeds: 0.5,
+  cachePays: 0.5,
+  cacheReachM: 3,
+  cacheLow: 0.25,
+  cacheFills: 0.5,
+  cacheGuests: 3,
+  /** The space around a station stays clear of them. */
+  cacheKeepsM: 500,
+  /** Read the Wake: how long a trail stays. */
+  wakeMs: 600_000,
   /** Performance of a rigged part, of a rigged destroyed part, and of any part whose rig ran out. */
   rigged: 1,
   riggedDestroyed: 0.5,

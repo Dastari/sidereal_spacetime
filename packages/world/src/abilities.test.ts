@@ -6,7 +6,12 @@ import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
 import { prefabPilotPose } from "@sidereal/sim/construction-pilot";
 import { expect, test } from "vitest";
 import * as worldModule from "./index";
-import { skilledWorld as world } from "./skilled-world-test-support";
+import {
+  openDoor,
+  outside,
+  sitAtHelm,
+  skilledWorld as world,
+} from "./skilled-world-test-support";
 import { damageCharacter } from "./combat-damage";
 import {
   createWorldTestContext,
@@ -279,28 +284,6 @@ test("Jury Rig brings a part beside you back for a minute, once until it is repa
   expect(p.use("jury-rig")).toMatch(/rigged before/);
 });
 
-/** Take the pilot's seat of the own ship. */
-function sitAtHelm(p: ReturnType<typeof world>) {
-  const { doc, catalog } = shipPrefabBinding(p.db, p.shipId)!;
-  const [x, y] = prefabPilotPose(
-    prefabFlightModel(doc, catalog).station!,
-  ).approach;
-  p.stand(x, y);
-  p.w.stepWorldTicks(1);
-  const [seat] = p.see("ownAuthoredFlights");
-  expect(
-    p.call((ctx) =>
-      worldModule.enterAuthoredPilot(ctx, {
-        stationId: seat.stationId,
-        expectedStationRevision: BigInt(
-          String(seat.stationRevision).replace("n", ""),
-        ),
-        operationId: "abilities-helm",
-      }),
-    ),
-  ).toBe("");
-}
-
 test("Shift Shields needs the helm and moves half the far side without making charge", () => {
   const p = world("cool-hands", "shift-shields", "shift-shields+");
   p.w.stepShipPowerTicks(40);
@@ -499,51 +482,6 @@ test("A pushed reactor gives more power and a pushed engine more thrust", () => 
   expect(gain).toBeLessThan(1.3);
 });
 
-/** Put somebody into space, so many metres straight out from the first outside door. */
-function outside(p: ReturnType<typeof world>, id: string, metres: number) {
-  const door = shipPrefabBinding(p.db, p.shipId)!.eva.entries[0]!,
-    ship = p.db.shipWorldMotion.shipId.find(p.shipId),
-    [x, y] = shipToWorld(ship, [
-      door.outside[0] + door.normal[0] * metres,
-      door.outside[1] + door.normal[1] * metres,
-    ]);
-  p.operator((ctx) => {
-    ctx.db.constructionLocation.characterId.delete(id);
-    ctx.db.evaBody.insert({
-      ...{ characterId: id, owner: ctx.db.character.id.find(id).owner },
-      ...{ systemId: ship.systemId, cellX: ship.cellX, cellY: ship.cellY },
-      ...{ phase: "free", x, y, vx: ship.vx, vy: ship.vy, heading: 0 },
-      ...{ anchorShipId: "", localX: 0, localY: 0, localHeading: 0 },
-      ...{ refShipId: p.shipId, refVx: 0, refVy: 0, forward: 0, strafe: 0 },
-      ...{ turn: 0, walking: false, exitShipId: "", visitId: "", deckId: "" },
-      ...{ returnEndsMicros: 0n, serverTick: 0n, revision: 0n },
-    });
-  });
-  return door;
-}
-/** Open one outside door, whoever may do so. */
-function openDoor(p: ReturnType<typeof world>, doorId: string) {
-  const binding = shipPrefabBinding(p.db, p.shipId)!;
-  p.operator((ctx) => {
-    const deviceId = binding.logic!.doors.find(
-        (d) => d.doorId === doorId,
-      )!.deviceId,
-      key = `${p.shipId}/${deviceId}`,
-      row = {
-        ...{ key, shipId: p.shipId, deviceId, kind: "door" },
-        instanceRevision: ctx.db.constructionInstance.id.find(p.shipId)
-          .revision,
-        stateJson: JSON.stringify({
-          ...logicDeviceState(ctx.db, binding, deviceId)!,
-          open: true,
-        }),
-        updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
-      };
-    if (ctx.db.shipLogicState.key.find(key))
-      ctx.db.shipLogicState.key.update(row);
-    else ctx.db.shipLogicState.insert(row);
-  });
-}
 const offerIn = (rows: any[], ability: string) =>
   rows.find((row) => row.ability === ability && row.name);
 

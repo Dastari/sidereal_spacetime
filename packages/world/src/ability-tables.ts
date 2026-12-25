@@ -131,6 +131,51 @@ export const numbDamage = table(
     paidMicros: t.u64(),
   },
 );
+/** Private (#1465): a tank somebody left in space, with what their suit paid in. */
+export const airCache = table(
+  {
+    name: "air_cache",
+    indexes: [
+      byCharacter,
+      { accessor: "by_system", algorithm: "btree", columns: ["systemId"] },
+    ],
+  },
+  {
+    id: t.string().primaryKey(),
+    characterId: t.string(),
+    systemId: t.string(),
+    x: t.f64(),
+    y: t.f64(),
+    oxygenLitres: t.f64(),
+    powerJ: t.f64(),
+    propellantKg: t.f64(),
+    /** Who has used it, as ids with commas between. */
+    guests: t.string(),
+    startedMicros: t.u64(),
+    untilMicros: t.u64(),
+  },
+);
+/** Private (#1465): where a ship jumped, for ten minutes. */
+export const shipWake = table(
+  {
+    name: "ship_wake",
+    indexes: [
+      { accessor: "by_system", algorithm: "btree", columns: ["systemId"] },
+    ],
+  },
+  {
+    id: t.string().primaryKey(),
+    systemId: t.string(),
+    x: t.f64(),
+    y: t.f64(),
+    /** The way it went, like the heading of a ship. */
+    heading: t.f64(),
+    hull: t.string(),
+    /** Who flew it. Shown to nobody else. */
+    characterId: t.string(),
+    jumpedMicros: t.u64(),
+  },
+);
 /** Private (#1465): something a player set down with a skill. */
 export const placedGear = table(
   {

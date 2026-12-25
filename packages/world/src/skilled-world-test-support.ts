@@ -9,6 +9,10 @@ import {
 import { freshVitals } from "@sidereal/sim/combat-damage";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
 import { saveCharacter } from "./character-place";
+import { prefabPilotPose } from "@sidereal/sim/construction-pilot";
+import { shipToWorld } from "@sidereal/sim/eva";
+import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
+import { logicDeviceState, shipPrefabBinding } from "./ship-logic";
 import { answer } from "./view-scenario-test-support";
 
 /** The module remembers compiled ships by id, across test worlds. */
@@ -124,4 +128,72 @@ export function skilledWorld(...nodes: string[]) {
     callAs: (id: string, act: (ctx: any) => void) =>
       call(others.get(id)!.auth, act),
   };
+}
+
+type Skilled = ReturnType<typeof skilledWorld>;
+/** Put somebody into space, so many metres straight out from the first outside door. */
+export function outside(p: Skilled, id: string, metres: number) {
+  const door = shipPrefabBinding(p.db, p.shipId)!.eva.entries[0]!,
+    ship = p.db.shipWorldMotion.shipId.find(p.shipId),
+    [x, y] = shipToWorld(ship, [
+      door.outside[0] + door.normal[0] * metres,
+      door.outside[1] + door.normal[1] * metres,
+    ]);
+  p.operator((ctx) => {
+    ctx.db.constructionLocation.characterId.delete(id);
+    ctx.db.evaBody.insert({
+      ...{ characterId: id, owner: ctx.db.character.id.find(id).owner },
+      ...{ systemId: ship.systemId, cellX: ship.cellX, cellY: ship.cellY },
+      ...{ phase: "free", x, y, vx: ship.vx, vy: ship.vy, heading: 0 },
+      ...{ anchorShipId: "", localX: 0, localY: 0, localHeading: 0 },
+      ...{ refShipId: p.shipId, refVx: 0, refVy: 0, forward: 0, strafe: 0 },
+      ...{ turn: 0, walking: false, exitShipId: "", visitId: "", deckId: "" },
+      ...{ returnEndsMicros: 0n, serverTick: 0n, revision: 0n },
+    });
+  });
+  return door;
+}
+/** Open one outside door, whoever may do so. */
+export function openDoor(p: Skilled, doorId: string) {
+  const binding = shipPrefabBinding(p.db, p.shipId)!;
+  p.operator((ctx) => {
+    const deviceId = binding.logic!.doors.find(
+        (d) => d.doorId === doorId,
+      )!.deviceId,
+      key = `${p.shipId}/${deviceId}`,
+      row = {
+        ...{ key, shipId: p.shipId, deviceId, kind: "door" },
+        instanceRevision: ctx.db.constructionInstance.id.find(p.shipId)
+          .revision,
+        stateJson: JSON.stringify({
+          ...logicDeviceState(ctx.db, binding, deviceId)!,
+          open: true,
+        }),
+        updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+      };
+    if (ctx.db.shipLogicState.key.find(key))
+      ctx.db.shipLogicState.key.update(row);
+    else ctx.db.shipLogicState.insert(row);
+  });
+}
+/** Take the pilot's seat of the own ship. */
+export function sitAtHelm(p: Skilled) {
+  const { doc, catalog } = shipPrefabBinding(p.db, p.shipId)!;
+  const [x, y] = prefabPilotPose(
+    prefabFlightModel(doc, catalog).station!,
+  ).approach;
+  p.stand(x, y);
+  p.w.stepWorldTicks(1);
+  const [seat] = p.see("ownAuthoredFlights");
+  expect(
+    p.call((ctx) =>
+      worldModule.enterAuthoredPilot(ctx, {
+        stationId: seat.stationId,
+        expectedStationRevision: BigInt(
+          String(seat.stationRevision).replace("n", ""),
+        ),
+        operationId: "abilities-helm",
+      }),
+    ),
+  ).toBe("");
 }

@@ -18,6 +18,7 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 type WriteDb = Context["db"];
 
 const CALLED = "called-shot";
+export const AIR_CACHE = "air-cache";
 export const LAST_STAND = "last-stand";
 export const NUMB = "numb";
 export const RALLY = "rally-point";

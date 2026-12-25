@@ -113,6 +113,7 @@ import {
   createAbilityClock,
   beaconToComeBack,
   lineOffer,
+  findsOnChart,
   mapOffer,
   skillNote,
   progressState,
@@ -2457,6 +2458,10 @@ export default function App({
   );
   const placedGear =
     c && ready && actor?.connected ? [...c.db.visiblePlacedGear.iter()] : [];
+  const airCaches =
+      c && ready && actor?.connected ? [...c.db.visibleAirCaches.iter()] : [],
+    shipWakes =
+      c && ready && actor?.connected ? [...c.db.visibleShipWakes.iter()] : [];
   const medkit = medkitClock.current.read(
     c && ready
       ? [...c.db.ownMedkitUse.iter()].find(
@@ -3039,6 +3044,7 @@ export default function App({
               sharedAdmission.systemId,
             ),
             fields: activeSpaceRegion?.charted,
+            finds: findsOnChart(airCaches, shipWakes, Date.now() * 1000),
             onStation: stationHere
               ? (() => {
                   const ownShip = c
@@ -6392,7 +6398,15 @@ export default function App({
     if (paused) return;
     const salvagePiles =
       ready && c && actor?.connected
-        ? pilesForScene(c.db, evaShipPose, salvageBeams)
+        ? pilesForScene(
+            c.db,
+            evaShipPose,
+            salvageBeams,
+            (mount) =>
+              evaModelOfDocument(
+                constructionInstance?.documentJson,
+              )?.entries.find(({ id }) => "line:" + id === mount)?.hatch,
+          )
         : [];
     const salvageDrones =
       ready && c && actor?.connected
@@ -6905,6 +6919,8 @@ export default function App({
       medkitUses,
       abilityCues,
       placedGear,
+      airCaches,
+      shipWakes,
       kneeling: !!actor && kneeling.has(actor.id),
       faults: [
         ...(c && ready && actor?.connected && learned("fault-finder")
