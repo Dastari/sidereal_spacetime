@@ -53,6 +53,8 @@ export interface ShopResale {
   readonly credits: number;
   /** Why the shop does not take it now. */
   readonly refusal?: string;
+  /** For goods in a docked ship (#1241): where they lie, or where they have to go first. */
+  readonly cargo?: string;
 }
 export type ShopAccent = "cyan" | "amber" | "magenta" | "green" | "white";
 /** What every window at a counter knows. */

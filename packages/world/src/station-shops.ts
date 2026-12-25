@@ -84,8 +84,8 @@ import { shopPlace, type ShopPlace } from "./station-shop-place";
 import { questEvent } from "./rules/quests";
 import { paySale } from "./progression";
 
-type Context = ReducerCtx<InferSchema<typeof world>>;
-type ReadContext = Pick<
+export type Context = ReducerCtx<InferSchema<typeof world>>;
+export type ReadContext = Pick<
   ViewCtx<InferSchema<typeof world>>,
   "db" | "sender" | "env"
 >;
@@ -496,10 +496,13 @@ export function buyShopItem(
   });
 }
 
-/** Worth of a carried item, or why it cannot be sold. */
-function resaleOf(
+/** Worth of an item, or why it cannot be sold. */
+export function resaleOf(
   ctx: Pick<ReadContext, "db">,
-  a: Pick<Access, "data" | "defs">,
+  a: {
+    defs: Pick<Access["defs"], "find">;
+    data: Pick<Access["data"], "containers" | "items">;
+  },
   item: Item,
 ): { worth: bigint; source: string | undefined } | { refusal: string } {
   if (isTestCopy(ctx, item.id))
@@ -724,7 +727,7 @@ export function callStationDelivery(
 }
 
 // A display is in reach on its own too, so its shop and shelf are sent then.
-function shopsInView(ctx: ReadContext) {
+export function shopsInView(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   const place = actor?.connected ? shopPlace(ctx, actor) : undefined;
   if (!place) return undefined;

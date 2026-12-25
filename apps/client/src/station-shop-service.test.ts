@@ -45,6 +45,7 @@ const rows = (list: unknown[] = []) => ({
 function world(shopId: string, patch: Record<string, unknown[]> = {}) {
   const buyShopItem = vi.fn(async (_: unknown) => {}),
     sellShopItem = vi.fn(async (_: unknown) => {}),
+    sellShipCargo = vi.fn(async (_: unknown) => {}),
     claimTestAllowance = vi.fn(async (_: unknown) => {}),
     loadStationFreight = vi.fn(async (_: unknown) => {}),
     takeStationJob = vi.fn(async (_: unknown) => {}),
@@ -84,6 +85,7 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
     reducers: {
       buyShopItem,
       sellShopItem,
+      sellShipCargo,
       claimTestAllowance,
       loadStationFreight,
       takeStationJob,
@@ -111,6 +113,7 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
     connection,
     buyShopItem,
     sellShopItem,
+    sellShipCargo,
     claimTestAllowance,
     loadStationFreight,
     takeStationJob,
@@ -316,6 +319,37 @@ it("offers for resale only what is still carried", async () => {
     itemId: "gun",
     expectedCredits: 240n,
     expectedRevision: 41n,
+  });
+});
+it("sells goods out of the ship, but not those beside its cargo grid", async () => {
+  const goods = {
+    definitionId: "rifle",
+    quality: "common",
+    credits: 600n,
+  };
+  const w = world("weapons", {
+    ownCargoResaleOffers: [
+      { ...goods, itemId: "locked", containerName: "", refusal: "In a locker" },
+      { ...goods, itemId: "crated", containerName: "Crate", refusal: "" },
+    ],
+  });
+  const [first, second] = windows.read().resale;
+  expect(first).toMatchObject({
+    itemId: "crated",
+    credits: 240,
+    cargo: "In Crate on the cargo grid",
+  });
+  expect(first.refusal).toBeUndefined();
+  expect(second).toMatchObject({
+    refusal: "Not on the cargo grid",
+    cargo: "In a locker",
+  });
+  windows.actions.sell("crated", first.credits);
+  await settled();
+  expect(w.sellShopItem).not.toHaveBeenCalled();
+  expect(w.sellShipCargo.mock.calls[0]![0]).toMatchObject({
+    itemId: "crated",
+    expectedCredits: 240n,
   });
 });
 it("shows test credits only when the server offers them, and no goods once out of reach", () => {

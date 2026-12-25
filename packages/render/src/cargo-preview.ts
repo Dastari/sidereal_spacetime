@@ -94,7 +94,8 @@ export function createCargoPreview(
       ghost.setEnabled(true);
     },
     move(center: Matrix, pose: Matrix, valid: boolean) {
-      const state = valid ? "building" : "blocked";
+      // Green fits and red does not, as in the storage grids.
+      const state = valid ? "fits" : "blocked";
       setHologram(light, state);
       ink
         .setColor3("tint", hologramColour(state))

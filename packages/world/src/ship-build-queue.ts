@@ -74,6 +74,7 @@ import { touchShipAtmosphere } from "./airlock-field";
 import { connectedActor } from "./cargo-containers";
 import { invalidateShipVoxelBreaches } from "./compartment-pressure";
 import { markShipFlightDirty } from "./construction-flight-dirty";
+import { gridStorageOf, otherStorageOf, whereNotOnGrid } from "./grid-storage";
 import { isShipLockedInTransit } from "./gate-hold";
 import { wakeShip, wakeShipPower } from "./ship-rest";
 import { assertShipSizeAllowed } from "./hull-plans";
@@ -398,7 +399,8 @@ export function buildDronesForShip(
 
 // ------------------------------------------------------------------ material sources
 
-/** All grid containers owned by this ship (hold sockets + crates aboard) and personal inventory. */
+/** Where the drones take material from aboard: the cargo grid of the ship (#1241), and what the
+ * player carries. */
 function sourceContainers(
   db: Db,
   actorId: string,
@@ -413,19 +415,17 @@ function sourceContainers(
     seen.add(id);
     out.push({ id, isShip });
   };
-  // 1. Ship hold / socket storage
-  for (const b of db.instanceInventoryBinding.by_instance.filter(shipId))
-    push(b.containerId, true);
-  // 2. Crates aboard the ship
-  for (const crate of db.shipCargoContainer.by_ship.filter(shipId))
-    push(crate.id, true);
-  // 3. Player's personal inventory (pockets + equipped bags)
+  // 1. Containers on the cargo grid
+  for (const { container } of gridStorageOf(db, shipId))
+    push(container.id, true);
+  // 2. Player's personal inventory (pockets + equipped bags)
   for (const c of db.inventoryContainer.by_character.filter(actorId))
     push(c.id, false);
   return out;
 }
 
-/** Per-source quantities across station storage, ship hold, crates aboard, and personal inventory. */
+/** Per-source quantities across station storage, the cargo grid of the ship, and personal
+ * inventory. `elsewhere` lies aboard where no drone takes it, so it does not count. */
 export function availableMaterialSources(
   ctx: Pick<Context, "db">,
   actorId: string,
@@ -434,15 +434,21 @@ export function availableMaterialSources(
 ): Record<string, MaterialSourceBreakdown> {
   const out: Record<
     string,
-    { station: number; hold: number; crates: number; inventory: number }
+    {
+      station: number;
+      crates: number;
+      inventory: number;
+      elsewhere?: number;
+      elsewhereAt?: string;
+    }
   > = {};
   const add = (
     id: string,
-    bucket: "station" | "hold" | "crates" | "inventory",
+    bucket: "station" | "crates" | "inventory",
     qty: number,
   ) => {
     if (qty <= 0) return;
-    const row = (out[id] ??= { station: 0, hold: 0, crates: 0, inventory: 0 });
+    const row = (out[id] ??= { station: 0, crates: 0, inventory: 0 });
     row[bucket] += qty;
   };
   for (const [id, n] of Object.entries(keptWithShip(ctx, shipId)))
@@ -456,7 +462,7 @@ export function availableMaterialSources(
   const seen = new Set<string>();
   const scan = (
     containerId: string,
-    bucket: "hold" | "crates" | "inventory",
+    count: (definitionId: string, quantity: number) => void,
   ) => {
     if (seen.has(containerId)) return;
     const c = ctx.db.inventoryContainer.id.find(containerId);
@@ -466,15 +472,19 @@ export function availableMaterialSources(
       if (item.equipmentSlot) continue;
       if ([...ctx.db.inventoryContainer.by_parent_item.filter(item.id)].length)
         continue;
-      add(item.definitionId, bucket, item.quantity ?? 1);
+      count(item.definitionId, item.quantity ?? 1);
     }
   };
-  for (const b of ctx.db.instanceInventoryBinding.by_instance.filter(shipId))
-    scan(b.containerId, "hold");
-  for (const crate of ctx.db.shipCargoContainer.by_ship.filter(shipId))
-    scan(crate.id, "crates");
+  for (const { container } of gridStorageOf(ctx.db, shipId))
+    scan(container.id, (id, n) => add(id, "crates", n));
+  for (const container of otherStorageOf(ctx.db, shipId))
+    scan(container.id, (id, n) => {
+      const row = (out[id] ??= { station: 0, crates: 0, inventory: 0 });
+      row.elsewhere = (row.elsewhere ?? 0) + n;
+      row.elsewhereAt ??= whereNotOnGrid(ctx.db, shipId, container);
+    });
   for (const c of ctx.db.inventoryContainer.by_character.filter(actorId))
-    scan(c.id, "inventory");
+    scan(c.id, (id, n) => add(id, "inventory", n));
   return out;
 }
 
@@ -679,7 +689,7 @@ function reserveAvailableMaterials(
   return { reserved, missing, craftedDefs: [...craftedDefs].sort() };
 }
 
-/** Ship-local [x, y, z] pickup point for drones (cargo hold/crate/bay aboard, or berth edge when docked). */
+/** Ship-local [x, y, z] pickup point for drones (the cargo grid aboard, or berth edge when docked). */
 function supplyOriginLocal(
   db: Db,
   shipId: string,
@@ -687,10 +697,9 @@ function supplyOriginLocal(
   floorM: number,
   docked: boolean,
 ): readonly [number, number, number] {
-  const crate = [...db.shipCargoContainer.by_ship.filter(shipId)][0];
-  if (crate && !docked) {
-    return [crate.x, crate.y, floorM + 1.8];
-  }
+  const [source] = docked ? [] : gridStorageOf(db, shipId);
+  if (source)
+    return [source.container.localX, source.container.localY, floorM + 1.8];
   const [ox, oy] = prefabOrigin(design);
   const hullTiles =
     design.volumes.find((v) => v.kind === "hull" && v.deck === 0)?.tiles ?? [];

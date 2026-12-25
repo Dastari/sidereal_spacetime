@@ -7,6 +7,7 @@ import {
   stepShipSalvageDrones,
 } from "./ship-salvage-drone";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
+import { gridCorner } from "./grid-storage-test-fixture";
 import { createWorldTestContext } from "./module-test-harness";
 
 function addCargoCrate(
@@ -22,8 +23,7 @@ function addCargoCrate(
     deckId: "deck-0",
     sizeClass: "cargo-crate-quarter",
     label: "Cargo Crate",
-    x: 0,
-    y: 0,
+    ...gridCorner(db, shipId),
     baseZM: 0,
     quarterTurns: 0,
     revision: 1n,
@@ -136,7 +136,13 @@ describe("ship salvage drones (#1034)", () => {
       worldCtx.stepWorldTicks(2);
       seat(alice);
 
-      // 2. No cargo crate -> clear refusal.
+      // 2. No crate on the cargo grid -> clear refusal, also with one that stands beside it.
+      addCargoCrate(harness.db, shipId, "crate-aside", 8, 8);
+      harness.db.shipCargoContainer.id.update({
+        ...harness.db.shipCargoContainer.id.find("crate-aside")!,
+        x: 0,
+        y: 0,
+      });
       expect(() =>
         harness.withReducerTx(alice.auth, (ctx) => {
           worldModule.collectSalvageByDrone(ctx, {
@@ -144,7 +150,10 @@ describe("ship salvage drones (#1034)", () => {
             salvageId: pileNoBay,
           });
         }),
-      ).toThrow("This ship has no cargo crate");
+      ).toThrow("This ship has no crate on its cargo grid");
+
+      harness.db.inventoryContainer.id.delete("crate-aside");
+      harness.db.shipCargoContainer.id.delete("crate-aside");
 
       // 3. Add a tiny 1x1 cargo crate, fill it -> "The hold is full".
       addCargoCrate(harness.db, shipId, "crate-tiny", 1, 1);

@@ -36,6 +36,7 @@ import {
 } from "./combat-damage";
 import { shipPrefabBinding } from "./ship-logic";
 import { dropScrap, forgetShed, pieceShed, shedHull } from "./scrap";
+import { gridCorner, WREN_PLAN_JSON } from "./grid-storage-test-fixture";
 import WREN_R2 from "./fixtures/fed-s-wren-r2.prefab.json";
 
 type Row = Record<string, any>;
@@ -863,10 +864,18 @@ describe("salvage world authority", () => {
     const lying = goods(containerId).length;
     expect(pile.rest).toEqual({});
     expect(lying).toBeGreaterThan(4);
+    db.constructionInstance.insert({
+      id: "ship-1",
+      owner: OWNER,
+      revision: 90n,
+      documentJson: WREN_PLAN_JSON,
+    });
     db.shipCargoContainer.insert({
       id: "crate",
       shipId: "ship-1",
       sizeClass: "cargo-crate-quarter",
+      ...gridCorner(db as any, "ship-1"),
+      quarterTurns: 0,
       revision: 1n,
     });
     const cause = { causationId: "test", actorId: "char-owner" };
@@ -1103,13 +1112,18 @@ describe("salvage world authority", () => {
     });
 
     const rackPreset = buildHandheldDisplayPolicy("display-case", ["rifle"]);
+    db.constructionInstance.insert({
+      id: "ship-1",
+      owner: OWNER,
+      revision: 91n,
+      documentJson: WREN_PLAN_JSON,
+    });
     db.shipCargoContainer.insert({
       id: "typed-crate",
       shipId: "ship-1",
       deckId: "deck-1",
       sizeClass: "cargo-crate-small",
-      x: 1,
-      y: 0,
+      ...gridCorner(db as any, "ship-1"),
       quarterTurns: 0,
       label: "Rifle Crate",
       revision: 1n,

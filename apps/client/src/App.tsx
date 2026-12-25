@@ -299,8 +299,10 @@ import {
   rotatePersonalTractor,
   snapPersonalTractorToGrid,
   tractorBeamsForScene,
+  tractorLanding,
 } from "./tractor-beam-service";
 import { stationTips } from "./station-tips";
+import { hasGridStorage } from "./grid-storage";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
 import { stationHatches } from "@sidereal/sim/station-airlock";
@@ -3405,9 +3407,7 @@ export default function App({
             droneBays: salvageBays,
             drones: [...c.db.visibleShipSalvageDrones.iter()],
             piles: pilesInSpace(c.db),
-            hold: [...c.db.ownShipCargoContainers.iter()].some(
-              (row) => row.shipId === evaShipPose.id,
-            ),
+            hold: hasGridStorage(c.db, evaShipPose.id),
             enemyNear: (() => {
               const hostileIds = new Set(
                 [...c.db.ownScannerContacts.iter()]
@@ -7248,6 +7248,17 @@ export default function App({
     onPresentation,
     canvasElement,
   ]);
+  // A crate in the own beam shows where it comes to stand when it is set down.
+  const landingShown = useRef(false);
+  useEffect(() => {
+    // The cargo editor shows its own crate in the same way.
+    if (servicePanel === "cargo") return;
+    const db = connection.current?.isActive && connection.current.db;
+    const landing = db ? tractorLanding(db) : undefined;
+    if (landing) view.current?.previewCargo(landing.row, !landing.refusal);
+    else if (landingShown.current) view.current?.clearCargoPreview();
+    landingShown.current = !!landing;
+  });
   // No React/DOM player interface: this child owns pointer/SDK lifecycles only.
   // One gesture serves both furnishing crates (owner only) and placed coloured
   // cargo containers, whose move access the server decides on submit.

@@ -2799,6 +2799,20 @@ export type OwnCargoCarriers = __Infer<typeof OwnCargoCarriers>;
 export const OwnCargoGrids = __t.object("OwnCargoGrids", {});
 export type OwnCargoGrids = __Infer<typeof OwnCargoGrids>;
 
+export const OwnCargoResaleOffer = __t.object("OwnCargoResaleOffer", {
+  itemId: __t.string(),
+  shipId: __t.string(),
+  containerName: __t.string(),
+  definitionId: __t.string(),
+  quality: __t.string(),
+  credits: __t.u64(),
+  refusal: __t.string(),
+});
+export type OwnCargoResaleOffer = __Infer<typeof OwnCargoResaleOffer>;
+
+export const OwnCargoResaleOffers = __t.object("OwnCargoResaleOffers", {});
+export type OwnCargoResaleOffers = __Infer<typeof OwnCargoResaleOffers>;
+
 export const OwnCarriedInventoryRevisions = __t.object("OwnCarriedInventoryRevisions", {});
 export type OwnCarriedInventoryRevisions = __Infer<typeof OwnCarriedInventoryRevisions>;
 

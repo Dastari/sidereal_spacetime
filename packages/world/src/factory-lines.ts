@@ -121,7 +121,8 @@ const nowOf = (ctx: Context) => ctx.timestamp.microsSinceUnixEpoch;
 
 // ----------------------------------------------------------------- the crates
 
-function itemsIn(ctx: Pick<Context, "db">, containerId: string) {
+/** The goods lying in a crate, without what is in a bag there. */
+export function itemsIn(ctx: Pick<Context, "db">, containerId: string) {
   return [...ctx.db.inventoryItemMembership.by_container.filter(containerId)]
     .map(({ itemId }) => ctx.db.inventoryItem.id.find(itemId))
     .filter((item): item is NonNullable<typeof item> => !!item);

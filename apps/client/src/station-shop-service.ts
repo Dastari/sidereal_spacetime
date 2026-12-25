@@ -430,9 +430,8 @@ export function openStationShopService(
     const pays = (
       worth: bigint,
       definition: InventoryDefinition,
-      item: Parameters<typeof itemRollOf>[0],
+      quality: string,
     ) => {
-      const quality = itemRollOf(item)?.quality ?? "common";
       const shelf = offers.find(
         ({ offer }) =>
           offer.definitionId === definition.id && offer.quality === quality,
@@ -484,20 +483,38 @@ export function openStationShopService(
         earned: purse(connection, shopCurrency(shop!))?.earned ?? 0,
       },
       jobs: jobsOf(connection, shopId, (host.now ?? Date.now)()),
-      resale: [...db.ownResaleOffers.iter()].flatMap((r) => {
-        const definition = itemDefinitionOf(carried.get(r.itemId)) as
-          InventoryDefinition | undefined;
-        // The server lists what any shop would take.
-        return definition && shopTakesBack(shop!, definition)
-          ? [
+      // The server lists what any shop would take.
+      resale: [
+        ...[...db.ownResaleOffers.iter()].flatMap((r) => {
+          const item = carried.get(r.itemId);
+          const definition = itemDefinitionOf(item) as
+            InventoryDefinition | undefined;
+          if (!definition || !shopTakesBack(shop!, definition)) return [];
+          const { credits, refusal } = pays(
+            r.credits,
+            definition,
+            itemRollOf(item)?.quality ?? "common",
+          );
+          return [{ itemId: r.itemId, definition, credits, refusal }];
+        }),
+        // Then what is in the ship: first what can be sold from there.
+        ...[...(db.ownCargoResaleOffers?.iter() ?? [])]
+          .sort((a, b) => +!!a.refusal - +!!b.refusal)
+          .flatMap((r) => {
+            const definition = inventoryDefinition(r.definitionId);
+            if (!definition || !shopTakesBack(shop!, definition)) return [];
+            const { credits, refusal } = pays(r.credits, definition, r.quality);
+            return [
               {
                 itemId: r.itemId,
                 definition,
-                ...pays(r.credits, definition, carried.get(r.itemId)),
+                credits,
+                refusal: r.refusal ? "Not on the cargo grid" : refusal,
+                cargo: r.refusal || `In ${r.containerName} on the cargo grid`,
               },
-            ]
-          : [];
-      }),
+            ];
+          }),
+      ],
       trade: trade.view,
       ...(shopId === SHIP_BUILD_SHOP_ID
         ? {
@@ -566,23 +583,34 @@ export function openStationShopService(
           }),
         "buy",
       ),
-    sell: (itemId: string, credits: number) =>
-      void order(
-        `Sold ${nameOf(
-          itemDefinitionOf(
-            host.inventory().items.find((i) => i.id === itemId),
-          ) as InventoryDefinition | undefined,
-        )}`,
+    sell: (itemId: string, credits: number) => {
+      const stored = [
+        ...(connection.db.ownCargoResaleOffers?.iter() ?? []),
+      ].find((r) => r.itemId === itemId);
+      const sale = {
+        shopId,
+        itemId,
+        expectedCredits: BigInt(credits),
+        operationId: createOperationId(),
+      };
+      order(
+        stored
+          ? `Sold ${nameOf(inventoryDefinition(stored.definitionId))} out of your ship`
+          : `Sold ${nameOf(
+              itemDefinitionOf(
+                host.inventory().items.find((i) => i.id === itemId),
+              ) as InventoryDefinition | undefined,
+            )}`,
         () =>
-          connection.reducers.sellShopItem({
-            shopId,
-            itemId,
-            expectedCredits: BigInt(credits),
-            expectedRevision: expectedRevision(),
-            operationId: createOperationId(),
-          }),
+          stored
+            ? connection.reducers.sellShipCargo(sale)
+            : connection.reducers.sellShopItem({
+                ...sale,
+                expectedRevision: expectedRevision(),
+              }),
         "sell",
-      ),
+      );
+    },
     jobs: {
       take: (jobId: string) =>
         void order("Patrol taken. The marker shows the first point.", () =>
