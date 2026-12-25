@@ -10,7 +10,6 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type { Bill } from "@sidereal/content/industry-core";
-import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
   blueprint,
   blueprintOf,
@@ -34,13 +33,13 @@ import { transaction } from "./inventory";
 import { characterLevel } from "./item-gear";
 import { carriedItems } from "./law-case";
 import { spendItemUnit } from "./medkit-use";
+import { changePack } from "./pack-goods";
 import { deliver } from "./station-shops";
 import { stationFrame, stationPlaceOf } from "./station-visit";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Mutation = { expectedRevision: bigint; operationId: string };
-type Cause = { causationId: string; actorId: string };
 
 function fail(message: string): never {
   throw new SenderError(message);
@@ -78,19 +77,14 @@ const spare = (
     (i) => !i.equipmentSlot && !isTestCopy(ctx, i.id),
   );
 
-function pay(ctx: Context, characterId: string, bill: Bill, cause: Cause) {
-  for (const [id, units] of Object.entries(bill)) {
-    const stacks = spare(ctx, characterId, (d) => d === id);
-    let left = units - stacks.reduce((n, i) => n + (i.quantity ?? 1), 0);
-    if (left > 0) fail(`${left} more ${inventoryDefinition(id).name} needed`);
-    left = units;
-    for (const { id: itemId } of stacks)
-      for (let row; left > 0 && (row = ctx.db.inventoryItem.id.find(itemId));) {
-        spendItemUnit(ctx, row, cause, "research");
-        left--;
-      }
-  }
-}
+/** Takes the whole bill out of the bags, or says what is missing. */
+const pay = (ctx: Context, a: Parameters<typeof changePack>[1], bill: Bill) =>
+  changePack(
+    ctx,
+    a,
+    Object.fromEntries(Object.entries(bill).map(([id, n]) => [id, -n])),
+    "research",
+  );
 function begin(
   ctx: Context,
   characterId: string,
@@ -124,9 +118,13 @@ export function startStudy(ctx: Context, args: Mutation & { itemId: string }) {
       fail("Bring a spare piece of the set, not one you wear");
     if (ctx.db.characterBlueprint.id.find(knownId(actor.id, plan.id)))
       fail("You know this blueprint already");
-    const cause = { causationId: a.causationId!, actorId: actor.id };
-    pay(ctx, actor.id, STUDY_BILL, cause);
-    spendItemUnit(ctx, item, cause, "research");
+    pay(ctx, a, STUDY_BILL);
+    spendItemUnit(
+      ctx,
+      item,
+      { causationId: a.causationId!, actorId: actor.id },
+      "research",
+    );
     begin(
       ctx,
       actor.id,
@@ -151,10 +149,7 @@ export function startMaking(
       !ctx.db.characterBlueprint.id.find(knownId(actor.id, plan.id))
     )
       fail("You have no blueprint for this");
-    pay(ctx, actor.id, bill, {
-      causationId: a.causationId!,
-      actorId: actor.id,
-    });
+    pay(ctx, a, bill);
     begin(
       ctx,
       actor.id,

@@ -118,7 +118,7 @@ test("a spare piece and two hours teach the set, and ten minutes make a piece of
   );
 
   // Without the material nothing begins; with it, one piece with the maker's name comes out.
-  expect(() => make(GLOVES)).toThrow(/more/);
+  expect(() => make(GLOVES)).toThrow(/You need/);
   give(pieceBill(GLOVES)!);
   make(GLOVES);
   expect(() => make(GLOVES)).toThrow(/still works/);
