@@ -606,7 +606,7 @@ export type GameUIActions = FireActions &
     patchShip?(targetId: string): void;
     cancelShipRepair?(): void;
     /** Repair drones of the ship or the station. */
-    repairDrones?(order: "send" | "resume" | "stop"): void;
+    repairDrones?(order: "send" | "resume" | "stop" | "pay"): void;
     /** Stop the medkit in use. The medkit is kept. */
     cancelMedkit?: () => void;
     selectShipWeapon?: (group: ShipWeaponGroup) => void;

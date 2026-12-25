@@ -11,6 +11,7 @@ import { courseTo, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
 import { useShipBuilder } from "./ship-builder/hook";
+import { buyStationRepair, stationRepairOffer } from "./station-repair";
 import { queueRepairBays } from "./ship-builder/queue-view";
 import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
@@ -2917,6 +2918,7 @@ export default function App({
                 docked:
                   c.db.ownStationBerth.shipId.find(ship.id)?.phase === "docked",
                 mounts: prefabShip?.doc.mounts ?? [],
+                offer: stationRepairOffer(c.db, ship.id),
               },
             )
           : undefined,
@@ -4815,11 +4817,13 @@ export default function App({
                     if (!c || !shipId) return;
                     const args = { shipId, operationId: createOperationId() };
                     void (
-                      order === "send"
-                        ? c.reducers.startShipRepairQueue(args)
-                        : order === "stop"
-                          ? c.reducers.cancelShipBuildQueue(args)
-                          : c.reducers.resumeShipBuildQueue(args)
+                      order === "pay"
+                        ? buyStationRepair(c, shipId)
+                        : order === "send"
+                          ? c.reducers.startShipRepairQueue(args)
+                          : order === "stop"
+                            ? c.reducers.cancelShipBuildQueue(args)
+                            : c.reducers.resumeShipBuildQueue(args)
                     ).catch((e) => setError(cargoFailure(e)));
                   },
                   cancelMedkit: () =>
