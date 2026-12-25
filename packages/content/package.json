@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./star-systems": "./src/star-systems.ts",
     "./test-every": "./src/test-every.ts",
+    "./test-measured": "./src/test-measured.ts",
     "./silencers": "./src/silencers.ts",
     "./first-shot": "./src/first-shot.ts",
     "./ship-covers": "./src/ship-covers.ts",

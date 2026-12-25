@@ -4,20 +4,42 @@ on:
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  # By hand: all of it, or only the tests named (`node scripts/github-tests.mjs`).
   workflow_dispatch:
+    inputs:
+      tests:
+        description: Test files or parts of their names, with spaces between; empty runs all
+        default: ""
 # GitHub runs about 20 jobs at once for the whole account. One run takes four of those
 # places: a superseded run ends at once, and a draft takes none until it is ready.
 concurrency:
-  group: source-${{ github.event.pull_request.number || github.ref }}
+  group: source-${{ github.event.pull_request.number || github.ref }}${{ inputs.tests && format('-{0}', inputs.tests) || '' }}
   cancel-in-progress: true
 permissions:
   contents: read
 env:
   GIT_LFS_SKIP_SMUDGE: "1"
 jobs:
+  # A few tests on a machine of GitHub, away from the busy one everybody shares. Measurements
+  # kept in scripts/test-measured.json are taken again when their input changed, and printed.
+  chosen:
+    if: ${{ inputs.tests }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: false
+      - uses: ./.github/actions/setup
+      - env:
+          TESTS: ${{ inputs.tests }}
+          MEASURED_WRITE: "1"
+        run: |
+          read -ra files <<< "$TESTS"
+          npx vitest run --no-file-parallelism "${files[@]}"
+          git status --short scripts/test-measured.json | grep -q . && cat scripts/test-measured.json || true
   # The tests in three parts that run side by side; three workers fit the 4 cores and 16 GB of a runner.
   tests:
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ !github.event.pull_request.draft && !inputs.tests }}
     name: tests ${{ matrix.part }} of 3
     runs-on: ubuntu-latest
     strategy:
@@ -31,7 +53,7 @@ jobs:
       - uses: ./.github/actions/setup
       - run: npx vitest run --maxWorkers=3 --shard=${{ matrix.part }}/3
   checks:
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ !github.event.pull_request.draft && !inputs.tests }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -56,7 +78,7 @@ jobs:
   # One name for all of it: green only when every part is. Not `always()`: that keeps a
   # superseded run in the queue, and the next run of the branch waits for it.
   source:
-    if: ${{ !cancelled() && !github.event.pull_request.draft }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && !inputs.tests }}
     needs: [tests, checks]
     runs-on: ubuntu-latest
     steps:
