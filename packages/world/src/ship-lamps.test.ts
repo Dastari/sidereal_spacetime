@@ -133,6 +133,12 @@ test("a lamp is dark while it is broken or has no power, and the key lights lamp
     [...db.shipPowerDevice.by_ship.filter(S)].find(
       (d: any) => d.mountId === `mount:${mountId}`,
     ) as any;
+  const switchOff = (ctx: any, deviceId: string) => {
+    const old = ctx.db.shipDeviceSwitch.deviceId.find(deviceId),
+      row = { shipId: S, deviceId, enabled: false, revision: 1n };
+    if (old) ctx.db.shipDeviceSwitch.deviceId.update({ ...old, ...row });
+    else ctx.db.shipDeviceSwitch.insert(row);
+  };
   const broken = (performance: number) =>
     t.operator((ctx) => {
       const objectId = `mount:${front[0]}`,
@@ -156,11 +162,7 @@ test("a lamp is dark while it is broken or has no power, and the key lights lamp
 
   // Each lamp has its own switch as well; the key turns all of them on again.
   t.operator((ctx) => {
-    for (const id of front)
-      ctx.db.shipDeviceSwitch.insert({
-        ...{ shipId: S, deviceId: device(id).id },
-        ...{ enabled: false, revision: 1n },
-      });
+    for (const id of front) switchOff(ctx, device(id).id);
     wakeShipPower(ctx.db, S);
   });
   t.step(20);
@@ -178,9 +180,7 @@ test("a lamp is dark while it is broken or has no power, and the key lights lamp
       });
       // Nothing gives power any more.
       if (/\/(reactor|aux-generator|solar-array)\./.test(d.definition))
-        ctx.db.shipDeviceSwitch.insert({
-          ...{ shipId: S, deviceId: d.id, enabled: false, revision: 1n },
-        });
+        switchOff(ctx, d.id);
     }
     const kept = ctx.db.shipCharge.shipId.find(S);
     if (kept)

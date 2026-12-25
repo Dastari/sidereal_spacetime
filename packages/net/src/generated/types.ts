@@ -4918,6 +4918,15 @@ export const ShipJumpDriveStatus = __t.object("ShipJumpDriveStatus", {
 });
 export type ShipJumpDriveStatus = __Infer<typeof ShipJumpDriveStatus>;
 
+export const ShipLamps = __t.object("ShipLamps", {
+  shipId: __t.string(),
+  front: __t.bool(),
+  spot: __t.bool(),
+  heading: __t.f32(),
+  out: __t.string(),
+});
+export type ShipLamps = __Infer<typeof ShipLamps>;
+
 export const ShipLoadedTubes = __t.object("ShipLoadedTubes", {
   key: __t.string(),
   shipId: __t.string(),
@@ -7596,6 +7605,18 @@ export type VisibleShipExhaust = __Infer<typeof VisibleShipExhaust>;
 
 export const VisibleShipJumpDrives = __t.object("VisibleShipJumpDrives", {});
 export type VisibleShipJumpDrives = __Infer<typeof VisibleShipJumpDrives>;
+
+export const VisibleShipLamps = __t.object("VisibleShipLamps", {});
+export type VisibleShipLamps = __Infer<typeof VisibleShipLamps>;
+
+export const VisibleShipLampsRow = __t.object("VisibleShipLampsRow", {
+  shipId: __t.string(),
+  front: __t.bool(),
+  spot: __t.bool(),
+  heading: __t.f32(),
+  out: __t.string(),
+});
+export type VisibleShipLampsRow = __Infer<typeof VisibleShipLampsRow>;
 
 export const VisibleShipLogic = __t.object("VisibleShipLogic", {});
 export type VisibleShipLogic = __Infer<typeof VisibleShipLogic>;

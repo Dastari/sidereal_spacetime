@@ -43,6 +43,7 @@ import AcceptShipDockReducer from "./accept_ship_dock_reducer";
 import AcceptSkillOfferReducer from "./accept_skill_offer_reducer";
 import ActivateInventoryHotbarReducer from "./activate_inventory_hotbar_reducer";
 import AimRepairDronesReducer from "./aim_repair_drones_reducer";
+import AimShipSpotReducer from "./aim_ship_spot_reducer";
 import AnswerLawReducer from "./answer_law_reducer";
 import ApplyShipDraftOperationReducer from "./apply_ship_draft_operation_reducer";
 import ApplySystemMapReducer from "./apply_system_map_reducer";
@@ -271,6 +272,7 @@ import SetShipEngineEnabledReducer from "./set_ship_engine_enabled_reducer";
 import SetShipFireModeReducer from "./set_ship_fire_mode_reducer";
 import SetShipGravityReducer from "./set_ship_gravity_reducer";
 import SetShipInventoryGrantReducer from "./set_ship_inventory_grant_reducer";
+import SetShipLampsReducer from "./set_ship_lamps_reducer";
 import SetSkillChoiceReducer from "./set_skill_choice_reducer";
 import SetStationShopOpenReducer from "./set_station_shop_open_reducer";
 import SetStationSwitchReducer from "./set_station_switch_reducer";
@@ -534,6 +536,7 @@ import VisibleShipDescriptionsRow from "./visible_ship_descriptions_table";
 import VisibleShipDockingLinksRow from "./visible_ship_docking_links_table";
 import VisibleShipExhaustRow from "./visible_ship_exhaust_table";
 import VisibleShipJumpDrivesRow from "./visible_ship_jump_drives_table";
+import VisibleShipLampsRow from "./visible_ship_lamps_table";
 import VisibleShipLogicRow from "./visible_ship_logic_table";
 import VisibleShipMotionRow from "./visible_ship_motion_table";
 import VisibleShipMountActivationsRow from "./visible_ship_mount_activations_table";
@@ -1931,6 +1934,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipJumpDrivesRow),
+  visibleShipLamps: __table({
+    name: 'visible_ship_lamps',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipLampsRow),
   visibleShipLogic: __table({
     name: 'visible_ship_logic',
     indexes: [
@@ -2182,6 +2192,7 @@ const reducersSchema = __reducers(
   __reducerSchema("accept_skill_offer", AcceptSkillOfferReducer),
   __reducerSchema("activate_inventory_hotbar", ActivateInventoryHotbarReducer),
   __reducerSchema("aim_repair_drones", AimRepairDronesReducer),
+  __reducerSchema("aim_ship_spot", AimShipSpotReducer),
   __reducerSchema("answer_law", AnswerLawReducer),
   __reducerSchema("apply_ship_draft_operation", ApplyShipDraftOperationReducer),
   __reducerSchema("apply_system_map", ApplySystemMapReducer),
@@ -2410,6 +2421,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_ship_fire_mode", SetShipFireModeReducer),
   __reducerSchema("set_ship_gravity", SetShipGravityReducer),
   __reducerSchema("set_ship_inventory_grant", SetShipInventoryGrantReducer),
+  __reducerSchema("set_ship_lamps", SetShipLampsReducer),
   __reducerSchema("set_skill_choice", SetSkillChoiceReducer),
   __reducerSchema("set_station_shop_open", SetStationShopOpenReducer),
   __reducerSchema("set_station_switch", SetStationSwitchReducer),
