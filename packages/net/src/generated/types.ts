@@ -5183,6 +5183,8 @@ export const ShipServiceGraphState = __t.object("ShipServiceGraphState", {
   shipId: __t.string(),
   revision: __t.u64(),
   updatedMicros: __t.u64(),
+  paidJson: __t.string(),
+  craftedJson: __t.string(),
 });
 export type ShipServiceGraphState = __Infer<typeof ShipServiceGraphState>;
 
@@ -5190,6 +5192,7 @@ export const ShipServiceGraphStateStatus = __t.object("ShipServiceGraphStateStat
   shipId: __t.string(),
   revision: __t.u64(),
   updatedMicros: __t.u64(),
+  paidJson: __t.string(),
 });
 export type ShipServiceGraphStateStatus = __Infer<typeof ShipServiceGraphStateStatus>;
 
