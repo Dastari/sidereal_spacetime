@@ -2293,7 +2293,11 @@ export function createGameUI(
     clearTimeout(breathTimer);
     clearTimeout(darkTimer);
     clearTimeout(towTimer);
-    let messageTop = topHud.bottom + 8;
+    // Under the notice of the moment ("Arrived"): that one is drawn first, and says it only once.
+    let messageTop = Math.max(
+      topHud.bottom + 8,
+      contextPlate ? contextPlate.y + contextPlate.h + 8 : 0,
+    );
     const warning = state.suitWarning;
     if (
       warning &&
@@ -2559,6 +2563,11 @@ export function createGameUI(
           (control, shut) => currentActions.setStationLock?.(control, shut),
         );
       }
+      // What a station says stands under the notices at the top.
+      let stationTop = Math.max(
+        h * 0.24,
+        stepRect ? stepRect.y + stepRect.h + 8 : messageTop,
+      );
       if (
         stationNotice &&
         !(stationLift && state.connected) &&
@@ -2568,16 +2577,12 @@ export function createGameUI(
         )
       ) {
         const width = Math.min(300, w - 24);
-        drawStationWayNotice(
-          ui,
-          {
-            x: (w - width) / 2,
-            y: Math.max(topHud.bottom + 6, h * 0.24),
-            w: width,
-            h: 58,
-          },
-          stationNotice,
-        );
+        stationTop +=
+          drawStationWayNotice(
+            ui,
+            { x: (w - width) / 2, y: stationTop, w: width },
+            stationNotice,
+          ) + 6;
       }
       const quests = currentActions.quests?.() ?? [];
       // Beside the navigation there is room for it only on a wide screen.
@@ -2616,7 +2621,7 @@ export function createGameUI(
             x: (w - width) / 2,
             y: Math.max(
               topHud.bottom + 6 + (shout ? WARNING_H + 8 : 0),
-              h * 0.24 + (stationNotice ? 64 : 0),
+              stationTop,
             ),
             w: width,
             h: NOTICE_METER_H,

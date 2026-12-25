@@ -458,7 +458,7 @@ export function createSystemsMapView(ui: CanvasUI) {
                 at,
                 {
                   title: `${i + 1}  ${nameText(row.name)}`,
-                  detail: row.id.slice(row.id.indexOf(":") + 1),
+                  detail: row.place ?? row.status,
                   tone: lines.some((l) => l.broken && touches(l, row.id))
                     ? "danger"
                     : undefined,
@@ -518,12 +518,14 @@ export function createSystemsMapView(ui: CanvasUI) {
               drawText(ui, line.trimEnd(), x, y, { size: 18 });
               y += 23;
             }
-            drawText(ui, entry.id, x, y, {
-              size: 13,
-              color: palette.muted,
-              width: w,
-            });
-            y += 22;
+            if (entry.place) {
+              drawText(ui, entry.place, x, y, {
+                size: 13,
+                color: palette.muted,
+                width: w,
+              });
+              y += 22;
+            }
             write(entry.status, palette.gold);
             const panel = mode === "Installed" ? entry.buttonId : undefined;
             if (panel) {
@@ -570,7 +572,14 @@ export function createSystemsMapView(ui: CanvasUI) {
                 const other = rows.find((row) => row.id === id);
                 if (l.signal) write(l.signal, palette.muted, 13);
                 const label =
-                  (l.broken ? "Severed · " : "") + (other?.name ?? id);
+                  (l.broken ? "Severed · " : "") +
+                  (other
+                    ? [nameText(other.name), other.place]
+                        .filter(Boolean)
+                        .join(", ")
+                    : id.startsWith("feedthrough:")
+                      ? "The other deck"
+                      : "Another part");
                 if (!other) {
                   write(label, l.broken ? palette.red : palette.text);
                   return;

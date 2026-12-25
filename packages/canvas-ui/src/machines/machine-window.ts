@@ -691,7 +691,7 @@ export function createMachineWindow(
           icon: part ? "crate" : "backpack",
           disabled: !kept.count || !!v.pending,
           description: part
-            ? "It goes to the Freight exchange of the station where the ship is docked"
+            ? "It goes to the freight counter of the station where the ship is docked"
             : undefined,
         },
       );
