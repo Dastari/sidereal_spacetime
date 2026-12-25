@@ -299,7 +299,12 @@ export function createWorkedRocks(
       still: boolean,
       told: (
         kind: "cut" | "break",
-        rock: { body: RockBody; mineral: AsteroidMineral },
+        rock: {
+          body: RockBody;
+          mineral: AsteroidMineral;
+          /** Where it was hit, in metres from its middle. */
+          last?: { x: number; y: number; cells?: number };
+        },
       ) => void,
     ): readonly T[] {
       const known = new Map<string, MinedRock>();
@@ -314,12 +319,26 @@ export function createWorkedRocks(
         const form = known.get(body.id)?.form;
         if (!isCarvedForm(body, form)) continue;
         carved.add(body.id);
-        const shown = massive.show(body, form!, origin, time, still, parentOf);
+        const shown = massive.show(
+          body,
+          form!,
+          origin,
+          time,
+          still,
+          parentOf,
+          () =>
+            [...known.values()].flatMap(({ id, form }) =>
+              form && id !== body.id && parentOf(id) === body.id
+                ? [form.cellsLeft]
+                : [],
+            ),
+        );
         if (shown.drawn) drawn.add(body.id);
-        if (shown.cut && beams.has(body.id))
+        if (shown.cut)
           told("cut", {
             body,
             mineral: massive.mineral(body.id, body) ?? "none",
+            last: shown.cut,
           });
       }
       const apart = ({ x, y }: RockBody) =>
@@ -389,7 +408,9 @@ export function createWorkedRocks(
         rock.form = form;
         if (left < rock.left) {
           rock.cutAt = time;
-          if (beam) told("cut", rock);
+          // A laser or a shot: what is left at the end falls to dust in either case.
+          rock.lit = time;
+          told("cut", rock);
         }
         rock.left = left;
         rock.total = total;
