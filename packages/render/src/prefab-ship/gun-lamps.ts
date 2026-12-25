@@ -2,7 +2,7 @@
  * always show whether it has power, amber lamps burn only while it is armed. */
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-import { setGlowStrength } from "../glow-strength";
+import { markPulsing, markSteady, setGlowStrength } from "../glow-strength";
 import { GUN_LAMPS, type GunState } from "../gun-kit/pieces";
 import { actionActive } from "../orbital-parts";
 import type { Playback } from "../orbital-motion";
@@ -33,6 +33,9 @@ export function gunLamps(meshes: readonly AbstractMesh[], controls: Playback) {
     gun.lamps.set(material, material.emissiveIntensity);
   }
   if (!guns.size) return;
+  /** Lamps in use. To thaw and freeze one again at each shot would go through
+   * all meshes of the scene both times. */
+  const busy = new Set<PBRMaterial>();
   return (delta: number) => {
     const dt = Math.min(0.1, Math.max(0, delta)),
       dead = controls.state === "off" || controls.supply === 0;
@@ -55,7 +58,15 @@ export function gunLamps(meshes: readonly AbstractMesh[], controls: Playback) {
         share = Math.min(1, controls.supply ?? 1) * (1 - (controls.dark ?? 0));
       for (const [lamp, before] of gun.lamps) {
         const want = gunLampLevel(lamp.name, state) * share;
-        if (want === before) continue;
+        if (want === before) {
+          if ((state === "idle" || state === "off") && busy.delete(lamp))
+            markSteady(lamp);
+          continue;
+        }
+        if (!lamp.metadata?.mutableMaterial) {
+          busy.add(lamp);
+          markPulsing(lamp);
+        }
         // A shot lights up at once and fades.
         const now =
           want > before || controls.paused

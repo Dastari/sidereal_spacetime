@@ -1,5 +1,6 @@
 import type { EmblemId } from "@sidereal/content/ship-prefab";
 import { drawEmblemMask } from "@sidereal/render/faction-marks";
+import { fixedPicture } from "./ink";
 import type { Rect } from "./layout";
 import type { CanvasUI } from "./toolkit";
 
@@ -23,7 +24,7 @@ export function drawFactionEmblem(
     c.globalCompositeOperation = "source-in";
     c.fillStyle = color;
     c.fillRect(0, 0, 96, 96);
-    drawn.set(key, mask);
+    drawn.set(key, fixedPicture(mask));
   }
   ui.ctx.drawImage(mask, r.x, r.y, r.w, r.h);
 }

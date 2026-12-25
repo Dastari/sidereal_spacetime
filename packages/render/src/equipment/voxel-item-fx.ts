@@ -17,6 +17,7 @@ import {
   type CrewItemDefinition,
   type CrewItemFxDefinition,
 } from "@sidereal/content/crew-items";
+import { setGlowStrength } from "../glow-strength";
 import { setMeshRole } from "../mesh-roles";
 import {
   closeWeapon,
@@ -278,7 +279,7 @@ export function createVoxelFxPlayer(
       );
       fx.materials.forEach((m, j) => {
         m.alpha = fx.baseAlpha[j] * s.opacity;
-        m.emissiveIntensity = fx.baseIntensity[j] * s.emissive * (beam ?? 1);
+        setGlowStrength(m, fx.baseIntensity[j] * s.emissive * (beam ?? 1));
       });
       if (!fx.travel)
         finished = fx.fx.loop
