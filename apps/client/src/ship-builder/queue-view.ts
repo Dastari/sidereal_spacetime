@@ -114,7 +114,7 @@ export function plainPauseReason(status: string, reason: string): string {
   if (status === "paused_missing_material")
     return "Waiting for missing material. Bring it to cargo or station storage to continue.";
   if (status === "paused_undocked")
-    return "Ship left the berth. Dock again or power an onboard drone bay to continue.";
+    return "The ship left its berth. Dock there again, or power a drone bay on board.";
   if (status === "paused_combat")
     return "Combat nearby. Drones wait until it is safe, then resume automatically.";
   if (status === "paused_occupied")

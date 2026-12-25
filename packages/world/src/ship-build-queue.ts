@@ -1022,15 +1022,19 @@ function queueBlocker(
     const claim = berthClaimOf(db, shipId);
     const dockedHere =
       claim?.phase === "docked" && claim.stationId === queue.stationId;
-    if (!dockedHere) {
-      const bay = shipBayDrones(ctx, shipId);
-      if (bay.problem) {
-        return {
-          status: "paused_undocked",
-          reason:
-            "Ship left the berth. Dock again or power an onboard drone bay to continue.",
-        };
-      }
+    if (!dockedHere && shipBayDrones(ctx, shipId).problem) {
+      const place =
+          db.stationPlanHost.stationId.find(queue.stationId)?.name ??
+          "the station",
+        work = isRepairQueue ? "repair" : "work";
+      return {
+        status: "paused_undocked",
+        // At another station the drones there cannot begin before this is stopped (#1626).
+        reason:
+          claim?.phase === "docked"
+            ? `This ${work} goes on at ${place}. Stop it to begin one here.`
+            : `This ${work} goes on at ${place}. Dock there, or power a drone bay on board.`,
+      };
     }
     if (
       !isRepairQueue &&
