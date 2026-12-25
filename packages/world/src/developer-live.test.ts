@@ -289,6 +289,7 @@ describe("ships", () => {
     expect(admission(player).systemId).toBe(systemId);
     // Somebody who is on a station would lose their ship.
     const { id } = makeStation();
+    does({ do: "stage", id: id!, stage: "public" });
     does({
       ...{ do: "stand", id: player.characterId },
       to: { ...STATION_FLOOR, vesselId: id! },

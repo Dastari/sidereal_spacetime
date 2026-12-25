@@ -120,6 +120,7 @@ function bench(plan: { warnings?: string[]; blocked?: string } = {}) {
         ship: [{ id: PREFAB_SHIPS[0]!.id, name: "A ship", detail: "" }],
         station: [],
       }),
+    shops: async () => "{}",
   };
   const ui = {
     invalidate: vi.fn(),

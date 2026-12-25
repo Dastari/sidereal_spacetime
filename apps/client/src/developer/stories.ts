@@ -4142,7 +4142,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                 : kind === "quest"
                   ? (story as Quest).giver === personId ||
                     ("steps" in story &&
-                      (story as Quest).steps.some(
+                      (story as StepQuest).steps.some(
                         (s) => s.kind === "talk" && s.person === personId,
                       ))
                   : kind === "scene" &&
