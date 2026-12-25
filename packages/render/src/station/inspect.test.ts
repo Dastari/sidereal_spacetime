@@ -328,12 +328,17 @@ describe("looking at things on a station", () => {
       box.material = steel;
       s.machines.push({ id, meshes: [box] });
     }
-    batchMachines(
+    const together = batchMachines(
       s.scene,
       root,
       s.machines.map(({ meshes }) => ({ meshes, moves: () => false })),
     );
+    // So the scene of the lines marks all it draws.
+    for (const mesh of together.meshes)
+      mesh.metadata = { ...mesh.metadata, role: "effect" };
     s.scene.render();
+    // Nothing else here has something to offer.
+    s.offer((id) => id.includes("machine"));
     for (const [id, dx] of [
       ["a", -0.8],
       ["b", 0.8],
@@ -343,7 +348,8 @@ describe("looking at things on a station", () => {
       expect(s.outlined()).toBe(1);
     }
     s.point(s.screen(s.x, s.y - 1, 1));
-    expect(s.inspector.state().hover ?? "").not.toMatch(/machine/);
+    s.wait(200);
+    expect(s.inspector.state().hover).toBeUndefined();
   });
   it("outlines under the cursor only what has an action, and selects all", () => {
     const s = atDoor(),
