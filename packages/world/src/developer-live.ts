@@ -33,6 +33,7 @@ import {
   type SpacePlace,
   type VesselKind,
 } from "@sidereal/sim/developer-change";
+import { peopleDifference, peopleOfPlan } from "@sidereal/sim/people-draft";
 import {
   DEVELOPER_STATION_WORKSPACE,
   formatStationRevision,
@@ -68,6 +69,7 @@ import {
   type SchemaTables,
 } from "./developer-rows";
 import { goLive, mapBefore } from "./developer-draft-system";
+import { openShop, setStock, type ShopEffect } from "./developer-shops";
 import { takeLeftCharactersAlong } from "./developer-safety";
 import {
   shipsDockedTo,
@@ -152,7 +154,8 @@ type Effect =
       before:
         | { installed: true; tank: "medium" | "large"; fuelL: number }
         | { installed: false };
-    };
+    }
+  | ShopEffect;
 interface Work {
   readonly ctx: Context;
   readonly schema: SchemaTables;
@@ -825,6 +828,13 @@ function editStation(
         "Everybody sees this station and will use the new layout on their next visit",
       );
     }
+    if (beforePlan?.id === plan.id)
+      w.lines.push(
+        ...peopleDifference(peopleOfPlan(beforePlan), peopleOfPlan(plan)).slice(
+          0,
+          10,
+        ),
+      );
     w.basis.push(after.planId, String(after.planRevision));
   }
   if (!w.lines.length) fail(`${name} is like that already`);
@@ -1128,6 +1138,10 @@ function undo(w: Work, operationId: string): Effect {
             effect.before.fuelL,
           )
         : configureJumpDrive(w, effect.id, false);
+    case "shop":
+      return openShop(w, effect.before);
+    case "stock":
+      return setStock(w, effect.before);
   }
 }
 function copy(w: Work, change: DeveloperChange & { do: "copy" }): Effect {
@@ -1206,6 +1220,10 @@ function perform(w: Work, change: DeveloperChange): Effect {
         did: "charted",
         id: goLive(w, change.draftId, change.revision),
       };
+    case "shop":
+      return openShop(w, change);
+    case "stock":
+      return setStock(w, change);
     case "undo":
       return undo(w, change.operationId);
   }
@@ -1348,6 +1366,8 @@ const KIND_OF: Readonly<Record<string, string>> = {
   edited: "station",
   "jump-drive": "ship",
   charted: "system",
+  shop: "station",
+  stock: "station",
 };
 /** Designs that can be put into the world now. */
 export function developerDesigns(ctx: Context): string {

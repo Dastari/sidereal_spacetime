@@ -8,7 +8,7 @@
  * decided by its cameras and drones (#799); nobody here watches for them.
  */
 import type { NpcManner } from "./npcs";
-import type { StationPoint } from "./station-plan";
+import type { StationPlan, StationPoint } from "./station-plan";
 
 export interface StationPost {
   /** Unique in its plan, beside the shops: `npcId(planId, id)` is the person. */
@@ -17,6 +17,8 @@ export interface StationPost {
   trade: "watch" | "dock" | "visitor";
   /** What others call them, and their name until one from the sourced lists. */
   role: string;
+  /** From the sourced lists, when the plan gives them one (#876). */
+  name?: string;
   bodyType: "male" | "female";
   manner: NpcManner;
   /** Mates and neighbours look different: a cut and a colour. */
@@ -34,6 +36,22 @@ export interface StationPost {
     | { /** `<room>/<piece>-<n>/<place>`, a seat of the plan. */ seat: string };
   /** The post they chat with now and then; it names this one back. */
   mate?: string;
+}
+
+/** What a plan says about somebody behind a counter. The rest stays as it ships. */
+export interface StationKeeper {
+  shopId: string;
+  /** From the sourced lists. */
+  name?: string;
+  bodyType?: StationPost["bodyType"];
+  manner?: NpcManner;
+  hair?: StationPost["hair"];
+  clothes?: string;
+}
+/** The people of a station, kept in a plan that was published in the game (#876). */
+export interface StationPeople {
+  posts: readonly StationPost[];
+  keepers: readonly StationKeeper[];
 }
 
 const CIVILIAN = "wardrobe-study-clothing-civilian",
@@ -196,3 +214,12 @@ export const STATION_POSTS: readonly StationPost[] = KEYSTONE.map((post) => ({
   planId: "keystone",
   ...post,
 }));
+/** The people of a plan: its own list, or the one that ships with the game. */
+export const stationPeople = ({
+  id,
+  people,
+}: Pick<StationPlan, "id" | "people">): StationPeople =>
+  people ?? {
+    posts: STATION_POSTS.filter((post) => post.planId === id),
+    keepers: [],
+  };

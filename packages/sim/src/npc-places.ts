@@ -1,5 +1,5 @@
 /** Where the people in the shops of a station stand, for whoever sees, meets or talks with them. */
-import { npcsOf } from "@sidereal/content/npcs";
+import { npcsIn } from "@sidereal/content/npcs";
 import {
   DESK_REACH_M,
   shopLayout,
@@ -31,7 +31,7 @@ export function npcPlaces(
   if (!found) {
     const { plan } = station,
       list = new Map<string, NpcPlace>();
-    for (const { id, at } of npcsOf(plan.id)) {
+    for (const { id, at } of npcsIn(plan)) {
       // Guards, dock staff and visitors sell nothing: see station-posts.
       if (!at.shopId) continue;
       const shop = stationShop(at.shopId, plan.id),

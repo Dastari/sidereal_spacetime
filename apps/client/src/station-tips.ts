@@ -267,7 +267,7 @@ function thingsOf(station: CompiledStation) {
         if (!made) continue;
         made.shop!.desks.push({ x, y });
         // One deals with the person there, not with a counter (#915).
-        const npc = shopNpc(shop);
+        const npc = shopNpc(shop, plan);
         made.name = npc?.name ?? shop.name;
         if (npc) made.note = `${npc.role}, ${shop.name}`;
       }
@@ -355,7 +355,7 @@ export function stationTips(
     const outside = !at.rooms.includes(room ?? ""),
       offers: TipOffer[] = [];
     if (at.desks.length) {
-      const npc = shopNpc(at.shop),
+      const npc = shopNpc(at.shop, station.plan),
         counter = shops.counter(at.shop),
         { panel, label, refusal } = npc ? talkWith(npc, counter) : counter;
       return [
@@ -477,7 +477,8 @@ export function stationTips(
           return b.offer.distanceM < a.offer.distanceM ? b : a;
         });
       offers.push(offer.offer);
-      if (offer.offer.run.kind === "fixture") name = offer.offer.run.action.label;
+      if (offer.offer.run.kind === "fixture")
+        name = offer.offer.run.action.label;
       if (crates.length > 1) {
         const { wing, at, half } = offer.crate,
           a = wingToStation(wing, [at[0] - half[0], at[1] - half[1]]),

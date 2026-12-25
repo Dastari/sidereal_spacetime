@@ -387,6 +387,7 @@ import * as developer from "./developer";
 import * as developerDefinitionReads from "./developer-definitions";
 import * as developerDrafts from "./developer-drafts";
 import * as developerLive from "./developer-live";
+import { developerShops as readDeveloperShops } from "./developer-shops";
 import * as developerRead from "./developer-read";
 import {
   developerSession,
@@ -3901,6 +3902,9 @@ export const developerHistory = db.procedure(t.string(), (ctx) =>
   developer.answerDeveloper(() =>
     ctx.withTx((tx) => developerLive.developerHistory(tx)),
   ),
+);
+export const developerShops = db.procedure(t.string(), (ctx) =>
+  developer.answerDeveloper(() => ctx.withTx((tx) => readDeveloperShops(tx))),
 );
 export const developerDraftChange = db.reducer(
   {

@@ -5,7 +5,13 @@
  * computer and in every visit.
  */
 import PEOPLE from "./people-names.json";
-import { STATION_POSTS, type StationPost } from "./station-posts";
+import type { StationPlan } from "./station-plan";
+import {
+  STATION_POSTS,
+  type StationKeeper,
+  type StationPeople,
+  type StationPost,
+} from "./station-posts";
 import { type NpcLook, postLook, shopKeeperLook } from "./station-shop-keepers";
 import {
   FREIGHT_SHOP_ID,
@@ -107,6 +113,24 @@ const JOBS: Readonly<Record<string, readonly [role: string, trade: NpcTrade]>> =
     [FREIGHT_SHOP_ID]: ["Freight clerk", "freight"],
     "orion-quartermaster": ["Quartermaster", "crest"],
   };
+/** Whether a name comes from the sourced lists: nobody makes one up. */
+export function isSourcedName(name: string) {
+  if (SOURCED.has(name)) return true;
+  const [first = "", last = "", ...more] = name.split(" ");
+  return (
+    !more.length &&
+    (Object.hasOwn(PEOPLE.male, first) ||
+      Object.hasOwn(PEOPLE.female, first)) &&
+    Object.hasOwn(PEOPLE.last, last)
+  );
+}
+const SOURCED: ReadonlySet<string> = new Set(Object.values(PEOPLE.posts));
+export const PEOPLE_FIRST_NAMES = {
+  male: Object.keys(PEOPLE.male),
+  female: Object.keys(PEOPLE.female),
+} as const;
+export const PEOPLE_LAST_NAMES: readonly string[] = Object.keys(PEOPLE.last);
+
 /** A kiosk says what it is with its sign. */
 const KIOSK_JOBS: typeof JOBS = {
   cup: ["Barista", "coffee"],
@@ -116,17 +140,35 @@ const KIOSK_JOBS: typeof JOBS = {
 
 export const npcId = (planId: string, post: string) => `${planId}.${post}`;
 
-function keeper(shop: StationShop): NpcProfile {
+function keeper(shop: StationShop, own?: StationKeeper): NpcProfile {
   const id = npcId(shop.planId, shop.id),
-    look = shopKeeperLook(shop.id, shop.fitout),
+    plain = shopKeeperLook(shop.id, shop.fitout),
+    look: NpcLook = {
+      ...plain,
+      ...(own?.bodyType ? { bodyType: own.bodyType } : {}),
+      ...(own?.hair
+        ? {
+            hairStyle: own.hair[0] as NpcLook["hairStyle"],
+            hair: own.hair[1],
+          }
+        : {}),
+      ...(own?.clothes
+        ? {
+            equippedComponents: {
+              ...plain.equippedComponents,
+              uniform: own.clothes,
+            },
+          }
+        : {}),
+    },
     [role, trade] = JOBS[shop.id] ??
       KIOSK_JOBS[shop.neon.icon] ?? ["Shopkeeper", "supplies"];
   return {
     id,
-    name: NAMES[id] ?? role,
+    name: own?.name ?? NAMES[id] ?? role,
     role,
     trade,
-    manner: pick(NPC_MANNERS, id, "manner"),
+    manner: own?.manner ?? pick(NPC_MANNERS, id, "manner"),
     ...(shop.faction ? { faction: shop.faction } : {}),
     look,
     indoors: !("fixture" in shop.place),
@@ -138,7 +180,7 @@ function poster(post: StationPost): NpcProfile {
   const id = npcId(post.planId, post.id);
   return {
     id,
-    name: NAMES[id] ?? post.role,
+    name: post.name ?? NAMES[id] ?? post.role,
     role: post.role,
     trade: post.trade,
     manner: post.manner,
@@ -148,18 +190,66 @@ function poster(post: StationPost): NpcProfile {
   };
 }
 
-const PROFILES: ReadonlyMap<string, NpcProfile> = new Map(
-  [...STATION_SHOPS.map(keeper), ...STATION_POSTS.map(poster)].map((npc) => [
-    npc.id,
-    npc,
-  ]),
-);
-export const npcProfile = (id: string) => PROFILES.get(id);
+type Profiles = ReadonlyMap<string, NpcProfile>;
+const profiles = (
+  shops: readonly StationShop[],
+  { posts, keepers }: StationPeople,
+): Profiles =>
+  new Map(
+    [
+      ...shops.map((shop) =>
+        keeper(
+          shop,
+          keepers.find(({ shopId }) => shopId === shop.id),
+        ),
+      ),
+      ...posts.map(poster),
+    ].map((npc) => [npc.id, npc]),
+  );
+/** Everybody as they ship with the game. */
+const PROFILES = profiles(STATION_SHOPS, {
+  posts: STATION_POSTS,
+  keepers: [],
+});
+type PeoplePlan = Pick<StationPlan, "id" | "people">;
+const own = new WeakMap<StationPeople, Profiles>();
+function profilesOf({ id, people }: PeoplePlan): Profiles {
+  if (!people) return PROFILES;
+  let list = own.get(people);
+  if (!list) {
+    list = profiles(
+      STATION_SHOPS.filter((shop) => shop.planId === id),
+      people,
+    );
+    own.set(people, list);
+  }
+  return list;
+}
+/** Everybody on a station with this plan. */
+export const npcsIn = (plan: PeoplePlan) =>
+  [...profilesOf(plan).values()].filter((npc) => npc.at.planId === plan.id);
+export const npcIn = (plan: PeoplePlan, id: string) => profilesOf(plan).get(id);
+
+/** What this program last heard about the people of a plan. */
+const heard = new Map<string, Profiles>();
+/** For the browser: texts name people by id alone, wherever the player is. The
+ * server asks `npcIn`, because every station there may have another revision. */
+export const hearPeople = (plan: PeoplePlan) =>
+  void (plan.people
+    ? heard.set(plan.id, profilesOf(plan))
+    : heard.delete(plan.id));
+export const npcProfile = (id: string) =>
+  heard.get(id.slice(0, id.indexOf(".")))?.get(id) ?? PROFILES.get(id);
+/** Those who ship with the game: what a story may name. */
 export const npcsOf = (planId: string) =>
   [...PROFILES.values()].filter((npc) => npc.at.planId === planId);
 /** Who serves in a shop. */
-export const shopNpc = (shop: Pick<StationShop, "id" | "planId">) =>
-  PROFILES.get(npcId(shop.planId, shop.id));
+export const shopNpc = (
+  shop: Pick<StationShop, "id" | "planId">,
+  plan: PeoplePlan,
+) => npcIn(plan, npcId(shop.planId, shop.id));
 /** Who has a post. */
-export const postNpc = (post: Pick<StationPost, "id" | "planId">) =>
-  PROFILES.get(npcId(post.planId, post.id));
+export const postNpc = (
+  post: Pick<StationPost, "id" | "planId">,
+  plan: PeoplePlan,
+) => npcIn(plan, npcId(post.planId, post.id));

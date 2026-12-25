@@ -26,6 +26,8 @@ export interface DeveloperReviewProps {
     readonly blocked?: string;
   };
   readonly acceptLabel: string;
+  /** Under the title, when nothing in the running game will change. */
+  readonly note?: string;
   /** It takes the whole thing away. */
   readonly removes?: boolean;
   readonly pending?: boolean;
@@ -69,7 +71,8 @@ export function createDeveloperReview(ui: CanvasUI, id: string) {
         title: p.title,
         subtitle: blocked
           ? "Nothing has changed."
-          : "Nothing has changed yet. This is what will happen in the running game.",
+          : (p.note ??
+            "Nothing has changed yet. This is what will happen in the running game."),
         icon: iconPainter("wrench"),
         tone:
           blocked || p.removes

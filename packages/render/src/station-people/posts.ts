@@ -22,14 +22,20 @@ export function attachStationPosts(
   bodies: Pick<ReturnType<typeof createShopKeepers>, "pose" | "wake">,
 ) {
   const { station, rooms } = view;
-  const posts = stationPosts(station.plan.id).flatMap((post) => {
+  const posts = stationPosts(station.plan).flatMap((post) => {
     const place = stationPostPlace(station, post);
     if (!place) return [];
     const seat = place.seated
       ? stationSeatPresentation(station, place.deck, place.x, place.y)?.use
       : undefined;
     return [
-      { post, place, seat, npc: postNpc(post)!, still: undefined as Still },
+      {
+        post,
+        place,
+        seat,
+        npc: postNpc(post, station.plan)!,
+        still: undefined as Still,
+      },
     ];
   });
   type One = (typeof posts)[number];

@@ -6,6 +6,7 @@ import {
   editPeopleDocument,
   peopleCommands,
   peopleDifference,
+  peopleProblems,
   plainPeopleDocument,
   readPeopleCommands,
   type StationPeopleDocument,
@@ -55,7 +56,7 @@ test("every station post step can be taken back cleanly", () => {
     keystone,
   );
   expect(peopleDifference(initial, document)).toEqual([
-    "Gate guard is called Senior gate guard, moves",
+    "Gate guard works as Senior gate guard, moves",
     "New dock: Deck steward",
   ]);
   const back = editPeopleDocument(document, undo, keystone);
@@ -117,4 +118,42 @@ test("removing a post clears mate links cleanly and undo restores both", () => {
   ).toBeUndefined();
   const back = editPeopleDocument(document, undo, keystone);
   expect(back.document).toEqual(initial);
+});
+
+test("a shopkeeper gets a listed name and a look, and undo gives back the old one", () => {
+  const command = (keeper: object) =>
+    readPeopleCommands([{ do: "keep", keeper }], initial.planId);
+  const { document, undo } = editPeopleDocument(
+    initial,
+    command({
+      shopId: "general",
+      name: "Emma Nyman",
+      hair: ["hair.bun", "#1F1B1E"],
+    }),
+    keystone,
+  );
+  expect(peopleDifference(initial, document)).toHaveLength(1);
+  expect(peopleDifference(initial, document)[0]).toMatch(
+    /is Emma Nyman, changes look$/,
+  );
+  expect(editPeopleDocument(document, undo, keystone).document).toEqual(
+    initial,
+  );
+  expect(() => command({ shopId: "general", name: "Zed Starlord" })).toThrow(
+    /lists of names/,
+  );
+  expect(() => command({ shopId: "no-shop" })).toThrow(/no such shop/);
+});
+
+test("somebody a story needs cannot be published away", () => {
+  const needed = [{ id: "keystone.arrivals-gate", story: "The quest Test" }];
+  expect(peopleProblems(initial, keystone, needed)).toEqual([]);
+  const { document } = editPeopleDocument(
+    initial,
+    [{ do: "take", id: "arrivals-gate" }],
+    keystone,
+  );
+  expect(peopleProblems(document, keystone, needed)).toMatchObject([
+    { code: "story-person-missing", severity: "error" },
+  ]);
 });

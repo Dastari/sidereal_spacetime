@@ -20,7 +20,7 @@ import {
   type StationRect,
   type StationRoom,
 } from "@sidereal/content/station-plan";
-import { STATION_POSTS } from "@sidereal/content/station-posts";
+import { stationPeople } from "@sidereal/content/station-posts";
 import {
   KEYSTONE_SERVICES,
   stationServiceFixtures,
@@ -281,8 +281,7 @@ export function stationProtectedIds(
     if ("room" in shop.place) addRoom(shop.place.room);
     if ("fixture" in shop.place) addFixture(shop.place.fixture);
   }
-  for (const post of STATION_POSTS) {
-    if (post.planId !== ref.id) continue;
+  for (const post of stationPeople(ref).posts) {
     if ("seat" in post.place) addRoom(post.place.seat.split("/")[0]);
   }
   if (ref.id === KEYSTONE_SERVICES.planId) {

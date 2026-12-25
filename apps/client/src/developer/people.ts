@@ -1,17 +1,14 @@
 /**
- * The People room of developer mode (#876, #877): edits station posts (`StationPost`)
- * on the real station floor plan, with live 3D crew portraits, floor dragging,
- * seat picking, undo/redo, and JSON file export/import.
- *
- * Follows `attachments/developer-mode/people.webp`. Features shown in that sheet
- * that do not exist in the data model yet (multi-stop timed routines, per-person
- * sight/hearing cones, per-post faction/conversation/reactions bindings, and live
- * station NPC republishing) are intentionally left out until backed by data.
+ * The People room of developer mode (#876, #877): everybody of a station on its real floor plan.
+ * A draft changes posts and who stands behind the counters: name from the sourced lists, look,
+ * manner and place. Publishing writes the next revision of the station plan and touches no station;
+ * bringing it to one is a change of the world of its own, like the stock and the opening of shops.
  */
 import { createCrewFigure } from "@sidereal/canvas-ui/crew-figure";
 import {
   createDeveloperNameDialog,
   createDeveloperPeople,
+  createDeveloperReview,
   type DeveloperBarProps,
   type PeopleFloorLink,
   type PeopleFloorPerson,
@@ -27,18 +24,29 @@ import {
   type ToolbarItem,
   type TreeItem,
 } from "@sidereal/canvas-ui/kit";
-import { NPC_MANNERS, type NpcManner } from "@sidereal/content/npcs";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import {
+  NPC_MANNERS,
+  npcId,
+  npcIn,
+  PEOPLE_FIRST_NAMES,
+  PEOPLE_LAST_NAMES,
+  type NpcManner,
+} from "@sidereal/content/npcs";
 import {
   KEYSTONE_PLAN,
   type StationPlan,
 } from "@sidereal/content/station-plan";
-import type { StationPost } from "@sidereal/content/station-posts";
-import {
-  postLook,
-  shopKeeperLook,
-  type NpcLook,
-} from "@sidereal/content/station-shop-keepers";
+import type {
+  StationKeeper,
+  StationPost,
+} from "@sidereal/content/station-posts";
+import type { NpcLook } from "@sidereal/content/station-shop-keepers";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
+import type {
+  DeveloperChange,
+  DeveloperShops,
+} from "@sidereal/sim/developer-change";
 import {
   liveDraftId,
   type DraftChange,
@@ -54,12 +62,20 @@ import {
   PEOPLE_TRADES,
   peopleCommands,
   peopleDifference,
+  peopleForPlan,
+  peopleProblems,
   type PeopleCommand,
   type StationPeopleDocument,
 } from "@sidereal/sim/people-draft";
 import { stationPostPlace } from "@sidereal/sim/station-posts";
 import { allStationSeats, stationSeat } from "@sidereal/sim/station-seats";
 import {
+  DEVELOPER_STATION_REVISION_BASE,
+  formatStationRevision,
+} from "@sidereal/sim/station-draft";
+import {
+  hostedStation,
+  pinnedStationPlan,
   stationStructure,
   wingToStation,
   type CompiledStation,
@@ -75,12 +91,26 @@ type Ui = Parameters<typeof createDeveloperPeople>[0];
 type Rect = { x: number; y: number; w: number; h: number };
 type Place = { readonly x: number; readonly y: number };
 type Doc = StationPeopleDocument;
+/** What a talk window needs of a story: see the Stories room. */
+export interface PersonTalk {
+  readonly kind: string;
+  readonly id: string;
+  readonly name: string;
+  readonly own: boolean;
+  readonly open: () => void;
+}
 
 export interface PeopleHost {
   readonly ask: <T>(
     question: (calls: DraftCalls) => Promise<string>,
   ) => Promise<T | undefined>;
   readonly may: () => boolean;
+  /** Tries a change of the world out and asks; undefined without the right to change it. */
+  readonly live?: (change: DeveloperChange, title: string, ok: string) => void;
+  /** What the shops of the stations have now. */
+  readonly shops?: () => Promise<DeveloperShops | undefined>;
+  /** Conversations, quests and scenes with this person. */
+  readonly talks?: (personId: string) => readonly PersonTalk[];
   readonly choose: (
     placeholder: string,
     items: readonly PaletteCommand[],
@@ -92,6 +122,7 @@ export interface PeopleHost {
 const KEPT = "sidereal.developer.people.v1";
 const PLANS: readonly StationPlan[] = [KEYSTONE_PLAN];
 const compiledCache = new Map<string, CompiledStation>();
+/** The newest published layout as soon as it was read, until then the one that ships. */
 function stationOf(planId: string): CompiledStation | undefined {
   let c = compiledCache.get(planId);
   if (!c) {
@@ -101,6 +132,21 @@ function stationOf(planId: string): CompiledStation | undefined {
     if (c) compiledCache.set(planId, c);
   }
   return c;
+}
+function useLayout(plan: StationPlan) {
+  const station = hostedStation(
+    {
+      stationId: "developer:people",
+      planId: plan.id,
+      planRevision: plan.revision,
+    },
+    () => ({
+      plan,
+      furnish: pinnedStationPlan(plan.id, plan.baseRevision ?? plan.revision)
+        ?.furnish,
+    }),
+  );
+  if (station) compiledCache.set(plan.id, station);
 }
 const words = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).replace(
@@ -129,6 +175,12 @@ const HAIR_COLOUR_LABELS: Readonly<Record<string, string>> = {
   "#5A3A28": "Chestnut",
   "#743A2A": "Auburn",
   "#8A8D93": "Silver grey",
+};
+type Labels = Readonly<Record<string, string>>;
+const TALK_LABELS: Labels = {
+  dialogue: "Conversation",
+  quest: "Quest",
+  scene: "Scene",
 };
 const TRADE_LABELS: Readonly<Record<StationPost["trade"], string>> = {
   watch: "Guard / Watch",
@@ -231,6 +283,7 @@ const shopPlaceLabel = (place: { room: string } | { fixture: string }) =>
 export function createPeopleRoom(ui: Ui, host: PeopleHost) {
   const view = createDeveloperPeople(ui, "developer-people"),
     naming = createDeveloperNameDialog(ui, "developer-people-name"),
+    review = createDeveloperReview(ui, "developer-people-publish"),
     toasts = createToasts(ui, "developer-people-toast"),
     figure = createCrewFigure(ui, "developer-people-figure"),
     files = host.files ?? browserFiles("Station people");
@@ -241,6 +294,11 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
     selected: string | undefined,
     preview: Doc | undefined,
     placing = false,
+    publishing = false,
+    /** What the shops have, and which station and shelf are looked at. */
+    shops: DeveloperShops | undefined,
+    shopsAt: string | undefined,
+    shelfAt = "",
     deck = 2,
     renaming: string | undefined,
     readings = 0,
@@ -277,7 +335,9 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
       if (!got || mine !== readings || closed) return;
       if (!list || other) await readList();
       const planId = got.document.planId,
-        known = list?.designs.some((d) => d.id === planId);
+        design = list?.designs.find((d) => d.id === planId),
+        known = !!design;
+      if (other && design?.designId) await readLayout(design.designId);
       const now =
         got.revision === "0"
           ? got
@@ -326,6 +386,32 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
     const first = list.designs[0];
     if (first) return void show(liveDraftId("people", first.id));
     trouble = "No station plans are available";
+    ui.invalidate();
+  };
+
+  /** Everybody stands in the layout that was published last. */
+  const readLayout = async (design: string) => {
+    if (!design.startsWith("bp:")) return;
+    try {
+      const got = await host.ask<DraftDetail<StationPlan>>((c) =>
+        c.draft({ id: liveDraftId("station", design) }),
+      );
+      if (got) useLayout(got.document);
+    } catch (error) {
+      say(
+        "The newest layout cannot be read. This is the one of the game",
+        error,
+      );
+    }
+  };
+  const readShops = async () => {
+    try {
+      const got = await host.shops?.();
+      if (got) shops = got;
+    } catch {
+      // Without the right to change the world there is nothing to show.
+      shops = undefined;
+    }
     ui.invalidate();
   };
 
@@ -622,6 +708,183 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
       selected = before;
   };
 
+  /** Whoever this is, with this list. */
+  const profile = (d: Doc, id: string) =>
+    npcIn({ id: d.planId, people: peopleForPlan(d) }, npcId(d.planId, id));
+  /** A pair from the sourced lists that nobody here has. */
+  const freeName = (d: Doc, body: StationPost["bodyType"], keep?: string) => {
+    const taken = new Set(
+        [...d.posts, ...STATION_SHOPS].map(({ id }) => profile(d, id)?.name),
+      ),
+      any = (list: readonly string[]) =>
+        list[Math.floor(Math.random() * list.length)]!;
+    for (let tries = 0; ; tries++) {
+      const name = `${keep ?? any(PEOPLE_FIRST_NAMES[body])} ${any(PEOPLE_LAST_NAMES)}`;
+      if (!taken.has(name) || tries > 50) return name;
+    }
+  };
+  /** What everybody has, at a post or behind a counter. */
+  const lookFields = (
+    d: Doc,
+    now: {
+      name: string;
+      bodyType: StationPost["bodyType"];
+      hair: StationPost["hair"];
+      clothes: string;
+      manner: NpcManner;
+    },
+    change: (part: Omit<StationKeeper, "shopId">) => void,
+  ): PropertyGroup["fields"] => {
+    const disabled = !draft(),
+      [first = "", last = ""] = now.name.split(" "),
+      listed = (list: readonly string[], value: string) => [
+        ...(list.includes(value) ? [] : [{ value, label: value || "None" }]),
+        ...list.map((v) => ({ value: v, label: v })),
+      ],
+      known = (list: readonly string[], value: string, names: Labels) => [
+        // The game has more than this list; what somebody has now stays.
+        ...(list.includes(value) ? [] : [{ value, label: "As it is" }]),
+        ...list.map((v) => ({ value: v, label: names[v] ?? v })),
+      ],
+      named = PEOPLE_LAST_NAMES.includes(last);
+    return [
+      {
+        id: "first-name",
+        label: "First name",
+        kind: "choice",
+        disabled,
+        value: named ? first : "",
+        options: listed(PEOPLE_FIRST_NAMES[now.bodyType], named ? first : ""),
+        onChange: (v: string) =>
+          v &&
+          change({
+            name: named ? `${v} ${last}` : freeName(d, now.bodyType, v),
+          }),
+      },
+      {
+        id: "last-name",
+        label: "Last name",
+        kind: "choice",
+        disabled,
+        value: named ? last : "",
+        options: listed(PEOPLE_LAST_NAMES, named ? last : ""),
+        onChange: (v: string) =>
+          v &&
+          change({
+            name: `${named ? first : freeName(d, now.bodyType).split(" ")[0]} ${v}`,
+          }),
+      },
+      {
+        id: "body",
+        label: "Body",
+        kind: "choice",
+        disabled,
+        value: now.bodyType,
+        options: PEOPLE_BODY_TYPES.map((b) => ({
+          value: b,
+          label: b[0]!.toUpperCase() + b.slice(1),
+        })),
+        onChange: (b: string) =>
+          change({ bodyType: b as StationPost["bodyType"] }),
+      },
+      {
+        id: "clothes",
+        label: "Clothes",
+        kind: "choice",
+        disabled,
+        value: now.clothes,
+        options: known(PEOPLE_CLOTHES, now.clothes, CLOTHES_LABELS),
+        onChange: (clothes: string) => change({ clothes }),
+      },
+      {
+        id: "hair-style",
+        label: "Hair",
+        kind: "choice",
+        disabled,
+        value: now.hair[0],
+        options: known(PEOPLE_HAIR_STYLES, now.hair[0], HAIR_LABELS),
+        onChange: (style: string) =>
+          change({ hair: [style as `hair.${string}`, now.hair[1]] }),
+      },
+      {
+        id: "hair-colour",
+        label: "Hair colour",
+        kind: "choice",
+        disabled,
+        value: now.hair[1],
+        options: known(PEOPLE_HAIR_COLOURS, now.hair[1], HAIR_COLOUR_LABELS),
+        onChange: (colour: string) => change({ hair: [now.hair[0], colour] }),
+      },
+      {
+        id: "manner",
+        label: "Manner",
+        kind: "choice",
+        disabled,
+        value: now.manner,
+        options: NPC_MANNERS.map((m) => ({
+          value: m,
+          label: m[0]!.toUpperCase() + m.slice(1),
+        })),
+        onChange: (m: string) => change({ manner: m as NpcManner }),
+      },
+    ];
+  };
+  /** What they say is written in the Stories room. */
+  const talksOf = (d: Doc, id: string) =>
+    host.talks?.(npcId(d.planId, id)) ?? [];
+  const talkGroup = (talks: readonly PersonTalk[]): PropertyGroup => ({
+    id: "talk",
+    title: "Talk",
+    fields: talks.length
+      ? talks.map((t) => ({
+          id: `${t.kind}-${t.id}`,
+          label: TALK_LABELS[t.kind] ?? t.kind,
+          kind: "fact" as const,
+          value: `${nameText(t.name)}${t.own ? "" : " (everybody here)"}`,
+        }))
+      : [
+          {
+            id: "none",
+            label: "Conversation",
+            kind: "fact" as const,
+            value: "Nobody has written one yet",
+          },
+        ],
+  });
+  const talkTool = (talks: readonly PersonTalk[]): ToolbarItem[] =>
+    talks.length
+      ? [
+          {
+            id: "talk",
+            label: "What they say",
+            icon: iconPainter("chat"),
+            action: () =>
+              host.choose(
+                "Open which story?",
+                talks.map((t) => ({
+                  id: `${t.kind}-${t.id}`,
+                  label: nameText(t.name),
+                  detail: TALK_LABELS[t.kind] ?? t.kind,
+                  group: "Stories",
+                  icon: iconPainter("chat"),
+                  run: t.open,
+                })),
+              ),
+          },
+        ]
+      : [];
+  const nameTool = (run: () => void): ToolbarItem[] =>
+    draft()
+      ? [
+          {
+            id: "name",
+            label: "Another name from the lists",
+            icon: iconPainter("refresh"),
+            action: run,
+          },
+        ]
+      : [];
+
   const postForm = (d: Doc, post: StationPost) => {
     const st = stationOf(d.planId),
       disabled = !draft(),
@@ -643,6 +906,8 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
           !takenSeats.has(s.id) ||
           ("seat" in post.place && post.place.seat === s.id),
       );
+    const who = profile(d, post.id)!,
+      talks = talksOf(d, post.id);
     const groups: PropertyGroup[] = [
       {
         id: "who",
@@ -670,72 +935,9 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
             onChange: (trade: string) =>
               change((p) => void (p.trade = trade as StationPost["trade"])),
           },
-          {
-            id: "body",
-            label: "Body",
-            kind: "choice",
-            disabled,
-            value: post.bodyType,
-            options: PEOPLE_BODY_TYPES.map((b) => ({
-              value: b,
-              label: b[0]!.toUpperCase() + b.slice(1),
-            })),
-            onChange: (b: string) =>
-              change((p) => void (p.bodyType = b as StationPost["bodyType"])),
-          },
-          {
-            id: "clothes",
-            label: "Clothes",
-            kind: "choice",
-            disabled,
-            value: post.clothes,
-            options: PEOPLE_CLOTHES.map((c) => ({
-              value: c,
-              label: CLOTHES_LABELS[c] ?? c,
-            })),
-            onChange: (c: string) => change((p) => void (p.clothes = c)),
-          },
-          {
-            id: "hair-style",
-            label: "Hair",
-            kind: "choice",
-            disabled,
-            value: post.hair[0],
-            options: PEOPLE_HAIR_STYLES.map((h) => ({
-              value: h,
-              label: HAIR_LABELS[h] ?? h,
-            })),
-            onChange: (style: string) =>
-              change(
-                (p) => void (p.hair = [style as `hair.${string}`, p.hair[1]]),
-              ),
-          },
-          {
-            id: "hair-colour",
-            label: "Hair colour",
-            kind: "choice",
-            disabled,
-            value: post.hair[1],
-            options: PEOPLE_HAIR_COLOURS.map((c) => ({
-              value: c,
-              label: HAIR_COLOUR_LABELS[c] ?? c,
-            })),
-            onChange: (colour: string) =>
-              change((p) => void (p.hair = [p.hair[0], colour])),
-          },
-          {
-            id: "manner",
-            label: "Manner",
-            kind: "choice",
-            disabled,
-            value: post.manner,
-            options: NPC_MANNERS.map((m) => ({
-              value: m,
-              label: m[0]!.toUpperCase() + m.slice(1),
-            })),
-            onChange: (m: string) =>
-              change((p) => void (p.manner = m as NpcManner)),
-          },
+          ...lookFields(d, { ...post, name: who.name }, (part) =>
+            change((p) => void Object.assign(p, part)),
+          ),
           {
             id: "mate",
             label: "Chats with",
@@ -883,12 +1085,11 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
         ],
       },
     ];
-    const fig = toFigureArgs(postLook(post));
+    groups.push(talkGroup(talks));
+    const fig = toFigureArgs(who.look);
     return {
-      title: nameText(post.role),
-      detail: draft()
-        ? `${TRADE_LABELS[post.trade]} · Draft`
-        : TRADE_LABELS[post.trade],
+      title: nameText(who.name),
+      detail: `${nameText(post.role)}${draft() ? " · Draft" : ""}`,
       icon: "user" as const,
       close: () => select(undefined),
       portrait: (r: Rect) => figure.draw(r, fig.items, fig.cosmetics),
@@ -900,6 +1101,10 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
           icon: iconPainter("target-lock"),
           action: () => focus(postNode(post.id)),
         },
+        ...nameTool(() =>
+          change((p) => void (p.name = freeName(d, post.bodyType))),
+        ),
+        ...talkTool(talks),
         ...(draft()
           ? [
               {
@@ -916,13 +1121,125 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
     };
   };
 
-  const shopForm = (shopId: string) => {
-    const shop = STATION_SHOPS.find((s) => s.id === shopId);
-    if (!shop) return undefined;
-    const fig = toFigureArgs(shopKeeperLook(shop.id, shop.fitout));
+  /** What the shop has on a station in the world. Every change is tried out and asked first. */
+  const shopNow = (shopId: string): PropertyGroup | undefined => {
+    const d = doc(),
+      here = shops?.stations.filter((s) => s.planId === d?.planId) ?? [],
+      station = here.find((s) => s.id === shopsAt) ?? here[0],
+      shop = station?.shops.find((s) => s.id === shopId),
+      name = nameText(STATION_SHOPS.find((s) => s.id === shopId)?.name ?? "");
+    if (!station || !shop) return undefined;
+    const { live } = host,
+      disabled = !live,
+      wareOf = (s: (typeof shop.shelves)[number]) =>
+        `${s.definitionId} ${s.quality}`,
+      wareName = (s: (typeof shop.shelves)[number]) =>
+        `${nameText(inventoryDefinition(s.definitionId).name)}${s.quality === "common" ? "" : ` (${s.quality})`}`,
+      shelf =
+        shop.shelves.find((s) => wareOf(s) === shelfAt) ?? shop.shelves[0];
     return {
-      title: nameText(shop.name),
-      detail: "Shop counter (read-only)",
+      id: "now",
+      title: "In the world now",
+      fields: [
+        ...(here.length > 1
+          ? [
+              {
+                id: "station",
+                label: "Station",
+                kind: "choice" as const,
+                value: station.id,
+                options: here.map((s) => ({
+                  value: s.id,
+                  label: nameText(s.name),
+                })),
+                onChange: (id: string) => {
+                  shopsAt = id;
+                  ui.invalidate();
+                },
+              },
+            ]
+          : [
+              {
+                id: "station",
+                label: "Station",
+                kind: "fact" as const,
+                value: nameText(station.name),
+              },
+            ]),
+        {
+          id: "open",
+          label: "Open",
+          kind: "toggle",
+          disabled,
+          value: shop.open,
+          onChange: (open: boolean) =>
+            live?.(
+              { do: "shop", id: station.id, shopId, open },
+              `${open ? "Open" : "Shut"} ${name}?`,
+              open ? "Open it" : "Shut it",
+            ),
+        },
+        ...(shelf
+          ? [
+              {
+                id: "shelf",
+                label: "Shelf",
+                kind: "choice" as const,
+                value: wareOf(shelf),
+                options: shop.shelves.map((s) => ({
+                  value: wareOf(s),
+                  label: `${wareName(s)}: ${s.quantity} of ${s.full}`,
+                })),
+                onChange: (ware: string) => {
+                  shelfAt = ware;
+                  ui.invalidate();
+                },
+              },
+              {
+                id: "stock",
+                label: "On the shelf",
+                kind: "number" as const,
+                ...{ min: 0, max: shelf.most, step: 1 },
+                disabled,
+                value: shelf.quantity,
+                onChange: (n: number) => {
+                  const quantity = Math.round(n);
+                  if (quantity !== shelf.quantity)
+                    live?.(
+                      {
+                        do: "stock",
+                        ...{ id: station.id, shopId, quantity },
+                        definitionId: shelf.definitionId,
+                        quality: shelf.quality,
+                      },
+                      `${quantity} of ${wareName(shelf)} in ${name}?`,
+                      "Change the shelf",
+                    );
+                },
+              },
+            ]
+          : []),
+      ],
+    };
+  };
+  const shopForm = (d: Doc, shopId: string) => {
+    const shop = STATION_SHOPS.find((s) => s.id === shopId),
+      who = shop && profile(d, shop.id);
+    if (!shop || !who) return undefined;
+    const own = d.keepers.find((k) => k.shopId === shopId),
+      change = (part: Omit<StationKeeper, "shopId">) =>
+        edit((m) => {
+          m.keepers = [
+            ...m.keepers.filter((k) => k.shopId !== shopId),
+            { ...own, ...part, shopId },
+          ];
+        }),
+      talks = talksOf(d, shop.id),
+      now = shopNow(shopId),
+      fig = toFigureArgs(who.look);
+    return {
+      title: nameText(who.name),
+      detail: `${nameText(who.role)}, ${nameText(shop.name)}${draft() ? " · Draft" : ""}`,
       icon: "store" as const,
       close: () => select(undefined),
       portrait: (r: Rect) => figure.draw(r, fig.items, fig.cosmetics),
@@ -934,8 +1251,40 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
           icon: iconPainter("target-lock"),
           action: () => focus(shopNode(shop.id)),
         },
+        ...nameTool(() => change({ name: freeName(d, who.look.bodyType) })),
+        ...talkTool(talks),
+        ...(draft() && own
+          ? [
+              {
+                id: "plain",
+                label: "As they ship with the game",
+                icon: iconPainter("undo"),
+                action: () =>
+                  void edit((m) => {
+                    m.keepers = m.keepers.filter((k) => k.shopId !== shopId);
+                  }),
+              },
+            ]
+          : []),
       ],
       groups: [
+        {
+          id: "who",
+          title: "Who",
+          fields: lookFields(
+            d,
+            {
+              name: who.name,
+              bodyType: who.look.bodyType,
+              hair: [who.look.hairStyle, who.look.hair],
+              clothes: who.look.equippedComponents.uniform ?? "",
+              manner: who.manner,
+            },
+            change,
+          ),
+        },
+        talkGroup(talks),
+        ...(now ? [now] : []),
         {
           id: "shop",
           title: "Shop",
@@ -952,16 +1301,105 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
               kind: "fact" as const,
               value: shop.fitout,
             },
-            {
-              id: "note",
-              label: "Editing",
-              kind: "fact" as const,
-              value: "Defined by station-shops.ts",
-            },
           ],
         },
-      ],
+      ] satisfies PropertyGroup[],
     };
+  };
+
+  // ------------------------------------------------------------ publishing
+  const publication = (now: DraftDetail<Doc>) => {
+    const revision =
+        list?.designs.find((d) => d.id === now.document.planId)?.revision ?? 0,
+      next = Math.max(revision, DEVELOPER_STATION_REVISION_BASE) + 1,
+      station = stationOf(now.document.planId),
+      problems = now.problems.length
+        ? now.problems
+        : station
+          ? peopleProblems(now.document, station)
+          : [],
+      wrong = problems.filter(({ severity }) => severity !== "warning"),
+      lines = diffs();
+    return {
+      next,
+      plan: {
+        lines: [
+          `Writes ${formatStationRevision(next)} of ${nameText(now.document.name)}, with the newest published layout and these people`,
+          ...lines.slice(0, 8),
+          ...(lines.length > 8
+            ? [`…and ${lines.length - 8} more changes`]
+            : []),
+        ],
+        warnings: problems
+          .filter(({ severity }) => severity === "warning")
+          .map(({ text }) => text),
+        blocked: waiting
+          ? "The last step is still being saved"
+          : wrong.length
+            ? wrong[0]!.text
+            : lines.length
+              ? undefined
+              : "These are the people that were published last",
+      },
+    };
+  };
+  /** Brings a published revision to a station of this plan; asks first, as every live change. */
+  const bringTo = (planId: string, revision: number) => {
+    const { live } = host,
+      here = shops?.stations.filter((s) => s.planId === planId) ?? [],
+      go = (s: (typeof here)[number]) =>
+        live?.(
+          {
+            do: "design",
+            kind: "station",
+            id: s.id,
+            design: `${planId}@${revision}`,
+          },
+          `Bring ${formatStationRevision(revision)} to ${nameText(s.name)}?`,
+          "Apply revision",
+        );
+    if (here.length === 1) return go(here[0]!);
+    host.choose(
+      "To which station?",
+      here.map((s) => ({
+        id: s.id,
+        label: nameText(s.name),
+        detail: formatStationRevision(s.planRevision),
+        group: "Stations",
+        icon: iconPainter("station"),
+        run: () => go(s),
+      })),
+    );
+  };
+  const publish = async () => {
+    const now = draft();
+    if (!now || publishing) return;
+    const { next } = publication(now),
+      { planId } = now.document;
+    publishing = true;
+    ui.invalidate();
+    const ok = await send(now.id, { do: "publish" }, "It was not published");
+    publishing = false;
+    if (ok) {
+      review.close();
+      await readList();
+      await Promise.all([show(now.id), readShops()]);
+      const known = shops?.stations.some((s) => s.planId === planId);
+      toasts.push({
+        ...{ id: "said", duration: 12000, tone: "success", icon: "check" },
+        title: `${formatStationRevision(next)} is published`,
+        detail: "No station has changed yet",
+        ...(host.live && known
+          ? {
+              action: {
+                label: "Bring it to a station",
+                run: () => bringTo(planId, next),
+              },
+            }
+          : {}),
+      });
+    }
+    ui.invalidate();
   };
 
   const step = (what: "undo" | "redo") => {
@@ -988,6 +1426,7 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
     any: () => host.may(),
     open() {
       if (!host.may()) return;
+      void readShops();
       if (open) void show(open.id);
       else void start();
     },
@@ -997,6 +1436,7 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
     },
     refresh() {
       if (open && !waiting) void show(open.id);
+      void readShops();
     },
     close() {
       closed = true;
@@ -1031,8 +1471,8 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
       return [
         ...d.posts.map((p) => ({
           id: postNode(p.id),
-          label: nameText(p.role),
-          detail: TRADE_LABELS[p.trade],
+          label: nameText(profile(d, p.id)?.name ?? p.role),
+          detail: nameText(p.role),
           group: "People",
           icon: iconPainter("user"),
           run: () => {
@@ -1060,7 +1500,7 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
             access: "Nobody else sees it",
           }
         : {
-            world: { label: "LIVE POSTS", tone: "danger" },
+            world: { label: "PUBLISHED", tone: "accent" },
             access: "Read-only · draft to edit",
           },
     status: (): StatusItem[] => {
@@ -1153,7 +1593,7 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
               children: STATION_SHOPS.map((s) => ({
                 id: shopNode(s.id),
                 label: nameText(s.name),
-                detail: shopPlaceLabel(s.place),
+                detail: nameText(profile(d, s.id)?.name ?? ""),
                 icon: iconPainter("store"),
               })),
             },
@@ -1165,8 +1605,8 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
                 .filter((p) => p.trade === "watch" || p.trade === "dock")
                 .map((p) => ({
                   id: postNode(p.id),
-                  label: nameText(p.role),
-                  detail: TRADE_LABELS[p.trade],
+                  label: nameText(profile(d, p.id)?.name ?? p.role),
+                  detail: nameText(p.role),
                   icon: iconPainter("user"),
                 })),
             },
@@ -1178,7 +1618,7 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
                 .filter((p) => p.trade === "visitor")
                 .map((p) => ({
                   id: postNode(p.id),
-                  label: nameText(p.role),
+                  label: nameText(profile(d, p.id)?.name ?? p.role),
                   detail: "seat" in p.place ? "Seated" : "Standing",
                   icon: iconPainter("user"),
                 })),
@@ -1225,6 +1665,13 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
                   placing = !placing;
                   ui.invalidate();
                 },
+              },
+              {
+                id: "publish",
+                label: "Publish…",
+                text: true,
+                icon: iconPainter("upload"),
+                action: () => review.open(),
               },
               {
                 id: "rename",
@@ -1310,10 +1757,10 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
         detail: !open
           ? ""
           : !now
-            ? `Deck ${deck} · live posts`
+            ? `Deck ${deck} · as published`
             : nDiff
               ? `Deck ${deck} · ${nDiff} difference${nDiff === 1 ? "" : "s"}`
-              : `Deck ${deck} · like live`,
+              : `Deck ${deck} · as published`,
         floor,
         status: trouble
           ? {
@@ -1335,7 +1782,7 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
           selectedPost && d
             ? postForm(d, selectedPost)
             : selectedShopId
-              ? shopForm(selectedShopId)
+              ? d && shopForm(d, selectedShopId)
               : undefined,
       });
 
@@ -1360,6 +1807,19 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
           },
           closed: () => {},
         });
+      if (now) {
+        const { plan, next } = publication(now);
+        review.draw({
+          title: `Publish the people of ${nameText(now.document.name)}`,
+          note: "This writes a new revision. No station in the world changes.",
+          plan,
+          acceptLabel: `Publish ${formatStationRevision(next)}`,
+          pending: publishing,
+          accept: () => void publish(),
+          again: () => ui.invalidate(),
+          closed: () => ui.invalidate(),
+        });
+      }
       toasts.draw(r);
     },
   };
