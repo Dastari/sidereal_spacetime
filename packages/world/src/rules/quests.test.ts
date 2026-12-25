@@ -204,6 +204,7 @@ beforeEach(() => {
     itemOrigin: table("eventKey"),
     itemRollChain: table("id"),
     itemBinding: table("itemId", mine),
+    uniqueGrant: table("id", mine),
     inventoryContainerSlotPolicy: table("containerId"),
     shipCargoContainer: table("id", { by_ship: "shipId" }),
     constructionFlightBinding: table("shipId"),
@@ -304,6 +305,70 @@ describe("a quest from the first talk to the pay", () => {
     expect(talk().choices.map((c: any) => c.text)).not.toContain(
       "Do you have work for me?",
     );
+  });
+  test.each([
+    ["is refused without room for all of it", false],
+    ["comes once, bound, into an empty pack", true],
+  ])("a whole Unique set from a quest %s", (_, room) => {
+    const BAR = "keystone.zenith-bar",
+      ask = "What is it about that list?",
+      pieces = () =>
+        w.db.inventoryItem
+          .iter()
+          .filter((i: any) => i.definitionId.includes("nightshift"));
+    const offered = () => {
+      start(BAR);
+      return talk().choices.some((c: any) => c.text === ask);
+    };
+    w.db.characterProgress.insert({
+      characterId: "c1",
+      experience: 1_000_000n,
+      treeRevision: 0n,
+      gainSequence: 0n,
+    });
+    expect(offered()).toBe(false);
+    const row = {
+      ...{ id: "feet", questId: "find-your-feet", characterId: "c1", ref: "" },
+      ...{ open: false, step: 0, have: 0, waits: "", startedMs: 0, failed: "" },
+      ...{ finished: 1, finishedMs: 1, endsMicros: 0n },
+    };
+    const known = w.db.characterQuest.iter().length;
+    start(GENERAL);
+    choose("Do you have work for me?");
+    choose("All right, I will look round.");
+    const feet = w.db.characterQuest.iter()[known];
+    w.db.characterQuest.id.update({ ...row, id: feet.id, ref: feet.ref });
+    expect(offered()).toBe(true);
+    choose(ask);
+    expect(talk().offer.steps).toHaveLength(5);
+    choose("Pour. I will carry.");
+    for (const person of [
+      "keystone.wharf-loader",
+      "keystone.berth-steward",
+      "keystone.crew-checkpoint",
+      "keystone.power",
+    ])
+      start(person);
+    expect(carried("cargo-box")).toBe(1);
+    for (let n = 0; n < 17; n++) inRoom("eastgal");
+    expect(carried("cargo-box")).toBe(0);
+    expect(quests()[0].state).toBe("ready");
+
+    start(BAR);
+    // Without room for all of it the report is refused, and the database takes everything back.
+    const report = () => choose("All five. That was the last order.");
+    if (!room) return expect(report).toThrow(/room/i);
+    for (const { id, equipmentSlot } of w.db.inventoryItem.iter())
+      if (!equipmentSlot) {
+        w.db.inventoryItem.id.delete(id);
+        for (const c of w.db.inventoryContainer.iter())
+          if (c.parentItemId === id) w.db.inventoryContainer.id.delete(c.id);
+      }
+    report();
+    expect(pieces()).toHaveLength(8);
+    expect(w.db.itemBinding.iter()).toHaveLength(8);
+    expect(quests()).toEqual([]);
+    expect(offered()).toBe(false);
   });
   test("things are handed over from the pack, and test copies do not count", () => {
     start(QUARTERMASTER);

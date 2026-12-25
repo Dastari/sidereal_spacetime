@@ -178,7 +178,7 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     branch: "combat",
     name: "Half Load, mastered",
     cost: 2,
-    text: "Put the weapon away while it reloads, and it finishes on your back.",
+    text: "The second step is not decided yet.",
     why: "",
     needs: ["half-load"],
     masters: "half-load",
