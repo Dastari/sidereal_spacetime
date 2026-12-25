@@ -213,24 +213,32 @@ export function traceMount(
 }
 /** Resolve the surface contact to the closest surviving component footprint.
  * Prefer exterior fittings on equal distance. Keep interior IDs private. */
+/** Metres in the plan from a ship-local point to the box of a placed part, 0 inside it. */
+export function partDistanceM(
+  doc: ShipPrefabDocumentV1,
+  { min, max }: Pick<PrefabShipObject, "min" | "max">,
+  point: P2,
+) {
+  const [ox, oy] = prefabOrigin(doc),
+    x = ox + point[1],
+    y = oy - point[0];
+  return Math.hypot(
+    Math.max(min[0] - x, 0, x - max[0]),
+    Math.max(min[1] - y, 0, y - max[1]),
+  );
+}
 export function impactedMount(
   doc: ShipPrefabDocumentV1,
   objects: readonly PrefabShipObject[],
   point: P2,
   disabled: ReadonlySet<string>,
 ) {
-  const [ox, oy] = prefabOrigin(doc),
-    x = ox + point[1],
-    y = oy - point[0];
   let best = Infinity,
     id: string | undefined;
   for (const o of objects) {
     if (o.kind !== "component" || disabled.has(o.id)) continue;
     const score =
-      Math.hypot(
-        Math.max(o.min[0] - x, 0, x - o.max[0]),
-        Math.max(o.min[1] - y, 0, y - o.max[1]),
-      ) + (o.attach === "interior" ? 0.001 : 0);
+      partDistanceM(doc, o, point) + (o.attach === "interior" ? 0.001 : 0);
     if (score < best) {
       best = score;
       id = o.id;

@@ -89,20 +89,30 @@ export function livePlan(
   db: Db,
   shipId: string,
   { doc, catalogRevision }: SystemsDesignSource,
-): { plan: LinePlan; laid: boolean; revision: bigint } {
+): {
+  plan: LinePlan;
+  laid: boolean;
+  revision: bigint;
+  /** Material the owner has paid for these lines. */
+  paid: Record<string, number>;
+} {
   const here = <T extends { shipId: string }>(rows: Iterable<T>) =>
       [...rows].filter((row) => row.shipId === shipId),
     rows = here(db.ownShipServiceRoutes.iter()),
-    revision = here(db.ownShipServiceGraphState.iter())[0]?.revision ?? 0n;
+    graph = here(db.ownShipServiceGraphState.iter())[0],
+    revision = graph?.revision ?? 0n,
+    paid = JSON.parse(graph?.paidJson ?? "{}") as Record<string, number>;
   if (!rows.length)
     return {
       plan: standardPlan(db, shipId, doc, catalogRevision),
       laid: false,
       revision,
+      paid,
     };
   return {
     laid: true,
     revision,
+    paid,
     plan: {
       routes: rows.flatMap((r) => {
         try {

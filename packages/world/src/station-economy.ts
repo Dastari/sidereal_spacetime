@@ -32,13 +32,14 @@ import {
   openingAmount,
   openingPurse,
   parseCargo,
-  planShelves,
+  tradedShelves,
   purseAfterSale,
   purseNow,
   residentsBuy,
   shelfNow,
   type Shelf,
   type ShelfRow,
+  worksRound,
 } from "@sidereal/sim/station-economy";
 import { SHOP_TEST_PLAN_ENV_KEY } from "./station-shop-place";
 import { periodStarts } from "./world-clock";
@@ -206,7 +207,7 @@ export function setUpShelves(ctx: Context, stationId: string, planId: string) {
       quantity,
     ]);
   };
-  for (const shelf of planShelves(planId)) {
+  for (const shelf of tradedShelves(planId)) {
     const { shop, offer } = shelf;
     const own = shelfRow(ctx, stationId, shop.id, offer);
     if (own && !first) continue;
@@ -252,7 +253,7 @@ export const deliveriesOf = (ctx: ReadContext, stationId: string) =>
   );
 
 const stockedShelves = (ctx: Context, stationId: string, planId: string) =>
-  planShelves(planId).map((shelf) => ({
+  tradedShelves(planId).map((shelf) => ({
     ...shelf,
     quantity: shelfNow(
       shelfRow(ctx, stationId, shelf.shop.id, shelf.offer),
@@ -278,7 +279,7 @@ function load(ctx: Context, delivery: Delivery, planId: string): Delivery {
 function unload(ctx: Context, delivery: Delivery, planId: string) {
   const { stationId } = delivery;
   const shelves = new Map(
-    planShelves(planId).map((s) => [`${s.shop.id} ${wareKey(s.offer)}`, s]),
+    tradedShelves(planId).map((s) => [`${s.shop.id} ${wareKey(s.offer)}`, s]),
   );
   const moves = parseCargo(delivery.goods).flatMap(
     ([shopId, definitionId, quality, count]): StockMove[] => {
@@ -318,6 +319,22 @@ function residents(ctx: Context, stationId: string, planId: string) {
     moveStock(ctx, stationId, { kind: "residents", ref, moves });
 }
 
+/** The smelter of the station works for an hour (#924), with the ore that players sold. */
+function works(ctx: Context, stationId: string, planId: string) {
+  const moves = worksRound(stockedShelves(ctx, stationId, planId)).map(
+    ({ shelf: { shop, offer }, change }): StockMove => ({
+      ...{ shop, offer, change },
+      ware: offer,
+    }),
+  );
+  if (moves.length)
+    moveStock(ctx, stationId, {
+      kind: "works",
+      ref: `${stationId}@${micros(ctx) / HOUR}`,
+      moves,
+    });
+}
+
 /** Stations with shops: the hosted ones, and the test place of a private database. */
 function* tradingStations(ctx: Context) {
   const trades = (planId: string) =>
@@ -340,7 +357,10 @@ export function stepStationEconomy(ctx: Context, previous: bigint | undefined) {
     )
       setUpShelves(ctx, stationId, planId);
     for (const route of ROUTES) visit(ctx, stationId, planId, route);
-    if (periodStarts(previous, now, HOUR)) residents(ctx, stationId, planId);
+    if (periodStarts(previous, now, HOUR)) {
+      residents(ctx, stationId, planId);
+      works(ctx, stationId, planId);
+    }
   }
   looked = true;
 }

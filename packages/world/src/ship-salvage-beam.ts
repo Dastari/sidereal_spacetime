@@ -14,7 +14,7 @@ import { shipToWorld } from "@sidereal/sim/eva";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { canAccessShipCargo } from "./cargo-containers";
 import { hullBetween } from "./eva";
-import { collectPile, holdHasRoom, shipHolds } from "./salvage";
+import { collectPile, holdHasRoom, NO_HOLD, shipHolds } from "./salvage";
 import { outsideHull } from "./scrap";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
@@ -82,7 +82,7 @@ export function collectSalvage(
     fail("Another beam has it");
   const all = salvageProjectors(binding.doc);
   if (!all.length) fail("This ship has no tractor projector");
-  if (!shipHolds(ctx, shipId).length) fail("This ship has no cargo crate");
+  if (!shipHolds(ctx, shipId).length) fail(NO_HOLD);
   if (!holdHasRoom(ctx, pile, shipId)) fail("The hold is full");
   const busy = new Set([...beams.by_ship.filter(shipId)].map((b) => b.mountId));
   let why = "Too far away";

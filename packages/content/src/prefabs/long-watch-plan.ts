@@ -38,6 +38,7 @@ const OUTLINE: Pt[] = [
 ];
 export const LONG_WATCH_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "cw.m.cutter-plan",
+  revision: 2,
   name: "Long Watch",
   description:
     "Cutter of the Common Watch: who is brought in goes lock, desk, cell, and never through the crew's rooms.",
@@ -77,7 +78,10 @@ export const LONG_WATCH_PLAN: ShipPrefabDocumentV1 = prefab({
       room("med", "MEDBAY", "medbay", [5, -5, 8, -1]),
       room("cella", "CELL", "armory", [8, -5, 10, -1]),
       room("cellb", "CELL", "armory", [10, -5, 12, -1]),
-      room("desk", "CUSTODY DESK", "workshop", [12, -5, 16, -1]),
+      {
+        ...room("desk", "CUSTODY DESK", "cargo", [12, -5, 16, -1]),
+        cargoGrid: [15, -2, 16, -1] as [number, number, number, number],
+      },
       room("lock", "AIRLOCK", "airlock", [16, -5, 20, -1]),
       room("cells", "QUARTERS", "quarters", [5, 1, 9, 5]),
       room("wash", "WASHROOM", "corridor", [9, 1, 11, 5]),

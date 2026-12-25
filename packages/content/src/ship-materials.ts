@@ -154,6 +154,17 @@ export const STRUCTURE_MATERIALS = {
   }),
 } as const;
 
+/** One metre of a line under the floor, whether it is laid at a console or by the ship builder.
+ * What a line takes is the sum over all lines of a ship, rounded up. */
+export const LINE_MATERIALS_PER_M = {
+  power: { wire: 1 },
+  data: { wire: 0.5 },
+  fluid: { "alloy-sheet": 1, "pressure-seal": 0.1 },
+  life_support: { "alloy-sheet": 1 },
+} as const satisfies Record<string, Mix>;
+/** A pipe between two decks is as long as a deck is high, floor included. */
+export const DECK_LINE_M = 3;
+
 export function addBill(to: Bill, add: Readonly<Bill>, times = 1): Bill {
   for (const [id, n] of Object.entries(add)) {
     const sum = (to[id] ?? 0) + n * times;

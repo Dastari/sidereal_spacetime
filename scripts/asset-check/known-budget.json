@@ -17,6 +17,21 @@
   "brute": {
     "triangles": 9776
   },
+  "builder-common": {
+    "triangles": 9626
+  },
+  "builder-epic": {
+    "triangles": 17968
+  },
+  "builder-legendary": {
+    "triangles": 21724
+  },
+  "builder-rare": {
+    "triangles": 16648
+  },
+  "builder-uncommon": {
+    "triangles": 10910
+  },
   "canopy.straight": {
     "triangles": 6048
   },
@@ -111,6 +126,12 @@
     "materials": 15
   },
   "factory/industry/r*/composite_fabricator/federation-md.glb": {
+    "materials": 15
+  },
+  "factory/industry/r*/fabricator_lg/federation-sm.glb": {
+    "materials": 15
+  },
+  "factory/industry/r*/fabricator_md/federation-sm.glb": {
     "materials": 15
   },
   "factory/industry/r*/fabricator_sm/federation-lg.glb": {
@@ -339,115 +360,37 @@
     "triangles": 4184
   },
   "prop.props_bridge.command_station": {
-    "triangles": 24956
-  },
-  "prop.props_bridge.floor_hatch": {
-    "triangles": 3336
-  },
-  "prop.props_bridge.pilot_chair": {
-    "triangles": 3792
-  },
-  "prop.props_bridge.wall_console": {
-    "triangles": 3480
-  },
-  "prop.props_bridge.wall_console_low": {
-    "triangles": 3480
+    "triangles": 12478
   },
   "prop.props_lounge.crew_chibi": {
-    "triangles": 13592
-  },
-  "prop.props_lounge.fridge_cabinet": {
-    "triangles": 2640
-  },
-  "prop.props_lounge.poster_goodcrew": {
-    "triangles": 3116
+    "triangles": 6796
   },
   "prop.props_lounge.shelf_unit": {
-    "triangles": 9432
-  },
-  "prop.props_lounge.wall_locker_door": {
-    "triangles": 3888
-  },
-  "prop.props_quarters.bed_single": {
-    "triangles": 3984
+    "triangles": 4716
   },
   "prop.props_quarters.bunk_bed": {
-    "triangles": 5336
-  },
-  "prop.props_walls.walls_hall_lampcol": {
-    "triangles": 3560
-  },
-  "prop.props_walls.walls_hall_screenbay": {
-    "triangles": 3240
-  },
-  "prop.props_walls.walls_lounge_alcove": {
-    "triangles": 4448
-  },
-  "prop.props_walls.walls_qb_head": {
-    "triangles": 2728
-  },
-  "prop.props_workrooms.bench_case": {
-    "triangles": 3752
+    "triangles": 2668
   },
   "prop.props_workrooms.blue_case_trolley": {
-    "triangles": 5056
+    "triangles": 2528
   },
   "prop.props_workrooms.cabinet_dark": {
-    "triangles": 11056
-  },
-  "prop.props_workrooms.canister_red": {
-    "triangles": 2432
+    "triangles": 5528
   },
   "prop.props_workrooms.cargo_rack": {
-    "triangles": 6232
-  },
-  "prop.props_workrooms.crate_pale_vent": {
-    "triangles": 3512
-  },
-  "prop.props_workrooms.crate_small_white": {
-    "triangles": 3752
-  },
-  "prop.props_workrooms.crate_white_blue": {
-    "triangles": 3888
-  },
-  "prop.props_workrooms.crate_yellow": {
-    "triangles": 3752
-  },
-  "prop.props_workrooms.galley_floor_unit": {
-    "triangles": 3500
-  },
-  "prop.props_workrooms.grow_hood": {
-    "triangles": 3192
+    "triangles": 3116
   },
   "prop.props_workrooms.hydro_locker": {
-    "triangles": 7488
+    "triangles": 3744
   },
   "prop.props_workrooms.machine_small": {
-    "triangles": 7320
+    "triangles": 3660
   },
   "prop.props_workrooms.machine_yellow": {
-    "triangles": 5844
-  },
-  "prop.props_workrooms.parts_chest": {
-    "triangles": 3512
-  },
-  "prop.props_workrooms.planter_row": {
-    "triangles": 3488
-  },
-  "prop.props_workrooms.robot_box": {
-    "triangles": 3704
-  },
-  "prop.props_workrooms.toolbox_tray": {
-    "triangles": 2808
-  },
-  "prop.props_workrooms.utility_console": {
-    "triangles": 2656
+    "triangles": 2922
   },
   "prop.props_workrooms.utility_twin": {
-    "triangles": 7000
-  },
-  "prop.props_workrooms.workbench": {
-    "triangles": 3992
+    "triangles": 3500
   },
   "rack.paint": {
     "triangles": 3102

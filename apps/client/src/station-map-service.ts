@@ -14,7 +14,11 @@ import {
   type StationWays,
   type WayPlace,
 } from "@sidereal/content/station-wayfinding";
-import { hostedStation, stationToWing } from "@sidereal/sim/station-structure";
+import {
+  hostedStation,
+  stationToWing,
+  wingToStation,
+} from "@sidereal/sim/station-structure";
 
 /** Metres from the edge of a kiosk where its map can be opened. */
 export const KIOSK_REACH_M = 1.6;
@@ -47,6 +51,30 @@ export function stationWayTo(
   const place = placeOf(spot);
   return place && stationGuide(waysOf(place.plan), place.here, room);
 }
+
+/** The next door, stair or lift on the way to a room, for the marker of a quest: straight at a far
+ * room it would point through walls and away from the lit line. The distance is that of the whole way. */
+export function stationNextStep(spot: StationSpot, room: string) {
+  const way = stationWayTo(spot, room);
+  if (!way) return;
+  for (const [i, leg] of way.legs.entries()) {
+    const wing = hostedStation(spot.station)?.plan.wings.find(
+        ({ id }) => id === leg.wing,
+      ),
+      end = leg.points.at(-1);
+    if (!wing || !end) return;
+    const [x, y] = wingToStation(wing, end);
+    // In a doorway the next one counts already.
+    if (
+      i < way.legs.length - 1 &&
+      !leg.link &&
+      Math.hypot(x - spot.x, y - spot.y) < DOORWAY_M
+    )
+      continue;
+    return { x, y, deck: leg.deck, distance: way.distance };
+  }
+}
+const DOORWAY_M = 2.5;
 
 export function openStationMap(host: {
   spot: () => StationSpot | undefined;

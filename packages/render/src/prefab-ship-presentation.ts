@@ -60,6 +60,8 @@ export interface PrefabShipViewHandle {
   updateSystems: ReturnType<typeof shipSystems>;
   /** How far its rooms have fallen to the low blue light, 0 to 1. */
   darkRooms?(): number;
+  /** How far they have lost all power (0 to 1). */
+  unlitRooms?(): number;
   /** Holes and lost outside parts (`visible_ship_wounds`), every frame. Says if the picture changed. */
   setWounds?(wounds: string): boolean;
   /** The covers fitted over its outside parts (`visible_ship_covers`). Says if the picture changed. */
@@ -515,6 +517,7 @@ export async function loadPrefabShipPresentation(
         return true;
       },
       darkRooms: () => controls.darkRooms ?? 0,
+      unlitRooms: () => controls.unlit ?? 0,
       setFlightScale: detail?.update,
       setDormant(dormant) {
         // The render target belongs to the scene, outside the disabled ship tree.

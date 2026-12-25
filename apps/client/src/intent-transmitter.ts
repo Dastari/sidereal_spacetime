@@ -1,4 +1,6 @@
 import { isStalePower } from "./pilot-power";
+/** This long without any answer, a connection counts as dead. */
+const STALLED_MS = 8_000;
 const DAMAGE_UPDATE = "Ship systems recalculating after damage";
 function isDamageUpdate(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
@@ -101,7 +103,11 @@ export function createIntentTransmitter<T extends object>(options: {
       }
       // Bound SDK requests if the socket stops acknowledging. Reconnect instead
       // of dropping the queue and accumulating another batch on the same socket.
+      // A busy server gets time to catch up first: the next offer after its
+      // answer carries the controls of that moment.
       if (pending.size >= 32) {
+        const [oldest] = pending;
+        if (now - oldest!.at < STALLED_MS) return false;
         stalled = true;
         options.onStalled(connection);
         return false;

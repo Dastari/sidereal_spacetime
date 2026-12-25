@@ -30,6 +30,11 @@ def lin(h):
 WARM = (1.07, 0.975, 0.83)
 
 
+# Mixed with grey, the navy of Orion Crest turns into a pale grey violet that none of its ships wear (#737).
+# This is the navy of ship-structure-paint.ts, three quarters as light.
+FRAMES = dict(federation=(0.0225, 0.0323, 0.1275))
+
+
 def faction(name):
     if name in OWN:
         return OWN[name]
@@ -43,6 +48,7 @@ def faction(name):
     blend = lambda c, to, k: tuple(a * (1 - k) + b * k for a, b in zip(c, to))
     vivid = lambda c, k: tuple(max(0.0, min(1.0, grey(c) + (v - grey(c)) * k)) for v in c)
     out["secondary"] = vivid(blend(out["secondary"], (0.026, 0.026, 0.027), 0.35), 1.25)
+    out["secondary"] = FRAMES.get(name, out["secondary"])
     out["dark"] = blend(out["dark"], (0.006, 0.006, 0.006), 0.45)
     out["metal"] = blend(out["metal"], (grey(out["metal"]),) * 3, 0.40)
     out["primary"] = tuple(a * b for a, b in zip(blend(out["primary"], (grey(out["primary"]),) * 3, 0.10), WARM))

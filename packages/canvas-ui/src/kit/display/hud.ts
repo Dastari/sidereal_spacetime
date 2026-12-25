@@ -114,7 +114,7 @@ export function drawKeyTile(ui: CanvasUI, id: string, r: Rect, tile: KeyTile) {
           tile.hint,
           { size, disabled: tile.disabled },
         );
-      const top = tile.hint && narrow ? 22 : 5;
+      const top = cap && narrow ? 22 : 5;
       const label = narrow ? 0 : 18;
       const side = Math.max(
         12,

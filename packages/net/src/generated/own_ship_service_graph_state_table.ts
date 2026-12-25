@@ -14,4 +14,5 @@ export default __t.row({
   shipId: __t.string().primaryKey().name("ship_id"),
   revision: __t.u64(),
   updatedMicros: __t.u64().name("updated_micros"),
+  paidJson: __t.string().name("paid_json"),
 });

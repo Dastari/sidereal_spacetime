@@ -37,6 +37,7 @@ import {
   shipCard,
 } from "./gallery-data";
 import { drawConnectionLost } from "../../connection-lost";
+import { drawDeckDragNote } from "../../deck-placement";
 import { createToasts, drawBanner } from "./toast";
 import { createTour } from "./tour";
 
@@ -478,6 +479,22 @@ const popovers: KitPage = {
                 { label: "Port", value: "41%", tone: colors.warning },
                 { label: "Aft", value: "88%" },
               ],
+            });
+          },
+        },
+        {
+          label: "Beside a dragged crate: it fits, or why not",
+          height: 132,
+          draw: (r) => {
+            const page = ui.canvas.getBoundingClientRect();
+            const at = (y: number) => ({
+              clientX: page.left + r.x * ui.scale,
+              clientY: page.top + y * ui.scale,
+            });
+            drawDeckDragNote(ui, at(r.y + 70), { status: "Fits here" });
+            drawDeckDragNote(ui, at(r.y + 134), {
+              status: "",
+              problem: "Another container is there.",
             });
           },
         },

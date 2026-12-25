@@ -90,9 +90,10 @@ export const sideGunLengthM = (size: MountSizeId): number =>
 export const mountTileHeightTexels = (kind: MountTileKind): number =>
   G.mountTiles.heightTexels[kind];
 
-/** Kit piece id of the Blender-authored tile (bundle `mount-tiles.glb`). */
+/** Kit piece id of the Blender-authored tile (bundle `mount-tiles.glb`). A gun of size XL stands
+ * on the same plate as one of size LG; the wide bed around it belongs to the roof of the ship. */
 export const mountTilePiece = (kind: MountTileKind, size: MountSizeId) =>
-  `mount.${kind}.${size.toLowerCase()}`;
+  `mount.${kind}.${(size === "XXL" ? "XL" : size).toLowerCase()}`;
 
 /** Plan heading of a facing (radians, 0 = fore (+X), counter-clockwise towards port (+Y)). */
 export const FACING_RADIANS: Record<FaceNormal, number> = {

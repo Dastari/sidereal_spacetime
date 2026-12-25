@@ -25,13 +25,15 @@ OUT = ROOT / "assets/runtime/crew/field-items-r001/icons"
 CELL_PX = 96
 SAMPLES = 3
 # Degrees to turn a model so that its best side shows; hand items show their left side.
-TURN = {"scanner": 118, "repair_box": 62, "ammo_box": 62, "ship_pd": 62, "ship_flak": 62, "ship_cannon": 62, "ship_rail": 62, "ship_missile": 62, "ship_torpedo": 62, "data_pad": -90, "drone": 62, "cargo_box": 62, "shield_pack": -30, "field_pack": -66, "part_flight_controller": 150, "part_patch_kit": -30, "part_weld_head": -20, "part_iron_ingot": -40, "part_nickel_ingot": -40, "part_copper_cathode": -40, "part_glass": -40, "part_polymer_resin": -85, "part_metal_frame": -35, "part_wire": -30, "part_hull_paint": 60, "part_plastics_feedstock": -85, "part_pressure_vessel": -85, "part_quantum_canister": -72, "part_carbon_powder": -20, "part_reinforced_polymer": -30, "part_phase_quartz": 30, "part_titanium_ore": -45, "bilgefire": -94, "food_noodle_bowl": -94, "food_dumplings": -88, "food_bean_stew": -94, "food_garden_wrap": -92, "food_ration_bar": -78, "drink_coffee": -98, "drink_tea": -94, "drink_water": -98, "drink_citrus_fizz": -98, "drink_ring_tonic": -94}
+TURN = {"scanner": 118, "repair_box": 62, "ammo_box": 62, "ship_pd": 62, "ship_flak": 62, "ship_cannon": 62, "ship_rail": 62, "ship_missile": 62, "ship_torpedo": 62, "data_pad": -90, "drone": 62, "builder_drone": 40, "cargo_box": 62, "shield_pack": -30, "field_pack": -66, "part_flight_controller": 150, "part_patch_kit": -30, "part_weld_head": -20, "part_iron_ingot": -40, "part_nickel_ingot": -40, "part_copper_cathode": -40, "part_glass": -40, "part_polymer_resin": -85, "part_metal_frame": -35, "part_wire": -30, "part_hull_paint": 60, "part_plastics_feedstock": -85, "part_pressure_vessel": -85, "part_quantum_canister": -72, "part_carbon_powder": -20, "part_reinforced_polymer": -30, "part_phase_quartz": 30, "part_titanium_ore": -45, "bilgefire": -94, "food_noodle_bowl": -94, "food_dumplings": -88, "food_bean_stew": -94, "food_garden_wrap": -92, "food_ration_bar": -78, "drink_coffee": -98, "drink_tea": -94, "drink_water": -98, "drink_citrus_fizz": -98, "drink_ring_tonic": -94, "part_coil": -20, "part_heat_exchanger": 140}
 # Flat things are looked at from higher up than the usual 14 degrees, or only their edge would show.
-TILT = {"part_drone_frame": 42, "part_flight_controller": 40, "part_alloy_sheet": 32, "part_pressure_seal": 42, "part_patch_kit": 42, "part_weld_head": 24, "part_battery_cell": 20, "part_microdrive": 20, "part_iron_ingot": 34, "part_iron_ore": 24, "part_nickel_ingot": 34, "part_copper_cathode": 34, "part_copper_ore": 24, "part_nickel_ore": 24, "part_titanium_ore": 22, "part_glass": 34, "part_polymer_resin": 20, "part_metal_frame": 38, "part_wire": 30, "part_hull_paint": 34, "part_silica": 20, "part_carbonaceous_rock": 28, "part_plastics_feedstock": 20, "part_carbon_powder": 38, "part_reinforced_polymer": 34, "part_water_ice": 20, "part_phase_quartz": 20, "part_phase_quartz_lattice": 40, "part_pressure_vessel": 20, "part_quantum_canister": 22, "bilgefire": 28, "food_noodle_bowl": 34, "food_dumplings": 36, "food_bean_stew": 34, "food_garden_wrap": 30, "food_ration_bar": 52, "drink_coffee": 26, "drink_tea": 26, "drink_water": 20, "drink_citrus_fizz": 26, "drink_ring_tonic": 28}
+TILT = {"builder_drone": 30, "part_drone_frame": 42, "part_flight_controller": 40, "part_alloy_sheet": 32, "part_pressure_seal": 42, "part_patch_kit": 42, "part_weld_head": 24, "part_battery_cell": 20, "part_microdrive": 20, "part_iron_ingot": 34, "part_iron_ore": 24, "part_nickel_ingot": 34, "part_copper_cathode": 34, "part_copper_ore": 24, "part_nickel_ore": 24, "part_titanium_ore": 22, "part_glass": 34, "part_polymer_resin": 20, "part_metal_frame": 38, "part_wire": 30, "part_hull_paint": 34, "part_silica": 20, "part_carbonaceous_rock": 28, "part_plastics_feedstock": 20, "part_carbon_powder": 38, "part_reinforced_polymer": 34, "part_water_ice": 20, "part_phase_quartz": 20, "part_phase_quartz_lattice": 40, "part_pressure_vessel": 20, "part_quantum_canister": 22, "bilgefire": 28, "food_noodle_bowl": 34, "food_dumplings": 36, "food_bean_stew": 34, "food_garden_wrap": 30, "food_ration_bar": 52, "drink_coffee": 26, "drink_tea": 26, "drink_water": 20, "drink_citrus_fizz": 26, "drink_ring_tonic": 28, "part_coil": 40, "part_heat_exchanger": 28}
 # Clear parts are left out of a picture, except where they hold the model together: the neck of a bottle.
 CLEAR = {"bilgefire"}
 # Held upright in the fist, but longer than they are tall in the bag: laid down with the top forward.
 LAID = {"baton", "flashlight", "wrench", "utility_cutter", "legend_cb1_shearline"}
+# The game draws the ball in a jump drive, which swallows all light (packages/render/src/jump-drive).
+BALL = {"name": "ball", "pbrMetallicRoughness": {"baseColorFactor": [0, 0, 0, 1]}}
 TYPES = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 # Fittings that the wearer's colours never reach (packages/render/src/crew/crew-flightline.ts).
@@ -85,11 +87,11 @@ def triangles(path):
         return rows / np.iinfo(t).max if a.get("normalized") and t != np.float32 else rows
 
     out, posed = [], {}
-    # A folding stock is folded in the file and open in the hand.
+    # A folding stock is folded in the file and open in the hand; the ball of a jump drive appears when it runs.
     for clip in g.get("animations", []):
-        for channel in clip["channels"] if clip["name"] == "deploy" else []:
+        for channel in clip["channels"]:
             i, how = channel["target"]["node"], channel["target"]["path"]
-            if g["nodes"][i]["name"] == "part.stock":
+            if (clip["name"], g["nodes"][i]["name"]) in (("deploy", "part.stock"), ("idle", "ball")):
                 posed[i] = posed.get(i, {}) | {how: read(clip["samplers"][channel["sampler"]]["output"])[-1].tolist()}
 
     def walk(i, parent):
@@ -104,7 +106,7 @@ def triangles(path):
             pos, nor = read(at["POSITION"]) @ m[:3, :3].T + m[:3, 3], read(at["NORMAL"]) @ m[:3, :3].T
             shade = read(at["COLOR_0"])[:, :3] if "COLOR_0" in at else np.ones((len(pos), 3))
             tri = read(p["indices"]).reshape(-1, 3).astype(int)
-            material = g["materials"][p["material"]]
+            material = BALL if node["name"] == "ball" else g["materials"][p["material"]]
             spans = material.get("extras", {}).get("crewPaint")
             paint = np.repeat([name for name, _ in spans], [n for _, n in spans])[tri] if spans else None
             out.append((pos[tri], nor[tri], shade[tri], material, paint))
@@ -166,7 +168,7 @@ def picture(key, path, palette, cells, turn_by=None, tilt=None, cell_px=CELL_PX,
     unit = lambda v: np.array(v) / np.linalg.norm(v)  # noqa: E731
     key_light, fill = unit([-0.45, -0.65, 0.75]), unit([0.7, -0.5, 0.1])
     for number, (q, (_, normal, shade, material, paint)) in enumerate(zip(placed, parts)):
-        slot, pbr = (re.split("[:.]", material["name"]) + [""])[1].split("@")[0], material["pbrMetallicRoughness"]
+        slot, pbr = (re.split("[:.]", material["name"]) + [""])[1].split("@")[0] or ("glass" if material["name"].startswith("glass") else ""), material["pbrMetallicRoughness"]
         base, glow = np.array(pbr.get("baseColorFactor", [1, 1, 1, 1])[:3]), np.array(material.get("emissiveFactor", [0, 0, 0]))
         named = palette.get(SLOT.get(slot, slot))
         if named:

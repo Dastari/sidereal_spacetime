@@ -27,6 +27,7 @@ const locker = "shipyard.equipment.wall-locker";
 
 export const CRESCENT_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "au.m.crescent-plan",
+  revision: 2,
   name: "Crescent",
   description:
     "Envoy ship: guests sit under one half-round of glass, the garden lies under the other.",
@@ -62,7 +63,10 @@ export const CRESCENT_PLAN: ShipPrefabDocumentV1 = prefab({
       room("garden", "GARDEN", "hydro", [9, -9, 14, -1]),
       room("arc", "GARDEN", "hydro", [6, -9, 9, -5]),
       room("lock", "AIRLOCK", "airlock", [14, -5, 17, -1]),
-      room("suit", "SUIT BAY", "corridor", [17, -5, 19, -1]),
+      {
+        ...room("suit", "SUIT BAY", "cargo", [17, -5, 19, -1]),
+        cargoGrid: [18, -5, 19, -4] as [number, number, number, number],
+      },
       room("galley", "GALLEY", "galley", [19, -5, 22, -1]),
       room("wash", "WASHROOM", "corridor", [14, 1, 16, 5]),
       room("cells", "CELLS", "quarters", [16, 1, 19, 5]),
