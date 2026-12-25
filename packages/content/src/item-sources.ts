@@ -117,7 +117,7 @@ export const isOrigin = (source: ItemSource) =>
 export const hasOrigin = (d: Thing) => itemSources(d).some(isOrigin);
 
 /** What the recipe list counts for one, at the base prices of today. */
-const costNow = (id: string) =>
+export const costNow = (id: string) =>
   catalog().get(id)!.costCredits *
   factorOf(
     id.startsWith("component:")

@@ -101,9 +101,13 @@ it("refuses what makes money out of nothing, and asks about what is only unwise"
   );
   // What is wrong already does not stand in the way of putting it right.
   expect(economyFaults(metals, {}, []).refused).toEqual([]);
-  // The same step for everything keeps every rule.
-  const all = after({ of: { all: true }, field: "price", times: 1.2 });
-  expect(economyFaults({}, all, []).refused).toEqual([]);
+  // The same step for everything keeps every rule. If not, something has a price that is not in
+  // `economyGoods`, or one that does not follow its factor.
+  for (const times of [0.5, 1.2, 3])
+    expect(
+      economyFaults({}, after({ of: { all: true }, field: "price", times }), [])
+        .refused,
+    ).toEqual([]);
 }, 30_000);
 it("believes nothing that a client says", () => {
   const edit = { of: { good: ware }, field: "price", to: 2 };

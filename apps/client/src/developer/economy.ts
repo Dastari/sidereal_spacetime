@@ -280,7 +280,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
         state: differs
           ? { label: "New", tone: "warning" }
           : factors[id]
-            ? { label: "Changed", tone: "info" }
+            ? { label: "Changed", tone: "primary" }
             : { label: "As written", tone: "neutral" },
         values: { class: GOODS_CLASSES[kind], ...(next ?? now)[i] },
         ...(next && { before: now[i] }),
@@ -367,7 +367,8 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
       const edit = edits.find((e) => same(e, of, field)),
         name = ECONOMY_FIELD_NAMES[field];
       return {
-        ...{ id: field, kind: "number", unit: "%", min: 0, max: 1000 },
+        ...{ id: field, unit: "%", min: 0, max: 1000 },
+        kind: "number",
         label: name[0]!.toUpperCase() + name.slice(1),
         description: "100: as it is now. 110: a tenth more for each of them.",
         value: percent(edit?.to ?? edit?.times ?? 1),
@@ -460,8 +461,11 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
           id: "written",
           label: "Back to how the game was written",
           icon: iconPainter("refresh"),
-          disabled: !goodsOf(of).some(({ id }) => draft[id]),
-          run: () =>
+          text: true,
+          ...(!goodsOf(of).some(({ id }) => draft[id]) && {
+            disabledReason: "Nothing here was changed",
+          }),
+          action: () =>
             setEdits([
               ...edits.filter((e) => scopeKey(e.of) !== scopeKey(of)),
               ...ECONOMY_FIELD_IDS.filter((field) =>

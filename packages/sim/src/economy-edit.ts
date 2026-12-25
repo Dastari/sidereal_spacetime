@@ -6,6 +6,7 @@
 import {
   ECONOMY_FIELD_IDS,
   ECONOMY_FIELDS,
+  hundredths,
   perEconomy,
   withEconomyFactors,
   type EconomyFactors,
@@ -15,9 +16,13 @@ import {
 import { MATERIAL_MARKUP } from "@sidereal/content/goods-prices";
 import {
   INVENTORY_DEFINITIONS,
-  inventoryDefinition,
+  type InventoryDefinition,
 } from "@sidereal/content/inventory";
-import { materialWorth, rawWorth } from "@sidereal/content/item-sources";
+import {
+  costNow,
+  materialWorth,
+  rawWorth,
+} from "@sidereal/content/item-sources";
 import { DEPOT_PLAN } from "@sidereal/content/service-depots";
 import { fuelCreditsPerL, SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
 import { shipMaterialPrice } from "@sidereal/content/ship-materials";
@@ -29,7 +34,7 @@ import {
 } from "@sidereal/content/station-shops";
 import { lackAt, STATION_TRADE } from "@sidereal/content/station-trade";
 import type { Quest } from "@sidereal/scripting/rules";
-import { economyRules, freeMoney } from "./economy-graph";
+import { economyRules, freeMoney, keptProducts } from "./economy-graph";
 import { questEconomyIssues } from "./rule-definitions";
 import { askTimes, tradedShelves, type Shelf } from "./station-economy";
 import { CRAFTED_SHARE } from "./station-shops";
@@ -95,7 +100,13 @@ export interface EconomyGood {
   readonly id: string;
   readonly name: string;
   readonly class: ShopGoods;
+  /** No shop has it. */
+  readonly halfMade?: boolean;
 }
+let items: ReadonlyMap<string, InventoryDefinition> | undefined;
+/** Undefined for what is no item, such as the fuel in ship tanks. */
+const itemOf = (id: string) =>
+  (items ??= new Map(INVENTORY_DEFINITIONS.map((d) => [d.id, d]))).get(id);
 let listed: ReadonlyMap<string, EconomyGood> | undefined;
 /** Everything that has a price: what lies on a shelf, and what a shop would buy. */
 export function economyGoods(): ReadonlyMap<string, EconomyGood> {
@@ -114,10 +125,22 @@ export function economyGoods(): ReadonlyMap<string, EconomyGood> {
             name:
               offer.definitionId === SHIP_FUEL_ID
                 ? "Fuel for ship tanks"
-                : (inventoryDefinition(offer.definitionId)?.name ??
-                  offer.definitionId),
+                : (itemOf(offer.definitionId)?.name ?? offer.definitionId),
             class: offer.goods,
           });
+    // Half-made things that no shop has, such as coils: their price is in everything made of them.
+    const kept = keptProducts();
+    for (const { recipe, recycled } of kept.values())
+      for (const id of Object.keys({
+        ...recipe?.inputs,
+        ...recycled?.inputs,
+      })) {
+        const product = kept.get(id);
+        if (product && !id.startsWith("component:") && !goods.has(id))
+          goods.set(id, {
+            ...{ id, name: product.name, class: "metal", halfMade: true },
+          });
+      }
     listed = goods;
   }
   return listed;
@@ -127,10 +150,10 @@ const nameOf = (id: string) => economyGoods().get(id)?.name ?? id;
 /** The base price of one now. Ore has none in a shop: there it is what the recipe list counts. */
 export function goodPrice(id: string): number {
   if (id === SHIP_FUEL_ID) return fuelCreditsPerL();
-  const d = inventoryDefinition(id);
-  if (!d) return shipMaterialPrice(id) ?? 0;
+  const d = economyGoods().get(id)?.halfMade ? undefined : itemOf(id);
+  if (!d) return shipMaterialPrice(id) ?? hundredths(costNow(id));
   return rawWorth(d) !== undefined && !shipMaterialPrice(id)
-    ? Math.round(rawWorth(d)! * 100) / 100
+    ? hundredths(rawWorth(d)!)
     : basePrice(d);
 }
 /** Its largest ordinary shelf in any place, or undefined when none has one. */
@@ -263,7 +286,7 @@ export function tradeADay(): number {
   return Math.round(sum);
 }
 const material = (id: string) => {
-  const d = inventoryDefinition(id);
+  const d = itemOf(id);
   return d && materialWorth(d);
 };
 /** Every way that the numbers of now go wrong, by what it is about. */

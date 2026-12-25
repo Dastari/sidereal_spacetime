@@ -94,7 +94,7 @@ it("changes a class by a percentage, and one of it by hand after that", async ()
   view().form!.discard!();
   expect(line().state.label).toBe("Changed");
   // Back to how the game was written.
-  void view().form!.tools[0]!.run();
+  (view().form!.tools[0] as { action: () => void }).action();
   view().openTab("changed");
   expect(line().state.label).toBe("New");
   room.close();

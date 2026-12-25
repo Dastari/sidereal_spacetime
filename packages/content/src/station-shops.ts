@@ -255,22 +255,25 @@ const FIXED_PRICE: Readonly<Record<string, number>> = {
 };
 const round = (value: number) =>
   Math.max(1, value < 100 ? Math.round(value) : Math.round(value / 10) * 10);
-/** A price that somebody changed is not rounded to tens, and by the kilogram it has parts of a credit. */
-const tidy = (definitionId: string, goods: ShopGoods | undefined) =>
-  factorOf(definitionId, "price") === 1
-    ? round
-    : goods === "metal"
-      ? hundredths
-      : (value: number) => Math.max(1, Math.round(value));
+/** A written price as it is now. All prices of a good move by the same factor, or carrying it from one
+ * shop to the next would earn. By the kilogram it has parts of a credit. */
+const priceNow = (
+  definitionId: string,
+  goods: ShopGoods | undefined,
+  written: number,
+) => {
+  const factor = factorOf(definitionId, "price");
+  if (factor === 1 || !written) return written;
+  const price = written * factor;
+  return goods === "metal" ? hundredths(price) : Math.max(1, Math.round(price));
+};
 
 /** Price of a common one, in credits, before a shop's markup. */
 export function basePrice(
   d: InventoryDefinition,
   levelOf: ItemLevelSource = itemLevelOf,
 ): number {
-  const written = writtenPrice(d, levelOf),
-    factor = factorOf(d.id, "price");
-  return factor === 1 ? written : tidy(d.id, shopGoods(d))(written * factor);
+  return priceNow(d.id, shopGoods(d), writtenPrice(d, levelOf));
 }
 /** The one that the game was written with, a proposal like all of them. */
 export function writtenPrice(
@@ -850,7 +853,7 @@ export function buildShopOffers(
         (rule.maxLevel !== undefined && (level ?? 1) > rule.maxLevel)
       )
         return [];
-      const price = basePrice(d, levelOf) * shop.markup;
+      const price = writtenPrice(d, levelOf) * shop.markup;
       // Goods that cannot have a quality are sold as common, and nothing else.
       return (rule.qualities ?? SHOP_QUALITIES)
         .filter((q) => {
@@ -875,11 +878,14 @@ export function buildShopOffers(
             quality,
             section: rule.section,
             goods,
-            price:
-              rule.price ??
-              (shop.faction ? chitPrice : tidy(d.id, goods))(
-                price * QUALITY_PRICE[quality],
-              ),
+            // Chits are another money: what somebody changes in credits does not touch them.
+            price: shop.faction
+              ? (rule.price ?? chitPrice(price * QUALITY_PRICE[quality]))
+              : priceNow(
+                  d.id,
+                  goods,
+                  rule.price ?? round(price * QUALITY_PRICE[quality]),
+                ),
             ...swingOf(d.id),
             ...(rule.opensAt ? { opensAt: rule.opensAt } : {}),
             full,
@@ -900,7 +906,7 @@ export const repairPrice = (
     lackAt(planId, definitionId) &&
     price &&
     INVENTORY_DEFINITIONS.find((d) => d.id === definitionId);
-  return d ? tidy(d.id, "metal")(basePrice(d) * markup) : price;
+  return d ? priceNow(d.id, "metal", round(writtenPrice(d) * markup)) : price;
 };
 /** Only written down when it is not the usual one. */
 const swingOf = (definitionId: string) => {
