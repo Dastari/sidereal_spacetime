@@ -5,7 +5,8 @@ import {
 } from "./environment/jump-look";
 import {
   createStationDockingView,
-  openHangar,
+  openHangars,
+  shipsUnderRoof,
   type StationDockingState,
 } from "./station-docking";
 import { createRepairDroneView } from "./repair-drone-view";
@@ -695,6 +696,8 @@ export function createWorld(
 const STATION_SLICE_MS = 8;
 /** Nobody walks this far between two states. */
 const RELOCATED_M = 8;
+/** No ship, for sets that are usually empty. */
+const NO_IDS: ReadonlySet<string> = new Set();
 /** The last picture of a station waits this long for somebody to be aboard their ship. */
 const LEAVING_S = 1;
 /** What draws the inside of a hosted station: walls, and furniture room by room. */
@@ -865,6 +868,8 @@ async function buildWorld(
   const docks = createStationDockingView(scene);
   const surround = createStationSurround(scene);
   let docksNow: StationDockingState | undefined;
+  /** Ships under the closed roof of a hangar. */
+  let stowed: ReadonlySet<string> = NO_IDS;
   const jumpGates = createJumpGates(scene, {
     kit: stationKit,
     paintSets: stationFurnishPaintSets(),
@@ -908,7 +913,8 @@ async function buildWorld(
               fastSnapshot?.invalidate();
             },
             onLeave: () => leavingStation(),
-            hidden: (id) => environment.jumpCovers || inTheLight.has(id),
+            hidden: (id) =>
+              environment.jumpCovers || inTheLight.has(id) || stowed.has(id),
             onError: (error) =>
               console.warn("remote ship exterior unavailable", error),
           }),
@@ -3174,11 +3180,12 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
     }
-    if (docksNow)
-      stationExteriors.setOpenRoofs(
-        docksNow.stationId,
-        openHangar(docksNow, viewerPoint()),
-      );
+    stowed = NO_IDS;
+    if (docksNow) {
+      const open = openHangars(docksNow, viewerPoint());
+      stationExteriors.setOpenRoofs(docksNow.stationId, open);
+      stowed = shipsUnderRoof(docksNow, open);
+    }
     const servicing = repairDrones.update(
       vesselPresented ? state.repairBays : undefined,
       state.mountShipId,

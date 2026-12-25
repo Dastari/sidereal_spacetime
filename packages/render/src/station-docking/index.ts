@@ -110,20 +110,44 @@ export interface StationDockingState {
  * station only collars and the field in the mouth of a hangar that is drawn; or nothing. */
 export type DockSight = "all" | "docked" | "none";
 
-/** A hangar opens its roof to the pilot who has it, from here on (m). */
-const ROOF_OPENS_M = 90;
-const CLOSED: ReadonlySet<string> = new Set();
-/** The hangar whose roof is taken off, so that the pilot sees the way in and their own ship inside. */
-export function openHangar(
-  { plan, pose, viewer }: StationDockingState,
-  ship: { x: number; y: number },
+/** A hangar opens its roof to the pilot who has it, from here on (m), */
+const ROOF_OPENS_M = 90,
+  /** and to everybody this near to it while another ship flies in or out. */
+  ROOF_SEEN_M = 250;
+/** The hangars whose roofs are taken off, with the beam over the mouth: guns and dishes stand higher
+ * than both (#931). So the pilot sees the way in, and their own ship inside. */
+export function openHangars(
+  { plan, pose, viewer, deep = [] }: StationDockingState,
+  from: { x: number; y: number },
 ): ReadonlySet<string> {
-  const berth = plan.berths.find(({ id }) => id === viewer?.berthId);
-  if (berth?.kind !== "bay" || viewer?.phase === "hold") return CLOSED;
-  const [x, y] = worldToStation(pose, [ship.x, ship.y]);
-  return Math.hypot(x - berth.at[0], y - berth.at[1]) < ROOF_OPENS_M
-    ? new Set([berth.room])
-    : CLOSED;
+  const [x, y] = worldToStation(pose, [from.x, from.y]),
+    own = viewer?.phase === "hold" ? undefined : viewer?.berthId,
+    open = new Set<string>();
+  for (const { id, kind, room, at } of plan.berths) {
+    if (kind !== "bay") continue;
+    const away = Math.hypot(x - at[0], y - at[1]);
+    if (
+      (id === own && away < ROOF_OPENS_M) ||
+      (away < ROOF_SEEN_M &&
+        deep.some(({ berthId, ship }) => berthId === id && ship.ahead > 0))
+    )
+      open.add(room);
+  }
+  return open;
+}
+/** Ships at rest under a closed roof: nobody sees them from space, and their guns would stick out. */
+export function shipsUnderRoof(
+  { plan, inside, deep = [] }: StationDockingState,
+  open: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const stowed = new Set<string>();
+  if (inside) return stowed;
+  for (const { berthId, heldId, ship } of deep) {
+    const room = plan.berths.find(({ id }) => id === berthId)?.room;
+    if (heldId && ship.ahead <= 0 && room && !open.has(room))
+      stowed.add(heldId);
+  }
+  return stowed;
 }
 
 /** Farther away the lights are smaller than a pixel (m). */

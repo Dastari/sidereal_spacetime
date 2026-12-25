@@ -29,18 +29,20 @@ export function stampFacade(
   kit: StationKit,
   sink: StationSink,
   { parts }: Facade,
-  layer: "solid" | "stage" | "clear",
+  layer: "solid" | "beam" | "stage" | "clear",
   {
     lod,
     room,
   }: { lod?: 0 | 1; room?: (id: string | undefined) => boolean } = {},
 ) {
-  for (const { id, at, z, stretch, room: own, text } of parts) {
-    if (layer !== "solid" && !(room?.(own) ?? true)) continue;
+  for (const { id, at, z, stretch, room: own, over, text } of parts) {
+    // Beams over the mouths of bays are drawn by themselves, or with all the rest.
+    if (layer === "beam" && !over) continue;
+    if ((layer !== "solid" || over) && !(room?.(over ?? own) ?? true)) continue;
     kit.stamp(sink, id, at, 0, z, 0, {
       stretch: [stretch, 1, 1],
       lod,
-      layer: layer === "stage" ? "glow" : layer,
+      layer: layer === "stage" ? "glow" : layer === "beam" ? "solid" : layer,
     });
     if (layer === "solid" && text) {
       const plate = id.includes(".code.5") ? 5 : 8;

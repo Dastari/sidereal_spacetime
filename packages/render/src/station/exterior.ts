@@ -369,19 +369,25 @@ function* buildExterior(
         closed = (id: string | undefined) =>
           !isOpen(id === undefined ? id : station.rooms.get(id));
       for (const wall of walls) fronted.add(wall);
-      pieces.front(place(shell), { front, part: "frame" });
+      pieces.front(place(shell), {
+        front,
+        part: "frame",
+        room: (id) => !bayRoofs.has(id ?? ""),
+      });
       pieces.front(place(shell), {
         front,
         part: "glow",
         room: (id) => closed(id) && !bayRoofs.has(id ?? ""),
       });
-      // What shows in the mouth of a bay goes with its roof.
+      // What shows in the mouth of a bay goes with its roof, and so does the beam
+      // over it: guns and dishes on a ship stand higher (#931).
       for (const [id, roof] of bayRoofs)
-        pieces.front(place(roof), {
-          front,
-          part: "glow",
-          room: (other) => other === id,
-        });
+        for (const part of ["glow", "beam"] as const)
+          pieces.front(place(roof), {
+            front,
+            part,
+            room: (other) => other === id,
+          });
       for (const id of new Set(
         front.facade.parts.flatMap(({ room }) => (closed(room) ? [] : [room!])),
       )) {

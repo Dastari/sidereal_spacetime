@@ -9,8 +9,9 @@ import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
 import { stationCratePose } from "./cargo";
 import {
   createStationDockingView,
-  openHangar,
+  openHangars,
   roofHeight,
+  shipsUnderRoof,
   type StationDockingState,
 } from "./index";
 
@@ -199,14 +200,47 @@ it("takes the roof off the hangar of a pilot who is near it", () => {
   const near = { x: -20, y: 116 },
     pose = { x: 0, y: 0, heading: 0 },
     open = (phase: string, berthId: string, at = near) => [
-      ...openHangar(state({ pose, viewer: { phase, berthId } }), at),
+      ...openHangars(state({ pose, viewer: { phase, berthId } }), at),
     ];
   expect(open("assigned", "H1")).toEqual(["h1"]);
   expect(open("docked", "H1")).toEqual(["h1"]);
   expect(open("hold", "H1")).toEqual([]);
   expect(open("assigned", "H1", { x: -200, y: 116 })).toEqual([]);
   expect(open("assigned", "C1", { x: 41, y: 157 })).toEqual([]);
-  expect([...openHangar(state({ pose }), near)]).toEqual([]);
+  expect([...openHangars(state({ pose }), near)]).toEqual([]);
+});
+
+it("opens a hangar to everybody while a ship flies in, and hides one that rests under the closed roof", () => {
+  const over = (ahead: number) =>
+      state({
+        pose: { x: 0, y: 0, heading: 0 },
+        deep: [
+          {
+            berthId: "H2",
+            heldId: "ship",
+            ship: {
+              pose: { x: 34, y: 84, heading: 0 },
+              model: { hull: [], entries: [] },
+              ahead,
+              bridge: 0,
+            },
+          },
+        ],
+      }),
+    near = { x: -60, y: 60 },
+    moving = openHangars(over(1), near),
+    resting = openHangars(over(0), near);
+  expect([...moving]).toEqual(["h2"]);
+  expect([...openHangars(over(1), { x: -900, y: 60 })]).toEqual([]);
+  expect([...resting]).toEqual([]);
+  // Its guns and dishes are higher than the roof.
+  expect([...shipsUnderRoof(over(0), resting)]).toEqual(["ship"]);
+  expect([...shipsUnderRoof(over(1), moving)]).toEqual([]);
+  expect([...shipsUnderRoof(over(0), new Set(["h2"]))]).toEqual([]);
+  // Who walks on the station sees it in its hall.
+  expect([...shipsUnderRoof({ ...over(0), inside: true }, resting)]).toEqual(
+    [],
+  );
 });
 
 it("brings the collar out once the clamps hold the ship", async () => {
