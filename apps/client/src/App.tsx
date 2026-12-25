@@ -108,7 +108,7 @@ import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { nameText } from "@sidereal/canvas-ui/kit";
 import { equipmentAppearance } from "./inventory";
-import { RESCUE_LOOK, rescueState } from "./rescue";
+import { rescueLook, rescueState } from "./rescue";
 import {
   createAbilityClock,
   lineOffer,
@@ -1929,14 +1929,11 @@ export default function App({
     [cosmetics, evaSuitRow?.helmetSealed],
   );
   shopLook.current = { look: cosmetics, reducedMotion };
-  // A rescue suit covers what one wears. Others see it so too (`crew-presentation`).
-  const rescueLook =
+  const rescued =
     c &&
     actor &&
     !evaBody &&
-    [...c.db.ownRescueSuit.iter()].some((row) => row.shipId === actor.shipId)
-      ? RESCUE_LOOK
-      : undefined;
+    [...c.db.ownRescueSuit.iter()].some((row) => row.shipId === actor.shipId);
   function saveAppearance(patch: CrewAppearance) {
     const writeEpoch = connectionEpoch.current;
     // Serialize local clicks; authority still rejects stale revisions from other tabs.
@@ -6571,8 +6568,11 @@ export default function App({
               }),
             ),
       ...medkitInHand(
-        rescueLook
-          ? equipmentAppearance(rescueLook, { ...wornLook, visorOpen: false })
+        rescued
+          ? equipmentAppearance(rescueLook(inventory.items), {
+              ...wornLook,
+              visorOpen: false,
+            })
           : inventoryAppearance(inventory, wornLook),
         actor && medkitUsers.get(actor.id),
       ),
