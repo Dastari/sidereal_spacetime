@@ -315,6 +315,8 @@ export type GameUIState = {
   /** Own level, skills and points (#471). Absent until the server has sent them. */
   progress?: ProgressState;
   zones?: readonly string[];
+  /** The ship flies itself: goal and time left, for everybody aboard. */
+  autopilot?: string;
   contextNotice?: ContextNotice;
   accountKind?: "oidc" | "development";
   /** Account tab: signed-in name, status line and whether a character transfer applies. */
@@ -1617,7 +1619,9 @@ export function createGameUI(
     } else if (!menu || (!narrow && h >= 500)) {
       // On a small screen the menu covers the name, which would show through.
       const { vessel } = topHud;
-      const zone = state.zones?.length ? state.zones.join(" / ") : "";
+      const zone =
+        (state.autopilot && `Autopilot · ${state.autopilot}`) ??
+        (state.zones?.length ? state.zones.join(" / ") : "");
       const x = vessel.x + 44,
         room = vessel.w - 54;
       drawPlate(ui, vessel);

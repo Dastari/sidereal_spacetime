@@ -40,12 +40,16 @@ import { syncVisibleStationPlans } from "./station-plan-loader";
 import { helmLayout, helmTrigger } from "./helm-mounts";
 import { enterOnFreshPower, isStalePower } from "./pilot-power";
 import {
-  flightInput,
+  autopilotLine,
   createAutopilot,
-  cruiseSpeed,
-  canNavigate,
-  parseFlightEnvelope,
+  createAutopilotNotice,
+  flightInput,
 } from "./autopilot";
+import {
+  canNavigate,
+  cruiseSpeed,
+  parseFlightEnvelope,
+} from "@sidereal/sim/autopilot";
 import { openExploration } from "./exploration";
 import {
   assignmentPresentation,
@@ -465,6 +469,7 @@ export default function App({
   const [warhead, setWarhead] = useState<"he" | "emp" | "cluster">("he");
   const [trigger] = useState(helmTrigger);
   const [autopilot] = useState(createAutopilot);
+  const [autopilotNotice] = useState(createAutopilotNotice);
   const [worldSound] = useState(() => createWorldSound());
   useEffect(
     () => () => {
@@ -2221,12 +2226,10 @@ export default function App({
   const previousField = useRef(false);
   useEffect(() => {
     if (previousField.current && !transit && seated) {
-      // A missing row is a manual drop or a gap in the view. The controls that
-      // asked for the drop have already cancelled guidance.
-      if (field?.reason && field.reason !== "Arrived") {
-        autopilot.cancel();
+      // A missing row is a manual drop or a gap in the view. The autopilot says
+      // itself why it stops.
+      if (field?.reason && field.reason !== "Arrived" && !field.guided)
         setError("Supercruise ended · " + field.reason);
-      }
       cruise.cancel();
       refresh((v) => v + 1);
     }
@@ -2320,6 +2323,23 @@ export default function App({
   const routeScope =
     ship && sharedAdmission && actor
       ? [actor.id, ship.id, sharedAdmission.systemId].join(":")
+      : undefined;
+  const shipOrder =
+    c && ship
+      ? [...c.db.ownShipAutopilot.iter()].find((r) => r.shipId === ship.id)
+      : undefined;
+  autopilot.follow(routeScope ?? "", shipOrder);
+  const autopilotText =
+    c && shipOrder?.active && evaShipPose && !evaBody && !stationHere
+      ? autopilotLine(
+          shipOrder,
+          evaShipPose,
+          [...c.db.visibleTransitGates.iter(), ...stationRows].filter(
+            (row) => row.systemId === sharedAdmission?.systemId,
+          ),
+          envelope,
+          !!transit,
+        )
       : undefined;
   const layout = useMemo(
     () => (ownsCurrentShip ? helmLayout(prefabShip) : undefined),
@@ -2571,7 +2591,10 @@ export default function App({
                 : undefined,
             active: autopilot.active,
             stage: autopilot.stage,
-            canPilot: !!cruiseRelation && canNavigate(envelope),
+            // A running autopilot can be stopped even while a reading is missing.
+            canPilot:
+              (!!cruiseRelation && canNavigate(envelope)) ||
+              (!!helmIdentity && autopilot.active),
             stations: stationRows
               .filter((row) => row.systemId === sharedAdmission.systemId)
               .map((row) => ({
@@ -2614,8 +2637,10 @@ export default function App({
         : undefined,
     airlock,
     zones: zoneNames,
+    autopilot: autopilotText,
     contextNotice:
       assignment.notice ??
+      autopilotNotice(ship?.id, shipOrder) ??
       activeMiningNotice(c?.db, actor?.shipId) ??
       (outsideViewHint && !outsideView ? OUTSIDE_VIEW_HINT : undefined) ??
       airlockNotice(logicRows, logicShipId, logicModel, aboardPoint) ??
@@ -2813,11 +2838,8 @@ export default function App({
           cruiseActive:
             (!!transit || cruise.active || autopilot.stage === "Cruising") &&
             !!cruiseRelation,
-          cruiseSpeed: cruise.active
-            ? cruiseSpeed(envelope)
-            : autopilot.stage === "Cruising"
-              ? autopilot.requestedSpeed
-              : undefined,
+          cruiseSpeed: cruise.active ? cruiseSpeed(envelope) : undefined,
+          autopilot: autopilotText,
         }
       : undefined,
     resting: !!couch || !!constructionSeat,
@@ -3391,7 +3413,37 @@ export default function App({
       }),
     );
   };
-  const requestField = (enabled: boolean, goal?: { x: number; y: number }) => {
+  /** Only from the helm: the server flies there from now on, or lets go. */
+  const orderAutopilot = (goal?: { x: number; y: number }) => {
+    const conn = connection.current,
+      control = movementControl.current;
+    if (
+      !conn?.isActive ||
+      !control?.canSend(conn) ||
+      !live.current.helmIdentity ||
+      (goal && !live.current.cruiseRelation)
+    )
+      return;
+    cruise.cancel();
+    autopilot.asked(!!goal);
+    const epoch = connectionEpoch.current;
+    const sequence = control.nextSequence(conn);
+    void (
+      goal
+        ? conn.reducers.startShipAutopilot({
+            ...{ goalX: goal.x, goalY: goal.y, sequence },
+          })
+        : conn.reducers.stopShipAutopilot({ sequence })
+    ).catch((e) => {
+      if (conn !== connection.current || connectionEpoch.current !== epoch)
+        return;
+      autopilot.refused();
+      setError(String(e));
+      refresh((v) => v + 1);
+    });
+    refresh((v) => v + 1);
+  };
+  const requestField = (enabled: boolean) => {
     const conn = connection.current,
       control = movementControl.current;
     if (
@@ -3401,7 +3453,6 @@ export default function App({
       (!enabled && fieldRequest.current === "exit")
     )
       return;
-    if (!goal) autopilot.cancel();
     cruise.cancel();
     const action = enabled ? "enter" : "exit";
     const epoch = connectionEpoch.current;
@@ -3409,16 +3460,13 @@ export default function App({
     void conn.reducers
       .setSupercruise({
         enabled,
-        goalX: goal?.x,
-        goalY: goal?.y,
+        goalX: undefined,
+        goalY: undefined,
         sequence: control.nextSequence(conn),
       })
       .catch((e) => {
         if (conn !== connection.current || connectionEpoch.current !== epoch)
           return;
-        // Guidance keeps its route and asks again while the ship settles.
-        if (goal && autopilot.transitRefused()) return;
-        autopilot.cancel();
         setError(String(e));
       })
       .finally(() => {
@@ -3432,12 +3480,21 @@ export default function App({
     refresh((v) => v + 1);
   };
   const stopField = () => {
-    if (!live.current.transit && fieldRequest.current !== "enter") return false;
+    if (
+      !live.current.helmIdentity ||
+      (!live.current.transit && fieldRequest.current !== "enter")
+    )
+      return false;
     requestField(false);
     return true;
   };
+  /** Another mark: whoever is at the helm has the ship in hand again. */
+  const letGo = () => {
+    if (live.current.helmIdentity && autopilot.active) orderAutopilot();
+    else stopField();
+  };
   const toggleCruise = () => {
-    if (stopField()) return;
+    if (!autopilot.active && stopField()) return;
     const current = live.current;
     const conn = connection.current;
     const eligible =
@@ -3450,7 +3507,7 @@ export default function App({
       !servicePanelOpen.current &&
       !isEditableTarget(document.activeElement) &&
       !gui.current?.blocked();
-    if (autopilot.active) autopilot.cancel();
+    if (autopilot.active) orderAutopilot();
     else
       cruise.toggle(
         eligible ? current.cruiseRelation : undefined,
@@ -4416,7 +4473,7 @@ export default function App({
                     );
                     const goal = point && sentinelApproach(ship, point);
                     if (!goal) return;
-                    stopField();
+                    letGo();
                     autopilot.set(nav.scope, goal);
                     refresh((v) => v + 1);
                   },
@@ -4429,7 +4486,7 @@ export default function App({
                   waypoint: (point) => {
                     const nav = live.current.uiState.tactical;
                     if (!nav) return;
-                    stopField();
+                    letGo();
                     autopilot.set(nav.scope, point);
                     refresh((v) => v + 1);
                   },
@@ -4491,10 +4548,10 @@ export default function App({
                   autopilot: () => {
                     const current = live.current,
                       nav = current.uiState.tactical;
-                    if (!nav?.canPilot || stopField()) return;
-                    cruise.cancel();
-                    autopilot.toggle(nav.scope, current.cruiseRelation);
-                    refresh((v) => v + 1);
+                    if (!nav?.canPilot) return;
+                    if (autopilot.active) orderAutopilot();
+                    else if (!stopField() && nav.waypoint)
+                      orderAutopilot(nav.waypoint);
                   },
                   openService: openServicePanel,
                   readService: () => serviceDisplay.current,
@@ -4690,13 +4747,15 @@ export default function App({
                     useGate: createGateCommand(
                       dockingCommands.send,
                       (point) => {
-                        const { uiState, cruiseRelation } = live.current,
-                          nav = uiState.tactical;
-                        if (!nav?.canPilot || stopField()) return;
-                        cruise.cancel();
+                        const nav = live.current.uiState.tactical;
+                        if (
+                          !nav?.canPilot ||
+                          (!autopilot.active && stopField())
+                        )
+                          return;
                         autopilot.set(nav.scope, point);
-                        if (point) autopilot.toggle(nav.scope, cruiseRelation);
-                        refresh((v) => v + 1);
+                        if (point || autopilot.active) orderAutopilot(point);
+                        else refresh((v) => v + 1);
                       },
                       () => {
                         const nav = live.current.uiState.tactical;
@@ -5897,7 +5956,7 @@ export default function App({
     heldKeys.current.clear();
     view.current?.setWalkCommand();
     cruise.cancel();
-    autopilot.cancel();
+    autopilot.refused();
     burner.reset();
     trigger.reset();
     suitInput.reset();
@@ -5957,7 +6016,6 @@ export default function App({
       },
       onError: (e) => {
         cruise.cancel();
-        autopilot.cancel();
         refresh((v) => v + 1);
         setError(String(e));
       },
@@ -5978,16 +6036,22 @@ export default function App({
         (!!live.current.transit ||
           fieldRequest.current === "enter" ||
           autopilot.active);
-      const automated = guided || (seated && cruise.active);
+      // The server flies the autopilot without this window. Cruise and manual
+      // supercruise need its commands.
+      const automated =
+        seated &&
+        !autopilot.active &&
+        (cruise.active ||
+          !!live.current.transit ||
+          fieldRequest.current === "enter");
       handover.sync(guided ? "guided" : automated ? "cruise" : "");
       ticker.sync(automated && document.hidden);
       const active =
         !!c?.isActive && !!actor?.connected && ready && (focused || automated);
       control?.activate(active ? c : null);
       if (!active || !c || !control?.canSend(c)) {
-        if (cruise.active || autopilot.active) {
+        if (cruise.active) {
           cruise.cancel();
-          autopilot.cancel();
           refresh((v) => v + 1);
         }
         return;
@@ -6004,7 +6068,7 @@ export default function App({
         isEditableTarget(document.activeElement) ||
         (seated ? gui.current?.blocked() : gui.current?.movementBlocked()) ===
           true;
-      const { blocked, intent, interrupt } = flightInput(
+      const { blocked, intent } = flightInput(
         keys,
         seated,
         interior,
@@ -6015,7 +6079,6 @@ export default function App({
       const evaPhase = live.current.evaPhase;
       if (evaPhase) {
         cruise.cancel();
-        autopilot.cancel();
         const mode = suitInput.mode(live.current.evaSuitMode);
         const steering = evaSteering(
           keys,
@@ -6039,12 +6102,14 @@ export default function App({
         );
         return;
       }
+      // A hand on the controls takes over from the autopilot.
+      if (seated && autopilot.active && (intent.throttle || intent.turn))
+        orderAutopilot();
       const field = live.current.transit;
       if (seated && (field || fieldRequest.current === "enter")) {
         // Losing power, the seat or the lease is the server's decision. Only a
         // deliberate control ends the run from here.
-        if (suspended || intent.throttle || (field?.guided && intent.turn))
-          stopField();
+        if ((suspended && !field?.guided) || intent.throttle) stopField();
         const burn = fieldRequest.current !== "exit";
         transmitter.offer(
           c,
@@ -6076,20 +6141,8 @@ export default function App({
             }),
         );
       const wasCruising = cruise.active;
-      const previous = autopilot.stage;
-      const auto = autopilot.step(
-        live.current.uiState.tactical?.scope ?? "",
-        relation,
-        live.current.evaShipPose,
-        live.current.envelope,
-        interrupt,
-      );
-      const goal = autopilot.takeTransit(live.current.evaShipPose);
-      if (goal) requestField(true, goal);
-      const throttle =
-        auto?.throttle ?? cruise.demand(intent.throttle, relation, suspended);
-      if (previous !== autopilot.stage || wasCruising !== cruise.active)
-        refresh((v) => v + 1);
+      const throttle = cruise.demand(intent.throttle, relation, suspended);
+      if (wasCruising !== cruise.active) refresh((v) => v + 1);
       const walk = view.current?.screenToDeck(
         intent.horizontal,
         intent.vertical,
@@ -6103,10 +6156,10 @@ export default function App({
         c,
         {
           throttle,
-          turn: auto?.turn ?? intent.turn,
+          turn: intent.turn,
           dx: walk.dx,
           dy: walk.dy,
-          sprint: seated ? (auto?.sprint ?? cruise.active) : intent.sprint,
+          sprint: seated ? cruise.active : intent.sprint,
         },
         seated,
         seated && live.current.ship
@@ -6372,12 +6425,11 @@ export default function App({
       if (movement) {
         e.preventDefault();
         if (!e.repeat && ["KeyW", "KeyS", "KeyA", "KeyD"].includes(e.code)) {
-          const active = cruise.active || autopilot.active;
+          const active = cruise.active;
           // Walking off is getting up.
           if (!gui.current?.movementBlocked()) standUp();
           // Cruise goes on in a turn. Only braking ends it.
           if (!seated || e.code === "KeyS") cruise.cancel();
-          autopilot.cancel();
           if (active) refresh((v) => v + 1);
         }
         handover.press(e.code, e.repeat);
@@ -6404,8 +6456,7 @@ export default function App({
         seated &&
         (live.current.transit ||
           fieldRequest.current === "enter" ||
-          cruise.active ||
-          autopilot.active)
+          cruise.active)
       )
         send();
       else movementControl.current?.activate(null);
@@ -6767,7 +6818,6 @@ export default function App({
         !!live.current.evaPhase ||
         !!live.current.transit ||
         cruise.active ||
-        autopilot.active ||
         gui.current?.blocked() === true ||
         gui.current?.movementBlocked() === true,
       enter: () => {

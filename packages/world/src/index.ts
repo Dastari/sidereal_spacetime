@@ -13,6 +13,17 @@ import {
   systemPlace,
 } from "./ship-place-tables";
 import { shipRest } from "./ship-rest-tables";
+import {
+  autopilotStep,
+  ownShipAutopilot as ownAutopilotView,
+  startAutopilot,
+  stopAutopilot,
+} from "./ship-autopilot";
+import { endShipAutopilot } from "./ship-autopilot-order";
+import {
+  ownShipAutopilotProjection,
+  shipAutopilot,
+} from "./ship-autopilot-tables";
 import { shipRestOf, wakeShip, wakeShipAir } from "./ship-rest";
 import { syncShipPlacesWithMotions } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
@@ -938,6 +949,7 @@ const db = schema(
     shipWorldMotion,
     shipMotion,
     shipTransit,
+    shipAutopilot,
     shipAfterburner,
     systemBody,
     bodyWorldMotion,
@@ -1476,11 +1488,12 @@ export const setSupercruise = db.reducer(
     const actor = activeCharacterFor(ctx.db, ctx.sender);
     if (!actor?.connected || !inputControl.recordInput(ctx, actor.id, sequence))
       throw new SenderError("Take helm control first");
-    const shipId = actor.shipId,
-      current = ctx.db.shipTransit.shipId.find(shipId);
+    const shipId = actor.shipId;
     const station = ctx.db.station.shipId.find(shipId);
     if (station?.occupantId !== actor.id)
       throw new SenderError("Occupy the helm first");
+    endShipAutopilot(ctx.db, shipId, "Manual control");
+    const current = ctx.db.shipTransit.shipId.find(shipId);
     if (!enabled) {
       if (current) {
         ctx.db.shipTransit.shipId.delete(shipId);
@@ -1566,6 +1579,26 @@ export const setSupercruise = db.reducer(
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
   },
+);
+/** The ship flies to this point by itself, also when the pilot leaves the helm. */
+export const startShipAutopilot = db.reducer(
+  { goalX: t.f64(), goalY: t.f64(), sequence: t.u64() },
+  (ctx, args) => {
+    auth.requireGame(ctx);
+    startAutopilot(ctx, args, shipDocked);
+  },
+);
+export const stopShipAutopilot = db.reducer(
+  { sequence: t.u64() },
+  (ctx, { sequence }) => {
+    auth.requireGame(ctx);
+    stopAutopilot(ctx, sequence);
+  },
+);
+export const ownShipAutopilot = db.view(
+  { name: "own_ship_autopilot", public: true },
+  t.array(ownShipAutopilotProjection),
+  auth.gameView(ownAutopilotView),
 );
 /** Edge of the held afterburner key. The physics tick rechecks the helm, lease,
  * power and engine temperature every step; this row grants nothing by itself. */
@@ -1719,6 +1752,8 @@ export const setIntent = db.reducer(
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
     if (combatDamage.isDead(ctx, actor.id)) return;
     if (!inputControl.recordInput(ctx, actor.id, args.sequence)) return;
+    if (controlled && (args.throttle !== 0 || args.turn !== 0))
+      endShipAutopilot(ctx.db, actor.shipId, "Manual control");
     progression.noteActivity(ctx, actor.id, command, args);
     ctx.db.input.characterId.update({
       ...command,
@@ -2271,6 +2306,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       return powerCache.get(shipId);
     };
     const hasTransit = ctx.db.shipTransit.count() > 0n;
+    const autopilot = autopilotStep(ctx, shipDocked);
     const hasRunningDark = ctx.db.shipRunningDark.count() > 0n;
     const hasBerths = ctx.db.defensePlatformBerth.count() > 0n;
     const hasClamps = ctx.db.stationBerthClaim.count() > 0n;
@@ -2356,6 +2392,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           // or a vacated seat ends the run on the same tick.
           holds: (shipId, characterId) => {
             const power = powerOf(shipId);
+            // The autopilot holds its own field: no pilot to lose.
+            if (!characterId)
+              return (!power || power.corePowered) && !shipDocked(ctx, shipId);
             const seat =
               ctx.db.constructionPilotSeat.characterId.find(characterId);
             return (
@@ -2370,6 +2409,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
             );
           },
         },
+        autopilot,
         afterburner: {
           read: (shipId) => shipFigures.burnerOf(ctx.db, shipId),
           write: (row) => saveAfterburner(ctx.db, row),

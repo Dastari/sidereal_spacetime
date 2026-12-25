@@ -7,6 +7,7 @@ import {
   tickShipShields,
 } from "./ship-shields";
 import { applyPropulsionLoad } from "./ship-propellant";
+import { activeAutopilot } from "./ship-autopilot-order";
 import { laserPulseJ } from "@sidereal/sim/ship-defense";
 import { holdsCruise } from "@sidereal/sim/ifcs";
 import { consumeInputControl } from "./input-control";
@@ -683,6 +684,7 @@ export function stepShipPower(
   // hundreds of empty-table ABI lookups (#361).
   const hasSystemsDirty = tableNonEmpty(ctx.db.shipSystemsDirty);
   const hasTransit = tableNonEmpty(ctx.db.shipTransit);
+  const hasAutopilot = tableNonEmpty(ctx.db.shipAutopilot);
   const hasAfterburner = tableNonEmpty(ctx.db.shipAfterburner);
   const hasJumpDrive = tableNonEmpty(ctx.db.shipJumpDrive);
   const hasDamage = tableNonEmpty(ctx.db.shipComponentDamage);
@@ -734,6 +736,7 @@ export function stepShipPower(
         !stationOf(shipId)?.occupantId &&
         (!hasTransit ||
           ctx.db.shipTransit?.shipId.find(shipId)?.reason !== "") &&
+        (!hasAutopilot || !activeAutopilot(ctx.db, shipId)) &&
         (!hasJumpDrive || !shipJumpDriveDevice(ctx.db, shipId)) &&
         transientBurnTickOf(shipId) < last.tick &&
         (ctx.db.shipPowerLevel
@@ -871,8 +874,12 @@ export function stepShipPower(
         : undefined;
     const fieldActive =
       hasTransit && ctx.db.shipTransit?.shipId.find(shipId)?.reason === "";
+    const autopilot = hasAutopilot
+      ? activeAutopilot(ctx.db, shipId)
+      : undefined;
     const mode =
       fieldActive ||
+      autopilot?.stage === "Cruising" ||
       (actor &&
         command &&
         holdsCruise(command) &&
@@ -1187,6 +1194,7 @@ export function stepShipPower(
       disrupted.size === 0 &&
       mode === "combat" &&
       !fieldActive &&
+      !autopilot &&
       !station?.occupantId &&
       marker.policy !== "legacy-pending";
     if (canRest) {

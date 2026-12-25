@@ -412,7 +412,7 @@ function moveShip(
     ...{ x: to.x, y: to.y, heading: to.heading },
     ...{ vx: 0, vy: 0, omega: 0 },
   });
-  zeroShipPilotInputs(ctx, id);
+  zeroShipPilotInputs(ctx, id, "The ship was moved");
   const here = aboard(db, id).filter(
     (p) => p.connected && !p.owner.isEqual(ctx.sender),
   );

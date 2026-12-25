@@ -65,6 +65,8 @@ export type ShipHudState = {
   flight: string;
   cruiseAvailable: boolean;
   cruiseActive: boolean;
+  /** The running autopilot in one line: goal and time left. */
+  autopilot?: string;
   cruiseSpeed?: number;
   transitSpeed?: number;
   afterburner?: { active: boolean; locked: boolean; heat: number };
@@ -558,17 +560,19 @@ export function drawShipNavigation(
             : state.transitSpeed < 200000
               ? "Spooling · "
               : "Transit · ") + transitReading(state.transitSpeed)
-        : cruiseActive
-          ? cruiseSpeed !== undefined && Number.isFinite(cruiseSpeed)
-            ? (compact ? "" : "Cruise · ") +
-              cruiseSpeed.toFixed(compact ? 0 : 1) +
-              " m/s"
-            : "Cruising"
-          : cruiseAvailable
-            ? "Cruise off"
-            : compact
-              ? "Offline"
-              : "Cruise offline";
+        : state.autopilot && !compact
+          ? state.autopilot
+          : cruiseActive
+            ? cruiseSpeed !== undefined && Number.isFinite(cruiseSpeed)
+              ? (compact ? "" : "Cruise · ") +
+                cruiseSpeed.toFixed(compact ? 0 : 1) +
+                " m/s"
+              : "Cruising"
+            : cruiseAvailable
+              ? "Cruise off"
+              : compact
+                ? "Offline"
+                : "Cruise offline";
   const status = drawText(ui, cruise, r.x + r.w - 12, r.y + 13, {
     size: compact ? 13 : 15,
     align: "right",
@@ -611,10 +615,12 @@ export function drawShipNavigation(
     {
       id: "ship-autopilot",
       key: "P",
-      label: "Pilot",
+      label: actions.pilotActive ? "Stop" : "Pilot",
       icon: "autopilot",
       active: actions.pilotActive,
-      note: "Autopilot to waypoint",
+      note: actions.pilotActive
+        ? "Stop the autopilot"
+        : "Autopilot to waypoint",
       action: actions.autopilot,
     },
     {

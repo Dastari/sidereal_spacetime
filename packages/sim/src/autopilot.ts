@@ -1,0 +1,244 @@
+/** How the autopilot flies: the same rules for the server, which steers, and the helm, which shows
+ * the route. The order itself is in `packages/world/src/ship-autopilot.ts`. */
+import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
+import { STANDARD_CRUISE_SPEED, SUPERCRUISE_SPEED } from "./flight-definition";
+import {
+  headingCaptureRate,
+  straightCruise,
+  type FlightEnvelope,
+} from "./ifcs";
+import { PREFAB_FLIGHT_PROFILE } from "./prefab-flight";
+import { AUTO_TRANSIT_DISTANCE, TRANSIT_SPEED } from "./supercruise";
+
+type Fix = { x: number; y: number };
+export type RouteMotion = Fix & {
+  heading: number;
+  omega: number;
+  vx: number;
+  vy: number;
+};
+export type RouteStage =
+  "Aligning" | "Cruising" | "Approach" | "Braking" | "Arrived";
+export const cruiseSpeed = (envelope: FlightEnvelope | undefined) =>
+  envelope?.cruiseSpeed ?? STANDARD_CRUISE_SPEED;
+export function parseFlightEnvelope(
+  json: string | undefined,
+): FlightEnvelope | undefined {
+  if (!json) return;
+  try {
+    const e = JSON.parse(json);
+    if (
+      e.cruiseSpeed !== undefined &&
+      e.cruiseSpeed !== 0 &&
+      (!Number.isFinite(e.cruiseSpeed) ||
+        e.cruiseSpeed < STANDARD_CRUISE_SPEED ||
+        e.cruiseSpeed > SUPERCRUISE_SPEED)
+    )
+      return;
+    if (
+      [
+        e.forward,
+        e.reverse,
+        e.left,
+        e.right,
+        e.angularPositive,
+        e.angularNegative,
+      ].every((v) => Number.isFinite(v) && v >= 0)
+    )
+      return e;
+  } catch {
+    // A pending or rejected flight compilation cannot steer a route.
+  }
+}
+
+export function canNavigate(
+  e: FlightEnvelope | undefined,
+): e is FlightEnvelope {
+  return (
+    !!e &&
+    cruiseSpeed(e) > 0 &&
+    e.forward > 0 &&
+    e.reverse > 0 &&
+    e.angularPositive > 0 &&
+    e.angularNegative > 0
+  );
+}
+
+/** Pilot inputs that bring a ship to a point and stop it there. */
+export function guidance(
+  ship: RouteMotion,
+  goal: Fix,
+  envelope: FlightEnvelope,
+) {
+  const dx = goal.x - ship.x,
+    dy = goal.y - ship.y;
+  const distance = Math.hypot(dx, dy);
+  const speed = Math.hypot(ship.vx, ship.vy);
+  const drift = Math.atan2(-dx, dy) - ship.heading;
+  const error = Math.atan2(Math.sin(drift), Math.cos(drift));
+  const command = (
+    stage: RouteStage,
+    turn = 0,
+    throttle = 0,
+    sprint = false,
+  ) => ({ stage, turn, throttle, sprint });
+  if (
+    !Number.isFinite(distance + speed + error + ship.omega) ||
+    !canNavigate(envelope)
+  )
+    return command("Braking");
+  if (distance < 4)
+    return command(
+      speed < 0.45 && Math.abs(ship.omega) <= 0.033 ? "Arrived" : "Braking",
+    );
+  // Budget six 20 Hz samples for observation and command delivery. Turn
+  // is a rate request. The server closes the loop on actual angular velocity.
+  const profile = PREFAB_FLIGHT_PROFILE;
+  const turn =
+    headingCaptureRate(error, profile, envelope, 0.3) / profile.maxAngularSpeed;
+  // Settle accurately before spooling up. Close in, tolerate a small cross-track
+  // error so the pilot never chases a moving bearing directly over the mark.
+  const crossTrack = 1.5 / distance;
+  const tolerance =
+    speed < 2 && distance > 50
+      ? Math.min(0.003, Math.max(0.0005, crossTrack))
+      : Math.max(0.018, crossTrack);
+  // An inherited spin can cross the bearing even while the nose appears
+  // aligned. Hold zero throttle until the opposite jets can arrest it.
+  const braking = Math.min(
+    profile.maxAngularAcceleration,
+    ship.omega > 0 ? envelope.angularNegative : envelope.angularPositive,
+  );
+  if (
+    Math.abs(error) > tolerance ||
+    Math.abs(ship.omega) > 0.033 ||
+    ship.omega ** 2 / (2 * braking) > tolerance
+  )
+    return command("Aligning", turn);
+  // Keep the ordinary approach curve below 90 m/s. Above it use the extra
+  // distance to brake at 85% of available reverse acceleration, reserving
+  // the whole approach for settling and lateral correction (v² = u² + 2as).
+  const limit = cruiseSpeed(envelope);
+  const reverse = Math.min(profile.maxAcceleration, envelope.reverse);
+  const remaining = distance - 2;
+  const approach = STANDARD_CRUISE_SPEED ** 2 / (0.92 * reverse);
+  const wanted = Math.min(
+    limit,
+    Math.sqrt(
+      remaining > approach
+        ? STANDARD_CRUISE_SPEED ** 2 +
+            2 * 0.85 * reverse * (remaining - approach)
+        : 0.92 * reverse * remaining,
+    ),
+    (distance - 1) * 0.56,
+  );
+  if (
+    wanted > SHIP_FLIGHT_SPEED.forward &&
+    straightCruise(ship, { sprint: true, turn: 0, throttle: 1 })
+  )
+    return command("Cruising", 0, wanted / limit, true);
+  return command(
+    "Approach",
+    Math.abs(error) > crossTrack ? turn : 0,
+    Math.min(1, wanted / SHIP_FLIGHT_SPEED.forward),
+  );
+}
+
+/** Something solid to fly around, with the free space it wants included. */
+export type RouteObstacle = Fix & { radius: number };
+/** A leg passes this much farther out than the circle it goes around. */
+const LEG_OUT = 1.15;
+/** How far a leg goes on past the point where it touches that circle. */
+const LEG_ON = 0.45;
+
+/** The circle leaves the goal itself reachable: a ship may stop beside a station. */
+const roomFor = (o: RouteObstacle, goal: Fix) => ({
+  ...o,
+  radius: Math.min(
+    o.radius,
+    Math.max(0, Math.hypot(goal.x - o.x, goal.y - o.y) - 1),
+  ),
+});
+/** How far along the straight way from `from` to `to` it comes too close; undefined when clear. */
+function meets(from: Fix, to: Fix, o: RouteObstacle) {
+  const dx = to.x - from.x,
+    dy = to.y - from.y,
+    length = Math.hypot(dx, dy);
+  if (!length || !o.radius) return;
+  const along = ((o.x - from.x) * dx + (o.y - from.y) * dy) / length;
+  // Always allow flying away from it.
+  if (along <= 0) return;
+  const at = Math.min(along, length);
+  return Math.hypot(
+    from.x + (dx / length) * at - o.x,
+    from.y + (dy / length) * at - o.y,
+  ) < o.radius
+    ? along
+    : undefined;
+}
+
+/** The next point on the way when something solid is in between; undefined: fly straight there. */
+export function routeLeg(
+  from: Fix,
+  goal: Fix,
+  obstacles: readonly RouteObstacle[],
+): Fix | undefined {
+  const around = obstacles.map((o) => roomFor(o, goal));
+  let first: RouteObstacle | undefined,
+    nearest = Infinity;
+  for (const o of around) {
+    const along = meets(from, goal, o);
+    if (along !== undefined && along < nearest) {
+      nearest = along;
+      first = o;
+    }
+  }
+  if (!first) return;
+  const { x, y, radius } = first,
+    cx = x - from.x,
+    cy = y - from.y,
+    distance = Math.hypot(cx, cy);
+  // Too close already: straight out first.
+  if (distance <= radius) {
+    const out = radius * LEG_OUT + 1,
+      ux = distance ? -cx / distance : 1,
+      uy = distance ? -cy / distance : 0;
+    return { x: x + ux * out, y: y + uy * out };
+  }
+  const wide = Math.min(radius * LEG_OUT, (radius + distance) / 2),
+    bend = Math.asin(wide / distance),
+    length = Math.sqrt(distance ** 2 - wide ** 2) + wide * LEG_ON,
+    bearing = Math.atan2(cy, cx);
+  const leg = (side: number) => ({
+    x: from.x + Math.cos(bearing + side * bend) * length,
+    y: from.y + Math.sin(bearing + side * bend) * length,
+  });
+  // The shorter way round, unless something else stands there.
+  const side = cx * (goal.y - from.y) - cy * (goal.x - from.x) >= 0 ? 1 : -1;
+  return (
+    [side, -side]
+      .map(leg)
+      .find((to) =>
+        around.every((o) => o === first || meets(from, to, o) === undefined),
+      ) ?? leg(side)
+  );
+}
+
+/** Lining up and speeding up before supercruise, and settling after it. */
+const TRANSIT_EXTRA_SECONDS = 20;
+/** A rough time left, for the display only. */
+export function routeSeconds(
+  distance: number,
+  envelope: FlightEnvelope,
+  inField: boolean,
+) {
+  if (inField) return distance / TRANSIT_SPEED + 5;
+  if (distance >= AUTO_TRANSIT_DISTANCE)
+    return distance / TRANSIT_SPEED + TRANSIT_EXTRA_SECONDS;
+  const speed = cruiseSpeed(envelope),
+    brake = Math.min(envelope.forward, envelope.reverse);
+  if (!(speed > 0) || !(brake > 0)) return Infinity;
+  return distance < speed ** 2 / brake
+    ? 2 * Math.sqrt(distance / brake)
+    : distance / speed + speed / brake;
+}

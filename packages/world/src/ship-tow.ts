@@ -171,7 +171,7 @@ export function stepShipTows(ctx: Context) {
       continue;
     }
     ctx.db.shipTow.shipId.delete(shipId);
-    zeroShipPilotInputs(ctx, shipId);
+    zeroShipPilotInputs(ctx, shipId, "Towed");
     relocateShip(ctx, shipId, HOME_SYSTEM, { ...berth, heading: 0 }, 0);
     recordLifecycleEvent(
       ctx,

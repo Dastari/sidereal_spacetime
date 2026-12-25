@@ -31,7 +31,7 @@ export type PilotIntentRejectionReason =
   | "occupy-station";
 
 /** True when a powered, non-browned-out ship's flight failed due to empty/insufficient fuel for a step (#596). */
-function isShipOutOfFuel(
+export function isShipOutOfFuel(
   ctx: Pick<ConstructionPilotContext, "db">,
   shipId: string,
 ): boolean {
