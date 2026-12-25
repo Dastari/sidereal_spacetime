@@ -3899,9 +3899,9 @@
       "deck": 2,
       "room": "lobby",
       "kind": "sign-hanging",
-      "at": [134, 57],
+      "at": [134, 55],
       "rotationDeg": 0,
-      "posts": [[140.4, 57]]
+      "posts": [[140.4, 55]]
     },
     {
       "id": "sign-hanging-142",
@@ -3909,11 +3909,11 @@
       "deck": 2,
       "room": "gunsmith",
       "kind": "sign-hanging",
-      "at": [100, 9],
+      "at": [100, 7],
       "rotationDeg": 0,
       "posts": [
-        [95.6, 9],
-        [104.4, 9]
+        [95.6, 7],
+        [104.4, 7]
       ]
     },
     {
@@ -3940,9 +3940,9 @@
       "deck": 3,
       "room": "ring",
       "kind": "sign-hanging",
-      "at": [134, 103],
+      "at": [134, 101],
       "rotationDeg": 0,
-      "posts": [[138.4, 103]]
+      "posts": [[138.4, 101]]
     },
     {
       "id": "sign-hanging-146",
@@ -4030,11 +4030,11 @@
       "deck": 1,
       "room": "shops",
       "kind": "sign-hanging",
-      "at": [174, 72],
+      "at": [174, 71],
       "rotationDeg": 0,
       "posts": [
-        [169.6, 72],
-        [181.15, 72]
+        [169.6, 71],
+        [181.15, 71]
       ]
     },
     {

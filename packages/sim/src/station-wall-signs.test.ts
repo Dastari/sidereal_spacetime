@@ -1,4 +1,8 @@
 import { expect, it } from "vitest";
+import {
+  stationDoorSigns,
+  stationSigns,
+} from "@sidereal/content/station-wayfinding";
 import { stationStructure } from "./station-structure";
 import { wallPrintsOf } from "./station-wall-signs";
 
@@ -16,4 +20,24 @@ it("prints no room name behind a wall chart", () => {
       ).map(() => p.id);
     });
   expect(behind).toEqual([]);
+});
+
+it("no hanging sign covers the name over a door when north is up", () => {
+  const { plan } = stationStructure("keystone", 1)!;
+  const names = stationDoorSigns(plan).filter((door) => door.facing === 0);
+  const over = stationSigns(plan)
+    .filter((sign) => sign.across[0] === 0)
+    .flatMap((sign) =>
+      names
+        .filter(
+          (door) =>
+            door.from === sign.room &&
+            Math.abs(door.at[0] - sign.at[0]) <
+              (sign.columns * sign.cellWidth) / 2 &&
+            door.at[1] > sign.at[1] &&
+            door.at[1] - sign.at[1] < 5,
+        )
+        .map((door) => `${sign.id} before ${door.name}`),
+    );
+  expect(over).toEqual([]);
 });
