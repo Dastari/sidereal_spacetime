@@ -17,6 +17,7 @@ vi.mock("../station-power", () => ({
   }),
 }));
 import { CHIT_LIMIT } from "@sidereal/content/currencies";
+import { EXPERIENCE } from "@sidereal/content/progression";
 import { QUESTS } from "@sidereal/content/stories/quests";
 import { SCENES } from "@sidereal/content/stories/scenes";
 import {
@@ -683,7 +684,10 @@ describe("a job of the counter", () => {
     start(QUARTERMASTER);
     choose("Do you have a patrol for me?");
     expect(talk().offer).toMatchObject({
-      reward: { credits: 600, chits: 20, chitsOf: "federation" },
+      reward: {
+        ...{ credits: 600, chits: 20, chitsOf: "federation" },
+        experience: EXPERIENCE.patrol,
+      },
       repeatMinutes: 15,
     });
     choose("I will fly it.");
@@ -693,7 +697,11 @@ describe("a job of the counter", () => {
     });
     expect(w.db.characterQuest.iter()).toEqual([]);
     expect(quests()).toMatchObject([
-      { name: "Patrol around the station", steps: [{ have: 0, of: 4 }] },
+      {
+        name: "Patrol around the station",
+        steps: [{ have: 0, of: 4 }],
+        leadsTo: "helm",
+      },
     ]);
     w.db.characterJob.id.update({ ...job(), state: "done", pointsDone: 4 });
     expect(quests()[0]).toMatchObject({

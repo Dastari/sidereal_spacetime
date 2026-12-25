@@ -382,7 +382,11 @@ import {
 } from "./objects";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import type { SceneState, SpaceBodyState } from "@sidereal/render";
-import { boardingAhead, type ShipInside } from "./station-boarding";
+import {
+  boardingAhead,
+  ownShipDoor,
+  type ShipInside,
+} from "./station-boarding";
 import {
   combatActionsFromView,
   crewmatesFromViews,
@@ -2732,6 +2736,7 @@ export default function App({
   const questWay = questLead({
     target: c && ready ? quests.target() : undefined,
     spot: stationSpot.current,
+    ownShip: stationSpot.current && c ? ownShipDoor(c.db) : undefined,
     aboard:
       acceptedInterior && actor?.connected && !seated && !evaBody
         ? {

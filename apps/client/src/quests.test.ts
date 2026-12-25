@@ -290,6 +290,14 @@ it("points from every place to where the followed quest goes on", () => {
   );
   expect(questLead({ target: room, stations, spot: here })).toEqual({});
   expect(questLead({ target: undefined, stations })).toEqual({});
+  // To the helm from the deck of a station: to the hatch of the own ship, if it is docked there.
+  const helmward = { target: targetOf("helm"), stations, spot: here },
+    ownShip = { deck: 2, x: at.x + 1, y: at.y };
+  expect(questLead(helmward)).toEqual({});
+  expect(questLead({ ...helmward, ownShip }).deck).toMatchObject({
+    ...ownShip,
+    label: "Your ship",
+  });
   // From a room far away: to the next door on the way, with the length of the whole way.
   const arrived = { station, deck: 2, x: 100, y: 136 },
     door = questLead({ target, stations, spot: arrived }).deck!;

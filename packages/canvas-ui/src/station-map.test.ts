@@ -81,6 +81,34 @@ describe("finding a place", () => {
     expect(turns).toHaveLength(2);
     for (const [x] of turns) expect(from![0] - x).toBeGreaterThanOrEqual(2);
   });
+  it("goes round the stairs and lifts that stand in a room", () => {
+    const rooms = [...ways.rooms.values()];
+    for (const from of rooms.filter(({ deck }) => deck === 2))
+      for (const to of rooms) {
+        const [x0, y0, x1, y1] = from.rect,
+          way = stationGuide(
+            ways,
+            { ...from, room: from.id, at: [(x0 + x1) / 2, (y0 + y1) / 2] },
+            to.id,
+          );
+        for (const leg of way?.legs.slice(1, -1) ?? [])
+          for (const { id, rect, stops } of plan.links)
+            if (stops.some((s) => s.room === leg.room && s.deck === leg.deck))
+              for (const [i, b] of leg.points.slice(1).entries()) {
+                const a = leg.points[i]!;
+                for (let t = 0; t <= 1; t += 0.05) {
+                  const x = a[0] + (b[0] - a[0]) * t,
+                    y = a[1] + (b[1] - a[1]) * t,
+                    inside =
+                      x > rect[0] + 0.1 &&
+                      x < rect[2] - 0.1 &&
+                      y > rect[1] + 0.1 &&
+                      y < rect[3] - 0.1;
+                  if (inside) throw Error(`${from.id} → ${to.id}: ${id}`);
+                }
+              }
+      }
+  });
   it("shows every room and berth of a deck, in one frame for all decks", () => {
     const decks = [...new Set(plan.rooms.map((room) => room.deck))];
     const scenes = decks.map((deck) => deckScene(plan, "main", deck));
