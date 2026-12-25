@@ -333,6 +333,7 @@ import type { BerthNow } from "@sidereal/content/station-berth-board";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { bodiesFromStation } from "./station/space-openings";
 import { createStationSurround } from "./station/surround";
+import { createShipArea, type ShipFrame } from "./see-ship";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { createStationAhead, type StationDoorstep } from "./station/ahead";
 import { createStationInspector } from "./station/inspect";
@@ -830,7 +831,8 @@ async function buildWorld(
   );
   const backendPreference = backend;
   const scene = new Scene(engine);
-  const seePlayer = createSeePlayer(scene);
+  const seePlayer = createSeePlayer(scene),
+    shipArea = createShipArea();
   pipelinePrewarm = createWebGPUPipelinePrewarm(scene, {
     prewarm: options.webgpuPrewarm,
     asyncPipelineCreation: options.webgpuAsyncPipelines,
@@ -1036,8 +1038,7 @@ async function buildWorld(
   const shipEquipment: InstalledPlacement[] = [];
   let assetFailure = false;
   let walkingElevation = 0.1875;
-  let constructionFrame:
-    { centerX: number; centerY: number; halfExtent: number } | undefined;
+  let constructionFrame: ShipFrame | undefined;
   let updateConstructionView:
     ((position: Vector3, interior: boolean) => void) | undefined;
   let updateConstructionDoors:
@@ -3109,10 +3110,17 @@ async function buildWorld(
           !insideStation &&
           state.berthHeading !== undefined &&
           constructionFrame
-          ? {
-              middle: shipRoot.getAbsolutePosition(),
-              radiusM: constructionFrame.halfExtent,
-            }
+          ? shipArea(
+              shipRoot,
+              constructionFrame,
+              walkingElevation,
+              displayed,
+              docksNow && {
+                plan: docksNow.plan,
+                pose: docksNow.pose,
+                berthId: docksNow.viewer?.berthId,
+              },
+            )
           : undefined,
       )
     ) {
