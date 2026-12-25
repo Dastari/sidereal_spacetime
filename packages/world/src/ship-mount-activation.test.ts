@@ -15,6 +15,7 @@ import {
 } from "./ship-rearm";
 import { shipAmmoPrice } from "@sidereal/content/ship-ammunition";
 import { expect, test, vi } from "vitest";
+import { shipHullPercent } from "./combat-damage";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
@@ -1615,7 +1616,8 @@ test("an uncrewed Sentinel uses each powered turret, turns its traces and pays f
   const round = layout.definitions.ammoTypes.find(
     (a) => a.id === layout.installed(guns[0].mount)?.weapon?.ammoType,
   )!;
-  expect(initial).toBe(round.massKgPerRound * 1000 * 2 * guns.length);
+  const shot = round.massKgPerRound * 1000 * 2;
+  expect(initial).toBe(shot * guns.length);
   ctx.contacts = [{ shipId }];
   const traces = visibleShipMountTraces(ctx);
   expect(traces).toHaveLength(guns.length);
@@ -1632,7 +1634,11 @@ test("an uncrewed Sentinel uses each powered turret, turns its traces and pays f
   tick();
   expect(spent()).toBe(initial);
   near.x = -48;
-  advance(200000n);
+  // Slower than the same guns of a ship.
+  advance(400000n);
+  tick();
+  expect(spent()).toBe(initial);
+  advance(1200000n);
   tick();
   expect(spent()).toBe(2 * initial);
   expect(
@@ -1640,6 +1646,69 @@ test("an uncrewed Sentinel uses each powered turret, turns its traces and pays f
       (t) => t.sequence === 2n && t.localHeading > 0.25,
     ),
   ).toBe(true);
+});
+
+test("a platform hits a ship that keeps still and mostly misses one that flies across its sights", () => {
+  const hits = (vx: number) => {
+    const { ctx, db, near, far, tick, advance } = platformFixture();
+    Object.assign(near, { vx });
+    far.systemId = "away";
+    ctx.contacts = [{ shipId }];
+    let n = 0,
+      shots = 0;
+    for (let i = 0; i < 14; i++) {
+      tick();
+      for (const { hit } of visibleShipMountTraces(ctx)) {
+        shots++;
+        n += +hit;
+      }
+      db.shipComponentDamage.values.clear();
+      advance(1800000n);
+    }
+    expect(shots).toBe(56);
+    return n / shots;
+  };
+  expect(hits(0)).toBeGreaterThan(0.95);
+  expect(hits(30)).toBeLessThan(0.7);
+  expect(hits(60)).toBeLessThan(0.4);
+});
+
+test("the three guns of a starter ship need about half a minute for a platform", () => {
+  const { ctx, advance } = fixture(),
+    { db } = ctx,
+    own = { shipId, x: 0, y: 0, heading: 0, systemId: "home" },
+    find = db.constructionInstance.id.find;
+  db.contacts = [own, { ...own, shipId: "platform", y: 121 }];
+  db.shipWorldMotion.shipId = {
+    find: (id: string) => db.contacts.find((row: any) => row.shipId === id),
+  };
+  db.defensePlatform = {
+    shipId: { find: (id: string) => (id === "platform" ? {} : undefined) },
+  };
+  db.constructionInstance.id.find = (id: string) =>
+    id === "platform"
+      ? {
+          ...find(id),
+          documentJson: JSON.stringify({
+            prefab: { document: prefabById("fed.s.sentinel"), catalog },
+          }),
+        }
+      : find(id);
+  const core = () => shipHullPercent(ctx, "platform"),
+    seen = [core()];
+  let ms = 0;
+  while (core() && ms < 60_000) {
+    for (const mountId of ["turret", "guns-a", "guns-b"])
+      if (core()) fire(ctx, { ...cmd, mountId, operationId: mountId + ms });
+    advance();
+    ms += 400;
+    seen.push(core());
+  }
+  expect(ms / 1000).toBeGreaterThan(20);
+  expect(ms / 1000).toBeLessThan(40);
+  // Every hit shows: nobody shoots for half a minute at a number that stands still.
+  expect(seen[0]).toBe(100);
+  expect(seen[Math.floor(seen.length / 2)]).toBeLessThan(75);
 });
 
 test("a friendly blocks the closest target, allowing a clear second target without friendly fire", () => {
