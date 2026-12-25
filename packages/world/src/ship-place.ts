@@ -31,6 +31,7 @@ import {
 } from "./ship-motion";
 import { sightFromStation } from "./space-sight";
 import { wakeShipFlight } from "./ship-rest";
+import { oncePerRun } from "./view-run";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 type PlaceTables =
@@ -330,8 +331,15 @@ type PlacedMotion = ShipMotionRow & {
   placedCell?: () => { cellX: number; cellY: number };
 };
 function placedMotion(db: PlaceDb, place: Place): PlacedMotion {
-  let row: ShipMotionRow | null | undefined;
+  let row: ShipMotionRow | null | undefined,
+    at: { cellX: number; cellY: number } | undefined;
   const exact = () => (row ??= shipMotionOf(db, place.shipId))!;
+  const cellOf = () => {
+    const cell = db.shipCell?.shipId.find(place.shipId);
+    return cell
+      ? { cellX: Number(cell.cellX), cellY: Number(cell.cellY) }
+      : spatialCell(exact());
+  };
   return Object.defineProperty(
     {
       shipId: place.shipId,
@@ -367,12 +375,7 @@ function placedMotion(db: PlaceDb, place: Place): PlacedMotion {
     },
     "placedCell",
     {
-      value: () => {
-        const cell = db.shipCell?.shipId.find(place.shipId);
-        return cell
-          ? { cellX: Number(cell.cellX), cellY: Number(cell.cellY) }
-          : spatialCell(exact());
-      },
+      value: () => (at ??= cellOf()),
       enumerable: false,
     },
   );
@@ -411,10 +414,10 @@ export function placedShips(db: PlaceDb & Partial<Pick<Db, "worldSystem">>) {
       enumerable: true,
       value: {
         shipId: {
-          find(id: string) {
+          find: oncePerRun((id: string) => {
             const place = places.shipId.find(id);
             return place ? placedMotion(db, place) : shipMotionOf(db, id);
-          },
+          }),
         },
         by_system: { filter: (id: string) => shipMotionsIn(db, id) },
         by_cell: {
@@ -432,7 +435,7 @@ export function placedShips(db: PlaceDb & Partial<Pick<Db, "worldSystem">>) {
       enumerable: true,
       value: {
         id: {
-          find(id: string) {
+          find: oncePerRun((id: string) => {
             if (!known.id.find(id)) return systems.id.find(id);
             let row: SystemRow | null | undefined;
             const exact = () => (row ??= systems.id.find(id))!;
@@ -451,7 +454,7 @@ export function placedShips(db: PlaceDb & Partial<Pick<Db, "worldSystem">>) {
                 return exact().lastSimulationTick;
               },
             };
-          },
+          }),
         },
         iter: () => systems.iter(),
         count: () => systems.count(),
