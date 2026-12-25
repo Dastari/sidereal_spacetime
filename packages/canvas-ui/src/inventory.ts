@@ -1640,7 +1640,7 @@ export function createInventoryUI(
   const categoryIcons: Record<ItemCategory, KitIcon> = {
     All: "grid",
     Weapons: "pistol",
-    Armor: "shield",
+    Armour: "shield",
     Tools: "wrench",
     Supplies: "medkit",
     Storage: "cargo",

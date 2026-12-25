@@ -4,6 +4,8 @@ import { drawEmptyState, drawSurface } from "../kit/display/card";
 import { drawPlate } from "../kit/display/hud";
 import { drawIcon } from "../kit/display/icon";
 import { controlHeight } from "../kit/display/layout";
+import { drawInputHint } from "../kit/display/input-hint";
+import type { ActionId } from "../input/actions";
 import {
   alpha,
   clampLines,
@@ -48,6 +50,8 @@ export interface QuestView {
   readonly tracked: boolean;
   /** There is a way to its next place from here. */
   readonly way: boolean;
+  /** The first job of a new player: the keys of the moment stand under it. */
+  readonly lesson?: boolean;
   /** Seconds left to do it, where there is a limit. */
   readonly leftS?: number;
   /** Why it failed, in words. It can be taken again. */
@@ -535,21 +539,55 @@ export function createQuestLog(
   };
 }
 
-/** Changes when the picture has to: a clock that runs down. */
-export const questClockRevision = (quests: readonly QuestView[]) =>
-  quests
-    .filter((q) => q.tracked && (q.leftS !== undefined || q.failed))
-    .map((q) => `${q.id}:${Math.floor(q.leftS ?? -1)}`)
-    .join("|");
-/** The followed quests at the edge of the screen: the name and what is next, nothing more. */
+/** What somebody has to press who has never played, by where they are. */
+export const lessonKeys = (at: {
+  readonly helm: boolean;
+  /** The deck is in the picture, not the ship from outside. */
+  readonly deck: boolean;
+}): readonly (readonly [actions: readonly ActionId[], does: string])[] =>
+  at.helm
+    ? [
+        [["forward", "back"], "Forward, back"],
+        [["left", "right"], "Turn"],
+        [["view"], at.deck ? "Look outside" : "Look inside"],
+      ]
+    : [
+        [["forward", "left", "back", "right"], "Walk"],
+        [["interact"], "Use"],
+      ];
+
+/** Changes when the tracker or the notice has to be painted again, also while nothing else happens. */
+export const questRevision = (
+  quests: readonly QuestView[],
+  notice?: QuestNoticeView,
+) =>
+  [
+    notice && `${notice.title}:${notice.detail}`,
+    ...quests
+      .filter((q) => q.tracked)
+      .map(({ id, steps, ready, failed, leftS }) =>
+        [
+          id,
+          steps.map((s) => `${s.done}${s.have}`).join(),
+          ready,
+          failed,
+          leftS !== undefined && Math.floor(leftS),
+        ].join(":"),
+      ),
+  ].join("|");
+/** The followed quests at the edge of the screen: the name and what is next, nothing more. A small
+ * screen has room for `most` of them. The first job shows `keys` too. */
 export function drawQuestTracker(
   ui: CanvasUI,
   r: Rect,
   quests: readonly QuestView[],
+  most = 3,
+  keys: ReturnType<typeof lessonKeys> = [],
 ) {
-  const LINE = 18;
+  const LINE = 18,
+    KEY = 29;
   let y = r.y;
-  for (const q of quests.filter((q) => q.tracked).slice(0, 3)) {
+  for (const q of quests.filter((q) => q.tracked).slice(0, most)) {
     const step = q.ready || q.failed ? undefined : q.steps.find((s) => !s.done),
       left = q.failed ? undefined : q.leftS,
       count = step?.of ? `${step.have ?? 0} / ${step.of}` : "",
@@ -563,7 +601,9 @@ export function drawQuestTracker(
         "label",
       ),
       tone = q.failed ? palette.red : q.ready ? palette.green : palette.text,
-      h = 40 + (lines.length + (left === undefined ? 0 : 1)) * LINE;
+      caps = q.lesson ? keys : [],
+      text = 40 + (lines.length + (left === undefined ? 0 : 1)) * LINE,
+      h = text + (caps.length && caps.length * KEY + 5);
     drawPlate(
       ui,
       { x: r.x, y, w: r.w, h },
@@ -596,7 +636,57 @@ export function drawQuestTracker(
         align: "right",
         color: palette.gold,
       });
+    caps.forEach(([actions, does], i) => {
+      const x = r.x + 14,
+        at = y + text + i * KEY,
+        // The stick of a gamepad moves, whatever its buttons do.
+        hints =
+          ui.inputModality === "gamepad" && actions.length > 1
+            ? [{ pad: "ls" } as const]
+            : actions.map((action) => ({ action }));
+      let used = 0;
+      for (const hint of hints)
+        used += drawInputHint(ui, x + used, at, hint, { size: 24 }) + 5;
+      used -= 5;
+      drawText(ui, does, x + used + 10, at + 4, {
+        size: 14,
+        color: palette.muted,
+        width: r.w - 38 - used,
+      });
+    });
     y += h + 8;
   }
   return y - r.y;
+}
+
+export interface QuestNoticeView {
+  readonly title: string;
+  readonly detail: string;
+  /** On the clock of `performance.now()`. */
+  readonly until: number;
+}
+export const QUEST_NOTICE_H = 60;
+/** "Step done" and what comes next, for a few seconds. */
+export function drawQuestNotice(
+  ui: CanvasUI,
+  r: Rect,
+  { title, detail, until }: QuestNoticeView,
+) {
+  drawPlate(ui, r, { accent: palette.green, passive: true });
+  drawIcon(ui, { x: r.x + 14, y: r.y + 17, w: 26, h: 26 }, "check", {
+    color: palette.green,
+    weight: 1.3,
+  });
+  const w = r.w - 64;
+  drawText(ui, title, r.x + 52, r.y + (detail ? 10 : 20), {
+    size: 17,
+    width: w,
+  });
+  if (detail)
+    drawText(ui, detail, r.x + 52, r.y + 34, {
+      size: 14,
+      color: palette.gold,
+      width: w,
+    });
+  ui.wake(Math.max(50, until - performance.now()));
 }

@@ -15,7 +15,9 @@ import { drawSpecimens, type KitPage } from "./kit/gallery-page";
 import { drawNoticeMeter } from "./notice-meter";
 import {
   drawQuestOffer,
+  drawQuestNotice,
   drawQuestTracker,
+  QUEST_NOTICE_H,
   type QuestView,
   drawTalkChoice,
   drawWarning,
@@ -403,6 +405,20 @@ const lift: KitPage = {
           height: 196,
           draw: (r) =>
             void drawQuestTracker(ui, { ...r, w: Math.min(260, r.w) }, QUESTS),
+        },
+        {
+          label: "A step of a quest is done",
+          height: 70,
+          draw: (r) =>
+            drawQuestNotice(
+              ui,
+              { ...r, w: Math.min(360, r.w), h: QUEST_NOTICE_H },
+              {
+                title: "Step done",
+                detail: "Next: bring two medkits to the quartermaster",
+                until: Infinity,
+              },
+            ),
         },
         {
           label: "A quest offer",

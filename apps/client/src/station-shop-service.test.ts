@@ -4,6 +4,7 @@ import {
   stationStructure,
   wingToStation,
 } from "@sidereal/sim/station-structure";
+import { itemDetails } from "@sidereal/canvas-ui/item-details";
 import type { DbConnection } from "@sidereal/net";
 import { beforeEach, expect, it, vi } from "vitest";
 import {
@@ -168,6 +169,16 @@ it("shows what the server says is left, and nothing comes back by the clock", ()
   };
   expect(left(1)).toBe(0);
   expect(left(60 * 24)).toBe(0);
+});
+it("shows what a hand can use before what waits for its use", () => {
+  world("general");
+  const usable = (
+    windows.read().goods as { definition: Parameters<typeof itemDetails>[0] }[]
+  )
+    .filter(({ definition }) => definition.category)
+    .map(({ definition }) => itemDetails(definition).usable);
+  expect(usable).toContain(false);
+  expect(usable.lastIndexOf(true)).toBeLessThan(usable.indexOf(false));
 });
 it("sends the price shown and the inventory revision, one order at a time", async () => {
   const w = world("weapons");

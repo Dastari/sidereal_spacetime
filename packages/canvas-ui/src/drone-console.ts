@@ -408,6 +408,17 @@ export function createDroneSetup(ui: CanvasUI, id: string) {
         s.endlessAmmo ? "endless" : "normal",
         (value) => actions.ammo(value === "endless"),
       );
+      return y - r.y;
+    },
+    /** What stands in the arena, and the two buttons. They stay in sight while the settings scroll. */
+    foot(
+      r: Rect,
+      s: DroneConsoleState,
+      order: DroneOrder,
+      actions: DroneConsoleActions,
+      touch: boolean,
+    ) {
+      let y = r.y;
       const over = order.count > s.room;
       const line =
         s.error ??
@@ -457,10 +468,11 @@ export function createDroneSetup(ui: CanvasUI, id: string) {
           pending: s.pending,
         },
       );
-      return y + tall - r.y;
     },
   };
 }
+/** The line and the two buttons under the settings. */
+export const footHeight = (touch: boolean) => 28 + (touch ? 48 : 42);
 
 /** What the chosen side can be beaten for, lowest first. */
 export const prizeRows = (
@@ -596,6 +608,7 @@ export function createDroneConsole(
     owner: CanvasUI | undefined,
     setup: ReturnType<typeof createDroneSetup>,
     board: ReturnType<typeof createDroneBoard>,
+    settings: ReturnType<typeof createScrollArea>,
     prizes: ReturnType<typeof createPrizeBoard>;
   let page: string = first,
     order = FIRST_ORDER;
@@ -614,6 +627,9 @@ export function createDroneConsole(
         manager = createWindowManager(ui);
         setup = createDroneSetup(ui, "drone-setup");
         board = createDroneBoard(ui, "drone-board");
+        settings = createScrollArea(ui, "drone-settings", {
+          label: "Drone settings",
+        });
         prizes = createPrizeBoard(ui, "drone-prizes");
       }
       const touch = ui.pointerType === "touch" || ui.width < 540;
@@ -634,7 +650,7 @@ export function createDroneConsole(
             minimumWidth: 320,
             minimizable: false,
             onClose: close,
-            draw: ({ content, touch }) => {
+            draw: ({ viewport: content, touch }) => {
               const tabs = touch ? 44 : 34;
               drawTabs(
                 ui,
@@ -675,11 +691,10 @@ export function createDroneConsole(
                 board.draw(body, state);
                 return content.h;
               }
-              return (
-                tabs +
-                12 +
-                setup.draw(
-                  body,
+              const foot = footHeight(touch);
+              settings.draw({ ...body, h: body.h - foot - 8 }, (v) => ({
+                h: setup.draw(
+                  { x: v.x, y: v.y, w: v.w - 4, h: 0 },
                   state,
                   order,
                   (next) => {
@@ -688,8 +703,16 @@ export function createDroneConsole(
                   },
                   actions,
                   touch,
-                )
+                ),
+              }));
+              setup.foot(
+                { ...body, y: body.y + body.h - foot, h: foot },
+                state,
+                order,
+                actions,
+                touch,
               );
+              return content.h;
             },
           },
         ],
