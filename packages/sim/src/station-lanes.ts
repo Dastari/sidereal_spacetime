@@ -236,14 +236,25 @@ export function berthHalfM(plan: StationPlan, berth: StationBerth) {
   );
 }
 
+/** Unique gate label for a lane: district letter alone when singular, else letter + 1-based index. */
+export function laneGateLabel(plan: StationPlan, laneId: string): string {
+  const lane = plan.lanes.find(({ id }) => id === laneId);
+  if (!lane) return "";
+  const letter =
+    plan.districts.find(({ id }) => id === lane.district)?.letter ?? "";
+  if (!letter) return laneId.toUpperCase();
+  const sameDistrict = plan.lanes.filter((l) => l.district === lane.district);
+  if (sameDistrict.length <= 1) return letter;
+  return `${letter}${sameDistrict.findIndex((l) => l.id === lane.id) + 1}`;
+}
+
 /** Every lane's gate: on the lane near its open end, lamps on both sides. */
 export function laneGates(plan: StationPlan) {
   return plan.lanes.map((lane) => {
     const { at, dir } = pointAlong(lane.points, LANE_LAMPS.gateM);
     return {
       laneId: lane.id,
-      letter:
-        plan.districts.find(({ id }) => id === lane.district)?.letter ?? "",
+      letter: laneGateLabel(plan, lane.id),
       at,
       dir,
       halfM: lane.width / 2 + 4,
@@ -460,7 +471,7 @@ export function approachAdvice(
     if (near.distance > route.lane.width * 1.5)
       return say(
         "gate",
-        `Fly to Gate ${plan.districts.find(({ id }) => id === route.lane.district)?.letter ?? ""}.`,
+        `Fly to Gate ${laneGateLabel(plan, route.lane.id)}.`,
         len(sub(pointAlong(route.lane.points, LANE_LAMPS.gateM).at, at)),
       );
     if (speedMs > 40)

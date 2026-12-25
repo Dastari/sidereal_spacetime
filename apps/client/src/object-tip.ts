@@ -89,6 +89,8 @@ export interface TipObject {
   quiet?: boolean;
   /** The pointer means it from any distance. */
   farOff?: boolean;
+  /** Higher wins among unpointed near targets (e.g. airlock cycle over locker). */
+  priority?: number;
   offers: readonly TipOffer[];
 }
 export interface TipInput {
@@ -152,6 +154,7 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
         bearing: Math.atan2(x - at.x, y - at.y),
         usable: !object.quiet && answers(object, actor),
         own: object.own,
+        priority: object.priority,
       },
     ];
   });
