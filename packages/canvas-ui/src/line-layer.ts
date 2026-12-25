@@ -45,6 +45,13 @@ void main() {
   }
   gl_FragColor = vec4(vTone.rgb, vTone.a * a);
 }`;
+const partsOf = (buffer: Buffer) =>
+  Object.fromEntries(
+    PARTS.map(([kind, offset, size]) => [
+      kind,
+      buffer.createVertexBuffer(kind, offset, size, LINE_STRIDE),
+    ]),
+  );
 /** Lines as triangles, drawn between the 3D picture and the canvases of the
  * interface. A change sends a few kilobytes, not the area it covers. */
 export class LineLayer extends Layer {
@@ -132,10 +139,3 @@ export class LineLayer extends Layer {
     super.dispose();
   }
 }
-const partsOf = (buffer: Buffer) =>
-  Object.fromEntries(
-    PARTS.map(([kind, offset, size]) => [
-      kind,
-      buffer.createVertexBuffer(kind, offset, size, LINE_STRIDE),
-    ]),
-  );

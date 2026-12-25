@@ -146,6 +146,7 @@ import LootSalvageItemReducer from "./loot_salvage_item_reducer";
 import MergeInventoryStacksReducer from "./merge_inventory_stacks_reducer";
 import MoveCargoContainerReducer from "./move_cargo_container_reducer";
 import MoveInventoryItemReducer from "./move_inventory_item_reducer";
+import OpenFactoryMachineReducer from "./open_factory_machine_reducer";
 import OpenStationRackReducer from "./open_station_rack_reducer";
 import OperatorApplySystemFieldsReducer from "./operator_apply_system_fields_reducer";
 import OperatorAssignPrefabShipReducer from "./operator_assign_prefab_ship_reducer";
@@ -423,6 +424,7 @@ import OwnRearmStationRow from "./own_rearm_station_table";
 import OwnRepairBaysRow from "./own_repair_bays_table";
 import OwnRepairOfferRow from "./own_repair_offer_table";
 import OwnResaleOffersRow from "./own_resale_offers_table";
+import OwnRescueSuitRow from "./own_rescue_suit_table";
 import OwnResearchRow from "./own_research_table";
 import OwnRosterEquipmentRow from "./own_roster_equipment_table";
 import OwnScannerContactsRow from "./own_scanner_contacts_table";
@@ -1234,6 +1236,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnResaleOffersRow),
+  ownRescueSuit: __table({
+    name: 'own_rescue_suit',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnRescueSuitRow),
   ownResearch: __table({
     name: 'own_research',
     indexes: [
@@ -2190,6 +2199,7 @@ const reducersSchema = __reducers(
   __reducerSchema("merge_inventory_stacks", MergeInventoryStacksReducer),
   __reducerSchema("move_cargo_container", MoveCargoContainerReducer),
   __reducerSchema("move_inventory_item", MoveInventoryItemReducer),
+  __reducerSchema("open_factory_machine", OpenFactoryMachineReducer),
   __reducerSchema("open_station_rack", OpenStationRackReducer),
   __reducerSchema("operator_apply_system_fields", OperatorApplySystemFieldsReducer),
   __reducerSchema("operator_assign_prefab_ship", OperatorAssignPrefabShipReducer),

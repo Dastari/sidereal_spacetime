@@ -6,6 +6,8 @@ import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { ShipSkin } from "../structure/skin";
+import { PLAIN_AT } from "../structure/skin-map";
 import { compactExterior, formationBank } from "./compact-exterior";
 
 it("preserves paint and positions, switches with hysteresis and releases both tiers", () => {
@@ -57,6 +59,30 @@ it("preserves paint and positions, switches with hysteresis and releases both ti
     bank.dispose();
     expect(compact.isDisposed()).toBe(true);
     expect(meshes.every((m) => !m.isDisposed())).toBe(true);
+  } finally {
+    engine.dispose();
+  }
+});
+
+it("keeps the panel lines of a hull on the merged ship and leaves its machines plain", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine),
+      parts = Array.from({ length: 8 }, (_, i) => {
+        const mesh = CreateBox("part" + i, {}, scene);
+        mesh.material = new PBRMaterial("paint" + i, scene);
+        return mesh;
+      }),
+      hull = parts[3]!,
+      own = Float32Array.from({ length: 48 }, (_, i) => (i + 1) / 64);
+    new ShipSkin(hull.material as PBRMaterial);
+    hull.setVerticesData("shipSkin", own, false, 2);
+    const { mesh } = compactExterior(parts)!,
+      skin = mesh.getVerticesData("shipSkin")!;
+    expect([...skin.slice(3 * 48, 4 * 48)]).toEqual([...own]);
+    expect(skin[0]).toBeCloseTo(PLAIN_AT[0]);
+    expect(skin[4 * 48 + 1]).toBeCloseTo(PLAIN_AT[1]);
+    expect(mesh.material!.pluginManager!.getPlugin("ShipSkin")).toBeTruthy();
   } finally {
     engine.dispose();
   }

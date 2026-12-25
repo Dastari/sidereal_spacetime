@@ -9,6 +9,7 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { giveRescueSuit } from "./rescue-suit";
 import type world from "./index";
 import { followShip } from "./star-system";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
@@ -528,6 +529,7 @@ export function returnToShip(
     access,
   );
   clearControls(ctx, characterId);
+  giveRescueSuit(ctx, characterId);
   return true;
 }
 

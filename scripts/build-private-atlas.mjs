@@ -146,8 +146,8 @@ cpSync(PACKS, join(outDir, "reviewed-planets"), { recursive: true });
 for (const path of [
   "materials/frontier-workshop.hdr",
   "environment/orion-veil-v1.webp",
-  "wayfarer-access/r002",
-  "hull-access/r001",
+  "wayfarer-access/r003",
+  "hull-access/r002",
   "ship-access/r002",
   "ship-study/wayfarer-authored-r001",
   "ship-study/wayfarer-details-r001",

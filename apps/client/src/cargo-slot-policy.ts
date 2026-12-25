@@ -7,6 +7,7 @@ import type {
 } from "@sidereal/sim/inventory";
 import {
   parseContainerSlotPolicy,
+  placeRefusal,
   planSlotPolicyStock,
   validateContainerAgainstSlotPolicy,
   type ContainerSlotPolicy,
@@ -84,6 +85,8 @@ export function planCompartment(
     placement = result.placements[0];
   }
   const { x, y, rotated } = placement;
+  const closed = placeRefusal(policy, x, y);
+  if (closed) throw Error(closed);
   const location = {
     containerId: destination.id,
     equipmentSlot: "",
