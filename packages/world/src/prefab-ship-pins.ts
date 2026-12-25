@@ -478,7 +478,7 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "cry.m.shard-plan",
-    "eea0f824d67fbf449e0e8f84b92ed2299639b21dd8f8972141fb952e05b3daf2",
+    "945ffbb5f9d961a39bfa9d1574df75d33788fa106bb599e26fe8a7adfcfc267c",
     "d4e74c6b2e0b3c5fe3827220c354bda84ffd1b7a0a6f71a96cd81694c60b3649",
     "Dulcian (Vitreous Choir envoy, size M, plan r1)",
     "lock/cabin.locker.suit",
