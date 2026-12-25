@@ -491,6 +491,7 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
         "hidden",
         "editor",
         target,
+        ...(target === "leads" ? ["needs"] : []),
         ...(counts ? ["count"] : []),
         ...(deed ? ["deed", "place"] : []),
         ...(s.kind === "visit" ? ["seconds"] : []),
@@ -504,6 +505,7 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
     check.oneOf(s.kind, QUEST_STEPS, `${at}.kind`);
     check.text(s.text, `${at}.text`, RULE_LIMITS.choiceLength);
     check.condition(s.when, `${at}.when`);
+    check.condition(s.needs, `${at}.needs`);
     check.music(s.music, `${at}.music`);
     check.actions(s.do, `${at}.do`, "request");
     check.noShop(s.do, `${at}.do`);

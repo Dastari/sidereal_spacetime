@@ -23,6 +23,7 @@ import {
   questState,
   questStep,
   RULE_LIMITS,
+  stepBack,
   stepCount,
   type Facts,
   type Goods,
@@ -446,6 +447,31 @@ function payQuestExperience(
       ...(repeatMinutes ? { everyMs: 1 } : {}),
     });
 }
+/** What a step needs is over, as when the ship has left its berth again. */
+function questsGoBack(ctx: Context, characterId: string) {
+  for (const row of openRows(ctx, characterId)) {
+    const quest = row.waits === "until" ? stepsOf(ctx, row) : undefined,
+      now = quest && countedSteps(quest)[row.step];
+    if (!quest || now?.kind !== "until" || !now.needs) continue;
+    const step = stepBack(
+      quest,
+      row,
+      factsOf(
+        ctx,
+        characterId,
+        stationPlaceOf(ctx, characterId)?.stationId ?? "",
+        quest.giver,
+      ),
+    );
+    if (step !== undefined)
+      ctx.db.characterQuest.id.update({
+        ...row,
+        step,
+        have: 0,
+        waits: waitsFor(quest, step),
+      });
+  }
+}
 /** Once a second: what somebody was asked to bring about, and the rooms they were asked to go to. */
 export function stepQuestVisits(ctx: Context) {
   for (const row of [
@@ -460,6 +486,7 @@ export function stepQuestVisits(ctx: Context) {
   );
   for (const characterId of until) {
     if (!ctx.db.character.id.find(characterId)?.connected) continue;
+    questsGoBack(ctx, characterId);
     // Whoever is further already passes several steps at once.
     for (let n = 0; n < RULE_LIMITS.steps; n++)
       if (!questEvent(ctx, characterId, { kind: "until" })) break;

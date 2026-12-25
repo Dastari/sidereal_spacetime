@@ -286,12 +286,28 @@ describe("shots that are heard (#879)", () => {
     (ownReactions(w.as(n)) as any[]).map(({ text }) => text);
   const bang = (metres = 30) =>
     bangAt(w.ctx, STATION, { deck: 2, x: HALL[0], y: HALL[1] }, metres);
-  test("raise the alarm: who hears them is told, and nobody learns who fired", () => {
+  test("are a word first, then a plea, and are forgotten in a quiet half minute", () => {
+    bang();
+    w.run(3_000);
+    expect(lines(1)).toEqual([expect.stringMatching(/^Careful/)]);
+    bang();
+    w.run(600);
+    expect(lines(1)).toEqual([expect.stringMatching(/^Stop shooting/)]);
+    w.run(40_000);
+    bang();
+    w.run(600);
+    expect(lines(1)).toEqual([expect.stringMatching(/^Careful/)]);
+    expect(ownStationAlarm(w.as(1))).toEqual([]);
+  });
+  test("raise the alarm when they go on: who hears them is told, and nobody learns who fired", () => {
     w.add(2, [HALL[0] - 4, HALL[1]]);
     // Too far off to hear it.
     w.add(3, MEDICAL);
-    bang();
-    w.run(600);
+    // A trigger that is held.
+    for (let s = 0; s < 8; s++) {
+      bang();
+      w.run(1_000);
+    }
     for (const n of [1, 2]) {
       expect(lines(n)).toEqual([
         expect.stringMatching(/^Shots on the station/),

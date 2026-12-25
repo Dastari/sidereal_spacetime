@@ -9,6 +9,8 @@ export interface DesignerCameraProps {
   readonly turnLeft: () => void;
   readonly turnRight: () => void;
   readonly whole: () => void;
+  /** The ship from outside, with its roof and what stands on it. */
+  readonly roof?: { readonly on: boolean; readonly toggle: () => void };
 }
 /** The camera for people who do not know the keys, in the upper corner of the picture. */
 export function drawDesignerCamera(
@@ -23,6 +25,15 @@ export function drawDesignerCamera(
       ["farther", "zoom-out", "Farther", "Wheel", p.farther],
       ["nearer", "zoom-in", "Nearer", "Wheel", p.nearer],
       ["whole", "ship", "The whole ship", "F", p.whole],
+      ...(p.roof
+        ? ([
+            [
+              ...["roof", "layers"],
+              ...[p.roof.on ? "Look inside" : "Show the roof", "C"],
+              p.roof.toggle,
+            ],
+          ] as const)
+        : []),
     ] as const,
     w = row.length * (size + 4) + 8,
     r = { x: area.x + area.w - w, y: area.y, w, h: size + 12 };
