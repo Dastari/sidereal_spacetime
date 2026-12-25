@@ -330,7 +330,7 @@ class NativeGeology extends MaterialPluginBase {
         ${f} geoTop = smoothstep(0.37,0.9,${stone}.w);
         ${vec} geoLayer = abs(fract(${stone}.xyz * ${v}(2.55,2.11,3.05) + ${stone}.yzx*0.73)-${v}(0.5));
         ${f} geoBand = abs(fract(${stone}.y*2.32 + ${stone}.x*.22 + dot(geoLayer,${v}(.32,-.26,.38)) + 0.05*duneBend0.x + 0.03*duneBend1.y)-.5);
-        ${f} geoSediment = 1.0-smoothstep(.10,.17,geoBand);
+        ${f} geoSediment = 1.0-smoothstep(.125,.205,geoBand);
         ${f} geoCrest = duneFade0 * smoothstep(0.55,0.98,duneSlope0) + 0.6 * duneFade1 * smoothstep(0.55,0.98,duneSlope1);
         finalDiffuse *= mix(${v}(0.65,0.195,0.61),${v}(1.56,0.82,0.38),geoTop)
           * mix(${v}(1.0),${v}(0.74,0.19,0.2),geoSediment)
