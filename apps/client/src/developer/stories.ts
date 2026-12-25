@@ -121,6 +121,11 @@ import {
   type StorySelection,
   type StoryValue,
 } from "./story-model";
+import {
+  questTermGroups,
+  stepTermFields,
+  withValue,
+} from "./story-quest-fields";
 
 type Ui = Parameters<typeof createDeveloperReview>[0];
 type Rect = { x: number; y: number; w: number; h: number };
@@ -1158,7 +1163,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
           },
         })),
         actions: [
-          ...(qt.state === "free" || qt.state === "locked"
+          ...(["free", "failed", "locked"].includes(qt.state)
             ? [
                 {
                   id: "take",
@@ -1181,6 +1186,20 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                   tone: "success" as const,
                   press: () => {
                     qt.advanceStep();
+                    ui.invalidate();
+                  },
+                },
+              ]
+            : []),
+          ...(qt.fails.length
+            ? [
+                {
+                  id: "fail",
+                  label: "Goes wrong",
+                  icon: "close" as const,
+                  tone: "danger" as const,
+                  press: () => {
+                    qt.fail();
                     ui.invalidate();
                   },
                 },
@@ -1344,6 +1363,24 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
               ui.invalidate();
             },
           },
+          // The first one that holds opens the talk, so their order counts.
+          ...([-1, 1] as const).flatMap((by) =>
+            writable && d.entries[idx + by]
+              ? [
+                  {
+                    id: by < 0 ? "entry-up" : "entry-down",
+                    label: by < 0 ? "Asked earlier" : "Asked later",
+                    icon: iconPainter(by < 0 ? "arrow-up" : "arrow-down"),
+                    action: () => {
+                      const entries = [...d.entries];
+                      entries.splice(idx + by, 0, ...entries.splice(idx, 1));
+                      edit?.({ ...d, entries }, "Move opening");
+                      selection = { kind: "entry", index: idx + by };
+                    },
+                  },
+                ]
+              : [],
+          ),
           ...(writable && d.entries.length > 1
             ? [
                 {
@@ -1482,6 +1519,24 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                 invalid: err(`nodes.${nid}.mood`),
                 onChange: (mood) =>
                   updateNode({ mood: mood as Mood }, `Change face of ${nid}`),
+              },
+              {
+                id: `node-${nid}-quest`,
+                label: "Shows quest",
+                description: "Its steps and its pay stand beside the words.",
+                kind: "choice",
+                value: node.quest ?? "",
+                options: [
+                  { value: "", label: "No quest" },
+                  ...storyCatalogues().quests,
+                ],
+                disabled: !writable,
+                invalid: err(`nodes.${nid}.quest`),
+                onChange: (quest) =>
+                  updateNode(
+                    { quest: quest || undefined },
+                    `Change quest of ${nid}`,
+                  ),
               },
             ],
           },
@@ -1628,6 +1683,20 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                   updateChoice(
                     { hint: (hint || undefined) as Hint | undefined },
                     "Change hint",
+                  ),
+              },
+              {
+                id: `choice-${cid}-hint-text`,
+                label: "Words of the hint",
+                kind: "text",
+                max: 12,
+                value: choice.hintText ?? "",
+                disabled: !writable,
+                invalid: err(`nodes.${nid}.choices.${ci}.hintText`),
+                onChange: (hintText) =>
+                  updateChoice(
+                    { hintText: hintText || undefined },
+                    "Edit words of the hint",
                   ),
               },
               {
@@ -1891,19 +1960,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                   },
                 ]
               : st.kind === "until"
-                ? [
-                    {
-                      id: `step-${idx}-leads`,
-                      label: "Marker leads to",
-                      kind: "text",
-                      value: st.leads,
-                      max: 100,
-                      disabled: !writable,
-                      invalid: err(`steps.${idx}.leads`),
-                      onChange: (leads) =>
-                        replaceStep({ ...st, leads }, "Change marker"),
-                    },
-                  ]
+                ? []
                 : [
                     ...(st.kind === "deed"
                       ? [
@@ -1931,11 +1988,19 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                       label: "Item",
                       kind: "choice",
                       value: st.item ?? "",
-                      options: cat.items,
+                      options:
+                        st.kind === "deed"
+                          ? [{ value: "", label: "Anything" }, ...cat.items]
+                          : cat.items,
                       disabled: !writable,
                       invalid: err(`steps.${idx}.item`),
                       onChange: (item) =>
-                        replaceStep({ ...st, item }, "Change item"),
+                        replaceStep(
+                          st.kind === "deed"
+                            ? withValue(st, "item", item || undefined)
+                            : { ...st, item },
+                          "Change item",
+                        ),
                     },
                     {
                       id: `step-${idx}-count`,
@@ -1997,6 +2062,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                       ...(st.hidden ? { hidden: true } : {}),
                       ...(st.when ? { when: st.when } : {}),
                       ...(st.music ? { music: st.music } : {}),
+                      ...(st.do ? { do: st.do } : {}),
                       ...(st.editor ? { editor: st.editor } : {}),
                     },
                     `Change step kind to ${nextKind}`,
@@ -2004,6 +2070,12 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                 },
               },
               ...targetFields,
+              ...stepTermFields(
+                st,
+                idx,
+                err,
+                edit ? (next, label) => replaceStep(next, label) : undefined,
+              ),
               {
                 id: `step-${idx}-text`,
                 label: "Text",
@@ -2063,6 +2135,18 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                 : undefined,
             }),
           },
+          actionListGroups({
+            prefix: `step-${idx}-do`,
+            title: "When it is done",
+            actions: st.do,
+            use: "request",
+            allowShop: false,
+            issues,
+            path: `steps.${idx}.do`,
+            onChange: edit
+              ? (next, label) => replaceStep(withValue(st, "do", next), label)
+              : undefined,
+          }),
         ];
       } else if (!isJobQuest(q) && selection.kind === "reward") {
         title = "Reward";
@@ -2419,6 +2503,11 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                 },
               ],
             },
+            ...questTermGroups(
+              q,
+              err,
+              edit ? (next, label) => edit(next, label) : undefined,
+            ),
             {
               id: "quest-when",
               title: "Only if (who can take it)",

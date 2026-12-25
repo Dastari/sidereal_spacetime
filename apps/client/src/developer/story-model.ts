@@ -92,6 +92,7 @@ import {
   type Mood,
   type Quest,
   type QuestProgress,
+  RULE_LIMITS,
   type QuestReward,
   type QuestState,
   type QuestStep,
@@ -1277,20 +1278,42 @@ export function conditionFields(p: {
     const fieldPath = `${path}.${v.key}`;
     if (v.type === "rooms") {
       const current = Array.isArray(row[v.key]) ? (row[v.key] as string[]) : [];
+      const set = (rooms: readonly string[]) =>
+        onChange?.(
+          withKey(row, v.key, rooms) as unknown as Condition,
+          `Set ${v.label}`,
+        );
       out.push({
-        id: `${prefix}-${v.key}`,
-        label: v.label,
-        kind: "choice",
-        value: current[0] ?? cat.rooms[0]?.value ?? "",
-        options: cat.rooms,
+        id: `${prefix}-${v.key}-count`,
+        label: `${v.label}: how many`,
+        kind: "number",
+        min: 1,
+        max: RULE_LIMITS.rooms,
+        step: 1,
+        value: current.length,
         disabled,
         invalid: err(fieldPath),
-        onChange: (next) =>
-          onChange?.(
-            withKey(row, v.key, [next]) as unknown as Condition,
-            `Set ${v.label}`,
+        onChange: (n) =>
+          set(
+            Array.from(
+              { length: Math.round(n) },
+              (_, i) => current[i] ?? cat.rooms[0]!.value,
+            ),
           ),
       });
+      current.forEach((room, i) =>
+        out.push({
+          id: `${prefix}-${v.key}-${i}`,
+          label: `Room ${i + 1}`,
+          kind: "choice",
+          value: room,
+          options: cat.rooms,
+          disabled,
+          invalid: err(`${fieldPath}.${i}`),
+          onChange: (next) =>
+            set(current.map((old, at) => (at === i ? next : old))),
+        }),
+      );
     } else if (v.type === "number") {
       const numVal =
         typeof row[v.key] === "number" ? (row[v.key] as number) : undefined;
@@ -2183,7 +2206,10 @@ export function createQuestTryout(quest: Quest, preset: PlayerPreset) {
       const counted = countedSteps(quest);
       if (progress.step < counted.length) {
         const step = counted[progress.step]!;
-        if (step.when) {
+        if (step.kind === "until")
+          // The world would bring it about. One press is that.
+          log("Done", "neutral", `As if: ${conditionSummary(step.when)}`);
+        else if (step.when) {
           const check = explain(step.when, facts());
           if (!check.ok) {
             log(
@@ -2199,18 +2225,18 @@ export function createQuestTryout(quest: Quest, preset: PlayerPreset) {
             ? ({ kind: "visit", place: step.place } as const)
             : step.kind === "talk"
               ? ({ kind: "talk", person: step.person } as const)
-              : step.kind === "until"
-                ? ({ kind: "until" } as const)
-                : step.kind === "deed"
-                  ? ({ ...step, kind: "deed" } as const)
-                  : step.kind === "buy"
-                    ? ({ ...step, kind: "buy" } as const)
-                    : undefined;
+              : step.kind === "deed"
+                ? ({ ...step, kind: "deed" } as const)
+                : step.kind === "buy"
+                  ? ({ ...step, kind: "buy" } as const)
+                  : undefined;
         // One press is the whole step, also where it counts seconds.
         const have = step.kind === "visit" ? stepCount(step) : 0;
         const next =
-          event &&
-          questStep(quest, { step: progress.step, have }, event, facts());
+          step.kind === "until"
+            ? { step: progress.step + 1, have: 0 }
+            : event &&
+              questStep(quest, { step: progress.step, have }, event, facts());
         if (!next) {
           log(
             "Held back",
@@ -2260,6 +2286,20 @@ export function createQuestTryout(quest: Quest, preset: PlayerPreset) {
           `Collected ${brings.count}× ${brings.item}. Ready to report to ${npcProfile(quest.giver)?.name ?? quest.giver}.`,
         );
       }
+    },
+    /** Why it could go wrong now. */
+    get fails(): readonly string[] {
+      if (isJobQuest(quest) || !progress?.open) return [];
+      return [
+        ...(quest.minutes ? [`the ${quest.minutes} min are over`] : []),
+        ...(quest.fails ?? []),
+      ];
+    },
+    fail() {
+      const why = this.fails[0];
+      if (!why || !progress) return;
+      progress = { ...progress, open: false, step: 0, have: 0, failed: why };
+      log("Failed", "warning", `It goes wrong: ${why}. It can be taken again.`);
     },
     handIn() {
       if (isJobQuest(quest) || !progress?.open) return;
