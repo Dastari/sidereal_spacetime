@@ -144,9 +144,9 @@ export function createStationVessel(
   );
   const overview = createStationOverview(view.station);
   const lights = createStationPowerLights(view.station.plan, view.materials);
-  const alarm = createStationAlarmLight(view.station, view.materials, view);
   const shops = attachStationShops(scene, view);
   const armoury = attachStationArmoury(scene, view);
+  const alarm = createStationAlarmLight(view.station, view.materials, view);
   let faults: CameraFault[] = [];
   const cameras = attachStationCameras(
     scene,
