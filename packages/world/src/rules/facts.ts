@@ -46,6 +46,8 @@ export function factsOf(
         stationStructureOf(ctx, claim.stationId)?.plan.id !== planId
       )
         return undefined;
+      // Whoever is on the way out has no berth any more, and has not asked for the next one.
+      if (claim.phase === "departing") return undefined;
       return berthHoldsShip(claim.phase) ? "held" : "asked";
     },
     wanted: () => !!caseAt(ctx.db, characterId, stationId),

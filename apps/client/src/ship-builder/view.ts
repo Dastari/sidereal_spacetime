@@ -81,6 +81,8 @@ export interface PartOffer {
   readonly left: number;
   /** That many of them wait for this player already, and cost nothing. */
   readonly own?: number;
+  /** Where it is sold cheapest: "Power and cooling". */
+  readonly shop?: string;
   /** When a ship brings more: "in 2 h 10 min". */
   readonly again?: string;
 }
@@ -480,9 +482,9 @@ export function numberGroups(
   ];
 }
 
-const roomAt = (design: ShipDesign, p: VesselPiece) => {
+const roomAt = (ship: ShipPrefabDocumentV1, p: VesselPiece) => {
   const [x, y] = [(p.rect[0] + p.rect[2]) / 2, (p.rect[1] + p.rect[3]) / 2];
-  return design.ship.rooms.find(
+  return ship.rooms.find(
     ({ rect: r }) => x >= r[0] && x < r[2] && y >= r[1] && y < r[3],
   )?.label;
 };
@@ -600,7 +602,9 @@ export function orderView(
     for (const { name } of counted(order.moves.map(({ to }) => to)))
       prices.push({ label: `${name}, moved`, price: credits(0) });
   }
-  const place = (p: VesselPiece) => roomAt(design, p) ?? "ON THE HULL";
+  const place = (p: VesselPiece, ship = design.ship) =>
+      roomAt(ship, p) ?? "ON THE HULL",
+    left = Object.keys(order.left).length ? order.left : undefined;
   const changes: ChangeItem[] = [
     ...(hullAdded > 0
       ? [
@@ -631,7 +635,7 @@ export function orderView(
             group: "Comes out",
             label: hullTileSummary(removedHullTiles),
             before: "HULL EXTERIOR",
-            after: `${returnedMaterialText(order.left)} (100%)`,
+            after: "All material back",
           },
         ]
       : []),
@@ -640,7 +644,7 @@ export function orderView(
       group: "Comes out",
       label: nameText(r.label),
       before: "DECK ROOM",
-      after: `${returnedMaterialText(order.left)} (100%)`,
+      after: "All material back",
     })),
     ...movedRooms.map((r) => ({
       id: `room-move-${r.id}`,
@@ -653,13 +657,26 @@ export function orderView(
       id: p.id,
       group: "Comes out",
       label: nameText(p.name),
-      before: place(p),
+      before: place(p, design.original),
       after: isPart(p)
-        ? "Freight exchange (100%)"
+        ? "All of it back"
         : returnedMaterialText(
             pieceMaterialBill("furniture", p.what, design.catalog),
           ),
     })),
+    ...(left
+      ? // One line for each material: a long list in one line was cut off.
+        Object.entries(left)
+          .filter(([, quantity]) => quantity > 0)
+          .sort(([, a], [, b]) => b - a)
+          .map(([id, quantity], i) => ({
+            id: `material-left-${id}`,
+            group: "Comes out",
+            label: i ? "" : "Material left over",
+            before: i ? "" : "WALLS AND FLOORS",
+            after: returnedMaterialText({ [id]: quantity }),
+          }))
+      : []),
     ...Object.entries(rounds).map(([id, quantity]) => ({
       ...{ id, group: "Comes out", label: roundsText(id, quantity) },
       ...{ before: "Magazine", after: "Freight exchange" },
@@ -668,8 +685,11 @@ export function orderView(
       id: to.id,
       group: "Moves",
       label: nameText(to.name),
-      before: place(from),
-      after: place(from) === place(to) ? movedBy(from, to) : place(to),
+      before: place(from, design.original),
+      after:
+        place(from, design.original) === place(to)
+          ? movedBy(from, to)
+          : place(to),
     })),
     {
       id: "stays",
@@ -937,9 +957,11 @@ export function worldView(
                     ? "Remove hull tile (100% material back)"
                     : holdingRoom
                       ? `${nameText(held.roomFrom ? held.roomFrom.label : design.name(held.what))} fits here${preview.door ? ` · door to ${nameText(preview.door.neighborLabel)}` : ""}`
-                      : holdingSideGun && preview.firingArc
-                        ? `${nameText(design.name(held.what))} fits here · arc ${preview.firingArc.freePercent}% free`
-                        : `${nameText(design.name(held.what))} fits here`,
+                      : preview.replaces
+                        ? `Click to replace ${nameText(preview.replaces)}`
+                        : holdingSideGun && preview.firingArc
+                          ? `${nameText(design.name(held.what))} fits here · arc ${preview.firingArc.freePercent}% free`
+                          : `${nameText(design.name(held.what))} fits here`,
             ...(preview.why
               ? {
                   why: said(
@@ -957,6 +979,12 @@ export function worldView(
   };
 }
 
+const LOOKS = {
+  fore: "ahead",
+  aft: "back",
+  port: "to port",
+  starboard: "to starboard",
+} as const;
 export function pieceView(
   design: ShipDesign,
   /** Machines and guns that can be had. */
@@ -993,7 +1021,10 @@ export function pieceView(
       !!design.catalog.get(held.what) &&
       isSideGun(design.catalog.get(held.what)!);
     const isEngine = design.catalog.get(held.what)?.category === "propulsion";
+    const { roof } = held,
+      { otherMount } = design;
     const noTurn =
+      (!!roof && !!held.from) ||
       held.what === HULL_ADD_TOOL ||
       held.what === HULL_REMOVE_TOOL ||
       isSide ||
@@ -1013,15 +1044,17 @@ export function pieceView(
                 ? held.roomFrom
                   ? "Click free hull tiles next to another room (R turns). Door opens automatically"
                   : "Click free hull tiles next to another room (R turns). Door opens automatically"
-                : isEngine
-                  ? "Click a hull socket with clear exhaust behind it"
-                  : isSide
-                    ? held.from
-                      ? "Click a free port or starboard hull tile"
-                      : "Click a free port or starboard hull tile. The next click adds one more"
-                    : held.from
-                      ? "Click where it should stand"
-                      : "Click where it should stand. The next click adds one more",
+                : roof
+                  ? `${roof.kind === "turret" ? "Turning mount, starts" : "Fixed mount, looks"} ${LOOKS[roof.facing]}. ${held.from ? "Click where it should stand on the roof" : "Click a free place on the roof, or a gun of its size"}`
+                  : isEngine
+                    ? "Click a hull socket with clear exhaust behind it"
+                    : isSide
+                      ? held.from
+                        ? "Click a free port or starboard hull tile"
+                        : "Click a free port or starboard hull tile. The next click adds one more"
+                      : held.from
+                        ? "Click where it should stand"
+                        : "Click where it should stand. The next click adds one more",
       ...noteOf(design, held.what),
       held: true,
       actions: [
@@ -1036,6 +1069,18 @@ export function pieceView(
                 run: act(() => design.turnHeld()),
               },
             ]),
+        ...(otherMount
+          ? [
+              {
+                id: "swap",
+                label:
+                  otherMount === "turret" ? "Turning mount" : "Fixed mount",
+                icon: "refresh" as const,
+                hint: "X",
+                run: act(() => design.switchMount()),
+              },
+            ]
+          : []),
         {
           id: "stop",
           label: "Put away",
@@ -1100,17 +1145,13 @@ export function pieceView(
     selected.kind === "side" && !!selectedSpec && isSideGun(selectedSpec);
   const engine =
     selected.kind === "side" && selectedSpec?.category === "propulsion";
-  const openRoof =
-    selected.kind === "roof" &&
-    !!selectedSpec &&
-    !mountTileRequired(selectedSpec.category);
-  const editableOutside = sideGun || engine || openRoof;
+  const editableOutside = sideGun || engine || selected.kind === "roof";
   const arc = sideGun ? design.arcFor(selected) : undefined;
   const sideDetail = sideGun
     ? `${selected.turn === "starboard" ? "Starboard" : "Port"} side${arc ? ` · Firing arc ${arc.freePercent}% free (±${Math.round(arc.arcDeg / 2)}°)` : ""}`
     : engine
       ? `Hull socket (${selected.turn ?? "aft"} exhaust)`
-      : (roomAt(design, selected) ?? "On the hull");
+      : (roomAt(design.ship, selected) ?? "On the hull");
   return {
     name: selected.name,
     detail: sideDetail,

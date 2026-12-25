@@ -1176,3 +1176,25 @@ it("hears berth allocation, station capture and release only on the listener's o
   phase("departing", "4", false);
   expect(play).not.toHaveBeenCalled();
 });
+
+it("limits field motion to the living listener's own ship", () => {
+  const update = vi.fn(),
+    tick = createWorldSound({ ...createGameAudio(), update });
+  const state = {
+    ...deck,
+    selfCharacterId: "me",
+    mountShipId: "mine",
+    transitSpeed: 50000,
+    transitFall: true,
+  };
+  tick(state, { cruise: true });
+  tick(state, { cruise: true, station: true });
+  tick({ ...state, dead: true }, { cruise: true });
+  tick({ ...state, transitSpeed: undefined }, { cruise: true });
+  expect(update.mock.calls.map(([s]) => s.fieldDrive)).toEqual([
+    { shipId: "mine", speed: 50000, emergency: true },
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});
