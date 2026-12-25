@@ -68,10 +68,17 @@ const files = designFiles({
   })),
 });
 let missing = 0;
-for (const { path, title, value, differences } of files) {
+for (const { path, title, value, differences, lost } of files) {
   const file = join(to, path),
-    lines = differences(
-      existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined,
+    old = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined,
+    lines = differences(old),
+    kept = lost?.(old);
+  if (kept?.names.length)
+    console.log(
+      [
+        `${title}: only in the file, never published in this database. They stay in the file; publish them again in developer mode:`,
+        ...kept.names,
+      ].join("\n  "),
     );
   if (!lines.length) {
     console.log(`${title}: the file is up to date`);
@@ -83,7 +90,9 @@ for (const { path, title, value, differences } of files) {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(
     file,
-    await format(JSON.stringify(value, null, 2), { parser: "json" }),
+    await format(JSON.stringify(kept?.value ?? value, null, 2), {
+      parser: "json",
+    }),
   );
   console.log(`  Written to ${file}`);
 }

@@ -16,4 +16,5 @@ export default __t.row({
   sinceMicros: __t.u64().name("since_micros"),
   heat: __t.f64(),
   ended: __t.string(),
+  skill: __t.u8(),
 });

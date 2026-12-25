@@ -360,3 +360,17 @@ it("clears held lease on disconnect reset, ignores stale in-flight claims, and r
   c.dispose();
   await c.settled();
 });
+it("asks again when the player changes to another character on the same connection", async () => {
+  const f = setup(),
+    a = {};
+  f.c.activate(a, "first");
+  await f.c.settled();
+  f.c.activate(a, "first");
+  await f.c.settled();
+  expect(f.claim).toHaveBeenCalledOnce();
+  f.c.activate(a, "second");
+  expect(f.c.canSend(a)).toBe(false);
+  await f.c.settled();
+  expect(f.claim).toHaveBeenCalledTimes(2);
+  expect(f.c.canSend(a)).toBe(true);
+});

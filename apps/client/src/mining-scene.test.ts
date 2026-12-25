@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { shipMiningTips } from "./mining";
 import { minedFind, miningForScene } from "./mining-scene";
 
 it("gives the picture the beam of a mount and what is left of its rock", () => {
@@ -57,4 +58,28 @@ it("tells ore and crates from salvage, and an opened crate from a sealed one", (
     open: true,
   });
   expect(minedFind({ kind: "scrap", revision: 2n })).toEqual({});
+});
+
+it("names every ore of a massive rock, and the one of a rock that breaks", () => {
+  const vein = {
+      ...{ veinAppearance: "iron", remainingUnits: 90, totalUnits: 100 },
+      ...{ primaryMaterialId: "iron-ore" },
+      ...{ hasFind: false, findKind: "", findClaimed: false },
+    },
+    rock = { systemId: "s", x: 90, y: 0, height: 0, seed: 1 },
+    tips = shipMiningTips({
+      ship: { id: "a", x: 0, y: 0, heading: 0, vx: 0, vy: 0, omega: 0 },
+      lasers: [{ mountId: "m", at: [0, 0], rangeM: 90, rateKgPerS: 1 }],
+      rocks: [
+        { ...rock, id: "massive", radius: 60 },
+        { ...rock, id: "small", radius: 8 },
+      ],
+      veins: ["massive", "small"].map((rockId) => ({ ...vein, rockId })),
+      beams: [],
+      shapes: [{ rockId: "massive", minerals: "iron,crystal,ice" }],
+    });
+  expect(tips.map(({ name, note }) => [name, note])).toEqual([
+    ["Massive asteroid", "Iron, Crystal, Ice (90/100)"],
+    ["Asteroid", "Iron Ore (90/100)"],
+  ]);
 });

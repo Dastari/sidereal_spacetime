@@ -156,22 +156,144 @@ export const shuttleGivesWay = (
   taken: ReadonlySet<string>,
 ) => berthGroup(plan, berthId).some((id) => taken.has(id));
 
+/** How far its way in and its way out swing to one side of the berth, metres. */
+export interface ShuttleWay {
+  inM: number;
+  outM: number;
+}
+/** Straight if it can, else round to one side or the other. */
+export const SHUTTLE_ASIDE_M = [0, 45, -45, 90, -90];
+/** So much stays free between the two hulls, metres. */
+const CLEAR_M = 6,
+  /** Where a ship that flies will be is known for so long, seconds; and what is still, m/s. */
+  AHEAD_S = 12,
+  STILL_M_S = 2;
+/** Another ship, in the frame of the station. */
+export interface InTheWay {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radiusM: number;
+}
+/** How long it can fly on, `t` seconds after its arrival, until another ship is in its way, seconds. */
+export function shuttleClearFor(
+  plan: StationPlan,
+  visit: ShuttleVisit,
+  t: number,
+  others: readonly InTheWay[],
+  asideM: number,
+): number {
+  const fit = shuttleFit(plan, visit),
+    doc = prefabById(visit.ship);
+  if (!fit || !doc || !others.length) return Infinity;
+  const { radiusM } = prefabEvaModel(doc, defaultPrefabComponentCatalog()),
+    end = t < 0 ? 0 : visit.staySeconds + wayOutSeconds;
+  for (let ahead = 0; t + ahead <= end; ahead++) {
+    const pose = deliveryShipPose(
+      plan,
+      visit.berthId,
+      fit.pose,
+      t + ahead,
+      visit.staySeconds,
+      asideM,
+    );
+    for (const o of pose ? others : []) {
+      const still = Math.hypot(o.vx, o.vy) < STILL_M_S,
+        s = still ? 0 : ahead;
+      if (
+        (still || ahead <= AHEAD_S) &&
+        Math.hypot(o.x + o.vx * s - pose!.x, o.y + o.vy * s - pose!.y) <
+          radiusM + o.radiusM + CLEAR_M
+      )
+        return ahead;
+    }
+  }
+  return Infinity;
+}
+/** The way that is free the longest, the straightest of them first. */
+export function shuttleBestWay(
+  plan: StationPlan,
+  visit: ShuttleVisit,
+  t: number,
+  others: readonly InTheWay[],
+): number {
+  let best = 0,
+    most = -1;
+  for (const asideM of SHUTTLE_ASIDE_M) {
+    const clear = shuttleClearFor(plan, visit, t, others, asideM);
+    if (clear > most) [best, most] = [asideM, clear];
+    if (clear === Infinity) break;
+  }
+  return best;
+}
+
+/** The time of a shuttle: it stands still while the shuttle waits, and slows down and starts again
+ * so softly that it does the same. */
+export interface ShuttleClock {
+  atMs: number;
+  ownMs: number;
+  rate: number;
+  waits: boolean;
+}
+const RAMP_S = 3;
+export const shuttleStarts = (nowMs: number): ShuttleClock => ({
+  atMs: nowMs,
+  ownMs: nowMs,
+  rate: 1,
+  waits: false,
+});
+export function shuttleTime(
+  { atMs, ownMs, rate, waits }: ShuttleClock,
+  nowMs: number,
+) {
+  const dt = (nowMs - atMs) / 1000,
+    to = waits ? 0 : 1,
+    ramp = Math.abs(to - rate) * RAMP_S,
+    s = Math.min(Math.max(0, dt), ramp),
+    then = rate + (Math.sign(to - rate) * s) / RAMP_S;
+  return {
+    ownMs:
+      ownMs +
+      1000 * (((rate + then) / 2) * s + (dt < 0 ? rate * dt : then * (dt - s))),
+    rate: then,
+  };
+}
+/** The same clock from now on with or without a wait. */
+export const shuttleWaits = (
+  clock: ShuttleClock,
+  nowMs: number,
+  waits: boolean,
+): ShuttleClock =>
+  clock.waits === waits
+    ? clock
+    : { atMs: nowMs, ...shuttleTime(clock, nowMs), waits };
+
 /** After it has given way it is on the way out again in this time, seconds; far outside, where it is
  * fast, the turn is wider by up to `WIDE_S`. */
 const TURN_S = 9,
   WIDE_S = 30;
-/** Where it is, and how hard its engines push. `leftMs`: it had to give way then. */
+/** Where it is, and how hard its engines push. `leftMs`: it had to give way then. Both times are its
+ * own (`shuttleTime`), and `way` how far its two ways swing aside. */
 export function shuttlePose(
   plan: StationPlan,
   visit: ShuttleVisit,
   nowMs: number,
   leftMs?: number,
+  way?: ShuttleWay,
 ) {
   const fit = shuttleFit(plan, visit);
   if (!fit) return;
   const { berthId, staySeconds, arrivesMs } = visit,
     at = (t: number) =>
-      deliveryShipPose(plan, berthId, fit.pose, t, staySeconds),
+      deliveryShipPose(
+        plan,
+        berthId,
+        fit.pose,
+        t,
+        staySeconds,
+        t > staySeconds ? way?.outM : way?.inM,
+      ),
     t = (nowMs - arrivesMs) / 1000,
     left = leftMs === undefined ? Infinity : (leftMs - arrivesMs) / 1000;
   if (left >= staySeconds || t <= left) return at(t);
@@ -181,9 +303,9 @@ export function shuttlePose(
   const far = Math.max(0, -left / wayInSeconds),
     out = far * wayOutSeconds,
     since = t - left,
-    way = at(staySeconds + out + since),
+    leaves = at(staySeconds + out + since),
     from = at(staySeconds + out);
-  if (!way || !from) return;
+  if (!leaves || !from) return;
   const s = Math.max(0, 1 - since / (TURN_S + WIDE_S * far)),
     rest = s * s * (3 - 2 * s),
     turn = Math.atan2(
@@ -191,10 +313,10 @@ export function shuttlePose(
       Math.cos(was.heading - from.heading),
     );
   return {
-    x: way.x + (was.x - from.x) * rest,
-    y: way.y + (was.y - from.y) * rest,
-    heading: way.heading + turn * rest,
-    thrust: way.thrust,
+    x: leaves.x + (was.x - from.x) * rest,
+    y: leaves.y + (was.y - from.y) * rest,
+    heading: leaves.heading + turn * rest,
+    thrust: leaves.thrust,
   };
 }
 /** How the gate holds it, for the collar and the lights of the berth. */

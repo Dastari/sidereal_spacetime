@@ -14,15 +14,26 @@ import {
   ROCK_RULES,
   bite,
   breakLines,
+  cellAt,
   cellsFor,
   driftApart,
+  partCircle,
   groups,
   packCells,
   rockGrid,
   shareUnits,
   unpackCells,
 } from "@sidereal/sim/rock-pieces";
+import {
+  CARVING,
+  isMassive,
+  solidParts,
+  veinWeight,
+  type RockInside,
+} from "@sidereal/sim/rock-carving";
+import { veinAppearanceForMaterial } from "@sidereal/sim/mining";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
+import type { RigidBody } from "@sidereal/sim/collision";
 import type { AsteroidRockStateRow, TouchedRockVein } from "./asteroid-fields";
 
 export interface RockPieceRow {
@@ -171,6 +182,245 @@ export function rockForm(
   };
 }
 export type RockForm = ReturnType<typeof rockForm>;
+/** Is this rock carved cell by cell? Otherwise it is cut until it breaks. */
+export const isCarved = (rock: { radius: number }, frameRadius: number) =>
+  isMassive(frameRadius) && rock.radius > CARVING.pieceRadiusM;
+const known = new Map<string, { cellsLeft: string; form: RockForm }>();
+/** The form of a massive rock for those who only look: ships and shots ask for it in every step. */
+export function solidForm(
+  rock: Pick<ProceduralFieldRock, "id" | "x" | "y" | "radius" | "seed">,
+  piece: RockPieceRow | null | undefined,
+  cellsLeft = "",
+): RockForm {
+  const hit = known.get(rock.id);
+  if (
+    hit?.cellsLeft === cellsLeft &&
+    hit.form.grid === rockGrid(rock.seed, hit.form.frame.radius) &&
+    hit.form.frame.x === (piece?.frameX ?? rock.x) &&
+    hit.form.frame.y === (piece?.frameY ?? rock.y)
+  )
+    return hit.form;
+  const form = rockForm(rock, piece, cellsLeft);
+  if (known.size >= 64) known.clear();
+  known.set(rock.id, { cellsLeft, form });
+  return form;
+}
+/** The part of a massive rock near a way, as a body for the contact rules. Undefined for open space. */
+export function solidBody(
+  id: string,
+  { frame, grid, left }: RockForm,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  reach: number,
+): Pick<RigidBody, "id" | "x" | "y" | "radius" | "outline"> | undefined {
+  const parts = solidParts(left, grid.n, frame.radius, {
+    minX: Math.min(from.x, to.x) - reach - frame.x,
+    maxX: Math.max(from.x, to.x) + reach - frame.x,
+    minY: Math.min(from.y, to.y) - reach - frame.y,
+    maxY: Math.max(from.y, to.y) + reach - frame.y,
+  });
+  if (!parts.length) return;
+  let area = 0,
+    mx = 0,
+    my = 0;
+  for (const [a, , c] of parts) {
+    const own = (c![0] - a![0]) * (c![1] - a![1]);
+    area += own;
+    mx += (own * (a![0] + c![0])) / 2;
+    my += (own * (a![1] + c![1])) / 2;
+  }
+  mx /= area;
+  my /= area;
+  let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+  const own = parts.map((part) =>
+    part.map(([x, y]): [number, number] => {
+      x0 = Math.min(x0, x - mx);
+      x1 = Math.max(x1, x - mx);
+      y0 = Math.min(y0, y - my);
+      y1 = Math.max(y1, y - my);
+      return [x - mx, y - my];
+    }),
+  );
+  return {
+    ...{ id, x: frame.x + mx, y: frame.y + my },
+    radius: Math.hypot(Math.max(x1, -x0), Math.max(y1, -y0)),
+    outline: {
+      parts: own,
+      ...{ x: (x0 + x1) / 2, y: (y0 + y1) / 2 },
+      ...{ halfX: (x1 - x0) / 2, halfY: (y1 - y0) / 2 },
+    },
+  };
+}
+export const mineralsOf = (rock: Pick<ProceduralFieldRock, "veins">) =>
+  rock.veins.map(({ materialId }) => veinAppearanceForMaterial(materialId));
+
+/**
+ * Parts that a laser has cut off a massive rock. A large one becomes a rock of its own, a little off its
+ * old place; crumbs come back as ore for the caller to lay out. `left` keeps only what is still the old
+ * rock: nothing at all once that is no larger than a rock that breaks. Without room for more pieces in the field a part stays where it is, cut off but in place.
+ */
+export function loosenParts(
+  db: PieceWriteDb,
+  systemId: string,
+  rock: ProceduralFieldRock,
+  form: RockForm,
+  inside: RockInside,
+  veins: readonly TouchedRockVein[],
+  {
+    nowMicros,
+    respawnSeconds,
+    respawnCount,
+    blocked,
+  }: {
+    nowMicros: bigint;
+    respawnSeconds: number;
+    respawnCount: number;
+    blocked(x: number, y: number, radius: number): boolean;
+  },
+) {
+  const { frame, grid, left } = form,
+    [main, ...others] = groups(left, grid.n),
+    crumbs: { x: number; y: number; index: number; units: number }[] = [];
+  let rest: TouchedRockVein[] = [...veins],
+    pieces: string[] = [];
+  if (!main) return { veins: rest, crumbs, pieces };
+  const size = left.reduce((sum, cell) => sum + cell, 0),
+    small =
+      partCircle(main, grid.n, frame.radius).radius <= CARVING.pieceRadiusM,
+    loose = small ? [main, ...others] : others;
+  if (!loose.length) return { veins: rest, crumbs, pieces };
+  const table = db.asteroidRockPiece,
+    middle = partCircle(main, grid.n, frame.radius),
+    parent = table.id.find(rock.id),
+    longest = BigInt(Math.floor(respawnSeconds / 2)) * 1_000_000n,
+    lastMicros =
+      parent?.lastMicros ??
+      nowMicros +
+        (longest < ROCK_RULES.longestMicros
+          ? longest
+          : ROCK_RULES.longestMicros),
+    until = nowMicros + ROCK_RULES.untouchedMicros;
+  let about = 0;
+  for (const _ of table.by_field.filter([systemId, rock.fieldId])) about++;
+  loose.forEach((cells, i) => {
+    const part = partCircle(cells, grid.n, frame.radius),
+      crumb =
+        cells.length < CARVING.crumbCells ||
+        // Bare stone of this size goes to dust. Nobody could break it.
+        (part.radius <= CARVING.pieceRadiusM &&
+          rest.every((_, v) => !veinWeight(inside, cells, v)));
+    if (!crumb && about >= ROCK_RULES.maxPiecesPerField) return;
+    const still = without(left, cells),
+      shares = rest.map((vein, v) => {
+        const own = veinWeight(inside, cells, v),
+          others = veinWeight(inside, still, v);
+        return own ? shareUnits(vein.remainingUnits, [others, own])[1]! : 0;
+      });
+    for (const k of cells) left[k] = 0;
+    rest = rest.map((vein, v) => ({
+      ...vein,
+      remainingUnits: vein.remainingUnits - shares[v]!,
+      cutUnits: vein.cutUnits + shares[v]!,
+    }));
+    if (crumb) {
+      shares.forEach((units, v) => {
+        if (units)
+          crumbs.push({
+            x: frame.x + part.x,
+            y: frame.y + part.y,
+            index: v,
+            units,
+          });
+      });
+      return;
+    }
+    const away = Math.hypot(part.x - middle.x, part.y - middle.y),
+      step = away && Math.min(9, 4 + part.radius * 0.3) / away,
+      dx = (part.x - middle.x) * step,
+      dy = (part.y - middle.y) * step,
+      cell = (2 * frame.radius) / grid.n,
+      far =
+        [1, 0.6, 0.3].find(
+          (f) =>
+            !blocked(
+              frame.x + part.x + dx * f,
+              frame.y + part.y + dy * f,
+              part.radius,
+            ) &&
+            cells.every((k) => {
+              const x = (k % grid.n) + Math.round((dx * f) / cell),
+                y = Math.floor(k / grid.n) + Math.round((dy * f) / cell);
+              return (
+                x < 0 ||
+                y < 0 ||
+                x >= grid.n ||
+                y >= grid.n ||
+                !left[y * grid.n + x]
+              );
+            }),
+        ) ?? 0,
+      frameX = frame.x + dx * far,
+      frameY = frame.y + dy * far,
+      at = { x: frameX + part.x, y: frameY + part.y },
+      { cellX, cellY } = spatialCell(at),
+      own = new Uint8Array(left.length);
+    for (const k of cells) own[k] = 1;
+    // The number of cells only ever falls, so no two parts of a rock share an id.
+    const id = isPieceId(rock.id)
+      ? `${rock.id}.${size * 100 + i}`
+      : `${rock.id}~${respawnCount * 100_000 + size}.${i}`;
+    table.insert({
+      id,
+      systemId,
+      fieldId: rock.fieldId,
+      cellX: BigInt(cellX),
+      cellY: BigInt(cellY),
+      ...at,
+      height: rock.height,
+      // One that is still carved has the form of its cells, so all of them must lie in the circle.
+      radius:
+        part.radius > CARVING.pieceRadiusM
+          ? cell +
+            Math.max(
+              ...cells.map((k) => {
+                const p = cellAt(k, grid.n);
+                return Math.hypot(
+                  p.x * frame.radius - part.x,
+                  p.y * frame.radius - part.y,
+                );
+              }),
+            )
+          : part.radius,
+      seed: rock.seed,
+      rockRadius: frame.radius,
+      frameX,
+      frameY,
+      fromX: frame.x,
+      fromY: frame.y,
+      cellsLeft: packCells(own),
+      veinsJson: JSON.stringify(
+        rest.map(({ index, materialId }, v) => ({
+          index,
+          materialId,
+          remainingUnits: shares[v]!,
+          cutUnits: 0,
+          totalUnits: shares[v]!,
+        })),
+      ),
+      expiresMicros: until < lastMicros ? until : lastMicros,
+      lastMicros,
+    });
+    about++;
+    pieces.push(id);
+  });
+  return { veins: rest, crumbs, pieces };
+}
+const without = (left: Uint8Array, cells: readonly number[]) => {
+  const out: number[] = [],
+    own = new Set(cells);
+  for (let k = 0; k < left.length; k++) if (left[k] && !own.has(k)) out.push(k);
+  return out;
+};
 
 const units = (
   veins: readonly TouchedRockVein[],

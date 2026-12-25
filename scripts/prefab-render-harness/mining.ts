@@ -21,6 +21,8 @@ import {
   rockGrid,
   shareUnits,
 } from "@sidereal/sim/rock-pieces";
+import { groups, partCircle } from "@sidereal/sim/rock-pieces";
+import { CARVING, nextCell, rockInside } from "@sidereal/sim/rock-carving";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 
 const q = new URLSearchParams(location.search),
@@ -148,6 +150,109 @@ function mined(whole: Body, units = 150): Moment[] {
   return out;
 }
 
+/** Every cell of a way that a laser clears through a massive rock, from `from` past `aim`, and what comes
+ * loose. The laser follows `behind` metres after the head of its tunnel, as a player flies in. */
+function carved(
+  whole: Body,
+  minerals: string,
+  ways: readonly {
+    from: { x: number; y: number };
+    aim: { x: number; y: number };
+    cells: number;
+    halfWay?: number;
+  }[],
+) {
+  const { grid } = rockInside(whole.seed, whole.radius, minerals.split(",")),
+    R = whole.radius,
+    left = grid.solid.slice(),
+    loose: MinedRock[] = [],
+    looseBodies: Body[] = [],
+    out: {
+      ship: { x: number; y: number; heading: number };
+      at?: { x: number; y: number };
+      cellsLeft: string;
+      bodies: Body[];
+      rocks: MinedRock[];
+    }[] = [];
+  const form = (cells: Uint8Array, frame: { x: number; y: number }) => ({
+    ...{ cellsLeft: packCells(cells), rockRadius: R, minerals },
+    ...{ frameX: frame.x, frameY: frame.y, fromX: whole.x, fromY: whole.y },
+  });
+  for (const { from, aim, cells, halfWay = 12.5 } of ways) {
+    const dx = aim.x - from.x,
+      dy = aim.y - from.y,
+      far = Math.hypot(dx, dy),
+      heading = Math.atan2(-dx, dy);
+    let gone = 0;
+    for (let i = 0; i < cells; i++) {
+      const ship = {
+          x: from.x + (dx / far) * gone,
+          y: from.y + (dy / far) * gone,
+          heading,
+        },
+        k = nextCell(
+          left,
+          grid.n,
+          { x: (ship.x - whole.x) / R, y: (ship.y - whole.y) / R },
+          {
+            x: (ship.x + dx - whole.x) / R,
+            y: (ship.y + dy - whole.y) / R,
+          },
+          halfWay / R,
+          4,
+        );
+      if (k < 0) break;
+      const at = {
+        x: whole.x + ((((k % grid.n) + 0.5) * 2) / grid.n - 1) * R,
+        y: whole.y + (((Math.floor(k / grid.n) + 0.5) * 2) / grid.n - 1) * R,
+      };
+      const ahead = ((at.x - from.x) * dx + (at.y - from.y) * dy) / far - 24;
+      gone += Math.max(0, Math.min(0.7, ahead - gone));
+      out.push({
+        ...{ ship, at, cellsLeft: packCells(left) },
+        ...{ bodies: [...looseBodies], rocks: [...loose] },
+      });
+      left[k] = 0;
+      const [main, ...others] = groups(left, grid.n);
+      for (const cells of others) {
+        for (const c of cells) left[c] = 0;
+        if (cells.length < CARVING.crumbCells) continue;
+        const part = partCircle(cells, grid.n, R),
+          rest = partCircle(main!, grid.n, R),
+          away = Math.hypot(part.x - rest.x, part.y - rest.y) || 1,
+          step = Math.min(9, 4 + part.radius * 0.3) / away,
+          frame = {
+            x: whole.x + (part.x - rest.x) * step,
+            y: whole.y + (part.y - rest.y) * step,
+          },
+          own = new Uint8Array(left.length),
+          id = `${whole.id}~${out.length}.0`;
+        for (const c of cells) own[c] = 1;
+        looseBodies.push({
+          ...whole,
+          ...{ id, radius: part.radius },
+          ...{ x: frame.x + part.x, y: frame.y + part.y },
+        });
+        loose.push({ id, left: 100, total: 100, form: form(own, frame) });
+      }
+    }
+  }
+  return out.map((moment) => ({
+    ...moment,
+    bodies: [whole, ...moment.bodies],
+    rocks: [
+      {
+        ...{ id: whole.id, left: 100, total: 100 },
+        form: {
+          ...form(left, whole),
+          cellsLeft: moment.cellsLeft,
+        },
+      },
+      ...moment.rocks,
+    ],
+  }));
+}
+
 async function main() {
   const doc = prefabById(q.get("prefab") ?? "ind.m.mule-plan")!,
     ship = prefabConstructionDocument(doc, defaultPrefabComponentCatalog()),
@@ -227,6 +332,35 @@ async function main() {
       mining.show();
     },
   };
+  let quarry: ReturnType<typeof carved> = [];
+  Object.assign(mining, {
+    /** Sets up a massive rock; answers how many cells its ways take. */
+    plan(...all: Parameters<typeof carved>) {
+      quarry = carved(...all);
+      return quarry.length;
+    },
+    /** The moment before cell `i` is through; the laser is on it. */
+    carve(i: number, on = true) {
+      const { ship, at, bodies, rocks } =
+        quarry[Math.max(0, Math.min(quarry.length - 1, i))]!;
+      mining.ship = ship;
+      mining.bodies = bodies;
+      mining.rocks = rocks;
+      mining.piles = [];
+      mining.beams =
+        on && at
+          ? lasers.map(({ mountId, at: seat }) => {
+              const [x, y] = shipToWorld(ship, seat);
+              return {
+                ...{ id: mountId, shipId: "own", mountId },
+                ...{ rockId: bodies[0]!.id, rock: at, from: { x, y } },
+              };
+            })
+          : [];
+      mining.show();
+    },
+    rock: reviewRock,
+  });
   const world = await createWorld(canvas, () => {}, {
     sharedWorld: { bodies: () => mining.bodies },
     construction: {

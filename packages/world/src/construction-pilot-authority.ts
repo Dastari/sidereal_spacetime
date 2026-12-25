@@ -1,3 +1,4 @@
+import { updatePart } from "./ship-parts-kept";
 import { saveCharacter } from "./character-place";
 import { activeCharacterFor } from "./active-character";
 import { prefabPowerReady, prefabPowerStatus } from "./ship-power";
@@ -426,7 +427,7 @@ export function constructionPilotRepository(
         occupantId: s.occupantId,
         operational: s.operational,
       });
-      ctx.db.constructionFlightBinding.shipId.update({
+      updatePart(ctx.db, "constructionFlightBinding", {
         ...binding,
         revision: s.revision,
       });

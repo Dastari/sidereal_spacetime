@@ -21,6 +21,9 @@ import {
   machineView,
 } from "./view";
 import { recipeReady } from "./machine-window";
+import { createFloorLine } from "./floor-line";
+import { createFloor } from "@sidereal/sim/factory-floor";
+import { lineDesign, lineTanks } from "@sidereal/sim/factory-line-designs";
 
 const catalog = manufacturingCatalog();
 const bench = (id: keyof typeof MACHINE_BENCHES, over: object = {}) =>
@@ -80,7 +83,7 @@ test("every facility and size reads into one view", () => {
     }
 });
 
-test("a small machine says what to load, then what blocks its single slot", () => {
+test("a small machine says what to load, and one part never blocks the next", () => {
   const b = bench("small-fabricator");
   expect(b.view().stop).toMatchObject({
     title: "Out of stainless steel",
@@ -92,13 +95,12 @@ test("a small machine says what to load, then what blocks its single slot", () =
   b.tick();
   const v = b.view();
   expect(v.state).toBe("starved");
-  expect(v.inputs.map((i) => i.staged)).toEqual([1, 0]);
+  expect(v.inputs.map((i) => i.staged)).toEqual([5, 0]);
   expect(v.stop).toMatchObject({
-    title: "Needs graphite next",
-    advice:
-      "Take the stainless steel out of the input slot, then put in 1 × graphite.",
-    action: "unload",
+    title: "Out of graphite",
+    action: "load",
   });
+  expect(v.inputs[1]!.room).toBeGreaterThan(0);
 });
 
 test("a part-filled slot asks for the exact shortfall", () => {
@@ -171,6 +173,13 @@ test("shortages give the need, the supply and the fix", () => {
   b.supply.coolingKj = 0;
   b.tick();
   expect(b.view().state).toBe("cooling");
+  // Nor a pipe to lay: its pump or its radiator has stopped.
+  expect(
+    b.view({
+      aboard: true,
+      taps: { power: true, coolant: false, fuel: true },
+    }).stop?.title,
+  ).toBe("The ship is not cooling its machines");
   b.supply.coolingKj = 42;
   b.supply.fuelKj = 0;
   b.tick();
@@ -256,6 +265,34 @@ test("the recipe list counts goods the current recipe does not use", () => {
   );
   expect(recipeReady(v, sampleCatalog.get("nickel-ingot")!)).toBe(true);
   expect(recipeReady(v, sampleCatalog.get("glass")!)).toBe(false);
+});
+
+test("a tank at a machine is where its liquid comes from", () => {
+  const design = lineDesign("keystone-drones")!;
+  const { layout, orders, crates } = design;
+  const floor = createFloor(
+    manufacturingCatalog(),
+    layout,
+    orders,
+    Object.fromEntries(
+      crates.map(({ store, lanes }) => [
+        store,
+        { stock: {}, capacity: 10, ...(lanes && { lanes }) },
+      ]),
+    ),
+    "standard",
+    lineTanks(design, 5),
+  );
+  const machine = createFloorLine(floor, {})
+    .read()
+    .stops.find((s) => s.id === "composite");
+  const { view } = machine as Extract<typeof machine, { kind: "machine" }>;
+  expect(linkFor(view, "in", "polymer-resin")).toMatchObject({
+    state: "moving",
+    other: { name: "Polymer resin tank" },
+  });
+  // Goods have one name, in the bag and in the machine.
+  expect(view.output.item.name).toBe("Armour lining");
 });
 
 test("one belt can bring several goods", () => {

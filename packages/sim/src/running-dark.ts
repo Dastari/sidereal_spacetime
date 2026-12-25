@@ -25,6 +25,8 @@ export const RUNNING_DARK = Object.freeze({
   restS: 10,
   /** Seconds that weapons stay cold after leaving. The warning for everybody else. */
   coldS: 2,
+  /** Run Cold (#471): the store of a pilot who learned it fills in this many times as long. */
+  skilledFill: 2,
 });
 
 export interface DarkState {
@@ -33,6 +35,8 @@ export interface DarkState {
   sinceMicros: bigint;
   /** Stored heat at that moment, 0 to 1. */
   heat: number;
+  /** Run Cold of the pilot who went dark: 1 learned, 2 mastered. */
+  skill?: number;
 }
 
 const secondsSince = (state: DarkState, now: bigint) =>
@@ -43,7 +47,11 @@ export function darkHeat(state: DarkState | undefined, now: bigint) {
   if (!state) return 0;
   const s = secondsSince(state, now);
   return state.dark
-    ? Math.min(1, state.heat + s / RUNNING_DARK.fillS)
+    ? Math.min(
+        1,
+        state.heat +
+          s / RUNNING_DARK.fillS / (state.skill ? RUNNING_DARK.skilledFill : 1),
+      )
     : Math.max(0, state.heat - s / RUNNING_DARK.emptyS);
 }
 
@@ -57,9 +65,11 @@ export function darkRefusal(state: DarkState | undefined, now: bigint) {
   return "";
 }
 
-/** Weapons have no power while dark and need a moment afterwards. */
+/** Weapons have no power while dark and need a moment afterwards, except with Run Cold mastered. */
 export const weaponsCold = (state: DarkState | undefined, now: bigint) =>
-  !!state && (state.dark || secondsSince(state, now) < RUNNING_DARK.coldS);
+  !!state &&
+  (state.dark ||
+    ((state.skill ?? 0) < 2 && secondsSince(state, now) < RUNNING_DARK.coldS));
 
 /** What is left of a finished signature, or what the emptying store adds to it. */
 export function darkSignature(

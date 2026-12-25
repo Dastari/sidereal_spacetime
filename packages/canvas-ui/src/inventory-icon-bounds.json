@@ -409,7 +409,7 @@
   "/assets/crew/field-items-r001/icons/bilgefire.png?v=bc86b3a7": [
     4, 12, 92, 180
   ],
-  "/assets/crew/field-items-r001/icons/builder_drone.png?v=4b3e14bf": [
+  "/assets/crew/field-items-r001/icons/builder_drone.png?v=ad5e43db": [
     33, 9, 159, 183
   ],
   "/assets/crew/field-items-r001/icons/cargo_box.png?v=8b9f2655": [
@@ -501,8 +501,11 @@
   "/assets/crew/field-items-r001/icons/part_alloy_sheet.png?v=d9885913": [
     4, 10, 92, 86
   ],
-  "/assets/crew/field-items-r001/icons/part_armor_liner.png?v=af07bee0": [
+  "/assets/crew/field-items-r001/icons/part_armor_liner.png?v=9bae567e": [
     4, 7, 92, 89
+  ],
+  "/assets/crew/field-items-r001/icons/part_barrel.png?v=15e72d2a": [
+    4, 20, 92, 76
   ],
   "/assets/crew/field-items-r001/icons/part_battery_cell.png?v=62602c41": [
     16, 4, 80, 92
@@ -512,6 +515,9 @@
   ],
   "/assets/crew/field-items-r001/icons/part_carbonaceous_rock.png?v=18811f44": [
     5, 10, 91, 86
+  ],
+  "/assets/crew/field-items-r001/icons/part_cartridge.png?v=fd9a4a7a": [
+    24, 4, 72, 92
   ],
   "/assets/crew/field-items-r001/icons/part_coil.png?v=35eb3180": [
     4, 7, 92, 89
@@ -524,6 +530,9 @@
   ],
   "/assets/crew/field-items-r001/icons/part_drone_frame.png?v=f679a75b": [
     4, 15, 92, 81
+  ],
+  "/assets/crew/field-items-r001/icons/part_enriched_uranium.png?v=1f71c44f": [
+    5, 4, 91, 92
   ],
   "/assets/crew/field-items-r001/icons/part_flight_controller.png?v=4e007001": [
     4, 6, 92, 90
@@ -543,6 +552,9 @@
   "/assets/crew/field-items-r001/icons/part_iron_ore.png?v=ab9148fc": [
     4, 8, 92, 88
   ],
+  "/assets/crew/field-items-r001/icons/part_logic_board.png?v=651a5df7": [
+    4, 12, 92, 84
+  ],
   "/assets/crew/field-items-r001/icons/part_metal_frame.png?v=7525373b": [
     4, 6, 92, 90
   ],
@@ -554,6 +566,12 @@
   ],
   "/assets/crew/field-items-r001/icons/part_nickel_ore.png?v=98069fd2": [
     5, 4, 91, 92
+  ],
+  "/assets/crew/field-items-r001/icons/part_nozzle.png?v=5b7f3b15": [
+    18, 4, 78, 92
+  ],
+  "/assets/crew/field-items-r001/icons/part_optics.png?v=3c37e5c0": [
+    4, 7, 92, 89
   ],
   "/assets/crew/field-items-r001/icons/part_patch_kit.png?v=2a876de6": [
     4, 8, 92, 88
@@ -585,8 +603,17 @@
   "/assets/crew/field-items-r001/icons/part_reinforced_polymer.png?v=51c0b397": [
     5, 4, 91, 92
   ],
+  "/assets/crew/field-items-r001/icons/part_servo.png?v=795184da": [
+    14, 4, 82, 92
+  ],
   "/assets/crew/field-items-r001/icons/part_silica.png?v=9d1080ca": [
     7, 5, 89, 92
+  ],
+  "/assets/crew/field-items-r001/icons/part_silicon_wafer.png?v=9ee04a1f": [
+    4, 8, 92, 88
+  ],
+  "/assets/crew/field-items-r001/icons/part_uraninite.png?v=88674a7d": [
+    7, 4, 89, 92
   ],
   "/assets/crew/field-items-r001/icons/part_water_ice.png?v=c59754b3": [
     16, 5, 80, 92

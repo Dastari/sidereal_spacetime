@@ -327,3 +327,37 @@ export function resolveShipFlightDefinition(
     };
   }
 }
+
+const KEPT = new WeakMap<
+  CompiledFlightRow,
+  {
+    binding: unknown;
+    fittings: unknown;
+    instanceRevision: bigint | undefined;
+    definition: ReturnType<typeof resolveShipFlightDefinition>;
+  }
+>();
+/** The same answer without working it out again while the reader gives the very same rows, as
+ * ship-parts-kept.ts does for a world step (#616). The answer depends on nothing else. */
+export function keptFlightDefinition(
+  db: FlightDefinitionReader,
+  shipId: string,
+) {
+  const compiled = db.compiled(shipId);
+  if (!compiled || db.dirty(shipId))
+    return resolveShipFlightDefinition(db, shipId);
+  const binding = db.binding(shipId),
+    fittings = db.fittings(shipId),
+    instanceRevision = db.currentInstanceRevision(shipId),
+    known = KEPT.get(compiled);
+  if (
+    known &&
+    known.binding === binding &&
+    known.fittings === fittings &&
+    known.instanceRevision === instanceRevision
+  )
+    return known.definition;
+  const definition = deepFreeze(resolveShipFlightDefinition(db, shipId));
+  KEPT.set(compiled, { binding, fittings, instanceRevision, definition });
+  return definition;
+}
