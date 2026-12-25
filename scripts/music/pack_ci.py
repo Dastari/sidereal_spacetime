@@ -15,7 +15,7 @@ additional.update(row['layers'] for row in index if 'layers' in row)
 extra_files = {clip['file'] for score in additional
                for layer in json.loads((public / score).read_text())['recording']
                for clip in layer['clips']}
-files = {clip['file'] for row in index if row['id'] not in rotation
+files = {clip['file'] for row in index if row['id'] not in rotation and 'recording' not in row
          for layer in json.loads((public / row['score']).read_text())['recording']
          for clip in layer['clips']}
 groups = [[]]
@@ -48,6 +48,14 @@ if '--phrases' in sys.argv:
     supplements = [s for s in doc['supplements'] if s['path'] != f'assets/ci/{name}-lfs.tar.xz']
     pinned = {obj['sha256'] for pack in [doc, *supplements] for obj in pack['objects']}
     archives = [(name, [public / f for f in sorted(phrases) if Path(f).stem not in pinned])]
+elif '--long' in sys.argv:
+    name = 'music-long-r001'
+    supplements = [s for s in doc['supplements'] if s['path'] != f'assets/ci/{name}-lfs.tar.xz']
+    pinned = {obj['sha256'] for pack in [doc, *supplements] for obj in pack['objects']}
+    scores = [json.loads((public / row['score']).read_text()) for row in index if 'recording' in row]
+    streamed = {clip['file'] for score in scores for clip in
+                [*(c for layer in score['recording'] for c in layer['clips']), *score.get('stingers', {}).values()]}
+    archives = [(name, [public / f for f in sorted(streamed) if Path(f).stem not in pinned])]
 elif '--approved' in sys.argv:
     name = 'music-approved-r001'
     supplements = [s for s in doc['supplements'] if s['path'] != f'assets/ci/{name}-lfs.tar.xz']
@@ -56,7 +64,7 @@ elif '--approved' in sys.argv:
                        if Path(f).stem not in pinned])]
 else:
     supplements = [s for s in supplements if 'music-approved-r001-' not in s['path']
-                   and 'music-tracker-r002-' not in s['path']]
+                   and 'music-tracker-r002-' not in s['path'] and 'music-long-r001-' not in s['path']]
     remaining = phrases - files - samples - extra_files
     if remaining:
         archives.append(('music-tracker-r002', [public / f for f in sorted(remaining)]))

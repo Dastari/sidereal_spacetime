@@ -962,13 +962,13 @@ it("plays quest music, returns to game choice when it ends, and lets Music room 
       ).toBe(true),
     );
 
-    // Ending quest music returns to the game's own choice (station synth).
+    // Ending quest music returns to the game's own choice (the station).
     fetched.length = 0;
     audio.setQuestMusic(undefined);
     expect(audio.questMusic()).toBeUndefined();
     await vi.waitFor(() =>
       expect(
-        fetched.some((u) => u.endsWith(scoreFile("25-station-synth-v01"))),
+        fetched.some((u) => u.endsWith(scoreFile("25-station-long-v01"))),
       ).toBe(true),
     );
   } finally {
