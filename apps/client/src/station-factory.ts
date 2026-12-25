@@ -59,7 +59,7 @@ import type { TipObject } from "./object-tip";
 import type { FixtureAction } from "./station-arena";
 
 const layouts = new Map<string, FactoryLayout>();
-function layoutOf({ layoutJson }: Pick<FactoryLineRow, "layoutJson">) {
+export function layoutOf({ layoutJson }: Pick<FactoryLineRow, "layoutJson">) {
   let layout = layouts.get(layoutJson);
   if (!layout) {
     if (layouts.size > 32) layouts.clear();
@@ -249,6 +249,23 @@ function withDraft(
   };
 }
 
+/** A line with the names of its machines and crates. */
+export const namedLine = (
+  floor: Floor,
+  { designId }: Pick<FactoryLineRow, "designId">,
+) =>
+  createFloorLine(floor, {
+    ...Object.fromEntries(
+      floor.state.layout.machines.map((m) => [
+        m.id,
+        machineName(m.facility, m.size),
+      ]),
+    ),
+    ...Object.fromEntries(
+      (lineDesign(designId)?.crates ?? []).map((c) => [c.store, c.name]),
+    ),
+  });
+
 export function openMachineService(
   connection: DbConnection,
   close: () => void,
@@ -303,20 +320,7 @@ export function openMachineService(
               (recipe && !orderLimit(floor, machine, id, isInventoryItem)),
           )
           .map((p) => (own ? madeIn(p, own.facility) : p));
-        line = createFloorLine(floor, {
-          ...Object.fromEntries(
-            floor.state.layout.machines.map((m) => [
-              m.id,
-              machineName(m.facility, m.size),
-            ]),
-          ),
-          ...Object.fromEntries(
-            (lineDesign(row.designId)?.crates ?? []).map((c) => [
-              c.store,
-              c.name,
-            ]),
-          ),
-        });
+        line = namedLine(floor, row);
       }
       const { powered, cooled, plants, tick, orders } = floor.state;
       const order = orders?.[machine];
@@ -385,14 +389,21 @@ export function openMachineService(
         });
       const { reducers } = connection;
       const hands: Omit<MachineActions, "showLine"> = {
-        load: ({ id, definitionId, quantity, scrap }) =>
+        // All of these goods in the bag and the crates here: the server takes what fits.
+        load: ({ id, definitionId, quantity = 1, scrap }) =>
           hand("Putting it in", (once) =>
             scrap
               ? reducers.scrapInMachine({ ...once, itemId: id })
               : reducers.loadFactoryMachine({
                   ...once,
                   productId: definitionId,
-                  units: quantity ?? 1,
+                  units: Math.max(
+                    quantity,
+                    carriedStacks(connection.db)
+                      .filter((s) => s.definitionId === definitionId)
+                      .reduce((sum, s) => sum + (s.quantity ?? 1), 0) +
+                      (crates?.goods(row)[definitionId] ?? 0),
+                  ),
                 }),
           ),
         unload: () =>

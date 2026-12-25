@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { stationPlan } from "@sidereal/content/station-plan";
+import { STATION_PLANS } from "@sidereal/content/station-plan";
 import { stationBerthSigns } from "../station-docking/roof-codes";
 import { roofParts } from "./roof-parts";
 
@@ -8,6 +8,7 @@ const plate = (x: number, y: number) => ({
   x,
   y,
   z: 0,
+  stretch: [1, 1, 1] as const,
 });
 
 it("puts parts and painted edges on the plates of a roof, and none on its letters", () => {
@@ -21,8 +22,8 @@ it("puts parts and painted edges on the plates of a roof, and none on its letter
 });
 
 it("writes the number beside each airlock of a small station only", () => {
-  expect(
-    stationBerthSigns(stationPlan("tumbe")!).map(({ text }) => text),
-  ).toEqual(["T1", "T2"]);
-  expect(stationBerthSigns(stationPlan("keystone")!)).toEqual([]);
+  const signs = (id: string) =>
+    stationBerthSigns(STATION_PLANS.find((plan) => plan.id === id)!);
+  expect(signs("tumbe").map(({ text }) => text)).toEqual(["T1", "T2"]);
+  expect(signs("keystone")).toEqual([]);
 });

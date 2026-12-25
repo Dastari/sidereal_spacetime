@@ -387,7 +387,8 @@ function keeper(p: {
               { do: "remember", key },
               { do: "remember", key: "met" },
             ],
-            choices: [...goods, ...ask, bye("Good to know.")],
+            // The sign of a job hangs over them already: it is there to take.
+            choices: [...goods, ...wants, ...ask, bye("Good to know.")],
           },
         ]),
       ),
@@ -652,6 +653,28 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
         "People draw that sign on the bar with a wet finger, and wipe it away when I look. One of them paid with a coin that no bank here knows. They say there is somebody behind it. They say a lot after ten, {player}.",
       ),
     ],
+    quests: [
+      {
+        quest: "last-orders",
+        news: "You have been here long enough to know the way, {player}. I have a list with five names on it, and tonight I would like to be rid of it.",
+        ask: "What is it about that list?",
+        offer:
+          "Before this bar I had another one, down on the wharf. It closed on a busy night. Five people had ordered, and I never poured. The old sign hangs in my store room, and it still comes on at closing time. Bring them their drinks, all five. Twelve minutes, then the sign goes out again.",
+        why: [
+          "What do I get for it?",
+          "The sign. And what we made out of it, in the slow weeks at the end: a whole suit, boots to helmet, and it lights up. I have never sold it. You cannot sell a thing like that, and neither will you.",
+        ],
+        accept: "Pour. I will carry.",
+        started:
+          "They are all in this box, with lids on. Coffee and tea go to the wharf, the water to the checkpoint, the fizz to {person:keystone.power}. The tonic is for the last one. You will see where, when you get there.",
+        failed:
+          "The sign went out, and somebody is still thirsty. It comes on again tomorrow, and for you it comes on now. Shall I pour once more?",
+        back: "It is dark in the store room, and it feels right. All five, {player}? Make room in your pack before you say yes. It is a whole suit.",
+        report: "All five. That was the last order.",
+        thanks:
+          "Then we are closed. Here, helmet and all. Turn the lights on now and then. Somebody down there will know the colour.",
+      },
+    ],
   }),
   "ships-keystone": keeper({
     name: "Ship dealers on Keystone",
@@ -774,6 +797,12 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     work: "Lovely. Everybody needs power, and nobody wants to know where it comes from.",
     tip: "Go down to {place:keystone.refinery} and put a hand on the wall. You feel the whole station hum. I find that very calming.",
     goods: "Show me the parts.",
+    news: [
+      during(
+        "last-orders",
+        "Citrus fizz! I did the wiring of that sign, you know. It was only meant to hold for a week. If it still comes on by itself, please do not touch the blue cable.",
+      ),
+    ],
     quests: [
       {
         quest: "leaking-pipe",
@@ -925,7 +954,7 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
         ],
         accept: "I will turn one off.",
         started:
-          "Go with somebody, if you know somebody. They have more than one gun, and they do not get bored. I envy that.",
+          "Go with somebody, if you know somebody. They have four guns and thick plates, and they do not get bored. I envy that. Do not park in front of one.",
         failed:
           "The rescue boat billed us for you. I have put it with the others. The platform is still there, if you want to go again.",
         back: "One light less on the map. I noticed. I notice things, there is nothing else to do.",
@@ -947,6 +976,10 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     wanted: GUARD_WANTED,
     alarm: GUARD_ALARM,
     news: [
+      during(
+        "last-orders",
+        "Water. Yes. I was on duty, so I had water. Everybody laughed. I would like it noted that I was the only one who could walk home in a straight line.",
+      ),
       during(
         "hot-noodles",
         "Is that from {person:keystone.noodle-bar}? Set it down here, slowly. I have been looking at this wall since noon, and it has started to look like soup.",
@@ -1073,6 +1106,10 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     tip: "Come here when a hauler leaves. It is very slow, and then suddenly there is a lot of sky.",
     news: [
       during(
+        "last-orders",
+        "Green tea, in one of the old cups. I sat by the window and watched the ships, and then the lights went out. I went home without it. Thank you, {player}. Really.",
+      ),
+      during(
         "wharf-papers",
         "Is that the form for the hauler? With the inspector's name on it, and I can let them go. They have been running their engines for an hour, the poor things.",
       ),
@@ -1107,6 +1144,10 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     work: "Ship in, ship out. Ask me again when one of them says thank you.",
     tip: "Not standing there.",
     news: [
+      during(
+        "last-orders",
+        "Coffee? From the old place? I ordered that before they gave me this forklift. Set it on the grey. No, I will take it. Still black. Good.",
+      ),
       during(
         "second-slot",
         "From upstairs? Second slot. Give it here. You did not see me, I did not see you, and that hauler was never late in its life. Tell them that it has no address again.",

@@ -27,6 +27,12 @@ import {
   shipAutopilot,
 } from "./ship-autopilot-tables";
 import { shipRestOf, wakeShip, wakeShipAir } from "./ship-rest";
+import {
+  flightFittings,
+  shipPart,
+  shipPlan,
+  trustShipParts,
+} from "./ship-parts-kept";
 import { rememberingRows } from "./step-memory";
 import { refreshSignals } from "./scanner-signals";
 import { syncShipPlacesWithMotions } from "./ship-place";
@@ -151,6 +157,7 @@ import {
 import { quickIdentities } from "./identity-compare";
 import { tablesWithoutQueryBuilder } from "./view-query-builder";
 import { nearbyFieldRocksForMover, stepFieldRespawns } from "./asteroid-fields";
+import { cruiseObstacles } from "./cruise-obstacles";
 import {
   nearbyFieldRockVeinProjection,
   ownShipMiningNoticeProjection,
@@ -214,7 +221,7 @@ import {
   beginConstructionFlightReview,
   returnConstructionFlightReview,
 } from "./construction-flight-review";
-import { resolveShipFlightDefinition } from "./construction-flight-resolver";
+import { keptFlightDefinition } from "./construction-flight-resolver";
 import {
   compileDirtyFlights,
   markFlightDirty,
@@ -585,6 +592,7 @@ import * as cargoContainers from "./cargo-containers";
 import { fitShipStores } from "./ship-stores-fit";
 import { refillSuitPropellant as refillSuitPropellantAction } from "./suit-propellant";
 import { fillQuantumTank as fillQuantumTankAction } from "./jump-drive-parts";
+import { buyShipFuel as buyShipFuelAction } from "./ship-fuel-sale";
 import { refuelShipFromCanister as refuelShipFromCanisterAction } from "./ship-propellant";
 import {
   stationConveyorLane,
@@ -613,6 +621,7 @@ import * as stationHosting from "./station-hosting";
 import * as stationShops from "./station-shops";
 import * as bulkSale from "./bulk-sale";
 import * as yard from "./station-yard";
+import * as yardSale from "./yard-sale";
 import * as shipCargoSale from "./ship-cargo-sale";
 import { stepStationEconomy } from "./station-economy";
 import {
@@ -629,6 +638,7 @@ import {
   stationStockChange,
   stationYard,
   visibleYardShipProjection,
+  ownYardOfferProjection,
 } from "./station-economy-tables";
 import * as contraband from "./contraband";
 import * as contrabandTables from "./contraband-tables";
@@ -2187,6 +2197,7 @@ export const stepWorld = db.reducer(
     quickIdentities(ctx.sender);
     if (!ctx.sender.isEqual(ctx.databaseIdentity))
       throw new SenderError("Server schedule only");
+    trustShipParts();
     const now = ctx.timestamp.microsSinceUnixEpoch;
     if (nobodyOnline(ctx.db))
       runWorldSteps(ctx, sleepingSteps(lastStepMicros(ctx.db), now), true);
@@ -2321,7 +2332,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     // constructionFlightCompiled (~19 kB) rows across hooks (#361).
     const instanceOf = (shipId: string) => {
       if (!instanceCache.has(shipId))
-        instanceCache.set(shipId, ctx.db.constructionInstance.id.find(shipId));
+        instanceCache.set(shipId, shipPlan(ctx.db, shipId));
       return instanceCache.get(shipId);
     };
     const bindingCache = new Map<
@@ -2332,7 +2343,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       if (!bindingCache.has(shipId))
         bindingCache.set(
           shipId,
-          ctx.db.constructionFlightBinding.shipId.find(shipId),
+          shipPart(ctx.db, "constructionFlightBinding", shipId),
         );
       return bindingCache.get(shipId);
     };
@@ -2344,22 +2355,15 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       if (!compiledCache.has(shipId))
         compiledCache.set(
           shipId,
-          ctx.db.constructionFlightCompiled.shipId.find(shipId),
+          shipPart(ctx.db, "constructionFlightCompiled", shipId),
         );
       return compiledCache.get(shipId);
     };
-    const fittingsCache = new Map<
-      string,
-      ReturnType<
-        typeof ctx.db.constructionFlightFitting.by_ship.filter
-      > extends Iterable<infer R>
-        ? R[]
-        : never
-    >();
+    const fittingsCache = new Map<string, ReturnType<typeof flightFittings>>();
     const fittingsOf = (shipId: string) => {
       let list = fittingsCache.get(shipId);
       if (!list) {
-        list = [...ctx.db.constructionFlightFitting.by_ship.filter(shipId)];
+        list = flightFittings(ctx.db, shipId);
         fittingsCache.set(shipId, list);
       }
       return list;
@@ -2414,7 +2418,13 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       }
     }
     const stepSystem = (id: string) => {
-      stepFieldRespawns(ctx.db, id, ctx.timestamp.microsSinceUnixEpoch);
+      stepFieldRespawns(
+        ctx.db,
+        id,
+        ctx.timestamp.microsSinceUnixEpoch,
+        undefined,
+        (place) => mining.shipIn(ctx, id, place),
+      );
       mining.stepRemains(ctx, id);
       return stepSharedWorld(ctx, id, {
         preRead: {
@@ -2510,6 +2520,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
             : isShipInTheLight(ctx.db, shipId),
         fixedBodies: (systemId, movers) =>
           stationHull.stationBodies(ctx.db, systemId, movers),
+        cruiseObstacles: (systemId, ship, hullM) =>
+          cruiseObstacles(ctx.db, systemId, ship, hullM),
         fixedObstaclesForMover: (systemId, mover) =>
           nearbyFieldRocksForMover(ctx.db, systemId, mover),
         hullForShip: (shipId) =>
@@ -2572,7 +2584,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           }),
         definitionForShip: (shipId) => {
           const hasDirty = ctx.db.constructionFlightDirty.count() > 0n;
-          return resolveShipFlightDefinition(
+          return keptFlightDefinition(
             {
               binding: (sid) => bindingOf(sid),
               constructionInstanceExists: (sid) => !!instanceOf(sid),
@@ -3647,6 +3659,17 @@ export const rearmShip = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(rearm.rearmShip), true),
+);
+/** Fuel for the tanks of a ship at a station or depot, by the litre. See ship-fuel-sale.ts. */
+export const buyShipFuel = db.reducer(
+  {
+    shipId: t.string(),
+    stationId: t.string(),
+    litres: t.f64(),
+    mostCredits: t.u32(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(buyShipFuelAction), true),
 );
 export const setShipAmmoTest = db.reducer(
   {
@@ -5153,6 +5176,10 @@ export const startMiningRock = db.reducer(
   },
   auth.gameAction(alive(mining.startMiningRock), true),
 );
+export const carveRock = db.reducer(
+  { shipId: t.string(), rockId: t.string(), x: t.f64(), y: t.f64() },
+  auth.gameAction(alive(mining.carveRock), true),
+);
 export const stopMiningRock = db.reducer(
   {
     shipId: t.string(),
@@ -5691,6 +5718,12 @@ export const visibleYardShips = db.view(
   t.array(visibleYardShipProjection),
   auth.gameView(yard.visibleYardShips),
 );
+/** Additive (#1036): what the yard pays for the player's own ships at this station. */
+export const ownYardOffers = db.view(
+  { name: "own_yard_offers", public: true },
+  t.array(ownYardOfferProjection),
+  auth.gameView(yardSale.ownYardOffers),
+);
 export const visibleStationDeliveries = db.view(
   { name: "visible_station_deliveries", public: true },
   t.array(visibleStationDeliveryProjection),
@@ -5859,6 +5892,15 @@ export const buyYardShip = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(yard.buyYardShip), true),
+);
+/** Additive (#1036): sell an own, empty ship at a berth to the yard. */
+export const sellShipToYard = db.reducer(
+  {
+    shipId: t.string(),
+    expectedCredits: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(yardSale.sellShipToYard), true),
 );
 /** Additive (#718): what a hidden place right beside the player offers. */
 export const ownContrabandOffers = db.view(

@@ -449,3 +449,41 @@ test("a stand opens with the player's own things beside it, a plain box does not
   f.rack.slotPolicy = undefined;
   expect(open("rack")).not.toContain("inventory-title");
 });
+
+test("a gun on its rack is drawn muzzle up and not mirrored (#1383)", () => {
+  const f = fixture("display-case", "rifle");
+  const { width, height, policy } = buildWeaponRackPolicy(
+    [["long-gun", "long-gun", "long-gun"]],
+    true,
+  );
+  Object.assign(f.rack, { width, height, slotPolicy: policy });
+  Object.assign(f.item, { containerId: "rack", rotated: true });
+  vi.stubGlobal(
+    "Image",
+    class {
+      complete = true;
+      naturalWidth = 384;
+      naturalHeight = 192;
+    },
+  );
+  // The turning part of the canvas transform: [a, b, c, d].
+  let at = [1, 0, 0, 1];
+  const kept: number[][] = [],
+    drawn: number[][] = [];
+  const by = (a: number, b: number, c: number, d: number) => {
+    const [e, g, h, i] = at as [number, number, number, number];
+    at = [e * a + h * b, g * a + i * b, e * c + h * d, g * c + i * d];
+  };
+  Object.assign(f.ui.ctx, {
+    save: () => kept.push(at),
+    restore: () => (at = kept.pop()!),
+    scale: (x: number, y: number) => by(x, 0, 0, y),
+    rotate: (t: number) =>
+      by(Math.cos(t), Math.sin(t), -Math.sin(t), Math.cos(t)),
+    drawImage: () => drawn.push(at.map((v) => Math.round(v) || 0)),
+  });
+  f.draw();
+  // Pictures show the muzzle on the right: its right is now up, its top now left.
+  expect(drawn).toContainEqual([0, -1, 1, 0]);
+  expect(drawn).not.toContainEqual([0, 1, 1, 0]);
+});

@@ -43,8 +43,9 @@ void main(){
   gl_Position=projection*view;
   vAt=uv;
   vLamp=vec3(lamp.xy,abs(lamp.z));
-  // 1: a light line of a room without alarm; 2: with it.
-  vTint=line>1.5?mix(color,alarm.rgb*max(color.r,max(color.g,color.b)),alarm.a):color;
+  // 1: a light line of a room without alarm; 2: with it; 3: what it throws round itself then.
+  vec3 red=alarm.rgb*max(color.r,max(color.g,color.b));
+  vTint=line>2.5?red*alarm.a:line>1.5?mix(color,red,alarm.a):color;
 }`;
 const fragmentSource = `
 precision highp float;
@@ -207,15 +208,55 @@ export function stationGlowCards(
   return out;
 }
 
+/** How far the red of an alarm reaches round a light line, metres, and how strong it is there
+ * against the line itself. */
+const ALARM_REACH_M = 1.7,
+  ALARM_POOL = 0.5;
 const marked = new WeakMap<Float32Array, Float32Array>();
-/** The same cards in a room with an alarm. */
+/** The same cards in a room with an alarm, and a wide soft one under each light line. */
 export function alarmGlowCards(cards: Float32Array): Float32Array {
   let out = marked.get(cards);
-  if (!out) {
-    marked.set(cards, (out = cards.slice()));
-    for (let at = STRIDE - 1; at < out.length; at += STRIDE) out[at]! *= 2;
+  if (out) return out;
+  const size = 4 * STRIDE,
+    pools: number[] = [];
+  out = cards.slice();
+  for (let at = 0; at < cards.length; at += size) {
+    if (!cards[at + STRIDE - 1]) continue;
+    for (let c = 1; c <= 4; c++) out[at + c * STRIDE - 1] = 2;
+    const reach = cards[at + 7]!;
+    if (reach < 0) continue;
+    const corner = (c: number) => at + c * STRIDE,
+      [x, y] = [-cards[at + 3]!, -cards[at + 4]!],
+      wide = [
+        (x - reach + ALARM_REACH_M) / x,
+        (y - reach + ALARM_REACH_M) / y,
+      ] as const;
+    for (let c = 0; c < 4; c++) {
+      const from = corner(c),
+        [a, b] = [cards[from + 3]! / x, cards[from + 4]! / y];
+      for (let k = 0; k < 3; k++) {
+        const [p0, p1, p3] = [0, 1, 3].map((n) => cards[corner(n) + k]!) as [
+          number,
+          number,
+          number,
+        ];
+        pools.push(
+          (p1 + p3) / 2 +
+            ((p1 - p0) / 2) * a * wide[0] +
+            ((p3 - p0) / 2) * b * wide[1],
+        );
+      }
+      pools.push(a * x * wide[0], b * y * wide[1]);
+      pools.push(cards[from + 5]!, cards[from + 6]!, ALARM_REACH_M);
+      for (let k = 8; k < 11; k++) pools.push(cards[from + k]! * ALARM_POOL);
+      pools.push(3);
+    }
   }
-  return out;
+  const all = new Float32Array(out.length + pools.length);
+  all.set(out);
+  all.set(pools, out.length);
+  marked.set(cards, all);
+  return all;
 }
 
 export function createStationGlow(

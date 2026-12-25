@@ -45,6 +45,9 @@ export interface WayNode {
   /** Direction of a door opening, for a square approach to it. */
   axis?: "x" | "y";
   link?: { id: string; kind: StationLinkKind };
+  /** A serving counter: the room behind it. People come as far as this for that room, and never walk
+   * through. Not set where the counter is the only way in. */
+  serves?: string;
   /** The other end of a stair, lift or joint. */
   across: { node: string; cost: number }[];
 }
@@ -73,7 +76,11 @@ export interface StationWays {
   /** Every node from here to the room, in order. Empty when you are there. */
   walk(from: WayPlace, room: string): WayNode[] | undefined;
   reachable(room: string): boolean;
+  /** Where a walk from here begins: in front of a counter, not in the room behind it. */
+  start(from: WayPlace): WayPlace;
 }
+/** A counter stands a little inside its room, so its customers do too. */
+const COUNTER_FRONT_M = 0.8;
 
 /** Things you walk round, such as the Atrium tree: fixtures of kind "tree". */
 export function roundObstacles(
@@ -188,6 +195,28 @@ export function stationWays(
   for (const id of rooms.keys()) nodesOf.set(id, []);
   for (const node of nodes.values())
     for (const room of node.rooms) nodesOf.get(room)!.push(node);
+  for (const door of plan.doors) {
+    const node = door.kind === "counter" ? nodes.get(door.id) : undefined;
+    if (!node) continue;
+    // The shop has fewer doors than the hall in front of it.
+    const [shop] = [...node.rooms].sort(
+      (a, b) => nodesOf.get(a)!.length - nodesOf.get(b)!.length,
+    );
+    if (nodesOf.get(shop!)!.length > 1) node.serves = shop;
+  }
+  const start = (from: WayPlace): WayPlace => {
+    const counter = nodesOf
+      .get(from.room)
+      ?.find(
+        ({ serves, at, axis }) =>
+          serves === from.room &&
+          Math.abs(from.at[axis === "x" ? 1 : 0] - at[axis === "x" ? 1 : 0]) <=
+            COUNTER_FRONT_M,
+      );
+    return counter
+      ? { ...from, room: counter.rooms.find((id) => id !== from.room)! }
+      : from;
+  };
   const circles = new Map(
     [...rooms.keys()].map((id) => [id, roundObstacles(plan, id)]),
   );
@@ -202,7 +231,9 @@ export function stationWays(
     if (known) return known;
     const best = new Map<string, Reach>();
     const open = new Set<string>();
+    const closed = ({ serves }: WayNode) => !!serves && serves !== target;
     for (const node of nodesOf.get(target) ?? []) {
+      if (closed(node)) continue;
       best.set(node.id, { cost: 0 });
       open.add(node.id);
     }
@@ -224,14 +255,16 @@ export function stationWays(
       for (const room of node.rooms)
         if (room !== target)
           for (const other of nodesOf.get(room)!)
-            if (other !== node) relax(other.id, leg(room, other.at, node.at));
+            if (other !== node && !closed(other))
+              relax(other.id, leg(room, other.at, node.at));
       for (const { node: other, cost: step } of node.across) relax(other, step);
     }
     cache.set(target, best);
     return best;
   };
-  const next = (from: WayPlace, target: string): WayStep | undefined => {
-    if (from.room === target) return;
+  const next = (place: WayPlace, target: string): WayStep | undefined => {
+    const from = start(place);
+    if (place.room === target || from.room === target) return;
     const reach = toward(target);
     let found: { node: WayNode; distance: number } | undefined;
     for (const node of nodesOf.get(from.room) ?? []) {
@@ -264,9 +297,11 @@ export function stationWays(
     nodes,
     nodesOf,
     next,
+    start,
     walk(from, target) {
       const step = next(from, target);
-      if (!step) return from.room === target ? [] : undefined;
+      if (!step)
+        return [from.room, start(from).room].includes(target) ? [] : undefined;
       const path: WayNode[] = [];
       for (let id: string | undefined = step.node.id; id;)
         [path[path.length], id] = [
@@ -866,10 +901,11 @@ export interface StationGuide {
 /** The lit way from here to a room: one square-cornered line in each room. */
 export function stationGuide(
   ways: StationWays,
-  from: WayPlace,
+  place: WayPlace,
   to: string,
 ): StationGuide | undefined {
-  const path = ways.walk(from, to);
+  const from = ways.start(place),
+    path = ways.walk(place, to);
   if (!path) return;
   const legs: StationGuideLeg[] = [];
   let at = from.at,
@@ -910,7 +946,7 @@ export function stationGuide(
   // A few steps into the room, so the line ends inside the door.
   const last = path.at(-1),
     goal = ways.rooms.get(to)!;
-  if (last?.kind === "door") {
+  if (last?.kind === "door" && !last.serves) {
     const c = middle(goal.rect);
     legs.push({
       wing: goal.wing,

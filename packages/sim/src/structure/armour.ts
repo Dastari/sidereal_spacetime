@@ -25,7 +25,12 @@ export type ArmourKind =
 export function armourBays(
   length: number,
   seed: string,
-  { cargo, sign, slogan }: { cargo: boolean; sign: boolean; slogan?: boolean },
+  {
+    cargo,
+    sign,
+    slogan,
+    pod,
+  }: { cargo: boolean; sign: boolean; slogan?: boolean; pod?: boolean },
 ): { kind: ArmourKind; w: number }[] {
   if (length < 30) return [{ kind: "post", w: length }];
   const n = Math.max(1, Math.round(length / 54)),
@@ -44,7 +49,9 @@ export function armourBays(
   for (let i = 0; i < n; i++) {
     const [a, b] = [at(i), at(i + 1)],
       w = b - a,
-      kinds: ArmourKind[] = ["vent", "step", "pipes", "hatch", "pylon"],
+      kinds: ArmourKind[] = pod
+        ? ["vent", "step"]
+        : ["vent", "step", "pipes", "hatch", "pylon"],
       middle = i === Math.floor((n - 1) / 2);
     if (cargo && middle && w >= 40) kinds.splice(0, 9, "cargo");
     else if (sign && w >= 34 && i === (n > 2 ? n - 2 : n - 1))
@@ -73,13 +80,17 @@ interface Bay {
   own: number;
   /** The ship is put together from parts of others. */
   patched?: boolean;
+  /** Feet and heads of the armour are bare steel, with warning stripes. */
+  steel?: boolean;
+  /** The side of an engine pod: lower than a hull, with nothing under it. */
+  pod?: boolean;
 }
 /** One bay of the side. The hull line is across 0, space lies below it. */
 export function armourBay(
   pen: Pen,
   kind: ArmourKind,
   [a, b]: Range,
-  { z: [low, high], cut, seed, own, patched }: Bay,
+  { z: [low, high], cut, seed, own, patched, steel, pod }: Bay,
 ) {
   const m = Math.round((a + b) / 2),
     shade = 1 + (hash01(seed, "tone") - 0.5) * 0.14,
@@ -146,13 +157,42 @@ export function armourBay(
         lamp(light, [c - 1.2, c + 1.2], [6, 17], out);
       }
     },
-    head = (u: Range, out: number, slot: StructureSlot = "primary") =>
-      block("hull.plate", slot, u, [high - 8, high], out, { skin: "rail" }),
-    foot = (u: Range, out: number, slot: StructureSlot = "primary") =>
-      block("hull.plate", slot, u, [low, low + 11], out, {
+    head = (
+      u: Range,
+      out: number,
+      slot: StructureSlot = steel ? "secondary" : "primary",
+    ) => block("hull.plate", slot, u, [high - 8, high], out, { skin: "rail" }),
+    foot = (u: Range, out: number, slot: StructureSlot = "primary") => {
+      block("hull.plate", steel ? "secondary" : slot, u, [low, low + 11], out, {
         skin: "rail",
         cut: 2,
       });
+      if (steel) stripes(u, [low + 2.2, low + 8.8], out);
+    },
+    /** Slanting stripes in the strong colour on a block of steel. */
+    stripes = (u: Range, [v0, v1]: Range, out: number) => {
+      const face = -out - own * 0.3,
+        n = Math.floor((u[1] - u[0] - 6) / 8),
+        from = (u[0] + u[1] - n * 8) / 2;
+      if (v1 > cut) return;
+      for (let k = 0; k < n; k++) {
+        const c = from + k * 8;
+        pen.prism(
+          "hull.stripe",
+          "paint",
+          "primary",
+          "across",
+          [
+            [c, v0],
+            [c + 4, v0],
+            [c + 8, v1],
+            [c + 4, v1],
+          ],
+          [face - 0.12, face],
+          { skip: ">|", shade: 1.15 },
+        );
+      }
+    };
   /** What one sees from close by: a rail to hold on to, or a small box with its
    * cable. */
   const small = (u: Range, z: Range, out: number, key: string) => {
@@ -243,10 +283,18 @@ export function armourBay(
         break;
       }
       // A short side: one plate over the whole height, stepped once.
-      block("hull.plate", "primary", [a + 1, b - 1], [low, 14], 11, {
-        skin: "panel",
-        cut: 2,
-      });
+      block(
+        "hull.plate",
+        steel ? "secondary" : "primary",
+        [a + 1, b - 1],
+        [low, 14],
+        11,
+        {
+          skin: "panel",
+          cut: 2,
+        },
+      );
+      if (steel) stripes([a + 1, b - 1], [low + 3, low + 11], 11);
       block("hull.plate", "primary", [a + 1.6, b - 1.6], [15.5, high], 8.5, {
         skin: "plate",
       });
@@ -423,15 +471,22 @@ export function armourBay(
     case "step": {
       // Two thick slabs, one over the other, with a line of light in the notch.
       const [u, v] = [a + 2.5, b - 2.5],
-        turn = hash01(seed, "turn") < 0.5;
-      block("hull.plate", "primary", [u, v], [low, 11], 14, {
+        turn = hash01(seed, "turn") < 0.5,
+        /** Where the slabs meet. */
+        d = pod ? 5 : 0;
+      block("hull.plate", "primary", [u, v], [low, 11 + d], 14, {
         skin: "panel",
         cut: 3,
       });
-      lamp("emit_b", turn ? [u + 5, u + 12] : [v - 12, v - 5], [-1, 0.6], 14);
-      block("hull.deep", "secondary", [u + 1, v - 1], [10, 17], 5);
-      lamp("emit_a", [u + 6, v - 6], [12.8, 14.2], 5);
-      block("hull.plate", "primary", [u + 1, v - 1], [15.5, high], 10.5, {
+      lamp(
+        "emit_b",
+        turn ? [u + 5, u + 12] : [v - 12, v - 5],
+        pod ? [low + 2, low + 3.6] : [-1, 0.6],
+        14,
+      );
+      block("hull.deep", "secondary", [u + 1, v - 1], [10 + d, 17 + d], 5);
+      lamp("emit_a", [u + 6, v - 6], [12.8 + d, 14.2 + d], 5);
+      block("hull.plate", "primary", [u + 1, v - 1], [15.5 + d, high], 10.5, {
         skin: "plate",
         cut: 2,
       });
@@ -439,12 +494,17 @@ export function armourBay(
         "hull.pod",
         "secondary",
         turn ? [u + 5, m - 1] : [m + 1, v - 5],
-        [19, high - 6],
+        pod ? [22.5, high - 2] : [19, high - 6],
         12,
         { skin: "louvre", cut: 1 },
       );
-      lamp("emit_b", turn ? [m + 6, v - 5] : [u + 5, m - 6], [21, 22.6], 10.5);
-      small([u + 3, v - 3], [low + 3, 9.5], 14, "low");
+      lamp(
+        "emit_b",
+        turn ? [m + 6, v - 5] : [u + 5, m - 6],
+        [21 + d, 22.6 + d],
+        10.5,
+      );
+      small([u + 3, v - 3], [low + 3, 9.5 + d], 14, "low");
       break;
     }
     case "pylon": {

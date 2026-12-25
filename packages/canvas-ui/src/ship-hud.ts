@@ -771,7 +771,8 @@ export function darkReading(
       next: 500,
     };
   const ended =
-    Number(now - row.sinceMicros) < ENDED_S * 1e6 && DARK_ENDED[row.ended];
+    Number(now - row.sinceMicros) < ENDED_S * 1e6 &&
+    (row.ended === "fire" && !cold ? "Weapons ready" : DARK_ENDED[row.ended]);
   if (!ended && !heat) return undefined;
   return {
     text: ended || "Stored heat " + percent,

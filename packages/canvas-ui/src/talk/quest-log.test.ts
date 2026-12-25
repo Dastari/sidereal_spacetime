@@ -148,3 +148,35 @@ it("shows who has work here, also without a quest, and leads there", () => {
   kit.click("quest-visit");
   expect(visit).toHaveBeenCalledWith("work:x");
 });
+it("names a set once and keeps the names of other goods", () => {
+  const items = (...names: string[]) =>
+    names.map((name) => ({
+      definition: {
+        id: name,
+        name,
+        width: 1,
+        height: 1,
+        massKg: 1,
+        assetId: "",
+      },
+      count: 1,
+    }));
+  const pays = (...names: string[]) => {
+    view = {
+      ...view,
+      quests: [quest("a", { reward: { money: [], items: items(...names) } })],
+    };
+    again();
+  };
+  pays(
+    "Nightshift pack",
+    "Nightshift helmet",
+    "Nightshift boots",
+    "Nightshift belt",
+  );
+  expect(words).toContain("NIGHTSHIFT · 4 pieces");
+  expect(words).not.toContain("NIGHTSHIFT BELT");
+  pays("Nightshift pack", "Nightshift helmet", "Nightshift boots", "Medkit");
+  expect(words).toContain("MEDKIT");
+  expect(words.join()).not.toContain("pieces");
+});

@@ -12,6 +12,7 @@ import type world from "./index";
 import { archiveRow } from "./ship-operator";
 import { settleShipMotion } from "./ship-motion";
 import { dropCompactShown, settleShip } from "./ship-running";
+import { notePartRow } from "./ship-parts-kept";
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -274,6 +275,7 @@ export function putRows(ctx: Context, rows: { table: string; row: Row }[]) {
   for (const { table, row } of rows) {
     const handle = handleOf(ctx.db, table);
     if (!handle) throw new SenderError("The game has changed since then");
+    notePartRow(ctx.db, table, row);
     try {
       handle.insert(row);
     } catch {

@@ -171,9 +171,6 @@ export const KEYSTONE_SERVICES = withStationArms(
 export const TUMBE_SERVICES = tumbe as unknown as StationServices;
 const ALL = [KEYSTONE_SERVICES, TUMBE_SERVICES];
 
-/** Stations with a fuel point: a ship made fast at any of their berths takes on fuel and can
- * buy rounds, without a service depot near by. */
-export const STATION_FUEL_POINTS: ReadonlySet<string> = new Set(["tumbe"]);
 /** What ships with the game for a plan, whatever its revision. */
 export const shippedStationServices = (planId: string) =>
   ALL.find((s) => s.planId === planId);

@@ -1,4 +1,8 @@
-import { drawAbilitySlot, drawHelmAbilities } from "./ability-bar";
+import {
+  drawAbilitySlot,
+  drawHelmAbilities,
+  drawSkillNote,
+} from "./ability-bar";
 import { drawSpecimens, type KitPage } from "./kit/gallery-page";
 import type { Rect } from "./layout";
 import {
@@ -17,6 +21,7 @@ function makeSampleState(
   let integrityB = 0.2;
   let patchKits = 3;
   let fuelRemainingL = 42;
+  let credits = 500;
   const fuelCapacityL = 100;
   let quantumL = 30,
     quantumCanisters = 3;
@@ -169,6 +174,11 @@ function makeSampleState(
           : undefined,
       canisterFuelL,
       canisterCount: 1,
+      sale: {
+        stationId: "sample-station",
+        stationName: "Keystone",
+        credits,
+      },
     },
     quantum: {
       ...{ shipId: "ship-1", fuelL: quantumL, capacityL: 140, canisterL: 10 },
@@ -234,6 +244,11 @@ function makeSampleState(
         canisterFuelL = Math.max(0, canisterFuelL - poured);
         fuelRemainingL = Math.min(fuelCapacityL, fuelRemainingL + poured);
         error = "";
+        invalidate();
+      },
+      buyFuel: (litres, price) => {
+        credits -= price;
+        fuelRemainingL = Math.min(fuelCapacityL, fuelRemainingL + litres);
         invalidate();
       },
       fillQuantum: () => {
@@ -336,6 +351,17 @@ const skills: KitPage = {
                   state(id, slot),
                   use,
                 ),
+              ),
+          },
+          {
+            label: "Above them while a skill runs: what it does now",
+            height: 34,
+            draw: (r) =>
+              drawSkillNote(
+                ui,
+                r.x,
+                r.y + 30,
+                "People within 4 m can take your map now",
               ),
           },
         ],

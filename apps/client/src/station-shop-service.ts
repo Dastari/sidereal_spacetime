@@ -648,9 +648,22 @@ export function openStationShopService(
       trade: trade.view,
       ...(shopId === SHIP_BUILD_SHOP_ID
         ? {
-            moored: moored(row?.stationId)
-              .map(({ name, berthId }) => `${name} at berth ${berthId}`)
-              .join(", "),
+            ownShips: [...(db.ownYardOffers?.iter() ?? [])]
+              .sort((a, b) => a.berthId.localeCompare(b.berthId))
+              .map((o) => {
+                const worth = Number(o.credits),
+                  // Rounded down, because the clock here can be ahead of the server's.
+                  purse = Math.floor((trade.view.purse ?? 0) / 10) * 10;
+                return {
+                  ...{ id: o.shipId, name: o.name, berth: o.berthId },
+                  ...{ damaged: o.damaged, crates: o.crates },
+                  credits: Math.min(worth, purse),
+                  worth: worth > purse ? worth : undefined,
+                  refusal:
+                    o.refusal ||
+                    (purse ? undefined : "The shops here have no money left"),
+                };
+              }),
             yard: YARD_SHIPS.flatMap((id) => {
               const row = [...(db.visibleYardShips?.iter() ?? [])].find(
                   (r) => r.prefabId === id,
@@ -816,6 +829,21 @@ export function openStationShopService(
                   operationId: createOperationId(),
                 }),
               "buy",
+            );
+          },
+          sellShip: (shipId: string, credits: number) => {
+            const name = [...(connection.db.ownYardOffers?.iter() ?? [])].find(
+              (o) => o.shipId === shipId,
+            )?.name;
+            void order(
+              `Sold ${name ? nameText(name) : "the ship"} to the yard`,
+              () =>
+                connection.reducers.sellShipToYard({
+                  shipId,
+                  expectedCredits: BigInt(credits),
+                  operationId: createOperationId(),
+                }),
+              "sell",
             );
           },
           hullPlans: {

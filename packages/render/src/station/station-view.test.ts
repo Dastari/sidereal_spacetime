@@ -301,6 +301,25 @@ it("lights one power section by itself, with all that stands in it", () => {
       expect(after[i]!).toBeLessThan(before[i]! * 0.5);
   materials.light("ships", "mains");
   expect(tables).toEqual(lit);
+  // An alarm: the red swells over darker rooms, the others stay as they are, and all of it goes.
+  const sum = (data: Uint8Array, part: number) =>
+      data.reduce((n, v, i) => n + (i % 4 === part ? v : 0), 0),
+    ships = new Set(["ships"]);
+  materials.alarm(ships, { in: 1, level: 1 });
+  const top = { ...tables };
+  materials.alarm(ships, { in: 1, level: 0.3 });
+  for (const name of ["paint", "lamps"] as const)
+    expect(block(top[name], "guns")).toEqual(block(lit[name], "guns"));
+  const own = block(lit.paint, "row"),
+    low = block(tables.paint, "row");
+  expect(sum(low, 0)).toBeLessThan(sum(own, 0) * 0.85);
+  // Only the red moves: the plain light does not go up and down with it.
+  expect(low).toEqual(block(top.paint, "row"));
+  const [high, less] = [block(top.lamps, "row"), block(tables.lamps, "row")];
+  expect(sum(high, 0)).toBeGreaterThan(sum(less, 0) * 1.5);
+  expect(sum(high, 0)).toBeGreaterThan(sum(high, 2) * 3);
+  materials.alarm(new Set(), { in: 0, level: 0 });
+  expect(tables).toEqual(lit);
   engine.dispose();
 });
 

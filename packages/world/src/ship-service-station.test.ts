@@ -75,6 +75,25 @@ describe("serviceStation coarse cell gating (#361)", () => {
     expect(motionFind).not.toHaveBeenCalled();
   });
 
+  test("a ship at a berth of a station with a plan is served there, and not before it is docked", () => {
+    const { db } = makeViewDb({ x: 50_000, y: 50_000 });
+    const claim = { stationId: "keystone-test", phase: "docked" };
+    Object.assign(db, {
+      stationBerthClaim: { shipId: { find: () => claim } },
+      stationPlanHost: {
+        stationId: {
+          find: (stationId: string) => ({ stationId, name: "Keystone" }),
+        },
+      },
+    });
+    expect(serviceStation(db, "ship-1")).toEqual({
+      ...{ shipId: "ship-1", stationId: "keystone-test" },
+      stationName: "Keystone",
+    });
+    claim.phase = "arriving";
+    expect(serviceStation(db, "ship-1")).toBeUndefined();
+  });
+
   test("near a station or depot, view reads exact motion and returns the matching service station", () => {
     const nearStation = makeViewDb({ x: 5100, y: 5000, vx: 0, vy: 0 });
     expect(serviceStation(nearStation.db, "ship-1")).toEqual({
@@ -91,21 +110,5 @@ describe("serviceStation coarse cell gating (#361)", () => {
       stationName: "Berth depot",
     });
     expect(nearDepot.motionFind).toHaveBeenCalledTimes(1);
-  });
-
-  test("a ship made fast at a station with a fuel point is served there", () => {
-    const at = (planId: string, phase: string) => {
-      const { db } = makeViewDb({ x: 20_000, y: 20_000 });
-      db.stationBerthClaim = {
-        shipId: { find: () => ({ shipId: "ship-1", stationId: "s", phase }) },
-      };
-      db.stationPlanHost = {
-        stationId: { find: () => ({ stationId: "s", planId, name: "Tumbe" }) },
-      };
-      return serviceStation(db, "ship-1")?.stationName;
-    };
-    expect(at("tumbe", "docked")).toBe("Tumbe");
-    expect(at("tumbe", "assigned")).toBeUndefined();
-    expect(at("keystone", "docked")).toBeUndefined();
   });
 });

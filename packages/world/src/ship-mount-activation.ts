@@ -1,3 +1,4 @@
+import { shipPart } from "./ship-parts-kept";
 import { fieldRocksForShot } from "./asteroid-fields";
 import { gunPowerLack, mountedDraw } from "@sidereal/sim/mount-draw";
 import { isBackdrop } from "@sidereal/content/shared-system";
@@ -51,6 +52,7 @@ import {
   type ShipPose,
 } from "@sidereal/sim/eva";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import { GUN_PLATFORM, platformAim } from "@sidereal/sim/gun-platform";
 import { applyShipStrike, readState, save, type State } from "./ship-strike";
 import { findHitShipSalvageDrone } from "./ship-salvage-drone";
 import {
@@ -1172,6 +1174,15 @@ function track(ctx: Context, state: State, now: bigint) {
     ? "Tracking"
     : (result ?? "Returning fire");
 }
+/** A platform's turret waits longer after a shot than the same gun of a ship. */
+const reloadedMicros = (ctx: Context, shipId: string, mountId: string) => {
+  const last = ctx.db.shipMountActivation.key.find(
+    mountSlotKey(shipId, mountId),
+  );
+  return last
+    ? last.activatedMicros + BigInt(GUN_PLATFORM.reloadMs) * 1000n
+    : 0n;
+};
 // Only the world tick can supply the platform registry's hostility policy.
 // This path has no player observer or fabricated helm lease. Sample the
 // bounded physics island once. Keep neutrals and obscuring bodies in the
@@ -1182,7 +1193,8 @@ export function stepPlatformDefense(
   hostile: (targetShipId: string) => boolean,
 ) {
   const { db } = ctx;
-  const source = shipMotionOf(db, shipId);
+  const source = shipMotionOf(db, shipId),
+    now = ctx.timestamp.microsSinceUnixEpoch;
   if (
     !source ||
     db.station.shipId.find(shipId)?.occupantId ||
@@ -1211,7 +1223,8 @@ export function stepPlatformDefense(
       a.category === "weapon" &&
       a.rangeM > 0 &&
       rig.installed(a.mount)?.crew.automation === "computer" &&
-      online(a.mount),
+      online(a.mount) &&
+      now >= reloadedMicros(ctx, shipId, a.mount),
   );
   if (!guns.length) return;
   const nearby: (typeof source)[] = [];
@@ -1256,11 +1269,28 @@ export function stepPlatformDefense(
           : 0),
   );
   const state = readState(ctx, shipId);
-  for (const gun of guns) {
-    const arc = { ...gun, rangeM: mountTraceRange(gun) };
+  for (const [i, gun] of guns.entries()) {
+    const arc = { ...gun, rangeM: mountTraceRange(gun) },
+      last = db.shipMountActivation.key.find(mountSlotKey(shipId, gun.mount)),
+      shot = Number(last?.sequence ?? 0n) + i;
     for (const { target } of targets) {
-      const bearing = scanBearing(source, rig.doc, arc, target);
+      if (scanBearing(source, rig.doc, arc, target) === undefined) continue;
+      const bearing = scanBearing(
+        source,
+        rig.doc,
+        arc,
+        platformAim(
+          source,
+          target,
+          field.contacts.find((c) => c.shipId === target.shipId)?.hull
+            .radiusM ?? 0,
+          shot,
+        ),
+      );
       if (bearing === undefined) continue;
+      const trace = traceMount(ctx, source, rig.doc, gun, bearing, field);
+      // It may miss, but never into somebody else or a rock.
+      const missed = !trace.hit && !trace.blocked;
       // resolve rechecks the first hull before spending rounds or heat.
       // It also limits traverse from the last accepted trace per turret.
       const error = resolve(
@@ -1271,7 +1301,7 @@ export function stepPlatformDefense(
         () => field,
         bearing,
         "",
-        target.shipId,
+        missed ? undefined : target.shipId,
       );
       if (error !== "Blocked" && error !== "Disabled contact") break;
     }
@@ -1868,7 +1898,8 @@ function cachedScannersFor(
   hasMountSlots: boolean,
 ) {
   const bindingRow = !hasMountSlots
-    ? ctx.db.constructionFlightBinding?.shipId.find(shipId)
+    ? ctx.db.constructionFlightBinding &&
+      shipPart(ctx.db, "constructionFlightBinding", shipId)
     : undefined;
   if (bindingRow && bindingRow.lifecycle === "active") {
     const cached = SCANNER_RIG_CACHE.get(shipId);

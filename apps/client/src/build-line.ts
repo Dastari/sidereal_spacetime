@@ -650,6 +650,7 @@ export function openBuildLineService(
       if (!disposed) invalidate();
     }
   }
+  const laying = () => !!pressed && tool === "belt";
   const nextLevel = () => (level = (level + 1) % BUILD_LEVELS);
   function state(): BuildLineState {
     const now = here();
@@ -658,6 +659,7 @@ export function openBuildLineService(
       selected: tool,
       choose: (id: string) => change(() => (tool = id as Tool)),
       pending,
+      laying,
       level: {
         name: `Level ${level + 1} of ${BUILD_LEVELS}`,
         short: `Level ${level + 1}`,

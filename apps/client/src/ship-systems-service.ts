@@ -512,6 +512,18 @@ export function openShipSystemsService(
       void runRepairOrFit("ship-refuel", () =>
         runRefuelShipFromCanister(connection, containerId, litres),
       ),
+    buyFuel: (litres, credits) => {
+      const { fuel } = state;
+      if (!fuel?.sale) return;
+      const { shipId, sale } = fuel;
+      void runRepairOrFit("ship-fuel", () =>
+        connection.reducers.buyShipFuel({
+          ...{ shipId, litres, stationId: sale.stationId },
+          mostCredits: credits,
+          operationId: createOperationId(),
+        }),
+      );
+    },
     fillQuantum: (canisterId) =>
       void runRepairOrFit("quantum-fill", () =>
         runFillQuantumTank(connection, canisterId),
@@ -577,6 +589,8 @@ export function openShipSystemsService(
     connection.db.ownShipVoxelDamage,
     connection.db.ownShipPropellant,
     connection.db.ownShipTanks,
+    connection.db.ownRearmStation,
+    connection.db.ownCharacterWallet,
     connection.db.visibleShipCovers,
     connection.db.ownInventoryState,
     connection.db.ownInventoryItems,

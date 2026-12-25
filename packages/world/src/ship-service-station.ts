@@ -1,7 +1,6 @@
 import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { SERVICE_DEPOTS } from "@sidereal/content/star-systems";
-import { STATION_FUEL_POINTS } from "@sidereal/content/station-services";
 import { SPATIAL_CELL_WIDTH_METERS } from "@sidereal/sim/spatial-cells";
 import { shipMotionOf } from "./ship-motion";
 import { remembers } from "./ship-place";
@@ -27,23 +26,19 @@ function cellMayOverlapCircle(
   const dy = cy < minY ? minY - cy : cy > maxY ? cy - maxY : 0;
   return dx * dx + dy * dy <= radius * radius;
 }
-/** The station that holds this ship, when it has a fuel point. */
-function fuelPoint(db: Reader["db"], shipId: string) {
-  const claim = berthClaimOf(db, shipId),
-    host =
-      claim?.phase === "docked"
-        ? db.stationPlanHost?.stationId.find(claim.stationId)
-        : undefined;
-  if (host && STATION_FUEL_POINTS.has(host.planId))
-    return { shipId, stationId: host.stationId, stationName: host.name };
-}
 export function serviceStation(
   db: Reader["db"],
   shipId: string,
   knownMotion?: ServiceMotion,
 ) {
-  const docked = fuelPoint(db, shipId);
-  if (docked) return docked;
+  // A station that people walk in serves whatever lies at one of its berths.
+  const claim = berthClaimOf(db, shipId),
+    host =
+      claim?.phase === "docked"
+        ? db.stationPlanHost?.stationId.find(claim.stationId)
+        : undefined;
+  if (host)
+    return { shipId, stationId: host.stationId, stationName: host.name };
   // Inside views (`remembers(db)`), check coarse cell bounds before reading
   // `ship_world_motion` so open-space flight does not re-run `own_rearm_station`
   // at every 20 Hz step (#361).
