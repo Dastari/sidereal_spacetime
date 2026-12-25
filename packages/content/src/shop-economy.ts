@@ -25,6 +25,8 @@ export const BASIC_GOODS: ReadonlySet<string> = new Set([
   "ship-ammo-pd-20mm",
   "ship-ammo-ac-30mm",
   "ship-ammo-flak-40mm",
+  // Only the depots in open space have it on a shelf (`SHIP_FUEL_ID`).
+  "ship-fuel-litre",
 ]);
 /** `basic` never quite runs out, `ordinary` comes with the supply ship, `scarce` with the parts
  * ship, `issue` are the goods of a quartermaster, which that ship brings as well, `metal` has a ship

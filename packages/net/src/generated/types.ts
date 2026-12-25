@@ -5204,6 +5204,8 @@ export const ShipRearmStation = __t.object("ShipRearmStation", {
   shipId: __t.string(),
   stationId: __t.string(),
   stationName: __t.string(),
+  planId: __t.string(),
+  suppliesJson: __t.string(),
 });
 export type ShipRearmStation = __Infer<typeof ShipRearmStation>;
 
@@ -5217,6 +5219,8 @@ export const ShipRearmStatus = __t.object("ShipRearmStatus", {
   credits: __t.u64(),
   gunPrice: __t.u32(),
   missilePrice: __t.u32(),
+  gunNeedJson: __t.string(),
+  missileNeedJson: __t.string(),
   unlimited: __t.bool(),
   canTest: __t.bool(),
 });

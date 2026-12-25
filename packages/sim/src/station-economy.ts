@@ -23,6 +23,12 @@ import { METAL_A_DAY } from "@sidereal/content/shop-metal";
 import { STATION_WORKS, WORKS_AN_HOUR } from "@sidereal/content/shop-works";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import {
+  DEPOT_PLAN,
+  DEPOT_SHOP,
+  depotOffers,
+  SHIP_FUEL_ID,
+} from "@sidereal/content/service-depots";
+import {
   shopOffers,
   STATION_SHOPS,
   type ShopOffer,
@@ -47,13 +53,20 @@ const MINUTE = 60_000_000n;
 const HOUR = 60n * MINUTE;
 const RESERVE_MICROS = BigInt(SHOP_STOCK.reserveMinutes) * MINUTE;
 
+/** The shops of a place: those of a station's plan, or the one of a depot in open space. */
+const shopsOf = (planId: string): readonly StationShop[] =>
+  planId === DEPOT_PLAN
+    ? [DEPOT_SHOP]
+    : STATION_SHOPS.filter((s) => s.planId === planId);
+const offersOf = (shop: StationShop) =>
+  shop === DEPOT_SHOP ? depotOffers() : shopOffers(shop);
 const plans = new Map<string, readonly Shelf[]>();
 /** Every shelf of the shops of a plan that sells something. */
 export function planShelves(planId: string): readonly Shelf[] {
   let shelves = plans.get(planId);
   if (!shelves) {
-    shelves = STATION_SHOPS.filter((s) => s.planId === planId).flatMap((shop) =>
-      shopOffers(shop).map((offer) => ({
+    shelves = shopsOf(planId).flatMap((shop) =>
+      offersOf(shop).map((offer) => ({
         shop,
         offer,
         kind: stockKind(shop, offer),
@@ -70,7 +83,7 @@ export function tradedShelves(planId: string): readonly Shelf[] {
   if (!shelves) {
     shelves = [
       ...planShelves(planId),
-      ...STATION_SHOPS.filter((s) => s.planId === planId).flatMap((shop) =>
+      ...shopsOf(planId).flatMap((shop) =>
         wantedOffers(shop).map((offer) => ({
           ...{ shop, offer },
           kind: stockKind(shop, offer),
@@ -93,6 +106,41 @@ export function goodsKey(planId: string): string {
     keys.set(planId, key);
   }
   return key;
+}
+
+/** What a ship can take at such a place from the helm: rounds, and at a depot fuel. */
+export const shipSupplies = (planId: string): readonly Shelf[] =>
+  planShelves(planId).filter(
+    ({ offer }) =>
+      offer.definitionId === SHIP_FUEL_ID ||
+      (offer.goods === "ship-ammo" && offer.quality === "common"),
+  );
+/** A shelf as the pilot is told about it: goods, units, and since when a basic one fills up. */
+export type SupplyRow = [
+  definitionId: string,
+  quantity: number,
+  sinceMicros: string,
+];
+/** How much of each a ship can get there now. */
+export function suppliesNow(
+  planId: string,
+  rows: readonly SupplyRow[],
+  nowMicros: bigint,
+): ReadonlyMap<string, number> {
+  return new Map(
+    shipSupplies(planId).map((shelf) => {
+      const id = shelf.offer.definitionId,
+        row = rows.find(([of]) => of === id);
+      return [
+        id,
+        shelfNow(
+          row && { quantity: row[1], sinceMicros: BigInt(row[2]) },
+          shelf,
+          nowMicros,
+        ).quantity,
+      ];
+    }),
+  );
 }
 
 /** The station keeps this much of its basics by itself. */

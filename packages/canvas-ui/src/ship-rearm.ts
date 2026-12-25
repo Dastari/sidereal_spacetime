@@ -12,7 +12,12 @@ export type ShipRearm = {
   bank: ShipWeaponGroup;
   left: number;
   spares: number;
+  /** For the rounds that the station has. */
   price: number;
+  /** What all of them would cost: 0 with full weapons and spares. */
+  quote: number;
+  /** Set when the station has fewer rounds than the ship takes. */
+  short?: { here: number; wanted: number };
   stationId: string;
   stationName: string;
   credits: bigint;
@@ -68,19 +73,28 @@ export function drawShipRearm(
   });
   drawText(
     ui,
-    s.stationId
-      ? "Wallet " +
+    s.stationId && s.short
+      ? s.short.here
+        ? `Only ${s.short.here.toLocaleString()} of ${s.short.wanted.toLocaleString()} left here`
+        : "None left here. A supply ship brings more"
+      : s.stationId
+        ? "Wallet " +
           s.credits.toLocaleString() +
           " cr · " +
           nameText(s.stationName)
-      : width < 192
-        ? "Stop ≤150 m from (0, 0)"
-        : width < 285
-          ? "Shared depot · Stop ≤150 m from (0, 0)"
-          : "Stop at a station or within 150 m of shared (0, 0)",
+        : width < 192
+          ? "Stop ≤150 m from (0, 0)"
+          : width < 285
+            ? "Shared depot · Stop ≤150 m from (0, 0)"
+            : "Stop at a station or within 150 m of shared (0, 0)",
     r.x + 10,
     r.y + 29,
-    { size: 13, color: insufficient ? palette.gold : palette.muted, width },
+    {
+      size: 13,
+      color:
+        insufficient || (s.stationId && s.short) ? palette.gold : palette.muted,
+      width,
+    },
   );
   const y = r.y + (narrow ? 50 : 10);
   // A different bank, quote or ship must invalidate a held pointer press.
@@ -89,11 +103,13 @@ export function drawShipRearm(
     const x = start;
     const price = s.price.toLocaleString() + " cr";
     const label =
-      s.price === 0
+      s.quote === 0
         ? "Full"
-        : (buttonWidth(ui, "Buy refill · " + price) > controlsEnd - x
-            ? "Buy "
-            : "Buy refill · ") + price;
+        : s.price === 0
+          ? "None left"
+          : (buttonWidth(ui, "Buy refill · " + price) > controlsEnd - x
+              ? "Buy "
+              : "Buy refill · ") + price;
     drawButton(
       ui,
       "ship-refill:" + key + ":" + s.stationId + ":" + s.price,
@@ -105,16 +121,18 @@ export function drawShipRearm(
           bank: s.bank,
           source: "station",
           stationId: s.stationId,
-          expectedPrice: s.price,
+          expectedPrice: s.quote,
         }),
       {
         disabled: !send || s.price <= 0 || s.unlimited || insufficient,
         description:
-          s.price === 0
+          s.quote === 0
             ? "Weapons and spare rounds are full"
-            : "Buy refill for " +
-              price +
-              (insufficient ? " · Insufficient credits" : ""),
+            : s.price === 0
+              ? "The station has none of these rounds left"
+              : "Buy refill for " +
+                price +
+                (insufficient ? " · Insufficient credits" : ""),
       },
     );
   }
