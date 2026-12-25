@@ -13,7 +13,6 @@ import type world from "./index";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { EVA_SUIT_RESOURCES } from "@sidereal/sim/eva-suit";
 import { withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
-import { STATION_DOCKING } from "@sidereal/sim/station-docking";
 import { showCue } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
 import { isDead } from "./combat-damage";
@@ -38,10 +37,10 @@ export function placeCache(ctx: Context, characterId: string, lastsMs: number) {
   for (const host of ctx.db.stationPlanHost.iter())
     if (
       host.systemId === body.systemId &&
-      distanceToStation(ctx.db, host, body) <= STATION_DOCKING.noWeaponsM
+      distanceToStation(ctx.db, host, body) <= ABILITY_RULES.cacheKeepsM
     )
       throw new SenderError(
-        `Go more than ${STATION_DOCKING.noWeaponsM} m away from the station`,
+        `Go more than ${ABILITY_RULES.cacheKeepsM} m away from the station`,
       );
   if (
     TANKS.some(([tank, most]) => suit[tank] < most * ABILITY_RULES.cacheNeeds)
