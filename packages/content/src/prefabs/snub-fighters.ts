@@ -179,8 +179,9 @@ export function snubFighter({
       ...SNUB_DRIVES[drive].mounts,
       face("rcs-stern-s", "rcs.sm", "starboard", [tip, -2]),
       face("rcs-stern-p", "rcs.sm", "port", [tip, 4]),
-      face("rcs-bow-s", "rcs.sm", "starboard", [4.5, 0]),
-      face("rcs-bow-p", "rcs.sm", "port", [7.5, 2]),
+      // Low, on the side of the tub: above it is only the hood.
+      face("rcs-bow-s", "rcs.sm", "starboard", [4.5, 0], 5),
+      face("rcs-bow-p", "rcs.sm", "port", [7.5, 2], 5),
       top("rad-a", "radiator.sm", [0, 0]),
       top("rad-b", "radiator.sm", [0, 1]),
       top("rad-c", "radiator.sm", [2, 0]),

@@ -31,7 +31,7 @@ import {
   shipLogicModel,
   type LogicPanel,
 } from "@sidereal/sim/ship-logic-model";
-import { hullButtonHeight } from "@sidereal/sim/structure/from-ship";
+import { hullButton } from "@sidereal/sim/structure/from-ship";
 import { slotMaterial, slotOfMaterialName } from "./materials";
 import { setMeshRole } from "../mesh-roles";
 import { loadGlbGeometry, type GlbGeometry } from "./glb-library";
@@ -181,8 +181,12 @@ export function createLogicPanels(
 ) {
   const model = shipLogicModel(doc, catalog);
   const panels = model?.panels ?? [];
-  const heightOf = ({ side }: LogicPanel) =>
-    side === "exterior" ? hullButtonHeight(doc) : LOGIC_PANEL_HEIGHT_M;
+  const outside = hullButton(doc),
+    /** Pushed in by some metres. */
+    place = (p: LogicPanel, pushIn = 0) =>
+      p.side === "exterior"
+        ? panelMatrix(p, pushIn - outside.out, outside.height)
+        : panelMatrix(p, pushIn);
   let view: "deck" | "flight" = "deck";
   let lights = new Map<string, { light: string; pressedMicros: number }>();
   /** Meshes: body parts (drawn per panel) and one light mesh per colour. */
@@ -226,12 +230,12 @@ export function createLogicPanels(
       const pressed =
         !!state?.pressedMicros &&
         nowMs - state.pressedMicros / 1000 < PRESS_FLASH_MS;
-      body.push(...panelMatrix(p, 0, heightOf(p)));
+      body.push(...place(p));
       // The button protrudes only 10 mm beyond the authored faceplate.
-      pressedBody.push(...panelMatrix(p, pressed ? 0.006 : 0, heightOf(p)));
+      pressedBody.push(...place(p, pressed ? 0.006 : 0));
       const key = state && LIGHT_COLOURS[state.light] ? state.light : "off";
       const list = byLight.get(key) ?? [];
-      list.push(...panelMatrix(p, 0, heightOf(p)));
+      list.push(...place(p));
       byLight.set(key, list);
     }
     for (const b of bodies) {
@@ -345,6 +349,7 @@ export function createExteriorPanelLibrary(
       shipLogicModel(doc, catalog)?.panels.filter(
         (p) => p.side === "exterior",
       ) ?? [];
+    const { height, out } = hullButton(doc);
     const controls: {
       root: TransformNode;
       deviceId: string;
@@ -379,7 +384,7 @@ export function createExteriorPanelLibrary(
         const root = new TransformNode("remote-panel:" + panel.deviceId, scene);
         root.parent = parent;
         root.setPreTransformMatrix(
-          Matrix.FromArray(panelMatrix(panel, 0, hullButtonHeight(doc))),
+          Matrix.FromArray(panelMatrix(panel, -out, height)),
         );
         function instance(source: Mesh) {
           const mesh = source.createInstance(source.name);

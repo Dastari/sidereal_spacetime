@@ -7,7 +7,7 @@
  * Same-plane model: a spacewalker in the loaded ship's frame (`local`) is drawn on the deck plane
  * next to the ship in the ordinary deck view; far away (`free`) the top-down space view follows it.
  */
-import { hullButtonHeight } from "@sidereal/sim/structure/from-ship";
+import { hullButton } from "@sidereal/sim/structure/from-ship";
 import type { ContextNotice } from "@sidereal/canvas-ui";
 import {
   evaMissingNames,
@@ -168,9 +168,9 @@ export function exteriorButtonAction(input: {
         hull: {
           pose: motion,
           logic: model.logic,
-          buttonHeight: hullButtonHeight({
+          buttonHeight: hullButton({
             id: prefabIdOfExterior(description.publishedExteriorAssetId) ?? "",
-          }),
+          }).height,
         },
       }
     : undefined;

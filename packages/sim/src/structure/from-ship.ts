@@ -92,10 +92,12 @@ const COCKPITS: Record<string, StructureInput["cockpit"]> = {
 /** Its cockpit is a hood that opens. */
 export const hasHood = ({ id }: Pick<ShipPrefabDocumentV1, "id">) =>
   COCKPITS[id] === "hood";
-/** Middle of the button beside the hatch over the deck, m. On a tub it sits under the sill, or it would hang
- * in the air while the hood is open. */
-export const hullButtonHeight = (doc: Pick<ShipPrefabDocumentV1, "id">) =>
-  hasHood(doc) ? 0.62 : LOGIC_PANEL_HEIGHT_M;
+/** The button beside the hatch: its middle over the deck, and how far it stands off the wall, m. On a tub it
+ * sits on the rail under the sill, or it would hang in the air while the hood is open. */
+export const hullButton = (doc: Pick<ShipPrefabDocumentV1, "id">) =>
+  hasHood(doc)
+    ? { height: 0.68, out: 0.12 }
+    : { height: LOGIC_PANEL_HEIGHT_M, out: 0 };
 /** `cut`: the height the walls are cut at while walking, texels; without it
  * the ship is seen from outside, with its roof. */
 export function structureOfShip(
