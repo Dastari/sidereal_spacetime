@@ -168,6 +168,7 @@ export async function createReviewedMaterialSet(
     for (const role of options.header.materials) {
       const material = referenceMaterial(scene, role);
       applyNativeGeology(material, options.header.layout, role.name);
+      moonColour(material, role.name);
       material.directIntensity =
         daylight === 1 ? 1 : daylight * surfaceGain(role.name);
       materials.push(material);
@@ -215,21 +216,53 @@ export async function createReviewedMaterialSet(
   }
 }
 
+/** The pictures of the moons are shades of clay. These tints give each its own
+ * place beside its planet; the dark insides of the craters keep theirs (#240). */
+const MOON_COLOURS: Record<string, readonly [number, number, number]> = {
+  "desert-moon-1": [1.75, 0.98, 0.82],
+  "desert-moon-2": [1.6, 1.12, 0.62],
+  "rocky-moon-2": [1.45, 1.12, 1.02],
+  "gas-giant-moon-1": [1.3, 0.92, 1.45],
+  "gas-giant-moon-2": [0.82, 1.08, 1.75],
+  "gas-giant-moon-3": [1.24, 0.94, 1.5],
+  "ocean-moon-1": [0.75, 1.15, 1.45],
+  "ocean-moon-2": [0.6, 1.2, 1.5],
+};
+function moonColour(material: PBRMaterial, role: string) {
+  const [, moon, part] = /^planets--([a-z-]+-moon-\d)-(.+)$/.exec(role) ?? [];
+  const tint = moon && MOON_COLOURS[moon];
+  if (!tint || part!.includes("cavity")) return;
+  if (/mineral|cap$/.test(part!)) return;
+  const { albedoColor } = material;
+  albedoColor.set(
+    albedoColor.r * tint[0],
+    albedoColor.g * tint[1],
+    albedoColor.b * tint[2],
+  );
+}
+
 function daylightGain(layout: string) {
   switch (layout) {
     case "temperate-native-continents":
     case "ocean-island-geology":
       return 1.95;
     case "single-glacial-cut-diagnostic":
+    case "ice-moon-glacial":
       return 1.6;
     case "rocky-crater-geology":
       return 1.75;
     case "connected-toxic-crust":
+    case "toxic-moon-craters":
       return 1.95;
     case "crystal-geology":
+    case "crystal-moon-native-body":
       return 2.1;
     case "volcanic-regional-geology":
+    case "volcanic-moon-craters":
       return 1.65;
+    case "solid-moon-craters":
+    case "hybrid-moon-craters":
+      return 1.9;
     case "desert-geology":
       return 1.7;
     case "gas-bands-and-rings":
