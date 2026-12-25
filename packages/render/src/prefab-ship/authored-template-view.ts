@@ -570,6 +570,20 @@ export async function buildAuthoredTemplateView(
           }
           return false;
         };
+        const hasRotor = (id: string) => {
+          if (!id.startsWith("reactor.")) return false;
+          const bytes = local.get(id);
+          if (!bytes || bytes.length < 28) return false;
+          const jsonLen = new DataView(
+            bytes.buffer,
+            bytes.byteOffset,
+            bytes.byteLength,
+          ).getUint32(12, true);
+          if (20 + jsonLen > bytes.length) return false;
+          return new TextDecoder()
+            .decode(bytes.subarray(20, 20 + jsonLen))
+            .includes('"rotor"');
+        };
         loaded = await loadAuthoredStudy(
           scene,
           required,
@@ -594,6 +608,7 @@ export async function buildAuthoredTemplateView(
                   local,
                   (id) =>
                     !!lighting.get(source.get(id)!.sha256)?.sockets.length,
+                  hasRotor,
                 ),
             assetLighting: lighting,
             gunLamps: !options.exteriorOnly,
@@ -603,6 +618,7 @@ export async function buildAuthoredTemplateView(
               ? (piece, name) => componentWears(doc.theme, piece, name)
               : undefined,
             mergeStaticSolid: tag === "flight",
+            mergeDeckStatic: tag === "deck" && !review && !options.exteriorOnly,
             reuseSources: true,
             parent,
             transformGeometry: (row, geometry, transform, materialName) => {
@@ -936,12 +952,25 @@ export async function buildAuthoredTemplateView(
           !review &&
           equipment &&
           shipBatchesEnabled(scene)
-        )
-          instanceRepeatedJoints(
-            loaded.meshes,
-            parent,
-            tag === "deck" ? "mount" : "ship",
-          );
+        ) {
+          let jointScope:
+            "ship" | "mount" | ((x: number, z: number) => string | undefined) =
+            "ship";
+          if (tag === "deck") {
+            const roomCells = new Map<number, string>();
+            for (const room of doc.rooms) {
+              if (room.deck !== level) continue;
+              const [x0, y0, x1, y1] = room.rect;
+              for (let x = x0; x < x1; x++)
+                for (let y = y0; y < y1; y++)
+                  roomCells.set(x * 65536 + y, room.id);
+            }
+            const [ox, oy] = origin;
+            jointScope = (x, z) =>
+              roomCells.get(Math.floor(ox - z) * 65536 + Math.floor(oy - x));
+          }
+          instanceRepeatedJoints(loaded.meshes, parent, jointScope);
+        }
         const motion = equipment && machineryMotion(loaded.meshes, controls);
         const guns = equipment && gunLamps(loaded.meshes, controls);
         const observer =

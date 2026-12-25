@@ -118,9 +118,9 @@ describe("orbitalBatchRegions equipment coalescing", () => {
     expect(regions.get("hull:a")).not.toBe(regions.get("hull:b"));
   });
 
-  it("preserves 32 m cells on deck banks so cabin reactor-bounce and sheltering stay quadrant-local", () => {
+  it("coalesces deck equipment without rotor reactors and preserves reactor cells when a rotor reactor exists", () => {
     const local = new Map<string, unknown>();
-    const regions = orbitalBatchRegions(
+    const noRotor = orbitalBatchRegions(
       [
         row(
           "furnishing:galley",
@@ -143,9 +143,59 @@ describe("orbitalBatchRegions equipment coalescing", () => {
       ],
       local,
       () => false,
+      () => false,
     );
-    expect(regions.get("furnishing:galley")).not.toBe(
-      regions.get("furnishing:arms"),
+    expect(noRotor.get("furnishing:galley")).toBe(
+      noRotor.get("furnishing:arms"),
+    );
+
+    const withRotor = orbitalBatchRegions(
+      [
+        row("core:reactor-p", "equipment", "reactor.lg", "eng", 8, 8, "deck"),
+        row(
+          "mount:battery",
+          "equipment",
+          "module.battery.lg",
+          "eng",
+          10,
+          10,
+          "deck",
+        ),
+        row(
+          "furnishing:bridge",
+          "equipment",
+          "prop.props_bridge.chair",
+          "bridge",
+          40,
+          0,
+          "deck",
+        ),
+        row(
+          "furnishing:med",
+          "equipment",
+          "prop.props_quarters.bed_single",
+          "medbay",
+          40,
+          -20,
+          "deck",
+        ),
+      ],
+      local,
+      () => false,
+      (id) => id === "reactor.lg",
+    );
+    // Rotor reactor stays isolated per object; reactor cell stays separate from away cells.
+    expect(withRotor.get("core:reactor-p")).toBe("equipment:eng");
+    expect(withRotor.get("mount:battery")).not.toBe(
+      withRotor.get("furnishing:bridge"),
+    );
+    // Non-reactor cells are tagged `"away"` for deck-solid coalescing while
+    // retaining cell coordinates so coated `orbital-paint` preserves exact
+    // `CabinBounce` material naming per cell.
+    expect(withRotor.get("furnishing:bridge")).toContain('"away"');
+    expect(withRotor.get("furnishing:med")).toContain('"away"');
+    expect(withRotor.get("furnishing:bridge")).not.toBe(
+      withRotor.get("furnishing:med"),
     );
   });
 });
@@ -367,6 +417,9 @@ describe("instanceRepeatedJoints", () => {
     const saved = instanceRepeatedJoints(instMeshes, parentB, "mount");
     expect(saved).toBe(2);
     expect(instMeshes).toHaveLength(2);
+    expect(instMeshes.every((m) => m.metadata.roomCullWhole === true)).toBe(
+      true,
+    );
     expect(instMeshes[0].thinInstanceCount).toBe(2);
     expect(instMeshes[1].thinInstanceCount).toBe(2);
 
@@ -389,6 +442,41 @@ describe("instanceRepeatedJoints", () => {
           expect(Vector3.Distance(actual[v], expected[v])).toBeLessThan(1e-4);
       }
     }
+  });
+
+  it("merges UV-bearing solid louvers with per-louver paintSpan suffixes and groups deck fans by room", () => {
+    const scene = makeScene();
+    const parent = new TransformNode("deck", scene);
+    const solid = new PBRMaterial("solid", scene);
+    new ShipFinishes(solid);
+
+    const frame = Matrix.Translation(3, 1, 1);
+    const meshes = [0, 1, 2].map((i) => {
+      const m = makeJointMesh(
+        scene,
+        parent,
+        solid,
+        `louver-${i}`,
+        "mount:life",
+        `louver${i}`,
+        "module.life-support.lg",
+        frame,
+        new Vector3(0, 0.2 * i, 0),
+      );
+      // Authored GLBs carry UV channels even on untextured `solid` materials,
+      // and paintSpans carry distinct `~louverN` suffixes.
+      m.setVerticesData("uv", new Float32Array(m.getTotalVertices() * 2));
+      m.metadata.paintSpans[0].name = `metal~louver${i}`;
+      return m;
+    });
+
+    const saved = instanceRepeatedJoints(meshes, parent, (x) =>
+      x >= 0 ? "eng" : "other",
+    );
+    expect(saved).toBe(2);
+    expect(meshes).toHaveLength(1);
+    expect(meshes[0].thinInstanceCount).toBe(3);
+    expect(meshes[0].metadata.roomCullWhole).toBe(true);
   });
 });
 

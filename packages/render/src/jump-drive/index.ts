@@ -11,7 +11,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import "@babylonjs/core/Meshes/instancedMesh";
+import "@babylonjs/core/Meshes/thinInstanceMesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -75,16 +75,24 @@ const posed = (): Pose => ({
   turn: new Quaternion(),
   size: new Vector3(1, 1, 1),
 });
+interface ThinGroup {
+  readonly meshes: readonly Mesh[];
+  readonly matrices: Float32Array;
+  readonly slots: readonly JumpPartNode[];
+}
+interface JumpPartNode {
+  readonly name: string;
+  readonly node?: TransformNode;
+  readonly pose: Pose;
+  readonly drawn: readonly AbstractMesh[];
+  readonly was: Pose;
+  readonly next: Pose;
+  readonly clips: ReadonlyMap<string, readonly [Animation, number][]>;
+}
 export interface JumpPart {
   readonly root: TransformNode;
-  readonly nodes: readonly {
-    readonly name: string;
-    readonly node: TransformNode;
-    readonly drawn: readonly AbstractMesh[];
-    readonly was: Pose;
-    readonly next: Pose;
-    readonly clips: ReadonlyMap<string, readonly [Animation, number][]>;
-  }[];
+  readonly nodes: readonly JumpPartNode[];
+  readonly thinGroups?: readonly ThinGroup[];
   readonly lamp: PBRMaterial;
   readonly ball: StandardMaterial;
 }
@@ -93,9 +101,36 @@ export interface JumpPart {
 const GLASS_FIRST = 100;
 /** Nothing of a part this small is drawn. */
 const GONE = 0.001;
+const scratchMatrix = new Matrix();
+
+function syncThinGroups(groups: readonly ThinGroup[] | undefined) {
+  if (!groups?.length) return;
+  for (const group of groups) {
+    let visible = 0;
+    for (const slot of group.slots) {
+      const { at, turn, size } = slot.pose;
+      if (Math.min(size.x, size.y, size.z) <= GONE) continue;
+      Matrix.ComposeToRef(size, turn, at, scratchMatrix);
+      scratchMatrix.copyToArray(group.matrices, visible * 16);
+      visible++;
+    }
+    for (const mesh of group.meshes) {
+      if (visible === 0) {
+        mesh.isVisible = false;
+        mesh.thinInstanceCount = 0;
+      } else {
+        mesh.isVisible = true;
+        mesh.thinInstanceCount = visible;
+        mesh.thinInstanceBufferUpdated("matrix");
+        mesh.thinInstanceRefreshBoundingInfo(false);
+      }
+    }
+  }
+}
+
 /** `mix` 1 shows the clip, less than 1 still shows some of the picture that `keep` took. */
 export function poseJumpPart(part: JumpPart, clip: string, t: number, mix = 1) {
-  for (const { node, drawn, was, next, clips } of part.nodes) {
+  for (const { node, pose, drawn, was, next, clips } of part.nodes) {
     for (const [animation, frames] of clips.get(clip) ?? []) {
       const value: unknown = animation.evaluate(t * frames);
       if (value instanceof Quaternion) next.turn.copyFrom(value);
@@ -105,24 +140,30 @@ export function poseJumpPart(part: JumpPart, clip: string, t: number, mix = 1) {
         );
     }
     if (mix < 1) {
-      Vector3.LerpToRef(was.at, next.at, mix, node.position);
-      Vector3.LerpToRef(was.size, next.size, mix, node.scaling);
-      Quaternion.SlerpToRef(was.turn, next.turn, mix, node.rotationQuaternion!);
+      Vector3.LerpToRef(was.at, next.at, mix, pose.at);
+      Vector3.LerpToRef(was.size, next.size, mix, pose.size);
+      Quaternion.SlerpToRef(was.turn, next.turn, mix, pose.turn);
     } else {
-      node.position.copyFrom(next.at);
-      node.scaling.copyFrom(next.size);
-      node.rotationQuaternion!.copyFrom(next.turn);
+      pose.at.copyFrom(next.at);
+      pose.size.copyFrom(next.size);
+      pose.turn.copyFrom(next.turn);
     }
-    const { x, y, z } = node.scaling,
-      seen = Math.min(x, y, z) > GONE;
-    for (const mesh of drawn) mesh.isVisible = seen;
+    if (node) {
+      node.position.copyFrom(pose.at);
+      node.scaling.copyFrom(pose.size);
+      node.rotationQuaternion!.copyFrom(pose.turn);
+      const { x, y, z } = pose.size,
+        seen = Math.min(x, y, z) > GONE;
+      for (const mesh of drawn) mesh.isVisible = seen;
+    }
   }
+  syncThinGroups(part.thinGroups);
 }
 function keep(part: JumpPart) {
-  for (const { node, was } of part.nodes) {
-    was.at.copyFrom(node.position);
-    was.size.copyFrom(node.scaling);
-    was.turn.copyFrom(node.rotationQuaternion!);
+  for (const { pose, was } of part.nodes) {
+    was.at.copyFrom(pose.at);
+    was.size.copyFrom(pose.size);
+    was.turn.copyFrom(pose.turn);
   }
 }
 
@@ -229,25 +270,39 @@ export async function loadJumpPart(
     ),
     owner = (mesh: Mesh) =>
       /_primitive\d+$/.test(mesh.name) ? (mesh.parent as TransformNode) : mesh,
+    sources = [...new Set(solid.map(owner))],
+    kindCount = new Map<string, number>(),
     kinds = new Map<string, Mesh[]>(),
-    nodes: JumpPart["nodes"][number][] = [];
-  for (const source of new Set(solid.map(owner))) {
+    thinByKind = new Map<string, { meshes: Mesh[]; slots: JumpPartNode[] }>(),
+    nodes: JumpPartNode[] = [];
+  for (const source of sources) {
+    const kind = source.name.split(".")[0]!;
+    kindCount.set(kind, (kindCount.get(kind) ?? 0) + 1);
+  }
+  for (const source of sources) {
     const kind = source.name.split(".")[0]!,
-      node = new TransformNode(`jump:${source.name}`, scene),
-      next = posed();
-    node.parent = root;
+      repeated = (kindCount.get(kind) ?? 0) >= 2,
+      next = posed(),
+      pose = posed();
     next.at.copyFrom(source.position);
     next.size.copyFrom(source.scaling);
     if (source.rotationQuaternion)
       next.turn.copyFrom(source.rotationQuaternion);
-    node.rotationQuaternion = next.turn.clone();
-    node.position.copyFrom(next.at);
-    node.scaling.copyFrom(next.size);
+    pose.at.copyFrom(next.at);
+    pose.size.copyFrom(next.size);
+    pose.turn.copyFrom(next.turn);
+    const node = repeated
+      ? undefined
+      : new TransformNode(`jump:${source.name}`, scene);
+    if (node) {
+      node.parent = root;
+      node.rotationQuaternion = pose.turn.clone();
+      node.position.copyFrom(pose.at);
+      node.scaling.copyFrom(pose.size);
+    }
     let made = kinds.get(kind);
     const drawn: AbstractMesh[] = [];
-    if (made)
-      for (const mesh of made) drawn.push(mesh.createInstance(node.name));
-    else {
+    if (!made) {
       source.scaling.setAll(1);
       source.rotationQuaternion = Quaternion.Identity();
       const home = Matrix.Invert(source.computeWorldMatrix(true)),
@@ -262,7 +317,7 @@ export async function loadJumpPart(
       for (const [key, meshes] of groups) {
         const mine = own[key];
         for (const mesh of bake(
-          node.name,
+          `jump:${source.name}`,
           meshes,
           mine
             ? { lit: mine as PBRMaterial, glow: mine as PBRMaterial }
@@ -275,13 +330,14 @@ export async function loadJumpPart(
         }
       }
       kinds.set(kind, made);
-      drawn.push(...made);
-    }
-    for (const mesh of drawn) {
-      mesh.parent = node;
-      dress(mesh);
-      if (mesh.material === ball) mesh.alphaIndex = GLASS_FIRST + 1;
-      else if (mesh.material === glass) mesh.alphaIndex = GLASS_FIRST;
+      for (const mesh of made) {
+        mesh.parent = node ?? root;
+        dress(mesh);
+        if (repeated) mesh.metadata = { ...mesh.metadata, roomCullWhole: true };
+        if (mesh.material === ball) mesh.alphaIndex = GLASS_FIRST + 1;
+        else if (mesh.material === glass) mesh.alphaIndex = GLASS_FIRST;
+      }
+      if (!repeated) drawn.push(...made);
     }
     const clips = new Map<string, [Animation, number][]>();
     for (const group of asset.animationGroups)
@@ -291,14 +347,39 @@ export async function loadJumpPart(
             ...(clips.get(group.name) ?? []),
             [animation, group.to],
           ]);
-    nodes.push({ name: source.name, node, drawn, was: posed(), next, clips });
+    const entry: JumpPartNode = {
+      name: source.name,
+      node,
+      pose,
+      drawn,
+      was: posed(),
+      next,
+      clips,
+    };
+    nodes.push(entry);
+    if (repeated) {
+      let group = thinByKind.get(kind);
+      if (!group) {
+        group = { meshes: made, slots: [] };
+        thinByKind.set(kind, group);
+      }
+      group.slots.push(entry);
+    }
   }
+  const thinGroups: ThinGroup[] = [];
+  for (const { meshes, slots } of thinByKind.values()) {
+    const matrices = new Float32Array(slots.length * 16);
+    for (const mesh of meshes)
+      mesh.thinInstanceSetBuffer("matrix", matrices, 16, false);
+    thinGroups.push({ meshes, matrices, slots });
+  }
+  syncThinGroups(thinGroups);
   asset.dispose();
   for (const material of [...paint.values(), unused]) material.dispose();
   root.onDisposeObservable.addOnce(() => {
     for (const material of [lit, lamp, glass, puff, ball]) material.dispose();
   });
-  return { root, nodes, lamp, ball };
+  return { root, nodes, thinGroups, lamp, ball };
 }
 
 /** One drive with its clips, its lamps and the light round its ball. */
