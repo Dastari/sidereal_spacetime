@@ -114,6 +114,8 @@ export function bindSharedWorld(options: {
       subscriptions.acceptEvaObserver(row, epoch);
   }
   let currentAdmission: Row<"admission"> | undefined;
+  /** The server took the admission away: nothing of the world shows until the next one. */
+  let revoked = false;
   let observeQueued = false;
   function scheduleObserve(epoch: number) {
     if (observeQueued) return;
@@ -133,8 +135,11 @@ export function bindSharedWorld(options: {
     if (table === "admission") {
       currentAdmission = row as Row<"admission">;
       subscriptions.acceptObserver(row as Row<"admission">, undefined, epoch);
-      observe(store.getEpoch());
-    } else {
+      if (revoked) {
+        revoked = false;
+        hydrate(store.getEpoch());
+      } else observe(store.getEpoch());
+    } else if (!revoked) {
       let changed = false;
       if (live)
         store.defer(() => {
@@ -173,6 +178,7 @@ export function bindSharedWorld(options: {
       if (key === "admission") {
         if (store.remove(key, id, epoch)) {
           currentAdmission = undefined;
+          revoked = true;
           // Nothing of the world stays, but the server is still asked: the same
           // socket gets a new admission when the character enters again.
           subscriptions.reset(true);

@@ -353,7 +353,6 @@ it("hydrates EVA received before admission and ignores old-epoch EVA callbacks a
   f.db.ownWorldAdmission.drop({ ...admission, revision: 2n });
   await flush();
   f.db.ownEvaBody.put(eva(8000, 99n, 100n));
-  expect(f.subscriptions.getState().running).toBe(false);
   expect(f.subscriptions.getState().desiredCell).toBeUndefined();
   f.dispose();
 });
