@@ -3,6 +3,8 @@
  *
  * The owner has moved one thing in every room, each by an amount of its own. The guest subscribes to
  * every public view: the amounts of the rooms the server shows must be there, all others nowhere.
+ * Then the ship itself is changed: each room gets a name of its own, and the same must hold for the
+ * names, the machines and the furniture of the rooms.
  */
 import assert from "node:assert/strict";
 import { DbConnection, tables } from "../packages/net/src/generated";
@@ -70,14 +72,17 @@ export async function visitorRoomsSmoke(options: {
       .build();
     open.push(spy);
     await wait(() => spyReady, "guest subscribed to every view");
+    /** All rows the guest has, by the name of their view. */
+    const views = () =>
+      Object.keys(tables).map((key) => {
+        const table = (
+          spy.db as unknown as Record<string, { iter(): Iterable<unknown> }>
+        )[key];
+        return [key, [...table.iter()].map(text).join("\n")] as const;
+      });
     const told = () => {
-      const all = Object.keys(tables)
-        .flatMap((key) => {
-          const table = (
-            spy.db as unknown as Record<string, { iter(): Iterable<unknown> }>
-          )[key];
-          return [...table.iter()].map(text);
-        })
+      const all = views()
+        .map(([, rows]) => rows)
         .join("\n");
       return [...moved].flatMap(([room, { dx }]) =>
         all.includes(`:${dx},`) ? [`room-${room}`] : [],
@@ -149,7 +154,62 @@ export async function visitorRoomsSmoke(options: {
       "exactly the changes in the rooms in sight",
     );
     assert(known.length < all.length, "some rooms stay hidden");
-    return { changedRooms: all.length, told: known };
+
+    const [{ document_json }] = options.sql(
+        ["document_json"],
+        `construction_instance WHERE id = '${shipId}'`,
+      ),
+      document = JSON.parse(String(document_json)),
+      { document: design, identities } = document.prefab as {
+        document: typeof STARTER_PREFAB;
+        identities: Record<string, string>;
+      },
+      nameOf = (room: string) => `Owner's name of ${room}`;
+    for (const room of design.rooms) {
+      Object.assign(room, { label: nameOf(room.id) });
+      const built = document.layout.rooms.find(
+        ({ id }: { id: string }) => id === identities[`room-${room.id}`],
+      );
+      if (built) built.name = nameOf(room.id);
+    }
+    write(
+      `UPDATE construction_instance SET document_json = '${JSON.stringify(document).replaceAll("'", "''")}' WHERE id = '${shipId}'`,
+    );
+    /** Where the guest finds something of a room: its name, or a thing that stands in it. */
+    const found = (room: (typeof design.rooms)[number]) => {
+      const [x0, y0, x1, y1] = room.rect,
+        things = design.mounts
+          .filter(
+            ({ attach, at: [x, y] }) =>
+              attach === "interior" && x >= x0 && x < x1 && y >= y0 && y < y1,
+          )
+          .flatMap(({ id }) => [
+            `mount:${id}"`,
+            `mount-${id}"`,
+            identities[`mount:${id}`] ?? "",
+            identities[`mount-${id}`] ?? "",
+          ])
+          .filter(Boolean);
+      return views().flatMap(([view, rows]) =>
+        [nameOf(room.id), ...things]
+          .filter((mark) => rows.includes(mark))
+          .map((mark) => `${view}: ${mark}`),
+      );
+    };
+    const ofShip = () =>
+      design.rooms.filter(({ id }) => visible.includes(`room-${id}`));
+    await wait(
+      () =>
+        ofShip().every((room) =>
+          found(room).some((f) => f.startsWith("ownInteriorRooms")),
+        ),
+      "new names of the rooms in sight",
+    );
+    const hidden = design.rooms.filter((room) => !ofShip().includes(room));
+    console.log("ZZ identities", Object.keys(identities).slice(0, 60).join());
+    for (const room of design.rooms) console.log("ZZ", ofShip().includes(room), room.id, found(room));
+    assert.deepEqual(hidden.flatMap(found), [], "nothing of the hidden rooms");
+    return { changedRooms: all.length, told: known, hidden: hidden.length };
   } finally {
     for (const c of open) c.disconnect();
   }
