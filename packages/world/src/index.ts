@@ -26,6 +26,12 @@ import {
   ownShipAutopilotProjection,
   shipAutopilot,
 } from "./ship-autopilot-tables";
+import * as pirates from "./pirate-ships";
+import {
+  ownPirateNoticeProjection,
+  pirateBase,
+  pirateShip,
+} from "./pirate-tables";
 import { shipRestOf, wakeShip, wakeShipAir } from "./ship-rest";
 import {
   flightFittings,
@@ -229,7 +235,7 @@ import {
 import { readConstructionFlightInput } from "./construction-flight-input";
 import { HOME_SYSTEM } from "@sidereal/content/star-systems";
 import * as starSystem from "./star-system";
-import { applySystemFields } from "./system-fields";
+import { applySystemFields, removeSystemField } from "./system-fields";
 import { constructionFlightDamageEvent } from "./construction-flight-damage-tables";
 import { constructionFlightConsumption } from "./construction-flight-consumption-tables";
 import { recordFlightConsumption } from "./construction-flight-consumption";
@@ -1009,6 +1015,8 @@ const db = schema(
     shipMotion,
     shipTransit,
     shipAutopilot,
+    pirateBase,
+    pirateShip,
     shipAfterburner,
     systemBody,
     bodyWorldMotion,
@@ -1674,6 +1682,11 @@ export const ownShipAutopilot = db.view(
   { name: "own_ship_autopilot", public: true },
   t.array(ownShipAutopilotProjection),
   auth.gameView(ownAutopilotView),
+);
+export const ownPirateNotices = db.view(
+  { name: "own_pirate_notices", public: true },
+  t.array(ownPirateNoticeProjection),
+  auth.gameView(pirates.ownPirateNotices),
 );
 /** Edge of the held afterburner key. The physics tick rechecks the helm, lease,
  * power and engine temperature every step; this row grants nothing by itself. */
@@ -2385,7 +2398,18 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       return powerCache.get(shipId);
     };
     const hasTransit = ctx.db.shipTransit.count() > 0n;
-    const autopilot = autopilotStep(ctx, shipDocked);
+    const orders = autopilotStep(ctx, shipDocked),
+      captains = pirates.captainsAtTheHelm(ctx);
+    const autopilot: typeof orders = captains
+      ? {
+          ordered: (id) => captains.ordered(id) || !!orders?.ordered(id),
+          holdsField: (id) => !!orders?.holdsField(id),
+          steer: (ship, definition, inField) =>
+            captains.ordered(ship.shipId)
+              ? captains.steer(ship, definition)
+              : orders?.steer(ship, definition, inField),
+        }
+      : orders;
     const hasRunningDark = ctx.db.shipRunningDark.count() > 0n;
     const hasVents = ctx.db.engineVent.count() > 0n;
     const hasPushed = ctx.db.pushedPart.count() > 0n;
@@ -2670,6 +2694,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     shipLogic.stepShipLogic(ctx);
     shipMountActivations.stepShipDefense(ctx);
     stepDefensePlatforms(ctx, previous?.last);
+    pirates.stepPirates(ctx, previous?.last);
     shipMountActivations.stepMissileLocks(ctx);
     shipMountActivations.stepWeaponCooling(ctx, previous?.last);
     shipMountActivations.stepRailCharges(ctx);
@@ -4651,6 +4676,11 @@ export const operatorInstallSentinel = db.reducer(
   { operationId: t.string(), x: t.f64(), y: t.f64() },
   withComponentSnapshots(installSentinel),
 );
+/** The pirates of a base (#1224): off in every world until somebody turns them on. */
+export const operatorSetPirateBase = db.reducer(
+  { operationId: t.string(), baseId: t.string(), on: t.bool(), ships: t.u32() },
+  withComponentSnapshots(pirates.setPirateBase),
+);
 /** Put an uncrewed ship of the Common Watch at a station's berth, and take one away. */
 export const operatorParkWatchShip = db.reducer(
   {
@@ -6040,6 +6070,17 @@ export const operatorApplySystemFields = db.reducer(
     expectedRevision: t.u64(),
   },
   applySystemFields,
+);
+/** Takes one of these fields off the live map again. */
+export const operatorRemoveSystemField = db.reducer(
+  {
+    operationId: t.string(),
+    system: t.string(),
+    fieldId: t.string(),
+    dryRun: t.bool(),
+    expectedRevision: t.u64(),
+  },
+  removeSystemField,
 );
 /** The way home from another star system for a ship that cannot fly any more. */
 export const callShipTow = db.reducer(

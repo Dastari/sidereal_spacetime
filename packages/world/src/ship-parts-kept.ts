@@ -80,6 +80,13 @@ export function noteShipParts(db: object, shipId: string) {
   if (old) table.id.update(row);
   else table.insert(row);
 }
+/** The ship is out of the world for good, and its rows with it: nobody asks for its mark again. */
+export function forgetShipParts(db: object, shipId: string) {
+  asked(db)?.set(shipId, null);
+  unsure.add(shipId);
+  kept.delete(shipId);
+  (db as MarkDb).viewMark?.id.delete(topicOf(shipId));
+}
 /** Before rows that name their table only by a string are written, one by one or all of a ship. */
 export function notePartRow(
   db: object,

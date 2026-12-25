@@ -39,6 +39,7 @@ import { visibleCrewPresentation } from "./crew-presentation";
 import { syncSight } from "./character-sight";
 import { ownInstances } from "./construction-instances";
 import { ownInteriorRooms } from "./visitor-ship";
+import { ownShipPowerDevices } from "./ship-power";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { visibleCombatActions } from "./combat";
 import { visibleGroundItemsView } from "./inventory-operations";
@@ -1140,6 +1141,24 @@ describe("server-authoritative interior visibility scoping (#291)", () => {
     expect(all()).toContain(secret);
     expect(ownInstances(owner)[0]!.documentJson).toBe(changed.documentJson);
     expect(ownInteriorRooms(owner)).toEqual([]);
+
+    // The power of a part says what is built in, so it follows the same rule.
+    const parts = doc.prefab.document.mounts;
+    for (const { id } of parts)
+      db.shipPowerDevice.insert({
+        ...{ id: `device-${id}`, shipId, mountId: `mount:${id}` },
+        ...{ definition: `c/${id}@1`, energyJ: 0, running: true },
+      });
+    const read = (ctx: Row) =>
+      ownShipPowerDevices(ctx as never).map((row) => row.mountId);
+    expect(read(owner)).toHaveLength(parts.length);
+    go("bunks");
+    expect(read(passenger)).not.toContain("mount:reactor");
+    for (const { id, attach } of parts)
+      if (attach !== "interior")
+        expect(read(passenger)).toContain(`mount:${id}`);
+    go("engine");
+    expect(read(passenger)).toContain("mount:reactor");
   });
 
   it.each([
