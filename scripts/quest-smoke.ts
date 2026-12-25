@@ -111,12 +111,11 @@ export async function questSmoke(
       }
       assert.equal(row()?.state, "ready");
       await talkTo(rule.giver);
-      const report = words(`${id}-back`, "report");
-      const { serial, choices } = talk()!;
-      await reducers.chooseDialogue({
-        serial,
-        choice: choices.find((c) => c.text === report)!.n,
-      });
+      const { serial, choices } = talk()!,
+        report = words(`${id}-back`, "report"),
+        choice = choices.find((c) => c.text === report);
+      assert.ok(choice, `${report} in ${choices.map((c) => c.text)}`);
+      await reducers.chooseDialogue({ serial, choice: choice.n });
       paid += rule.reward.credits ?? 0;
       await wait(() => credits() === began + paid, `${id} paid`);
       if (id !== STORY.at(-1)) await reducers.endTalk({});
