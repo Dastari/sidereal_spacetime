@@ -38,6 +38,8 @@ export type SoundFrom = {
   who?: string;
   /** Seconds left to the jump wave on its first visible frame. */
   waveRemaining?: number;
+  /** The jump whose strike this is: it is struck once, and moved while it still waits. */
+  strike?: string;
 };
 export type SoundState = ShipTelemetry & {
   scene: "menu" | "deck" | "helm" | "eva" | "training";
@@ -162,6 +164,9 @@ const acoustic: Record<SoundState["scene"], [number, number]> = {
   eva: [3300, 0.012],
 };
 
+/** A strike may wait this long for its moment. */
+const MOST_AHEAD_S = 1.6;
+
 // All event playback uses the audio clock. Deny excessive simultaneous hits
 // instead of creating an unbounded queue that would play after a hitch.
 export function createSoundscape(
@@ -235,6 +240,16 @@ export function createSoundscape(
 
   const held = new Map<AudioBufferSourceNode, () => void>();
   const volumes = new WeakMap<AudioBufferSourceNode, GainNode>();
+  /** The last strike of each cue. It may wait for its moment, so that a slow frame cannot swallow it. */
+  const strikes = new Map<
+    string,
+    { of: string; when: number; voice: AudioBufferSourceNode }
+  >();
+  /** Seconds from the audio clock to the ear: the picture has no such delay. */
+  const heardLater = () => {
+    const { outputLatency, baseLatency } = ctx as Partial<AudioContext>;
+    return Math.min(0.4, outputLatency || baseLatency || 0);
+  };
 
   /** `rate` fits a clip to a longer or shorter movement of the same kind. */
   function play(
@@ -257,7 +272,20 @@ export function createSoundscape(
     if (disposed || !(level * gain > 0.002) || !Number.isFinite(level)) return;
     const once = from?.who ? `${cue}:${from.who}` : cue;
     const now = ctx.currentTime,
-      ui = uiCues.has(cue);
+      ui = uiCues.has(cue),
+      early = leading || impact ? heardLater() : 0,
+      due =
+        now +
+        (Number.isFinite(delay)
+          ? Math.min(impact ? MOST_AHEAD_S : 0.09, Math.max(0, delay - early))
+          : 0);
+    const old = impact && from?.strike ? strikes.get(once) : undefined;
+    if (old && old.of === from?.strike) {
+      // It sounds already, or waits for the right moment.
+      if (old.when <= now || Math.abs(old.when - due) < 0.012) return;
+      drop(old.voice);
+      last.delete(once);
+    }
     if (now - (last.get(once) ?? -Infinity) < (intervals[cue] ?? 0.041)) return;
     if (playing.size >= (ui ? 20 : critical.has(cue) ? 18 : 14)) return;
     let count = 0;
@@ -314,16 +342,16 @@ export function createSoundscape(
       dull?.disconnect();
       volume.disconnect();
       position.disconnect();
+      if (strikes.get(once)?.voice === voice) strikes.delete(once);
     };
+    if (impact && from?.strike)
+      strikes.set(once, { of: from.strike, when: due, voice });
     const remaining = leading
-      ? (from?.waveRemaining ?? take.duration)
+      ? Math.max(0.03, (from?.waveRemaining ?? take.duration) - early)
       : take.duration;
     const duration = Math.min(take.duration, remaining);
     const offset = take.duration - duration;
-    const when =
-      now +
-      Math.max(0, remaining - duration) +
-      (Number.isFinite(delay) ? Math.min(0.09, Math.max(0, delay)) : 0);
+    const when = due + Math.max(0, remaining - duration);
     if (offset > 0) {
       const level = volume.gain.value;
       volume.gain.setValueAtTime(0, when);
@@ -345,6 +373,18 @@ export function createSoundscape(
     }
     if (!impact && !leading && critical.has(cue))
       beds.duck(when - now + take.duration);
+  }
+  /** Takes a voice away that has not begun. */
+  function drop(voice: AudioBufferSourceNode) {
+    const ended = voice.onended;
+    voice.onended = null;
+    voice.stop();
+    ended?.call(voice, new Event("ended"));
+  }
+  /** A strike that still waits does not come. */
+  function callOff(cue: SoundCue) {
+    for (const { when, voice } of [...strikes.values()])
+      if (playing.get(voice) === cue && when > ctx.currentTime) drop(voice);
   }
   /** Fades a long clip out whose cause is gone. */
   function stop(cue: SoundCue) {
@@ -418,6 +458,7 @@ export function createSoundscape(
     prepare,
     play,
     stop,
+    callOff,
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -435,6 +476,7 @@ export function createSoundscape(
       held.clear();
       playing.clear();
       last.clear();
+      strikes.clear();
       filter.disconnect();
       room.disconnect();
       damp.disconnect();

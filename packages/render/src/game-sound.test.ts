@@ -749,6 +749,33 @@ it("only dips the mix on board and schedules recovery even without a later impac
   sound.dispose();
 });
 
+it("strikes once, on the moment that is heard, and not when the jump is broken off", () => {
+  const { sound, ctx, voices } = graph();
+  Object.assign(ctx, { outputLatency: 0.04, baseLatency: 0.01 });
+  const at = (now: number, delay: number, strike = "a") => {
+    ctx.currentTime = now;
+    sound.play("drive-exit", 1, 0, delay, 1, { strike });
+  };
+  const heard = () =>
+    voices()
+      .filter((v) => !v.stop.mock.calls.length)
+      .map((v) => +(v.when + 0.04).toFixed(3));
+  at(10, 0.6);
+  at(10.1, 0.505);
+  expect(heard()).toEqual([10.6]);
+  // The clock of the server moved.
+  at(10.2, 0.3);
+  expect(heard()).toEqual([10.5]);
+  // It has begun: the frames after it change nothing.
+  at(10.48, 0.02);
+  at(10.55, 0);
+  expect(heard()).toEqual([10.5]);
+  at(20, 0.5, "b");
+  sound.callOff("drive-exit");
+  expect(heard()).toEqual([10.5]);
+  sound.dispose();
+});
+
 it("does not double the compartment call with general oxygen or replay it on leaving", () => {
   const { sound, starts } = graph();
   const state: SoundState = {
