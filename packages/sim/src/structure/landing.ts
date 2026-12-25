@@ -54,7 +54,8 @@ export const groundUnder = (small: boolean) =>
 interface Strut {
   ground: number;
   /** Half width of the housing, and its outline (across, up): down the outer side,
-   * along the bottom, up the inner side. The doors lie on its second and third side. */
+   * along the bottom, up the inner side. The doors lie on its second and third side. It
+   * ends no lower than the hull: in flight all of it passes the sill of a hangar. */
   half: number;
   house: readonly [P2, P2, P2, P2, P2, P2];
   hinge: P2;
@@ -97,10 +98,10 @@ export const STRUTS: Record<StrutSize, Strut> = {
     half: 17,
     house: [
       [-13.4, -6],
-      [-13.4, -11.6],
-      [-4.4, -20.4],
-      [8, -20.4],
-      [11.4, -17],
+      [-13.4, -10.2],
+      [-4.4, -16],
+      [8, -16],
+      [11.4, -13.4],
       [11.4, -6],
     ],
     hinge: [1, -10.5],
@@ -110,17 +111,17 @@ export const STRUTS: Record<StrutSize, Strut> = {
     rod: { r: 3.6, long: 17 },
     legs: [0],
     foot: { u: 7.8, v: 9.6, high: 6, toe: 7 },
-    ram: [10.4, -1.5, -18],
+    ram: [10.4, -1.5, -14.6],
   },
   L: {
     ground: GROUND.large,
     half: 25,
     house: [
       [-14, -6],
-      [-14, -12],
-      [-4.4, -21.2],
-      [10, -21.2],
-      [14, -17.4],
+      [-14, -10.2],
+      [-4.4, -16],
+      [10, -16],
+      [14, -13.4],
       [14, -6],
     ],
     hinge: [1.4, -10.5],
@@ -130,7 +131,7 @@ export const STRUTS: Record<StrutSize, Strut> = {
     rod: { r: 4, long: 17 },
     legs: [-8, 8],
     foot: { u: 14.6, v: 11, high: 6.6, toe: 7.4 },
-    ram: [18.6, -1.5, -18.6],
+    ram: [18.6, -1.5, -14.6],
   },
 };
 
@@ -322,14 +323,15 @@ export function strutHousing(
       );
   }
   // Two strong cheeks carry it.
-  const wide = (by: number): P2[] => [
-    [p0[0] - by, p0[1]],
-    [p1[0] - by, p1[1] - by * 0.4],
-    [p2[0] - by * 0.4, p2[1] - by],
-    [p3[0] + by * 0.4, p3[1] - by],
-    [p4[0] + by, p4[1] - by * 0.4],
-    [p5[0] + by, p5[1]],
-  ];
+  const low = size === "S" ? 1.5 : 0.8,
+    wide = (by: number): P2[] => [
+      [p0[0] - by, p0[1]],
+      [p1[0] - by, p1[1] - by * 0.4],
+      [p2[0] - by * 0.4, p2[1] - low],
+      [p3[0] + by * 0.4, p3[1] - low],
+      [p4[0] + by, p4[1] - by * 0.4],
+      [p5[0] + by, p5[1]],
+    ];
   for (const s of [-1, 1] as const) {
     const u: Range = s < 0 ? [-half, -inner] : [inner, half];
     pen.prism("gear.cheek", "plate", "primary", "along", wide(1.5), u, {
