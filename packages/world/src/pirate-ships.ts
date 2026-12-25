@@ -27,18 +27,23 @@ import { componentFlightRole } from "@sidereal/sim/prefab-flight";
 import {
   CAPTAIN,
   cruisesFrom,
+  facePast,
   fleeSteering,
-  holdNoseOn,
   holdsTrigger,
   nextCaptainStage,
   partToAimAt,
   patrolSteering,
+  roundRocks,
   type CaptainStage,
   type TargetPart,
 } from "@sidereal/sim/ship-captain";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import { activeCharacterFor } from "./active-character";
-import { rockInCircle } from "./asteroid-fields";
+import {
+  FIELD_FLIGHT_PLANE_MARGIN_M,
+  fieldRocksAlong,
+  rockInCircle,
+} from "./asteroid-fields";
 import { isDead, isShipDestroyed } from "./combat-damage";
 import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
 import { deleteRows, forgetMoments, shipRows } from "./developer-rows";
@@ -309,19 +314,48 @@ export function captainsAtTheHelm(ctx: Context) {
       if (flies === row.stuckMicros > 0n)
         db.pirateShip.shipId.update({ ...row, stuckMicros: flies ? 0n : now });
       if (!flies || !envelope) return;
+      const wide = shipPrefabBinding(db, ship.shipId)?.eva.radiusM ?? 30,
+        round = (goal: Fix) =>
+          roundRocks(ship, goal, rocksOnTheWay(db, ship, goal, wide), wide);
       if (row.stage === "leaving")
-        return fleeSteering(ship, fledFrom(db, row), envelope);
+        return fleeSteering(ship, fledFrom(db, row), envelope, round);
       const target = row.targetShipId
         ? shipMotionOf<ShipMotionRow>(db, row.targetShipId)
         : undefined;
       if (!target || row.stage === "patrol")
-        return patrolSteering(ship, base, envelope);
-      if (row.stage === "warning")
-        return holdNoseOn(ship, target, target, CAPTAIN.warnM, envelope);
-      const aim = aimOf(db, row, target);
-      return holdNoseOn(ship, target, aim, CAPTAIN.fightM, envelope);
+        return patrolSteering(ship, base, envelope, round);
+      const warns = row.stage === "warning";
+      return facePast(
+        ship,
+        target,
+        warns ? target : aimOf(db, row, target),
+        warns ? CAPTAIN.warnM : CAPTAIN.fightM,
+        envelope,
+        rocksOnTheWay(db, ship, target, wide + CAPTAIN.warnM / 2),
+        wide,
+      );
     },
   };
+}
+/** Rocks near the straight way to this place, as far as it looks ahead. */
+function rocksOnTheWay(
+  db: Context["db"],
+  ship: ShipMotionRow,
+  goal: Fix,
+  beside: number,
+) {
+  const part = Math.min(1, CAPTAIN.seesM / (apart(ship, goal) || 1));
+  return fieldRocksAlong(
+    db,
+    ship.systemId,
+    ship,
+    {
+      x: ship.x + (goal.x - ship.x) * part,
+      y: ship.y + (goal.y - ship.y) * part,
+    },
+    beside + CAPTAIN.rockRoomM,
+    FIELD_FLIGHT_PLANE_MARGIN_M,
+  );
 }
 /** Whom it flees from. */
 const fledFrom = (db: Context["db"], row: Captain): Fix =>
