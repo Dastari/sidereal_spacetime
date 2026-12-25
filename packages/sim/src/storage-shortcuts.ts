@@ -9,6 +9,7 @@ import {
   isSuitLockerKind,
   planSlotPolicyStock,
   slotForPlacement,
+  TANK_PLACE_KIND,
   type ContainerSlotPolicy,
 } from "./inventory-slot-policy";
 
@@ -17,12 +18,14 @@ export const STORAGE_SHORTCUTS = {
   "store-armour": "Store armour",
   "store-weapon": "Store held weapon",
   "equip-weapon": "Equip this weapon",
+  "fill-tank": "Fill from canister",
+  "fill-canister": "Fill canister",
 } as const;
 export type StorageShortcutId = keyof typeof STORAGE_SHORTCUTS;
 export interface StorageShortcut {
   id: StorageShortcutId;
   label: string;
-  /** The weapon to equip, and its place. */
+  /** The weapon to equip, and its place; or the canister. */
   itemId?: string;
   slotId?: string;
 }
@@ -47,8 +50,17 @@ export interface StorageShortcutInput {
   ) => GridDefinition | undefined;
   /** The place that is pointed at, where one can point at it. */
   slotId?: string;
+  /** For the place at a tank: what else the character carries, how full a canister is, and how much
+   * the tank takes and gives, where that is known. */
+  carried?: readonly Thing[];
+  litresIn?: (
+    itemId: string,
+  ) => { amountLitres: number; capacityLitres: number } | undefined;
+  tank?: { roomL: number; spareL: number };
 }
 
+/** Less than this is empty, or full. */
+const MIN_L = 0.05;
 const isWeapon = (d: GridDefinition | undefined) =>
   !!d && itemTags(d).has("weapon");
 const forWeapons = (tags: readonly string[] | undefined) =>
@@ -65,6 +77,9 @@ export function storageShortcuts({
   gear,
   definitionOf,
   slotId,
+  carried = [],
+  litresIn,
+  tank,
 }: StorageShortcutInput): StorageShortcut[] {
   const policy = storage.slotPolicy;
   if (!policy) return [];
@@ -72,6 +87,33 @@ export function storageShortcuts({
     id: StorageShortcutId,
     weapon?: { itemId: string; slotId: string },
   ): StorageShortcut => ({ id, label: STORAGE_SHORTCUTS[id], ...weapon });
+  if (policy.fixtureKind === TANK_PLACE_KIND) {
+    const takes = (item: Thing) => {
+        const d = definitionOf(item);
+        return (
+          !!d && policy.slots[0]!.allowedTags!.some((t) => itemTags(d).has(t))
+        );
+      },
+      // The one in its place, else those in the bags.
+      canisters = (items.length ? items : carried).filter(takes),
+      // One without a gauge is sealed: it is full until it is used up.
+      left = ({ id }: Thing) => litresIn?.(id)?.amountLitres ?? Infinity,
+      room = ({ id }: Thing) => {
+        const l = litresIn?.(id);
+        return l ? l.capacityLitres - l.amountLitres : 0;
+      },
+      most = (of: (item: Thing) => number) =>
+        [...canisters].sort((a, b) => of(b) - of(a)).find((c) => of(c) > MIN_L),
+      full = most(left),
+      empty = most(room),
+      // How full the tank is counts only for canisters with a gauge.
+      goesIn = full && (!litresIn?.(full.id) || (tank?.roomL ?? 1) > MIN_L),
+      comesOut = empty && (tank?.spareL ?? 1) > MIN_L;
+    return [
+      ...(goesIn ? [{ ...offer("fill-tank"), itemId: full.id }] : []),
+      ...(comesOut ? [{ ...offer("fill-canister"), itemId: empty.id }] : []),
+    ];
+  }
   if (isSuitLockerKind(policy.fixtureKind)) {
     if (items.length) return [offer("equip-armour")];
     const worn = gear.some(

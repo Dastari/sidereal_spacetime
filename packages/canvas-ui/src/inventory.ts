@@ -70,6 +70,7 @@ import {
 import { drawItemActions, type ItemAction } from "./item-actions";
 import {
   canisterRefuelRefusal,
+  canisterView,
   formatFuelLitres,
   shipTankNeedL,
   type ShipFuelState,
@@ -98,6 +99,7 @@ import {
   holdsWeapons,
   STORAGE_SHORTCUTS,
   storageShortcuts,
+  type StorageShortcutId,
 } from "@sidereal/sim/storage-shortcuts";
 import {
   bayRefusal,
@@ -230,6 +232,8 @@ export interface InventoryActions {
   transferItem?(itemId: string, containerId: string): void;
   /** Everything on a suit stand and everything worn change places. */
   swapOutfit?(containerId: string): void;
+  /** At a tank: from the canister into the ship, or the other way. */
+  useCanister?(containerId: string, shortcut: StorageShortcutId): void;
   takeAll?(containerId: string): void;
   storeAll?(containerId: string, destinationId: string): void;
   dropItem?(itemId: string): void;
@@ -2730,6 +2734,7 @@ export function createInventoryUI(
     }
     // What one press does here, in the same words as beside the thing itself.
     const shortcuts = storageShortcuts({
+      ...canisterView(state),
       storage: container,
       items: state.items.filter((i) => i.containerId === container.id),
       gear: state.items.filter((i) => i.equipmentSlot),
@@ -2739,13 +2744,16 @@ export function createInventoryUI(
       const weapon = state.items.find((item) =>
           itemId ? item.id === itemId : item.equipmentSlot === "hand",
         ),
-        run = id.endsWith("-armour")
-          ? actions.swapOutfit && (() => actions.swapOutfit!(container.id))
-          : weapon &&
-            (id === "equip-weapon"
-              ? () => actions.equipItem(weapon.id)
-              : actions.transferItem &&
-                (() => actions.transferItem!(weapon.id, container.id)));
+        run = id.startsWith("fill-")
+          ? actions.useCanister &&
+            (() => actions.useCanister!(container.id, id))
+          : id.endsWith("-armour")
+            ? actions.swapOutfit && (() => actions.swapOutfit!(container.id))
+            : weapon &&
+              (id === "equip-weapon"
+                ? () => actions.equipItem(weapon.id)
+                : actions.transferItem &&
+                  (() => actions.transferItem!(weapon.id, container.id)));
       if (!run) continue;
       drawButton(
         ui,
@@ -2757,11 +2765,13 @@ export function createInventoryUI(
           cancelHeld();
         },
         {
-          icon: id.endsWith("-armour")
-            ? "shirt"
-            : id === "equip-weapon"
-              ? "user-check"
-              : "download",
+          icon: id.startsWith("fill-")
+            ? "fuel"
+            : id.endsWith("-armour")
+              ? "shirt"
+              : id === "equip-weapon"
+                ? "user-check"
+                : "download",
           variant: i ? undefined : "primary",
           disabled: pending,
         },

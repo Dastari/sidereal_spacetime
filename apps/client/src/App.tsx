@@ -5650,6 +5650,12 @@ export default function App({
                               ...inventoryCommand(),
                             }),
                       ),
+                    useCanister: (containerId, id) =>
+                      void perform(() =>
+                        runStorageShortcut(connection.current!, containerId, {
+                          id,
+                        }),
+                      ),
                     swapOutfit: (containerId) =>
                       void perform(() =>
                         connection.current!.reducers.exchangeSuitLocker({

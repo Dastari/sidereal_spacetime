@@ -14,8 +14,14 @@ import {
   type StorageShortcut,
 } from "@sidereal/sim/storage-shortcuts";
 import type { InventoryState } from "@sidereal/canvas-ui";
+import { canisterView } from "@sidereal/canvas-ui/ship-refuel";
 import { inventoryView } from "./inventory";
 import { createOperationId } from "./operation-id";
+import { runFillQuantumTank } from "./quantum-tank";
+import {
+  runFillCanisterFromShip,
+  runRefuelShipFromCanister,
+} from "./ship-refuel";
 import { openPiles } from "./salvage";
 
 type Move = {
@@ -424,6 +430,7 @@ export function shortcutsOf(
   const storage = inventory.containers.find((c) => c.id === containerId);
   return storage
     ? storageShortcuts({
+        ...canisterView(inventory),
         storage,
         items: inventory.items.filter((i) => i.containerId === containerId),
         gear: inventory.items.filter((i) => i.equipmentSlot),
@@ -468,6 +475,19 @@ export function rackShortcutsOf(
     slotId,
   });
 }
+/** The canister that a press at a tank is about: into the ship, or out of it. */
+async function useCanister(
+  c: DbConnection,
+  inventory: CargoRead["inventory"],
+  { id, itemId }: StorageShortcut,
+) {
+  const inside = inventory.containers.find((b) => b.parentItemId === itemId);
+  // A sealed one of quantum fuel is used up as a whole.
+  if (!inside) return runFillQuantumTank(c, itemId!);
+  return id === "fill-tank"
+    ? runRefuelShipFromCanister(c, inside.id, inside.amountLitres)
+    : runFillCanisterFromShip(c, inside.id);
+}
 /** Do it. Each is one step on the server, so nothing changes when it refuses. */
 export async function runStorageShortcut(
   c: DbConnection,
@@ -478,6 +498,8 @@ export async function runStorageShortcut(
     { inventory } = state,
     now = shortcutsOf(inventory, containerId, slotId).find((s) => s.id === id);
   if (!now) throw Error("It has changed. Look again at what is in it.");
+  if (id === "fill-tank" || id === "fill-canister")
+    return useCanister(c, inventory, now);
   if (id === "store-weapon")
     return moveScopedCargo(
       c,

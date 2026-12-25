@@ -2,10 +2,13 @@ import {
   FREE_FUEL_SHARE,
   FUEL_CREDITS_PER_L,
   fuelOffers,
+  spareFuelL,
 } from "@sidereal/content/ship-fuel";
 import { drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawText, nameText } from "./kit/display/text";
+import type { StorageShortcutInput } from "@sidereal/sim/storage-shortcuts";
+import type { InventoryState } from "./inventory";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -57,6 +60,28 @@ export function shipTankNeedL(
 ): number {
   if (!state.hasTank || state.tankDestroyed) return 0;
   return Math.max(0, state.capacityL - state.remainingL);
+}
+
+/** What a press at a tank has to know: the canisters in the bags, what is in each, and what the
+ * tank takes and gives. */
+export function canisterView({
+  containers,
+  items,
+  shipFuel,
+}: Pick<InventoryState, "containers" | "items" | "shipFuel">): Pick<
+  StorageShortcutInput,
+  "carried" | "litresIn" | "tank"
+> {
+  const bags = new Set(containers.flatMap((c) => (c.carried ? [c.id] : [])));
+  return {
+    carried: items.filter((i) => i.equipmentSlot || bags.has(i.containerId)),
+    litresIn: (itemId) =>
+      containers.find((c) => c.parentItemId === itemId && c.kind === "liquid"),
+    tank: shipFuel && {
+      roomL: shipTankNeedL(shipFuel),
+      spareL: spareFuelL(shipFuel.capacityL, shipFuel.remainingL),
+    },
+  };
 }
 
 /** Plain-words refusal for a specific canister poured into the ship tank. */

@@ -121,6 +121,8 @@ export function buildSuitLockerPolicy(
 
 export const WEAPON_RACK_KIND = "weapon-rack";
 export const GOODS_SHELF_KIND = "goods-shelf";
+/** The one place at a tank of a ship. */
+export const TANK_PLACE_KIND = "tank-canister";
 /** A stack on a shelf may be as large as the largest of the game. */
 export const SHELF_STACK = 999;
 /** One place in a row: its size in cells, and what may go there. */

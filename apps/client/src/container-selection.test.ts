@@ -27,7 +27,9 @@ test("every Wren storage click resolves current geometry identity to its disclos
   for (const [i, socket] of prefabCargoSockets(doc, 0, catalog).entries()) {
     const object = objects.find(
       (o) =>
-        o.designId === socket.designId &&
+        (socket.mountId
+          ? o.sourceId === socket.mountId
+          : o.designId === socket.designId) &&
         Math.hypot(
           ...toShip([(o.min[0] + o.max[0]) / 2, (o.min[1] + o.max[1]) / 2]).map(
             (n, axis) => n - socket.centreM[axis],

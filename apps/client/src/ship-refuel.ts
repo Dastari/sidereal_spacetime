@@ -144,3 +144,16 @@ export async function runRefuelShipFromCanister(
     operationId: createOperationId(),
   });
 }
+
+export async function runFillCanisterFromShip(
+  connection: DbConnection,
+  containerId: string,
+): Promise<void> {
+  const revision = [...connection.db.ownInventoryState.iter()][0]?.revision;
+  if (revision === undefined) throw new Error("Inventory is not ready yet.");
+  await connection.reducers.fillCanisterFromShip({
+    containerId,
+    expectedRevision: revision,
+    operationId: createOperationId(),
+  });
+}

@@ -56,6 +56,8 @@ import {
 } from "./ship-operator";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import { constructionCollision } from "./construction-doors";
+import { furnitureName } from "@sidereal/content/furniture-names";
+import { shipPrefabBinding } from "./ship-logic";
 import { FITTED_STORAGE } from "@sidereal/sim/fitted-storage";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { markShipFlightDirty } from "./construction-flight-dirty";
@@ -219,6 +221,35 @@ function stockTarget(
   return { deck, socket, crate: { root, scope } };
 }
 
+/** Where one stands to reach into a storage. */
+function standingApproach(
+  ctx: Context,
+  instance: ConstructionInstanceRow,
+  deck: ConstructionDeckRow,
+  socket: PrefabCargoSocket,
+): [number, number, number] | undefined {
+  const z = deck.elevation + PREFAB_STANDING_OFFSET_M,
+    geometry = {
+      instanceRevision: instance.revision,
+      frame: constructionCollision(ctx, instance, deck.id),
+      supportHeightAt: () => z,
+    },
+    found = socket.approachesM.find(([x, y]) =>
+      qualifyCargoAccessPoint(
+        {
+          kind: "instance",
+          instanceId: instance.id,
+          deckId: deck.id,
+          placedObjectId: `${instance.id}:${deck.id}:${socket.key}`,
+          instanceRevision: instance.revision,
+          accessPointM: [x, y, z],
+        },
+        geometry,
+      ),
+    );
+  return found && [found[0], found[1], z];
+}
+
 interface SlottedStockTarget {
   readonly width: number;
   readonly height: number;
@@ -297,27 +328,9 @@ function planSocketStock(
   if (rootScope)
     accessPoint = [rootScope.accessX, rootScope.accessY, rootScope.accessZ];
   else {
-    const z = deck.elevation + PREFAB_STANDING_OFFSET_M;
-    const geometry = {
-      instanceRevision: instance.revision,
-      frame: constructionCollision(ctx, instance, deck.id),
-      supportHeightAt: () => z,
-    };
-    const found = socket.approachesM.find(([x, y]) =>
-      qualifyCargoAccessPoint(
-        {
-          kind: "instance",
-          instanceId: instance.id,
-          deckId: deck.id,
-          placedObjectId,
-          instanceRevision: instance.revision,
-          accessPointM: [x, y, z],
-        },
-        geometry,
-      ),
-    );
+    const found = standingApproach(ctx, instance, deck, socket);
     if (!found) fail("Storage socket has no qualified standing approach");
-    accessPoint = [found[0], found[1], z];
+    accessPoint = found;
   }
   const ammoHold =
     socket.designId === "cargo.standard.medium" &&
@@ -657,7 +670,8 @@ export function issueSocketStock(
 }
 
 /** Trusted issuing/replacement helper: allocate an EMPTY, collision-qualified socket container.
- * Operator stocking still requires a nonempty item list. Reusing a valid binding is a no-op. */
+ * Operator stocking still requires a nonempty item list. Reusing a valid binding is a no-op.
+ * Undefined only for a tank that nobody can stand beside: the ship is as good without its place. */
 export function issueEmptySocketStorage(
   ctx: Context,
   shipId: string,
@@ -671,9 +685,38 @@ export function issueEmptySocketStorage(
     fail("Game-owned construction instance required");
   const { deck, socket } = prefabStorageSocket(ctx, instance, socketKey),
     defs = itemDefinitions(ctx);
+  if (socket.mountId && !standingApproach(ctx, instance, deck, socket))
+    return undefined;
   const plan = planSocketStock(ctx, instance, deck, socket, [], defs);
   if (plan.root) return plan.root.id;
   return commitSocketStock(ctx, instance, deck, socket, plan, name, defs);
+}
+
+/** The place for a canister at each tank of a ship, for ships from before there was one. A tank
+ * that nobody can stand beside gets none. */
+export function issueTankPlaces(ctx: Context, shipId: string) {
+  const { db } = ctx,
+    instance = db.constructionInstance.id.find(shipId),
+    binding = instance && shipPrefabBinding(db, shipId),
+    deck =
+      binding &&
+      [...db.constructionDeck.by_instance.filter(shipId)].find(
+        (d) => d.sourceDeckId === PREFAB_DECK_ID,
+      );
+  if (!deck || instance?.workspaceId !== GAME_OWNED_TEMPLATE_NAMESPACE) return;
+  for (const socket of prefabCargoSockets(binding.doc, 0, binding.catalog))
+    if (
+      socket.mountId &&
+      !db.instanceInventoryBinding.placedObjectId.find(
+        `${shipId}:${deck.id}:${socket.key}`,
+      )
+    )
+      issueEmptySocketStorage(
+        ctx,
+        shipId,
+        socket.key,
+        furnitureName(socket.designId),
+      );
 }
 
 /** Plans and (unless dryRun) commits the stock. Throws, rolling back, on any failed check. */

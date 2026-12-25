@@ -606,7 +606,10 @@ import { fitShipStores } from "./ship-stores-fit";
 import { refillSuitPropellant as refillSuitPropellantAction } from "./suit-propellant";
 import { fillQuantumTank as fillQuantumTankAction } from "./jump-drive-parts";
 import { buyShipFuel as buyShipFuelAction } from "./ship-fuel-sale";
-import { refuelShipFromCanister as refuelShipFromCanisterAction } from "./ship-propellant";
+import {
+  fillCanisterFromShip as fillCanisterFromShipAction,
+  refuelShipFromCanister as refuelShipFromCanisterAction,
+} from "./ship-propellant";
 import {
   stationConveyorLane,
   stationConveyorReceipt,
@@ -3354,6 +3357,15 @@ export const refuelShipFromCanister = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(refuelShipFromCanisterAction), true),
+);
+/** Fill a fuel canister in reach from the tanks of the ship. */
+export const fillCanisterFromShip = db.reducer(
+  {
+    containerId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(fillCanisterFromShipAction), true),
 );
 /** Pour a canister of quantum fuel in reach into the tank of the ship's jump drive. */
 export const fillQuantumTank = db.reducer(

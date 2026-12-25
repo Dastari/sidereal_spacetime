@@ -1258,7 +1258,7 @@ export function applyPublishedShipDesign(
       fresh.socket.key,
       fresh.name,
     );
-    availableStorageContainerIds.push(cid);
+    if (cid) availableStorageContainerIds.push(cid);
   }
 
   // Restore kept floor crates & relocated floor crates (exact crate & item UUIDs!).

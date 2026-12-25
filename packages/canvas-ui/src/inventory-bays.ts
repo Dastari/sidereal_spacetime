@@ -6,6 +6,7 @@
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import {
   GOODS_SHELF_KIND,
+  TANK_PLACE_KIND,
   isSuitLockerKind,
   slotName,
   slotRule,
@@ -36,6 +37,7 @@ export function bayView(
       GOODS_SHELF_KIND,
       AMMO_STORE_KIND,
       AMMO_MAGAZINE_KIND,
+      TANK_PLACE_KIND,
     ].includes(policy.fixtureKind)
   )
     return "rack";

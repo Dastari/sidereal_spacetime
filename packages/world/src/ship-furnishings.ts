@@ -216,7 +216,7 @@ export function editShipFurnishing(
         instance.id,
         currentSocket.key,
         furnitureName(currentSocket.designId),
-      );
+      )!;
       const access = ctx.db.inventoryContainerScope.containerId.find(id);
       if (
         !access ||
