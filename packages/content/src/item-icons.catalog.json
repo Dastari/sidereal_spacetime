@@ -481,6 +481,14 @@
         1
       ]
     },
+    "item.part_titanium_ore": {
+      "sha256": "5824d307d3ae7cf76238b01f27d839b0b1d504560f7434128936c9bd277db70a",
+      "model": "607e5760315e57f54bd6792b39bc49a7bfab430df8288c23cbab5769147cf82d",
+      "cells": [
+        1,
+        1
+      ]
+    },
     "item.part_water_ice": {
       "sha256": "c59754b3fdc6212d74830cb45e3ed8cac3a0262d86373bb5c47a61c2283376f0",
       "model": "357ceef037b111aa95f126af9d3e30c5f98af6faec126a087edfa811a7818b57",

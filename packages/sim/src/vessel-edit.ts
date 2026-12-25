@@ -66,7 +66,11 @@ import {
   type ShipPrefabDocumentV1,
   type VolumeGeometry,
 } from "@sidereal/content/ship-prefab";
-import { engineExhaustBlocked } from "./ship-build-check";
+import {
+  engineExhaustBlocker,
+  exteriorClearanceZones,
+  gunArcBlocker,
+} from "./ship-build-check";
 import { bendAt } from "./structure/outline";
 import { outsidePlan, vesselPlan } from "./vessel-plan";
 
@@ -468,6 +472,9 @@ function issuesOf(
   );
   const hits = (rects: readonly { rect: Rect }[], r: Rect) =>
     rects.some((q) => planRectsOverlap(q.rect, r));
+  const clearanceZones = newMounts.some((m) => m.attach !== "interior")
+    ? exteriorClearanceZones(all, catalog, geoms)
+    : [];
   for (const m of newMounts) {
     const name = vesselPieceName(m.component, catalog);
     run(() => {
@@ -489,12 +496,80 @@ function issuesOf(
           : []),
       ])
         said.push(say(all, i, m.id, name, catalog));
-      if (engineExhaustBlocked(all, m, catalog, geoms))
+      const exhaust = engineExhaustBlocker(all, m, catalog, geoms);
+      if (exhaust)
         said.push({
           code: "engine.exhaust-blocked",
-          text: `${name} exhaust is blocked by the hull`,
+          text:
+            exhaust.kind === "mount" && exhaust.blockerName
+              ? `${name} exhaust is blocked by ${exhaust.blockerName}`
+              : `${name} exhaust is blocked by the hull`,
           piece: m.id,
         });
+      if (m.attach !== "interior") {
+        const placedM = placeMount(m, catalog.get(m.component), geoms, all);
+        for (const z of clearanceZones) {
+          if (z.id === m.id) continue;
+          if (
+            placedM.z[0] < z.z[1] &&
+            z.z[0] < placedM.z[1] &&
+            planRectsOverlap(placedM.rect, z.rect)
+          ) {
+            said.push({
+              code: z.code,
+              text: z.mountMessage(name),
+              piece: m.id,
+            });
+            break;
+          }
+        }
+        // Check if this exterior mount blocks an existing engine's exhaust.
+        for (const eng of doc.mounts) {
+          if (ids.has(eng.id) || eng.attach !== "face") continue;
+          if (catalog.get(eng.component)?.category !== "propulsion") continue;
+          if (
+            engineExhaustBlocker(all, eng, catalog, geoms) &&
+            !engineExhaustBlocker(doc, eng, catalog, geoms)
+          ) {
+            const engName = vesselPieceName(eng.component, catalog);
+            said.push({
+              code: "engine.exhaust-blocked",
+              text: `${name} blocks ${engName} exhaust`,
+              piece: m.id,
+            });
+            break;
+          }
+        }
+        // Check if this weapon's own firing arc is blocked.
+        const ownArc = gunArcBlocker(all, m, catalog, geoms);
+        if (ownArc) {
+          said.push({
+            code: "gun.arc-blocked",
+            text:
+              ownArc.kind === "mount" && ownArc.blockerName
+                ? `${name} firing arc is blocked by ${ownArc.blockerName}`
+                : `${name} firing arc is blocked by the hull`,
+            piece: m.id,
+          });
+        }
+        // Check if this exterior mount blocks an existing weapon's firing arc.
+        for (const w of doc.mounts) {
+          if (ids.has(w.id) || w.attach === "interior") continue;
+          if (catalog.get(w.component)?.category !== "weapon") continue;
+          if (
+            gunArcBlocker(all, w, catalog, geoms) &&
+            !gunArcBlocker(doc, w, catalog, geoms)
+          ) {
+            const wName = vesselPieceName(w.component, catalog);
+            said.push({
+              code: "gun.arc-blocked",
+              text: `${name} blocks ${wName} firing arc`,
+              piece: m.id,
+            });
+            break;
+          }
+        }
+      }
     });
     if (!touchesInterior) continue;
     const body = bodies.filter((b) => b.id === m.id);
@@ -2686,14 +2761,44 @@ function hullAnalysisOf(
     }
   }
 
-  // 4b. Exterior logic buttons (e.g. hull airlock button) must stay uncovered outside the hull.
-  for (const d of doc.logic?.devices ?? []) {
-    if (d.kind !== "button" || !d.at || !d.normal) continue;
-    const [bx, by] = d.at;
-    const [nx, ny] = OUTWARD_FACE[d.normal];
-    const cx = Math.floor(bx + nx * 0.5);
-    const cy = Math.floor(by + ny * 0.5);
-    blockAdd(cx, cy, "hull.wall", "An airlock button sits on this hull wall");
+  // 4b. Exterior clearance corridors: airlocks, airlock buttons, docking collars/clamps, and cargo doors.
+  const hullZ = hullGeom?.z ?? [0, G.deck.wallTopTexels];
+  for (const z of exteriorClearanceZones(doc, catalog, geoms)) {
+    if (!(z.z[0] < hullZ[1] && hullZ[0] < z.z[1])) continue;
+    const [rx0, ry0, rx1, ry1] = z.rect;
+    for (let x = Math.floor(rx0 + 1e-6); x < Math.ceil(rx1 - 1e-6); x++)
+      for (let y = Math.floor(ry0 + 1e-6); y < Math.ceil(ry1 - 1e-6); y++)
+        blockAdd(x, y, z.code, z.hullMessage);
+  }
+
+  // 4c. Side gun firing arcs must stay clear of new hull tiles along their boresight.
+  for (const m of doc.mounts) {
+    if (m.attach !== "face") continue;
+    const spec = catalog.get(m.component);
+    if (!spec || !isSideGun(spec)) continue;
+    const placed = placeMount(m, spec, geoms, doc);
+    if (!(placed.z[0] < hullZ[1] && hullZ[0] < placed.z[1])) continue;
+    const arc = sideGunArc(
+      doc.mountTiles ? doc : { ...doc, mountTiles: [] },
+      m,
+      spec,
+      geoms,
+    );
+    if (!arc || arc.arcDeg <= 0) continue;
+    const label = vesselPieceName(m.component, catalog);
+    const dx = Math.cos(arc.boresightRad);
+    const dy = Math.sin(arc.boresightRad);
+    const maxDist = Math.max(8, Math.hypot(maxX - minX, maxY - minY) + 2);
+    for (let dist = 0.5; dist <= maxDist; dist += 0.5) {
+      const cx = Math.floor(arc.at[0] + dx * dist);
+      const cy = Math.floor(arc.at[1] + dy * dist);
+      blockAdd(
+        cx,
+        cy,
+        "gun.arc-blocked",
+        `${label} firing arc needs this space free`,
+      );
+    }
   }
 
   // 5. Single-pass Tarjan articulation points on the hull tile graph.
