@@ -240,13 +240,15 @@ export async function stationPadSmoke(
     );
     await pass(true);
     await wait(
-      () => !!b.c.db.ownHangars.shipId.find(ship(a)) && seenBy(b, a),
-      "the guest learns of the hangar and its ship",
+      () => !!b.c.db.ownHangars.shipId.find(ship(a)),
+      "the guest learns of the hangar",
     );
+    // The lock still leads to their own ship, so they are told of no other.
+    assert(!b.c.db.ownHangars.shipId.find(ship(a))!.enters && !seenBy(b, a));
     await b.c.reducers.chooseHangar({ shipId: ship(a) });
     await wait(
-      () => !!b.c.db.ownHangars.shipId.find(ship(a))?.enters,
-      "the lock leads into the hangar of the first",
+      () => !!b.c.db.ownHangars.shipId.find(ship(a))?.enters && seenBy(b, a),
+      "the lock leads into the hangar of the first, whose ship is seen",
     );
     const back = async (p: StationPlayer, i: number) => {
       await p.walkTo([BY_LOCK, ...wayOut(p).reverse().slice(1)]);
