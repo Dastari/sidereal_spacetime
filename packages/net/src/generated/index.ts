@@ -57,6 +57,7 @@ import CallStationDeliveryReducer from "./call_station_delivery_reducer";
 import CallStationLiftReducer from "./call_station_lift_reducer";
 import CancelConstructionTraversalReducer from "./cancel_construction_traversal_reducer";
 import CancelDockedBoardingRequestReducer from "./cancel_docked_boarding_request_reducer";
+import CancelHandRepairReducer from "./cancel_hand_repair_reducer";
 import CancelMedkitUseReducer from "./cancel_medkit_use_reducer";
 import CancelShipBuildQueueReducer from "./cancel_ship_build_queue_reducer";
 import CancelShipJumpDriveReducer from "./cancel_ship_jump_drive_reducer";
@@ -248,6 +249,7 @@ import SocketShipComponentReducer from "./socket_ship_component_reducer";
 import SpawnConstructionBlueprintReducer from "./spawn_construction_blueprint_reducer";
 import SpawnDronesReducer from "./spawn_drones_reducer";
 import SplitInventoryStackReducer from "./split_inventory_stack_reducer";
+import StartHandRepairReducer from "./start_hand_repair_reducer";
 import StartMiningRockReducer from "./start_mining_rock_reducer";
 import StartShipBuildQueueReducer from "./start_ship_build_queue_reducer";
 import StartShipRepairQueueReducer from "./start_ship_repair_queue_reducer";
@@ -351,6 +353,7 @@ import OwnExposureRow from "./own_exposure_table";
 import OwnFactionsRow from "./own_factions_table";
 import OwnGameShipAccessRow from "./own_game_ship_access_table";
 import OwnGroundItemsRow from "./own_ground_items_table";
+import OwnHandRepairRow from "./own_hand_repair_table";
 import OwnHullPlansRow from "./own_hull_plans_table";
 import OwnIdentityLinksRow from "./own_identity_links_table";
 import OwnIncomingMissilesRow from "./own_incoming_missiles_table";
@@ -907,6 +910,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnGroundItemsRow),
+  ownHandRepair: __table({
+    name: 'own_hand_repair',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnHandRepairRow),
   ownHullPlans: __table({
     name: 'own_hull_plans',
     indexes: [
@@ -1900,6 +1910,7 @@ const reducersSchema = __reducers(
   __reducerSchema("call_station_lift", CallStationLiftReducer),
   __reducerSchema("cancel_construction_traversal", CancelConstructionTraversalReducer),
   __reducerSchema("cancel_docked_boarding_request", CancelDockedBoardingRequestReducer),
+  __reducerSchema("cancel_hand_repair", CancelHandRepairReducer),
   __reducerSchema("cancel_medkit_use", CancelMedkitUseReducer),
   __reducerSchema("cancel_ship_build_queue", CancelShipBuildQueueReducer),
   __reducerSchema("cancel_ship_jump_drive", CancelShipJumpDriveReducer),
@@ -2091,6 +2102,7 @@ const reducersSchema = __reducers(
   __reducerSchema("spawn_construction_blueprint", SpawnConstructionBlueprintReducer),
   __reducerSchema("spawn_drones", SpawnDronesReducer),
   __reducerSchema("split_inventory_stack", SplitInventoryStackReducer),
+  __reducerSchema("start_hand_repair", StartHandRepairReducer),
   __reducerSchema("start_mining_rock", StartMiningRockReducer),
   __reducerSchema("start_ship_build_queue", StartShipBuildQueueReducer),
   __reducerSchema("start_ship_repair_queue", StartShipRepairQueueReducer),

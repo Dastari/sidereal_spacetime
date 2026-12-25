@@ -9,6 +9,7 @@ import { furnishingState } from "./ship-furnishings-tables";
  * fire is on); `combat-damage.ts` applies the damage.
  */
 import type { ReducerCtx, InferSchema } from "spacetimedb/server";
+import { isShipLost } from "./ship-lost";
 import type world from "./index";
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
@@ -33,11 +34,7 @@ import {
   castCharacterBeam,
   handheldShieldDamageKind,
 } from "@sidereal/sim/combat-damage";
-import {
-  characterTargets,
-  damageComponent,
-  isShipDestroyed,
-} from "./combat-damage";
+import { characterTargets, damageComponent } from "./combat-damage";
 import { resolveShipStrike } from "./ship-shields";
 import { rotate, worldToShip } from "@sidereal/sim/eva";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
@@ -266,7 +263,7 @@ export function applyEvaHullHit(
   )
     return;
   const binding = shipPrefabBinding(ctx.db, shipId);
-  if (!binding || isShipDestroyed(ctx, shipId)) return;
+  if (!binding || isShipLost(ctx, shipId)) return;
   const local = worldToShip(motion, hit.point);
   const destroyed = new Set(
     [...ctx.db.shipComponentDamage.by_ship.filter(shipId)]

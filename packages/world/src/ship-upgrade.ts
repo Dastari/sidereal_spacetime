@@ -163,6 +163,7 @@ export const UPGRADE_REBUILT_SHIP_TABLES = [
   ["constructionFlightDamageEvent", "shipId"],
   ["shipComponentDamage", "shipId"],
   ["shipVoxelDamage", "shipId"],
+  ["handRepair", "shipId"],
   ["shipPieceShed", "shipId"],
   ["scrapPending", "shipId"],
   ["shipSalvageBeam", "shipId"],

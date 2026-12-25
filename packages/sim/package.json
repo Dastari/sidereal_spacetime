@@ -221,6 +221,7 @@
     "./factory-floor-session": "./src/factory-floor-session.ts",
     "./machine-inventory": "./src/machine-inventory.ts",
     "./repair-drones": "./src/repair-drones.ts",
+    "./hand-repair": "./src/hand-repair.ts",
     "./hull-holes": "./src/hull-holes.ts",
     "./structure-strike": "./src/structure-strike.ts",
     "./sensor-signature": "./src/sensor-signature.ts",

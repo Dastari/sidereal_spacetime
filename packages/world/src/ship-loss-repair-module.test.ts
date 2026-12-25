@@ -1,0 +1,186 @@
+/** Broken ships and how one person alone gets them going again (#422), on the real module. */
+import { expect, test } from "vitest";
+import { HOME_SYSTEM } from "@sidereal/content/star-systems";
+import { PATCHED_PART_SHARE } from "@sidereal/sim/hand-repair";
+import {
+  planRectToShip,
+  prefabShipObjects,
+} from "@sidereal/sim/prefab-deck-objects";
+import * as worldModule from "./index";
+import { damageCharacter, damageComponent } from "./combat-damage";
+import { isHelmBroken } from "./helm-damage";
+import { createWorldTestContext } from "./module-test-harness";
+import { FED_WREN_PIN } from "./prefab-ship-pins";
+import { shipPrefabBinding } from "./ship-logic";
+import { isShipLost } from "./ship-lost";
+import { shipMotionOf } from "./ship-motion";
+import { TOW_MICROS } from "./ship-tow";
+import { applyShipVoxelDamage } from "./ship-voxel-damage";
+
+function wren() {
+  const w = createWorldTestContext({ rngSeed: 422 });
+  w.configureStarterPrefab(FED_WREN_PIN);
+  const session = w.connectDevPlayer("loss-owner"),
+    { characterId, shipId } = w.enterPlayer(session, "Alone"),
+    { db } = w.harness;
+  w.stepWorldTicks(2);
+  const binding = shipPrefabBinding(db as never, shipId)!;
+  const act = (run: (ctx: any) => void) =>
+    w.harness.withReducerTx(session.auth, run);
+  const server = (run: (ctx: any) => void) =>
+    w.harness.withReducerTx(w.operatorAuth, run);
+  return {
+    ...w,
+    db,
+    session,
+    characterId,
+    shipId,
+    act,
+    server,
+    parts: (kind: string) =>
+      binding.doc.mounts
+        .filter((m) => m.component.startsWith(kind))
+        .map((m) => `mount:${m.id}`),
+    destroy: (ids: readonly string[]) =>
+      server((ctx) => {
+        for (const id of ids) damageComponent(ctx, shipId, id, 1e6, false);
+      }),
+    hp: (id: string) =>
+      db.shipComponentDamage.id.find(`${shipId}|${id}`) ?? undefined,
+    standAt: (x: number, y: number) =>
+      server((ctx) => {
+        const row = ctx.db.character.id.find(characterId);
+        ctx.db.character.id.update({ ...row, localX: x, localY: y });
+      }),
+    /** The middle of a part, in the frame of the ship. */
+    middle(id: string) {
+      const { min, max } = prefabShipObjects(binding.doc, binding.catalog).find(
+        (o) => o.id === id,
+      )!;
+      const [a, , b] = planRectToShip(binding.doc, [
+        min[0],
+        min[1],
+        max[0],
+        max[1],
+      ]) as [number, number][];
+      return [(a![0] + b![0]) / 2, (a![1] + b![1]) / 2] as const;
+    },
+    start: (targetId: string, withKits = false) =>
+      act((ctx) =>
+        worldModule.startHandRepair(ctx, { targetId, withKits } as never),
+      ),
+    ended: () => db.handRepairEnd.characterId.find(characterId)?.outcome,
+  };
+}
+
+test("a ship without its reactor is lost only when nobody aboard can patch it", () => {
+  const s = wren(),
+    [reactor] = s.parts("reactor.");
+  s.destroy(s.parts("reactor."));
+  expect(isShipLost({ db: s.db } as never, s.shipId)).toBe(false);
+  expect([...s.db.salvageContainer.iter()]).toHaveLength(0);
+
+  // Too far away, then near; the work is lost when they walk off, and nothing was paid.
+  const [x, y] = s.middle(reactor!);
+  s.standAt(x + 40, y);
+  expect(() => s.start(reactor!)).toThrow(/Move within/);
+  s.standAt(x, y);
+  s.start(reactor!);
+  s.standAt(x + 1, y);
+  s.stepWorldTicks(1);
+  expect(s.ended()).toBe("moved");
+  expect(s.hp(reactor!)!.hp).toBe(0);
+
+  s.standAt(x, y);
+  s.start(reactor!);
+  s.stepWorldTicks(11, 1_000_000n);
+  expect(s.hp(reactor!)!.hp).toBe(0);
+  s.stepWorldTicks(2, 1_000_000n);
+  expect(s.ended()).toBe("done");
+  const { hp, maxHp, performance } = s.hp(reactor!)!;
+  expect(hp).toBeCloseTo(maxHp * PATCHED_PART_SHARE);
+  expect(performance).toBe(0.5);
+  // A full repair needs material, and they have none.
+  expect(() => s.start(reactor!)).toThrow(/patch kits/);
+  expect(() => s.start(reactor!, true)).toThrow(/patch kit/);
+});
+
+test("the death of the last one aboard loses the ship, and its wreck is there for others", () => {
+  const s = wren();
+  s.destroy(s.parts("reactor."));
+  s.server((ctx) => void damageCharacter(ctx, s.characterId, 1e6));
+  expect(
+    [...s.db.salvageContainer.iter()].filter(
+      (c) => c.kind === "ship_wreck" && c.sourceId === s.shipId,
+    ),
+  ).toHaveLength(1);
+});
+
+test("a destroyed helm answers again once it is patched", () => {
+  const s = wren(),
+    [helm] = s.parts("console.navigation.");
+  expect(isHelmBroken(s.db as never, s.shipId)).toBe(false);
+  s.destroy([helm!]);
+  expect(isHelmBroken(s.db as never, s.shipId)).toBe(true);
+  s.standAt(...s.middle(helm!));
+  s.start(helm!);
+  s.stepWorldTicks(13, 1_000_000n);
+  expect(isHelmBroken(s.db as never, s.shipId)).toBe(false);
+});
+
+test("a patch closes a hole in the hull, without material and only just", () => {
+  const s = wren();
+  s.server((ctx) =>
+    applyShipVoxelDamage(ctx, s.shipId, {
+      deckIndex: 0,
+      x: 1,
+      y: 1,
+      z: 1.2,
+      radiusM: 0.1,
+      damage: 1,
+      maxCells: 4,
+    }),
+  );
+  const open = [...s.db.shipVoxelDamage.by_ship.filter(s.shipId)]
+    .filter((c) => c.integrity === 0)
+    .map((c) => c.id);
+  const cell = (id: string) => s.db.shipVoxelDamage.id.find(id)!;
+  expect(open.length).toBeGreaterThan(0);
+  s.standAt(1, 1);
+  for (const id of open) {
+    if (cell(id).integrity > 0) continue;
+    s.start(id);
+    s.stepWorldTicks(6, 1_000_000n);
+  }
+  expect(
+    open.every((id) => cell(id).integrity > 0 && cell(id).integrity < 0.1),
+  ).toBe(true);
+});
+
+test("a tow brings a ship without power to a berth, also in the home system", () => {
+  const s = wren();
+  expect(() =>
+    s.act((ctx) => worldModule.callShipTow(ctx, { call: true } as never)),
+  ).toThrow(/can fly|Wait a moment/);
+  s.server((ctx) => {
+    const row = ctx.db.shipWorldMotion.shipId.find(s.shipId);
+    ctx.db.shipWorldMotion.shipId.update({ ...row, x: 9000, y: 9000 });
+  });
+  s.destroy(s.parts("reactor."));
+  s.act((ctx) => worldModule.callShipTow(ctx, { call: true } as never));
+  s.server((ctx) => {
+    const row = ctx.db.shipTow.shipId.find(s.shipId);
+    ctx.db.shipTow.shipId.update({
+      ...row,
+      endsMicros: row.endsMicros - TOW_MICROS,
+    });
+  });
+  s.stepWorldTicks(2);
+  const at = shipMotionOf(s.db as never, s.shipId) as unknown as {
+    systemId: string;
+    x: number;
+    y: number;
+  };
+  expect(at.systemId).toBe(HOME_SYSTEM);
+  expect(Math.hypot(at.x, at.y)).toBeLessThan(5000);
+});

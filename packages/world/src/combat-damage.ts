@@ -48,7 +48,8 @@ import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { wakeShipPower } from "./ship-rest";
 import { releaseForDeath, vitalsOf } from "./character-death";
-import { effectsOf, payShipDestroyed } from "./progression";
+import { effectsOf } from "./progression";
+import { settleShipLoss } from "./ship-lost";
 import { wornFigures } from "./item-gear";
 import { figuresNow, noRecoveryUntil } from "./substances";
 import { recordLifecycleEvent, type LifecycleCause } from "./lifecycle";
@@ -258,8 +259,13 @@ export function damageCharacter(
         health: result.vitals.health,
       },
     );
-  if (result.killed) releaseForDeath(ctx, characterId);
-  else if (result.applied > 0 && !bypassArmor)
+  if (result.killed) {
+    releaseForDeath(ctx, characterId);
+    const shipId = ctx.db.character.id.find(characterId)?.shipId;
+    // The last one who could have saved a ship without power.
+    if (shipId)
+      settleShipLoss(ctx, shipId, { causationId: "crew-lost:" + shipId });
+  } else if (result.applied > 0 && !bypassArmor)
     raiseShield(
       ctx,
       characterId,
@@ -568,11 +574,8 @@ export function damageComponent(
     const lost = state.state === "destroyed" && row?.state !== "destroyed";
     const parts = lost && shipPrefabBinding(ctx.db, shipId);
     if (parts) shedPart(ctx, shipId, parts, objectId, mount.component);
-    if (lost && isShipDestroyed(ctx, shipId, binding)) {
-      // Paid once here: a repaired and destroyed ship meets the repeat limits.
-      payShipDestroyed(ctx, shipId, cause.actorId, binding.doc.sizeClass);
-      handleShipDestruction(ctx, shipId, cause);
-    }
+    // A repaired and destroyed ship meets the repeat limits of the experience.
+    settleShipLoss(ctx, shipId, cause);
   }
   return {
     damage: applied,

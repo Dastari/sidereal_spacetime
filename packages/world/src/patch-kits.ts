@@ -55,6 +55,8 @@ export interface ConsumePatchKitsArgs {
   deckId?: string;
   /** Caller already verified ship ownership (allows EVA hull repair to draw from own ship stock/crates). */
   allowShipStock?: boolean;
+  /** Only find out whether there are enough; nothing is taken. */
+  checkOnly?: boolean;
   /** Optional hook called after mutating a factory line crate so the caller can settle the line. */
   onLineCrate?: (lineId: string, containerId: string, taken: number) => void;
 }
@@ -353,6 +355,9 @@ export function consumePatchKits(
         : `Need ${count} patch kits to repair (have ${totalAvailable})`,
     );
   }
+
+  if (args.checkOnly)
+    return { consumed: 0, fromBag: 0, fromStock: 0, fromCrates: 0 };
 
   let left = count;
   let fromBag = 0;

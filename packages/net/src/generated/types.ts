@@ -2125,6 +2125,29 @@ export const GravityEcho = __t.object("GravityEcho", {
 });
 export type GravityEcho = __Infer<typeof GravityEcho>;
 
+export const HandRepair = __t.object("HandRepair", {
+  characterId: __t.string(),
+  shipId: __t.string(),
+  targetId: __t.string(),
+  kits: __t.u32(),
+  shipStock: __t.bool(),
+  startedMicros: __t.u64(),
+  finishMicros: __t.u64(),
+  x: __t.f64(),
+  y: __t.f64(),
+});
+export type HandRepair = __Infer<typeof HandRepair>;
+
+export const HandRepairEnd = __t.object("HandRepairEnd", {
+  characterId: __t.string(),
+  sequence: __t.u64(),
+  endedMicros: __t.u64(),
+  outcome: __t.string(),
+  targetId: __t.string(),
+  kits: __t.u32(),
+});
+export type HandRepairEnd = __Infer<typeof HandRepairEnd>;
+
 export const HullPlanReceipt = __t.object("HullPlanReceipt", {
   id: __t.string(),
   characterId: __t.string(),
@@ -2826,6 +2849,21 @@ export type OwnGameShipAccess = __Infer<typeof OwnGameShipAccess>;
 
 export const OwnGroundItems = __t.object("OwnGroundItems", {});
 export type OwnGroundItems = __Infer<typeof OwnGroundItems>;
+
+export const OwnHandRepair = __t.object("OwnHandRepair", {});
+export type OwnHandRepair = __Infer<typeof OwnHandRepair>;
+
+export const OwnHandRepairRow = __t.object("OwnHandRepairRow", {
+  characterId: __t.string(),
+  targetId: __t.string(),
+  kits: __t.u32(),
+  startedMicros: __t.u64(),
+  finishMicros: __t.u64(),
+  sequence: __t.u64(),
+  endedMicros: __t.u64(),
+  outcome: __t.string(),
+});
+export type OwnHandRepairRow = __Infer<typeof OwnHandRepairRow>;
 
 export const OwnHullPlans = __t.object("OwnHullPlans", {});
 export type OwnHullPlans = __Infer<typeof OwnHullPlans>;

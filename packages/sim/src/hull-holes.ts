@@ -30,7 +30,8 @@ export const MAX_HOLES_PER_HIT = HOLES_PER_METRE;
 
 type DamagedCell = Readonly<VoxelCoord> & { readonly integrity: number };
 
-const bucketOf = ({ deckIndex, vx, vy }: VoxelCoord) => {
+/** Cells with the same mark are one hole. */
+export const holeMark = ({ deckIndex, vx, vy }: VoxelCoord) => {
   const [x, y] = voxelToMetresCenter({ vx, vy, vz: 0 });
   return `${deckIndex}:${Math.floor(x / HOLE_WIDTH_M)}:${Math.floor(y / HOLE_WIDTH_M)}`;
 };
@@ -40,7 +41,7 @@ export function hullHoles<T extends DamagedCell>(cells: Iterable<T>): T[] {
   const holes = new Map<string, T>();
   for (const cell of cells) {
     if (!isVoxelBreached(cell.integrity)) continue;
-    const key = bucketOf(cell);
+    const key = holeMark(cell);
     if (!holes.has(key)) holes.set(key, cell);
   }
   return [...holes.values()];

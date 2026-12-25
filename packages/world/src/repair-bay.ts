@@ -21,8 +21,6 @@ import {
   priorOperation,
   requireShipOperator,
 } from "./ship-operator";
-import { markShipFlightDirty } from "./construction-flight-dirty";
-import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { wakeShipPower } from "./ship-rest";
 import { NORMAL_VECTOR } from "@sidereal/content/construction-grammar";
 import {
@@ -69,6 +67,7 @@ import {
   type RepairBay,
 } from "@sidereal/sim/repair-drones";
 import { noteHullRepair, noteMountRepair } from "./scrap";
+import { repairMount } from "./ship-mount-repair";
 import {
   queueRepairBatch,
   runBatch,
@@ -699,40 +698,6 @@ export function ownRepairBays(ctx: Read) {
   });
 }
 
-export function repairMount(
-  ctx: Context,
-  shipId: string,
-  id: string,
-  objectId: string,
-) {
-  const db = ctx.db;
-  db.shipComponentDamage.id.delete(id);
-  const binding = db.constructionFlightBinding.shipId.find(shipId);
-  if (binding) {
-    const mount = "mount-" + objectId.slice("mount:".length);
-    for (const f of db.constructionFlightFitting.by_ship.filter(shipId)) {
-      if (
-        !f.installed ||
-        f.sourceDeviceId.split("#")[0] !== mount ||
-        (f.kind !== "actuator" && f.kind !== "computer")
-      )
-        continue;
-      db.constructionFlightFitting.id.update({
-        ...f,
-        availability: 1,
-        revision: f.revision + 1n,
-      });
-    }
-    db.constructionFlightBinding.shipId.update({
-      ...binding,
-      revision: binding.revision + 1n,
-    });
-    markShipFlightDirty(ctx, shipId);
-  }
-  markShipSystemsDirty(ctx, shipId, "damage");
-  wakeShipPower(db, shipId);
-}
-
 // A row can be removed and created again at revision 1. Include its write
 // timestamp to invalidate a welding pass even after manual repair and re-hit.
 function targets(
@@ -806,7 +771,7 @@ function targets(
       kits,
     };
     finish.set(key, () => {
-      repairMount(ctx, shipId, r.id, r.objectId);
+      repairMount(ctx, r);
       noteMountRepair(ctx, shipId, r.objectId, kits);
     });
   }

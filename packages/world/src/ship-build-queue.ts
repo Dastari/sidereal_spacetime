@@ -73,7 +73,7 @@ import { isShipLockedInTransit } from "./gate-hold";
 import { wakeShip, wakeShipPower } from "./ship-rest";
 import { assertShipSizeAllowed } from "./hull-plans";
 import { commitPin, itemDefinitions } from "./item-definitions";
-import { repairMount } from "./repair-bay";
+import { repairMount } from "./ship-mount-repair";
 import {
   forgetShed,
   hullPiece,
@@ -1713,7 +1713,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     } else {
       const row = db.shipComponentDamage.id.find(step.repair.damageId);
       if (row) {
-        repairMount(ctx, shipId, row.id, row.objectId);
+        repairMount(ctx, row);
         noteMountRepair(ctx, shipId, row.objectId, step.repair.kits);
       }
     }

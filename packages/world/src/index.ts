@@ -69,6 +69,7 @@ import * as exploration from "./exploration";
 import {
   classifyPilotIntentRejection,
   DAMAGE_UPDATE_ERROR,
+  HELM_BROKEN_ERROR,
   LATE_COMMAND_ERROR,
   NO_FUEL_ERROR,
   OCCUPY_CONTROL_STATION_ERROR,
@@ -463,6 +464,8 @@ import {
 import * as progression from "./progression";
 import { medkitUse, medkitWait } from "./medkit-use-tables";
 import * as medkits from "./medkit-use";
+import { handRepair, handRepairEnd } from "./hand-repair-tables";
+import * as handRepairs from "./hand-repair";
 import * as combatDamage from "./combat-damage";
 import * as characterDeath from "./character-death";
 import * as eva from "./eva";
@@ -1185,6 +1188,8 @@ const db = schema(
     shipJumpDriveReceipt,
     medkitUse,
     medkitWait,
+    handRepair,
+    handRepairEnd,
     stationShopStock,
     stationShopState,
     stationEconomy,
@@ -1713,7 +1718,9 @@ export const setIntent = db.reducer(
               ? LATE_COMMAND_ERROR
               : reason === "no-fuel"
                 ? NO_FUEL_ERROR
-                : OCCUPY_CONTROL_STATION_ERROR,
+                : reason === "broken-helm"
+                  ? HELM_BROKEN_ERROR
+                  : OCCUPY_CONTROL_STATION_ERROR,
       );
     }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
@@ -2180,6 +2187,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     substances.stepSubstances(ctx);
     // After this tick's damage: a dead character never finishes a medkit.
     medkits.stepMedkits(ctx);
+    handRepairs.stepHandRepairs(ctx);
     shipSystems.stepShipSystems(ctx);
     characterDeath.stepRespawns(ctx);
     lifecycle.pruneLifecycleEvents(ctx);
@@ -3276,6 +3284,20 @@ export const repairShipVoxel = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(shipVoxelDamageOps.repairShipVoxel), true),
+);
+/** Additive (#422): work by hand on a broken part or a hole in the hull. The world step ends it. */
+export const startHandRepair = db.reducer(
+  { targetId: t.string(), withKits: t.bool() },
+  auth.gameAction(alive(handRepairs.startHandRepair), true),
+);
+export const cancelHandRepair = db.reducer(
+  {},
+  auth.gameAction((ctx) => handRepairs.cancelHandRepair(ctx)),
+);
+export const ownHandRepair = db.view(
+  { name: "own_hand_repair", public: true },
+  t.array(handRepairs.handRepairProjection),
+  auth.gameView(handRepairs.ownHandRepairView),
 );
 export const visibleShipMountActivations = db.view(
   { name: "visible_ship_mount_activations", public: true },

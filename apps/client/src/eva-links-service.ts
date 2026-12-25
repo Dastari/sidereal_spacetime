@@ -748,23 +748,17 @@ function dockingRows(c: DbConnection, state: Contacts): Row[] {
   return rows;
 }
 
-/** The way home for a ship that cannot fly: only the owner aboard has it, in another star system. */
+/** The way home for a ship that cannot fly: only the owner aboard has it. */
 function towRows(c: DbConnection, state: Contacts): Row[] {
   const { actor, admission, body, owned, ships } = state,
     ship = ships.get(actor.shipId);
-  if (
-    body ||
-    !ship ||
-    !owned.has(actor.shipId) ||
-    admission.systemId === HOME_SYSTEM
-  )
-    return [];
+  if (body || !ship || !owned.has(actor.shipId)) return [];
   const tow = c.db.visibleShipTows.shipId.find(actor.shipId);
   if (!tow)
     return [
       heading("Tow home", "home"),
       note(
-        "For a ship that cannot fly any more. A tow brings it home with everybody aboard. It is free and takes 3 minutes. Others can see that you wait, and it leaves if the ship is hit or fires.",
+        "For a ship that cannot fly any more. A tow brings it to the berths of the home system with everybody aboard. It is free and takes 3 minutes. Others can see that you wait, and it leaves if the ship is hit or fires.",
       ),
       {
         kind: "action",
@@ -812,7 +806,14 @@ function readLinks(c: DbConnection) {
     docking = dockingRows(c, state);
   const rows = body ? [...tether, ...docking] : [...docking, ...tether];
   rows.push(...boardingRows(c, state), ...passengerRows(c, state));
-  rows.unshift(...towRows(c, state));
+  // At home it is the last thing offered: most ships there just fly to a berth.
+  const tow = towRows(c, state);
+  if (
+    state.admission.systemId === HOME_SYSTEM &&
+    !c.db.visibleShipTows.shipId.find(state.actor.shipId)
+  )
+    rows.push(...tow);
+  else rows.unshift(...tow);
   if (otherTethers) rows.push(note(`Other tethers in view · ${otherTethers}`));
   return {
     rows,

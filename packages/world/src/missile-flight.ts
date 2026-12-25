@@ -45,7 +45,7 @@ import {
   stationContacts,
 } from "./station-defence";
 import { isShipLockedInTransit } from "./transit-gate";
-import { isShipDestroyed } from "./combat-damage";
+import { isShipLost } from "./ship-lost";
 import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -370,7 +370,7 @@ export function stepMissileFlights(ctx: Context) {
       const contact = field.ships.find((s) => s.shipId === row.targetShipId);
       field.guidance.set(
         row.targetShipId,
-        contact && !isShipDestroyed(ctx, contact.shipId) ? contact : undefined,
+        contact && !isShipLost(ctx, contact.shipId) ? contact : undefined,
       );
     }
     const target = field.guidance.get(row.targetShipId);

@@ -275,7 +275,11 @@ it("uses published facing collars and rechecks motion, actor authority and admis
 it("only lets the recipient accept and deduplicates active dock links from both views", async () => {
   const { data, dock, paint, reducers } = setup();
   data.ownShipDockingLinks.push(dock);
-  expect(paint().buttons).toEqual(["Accept docking", "Decline docking"]);
+  expect(paint().buttons).toEqual([
+    "Accept docking",
+    "Decline docking",
+    "Call a tow home",
+  ]);
   await paint().get("Accept")();
   expect(reducers.acceptShipDock).toHaveBeenCalledWith({
     linkId: dock.id,
@@ -441,7 +445,7 @@ it("distinguishes two identical ship names and follows the partner's response", 
   expect(current.text).toContain("Alpha (you) → Alpha · b");
   expect(current.text).toContain("Seal pressurised");
   expect(current.text).not.toContain("request sent");
-  expect(current.buttons).toEqual(["Undock"]);
+  expect(current.buttons).toEqual(["Undock", "Call a tow home"]);
 });
 
 it("links a confirmed pair at the actual hatch planes, removing it with a lost endpoint", () => {
@@ -702,9 +706,9 @@ it("accepts only a fresh private request using the current ship and flight revis
   expect(paint().get("Grant 10")).toBeUndefined();
 });
 
-it("offers the owner a tow home only in another star system (#248)", async () => {
+it("offers the owner a tow home, first in another star system and last at home (#248, #422)", async () => {
   const { data, ship, paint, reducers } = setup();
-  expect(paint().text).not.toContain("tow");
+  expect(paint().buttons.at(-1)).toBe("Call a tow home");
   data.ownWorldAdmission[0].systemId = ship.systemId = "far";
   await paint().get("Call a tow home")();
   expect(reducers.callShipTow).toHaveBeenLastCalledWith({ call: true });

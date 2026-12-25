@@ -72,6 +72,7 @@ import {
 } from "@sidereal/sim/ship-defense";
 import type world from "./index";
 import { isDead, isShipDestroyed, shipHullPercent } from "./combat-damage";
+import { isShipLost } from "./ship-lost";
 import {
   canConsumeConstructionPilot,
   canRecordConstructionPilot,
@@ -79,6 +80,7 @@ import {
 import {
   classifyPilotIntentRejection,
   DAMAGE_UPDATE_ERROR,
+  HELM_BROKEN_ERROR,
   LATE_COMMAND_ERROR,
   NO_FUEL_ERROR,
   STALE_SHIP_POWER_ERROR,
@@ -142,6 +144,7 @@ export function pilot(ctx: Context, shipId: string) {
     if (reason === "damage-update") throw new SenderError(DAMAGE_UPDATE_ERROR);
     if (reason === "late-command") throw new SenderError(LATE_COMMAND_ERROR);
     if (reason === "no-fuel") throw new SenderError(NO_FUEL_ERROR);
+    if (reason === "broken-helm") throw new SenderError(HELM_BROKEN_ERROR);
     throw new SenderError("Current pilot control required");
   }
   return actor;
@@ -1295,7 +1298,7 @@ function missileSolution(
     !target ||
     isShipLockedInTransit(ctx.db, target.shipId) ||
     shipsActivelyDocked(ctx.db, rig.shipId, target.shipId) ||
-    isShipDestroyed(ctx, target.shipId) ||
+    isShipLost(ctx, target.shipId) ||
     !sensors(rig).some(
       (sensor) =>
         scanBearing(field.source, rig.doc, sensor, target) !== undefined,
