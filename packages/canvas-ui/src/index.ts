@@ -495,6 +495,9 @@ export type GameUIState = {
   thrust?: number;
   x?: number;
   y?: number;
+  /** Somebody on a spacewalk is here, not where their ship is: the marks at the edge point and
+   * count from here. */
+  floating?: { x: number; y: number };
   revision?: string;
   receipts: number;
   pending: boolean;
@@ -1389,13 +1392,10 @@ export function createGameUI(
       local = false,
       track?: Pick<TrackedMarker, "key" | "position" | "vitals" | "lines">,
     ) => {
-      if (
-        !point ||
-        (!local && (state.x === undefined || state.y === undefined))
-      )
-        return;
-      const x = point.x - (local ? 0 : state.x!),
-        y = point.y - (local ? 0 : state.y!),
+      const from = local ? { x: 0, y: 0 } : (state.floating ?? state);
+      if (!point || from.x === undefined || from.y === undefined) return;
+      const x = point.x - from.x,
+        y = point.y - from.y,
         a = basis.alpha + (local ? basis.heading : 0);
       markers.push({
         kind,

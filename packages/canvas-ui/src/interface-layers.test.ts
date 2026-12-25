@@ -188,6 +188,10 @@ test("speed and heading alone leave the other panels as they are", () => {
     vitals: { health: 100 },
   } as unknown as GameUIState;
   expect(onlyReadingsDiffer(flying, { ...flying, speed: 11 })).toBe(true);
+  // Somebody floats on: only the marks at the edge move.
+  expect(
+    onlyReadingsDiffer(flying, { ...flying, floating: { x: 3, y: 4 } }),
+  ).toBe(true);
   expect(
     onlyReadingsDiffer(flying, {
       ...flying,
