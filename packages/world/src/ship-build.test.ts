@@ -416,41 +416,28 @@ it("sells a part once, and builds it in again for nothing", () => {
   expect(credits()).toBe(creditsBeforeChair);
 }, 120_000);
 
-it("gives every round back, and a magazine put in again is not full", () => {
-  const shell = "ship-ammo-ac-30mm",
-    was = WREN_PLAN.mounts.find((m) => m.id === "ammo")!,
-    loaded = (id: string) => answer().ships[0]!.contents[id]?.rounds;
-  expect(loaded("ammo")).toEqual({ definitionId: shell, quantity: 1500 });
-  // Two rounds have been fired.
-  operator((ctx) =>
-    ctx.db.shipReserve.insert({
-      key: mountSlotKey(S, "ammo"),
-      spentGrams: 800n,
-    }),
-  );
-  change([
-    { do: "remove", id: "ammo" },
-    {
-      ...{ do: "place", id: "again", what: was.component },
-      ...{ at: was.at, turn: was.normal },
-    },
-    { do: "remove", id: "sensor" },
-  ] as VesselCommand[]);
-  const { id } = shipPrefabBinding(db(), S)!.doc.mounts.find(
-    (m) => m.component === was.component,
-  )!;
-  expect(id).not.toBe("ammo");
-  expect(loaded(id)).toEqual({ definitionId: shell, quantity: 1498 });
-  change([{ do: "remove", id }]);
-  expect(waiting(shell)).toBe(1498);
-  expect(waiting("part." + was.component)).toBe(1);
-  expect([...db().shipReserve.iter()]).toEqual([]);
-}, 120_000);
-
 it("never makes fuel, charge or ammunition", () => {
   const sum = (rows: any[], key: string) =>
     rows.reduce((n, row) => n + row[key], 0);
+  const shell = "ship-ammo-ac-30mm",
+    guns = ["guns-a", "guns-b"],
+    rounds = (ids: string[]) =>
+      ids
+        .flatMap((id) =>
+          Object.values(answer().ships[0]!.contents[id]?.rounds ?? {}),
+        )
+        .reduce((a, b) => a + b, 0),
+    full = rounds(guns);
+  expect(full).toBeGreaterThan(2);
   operator((ctx) => {
+    // Two rounds have been fired.
+    const slot = mountSlotKey(S, "guns-a");
+    ctx.db.shipAmmoSpent.insert({
+      key: JSON.stringify([slot, "ac-30mm"]),
+      slot,
+      ammoType: "ac-30mm",
+      grams: 800n,
+    });
     for (const tank of ctx.db.shipPropellant.by_ship.filter(S))
       ctx.db.shipPropellant.id.update({ ...tank, remainingL: 100 });
     ctx.db.shipRunning.shipId.delete(S);
@@ -467,10 +454,17 @@ it("never makes fuel, charge or ammunition", () => {
     // Two guns on one mount have to be alike.
     { do: "replace", id: "guns-a", newId: "left", what: "flak-cannon.sm" },
     { do: "replace", id: "guns-b", newId: "right", what: "flak-cannon.sm" },
+    { do: "remove", id: "sensor" },
   ] as VesselCommand[]);
+  // What was in the old guns waits at the station, and new guns are empty.
+  expect(waiting(shell)).toBe(full - 2);
+  const flak = shipPrefabBinding(db(), S)!.doc.mounts.filter(
+    (m) => m.component === "flak-cannon.sm",
+  );
+  expect(rounds(flak.map((m) => m.id))).toBe(0);
   expect(sum(tanksOf(db(), S), "remainingL")).toBeCloseTo(fuel, 3);
   expect(sum(devicesOf(db(), S), "energyJ")).toBeLessThanOrEqual(charge + 1);
-  // Swapped exterior guns (and the roof sensor removed above) update the published exterior (#1064).
+  // Swapped exterior guns and a removed roof sensor update the published exterior (#1064).
   expect(publishedShipExterior(db(), S)).toEqual({
     publishedExteriorAssetId:
       "prefab:fed.s.wren-plan;guns-a=flak-cannon.sm,guns-b=flak-cannon.sm,sensor=-",

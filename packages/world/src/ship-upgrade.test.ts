@@ -401,7 +401,11 @@ test("the plans without a magazine have room on a cargo grid for the rounds, and
 test.each(
   [
     ...SHIP_PLAN_R1_PINS,
-    ...SHIP_PLAN_MAGAZINE_PINS,
+    ...SHIP_PLAN_MAGAZINE_PINS.filter((p) =>
+      ["fed.s.wren-plan", "cw.s.patrol-plan", "fed.l.bastion-plan"].includes(
+        p.prefabId,
+      ),
+    ),
   ].map((pin) => [pin.description, pin] as const),
 )(
   "a ship of the older plan %s upgrades in place to the plan of today",

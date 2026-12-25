@@ -318,9 +318,9 @@ export const FED_SHUTTLE_PIN: PinnedPrefabShip = {
   prefabId: "fed.s.shuttle-plan",
   catalogRevision: "ship-components-v1@4",
   blueprintSha256:
-    "db2bd62bb7bcc92b127b87a88e84275f3aa92736bca6f4a4430c90586e4ba424",
+    "a3465eea3476655af97b5a0c0cb4a665ce163ba64c2f46d258635c1ca008165c",
   flightDefinitionSha256:
-    "4034f6cdac00707387415056aa410b8c55c64f58e3cfd6462fde9ed6a7539414",
+    "cd0c3264fae92981a818bbf3cd6e04db49dd67fb641607b658dfebf941ad598b",
   description: "Curlew (Federation shuttle, size S, plan r2)",
   issueStock: [
     {
@@ -537,15 +537,15 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "rj.s.shuttle-plan",
-    "c4a76a23604546f5163de97025ee826cd5486377fa31b9f70d2cec221fa893e3",
-    "834a88c84830237943b45e44cf4a6f25a504a0df956c6bb694910054e5ca6aa9",
+    "eb008b6280ecbbbe90c0be2e9ba6503acfb5012131beb7e4f161581b6f907eb3",
+    "3767df1bf1a4b22995edd6c96e4bdaad3cc865ecce76ad47521cf76e7cd85b1e",
     "Cloy (Riftjack shuttle, size S, plan r2)",
     "lock/shipyard.equipment.wall-locker",
   ),
   planPin(
     "cw.s.shuttle-plan",
-    "96093b3d91ca1f3fecdf14ae1953d3334bfa735a81d76bac8635636cbaa19335",
-    "b513a5fc15ae67f964717962adc64bd1bccd135ffe9903b25ed5aa9025ea05a0",
+    "997903f418738420466ba378dc9268384ab6805c7f3a5a5e8c11812fe6cf8146",
+    "026b56c7310d91c348ecbf06c881bde08002292ecc979a6978cee9a470110a85",
     "Provost (Common Watch shuttle, size S, plan r2)",
     "lock/shipyard.equipment.wall-locker",
   ),
