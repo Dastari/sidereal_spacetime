@@ -60,9 +60,9 @@ it("freezes CabinBounce materials in steady state and still updates uniforms on 
     Object.assign(controls, { state: "off", darkRooms: 1, unlit: 1 });
     controls.low = [...DARK_ROOM.emergency];
     plugin.hardBindForSubMesh(buffer);
-    const [, red, green, blue] = f3.mock.calls.findLast(
-      ([name]) => name === "cabinWarm",
-    )! as [string, number, number, number];
+    const [, red, green, blue] = f3.mock.calls
+      .filter(([name]) => name === "cabinWarm")
+      .at(-1)! as [string, number, number, number];
     expect(red).toBeGreaterThan(0.1);
     expect(red).toBeGreaterThan(green);
     expect(green).toBeGreaterThan(blue);
