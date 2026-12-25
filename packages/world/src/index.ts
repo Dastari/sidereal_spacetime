@@ -27,7 +27,12 @@ import {
   shipAutopilot,
 } from "./ship-autopilot-tables";
 import { shipRestOf, wakeShip, wakeShipAir } from "./ship-rest";
-import { flightFittings, shipPart, shipPlan } from "./ship-parts-kept";
+import {
+  flightFittings,
+  shipPart,
+  shipPlan,
+  trustShipParts,
+} from "./ship-parts-kept";
 import { rememberingRows } from "./step-memory";
 import { refreshSignals } from "./scanner-signals";
 import { syncShipPlacesWithMotions } from "./ship-place";
@@ -2188,6 +2193,7 @@ export const stepWorld = db.reducer(
     quickIdentities(ctx.sender);
     if (!ctx.sender.isEqual(ctx.databaseIdentity))
       throw new SenderError("Server schedule only");
+    trustShipParts();
     const now = ctx.timestamp.microsSinceUnixEpoch;
     if (nobodyOnline(ctx.db))
       runWorldSteps(ctx, sleepingSteps(lastStepMicros(ctx.db), now), true);
