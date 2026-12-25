@@ -12,6 +12,12 @@ import {
   JUMP_ENTRY_S,
   type JumpMoment,
 } from "@sidereal/render/environment/jump-look";
+import {
+  JUMP_LAND_S,
+  jumpThrownAt,
+  jumpWaveRuns,
+  type JumpWave,
+} from "@sidereal/render/environment/jump-wave";
 import type { JumpDriveState } from "@sidereal/render/jump-drive";
 import type { JumpGateState } from "@sidereal/render/jump-gate";
 import { CREDITS } from "@sidereal/content/currencies";
@@ -36,10 +42,14 @@ import {
   quantumFuelRequiredL,
 } from "@sidereal/sim/jump-drive";
 import {
+  GATE_LANE_M,
   gateAdvice,
-  gateApproach,
-  gateFare,
   gateWait,
+  gateFare,
+  gateLaneOf,
+  gateThrow,
+  gateToWorld,
+  gateWayM,
   inGate,
 } from "@sidereal/sim/jump-gate";
 import { DEFAULT_TRANSIT_DURATIONS_MICROS } from "@sidereal/sim/transit-gate";
@@ -49,9 +59,10 @@ import { quantumTankDestroyed } from "./quantum-tank";
 import { serverSeconds, shipHalfSize, shipSizeClass } from "./station-docking";
 import { purse } from "./wallet-service";
 
-/** The panel shows within this distance of a gate (m), and offers the way there from outside the second. */
+/** The panel shows within this distance of a gate (m), and offers the way there from outside the second:
+ * the autopilot stops 350 m before a gate and the ship's own radius, and from there the pilot flies. */
 const PANEL_RANGE_M = 25_000,
-  FLY_THERE_M = 250;
+  FLY_THERE_M = 420;
 /** The light where a ship comes out begins this long before it, and fades after it (s). */
 const ARRIVAL_BEFORE_S = 1.2,
   ARRIVAL_AFTER_S = 1,
@@ -113,6 +124,12 @@ const systemName = (id: string) =>
   id === HOME_SYSTEM
     ? "Bosona"
     : STAR_SYSTEMS.find((system) => system.id === id)?.name;
+const endOf = (
+  gate: Pick<Gate, "systemId" | "destinationSystemId">,
+): string | undefined =>
+  gate.destinationSystemId === gate.systemId
+    ? undefined
+    : systemName(gate.destinationSystemId);
 const onTheWay = (
   to: string,
   row: {
@@ -306,10 +323,58 @@ function clientNearExclusion(
   return undefined;
 }
 
+type Placed = { x: number; y: number; heading: number; way?: number };
+/** The waves of one jump that run now. `out` and `into`: where the ship leaves and comes out, for those who
+ * could see it there. */
+function wavesOf(
+  db: Db,
+  row: {
+    phase: string;
+    phaseStartedAtMicros: bigint;
+    phaseDurationMicros: bigint;
+    sequenceId: bigint;
+  },
+  now: number,
+  jump: { id: string; shipId: string; drive: boolean; own: boolean },
+  thrownAt: number,
+  out: Placed | undefined,
+  into: Placed | undefined,
+): JumpWave[] {
+  const t = secondsIn(row, now),
+    left = t - lengthOf(row),
+    { id, ...rest } = jump,
+    waves: JumpWave[] = [];
+  const add = (
+    kind: JumpWave["kind"],
+    at: number,
+    place: Placed | undefined,
+  ) => {
+    if (!place || !jumpWaveRuns(kind, at)) return;
+    const { x, y, heading, way } = place;
+    waves.push({
+      ...rest,
+      ...{ key: `${id}|${row.sequenceId}|${kind}`, kind },
+      ...{ x, y, heading, way, at },
+      ship: shipHalfSize(db, jump.shipId) ?? { length: 10, width: 5 },
+    });
+  };
+  if (row.phase === "opening") add("leave", left - thrownAt, out);
+  if (row.phase === "transit") {
+    add("leave", t - thrownAt, out);
+    if (left < 0) add("arrive", left - JUMP_LAND_S, into);
+  }
+  if (row.phase === "exit") add("arrive", t - JUMP_LAND_S, into);
+  return waves;
+}
+
 /** For the scene, every frame. */
 export function jumpGateScene(db: Db):
   | {
       gates: readonly JumpGateState[];
+      /** Pressure waves of the jumps near the player, own and others. */
+      waves?: readonly JumpWave[];
+      /** Other ships that are on their way by their own drive: nobody sees them. */
+      gone?: readonly string[];
       jump?: JumpMoment;
       driveTank?: "medium" | "large";
       drive?: JumpDriveState;
@@ -332,6 +397,67 @@ export function jumpGateScene(db: Db):
         db.visibleStations.stationId.find(aboard)
       )?.systemId;
   let jump: JumpMoment | undefined;
+  const waves = rows.flatMap((gate) => {
+    const look = gateLook(gate.look),
+      shipId = gate.activeShipId,
+      own = !!aboard && shipId === aboard,
+      to = rows.find(({ gateId }) => gateId === gate.destinationGateId),
+      toLook = gateLook(to?.look);
+    if (!look || !shipId) return [];
+    const light =
+      own || gate.systemId === systemId
+        ? {
+            ...gateToWorld(gate, [0, look.light.atM]),
+            heading: gate.heading,
+          }
+        : undefined;
+    // The ship is drawn standing here while the server still brings it out.
+    const ship = db.visibleShipMotion.shipId.find(shipId) ?? undefined,
+      seen = !!to && !!toLook && (own || to.systemId === systemId),
+      lane =
+        seen && gate.phase === "exit" && ship
+          ? gateLaneOf(to, toLook, ship)
+          : GATE_LANE_M,
+      stands =
+        seen && lane !== undefined
+          ? {
+              ...gateThrow(to, toLook, JUMP_LAND_S, lane),
+              way: own ? undefined : gateWayM(toLook, JUMP_LAND_S),
+            }
+          : seen
+            ? ship
+            : undefined;
+    return wavesOf(
+      db,
+      gate,
+      now,
+      { id: gate.gateId, shipId, drive: false, own },
+      jumpThrownAt(look.light.pullS, own),
+      light,
+      stands ?? (own ? ship : undefined),
+    );
+  });
+  const gone: string[] = [];
+  for (const drive of drives) {
+    const { shipId } = drive,
+      own = shipId === aboard,
+      ship = db.visibleShipMotion.shipId.find(shipId);
+    if (!ship) continue;
+    // Its row does not say where a ship of others comes out, only that it did.
+    const into = own || drive.phase === "exit" ? ship : undefined;
+    if (!own && drive.phase === "transit") gone.push(shipId);
+    waves.push(
+      ...wavesOf(
+        db,
+        drive,
+        now,
+        { id: shipId, shipId, drive: true, own },
+        0,
+        ship,
+        into,
+      ),
+    );
+  }
   const gates = rows.flatMap((gate) => {
     const from = rows.find(
         ({ destinationGateId }) => destinationGateId === gate.gateId,
@@ -359,12 +485,15 @@ export function jumpGateScene(db: Db):
   const own = aboard ? drives.find((d) => d.shipId === aboard) : undefined;
   if (!jump && own) jump = driveJumpOf(db, own, now);
   const driveTank = own?.installed ? tankOf(own) : undefined;
-  if (!gates.length && !jump && !own) return;
-  return { gates, jump, driveTank, drive: own && driveStateOf(db, own, now) };
+  if (!gates.length && !jump && !own && !waves.length && !gone.length) return;
+  return {
+    ...{ gates, waves, gone, jump, driveTank },
+    drive: own && driveStateOf(db, own, now),
+  };
 }
 
-/** The gate the pilot's ship uses now, or the nearest one. */
-function gateNear(db: Db) {
+/** This gate, or without one the gate the pilot's ship uses now or the nearest one. */
+export function gateNear(db: Db, gateId?: string) {
   const actor = activeCharacter(db),
     ship = actor?.connected && db.visibleShipMotion.shipId.find(actor.shipId);
   if (!ship) return;
@@ -372,9 +501,11 @@ function gateNear(db: Db) {
   for (const gate of db.visibleTransitGates.iter()) {
     const look = gateLook(gate.look);
     if (!look || gate.systemId !== ship.systemId) continue;
+    if (gateId !== undefined && gate.gateId !== gateId) continue;
     const mine = gate.activeShipId === ship.shipId && using(gate.phase),
       rangeM = mine ? 0 : Math.hypot(gate.x - ship.x, gate.y - ship.y);
-    if (rangeM < (near?.rangeM ?? PANEL_RANGE_M)) near = { gate, look, rangeM };
+    if (rangeM < (near?.rangeM ?? (gateId ? Infinity : PANEL_RANGE_M)))
+      near = { gate, look, rangeM };
   }
   return near && { ...near, ship };
 }
@@ -476,22 +607,39 @@ function jumpDrivePanel(
   });
 }
 
-/** For the HUD, while the player is in the pilot seat near a gate or aboard a ship with a jump drive. */
-export function gatePanel(
+/** For the HUD, at the helm of a ship with a jump drive. Near a gate the drive has nothing to say:
+ * it does not start there. */
+export function jumpDriveHud(
   db: Db,
   pilot: boolean,
   request: { pending: boolean; error: string },
   waypoint?: JumpDriveWaypoint,
 ): DockingPanelState | undefined {
-  if (!pilot) return;
-  const own = ownJumpDrive(db);
-  if (own && isJumpDriveActivePhase(own.drive.phase)) {
-    return jumpDrivePanel(db, own, request, waypoint);
-  }
-  const near = gateNear(db);
-  if (!near) {
-    return own ? jumpDrivePanel(db, own, request, waypoint) : undefined;
-  }
+  const own = pilot ? ownJumpDrive(db) : undefined;
+  if (!own || (!isJumpDriveActivePhase(own.drive.phase) && gateNear(db)))
+    return;
+  return jumpDrivePanel(db, own, request, waypoint);
+}
+
+export interface GateState {
+  /** Its state in a word; empty while the way there is what counts. */
+  title: string;
+  tone: "ready" | "wait" | "stop";
+  /** What is missing, or what goes on. */
+  text: string;
+  /** The star system, or the gate at the other end inside this one. */
+  leadsTo: string;
+  /** Credits for this ship; undefined while nobody asks. */
+  fare?: number;
+  command?: { id: GateCommand; text: string };
+  approach?: NonNullable<DockingPanelState["approach"]>;
+  /** The autopilot can still bring the ship nearer to the place before the light. */
+  away: boolean;
+}
+/** One gate as the pilot of this ship finds it, for its window. */
+export function gateState(db: Db, gateId?: string): GateState | undefined {
+  const near = gateNear(db, gateId);
+  if (!near) return;
   const { gate, look, rangeM, ship } = near,
     out = db.visibleTransitGates.gateId.find(gate.destinationGateId),
     mine = gate.activeShipId === ship.shipId,
@@ -500,26 +648,25 @@ export function gatePanel(
     distanceM = Math.hypot(wait.x - ship.x, wait.y - ship.y);
   const state = (
     title: string,
-    tone: NonNullable<DockingPanelState["gate"]>["tone"],
+    tone: GateState["tone"],
     text: string,
-    command?: { id: GateCommand; text: string },
-  ): DockingPanelState => ({
-    station: gate.name,
-    rangeM,
-    phase: "",
-    free: [],
-    berthId: "",
-    queue: 0,
-    pending: request.pending,
-    error: request.error || undefined,
-    gate: { title, tone, text, command },
+    command?: GateState["command"],
+    fare?: number,
+  ): GateState => ({
+    title,
+    tone,
+    text,
+    command,
+    fare,
+    leadsTo: endOf(gate) || out?.name || "another gate",
+    away: rangeM > look.waitM * 1.5,
     approach:
       rangeM > 0 && rangeM < 2000 && !mine && !arriving
         ? {
             text,
             distanceM,
             speedMs: Math.hypot(ship.vx, ship.vy),
-            offsetM: inGate(gate, ship).side,
+            offsetM: inGate(gate, ship).side - GATE_LANE_M,
           }
         : undefined,
   });
@@ -547,10 +694,7 @@ export function gatePanel(
           "On the way",
           "ready",
           onTheWay(
-            (gate.destinationSystemId !== gate.systemId &&
-              systemName(gate.destinationSystemId)) ||
-              out?.name ||
-              "the other gate",
+            endOf(gate) || out?.name || "the other gate",
             gate,
             clockOf(ship, [gate]),
           ),
@@ -565,19 +709,24 @@ export function gatePanel(
     money = purse({ db }, CREDITS)?.balance,
     { fare, short } = sizeClass
       ? gateFare(look.fares, sizeClass, gate.systemId, money ?? Infinity)
-      : { fare: 0, short: 0 },
-    leads = `Leads to ${out?.name ?? "another gate"}. ${fare ? `${fare} credits` : "Free"}.`;
+      : { fare: 0, short: 0 };
+  if (short)
+    return state(
+      "",
+      "wait",
+      `You need ${short} more credits.`,
+      undefined,
+      fare,
+    );
   if (rangeM > FLY_THERE_M)
-    return state("", "ready", leads, { id: "fly", text: "Fly to the gate" });
-  const missing = short
-    ? `You need ${short} more credits`
-    : gateAdvice(gate, look, ship);
+    return state("", "ready", "", { id: "fly", text: "Fly to the gate" }, fare);
+  const missing = gateAdvice(gate, look, ship);
   return missing
-    ? state("", "wait", `${missing}.`)
-    : state("Ready", "ready", leads, { id: "open", text: "Open the gate" });
+    ? state("", "wait", `${missing}.`, undefined, fare)
+    : state("Ready", "ready", "", { id: "open", text: "Open the gate" }, fare);
 }
 
-/** What the pilot asks of the gate or jump drive. `send` runs one request at a time. */
+/** What the pilot asks of this gate, or without one of the ship's own jump drive. `send` runs one request at a time. */
 export const createGateCommand =
   (
     send: (run: (c: DbConnection) => Promise<unknown>) => void,
@@ -585,18 +734,14 @@ export const createGateCommand =
     flyTo: (point?: { x: number; y: number }) => void,
     getWaypoint?: () => JumpDriveWaypoint | undefined,
   ) =>
-  (command: GateCommand) =>
+  (command: GateCommand, of?: string) =>
     send(async (c) => {
-      const own = ownJumpDrive(c.db);
-      const near =
-        own && isJumpDriveActivePhase(own.drive.phase)
-          ? undefined
-          : gateNear(c.db);
+      const near = of ? gateNear(c.db, of) : undefined;
       if (near) {
         const { gate, look, ship } = near,
           operationId = createOperationId(),
           { gateId } = gate;
-        if (command === "fly") flyTo(gateApproach(gate, look, ship));
+        if (command === "fly") flyTo(gateWait(gate, look));
         else if (command === "open") {
           // Else it would fly back to the old goal on the other side.
           flyTo();
@@ -608,6 +753,7 @@ export const createGateCommand =
         } else await c.reducers.cancelShipTransit({ operationId, gateId });
         return;
       }
+      const own = of ? undefined : ownJumpDrive(c.db);
       if (!own) return;
       const { ship } = own,
         operationId = createOperationId();

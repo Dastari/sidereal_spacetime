@@ -72,6 +72,25 @@ function floatingAhead(
   }
   return best;
 }
+/** In front of the hatch behind which the ship of somebody ashore is docked. */
+export function ownShipDoor(db: DbConnection["db"]) {
+  const actor = activeCharacter(db),
+    visit = [...db.ownStationVisit.iter()].find(
+      (row) => row.characterId === actor?.id && row.stationId === actor.shipId,
+    ),
+    claim = visit && db.ownStationBerth.shipId.find(visit.returnShipId),
+    host =
+      claim &&
+      claim.stationId === visit.stationId &&
+      berthHoldsShip(claim.phase)
+        ? db.visibleStations.stationId.find(claim.stationId)
+        : undefined,
+    station = host && hostedStation(host),
+    point = station && claim && berthDoorstep(station, claim.berthId);
+  return point
+    ? { deck: stationDockDeck(station.plan), x: point[0], y: point[1] }
+    : undefined;
+}
 /** The inside of a ship as the player last saw it. */
 export type ShipInside = NonNullable<
   NonNullable<VesselAhead>["input"]["construction"]

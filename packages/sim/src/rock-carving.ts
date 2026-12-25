@@ -41,6 +41,11 @@ export const CARVING = {
   crumbCells: 5,
   /** With fewer cells than this a rock may have become one that breaks. */
   smallCells: 140,
+  /** Bare rock and the crystal of the core, of which there is little, have a pocket of other ore about every
+   * this many cells either way, so that no way stays empty. */
+  pocketCells: 6,
+  /** Ore in a cell of a pocket, measured against one of a vein at the skin. */
+  pocketWeight: 0.5,
   /** Ore of cells this near to each other floats in one lump, up to so many units. */
   gatherM: 7,
   gatherUnits: 40,
@@ -92,7 +97,8 @@ function depthOf(grid: RockGrid) {
 /**
  * Where the ore lies. Each vein follows the pattern that its mineral shows on every rock, and more of it
  * lies deeper. The core is crystal if the rock has any, or else of the last vein: a reason to
- * carve all the way in.
+ * carve all the way in. Pockets in the bare rock and in the core hold a little of the other ores: they show in a cut, not
+ * on top.
  */
 export function rockInside(
   seed: number,
@@ -138,13 +144,39 @@ export function rockInside(
           break;
         }
   }
+  const wide = CARVING.pocketCells,
+    others = ores.length > 1 ? ores.length - (crystal < 0 ? 0 : 1) : 1,
+    pocket = new Uint8Array(n * n);
+  for (let gy = 0; gy * wide < n; gy++)
+    for (let gx = 0; gx * wide < n; gx++) {
+      const at = (i: number) => rockHash(kind.seed + 31 + i, gx, gy),
+        x = (gx + 0.2 + 0.6 * at(0)) * wide,
+        y = (gy + 0.2 + 0.6 * at(1)) * wide,
+        r = 0.9 + 0.7 * at(2),
+        // Never crystal, which is only in the core and in its own vein.
+        pick = Math.floor(at(3) * others),
+        of = crystal >= 0 && pick >= crystal ? pick + 1 : pick;
+      if (of >= ores.length) continue;
+      for (let j = Math.floor(y - r); j <= y + r; j++)
+        for (let i = Math.floor(x - r); i <= x + r; i++) {
+          const k = j * n + i;
+          if (i < 0 || j < 0 || i >= n || j >= n || !solid[k]) continue;
+          if (vein[k]! >= 0 && vein[k] !== crystal) continue;
+          if (Math.hypot(i + 0.5 - x, j + 0.5 - y) > r) continue;
+          vein[k] = of;
+          pocket[k] = 1;
+        }
+    }
   // No vein is without a place, or its ore could never be cut.
   for (let i = 0; i < ores.length; i++)
     if (!vein.includes(i))
       for (let k = 0; k < solid.length; k++)
         if (solid[k] && (k * 7 + i * 13) % 17 === 0) vein[k] = i;
   for (let k = 0; k < solid.length; k++)
-    if (vein[k]! >= 0) weight[k] = 1 + 2.5 * depth[k]! ** 2;
+    if (vein[k]! >= 0)
+      weight[k] = pocket[k]
+        ? CARVING.pocketWeight * (1 + 2.5 * depth[k]!)
+        : 1 + 2.5 * depth[k]! ** 2;
   if (insides.size >= 64) insides.clear();
   insides.set(key, (inside = { grid, depth, vein, weight }));
   return inside;
@@ -307,4 +339,70 @@ export function solidParts(
       ]);
     }
   return out;
+}
+
+/**
+ * Where a small circle that touches or lies in a carved rock is pushed to: along the walls of a cut, or
+ * out of the stone to the nearest open place. `at` is in metres from the middle of the grid. Undefined
+ * when it touches nothing. The circle is smaller than half a cell.
+ */
+export function pushOutOfCells(
+  left: Uint8Array,
+  n: number,
+  radiusM: number,
+  at: { x: number; y: number },
+  body: number,
+): { x: number; y: number } | undefined {
+  const cell = (2 * radiusM) / n,
+    column = (v: number) => Math.floor((v + radiusM) / cell),
+    solid = (cx: number, cy: number) =>
+      cx >= 0 && cy >= 0 && cx < n && cy < n && !!left[cy * n + cx],
+    /** Nearest place to `v` in this row or column of cells, `room` away from its borders. */
+    within = (v: number, c: number, room: number) => {
+      const from = c * cell - radiusM;
+      return Math.max(from + room, Math.min(from + cell - room, v));
+    };
+  let { x, y } = at;
+  if (solid(column(x), column(y))) {
+    // The middle lies in stone: to the nearest open cell, ring by ring.
+    const cx = column(x),
+      cy = column(y);
+    let best: { x: number; y: number; apart: number } | undefined;
+    for (let ring = 1; ring <= n; ring++) {
+      if (best && (ring - 1) * cell > best.apart) break;
+      for (let j = -ring; j <= ring; j++)
+        for (
+          let i = -ring;
+          i <= ring;
+          i += Math.abs(j) === ring ? 1 : 2 * ring
+        ) {
+          if (solid(cx + i, cy + j)) continue;
+          const px = within(x, cx + i, i ? body : 0),
+            py = within(y, cy + j, j ? body : 0),
+            apart = Math.hypot(px - x, py - y);
+          if (!best || apart < best.apart) best = { x: px, y: py, apart };
+        }
+    }
+    if (best) ({ x, y } = best);
+  }
+  // Away from every cell that it still touches. A corner takes more than one round.
+  for (let round = 0; round < 4; round++) {
+    let deepest = 1e-6,
+      to: { x: number; y: number } | undefined;
+    for (let cy = column(y - body); cy <= column(y + body); cy++)
+      for (let cx = column(x - body); cx <= column(x + body); cx++) {
+        if (!solid(cx, cy)) continue;
+        const dx = x - within(x, cx, 0),
+          dy = y - within(y, cy, 0),
+          far = Math.hypot(dx, dy),
+          deep = body - far;
+        if (far && deep > deepest) {
+          deepest = deep;
+          to = { x: x + (dx / far) * deep, y: y + (dy / far) * deep };
+        }
+      }
+    if (!to) break;
+    ({ x, y } = to);
+  }
+  return x === at.x && y === at.y ? undefined : { x, y };
 }

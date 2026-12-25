@@ -392,6 +392,11 @@ export function openCargoService(
       }
       return layout;
     };
+    const roomOf = (hold: { deckId: string; x: number; y: number }) =>
+      currentLayout().roomAt(
+        decks.find((d) => d.id === hold.deckId),
+        hold,
+      );
     const lockers = new Map(
       [...db.ownReachableCargoSlotPolicies.iter()].flatMap((row) => {
         if (!isSuitLockerKind(row.fixtureKind)) return [];
@@ -657,14 +662,9 @@ export function openCargoService(
             id: "cargo-open-" + root.id,
             text: name,
             badge: hold.baseZM ? "+" + hold.baseZM + " m" : "Floor",
-            detail:
-              "Open  ·  Grid " +
-              hold.x +
-              ", " +
-              hold.y +
-              "  ·  " +
-              spec.slotCount +
-              " slots",
+            detail: ["Open", roomOf(hold), spec.slotCount + " slots"]
+              .filter(Boolean)
+              .join("  ·  "),
             ...freightImage(spec, paintKey),
             run: open,
             disabled: pending,
@@ -683,18 +683,20 @@ export function openCargoService(
           decks.find((d) => d.id === hold.deckId)?.name ?? "Other deck";
         button(
           "move-" + hold.id,
-          hold.label +
-            "  ·  " +
-            hold.x +
-            ", " +
-            hold.y +
-            (hold.baseZM ? `  ↑ ${hold.baseZM} m` : "") +
-            "  ·  " +
-            (visible.has(hold.id)
+          [
+            hold.label + (hold.baseZM ? `  ↑ ${hold.baseZM} m` : ""),
+            roomOf(hold),
+            visible.has(hold.id)
               ? "In reach"
               : hold.deckId === visit.deckId
-                ? "No access"
-                : deckName),
+                ? // The owner may use every container aboard.
+                  ship
+                  ? "Out of reach"
+                  : "No access"
+                : deckName,
+          ]
+            .filter(Boolean)
+            .join("  ·  "),
           () => {
             draft = {
               containerId: hold.id,

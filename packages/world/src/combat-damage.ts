@@ -21,7 +21,10 @@ import { stationDeckOf } from "./station-visit";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import { SenderError, t } from "spacetimedb/server";
 import type world from "./index";
-import { readShipPrefab } from "@sidereal/content/ship-prefab";
+import {
+  sharedShipPrefab,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
 import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { shipToWorld, type EvaShipModel } from "@sidereal/sim/eva";
@@ -304,7 +307,7 @@ export function damageCharacter(
 }
 
 type PrefabBinding = {
-  doc: ReturnType<typeof readShipPrefab>;
+  doc: ShipPrefabDocumentV1;
   catalog: string;
 };
 const bindings = new Map<
@@ -336,7 +339,7 @@ function parseBinding(documentJson: string): PrefabBinding | undefined {
     ).prefab;
     if (!binding || typeof binding.catalog !== "string") return;
     return {
-      doc: readShipPrefab(binding.document),
+      doc: sharedShipPrefab(binding.document, binding.catalog),
       catalog: binding.catalog,
     };
   } catch {

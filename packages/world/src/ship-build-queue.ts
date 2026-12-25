@@ -33,15 +33,24 @@ import { isPrefabConstruction } from "@sidereal/sim/prefab-construction";
 import {
   addBill,
   partMaterials,
+  SHIP_MATERIAL_PRICE,
   SHIP_MATERIALS_REVISION,
 } from "@sidereal/content/ship-materials";
+import {
+  cargoContainerSpec,
+  cargoFootprintForRotation,
+} from "@sidereal/sim/cargo-containers";
+import { planDeckOf } from "@sidereal/sim/grid-storage";
 import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
 import { shipLeftovers } from "@sidereal/sim/ship-build-contents";
 import {
   buildDroneSpecFor,
+  breakUpLargeParts,
   buildOrderMaterials,
+  pieceMaterialBill,
   buildQueueSteps,
   repairQueueSteps,
+  timeRepairSteps,
   STATION_BUILD_DRONES,
   type BuildDroneTier,
   type BuildQueueStep,
@@ -61,12 +70,19 @@ import {
   type MaterialSourceBreakdown,
 } from "@sidereal/sim/ship-build-quote";
 import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
-import { voxelToMetresCenter } from "@sidereal/sim/ship-voxel-damage";
+import {
+  isVoxelBreached,
+  voxelToMetresCenter,
+} from "@sidereal/sim/ship-voxel-damage";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
+import { repairOffer, replacementOf } from "@sidereal/sim/ship-repair-offer";
+import { shelfNow, tradedShelves } from "@sidereal/sim/station-economy";
+import { CREDITS } from "@sidereal/content/currencies";
 import {
   editVessel,
   PLAYER_PROFILE,
   vesselPieceName,
+  vesselPieces,
 } from "@sidereal/sim/vessel-edit";
 import { shipRoomStamp } from "@sidereal/content/ship-room-stamps";
 import { activeCharacterFor } from "./active-character";
@@ -104,6 +120,7 @@ import {
 } from "./ship-build";
 import { keptWithShip, ownersPart, takeKept } from "./ship-kept-material";
 import type {
+  ownRepairOfferProjection,
   ownShipBuildQueueProjection,
   shipBuildWake,
 } from "./ship-build-tables";
@@ -115,6 +132,7 @@ import {
   priorOperation,
   requireShipOperator,
 } from "./ship-operator";
+import { pourInto, shipStoresOf, type ShipStores } from "./ship-power";
 import { devicesOf } from "./ship-running";
 import { enemyNearSalvage } from "./ship-salvage-drone";
 import { berthClaimOf } from "./station-berths";
@@ -127,6 +145,9 @@ import {
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { requireOpen, servedAt } from "./station-shops";
 import { noteShipWounds } from "./ship-wounds";
+import { shipPrefabBinding } from "./ship-logic";
+import { moveStock, setUpShelves, shelfRow } from "./station-economy";
+import { changeMoney, moneyOf } from "./wallet";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -402,7 +423,7 @@ export function buildDronesForShip(
 /** Where the drones take material from aboard: the cargo grid of the ship (#1241), and what the
  * player carries. */
 function sourceContainers(
-  db: Db,
+  db: ReadContext["db"],
   actorId: string,
   shipId: string,
 ): { id: string; isShip: boolean }[] {
@@ -489,7 +510,7 @@ export function availableMaterialSources(
 }
 
 function availableMaterials(
-  ctx: Context,
+  ctx: Pick<ReadContext, "db">,
   actorId: string,
   shipId: string,
   stationId: string,
@@ -748,11 +769,18 @@ function remainingStepsNeed(
   steps: readonly BuildQueueStep[],
   fromStep: number,
 ): Bill {
-  const total: Bill = {};
+  const used: Bill = {},
+    most: Bill = {};
   for (let i = fromStep; i < steps.length; i++) {
-    addBill(total, steps[i]!.materialBill);
+    const { materialBill, keepBill = {} } = steps[i]!;
+    addBill(used, materialBill);
+    for (const id of Object.keys(materialBill))
+      most[id] = Math.max(most[id] ?? 0, used[id] ?? 0);
+    // From here on the drones have this themselves.
+    for (const [id, n] of Object.entries(keepBill))
+      used[id] = (used[id] ?? 0) - n;
   }
-  return total;
+  return Object.fromEntries(Object.entries(most).filter(([, n]) => n > 0));
 }
 
 /**
@@ -843,6 +871,54 @@ function applyDamagedScrapRule(
 type QueueRow = NonNullable<ReturnType<Db["shipBuildQueue"]["shipId"]["find"]>>;
 
 /** Pauses a build queue while preserving exact remaining time on the current piece. */
+/**
+ * What a crate aboard says to a design: every one needs the floor of a room under it and nothing
+ * else in its place. Asked before anything is written, because a step that fails while the ship is
+ * rebuilt would leave the queue without its next wake.
+ */
+function crateInTheWay(
+  db: Db,
+  shipId: string,
+  before: ShipPrefabDocumentV1,
+  after: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+): string | undefined {
+  const crates = [...db.shipCargoContainer.by_ship.filter(shipId)];
+  if (!crates.length) return undefined;
+  const stands = (doc: ShipPrefabDocumentV1) => {
+    const taken = vesselPieces(doc, catalog)
+        .filter((p) => p.kind === "part" || p.kind === "furniture")
+        .map((p) => p.rect),
+      rooms = doc.rooms.filter((r) => (r.deck ?? 0) === 0).map((r) => r.rect);
+    return ([x0, y0, x1, y1]: readonly [number, number, number, number]) =>
+      rooms.some((r) => x0 >= r[0] && y0 >= r[1] && x1 <= r[2] && y1 <= r[3]) &&
+      !taken.some(
+        (r) =>
+          x0 < r[2] - 0.01 &&
+          x1 > r[0] + 0.01 &&
+          y0 < r[3] - 0.01 &&
+          y1 > r[1] + 0.01,
+      );
+  };
+  const stood = stands(before),
+    still = stands(after);
+  for (const crate of crates) {
+    const spec = cargoContainerSpec(crate.sizeClass),
+      size = spec && cargoFootprintForRotation(spec, crate.quarterTurns),
+      elevation = db.constructionDeck.id.find(crate.deckId)?.elevation;
+    if (!size || planDeckOf(elevation) !== 0) continue;
+    const rect = [
+      crate.x,
+      crate.y,
+      crate.x + size.width,
+      crate.y + size.height,
+    ] as const;
+    if (stood(rect) && !still(rect))
+      return `${crate.label} is in the way. Move it first`;
+  }
+  return undefined;
+}
+
 function pauseQueue(
   ctx: Context,
   queue: QueueRow,
@@ -1008,7 +1084,7 @@ type PlannedReturnOp =
 
 /** Dry-run planner for returning a full bill to ship hold/crates/inventory without overlap or overflow. */
 function planContainerReturn(
-  ctx: Context,
+  ctx: Pick<ReadContext, "db">,
   defs: ReturnType<typeof itemDefinitions>,
   containers: readonly { id: string; isShip: boolean }[],
   bill: Readonly<Bill>,
@@ -1158,10 +1234,44 @@ export function returnMaterials(
   const containers = sourceContainers(ctx.db, actor.id, shipId);
   const plan = planContainerReturn(ctx, defs, containers, bill);
   if (!plan.ok) fail(plan.reason);
+  putGoods(ctx, actor, shipId, plan.ops, craftedDefs);
+}
 
+/** As much of a bill as goes into the containers on the cargo grid. */
+export function gridRoomFor(
+  ctx: Pick<ReadContext, "db">,
+  shipId: string,
+  bill: Readonly<Bill>,
+) {
+  const containers = gridStorageOf(ctx.db, shipId).map(({ container }) => ({
+      id: container.id,
+      isShip: true,
+    })),
+    fits = { ...bill };
+  for (;;) {
+    const plan = planContainerReturn(
+      ctx,
+      itemDefinitions(ctx),
+      containers,
+      fits,
+    );
+    if (plan.ok) return { fits, ops: plan.ops };
+    fits[plan.definitionId]! -= plan.missing;
+  }
+}
+
+/** Writes what `planContainerReturn` found. */
+export function putGoods(
+  ctx: Context,
+  actor: Actor,
+  shipId: string,
+  ops: readonly PlannedReturnOp[],
+  craftedDefs: ReadonlySet<string>,
+) {
+  const defs = itemDefinitions(ctx);
   const touchedShip = new Set<string>();
   let touchedPersonal = false;
-  for (const op of plan.ops) {
+  for (const op of ops) {
     const isCrafted = craftedDefs.has(op.definitionId);
     if (op.kind === "merge") {
       const item = ctx.db.inventoryItem.id.find(op.itemId)!;
@@ -1235,7 +1345,14 @@ function giveBack(
 ) {
   const own = ownersPart(ctx, shipId, bill, reserved);
   if (Object.keys(own).length)
-    returnMaterials(ctx, actor, shipId, stationId, own, craftedDefs);
+    returnMaterials(
+      ctx,
+      actor,
+      shipId,
+      stationId,
+      stationId ? own : breakUpLargeParts({ ...own }),
+      craftedDefs,
+    );
 }
 
 // ------------------------------------------------------------------ reducers
@@ -1364,6 +1481,22 @@ export function startShipBuildQueue(
       : { ...s, originLocal, droneLevel },
   );
   if (!steps.length) fail("Nothing would change");
+  // Not only in the finished ship: a room that comes out takes its floor along first.
+  let standing = design;
+  for (const { commands: work } of [
+    ...db.shipCargoContainer.by_ship.filter(shipId),
+  ].length
+    ? steps
+    : []) {
+    const edit = editVessel(standing, work, {
+      catalog,
+      profile: PLAYER_PROFILE,
+    });
+    if (!edit.ok) break;
+    standing = edit.document;
+    const problem = crateInTheWay(db, shipId, design, standing, catalog);
+    if (problem) fail(problem);
+  }
 
   // Atomically reserve everything available now across hold, crates, inventory, and station stock.
   // If anything is missing, drones wait cleanly in `paused_missing_material` with plain-words guidance.
@@ -1399,6 +1532,7 @@ export function startShipBuildQueue(
     materialsRevision: SHIP_MATERIALS_REVISION,
     createdMicros: now,
     revision: 1n,
+    heldJson: "",
   });
   scheduleQueueWake(
     ctx,
@@ -1423,26 +1557,51 @@ export interface StartShipRepairQueueArgs {
   shipId: string;
   operationId: string;
 }
+type DamagedShip = {
+  design: ShipPrefabDocumentV1;
+  catalog: PrefabComponentCatalog;
+};
+type Fleet = Omit<ReturnType<typeof buildDronesForShip>, "source" | "problem">;
 
-/**
- * Starts a unified drone repair queue on `ship_build_queue` for all damaged/destroyed hull
- * sections (`shipVoxelDamage`) and damaged/destroyed machines (`shipComponentDamage`).
- * Works both docked (station lender drones or faster onboard bay) and in space (powered onboard
- * drone bay), pulling materials from hold/crates/inventory (and station stock when docked),
- * pausing cleanly when under fire (`paused_combat`), and rendering through `createRepairDroneView`.
- */
-export function startShipRepairQueue(
-  ctx: Context,
-  args: StartShipRepairQueueArgs,
+/** The work that the damage of a ship makes now, for these drones. */
+function repairWork(
+  { db }: Pick<ReadContext, "db">,
+  shipId: string,
+  { design, catalog }: DamagedShip,
+  { tier, itemLevel, count, fleet }: Fleet,
+  available: ReadonlyMap<string, number>,
 ) {
-  const { db } = ctx;
-  const actor = connectedActor(ctx);
-  const { shipId } = args;
-  const request = JSON.stringify([shipId, "repair"]);
-  const operationId = `ship-repair-queue:${args.operationId}`;
-  const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
-  if (receipt.replay) return;
+  const voxels = [...db.shipVoxelDamage.by_ship.filter(shipId)],
+    components = [...db.shipComponentDamage.by_ship.filter(shipId)],
+    drone = buildDroneSpecFor(tier, itemLevel);
+  const { steps } = repairQueueSteps(
+    design,
+    { voxels, components },
+    catalog,
+    drone,
+    count,
+    { fleet, availableOf: (id) => available.get(id) ?? 0 },
+  );
+  const broken = new Set([
+    ...voxels.filter((v) => isVoxelBreached(v.integrity)).map((v) => v.id),
+    ...components.filter((c) => c.hp <= 0).map((c) => c.id),
+  ]);
+  return {
+    steps,
+    /** Open to space, or a part that does nothing any more. */
+    broken: ({ repair }: BuildQueueStep) =>
+      repair?.kind === "hull"
+        ? repair.voxelIds.some((id) => broken.has(id))
+        : !!repair && broken.has(repair.damageId),
+    /** How long only this part of the work takes, with the goods chosen for it. */
+    timed: (chosen: readonly BuildQueueStep[]) =>
+      timeRepairSteps(chosen, catalog, drone, count, fleet),
+  };
+}
 
+/** Everything that must hold before drones start to mend a ship, at a berth or in space. */
+function prepareRepair(ctx: Context, actor: Actor, shipId: string) {
+  const { db } = ctx;
   if (db.shipBuildQueue.shipId.find(shipId))
     fail("A drone build or repair queue is already running on this ship");
 
@@ -1466,17 +1625,40 @@ export function startShipRepairQueue(
   const catalog = prefabComponentCatalogFor(rawDoc.prefab.catalog);
 
   const claim = berthClaimOf(db, shipId);
-  const dockedStationId = claim?.phase === "docked" ? claim.stationId : "";
-  const resolved = buildDronesForShip(ctx, shipId, !!dockedStationId);
-  if (resolved.problem) fail(resolved.problem);
+  const stationId = claim?.phase === "docked" ? claim.stationId : "";
+  const drones = buildDronesForShip(ctx, shipId, !!stationId);
+  if (drones.problem) fail(drones.problem);
+  const available = availableMaterials(ctx, actor.id, shipId, stationId);
+  const work = repairWork(ctx, shipId, { design, catalog }, drones, available);
+  if (!work.steps.length) fail("This ship has no damage to repair");
+  return { instance, design, stationId, drones, available, ...work };
+}
 
-  const voxels = [...db.shipVoxelDamage.by_ship.filter(shipId)];
-  const components = [...db.shipComponentDamage.by_ship.filter(shipId)];
-  if (!voxels.length && !components.length)
-    fail("This ship has no damage to repair");
-
-  const available = availableMaterials(ctx, actor.id, shipId, dockedStationId);
-  const drone = buildDroneSpecFor(resolved.tier, resolved.itemLevel);
+/** Puts the work into the queue; the drones take off at once unless something is missing. */
+function queueRepair(
+  ctx: Context,
+  actor: Actor,
+  shipId: string,
+  operationId: string,
+  {
+    instance,
+    design,
+    stationId,
+    drones,
+    steps: work,
+    reserved,
+    craftedDefs,
+    missing = [],
+  }: Omit<
+    ReturnType<typeof prepareRepair>,
+    "available" | "broken" | "timed"
+  > & {
+    reserved: Bill;
+    craftedDefs: string[];
+    missing?: { definitionId: string; quantity: number }[];
+  },
+) {
+  const { db } = ctx;
   const [ox, oy] = prefabOrigin(design);
   const floorM =
     db.constructionDeck.id.find(instance.spawnDeckId)?.elevation ?? 0;
@@ -1485,20 +1667,9 @@ export function startShipRepairQueue(
     shipId,
     design,
     floorM,
-    !!dockedStationId,
+    !!stationId,
   );
-  const planned = repairQueueSteps(
-    design,
-    { voxels, components },
-    catalog,
-    drone,
-    resolved.count,
-    {
-      fleet: resolved.fleet,
-      availableOf: (id) => available.get(id) ?? 0,
-    },
-  );
-  const steps = planned.steps.map((s) =>
+  const steps = work.map((s) =>
     s.targetPlanAt
       ? {
           ...s,
@@ -1508,18 +1679,9 @@ export function startShipRepairQueue(
             floorM + (s.targetExterior ? 2.9 : 2.35),
           ] as readonly [number, number, number],
           originLocal,
-          droneLevel: resolved.itemLevel,
+          droneLevel: drones.itemLevel,
         }
-      : { ...s, originLocal, droneLevel: resolved.itemLevel },
-  );
-  if (!steps.length) fail("This ship has no damage to repair");
-
-  const { reserved, missing, craftedDefs } = reserveAvailableMaterials(
-    ctx,
-    actor,
-    shipId,
-    dockedStationId,
-    planned.required,
+      : { ...s, originLocal, droneLevel: drones.itemLevel },
   );
 
   const now = ctx.timestamp.microsSinceUnixEpoch;
@@ -1530,7 +1692,7 @@ export function startShipRepairQueue(
     !!(defense && defense.untilMicros > now) ||
     Boolean(
       pose &&
-      !dockedStationId &&
+      !stationId &&
       enemyNearSalvage(ctx, shipId, actor.id, pose, pose, now),
     );
   const waitingForMaterial = missing.length > 0;
@@ -1548,10 +1710,10 @@ export function startShipRepairQueue(
   db.shipBuildQueue.insert({
     shipId,
     characterId: actor.id,
-    stationId: dockedStationId,
+    stationId,
     operationId,
-    droneTier: resolved.tier,
-    droneCount: resolved.count,
+    droneTier: drones.tier,
+    droneCount: drones.count,
     targetDocumentJson: instance.documentJson,
     stepsJson: JSON.stringify(steps),
     currentStep: 0,
@@ -1566,6 +1728,7 @@ export function startShipRepairQueue(
     materialsRevision: SHIP_MATERIALS_REVISION,
     createdMicros: now,
     revision: 1n,
+    heldJson: "",
   });
   scheduleQueueWake(
     ctx,
@@ -1573,17 +1736,238 @@ export function startShipRepairQueue(
     initialStatus === "active" ? firstEnd : now + RETRY_NO_POWER_MICROS,
   );
   wakeShip(ctx.db, shipId);
+}
+
+/**
+ * Starts a unified drone repair queue on `ship_build_queue` for all damaged/destroyed hull
+ * sections (`shipVoxelDamage`) and damaged/destroyed machines (`shipComponentDamage`).
+ * Works both docked (station lender drones or faster onboard bay) and in space (powered onboard
+ * drone bay), pulling materials from hold/crates/inventory (and station stock when docked),
+ * pausing cleanly when under fire (`paused_combat`), and rendering through `createRepairDroneView`.
+ */
+export function startShipRepairQueue(
+  ctx: Context,
+  args: StartShipRepairQueueArgs,
+) {
+  const actor = connectedActor(ctx);
+  const { shipId } = args;
+  const request = JSON.stringify([shipId, "repair"]);
+  const operationId = `ship-repair-queue:${args.operationId}`;
+  const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
+  if (receipt.replay) return;
+
+  const plan = prepareRepair(ctx, actor, shipId);
+  const material = reserveAvailableMaterials(
+    ctx,
+    actor,
+    shipId,
+    plan.stationId,
+    remainingStepsNeed(plan.steps, 0),
+  );
+  queueRepair(ctx, actor, shipId, operationId, { ...plan, ...material });
   writeStationReceipt(ctx, {
     id: receipt.id,
     actorId: actor.id,
-    stationId: dockedStationId || "field",
+    stationId: plan.stationId || "field",
     operationId,
     kind: "ship-repair-queue-start",
     request,
     targetId: shipId,
     creditsDelta: 0n,
-    resultingRevision: instance.revision,
+    resultingRevision: plan.instance.revision,
   });
+}
+
+/** What the shops of a station have for this work. */
+const materialShelves = (
+  ctx: Pick<ReadContext, "db">,
+  { stationId, planId }: { stationId: string; planId: string },
+  steps: readonly BuildQueueStep[],
+  /** Only basics fill up with time, and no material is one. */
+  now = 0n,
+) => {
+  const parts = new Set(steps.map(replacementOf));
+  return tradedShelves(planId).flatMap((shelf) =>
+    (shelf.offer.definitionId in SHIP_MATERIAL_PRICE ||
+      parts.has(shelf.offer.definitionId)) &&
+    shelf.offer.quality === COMMON &&
+    !shelf.shop.faction
+      ? [
+          {
+            shelf,
+            quantity: shelfNow(
+              shelfRow(ctx, stationId, shelf.shop.id, shelf.offer),
+              shelf,
+              now,
+            ).quantity,
+          },
+        ]
+      : [],
+  );
+};
+
+/** The station mends the ship for credits (#1442): own material first, the rest off its shelves. */
+export function buyShipRepair(
+  ctx: Context,
+  args: {
+    shipId: string;
+    stationId: string;
+    /** What the owner saw. They never pay more. */
+    mostCredits: number;
+    operationId: string;
+  },
+) {
+  const actor = connectedActor(ctx);
+  const { shipId, stationId, mostCredits } = args;
+  const request = JSON.stringify([shipId, stationId, mostCredits]);
+  const operationId = `ship-repair-buy:${args.operationId}`;
+  const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
+  if (receipt.replay) return;
+
+  const plan = prepareRepair(ctx, actor, shipId);
+  const host = ctx.db.stationPlanHost.stationId.find(stationId);
+  if (!host || plan.stationId !== stationId)
+    fail("Dock at the station to have the ship repaired there");
+  if (!ctx.db.stationEconomy.stationId.find(stationId))
+    setUpShelves(ctx, stationId, host.planId);
+  const offer = repairOffer(plan.steps, {
+    broken: plan.broken,
+    own: Object.fromEntries(plan.available),
+    shelves: materialShelves(
+      ctx,
+      host,
+      plan.steps,
+      ctx.timestamp.microsSinceUnixEpoch,
+    ),
+    credits: Number(moneyOf(ctx.db, actor.id, CREDITS).balance),
+  });
+  if (!offer.steps.length)
+    fail(
+      offer.poor
+        ? "You do not have enough credits for this"
+        : "The station does not have the material for this now",
+    );
+  if (offer.credits > mostCredits)
+    fail("The price has changed. Look at it again");
+
+  const credits = BigInt(offer.credits);
+  const { reserved, craftedDefs } = reserveAvailableMaterials(
+    ctx,
+    actor,
+    shipId,
+    stationId,
+    offer.required,
+  );
+  if (credits)
+    changeMoney(ctx, actor, {
+      currency: CREDITS,
+      delta: -credits,
+      reason: "ship-repair",
+      operationId,
+      ref: shipId,
+    });
+  if (offer.bought.length)
+    moveStock(ctx, stationId, {
+      kind: "ship-repair",
+      actorId: actor.id,
+      ref: receipt.id,
+      moves: offer.bought.map(({ shelf: { shop, offer: ware }, quantity }) => ({
+        ...{ shop, ware, offer: ware },
+        change: -quantity,
+      })),
+      spent: credits,
+    });
+  for (const { shelf, quantity } of offer.bought)
+    addBill(reserved, { [shelf.offer.definitionId]: quantity });
+  queueRepair(ctx, actor, shipId, operationId, {
+    ...plan,
+    steps: plan.timed(offer.steps),
+    reserved,
+    craftedDefs,
+  });
+  writeStationReceipt(ctx, {
+    id: receipt.id,
+    actorId: actor.id,
+    stationId,
+    operationId,
+    kind: "ship-repair-buy",
+    request,
+    targetId: shipId,
+    creditsDelta: -credits,
+    resultingRevision: plan.instance.revision,
+  });
+}
+
+/** What the station asks for mending the ship its owner stands in. Nothing for a whole ship, away from
+ * a berth, or while drones are at work on it. */
+export function ownRepairOffer(
+  ctx: ReadContext,
+): Infer<typeof ownRepairOfferProjection>[] {
+  const { db } = ctx,
+    actor = activeCharacterFor(db, ctx.sender);
+  if (!actor?.connected || !actor.shipId) return [];
+  const { shipId } = actor,
+    claim = berthClaimOf(db, shipId),
+    host =
+      claim?.phase === "docked"
+        ? db.stationPlanHost.stationId.find(claim.stationId)
+        : undefined;
+  if (
+    !host ||
+    !db.stationEconomy.stationId.find(host.stationId) ||
+    db.gameShipAccess.shipId.find(shipId)?.characterId !== actor.id ||
+    db.shipBuildQueue.shipId.find(shipId)
+  )
+    return [];
+  if (
+    [...db.shipVoxelDamage.by_ship.filter(shipId)].length +
+      [...db.shipComponentDamage.by_ship.filter(shipId)].length ===
+    0
+  )
+    return [];
+  const ship = shipPrefabBinding(db, shipId);
+  if (!ship) return [];
+  const available = availableMaterials(ctx, actor.id, shipId, host.stationId);
+  const { tier, quality, itemLevel, count } = STATION_BUILD_DRONES;
+  const { steps, broken, timed } = repairWork(
+    ctx,
+    shipId,
+    { design: ship.doc, catalog: ship.catalog },
+    { tier, quality, itemLevel, count, fleet: stationLenderFleet() },
+    available,
+  );
+  if (!steps.length) return [];
+  const terms = {
+      broken,
+      own: Object.fromEntries(available),
+      shelves: materialShelves(ctx, host, steps),
+    },
+    all = repairOffer(steps, { ...terms, credits: Infinity }),
+    now = repairOffer(steps, {
+      ...terms,
+      credits: Number(moneyOf(db, actor.id, CREDITS).balance),
+    });
+  const goods: Bill = {};
+  for (const { shelf, quantity } of now.bought)
+    addBill(goods, { [shelf.offer.definitionId]: quantity });
+  return [
+    {
+      shipId,
+      stationId: host.stationId,
+      stationName: host.name,
+      repairs: steps.length,
+      possible: all.steps.length,
+      possibleCredits: all.credits,
+      affordable: now.steps.length,
+      credits: now.credits,
+      seconds: Math.ceil(
+        timed(now.steps).reduce((sum, s) => sum + Number(s.durationMicros), 0) /
+          1e6,
+      ),
+      goodsJson: JSON.stringify(goods),
+      shortJson: JSON.stringify(all.short),
+    },
+  ];
 }
 
 /** Scheduled reducer: executes ONE finished piece per wake, continuing offline and across restarts.
@@ -1637,6 +2021,11 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     const availNow = availableMaterials(ctx, actor.id, shipId, liveStationId);
     const claimedParts = new Map<string, number>();
     let stepsChanged = false;
+    const shipDoc = JSON.parse(
+      db.constructionInstance.id.find(shipId)?.documentJson ?? "{}",
+    ) as unknown;
+    if (!isPrefabConstruction(shipDoc)) return;
+    const wakeCatalog = prefabComponentCatalogFor(shipDoc.prefab.catalog);
     for (let i = activeQueue.currentStep; i < steps.length; i++) {
       const s = steps[i]!;
       const placedParts: Record<string, number> = {};
@@ -1667,7 +2056,19 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
       for (const [itemId, count] of Object.entries(placedParts)) {
         claimedParts.set(itemId, (claimedParts.get(itemId) ?? 0) + count);
       }
-      steps[i] = { ...s, materialBill: { ...placedParts } };
+      // Its own material is not needed any more; that of the mount under a gun still is.
+      const bill: Bill = { ...s.materialBill };
+      for (const cmd of s.commands)
+        if (cmd.do === "place" || cmd.do === "replace")
+          for (const [id, qty] of Object.entries(
+            pieceMaterialBill("part", cmd.what, wakeCatalog),
+          )) {
+            const rest = (bill[id] ?? 0) - qty;
+            if (rest > 0) bill[id] = rest;
+            else delete bill[id];
+          }
+      addBill(bill, placedParts);
+      steps[i] = { ...s, materialBill: bill };
       stepsChanged = true;
     }
     if (stepsChanged) {
@@ -1868,11 +2269,30 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     catalog,
     contentsOf(ctx, shipId),
   );
-  const storage = matchStorage(ctx, berthed, after);
+  let storage: ReturnType<typeof matchStorage>;
+  try {
+    storage = matchStorage(ctx, berthed, after);
+    const problem = crateInTheWay(db, shipId, design, after, catalog);
+    if (problem) fail(problem);
+  } catch (error) {
+    if (!(error instanceof SenderError)) throw error;
+    pauseQueue(ctx, activeQueue, "paused_no_room", error.message, now);
+    return;
+  }
   const back: Bill = { ...step.backBill };
   addBill(back, rounds);
+  addBill(back, step.keepBill ?? {});
   // Apply #981 scrap rule to any damaged components or hull tiles removed in this step.
   applyDamagedScrapRule(ctx, shipId, design, order, step, catalog, back);
+  // The rest stays with the drones for a later step. A damaged machine does not come back whole.
+  const kept: Bill = {};
+  for (const [id, n] of Object.entries(step.keepBill ?? {})) {
+    const take = Math.min(n, back[id] ?? 0);
+    if (take <= 0) continue;
+    addBill(kept, { [id]: take });
+    addBill(back, { [id]: take }, -1);
+  }
+  if (!returnStationId) breakUpLargeParts(back);
 
   if (!returnStationId && Object.keys(back).length) {
     const fit = planContainerReturn(
@@ -1892,9 +2312,19 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   );
 
   moveStorage(ctx, berthed, storage);
+  const had = shipStoresOf(db, shipId);
   const built = rebuild(ctx, actor, berthed, after, revision);
   settleStorage(ctx, berthed, storage);
   settleGuns(ctx, shipId, order, catalog);
+  // The old tank comes out long before the new one is in: the drones keep the fuel until then.
+  const has = shipStoresOf(db, shipId),
+    carried: ShipStores = activeQueue.heldJson
+      ? JSON.parse(activeQueue.heldJson)
+      : { energyJ: 0, fuelL: 0 };
+  const held = pourInto(ctx, shipId, {
+    energyJ: carried.energyJ + Math.max(0, had.energyJ - has.energyJ),
+    fuelL: carried.fuelL + Math.max(0, had.fuelL - has.fuelL),
+  });
 
   // Move this step's material from reserved -> spent.
   const spent = JSON.parse(activeQueue.spentJson) as Bill;
@@ -1905,6 +2335,8 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
       addBill(spent, { [id]: taken });
     }
   }
+
+  addBill(reserved, kept);
 
   // Return any removed parts, material, and magazine rounds from this step.
   giveBack(ctx, actor, shipId, returnStationId, back, craftedDefs, reserved);
@@ -1974,6 +2406,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     reservedJson: JSON.stringify(reserved),
     spentJson: JSON.stringify(spent),
     craftedJson: JSON.stringify([...craftedDefs].sort()),
+    heldJson: JSON.stringify(held),
     status: "active",
     statusReason: "",
     revision: activeQueue.revision + 1n,

@@ -79,6 +79,8 @@ export type ShipHudState = {
   autopilot?: string;
   cruiseSpeed?: number;
   transitSpeed?: number;
+  /** The supercruise field is running down. */
+  transitEnding?: boolean;
   afterburner?: { active: boolean; locked: boolean; heat: number };
 };
 export const shipHudContext = (
@@ -563,6 +565,8 @@ type ShipActions = FireActions & {
   navigation?: () => void;
   map?: () => void;
   autopilot?: () => void;
+  comms?: () => void;
+  commsOpen?: boolean;
   pilotActive?: boolean;
   navigationOpen?: boolean;
 };
@@ -602,7 +606,7 @@ type Slot = {
  * The weapons stay on the screen centreline independent of the status HUD. */
 export function shipActionRects(width: number, height: number) {
   return {
-    navigation: { x: 12, y: 12, w: Math.min(430, width - 91), h: 104 },
+    navigation: { x: 12, y: 12, w: Math.min(486, width - 91), h: 104 },
     weapons: helmBarRect(width, height),
   };
 }
@@ -633,9 +637,11 @@ export function drawShipNavigation(
       : state.transitSpeed !== undefined
         ? (compact
             ? ""
-            : state.transitSpeed < 200000
-              ? "Spooling · "
-              : "Transit · ") + transitReading(state.transitSpeed)
+            : state.transitEnding
+              ? "Slowing · "
+              : state.transitSpeed < 200000
+                ? "Spooling · "
+                : "Transit · ") + transitReading(state.transitSpeed)
         : state.autopilot && !compact
           ? state.autopilot
           : cruiseActive
@@ -684,7 +690,8 @@ export function drawShipNavigation(
       note: "Supercruise · A/D trim · Q to drop",
       active: state.transitSpeed !== undefined,
       action:
-        state.cruiseAvailable || state.transitSpeed !== undefined
+        !state.transitEnding &&
+        (state.cruiseAvailable || state.transitSpeed !== undefined)
           ? actions.supercruise
           : undefined,
     },
@@ -698,6 +705,15 @@ export function drawShipNavigation(
         ? "Stop the autopilot"
         : "Autopilot to waypoint",
       action: actions.autopilot,
+    },
+    {
+      id: "ship-comms",
+      key: "/",
+      label: "Comms",
+      icon: "antenna",
+      active: actions.commsOpen,
+      note: "Call a station or a gate",
+      action: actions.comms,
     },
     {
       id: "ship-map",

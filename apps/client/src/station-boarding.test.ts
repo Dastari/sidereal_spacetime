@@ -2,7 +2,7 @@ import type { DbConnection } from "@sidereal/net";
 import { berthDoorstep } from "@sidereal/sim/station-doorstep";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { expect, it } from "vitest";
-import { boardingAhead } from "./station-boarding";
+import { boardingAhead, ownShipDoor } from "./station-boarding";
 
 const table = (key: string, rows: object[] = []) => ({
   iter: () => rows.values(),
@@ -125,6 +125,11 @@ it("does not take another ship for the one at the berth", () => {
   const ashore = world({ phase: "docked", ashore: doorstep });
   for (const left of [undefined, { ...ship, instanceId: "heron" }])
     expect(boardingAhead(ashore, left)).toEqual({ key: "files", files: true });
+  // Its hatch is where the marker leads, for as long as the clamps hold it.
+  const [x, y] = doorstep;
+  expect(ownShipDoor(ashore)).toEqual({ deck: 2, x, y });
+  for (const phase of ["departing", undefined])
+    expect(ownShipDoor(world({ phase, ashore: doorstep }))).toBeUndefined();
 });
 
 it("makes the room behind the nearest hatch ready for somebody who floats there (#772)", () => {

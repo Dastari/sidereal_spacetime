@@ -152,6 +152,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleStationSections: "admission",
     ownStationPower: "admission",
     ownStationWarnings: "combat",
+    ownStationCautions: "combat",
     ownConstructionGrants: "admission",
     // Remote actuator exhaust plumes
     visibleShipExhaust: "exhaust",
@@ -164,6 +165,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownShipSwitches: "flight",
     ownRepairBays: "flight",
     ownShipBuildQueue: "admission",
+    ownRepairOffer: "admission",
     ownHullPlans: "admission",
     ownActuatorOutputs: "flight",
     // Ship logic, power, atmosphere, damage, cargo containers & zones
@@ -215,6 +217,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownResaleOffers: "inventory",
     ownCargoResaleOffers: "inventory",
     ownBulkOffers: "inventory",
+    visibleStationOrders: "inventory",
     visibleYardShips: "inventory",
     ownYardOffers: "inventory",
     visibleStationPurse: "inventory",
@@ -245,6 +248,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownIncomingMissiles: "combat",
     visibleMissiles: "combat",
     visibleOrdnanceImpacts: "combat",
+    visibleShipTubes: "combat",
     visibleShieldImpacts: "combat",
     ownFactions: "combat",
     ownScannerContacts: "combat",

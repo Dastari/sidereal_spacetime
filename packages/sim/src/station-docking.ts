@@ -19,8 +19,6 @@ import { rotate, wrapAngle } from "./eva";
 export const STATION_DOCKING = {
   /** A pilot may ask for a berth within this distance of the station (m). */
   requestRangeM: 1500,
-  /** Guns stay quiet within this distance of the station's outline (m). */
-  noWeaponsM: 500,
   /** A reserved berth is given up after this long, unless the ship is close to it (us). */
   reservationMicros: 300_000_000n,
   /** Close enough to its berth that the reservation keeps running (m). */
@@ -52,6 +50,11 @@ export const STATION_DOCKING = {
    * both is too narrow for the ship. */
   bayWayM: 1.6,
   bayLeastM: 0.98,
+  /** In front of an airlock that stands in the bay: people wait there for its door and must see that it
+   * is the way out. A ship keeps off so far if the bay allows it, and never comes nearer than the
+   * second (m). */
+  bayLockM: 3,
+  bayLockLeastM: 2.2,
   /** A ship at a cargo bay waits this far from the mouth, measured at its widest part (m). */
   cargoGapM: 5,
   /** The clamps hold the ship still, then the collar needs this long to extend or retract (s). */
@@ -455,28 +458,40 @@ function fitBay(
     oLo = Math.min(oLo, dot(q, f.out));
     oHi = Math.max(oHi, dot(q, f.out));
   }
-  if (
-    aHi - aLo > hi - lo - D.bayWayM - D.bayLeastM ||
-    oHi - oLo > depth - 2 * D.bayEndM
-  )
-    return { ok: false, code: "no-room" };
   // The middle of the hull stands on the middle of the room, if people can get to its hatches there.
   const half = (aHi - aLo) / 2,
     middle = (along(x0, y0) + along(x1, y1)) / 2;
   const sides = ship.airlocks.map(({ normal }) =>
       dot(rotate(normal, heading), f.along),
     ),
-    // People come out of an airlock of the room as well.
-    way = (wall: number, side: 1 | -1) =>
+    /** An airlock of the room stands at this side of the floor. */
+    lock = (wall: number, side: 1 | -1) =>
       wall !==
-        along(
-          side * alongWing[0] > 0 ? x1 : x0,
-          side * alongWing[1] > 0 ? y1 : y0,
-        ) || sides.some((s) => s * side > 0.5)
-        ? D.bayWayM
-        : D.bayLeastM;
-  const least = lo + half + way(lo, -1),
-    most = hi - half - way(hi, 1);
+      along(
+        side * alongWing[0] > 0 ? x1 : x0,
+        side * alongWing[1] > 0 ? y1 : y0,
+      ),
+    way = (side: 1 | -1) =>
+      sides.some((s) => s * side > 0.5) ? D.bayWayM : D.bayLeastM,
+    locks = [lock(lo, -1), lock(hi, 1)] as const,
+    spare = hi - lo - 2 * half,
+    /** What each side keeps at the least, and an airlock what is left up to its full way. */
+    need = [
+      locks[0] ? D.bayLockLeastM : way(-1),
+      locks[1] ? D.bayLockLeastM : way(1),
+    ] as const,
+    keep = (i: 0 | 1) =>
+      locks[i]
+        ? Math.max(need[i], Math.min(D.bayLockM, spare - need[1 - i]!))
+        : need[i];
+  if (
+    spare < D.bayWayM + D.bayLeastM ||
+    ((locks[0] || locks[1]) && spare < need[0] + need[1]) ||
+    oHi - oLo > depth - 2 * D.bayEndM
+  )
+    return { ok: false, code: "no-room" };
+  const least = lo + half + keep(0),
+    most = hi - half - keep(1);
   const offset =
     least <= most ? Math.min(most, Math.max(least, middle)) : (lo + hi) / 2;
   const spot = from(f, offset - (aLo + aHi) / 2, -depth / 2 - (oLo + oHi) / 2);
@@ -788,7 +803,7 @@ export function stationOutlineDistance(plan: StationPlan, at: StationPoint) {
   );
 }
 /** Room for the largest ship at a berth: to each side of the mouth's middle, and out from the wall (m). */
-const HELD_SHIP = { sideM: 35, outM: 45 } as const;
+export const HELD_SHIP = { sideM: 35, outM: 45 } as const;
 /** Clear round the middle of a mooring, for a ship of 40 m at any heading, and to each side of the way there (m). */
 export const MOORING = { shipM: 30, wayM: 6 } as const;
 /**
@@ -839,6 +854,3 @@ export function gunMayFire(
     })
   );
 }
-/** The space around the station where nobody may fire. `at` is in the station frame. */
-export const inNoWeaponsZone = (plan: StationPlan, at: StationPoint) =>
-  stationOutlineDistance(plan, at) <= STATION_DOCKING.noWeaponsM;

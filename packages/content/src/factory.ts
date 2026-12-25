@@ -2,6 +2,7 @@
 // separate, pinned onboard recipes and does not acquire new utility drains.
 import type { Facility, Product } from "./industry-core";
 import type { ShipThemeId } from "./ship-prefab";
+import { SHOP_CARRY_MAX_KG } from "./station-shops";
 
 /** Factions with factories of their own. Every machine is exported once for each. The Common Watch
  * guards stations and makes nothing. */
@@ -37,7 +38,8 @@ export const FACTORY_PROFILES = {
   drydock: machine("Assemble and launch", 8, 4, 410, 0, 32768),
   fabricator_sm: machine("Print and finish", 2, 2, 5, 0, 1024),
   fabricator_md: machine("Machine and fit", 3, 2, 24, 0, 2048),
-  fabricator_lg: machine("Assemble on gantry", 5, 3, 76, 0, 8192),
+  // Holds the 27 t of the largest reactor.
+  fabricator_lg: machine("Assemble on gantry", 5, 3, 76, 0, 32768),
   recycler: machine("Shred and sort", 3, 2, 17, 0, 48),
 } satisfies Record<Facility, ReturnType<typeof machine>>;
 
@@ -73,9 +75,15 @@ const gases = new Set([
 export function transportFor(product: Product) {
   if (liquids.has(product.id)) return "liquid";
   if (gases.has(product.id)) return "gas";
-  if (product.massKg > 40 || product.id.startsWith("ship:")) return "gantry";
+  // A gun or a pair of boots is one thing for a hand, not goods for a belt.
+  if (product.massKg > 40 || /^(ship|item):/.test(product.id)) return "gantry";
   return "belt";
 }
+/** Finished things that nobody carries away: every ship part, and an item heavier than what a shop puts
+ * into a bag. They go to the Freight exchange (#1436). */
+export const goesToFreight = ({ id, massKg }: Pick<Product, "id" | "massKg">) =>
+  id.startsWith("component:") ||
+  (id.startsWith("item:") && massKg > SHOP_CARRY_MAX_KG);
 
 // Input and output quantities are kg per batch. Other bulk products use
 // the standard recipe yield. Grades with costly separation run longer.

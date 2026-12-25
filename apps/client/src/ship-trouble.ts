@@ -7,6 +7,11 @@ import type {
   ShipTrouble,
   ShipTroubleState,
 } from "@sidereal/canvas-ui/ship-trouble";
+import {
+  creditsText,
+  repairsText,
+  type StationRepair,
+} from "@sidereal/canvas-ui/station-repair";
 import type {
   PrefabComponentCatalog,
   ShipPrefabDocumentV1,
@@ -242,10 +247,20 @@ export function droneRepair(
     own: boolean;
     docked: boolean;
     mounts: Iterable<{ component: string }>;
+    /** What the station asks, at one of its berths. */
+    offer?: StationRepair;
   },
 ): DroneRepair | undefined {
   if (!ship.own) return;
   if (!queue) {
+    const { offer } = ship;
+    if (offer?.affordable)
+      return {
+        title: "Station drones",
+        detail: repairsText(offer.affordable, offer.repairs),
+        order: "pay",
+        ...(offer.credits && { price: creditsText(offer.credits) }),
+      };
     // A station lends its drones; away from it the ship needs a bay of its own.
     const bay = Array.from(ship.mounts).some(({ component }) =>
       component.startsWith("drone-bay."),
@@ -299,6 +314,7 @@ export function createHandRepairClock(
         sequence = row?.sequence ?? 0n;
       }
       if (!row) return state;
+      const patched = state.work?.label === "Patching";
       const begun = row.targetId ? row.startedMicros : 0n;
       if (begun !== start) {
         start = begun;
@@ -317,9 +333,13 @@ export function createHandRepairClock(
       }
       if (row.sequence !== sequence) {
         sequence = row.sequence;
-        const text = Object.hasOwn(HAND_REPAIR_ENDS, row.outcome)
-          ? HAND_REPAIR_ENDS[row.outcome as HandRepairOutcome]
-          : "Repair stopped";
+        // A patch only brings the part back to life; say what the rest takes.
+        const text =
+          patched && row.outcome === "done"
+            ? "Patched. Full repair needs patch kits"
+            : Object.hasOwn(HAND_REPAIR_ENDS, row.outcome)
+              ? HAND_REPAIR_ENDS[row.outcome as HandRepairOutcome]
+              : "Repair stopped";
         state = {
           ...state,
           ended: { at: now(), text, good: row.outcome === "done" },

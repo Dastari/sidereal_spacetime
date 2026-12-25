@@ -12,6 +12,7 @@ import {
   systemDifference,
   systemStepWords,
 } from "@sidereal/sim/system-draft";
+import type { DraftDesign } from "@sidereal/sim/developer-draft";
 import type { Context, DraftBook } from "./developer-drafts";
 import { archivedRows, type SchemaTables } from "./developer-rows";
 import { archiveRow } from "./ship-operator";
@@ -62,7 +63,7 @@ export const SYSTEM_DRAFTS: DraftBook<SystemMapDocument> = {
     };
   },
   designs: (ctx) =>
-    [...ctx.db.worldSystem.iter()].map(({ id }) => {
+    [...ctx.db.worldSystem.iter()].map(({ id }): DraftDesign => {
       const { document: d } = liveMap(ctx, id);
       return {
         ...{ id, name: d.name, plan: false },
@@ -71,6 +72,7 @@ export const SYSTEM_DRAFTS: DraftBook<SystemMapDocument> = {
           counted(d.fields.length, "asteroid field"),
           counted(d.zones?.length ?? 0, "zone"),
         ].join(" · "),
+        gates: (d.gates ?? []).map((g) => ({ id: g.id, name: g.name })),
       };
     }),
   problems: () => [],
@@ -89,7 +91,10 @@ function put(
   w: Work,
   next: SystemMapDocument,
   live = liveMap(w.ctx, next.id),
-  restoreBody?: MapBodyArchiveHooks["restoreBody"],
+  back: Pick<
+    MapBodyArchiveHooks,
+    "restoreBody" | "restoreGate" | "restoreGatePart" | "gateLinks"
+  > = {},
 ) {
   const lines = systemDifference(live.document, next);
   if (!lines.length) fail("The live map is like this already");
@@ -103,27 +108,20 @@ function put(
     w.warnings.push(
       `${counted(here.length, "player is", "players are")} in this system now and will see it at once: ${here.slice(0, 5).join(", ")}${here.length > 5 ? ` and ${here.length - 5} more` : ""}`,
     );
-  const archived = { next: 0 };
+  const archived = { next: 0 },
+    keep = (table: string, row: object, action: "deleted" | "updated") =>
+      archiveRow(w.ctx.db, w.operationId, archived, table, action, row);
   return putSystemMap(w.ctx, next, `developer:${w.operationId}`, {
     onDeleteBody(body, motion) {
-      archiveRow(
-        w.ctx.db,
-        w.operationId,
-        archived,
-        "systemBody",
-        "deleted",
-        body,
-      );
-      archiveRow(
-        w.ctx.db,
-        w.operationId,
-        archived,
-        "bodyWorldMotion",
-        "deleted",
-        motion,
-      );
+      keep("systemBody", body, "deleted");
+      keep("bodyWorldMotion", motion, "deleted");
     },
-    restoreBody,
+    onGate: (row, gone) =>
+      keep("transitGateStructure", row, gone ? "deleted" : "updated"),
+    onGatePart: (row) => keep("stationPlanHost", row, "deleted"),
+    say: (line) => w.lines.push(line),
+    warn: (line) => w.warnings.push(line),
+    ...back,
   });
 }
 /** A draft becomes the live map. */
@@ -170,7 +168,7 @@ export function mapBefore(w: Work, operationId: string) {
         .filter(({ table }) => table === "bodyWorldMotion")
         .map(({ row }) => [String(row.bodyId), row]),
     );
-  put(w, before, live, (id) => {
+  const restoreBody: MapBodyArchiveHooks["restoreBody"] = (id) => {
     const body = bodies.get(id),
       motion = motions.get(id);
     if (!body || !motion) return undefined;
@@ -189,6 +187,21 @@ export function mapBefore(w: Work, operationId: string) {
         serverTick: BigInt(motion.serverTick as bigint),
       },
     };
+  };
+  const rowOf = <T>(table: string, key: string, id: string) =>
+      kept.find((k) => k.table === table && k.row[key] === id)?.row as
+        T | undefined,
+    changed = archivedRows(w.ctx, w.schema, operationId, "updated");
+  put(w, before, live, {
+    restoreBody,
+    restoreGate: (id) => rowOf("transitGateStructure", "gateId", id),
+    restoreGatePart: (id) => rowOf("stationPlanHost", "stationId", id),
+    // Gates of other systems that were let go have their partner back.
+    gateLinks: new Map(
+      [...kept, ...changed]
+        .filter(({ table }) => table === "transitGateStructure")
+        .map(({ row }) => [String(row.gateId), String(row.destinationGateId)]),
+    ),
   });
   return edit.systemId;
 }

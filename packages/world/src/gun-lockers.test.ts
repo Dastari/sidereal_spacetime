@@ -35,6 +35,8 @@ const inside = () => [...db().inventoryItem.by_container.filter(locker)];
 const seen = (p: Player) =>
   (worldModule as any)
     .visibleRackSlots(world.harness.viewContext(p.session.auth))
+    // The magazine of the ship has a row too, without a place.
+    .filter((row: any) => row.slotId)
     .map((row: any) => `${row.slotId} ${row.definitionId}`)
     .sort();
 const put = (p: Player, x: number, y: number) =>
@@ -262,4 +264,55 @@ describe("the gun locker of a ship", () => {
     take(inside().find((i) => i.definitionId === "long-rifle")!.id);
     expect(seen(owner)).toEqual([expect.stringContaining("carbine")]);
   });
+});
+
+test("the suit locker holds one set, and one press changes into it and back", () => {
+  const suits = [
+    ...db().instanceInventoryBinding.by_instance.filter(owner.shipId),
+  ]
+    .filter((b) => b.placedObjectId.includes("/cabin.locker.suit"))
+    .map((b) => b.containerId)
+    .find((id) => [...db().inventoryItem.by_container.filter(id)].length > 0)!;
+  const inside = () =>
+      [...db().inventoryItem.by_container.filter(suits)].map((i) => i.id),
+    worn = () =>
+      [...db().inventoryItem.by_character.filter(owner.id)]
+        .filter((i) => i.equipmentSlot && i.equipmentSlot !== "hand")
+        .map((i) => i.id);
+  expect(
+    JSON.parse(
+      db().inventoryContainerSlotPolicy.containerId.find(suits)!.policyJson,
+    ).fixtureKind,
+  ).toBe("suit-locker-open");
+  // One from before is a plain box. It has its places when its owner comes back.
+  operate((ctx) => {
+    ctx.db.inventoryContainerSlotPolicy.containerId.delete(suits);
+    ctx.db.inventoryContainer.id.update({
+      ...ctx.db.inventoryContainer.id.find(suits)!,
+      width: 14,
+      height: 14,
+      maxMassKg: 500,
+    });
+  });
+  as(owner, "enterLab", { name: "Owner of the guns" });
+  expect(
+    db().inventoryContainerSlotPolicy.containerId.find(suits)?.fixtureKind,
+  ).toBe("suit-locker-open");
+  const suit = inside(),
+    clothes = worn();
+  put(owner, scope(suits).accessX, scope(suits).accessY);
+  const change = () =>
+    as(owner, "exchangeSuitLocker", {
+      operationId: `suit-locker-${++count}`,
+      expectedCharacterRevision: db().inventoryState.characterId.find(owner.id)!
+        .revision,
+      sourceContainerId: suits,
+      expectedSourceRevision: scope(suits).revision,
+    });
+  change();
+  expect(worn()).toEqual(expect.arrayContaining(suit));
+  // Nothing is lost: what was worn hangs in the locker, or is still worn.
+  expect([...inside(), ...worn()].sort()).toEqual([...suit, ...clothes].sort());
+  change();
+  expect(inside().sort()).toEqual([...suit].sort());
 });

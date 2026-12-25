@@ -81,6 +81,8 @@ export interface SystemMenuProps {
     readonly flash: (reduced: boolean) => void;
     readonly chatter?: boolean;
     readonly setChatter?: (on: boolean) => void;
+    readonly ideas?: boolean;
+    readonly setIdeas?: (on: boolean) => void;
     readonly vistas: readonly { id: string; name: string }[];
     readonly vista: string;
     readonly setVista: (id: string) => void;
@@ -127,6 +129,8 @@ export interface SystemMenuProps {
     readonly note: string;
     readonly transfer?: () => void;
     readonly transferShown: boolean;
+    /** Back to the list of characters. */
+    readonly changeCharacter?: () => void;
     readonly signOut?: () => void;
   };
 }
@@ -279,6 +283,18 @@ export function createSystemMenu(ui: CanvasUI) {
           change: d.setChatter,
         },
       );
+    if (d.setIdeas)
+      y += drawSwitch(
+        ui,
+        "ideas",
+        { x: r.x - 8, y, w: r.w + 16, h: 44 },
+        {
+          label: "Ideas in space",
+          description: "What a new player could do next, without a quest.",
+          on: d.ideas ?? true,
+          change: d.setIdeas,
+        },
+      );
     y += drawSettingRow(
       ui,
       "vista",
@@ -365,7 +381,7 @@ export function createSystemMenu(ui: CanvasUI) {
     });
     y += rows * (h + gap) + 10;
     if (v.rearm) {
-      const h = rearmHeight(r.w);
+      const h = rearmHeight(r.w, !!v.rearm.stationId);
       drawShipRearm(ui, { ...r, y, h }, v.rearm, v.sendRearm);
       y += h + 20;
     }
@@ -417,6 +433,17 @@ export function createSystemMenu(ui: CanvasUI) {
     drawSeparator(ui, { ...r, y, h: 1 });
     y += 18;
     const w = Math.min(r.w, 280);
+    if (a.changeCharacter) {
+      drawButton(
+        ui,
+        "change-character",
+        "Change character",
+        { x: r.x, y, w, h: 42 },
+        a.changeCharacter,
+        { icon: "user", align: "start" },
+      );
+      y += 50;
+    }
     if (a.transferShown) {
       drawButton(
         ui,

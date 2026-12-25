@@ -105,6 +105,7 @@ export function useItemInternal(
       revision: (oldEnergy?.revision ?? 0n) + 1n,
       shotSequence: oldEnergy?.shotSequence ?? 0n,
       lastShotAngle: oldEnergy?.lastShotAngle ?? 0,
+      kept: oldEnergy?.kept ?? 0,
     };
     if (oldEnergy) ctx.db.weaponEnergy.itemId.update(energyRow);
     else ctx.db.weaponEnergy.insert(energyRow);
@@ -162,10 +163,16 @@ export function useItemInternal(
       revision: (oldEnergy?.revision ?? 0n) + 1n,
       shotSequence: oldEnergy?.shotSequence ?? 0n,
       lastShotAngle: oldEnergy?.lastShotAngle ?? 0,
+      kept: oldEnergy?.kept ?? 0,
     };
     if (oldEnergy) ctx.db.weaponEnergy.itemId.update(energyRow);
     else ctx.db.weaponEnergy.insert(energyRow);
     if (weaponDef.reloadMs && ctx.db.combatAction) {
+      const started = {
+        reloadStartMicros: now,
+        reloadFromEnergy: currentEnergy,
+        reloadPaid: !free,
+      };
       const nextAction = action
         ? {
             ...action,
@@ -174,6 +181,8 @@ export function useItemInternal(
             reloadSequence: action.reloadSequence + 1n,
             reloadItemId: target.id,
             reloadUntilMicros: until,
+            // Half Load may stop this one too: without its own start it would count as nearly done.
+            ...started,
           }
         : {
             characterId: a.actor.id,
@@ -199,8 +208,7 @@ export function useItemInternal(
             spinItemId: "",
             spinStartMicros: 0n,
             spinShotMicros: 0n,
-            reloadStartMicros: 0n,
-            reloadFromEnergy: 0,
+            ...started,
           };
       if (action) ctx.db.combatAction.characterId.update(nextAction);
       else ctx.db.combatAction.insert(nextAction);

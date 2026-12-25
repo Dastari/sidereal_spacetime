@@ -46,10 +46,7 @@ import {
   type ContainerSlotPolicy,
   type HandheldDisplayFixtureKind,
 } from "@sidereal/sim/inventory-slot-policy";
-import {
-  HANDHELD_DEFINITIONS,
-  type InventoryDefinition,
-} from "@sidereal/content/inventory";
+import { type InventoryDefinition } from "@sidereal/content/inventory";
 import { SHIP_AMMO_DEFINITIONS } from "@sidereal/content/ship-ammunition";
 import { uniqueQuality } from "@sidereal/content/item-rolls";
 import {
@@ -59,7 +56,7 @@ import {
 } from "./ship-operator";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import { constructionCollision } from "./construction-doors";
-import { GUN_LOCKER_DESIGN, GUN_LOCKER_RACK } from "@sidereal/sim/gun-locker";
+import { FITTED_STORAGE } from "@sidereal/sim/fitted-storage";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 
@@ -107,10 +104,7 @@ function resolveDisplayPreset(fixtureKind: string) {
   ) {
     fail("Unknown display fixture kind: " + fixtureKind);
   }
-  return buildHandheldDisplayPolicy(
-    fixtureKind as HandheldDisplayFixtureKind,
-    HANDHELD_DEFINITIONS.map((d) => d.id),
-  );
+  return buildHandheldDisplayPolicy(fixtureKind as HandheldDisplayFixtureKind);
 }
 
 function parseDefinitionIds(
@@ -270,12 +264,9 @@ function planSocketStock(
       rootScope.instanceId !== instance.id)
   )
     fail("Bound storage container is incomplete");
-  // A gun locker is a rack from the start (#654). One from before keeps its box.
+  // A gun or suit locker has its places from the start (#654). One from before keeps its box.
   const slottedTarget =
-    display ??
-    (!root && socket.designId === GUN_LOCKER_DESIGN
-      ? GUN_LOCKER_RACK
-      : undefined);
+    display ?? (root ? undefined : FITTED_STORAGE[socket.designId]);
   const existingPolicyRow =
     root && ctx.db.inventoryContainerSlotPolicy?.containerId.find(root.id);
   const existingPolicy =

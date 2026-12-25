@@ -53,6 +53,8 @@ import {
   isServiceFixture,
   parseStationPlanJson,
   stationComparison,
+  stationDoorName,
+  stationFixtureKindLabel,
   stationProtectedIds,
   type StationCommand,
   type StationDraftDetail,
@@ -63,6 +65,7 @@ import {
   vesselPieces,
   type VesselCommand,
 } from "@sidereal/sim/vessel-edit";
+import type { VesselLineCommand } from "@sidereal/sim/vessel-lines";
 import {
   openShipBench,
   type ShipBench,
@@ -87,6 +90,8 @@ import {
   stationSummaryText,
   type StationSelection,
 } from "./vessels-station";
+import { createStationDesigner } from "./station-designer";
+import { createDesignLines, unjoined } from "./vessel-lines";
 import {
   openDraftWalk,
   shipDraftToWalk,
@@ -257,7 +262,24 @@ export function vesselComparison(
     });
   }
 
+  const newLines =
+    JSON.stringify(before.serviceLines) !== JSON.stringify(after.serviceLines);
+  if (newLines) {
+    const said = ({ serviceLines }: ShipPrefabDocumentV1) =>
+      serviceLines ? `${serviceLines.length} laid by hand` : "Standard lines";
+    changes.push({
+      ...{ id: "lines", group: "Under the floor", label: "Pipes and cables" },
+      ...{ before: said(before), after: said(after) },
+    });
+    lines.push(
+      after.serviceLines
+        ? "Ships of this design run on pipes and cables laid by hand"
+        : "Ships of this design run on the standard pipes and cables",
+    );
+  }
+
   const totalDiffs =
+    (newLines ? 1 : 0) +
     order.goesIn.length +
     order.comesOut.length +
     order.moves.length +
@@ -300,12 +322,19 @@ export function checksForVessel(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
 ): VesselCheckLine[] {
-  return validateShipPrefabDraft(doc, catalog).map((issue, idx) => ({
-    id: `${issue.code}-${idx}`,
-    severity: issue.severity,
-    text: issue.message,
-    piece: "id" in issue.ref ? issue.ref.id : undefined,
-  }));
+  return [
+    ...validateShipPrefabDraft(doc, catalog).map((issue, idx) => ({
+      id: `${issue.code}-${idx}`,
+      severity: issue.severity,
+      text: issue.message,
+      piece: "id" in issue.ref ? issue.ref.id : undefined,
+    })),
+    ...unjoined(doc, catalog).map((e) => ({
+      ...{ id: `line-${e.id}`, severity: "warning" as const },
+      text: `${nameText(e.name)}: ${e.why}`,
+      piece: e.id.slice("mount:".length),
+    })),
+  ];
 }
 
 export function statsCardsForVessel(
@@ -551,36 +580,32 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     return undefined;
   };
 
-  const clearSelectionState = () => {
+  const clearSelectionState = (next?: string) => {
+    if (next !== draftDetail?.id) underFloor = undefined;
     draftDetail = undefined;
     designDetail = undefined;
     baselineDoc = undefined;
     stationDraftDetail = undefined;
     stationDesignDetail = undefined;
     stationBaselineDoc = undefined;
-    stationPick = undefined;
     stationDragRefusal = undefined;
   };
 
+  /** What somebody worked on stays chosen when the plan comes back changed. */
   const ensureStationPick = (plan: StationPlan) => {
+    const pick = stationPick,
+      among = (all: readonly { readonly id: string }[]) =>
+        all.some(({ id }) => id === pick!.id);
     if (
-      stationPick?.kind === "room" &&
-      plan.rooms.some((r) => r.id === stationPick!.id)
+      pick?.kind === "door"
+        ? among(plan.doors)
+        : pick?.kind === "fixture"
+          ? among(plan.fixtures)
+          : pick && among(plan.rooms)
     )
       return;
-    if (
-      stationPick?.kind === "door" &&
-      plan.doors.some((d) => d.id === stationPick!.id)
-    )
-      return;
-    if (
-      stationPick?.kind === "fixture" &&
-      plan.fixtures.some((f) => f.id === stationPick!.id)
-    )
-      return;
-    stationPick = plan.rooms[0]
-      ? { kind: "room", id: plan.rooms[0].id }
-      : undefined;
+    const [first] = plan.rooms;
+    stationPick = first && { kind: "room", id: first.id };
   };
 
   const readSelected = async (key = selectedKey) => {
@@ -593,12 +618,12 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       const id = key.slice("station-draft:".length);
       try {
         const got = await host.ask<StationDraftDetail>((c) => c.draft({ id }));
+        const base =
+          got?.from && (await loadStationBaseline(got.from, got.document.id));
         if (!got || selectedKey !== key) return;
         clearSelectionState();
         stationDraftDetail = got;
-        stationBaselineDoc = got.from
-          ? await loadStationBaseline(got.from, got.document.id)
-          : undefined;
+        stationBaselineDoc = base || undefined;
         ensureStationPick(got.document);
         trouble = "";
       } catch (error) {
@@ -632,7 +657,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       try {
         const got = await host.ask<VesselDraftDetail>((c) => c.draft({ id }));
         if (!got || selectedKey !== key) return;
-        clearSelectionState();
+        clearSelectionState(got.id);
         draftDetail = got;
         baselineDoc = got.from
           ? await loadBaseline(got.from, got.document.id)
@@ -728,7 +753,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     draftId: string,
     expectedRevision: bigint,
     change:
-      | DraftChange<ShipPrefabDocumentV1, VesselCommand>
+      | DraftChange<ShipPrefabDocumentV1, VesselCommand | VesselLineCommand>
       | DraftChange<StationPlan, StationCommand>,
     operationId = freshUuid(),
   ) => {
@@ -818,6 +843,21 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       ui.invalidate();
     }
   };
+
+  const designer = createStationDesigner({
+    commit: (commands) => void commitStationCommands(commands),
+    pick(pick) {
+      stationPick = pick;
+      ui.invalidate();
+    },
+    refuse(reason) {
+      stationDragRefusal = reason;
+      ui.invalidate();
+    },
+    choose: host.choose,
+    deck: () => screen.stationDeck(),
+    changed: () => ui.invalidate(),
+  });
 
   const openDraftFromLive = async (
     kind: "ship" | "station",
@@ -930,6 +970,44 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       await refresh(`${keyPrefix}${target.id}`);
     } catch (error) {
       say(`Could not ${kind} draft`, error);
+    } finally {
+      busy = false;
+      ui.invalidate();
+    }
+  };
+
+  // ------------------------------------------------- pipes and cables
+  let underFloor: ReturnType<typeof createDesignLines> | undefined, room: Rect;
+  const closeLines = () => {
+    underFloor = undefined;
+    ui.invalidate();
+  };
+  const openLines = () => {
+    const done = () => draftDetail?.steps.filter((s) => !s.undone).length ?? 0,
+      before = done();
+    underFloor = createDesignLines({
+      ...{ catalog, busy: () => busy, close: closeLines },
+      ...{ document: () => draftDetail?.document, bounds: () => room },
+      changed: () => ui.invalidate(),
+      // Only what was done here, not the steps from before.
+      undo: () =>
+        done() > before && !busy ? () => void doStep("undo") : undefined,
+      step: (command) => void layStep(command),
+    });
+    ui.invalidate();
+  };
+  const layStep = async (command: VesselLineCommand) => {
+    if (!draftDetail || busy) return;
+    const { id, revision } = draftDetail;
+    busy = true;
+    ui.invalidate();
+    try {
+      await sendDraftChange(id, BigInt(revision), {
+        ...{ do: "edit", commands: [command] },
+      });
+      await refresh(`draft:${id}`);
+    } catch (error) {
+      say("The line could not be laid", error);
     } finally {
       busy = false;
       ui.invalidate();
@@ -1344,7 +1422,9 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       const draft = station
         ? stationDraftToWalk(
             station.document,
-            stationPick?.kind === "room" ? stationPick.id : undefined,
+            stationPick?.kind === "room" || stationPick?.kind === "piece"
+              ? stationPick.id
+              : undefined,
           )
         : shipDraftToWalk(ship!.document, catalog);
       walk = (host.openWalk ?? openDraftWalk)(
@@ -1618,12 +1698,19 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
         renameDialog.close();
         return true;
       }
+      if (underFloor) {
+        if (!underFloor.close?.()) closeLines();
+        ui.invalidate();
+        return true;
+      }
       if (bench) {
         closeBench();
         return true;
       }
-      return false;
+      return designer.stop();
     },
+    key: (e: KeyboardEvent) =>
+      !publishReview.isOpen() && !renameDialog.isOpen() && designer.key(e),
     badge: (): Pick<DeveloperBarProps, "world" | "access"> => ({
       world: {
         label:
@@ -1669,8 +1756,10 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       },
     ],
     draw(r: Rect) {
+      room = r;
       const tree = treeNodes();
       const activeStation = stationDraftDetail ?? stationDesignDetail;
+      if (!stationDraftDetail) designer.take(undefined);
       if (activeStation) {
         const isStationDraft = !!stationDraftDetail;
         const plan = activeStation.document;
@@ -1687,143 +1776,56 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
           ? publishStationPlan(stationDraftDetail)
           : undefined;
         const prot = stationProtectedIds(plan, stationBaselineDoc ?? plan);
-        const currentFixture =
-          stationPick?.kind === "fixture"
-            ? plan.fixtures.find((f) => f.id === stationPick!.id)
-            : undefined;
-        const canRemoveFixture =
-          isStationDraft &&
-          !stationDraftDetail!.dropped &&
-          !!currentFixture &&
-          !prot.fixtures.has(currentFixture.id) &&
-          !isServiceFixture(currentFixture);
+        const editable = isStationDraft && !stationDraftDetail!.dropped;
+        designer.take({
+          ...{ plan, baseline: stationBaselineDoc ?? plan },
+          ...{ pick: stationPick, busy: busy || publishing },
+        });
 
-        const pickStationRoom = () =>
-          host.choose(
-            "Choose a room to inspect or edit",
-            plan.rooms.map((rm) => ({
+        const find = () => {
+          const go = (pick: StationSelection, room: string) => () => {
+            stationPick = pick;
+            screen.showRoom(room);
+          };
+          host.choose("Find a room, a door or a prop", [
+            ...plan.rooms.map((rm) => ({
               id: rm.id,
               label: `${rm.name} (${rm.code})`,
-              group: `Deck ${rm.deck}`,
-              detail: `${rm.id} · ${rm.access}${prot.rooms.has(rm.id) ? " · ID locked" : ""}`,
+              group: `Rooms on deck ${rm.deck}`,
+              detail: `${rm.access}${prot.rooms.has(rm.id) ? " · kept for the live station" : ""}`,
               icon: iconPainter("station"),
-              run: () => {
-                stationPick = { kind: "room", id: rm.id };
-                ui.invalidate();
-              },
+              run: go({ kind: "room", id: rm.id }, rm.id),
             })),
-          );
-        const pickStationDoor = () =>
-          host.choose(
-            "Choose a door to inspect or edit",
-            plan.doors.map((dr) => ({
+            ...plan.doors.map((dr) => ({
               id: dr.id,
-              label: dr.id,
-              group: `Deck ${dr.deck}`,
-              detail: `${dr.kind} · ${dr.width} m · ${dr.a} ↔ ${dr.b}`,
+              label: stationDoorName(plan, dr),
+              group: `Doors on deck ${dr.deck}`,
+              detail: `${dr.kind} · ${dr.width} m`,
               icon: iconPainter("door"),
-              run: () => {
-                stationPick = { kind: "door", id: dr.id };
-                ui.invalidate();
-              },
+              run: go({ kind: "door", id: dr.id }, dr.a),
             })),
-          );
-        const pickStationFixture = () => {
-          const editable = plan.fixtures.filter((f) => !isServiceFixture(f));
-          host.choose(
-            "Choose a non-service fixture",
-            editable.map((f) => ({
-              id: f.id,
-              label: f.text ? `${f.text} (${f.id})` : f.id,
-              group: `Deck ${f.deck} · ${f.room}`,
-              detail: `${f.kind} at (${f.at[0].toFixed(1)}, ${f.at[1].toFixed(1)})`,
-              icon: iconPainter("wrench"),
-              run: () => {
-                stationPick = { kind: "fixture", id: f.id };
-                ui.invalidate();
-              },
-            })),
-          );
-        };
-        const addQuickSign = () => {
-          const room =
-            (stationPick?.kind === "room"
-              ? plan.rooms.find((rm) => rm.id === stationPick!.id)
-              : undefined) ?? plan.rooms[0];
-          if (!room) return;
-          let idx = 1;
-          let id = `sign-${room.id}-${idx}`;
-          while (plan.fixtures.some((f) => f.id === id)) {
-            idx++;
-            id = `sign-${room.id}-${idx}`;
-          }
-          const cx = Math.floor((room.rect[0] + room.rect[2]) / 2);
-          const cy = Math.floor((room.rect[1] + room.rect[3]) / 2);
-          stationPick = { kind: "fixture", id };
-          void commitStationCommands([
-            {
-              do: "add-fixture",
-              fixture: {
-                id,
-                wing: room.wing,
-                deck: room.deck,
-                room: room.id,
-                kind: "sign",
-                at: [cx, cy],
-                rotationDeg: 0,
-                text: room.name.toUpperCase(),
-              },
-            },
+            ...plan.fixtures
+              .filter((f) => !isServiceFixture(f))
+              .map((f) => ({
+                id: f.id,
+                label: f.text ?? stationFixtureKindLabel(f.kind),
+                group: `Props on deck ${f.deck}`,
+                detail: plan.rooms.find((rm) => rm.id === f.room)?.name,
+                icon: iconPainter("wrench"),
+                run: go({ kind: "fixture", id: f.id }, f.room),
+              })),
           ]);
         };
 
         const tools: ToolbarItem[] = [
           walkTool,
           {
-            id: "pick-room",
-            label: "Room",
-            text: true,
-            icon: iconPainter("station"),
-            action: pickStationRoom,
+            ...{ id: "find", label: "Find…", text: true },
+            ...{ icon: iconPainter("search"), action: find },
           },
-          {
-            id: "pick-door",
-            label: "Door",
-            text: true,
-            icon: iconPainter("door"),
-            action: pickStationDoor,
-          },
-          {
-            id: "pick-fix",
-            label: "Prop",
-            text: true,
-            icon: iconPainter("wrench"),
-            action: pickStationFixture,
-          },
-          ...(isStationDraft && !stationDraftDetail!.dropped
+          ...(editable
             ? [
-                {
-                  id: "add-sign",
-                  label: "+ Sign",
-                  text: true,
-                  icon: iconPainter("add"),
-                  action: addQuickSign,
-                },
-                ...(canRemoveFixture
-                  ? [
-                      {
-                        id: "rem-fix",
-                        label: "Remove prop",
-                        text: true,
-                        danger: true,
-                        icon: iconPainter("trash"),
-                        action: () =>
-                          void commitStationCommands([
-                            { do: "remove-fixture", id: currentFixture!.id },
-                          ]),
-                      },
-                    ]
-                  : []),
+                ...designer.tools(),
                 {
                   id: "rename",
                   label: "Rename",
@@ -1913,7 +1915,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
             stationMap: {
               plan,
               selected: stationPick,
-              editable: isStationDraft && !stationDraftDetail!.dropped && !busy,
+              editable: editable && !busy,
               summary: stationSummaryText(plan),
               refusal: stationDragRefusal,
               onClearRefusal: () => {
@@ -1925,31 +1927,10 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
                 stationDragRefusal = undefined;
                 ui.invalidate();
               },
-              checkResize: (roomId, rect) => {
-                const res = editStation(
-                  plan,
-                  [{ do: "set-room", id: roomId, patch: { rect } }],
-                  { baseline: stationBaselineDoc ?? plan },
-                );
-                return res.ok ? undefined : res.problems[0]?.text;
-              },
-              onResizeRoom: (roomId, rect) => {
-                const res = editStation(
-                  plan,
-                  [{ do: "set-room", id: roomId, patch: { rect } }],
-                  { baseline: stationBaselineDoc ?? plan },
-                );
-                if (!res.ok) {
-                  stationDragRefusal =
-                    res.problems[0]?.text ?? "That edge cannot move there";
-                  ui.invalidate();
-                  return;
-                }
-                stationDragRefusal = undefined;
-                void commitStationCommands([
-                  { do: "set-room", id: roomId, patch: { rect } },
-                ]);
-              },
+              checkResize: designer.checkResize,
+              onResizeRoom: designer.resize,
+              furniture: designer.furniture(editable && !busy),
+              placing: editable ? designer.place() : undefined,
             },
             checks,
             note: "Publishing saves a new station revision only; live stations are never changed here.",
@@ -1963,19 +1944,22 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
               : formatStationRevision(
                   selectedStationDesign?.revision ?? plan.revision,
                 ),
-            groups: stationPropertyGroups(
-              plan,
-              activeStation,
-              isStationDraft && !stationDraftDetail!.dropped,
-              stationPick,
-              (cmds) => {
-                stationDragRefusal = undefined;
-                void commitStationCommands(cmds);
-              },
-              busy || publishing,
-              stationBaselineDoc,
-              formatDraftSource(activeStation.from),
-            ),
+            groups: [
+              ...designer.groups(editable),
+              ...stationPropertyGroups(
+                plan,
+                activeStation,
+                editable,
+                stationPick,
+                (cmds) => {
+                  stationDragRefusal = undefined;
+                  void commitStationCommands(cmds);
+                },
+                busy || publishing,
+                stationBaselineDoc,
+                formatDraftSource(activeStation.from),
+              ),
+            ],
             changes: diff ? diff.changes : [],
             changesStatus: isStationDraft
               ? diff && diff.changes.length === 0
@@ -2066,6 +2050,10 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
             walkTool,
             ...(isDraft && !draftDetail!.dropped
               ? [
+                  {
+                    ...{ id: "lines", label: "Under the floor", text: true },
+                    ...{ icon: iconPainter("route"), action: openLines },
+                  },
                   {
                     id: "rename",
                     label: "Rename",
@@ -2292,6 +2280,8 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
             : undefined,
       });
 
+      if (underFloor && draftDetail && !draftDetail.dropped)
+        underFloor.draw(ui);
       if (draftDetail && pubInfo) {
         publishReview.draw({
           title: `Publish ${nameText(draftDetail.document.name)}`,

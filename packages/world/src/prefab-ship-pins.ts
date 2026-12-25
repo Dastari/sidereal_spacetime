@@ -21,8 +21,6 @@ export interface PinnedPrefabShip {
   readonly issueStock?: readonly PrefabIssueStock[];
   /** Bind all authored storage sockets to new empty, collision-qualified inventories. */
   readonly issueEmptyStorage?: boolean;
-  /** One empty crate stands in the cargo bay, so that the ship can take ore and scrap aboard. */
-  readonly issueCrate?: boolean;
 }
 
 export interface PrefabIssueStock {
@@ -55,7 +53,7 @@ export const FED_WREN_PIN: PinnedPrefabShip = {
   issueStock: [
     {
       socketKey: WREN_SUIT_LOCKER_SOCKET,
-      containerName: "EVA suit locker",
+      containerName: "Suit locker",
       kit: "eva-suit",
     },
   ],
@@ -78,7 +76,7 @@ export const FED_WREN_R9_PIN: PinnedPrefabShip = {
   issueStock: [
     {
       socketKey: WREN_SUIT_LOCKER_SOCKET,
-      containerName: "EVA suit locker",
+      containerName: "Suit locker",
       kit: "eva-suit",
     },
   ],
@@ -103,7 +101,7 @@ export const FED_WREN_R8_PIN: PinnedPrefabShip = {
   issueStock: [
     {
       socketKey: WREN_SUIT_LOCKER_SOCKET,
-      containerName: "EVA suit locker",
+      containerName: "Suit locker",
       kit: "eva-suit",
     },
   ],
@@ -302,7 +300,7 @@ export const AU_LUMEN_PIN: PinnedPrefabShip = {
   issueStock: [
     {
       socketKey: "lock/cabin.locker.suit",
-      containerName: "EVA suit locker",
+      containerName: "Suit locker",
       kit: "eva-suit",
     },
   ],
@@ -318,14 +316,14 @@ export const FED_SHUTTLE_PIN: PinnedPrefabShip = {
   prefabId: "fed.s.shuttle-plan",
   catalogRevision: "ship-components-v1@4",
   blueprintSha256:
-    "2ad7d41116aa1483b62b0f8c9e11d2608876045fec811b1b29034a38a3e50ddb",
+    "a3465eea3476655af97b5a0c0cb4a665ce163ba64c2f46d258635c1ca008165c",
   flightDefinitionSha256:
-    "ed9c3c970011564b56502304702afe299da56c95036853e81b0018ea8b83ace3",
-  description: "Curlew (Federation shuttle, size S, plan r1)",
+    "cd0c3264fae92981a818bbf3cd6e04db49dd67fb641607b658dfebf941ad598b",
+  description: "Curlew (Federation shuttle, size S, plan r2)",
   issueStock: [
     {
       socketKey: "lock/shipyard.equipment.wall-locker",
-      containerName: "EVA suit locker",
+      containerName: "Suit locker",
       kit: "eva-suit",
     },
   ],
@@ -340,20 +338,19 @@ export const FED_WREN_PLAN_PIN: PinnedPrefabShip = {
   prefabId: "fed.s.wren-plan",
   catalogRevision: "ship-components-v1@4",
   blueprintSha256:
-    "0ed65e9b408f4dc52de08a6aacdb44042c60a6822e0c8be720123e56f2364c5b",
+    "6150fc70c154afa428dd9b0607f17aacba23d6d29fbc9aa1a34fe802bb8d04cb",
   flightDefinitionSha256:
-    "07a8501620af7d25122e85af5bc5a15f6664c9db7c9f9054b30a9d57ca1e0246",
-  description: "Teal (Orion Crest courier, size S, plan r1)",
+    "951f1e051b8ebde8ef8a6bb749ad7e71b588f5638c0426ceffd6f580bc825306",
+  description: "Teal (Orion Crest courier, size S, plan r2)",
   issueStock: [
     {
       socketKey: "lock/cabin.locker.suit",
-      containerName: "EVA suit locker",
+      containerName: "Suit locker",
       kit: "eva-suit",
     },
   ],
   // The two lockers in the cabin.
   issueEmptyStorage: true,
-  issueCrate: true,
 };
 
 /** The new Wayfarer (#886), only issued by an operator. A change of the plan: see `AU_LUMEN_PIN`. */
@@ -361,15 +358,15 @@ export const FED_WAYFARER_PLAN_PIN: PinnedPrefabShip = {
   prefabId: "fed.m.wayfarer-plan",
   catalogRevision: "ship-components-v1@4",
   blueprintSha256:
-    "80393120c216a9e6eda312eb27d57c54acbaa23c168bc9ed82c9a0febff789ba",
+    "df897d8be804bd159f178f8da8d19f8eb40a050fc4c786ca299ee930f2c9e8bc",
   flightDefinitionSha256:
-    "c08ec42b310bff85d5e9b8fc86042c43298d08426e885864c771be004e55be7e",
-  description: "Wayfarer (Orion Crest explorer, size M, plan r1)",
+    "ddccacc4872dfff5d2785c7bd3dce4bf265da8b91a14d27ff10287ffd4dd8846",
+  description: "Wayfarer (Orion Crest explorer, size M, plan r2)",
   // The first locker of the suit bay. All others stay empty.
   issueStock: [
     {
       socketKey: "suit/cabin.locker.suit",
-      containerName: "EVA suit locker",
+      containerName: "Suit locker",
       kit: "eva-suit",
     },
   ],
@@ -381,15 +378,15 @@ export const RJ_MARAUDER_PLAN_PIN: PinnedPrefabShip = {
   prefabId: "rj.m.marauder-plan",
   catalogRevision: "ship-components-v1@4",
   blueprintSha256:
-    "7a6882a1b7596295b83849e9aa2905d96afc68801087f9e90e104c10e5dcca50",
+    "67a21f41d774ff77b612c19242b6287a883964f77b4fdb87cf3fab365dbc7b10",
   flightDefinitionSha256:
-    "754de5cb90907b6a90420b690bf19f0804224be757467d45b5609b3f82e9ea3a",
-  description: "High Pad (Riftjack missile ship, size M, plan r1)",
+    "97bab9b2433db8638ece68fbf932a62fef50ffb455854339306a5d5ba242867c",
+  description: "High Pad (Riftjack missile ship, size M, plan r2)",
   // The locker in the boarding lock. All others stay empty.
   issueStock: [
     {
       socketKey: "lock/shipyard.equipment.wall-locker",
-      containerName: "EVA suit locker",
+      containerName: "Suit locker",
       kit: "eva-suit",
     },
   ],
@@ -412,7 +409,7 @@ const planPin = (
   issueStock: [
     {
       socketKey: suitLocker,
-      containerName: "EVA suit locker",
+      containerName: "Suit locker",
       kit: "eva-suit",
     },
   ],
@@ -425,106 +422,100 @@ const planPin = (
 export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   planPin(
     "fed.s.petrel-plan",
-    "f8880525ac9ffe150b5d224487138f3224b1825ed579c7b54f4d600d09e10c76",
+    "1730a1c9421a43b322456b2e5f3dc51eeac6b8d97976ba1bc0684f3ac6b3bbcf",
     "c6e508a1291898598bc303d9d7eafd3557b4914192263b4d60efbcd020bf8c39",
-    "Petrel (Orion Crest survey cutter, size S, plan r2)",
+    "Petrel (Orion Crest survey cutter, size S, plan r3)",
     "lock/cabin.locker.suit",
   ),
   planPin(
     "rj.s.jackal-plan",
-    "1552980dc01f17e57c2f876d47c6a5b48c76f189b45b8b09bcae8c924cdcc2be",
-    "8bd4f4e88b4bb96f7f373f776bcacf30499bffa815a87fa3cc791a676529085b",
-    "Snaffler (Riftjack cutter, size S, plan r1)",
+    "29d70488802c9240da4a8908bdf2291dce255f3faaeffbc5bfe6c7f0f473af49",
+    "c34d7fb2fc6ede3986c6c89e3c525f65efb920077608d5db8eda97ab4a4a84f6",
+    "Snaffler (Riftjack cutter, size S, plan r2)",
     "hold/shipyard.equipment.wall-locker",
   ),
   planPin(
     "cw.s.patrol-plan",
-    "6cb20dfd84a3be2d7834c64962e33e7f0019795d93ab037e49b0ab81c7f4042a",
-    "124aff527ff662a07d3310e893afc81786a72ee854557ac36d20a8f96be9b3f9",
-    "Tipstaff (Common Watch patrol, size S, plan r1)",
+    "232d6011b9ab7843950272fff498cee6368b2c01038493bd6715495f8b77f3d4",
+    "2c4785c7dd5e19414fc5d3eb286e063a7a8061ecbf143a710986232f430cdc45",
+    "Tipstaff (Common Watch patrol, size S, plan r2)",
     "lock/cabin.locker.suit",
   ),
   planPin(
     "fed.m.crest-plan",
-    "49bbc727f32d35ee097a5f5362c123ba768bf7284cd7bc1a6b435f640bbe2ed8",
-    "880bff05e579b73809075dc97b6655de71982d7caf1ea9a33258c668d2ab4829",
-    "Sand Key (Orion Crest corvette, size M, plan r1)",
+    "6fd665d94ade84beb46e11f319263a29aaf03e8450c0c47cc0539181b433caf7",
+    "a53304208084bd9f4e5e6c5e17140b14baadb09a91fd7dd730f60837c5a1ed3e",
+    "Sand Key (Orion Crest corvette, size M, plan r2)",
     "lock/cabin.locker.suit",
   ),
   planPin(
     "cw.m.cutter-plan",
-    "2d0b066b2f26177521607405eceddb513b05f43ae50edaeba7f53797a821a83e",
-    "48dae2b5b95be6303ce0c0aaa87872b01714a8c41970a88b805977faecdcb22e",
-    "Long Watch (Common Watch cutter, size M, plan r2)",
+    "e721d1a6868ca75d586f437253c4a78d8bd9d2189bdac6f713e6a51cc38d363c",
+    "5bff802fd34e55883a3a04e9e7b6e56a499bffdbd7904d343a1f020982b3da3b",
+    "Long Watch (Common Watch cutter, size M, plan r3)",
     "lock/cabin.locker.suit",
   ),
   planPin(
     "fed.m.heron-plan",
-    "43265befc40fdcfdf29f24fa5316fb7d2b3c1aa7899d4a3d9a1de43546e4abb9",
-    "f5758a7ed5fd142b0e62930582d7fff51fa4b5be7ed81c223ddeb5b738dda2c3",
-    "Heron (Orion Crest medical tender, size M, plan r2)",
+    "bba103295f7eb820ab4aa1926f16156b8f7b8c3b092ed734c4903bc57c008c34",
+    "9b8fbf857046d2aea4a40f2a635afe173c196b17a1223efa2a9746f007f09691",
+    "Heron (Orion Crest medical tender, size M, plan r3)",
     "bay/cabin.locker.suit",
   ),
   planPin(
     "au.m.crescent-plan",
-    "302ffeaed891b33540ac225d73b80f8a941084db61577274267f297782f312eb",
-    "4c8e600ef841aab64320df5ce046a028ae70f89058ce2ad3a12942ed0a0b2473",
-    "Crescent (Aurelian envoy, size M, plan r2)",
+    "68601013c14a69f79ab39096b14cb9b4c0567d1c03ce0deff5cb468d7b3fad8e",
+    "df38ee3ea95d722b64a1e1b913fb2d3039c9c4564ed704473223ebb900673172",
+    "Crescent (Aurelian envoy, size M, plan r3)",
     "suit/cabin.locker.suit",
   ),
-  {
-    ...planPin(
-      "ind.m.mule-plan",
-      "4b9c0a698d787febd99367fe132a334d189ab6b25f0c62f3ead278f03381651e",
-      "3cea34ad839ddb133344fd17fb490dd3f910d4493105e0e0b0ec3855fc5346d8",
-      "Rinsey (Frontier Guilds mining hauler, size M, plan r1)",
-      "suit/cabin.locker.suit",
-    ),
-    issueCrate: true,
-  },
-  {
-    ...planPin(
-      "cry.m.shard-plan",
-      "c2a4293ac9c8978235a334f224da13d9ac557643c04042450d53c110be030655",
-      "968526aac514c773099c427667f0c80b3935ac1b65d3d50855de89ba9cd7843c",
-      "Dulcian (Vitreous Choir envoy, size M, plan r2)",
-      "lock/cabin.locker.suit",
-    ),
-    issueCrate: true,
-  },
+  planPin(
+    "ind.m.mule-plan",
+    "325eb56df151dd9bd8b1605e751d8d02daea22901d7821da678b571a62f5bb0b",
+    "e84555694cbd7eb067f6de1032cfda48d3289452f4a11eb5a20ad07df4ea5f65",
+    "Rinsey (Frontier Guilds mining hauler, size M, plan r2)",
+    "suit/cabin.locker.suit",
+  ),
+  planPin(
+    "cry.m.shard-plan",
+    "c2a4293ac9c8978235a334f224da13d9ac557643c04042450d53c110be030655",
+    "968526aac514c773099c427667f0c80b3935ac1b65d3d50855de89ba9cd7843c",
+    "Dulcian (Vitreous Choir envoy, size M, plan r2)",
+    "lock/cabin.locker.suit",
+  ),
   planPin(
     "fed.l.kestrel-plan",
-    "8e47f125b4dea2f1ff1d572d54db0c511ab62b3508b1905677911d4c9e577305",
-    "3685e9a3926535a2bfeec2c2408d196bec839d4810f2dd08dd3ed734a76ba30f",
-    "Lapwing (Orion Crest patrol frigate, size L, plan r1)",
+    "61708fbd4454f372a4abae13c95b18f19acad11a5bd64992462cf9be6f3de72d",
+    "65dd6ba84e546bb6aabc944c46f76c5fb5a81c08773252cb0c5dc60ef0291e5d",
+    "Lapwing (Orion Crest patrol frigate, size L, plan r2)",
     "lock/cabin.locker.suit",
   ),
   planPin(
     "fed.l.albatross-plan",
-    "567a56011fb9d71f36b385777d16212a104de6acd0cf2c7781495d56cfd0561f",
-    "253f7aa02e2645f6285eb7489692b3c5aacefde797bce3f510f996b5e961deb8",
-    "Albatross (Orion Crest freighter, size L, plan r1)",
+    "866cec4a2008b546c008d4fc9ceaa302ae158977ddac161bcc33ea12b507b1b6",
+    "135480ed36759ec3a650cc4070ba13c723df5d53165e7495d3e7b14dcef491bf",
+    "Albatross (Orion Crest freighter, size L, plan r2)",
     "suit/cabin.locker.suit",
   ),
   planPin(
     "fed.l.bastion-plan",
-    "28272102bd8446e37e69c2b8dec2a21b208ce100d27ec17252ed496eaa5ec774",
-    "5b3f256c32b905d9268d81f2f6bd320a7033a5d75ba2c004a24e979f47f2d90d",
-    "Minots (Orion Crest frigate, size L, plan r1)",
+    "1edd92dc922f390413ac4fbef35eab0fff7becf777b24738f6f81a9ed2bb31ce",
+    "1ec2d9f7656464fe348707519e26ada13540efa424a59589b16a439045e7e8e7",
+    "Minots (Orion Crest frigate, size L, plan r2)",
     "lock/cabin.locker.suit",
   ),
   planPin(
     "rj.l.maw-plan",
-    "0f116b3cbbc34dc663583e720d63db7cf4d81353f6aec8a9f3762a36fd7c2165",
-    "68246b569d860d54d8c1001cc42e6602795f29403687be65fd6818de499e83b1",
-    "Maw (Riftjack carrier raider, size L, plan r1)",
+    "ed6123fdcf49051fd60dc5cbce891d236ddf4a04e2b0eb171531539f7864a652",
+    "581eea292670aa842c213e5e3cb9f8166a6287a953fe203830f3fedf0db3ca6a",
+    "Maw (Riftjack carrier raider, size L, plan r2)",
     "muster/cabin.locker.suit",
   ),
   planPin(
     "au.l.cathedral-plan",
-    "605e50c25e9cc04a9dfa861fedca5b68992e61670e38437d29f6406d7730b5bf",
-    "556592a0c761d8ccd8ed61fb4b9dda3c1e558364e7d69065ac1e6b3199645092",
-    "Cathedral (Aurelian capital envoy, size L, plan r1)",
+    "d125b2e92c22003ad4ef0dd3b04eadd3d0a9ef3e7b407213dd0016ee92038494",
+    "368efcc8b8ffa76079254d7998b9af9bfe7e0e9f81a02b3c934eab197ff1e43f",
+    "Cathedral (Aurelian capital envoy, size L, plan r2)",
     "suit/cabin.locker.suit",
   ),
   // The shuttles of the other factions (#1036).
@@ -537,23 +528,23 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "rj.s.shuttle-plan",
-    "2e9eff36068a1188e455597c6197e9553587605581adfc01c7a3da4a3d290c75",
-    "dfdce8efd0cb44e7ed5781ddd7962525df14e5ebce224e394a190b2f8fc5f607",
-    "Cloy (Riftjack shuttle, size S, plan r1)",
+    "eb008b6280ecbbbe90c0be2e9ba6503acfb5012131beb7e4f161581b6f907eb3",
+    "3767df1bf1a4b22995edd6c96e4bdaad3cc865ecce76ad47521cf76e7cd85b1e",
+    "Cloy (Riftjack shuttle, size S, plan r2)",
     "lock/shipyard.equipment.wall-locker",
   ),
   planPin(
     "cw.s.shuttle-plan",
-    "27fb86dcbe82d680e0dbc46dfe374f036d765fbfeb29b0c3c532a36d2322fc81",
-    "ac880c7c28d63df1923a16ceaba20a74c480818df7c7069c4ac62ec25bf96f81",
-    "Provost (Common Watch shuttle, size S, plan r1)",
+    "410c66953ffb41302a711a32b0c193f282966843f95325aea47f4422788e5ff5",
+    "80ae6989bdc4ef59c659ce49cd441db1064219f5b553b98ee57cba1e3d08d7f3",
+    "Provost (Common Watch shuttle, size S, plan r2)",
     "lock/shipyard.equipment.wall-locker",
   ),
   planPin(
     "ind.s.shuttle-plan",
-    "0a6261f091569d697feca4c0936e7988ba82dd4c6c9d8767b52c2c698300089d",
-    "08212f447463f9464d3a78a51579ea27d77520e96d72441a80d407e0ebe4e11c",
-    "Telfer (Frontier Guilds shuttle, size S, plan r1)",
+    "1a9c33b5f3037c0adea17639c0f630690d682f5a609f09136075510805755e8d",
+    "124fba704a9b5cfa36bd3c59963013d9c8993511385693573d4180d24948a95a",
+    "Telfer (Frontier Guilds shuttle, size S, plan r2)",
     "lock/shipyard.equipment.wall-locker",
   ),
   planPin(
@@ -669,6 +660,155 @@ export const SHIP_PLAN_R1_PINS: readonly PinnedPrefabShip[] = [
   ),
 ];
 
+/** The designs that ships are built to today. Each comes with one empty crate (`first-crate.ts`); the
+ * designs before them are only kept for the ships that exist. */
+export const CURRENT_SHIP_PINS: readonly PinnedPrefabShip[] = [
+  FED_WREN_PLAN_PIN,
+  FED_SHUTTLE_PIN,
+  FED_WAYFARER_PLAN_PIN,
+  RJ_MARAUDER_PLAN_PIN,
+  AU_LUMEN_PIN,
+  ...SHIP_PLAN_PINS,
+];
+
+const lastWithMagazine = (
+  prefabId: string,
+  blueprintSha256: string,
+  flightDefinitionSha256: string,
+  description: string,
+): PinnedPrefabShip => ({
+  ...CURRENT_SHIP_PINS.find((pin) => pin.prefabId === prefabId)!,
+  ...{ blueprintSha256, flightDefinitionSha256, description },
+});
+/**
+ * The last revision of the plans that had magazines and missile racks. Weapons hold their rounds
+ * themselves and load from the cargo grid (owner, 2026-12-25), so that room went to something else.
+ * Ships already issued keep theirs until an operator upgrades them. The plans are in
+ * `fixtures/<id>-r<revision>.prefab.json`. The Petrel had none; its bench was a computer.
+ */
+export const SHIP_PLAN_MAGAZINE_PINS: readonly PinnedPrefabShip[] = [
+  lastWithMagazine(
+    "fed.s.petrel-plan",
+    "f8880525ac9ffe150b5d224487138f3224b1825ed579c7b54f4d600d09e10c76",
+    "c6e508a1291898598bc303d9d7eafd3557b4914192263b4d60efbcd020bf8c39",
+    "Petrel (Orion Crest survey cutter, size S, plan r2)",
+  ),
+  lastWithMagazine(
+    "au.l.cathedral-plan",
+    "605e50c25e9cc04a9dfa861fedca5b68992e61670e38437d29f6406d7730b5bf",
+    "556592a0c761d8ccd8ed61fb4b9dda3c1e558364e7d69065ac1e6b3199645092",
+    "Cathedral (Aurelian capital envoy, size L, plan r1)",
+  ),
+  lastWithMagazine(
+    "au.m.crescent-plan",
+    "302ffeaed891b33540ac225d73b80f8a941084db61577274267f297782f312eb",
+    "4c8e600ef841aab64320df5ce046a028ae70f89058ce2ad3a12942ed0a0b2473",
+    "Crescent (Aurelian envoy, size M, plan r2)",
+  ),
+  lastWithMagazine(
+    "cw.m.cutter-plan",
+    "2d0b066b2f26177521607405eceddb513b05f43ae50edaeba7f53797a821a83e",
+    "48dae2b5b95be6303ce0c0aaa87872b01714a8c41970a88b805977faecdcb22e",
+    "Long Watch (Common Watch cutter, size M, plan r2)",
+  ),
+  lastWithMagazine(
+    "cw.s.patrol-plan",
+    "6cb20dfd84a3be2d7834c64962e33e7f0019795d93ab037e49b0ab81c7f4042a",
+    "124aff527ff662a07d3310e893afc81786a72ee854557ac36d20a8f96be9b3f9",
+    "Tipstaff (Common Watch patrol, size S, plan r1)",
+  ),
+  lastWithMagazine(
+    "cw.s.shuttle-plan",
+    "27fb86dcbe82d680e0dbc46dfe374f036d765fbfeb29b0c3c532a36d2322fc81",
+    "ac880c7c28d63df1923a16ceaba20a74c480818df7c7069c4ac62ec25bf96f81",
+    "Provost (Common Watch shuttle, size S, plan r1)",
+  ),
+  lastWithMagazine(
+    "fed.l.albatross-plan",
+    "567a56011fb9d71f36b385777d16212a104de6acd0cf2c7781495d56cfd0561f",
+    "253f7aa02e2645f6285eb7489692b3c5aacefde797bce3f510f996b5e961deb8",
+    "Albatross (Orion Crest freighter, size L, plan r1)",
+  ),
+  lastWithMagazine(
+    "fed.l.bastion-plan",
+    "28272102bd8446e37e69c2b8dec2a21b208ce100d27ec17252ed496eaa5ec774",
+    "5b3f256c32b905d9268d81f2f6bd320a7033a5d75ba2c004a24e979f47f2d90d",
+    "Minots (Orion Crest frigate, size L, plan r1)",
+  ),
+  lastWithMagazine(
+    "fed.l.kestrel-plan",
+    "8e47f125b4dea2f1ff1d572d54db0c511ab62b3508b1905677911d4c9e577305",
+    "3685e9a3926535a2bfeec2c2408d196bec839d4810f2dd08dd3ed734a76ba30f",
+    "Lapwing (Orion Crest patrol frigate, size L, plan r1)",
+  ),
+  lastWithMagazine(
+    "fed.m.crest-plan",
+    "49bbc727f32d35ee097a5f5362c123ba768bf7284cd7bc1a6b435f640bbe2ed8",
+    "880bff05e579b73809075dc97b6655de71982d7caf1ea9a33258c668d2ab4829",
+    "Sand Key (Orion Crest corvette, size M, plan r1)",
+  ),
+  lastWithMagazine(
+    "fed.m.heron-plan",
+    "43265befc40fdcfdf29f24fa5316fb7d2b3c1aa7899d4a3d9a1de43546e4abb9",
+    "f5758a7ed5fd142b0e62930582d7fff51fa4b5be7ed81c223ddeb5b738dda2c3",
+    "Heron (Orion Crest medical tender, size M, plan r2)",
+  ),
+  lastWithMagazine(
+    "fed.m.wayfarer-plan",
+    "80393120c216a9e6eda312eb27d57c54acbaa23c168bc9ed82c9a0febff789ba",
+    "c08ec42b310bff85d5e9b8fc86042c43298d08426e885864c771be004e55be7e",
+    "Wayfarer (Orion Crest explorer, size M, plan r1)",
+  ),
+  lastWithMagazine(
+    "fed.s.shuttle-plan",
+    "2ad7d41116aa1483b62b0f8c9e11d2608876045fec811b1b29034a38a3e50ddb",
+    "ed9c3c970011564b56502304702afe299da56c95036853e81b0018ea8b83ace3",
+    "Curlew (Federation shuttle, size S, plan r1)",
+  ),
+  lastWithMagazine(
+    "fed.s.wren-plan",
+    "0ed65e9b408f4dc52de08a6aacdb44042c60a6822e0c8be720123e56f2364c5b",
+    "07a8501620af7d25122e85af5bc5a15f6664c9db7c9f9054b30a9d57ca1e0246",
+    "Teal (Orion Crest courier, size S, plan r1)",
+  ),
+  lastWithMagazine(
+    "ind.m.mule-plan",
+    "4b9c0a698d787febd99367fe132a334d189ab6b25f0c62f3ead278f03381651e",
+    "3cea34ad839ddb133344fd17fb490dd3f910d4493105e0e0b0ec3855fc5346d8",
+    "Rinsey (Frontier Guilds mining hauler, size M, plan r1)",
+  ),
+  lastWithMagazine(
+    "ind.s.shuttle-plan",
+    "0a6261f091569d697feca4c0936e7988ba82dd4c6c9d8767b52c2c698300089d",
+    "08212f447463f9464d3a78a51579ea27d77520e96d72441a80d407e0ebe4e11c",
+    "Telfer (Frontier Guilds shuttle, size S, plan r1)",
+  ),
+  lastWithMagazine(
+    "rj.l.maw-plan",
+    "0f116b3cbbc34dc663583e720d63db7cf4d81353f6aec8a9f3762a36fd7c2165",
+    "68246b569d860d54d8c1001cc42e6602795f29403687be65fd6818de499e83b1",
+    "Maw (Riftjack carrier raider, size L, plan r1)",
+  ),
+  lastWithMagazine(
+    "rj.m.marauder-plan",
+    "7a6882a1b7596295b83849e9aa2905d96afc68801087f9e90e104c10e5dcca50",
+    "754de5cb90907b6a90420b690bf19f0804224be757467d45b5609b3f82e9ea3a",
+    "High Pad (Riftjack missile ship, size M, plan r1)",
+  ),
+  lastWithMagazine(
+    "rj.s.jackal-plan",
+    "1552980dc01f17e57c2f876d47c6a5b48c76f189b45b8b09bcae8c924cdcc2be",
+    "8bd4f4e88b4bb96f7f373f776bcacf30499bffa815a87fa3cc791a676529085b",
+    "Snaffler (Riftjack cutter, size S, plan r1)",
+  ),
+  lastWithMagazine(
+    "rj.s.shuttle-plan",
+    "2e9eff36068a1188e455597c6197e9553587605581adfc01c7a3da4a3d290c75",
+    "dfdce8efd0cb44e7ed5781ddd7962525df14e5ebce224e394a190b2f8fc5f607",
+    "Cloy (Riftjack shuttle, size S, plan r1)",
+  ),
+];
+
 /** Explicit range refit only. Regular Bastion issue and upgrades still target r5. */
 export const FED_BASTION_REPAIR_PIN: PinnedPrefabShip = {
   ...FED_BASTION_PIN,
@@ -734,4 +874,5 @@ export const PREFAB_UPGRADE_SOURCES: readonly PinnedPrefabShip[] = [
   FED_WREN_R8_PIN,
   FED_WREN_R9_PIN,
   ...SHIP_PLAN_R1_PINS,
+  ...SHIP_PLAN_MAGAZINE_PINS,
 ];

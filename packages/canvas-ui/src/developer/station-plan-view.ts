@@ -27,11 +27,18 @@ import {
 import type { Rect } from "../layout";
 import { deckScene } from "../station-map";
 import { palette, type CanvasUI } from "../toolkit";
+import {
+  createStationFurnitureView,
+  type StationFurnitureProps,
+  type StationPlacingProps,
+} from "./station-furniture-view";
 
 export type StationPlanPick =
   | { readonly kind: "room"; readonly id: string }
   | { readonly kind: "door"; readonly id: string }
-  | { readonly kind: "fixture"; readonly id: string };
+  | { readonly kind: "fixture"; readonly id: string }
+  /** A piece of furniture, by its number in the room `id`. */
+  | { readonly kind: "piece"; readonly id: string; readonly piece: number };
 
 export interface StationPlanViewProps {
   readonly plan: StationPlan;
@@ -50,6 +57,10 @@ export interface StationPlanViewProps {
   ) => string | undefined;
   /** Called on drop when an edge drag changes the room rectangle on the 1 m grid. */
   readonly onResizeRoom?: (roomId: string, rect: StationRect) => void;
+  /** The furniture of the room somebody works in. */
+  readonly furniture?: StationFurnitureProps;
+  /** Something is about to be put down. Nothing else can be pressed until then. */
+  readonly placing?: StationPlacingProps;
 }
 
 type EdgeSide = "w" | "e" | "s" | "n";
@@ -85,7 +96,7 @@ function selectedDeckWing(
   pick: StationPlanPick | undefined,
 ): { wing: string; deck: number } | undefined {
   if (!pick) return undefined;
-  if (pick.kind === "room") {
+  if (pick.kind === "room" || pick.kind === "piece") {
     const r = plan.rooms.find((x) => x.id === pick.id);
     return r ? { wing: r.wing, deck: r.deck } : undefined;
   }
@@ -106,11 +117,13 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
     areaId: (room) => `${id}-room-${room}`,
   });
 
+  const furniture = createStationFurnitureView(ui, id);
   let currentWing = "";
   let currentDeck: number | undefined;
   let lastPlanId = "";
   let lastPickKey = "";
   let drag: EdgeDragState | undefined;
+  let shown: string | undefined;
 
   return {
     get deck() {
@@ -119,7 +132,16 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
     get wing() {
       return currentWing;
     },
+    /** So many metres a pointer is off by, at this zoom. */
+    get near() {
+      return clamp(Math.round(view.camera.scale * 14), 1, 9);
+    },
     fit: () => view.fit(),
+    /** Shows a room as large as it fits. The next frame knows how large the map is. */
+    show(room: string) {
+      shown = room;
+      ui.invalidate();
+    },
     draw(r: Rect, p: StationPlanViewProps) {
       const { plan, selected } = p;
       const wings = plan.wings;
@@ -240,7 +262,7 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
           ...a,
           color:
             a.color ?? (room ? districtColor.get(room.district) : undefined),
-          press: true,
+          press: !p.placing,
         };
       });
       const metre = 1 / view.camera.scale;
@@ -249,7 +271,11 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
         ...base,
         grid: 1,
         areas,
-        marks: base.marks.map((m) => (m.icon ? { ...m, size: markSize } : m)),
+        marks: base.marks.map((m) => ({
+          ...m,
+          ...(m.icon ? { size: markSize } : {}),
+          ...(p.placing ? { press: false } : {}),
+        })),
       };
 
       const mapRect: Rect = {
@@ -268,140 +294,50 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
 
       let liveDragRefusal: string | undefined;
 
+      if (shown) {
+        const rect = roomById.get(shown)?.rect;
+        shown = undefined;
+        if (rect)
+          view.focus(
+            [(rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2],
+            Math.max(
+              (rect[2] - rect[0] + 3) / mapRect.w,
+              (rect[3] - rect[1] + 3) / mapRect.h,
+            ),
+          );
+      }
+
       view.draw(mapRect, scene, {
-        selected: selected?.kind === "room" ? selected.id : undefined,
+        selected:
+          selected?.kind === "room" || selected?.kind === "piece"
+            ? selected.id
+            : undefined,
+        onPlace: p.placing?.place,
         onSelect: (roomId) => {
           p.onClearRefusal?.();
           p.onSelect({ kind: "room", id: roomId });
         },
         over: (frame: MapFrame) => {
           const c = ui.ctx;
-
-          // 1. Fixtures as small crisp clickable marks
-          for (const fix of deckFixtures) {
-            const [fx, fy] = frame.pixel(fix.at);
-            if (
-              fx < mapRect.x - 10 ||
-              fx > mapRect.x + mapRect.w + 10 ||
-              fy < mapRect.y - 10 ||
-              fy > mapRect.y + mapRect.h + 10
-            )
-              continue;
-            const picked =
-              selected?.kind === "fixture" && selected.id === fix.id;
-            const hitId = `${id}-fix-${fix.id}`;
-            const hovered = ui.hover === hitId;
-            const service = isServiceFixtureKind(fix.kind);
-            const radius = picked ? 5.5 : hovered ? 5 : service ? 3.2 : 3.8;
-            c.save();
-            if (service) {
-              c.fillStyle = picked
-                ? palette.gold
-                : alpha(palette.muted, hovered ? 0.95 : 0.7);
-              c.fillRect(fx - radius, fy - radius, radius * 2, radius * 2);
-              if (picked || hovered) {
-                c.strokeStyle = palette.text;
-                c.lineWidth = 1.5;
-                c.strokeRect(
-                  fx - radius - 1.5,
-                  fy - radius - 1.5,
-                  (radius + 1.5) * 2,
-                  (radius + 1.5) * 2,
-                );
-              }
-            } else {
-              c.beginPath();
-              c.moveTo(fx, fy - radius);
-              c.lineTo(fx + radius, fy);
-              c.lineTo(fx, fy + radius);
-              c.lineTo(fx - radius, fy);
-              c.closePath();
-              c.fillStyle = picked
-                ? palette.gold
-                : hovered
-                  ? palette.text
-                  : palette.blue;
-              c.fill();
-              if (picked || hovered) {
-                c.strokeStyle = palette.text;
-                c.lineWidth = 1.6;
-                c.stroke();
-              }
-            }
-            c.restore();
-
-            pushControl(ui, {
-              id: hitId,
-              label: fix.text ? `${fix.kind} ${fix.text}` : fix.kind,
-              rect: { x: fx - 7, y: fy - 7, w: 14, h: 14 },
-              cursor: "pointer",
-              action: () => {
+          if (p.furniture) {
+            const { room } = p.furniture;
+            liveDragRefusal = furniture.furniture(
+              frame,
+              p.placing
+                ? { ...p.furniture, check: undefined, selected: undefined }
+                : p.furniture,
+              (piece) => {
                 p.onClearRefusal?.();
-                p.onSelect({ kind: "fixture", id: fix.id });
+                p.onSelect({ kind: "piece", id: room, piece });
               },
-            });
+            );
+          }
+          if (p.placing) {
+            liveDragRefusal = furniture.placing(frame, p.placing);
+            return;
           }
 
-          // 2. Doors as clickable marks/highlights over the door lines
-          for (const door of deckDoors) {
-            const [dx, dy] = frame.pixel(door.at);
-            if (
-              dx < mapRect.x - 10 ||
-              dx > mapRect.x + mapRect.w + 10 ||
-              dy < mapRect.y - 10 ||
-              dy > mapRect.y + mapRect.h + 10
-            )
-              continue;
-            const picked = selected?.kind === "door" && selected.id === door.id;
-            const hitId = `${id}-door-${door.id}`;
-            const hovered = ui.hover === hitId;
-            if (picked || hovered) {
-              const half = door.width / 2;
-              const p0 = frame.pixel(
-                door.axis === "x"
-                  ? [door.at[0] - half, door.at[1]]
-                  : [door.at[0], door.at[1] - half],
-              );
-              const p1 = frame.pixel(
-                door.axis === "x"
-                  ? [door.at[0] + half, door.at[1]]
-                  : [door.at[0], door.at[1] + half],
-              );
-              c.save();
-              c.strokeStyle = picked ? palette.gold : palette.text;
-              c.lineWidth = picked ? 5 : 4;
-              c.lineCap = "round";
-              c.beginPath();
-              c.moveTo(p0[0], p0[1]);
-              c.lineTo(p1[0], p1[1]);
-              c.stroke();
-              c.restore();
-            }
-            const dotR = picked ? 4.5 : hovered ? 4 : 2.5;
-            c.save();
-            c.beginPath();
-            c.arc(dx, dy, dotR, 0, Math.PI * 2);
-            c.fillStyle = picked
-              ? palette.gold
-              : door.kind === "staff"
-                ? alpha(palette.gold, 0.85)
-                : alpha(palette.text, hovered ? 0.95 : 0.6);
-            c.fill();
-            c.restore();
-
-            pushControl(ui, {
-              id: hitId,
-              label: `Door ${door.kind}`,
-              rect: { x: dx - 7, y: dy - 7, w: 14, h: 14 },
-              cursor: "pointer",
-              action: () => {
-                p.onClearRefusal?.();
-                p.onSelect({ kind: "door", id: door.id });
-              },
-            });
-          }
-
-          // 3. Selected room highlight + draggable 1 m grid edges (draft only)
+          // 1. Selected room highlight + draggable 1 m grid edges (draft only)
           if (selected?.kind === "room") {
             const room = roomById.get(selected.id);
             if (
@@ -631,27 +567,157 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
               }
             }
           }
+
+          // 2. Fixtures as small crisp clickable marks
+          for (const fix of deckFixtures) {
+            const [fx, fy] = frame.pixel(fix.at);
+            if (
+              fx < mapRect.x - 10 ||
+              fx > mapRect.x + mapRect.w + 10 ||
+              fy < mapRect.y - 10 ||
+              fy > mapRect.y + mapRect.h + 10
+            )
+              continue;
+            const picked =
+              selected?.kind === "fixture" && selected.id === fix.id;
+            const hitId = `${id}-fix-${fix.id}`;
+            const hovered = ui.hover === hitId;
+            const service = isServiceFixtureKind(fix.kind);
+            const radius = picked ? 5.5 : hovered ? 5 : service ? 3.2 : 3.8;
+            c.save();
+            if (service) {
+              c.fillStyle = picked
+                ? palette.gold
+                : alpha(palette.muted, hovered ? 0.95 : 0.7);
+              c.fillRect(fx - radius, fy - radius, radius * 2, radius * 2);
+              if (picked || hovered) {
+                c.strokeStyle = palette.text;
+                c.lineWidth = 1.5;
+                c.strokeRect(
+                  fx - radius - 1.5,
+                  fy - radius - 1.5,
+                  (radius + 1.5) * 2,
+                  (radius + 1.5) * 2,
+                );
+              }
+            } else {
+              c.beginPath();
+              c.moveTo(fx, fy - radius);
+              c.lineTo(fx + radius, fy);
+              c.lineTo(fx, fy + radius);
+              c.lineTo(fx - radius, fy);
+              c.closePath();
+              c.fillStyle = picked
+                ? palette.gold
+                : hovered
+                  ? palette.text
+                  : palette.blue;
+              c.fill();
+              if (picked || hovered) {
+                c.strokeStyle = palette.text;
+                c.lineWidth = 1.6;
+                c.stroke();
+              }
+            }
+            c.restore();
+
+            pushControl(ui, {
+              id: hitId,
+              label: fix.text ? `${fix.kind} ${fix.text}` : fix.kind,
+              rect: { x: fx - 7, y: fy - 7, w: 14, h: 14 },
+              cursor: "pointer",
+              action: () => {
+                p.onClearRefusal?.();
+                p.onSelect({ kind: "fixture", id: fix.id });
+              },
+            });
+          }
+
+          // 3. Doors, over the edges, as clickable marks/highlights over the door lines
+          for (const door of deckDoors) {
+            const [dx, dy] = frame.pixel(door.at);
+            if (
+              dx < mapRect.x - 10 ||
+              dx > mapRect.x + mapRect.w + 10 ||
+              dy < mapRect.y - 10 ||
+              dy > mapRect.y + mapRect.h + 10
+            )
+              continue;
+            const picked = selected?.kind === "door" && selected.id === door.id;
+            const hitId = `${id}-door-${door.id}`;
+            const hovered = ui.hover === hitId;
+            if (picked || hovered) {
+              const half = door.width / 2;
+              const p0 = frame.pixel(
+                door.axis === "x"
+                  ? [door.at[0] - half, door.at[1]]
+                  : [door.at[0], door.at[1] - half],
+              );
+              const p1 = frame.pixel(
+                door.axis === "x"
+                  ? [door.at[0] + half, door.at[1]]
+                  : [door.at[0], door.at[1] + half],
+              );
+              c.save();
+              c.strokeStyle = picked ? palette.gold : palette.text;
+              c.lineWidth = picked ? 5 : 4;
+              c.lineCap = "round";
+              c.beginPath();
+              c.moveTo(p0[0], p0[1]);
+              c.lineTo(p1[0], p1[1]);
+              c.stroke();
+              c.restore();
+            }
+            const dotR = picked ? 4.5 : hovered ? 4 : 2.5;
+            c.save();
+            c.beginPath();
+            c.arc(dx, dy, dotR, 0, Math.PI * 2);
+            c.fillStyle = picked
+              ? palette.gold
+              : door.kind === "staff"
+                ? alpha(palette.gold, 0.85)
+                : alpha(palette.text, hovered ? 0.95 : 0.6);
+            c.fill();
+            c.restore();
+
+            pushControl(ui, {
+              id: hitId,
+              label: `Door ${door.kind}`,
+              rect: { x: dx - 7, y: dy - 7, w: 14, h: 14 },
+              cursor: "pointer",
+              action: () => {
+                p.onClearRefusal?.();
+                p.onSelect({ kind: "door", id: door.id });
+              },
+            });
+          }
         },
       });
 
       // Plain-word refusal banner overlaid cleanly at bottom-left (clear of right zoom buttons)
-      const notice = liveDragRefusal ?? p.refusal;
+      const refused = liveDragRefusal ?? p.refusal;
+      const notice = refused ?? p.placing?.label;
       if (notice) {
+        const tone = refused ? palette.red : palette.gold;
         const maxW = Math.max(140, mapRect.w - 64);
         const lines = clampLines(ui, notice, maxW - 58, 2, 12).lines;
         const boxH = Math.max(30, lines.length * 16 + 14);
         const box: Rect = {
           x: mapRect.x + 10,
-          y: mapRect.y + mapRect.h - boxH - 10,
+          // Not over what somebody points at.
+          y:
+            p.placing && ui.pointerPosition().y > mapRect.y + mapRect.h / 2
+              ? mapRect.y + 10
+              : mapRect.y + mapRect.h - boxH - 10,
           w: maxW,
           h: boxH,
         };
         const c = ui.ctx;
         c.save();
         chamfer(ui, box, 5);
-        c.fillStyle = alpha("#1c0c12", 0.94);
+        c.fillStyle = alpha(refused ? "#1c0c12" : "#06101e", 0.94);
         c.fill();
-        c.strokeStyle = alpha(palette.red, 0.9);
+        c.strokeStyle = alpha(tone, 0.9);
         c.lineWidth = 1.4;
         c.stroke();
         drawIcon(
@@ -662,8 +728,8 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
             w: 16,
             h: 16,
           },
-          "warning",
-          { color: palette.red },
+          refused ? "warning" : "locate",
+          { color: tone },
         );
         lines.forEach((line, idx) => {
           drawText(ui, line, box.x + 30, box.y + 7 + idx * 16, {
@@ -673,19 +739,24 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
           });
         });
         c.restore();
-        if (!liveDragRefusal && p.onClearRefusal) {
+        const dismiss = p.placing
+          ? p.placing.cancel
+          : liveDragRefusal
+            ? undefined
+            : p.onClearRefusal;
+        if (dismiss) {
           drawIconButton(
             ui,
             `${id}-refusal-close`,
             "close",
-            "Dismiss notice",
+            p.placing ? "Stop placing" : "Dismiss notice",
             {
               x: box.x + box.w - 26,
               y: box.y + Math.floor((box.h - 22) / 2),
               w: 22,
               h: 22,
             },
-            p.onClearRefusal,
+            dismiss,
             { variant: "ghost" },
           );
         }

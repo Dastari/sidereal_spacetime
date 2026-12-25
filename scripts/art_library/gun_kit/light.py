@@ -326,11 +326,15 @@ def lamp(p, slot, x, y, z):
 
 
 
+MOUTH = .058
+
+
 def missiles(y, n):
     y.cut("secondary", octagon(.485), .112, .195, "z", .012 if n > 1 else 0)
     y.lathe("secondary", [(.36, .19), (.33, .30)], (0, 0), 8, start=pi / 8, sharp=.98)
-    # Boxes side by side: centre x, half width, tubes across and up.
-    boxes = {1: [(0, .37, 2, 2)], 2: [(-.26, .205, 2, 3), (.26, .205, 2, 3)], 3: [(-.325, .138, 2, 3), (0, .138, 2, 3), (.325, .138, 2, 3)]}[n]
+    # Boxes side by side: centre x, half width, tubes across and up. One tube for each missile of a salvo, so that a
+    # player can count what is loaded: 4, 8 and 12. packages/render/src/loaded-tubes.ts knows where they are.
+    boxes = {1: [(0, .37, 2, 2)], 2: [(-.26, .205, 2, 2), (.26, .205, 2, 2)], 3: [(-.325, .138, 2, 2), (0, .138, 2, 2), (.325, .138, 2, 2)]}[n]
     zc, hh = .62, {1: .25, 2: .275, 3: .285}[n]
     back, front = -.33, .30
     tilt = .56
@@ -372,6 +376,9 @@ def missiles(y, n):
             px, pz = 2 * hw / nx, 2 * hh / nz
             r = min(px, pz) * .44; sd = 8
             y.cut("secondary", chamfered(-hw + .012, hw - .012, -hh + .012, hh - .012, .03), front - .03, front + .004, "y", 0)
+            if n == 3:  # the narrow boxes have room between their rows: a pale rib with a red mark
+                slab(y, "primary", (-hw * .80, hw * .80), (front, front + .022), (-.040, .040), skip="f")
+                y.quad("accent", [(x, front + .0235, z) for x, z in ((-hw * .30, .018), (hw * .30, .018), (hw * .30, -.018), (-hw * .30, -.018))])
             for i in range(nx):
                 for k in range(nz):
                     x, z = -hw + (i + .5) * px, -hh + (k + .5) * pz
@@ -379,8 +386,9 @@ def missiles(y, n):
                         for sl, rr, lift in (("dark", r, .008), ("accent", r * .56, .014)):
                             y.quad(sl, [(x + rr * cos(k6 * pi / 3), front + lift, z - rr * sin(k6 * pi / 3)) for k6 in range(6)])
                         continue
-                    lathe_y(y, "metal", [(r, front), (r, front + .03), (r * .84, front + .03)], x, z, sd, STEEL, y=0)
-                    lathe_y(y, "dark", [(r * .84, front + .03), (r * .80, front + .006), (r * .5, front + .006)], x, z, sd)
+                    # The mouth stands further out than the nose: without a missile it is a dark hole.
+                    lathe_y(y, "metal", [(r, front), (r, front + MOUTH), (r * .84, front + MOUTH)], x, z, sd, STEEL, y=0)
+                    lathe_y(y, "dark", [(r * .84, front + MOUTH), (r * .80, front + .006), (r * .5, front + .006)], x, z, sd)
                     lathe_y(y, "accent", [(r * .56, front + .004), (r * .44, front + .026), (0, front + .05)], x, z, 6, sharp=.2)
 
 

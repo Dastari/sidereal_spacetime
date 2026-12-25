@@ -5,7 +5,11 @@
  * Only an operator issues them: no price and no shop yet.
  */
 import type { Pt } from "../construction-grammar";
-import type { PrefabMount, ShipPrefabDocumentV1 } from "../ship-prefab";
+import type {
+  PrefabMount,
+  PrefabRoom,
+  ShipPrefabDocumentV1,
+} from "../ship-prefab";
 import {
   arcTile,
   armed,
@@ -56,6 +60,12 @@ const lockDoors = (
   door("d-engine", [3, engine[0]], [3, engine[1]], "door.airlock"),
   door("personnel-inner", [5, bridge[0]], [5, bridge[1]], "door.airlock"),
 ];
+/** A lock with a place for one crate, away from the hatch: the gun loads from it. */
+const loadingLock = (
+  label: string,
+  rect: PrefabRoom["rect"],
+  cargoGrid: PrefabRoom["rect"],
+): PrefabRoom => ({ ...room("lock", label, "cargo", rect), cargoGrid });
 const hatch = (y: number) =>
   opening("personnel-outer", "airlock.exterior.md", "starboard", [4, y]);
 /** Four small thrusters: x, starboard and port, at the stern and at the bow. */
@@ -140,6 +150,7 @@ export const LIGONG_PLAN = shuttle({
 
 export const CLOY_PLAN = shuttle({
   id: "rj.s.shuttle-plan",
+  revision: 2,
   name: "Cloy",
   description:
     "Two engines that do not match, a lock that sticks out for loading, and one seat off to the side.",
@@ -173,7 +184,7 @@ export const CLOY_PLAN = shuttle({
   ],
   rooms: [
     room("eng", "ENGINE", "engineering", [0, -1, 3, 3]),
-    room("lock", "LOADING LOCK", "airlock", [3, -1, 5, 3]),
+    loadingLock("LOADING LOCK", [3, -1, 5, 3], [3, 2, 4, 3]),
     room("bridge", "CAB", "cockpit", [5, -1, 8, 3]),
   ],
   edges: [
@@ -190,10 +201,9 @@ export const CLOY_PLAN = shuttle({
     top("rad-c", "radiator.sm", [2, 2]),
     module("reactor", "reactor.sm", [0, 0], "fore"),
     module("fuel", "fuel-tank.sm", [2, -1], "port"),
-    module("coolant", "coolant-pump.sm", [0, 2], "fore"),
-    module("ammo", "magazine.ballistic.sm", [3, 2], "starboard"),
+    module("battery", "battery.md", [0, 2], "fore"),
     module("life", "life-support.sm", [5, 0], "port"),
-    module("battery", "battery.sm", [5, 2], "starboard"),
+    module("coolant", "coolant-pump.sm", [5, 2], "starboard"),
     module("core", "computer-core.sm", [6, 2], "starboard"),
     module("helm", "console.navigation.sm", [7, 1]),
   ],
@@ -211,6 +221,7 @@ export const CLOY_PLAN = shuttle({
 
 export const PROVOST_PLAN = shuttle({
   id: "cw.s.shuttle-plan",
+  revision: 2,
   name: "Provost",
   description:
     "Two engines, two guns, one officer, and room in the lock for whoever is picked up.",
@@ -246,7 +257,7 @@ export const PROVOST_PLAN = shuttle({
   ],
   rooms: [
     room("eng", "MACHINE ROOM", "engineering", [0, 0, 3, 4]),
-    room("lock", "AIRLOCK", "airlock", [3, 0, 5, 4]),
+    loadingLock("AIRLOCK", [3, 0, 5, 4], [3, 3, 4, 4]),
     room("bridge", "COCKPIT", "cockpit", [5, 0, 8, 4]),
   ],
   edges: [
@@ -261,11 +272,10 @@ export const PROVOST_PLAN = shuttle({
     top("rad-a", "radiator.sm", [1, 0]),
     top("rad-b", "radiator.sm", [1, 3]),
     top("rad-c", "radiator.sm", [1, 1.5]),
-    module("reactor", "reactor.sm", [0, 0], "port"),
-    module("fuel", "fuel-tank.sm", [0, 3], "starboard"),
-    module("coolant", "coolant-pump.sm", [1, 3], "starboard"),
-    module("battery", "battery.sm", [2, 3], "starboard"),
-    module("ammo", "magazine.ballistic.sm", [3, 3], "starboard"),
+    module("reactor", "reactor.sm", [0, 0], "fore"),
+    module("fuel", "fuel-tank.sm", [2, 0], "port"),
+    module("coolant", "coolant-pump.sm", [0, 2], "fore"),
+    module("battery", "battery.md", [0, 3], "fore"),
     module("life", "life-support.sm", [5, 0], "port"),
     module("core", "computer-core.sm", [5, 3], "starboard"),
     module("helm", "console.navigation.sm", [7, 1.5]),
@@ -277,13 +287,14 @@ export const PROVOST_PLAN = shuttle({
     lockButton: [5, 2.5, "aft"],
     hallButton: [5, 2.5],
     hallNormal: "fore",
-    secondHallButton: [3, 0.5, "aft"],
+    secondHallButton: [3, 3.5, "aft"],
   },
   markings: { name: "PROVOST", number: "CW-31", emblem: "lamp" },
 });
 
 export const TELFER_PLAN = shuttle({
   id: "ind.s.shuttle-plan",
+  revision: 2,
   name: "Telfer",
   description:
     "A square body with a narrow cab beside the lock, so the pilot sees who works outside.",
@@ -309,7 +320,7 @@ export const TELFER_PLAN = shuttle({
   ],
   rooms: [
     room("eng", "ENGINE", "engineering", [0, 0, 3, 4]),
-    room("lock", "WORK LOCK", "airlock", [3, 0, 5, 4]),
+    loadingLock("WORK LOCK", [3, 0, 5, 4], [3, 3, 4, 4]),
     room("bridge", "CAB", "cockpit", [5, 1, 8, 4]),
   ],
   edges: [
@@ -326,7 +337,6 @@ export const TELFER_PLAN = shuttle({
     module("fuel", "fuel-tank.sm", [0, 3], "starboard"),
     module("coolant", "coolant-pump.sm", [1, 3], "starboard"),
     module("battery", "battery.sm", [2, 3], "starboard"),
-    module("ammo", "magazine.ballistic.sm", [3, 3], "starboard"),
     module("life", "life-support.sm", [5, 1], "port"),
     module("core", "computer-core.sm", [5, 3], "starboard"),
     module("helm", "console.navigation.sm", [7, 2]),

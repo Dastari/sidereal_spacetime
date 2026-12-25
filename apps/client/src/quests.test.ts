@@ -1,3 +1,4 @@
+import { npcProfile } from "@sidereal/content/npcs";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -31,7 +32,12 @@ const row = (questId: string, more = {}) => ({
   ...more,
 });
 let rows: ReturnType<typeof row>[],
-  work: { npcId: string; name: string; ready: boolean }[] = [],
+  work: {
+    npcId: string;
+    name: string;
+    ready: boolean;
+    order?: boolean;
+  }[] = [],
   kept: Record<string, string>,
   spot: typeof here | undefined;
 const abandonQuest = vi.fn(async () => {}),
@@ -136,6 +142,16 @@ it("lists each person with work once, marks them, and lights the way to them", (
       way: true,
     }),
   );
+  // As the marks: whoever waits for a report comes before whoever only has work.
+  expect(quests.pins()).toEqual(
+    expect.arrayContaining([
+      { room: "exchange", name: "Short weight", ready: true },
+      expect.objectContaining({
+        name: npcProfile("keystone.general")!.name,
+        work: true,
+      }),
+    ]),
+  );
   log.visit("work:keystone.freight");
   expect(host.guide).toHaveBeenCalledWith("exchange");
   work = [];
@@ -167,6 +183,14 @@ it("leads somebody new without a quest to the nearest person with work, and on w
   expect(next()[0]![0]).toBe("work:keystone.freight");
   spot = here;
   expect(next()[0]![0]).toBe("work:keystone.arrivals-baggage");
+  // Goods for a shop are on the map, and no first errand.
+  const people = work;
+  work = [
+    { npcId: "keystone.general", name: "Ore", ready: false, order: true },
+  ];
+  expect(next()).toEqual([]);
+  expect(quests.pins()).toMatchObject([{ work: true }]);
+  work = people;
   // With a quest, or no longer new: nothing but the quests.
   rows = [row("a")];
   expect(next().map(([id]) => id)).toEqual(["a"]);
@@ -175,6 +199,29 @@ it("leads somebody new without a quest to the nearest person with work, and on w
   expect(next()).toEqual([]);
   expect(quests.target()).toBeUndefined();
   work = [];
+});
+it("has one idea for somebody new in space, and none with a quest or on a station", () => {
+  let level = 1,
+    spot: ReturnType<typeof host.spot> = undefined;
+  rows = [];
+  const quests = createQuests({
+      ...host,
+      spot: () => spot,
+      who: () => "me",
+      newcomer: () => level < 3,
+      idea: () => "You could cut ore.",
+    }),
+    next = () => quests.followed().map((q) => [q.id, q.steps[0]!.text]);
+  expect(next()).toEqual([["idea", "You could cut ore."]]);
+  expect(quests.target()).toBeUndefined();
+  spot = host.spot();
+  expect(next()).toEqual([]);
+  spot = undefined;
+  rows = [row("a")];
+  expect(next().map(([id]) => id)).toEqual(["a"]);
+  rows = [];
+  level = 3;
+  expect(next()).toEqual([]);
 });
 it("counts the time left of a quest that was taken before the page was loaded", () => {
   const micros = (secondsAgo: number) =>
@@ -267,6 +314,23 @@ it("points from every place to where the followed quest goes on", () => {
   );
   expect(questLead({ target: room, stations, spot: here })).toEqual({});
   expect(questLead({ target: undefined, stations })).toEqual({});
+  // To the helm from the deck of a station: to the hatch of the own ship, if it is docked there.
+  // On the gangway already, in no room yet.
+  const gangway = { station, deck: 2, x: 98.4, y: 139.3 };
+  expect(
+    questLead({ target, stations, spot: gangway }).deck!.distance,
+  ).toBeGreaterThan(20);
+  // In the lift that hangs over the hall: out by its door, not through its glass.
+  const lift = { station, deck: 3, x: 149, y: 91 },
+    out = questLead({ target, stations, spot: lift }).deck!;
+  expect(out).toMatchObject({ label: "Go here", deck: 3 });
+  const helmward = { target: targetOf("helm"), stations, spot: here },
+    ownShip = { deck: 2, x: at.x + 1, y: at.y };
+  expect(questLead(helmward)).toEqual({});
+  expect(questLead({ ...helmward, ownShip }).deck).toMatchObject({
+    ...ownShip,
+    label: "Your ship",
+  });
   // From a room far away: to the next door on the way, with the length of the whole way.
   const arrived = { station, deck: 2, x: 100, y: 136 },
     door = questLead({ target, stations, spot: arrived }).deck!;

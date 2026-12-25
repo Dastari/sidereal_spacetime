@@ -267,6 +267,7 @@ export function savePowerMeter(
     flowW: number;
     reserve: boolean;
   }[],
+  grid: ShownGrid,
   tick: bigint,
   now: boolean,
 ) {
@@ -280,7 +281,26 @@ export function savePowerMeter(
       chargeSteps(s.energyJ, s.capacityJ, s.reserve ? 20 : 100),
     ),
     flowW: stores.map((s) => Math.fround(twoDigits(s.flowW))),
+    totalJ: fourDigits(grid.energyJ),
+    generationW: fourDigits(grid.generationW),
+    demandW: fourDigits(grid.demandW),
   });
+}
+type ShownGrid = { energyJ: number; generationW: number; demandW: number };
+const fourDigits = (n: number) => Number(n.toPrecision(4));
+/** What the whole ship stores, makes and asks for. The exact figures change at every step in flight.
+ * Undefined for a ship that was not solved since the release that adds them. */
+export function shownGrid(db: ReadDb, shipId: string): ShownGrid | undefined {
+  if (!remembers(db)) return undefined;
+  const runId = orderOf(db, shipId)?.runId,
+    row = runId ? db.shipPowerMeter?.id.find(runId) : undefined;
+  return row && row.generationW >= 0
+    ? {
+        energyJ: row.totalJ,
+        generationW: row.generationW,
+        demandW: row.demandW,
+      }
+    : undefined;
 }
 /** The stores by device. Undefined for a ship that was not solved since #1220. */
 export function shownPower(db: ReadDb, shipId: string) {

@@ -5,7 +5,7 @@ import { drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawInputHint, type InputHint } from "./kit/display/input-hint";
-import { clampLines, drawText, nameLines } from "./kit/display/text";
+import { clampLines, drawText, nameLines, textWidth } from "./kit/display/text";
 import { flex, type Rect } from "./layout";
 import { drawPanelTitle } from "./machines/parts";
 import type { CanvasServiceView } from "./ship-systems";
@@ -88,12 +88,12 @@ export function buildLineLayout(view: Rect, tools: number) {
   const barW = Math.min(wide ? 700 : 720, view.w - 2 * edge);
   const stacked = barW < 560;
   // Names need room for a word: as many rows as that takes, up to half the screen.
-  const most = Math.floor((view.h / 2 - (stacked ? 150 : 78)) / 46);
+  const most = Math.floor((view.h / 2 - (stacked ? 158 : 78)) / 46);
   const rows = Math.max(
     1,
     Math.min(most, Math.ceil(places / Math.floor((barW - 14) / 84))),
   );
-  const barH = wide ? 106 : (stacked ? 150 : 78) + 46 * rows;
+  const barH = wide ? 106 : (stacked ? 158 : 78) + 46 * rows;
   const bar = {
     x: view.x + view.w - edge - barW,
     y: view.y + view.h - edge - barH,
@@ -153,7 +153,7 @@ export function buildLineLayout(view: Rect, tools: number) {
     x: row.x,
     y: bar.y + 14 + 46 * rows,
     w: stacked ? row.w : row.w - 342,
-    h: stacked ? 78 : 60,
+    h: stacked ? 86 : 60,
   };
   return { wide, stacked, panel: undefined, bar, list, buttons, text };
 }
@@ -284,30 +284,60 @@ export function drawBuildLine(
       ? "check"
       : "info";
   drawIcon(ui, { x: text.x, y: text.y + 4, w: 22, h: 22 }, mark, { color });
-  drawText(ui, pending ? "Building…" : state.status, text.x + 32, text.y, {
-    size: 18,
-    least: 13,
-    width: text.w - 32,
-  });
-  drawText(
-    ui,
-    wide ? state.price : state.price || state.note,
-    text.x + 32,
-    text.y + 24,
-    {
-      size: 14,
+  const words = pending ? "Building…" : state.status;
+  const room = text.w - 32;
+  // Two smaller lines where one is too long, and three without the price.
+  const one = textWidth(ui, words, 14, "label") <= room;
+  const two = clampLines(ui, words, room, 2, 14, "label");
+  const said = two.clipped ? clampLines(ui, words, room, 3, 13, "label") : two;
+  if (one)
+    drawText(ui, words, text.x + 32, text.y, {
+      size: 18,
+      least: 13,
+      width: room,
+    });
+  else
+    said.lines.forEach((line, i) =>
+      drawText(ui, line, text.x + 32, text.y - 2 + i * 16, {
+        size: two.clipped ? 13 : 14,
+      }),
+    );
+  // Without the list of prices beside it, the bar says what the chosen piece costs.
+  const tool = tools.find(({ id }) => id === state.selected);
+  const cost = tool && `${tool.name}: ${tool.text}`;
+  const { note } = state;
+  if (one || !two.clipped)
+    drawText(
+      ui,
+      wide ? state.price : state.price || cost || note,
+      text.x + 32,
+      text.y + (one ? 24 : 31),
+      {
+        size: one ? 14 : 13,
+        least: 11,
+        color: state.short ? palette.gold : palette.muted,
+        width: room,
+      },
+    );
+  // On a phone what the room has left finds a line of its own.
+  const left = stacked && one && !state.price && !!cost && !!note;
+  if (left)
+    drawText(ui, note, text.x + 32, text.y + 42, {
+      size: 12,
       least: 11,
-      color: state.short ? palette.gold : palette.muted,
-      width: text.w - 32,
-    },
-  );
+      color: palette.muted,
+      width: room,
+    });
   if (!wide)
-    clampLines(ui, state.metal, text.w - 32, stacked ? 2 : 1, 12).lines.forEach(
+    clampLines(ui, state.metal, room, stacked && one ? 2 : 1, 12).lines.forEach(
       (line, i) =>
-        drawText(ui, line, text.x + 32, text.y + 44 + i * 16, {
-          size: 12,
-          color: palette.muted,
-        }),
+        drawText(
+          ui,
+          line,
+          text.x + 32,
+          text.y + (left ? 59 : one ? 44 : 47) + i * (left ? 14 : 16),
+          { size: 12, color: palette.muted },
+        ),
     );
   const [turn, clear, build] = buttons;
   const press = (what: "turn" | "clear" | "build") => () => {

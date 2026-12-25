@@ -4,7 +4,9 @@ import {
   type ServiceRow,
 } from "@sidereal/canvas-ui/service-window";
 import type { DbConnection } from "@sidereal/net";
+import { constructionInstances } from "@sidereal/net/visited-ship";
 import { createOperationId } from "./operation-id";
+import { prefabShipOf } from "./prefab-objects";
 
 export type AirReading =
   ReturnType<DbConnection["db"]["ownShipAtmosphere"]["iter"]> extends Iterable<
@@ -29,8 +31,13 @@ export function pressure(row: AirReading) {
   // Never round an unsafe reading up across a pressure threshold.
   return (Math.floor(row.pressureKpa * 10) / 10).toFixed(1) + " kPa";
 }
-const roomName = (id: string) =>
+const spelledOut = (id: string) =>
   id.replace(/[-_:]+/g, " ").replace(/^./, (c) => c.toUpperCase());
+/** What the plan of the ship calls its rooms. */
+function roomNames(documentJson: string | undefined) {
+  const rooms = prefabShipOf(documentJson)?.doc.rooms ?? [];
+  return new Map(rooms.map((room) => [room.id, nameText(room.label)]));
+}
 
 /** The filtered projection grants visibility. The reducer decides vent access.
  * Passive pressure ticks do not change the valve's compare-and-swap revision. */
@@ -39,6 +46,10 @@ export function openAtmosphereService(
   close: () => void,
   invalidate: () => void,
 ) {
+  const plans = new Map<
+    string,
+    { document?: string; rooms: ReadonlyMap<string, string> }
+  >();
   let selected: Target | undefined;
   let pending = false,
     disposed = false,
@@ -176,6 +187,18 @@ export function openAtmosphereService(
       });
       return view;
     }
+    const roomName = (shipId: string, id: string) => {
+      const document = constructionInstances(db).find(
+        (ship) => ship.id === shipId,
+      )?.documentJson;
+      const kept = plans.get(shipId);
+      const plan =
+        kept && kept.document === document
+          ? kept
+          : { document, rooms: roomNames(document) };
+      plans.set(shipId, plan);
+      return plan.rooms.get(id) ?? spelledOut(id);
+    };
     const names = new Map([...db.ownShips.iter()].map((s) => [s.id, s.name]));
     for (const passenger of db.currentPassengerInterior.iter()) {
       if (
@@ -234,7 +257,7 @@ export function openAtmosphereService(
         );
       const remote = row.shipId !== character.shipId;
       rows.push(
-        { kind: "heading", text: roomName(row.compartmentId) },
+        { kind: "heading", text: roomName(row.shipId, row.compartmentId) },
         {
           kind: "facts",
           facts: [
@@ -324,7 +347,7 @@ export function openAtmosphereService(
           kind: "entry",
           id: "atmosphere-room-" + row.id,
           mark: "room",
-          title: roomName(compartmentId),
+          title: roomName(shipId, compartmentId),
           detail:
             condition(row) + " · " + (row.powered ? "Powered" : "No power"),
           meta: pressure(row),

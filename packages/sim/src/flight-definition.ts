@@ -484,7 +484,7 @@ export function compileFlightDefinition(
     !Array.isArray(input.fittings) ||
     input.fittings.length > 256 ||
     !Array.isArray(input.cargo) ||
-    input.cargo.length > 512 ||
+    input.cargo.length > 4096 ||
     !Array.isArray(input.crew) ||
     input.crew.length > 256 ||
     !input.catalog ||

@@ -1,3 +1,4 @@
+import { shipAmmoItemId } from "./ship-ammunition";
 import { isJumpPart, jumpPartModel } from "./jump-parts";
 import { isContraband } from "./contraband";
 import { silencerItem } from "./silencers";
@@ -290,6 +291,8 @@ const PARTS: Record<string, string> = {
   "gravity-unit": "metal-frame coil",
   "crew-bunk": "metal-frame armor-liner",
 };
+/** Light enough for one person, but it takes the big machine. */
+const MISSILE = shipAmmoItemId("missile-std");
 /** Undefined for something of no known family: `item-sources.test.ts` asks for a recipe then. */
 function personalParts(item: InventoryDefinition): string | undefined {
   const { id } = item;
@@ -499,7 +502,7 @@ export function manufacturingCatalog() {
     const facility =
       item.massKg >= 300
         ? "fabricator_lg"
-        : item.massKg >= 40
+        : item.massKg >= 40 || item.id === MISSILE
           ? "fabricator_md"
           : "fabricator_sm";
     const kg = item.massKg * output;
@@ -521,8 +524,9 @@ export function manufacturingCatalog() {
         SM: "fabricator_sm",
         MD: "fabricator_md",
         LG: "fabricator_lg",
-        XL: "drydock",
-        XXL: "drydock",
+        // Players cannot put up a drydock (#1435).
+        XL: "fabricator_lg",
+        XXL: "fabricator_lg",
       } as const
     )[c.sizeClass];
     const inputs = PARTS[c.kind];

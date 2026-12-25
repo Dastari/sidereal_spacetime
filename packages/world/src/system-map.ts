@@ -1,6 +1,6 @@
 import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
 import { SERVICE_DEPOTS } from "@sidereal/content/star-systems";
-import { rockInStation } from "./station-rocks";
+import { keepClear, rockInStation } from "./station-rocks";
 import { stationDistanceM } from "@sidereal/sim/station-structure";
 import { stationStructureFor } from "./station-plans";
 import { bodiesChanged, placedCellOf, vicinityOf } from "./ship-place";
@@ -8,6 +8,7 @@ import { activeCharacterFor } from "./active-character";
 import { spaceVista } from "@sidereal/content/environment";
 import { celestialAsset } from "@sidereal/content/celestial-assets";
 import { publishZones } from "./zones";
+import { planMapGates, type MapGateHooks } from "./system-gates";
 import { spaceRegion } from "@sidereal/sim/space-background";
 import {
   t,
@@ -40,7 +41,8 @@ import { requireGrant, operation, receipt } from "./construction";
 import { allShipMotions, shipMotionOf, shipMotionsIn } from "./ship-motion";
 import {
   nearbyProceduralFieldRocks,
-  proceduralFieldsOverlapPoint,
+  depleteFieldRock,
+  proceduralRocksNear,
   pruneFieldRockStates,
 } from "./asteroid-fields";
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -178,10 +180,9 @@ function projection(ctx: Rows, id: string) {
   const doc: SystemMapDocument = stored
     ? JSON.parse(stored.documentJson)
     : firstMap(ctx, id, bodies);
-  if (doc.gates === undefined) {
-    const gates = liveGates(ctx, id);
-    if (gates.length) doc.gates = gates;
-  }
+  // The world has the gates, a map only shows them: gates change without their map as well.
+  // Also when there are none, so that undo takes away the first one.
+  if (ctx.db.transitGateStructure) doc.gates = liveGates(ctx, id);
   if (doc.depots === undefined) {
     const depots = liveDepots(id);
     if (depots.length) doc.depots = depots;
@@ -291,7 +292,7 @@ const MAP_EDITS_MOST = 1000;
 export const liveSystemMap = (ctx: Rows, id: string) => projection(ctx, id);
 export const systemMapName = (ctx: Rows, id: string): string =>
   (JSON.parse(liveSystemMap(ctx, id).documentJson) as SystemMapDocument).name;
-export interface MapBodyArchiveHooks {
+export interface MapBodyArchiveHooks extends MapGateHooks {
   onDeleteBody?: (
     body: Record<string, unknown>,
     motion: Record<string, unknown>,
@@ -325,6 +326,9 @@ export function putSystemMap(
   hooks?: MapBodyArchiveHooks,
   /** Only the checks: nothing is written, and the revision is that of now. */
   trial = false,
+  /** New rocks that would stand on a ship or a person are taken away, as if they were mined, and come
+   * back elsewhere. Otherwise the map is refused. */
+  makeRoom = false,
 ): bigint {
   const { db } = ctx,
     old = db.systemMapDefinition.id.find(doc.id),
@@ -395,11 +399,19 @@ export function putSystemMap(
         : generateMapFields(doc);
   if (population?.some(overShip))
     throw new SenderError("Asteroid field overlaps a live ship safety area");
-  if (
-    ships.some((s) => proceduralFieldsOverlapPoint(doc, s, 100)) ||
-    evas.some((e) => proceduralFieldsOverlapPoint(doc, e, 100))
-  )
+  // Rocks that are there already are in nobody's way.
+  const clear = keepClear(db, doc.id),
+    known = new Set(before?.fields.map((f) => JSON.stringify(f))),
+    fresh = {
+      ...doc,
+      fields: doc.fields.filter((f) => !known.has(JSON.stringify(f))),
+    },
+    inTheWay = [...ships, ...evas].flatMap((s) =>
+      proceduralRocksNear(fresh, s, 100, clear),
+    );
+  if (inTheWay.length && !makeRoom)
     throw new SenderError("Asteroid field overlaps a live ship safety area");
+  const writeGates = planMapGates(ctx, doc, hooks);
   if (trial) return old?.revision ?? 0n;
   if (!system)
     db.worldSystem.insert({
@@ -466,8 +478,17 @@ export function putSystemMap(
     });
   }
   bodiesChanged(db);
+  writeGates?.();
   if (population) writeMapFields(ctx, doc, population);
   pruneFieldRockStates(db, doc.id, new Set(doc.fields.map((f) => f.id)));
+  for (const rock of inTheWay)
+    depleteFieldRock(
+      db,
+      doc.id,
+      rock,
+      ctx.timestamp.microsSinceUnixEpoch,
+      doc.fields.find(({ id }) => id === rock.fieldId)?.respawnSeconds,
+    );
   const revision = (old?.revision ?? 0n) + 1n,
     row = { id: doc.id, revision, documentJson: JSON.stringify(doc) };
   if (old) db.systemMapDefinition.id.update(row);

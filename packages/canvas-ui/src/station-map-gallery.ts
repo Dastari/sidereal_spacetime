@@ -16,6 +16,7 @@ export const stationMapPage: KitPage = {
         questPins: [
           { room: "atrium", name: "Find your feet" },
           { room: "ring", name: "Patrol around the station", ready: true },
+          { room: "food", name: "Noodle cook", work: true },
         ],
       }),
       {

@@ -2,7 +2,8 @@ import { describe, expect, test } from "vitest";
 import { DIALOGUES } from "@sidereal/content/stories/dialogues";
 import { QUESTS } from "@sidereal/content/stories/quests";
 import { REACTIONS } from "@sidereal/content/stories/reactions";
-import type { StepQuest } from "@sidereal/scripting/rules";
+import type { QuestStep, StepQuest } from "@sidereal/scripting/rules";
+import { QUEST_KIND } from "@sidereal/sim/rule-definitions";
 import {
   PLAYER_PRESETS,
   actionListGroups,
@@ -13,10 +14,12 @@ import {
   createQuestTryout,
   defaultAction,
   defaultCondition,
+  defaultQuestStep,
   dialogueGraph,
   musicOptions,
   questGraph,
   speakerCandidates,
+  stepInWords,
   storyAuditTraces,
   storyBoardGraph,
   storyCatalogues,
@@ -154,6 +157,18 @@ describe("vocabulary-locked conditions and actions", () => {
   });
 });
 
+test("the words of a step follow what it asks for until the author writes their own", () => {
+  const blank = QUEST_KIND.template("x") as unknown as { steps: QuestStep[] },
+    step = blank.steps[0]!,
+    hangar = stepInWords({ ...step, place: "keystone.h1" } as QuestStep, step);
+  expect(hangar.text).toBe("Visit Hangar 1");
+  const own = { ...hangar, text: "Look for the crate" };
+  expect(
+    stepInWords({ ...own, place: "keystone.atrium" } as QuestStep, own).text,
+  ).toBe("Look for the crate");
+  expect(defaultQuestStep("a", "talk").text).toMatch(/^Talk to /);
+});
+
 describe("live diff and try-out", () => {
   test("summarizes semantic differences for dialogues and quests", () => {
     const live = QUESTS["quest-system-check"]! as StepQuest;
@@ -164,6 +179,18 @@ describe("live diff and try-out", () => {
     };
     const diff = storyDifferences("quest", live, draft);
     expect(diff.map((d) => d.id)).toEqual(["music", "reward"]);
+    const { gives: _, ...noodles } = QUESTS["hot-noodles"]! as StepQuest;
+    expect(
+      storyDifferences("quest", QUESTS["hot-noodles"], {
+        ...noodles,
+        minutes: 6,
+        fails: ["fallen", "caught"],
+      }),
+    ).toMatchObject([
+      { id: "minutes", before: "4 min", after: "6 min" },
+      { id: "fails", before: "fallen", after: "caught, fallen" },
+      { id: "gives", before: "1 cargo-box", after: "Nothing" },
+    ]);
   });
 
   test("walks all four step kinds on quest-system-check and respects step.when", () => {
@@ -233,6 +260,21 @@ describe("live diff and try-out", () => {
     sim.signal("weapon-lowered");
     expect(sim.state).toBe("watched");
   });
+});
+
+test("a new opening is one change, not one for each opening below it", () => {
+  const before = DIALOGUES["general-keystone"]!,
+    entries = [
+      ...before.entries.slice(0, 2),
+      { when: { is: "tester" as const }, go: "hello" },
+      ...before.entries.slice(2),
+    ];
+  const added = storyDifferences("dialogue", before, { ...before, entries });
+  expect(added.map((c) => [c.id, c.before])).toEqual([
+    ["entries.2", undefined],
+  ]);
+  const gone = storyDifferences("dialogue", { ...before, entries }, before);
+  expect(gone.map((c) => [c.id, c.after])).toEqual([["entries.2", undefined]]);
 });
 
 describe("quest board and audit helpers", () => {

@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { randomUUID } from "node:crypto";
 import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
 import type { DraftList } from "@sidereal/sim/developer-draft";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { designLines } from "@sidereal/sim/vessel-lines";
+import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import type { StationDraftDetail } from "@sidereal/sim/station-draft";
 import type { VesselDraftDetail } from "@sidereal/sim/vessel-draft";
 import { stationStructureFor } from "./station-plans";
@@ -126,6 +129,52 @@ describe("rights", () => {
 });
 
 describe("a draft", () => {
+  test("keeps pipes and cables by the rules of the player, with undo", () => {
+    const id = open(),
+      { document } = read(id),
+      { revision } = defaultPrefabComponentCatalog(),
+      cables = designLines(document, revision).routes.filter(
+        (r) => r.networkKind === "power",
+      ),
+      [a, b] = cables,
+      lay = (more = {}) => ({
+        ...{ do: "edit" },
+        commands: [
+          {
+            ...{ do: "lay-line", kind: "power", corners: [] },
+            ...{ from: a!.toNodeId, to: b!.toNodeId, ...more },
+          },
+        ],
+      });
+    const take = (line: string) => ({
+      ...{ do: "edit", commands: [{ do: "take-line", id: line }] },
+    });
+    expect(() => change(id, take(b!.routeId))).toThrow("Lay another line");
+    expect(() => change(id, lay({ to: "mount:none" }))).toThrow(
+      "joins two machines",
+    );
+    change(id, lay());
+    change(id, take(b!.routeId));
+    expect(read(id).document.serviceLines).toHaveLength(
+      designLines(document, revision).routes.length,
+    );
+    expect(steps(id)[0]).toMatch(/^Laid a power cable from /);
+    // What is built from it says the same.
+    change(id, { do: "publish" });
+    const [blueprint] = [...db().constructionBlueprint.iter()].filter(
+      (row: any) => row.workspaceId === "developer:vessel",
+    );
+    expect(
+      JSON.parse(blueprint.canonical).prefab.document.serviceLines,
+    ).toHaveLength(read(id).document.serviceLines!.length);
+    change(id, { do: "undo" });
+    change(id, { do: "undo" });
+    expect(read(id).document).toEqual(document);
+    change(id, { do: "redo" });
+    expect(read(id).document.serviceLines).toContainEqual(
+      expect.objectContaining({ from: a!.toNodeId, to: b!.toNodeId }),
+    );
+  });
   test("goes back and forth through its steps, also for somebody who comes later", () => {
     const id = open(),
       start = chair(id);
@@ -293,6 +342,48 @@ describe("a draft", () => {
 });
 
 describe("station drafts", () => {
+  test("furniture placed in a draft stands in the published station, and a file cannot bring its own collision", () => {
+    const read = (id: string) =>
+        readDeveloperAnswer<StationDraftDetail>(
+          worldModule.developerDraft(asked(admin), { id }),
+        ),
+      draft = randomUUID(),
+      room = "guns",
+      rows = [...KEYSTONE_FURNISH.rooms[room]!, ["crate.m", 92, 95, 0, 0]];
+    change(draft, {
+      ...{ do: "open", kind: "station", name: "Shop", design: "keystone" },
+    });
+    change(draft, {
+      do: "edit",
+      commands: [{ do: "set-furniture", room, rows }],
+    });
+    const { document } = read(draft),
+      again = randomUUID();
+    change(again, {
+      ...{ do: "open", kind: "station", name: "From a file" },
+      document: {
+        ...document,
+        furnish: { ...document.furnish, blockers: { [room]: [] } },
+      },
+    });
+    expect(read(again).document).toEqual(document);
+    change(again, { do: "publish" });
+    const planRevision = Math.max(
+        ...[...db().constructionBlueprint.iter()].map((b) =>
+          Number(b.sourceRevision),
+        ),
+      ),
+      station = stationStructureFor(db(), {
+        ...{ stationId: "furnished", planId: "keystone", planRevision },
+      })!,
+      count = (s: typeof station) =>
+        s.decks
+          .get(s.rooms.get(room)!.deck)!
+          .blockers.filter((b) => b.room === room && b.kind === "furnish")
+          .length;
+    expect(count(station)).toBe(KEYSTONE_FURNISH.blockers[room]!.length + 1);
+  });
+
   test("edits Keystone, protects live-referenced IDs, publishes immutable rev 2 without touching live stations, and resolves via stationStructureFor", () => {
     const stationList = (who = admin) =>
       readDeveloperAnswer<DraftList>(

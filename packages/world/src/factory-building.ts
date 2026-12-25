@@ -14,6 +14,7 @@ import {
   inventoryDefinition,
   isInventoryItem,
 } from "@sidereal/content/inventory";
+import { goesToFreight } from "@sidereal/content/factory";
 import { SCRAP, scrapOf } from "@sidereal/content/recycling";
 import type { Bill } from "@sidereal/content/industry-core";
 import { CARGO_STANDING_OFFSET_M } from "@sidereal/sim/cargo-containers";
@@ -36,11 +37,12 @@ import {
   orderNeeds,
   handStock,
   handTake,
-  shipPartOf,
+  ofHands,
 } from "@sidereal/sim/factory-orders";
 import { machineBudget } from "@sidereal/sim/machine-budget";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
+import { madeLevel } from "@sidereal/content/research";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { payFromCrates, storeInCrates } from "./building-metal";
 import { canAccessShipCargo } from "./cargo-containers";
@@ -62,6 +64,8 @@ import { breakUp } from "./inventory-operations";
 import { carriedGoods, changePack, goodsText, packTakes } from "./pack-goods";
 import { berthClaimOf } from "./station-berths";
 import { keepFreight } from "./station-freight";
+import { deliver } from "./station-shops";
+import { characterLevel } from "./item-gear";
 import { usableNow } from "./ship-stores-fit";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -243,7 +247,7 @@ export function buildFactoryLine(
     const lost = Object.keys(goods).find((id) => !isInventoryItem(id));
     if (lost)
       fail(
-        shipPartOf(lost)
+        ofHands(lost)
           ? "Take the finished part out of the machine first"
           : "Stop its order and let the machine run empty first",
       );
@@ -260,7 +264,13 @@ export function buildFactoryLine(
     const homeless = storeInCrates(ctx, a, room, deckId, rest, sourceOf);
     if (Object.keys(homeless).length)
       fail(
-        `Your pack has no room for ${goodsText(a, homeless)}, and no crate here has either`,
+        `Your pack has no room for ${goodsText(a, homeless)}` +
+          (layout.stores.length ||
+          !stores.some(({ storeId }) => removed.includes(storeId))
+            ? ", and no crate here has either"
+            : back.length > 1
+              ? ". Leave one crate here until last, and they go into it"
+              : ". Make room in it first"),
       );
     changePack(ctx, a, taken, "factory-building", sourceOf);
     if (
@@ -380,9 +390,9 @@ export function scrapInMachine(
     if (!floor) fail("This line cannot go on");
   });
 }
-/** Take goods out of a slot of a small machine: as much as the pack takes. A ship
- * part is too heavy for that: people of the station bring it to its Freight exchange,
- * where drones and yards look for it. */
+/** Take goods out of a slot of a small machine: as much as the pack takes. What is too heavy for
+ * that, as every ship part is, people of the station bring to its Freight exchange, where drones and
+ * yards look for it. A gun or a garment gets its quality here, at the level of whoever ordered it. */
 export function unloadFactoryMachine(
   ctx: Context,
   args: Operation & { lineId: string; machineId: string; slot: string },
@@ -395,8 +405,38 @@ export function unloadFactoryMachine(
     const floor = settleLine(ctx, lineId, (now) => {
       const goods = handStock(now, machineId, slot);
       if (!Object.keys(goods).length) fail("Nothing lies in this slot");
-      const parts = Object.keys(goods).filter(shipPartOf);
-      if (parts.length) {
+      const things = Object.keys(goods).filter(ofHands),
+        light = things.find((id) => !goesToFreight(now.catalog.get(id)!));
+      if (light) {
+        const id = ofHands(light)!;
+        const { [light]: n = 0 } = goods;
+        const { [id]: fits } = packTakes(ctx, a, { [id]: n });
+        if (!fits)
+          return fail("Your pack has no room: it is full or too heavy");
+        const makerId =
+          ctx.db.factoryOrder.id.find(`${lineId}#${machineId}`)?.characterId ??
+          a.actor.id;
+        deliver(
+          ctx,
+          a,
+          {
+            definitionId: id,
+            level: madeLevel(characterLevel(ctx, makerId)),
+          },
+          fits,
+          `made:${ctx.newUuidV4().toString()}`,
+          false,
+          {
+            itemSource: CRAFTED_ITEM_SOURCE,
+            rollSource: "crafted",
+            reason: "made",
+            makerId,
+          },
+        );
+        handTake(now, machineId, slot, { [light]: fits });
+        return;
+      }
+      if (things.length) {
         const berth = berthClaimOf(ctx.db, line.instanceId);
         const stationId =
           readStationDeckId(line.deckId)?.stationId ??
@@ -405,13 +445,13 @@ export function unloadFactoryMachine(
           return fail(
             "This is too heavy to carry. Dock at a station, and it goes to the Freight exchange there",
           );
-        for (const id of parts) {
+        for (const id of things) {
           const { [id]: n } = goods;
           keepFreight(
             ctx,
             a.actor,
             stationId,
-            shipPartOf(id)!,
+            ofHands(id)!,
             "common",
             n!,
             undefined,

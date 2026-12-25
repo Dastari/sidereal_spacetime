@@ -13,6 +13,8 @@ export interface LeadInput {
   target: QuestTarget | undefined;
   /** On a station: where. */
   spot?: StationSpot;
+  /** There: in front of the hatch of the own ship. */
+  ownShip?: { deck: number; x: number; y: number };
   /** On foot on the own ship. */
   aboard?: {
     helm?: { x: number; y: number };
@@ -62,23 +64,29 @@ const middle = (points: readonly (readonly [number, number])[]) => {
 };
 
 export function questLead(input: LeadInput): QuestLead {
-  const { target, spot, aboard, stations } = input;
+  const { target, spot, ownShip, aboard, stations } = input;
   if (!target) return {};
   if (spot) {
     const station = hostedStation(spot.station);
-    if (target.kind === "helm" || target.planId !== station?.plan.id) return {};
-    const person = target.person && npcPlaces(station).get(target.person),
+    if (!station) return {};
+    const ship = target.kind === "helm";
+    if (ship ? !ownShip : target.planId !== station.plan.id) return {};
+    const point = ship
+        ? ownShip
+        : target.person && npcPlaces(station).get(target.person),
       here = station.roomAt(spot.deck, spot.x, spot.y)?.id,
-      goal = person
-        ? station.roomAt(person.deck, person.x, person.y)?.id
-        : target.room,
+      goal = point
+        ? station.roomAt(point.deck, point.x, point.y)?.id
+        : ship
+          ? undefined
+          : target.room,
       next = goal && goal !== here ? stationNextStep(spot, goal) : undefined;
     if (next) return { deck: { ...next, label: "Go here" } };
-    if (person)
-      return {
-        deck: { x: person.x, y: person.y, deck: person.deck, label: "Talk" },
-      };
-    const room = target.room ? station.rooms.get(target.room) : undefined;
+    if (point) {
+      const { x, y, deck } = point;
+      return { deck: { x, y, deck, label: ship ? "Your ship" : "Talk" } };
+    }
+    const room = goal ? station.rooms.get(goal) : undefined;
     // In the room itself nothing is left to point at.
     return room && here !== room.id
       ? {

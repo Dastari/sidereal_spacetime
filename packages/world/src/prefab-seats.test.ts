@@ -50,6 +50,7 @@ import {
   releaseConstructionSeat,
   ownConstructionSeat,
 } from "./construction-interactions";
+import { shipSeatsOf } from "./seat-reach";
 
 function store(key = "id", indices: Record<string, string> = {}) {
   const rows: any[] = [];
@@ -352,6 +353,44 @@ test("warm seat geometry still reflects document replacements", () => {
   expect(bed()?.enabled).toBe(true);
 });
 
+test("used places cost the list no further look at the plan of the ship (#616)", () => {
+  const f = fixture("fed.m.crest");
+  const list = () => constructionInteractionView(f.ctx);
+  const before = list();
+  for (const { id, placementId } of before) {
+    const placedObjectId = `ship:deck:${placementId}`;
+    f.db.interactionObject.insert({
+      id,
+      shipId: "ship",
+      placementId: placedObjectId,
+      revision: 1n,
+      enabled: true,
+    });
+    f.db.constructionInteractionBinding.insert({
+      objectId: id,
+      placedObjectId,
+      instanceId: "ship",
+      deckId: "deck",
+      sourceId: placementId,
+      instanceRevision: 1n,
+      recoveryRequested: false,
+      recoveryReason: "",
+    });
+  }
+  const plans = vi.spyOn(f.db.constructionInstance.id, "find");
+  const parsed = vi.spyOn(JSON, "parse");
+  const used = list();
+  const [plansRead, documentsParsed] = [
+    plans.mock.calls.length,
+    parsed.mock.calls.filter(([text]) => String(text).length > 10_000).length,
+  ];
+  parsed.mockRestore();
+  expect(before.length).toBeGreaterThan(5);
+  expect(used).toEqual(before);
+  expect(documentsParsed).toBe(0);
+  expect(plansRead).toBeLessThan(before.length);
+});
+
 test("bed descriptors are read-only; first sit uses existing exclusive seat, clears input and safe exit", () => {
   const f = fixture();
   const rows = constructionInteractionView(f.ctx);
@@ -495,4 +534,21 @@ test("current source revision and access are rechecked; obstructed disconnect ex
     }),
   ).toThrow();
   expect(f.db.couchSeat.rows).toHaveLength(0);
+});
+
+test("twenty ships in use at the same time keep their places at hand", () => {
+  const documentJson = JSON.stringify(
+      prefabConstructionDocument(
+        prefabById("fed.s.wren")!,
+        defaultPrefabComponentCatalog(),
+      ),
+    ),
+    ships = Array.from({ length: 20 }, (_, i) => ({
+      id: `s${i}`,
+      documentJson,
+    })),
+    seats = () => ships.map((ship) => shipSeatsOf({ db: {} }, ship));
+  const first = seats();
+  expect(first[0]!.length).toBeGreaterThan(0);
+  for (const [i, places] of seats().entries()) expect(places).toBe(first[i]);
 });

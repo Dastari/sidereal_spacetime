@@ -4,6 +4,7 @@ import type { Infer } from "spacetimedb";
 import type { shipAutopilot } from "./ship-autopilot-tables";
 import type { shipTransit } from "./shared-world-tables";
 import { wakeShip } from "./ship-rest";
+import { endField } from "./supercruise";
 
 export type AutopilotOrder = Infer<typeof shipAutopilot.rowType>;
 type Transit = Infer<typeof shipTransit.rowType>;
@@ -18,7 +19,7 @@ type OrderDb = {
   shipTransit?: {
     shipId: {
       find(id: string): Transit | null | undefined;
-      delete(id: string): unknown;
+      update(row: Transit): unknown;
     };
   };
 };
@@ -41,15 +42,16 @@ export const endedOrder = (
   ...order,
   ...{ active: false, stage: "", reason, legX: undefined, legY: undefined },
   ...{ attempts: 0, retryMicros: 0n, lostMicros: 0n, aloneMicros: 0n },
+  ...{ dock: "", stillMicros: 0n },
 });
 
-/** Lets go of the ship at once, and of the supercruise field it holds. Without an order: nothing. */
+/** Lets go of the ship at once. The supercruise field it holds runs down. Without an order: nothing. */
 export function endShipAutopilot(db: OrderDb, shipId: string, reason: string) {
   const order = activeAutopilot(db, shipId);
   if (!order) return false;
   db.shipAutopilot!.shipId.update(endedOrder(order, reason));
   const field = db.shipTransit?.shipId.find(shipId);
-  if (field && heldByAutopilot(field)) db.shipTransit!.shipId.delete(shipId);
+  if (field && heldByAutopilot(field)) endField(db, shipId);
   wakeShip(db, shipId);
   return true;
 }

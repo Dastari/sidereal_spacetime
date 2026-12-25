@@ -47,6 +47,8 @@ export interface QuestHost {
   who?(): string | undefined;
   /** Somebody new, who is told where work is while they have none. */
   newcomer?(): boolean;
+  /** What such a player could do in space, in one line. */
+  idea?(): string | undefined;
   /** Optional call point for the active quest's music track id (player supplied separately). */
   setMusic?(trackId: string | undefined): void;
   failed(error: unknown): void;
@@ -269,7 +271,10 @@ export function createQuests(host: QuestHost) {
     // Before the server has sent the quests there is no telling that there are none.
     if (!station || !owner || !host.newcomer?.() || rows().some(goesOn))
       return void (nextWork = undefined);
-    const people = [...marks()].flatMap(([id, ready]) => (ready ? [] : [id])),
+    // Hauling ore is nothing for somebody's first day.
+    const people = workRows().flatMap(({ npcId, ready, order }) =>
+        ready || order ? [] : [npcId],
+      ),
       metres = (id: string) => {
         const at = npcPlaces(station).get(id);
         return at && at.deck === spot.deck
@@ -310,7 +315,24 @@ export function createQuests(host: QuestHost) {
     const quests = read(),
       id = workLead()?.leadsTo.slice("person:".length),
       person = id && workViews().find((one) => one.id === `work:${id}`);
-    if (!person) return quests;
+    if (!person) {
+      // Before the server has sent the quests there is no telling that there are none.
+      const text =
+        owner && host.newcomer?.() && !host.spot() && !rows().some(goesOn)
+          ? host.idea?.()
+          : undefined;
+      return text
+        ? [
+            ...quests,
+            {
+              ...{ id: "idea", name: "", giver: "", place: "", level: 1 },
+              ...{ parts: [], steps: [{ text, done: false }], idea: true },
+              ...{ reward: { money: [], items: [] }, ready: false },
+              ...{ tracked: true, way: false },
+            },
+          ]
+        : quests;
+    }
     return [
       ...quests,
       {
@@ -428,7 +450,7 @@ export function createQuests(host: QuestHost) {
     const room = row && roomOf(row.leadsTo, spot);
     if (!room || host.guide(room)) guided = key;
   }
-  /** Tracked quests targeting a room on the current station, for the Station Map. */
+  /** For the Station Map: where tracked quests lead on this station, and who else has work there. */
   function pins(): StationMapQuestPin[] {
     const spot = host.spot();
     if (!spot) return [];
@@ -442,6 +464,21 @@ export function createQuests(host: QuestHost) {
       if (!existing || (ready && !existing.ready))
         byRoom.set(room, { room, name: row.name, ready });
     }
+    const offers = new Map<string, Set<string>>();
+    // Whoever has a mark over the head is on the map, also for a quest that is not followed.
+    for (const { npcId, name, ready } of workRows()) {
+      const room = ready && roomOf(`person:${npcId}`, spot);
+      if (room && !byRoom.get(room)?.ready)
+        byRoom.set(room, { room, name, ready });
+    }
+    for (const { npcId, ready } of workRows()) {
+      const room = !ready && roomOf(`person:${npcId}`, spot);
+      if (!room || byRoom.has(room)) continue;
+      const names = offers.get(room) ?? new Set();
+      offers.set(room, names.add(npcProfile(npcId)?.name ?? ""));
+    }
+    for (const [room, names] of offers)
+      byRoom.set(room, { room, name: [...names].join(" and "), work: true });
     return [...byRoom.values()];
   }
   return {

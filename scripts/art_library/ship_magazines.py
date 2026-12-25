@@ -3,7 +3,8 @@
 blender -b --factory-startup -noaudio -P scripts/art_library/ship_magazines.py [-- --check]
 
 Writes them into the pinned models of the ships (ship_parts.py), in the outline of the boxes they replace. Drawn like
-the station's pieces, the front to -Y, the back at the wall."""
+the station's pieces, the front to -Y, the back at the wall. The rounds are `~stock`: the game shows as many as there
+are (packages/render/src/magazine-stock.ts knows where they stand)."""
 
 import sys
 from math import cos, pi, sin
@@ -198,7 +199,10 @@ if __name__ == "__main__":
     from ship_paint import LAMPS, PAINT, rows  # noqa: E402
     from ship_parts import write  # noqa: E402
 
-    given = {name: rows(FITTINGS["module." + name](0)) for name in SIZE}
+    def stocked(tag):
+        return tag + "~stock" if tag.startswith("fix_") else tag
+
+    given = {name: [(stocked(tag), *face) for tag, *face in rows(FITTINGS["module." + name](0))] for name in SIZE}
     tags = {tag for faces in given.values() for tag, *_ in faces}
     paint = {**PAINT, **{t: t.split("_")[1] for t in tags if t.startswith("cab_")}}
     write({name: (lambda n=name: given[n]) for name in SIZE}, [(t, *LAMPS[t]) for t in sorted(tags) if t in LAMPS], paint)

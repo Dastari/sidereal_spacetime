@@ -20,11 +20,14 @@ import {
 import {
   STATION_BODY_RADIUS_M,
   stationDeckElevation,
-  stationDistanceM,
   wingToStation,
 } from "@sidereal/sim/station-structure";
 import { shuttleStop } from "@sidereal/sim/station-shuttle";
 import { freeStationSpot } from "@sidereal/sim/station-walk";
+import {
+  inWayOfNewPeople,
+  onlyPeopleDiffer,
+} from "@sidereal/sim/station-people-change";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { activeCharacterFor } from "./active-character";
 import { clearAim } from "./combat";
@@ -48,6 +51,9 @@ import {
 import { developerRights } from "./developer";
 import { beforeStationWalk, onStationLeave } from "./station-hooks";
 import { startOutlook } from "./station-outlook";
+import { distanceToStation, stationKnownTo } from "./station-near";
+
+export { distanceToStation, stationKnownTo };
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -61,18 +67,6 @@ const BODY_SPACING_M = 0.8;
 const fail = (message: string): never => {
   throw new SenderError(message);
 };
-
-/** May this account know that the station exists? */
-export function stationKnownTo(
-  db: Pick<ReadContext["db"], "stationTester">,
-  host: Pick<Host, "stage">,
-  owner: Context["sender"],
-) {
-  return (
-    host.stage === "public" ||
-    (host.stage === "testers" && !!db.stationTester.owner.find(owner))
-  );
-}
 
 // ---------------------------------------------------------------- operator
 
@@ -109,11 +103,40 @@ export function placeStation(
     createdMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
 }
+type Placed = Omit<Host, "revision" | "updatedMicros">;
+/** Both layouts, when a station stays where it is and gets nothing but other people. */
+function otherPeopleOnly(db: Context["db"], old: Placed, next: Placed) {
+  if (
+    old.planId !== next.planId ||
+    old.planRevision === next.planRevision ||
+    old.systemId !== next.systemId ||
+    old.x !== next.x ||
+    old.y !== next.y ||
+    old.heading !== next.heading
+  )
+    return undefined;
+  const before = stationStructureFor(db, old),
+    after = stationStructureFor(db, next);
+  return before && after && onlyPeopleDiffer(before, after)
+    ? { before, after }
+    : undefined;
+}
+/** True when a new revision has only other people, and may come while the station is in use. Fails
+ * when somebody aboard is where a new person will be. */
+export function peopleMayChange(ctx: Context, old: Placed, next: Placed) {
+  const both = otherPeopleOnly(ctx.db, old, next);
+  if (!both) return false;
+  for (const { body, deck, x, y } of stationPeople(ctx, old.stationId)) {
+    const who = inWayOfNewPeople(both.before, both.after, { deck, x, y });
+    if (who)
+      fail(
+        `${body.name} is where ${who} will be. They have to step aside first`,
+      );
+  }
+  return true;
+}
 /** The one check and write of a station's place, plan and stage. The caller has the right to it. */
-export function writeStation(
-  ctx: Context,
-  args: Omit<Host, "revision" | "updatedMicros">,
-) {
+export function writeStation(ctx: Context, args: Placed) {
   const { db } = ctx;
   if (!/^[a-z0-9][a-z0-9-]{2,62}$/.test(args.stationId))
     fail("Station ID must be 3-63 lower-case letters, digits or '-'");
@@ -133,6 +156,7 @@ export function writeStation(
   const old = db.stationPlanHost.stationId.find(args.stationId);
   const moved =
     old &&
+    !peopleMayChange(ctx, old, args) &&
     (old.planId !== args.planId ||
       old.planRevision !== args.planRevision ||
       old.systemId !== args.systemId ||
@@ -150,7 +174,7 @@ export function writeStation(
   )
     fail("A ship is docked at the station or on its way to a berth");
   if (
-    old &&
+    moved &&
     (old.planId !== args.planId || old.planRevision !== args.planRevision) &&
     [...(db.factoryLine?.by_instance.filter(args.stationId) ?? [])].length
   )
@@ -313,7 +337,13 @@ export function placeOnStation(
   ctx: Context,
   characterId: string,
   stationId: string,
-  at: { deck: number; x: number; y: number },
+  at: {
+    deck: number;
+    x: number;
+    y: number;
+    /** Here or not at all, also where somebody stands: the next free place can be behind a wall. */
+    exact?: boolean;
+  },
 ): boolean {
   const { db } = ctx,
     host = db.stationPlanHost.stationId.find(stationId),
@@ -326,9 +356,9 @@ export function placeOnStation(
     at.deck,
     stationPassages(ctx, stationId),
     at,
-    taken(ctx, stationId, at.deck, characterId),
+    at.exact ? undefined : taken(ctx, stationId, at.deck, characterId),
   );
-  if (!spot) return false;
+  if (!spot || (at.exact && (spot.x !== at.x || spot.y !== at.y))) return false;
   const old = db.stationVisit.characterId.find(characterId);
   if (old?.stationId === stationId)
     db.stationVisit.characterId.update({
@@ -407,12 +437,6 @@ export function wakeOnStation(ctx: Context, characterId: string) {
   if (visit && room)
     placeInStationRoom(ctx, characterId, visit.stationId, room.id);
 }
-/** Metres from a world point to the station's rooms, 0 when over them. */
-export const distanceToStation = (
-  db: unknown,
-  host: Host,
-  point: { x: number; y: number },
-) => stationDistanceM(host, point, stationStructureFor(db, host));
 export const poseOf = (host: Pick<Host, "x" | "y" | "heading">) => ({
   x: host.x,
   y: host.y,

@@ -10,7 +10,7 @@ import {
   sampleCatalog,
   type BenchOptions,
 } from "./samples";
-import { inSentence, MACHINE_STATES } from "./status";
+import { describeStop, inSentence, MACHINE_STATES } from "./status";
 import {
   connectionLimit,
   FACILITY_NAMES,
@@ -126,6 +126,14 @@ test("connected machines name the belt or pipe at fault", () => {
     title: "No distilled water is arriving",
     advice: "Water refinery has none to send. Check why it stopped.",
   });
+  const view = dry.view();
+  const crates = view.ports.map((p) => ({
+    ...p,
+    link: p.link && { ...p.link, other: { ...p.link.other, crate: true } },
+  }));
+  expect(describeStop({ ...view, ports: crates })?.advice).toBe(
+    "Water refinery has no distilled water. Put some in.",
+  );
   const cut = bench("chemical-refinery", {
     feeds: [{ product: "silica", name: "Silica extractor" }],
   });
@@ -142,6 +150,14 @@ test("connected machines name the belt or pipe at fault", () => {
     state: "full",
     stop: { title: "Tungsten smelter is full" },
   });
+  const { ports } = jam.view();
+  const toCrate = ports.map((p) => ({
+    ...p,
+    link: p.link && { ...p.link, other: { ...p.link.other, crate: true } },
+  }));
+  expect(describeStop({ ...jam.view(), ports: toCrate })?.advice).toBe(
+    "It takes no more steel. Take some out.",
+  );
   const end = bench("medium-smelter", { sink: undefined });
   run(end, 90);
   expect(end.view().stop).toMatchObject({

@@ -40,6 +40,8 @@ function fakeDb(rows: {
     shipId: string;
     stationId: string;
     stationName: string;
+    planId: string;
+    suppliesJson: string;
   }[];
   ownCharacterWallet?: { credits: bigint }[];
 }) {
@@ -170,7 +172,11 @@ test("buildShipFuelState prefers carried fuel canisters and computes plain-words
     fakeDb({
       ownShipPropellant: [{ shipId: "ship-2", remainingL: 10, capacityL: 100 }],
       ownRearmStation: [
-        { shipId: "ship-2", stationId: "s", stationName: "Keystone" },
+        {
+          ...{ shipId: "ship-2", stationId: "s", stationName: "Depot" },
+          planId: "service-depot",
+          suppliesJson: '[["ship-fuel-litre",4000,"0"]]',
+        },
       ],
       ownCharacterWallet: [{ credits: 70n }],
     }),
@@ -178,7 +184,7 @@ test("buildShipFuelState prefers carried fuel canisters and computes plain-words
   );
   expect(guest.refusal).toBe("Not your ship");
   expect(guest.sale).toEqual({
-    ...{ stationId: "s", stationName: "Keystone", credits: 70 },
+    ...{ stationId: "s", stationName: "Depot", credits: 70, litres: 4000 },
   });
 });
 

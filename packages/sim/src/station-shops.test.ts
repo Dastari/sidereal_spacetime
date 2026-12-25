@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { ITEM_QUALITIES, type ItemQuality } from "@sidereal/content/item-rolls";
-import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { KEYSTONE_PLAN, TUMBE_PLAN } from "@sidereal/content/station-plan";
 import {
   shopOffers,
   STATION_SHOPS,
@@ -23,9 +23,16 @@ import {
   wingToStation,
 } from "./station-structure";
 import { stationDeckFrame } from "./station-walk";
-import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
+import {
+  KEYSTONE_FURNISH,
+  TUMBE_FURNISH,
+} from "@sidereal/content/station-furnish";
 import { every } from "@sidereal/content/test-every";
-const KEYSTONE = { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH };
+const KEYSTONE = { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
+  TUMBE = { plan: TUMBE_PLAN, furnish: TUMBE_FURNISH };
+/** The station a shop is on. */
+const homeOf = ({ planId }: { planId: string }) =>
+  planId === TUMBE_PLAN.id ? TUMBE : KEYSTONE;
 
 const shop = stationShop("weapons")!;
 const def = (id: string) => INVENTORY_DEFINITIONS.find((d) => d.id === id)!;
@@ -118,9 +125,10 @@ describe("shop rules", () => {
     every(
       STATION_SHOPS.map((shop) => [shop.id, shop] as const),
       (_id, shop) => {
-        const layout = shopLayout(KEYSTONE, shop)!,
+        const home = homeOf(shop),
+          layout = shopLayout(home, shop)!,
           room = layout.rooms[0]!,
-          stands = roomToStand(KEYSTONE_FURNISH, room),
+          stands = roomToStand(home.furnish, room),
           desks = layout.desks.filter(({ service }) => service === "shop"),
           keeper = layout.pieces.find(({ kind }) => kind === "keeper")!,
           [from, to] = [keeper.at, desks[0]!.at],
@@ -159,14 +167,21 @@ describe("shop rules", () => {
 describe("walking in a shop", () => {
   // Compiled once: every shop is walked on both.
   const stations = {
-    "with its furniture": compileStation(KEYSTONE_PLAN, KEYSTONE_FURNISH),
-    "without a furniture list": compileStation(KEYSTONE_PLAN),
+    "with its furniture": new Map(
+      [KEYSTONE, TUMBE].map((home) => [
+        home,
+        compileStation(home.plan, home.furnish),
+      ]),
+    ),
+    "without a furniture list": new Map(
+      [KEYSTONE, TUMBE].map((home) => [home, compileStation(home.plan)]),
+    ),
   };
   it("lets a customer of every shop reach the counter and every good, but not walk through them", () =>
     every(
       STATION_SHOPS.filter((shop) => "room" in shop.place).flatMap((shop) =>
         Object.entries(stations).map(
-          ([how, station]) => [shop.id, how, shop, station] as const,
+          ([how, of]) => [shop.id, how, shop, of.get(homeOf(shop))!] as const,
         ),
       ),
       (_id, _how, shop, station) => {

@@ -4,14 +4,16 @@
  * non-service fixtures.
  */
 import type {
+  StationPlanPick,
   VesselCheckLine,
   VesselStatCard,
 } from "@sidereal/canvas-ui/developer";
 import type { PropertyGroup } from "@sidereal/canvas-ui/kit";
-import type {
-  StationAccess,
-  StationDoorKind,
-  StationPlan,
+import {
+  hasDockingControl,
+  type StationAccess,
+  type StationDoorKind,
+  type StationPlan,
 } from "@sidereal/content/station-plan";
 import {
   formatStationRevision,
@@ -24,10 +26,7 @@ import {
   type StationDraftDetail,
 } from "@sidereal/sim/station-draft";
 
-export type StationSelection =
-  | { readonly kind: "room"; readonly id: string }
-  | { readonly kind: "door"; readonly id: string }
-  | { readonly kind: "fixture"; readonly id: string };
+export type StationSelection = StationPlanPick;
 
 const DOOR_KIND_OPTIONS: readonly { value: StationDoorKind; label: string }[] =
   [
@@ -489,6 +488,29 @@ export function stationPropertyGroups(
     }
   }
 
+  const dockingControl = hasDockingControl(plan);
+  groups.push({
+    id: "station-services",
+    title: "Services",
+    fields: [
+      isDraft
+        ? {
+            id: "docking-control",
+            label: "Docking control",
+            kind: "toggle",
+            value: dockingControl,
+            disabled,
+            onChange: (on) =>
+              commit([{ do: "set-services", dockingControl: on }]),
+          }
+        : {
+            id: "docking-control",
+            label: "Docking control",
+            kind: "fact",
+            value: dockingControl ? "Docks ships that ask" : "None",
+          },
+    ],
+  });
   groups.push({
     id: "station-plan",
     title: "Station plan",

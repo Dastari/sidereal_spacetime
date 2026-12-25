@@ -390,6 +390,11 @@ describe("cameras (#728)", () => {
   test("shooting a public station machine seen by security triggers the same Watch charge (#700)", () => {
     stand(5);
     expect(shotAtStationProperty(w.ctx, "c1")).toBe(true);
+    // One stray round is a warning; the siren is for whoever goes on after it.
+    expect(ownStationAlarm(w.as(1))).toEqual([]);
+    w.run(5_000);
+    shotAtStationProperty(w.ctx, "c1");
+    expect(ownStationAlarm(w.as(1))).toHaveLength(1);
     const wanted = w.db.watchPerson.characterId.find("c1");
     expect(wanted).toBeDefined();
     expect(wanted.harmMs).toBeGreaterThan(0);

@@ -1,5 +1,6 @@
 import { beforeAll, expect, it } from "vitest";
 import * as worldModule from "./index";
+import { SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
 import { CREDITS } from "@sidereal/content/currencies";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -81,7 +82,7 @@ beforeAll(() => {
 it("sells the ship that is ready once, moored at a berth, and builds the next from the shelves", () => {
   // The page is there at once, before the yard has worked for an hour.
   expect(run(visibleYardShips).map(({ stock }) => stock)).toEqual([
-    ...[1, 0, 0, 0, 0, 0],
+    ...YARD_SHIPS.map((_, i) => (i ? 0 : 1)),
   ]);
   expect(() => buy("poor")).toThrow(/credits/);
   expect(myShips()).toHaveLength(1);
@@ -98,6 +99,12 @@ it("sells the ship that is ready once, moored at a berth, and builds the next fr
   const shipId = myShips().find((a: any) => a.shipId !== wren)!.shipId;
   const [berth] = run(ownStationBerths).filter((b) => b.shipId === shipId);
   expect(berth).toMatchObject({ stationId: STATION, phase: "docked" });
+  // One empty crate stands on its cargo grid.
+  const crates = [...db().shipCargoContainer.by_ship.filter(shipId)];
+  expect(crates.map((c: any) => c.sizeClass)).toEqual([
+    yardShip(curlew)!.crate,
+  ]);
+  expect([...db().inventoryItem.by_container.filter(crates[0].id)]).toEqual([]);
   // The player stays where they are, and their own ship as well.
   expect(db().stationVisit.characterId.find(me)?.stationId).toBe(STATION);
   const motion = shipMotionOf(db(), shipId) as any;
@@ -200,8 +207,8 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
     });
     ctx.db.inventoryItem.insert({ ...item, ...thing, equipmentSlot: "" });
   });
-  expect(offer(small).refusal).toMatch(/Still aboard: 3 things in Gear locker/);
-  expect(() => sell(small, "full")).toThrow(/Gear locker/);
+  expect(offer(small).refusal).toMatch(/Still aboard: 3 things in Suit locker/);
+  expect(() => sell(small, "full")).toThrow(/Suit locker/);
   operator((ctx) => {
     ctx.db.inventoryItem.id.delete("left-gun");
     ctx.db.inventoryContainer.id.delete("left-box");
@@ -222,11 +229,16 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
   expect(worth).toBeGreaterThan(5_000n);
   const purse = () => db().stationEconomy.stationId.find(STATION).purse;
   const stock = () =>
-    [...db().stationShopStock.iter()].reduce(
-      (sum: number, r: any) =>
-        sum + r.quantity * (inventoryDefinition(r.definitionId)?.massKg ?? 1),
-      0,
-    );
+    [...db().stationShopStock.iter()]
+      // The depots in open space have shelves as well, and fuel is no item.
+      .filter(
+        (r) => r.shopKey.includes(STATION) && r.definitionId !== SHIP_FUEL_ID,
+      )
+      .reduce(
+        (sum: number, r: any) =>
+          sum + r.quantity * (inventoryDefinition(r.definitionId)?.massKg ?? 1),
+        0,
+      );
   const before = { mine: credits(), purse: purse(), stock: stock() };
   expect(() => sell(small, "more", worth + 1n)).toThrow(/price/);
   sell(small, "sold", worth);
@@ -234,9 +246,14 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
   expect(credits() - before.mine).toBe(worth);
   expect(before.purse - purse()).toBe(worth);
   const design = YARD_SHIPS.map((id) => yardShip(id)!).find(
-    (y) => BigInt(usedShip(y.prefab, catalog, unharmed).credits) === worth,
+    (y) =>
+      BigInt(
+        usedShip(y.prefab, catalog, unharmed, y.crate ? [y.crate] : []).credits,
+      ) === worth,
   )!;
   expect(Math.abs(stock() - before.stock - design.massKg)).toBeLessThan(12);
+  // Buying it and selling it back loses, crate and all.
+  expect(worth).toBeLessThan(BigInt(design.price));
   expect(db().stationVisit.characterId.find(me).returnShipId).toBe(other);
   expect(db().worldAdmission.characterId.find(me).shipId).toBe(other);
 

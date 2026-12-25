@@ -322,9 +322,12 @@ export function constructionPilotRepository(
       // pending ship before checking the exact same operational computer gate;
       // the final walking step must not cause a transient false power loss.
       // Tick/recovery repositories never opt in and retain the scheduled budget.
+      // A ship refused by an older release is tried again, so that it flies after an update.
       if (
         compilePendingForCommand &&
-        ctx.db.constructionFlightDirty.shipId.find(id)
+        (ctx.db.constructionFlightDirty.shipId.find(id) ||
+          ctx.db.constructionFlightCompiled.shipId.find(id)?.status ===
+            "rejected")
       )
         compileShipFlight(ctx.db, id, (shipId) =>
           readConstructionFlightInput(ctx, shipId),
@@ -498,6 +501,37 @@ export function canRecordConstructionPilot(
     constructionPilotRepository(ctx, characterId, true),
     characterId,
   );
+}
+/** What the last world step found for each pilot. Bounded, and only ever an answer that a step gave
+ * a moment ago: a missing one means the whole check. */
+const steers = new Map<string, { shipId: string; micros: bigint }>();
+const STEERS_FOR_MICROS = 200_000n;
+type Clock = Pick<ConstructionPilotContext, "timestamp">;
+export function noteSteering(
+  ctx: Clock,
+  characterId: string,
+  shipId: string,
+  able: boolean,
+) {
+  if (!able) return void steers.delete(characterId);
+  if (steers.size >= 1024) steers.clear();
+  const micros = ctx.timestamp.microsSinceUnixEpoch;
+  steers.set(characterId, { shipId, micros });
+}
+/**
+ * A step let this pilot steer this ship a moment ago. Enough for a command that only repeats the
+ * controls (ten in a second from every pilot): the next step checks the pilot again before it uses
+ * them. A change of the controls gets the whole check at once, with its reason (#616).
+ */
+export function steeredJustNow(
+  ctx: Clock,
+  characterId: string,
+  shipId: string,
+) {
+  const last = steers.get(characterId);
+  if (last?.shipId !== shipId) return false;
+  const age = ctx.timestamp.microsSinceUnixEpoch - last.micros;
+  return age >= 0n && age <= STEERS_FOR_MICROS;
 }
 export function canConsumeConstructionPilot(
   ctx: ConstructionPilotContext,

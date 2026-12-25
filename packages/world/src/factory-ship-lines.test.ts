@@ -342,6 +342,34 @@ test("the owner takes ingots and ore; a stranger sees and takes nothing", () => 
   expect(() => take(stranger, "goods")).toThrow();
 });
 
+test("ore from the cargo window starts a line that ran dry", () => {
+  supply(10);
+  const scope = (containerId: string) =>
+    db().inventoryContainerScope.containerId.find(containerId)!;
+  const { accessX, accessY } = scope(`${line}/ore`);
+  put(owner, accessX, accessY);
+  take(owner, "ore");
+  pass(120_000_000n);
+  expect([crate("ore"), crate("goods")]).toEqual([0, 0]);
+  const ore = [...db().inventoryItem.by_character.filter(owner.id)].find(
+    ({ definitionId }) => definitionId === "iron-ore",
+  )!;
+  as(owner.session, "transferBetweenContainers", {
+    operationId: op(),
+    itemId: ore.id,
+    sourceContainerId: ore.containerId,
+    destinationContainerId: `${line}/ore`,
+    quantity: 10,
+    x: -1,
+    y: -1,
+    rotated: false,
+    expectedSourceRevision: scope(ore.containerId).revision,
+    expectedDestinationRevision: scope(`${line}/ore`).revision,
+  });
+  pass(120_000_000n);
+  expect(crate("goods")).toBeGreaterThan(0);
+});
+
 test("an operator puts metal for building into the crate for what is made", () => {
   const metal = (definitionId: string, quantity: number) =>
     operator("operatorSupplyFactoryLine", {

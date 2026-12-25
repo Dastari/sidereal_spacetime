@@ -208,8 +208,14 @@ export function traceMount(
       distanceM,
     )
   )
-    return { distanceM: 0, hit: undefined, blocked: false, ownHull: true };
-  return { distanceM, hit, blocked: !!body && !hit, ownHull: false };
+    return { distanceM: 0, hit: undefined, ownHull: true };
+  return {
+    distanceM,
+    hit,
+    /** The rock or heavenly body that it met before any ship. */
+    blockedBy: hit ? undefined : body?.id,
+    ownHull: false,
+  };
 }
 /** Resolve the surface contact to the closest surviving component footprint.
  * Prefer exterior fittings on equal distance. Keep interior IDs private. */

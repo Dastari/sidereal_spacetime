@@ -10,6 +10,7 @@ import {
   type ScopedContainer,
   type ScopedTransferPlan,
   type ScopedInventoryErrorCode,
+  SCOPED_INVENTORY_LIMITS,
 } from "./scoped-inventory";
 import type { GridDefinition } from "./inventory";
 const definitions: GridDefinition[] = [
@@ -400,10 +401,13 @@ describe("instance-scoped atomic inventory plan", () => {
       ok: false,
       error: { code: "invalid-state" },
     });
-    f.state.items = Array.from({ length: 129 }, (_, i) => ({
-      ...f.state.items[0],
-      id: String(i),
-    }));
+    f.state.items = Array.from(
+      { length: SCOPED_INVENTORY_LIMITS.items + 1 },
+      (_, i) => ({
+        ...f.state.items[0],
+        id: String(i),
+      }),
+    );
     rejected(f, "budget");
   });
 });
@@ -999,7 +1003,7 @@ describe("planScopedCargoEquip (atomic crate-to-slot equip and swap)", () => {
       fixtureKind: "equipment-cubby",
       maxItemsPerSlot: 1 as const,
       maxQuantityPerSlot: 1 as const,
-      allowedDefinitionIds: ["compact-gun", "tiny-tool"],
+      allowedTags: ["weapon", "tool"],
       allowNestedStorage: false,
       allowReservoir: false,
       slots: [
@@ -1009,7 +1013,7 @@ describe("planScopedCargoEquip (atomic crate-to-slot equip and swap)", () => {
           y: 0,
           width: 2,
           height: 2,
-          sizeClass: "compact" as const,
+          allowedTags: ["size.compact"],
         },
         {
           slotId: "slot-1",
@@ -1017,7 +1021,7 @@ describe("planScopedCargoEquip (atomic crate-to-slot equip and swap)", () => {
           y: 0,
           width: 2,
           height: 2,
-          sizeClass: "compact" as const,
+          allowedTags: ["size.compact"],
         },
       ],
     };

@@ -100,6 +100,8 @@ import { createContextNotice, type ContextNotice } from "./context-notice";
 export type { ContextNotice } from "./context-notice";
 import {
   drawEnvelope,
+  drawFireLines,
+  fireLineRevision,
   drawPayload,
   payloadHeight,
   lockTarget,
@@ -127,6 +129,20 @@ import {
   type DockingPanelActions,
   type DockingPanelState,
 } from "./docking-panel";
+import {
+  drawTargetHint,
+  targetRevision,
+  type TargetActions,
+  type TargetHint,
+} from "./target-window";
+import { createCommsWindow } from "./comms-window";
+export type { CommsContact } from "./comms-window";
+export type {
+  TargetActions,
+  TargetHint,
+  TargetReading,
+  TargetView,
+} from "./target-window";
 import { drawStepper, drawBearing } from "./glass-controls";
 import type { CanvasServiceView } from "./ship-systems";
 import { drawShipTrouble, type ShipTroubleState } from "./ship-trouble";
@@ -240,6 +256,7 @@ import { actionText, drawText, textWidth, nameText } from "./kit/display/text";
 import { drawBanner } from "./kit/overlays/toast";
 import {
   combatSupplyLine,
+  type ReloadReading,
   createCombatFeedback,
   type CombatHitFeedback,
   type BodyCompass,
@@ -253,7 +270,7 @@ export type {
   StruckFeedback,
   VitalsFeedback,
 } from "./combat-feedback";
-import { cargoReload, type RearmIntent } from "./ship-rearm";
+import { stillOffered, type RearmIntent } from "./ship-rearm";
 import {
   actionTipSize,
   drawActionTip,
@@ -289,7 +306,7 @@ import {
 } from "./ship-hud";
 import { createDiagnosticsUI } from "./diagnostics";
 import type { RenderDiagnostics } from "@sidereal/render/diagnostics";
-import { destinationBearing, type Rect } from "./layout";
+import { contains, destinationBearing, type Rect } from "./layout";
 export { gameplayIntent, steeringOf } from "./layout";
 export {
   dialogLayout,
@@ -406,8 +423,12 @@ export type GameUIState = {
     energy: number;
     capacity: number;
     shotCost: number;
-    /** Second line: reloading, the weapon's mode, or "not yet usable" for held tools. */
+    /** What a stopped reload left with the gun (Half Load). */
+    kept?: number;
+    /** Second line: the weapon's mode, or "not yet usable" for held tools. */
     note?: string;
+    /** The reload that runs now. */
+    reload?: ReloadReading;
     /** The latest accepted shot's authoritative result (damage number feedback). */
     lastHit?: CombatHitFeedback;
   };
@@ -485,6 +506,8 @@ export type GameUIState = {
   reducedFlash: boolean;
   /** People on stations make short remarks. */
   chatter?: boolean;
+  /** One line in space about what could be done next. */
+  ideas?: boolean;
   destinations: {
     appearance?: string;
     id: string;
@@ -517,6 +540,8 @@ export interface ObjectTipState {
   /** Under the name, when it was asked for. */
   note?: string;
   rows: readonly ActionTipRow[];
+  /** The way out of the own seat or the helm, at its fixed place while something else is shown. */
+  leave?: ActionTipRow;
   /** Nobody asked for it: only what the key does. */
   brief: boolean;
   /** It offers nothing: only its name. */
@@ -541,8 +566,8 @@ export type GameUIActions = FireActions &
       systemId: string,
       invalidate: () => void,
     ): Survey | undefined;
-    /** To a station or jump gate: the way there, and the autopilot when the player may fly. */
-    courseTo?(id: string): void;
+    /** To a station, a jump gate or the point of a task: the way there, and the autopilot when the player may fly. */
+    courseTo?(to: string | { x: number; y: number }): void;
     /** Keeps how the chart was left beyond this page. */
     chartView?: {
       read(): ChartView | undefined;
@@ -558,10 +583,12 @@ export type GameUIActions = FireActions &
     /** Salvage that the beam of the suit reaches. */
     salvageGuidance?: () => readonly HatchCue[];
     bodyCompass?: BodyCompass;
-    /** The station nearby and the own berth, read each frame. */
+    /** The jump drive of the own ship, read each frame. Stations and gates are targets. */
     docking?: DockingPanelActions & {
       read(): DockingPanelState | undefined;
     };
+    /** What is selected in space: its state, its numbers and its actions. */
+    target?: TargetActions;
     /** Whose attention is on the player on a station, read each frame. */
     noticed?: () => NoticeMeterState | undefined;
     /** What somebody shouts at the player, with the time they give; read each frame. */
@@ -572,6 +599,8 @@ export type GameUIActions = FireActions &
     faces?: () => readonly FaceOnScreen[];
     /** Their short remarks, on or off. */
     chatter?: (on: boolean) => void;
+    /** The line in space about what could be done next, on or off. */
+    ideas?: (on: boolean) => void;
     /** The talk with a person (#879): it takes the place of the action bar. */
     talk?: TalkActions & TalkWindowOptions & { read(): TalkView | undefined };
     /** Active scripted station scene (#876): fade curtain, title and always-skippable control. */
@@ -606,7 +635,7 @@ export type GameUIActions = FireActions &
     patchShip?(targetId: string): void;
     cancelShipRepair?(): void;
     /** Repair drones of the ship or the station. */
-    repairDrones?(order: "send" | "resume" | "stop"): void;
+    repairDrones?(order: "send" | "resume" | "stop" | "pay"): void;
     /** Stop the medkit in use. The medkit is kept. */
     cancelMedkit?: () => void;
     selectShipWeapon?: (group: ShipWeaponGroup) => void;
@@ -619,6 +648,8 @@ export type GameUIActions = FireActions &
     readService?: () => CanvasServiceView | undefined;
     /** Close the open canvas service window; true when one was open. */
     closeService?: () => boolean;
+    /** Back to the list of characters. */
+    changeCharacter?: () => void;
     signOut?: () => void;
     inventory?: InventoryActions;
     objectDetails?: ObjectDetailsActions;
@@ -655,6 +686,7 @@ export type GameUIActions = FireActions &
  * action object while preserving optional-method presence checks.
  * This ensures skipped unchanged repaints never leave stale closures in hits.
  */
+const NOWHERE: Rect = { x: 0, y: 0, w: 0, h: 0 };
 function createLiveActionProxy<T extends object>(read: () => T | undefined): T {
   const wrappers = new Map<PropertyKey, (...args: unknown[]) => unknown>();
   return new Proxy({} as T, {
@@ -743,6 +775,9 @@ export function createGameUI(
         }
       : undefined,
   );
+  /** The window of a target shows the thing itself in this paint, and did in the last. */
+  let pictured = false,
+    wasPictured = false;
   const objectDetails = initialActions.objectDetails
     ? createObjectDetailsUI(
         ui,
@@ -751,10 +786,64 @@ export function createGameUI(
             currentActions.objectDetails && {
               ...currentActions.objectDetails,
               choose: currentActions.objectAction,
+              live: (id: string, at: Rect, seen: Rect) => {
+                const shown =
+                  currentActions.objectDetails?.live?.(id, at, seen) ?? false;
+                pictured ||= shown;
+                return shown;
+              },
             },
         ),
+        () => targetActions(),
       )
     : undefined;
+  /** With a controller the window of a chosen place gets the focus, once it is painted. */
+  let focusNext = "",
+    targetFocused = false;
+  /** The actions of a target. Whoever used one flies on: the focus leaves the window. */
+  let ofTarget: TargetActions | undefined, flyOn: TargetActions | undefined;
+  const targetActions = () => {
+    const target = currentActions.target;
+    if (target === ofTarget) return flyOn;
+    ofTarget = target;
+    const then =
+      <A extends unknown[]>(run: (...args: A) => void) =>
+      (...args: A) => {
+        ui.keyboard = false;
+        ui.focus = "";
+        run(...args);
+      };
+    flyOn = target && {
+      ...target,
+      choose: then(target.choose),
+      docking: {
+        requestBerth: then(target.docking.requestBerth),
+        cancelBerth: then(target.docking.cancelBerth),
+        leaveBerth: then(target.docking.leaveBerth),
+        dockByItself: then(target.docking.dockByItself),
+        moveCargo: then(target.docking.moveCargo),
+        stopCargo: then(target.docking.stopCargo),
+        useGate: then(target.docking.useGate),
+      },
+    };
+    return flyOn;
+  };
+  const selectTarget = (id: string) => {
+    if (!currentActions.target?.select(id)) return false;
+    if (ui.inputModality === "gamepad") focusNext = id;
+    ui.invalidate();
+    return true;
+  };
+  const comms = createCommsWindow(ui, () => {
+    const contacts = currentActions.target?.contacts;
+    return contacts && atHelm()
+      ? { contacts, select: selectTarget }
+      : undefined;
+  });
+  const toggleComms = () => {
+    comms.toggle();
+    if (comms.isOpen() && ui.inputModality === "gamepad") focusNext = "comms";
+  };
   const kitGallery = createKitGalleryWindow(
     ui,
     () => {
@@ -827,6 +916,13 @@ export function createGameUI(
       : undefined;
   const atHelm = () =>
     state.seated && state.connected && state.vitals?.state !== "dead";
+  const canCall = () =>
+    !!atHelm() &&
+    !!currentActions.target?.contacts &&
+    state.status === "ready" &&
+    shipHudContext(state.interior, state.eva, !!state.shipHud) &&
+    !menu &&
+    !inventory?.isOpen();
   const hasShipSystems = () =>
     !!actions.openService &&
     state.vesselServices?.some((service) => service.id === "ship-systems");
@@ -855,16 +951,7 @@ export function createGameUI(
       return;
     if (intent.source === "test") {
       if (!s.canTest || s.unlimited === intent.enabled) return;
-    } else if (
-      s.bank !== intent.bank ||
-      s.unlimited ||
-      (intent.source === "station"
-        ? s.stationId !== intent.stationId ||
-          s.price !== intent.expectedPrice ||
-          s.credits < BigInt(s.price)
-        : !cargoReload(s))
-    )
-      return;
+    } else if (!stillOffered(s, intent)) return;
     actions.rearmShip?.(intent);
   };
   /** A key code, or "@map" for an action that came from a button or a finger. */
@@ -932,6 +1019,24 @@ export function createGameUI(
       factions.show();
       return true;
     }
+    // The autopilot flies to what is selected. Without that, to the waypoint.
+    if (on("autopilot") && !state.tactical?.active) {
+      const way = targetView()?.rows.find((r) => r.key === "P" && r.allowed);
+      if (way) {
+        currentActions.target!.choose(way.id);
+        return true;
+      }
+    }
+    if (
+      (on("target-next") || on("target-previous")) &&
+      (state.seated || state.eva) &&
+      !menu &&
+      !inventory?.isOpen() &&
+      currentActions.target?.step
+    ) {
+      currentActions.target.step(on("target-next") ? 1 : -1);
+      return true;
+    }
     if (tactical.open) {
       if (on("map")) tactical.close();
       else if (
@@ -964,6 +1069,10 @@ export function createGameUI(
         return true;
       }
     }
+    if (on("comms") && canCall()) {
+      toggleComms();
+      return true;
+    }
     if (
       on("systems") &&
       !menu &&
@@ -971,20 +1080,13 @@ export function createGameUI(
       state.hasActor &&
       state.connected &&
       state.status === "ready" &&
-      shipHudContext(state.interior, state.eva, !!state.shipHud) &&
       hasShipSystems()
     ) {
       actions.openService?.("ship-systems");
       return true;
     }
-    if (on("reload") && !menu) {
-      const s = rearmState();
-      if (s) {
-        const intent = cargoReload(s);
-        if (intent) sendRearm(intent);
-        return true;
-      }
-    }
+    // Weapons of a ship reload by themselves.
+    if (on("reload") && !menu && rearmState()) return true;
     if (
       numbered("helm-skill", 2) &&
       !menu &&
@@ -1098,6 +1200,8 @@ export function createGameUI(
     !!actions.readService?.() ||
     kitGallery.isOpen() ||
     !!inventory?.isOpen() ||
+    // With a mouse the list is beside the flight; with a controller it has the buttons.
+    (comms.isOpen() && ui.inputModality === "gamepad") ||
     flightInfo.open ||
     networkInfo.open ||
     factions.open ||
@@ -1182,6 +1286,7 @@ export function createGameUI(
     if (kitGallery.scroll(delta, x, y)) return;
     if (diagnostics.scroll(delta, x, y)) return;
     if (!menu && objectDetails?.scroll(delta, x, y)) return;
+    if (!menu && comms.scroll(delta, x, y)) return;
     if (!menu && inventory?.isOpen()) {
       inventory.scroll(delta, x, y, horizontalDelta);
       return;
@@ -1217,8 +1322,11 @@ export function createGameUI(
       return change();
     }
     if (!menu && actions.closeService?.()) return change();
+    // Back to the stick. What is selected stays selected.
+    if (targetFocused) return change();
     if (menu) menu = false;
     else if (inventory?.isOpen()) inventory.close();
+    else if (comms.isOpen()) comms.close();
     else if (objectDetails?.isOpen()) objectDetails.close();
     else if (navVisible) navVisible = false;
     else if (state.inventory?.medkit?.use && actions.cancelMedkit)
@@ -1285,15 +1393,29 @@ export function createGameUI(
         ...track,
       });
     };
-    add("waypoint", state.tactical?.waypoint);
+    const course = state.tactical?.waypoint,
+      task = state.objective;
+    // A course to the point of the task: that has its own mark, which says more.
+    if (
+      !course ||
+      !task ||
+      Math.hypot(course.x - task.x, course.y - task.y) > 1
+    )
+      add("waypoint", course);
     const locked = state.markerTarget;
     add("target", locked, false, { key: locked?.key, vitals: locked?.vitals });
     const details = state.objectDetails;
-    add("selection", details?.relativePosition, true, {
-      key: details?.placementId,
-      position: details?.position,
-      vitals: details?.vitals,
-    });
+    if (details?.target && (state.interior || !targetShown())) {
+      // The deck fills the picture; its window still shows the numbers.
+    } else if (details?.target)
+      add("selection", details.position, false, {
+        key: details.placementId,
+        vitals: details.vitals,
+      });
+    else
+      add("selection", details?.relativePosition, true, {
+        key: details?.placementId,
+      });
     if (chosenDestination)
       add(
         "selection",
@@ -1380,6 +1502,8 @@ export function createGameUI(
   };
   /** Panels painted last. Edge markers keep clear of them. */
   let instruments: Rect[] = [];
+  /** The tooltip beside an object. It moves with the world, so not one of them. */
+  let tipBox: Rect | undefined;
   const showHatches = () =>
     !!state.eva &&
     !state.seated &&
@@ -1435,11 +1559,35 @@ export function createGameUI(
           missile?.target,
           missile?.ready,
           missile?.alone,
-        ].join() + instruments.map((r) => Object.values(r).map(Math.round)),
+        ].join() +
+          [...instruments, ...(tipBox ? [tipBox] : [])].map((r) =>
+            Object.values(r).map(Math.round),
+          ),
     ].join(";");
   };
   ui.marks = {
     revision: marksRevision,
+    lines: {
+      revision: () =>
+        tracked && overlay
+          ? fireLineRevision(
+              overlay,
+              state.shipHud?.fire?.missile,
+              ui.width,
+              ui.height,
+            )
+          : "",
+      draw(pen) {
+        if (overlay)
+          drawFireLines(
+            pen,
+            overlay,
+            state.shipHud?.fire?.missile,
+            ui.width,
+            ui.height,
+          );
+      },
+    },
     draw() {
       if (!tracked) return;
       const { framed, edge, guide } = tracked;
@@ -1449,7 +1597,11 @@ export function createGameUI(
           overlay,
           state.shipHud?.fire?.missile,
           framed.map((m) => reticleLayout(ui.width, ui.height, m.frame, 2).box),
-          [...instruments, ...edge.map(markerBounds)],
+          [
+            ...instruments,
+            ...(tipBox ? [tipBox] : []),
+            ...edge.map(markerBounds),
+          ],
           readout,
         );
       for (const marker of framed) drawTargetReticle(ui, marker, marker.frame);
@@ -1473,17 +1625,24 @@ export function createGameUI(
     if (networkRevision) return networkRevision;
     if (revision) return revision;
     if (factions.open || skills.open) return "";
-    if (tactical.open) return tactical.revision();
+    if (tactical.open)
+      return tactical.revision() + targetRevision(targetView());
     if (!kitGallery.isOpen() && !actions.readService?.()) tracked = bearings();
     const talk = talking();
     const activeScene =
       state.hasActor && state.connected && !menu
         ? currentActions.scene?.()
         : undefined;
-    const berth = dockingState();
+    const target = targetView(),
+      berth = target?.docking;
     readout = !berth?.berthId || berth.phase === "hold";
+    if (target) objectDetails?.refreshNumbers();
+    const hint = targetHint();
     const cue =
-      dockingRevision(berth) +
+      dockingRevision(dockingState()) +
+      targetRevision(target) +
+      comms.revision() +
+      (hint ? hint.id + hint.text : "") +
       warningRevision(warned()) +
       (activeScene
         ? `scene:${activeScene.title}:${Math.round(activeScene.fadeAlpha * 100)}:${Math.round(activeScene.progress * 100)}`
@@ -1499,7 +1658,9 @@ export function createGameUI(
       // The seconds of a station's warning.
       (state.stationNotice?.kind === "attacker"
         ? stationWayNotice(state.stationNotice).text
-        : "");
+        : state.stationNotice?.kind === "struck"
+          ? `${state.stationNotice.step}${performance.now() < state.stationNotice.untilMs}`
+          : "");
     following =
       speechRevision(speechNow()) +
       workMarkRevision(marksNow()) +
@@ -1527,6 +1688,9 @@ export function createGameUI(
     ) {
       const bank = state.shipHud?.fire?.active ?? banks[banks.selected];
       overlay = currentActions.readOverlay?.();
+      // On a window the pointer aims at nothing.
+      if (overlay?.pointer && ui.pointerBlocked())
+        overlay = { ...overlay, pointer: undefined };
       if (bank.count && !bank.blocked) helmAim = currentActions.readHelmAim?.();
     }
     return cue + (helmAim ?? "") + lockable(overlay);
@@ -1610,6 +1774,28 @@ export function createGameUI(
     !inventory?.isOpen()
       ? actions.docking?.read()
       : undefined;
+  /** Its window stands at the helm, on a spacewalk and on the map. */
+  const targetShown = () =>
+    !!state.objectDetails?.target &&
+    (tactical.open || !!state.seated || !!state.eva);
+  const targetView = () =>
+    targetShown() &&
+    state.hasActor &&
+    state.connected &&
+    !menu &&
+    !inventory?.isOpen()
+      ? currentActions.target?.read()
+      : undefined;
+  const targetHint = (): TargetHint | undefined =>
+    state.hasActor &&
+    state.connected &&
+    state.status === "ready" &&
+    state.vitals?.state !== "dead" &&
+    !state.interior &&
+    !menu &&
+    !inventory?.isOpen()
+      ? currentActions.target?.hint?.()
+      : undefined;
   let breathTimer: ReturnType<typeof setTimeout> | undefined;
   let darkTimer: ReturnType<typeof setTimeout> | undefined;
   let lastService: CanvasServiceView | undefined =
@@ -1623,7 +1809,16 @@ export function createGameUI(
     w: w / ui.scale,
     h: h / ui.scale,
   });
-  const tipNow = () =>
+  /** What is selected in space has its actions in the window, not beside it. */
+  const tipNow = () => {
+    const tip = anyTip();
+    return tip &&
+      state.objectDetails?.target &&
+      tip.id === state.objectDetails.placementId
+      ? undefined
+      : tip;
+  };
+  const anyTip = () =>
     state.hasActor &&
     state.connected &&
     state.status === "ready" &&
@@ -1640,8 +1835,8 @@ export function createGameUI(
   const tipRevision = () => {
     const tip = tipNow();
     if (!tip) return "";
-    const { anchor, name, rows, brief } = tip;
-    return `;${name};${brief};${rows.map(({ id, label, key, why }) => id + label + key + why).join()};${
+    const { anchor, name, rows, brief, leave } = tip;
+    return `;${name};${brief};${leave?.id}${leave?.key};${rows.map(({ id, label, key, why }) => id + label + key + why).join()};${
       anchor &&
       [anchor.x, anchor.y, anchor.w, anchor.h].map(Math.round).join(",")
     }`;
@@ -1748,6 +1943,8 @@ export function createGameUI(
         flash: actions.flash,
         chatter: state.chatter,
         setChatter: actions.chatter,
+        ideas: state.ideas,
+        setIdeas: actions.ideas,
         vistas,
         vista: state.vistaId,
         setVista: actions.vista,
@@ -1854,6 +2051,9 @@ export function createGameUI(
         note: state.account?.note ?? "",
         transferShown: !!state.account?.transfer,
         transfer: actions.openService ? openService("account") : undefined,
+        changeCharacter: actions.changeCharacter
+          ? fromMenu(() => actions.changeCharacter?.())
+          : undefined,
         signOut: actions.signOut
           ? fromMenu(() => actions.signOut?.())
           : undefined,
@@ -1864,8 +2064,6 @@ export function createGameUI(
   let hudReadings: Rect | undefined;
   /** The plate of the readings, when only that is painted again. */
   let readingsPart: Rect | undefined;
-  /** In the last paint the tooltip stood down at the bars and moved them. */
-  let tipDocked = false;
   ui.draw = () => {
     if (
       inventory &&
@@ -1904,8 +2102,12 @@ export function createGameUI(
       skills.close();
     }
     if (networkInfo.draw() || flightInfo.draw(state)) return;
-    if (tactical.draw(state)) return;
-    const berth = dockingState();
+    if (tactical.draw(state)) {
+      if (targetShown())
+        objectDetails?.draw(state.objectDetails, state.pending);
+      return;
+    }
+    const berth = dockingState() ?? targetHint();
     const w = ui.width,
       h = ui.height,
       narrow = w < 700;
@@ -1918,24 +2120,22 @@ export function createGameUI(
     // uncovered world. Keyboard/gameplay remains blocked while they are open.
     ui.modal = menu || !state.hasActor || state.status !== "ready";
     if (showGroundLabels && !menu && state.interior)
-      ui.follow(() =>
-        drawGroundLoot(
-          ui,
-          actions.groundItems?.() ?? [],
-          (id) => currentActions.inventory?.transferItem?.(id, ""),
-          state.pending,
-          {
-            equip: currentActions.inventory?.equipItem
-              ? liveInventoryActions.equipItem
-              : undefined,
-            backpackEquipped: state.inventory?.items.some(
-              (i) => i.equipmentSlot === "back",
-            ),
-            avoid: hudReadings && [hudReadings],
-            appearance,
-            items: state.inventory?.items,
-          },
-        ),
+      drawGroundLoot(
+        ui,
+        actions.groundItems?.() ?? [],
+        (id) => currentActions.inventory?.transferItem?.(id, ""),
+        state.pending,
+        {
+          equip: currentActions.inventory?.equipItem
+            ? liveInventoryActions.equipItem
+            : undefined,
+          backpackEquipped: state.inventory?.items.some(
+            (i) => i.equipmentSlot === "back",
+          ),
+          avoid: hudReadings && [hudReadings],
+          appearance,
+          items: state.inventory?.items,
+        },
       );
     else dismissGroundLootMenu(ui);
     // Windows and modes open from their keys (Controls tab lists them) or the menu.
@@ -1991,6 +2191,8 @@ export function createGameUI(
             actions.autopilot
               ? tactical.togglePilot
               : undefined,
+          comms: canCall() ? toggleComms : undefined,
+          commsOpen: comms.isOpen(),
           systems: hasShipSystems()
             ? () => actions.openService?.("ship-systems")
             : undefined,
@@ -2285,7 +2487,14 @@ export function createGameUI(
           (control, shut) => currentActions.setStationLock?.(control, shut),
         );
       }
-      if (stationNotice && !(stationLift && state.connected)) {
+      if (
+        stationNotice &&
+        !(stationLift && state.connected) &&
+        !(
+          stationNotice.kind === "struck" &&
+          performance.now() >= stationNotice.untilMs
+        )
+      ) {
         const width = Math.min(300, w - 24);
         drawStationWayNotice(
           ui,
@@ -2346,48 +2555,62 @@ export function createGameUI(
       const tip = tipNow();
       const details = objectDetails?.bounds();
       let tipAt: Rect | undefined;
+      tipBox = undefined;
       let vault = interaction;
       if (tip) {
         const narrow = interaction.w < 100,
-          rows =
-            narrow && !tip.anchor && tip.brief
-              ? tip.rows.map((row) =>
+          short = (rows: readonly ActionTipRow[]) =>
+            narrow
+              ? rows.map((row) =>
                   row.allowed ? { ...row, label: "Exit" } : row,
                 )
-              : tip.rows,
-          size = actionTipSize(ui, { ...tip, rows });
-        let at: Rect | undefined;
-        ui.follow(() => {
-          at = drawActionTip(ui, "object-tip", {
-            ...tip,
-            rows,
-            anchor: tip.anchor && belowTopHud(onUi(tip.anchor), topHud.bottom),
-            avoid: [
-              ...(tip.avoid ?? []).map(onUi),
-              ...(actions.faces?.() ?? []).flatMap(({ x, y, h }) =>
-                speechRoom({
-                  x: x / ui.scale,
-                  y: y / ui.scale,
-                  h: h / ui.scale,
-                }),
-              ),
-              status,
-              bar,
-              ...(showCombat ? [weapon] : []),
-              ...(lock ? [airlock] : []),
-              ...(details ? [details] : []),
-            ],
-            bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
-            // Something nearby that is out of the picture keeps its key, down here.
-            dock: tip.brief
-              ? { ...interaction, h: narrow ? size.h : interaction.h }
-              : undefined,
-            // With a weapon up, a click is a shot.
-            passive: !!state.combat?.enabled && state.interior && !state.seated,
-            choose: (id) => currentActions.objectAction?.(id),
-          });
+              : rows,
+          rows = !tip.anchor && tip.brief ? short(tip.rows) : tip.rows,
+          choose = (id: string) => currentActions.objectAction?.(id),
+          dockFor = (props: Parameters<typeof actionTipSize>[1]) => ({
+            ...interaction,
+            h: narrow ? actionTipSize(ui, props).h : interaction.h,
+          }),
+          leaving = tip.leave && {
+            ...{ name: "Seat", brief: true, rows: short([tip.leave]) },
+            choose,
+          },
+          seat =
+            leaving &&
+            drawActionTip(ui, "leave-tip", {
+              ...leaving,
+              dock: dockFor(leaving),
+            });
+        const at = drawActionTip(ui, "object-tip", {
+          ...tip,
+          rows,
+          anchor: tip.anchor && belowTopHud(onUi(tip.anchor), topHud.bottom),
+          avoid: [
+            ...(tip.avoid ?? []).map(onUi),
+            ...(actions.faces?.() ?? []).flatMap(({ x, y, h }) =>
+              speechRoom({
+                x: x / ui.scale,
+                y: y / ui.scale,
+                h: h / ui.scale,
+              }),
+            ),
+            status,
+            bar,
+            ...(showCombat ? [weapon] : []),
+            ...(lock ? [airlock] : []),
+            ...(details ? [details] : []),
+            ...(seat ? [seat] : []),
+          ],
+          bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
+          // Something nearby that is out of the picture keeps its key, down here.
+          dock: tip.brief ? dockFor({ ...tip, rows }) : undefined,
+          // With a weapon up, a click is a shot.
+          passive: !!state.combat?.enabled && state.interior && !state.seated,
+          choose,
         });
+        tipBox = at;
         tipAt = at;
+        docked = seat;
         if (
           at &&
           at.y < vault.y + vault.h + 6 &&
@@ -2472,33 +2695,26 @@ export function createGameUI(
       );
       const placedBubbles: Rect[] = [];
       for (const bubble of speechNow()) {
-        let box: Rect | undefined;
-        ui.follow(() => {
-          box = drawSpeechBubble(ui, bubble, {
-            bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
-            avoid: [
-              ...(tipAt ? [tipAt] : []),
-              ...(vaulting ? [vault] : []),
-              ...(offered ? [offered] : []),
-              ...(noteAt ? [noteAt] : []),
-              ...(details ? [details] : []),
-              ...faceRects,
-              ...placedBubbles,
-            ],
-          });
+        const box = drawSpeechBubble(ui, bubble, {
+          bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
+          avoid: [
+            ...(tipAt ? [tipAt] : []),
+            ...(vaulting ? [vault] : []),
+            ...(offered ? [offered] : []),
+            ...(noteAt ? [noteAt] : []),
+            ...(details ? [details] : []),
+            ...faceRects,
+            ...placedBubbles,
+          ],
         });
         if (box) placedBubbles.push(box);
       }
       for (const mark of marksNow())
-        ui.follow(() =>
-          drawWorkMark(ui, mark, {
-            bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
-            avoid: [...(tipAt ? [tipAt] : []), ...placedBubbles],
-          }),
-        );
+        drawWorkMark(ui, mark, {
+          bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
+          avoid: [...(tipAt ? [tipAt] : []), ...placedBubbles],
+        });
     }
-    if (docked || tipDocked) ui.followWhole();
-    tipDocked = !!docked;
     if (medkit)
       drawMedkitHud(ui, weapon, state.inventory?.medkit, {
         cancel: actions.cancelMedkit,
@@ -2507,8 +2723,8 @@ export function createGameUI(
     else if (showCombat && state.combat) {
       const r = weapon;
       const reading = combatSupplyLine(state.combat, state.inventory);
-      const waiting =
-        reading.empty || state.combat.note?.startsWith("Reloading");
+      const waiting = reading.empty || reading.reloading;
+      if (reading.reloading) ui.wake(80);
       drawPlate(ui, r, { passive: true });
       drawText(
         ui,
@@ -2641,7 +2857,12 @@ export function createGameUI(
       if (trouble) leftTop = trouble.y + trouble.h + 8;
     }
     let berthPanel: Rect | undefined;
-    if (berth && actions.docking && leftTop + 170 < status.y)
+    if (
+      berth &&
+      "phase" in berth &&
+      actions.docking &&
+      leftTop + 170 < status.y
+    )
       berthPanel = docking.draw(
         ui,
         {
@@ -2654,6 +2875,20 @@ export function createGameUI(
         actions.docking,
         change,
       );
+    const hint = berthPanel || comms.isOpen() ? undefined : targetHint();
+    if (hint && leftTop + 44 < status.y) {
+      const window = state.objectDetails && objectDetails?.bounds(),
+        x =
+          window && window.x < 200 && window.y < leftTop + 44
+            ? window.x + window.w + 10
+            : 12;
+      berthPanel = drawTargetHint(
+        ui,
+        { x, y: leftTop, w: w - x - 12 },
+        hint,
+        () => selectTarget(hint.id),
+      );
+    }
     // Use the open space to the right of the instruments in landscape.
     // In portrait reserve the actual bounds of prompts and status below.
     const navX = w >= status.x + status.w + 292 ? w - 280 : 18;
@@ -3164,6 +3399,7 @@ export function createGameUI(
             ? openService("inventory-operations")
             : undefined,
           inventoryStatus(),
+          abilities(),
         );
     }
     const context =
@@ -3174,7 +3410,10 @@ export function createGameUI(
       state.objectMenuAt &&
       state.objectDetails;
     if (!menu && state.hasActor && state.status === "ready") {
-      const shown = context ? undefined : state.objectDetails,
+      const shown =
+          context || (state.objectDetails?.target && !targetShown())
+            ? undefined
+            : state.objectDetails,
         tip = shown && tipNow();
       objectDetails?.draw(
         shown,
@@ -3182,6 +3421,8 @@ export function createGameUI(
         tip && tip.id === shown.placementId ? tip.rows : [],
       );
     }
+    if (canCall()) comms.draw();
+    else if (comms.isOpen()) comms.close();
     sceneOverlay.draw(ui);
     talkWindow.draw(ui);
     diagnostics.draw();
@@ -3238,6 +3479,33 @@ export function createGameUI(
         ? COMBAT_CURSOR
         : "default",
     );
+  };
+  const paint = ui.draw;
+  ui.draw = () => {
+    pictured = false;
+    paint();
+    // The window went away, or a part of the interface has the screen.
+    if (wasPictured && !pictured)
+      currentActions.objectDetails?.live?.("", NOWHERE, NOWHERE);
+    wasPictured = pictured;
+    const window =
+      state.objectDetails?.target && objectDetails?.isOpen()
+        ? objectDetails.bounds()
+        : undefined;
+    if (
+      focusNext &&
+      (focusNext === "comms"
+        ? comms.isOpen()
+        : window && focusNext === state.objectDetails?.placementId)
+    ) {
+      focusNext = "";
+      ui.focusFirst();
+    }
+    const focused = ui.keyboard && ui.hits.find(({ id }) => id === ui.focus);
+    targetFocused =
+      !!window &&
+      !!focused &&
+      contains(window, focused.rect.x + 1, focused.rect.y + 1);
   };
   return {
     invalidate: () => ui.invalidate(),

@@ -101,17 +101,37 @@ export function createMining(scene: Scene, changed: () => void) {
         origin,
         time,
         plain,
-        (kind, { body, mineral }) => {
+        (kind, { body, mineral, last }) => {
           if (plain) return;
           const look = oreLook(mineral),
             hit = contacts.get(
               state.beams.find(({ rockId }) => rockId === body.id)?.id ?? "",
             );
-          to.set(hit?.x ?? body.x, hit?.y ?? body.height, hit?.z ?? -body.y);
+          to.set(
+            hit?.x ?? body.x + (last?.x ?? 0),
+            hit?.y ?? body.height,
+            hit?.z ?? -body.y - (last?.y ?? 0),
+          );
           away.set(to.x - body.x, 0, to.z + body.y).normalize();
           if (kind === "cut") {
-            beams.burst(to, away, look, 12, 11, 0.3);
-            beams.smoke(to, away, look, 4, 5, 2.2);
+            // A warhead takes many cells at once, a laser or a round one or two.
+            const much = Math.min(3, Math.sqrt((last?.cells ?? 1) / 2));
+            beams.burst(
+              to,
+              away,
+              look,
+              Math.round(12 * Math.max(1, much)),
+              11,
+              0.3 * Math.max(1, much * 0.8),
+            );
+            beams.smoke(
+              to,
+              away,
+              look,
+              Math.round(4 * Math.max(1, much)),
+              5,
+              2.2 * Math.max(1, much * 0.8),
+            );
             return;
           }
           for (let i = 0; i < 5; i++) {

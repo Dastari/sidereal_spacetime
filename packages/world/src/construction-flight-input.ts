@@ -33,7 +33,7 @@ import {
 } from "@sidereal/sim/flight-definition";
 import { legacyInventorySnapshot } from "./scoped-inventory-authority";
 import {
-  readShipPrefab,
+  sharedShipPrefab,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { powerSupplyOf } from "./ship-power";
@@ -44,6 +44,7 @@ import {
 } from "@sidereal/sim/prefab-construction";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
+import { ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import {
   PREFAB_FLIGHT_DEFINITION,
   prefabFlightInput,
@@ -80,7 +81,10 @@ class FlightSource {
   prefabDocument(): ShipPrefabDocumentV1 {
     if (!isPrefabConstruction(this.document))
       throw Error("prefab-flight-source");
-    return (this.prefab ??= readShipPrefab(this.document.prefab.document));
+    return (this.prefab ??= sharedShipPrefab(
+      this.document.prefab.document,
+      this.document.prefab.catalog,
+    ));
   }
   /** Storage socket centres (ship-local m) by socket key for the current furnishing layout. */
   socketCentres(overridesJson: string, overrides: FurnishingOverrides) {
@@ -231,24 +235,23 @@ function payloadMass(
 }
 /** Both fitted storage and free-standing cargo own scoped inventory trees. */
 function scopedPayloadKg(ctx: Context, shipId: string, rootId: string) {
-  const containers = bounded(
-    ctx.db.inventoryContainerScope.by_root.filter(rootId),
-    152,
-  ).map((m) => {
+  // No limit here: cargo must never keep a ship from flying. The cells of a crate are the limit.
+  const containers = [
+    ...ctx.db.inventoryContainerScope.by_root.filter(rootId),
+  ].map((m) => {
     const c = ctx.db.inventoryContainer.id.find(m.containerId);
     if (!c || m.lifecycle !== "active" || m.instanceId !== shipId)
       throw Error("invalid-flight-cargo-membership");
     return c;
   });
-  const items = bounded(
-    ctx.db.inventoryItemMembership.by_root.filter(rootId),
-    128,
-  ).map((m) => {
-    const item = ctx.db.inventoryItem.id.find(m.itemId);
-    if (!item || item.containerId !== m.containerId || item.equipmentSlot)
-      throw Error("invalid-flight-payload-membership");
-    return item;
-  });
+  const items = [...ctx.db.inventoryItemMembership.by_root.filter(rootId)].map(
+    (m) => {
+      const item = ctx.db.inventoryItem.id.find(m.itemId);
+      if (!item || item.containerId !== m.containerId || item.equipmentSlot)
+        throw Error("invalid-flight-payload-membership");
+      return item;
+    },
+  );
   return payloadMass(ctx, { containers, items }).containerMass(rootId);
 }
 /** Read current authoritative placement and inventory joins only. No reducer
@@ -313,10 +316,14 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
     );
     return [part.position[0] + local[0], part.position[1] + local[1]];
   };
-  for (const binding of bounded(
-    ctx.db.instanceInventoryBinding.by_instance.filter(shipId),
-    512,
+  for (const binding of ctx.db.instanceInventoryBinding.by_instance.filter(
+    shipId,
   )) {
+    // The mass of a gun or a magazine is that of the part with its rounds.
+    if (ammoStoreMount(binding.placedObjectId)) {
+      roots.add(binding.containerId);
+      continue;
+    }
     const root = ctx.db.inventoryContainer.id.find(binding.containerId);
     const scope = ctx.db.inventoryContainerScope.containerId.find(
       binding.containerId,
@@ -427,10 +434,7 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
   // Deck cargo is placed by the server, without an authored prefab socket.
   // Each tier contributes its own empty frame and contents at its XY centre.
   // The flight model is planar. Access points are for walking, never mass.
-  for (const placement of bounded(
-    ctx.db.shipCargoContainer.by_ship.filter(shipId),
-    512,
-  )) {
+  for (const placement of ctx.db.shipCargoContainer.by_ship.filter(shipId)) {
     const { id, deckId, sizeClass } = placement;
     const spec = cargoContainerSpec(sizeClass);
     const root = ctx.db.inventoryContainer.id.find(id);
@@ -507,10 +511,7 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
   }
   // Legacy ground inventory remains physical after its previous owner leaves.
   // Its historical owner key is not a reason to omit it from ship mass.
-  for (const root of bounded(
-    ctx.db.inventoryContainer.by_ship.filter(shipId),
-    1024,
-  )) {
+  for (const root of ctx.db.inventoryContainer.by_ship.filter(shipId)) {
     if (root.parentItemId || root.carried || roots.has(root.id)) continue;
     const scope = ctx.db.inventoryContainerScope.containerId.find(root.id);
     if (scope?.rootKind === "instance")

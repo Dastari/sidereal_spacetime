@@ -267,6 +267,7 @@ export function createFloorLine(
                 ? first.name +
                   (far.length > 1 ? ` and ${far.length - 1} more` : "")
                 : "an open belt",
+              crate: state.layout.stores.some((s) => s.id === first?.id),
             },
           },
         ];

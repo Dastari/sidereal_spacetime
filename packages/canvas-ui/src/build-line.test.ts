@@ -146,6 +146,31 @@ test("while it waits for the ship nothing can be pressed or closed", () => {
   expect(close).not.toHaveBeenCalled();
 });
 
+test("a long refusal can be read to its end at every size", () =>
+  every(
+    [
+      [1280, 720],
+      [390, 780],
+    ],
+    (width, height) => {
+      const status =
+        "Your pack has no room for 62 iron ingots and 7 copper cathodes. Leave one crate here until last, and they go into it";
+      const { ui, view } = open({ width, height }, { status, tone: "problem" });
+      const words: string[] = [];
+      ui.text = ((text: string) => void words.push(text)) as never;
+      view.draw(ui);
+      expect(words.join(" ")).toContain(status);
+    },
+  ));
+
+test("a phone says what the chosen piece costs", () => {
+  const { ui, view } = open({ width: 390, height: 780 }, { price: "" });
+  const words: string[] = [];
+  ui.text = ((text: string) => void words.push(text)) as never;
+  view.draw(ui);
+  expect(words).toContain("Belt: 1 iron ingot each");
+});
+
 test("a small screen can be left without a keyboard", () => {
   const { buttons, close } = open(
     { width: 390, height: 780 },

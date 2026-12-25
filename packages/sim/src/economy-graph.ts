@@ -34,6 +34,7 @@ import { SHOP_PRICES } from "@sidereal/content/shop-economy";
 import { silencerItem } from "@sidereal/content/silencers";
 import { strippedParts } from "@sidereal/content/taking-apart";
 import {
+  isHandmade,
   itemLevelOf,
   shopOffers,
   STATION_SHOPS,
@@ -41,6 +42,7 @@ import {
 import { BUILD_MACHINES } from "./factory-build";
 import type { CharacterEffects } from "./progression";
 import { askPrice, payPrice } from "./station-economy";
+import { orderWorth } from "./station-orders";
 import {
   bulkOffers,
   bulkWorth,
@@ -178,8 +180,10 @@ export function madeByPlayers(): readonly string[] {
     Object.values(BUILD_MACHINES).map(({ facility }) => facility),
   );
   const held = new Set(INVENTORY_DEFINITIONS.map((d) => d.id));
-  return [...keptProducts()].flatMap(([id, { recipe }]) => {
+  return [...keptProducts()].flatMap(([id, { id: product, recipe }]) => {
     if (!recipe || !facilities.has(recipe.facility) || !held.has(id)) return [];
+    // Guns and clothes by hand, but not what is given or belongs to somebody (#1436).
+    if (product.startsWith("item:") && !isHandmade(id)) return [];
     const { bufferUnits } = FACTORY_PROFILES[recipe.facility];
     return Object.keys(recipe.inputs).every((part) => held.has(nameOf(part))) &&
       recipe.output <= bufferUnits &&
@@ -298,9 +302,12 @@ export function economyRules(): EconomyRules {
           )
         : 0;
     if (gets) sell.set(d.id, gets);
-    // Ore and metal by the kilogram, without rounding.
+    // Ore and metal by the kilogram, without rounding: over the counter, or for an order (#1438).
     else if (bulk.has(d.id))
-      sell.set(d.id, bulkWorth(d)! * SHOP_PRICES.pay.empty);
+      sell.set(
+        d.id,
+        Math.max(bulkWorth(d)! * SHOP_PRICES.pay.empty, orderWorth(d)),
+      );
   }
   return { buy, make, apart, sell, resell };
 }
