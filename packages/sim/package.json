@@ -38,6 +38,7 @@
     "./supercruise": "./src/supercruise.ts",
     "./station-seats": "./src/station-seats.ts",
     "./station-posts": "./src/station-posts.ts",
+    "./station-visitors": "./src/station-visitors.ts",
     "./object-actions": "./src/object-actions.ts",
     "./body": "./src/body.ts",
     "./cover": "./src/cover.ts",
