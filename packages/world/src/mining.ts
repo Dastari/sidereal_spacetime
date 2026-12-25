@@ -42,6 +42,7 @@ import {
   touchFieldRock,
   type AsteroidRockStateRow,
 } from "./asteroid-fields";
+import { payMined } from "./progression";
 import { canCharacterAccessShipCargo } from "./cargo-containers";
 import { isDead, isShipDestroyed } from "./combat-damage";
 import { hullBetween } from "./eva";
@@ -443,6 +444,14 @@ export function stepShipMiningBeams(ctx: Context): number {
       theme: veinAppearanceForMaterial(target.materialId),
       ttlMicros: MINING_LIMITS.pieceTtlMicros,
     });
+
+    if (target.remainingUnits === cutUnits)
+      payMined(
+        ctx,
+        live.characterId,
+        def.name,
+        (target.cutUnits + cutUnits) * (def.massKg ?? 1),
+      );
 
     // Reveal an unclaimed rock find once when mining breaks into the rock.
     if (rock.find && !updatedState.findClaimed) {

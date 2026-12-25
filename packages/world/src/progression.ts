@@ -367,6 +367,20 @@ export const paySale = (
     amount: Number(credits) / EXPERIENCE.saleCredits,
   });
 
+/** A vein that a ship's laser has cut to the end, for whoever steers and aims. */
+export const payMined = (
+  ctx: Context,
+  characterId: string,
+  name: string,
+  kg: number,
+) =>
+  payExperience(ctx, characterId, {
+    name: `Mined: ${name}`,
+    skill: "industry",
+    way: "mining",
+    amount: kg / EXPERIENCE.minedKg,
+  });
+
 /** Parts, hull tiles and rooms that drones have just fitted, by what they are. */
 export function payFitted(
   ctx: Context,

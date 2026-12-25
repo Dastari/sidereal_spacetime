@@ -54,7 +54,7 @@ export const SKILLS: readonly SkillDefinition[] = Object.freeze([
   {
     id: "industry",
     name: "Industry",
-    trainedBy: "Batches of your machines, and what you sell to a shop",
+    trainedBy: "Mining, batches of your machines, and what you sell to a shop",
     perRank: "Batches you load the parts for finish 1% faster",
   },
 ]);
@@ -99,6 +99,8 @@ export const EXPERIENCE = Object.freeze({
   patrol: 150,
   /** Credits of a sale for one point. What was bought in a shop pays nothing. */
   saleCredits: 10,
+  /** Kilograms of a vein for one point, paid when a laser has cut all of it. A rock is gone for days. */
+  minedKg: 2,
   /** A kind of part, hull tile or room that is new on a ship, once per kind in this time: to take it
    * off and fit it again pays nothing. */
   fitPart: 20,

@@ -9,7 +9,7 @@
  * - Experience (`@sidereal/content/progression`): `hourlyLimit = 1,200 XP/hr` before the daily
  *   bonus, so the three plans take at least 8.3 / 25 / 50 h. An ordinary hour earns ~1,000:
  *   4 patrols (600), the Nore (170), some 1,500 credits of finds sold (150), and 80 from the map,
- *   building or machines → 10,000 / 20,000 / 30,000 XP per step = 10 h / 30 h / 60 h.
+ *   building or machines; mining is one more way into the same limit → 10,000 / 20,000 / 30,000 XP per step = 10 h / 30 h / 60 h.
  * - Skills (`rankStart(r) = 1,000 * r * (r + 1) / 2`): every deed pays one skill without the daily
  *   bonus, so the sum of skill XP equals total non-daily-bonus XP:
  *     - M (10,000 XP): 2 skills at rank 2 = 2 × 3,000 = 6,000 XP (60% of budget)
@@ -132,6 +132,11 @@ export const HULL_PLAN_WAYS = [
     id: "trading",
     name: "Selling",
     how: `What you found or made: 1 for every ${EXPERIENCE.saleCredits} credits a shop pays you`,
+  },
+  {
+    id: "mining",
+    name: "Mining",
+    how: `Veins your ship cuts out of a rock: 1 for every ${EXPERIENCE.minedKg} kg`,
   },
   {
     id: "making",

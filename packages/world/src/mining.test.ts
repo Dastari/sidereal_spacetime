@@ -5,6 +5,7 @@ import {
   newSystemMap,
   type AsteroidField,
 } from "@sidereal/content/system-map";
+import { EXPERIENCE } from "@sidereal/content/progression";
 import { uniqueModel } from "@sidereal/content/roll-models";
 import { fieldRocksInCell } from "@sidereal/sim/asteroid-fields";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
@@ -356,6 +357,11 @@ describe("asteroid mining loop (#1180, #1045)", () => {
           stepShipMiningBeams(ctx);
         });
       }
+      // Whoever steered is paid for the whole vein, once, and it counts towards a hull plan (#987).
+      const [plan] = [...harness.db.characterHullPlan.iter()];
+      expect(JSON.parse(plan!.waysJson).mining).toBe(
+        Math.floor(shownVein.remainingUnits / EXPERIENCE.minedKg),
+      );
       // Rock is now depleted: beams stopped, hidden from view & physics, cannot mine again.
       expect([...harness.db.shipMiningBeam.iter()]).toHaveLength(0);
       expect(
