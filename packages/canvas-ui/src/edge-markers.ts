@@ -6,7 +6,13 @@ import type { Rect } from "./layout";
 
 export type BearingMarker = {
   kind:
-    "waypoint" | "target" | "selection" | "objective" | "airlock" | "salvage";
+    | "waypoint"
+    | "target"
+    | "selection"
+    | "objective"
+    | "airlock"
+    | "salvage"
+    | "exit";
   dx: number;
   dy: number;
   distance: number;
@@ -24,7 +30,18 @@ export const markerColors = {
   objective: "#ca99ff",
   airlock: uiTheme.colors.signalGreen,
   salvage: "#ff9a4a",
+  exit: uiTheme.colors.text,
 };
+/** Where the ship ends up when the pilot lets go now: a bar across its way with two arrows before it. */
+export function exitBar(c: CanvasRenderingContext2D) {
+  c.moveTo(-9, -7);
+  c.lineTo(9, -7);
+  for (const y of [-2, 4]) {
+    c.moveTo(-6, y + 5);
+    c.lineTo(0, y);
+    c.lineTo(6, y + 5);
+  }
+}
 /** The star of a task, as a path round the origin. */
 export function objectiveStar(c: CanvasRenderingContext2D) {
   for (let i = 0; i < 10; i++) {
@@ -203,6 +220,8 @@ export function drawMarker(
     c.lineTo(-3.5, 1.5);
     c.moveTo(3.5, -1.5);
     c.lineTo(3.5, 1.5);
+  } else if (p.kind === "exit") {
+    exitBar(c);
   } else if (p.kind === "salvage") {
     // A crate with a broken corner.
     c.moveTo(3, -8);

@@ -59,6 +59,46 @@ export function runDownM(
       (TRANSIT_SPEED - ceiling) * (p ** 3 / 3 + (p * step ** 2) / 6))
   );
 }
+type Flying = SpacePoint & { vx: number; vy: number; heading: number };
+/** The speed from which the HUD says where the ship would stop, m/s. */
+const STOP_MARK_MS = 15;
+/** Where the ship comes out of supercruise, or to a stand, when the pilot lets go now. `field`: the speed
+ * of the running field. Undefined: too slow, or it slides sideways, where the brakes do not help. */
+export function letGoPoint(
+  { x, y, vx, vy, heading }: Flying,
+  ceiling: number,
+  reverse: number,
+  field?: number,
+): SpacePoint | undefined {
+  const ux = -Math.sin(heading),
+    uy = Math.cos(heading);
+  if (field !== undefined) {
+    const m = runDownM(field, ceiling);
+    return { x: x + ux * m, y: y + uy * m };
+  }
+  const speed = Math.hypot(vx, vy);
+  if (speed < STOP_MARK_MS || vx * ux + vy * uy < 0.7 * speed) return;
+  const s = cruiseBrakeM(speed, reverse) / speed;
+  return { x: x + vx * s, y: y + vy * s };
+}
+/** Seconds until the pilot has to let go to come out at this place, at full field speed only. Below zero:
+ * the ship flies past it. Undefined: it does not lie on the way. */
+export function letGoSeconds(
+  ship: SpacePoint & { heading: number },
+  goal: SpacePoint,
+  ceiling: number,
+  field: number,
+): number | undefined {
+  const dx = goal.x - ship.x,
+    dy = goal.y - ship.y,
+    away = Math.hypot(dx, dy);
+  if (
+    field < TRANSIT_SPEED ||
+    Math.abs(courseError(ship.heading, dx, dy)) > trim
+  )
+    return;
+  return (away - runDownM(field, ceiling)) / field;
+}
 /** So far ahead a ship has to know what stands in its way. */
 export const transitLookM = (speed: number, ceiling: number, reverse: number) =>
   TRANSIT_STEP_M + runDownM(speed, ceiling) + cruiseBrakeM(ceiling, reverse);

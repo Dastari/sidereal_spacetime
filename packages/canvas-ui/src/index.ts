@@ -399,6 +399,8 @@ const NEW_PLAYER_LEVEL = 3;
 export type GameUIState = {
   tactical?: Navigation;
   markerTarget?: { x: number; y: number; key?: string; vitals?: TargetVitals };
+  /** Where the ship comes out of supercruise, or to a stand, when the pilot lets go now. */
+  letGo?: { x: number; y: number; label: string; lines?: readonly string[] };
   /** Where the job of the player leads, and what to do there. */
   objective?: { x: number; y: number; lines?: readonly string[] };
   /** For somebody in space: the ways inside, in world metres from them. */
@@ -1435,7 +1437,10 @@ export function createGameUI(
       kind: BearingMarker["kind"],
       point?: { x: number; y: number },
       local = false,
-      track?: Pick<TrackedMarker, "key" | "position" | "vitals" | "lines">,
+      track?: Pick<
+        TrackedMarker,
+        "key" | "position" | "vitals" | "label" | "lines"
+      >,
     ) => {
       const from = local ? { x: 0, y: 0 } : (state.floating ?? state);
       if (!point || from.x === undefined || from.y === undefined) return;
@@ -1460,6 +1465,10 @@ export function createGameUI(
       Math.hypot(course.x - task.x, course.y - task.y) > 1
     )
       add("waypoint", course);
+    if (state.letGo) {
+      const { label, lines } = state.letGo;
+      add("exit", state.letGo, false, { label, ...(lines ? { lines } : {}) });
+    }
     const locked = state.markerTarget;
     add("target", locked, false, { key: locked?.key, vitals: locked?.vitals });
     const details = state.objectDetails;
