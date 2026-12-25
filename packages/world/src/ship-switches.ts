@@ -34,6 +34,7 @@ import { isShipCrew } from "./ship-crew-access";
 import { bodyPose, reachNow } from "./seat-reach";
 import { REACTOR_HAND_START_MS } from "@sidereal/sim/ship-power";
 import { reactorCanRun } from "./ship-power";
+import { fittedDevices } from "./ship-running";
 import { wakeShipPower } from "./ship-rest";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -155,10 +156,7 @@ function installedSwitches(ctx: Reader, now?: bigint): Switch[] {
     screenM = reachNow(ctx, id, "screen", PART_SWITCH_REACH_M) ?? -1;
   let frame: ReturnType<typeof constructionCollision> | undefined;
   const installed = new Map(
-    [...ctx.db.shipPowerDevice.by_ship.filter(shipId)].map((d) => [
-      d.mountId,
-      d,
-    ]),
+    fittedDevices(ctx.db, shipId).map((d) => [d.mountId, d]),
   );
   const thrown = new Map(
     [...ctx.db.shipDeviceSwitch.by_ship.filter(shipId)].map((s) => [

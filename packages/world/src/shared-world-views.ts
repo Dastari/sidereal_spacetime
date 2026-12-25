@@ -580,13 +580,15 @@ export function visibleShipExhaust(ctx: ExhaustContext): ShownExhaust[] {
   const ids = visibleShipIds(ctx);
   if (!ids.length) return [];
   const exhaustOf = exhaustForViews(ctx.db),
-    // Almost always empty, so it is one question for all ships instead of one for each.
-    compiling = new Set(
-      [...ctx.db.constructionFlightDirty.iter()].map(({ shipId }) => shipId),
-    );
-  return ids.flatMap((shipId) =>
-    compiling.has(shipId) ? [] : (exhaustOf(shipId) ?? []),
+    firing = ids.flatMap((shipId) => exhaustOf(shipId) ?? []);
+  // Whoever walks aboard makes their ship weigh itself again now and then. That is nothing to somebody
+  // who sees no engine burn (#616).
+  if (!firing.length) return firing;
+  // Almost always empty, so it is one question for all ships instead of one for each.
+  const compiling = new Set(
+    [...ctx.db.constructionFlightDirty.iter()].map(({ shipId }) => shipId),
   );
+  return firing.filter(({ shipId }) => !compiling.has(shipId));
 }
 export const visibleActuatorExhaustProjection = t.row(
   "SharedThrusterExhaustProjection",

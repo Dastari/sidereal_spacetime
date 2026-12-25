@@ -9,7 +9,8 @@ import {
   GAME_OWNED_TEMPLATE_NAMESPACE,
   type GameShipAccessDatabase,
 } from "./game-ship-access-authority";
-import { t } from "spacetimedb/server";
+import { flightFittings, shipPart } from "./ship-parts-kept";
+import { t, type Infer } from "spacetimedb/server";
 import type { Identity } from "spacetimedb";
 import type {
   ConstructionFlightBindingRow,
@@ -265,13 +266,17 @@ function acceptedOwnerFittings(ctx: FlightViewContext) {
     ? fittingsOf(ctx, a.shipId)
     : [];
 }
-function fittingsOf(ctx: FlightViewContext, shipId: string) {
-  const rows = bounded(
-    ctx.db.constructionFlightFitting.by_ship.filter(shipId),
-    256,
+const fittingsOf = (ctx: FlightViewContext, shipId: string) =>
+  ownFittings(fittingRows(ctx, shipId), shipId);
+const fittingRows = (ctx: FlightViewContext, shipId: string) =>
+  flightFittings(
+    ctx.db as unknown as Parameters<typeof flightFittings>[0],
+    shipId,
   );
+/** None of them when the list cannot be right. */
+function ownFittings(rows: FittingRows, shipId: string): FittingRows {
   if (
-    !rows ||
+    rows.length > 256 ||
     rows.some((r) => r.shipId !== shipId) ||
     new Set(rows.map((r) => r.id)).size !== rows.length ||
     new Set(rows.map((r) => r.sourceDeviceId)).size !== rows.length ||
@@ -415,15 +420,49 @@ export const authoredFlightActuatorProjection = t.row(
     throttle: t.f64(),
   },
 );
-/** The engines of a ship as last compiled. Their text is read at every step of a flight and is the
- * same for hours. */
-const enginesOf = new Map<string, { json: string; engines: unknown }>();
-function readEngines(shipId: string, json: string) {
-  const known = enginesOf.get(shipId);
-  if (known?.json === json) return known.engines;
-  const engines: unknown = JSON.parse(json);
-  if (enginesOf.size >= 256) enginesOf.clear();
-  enginesOf.set(shipId, { json, engines });
+type FittingRows = ReturnType<typeof flightFittings>;
+type ShownEngine = Omit<
+  Infer<typeof authoredFlightActuatorProjection>,
+  "throttle"
+>;
+/** The installed engines of a ship as last compiled, for each kept row of it (ship-parts-kept.ts). A
+ * pilot asks at every step of a flight, and they are the same for hours (#616). */
+const enginesOf = new WeakMap<
+  object,
+  { fittings: FittingRows; engines: readonly ShownEngine[] }
+>();
+function installedEngines(
+  shipId: string,
+  compiled: CompiledFlightRow,
+  fittings: FittingRows,
+): readonly ShownEngine[] {
+  const known = enginesOf.get(compiled);
+  if (known?.fittings === fittings) return known.engines;
+  let actuators: CompiledFlightActuator[] = [];
+  try {
+    actuators = JSON.parse(compiled.actuatorsJson) as CompiledFlightActuator[];
+  } catch {
+    // Unreadable: no engines are shown.
+  }
+  if (!Array.isArray(actuators) || actuators.length > 256) actuators = [];
+  const installed = new Map(
+      ownFittings(fittings, shipId).map((f) => [f.id, f.installed]),
+    ),
+    engines = actuators
+      .filter((a) => installed.get(a.id))
+      .map((device) => ({
+        id: device.id,
+        shipId,
+        placedObjectId: device.placedObjectId,
+        x: device.x,
+        y: device.y,
+        nozzleX: device.nozzleX,
+        nozzleY: device.nozzleY,
+        height: device.height,
+        exhaustX: device.exhaustX,
+        exhaustY: device.exhaustY,
+      }));
+  enginesOf.set(compiled, { fittings, engines });
   return engines;
 }
 export function ownAuthoredFlightActuators(ctx: PhysicalViewContext) {
@@ -434,33 +473,14 @@ export function ownAuthoredFlightActuators(ctx: PhysicalViewContext) {
     ctx.db.constructionFlightDirty.shipId.find(a.shipId)
   )
     return [];
-  const c = ctx.db.constructionFlightCompiled.shipId.find(a.shipId);
+  const c = shipPart(
+    ctx.db as Parameters<typeof shipPart<"constructionFlightCompiled">>[0],
+    "constructionFlightCompiled",
+    a.shipId,
+  );
   if (c?.status !== "ready") return [];
-  let actuators: CompiledFlightActuator[];
-  try {
-    actuators = readEngines(
-      a.shipId,
-      c.actuatorsJson,
-    ) as CompiledFlightActuator[];
-  } catch {
-    return [];
-  }
-  if (!Array.isArray(actuators) || actuators.length > 256) return [];
-  const fittings = new Map(fittingsOf(ctx, a.shipId).map((f) => [f.id, f]));
   const throttleOf = shownThrottles(ctx.db, a.shipId);
-  return actuators
-    .filter((a) => fittings.get(a.id)?.installed)
-    .map((device) => ({
-      id: device.id,
-      shipId: a.shipId,
-      placedObjectId: device.placedObjectId,
-      x: device.x,
-      y: device.y,
-      nozzleX: device.nozzleX,
-      nozzleY: device.nozzleY,
-      height: device.height,
-      exhaustX: device.exhaustX,
-      exhaustY: device.exhaustY,
-      throttle: throttleOf(device.id),
-    }));
+  return installedEngines(a.shipId, c, fittingRows(ctx, a.shipId)).map(
+    (engine) => ({ ...engine, throttle: throttleOf(engine.id) }),
+  );
 }
