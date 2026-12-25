@@ -6549,6 +6549,14 @@ export const StationLiftState = __t.object("StationLiftState", {
 });
 export type StationLiftState = __Infer<typeof StationLiftState>;
 
+export const StationMachineInView = __t.object("StationMachineInView", {
+  deviceId: __t.string(),
+  stationId: __t.string(),
+  running: __t.bool(),
+  load: __t.f64(),
+});
+export type StationMachineInView = __Infer<typeof StationMachineInView>;
+
 export const StationNotice = __t.object("StationNotice", {
   id: __t.string(),
   groupId: __t.string(),
@@ -7708,6 +7716,9 @@ export type VisibleStationInstances = __Infer<typeof VisibleStationInstances>;
 
 export const VisibleStationLifts = __t.object("VisibleStationLifts", {});
 export type VisibleStationLifts = __Infer<typeof VisibleStationLifts>;
+
+export const VisibleStationMachines = __t.object("VisibleStationMachines", {});
+export type VisibleStationMachines = __Infer<typeof VisibleStationMachines>;
 
 export const VisibleStationOrder = __t.object("VisibleStationOrder", {
   id: __t.string(),
