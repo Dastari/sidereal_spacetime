@@ -1,4 +1,4 @@
-import { FIRST_STAR, STAR_KINDS } from "./stars";
+import { FIRST_STAR, STAR_KINDS, starKind } from "./stars";
 /** Approved native Genesis visual IDs shared by authority and authoring UI.
  * Source pins remain in the reviewed native render catalog; no geometry imports. */
 const PLANETS = [
@@ -192,6 +192,9 @@ export const CELESTIAL_ASSETS: readonly Asset[] = [
 export function celestialAsset(id: string) {
   return CELESTIAL_ASSETS.find((asset) => asset.id === id);
 }
+/** The small picture of it on maps and in windows. */
+export const portraitUrl = (id: string) =>
+  `/map-snapshots/${starKind(id)?.id ?? id}-alpha-v1.webp`;
 /** Fixed square catalog portraits use the native preview's .52 radian FOV.
  * Compensate its camera framing so the visible sphere reaches its metre radius. */
 export function portraitRadiusFraction(id: string | undefined) {

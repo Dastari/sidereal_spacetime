@@ -75,13 +75,21 @@ vec4 ring(vec3 p,float r,vec3 v){
  light/=1.+light*.42;
  vec3 c=mix(deep,body,smoothstep(.05,.55,light));
  c=mix(c,core,smoothstep(.62,1.55,light)*.85);
- return vec4(c*min(.3+light,1.25),in_*out_*clamp(.24+gap*.95,0.,1.));
+ return vec4(c*min(.42+light*1.1,1.5),in_*out_*clamp(.24+gap*.95,0.,1.));
 }
 void main(){
  vec4 n=nearest(eye,vRel);
  if(n.w>${REACH})discard;
  vec3 d=normalize(vRel-eye),o=eye*${SEEN};
  float far=${REACH}*${SEEN};
+ if(n.w>3.9){
+  // Beside the ring the way is hardly bent and can be written down: half of the picture costs nothing.
+  float wide=n.w*${SEEN};
+  float turn=(2./wide+2.95/(wide*wide))*sqrt(max(0.,1.-wide*wide/(far*far)));
+  vec3 off=normalize(d-n.xyz*turn);
+  gl_FragColor=vec4(behind(normalize(mix(off,d,smoothstep(${REACH}*.45,${REACH}*.97,n.w)))),1.);
+  return;
+ }
  // From the edge of the space that it bends, or from the camera inside it.
  float b=dot(o,d),k=b*b-dot(o,o)+far*far;
  vec3 p=o+d*max(0.,-b-sqrt(max(k,0.))),v=d;

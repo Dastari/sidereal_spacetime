@@ -35,6 +35,12 @@ export interface StarCharacter {
   fire: number;
   /** The long soft rays. */
   rays: number;
+  /** How high the arcs and the few great flares stand. */
+  flares: number;
+  /** A soft edge and a thin veil far outside: 0 or 1. */
+  veil: number;
+  /** How quickly everything on it moves. */
+  pace: number;
 }
 const kind = (
   id: string,
@@ -47,10 +53,10 @@ const kind = (
     number,
     number,
   ],
-  [cells, spots, fire, rays] = [1, 1, 1, 1],
+  [cells, spots, fire, rays, flares, veil, pace] = [1.3, 1, 0.85, 1, 1, 0, 1],
 ): StarKind => ({
   ...{ id, label, sort, temperatureK, ageGyr, lifeGyr, wild, radiusM },
-  own: { cells, spots, fire, rays },
+  own: { cells, spots, fire, rays, flares, veil, pace },
 });
 export const STAR_KINDS: readonly StarKind[] = [
   kind(
@@ -58,14 +64,14 @@ export const STAR_KINDS: readonly StarKind[] = [
     "Blue giant",
     "sun",
     [22000, 0.01, 0.05, 0.7, 110],
-    [1.8, 0.4, 0.8, 2.2],
+    [1.8, 0.4, 0.8, 2.2, 0.8, 0, 1.5],
   ),
   kind(
     "star-white-r001",
     "White star",
     "sun",
     [8600, 0.4, 2, 0.5, 80],
-    [1.3, 0.45, 0.6, 1.4],
+    [1.3, 0.45, 0.6, 1.4, 0.7, 0, 0.8],
   ),
   kind("star-yellow-r001", "Yellow star", "sun", [5700, 4.6, 10, 1, 72]),
   kind(
@@ -73,21 +79,21 @@ export const STAR_KINDS: readonly StarKind[] = [
     "Orange star",
     "sun",
     [4500, 7, 25, 0.9, 64],
-    [0.85, 1.2, 0.9, 0.8],
+    [0.8, 1.3, 1, 0.8, 1, 0, 0.8],
   ),
   kind(
     "star-red-dwarf-r001",
     "Red dwarf",
     "sun",
     [3000, 5, 100, 1, 36],
-    [0.75, 2, 1.25, 0.5],
+    [0.7, 2, 0.42, 0.3, 2.4, 0, 0.9],
   ),
   kind(
     "star-red-giant-r001",
     "Red giant",
     "sun",
     [3500, 11, 12, 4, 130],
-    [0.45, 1.5, 1.3, 0.7],
+    [0.26, 1.7, 0.75, 0.6, 0.6, 1, 0.4],
   ),
   kind("black-hole-r001", "Black hole", "black-hole", [4300, 8, 100, 0.5, 40]),
   kind("neutron-star-r001", "Neutron star", "neutron", [30000, 1, 14, 0.5, 9]),
@@ -123,15 +129,15 @@ type Step = [number, ...Rgb[]];
 /** Kelvin; deep, body, core, corona, light. Strong colours on purpose: a real star is nearly white. */
 const COLOURS: readonly Step[] = [
   [
-    ...([2600, [0.2, 0.0, 0.01], [0.78, 0.07, 0.015]] as const),
+    ...([2600, [0.07, 0.0, 0.004], [0.5, 0.03, 0.008]] as const),
     ...([
       [1, 0.4, 0.1],
-      [1, 0.1, 0.03],
+      [1, 0.17, 0.03],
       [1, 0.56, 0.4],
     ] as const),
   ],
   [
-    ...([3500, [0.28, 0.012, 0.008], [0.9, 0.14, 0.025]] as const),
+    ...([3500, [0.36, 0.02, 0.012], [0.95, 0.19, 0.018]] as const),
     ...([
       [1, 0.66, 0.2],
       [1, 0.18, 0.04],
@@ -139,7 +145,7 @@ const COLOURS: readonly Step[] = [
     ] as const),
   ],
   [
-    ...([4500, [0.36, 0.035, 0.004], [0.98, 0.27, 0.02]] as const),
+    ...([4500, [0.36, 0.035, 0.004], [0.98, 0.27, 0.022]] as const),
     ...([
       [1, 0.82, 0.36],
       [1, 0.3, 0.04],
@@ -147,7 +153,7 @@ const COLOURS: readonly Step[] = [
     ] as const),
   ],
   [
-    ...([5700, [0.46, 0.08, 0.0], [1, 0.42, 0.025]] as const),
+    ...([5700, [0.52, 0.12, 0.0], [1, 0.53, 0.03]] as const),
     ...([
       [1, 0.93, 0.55],
       [1, 0.4, 0.05],

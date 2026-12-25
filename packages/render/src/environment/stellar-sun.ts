@@ -5,7 +5,7 @@ import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector2, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { StarLook } from "@sidereal/content/stars";
 import { noise } from "./shaders";
 import { nearest, planeFor, quadVertex, type StarPart } from "./stellar-parts";
@@ -23,9 +23,10 @@ const own = /* glsl */ `
 uniform vec3 eye;
 uniform float time;
 uniform float wild;
-/** Its own place in the noise, and its character: cells, fire, rays. */
+/** Its own place in the noise, and its character: cells, fire, rays, then flares and veil. */
 uniform vec3 face;
 uniform vec3 kind;
+uniform vec2 more;
 uniform vec3 deep;
 uniform vec3 body;
 uniform vec3 core;
@@ -82,7 +83,9 @@ void main(){
  float cell=noise3(q*21.+vec3(0.,time*.13,time*.09));
  float grain=mix(.5,noise3(q*62.-vec3(time*.2,0.,time*.23)),1.-smoothstep(.006,.016,px*kind.x));
  float heat=broad*.62+cell*.38;
- heat=mix(heat,vPlate.y*.6+broad*.4,plates*.72)+(grain-.5)*.24;
+ // The plates are the cells of the hottest places, and nowhere else.
+ float cells=plates*smoothstep(.44,.68,broad);
+ heat=mix(heat,vPlate.y*.5+broad*.5,cells*.6)+(grain-.5)*.24;
  // Thin veins of the hottest matter.
  float vein=1.-abs(noise3(q*4.7+w*2.+vec3(-time*.03))*2.-1.);
  vein=pow(clamp(vein,0.,1.),9.);
@@ -95,8 +98,8 @@ void main(){
  c=mix(c,core,smoothstep(.72,1.1,hot)*.7);
  c+=core*vein*(1.-dark)*.55;
  // The seams between the plates glow where it is hot and are dark where it is not.
- float seam=smoothstep(.8,1.,vPlate.x)*plates;
- c=mix(c,mix(deep,core*1.05,smoothstep(.38,.72,hot+vein*.4)),seam*.62*(1.-dark));
+ float seam=smoothstep(.8,1.,vPlate.x)*cells;
+ c=mix(c,mix(deep,core*1.05,smoothstep(.38,.72,hot+vein*.4)),seam*.5*(1.-dark));
  // A bright, restless ring round each spot.
  float ring=smoothstep(.02,.3,dark)*(1.-smoothstep(.3,.62,dark));
  // A ragged half shade of threads, and a dark middle that still glows a little.
@@ -107,6 +110,7 @@ void main(){
  // Darker and redder towards the edge, which makes a ball of it, then a thin burning line.
  c*=mix(mix(corona,vec3(1.),.2)*.8,vec3(1.),smoothstep(0.,.62,mu));
  c+=mix(corona,core,.45)*pow(1.-mu,3.5)*1.05;
+ c=mix(c,corona*.8,more.y*pow(1.-mu,1.6)*.85);
  gl_FragColor=vec4(c,1.);
 }`;
 
@@ -128,6 +132,10 @@ void main(){
  float slow=noise3(dir*3.1+face+time*.025),fine=noise3(dir*8.5+face-time*.04);
  // A sea of fire: yellow at the edge, the colour of the star in the middle, deep and dark at its tips.
  float high=(.14+(.1+.42*slow)*(.45+.55*wild))*kind.y,e=h/high;
+ // A few great flares, and calm between them.
+ float burst=smoothstep(.6,.8,noise3(dir*2.2+face*1.7+time*.03));
+ high+=burst*max(0.,more.x-1.)*.34;
+ e=h/high;
  float broad=stream(dir,b,7.,.22,.5),lick=stream(dir,b,17.,.42,.45),lash=stream(dir,b,56.,.8,.3);
  float fire=broad*.4+lick*.34+lash*.26;
  float flame=smoothstep(-.12,.3,fire+.18-.52*e)*(1.-smoothstep(.9,1.75,e));
@@ -137,8 +145,11 @@ void main(){
  c=mix(c,core,smoothstep(.62,1.05,hot)*.85)*flame*glow*1.1;
  // Long soft rays and a halo behind it, and the burning line of the edge.
  float ray=slow*.55+fine*.45;
- c+=corona*(exp(-h*(4.6-3.*ray))*ray*ray*.55*kind.z+exp(-h*3.6)*.34)*(1.-flame*.6);
- c+=core*exp(-h*30.)*.7;
+ c+=corona*(exp(-h*(4.6-3.*ray))*ray*ray*.55*kind.z+exp(-h*(3.6-2.*more.y))*(.34+.2*more.y))*(1.-flame*.6);
+ c+=core*exp(-h*30.)*.7*(1.-.8*more.y);
+ // The veil that it breathed out long ago.
+ float shell=(b-1.5-.22*(slow-.5)-.1*(fine-.5))*8.;
+ c+=corona*exp(-shell*shell)*more.y*(.1+.2*fine);
  gl_FragColor=vec4(c*(1.-smoothstep(1.7,${CORONA_REACH.toFixed(1)},b)),1.);
 }`;
 
@@ -211,7 +222,7 @@ export function starSpots(seed: number) {
     ] as const;
   });
 }
-function arcMesh(scene: Scene, name: string, seed: number) {
+function arcMesh(scene: Scene, name: string, seed: number, tall: number) {
   const next = dice(seed + 77),
     positions: number[] = [],
     normals: number[] = [],
@@ -232,9 +243,9 @@ function arcMesh(scene: Scene, name: string, seed: number) {
         const s = i / STEPS,
           rise = Math.pow(4 * s * (1 - s), 0.62);
         return Vector3.Lerp(a, b, s)
-          .add(lean.scale(rise * high))
+          .add(lean.scale(rise * high * tall))
           .normalize()
-          .scale(0.985 + rise * high);
+          .scale(0.985 + rise * high * tall);
       });
     points.forEach((p, i) => {
       const along = points[Math.min(STEPS, i + 1)]!.subtract(
@@ -310,6 +321,7 @@ export function createSun(
     "wild",
     "face",
     "kind",
+    "more",
     ...COLOURS,
   ];
   const material = (
@@ -331,6 +343,7 @@ export function createSun(
     for (const c of COLOURS) made.setVector3(c, Vector3.FromArray(look[c]));
     made.setFloat("wild", look.wild);
     made.setVector3("face", face);
+    made.setVector2("more", new Vector2(own_.flares, own_.veil));
     made.setVector3("kind", new Vector3(own_.cells, own_.fire, own_.rays));
     if (more.adds) {
       made.alphaMode = Constants.ALPHA_ADD;
@@ -370,7 +383,7 @@ export function createSun(
   corona.billboardMode = Mesh.BILLBOARDMODE_ALL;
   corona.material = fire;
   fire.setFloat("radius", options.radius);
-  const loops = arcMesh(scene, `${name}:arcs`, options.seed);
+  const loops = arcMesh(scene, `${name}:arcs`, options.seed, own_.flares);
   loops.parent = root;
   loops.material = arcs;
   // The fire is drawn over the surface, the arcs over the fire.
@@ -402,7 +415,7 @@ export function createSun(
       surface.setArray4("spots", spotData as unknown as number[]);
       surface.setFloat("plates", plates);
       for (const m of all) {
-        m.setFloat("time", time);
+        m.setFloat("time", time * own_.pace);
         m.setVector3("eye", eye);
       }
     },

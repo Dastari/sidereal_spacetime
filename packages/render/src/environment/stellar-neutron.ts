@@ -39,8 +39,8 @@ void main(){
  float skin=noise3(p*7.+time*.12)*.6+noise3(p*19.-time*.2)*.4;
  float cap=smoothstep(.72,.97,abs(dot(p,pole)));
  float mu=clamp(dot(normalize(eye-vRel),normalize(vRel)),0.,1.);
- vec3 c=mix(body,core,clamp(.35+skin*.7+cap,0.,1.));
- c*=.75+.45*skin+cap*.7;
+ vec3 c=mix(body,core,clamp(.35+skin*.55+cap*.4,0.,1.));
+ c*=.75+.45*skin+cap*.3;
  c=mix(c,corona*1.1,pow(1.-mu,3.)*.7);
  gl_FragColor=vec4(c,1.);
 }`;
@@ -52,7 +52,7 @@ void main(){
  if(b>${NEUTRON_REACH.toFixed(1)}||b<.9)discard;
  float h=b-1.;
  float soft=noise3(n.xyz*3.+time*.05);
- float light=exp(-h*2.6)*.8+exp(-h*.62)*(.2+.16*soft)+exp(-h*.24)*.055;
+ float light=exp(-h*3.2)*.6+exp(-h*.62)*(.2+.16*soft)+exp(-h*.24)*.055;
  light*=1.-smoothstep(${(NEUTRON_REACH * 0.6).toFixed(1)},${NEUTRON_REACH.toFixed(1)},b);
  gl_FragColor=vec4(mix(corona,core,exp(-h*1.5)*.8)*light,1.);
 }`;
@@ -124,7 +124,7 @@ void main(){
  float s=vBeam.x,x=abs(vBeam.y);
  float soft=pow(max(0.,1.-x),2.2),middle=exp(-x*x*26.);
  float fade=exp(-s*2.6)*(1.-smoothstep(.55,1.,s))*smoothstep(0.,.035,s);
- float drift=.7+.6*noise3(vec3(s*17.-time*1.4,x*1.5,4.));
+ float drift=.85+.3*noise3(vec3(s*9.-time*.8,2.,4.));
  // Looking into the beam it is only a soft light, never a flash.
  float side=smoothstep(.02,.5,vFacing);
  gl_FragColor=vec4((corona*soft*1.05+core*middle*.75)*fade*drift*side,1.);
@@ -217,7 +217,7 @@ function beamMesh(scene: Scene, name: string) {
   const positions: number[] = [],
     uvs: number[] = [],
     indices: number[] = [],
-    STEPS = 12;
+    STEPS = 72;
   for (const way of [-1, 1])
     for (let i = 0; i <= STEPS; i++) {
       const s = i / STEPS,

@@ -18,7 +18,10 @@ import {
   type TargetReading,
   type TargetView,
 } from "@sidereal/canvas-ui/target-window";
-import { celestialAsset } from "@sidereal/content/celestial-assets";
+import {
+  celestialAsset,
+  portraitUrl,
+} from "@sidereal/content/celestial-assets";
 import { starKind } from "@sidereal/content/stars";
 import { gateLook, gateLookOfPlan } from "@sidereal/content/jump-gates";
 import { prefabById } from "@sidereal/content/prefabs";
@@ -392,7 +395,7 @@ function bodyFacts(
     name: bodyDisplayName(body),
     category:
       dead && asset ? asset.label : star ? "Star" : moon ? "Moon" : "Planet",
-    image: asset && `/map-snapshots/${asset.id}-alpha-v1.webp`,
+    image: asset && portraitUrl(asset.id),
     stats: stats([
       [
         "Class",
