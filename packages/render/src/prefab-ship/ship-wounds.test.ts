@@ -61,3 +61,30 @@ test("a hole looks out of the hull, also where two outlines touch", () => {
   expect(x).toBeGreaterThan(0.5);
   expect(y).toBeGreaterThan(0.5);
 });
+
+test("a hole made in the simple hull of a far ship lies on the full hull when the ship is near", () => {
+  const scene = new Scene(new NullEngine()),
+    root = new TransformNode("ship", scene);
+  const [far, near] = [6.4, 5].map((height) => {
+    const hull = MeshBuilder.CreateBox("hull", { size: 7, height }, scene);
+    hull.parent = root;
+    return hull;
+  });
+  const layer = createShipWoundLayer(scene, root, doc, catalog, {
+    exteriorOnly: true,
+  });
+  const show = (hull: "full" | "proxy") => {
+    far!.setEnabled(hull === "proxy");
+    near!.setEnabled(hull === "full");
+    layer.setHull(hull);
+    for (let i = 0; i < 20; i++) layer.set("55,31", i);
+    const holes = scene.meshes.filter((m) => m.name.includes(":hole:"));
+    expect(holes).toHaveLength(1);
+    return holes[0]!.position.y;
+  };
+  const away = show("proxy"),
+    close = show("full");
+  expect(away).toBeGreaterThan(close + 0.4);
+  expect(show("proxy")).toBeCloseTo(away);
+  scene.dispose();
+});
