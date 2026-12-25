@@ -1,5 +1,6 @@
 /** The furniture as the game loads it: first the files that the rooms in view
  * need, the others after the first picture (#966). */
+import { lateFiles } from "../late-files";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import {
   hostedStation,
@@ -91,6 +92,8 @@ export function stationFurnishFilesAt(
 /** One kit that grows with every file. */
 export function createStationFurnishLoader(
   read: (url: string) => Promise<ArrayBuffer>,
+  /** Called when a file did not come. */
+  missed: (url: string) => void = () => {},
 ) {
   const kit = createStationKit([], stationFurnishRow),
     asked = new Map<string, Promise<void>>(),
@@ -105,6 +108,7 @@ export function createStationFurnishLoader(
           // What is in it stays away; the next station asks again.
           console.warn("station furniture unavailable", error);
           asked.delete(url);
+          missed(url);
         })
         .finally(() => over.add(url));
       asked.set(url, file);
@@ -114,6 +118,7 @@ export function createStationFurnishLoader(
   return {
     kit: kit as StationKit,
     load: (urls: readonly string[]) => Promise.all(urls.map(load)),
+    has: (url: string) => asked.has(url),
     /** Asks for files that nobody has asked for. True when no more will come. */
     ready(urls: readonly string[]) {
       const missing = urls.filter((url) => !over.has(url));
@@ -122,11 +127,27 @@ export function createStationFurnishLoader(
     },
   };
 }
-const loader = createStationFurnishLoader(async (url) => {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: ${response.status}`);
-  return response.arrayBuffer();
-});
+const late = new Set<() => void>();
+/** Furniture that came too late for the rooms it belongs to is here now. */
+export function onLateFurniture(redraw: () => void) {
+  late.add(redraw);
+  return () => void late.delete(redraw);
+}
+const loader = createStationFurnishLoader(
+  async (url) => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${url}: ${response.status}`);
+    return response.arrayBuffer();
+  },
+  (url) =>
+    lateFiles.ask(
+      url,
+      () =>
+        void loader.load([url]).then(() => {
+          if (loader.has(url)) late.forEach((redraw) => redraw());
+        }),
+    ),
+);
 
 /** Furniture is left out, and a fixture plain, when its file could not be had. */
 export function stationFurnishPiecesOf(

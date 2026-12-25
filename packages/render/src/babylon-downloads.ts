@@ -8,6 +8,7 @@ import {
   isPassing,
   offline,
 } from "./asset-downloads";
+import { askForPicture } from "./late-files";
 
 let installed = false;
 export function installBabylonDownloads() {
@@ -19,6 +20,7 @@ export function installBabylonDownloads() {
     const passing = status === 0 || isPassing(status),
       wait = (passing && AGAIN_MS[offline() ? Math.min(tries, 1) : tries]) || 0;
     downloads.again(url, wait);
+    if (passing && !wait) askForPicture(url);
     return wait || -1;
   };
   WebRequest.CustomRequestModifiers.push((request, url) => {
