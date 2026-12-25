@@ -34,6 +34,8 @@ export interface WeaponDefinition {
   pellets?: number;
   /** Total cone angle (radians) the pellets cover. */
   spreadRad?: number;
+  /** The barrels turn this long before the first shot, and again after a pause (#466). */
+  spinUpMs?: number;
   /** Manual reload time; absent = no reload (melee, thrown). */
   reloadMs?: number;
   /** A struck character cannot aim or fire for this long (stun gun, baton). */
@@ -127,7 +129,8 @@ const BASE_WEAPONS: Readonly<Record<string, WeaponDefinition>> = {
     shotCost: 3,
     cooldownMs: 60,
     rangeMeters: 50,
-    damage: 8,
+    damage: 5,
+    spinUpMs: 1000,
     reloadMs: 3200,
   },
   "beam-rifle": {

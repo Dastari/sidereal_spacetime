@@ -319,6 +319,11 @@ const WEAPON_FIELDS: readonly FieldSpec[] = [
   }),
   num("pellets", "Pellets", 1, 64, { integer: true }),
   num("spreadRad", "Pellet cone", 0, Math.PI, { unit: "rad" }),
+  num("spinUpMs", "Spin-up", 0, 5000, {
+    integer: true,
+    unit: "ms",
+    help: "Empty: it fires at once. Otherwise the barrels turn this long first.",
+  }),
   num("reloadMs", "Reload time", 0, 60000, {
     integer: true,
     unit: "ms",

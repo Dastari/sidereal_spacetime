@@ -155,6 +155,7 @@ function weaponStats(
           `${w.shotCost} / ${w.capacity}`,
         ],
   );
+  if (w.spinUpMs) stats.push(["Spin-up", seconds(w.spinUpMs)]);
   if (w.reloadMs) stats.push(["Reload", seconds(w.reloadMs)]);
   if (w.stunMs) stats.push(["Stun", seconds(w.stunMs)]);
   if (w.blastRadiusM) stats.push(["Blast radius", `${w.blastRadiusM} m`]);

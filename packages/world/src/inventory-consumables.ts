@@ -190,6 +190,9 @@ export function useItemInternal(
             reloadUntilMicros: until,
             stunnedUntilMicros: 0n,
             stunSequence: 0n,
+            spinItemId: "",
+            spinStartMicros: 0n,
+            spinShotMicros: 0n,
           };
       if (action) ctx.db.combatAction.characterId.update(nextAction);
       else ctx.db.combatAction.insert(nextAction);

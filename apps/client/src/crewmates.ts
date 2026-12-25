@@ -1,5 +1,8 @@
 import { HAND_LOOK } from "@sidereal/content/gun-looks";
-import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import {
+  itemDefinitionOf,
+  weaponDefinitionOf,
+} from "@sidereal/content/item-presentation";
 import type { CombatActionState, RemoteCrewState } from "@sidereal/render";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import { equipmentAppearance } from "./inventory";
@@ -133,6 +136,7 @@ export interface CombatActionRow {
   blastRadiusM: number;
   reloadSequence: bigint;
   stunSequence: bigint;
+  spinStartMicros?: bigint;
 }
 
 function parsePoints(json: string): [number, number, number, number?][] {
@@ -176,6 +180,9 @@ export function combatActionsFromView(
       blastRadiusM: row.blastRadiusM,
       reloadSequence: row.reloadSequence,
       stunSequence: row.stunSequence,
+      spinStart: row.spinStartMicros,
+      spinUpMs: weaponDefinitionOf({ definitionId: row.definitionId })
+        ?.spinUpMs,
     });
   return out;
 }

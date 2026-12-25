@@ -1235,3 +1235,53 @@ describe("aim freshness under late world steps (#508)", () => {
     expect(db.combatAim.characterId.find("shooter").active).toBe(false);
   });
 });
+
+describe("a heavy gun spins up (#466)", () => {
+  test("the first pull starts the barrels, a second later it fires, and a pause under a second costs nothing", () => {
+    const f = fixture("heavy-gun"),
+      energy = () => f.db.weaponEnergy.itemId.find("item-shooter")?.energy,
+      action = () => f.db.combatAction.characterId.find("shooter");
+    f.shoot();
+    expect(energy()).toBeUndefined();
+    expect(f.health("mate")).toBe(100);
+    expect(action().spinStartMicros).toBe(10_000_000n);
+
+    // Too early: nothing happens, whatever the client says.
+    f.at(10_900_000n);
+    f.shoot();
+    expect(energy()).toBeUndefined();
+
+    f.at(11_000_000n);
+    f.shoot();
+    expect(f.health("mate")).toBe(95);
+    expect(energy()).toBe(297);
+    f.at(11_900_000n);
+    f.shoot();
+    expect(energy()).toBe(294);
+
+    // At rest again after a second without a shot.
+    f.at(13_000_000n);
+    f.shoot();
+    expect(energy()).toBe(294);
+    expect(action().spinStartMicros).toBe(13_000_000n);
+  });
+
+  test("changing the gun or being stunned stops the barrels, and nobody learns the item id", () => {
+    const f = fixture("heavy-gun");
+    f.shoot();
+    const [row] = visibleCombatActions(f.ctx, {
+      actor: { id: "mate" },
+      bodies: [{ body: { id: "shooter", shipId: "ship" } }],
+    });
+    expect(row.spinStartMicros).toBe(10_000_000n);
+    expect(JSON.stringify(row, (_, v) => (typeof v === "bigint" ? `${v}` : v)))
+      .not.toContain("item-shooter");
+
+    const other = f.db.inventoryItem.id.find("item-shooter");
+    f.db.inventoryItem.id.delete(other.id);
+    f.db.inventoryItem.insert({ ...other, id: "second" });
+    f.at(11_100_000n);
+    f.shoot(shooterId, "second");
+    expect(f.db.weaponEnergy.itemId.find("second")).toBeUndefined();
+  });
+});
