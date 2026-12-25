@@ -872,7 +872,7 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
         ],
         accept: "I will turn one off.",
         started:
-          "Go with somebody, if you know somebody. They have more than one gun, and they do not get bored. I envy that.",
+          "Go with somebody, if you know somebody. They have four guns and thick plates, and they do not get bored. I envy that. Do not park in front of one.",
         failed:
           "The rescue boat billed us for you. I have put it with the others. The platform is still there, if you want to go again.",
         back: "One light less on the map. I noticed. I notice things, there is nothing else to do.",
