@@ -70,6 +70,8 @@ import { equipmentAppearance } from "./inventory";
 import { progressState } from "./progress";
 import { createEffectClock } from "./item-effects";
 import { createMedkitClock, crewWithMedkit, medkitInHand } from "./medkit-use";
+import { createHandRepairClock, shipTroubles } from "./ship-trouble";
+import { actorShipLocalPos } from "./ship-repair-fit";
 import type { ObjectPlacementState } from "@sidereal/canvas-ui";
 import { FurnishingPlacement, preparePlacement } from "./FurnishingPlacement";
 import {
@@ -573,6 +575,7 @@ export default function App({
   const reloadingUntil = useRef(0);
   const reloadSeen = useRef<bigint | undefined>(undefined);
   const medkitClock = useRef(createMedkitClock());
+  const repairClock = useRef(createHandRepairClock());
   const effectClock = useRef(createEffectClock());
   const substanceClock = useRef(createSubstanceClock());
   const [modelStatus, setModelStatus] = useState("Loading vessel"),
@@ -2170,6 +2173,27 @@ export default function App({
     actor?.id,
     ready && !!actor?.connected,
   );
+  const handRepair = repairClock.current.read(
+    c && ready
+      ? [...c.db.ownHandRepair.iter()].find(
+          (row) => row.characterId === actor?.id,
+        )
+      : undefined,
+    ready && actor?.connected ? actor.id : undefined,
+  );
+  const aboardHere = <T extends { shipId: string }>(rows: Iterable<T>) =>
+    [...rows].filter((row) => row.shipId === ship?.id);
+  const troubles =
+    c && ready && actor?.connected && ship && ship.id === actor.shipId
+      ? shipTroubles({
+          prefab: prefabShip,
+          parts: currentShipDamage ?? [],
+          cells: aboardHere(c.db.ownShipVoxelDamage.iter()),
+          rooms: aboardHere(c.db.ownShipAtmosphere.iter()),
+          routes: aboardHere(c.db.ownShipServiceRoutes.iter()),
+          at: actorShipLocalPos(c.db, ship.id),
+        })
+      : [];
   const itemEffects = effectClock.current(
     c && ready && actor?.connected
       ? c.db.visibleActiveEffects.iter()
@@ -2643,6 +2667,7 @@ export default function App({
               ],
             }
           : undefined),
+    shipTrouble: { items: troubles, ...handRepair },
     accountKind: auth?.kind === "oidc" ? "oidc" : "development",
     account: {
       name: accountName,
@@ -4335,6 +4360,14 @@ export default function App({
                     return turning ? "Tracking" : "Out of arc";
                   },
 
+                  patchShip: (targetId) =>
+                    void connection.current?.reducers
+                      .startHandRepair({ targetId, withKits: false })
+                      .catch((e) => setError(cargoFailure(e))),
+                  cancelShipRepair: () =>
+                    void connection.current?.reducers
+                      .cancelHandRepair({})
+                      .catch((e) => setError(cargoFailure(e))),
                   cancelMedkit: () =>
                     void connection.current?.reducers
                       .cancelMedkitUse({})
@@ -5217,6 +5250,7 @@ export default function App({
               shipId: ship.id,
               revision: constructionInstance.revision,
               dark: !!c.db.ownShipRunningDark.shipId.find(ship.id)?.dark,
+              losingAir: troubles.some((t) => t.losingAir),
               pressureWarnings: pressureWarnings(
                 ship.id,
                 c.db.ownShipAtmosphere.iter(),

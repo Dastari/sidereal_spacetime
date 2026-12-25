@@ -1,0 +1,97 @@
+import { drawSpecimens, type KitPage } from "./kit/gallery-page";
+import { drawShipTrouble, type ShipTroubleState } from "./ship-trouble";
+
+const trouble: ShipTroubleState["items"] = [
+  {
+    id: "room:bridge",
+    icon: "hull",
+    title: "Bridge: 4 holes in the hull",
+    detail: "Losing air, 71 kPa · port side · 1.8 m",
+    danger: true,
+    patch: "bridge-port",
+  },
+  {
+    id: "mount:reactor",
+    icon: "reactor",
+    title: "Fusion reactor: broken",
+    detail: "No power on the ship · stern · 9.4 m",
+    danger: true,
+  },
+  {
+    id: "mount:engine",
+    icon: "thruster",
+    title: "Main engine: broken",
+    detail: "Less thrust · stern · 12 m",
+    danger: false,
+  },
+  {
+    id: "route:power",
+    icon: "plug",
+    title: "Power line: cut",
+    detail: "Splice it in the ship systems",
+    danger: false,
+  },
+];
+/** The damage plate: worst first, a patch while somebody works on it, and how that ended. */
+export const troublePage: KitPage = {
+  id: "damage",
+  title: "Ship damage",
+  create(ui) {
+    let items = trouble;
+    let work: { id: string; startedAt: number; finishAt: number } | undefined;
+    let ended: ShipTroubleState["ended"];
+    return ({ area }) => {
+      const now = performance.now();
+      if (work && now >= work.finishAt) {
+        items = items.filter((item) => item.patch !== work!.id);
+        work = undefined;
+        ended = { at: now, text: "Repair finished", good: true };
+      }
+      const running = work && { label: "Patching", ...work };
+      return drawSpecimens(
+        ui,
+        area,
+        [
+          {
+            label: "Several faults: patch the first one",
+            height: 270,
+            draw: (r) =>
+              drawShipTrouble(
+                ui,
+                r,
+                { items, work: running, ended },
+                {
+                  patch: (id) => {
+                    const at = performance.now();
+                    work = { id, startedAt: at, finishAt: at + 5000 };
+                  },
+                  cancel: () => {
+                    work = undefined;
+                    ended = {
+                      at: performance.now(),
+                      text: "Repair cancelled",
+                      good: false,
+                    };
+                  },
+                  open: () => (items = trouble),
+                },
+              ),
+          },
+          {
+            label: "One lesser fault",
+            height: 270,
+            draw: (r) =>
+              drawShipTrouble(ui, r, { items: trouble.slice(2, 3) }, {}),
+          },
+          {
+            label: "Little room: the worst stays",
+            height: 270,
+            draw: (r) =>
+              drawShipTrouble(ui, { ...r, h: 130 }, { items: trouble }, {}),
+          },
+        ],
+        320,
+      );
+    };
+  },
+};

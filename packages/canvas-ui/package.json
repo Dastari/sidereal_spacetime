@@ -16,6 +16,7 @@
     "./connection-lost": "./src/connection-lost.ts",
     "./ship-systems": "./src/ship-systems.ts",
     "./ship-refuel": "./src/ship-refuel.ts",
+    "./ship-trouble": "./src/ship-trouble.ts",
     "./entry": "./src/entry.ts",
     "./training": "./src/training.ts",
     "./training-retry": "./src/training-retry.ts",

@@ -1,0 +1,122 @@
+import { expect, test } from "vitest";
+import { prefabById } from "@sidereal/content/prefabs";
+import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
+import {
+  planRectToShip,
+  prefabShipObjects,
+} from "@sidereal/sim/prefab-deck-objects";
+import { createHandRepairClock, shipTroubles } from "./ship-trouble";
+import { nearestRoom } from "./ship-repair-fit";
+
+const doc = prefabById("fed.s.wren")!,
+  prefab = { doc, catalog: prefabComponentCatalogFor("ship-components-v1@4") };
+const broken = (prefix: string) => {
+  const mount = doc.mounts.find((m) => m.component.startsWith(prefix))!;
+  return { objectId: `mount:${mount.id}`, componentId: mount.component, hp: 0 };
+};
+const beside = (objectId: string) => {
+  const { min, max } = prefabShipObjects(doc, prefab.catalog).find(
+    (o) => o.id === objectId,
+  )!;
+  const [low, , high] = planRectToShip(doc, [min[0], min[1], max[0], max[1]]);
+  return { x: (low![0] + high![0]) / 2, y: (low![1] + high![1]) / 2 };
+};
+/** Four holes, half a metre apart, along x = 1 m. */
+const holes = [0, 8, 16, 24].map((vy) => ({
+  id: `cell-${vy}`,
+  deckIndex: 0,
+  vx: 16,
+  vy,
+  vz: 16,
+  integrity: 0,
+}));
+const nothing = { prefab, parts: [], cells: [], rooms: [], routes: [] };
+
+test("what to fix first: the air where one stands, reactor, helm, then lesser parts and cut lines", () => {
+  const room = nearestRoom(1, 0.5, 0, doc)!,
+    reactor = broken("reactor."),
+    helm = broken("console.navigation."),
+    engine = broken("thrust-block.");
+  const all = {
+    ...nothing,
+    parts: [engine, helm, reactor, { ...reactor, objectId: "mount:gone" }],
+    cells: holes,
+    rooms: [{ compartmentId: room.id, pressureKpa: 80 }],
+    routes: [
+      { routeId: "a", networkKind: "power", severed: true },
+      { routeId: "b", networkKind: "power", severed: false },
+    ],
+  };
+  const order = (at: { x: number; y: number }) =>
+    shipTroubles({ ...all, at }).map((t) => t.id);
+  expect(order({ x: 1, y: 0.5 })).toEqual([
+    `room:${room.id}`,
+    reactor.objectId,
+    helm.objectId,
+    engine.objectId,
+    "route:a",
+  ]);
+  const list = shipTroubles({ ...all, at: { x: 1, y: 0.5 } });
+  expect(list[0]).toMatchObject({
+    danger: true,
+    losingAir: true,
+    patch: "cell-8",
+    detail: expect.stringContaining("Losing air, 80 kPa"),
+  });
+  // Too far away to work on it, until somebody stands there.
+  const at = beside(reactor.objectId);
+  expect(
+    shipTroubles({ ...all, at }).find((t) => t.id === reactor.objectId)?.patch,
+  ).toBe(reactor.objectId);
+  expect(
+    shipTroubles({ ...all, at: { x: 90, y: 90 } }).some((t) => t.patch),
+  ).toBe(false);
+});
+
+test("one hole is a warning while life support keeps up", () => {
+  const room = nearestRoom(1, 0.5, 0, doc)!;
+  const [only] = shipTroubles({
+    ...nothing,
+    cells: [holes[0]!, { ...holes[1]!, integrity: 0.4 }],
+    rooms: [{ compartmentId: room.id, pressureKpa: 101.3 }],
+  });
+  expect(only).toMatchObject({ danger: false });
+  expect(only!.title).toContain("hole in the hull");
+  expect(only!.losingAir).toBeUndefined();
+});
+
+test("the clock of a repair runs from its arrival and tells once how it ended", () => {
+  let now = 1000;
+  // A device clock that is an hour wrong.
+  const clock = createHandRepairClock(
+    () => now,
+    () => 3_600_000_000n,
+  );
+  const idle = {
+    characterId: "me",
+    targetId: "",
+    kits: 0,
+    startedMicros: 0n,
+    finishMicros: 0n,
+    sequence: 4n,
+    outcome: "moved",
+  };
+  // An old end is no news.
+  expect(clock.read(idle, "me")).toEqual({});
+  now = 2000;
+  const work = {
+    ...idle,
+    targetId: "mount:reactor",
+    startedMicros: 50_000_000n,
+    finishMicros: 62_000_000n,
+  };
+  expect(clock.read(work, "me").work).toEqual({
+    label: "Patching",
+    startedAt: 2000,
+    finishAt: 14000,
+  });
+  now = 14000;
+  expect(clock.read({ ...idle, sequence: 5n, outcome: "done" }, "me")).toEqual({
+    ended: { at: 14000, text: "Repair finished", good: true },
+  });
+});
