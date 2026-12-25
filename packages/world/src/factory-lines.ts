@@ -6,6 +6,7 @@
  * the rules of `@sidereal/sim/factory-line` from that time to now, at a bounded
  * cost. The goods in its crates are ordinary items, never a second copy.
  */
+import { TANK } from "@sidereal/content/conveyor";
 import {
   SenderError,
   type InferSchema,
@@ -51,6 +52,7 @@ import {
   lineDesign,
   lineLoadKw,
   lineObstacles,
+  lineTanks,
   type LineDesign,
 } from "@sidereal/sim/factory-line-designs";
 import { BUILD_MACHINES } from "@sidereal/sim/factory-build";
@@ -1197,7 +1199,14 @@ export function placeFactoryLine(
       }
       bins[crate.store] = { stock: {}, capacity: 0, lanes: crate.lanes };
     }
-    const floor = createFloor(catalog(), design.layout, design.orders, bins);
+    const floor = createFloor(
+      catalog(),
+      design.layout,
+      design.orders,
+      bins,
+      "standard",
+      lineTanks(design),
+    );
     // Each person says for themselves what a public machine makes.
     if (design.public)
       floor.state.orders = Object.fromEntries(
@@ -1265,7 +1274,7 @@ export function removeFactoryLine(
     return { line, last: floor && saveLine(floor) };
   });
 }
-/** Put goods into a crate of a line: how a station gets its ore for now. */
+/** Put goods into a crate or a liquid into a tank of a line: how a station gets its ore for now. */
 export function supplyFactoryLine(
   ctx: Context,
   args: {
@@ -1279,6 +1288,15 @@ export function supplyFactoryLine(
   record(ctx, args, "supply-factory-line", () => {
     let added = 0;
     const floor = settleLine(ctx, args.lineId, (now) => {
+      const tank = now.state.tanks[args.storeId];
+      if (tank) {
+        if (tank.product !== args.definitionId)
+          fail("This tank does not take that");
+        added = Math.min(args.quantity, TANK.units - tank.stock);
+        if (added <= 0) fail("The tank is full");
+        tank.stock += added;
+        return;
+      }
       const store = [...ctx.db.factoryStore.by_line.filter(args.lineId)].find(
         ({ storeId }) => storeId === args.storeId,
       );

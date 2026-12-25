@@ -2834,6 +2834,41 @@
         "metal": "plastic"
       },
       "fixedGlow": true
+    },
+    "item.part_armor_liner": {
+      "files": {
+        "lod0": {
+          "file": "field/part_armor_liner.glb",
+          "sha256": "b370fa69becc0f78b21eb6aa4c48d8490318687b5b4973b303d41cb4691d1c6a",
+          "bytes": 151648,
+          "tris": 1528
+        },
+        "lod1": {
+          "file": "field/part_armor_liner.lod1.glb",
+          "sha256": "9082e7f2144aa9e03457762e28e98f30eb7705e8f89690a219d52e95e0f53a08",
+          "bytes": 62384,
+          "tris": 610
+        }
+      },
+      "palette": {
+        "dark": "#1d2230",
+        "suit_secondary": "#3b5b9c",
+        "metal": "#a9b9cf",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#f0662c",
+        "accent": "#f2b13c"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor",
+        "metal": "plastic"
+      },
+      "fixedGlow": true
     }
   }
 }

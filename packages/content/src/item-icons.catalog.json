@@ -181,6 +181,11 @@
       "model": "3a798642250176f32725facee437f96837787360ec3c91118ad746a598c7941d",
       "cells": [1, 1]
     },
+    "item.part_armor_liner": {
+      "sha256": "af07bee0f8e3fda947a153599249b92ce2021d6ec0ef5e56c4187e53a98548e4",
+      "model": "b370fa69becc0f78b21eb6aa4c48d8490318687b5b4973b303d41cb4691d1c6a",
+      "cells": [1, 1]
+    },
     "item.part_battery_cell": {
       "sha256": "62602c414653c0bb7455b4dd6e4f27804cb71bd6f1f24ca94640e992b5cab940",
       "model": "bbde47f643c8787950a71c6d6a045839cadaf46032497a759c1a07d05bbf5fbf",

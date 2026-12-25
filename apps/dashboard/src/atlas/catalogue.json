@@ -25008,6 +25008,22 @@
     "icon": "/assets/crew/field-items-r001/icons/part_alloy_sheet.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_armor_liner",
+    "name": "Part armor liner",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_armor_liner.glb",
+    "triangles": 1528,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_armor_liner.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_battery_cell",
     "name": "Part battery cell",
     "group": "Equipment",
@@ -34487,6 +34503,31 @@
     "category": "Factory machines",
     "path": "/assets/factory/industry/r005/chemical_refinery/federation-sm.glb",
     "triangles": 6660,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Copper",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Indigo",
+      "Marine",
+      "Output",
+      "Porcelain",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
+  },
+  {
+    "id": "factory/industry/r005/composite_fabricator/federation-sm",
+    "name": "Composite fabricator · Small · Orion Crest",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r005/composite_fabricator/federation-sm.glb",
+    "triangles": 5616,
     "materials": [
       "Active",
       "Alarm",
