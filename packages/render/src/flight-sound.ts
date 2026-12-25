@@ -1,5 +1,4 @@
-import { SUPERCRUISE_SPEED } from "@sidereal/sim/flight-definition";
-import { TRANSIT_SPEED } from "@sidereal/sim/supercruise";
+import { SUPERCRUISE_SPEED, TRANSIT_SPEED } from "@sidereal/sim/flight-speeds";
 import { sampleBank } from "./sample-bank";
 
 export interface FieldState {

@@ -357,7 +357,7 @@ export function createCombatFeedback(
           true,
           callTow,
           wallMicros(),
-          { hint: key("tow"), elsewhere: beacon?.chosen },
+          key("tow"),
         );
       // Keep the countdown ticking until the server respawns the character.
       animating = true;

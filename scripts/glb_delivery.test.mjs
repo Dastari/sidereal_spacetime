@@ -632,3 +632,56 @@ test("a page that stays open during a release still gets the files of its own", 
     await rm(home, { recursive: true });
   }
 });
+
+test("sounds, music and icon sheets are not sent again after a release that left them alone", async () => {
+  const home = await mkdtemp(join(tmpdir(), "releases-")),
+    song = "a song",
+    sheet = "icons",
+    files = {
+      "audio/ship/r001/idle.opus": "engine",
+      [`music/${sha(song)}.opus`]: song,
+      [`assets/crew/inventory-icons-r001/${sha(sheet).slice(0, 16)}.pack`]:
+        sheet,
+    };
+  const answers = [];
+  try {
+    for (const release of ["first", "second"]) {
+      for (const [name, text] of Object.entries(files)) {
+        const file = join(home, release, name);
+        await mkdir(dirname(file), { recursive: true });
+        await writeFile(file, text);
+        // Every release writes its files anew.
+        if (release === "first") await utimes(file, 1, 1);
+      }
+      const deliver = assetDelivery(join(home, release));
+      const server = createServer((req, res) =>
+        deliver(req, res, () => res.writeHead(500).end()),
+      );
+      await new Promise((done) => server.listen(0, "127.0.0.1", done));
+      for (const [i, name] of Object.keys(files).entries()) {
+        const answer = await fetch(
+          `http://127.0.0.1:${server.address().port}/${name}`,
+          { headers: { "If-None-Match": answers[i]?.etag ?? '"none"' } },
+        );
+        await answer.arrayBuffer();
+        answers.push({
+          status: answer.status,
+          etag: answer.headers.get("etag"),
+          cache: answer.headers.get("cache-control"),
+        });
+      }
+      server.close();
+    }
+    assert.deepEqual(
+      answers.map(({ status }) => status),
+      [200, 200, 200, 304, 304, 304],
+    );
+    // Named after their own bytes, so a browser need not even ask.
+    assert.deepEqual(
+      answers.slice(0, 3).map(({ cache }) => cache),
+      [REVALIDATE, IMMUTABLE, IMMUTABLE],
+    );
+  } finally {
+    await rm(home, { recursive: true });
+  }
+});

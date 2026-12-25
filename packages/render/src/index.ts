@@ -36,6 +36,7 @@ import {
 } from "./ship-activation";
 import { createFieldJolt } from "./field-jolt";
 import { createFlightMotion, type FlightStamp } from "./flight-motion";
+import { createDeckInUse } from "./deck-in-use";
 import { createEvaReturn } from "./eva-return";
 import { sessionTemplate } from "./orbital-session";
 import { createVesselLifecycle } from "./vessel-lifecycle";
@@ -281,7 +282,7 @@ import { setGlowOccludingActors } from "./glow-occluders";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Camera } from "@babylonjs/core/Cameras/camera";
-import { spacePick } from "./space-pick";
+import { isMassiveRock, massiveRockAt, spacePick } from "./space-pick";
 import { createSight } from "./in-sight";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
@@ -1105,9 +1106,7 @@ async function buildWorld(
     | Awaited<ReturnType<typeof loadConstructionInstance>>
     | Awaited<ReturnType<typeof loadNativeStairEgress>>
     | StationVessel;
-  let installedDeck: LoadedDeck | undefined;
-  /** The same, also after the owner moved furniture. */
-  let shownDeck: LoadedDeck | undefined;
+  const deckInUse = createDeckInUse<LoadedDeck>();
   const evaReturn = createEvaReturn<{
     root: TransformNode;
     loaded: LoadedDeck;
@@ -1135,7 +1134,7 @@ async function buildWorld(
             vesselRoot,
             options.construction!,
           )));
-      installedDeck = shownDeck = loaded;
+      deckInUse.show(loaded);
       installed = loaded.placements;
       imported = { meshes: loaded.meshes };
       walkingElevation = loaded.walkingElevation;
@@ -1536,7 +1535,8 @@ async function buildWorld(
     for (const item of items)
       pick.offer("salvage:" + item.id, item.x, item.y, item.z, item.radius);
     for (const body of bodies) {
-      if (body.kind !== "asteroid") continue;
+      // Aboard, in the cut of a massive one, every click on the floor would mean the rock.
+      if (body.kind !== "asteroid" || isMassiveRock(body)) continue;
       const p = environment.bodyPosition(body.id);
       pick.offer(
         "asteroid:" + body.id,
@@ -1595,7 +1595,9 @@ async function buildWorld(
     const bodies = visibleBodies(performance.now());
     const offerBodies = (rocks: boolean, to: typeof pick) => {
       for (const body of bodies) {
-        if ((body.kind === "asteroid") !== rocks) continue;
+        // A massive one has nothing small to point at: see below.
+        if ((body.kind === "asteroid") !== rocks || isMassiveRock(body))
+          continue;
         const p = environment.bodyPosition(body.id);
         if (p)
           to.offer(
@@ -1611,6 +1613,14 @@ async function buildWorld(
     if (pick.id) return pick.id;
     // Where the click meets the plane that everybody flies in.
     const t = direction.y < 0 ? -origin.y / direction.y : 0;
+    const rock =
+      t > 0 &&
+      massiveRockAt(
+        bodies,
+        origin.x + direction.x * t + displayed.x,
+        displayed.y - (origin.z + direction.z * t),
+      );
+    if (rock) return "asteroid:" + rock.id;
     const place =
       t > 0
         ? options.sharedWorld?.placeAt?.(
@@ -1672,11 +1682,20 @@ async function buildWorld(
     if (kind === "field") return undefined;
     // Distant bodies stay on the chart without a drawn model.
     const body = bodies.find((row) => row.id === id);
+    // Massive rocks are drawn cell by cell, apart from the other bodies.
+    if (body && isMassiveRock(body))
+      return {
+        x: body.x - displayed.x,
+        y: body.height,
+        z: displayed.y - body.y,
+        radius: body.radius,
+      };
     const p = body && environment.bodyPosition(id);
     return p ? { x: p.x, y: p.y, z: p.z, radius: body.radius } : "hidden";
   }
   function pickExterior(event: PointerEvent, maxDistance?: number) {
-    const own = prefabPicker?.pick(event, maxDistance);
+    const own =
+      stationInspector.pick(event) ?? prefabPicker?.pick(event, maxDistance);
     if (own) return own;
     if (state.interior) return pickSalvage(event);
     if (
@@ -1756,6 +1775,7 @@ async function buildWorld(
   );
   const stationInspector = createStationInspector(scene, canvas, shipRoot, {
     vessel: () => stationVessel,
+    aboard: () => state.interior && vesselPresented && !state.eva,
     deckId: () => state.constructionDeckId,
     drones: arenaDrones,
     crew: () => remoteCrew,
@@ -3560,13 +3580,16 @@ async function buildWorld(
       pixelsPerM(),
     );
     salvageDrones.update(state.salvageDrones, displayed, dt, Date.now());
+    // From outside in a suit the own ship is drawn as any other ship.
+    const ownHull =
+      prefabBinding && vesselPresented ? state.mountShipId : undefined;
     if (
       mountEffects.update(
         state.mountEvents ?? [],
-        state.mountShipId,
+        ownHull,
         (id) =>
-          id === state.mountShipId
-            ? prefabBinding && vesselPresented && !state.interior
+          ownHull && id === ownHull
+            ? prefabBinding && !state.interior
               ? { root: shipRoot, ...prefabBinding }
               : undefined
             : remoteShips?.activationTarget(id),
@@ -3889,8 +3912,7 @@ async function buildWorld(
     debugFeatures.beforeGeometryChange();
     if (acceptedFurnishings?.apply(next) && prefabBinding) {
       interiorScope?.refresh();
-      // This assembly no longer represents the original immutable baseline.
-      installedDeck = undefined;
+      deckInUse.furnishingsMoved();
       prefabPicker?.dispose();
       prefabPicker = createPrefabObjectPicker(
         scene,
@@ -4058,7 +4080,7 @@ async function buildWorld(
     prefabBeamClip = undefined;
     prefabBinding = undefined;
     combatAim.dispose();
-    installedDeck = shownDeck = undefined;
+    deckInUse.leave();
     disposeConstruction?.();
     disposeConstruction = undefined;
     prefabView?.dispose();
@@ -4164,7 +4186,7 @@ async function buildWorld(
       }
       orbitCarried = false;
       orbitBerth = state.berthHeading;
-      installedDeck = shownDeck = loaded;
+      deckInUse.show(loaded);
       installed = loaded.placements;
       walkingElevation = loaded.walkingElevation;
       constructionFrame = loaded.cameraFrame;
@@ -4327,12 +4349,12 @@ async function buildWorld(
           });
       if (prefabView !== old) return rooms?.drop();
       if (rooms) {
-        if (mine !== roomsAsked || prefabView !== old || !shownDeck)
-          return rooms.drop();
+        const loaded = deckInUse.receive(rooms, mine === roomsAsked);
+        if (!loaded) return;
         const value: LoadedVessel = {
           input,
           root: vesselRoot,
-          loaded: shownDeck,
+          loaded,
           prefab: old,
           cabin: undefined,
         };
@@ -4387,14 +4409,14 @@ async function buildWorld(
         !input.constructionEgress &&
         !input.station &&
         !options.constructionEgress &&
-        installedDeck &&
+        deckInUse.untouched &&
         prefabView &&
         vesselPresented
       ) {
         // Detach only the costly model. clearVessel still revokes the live
         // pickers, collision, crew, lighting, cargo and interaction bindings.
         const root = vesselRoot,
-          loaded = installedDeck,
+          loaded = deckInUse.untouched,
           prefab = prefabView,
           cabin = deckLight.detachStructure();
         root.setEnabled(false);
@@ -4427,7 +4449,7 @@ async function buildWorld(
           : undefined;
       if (
         fromAhead &&
-        installedDeck &&
+        deckInUse.untouched &&
         vesselPresented &&
         (stationVessel || prefabView) &&
         !options.constructionEgress
@@ -4437,7 +4459,7 @@ async function buildWorld(
           value: LoadedVessel = {
             input: { construction, station, authoredFlightEffects },
             root,
-            loaded: installedDeck,
+            loaded: deckInUse.untouched,
             prefab: prefabView,
             cabin: prefabView && deckLight.detachStructure(),
           };
@@ -4734,14 +4756,16 @@ async function buildWorld(
       return pickTarget(point);
     },
     shipObjectAt(point: { clientX: number; clientY: number }) {
-      return stationVessel
-        ? stationInspector.pick(point)
-        : prefabPicker?.pick(point);
+      return (
+        stationInspector.pick(point) ??
+        (stationVessel ? undefined : prefabPicker?.pick(point))
+      );
     },
     objectPreview(id: string, refresh: () => void) {
-      return stationVessel
-        ? stationInspector.preview(id, refresh)
-        : prefabPicker?.preview(id, refresh);
+      return (
+        stationInspector.preview(id, refresh) ??
+        (stationVessel ? undefined : prefabPicker?.preview(id, refresh))
+      );
     },
     helmBearing(shipId: string, mountId: string) {
       return helmAim.fire(shipId, mountId);
@@ -4851,6 +4875,32 @@ async function buildWorld(
         return [{ x: p.x, y: p.y, dx, dy, status, distance }];
       });
     },
+    /** Which of these things is under the pointer. In space, where the own ship is drawn as one
+     * of many and its parts cannot be picked. */
+    pointedAt<T extends { id: string; box: SceneBox; part?: boolean }>(
+      things: readonly T[],
+    ): T | undefined {
+      if (!pointerClient || focusedBodyId) return;
+      const rect = canvas.getBoundingClientRect(),
+        x = pointerClient.x - rect.left,
+        y = pointerClient.y - rect.top;
+      let best: T | undefined,
+        least = Infinity;
+      for (const thing of things) {
+        const box = this.objectOnScreen(thing).object;
+        if (
+          !box ||
+          x < box.x ||
+          y < box.y ||
+          x > box.x + box.w ||
+          y > box.y + box.h
+        )
+          continue;
+        const off = Math.hypot(x - box.x - box.w / 2, y - box.y - box.h / 2);
+        if (off < least) [best, least] = [thing, off];
+      }
+      return best;
+    },
     /** The pile under the pointer, for whoever flies a ship. */
     salvageAtPointer() {
       // A pilot without a beam is told what is missing.
@@ -4880,7 +4930,7 @@ async function buildWorld(
           // It may fill the picture: is the pointer over its circle? Not from the rooms: a ship in
           // its own cut lies inside the circle, and everything aboard would mean the rock.
           const at = state.interior ? undefined : spaceAtPointer();
-          if (at && Math.hypot(at.x - body.x, at.y - body.y) <= body.radius)
+          if (at && massiveRockAt([body], at.x, at.y))
             return `asteroid:${body.id}`;
           continue;
         }

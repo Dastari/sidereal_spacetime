@@ -60,7 +60,9 @@ import { isMachineBox, readMachineBoxId } from "@sidereal/sim/machine-box";
 import {
   handLoad,
   handRoom,
+  handStock,
   handTake,
+  handmadeOf,
   changeOrder,
   ofHands,
   serveOrders,
@@ -635,7 +637,13 @@ export function afterCrateChange(
           ...Object.keys(now[side]),
         ])) {
           const n = (now[side][good] ?? 0) - (was[side][good] ?? 0);
-          if (n < 0) handTake(floor, machineId, side, { [good]: -n });
+          if (n < 0) {
+            const product =
+              Object.keys(handStock(floor, machineId, side)).find(
+                (id) => handmadeOf(id) === good,
+              ) ?? good;
+            handTake(floor, machineId, side, { [product]: -n });
+          }
           if (n <= 0) continue;
           const { room, reason } = handRoom(floor, machineId, good);
           if (side === "out" || reason) fail(reason ?? "Nothing goes in there");

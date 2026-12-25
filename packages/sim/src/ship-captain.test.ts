@@ -1,8 +1,15 @@
+import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import { expect, test } from "vitest";
+import { PREFAB_FLIGHT_PROFILE } from "./prefab-flight";
 import {
+  CAPTAIN,
+  facePast,
+  fleeSteering,
   holdsTrigger,
   nextCaptainStage,
   partToAimAt,
+  patrolSteering,
+  roundRocks,
   type CaptainFacts,
 } from "./ship-captain";
 
@@ -73,4 +80,69 @@ test("it does not shoot past the helm at a part, while another part is free", ()
 test("it fires a volley at once, and leaves time to answer", () => {
   const second = [0, 1, 2, 3, 4, 5].map((s) => holdsTrigger(s + 0.2));
   expect(second).toEqual([true, false, false, true, false, false]);
+});
+
+test("a rock does not stop it: it flies round to a ship behind it, on its rounds and in flight", () => {
+  const envelope = {
+      ...{ forward: 7, reverse: 5, left: 1, right: 1 },
+      ...{ angularPositive: 1, angularNegative: 1 },
+    },
+    rocks = [
+      { x: 0, y: 0, radius: 17 },
+      { x: 70, y: -10, radius: 12 },
+    ],
+    wide = 15;
+  type Stick = { turn: number; throttle: number };
+  /** Flies for so many seconds, without inertia, and says how near it came to a rock. */
+  const fly = (
+    from: { x: number; y: number; heading: number },
+    seconds: number,
+    steer: (
+      ship: typeof from & { vx: number; vy: number; omega: number },
+    ) => Stick,
+  ) => {
+    const ship = { ...from, vx: 0, vy: 0, omega: 0 };
+    let room = Infinity;
+    for (let t = 0; t < seconds; t += 0.05) {
+      const { turn, throttle } = steer(ship);
+      ship.heading += turn * PREFAB_FLIGHT_PROFILE.maxAngularSpeed * 0.05;
+      ship.vx = -Math.sin(ship.heading) * throttle * SHIP_FLIGHT_SPEED.forward;
+      ship.vy = Math.cos(ship.heading) * throttle * SHIP_FLIGHT_SPEED.forward;
+      ship.x += ship.vx * 0.05;
+      ship.y += ship.vy * 0.05;
+      for (const r of rocks)
+        room = Math.min(
+          room,
+          Math.hypot(ship.x - r.x, ship.y - r.y) - r.radius,
+        );
+    }
+    return { ...ship, room };
+  };
+  const south = { x: 5, y: -200, heading: 0 },
+    round = (ship: { x: number; y: number }) => (goal: typeof ship) =>
+      roundRocks(ship, goal, rocks, wide);
+  // The other ship keeps close to the rock, on the far side of it.
+  const prey = { x: 0, y: 30, vx: 0, vy: 0 };
+  const hunter = fly(south, 60, (ship) =>
+    facePast(ship, prey, prey, CAPTAIN.fightM, envelope, rocks, wide),
+  );
+  expect(hunter.room).toBeGreaterThan(wide);
+  for (const r of rocks) {
+    const x = prey.x - hunter.x,
+      y = prey.y - hunter.y;
+    const beside =
+      Math.abs((r.x - hunter.x) * y - (r.y - hunter.y) * x) / Math.hypot(x, y);
+    const behind = (r.x - hunter.x) * x + (r.y - hunter.y) * y <= 0;
+    expect(behind || beside > r.radius).toBe(true);
+  }
+  const guard = fly(south, 60, (ship) =>
+    patrolSteering(ship, { x: 0, y: 500 }, envelope, round(ship)),
+  );
+  expect(guard.room).toBeGreaterThan(wide);
+  expect(guard.y).toBeGreaterThan(60);
+  const runner = fly(south, 20, (ship) =>
+    fleeSteering(ship, { x: 5, y: -400 }, envelope, round(ship)),
+  );
+  expect(runner.room).toBeGreaterThan(wide);
+  expect(runner.y).toBeGreaterThan(200);
 });

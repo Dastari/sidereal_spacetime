@@ -647,11 +647,13 @@ export function createObjectDetailsUI(
       invalidate();
       return true;
     },
-    /** `offers`: what the tooltip of this object says now. */
+    /** `offers`: what the tooltip of this object says now. `floor`: the top of the panel
+     * under the window of a target, which it leaves free. */
     draw(
       state: ObjectDetailsState | undefined,
       busy = false,
       offers: readonly ActionTipRow[] = [],
+      floor = ui.height - 125,
     ) {
       if (disposed) return;
       const live = state?.target ? target()?.read() : undefined;
@@ -701,14 +703,17 @@ export function createObjectDetailsUI(
       if (
         state.target &&
         !short &&
-        TARGET_TOP + TOP + contentH + tail > ui.height - 125
+        TARGET_TOP + TOP + contentH + tail > floor - 4
       ) {
         content = facts(true);
         contentH = measure(width, content);
       }
       stack.resize("object-details", {
         w: 340,
-        h: Math.min(660, TOP + contentH + tail),
+        h: Math.min(
+          state.target && !short ? Math.max(260, floor - 4 - TARGET_TOP) : 660,
+          TOP + contentH + tail,
+        ),
       });
       // On a low screen the action bar would cover the buttons at the bottom.
       const bounds = short
