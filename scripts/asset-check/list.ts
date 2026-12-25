@@ -726,6 +726,16 @@ for (const vista of SPACE_VISTAS)
     where: ["background of space"],
     name: vista.name,
   });
+for (const file of files("equipment/skill-gear-r001"))
+  add({
+    id: `skill.${basename(file, ".glb")}`,
+    kind: "Guns and items",
+    source: "equipment/skill-gear",
+    files: [file],
+    near: glbTriangles(file),
+    use: "used",
+    where: ["skills: set down on a deck or left in space"],
+  });
 /** Drawn by code: what each file makes, and where it is seen. */
 for (const [id, name, file, where] of CODE_MADE) {
   if (!existsSync(join(root, file)))
