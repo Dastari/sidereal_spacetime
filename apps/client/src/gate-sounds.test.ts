@@ -3,6 +3,7 @@ import { createGateSounds } from "./gate-sounds";
 const wave = {
   key: "launch",
   shipId: "ship",
+  ship: { length: 10, width: 4 },
   kind: "leave" as const,
   own: true,
   drive: false,
@@ -145,6 +146,7 @@ it("hears a disclosed remote wave just once through the hull and never from a fr
         gates: [],
         waves: [
           {
+            ...wave,
             kind: "arrive",
             key: "remote",
             shipId: "other",
@@ -152,7 +154,6 @@ it("hears a disclosed remote wave just once through the hull and never from a fr
             drive: true,
             x: 1,
             y: 1,
-            heading: 0,
             at,
           },
         ],
