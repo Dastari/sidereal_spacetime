@@ -404,3 +404,88 @@ export function stepContacts(
   }
   return { bodies, impacts, exhausted: remaining > 1e-9, work, trace };
 }
+
+/**
+ * Resolve one moving body against its own nearby immovable obstacles (such as
+ * procedural field rocks) outside the shared 64-body contact island.
+ * Fixed obstacles never move and never collide with each other, so per-mover
+ * swept contact resolution stops every ship against rocks it sees without
+ * consuming shared island slots (#1180, #361, #1169).
+ */
+export function resolveFixedObstacles(
+  before: RigidBody,
+  after: RigidBody,
+  obstacles: readonly RigidBody[],
+  dt: number,
+  restitution = 0.2,
+): { body: RigidBody; impacts: number; changed: boolean } {
+  if (!obstacles.length || !Number.isFinite(dt) || dt <= 0)
+    return { body: after, impacts: 0, changed: false };
+  const bound =
+    after.radius +
+    after.halfLength +
+    Math.abs(after.longitudinalOffset ?? 0) +
+    Math.abs(after.lateralOffset ?? 0) +
+    1;
+  const minX = Math.min(before.x, after.x) - bound;
+  const maxX = Math.max(before.x, after.x) + bound;
+  const minY = Math.min(before.y, after.y) - bound;
+  const maxY = Math.max(before.y, after.y) + bound;
+  const near: RigidBody[] = [];
+  for (const obs of obstacles) {
+    if (
+      obs.x + obs.radius < minX ||
+      obs.x - obs.radius > maxX ||
+      obs.y + obs.radius < minY ||
+      obs.y - obs.radius > maxY
+    )
+      continue;
+    near.push(obs);
+    if (near.length >= 8) break;
+  }
+  if (!near.length) return { body: after, impacts: 0, changed: false };
+
+  const rawDelta = after.heading - before.heading;
+  const TWO_PI = Math.PI * 2;
+  const headingDelta =
+    ((((rawDelta + Math.PI) % TWO_PI) + TWO_PI) % TWO_PI) - Math.PI;
+  const substeps = Math.max(1, Math.ceil(dt * 60));
+  const subDt = dt / substeps;
+  const solidFor = new Set([after.id]);
+  const fixedNear = near.map((o) =>
+    o.solidFor === solidFor ? o : { ...o, vx: 0, vy: 0, omega: 0, solidFor },
+  );
+  let mover: RigidBody = {
+    ...after,
+    x: before.x,
+    y: before.y,
+    heading: before.heading,
+    vx: (after.x - before.x) / dt,
+    vy: (after.y - before.y) / dt,
+    omega: headingDelta / dt,
+  };
+  let impacts = 0;
+  let separated = false;
+  for (let step = 0; step < substeps; step++) {
+    const res = stepContacts([mover, ...fixedNear], subDt, restitution);
+    const next = res.bodies.find((b) => b.id === mover.id)!;
+    if (res.impacts > 0) impacts += res.impacts;
+    if (
+      res.impacts === 0 &&
+      Math.hypot(
+        next.x - (mover.x + mover.vx * subDt),
+        next.y - (mover.y + mover.vy * subDt),
+      ) > 1e-6
+    ) {
+      separated = true;
+    }
+    mover = next;
+  }
+  if (impacts === 0 && !separated)
+    return { body: after, impacts: 0, changed: false };
+  return {
+    body: mover,
+    impacts: Math.max(1, impacts),
+    changed: true,
+  };
+}
