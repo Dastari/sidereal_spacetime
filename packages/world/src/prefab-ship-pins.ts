@@ -21,6 +21,8 @@ export interface PinnedPrefabShip {
   readonly issueStock?: readonly PrefabIssueStock[];
   /** Bind all authored storage sockets to new empty, collision-qualified inventories. */
   readonly issueEmptyStorage?: boolean;
+  /** One empty crate stands in the cargo bay, so that the ship can take ore and scrap aboard. */
+  readonly issueCrate?: boolean;
 }
 
 export interface PrefabIssueStock {
@@ -351,6 +353,7 @@ export const FED_WREN_PLAN_PIN: PinnedPrefabShip = {
   ],
   // The two lockers in the cabin.
   issueEmptyStorage: true,
+  issueCrate: true,
 };
 
 /** The new Wayfarer (#886), only issued by an operator. A change of the plan: see `AU_LUMEN_PIN`. */
@@ -469,16 +472,19 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
     "Crescent (Aurelian envoy, size M, plan r1)",
     "suit/cabin.locker.suit",
   ),
-  planPin(
-    "ind.m.mule-plan",
-    "4b9c0a698d787febd99367fe132a334d189ab6b25f0c62f3ead278f03381651e",
-    "3cea34ad839ddb133344fd17fb490dd3f910d4493105e0e0b0ec3855fc5346d8",
-    "Rinsey (Frontier Guilds mining hauler, size M, plan r1)",
-    "suit/cabin.locker.suit",
-  ),
+  {
+    ...planPin(
+      "ind.m.mule-plan",
+      "4b9c0a698d787febd99367fe132a334d189ab6b25f0c62f3ead278f03381651e",
+      "3cea34ad839ddb133344fd17fb490dd3f910d4493105e0e0b0ec3855fc5346d8",
+      "Rinsey (Frontier Guilds mining hauler, size M, plan r1)",
+      "suit/cabin.locker.suit",
+    ),
+    issueCrate: true,
+  },
   planPin(
     "cry.m.shard-plan",
-    "eea0f824d67fbf449e0e8f84b92ed2299639b21dd8f8972141fb952e05b3daf2",
+    "945ffbb5f9d961a39bfa9d1574df75d33788fa106bb599e26fe8a7adfcfc267c",
     "d4e74c6b2e0b3c5fe3827220c354bda84ffd1b7a0a6f71a96cd81694c60b3649",
     "Dulcian (Vitreous Choir envoy, size M, plan r1)",
     "lock/cabin.locker.suit",

@@ -11,6 +11,7 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { carryLimitOf } from "./ability-state";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import {
@@ -39,10 +40,7 @@ import {
 } from "@sidereal/sim/construction-collision";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
-import {
-  CHARACTER_CARRY_LIMIT_KG,
-  LIQUID_DENSITY_KG_PER_LITRE,
-} from "@sidereal/content/inventory";
+import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import {
   constructionCollision,
   constructionProtectedOpenings,
@@ -1255,7 +1253,7 @@ export function transferBetweenContainers(
     sourceAccess.carried !== destAccess.carried
       ? {
           currentCarriedMassKg: currentCarriedMassKg(ctx, defs, actor.id),
-          carryLimitKg: CHARACTER_CARRY_LIMIT_KG,
+          carryLimitKg: carryLimitOf(ctx.db, actor.id),
           sourceCarried: sourceAccess.carried,
           destinationCarried: destAccess.carried,
         }

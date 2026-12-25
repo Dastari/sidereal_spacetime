@@ -45,10 +45,8 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { CreateLines } from "@babylonjs/core/Meshes/Builders/linesBuilder";
 import type { ConstructionDocument } from "@sidereal/content/construction";
 import type { PartAsset, PartPlacement } from "@sidereal/content/assembly";
-import {
-  PINNED_FLOOR_KIT,
-  compileConstruction,
-} from "@sidereal/sim/construction-transactions";
+import { PINNED_FLOOR_KIT } from "@sidereal/sim/construction-transactions";
+import { compileShownShip } from "@sidereal/sim/visitor-document";
 import { compileDeckCollision } from "@sidereal/sim/construction-collision";
 import { isPrefabConstruction } from "@sidereal/sim/prefab-construction";
 import {
@@ -71,7 +69,7 @@ export async function loadConstructionInstance(
 ) {
   parent.metadata = { ...parent.metadata, instanceId: input.instanceId };
   const document = JSON.parse(
-    compileConstruction(input.documentJson).canonical,
+    compileShownShip(input.documentJson).canonical,
   ) as ConstructionDocument;
   if (
     document.layout.id !== input.instanceId ||

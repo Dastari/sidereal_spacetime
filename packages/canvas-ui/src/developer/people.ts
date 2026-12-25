@@ -41,12 +41,26 @@ export interface PeopleFloorPerson extends Place {
   readonly facing: number;
   readonly seated?: boolean;
   readonly draggable?: boolean;
+  /** What they see and hear for the security of the station: metres, and radians to each side. */
+  readonly senses?: {
+    readonly seesM: number;
+    readonly halfAngle: number;
+    readonly hearsM: number;
+  };
 }
 export interface PeopleFloorLink {
   readonly id: string;
   readonly from: Place;
   readonly to: Place;
   readonly color?: string;
+}
+/** The day of the selected person: the ways as lines, the stops with their numbers. */
+export interface PeopleFloorRound {
+  readonly ways: readonly (readonly Place[])[];
+  readonly stops: readonly (Place & { readonly label: string })[];
+  /** Which stop the form is about. */
+  readonly at?: number;
+  readonly choose?: (stop: number) => void;
 }
 export interface DeveloperPeopleProps {
   readonly outliner: DeveloperOutlinerProps;
@@ -64,6 +78,7 @@ export interface DeveloperPeopleProps {
     readonly rooms: readonly PeopleFloorRoom[];
     readonly people: readonly PeopleFloorPerson[];
     readonly links?: readonly PeopleFloorLink[];
+    readonly round?: PeopleFloorRound;
   };
   readonly status?: CollectionStatus;
   readonly selected?: string;
@@ -198,15 +213,25 @@ export function createDeveloperPeople(ui: CanvasUI, id: string) {
           press: false,
           loops: [rm.outline.map(({ x, y }) => [x, y] as const)],
         })),
-        lines: (floor.links ?? []).map((link) => ({
-          id: link.id,
-          points: [
-            [link.from.x, link.from.y] as const,
-            [link.to.x, link.to.y] as const,
-          ],
-          color: link.color ?? alpha(palette.gold, 0.85),
-          width: 2.5,
-        })),
+        lines: [
+          ...(floor.round?.ways ?? [])
+            .filter((way) => way.length > 1)
+            .map((way, i) => ({
+              id: `way:${i}`,
+              points: way.map(({ x, y }) => [x, y] as const),
+              color: "#a987e0",
+              width: 2.5,
+            })),
+          ...(floor.links ?? []).map((link) => ({
+            id: link.id,
+            points: [
+              [link.from.x, link.from.y] as const,
+              [link.to.x, link.to.y] as const,
+            ],
+            color: link.color ?? alpha(palette.gold, 0.85),
+            width: 2.5,
+          })),
+        ],
         marks: [],
       },
       {
@@ -219,6 +244,64 @@ export function createDeveloperPeople(ui: CanvasUI, id: string) {
             const [px, py] = frame.pixel([x, y]);
             return { x: px, y: py };
           };
+          for (const { senses, facing, ...eye } of floor.people) {
+            if (!senses) continue;
+            const at = project(eye),
+              px = (m: number) => m / frame.camera.scale,
+              // On the screen 0 is to the right and it goes clockwise.
+              ahead = -Math.PI / 2 - facing;
+            c.save();
+            c.beginPath();
+            if (senses.halfAngle < Math.PI) c.moveTo(at.x, at.y);
+            c.arc(
+              at.x,
+              at.y,
+              px(senses.seesM),
+              ahead - senses.halfAngle,
+              ahead + senses.halfAngle,
+            );
+            c.closePath();
+            c.fillStyle = alpha(palette.gold, 0.14);
+            c.fill();
+            c.strokeStyle = alpha(palette.gold, 0.7);
+            c.lineWidth = 1;
+            c.stroke();
+            if (senses.hearsM) {
+              c.beginPath();
+              c.arc(at.x, at.y, px(senses.hearsM), 0, Math.PI * 2);
+              c.setLineDash([5, 5]);
+              c.stroke();
+            }
+            c.restore();
+          }
+          for (const [i, stop] of (floor.round?.stops ?? []).entries()) {
+            const at = project(stop),
+              on = i === floor.round!.at,
+              key = `${id}-stop-${i}`;
+            c.save();
+            c.beginPath();
+            c.arc(at.x, at.y, 9, 0, Math.PI * 2);
+            c.fillStyle = on || ui.hover === key ? palette.gold : "#a987e0";
+            c.fill();
+            c.restore();
+            drawText(ui, stop.label, at.x, at.y - 6, {
+              size: 12,
+              align: "center",
+              color: "#061527",
+            });
+            if (floor.round?.choose && !p.placing)
+              pushControl(ui, {
+                id: key,
+                label: `Stop ${stop.label}`,
+                rect: { x: at.x - 13, y: at.y - 13, w: 26, h: 26 },
+                a11y: {
+                  role: "button",
+                  label: `Stop ${stop.label}`,
+                  selected: on,
+                },
+                action: () => floor.round!.choose!(i),
+              });
+          }
           for (const person of floor.people) {
             const at = project(person),
               key = `${id}-person-${person.id}`,

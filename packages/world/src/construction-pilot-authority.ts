@@ -21,6 +21,7 @@ import type { ConstructionFlightContext } from "./construction-flight-authority"
 import { requireGame } from "./auth";
 import { consumeInputControl } from "./input-control";
 import { clearAim } from "./combat";
+import { isHelmBroken } from "./helm-damage";
 import { constructionCollision } from "./construction-doors";
 import { createConstructionStandingSupport } from "./construction-standing-support";
 import { resolveShipFlightDefinition } from "./construction-flight-resolver";
@@ -300,6 +301,7 @@ export function constructionPilotRepository(
       return consumeInputControl(ctx, id);
     },
     hasOperationalFlight: (id) => {
+      if (isHelmBroken(ctx.db, id, instanceOf)) return false;
       if (
         precomputed &&
         precomputed.corePowered !== undefined &&
@@ -335,6 +337,7 @@ export function constructionPilotRepository(
       );
     },
     operationalFlightFailure: (id) => {
+      if (isHelmBroken(ctx.db, id, instanceOf)) return "broken-helm";
       const powerStatus = prefabPowerStatus(ctx, id);
       if (powerStatus === "stale-power") return "stale-power";
       if (powerStatus === "unpowered") return "unpowered";

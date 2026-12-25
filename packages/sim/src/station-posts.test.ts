@@ -13,7 +13,7 @@ import { CLOSED_PASSAGES, stationStructure } from "./station-structure";
 import { stationBeamModel, stationDeckFrame } from "./station-walk";
 
 const station = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
-  posts = stationPosts(station.plan.id);
+  posts = stationPosts(station.plan);
 
 it("finds a place for everybody, on free floor or on a seat of the plan", () => {
   expect(posts).toHaveLength(STATION_POSTS.length);

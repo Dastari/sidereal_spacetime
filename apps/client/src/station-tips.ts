@@ -10,7 +10,7 @@ import {
   DESK_REACH_M,
   shopLayout,
 } from "@sidereal/content/station-shop-layout";
-import { shopNpc } from "@sidereal/content/npcs";
+import { npcProfile, shopNpc } from "@sidereal/content/npcs";
 import {
   STATION_SHOPS,
   type StationShop,
@@ -22,7 +22,10 @@ import {
   stationThingId,
   stationThingText,
 } from "@sidereal/content/station-things";
+import { stationServicesOf } from "@sidereal/content/station-services";
+import { PART_SWITCH_REACH_M } from "@sidereal/sim/component-control";
 import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
+import { npcPlaces } from "@sidereal/sim/npc-places";
 import { POWER_CONSOLE_REACH_M } from "@sidereal/sim/station-sections";
 import {
   allStationSeats,
@@ -34,6 +37,7 @@ import {
 } from "@sidereal/sim/station-seats";
 import {
   stationDeckId,
+  stationFixtureGapM,
   stationFixtureSize,
   stationToWing,
   wingToStation,
@@ -61,7 +65,7 @@ import {
 import { machineTips } from "./station-factory";
 import { KIOSK_REACH_M } from "./station-map-service";
 import { seatLabel } from "./station-seat";
-import { talkWith } from "./npc-talk";
+import { talkOffer, talkWith } from "./npc-talk";
 import type { ShopThings } from "./station-shop-service";
 import type { StationWaysView } from "./station-ways";
 
@@ -79,6 +83,8 @@ export interface StationTipsInput {
   shops?: ShopThings;
   /** The shuttle comes only for somebody whose ship is not docked here. */
   shuttle?: boolean;
+  /** Staff may open and switch the equipment (#337). */
+  staff?: boolean;
 }
 export interface StationTips {
   near: TipObject[];
@@ -206,10 +212,19 @@ function thingsOf(station: CompiledStation) {
         : thing("piece", piece!, crate.room);
     if (made) (made.crates ??= []).push(crate);
   }
+  const equipment = new Map(
+    stationServicesOf(plan.id, plan.revision, plan.baseRevision)?.equipment.map(
+      ({ id, name }) => [id, name],
+    ),
+  );
   for (const fixture of plan.fixtures)
-    if (/^(map-kiosk|power-console|berth-board)$/.test(fixture.kind)) {
+    if (
+      /^(map-kiosk|power-console|berth-board|equipment:.*)$/.test(fixture.kind)
+    ) {
       const made = thing("fixture", fixture.id, fixture.room);
-      if (made) made.fixture = fixture;
+      if (!made) continue;
+      made.fixture = fixture;
+      made.name = equipment.get(fixture.id) ?? made.name;
     }
   for (const shop of STATION_SHOPS) {
     if (shop.planId !== plan.id || shop.closed) continue;
@@ -267,7 +282,7 @@ function thingsOf(station: CompiledStation) {
         if (!made) continue;
         made.shop!.desks.push({ x, y });
         // One deals with the person there, not with a counter (#915).
-        const npc = shopNpc(shop);
+        const npc = shopNpc(shop, plan);
         made.name = npc?.name ?? shop.name;
         if (npc) made.note = `${npc.role}, ${shop.name}`;
       }
@@ -355,7 +370,7 @@ export function stationTips(
     const outside = !at.rooms.includes(room ?? ""),
       offers: TipOffer[] = [];
     if (at.desks.length) {
-      const npc = shopNpc(at.shop),
+      const npc = shopNpc(at.shop, station.plan),
         counter = shops.counter(at.shop),
         { panel, label, refusal } = npc ? talkWith(npc, counter) : counter;
       return [
@@ -423,7 +438,7 @@ export function stationTips(
             distanceM: middle,
             reachM: POWER_CONSOLE_REACH_M,
             blocked: elsewhere,
-            run: { kind: "panel", panel: "station-power" },
+            run: { kind: "panel", panel: "component-control" },
           },
         ];
       case "berth-board":
@@ -440,7 +455,23 @@ export function stationTips(
             ]
           : [];
       default:
-        return [];
+        return input.staff && fixture.kind.startsWith("equipment:")
+          ? [
+              {
+                id: "machine",
+                verb: "switch",
+                label: actionText("Open", name),
+                distanceM: stationFixtureGapM(station.plan, fixture, spot),
+                reachM: PART_SWITCH_REACH_M,
+                blocked: elsewhere,
+                run: {
+                  kind: "panel",
+                  panel: "component-control",
+                  focus: fixture.id,
+                },
+              },
+            ]
+          : [];
     }
   }
   const under =
@@ -503,6 +534,7 @@ export function stationTips(
       box,
       ...(part && { part }),
       ...(accent && { accent }),
+      ...(thing.fixture?.kind.startsWith("equipment:") && { quiet: true }),
       offers,
     };
   }
@@ -569,6 +601,33 @@ export function stationTips(
       offers: call ? [call] : [],
     };
   }
+  /** Guards and dock staff: one talks with them where they stand. */
+  const persons = [...npcPlaces(station).values()].filter(
+    (npc) => !npc.shopId && npc.deck === spot.deck,
+  );
+  function personThing(id: string): TipObject | undefined {
+    const at = persons.find((npc) => npc.pieceId === id),
+      npc = at && npcProfile(at.id);
+    if (!npc) return undefined;
+    const { panel, label } = talkOffer(npc);
+    return {
+      id: stationThingId("staff", id),
+      name: npc.name,
+      note: npc.role,
+      box: [at.x - 0.3, at.y - 0.3, 0, at.x + 0.3, at.y + 0.3, 1.7],
+      offers: [
+        {
+          id: "talk",
+          verb: "screen",
+          label,
+          distanceM: away(at),
+          reachM: DESK_REACH_M,
+          blocked: !at.rooms.includes(room ?? ""),
+          run: { kind: "panel", panel },
+        },
+      ],
+    };
+  }
   let machines: TipObject[] | undefined;
   const machineThings = () =>
     (machines ??= machineTips(
@@ -605,6 +664,10 @@ export function stationTips(
           );
         }),
         ...machineThings().filter(({ box }) => here(box) <= NEAR_M),
+        ...persons.flatMap(({ pieceId }) => {
+          const person = personThing(pieceId);
+          return person && here(person.box) <= NEAR_M ? [person] : [];
+        }),
       ];
     },
     object(id) {
@@ -623,12 +686,7 @@ export function stationTips(
           return machineThings().find((machine) => machine.id === id);
         case "staff": {
           const counter = counterOf(station, about.id);
-          return (
-            counter && {
-              ...read(counter),
-              id,
-            }
-          );
+          return counter ? { ...read(counter), id } : personThing(about.id);
         }
         default:
           return undefined;

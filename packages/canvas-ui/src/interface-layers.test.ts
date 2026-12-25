@@ -1,0 +1,182 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { onlyReadingsDiffer } from "./flight-diagnostics-hud";
+import type { GameUIState } from "./index";
+import type { Rect } from "./layout";
+import { CanvasUI, type CanvasSurface } from "./toolkit";
+
+/** A canvas that knows its transform and takes every call. */
+function context() {
+  type M = { a: number; b: number; c: number; d: number; e: number; f: number };
+  let m: M = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+  const kept: M[] = [];
+  return {
+    lineWidth: 1,
+    miterLimit: 10,
+    lineJoin: "round",
+    font: "10px x",
+    shadowBlur: 0,
+    shadowOffsetX: 0,
+    shadowOffsetY: 0,
+    save: () => void kept.push({ ...m }),
+    restore: () => void (m = kept.pop() ?? m),
+    setTransform: (a: number, b: number, c: number, d: number, e = 0, f = 0) =>
+      void (m = { a, b, c, d, e, f }),
+    translate: (x: number, y: number) =>
+      void (m = { ...m, e: m.e + m.a * x, f: m.f + m.d * y }),
+    getTransform: () => m,
+    measureText: (text: string) => ({ width: text.length * 8 }),
+    ...Object.fromEntries(
+      "beginPath rect clip clearRect fillRect moveTo lineTo stroke fill"
+        .split(" ")
+        .map((name) => [name, vi.fn()]),
+    ),
+  } as unknown as CanvasRenderingContext2D;
+}
+const W = 400,
+  H = 300;
+let now = 0;
+beforeEach(() => {
+  now = 1000;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.stubGlobal("window", {
+    devicePixelRatio: 2,
+    addEventListener() {},
+    removeEventListener() {},
+  });
+  vi.stubGlobal("document", {
+    fonts: { ready: Promise.resolve() },
+    addEventListener() {},
+    removeEventListener() {},
+  });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function kit() {
+  const sent: { on: string; part?: Rect }[] = [];
+  const layerOf = (on: string) => {
+    const ctx = context();
+    return {
+      layer: { isEnabled: true, dispose() {} },
+      texture: {
+        hasAlpha: true,
+        getContext: () => ctx,
+        scaleTo() {},
+        send: (part?: Rect) => void sent.push({ on, part }),
+        dispose() {},
+      },
+    };
+  };
+  const marks = layerOf("marks");
+  const surface = (() => ({
+    ...layerOf("panels"),
+    marks,
+    stop() {},
+  })) as unknown as CanvasSurface;
+  const ui = new CanvasUI(
+    {
+      style: {},
+      clientWidth: W,
+      clientHeight: H,
+      addEventListener() {},
+      removeEventListener() {},
+      setAttribute() {},
+    } as unknown as HTMLCanvasElement,
+    surface,
+  );
+  const frame = (ms = 100) => {
+    now += ms;
+    sent.length = 0;
+    ui.paint();
+    return [...sent];
+  };
+  return { ui, frame, marks };
+}
+
+test("aim marks that move are sent alone, only where they were and are", () => {
+  const { ui, frame, marks } = kit();
+  let at: number | undefined = 10;
+  ui.marks = {
+    revision: () => (at === undefined ? "" : String(at)),
+    draw: () => ui.ctx.fillRect(at!, 20, 30, 10),
+  };
+  frame();
+  expect(frame()).toEqual([]);
+  at = 50;
+  // Twice the pixels per unit, and one pixel of soft edge.
+  expect(frame(5)).toEqual([
+    { on: "marks", part: { x: 19, y: 39, w: 142, h: 22 } },
+  ]);
+  at = undefined;
+  expect(frame(5)).toEqual([
+    { on: "marks", part: { x: 99, y: 39, w: 62, h: 22 } },
+  ]);
+  expect(marks.layer.isEnabled).toBe(false);
+  expect(frame()).toEqual([]);
+});
+
+test("a tooltip that follows its object sends its own area, a menu over it everything", () => {
+  const { ui, frame } = kit();
+  let at = 10,
+    menu = false;
+  ui.followRevision = () => String(at);
+  ui.draw = () => {
+    ui.ctx.fillRect(0, 0, W, H);
+    ui.follow(() => {
+      ui.ctx.save();
+      ui.ctx.translate(at, 0);
+      ui.ctx.fillRect(0, 100, 20, 20);
+      ui.ctx.restore();
+    });
+    if (menu)
+      ui.overlay({
+        id: "menu",
+        rect: { x: 0, y: 0, w: 9, h: 9 },
+        draw() {},
+        dismiss() {},
+      } as unknown as Parameters<CanvasUI["overlay"]>[0]);
+  };
+  frame();
+  expect(frame()).toEqual([]);
+  at = 20;
+  expect(frame(5)).toEqual([
+    { on: "panels", part: { x: 19, y: 199, w: 62, h: 42 } },
+  ]);
+  ui.invalidate();
+  at = 30;
+  expect(frame()).toEqual([{ on: "panels", part: undefined }]);
+  menu = true;
+  at = 40;
+  expect(frame()).toEqual([{ on: "panels", part: undefined }]);
+});
+
+test("a changed part is painted again alone, unless more has changed", () => {
+  const { ui, frame } = kit();
+  frame();
+  ui.invalidatePart({ x: 10, y: 20, w: 50, h: 30 });
+  expect(frame()).toEqual([
+    { on: "panels", part: { x: 20, y: 40, w: 100, h: 60 } },
+  ]);
+  ui.invalidatePart({ x: 10, y: 20, w: 50, h: 30 });
+  ui.invalidate();
+  expect(frame()).toEqual([{ on: "panels", part: undefined }]);
+});
+
+test("speed and heading alone leave the other panels as they are", () => {
+  const flying = {
+    speed: 10,
+    heading: 90,
+    shipHud: {},
+    vitals: { health: 100 },
+  } as unknown as GameUIState;
+  expect(onlyReadingsDiffer(flying, { ...flying, speed: 11 })).toBe(true);
+  expect(
+    onlyReadingsDiffer(flying, {
+      ...flying,
+      speed: 11,
+      vitals: { health: 60 },
+    } as unknown as GameUIState),
+  ).toBe(false);
+});

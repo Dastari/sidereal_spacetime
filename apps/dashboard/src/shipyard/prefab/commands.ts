@@ -1,8 +1,5 @@
 import { bowJoinErrors } from "@sidereal/content/bow-profiles";
-import {
-  CABIN_FURNITURE,
-  type CabinDesign,
-} from "@sidereal/content/cabin-furniture";
+import { furnitureName } from "@sidereal/content/furniture-names";
 /**
  * Pure document commands for the prefab editor. Each takes a document and returns a new
  * one (or the same object when nothing changed, which the history ignores). None of them
@@ -40,6 +37,7 @@ import {
   fixtureSize,
   logicWallPlacement,
   mountTileCapacityText,
+  PREFAB_FIXTURE_DESIGNS,
   validatePrefabFixtures,
   type PrefabComponentCatalog,
   type PrefabEdge,
@@ -730,21 +728,9 @@ const withFixtures = (doc: Doc, fixtures: PrefabFixture[]): Doc => {
   const { fixtures: _, ...rest } = doc;
   return rest;
 };
-export const FIXTURE_DESIGN_LABELS: Record<PrefabFixtureDesign, string> = {
-  "shipyard.equipment.wall-locker": "Wall locker",
-  "cargo.standard.medium": "Storage crate",
-  "shipyard.equipment.medical-bed": "Medical bed",
-  "shipyard.equipment.lounge-sofa": "Lounge sofa",
-  "pale-studless.table.standard": "Table",
-  "pale-studless.console.standard": "Work console",
-  "shipyard.equipment.bridge-bank": "Instrument bank",
-  "shipyard.equipment.command-console": "Command console",
-  "pale-studless.kitchen.standard": "Kitchen unit",
-  "shipyard.equipment.pilot-seat": "Pilot chair",
-  ...(Object.fromEntries(
-    CABIN_FURNITURE.map(({ id, name }) => [id, name]),
-  ) as Record<CabinDesign, string>),
-};
+export const FIXTURE_DESIGN_LABELS = Object.fromEntries(
+  PREFAB_FIXTURE_DESIGNS.map((id) => [id, furnitureName(id)]),
+) as Record<PrefabFixtureDesign, string>;
 
 /** Storage tool: the footprint centred on the cursor, min corner on the 0.05 m grid. */
 export function fixtureCandidate(

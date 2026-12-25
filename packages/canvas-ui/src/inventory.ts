@@ -8,6 +8,7 @@ import {
   type RepairStock,
   type RepairTransfer,
 } from "./repair-stock";
+import type { RepairPace } from "@sidereal/sim/manufacturing";
 import {
   drawSlot,
   drawForbidden,
@@ -74,8 +75,10 @@ import {
 import {
   INVENTORY_DEFINITIONS,
   LIQUID_DENSITY_KG_PER_LITRE,
+  inventoryDefinition,
   type InventoryDefinition,
 } from "@sidereal/content/inventory";
+import { strippedParts } from "@sidereal/content/taking-apart";
 import { itemModel, itemModelIcon } from "@sidereal/content/item-models";
 import { silencerFor, silencerItem } from "@sidereal/content/silencers";
 import {
@@ -96,7 +99,7 @@ import {
   layoutBays,
   type Bay,
 } from "./inventory-bays";
-import { askToDestroy } from "./item-binding";
+import { askToDestroy, askToTakeApart } from "./item-binding";
 import {
   compartmentError,
   compartmentAt,
@@ -125,6 +128,7 @@ import {
   type CharacterCosmetics,
   type CrewStatus,
 } from "./character-sheet";
+import { wornComparison } from "./item-compare";
 import {
   drawItemTooltip,
   itemCategory,
@@ -135,6 +139,7 @@ import {
   type ItemCategory,
 } from "./item-details";
 import { actionBarRect, drawActionBar } from "./action-bar";
+import type { AbilityState } from "./skills-window";
 import { drawMedkitSlot, type MedkitHudState } from "./medkit-hud";
 export interface InventoryItem {
   id: string;
@@ -187,6 +192,8 @@ export interface InventoryState {
 }
 export interface InventoryActions {
   transferRepairStock?(input: RepairTransfer): void;
+  /** Rush Job (#471): how fast the bay works its next batches. */
+  setRepairBayPace?(bay: RepairStock, pace: RepairPace): void;
   /** Optional bridge for external stack sources such as a production output. */
   receiveStack?(
     stack: SlotStack,
@@ -221,6 +228,11 @@ export interface InventoryActions {
   fitSilencer?(gunId: string, silencerId?: string): void;
   /** For an item that is bound to the player, which cannot be dropped. */
   destroyItem?(itemId: string): void;
+  /** There once Strip It is learned. `choose`: the player may pick the material. */
+  takeApart?: {
+    choose: boolean;
+    run(itemId: string, material: string): void;
+  };
   assignHotbar(slot: number, itemId: string): void;
   activateHotbar(slot: number): void;
 }
@@ -594,6 +606,7 @@ export function gearPicture(d: InventoryDefinition, worn = false) {
     : undefined;
 }
 
+export { icon as drawItemPicture, drawSlot };
 /** The shared atlas is baked from the worn meshes. No scene or rig is loaded by the HUD. */
 function icon(
   ui: CanvasUI,
@@ -2738,6 +2751,10 @@ export function createInventoryUI(
     assign = false,
     pending = false,
     status?: CrewStatus,
+    abilities?: {
+      list?: readonly AbilityState[];
+      use?: (id: string) => void;
+    },
   ) {
     current = { state, pending, status: assign ? current?.status : status };
     const entry = (id: string | undefined) => {
@@ -2761,6 +2778,8 @@ export function createInventoryUI(
       quickBindings[i] ??= quickItem(i, state)?.id;
     }
     drawActionBar(ui, r, {
+      abilities: abilities?.list,
+      useAbility: abilities?.use,
       entries: Array.from({ length: 8 }, (_, n) =>
         entry(state.hotbar.find((h) => h.slot === n)?.itemId),
       ),
@@ -2831,6 +2850,9 @@ export function createInventoryUI(
       icon: iconOf(state, item),
       weapon: weaponDefinitionOf(item),
       itemId: item.id,
+      compare: item.equipmentSlot
+        ? undefined
+        : wornComparison(item, state.items),
       quantity: item.quantity,
       hints: !acts
         ? undefined
@@ -3112,6 +3134,31 @@ export function createInventoryUI(
           rotateSelected();
         },
       });
+    const { takeApart } = actions;
+    if (
+      takeApart &&
+      carried &&
+      !item.equipmentSlot &&
+      itemHoldOf(item) !== "test" &&
+      !["legendary", "unique"].includes(itemRollOf(item)?.quality ?? "")
+    )
+      for (const part of strippedParts(d).slice(
+        0,
+        takeApart.choose ? undefined : 1,
+      )) {
+        const gives = `${part.units} ${nameText(inventoryDefinition(part.id).name)}`;
+        entries.push({
+          id: "take-apart-" + part.id,
+          icon: "wrench",
+          label: `Take apart for ${gives}…`,
+          action: () => {
+            askToTakeApart(ui, item, gives, () =>
+              takeApart.run(item.id, part.id),
+            );
+            cancelHeld();
+          },
+        });
+      }
     if (itemHoldOf(item) === "bound") {
       if (actions.destroyItem && !item.equipmentSlot && !source?.scopedCargo)
         entries.push({
@@ -3343,6 +3390,12 @@ export function createInventoryUI(
                   const d = itemDefinitionOf({ definitionId });
                   if (d) itemIcon(ui, d, box);
                 },
+                current?.status?.progress && !pending
+                  ? {
+                      owned: current.status.progress.owned,
+                      set: actions.setRepairBayPace,
+                    }
+                  : undefined,
               )
             : window.id === "character"
               ? characterSheet.draw(

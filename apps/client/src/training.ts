@@ -18,6 +18,9 @@ import {
   createTrainingHud,
   type TrainingAction,
 } from "@sidereal/canvas-ui/training";
+import type { ActionId } from "@sidereal/canvas-ui";
+import { DIRECTIONS } from "./flight-controls";
+import { listenForPlayer, playerControls } from "./player-input";
 import { mountCanvasOverlay } from "@sidereal/canvas-ui/canvas-overlay";
 
 const kit = Array.from(practiceItems, ([id, item]) => ({
@@ -54,6 +57,7 @@ export function startPractice(parent: HTMLElement) {
   let factory: FactoryReading | undefined;
   let message = "Loading training station…";
   let stage: TrainingStation | undefined;
+  const use = () => playerControls.word("interact");
   const near = () => stores[reading?.near ?? -1];
   const uniform = arenaOutfits.find((o) => o.id === "t1")!.gear;
   const look = () => ({
@@ -204,15 +208,16 @@ export function startPractice(parent: HTMLElement) {
         nearby: !store
           ? ""
           : store.model === "supply-crate"
-            ? "E · Collect spare (" + reading?.count + ")"
+            ? use() + " · Collect spare (" + reading?.count + ")"
             : store.model === "gear-rack"
-              ? "E · Cycle rack gear"
-              : "E · Swap with " + reading?.outfit,
+              ? use() + " · Cycle rack gear"
+              : use() + " · Swap with " + reading?.outfit,
       };
     },
     choose,
     () => stage?.blur(),
     () => stage,
+    playerControls,
   );
   try {
     stage = createTrainingStation(canvas, appearance, {
@@ -299,27 +304,51 @@ export function startPractice(parent: HTMLElement) {
         ui.diagnostics.toggle();
         return;
       }
-      const bindings: Record<string, TrainingAction> = {
-        KeyC: "crouch",
-        KeyV: "combat",
-        KeyE: "use",
-        KeyR: "reload",
-        KeyH: "visor",
-      };
-      if (bindings[e.code]) choose(bindings[e.code]);
-      else if (
-        ["KeyW", "KeyA", "KeyS", "KeyD", "ShiftLeft", "ShiftRight"].includes(
-          e.code,
-        )
-      )
-        stage?.keys.add(e.code);
-      else return;
-      e.preventDefault();
     },
     { signal },
   );
+  const actions: Partial<Record<ActionId, TrainingAction>> = {
+    crouch: "crouch",
+    combat: "combat",
+    interact: "use",
+    reload: "reload",
+    visor: "visor",
+  };
+  const unlisten = [
+    listenForPlayer(),
+    playerControls.subscribe({
+      press({ id, down, repeat, source, stick }) {
+        stage?.setStick(playerControls.move);
+        if (!down) {
+          stage?.keys.delete(id);
+          if (id === "fire") stage?.trigger(false);
+          return;
+        }
+        if (ui.blocked()) return;
+        const action = actions[id];
+        if (action) {
+          if (!repeat) choose(action);
+        } else if (id === "fire") {
+          // The mouse has its own press, with a place to aim at.
+          if (source === "keyboard" || !settings.combat) return;
+          playerControls.holdAim();
+          stage?.trigger(true);
+        } else if (id === "sprint" || DIRECTIONS.some((d) => d === id)) {
+          if (!stick && !repeat) stage?.keys.add(id);
+        } else return;
+        return true;
+      },
+      aim: ({ x, y }) => stage?.aimTowards(x, y),
+      turn: (_, wheel) => wheel && stage?.zoom({ deltaY: wheel }),
+    }),
+  ];
+  playerControls.situation = () => "foot";
+  playerControls.aiming = () => settings.combat;
+  const steer = setInterval(() => stage?.setStick(playerControls.move), 16);
   return {
     dispose() {
+      clearInterval(steer);
+      for (const run of unlisten) run();
       gameAudio.update();
       events.abort();
       ui.diagnostics.dispose();

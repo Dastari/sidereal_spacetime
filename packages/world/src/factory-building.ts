@@ -190,6 +190,7 @@ export function buildFactoryLine(
         savedMicros: ctx.timestamp.microsSinceUnixEpoch,
         restMicros: 0n,
         turns: [],
+        coolTurns: [],
       });
     }
     const line = db.factoryLine.id.find(lineId)!;

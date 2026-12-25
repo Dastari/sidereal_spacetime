@@ -28,7 +28,7 @@ export type TipCommand =
   /** A seat or a light of a ship. */
   | { kind: "place"; objectId: string; action: string; revision: bigint }
   | { kind: "button"; shipId: string; deviceId: string }
-  | { kind: "panel"; panel: string }
+  | { kind: "panel"; panel: string; focus?: string }
   | { kind: "container"; id: string }
   | { kind: "fixture"; action: FixtureAction }
   | { kind: "door"; id: string }

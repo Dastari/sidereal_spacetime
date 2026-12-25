@@ -1541,6 +1541,22 @@ describe("death, respawn and stranding in EVA", () => {
     expect(ctx.db.constructionLocation.characterId.find("cap")).toBeDefined();
   });
 
+  it("a ship that was parsed before is found without its long document", () => {
+    const ship = shipPrefabBinding(ctx.db, "wren");
+    const documents = vi.spyOn(ctx.db.constructionInstance.id, "find");
+    expect(shipPrefabBinding(ctx.db, "wren")).toBe(ship);
+    expect(documents).not.toHaveBeenCalled();
+    // Only an active flight binding is sure to name the present revision.
+    const flight = ctx.db.constructionFlightBinding.shipId.find("wren");
+    ctx.db.constructionFlightBinding.shipId.update({
+      ...flight,
+      lifecycle: "refitted",
+    });
+    expect(shipPrefabBinding(ctx.db, "wren")).toBe(ship);
+    expect(documents).toHaveBeenCalledOnce();
+    documents.mockRestore();
+  });
+
   it("a home ship without an EVA door counts as stranded", () => {
     goOutside();
     const instance = ctx.db.constructionInstance.id.find("wren");
@@ -1554,6 +1570,11 @@ describe("death, respawn and stranding in EVA", () => {
           catalog: catalog.revision,
         },
       }),
+    });
+    const flight = ctx.db.constructionFlightBinding.shipId.find("wren");
+    ctx.db.constructionFlightBinding.shipId.update({
+      ...flight,
+      instanceRevision: 2n,
     });
     expect(ownEvaBody(ctx)[0].stranded).toBe(true);
   });

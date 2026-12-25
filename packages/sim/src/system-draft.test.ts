@@ -83,7 +83,7 @@ test("the second system is a map like any other", () => {
   };
   expect(
     systemDifference(plain, editSystemMap(plain, [move]).document)[0],
-  ).toMatch(/^Gregale ice rocks has \d+ asteroids instead of \d+$/);
+  ).toMatch(/^Gregale ice rocks has \d+ rocks per square km instead of \d+$/);
 });
 
 test("the step between two maps makes the one out of the other", () => {

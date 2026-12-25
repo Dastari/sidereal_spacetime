@@ -328,6 +328,7 @@ export const pages: readonly KitPage[] = [
         xpSinceUnlock: 6_200,
         trialDeliveredKg: 1_200,
         researchDelivered: 0,
+        ways: { flying: 2_400, exploring: 1_150, fighting: 1_700, making: 950 },
         skillRanks: [2, 1, 0],
         canUseAboveS: true,
       });

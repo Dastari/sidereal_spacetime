@@ -10,7 +10,8 @@ export interface JumpDriveState {
   charge: number;
   /** Quantum fuel in the tank, 0 to 1. */
   fuel: number;
-  tank: "medium" | "large";
+  /** Undefined while the drive has none. */
+  tank?: "medium" | "large";
   /** The drive was hit; `destroyed` when nothing of it works any more. */
   damaged: boolean;
   destroyed?: boolean;

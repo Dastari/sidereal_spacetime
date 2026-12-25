@@ -1,4 +1,5 @@
 /** Isolated S4-2 restart/lifecycle/leak proof. Requires smoke-only bindings and -smoke DB.
+ * `--dead-ship`: what still works in a ship without power, and the start of its reactor by hand.
  * Run prepare, dev.py restart-database, then verify using the same evidence directory. */
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -41,6 +42,9 @@ async function client(token?: string) {
           tables.ownShips,
           tables.ownShipPower,
           tables.ownShipPowerDevices,
+          tables.ownShipGravity,
+          tables.ownShipAtmosphere,
+          tables.visibleShipLogic,
         ]);
     })
     .build();
@@ -91,6 +95,81 @@ if (process.argv.includes("--verify-restart")) {
           replacementJ: 0,
         },
       }),
+    );
+  } finally {
+    session.c.disconnect();
+  }
+} else if (process.argv.includes("--dead-ship")) {
+  const session = await client(),
+    { db, reducers } = session.c as any,
+    act = (action: string) => reducers.exercisePrefabPowerSmoke({ action });
+  try {
+    await reducers.enterLab({ name: "Power Restart" });
+    await wait(() => [...db.ownCharacters.iter()].length === 1, "actor");
+    await reducers.assignPrefabSmokeShip({ prefabId: "fed.s.wren" });
+    const shipId = () => ([...db.ownCharacters.iter()][0] as any).shipId,
+      mine = (rows: any) =>
+        [...rows.iter()].filter((r: any) => r.shipId === shipId()),
+      power = () => mine(db.ownShipPower)[0],
+      reactor = () =>
+        mine(db.ownShipPowerDevices).find(
+          (r: any) => r.mountId === "mount:reactor",
+        ),
+      gravity = () => mine(db.ownShipGravity)[0]?.effective,
+      air = () =>
+        Math.min(...mine(db.ownShipAtmosphere).map((r: any) => r.pressureKpa));
+    await wait(() => power()?.corePowered && gravity(), "ship with power");
+    await act("empty");
+    await wait(() => !power().corePowered, "dead ship");
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.equal(power().corePowered, false, "nothing starts by itself");
+    assert.equal(power().generationW, 0);
+    assert.equal(gravity(), false, "no deck gravity");
+    // Nobody is locked in: every door aboard answers its panel without power.
+    const doors: Record<string, string> = {},
+      state = () =>
+        JSON.stringify(
+          mine(db.visibleShipLogic).map((r: any) => [
+            r.deviceId,
+            r.state,
+            r.open,
+            String(r.pressedMicros),
+          ]),
+        );
+    for (const { deviceId } of mine(db.visibleShipLogic).filter(
+      (r: any) => r.kind === "button",
+    )) {
+      const before = state();
+      try {
+        await act("panel:" + deviceId);
+        await reducers.pressShipButton({ shipId: shipId(), deviceId });
+        await wait(() => state() !== before, deviceId);
+        doors[deviceId] = "answers";
+      } catch (error) {
+        doors[deviceId] = String((error as Error).message);
+      }
+    }
+    const pressure = air();
+    await act("empty");
+    const start = (step: string) =>
+      reducers.startReactorByHand({
+        shipId: shipId(),
+        mountId: "reactor",
+        deviceId: reactor().id,
+        step,
+      });
+    await start("begin");
+    await assert.rejects(start("finish"), /Hold on/);
+    await new Promise((r) => setTimeout(r, 4200));
+    await start("finish");
+    await wait(() => reactor().running && power().corePowered, "power again");
+    await wait(() => gravity(), "deck gravity again");
+    await wait(
+      () => mine(db.ownShipPowerDevices).some((r: any) => r.flowW > 0),
+      "batteries fill",
+    );
+    console.log(
+      JSON.stringify({ deadShip: { doors, pressure, restarted: true } }),
     );
   } finally {
     session.c.disconnect();

@@ -7,7 +7,7 @@ Every piece is built twice from the same code: LOD0, and LOD1 without small part
 import importlib
 import sys
 from contextlib import contextmanager
-from math import atan2, cos, hypot, pi, sin
+from math import acos, atan2, ceil, cos, hypot, pi, sin
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -34,6 +34,8 @@ fillet, Piece, SLOTS = mesh.fillet, mesh.Piece, mesh.SLOTS
 octagon, armour, bolts, bar_lamp = structure.octagon, structure.armour, structure.bolts, structure.bar_lamp
 sector, GRAPHITE, STEEL = structure.sector, structure.GRAPHITE, structure.STEEL
 FITTINGS = {}
+# Edges from here on get all their steps; thinner ones than FINE_M stay sharp; a round thing may miss its circle by CHORD_M.
+ROUND_M, FINE_M, CHORD_M = 0.06, 0.009, 0.0055
 
 
 class Fitting(Piece):
@@ -68,7 +70,9 @@ class Fitting(Piece):
             self.caps.append((slot, [self.matrix @ Vector(q) for q in points], (turn @ Vector(normal)).normalized(), shade, self._pin, self.part))
 
     def _solid(self, bm, slot, bevel, segments, shade, keep=lambda n: True):
-        """As the kit's, but it remembers the sides that were left out."""
+        """As the kit's, but it remembers the sides that were left out. The camera of the game shows 45 to 110 dots
+        for each metre: an edge under 9 mm is no dot wide, and up to 6 cm one step looks as round as two."""
+        bevel, segments = (bevel, segments) if bevel >= ROUND_M else (bevel if bevel >= FINE_M else 0, 1)
         bm.normal_update()
         gone = self._gone + [([v.co.copy() for v in f.verts], f.normal.copy()) for f in bm.faces if not keep(f.normal)]
         self._gone, first = [], len(self.verts)
@@ -88,6 +92,8 @@ class Fitting(Piece):
 
     def lathe(self, slot, profile, centre=(0, 0), sides=16, start=0.0, sweep=2 * pi, shade=1.0, sharp=0.72):
         n = len(self.faces)
+        if not self.lod:
+            sides = min(sides, max(6, 2 * ceil(pi / acos(1 - min(1.0, CHORD_M / max(r for r, _ in profile))) / 2)))
         super().lathe(slot, profile, centre, sides, start, sweep, shade, sharp)
         if len(self.faces) == n or abs(sweep - 2 * pi) > 1e-6 or profile[0] == profile[-1]:
             return
@@ -279,6 +285,16 @@ SOLID = {
 }
 
 
+# Kitchens are pale brushed steel in every fitting-out. The metal paint is a mirror: indoors it shows the dark room.
+STEEL_PALE = ("kitchen.range.2", "kitchen.prep.2", "kitchen.sink.2", "kitchen.run.2")
+
+
+def pale_steel(p):
+    for i, (slot, pin) in enumerate(zip(p.slots, p.pins)):
+        if slot == "metal" and not pin:
+            p.slots[i], p.pins[i], p.shades[i] = "primary", "lamp", p.shades[i] * 0.72
+
+
 def rear(p, x0, z0, x1, z1, y):
     """A finished back: a screwed plate and slots for the warm air, flat, so that it takes no depth."""
     w = x1 - x0
@@ -303,6 +319,8 @@ def fitting(name, size, note, group, paint="faction"):
             if not lod:
                 for plate in REAR.get(name, ()):
                     rear(p, *plate)
+            if name in STEEL_PALE:
+                pale_steel(p)
             if not name.startswith(INSIDE):
                 seal(p)
             if of := lowered(name):

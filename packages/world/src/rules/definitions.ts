@@ -160,6 +160,7 @@ export function pinned<K extends Kind>(ctx: Reads, kind: K, ref: string) {
 }
 export const runningQuest = (ctx: Context, id: string) =>
   running(ctx, "quest").find((one) => one.id === id);
+export const runningQuests = (ctx: Context) => running(ctx, "quest");
 export const runningScene = (ctx: Context, id: string) =>
   running(ctx, "scene").find((one) => one.id === id);
 /** The quest that a job of a counter is shown as. */
@@ -167,6 +168,23 @@ export const questOfJob = (ctx: Reads, jobId: string) =>
   [...runningIn(ctx, "quest"), ...AUTHORED.quest].find(
     ({ rule }) => isJobQuest(rule) && rule.job === jobId,
   );
+/** People without whom a quest or a scene cannot go on. */
+export const peopleInStories = (ctx: Reads) => [
+  ...runningIn(ctx, "quest").flatMap(({ rule }) =>
+    [
+      rule.giver,
+      ...("steps" in rule ? rule.steps : []).flatMap((s) =>
+        s.kind === "talk" ? [s.person] : [],
+      ),
+    ].map((id) => ({ id, story: `The quest ${rule.name}` })),
+  ),
+  ...runningIn(ctx, "scene").flatMap(({ rule }) =>
+    rule.cast.map(({ person }) => ({
+      id: person,
+      story: `The scene ${rule.name}`,
+    })),
+  ),
+];
 /** What a definition names that nobody has written yet. Asked when it is published. */
 export function linkIssues(ctx: Context, kind: string, value: object) {
   const knows: KnowsId = (of, id) => {

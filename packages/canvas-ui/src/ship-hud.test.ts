@@ -280,14 +280,14 @@ test("the flight panel mirrors cruise and autopilot state and opens each action"
     factions: vi.fn(),
   };
   const { hit, text } = paint(
-    { ...ship, cruiseActive: true },
+    { ...ship, cruiseActive: true, autopilot: "Keystone · 1 min left" },
     { ...actions, pilotActive: true },
   );
   expect(hit("cruise").label).toContain("active");
   expect(hit("autopilot").label).toContain("active");
   expect(hit("factions").label).toBe("F · Factions");
   expect(text.mock.calls.map(([v]) => v)).toEqual(
-    expect.arrayContaining(["Cruising", "Cruise", "Pilot", "Map", "Nav"]),
+    expect.arrayContaining(["Keystone · 1 min left", "Cruise", "Stop", "Map"]),
   );
   expect(hit("systems").label).toBe("Y · Systems");
   for (const [name, action] of Object.entries(actions)) {

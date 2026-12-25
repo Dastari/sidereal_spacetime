@@ -204,6 +204,54 @@ function drawBerthedShipsCard(
   return y + totalH;
 }
 
+/** Every way to earn the experience of the next plan, and what each gave so far. */
+function drawWaysCard(
+  ui: CanvasUI,
+  r: Rect,
+  y: number,
+  { ways, plan }: NonNullable<HullPlanStatus["next"]>,
+): number {
+  const pad = 14,
+    innerW = Math.max(120, r.w - pad * 2);
+  const rows = ways.map((way) => ({
+    ...way,
+    lines: clampLines(ui, way.how, innerW, 3, 13).lines,
+  }));
+  const h = 42 + rows.reduce((sum, w) => sum + 26 + w.lines.length * 17, 0) + 8;
+  drawSurface(ui, { x: r.x, y, w: r.w, h }, { kind: "raised" });
+  drawText(ui, "Ways to earn the experience", r.x + pad, y + 12, {
+    size: 16,
+    face: "title",
+    width: innerW,
+  });
+  let ny = y + 42;
+  for (const { name, earned, lines } of rows) {
+    drawText(ui, name, r.x + pad, ny, { size: 14, color: palette.text });
+    drawText(
+      ui,
+      earned ? `${num(earned)} for plan ${plan}` : "Nothing yet",
+      r.x + r.w - pad,
+      ny,
+      {
+        size: 13,
+        align: "right",
+        color: earned ? palette.green : palette.muted,
+      },
+    );
+    ny += 20;
+    for (const line of lines) {
+      drawText(ui, line, r.x + pad, ny, {
+        size: 13,
+        color: palette.muted,
+        width: innerW,
+      });
+      ny += 17;
+    }
+    ny += 6;
+  }
+  return y + h;
+}
+
 /** Renders the character's owned hull plans, crafted trial delivery, next-plan progress, and berthed ship plan resize inside the Ship Hall counter (#987). */
 export function drawShopHullPlans(
   ui: CanvasUI,
@@ -545,6 +593,7 @@ export function drawShopHullPlans(
     );
 
     y += cardH + 12;
+    y = drawWaysCard(ui, r, y, next) + 12;
   }
 
   // 3. Ship in berth — Change plan size card

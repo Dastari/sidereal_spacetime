@@ -6,6 +6,7 @@
  */
 import { shipCoverItem } from "./ship-covers";
 import { shipPart } from "./ship-part-items";
+import { QUANTUM_CANISTER_ID } from "./quantum-canister";
 import { METAL_A_DAY } from "./shop-metal";
 import type { ShopOffer, StationShop } from "./station-shops";
 
@@ -36,7 +37,9 @@ export const stockKind = (
     ? "issue"
     : BASIC_GOODS.has(definitionId)
       ? "basic"
-      : shipPart(definitionId) || shipCoverItem(definitionId)
+      : shipPart(definitionId) ||
+          shipCoverItem(definitionId) ||
+          definitionId === QUANTUM_CANISTER_ID
         ? "scarce"
         : METAL_A_DAY[definitionId]
           ? "metal"
@@ -119,3 +122,5 @@ export const RESIDENTS = {
 } as const;
 /** Ship parts in one visit, and pieces for the quartermasters. Up to half a shelf. */
 export const PARTS_PIECES = { scarce: 8, issue: 6 } as const;
+/** Canisters of quantum fuel that the parts ship brings beside them: little more than one jump a day. */
+export const QUANTUM_FUEL_A_DAY = 12;

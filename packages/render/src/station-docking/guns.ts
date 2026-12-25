@@ -33,6 +33,7 @@ const TURN_RATE = 14,
 const RECOIL_M: Readonly<Record<string, number>> = {
   "laser-cannon.lg": 0.19,
   "autocannon.lg": 0.42,
+  "autocannon.xl": 0.56,
   "point-defense.md": 0.06,
 };
 const KICK_RATE = 45,

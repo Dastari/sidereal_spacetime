@@ -897,9 +897,9 @@ try {
       "finite battery supports destroyed reactor",
     );
     const batteryBefore = powerOf(shipId).energyJ;
-    await pause(200);
-    assert(
-      powerOf(shipId).energyJ < batteryBefore,
+    // Whoever is not at the helm reads the charge in steps of one percent.
+    await wait(
+      () => powerOf(shipId).energyJ < batteryBefore,
       "battery joules debited without generation",
     );
     assert(powerOf(shipId).corePowered, "battery still powers intact core");

@@ -3,6 +3,7 @@ import type { Rect } from "../../layout";
 import { palette, type CanvasUI } from "../../toolkit";
 import { alpha, chamfer, drawText, textWidth } from "./text";
 import { drawIcon, type KitIcon } from "./icon";
+import { actionRow, type ActionId } from "../../input/actions";
 
 export type PadButton =
   | "a"
@@ -23,9 +24,11 @@ export type PadButton =
   | "menu"
   | "view";
 export type MouseButton = "left" | "right" | "middle" | "wheel";
-/** What a player presses: a key, a mouse button or a controller button. */
+/** What a player presses: a key, a mouse button or a controller button. An
+ * `action` shows whatever the player has bound to it on the device in use. */
 export type InputHint =
   | string
+  | { readonly action: ActionId }
   | { readonly key: string }
   | { readonly mouse: MouseButton }
   | { readonly pad: PadButton };
@@ -69,17 +72,74 @@ const padNames: Readonly<Record<PadButton, string>> = {
   view: "View button",
 };
 
-export function hintLabel(hint: InputHint) {
+/** Every window answers these the same way on a controller. */
+const windowButtons: Readonly<Record<string, PadButton>> = {
+  Enter: "a",
+  Escape: "b",
+  Esc: "b",
+  Space: "x",
+};
+/** While a player points into the room, these buttons stand for the keys. */
+const sceneButtons: Readonly<Record<string, PadButton>> = {
+  R: "x",
+  F: "y",
+  X: "rs",
+};
+type ShownHint = Exclude<InputHint, { readonly action: ActionId }>;
+/** What to draw for a hint now. Nothing on a touch screen, where the button
+ * itself is the way. */
+export function shownHints(
+  ui: CanvasUI,
+  hint: InputHint,
+): readonly ShownHint[] {
+  if (typeof hint !== "string" && "action" in hint)
+    return (ui.actionHints?.(hint.action) ?? [
+      actionRow(hint.action).hint ?? "",
+    ]) as readonly ShownHint[];
+  // Numbers choose a line on a keyboard. The D-pad and A do it here.
+  if (
+    ui.inputModality === "gamepad" &&
+    typeof hint === "string" &&
+    /^\d$/.test(hint)
+  )
+    return [];
+  const button =
+    ui.inputModality === "gamepad" &&
+    typeof hint === "string" &&
+    (windowButtons[hint] ?? (ui.sceneKeyCodes && sceneButtons[hint]));
+  if (
+    ui.inputModality === "gamepad" &&
+    ui.sceneKeyCodes &&
+    typeof hint !== "string" &&
+    "mouse" in hint
+  )
+    return [{ pad: hint.mouse === "right" ? "lt" : "rt" }];
+  return [button ? { pad: button } : (hint as ShownHint)];
+}
+const JOIN = 3;
+
+export function hintLabel(hint: InputHint): string {
   if (typeof hint === "string") return keyName(hint);
+  if ("action" in hint) return actionRow(hint.action).label;
   if ("key" in hint) return keyName(hint.key);
   if ("pad" in hint) return padNames[hint.pad];
   return hint.mouse === "wheel"
     ? "Mouse wheel"
     : hint.mouse[0].toUpperCase() + hint.mouse.slice(1) + " mouse button";
 }
+/** What a hint shows now, in words. The name of the action on a touch screen. */
+export const hintWords = (ui: CanvasUI, hint: InputHint) =>
+  shownHints(ui, hint).map(hintLabel).join(" + ") || hintLabel(hint);
 const isRound = (pad: PadButton) => "abxy".includes(pad) || /^[lr]s$/.test(pad);
 
-export function hintWidth(ui: CanvasUI, hint: InputHint, size = 22) {
+export function hintWidth(ui: CanvasUI, hint: InputHint, size = 22): number {
+  const shown = shownHints(ui, hint);
+  return shown.reduce(
+    (sum, one, i) => sum + (i ? JOIN : 0) + oneWidth(ui, one, size),
+    0,
+  );
+}
+function oneWidth(ui: CanvasUI, hint: ShownHint, size: number) {
   if (typeof hint !== "string" && "mouse" in hint) return size * 0.8;
   if (typeof hint !== "string" && "pad" in hint)
     return /^[lr][bt]$/.test(hint.pad) ? size * 1.35 : size;
@@ -105,8 +165,22 @@ export function drawInputHint(
     readonly color?: string;
   } = {},
 ) {
+  const start = x;
+  shownHints(ui, hint).forEach((one, i) => {
+    if (i) x += JOIN;
+    x += drawOneHint(ui, x, y, one, options);
+  });
+  return x - start;
+}
+function drawOneHint(
+  ui: CanvasUI,
+  x: number,
+  y: number,
+  hint: ShownHint,
+  options: NonNullable<Parameters<typeof drawInputHint>[4]>,
+) {
   const size = options.size ?? 22;
-  const w = hintWidth(ui, hint, size);
+  const w = oneWidth(ui, hint, size);
   const c = ui.ctx;
   const color =
     options.color ??

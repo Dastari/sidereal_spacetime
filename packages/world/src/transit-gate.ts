@@ -257,6 +257,18 @@ function gateKnownTo(
   );
 }
 
+/** The gates of this system that this player may know. */
+export const knownGates = (
+  db: Pick<
+    ReadContext["db"],
+    "transitGateStructure" | "stationPlanHost" | "stationTester"
+  >,
+  systemId: string,
+  owner: Context["sender"],
+) =>
+  [...db.transitGateStructure.by_system.filter(systemId)].filter((row) =>
+    gateKnownTo(db, row, lookOf(row), owner),
+  );
 /** A gate that works leads from this system to another one, and this player may use it. */
 export const gateLeadsOut = (
   db: Pick<
