@@ -167,7 +167,8 @@ export interface KitTile {
 }
 const FLOORS: Record<StationRoomStyle, string> = {
   public: "floor.deck",
-  works: "floor.works",
+  // Calm plates; the tread lies only in front of the doors.
+  works: "floor.deck",
   medical: "floor.medical",
   garden: "floor.garden",
   bay: "floor.hangar",
@@ -181,6 +182,8 @@ export function floorTiles(
   /** Cells that something else fills, and where the large plates start. */
   taken: (x: number, y: number) => boolean = () => false,
   from = 0,
+  /** Cells of a works floor that get tread plates. */
+  tread?: (x: number, y: number) => boolean,
 ): KitTile[] {
   const random = kitRandom(seed),
     out: KitTile[] = [],
@@ -198,6 +201,12 @@ export function floorTiles(
       for (let j = 0; j < n; j++) free[(y + j) * w + x + i] = 0;
     out.push({ id, x, y, size: n });
   };
+  if (tread)
+    for (const n of [2, 1])
+      for (let y = 0; y + n <= d; y++)
+        for (let x = 0; x + n <= w; x++)
+          if (open(x, y, n) && tread(x, y) && tread(x + n - 1, y + n - 1))
+            lay(`floor.works.${n}`, x, y, n);
   for (const n of sizes)
     for (let y = from % n; y + n <= d; y += n)
       for (let x = from % n; x + n <= w; x += n)
@@ -231,11 +240,14 @@ export interface KitFloorPart extends KitRun {
   /** Quarter turns about Z. */
   turn: 0 | 1 | 2 | 3;
 }
+/** Metres of tread plates in front of a door of a works floor. */
+const TREAD_M = 2;
 /**
- * What borders a floor. A street has a drain and a light line along its walls,
- * gratings beside them here and there and a yellow line round the walkway; a
- * shop only the light line; a works floor only gratings and the yellow line.
- * In front of a door the floor is plain and the line becomes a keep-clear band.
+ * What borders a floor. A street has a drain and a light line along its walls and
+ * gratings beside them here and there; a shop only the light line; a works floor
+ * gratings, and tread plates in front of its doors. Nothing is painted here: the
+ * paint that leads the way and the bands at real danger belong to the signs, and
+ * more than that crowded the halls (#775).
  */
 export function floorBorder(
   w: number,
@@ -243,13 +255,16 @@ export function floorBorder(
   kind: "street" | "shop" | "works",
   walls: readonly KitFloorWall[],
   seed: number,
-): { parts: KitFloorPart[]; taken: (x: number, y: number) => boolean } {
+): {
+  parts: KitFloorPart[];
+  taken: (x: number, y: number) => boolean;
+  tread?: (x: number, y: number) => boolean;
+} {
   const random = kitRandom(seed + 4_111),
     parts: KitFloorPart[] = [],
     used = new Set<number>(),
+    treads = new Set<number>(),
     band = kind !== "works",
-    // The yellow line runs this far from the wall.
-    line = kind === "street" ? 2 : kind === "works" ? 1 : 0,
     long = (side: number) => (side % 2 ? d : w),
     /** Metres along a side and away from it, as metres of the floor. */
     at = (side: number, u: number, v: number): [number, number] =>
@@ -315,14 +330,9 @@ export function floorBorder(
         });
       }
     }
-    if (line)
-      put(
-        door ? "floor.mark.hazard" : "floor.mark.line",
-        side,
-        from + (first ? line : 0),
-        to - (last ? line : 0),
-        line,
-      );
+    if (door && kind === "works")
+      for (let u = from; u < to; u++)
+        for (let v = 0; v < TREAD_M; v++) treads.add(cell(side, u, v));
     // Gratings of 4 m, never at the end of a wall: a door may follow.
     if (kind !== "shop" && !door)
       for (let u = from + 3; u + 7 <= to; u += 4)
@@ -332,7 +342,11 @@ export function floorBorder(
           u += 4;
         }
   }
-  return { parts, taken: (x, y) => used.has(y * w + x) };
+  return {
+    parts,
+    taken: (x, y) => used.has(y * w + x),
+    tread: treads.size ? (x, y) => treads.has(y * w + x) : undefined,
+  };
 }
 
 /** Openings of the plan that have no frame of their own. */

@@ -96,7 +96,6 @@ const BAND_Y = -0.17;
 
 /** So much two surfaces must lie apart, or they flicker in one plane. */
 const BACK_M = 0.003;
-const MARK_OVER_M = 0.0015;
 /** Depth and height of a desk that stands inside of another one. */
 const INNER = [0.965, 0.965] as const,
   ONE = [1, 1] as const;
@@ -403,11 +402,9 @@ export function stationKitPieces(
           for (let x = 0.5; x < length; x++)
             line.lamp?.([x, 0.73, 0.3], LINE_WATTS, "emit_a");
         }
-        // Where two lines cross, one lies on the other.
-        const z = id.startsWith("floor.mark") && turn % 2 ? MARK_OVER_M : 0;
-        kit.stamp(sink, id, at, y, z, (turn * Math.PI) / 2, {
+        kit.stamp(sink, id, at, y, 0, (turn * Math.PI) / 2, {
           stretch: [stretch, 1, 1],
-          shade: id.startsWith("floor.mark") ? undefined : shade,
+          shade,
         });
       }
       const tone = kitRandom(from + 23),
@@ -421,6 +418,7 @@ export function stationKitPieces(
         from,
         (x, y) => pit(x, y) || !!border?.taken(x, y),
         kind === "street" ? 2 : kind === "shop" ? 1 : 0,
+        look === "works" ? border?.tread : undefined,
       ))
         kit.stamp(sink, tile.id, tile.x * sx, tile.y * sy, 0, 0, {
           stretch: sx === 1 && sy === 1 ? undefined : [sx, sy, 1],
@@ -428,7 +426,9 @@ export function stationKitPieces(
           shade:
             kind === "street" && tile.size === 4 && tone() < 0.14
               ? shade * 0.72
-              : shade,
+              : tile.id.startsWith("floor.works")
+                ? TREAD_LIGHT
+                : shade,
         });
     },
     floorGrate(sink, { w, d }) {
@@ -742,8 +742,10 @@ const FLOOR_LIGHT = {
   medical: 1.4,
   garden: 1.6,
   bay: 1.15,
-  works: 1.5,
+  // The plates of the halls, darker: a floor for work.
+  works: 0.85,
 } as const satisfies Record<StationRoomStyle, number>;
+const TREAD_LIGHT = 1.4;
 /** Shade of a lamp that waits for its work. */
 const UNLIT = 0.12;
 /** Shade of the bare roof between the plates: dark grey, never black. */
