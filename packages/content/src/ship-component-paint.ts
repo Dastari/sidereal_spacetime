@@ -131,14 +131,13 @@ const INSIDE: readonly {
   of: RegExp;
   surfaces: Readonly<Record<string, Inside>>;
 }[] = [
-  // Pale cases in strong frames, a seam of the signal colour.
+  // Pale cases in strong frames.
   {
     of: /^(module\.console\.|prop\.props_bridge\.|prop\.props_workrooms\.utility_console)/,
     surfaces: {
       primary: ["primary", 1],
       trim: ["secondary", 1.7],
       secondary: ["secondary", 1.1],
-      x_bridge_navyblue: ["accent", 1],
     },
   },
   {

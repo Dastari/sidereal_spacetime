@@ -21,3 +21,9 @@ it("paints consoles, seats and beds like the furniture beside them, and leaves t
       expect(componentPaint(theme, piece, surface), piece).toBeUndefined();
   }
 });
+
+it("gives every faction its own blankets, and Orion Crest keeps its blue (#885)", () => {
+  expect(cabinPaint({ id: "federation" }, "fabric_blue")).toBeUndefined();
+  const [red, , blue] = cabinPaint({ id: "riftjack" }, "fabric_blue")!;
+  expect(red).toBeGreaterThan(blue * 10);
+});

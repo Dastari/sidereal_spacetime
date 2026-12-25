@@ -48,6 +48,14 @@ function slots(theme: Pick<ShipTheme, "id">): Record<string, RGB> {
       return common;
   }
 }
+/** Blankets in the colour of the faction: the hanging part, and how much lighter the fold is. The
+ * others keep the blue of the model. */
+const BLANKET: Partial<Record<ShipTheme["id"], RGB>> = {
+  riftjack: [0.42, 0.012, 0.008],
+  aurelian: [0.2, 0.045, 0.52],
+  industrial: [0.5, 0.115, 0.008],
+  crystalline: [0.006, 0.33, 0.37],
+};
 const painted = new Map<string, Record<string, RGB>>();
 
 /** The colour of a furniture surface, or undefined for any other surface. */
@@ -55,6 +63,11 @@ export function cabinPaint(
   theme: Pick<ShipTheme, "id">,
   surface: string,
 ): RGB | undefined {
+  if (surface === "fabric_blue") return BLANKET[theme.id];
+  if (surface === "x_quarters_blue_fold") {
+    const cloth = BLANKET[theme.id];
+    return cloth && times(cloth, 1.7);
+  }
   const [, slot, shade] = /^cab_([a-z]+)_(\d+)$/.exec(surface) ?? [];
   return slot ? furnitureColour(theme, slot, Number(shade) / 100) : undefined;
 }
