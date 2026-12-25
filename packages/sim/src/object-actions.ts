@@ -248,6 +248,8 @@ export interface ActionTarget {
   usable: boolean;
   /** The seat or the helm the character is in. */
   own?: boolean;
+  /** Higher wins among unpointed near targets (e.g. airlock cycle over locker). */
+  priority?: number;
 }
 export interface TargetChoice {
   id: string;
@@ -286,11 +288,24 @@ export function chooseActionTarget(input: {
   if (own) return { id: own.id, by: "near" };
   const cost = (t: ActionTarget) =>
     t.distanceM + (BEHIND_M * (1 - Math.cos(t.bearing - facing))) / 2;
+  const prio = (t: ActionTarget) => t.priority ?? 0;
   let best: ActionTarget | undefined;
-  for (const t of targets)
-    if (t.usable && (!best || cost(t) < cost(best))) best = t;
+  for (const t of targets) {
+    if (!t.usable) continue;
+    if (
+      !best ||
+      prio(t) > prio(best) ||
+      (prio(t) === prio(best) && cost(t) < cost(best))
+    )
+      best = t;
+  }
   const before = find(input.previous);
-  if (best && before?.usable && cost(before) <= cost(best) + STAY_M)
+  if (
+    best &&
+    before?.usable &&
+    prio(before) >= prio(best) &&
+    cost(before) <= cost(best) + STAY_M
+  )
     best = before;
   return best && { id: best.id, by: "near" };
 }

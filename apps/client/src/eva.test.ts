@@ -722,6 +722,21 @@ describe("contextual airlock readings", () => {
         rows: [{ ...controller, state: "vacuum" }],
       }),
     ).toEqual({ phase: "Vacuum", warning: true });
+    // Never pair a stale sea-level reading with Vacuum, or near-vacuum with Pressurised.
+    expect(
+      airlockReadout({
+        ...input,
+        atmosphere: [{ ...hold, pressureKpa: 101.3 }],
+        rows: [{ ...controller, state: "vacuum" }],
+      }),
+    ).toEqual({ phase: "Vacuum", warning: true, readingNote: "Reading late" });
+    expect(
+      airlockReadout({
+        ...input,
+        atmosphere: [{ ...hold, pressureKpa: 0 }],
+        rows: [{ ...controller, state: "pressurised" }],
+      }),
+    ).toEqual({ phase: "Pressurised", readingNote: "Reading late" });
     expect(
       airlockReadout({
         ...input,

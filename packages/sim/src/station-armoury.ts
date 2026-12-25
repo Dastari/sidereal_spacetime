@@ -25,6 +25,11 @@ import {
   type ShopSlot,
 } from "@sidereal/content/station-shop-pieces";
 import {
+  canReachOnDeck,
+  type DeckCollisionFrame,
+} from "./construction-collision";
+import {
+  stationDeckId,
   stationFixtureSize,
   stationToWing,
   wingToStation,
@@ -89,6 +94,26 @@ export function fixtureSide(f: PlacedFixture, x: number, y: number) {
   });
   const [sx, sy] = wingToStation(f.wing, [near[0]!, near[1]!]);
   return { deck: f.deck, x: sx, y: sy };
+}
+
+/** Shared standing reach and line-of-sight rule for station fixtures and racks,
+ * used by both client prompt offers and server authorization checks. */
+export function canReachStationFixture(
+  frame: DeckCollisionFrame | undefined,
+  stationId: string,
+  place: { deck: number; x: number; y: number },
+  fixture: PlacedFixture,
+  reachM = FIXTURE_REACH_M,
+): boolean {
+  if (!frame || fixture.deck !== place.deck) return false;
+  const side = fixtureSide(fixture, place.x, place.y);
+  const deckId = stationDeckId(stationId, place.deck);
+  return canReachOnDeck(
+    frame,
+    { shipId: stationId, deckId, position: [place.x, place.y] },
+    { shipId: stationId, deckId, position: [side.x, side.y] },
+    reachM,
+  );
 }
 
 const hands = (goods: readonly ArmouryGood[]) => {
