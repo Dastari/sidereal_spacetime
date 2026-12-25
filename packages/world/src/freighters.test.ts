@@ -199,7 +199,8 @@ test("attacked it flees and comes later as damaged as it was; lost, its goods li
   for (const crate of crates)
     for (const i of v.db.inventoryItem.by_container.filter(crate.containerId))
       lying[i.definitionId] = (lying[i.definitionId] ?? 0) + i.quantity;
-  expect(lying).toEqual(crated(goods));
+  // With the rounds of its one gun, which never fired.
+  expect(lying).toEqual({ ...crated(goods), "ship-ammo-pd-20mm": 1200 });
   expect(crates.length).toBeLessThanOrEqual(8);
   // The shelf waits for the next visit, and that one brings a new ship with new goods.
   v.stepWorldTicks(320);

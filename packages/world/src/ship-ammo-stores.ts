@@ -2,8 +2,9 @@
  * The rounds of a player's ship as ordinary goods (#1241). Every weapon that needs them has places of its
  * own and fires from those alone; they fill up by themselves from the cargo grid. The magazines that
  * ships came with before are storage like a crate on the grid. A shot only adds to `shipAmmoSpent`:
- * shells leave their stack every few seconds, a missile at once. The ships of other crews and the
- * batteries of stations have no goods and keep the ledger alone (`shipReserve`).
+ * shells leave their stack every few seconds, a missile at once. The ships of the computer have the same
+ * (`crew-ship-rounds.ts`). Gun platforms and the batteries of stations have no goods and keep the ledger
+ * alone (`shipReserve`).
  */
 import {
   shipAmmoItemId,
@@ -213,7 +214,7 @@ export function settleAmmoStore(ctx: Context, containerId: string) {
   settleBox(ctx, rig, mountId, containerId);
   hungry.set(mountSlotKey(rig.shipId, mountId), 0n);
 }
-function removeItem({ db }: Context, id: string) {
+export function removeItem({ db }: Context, id: string) {
   db.inventoryItemMembership.itemId.delete(id);
   db.inventoryItemPin.itemId.delete(id);
   db.armouryCopy?.itemId.delete(id);
@@ -569,8 +570,11 @@ export function stepAmmoStores(ctx: Context, previous: bigint | undefined) {
     layOutOldOrdnance(ctx);
   }
   const shells = periodStarts(previous, now, SHELLS_MICROS);
-  // Only ships that somebody owns: other crews come and go with the ledger.
-  for (const { shipId } of db.gameShipAccess.iter()) {
+  // Ships that somebody owns, and those of the computer that fight.
+  for (const { shipId } of [
+    ...db.gameShipAccess.iter(),
+    ...(db.pirateShip?.iter() ?? []),
+  ]) {
     const revision = (
       db.constructionInstanceHead ?? db.constructionInstance
     ).id.find(shipId)?.revision;
