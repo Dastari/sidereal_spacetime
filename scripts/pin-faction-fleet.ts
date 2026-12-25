@@ -34,7 +34,7 @@ const pins = FEDERATION_FLEET.map((doc) => {
     issueStock: [
       {
         socketKey: locker.key,
-        containerName: "EVA suit locker",
+        containerName: "Suit locker",
         kit: "eva-suit",
       },
     ],

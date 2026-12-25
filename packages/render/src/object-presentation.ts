@@ -82,8 +82,10 @@ export function createObjectPresentation(
       ["floor", "roof", "wall", "superstructure", "decoration"].includes(
         picked?.metadata?.category,
       ) || /^(floor|roof|superstructure|bulkhead)-/.test(candidate ?? "");
-    const cargoId = picked?.metadata?.shipCargoIds?.[hit.thinInstanceIndex] as
-      string | undefined;
+    // One mesh for one crate has no instances: the index is -1.
+    const cargoId = picked?.metadata?.shipCargoIds?.[
+      Math.max(0, hit.thinInstanceIndex)
+    ] as string | undefined;
     let id: string | undefined;
     if (cargoId && !structural) {
       // A console's placement box includes air above its seat. Resolve

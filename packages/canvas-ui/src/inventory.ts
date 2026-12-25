@@ -2594,7 +2594,7 @@ export function createInventoryUI(
     y += bulkRow ? h + 12 : 44;
     if (container.takeOnly) {
       const kindLabel = nameText(
-        container.salvageKind === "corpse" ? "Body" : "Wreck",
+        container.salvageKind === "corpse" ? "Body" : "Salvage",
       );
       let leftText = "";
       if (container.expiresAtMs !== undefined) {
@@ -2604,9 +2604,9 @@ export function createInventoryUI(
         );
         leftText =
           leftSec >= 60
-            ? ` · ${Math.ceil(leftSec / 60)}m left`
+            ? ` · ${Math.ceil(leftSec / 60)} min left`
             : leftSec > 0
-              ? ` · ${leftSec}s left`
+              ? ` · ${leftSec} s left`
               : " · Expiring";
       }
       drawText(ui, `${kindLabel}${leftText} · Take only`, side.x, y - 2, {

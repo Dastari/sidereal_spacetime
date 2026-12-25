@@ -623,6 +623,8 @@ export type GameUIActions = FireActions &
     readService?: () => CanvasServiceView | undefined;
     /** Close the open canvas service window; true when one was open. */
     closeService?: () => boolean;
+    /** Back to the list of characters. */
+    changeCharacter?: () => void;
     signOut?: () => void;
     inventory?: InventoryActions;
     objectDetails?: ObjectDetailsActions;
@@ -975,7 +977,6 @@ export function createGameUI(
       state.hasActor &&
       state.connected &&
       state.status === "ready" &&
-      shipHudContext(state.interior, state.eva, !!state.shipHud) &&
       hasShipSystems()
     ) {
       actions.openService?.("ship-systems");
@@ -1858,6 +1859,9 @@ export function createGameUI(
         note: state.account?.note ?? "",
         transferShown: !!state.account?.transfer,
         transfer: actions.openService ? openService("account") : undefined,
+        changeCharacter: actions.changeCharacter
+          ? fromMenu(() => actions.changeCharacter?.())
+          : undefined,
         signOut: actions.signOut
           ? fromMenu(() => actions.signOut?.())
           : undefined,
