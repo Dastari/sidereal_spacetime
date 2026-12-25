@@ -5,6 +5,7 @@ import { type Pt2 } from "./layers";
 import {
   type BuiltStructure,
   type Range,
+  type StructureDoor,
   type StructureInput,
   type StructureRoom,
 } from "./input";
@@ -37,14 +38,33 @@ function fieldOf({
   if (Math.max(w, d) < 10) return () => false;
   return (x, y) => (w > d ? x > x0 && x < x1 - 1 : y > y0 && y < y1 - 1);
 }
-/** Marks on the floor: an angle in each corner of a large room, and a bar where one
- * walks in. */
+/** Doors to keep clear, as on a station: behind them there is no air, or goods pass. */
+function keepClear({ rooms }: StructureInput, sides: StructureDoor["rooms"]) {
+  const uses = sides.map((id) => rooms.find((r) => r.id === id)?.use);
+  if (uses.includes("cockpit")) return;
+  return sides.includes(null)
+    ? // In the lock or the hold itself.
+      sides.find((id) => id !== null)
+    : // Before the lock, on the side where people walk.
+      uses.includes("airlock")
+      ? sides[uses[0] === "airlock" ? 1 : 0]
+      : undefined;
+}
+/** Marks on the floor: an angle in each corner of a large room, a bar where one
+ * walks in, and stripes at a door to keep clear. */
 function marks(
   out: BuiltStructure,
-  { floor, floors, doors }: StructureInput,
+  input: StructureInput,
   { id, finish, rect: [x0, y0, x1, y1] }: StructureRoom,
 ) {
-  const pen = new Pen(out, id, { x: 0, y: 0, turn: 0 }),
+  const { floor, floors, doors, stands = [], grids = [] } = input,
+    /** Whether something lies on it: a mark is seen whole or not at all. */
+    covered = (places: typeof stands, u: Range, v: Range) =>
+      places.some(
+        ([ax, ay, bx, by]) =>
+          u[1] > ax * 16 && u[0] < bx * 16 && v[1] > ay * 16 && v[0] < by * 16,
+      ),
+    pen = new Pen(out, id, { x: 0, y: 0, turn: 0 }),
     known = new Set(
       floors.filter((f) => f.room === id).map(({ cell }) => cell.join()),
     ),
@@ -78,12 +98,15 @@ function marks(
       ] as const) {
         const span = (at: number, to: number): Range =>
           to > 0 ? [at, at + to] : [at + to, at];
+        if (covered([...stands, ...grids], span(x, sx * 12), span(y, sy * 9.6)))
+          continue;
         mark(span(x, sx * 12), span(y, sy * 1.6));
         mark(span(x, sx * 1.6), span(y + sy * 1.6, sy * 8));
       }
   for (const { a, b, rooms } of doors) {
-    // A small room has no place for marks.
-    if (small < 3 || !rooms.includes(id)) continue;
+    const clear = keepClear(input, rooms) === id;
+    // A small room has no place for marks, but its hatch opens to space as well.
+    if ((small < 3 && !clear) || !rooms.includes(id)) continue;
     const flat = Math.abs(a[1] - b[1]) < 0.01,
       m = [((a[0] + b[0]) / 2) * 16, ((a[1] + b[1]) / 2) * 16] as const,
       half = (Math.hypot(b[0] - a[0], b[1] - a[1]) * 16) / 2 - 4,
@@ -92,6 +115,19 @@ function marks(
         : Math.sign((x0 + x1) * 8 - m[0]) || 1;
     {
       const at = 7;
+      if (clear) {
+        const deep: Range =
+            way > 0
+              ? [m[flat ? 1 : 0] + 4.5, m[flat ? 1 : 0] + 10]
+              : [m[flat ? 1 : 0] - 10, m[flat ? 1 : 0] - 4.5],
+          wide: Range = [
+            m[flat ? 0 : 1] - half - 3,
+            m[flat ? 0 : 1] + half + 3,
+          ];
+        if (!(flat ? covered(grids, wide, deep) : covered(grids, deep, wide)))
+          stripes(pen, wide, deep, flat, floor);
+        continue;
+      }
       const across: Range =
         way > 0
           ? [m[flat ? 1 : 0] + at, m[flat ? 1 : 0] + at + 1.4]
@@ -100,6 +136,52 @@ function marks(
       if (flat) mark(along, across);
       else mark(across, along);
     }
+  }
+}
+/** Black and yellow, like the keep-clear bands of a station and the edge of a cargo grid. */
+function stripes(
+  pen: Pen,
+  [from, to]: Range,
+  [near, far]: Range,
+  /** Whether it runs along x. */
+  flat: boolean,
+  floor: number,
+) {
+  const lay = (part: string, points: Pt2[], over: number) =>
+      pen.prism(
+        part,
+        "paint",
+        "accent",
+        "up",
+        flat ? points : points.map(([a, b]): Pt2 => [b, a]).reverse(),
+        [floor + over, floor + over + 0.06],
+        { skip: "<|" },
+      ),
+    n = Math.max(2, Math.round((to - from) / 5.2)),
+    step = (to - from) / n,
+    [low, high] = [near + 0.6, far - 0.6];
+  lay(
+    "floor.band",
+    [
+      [from, near],
+      [to, near],
+      [to, far],
+      [from, far],
+    ],
+    0,
+  );
+  for (let k = 0; k < n; k++) {
+    const a = from + k * step;
+    lay(
+      "floor.mark",
+      [
+        [a + 0.1, low],
+        [a + step * 0.5, low],
+        [a + step - 0.1, high],
+        [a + step * 0.5, high],
+      ],
+      0.06,
+    );
   }
 }
 /** A carpet: a band, a light line and the middle, each a hair higher. It lies free
