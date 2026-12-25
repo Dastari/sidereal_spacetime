@@ -4234,7 +4234,7 @@ async function buildWorld(
       invalidateStaticMaterials(scene);
       localLights.setLimit(limit);
     },
-    previewCargo(row: ShipCargoPlacement, valid: boolean) {
+    previewCargo(row: ShipCargoPlacement, valid: boolean, held = false) {
       if (
         !vesselPresented ||
         !state.interior ||
@@ -4243,7 +4243,7 @@ async function buildWorld(
       )
         return false;
       debugFeatures.beforeGeometryChange();
-      return shipCargo?.showPreview(row, valid) ?? false;
+      return shipCargo?.showPreview(row, valid, held) ?? false;
     },
     clearCargoPreview() {
       if (!shipCargo?.previewActive) return;

@@ -93,6 +93,11 @@ export function createCargoPreview(
       );
       ghost.setEnabled(true);
     },
+    /** The picture stands for a crate that can still be pointed at. */
+    answersFor(id: string | undefined) {
+      ghost.isPickable = !!id;
+      ghost.metadata = { ...ghost.metadata, shipCargoIds: id ? [id] : [] };
+    },
     move(center: Matrix, pose: Matrix, valid: boolean) {
       // Green fits and red does not, as in the storage grids.
       const state = valid ? "fits" : "blocked";

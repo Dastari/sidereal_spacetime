@@ -299,6 +299,7 @@ export function createHandRepairClock(
         sequence = row?.sequence ?? 0n;
       }
       if (!row) return state;
+      const patched = state.work?.label === "Patching";
       const begun = row.targetId ? row.startedMicros : 0n;
       if (begun !== start) {
         start = begun;
@@ -317,9 +318,13 @@ export function createHandRepairClock(
       }
       if (row.sequence !== sequence) {
         sequence = row.sequence;
-        const text = Object.hasOwn(HAND_REPAIR_ENDS, row.outcome)
-          ? HAND_REPAIR_ENDS[row.outcome as HandRepairOutcome]
-          : "Repair stopped";
+        // A patch only brings the part back to life; say what the rest takes.
+        const text =
+          patched && row.outcome === "done"
+            ? "Patched. Full repair needs patch kits"
+            : Object.hasOwn(HAND_REPAIR_ENDS, row.outcome)
+              ? HAND_REPAIR_ENDS[row.outcome as HandRepairOutcome]
+              : "Repair stopped";
         state = {
           ...state,
           ended: { at: now(), text, good: row.outcome === "done" },

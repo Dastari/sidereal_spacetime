@@ -276,6 +276,12 @@ it("previews the exact prop, hides just its accepted ID, and restores the latest
   cargo.showPreview(target, true);
   expect(pad.material!.depthFunction).not.toBe(Constants.ALWAYS);
   expect(scene.getMeshByName("cargo-hologram")).toBe(ghost);
+  // A crate in the beam is pointed at through its picture, to set it down again.
+  cargo.showPreview({ ...target, y: 6 }, true, true);
+  expect(ghost.isPickable).toBe(true);
+  expect(ghost.metadata.shipCargoIds).toEqual(["alpha"]);
+  cargo.showPreview(target, true);
+  expect(ghost.isPickable).toBe(false);
   cargo.update([{ ...row, x: 9, revision: 3n }], "main", true);
   expect(source.isEnabled()).toBe(false);
   expect(ghost.isEnabled()).toBe(true);

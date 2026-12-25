@@ -359,8 +359,7 @@ export function shipTips(input: ShipTipsInput): {
     const box =
         boxOf(id) ?? (stowed ? cargoBox(stowed, ship) : boxAt(at.x, at.y)),
       name = placedName(row);
-    add(id, name, box, [
-      {
+    const open: TipOffer = {
         id: "open-storage",
         verb: "crate",
         label: actionText("Open", name),
@@ -368,10 +367,18 @@ export function shipTips(input: ShipTipsInput): {
         reachM: REACH_M,
         run: { kind: "container", id: row.id },
       },
-      ...(stowed && input.tractorOffers
-        ? input.tractorOffers(stowed.id, boxGapM(box, at.x, at.y))
-        : []),
-    ]);
+      beam = stowed
+        ? (input.tractorOffers?.(stowed.id, boxGapM(box, at.x, at.y)) ?? [])
+        : [];
+    // A crate in the beam is to be put somewhere first.
+    add(
+      id,
+      name,
+      box,
+      beam.some((offer) => offer.id === "tractor-release")
+        ? [...beam, open]
+        : [open, ...beam],
+    );
   }
   for (const thing of [...input.machines, ...groundTips(input.ground, at)])
     found.set(thing.id, thing);

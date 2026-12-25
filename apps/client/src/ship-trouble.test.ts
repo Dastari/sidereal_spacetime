@@ -120,9 +120,18 @@ test("the clock of a repair runs from its arrival and tells once how it ended", 
     finishAt: 14000,
   });
   now = 14000;
+  // A patch is not a repair: the card says what the rest takes.
   expect(clock.read({ ...idle, sequence: 5n, outcome: "done" }, "me")).toEqual({
-    ended: { at: 14000, text: "Repair finished", good: true },
+    ended: {
+      at: 14000,
+      text: "Patched. Full repair needs patch kits",
+      good: true,
+    },
   });
+  clock.read({ ...work, kits: 3, sequence: 5n, startedMicros: 70n }, "me");
+  expect(
+    clock.read({ ...idle, sequence: 6n, outcome: "done" }, "me").ended?.text,
+  ).toBe("Repair finished");
 });
 
 test("drones are offered only where there are some, and say what they wait for", () => {

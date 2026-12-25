@@ -1,4 +1,5 @@
 import type { DbConnection } from "@sidereal/net";
+import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { cargoLayout } from "./cargo-service-layout";
 
 let planOf: {
@@ -36,4 +37,47 @@ export function hasGridStorage(db: DbConnection["db"], shipId: string) {
     (crate) =>
       crate.shipId === shipId && plan.onGrid(decks.get(crate.deckId), crate),
   );
+}
+
+/** What a placed crate, tank or locker is: its name, where it stands and what it
+ * holds, and whether drones, beams and shops reach it there (#1241). */
+export function cargoCard(db: DbConnection["db"], placementId: string) {
+  const id = placementId.replace(/^cargo:/, ""),
+    row = [...db.ownShipCargoContainers.iter()].find((r) => r.id === id);
+  if (!row) return;
+  const spec = cargoContainerSpec(row.sizeClass),
+    plan = shipPlan(db, row.shipId),
+    deck = [...db.ownConstructionDecks.iter()].find((d) => d.id === row.deckId),
+    room = plan?.roomAt(deck, row),
+    freight = spec?.mountKind === "floor" && plan,
+    onGrid = freight && plan.onGrid(deck, row);
+  return {
+    name: row.label,
+    ...(spec && {
+      schematic: {
+        widthM: spec.footprintCellsX,
+        depthM: spec.footprintCellsY,
+        heightM: spec.heightM,
+      },
+    }),
+    ...(freight &&
+      !onGrid && {
+        about:
+          "Drones, beams and shops only reach storage that stands on a cargo grid.",
+      }),
+    stats: [
+      ...(room ? [{ label: "Room", value: room }] : []),
+      ...(spec?.slotCount
+        ? [
+            {
+              label: "Holds",
+              value: `${spec.slotCount} slots · ${spec.maxMassKg} kg`,
+            },
+          ]
+        : []),
+      ...(freight
+        ? [{ label: "Cargo grid", value: onGrid ? "On the grid" : "Not on it" }]
+        : []),
+    ],
+  };
 }
