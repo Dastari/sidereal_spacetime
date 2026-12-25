@@ -327,6 +327,32 @@ describe("what the station gives and takes", () => {
     expect(crate("goods", frames)["metal-frame"]).toBeGreaterThan(380);
     expect(crate("ore", frames)).toEqual({});
   });
+
+  test("belts without a machine sort mixed ore into its crates, and then rest", () => {
+    const lineId = `${STATION}/keystone-sorting`;
+    operator("operatorPlaceFactoryLine", {
+      instanceId: STATION,
+      designId: "keystone-sorting",
+    });
+    for (const definitionId of ["iron-ore", "nickel-ore", "copper-ore"])
+      operator("operatorSupplyFactoryLine", {
+        lineId,
+        storeId: "ore",
+        definitionId,
+        quantity: 100,
+      });
+    pass(1_000_000n);
+    pass(HOUR);
+    expect(
+      ["ore", "iron", "nickel", "goods"].map((store) => crate(store, lineId)),
+    ).toEqual([
+      {},
+      { "iron-ore": 100 },
+      { "nickel-ore": 100 },
+      { "copper-ore": 100 },
+    ]);
+    expect([...db().factoryWake.iter()]).toEqual([]);
+  });
 });
 
 describe("the hand machines of the hall", () => {

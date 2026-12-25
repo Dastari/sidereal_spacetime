@@ -222,15 +222,15 @@ function sortLayout() {
   f.stores = [
     { id: "ore", x: 2, y: 2, turns: 0 },
     { id: "iron", x: 15, y: 6, turns: 0 },
-    { id: "nickel", x: 25, y: 6, turns: 0 },
+    { id: "nickel", x: 29, y: 6, turns: 0 },
     { id: "goods", x: 34, y: 2, turns: 0 },
   ];
   fixtures(f);
   f = lay(f, "trunk", [3, 1], [32, 1]);
   f = lay(f, "iron", [10, 1], [10, 5], [13, 5]);
-  f = lay(f, "nickel", [20, 1], [20, 5], [23, 5]);
+  f = lay(f, "nickel", [24, 1], [24, 5], [27, 5]);
   f = swap(f, [10, 1], { kind: "sorter", filter: ["iron-ore"] });
-  return swap(f, [20, 1], { kind: "sorter", filter: ["nickel-ore"] });
+  return swap(f, [24, 1], { kind: "sorter", filter: ["nickel-ore"] });
 }
 /** A long belt from one crate to another. */
 function carryLayout(lengthM: number) {
@@ -499,7 +499,7 @@ export const LINE_DESIGNS: readonly LineDesign[] = [
       {
         store: "nickel",
         name: "Nickel ore crate",
-        access: [25, 7.5],
+        access: [29, 7.5],
         policy: "staff_only",
       },
       {
