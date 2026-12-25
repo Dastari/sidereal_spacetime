@@ -225,6 +225,9 @@ export function createLogicPanels(
     const body: number[] = [];
     const pressedBody: number[] = [];
     const byLight = new Map<string, number[]>();
+    // A hidden mesh keeps one empty copy: its shader is then built for copies
+    // ahead of time, and not when the first button comes into view.
+    const copies = (m: number[]) => new Float32Array(m.length ? m : 16);
     for (const p of shown) {
       const state = lights.get(p.deviceId);
       const pressed =
@@ -240,22 +243,12 @@ export function createLogicPanels(
     }
     for (const b of bodies) {
       const m = b.button ? pressedBody : body;
-      b.mesh.thinInstanceSetBuffer(
-        "matrix",
-        m.length ? new Float32Array(m) : null,
-        16,
-        false,
-      );
+      b.mesh.thinInstanceSetBuffer("matrix", copies(m), 16, false);
       b.mesh.setEnabled(m.length > 0);
     }
     for (const [key, mesh] of lightMeshes) {
       const m = byLight.get(key) ?? [];
-      mesh.thinInstanceSetBuffer(
-        "matrix",
-        m.length ? new Float32Array(m) : null,
-        16,
-        false,
-      );
+      mesh.thinInstanceSetBuffer("matrix", copies(m), 16, false);
       mesh.setEnabled(m.length > 0);
     }
   }

@@ -5,6 +5,9 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { prefabById, SHIP_PLANS } from "@sidereal/content/prefabs";
@@ -190,6 +193,45 @@ it("a guest who sees another room gets the same ship as if it was built anew, an
   fresh.view.dispose();
   view.dispose();
   expect(before.isDisposed()).toBe(true);
+}, 120_000);
+
+it("the shaders of new rooms are built before the rooms are shown", async () => {
+  serveAssets();
+  const scene = makeScene();
+  scene.activeCamera = new FreeCamera("eye", Vector3.Zero(), scene);
+  new HemisphericLight("lamp", Vector3.Up(), scene);
+  configureShipBatches(scene);
+  const ship = guest("fed.s.wren-plan"),
+    root = new TransformNode("ship", scene),
+    view = (await loadPrefabShipPresentation(
+      scene,
+      root,
+      ship.knows(3),
+      undefined,
+      "{}",
+      undefined,
+      true,
+    ))!,
+    built = () =>
+      Object.keys(
+        (scene.getEngine() as unknown as { _compiledEffects: object })
+          ._compiledEffects,
+      ).sort(),
+    draw = () => {
+      for (const mesh of root.getChildMeshes())
+        if (mesh.isEnabled() && mesh.getTotalVertices()) mesh.isReady(true);
+    };
+  await new Promise((done) => setTimeout(done, 50));
+  view.setInterior(true);
+  draw();
+  const before = built(),
+    rooms = (await view.prepareRooms!(ship.knows(4), "{}", async () => {}))!,
+    ready = built();
+  expect(ready.some((shader) => !before.includes(shader))).toBe(true);
+  rooms.show();
+  draw();
+  expect(built().filter((shader) => !ready.includes(shader))).toEqual([]);
+  view.dispose();
 }, 120_000);
 
 it("the hull seen from outside needs no more than the rooms that show there", () => {

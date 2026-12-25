@@ -78,6 +78,7 @@ import {
 } from "@sidereal/sim/ship-dresser";
 import { exteriorOnlyDress } from "@sidereal/sim/ship-exterior";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
+import { steps } from "../steps";
 import { machineFit } from "./orbital-fit";
 import { registerHatchLamps } from "./pressure-light";
 import { bindCabinLens } from "./orbital-deck-light";
@@ -1860,6 +1861,29 @@ async function createPrefabShipViewImpl(
     }
     show(next);
   }
+  /** The shaders of what is new, before it is shown: the picture then has it
+   * at once. A slow graphics card does not hold the rooms back for long. */
+  async function buildShaders(
+    next: Built,
+    pause: () => Promise<void>,
+    stopped: () => boolean,
+  ) {
+    let waiting = (next.authored?.banks ?? [])
+      .filter((bank) => !built?.authored?.banks.includes(bank))
+      .flatMap((bank) => bank.parent.getChildMeshes())
+      .filter((mesh) => mesh.getTotalVertices() > 0);
+    const step = steps(pause);
+    for (let turn = 0; turn < 200 && waiting.length; turn++) {
+      const left: typeof waiting = [];
+      for (const mesh of waiting) {
+        if (step.due()) await step.rest();
+        if (stopped() || scene.isDisposed) return;
+        if (!mesh.isReady(true)) left.push(mesh);
+      }
+      waiting = left;
+      await step.rest();
+    }
+  }
   function show(next: Built) {
     next.authored?.takeOver();
     if (built) release(built);
@@ -1898,6 +1922,7 @@ async function createPrefabShipViewImpl(
         previous: built!,
         pause,
       });
+      await buildShaders(next, pause, () => disposed || mine !== generation);
       return {
         show() {
           if (disposed || mine !== generation) release(next);
