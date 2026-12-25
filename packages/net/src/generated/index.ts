@@ -53,6 +53,7 @@ import BoardShipPassengerReducer from "./board_ship_passenger_reducer";
 import BoardTetheredRescueReducer from "./board_tethered_rescue_reducer";
 import BuildFactoryLineReducer from "./build_factory_line_reducer";
 import BuyContrabandReducer from "./buy_contraband_reducer";
+import BuyShipFuelReducer from "./buy_ship_fuel_reducer";
 import BuyShopItemReducer from "./buy_shop_item_reducer";
 import BuyYardShipReducer from "./buy_yard_ship_reducer";
 import CallShipTowReducer from "./call_ship_tow_reducer";
@@ -2048,6 +2049,7 @@ const reducersSchema = __reducers(
   __reducerSchema("board_tethered_rescue", BoardTetheredRescueReducer),
   __reducerSchema("build_factory_line", BuildFactoryLineReducer),
   __reducerSchema("buy_contraband", BuyContrabandReducer),
+  __reducerSchema("buy_ship_fuel", BuyShipFuelReducer),
   __reducerSchema("buy_shop_item", BuyShopItemReducer),
   __reducerSchema("buy_yard_ship", BuyYardShipReducer),
   __reducerSchema("call_ship_tow", CallShipTowReducer),

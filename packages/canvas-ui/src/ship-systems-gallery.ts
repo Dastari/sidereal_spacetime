@@ -17,6 +17,7 @@ function makeSampleState(
   let integrityB = 0.2;
   let patchKits = 3;
   let fuelRemainingL = 42;
+  let credits = 500;
   const fuelCapacityL = 100;
   let quantumL = 30,
     quantumCanisters = 3;
@@ -169,6 +170,11 @@ function makeSampleState(
           : undefined,
       canisterFuelL,
       canisterCount: 1,
+      sale: {
+        stationId: "sample-station",
+        stationName: "Keystone",
+        credits,
+      },
     },
     quantum: {
       ...{ shipId: "ship-1", fuelL: quantumL, capacityL: 140, canisterL: 10 },
@@ -234,6 +240,11 @@ function makeSampleState(
         canisterFuelL = Math.max(0, canisterFuelL - poured);
         fuelRemainingL = Math.min(fuelCapacityL, fuelRemainingL + poured);
         error = "";
+        invalidate();
+      },
+      buyFuel: (litres, price) => {
+        credits -= price;
+        fuelRemainingL = Math.min(fuelCapacityL, fuelRemainingL + litres);
         invalidate();
       },
       fillQuantum: () => {

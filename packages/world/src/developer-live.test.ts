@@ -1048,7 +1048,7 @@ describe("apply published developer:vessel design to a live ship", () => {
         id: "tank-refuel-test",
         shipId: admin.shipId,
         capacityL: 100,
-        remainingL: 20,
+        remainingL: 5,
       });
       expect(refused(applyReq)).toMatch("fuel");
       db().shipPropellant.id.delete("tank-refuel-test");

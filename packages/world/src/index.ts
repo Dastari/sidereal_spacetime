@@ -592,6 +592,7 @@ import * as cargoContainers from "./cargo-containers";
 import { fitShipStores } from "./ship-stores-fit";
 import { refillSuitPropellant as refillSuitPropellantAction } from "./suit-propellant";
 import { fillQuantumTank as fillQuantumTankAction } from "./jump-drive-parts";
+import { buyShipFuel as buyShipFuelAction } from "./ship-fuel-sale";
 import { refuelShipFromCanister as refuelShipFromCanisterAction } from "./ship-propellant";
 import {
   stationConveyorLane,
@@ -3658,6 +3659,17 @@ export const rearmShip = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(rearm.rearmShip), true),
+);
+/** Fuel for the tanks of a ship at a station or depot, by the litre. See ship-fuel-sale.ts. */
+export const buyShipFuel = db.reducer(
+  {
+    shipId: t.string(),
+    stationId: t.string(),
+    litres: t.f64(),
+    mostCredits: t.u32(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(buyShipFuelAction), true),
 );
 export const setShipAmmoTest = db.reducer(
   {
