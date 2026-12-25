@@ -59,6 +59,8 @@ export interface PilotPrecomputed {
   flight?: ReturnType<typeof resolveShipFlightDefinition>;
   inputLeaseVerified?: boolean;
   corePowered?: boolean;
+  binding?: BindingRow | null;
+  shipMotion?: { shipId: string; systemId: string } | null | undefined;
 }
 export function constructionPilotRepository(
   ctx: ConstructionPilotContext,
@@ -99,6 +101,36 @@ export function constructionPilotRepository(
     }
     return ctx.db.constructionLocation.characterId.find(id);
   };
+  const deckCache = readOnly
+    ? new Map<
+        string,
+        ReturnType<
+          ConstructionPilotContext["db"]["constructionDeck"]["id"]["find"]
+        >
+      >()
+    : undefined;
+  const deckOf = (id: string) => {
+    if (!deckCache) return ctx.db.constructionDeck.id.find(id);
+    if (!deckCache.has(id))
+      deckCache.set(id, ctx.db.constructionDeck.id.find(id));
+    return deckCache.get(id);
+  };
+  let cachedSeat: SeatRow | null | undefined;
+  let hasSeat = false;
+  const seatOf = (id: string) => {
+    if (readOnly && id === characterId) {
+      if (!hasSeat) {
+        cachedSeat = ctx.db.constructionPilotSeat.characterId.find(id);
+        hasSeat = true;
+      }
+      return cachedSeat;
+    }
+    return ctx.db.constructionPilotSeat.characterId.find(id);
+  };
+  const tableNonEmpty = (table: unknown) => {
+    const t = table as { count?(): bigint } | undefined;
+    return !t || typeof t.count !== "function" || t.count() > 0n;
+  };
   const instanceOf = (id: string) =>
     precomputed &&
     precomputed.instance !== undefined &&
@@ -138,7 +170,7 @@ export function constructionPilotRepository(
       const a = actorRow(),
         location = locationOf(characterId);
       const instance = location && instanceOf(location.instanceId),
-        deck = location && ctx.db.constructionDeck.id.find(location.deckId);
+        deck = location && deckOf(location.deckId);
       if (!a || !location || !instance || !deck) return;
       let height: number;
       try {
@@ -161,10 +193,13 @@ export function constructionPilotRepository(
         y: a.localY,
         height,
         standing:
-          !ctx.db.couchSeat.characterId.find(a.id) &&
-          !ctx.db.constructionStairWalk.characterId.find(a.id) &&
-          !ctx.db.constructionTraversal.characterId.find(a.id) &&
-          !ctx.db.constructionPilotSeat.characterId.find(a.id),
+          (!tableNonEmpty(ctx.db.couchSeat) ||
+            !ctx.db.couchSeat.characterId.find(a.id)) &&
+          (!tableNonEmpty(ctx.db.constructionStairWalk) ||
+            !ctx.db.constructionStairWalk.characterId.find(a.id)) &&
+          (!tableNonEmpty(ctx.db.constructionTraversal) ||
+            !ctx.db.constructionTraversal.characterId.find(a.id)) &&
+          !seatOf(a.id),
       };
     },
     station: (id) => {
@@ -172,7 +207,11 @@ export function constructionPilotRepository(
         mapping = ctx.db.constructionFlightStation.stationId.find(id),
         binding =
           station &&
-          ctx.db.constructionFlightBinding.shipId.find(station.shipId);
+          (precomputed &&
+          "binding" in precomputed &&
+          precomputed.shipId === station.shipId
+            ? precomputed.binding
+            : ctx.db.constructionFlightBinding.shipId.find(station.shipId));
       if (
         !station ||
         !mapping ||
@@ -196,8 +235,7 @@ export function constructionPilotRepository(
           : {}),
       };
     },
-    seat: (id) =>
-      ctx.db.constructionPilotSeat.characterId.find(id) ?? undefined,
+    seat: (id) => seatOf(id) ?? undefined,
     hasCurrentAccess: (a, s) => {
       const row = actorRow(),
         instance = instanceOf(s.shipId),
@@ -222,6 +260,20 @@ export function constructionPilotRepository(
           s.deckId,
           instance,
           ctx.timestamp.microsSinceUnixEpoch,
+          readOnly
+            ? {
+                characterId: row.id,
+                deck: deckOf(s.deckId),
+                location,
+                admission,
+                sessionVerified: precomputed?.inputLeaseVerified,
+                ...(precomputed &&
+                "shipMotion" in precomputed &&
+                precomputed.shipId === instance.id
+                  ? { shipMotion: precomputed.shipMotion }
+                  : {}),
+              }
+            : undefined,
         ).useObjects;
       return ["draft.read", "instance.spawn"].every((capability) => {
         const grant = ctx.db.constructionGrant.id.find(

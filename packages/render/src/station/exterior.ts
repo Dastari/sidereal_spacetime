@@ -660,17 +660,36 @@ export function createStationExteriors(
     const key = `${pose.planId}@${pose.planRevision}:${pose.factionId ?? ""}`;
     let found = entries.get(pose.id);
     if (found?.key === key) return found;
+    const structure = hostedStation({ ...pose, stationId: pose.id });
+    if (!structure) {
+      // Published revisions (>= 1_000_000) are fetched once on demand; keep the
+      // previous exterior visible (or wait quietly) instead of caching a broken
+      // entry or reporting an error while the plan is in flight.
+      if (pose.planRevision >= 1_000_000) return found;
+      found?.dispose();
+      const root = new TransformNode(`station-exterior:${pose.id}`, scene);
+      found = {
+        key,
+        root,
+        glass: createGlassFade(options.glassFadeMs ?? GLASS_FADE_MS),
+        roofs: createGlassFade(options.glassFadeMs ?? GLASS_FADE_MS),
+        opened: new Set(),
+        dispose() {
+          root.dispose();
+        },
+      };
+      options.onError?.(new Error(`Station plan ${key} cannot be drawn`));
+      entries.set(pose.id, found);
+      return found;
+    }
     found?.dispose();
     const root = new TransformNode(`station-exterior:${pose.id}`, scene);
-    const structure = hostedStation({ ...pose, stationId: pose.id });
-    const materials =
-      structure &&
-      createStationMaterials(
-        scene,
-        structure.plan,
-        options.paintSets,
-        pose.factionId,
-      );
+    const materials = createStationMaterials(
+      scene,
+      structure.plan,
+      options.paintSets,
+      pose.factionId,
+    );
     found = {
       key,
       root,
@@ -679,29 +698,25 @@ export function createStationExteriors(
       glass: createGlassFade(options.glassFadeMs ?? GLASS_FADE_MS),
       roofs: createGlassFade(options.glassFadeMs ?? GLASS_FADE_MS),
       opened: new Set(),
-      work:
-        structure &&
-        materials &&
-        buildExterior(
-          scene,
-          root,
-          structure,
-          pieces,
-          materials,
-          (options.roofFields ?? stationRoofFields)(structure.plan),
-          options.glow,
-          options.farParts,
-        ),
+      work: buildExterior(
+        scene,
+        root,
+        structure,
+        pieces,
+        materials,
+        (options.roofFields ?? stationRoofFields)(structure.plan),
+        options.glow,
+        options.farParts,
+      ),
       dispose() {
         this.crew?.dispose();
         this.built?.glow.dispose();
         this.built?.print.dispose();
         root.dispose();
-        materials?.dispose();
+        materials.dispose();
       },
     };
-    if (materials) fadeableMaterial(materials.solid);
-    else options.onError?.(new Error(`Station plan ${key} cannot be drawn`));
+    fadeableMaterial(materials.solid);
     entries.set(pose.id, found);
     return found;
   }
@@ -800,8 +815,9 @@ export function createStationExteriors(
       for (const pose of pieces ? stations : []) {
         const inside = pose.id === insideId;
         if (!opened && !entries.has(pose.id)) continue;
-        const own = entry(pose, pieces!),
-          known = !!own.built && !!own.shown;
+        const own = entry(pose, pieces!);
+        if (!own) continue;
+        const known = !!own.built && !!own.shown;
         // Nobody sees it from inside, so there it may take its time.
         build(own, inside ? BUILD_SLICE_MS : Infinity);
         const { root, built } = own,

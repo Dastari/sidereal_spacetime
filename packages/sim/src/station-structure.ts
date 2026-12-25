@@ -11,6 +11,7 @@ import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
   KEYSTONE_PLAN,
   berthOpensToSpace,
+  recordStationBaseRevision,
   stationDoorGlazed,
   stationDoorPassable,
   stationLinkOpening,
@@ -758,7 +759,42 @@ export const PINNED_STATION_PLANS: readonly StationPlanDocument[] = [
   { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
   ...Object.values(GATE_LOOKS).map(({ plan }) => ({ plan })),
 ];
+const registeredPlans = new Map<string, StationPlanDocument>();
+
+/** Registers a runtime-published station plan document for client-side `hostedStation` lookups. */
+export function registerStationPlanDocument(doc: StationPlanDocument): void {
+  const baseRev = doc.plan.baseRevision;
+  if (baseRev !== undefined) {
+    recordStationBaseRevision(doc.plan.id, doc.plan.revision, baseRev);
+  }
+  const key = `${doc.plan.id}@${doc.plan.revision}`;
+  registeredPlans.set(key, doc);
+  for (const cached of [...byStation.keys()]) {
+    if (cached.endsWith(`|${key}`)) byStation.delete(cached);
+  }
+}
+
+/** Registers a published station plan, inheriting furnishing and revision-keyed fallbacks from its shipped base revision. */
+export function registerPublishedStationPlan(
+  plan: StationPlan,
+  baseRevision?: number,
+): void {
+  const baseRev = baseRevision ?? plan.baseRevision ?? 1;
+  const pinnedBase = pinnedStationPlan(plan.id, baseRev);
+  const normalized: StationPlan =
+    plan.baseRevision === baseRev ? plan : { ...plan, baseRevision: baseRev };
+  registerStationPlanDocument({
+    plan: normalized,
+    furnish: pinnedBase?.furnish,
+  });
+}
+
+/** True when this plan revision is already available locally (shipped or registered). */
+export const hasStationPlan = (planId: string, revision: number): boolean =>
+  !!pinnedStationPlan(planId, revision);
+
 export const pinnedStationPlan = (planId: string, revision: number) =>
+  registeredPlans.get(`${planId}@${revision}`) ??
   PINNED_STATION_PLANS.find(
     ({ plan }) => plan.id === planId && plan.revision === revision,
   );

@@ -25294,6 +25294,23 @@
     "icon": "/assets/crew/field-items-r001/icons/part_pressure_vessel.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_quantum_canister",
+    "name": "Part quantum canister",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_quantum_canister.glb",
+    "triangles": 632,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_quantum_canister.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_reinforced_polymer",
     "name": "Part reinforced polymer",
     "group": "Equipment",
@@ -35193,6 +35210,92 @@
       "access.rubber",
       "access.trim",
       "access.white"
+    ]
+  },
+  {
+    "id": "jump-drive/r002/jump-drive.lg",
+    "name": "Jump drive lg",
+    "group": "Ship systems",
+    "category": "Jump drives",
+    "path": "/assets/jump-drive/r002/jump-drive.lg.glb",
+    "triangles": 15550,
+    "materials": [
+      "accent",
+      "ball",
+      "blue",
+      "dark",
+      "glass_dark",
+      "hazard",
+      "light",
+      "metal",
+      "orange",
+      "primary",
+      "puff",
+      "rubber",
+      "secondary",
+      "trim",
+      "x_lounge_pale_blue",
+      "x_quarters_bronze"
+    ]
+  },
+  {
+    "id": "jump-drive/r002/jump-drive.xl",
+    "name": "Jump drive xl",
+    "group": "Ship systems",
+    "category": "Jump drives",
+    "path": "/assets/jump-drive/r002/jump-drive.xl.glb",
+    "triangles": 19258,
+    "materials": [
+      "accent",
+      "ball",
+      "blue",
+      "dark",
+      "glass_dark",
+      "hazard",
+      "light",
+      "metal",
+      "orange",
+      "primary",
+      "puff",
+      "rubber",
+      "secondary",
+      "trim",
+      "x_lounge_pale_blue",
+      "x_quarters_bronze"
+    ]
+  },
+  {
+    "id": "jump-drive/r002/quantum-tank.large",
+    "name": "Quantum tank large",
+    "group": "Ship systems",
+    "category": "Quantum fuel tanks",
+    "path": "/assets/jump-drive/r002/quantum-tank.large.glb",
+    "triangles": 4692,
+    "materials": [
+      "dark",
+      "hazard",
+      "light",
+      "metal",
+      "primary",
+      "secondary",
+      "trim"
+    ]
+  },
+  {
+    "id": "jump-drive/r002/quantum-tank.medium",
+    "name": "Quantum tank medium",
+    "group": "Ship systems",
+    "category": "Quantum fuel tanks",
+    "path": "/assets/jump-drive/r002/quantum-tank.medium.glb",
+    "triangles": 2548,
+    "materials": [
+      "dark",
+      "hazard",
+      "light",
+      "metal",
+      "primary",
+      "secondary",
+      "trim"
     ]
   },
   {

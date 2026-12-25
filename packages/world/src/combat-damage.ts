@@ -290,7 +290,7 @@ export function prefabBindingOf(instance: {
 }): PrefabBinding | undefined {
   const key = instance.id + ":" + instance.revision;
   if (bindings.get(key)?.source !== instance.documentJson) {
-    if (bindings.size >= 64) bindings.clear();
+    if (bindings.size >= 512) bindings.clear();
     bindings.set(key, {
       source: instance.documentJson,
       binding: parseBinding(instance.documentJson) ?? null,

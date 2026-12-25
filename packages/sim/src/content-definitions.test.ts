@@ -29,7 +29,7 @@ const issuesOf = (r: ReturnType<typeof validateDefinition>) =>
 
 describe("kind registry", () => {
   test("every roadmap kind has a validator and a template", () => {
-    expect(DEFINITION_KINDS).toHaveLength(18);
+    expect(DEFINITION_KINDS).toHaveLength(19);
     for (const kind of DEFINITION_KINDS) {
       const spec = DEFINITION_KIND_SPECS[kind];
       expect(spec.kind).toBe(kind);
@@ -55,6 +55,7 @@ describe("kind registry", () => {
       "interaction",
       "quest",
       "dialogue",
+      "scene",
       "behaviour",
     ]);
     // Loot tables have a validator but keep drafts until destruction profiles exist.

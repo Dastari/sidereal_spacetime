@@ -57,6 +57,14 @@ import {
   type SpeechBubble,
 } from "./speech-bubble";
 export type { SpeechBubble } from "./speech-bubble";
+import {
+  createSceneOverlay,
+  SCENE_SKIP_HOLD_MS,
+  type SceneOverlay,
+  type SceneOverlayView,
+} from "./scene-overlay";
+export { createSceneOverlay, SCENE_SKIP_HOLD_MS };
+export type { SceneOverlay, SceneOverlayView };
 import { createContextNotice, type ContextNotice } from "./context-notice";
 export type { ContextNotice } from "./context-notice";
 import {
@@ -464,6 +472,8 @@ export type GameUIActions = FireActions &
     chatter?: (on: boolean) => void;
     /** The talk with a person (#879): it takes the place of the action bar. */
     talk?: TalkActions & TalkWindowOptions & { read(): TalkView | undefined };
+    /** Active scripted station scene (#876): fade curtain, title and always-skippable control. */
+    scene?: () => SceneOverlayView | undefined;
     /** The quests, of which the followed ones show at the edge. */
     quests?: () => readonly QuestView[];
     audio?: (patch: Partial<AudioMix>) => void;
@@ -863,6 +873,10 @@ export function createGameUI(
       );
       return true;
     }
+    if (sceneOverlay.key(code)) {
+      ui.invalidate();
+      return true;
+    }
     if (talking() && talkWindow.key(code)) {
       ui.invalidate();
       return true;
@@ -1105,9 +1119,16 @@ export function createGameUI(
     if (tactical.open) return tactical.revision();
     const { framed, edge } = bearings();
     const talk = talking();
+    const activeScene =
+      state.hasActor && state.connected && !menu
+        ? currentActions.scene?.()
+        : undefined;
     const cue =
       dockingRevision(dockingState()) +
       warningRevision(warned()) +
+      (activeScene
+        ? `scene:${activeScene.title}:${Math.round(activeScene.fadeAlpha * 100)}:${Math.round(activeScene.progress * 100)}`
+        : "") +
       (talk ? `talk:${talk.key}${talk.pending}${talk.connected}` : "") +
       noticeMeterRevision(noticedState()) +
       speechRevision(speechNow()) +
@@ -1154,6 +1175,11 @@ export function createGameUI(
     state.hasActor && state.connected && !menu
       ? actions.warning?.()
       : undefined;
+  const sceneOverlay = createSceneOverlay(() =>
+    state.hasActor && state.connected && !menu
+      ? currentActions.scene?.()
+      : undefined,
+  );
   const talkWindow = createTalkWindow(
     talking,
     {
@@ -2537,6 +2563,7 @@ export function createGameUI(
         context ? undefined : state.objectDetails,
         state.pending,
       );
+    sceneOverlay.draw(ui);
     talkWindow.draw(ui);
     diagnostics.draw();
     if (context && state.objectMenuAt && actions.objectDetails)
