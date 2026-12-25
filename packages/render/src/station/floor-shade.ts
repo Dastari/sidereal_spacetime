@@ -10,11 +10,14 @@ import type { StationPoint } from "@sidereal/content/station-plan";
 import { shadeAlong, type ShadeWall } from "../structure/floor-shade";
 import { STATION_LEAF_KINDS, type StationSide } from "./layout";
 
-/** Where something stands, in its own direction: middle, turn, half its sides. */
+/**
+ * Where something stands: a point in it and how far it reaches from there to
+ * every side, in equal steps from its own direction on. Round things stay round.
+ */
 export interface StationFoot {
   at: StationPoint;
   turn: number;
-  half: [number, number];
+  reach: number[];
 }
 /** What is lower is a mat or a print; what hangs higher does not stand. */
 const LOWEST_M = 0.35,
@@ -33,26 +36,28 @@ export function stationFoot(
   first: number,
   turn: number,
 ): StationFoot | undefined {
-  const [c, s] = [Math.cos(turn), Math.sin(turn)],
-    least = [Infinity, Infinity] as [number, number],
-    most = [-Infinity, -Infinity] as [number, number];
+  const low: StationPoint[] = [];
   let top = 0;
   for (let i = first; i < corners.length; i += 3) {
-    const [x, up, y] = [corners[i]!, corners[i + 1]!, -corners[i + 2]!];
-    top = Math.max(top, up);
-    if (up > FOOT_M) continue;
-    for (const [k, v] of [x * c + y * s, y * c - x * s].entries()) {
-      least[k] = Math.min(least[k]!, v);
-      most[k] = Math.max(most[k]!, v);
-    }
+    top = Math.max(top, corners[i + 1]!);
+    if (corners[i + 1]! <= FOOT_M) low.push([corners[i]!, -corners[i + 2]!]);
   }
-  if (top < LOWEST_M || least[0] === Infinity) return;
-  const [u, v] = [(least[0] + most[0]) / 2, (least[1] + most[1]) / 2];
-  return {
-    at: [u * c - v * s, u * s + v * c],
-    turn,
-    half: [(most[0] - least[0]) / 2, (most[1] - least[1]) / 2],
-  };
+  if (top < LOWEST_M || !low.length) return;
+  const at: StationPoint = [
+      low.reduce((sum, [x]) => sum + x, 0) / low.length,
+      low.reduce((sum, [, y]) => sum + y, 0) / low.length,
+    ],
+    far = Math.max(...low.map(([x, y]) => Math.hypot(x - at[0], y - at[1]))),
+    sides = far > 1 ? 16 : 8,
+    reach = Array.from({ length: sides }, (_, i) => {
+      const angle = turn + (i / sides) * 2 * Math.PI,
+        [c, s] = [Math.cos(angle), Math.sin(angle)];
+      let most = -Infinity;
+      for (const [x, y] of low)
+        most = Math.max(most, (x - at[0]) * c + (y - at[1]) * s);
+      return most;
+    });
+  return { at, turn, reach };
 }
 
 const wallsOf = (sides: readonly StationSide[]) =>
@@ -81,40 +86,34 @@ const wallsOf = (sides: readonly StationSide[]) =>
     ];
   });
 
-const CORNERS = [
-  [-1, -0.72],
-  [-0.72, -1],
-  [0.72, -1],
-  [1, -0.72],
-  [1, 0.72],
-  [0.72, 1],
-  [-0.72, 1],
-  [-1, 0.72],
-] as const;
-
 export function stationFloorShade(
   sides: readonly StationSide[],
   feet: readonly StationFoot[],
 ) {
   const { points, alphas, indices } = shadeAlong(wallsOf(sides), FACE_M);
-  for (const { at, turn, half } of feet) {
-    const [c, s] = [Math.cos(turn), Math.sin(turn)],
-      least = Math.min(...half),
+  for (const { at, turn, reach } of feet) {
+    const n = reach.length,
+      step = (2 * Math.PI) / n,
+      least = Math.min(...reach.map((r, i) => r + reach[(i + n / 2) % n]!)) / 2,
       soft = Math.min(SOFT_M[1], Math.max(SOFT_M[0], least * 0.4)),
       first = points.length / 2;
     for (const [pad, alpha] of [
       [0, 0.55],
       [soft, 0],
     ] as const)
-      for (const [u, v] of CORNERS) {
-        const [x, y] = [u * (half[0] + pad), v * (half[1] + pad)];
-        points.push(at[0] + x * c - y * s, at[1] + x * s + y * c);
+      // Where the lines that bound two neighbouring sides meet.
+      for (let i = 0; i < n; i++) {
+        const [c, s] = [Math.cos(turn + i * step), Math.sin(turn + i * step)],
+          out = reach[i]! + pad,
+          on =
+            (reach[(i + 1) % n]! + pad - out * Math.cos(step)) / Math.sin(step);
+        points.push(at[0] + out * c - on * s, at[1] + out * s + on * c);
         alphas.push(alpha);
       }
-    for (let i = 0; i < 8; i++) {
-      const [j, k] = [first + i, first + ((i + 1) % 8)];
-      indices.push(j, j + 8, k + 8, j, k + 8, k);
-      if (least * 2 < HOLLOW_M && i && i < 7) indices.push(first, j, k);
+    for (let i = 0; i < n; i++) {
+      const [j, k] = [first + i, first + ((i + 1) % n)];
+      indices.push(j, j + n, k + n, j, k + n, k);
+      if (least * 2 < HOLLOW_M && i && i < n - 1) indices.push(first, j, k);
     }
   }
   return { points, alphas, indices };

@@ -14,7 +14,17 @@ it("measures what stands on the floor, and passes by mats and lamps", () => {
     );
   const chair = stationFoot([9, 9, 9, ...box(4, 7, 0, 1)], 3, 0)!;
   expect(chair.at).toEqual([4, 7]);
-  expect(chair.half).toEqual([0.5, 0.25]);
+  for (const [side, reach] of [0.5, 0.25, 0.5, 0.25].entries())
+    expect(chair.reach[side * 2]).toBeCloseTo(reach);
+  // A round tub keeps its shade close to itself all round.
+  const tub = Array.from({ length: 48 }, (_, i) => (i / 24) * Math.PI).flatMap(
+      (a) => [2 * Math.cos(a), 0, 2 * Math.sin(a), 0, 1, 0],
+    ),
+    { points, alphas } = stationFloorShade([], [stationFoot(tub, 0, 0)!]);
+  alphas.forEach((alpha, i) => {
+    if (alpha)
+      expect(Math.hypot(points[i * 2]!, points[i * 2 + 1]!)).toBeLessThan(2.05);
+  });
   expect(stationFoot(box(4, 7, 0, 0.03), 0, 0)).toBeUndefined();
   expect(stationFoot(box(4, 7, 2, 2.4), 0, 0)).toBeUndefined();
 });
