@@ -14,6 +14,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
 import { buildShadersAhead } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
+import { enqueueWebGPUPipelinePrewarmRoot } from "../webgpu-pipeline-prewarm";
 import { createStationGeometry } from "../station/geometry";
 import { createStationGlow, stationGlowCards } from "../station/glow-cards";
 import {
@@ -461,6 +462,8 @@ export function createJumpGates(
             () => entries.get(state.id) === made,
           ).then(() => {
             made.built = true;
+            if (entries.get(state.id) === made)
+              enqueueWebGPUPipelinePrewarmRoot(scene, made.root, "scene");
           });
         }
         const shown = entry.built && !hidden;

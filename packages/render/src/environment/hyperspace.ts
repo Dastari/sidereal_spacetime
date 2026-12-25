@@ -7,6 +7,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { setMeshRole } from "../mesh-roles";
+import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import type { WallLight } from "./jump-light";
 import { jumpLook, type JumpColour, type JumpMoment } from "./jump-look";
 import { noise, skyPlates, skyVertex } from "./shaders";
@@ -357,7 +358,9 @@ export function createJumpSky(
         sheet = buildSheet();
         return false;
       }
-      return sheet.material.isReady(sheet.mesh);
+      if (!sheet.material.isReady(sheet.mesh)) return false;
+      enqueueWebGPUPipelinePrewarm(scene, sheet.mesh, "scene");
+      return true;
     },
     update(
       moment: JumpMoment | undefined,
