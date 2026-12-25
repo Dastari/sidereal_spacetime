@@ -1030,7 +1030,7 @@ export class CanvasUI {
     if (!code) return;
     this.inputModality = "gamepad";
     if (code === "Tab" || hit?.grid) this.keyboard = true;
-    this.key(padEvent(code, shiftKey));
+    this.key(padEvent(code, shiftKey), true);
   }
   private stops() {
     return this.reachableHits().filter(
@@ -1804,7 +1804,7 @@ export class CanvasUI {
       lineHeight
     );
   }
-  private key = (e: KeyboardEvent) => {
+  private key = (e: KeyboardEvent, pad = false) => {
     const typing = !!this.textInput?.owns(e.target);
     if (this.scopedInput && !typing && document.activeElement !== this.canvas)
       return;
@@ -2038,7 +2038,8 @@ export class CanvasUI {
       this.invalidate();
       return;
     }
-    if (!this.dialog && this.sceneKeyCodes?.has(e.code)) return;
+    // The D-pad types arrows too. Those are for the buttons, never for the room.
+    if (!pad && !this.dialog && this.sceneKeyCodes?.has(e.code)) return;
     if (!this.blocked()) return;
     e.stopImmediatePropagation();
     const list = this.reachableHits().filter(
