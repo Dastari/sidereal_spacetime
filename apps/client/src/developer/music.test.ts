@@ -109,3 +109,23 @@ it("shows an empty state cleanly when no pieces are listed yet", () => {
   expect(view.empty?.title).toBe("No music pieces listed");
   expect(view.outliner.total).toBe(0);
 });
+
+it("turns the music of conversations on and off at its own piece only", () => {
+  const b = bench([
+    ...TRACKS,
+    { id: "crates", title: "Crates", tag: "Conversations", seconds: 240 },
+  ]);
+  let on = false;
+  b.player.talkMusicAllowed = () => on;
+  b.player.allowTalkMusic = (value) => void (on = value);
+  b.room.open();
+  const field = (id: string) => {
+    b.draw().outliner.select(`track:${id}`);
+    const fields = b.draw().selected!.groups[0]!.fields;
+    return fields.find(({ kind }) => kind === "toggle");
+  };
+  expect(field("red-alert")).toBeUndefined();
+  const change = field("crates") as { onChange(value: boolean): void };
+  change.onChange(true);
+  expect(field("crates")).toMatchObject({ value: true });
+});

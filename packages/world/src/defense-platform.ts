@@ -20,6 +20,9 @@ import {
 } from "./ship-operator";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { readShipArmament, stepPlatformDefense } from "./ship-mount-activation";
+import { isShipDestroyed } from "./combat-damage";
+import { GUN_PLATFORM } from "@sidereal/sim/gun-platform";
+import { mountTraceRange } from "@sidereal/sim/ship-defense";
 import { restoreHull } from "./ship-rearm";
 import { enemyShip } from "./faction-relations";
 import { periodStarts } from "./world-clock";
@@ -27,18 +30,18 @@ import type world from "./index";
 import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 
-/** The common obstruction rules for installing and for returning a platform. */
-function requireClearBerth(
+/** The common obstruction rules for installing and for returning a platform: what is in the way. */
+function berthObstruction(
   ctx: Context,
   x: number,
   y: number,
   systemId: string,
   ownId = "",
-) {
+): string | undefined {
   const { db } = ctx,
     radius = Math.hypot(x, y);
   if (!Number.isFinite(radius) || radius < 700 || radius > 10000)
-    throw new SenderError("Sentinel berth outside the permitted range");
+    return "Sentinel berth outside the permitted range";
   let ships = 0;
   for (const m of shipMotionsIn(db, systemId)) {
     if (m.shipId === ownId) continue;
@@ -46,13 +49,13 @@ function requireClearBerth(
       ++ships >= SHARED_SYSTEM_MAX_TOTAL_SHIPS ||
       Math.hypot(x - m.x, y - m.y) < 120
     )
-      throw new SenderError("No safe platform berth");
+      return "No safe platform berth";
   }
   for (const body of db.systemBody.by_system.filter(systemId)) {
     if (isBackdrop(body.kind)) continue;
     const m = db.bodyWorldMotion.bodyId.find(body.id);
     if (m && Math.hypot(x - m.x, y - m.y) < body.radius + 80)
-      throw new SenderError("Platform berth obstructed");
+      return "Platform berth obstructed";
   }
 }
 
@@ -71,7 +74,8 @@ export function installSentinel(
     systemId = SHARED_SYSTEM_SEED.systemId;
   if (db.defensePlatform.id.find("sentinel"))
     throw new SenderError("Sentinel already installed");
-  requireClearBerth(ctx, x, y, systemId);
+  const obstruction = berthObstruction(ctx, x, y, systemId);
+  if (obstruction) throw new SenderError(obstruction);
   const pin = FED_SENTINEL_PIN;
   const { shipId } = installPrefabShip(
     ctx,
@@ -133,30 +137,34 @@ function ensureBerth(ctx: Context, shipId: string) {
   db.defensePlatformBerth.insert({ shipId, x, y, heading });
 }
 
-/** Explicit maintenance for a wrecked or distant platform: repair, rearm and
- * return to the recorded berth at rest. Physics never teleports it by itself. */
-export function restoreSentinel(ctx: Context, args: { operationId: string }) {
-  requireShipOperator(ctx);
+/** Repair, rearm and return to the recorded berth at rest, or say why not. */
+function refit(ctx: Context, shipId: string) {
   const { db } = ctx,
-    kind = "restore-sentinel",
-    request = archiveJson(args);
-  if (priorOperation(db, ctx.sender, args.operationId, kind, request)) return;
-  const shipId = db.defensePlatform.id.find("sentinel")?.shipId;
-  const rig = shipId && readShipArmament(ctx, shipId);
-  if (!shipId || !rig) throw new SenderError("Sentinel is not installed");
+    rig = readShipArmament(ctx, shipId);
+  if (!rig) return "Sentinel is not installed";
   ensureBerth(ctx, shipId);
   const berth = db.defensePlatformBerth.shipId.find(shipId),
     before = shipMotionOf(db, shipId);
-  if (!berth || !before) throw new SenderError("Sentinel has no motion");
+  if (!berth || !before) return "Sentinel has no motion";
   if (
     [
       ...db.shipDockingLink.by_ship_a.filter(shipId),
       ...db.shipDockingLink.by_ship_b.filter(shipId),
     ].some((link) => link.state === "docked")
   )
-    throw new SenderError(`Undock from the ${GUN_PLATFORM_NAME} first`);
-  requireClearBerth(ctx, berth.x, berth.y, before.systemId, shipId);
+    return `Undock from the ${GUN_PLATFORM_NAME} first`;
+  const obstruction = berthObstruction(
+    ctx,
+    berth.x,
+    berth.y,
+    before.systemId,
+    shipId,
+  );
+  if (obstruction) return obstruction;
   const hull = restoreHull(ctx, shipId, rig);
+  // Its parts are new: they leave scrap again.
+  for (const { key } of [...db.shipPieceShed.by_ship.filter(shipId)])
+    db.shipPieceShed.key.delete(key);
   const { x, y, heading } = berth,
     cell = spatialCell(berth),
     now = ctx.timestamp.microsSinceUnixEpoch;
@@ -172,14 +180,56 @@ export function restoreSentinel(ctx: Context, args: { operationId: string }) {
     cellX: BigInt(cell.cellX),
     cellY: BigInt(cell.cellY),
   });
+  return { shipId, x, y, heading, ...hull, before };
+}
+
+/** Explicit maintenance for a wrecked or distant platform. */
+export function restoreSentinel(ctx: Context, args: { operationId: string }) {
+  requireShipOperator(ctx);
+  const { db } = ctx,
+    kind = "restore-sentinel",
+    request = archiveJson(args);
+  if (priorOperation(db, ctx.sender, args.operationId, kind, request)) return;
+  const shipId = db.defensePlatform.id.find("sentinel")?.shipId;
+  const done = shipId ? refit(ctx, shipId) : "Sentinel is not installed";
+  if (typeof done === "string") throw new SenderError(done);
   db.shipOperatorOperation.insert({
     operationId: args.operationId,
     principal: ctx.sender,
     kind,
     request,
-    summaryJson: archiveJson({ shipId, x, y, heading, ...hull, before }),
-    createdMicros: now,
+    summaryJson: archiveJson(done),
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
+}
+
+/** Some time after its loss somebody has put it in order again, when no player is there to see it: not
+ * at the wreck, and not where it will stand (#1423). */
+function refitLost(ctx: Context, shipId: string) {
+  const { db } = ctx,
+    now = ctx.timestamp.microsSinceUnixEpoch;
+  if (!isShipDestroyed(ctx, shipId)) return;
+  // The last part that broke. Hits on what is broken already change nothing.
+  let lost = 0n;
+  for (const { hp, updatedMicros } of db.shipComponentDamage.by_ship.filter(
+    shipId,
+  ))
+    if (hp <= 0 && updatedMicros > lost) lost = updatedMicros;
+  if (now < lost + BigInt(GUN_PLATFORM.refitMs) * 1000n) return;
+  const wreck = shipMotionOf(db, shipId),
+    berth = db.defensePlatformBerth.shipId.find(shipId),
+    rig = readShipArmament(ctx, shipId);
+  if (!wreck || !berth || !rig) return;
+  const clearM =
+      GUN_PLATFORM.refitClearM +
+      Math.max(0, ...rig.arcs.map((arc) => mountTraceRange(arc))),
+    near = (at: { systemId: string; x: number; y: number } | undefined) =>
+      at?.systemId === wreck.systemId &&
+      [wreck, berth].some((p) => Math.hypot(at.x - p.x, at.y - p.y) < clearM);
+  for (const body of db.evaBody.iter()) if (near(body)) return;
+  for (const { connected, shipId: aboard } of db.character.iter())
+    if (connected && near(shipMotionOf(db, aboard))) return;
+  refit(ctx, shipId);
 }
 /** Scans five times a second, on the first step of each fifth. The world's step clock
  * decides that, so an idle platform writes nothing. */
@@ -189,6 +239,7 @@ export function stepDefensePlatforms(ctx: Context, previousStep?: bigint) {
   const platform = ctx.db.defensePlatform.id.find("sentinel");
   if (!platform) return;
   ensureBerth(ctx, platform.shipId);
+  refitLost(ctx, platform.shipId);
   const hit = ctx.db.shipDefense.shipId.find(platform.shipId);
   stepPlatformDefense(
     ctx,

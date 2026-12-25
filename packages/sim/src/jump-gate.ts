@@ -16,6 +16,9 @@ export interface GateMotion extends GatePose {
   vx: number;
   vy: number;
 }
+/** Ships keep right in the way before a gate, those that wait and those that come out: this far from its
+ * middle. So nobody who waits is in the way of somebody who comes. */
+export const GATE_LANE_M = 14;
 /** Speed at which the pilot has the helm again. */
 export const FREE_MS = 8;
 const EXIT_S = 1.5;
@@ -76,6 +79,14 @@ const turnTo = (from: number, to: number) => {
   return d > Math.PI ? d - 2 * Math.PI : d < -Math.PI ? d + 2 * Math.PI : d;
 };
 
+/** A gate has one front: ships go in there, and come out there the other way round. This is the gate as a
+ * ship sees it that comes out: along +y, away from the light. */
+export const gateWayOut = ({ x, y, heading }: GatePose): GatePose => ({
+  x,
+  y,
+  heading: turnTo(0, heading + Math.PI),
+});
+
 /** The stations that are the solid parts of a gate. */
 export const gateParts = (gateId: string, look: GateLook, gate: GatePose) =>
   look.parts.map(({ at, heading }, i) => ({
@@ -88,7 +99,7 @@ export const gateParts = (gateId: string, look: GateLook, gate: GatePose) =>
 
 /** The place to stop at, before the light. */
 export const gateWait = (gate: GatePose, look: GateLook) =>
-  gateToWorld(gate, [0, -look.waitM]);
+  gateToWorld(gate, [GATE_LANE_M, -look.waitM]);
 
 /** Where to fly next to come before the light: round the gate, never through it. */
 export function gateApproach(
@@ -119,8 +130,7 @@ export function gateAdvice(
   const { side, along } = inGate(gate, ship);
   if (Math.hypot(side, along) > look.reachM || along > -look.startM)
     return "Fly between the lamps in front of the gate";
-  if (Math.abs(side) > look.mouthM * 0.6)
-    return "Come to the middle of the way";
+  if (Math.abs(side) > GATE_LANE_M + 3) return "Come to the middle of the way";
   if (
     Math.abs(turnTo(ship.heading, gate.heading)) >
     (look.bowDeg * Math.PI) / 180
@@ -145,19 +155,75 @@ export function gateFare(
     : { fare: balance, short: 0 };
 }
 
-/** Is this ship where another one is going to come out? */
-export function inGateExit(
+/** Half of the size of a ship, metres. */
+export interface GateHull {
+  width: number;
+  length: number;
+}
+/** What may stand where a ship comes out. Without a hull it is a circle. */
+export interface GateObstacle extends GatePose {
+  radiusM: number;
+  hull?: GateHull;
+}
+/** Metres that stay free between two hulls. */
+const APART_M = 1;
+/** Is this lane of the way out free? `side`: metres from the middle, seen by the ship that comes out. */
+function laneFree(
+  out: GatePose,
+  look: GateLook,
+  side: number,
+  ship: GateHull,
+  other: GateObstacle,
+) {
+  const at = inGate(out, other),
+    turn = other.heading - out.heading,
+    c = Math.abs(Math.cos(turn)),
+    s = Math.abs(Math.sin(turn)),
+    { width, length } = other.hull ?? {
+      width: other.radiusM,
+      length: other.radiusM,
+    },
+    wide = other.hull ? width * c + length * s : width,
+    long = other.hull ? length * c + width * s : length;
+  return (
+    Math.abs(at.side - side) > ship.width + wide + APART_M ||
+    at.along < look.light.atM - (ship.length + long) ||
+    at.along > look.outM + ship.length + long + FREE_MS
+  );
+}
+/** The lane in which a ship can come out: its own, or the other one. Undefined: somebody is in both. */
+export const gateLane = (
   gate: GatePose,
   look: GateLook,
-  ship: { x: number; y: number },
-  radiusM: number,
-): boolean {
-  const { side, along } = inGate(gate, ship);
-  return (
-    Math.abs(side) < look.mouthM + radiusM &&
-    along > look.light.atM - (look.light.deepM + radiusM) &&
-    along < look.outM + 2 * radiusM
+  ship: GateHull,
+  others: readonly GateObstacle[],
+): number | undefined =>
+  [GATE_LANE_M, -GATE_LANE_M].find((side) =>
+    others.every((other) =>
+      laneFree(gateWayOut(gate), look, side, ship, other),
+    ),
   );
+/** Where a ship is put when the way out stays blocked: beside the way, behind the last lamps, and never
+ * into somebody else. */
+export function gateBeside(
+  gate: GatePose,
+  look: GateLook,
+  ship: GateHull,
+  others: readonly GateObstacle[],
+): GatePose {
+  const out = gateWayOut(gate),
+    mine = Math.hypot(ship.width, ship.length);
+  for (let row = 0; ; row++)
+    for (const side of [1, -1, 2, -2]) {
+      const at = gateToWorld(out, [side * 70, look.reachM + 40 + row * 60]);
+      if (
+        others.every(
+          ({ x, y, radiusM }) =>
+            Math.hypot(x - at.x, y - at.y) > mine + radiusM + APART_M,
+        )
+      )
+        return { ...at, heading: out.heading };
+    }
 }
 /** Is `other` between the ship that starts and the light? */
 export function inGateRun(
@@ -186,10 +252,10 @@ export function gatePull(
   const left = (at: number) => 1 - Math.max(0, at / light.pullS) ** 2,
     share = t >= light.pullS ? 0 : left(t) / left(t - STEP_S),
     { side, along } = inGate(gate, ship),
-    // It is in the middle of the way, and straight, long before it is in the light.
+    // Straight long before it is in the light.
     aside = share ** 4,
     { x, y } = gateToWorld(gate, [
-      side * aside,
+      side * share,
       light.atM + (along - light.atM) * share,
     ]);
   return {
@@ -205,14 +271,23 @@ export function gateThrow(
   gate: GatePose,
   look: GateLook,
   t: number,
+  lane = GATE_LANE_M,
 ): GateMotion {
-  const left = EXIT_S - Math.min(EXIT_S, Math.max(0, t)),
+  const out = gateWayOut(gate),
+    left = EXIT_S - Math.min(EXIT_S, Math.max(0, t)),
     k = (look.outM - look.light.atM - FREE_MS * EXIT_S) / EXIT_S ** 2,
     speed = FREE_MS + 2 * k * left;
   return {
-    ...gateToWorld(gate, [0, look.outM - FREE_MS * left - k * left * left]),
-    heading: gate.heading,
-    vx: -Math.sin(gate.heading) * speed,
-    vy: Math.cos(gate.heading) * speed,
+    ...gateToWorld(out, [lane, look.outM - FREE_MS * left - k * left * left]),
+    heading: out.heading,
+    vx: -Math.sin(out.heading) * speed,
+    vy: Math.cos(out.heading) * speed,
   };
+}
+/** The lane this ship comes out in. Undefined: it was put beside the way. */
+export function gateLaneOf(gate: GatePose, look: GateLook, ship: GatePose) {
+  const { side, along } = inGate(gateWayOut(gate), ship);
+  return along < look.outM + 1 && Math.abs(Math.abs(side) - GATE_LANE_M) < 0.5
+    ? Math.sign(side) * GATE_LANE_M
+    : undefined;
 }

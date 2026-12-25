@@ -175,6 +175,7 @@ function ordering(
     goods: { stock: {}, capacity: 1200 },
   });
   const orderFactoryMachine = vi.fn(async () => {});
+  const setFactoryRecipe = vi.fn(async () => {});
   const changeFactoryOrder = vi.fn(async () => {
     throw new Error("Go to the machine first");
   });
@@ -182,7 +183,7 @@ function ordering(
     {
       isActive: true,
       db: { visibleFactoryLines: { id: { find: () => row } } },
-      reducers: { orderFactoryMachine, changeFactoryOrder },
+      reducers: { orderFactoryMachine, setFactoryRecipe, changeFactoryOrder },
     } as unknown as DbConnection,
     vi.fn(),
     () => "s/keystone-iron#smelter",
@@ -196,7 +197,10 @@ function ordering(
     f.click("factory-machine-" + id);
     f.paint();
   };
-  return { ...f, has, click, orderFactoryMachine, changeFactoryOrder };
+  return {
+    ...{ ...f, has, click },
+    ...{ orderFactoryMachine, setFactoryRecipe, changeFactoryOrder },
+  };
 }
 const MACHINE = { lineId: "s/keystone-iron", machineId: "smelter" };
 
@@ -214,6 +218,13 @@ it("gives an order: another product, how much, then until stopped", async () => 
   ]);
   w.click("recipes:copper-cathode");
   w.click("make");
+  // At once, so that copper ore can be put in before the start.
+  expect(w.setFactoryRecipe).toHaveBeenCalledWith({
+    ...MACHINE,
+    productId: "copper-cathode",
+  });
+  await new Promise((done) => setTimeout(done));
+  w.paint();
   w.click("batches-next");
   w.click("start");
   expect(w.orderFactoryMachine).toHaveBeenLastCalledWith({

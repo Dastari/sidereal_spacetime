@@ -6,6 +6,7 @@ import {
   stationDeckElevation,
   stationDistanceM,
 } from "@sidereal/sim/station-structure";
+import { STATION_DOCKING } from "@sidereal/sim/station-docking";
 import type world from "./index";
 import { stationStructureFor } from "./station-plans";
 import { stationKnownTo } from "./station-plan-host";
@@ -14,6 +15,76 @@ type Db = Pick<
   ViewCtx<InferSchema<typeof world>>["db"],
   "stationPlanHost" | "stationTester"
 >;
+/**
+ * No rock of a mapped field lies this near to a station or a jump gate: as far as guns are silent. That
+ * holds every berth, approach way, waiting ring and mooring, the ring of a gate and the way through it,
+ * and it is farther than the largest mining laser reaches.
+ */
+export const ROCK_CLEAR_M = STATION_DOCKING.noWeaponsM;
+interface Placed {
+  systemId: string;
+  x: number;
+  y: number;
+}
+export interface KeepClearDb {
+  stationPlanHost?: {
+    by_system: {
+      filter(systemId: string): Iterable<Host>;
+    };
+  };
+  transitGateStructure?: {
+    by_system: {
+      filter(systemId: string): Iterable<Placed & { gateId: string }>;
+    };
+  };
+}
+type Host = Placed &
+  Parameters<typeof stationStructureFor>[1] & {
+    stationId: string;
+    heading: number;
+    stage: string;
+  };
+export interface KeepClear {
+  /** Changes when a station or gate comes, goes or moves. */
+  readonly key: string;
+  readonly blocks: (rock: { x: number; y: number; radius: number }) => boolean;
+}
+/** Where a system has no field rocks. The same for everybody, because ships collide with rocks: also a
+ * station that only testers know of keeps its ways free. */
+export function keepClear(db: KeepClearDb, systemId: string): KeepClear {
+  const hosts = [
+      ...(db.stationPlanHost?.by_system.filter(systemId) ?? []),
+    ].filter(({ stage }) => stage !== "off"),
+    gates = [...(db.transitGateStructure?.by_system.filter(systemId) ?? [])];
+  let stations: { host: Host; station: Station }[] | undefined;
+  return {
+    key: JSON.stringify([
+      hosts.map((h) => [
+        h.stationId,
+        h.planId,
+        h.planRevision,
+        h.x,
+        h.y,
+        h.heading,
+      ]),
+      gates.map((g) => [g.gateId, g.x, g.y]),
+    ]),
+    blocks: (rock) => {
+      const room = ROCK_CLEAR_M + rock.radius;
+      return (
+        gates.some((g) => Math.hypot(g.x - rock.x, g.y - rock.y) < room) ||
+        (stations ??= hosts.flatMap((host) => {
+          const station = stationStructureFor(db as Db, host);
+          return station ? [{ host, station }] : [];
+        })).some(
+          ({ host, station }) => stationDistanceM(host, rock, station) < room,
+        )
+      );
+    },
+  };
+}
+type Station = NonNullable<ReturnType<typeof stationStructureFor>>;
+
 /** Is there a station in the place of this rock, as far as this account may
  * know? A rock below the lowest deck stays: the station hides it. */
 export function rockInStation(db: Db, owner: Identity, systemId: string) {

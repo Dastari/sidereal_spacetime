@@ -663,6 +663,8 @@ export function chooseJumpArrivalPoint(
   target: { readonly x: number; readonly y: number },
   obstacles: readonly JumpArrivalObstacle[],
   shipRadiusM: number,
+  /** Asked last, for what is too many to be on the list: the rocks of asteroid fields. */
+  isFree: (at: { x: number; y: number }) => boolean = () => true,
 ):
   | { readonly x: number; readonly y: number; readonly heading: number }
   | undefined {
@@ -702,7 +704,10 @@ export function chooseJumpArrivalPoint(
       const angle = baseAngle + (step * Math.PI * 2) / 12;
       const x = target.x + Math.cos(angle) * radius;
       const y = target.y + Math.sin(angle) * radius;
-      if (isJumpArrivalClear({ x, y }, obstacles, shipRadiusM)) {
+      if (
+        isJumpArrivalClear({ x, y }, obstacles, shipRadiusM) &&
+        isFree({ x, y })
+      ) {
         return { x, y, heading };
       }
     }

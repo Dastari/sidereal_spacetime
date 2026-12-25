@@ -24,7 +24,7 @@ import { ITEM_QUALITIES, uniqueQuality } from "./item-rolls";
 import { rollModel } from "./roll-models";
 import { PROVISIONS } from "./provisions";
 import { jobsAt, STATION_JOBS } from "./station-jobs";
-import { KEYSTONE_PLAN } from "./station-plan";
+import { KEYSTONE_PLAN, STATION_PLANS } from "./station-plan";
 import {
   buildShopOffers,
   QUARTERMASTER_STEPS,
@@ -46,6 +46,8 @@ import {
 } from "./station-shop-layout";
 /** The rule for a station without furniture. */
 const KEYSTONE = { plan: KEYSTONE_PLAN };
+const planOf = (shop: { planId: string }) =>
+  STATION_PLANS.find(({ id }) => id === shop.planId)!;
 
 const weapons = stationShop("weapons")!;
 
@@ -54,12 +56,13 @@ describe("station shops", () => {
     const kiosks = KEYSTONE_PLAN.fixtures.filter(
       (f) => f.kind === "kiosk-shop",
     );
-    const places = STATION_SHOPS.map((s) =>
+    const shops = STATION_SHOPS.filter((s) => s.planId === KEYSTONE_PLAN.id);
+    const places = shops.map((s) =>
       "room" in s.place ? s.place.room : s.place.fixture,
     );
     expect(new Set(places).size).toBe(24);
     expect(places).toEqual(expect.arrayContaining(kiosks.map((k) => k.id)));
-    for (const shop of STATION_SHOPS)
+    for (const shop of shops)
       expect(shopLayout(KEYSTONE, shop), shop.id).toBeDefined();
   });
   it("sells real, carriable goods and gives a kiosk about six", () => {
@@ -338,11 +341,11 @@ describe("shop layout", () => {
     for (const shop of STATION_SHOPS) {
       if (!("room" in shop.place)) continue;
       const id = shop.place.room;
-      const layout = shopLayout(KEYSTONE, shop)!;
-      const [x0, y0, x1, y1] = KEYSTONE_PLAN.rooms.find(
+      const layout = shopLayout({ plan: planOf(shop) }, shop)!;
+      const [x0, y0, x1, y1] = planOf(shop).rooms.find(
         (r) => r.id === id,
       )!.rect;
-      const door = KEYSTONE_PLAN.doors.find(
+      const door = planOf(shop).doors.find(
         (d) => (d.a === id || d.b === id) && d.kind === "glass",
       );
       for (const piece of layout.pieces) {
@@ -378,7 +381,7 @@ describe("shop layout", () => {
   it("shows every good there is a place for, and leaves no shelf bare", () => {
     for (const shop of STATION_SHOPS) {
       if (!("room" in shop.place)) continue;
-      const layout = shopLayout(KEYSTONE, shop)!;
+      const layout = shopLayout({ plan: planOf(shop) }, shop)!;
       const shown = new Set(layout.displays.map((d) => d.definitionId));
       const offers = shopOffers(shop);
       if (offers.length <= 60)

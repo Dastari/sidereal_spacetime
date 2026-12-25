@@ -1352,6 +1352,8 @@ export function createRemoteShipExteriors(
             { exteriorOnly: true },
           );
           entry.wounds.setEnabled(tier < 2);
+          if (tier < 2)
+            entry.wounds.setHull(tier === 0 && !safeProxy ? "full" : "proxy");
           if (entry.wounds.set(wounds)) options.onCoversChanged?.();
         }
         const goesDark = !!runningDark?.has(id);

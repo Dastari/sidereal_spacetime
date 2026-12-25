@@ -69,6 +69,7 @@ import {
 } from "@sidereal/sim/jump-drive";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
+import { rockInCircle } from "./asteroid-fields";
 import { requireGame } from "./auth";
 import { clearAim } from "./combat";
 import { isDead, isShipDestroyed, requireAlive } from "./combat-damage";
@@ -466,6 +467,12 @@ function arrivalObstaclesIn(
   return obstacles;
 }
 
+/** No rock of an asteroid field within 100 m of the ship. */
+const freeOfRocks =
+  (db: Context["db"], systemId: string, shipRadiusM: number) =>
+  (at: { x: number; y: number }) =>
+    !rockInCircle(db, systemId, at, shipRadiusM + 100, undefined, 12);
+
 // ------------------------------------------------------------------ install / dev helper
 
 export interface ConfigureShipJumpDriveInput {
@@ -816,12 +823,14 @@ export function requestShipJumpDrive(
   const nextSeq = (row!.sequenceId ?? 0n) + 1n;
   const nextRevision = row!.revision + 1n;
   const targetName = fallbackTargetName(args.targetSystemId, args.targetName);
+  const radius = shipRadiusOf(ctx.db, args.shipId);
   const arrival = chooseJumpArrivalPoint(
     `${args.shipId}:${nextSeq}:${args.targetSystemId}:${Math.round(args.targetX)}:${Math.round(args.targetY)}`,
     motion,
     { x: args.targetX, y: args.targetY },
     arrivalObstaclesIn(ctx.db, args.targetSystemId, args.shipId),
-    shipRadiusOf(ctx.db, args.shipId),
+    radius,
+    freeOfRocks(ctx.db, args.targetSystemId, radius),
   );
   if (!arrival) {
     fail("No free arrival space near that destination");
@@ -1002,16 +1011,17 @@ export function stepShipJumpDrives(ctx: Context): void {
         row.targetSystemId,
         row.shipId,
       );
-      const radius = shipRadiusOf(ctx.db, row.shipId);
-      if (
-        !isJumpArrivalClear({ x: arrivalX, y: arrivalY }, obstacles, radius)
-      ) {
+      const radius = shipRadiusOf(ctx.db, row.shipId),
+        isFree = freeOfRocks(ctx.db, row.targetSystemId, radius),
+        planned = { x: arrivalX, y: arrivalY };
+      if (!isJumpArrivalClear(planned, obstacles, radius) || !isFree(planned)) {
         const alt = chooseJumpArrivalPoint(
           `${row.shipId}:${row.sequenceId}:precommit`,
           motion!,
           { x: row.targetX, y: row.targetY },
           obstacles,
           radius,
+          isFree,
         );
         if (!alt) {
           arrivalBlockedReason = "No free arrival space near that destination";
@@ -1156,10 +1166,12 @@ export function stepShipJumpDrives(ctx: Context): void {
             destSystemId,
             row.shipId,
           );
-          const radius = shipRadiusOf(ctx.db, row.shipId);
+          const radius = shipRadiusOf(ctx.db, row.shipId),
+            isFree = freeOfRocks(ctx.db, destSystemId, radius);
           const plannedClear =
             destSystemId === row.targetSystemId &&
-            isJumpArrivalClear(planned, obstacles, radius);
+            isJumpArrivalClear(planned, obstacles, radius) &&
+            isFree(planned);
           // Keep the first checked planned spot as last resort if every ring is blocked.
           const at = plannedClear
             ? planned
@@ -1169,6 +1181,7 @@ export function stepShipJumpDrives(ctx: Context): void {
                 { x: row.targetX, y: row.targetY },
                 obstacles,
                 radius,
+                isFree,
               ) ?? planned);
           const aboardIds = relocateShip(
             ctx,
