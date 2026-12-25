@@ -154,7 +154,8 @@ it("leaves a name on Enter, so the next key is a command and not a letter", () =
             ...{ id: "room", title: "Room" },
             fields: [
               {
-                ...{ id: "name", label: "Name", kind: "text", value: name },
+                ...{ id: "name", label: "Name", value: name },
+                kind: "text",
                 onChange: (next) => (name = next),
               },
             ],
@@ -168,5 +169,5 @@ it("leaves a name on Enter, so the next key is a command and not a letter", () =
   f.type("x");
   f.key("Enter");
   expect(name).toContain("x");
-  expect(f.ui.focus).toBeUndefined();
+  expect(f.ui.focus).toBe("");
 });

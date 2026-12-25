@@ -104,7 +104,7 @@ test("a new room comes with a door, takes furniture, and goes away again", () =>
   // It goes into the room under the pointer, whichever one was chosen before.
   d.choose({ kind: "room", id: "wharf" });
   d.add("piece-bed.medical");
-  d.designer.place()!.place([x1 - 1.4, y0 + 3]);
+  d.designer.place()!.place([x0 + 1.4, y0 + 1]);
   expect(roomRows(d.plan(), id)).toHaveLength(2);
 
   d.choose({ kind: "room", id });
