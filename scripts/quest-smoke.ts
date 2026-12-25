@@ -10,6 +10,7 @@ import {
   wingToStation,
 } from "@sidereal/sim/station-structure";
 import { putAboard, type stationPlayer } from "./station-smoke";
+import { greet } from "./talk-smoke";
 import { tables } from "../packages/net/src/generated";
 
 const GIVER = "keystone.general",
@@ -51,8 +52,7 @@ export async function questSmoke(
       () => Math.hypot(p.at()[0] - x, p.at()[1] - y) < 0.3,
       `at the counter of ${npcId}`,
     );
-    await reducers.startTalk({ npcId });
-    await wait(() => talk()?.npcId === npcId, `a talk with ${npcId}`);
+    await greet(p, wait, npcId);
   };
   const answer = async () => {
     const { serial, choices } = talk()!,
