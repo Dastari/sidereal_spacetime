@@ -727,7 +727,8 @@ export function createShipGlowOccluders(
     palettes.length = 0;
     for (const proxy of proxies) {
       layer.removeIncludedOnlyMesh(proxy);
-      if (proxy.metadata.glowPalette)
+      // It is gone already when its half of the ship was replaced.
+      if (proxy.metadata?.glowPalette)
         (proxy.material as StandardMaterial).emissiveTexture = null;
       proxy.dispose(false, false);
     }

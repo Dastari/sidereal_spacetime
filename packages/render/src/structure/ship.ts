@@ -19,7 +19,10 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { shipStructurePaint } from "@sidereal/content/ship-structure-paint";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
-import { buildStructure } from "@sidereal/sim/structure/build";
+import {
+  buildStructure,
+  outsideOfStructure,
+} from "@sidereal/sim/structure/build";
 import { structureOfShip } from "@sidereal/sim/structure/from-ship";
 import type { Hood } from "@sidereal/sim/structure/hood";
 import {
@@ -192,6 +195,31 @@ export interface ShipHood {
   door?: string;
   pose(open: number): void;
 }
+/** Its walls, floors and plates before anything is drawn. */
+export function planShipStructure(
+  scene: Scene,
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  view: "deck" | "flight",
+  { theme = doc.theme, deck = 0 }: { theme?: ShipThemeId; deck?: number },
+) {
+  const whole = structureOfShip(
+      { ...doc, theme },
+      catalog,
+      deck,
+      view === "deck" ? STRUCTURE_CUT : undefined,
+    ),
+    input = {
+      ...(view === "deck" ? whole : outsideOfStructure(whole)),
+      cockpit: structureCockpit(scene) ?? whole.cockpit,
+    };
+  return {
+    /** The same text means the same structure. */
+    key: JSON.stringify(input),
+    cockpit: input.cockpit,
+    build: () => buildStructure(input),
+  };
+}
 /** One view of a ship, in the ship's own frame (X starboard, Y up, Z aft). */
 export function createShipStructure(
   scene: Scene,
@@ -206,6 +234,8 @@ export function createShipStructure(
     deck?: number;
     /** Places where a hit took cells away. */
     holes?: readonly StructureHole[];
+    /** `planShipStructure`, when it was built before. */
+    built?: ReturnType<typeof buildStructure>;
   },
 ): ShipStructureView {
   const origin = prefabOrigin(doc),
@@ -213,16 +243,8 @@ export function createShipStructure(
     inside = view === "deck",
     { controls, deck = 0, holes } = options;
   let theme = options.theme ?? doc.theme;
-  const input = structureOfShip(
-      { ...doc, theme },
-      catalog,
-      deck,
-      inside ? STRUCTURE_CUT : undefined,
-    ),
-    built = buildStructure({
-      ...input,
-      cockpit: structureCockpit(scene) ?? input.cockpit,
-    }),
+  const plan = planShipStructure(scene, doc, catalog, view, { theme, deck }),
+    built = options.built ?? plan.build(),
     parts = new Map<string, Part>();
   let current: StructureLayer | undefined;
   const kindOf = (layer: StructureLayer, slot: Slot): Kind =>
@@ -428,7 +450,7 @@ export function createShipStructure(
         glass!.albedoColor.copyFromFloats(
           ...(inside ? pane.colour : hull.glass),
         );
-        if (!inside && (structureCockpit(scene) ?? input.cockpit)) {
+        if (!inside && plan.cockpit) {
           // One sees the lamps and the desks behind it; higher up more of the sky.
           const rgba = new Float32Array(part.shades.length * 4);
           part.spans.forEach(({ start, layer }, i) => {
