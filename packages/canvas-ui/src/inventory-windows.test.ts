@@ -282,6 +282,27 @@ function fixture() {
   return { ui, board, state, actions, draw, hit };
 }
 
+test("the bar under the open bag shows a learned skill on its key, not a lock", () => {
+  const { board, state, ui, hit } = fixture();
+  board.open("inventory");
+  board.draw(
+    state,
+    { x: 0, y: 0, w: 1280, h: 800 },
+    "Review",
+    () => {},
+    false,
+    "",
+    undefined,
+    undefined,
+    undefined,
+    [{ id: "brace", slot: 0, readyAt: 0 }],
+  );
+  // Only shown: skills are not used while the bag is open.
+  expect(hit("ability-foot-0")).toMatchObject({ disabled: true });
+  expect(ui.hits.some((h) => h.id === "tool-5")).toBe(false);
+  expect(hit("tool-6").disabled).toBe(true);
+});
+
 test("click picks up without a mutation; context menu equips through authority", () => {
   const { board, draw, hit, ui, actions, state } = fixture();
   board.open("inventory");

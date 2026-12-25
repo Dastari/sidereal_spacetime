@@ -3164,6 +3164,7 @@ export function createGameUI(
             ? openService("inventory-operations")
             : undefined,
           inventoryStatus(),
+          abilities(),
         );
     }
     const context =

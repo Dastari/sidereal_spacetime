@@ -3229,6 +3229,8 @@ export function createInventoryUI(
     dismissError: () => void = () => {},
     openOperations?: () => void,
     status?: CrewStatus,
+    /** Learned skills on their keys. They are shown here, not used. */
+    abilities?: readonly AbilityState[],
   ) {
     const prevState = current?.state;
     current = { state, pending, status };
@@ -3481,7 +3483,14 @@ export function createInventoryUI(
     // Short screens give the open inventory the available height; the normal
     // action bar returns as soon as the windows close.
     if (stack.windows.length && ui.height >= 500 && !options?.hideHotbar)
-      hotbar(state, actionBarRect(ui.width, ui.height), true, pending);
+      hotbar(
+        state,
+        actionBarRect(ui.width, ui.height),
+        true,
+        pending,
+        undefined,
+        { list: abilities },
+      );
     // Predicted landing awaiting the server, then the release glide, then the held item.
     if (inFlight?.rect && !settle) {
       const item = state.items.find((i) => i.id === inFlight!.itemId),

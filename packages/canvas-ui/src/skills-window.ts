@@ -135,6 +135,7 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
     paint: boolean,
   ): number {
     const live = ready(skill);
+    const { free } = progressSummary(state);
     const rank = skillProgress(state.skills[skill.id] ?? 0);
     const x = r.x + 16,
       w = r.w - 32;
@@ -233,6 +234,10 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
       y += node.masters ? 22 : 26;
       say(node.text, 15, live ? palette.text : palette.muted, width);
       if (node.why) say(node.why, 14, palette.muted, width);
+      // The window's head says when no points are left; a mastery stands below the skill it needs.
+      const missing = node.needs.some((need) => !state.owned.includes(need));
+      if (live && refusal && (missing ? !node.masters : free > 0))
+        say(`${refusal}.`, 14, palette.gold, width);
       y = Math.max(y, top + (side ? 50 : 0)) + 4;
     };
     /** Which key a learned ability lies on. */
@@ -245,7 +250,9 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
         left +=
           drawText(
             ui,
-            slot < 0 ? `${ability.name}: no key` : ability.name,
+            slot < 0
+              ? `Pick a key for ${ability.name}`
+              : `${ability.name} is on key`,
             x,
             y + 9,
             {
@@ -262,10 +269,12 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
             // Two controller buttons have no room here: the place, then.
             key.length < 3 ? key : String(n + 1),
             { x: left + n * 48, y, w: 44, h: 44 },
-            () => actions.readyAbility?.(id, n),
+            () => {
+              if (n !== slot) actions.readyAbility?.(id, n);
+            },
             {
               selected: n === slot,
-              disabled: pending || n === slot || !actions.readyAbility,
+              disabled: pending || !actions.readyAbility,
               description:
                 n === slot
                   ? `${ability.name} is on ${key}`
@@ -340,13 +349,19 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
         ui,
         free ? `${points(free)} to spend` : "No points to spend",
         x,
-        y + 12,
+        y + (free || !step ? 12 : 1),
         {
           size: 20,
           color: free ? palette.gold : palette.muted,
           width: w - 176,
         },
       );
+      if (!free && step)
+        drawText(ui, `Level ${level + 1} brings the next one`, x, y + 26, {
+          size: 14,
+          color: palette.muted,
+          width: w - 176,
+        });
       const back = `Take back ${points(spent)}`;
       drawButton(
         ui,
