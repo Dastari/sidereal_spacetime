@@ -186,6 +186,7 @@ test("a ship that nobody flies comes to rest by itself, a dead one drifts on", (
       rows.add([active, stage, stageMicros].join());
       return !active;
     };
+  ship.stepWorldTicks(1);
   until(ship, seen, 1_200);
   expect(order(ship)!.reason).toBe("Nobody at the helm");
   expect(ship.motion()).toMatchObject({ vx: 0, vy: 0, omega: 0 });
