@@ -46,6 +46,7 @@ const OUTLINE: Pt[] = [
 ];
 export const ALBATROSS_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.l.albatross-plan",
+  revision: 2,
   name: "Albatross",
   faction: "Federation",
   theme: "federation",
@@ -143,7 +144,6 @@ export const ALBATROSS_PLAN: ShipPrefabDocumentV1 = prefab({
     module("coolant-b", "coolant-pump.md", [6, -7], "port"),
     module("life", "life-support.md", [1, -3], "starboard"),
     module("oxygen", "oxygen-tank.md", [5, 6], "starboard"),
-    module("ammo", "magazine.ballistic.sm", [6, 1], "aft"),
     module("engineer", "console.engineering.sm", [4, 6], "port"),
     module("load", "console.command.sm", [27, -5], "aft"),
     module("bunk-c", "crew-bunk.sm", [35, -6], "port"),
@@ -161,6 +161,7 @@ export const ALBATROSS_PLAN: ShipPrefabDocumentV1 = prefab({
   ],
   fixtures: [
     ...commandPost([41, -0.5]),
+    fixture("bench", "pale-studless.console.standard", [6.15, 1.2], "fore"),
     fixture("papers", locker, [30.3, -5.2], "aft"),
     fixture("sofa", sofa, [27.2, 3.6], "fore"),
     fixture("locker-a", locker, [35.2, 2.2], "fore"),

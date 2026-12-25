@@ -66,6 +66,7 @@ import {
   FED_WREN_R9_PIN,
   PREFAB_UPGRADE_SOURCES,
   REGISTERED_PREFAB_PINS,
+  SHIP_PLAN_MAGAZINE_PINS,
   SHIP_PLAN_R1_PINS,
   RJ_MARAUDER_PIN,
   RJ_MARAUDER_R4_PIN,
@@ -361,35 +362,57 @@ test("upgrade table lists classify wiped per-ship tables once; the rest refuse",
     FED_WREN_R8_PIN,
     FED_WREN_R9_PIN,
     ...SHIP_PLAN_R1_PINS,
+    ...SHIP_PLAN_MAGAZINE_PINS,
   ]);
   expect(trustedPrefabTemplate("fed.s.wren").snapshot.sha256).toBe(
     FED_WREN_PIN.blueprintSha256,
   );
 });
 
-// The plans that got a cargo grid (#1241): the grid is new, the outside is the same, and a ship that
-// was issued before keeps its plan until an operator upgrades it with what lies aboard.
-test.each(SHIP_PLAN_R1_PINS.map((pin) => [pin.prefabId, pin] as const))(
-  "a ship of the first %s upgrades in place to the plan with a cargo grid",
-  HEAVY,
-  (prefabId, pin) => {
-    clearConstructionCollisionCache();
-    const old = readShipPrefab(
-        JSON.parse(
-          readFileSync(
-            new URL(
-              `./fixtures/${prefabId.replaceAll(".", "-")}-r1.prefab.json`,
-              import.meta.url,
-            ),
-            "utf8",
-          ),
+/** The plan of a pin that is no longer sold. Its description names the revision. */
+const planBefore = ({ prefabId, description }: PinnedPrefabShip) =>
+  readShipPrefab(
+    JSON.parse(
+      readFileSync(
+        new URL(
+          `./fixtures/${prefabId.replaceAll(".", "-")}-${/r\d+(?=\)$)/.exec(description)![0]}.prefab.json`,
+          import.meta.url,
         ),
+        "utf8",
       ),
+    ),
+  );
+
+test("the plans without a magazine have room on a cargo grid for the rounds, and the old ones are kept", () => {
+  for (const pin of SHIP_PLAN_MAGAZINE_PINS) {
+    const now = prefabById(pin.prefabId)!,
+      old = planBefore(pin);
+    expect(now.revision, pin.prefabId).toBe(old.revision + 1);
+    expect(
+      now.mounts.filter((m) => m.component.startsWith("magazine.")),
+      pin.prefabId,
+    ).toEqual([]);
+    expect(prefabCargoGrids(now).length, pin.prefabId).toBeGreaterThan(0);
+  }
+});
+
+// The plans that got a cargo grid (#1241), and three that lost their magazines: the outside is the same,
+// and a ship that was issued before keeps its plan until an operator upgrades it with what lies aboard.
+test.each(
+  [
+    ...SHIP_PLAN_R1_PINS,
+    ...SHIP_PLAN_MAGAZINE_PINS,
+  ].map((pin) => [pin.description, pin] as const),
+)(
+  "a ship of the older plan %s upgrades in place to the plan of today",
+  HEAVY,
+  (_, pin) => {
+    clearConstructionCollisionCache();
+    const { prefabId } = pin,
+      old = planBefore(pin),
       now = prefabById(prefabId)!,
       target = REGISTERED_PREFAB_PINS.find((p) => p.prefabId === prefabId)!;
-    expect([old.revision, now.revision]).toEqual([1, 2]);
-    expect(prefabCargoGrids(old)).toEqual([]);
-    expect(prefabCargoGrids(now)).toHaveLength(1);
+    expect(prefabCargoGrids(now).length).toBeGreaterThan(0);
     const outside = (d: typeof old) => [
       d.volumes,
       d.mounts.filter((m) => m.attach !== "interior"),

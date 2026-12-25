@@ -43,6 +43,7 @@ const OUTLINE: Pt[] = [
 ];
 export const CATHEDRAL_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "au.l.cathedral-plan",
+  revision: 2,
   name: "Cathedral",
   description:
     "Capital envoy: one garden hall from the resonators to the crown, with a half-round of glass on either side.",
@@ -182,7 +183,6 @@ export const CATHEDRAL_PLAN: ShipPrefabDocumentV1 = prefab({
     module("capacitor", "capacitor.md", [4, 7], "starboard"),
     module("engineer", "console.engineering.sm", [5.5, 7], "port"),
     module("shieldgen", "shield-generator.lg", [8, 5], "starboard"),
-    module("ammo", "magazine.ballistic.sm", [10, 3], "aft"),
     module("bunk-1", "crew-bunk.sm", [13, 7], "starboard"),
     module("bunk-2", "crew-bunk.sm", [16, 7], "starboard"),
     module("bunk-3", "crew-bunk.sm", [13, 4], "fore"),
@@ -210,6 +210,8 @@ export const CATHEDRAL_PLAN: ShipPrefabDocumentV1 = prefab({
   ],
   fixtures: [
     ...commandPost([40, -0.5]),
+    fixture("arms-1", "cabin.locker.gun", [10.3, 2.2], "aft"),
+    fixture("arms-2", "cabin.locker.gun", [10.3, 3.2], "aft"),
     fixture("bench-1", bench, [8.5, -7.8], "starboard"),
     fixture("bench-2", bench, [10, -7.8], "starboard"),
     fixture("cabinet-1", locker, [8.2, -3.7], "fore"),

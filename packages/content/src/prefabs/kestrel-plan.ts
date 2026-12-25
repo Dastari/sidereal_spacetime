@@ -47,6 +47,7 @@ const OUTLINE: Pt[] = [
 ];
 export const KESTREL_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.l.kestrel-plan",
+  revision: 2,
   name: "Kestrel",
   description:
     "Patrol frigate: table, guns and boarding lock face each other across the way; a holding cell for those who come back with them.",
@@ -139,7 +140,6 @@ export const KESTREL_PLAN: ShipPrefabDocumentV1 = prefab({
     module("battery", "battery.md", [4, 0], "port"),
     module("shieldgen", "shield-generator.md", [0, 2], "fore"),
     module("capacitor", "capacitor.md", [4, 3], "starboard"),
-    module("ammo", "magazine.ballistic.lg", [12, -6], "port"),
     module("bunk-a", "crew-bunk.sm", [7, 5], "starboard"),
     module("bunk-b", "crew-bunk.sm", [9, 5], "starboard"),
     module("bunk-c", "crew-bunk.sm", [9, 1], "port"),
@@ -169,6 +169,14 @@ export const KESTREL_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("locker-2", locker, [6.2, 4], "fore"),
     fixture("cabinet-3", locker, [19.3, 3.75], "aft"),
     fixture("cabinet-4", locker, [19.3, 4.5], "aft"),
+    // The bench where the guns are taken apart.
+    fixture(
+      "gun-bench",
+      "pale-studless.console.standard",
+      [12.4, -5.8],
+      "starboard",
+    ),
+    fixture("arms-4", "cabin.locker.gun", [12.2, -2.4], "fore"),
     fixture("arms-1", "cabin.locker.gun", [14.2, -5.8], "port"),
     fixture("arms-2", "cabin.locker.gun", [15.3, -5.3], "aft"),
     fixture("suits-1", "cabin.locker.suit", [16.2, -5], "fore"),

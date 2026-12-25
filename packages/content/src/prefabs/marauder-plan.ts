@@ -50,6 +50,7 @@ const OUTLINE: Pt[] = [
 ];
 export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "rj.m.marauder-plan",
+  revision: 2,
   name: "Marauder",
   description:
     "Raider built around one table: arms, lock and the shares, all in the same hall.",
@@ -83,7 +84,7 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
         ...room("hold", "LOOT HOLD", "cargo", [5, -6, 12, -1]),
         cargoGrid: [6, -5, 11, -2] as [number, number, number, number],
       },
-      room("mags", "MAGAZINE", "armory", [12, -6, 14, -3]),
+      room("shop", "WORKSHOP", "workshop", [12, -6, 14, -3]),
       room("lock", "BOARDING LOCK", "airlock", [14, -6, 17, -3]),
       room("hall", "HALL", "lounge", [12, -3, 17, 3]),
       room("galley", "GALLEY", "galley", [12, 3, 17, 9]),
@@ -106,8 +107,8 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
     door("d-eng", [5, -1], [5, 1], "door.blast"),
     door("d-eng-hold", [5, -4], [5, -2], "door.blast"),
     door("d-hold", [7, -1], [9, -1], "door.blast"),
-    door("d-hold-mags", [12, -5], [12, -4], "door.blast"),
-    door("d-mags-lock", [14, -5], [14, -4], "door.airlock"),
+    door("d-hold-shop", [12, -5], [12, -4], "door.blast"),
+    door("d-shop-lock", [14, -5], [14, -4], "door.airlock"),
     door("d-lock", [14, -3], [16, -3], "door.airlock"),
     door("d-lock-saw", [17, -5], [17, -4], "door.airlock"),
     door("d-way", [12, -1], [12, 1], "door.blast"),
@@ -150,8 +151,6 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
     module("battery", "battery.md", [4, 2], "starboard"),
     module("engineer", "console.engineering.sm", [0, 3.5], "aft"),
     module("life", "life-support.md", [3, 4], "starboard"),
-    module("mag", "magazine.ballistic.md", [12, -6], "port"),
-    module("ammo", "magazine.missile.md", [12, -4], "starboard"),
     module("bunk-a", "crew-bunk.sm", [5, 4], "starboard"),
     module("bunk-b", "crew-bunk.sm", [7, 4], "starboard"),
     module("bunk-c", "crew-bunk.sm", [9, 2], "aft"),
@@ -170,6 +169,14 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
   fixtures: [
     ...commandPost([24, 0]),
     fixture("suits", locker, [16.3, -3.95], "aft"),
+    fixture(
+      "bench",
+      "pale-studless.console.standard",
+      [12.25, -5.8],
+      "starboard",
+    ),
+    fixture("tools", locker, [12.25, -3.7], "starboard"),
+    fixture("parts", locker, [13, -3.7], "starboard"),
     fixture("sofa", sofa, [13.8, 3.4], "fore"),
     fixture("crate-a", crate, [7.2, 7.8], "starboard"),
     fixture("crate-b", crate, [8.2, 7.8], "starboard"),
@@ -196,7 +203,7 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
   wakeBeside: "bunk-a",
   logic: lockLogic({
     personnel: {
-      inner: ["d-lock", "d-mags-lock", "d-lock-saw"],
+      inner: ["d-lock", "d-shop-lock", "d-lock-saw"],
       outer: "personnel-outer",
       normal: "starboard",
       hullButton: [16.5, -6],
@@ -205,7 +212,7 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
       hallNormal: "port",
     },
     cargo: {
-      inner: ["d-hold", "d-eng-hold", "d-hold-mags"],
+      inner: ["d-hold", "d-eng-hold", "d-hold-shop"],
       outer: "cargo-outer",
       normal: "starboard",
       hullButton: [10.5, -6],

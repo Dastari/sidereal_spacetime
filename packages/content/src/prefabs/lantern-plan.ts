@@ -50,6 +50,7 @@ const locker = "shipyard.equipment.wall-locker";
 
 export const LANTERN_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "cw.s.patrol-plan",
+  revision: 2,
   name: "Lantern",
   description:
     "Patrol boat of the Common Watch: a small home for two officers and one cell that opens on the lock.",
@@ -67,7 +68,13 @@ export const LANTERN_PLAN: ShipPrefabDocumentV1 = prefab({
   ],
   rooms: furnished(
     [
-      room("eng", "MACHINE ROOM", "engineering", [0, -4, 4, 4]),
+      room("eng", "MACHINE ROOM", "engineering", [0, -1, 4, 4]),
+      room("tank", "MACHINE ROOM", "engineering", [0, -4, 2, -1]),
+      // Between the cell and the machines: what was seized, and crates for the guns.
+      {
+        ...room("evidence", "EVIDENCE", "cargo", [2, -4, 4, -1]),
+        cargoGrid: [2, -4, 4, -2] as [number, number, number, number],
+      },
       room("cabin", "CABIN", "quarters", [4, -1, 8, 4]),
       room("hall", "ENTRY", "corridor", [8, -1, 10, 2]),
       room("wash", "WASHROOM", "corridor", [8, 2, 10, 4]),
@@ -75,14 +82,20 @@ export const LANTERN_PLAN: ShipPrefabDocumentV1 = prefab({
       room("lock", "AIRLOCK", "airlock", [7, -4, 10, -1]),
       room("bridge", "BRIDGE", "bridge", [10, -4, 14, 4]),
     ],
-    { wash: { use: "washroom" }, cell: { lamp: "cool" } },
+    {
+      wash: { use: "washroom" },
+      cell: { lamp: "cool" },
+      evidence: { lamp: "cool" },
+    },
   ),
   edges: [
     door("d-engine", [4, -1], [4, 1], "door.sliding"),
     // The core turns behind this glass, seen from the bed and the table.
     edge("w-engine", [4, 1], [4, 3], "window"),
     // Who is brought in goes from the lock into the cell, never through the cabin.
-    door("d-eng-cell", [4, -3], [4, -2], "door.blast"),
+    edge("o-tank", [0, -1], [2, -1], "open"),
+    door("d-evidence", [2, -1], [3, -1], "door.blast"),
+    door("d-evidence-cell", [4, -2], [4, -1], "door.blast"),
     door("d-cell", [7, -4], [7, -2], "door.airlock"),
     door("personnel-inner", [8, -1], [10, -1], "door.airlock"),
     edge("o-hall", [8, -1], [8, 2], "open"),
@@ -104,11 +117,10 @@ export const LANTERN_PLAN: ShipPrefabDocumentV1 = prefab({
     top("rad-b", "radiator.md", [0.5, -3]),
     module("reactor", "reactor.md", [0, 1], "starboard"),
     module("fuel", "fuel-tank.md", [0, -4], "port"),
-    module("coolant", "coolant-pump.md", [2, -4], "port"),
+    module("coolant", "coolant-pump.md", [0, -2], "fore"),
     module("battery", "battery.sm", [0, 0], "fore"),
     module("life", "life-support.sm", [0, -1], "fore"),
     module("bunk", "crew-bunk.sm", [4, 3], "starboard"),
-    module("ammo", "magazine.ballistic.sm", [3, -4], "port"),
     module("helm", "console.navigation.sm", [12, -0.5]),
     module("core", "computer-core.sm", [10, -3]),
   ],
