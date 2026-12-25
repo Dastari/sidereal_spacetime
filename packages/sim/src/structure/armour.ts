@@ -122,6 +122,8 @@ interface Bay {
   steel?: boolean;
   /** Feet of the armour carry the white squares of the faction. */
   checks?: boolean;
+  /** A golden line runs along its foot, as round the glass towers. */
+  gilded?: boolean;
   /** The side of an engine pod: lower than a hull, with nothing under it. */
   pod?: boolean;
 }
@@ -130,7 +132,7 @@ export function armourBay(
   pen: Pen,
   kind: ArmourKind,
   [a, b]: Range,
-  { z: [low, high], cut, seed, own, patched, steel, checks, pod }: Bay,
+  { z: [low, high], cut, seed, own, patched, steel, checks, gilded, pod }: Bay,
 ) {
   const m = Math.round((a + b) / 2),
     shade = 1 + (hash01(seed, "tone") - 0.5) * 0.14,
@@ -209,6 +211,17 @@ export function armourBay(
       });
       if (steel) stripes(u, [low + 2.2, low + 8.8], out);
       if (checks) squares(u, low + 2.6, out);
+      if (gilded && u[1] - u[0] > 9 && low + 5 < cut)
+        pen.box(
+          "hull.trim",
+          "plate",
+          "accent",
+          "across",
+          [u[0] + 2, u[1] - 2],
+          [-out - 0.45, 2 - out],
+          [low + 2.4, low + 4],
+          { skip: ">", skin: "plain" },
+        );
     },
     /** Two rows of white squares, in the middle of a block. */
     squares = ([u0, u1]: Range, v: number, out: number) => {
@@ -712,7 +725,7 @@ export function armourBay(
 export function armourChin(
   pen: Pen,
   [a, b]: Range,
-  { z: [low, high], own }: Omit<Bay, "cut" | "seed">,
+  { z: [low, high], own, gilded }: Omit<Bay, "cut" | "seed">,
   written?: "name" | "number",
 ) {
   const board = (
@@ -739,6 +752,17 @@ export function armourChin(
       board("secondary", [u, u + 5], [low - 1, high + 1], 14.2, {
         skin: "plain",
       });
+    if (gilded)
+      pen.box(
+        "hull.trim",
+        "plate",
+        "accent",
+        "across",
+        [a + 4, b - 4],
+        [-13 - own * 0.3 - 0.45, -11],
+        [low + 2, low + 3.3],
+        { skip: ">", skin: "plain" },
+      );
     pen.out.names.push({
       what: written,
       light: true,

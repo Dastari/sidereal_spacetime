@@ -733,7 +733,13 @@ export function hullSides(
           high = Math.min(sill - 2.5, cut),
           // Boards that meet round a corner keep a hand of air between them.
           air = ends.map((by) => 2 + Math.abs(by) * ARMOUR) as Range;
-        if (board) armourChin(pen, board, { z: [knee, high], own }, "name");
+        if (board)
+          armourChin(
+            pen,
+            board,
+            { z: [knee, high], own, gilded: !!input.crystals },
+            "name",
+          );
         else
           armourChin(pen, [air[0], length - air[1]], {
             z: [knee, Math.min(high, 14)],
@@ -767,6 +773,7 @@ export function hullSides(
         patched: input.patched,
         steel: input.works === "heavy",
         checks: !!input.checks && !input.small,
+        gilded: !!input.crystals,
         pod,
       },
       /** Heavy blocks from one mount or corner to the next. */
@@ -804,7 +811,7 @@ export function hullSides(
                 armourChin(
                   pen,
                   [under[0] + 3, under[1] - 3],
-                  { z: [knee, 14.5], own },
+                  { z: [knee, 14.5], own, gilded: !!input.crystals },
                   "number",
                 );
                 armourBay(pen, "over", under, { ...bay, seed: `${seed}:w` });
@@ -835,7 +842,12 @@ export function hullSides(
           name = `${input.id}:${volume.id}:${sideSeed}:${from}`;
         if (board && board[0] >= from && board[1] <= to) {
           run(lo, board[0] - 3, name);
-          armourChin(pen, board, { z: [knee, 14.5], own }, "name");
+          armourChin(
+            pen,
+            board,
+            { z: [knee, 14.5], own, gilded: !!input.crystals },
+            "name",
+          );
           armourBay(pen, "over", board, { ...bay, seed: name });
           run(board[1] + 3, hi, `${name}:b`);
         } else run(lo, hi, name);
