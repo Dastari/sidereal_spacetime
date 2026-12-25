@@ -182,6 +182,13 @@ test("a ship without cargo is left alone, and alone the pirate goes home whole",
   expect(v.pirate()!.stage).toBe("patrol");
   v.load(true);
   v.until(() => v.pirate()!.stage === "warning", 40);
+  // Without a helm a ship can neither steer nor shoot: the pirate lets it be until it is patched.
+  v.breakPart("helm", v);
+  v.until(() => v.pirate()!.stage === "patrol", 20);
+  v.operator((ctx) =>
+    ctx.db.shipComponentDamage.id.delete(`${v.shipId}|mount:helm`),
+  );
+  v.until(() => v.pirate()!.stage === "warning", 40);
   // Cargo dropped: it loses interest.
   v.load(false);
   v.until(() => v.pirate()!.stage === "patrol", 20);

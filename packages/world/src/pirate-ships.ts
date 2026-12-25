@@ -42,6 +42,7 @@ import { deleteRows, forgetMoments, shipRows } from "./developer-rows";
 import { gridStorageOf } from "./grid-storage";
 import type world from "./index";
 import type { pirateBase, pirateShip } from "./pirate-tables";
+import { isHelmBroken } from "./helm-damage";
 import { installPrefabShip } from "./prefab-ship-authority";
 import { settleShipLoss } from "./ship-lost";
 import { shipPrefabBinding, type ShipPrefabBinding } from "./ship-logic";
@@ -286,7 +287,8 @@ export function captainsAtTheHelm(ctx: Context) {
           definition.status === "ready" &&
           definition.computer.installed &&
           definition.computer.powered &&
-          canNavigate(envelope || undefined);
+          canNavigate(envelope || undefined) &&
+          !isHelmBroken(db, ship.shipId);
       if (flies === row.stuckMicros > 0n)
         db.pirateShip.shipId.update({ ...row, stuckMicros: flies ? 0n : now });
       if (!flies || !envelope) return;
@@ -330,7 +332,8 @@ export function stepPirates(ctx: Context, previous: bigint | undefined) {
       if (second) clearWreck(ctx, row, players);
     } else if (look) think(ctx, row, players);
     const at = db.pirateShip.shipId.find(row.shipId);
-    if (at?.stage !== "attack") continue;
+    // Who cannot steer cannot fire: the rule of every helm.
+    if (at?.stage !== "attack" || at.stuckMicros) continue;
     const target = shipMotionOf<ShipMotionRow>(db, at.targetShipId),
       ship = shipMotionOf<ShipMotionRow>(db, at.shipId);
     if (target && ship && apart(ship, target) <= CAPTAIN.seesM)
@@ -381,6 +384,8 @@ function think(
       quietPlace(db, ship.systemId, other) ||
       isShipLockedInTransit(db, id) ||
       isShipDestroyed(ctx, id) ||
+      // It can neither steer nor shoot: that is enough.
+      isHelmBroken(db, id) ||
       (far > CAPTAIN.seesM &&
         !current &&
         !shotFirst &&
