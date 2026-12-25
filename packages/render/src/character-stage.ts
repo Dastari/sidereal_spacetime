@@ -1,3 +1,4 @@
+import { installBabylonDownloads } from "./babylon-downloads";
 import { ROOM_LIGHT_URL } from "./environment/room-light";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
 import { Engine } from "@babylonjs/core/Engines/engine";
@@ -115,6 +116,7 @@ function build({
     lost = false;
     invalidate();
   });
+  installBabylonDownloads();
   const scene = new Scene(engine);
   scene.useRightHandedSystem = true;
   dissolveMaterials(scene);

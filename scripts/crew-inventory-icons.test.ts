@@ -6,7 +6,11 @@ import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { gunIconUrl, gunItem } from "@sidereal/content/gun-items";
 import itemIcons from "../packages/content/src/item-icons.catalog.json";
 import { itemModel, wornModel } from "@sidereal/content/item-models";
-import { GEAR_ICON_SHEETS } from "../packages/canvas-ui/src/gear-icon-sheets";
+import {
+  FIRST_GEAR_ICONS,
+  GEAR_ICON_SHEETS,
+} from "../packages/canvas-ui/src/gear-icon-sheets";
+import { STARTER_EQUIPMENT } from "@sidereal/content/definition-references";
 import {
   gearPicture,
   inventoryIconUrl,
@@ -41,6 +45,17 @@ it("draws every gear icon from the model that is worn today, in every catalogue"
     },
   ));
 
+it("has a small sheet for what a new character wears, cut from the big one of today", () => {
+  const [crew] = GEAR_ICON_SHEETS;
+  expect(
+    [Object.keys(FIRST_GEAR_ICONS.cells), FIRST_GEAR_ICONS.source],
+    "run: python3 scripts/build_first_gear_icons.py",
+  ).toEqual([
+    STARTER_EQUIPMENT.map((e) => e.definitionId),
+    `${crew.url} ${crew.maskUrl}`,
+  ]);
+});
+
 it("gives every item a rendered picture of the model that is worn, held and dropped", () => {
   const plans = new Map(
     [undefined, ...ARSENAL_CATALOGUES.map((c) => c.revision)].map(
@@ -57,7 +72,8 @@ it("gives every item a rendered picture of the model that is worn, held and drop
       url = inventoryIconUrl(d);
     // Worn pieces of a sheet: the tests above tie the sheet to these models.
     if (sheet) {
-      const row = plans.get(sheet.catalogue)!.rows[sheet.cells[d.id]];
+      const plan = plans.get(sheet.catalogue)!,
+        row = plan.rows[plan.cells[d.id]];
       if (row?.part !== worn?.part) fault(d.id, "picture of another worn part");
     }
     // Baked from the model file, which `item-models.test.ts` checks by checksum.
