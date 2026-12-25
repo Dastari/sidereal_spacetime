@@ -1,0 +1,54 @@
+{
+  "name": "18-classical-guitar-v03",
+  "bpm": 63.0621526023244,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 13,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 13,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.6478616,
+      "clips": [
+        {
+          "file": "9ab8654875575a2a456426197fb3efa3e63b451889ce79f1bdb24fc14f566615.opus",
+          "step": 0,
+          "frames": 730708,
+          "offset": 0.0
+        },
+        {
+          "file": "4f1ae790b6923f553f141e66d46d4624c530fafc3cb0da7b336618dec6f45287.opus",
+          "step": 1536,
+          "frames": 730707,
+          "offset": 0.12
+        },
+        {
+          "file": "c1618e4d2436123f8b4f9f0a5b668e4217883a6e7cec8e434d6f3b76afda2870.opus",
+          "step": 3072,
+          "frames": 730708,
+          "offset": 0.12
+        },
+        {
+          "file": "6a3f61bbbd7aafd8fd7a22f9ee9f92609d28282f0e044e6ade09bbc5a9aff93e.opus",
+          "step": 4608,
+          "frames": 182677,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}

@@ -173,6 +173,8 @@ import {
   type SalvageDroneSceneState,
 } from "./salvage-drones";
 export type { SalvagePileSceneState } from "./salvage-piles";
+import { createMining, type MiningSceneState } from "./mining";
+export type { MiningBeamSceneState, MiningSceneState } from "./mining";
 export type { SalvageDroneSceneState } from "./salvage-drones";
 import { createDebugFeatures, type DebugFeature } from "./debug-features";
 import { createDebugCollisionSource } from "./debug-collision-source";
@@ -452,6 +454,7 @@ export type SceneState = {
   vy?: number;
   pilotMounts?: readonly PilotMount[];
   mountShipId?: string;
+  shipName?: string;
   mountEvents?: readonly MountEvent[];
   mountCharges?: readonly MountChargeEvent[];
   mountAudio?: MountAudio;
@@ -546,6 +549,8 @@ export type SceneState = {
   /** Accepted EVA links. Only visible and currently drawn endpoints can be joined. */
   evaTethers?: readonly EvaTetherSceneState[];
   salvagePiles?: readonly SalvagePileSceneState[];
+  /** Mining lasers that are on, and the rocks that have lost ore. */
+  mining?: MiningSceneState;
   salvageDrones?: readonly SalvageDroneSceneState[];
   /** How far the beam of the suit or of the flown ship reaches a pile. None: no beam. */
   salvageReachM?: number;
@@ -2866,7 +2871,8 @@ async function buildWorld(
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
     }
-    const named = aboard && remoteShips?.ownName(aboard);
+    const named =
+      (aboard && remoteShips?.ownName(aboard)) || state.shipName || undefined;
     if (named !== undefined) prefabView?.setName?.(named);
     deckLight.dim(prefabView?.darkRooms?.() ?? 0);
     // Per-actuator exhaust from the achieved allocation (own ship; FLIGHT-IFCS).
@@ -2934,6 +2940,14 @@ async function buildWorld(
       antialiasing.resetHistory();
     }
     gatesNow = options.sharedWorld?.gates?.();
+    const plainMining = !!state.reducedMotion || !renderQuality.glow,
+      wholeBodies = mining.bodies(
+        insideStation ? bodiesFromStation(bodies) : bodies,
+        state.mining,
+        displayed,
+        dt,
+        plainMining,
+      );
     environment.update({
       id: state.vistaId ?? DEFAULT_SPACE_VISTA,
       region: state.spaceRegion,
@@ -2952,7 +2966,7 @@ async function buildWorld(
       enabled: !state.grid && !surround.skyless,
       planetsEnabled: debugFeatures.snapshot().planets,
       reducedMotion: state.reducedMotion ?? false,
-      bodies: insideStation ? bodiesFromStation(bodies) : bodies,
+      bodies: wholeBodies,
       jump: focusedBodyId ? undefined : jumpNow(),
     });
     debugFeatures.afterFrame();
@@ -3176,6 +3190,7 @@ async function buildWorld(
       dt,
       frameStarted,
       prefabBinding,
+      state.reducedMotion,
     );
     salvagePiles.update(state.salvagePiles ?? [], displayed, dt, {
       matrix: shipRoot.computeWorldMatrix(true),
@@ -3210,9 +3225,8 @@ async function buildWorld(
           shieldImpacts: state.shieldImpacts ?? [],
           stationField: docks.field,
           stationMounts: docks.mounts,
-          pixelsPerM:
-            engine.getRenderHeight() /
-            (2 * Math.max(0.1, camera.radius) * Math.tan(camera.fov / 2)),
+          tools: mining.tools,
+          pixelsPerM: pixelsPerM(),
         },
       ) ||
       servicing
@@ -3220,6 +3234,13 @@ async function buildWorld(
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
     }
+    mining.update(
+      salvagePiles.finds(),
+      displayed,
+      dt,
+      pixelsPerM(),
+      plainMining,
+    );
     prefabView?.activeMounts?.(
       mountEffects.active,
       mountEffects.headings,
@@ -3361,6 +3382,13 @@ async function buildWorld(
     fastSnapshot?.invalidate();
     flightActiveSet.invalidate();
   });
+  const mining = createMining(scene, () => {
+    fastSnapshot?.invalidate();
+    flightActiveSet.invalidate();
+  });
+  const pixelsPerM = () =>
+    engine.getRenderHeight() /
+    (2 * Math.max(0.1, camera.radius) * Math.tan(camera.fov / 2));
   const salvageDrones = createSalvageDroneView(scene);
   const evaTethers = createEvaTethers(scene, shipRoot, (id, out) =>
     id === state.selfCharacterId
@@ -3914,6 +3942,15 @@ async function buildWorld(
         prefabView = undefined;
         disposeConstruction = undefined;
       }
+      const sameShipRebuild =
+        !!source?.instanceId &&
+        source.instanceId === input.construction?.instanceId &&
+        source.deckId === input.construction?.deckId &&
+        !options.station &&
+        !input.station &&
+        !options.constructionEgress &&
+        !input.constructionEgress &&
+        vesselPresented;
       options.ownedVesselId = owner;
       options.construction = input.construction;
       options.constructionEgress = input.constructionEgress;
@@ -3923,6 +3960,7 @@ async function buildWorld(
         input.construction || input.constructionEgress || input.station
           ? input
           : undefined,
+        sameShipRebuild,
       );
       fromAhead = undefined;
       return installed;
@@ -4762,6 +4800,7 @@ async function buildWorld(
       evaCollars.dispose();
       evaTethers.dispose();
       salvagePiles.dispose();
+      mining.dispose();
       salvageDrones.dispose();
       evaCrew?.dispose();
       evaCrew = undefined;

@@ -118,7 +118,7 @@ def pack(row, folders):
     bpm = bars * 240 / seconds
     clips, size, error, energy = encode_clips(audio, bars)
     section = dict(name='performance', entry=0, exit=bars, repeat=True)
-    if row['id'] == '22-quantum-v02':
+    if row['id'] in ('22-quantum-v02', '22-quantum-v03'):
         section.update(name='travel', entry=7, exit=23)
     score = dict(name=row['id'], bpm=bpm, stepsPerBeat=96, beatsPerBar=4, loopBars=bars, swing=0,
                  masterGainDb=0, channels=[], patterns={}, sections=[section],
