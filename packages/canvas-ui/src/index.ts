@@ -2952,12 +2952,14 @@ export function createGameUI(
           window && window.x < 200 && window.y < leftTop + 44
             ? window.x + window.w + 10
             : 12;
-      berthPanel = drawTargetHint(
-        ui,
-        { x, y: leftTop, w: w - x - 12 },
-        hint,
-        () => selectTarget(hint.id),
-      );
+      // Beside the window it would lie on the notice in the middle.
+      if (x === 12 || !contextPlate || contextPlate.y > leftTop + 44)
+        berthPanel = drawTargetHint(
+          ui,
+          { x, y: leftTop, w: w - x - 12 },
+          hint,
+          () => selectTarget(hint.id),
+        );
     }
     // Use the open space to the right of the instruments in landscape.
     // In portrait reserve the actual bounds of prompts and status below.
