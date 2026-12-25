@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { WebGL2ShaderProcessor } from "@babylonjs/core/Engines/WebGL/webGL2ShaderProcessors";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Scene } from "@babylonjs/core/scene";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import "@babylonjs/core/Shaders/default.vertex";
+import "@babylonjs/core/Shaders/default.fragment";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
@@ -271,4 +275,23 @@ test("a hangar opens for the ship in it, never a room beside it, and nobody look
           expect(end.y).toBeGreaterThan(0.5);
         }
     }
+});
+
+test("in WebGL2 both halves of a program end the block of the scene with a semicolon", async () => {
+  // The way the source goes in the browser. A stand-in card compiles nothing, so nothing else says it.
+  Object.assign(engine, { _shaderProcessor: new WebGL2ShaderProcessor() });
+  const wall = CreateBox("wall", {}, scene),
+    part = wall.subMeshes[0]!,
+    paint = new StandardMaterial("wall", scene);
+  wall.material = paint;
+  paint.isReadyForSubMesh(wall, part);
+  const program = part.effect as unknown as {
+    _vertexSourceCode: string;
+    _fragmentSourceCode: string;
+  };
+  await vi.waitFor(() => expect(program._fragmentSourceCode).toBeTruthy());
+  for (const code of [program._vertexSourceCode, program._fragmentSourceCode])
+    expect(code).toMatch(
+      /uniform Scene\s*\{[^}]*mat4 inverseProjection;\s*vec4 seePlayer;[^}]*\}\s*;/,
+    );
 });

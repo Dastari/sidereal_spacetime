@@ -316,7 +316,8 @@ class SeePlayer extends MaterialPluginBase {
               "!taaJitter\\s*:\\s*vec2<f32>\\s*,\\s*\\}": `taaJitter : vec2<f32>,\n${VALUES.map((n) => `${n} : vec4<f32>,`).join("\n")}}`,
             }
           : {
-              "!mat4 inverseProjection;\\s*\\}": `mat4 inverseProjection;\n${VALUES.map((n) => `vec4 ${n};`).join("\n")}}`,
+              // The end stands on a line of its own: WebGL2 loses a `;` that is left alone there.
+              "!mat4 inverseProjection;\\s*\\}\\s*;": `mat4 inverseProjection;\n${VALUES.map((n) => `vec4 ${n};`).join("\n")}\n};`,
             };
     if (type !== "fragment") return type === "vertex" ? block : null;
     const circle = gpu ? "scene.seePlayer" : "seePlayer",
