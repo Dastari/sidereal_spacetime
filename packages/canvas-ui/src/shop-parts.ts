@@ -21,6 +21,7 @@ import { drawMoney } from "./money";
 import type { HullPlanStatus } from "@sidereal/sim/hull-plans";
 import type { ShopJob, ShopJobActions } from "./shop-jobs";
 import type { ShopTrade } from "./shop-trade";
+import type { YardShipView } from "./shop-yard";
 import { type CanvasUI, type GridNavigation, palette, rgba } from "./toolkit";
 
 /** One good on the shelf: a model in one quality. */
@@ -108,6 +109,10 @@ export interface ShopView extends ShopFront {
   readonly jobs?: readonly ShopJob[];
   /** Character's owned hull plans and next-plan requirements at the Ship Hall counter (#987). */
   readonly hullPlans?: HullPlanStatus;
+  /** Small ships that the yard here builds and sells (#1036). */
+  readonly yard?: readonly YardShipView[];
+  /** Where the player's own ships lie at this station. */
+  readonly moored?: string;
   /** The customer's own level, when it is known. */
   readonly level?: number;
   readonly items: InventoryState["items"];
@@ -127,6 +132,7 @@ export interface ShopActions {
   /** For a tester: let the next ship come. */
   callShip?(): void;
   readonly jobs?: ShopJobActions;
+  buyShip?(id: string, price: number): void;
   /** Hull plan actions at the Ship Hall counter (#987). */
   readonly hullPlans?: {
     readonly claim: () => void;
