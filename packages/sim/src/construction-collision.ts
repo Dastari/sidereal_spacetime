@@ -94,15 +94,46 @@ function nearest(p: Point, a: Point, b: Point): Point {
 }
 const distanceToSegment = (p: Point, s: DeckColliderSegment) =>
   Math.hypot(...sub(p, nearest(p, s.a, s.b)));
-/** Whether a segment lies wholly to one side of the box round two points, further off than
- * `width`. Most walls of a ship do, and need no exact answer. */
-function farFrom(s: DeckColliderSegment, p: Point, q: Point, width: number) {
-  const { a, b } = s;
-  for (let k = 0; k < 2; k++) {
-    const low = Math.min(p[k], q[k]) - width,
-      high = Math.max(p[k], q[k]) + width;
-    if ((a[k] < low && b[k] < low) || (a[k] > high && b[k] > high)) return true;
+/** Smallest and largest x and y of each entry, in one row of numbers: most of a ship is far from
+ * where somebody stands, and that is said without looking at the entry itself. */
+const boxes = new WeakMap<object, Float64Array>();
+function boxesOf<T>(entries: readonly T[], corners: (entry: T) => Point[]) {
+  let known = boxes.get(entries);
+  if (known?.length !== entries.length * 4) {
+    known = new Float64Array(entries.length * 4);
+    for (let i = 0; i < entries.length; i++) {
+      const points = corners(entries[i]),
+        xs = points.map((p) => p[0]),
+        ys = points.map((p) => p[1]);
+      known[i * 4] = Math.min(...xs);
+      known[i * 4 + 1] = Math.max(...xs);
+      known[i * 4 + 2] = Math.min(...ys);
+      known[i * 4 + 3] = Math.max(...ys);
+    }
+    boxes.set(entries, known);
   }
+  return known;
+}
+const itself = (polygon: Point[]) => polygon,
+  outline = (obstacle: DeckObstacle) => obstacle.vertices,
+  ends = (segment: DeckColliderSegment) => [segment.a, segment.b];
+/** Whether one of the polygons holds the point or has it on its edge. */
+function within<T>(
+  p: Point,
+  polygons: readonly T[],
+  corners: (entry: T) => Point[],
+) {
+  const box = boxesOf(polygons, corners),
+    [x, y] = p;
+  for (let i = 0, k = 0; k < box.length; i++, k += 4)
+    if (
+      x >= box[k] &&
+      x <= box[k + 1] &&
+      y >= box[k + 2] &&
+      y <= box[k + 3] &&
+      inside(p, corners(polygons[i]))
+    )
+      return true;
   return false;
 }
 /** More than the tolerances of the exact answer can add up to. */
@@ -292,15 +323,23 @@ function inFrame(frame: DeckCollisionFrame, location: DeckLocation) {
   );
 }
 function occupancy(frame: DeckCollisionFrame, p: Point, radius: number) {
-  return (
-    frame.floors.some((poly) => inside(p, poly)) &&
-    !frame.obstacles.some((o) => inside(p, o.vertices)) &&
-    frame.segments.every(
-      (s) =>
-        farFrom(s, p, p, radius + s.halfWidthM) ||
-        distanceToSegment(p, s) >= radius + s.halfWidthM - EPS,
+  if (!within(p, frame.floors, itself) || within(p, frame.obstacles, outline))
+    return false;
+  const { segments } = frame,
+    box = boxesOf(segments, ends),
+    [x, y] = p;
+  for (let i = 0, k = 0; i < segments.length; i++, k += 4) {
+    const reach = radius + segments[i].halfWidthM;
+    if (
+      box[k + 1] < x - reach ||
+      box[k] > x + reach ||
+      box[k + 3] < y - reach ||
+      box[k + 2] > y + reach
     )
-  );
+      continue;
+    if (distanceToSegment(p, segments[i]) < reach - EPS) return false;
+  }
+  return true;
 }
 export function canOccupyDeck(
   frame: DeckCollisionFrame,
@@ -399,7 +438,8 @@ export function sweepDeckCircle(
   );
   let position = [...start.position] as Point,
     remaining = [...deltaM] as Point;
-  const contacts: string[] = [];
+  const contacts: string[] = [],
+    box = boxesOf(frame.segments, ends);
   let exhausted = false;
   for (
     let iteration = 0;
@@ -411,9 +451,20 @@ export function sweepDeckCircle(
       break;
     }
     let hit: Hit | undefined;
-    const end = add(position, remaining);
-    for (const segment of frame.segments) {
-      if (farFrom(segment, position, end, radiusM + segment.halfWidthM + FAR_M))
+    const end = add(position, remaining),
+      west = Math.min(position[0], end[0]),
+      east = Math.max(position[0], end[0]),
+      south = Math.min(position[1], end[1]),
+      north = Math.max(position[1], end[1]);
+    for (let i = 0, k = 0; i < frame.segments.length; i++, k += 4) {
+      const segment = frame.segments[i],
+        reach = radiusM + segment.halfWidthM + FAR_M;
+      if (
+        box[k + 1] < west - reach ||
+        box[k] > east + reach ||
+        box[k + 3] < south - reach ||
+        box[k + 2] > north + reach
+      )
         continue;
       const candidate = sweepSegment(position, remaining, segment, radiusM);
       if (candidate && (!hit || candidate.time < hit.time - EPS))

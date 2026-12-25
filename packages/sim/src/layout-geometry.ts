@@ -31,6 +31,9 @@ export function inside(p: Point, poly: Point[], boundary = true): boolean {
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[j],
       b = poly[i];
+    // An edge wholly above or below the point neither holds it nor is crossed.
+    if (a[1] < b[1] ? p[1] < a[1] || p[1] > b[1] : p[1] < b[1] || p[1] > a[1])
+      continue;
     if (onSegment(p, a, b)) return boundary;
     if (a[1] > p[1] !== b[1] > p[1]) {
       // Cross multiplication avoids fractional intersection coordinates.
