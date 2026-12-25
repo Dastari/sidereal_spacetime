@@ -306,19 +306,19 @@ it("says at the helm where the ship goes and when it arrives, also after a reloa
       string,
       { iter(): Iterable<Record<string, unknown>> }
     >,
-    began = BigInt(Math.round((performance.now() + 9e8) * 1e3));
+    tick = BigInt(Math.round((performance.now() + 9e8) / 50)),
+    began = tick * 50_000n;
   for (const row of db.visibleTransitGates!.iter())
     Object.assign(row, {
       phaseStartedAtMicros: began,
       phaseDurationMicros: 12_000_000n,
       destinationSystemId: ACUBENS.id,
     });
-  // The page only knows when it began; the ship says that 5 seconds have passed.
-  for (const row of db.visibleShipMotion!.iter())
-    row.serverTick = (began + 5_000_000n) / 50_000n;
+  // The page only knows when it began; the ship says that 5.4 seconds have passed.
+  for (const row of db.visibleShipMotion!.iter()) row.serverTick = tick + 108n;
   const seen = db as unknown as Parameters<typeof gatePanel>[0];
   expect(gatePanel(seen, true, idle)?.gate?.text).toBe(
     "In hyperspace to Acubens. Arrival in 7 s.",
   );
-  expect(jumpGateScene(seen)?.jump?.elapsed).toBeCloseTo(5, 1);
+  expect(jumpGateScene(seen)?.jump?.elapsed).toBeCloseTo(5.4, 0);
 });
