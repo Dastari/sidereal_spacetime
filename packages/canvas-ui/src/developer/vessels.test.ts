@@ -26,16 +26,13 @@ describe("DeveloperVessels", () => {
     expect(at.stage.y + at.stage.h).toBeLessThan(at.checks.y);
     expect(at.checks.y + at.checks.h).toBeLessThanOrEqual(r.y + r.h + 1);
 
-    // Beside a station plan on a small screen one place holds the rest, and the
-    // plan keeps most of the screen.
+    // On a small screen one place holds the list, the checks and the details, and
+    // the plan keeps most of it.
     for (const small of [
       { x: 12, y: 52, w: 936, h: 440 },
       { x: 6, y: 52, w: 378, h: 680 },
     ]) {
-      const { stage, tabs, inspector, list, checks } = vesselsLayout(
-        small,
-        true,
-      );
+      const { stage, tabs, inspector, list, checks } = vesselsLayout(small);
       expect(stage.w * stage.h).toBeGreaterThan(small.w * small.h * 0.5);
       expect([list, checks]).toEqual([inspector, inspector]);
       expect(tabs!.y + tabs!.h).toBeLessThan(inspector.y);

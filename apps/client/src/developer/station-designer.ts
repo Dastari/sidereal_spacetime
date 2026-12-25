@@ -55,8 +55,8 @@ export interface StationDesignerHost {
     placeholder: string,
     items: readonly PaletteCommand[],
   ) => void;
-  /** The deck on the screen. */
-  readonly deck: () => { wing: string; deck: number };
+  /** The deck on the screen, and how many metres a pointer is off by. */
+  readonly deck: () => { wing: string; deck: number; near?: number };
   readonly changed: () => void;
 }
 
@@ -245,7 +245,7 @@ export function createStationDesigner(host: StationDesignerHost) {
     points: StationPoint[];
     wrong?: string;
   } => {
-    const { wing, deck } = host.deck(),
+    const { wing, deck, near } = host.deck(),
       old = work!.plan.doors.find((d) => d.id === p.moves),
       plan = old
         ? // Only along the walls between the two rooms it joins.
@@ -257,7 +257,7 @@ export function createStationDesigner(host: StationDesignerHost) {
             doors: work!.plan.doors.filter((d) => d !== old),
           }
         : work!.plan,
-      { door, wrong } = doorAt(plan, wing, deck, at, old?.width);
+      { door, wrong } = doorAt(plan, wing, deck, at, old?.width, near);
     if (!door)
       return {
         points: [],
@@ -293,8 +293,8 @@ export function createStationDesigner(host: StationDesignerHost) {
     const p = placing!,
       { plan } = work!;
     if (p.what === "room") {
-      const { wing, deck } = host.deck(),
-        { room, wrong } = roomAt(plan, wing, deck, at, p.size);
+      const { wing, deck, near } = host.deck(),
+        { room, wrong } = roomAt(plan, wing, deck, at, p.size, near);
       return {
         points: cornersOf(room.rect),
         text: `${p.size[0]} × ${p.size[1]} m`,
@@ -328,8 +328,8 @@ export function createStationDesigner(host: StationDesignerHost) {
     const p = placing;
     if (!p || !work || work.busy) return;
     if (p.what === "room") {
-      const { wing, deck } = host.deck(),
-        put = roomAt(work.plan, wing, deck, at, p.size);
+      const { wing, deck, near } = host.deck(),
+        put = roomAt(work.plan, wing, deck, at, p.size, near);
       if (put.wrong) return host.refuse(put.wrong);
       // Its door goes to the first place where the rooms stay usable on both sides.
       const tries = doorsInto(work.plan, put).map((door): StationCommand[] => [
@@ -558,7 +558,12 @@ export function createStationDesigner(host: StationDesignerHost) {
           ...{ icon: iconPainter("trash"), danger: true, priority: 7 },
           action: remove,
         });
-      if (room && plan.furnish?.rooms[room.id] && !placing)
+      if (
+        room &&
+        plan.furnish?.rooms[room.id] &&
+        work.baseline.rooms.some((r) => r.id === room.id) &&
+        !placing
+      )
         out.push({
           ...{ id: "as-shipped", label: "Furniture as before", text: true },
           ...{ icon: iconPainter("undo"), priority: 5 },

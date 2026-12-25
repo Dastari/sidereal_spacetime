@@ -561,29 +561,24 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     stationDraftDetail = undefined;
     stationDesignDetail = undefined;
     stationBaselineDoc = undefined;
-    stationPick = undefined;
     stationDragRefusal = undefined;
   };
 
+  /** What somebody worked on stays chosen when the plan comes back changed. */
   const ensureStationPick = (plan: StationPlan) => {
+    const pick = stationPick,
+      among = (all: readonly { readonly id: string }[]) =>
+        all.some(({ id }) => id === pick!.id);
     if (
-      stationPick?.kind === "room" &&
-      plan.rooms.some((r) => r.id === stationPick!.id)
+      pick?.kind === "door"
+        ? among(plan.doors)
+        : pick?.kind === "fixture"
+          ? among(plan.fixtures)
+          : pick && among(plan.rooms)
     )
       return;
-    if (
-      stationPick?.kind === "door" &&
-      plan.doors.some((d) => d.id === stationPick!.id)
-    )
-      return;
-    if (
-      stationPick?.kind === "fixture" &&
-      plan.fixtures.some((f) => f.id === stationPick!.id)
-    )
-      return;
-    stationPick = plan.rooms[0]
-      ? { kind: "room", id: plan.rooms[0].id }
-      : undefined;
+    const [first] = plan.rooms;
+    stationPick = first && { kind: "room", id: first.id };
   };
 
   const readSelected = async (key = selectedKey) => {
@@ -596,12 +591,12 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       const id = key.slice("station-draft:".length);
       try {
         const got = await host.ask<StationDraftDetail>((c) => c.draft({ id }));
+        const base =
+          got?.from && (await loadStationBaseline(got.from, got.document.id));
         if (!got || selectedKey !== key) return;
         clearSelectionState();
         stationDraftDetail = got;
-        stationBaselineDoc = got.from
-          ? await loadStationBaseline(got.from, got.document.id)
-          : undefined;
+        stationBaselineDoc = base || undefined;
         ensureStationPick(got.document);
         trouble = "";
       } catch (error) {

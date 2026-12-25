@@ -115,45 +115,17 @@ export interface VesselsLayout {
 export function vesselsLayout(r: Rect, hasMap = false): VesselsLayout {
   const narrow = r.w < 980;
   if (narrow) {
-    if (hasMap) {
-      const upright = r.w < 620,
-        stage = upright
-          ? { x: r.x, y: r.y, w: r.w, h: Math.round(r.h * 0.56) }
-          : { x: r.x, y: r.y, w: Math.round(r.w * 0.62), h: r.h },
-        x = upright ? r.x : stage.x + stage.w + GAP,
-        y = upright ? stage.y + stage.h + GAP : r.y,
-        w = r.x + r.w - x,
-        side = { x, y: y + 40, w, h: r.y + r.h - y - 40 };
-      return {
-        ...{ stage, tabs: { x, y, w, h: 32 } },
-        ...{ list: side, checks: side, inspector: side },
-      };
-    }
-    const listW = Math.min(280, Math.max(210, Math.round(r.w * 0.32)));
-    const rightX = r.x + listW + GAP;
-    const rightW = Math.max(220, r.w - listW - GAP);
-    const stageH = Math.round(r.h * 0.52);
-    const checksH = Math.max(120, Math.round(stageH * 0.42));
+    const upright = r.w < 620,
+      stage = upright
+        ? { x: r.x, y: r.y, w: r.w, h: Math.round(r.h * 0.56) }
+        : { x: r.x, y: r.y, w: Math.round(r.w * 0.62), h: r.h },
+      x = upright ? r.x : stage.x + stage.w + GAP,
+      y = upright ? stage.y + stage.h + GAP : r.y,
+      w = r.x + r.w - x,
+      side = { x, y: y + 40, w, h: r.y + r.h - y - 40 };
     return {
-      list: { x: r.x, y: r.y, w: listW, h: r.h },
-      stage: {
-        x: rightX,
-        y: r.y,
-        w: rightW,
-        h: Math.max(140, stageH - checksH - GAP),
-      },
-      checks: {
-        x: rightX,
-        y: r.y + stageH - checksH,
-        w: rightW,
-        h: checksH,
-      },
-      inspector: {
-        x: rightX,
-        y: r.y + stageH + GAP,
-        w: rightW,
-        h: Math.max(140, r.h - stageH - GAP),
-      },
+      ...{ stage, tabs: { x, y, w, h: 32 } },
+      ...{ list: side, checks: side, inspector: side },
     };
   }
   const listW = Math.min(300, Math.max(240, Math.round(r.w * 0.22)));
@@ -220,23 +192,21 @@ export function createDeveloperVessels(ui: CanvasUI, id: string) {
     outliner,
     /** Shows a room of the plan as large as it fits. */
     showRoom: stationPlan.show,
+    /** What the plan shows, and how many metres a pointer is off by. */
     stationDeck: () => ({
-      wing: stationPlan.wing,
-      deck: stationPlan.deck ?? 1,
+      ...{ wing: stationPlan.wing, deck: stationPlan.deck ?? 1 },
+      near: stationPlan.near,
     }),
     draw(r: Rect, p: DeveloperVesselsProps) {
       const at = vesselsLayout(r, !!p.stage.stationMap);
       ui.panels.push(at.list, at.stage, at.checks, at.inspector);
       if (at.tabs) {
         const pick = p.stage.stationMap?.selected,
-          now = [
-            p.outliner.selected,
-            pick?.kind,
-            pick?.id,
-            pick?.kind === "piece" && pick.piece,
-          ].join();
-        // Whatever somebody picks, its details are what they want to see.
-        if (now !== before) side = p.outliner.selected ? "details" : "list";
+          now = pick
+            ? `${pick.kind}:${pick.id}:${pick.kind === "piece" ? pick.piece : ""}`
+            : "";
+        // Whatever somebody picks on the plan, its details are what they want to see.
+        if (now && now !== before) side = "details";
         before = now;
         const wrong = p.stage.checks.length;
         ui.panels.push(at.tabs);
@@ -263,7 +233,7 @@ export function createDeveloperVessels(ui: CanvasUI, id: string) {
         detail: p.stage.detail,
         icon: "ship",
       });
-      const compactStage = !!p.stage.stationMap && stageBody.h < 300;
+      const compactStage = !!p.stage.stationMap && stageBody.h < 420;
       if (p.stage.empty) {
         drawStatusMessage(ui, id + "-stage-empty", stageBody, p.stage.empty);
       } else {

@@ -104,7 +104,8 @@ const freeId = (all: readonly { readonly id: string }[], stem: string) => {
   while (all.some(({ id }) => id === `${stem}-${n}`)) n++;
   return `${stem}-${n}`;
 };
-const NEXT_TO = 2;
+/** How far something moves to its place by itself, when nobody says. */
+const NEAR_M = 2;
 /** The shortest wall that a door fits into. */
 const DOOR_WALL_M = 3;
 const DOOR_M = 2;
@@ -122,6 +123,7 @@ export function roomAt(
   deck: number,
   at: StationPoint,
   [w, d]: readonly [number, number],
+  near = NEAR_M,
 ): PlacedRoom {
   const wing = plan.wings.find((v) => v.id === wingId)!,
     here = plan.rooms.filter(
@@ -134,8 +136,8 @@ export function roomAt(
       return s ? s.to - s.from : 0;
     };
   let best: { rect: StationRect; far: number } | undefined;
-  for (let dx = -NEXT_TO; dx <= NEXT_TO; dx++)
-    for (let dy = -NEXT_TO; dy <= NEXT_TO; dy++) {
+  for (let dx = -near; dx <= near; dx++)
+    for (let dy = -near; dy <= near; dy++) {
       const rect: StationRect = [x + dx, y + dy, x + dx + w, y + dy + d],
         far = Math.abs(dx) + Math.abs(dy);
       if (
@@ -183,6 +185,7 @@ export function doorAt(
   deck: number,
   at: StationPoint,
   width = DOOR_M,
+  near = NEAR_M,
 ): { readonly door?: StationDoor; readonly wrong?: string } {
   const rooms = plan.rooms.filter(
     (r) => r.wing === wing && r.deck === deck && r.kind !== "void",
@@ -211,7 +214,7 @@ export function doorAt(
       };
     }
   });
-  if (!best || best.far > 2)
+  if (!best || best.far > near)
     return { wrong: "Point at a wall between two rooms" };
   const { door } = best,
     k = door.axis === "x" ? 0 : 1;

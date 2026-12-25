@@ -132,6 +132,10 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
     get wing() {
       return currentWing;
     },
+    /** So many metres a pointer is off by, at this zoom. */
+    get near() {
+      return clamp(Math.round(view.camera.scale * 14), 1, 9);
+    },
     fit: () => view.fit(),
     /** Shows a room as large as it fits. The next frame knows how large the map is. */
     show(room: string) {
@@ -333,131 +337,7 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
             return;
           }
 
-          // 1. Fixtures as small crisp clickable marks
-          for (const fix of deckFixtures) {
-            const [fx, fy] = frame.pixel(fix.at);
-            if (
-              fx < mapRect.x - 10 ||
-              fx > mapRect.x + mapRect.w + 10 ||
-              fy < mapRect.y - 10 ||
-              fy > mapRect.y + mapRect.h + 10
-            )
-              continue;
-            const picked =
-              selected?.kind === "fixture" && selected.id === fix.id;
-            const hitId = `${id}-fix-${fix.id}`;
-            const hovered = ui.hover === hitId;
-            const service = isServiceFixtureKind(fix.kind);
-            const radius = picked ? 5.5 : hovered ? 5 : service ? 3.2 : 3.8;
-            c.save();
-            if (service) {
-              c.fillStyle = picked
-                ? palette.gold
-                : alpha(palette.muted, hovered ? 0.95 : 0.7);
-              c.fillRect(fx - radius, fy - radius, radius * 2, radius * 2);
-              if (picked || hovered) {
-                c.strokeStyle = palette.text;
-                c.lineWidth = 1.5;
-                c.strokeRect(
-                  fx - radius - 1.5,
-                  fy - radius - 1.5,
-                  (radius + 1.5) * 2,
-                  (radius + 1.5) * 2,
-                );
-              }
-            } else {
-              c.beginPath();
-              c.moveTo(fx, fy - radius);
-              c.lineTo(fx + radius, fy);
-              c.lineTo(fx, fy + radius);
-              c.lineTo(fx - radius, fy);
-              c.closePath();
-              c.fillStyle = picked
-                ? palette.gold
-                : hovered
-                  ? palette.text
-                  : palette.blue;
-              c.fill();
-              if (picked || hovered) {
-                c.strokeStyle = palette.text;
-                c.lineWidth = 1.6;
-                c.stroke();
-              }
-            }
-            c.restore();
-
-            pushControl(ui, {
-              id: hitId,
-              label: fix.text ? `${fix.kind} ${fix.text}` : fix.kind,
-              rect: { x: fx - 7, y: fy - 7, w: 14, h: 14 },
-              cursor: "pointer",
-              action: () => {
-                p.onClearRefusal?.();
-                p.onSelect({ kind: "fixture", id: fix.id });
-              },
-            });
-          }
-
-          // 2. Doors as clickable marks/highlights over the door lines
-          for (const door of deckDoors) {
-            const [dx, dy] = frame.pixel(door.at);
-            if (
-              dx < mapRect.x - 10 ||
-              dx > mapRect.x + mapRect.w + 10 ||
-              dy < mapRect.y - 10 ||
-              dy > mapRect.y + mapRect.h + 10
-            )
-              continue;
-            const picked = selected?.kind === "door" && selected.id === door.id;
-            const hitId = `${id}-door-${door.id}`;
-            const hovered = ui.hover === hitId;
-            if (picked || hovered) {
-              const half = door.width / 2;
-              const p0 = frame.pixel(
-                door.axis === "x"
-                  ? [door.at[0] - half, door.at[1]]
-                  : [door.at[0], door.at[1] - half],
-              );
-              const p1 = frame.pixel(
-                door.axis === "x"
-                  ? [door.at[0] + half, door.at[1]]
-                  : [door.at[0], door.at[1] + half],
-              );
-              c.save();
-              c.strokeStyle = picked ? palette.gold : palette.text;
-              c.lineWidth = picked ? 5 : 4;
-              c.lineCap = "round";
-              c.beginPath();
-              c.moveTo(p0[0], p0[1]);
-              c.lineTo(p1[0], p1[1]);
-              c.stroke();
-              c.restore();
-            }
-            const dotR = picked ? 4.5 : hovered ? 4 : 2.5;
-            c.save();
-            c.beginPath();
-            c.arc(dx, dy, dotR, 0, Math.PI * 2);
-            c.fillStyle = picked
-              ? palette.gold
-              : door.kind === "staff"
-                ? alpha(palette.gold, 0.85)
-                : alpha(palette.text, hovered ? 0.95 : 0.6);
-            c.fill();
-            c.restore();
-
-            pushControl(ui, {
-              id: hitId,
-              label: `Door ${door.kind}`,
-              rect: { x: dx - 7, y: dy - 7, w: 14, h: 14 },
-              cursor: "pointer",
-              action: () => {
-                p.onClearRefusal?.();
-                p.onSelect({ kind: "door", id: door.id });
-              },
-            });
-          }
-
-          // 3. Selected room highlight + draggable 1 m grid edges (draft only)
+          // 1. Selected room highlight + draggable 1 m grid edges (draft only)
           if (selected?.kind === "room") {
             const room = roomById.get(selected.id);
             if (
@@ -687,6 +567,130 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
               }
             }
           }
+
+          // 2. Fixtures as small crisp clickable marks
+          for (const fix of deckFixtures) {
+            const [fx, fy] = frame.pixel(fix.at);
+            if (
+              fx < mapRect.x - 10 ||
+              fx > mapRect.x + mapRect.w + 10 ||
+              fy < mapRect.y - 10 ||
+              fy > mapRect.y + mapRect.h + 10
+            )
+              continue;
+            const picked =
+              selected?.kind === "fixture" && selected.id === fix.id;
+            const hitId = `${id}-fix-${fix.id}`;
+            const hovered = ui.hover === hitId;
+            const service = isServiceFixtureKind(fix.kind);
+            const radius = picked ? 5.5 : hovered ? 5 : service ? 3.2 : 3.8;
+            c.save();
+            if (service) {
+              c.fillStyle = picked
+                ? palette.gold
+                : alpha(palette.muted, hovered ? 0.95 : 0.7);
+              c.fillRect(fx - radius, fy - radius, radius * 2, radius * 2);
+              if (picked || hovered) {
+                c.strokeStyle = palette.text;
+                c.lineWidth = 1.5;
+                c.strokeRect(
+                  fx - radius - 1.5,
+                  fy - radius - 1.5,
+                  (radius + 1.5) * 2,
+                  (radius + 1.5) * 2,
+                );
+              }
+            } else {
+              c.beginPath();
+              c.moveTo(fx, fy - radius);
+              c.lineTo(fx + radius, fy);
+              c.lineTo(fx, fy + radius);
+              c.lineTo(fx - radius, fy);
+              c.closePath();
+              c.fillStyle = picked
+                ? palette.gold
+                : hovered
+                  ? palette.text
+                  : palette.blue;
+              c.fill();
+              if (picked || hovered) {
+                c.strokeStyle = palette.text;
+                c.lineWidth = 1.6;
+                c.stroke();
+              }
+            }
+            c.restore();
+
+            pushControl(ui, {
+              id: hitId,
+              label: fix.text ? `${fix.kind} ${fix.text}` : fix.kind,
+              rect: { x: fx - 7, y: fy - 7, w: 14, h: 14 },
+              cursor: "pointer",
+              action: () => {
+                p.onClearRefusal?.();
+                p.onSelect({ kind: "fixture", id: fix.id });
+              },
+            });
+          }
+
+          // 3. Doors, over the edges, as clickable marks/highlights over the door lines
+          for (const door of deckDoors) {
+            const [dx, dy] = frame.pixel(door.at);
+            if (
+              dx < mapRect.x - 10 ||
+              dx > mapRect.x + mapRect.w + 10 ||
+              dy < mapRect.y - 10 ||
+              dy > mapRect.y + mapRect.h + 10
+            )
+              continue;
+            const picked = selected?.kind === "door" && selected.id === door.id;
+            const hitId = `${id}-door-${door.id}`;
+            const hovered = ui.hover === hitId;
+            if (picked || hovered) {
+              const half = door.width / 2;
+              const p0 = frame.pixel(
+                door.axis === "x"
+                  ? [door.at[0] - half, door.at[1]]
+                  : [door.at[0], door.at[1] - half],
+              );
+              const p1 = frame.pixel(
+                door.axis === "x"
+                  ? [door.at[0] + half, door.at[1]]
+                  : [door.at[0], door.at[1] + half],
+              );
+              c.save();
+              c.strokeStyle = picked ? palette.gold : palette.text;
+              c.lineWidth = picked ? 5 : 4;
+              c.lineCap = "round";
+              c.beginPath();
+              c.moveTo(p0[0], p0[1]);
+              c.lineTo(p1[0], p1[1]);
+              c.stroke();
+              c.restore();
+            }
+            const dotR = picked ? 4.5 : hovered ? 4 : 2.5;
+            c.save();
+            c.beginPath();
+            c.arc(dx, dy, dotR, 0, Math.PI * 2);
+            c.fillStyle = picked
+              ? palette.gold
+              : door.kind === "staff"
+                ? alpha(palette.gold, 0.85)
+                : alpha(palette.text, hovered ? 0.95 : 0.6);
+            c.fill();
+            c.restore();
+
+            pushControl(ui, {
+              id: hitId,
+              label: `Door ${door.kind}`,
+              rect: { x: dx - 7, y: dy - 7, w: 14, h: 14 },
+              cursor: "pointer",
+              action: () => {
+                p.onClearRefusal?.();
+                p.onSelect({ kind: "door", id: door.id });
+              },
+            });
+          }
         },
       });
 
@@ -700,7 +704,11 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
         const boxH = Math.max(30, lines.length * 16 + 14);
         const box: Rect = {
           x: mapRect.x + 10,
-          y: mapRect.y + mapRect.h - boxH - 10,
+          // Not over what somebody points at.
+          y:
+            p.placing && ui.pointerPosition().y > mapRect.y + mapRect.h / 2
+              ? mapRect.y + 10
+              : mapRect.y + mapRect.h - boxH - 10,
           w: maxW,
           h: boxH,
         };
