@@ -177,7 +177,11 @@ export function createLogicPanels(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
   theme: ShipThemeId = doc.theme,
-  options: { url?: string | null } = {},
+  options: {
+    url?: string | null;
+    /** The meshes come later than the panels; before they are drawn. */
+    finish?: (meshes: Mesh[]) => void;
+  } = {},
 ) {
   const model = shipLogicModel(doc, catalog);
   const panels = model?.panels ?? [];
@@ -207,6 +211,7 @@ export function createLogicPanels(
     const parts = buildPanelParts(scene, doc, theme, geom, finish);
     bodies.push(...parts.bodies);
     for (const [key, mesh] of parts.lightMeshes) lightMeshes.set(key, mesh);
+    options.finish?.([...bodies.map((b) => b.mesh), ...lightMeshes.values()]);
     rebuild(Date.now());
   }
 

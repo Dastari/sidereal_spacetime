@@ -25,6 +25,7 @@ import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { buildShadersAhead } from "./mesh-readiness";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
@@ -377,6 +378,19 @@ export async function loadPrefabShipPresentation(
           !!m.emissiveTexture)
       );
     };
+    const light = (meshes: readonly AbstractMesh[]) => {
+      rig.include(meshes);
+      for (const mesh of meshes) {
+        const m = mesh.material;
+        // Interior-palette clones (materials.ts roleSlotMaterial) are named prefab-<theme>-<role>-<slot>.
+        if (m instanceof PBRMaterial) {
+          m.allowShaderHotSwapping = false;
+          m.directIntensity = /-(floor|wall)-/.test(m.name)
+            ? GAME_INTERIOR_DIRECT
+            : GAME_SHIP_DIRECT;
+        }
+      }
+    };
     const adapt = () => {
       const proxies = glowBatches.proxies;
       const children = view.root.getChildMeshes();
@@ -406,17 +420,7 @@ export async function loadPrefabShipPresentation(
       adaptedMeshes = meshes;
       warmBank = undefined;
 
-      rig.include(meshes);
-      for (const mesh of meshes) {
-        const m = mesh.material;
-        // Interior-palette clones (materials.ts roleSlotMaterial) are named prefab-<theme>-<role>-<slot>.
-        if (m instanceof PBRMaterial) {
-          m.allowShaderHotSwapping = false;
-          m.directIntensity = /-(floor|wall)-/.test(m.name)
-            ? GAME_INTERIOR_DIRECT
-            : GAME_SHIP_DIRECT;
-        }
-      }
+      light(meshes);
       const emissive = new Set<AbstractMesh>(viewEmissive);
       // Admit emissive meshes from inactive authored banks up front so switching
       // views (e.g. Wayfarer deck <-> flight) never invalidates cached glow masks.
@@ -565,6 +569,8 @@ export async function loadPrefabShipPresentation(
           readFurnishingOverrides(nextFurnishings),
           pause,
         );
+        light(rooms.meshes);
+        await buildShadersAhead(rooms.meshes, pause, () => !disposed);
         return {
           drop: rooms.drop,
           show() {
@@ -583,7 +589,14 @@ export async function loadPrefabShipPresentation(
               view: shown,
               open,
             });
-            panels = createLogicPanels(scene, view.root, doc, catalog);
+            panels = createLogicPanels(
+              scene,
+              view.root,
+              doc,
+              catalog,
+              undefined,
+              { finish: light },
+            );
             panels.setView(shown);
             systems = systemsOf();
             adapt();

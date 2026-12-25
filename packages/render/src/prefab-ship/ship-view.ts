@@ -77,8 +77,8 @@ import {
   type DressedShip,
 } from "@sidereal/sim/ship-dresser";
 import { exteriorOnlyDress } from "@sidereal/sim/ship-exterior";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
-import { steps } from "../steps";
 import { machineFit } from "./orbital-fit";
 import { registerHatchLamps } from "./pressure-light";
 import { bindCabinLens } from "./orbital-deck-light";
@@ -314,7 +314,12 @@ export interface PrefabShipView {
     installations: DeckInstallations,
     furnishings: FurnishingOverrides,
     pause: () => Promise<void>,
-  ): Promise<{ show(): void; drop(): void }>;
+  ): Promise<{
+    /** What will be new in the picture. */
+    meshes: readonly AbstractMesh[];
+    show(): void;
+    drop(): void;
+  }>;
   setTheme(themeId: ShipThemeId): void;
   /** The ship's own name on its hull; an empty one is the design's again. */
   setName(name: string): void;
@@ -1861,29 +1866,6 @@ async function createPrefabShipViewImpl(
     }
     show(next);
   }
-  /** The shaders of what is new, before it is shown: the picture then has it
-   * at once. A slow graphics card does not hold the rooms back for long. */
-  async function buildShaders(
-    next: Built,
-    pause: () => Promise<void>,
-    stopped: () => boolean,
-  ) {
-    let waiting = (next.authored?.banks ?? [])
-      .filter((bank) => !built?.authored?.banks.includes(bank))
-      .flatMap((bank) => bank.parent.getChildMeshes())
-      .filter((mesh) => mesh.getTotalVertices() > 0);
-    const step = steps(pause);
-    for (let turn = 0; turn < 200 && waiting.length; turn++) {
-      const left: typeof waiting = [];
-      for (const mesh of waiting) {
-        if (step.due()) await step.rest();
-        if (stopped() || scene.isDisposed) return;
-        if (!mesh.isReady(true)) left.push(mesh);
-      }
-      waiting = left;
-      await step.rest();
-    }
-  }
   function show(next: Built) {
     next.authored?.takeOver();
     if (built) release(built);
@@ -1922,8 +1904,16 @@ async function createPrefabShipViewImpl(
         previous: built!,
         pause,
       });
-      await buildShaders(next, pause, () => disposed || mine !== generation);
+      // Nothing of it is in the picture yet, not even over the old markings.
+      const loose = [...next.instanced, ...next.statics, ...next.decals].map(
+        ({ mesh }) => mesh,
+      );
+      for (const mesh of loose) mesh.setEnabled(false);
       return {
+        meshes: (next.authored?.banks ?? [])
+          .filter((bank) => !built?.authored?.banks.includes(bank))
+          .flatMap((bank): AbstractMesh[] => bank.parent.getChildMeshes())
+          .concat(loose),
         show() {
           if (disposed || mine !== generation) release(next);
           else show(next);
