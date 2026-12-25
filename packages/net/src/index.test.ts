@@ -299,6 +299,7 @@ describe("domain subscription revisions", () => {
 it("reports a game connection that was ended, so that the session opens a new one", () => {
   vi.stubGlobal("window", { location: { href: "http://game.example.test/" } });
   vi.stubGlobal("location", { search: "" });
+  vi.stubEnv("VITE_DATABASE", "world");
   vi.stubGlobal("localStorage", { getItem: () => null });
   vi.stubGlobal(
     "WebSocket",
@@ -310,4 +311,5 @@ it("reports a game connection that was ended, so that the session opens a new on
   connect(vi.fn(), onStatus).disconnect();
   expect(onStatus.mock.calls).toEqual([["offline"]]);
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
