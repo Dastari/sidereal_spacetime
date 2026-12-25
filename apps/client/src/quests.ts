@@ -428,7 +428,7 @@ export function createQuests(host: QuestHost) {
     const room = row && roomOf(row.leadsTo, spot);
     if (!room || host.guide(room)) guided = key;
   }
-  /** Tracked quests targeting a room on the current station, for the Station Map. */
+  /** For the Station Map: where tracked quests lead on this station, and who else has work there. */
   function pins(): StationMapQuestPin[] {
     const spot = host.spot();
     if (!spot) return [];
@@ -442,6 +442,15 @@ export function createQuests(host: QuestHost) {
       if (!existing || (ready && !existing.ready))
         byRoom.set(room, { room, name: row.name, ready });
     }
+    const offers = new Map<string, Set<string>>();
+    for (const { npcId, ready } of workRows()) {
+      const room = !ready && roomOf(`person:${npcId}`, spot);
+      if (!room || byRoom.has(room)) continue;
+      const names = offers.get(room) ?? new Set();
+      offers.set(room, names.add(npcProfile(npcId)?.name ?? ""));
+    }
+    for (const [room, names] of offers)
+      byRoom.set(room, { room, name: [...names].join(" and "), work: true });
     return [...byRoom.values()];
   }
   return {
