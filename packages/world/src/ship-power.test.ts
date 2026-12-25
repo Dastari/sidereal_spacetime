@@ -444,8 +444,7 @@ test("owner/current admitted crew only; revocation, unaccepted passengers and st
   const guest = { ...f.ctx, sender: GUEST };
   expect(ownShipPower(guest)).toEqual([]);
   access.crew.add("guest");
-  expect(ownShipPower(guest)).toMatchObject([{ networksJson: "[]" }]);
-  expect(ownShipPower(f.ctx)[0]!.networksJson).toContain("mount:");
+  expect(ownShipPower(guest)).toHaveLength(1);
   access.crew.delete("guest");
   expect(ownShipPowerDevices(guest)).toEqual([]);
   expect(ownShipPower({ ...f.ctx, sender: STRANGER })).toEqual([]);

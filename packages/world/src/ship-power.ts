@@ -85,6 +85,7 @@ import {
 import {
   savePowerMeter,
   shownFuel,
+  shownGrid,
   shownPower,
   shownTanks,
   syncFuel,
@@ -1268,6 +1269,7 @@ export function stepShipPower(
           POWER_STEP_SECONDS,
         reserve: !!deviceById.get(state.id)?.reserve,
       })),
+      next,
       tick,
       // Also the last figures of a ship that comes to rest.
       solveChanged || (!figuresChanged && !chargeChanged),
@@ -1670,26 +1672,20 @@ function shortOf(shipId: string, supplyJson: string) {
   }
   return known.shortJson;
 }
-/** `tick` is the last solve that changed something, so the row changes only with its figures and the
- * view does not run at every step (#512, for pilots #616). */
+const NOTHING = { energyJ: 0, generationW: 0, demandW: 0 };
+/** The state of the grid at once, its figures at most once a second: for a pilot in flight this view
+ * otherwise runs at every step (#512, #616). `tick` is the last solve that changed the state. Nobody
+ * reads `networksJson` here any more; a published column stays. */
 export function ownShipPower(ctx: ReadContext) {
-  const { ids, actors } = readableShipsWithActors(ctx),
-    owned = ownedShips(ctx);
+  const { ids, actors } = readableShipsWithActors(ctx);
   return [...ids].flatMap((id) => {
     const row = currentShipPower(ctx, id);
     if (!row) return [];
     const { tick } = ctx.db.shipPowerState.shipId.find(id)!;
-    const {
-      shipId,
-      instanceRevision,
-      energyJ,
-      generationW,
-      demandW,
-      brownout,
-      corePowered,
-      networksJson,
-      supplyJson,
-    } = row;
+    const { shipId, instanceRevision, brownout, corePowered, supplyJson } = row;
+    const { energyJ, generationW, demandW } = isDark(row)
+      ? NOTHING
+      : (shownGrid(ctx.db, id) ?? row);
     const reads =
       ctx.db.ship.id.find(id)?.owner.isEqual(ctx.sender) ||
       actors.some((actor) => isShipCrew(ctx, actor, id));
@@ -1703,8 +1699,7 @@ export function ownShipPower(ctx: ReadContext) {
         demandW,
         brownout,
         corePowered,
-        // A network has the name of one of its parts, which may stand in a room a guest does not see.
-        networksJson: owned.has(id) ? networksJson : "[]",
+        networksJson: "[]",
         shortJson: reads ? shortOf(shipId, supplyJson) : "",
       },
     ];
