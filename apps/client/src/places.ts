@@ -98,6 +98,23 @@ export function placesOf(
   ];
 }
 
+/** So near its waiting point a goal belongs to a gate. Beside a gate the ship is on its way elsewhere. */
+const GATE_GOAL_M = 100;
+/** The places that give the goal of the autopilot its name. */
+export const goalPlaces = (rows: PlaceRows, systemId: string) => {
+  const gates = [...rows.gates];
+  return placesOf({ stations: rows.stations, gates }, systemId).map((place) => {
+    const gate =
+        place.kind === "gate"
+          ? gates.find((row) => row.gateId === place.id)
+          : undefined,
+      look = gateLook(gate?.look);
+    return gate && look
+      ? { name: place.name, ...gateWait(gate, look), reachM: GATE_GOAL_M }
+      : place;
+  });
+};
+
 /** Half the size of a ship, and the free space that the autopilot likes to leave. More than the server
  * asks for, so that it takes the point as it is. */
 const SHIP_ROOM_M = 180;

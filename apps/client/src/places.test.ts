@@ -15,7 +15,8 @@ import {
 } from "@sidereal/sim/station-docking";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { expect, it } from "vitest";
-import { courseTo, placesOf } from "./places";
+import { autopilotLine } from "./autopilot";
+import { courseTo, goalPlaces, placesOf } from "./places";
 
 const gate = {
   gateId: "g",
@@ -67,6 +68,31 @@ it("stops where a pilot may ask for a berth, well outside the station", () => {
     expect(away).toBeLessThan(STATION_DOCKING.requestRangeM);
     expect(courseTo(rows, "k", { x, y })).toBeUndefined();
   }
+});
+
+it("calls the goal beside a gate by the station the ship flies to, not by the gate", () => {
+  // As in Acubens: the ship is in front of the ring, the outpost behind it.
+  const ring = { ...gate, look: "ring", x: 0, y: 0, heading: Math.PI },
+    outpost = {
+      ...{ ...keystone, planId: "tumbe", name: "Outpost" },
+      ...{ x: -900, y: -700, heading: 0 },
+    },
+    near = { stations: [outpost], gates: [ring] },
+    ship = { x: 0, y: 197 },
+    named = (goal: { x: number; y: number }) =>
+      autopilotLine(
+        {
+          ...{ active: true, stage: "Cruising", reason: "" },
+          goalX: goal.x,
+          goalY: goal.y,
+        },
+        { x: 0, y: 0 },
+        goalPlaces(near, "home"),
+        undefined,
+        false,
+      );
+  expect(named(courseTo(near, "k", ship)!)).toBe("Outpost");
+  expect(named(courseTo(near, "g", ship)!)).toBe("Gate");
 });
 
 // Issue 1590: from the front of the gate in Acubens the way to the outpost led away from it.
