@@ -634,6 +634,67 @@ describe("a ship in a hangar", () => {
   });
 });
 
+it("fills the places between the rooms and the hull, and nowhere else", () => {
+  for (const id of [
+    "fed.m.wayfarer-plan",
+    "fed.m.heron-plan",
+    "fed.l.albatross-plan",
+  ]) {
+    const { input, built } = ship(id, CUT),
+      rooms = new Set(input.floors.map(({ cell }) => cell.join())),
+      inside = built.layers.filter(({ part }) => part.startsWith("hollow."));
+    for (const part of ["hollow.pipe", "hollow.frame", "hollow.machine"])
+      expect(
+        inside.some((l) => l.part === part),
+        `${id} ${part}`,
+      ).toBe(true);
+    for (const layer of inside) {
+      const { low, high } = layerBounds(layer);
+      // Under the edge of the walls, so that nothing stands up out of the open ship.
+      expect(high[2]!, id).toBeLessThan(input.wall - 2);
+      const middle = [0, 1].map((k) => Math.floor((low[k]! + high[k]!) / 32));
+      expect(rooms.has(middle.join()), `${id} ${layer.part} ${middle}`).toBe(
+        false,
+      );
+    }
+  }
+});
+
+it("leaves the floor of a hull that somebody has just begun free for rooms", () => {
+  const doc = prefabById("fed.m.wayfarer-plan")!,
+    begun = structureOfShip(
+      { ...doc, rooms: [], mounts: [], fixtures: [] },
+      catalog,
+      0,
+      CUT,
+    ),
+    parts = buildStructure(begun).layers.map(({ part }) => part);
+  expect(parts).toContain("hollow.pipe");
+  expect(parts).not.toContain("hollow.machine");
+});
+
+it("fills the hull of each faction in its own way", () => {
+  // No ready-made ship but the Federation's has such places; one that players build can.
+  const doc = prefabById("fed.m.wayfarer-plan")!,
+    parts = (theme: ShipThemeId) => {
+      const { layers } = buildStructure(
+        structureOfShip({ ...doc, theme }, catalog, 0, CUT),
+      );
+      expect(layerErrors(layers), theme).toEqual([]);
+      return new Set(
+        layers.map(({ part }) => part).filter((p) => p.startsWith("hollow.")),
+      );
+    };
+  expect(parts("riftjack")).toContain("hollow.patch");
+  expect(parts("industrial")).toContain("hollow.ring");
+  const clean = parts("aurelian");
+  expect(clean).toContain("hollow.cover");
+  expect(clean).not.toContain("hollow.pipe");
+  expect(parts("federation")).toEqual(
+    new Set(["hollow.pipe", "hollow.frame", "hollow.machine"]),
+  );
+});
+
 it("hangs no light in the air before the teeth when the deck is open", () => {
   const count = (part: string, cut?: number) =>
     ship("rj.l.maw-plan", cut).built.layers.filter((l) => l.part === part)

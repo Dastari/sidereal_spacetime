@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DbConnection } from "@sidereal/net";
 import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import { prefabById } from "@sidereal/content/prefabs";
@@ -7,7 +7,11 @@ import {
   deliveryBerth,
   deliveryCrates,
 } from "@sidereal/sim/station-delivery-ship";
-import { stationDockDeck } from "@sidereal/sim/station-structure";
+import { shuttleVisits } from "@sidereal/sim/station-shuttles";
+import {
+  stationDockDeck,
+  stationStructure,
+} from "@sidereal/sim/station-structure";
 import { publishedExteriorModels } from "./eva";
 import {
   atStationBerth,
@@ -15,6 +19,15 @@ import {
   dockingPanel,
   stationDockingScene,
 } from "./station-docking";
+
+// The shuttles of the visitors follow the clock: every test starts with none there.
+beforeEach(() => {
+  const station = stationStructure(plan.id, plan.revision)!;
+  let now = Date.now();
+  while (shuttleVisits(station, now, now + 60_000).length) now += 30_000;
+  vi.useFakeTimers({ now });
+});
+afterEach(() => vi.useRealTimers());
 
 const wren = prefabById("fed.s.wren")!;
 const table = (key: string, rows: any[] = []) => ({
@@ -242,6 +255,34 @@ describe("a ship that brings goods", () => {
     expect(cargo!.rows.map(({ place }) => place)).toEqual(["beam"]);
     // No other crate, no clock: an endless one put this crate nowhere.
     expect(cargo!.serverSeconds).toBe(0);
+  });
+});
+
+describe("the shuttle of the visitors", () => {
+  it("is at the gate without any row, and goes when somebody else is given it", () => {
+    const station = stationStructure(plan.id, plan.revision)!,
+      visit = shuttleVisits(station, Date.now(), Date.now() + 3_600_000).find(
+        ({ arrivesMs }) => arrivesMs > Date.now(),
+      )!;
+    vi.setSystemTime(visit.arrivesMs + 2000);
+    const at = (berths: Record<string, unknown>[] = []) =>
+      stationDockingScene(world({ berths }), false)!.ships.filter(
+        ({ berthId }) => berthId === visit.berthId,
+      );
+    expect(at().map(({ phase }) => phase)).toEqual(["docked"]);
+    // It never stands in the way of a ship of a player.
+    expect(at([{ ...docked, berthId: "L2", state: "assigned" }])).toEqual([]);
+    // The same page: it was there, and leaves.
+    const db = world({}),
+      phase = () => stationDockingScene(db, false)!.ships[0]?.phase;
+    expect(phase()).toBe("docked");
+    (db as any).visibleStationBerths = table("key", [
+      { ...docked, berthId: "L1", shipId: "", state: "assigned" },
+    ]);
+    vi.advanceTimersByTime(1500);
+    expect(phase()).toBe("docked");
+    vi.advanceTimersByTime(1500);
+    expect(phase()).toBe("releasing");
   });
 });
 

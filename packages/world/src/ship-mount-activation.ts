@@ -1,3 +1,4 @@
+import { fieldRocksForShot } from "./asteroid-fields";
 import { gunPowerLack, mountedDraw } from "@sidereal/sim/mount-draw";
 import { isBackdrop } from "@sidereal/content/shared-system";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
@@ -13,6 +14,7 @@ import {
 } from "@sidereal/content/component-grades";
 import { scannerDisposition, stationDisposition } from "./faction-relations";
 import { scannerMarks } from "./scanner-marks";
+import { signalsFor } from "./scanner-signals";
 import {
   Range,
   SenderError,
@@ -72,7 +74,7 @@ import {
   mountDamageFactor,
   type MissileVariant,
   mountTraceRange,
-  traceMount,
+  traceMount as traceToScenery,
   scanBearing,
   mountOrigin,
   turnMount,
@@ -106,7 +108,8 @@ import { shipPrefabBinding, type ShipPrefabBinding } from "./ship-logic";
 import { isShipLockedInTransit } from "./transit-gate";
 import { ownGameShipAccess } from "./game-ship-access-authority";
 import { shipsActivelyDocked } from "./eva-docking";
-import { effectsOf } from "./ability-state";
+import { ABILITY_RULES } from "@sidereal/content/progression";
+import { effectsOf, pushedParts } from "./ability-state";
 import { rememberedSight, saveSight } from "./scanner-sight";
 import { drivesOf } from "./ship-running";
 import {
@@ -402,6 +405,35 @@ function reserve(ctx: Context, rig: WeaponRig, id: string, rounds: number) {
     };
   }
 }
+/** What a shot meets first: a hull, a heavenly body or a rock on just this line. */
+function traceMount(
+  ctx: Context,
+  source: ShipPose & { systemId: string },
+  doc: Parameters<typeof traceToScenery>[1],
+  arc: Parameters<typeof traceToScenery>[2],
+  heading: number,
+  { contacts, scenery }: Pick<NonNullable<Field>, "contacts" | "scenery">,
+  variant?: MissileVariant,
+) {
+  const [x, y] = shipToWorld(source, mountOrigin(doc, arc)),
+    range = mountTraceRange(arc, variant),
+    angle = source.heading + heading,
+    rocks = fieldRocksForShot(
+      ctx.db,
+      source.systemId,
+      { x, y },
+      { x: x - Math.sin(angle) * range, y: y + Math.cos(angle) * range },
+    );
+  return traceToScenery(
+    source,
+    doc,
+    arc,
+    heading,
+    contacts,
+    rocks.length ? [...scenery, ...rocks] : scenery,
+    variant,
+  );
+}
 function contactsFor(ctx: Context, rig: Pick<Rig, "shipId">, actorId: string) {
   const actor = ctx.db.character.id.find(actorId);
   if (!actor) return;
@@ -621,15 +653,7 @@ export function resolve(
   const launched = weapon.class === "missile";
   const trace =
     field && (!launched || target)
-      ? traceMount(
-          field.source,
-          rig.doc,
-          arc,
-          heading,
-          field.contacts,
-          field.scenery,
-          variant,
-        )
+      ? traceMount(ctx, field.source, rig.doc, arc, heading, field, variant)
       : undefined;
   const flak = component.kind === "flak-cannon";
   const pd = component.kind === "point-defense";
@@ -649,14 +673,8 @@ export function resolve(
             const [x, y] = shipToWorld(field.source, mountOrigin(rig.doc, arc));
             return (
               Math.hypot(m.x - x, m.y - y) <
-              traceMount(
-                field.source,
-                rig.doc,
-                arc,
-                bearing,
-                field.contacts,
-                field.scenery,
-              ).distanceM
+              traceMount(ctx, field.source, rig.doc, arc, bearing, field)
+                .distanceM
             );
           },
         )
@@ -1110,14 +1128,7 @@ function track(ctx: Context, state: State, now: bigint) {
           continue;
         const bearing = scanBearing(source, rig.doc, flak, m);
         if (bearing === undefined) continue;
-        const obstacle = traceMount(
-          source,
-          rig.doc,
-          flak,
-          bearing,
-          field.contacts,
-          field.scenery,
-        );
+        const obstacle = traceMount(ctx, source, rig.doc, flak, bearing, field);
         const [x, y] = shipToWorld(source, mountOrigin(rig.doc, flak));
         if (Math.hypot(m.x - x, m.y - y) >= obstacle.distanceM) continue;
         const result = resolve(ctx, rig, state, flak, () => field, bearing, "");
@@ -1376,15 +1387,8 @@ function missileSolution(
     // On fire resolve() checks the first hit again before any debit.
     if (
       !mountId &&
-      traceMount(
-        field.source,
-        rig.doc,
-        arc,
-        bearing,
-        field.contacts,
-        field.scenery,
-        profile.id,
-      ).hit?.shipId !== target.shipId
+      traceMount(ctx, field.source, rig.doc, arc, bearing, field, profile.id)
+        .hit?.shipId !== target.shipId
     )
       continue;
     return {
@@ -1966,6 +1970,7 @@ function fittedSignature(
     !ctx.db.constructionFlightDirty.shipId.find(id)
       ? drivesOf(ctx.db, id)
       : undefined;
+  const pushed = pushedParts(ctx.db, id);
   const demand = power?.demandW ?? 0;
   const load = demand > 0 ? Math.min(1, (power?.generationW ?? 0) / demand) : 0;
   for (const mount of target.doc.mounts) {
@@ -1977,8 +1982,11 @@ function fittedSignature(
         ? remainingWeaponHeat(cycle, now, weaponCycle(part).coolingW)
         : 0;
     const online = supply["mount:" + mount.id] ?? 0;
+    const into = pushed.has("mount:" + mount.id)
+      ? { mass: 0, thermal: 0, em: 0 }
+      : signature;
     addComponentSignature(
-      signature,
+      into,
       part,
       online,
       part.propulsion
@@ -1990,6 +1998,10 @@ function fittedSignature(
             : load,
       heat,
     );
+    if (into === signature) continue;
+    signature.mass += into.mass;
+    signature.thermal += into.thermal * ABILITY_RULES.pushSignal;
+    signature.em += into.em * ABILITY_RULES.pushSignal;
   }
   return signature;
 }
@@ -1997,9 +2009,17 @@ function fittedSignature(
 // Subscribe on demand. Scope by system, then test the exact mount cone BEFORE
 // reading target fittings. Round only the final display coordinates.
 export function ownScannerPlot(ctx: ReadContext) {
-  const rig = scannerRig(ctx, true);
-  if (!rig) return [];
-  const { source, scan, doc, detect, now, characterId } = rig;
+  const working = workingScanners(ctx, true);
+  // The own ship is always among the ships somebody admitted may see.
+  if (!working || !visibleShipIds(ctx).includes(working.shipId)) return [];
+  const { scan, now, identify, characterId, rig } = working,
+    { doc } = rig;
+  const at = shipMotionOf(ctx.db, working.shipId);
+  if (!at) return [];
+  const { ships, bodies, signatureOf } = signalsFor(ctx, at.systemId);
+  const own = ships.find((ship) => ship.shipId === working.shipId);
+  if (!own) return [];
+  const source: ShipMotionRow = own;
   const arcs = scan.map((arc) => {
     const [x, y] = mountOrigin(doc, arc);
     const { boresightRad, arcDeg, rangeM } = arc;
@@ -2020,7 +2040,9 @@ export function ownScannerPlot(ctx: ReadContext) {
     let signal;
     for (const { arc, sensitivity } of receivers) {
       if (scanBearing(source, doc, arc, point) === undefined) continue;
-      signal ??= targetSignature(ctx, id, station, now());
+      signal ??= signatureOf(id, station, () =>
+        targetSignature(ctx, id, station, now()),
+      );
       const { channel, fraction } = resolveSignal(signal, sensitivity);
       if (
         scanBearing(
@@ -2042,14 +2064,15 @@ export function ownScannerPlot(ctx: ReadContext) {
   }
   const echoes = [];
   let count = 0;
-  for (const row of shipMotionsIn(ctx.db, source.systemId)) {
+  for (const row of ships) {
     if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS) return [];
     if (
       Math.hypot(row.x - source.x, row.y - source.y) <=
-      SPACE_DISCOVERY_RADIUS_METERS
+        SPACE_DISCOVERY_RADIUS_METERS ||
+      !scan.some((s) => scanBearing(source, doc, s, row) !== undefined)
     )
       continue;
-    const hit = detect(row);
+    const hit = identify(row.shipId);
     if (!hit) continue;
     const echo = receive(row.shipId, row, hit.platform);
     if (echo) {
@@ -2075,7 +2098,7 @@ export function ownScannerPlot(ctx: ReadContext) {
     const echo = receive(row.constructionInstanceId, row, true);
     if (echo)
       echoes.push({
-        ...stationDisposition(ctx, rig.characterId, row.factionId),
+        ...stationDisposition(ctx, characterId, row.factionId),
         platform: false,
         ...echo,
       });
@@ -2086,16 +2109,10 @@ export function ownScannerPlot(ctx: ReadContext) {
       ({ arc, sensitivity }) => arc.rangeM * Math.sqrt(sensitivity),
     ),
   );
-  count = 0;
-  for (const body of ctx.db.systemBody.by_system.filter(source.systemId)) {
-    if (++count > SOLAR_SYSTEM_BODY_LIMIT) break;
-    const range = gravityRangeM(body, passive);
-    if (!range || body.systemId !== source.systemId) continue;
-    const motion = ctx.db.bodyWorldMotion.bodyId.find(body.id);
+  for (const { body, motion } of bodies) {
     if (
-      !motion ||
-      motion.systemId !== source.systemId ||
-      Math.hypot(motion.x - source.x, motion.y - source.y) > range
+      Math.hypot(motion.x - source.x, motion.y - source.y) >
+      gravityRangeM(body, passive)
     )
       continue;
     gravity.push({

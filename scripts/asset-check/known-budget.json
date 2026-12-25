@@ -1,7 +1,4 @@
 {
-  "advanced_alloy_forge/federation-md": {
-    "triangles": 13532
-  },
   "armor.back.carapace.superior": {
     "triangles": 3264
   },
@@ -16,21 +13,6 @@
   },
   "brute": {
     "triangles": 9776
-  },
-  "builder-common": {
-    "triangles": 9626
-  },
-  "builder-epic": {
-    "triangles": 17968
-  },
-  "builder-legendary": {
-    "triangles": 21724
-  },
-  "builder-rare": {
-    "triangles": 16648
-  },
-  "builder-uncommon": {
-    "triangles": 10910
   },
   "canopy.straight": {
     "triangles": 6048
@@ -71,12 +53,6 @@
   "cargo-tank-small": {
     "triangles": 5548
   },
-  "chemical_refinery/federation-md": {
-    "triangles": 9296
-  },
-  "composite_fabricator/federation-md": {
-    "triangles": 13916
-  },
   "epic.kilnborn.back": {
     "triangles": 3066
   },
@@ -88,12 +64,6 @@
   },
   "eva-propellant": {
     "triangles": 3907
-  },
-  "fabricator_sm/federation-lg": {
-    "triangles": 17716
-  },
-  "fabricator_sm/federation-md": {
-    "triangles": 11736
   },
   "face.portal.arch.16": {
     "triangles": 1836
@@ -126,6 +96,9 @@
     "materials": 14
   },
   "factory/industry/r*/composite_fabricator/federation-md.glb": {
+    "materials": 15
+  },
+  "factory/industry/r*/composite_fabricator/federation-sm.glb": {
     "materials": 15
   },
   "factory/industry/r*/fabricator_lg/federation-sm.glb": {
@@ -401,9 +374,6 @@
   "reactor.lg": {
     "triangles": 13580
   },
-  "recycler/federation-md": {
-    "triangles": 10556
-  },
   "roof.arc2.accent": {
     "triangles": 1980
   },
@@ -620,9 +590,6 @@
   },
   "ship-study/wayfarer-authored-r*/glb/props/workrooms/prop.props_workrooms.workbench.glb": {
     "materials": 9
-  },
-  "smelter/federation-md": {
-    "triangles": 13508
   },
   "tank.4": {
     "triangles": 2480

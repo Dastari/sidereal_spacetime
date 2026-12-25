@@ -82,6 +82,7 @@ import type {
 } from "./construction-traversal";
 import { createGroundItems, type GroundItem } from "./ground-items";
 import { createScreenBounds, type SceneBox } from "./object-on-screen";
+import { createShipRacks } from "./ship-racks";
 import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
 export type { ShipCargoPlacement } from "./ship-cargo";
 import {
@@ -492,6 +493,8 @@ export type SceneState = {
   weaponAudio?: WeaponEventListener;
   /** The doors and lifts of the station in each frame, for sound. */
   stationAudio?: (moment: StationMoment) => void;
+  /** Whether any of this ship’s drone hatches are held open in this frame. */
+  bayAudio?: (shipId: string | undefined, open: boolean) => void;
   /** Machines and belts as they run in each frame, for sound. */
   factoryAudio?: (lines: ReadonlyMap<string, LiveLine>) => void;
   /** Accepted combat actions of bodies on this deck, own included (visible_combat_actions). */
@@ -618,7 +621,7 @@ export interface WorldOptions {
       store: import("./prefab-ship/remote-exteriors").RemoteShipStore;
       localShipId: () => string | undefined;
       warmShipId?: () => string | undefined;
-      /** `visible_actuator_exhaust`: firing thrusters per perceived ship (source id -> throttle). */
+      /** `visible_ship_exhaust`: firing thrusters per perceived ship (source id -> throttle). */
       exhaust?: () => ReadonlyMap<string, ReadonlyMap<string, number>>;
       exteriorLogic?: () => ReadonlyMap<
         string,
@@ -630,7 +633,7 @@ export interface WorldOptions {
       >;
       /** `visible_ships_running_dark`: ships with their lamps out and their windows shut. */
       runningDark?: () => ReadonlySet<string>;
-      /** `visible_actuator_exhaust`: perceived ships whose firing exhaust is in cruise or overload (#398). */
+      /** `visible_ship_exhaust`: perceived ships whose firing exhaust is in cruise or overload (#398). */
       redline?: () => ReadonlySet<string>;
       /** `visible_ship_covers`: ship -> `engines,dishes`, the player's own ship as well. */
       covers?: () => ReadonlyMap<string, string>;
@@ -905,7 +908,11 @@ async function buildWorld(
   let inTheLight: ReadonlySet<string> = new Set();
   /** The own ship's jump, by a gate or shown by a test page. */
   const jumpNow = () => state.jump ?? gatesNow?.jump;
-  const stationBerths = { berths: () => docksNow?.berths };
+  const stationBerths = {
+    berths: () => docksNow?.berths,
+    docked: (id: string) =>
+      !!docksNow?.ships.some((s) => s.berthId === id && s.phase === "docked"),
+  };
   let vesselPresented = !!(
     options.construction ||
     options.constructionEgress ||
@@ -2209,6 +2216,30 @@ async function buildWorld(
         )
       : undefined;
   let shipCargo = mountCargo();
+  const mountRacks = () =>
+    options.construction && prefabBinding
+      ? createShipRacks(
+          scene,
+          vesselRoot,
+          {
+            shipId: options.construction.instanceId,
+            deckId: options.construction.deckId,
+            floor: walkingElevation,
+            doc: prefabBinding.doc,
+            catalog: prefabBinding.catalog,
+          },
+          {
+            loaded: lighting.addActor,
+            changed() {
+              invalidateStaticMaterials(scene);
+              fastSnapshot?.invalidate();
+              flightActiveSet.invalidate();
+              antialiasing.resetHistory();
+            },
+          },
+        )
+      : undefined;
+  let shipRacks = mountRacks();
   let firstFrame = true;
   const firstFrameGate = createFirstFrameGate(scene);
   /** The same for the rooms of a station, which the loading screen waits for. */
@@ -2606,6 +2637,7 @@ async function buildWorld(
       state.constructionDeckId,
       preparedCabin,
     );
+    shipRacks?.update(state.rackSlots, state.constructionDeckId, preparedCabin);
     const groundRoomVisible = stationVessel
       ? (row: GroundItem) => {
           const deck = state.constructionDeckId
@@ -2996,6 +3028,17 @@ async function buildWorld(
         camera.globalPosition,
         dt,
         state.reducedMotion,
+        vesselPresented &&
+          state.interior &&
+          !eva &&
+          !insideStation &&
+          state.berthHeading !== undefined &&
+          constructionFrame
+          ? {
+              middle: shipRoot.getAbsolutePosition(),
+              radiusM: constructionFrame.halfExtent,
+            }
+          : undefined,
       )
     ) {
       fastSnapshot?.invalidate();
@@ -3456,12 +3499,19 @@ async function buildWorld(
   const salvageDrones = createSalvageDroneView(scene);
   /** The mounts at work, with the drone bays of the own ship that a drone flies in or out of. */
   function withOpenBays(active: ReadonlySet<string>): ReadonlySet<string> {
-    if (!repairDrones.launching.size && !salvageDrones.launching.size)
+    const ship = vesselPresented ? state.mountShipId : undefined;
+    if (!repairDrones.launching.size && !salvageDrones.launching.size) {
+      state.bayAudio?.(ship, false);
       return active;
+    }
     const open = new Set([...active, ...repairDrones.launching]);
+    let held = repairDrones.launching.size > 0;
     for (const key of salvageDrones.launching)
-      if (key.startsWith(state.mountShipId + "/"))
+      if (key.startsWith(state.mountShipId + "/")) {
+        held = true;
         open.add(key.slice(key.indexOf("/") + 1));
+      }
+    state.bayAudio?.(ship, held);
     return open;
   }
   const evaTethers = createEvaTethers(scene, shipRoot, (id, out) =>
@@ -3690,6 +3740,8 @@ async function buildWorld(
     stationGate = createStationGate();
     shipCargo?.dispose();
     shipCargo = undefined;
+    shipRacks?.dispose();
+    shipRacks = undefined;
     furnishingPreview?.dispose();
     furnishingPreview = undefined;
     acceptedFurnishings = undefined;
@@ -3873,6 +3925,7 @@ async function buildWorld(
           )
         : undefined;
       shipCargo = mountCargo();
+      shipRacks = mountRacks();
       if (prefabBinding) {
         prefabPicker = createPrefabObjectPicker(
           scene,
@@ -4945,6 +4998,7 @@ async function buildWorld(
       lastPicture.release();
       vesselLifecycle.dispose();
       shipCargo?.dispose();
+      shipRacks?.dispose();
       objects.dispose();
       combatAim.dispose();
       shipLightBars.dispose();

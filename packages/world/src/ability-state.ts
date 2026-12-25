@@ -86,6 +86,17 @@ export function ventedUntil(
   return until > now ? until : 0n;
 }
 
+const NO_PARTS: ReadonlySet<string> = new Set();
+/** The parts of a ship, as `mount:<id>`, that run above their limits now (Push It). */
+export function pushedParts(
+  db: Partial<Pick<Db, "pushedPart">>,
+  shipId: string,
+): ReadonlySet<string> {
+  return db.pushedPart?.count()
+    ? new Set([...db.pushedPart.by_ship.filter(shipId)].map((r) => r.objectId))
+    : NO_PARTS;
+}
+
 /** The shield sector a ship charges first now. */
 export function focusedSector(
   db: Partial<Pick<Db, "shieldFocus">>,

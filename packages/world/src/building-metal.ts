@@ -34,8 +34,8 @@ let useful: ReadonlySet<string> | undefined;
 const usefulGoods = () =>
   (useful ??= new Set([
     ...METALS,
-    ...[...manufacturingCatalog().values()].flatMap(({ recipe }) =>
-      Object.keys(recipe?.inputs ?? {}),
+    ...[...manufacturingCatalog().values()].flatMap(({ recipe, recycled }) =>
+      Object.keys({ ...recipe?.inputs, ...recycled?.inputs }),
     ),
   ]));
 

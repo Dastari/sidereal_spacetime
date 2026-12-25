@@ -14,6 +14,7 @@ import type {
   ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { EXHAUST_LEVELS } from "@sidereal/sim/exhaust-levels";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { remembers } from "./ship-place";
 import {
@@ -296,8 +297,6 @@ export function shownPower(db: ReadDb, shipId: string) {
   );
 }
 
-/** Steps of a plume's strength that others can see (#558: 8 levels cut log churn in half). */
-const EXHAUST_THROTTLE_STEPS = 8;
 /** `sourceId` is the public blueprint mount of the jet, never a fitting UUID. */
 export type ShownJet = {
   sourceId: string;
@@ -310,7 +309,7 @@ const plumeSteps = (throttle: number) => {
     Math.min(1, Number.isFinite(throttle) ? throttle : 0),
   );
   if (clamped <= 0.01) return 0;
-  return Math.max(1, Math.round(clamped * EXHAUST_THROTTLE_STEPS));
+  return Math.max(1, Math.round(clamped * EXHAUST_LEVELS));
 };
 /** Prefab flight source ids only (published blueprint mounts); anything else is withheld. */
 const PREFAB_FLIGHT_SOURCE =
@@ -464,7 +463,7 @@ export function saveJets(
     if (
       raw !== 0 &&
       prev !== 0 &&
-      raw !== EXHAUST_THROTTLE_STEPS &&
+      raw !== EXHAUST_LEVELS &&
       Math.abs(raw - prev) < 2
     )
       return prev;
@@ -517,9 +516,7 @@ function jetsOfPlume(
   return sources.flatMap((sourceId, i) => {
     if (!sourceId) return [];
     const step = plumeSteps((plume.percent[i] ?? 0) / 100);
-    return step
-      ? [{ sourceId, throttle: step / EXHAUST_THROTTLE_STEPS, redline }]
-      : [];
+    return step ? [{ sourceId, throttle: step / EXHAUST_LEVELS, redline }] : [];
   });
 }
 /** The jets of a ship that can be seen firing. */
@@ -537,15 +534,36 @@ export function shownJets(db: object, shipId: string): ShownJet[] {
   return order.sources.flatMap((sourceId, i) => {
     const step = row.steps[i];
     return sourceId && step
-      ? [{ sourceId, throttle: step / EXHAUST_THROTTLE_STEPS, redline }]
+      ? [{ sourceId, throttle: step / EXHAUST_LEVELS, redline }]
       : [];
   });
 }
-/** For views: `shownJets` of any ship. Those of every flying ship are read once for everybody. */
-export function jetsForViews(db: object): (shipId: string) => ShownJet[] {
+/** The firing jets of a ship as every viewer gets them. */
+export type ShownExhaust = {
+  shipId: string;
+  sources: string[];
+  levels: number[];
+  redline: boolean;
+};
+const exhaustOf = (
+  shipId: string,
+  jets: readonly ShownJet[],
+): ShownExhaust | undefined =>
+  jets.length
+    ? {
+        shipId,
+        sources: jets.map((jet) => jet.sourceId),
+        levels: jets.map((jet) => jet.throttle * EXHAUST_LEVELS),
+        redline: jets[0]!.redline,
+      }
+    : undefined;
+/** For views: `shownJets` of any ship. Those of every flying ship are made once for everybody. */
+export function exhaustForViews(
+  db: object,
+): (shipId: string) => ShownExhaust | undefined {
   const { shipRunningOrder, shipPlumes } = db as Partial<RunningDb>;
   if (!remembers(db) || !shipRunningOrder || !shipPlumes)
-    return (shipId) => shownJets(db, shipId);
+    return (shipId) => exhaustOf(shipId, shownJets(db, shipId));
   return sharedRows(db, JETS, () => {
     const orders = sharedRows(db, JET_ORDERS, () => {
       const byRun = new Map<number, { shipId: string; sources: string[] }>(),
@@ -555,14 +573,17 @@ export function jetsForViews(db: object): (shipId: string) => ShownJet[] {
         else older.push(shipId);
       return { byRun, older };
     });
-    const jets = new Map<string, ShownJet[]>(),
+    const ships = new Map<string, ShownExhaust>(),
       plumed = new Set<number>();
+    const add = (shipId: string, jets: readonly ShownJet[]) => {
+      const firing = exhaustOf(shipId, jets);
+      if (firing) ships.set(shipId, firing);
+    };
     for (const plume of shipPlumes.iter()) {
       const order = orders.byRun.get(plume.id);
       if (!order) continue;
       plumed.add(plume.id);
-      const firing = jetsOfPlume(order.sources, plume);
-      if (firing.length) jets.set(order.shipId, firing);
+      add(order.shipId, jetsOfPlume(order.sources, plume));
     }
     for (const shipId of [
       ...orders.older,
@@ -570,8 +591,8 @@ export function jetsForViews(db: object): (shipId: string) => ShownJet[] {
         plumed.has(id) ? [] : o.shipId,
       ),
     ])
-      jets.set(shipId, shownJets(db, shipId));
-    return (shipId: string) => jets.get(shipId) ?? [];
+      add(shipId, shownJets(db, shipId));
+    return (shipId: string) => ships.get(shipId);
   });
 }
 /** How hard each engine of a ship fires, 0 to 1, by actuator ID. */

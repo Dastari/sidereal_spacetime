@@ -1,33 +1,27 @@
-/** Firing thrusters of perceived ships from `visible_actuator_exhaust`, grouped per ship for the
- * remote exterior renderer (presentation only; the server decides who is perceived). */
+/** Firing thrusters of perceived ships from `visible_ship_exhaust`, for the remote exterior renderer
+ * (presentation only; the server decides who is perceived). */
+import { EXHAUST_LEVELS } from "@sidereal/sim/exhaust-levels";
+
 export interface RemoteExhaustRow {
   shipId: string;
-  sourceId: string;
-  throttle: number;
-  redline?: boolean;
+  sources: readonly string[];
+  levels: ArrayLike<number>;
+  redline: boolean;
 }
 
-export function remoteExhaustByShip(
+/** How strong each firing jet of a ship is, 0 to 1, by flight source id. */
+export const jetsOfExhaust = (row: RemoteExhaustRow): Map<string, number> =>
+  new Map(
+    row.sources.map((source, i) => [source, row.levels[i] / EXHAUST_LEVELS]),
+  );
+
+export const remoteExhaustByShip = (
   rows: Iterable<RemoteExhaustRow>,
-): Map<string, Map<string, number>> {
-  const out = new Map<string, Map<string, number>>();
-  for (const r of rows) {
-    if (!Number.isFinite(r.throttle) || r.throttle <= 0) continue;
-    let ship = out.get(r.shipId);
-    if (!ship) out.set(r.shipId, (ship = new Map()));
-    ship.set(r.sourceId, Math.min(1, r.throttle));
-  }
-  return out;
-}
+): Map<string, Map<string, number>> =>
+  new Map(Array.from(rows, (row) => [row.shipId, jetsOfExhaust(row)]));
 
 /** Ships whose visible firing exhaust is flagged for cruise or overload tint (#398). */
-export function remoteRedlineShips(
+export const remoteRedlineShips = (
   rows: Iterable<RemoteExhaustRow>,
-): Set<string> {
-  const out = new Set<string>();
-  for (const r of rows) {
-    if (r.redline && Number.isFinite(r.throttle) && r.throttle > 0)
-      out.add(r.shipId);
-  }
-  return out;
-}
+): Set<string> =>
+  new Set(Array.from(rows).flatMap((row) => (row.redline ? row.shipId : [])));

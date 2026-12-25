@@ -11,6 +11,7 @@ import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import {
   createDeckPlacementToolbar,
   drawDeckDragNote,
+  openDeck,
 } from "@sidereal/canvas-ui/service-window";
 import type { ShipCargoPlacement } from "@sidereal/render";
 import {
@@ -48,8 +49,53 @@ export type DeckCargoFrame = {
   stamp?: string;
 };
 
-/** Pick the highest visible top face under the cursor. Aiming at a crate
- * projects onto its lid, avoiding a floor hit behind it in the oblique view.
+/** Where a hand holds a crate: from its middle, and above its base. */
+export type CrateGrip = readonly [x: number, y: number, z: number];
+
+/** The spot of a placed crate that a press on it meets, so that it stays under the pointer. */
+export function crateGrip(
+  ray: ReturnType<CargoPreviewRenderer["cargoRay"]>,
+  row: PlacedCargoFootprint,
+): CrateGrip | undefined {
+  const spec = cargoContainerSpec(row.sizeClass),
+    size = spec && cargoFootprintForRotation(spec, row.quarterTurns);
+  if (!ray || !size) return;
+  const base = ray.floor + (row.baseZM ?? 0),
+    low = [row.x, row.y, base],
+    high = [row.x + size.width, row.y + size.height, base + spec.heightM];
+  let enter = 0,
+    leave = Infinity;
+  for (let i = 0; i < 3; i++) {
+    const from = ray.origin[i]!,
+      along = ray.direction[i]!;
+    // Beside the box all the way.
+    if (!along && (from < low[i]! || from > high[i]!)) return;
+    if (!along) continue;
+    const a = (low[i]! - from) / along,
+      b = (high[i]! - from) / along;
+    enter = Math.max(enter, Math.min(a, b));
+    leave = Math.min(leave, Math.max(a, b));
+  }
+  if (enter > leave) return;
+  const at = (i: number) => ray.origin[i]! + ray.direction[i]! * enter;
+  return [
+    at(0) - row.x - size.width / 2,
+    at(1) - row.y - size.height / 2,
+    at(2) - base,
+  ];
+}
+
+/** The same spot after quarter turns of the crate. */
+const turnGrip = ([x, y, z]: CrateGrip, turns: number): CrateGrip =>
+  [
+    [x, y, z],
+    [-y, x, z],
+    [-x, -y, z],
+    [y, -x, z],
+  ][((turns % 4) + 4) % 4] as unknown as CrateGrip;
+
+/** The cell for a crate held at `grip` under the cursor, on the highest lid that its middle is
+ * above, else on the floor. Without a grip its middle goes where the cursor points.
  * The shared placement validator independently determines the landing height. */
 export function snapCargoRay(
   ray: ReturnType<CargoPreviewRenderer["cargoRay"]>,
@@ -57,9 +103,14 @@ export function snapCargoRay(
   height: number,
   supports: readonly PlacedCargoFootprint[] = [],
   movingId?: string,
+  grip: CrateGrip = [0, 0, 0],
 ) {
   if (!ray || ray.direction[2] >= 0) return;
-  let p = furnishingPlanePoint(ray, ray.floor);
+  const middle = (level: number): [number, number] | undefined => {
+    const hit = furnishingPlanePoint(ray, ray.floor + level + grip[2]);
+    return hit && [hit[0] - grip[0], hit[1] - grip[1]];
+  };
+  let p = middle(0);
   let level = 0;
   for (const row of supports) {
     if (row.id === movingId) continue;
@@ -68,7 +119,7 @@ export function snapCargoRay(
     const top = (row.baseZM ?? 0) + spec.heightM;
     if (top <= level) continue;
     const face = cargoFootprintForRotation(spec, row.quarterTurns);
-    const hit = furnishingPlanePoint(ray, ray.floor + top);
+    const hit = middle(top);
     if (
       hit &&
       face &&
@@ -154,8 +205,13 @@ export function deckCargoEditor(
   let last: ShipCargoPlacement | undefined,
     lastValid = false;
   let paintProblem = "";
-  let at: Pick<PointerEvent, "clientX" | "clientY"> | undefined =
-    direct?.current;
+  let at = direct?.current;
+  const grip =
+    direct &&
+    crateGrip(
+      renderer.cargoRay(direct.press.clientX, direct.press.clientY),
+      initial.row,
+    );
   const current = () => {
     if (disposed || host.renderer() !== renderer) return;
     const frame = session.read();
@@ -180,6 +236,8 @@ export function deckCargoEditor(
       frame.row.y,
       (((frame.row.quarterTurns + step) % 4) + 4) % 4,
     );
+    // It turns in the hand, not about a corner.
+    if (at) position(at);
   }
   /** Ends a direct drag: commit a valid preview, otherwise snap back. */
   function drop() {
@@ -205,6 +263,7 @@ export function deckCargoEditor(
       frame.height,
       frame.supports,
       frame.row.id,
+      grip && turnGrip(grip, frame.row.quarterTurns - initial.row.quarterTurns),
     );
     if (!cell) return;
     if (cell.x !== frame.row.x || cell.y !== frame.row.y)
@@ -323,7 +382,8 @@ export function deckCargoEditor(
         }
       }
       if (!direct) toolbar.draw(ui);
-      else if (at && frame)
+      else openDeck(ui, session.pending());
+      if (at && frame)
         drawDeckDragNote(ui, at, {
           problem: (!frame.still && frame.problem) || paintProblem || undefined,
           status: session.pending()

@@ -22983,56 +22983,56 @@
     ]
   },
   {
-    "id": "crew/displays/r001/gear-rack",
+    "id": "crew/displays/r002/gear-rack",
     "name": "Gear rack",
     "group": "Interiors",
     "category": "Racks and stands",
-    "path": "/assets/crew/displays/r001/gear-rack.glb",
+    "path": "/assets/crew/displays/r002/gear-rack.glb",
     "triangles": 2066,
     "materials": ["Enamel"]
   },
   {
-    "id": "crew/displays/r001/mannequin-plinth",
+    "id": "crew/displays/r002/mannequin-plinth",
     "name": "Mannequin plinth",
     "group": "Interiors",
     "category": "Racks and stands",
-    "path": "/assets/crew/displays/r001/mannequin-plinth.glb",
+    "path": "/assets/crew/displays/r002/mannequin-plinth.glb",
     "triangles": 284,
     "materials": ["Enamel"]
   },
   {
-    "id": "crew/displays/r001/practice-dummy",
+    "id": "crew/displays/r002/practice-dummy",
     "name": "Practice dummy",
     "group": "Interiors",
     "category": "Racks and stands",
-    "path": "/assets/crew/displays/r001/practice-dummy.glb",
+    "path": "/assets/crew/displays/r002/practice-dummy.glb",
     "triangles": 1738,
     "materials": ["Enamel"]
   },
   {
-    "id": "crew/displays/r001/suit-locker",
+    "id": "crew/displays/r002/suit-locker",
     "name": "Suit locker",
     "group": "Interiors",
     "category": "Racks and stands",
-    "path": "/assets/crew/displays/r001/suit-locker.glb",
+    "path": "/assets/crew/displays/r002/suit-locker.glb",
     "triangles": 2050,
     "materials": ["Enamel", "Sea glass"]
   },
   {
-    "id": "crew/displays/r001/suit-rack",
+    "id": "crew/displays/r002/suit-rack",
     "name": "Suit rack",
     "group": "Interiors",
     "category": "Racks and stands",
-    "path": "/assets/crew/displays/r001/suit-rack.glb",
+    "path": "/assets/crew/displays/r002/suit-rack.glb",
     "triangles": 1436,
     "materials": ["Enamel"]
   },
   {
-    "id": "crew/displays/r001/supply-crate",
+    "id": "crew/displays/r002/supply-crate",
     "name": "Supply crate",
     "group": "Interiors",
     "category": "Racks and stands",
-    "path": "/assets/crew/displays/r001/supply-crate.glb",
+    "path": "/assets/crew/displays/r002/supply-crate.glb",
     "triangles": 1388,
     "materials": ["Enamel"]
   },
@@ -25008,6 +25008,22 @@
     "icon": "/assets/crew/field-items-r001/icons/part_alloy_sheet.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_armor_liner",
+    "name": "Part armor liner",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_armor_liner.glb",
+    "triangles": 1528,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_armor_liner.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_battery_cell",
     "name": "Part battery cell",
     "group": "Equipment",
@@ -25395,6 +25411,22 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/field-items-r001/icons/part_quantum_canister.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_raw_scrap",
+    "name": "Part raw scrap",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_raw_scrap.glb",
+    "triangles": 1288,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_raw_scrap.png"
   },
   {
     "id": "crew/field-items-r001/field/part_reinforced_polymer",
@@ -25850,6 +25882,139 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/field-items-r001/icons/wrench.png"
+  },
+  {
+    "id": "crew/first-guns-r001/items/beam_rifle",
+    "name": "Beam rifle",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/beam_rifle.glb",
+    "triangles": 2860,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_b@orion",
+      "slot:glass@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ]
+  },
+  {
+    "id": "crew/first-guns-r001/items/compact_carbine",
+    "name": "Compact carbine",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/compact_carbine.glb",
+    "triangles": 2588,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ]
+  },
+  {
+    "id": "crew/first-guns-r001/items/heavy_gun",
+    "name": "Heavy gun",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/heavy_gun.glb",
+    "triangles": 1926,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ]
+  },
+  {
+    "id": "crew/first-guns-r001/items/pistol",
+    "name": "Pistol",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/pistol.glb",
+    "triangles": 1622,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ]
+  },
+  {
+    "id": "crew/first-guns-r001/items/rail_rifle",
+    "name": "Rail rifle",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/rail_rifle.glb",
+    "triangles": 2810,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_b@orion",
+      "slot:glass@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ]
+  },
+  {
+    "id": "crew/first-guns-r001/items/rifle",
+    "name": "Rifle",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/rifle.glb",
+    "triangles": 2666,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ]
+  },
+  {
+    "id": "crew/first-guns-r001/items/shotgun",
+    "name": "Shotgun",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/shotgun.glb",
+    "triangles": 2486,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ]
+  },
+  {
+    "id": "crew/first-guns-r001/items/smg",
+    "name": "Smg",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/smg.glb",
+    "triangles": 2388,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ]
   },
   {
     "id": "crew/gun-looks-r001/items/abutment_ballistic.mk1",
@@ -34268,7 +34433,7 @@
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r004/advanced_alloy_forge/federation-md.glb",
-    "triangles": 6900,
+    "triangles": 5271,
     "materials": [
       "Active",
       "Alarm",
@@ -34294,7 +34459,7 @@
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r004/composite_fabricator/federation-md.glb",
-    "triangles": 7092,
+    "triangles": 5457,
     "materials": [
       "Active",
       "Alarm",
@@ -34319,7 +34484,7 @@
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r004/fabricator_sm/federation-lg.glb",
-    "triangles": 6112,
+    "triangles": 4924,
     "materials": [
       "Active",
       "Alarm",
@@ -34344,7 +34509,7 @@
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r004/fabricator_sm/federation-md.glb",
-    "triangles": 6112,
+    "triangles": 4924,
     "materials": [
       "Active",
       "Alarm",
@@ -34369,7 +34534,7 @@
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r004/smelter/federation-md.glb",
-    "triangles": 6888,
+    "triangles": 5383,
     "materials": [
       "Active",
       "Alarm",
@@ -34395,7 +34560,7 @@
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r005/advanced_alloy_forge/federation-sm.glb",
-    "triangles": 5424,
+    "triangles": 4141,
     "materials": [
       "Active",
       "Alarm",
@@ -34416,12 +34581,37 @@
     ]
   },
   {
+    "id": "factory/industry/r005/composite_fabricator/federation-sm",
+    "name": "Composite fabricator · Small · Orion Crest",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r005/composite_fabricator/federation-sm.glb",
+    "triangles": 5616,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Copper",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Indigo",
+      "Marine",
+      "Output",
+      "Porcelain",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
+  },
+  {
     "id": "factory/industry/r005/fabricator_lg/federation-sm",
     "name": "Large fabricator · Small · Orion Crest",
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r005/fabricator_lg/federation-sm.glb",
-    "triangles": 7104,
+    "triangles": 5170,
     "materials": [
       "Active",
       "Alarm",
@@ -34446,7 +34636,7 @@
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r005/fabricator_md/federation-sm.glb",
-    "triangles": 5860,
+    "triangles": 4452,
     "materials": [
       "Active",
       "Alarm",
@@ -34471,7 +34661,7 @@
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r005/fabricator_sm/federation-sm.glb",
-    "triangles": 4356,
+    "triangles": 3469,
     "materials": [
       "Active",
       "Alarm",
@@ -34496,7 +34686,7 @@
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r005/polymer_plant/federation-sm.glb",
-    "triangles": 5376,
+    "triangles": 4189,
     "materials": [
       "Active",
       "Alarm",
@@ -34521,7 +34711,7 @@
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r005/smelter/federation-sm.glb",
-    "triangles": 5676,
+    "triangles": 4435,
     "materials": [
       "Active",
       "Alarm",
@@ -48461,7 +48651,7 @@
     "name": "Builder common drone",
     "group": "Equipment",
     "category": "Guard drones",
-    "triangles": 9626,
+    "triangles": 4000,
     "piece": {
       "set": "drone",
       "id": "builder-common"
@@ -48474,7 +48664,7 @@
     "name": "Builder epic drone",
     "group": "Equipment",
     "category": "Guard drones",
-    "triangles": 17968,
+    "triangles": 7402,
     "piece": {
       "set": "drone",
       "id": "builder-epic"
@@ -48487,7 +48677,7 @@
     "name": "Builder legendary drone",
     "group": "Equipment",
     "category": "Guard drones",
-    "triangles": 21724,
+    "triangles": 8922,
     "piece": {
       "set": "drone",
       "id": "builder-legendary"
@@ -48500,7 +48690,7 @@
     "name": "Builder rare drone",
     "group": "Equipment",
     "category": "Guard drones",
-    "triangles": 16648,
+    "triangles": 6906,
     "piece": {
       "set": "drone",
       "id": "builder-rare"
@@ -48513,7 +48703,7 @@
     "name": "Builder uncommon drone",
     "group": "Equipment",
     "category": "Guard drones",
-    "triangles": 10910,
+    "triangles": 4488,
     "piece": {
       "set": "drone",
       "id": "builder-uncommon"

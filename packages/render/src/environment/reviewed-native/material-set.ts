@@ -64,7 +64,9 @@ export async function createReviewedMaterialSet(
     check();
     if (!/^[a-zA-Z0-9_-]+\.(png|jpg|jpeg|webp|ktx2|basis)$/i.test(file))
       throw new Error("Invalid native texture filename");
-    const url = base + file,
+    // Kits name the reviewed PNG; the game gets the same pixels as WebP
+    // (scripts/art_library/planet_pictures.py).
+    const url = base + file.replace(/\.png$/i, ".webp"),
       key = `${url}:${role.invertY ?? false}:${linear}:${alpha}`;
     let value = pending.get(key);
     if (!value) {

@@ -2,6 +2,8 @@ import { expect, test } from "vitest";
 import {
   batteryReading,
   batteryWarnings,
+  NO_POWER_NOTICE,
+  powerNews,
   shipStoreReader,
 } from "./ship-stores";
 
@@ -41,6 +43,10 @@ test("the helm names the battery, its charge and the time left (#1220)", () => {
   expect(
     batteryReading(read(rows(0.44, 1, true), "s"), { generationW: 9 }),
   ).toBeUndefined();
+  // Longer words push the bars off the panel.
+  expect(
+    batteryReading(read(rows(0.98, -65_000), "s"), { generationW: 0 }),
+  ).toMatchObject({ left: "1.5 h" });
 });
 
 test("one warning at a quarter and one at a tenth, only while it drains", () => {
@@ -56,4 +62,16 @@ test("one warning at a quarter and one at a tenth, only while it drains", () => 
   ]);
   expect(at(0.3, 1)).toBeUndefined();
   expect(at(0.24)).toBe(false);
+});
+
+test("a ship without any power says so once, and a notice goes when the power is back (#1220)", () => {
+  const news = powerNews(),
+    at = (share: number, flowW: number, lights: "low" | "out", runs = false) =>
+      news("s", read(rows(share, flowW, runs), "s"), lights);
+  expect(at(0.1, -1, "low")).toMatchObject({ title: "Batteries almost empty" });
+  expect(at(0.05, -1, "low")).toBeUndefined();
+  expect(at(0, 0, "out")).toBe(NO_POWER_NOTICE);
+  expect(at(0, 0, "out")).toBeUndefined();
+  expect(at(0, 9, "low", true)).toBeNull();
+  expect(news("s", undefined, undefined)).toBeUndefined();
 });

@@ -603,6 +603,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     const checked = validateDefinition(w.kind, w.id, w.value);
     if (!checked.ok) return;
     const back = !!row?.draft && checked.canonical === row.published;
+    if (back && unstoredExample) return;
     saving = true;
     ui.invalidate();
     try {
@@ -751,7 +752,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       run: async () => {
         clearTimeout(saveTimer);
         const now = rowOf(w.kind, w.id);
-        if (now?.draft)
+        if (now?.draftSha256)
           await host.ask(async (c) => {
             await c.discardDefinition({
               kind: w.kind,
@@ -3384,7 +3385,8 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         ...auditWarnings.map((i) => `Check: ${i.message}`),
       ],
       changes: row?.published ? diff : [],
-      discard: drafted && writable ? discard : undefined,
+      discard:
+        (row?.draftSha256 || unsaved()) && writable ? discard : undefined,
       publish:
         drafted && may(w.kind, "definition.publish")
           ? {

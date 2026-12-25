@@ -137,8 +137,9 @@ writeFileSync(
 for (const dir of ["reviewed-planets", "reviewed-stars"])
   cpSync("assets/reviewed-celestials/" + dir, join(outDir, dir), {
     recursive: true,
-    // Planets come as packed kits, see pack_planets.mjs.
-    filter: (file) => !/reviewed-planets\/.*\/kit\.(?:json|snp)$/.test(file),
+    // Planets come as packed kits and WebP, see pack_planets.mjs and planet_pictures.py.
+    filter: (file) =>
+      !/reviewed-planets\/.*\/(?:kit\.(?:json|snp)|[^/]+\.png)$/.test(file),
   });
 await packPlanets();
 cpSync(PACKS, join(outDir, "reviewed-planets"), { recursive: true });

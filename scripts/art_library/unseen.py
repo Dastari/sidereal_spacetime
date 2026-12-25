@@ -1,7 +1,7 @@
 """Which triangles of a model no camera can ever see. Needs the Python of Blender (mathutils).
 
-A triangle counts as seen when one straight line leads from any of its sample points out of the model
-to where a camera can be. Points are in metres, Z up, the floor at zero.
+A triangle counts as seen when one straight line leads from any of its sample points out of the model.
+That holds from every side, also from below: every object is closed all round (art bible F1). Metres.
 """
 
 from math import cos, pi, sin, sqrt
@@ -58,9 +58,6 @@ def seen(triangle, trees):
     for p in samples(a, b, c):
         start = p + normal * 0.0015
         for d in facing:
-            # The camera stands at least 0.3 m above the floor, 4 m away.
-            if p.z + 4 * d.z < 0.3:
-                continue
             if all(tree.ray_cast(start, d, 12)[0] is None for tree in trees):
                 return True
     return False

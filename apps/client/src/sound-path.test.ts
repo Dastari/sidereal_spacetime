@@ -307,3 +307,48 @@ it("runs the machines of a line, dull once their room is shut and the server is 
   see(state(false, { mountShipId: "other", factoryLines: [] }));
   expect(mix().machines).toBeUndefined();
 });
+
+it("uses glass only on a snub canopy and hears the ship's drone bay once per change", () => {
+  const { tick, state, play } = aboard();
+  const fighter = {
+    doc: prefabById("fed.xs.fighter-plan")!,
+    catalog: prefab.catalog,
+  };
+  const room = {
+    ...cabin,
+    prefab: fighter,
+    documentJson: JSON.stringify(
+      prefabConstructionDocument(fighter.doc, fighter.catalog),
+    ),
+  };
+  const frame = (open: boolean) =>
+    tick(
+      state(false, {
+        shipLogic: { doors: new Map([["canopy", open]]), panels: new Map() },
+      }),
+      { cruise: false, cabin: room },
+    );
+  frame(false);
+  frame(true);
+  frame(true);
+  frame(false);
+  tick.bayMoment("other", true);
+  tick.bayMoment("ship", false);
+  tick.bayMoment("ship", true);
+  tick.bayMoment("ship", true);
+  tick.bayMoment("ship", false);
+  expect(play.mock.calls.map((c) => c[0])).toEqual([
+    "glass-door-open",
+    "glass-door-close",
+    "hatch",
+    "builder-clamp",
+  ]);
+  play.mockClear();
+  tick(state(false, { eva: { phase: "free" } as SceneState["eva"] }), {
+    cruise: false,
+  });
+  play.mockClear();
+  tick.bayMoment("ship", false);
+  tick.bayMoment("ship", true);
+  expect(play).not.toHaveBeenCalled();
+});

@@ -19,7 +19,9 @@ import type { Identity } from "spacetimedb";
 import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
 import type { characterPlace } from "./character-place-tables";
 import { syncSight } from "./character-sight";
+import { headedInstances } from "./construction-instance-head";
 import { placedShips } from "./ship-place";
+import { beginViewRun, oncePerRun, tableOncePerRun } from "./view-run";
 import type world from "./index";
 
 type Place = Infer<typeof characterPlace.rowType>;
@@ -162,16 +164,20 @@ function placedCharacters(db: PlaceDb) {
   }
   return {
     id: {
-      find(id: string) {
+      find: oncePerRun((id: string) => {
         const place = places.id.find(id);
         return place ? placedCharacter(db, place) : db.character.id.find(id);
-      },
+      }),
     },
     by_owner: {
-      filter: (owner: Identity) =>
-        rows(places.by_owner.filter(owner), () =>
-          db.character.by_owner.filter(owner),
-        ),
+      filter: oncePerRun(
+        (owner: Identity) => [
+          ...rows(places.by_owner.filter(owner), () =>
+            db.character.by_owner.filter(owner),
+          ),
+        ],
+        numberOf,
+      ),
     },
     by_ship: {
       filter: (shipId: string) =>
@@ -183,16 +189,52 @@ function placedCharacters(db: PlaceDb) {
     count: () => db.character.count(),
   };
 }
-/** The same view context with `db.character` answered from the place rows, and the ships and
- * systems from theirs (ship-place.ts). */
-export function placedContext<C extends { db: object }>(ctx: C): C {
-  const db = ctx.db as PlaceDb;
-  if (!db.characterPlace) return ctx;
-  return {
-    ...ctx,
-    db: Object.create(db, {
+const numberOf = (owner: Identity) => owner.__identity__;
+/** Rows that say who somebody is and where they belong. A view asks for them again and again. */
+const ASKED_OFTEN = {
+  gameReadAccess: "owner",
+  activeCharacterSession: "owner",
+  worldAdmission: "characterId",
+  stationVisit: "characterId",
+  evaBody: "characterId",
+  constructionLocation: "characterId",
+  constructionDeck: "id",
+  constructionFlightBinding: "shipId",
+  gameShipAccess: "shipId",
+  ship: "id",
+} as const satisfies Partial<Record<keyof Db, string>>;
+function placedDb(db: PlaceDb): object {
+  const out: PropertyDescriptorMap = {
       character: { value: placedCharacters(db), enumerable: true },
-      ...placedShips(ctx.db as Parameters<typeof placedShips>[0]),
-    }),
-  };
+      ...placedShips(db as unknown as Parameters<typeof placedShips>[0]),
+    },
+    tables = db as unknown as Record<string, Record<string, object>>;
+  for (const [name, index] of Object.entries(ASKED_OFTEN))
+    if (tables[name]?.[index])
+      out[name] = {
+        enumerable: true,
+        value: tableOncePerRun(
+          tables[name],
+          index,
+          index === "owner" ? numberOf : undefined,
+        ),
+      };
+  if ((db as Partial<Db>).constructionInstanceHead)
+    out.constructionInstance = {
+      enumerable: true,
+      value: headedInstances(db as unknown as Db),
+    };
+  return Object.create(db, out);
+}
+const placed = new WeakMap<object, object>();
+/** The same view context with `db.character` answered from the place rows, the ships and systems from
+ * theirs (ship-place.ts), a ship's plan only when it is used (construction-instance-head.ts), and
+ * nothing asked twice (view-run.ts). Marks the start of a run. */
+export function placedContext<C extends { db: object }>(ctx: C): C {
+  const { db } = ctx;
+  if (!(db as PlaceDb).characterPlace) return ctx;
+  beginViewRun();
+  let views = placed.get(db);
+  if (!views) placed.set(db, (views = placedDb(db as PlaceDb)));
+  return { ...ctx, db: views };
 }

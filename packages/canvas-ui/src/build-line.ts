@@ -326,7 +326,10 @@ export function drawBuildLine(
     icon: "check",
     pending,
     disabled: pending || !state.canBuild,
-    description: `${state.status.replace(/\.$/, "")}. ${state.price}. ${state.metal}`,
+    description: [state.status, state.price, state.metal]
+      .filter(Boolean)
+      .map((text) => text.replace(/\.$/, "") + ".")
+      .join(" "),
   });
   if (!wide) return;
   let x = bar.x + 18;

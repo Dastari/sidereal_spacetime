@@ -30,6 +30,16 @@ import {
 import { veinAppearanceForMaterial } from "@sidereal/sim/mining";
 import type { SpaceMover } from "./shared-world-physics";
 import { placedCellOf } from "./ship-place";
+import {
+  cutRockPiece,
+  findRockPiece,
+  forgetRockPieces,
+  isPieceId,
+  pieceAsRock,
+  rockPiecesIn,
+  type PieceReadDb,
+  type PieceWriteDb,
+} from "./rock-pieces";
 import { rowsOfStep } from "./step-memory";
 
 /** Static obstacle mass matching `stationRigidBody` so ships deflect off rocks without moving them. */
@@ -58,9 +68,10 @@ export interface AsteroidRockStateRow {
   respawnCount: number;
   findClaimed: boolean;
   updatedMicros: bigint;
+  cellsLeft: string;
 }
 
-export interface FieldReadDb {
+export interface FieldReadDb extends PieceReadDb {
   systemMapDefinition?: {
     id: {
       find(
@@ -87,7 +98,8 @@ export interface FieldReadDb {
   };
 }
 
-export interface FieldWriteDb extends FieldReadDb {
+export interface FieldWriteDb
+  extends Omit<FieldReadDb, "asteroidRockPiece">, PieceWriteDb {
   asteroidRockState: {
     rockId: {
       find(id: string): AsteroidRockStateRow | null | undefined;
@@ -254,12 +266,11 @@ export function parseProceduralRockId(rockId: string):
 export interface ResolvedProceduralRock {
   readonly field: AsteroidField;
   readonly rock: ProceduralFieldRock;
-  readonly base: ProceduralFieldRock;
   readonly state: AsteroidRockStateRow | null | undefined;
 }
 
 /**
- * Look up a procedural field rock by `rockId` in O(1) cell work.
+ * Look up a procedural field rock, or a piece of one, by its id in O(1) cell work.
  * Returns undefined if the rock does not exist or is currently depleted.
  */
 export function resolveProceduralFieldRock(
@@ -267,6 +278,15 @@ export function resolveProceduralFieldRock(
   systemId: string,
   rockId: string,
 ): ResolvedProceduralRock | undefined {
+  if (isPieceId(rockId)) {
+    const piece = findRockPiece(db, systemId, rockId),
+      field =
+        piece &&
+        compiledFieldsFor(db, systemId)?.fields.find(
+          (e) => e.field.id === piece.rock.fieldId,
+        )?.field;
+    return piece && field && { field, ...piece };
+  }
   const parsed = parseProceduralRockId(rockId);
   if (!parsed || parsed.systemId !== systemId) return undefined;
   const compiled = compiledFieldsFor(db, systemId);
@@ -285,7 +305,7 @@ export function resolveProceduralFieldRock(
   const state = db.asteroidRockState?.rockId.find(rockId);
   const rock = applyRockState(entry.field, compiled.bodies, base, state);
   if (!rock) return undefined;
-  return { field: entry.field, rock, base, state };
+  return { field: entry.field, rock, state };
 }
 
 /** Authoritative remaining vein state for a procedural rock (clamped strictly to generated totals). */
@@ -414,6 +434,8 @@ export function nearbyProceduralFieldRocks(
       }
     }
   }
+  for (const row of rockPiecesIn(db, systemId, cells))
+    if (withinSpaceDiscovery(observer, row)) result.push(pieceAsRock(row).rock);
   return result;
 }
 
@@ -451,7 +473,9 @@ export function nearbyProceduralFieldRockVeins(
   );
   const out: NearbyFieldRockVeinSummary[] = [];
   for (const rock of rocks.slice(0, cap)) {
-    const state = db.asteroidRockState?.rockId.find(rock.id);
+    const state = isPieceId(rock.id)
+      ? findRockPiece(db, systemId, rock.id)?.state
+      : db.asteroidRockState?.rockId.find(rock.id);
     const veins = readRockVeins(rock, state);
     const totalUnits = rock.veins.reduce((sum, v) => sum + v.totalUnits, 0);
     const remainingUnits = veins.reduce((sum, v) => sum + v.remainingUnits, 0);
@@ -599,6 +623,89 @@ export function nearbyFieldPhysicsBodies(
   }));
 }
 
+type InStation = (rock: {
+  x: number;
+  y: number;
+  height: number;
+  radius: number;
+}) => boolean;
+/** Every rock and piece that a circle meets on a straight way. Zero DB writes. */
+function fieldRocksAlong(
+  db: FieldReadDb,
+  systemId: string,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  pad: number,
+  marginM: number,
+  inStation?: InStation,
+): ProceduralFieldRock[] {
+  const compiled = compiledFieldsFor(db, systemId);
+  if (!compiled || !compiled.fields.length) return [];
+
+  const reach = pad + compiled.maxRockRadius + 2,
+    minX = Math.min(from.x, to.x) - reach,
+    maxX = Math.max(from.x, to.x) + reach,
+    minY = Math.min(from.y, to.y) - reach,
+    maxY = Math.max(from.y, to.y) + reach;
+  const fields = compiled.fields.filter(
+    ({ bounds }) =>
+      bounds.minH <= marginM &&
+      bounds.maxH >= -marginM &&
+      bounds.maxX >= minX &&
+      bounds.minX <= maxX &&
+      bounds.maxY >= minY &&
+      bounds.minY <= maxY,
+  );
+  const W = SPATIAL_CELL_WIDTH_METERS,
+    cells: { cellX: number; cellY: number }[] = [];
+  for (let cellX = Math.floor(minX / W); cellX <= maxX / W; cellX++)
+    for (let cellY = Math.floor(minY / W); cellY <= maxY / W; cellY++)
+      cells.push({ cellX, cellY });
+
+  const dx = to.x - from.x,
+    dy = to.y - from.y,
+    far = dx * dx + dy * dy,
+    found: ProceduralFieldRock[] = [];
+  const meets = (rock: ProceduralFieldRock) => {
+    if (Math.abs(rock.height) > rock.radius + marginM) return false;
+    const x = rock.x - from.x,
+      y = rock.y - from.y,
+      t = far && Math.max(0, Math.min(1, (x * dx + y * dy) / far)),
+      apart = pad + rock.radius + 2;
+    return (x - t * dx) ** 2 + (y - t * dy) ** 2 <= apart * apart;
+  };
+  // A rock is where it was made; one that came back elsewhere is found by its cell below. So most
+  // rocks are too far away before anybody asks what happened to them (#616).
+  for (const entry of fields)
+    for (const { cellX, cellY } of cells)
+      for (const rock of cachedFieldRocksInCell(
+        compiled,
+        entry,
+        systemId,
+        cellX,
+        cellY,
+      )) {
+        if (!meets(rock)) continue;
+        const state = db.asteroidRockState?.rockId.find(rock.id);
+        if (state && (state.respawnCount > 0 || state.depleted)) continue;
+        if (!inStation?.(rock)) found.push(rock);
+      }
+  for (const { cellX, cellY } of cells)
+    for (const rock of relocatedRocksInCell(
+      db,
+      compiled,
+      systemId,
+      cellX,
+      cellY,
+    ))
+      if (meets(rock) && !inStation?.(rock)) found.push(rock);
+  for (const row of rockPiecesIn(db, systemId, cells)) {
+    const { rock } = pieceAsRock(row);
+    if (meets(rock)) found.push(rock);
+  }
+  return found;
+}
+
 /**
  * Nearest flight-plane procedural field rocks overlapping a single mover's swept
  * path this tick. Tested per mover outside the shared 64-body contact island so
@@ -616,115 +723,26 @@ export function nearbyFieldRocksForMover(
     nextY: number;
     boundRadius: number;
   },
-  inStation?: (rock: {
-    x: number;
-    y: number;
-    height: number;
-    radius: number;
-  }) => boolean,
+  inStation?: InStation,
   maxRocks = 8,
 ): RigidBody[] {
   if (maxRocks <= 0) return [];
-  const compiled = compiledFieldsFor(db, systemId);
-  if (!compiled || !compiled.fields.length) return [];
-
-  const pad = mover.boundRadius + compiled.maxRockRadius + 4;
-  const minX = Math.min(mover.x, mover.nextX) - pad;
-  const maxX = Math.max(mover.x, mover.nextX) + pad;
-  const minY = Math.min(mover.y, mover.nextY) - pad;
-  const maxY = Math.max(mover.y, mover.nextY) + pad;
-
-  const W = SPATIAL_CELL_WIDTH_METERS;
-  const minCx = Math.floor(minX / W);
-  const maxCx = Math.floor(maxX / W);
-  const minCy = Math.floor(minY / W);
-  const maxCy = Math.floor(maxY / W);
-
-  const candidates: { distSq: number; rock: ProceduralFieldRock }[] = [];
-  const seen = new Set<string>();
-  for (const entry of compiled.fields) {
-    const { bounds } = entry;
-    if (
-      bounds.minH > FIELD_FLIGHT_PLANE_MARGIN_M ||
-      bounds.maxH < -FIELD_FLIGHT_PLANE_MARGIN_M ||
-      bounds.maxX < minX ||
-      bounds.minX > maxX ||
-      bounds.maxY < minY ||
-      bounds.minY > maxY
-    ) {
-      continue;
-    }
-    for (let cellX = minCx; cellX <= maxCx; cellX++) {
-      for (let cellY = minCy; cellY <= maxCy; cellY++) {
-        const rocks = cachedFieldRocksInCell(
-          compiled,
-          entry,
-          systemId,
-          cellX,
-          cellY,
-        );
-        // Here a rock is where it was made; one that came back elsewhere is found by its cell below.
-        // So most rocks are too far away before anybody asks what happened to them (#616).
-        for (const rock of rocks) {
-          if (Math.abs(rock.height) > rock.radius + FIELD_FLIGHT_PLANE_MARGIN_M)
-            continue;
-          const rockPad = mover.boundRadius + rock.radius + 2;
-          if (
-            rock.x < Math.min(mover.x, mover.nextX) - rockPad ||
-            rock.x > Math.max(mover.x, mover.nextX) + rockPad ||
-            rock.y < Math.min(mover.y, mover.nextY) - rockPad ||
-            rock.y > Math.max(mover.y, mover.nextY) + rockPad
-          ) {
-            continue;
-          }
-          const state = db.asteroidRockState?.rockId.find(rock.id);
-          if (state && (state.respawnCount > 0 || state.depleted)) continue;
-          if (inStation?.(rock)) continue;
-          seen.add(rock.id);
-          const dx = rock.x - mover.x;
-          const dy = rock.y - mover.y;
-          candidates.push({ distSq: dx * dx + dy * dy, rock });
-        }
-      }
-    }
-  }
-  for (let cellX = minCx; cellX <= maxCx; cellX++) {
-    for (let cellY = minCy; cellY <= maxCy; cellY++) {
-      for (const rock of relocatedRocksInCell(
-        db,
-        compiled,
-        systemId,
-        cellX,
-        cellY,
-      )) {
-        if (seen.has(rock.id)) continue;
-        if (Math.abs(rock.height) > rock.radius + FIELD_FLIGHT_PLANE_MARGIN_M)
-          continue;
-        const rockPad = mover.boundRadius + rock.radius + 2;
-        if (
-          rock.x < Math.min(mover.x, mover.nextX) - rockPad ||
-          rock.x > Math.max(mover.x, mover.nextX) + rockPad ||
-          rock.y < Math.min(mover.y, mover.nextY) - rockPad ||
-          rock.y > Math.max(mover.y, mover.nextY) + rockPad
-        ) {
-          continue;
-        }
-        if (inStation?.(rock)) continue;
-        seen.add(rock.id);
-        const dx = rock.x - mover.x;
-        const dy = rock.y - mover.y;
-        candidates.push({ distSq: dx * dx + dy * dy, rock });
-      }
-    }
-  }
-  if (!candidates.length) return [];
-  if (candidates.length > maxRocks) {
-    candidates.sort(
-      (a, b) => a.distSq - b.distSq || (a.rock.id < b.rock.id ? -1 : 1),
-    );
+  const near = fieldRocksAlong(
+    db,
+    systemId,
+    mover,
+    { x: mover.nextX, y: mover.nextY },
+    mover.boundRadius,
+    FIELD_FLIGHT_PLANE_MARGIN_M,
+    inStation,
+  );
+  if (near.length > maxRocks) {
+    const apart = ({ x, y }: ProceduralFieldRock) =>
+      (x - mover.x) ** 2 + (y - mover.y) ** 2;
+    near.sort((a, b) => apart(a) - apart(b) || (a.id < b.id ? -1 : 1));
   }
   const solidFor = new Set([mover.id]);
-  return candidates.slice(0, maxRocks).map(({ rock }) => ({
+  return near.slice(0, maxRocks).map((rock) => ({
     id: rock.id,
     x: rock.x,
     y: rock.y,
@@ -739,6 +757,24 @@ export function nearbyFieldRocksForMover(
     solidFor,
   }));
 }
+
+/** The rocks that a shot in the plane of the ships can hit on its way. One below or above that plane
+ * stops nothing. */
+export const fieldRocksForShot = (
+  db: FieldReadDb,
+  systemId: string,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  inStation?: InStation,
+): { id: string; x: number; y: number; radius: number }[] =>
+  fieldRocksAlong(db, systemId, from, to, 0, 0, inStation).map(
+    ({ id, x, y, radius, height }) => ({
+      id,
+      x,
+      y,
+      radius: Math.sqrt(Math.max(0, radius * radius - height * height)),
+    }),
+  );
 
 /**
  * Fast cell-based ship safety check for `putSystemMap`: checks only the 9 cells around
@@ -774,6 +810,55 @@ export function proceduralFieldsOverlapPoint(
   return false;
 }
 
+/** The form of the rocks near an observer that are no longer whole. Whole ones have no row at all. */
+export function nearbyRockForms(
+  db: FieldReadDb,
+  systemId: string,
+  observer: { x: number; y: number },
+) {
+  const compiled = compiledFieldsFor(db, systemId);
+  if (!compiled?.fields.length) return [];
+  const cells = neighboringSpatialCells(
+      placedCellOf(observer)?.() ?? spatialCell(observer),
+    ),
+    out = [];
+  for (const { cellX, cellY } of cells)
+    for (const state of db.asteroidRockState?.by_cell?.filter([
+      systemId,
+      BigInt(cellX),
+      BigInt(cellY),
+    ]) ?? []) {
+      if (state.depleted || !state.cellsLeft) continue;
+      const rock = resolveProceduralFieldRock(db, systemId, state.rockId)?.rock;
+      if (rock && withinSpaceDiscovery(observer, rock))
+        out.push({
+          rockId: rock.id,
+          systemId,
+          seed: rock.seed,
+          rockRadius: rock.radius,
+          frameX: rock.x,
+          frameY: rock.y,
+          fromX: rock.x,
+          fromY: rock.y,
+          cellsLeft: state.cellsLeft,
+        });
+    }
+  for (const row of rockPiecesIn(db, systemId, cells))
+    if (withinSpaceDiscovery(observer, row))
+      out.push({
+        rockId: row.id,
+        systemId,
+        seed: row.seed,
+        rockRadius: row.rockRadius,
+        frameX: row.frameX,
+        frameY: row.frameY,
+        fromX: row.fromX,
+        fromY: row.fromY,
+        cellsLeft: row.cellsLeft,
+      });
+  return out;
+}
+
 /** Record partial mining or find claim on a single touched rock. Untouched rocks stay rowless. */
 export function touchFieldRock(
   db: FieldWriteDb,
@@ -782,9 +867,14 @@ export function touchFieldRock(
   patch: {
     readonly veins?: readonly TouchedRockVein[];
     readonly findClaimed?: boolean;
+    readonly cellsLeft?: string;
   },
   nowMicros: bigint,
 ): AsteroidRockStateRow {
+  if (isPieceId(rock.id)) {
+    cutRockPiece(db, rock.id, patch.veins, patch.cellsLeft, nowMicros);
+    return findRockPiece(db, systemId, rock.id)!.state;
+  }
   const existing = db.asteroidRockState.rockId.find(rock.id);
   const next: AsteroidRockStateRow = {
     rockId: rock.id,
@@ -801,20 +891,26 @@ export function touchFieldRock(
     respawnCount: existing?.respawnCount ?? 0,
     findClaimed: patch.findClaimed ?? existing?.findClaimed ?? false,
     updatedMicros: nowMicros,
+    cellsLeft: patch.cellsLeft ?? existing?.cellsLeft ?? "",
   };
   if (existing) db.asteroidRockState.rockId.update(next);
   else db.asteroidRockState.insert(next);
   return next;
 }
 
-/** Mark an emptied rock depleted until `nowMicros + respawnSeconds` (default ~3 days). */
+/** Mark an emptied or broken rock depleted until `nowMicros + respawnSeconds` (default ~3 days). A
+ * piece just goes: the rock that it came from is already waiting. */
 export function depleteFieldRock(
   db: FieldWriteDb,
   systemId: string,
   rock: Pick<ProceduralFieldRock, "id" | "fieldId" | "cellX" | "cellY">,
   nowMicros: bigint,
   respawnSeconds = DEFAULT_FIELD_RESPAWN_SECONDS,
-): AsteroidRockStateRow {
+): void {
+  if (isPieceId(rock.id)) {
+    db.asteroidRockPiece.id.delete(rock.id);
+    return;
+  }
   const existing = db.asteroidRockState.rockId.find(rock.id);
   const until =
     nowMicros + BigInt(Math.max(1, Math.round(respawnSeconds))) * 1_000_000n;
@@ -830,10 +926,10 @@ export function depleteFieldRock(
     respawnCount: existing?.respawnCount ?? 0,
     findClaimed: existing?.findClaimed ?? false,
     updatedMicros: nowMicros,
+    cellsLeft: "",
   };
   if (existing) db.asteroidRockState.rockId.update(next);
   else db.asteroidRockState.insert(next);
-  return next;
 }
 
 /**
@@ -891,6 +987,7 @@ export function stepFieldRespawns(
       respawnCount: nextCount,
       findClaimed: false,
       updatedMicros: nowMicros,
+      cellsLeft: "",
     });
     respawned++;
     if (respawned >= maxPerTick) break;
@@ -904,6 +1001,7 @@ export function pruneFieldRockStates(
   systemId: string,
   validFieldIds: ReadonlySet<string>,
 ): number {
+  forgetRockPieces(db, systemId, ({ fieldId }) => validFieldIds.has(fieldId));
   const table = db.asteroidRockState;
   if (!table) return 0;
   let removed = 0;
