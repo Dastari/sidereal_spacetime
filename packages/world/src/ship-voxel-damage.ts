@@ -141,7 +141,32 @@ export function applyShipVoxelDamage(
     throw new SenderError(String(error));
   }
 
-  let existingCount = [...ctx.db.shipVoxelDamage.by_ship.filter(shipId)].length;
+  return writeHullDamage(
+    ctx,
+    shipId,
+    cells,
+    [...ctx.db.shipVoxelDamage.by_ship.filter(shipId)].length,
+    [{ ...impact }],
+  );
+}
+
+/**
+ * Store the loss of `cells` and everything that follows from it. `damagedRows` is how many damaged
+ * cells the ship had, so that a hit reads the ship's rows only once. `cuts` are the places where
+ * pipes and cables under the floor may be cut.
+ */
+export function writeHullDamage(
+  ctx: Context,
+  shipId: string,
+  cells: VoxelDamageCell[],
+  damagedRows: number,
+  cuts: readonly {
+    deckIndex: number;
+    x: number;
+    y: number;
+    radiusM: number;
+  }[],
+): AppliedVoxelDamage {
   let affectedCount = 0;
   let breachedCount = 0;
   const now = ctx.timestamp.microsSinceUnixEpoch;
@@ -152,7 +177,7 @@ export function applyShipVoxelDamage(
     const before = row?.integrity ?? 1;
     const nextIntegrity = applyVoxelDamageDelta(before, cell.delta);
     if (nextIntegrity >= before) continue;
-    if (!row && existingCount >= VOXEL_MAX_DAMAGED_CELLS_PER_SHIP) continue;
+    if (!row && damagedRows >= VOXEL_MAX_DAMAGED_CELLS_PER_SHIP) continue;
     const nextRow = {
       id,
       shipId,
@@ -167,7 +192,7 @@ export function applyShipVoxelDamage(
     if (row) ctx.db.shipVoxelDamage.id.update(nextRow);
     else {
       ctx.db.shipVoxelDamage.insert(nextRow);
-      existingCount++;
+      damagedRows++;
     }
     affectedCount++;
     if (isVoxelBreached(nextIntegrity)) breachedCount++;
@@ -175,23 +200,18 @@ export function applyShipVoxelDamage(
 
   if (affectedCount > 0) {
     wakeShipPower(ctx.db, shipId);
-    let deckId = `deck-${impact.deckIndex}`;
-    if (ctx.db.constructionDeck?.by_instance) {
-      for (const deck of ctx.db.constructionDeck.by_instance.filter(shipId)) {
-        if (deck.sourceDeckId === deckId) {
-          deckId = deck.id;
-          break;
+    for (const cut of cuts) {
+      let deckId = `deck-${cut.deckIndex}`;
+      if (ctx.db.constructionDeck?.by_instance) {
+        for (const deck of ctx.db.constructionDeck.by_instance.filter(shipId)) {
+          if (deck.sourceDeckId === deckId) {
+            deckId = deck.id;
+            break;
+          }
         }
       }
+      severRoutesAtWorldCell(ctx, shipId, deckId, cut.x, cut.y, cut.radiusM);
     }
-    severRoutesAtWorldCell(
-      ctx,
-      shipId,
-      deckId,
-      impact.x,
-      impact.y,
-      impact.radiusM,
-    );
   }
   if (breachedCount > 0) trackHullBreach(ctx, shipId);
   else if (affectedCount > 0) invalidateShipVoxelBreaches(shipId);

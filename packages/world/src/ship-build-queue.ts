@@ -67,6 +67,7 @@ import { isShipLockedInTransit } from "./gate-hold";
 import { wakeShip } from "./ship-rest";
 import { assertShipSizeAllowed } from "./hull-plans";
 import { commitPin, itemDefinitions } from "./item-definitions";
+import { invalidateShipVoxelBreaches } from "./compartment-pressure";
 import { forgetShed, hullPiece, pieceShed } from "./scrap";
 import {
   berthFitAfter,
@@ -777,6 +778,7 @@ function applyDamagedScrapRule(
         db.shipVoxelDamage.id.delete(v.id);
       }
     }
+    invalidateShipVoxelBreaches(shipId);
   }
 }
 

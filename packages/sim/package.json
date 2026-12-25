@@ -218,6 +218,7 @@
     "./factory-floor-session": "./src/factory-floor-session.ts",
     "./machine-inventory": "./src/machine-inventory.ts",
     "./repair-drones": "./src/repair-drones.ts",
+    "./hull-holes": "./src/hull-holes.ts",
     "./structure-strike": "./src/structure-strike.ts",
     "./sensor-signature": "./src/sensor-signature.ts",
     "./ship-service-routes": "./src/ship-service-routes.ts",

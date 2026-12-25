@@ -197,9 +197,9 @@ describe("compartment pressure atmosphere model", () => {
     expect(recovered.get("bridge")).toBe(COMPARTMENT_PRESSURE.nominalKpa);
   });
 
-  it("scales hull leaks by hole size (cells / 16) and lets powered life support fight small leaks (#892)", () => {
-    // 1 lost cell (1/16 -> 1.5625 kPa/s) and 8 lost cells (0.5 m -> 12.5 kPa/s) hold against 15 kPa/s life support.
-    for (const cells of [1, 8]) {
+  it("scales hull leaks by the number of holes (holes / 4) and lets powered life support fight small leaks (#892)", () => {
+    // 1 hole (6.25 kPa/s) and 2 holes (12.5 kPa/s) hold against 15 kPa/s life support.
+    for (const cells of [1, 2]) {
       const next = stepCompartmentNetwork(
         [
           {
@@ -218,7 +218,7 @@ describe("compartment pressure atmosphere model", () => {
       expect(next.get("hull-room")).toBe(COMPARTMENT_PRESSURE.nominalKpa);
     }
 
-    // Unpowered 1-cell hole drains slowly at 25/16 = 1.5625 kPa/s.
+    // Without power 1 hole drains the room at 25/4 = 6.25 kPa/s.
     const unpowered = stepCompartmentNetwork(
       [
         {
@@ -235,11 +235,11 @@ describe("compartment pressure atmosphere model", () => {
       false,
     );
     expect(unpowered.get("hull-room")).toBeCloseTo(
-      COMPARTMENT_PRESSURE.nominalKpa - (25 / 16) * 4,
+      COMPARTMENT_PRESSURE.nominalKpa - (25 / 4) * 4,
       4,
     );
 
-    // 12 lost cells (18.75 kPa/s vs 15 kPa/s life support -> -3.75 kPa/s) in a room open to a
+    // 3 holes (18.75 kPa/s vs 15 kPa/s life support -> -3.75 kPa/s) in a room open to a
     // powered neighbour settles at a lower steady-state pressure and then stops changing.
     let state = new Map<string, number>([
       ["holed", COMPARTMENT_PRESSURE.nominalKpa],
@@ -255,7 +255,7 @@ describe("compartment pressure atmosphere model", () => {
             volume: 20,
             vented: false,
             breached: false,
-            hullLeakFraction: 12 / COMPARTMENT_PRESSURE.fullLeakHullCells,
+            hullLeakFraction: 3 / COMPARTMENT_PRESSURE.fullLeakHullCells,
           },
           {
             id: "next",
@@ -283,7 +283,7 @@ describe("compartment pressure atmosphere model", () => {
           volume: 20,
           vented: false,
           breached: false,
-          hullLeakFraction: 12 / COMPARTMENT_PRESSURE.fullLeakHullCells,
+          hullLeakFraction: 3 / COMPARTMENT_PRESSURE.fullLeakHullCells,
         },
         {
           id: "next",

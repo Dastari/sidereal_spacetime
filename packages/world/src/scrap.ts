@@ -32,8 +32,8 @@ import {
 } from "@sidereal/sim/eva";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { REPAIR_PATCH_KIT_ITEM_ID } from "@sidereal/sim/repair-drones";
+import { HOLES_PER_METRE } from "@sidereal/sim/hull-holes";
 import {
-  VOXEL_LATTICE_PER_METRE,
   voxelToMetresCenter,
   type VoxelCoord,
 } from "@sidereal/sim/ship-voxel-damage";
@@ -219,7 +219,7 @@ const share = (bill: Readonly<Bill>, part = 1): Bill =>
       .filter(([, n]) => n > 0),
   );
 
-/** A cell of the hull's edge is gone. 16 of them side by side are a metre of hull. */
+/** A hole in the hull's edge. Four of them side by side are a metre of hull. */
 export function shedHull(
   ctx: Context,
   shipId: string,
@@ -230,14 +230,14 @@ export function shedHull(
   const piece = hullPiece(binding.doc, local),
     key = keyOf(shipId, piece),
     row = ctx.db.shipPieceShed.key.find(key);
-  if (row && row.cells >= VOXEL_LATTICE_PER_METRE) return;
+  if (row && row.cells >= HOLES_PER_METRE) return;
   const cells = (row?.cells ?? 0) + 1;
   const heightM = hullSurfaceAt(binding.eva, local);
   if (heightM === undefined) return;
   const before: Bill = row ? JSON.parse(row.billJson) : {},
     now = share(
       STRUCTURE_MATERIALS.hullEdge(1, heightM),
-      cells / VOXEL_LATTICE_PER_METRE,
+      cells / HOLES_PER_METRE,
     ),
     next = {
       key,

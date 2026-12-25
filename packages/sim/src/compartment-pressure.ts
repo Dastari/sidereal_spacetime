@@ -21,8 +21,9 @@ export const COMPARTMENT_PRESSURE = {
   equalizeConductancePerM: 8,
   /** Snap threshold (kPa) so settling rooms converge cleanly to rest with zero writes. */
   equalizeSnapKpa: 0.05,
-  /** Breached hull cells (each 1/16 m) that equal a full 1 m hull opening (full depressurizeRate). */
-  fullLeakHullCells: 16,
+  /** Holes in the hull (`hull-holes`, each 1/4 m) that empty a room as fast as an open hatch. Life
+   * support keeps up with two of them. */
+  fullLeakHullCells: 4,
 } as const;
 
 export type VacuumExposureSeverity = "none" | "hypoxia" | "vacuum";
@@ -35,7 +36,7 @@ export interface CompartmentRoomState {
   readonly vented: boolean;
   /** Directly exposed to open vacuum (open unshielded exterior hatch or >= 1 m hull breach). */
   readonly breached: boolean;
-  /** Proportional hull leak fraction in [0, 1] (`min(1, lostHullCells / 16)`). */
+  /** Proportional hull leak fraction in [0, 1] (`min(1, holes / 4)`). */
   readonly hullLeakFraction?: number;
 }
 

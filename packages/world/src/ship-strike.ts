@@ -4,14 +4,12 @@ import { impactedMount } from "@sidereal/sim/ship-defense";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { prefabEvaModel, type P2 } from "@sidereal/sim/eva";
 import {
-  VOXEL_SIZE_M,
   shipVoxelDamageId,
+  voxelCellKey,
+  voxelToMetresCenter,
 } from "@sidereal/sim/ship-voxel-damage";
-import {
-  structuralAbsorption,
-  surfaceStrikeCell,
-} from "@sidereal/sim/structure-strike";
-import { applyShipVoxelDamage } from "./ship-voxel-damage";
+import { settleHullHit } from "@sidereal/sim/hull-holes";
+import { writeHullDamage } from "./ship-voxel-damage";
 import { resolveShipStrike } from "./ship-shields";
 import { damageComponent, isShipDestroyed } from "./combat-damage";
 import { damageShipFactoryMachinesAtImpact } from "./factory-lines";
@@ -87,7 +85,7 @@ export function applyShipStrike(
   );
   const structure =
     result.physical > 0
-      ? strikeStructureCell(ctx, victimId, other, local, result.physical)
+      ? strikeHull(ctx, victimId, other, local, result.physical, outward)
       : undefined;
   const penetration = structure?.penetration ?? result.physical;
   const damage =
@@ -128,51 +126,69 @@ export function applyShipStrike(
   };
 }
 
+/** A new hole cuts the pipes and cables that run this close behind it (m). */
+const CUT_REACH_M = 0.75;
+
 /**
- * Post-shield structural contact: snap the hull contact onto the occupied
- * 1/16 m cell it struck, let that cell absorb what its remaining integrity
- * allows, persist the loss as a private `shipVoxelDamage` row (the same rows
- * the repair bay restores) and return what penetrates to the mount behind it.
+ * What the shields let through meets the hull. The place that is hit takes what it can
+ * (`settleHullHit`), the loss is stored in the private rows that repairs restore, and the rest goes
+ * on to the machines behind it.
  */
-function strikeStructureCell(
+function strikeHull(
   ctx: Context,
   victimId: string,
   binding: NonNullable<ReturnType<typeof shipPrefabBinding>>,
   local: P2,
   physical: number,
+  outward?: P2,
 ) {
   const rows = ctx.db.shipVoxelDamage;
   if (!rows) return undefined;
-  const hit = surfaceStrikeCell(
+  const damaged = [...rows.by_ship.filter(victimId)];
+  const hit = settleHullHit(
     prefabEvaModel(binding.doc, binding.catalog),
     local,
+    physical,
+    damaged,
+    outward,
   );
   if (!hit) return undefined;
-  const id = shipVoxelDamageId(victimId, hit.cell);
-  const { absorbed, penetration, delta } = structuralAbsorption(
-    rows.id.find(id)?.integrity,
-    physical,
-  );
-  if (delta > 0) {
-    const [x, y, z] = hit.centre;
-    // Half a cell keeps the blast to the struck cell; its centre is always kept.
-    const applied = applyShipVoxelDamage(ctx, victimId, {
-      deckIndex: hit.cell.deckIndex,
-      x,
-      y,
-      z,
-      radiusM: VOXEL_SIZE_M / 2,
-      damage: Math.min(1, delta),
-      maxCells: 1,
-    });
-    // The per-ship row cap can refuse a new cell; then nothing was absorbed.
+  if (hit.losses.length) {
+    const cells = hit.losses.map(({ cell, loss }) => ({
+      ...cell,
+      cellKey: voxelCellKey(cell),
+      delta: loss,
+      distanceM: 0,
+    }));
+    const opened = hit.broke
+      ? [
+          {
+            deckIndex: hit.cell.deckIndex,
+            x: hit.centre[0],
+            y: hit.centre[1],
+            radiusM: CUT_REACH_M,
+          },
+        ]
+      : [];
+    const applied = writeHullDamage(
+      ctx,
+      victimId,
+      cells,
+      damaged.length,
+      opened,
+    );
+    // The most rows a ship may have can refuse a new cell; then nothing was absorbed.
     if (!applied.affectedCount) return { absorbed: 0, penetration: physical };
-    if (applied.breachedCount) shedHull(ctx, victimId, binding, [x, y]);
+    if (applied.breachedCount)
+      for (const { cell } of hit.losses) {
+        const [x, y] = voxelToMetresCenter(cell);
+        shedHull(ctx, victimId, binding, [x, y]);
+      }
   }
   return {
-    absorbed,
-    penetration,
-    cellKey: id,
+    absorbed: hit.absorbed,
+    penetration: hit.penetration,
+    cellKey: shipVoxelDamageId(victimId, hit.cell),
     deckIndex: hit.cell.deckIndex,
     centre: [hit.centre[0], hit.centre[1]] as P2,
   };

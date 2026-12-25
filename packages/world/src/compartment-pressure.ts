@@ -31,10 +31,8 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { AUTO_DOOR_APPROACH_M } from "@sidereal/sim/interior-visibility";
-import {
-  isVoxelBreached,
-  voxelToMetresCenter,
-} from "@sidereal/sim/ship-voxel-damage";
+import { hullHoles } from "@sidereal/sim/hull-holes";
+import { voxelToMetresCenter } from "@sidereal/sim/ship-voxel-damage";
 import {
   logicDoorOpen,
   shipPrefabBinding,
@@ -110,7 +108,6 @@ interface VoxelBreachSummary {
 
 interface VoxelBreachCacheEntry {
   readonly revision: bigint;
-  readonly damageCount: bigint;
   readonly summary: VoxelBreachSummary;
 }
 
@@ -279,8 +276,9 @@ function openOuterDoorBreaches(
 }
 
 /**
- * Hull voxel breaches (lost edge cell count per room) and breached interior
- * partition links, cached per ship until damage rows change (#892).
+ * Holes in the hull (how many per room) and breached interior
+ * partition links, cached per ship. Whoever changes the ship's damage rows calls
+ * `invalidateShipVoxelBreaches` for that ship; damage to other ships does not matter (#892).
  * Only `stepShipAtmospheres` sets `allowCacheWrite = true`, so a user reducer
  * that throws and rolls back its DB writes can never leave rolled-back state
  * in module memory.
@@ -293,20 +291,14 @@ function shipVoxelBreaches(
 ): VoxelBreachSummary {
   const table = db.shipVoxelDamage;
   if (!table?.by_ship) return { hullLeakCells: new Map(), breachLinks: [] };
-  const damageCount = typeof table.count === "function" ? table.count() : -1n;
   const cached = voxelBreachCache.get(binding.shipId);
-  if (
-    cached &&
-    cached.revision === binding.revision &&
-    cached.damageCount === damageCount
-  )
-    return cached.summary;
+  if (cached?.revision === binding.revision) return cached.summary;
 
   const hullLeakCells = new Map<string, number>();
   const breachLinks: CompartmentAirLink[] = [];
   const partitionHoles = new Set<string>();
-  for (const row of table.by_ship.filter(binding.shipId)) {
-    if (row.deckIndex !== 0 || !isVoxelBreached(row.integrity)) continue;
+  for (const row of hullHoles(table.by_ship.filter(binding.shipId))) {
+    if (row.deckIndex !== 0) continue;
     const [cx, cy, cz] = voxelToMetresCenter(row);
     const touching: string[] = [];
     for (const room of geo.rooms) {
@@ -351,7 +343,6 @@ function shipVoxelBreaches(
   if (allowCacheWrite) {
     voxelBreachCache.set(binding.shipId, {
       revision: binding.revision,
-      damageCount,
       summary,
     });
   }
@@ -571,7 +562,11 @@ export function trackHullBreach(ctx: Context, shipId: string) {
         revision: 0n,
         updatedMicros: now,
       });
-    } else if (existing.updatedMicros !== now) {
+    } else if (
+      existing.pressureKpa === COMPARTMENT_PRESSURE.nominalKpa &&
+      existing.updatedMicros !== now
+    ) {
+      // The leak starts now. A room that already leaks keeps its clock.
       table.id.update({ ...existing, updatedMicros: now });
     }
   }
