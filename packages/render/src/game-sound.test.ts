@@ -209,6 +209,8 @@ describe("game soundscape", () => {
   it("caps simultaneous effects and reserves space for warnings and UI", () => {
     const { sound, voices, ctx } = graph();
     const ui = [
+      "target-inspect",
+      "target-pick",
       "click",
       "open",
       "close",
