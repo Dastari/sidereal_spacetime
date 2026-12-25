@@ -617,6 +617,13 @@ export interface WorldOptions {
     /** Lane lights, gates and collars of the station nearby. */
     docks?: () => StationDockingState | undefined;
     /** Jump gates, the jump the player's ship makes, and any fitted jump drive tank size. */
+    /** The station or gate whose ground plan holds this point of the plane, with so much to spare
+     * (m), as the key it is selected by. */
+    placeAt?: (x: number, y: number, slackM: number) => string | undefined;
+    /** Middle and radius of a station or gate by that key, for its frame. */
+    placeOf?: (
+      key: string,
+    ) => { x: number; y: number; radius: number } | undefined;
     gates?: () =>
       | {
           gates: readonly JumpGateState[];
@@ -1477,9 +1484,9 @@ async function buildWorld(
     }
     return pick.id;
   }
-  function pickStationOutside(event: PointerEvent) {
-    const targets = docks.outsideTargets();
-    if (!targets.length) return undefined;
+  /** What the player means in space with this click: small things before the station or gate
+   * they are at, and planets, which lie under everything, last. */
+  function pickTarget(event: { clientX: number; clientY: number }) {
     const rect = canvas.getBoundingClientRect();
     const ray = scene.createPickingRay(
       event.clientX - rect.left,
@@ -1487,41 +1494,12 @@ async function buildWorld(
       Matrix.Identity(),
       camera,
     );
-    const pick = spacePick(
-      ray.origin,
-      ray.direction,
-      (2 * Math.tan(camera.fov / 2)) / rect.height,
-      spaceSight(ray.origin, ray.direction.normalize()).at + 4,
-    );
-    for (const t of targets) pick.offer(t.id, t.x, t.y, t.z, t.radius);
-    return pick.id;
-  }
-  function pickExterior(event: PointerEvent, maxDistance?: number) {
-    const own = prefabPicker?.pick(event, maxDistance);
-    if (own) return own;
-    if (state.eva && !focusedBodyId)
-      return pickSalvage(event) ?? pickStationOutside(event);
-    if (
-      state.interior ||
-      state.eva ||
-      focusedBodyId ||
-      (event.button === 0 && state.pilotMounts?.length)
-    )
-      return state.interior ? pickSalvage(event) : undefined;
-    const rect = canvas.getBoundingClientRect();
-    const ray = scene.createPickingRay(
-      event.clientX - rect.left,
-      event.clientY - rect.top,
-      Matrix.Identity(),
-      camera,
-    );
-    const pick = spacePick(
-      ray.origin,
-      ray.direction,
-      (2 * Math.tan(camera.fov / 2)) / rect.height,
+    const { origin } = ray,
+      direction = ray.direction.normalize(),
+      slope = (2 * Math.tan(camera.fov / 2)) / rect.height,
       // The own hull, a station or a planet may stand in front.
-      spaceSight(ray.origin, ray.direction.normalize()).at,
-    );
+      seen = spaceSight(origin, direction).at + 4;
+    const pick = spacePick(origin, direction, slope, seen);
     for (const m of state.missiles ?? []) {
       const p = mountEffects.missilePosition(m.id);
       if (p)
@@ -1550,18 +1528,49 @@ async function buildWorld(
       pick.offer("salvage:" + item.id, item.x, item.y, item.z, item.radius);
     for (const t of docks.outsideTargets())
       pick.offer(t.id, t.x, t.y, t.z, t.radius);
-    for (const body of visibleBodies(performance.now())) {
-      const p = environment.bodyPosition(body.id);
-      if (p)
-        pick.offer(
-          (body.kind === "asteroid" ? "asteroid:" : "space:body:") + body.id,
-          p.x,
-          p.y,
-          p.z,
-          body.radius,
-        );
-    }
-    return pick.id;
+    const bodies = visibleBodies(performance.now());
+    const offerBodies = (rocks: boolean, to: typeof pick) => {
+      for (const body of bodies) {
+        if ((body.kind === "asteroid") !== rocks) continue;
+        const p = environment.bodyPosition(body.id);
+        if (p)
+          to.offer(
+            (rocks ? "asteroid:" : "space:body:") + body.id,
+            p.x,
+            p.y,
+            p.z,
+            body.radius,
+          );
+      }
+    };
+    offerBodies(true, pick);
+    if (pick.id) return pick.id;
+    // Where the click meets the plane that everybody flies in.
+    const t = direction.y < 0 ? -origin.y / direction.y : 0;
+    const place =
+      t > 0
+        ? options.sharedWorld?.placeAt?.(
+            origin.x + direction.x * t + displayed.x,
+            displayed.y - (origin.z + direction.z * t),
+            Math.max(4, t * slope * 12),
+          )
+        : undefined;
+    if (place) return place;
+    const behind = spacePick(origin, direction, slope, seen);
+    offerBodies(false, behind);
+    return behind.id;
+  }
+  function pickExterior(event: PointerEvent, maxDistance?: number) {
+    const own = prefabPicker?.pick(event, maxDistance);
+    if (own) return own;
+    if (state.interior) return pickSalvage(event);
+    if (
+      focusedBodyId ||
+      // There the left button is the trigger. The client asks `targetAtPointer` before it fires.
+      (event.button === 0 && !state.eva && state.pilotMounts?.length)
+    )
+      return undefined;
+    return pickTarget(event);
   }
   const selectionBlocked = () =>
     (options.blocksCameraInput?.() ?? false) ||
@@ -4467,12 +4476,35 @@ async function buildWorld(
               ? undefined
               : "gone";
           }
+          if (kind === "salvage") {
+            const p = salvagePiles
+              .worldPositions()
+              .find((row) => row.id === id);
+            return p && { x: p.x, y: p.y, z: p.z, radius: p.radius };
+          }
+          if (kind === "gate" || kind === "station") {
+            const p = options.sharedWorld?.placeOf?.(`space:${kind}:${id}`);
+            return (
+              p && {
+                x: p.x - displayed.x,
+                y: 0,
+                z: displayed.y - p.y,
+                radius: p.radius,
+              }
+            );
+          }
+          if (kind === "field") return undefined;
           // Distant bodies stay on the chart without a drawn model.
           const body = bodies.find((row) => row.id === id);
           const p = body && environment.bodyPosition(id);
           return p ? { x: p.x, y: p.y, z: p.z, radius: body.radius } : "hidden";
         },
       );
+    },
+    /** What a click here selects in space, for whoever fires with the same button. */
+    targetAtPointer(point: { clientX: number; clientY: number }) {
+      if (state.interior || focusedBodyId || !vesselPresented) return;
+      return pickTarget(point);
     },
     shipObjectAt(point: { clientX: number; clientY: number }) {
       return stationVessel

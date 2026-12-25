@@ -46,19 +46,26 @@ const planOf = (row: StationPlanRef) => hostedStation(row)?.plan;
  * agree about how far it is. */
 export function middleOf(
   row: Point & StationPlanRef & { heading: number },
-): Point {
+): Point & { radius: number } {
   const corners = planOf(row)?.wings.flatMap((wing) => {
     const [x0, y0, x1, y1] = wing.bounds;
     const at = (x: number, y: number) => wingToStation(wing, [x, y]);
     return [at(x0, y0), at(x1, y0), at(x0, y1), at(x1, y1)];
   });
-  if (!corners?.length) return { x: row.x, y: row.y };
+  if (!corners?.length) return { x: row.x, y: row.y, radius: 30 };
   const mid = (i: 0 | 1) => {
     const all = corners.map((p) => p[i]);
     return (Math.min(...all) + Math.max(...all)) / 2;
   };
-  const [x, y] = stationToWorld(row, [mid(0), mid(1)]);
-  return { x, y };
+  const at = [mid(0), mid(1)] as const,
+    [x, y] = stationToWorld(row, at);
+  return {
+    x,
+    y,
+    radius: Math.max(
+      ...corners.map((p) => Math.hypot(p[0] - at[0], p[1] - at[1])),
+    ),
+  };
 }
 
 export function placesOf(
@@ -73,7 +80,8 @@ export function placesOf(
         id: row.stationId,
         name: row.name,
         kind: "station" as const,
-        ...middleOf(row),
+        x: middleOf(row).x,
+        y: middleOf(row).y,
       })),
     // The other gate of a pair may stand in another star system.
     ...[...gates]

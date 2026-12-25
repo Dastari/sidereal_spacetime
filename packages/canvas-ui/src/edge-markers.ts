@@ -15,10 +15,12 @@ export type BearingMarker = {
   /** What to do there, one short line each, under the range. */
   lines?: readonly string[];
 };
+/** What the player has selected, in the world and on the map. */
+export const SELECTED_COLOR = "#64eaff";
 export const markerColors = {
   waypoint: "#ffc654",
   target: "#ff6779",
-  selection: "#64eaff",
+  selection: SELECTED_COLOR,
   objective: "#ca99ff",
   airlock: uiTheme.colors.signalGreen,
   salvage: "#ff9a4a",

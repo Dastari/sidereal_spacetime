@@ -18,6 +18,10 @@ export function flightHudPixels(s: GameUIState) {
     factions: !!s.factions?.rows.length,
     // The level of the ship's tank stands in the item menu of an open window
     // only. The engines change it with nearly every row.
+    // The marks read where a target is; its window reads its numbers by itself.
+    objectDetails: s.objectDetails?.target
+      ? { ...s.objectDetails, position: undefined }
+      : s.objectDetails,
     inventory: s.inventory && { ...s.inventory, shipFuel: undefined },
     shipHud: ship && {
       ...ship,

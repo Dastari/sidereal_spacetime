@@ -107,13 +107,46 @@ const readings = ({
   ["Speed", (speedMs < 10 ? speedMs.toFixed(1) : speedMs.toFixed(0)) + " m/s"],
   ["Sideways", metres(Math.abs(offsetM))],
 ];
-/** Changes when the panel must be painted again. */
-export function dockingRevision(s: DockingPanelState | undefined) {
+/** Its state in a word, for the head of the window of a station. */
+export const dockingChip = (s: DockingPanelState) =>
+  s.phase
+    ? {
+        text: titles[s.phase] ?? s.phase,
+        tone:
+          s.phase === "hold"
+            ? ("warning" as const)
+            : /assigned|clamping/.test(s.phase)
+              ? ("success" as const)
+              : ("primary" as const),
+      }
+    : undefined;
+/** What the key for actions does with a station: a berth, then the way in. Never the way out. */
+export const dockingKey = (s: DockingPanelState): "ask" | "self" | undefined =>
+  s.pending || s.gate
+    ? undefined
+    : s.phase === "assigned" && s.control && !s.flies
+      ? "self"
+      : !s.phase && !s.refusal && !s.tooFar && s.free.length
+        ? "ask"
+        : undefined;
+/** The numbers of the way to a berth or a gate. */
+export const approachReadings = (
+  approach: NonNullable<DockingPanelState["approach"]>,
+) =>
+  readings(approach).map(([label, value]) => ({
+    label: label!,
+    value: value!,
+  }));
+/** Changes when the panel must be painted again. `numbers`: they are shown in it. */
+export function dockingRevision(
+  s: DockingPanelState | undefined,
+  numbers = true,
+) {
   if (!s) return "";
   return [
     s.station,
     s.phase,
-    s.phase ? "" : metres(s.rangeM),
+    s.phase || !numbers ? "" : metres(s.rangeM),
     s.tooFar,
     s.refusal,
     s.free.map(({ id }) => id).join(","),
@@ -122,7 +155,7 @@ export function dockingRevision(s: DockingPanelState | undefined) {
     s.control,
     s.flies,
     s.approach?.text,
-    s.approach && readings(s.approach).join(),
+    numbers && s.approach && readings(s.approach).join(),
     s.cargo && Object.values(s.cargo).join(),
     s.gate && [s.gate.title, s.gate.text, s.gate.command?.id].join(),
     s.pending,
@@ -146,6 +179,8 @@ export function createDockingPanel() {
       state: DockingPanelState,
       actions: DockingPanelActions,
       changed: () => void,
+      /** Inside the window of the station, which has the frame, the name and the numbers. */
+      embedded = false,
     ): Rect {
       if (state.phase || state.refusal || state.tooFar || !state.free.length)
         choosing = false;
@@ -156,14 +191,15 @@ export function createDockingPanel() {
       }
       berth = state.phase === "assigned" ? state.berthId : "";
       const button = controlHeight(ui),
-        pad = 12;
+        pad = embedded ? 0 : 12;
       const accent = state.gate
         ? gateTones[state.gate.tone]
         : (signal[state.phase] ?? palette.blue);
       const command = primary(state),
         self = !!state.control && state.phase === "assigned" && !state.flies,
         cargo = state.cargo ? cargoButtons(state.cargo) : [],
-        approach = state.approach && !/docked|releasing/.test(state.phase);
+        approach =
+          !embedded && state.approach && !/docked|releasing/.test(state.phase);
       /** Every part at this width. Tight: berths without headings, cargo buttons side by side. */
       const measure = (w: number, tight: boolean) => {
         const inner = w - pad * 2;
@@ -212,7 +248,8 @@ export function createDockingPanel() {
             ).lines
           : [];
         const cargoColumns = tight ? Math.max(1, cargo.length) : 1;
-        let h = 40 + (body ? body + 8 : 0) + (approach ? 44 : 0);
+        let h =
+          (embedded ? 0 : 40) + (body ? body + 8 : 0) + (approach ? 44 : 0);
         if (errors.length) h += errors.length * 18 + 6;
         for (const berths of groups.values())
           h += heading + Math.ceil(berths.length / columns) * (button + 6);
@@ -239,7 +276,7 @@ export function createDockingPanel() {
         };
       };
       // The normal form if it fits, else the first tight one that does: wider only when it must be.
-      const normal = Math.min(292, area.w);
+      const normal = embedded ? area.w : Math.min(292, area.w);
       let fit = measure(normal, false);
       for (let w = normal; fit.h > area.h; w += BERTH_MIN_W + 6) {
         fit = measure(Math.min(w, area.w), true);
@@ -259,24 +296,27 @@ export function createDockingPanel() {
         cargoColumns,
       } = fit;
       const r = { x: area.x, y: area.y, w, h: Math.min(fit.h, area.h) };
-      drawPlate(ui, r, { accent });
       const x = r.x + pad;
-      let y = r.y + 10;
-      drawIcon(ui, { x, y: y - 1, w: 20, h: 20 }, "dock", { color: accent });
-      const right =
-        state.gate?.title ||
-        (state.phase ? titles[state.phase]! : metres(state.rangeM));
-      const used = drawText(ui, right, r.x + w - pad, y, {
-        size: 15,
-        align: "right",
-        color: accent,
-      });
-      drawText(ui, state.station, x + 28, y, {
-        name: true,
-        size: 17,
-        width: inner - 36 - used,
-      });
-      y += 30;
+      let y = r.y;
+      if (!embedded) {
+        drawPlate(ui, r, { accent });
+        y += 10;
+        drawIcon(ui, { x, y: y - 1, w: 20, h: 20 }, "dock", { color: accent });
+        const right =
+          state.gate?.title ||
+          (state.phase ? titles[state.phase]! : metres(state.rangeM));
+        const used = drawText(ui, right, r.x + w - pad, y, {
+          size: 15,
+          align: "right",
+          color: accent,
+        });
+        drawText(ui, state.station, x + 28, y, {
+          name: true,
+          size: 17,
+          width: inner - 36 - used,
+        });
+        y += 30;
+      }
       if (body) {
         const mark = badge(state);
         if (mark) {
@@ -366,6 +406,7 @@ export function createDockingPanel() {
             variant: "primary",
             icon: "dock",
             pending: state.pending,
+            hint: embedded ? { action: "interact" } : undefined,
             description: "The station flies your ship into its berth",
           },
         );
@@ -439,6 +480,10 @@ export function createDockingPanel() {
                 ? "secondary"
                 : "primary",
             icon: command.id === "dock-leave" ? "undock" : undefined,
+            hint:
+              embedded && command.id === "dock-ask"
+                ? { action: "interact" }
+                : undefined,
             pending: state.pending,
           },
         );

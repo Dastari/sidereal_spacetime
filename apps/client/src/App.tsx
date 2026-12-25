@@ -1,10 +1,24 @@
 import { constructionInstances } from "@sidereal/net/visited-ship";
+import { contactVitals, observeIntel, targetIntel } from "./space-selection";
 import {
-  contactVitals,
-  observeIntel,
-  spaceDetails,
-  targetIntel,
-} from "./space-selection";
+  FLY,
+  GATE_OPEN,
+  GATE_STOP,
+  listTargets,
+  placeAtPoint,
+  placeSphere,
+  readTargetId,
+  stepTarget,
+  STOP_FLIGHT,
+  targetAt,
+  targetCourse,
+  targetDetails,
+  targetNear,
+  targetReadings,
+  targetView,
+  type Observer,
+  type SystemPlaces,
+} from "./space-targets";
 import { flushSync } from "react-dom";
 import { chartView } from "./chart-view";
 import { courseTo, placesOf } from "./places";
@@ -195,7 +209,17 @@ import {
   dockingPanel,
   stationDockingScene,
 } from "./station-docking";
-import { createGateCommand, gatePanel, jumpGateScene } from "./jump-gate";
+import {
+  createGateCommand,
+  gateState,
+  jumpDriveHud,
+  jumpGateScene,
+} from "./jump-gate";
+import {
+  dockingKey,
+  type DockingPanelState,
+} from "@sidereal/canvas-ui/docking-panel";
+import type { TargetHint, TargetView } from "@sidereal/canvas-ui/target-window";
 import { createEvaSuitInput } from "./eva-suit-input";
 import { evaDockingForScene, evaTethersForScene } from "./eva-tether-scene";
 import { airlockReadout, pressureWarnings } from "./airlock-readout";
@@ -1742,7 +1766,8 @@ export default function App({
       constructionSupportElevation: undefined,
     };
     view.current?.update(builder.scene(developer.scene(sceneState.current)));
-    setSelectedObject(undefined);
+    // What is selected in space stays selected in every view.
+    setSelectedObject((id) => (readTargetId(id) ? id : undefined));
   }, [acceptedInterior, sceneKey]);
   const station = (
     c && ship
@@ -1775,23 +1800,39 @@ export default function App({
     );
     return () => clearTimeout(timer);
   }, [outsideViewHint, outsideView, acceptedInterior]);
-  const contactKey = selectedObject?.startsWith("space:")
-    ? selectedObject
-    : undefined;
-  const inspectingSpace = !!contactKey && ready && !!sharedAdmission && !!ship;
-  const inspectedContact =
-    c && contactKey && ready && ship && sharedAdmission
-      ? spaceDetails(
-          c,
-          contactKey,
-          ship,
-          sharedAdmission.systemId,
-          navigationBodies,
-        )
+  /** Who looks into space, and from where. */
+  const observer: Observer | undefined =
+    ready && ship && sharedAdmission
+      ? {
+          ...(evaBody ?? ship),
+          shipId: ship.id,
+          systemId: evaBody?.systemId ?? sharedAdmission.systemId,
+          pose: evaBody ? "space" : seated ? "helm" : "aboard",
+        }
       : undefined;
+  const systemPlaces: SystemPlaces = {
+    bodies: navigationBodies,
+    fields: activeSpaceRegion?.charted ?? [],
+  };
+  const selectedTarget = readTargetId(selectedObject);
+  const inSpaceNow =
+    !!c && !!observer && !!selectedObject && !!selectedTarget
+      ? !!targetAt(c.db, selectedObject, observer, systemPlaces)
+      : false;
+  const contactKey = inSpaceNow ? selectedObject : undefined;
+  const inspectingSpace = !!contactKey;
+  // It was taken, it broke, or it flew out of sight. A body on a deck is no target in space.
+  const targetGone =
+    !!observer &&
+    !!selectedTarget &&
+    !inSpaceNow &&
+    !(
+      selectedTarget.kind === "salvage" &&
+      !!c?.db.visibleSalvageContainers.id.find(selectedTarget.id)
+    );
   useEffect(() => {
-    if (contactKey && !inspectedContact) setSelectedObject(undefined);
-  }, [contactKey, !!inspectedContact]);
+    if (targetGone) setSelectedObject(undefined);
+  }, [targetGone]);
   const network = useNetworkDiagnostics(
     c,
     actor?.id,
@@ -2274,8 +2315,12 @@ export default function App({
   ]);
   useEffect(() => {
     setObjectMenuAt(undefined);
+    setSelectedObject((id) => (readTargetId(id) ? id : undefined));
+  }, [sceneKey, interior]);
+  useEffect(() => {
+    setObjectMenuAt(undefined);
     setSelectedObject(undefined);
-  }, [sceneKey, actor?.id, interior]);
+  }, [actor?.id]);
   const inspectedSeat = interactions.find(
     (row) => row.placementId === selectedObject && row.kind === "seat",
   );
@@ -3104,7 +3149,7 @@ export default function App({
     resting: !!couch || !!constructionSeat,
     objectMenuAt,
     objectDetails: contactKey
-      ? inspectedContact
+      ? targetDetails(c!, contactKey, observer!, systemPlaces)
       : selectedObject?.startsWith("ground:")
         ? (() => {
             const gid = selectedObject.slice("ground:".length);
@@ -3585,7 +3630,11 @@ export default function App({
       : undefined;
   })();
   const dockedAtStation = !!heldBerth;
+  const contactKeyNow = useRef<string | undefined>(undefined);
+  contactKeyNow.current = contactKey;
   const live = useRef({
+    observer,
+    systemPlaces,
     canDeck: false,
     crouched,
     outsideView: false,
@@ -3627,6 +3676,8 @@ export default function App({
     shipHeading: 0,
   });
   live.current = {
+    observer,
+    systemPlaces,
     crouched,
     canDeck: acceptedInterior && installedSceneKey.current === sceneKey,
     outsideView,
@@ -4413,8 +4464,10 @@ export default function App({
       gameAudio.play("hatch-refused", 0.65);
     if (!tip || !command || !current || !live.current.actor?.connected) return;
     const target = tip.object.id;
-    // A window opens or the player goes elsewhere: the thing is done with.
+    // A window opens or the player goes elsewhere: the thing is done with. A target in space
+    // stays until it is let go or gone.
     if (
+      !contactKeyNow.current &&
       !/^(object|button|door|lift|place|mine-start|carve|mine-stop|mine-find)$/.test(
         command.kind,
       )
@@ -4557,7 +4610,180 @@ export default function App({
     }
   };
   /** The row of the tooltip with this key. False when there is none. */
+  /** The observer of this moment: the rows of the server are newer than the last render. */
+  const observerNow = (): Observer | undefined => {
+    const { observer } = live.current,
+      db = connection.current?.db;
+    if (!observer || !db) return undefined;
+    const now =
+      observer.pose === "space"
+        ? [...db.ownEvaBody.iter()].find(
+            (row) => row.characterId === live.current.actor?.id,
+          )
+        : db.visibleShipMotion.shipId.find(observer.shipId);
+    return now
+      ? { ...observer, x: now.x, y: now.y, vx: now.vx, vy: now.vy }
+      : observer;
+  };
+  const berthNow = () => {
+    const conn = connection.current,
+      { envelope, cruiseRelation } = live.current;
+    return conn
+      ? dockingPanel(
+          conn.db,
+          live.current.uiState.seated,
+          dockingCommands.request,
+          !!cruiseRelation && !!envelope && canDockItself(envelope),
+        )
+      : undefined;
+  };
+  /** Every way to select something in space ends here. */
+  const selectTarget = (id: string) => {
+    const conn = connection.current,
+      { observer, systemPlaces } = live.current;
+    if (!conn || !observer || !targetAt(conn.db, id, observer, systemPlaces))
+      return false;
+    setObjectMenuAt(undefined);
+    setSelectedObject(id);
+    return true;
+  };
+  const stepToTarget = (step: 1 | -1) => {
+    const conn = connection.current,
+      from = observerNow();
+    const next =
+      conn &&
+      from &&
+      stepTarget(
+        listTargets(conn.db, from, live.current.systemPlaces),
+        contactKeyNow.current,
+        step,
+      );
+    if (next) selectTarget(next);
+  };
+  const lastTarget = useRef<{
+    key: string;
+    at: number;
+    of: unknown;
+    view?: TargetView;
+    approach?: DockingPanelState["approach"];
+  }>(undefined);
+  /** The state and the actions of what is selected. The numbers have their own way. */
+  const readTarget = (): TargetView | undefined => {
+    const conn = connection.current,
+      key = contactKeyNow.current,
+      now = performance.now(),
+      last = lastTarget.current;
+    if (!conn || !key) return undefined;
+    // Read each frame. Ten times a second is enough for a word.
+    if (last?.key === key && last.of === live.current && now - last.at < 100)
+      return last.view;
+    const from = observerNow();
+    if (!from) return undefined;
+    const { systemPlaces, uiState } = live.current,
+      nav = uiState.tactical,
+      tip = /^(asteroid|salvage):/.test(key) ? readTip() : undefined,
+      berth = key.startsWith("space:station:") ? berthNow() : undefined,
+      docking =
+        berth && key.endsWith(":" + berth.stationId) ? berth : undefined;
+    const view = targetView(conn, key, {
+      from,
+      places: systemPlaces,
+      canFly: !!nav?.canPilot,
+      flying:
+        autopilot.active && autopilot.waypoint ? autopilot.waypoint : undefined,
+      offers:
+        tip?.object.id === key
+          ? tip.rows.filter(({ id }) =>
+              tip.object.offers.some((o) => o.id === id),
+            )
+          : [],
+      docking,
+      request: dockingCommands.request,
+    });
+    const approach =
+      docking?.approach && !/docked|releasing/.test(docking.phase)
+        ? docking.approach
+        : key.startsWith("space:gate:") && from.pose === "helm"
+          ? gateState(conn.db, key.slice("space:gate:".length))?.approach
+          : undefined;
+    lastTarget.current = { key, at: now, of: live.current, view, approach };
+    return view;
+  };
+  const chooseTarget = (row: string) => {
+    const conn = connection.current,
+      key = contactKeyNow.current,
+      view = readTarget(),
+      nav = live.current.uiState.tactical;
+    if (!conn || !key || !view?.rows.some((r) => r.id === row && r.allowed))
+      return;
+    switch (row) {
+      case FLY: {
+        const from = observerNow(),
+          goal =
+            from && targetCourse(conn.db, key, from, live.current.systemPlaces);
+        if (!goal || !nav) return;
+        autopilot.set(nav.scope, goal);
+        if (nav.canPilot && (autopilot.active || !stopField()))
+          orderAutopilot(goal);
+        return refresh((v) => v + 1);
+      }
+      case STOP_FLIGHT:
+        return orderAutopilot();
+      case GATE_OPEN:
+      case GATE_STOP:
+        return gateCommand(
+          row === GATE_OPEN ? "open" : "stop",
+          key.slice("space:gate:".length),
+        );
+      default:
+        return runTip(row);
+    }
+  };
+  /** The key for the first thing that can be done with the target. */
+  const useTarget = () => {
+    const { uiState, observer } = live.current;
+    if (!contactKeyNow.current || observer?.pose === "aboard") return false;
+    const view = readTarget(),
+      row = view?.rows.find((r) => r.key === "E");
+    if (row) chooseTarget(row.id);
+    else if (view?.docking && dockingKey(view.docking) && uiState.seated)
+      pressDocking(view.docking);
+    else return false;
+    return true;
+  };
+  const lastHint = useRef<{
+    at: number;
+    selected?: string;
+    hint?: TargetHint;
+  }>(undefined);
+  const dockingActions = () => ({
+    ...dockingCommands,
+    dockByItself: (on: boolean) => orderAutopilot(on ? "berth" : undefined),
+    useGate: gateCommand,
+  });
+  const pressDocking = (state: DockingPanelState) => {
+    const what = dockingKey(state);
+    if (what === "ask") dockingCommands.requestBerth("");
+    else if (what === "self") orderAutopilot("berth");
+  };
+  const gateCommand = createGateCommand(
+    dockingCommands.send,
+    (point) => {
+      const nav = live.current.uiState.tactical;
+      if (!nav?.canPilot || (!autopilot.active && stopField())) return;
+      autopilot.set(nav.scope, point);
+      if (point || autopilot.active) orderAutopilot(point);
+      else refresh((v) => v + 1);
+    },
+    () => {
+      const nav = live.current.uiState.tactical;
+      return nav && autopilot.waypoint?.scope === nav.scope
+        ? autopilot.waypoint
+        : undefined;
+    },
+  );
   const interact = (key: "E" | "X" = "E") => {
+    if (key === "E" && !talk.read() && useTarget()) return true;
     const row = readTip()?.rows.find((r) => r.key === key);
     if (row) runTip(row.id);
     return !!row;
@@ -4627,6 +4853,21 @@ export default function App({
                     const field = developerField.current() ?? readFieldBodies();
                     return field.length > 0 ? [...shared, ...field] : shared;
                   },
+                  placeAt: (x, y, slackM) => {
+                    const { observer } = live.current;
+                    return connection.current && observer
+                      ? placeAtPoint(
+                          connection.current.db,
+                          observer.systemId,
+                          { x, y },
+                          slackM,
+                        )
+                      : undefined;
+                  },
+                  placeOf: (key) =>
+                    connection.current
+                      ? placeSphere(connection.current.db, key)
+                      : undefined,
                   docks: () =>
                     connection.current && !onBench.current
                       ? stationDockingScene(
@@ -5253,50 +5494,65 @@ export default function App({
                   hatchGuidance: () => view.current?.hatchGuidance() ?? [],
                   salvageGuidance: () => view.current?.salvageGuidance() ?? [],
                   docking: {
-                    ...dockingCommands,
-                    dockByItself: (on) =>
-                      orderAutopilot(on ? "berth" : undefined),
-                    useGate: createGateCommand(
-                      dockingCommands.send,
-                      (point) => {
-                        const nav = live.current.uiState.tactical;
-                        if (
-                          !nav?.canPilot ||
-                          (!autopilot.active && stopField())
-                        )
-                          return;
-                        autopilot.set(nav.scope, point);
-                        if (point || autopilot.active) orderAutopilot(point);
-                        else refresh((v) => v + 1);
-                      },
-                      () => {
-                        const nav = live.current.uiState.tactical;
-                        return nav && autopilot.waypoint?.scope === nav.scope
-                          ? autopilot.waypoint
-                          : undefined;
-                      },
-                    ),
+                    ...dockingActions(),
                     read: () => {
                       if (!connection.current) return;
-                      const { db } = connection.current,
-                        { seated, tactical } = live.current.uiState,
-                        { request } = dockingCommands,
-                        waypoint =
-                          tactical &&
-                          autopilot.waypoint?.scope === tactical.scope
-                            ? autopilot.waypoint
-                            : undefined;
-                      return (
-                        dockingPanel(
-                          db,
-                          seated,
-                          request,
-                          !!cruiseRelation &&
-                            !!envelope &&
-                            canDockItself(envelope),
-                        ) ?? gatePanel(db, seated, request, waypoint)
+                      const { seated, tactical } = live.current.uiState;
+                      return jumpDriveHud(
+                        connection.current.db,
+                        seated,
+                        dockingCommands.request,
+                        tactical && autopilot.waypoint?.scope === tactical.scope
+                          ? autopilot.waypoint
+                          : undefined,
                       );
                     },
+                  },
+                  target: {
+                    read: readTarget,
+                    readings: () => {
+                      const conn = connection.current,
+                        key = contactKeyNow.current,
+                        from = observerNow();
+                      return conn && key && from
+                        ? targetReadings(
+                            conn,
+                            key,
+                            from,
+                            live.current.systemPlaces,
+                            lastTarget.current?.key === key
+                              ? lastTarget.current.approach
+                              : undefined,
+                          )
+                        : [];
+                    },
+                    choose: chooseTarget,
+                    select: selectTarget,
+                    hint: () => {
+                      const conn = connection.current,
+                        now = performance.now(),
+                        last = lastHint.current;
+                      if (!conn || !live.current.uiState.seated)
+                        return undefined;
+                      if (
+                        last &&
+                        last.selected === contactKeyNow.current &&
+                        now - last.at < 200
+                      )
+                        return last.hint;
+                      const hint = targetNear(
+                        conn.db,
+                        contactKeyNow.current,
+                        berthNow(),
+                      );
+                      lastHint.current = {
+                        at: now,
+                        selected: contactKeyNow.current,
+                        hint,
+                      };
+                      return hint;
+                    },
+                    docking: dockingActions(),
                   },
                   bodyCompass: (space) => view.current?.bodyCompass(space),
                   groundItems: () => view.current?.groundItemLabels() ?? [],
@@ -5632,11 +5888,9 @@ export default function App({
             offersAction,
             onObjectSelected: (id, menu) => {
               if (lifecycle.disposed) return;
-              if (id?.startsWith("space:")) {
-                setObjectMenuAt(undefined);
-                setSelectedObject(id);
-                return;
-              }
+              // Empty space lets go of nothing: the window has its own way out.
+              if (!id && contactKeyNow.current) return;
+              if (id && readTargetId(id) && selectTarget(id)) return;
               if (!menu && id && crateGesture.current?.defer(id)) return;
               const { helmMounts, bindings, uiState } = live.current;
               const selected = helmMounts.find(

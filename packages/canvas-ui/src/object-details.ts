@@ -7,8 +7,18 @@ import { drawFactList, type Fact } from "./kit/data/facts";
 import { drawButton, type KitButtonOptions } from "./kit/display/button";
 import { drawCallout, drawSurface } from "./kit/display/card";
 import { drawImage } from "./kit/display/media";
+import { createDockingPanel } from "./docking-panel";
+import {
+  drawTargetKind,
+  drawTargetNote,
+  drawTargetReadings,
+  readingsRevision,
+  type TargetActions,
+  type TargetView,
+} from "./target-window";
 import {
   alpha,
+  chamfer,
   clampLines,
   drawSeparator,
   drawText,
@@ -139,6 +149,9 @@ export interface ObjectDetailsState {
   status?: string;
   /** Compact text-only inspection with a contextual footer in place of a model preview. */
   summary?: string;
+  /** Something in space: its numbers, its state and its actions come from `target` of the
+   * actions while the window is open. */
+  target?: boolean;
   /** Commands of the thing itself. The window shows the rows of its tooltip, made from these. */
   actions: readonly { id: string; label: string; enabled: boolean }[];
 }
@@ -147,6 +160,9 @@ export interface ObjectDetailsActions {
     placementId: string,
     refresh: () => void,
   ): HTMLCanvasElement | undefined;
+  /** Shows the thing itself behind this part of the window, in CSS pixels, of which `seen` is
+   * not scrolled away. False: it cannot be shown now. */
+  live?(placementId: string, at: Rect, seen: Rect): boolean;
   fireMode?: (placement: string, mode: "rotating" | "salvo") => void;
   assignGroup?: (placement: string, group: number) => void;
   inspect?(): void;
@@ -212,6 +228,8 @@ const TOP = 52,
 export function createObjectDetailsUI(
   ui: CanvasUI,
   actions: ObjectDetailsActions,
+  /** For things in space. */
+  target: () => TargetActions | undefined = () => undefined,
 ) {
   const stack = new WindowStack(ui),
     images = new Map<string, HTMLImageElement>(),
@@ -222,8 +240,23 @@ export function createObjectDetailsUI(
     pending = false,
     rows: readonly ActionTipRow[] = [],
     disposed = false,
+    /** The window is measured, not painted. */
+    measuring = false,
+    view: TargetView | undefined,
+    /** Where the numbers of a target stand, and what they say. */
+    numbers: { at: Rect; shown: string; read: number } | undefined,
+    seen: Rect | undefined,
     scroll: ScrollState = scrollState();
+  const docking = createDockingPanel();
   const invalidate = () => ui.invalidate();
+  const measure = (width: number, draw: (r: Rect) => number) => {
+    measuring = true;
+    try {
+      return measureHeight(ui, width, draw);
+    } finally {
+      measuring = false;
+    }
+  };
   function close() {
     if (current?.placement?.pending) return;
     dismissedId = selectedId;
@@ -246,7 +279,31 @@ export function createObjectDetailsUI(
     }
     return image.complete && image.naturalWidth ? image : undefined;
   }
+  /** A hole in the window, with the thing itself behind it. */
+  function drawLive(r: Rect, state: ObjectDetailsState) {
+    if (!state.target || measuring || !actions.live) return false;
+    const css = (box: Rect) => ({
+      x: box.x * ui.scale,
+      y: box.y * ui.scale,
+      w: box.w * ui.scale,
+      h: box.h * ui.scale,
+    });
+    if (!actions.live(state.placementId, css(r), css(seen ?? r))) return false;
+    const c = ui.ctx;
+    c.save();
+    chamfer(ui, r, 8);
+    c.save();
+    c.clip();
+    c.clearRect(r.x, r.y, r.w, r.h);
+    c.restore();
+    c.strokeStyle = palette.line;
+    c.lineWidth = 1;
+    c.stroke();
+    c.restore();
+    return true;
+  }
   function drawPicture(r: Rect, state: ObjectDetailsState) {
+    if (drawLive(r, state)) return;
     const image =
       actions.preview?.(state.placementId, invalidate) ??
       (state.image ? bitmap(state.image) : undefined);
@@ -260,7 +317,11 @@ export function createObjectDetailsUI(
       image,
       status: image ? "ready" : failed ? "empty" : "pending",
       alt: state.name,
-      statusLabel: failed ? "No picture" : undefined,
+      statusLabel: !failed
+        ? undefined
+        : state.target
+          ? "Too far away to see"
+          : "No picture",
     });
   }
   /** What it is, how far away, and what state it is in. */
@@ -284,7 +345,8 @@ export function createObjectDetailsUI(
           at += 20;
         }
       };
-      line(state.category, palette.blue, 2);
+      if (state.target) at += drawTargetKind(ui, box, state.category, view);
+      else line(state.category, palette.blue, 2);
       if (side)
         drawText(ui, away, box.x + box.w, box.y, {
           size: 14,
@@ -305,7 +367,7 @@ export function createObjectDetailsUI(
       if (status) words(status, palette.muted, 2);
       return at - box.y;
     };
-    if (state.summary) y += identity({ ...r, y }) + 6;
+    if (state.summary && !state.target) y += identity({ ...r, y }) + 6;
     else if (short) {
       // A low window keeps the picture small, beside the words.
       const w = 104,
@@ -320,6 +382,17 @@ export function createObjectDetailsUI(
       drawPicture({ x: r.x, y, w: r.w, h: 150 }, state);
       y += 162;
       y += identity({ ...r, y }) + 6;
+    }
+    if (state.target && target()) {
+      const readings = target()!.readings(),
+        at = { ...r, y };
+      y += drawTargetReadings(ui, at, readings) + 6;
+      if (!measuring)
+        numbers = {
+          at: { ...at, h: y - at.y },
+          shown: readingsRevision(readings),
+          read: performance.now(),
+        };
     }
     for (const row of state.stats.filter(isMeter))
       y +=
@@ -362,6 +435,10 @@ export function createObjectDetailsUI(
               .join(" "),
           },
         ) + 10;
+    }
+    if (state.target) {
+      if (view?.note || view?.error) y += 8;
+      y += drawTargetNote(ui, { ...r, y }, view);
     }
     return y - r.y + 4;
   }
@@ -489,6 +566,15 @@ export function createObjectDetailsUI(
     if (state.placement) return drawPlacement(r, state.placement);
     let h = 0;
     if (state.fireGroup && actions.assignGroup) h = drawGun(r, state);
+    if (view?.docking && target())
+      h = docking.draw(
+        ui,
+        { ...r, h: Infinity },
+        view.docking,
+        target()!.docking,
+        invalidate,
+        true,
+      ).h;
     // The rows of the tooltip beside it, with the same keys and refusals.
     if (rows.length) {
       const touch = ui.pointerType === "touch";
@@ -504,8 +590,9 @@ export function createObjectDetailsUI(
           outline: true,
           pending: busy,
           choose: (id) => {
-            if (!pending && current?.placementId === state.placementId)
-              actions.choose?.(id);
+            if (pending || current?.placementId !== state.placementId) return;
+            if (state.target) target()?.choose(id);
+            else actions.choose?.(id);
           },
         },
       );
@@ -517,6 +604,15 @@ export function createObjectDetailsUI(
     /** Where it is, while it is open. */
     bounds: () => stack.windows[0]?.rect,
     close,
+    /** Every frame: paints the numbers of a target again when they changed, five times a
+     * second at most, and nothing else of the window. */
+    refreshNumbers() {
+      const now = performance.now();
+      if (!numbers || !stack.windows.length || now - numbers.read < 200) return;
+      numbers.read = now;
+      const next = readingsRevision(target()?.readings() ?? []);
+      if (next !== numbers.shown) ui.invalidatePart(numbers.at);
+    },
     /** The wheel over this window never reaches the world behind it. */
     scroll(delta: number, x?: number, y?: number) {
       const window =
@@ -536,9 +632,12 @@ export function createObjectDetailsUI(
       offers: readonly ActionTipRow[] = [],
     ) {
       if (disposed) return;
-      rows = offers;
+      const live = state?.target ? target()?.read() : undefined;
+      view = live?.id === state?.placementId ? live : undefined;
+      rows = view?.rows ?? offers;
       current = state;
       pending = busy;
+      numbers = undefined;
       if (!state) {
         stack.close("object-details");
         selectedId = "";
@@ -558,11 +657,9 @@ export function createObjectDetailsUI(
       // window opens at its size and does not grow while it is read.
       const width = Math.min(340, ui.width - 16) - PAD * 2;
       const short = ui.height < 560;
-      const footerH = measureHeight(ui, width, (box) =>
-        drawFooter(box, state, busy),
-      );
+      const footerH = measure(width, (box) => drawFooter(box, state, busy));
       const content = (r: Rect) => drawFacts(r, state, short);
-      const contentH = state.placement ? 0 : measureHeight(ui, width, content);
+      const contentH = state.placement ? 0 : measure(width, content);
       const tail = footerH ? footerH + PAD + (contentH ? PAD : 0) : PAD;
       stack.resize("object-details", {
         w: 340,
@@ -597,6 +694,7 @@ export function createObjectDetailsUI(
       // The controls stay in view while the facts scroll. In a window too low
       // for both they follow the facts.
       const pinned = footerH > 0 && room >= Math.min(90, contentH);
+      seen = { ...body, h: pinned ? room : r.h - TOP - PAD };
       scrollView(
         ui,
         "object-details",

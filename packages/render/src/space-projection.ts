@@ -4,7 +4,8 @@ import type { Matrix } from "@babylonjs/core/Maths/math.vector";
  * size is a fraction of its height. */
 export type ScreenFrame = { x: number; y: number; size: number };
 export type SpaceTrack = {
-  /** `space:<kind>:<id>` for an entity; absent for a plain point. */
+  /** `space:<kind>:<id>` for an entity, `asteroid:<id>` or `salvage:<id>`; absent for a plain
+   * point. */
   key?: string;
   /** Accepted world position, used when nothing is drawn for the key yet. */
   x?: number;
@@ -43,7 +44,7 @@ export function projectTracks(
   resolve: (kind: string, id: string) => Sphere | "gone" | "hidden" | undefined,
 ): (ScreenFrame | "gone" | undefined)[] {
   return tracks.map(({ key, x, y }) => {
-    const [, kind, id] = key?.match(/^space:([^:]+):(.+)$/) ?? [];
+    const [, kind, id] = key?.match(/^(?:space:)?([^:]+):(.+)$/) ?? [];
     const drawn = kind ? resolve(kind, id) : undefined;
     if (drawn === "gone") return "gone";
     if (drawn === "hidden") return;

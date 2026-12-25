@@ -418,7 +418,7 @@ export function dockingPanel(
   request: { pending: boolean; error: string },
   /** Its computer and its engines could follow the docking control of a station. */
   follows = false,
-): DockingPanelState | undefined {
+): (DockingPanelState & { stationId: string }) | undefined {
   if (!pilot) return;
   const near = around(db);
   if (!near?.motion || near.visit) return;
@@ -428,6 +428,7 @@ export function dockingPanel(
     middle = middleOf(host);
   const status = traffic(db, host.stationId, shipId);
   const base = {
+    stationId: host.stationId,
     station: host.name,
     rangeM: Math.hypot(motion.x - middle.x, motion.y - middle.y),
     pending: request.pending,
