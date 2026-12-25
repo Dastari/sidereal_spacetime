@@ -61,6 +61,7 @@
     "./station-shuttles": "./src/station-shuttles.ts",
     "./contraband": "./src/contraband.ts",
     "./supercruise": "./src/supercruise.ts",
+    "./flight-speeds": "./src/flight-speeds.ts",
     "./station-seats": "./src/station-seats.ts",
     "./station-posts": "./src/station-posts.ts",
     "./station-people-change": "./src/station-people-change.ts",

@@ -1,7 +1,8 @@
 import { cruiseBrakeM } from "./afterburner";
+import { TRANSIT_SPEED } from "./flight-speeds";
 import { MAX_SPACE_COORDINATE_METERS, type SpacePoint } from "./spatial-cells";
 
-export const TRANSIT_SPEED = 200_000;
+export { TRANSIT_SPEED };
 export const AUTO_TRANSIT_DISTANCE = 10_000;
 /** Ticks a running field survives a pending flight or power solve (300 ms). */
 export const TRANSIT_HOLD_TICKS = 6;
