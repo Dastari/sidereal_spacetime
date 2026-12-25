@@ -641,7 +641,7 @@ export function strutPieces(size: StrutSize, fine = true): MovingPiece[] {
       { cut: u * 0.36, soft: [0.7, 0.75], skin: "plain" },
     );
     d.box(
-      "foot",
+      "toe",
       "secondary",
       [-u * 0.66, u * 0.66],
       [-v * 0.56, v * 0.56],
@@ -684,7 +684,7 @@ export function strutPieces(size: StrutSize, fine = true): MovingPiece[] {
         { skin: "plain", shade: 1.3 },
       );
       d.box(
-        "foot",
+        "toe",
         "secondary",
         span(0.2, toe * 0.9),
         [-v * 0.64, v * 0.64],
