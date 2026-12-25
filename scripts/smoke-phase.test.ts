@@ -6,7 +6,6 @@ import {
   sendSeatedPilotIntent,
   LATE_COMMAND_MESSAGE,
   STALE_SHIP_POWER_MESSAGE,
-  waitForFreshShipPowerTick,
 } from "./smoke-phase";
 
 function makeConn(
@@ -204,38 +203,16 @@ describe("smoke-phase (#230)", () => {
     expect(f.insertCbs.size).toBe(0);
   });
 
-  it("wakes immediately on ownShipPower.onUpdate and cleans up listeners", async () => {
-    const f = makeConn(10n);
-    const pending = waitForFreshShipPowerTick(f.conn, {
-      phase: "test-wake",
-      minTickDelta: 2n,
-      timeoutMs: 2000,
-    });
-    expect(f.insertCbs.size).toBe(1);
-    expect(f.updateCbs.size).toBe(1);
-
-    // Tick 11 is not yet >= 12.
-    f.advanceTick(11n, true);
-    // Tick 12 satisfies minTickDelta = 2n.
-    f.advanceTick(12n, true);
-
-    await expect(pending).resolves.toBe(12n);
-    expect(f.insertCbs.size).toBe(0);
-    expect(f.updateCbs.size).toBe(0);
-  });
-
-  it("re-syncs to the next fresh power tick ONLY on exact stale-power rejection and never retries occupy-station errors", async () => {
+  it("steers again ONLY after an exact stale-power refusal, while the row of the power stays the same", async () => {
     const f = makeConn(100n);
     let seq = 0n;
     const nextSequence = () => ++seq;
 
-    // Case 1: transient stale-power rejection on first send -> waits for next tick and succeeds with fresh sequence.
+    // Case 1: refused twice because the server is behind -> sends again with a fresh sequence.
     let calls = 0;
     f.setIntent.mockImplementation(async () => {
       calls++;
       if (calls <= 2) {
-        const tick = 101n + BigInt(calls);
-        setTimeout(() => f.advanceTick(tick, true), 5);
         throw Object.assign(
           new Error(
             calls === 1 ? STALE_SHIP_POWER_MESSAGE : LATE_COMMAND_MESSAGE,
@@ -244,7 +221,6 @@ describe("smoke-phase (#230)", () => {
         );
       }
     });
-    setTimeout(() => f.advanceTick(101n, true), 5);
     await sendSeatedPilotIntent({
       phase: "ifcs:accel",
       conn: f.conn,
@@ -263,7 +239,6 @@ describe("smoke-phase (#230)", () => {
         name: "SenderError",
       }),
     );
-    setTimeout(() => f.advanceTick(104n, true), 5);
     await expect(
       sendSeatedPilotIntent({
         phase: "alpha:authoritative-flight:set-intent",
@@ -276,30 +251,6 @@ describe("smoke-phase (#230)", () => {
       /\[smoke phase=alpha:authoritative-flight:set-intent\] Occupy the control station to pilot/,
     );
     expect(f.setIntent).toHaveBeenCalledTimes(1);
-  });
-
-  it("waitForFreshShipPowerTick ignores mismatched instanceRevision and honors minTick", async () => {
-    const f = makeConn(20n, {
-      powerInstanceRevision: 1n,
-      accessInstanceRevision: 2n,
-    });
-    const pending = waitForFreshShipPowerTick(f.conn, {
-      phase: "test-rev",
-      minTickDelta: 1n,
-      minTick: 22n,
-      timeoutMs: 2000,
-    });
-
-    // Tick 21 is below minTick and has wrong instanceRevision.
-    f.advanceTick(21n, true, 1n);
-    // Tick 22 has wrong instanceRevision.
-    f.advanceTick(22n, true, 1n);
-    // Tick 23 matches instanceRevision === 2n and >= 22n.
-    f.advanceTick(23n, true, 2n);
-
-    await expect(pending).resolves.toBe(23n);
-    expect(f.insertCbs.size).toBe(0);
-    expect(f.updateCbs.size).toBe(0);
   });
 
   it("enterNativePilotSeatFresh waits for flight, physics and power, not for a newer tick", async () => {

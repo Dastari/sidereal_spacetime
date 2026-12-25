@@ -580,7 +580,6 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       Object.fromEntries(
         NAMES.map((who) => [who, [...(runs[what]?.[who] ?? [])].sort()]),
       );
-    // The pilot sees the tick of the last solve in it. Somebody at rest sees only changes.
     // The fuel line shows a tenth of a litre and a plume a sixteenth of full thrust: in these few
     // steps each of them changes at least once.
     const power = ["ownShipPower"],
@@ -596,7 +595,7 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       // The Watch flies its round in the hall where the visitor stands.
       patrol = ["visibleDrones"];
     expect(listed("rest")).toEqual({
-      pilot: power,
+      pilot: [],
       guest: [],
       watcher: [],
       visitor: patrol,

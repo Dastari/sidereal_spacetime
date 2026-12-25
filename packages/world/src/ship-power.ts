@@ -1645,18 +1645,6 @@ export const powerDeviceProjection = t.row("ShipPowerDeviceStatus", {
   /** Watts into a store, or out of it when negative. */
   flowW: t.f64(),
 });
-/** The sender's active character sits at the helm of this ship. */
-function pilotsShip(
-  ctx: ReadContext,
-  shipId: string,
-  actors = activeCharacterListFor(ctx.db, ctx.sender),
-) {
-  return actors.some(
-    ({ id }) =>
-      ctx.db.constructionPilotSeat.characterId.find(id)?.shipId === shipId ||
-      ctx.db.station.shipId.find(shipId)?.occupantId === id,
-  );
-}
 const shorts = new Map<string, { supplyJson: string; shortJson: string }>();
 /** Written by the solve only when it changes, so this is read once and kept. */
 function shortOf(shipId: string, supplyJson: string) {
@@ -1682,18 +1670,15 @@ function shortOf(shipId: string, supplyJson: string) {
   }
   return known.shortJson;
 }
-/** `tick` is the last solve for the pilot, whose client paces steering by it. For everybody else
- * it is the last solve that changed something, so the row changes only with its figures and the
- * view does not run at every step (#512). */
+/** `tick` is the last solve that changed something, so the row changes only with its figures and the
+ * view does not run at every step (#512, for pilots #616). */
 export function ownShipPower(ctx: ReadContext) {
   const { ids, actors } = readableShipsWithActors(ctx),
     owned = ownedShips(ctx);
   return [...ids].flatMap((id) => {
     const row = currentShipPower(ctx, id);
     if (!row) return [];
-    const { tick } = pilotsShip(ctx, id, actors)
-      ? row
-      : ctx.db.shipPowerState.shipId.find(id)!;
+    const { tick } = ctx.db.shipPowerState.shipId.find(id)!;
     const {
       shipId,
       instanceRevision,
