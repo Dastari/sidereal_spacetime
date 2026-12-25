@@ -859,7 +859,9 @@ vi.mock("./ship-manifest", () => ({
     [...db.stores].map(([definitionId, quantity]) => ({
       definitionId,
       quantity,
+      rootContainerId: "grid-crate",
     })),
+  gridRoots: () => new Set(["grid-crate"]),
   consumeShipStores: (ctx: any, _id: string, item: string, n: number) =>
     ctx.db.stores.set(item, ctx.db.stores.get(item) - n),
 }));
