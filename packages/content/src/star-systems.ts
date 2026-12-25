@@ -40,7 +40,7 @@ export interface StarSystem {
   depot: ServiceDepot;
   /** How the rocks of its fields look; it says nothing about what is in them. */
   rocks: "stone" | "ice";
-  /** Where its jump gate stands. Ships that arrive leave it towards +y. */
+  /** Where its jump gate stands, and which way ships fly in. They come out the other way round. */
   gate: { x: number; y: number; heading: number };
 }
 
@@ -180,7 +180,8 @@ const iceField = (
   dangerLevel: 60,
   policeLevel: 0,
 });
-const GATE = { ...near(GREGALE, 70, -190), heading: 0 };
+/** Ships come in from Bosona flying north, so they come out flying north, and go back in flying south. */
+const GATE = { ...near(GREGALE, 70, -190), heading: Math.PI };
 
 export const ACUBENS: StarSystem = {
   id: "3ad2d360-961a-5d83-8dd4-9ce340bca4be",

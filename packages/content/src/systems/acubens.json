@@ -177,7 +177,7 @@
       "name": "Bosona Gate",
       "x": 648427468,
       "y": -446638924,
-      "heading": 0,
+      "heading": 3.141592653589793,
       "look": "ring",
       "destinationSystemId": "ad7bf00a-caa0-50ee-b307-332afaac71a1",
       "destinationGateId": "gate-acubens-from-bosona"

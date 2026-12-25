@@ -36,6 +36,7 @@ import {
   quantumFuelRequiredL,
 } from "@sidereal/sim/jump-drive";
 import {
+  GATE_LANE_M,
   gateAdvice,
   gateApproach,
   gateFare,
@@ -519,7 +520,7 @@ export function gatePanel(
             text,
             distanceM,
             speedMs: Math.hypot(ship.vx, ship.vy),
-            offsetM: inGate(gate, ship).side,
+            offsetM: inGate(gate, ship).side - GATE_LANE_M,
           }
         : undefined,
   });
