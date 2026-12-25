@@ -38,7 +38,8 @@ export const FACTORY_PROFILES = {
   drydock: machine("Assemble and launch", 8, 4, 410, 0, 32768),
   fabricator_sm: machine("Print and finish", 2, 2, 5, 0, 1024),
   fabricator_md: machine("Machine and fit", 3, 2, 24, 0, 2048),
-  fabricator_lg: machine("Assemble on gantry", 5, 3, 76, 0, 8192),
+  // Holds the 27 t of the largest reactor.
+  fabricator_lg: machine("Assemble on gantry", 5, 3, 76, 0, 32768),
   recycler: machine("Shred and sort", 3, 2, 17, 0, 48),
 } satisfies Record<Facility, ReturnType<typeof machine>>;
 

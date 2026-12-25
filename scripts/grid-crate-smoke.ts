@@ -16,6 +16,7 @@ import {
 } from "../packages/sim/src/cargo-containers";
 import { prefabEvaModel } from "../packages/sim/src/eva";
 import { prefabCargoSockets } from "../packages/sim/src/prefab-cargo-sockets";
+import { FITTED_STORAGE } from "../packages/sim/src/fitted-storage";
 import { prefabToShipMetres } from "../packages/sim/src/prefab-construction";
 import { standsOnCargoGrid } from "../packages/sim/src/grid-storage";
 import { shipLogicModel } from "../packages/sim/src/ship-logic-model";
@@ -274,7 +275,8 @@ export async function gridCrateSmoke(
     assert(onGrid(), "back on the grid");
 
     const lockers = prefabCargoSockets(doc, 0, STARTER_CATALOG).filter(
-      ({ key }) => key.startsWith("cabin/"),
+      ({ key, designId }) =>
+        key.startsWith("cabin/") && !FITTED_STORAGE[designId],
     );
     await store(
       forLocker!,

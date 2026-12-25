@@ -6,7 +6,6 @@
  */
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
@@ -19,6 +18,7 @@ import { shopFigureLook } from "@sidereal/content/station-shop-keepers";
 import { createVoxelCrewVisual } from "../crew/voxel-crew";
 import { createVoxelCrewOutfit } from "../crew/voxel-crew-outfit";
 import { type LivingBody, livingBody } from "../station-people/body";
+import { pointsOf } from "../compact-geometry";
 import { addFarVersion, plainerVersion } from "../screen-detail";
 import { bake, dress, type Finishes, still } from "./bake";
 
@@ -213,10 +213,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         // Figures are joined with the goods around them later, in one version.
         const far = look.figure
           ? undefined
-          : await plainerVersion(
-              VertexData.ExtractFromMesh(part, true, true),
-              FAR_TRIANGLES,
-            );
+          : await plainerVersion(pointsOf(part), FAR_TRIANGLES);
         if (disposed || scene.isDisposed) return undefined;
         part.parent = node;
         part.isVisible = true;

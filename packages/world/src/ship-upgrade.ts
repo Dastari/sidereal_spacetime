@@ -1,3 +1,5 @@
+import { ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
+import { settleAmmoStores } from "./ship-ammo-stores";
 import {
   isWayfarerHullAccessProfile,
   HULL_ACCESS_DOORS,
@@ -1021,6 +1023,24 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
   }[] = [];
   for (const b of bindings) {
     boundRoots.set(b.containerId, b);
+    // Rounds go along with their gun or magazine (`settleAmmoStores`), where that stays.
+    const mountId = ammoStoreMount(b.placedObjectId);
+    if (mountId) {
+      const partOf = (doc: ShipPrefabDocumentV1) =>
+        doc.mounts.find((m) => m.id === mountId)?.component;
+      if (
+        partOf(sourcePrefab) !== partOf(targetPrefab) &&
+        rowsWhere(
+          ctx.db,
+          "inventoryItem",
+          (r) => r.containerId === b.containerId,
+        ).length
+      )
+        refuse(
+          `${mountId} has rounds in it and is not in the target revision; take them out first`,
+        );
+      continue;
+    }
     const key = b.placedObjectId.startsWith(prefix)
       ? b.placedObjectId.slice(prefix.length)
       : "";
@@ -1601,6 +1621,7 @@ export function upgradePrefabShip(ctx: Context, args: UpgradePrefabShipArgs) {
     fail("Upgraded ship did not board the owner with active access");
   if (archiveJson(mapRowCounts(ctx.db)) !== mapBefore)
     fail("Upgrade would change map state; aborted");
+  settleAmmoStores(ctx, S);
   record({
     mode: kind,
     ...plan.summary,

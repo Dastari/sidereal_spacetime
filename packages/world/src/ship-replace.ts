@@ -187,6 +187,14 @@ function requireCurrentDryRun(
     fail("the goods aboard changed since the dry run; run it again");
 }
 
+/** Whoever visits a station is still admitted to the world through the ship they came in (#1542).
+ * Without that row they cannot enter the game again, so it outlives the old ship. */
+const staysAshore = (
+  { parked, actor }: { parked: boolean; actor: { id: string } },
+  table: keyof Db,
+  row: Row,
+) => parked && table === "worldAdmission" && row.characterId === actor.id;
+
 /** Read-only planning. A dry-run writes only the private operation ledger. */
 export function planPrefabReplacement(
   ctx: Context,
@@ -397,17 +405,18 @@ export function planPrefabReplacement(
       table,
       rows(ctx.db, table).filter(
         (r) =>
-          relatedIds.has(r.id) ||
-          REF_FIELDS.some((k) => relatedIds.has(r[k])) ||
-          (!parked &&
-            [
-              "constructionLocation",
-              "worldAdmission",
-              "input",
-              "couchSeat",
-              "constructionPilotSeat",
-            ].includes(table) &&
-            r.characterId === actor.id),
+          !staysAshore({ parked, actor }, table, r) &&
+          (relatedIds.has(r.id) ||
+            REF_FIELDS.some((k) => relatedIds.has(r[k])) ||
+            (!parked &&
+              [
+                "constructionLocation",
+                "worldAdmission",
+                "input",
+                "couchSeat",
+                "constructionPilotSeat",
+              ].includes(table) &&
+              r.characterId === actor.id)),
       ),
     );
   // A foreign actor reference on any selected presence row is a fail-closed boundary.
@@ -633,6 +642,14 @@ export function applyPrefabReplacement(
   if (ship.revision <= p.ship.revision)
     ctx.db.ship.id.update({ ...ship, revision: p.ship.revision + 1n });
   if (p.shipRows.get("shipIssue")?.length) noteShipIssue(ctx, p.ship.id);
+  // Whoever is brought back to it from a station comes to the entrance of the new one.
+  const visit = ctx.db.stationVisit?.characterId.find(p.actor.id);
+  if (visit?.returnShipId === p.ship.id)
+    ctx.db.stationVisit.characterId.update({
+      ...visit,
+      returnX: next.spawnX,
+      returnY: next.spawnY,
+    });
   // Source identity sets still identify all newly created source-scoped rows; other rows must remain identical.
   const related = new Set<unknown>([p.ship.id, p.deck.id]);
   const newObjectIds = new Set(
@@ -649,19 +666,20 @@ export function applyPrefabReplacement(
   for (const [table, before] of protectedRows) {
     const after = otherRows(table).filter(
       (r) =>
-        !related.has(r.id) &&
-        !REF_FIELDS.some((k) => related.has(r[k])) &&
-        !(
-          !p.parked &&
-          [
-            "constructionLocation",
-            "worldAdmission",
-            "input",
-            "couchSeat",
-            "constructionPilotSeat",
-          ].includes(String(table)) &&
-          r.characterId === p.actor.id
-        ),
+        staysAshore(p, table, r) ||
+        (!related.has(r.id) &&
+          !REF_FIELDS.some((k) => related.has(r[k])) &&
+          !(
+            !p.parked &&
+            [
+              "constructionLocation",
+              "worldAdmission",
+              "input",
+              "couchSeat",
+              "constructionPilotSeat",
+            ].includes(String(table)) &&
+            r.characterId === p.actor.id
+          )),
     );
     // Personal containers may carry the retained ship id; compare inventory separately below.
     if (

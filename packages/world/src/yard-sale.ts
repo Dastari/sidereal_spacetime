@@ -6,6 +6,7 @@
 import { SenderError } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { CREDITS } from "@sidereal/content/currencies";
+import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import { shipLeftovers } from "@sidereal/sim/ship-build-contents";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
@@ -19,6 +20,7 @@ import { LINE_ABOARD } from "./factory-floor-space";
 import { isShipLockedInTransit } from "./gate-hold";
 import { containerName, otherStorageOf, roomOfContainer } from "./grid-storage";
 import type world from "./index";
+import { ammoBoxes } from "./ship-ammo-stores";
 import { contentsOf } from "./ship-build";
 import { shipPrefabBinding } from "./ship-logic";
 import { berthClaimOf } from "./station-berths";
@@ -60,6 +62,8 @@ function ownShipsAt({ db }: Reader, actor: Actor, stationId: string) {
 
 /** What lies in the holds and lockers and on the floor: "3 things in Weapon locker (Armory)". */
 function leftAboard({ db }: Reader, shipId: string): string[] {
+  // Rounds in guns and magazines go to the Freight exchange.
+  const rounds = new Set(ammoBoxes(db, shipId).values());
   const boxes = new Map(
     [
       ...[...db.inventoryContainer.by_ship.filter(shipId)].filter(
@@ -71,6 +75,7 @@ function leftAboard({ db }: Reader, shipId: string): string[] {
   );
   return [...boxes.values()]
     .flatMap((box) => {
+      if (rounds.has(box.id)) return [];
       const things = [...db.inventoryItem.by_container.filter(box.id)].reduce(
         (sum, item) => sum + (item.quantity ?? 1),
         0,
@@ -133,10 +138,17 @@ function used({ db }: Reader, shipId: string) {
   return (
     binding && {
       ...{ binding },
-      ship: usedShip(binding.doc, binding.catalog, {
-        voxels: [...db.shipVoxelDamage.by_ship.filter(shipId)],
-        components: [...db.shipComponentDamage.by_ship.filter(shipId)],
-      }),
+      ship: usedShip(
+        binding.doc,
+        binding.catalog,
+        {
+          voxels: [...db.shipVoxelDamage.by_ship.filter(shipId)],
+          components: [...db.shipComponentDamage.by_ship.filter(shipId)],
+        },
+        [...db.shipCargoContainer.by_ship.filter(shipId)].flatMap(
+          ({ sizeClass }) => cargoContainerSpec(sizeClass)?.sizeClass ?? [],
+        ),
+      ),
     }
   );
 }
@@ -200,7 +212,7 @@ export function sellShipToYard(
   if (credits < expectedCredits) fail(SHOP_REFUSAL_TEXT["price-changed"]);
   if (credits < 1n) fail(SHOP_REFUSAL_TEXT["no-purse"]);
 
-  // No ship can be unloaded by hand, so the rounds in its magazines wait at the Freight exchange.
+  // The rounds in its guns and magazines wait at the Freight exchange.
   const { rounds } = shipLeftovers(
     {
       comesOut: binding.doc.mounts.map((m) => ({ ...m, kind: "mount" })),

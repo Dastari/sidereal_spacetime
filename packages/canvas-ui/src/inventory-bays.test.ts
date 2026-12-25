@@ -40,7 +40,7 @@ test("a rack takes the kind each place is made for, and says why not", () => {
   expect(ok(pistol, "compact-pistol")).toBe(true);
   expect(ok(pistol, "rifle")).toBe(false);
   expect(bayRefusal(gun!, false)).toBe("Long guns only");
-  expect(bayRefusal(gun!, true)).toBe("Something hangs here already");
+  expect(bayRefusal(gun!, true)).toBe("Something is here already");
   expect(bayRefusal(stand.policy.slots[0]!, false)).toBe(
     "Helmets and hats only",
   );

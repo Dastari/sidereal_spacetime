@@ -229,7 +229,7 @@ function parseTransitStructureSpec(specJson: string): TransitStructureSpec {
     fail("Unknown look of a gate");
   return spec;
 }
-const lookOf = (structure: StructureRow) =>
+export const lookOf = (structure: StructureRow) =>
   gateLook(parseTransitStructureSpec(structure.specJson).look);
 const durationsOf = (structure: StructureRow, look: GateLook) =>
   gateDurations(look, structure, {
@@ -277,6 +277,7 @@ export const gateLeadsOut = (
 ) =>
   [...db.transitGateStructure.by_system.filter(systemId)].some(
     (row) =>
+      !!row.destinationSystemId &&
       row.destinationSystemId !== systemId &&
       row.powered &&
       !row.faultCode &&
@@ -535,6 +536,40 @@ function isActiveSequencePhase(phase: string): boolean {
     phase === "exit"
   );
 }
+
+/** A ship is on its way into this gate, or out of it. */
+export const gateIsBusy = (
+  db: Pick<Context["db"], "transitGateState">,
+  gateId: string,
+) =>
+  [...db.transitGateState.iter()].some(
+    (state) =>
+      isActiveSequencePhase(state.phase) &&
+      (state.gateId === gateId || state.destinationGateId === gateId),
+  );
+/** The state of a gate that nobody has used yet. */
+export const newGateState = (
+  gate: Pick<
+    StructureRow,
+    "gateId" | "systemId" | "kind" | "powered" | "powerAvailableMW"
+  >,
+  micros: bigint,
+): StateRow => ({
+  ...fromSimState(
+    createTransitGateState(
+      {
+        gateId: gate.gateId,
+        kind: gate.kind as TransitStructureSpec["kind"],
+        originSystemId: gate.systemId,
+        powerAvailableMW: gate.powered ? gate.powerAvailableMW : 0,
+      },
+      micros,
+    ),
+    gate.systemId,
+    "",
+  ),
+  revision: 1n,
+});
 
 function isPreCommitPhase(phase: string): boolean {
   return phase === "alignment" || phase === "charging" || phase === "opening";

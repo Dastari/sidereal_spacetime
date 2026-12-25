@@ -3,7 +3,7 @@ import { furnishingState } from "./ship-furnishings-tables";
 import type { FurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
 import {
   prefabOrigin,
-  readShipPrefab,
+  sharedShipPrefab,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
@@ -161,11 +161,16 @@ function safePrefabObstacles(
   }
 }
 function safePrefabOrigin(document: {
-  prefab?: { document?: unknown };
+  prefab?: { document?: unknown; catalog?: unknown };
 }): readonly [number, number] | undefined {
   if (!document.prefab?.document) return undefined;
   try {
-    return prefabOrigin(readShipPrefab(document.prefab.document));
+    return prefabOrigin(
+      sharedShipPrefab(
+        document.prefab.document,
+        String(document.prefab.catalog),
+      ),
+    );
   } catch {
     return undefined;
   }
@@ -179,7 +184,10 @@ function safePrefabJumpBinding(
 ) {
   if (!document.prefab?.document || !document.prefab.catalog) return undefined;
   try {
-    const doc = readShipPrefab(document.prefab.document);
+    const doc = sharedShipPrefab(
+      document.prefab.document,
+      String(document.prefab.catalog),
+    );
     const catalog = prefabComponentCatalogFor(String(document.prefab.catalog));
     const deckOrder =
       document.layout?.decks?.find((d) => d.id === deckId)?.order ?? 0;

@@ -47,6 +47,7 @@ import {
 } from "./prefab-ship-pins";
 import { readFileSync } from "node:fs";
 import {
+  deriveInterior,
   readShipPrefab,
   sharedShipPrefab,
 } from "@sidereal/content/ship-prefab";
@@ -131,7 +132,7 @@ test("Sentinel can black-start, feed and cool all four guns from real modules", 
     report.data.controlSlotsUsed,
   );
   expect(report.weapons.ammo).toMatchObject([
-    { type: "ac-30mm", stockRounds: 10_000, useRoundsPerS: 32 },
+    { type: "ac-30mm", stockRounds: 11_200, useRoundsPerS: 32 },
   ]);
   const devices = powerDevices(compiled.input, "combat");
   const first = stepPower(
@@ -226,7 +227,7 @@ test(
       expect(pin.issueStock).toEqual([
         {
           socketKey: "lock/shipyard.equipment.wall-locker",
-          containerName: "EVA suit locker",
+          containerName: "Suit locker",
           kit: "eva-suit",
         },
       ]);
@@ -670,6 +671,10 @@ test("a ship is checked once, and every later one of its kind is the same ship",
   expect(shared).toEqual(first.prefab);
   expect(sharedShipPrefab(stored(), first.catalogRevision)).toBe(shared);
   expect(sharedShipPrefab(stored(), "another")).not.toBe(shared);
+  // Its rooms are worked out once. The plan of an editor may change, so there they are not kept.
+  expect(deriveInterior(shared)).toBe(deriveInterior(shared));
+  expect(deriveInterior(shared)).toEqual(deriveInterior(first.prefab));
+  expect(deriveInterior(first.prefab)).not.toBe(deriveInterior(first.prefab));
   // The place to stand was found for one body, and is not lent to a wider one.
   expect(() => place(3.9)).toThrow("No safe spawn");
 });

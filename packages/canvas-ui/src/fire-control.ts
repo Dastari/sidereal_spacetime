@@ -3,6 +3,7 @@ import { drawButton } from "./kit/display/button";
 import { drawPlate, drawValueTag } from "./kit/display/hud";
 import { drawText, textWidth, nameText } from "./kit/display/text";
 import type { Rect } from "./layout";
+import type { LinePen } from "./line-pen";
 import { palette, type CanvasUI } from "./toolkit";
 
 export type BatterySlot = { number: number; guns: number; missiles: number };
@@ -102,6 +103,82 @@ const coneTone = (f: FireCone) =>
       ? palette.gold
       : palette.blue;
 
+const aimedBy = (
+  overlay: FireOverlay,
+  missile: FireControl["missile"],
+): FireOverlay =>
+  // A held lock aims the missiles, so the pointer has no say.
+  missile?.target && missile.alone
+    ? { ...overlay, inside: true, distance: 0, pointer: undefined }
+    : overlay;
+
+/** Changes when the lines of `drawFireLines` move or get another colour. */
+export function fireLineRevision(
+  overlay: FireOverlay | undefined,
+  missile: FireControl["missile"],
+  w: number,
+  h: number,
+) {
+  if (!overlay) return "";
+  const f = aimedBy(overlay, missile);
+  const key = (p?: P) =>
+    p ? Math.round(p.x * w) + "," + Math.round(p.y * h) : "-";
+  return [f, ...(f.others ?? [])]
+    .flatMap((o) => [
+      key(o.origin),
+      ...o.edges.map(key),
+      key(o.inner[0]),
+      key(o.inner[Math.floor(o.inner.length / 3)]),
+      key(o.inner[Math.floor((o.inner.length * 2) / 3)]),
+      o.range,
+      coneTone(o),
+    ])
+    .concat(f.distance > 1 ? key(f.pointer) : "")
+    .join("/");
+}
+
+/** The cones and ranges of the selected mounts and the line to the pointer. */
+export function drawFireLines(
+  pen: LinePen,
+  overlay: FireOverlay,
+  missile: FireControl["missile"],
+  w: number,
+  h: number,
+) {
+  const f = aimedBy(overlay, missile);
+  const at = (p: P) => ({ x: p.x * w, y: p.y * h });
+  const all = (points: readonly (P | undefined)[]) =>
+    points.map((p) => p && at(p));
+  function cone(f: FireCone, strength: number) {
+    const color = coneTone(f),
+      origin = at(f.origin),
+      outer = all(f.outer);
+    if (f.edges.length) {
+      pen.fill([origin, ...outer.filter((p) => p !== undefined)], {
+        color,
+        alpha: 0.06 * strength,
+      });
+      for (const edge of f.edges)
+        pen.stroke([origin, at(edge)], { color, alpha: 0.72 * strength });
+    }
+    pen.stroke(outer, { color: palette.gold, alpha: 0.7 * strength });
+    pen.stroke(all(f.inner), {
+      color: palette.blue,
+      alpha: 0.64 * strength,
+      dashed: true,
+    });
+  }
+  for (const other of f.others ?? []) cone(other, 0.62);
+  cone(f, 1);
+  if (f.pointer && f.distance > 1)
+    pen.stroke([at(f.origin), at(f.pointer)], {
+      color: coneTone(f),
+      alpha: 0.56,
+      dashed: true,
+    });
+}
+
+/** Changes when the marks of `drawEnvelope` do. */
 export function overlayRevision(
   f: FireOverlay | undefined,
   w: number,
@@ -111,25 +188,13 @@ export function overlayRevision(
   const key = (p?: P) =>
     p ? Math.round(p.x * w) + "," + Math.round(p.y * h) : "-";
   return [
-    key(f.origin),
     key(f.pointer),
-    ...f.edges.map(key),
-    key(f.inner[0]),
-    key(f.inner[Math.floor(f.inner.length / 3)]),
-    key(f.inner[Math.floor((f.inner.length * 2) / 3)]),
     f.arc,
     f.range,
     f.inside,
     f.bearing?.count,
     Math.round(f.distance),
     Math.round(f.damage * 100),
-    ...(f.others ?? []).flatMap((o) => [
-      key(o.origin),
-      ...o.edges.map(key),
-      key(o.inner[0]),
-      o.range,
-      coneTone(o),
-    ]),
     ...f.contacts.map(
       (t) => t.id + key(t) + Math.round(t.distance) + (t.refusal ?? ""),
     ),
@@ -151,49 +216,52 @@ export function placeReadout(
   const near = 18,
     gap = 6;
   const { w, h } = size;
-  const free = (r: Rect) =>
-    r.x >= 8 &&
-    r.y >= 8 &&
-    r.x + w <= width - 8 &&
-    r.y + h <= height - 8 &&
-    !taken.some((t) => meets(r, t));
+  // Hundreds of places are tried in a frame: numbers, not a box for each.
+  const free = (x: number, y: number) => {
+    if (x < 8 || y < 8 || x + w > width - 8 || y + h > height - 8) return false;
+    for (const t of taken)
+      if (x < t.x + t.w && t.x < x + w && y < t.y + t.h && t.y < y + h)
+        return false;
+    return true;
+  };
   const above = pointer.y - h - gap;
   const right = { x: pointer.x + near, y: above, w, h },
     left = { ...right, x: pointer.x - near - w };
-  if (free(right)) return right;
-  if (free(left)) return left;
+  if (free(right.x, above)) return right;
+  if (free(left.x, above)) return left;
   const xs = [right.x, left.x],
     ys = [above, pointer.y - h / 2, pointer.y + near];
   for (const t of taken) {
     xs.push(t.x + t.w + gap, t.x - gap - w);
     ys.push(t.y + t.h + gap, t.y - gap - h);
   }
-  let best: Rect | undefined,
-    least = Infinity;
+  let least = Infinity,
+    bestX = 0,
+    bestY = 0;
   const search = () => {
     for (const x of xs)
       for (const y of ys) {
         const far = Math.hypot(x + w / 2 - pointer.x, y + h / 2 - pointer.y);
-        const box = { x, y, w, h };
-        if (far < least && free(box)) {
-          best = box;
+        if (far < least && free(x, y)) {
+          bestX = x;
+          bestY = y;
           least = far;
         }
       }
   };
   search();
-  if (!best) {
+  if (least === Infinity) {
     // Along the edges of the view, as the last places.
     xs.push(8, width - w - 8);
     ys.push(8, height - h - 8);
     search();
   }
-  return best;
+  return least < Infinity ? { x: bestX, y: bestY, w, h } : undefined;
 }
 
 /** Captions move out of the way of the target frames in `framed`. The readout
  * also keeps clear of `occupied`: the panels and marks painted over this. With
- * `readout` false only the arc and the reticle show. */
+ * `readout` false only the reticle shows. */
 export function drawEnvelope(
   ui: CanvasUI,
   overlay: FireOverlay,
@@ -205,56 +273,11 @@ export function drawEnvelope(
   const c = ui.ctx,
     w = ui.width,
     h = ui.height;
-  // A held lock aims the missiles, so the pointer has no say.
-  const held = !!missile?.target && !!missile.alone;
-  const f = held
-    ? { ...overlay, inside: true, distance: 0, pointer: undefined }
-    : overlay;
+  const f = aimedBy(overlay, missile);
   const tone = coneTone(f);
   const x = (p: P) => p.x * w,
     y = (p: P) => p.y * h;
   c.save();
-  c.lineWidth = 1.25;
-  function stroke(
-    points: readonly (P | undefined)[],
-    color: string,
-    alpha: number,
-  ) {
-    c.strokeStyle = color;
-    c.globalAlpha = alpha;
-    c.beginPath();
-    let start = true;
-    for (const p of points) {
-      if (!p) {
-        start = true;
-        continue;
-      }
-      if (start) c.moveTo(x(p), y(p));
-      else c.lineTo(x(p), y(p));
-      start = false;
-    }
-    c.stroke();
-  }
-  function cone(f: FireCone, strength: number) {
-    const tone = coneTone(f);
-    c.setLineDash([]);
-    if (f.edges.length) {
-      c.globalAlpha = 0.06 * strength;
-      c.fillStyle = tone;
-      c.beginPath();
-      c.moveTo(x(f.origin), y(f.origin));
-      for (const p of f.outer) if (p) c.lineTo(x(p), y(p));
-      c.closePath();
-      c.fill();
-      for (const edge of f.edges)
-        stroke([f.origin, edge], tone, 0.72 * strength);
-    }
-    stroke(f.outer, palette.gold, 0.7 * strength);
-    c.setLineDash([6, 5]);
-    stroke(f.inner, palette.blue, 0.64 * strength);
-  }
-  for (const other of f.others ?? []) cone(other, 0.62);
-  cone(f, 1);
   // The contact a missile would go for, with its caption and name.
   const seeks = !!missile && missile.variant !== "standard";
   const candidate = seeks
@@ -293,9 +316,6 @@ export function drawEnvelope(
     );
   }
   if (f.pointer && f.distance > 1) {
-    stroke([f.origin, f.pointer], tone, 0.56);
-    c.setLineDash([]);
-    c.globalAlpha = 1;
     drawReticle(ui, x(f.pointer), y(f.pointer), 14, "aim", tone);
   }
   if (readout && f.pointer && f.distance > 1) {

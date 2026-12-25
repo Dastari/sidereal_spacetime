@@ -646,7 +646,7 @@ type InStation = (rock: {
   radius: number;
 }) => boolean;
 /** Every rock and piece that a circle meets on a straight way. Zero DB writes. */
-function fieldRocksAlong(
+export function fieldRocksAlong(
   db: FieldReadDb,
   systemId: string,
   from: { x: number; y: number },
@@ -731,7 +731,7 @@ function fieldRocksAlong(
 
 /** The cells that are left of a rock that is carved, for those who only look. Undefined for the others,
  * which are round. */
-function carvedForm(
+export function carvedForm(
   db: FieldReadDb,
   rock: Pick<ProceduralFieldRock, "id" | "x" | "y" | "radius" | "seed">,
 ) {
@@ -750,23 +750,49 @@ function carvedForm(
 }
 /** The rocks that are carved, on the way of a ship in supercruise: they end it. A field of small ones is
  * flown through. */
-export const massiveFieldRocksAlong = (
+export function massiveFieldRocksAlong(
   db: FieldReadDb,
   systemId: string,
   from: { x: number; y: number },
   to: { x: number; y: number },
   hullM: number,
-) =>
-  !isMassive(compiledFieldsFor(db, systemId)?.maxRockRadius ?? 0)
-    ? []
-    : fieldRocksAlong(
-        db,
-        systemId,
-        from,
-        to,
-        hullM,
-        FIELD_FLIGHT_PLANE_MARGIN_M,
-      ).filter(({ radius }) => isMassive(radius));
+) {
+  const compiled = compiledFieldsFor(db, systemId),
+    found = new Map<string, ProceduralFieldRock>();
+  if (!compiled || !isMassive(compiled.maxRockRadius)) return [];
+  const dx = to.x - from.x,
+    dy = to.y - from.y,
+    pad = hullM + compiled.maxRockRadius + 2;
+  for (const { field, bounds } of compiled.fields) {
+    if (!isMassive(field.maxRadius)) continue;
+    // The way is up to 200 km long and a field a few across: ask only for the part that crosses it.
+    let start = 0,
+      end = 1;
+    for (const [at, way, min, max] of [
+      [from.x, dx, bounds.minX, bounds.maxX],
+      [from.y, dy, bounds.minY, bounds.maxY],
+    ]) {
+      const a = (min - pad - at) / way,
+        b = (max + pad - at) / way;
+      if (way) {
+        start = Math.max(start, Math.min(a, b));
+        end = Math.min(end, Math.max(a, b));
+      } else if (at < min - pad || at > max + pad) end = -1;
+    }
+    if (start > end) continue;
+    const point = (t: number) => ({ x: from.x + dx * t, y: from.y + dy * t });
+    for (const rock of fieldRocksAlong(
+      db,
+      systemId,
+      point(start),
+      point(end),
+      hullM,
+      FIELD_FLIGHT_PLANE_MARGIN_M,
+    ))
+      if (isMassive(rock.radius)) found.set(rock.id, rock);
+  }
+  return [...found.values()];
+}
 
 /**
  * Nearest flight-plane procedural field rocks overlapping a single mover's swept
@@ -848,8 +874,7 @@ export const rockInCircle = (
       : Math.hypot(rock.x - at.x, rock.y - at.y) < rock.radius + radius;
   });
 
-/** The rocks that a shot in the plane of the ships can hit on its way. One below or above that plane
- * stops nothing. Of a rock that is carved it is the place where the first solid cell is met. */
+/** The rocks that a shot in the plane of the ships can hit on its way: those that stop a ship. Of a rock that is carved it is the place where the first solid cell is met. */
 export const fieldRocksForShot = (
   db: FieldReadDb,
   systemId: string,
@@ -857,14 +882,18 @@ export const fieldRocksForShot = (
   to: { x: number; y: number },
   inStation?: InStation,
 ): { id: string; x: number; y: number; radius: number }[] =>
-  fieldRocksAlong(db, systemId, from, to, 0, 0, inStation).flatMap((rock) => {
-    const { id, x, y, radius, height } = rock,
+  fieldRocksAlong(
+    db,
+    systemId,
+    from,
+    to,
+    0,
+    FIELD_FLIGHT_PLANE_MARGIN_M,
+    inStation,
+  ).flatMap((rock) => {
+    const { id, x, y, radius } = rock,
       form = carvedForm(db, rock);
-    if (!form)
-      return {
-        ...{ id, x, y },
-        radius: Math.sqrt(Math.max(0, radius * radius - height * height)),
-      };
+    if (!form) return { id, x, y, radius };
     const { frame, grid, left, inFrame } = form,
       far = Math.hypot(to.x - from.x, to.y - from.y),
       [ux, uy] = [(to.x - from.x) / far, (to.y - from.y) / far],

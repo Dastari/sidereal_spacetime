@@ -24,6 +24,8 @@ export interface StationJob {
   faction: ChitFaction;
   name: string;
   text: string;
+  /** The same in a few words, for the task at the edge of the screen. */
+  step: string;
   pay: { credits: number; chits: number };
   /** Time from taking one to taking the next. */
   waitMs: number;
@@ -36,6 +38,7 @@ export const STATION_JOBS: readonly StationJob[] = [
     faction: "federation",
     name: "Patrol around the station",
     text: "Fly to four points around the station, slow down at each one, and report back here.",
+    step: "Visit four points around the station",
     pay: { credits: 600, chits: 20 },
     waitMs: 15 * 60_000,
     patrol: {

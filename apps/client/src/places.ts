@@ -4,7 +4,7 @@
  */
 import type { ChartStation } from "@sidereal/canvas-ui";
 import { gateLook, gateLookOfPlan } from "@sidereal/content/jump-gates";
-import { gateApproach } from "@sidereal/sim/jump-gate";
+import { gateWait } from "@sidereal/sim/jump-gate";
 import {
   STATION_DOCKING,
   stationOutlineDistance,
@@ -38,27 +38,34 @@ export interface PlaceRows {
   gates: Iterable<GateRow>;
 }
 
-/** Outside the lanes and the guns' quiet zone, and near enough to ask for a berth. */
-const STOP_M = (STATION_DOCKING.noWeaponsM + STATION_DOCKING.requestRangeM) / 2;
+/** Outside the lanes, and near enough to ask for a berth. */
+const STOP_M = (STATION_DOCKING.requestRangeM * 2) / 3;
 
 const planOf = (row: StationPlanRef) => hostedStation(row)?.plan;
 /** The middle of a station: one point for the map, the markers and the berth panel, so that they
  * agree about how far it is. */
 export function middleOf(
   row: Point & StationPlanRef & { heading: number },
-): Point {
+): Point & { radius: number } {
   const corners = planOf(row)?.wings.flatMap((wing) => {
     const [x0, y0, x1, y1] = wing.bounds;
     const at = (x: number, y: number) => wingToStation(wing, [x, y]);
     return [at(x0, y0), at(x1, y0), at(x0, y1), at(x1, y1)];
   });
-  if (!corners?.length) return { x: row.x, y: row.y };
+  if (!corners?.length) return { x: row.x, y: row.y, radius: 30 };
   const mid = (i: 0 | 1) => {
     const all = corners.map((p) => p[i]);
     return (Math.min(...all) + Math.max(...all)) / 2;
   };
-  const [x, y] = stationToWorld(row, [mid(0), mid(1)]);
-  return { x, y };
+  const at = [mid(0), mid(1)] as const,
+    [x, y] = stationToWorld(row, at);
+  return {
+    x,
+    y,
+    radius: Math.max(
+      ...corners.map((p) => Math.hypot(p[0] - at[0], p[1] - at[1])),
+    ),
+  };
 }
 
 export function placesOf(
@@ -73,7 +80,8 @@ export function placesOf(
         id: row.stationId,
         name: row.name,
         kind: "station" as const,
-        ...middleOf(row),
+        x: middleOf(row).x,
+        y: middleOf(row).y,
       })),
     // The other gate of a pair may stand in another star system.
     ...[...gates]
@@ -96,7 +104,11 @@ export function courseTo(
 ): Point | undefined {
   const gate = [...gates].find((row) => row.gateId === id),
     look = gateLook(gate?.look);
-  if (gate && look) return gateApproach(gate, look, ship);
+  if (gate && look) {
+    // The server flies round the gate and up its middle.
+    const wait = gateWait(gate, look);
+    return Math.hypot(ship.x - wait.x, ship.y - wait.y) < 12 ? undefined : wait;
+  }
   const station = [...stations].find((row) => row.stationId === id),
     plan = station && planOf(station);
   if (!station) return;

@@ -147,9 +147,12 @@ export function measureInk(c: CanvasRenderingContext2D) {
     all = [0, 0, 0, 0];
   empty(path);
   empty(all);
-  /** For each call that left ink: two hashes and four edges. */
-  let now: number[] = [],
-    before: number[] | undefined;
+  /** For each call that left ink: two hashes and four edges. The two lists take
+   * turns and keep their room, as a list that is emptied loses it. */
+  let now = { data: new Float64Array(6 * 256), length: 0 },
+    before: typeof now | undefined,
+    spare: typeof now | undefined;
+  const box = [0, 0, 0, 0];
   let whole = false;
   let loose: Rect | undefined;
 
@@ -220,10 +223,19 @@ export function measureInk(c: CanvasRenderingContext2D) {
         2 * shadowBlur +
         Math.max(Math.abs(shadowOffsetX), Math.abs(shadowOffsetY));
     }
-    const box = [Infinity, Infinity, -Infinity, -Infinity];
+    empty(box);
     area(box, margin);
     if (box[2]! < box[0]!) return;
-    now.push(hash[0]!, hash[1]!, box[0]!, box[1]!, box[2]!, box[3]!);
+    if (now.length === now.data.length) {
+      const more = new Float64Array(2 * now.length);
+      more.set(now.data);
+      now.data = more;
+    }
+    const { data, length } = now;
+    data[length] = hash[0]!;
+    data[length + 1] = hash[1]!;
+    for (let i = 0; i < 4; i++) data[length + 2 + i] = box[i]!;
+    now.length += 6;
     grow(all, box[0]!, box[1]!, 0);
     grow(all, box[2]!, box[3]!, 0);
   };
@@ -428,14 +440,15 @@ export function measureInk(c: CanvasRenderingContext2D) {
   }
 
   const pixels = (
-    [left, top, right, bottom]: readonly number[],
+    edges: ArrayLike<number>,
     width: number,
     height: number,
+    i = 0,
   ): Rect | undefined => {
-    const x = Math.max(0, Math.floor(left!)),
-      y = Math.max(0, Math.floor(top!)),
-      w = Math.min(width, Math.ceil(right!)) - x,
-      h = Math.min(height, Math.ceil(bottom!)) - y;
+    const x = Math.max(0, Math.floor(edges[i]!)),
+      y = Math.max(0, Math.floor(edges[i + 1]!)),
+      w = Math.min(width, Math.ceil(edges[i + 2]!)) - x,
+      h = Math.min(height, Math.ceil(edges[i + 3]!)) - y;
     return w > 0 && h > 0 ? { x, y, w, h } : undefined;
   };
   return {
@@ -455,19 +468,24 @@ export function measureInk(c: CanvasRenderingContext2D) {
       if (whole || !old) changed = [full];
       else {
         if (loose) changed.push(loose);
-        const take = (list: number[], i: number) => {
-          const r = pixels(list.slice(i + 2, i + 6), width, height);
+        const take = (list: Float64Array, i: number) => {
+          const r = pixels(list, width, height, i + 2);
           if (r) join(changed, r);
         };
+        const a = now.data,
+          b = old.data;
         const same = (i: number, j: number) =>
-          now[i] === old[j] && now[i + 1] === old[j + 1];
+          i < now.length &&
+          j < old.length &&
+          a[i] === b[j] &&
+          a[i + 1] === b[j + 1];
         let i = 0,
           j = 0;
         const fresh = (to: number) => {
-            for (; i < to; i += 6) take(now, i);
+            for (; i < to; i += 6) take(a, i);
           },
           gone = (to: number) => {
-            for (; j < to; j += 6) take(old, j);
+            for (; j < to; j += 6) take(b, j);
           };
         while (i < now.length && j < old.length) {
           if (same(i, j)) {
@@ -490,8 +508,11 @@ export function measureInk(c: CanvasRenderingContext2D) {
         fresh(now.length);
         gone(old.length);
       }
-      before = whole ? undefined : now;
-      now = old ?? [];
+      const last = now;
+      before = whole ? undefined : last;
+      now = old ??
+        spare ?? { data: new Float64Array(now.data.length), length: 0 };
+      spare = whole ? last : undefined;
       loose = undefined;
       return { ink: area, changed };
     },

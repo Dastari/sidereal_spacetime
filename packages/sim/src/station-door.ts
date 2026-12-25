@@ -198,7 +198,7 @@ export interface StationAirlockSide {
   wanted: boolean;
   /** A body stands between its leaves. */
   blocked: boolean;
-  /** It has been held open longer than a queue may hold it. */
+  /** It has been held open longer than a queue may hold it, or it closes already. */
   tired: boolean;
   /** When it moved last. */
   since: bigint;

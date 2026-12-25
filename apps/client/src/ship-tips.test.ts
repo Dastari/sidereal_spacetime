@@ -4,7 +4,7 @@ import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { expect, it } from "vitest";
 import { readObjectTip, type TipObject } from "./object-tip";
 import { prefabObjectDetails } from "./prefab-objects";
-import { shipTips } from "./ship-tips";
+import { HELM_OBJECT, shipTips } from "./ship-tips";
 
 it("puts the tag of a crate where the crate stands, not where the plan counts from (#1241)", () => {
   const cargo = {
@@ -36,6 +36,38 @@ it("puts the tag of a crate where the crate stands, not where the plan counts fr
   // It lies along the ship.
   expect(maxX - minX).toBeCloseTo(1);
   expect(maxY - minY).toBeCloseTo(2);
+});
+
+it("offers the helm at the console before the switch of the console", () => {
+  const at = { x: 0, y: 4 };
+  const offers = (sits?: "helm") =>
+    shipTips({
+      at,
+      ship: {
+        doc: WREN_PLAN,
+        catalog: defaultPrefabComponentCatalog(),
+        furnishings: {},
+      },
+      interactions: [],
+      helm: { ...at, taken: false },
+      sits,
+      containers: [],
+      cargo: [],
+      ground: [],
+      machines: [],
+      details: () =>
+        ({
+          name: "Navigation console SM",
+          distance: 0,
+          actions: [
+            { id: "switch:helm:off", label: "Switch off", enabled: true },
+          ],
+        }) as unknown as ReturnType<Parameters<typeof shipTips>[0]["details"]>,
+    })
+      .object(HELM_OBJECT)!
+      .offers.map(({ label }) => label);
+  expect(offers()).toEqual(["Take the helm", "Switch off"]);
+  expect(offers("helm")).toEqual(["Leave the helm", "Switch off"]);
 });
 
 it("a crate in the own beam is what E means, though a shelf is nearer", () => {

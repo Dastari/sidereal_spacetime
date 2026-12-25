@@ -9,6 +9,10 @@
  *
  * Looks and factions never change a cost. */
 import { buildPrice } from "./build-prices";
+import {
+  CARGO_CONTAINER_SPECS,
+  type CargoContainerSizeClass,
+} from "./cargo-containers";
 import { SHIP_GOODS_PRICE } from "./goods-prices";
 import type { Bill } from "./industry-core";
 import { isJumpDrivePart } from "./jump-parts";
@@ -153,6 +157,10 @@ export const STRUCTURE_MATERIALS = {
     "hull-paint": Math.ceil(areaM2 / PAINT_M2),
   }),
 } as const;
+
+/** An empty crate: its weight, half sheet and half frame. */
+export const crateMaterials = (sizeClass: CargoContainerSizeClass): Bill =>
+  split(CARGO_CONTAINER_SPECS[sizeClass].tareMassKg, HALF);
 
 /** One metre of a line under the floor, whether it is laid at a console or by the ship builder.
  * What a line takes is the sum over all lines of a ship, rounded up. */

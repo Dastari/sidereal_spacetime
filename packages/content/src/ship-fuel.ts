@@ -1,5 +1,11 @@
 /** What fuel for the tanks of a ship costs (#1439, owner decision of 2026-12-25). */
 export const FUEL_CREDITS_PER_L = 0.25;
+/** Fuel for the tanks of a ship on a shelf: one unit is one litre. Not an item that anybody carries. */
+export const SHIP_FUEL_ID = "ship-fuel-litre";
+/** The supply ship has this much in tanks of its own at every visit, and pumps out what finds room.
+ * Four visits a day are 2,000 litres an hour: more than one ship needs that flies all day, as even a
+ * loaded hauler burns 3,800 an hour only while its engines push. */
+export const SHIP_FUEL_A_VISIT = 12_000;
 /** Every station and depot fills a tank up to this share for nothing, so that nobody without
  * money is stuck there. */
 export const FREE_FUEL_SHARE = 0.1;
@@ -10,14 +16,16 @@ export const fuelPrice = (litres: number) =>
 export interface FuelOffer {
   readonly litres: number;
   readonly credits: number;
-  readonly kind: "part" | "full" | "affordable";
+  readonly kind: "part" | "full" | "affordable" | "left";
 }
 /** What a pump offers for a tank with this much room: a quarter of the tank, and all of it or, with
- * too little money for that, as much as the money buys. */
+ * too little money or fuel for that, as much as there is. */
 export function fuelOffers(
   capacityL: number,
   roomL: number,
   credits: number,
+  /** What the place still has. */
+  stockL = Infinity,
 ): FuelOffer[] {
   if (!(roomL > 1e-6)) return [];
   const offer = (kind: FuelOffer["kind"], litres: number): FuelOffer => ({
@@ -25,7 +33,8 @@ export function fuelOffers(
     litres,
     credits: fuelPrice(litres),
   });
-  const full = offer("full", roomL),
+  const full =
+      stockL < roomL ? offer("left", Math.floor(stockL)) : offer("full", roomL),
     part = offer("part", Math.floor(capacityL / 4)),
     most =
       full.credits <= credits

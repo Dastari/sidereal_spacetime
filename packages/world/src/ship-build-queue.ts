@@ -36,11 +36,18 @@ import {
   SHIP_MATERIAL_PRICE,
   SHIP_MATERIALS_REVISION,
 } from "@sidereal/content/ship-materials";
+import {
+  cargoContainerSpec,
+  cargoFootprintForRotation,
+} from "@sidereal/sim/cargo-containers";
+import { planDeckOf } from "@sidereal/sim/grid-storage";
 import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
 import { shipLeftovers } from "@sidereal/sim/ship-build-contents";
 import {
   buildDroneSpecFor,
+  breakUpLargeParts,
   buildOrderMaterials,
+  pieceMaterialBill,
   buildQueueSteps,
   repairQueueSteps,
   timeRepairSteps,
@@ -75,6 +82,7 @@ import {
   editVessel,
   PLAYER_PROFILE,
   vesselPieceName,
+  vesselPieces,
 } from "@sidereal/sim/vessel-edit";
 import { shipRoomStamp } from "@sidereal/content/ship-room-stamps";
 import { activeCharacterFor } from "./active-character";
@@ -124,6 +132,7 @@ import {
   priorOperation,
   requireShipOperator,
 } from "./ship-operator";
+import { pourInto, shipStoresOf, type ShipStores } from "./ship-power";
 import { devicesOf } from "./ship-running";
 import { enemyNearSalvage } from "./ship-salvage-drone";
 import { berthClaimOf } from "./station-berths";
@@ -760,11 +769,18 @@ function remainingStepsNeed(
   steps: readonly BuildQueueStep[],
   fromStep: number,
 ): Bill {
-  const total: Bill = {};
+  const used: Bill = {},
+    most: Bill = {};
   for (let i = fromStep; i < steps.length; i++) {
-    addBill(total, steps[i]!.materialBill);
+    const { materialBill, keepBill = {} } = steps[i]!;
+    addBill(used, materialBill);
+    for (const id of Object.keys(materialBill))
+      most[id] = Math.max(most[id] ?? 0, used[id] ?? 0);
+    // From here on the drones have this themselves.
+    for (const [id, n] of Object.entries(keepBill))
+      used[id] = (used[id] ?? 0) - n;
   }
-  return total;
+  return Object.fromEntries(Object.entries(most).filter(([, n]) => n > 0));
 }
 
 /**
@@ -855,6 +871,54 @@ function applyDamagedScrapRule(
 type QueueRow = NonNullable<ReturnType<Db["shipBuildQueue"]["shipId"]["find"]>>;
 
 /** Pauses a build queue while preserving exact remaining time on the current piece. */
+/**
+ * What a crate aboard says to a design: every one needs the floor of a room under it and nothing
+ * else in its place. Asked before anything is written, because a step that fails while the ship is
+ * rebuilt would leave the queue without its next wake.
+ */
+function crateInTheWay(
+  db: Db,
+  shipId: string,
+  before: ShipPrefabDocumentV1,
+  after: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+): string | undefined {
+  const crates = [...db.shipCargoContainer.by_ship.filter(shipId)];
+  if (!crates.length) return undefined;
+  const stands = (doc: ShipPrefabDocumentV1) => {
+    const taken = vesselPieces(doc, catalog)
+        .filter((p) => p.kind === "part" || p.kind === "furniture")
+        .map((p) => p.rect),
+      rooms = doc.rooms.filter((r) => (r.deck ?? 0) === 0).map((r) => r.rect);
+    return ([x0, y0, x1, y1]: readonly [number, number, number, number]) =>
+      rooms.some((r) => x0 >= r[0] && y0 >= r[1] && x1 <= r[2] && y1 <= r[3]) &&
+      !taken.some(
+        (r) =>
+          x0 < r[2] - 0.01 &&
+          x1 > r[0] + 0.01 &&
+          y0 < r[3] - 0.01 &&
+          y1 > r[1] + 0.01,
+      );
+  };
+  const stood = stands(before),
+    still = stands(after);
+  for (const crate of crates) {
+    const spec = cargoContainerSpec(crate.sizeClass),
+      size = spec && cargoFootprintForRotation(spec, crate.quarterTurns),
+      elevation = db.constructionDeck.id.find(crate.deckId)?.elevation;
+    if (!size || planDeckOf(elevation) !== 0) continue;
+    const rect = [
+      crate.x,
+      crate.y,
+      crate.x + size.width,
+      crate.y + size.height,
+    ] as const;
+    if (stood(rect) && !still(rect))
+      return `${crate.label} is in the way. Move it first`;
+  }
+  return undefined;
+}
+
 function pauseQueue(
   ctx: Context,
   queue: QueueRow,
@@ -1020,7 +1084,7 @@ type PlannedReturnOp =
 
 /** Dry-run planner for returning a full bill to ship hold/crates/inventory without overlap or overflow. */
 function planContainerReturn(
-  ctx: Context,
+  ctx: Pick<ReadContext, "db">,
   defs: ReturnType<typeof itemDefinitions>,
   containers: readonly { id: string; isShip: boolean }[],
   bill: Readonly<Bill>,
@@ -1170,10 +1234,44 @@ export function returnMaterials(
   const containers = sourceContainers(ctx.db, actor.id, shipId);
   const plan = planContainerReturn(ctx, defs, containers, bill);
   if (!plan.ok) fail(plan.reason);
+  putGoods(ctx, actor, shipId, plan.ops, craftedDefs);
+}
 
+/** As much of a bill as goes into the containers on the cargo grid. */
+export function gridRoomFor(
+  ctx: Pick<ReadContext, "db">,
+  shipId: string,
+  bill: Readonly<Bill>,
+) {
+  const containers = gridStorageOf(ctx.db, shipId).map(({ container }) => ({
+      id: container.id,
+      isShip: true,
+    })),
+    fits = { ...bill };
+  for (;;) {
+    const plan = planContainerReturn(
+      ctx,
+      itemDefinitions(ctx),
+      containers,
+      fits,
+    );
+    if (plan.ok) return { fits, ops: plan.ops };
+    fits[plan.definitionId]! -= plan.missing;
+  }
+}
+
+/** Writes what `planContainerReturn` found. */
+export function putGoods(
+  ctx: Context,
+  actor: Actor,
+  shipId: string,
+  ops: readonly PlannedReturnOp[],
+  craftedDefs: ReadonlySet<string>,
+) {
+  const defs = itemDefinitions(ctx);
   const touchedShip = new Set<string>();
   let touchedPersonal = false;
-  for (const op of plan.ops) {
+  for (const op of ops) {
     const isCrafted = craftedDefs.has(op.definitionId);
     if (op.kind === "merge") {
       const item = ctx.db.inventoryItem.id.find(op.itemId)!;
@@ -1247,7 +1345,14 @@ function giveBack(
 ) {
   const own = ownersPart(ctx, shipId, bill, reserved);
   if (Object.keys(own).length)
-    returnMaterials(ctx, actor, shipId, stationId, own, craftedDefs);
+    returnMaterials(
+      ctx,
+      actor,
+      shipId,
+      stationId,
+      stationId ? own : breakUpLargeParts({ ...own }),
+      craftedDefs,
+    );
 }
 
 // ------------------------------------------------------------------ reducers
@@ -1376,6 +1481,22 @@ export function startShipBuildQueue(
       : { ...s, originLocal, droneLevel },
   );
   if (!steps.length) fail("Nothing would change");
+  // Not only in the finished ship: a room that comes out takes its floor along first.
+  let standing = design;
+  for (const { commands: work } of [
+    ...db.shipCargoContainer.by_ship.filter(shipId),
+  ].length
+    ? steps
+    : []) {
+    const edit = editVessel(standing, work, {
+      catalog,
+      profile: PLAYER_PROFILE,
+    });
+    if (!edit.ok) break;
+    standing = edit.document;
+    const problem = crateInTheWay(db, shipId, design, standing, catalog);
+    if (problem) fail(problem);
+  }
 
   // Atomically reserve everything available now across hold, crates, inventory, and station stock.
   // If anything is missing, drones wait cleanly in `paused_missing_material` with plain-words guidance.
@@ -1411,6 +1532,7 @@ export function startShipBuildQueue(
     materialsRevision: SHIP_MATERIALS_REVISION,
     createdMicros: now,
     revision: 1n,
+    heldJson: "",
   });
   scheduleQueueWake(
     ctx,
@@ -1606,6 +1728,7 @@ function queueRepair(
     materialsRevision: SHIP_MATERIALS_REVISION,
     createdMicros: now,
     revision: 1n,
+    heldJson: "",
   });
   scheduleQueueWake(
     ctx,
@@ -1898,6 +2021,11 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     const availNow = availableMaterials(ctx, actor.id, shipId, liveStationId);
     const claimedParts = new Map<string, number>();
     let stepsChanged = false;
+    const shipDoc = JSON.parse(
+      db.constructionInstance.id.find(shipId)?.documentJson ?? "{}",
+    ) as unknown;
+    if (!isPrefabConstruction(shipDoc)) return;
+    const wakeCatalog = prefabComponentCatalogFor(shipDoc.prefab.catalog);
     for (let i = activeQueue.currentStep; i < steps.length; i++) {
       const s = steps[i]!;
       const placedParts: Record<string, number> = {};
@@ -1928,7 +2056,19 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
       for (const [itemId, count] of Object.entries(placedParts)) {
         claimedParts.set(itemId, (claimedParts.get(itemId) ?? 0) + count);
       }
-      steps[i] = { ...s, materialBill: { ...placedParts } };
+      // Its own material is not needed any more; that of the mount under a gun still is.
+      const bill: Bill = { ...s.materialBill };
+      for (const cmd of s.commands)
+        if (cmd.do === "place" || cmd.do === "replace")
+          for (const [id, qty] of Object.entries(
+            pieceMaterialBill("part", cmd.what, wakeCatalog),
+          )) {
+            const rest = (bill[id] ?? 0) - qty;
+            if (rest > 0) bill[id] = rest;
+            else delete bill[id];
+          }
+      addBill(bill, placedParts);
+      steps[i] = { ...s, materialBill: bill };
       stepsChanged = true;
     }
     if (stepsChanged) {
@@ -2129,11 +2269,30 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     catalog,
     contentsOf(ctx, shipId),
   );
-  const storage = matchStorage(ctx, berthed, after);
+  let storage: ReturnType<typeof matchStorage>;
+  try {
+    storage = matchStorage(ctx, berthed, after);
+    const problem = crateInTheWay(db, shipId, design, after, catalog);
+    if (problem) fail(problem);
+  } catch (error) {
+    if (!(error instanceof SenderError)) throw error;
+    pauseQueue(ctx, activeQueue, "paused_no_room", error.message, now);
+    return;
+  }
   const back: Bill = { ...step.backBill };
   addBill(back, rounds);
+  addBill(back, step.keepBill ?? {});
   // Apply #981 scrap rule to any damaged components or hull tiles removed in this step.
   applyDamagedScrapRule(ctx, shipId, design, order, step, catalog, back);
+  // The rest stays with the drones for a later step. A damaged machine does not come back whole.
+  const kept: Bill = {};
+  for (const [id, n] of Object.entries(step.keepBill ?? {})) {
+    const take = Math.min(n, back[id] ?? 0);
+    if (take <= 0) continue;
+    addBill(kept, { [id]: take });
+    addBill(back, { [id]: take }, -1);
+  }
+  if (!returnStationId) breakUpLargeParts(back);
 
   if (!returnStationId && Object.keys(back).length) {
     const fit = planContainerReturn(
@@ -2153,9 +2312,19 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   );
 
   moveStorage(ctx, berthed, storage);
+  const had = shipStoresOf(db, shipId);
   const built = rebuild(ctx, actor, berthed, after, revision);
   settleStorage(ctx, berthed, storage);
   settleGuns(ctx, shipId, order, catalog);
+  // The old tank comes out long before the new one is in: the drones keep the fuel until then.
+  const has = shipStoresOf(db, shipId),
+    carried: ShipStores = activeQueue.heldJson
+      ? JSON.parse(activeQueue.heldJson)
+      : { energyJ: 0, fuelL: 0 };
+  const held = pourInto(ctx, shipId, {
+    energyJ: carried.energyJ + Math.max(0, had.energyJ - has.energyJ),
+    fuelL: carried.fuelL + Math.max(0, had.fuelL - has.fuelL),
+  });
 
   // Move this step's material from reserved -> spent.
   const spent = JSON.parse(activeQueue.spentJson) as Bill;
@@ -2166,6 +2335,8 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
       addBill(spent, { [id]: taken });
     }
   }
+
+  addBill(reserved, kept);
 
   // Return any removed parts, material, and magazine rounds from this step.
   giveBack(ctx, actor, shipId, returnStationId, back, craftedDefs, reserved);
@@ -2235,6 +2406,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     reservedJson: JSON.stringify(reserved),
     spentJson: JSON.stringify(spent),
     craftedJson: JSON.stringify([...craftedDefs].sort()),
+    heldJson: JSON.stringify(held),
     status: "active",
     statusReason: "",
     revision: activeQueue.revision + 1n,

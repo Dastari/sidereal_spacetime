@@ -1,6 +1,7 @@
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { STOCK_JOINT } from "./magazine-stock";
 import type { Playback } from "./orbital-motion";
 import { gunKitPiece, SHIP_GUN_FOOT_M } from "./gun-kit/pieces";
 import type { InstancedJointSlot } from "./prefab-ship/instanced-joints";
@@ -298,7 +299,8 @@ export function articulateParts(
       continue;
     }
     const tag = flight ? "flight" : mesh.metadata?.orbitalJoint;
-    if (!tag) continue;
+    // The rounds of a magazine do not move: `magazine-stock.ts` takes them away.
+    if (!tag || tag === STOCK_JOINT) continue;
     const key = JSON.stringify([
       mesh.metadata?.authoredStudy?.placementRanges[0]?.object,
       tag,

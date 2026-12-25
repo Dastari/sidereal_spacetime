@@ -8,6 +8,7 @@ import {
 } from "spacetimedb/server";
 import { SHIP_AMMO_DEFINITIONS } from "@sidereal/content/ship-ammunition";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
+import { ammoStoreMount, OUTSIDE_DECK } from "@sidereal/sim/ship-ammo-store";
 import { crateInStationBeam } from "./cargo-in-beam";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { ownGameShipAccess } from "./game-ship-access-authority";
@@ -194,12 +195,31 @@ export function ownShipManifest(ctx: ReadContext) {
   return shipStores(ctx.db, access.shipId);
 }
 
-/** Guns are loaded without anybody carrying the rounds, so only from the cargo grid (#1241). */
-export const gridRoots = (db: Db, shipId: string) =>
-  new Set(gridStorageOf(db, shipId).map(({ container }) => container.id));
+/** Guns are loaded without anybody carrying the rounds, so only from the cargo grid (#1241), and from
+ * the magazines that a ship came with. */
+const roundsRoots = (db: Db, shipId: string) => {
+  const roots = new Set(
+    gridStorageOf(db, shipId).map(({ container }) => container.id),
+  );
+  for (const b of db.instanceInventoryBinding?.by_instance.filter(shipId) ?? [])
+    if (ammoStoreMount(b.placedObjectId) && b.deckId !== OUTSIDE_DECK)
+      roots.add(b.containerId);
+  return roots;
+};
+/** By item: the rounds from which weapons are filled. */
+export function looseRounds(db: Db, shipId: string) {
+  const counts = new Map<string, number>(),
+    roots = roundsRoots(db, shipId);
+  for (const { item, root } of storedItems(db, shipId))
+    if (roots.has(root.id))
+      counts.set(
+        item.definitionId,
+        (counts.get(item.definitionId) ?? 0) + item.quantity,
+      );
+  return counts;
+}
 
-/** The enclosing servicing reducer validates the grant, compatible supply ID,
- * capacity and replay receipt. Plan the complete debit before the first write. */
+/** The caller validates the grant, compatible supply ID and capacity. Plan the complete debit before the first write. */
 export function consumeShipStores(
   ctx: Context,
   shipId: string,
@@ -214,9 +234,18 @@ export function consumeShipStores(
   const plan = [];
   const affected = new Map<string, Scope>();
   let remaining = quantity;
-  const onGrid = gridRoots(db, shipId);
-  for (const { item, membership, root, path } of storedItems(db, shipId)) {
-    if (item.definitionId !== definitionId || !onGrid.has(root.id)) continue;
+  const roots = roundsRoots(db, shipId);
+  // What is begun is used up first, and the last places empty before the first.
+  const stacks = [...storedItems(db, shipId)]
+    .filter(
+      ({ item, root }) =>
+        item.definitionId === definitionId && roots.has(root.id),
+    )
+    .sort(
+      ({ item: a }, { item: b }) =>
+        a.quantity - b.quantity || b.y - a.y || b.x - a.x,
+    );
+  for (const { item, membership, path } of stacks) {
     const [child] = db.inventoryContainer.by_parent_item.filter(item.id);
     if (child || db.stationConveyorParcelItem.itemId.find(item.id))
       throw new SenderError("Supply is unavailable");
@@ -241,20 +270,22 @@ export function consumeShipStores(
       db.weaponEnergy.itemId.delete(item.id);
       db.inventoryItem.id.delete(item.id);
     }
-    recordLifecycleEvent(
-      ctx,
-      {
-        objectId: item.id,
-        objectKind: "item",
-        definitionRef: item.definitionId,
-        frameId: item.containerId,
-      },
-      left ? "object.updated" : "object.destroyed",
-      {
-        causationId: `ship-rearm:${shipId}:${ctx.timestamp.microsSinceUnixEpoch}`,
-      },
-      { quantity: left, consumed: debit },
-    );
+    // Weapons fill up every few seconds in a fight: only the end of a stack is written down.
+    if (!left)
+      recordLifecycleEvent(
+        ctx,
+        {
+          objectId: item.id,
+          objectKind: "item",
+          definitionRef: item.definitionId,
+          frameId: item.containerId,
+        },
+        "object.destroyed",
+        {
+          causationId: `ship-rearm:${shipId}:${ctx.timestamp.microsSinceUnixEpoch}`,
+        },
+        { quantity: 0, consumed: debit },
+      );
   }
   for (const scope of affected.values()) {
     const revision = scope.revision + 1n;

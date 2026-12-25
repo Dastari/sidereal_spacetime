@@ -1,6 +1,7 @@
 import { stationBeside, stationContact } from "./station-hull";
 import { fieldRocksForShot } from "./asteroid-fields";
 import { rockInStation } from "./station-rocks";
+import { nearestHold, rockContact, rocksAround } from "./suit-rocks";
 import { isBackdrop } from "@sidereal/content/shared-system";
 import { saveCharacter } from "./character-place";
 import { requireShipOperator } from "./ship-operator";
@@ -28,6 +29,7 @@ import { requireShipOperator } from "./ship-operator";
 import { SenderError, t } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
+import { stepOutsideReach } from "./ship-outside-reach";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
 import { ownedShipEntryAccess } from "@sidereal/sim/owned-ship-entry";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
@@ -1820,8 +1822,12 @@ function stepLocal(
     contacted = true;
     applyImpact(ctx, actor.id, contact.impactSpeed);
   }
-  const wall = stationContact(ctx.db, actor.owner, body.systemId, worldState);
-  if (wall) {
+  const rocks = rocksAround(ctx.db, body.systemId, worldState);
+  for (const wall of [
+    rockContact(ctx.db, rocks, worldState),
+    stationContact(ctx.db, actor.owner, body.systemId, worldState),
+  ]) {
+    if (!wall) continue;
     worldState = { ...worldState, ...wall.body };
     contacted = true;
     applyImpact(ctx, actor.id, wall.impactSpeed);
@@ -1836,13 +1842,17 @@ function stepLocal(
     worldState,
     shipId,
   );
-  // The ship goes on, and the suit stays at the station.
+  // The ship goes on, and the suit stays at the station or the rock.
   if (
     !captured &&
     evaStaysAtStation(
       { id: shipId, pose, radiusM: model.radiusM },
       worldState,
-      stationBeside(ctx.db, actor.owner, body.systemId, worldState),
+      nearestHold(
+        stationBeside(ctx.db, actor.owner, body.systemId, worldState),
+        rocks,
+        worldState,
+      ),
     )
   ) {
     writeBody(ctx, {
@@ -1950,7 +1960,12 @@ function stepFree(
       radiusM: model.radiusM,
     }),
   );
-  const station = stationBeside(ctx.db, actor.owner, body.systemId, body),
+  const rocks = rocksAround(ctx.db, body.systemId, body),
+    station = nearestHold(
+      stationBeside(ctx.db, actor.owner, body.systemId, body),
+      rocks,
+      body,
+    ),
     ref = evaReference(candidates, [body.x, body.y], station);
   const vRef: [number, number] = ref ? ref.velocity : [body.refVx, body.refVy];
   const previous: [number, number] =
@@ -1990,8 +2005,11 @@ function stepFree(
     state = contact.body;
     applyImpact(ctx, actor.id, contact.impactSpeed);
   }
-  const wall = stationContact(ctx.db, actor.owner, body.systemId, state);
-  if (wall) {
+  for (const wall of [
+    rockContact(ctx.db, rocks, state),
+    stationContact(ctx.db, actor.owner, body.systemId, state),
+  ]) {
+    if (!wall) continue;
     state = wall.body;
     applyImpact(ctx, actor.id, wall.impactSpeed);
   }
@@ -2115,6 +2133,7 @@ export function stepEva(ctx: Context) {
     if (current) stepBody(ctx, current, tick);
   }
   stepEvaTethers(ctx);
+  stepOutsideReach(ctx, tick);
 }
 
 /** Clear an EVA character's input, aim and outgoing tether when they leave or die (used by death release). */

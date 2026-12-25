@@ -267,10 +267,10 @@ test("Marauder cargo takes four spare missile crates with full unit mass, identi
   );
   expect(plan).toMatchObject({
     createdContainer: true,
-    massKg: 1440,
+    massKg: 576,
     maxMassKg: 1500,
   });
-  expect(plan.items.map((i: Row) => i.quantity)).toEqual([8, 8, 8, 8]);
+  expect(plan.items.map((i: Row) => i.quantity)).toEqual(Array(32).fill(1));
   expect(f.db.instanceInventoryBinding.rows).toHaveLength(0);
   stockShipCargo(f.ctx, stock);
   const after = f.snapshot();
@@ -279,15 +279,15 @@ test("Marauder cargo takes four spare missile crates with full unit mass, identi
   const { containerId } = f.db.instanceInventoryBinding.rows[0];
   expect(readConstructionFlightInput(f.ctx, shipId).cargo).toContainEqual({
     containerId,
-    massKg: 1440,
+    massKg: 576,
     position: [3.65, -2.2],
   });
   const rows = f.db.inventoryItem.by_container.filter(containerId);
-  expect(rows).toHaveLength(4);
+  expect(rows).toHaveLength(32);
   for (const row of rows) {
     expect(row).toMatchObject({
       definitionId: "ship-ammo-missile-std",
-      quantity: 8,
+      quantity: 1,
     });
     expect(f.db.inventoryItemPin.itemId.find(row.id).itemRevision).toBe(1n);
     expect(
@@ -297,7 +297,7 @@ test("Marauder cargo takes four spare missile crates with full unit mass, identi
   expect(() =>
     stockShipCargo(
       f.ctx,
-      stockArgs(characterId, shipId, rounds.slice(0, 2), {
+      stockArgs(characterId, shipId, Array(2).fill("ship-ammo-torpedo-hvy"), {
         operationId: "stock-overweight",
         socketKey,
       }),
@@ -315,7 +315,7 @@ test("Marauder cargo takes four spare missile crates with full unit mass, identi
   const second = f.db.instanceInventoryBinding.rows[1].containerId;
   expect(
     f.db.inventoryItem.by_container.filter(second).map((i: Row) => i.quantity),
-  ).toEqual([8, 1, 1]);
+  ).toEqual(Array(10).fill(1));
 });
 
 test("ammunition never enlarges an existing cargo binding", async () => {
@@ -841,7 +841,7 @@ test("a new Wren is issued with the EVA suit in its suit locker; the owner takes
   expect(FED_WREN_PIN.issueStock).toEqual([
     {
       socketKey: WREN_SUIT_LOCKER_SOCKET,
-      containerName: "EVA suit locker",
+      containerName: "Suit locker",
       kit: "eva-suit",
     },
   ]);
@@ -869,7 +869,7 @@ test("a new Wren is issued with the EVA suit in its suit locker; the owner takes
   expect(locker).toMatchObject({
     characterId: "",
     shipId,
-    name: "EVA suit locker",
+    name: "Suit locker",
     width: STOCKED_CARGO_GRID.width,
     height: STOCKED_CARGO_GRID.height,
   });

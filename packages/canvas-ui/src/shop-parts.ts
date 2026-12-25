@@ -20,6 +20,7 @@ import type { Rect } from "./layout";
 import { drawMoney } from "./money";
 import type { HullPlanStatus } from "@sidereal/sim/hull-plans";
 import type { ShopJob, ShopJobActions } from "./shop-jobs";
+import type { ShopOrder, ShopOrderActions } from "./shop-orders";
 import type { ShopTrade } from "./shop-trade";
 import type { YardOwnShip, YardShipView } from "./shop-yard";
 import { type CanvasUI, type GridNavigation, palette, rgba } from "./toolkit";
@@ -78,6 +79,8 @@ export interface ShopFront {
   readonly currency?: Currency;
   /** What the customer has of it. Undefined while the wallet is not known. */
   readonly balance?: number;
+  /** Nothing costs money here: no purse on the front. */
+  readonly free?: boolean;
   /** Why nothing can be done here now. */
   readonly closed?: string;
   readonly connected: boolean;
@@ -109,6 +112,8 @@ export interface ShopView extends ShopFront {
   readonly faction?: { readonly name: string; readonly earned: number };
   /** Work this counter hands out. */
   readonly jobs?: readonly ShopJob[];
+  /** Goods this counter asks for (#1438). Undefined where that never happens. */
+  readonly orders?: readonly ShopOrder[];
   /** Character's owned hull plans and next-plan requirements at the Ship Hall counter (#987). */
   readonly hullPlans?: HullPlanStatus;
   /** Small ships that the yard here builds and sells (#1036). */
@@ -134,6 +139,7 @@ export interface ShopActions {
   /** For a tester: let the next ship come. */
   callShip?(): void;
   readonly jobs?: ShopJobActions;
+  readonly orders?: ShopOrderActions;
   buyShip?(id: string, price: number): void;
   sellShip?(id: string, credits: number): void;
   /** Hull plan actions at the Ship Hall counter (#987). */
@@ -260,14 +266,16 @@ export function drawShopFront(
     view.balance === undefined ? "—" : priceText(view, view.balance);
   const right = r.x + r.w - 10;
   const cy = r.y + r.h / 2;
-  const purseW = drawMoney(
-    ui,
-    view.currency ?? CREDITS,
-    view.balance ?? 0,
-    right,
-    cy - 10,
-    { size: 20, align: "right", color: palette.text, text: purse },
-  );
+  const purseW = view.free
+    ? 0
+    : drawMoney(
+        ui,
+        view.currency ?? CREDITS,
+        view.balance ?? 0,
+        right,
+        cy - 10,
+        { size: 20, align: "right", color: palette.text, text: purse },
+      );
   let end = right - purseW - 12;
   const beside = (
     key: string,

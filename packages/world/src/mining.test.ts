@@ -192,7 +192,7 @@ describe("asteroid mining loop (#1180, #1045)", () => {
           {
             materialId: "iron-ore",
             chancePct: 100,
-            richness: { small: 8, medium: 10, large: 12 },
+            richness: { small: 30, medium: 30, large: 30 },
           },
         ],
         finds: [
@@ -391,7 +391,7 @@ describe("asteroid mining loop (#1180, #1045)", () => {
 
       // 5. Cut remaining veins until `lootRock` empties -> collect second piece via ship tractor beam!
       moveShip(lootRock.x - lootRock.radius - 45, lootRock.y);
-      for (let step = 0; step < 6; step++) {
+      for (let step = 0; step < 60; step++) {
         if (![...harness.db.shipMiningBeam.iter()].length) break;
         worldCtx.advanceMicros(10_000_000n);
         worldCtx.stepShipPowerTicks(1);
@@ -399,11 +399,15 @@ describe("asteroid mining loop (#1180, #1045)", () => {
           stepShipMiningBeams(ctx);
         });
       }
-      // Whoever steered is paid for the whole vein, once, and it counts towards a hull plan (#987).
+      // One command went through all of its pieces.
+      expect([...harness.db.asteroidRockPiece.iter()]).toHaveLength(0);
+      // Whoever steered is paid for the whole vein, once, and it counts towards a hull plan (#987). Each
+      // of the two lasers rounds down.
       const [plan] = [...harness.db.characterHullPlan.iter()];
-      expect(JSON.parse(plan!.waysJson).mining).toBe(
-        Math.floor(shownVein.remainingUnits / EXPERIENCE.minedKg),
-      );
+      const paid = JSON.parse(plan!.waysJson).mining,
+        whole = Math.floor(shownVein.remainingUnits / EXPERIENCE.minedKg);
+      expect(paid).toBeGreaterThanOrEqual(whole - 1);
+      expect(paid).toBeLessThanOrEqual(whole);
       // Rock is now depleted: beams stopped, hidden from view & physics, cannot mine again.
       expect([...harness.db.shipMiningBeam.iter()]).toHaveLength(0);
       expect(

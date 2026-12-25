@@ -8,6 +8,7 @@
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
+import { lightOf } from "../compact-geometry";
 
 type Vec = readonly [number, number, number];
 
@@ -427,7 +428,7 @@ export function meshFaces(mesh: Mesh): FlatFaces[] {
     indices = mesh.getIndices();
   if (!positions || !normals || !indices) return [];
   const paints = mesh.getVerticesData("uv2"),
-    colors = mesh.getVerticesData("color"),
+    colors = lightOf(mesh),
     world = mesh.computeWorldMatrix(true),
     places = mesh.thinInstanceCount
       ? mesh

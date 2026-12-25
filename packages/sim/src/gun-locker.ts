@@ -8,7 +8,6 @@ import { inventoryDefinition } from "@sidereal/content/inventory";
 import { itemTags } from "@sidereal/content/item-tags";
 import {
   buildPlacesPolicy,
-  planSlotPolicyStock,
   rackPlace,
   slotForPlacement,
   WEAPON_RACK_KIND,
@@ -70,28 +69,4 @@ export function gunLockerLooks(
       ? [{ slotId, definitionId: item.definitionId }]
       : [];
   });
-}
-/** Where everything of an older locker goes when it gets its places, or
- * undefined while something in it has no place here. */
-export function placesInGunLocker(items: readonly Held[]) {
-  if (items.some((item) => (item.quantity ?? 1) > MAGAZINES)) return undefined;
-  const definitions = items.map((item) =>
-    inventoryDefinition(item.definitionId),
-  );
-  if (definitions.some((d) => !d)) return undefined;
-  const plan = planSlotPolicyStock(
-    GUN_LOCKER_RACK,
-    GUN_LOCKER_RACK.policy,
-    [],
-    definitions.map((d) => d!),
-    () => undefined,
-  );
-  return plan.ok
-    ? plan.placements.map(({ x, y, rotated }, i) => ({
-        id: items[i]!.id,
-        x,
-        y,
-        rotated,
-      }))
-    : undefined;
 }

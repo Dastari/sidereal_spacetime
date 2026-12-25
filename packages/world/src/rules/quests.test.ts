@@ -17,6 +17,7 @@ vi.mock("../station-power", () => ({
   }),
 }));
 import { CHIT_LIMIT } from "@sidereal/content/currencies";
+import { EXPERIENCE } from "@sidereal/content/progression";
 import { QUESTS } from "@sidereal/content/stories/quests";
 import { SCENES } from "@sidereal/content/stories/scenes";
 import {
@@ -32,7 +33,13 @@ import { issuePersonalKit } from "../personal-kit";
 import { STATION, stationWorld, table } from "../station-test-world";
 import { changeMoney, moneyOf } from "../wallet";
 import { dialogueOf, linkIssues } from "./definitions";
-import { chooseDialogue, ownDialogue, startTalk } from "./dialogues";
+import { payJobTo, takeJobFor } from "../station-jobs";
+import {
+  chooseDialogue,
+  ownDialogue,
+  refreshTalk,
+  startTalk,
+} from "./dialogues";
 import {
   abandonQuest,
   beginFirstQuests,
@@ -188,6 +195,7 @@ beforeEach(() => {
     }),
     stationTester: table("owner"),
     stationWork: table("characterId", { by_owner: "owner" }),
+    lawCase: table("characterId"),
     activeScene: table("characterId", {
       by_owner: "owner",
       by_station: "stationId",
@@ -357,7 +365,7 @@ describe("a quest from the first talk to the pay", () => {
     start(BAR);
     // Without room for all of it the report is refused, and the database takes everything back.
     const report = () => choose("All five. That was the last order.");
-    if (!room) return expect(report).toThrow(/room/i);
+    if (!room) return expect(report).toThrow("takes 38 squares");
     for (const { id, equipmentSlot } of w.db.inventoryItem.iter())
       if (!equipmentSlot) {
         w.db.inventoryItem.id.delete(id);
@@ -637,18 +645,28 @@ describe("the first job of a new player", () => {
     pass();
     expect(w.db.characterProgress.characterId.find("c1").experience).toBe(80n);
   });
-  test("skips what is done already, and never goes back", () => {
+  test("skips what is done already, and tells who has flown away the way back", () => {
     // Begins docked: nobody is sent to the helm to dock again.
     claim("docked");
     pass();
     expect(now()).toEqual([4, "place:keystone.general"]);
-    // Flies away again, dies or logs out: the step stays.
-    w.db.stationBerthClaim.shipId.delete(SHIP);
-    body().connected = false;
+    // Leaves again: not to the shop, but back to the station. Nobody is at the helm yet.
+    claim("departing");
     pass();
-    body().connected = true;
+    expect(now()).toEqual([1, "helm"]);
+    w.db.constructionPilotSeat.insert({ characterId: "c1" });
+    pass();
+    expect(now()).toEqual([2, "station:keystone"]);
+    claim("docked");
     pass();
     expect(now()).toEqual([4, "place:keystone.general"]);
+    // On the station itself nothing goes back, wherever the ship is.
+    ashore("general");
+    pass();
+    w.db.stationBerthClaim.shipId.delete(SHIP);
+    ashore("atrium");
+    pass();
+    expect(now()).toEqual([5, `person:${GENERAL}`]);
   });
   test("work that was taken before counts at once", () => {
     ashore("general");
@@ -668,12 +686,16 @@ describe("the first job of a new player", () => {
 });
 
 describe("a job of the counter", () => {
-  const job = () => w.db.characterJob.iter()[0];
+  const JOB = "patrol-federation",
+    job = () => w.db.characterJob.iter()[0];
   test("is the same job, whichever way it was taken, and pays one time", () => {
     start(QUARTERMASTER);
     choose("Do you have a patrol for me?");
     expect(talk().offer).toMatchObject({
-      reward: { credits: 600, chits: 20, chitsOf: "federation" },
+      reward: {
+        ...{ credits: 600, chits: 20, chitsOf: "federation" },
+        experience: EXPERIENCE.patrol,
+      },
       repeatMinutes: 15,
     });
     choose("I will fly it.");
@@ -683,7 +705,11 @@ describe("a job of the counter", () => {
     });
     expect(w.db.characterQuest.iter()).toEqual([]);
     expect(quests()).toMatchObject([
-      { name: "Patrol around the station", steps: [{ have: 0, of: 4 }] },
+      {
+        name: "Patrol around the station",
+        steps: [{ have: 0, of: 4 }],
+        leadsTo: "helm",
+      },
     ]);
     w.db.characterJob.id.update({ ...job(), state: "done", pointsDone: 4 });
     expect(quests()[0]).toMatchObject({
@@ -701,6 +727,37 @@ describe("a job of the counter", () => {
     expect(talk().choices.map((c: any) => c.text)).not.toContain(
       "Do you have a patrol for me?",
     );
+  });
+  test("taken on the board, it is gone from the talk behind it and from the people", () => {
+    const answers = () => talk().choices.map((c: any) => c.text),
+      offered = () =>
+        ownStationWork(w.as(1)).some((one: any) => /^Patrol/.test(one.name)),
+      take = () =>
+        takeJobFor(w.as(1), w.db.character.id.find("c1"), JOB, STATION, "1");
+    start(QUARTERMASTER);
+    stepStationWork(w.as(1));
+    expect(offered()).toBe(true);
+    choose("Do you have a patrol for me?");
+    take();
+    refreshTalk(w.as(1));
+    expect(offered()).toBe(false);
+    expect(answers()).not.toContain("I will fly it.");
+    expect(answers()).not.toContain("Do you have a patrol for me?");
+    // Done and not yet paid, the talk asks for the report; paid at the counter it does not.
+    w.db.characterJob.id.update({ ...job(), state: "done", pointsDone: 4 });
+    start(QUARTERMASTER);
+    expect(answers()).toContain("Patrol done.");
+    payJobTo(w.as(1), w.db.character.id.find("c1"), JOB, STATION, "2");
+    refreshTalk(w.as(1));
+    expect(answers()).not.toContain("Patrol done.");
+  });
+  test("nobody shows work to somebody the law waits for", () => {
+    start(QUARTERMASTER);
+    stepStationWork(w.as(1));
+    expect(ownStationWork(w.as(1))).not.toEqual([]);
+    w.db.lawCase.insert({ characterId: "c1", stationId: STATION });
+    stepStationWork(w.as(1));
+    expect(ownStationWork(w.as(1))).toEqual([]);
   });
   test("can be given up in the log", () => {
     start(QUARTERMASTER);

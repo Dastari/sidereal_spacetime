@@ -1,4 +1,5 @@
 import { primeCombatPick } from "../combat-pick";
+import { steps } from "../steps";
 import { isChargeLamp } from "./store-lights";
 import { paintFamily, type PaintSpan } from "./ship-palette";
 import { ShipFinishes, solidFinish, solidKey } from "./ship-finishes";
@@ -31,6 +32,7 @@ import {
 import { reactorMount } from "../orbital-motion";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "../pbr-light-budget";
 import { prepareShipGlass } from "./ship-glass";
+import { createCompactMesh } from "../compact-geometry";
 import { setMeshRole } from "../mesh-roles";
 
 /** Geometry diagnostics use the authored role, including fixed furniture. */
@@ -500,6 +502,8 @@ export async function loadAuthoredStudy(
     parent?: TransformNode;
     /** Cache immutable pinned source channels; never retain private placement batches. */
     reuseSources?: boolean;
+    /** Lets frames be drawn while it works. */
+    pause?: import("../steps").Pause;
     batchRegions?: ReadonlyMap<string, string>;
     /** Every gun shows its own state, so its lamps are not shared with the others. */
     gunLamps?: boolean;
@@ -572,7 +576,8 @@ export async function loadAuthoredStudy(
     if (disposed || scene.isDisposed || options.parent?.isDisposed())
       throw Error("Authored study load cancelled");
   };
-  const sceneDisposeObserver = scene.onDisposeObservable.addOnce(dispose);
+  const sceneDisposeObserver = scene.onDisposeObservable.addOnce(dispose),
+    step = steps(options.pause);
   try {
     // Bounded sliding prefetch window for fetch + async SHA-256 while keeping
     // Babylon container imports strictly sequential in `pieces` order.
@@ -635,6 +640,10 @@ export async function loadAuthoredStudy(
       if (!placements.length)
         throw Error(`Unplaced authored piece: ${piece.id}`);
       for (const part of source.primitives) {
+        if (step.due()) {
+          await step.rest();
+          ensureActive();
+        }
         const original = part.material;
         const nodeMatrix = part.matrix;
         const definition = definitions.get(original.name);
@@ -1009,9 +1018,11 @@ export async function loadAuthoredStudy(
       if (!scene.materials.includes(material)) scene.addMaterial(material);
     for (const [key, group] of groups) {
       if (!group.geometry.indices.length) continue;
-      const mesh = new Mesh(`authored-study:${key}`, scene),
-        data = new VertexData();
-      mesh.parent = options.parent ?? null;
+      if (step.due()) {
+        await step.rest();
+        ensureActive();
+      }
+      const data = new VertexData();
       data.positions = Float32Array.from(group.geometry.positions);
       data.normals = Float32Array.from(group.geometry.normals);
       data.indices = Uint32Array.from(group.geometry.indices);
@@ -1020,7 +1031,8 @@ export async function loadAuthoredStudy(
         data.uvs2 = Float32Array.from(group.geometry.uvs2);
       if (group.geometry.tangents)
         data.tangents = Float32Array.from(group.geometry.tangents);
-      data.applyToMesh(mesh);
+      const mesh = createCompactMesh(`authored-study:${key}`, scene, data);
+      mesh.parent = options.parent ?? null;
       primeCombatPick(mesh);
       mesh.material = group.material;
       mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;

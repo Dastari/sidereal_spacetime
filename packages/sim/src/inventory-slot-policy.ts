@@ -14,11 +14,16 @@ import {
   wornTag,
 } from "@sidereal/content/item-tags";
 import { RACK_PLACES, type RackTag } from "@sidereal/content/rack-kinds";
-import { itemSize, type GridDefinition, type GridItem } from "./inventory";
+import {
+  itemSize,
+  stackLimit,
+  type GridDefinition,
+  type GridItem,
+} from "./inventory";
 
 export const CONTAINER_SLOT_POLICY_SCHEMA =
   "sidereal.container-slot-policy.v1" as const;
-export const MAX_POLICY_SLOTS = 32;
+export const MAX_POLICY_SLOTS = 40;
 
 export type HandheldDisplayFixtureKind =
   "display-case" | "equipment-locker" | "equipment-cubby";
@@ -45,6 +50,8 @@ export interface ContainerSlotPolicy {
   readonly maxItemsPerSlot: 1;
   /** One thing in each place. A shelf also takes a stack. */
   readonly maxQuantityPerSlot: number;
+  /** A place takes loose rounds up to this weight instead, and part of a stack goes in or out. */
+  readonly maxKgPerSlot?: number;
   /** A suit stand changes only these body slots, and any other it holds something
    * for. Without it the whole outfit changes places. */
   readonly swapSlots?: readonly string[];
@@ -295,7 +302,8 @@ export function validateContainerSlotPolicy(
     policy.maxItemsPerSlot !== 1 ||
     !Number.isInteger(policy.maxQuantityPerSlot) ||
     policy.maxQuantityPerSlot < 1 ||
-    policy.maxQuantityPerSlot > SHELF_STACK
+    policy.maxQuantityPerSlot > SHELF_STACK ||
+    (policy.maxKgPerSlot !== undefined && !(policy.maxKgPerSlot > 0))
   ) {
     throw new Error("Container slot policy requires 1 item UUID per slot");
   }
@@ -503,15 +511,19 @@ export function validateContainerAgainstSlotPolicy(
     seenItemIds.add(item.id);
 
     const qty = item.quantity ?? 1;
-    if (!Number.isInteger(qty) || qty < 1 || qty > policy.maxQuantityPerSlot) {
+    const definition = resolveDefinition(item);
+    const most =
+      policy.maxKgPerSlot && definition
+        ? stackLimit({ slotPolicy: policy }, definition)
+        : policy.maxQuantityPerSlot;
+    if (!Number.isInteger(qty) || qty < 1 || qty > most) {
       return {
         ok: false,
         code: "slot-capacity",
-        message: `Slot policy allows quantity ${policy.maxQuantityPerSlot} per slot`,
+        message: `Slot policy allows quantity ${most} per slot`,
       };
     }
 
-    const definition = resolveDefinition(item);
     if (!definition) {
       return {
         ok: false,

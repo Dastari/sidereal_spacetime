@@ -15,6 +15,10 @@ import {
   type ContainerSlotSpec,
 } from "@sidereal/sim/inventory-slot-policy";
 import { boxSide } from "@sidereal/sim/machine-box";
+import {
+  AMMO_MAGAZINE_KIND,
+  AMMO_STORE_KIND,
+} from "@sidereal/sim/ship-ammo-store";
 import type { InventoryItem } from "./inventory";
 import { itemRarity } from "./item-frame";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
@@ -29,9 +33,13 @@ export function bayView(
 ): BayView | undefined {
   if (!policy) return undefined;
   if (
-    [WEAPON_RACK_KIND, GOODS_SHELF_KIND, MACHINE_BOX_KIND].includes(
-      policy.fixtureKind,
-    )
+    [
+      WEAPON_RACK_KIND,
+      GOODS_SHELF_KIND,
+      AMMO_STORE_KIND,
+      AMMO_MAGAZINE_KIND,
+      MACHINE_BOX_KIND,
+    ].includes(policy.fixtureKind)
   )
     return "rack";
   return isSuitLockerKind(policy.fixtureKind) ? "stand" : undefined;
@@ -134,9 +142,7 @@ export function bayRefusal(
   item?: { reservoir?: unknown; storage?: unknown },
 ) {
   return taken
-    ? slot.name
-      ? "This place is taken"
-      : "Something hangs here already"
+    ? "Something is here already"
     : (slotRule(slot) ??
         (item?.reservoir && !slot.allowReservoir
           ? "No tanks or bottles here"
@@ -156,6 +162,8 @@ export function drawBay(
     fits?: boolean;
     held?: boolean;
     hovered?: boolean;
+    /** As many as lie here at most, in a place for loose rounds. */
+    most?: number | false;
   },
 ): string {
   const item = itemDefinitionOf(o.stock),
@@ -210,7 +218,11 @@ export function drawBay(
       note = item
         ? view === "stand"
           ? name
-          : `${use ?? name} · ${item.massKg * (use ? (o.stock!.quantity ?? 1) : 1)} kg`
+          : use
+            ? `${use} · ${item.massKg * (o.stock!.quantity ?? 1)} kg`
+            : o.most && o.most > 1
+              ? `${o.stock!.quantity ?? 1} of ${o.most}`
+              : `${name} · ${item.massKg} kg`
         : use
           ? `Empty · ${use.toLowerCase()}`
           : "Empty";

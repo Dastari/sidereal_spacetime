@@ -8,6 +8,7 @@ import { activeCharacterFor } from "./active-character";
 import { spaceVista } from "@sidereal/content/environment";
 import { celestialAsset } from "@sidereal/content/celestial-assets";
 import { publishZones } from "./zones";
+import { planMapGates, type MapGateHooks } from "./system-gates";
 import { spaceRegion } from "@sidereal/sim/space-background";
 import {
   t,
@@ -179,10 +180,9 @@ function projection(ctx: Rows, id: string) {
   const doc: SystemMapDocument = stored
     ? JSON.parse(stored.documentJson)
     : firstMap(ctx, id, bodies);
-  if (doc.gates === undefined) {
-    const gates = liveGates(ctx, id);
-    if (gates.length) doc.gates = gates;
-  }
+  // The world has the gates, a map only shows them: gates change without their map as well.
+  // Also when there are none, so that undo takes away the first one.
+  if (ctx.db.transitGateStructure) doc.gates = liveGates(ctx, id);
   if (doc.depots === undefined) {
     const depots = liveDepots(id);
     if (depots.length) doc.depots = depots;
@@ -292,7 +292,7 @@ const MAP_EDITS_MOST = 1000;
 export const liveSystemMap = (ctx: Rows, id: string) => projection(ctx, id);
 export const systemMapName = (ctx: Rows, id: string): string =>
   (JSON.parse(liveSystemMap(ctx, id).documentJson) as SystemMapDocument).name;
-export interface MapBodyArchiveHooks {
+export interface MapBodyArchiveHooks extends MapGateHooks {
   onDeleteBody?: (
     body: Record<string, unknown>,
     motion: Record<string, unknown>,
@@ -411,6 +411,7 @@ export function putSystemMap(
     );
   if (inTheWay.length && !makeRoom)
     throw new SenderError("Asteroid field overlaps a live ship safety area");
+  const writeGates = planMapGates(ctx, doc, hooks);
   if (trial) return old?.revision ?? 0n;
   if (!system)
     db.worldSystem.insert({
@@ -477,6 +478,7 @@ export function putSystemMap(
     });
   }
   bodiesChanged(db);
+  writeGates?.();
   if (population) writeMapFields(ctx, doc, population);
   pruneFieldRockStates(db, doc.id, new Set(doc.fields.map((f) => f.id)));
   for (const rock of inTheWay)

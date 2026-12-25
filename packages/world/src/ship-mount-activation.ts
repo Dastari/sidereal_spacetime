@@ -1,4 +1,10 @@
 import { shipPart } from "./ship-parts-kept";
+import { ammoBoxes, fireRounds, weaponLoad } from "./ship-ammo-stores";
+import { ammoCapacity, ammoStore } from "@sidereal/sim/ship-ammo-store";
+import {
+  shipAmmoItemId,
+  shipAmmoName,
+} from "@sidereal/content/ship-ammunition";
 import { fieldRocksForShot } from "./asteroid-fields";
 import { gunPowerLack, mountedDraw } from "@sidereal/sim/mount-draw";
 import { isBackdrop } from "@sidereal/content/shared-system";
@@ -53,13 +59,14 @@ import {
 } from "@sidereal/sim/eva";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { GUN_PLATFORM, platformAim } from "@sidereal/sim/gun-platform";
+import { shootRock } from "./rock-shots";
 import { applyShipStrike, readState, save, type State } from "./ship-strike";
 import { findHitShipSalvageDrone } from "./ship-salvage-drone";
 import {
   applyStationStrike,
   isStationContact,
+  noteStationHit,
   stationContacts,
-  stationsShotAt,
 } from "./station-defence";
 import { mountDisabled } from "./ship-shields";
 import { spawnMissiles, visibleMissiles, type Payload } from "./missile-flight";
@@ -268,6 +275,7 @@ function deriveArmament(
   return {
     shipId,
     doc,
+    catalog,
     mounts: doc.mounts,
     definitions,
     arcs: [...arcs, ...sides],
@@ -313,8 +321,51 @@ export type WeaponRig = Pick<
   mounts: readonly { id: string }[];
   lack?: Rig["lack"];
 };
-// Persist spent mass by magazine socket, shared by linked mounts. Toggling
-// automation, changing seats and reconnecting cannot refill a magazine.
+/** What a weapon without places of its own fires from: the magazines of a ship that has no goods
+ * aboard, or, where there are none, a store of a few loads. Spent mass is kept by socket and shared by
+ * linked mounts, so toggling automation, changing seats and reconnecting cannot refill it. */
+const LOADS_ABOARD = 4;
+type Ammo = Rig["definitions"]["ammoTypes"][number];
+function ledgerFeeds(
+  rig: Pick<WeaponRig, "installed" | "mounts">,
+  id: string,
+  ammo: Ammo,
+) {
+  const of = (
+    feeds: (
+      mag: NonNullable<ReturnType<Rig["installed"]>>["magazine"],
+    ) => boolean,
+  ) =>
+    rig.mounts.flatMap((m) => {
+      const mag = rig.installed(m.id)?.magazine;
+      return mag && feeds(mag)
+        ? [{ id: m.id, grams: Math.floor(1000 * mag.capacityKg) }]
+        : [];
+    });
+  const magazines = of(
+    (mag) =>
+      mag!.ammoClass === ammo.ammoClass && mag!.ammoTypes.includes(ammo.id),
+  );
+  if (magazines.length) return magazines;
+  const store = ammoStore(rig.installed(id)!);
+  // A ship with other magazines was made to go without these rounds.
+  return store && !of(() => true).length
+    ? [
+        {
+          id,
+          grams: Math.floor(
+            1000 *
+              ammo.massKgPerRound *
+              LOADS_ABOARD *
+              ammoCapacity(store, shipAmmoItemId(ammo.id)),
+          ),
+        },
+      ]
+    : [];
+}
+const spentGramsOf = (db: ReadContext["db"], shipId: string, id: string) =>
+  Number(db.shipReserve.key.find(mountSlotKey(shipId, id))?.spentGrams ?? 0n);
+
 /** Explain why `reserve()` could not supply a burst (#439). */
 function burstUnavailableReason(
   ctx: Context,
@@ -322,37 +373,48 @@ function burstUnavailableReason(
   id: string,
   rounds: number,
 ) {
-  if (rounds <= 1) return "Magazine unavailable";
   const weapon = rig.installed(id)?.weapon;
   const ammo =
     weapon?.ammoType &&
     rig.definitions.ammoTypes.find((a) => a.id === weapon.ammoType);
   if (!ammo) return "Magazine unavailable";
-  const roundGrams = BigInt(
-    Math.max(1, Math.round(1000 * ammo.massKgPerRound)),
-  );
-  let pooledRounds = 0n;
-  for (const m of rig.mounts) {
-    const mag = rig.installed(m.id)?.magazine;
-    if (
-      mag?.ammoClass !== ammo.ammoClass ||
-      !mag.ammoTypes.includes(ammo.id) ||
-      !rig.ready(m.id) ||
-      mountDisabled(ctx, rig.shipId, m.id)
-    )
-      continue;
-    const spent =
-      ctx.db.shipReserve.key.find(mountSlotKey(rig.shipId, m.id))?.spentGrams ??
-      0n;
-    const available = BigInt(Math.floor(1000 * mag.capacityKg)) - spent;
-    if (available >= roundGrams) pooledRounds += available / roundGrams;
+  const load = weaponLoad(ctx.db, rig, ammoBoxes(ctx.db, rig.shipId), id);
+  let left = load?.left ?? 0;
+  if (!load) {
+    const feeds = ledgerFeeds(rig, id, ammo).filter(
+      (m) => rig.ready(m.id) && !mountDisabled(ctx, rig.shipId, m.id),
+    );
+    if (!feeds.length) return "Magazine unavailable";
+    // One burst comes from one magazine.
+    for (const m of feeds)
+      left = Math.max(
+        left,
+        Math.floor(
+          (m.grams - spentGramsOf(ctx.db, rig.shipId, m.id)) /
+            Math.max(1, Math.round(1000 * ammo.massKgPerRound)),
+        ),
+      );
   }
-  return pooledRounds > 0n
-    ? `Magazine reload needed: requires ${rounds} rounds in one feed`
-    : "Magazine unavailable";
+  if (left > 0) return `Reloading: ${left} of ${rounds} rounds`;
+  // It works, and there is nothing in it.
+  return weapon.class === "missile"
+    ? `${ammo.ammoClass === "torpedo" ? "Torpedo" : "Missile"} launcher empty`
+    : `No ${shipAmmoName(ammo.id)} rounds left`;
 }
 
-function reserve(ctx: Context, rig: WeaponRig, id: string, rounds: number) {
+function reserve(
+  ctx: Context,
+  rig: WeaponRig,
+  id: string,
+  rounds: number,
+):
+  | {
+      shotsLeft: number;
+      /** Fewer than asked for: a launcher fires what is in its tubes. */
+      rounds?: number;
+      commit: () => void;
+    }
+  | undefined {
   const weapon = rig.installed(id)?.weapon;
   if (!weapon) return;
   const ammo = rig.definitions.ammoTypes.find((a) => a.id === weapon.ammoType);
@@ -365,47 +427,59 @@ function reserve(ctx: Context, rig: WeaponRig, id: string, rounds: number) {
     return;
   if (!weapon.ammoType) return { shotsLeft: -1, commit: () => {} };
   if (!ammo) return;
-  const grams = BigInt(Math.ceil(1000 * ammo.massKgPerRound * rounds));
-  if (grams <= 0n) return;
-  for (const m of rig.mounts) {
-    const mag = rig.installed(m.id)?.magazine;
-    if (
-      mag?.ammoClass !== ammo.ammoClass ||
-      !mag.ammoTypes.includes(ammo.id) ||
-      !rig.ready(m.id) ||
-      mountDisabled(ctx, rig.shipId, m.id)
-    )
-      continue;
-    const key = mountSlotKey(rig.shipId, m.id);
-    // An operator grant attaches to this pilot and hull only. A test shot
-    // still needs a working compatible magazine, and never resets spent mass.
-    const test = ctx.db.shipAmmoTest.shipId.find(rig.shipId);
-    if (
-      test?.enabled &&
-      test.characterId &&
-      test.characterId === ctx.db.station.shipId.find(rig.shipId)?.occupantId &&
-      grams <= BigInt(Math.floor(1000 * mag.capacityKg))
-    )
+  const { db } = ctx,
+    { shipId } = rig,
+    grams = Math.ceil(1000 * ammo.massKgPerRound * rounds);
+  if (grams <= 0) return;
+  // An operator grant attaches to this pilot and hull only, and spends nothing.
+  const test = db.shipAmmoTest.shipId.find(shipId);
+  const free =
+    !!test?.enabled &&
+    !!test.characterId &&
+    test.characterId === db.station.shipId.find(shipId)?.occupantId;
+  const boxes = ammoBoxes(db, shipId),
+    load = weaponLoad(db, rig, boxes, id);
+  if (load) {
+    if (free && rounds <= load.capacity)
       return { shotsLeft: -1, commit: () => {} };
-    const prev = ctx.db.shipReserve.key.find(key);
-    const spentGrams = (prev?.spentGrams ?? 0n) + grams;
-    const available = BigInt(Math.floor(1000 * mag.capacityKg)) - spentGrams;
-    if (available < 0n) continue;
+    const n = weapon.class === "missile" ? Math.min(load.left, rounds) : rounds;
+    if (!n || n > load.left) return;
     return {
-      shotsLeft: Number(available / grams),
+      shotsLeft: Math.floor((load.left - n) / rounds),
+      rounds: n,
+      commit: () => fireRounds(ctx, rig, id, boxes.get(id)!, n),
+    };
+  }
+  for (const m of ledgerFeeds(rig, id, ammo)) {
+    if (!rig.ready(m.id) || mountDisabled(ctx, shipId, m.id)) continue;
+    if (free && grams <= m.grams) return { shotsLeft: -1, commit: () => {} };
+    const key = mountSlotKey(shipId, m.id),
+      prev = db.shipReserve.key.find(key),
+      spentGrams = (prev?.spentGrams ?? 0n) + BigInt(grams),
+      available = m.grams - Number(spentGrams);
+    if (available < 0) continue;
+    return {
+      shotsLeft: Math.floor(available / grams),
       commit() {
         const next = { key, spentGrams };
-        if (prev) ctx.db.shipReserve.key.update(next);
-        else ctx.db.shipReserve.insert(next);
-        const ledger = ctx.db.shipAmmoSpent;
+        if (prev) db.shipReserve.key.update(next);
+        else db.shipReserve.insert(next);
+        const ledger = db.shipAmmoSpent;
         const typeKey = JSON.stringify([key, ammo.id]);
         const spent = ledger.key.find(typeKey);
-        if (spent) ledger.key.update({ ...spent, grams: spent.grams + grams });
+        if (spent)
+          ledger.key.update({ ...spent, grams: spent.grams + BigInt(grams) });
         else
-          ledger.insert({ key: typeKey, slot: key, ammoType: ammo.id, grams });
+          ledger.insert({
+            key: typeKey,
+            slot: key,
+            ammoType: ammo.id,
+            grams: BigInt(grams),
+          });
       },
     };
   }
+  return undefined;
 }
 /** What a shot meets first: a hull, a heavenly body or a rock on just this line. */
 function traceMount(
@@ -553,6 +627,10 @@ export function stepRailCharges(ctx: Context) {
   }
 }
 
+export const visibleShipTubes = (ctx: ReadContext) =>
+  visibleIds(ctx).flatMap((id) => [
+    ...ctx.db.shipLoadedTubes.by_ship.filter(id),
+  ]);
 export function visibleShipRailCharges(ctx: ReadContext) {
   return visibleIds(ctx).flatMap((id) =>
     [...ctx.db.shipRailCharge.by_ship.filter(id)].flatMap((row) => {
@@ -696,18 +774,6 @@ export function resolve(
   if (target && !intercept && !droneHit && hit?.shipId !== target)
     return "Blocked";
   if (trace?.ownHull) return "Own hull in the way";
-  // Shooting down a missile or drone harms nobody directly. A missile counts from its launch.
-  const peace =
-    field && !intercept && !droneHit
-      ? stationsShotAt(
-          ctx,
-          shipId,
-          field.source.systemId,
-          field.source,
-          launched ? "" : hit?.shipId,
-        )
-      : undefined;
-  if (peace?.blocked) return "No weapons near the station";
   const sequence = (prior?.sequence ?? 0n) + 1n;
   if (chargeMicros && !charged) {
     const readyMicros = now + chargeMicros;
@@ -743,7 +809,10 @@ export function resolve(
       arc,
       heading,
       sequence,
-      weapon,
+      {
+        ...weapon,
+        projectilesPerShot: ammo.rounds ?? weapon.projectilesPerShot,
+      },
       variant,
       target ?? "",
       payload ?? "he",
@@ -812,8 +881,19 @@ export function resolve(
     if (typeof result === "string") return result;
     damage = result.damage;
     offsetM = result.offsetM;
+    noteStationHit(ctx, hit.shipId, shipId);
+  } else if (trace?.blockedBy) {
+    const [x, y] = shipToWorld(field!.source, mountOrigin(rig.doc, arc)),
+      angle = field!.source.heading + heading;
+    shootRock(ctx, {
+      ...{ shipId, systemId: field!.source.systemId, rockId: trace.blockedBy },
+      x: x - Math.sin(angle) * trace.distanceM,
+      y: y + Math.cos(angle) * trace.distanceM,
+      damage:
+        shot.damagePerShot * mountDamageFactor(arc, trace.distanceM, variant),
+      kind: weapon.damageType,
+    });
   }
-  peace?.mark();
   ammo.commit();
   if (bank) ctx.db.shipRailCharge.key.update(dissipated(bank));
   if (charge) {
@@ -860,7 +940,8 @@ export function resolve(
           droneHit?.distanceM ??
           Math.max(0, trace.distanceM - offsetM))
         : mountTraceRange(arc, variant),
-    hit: !launched && (!!intercept || !!droneHit || !!hit || !!trace?.blocked),
+    hit:
+      !launched && (!!intercept || !!droneHit || !!hit || !!trace?.blockedBy),
   };
   const traces = ctx.db.shipMountTrace;
   if (previous) traces.key.update(visible);
@@ -1027,8 +1108,9 @@ export function setShipDefense(
     const rig = loadRig(ctx, shipId);
     const mount = rig && turret(rig);
     if (!rig || !mount || !ctx.connectionId)
-      throw new SenderError("Powered turret required");
-    if (!sensors(rig).length) throw new SenderError("Powered scanner required");
+      throw new SenderError("Auto needs a turret with power");
+    if (!sensors(rig).length)
+      throw new SenderError("Auto needs a scanner with power");
     const defenseRounds = weaponCycle(
       rig.installed(mount.mount)!,
       ctx.db.shipWeaponCycle.key.find(mountSlotKey(shipId, mount.mount))?.mode,
@@ -1290,7 +1372,7 @@ export function stepPlatformDefense(
       if (bearing === undefined) continue;
       const trace = traceMount(ctx, source, rig.doc, gun, bearing, field);
       // It may miss, but never into somebody else or a rock.
-      const missed = !trace.hit && !trace.blocked;
+      const missed = !trace.hit && !trace.blockedBy;
       // resolve rechecks the first hull before spending rounds or heat.
       // It also limits traverse from the last accepted trace per turret.
       const error = resolve(
@@ -1715,16 +1797,7 @@ export function ownShipWeapons(ctx: ReadContext) {
       : {};
   const test = ctx.db.shipAmmoTest.shipId.find(shipId);
   const infinite = !!test?.enabled && test.characterId === access.characterId;
-  const mags = rig.doc.mounts.flatMap((m) => {
-    const mag = rig.installed(m.id)?.magazine;
-    if (!mag) return [];
-    const spent =
-      ctx.db.shipReserve.key.find(mountSlotKey(shipId, m.id))?.spentGrams ?? 0n;
-    const capacity = Math.floor(mag.capacityKg * 1000);
-    return [
-      { ...mag, capacity, available: Math.max(0, capacity - Number(spent)) },
-    ];
-  });
+  const boxes = ammoBoxes(ctx.db, shipId);
   const coolant = coolantRatio(ctx.db, shipId);
   const { gunHeat } = effectsOf(
     ctx.db,
@@ -1747,20 +1820,19 @@ export function ownShipWeapons(ctx: ReadContext) {
       coolant,
     );
     let ammoLeft = ammo ? 0 : -1,
-      ammoCapacity = ammoLeft,
-      maxFeedRounds = ammo ? 0 : -1;
-    if (ammo) {
+      ammoCapacity = ammoLeft;
+    const load = ammo && weaponLoad(ctx.db, rig, boxes, mountId);
+    if (load) ({ left: ammoLeft, capacity: ammoCapacity } = load);
+    else if (ammo) {
       const grams = Math.round(ammo.massKgPerRound * 1000);
-      for (const mag of mags)
-        if (
-          mag.ammoClass === ammo.ammoClass &&
-          mag.ammoTypes.includes(ammo.id)
-        ) {
-          const feedLeft = Math.floor(mag.available / grams);
-          ammoLeft += feedLeft;
-          ammoCapacity += Math.floor(mag.capacity / grams);
-          if (feedLeft > maxFeedRounds) maxFeedRounds = feedLeft;
-        }
+      for (const feed of ledgerFeeds(rig, mountId, ammo)) {
+        const left = Math.floor(
+          Math.max(0, feed.grams - spentGramsOf(ctx.db, shipId, feed.id)) /
+            grams,
+        );
+        ammoLeft += left;
+        ammoCapacity += Math.floor(feed.grams / grams);
+      }
     }
     return [
       {
@@ -1791,9 +1863,12 @@ export function ownShipWeapons(ctx: ReadContext) {
         heatCapacityJ: shot.heatCapacityJ,
         heatPerShotJ: shot.heatPerShotJ * gunHeat,
         energyPerShotJ: shot.energyPerShotJ,
-        roundsPerShot: shot.roundsPerShot,
+        // A launcher fires what is in its tubes.
+        roundsPerShot:
+          load && weapon.class === "missile"
+            ? Math.min(shot.roundsPerShot, Math.max(1, load.left))
+            : shot.roundsPerShot,
         damagePerShot: shot.damagePerShot,
-        maxFeedRounds,
         lastFiredMicros:
           ctx.db.shipMountActivation.key.find(mountSlotKey(shipId, mountId))
             ?.activatedMicros ?? 0n,

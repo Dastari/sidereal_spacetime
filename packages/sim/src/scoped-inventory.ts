@@ -1,7 +1,9 @@
 import {
   definitionResolver,
   automaticStorage,
+  CARRY_LIMIT,
   firstInventoryPlacement,
+  PAYLOAD_LIMIT,
   validateInventory,
   INVENTORY_LIMITS,
   type GridContainer,
@@ -19,6 +21,7 @@ import {
   type ContainerSlotPolicy,
 } from "./inventory-slot-policy";
 import { planBackpackEquip } from "./backpack-swap";
+import { afterStackMove, planStackMove } from "./stack-move";
 import {
   deckLineOfSight,
   type DeckCollisionFrame,
@@ -81,6 +84,8 @@ export interface ScopedInventoryState {
   character: ScopedCharacterInventory;
   /** Actor-scoped durable receipts, or an exact indexed receipt lookup. */
   receipts: readonly TransferReceipt[];
+  /** From the server, for the part of a stack that goes into a magazine or out of it. */
+  newItemId?: string;
 }
 /** These are server-resolved facts, NEVER fields copied from the move request.
  * This slice uses an explicit inventory grant; owning a ship or room label is
@@ -166,6 +171,11 @@ export interface ScopedTransferPlan {
   receipt: TransferReceipt;
   /** Write these changes + the receipt in ONE authoritative transaction. */
   itemUpdates: readonly ScopedItem[];
+  /** Part of a stack got its own place, and a stack that was put to another one is gone. */
+  itemInserts?: readonly ScopedItem[];
+  itemRemovals?: readonly string[];
+  /** The stack that the moved rounds were put to. */
+  mergedInto?: string;
   containerUpdates: readonly ScopedContainer[];
   characterUpdate?: ScopedCharacterInventory;
   /** Descendant identity list for adapter scope-index maintenance, not new IDs. */
@@ -626,9 +636,43 @@ export function planScopedInventoryTransfer(
       rotated: request.rotated,
       revision: item.revision + 1n,
     };
-    const nextSnapshotItems = state.items.map((i) =>
-      i.id === item.id ? nextItem : i,
+    const quantity = item.quantity ?? 1,
+      to = {
+        containerId: destination.id,
+        x: request.x,
+        y: request.y,
+        rotated: request.rotated,
+      },
+      planned = planStackMove(state, item, to, {
+        definitions,
+        liquidDensity,
+        pocketsId: state.character.pocketsId,
+        carryLimitKg: state.character.carryLimitKg,
+      }),
+      part =
+        planned && (planned.ontoId || planned.quantity < quantity)
+          ? planned
+          : undefined;
+    demand(
+      part?.quantity !== 0,
+      "inventory-invalid",
+      "No room for more of them there, or they are too heavy to carry",
     );
+    demand(
+      !part || part.ontoId || state.newItemId,
+      "invalid-state",
+      "No identity for the part of a stack",
+    );
+    const nextSnapshotItems: readonly ScopedItem[] = part
+      ? afterStackMove(state.items, item, to, part, state.newItemId ?? "").map(
+          (i) =>
+            i.id === state.newItemId
+              ? { ...i, revision: 1n }
+              : i === items.get(i.id)
+                ? i
+                : { ...i, revision: i.revision + 1n },
+        )
+      : state.items.map((i) => (i.id === item.id ? nextItem : i));
     try {
       validateInventory(
         {
@@ -640,10 +684,14 @@ export function planScopedInventoryTransfer(
         state.character.pocketsId,
         state.character.carryLimitKg,
       );
-    } catch {
+    } catch (error) {
       throw new Reject(
         "inventory-invalid",
-        "Transfer violates placement, nesting, payload or carry limits",
+        {
+          [PAYLOAD_LIMIT]: `Too heavy: this storage holds at most ${destination.maxMassKg} kg`,
+          [CARRY_LIMIT]: "Too heavy to carry",
+        }[(error as Error).message] ??
+          "Transfer violates placement, nesting, payload or carry limits",
       );
     }
     const resolveDef = definitionResolver(definitions);
@@ -694,6 +742,28 @@ export function planScopedInventoryTransfer(
       destinationContainerId: destination.id,
       resultingItemRevision: nextItem.revision,
     };
+    if (part) {
+      const left = nextSnapshotItems.some((i) => i.id === item.id),
+        inserted = nextSnapshotItems.filter((i) => i.id === state.newItemId);
+      return {
+        ok: true,
+        replay: false,
+        receipt,
+        itemUpdates: nextSnapshotItems.filter(
+          (i) => items.has(i.id) && i !== items.get(i.id),
+        ),
+        itemInserts: inserted,
+        itemRemovals: left ? [] : [item.id],
+        ...(part.ontoId ? { mergedInto: part.ontoId } : {}),
+        containerUpdates,
+        characterUpdate,
+        movedItemIds: inserted.map((i) => i.id),
+        movedContainerIds: [],
+        clearHotbarItemIds: left ? [] : [item.id],
+        clearCombatAim: false,
+        destinationRoot,
+      };
+    }
     return {
       ok: true,
       replay: false,

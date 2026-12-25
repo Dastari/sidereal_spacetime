@@ -60,6 +60,7 @@ const reducers = {
     openShop: vi.fn(),
     closeShop: vi.fn(),
     failed: vi.fn(),
+    asked: vi.fn(),
     still: () => true,
     changed: vi.fn(),
     music: vi.fn(),
@@ -81,6 +82,8 @@ it("answers once, and remembers both sides", async () => {
     choice: 1,
   });
   expect(talk.read()!.pending).toBe(true);
+  // The refusal of an earlier answer goes away with it.
+  expect(host.asked).toHaveBeenCalledOnce();
   rows = [row(2n)];
   await settled();
   expect(talk.read()).toMatchObject({
@@ -114,6 +117,17 @@ it("shows the goods at once when there is nothing new, with the talk behind them
   expect(reducers.endTalk).not.toHaveBeenCalled();
   expect(talk.read()).toMatchObject({ parts: ["Node 4"], history: [] });
   expect(talk.behind("orion-quartermaster")).toBeUndefined();
+});
+it("stays in front when only its answers change", () => {
+  rows = [row(4n, { shop: true })];
+  talk.read();
+  talk.behind("orion-quartermaster")!();
+  rows = [row(5n, { shop: true })];
+  expect(talk.read()).toMatchObject({ parts: ["Node 5"] });
+  // Asked for again, the goods come in front again.
+  talk.choose(2);
+  rows = [row(6n, { shop: true })];
+  expect(talk.read()).toBeUndefined();
 });
 it("opens the goods when they are asked for, and leaving them ends the talk", async () => {
   talk.start(NPC);

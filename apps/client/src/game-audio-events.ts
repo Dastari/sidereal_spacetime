@@ -105,7 +105,13 @@ type Feedback = {
   shield?: number;
   tractor?: string;
   crouched?: boolean;
-  collar?: string;
+  berth?: {
+    shipId: string;
+    stationId: string;
+    berthId: string;
+    phase: string;
+    collar: boolean;
+  };
   cruise: boolean;
   weaponDefinitionId?: string;
   locked?: boolean;
@@ -487,8 +493,33 @@ export function createWorldSound(audio: Audio = gameAudio) {
       if (s.repairBays?.length || s.salvageDrones?.length)
         soon.push("hatch", "builder-clamp");
     }
+    const floor = factory.update(s.factoryLines, (x, y, deck) =>
+      placeOf(s, x, y, { deck }),
+    );
+    if (
+      floor.machines?.some(
+        (m) =>
+          m.facility === "fabricator_sm" &&
+          Number.isFinite(m.distance) &&
+          Number.isFinite(m.muffle ?? 0),
+      )
+    )
+      soon.push("machine-start", "batch-done");
     if (s.factoryLines?.length) soon.push("gate", "merge", "jam");
-    if (last?.collar) soon.push("berth-push");
+    const bay = last?.berth;
+    if (
+      bay &&
+      bay.shipId === s.mountShipId &&
+      !s.dead &&
+      !s.eva &&
+      !s.stationWays
+    ) {
+      if (bay.phase === "hold") soon.push("console");
+      if (bay.phase === "assigned") soon.push("dock-clamp");
+      if (bay.phase === "clamping") soon.push("confirm");
+      if (bay.phase === "docked") soon.push("dock-release");
+      if (bay.collar && bay.phase === "releasing") soon.push("berth-push");
+    }
     if (last?.tractor) {
       soon.push("tractor-catch", "tractor-stop");
       loops.push({ kind: "tractor-hold", distance: 0, pan: 0, level: 0.51 });
@@ -496,9 +527,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     return {
       loops,
       soon,
-      ...factory.update(s.factoryLines, (x, y, deck) =>
-        placeOf(s, x, y, { deck }),
-      ),
+      ...floor,
     };
   };
   let previous: SceneState | undefined,
@@ -568,6 +597,19 @@ export function createWorldSound(audio: Audio = gameAudio) {
     audio.update(
       (mix = {
         ...standing(s),
+        fieldDrive:
+          !meta.station &&
+          !s.stationWays &&
+          !s.dead &&
+          !eva &&
+          s.mountShipId &&
+          s.transitSpeed !== undefined
+            ? {
+                shipId: s.mountShipId,
+                speed: s.transitSpeed,
+                emergency: !!s.transitFall,
+              }
+            : undefined,
         jumpDrive:
           !meta.station &&
           !s.stationWays &&
@@ -846,8 +888,44 @@ export function createWorldSound(audio: Audio = gameAudio) {
         meta.tractor ? "tractor-start" : "tractor-stop",
         meta.tractor ? 0.72 : 0.69,
       );
-    if (before.collar === "releasing" && meta.collar === "departing")
-      play("berth-push", 0.64);
+    const bay = meta.berth,
+      lastBerth = before.berth;
+    if (
+      bay &&
+      bay.shipId === s.mountShipId &&
+      !meta.station &&
+      !before.station &&
+      !s.stationWays &&
+      !prev.stationWays &&
+      !s.dead &&
+      !prev.dead &&
+      !eva &&
+      !prev.eva
+    ) {
+      const same =
+        lastBerth &&
+        lastBerth.shipId === bay.shipId &&
+        lastBerth.stationId === bay.stationId &&
+        lastBerth.berthId === bay.berthId;
+      // A reservation can be replaced while a ship is still flying. Only
+      // the station's accepted motion through this berth can move the clamps.
+      if (bay.phase === "assigned" && (!same || lastBerth.phase === "hold"))
+        play("console", 0.55);
+      else if (same) {
+        if (lastBerth.phase === "assigned" && bay.phase === "clamping")
+          play("dock-clamp", 0.58);
+        if (lastBerth.phase === "clamping" && bay.phase === "docked")
+          play("confirm", 0.64);
+        if (lastBerth.phase === "docked" && bay.phase === "releasing")
+          play("dock-release", 0.55);
+        if (
+          bay.collar &&
+          lastBerth.phase === "releasing" &&
+          bay.phase === "departing"
+        )
+          play("berth-push", 0.64);
+      }
+    }
     if (s.interior && !s.eva && !s.dead && !s.seated) {
       if (s.vault && !prev.vault) play("vault", 0.68);
       else if (

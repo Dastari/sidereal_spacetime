@@ -126,11 +126,13 @@ export const SHIP_PREFAB_LIMITS = {
   rooms: 96,
   edges: 512,
   /** Nothing in the game limits what stands on a hull but room, power and heat (owner decision of
-   * 2026-12-24). These two only bound the work of the server. */
+   * 2026-12-24). These three only bound the work of the server. */
   mounts: 256,
   mountTiles: 128,
+  fixtures: 96,
   skylights: 16,
-  fixtures: 64,
+  serviceLines: 256,
+  lineCorners: 30,
   coordinate: 128,
 } as const;
 
@@ -449,6 +451,25 @@ export interface ShipPrefabDocumentV1 {
    * Absent = behind the pilot seat, as every ship did before.
    */
   wakeBeside?: string;
+  /** Pipes and cables under the floor as a designer laid them. Absent = the standard lines. */
+  serviceLines?: PrefabServiceLine[];
+}
+/** What runs in a line under the floor. */
+export const PREFAB_LINE_KINDS = [
+  "power",
+  "data",
+  "fluid",
+  "life_support",
+] as const;
+/** One line of a design. Its ends are where its machines stand, so that it follows them. */
+export interface PrefabServiceLine {
+  id: string;
+  kind: (typeof PREFAB_LINE_KINDS)[number];
+  /** `mount:<mount id>`, or `feedthrough:<id>@<deck id>` for the pipe between two decks. */
+  from: string;
+  to: string;
+  /** Plan metres. */
+  corners: Pt[];
 }
 
 // ---------------------------------------------------------------- component catalog adapter
@@ -516,6 +537,8 @@ export function componentCatalogFrom(
 
 // ---------------------------------------------------------------- strict admission
 const ID = /^[a-z0-9][a-z0-9._-]{0,79}$/;
+const LINE_END =
+  /^(mount:[a-z0-9][a-z0-9._-]{0,79}|feedthrough:[a-z0-9._-]{1,60}@[a-z0-9-]{1,20})$/;
 const LABEL = /^[A-Za-z0-9 ._/'&-]{1,32}$/;
 
 function fail(path: string, why: string): never {
@@ -615,7 +638,10 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
       "skylights",
       "markings",
     ],
-    ["mountTiles", "logic", "fixtures", "wakeBeside", "authoredGameplay"],
+    [
+      ...["mountTiles", "logic", "fixtures", "wakeBeside", "authoredGameplay"],
+      "serviceLines",
+    ],
   );
   if (o.schema !== SHIP_PREFAB_SCHEMA)
     fail("schema", `expected ${SHIP_PREFAB_SCHEMA}`);
@@ -959,6 +985,38 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
     if (bunk?.attach !== "interior")
       fail("wakeBeside", `no interior module ${doc.wakeBeside}`);
   }
+  if (o.serviceLines !== undefined) {
+    doc.serviceLines = arr(
+      o.serviceLines,
+      "serviceLines",
+      SHIP_PREFAB_LIMITS.serviceLines,
+    ).map((v, i) => {
+      const p = `serviceLines[${i}]`,
+        r = obj(v, p, ["id", "kind", "from", "to", "corners"]);
+      return {
+        id: str(r.id, `${p}.id`, ID),
+        kind: oneOf(r.kind, `${p}.kind`, PREFAB_LINE_KINDS),
+        from: str(r.from, `${p}.from`, LINE_END),
+        to: str(r.to, `${p}.to`, LINE_END),
+        corners: arr(
+          r.corners,
+          `${p}.corners`,
+          SHIP_PREFAB_LIMITS.lineCorners,
+        ).map((c, j) => {
+          const at = arr(c, `${p}.corners[${j}]`, 2);
+          if (at.length !== 2) fail(`${p}.corners[${j}]`, "expected [x, y]");
+          return [
+            fine(at[0], `${p}.corners[${j}][0]`),
+            fine(at[1], `${p}.corners[${j}][1]`),
+          ];
+        }),
+      };
+    });
+    uniq(
+      doc.serviceLines.map((v) => v.id),
+      "serviceLines",
+    );
+  }
   if (tileCount > SHIP_PREFAB_LIMITS.tiles) fail("volumes", "too many tiles");
   uniq(
     doc.volumes.map((v) => v.id),
@@ -1002,6 +1060,11 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
 /** Parsed plans of ships in the world, by catalogue and text. Oldest use leaves first. */
 const SHARED_PREFABS = new Map<string, ShipPrefabDocumentV1>();
 const SHARED_PREFABS_KEPT = 64;
+/** Nobody changes a shared plan, so what is derived from it is kept as long as the plan. */
+const SHARED_DERIVED = new WeakMap<
+  ShipPrefabDocumentV1,
+  ReturnType<typeof keepDerived>
+>();
 
 /**
  * The plan stored with a placed ship, parsed once for all ships that carry the same one. What is
@@ -1013,7 +1076,11 @@ export function sharedShipPrefab(
   catalog: string,
 ): ShipPrefabDocumentV1 {
   const key = `${catalog}\n${JSON.stringify(value)}`;
-  const doc = SHARED_PREFABS.get(key) ?? readShipPrefab(value);
+  let doc = SHARED_PREFABS.get(key);
+  if (!doc) {
+    doc = readShipPrefab(value);
+    SHARED_DERIVED.set(doc, keepDerived(doc));
+  }
   SHARED_PREFABS.delete(key);
   SHARED_PREFABS.set(key, doc);
   if (SHARED_PREFABS.size > SHARED_PREFABS_KEPT)
@@ -1873,6 +1940,8 @@ export function deckVolume(
   doc: ShipPrefabDocumentV1,
   deck = 0,
 ): VolumeGeometry | null {
+  const kept = derivedOnce?.doc === doc ? undefined : SHARED_DERIVED.get(doc);
+  if (kept) return kept(() => deckVolume(doc, deck));
   return once(
     derivedOnce?.doc === doc ? derivedOnce.decks : undefined,
     deck,
@@ -1900,6 +1969,8 @@ export function deriveInterior(
   deck = 0,
   catalog?: PrefabComponentCatalog,
 ): DerivedInterior {
+  const kept = derivedOnce?.doc === doc ? undefined : SHARED_DERIVED.get(doc);
+  if (kept) return kept(() => deriveInterior(doc, deck, catalog));
   const known =
     derivedOnce?.doc === doc
       ? once(derivedOnce.interiors, catalog, () => new Map())

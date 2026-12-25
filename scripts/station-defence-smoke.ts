@@ -1,6 +1,6 @@
 /**
  * Weapons and a plan station (#490) over real websockets. One fires at the Wharf
- * from 32 m: the shield takes it, One is warned and marked; with the generators
+ * from 32 m: the shield takes it, One is told three times to stop and then marked; with the generators
  * off the emitter behind that wall breaks. The stranger, who knows of no station,
  * fires in the same system and changes nothing. The station's guns stay silent
  * until they are switched on; then they hit One and nobody else.
@@ -40,6 +40,7 @@ async function subscribeGuns(p: StationPlayer, wait: Wait) {
       tables.ownAuthoredFlightPhysics,
       tables.visibleShipMountTraces,
       tables.ownStationWarnings,
+      tables.ownStationCautions,
       tables.visibleShieldImpacts,
     ]);
   await wait(() => applied, "gun rows");
@@ -202,9 +203,19 @@ export async function stationDefenceSmoke(
     assert.equal(flashes(stranger).length, 0);
 
     await wait(
-      () => one.c.db.ownStationWarnings.count() === 1n,
-      "the pilot is warned",
+      () => one.c.db.ownStationCautions.count() === 1n,
+      "the station has said a word",
     );
+    // A real attack: One goes on through every warning.
+    const said: number[] = [];
+    for (let tries = 0; one.c.db.ownStationWarnings.count() === 0n; tries++) {
+      assert(tries < 100, "an attack that goes on is not answered");
+      const [word] = [...one.c.db.ownStationCautions.iter()];
+      if (said.at(-1) !== word!.step) said.push(word!.step);
+      await fire(one, 1);
+    }
+    assert.deepEqual(said, [1, 2, 3]);
+    assert.equal(stranger.c.db.ownStationCautions.count(), 0n);
     const [warning] = [...one.c.db.ownStationWarnings.iter()];
     assert.equal(warning!.stationId, STATION);
     // Nobody is told to fear guns that are switched off.

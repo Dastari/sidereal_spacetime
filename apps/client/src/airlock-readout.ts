@@ -114,9 +114,22 @@ export function airlockReadout({
       case "pressurised":
         status = { phase: "Pressurised" };
         break;
-      case "vacuum":
-        status = { phase: "Vacuum", warning: true };
+      case "vacuum": {
+        // An open hatch is no vacuum: with power the field in it holds the air, one step from space.
+        const open = logic?.graph.wires
+          .get(`${chamber.controllerId}.outer`)
+          ?.map((wire) => device(wire.device, "door"))
+          .find((door) => door?.open);
+        status = {
+          phase: !open
+            ? "Vacuum"
+            : open.light === "field"
+              ? "Field holds the air"
+              : "Outer hatch open",
+          warning: true,
+        };
         break;
+      }
       case "pressurising":
       case "depressurising": {
         const cycleMicros = logic?.graph.devices.get(
@@ -136,12 +149,12 @@ export function airlockReadout({
         return;
     }
   }
-  // Zero timestamps mark an unmeasured atmosphere default. Never pair
-  // a contradicting or stale pressure reading with a chamber state.
+  // A zero timestamp is a room whose air nothing has disturbed: only the sealed
+  // state may show it. Never pair a contradicting reading with a chamber state.
   let lateReading = false;
   for (const row of atmosphere) {
     if (row.shipId !== shipId || row.compartmentId !== chamber.room) continue;
-    if (row.updatedMicros === 0n) continue;
+    if (row.updatedMicros === 0n && status.phase !== "Pressurised") continue;
     const contradictsVacuum = status.phase === "Vacuum" && row.pressureKpa > 15;
     const contradictsPressurised =
       status.phase === "Pressurised" && row.pressureKpa < 50;

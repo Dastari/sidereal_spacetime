@@ -2,12 +2,15 @@ import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Scene } from "@babylonjs/core/scene";
 import { describe, expect, it } from "vitest";
+import { hasPackedLight } from "../compact-geometry";
 import { createInsetNativeBatches } from "../inset-native-batches";
+import { canReadPackedLight } from "../packed-light";
 import { setMeshRole } from "../mesh-roles";
 import { opensForPlayer, staysSolid } from "../see-player";
 import { createStationGeometry } from "./geometry";
@@ -60,6 +63,18 @@ describe("per-room station render batches (#493 Stage A)", () => {
       const wallBatch = drawnSolid.find((m) => m.metadata?.role === "wall");
       expect(floorBatch).toBeDefined();
       expect(wallBatch).toBeDefined();
+      // The pieces behind the batches take no room on the graphics card, and
+      // all that is drawn is there. Its material can read its colours.
+      const pieces = hallNode
+        .getChildMeshes()
+        .filter((m): m is Mesh => m instanceof Mesh && !!m.geometry);
+      const onCard = (m: Mesh) => !!m.geometry!.getIndexBuffer();
+      expect(pieces.filter((m) => m.isVisible && !onCard(m))).toEqual([]);
+      expect(pieces.filter((m) => !m.isVisible && onCard(m))).toEqual([]);
+      expect(pieces.filter((m) => !m.isVisible).length).toBeGreaterThan(5);
+      for (const m of scene.meshes)
+        if (m instanceof Mesh && hasPackedLight(m))
+          expect(canReadPackedLight(m.material!), m.name).toBe(true);
       // Circle-of-dots policy is preserved across room batches.
       expect(opensForPlayer(floorBatch!)).toBe(false);
       expect(opensForPlayer(wallBatch!)).toBe(true);

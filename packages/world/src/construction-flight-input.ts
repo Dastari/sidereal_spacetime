@@ -34,7 +34,7 @@ import {
 } from "@sidereal/sim/flight-definition";
 import { legacyInventorySnapshot } from "./scoped-inventory-authority";
 import {
-  readShipPrefab,
+  sharedShipPrefab,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { powerSupplyOf } from "./ship-power";
@@ -45,6 +45,7 @@ import {
 } from "@sidereal/sim/prefab-construction";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
+import { ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import {
   PREFAB_FLIGHT_DEFINITION,
   prefabFlightInput,
@@ -81,7 +82,10 @@ class FlightSource {
   prefabDocument(): ShipPrefabDocumentV1 {
     if (!isPrefabConstruction(this.document))
       throw Error("prefab-flight-source");
-    return (this.prefab ??= readShipPrefab(this.document.prefab.document));
+    return (this.prefab ??= sharedShipPrefab(
+      this.document.prefab.document,
+      this.document.prefab.catalog,
+    ));
   }
   /** Storage socket centres (ship-local m) by socket key for the current furnishing layout. */
   socketCentres(overridesJson: string, overrides: FurnishingOverrides) {
@@ -316,6 +320,11 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
   for (const binding of ctx.db.instanceInventoryBinding.by_instance.filter(
     shipId,
   )) {
+    // The mass of a gun or a magazine is that of the part with its rounds.
+    if (ammoStoreMount(binding.placedObjectId)) {
+      roots.add(binding.containerId);
+      continue;
+    }
     const root = ctx.db.inventoryContainer.id.find(binding.containerId);
     const scope = ctx.db.inventoryContainerScope.containerId.find(
       binding.containerId,
