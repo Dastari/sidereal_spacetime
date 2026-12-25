@@ -602,12 +602,17 @@ describe("a ship in a hangar", () => {
     mouth = pieces.find(({ id }) => id === "dock.mouth.beam.4")!.bounds[0][2]!,
     /** Lowest and highest point of the hull, metres from the dock's deck: a ship
      * in its berth stands with its own deck at that height. */
+    spans = new Map<string, readonly [number, number]>(),
     span = (id: string) => {
+      const known = spans.get(id);
+      if (known) return known;
       const z = ship(id).built.layers.flatMap((layer) => {
         const { low, high } = layerBounds(layer);
         return [low[2]!, high[2]!];
       });
-      return [Math.min(...z) / 16, Math.max(...z) / 16] as const;
+      const found = [Math.min(...z) / 16, Math.max(...z) / 16] as const;
+      spans.set(id, found);
+      return found;
     };
   it("every ship passes under the beam of the mouth with its roof", () => {
     for (const id of ALL) expect(span(id)[1], id).toBeLessThan(mouth);

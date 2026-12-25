@@ -350,6 +350,8 @@ void (async () => {
     while (outside && !scene.getMeshByName("station-exterior:far")) hull();
     hull();
     await moor(ships, outside);
+    // The roof of its hangar opens for it.
+    hull();
     const builtMs = performance.now() - from;
     await armoury.ready();
     // People dress over a few drawn frames; small ones do for that.
