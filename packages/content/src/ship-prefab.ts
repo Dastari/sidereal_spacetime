@@ -2539,7 +2539,13 @@ function roofFootprintIssue(
   return null;
 }
 
-const SIZE_NUMBER: Record<MountSizeId, number> = { SM: 0, MD: 1, LG: 2, XL: 3, XXL: 4 };
+const SIZE_NUMBER: Record<MountSizeId, number> = {
+  SM: 0,
+  MD: 1,
+  LG: 2,
+  XL: 3,
+  XXL: 4,
+};
 /** "a size-2 (LG) turret mount holds 1 x MD or 2 x SM" for validation messages. */
 export function mountTileCapacityText(
   kind: MountTileKind,

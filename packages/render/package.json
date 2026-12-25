@@ -25,6 +25,7 @@
     "./faction-marks": "./src/station-signs/faction-marks.ts",
     "./station-preview": "./src/station-preview.ts",
     "./atlas-paint": "./src/atlas-paint.ts",
+    "./atlas-pieces": "./src/atlas-pieces.ts",
     "./floor-finishes": "./src/floor-finishes.ts",
     "./equipment": "./src/equipment/index.ts",
     "./equipment/assets": "./src/equipment/assets.ts",
@@ -78,6 +79,6 @@
     "@sidereal/sim": "0.12.0",
     "@noble/hashes": "2.5.1",
     "meshoptimizer": "1.3.0",
-    "soundplan": "https://github.com/Dastari/soundplan/releases/download/v0.7.1/soundplan-0.7.1.tgz"
+    "soundplan": "https://github.com/Dastari/soundplan/releases/download/v0.10.0/soundplan-0.10.0.tgz"
   }
 }

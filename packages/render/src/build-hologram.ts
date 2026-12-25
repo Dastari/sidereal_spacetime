@@ -262,8 +262,12 @@ export function hologramData(
     const xyz = mesh.getVerticesData("position"),
       n = mesh.getVerticesData("normal"),
       paint = mesh.getVerticesData("color"),
-      indices = mesh.getIndices();
-    if (!xyz || !n || !indices) continue;
+      all = mesh.getIndices();
+    if (!xyz || !n || !all) continue;
+    // Only what is drawn: a far version can lie behind the near one in the same lists.
+    const indices = mesh.subMeshes.flatMap(({ indexStart, indexCount }) =>
+      Array.from(all.slice(indexStart, indexStart + indexCount)),
+    );
     const stride = paint ? paint.length / (xyz.length / 3) : 0,
       base = brightness(mesh.material),
       turned = Matrix.Transpose(Matrix.Invert(to));

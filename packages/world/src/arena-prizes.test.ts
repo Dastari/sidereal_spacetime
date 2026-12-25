@@ -74,8 +74,9 @@ function fight(
   const standing = () =>
     [...db().stationDrone.iter()].filter((d: any) => d.intent !== "dead");
   for (let wave = 1; wave <= waves; wave++) {
+    const drones = standing() as any[];
     operator((ctx) => {
-      for (const d of standing() as any[])
+      for (const d of drones)
         hitDrone(ctx, {
           ...{ droneId: d.id, characterId: me, from: ARENA, damage: 10_000 },
           ...{ distanceM: 9, weaponId: "rifle", how: "shot" },
@@ -133,8 +134,8 @@ test("a computer's warship leaves guns and armour of its level, a player's ship 
       const binding = shipPrefabBinding(ctx.db, shipId)!;
       for (const m of binding.doc.mounts)
         if (
-          prefabComponentDefinition(m.component, binding.catalog)?.kind ===
-          "reactor"
+          prefabComponentDefinition(m.component, binding.catalog.revision)
+            ?.kind === "reactor"
         )
           damageComponent(ctx, shipId, `mount:${m.id}`, 1e6, false, {
             causationId: "test",
@@ -172,7 +173,7 @@ test("a computer's warship leaves guns and armour of its level, a player's ship 
 test("a quest pays gear of its own level, and a Unique only once", () => {
   const before = itemIds();
   const pays = (item: string) =>
-    mine((ctx) => giveItems(ctx, me, [{ item, count: 1 }], 12));
+    mine((ctx) => giveItems(ctx, me, [{ item, count: 1 }], undefined, 12));
   pays("pistol");
   pays("legend-hr12-bailiff");
   pays("legend-hr12-bailiff");

@@ -80,11 +80,7 @@ const COMPONENT_FIELDS: readonly FieldSpec[] = [
     "riftjack",
     "aurelian",
   ]),
-  choice(
-    "sizeClass",
-    "Size class",
-    SHIP_SIZE_CLASSES,
-  ),
+  choice("sizeClass", "Size class", SHIP_SIZE_CLASSES),
   group(
     "mount",
     "Mount",

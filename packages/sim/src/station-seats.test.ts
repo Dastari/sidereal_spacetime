@@ -58,11 +58,7 @@ test("the common pose fits all but the pieces known to be off", () => {
   const off = Object.entries(STATION_SEATS).flatMap(([id, seat]) =>
     seatProblems(seat).map((problem) => `${id}: ${problem}`),
   );
-  expect(off).toEqual([
-    "planter.ring: the seat is 0.2 m high",
-    "planter.round: the seat is 0.2 m high",
-    "bunk.pod.2: the mattress is 1.63 m high",
-  ]);
+  expect(off).toEqual(["bunk.pod.2: the mattress is 1.63 m high"]);
   expect(SEATING_STANDARD.sit.height).toBe(0.3);
   expect(seatHasPackRoom(STATION_SEATS["seat.row.3"]!)).toBe(true);
   expect(seatHasPackRoom(STATION_SEATS["chair.cafe"]!)).toBe(false);

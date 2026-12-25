@@ -1,6 +1,7 @@
 """Build the furnish pieces: everything that stands inside the station's rooms.
 
-blender -b --factory-startup -noaudio -P build.py -- OUT [--only text,text] [--glb DIR] [--check]
+blender -b --factory-startup -noaudio -P build.py -- OUT [--only text,text] [--groups name,name] [--jobs 4] [--glb DIR] [--check]
+--jobs builds the groups side by side, --groups only some of them; the bytes are the same.
 OUT/furnish.blend + OUT/fixtures.json are for the preview renders. --glb writes one GLB per group and
 pieces.json beside this file: size, collision, sockets, places to stand, lamps and counts per piece.
 --check builds and compares pieces.json and the GLB files instead of writing them.
@@ -8,8 +9,10 @@ The build fails when a piece shows the inside of a face from one of 14 direction
 
 import argparse
 import json
+import subprocess
 import sys
 import traceback
+from collections import Counter
 from pathlib import Path
 
 import bpy
@@ -61,7 +64,11 @@ def main():
     ap.add_argument("--only", default="")
     ap.add_argument("--glb", type=Path)
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--groups", default="")
+    ap.add_argument("--jobs", type=int, default=1)
     a = ap.parse_args(argv)
+    if a.jobs > 1:
+        return side_by_side(a)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     a.out.mkdir(parents=True, exist_ok=True)
     only = [t for t in a.only.split(",") if t]
@@ -70,7 +77,7 @@ def main():
         if only and not any(t in name for t in only):
             continue
         # Drawn for ships (../ship_furniture.py). No station has any of it yet: a kit of its own when one does.
-        if not only and make.group == "cabin":
+        if not only and make.group == "cabin" or a.groups and make.group not in a.groups.split(","):
             continue
         for lod in (0, 1):
             try:
@@ -108,6 +115,36 @@ def main():
         over = [round(max(-b[0][0] - w / 2, b[1][0] - w / 2), 3), round(max(-b[0][1] - d / 2, b[1][1] - d / 2), 3), round(b[1][2] - h, 3)]
         if max(over) > 0.03:
             print("  SIZE", r["id"], "stands out by", over)
+    if a.groups:
+        (a.out / "rows.json").write_text(json.dumps(rows))
+    finish(a, rows, sorted(groups), broken, loose, bool(only or a.groups))
+
+
+def side_by_side(a):
+    """Every group in one of `jobs` Blenders, then their rows in the order of the drawings."""
+    order = {name: i for i, name in enumerate(FITTINGS)}
+    size = Counter(m.group for m in FITTINGS.values() if m.group != "cabin")
+    lots = [[0, []] for _ in range(a.jobs)]
+    for group, n in size.most_common():
+        lot = min(lots, key=lambda l: l[0])
+        lot[0] += n
+        lot[1].append(group)
+    target = a.out if a.check or not a.glb else a.glb
+    runs = []
+    for i, (_, names) in enumerate(l for l in lots if l[1]):
+        out = a.out / f"lot-{i}"
+        out.mkdir(parents=True, exist_ok=True)
+        log = (out / "log.txt").open("w")
+        command = [bpy.app.binary_path, "-b", "--factory-startup", "-noaudio", "-t", "1", "--python-exit-code", "1", "-P", __file__, "--", str(out), "--groups", ",".join(names), "--glb", str(target.resolve())]
+        runs.append((out, subprocess.Popen(command, stdout=log, stderr=log)))
+    if failed := [str(out / "log.txt") for out, run in runs if run.wait()]:
+        raise SystemExit("a part of the build failed, see\n" + "\n".join(failed))
+    rows = sorted((r for out, _ in runs for r in json.loads((out / "rows.json").read_text())), key=lambda r: order[r["id"]])
+    finish(a, rows, sorted(size), [], [], False)
+
+
+def finish(a, rows, groups, broken, loose, some):
+    """pieces.json, or the comparison with it, and the report."""
     head = dict(schema="sidereal.station-furnish/1", status="draft art, not owner-approved", unit="metre", front="-Y", paints={k: {s: [round(c, 4) for c in v] if isinstance(v, tuple) else v for s, v in t.items()} for k, t in PAINTS.items() if k in PINNED or k.startswith(("fit:", "crate:"))})
     text = "{\n" + "".join(f'  "{k}": {json.dumps(v)},\n' for k, v in head.items())
     text += '  "pieces": [\n    ' + ",\n    ".join(json.dumps(r) for r in rows) + "\n  ]\n}\n"
@@ -116,7 +153,7 @@ def main():
         if not same:
             raise SystemExit("pieces.json or a GLB does not match the generator")
         print("CHECK ok")
-    elif a.glb and not broken and not only:
+    elif a.glb and not broken and not some:
         DECLARED.write_text(text)
     (a.out / "pieces.json").write_text(text)
     print("FURNISH", len(rows), "pieces", {k: sum(r[k]["triangles"] for r in rows if k in r) for k in ("lod0", "lod1")}, "triangles")

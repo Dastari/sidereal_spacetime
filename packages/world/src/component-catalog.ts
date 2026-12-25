@@ -23,14 +23,22 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { COMPONENT_SEED_CATALOG_REVISION } from "@sidereal/content/content-definition-seed";
 import { buildShipComponentCatalog } from "@sidereal/content/ship-components-source";
 import type { ShipComponentDefinition } from "@sidereal/content/ship-components";
-import type { PrefabComponentCatalog } from "@sidereal/content/ship-prefab";
+import type {
+  PrefabComponentCatalog,
+  ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
 import { syncComponentSnapshots } from "./component-catalog-sync";
 import {
+  composedCatalogSnapshot,
+  isComposedCatalogPin,
   registerComponentCatalogSnapshot,
   snapshotPin,
   type ComponentCatalogSnapshot,
 } from "@sidereal/sim/component-catalogs";
-import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
+import {
+  catalogAfterBuild,
+  prefabComponentCatalogFor,
+} from "@sidereal/sim/prefab-catalog";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
 import { flightDefinitionCatalogHash } from "@sidereal/sim/flight-definition";
@@ -147,6 +155,35 @@ export function currentComponentCatalog(ctx: Context): PrefabComponentCatalog {
     });
   registerComponentCatalogSnapshot(pin, canonical);
   return prefabComponentCatalogFor(pin);
+}
+
+/** The list a ship stands on after it was built to `after` (#1203). One that is composed from the
+ * registry is stored the first time, like the current one. */
+export function builtShipCatalog(
+  ctx: Context,
+  pin: string,
+  after: ShipPrefabDocumentV1,
+): PrefabComponentCatalog {
+  const catalog = catalogAfterBuild(pin, after),
+    { revision } = catalog;
+  if (
+    isComposedCatalogPin(revision) &&
+    !ctx.db.componentCatalogSnapshot.pin.find(revision)
+  ) {
+    const snapshot = composedCatalogSnapshot(revision),
+      { canonical, sha256 } = snapshotPin(snapshot);
+    ctx.db.componentCatalogSnapshot.insert({
+      pin: revision,
+      baseRevision: snapshot.base,
+      snapshotJson: canonical,
+      sha256,
+      componentRefsJson:
+        ctx.db.componentCatalogSnapshot.pin.find(pin)?.componentRefsJson ??
+        "[]",
+      createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+  }
+  return catalog;
 }
 
 /**

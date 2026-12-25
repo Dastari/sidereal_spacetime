@@ -41,11 +41,15 @@ export interface JumpLook {
   veil: number;
   /** Nothing of ordinary space is left in the picture. */
   covered: boolean;
+  /** How far the sky lies over planets and other bodies below the ship, 0 to 1: they fade, not pop. */
+  over: number;
 }
 
 /** The ball passes the camera in this time at both ends of the travel. */
 export const JUMP_ENTRY_S = 0.8;
 export const JUMP_ARRIVAL_S = 0.9;
+/** Share of it after which ordinary space is in the whole picture. */
+const OUTSIDE = 0.85;
 /** The mouth opens in the last seconds of the build-up, however long that is. */
 export const JUMP_OPENING_S = 3.5;
 /** How fast the walls run, metres a second; the ship itself does not move. */
@@ -86,6 +90,7 @@ export function jumpLook(
     travelled: (before + elapsed) * (calm ? JUMP_CALM_FLOW : JUMP_FLOW),
     veil: 0,
     covered: false,
+    over: 0,
   };
   if (phase === "build-up") {
     // The light bends first, then the ball opens; its last moment stands still and waits for the ship.
@@ -96,6 +101,8 @@ export function jumpLook(
       (0.25 * smooth(p) + 0.75 * smooth(open / 0.6)) * (calm ? 0.35 : 1);
     look.bubble =
       (0.3 * smooth(p) + 0.7 * smooth((open - 0.3) / 0.7)) * (calm ? 0.25 : 1);
+    // Gone before the ship moves, so nothing stands before the open mouth. Calm: with the cross-fade.
+    look.over = calm ? 0 : smooth((open - 0.1) / 0.6);
     return look;
   }
   if (calm) {
@@ -111,6 +118,7 @@ export function jumpLook(
       look.covered = p < 0.5;
       look.bubble *= look.veil;
     }
+    look.over = look.veil;
     return look;
   }
   if (phase === "travel") {
@@ -121,6 +129,7 @@ export function jumpLook(
     look.bend = 1 - entry;
     look.bubble = 1;
     look.covered = entry === 1;
+    look.over = 1;
     return look;
   }
   const arrival = clamp(elapsed / Math.min(JUMP_ARRIVAL_S, length));
@@ -129,7 +138,9 @@ export function jumpLook(
   look.radius = full * 0.05 * Math.pow(reach / (full * 0.05), smooth(arrival));
   look.bend = 1 - arrival;
   // What waits outside comes with the edge of the ball, not before.
-  look.covered = arrival < 0.85;
+  look.covered = arrival < OUTSIDE;
+  const free = OUTSIDE * Math.min(JUMP_ARRIVAL_S, length);
+  look.over = 1 - smooth((elapsed - free) / Math.max(0.001, length - free));
   look.bubble = 1 - smooth((p - 0.3) / 0.7);
   return look;
 }

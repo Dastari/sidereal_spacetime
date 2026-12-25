@@ -47,9 +47,14 @@ import {
   rayHitsTransformedBox,
   type StationInspectModel,
 } from "../station/inspect-model";
+import { watchDetail } from "../screen-detail";
 import { FITTINGS, PLATE_AT } from "./fittings";
 
+/** The full models, for a player who zooms in or looks at one thing. */
 export const ARMOURY_GOODS_URL = "/assets/station/armoury-r001/goods.glb";
+/** The same things with fewer triangles, for the usual height of the camera. */
+export const ARMOURY_GOODS_FAR_URL =
+  "/assets/station/armoury-far-r001/goods.glb";
 type Kind = "lit" | "glow";
 export type GoodModels = ReadonlyMap<string, Partial<Record<Kind, VertexData>>>;
 
@@ -266,7 +271,7 @@ const TILE_M = 16;
 
 const KINDS = ["lit", "glow"] as const;
 type Finishes = Record<Kind, PBRMaterial>;
-type Piece = { data: VertexData; good?: PlacedGood };
+type Piece = Pick<StandingGood, "id" | "matrix" | "good">;
 
 function placed(data: VertexData, matrix: Matrix) {
   const copy = new VertexData();
@@ -298,13 +303,15 @@ function joined(
   return mesh;
 }
 
-/** Stands everything in its place under the room's node. */
+/** Stands everything in its place under the room's node: the far models at
+ * once, the near ones of a part of the room when it is first seen from close. */
 export function drawArmouryGoods(
   scene: Scene,
   parent: TransformNode,
   station: CompiledStation,
   models: GoodModels,
   finishes: Finishes,
+  loadNear?: () => Promise<GoodModels>,
 ) {
   const all = [...armouryGoods(station, models), ...armouryFittings(station)];
   let minX = Infinity,
@@ -322,57 +329,109 @@ export function drawArmouryGoods(
     tilesX = all.length ? Math.max(1, Math.round(spanX / TILE_M)) : 1,
     tilesY = all.length ? Math.max(1, Math.round(spanY / TILE_M)) : 1;
   const tiles = new Map<string, Piece[]>();
-  const glowAll: Piece[] = [];
   for (const { id, matrix, at, good } of all) {
-    const entry = models.get(id) ?? FITTINGS.get(id);
-    if (!entry) continue;
-    if (entry.lit) {
-      const tx = Math.min(
-          tilesX - 1,
-          Math.max(0, Math.floor(((at[0] - minX) / (spanX || 1)) * tilesX)),
-        ),
-        ty = Math.min(
-          tilesY - 1,
-          Math.max(0, Math.floor(((at[1] - minY) / (spanY || 1)) * tilesY)),
-        );
-      const key = `${tx},${ty}`;
-      let list = tiles.get(key);
-      if (!list) tiles.set(key, (list = []));
-      list.push({ data: placed(entry.lit, matrix), good });
-    }
-    if (entry.glow) glowAll.push({ data: placed(entry.glow, matrix), good });
+    const tx = Math.min(
+        tilesX - 1,
+        Math.max(0, Math.floor(((at[0] - minX) / (spanX || 1)) * tilesX)),
+      ),
+      ty = Math.min(
+        tilesY - 1,
+        Math.max(0, Math.floor(((at[1] - minY) / (spanY || 1)) * tilesY)),
+      );
+    const key = `${tx},${ty}`;
+    let list = tiles.get(key);
+    if (!list) tiles.set(key, (list = []));
+    list.push({ id, matrix, good });
   }
   const meshes: Mesh[] = [],
     /** Where the faces of a good are in the mesh it shares. */
     faces = new Map<PlacedGood, { mesh: Mesh; from: number; to: number }[]>();
-  const addMerged = (
+  const whole = new Map<Mesh, Uint32Array>();
+  let hidden: ReadonlySet<PlacedGood> = new Set();
+  function leaveOut(mesh: Mesh) {
+    let all = whole.get(mesh);
+    if (!all) whole.set(mesh, (all = Uint32Array.from(mesh.getIndices()!)));
+    const left = all.slice();
+    for (const good of hidden)
+      for (const at of faces.get(good) ?? [])
+        // Faces without a size: nothing is drawn, nothing else moves.
+        if (at.mesh === mesh) left.fill(all[at.from]!, at.from, at.to);
+    mesh.updateIndices(left);
+  }
+  function merged(
     name: string,
-    list: readonly Piece[],
-    finish: PBRMaterial,
-  ) => {
-    if (!list.length) return;
+    kind: Kind,
+    pieces: readonly Piece[],
+    from: GoodModels,
+  ) {
+    const list = pieces.flatMap(({ id, matrix, good }) => {
+      // A thing without a near model keeps its far one.
+      const data = (from.get(id) ?? models.get(id) ?? FITTINGS.get(id))?.[kind];
+      return data ? [{ data: placed(data, matrix), good }] : [];
+    });
+    if (!list.length) return undefined;
     const counts = list.map(({ data }) => data.indices!.length),
       mesh = joined(
         scene,
         name,
         list.map(({ data }) => data),
-        finish,
+        finishes[kind],
         parent,
       );
     meshes.push(mesh);
-    let from = 0;
+    let at = 0;
     list.forEach(({ good }, i) => {
-      const to = from + counts[i]!;
+      const to = at + counts[i]!;
       if (good)
-        faces.set(good, [...(faces.get(good) ?? []), { mesh, from, to }]);
-      from = to;
+        faces.set(good, [...(faces.get(good) ?? []), { mesh, from: at, to }]);
+      at = to;
     });
-  };
-  for (const [key, list] of tiles)
-    addMerged(`armoury-goods:${key}:lit`, list, finishes.lit);
-  addMerged("armoury-goods:room:glow", glowAll, finishes.glow);
-  const whole = new Map<Mesh, Uint32Array>();
-  let hidden: ReadonlySet<PlacedGood> = new Set();
+    if (hidden.size) leaveOut(mesh);
+    return mesh;
+  }
+  // What glows is a few flat strips: it needs no second version.
+  merged("armoury-goods:room:glow", "glow", all, models);
+  let building: Promise<unknown> = Promise.resolve();
+  for (const [key, list] of tiles) {
+    const far = merged(`armoury-goods:${key}:lit`, "lit", list, models);
+    if (!far || !loadNear) continue;
+    let wanted = false,
+      asked = false,
+      near: Mesh | undefined;
+    const show = () => {
+      if (far.isDisposed()) return;
+      near?.setEnabled(wanted);
+      far.setEnabled(!wanted || !near);
+    };
+    const build = (from: GoodModels) => {
+      if (far.isDisposed()) return;
+      near = merged(`armoury-goods:${key}:near`, "lit", list, from);
+      show();
+    };
+    watchDetail(
+      scene,
+      far,
+      (close) => {
+        wanted = close;
+        if (close && !asked) {
+          asked = true;
+          // One part of the room at a time, so that no picture waits for all.
+          building = building
+            .then(loadNear)
+            .then((from) =>
+              setTimeout(() => {
+                if (!scene.isDisposed) build(from);
+              }),
+            )
+            .catch((error: unknown) =>
+              console.warn("near armoury goods unavailable", error),
+            );
+        }
+        show();
+      },
+      () => parent.isEnabled(),
+    );
+  }
   return {
     meshes,
     /** Leaves these out; the others stand. Only lists of faces are written, so
@@ -384,16 +443,7 @@ export function drawArmouryGoods(
           .flatMap((good) => (faces.get(good) ?? []).map(({ mesh }) => mesh)),
       );
       hidden = goods;
-      for (const mesh of changed) {
-        let all = whole.get(mesh);
-        if (!all) whole.set(mesh, (all = Uint32Array.from(mesh.getIndices()!)));
-        const left = all.slice();
-        for (const good of goods)
-          for (const at of faces.get(good) ?? [])
-            // Faces without a size: nothing is drawn, nothing else moves.
-            if (at.mesh === mesh) left.fill(all[at.from]!, at.from, at.to);
-        mesh.updateIndices(left);
-      }
+      for (const mesh of changed) leaveOut(mesh);
     },
   };
 }
@@ -592,12 +642,15 @@ function drawRackChanges(
 export function attachStationArmoury(
   scene: Scene,
   view: StationView,
-  load = () => loadArmouryGoods(scene),
+  load = () => loadArmouryGoods(scene, ARMOURY_GOODS_FAR_URL),
+  loadNear = () => loadArmouryGoods(scene),
 ) {
   let gone = false,
     loading: Promise<void> = Promise.resolve(),
     models: ReturnType<typeof load> | undefined,
     loadedModels: GoodModels | undefined,
+    nearModels: Promise<GoodModels> | undefined,
+    closeModels: GoodModels | undefined,
     standingList: StandingGood[] = [],
     room: TransformNode | undefined,
     full: ReturnType<typeof drawArmouryGoods> | undefined,
@@ -605,6 +658,8 @@ export function attachStationArmoury(
     rows: readonly RackSlotLook[] = [],
     figures: ReturnType<typeof createShopKeepers> | undefined,
     finishes: Finishes | undefined;
+  const near = () =>
+    (nearModels ??= loadNear().then((models) => (closeModels = models)));
   const racks = stationRacks(view.station);
   const standHelper = standing(view.station);
   const modelBoundsCache = new WeakMap<
@@ -623,6 +678,8 @@ export function attachStationArmoury(
   /** Live visible armoury display items (excluding emptied rack slots). */
   function liveItems(): {
     id: string;
+    /** Its name in the file of models. */
+    look?: string;
     model?: Partial<Record<Kind, VertexData>>;
     matrix?: Matrix;
     node?: TransformNode;
@@ -643,12 +700,7 @@ export function attachStationArmoury(
       rows.map((r) => [`${r.rackId}|${r.slotId}`, r.definitionId]),
     );
     const undressed = changes?.undressed();
-    const out: {
-      id: string;
-      model?: Partial<Record<Kind, VertexData>>;
-      matrix?: Matrix;
-      node?: TransformNode;
-    }[] = [];
+    const out: ReturnType<typeof liveItems> = [];
     for (const rack of racks.values()) {
       const first = rack.slots[0];
       if (!first) continue;
@@ -664,6 +716,7 @@ export function attachStationArmoury(
         if (base && model)
           out.push({
             id: `armoury:${rack.id}|${first.spec.slotId}`,
+            look: base.id,
             model,
             matrix: base.matrix,
           });
@@ -680,12 +733,22 @@ export function attachStationArmoury(
           const { at, heightM, rotationDeg } = slot.good.place;
           standHelper.stand(defId, own, at, heightM, rotationDeg);
           const { matrix } = standHelper.out.pop()!;
-          out.push({ id: `armoury:${key}`, model, matrix });
+          out.push({
+            id: `armoury:${key}`,
+            look: lookOf.get(defId),
+            model,
+            matrix,
+          });
         } else {
           const base = byGood.get(slot.good),
             model = base && loadedModels.get(base.id);
           if (base && model)
-            out.push({ id: `armoury:${key}`, model, matrix: base.matrix });
+            out.push({
+              id: `armoury:${key}`,
+              look: base.id,
+              model,
+              matrix: base.matrix,
+            });
         }
       }
     }
@@ -695,6 +758,7 @@ export function attachStationArmoury(
       if (model)
         out.push({
           id: `armoury:${entry.id}`,
+          look: entry.id,
           model,
           matrix: entry.matrix,
         });
@@ -729,7 +793,7 @@ export function attachStationArmoury(
         loadedModels = models;
         standingList = armouryGoods(view.station, models);
         const own = finish();
-        full = drawArmouryGoods(scene, node, view.station, models, own);
+        full = drawArmouryGoods(scene, node, view.station, models, own, near);
         changes = drawRackChanges(
           scene,
           node,
@@ -807,9 +871,12 @@ export function attachStationArmoury(
       const mat = item.matrix
         .multiply(room.computeWorldMatrix(true))
         .multiply(into);
+      // Its portrait is as big as a face: the full model, once that is there.
+      near().catch(() => {});
+      const full = closeModels?.get(item.look ?? "") ?? item.model;
       return inspectModelFromVertexData(
         KINDS.flatMap((k) =>
-          item.model![k] ? [{ data: item.model![k]!, matrix: mat }] : [],
+          full[k] ? [{ data: full[k]!, matrix: mat }] : [],
         ),
       );
     },

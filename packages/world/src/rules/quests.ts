@@ -542,7 +542,7 @@ export function finishQuest(
       ref: questId,
     };
   if (brings) takeItems(ctx, characterId, brings.item, brings.count);
-  if (items) giveItems(ctx, characterId, items, quest.level);
+  if (items) giveItems(ctx, characterId, items, undefined, quest.level);
   if (credits) giveMoney(ctx, characterId, CREDITS, credits, why);
   if (chits)
     giveMoney(
@@ -556,6 +556,7 @@ export function finishQuest(
     payExperience(ctx, characterId, {
       name: quest.name,
       skill: "exploration",
+      way: "quests",
       amount: experience,
       key: `quest:${questId}`,
       // Work that comes again counts towards the hourly limit; the rest pays one time.

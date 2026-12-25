@@ -2,7 +2,8 @@
  * Machines and belts on the server (#565) over a real websocket: an operator
  * sets up the iron line on Keystone's Works floor, it makes ingots while nobody
  * looks, a client works out the same moment as the server, damage and a power
- * cut stop it, and a person carries ingots away. `drone-smoke.ts factory` runs it alone.
+ * cut stop it, the station gives it its power, the rest of the hall stands beside
+ * it, and a person carries ingots away. `drone-smoke.ts factory` runs it alone.
  */
 import assert from "node:assert/strict";
 import { manufacturingCatalog } from "../packages/content/src/manufacturing";
@@ -367,7 +368,11 @@ export async function factorySmoke(
     p.c
       .subscriptionBuilder()
       .onApplied(() => (ready = true))
-      .subscribe([tables.visibleFactoryLines, ...CARRIED]);
+      .subscribe([
+        tables.visibleFactoryLines,
+        tables.ownStationPower,
+        ...CARRIED,
+      ]);
     await wait(() => ready, "factory views");
     await reducers.claimStarterKit({});
     await wait(() => db.ownInventoryContainers.count() > 0n, "a pack");
@@ -485,6 +490,14 @@ export async function factorySmoke(
     breaker(false);
     await wait(() => running().powered === true, "power again");
 
+    // The station gives what the line draws, and no more once it stands still.
+    const works = () =>
+      [...db.ownStationPower.iter()][0]!.sections.find(
+        ({ id }) => id === "works",
+      )!.demandW;
+    await wait(() => !!running().plants.smelter.job, "a batch in the smelter");
+    const busyW = works();
+
     // Stop the line, then order one batch of copper (#698).
     const MACHINE = { lineId, machineId: "smelter" };
     assert.equal(line()!.mayOrder, true);
@@ -497,6 +510,7 @@ export async function factorySmoke(
       assert(ready(), what);
     };
     await until("the last batch done", () => !running().plants.smelter.job);
+    await wait(() => works() < busyW, "less power for a line at rest");
     await reducers.orderFactoryMachine({
       ...MACHINE,
       productId: "copper-cathode",
@@ -524,6 +538,21 @@ export async function factorySmoke(
     assert.deepEqual(running().orders.smelter, { batches: 1, done: 1 });
     assert.equal(running().status.smelter, "idle");
     assert(JSON.parse(line()!.stockJson).ore.other["iron-ore"] > 0);
+
+    // The rest of the hall: two belt lines and the benches for everybody.
+    const rest = ["keystone-frames", "keystone-cells", "keystone-benches"];
+    for (const id of rest)
+      operate("operator_place_factory_line", `${op}-${id}`, stationId, id);
+    await wait(() => db.visibleFactoryLines.count() === 4n, "the whole hall");
+    for (const row of db.visibleFactoryLines.iter())
+      assert.equal(JSON.parse(row.stateJson).powered, true, row.id);
+    for (const id of rest)
+      operate(
+        "operator_remove_factory_line",
+        `${op}-${id}-gone`,
+        `${stationId}/${id}`,
+      );
+    await wait(() => db.visibleFactoryLines.count() === 1n, "one line again");
 
     // Take a stack of ingots out of the crate into the pack.
     const [goodsX, goodsY] = design.crates.find(

@@ -40,14 +40,26 @@ doc = json.loads(manifest.read_text())
 supplements = [s for s in doc['supplements'] if not s['path'].startswith(('assets/ci/music-r001-', 'assets/ci/music-station-r001-', 'assets/ci/music-rotation-r001-'))]
 # A revision can share samples and phrases with earlier packs. Leave
 # existing archives intact and add only objects not already pinned.
-if '--approved' in sys.argv:
+phrases = {take['file'] for row in index if 'phrases' in row
+           for layer in json.loads((public / row['phrases']['file']).read_text())['song']['recording']
+           for clip in layer['clips'] for take in [clip, *clip.get('takes', [])]}
+if '--phrases' in sys.argv:
+    name = 'music-tracker-r002'
+    supplements = [s for s in doc['supplements'] if s['path'] != f'assets/ci/{name}-lfs.tar.xz']
+    pinned = {obj['sha256'] for pack in [doc, *supplements] for obj in pack['objects']}
+    archives = [(name, [public / f for f in sorted(phrases) if Path(f).stem not in pinned])]
+elif '--approved' in sys.argv:
     name = 'music-approved-r001'
     supplements = [s for s in doc['supplements'] if s['path'] != f'assets/ci/{name}-lfs.tar.xz']
     pinned = {obj['sha256'] for pack in [doc, *supplements] for obj in pack['objects']}
     archives = [(name, [public / f for f in sorted(files | samples | extra_files)
                        if Path(f).stem not in pinned])]
 else:
-    supplements = [s for s in supplements if 'music-approved-r001-' not in s['path']]
+    supplements = [s for s in supplements if 'music-approved-r001-' not in s['path']
+                   and 'music-tracker-r002-' not in s['path']]
+    remaining = phrases - files - samples - extra_files
+    if remaining:
+        archives.append(('music-tracker-r002', [public / f for f in sorted(remaining)]))
 for name, group in archives:
     dest = root / f'assets/ci/{name}-lfs.tar.xz'
     objects = []

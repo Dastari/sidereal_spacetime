@@ -311,11 +311,7 @@ export function weaponCycle(
       : heavy
         ? heavy.damage * count
         : weapon.damagePerShot * weapon.projectilesPerShot,
-    roundsPerShot: pd
-      ? PDC_BURST.rounds
-      : heavy
-        ? count
-        : weapon.roundsPerShot,
+    roundsPerShot: pd ? PDC_BURST.rounds : heavy ? count : weapon.roundsPerShot,
     energyPerShotJ,
     heatPerShotJ,
     heatCapacityJ,

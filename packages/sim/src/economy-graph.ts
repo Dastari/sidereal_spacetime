@@ -196,6 +196,7 @@ export const GOODS_BONUS: Readonly<
   jetUse: {},
   gunHeat: {},
   craftTime: {},
+  carryKg: {},
 };
 
 export interface EconomyRules {

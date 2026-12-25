@@ -18,6 +18,11 @@ import {
   withoutPenetratedObstacles,
 } from "@sidereal/sim/construction-collision";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
+import {
+  componentSwitchable,
+  PART_SWITCH_REACH_M,
+} from "@sidereal/sim/component-control";
+import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import { activeCharacterFor } from "./active-character";
 import { prefabBindingOf } from "./combat-damage";
 import { constructionCollision } from "./construction-doors";
@@ -33,9 +38,12 @@ type Switch = {
   shipId: string;
   mountId: string;
   deviceId: string;
+  /** At the machine's own switch. */
   reachable: boolean;
   enabled: boolean;
   revision: bigint;
+  /** At a console of the ship, which switches everything aboard. */
+  atConsole: boolean;
 };
 export const switchProjection = t.row("ShipDeviceSwitchStatus", {
   shipId: t.string(),
@@ -44,18 +52,26 @@ export const switchProjection = t.row("ShipDeviceSwitchStatus", {
   reachable: t.bool(),
   enabled: t.bool(),
   revision: t.u64(),
+  atConsole: t.bool(),
 });
-const DEVICE_SWITCH_REACH_M = 1.8;
 const layouts = new WeakMap<Binding, ReturnType<typeof layout>>();
-// Only installed generators and main drive types have a physical isolator.
-// Drives expose the inside of their mounting bulkhead, never the exhaust side.
+/** Everything with power in it has a switch: at its casing where a hand gets there
+ * from inside, and at every console. Drives expose the inside of their mounting
+ * bulkhead, never the exhaust side. Other outside parts: only at a console. */
 function layout({ doc, catalog }: Binding) {
-  const mounts = new Map(doc.mounts.map((m) => [m.id, m]));
+  const mounts = new Map(doc.mounts.map((m) => [m.id, m])),
+    powered = new Set(
+      shipComponentCatalogFor(catalog)
+        .components.filter(componentSwitchable)
+        .map((c) => c.id),
+    );
   return prefabShipObjects(doc, prefabComponentCatalogFor(catalog)).flatMap(
     (o) => {
       if (o.kind !== "component" || !o.componentId) return [];
-      const mount = mounts.get(o.sourceId);
-      if (!mount) return [];
+      const desk = o.componentId.startsWith("console."),
+        mount = mounts.get(o.sourceId);
+      if (!mount && !desk) return [];
+      let hand = o.attach === "interior";
       const [min, , max] = planRectToShip(doc, [
         o.min[0],
         o.min[1],
@@ -64,7 +80,7 @@ function layout({ doc, catalog }: Binding) {
       ]);
       if (
         o.attach === "face" &&
-        mount.normal &&
+        mount?.normal &&
         /^(ion-drive|thrust-block)\./.test(o.componentId)
       ) {
         const [a, b] = NORMAL_VECTOR[mount.normal],
@@ -75,12 +91,21 @@ function layout({ doc, catalog }: Binding) {
           min[axis] = max[axis] =
             (normal[axis] > 0 ? min[axis] : max[axis]) - normal[axis] * 0.25;
         }
-      } else if (
-        o.attach !== "interior" ||
-        !o.componentId.startsWith("reactor.")
-      )
-        return [];
-      return [{ mountId: o.id, componentId: o.componentId, min, max }];
+        hand = true;
+      }
+      const switched = !!mount && powered.has(o.componentId);
+      if (!desk && !switched) return [];
+      return [
+        {
+          mountId: o.id,
+          componentId: o.componentId,
+          min,
+          max,
+          desk,
+          hand,
+          switched,
+        },
+      ];
     },
   );
 }
@@ -123,7 +148,8 @@ function installedSwitches(ctx: Reader, now?: bigint): Switch[] {
   if (!position.every(Number.isFinite)) return [];
   const from = { shipId, deckId: visit.deckId, position };
   const sits = bodyPose(ctx, id) !== "standing",
-    reachM = reachNow(ctx, id, "switch", DEVICE_SWITCH_REACH_M) ?? -1;
+    reachM = reachNow(ctx, id, "switch", PART_SWITCH_REACH_M) ?? -1,
+    screenM = reachNow(ctx, id, "screen", PART_SWITCH_REACH_M) ?? -1;
   let frame: ReturnType<typeof constructionCollision> | undefined;
   const installed = new Map(
     [...ctx.db.shipPowerDevice.by_ship.filter(shipId)].map((d) => [
@@ -131,8 +157,20 @@ function installedSwitches(ctx: Reader, now?: bigint): Switch[] {
       d,
     ]),
   );
+  const thrown = new Map(
+    [...ctx.db.shipDeviceSwitch.by_ship.filter(shipId)].map((s) => [
+      s.deviceId,
+      s,
+    ]),
+  );
   const rows: Switch[] = [];
-  for (const { mountId, componentId, min, max } of targets) {
+  let atConsole = false;
+  for (const target of targets) {
+    const { mountId, componentId, min, max } = target,
+      farthest = Math.max(
+        target.hand && target.switched ? reachM : -1,
+        target.desk ? screenM : -1,
+      );
     const x = Math.max(min[0], Math.min(max[0], position[0])),
       y = Math.max(min[1], Math.min(max[1], position[1]));
     const dx = position[0] - x,
@@ -140,8 +178,8 @@ function installedSwitches(ctx: Reader, now?: bigint): Switch[] {
       distance = Math.hypot(dx, dy);
     // Installed controls remain visible to the authorised owner. Only test
     // collision and sight lines for casings close enough to operate.
-    let reachable = false;
-    if (distance <= reachM) {
+    let inReach = false;
+    if (distance <= farthest) {
       if (!frame) {
         frame = constructionCollision(ctx, instance, visit.deckId);
         // Whoever sits is inside a chair; that alone does not keep an arm back.
@@ -149,20 +187,23 @@ function installedSwitches(ctx: Reader, now?: bigint): Switch[] {
         else if (!canOccupyDeck(frame, from, 0.3)) return [];
       }
       const scale = distance > 0.005 ? 0.005 / distance : 1;
-      reachable = canReachOnDeck(
+      inReach = canReachOnDeck(
         frame,
         from,
         { ...from, position: [x + dx * scale, y + dy * scale] },
-        reachM,
+        farthest,
       );
     }
+    if (target.desk && inReach && distance <= screenM) atConsole = true;
+    if (!target.switched) continue;
+    const reachable = target.hand && inReach && distance <= reachM;
     const device = installed.get(mountId);
     if (
       !device ||
       device.definition.split("/").at(-1)?.split("@")[0] !== componentId
     )
       continue;
-    const state = ctx.db.shipDeviceSwitch.deviceId.find(device.id);
+    const state = thrown.get(device.id);
     rows.push({
       shipId,
       mountId: mountId.slice(6),
@@ -170,9 +211,10 @@ function installedSwitches(ctx: Reader, now?: bigint): Switch[] {
       reachable,
       enabled: state?.enabled ?? true,
       revision: state?.revision ?? 0n,
+      atConsole: false,
     });
   }
-  return rows;
+  return atConsole ? rows.map((row) => ({ ...row, atConsole })) : rows;
 }
 
 export function ownShipSwitches(ctx: Reader) {
@@ -180,7 +222,9 @@ export function ownShipSwitches(ctx: Reader) {
 }
 export function setShipDeviceEnabled(
   ctx: Context,
-  args: Omit<Switch, "revision" | "reachable"> & { expectedRevision: bigint },
+  args: Omit<Switch, "revision" | "reachable" | "atConsole"> & {
+    expectedRevision: bigint;
+  },
 ) {
   const target = installedSwitches(
     ctx,
@@ -191,8 +235,10 @@ export function setShipDeviceEnabled(
       s.deviceId === args.deviceId &&
       s.mountId === args.mountId,
   );
-  if (!target?.reachable)
-    throw new SenderError("Stand within reach of an installed switch");
+  if (!target?.reachable && !target?.atConsole)
+    throw new SenderError(
+      "Stand within reach of an installed switch or at a console",
+    );
   if (target.revision !== args.expectedRevision)
     throw new SenderError("Switch state changed");
   throwSwitch(ctx, args.shipId, args.deviceId, args.enabled);

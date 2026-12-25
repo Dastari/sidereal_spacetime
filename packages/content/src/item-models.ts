@@ -26,7 +26,7 @@ import {
   type InventoryDefinition,
 } from "./inventory";
 import type { CharacterEquipmentSlot } from "./character-components";
-import { FACTORY_GOODS_IDS } from "./factory-goods";
+import { BOXED_GOODS, FACTORY_GOODS_IDS } from "./factory-goods";
 import { PROVISIONS } from "./provisions";
 import { shipAmmoItemId } from "./ship-ammunition";
 import { gunLookKey, readGunLook, splitLook } from "./gun-looks";
@@ -71,7 +71,15 @@ const GOODS = new Map<string, { key: string }>([
     ({ id }) => [id, { key: `item.${id.replace(/-/g, "_")}` }] as const,
   ),
   ...[...REPAIR_STOCK_ITEM_IDS, ...FACTORY_GOODS_IDS].map(
-    (id) => [id, { key: `item.part_${id.replace(/-/g, "_")}` }] as const,
+    (id) =>
+      [
+        id,
+        {
+          key: BOXED_GOODS.has(id)
+            ? "item.cargo_box"
+            : `item.part_${id.replace(/-/g, "_")}`,
+        },
+      ] as const,
   ),
 ]);
 /** A ship part travels in a crate. Its picture and the shops show the part itself. */

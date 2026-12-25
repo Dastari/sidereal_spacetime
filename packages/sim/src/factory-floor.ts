@@ -63,6 +63,8 @@ export type FloorState = {
   tick: number;
   nextLoad: number;
   powered: boolean;
+  /** False while nothing carries the heat of its machines away. */
+  cooled?: false;
   layout: FactoryLayout;
   plants: Record<string, Plant>;
   /** Orders by machine. One without an entry makes its target without end. */
@@ -213,18 +215,20 @@ function pump({ state, catalog }: Floor) {
   }
 }
 
-/** One fixed step of 50 ms. */
-export function stepFloor(floor: Floor) {
+/** One fixed step of 50 ms. `rivals` hears when the number of the beat decided
+ * something: who of two belts came first at the same machine or crate. */
+export function stepFloor(floor: Floor, rivals?: () => void) {
   const { state } = floor;
   state.tick++;
   if (state.tick % PLANT_TICKS === 0 && state.layout.machines.length) {
     if (state.powered) pump(floor);
-    // A floor has unlimited services while its power is on.
+    // A floor has as much as it needs of what the station or the ship delivers.
+    const coolingKj = state.cooled === false ? 0 : 1e6;
     const taps = Object.fromEntries(
       Object.keys(state.plants).map((id) => [
         id,
         state.powered && !state.broken?.includes(id)
-          ? { powerKj: 1e6, coolingKj: 1e6, fuelKj: 1e6 }
+          ? { powerKj: 1e6, coolingKj, fuelKj: 1e6 }
           : { powerKj: 0, coolingKj: 0, fuelKj: 0 },
       ]),
     );
@@ -251,6 +255,7 @@ export function stepFloor(floor: Floor) {
       fault: (id) => faultOf(state, id),
       accept: (port, load) => accept(floor, port, load),
       supply: (port) => supply(floor, port),
+      rivals,
     });
 }
 const faultOf = (state: FloorState, id: string): PieceFault | undefined =>

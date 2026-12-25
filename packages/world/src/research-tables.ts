@@ -38,7 +38,7 @@ export const researchJob = table(
     readyMicros: t.i64(),
   },
 );
-export const ownResearchProjection = t.row("OwnResearch", {
+export const ownResearchProjection = t.row("OwnResearchRow", {
   characterId: t.string().primaryKey(),
   blueprints: t.array(t.string()),
   /** Empty when the desk is free. */

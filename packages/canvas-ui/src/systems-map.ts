@@ -48,7 +48,7 @@ export type SystemsMap = {
   skipped: number;
 };
 /** Each service keeps one colour on every map, in the list and in the legend. */
-const colors: Record<string, string> = {
+export const CHANNEL_COLORS: Record<string, string> = {
   power: "#ffc958",
   data: "#5be3ff",
   signal: "#62e4cf",
@@ -56,15 +56,17 @@ const colors: Record<string, string> = {
   fluid: "#c993ff",
   fuel: "#ed98cf",
   ventilation: "#7de29a",
+  quantum: "#f4f7ff",
 };
 const PRODUCES = "#ff8a45",
   REJECTS = "#68deff";
-const CHANNELS = {
+export const CHANNELS = {
   power: ["Electrical", "bolt"],
   data: ["Data", "network"],
   coolant: ["Coolant", "snowflake"],
   fuel: ["Fuel", "fuel"],
   ventilation: ["Air", "life-support"],
+  quantum: ["Quantum fuel", "fuel"],
 } as const satisfies Record<string, readonly [string, KitIcon]>;
 type Channel = keyof typeof CHANNELS;
 const ORDER = Object.keys(CHANNELS) as Channel[];
@@ -178,10 +180,16 @@ export function createSystemsMapView(ui: CanvasUI) {
         reason,
       });
     const counted = mode === "Heat" ? "Installed" : mode;
+    // Few ships have a jump drive: the others have no pipe for it to show.
+    const shown = ORDER.filter(
+      (value) =>
+        value !== "quantum" ||
+        [...model.installed, ...model.planned].some((l) => l.channel === value),
+    );
     const rows =
       layout.channels.length > 1
-        ? [ORDER.slice(0, 3), ORDER.slice(3)]
-        : [ORDER];
+        ? [shown.slice(0, 3), shown.slice(3)]
+        : [shown];
     rows.forEach((row, i) => {
       const each = layout.channels[i].w / row.length - 6;
       const icons = layout.stacked || each >= 120 || each < 96;
@@ -300,7 +308,9 @@ export function createSystemsMapView(ui: CanvasUI) {
         return {
           id: `run-${i}`,
           points: l.points,
-          color: l.broken ? palette.red : (colors[l.channel] ?? palette.text),
+          color: l.broken
+            ? palette.red
+            : (CHANNEL_COLORS[l.channel] ?? palette.text),
           width: on ? 3 : 1.7,
           dim: !on && !l.broken,
           dash: l.broken
@@ -390,7 +400,7 @@ export function createSystemsMapView(ui: CanvasUI) {
               r.w - 16,
               mode === "Heat"
                 ? palette.text
-                : colors[fluid ? "fluid" : channel],
+                : CHANNEL_COLORS[fluid ? "fluid" : channel],
             );
             if (mode === "Heat") {
               strip("Produces", x, r.y + 36, r.w - 16, PRODUCES);
