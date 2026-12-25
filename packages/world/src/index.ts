@@ -706,6 +706,7 @@ import * as armoury from "./armoury";
 import * as armouryTables from "./armoury-tables";
 import * as factoryBuilding from "./factory-building";
 import * as buildingMetal from "./building-metal";
+import * as gunLockers from "./gun-lockers";
 import * as stationRacks from "./station-racks";
 import * as stationRacksTables from "./station-racks-tables";
 import * as factoryLines from "./factory-lines";
@@ -5609,7 +5610,10 @@ export const restStationRack = db.reducer(
 export const visibleRackSlots = db.view(
   { name: "visible_rack_slots", public: true },
   t.array(stationRacksTables.visibleRackSlotProjection),
-  auth.gameView(stationRacks.visibleRackSlots),
+  auth.gameView((ctx) => [
+    ...stationRacks.visibleRackSlots(ctx),
+    ...gunLockers.visibleGunLockers(ctx),
+  ]),
 );
 
 export const visibleStationInstances = db.view(

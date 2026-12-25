@@ -32,6 +32,7 @@
     "./developer-inspect": "./src/developer-inspect.ts",
     "./item-rolls": "./src/item-rolls.ts",
     "./first-shot": "./src/first-shot.ts",
+    "./gun-locker": "./src/gun-locker.ts",
     "./gun-looks": "./src/gun-looks.ts",
     "./item-effects": "./src/item-effects.ts",
     "./station-jobs": "./src/station-jobs.ts",
