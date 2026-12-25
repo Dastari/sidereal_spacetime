@@ -16,8 +16,10 @@ export const isChargeLamp = (piece: string, material: string) =>
 
 export const LOW_CHARGE = 0.25;
 export const EMPTY_CHARGE = 0.1;
-const AMBER = new Color3(1, 0.42, 0.02),
-  RED = new Color3(1, 0.035, 0.012);
+const AMBER = new Color3(1, 0.3, 0),
+  RED = new Color3(1, 0.01, 0.004);
+/** Amber and red burn less bright than the green, or they turn pale. */
+const WARNING_STRENGTH = 0.4;
 /** Seconds the running light stays on one bar, and rests after the last. */
 const STEP_S = 0.42,
   REST_S = 0.9;
@@ -164,7 +166,10 @@ export function storeLights(
       unlit.isVisible = lit < bars;
       lamp.emissiveColor.copyFrom(colour);
       store.wrote = colour.clone();
-      setGlowStrength(lamp, store.strength * share);
+      setGlowStrength(
+        lamp,
+        store.strength * share * (colour === store.own ? 1 : WARNING_STRENGTH),
+      );
     }
   };
 }

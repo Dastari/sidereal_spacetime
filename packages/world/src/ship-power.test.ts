@@ -1270,6 +1270,7 @@ test("nearby owner shuts off a generator and must black-start it with real store
 test("a reactor with empty batteries starts by hand after four seconds beside it, and no other does (#1220)", () => {
   const f = physicalSwitchFixture();
   f.toggle("reactor", false);
+  f.tick();
   f.charge("battery", 0);
   f.toggle("reactor", true, 1n);
   f.tick();
@@ -1302,6 +1303,19 @@ test("a reactor with empty batteries starts by hand after four seconds beside it
   f.tick();
   expect(f.device("reactor").running).toBe(true);
   expect(currentShipPower(f.ctx, "ship")!.corePowered).toBe(true);
+});
+test("an empty helm lets guns and sensors rest, and a hit brings their load back at once (#1220)", () => {
+  const f = physicalSwitchFixture("fed.l.bastion");
+  const demand = () => currentShipPower(f.ctx, "ship")!.demandW;
+  f.tick();
+  const rest = demand();
+  f.db.shipDefense.insert({
+    shipId: "ship",
+    untilMicros: f.ctx.timestamp.microsSinceUnixEpoch + 30_000_000n,
+  });
+  wakeShipPower(f.db, "ship");
+  f.tick();
+  expect(demand()).toBeGreaterThan(rest * 1.2);
 });
 test("a berth feeds a dead ship: it fills the battery and starts the reactor (#1220)", () => {
   const f = physicalSwitchFixture();

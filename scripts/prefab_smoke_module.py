@@ -211,6 +211,17 @@ export const exercisePrefabPowerSmoke = db.reducer({action:t.string()},auth.game
     const battery=[...ctx.db.shipPowerDevice.by_ship.filter(ship.id)].find(d=>d.mountId==="mount:battery");
     if(!battery)throw new SenderError("Issued battery required");
     shipPower.replaceInstalledPowerDevice(ctx,ship.id,battery.mountId,battery.id);
+  }else if(args.action==="empty"){
+    // A ship without a joule and with its reactors stopped; its owner stands beside the reactor.
+    shipFigures.settleShip(ctx.db,ship.id);
+    for(const d of [...ctx.db.shipPowerDevice.by_ship.filter(ship.id)])
+      ctx.db.shipPowerDevice.id.update({...d,energyJ:0,running:false});
+    ctx.db.character.id.update({...actor,localX:0,localY:-4.6});
+    shipSystems.compileShipSystemsFor(ctx,ship.id);
+  }else if(args.action.startsWith("panel:")){
+    const panel=shipLogic.shipPrefabBinding(ctx.db,ship.id)?.logic?.panels.find(p=>p.deviceId===args.action.slice(6));
+    if(!panel)throw new SenderError("Installed panel required");
+    ctx.db.character.id.update({...actor,localX:panel.front[0],localY:panel.front[1]});
   }else throw new SenderError("Known smoke lifecycle action required");
 },true));
 '''
