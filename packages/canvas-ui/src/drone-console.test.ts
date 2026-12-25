@@ -7,6 +7,7 @@ import {
 } from "./drone-console";
 import { pages } from "./station-gallery";
 import { serviceTestUi } from "./kit/test-ui";
+import type { Rect } from "./layout";
 import type { CanvasUI } from "./toolkit";
 
 const empty: DroneConsoleState = {
@@ -30,6 +31,7 @@ function open(
       spawn: vi.fn(),
       clear: vi.fn(),
       ammo: vi.fn(),
+      collect: vi.fn(),
       close: vi.fn(),
     },
     painted: string[] = [];
@@ -100,6 +102,7 @@ test("SPAWN sends exactly what is chosen", () => {
     armourId: "none",
     fire: "full",
     returns: "waves",
+    side: "",
   });
   c.press("drone-setup-My ammo-endless");
   expect(c.actions.ammo).toHaveBeenCalledWith(true);
@@ -166,14 +169,22 @@ test("the board puts the highest damage per second first", () => {
 
 test("the gallery pages draw, and are longer on a small screen", () => {
   vi.stubGlobal("Image", class {});
-  // The building window lies over the game and has a height of its own.
-  for (const page of pages.filter(({ id }) => id !== "build-line")) {
-    const draw = page.create(serviceTestUi({}));
+  // The building window lies over the game, the prizes and the desk scroll: all have a height of their own.
+  const fixed = new Set(["build-line", "arena-prizes", "research"]);
+  for (const page of pages) {
+    const ui: CanvasUI = serviceTestUi({
+      // A list hangs its keys on the button it just drew.
+      button: (id: string, label: string, rect: Rect, action: () => void) =>
+        void ui.hits.push({ id, label, rect, action }),
+    });
+    const draw = page.create(ui);
     const height = (w: number, h: number) => {
       const area = { x: 0, y: 0, w, h };
       return draw({ area, viewport: area, reducedMotion: true, time: 0 });
     };
-    expect(height(380, 500), page.id).toBeGreaterThan(height(940, 700));
+    const small = height(380, 500),
+      wide = height(940, 700);
+    if (!fixed.has(page.id)) expect(small, page.id).toBeGreaterThan(wide);
   }
   vi.unstubAllGlobals();
 });

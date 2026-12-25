@@ -340,7 +340,7 @@ export function attachStationCameras(
           by:
             n.watcherKind === "camera"
               ? ("camera" as const)
-              : n.watcherKind === "keeper"
+              : n.watcherKind === "keeper" || n.watcherKind === "guard"
                 ? ("person" as const)
                 : ("drone" as const),
         }))[0];

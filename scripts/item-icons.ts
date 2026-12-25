@@ -8,7 +8,9 @@ import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { gunItem, gunIconUrl } from "@sidereal/content/gun-items";
 import { itemModel, wornModel } from "@sidereal/content/item-models";
 import { shipCoverItem } from "@sidereal/content/ship-covers";
-import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { isJumpPart, jumpPartModel } from "@sidereal/content/jump-parts";
+import { SHIP_BUILD_CATALOG_REVISION } from "@sidereal/content/ship-components-source";
+import { prefabComponentCatalogAt } from "@sidereal/content/ship-prefab-catalog";
 import { shipPart } from "@sidereal/content/ship-part-items";
 import cabinIcons from "../packages/content/src/cabin-icons.catalog.json";
 import gunIcons from "../packages/content/src/gun-icons.catalog.json";
@@ -73,11 +75,19 @@ function sum(file: string) {
   return sums.get(file);
 }
 
+/** Everything that the ship builder offers. */
+const builderParts = () =>
+  prefabComponentCatalogAt(SHIP_BUILD_CATALOG_REVISION).list();
 /** Checksums of the models of ship parts, by part. */
 function partModels() {
   const plain = (id: string) => id.replace(/^(drive|module)\./, ""),
     out = new Map(shipKit.pieces.map((p) => [plain(p.id), p.sha256]));
   for (const p of partLooks.pieces) out.set(plain(p.part), p.sha256);
+  for (const { id } of builderParts())
+    if (isJumpPart(id)) {
+      const model = sum(below(jumpPartModel(id)!));
+      if (model) out.set(id, model);
+    }
   return out;
 }
 /** The common part whose cover stands for a set, as in build_ship_part_icons.py. */
@@ -168,13 +178,11 @@ export function otherPictures(): PictureRow[] {
       by: "gun" as const,
     };
   });
-  const builder = defaultPrefabComponentCatalog()
-    .list()
-    .map((p) => ({
-      id: p.id,
-      name: p.id,
-      ...partPicture(p.id, parts.get(p.id)),
-    }));
+  const builder = builderParts().map((p) => ({
+    id: p.id,
+    name: p.id,
+    ...partPicture(p.id, parts.get(p.id)),
+  }));
   const furniture = cabinKit.pieces.map((p) => {
     const id = p.id.replace(/^prop\./, ""),
       pin = (cabinIcons.parts as Record<string, Pin>)[id],

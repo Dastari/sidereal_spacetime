@@ -61,8 +61,9 @@ import {
   type StationBerth,
 } from "@sidereal/sim/station-keeping";
 import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
-import { straightCruise, type MassProperties } from "@sidereal/sim/ifcs";
+import { holdsCruise, type MassProperties } from "@sidereal/sim/ifcs";
 import { consumeInputControl, type InputControlContext } from "./input-control";
+import { heldByAutopilot } from "./ship-autopilot-order";
 import type {
   SharedWorldDatabase,
   ShipMotionRow,
@@ -420,6 +421,16 @@ export function stepSharedWorld(
   hooks: {
     transit?: TransitHooks;
     afterburner?: AfterburnerHooks;
+    /** Ships that fly by order, with or without somebody at the helm (`ship-autopilot.ts`). */
+    autopilot?: {
+      ordered(shipId: string): boolean;
+      holdsField(shipId: string): boolean;
+      steer(
+        ship: ShipMotionRow,
+        definition: ReturnType<typeof resolveShipFlightDefinition>,
+        inField: boolean,
+      ): { throttle: number; turn: number; sprint: boolean } | undefined;
+    };
     /** The ship runs dark: no burner, and its main engines at a low limit. */
     runningDark?(shipId: string): boolean;
     compileDirty(systemId: string, shipIds?: readonly string[]): void;
@@ -682,7 +693,11 @@ export function stepSharedWorld(
     const x = behind ? ship.x + ship.vx * behind * STEP_SECONDS : ship.x;
     const y = behind ? ship.y + ship.vy * behind * STEP_SECONDS : ship.y;
     const canMove =
-      !stationary || Boolean(station?.occupantId) || inField || Boolean(berth);
+      !stationary ||
+      Boolean(station?.occupantId) ||
+      inField ||
+      Boolean(berth) ||
+      Boolean(hooks.autopilot?.ordered(ship.shipId));
     const candidate: Candidate = {
       ship,
       rest,
@@ -936,7 +951,7 @@ export function stepSharedWorld(
       age < (inField ? 2500000n : 300000n) &&
       consumeInputControl(ctx, actor.id)
     );
-    const enabled = !!(
+    const piloted = !!(
       helm &&
       actor &&
       definition.status === "ready" &&
@@ -944,21 +959,24 @@ export function stepSharedWorld(
       definition.computer.powered &&
       hooks.canPilot(actor.id, ship.shipId, definition, ship)
     );
+    // The order of the ship itself goes first; a hand on the controls has already ended it.
+    const steered = hooks.autopilot?.steer(ship, definition, inField);
+    const enabled = piloted || !!steered;
+    const command = steered ?? (enabled && age < 300000n ? input! : undefined);
     if (definition.status === "ready") {
       const dark = !inField && !!hooks.runningDark?.(ship.shipId);
       const ordinary: SystemFlightControl = {
         bodyId: ship.shipId,
         enabled,
-        intent:
-          enabled && age < 300000n
-            ? { throttle: input!.throttle, turn: input!.turn }
-            : { throttle: 0, turn: 0 },
+        intent: command
+          ? { throttle: command.throttle, turn: command.turn }
+          : { throttle: 0, turn: 0 },
         mass: definition.mass,
         actuators: definition.actuators,
         profile: definition.profile,
         envelope: definition.envelope,
         maxForwardSpeed:
-          enabled && straightCruise(ship, input!)
+          enabled && holdsCruise(steered ?? input!)
             ? compiledCruiseSpeed(definition.actuators)
             : definition.speed.forward,
         maxReverseSpeed: definition.speed.reverse,
@@ -983,7 +1001,7 @@ export function stepSharedWorld(
             ship,
             definition.speed.forward,
             definition.speed.forward * AFTERBURNER.speed,
-            { sprint: inField || !!input?.sprint },
+            { sprint: inField || !!(steered ?? input)?.sprint },
             {
               characterId: actor?.id ?? "",
               connectionId: actor
@@ -1017,14 +1035,21 @@ export function stepSharedWorld(
         definition.status === "ready"
           ? compiledCruiseSpeed(definition.actuators)
           : 0;
-      const held =
-        helm &&
-        actor?.id === transit.characterId &&
-        transit.systemId === systemId &&
-        ctx.db.inputControl.characterId.find(transit.characterId)
-          ?.connectionId === transit.connectionId;
+      const byAutopilot = heldByAutopilot(transit);
+      const held = byAutopilot
+        ? transit.systemId === systemId &&
+          !!hooks.autopilot?.holdsField(ship.shipId)
+        : helm &&
+          actor?.id === transit.characterId &&
+          transit.systemId === systemId &&
+          ctx.db.inputControl.characterId.find(transit.characterId)
+            ?.connectionId === transit.connectionId;
       if (!held) {
-        updates.push({ ...transit, speed: 0, reason: "Helm control lost" });
+        updates.push({
+          ...transit,
+          speed: 0,
+          reason: byAutopilot ? "Autopilot off" : "Helm control lost",
+        });
       } else if (!enabled || !ceiling || !hooks.transit?.ready(ship.shipId)) {
         // A refit, damage or power solve can leave one tick without a reading.
         // Coast briefly. A proven loss, or one that persists, ends the run.
@@ -1046,7 +1071,7 @@ export function stepSharedWorld(
           ship,
           row: transit,
           ceiling,
-          turn: age < 300000n ? input!.turn : 0,
+          turn: byAutopilot || age >= 300000n ? 0 : input!.turn,
           control: controls[controls.length - 1],
         });
       }

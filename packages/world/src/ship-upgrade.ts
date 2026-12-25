@@ -151,6 +151,7 @@ export const UPGRADE_REBUILT_SHIP_TABLES = [
   ["shipPlace", "shipId"],
   ["shipCell", "shipId"],
   ["spaceContacts", "observerId"],
+  ["shipVicinity", "shipId"],
   ["constructionInstance", "id"],
   ["shipExterior", "shipId"],
   ["constructionDeck", "instanceId"],
@@ -163,6 +164,8 @@ export const UPGRADE_REBUILT_SHIP_TABLES = [
   ["constructionFlightDamageEvent", "shipId"],
   ["shipComponentDamage", "shipId"],
   ["shipVoxelDamage", "shipId"],
+  ["shipWound", "shipId"],
+  ["handRepair", "shipId"],
   ["shipPieceShed", "shipId"],
   ["scrapPending", "shipId"],
   ["shipSalvageBeam", "shipId"],
@@ -223,8 +226,10 @@ export const UPGRADE_REFUSED_SHIP_TABLES = [
 
 /** Per-ship rows the upgrade leaves untouched (the ship id and pose are kept). */
 export const UPGRADE_KEPT_SHIP_TABLES = [
+  "shipIssue",
   "shipPowerDevice",
   "shipDeviceSwitch",
+  "shipReactorStart",
   "shipPowerInstallation",
   "shipGravityState",
   "shipZoneState",

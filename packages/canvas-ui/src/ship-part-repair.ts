@@ -1,0 +1,135 @@
+/** Repairs by hand in the ship systems window (#422): a damaged part, and a patch without material. */
+import { drawMeter } from "./kit/charts/meters";
+import { drawFactList } from "./kit/data/facts";
+import { drawButton, drawText } from "./kit/display";
+import type { Rect } from "./layout";
+import { palette, type CanvasUI } from "./toolkit";
+
+type Row = Pick<Rect, "x" | "y" | "w">;
+/** Work by hand on a damaged part, standing beside it. */
+export interface PartRepairInfo {
+  /** What the server calls the part. */
+  readonly targetId: string;
+  /** 0 to 1; nothing left means broken. */
+  readonly condition: number;
+  readonly distanceM: number;
+  readonly reachM: number;
+  readonly kitsNeeded: number;
+  readonly kitsHave: number;
+  /** Seconds that the work takes. */
+  readonly patchS: number;
+  readonly repairS: number;
+}
+interface Hands {
+  readonly ready: boolean;
+  /** Start the work; without kits it is an emergency patch. */
+  readonly work?: (targetId: string, withKits: boolean) => void;
+}
+
+/** An emergency patch: time, no material. Returns the height used. */
+export function drawPatchButton(
+  ui: CanvasUI,
+  r: Row,
+  { targetId, seconds }: { targetId: string; seconds: number },
+  note: string,
+  { ready, inReach, work }: Hands & { readonly inReach: boolean },
+) {
+  drawButton(
+    ui,
+    "patch-by-hand-" + targetId,
+    `Patch · ${Math.round(seconds)} s`,
+    { x: r.x, y: r.y, w: Math.min(200, r.w), h: 36 },
+    () => work?.(targetId, false),
+    {
+      icon: "patch",
+      disabled: !ready || !inReach,
+      reason: inReach ? undefined : "Go closer to the damage.",
+      fontSize: 14,
+    },
+  );
+  let y = r.y + 44;
+  for (const line of ui.wrap(note, r.w, 13, "body")) {
+    drawText(ui, line.trimEnd(), r.x, y, {
+      size: 13,
+      face: "body",
+      color: palette.muted,
+    });
+    y += 18;
+  }
+  return y + 8 - r.y;
+}
+
+/** Condition, reach and material of a part, and what can be done about it. */
+export function drawPartRepair(
+  ui: CanvasUI,
+  r: Row,
+  repair: PartRepairInfo,
+  { ready, work }: Hands,
+) {
+  const { targetId, condition, distanceM, reachM } = repair,
+    left = Math.round(condition * 100),
+    inReach = distanceM <= reachM,
+    enough = repair.kitsHave >= repair.kitsNeeded;
+  let y = r.y;
+  y +=
+    drawMeter(
+      ui,
+      { x: r.x, y, w: r.w, h: 36 },
+      {
+        label: "CONDITION",
+        value: left,
+        max: 100,
+        valueText: `${left} %`,
+        warnAt: 0.75,
+        dangerAt: 0.5,
+        direction: "low-bad",
+      },
+    ) + 10;
+  y +=
+    drawFactList(
+      ui,
+      { x: r.x, y, w: r.w, h: 0 },
+      [
+        {
+          label: "Reach",
+          value: Number.isFinite(distanceM)
+            ? `${distanceM.toFixed(1)} / ${reachM.toFixed(1)} m`
+            : "Not aboard",
+        },
+        {
+          label: "Patch kits",
+          value: `${repair.kitsNeeded} needed · you have ${repair.kitsHave}`,
+        },
+      ],
+      { size: 14 },
+    ) + 12;
+  if (!work) return y + 8 - r.y;
+  drawButton(
+    ui,
+    "repair-by-hand-" + targetId,
+    `Repair · ${Math.round(repair.repairS)} s`,
+    { x: r.x, y, w: Math.min(200, r.w), h: 36 },
+    () => work(targetId, true),
+    {
+      variant: "primary",
+      icon: "weld",
+      disabled: !ready || !inReach || !enough,
+      reason: !inReach
+        ? "Go closer to the damage."
+        : enough
+          ? undefined
+          : "Not enough patch kits in your bag or aboard.",
+      fontSize: 14,
+    },
+  );
+  y += 46;
+  if (condition <= 0)
+    y += drawPatchButton(
+      ui,
+      { ...r, y },
+      { targetId, seconds: repair.patchS },
+      "It works again, at half its strength. Needs no material.",
+      { ready, inReach, work },
+    );
+  return y + 8 - r.y;
+}

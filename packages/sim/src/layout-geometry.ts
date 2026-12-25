@@ -31,6 +31,9 @@ export function inside(p: Point, poly: Point[], boundary = true): boolean {
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[j],
       b = poly[i];
+    // An edge wholly above or below the point neither holds it nor is crossed.
+    if (a[1] < b[1] ? p[1] < a[1] || p[1] > b[1] : p[1] < b[1] || p[1] > a[1])
+      continue;
     if (onSegment(p, a, b)) return boundary;
     if (a[1] > p[1] !== b[1] > p[1]) {
       // Cross multiplication avoids fractional intersection coordinates.
@@ -86,18 +89,28 @@ export function properCross(a: Point, b: Point, c: Point, d: Point) {
 }
 /** Sorted canonical JSON, not an authentication fingerprint. */
 export function stableStringify(value: unknown): string {
-  if (Array.isArray(value))
-    return "[" + value.map(stableStringify).join(",") + "]";
-  if (value && typeof value === "object")
-    return (
-      "{" +
-      Object.entries(value)
-        .sort(([a], [b]) => compareText(a, b))
-        .map(([k, v]) => JSON.stringify(k) + ":" + stableStringify(v))
-        .join(",") +
-      "}"
-    );
-  return JSON.stringify(value);
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  let text = "";
+  if (Array.isArray(value)) {
+    // As in JSON, but something without a text leaves its place empty.
+    for (let i = 0; i < value.length; i++)
+      text += (i ? "," : "") + (stableStringify(value[i]) ?? "");
+    return "[" + text + "]";
+  }
+  const keys = Object.keys(value);
+  // Most of what comes in was sorted by this function before.
+  for (let i = 1; i < keys.length; i++)
+    if (keys[i]! < keys[i - 1]!) {
+      keys.sort(compareText);
+      break;
+    }
+  for (let i = 0; i < keys.length; i++)
+    text +=
+      (i ? "," : "") +
+      JSON.stringify(keys[i]) +
+      ":" +
+      stableStringify((value as Record<string, unknown>)[keys[i]!]);
+  return "{" + text + "}";
 }
 export function cacheFingerprint(value: unknown): string {
   let h = 2166136261;

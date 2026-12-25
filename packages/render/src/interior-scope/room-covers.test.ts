@@ -26,6 +26,23 @@ function holds(polygon: readonly Pt[], x: number, y: number) {
   return hit;
 }
 
+/** Whether one of many shapes holds a point; asks only those that reach into its square metre. */
+function holdsAny(shapes: readonly (readonly Pt[])[]) {
+  const near = new Map<string, (readonly Pt[])[]>();
+  for (const shape of shapes) {
+    const [xs, ys] = [0, 1].map((k) => shape.map((p) => Math.floor(p[k]!)));
+    for (let i = Math.min(...xs!); i <= Math.max(...xs!); i++)
+      for (let j = Math.min(...ys!); j <= Math.max(...ys!); j++) {
+        const key = `${i},${j}`;
+        (near.get(key) ?? near.set(key, []).get(key)!).push(shape);
+      }
+  }
+  return (x: number, y: number) =>
+    !!near
+      .get(`${Math.floor(x)},${Math.floor(y)}`)
+      ?.some((shape) => holds(shape, x, y));
+}
+
 function deck(doc: ShipPrefabDocumentV1) {
   const map = createRoomMap(
     compileDeckVisibilityGraph(prefabLayout(doc), "deck-0").rooms,
@@ -35,8 +52,7 @@ function deck(doc: ShipPrefabDocumentV1) {
     .filter((v) => v.kind === "hull" && v.height === "deck" && v.deck === 0)
     .flatMap((v) => v.tiles)
     .map((tile) => placedTilePolygon(tile).map((p) => place(p) as Pt));
-  const inHull = (x: number, y: number) =>
-    hull.some((polygon) => holds(polygon, x, y));
+  const inHull = holdsAny(hull);
   return { map, hull, inHull, fill: hullFill(doc, 0, map) };
 }
 
@@ -72,8 +88,7 @@ describe("covers over a real hull", () => {
       ({ doc }) => {
         const { map, hull, inHull, fill } = deck(doc);
         const triangles = coverTriangles(map, fill);
-        const covered = (x: number, y: number) =>
-          triangles.some((t) => holds(t, x, y));
+        const covered = holdsAny(triangles);
         const around = (x: number, y: number, r: number) =>
           Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8).every((a) =>
             inHull(x + Math.cos(a) * r, y + Math.sin(a) * r),

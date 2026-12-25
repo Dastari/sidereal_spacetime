@@ -1785,6 +1785,12 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       "metal-frame": 1,
       wire: 1,
       "hull-paint": 1,
+      coil: 1,
+      "heat-exchanger": 1,
+      "quantum-canister": 25,
+      "part.warp-drive.lg": 6500,
+      "part.quantum-tank.md": 450,
+      "part.quantum-tank.lg": 900,
     }).map(([id, massKg]): FlightPhysicalDefinition => ({
       id: "inventory:" + id,
       revision: 1,
@@ -1869,6 +1875,10 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       "part.computer-core.sm": 80,
       "part.console.navigation.sm": 110,
       "part.crew-bunk.sm": 145,
+      "part.mining-laser.sm": 280,
+      "part.mining-laser.md": 700,
+      "part.tractor-projector.sm": 250,
+      "part.tractor-projector.md": 650,
     }).map(([id, massKg]): FlightPhysicalDefinition => ({
       id: "inventory:" + id,
       revision: 1,

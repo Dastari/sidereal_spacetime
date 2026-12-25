@@ -47,6 +47,7 @@ import {
   ownShipSwitches,
   setShipDeviceEnabled,
   setShipEngineEnabled,
+  startReactorByHand,
 } from "./ship-switches";
 import { compileDirtyFlights } from "./construction-flight-compilation";
 import { readConstructionFlightInput } from "./construction-flight-input";
@@ -59,12 +60,14 @@ function fixture(prefab: any = prefabById("fed.s.wren")!) {
   const tables: Record<string, any> = { ...lifecycleTestTables() };
   const pk: Record<string, string> = {
     shipPowerClock: "id",
+    viewMark: "id",
     shipSystemsClock: "id",
     shipPowerDevice: "id",
     shipRepairBay: "deviceId",
     shipVoxelDamage: "id",
     shipOperatorOperation: "operationId",
     shipDeviceSwitch: "deviceId",
+    shipReactorStart: "deviceId",
     constructionLocation: "characterId",
     constructionDeck: "id",
     characterVitals: "characterId",
@@ -74,6 +77,7 @@ function fixture(prefab: any = prefabById("fed.s.wren")!) {
     shipRun: "id",
     shipPlumes: "id",
     shipFuelMeter: "id",
+    shipPowerMeter: "id",
     shipBurnerMeter: "id",
     shieldSector: "key",
     shieldImpact: "key",
@@ -1264,6 +1268,77 @@ test("nearby owner shuts off a generator and must black-start it with real store
   f.tick();
   expect(currentShipPower(f.ctx, "ship")!.generationW).toBeGreaterThan(0);
 });
+test("a reactor with empty batteries starts by hand after four seconds beside it, and no other does (#1220)", () => {
+  const f = physicalSwitchFixture();
+  f.toggle("reactor", false);
+  f.tick();
+  f.charge("battery", 0);
+  f.toggle("reactor", true, 1n);
+  f.tick();
+  expect(f.device("reactor").running).toBe(false);
+  expect(currentShipPower(f.ctx, "ship")!.corePowered).toBe(false);
+  const handle = (step: string) =>
+      startReactorByHand(f.ctx, {
+        shipId: "ship",
+        mountId: "reactor",
+        deviceId: f.device("reactor").id,
+        step,
+      }),
+    wait = (ms: number) => {
+      f.ctx.timestamp = {
+        microsSinceUnixEpoch:
+          f.ctx.timestamp.microsSinceUnixEpoch + BigInt(ms) * 1000n,
+      };
+    };
+  expect(() => handle("finish")).toThrow("Hold on");
+  handle("begin");
+  wait(3900);
+  expect(() => handle("finish")).toThrow("Hold on");
+  wait(100);
+  const { localX, localY } = f.db.character.id.find("pilot");
+  f.stand(localX, localY + 40);
+  expect(() => handle("finish")).toThrow("within reach");
+  f.stand(localX, localY);
+  handle("finish");
+  f.tick();
+  f.tick();
+  expect(f.device("reactor").running).toBe(true);
+  expect(currentShipPower(f.ctx, "ship")!.corePowered).toBe(true);
+});
+test("an empty helm lets guns and sensors rest, and a hit brings their load back at once (#1220)", () => {
+  const f = physicalSwitchFixture("fed.l.bastion");
+  const demand = () => currentShipPower(f.ctx, "ship")!.demandW;
+  f.tick();
+  const rest = demand();
+  f.db.shipDefense.insert({
+    shipId: "ship",
+    untilMicros: f.ctx.timestamp.microsSinceUnixEpoch + 30_000_000n,
+  });
+  wakeShipPower(f.db, "ship");
+  f.tick();
+  expect(demand()).toBeGreaterThan(rest * 1.2);
+});
+test("a berth feeds a dead ship: it fills the battery and starts the reactor (#1220)", () => {
+  const f = physicalSwitchFixture();
+  f.toggle("reactor", false);
+  f.charge("battery", 0);
+  f.tick();
+  expect(currentShipPower(f.ctx, "ship")!.corePowered).toBe(false);
+  f.db.stationBerthClaim.insert({ shipId: "ship", phase: "docked" });
+  wakeShipPower(f.db, "ship");
+  f.tick();
+  expect(currentShipPower(f.ctx, "ship")!.corePowered).toBe(true);
+  const slow = f.device("battery").energyJ;
+  expect(slow).toBeGreaterThan(0);
+  f.toggle("reactor", true, 1n);
+  f.tick();
+  f.tick();
+  expect(f.device("reactor").running).toBe(true);
+  // Its own reactor fills it faster than the line from the station.
+  const before = f.device("battery").energyJ;
+  f.tick();
+  expect(f.device("battery").energyJ - before).toBeGreaterThan(slow);
+});
 test("a drive isolator removes actual IFCS authority without consuming fuel or removing fittings", () => {
   const f = physicalSwitchFixture();
   const availability = () => {
@@ -1344,7 +1419,14 @@ test("ship systems turns any engine off from anywhere aboard, and only for the o
 test("switches check current owner, UUID, seating, health, range and partitions", () => {
   const f = physicalSwitchFixture();
   expect(ownShipSwitches({ ...f.ctx, sender: GUEST })).toEqual([]);
-  expect(() => f.toggle("battery", false)).toThrow();
+  // Whatever has power in it has a switch, and a radiator has none.
+  const switched = ownShipSwitches(f.ctx).map((s) => s.mountId);
+  expect(switched).toContain("battery");
+  expect(
+    prefabById("fed.s.wren")!
+      .mounts.filter((m) => m.component.startsWith("radiator."))
+      .filter((m) => switched.includes(m.id)),
+  ).toEqual([]);
   expect(() =>
     setShipDeviceEnabled(f.ctx, {
       shipId: "ship",
@@ -1391,21 +1473,18 @@ test("switches check current owner, UUID, seating, health, range and partitions"
   expect(() => f.toggle("reactor", false)).toThrow();
   expect(f.db.shipDeviceSwitch.rows).toEqual([]);
 });
+/** The reactors and drives whose own switch is in reach. */
+const atHand = (ctx: Parameters<typeof ownShipSwitches>[0]) =>
+  ownShipSwitches(ctx)
+    .filter((s) => s.reachable && /reactor|drive/.test(s.mountId))
+    .map((s) => s.mountId);
 test("Bastion exposes each reactor independently within reach of its own casing", () => {
   const f = physicalSwitchFixture("fed.l.bastion");
   f.stand(0.22, -12.85);
-  expect(
-    ownShipSwitches(f.ctx)
-      .filter((s) => s.reachable)
-      .map((s) => s.mountId),
-  ).toEqual(["reactor"]);
+  expect(atHand(f.ctx)).toEqual(["reactor"]);
   expect(() => f.toggle("reactor-2", false)).toThrow(/within reach/);
   f.stand(-0.6, -13.5);
-  expect(
-    ownShipSwitches(f.ctx)
-      .filter((s) => s.reachable)
-      .map((s) => s.mountId),
-  ).toEqual(["reactor-2"]);
+  expect(atHand(f.ctx)).toEqual(["reactor-2"]);
   f.toggle("reactor-2", false);
   f.tick();
   expect(f.device("reactor-2").running).toBe(false);
@@ -1419,21 +1498,13 @@ test("Bastion exposes each reactor independently within reach of its own casing"
 test("Bastion uses the casing edge rather than its distant centre and exposes the pod drive inside the hull", () => {
   const f = physicalSwitchFixture("fed.l.bastion");
   f.stand(2, -13.5);
-  expect(
-    ownShipSwitches(f.ctx)
-      .filter((s) => s.reachable)
-      .map((s) => s.mountId),
-  ).toEqual(["reactor"]);
+  expect(atHand(f.ctx)).toEqual(["reactor"]);
   f.toggle("reactor", false);
   f.tick();
   expect(f.device("reactor").running).toBe(false);
   expect(f.device("reactor-2").running).toBe(true);
   f.stand(8, -11.25);
-  expect(
-    ownShipSwitches(f.ctx)
-      .filter((s) => s.reachable)
-      .map((s) => s.mountId),
-  ).toEqual(["pod-s-drive"]);
+  expect(atHand(f.ctx)).toEqual(["pod-s-drive"]);
 });
 
 import { ownRepairBays, supplyRepairBay, setRepairBay } from "./repair-bay";

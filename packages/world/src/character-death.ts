@@ -39,6 +39,7 @@ import { recordLifecycleEvent } from "./lifecycle";
 import { spawnCorpseSalvage } from "./salvage";
 import { clearSubstance } from "./substances";
 import { leaveTalk } from "./rules/dialogues";
+import { questFails } from "./rules/quests";
 import { leaveReactions } from "./rules/reactions";
 import { leaveScene } from "./rules/scenes";
 import { releaseTractorBeamForCharacter } from "./tractor-beam";
@@ -113,6 +114,7 @@ export function releaseForDeath(
   if (now?.sprinting) saveCharacter(ctx, { ...now, sprinting: false });
   if (!spawnCorpse) return;
   countFall(ctx, characterId);
+  questFails(ctx, characterId, "fallen");
   if (!nothingIsLost(ctx, characterId)) spawnCorpseSalvage(ctx, characterId);
 }
 

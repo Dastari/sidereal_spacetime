@@ -157,6 +157,25 @@ test("triple salvo trades cadence for synchronized barrels at equal ammunition, 
   }
 });
 
+test("the gun of size XL fires its four barrels in turn, or all at once and waits as long", () => {
+  const gun = shipComponentCatalogFor(catalog.revision).components.find(
+    (c) => c.id === "autocannon.xl",
+  )!;
+  const masks: number[] = [];
+  let next = 0;
+  for (let i = 0; i < 5; i++) {
+    const shot = weaponCycle(gun, "rotating", next);
+    masks.push(shot.barrelMask);
+    next = shot.nextBarrel;
+  }
+  expect(masks).toEqual([1, 2, 4, 8, 1]);
+  const shot = weaponCycle(gun, "rotating"),
+    salvo = weaponCycle(gun, "salvo");
+  expect(salvo.barrelMask).toBe(15);
+  expect(salvo.cooldownMs).toBe(4 * shot.cooldownMs);
+  expect(salvo.damagePerShot).toBe(4 * shot.damagePerShot);
+});
+
 test("railguns reserve a charge inside an unchanged firing interval", () => {
   const parts = shipComponentCatalogFor(catalog.revision).components;
   for (const [id, chargeMs, cooldownMs] of [

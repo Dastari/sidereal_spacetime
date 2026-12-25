@@ -49,11 +49,17 @@ export const SHIP_COMPONENT_CATALOG_ID = "ship-components-v1";
  *   compiler (`prefab-flight.ts`, `PREFAB_QUAD_RCS_CATALOG_REVISION`) reads the revision.
  *   Side guns came back on 2026-12-24 (#940): they stand on the side of a hull, on whole tiles.
  * - 5 (2026-12-23, #806; one building system: size and power limit a part, not the word station):
- *   adds the XXL roof parts, everything else as in revision 4. Keystone reads it. Ships stay on 4
- *   until there is a hull class and a place in the shipyard for XXL parts.
+ *   adds the XXL roof parts, everything else as in revision 4. Keystone reads it. Ships stay on 4:
+ *   an open roof part of 16 x 16 m has no frame on a ship. The reactor XXL stands inside and is a
+ *   ship part too (#1047).
+ * - 6 (2026-12-25, #1203): the jump drive is real and takes quantum fuel from one of two tanks,
+ *   everything else as in revision 5. The ship builder reads it (`SHIP_BUILD_CATALOG_REVISION`). A
+ *   ship keeps its own revision until a jump drive is built into it.
  */
 export const SHIP_COMPONENT_CATALOG_REVISION = 4;
-export const SHIP_COMPONENT_CATALOG_REVISIONS = [1, 2, 3, 4, 5] as const;
+export const SHIP_COMPONENT_CATALOG_REVISIONS = [1, 2, 3, 4, 5, 6] as const;
+/** What a player can build with, and what shops and factories know. */
+export const SHIP_BUILD_CATALOG_REVISION = 6;
 export type ShipComponentCatalogRevision =
   (typeof SHIP_COMPONENT_CATALOG_REVISIONS)[number];
 /** Art-library revision directory that holds the exported component GLBs. */
@@ -127,6 +133,7 @@ const CONNECTOR: Record<ShipComponentChannel, [string, string]> = {
   fuel: ["fuel", "fuel-std"],
   ventilation: ["air", "atm-std"],
   ammo: ["ballistic", "feed-std"],
+  quantum: ["quantum-fuel", "quantum-std"],
 };
 interface PortSpec {
   id: string;
@@ -217,6 +224,7 @@ interface KindSpec {
     active?: PerSize<number>;
     capacityL?: PerSize<number>;
     outLps?: PerSize<number>;
+    quantumCapacityL?: PerSize<number>;
   };
   air?: {
     supplyM3s?: PerSize<number>;
@@ -420,6 +428,7 @@ function build(spec: KindSpec): ShipComponentDefinition[] {
         fuelIdleLps: at(spec.fuel?.idle, i),
         fuelActiveLps: fuelActive,
         fuelCapacityL: fuelCap,
+        quantumFuelCapacityL: spec.fuel?.quantumCapacityL?.[i],
         airSupplyM3s: airOut,
         crewSupported: at(spec.air?.crewSupported, i),
         reserveCrewHours: at(spec.air?.reserveCrewHours, i),
@@ -852,11 +861,13 @@ const vtolSpec: KindSpec = {
     "FUTURE: vertical gameplay needs its own design and tests (AGENTS.md). Rejected by the compiler unless future parts are allowed; never feeds planar flight.",
 };
 
-const warpSpec: KindSpec = {
+const warpSpec = (rev: number): KindSpec => ({
   kind: "warp-drive",
-  name: "Warp drive",
+  name: rev >= 6 ? "Jump drive" : "Warp drive",
   family: "propulsion",
-  status: "future",
+  ...(rev >= 6
+    ? { extraPorts: () => [QUANTUM_IN], revision: () => 6 }
+    : { status: "future" as const }),
   sizes: ["LG", "XL"],
   sockets: ["interior"],
   cells: (i) =>
@@ -864,14 +875,23 @@ const warpSpec: KindSpec = {
       [3, 4],
       [4, 5],
     ][i] as [number, number],
-  envelope: (i) => interior([3, 4][i], [4, 5][i], [2.6, 3.2][i]),
+  envelope: (i) =>
+    interior([3, 4][i], [4, 5][i], (rev >= 6 ? [2.22, 2.31] : [2.6, 3.2])[i]),
   massKg: [6500, 12000],
   hp: [600, 1000],
   armor: [6, 8],
   destroyedEffect: "explosion",
   explosionDamage: [1500, 3000],
-  crew: { automation: "manual", station: "engineer", operators: 1 },
-  power: { idle: [5, 10], active: [1500, 4000], peak: [1800, 4800] },
+  // Charged and started from the helm since revision 6.
+  crew:
+    rev >= 6
+      ? { automation: "computer", station: "pilot" }
+      : { automation: "manual", station: "engineer", operators: 1 },
+  // From revision 6 what the jump needs (`jump-drive.ts` in packages/sim): 2 MW for either size.
+  power:
+    rev >= 6
+      ? { idle: [5, 10], active: [2000, 2000], peak: [2000, 2000] }
+      : { idle: [5, 10], active: [1500, 4000], peak: [1800, 4800] },
   heat: { idle: [2, 4], active: [300, 800] },
   data: { demandKbps: [500, 1000], slotsUsed: [2, 2] },
   stats: () => propulsion("jump", 0, 0, 0, 30, null),
@@ -880,7 +900,49 @@ const warpSpec: KindSpec = {
   techTier: [4, 4],
   kitKey: (_i, s) => `x.warp.${s}`,
   notes:
-    "FUTURE: jump travel is not designed. Charge draw shown so power planning can reserve it.",
+    rev >= 6
+      ? "Takes the ship to another star system. Active power and heat are only drawn while it charges, 15 s (LG) or 20 s (XL)."
+      : "FUTURE: jump travel is not designed. Charge draw shown so power planning can reserve it.",
+});
+const QUANTUM_LPS = 40;
+const QUANTUM_IN: PortSpec = {
+  id: "quantum-in",
+  channel: "quantum",
+  direction: "in",
+  capacity: QUANTUM_LPS,
+};
+const quantumTankSpec: KindSpec = {
+  kind: "quantum-tank",
+  name: "Quantum fuel tank",
+  family: "power",
+  sizes: ["MD", "LG"],
+  sockets: ["interior"],
+  cells: (i) =>
+    [
+      [2, 1],
+      [2, 2],
+    ][i] as [number, number],
+  envelope: (i) => interior(2, [1, 2][i], 0.92),
+  massKg: [450, 900],
+  hp: [220, 420],
+  armor: [3, 4],
+  destroyedEffect: "fuel-leak",
+  fuel: { quantumCapacityL: [140, 280] },
+  extraPorts: () => [
+    {
+      id: "quantum-out",
+      channel: "quantum",
+      direction: "out",
+      capacity: QUANTUM_LPS,
+    },
+  ],
+  revision: () => 6,
+  cost: [9000, 18000],
+  buildTimeS: [240, 360],
+  techTier: [3, 4],
+  kitKey: () => null,
+  notes:
+    "Dry mass shown; quantum fuel adds 2 kg/L. Filled from canisters of 10 L. Only the jump drive burns it.",
 };
 
 // --------------------------------------------------------------------- power
@@ -934,6 +996,26 @@ const reactorSpec: KindSpec = {
   artLibraryDesignId: (i) => (i === 1 ? "shipyard.equipment.reactor" : null),
   notes:
     "Generation is rated output. Waste heat ~20% of delivered power at full load; fuel scales with load. The art-library reactor review lists 1 MW / 200 kW heat, which is not an approved stat.",
+};
+/** Three reactors XL: for stations and the largest hulls. It feeds a turret XXL (#1047). */
+const reactorXxlSpec: KindSpec = {
+  ...reactorSpec,
+  sizes: ["XXL"],
+  cells: () => [8, 8],
+  envelope: () => interior(7.8, 7.8, 2.3),
+  revision: () => 5,
+  massKg: [26000],
+  hp: [8000],
+  armor: [14],
+  explosionDamage: [10000],
+  power: { idle: [70], active: [70], peak: [70], generation: [14400] },
+  heat: { idle: [480], active: [2880], peak: [3450] },
+  fuel: { idle: [0.04], active: [0.19] },
+  data: { demandKbps: [240], slotsUsed: [1] },
+  cost: [420000],
+  buildTimeS: [7200],
+  techTier: [3],
+  artLibraryDesignId: undefined,
 };
 const batterySpec: KindSpec = {
   kind: "battery",
@@ -1274,32 +1356,33 @@ const weaponKinds: WeaponKind[] = [
     kind: "autocannon",
     name: "Twin autocannon",
     kit: "wpn.autocannon",
-    sizes: SML,
+    // XL is the gun of an XXL mount; its values are a first proposal (#1047).
+    sizes: ALL,
     heightScale: 1.32,
     forward: 0.73,
-    mass: [260, 620, 1400],
-    hp: [120, 260, 460],
-    power: { idle: [1, 2, 4], active: [6, 12, 22] },
-    heat: { idle: [0, 1, 2], active: [5, 10, 18] },
-    dataKbps: [50, 60, 80],
-    ammoFeed: { capacity: [10, 10, 10], medium: "ballistic" },
+    mass: [260, 620, 1400, 3400],
+    hp: [120, 260, 460, 900],
+    power: { idle: [1, 2, 4, 9], active: [6, 12, 22, 45] },
+    heat: { idle: [0, 1, 2, 4], active: [5, 10, 18, 36] },
+    dataKbps: [50, 60, 80, 120],
+    ammoFeed: { capacity: [10, 10, 10, 10], medium: "ballistic" },
     w: (i) =>
       W({
         class: "ballistic",
         damageType: "kinetic",
-        damagePerShot: [28, 52, 90][i],
+        damagePerShot: [28, 52, 90, 210][i],
         projectilesPerShot: 2,
         roundsPerShot: 2,
-        shotsPerMinute: [240, 210, 180][i],
-        rangeM: [1000, 1300, 1600][i],
-        projectileSpeedMps: [1100, 1200, 1300][i],
+        shotsPerMinute: [240, 210, 180, 66][i],
+        rangeM: [1000, 1300, 1600, 2000][i],
+        projectileSpeedMps: [1100, 1200, 1300, 1400][i],
         ammoType: "ac-30mm",
         energyPerShotKj: 0,
         arcDeg: 270,
-        trackingDegPerS: [60, 45, 30][i],
+        trackingDegPerS: [60, 45, 30, 18][i],
       }),
-    cost: [3000, 7200, 16000],
-    buildTimeS: [90, 180, 360],
+    cost: [3000, 7200, 16000, 38000],
+    buildTimeS: [90, 180, 360, 900],
     notes:
       "Versatile ballistic mount; twin barrels fire together (damage per projectile).",
   },
@@ -1921,26 +2004,6 @@ const roofField = (
   ...values,
 });
 const XXL_SPECS: readonly KindSpec[] = [
-  // Three reactors XL: for stations and the largest hulls.
-  {
-    ...reactorSpec,
-    sizes: ["XXL"],
-    cells: () => [8, 8],
-    envelope: () => interior(7.8, 7.8, 2.3),
-    revision: () => 5,
-    massKg: [26000],
-    hp: [8000],
-    armor: [14],
-    explosionDamage: [10000],
-    power: { idle: [70], active: [70], peak: [70], generation: [14400] },
-    heat: { idle: [480], active: [2880], peak: [3450] },
-    fuel: { idle: [0.04], active: [0.19] },
-    data: { demandKbps: [240], slotsUsed: [1] },
-    cost: [420000],
-    buildTimeS: [7200],
-    techTier: [3],
-    artLibraryDesignId: undefined,
-  },
   // Two solar arrays MD.
   roofField(solarSpec, "Solar field", [16, 16, 2], {
     massKg: [320],
@@ -2642,8 +2705,9 @@ const specsFor = (rev: number): readonly KindSpec[] => [
   resonanceSpec(rev),
   rcsSpec(rev),
   vtolSpec,
-  warpSpec,
+  warpSpec(rev),
   reactorSpec,
+  reactorXxlSpec,
   batterySpec,
   capacitorSpec,
   fuelTankSpec,
@@ -2681,6 +2745,7 @@ const specsFor = (rev: number): readonly KindSpec[] => [
   ...consoleSpecs,
   bunkSpec,
   ...(rev >= 5 ? XXL_SPECS : []),
+  ...(rev >= 6 ? [quantumTankSpec] : []),
 ];
 
 /** XL propulsion is rear-only (grammar rule, design doc r006). */
@@ -2745,6 +2810,9 @@ export function buildShipComponentCatalog(
       data: "kbit/s",
       ventilation: "m3/s",
       ammo: "rounds/s (capacity kg)",
+      ...(revision >= 6
+        ? { quantum: "L/s (capacity L, 2 kg/L)" }
+        : ({} as Record<string, string>)),
       thrust: "kN",
       distance: "m",
       angle: "deg",
@@ -2763,3 +2831,10 @@ export function buildShipComponentCatalog(
     components,
   };
 }
+
+/** Every component that a player can build with. XXL parts for the open roof belong to stations;
+ * the reactor XXL stands inside a ship too (#1047). */
+export const playerShipComponents = () =>
+  buildShipComponentCatalog(SHIP_BUILD_CATALOG_REVISION).components.filter(
+    (c) => !(c.sizeClass === "XXL" && c.mount.sockets.includes("top")),
+  );

@@ -125,13 +125,22 @@ describe("the authored dialogues", () => {
 describe("goods and talk", () => {
   const ZENITH = "keystone.zenith-bar";
   const at = (npcId: string) => (stand(1, npcId), start(1, npcId), talk());
-  test("wherever goods can be asked for, that is the first answer", () => {
-    for (const [id, rule] of Object.entries(DIALOGUES))
+  test("wherever goods can be asked for, that is the first answer, and a guard sells nothing", () => {
+    const places = npcPlaces(w.structure());
+    for (const [id, rule] of Object.entries(DIALOGUES)) {
+      const sells = rule.people.map(
+        (who) => who.endsWith("*") || !!places.get(who)!.shopId,
+      );
+      // One of them without a shop: nobody who talks like this may offer goods.
+      const first = sells.every(Boolean) ? 0 : -1;
       for (const [name, { choices }] of Object.entries(rule.nodes)) {
         const goods = choices.findIndex((c) => c.kind === "shop");
-        expect(goods, `${id} ${name}`).toBe(0);
-        expect(choices[0]!.when).toBeUndefined();
+        expect(goods, `${id} ${name}`).toBe(first);
+        if (!first) expect(choices[0]!.when).toBeUndefined();
       }
+    }
+    for (const [id, { shopId }] of places)
+      if (!shopId) expect(dialogueOf(w.ctx, id)!.rule.people).toEqual([id]);
   });
   test("news opens the talk one time", () => {
     const news = at(ZENITH);

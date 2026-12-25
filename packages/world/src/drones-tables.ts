@@ -45,6 +45,8 @@ export const droneGroup = table(
     /** Next wave, or 0 while one is fighting. */
     waveAtMs: t.f64(),
     createdMs: t.f64(),
+    /** Faction they fight as, or "" for the arena's own drones. */
+    side: t.string().default(""),
   },
 );
 export const stationDrone = table(
@@ -257,6 +259,35 @@ export const watchPerson = table(
     hurtMs: t.f64(),
   },
 );
+/** A prize somebody won against the drones (`@sidereal/content/arena-prizes`). The row stays for good,
+ * so each comes once for a character; the item is made when they collect it. */
+export const arenaPrize = table(
+  {
+    name: "arena_prize",
+    public: false,
+    indexes: [
+      {
+        accessor: "by_character",
+        algorithm: "btree",
+        columns: ["characterId"],
+      },
+    ],
+  },
+  {
+    /** `<characterId>|<definitionId>` */
+    id: t.string().primaryKey(),
+    characterId: t.string(),
+    definitionId: t.string(),
+    level: t.u32(),
+    collected: t.bool(),
+    wonMicros: t.i64(),
+  },
+);
+export const arenaPrizeProjection = t.row("OwnArenaPrize", {
+  definitionId: t.string().primaryKey(),
+  level: t.u32(),
+  collected: t.bool(),
+});
 /** The console and the damage board, for who stands at one or sees the arena. */
 export const arenaBoardProjection = t.row("ArenaBoardStatus", {
   arenaId: t.string().primaryKey(),

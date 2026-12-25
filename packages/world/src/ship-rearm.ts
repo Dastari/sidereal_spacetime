@@ -29,6 +29,7 @@ import {
   priorOperation,
   requireShipOperator,
 } from "./ship-operator";
+import { noteShipWounds } from "./ship-wounds";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -403,6 +404,7 @@ export function restoreHull(ctx: Context, shipId: string, rig: Layout) {
   }
   for (const row of [...db.shipDisruption.by_ship.filter(shipId)])
     db.shipDisruption.key.delete(row.key);
+  noteShipWounds(ctx, shipId);
 
   // Invalidate queued hits even on fittings still at full availability.
   // The usual damage consumer records their revision mismatch as stale.

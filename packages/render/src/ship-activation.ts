@@ -186,7 +186,7 @@ export function firedMuzzles<T>(sockets: readonly T[], mask: number): T[] {
 }
 
 function pattern(id: string) {
-  if (id === "autocannon.lg") return "heavy";
+  if (id === "autocannon.lg" || id === "autocannon.xl") return "heavy";
   if (/missile|torpedo/.test(id)) return "launch";
   if (/laser|beam/.test(id)) return "beam";
   if (/railgun/.test(id)) return "rail";
@@ -885,8 +885,12 @@ export function createMountEffects(scene: Scene) {
           // Older or not-yet-joined traces get a single rotating barrel,
           // never an invented broadside.
           const mask =
-            (event.barrelMask ?? 0) & 7 ||
-            1 << Number((event.sequence > 0n ? event.sequence - 1n : 0n) % 3n);
+            (event.barrelMask ?? 0) & ((1 << sockets.length) - 1) ||
+            1 <<
+              Number(
+                (event.sequence > 0n ? event.sequence - 1n : 0n) %
+                  BigInt(sockets.length),
+              );
           b.sockets = firedMuzzles(sockets, mask);
         } else if (type === "flak" || type === "rail") {
           b.sockets = [

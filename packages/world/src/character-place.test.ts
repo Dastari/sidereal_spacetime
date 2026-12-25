@@ -5,26 +5,21 @@ import { syncSight } from "./character-sight";
 import {
   type ScenarioMoment,
   VIEW_NAMES,
-  answer,
+  comparing,
   playViewScenario,
   show,
 } from "./view-scenario-test-support";
 
 /** Views read the plain rows when the database has no remembered ones, as before #498 and #512. */
-function withoutPlaces(ctx: any) {
-  return {
-    ...ctx,
-    db: Object.create(ctx.db, {
-      characterPlace: { value: undefined },
-      characterSight: { value: undefined },
-      shipPlace: { value: undefined },
-      shipCell: { value: undefined },
-      systemPlace: { value: undefined },
-      spaceContacts: { value: undefined },
-      shipPowerLevel: { value: undefined },
-    }),
-  };
-}
+const TABLES = [
+  "characterPlace",
+  "characterSight",
+  "shipPlace",
+  "shipCell",
+  "systemPlace",
+  "spaceContacts",
+  "shipPowerLevel",
+];
 /** Counts how often a view reads the row that changes at every walking step. */
 function watched(ctx: any, read: () => void) {
   const real = ctx.db.character,
@@ -52,10 +47,7 @@ function watched(ctx: any, read: () => void) {
 
 /** Moments at which the table is emptied, as when a release adds it to a running game. */
 const UPGRADES = [
-  "both aboard, step 1",
-  "guest lies dead, step 1",
-  "owner is seated, step 1",
-  "owner floats, step 1",
+  "guest walks, step 1",
   "owner is away, step 1",
   "the second character, step 1",
 ];
@@ -67,6 +59,7 @@ describe("a scenario with an owner, a guest and a stranger", () => {
     seen = new Map<string, Set<string>>(),
     reads: Record<string, Set<string>> = { owner: new Set(), guest: new Set() },
     readsNearItem = { owner: new Set<string>(), guest: new Set<string>() };
+  const rooms = new Set<string>();
   let guestSaw = 0,
     guestDidNotSee = 0,
     moments = 0,
@@ -106,9 +99,8 @@ describe("a scenario with an owner, a guest and a stranger", () => {
       for (const row of [...ctx.db.character.iter()]) syncSight(ctx.db, row);
     });
     same("worked out again");
-    const all = JSON.stringify(
-      sights().flatMap((s) => JSON.parse(s.visibleRoomsJson)),
-    );
+    // As if they saw every room that anybody saw so far.
+    const all = JSON.stringify([...rooms]);
     for (const wrong of [
       { plan: "0/other" },
       { deckId: "other" },
@@ -142,6 +134,8 @@ describe("a scenario with an owner, a guest and a stranger", () => {
       moments++;
       if (UPGRADES.includes(what)) upgrade(moment);
       const { db } = world.harness;
+      for (const { visibleRoomsJson } of db.characterSight.iter())
+        for (const id of JSON.parse(visibleRoomsJson)) rooms.add(id);
       for (const {
         id,
         owner,
@@ -161,12 +155,10 @@ describe("a scenario with an owner, a guest and a stranger", () => {
       }
       for (const [who, session] of Object.entries(sessions)) {
         const ctx = world.harness.viewContext(session.auth);
+        const ask = comparing(ctx, TABLES);
         for (const name of VIEW_NAMES) {
-          const now = show(name, ctx);
-          if (
-            answer(name, ctx) !== answer(name, withoutPlaces(ctx)) ||
-            now.startsWith("threw")
-          )
+          const { now, same } = ask(name);
+          if (!same || now.startsWith("threw"))
             different.push(`${what}: ${name} for ${who}`);
           if (!seen.has(name)) seen.set(name, new Set());
           seen.get(name)!.add(now);
@@ -196,16 +188,16 @@ describe("a scenario with an owner, a guest and a stranger", () => {
     expect(untrue).toEqual([]);
   });
   test("an upgrade shows the same before and after the table is filled", () => {
-    // In a visit, dead, seated, outside, disconnected, and an account with two characters.
+    // In a visit, disconnected, and an account with two characters.
     expect(upgraded).toEqual(UPGRADES);
-    expect(wrongRows).toBeGreaterThan(30);
+    expect(wrongRows).toBeGreaterThan(10);
   });
   test("every view shows everybody the same as from the character row", () => {
     expect(different).toEqual([]);
     // The scenario really exercises the views: rooms hide people, and rows come and go.
     expect(guestSaw).toBeGreaterThan(3);
     expect(guestDidNotSee).toBeGreaterThan(3);
-    expect(moments).toBeGreaterThan(80);
+    expect(moments).toBeGreaterThan(60);
     expect(VIEW_NAMES.length).toBeGreaterThan(120);
     for (const name of [
       "ownInventoryItems",

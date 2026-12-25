@@ -158,15 +158,28 @@ export function livingBody(
         .addInPlaceFromFloats(0, 0.62, 0),
     chin: (to: Vector3) =>
       to.copyFrom(crew.joints.get("head")!.getAbsolutePosition()),
-    step(dt: number, act: Readonly<Act>, post: Post) {
-      const { root } = crew;
-      root.position.set(-act.right, 0, act.ahead);
-      root.rotation.y = HOME + act.yaw;
+    /** `on`: where on the floor, for a body whose node stays at the station's origin. */
+    step(
+      dt: number,
+      act: Readonly<Act>,
+      post: Post,
+      on?: { x: number; y: number; facing: number; walks: boolean },
+    ) {
+      const { root } = crew,
+        cos = Math.cos(on?.facing ?? 0),
+        sin = Math.sin(on?.facing ?? 0),
+        rightOf = (p: { ahead: number; right: number }) =>
+          (on?.x ?? 0) - sin * p.ahead + cos * p.right,
+        aheadOf = (p: { ahead: number; right: number }) =>
+          (on?.y ?? 0) + cos * p.ahead + sin * p.right;
+      root.position.set(-rightOf(act), 0, aheadOf(act));
+      root.rotation.y = HOME + (on?.facing ?? 0) + act.yaw;
+      motion.moving = !!on?.walks;
       if (act.look) {
         Vector3.TransformCoordinatesFromFloatsToRef(
-          -act.look.right,
+          -rightOf(act.look),
           act.look.up ?? EYES,
-          act.look.ahead,
+          aheadOf(act.look),
           stage.computeWorldMatrix(true),
           look,
         );

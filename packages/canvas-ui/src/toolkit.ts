@@ -1,7 +1,23 @@
 import { canvasFont, loadCanvasFonts, type CanvasTypeface } from "./typography";
 import type { Layer } from "@babylonjs/core/Layers/layer";
 import { contains, type Rect } from "./layout";
-import { createPadInput, padKey, type PadCommand } from "./gamepad";
+import { measureInk, unite } from "./ink";
+import {
+  createPadInput,
+  padEvent,
+  padKey,
+  type PadCommand,
+  type PadWorld,
+} from "./gamepad";
+import type { ActionId } from "./input/actions";
+import { createPadPointer } from "./input/pad-pointer";
+import { holdPointer } from "./canvas-overlay";
+import {
+  arrowDirection,
+  nextInDirection,
+  type FocusDirection,
+} from "./input/focus-direction";
+import type { InputHint } from "./kit/display/input-hint";
 import { gameCursors } from "./cursors";
 import { choiceIndex, choiceLayout, stepValue } from "./glass-controls";
 import {
@@ -159,6 +175,9 @@ export interface GridNavigation {
   hint: string;
 }
 type Hit = {
+  /** Where it would be if its scroll area showed everything. Set for a control
+   * that is scrolled out of sight, so the arrow keys still find it. */
+  home?: Rect;
   grid?: GridNavigation;
   skipTab?: boolean;
   a11y?: GlassA11yMeta;
@@ -293,6 +312,13 @@ export interface CanvasUIPaintMetrics {
   readonly repaints: number;
   readonly skippedUnchanged: number;
   readonly textureUploads: number;
+  /** Paints of the marks under the panels, which are not counted above. */
+  readonly markPaints?: number;
+  /** Bytes of canvas sent to the graphics card, for panels and marks. */
+  readonly uploadedBytes?: number;
+  /** Time spent on the interface since the start, also for looking whether
+   * anything changed. */
+  readonly paintMs?: number;
 }
 const MAX_VISUAL_STATE_DEPTH = 32;
 const MAX_MEASURE_CACHE_ENTRIES = 1024;
@@ -481,20 +507,41 @@ export function isEditableTarget(target: EventTarget | null) {
 interface SurfaceTexture {
   getContext: () => unknown;
   scaleTo: (width: number, height: number) => void;
-  update: (invertY?: boolean) => void;
+  /** Send the canvas to the graphics card, or only `part` of it, in pixels. */
+  send: (part?: Rect) => void;
   dispose: () => void;
   hasAlpha: boolean;
+}
+interface SurfaceLayer {
+  texture: SurfaceTexture;
+  layer: Layer;
 }
 /** Where an interface is painted instead of straight on its canvas; see
  * `sceneSurface`. */
 export type CanvasSurface = (
   paint: () => void,
   dispose: () => void,
-) => { texture: SurfaceTexture; layer: Layer; stop(): void };
+) => SurfaceLayer & {
+  /** A second canvas under the first one, for `CanvasUI.marks`. */
+  marks?: SurfaceLayer;
+  /** Gives the counters of the interface to the capture of a performance report. */
+  measure?(read: () => CanvasUIPaintMetrics): void;
+  stop(): void;
+};
+/** Drawings that follow the world, such as aim lines and markers. They change
+ * with every movement of the pointer or the ship and take no clicks, so they
+ * have a canvas of their own under the panels: the panels are painted again
+ * only when they change themselves. */
+export interface CanvasMarks {
+  /** Changes when the marks must be painted again; empty for no marks. */
+  revision(): string;
+  draw(): void;
+}
 export class CanvasUI {
   readonly texture: SurfaceTexture;
   readonly layer?: Layer;
-  readonly ctx: CanvasRenderingContext2D;
+  /** Where controls draw. While the marks are painted, that is their canvas. */
+  ctx: CanvasRenderingContext2D;
   width = 1;
   height = 1;
   scale = 1;
@@ -506,6 +553,10 @@ export class CanvasUI {
   keyboard = false;
   inputModality: GlassInputModality = "pointer";
   pointerType: CanvasPointerType = "mouse";
+  /** What a player presses for an action of the game, on the device in use. */
+  actionHints?: (id: ActionId) => readonly InputHint[];
+  /** Who has the controller while no window is open. */
+  padWorld?: PadWorld;
   private textInput?: TextInput;
   private get typing() {
     return (this.textInput ??= new TextInput(this));
@@ -856,13 +907,28 @@ export class CanvasUI {
     )
       return;
     const hit = this.hits.find((h) => h.id === this.focus && !h.disabled);
+    const direction = ["up", "down", "left", "right"].includes(command)
+      ? (command as FocusDirection)
+      : undefined;
     if (
       !this.blocked() &&
       command !== "menu" &&
       command !== "next" &&
       command !== "previous"
     ) {
-      if (["up", "down", "left", "right"].includes(command)) {
+      // A window that leaves the world in view is not modal, but is open.
+      if (this.padWorld && !this.padWorld.owns()) {
+        const code = padKey(command, "grid", true).code;
+        if (command === "back") this.key(padEvent("Escape"));
+        // A talk and a film answer the same keys on every device.
+        else if (code && this.shortcut(code)) this.invalidate();
+        else if (direction || command === "confirm") {
+          this.inputModality = "gamepad";
+          this.focusFirst();
+        }
+        return;
+      }
+      if (direction) {
         const grid = this.firstGrid();
         if (grid) {
           this.keyboard = true;
@@ -882,6 +948,11 @@ export class CanvasUI {
     ) {
       this.inputModality = "gamepad";
       this.invalidate();
+      return;
+    }
+    if (command === "alternate" && !hit?.grid && hit?.context) {
+      this.inputModality = "gamepad";
+      this.key(padEvent("ContextMenu"));
       return;
     }
     // Route through this canvas only. The world never receives synthetic keys.
@@ -911,6 +982,15 @@ export class CanvasUI {
         return;
       }
     }
+    if (
+      !own &&
+      direction &&
+      (!hit || (hit.edit && !hit.edit.step && !hit.grid && !hit.pad))
+    ) {
+      this.inputModality = "gamepad";
+      this.moveFocus(direction);
+      return;
+    }
     const { code, shiftKey } = padKey(
       command,
       this.picker || this.actionMenu
@@ -930,7 +1010,81 @@ export class CanvasUI {
     if (!code) return;
     this.inputModality = "gamepad";
     if (code === "Tab" || hit?.grid) this.keyboard = true;
-    this.key(new KeyboardEvent("keydown", { key: code, code, shiftKey }));
+    this.key(padEvent(code, shiftKey));
+  }
+  private stops() {
+    return this.reachableHits().filter(
+      (h) =>
+        !h.disabled &&
+        !h.skipTab &&
+        (!h.drag || !!h.action || !!h.key) &&
+        // Not under another window.
+        (!!h.home ||
+          this.hitAt(h.rect.x + h.rect.w / 2, h.rect.y + h.rect.h / 2)?.id ===
+            h.id),
+    );
+  }
+  private setFocus(hit: Hit) {
+    this.focus = hit.id;
+    this.keyboard = true;
+    if (this.inputModality === "pointer") this.inputModality = "keyboard";
+    this.typing.selectOnFocus = true;
+    this.textInput?.sync();
+    this.invalidate();
+  }
+  /** Focus the first control of the window in front, below its title. */
+  focusFirst() {
+    const stops = this.stops();
+    const within = (p: Rect) =>
+      stops.filter((h) =>
+        contains(p, h.rect.x + h.rect.w / 2, h.rect.y + h.rect.h / 2),
+      );
+    const front = [...this.panels].reverse().find((p) => within(p).length > 0);
+    const inside = front ? within(front) : stops;
+    const first =
+      inside.find((h) => !front || h.rect.y >= front.y + 38) ?? inside[0];
+    if (!first) return false;
+    this.setFocus(first);
+    return true;
+  }
+  /** The control that lies in a direction from the focused one. */
+  focusInDirection(direction: FocusDirection) {
+    const stops = this.stops().map((hit) => ({
+      id: hit.id,
+      rect: hit.home ?? hit.rect,
+      hit,
+    }));
+    const from = stops.find((s) => s.id === this.focus);
+    return (
+      from &&
+      nextInDirection(
+        from.rect,
+        stops.filter((s) => s !== from),
+        direction,
+      )?.hit
+    );
+  }
+  /** Move the focus with an arrow key, a D-pad or a stick. Returns false when
+   * nothing lies that way. */
+  moveFocus(direction: FocusDirection) {
+    if (!this.stops().some((h) => h.id === this.focus))
+      return this.focusFirst();
+    const next = this.focusInDirection(direction);
+    if (next) this.setFocus(next);
+    return !!next;
+  }
+  /** The right stick scrolls whatever the focus is in. */
+  private padScroll(dy: number) {
+    const hit = this.hits.find((h) => h.id === this.focus);
+    const area = hit?.rect ??
+      this.panels.at(-1) ?? { x: 0, y: 0, w: this.width, h: this.height };
+    const x = area.x + area.w / 2,
+      y = area.y + area.h / 2;
+    const target = [...this.hits]
+      .reverse()
+      .find((h) => (h.wheel || h.surface) && contains(h.rect, x, y));
+    if (!target?.wheel?.(dy, 0)) this.scroll(dy, x, y);
+    this.invalidate();
   }
   private picker?: { trigger: string; index: number; keyboard: boolean };
   private clipboardRequest = 0;
@@ -938,6 +1092,9 @@ export class CanvasUI {
   /** World-editing tools can keep exclusive keyboard focus while leaving
    * uncovered scene pixels available for picking and camera gestures. */
   allowScenePointer = false;
+  /** True for a whole screen that is worked with a pointer. */
+  padPoints?: () => boolean;
+  private readonly padPointer: ReturnType<typeof createPadPointer>;
   /** Only these editor shortcuts may reach the canvas host during this frame. */
   sceneKeyCodes?: ReadonlySet<string>;
   private active?: {
@@ -1025,10 +1182,34 @@ export class CanvasUI {
   /** A changing world projection paints in the same camera frame. Static chrome
    * still uses invalidation and the ordinary HUD cadence. */
   frameRevision: () => string = () => "";
+  /** Read after `frameRevision`: what `follow` draws now. */
+  followRevision?: () => string;
+  private lastFollowRevision = "";
+  /** Menus or cards lay over the picture in the last paint. */
+  private covered = false;
+  private followInk?: ReturnType<typeof measureInk>;
+  /** Where `follow` drew in this paint, in pixels. */
+  private followArea?: Rect;
+  /** Read after `frameRevision`, so both can use the same readings. */
+  marks?: CanvasMarks;
+  private marksInk?: ReturnType<typeof measureInk>;
+  private marksRevision = "";
+  private marksDirty = false;
+  private marksArea?: Rect;
+  private marksSize = "";
+  private marksAt = 0;
+  private marksPanels: Rect[] = [];
+  private markPaintCount = 0;
+  private uploadedBytes = 0;
+  private paintMs = 0;
+  private visible = true;
+  /** The only part to paint again, in canvas units. */
+  private part?: Rect;
   private lastFrameRevision = "";
   private revision = "";
   private backingWidth = 1;
   private backingHeight = 1;
+  private pixelRatio = 1;
   private disposed = false;
   private readonly surface?: ReturnType<CanvasSurface>;
   private rasterFrame = 0;
@@ -1060,6 +1241,7 @@ export class CanvasUI {
         () => this.paint(),
         () => this.dispose(),
       );
+      this.surface.measure?.(() => this.paintMetrics());
       this.texture = this.surface.texture;
       this.layer = this.surface.layer;
     } else {
@@ -1073,7 +1255,7 @@ export class CanvasUI {
           canvas.width = width;
           canvas.height = height;
         },
-        update: () => {},
+        send: () => {},
         dispose: () => {},
       };
       const paint = () => {
@@ -1084,6 +1266,7 @@ export class CanvasUI {
       this.rasterFrame = requestAnimationFrame(paint);
     }
     this.ctx = this.texture.getContext() as CanvasRenderingContext2D;
+    this.padPointer = createPadPointer(this);
     canvas.addEventListener("pointerdown", this.down, true);
     canvas.addEventListener("pointermove", this.move, true);
     canvas.addEventListener("pointerup", this.up, true);
@@ -1097,7 +1280,19 @@ export class CanvasUI {
       typeof navigator !== "undefined" &&
       typeof navigator.getGamepads === "function"
     )
-      this.controller = createPadInput((c) => this.padCommand(c));
+      this.controller = createPadInput((c) => this.padCommand(c), {
+        world: () => this.padWorld,
+        enabled: () => !canvas.closest("[inert]"),
+        scroll: (dy) => this.padScroll(dy),
+        pointer: () =>
+          !this.dialog &&
+          !this.picker &&
+          !this.actionMenu &&
+          !this.topOverlay() &&
+          (this.allowScenePointer || this.padPoints?.())
+            ? this.padPointer
+            : undefined,
+      });
     window.addEventListener("keydown", this.key, true);
     window.addEventListener("blur", this.blur);
     window.addEventListener("paste", this.paste, true);
@@ -1116,6 +1311,48 @@ export class CanvasUI {
   invalidate() {
     this.dirty = true;
   }
+  /** Only the controls inside `part` changed, and none of them moved or grew:
+   * the rest of the picture stays as it is. */
+  invalidatePart(part: Rect) {
+    this.part = unite(this.part, part);
+  }
+  /** Draws something that takes clicks and moves with the world, such as a
+   * tooltip on an object. While only that moves, only its area is sent. */
+  follow(draw: () => void) {
+    if (!this.surface?.marks) return draw();
+    const ink = (this.followInk ??= measureInk(this.ctx));
+    ink.watch(true);
+    try {
+      draw();
+    } finally {
+      ink.watch(false);
+      this.followArea = unite(
+        this.followArea,
+        ink.take(this.backingWidth, this.backingHeight),
+      );
+    }
+  }
+  /** What follows the world moved other controls as well. */
+  followWhole() {
+    this.followArea = {
+      x: 0,
+      y: 0,
+      w: this.backingWidth,
+      h: this.backingHeight,
+    };
+  }
+  /** The marks changed without a new revision, such as a pulse of light. */
+  invalidateMarks() {
+    if (this.surface?.marks) this.marksDirty = true;
+    else this.dirty = true;
+  }
+  setVisible(visible: boolean) {
+    this.visible = visible;
+    if (this.layer) this.layer.isEnabled = visible;
+    const { marks } = this.surface ?? {};
+    if (marks) marks.layer.isEnabled = visible && !!this.marksArea;
+    this.invalidate();
+  }
   /** Record an update skipped because visible state did not change. */
   recordSkippedUnchanged() {
     this.skippedUnchangedCount = (this.skippedUnchangedCount ?? 0) + 1;
@@ -1126,6 +1363,9 @@ export class CanvasUI {
       repaints: this.repaintCount ?? 0,
       skippedUnchanged: this.skippedUnchangedCount ?? 0,
       textureUploads: this.textureUploadCount ?? 0,
+      markPaints: this.markPaintCount ?? 0,
+      uploadedBytes: this.uploadedBytes ?? 0,
+      paintMs: this.paintMs ?? 0,
     };
   }
   blocked(allowModalWalking = false) {
@@ -1147,7 +1387,10 @@ export class CanvasUI {
       !!this.topOverlay() ||
       (this.modal && !this.allowScenePointer) ||
       !!this.active ||
-      this.panels.some((r) => contains(r, this.pointer.x, this.pointer.y))
+      this.panels.some((r) => contains(r, this.pointer.x, this.pointer.y)) ||
+      !!this.marksPanels?.some((r) =>
+        contains(r, this.pointer.x, this.pointer.y),
+      )
     );
   }
   private point(e: PointerEvent | WheelEvent) {
@@ -1159,7 +1402,8 @@ export class CanvasUI {
   }
   private down = (e: PointerEvent) => {
     this.textInput?.countPress();
-    this.inputModality = "pointer";
+    // The controller's own pointer is not a mouse in the player's hand.
+    this.inputModality = e.isTrusted === false ? "gamepad" : "pointer";
     this.pointerType =
       e.pointerType === "touch" || e.pointerType === "pen"
         ? e.pointerType
@@ -1269,7 +1513,7 @@ export class CanvasUI {
         startY: this.pointer.y,
         id: e.pointerId,
       };
-      this.canvas.setPointerCapture(e.pointerId);
+      holdPointer(this.canvas, e.pointerId);
       if (hit.change) this.setSlider(hit, this.pointer.x);
     }
     this.textInput?.sync();
@@ -1855,6 +2099,9 @@ export class CanvasUI {
                 ),
               ),
       );
+    } else if (arrowDirection(e.key)) {
+      e.preventDefault();
+      this.moveFocus(arrowDirection(e.key)!);
     } else if ((e.shiftKey && e.code === "F10") || e.code === "ContextMenu") {
       e.preventDefault();
       if (hit)
@@ -1887,6 +2134,67 @@ export class CanvasUI {
   };
   paint() {
     if (this.disposed) return;
+    const began = performance.now();
+    this.paintPanels();
+    if (this.marks && this.surface?.marks)
+      this.paintMarks(this.marks, this.surface.marks);
+    this.paintMs = (this.paintMs ?? 0) + performance.now() - began;
+  }
+  private paintMarks(marks: CanvasMarks, { texture, layer }: SurfaceLayer) {
+    const revision = marks.revision();
+    const size = `${this.backingWidth}:${this.backingHeight}:${this.scale}`;
+    const now = performance.now();
+    if (
+      revision === this.marksRevision &&
+      (!revision ||
+        (size === this.marksSize &&
+          !(this.marksDirty && now - this.marksAt >= 33)))
+    )
+      return;
+    this.marksRevision = revision;
+    this.marksDirty = false;
+    this.marksAt = now;
+    if (!revision) {
+      this.marksPanels = [];
+      if (!this.marksArea) return;
+    }
+    const c = texture.getContext() as CanvasRenderingContext2D;
+    this.marksInk ??= measureInk(c);
+    if (size !== this.marksSize) {
+      this.marksSize = size;
+      texture.scaleTo(this.backingWidth, this.backingHeight);
+      this.marksArea = undefined;
+    }
+    const before = this.marksArea;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    if (before) c.clearRect(before.x, before.y, before.w, before.h);
+    const zoom = this.pixelRatio * this.scale;
+    c.setTransform(zoom, 0, 0, zoom, 0, 0);
+    if (revision) {
+      const { ctx, panels } = this;
+      this.ctx = c;
+      this.panels = [];
+      try {
+        marks.draw();
+      } finally {
+        this.marksPanels = this.panels;
+        this.ctx = ctx;
+        this.panels = panels;
+      }
+    }
+    this.marksArea = this.marksInk.take(this.backingWidth, this.backingHeight);
+    layer.isEnabled = this.visible && !!this.marksArea;
+    this.markPaintCount++;
+    const part = unite(before, this.marksArea);
+    if (part) this.send(texture, part);
+  }
+  private send(texture: SurfaceTexture, part?: Rect) {
+    texture.send(part);
+    this.uploadedBytes =
+      (this.uploadedBytes ?? 0) +
+      4 * (part ? part.w * part.h : this.backingWidth * this.backingHeight);
+  }
+  private paintPanels() {
     if (
       !this.scopedInput ||
       document.activeElement === this.canvas ||
@@ -1894,12 +2202,18 @@ export class CanvasUI {
     )
       this.controller?.poll();
     if (this.wakeAt && performance.now() >= this.wakeAt) this.dirty = true;
-    const frameRevision = this.frameRevision();
+    let frameRevision = this.frameRevision();
+    // Without a canvas of their own the marks are a part of this picture.
+    const marks = this.surface?.marks ? undefined : this.marks;
+    if (marks) frameRevision += marks.revision();
     const projectionChanged = frameRevision !== this.lastFrameRevision;
     if (projectionChanged) this.dirty = true;
+    const follow = this.followRevision?.() ?? "";
+    const followed = follow !== (this.lastFollowRevision ?? "");
     const w = Math.max(1, Math.round(this.canvas.clientWidth)),
       h = Math.max(1, Math.round(this.canvas.clientHeight));
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    this.pixelRatio = pixelRatio;
     const rev = `${w}:${h}:${this.scale}:${pixelRatio}`;
     const resized = rev !== this.revision;
     if (resized) {
@@ -1922,19 +2236,34 @@ export class CanvasUI {
     // frame so it tracks the pointer 1:1; everything else keeps the 30 Hz HUD cadence.
     const fluid = this.fluid || !!this.active?.moved;
     if (
-      !this.dirty ||
+      (!this.dirty && !this.part && !followed) ||
       (!resized &&
         !fluid &&
         !projectionChanged &&
+        !followed &&
         performance.now() - this.lastPaint < 33)
     )
       return;
     this.lastPaint = performance.now();
     this.lastFrameRevision = frameRevision;
+    this.lastFollowRevision = follow;
+    const partial = !this.dirty && !fluid;
+    let area = partial ? this.partPixels(pixelRatio) : undefined;
+    const part = followed ? undefined : area;
+    const before = this.followArea;
+    this.followArea = undefined;
+    this.part = undefined;
     this.dirty = false;
     this.width = w / this.scale;
     this.height = h / this.scale;
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (part) {
+      // Everything is drawn, for the controls, but only this part is painted.
+      this.ctx.save();
+      this.ctx.beginPath();
+      this.ctx.rect(part.x, part.y, part.w, part.h);
+      this.ctx.clip();
+    }
     this.ctx.clearRect(0, 0, w * pixelRatio, h * pixelRatio);
     this.ctx.setTransform(
       pixelRatio * this.scale,
@@ -1953,10 +2282,21 @@ export class CanvasUI {
     this.wakeAt = 0;
     this.actionMenu = undefined;
     this.overlayQueue = [];
+    marks?.draw();
     this.draw();
+    const covered =
+      !!(
+        this.overlayQueue.length ||
+        this.overlays.length ||
+        this.leaving.length
+      ) ||
+      !!this.picker ||
+      !!this.dialog;
     this.paintOverlays();
     if (this.picker) this.paintPicker();
     if (this.dialog) this.paintDialog();
+    this.padPointer?.draw();
+    if (part) this.ctx.restore();
     this.textInput?.sync();
     const focused = this.hits.find((h) => h.id === this.focus);
     let nextAriaLabel = this.defaultLabel;
@@ -1976,8 +2316,26 @@ export class CanvasUI {
       this.canvas.setAttribute("aria-label", nextAriaLabel);
     }
     this.repaintCount = (this.repaintCount ?? 0) + 1;
-    this.texture.update(true);
+    // Menus and cards above the picture may have moved along.
+    const alone = partial && !!this.surface?.marks && !covered && !this.covered;
+    this.covered = covered;
+    if (followed) area = unite(unite(area, before), this.followArea);
+    if (alone && !area) return;
+    this.send(this.texture, alone ? area : part);
     this.textureUploadCount = (this.textureUploadCount ?? 0) + 1;
+  }
+  private partPixels(pixelRatio: number) {
+    if (!this.part) return;
+    const zoom = pixelRatio * this.scale;
+    const { x, y, w, h } = this.part;
+    const left = Math.max(0, Math.floor(x * zoom)),
+      top = Math.max(0, Math.floor(y * zoom));
+    return {
+      x: left,
+      y: top,
+      w: Math.min(this.backingWidth, Math.ceil((x + w) * zoom)) - left,
+      h: Math.min(this.backingHeight, Math.ceil((y + h) * zoom)) - top,
+    };
   }
   closeDialog(reason: "dismiss" | "action" | "invalidated" = "dismiss") {
     if (!this.dialog) return false;
@@ -3192,6 +3550,7 @@ export class CanvasUI {
     window.removeEventListener("pointermove", this.afterMove);
     document.removeEventListener?.("pointerlockchange", this.afterMove);
     this.layer?.dispose();
+    this.surface?.marks?.layer.dispose();
     if (!this.layer) this.texture.dispose();
   }
 }

@@ -16,6 +16,11 @@ export const shipCell = table(
   { name: "ship_cell" },
   { shipId: t.string().primaryKey(), cellX: t.i64(), cellY: t.i64() },
 );
+/** Goes up by one in every transaction that writes under its topic; see view-marks.ts. */
+export const viewMark = table(
+  { name: "view_mark" },
+  { id: t.string().primaryKey(), mark: t.u64() },
+);
 /** Which systems exist. `world_system` also holds the tick of the last movement. */
 export const systemPlace = table(
   { name: "system_place" },
@@ -33,6 +38,18 @@ export const spaceContacts = table(
     nearJson: t.string(),
     /** Bodies that are not on the chart. */
     bodiesJson: t.string(),
+  },
+);
+/** From where the rocks around a ship with players on it are shown: a place the ship had, at most
+ * `VICINITY_STEP_M` behind the true one. Rocks stand still, so nothing about them needs every step (#616).
+ * No row: read the true position. */
+export const shipVicinity = table(
+  { name: "ship_vicinity" },
+  {
+    shipId: t.string().primaryKey(),
+    systemId: t.string(),
+    x: t.f64(),
+    y: t.f64(),
   },
 );
 /** What the last power solve gave a ship, without its time and its changing figures.

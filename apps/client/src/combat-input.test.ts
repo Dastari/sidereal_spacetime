@@ -394,3 +394,47 @@ test("an empty weapon clicks once per pull of the trigger, not once per tick", a
   expect(fire).not.toHaveBeenCalled();
   input.dispose();
 });
+
+test("a gun that spins up asks once, holds its fire until the barrels are ready, and asks again after a rest", async () => {
+  let time = 0;
+  const state: CombatInputState = {
+    active: true,
+    allowed: true,
+    blocked: false,
+    weapon: {
+      itemId: "gun",
+      revision: 1n,
+      energy: 300,
+      shotCost: 3,
+      cooldownMs: 60,
+      spinUpMs: 1000,
+    },
+  };
+  const fire = vi.fn(async () => {});
+  const input = createCombatInput({
+    state: () => state,
+    aim: () => 0.5,
+    sendAim: async () => {},
+    fire,
+    error: () => {},
+    now: () => time,
+  });
+  const at = async (ms: number) => {
+    time = ms;
+    await input.tick();
+    return fire.mock.calls.length;
+  };
+  input.trigger(true);
+  await vi.waitFor(() => expect(fire).toHaveBeenCalledTimes(1));
+  expect(await at(100)).toBe(1);
+  expect(await at(990)).toBe(1);
+  expect(await at(1000)).toBe(2);
+  expect(await at(1060)).toBe(3);
+  input.trigger(false);
+  expect(await at(3000)).toBe(3);
+  input.trigger(true);
+  await vi.waitFor(() => expect(fire).toHaveBeenCalledTimes(4));
+  expect(await at(3500)).toBe(4);
+  expect(await at(4000)).toBe(5);
+  input.dispose();
+});

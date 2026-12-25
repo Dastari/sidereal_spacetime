@@ -83,6 +83,7 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
         savedMicros: now,
         restMicros: 0n,
         turns: [],
+        coolTurns: [],
       });
       harness.db.factoryBuild.insert({
         lineId,
@@ -324,6 +325,7 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
         savedMicros: now,
         restMicros: 0n,
         turns: [],
+        coolTurns: [],
       });
       harness.db.factoryBuild.insert({
         lineId: pressLineId,
@@ -405,6 +407,7 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
         savedMicros: now,
         restMicros: 0n,
         turns: [],
+        coolTurns: [],
       });
 
       // Lethal shot on a station machine leaves it intact at 0 HP, status "damaged", and drops no wreck.

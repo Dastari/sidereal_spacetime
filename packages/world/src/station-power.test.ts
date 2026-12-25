@@ -205,6 +205,13 @@ describe("station power on the server", () => {
     ).toThrow("Somebody else");
     put(0, 2, 134, 82);
     expect(() => flip(market, true)).toThrow("power console");
+    // Beside a machine: its own switch works, no other one does.
+    put(0, 1, 162, 119.4);
+    expect(() => flip("reactor-2", false)).toThrow("power console");
+    flip("reactor-1", false);
+    expect(ownStationPower(ctx)).toMatchObject([
+      { faults: expect.arrayContaining([{ kind: "off", id: "reactor-1" }]) },
+    ]);
     expect(ownStationPower(as(1))).toEqual([]);
     expect(ownStationPower(ctx)).toMatchObject([
       { faults: expect.arrayContaining([{ kind: "off", id: market }]) },
