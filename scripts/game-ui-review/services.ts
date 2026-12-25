@@ -2,6 +2,11 @@
  * confirmations and refusals are the ones players see. `scene` picks the
  * situation; nothing here reaches a server. */
 import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
+import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { createFloor } from "@sidereal/sim/factory-floor";
+import { advanceFloor, saveLine } from "@sidereal/sim/factory-line";
+import { lineDesign } from "@sidereal/sim/factory-line-designs";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
 import {
@@ -262,8 +267,8 @@ function links(scene: string): Tables {
   };
 }
 
-function systems(scene: string): Tables {
-  const document = prefabById("fed.s.wren")!;
+function systems(scene: string, prefab = "fed.s.wren"): Tables {
+  const document = prefabById(prefab)!;
   const catalog = defaultPrefabComponentCatalog().revision;
   const reactor = document.mounts.find((m) =>
     m.component.startsWith("reactor."),
@@ -347,17 +352,91 @@ function systems(scene: string): Tables {
   };
 }
 
+/** A line at work, a room with an open vent and the wired doors. `dark`: on the
+ * battery, so production waits. */
+function aboard(document: ShipPrefabDocumentV1, dark: boolean): Tables {
+  const design = lineDesign("bastion-iron")!,
+    floor = createFloor(
+      manufacturingCatalog(),
+      design.layout,
+      design.orders,
+      Object.fromEntries(
+        design.crates.map(({ store, lanes }) => [
+          store,
+          {
+            stock: { ...(store === "ore" && { "iron-ore": 400 }) },
+            capacity: 1200,
+            lanes,
+          },
+        ]),
+      ),
+    );
+  if (dark) floor.state.powered = false;
+  advanceFloor(floor, 2000);
+  const [x, y] = design.origin;
+  return {
+    ownCharacters: [{ ...pilot, localX: x + 4, localY: y + 6 }],
+    ownConstructionLocation: [{ characterId: pilot.id, deckId: "deck" }],
+    ownConstructionDecks: [
+      { id: "deck", instanceId: "a", sourceDeckId: "deck-0" },
+    ],
+    visibleFactoryLines: [
+      {
+        id: "a/" + design.id,
+        instanceId: "a",
+        deckId: "deck",
+        designId: design.id,
+        name: design.name,
+        x,
+        y,
+        layoutJson: JSON.stringify(design.layout),
+        stateJson: saveLine(floor),
+        stockJson: JSON.stringify(floor.state.bins),
+        savedMicros: BigInt(Date.now()) * 1000n,
+        cratesJson: "{}",
+        mayOrder: true,
+        mayUse: true,
+        paidJson: "{}",
+      },
+    ],
+    ownShipAtmosphere: document.rooms.map((room, i) => ({
+      id: "a:" + room.id,
+      shipId: "a",
+      compartmentId: room.id,
+      pressureKpa: i === 3 ? 62.4 : 101.3,
+      vented: i === 3,
+      powered: true,
+      breathable: i !== 3,
+      exposureSeverity: i === 3 ? "hypoxia" : "none",
+      revision: 0n,
+      updatedMicros: 0n,
+    })),
+    visibleShipLogic: document.logic!.devices.map(({ id, kind }) => ({
+      key: "a/" + id,
+      shipId: "a",
+      deviceId: id,
+      kind,
+      state: kind === "airlock-controller" ? "pressurised" : "closed",
+      light: "off",
+      open: false,
+      endsMicros: 0n,
+      pressedMicros: 0n,
+    })),
+  };
+}
 /** At a console of the ship: every machine with its switch. */
 function shipPanel(scene: string): Tables {
-  const data = systems(scene);
+  const large = scene.startsWith("line"),
+    data = systems(scene, large ? "fed.l.bastion" : undefined);
   const [instance] = data.ownConstructionInstances as {
     documentJson: string;
   }[];
   const { document } = JSON.parse(instance!.documentJson).prefab as {
-    document: { mounts: { id: string }[] };
+    document: ShipPrefabDocumentV1;
   };
   return {
     ...data,
+    ...(large ? aboard(document, scene === "line-dark") : {}),
     ownShipServiceRoutes: [],
     ownShipPower: [{ ...(data.ownShipPower![0] as object), energyJ: 5e7 }],
     ownShipPowerDevices: document.mounts.map(({ id }) => ({

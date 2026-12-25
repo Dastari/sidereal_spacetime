@@ -1,6 +1,11 @@
+import {
+  FREE_FUEL_SHARE,
+  FUEL_CREDITS_PER_L,
+  fuelOffers,
+} from "@sidereal/content/ship-fuel";
 import { drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
-import { drawText } from "./kit/display/text";
+import { drawText, nameText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -27,6 +32,13 @@ export interface ShipFuelState {
   readonly canisterCount: number;
   /** Plain-words refusal when refuelling is currently blocked. */
   readonly refusal?: string;
+  /** The station or depot the ship lies at, and what the player can spend there. */
+  readonly sale?: FuelSale;
+}
+export interface FuelSale {
+  readonly stationId: string;
+  readonly stationName: string;
+  readonly credits: number;
 }
 
 export function formatFuelLitres(litres: number): string {
@@ -174,4 +186,100 @@ export function drawShipFuel(
         refusal ?? `Pour ${formatFuelLitres(pourL)} into ship fuel tank`,
     },
   );
+}
+
+const creditsText = (n: number) => `${n.toLocaleString("en-US")} cr`;
+const LINE = 18;
+/** What it costs where, and what happens to somebody with an empty tank and no money. */
+function saleNotes(s: ShipFuelState): string[] {
+  const free = `The first ${FREE_FUEL_SHARE * 100}% of a tank is free there.`;
+  if (s.sale) return [free];
+  return [
+    `Stations and depots sell fuel for ${FUEL_CREDITS_PER_L} credits a litre. ${free}`,
+    ...(s.remainingL / s.capacityL < FREE_FUEL_SHARE
+      ? [
+          "If the ship cannot fly any more, a tow home is free: see Docking & rescue.",
+        ]
+      : []),
+  ];
+}
+const noteLines = (ui: CanvasUI, s: ShipFuelState, width: number) =>
+  saleNotes(s).flatMap((note) => ui.wrap(note, width, 13, "body"));
+const canBuy = (s: ShipFuelState) =>
+  s.canRefuel && s.hasTank && !s.tankDestroyed && s.capacityL > MIN_FUEL_L;
+
+/** Fuel for credits, in the amounts a player can pay now. Returns the height it took. */
+export function drawFuelSale(
+  ui: CanvasUI,
+  r: Pick<Rect, "x" | "y" | "w">,
+  s: ShipFuelState,
+  buy?: (litres: number, credits: number) => void,
+  options?: { readonly disabled?: boolean; readonly pending?: boolean },
+): number {
+  if (!canBuy(s)) return 0;
+  let y = r.y;
+  const { sale } = s;
+  if (sale) {
+    const narrow = r.w < 550,
+      offers = fuelOffers(s.capacityL, shipTankNeedL(s), sale.credits),
+      h = narrow ? 94 : 56,
+      gap = 6,
+      buttonW = narrow
+        ? (r.w - 16 - gap * (offers.length - 1)) / Math.max(1, offers.length)
+        : 184,
+      controls = offers.length * (buttonW + gap) - gap,
+      textW = (narrow ? r.w : r.w - controls - 16) - 20;
+    drawPlate(ui, { ...r, y, h });
+    drawText(
+      ui,
+      `${nameText(sale.stationName)} · ${FUEL_CREDITS_PER_L} credits a litre`,
+      r.x + 10,
+      y + 8,
+      { size: 15, width: textW },
+    );
+    const poor = sale.credits < 1;
+    drawText(
+      ui,
+      !shipTankNeedL(s)
+        ? "The tank is full"
+        : `You have ${creditsText(sale.credits)}`,
+      r.x + 10,
+      y + 29,
+      { size: 13, color: poor ? palette.gold : palette.muted, width: textW },
+    );
+    offers.forEach(({ kind, litres, credits }, i) =>
+      drawButton(
+        ui,
+        `buy-fuel:${kind}`,
+        `${kind === "full" && !narrow ? "Fill up" : formatFuelLitres(litres)} · ${creditsText(credits)}`,
+        {
+          x:
+            (narrow ? r.x + 8 : r.x + r.w - 8 - controls) + i * (buttonW + gap),
+          y: y + (narrow ? 50 : 10),
+          w: buttonW,
+          h: 36,
+        },
+        () => buy?.(litres, credits),
+        {
+          icon: buttonW < 150 ? undefined : "fuel",
+          variant: kind === "part" ? "secondary" : "primary",
+          pending: options?.pending,
+          disabled: !buy || options?.disabled || options?.pending,
+          description: `${
+            kind === "full"
+              ? "Fill the tank: "
+              : kind === "affordable"
+                ? "As much as you can pay: "
+                : "A quarter of the tank: "
+          }${formatFuelLitres(litres)} for ${credits.toLocaleString("en-US")} credits`,
+        },
+      ),
+    );
+    y += h + 8;
+  }
+  for (const line of noteLines(ui, s, r.w - 20)) {
+    drawText(ui, line, r.x + 10, y, { size: 13, color: palette.muted });
+    y += LINE;
+  }
+  return y - r.y;
 }

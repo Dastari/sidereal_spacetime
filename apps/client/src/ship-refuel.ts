@@ -16,6 +16,8 @@ type FuelDb = Pick<
   | "ownShipComponentDamage"
   | "ownInventoryItems"
   | "ownInventoryContainers"
+  | "ownRearmStation"
+  | "ownCharacterWallet"
 >;
 
 /** Build the current ship's refuel state and plain-words refusal from replicated views. */
@@ -97,6 +99,10 @@ export function buildShipFuelState(
     }
   }
 
+  const station = [...db.ownRearmStation.iter()].find(
+      (row) => row.shipId === shipId,
+    ),
+    [wallet] = db.ownCharacterWallet.iter();
   const base = {
     shipId,
     remainingL,
@@ -107,6 +113,13 @@ export function buildShipFuelState(
     canister,
     canisterFuelL,
     canisterCount,
+    ...(station && {
+      sale: {
+        stationId: station.stationId,
+        stationName: station.stationName,
+        credits: Number(wallet?.credits ?? 0n),
+      },
+    }),
   };
   return {
     ...base,

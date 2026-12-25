@@ -466,7 +466,9 @@ export function approachAdvice(
     near.along +
     (fit.kind === "bay" ? Math.max(0, -dockingDepth(f, fit)) : 0);
   const straight = Math.hypot(o.outM, o.sideM);
-  const close = straight < 45 || (fit.kind === "bay" && o.outM < 60);
+  // Before the door of a hangar, not somewhere behind the station.
+  const close =
+    straight < 45 || (fit.kind === "bay" && o.outM < 60 && straight < 90);
   if (!close) {
     if (near.distance > route.lane.width * 1.5)
       return say(
