@@ -499,7 +499,9 @@ export function startMiningRock(
       owedKg: 0,
       ...next,
     });
-    return;
+    // One command for a massive rock: every laser that can works on it.
+    if (!carved) return;
+    turned = true;
   }
   if (!turned) fail(why);
 }

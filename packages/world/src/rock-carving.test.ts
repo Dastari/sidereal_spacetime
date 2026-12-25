@@ -84,7 +84,9 @@ test(
     harness.withReducerTx(auth, (ctx) =>
       worldModule.carveRock(ctx, { shipId, rockId: rock.id, ...aim }),
     );
-    expect([...db.shipMiningBeam.iter()][0]!.cell).toBeGreaterThanOrEqual(0);
+    // Both lasers of the ship, each at a cell of its own.
+    const at = [...db.shipMiningBeam.iter()].map(({ cell }) => cell);
+    expect(at.every((cell) => cell >= 0) && new Set(at).size).toBe(2);
     let cells = Infinity;
     for (let i = 0; i < 400 && (shot().length || fly() < 60); i++) {
       if (![...db.shipMiningBeam.iter()].length) {
