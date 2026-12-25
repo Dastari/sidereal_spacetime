@@ -22,7 +22,10 @@ import {
   heldInTheDark,
   RUNNING_DARK,
 } from "@sidereal/sim/running-dark";
-import { TRANSIT_HOLD_TICKS } from "@sidereal/sim/supercruise";
+import {
+  TRANSIT_HOLD_TICKS,
+  type TransitObstacle,
+} from "@sidereal/sim/supercruise";
 
 import { ZoneBudgetError } from "@sidereal/sim/zones";
 import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
@@ -452,6 +455,12 @@ export function stepSharedWorld(
       movers: readonly SpaceMover[],
       maxBodies?: number,
     ): readonly RigidBody[];
+    /** What a ship in supercruise could meet in this step. Asked only for such ships. */
+    cruiseObstacles?(
+      systemId: string,
+      ship: ShipMotionRow,
+      hullM: number,
+    ): readonly TransitObstacle[];
     /** Fixed obstacles (e.g. procedural field rocks) checked per mover outside the 64-body island. */
     fixedObstaclesForMover?(
       systemId: string,
@@ -1050,6 +1059,8 @@ export function stepSharedWorld(
         definition.status === "ready"
           ? compiledCruiseSpeed(definition.actuators)
           : 0;
+      const ahead = () =>
+        hooks.cruiseObstacles?.(systemId, ship, hullBoundM(definition.hull));
       const byAutopilot = heldByAutopilot(transit);
       const held = byAutopilot
         ? transit.systemId === systemId &&
@@ -1079,6 +1090,7 @@ export function stepSharedWorld(
             turn: 0,
             control: { mass: definition.mass, actuators: [] },
             hold: true,
+            ahead: ahead(),
           });
         else updates.push({ ...transit, speed: 0, reason: "Drive offline" });
       } else {
@@ -1088,6 +1100,7 @@ export function stepSharedWorld(
           ceiling,
           turn: byAutopilot || age >= 300000n ? 0 : input!.turn,
           control: controls[controls.length - 1],
+          ahead: ahead(),
         });
       }
     }
@@ -1129,7 +1142,19 @@ export function stepSharedWorld(
   if (flights.size && !result.exhausted) {
     if (controls.reduce((sum, c) => sum + c.actuators.length, 0) > 1024)
       return rejectIsland("actuator-budget");
-    updates.push(...advanceTransit(flights, bodies, [], result));
+    updates.push(
+      ...advanceTransit(
+        flights,
+        bodies,
+        restingCandidates.map(({ x, y, radius }) => ({
+          x,
+          y,
+          radius: radius + 3,
+          kind: "Traffic",
+        })),
+        result,
+      ),
+    );
   }
   // A throttle is a share of the rated thrust, for the flame, the heat and the scanners of others.
   if (heldBack.size)
