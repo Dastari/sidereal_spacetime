@@ -652,7 +652,6 @@ function gateRows(gate: GateState): ActionTipRow[] {
   const { command, text } = gate;
   if (command?.id === "stop")
     return [{ id: GATE_STOP, label: command.text, allowed: true }];
-  // It opens, or the ship is on its way.
   if (!command && gate.tone === "ready") return [];
   const open: ActionTipRow =
     command?.id === "open"
@@ -679,12 +678,16 @@ export function targetView(
     { db } = c,
     helm = from.pose === "helm",
     rows: ActionTipRow[] = [...offers];
-  let chip: TargetView["chip"], note: string | undefined;
+  let chip: TargetView["chip"],
+    note: string | undefined,
+    // It opens for the ship, or the ship is inside.
+    jumping = false;
   if (target.kind === "gate" && helm) {
     const gate = gateState(db, target.id);
     if (gate) {
       if (gate.title) chip = { text: gate.title, tone: GATE_TONE[gate.tone] };
       note = gate.text || undefined;
+      jumping = !gate.command && gate.tone === "ready";
       rows.push(...gateRows(gate));
     }
   }
@@ -705,7 +708,7 @@ export function targetView(
       ? "A salvage projector or a salvage drone brings it aboard. Or go out to it."
       : "Come closer: the beam of the suit pulls it in.";
   const busy = docking?.phase && !/^(hold|assigned)$/.test(docking.phase);
-  if (helm && !busy && !rows.some(({ id }) => id === GATE_STOP)) {
+  if (helm && !busy && !jumping && !rows.some(({ id }) => id === GATE_STOP)) {
     const goal = targetCourse(db, key, from, places);
     const there =
       !!goal &&
