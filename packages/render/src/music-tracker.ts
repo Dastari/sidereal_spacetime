@@ -301,6 +301,7 @@ export class TrackerPlayer extends Player {
         currentTime: () => ctx.currentTime,
         setInterval: () => null,
         clearInterval: () => {},
+        automate: (at, step) => deck.automate(at, step),
         playVoice: (v) => {
           const entry = cache.keys.get(v.note)!;
           if (!bank.ready(entry.file) || v.start < ctx.currentTime + 0.015)
