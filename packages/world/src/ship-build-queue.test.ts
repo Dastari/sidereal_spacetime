@@ -1,5 +1,6 @@
 import { beforeAll, expect, it } from "vitest";
 import * as worldModule from "./index";
+import { EXPERIENCE } from "@sidereal/content/progression";
 import { partMaterials } from "@sidereal/content/ship-materials";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
@@ -429,6 +430,10 @@ it("finishes piece by piece while offline/restarted and requires a powered drone
       (m) => m.component === "crew-bunk.sm",
     ),
   ).toHaveLength(2);
+  expect(
+    db().characterSkill.key.find(JSON.stringify([me, "engineering"]))
+      ?.experience,
+  ).toBe(BigInt(EXPERIENCE.fitPart));
 
   // Away from station: remove berth claim -> refuses without a drone bay!
   operator((ctx) => ctx.db.stationBerthClaim.shipId.delete(S));

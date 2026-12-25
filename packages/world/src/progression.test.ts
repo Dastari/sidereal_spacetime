@@ -70,6 +70,7 @@ function world() {
     characterActivity: table("characterId"),
     characterPastPay: table("characterId"),
     progressReceipt: table("key", mine),
+    characterHullPlan: table("characterId"),
   };
   const ctx: any = {
     db,
@@ -224,6 +225,11 @@ test("a machine pays for the first eight hours after its loader left, however lo
   );
   expect(w.earned("me", "industry")).toBe(8 * EXPERIENCE.hourlyLimit);
   expect(w.db.progressReceipt.rows.size).toBe(1);
+  // A hull plan is not earned asleep: only the first half hour counts.
+  expect(w.db.characterHullPlan.characterId.find("me")).toMatchObject({
+    planXpSinceUnlock: BigInt(EXPERIENCE.hourlyLimit),
+    waysJson: JSON.stringify({ making: EXPERIENCE.hourlyLimit }),
+  });
 });
 
 test("the order in which machines report changes nothing", () => {

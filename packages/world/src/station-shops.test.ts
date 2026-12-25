@@ -105,6 +105,8 @@ function fixture() {
     ship: table("id"),
     inventoryContainerSlotPolicy: table("containerId"),
     shipCargoContainer: table("id", { by_ship: "shipId" }),
+    characterProgress: table("characterId"),
+    characterSkill: table("key", mine),
   };
   db.character.insert({
     id: "me",
@@ -428,6 +430,18 @@ describe("station shops", () => {
     expect(f.db.inventoryItemPin.itemId.find(rifle.id)).toBeFalsy();
     expect(f.credits()).toBe(24_595n);
     expect(f.shelf("weapons", "rifle")).toBe(4);
+    // To buy and sell again is no work. One that was found is.
+    expect(f.db.characterProgress.iter()).toEqual([]);
+    f.buy("weapons", "rifle", 1, 720);
+    const found = f.items("rifle")[0];
+    f.db.inventoryItemPin.itemId.update({
+      ...f.db.inventoryItemPin.itemId.find(found.id),
+      source: "created",
+    });
+    f.sell("weapons", found.id, 315n);
+    expect(f.db.characterSkill.iter()).toMatchObject([
+      { skill: "industry", experience: 31n },
+    ]);
     const issued = f.items("carbine")[0];
     expect(() => f.sell("weapons", issued.id, 1n)).toThrow(/do not buy/);
   });

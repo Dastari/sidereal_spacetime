@@ -33,18 +33,28 @@ export const SKILLS: readonly SkillDefinition[] = Object.freeze([
     trainedBy: "New map areas and first visits to stations",
     perRank: "Suit oxygen, power and jets last 1% longer",
   },
-  { id: "piloting", name: "Piloting" },
+  {
+    id: "piloting",
+    name: "Piloting",
+    trainedBy: "Patrols for a quartermaster",
+    perRank: "Counts towards larger hull plans",
+  },
   {
     id: "gunnery",
     name: "Gunnery",
     trainedBy: "Destroying ships and the Nore",
     perRank: "Ship guns you fire make 1% less heat",
   },
-  { id: "engineering", name: "Engineering" },
+  {
+    id: "engineering",
+    name: "Engineering",
+    trainedBy: "New parts, hull and rooms that your drones fit to a ship",
+    perRank: "Counts towards larger hull plans",
+  },
   {
     id: "industry",
     name: "Industry",
-    trainedBy: "Repair bay batches made from parts you loaded",
+    trainedBy: "Batches of your machines, and what you sell to a shop",
     perRank: "Batches you load the parts for finish 1% faster",
   },
 ]);
@@ -85,6 +95,14 @@ export const EXPERIENCE = Object.freeze({
   batch: 5,
   /** A machine goes on while its loader is away. It pays for this long after they last used it. */
   awayMs: 8 * 3_600_000,
+  /** One patrol of a counter, paid with its credits. Its own waiting time keeps it from being farmed. */
+  patrol: 150,
+  /** Credits of a sale for one point. What was bought in a shop pays nothing. */
+  saleCredits: 10,
+  /** A kind of part, hull tile or room that is new on a ship, once per kind in this time: to take it
+   * off and fit it again pays nothing. */
+  fitPart: 20,
+  fitPartRepeatMs: 24 * 3_600_000,
   /** Most people aboard the attacking ship who are paid for one kill. */
   crewLimit: 6,
 });

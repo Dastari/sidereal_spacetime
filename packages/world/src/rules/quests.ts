@@ -422,6 +422,7 @@ export function finishQuest(
     payExperience(ctx, characterId, {
       name: quest.name,
       skill: "exploration",
+      way: "quests",
       amount: experience,
       key: `quest:${questId}`,
       // Work that comes again counts towards the hourly limit; the rest pays one time.

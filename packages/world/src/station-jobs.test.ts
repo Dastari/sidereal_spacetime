@@ -6,6 +6,7 @@ vi.mock("spacetimedb/server", async () =>
 vi.mock("./auth", () => ({ requireGame: () => {}, canReadGame: () => true }));
 import { CHIT_LIMIT } from "@sidereal/content/currencies";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
+import { EXPERIENCE } from "@sidereal/content/progression";
 import { STATION_JOBS } from "@sidereal/content/station-jobs";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
@@ -77,6 +78,8 @@ function fixture() {
     gameShipAccess: table("shipId"),
     station: table("shipId"),
     shipWorldMotion: table("shipId"),
+    characterProgress: table("characterId"),
+    characterSkill: table("key", mine),
   };
   db.stationPlanHost.insert({
     stationId: "s1",
@@ -200,6 +203,9 @@ it("hands out a patrol at the counter, and pays for it there once", () => {
   f.wait(JOB.waitMs);
   expect(() => claimStationJob(f.ctx, f.args())).toThrow(/not finished/);
   expect(money(f)).toEqual(paid);
+  expect(f.db.characterSkill.iter()).toMatchObject([
+    { skill: "piloting", experience: BigInt(EXPERIENCE.patrol) },
+  ]);
   expect(ownCurrencyChanges(f.ctx)).toMatchObject([
     { reason: "patrol", currency: "credits", delta: 600n },
     { reason: "patrol", currency: CHITS, delta: 20n },

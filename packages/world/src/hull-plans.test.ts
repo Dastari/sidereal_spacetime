@@ -13,7 +13,11 @@ import {
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { shipBerths } from "@sidereal/sim/station-docking";
 import { wingToStation } from "@sidereal/sim/station-structure";
-import { assertShipSizeAllowed, ownHullPlans } from "./hull-plans";
+import {
+  assertShipSizeAllowed,
+  noteShipGoodsMade,
+  ownHullPlans,
+} from "./hull-plans";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { payExperience } from "./progression";
@@ -260,13 +264,20 @@ it("credits non-daily-bonus XP via the single progression hook, rejects bought s
       CRAFTED_ITEM_SOURCE,
     );
   });
-  world.harness.withReducerTx(session.auth, (ctx) =>
-    worldModule.deliverHullPlanTrial(ctx, {
-      definitionId: "metal-frame",
-      quantity: HULL_PLAN_REQUIREMENTS.M.trialKg,
-      operationId: `crafted-trial-m-${++ops}`,
-    }),
+  const deliverFrames = () =>
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      worldModule.deliverHullPlanTrial(ctx, {
+        definitionId: "metal-frame",
+        quantity: HULL_PLAN_REQUIREMENTS.M.trialKg,
+        operationId: `crafted-trial-m-${++ops}`,
+      }),
+    );
+  // A stack is marked as made with one made piece in it, and a friend can hand over a whole one.
+  expect(deliverFrames).toThrow(/your own orders/);
+  operator((ctx) =>
+    noteShipGoodsMade(ctx, me, "wire", HULL_PLAN_REQUIREMENTS.M.trialKg),
   );
+  deliverFrames();
   expect(db().characterHullPlan.characterId.find(me)!.trialDeliveredKg).toBe(
     BigInt(HULL_PLAN_REQUIREMENTS.M.trialKg),
   );

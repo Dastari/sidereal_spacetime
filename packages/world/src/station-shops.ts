@@ -83,6 +83,7 @@ import { reachNow } from "./seat-reach";
 import { stationPower } from "./station-power";
 import { shopPlace, type ShopPlace } from "./station-shop-place";
 import { questEvent } from "./rules/quests";
+import { paySale } from "./progression";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<
@@ -491,7 +492,7 @@ function resaleOf(
   ctx: Pick<ReadContext, "db">,
   a: Pick<Access, "data" | "defs">,
   item: Item,
-): { worth: bigint } | { refusal: string } {
+): { worth: bigint; source: string | undefined } | { refusal: string } {
   if (isTestCopy(ctx, item.id))
     return { refusal: "Free test items cannot be sold" };
   if (ctx.db.itemBinding?.itemId.find(item.id))
@@ -520,7 +521,9 @@ function resaleOf(
       rollOf(ctx.db, item),
       source === CRAFTED_ITEM_SOURCE ? materialWorth(d) : undefined,
     );
-  return worth === undefined ? { refusal: "Shops do not buy this" } : { worth };
+  return worth === undefined
+    ? { refusal: "Shops do not buy this" }
+    : { worth, source };
 }
 export function sellShopItem(
   ctx: Context,
@@ -566,6 +569,8 @@ export function sellShopItem(
       fail(SHOP_REFUSAL_TEXT["price-changed"]);
     if (shopPurse(ctx, place.stationId, now) < credits)
       fail(SHOP_REFUSAL_TEXT["no-purse"]);
+    if (resale.source !== SHOP_ITEM_SOURCE)
+      paySale(ctx, a.actor.id, d.name, credits);
     for (const own of a.data.containers.filter(
       (c) => c.parentItemId === item.id,
     ))

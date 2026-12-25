@@ -7,8 +7,9 @@
  * earning rates without counting on mining:
  *
  * - Experience (`@sidereal/content/progression`): `hourlyLimit = 1,200 XP/hr` before the daily
- *   bonus; steady normal play earns ~1,000 non-daily-bonus XP/hr → 10,000 / 20,000 / 30,000 XP per
- *   step (10,000 / 30,000 / 60,000 cumulative = 10 h / 30 h / 60 h).
+ *   bonus, so the three plans take at least 8.3 / 25 / 50 h. An ordinary hour earns ~1,000:
+ *   4 patrols (600), the Nore (170), some 1,500 credits of finds sold (150), and 80 from the map,
+ *   building or machines → 10,000 / 20,000 / 30,000 XP per step = 10 h / 30 h / 60 h.
  * - Skills (`rankStart(r) = 1,000 * r * (r + 1) / 2`): every deed pays one skill without the daily
  *   bonus, so the sum of skill XP equals total non-daily-bonus XP:
  *     - M (10,000 XP): 2 skills at rank 2 = 2 × 3,000 = 6,000 XP (60% of budget)
@@ -25,8 +26,9 @@
  *     - XL: 12,000 kg (12 t) → 48,000 cr of ingots (~20 h of patrols) + 2 h forge time.
  */
 import type { BlueprintSizeClassId } from "./construction-grammar";
+import { EXPERIENCE, type SkillId } from "./progression";
 
-export const HULL_PLANS_REVISION = 1;
+export const HULL_PLANS_REVISION = 2;
 
 export type HullPlanId = BlueprintSizeClassId;
 
@@ -104,3 +106,53 @@ export const HULL_PLAN_REQUIREMENTS: Readonly<
     trialKg: 12_000,
   }),
 });
+
+/** What a machine finishes this long after its loader last used it counts towards a plan. It pays
+ * experience for longer (`EXPERIENCE.awayMs`), but a plan is not earned asleep. */
+export const PLAN_AWAY_MS = 30 * 60_000;
+
+/** The ways to earn the experience of a plan, as the Plans page lists them. */
+export const HULL_PLAN_WAYS = [
+  {
+    id: "flying",
+    name: "Flying",
+    how: `Patrols for a quartermaster, ${EXPERIENCE.patrol} each`,
+  },
+  {
+    id: "exploring",
+    name: "Exploring",
+    how: `New map areas, ${EXPERIENCE.mapArea} each, and first visits to stations, ${EXPERIENCE.station} each`,
+  },
+  {
+    id: "fighting",
+    name: "Fighting",
+    how: `Ships you destroy, from ${EXPERIENCE.ship.S} each`,
+  },
+  {
+    id: "trading",
+    name: "Selling",
+    how: `What you found or made: 1 for every ${EXPERIENCE.saleCredits} credits a shop pays you`,
+  },
+  {
+    id: "making",
+    name: "Making",
+    how: `Machine batches, ${EXPERIENCE.batch} each, while you look after the machine every ${PLAN_AWAY_MS / 60_000} minutes`,
+  },
+  {
+    id: "building",
+    name: "Building",
+    how: `Kinds of parts, hull and rooms that your drones fit, ${EXPERIENCE.fitPart} each, once a day per kind`,
+  },
+  { id: "quests", name: "Quests", how: "What each quest promises" },
+] as const satisfies readonly { id: string; name: string; how: string }[];
+export type HullPlanWay = (typeof HULL_PLAN_WAYS)[number]["id"];
+/** The way of a deed that names none. */
+export const WAY_OF_SKILL: Readonly<Record<SkillId, HullPlanWay>> = {
+  combat: "fighting",
+  gunnery: "fighting",
+  exploration: "exploring",
+  piloting: "flying",
+  industry: "making",
+  engineering: "building",
+  medicine: "quests",
+};

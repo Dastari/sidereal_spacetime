@@ -90,6 +90,7 @@ import { resolveInteriorVisibility } from "./interior-visibility";
 import { prefabBindingOf } from "./combat-damage";
 import { stationLinePowered } from "./factory-station-power";
 import { wakeAt } from "./factory-timer";
+import { noteShipGoodsMade } from "./hull-plans";
 import { payBatches } from "./progression";
 import { consumePatchKits } from "./patch-kits";
 import { reachNow } from "./seat-reach";
@@ -579,6 +580,13 @@ function payOrders(
       (catalog().get(order.productId)?.name ?? order.productId).toLowerCase(),
       parts,
       order.seenMicros,
+    );
+    noteShipGoodsMade(
+      ctx,
+      order.characterId,
+      order.productId,
+      parts.reduce((sum, { count }) => sum + count, 0) *
+        (catalog().get(order.productId)?.recipe?.output ?? 0),
     );
   }
 }
