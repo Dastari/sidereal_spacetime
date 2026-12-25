@@ -188,9 +188,9 @@ describe("lamps", () => {
       for (let j = i + 1; j < gates.length; j++) {
         const a = gates[i]!,
           b = gates[j]!;
-        expect(Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1])).toBeGreaterThan(
-          25,
-        );
+        expect(
+          Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]),
+        ).toBeGreaterThan(25);
       }
     expect(gates[0]!.at).toEqual([-137, 186]);
     expect(holdRings(plan, plan.lanes[1])[0]!.id).toBe("hold-freight");
