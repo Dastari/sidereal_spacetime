@@ -280,6 +280,19 @@ function doorBox(d: DerivedDoor): {
 }
 
 const cache = new WeakMap<ShipPrefabDocumentV1, PrefabShipObject[]>();
+/** Where a door opening took the whole place of a post, nothing stands any more. */
+const goneForDoor = (doc: ShipPrefabDocumentV1, object: string) => {
+  const physical = isWayfarerHullAccessProfile(doc)
+    ? HULL_ACCESS_PHYSICAL
+    : isWayfarerAccessProfile(doc)
+      ? WAYFARER_ACCESS_PHYSICAL
+      : undefined;
+  return (
+    (
+      physical?.collisionReplacements as Record<string, number[][]> | undefined
+    )?.[object]?.length === 0
+  );
+};
 const nativeObjects = (
   doc: ShipPrefabDocumentV1,
   furnishings: FurnishingOverrides,
@@ -301,43 +314,47 @@ export function prefabShipObjects(
   furnishings: FurnishingOverrides = {},
 ): PrefabShipObject[] {
   if (isWayfarerGameplay(doc))
-    return nativeObjects(doc, furnishings).map((o) => ({
-      id:
-        o.object === "Cockpit_command_station"
-          ? "mount:helm"
-          : `socket:${o.object}`,
-      kind:
-        o.object === "Cockpit_command_station"
-          ? ("component" as const)
-          : ("furniture" as const),
-      componentId:
-        o.object === "Cockpit_command_station" ? "console.navigation.sm" : null,
-      designId: WAYFARER_STORAGE_OBJECTS.some((id) => id === o.object)
-        ? wayfarerStorageDesign(o.object)
-        : WAYFARER_BED_OBJECTS.some((id) => id === o.object)
-          ? "shipyard.equipment.crew-bunk"
-          : o.piece,
-      sourceId: o.object === "Cockpit_command_station" ? "helm" : o.object,
-      attach:
-        o.object === "Cockpit_command_station"
-          ? ("interior" as const)
-          : ("socket" as const),
-      room: o.room,
-      view: "deck" as const,
-      min: o.min,
-      max: o.max,
-      blocks:
-        o.max[2] > 0.3 &&
-        o.min[2] < 1.9875 &&
-        o.object !== "Cockpit_command_station" &&
-        o.object !== "Cockpit_pilot_chair",
-      station: o.object === "Cockpit_command_station" ? "pilot" : null,
-      drawnAs: o.object,
-      front: facingOf(
-        o.footprint[3][0] - o.footprint[0][0],
-        o.footprint[3][1] - o.footprint[0][1],
-      ),
-    }));
+    return nativeObjects(doc, furnishings)
+      .filter((o) => !goneForDoor(doc, o.object))
+      .map((o) => ({
+        id:
+          o.object === "Cockpit_command_station"
+            ? "mount:helm"
+            : `socket:${o.object}`,
+        kind:
+          o.object === "Cockpit_command_station"
+            ? ("component" as const)
+            : ("furniture" as const),
+        componentId:
+          o.object === "Cockpit_command_station"
+            ? "console.navigation.sm"
+            : null,
+        designId: WAYFARER_STORAGE_OBJECTS.some((id) => id === o.object)
+          ? wayfarerStorageDesign(o.object)
+          : WAYFARER_BED_OBJECTS.some((id) => id === o.object)
+            ? "shipyard.equipment.crew-bunk"
+            : o.piece,
+        sourceId: o.object === "Cockpit_command_station" ? "helm" : o.object,
+        attach:
+          o.object === "Cockpit_command_station"
+            ? ("interior" as const)
+            : ("socket" as const),
+        room: o.room,
+        view: "deck" as const,
+        min: o.min,
+        max: o.max,
+        blocks:
+          o.max[2] > 0.3 &&
+          o.min[2] < 1.9875 &&
+          o.object !== "Cockpit_command_station" &&
+          o.object !== "Cockpit_pilot_chair",
+        station: o.object === "Cockpit_command_station" ? "pilot" : null,
+        drawnAs: o.object,
+        front: facingOf(
+          o.footprint[3][0] - o.footprint[0][0],
+          o.footprint[3][1] - o.footprint[0][1],
+        ),
+      }));
   if (Object.keys(furnishings).length)
     return prefabShipObjects(doc, catalog).map((o) => {
       const p = furnishings[o.sourceId];

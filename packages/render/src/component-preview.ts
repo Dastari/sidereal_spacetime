@@ -2,6 +2,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import type { Color3 } from "@babylonjs/core/Maths/math.color";
+import { facePrint, texelAt, type FacePrint } from "./component-print";
 
 export interface SelectedPiece {
   mesh: Mesh;
@@ -14,13 +15,33 @@ export interface SelectedPiece {
   colour?: readonly number[];
 }
 
+/** Faces with a picture on them, with the paint and the light of their material. */
+export interface PrintedFaces {
+  first: number;
+  count: number;
+  print: FacePrint;
+  shine: readonly number[];
+}
+const faces = (offset: number, vertices: readonly number[]) => ({
+  first: offset / 9,
+  count: vertices.length / 3,
+});
+
 /** One pose for the mask and inspection portrait. Work in ship coordinates
  * so neither a flying hull nor an origin shift invalidates a stationary part. */
 export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
   let size = 0;
+  let printed = false;
+  const prints: PrintedFaces[] = [];
   const sources = parts.map(({ mesh, vertices, instance, paint, colour }) => {
     const offset = size;
     size += vertices.length * 3;
+    const print =
+      paint || colour
+        ? undefined
+        : facePrint(mesh, vertices, () => (printed = true));
+    const shine = [1, 1, 1, 0, 0, 0];
+    if (print) prints.push({ ...faces(offset, vertices), shine, print });
     return {
       mesh,
       instance,
@@ -32,6 +53,7 @@ export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
       whole: !!paint,
       colour,
       tint: [NaN, 0, 0, 0, 0, 0, 1],
+      shine,
     };
   });
   const positions = new Float32Array(size);
@@ -55,6 +77,7 @@ export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
       whole,
       colour,
       tint,
+      shine,
     } of sources) {
       if (mesh.isDisposed()) continue;
       mesh.computeWorldMatrix(true);
@@ -108,6 +131,7 @@ export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
         tint[4] = eg;
         tint[5] = eb;
         tint[6] = solid;
+        for (let i = 0; i < 6; i++) shine[i] = tint[i]!;
         cover.fill(solid, offset / 9, (offset / 3 + vertices.length) / 3);
       }
       const m = local.m;
@@ -131,7 +155,8 @@ export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
         }
       }
     }
-    if (changed || moved) revision++;
+    if (changed || moved || printed) revision++;
+    printed = false;
     return moved;
   }
   update();
@@ -139,6 +164,7 @@ export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
     positions,
     colors,
     cover,
+    prints,
     update,
     get revision() {
       return revision;
@@ -162,6 +188,7 @@ export function drawComponent(
   /** Quarter turns that bring the front of a piece before the camera. */
   turns = 0,
   cover?: Float32Array,
+  prints: readonly PrintedFaces[] = [],
 ) {
   const cos = [1, 0, -1, 0][turns & 3],
     sin = [0, 1, 0, -1][turns & 3];
@@ -205,15 +232,19 @@ export function drawComponent(
   }
   depth.fill(-Infinity);
   pixels.fill(0);
+  const printOf: (PrintedFaces | undefined)[] = [];
+  for (const faces of prints)
+    for (let i = 0; i < faces.count; i++) printOf[faces.first + i] = faces;
   const clear: number[] = [];
   for (let i = 0; i < positions.length; i += 9)
-    if ((cover?.[i / 9] ?? 1) < 1) clear.push(i);
+    if ((cover?.[i / 9] ?? 1) < 1 || printOf[i / 9]?.print.cutOut)
+      clear.push(i);
     else face(i, 1);
   // Glass last, the farthest pane first, over what stands behind it.
   const far = (i: number) =>
     projected[i + 2] + projected[i + 5] + projected[i + 8];
   clear.sort((a, b) => far(a) - far(b));
-  for (const i of clear) face(i, Math.max(0.12, cover![i / 9]));
+  for (const i of clear) face(i, Math.max(0.12, cover?.[i / 9] ?? 1));
 
   function face(i: number, solid: number) {
     const x = projected[i],
@@ -239,9 +270,46 @@ export function drawComponent(
       0.42 + Math.max(0, (-0.45 * nx - 0.77 * ny + 0.42) * nz) * 0.96;
     const rim = (1 - nz) ** 3 * 0.18,
       k = i / 3;
-    const red = channel(colors[k] * light + rim * 0.3),
+    let red = channel(colors[k] * light + rim * 0.3),
       green = channel(colors[k + 1] * light + rim * 0.65),
       blue = channel(colors[k + 2] * light + rim);
+    const printed = printOf[i / 9],
+      { paint, glow, uv, cutOut } = printed?.print ?? {},
+      at = printed ? (i / 9 - printed.first) * 6 : 0,
+      ink = [0, 0, 0];
+    /** The picture at one point; false where it is clear. */
+    function print(u: number, v: number) {
+      const s =
+          uv![at]! +
+          (uv![at + 2]! - uv![at]!) * u +
+          (uv![at + 4]! - uv![at]!) * v,
+        t =
+          uv![at + 1]! +
+          (uv![at + 3]! - uv![at + 1]!) * u +
+          (uv![at + 5]! - uv![at + 1]!) * v,
+        from = paint && texelAt(paint, s, t),
+        shone = glow && texelAt(glow, s, t);
+      if (cutOut && from !== undefined && paint!.data[from + 3]! < 128)
+        return false;
+      const { shine } = printed!;
+      // A lit poster that also shines keeps its colours: nothing gets brighter than its print.
+      const most = Math.max(
+        1,
+        shine[0]! + shine[3]!,
+        shine[1]! + shine[4]!,
+        shine[2]! + shine[5]!,
+      );
+      for (let c = 0; c < 3; c++) {
+        const here =
+            from === undefined ? 1 : (paint!.data[from + c]! / 255) ** 2,
+          own = shone === undefined ? 1 : (glow!.data[shone + c]! / 255) ** 2;
+        ink[c] = (here * shine[c]! + own * shine[c + 3]!) / most;
+      }
+      red = channel(ink[0]! * light + rim * 0.3);
+      green = channel(ink[1]! * light + rim * 0.65);
+      blue = channel(ink[2]! * light + rim);
+      return true;
+    }
     for (let row = minY; row <= maxY; row++) {
       for (let col = minX; col <= maxX; col++) {
         const u = ((col - x) * e - (row - y) * d) / det;
@@ -251,6 +319,7 @@ export function drawComponent(
         const sample = z + c * u + f * v,
           index = row * width + col;
         if (sample <= depth[index]) continue;
+        if ((paint || glow) && !print(u, v)) continue;
         const to = index * 4;
         if (solid === 1) {
           depth[index] = sample;
@@ -272,8 +341,9 @@ export function drawComponent(
 }
 
 export function createComponentPreview(
-  pose: Omit<ReturnType<typeof selectionPose>, "cover"> & {
+  pose: Omit<ReturnType<typeof selectionPose>, "cover" | "prints"> & {
     cover?: Float32Array;
+    prints?: readonly PrintedFaces[];
   },
   turns = 0,
 ) {
@@ -319,6 +389,7 @@ export function createComponentPreview(
           depth,
           turns,
           pose.cover,
+          pose.prints,
         );
         context.putImageData(image, 0, 0);
         rendered = pose.revision;

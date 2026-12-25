@@ -246,6 +246,10 @@ async function sheet(ids: readonly string[] = kinds(), columns = 5) {
   dispatchEvent(new Event("resize"));
   for (const [i, id] of ids.entries()) {
     await select(`prefab:${id}`, 1);
+    world.objectPreview(`prefab:${id}`, nothing);
+    // Printed pictures are read first, and it is drawn at most every 50 ms.
+    await new Promise((done) => setTimeout(done, 60));
+    await frames(2);
     const picture = world.objectPreview(`prefab:${id}`, nothing),
       left = (i % columns) * w,
       top = Math.floor(i / columns) * h;

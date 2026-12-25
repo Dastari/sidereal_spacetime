@@ -4,6 +4,7 @@ import {
   type SelectedPiece,
 } from "./component-preview";
 import { createIndexedPicker } from "./combat-pick";
+import { wholePieces } from "./whole-pieces";
 import { inHelmBatch } from "./prefab-ship/helm-detail-batches";
 import {
   doorInstancePoses,
@@ -550,6 +551,42 @@ export function objectProxyMesh(
   const parts = placementId
     ? placedParts(sources, placementId, look.drawnAs)
     : [];
+  // A wall beside a door is drawn as part of the deck: its pieces are found by their place.
+  if (!parts.length && placementId?.startsWith("socket:"))
+    for (const mesh of sources) {
+      const tris = shipTriangles(mesh, shipRoot);
+      if (!tris) continue;
+      const { positions: p, indices } = tris,
+        middle = (t: number, axis: number) =>
+          (p[indices[t * 3] * 3 + axis] +
+            p[indices[t * 3 + 1] * 3 + axis] +
+            p[indices[t * 3 + 2] * 3 + axis]) /
+          3,
+        within = (min: Vector3, max: Vector3) => (t: number) => {
+          const x = middle(t, 0),
+            y = middle(t, 1),
+            z = middle(t, 2);
+          return (
+            x > min.x &&
+            x < max.x &&
+            y > min.y &&
+            y < max.y &&
+            z > min.z &&
+            z < max.z
+          );
+        },
+        others = new Set(
+          exclude.flatMap((e) => wholePieces(tris, within(e.min, e.max))),
+        ),
+        vertices = wholePieces(tris, within(lo, hi))
+          .filter((t) => !others.has(t))
+          .flatMap((t) => [
+            indices[t * 3],
+            indices[t * 3 + 1],
+            indices[t * 3 + 2],
+          ]);
+      if (vertices.length) parts.push({ mesh, vertices });
+    }
   // Older batches have no matching placement record.
   if (!parts.length)
     for (const mesh of sources) {
