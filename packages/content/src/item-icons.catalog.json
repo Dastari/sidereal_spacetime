@@ -182,8 +182,8 @@
       "cells": [1, 1]
     },
     "item.part_armor_liner": {
-      "sha256": "af07bee0f8e3fda947a153599249b92ce2021d6ec0ef5e56c4187e53a98548e4",
-      "model": "b370fa69becc0f78b21eb6aa4c48d8490318687b5b4973b303d41cb4691d1c6a",
+      "sha256": "9bae567e360a346203b43bcd212da09a5c2bda23b41760481a6919f1fb7c2bf2",
+      "model": "61c3c12eebe9636821263d6a7f28a58835021641ba0242577e5693eca2f2de47",
       "cells": [1, 1]
     },
     "item.part_battery_cell": {

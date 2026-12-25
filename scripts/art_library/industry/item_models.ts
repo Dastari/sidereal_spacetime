@@ -104,9 +104,9 @@ const GOODS: Record<string, Goods> = {
       Anodised: "primary",
     },
     colours: {
-      dark: "#1d2230",
-      secondary: "#3b5b9c",
-      metal: "#a9b9cf",
+      dark: "#24429a",
+      secondary: "#8fb4ff",
+      metal: "#d3deee",
       primary: "#f0662c",
       accent: "#f2b13c",
     },
@@ -268,6 +268,7 @@ const GOODS: Record<string, Goods> = {
     },
   },
   "metal-frame": {
+    satin: true,
     scale: 0.62,
     pieces: [
       { at: [0, 0, 0], turn: 3 },
