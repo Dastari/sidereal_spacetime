@@ -59,6 +59,6 @@ export const SHIP_LIGHT_BARS: Readonly<
 > = {
   [CW_PATROL.id]: [10.3, 3.5, 3.16],
   [CW_CUTTER.id]: [17.25, 5, 3.18],
-  [LANTERN_PLAN.id]: [10.55, 0, 3],
+  [LANTERN_PLAN.id]: [10.85, 0, 3],
   [LONG_WATCH_PLAN.id]: [19.1, 0, 3],
 };

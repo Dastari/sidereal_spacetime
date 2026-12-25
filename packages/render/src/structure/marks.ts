@@ -17,6 +17,7 @@ export function structureDecals({
     w,
     h,
     light,
+    accent,
     flat,
     always,
   } of names) {
@@ -26,6 +27,7 @@ export function structureDecals({
       kind: what,
       view: flat && !always ? "flight" : "both",
       ...(light && { light }),
+      ...(accent && { accent }),
       normal: flat ? [0, 0, 1] : [s, -c, 0],
       corners: (
         [

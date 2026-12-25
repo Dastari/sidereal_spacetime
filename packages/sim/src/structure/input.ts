@@ -135,6 +135,8 @@ export interface StructureBoard {
   h: number;
   /** It is painted in the main colour, not in the dark one. */
   light?: boolean;
+  /** It is painted in the accent colour. */
+  accent?: boolean;
   /** It lies on the roof. */
   flat?: boolean;
   /** It is seen as well while one walks inside, as on a wing. */
