@@ -43,6 +43,7 @@ import {
   buildOrderMaterials,
   buildQueueSteps,
   repairQueueSteps,
+  timeRepairSteps,
   STATION_BUILD_DRONES,
   type BuildDroneTier,
   type BuildQueueStep,
@@ -1449,12 +1450,13 @@ function repairWork(
   available: ReadonlyMap<string, number>,
 ) {
   const voxels = [...db.shipVoxelDamage.by_ship.filter(shipId)],
-    components = [...db.shipComponentDamage.by_ship.filter(shipId)];
+    components = [...db.shipComponentDamage.by_ship.filter(shipId)],
+    drone = buildDroneSpecFor(tier, itemLevel);
   const { steps } = repairQueueSteps(
     design,
     { voxels, components },
     catalog,
-    buildDroneSpecFor(tier, itemLevel),
+    drone,
     count,
     { fleet, availableOf: (id) => available.get(id) ?? 0 },
   );
@@ -1469,6 +1471,9 @@ function repairWork(
       repair?.kind === "hull"
         ? repair.voxelIds.some((id) => broken.has(id))
         : !!repair && broken.has(repair.damageId),
+    /** How long only this part of the work takes, with the goods chosen for it. */
+    timed: (chosen: readonly BuildQueueStep[]) =>
+      timeRepairSteps(chosen, catalog, drone, count, fleet),
   };
 }
 
@@ -1522,7 +1527,10 @@ function queueRepair(
     reserved,
     craftedDefs,
     missing = [],
-  }: Omit<ReturnType<typeof prepareRepair>, "available" | "broken"> & {
+  }: Omit<
+    ReturnType<typeof prepareRepair>,
+    "available" | "broken" | "timed"
+  > & {
     reserved: Bill;
     craftedDefs: string[];
     missing?: { definitionId: string; quantity: number }[];
@@ -1750,7 +1758,7 @@ export function buyShipRepair(
     addBill(reserved, { [shelf.offer.definitionId]: quantity });
   queueRepair(ctx, actor, shipId, operationId, {
     ...plan,
-    steps: offer.steps,
+    steps: plan.timed(offer.steps),
     reserved,
     craftedDefs,
   });
@@ -1798,7 +1806,7 @@ export function ownRepairOffer(
   if (!ship) return [];
   const available = availableMaterials(ctx, actor.id, shipId, host.stationId);
   const { tier, quality, itemLevel, count } = STATION_BUILD_DRONES;
-  const { steps, broken } = repairWork(
+  const { steps, broken, timed } = repairWork(
     ctx,
     shipId,
     { design: ship.doc, catalog: ship.catalog },
@@ -1830,7 +1838,8 @@ export function ownRepairOffer(
       affordable: now.steps.length,
       credits: now.credits,
       seconds: Math.ceil(
-        now.steps.reduce((sum, s) => sum + Number(s.durationMicros), 0) / 1e6,
+        timed(now.steps).reduce((sum, s) => sum + Number(s.durationMicros), 0) /
+          1e6,
       ),
       goodsJson: JSON.stringify(goods),
       shortJson: JSON.stringify(all.short),

@@ -1889,16 +1889,42 @@ it("mends a ship at a berth for credits, with material off the shelves (#1442)",
     expect(stock[good]! - after[good]!, good).toBe(n);
   // One order at a time, and the drones do the rest.
   expect(offers()).toEqual([]);
-  const queue = db().shipBuildQueue.shipId.find(S)!;
+  const queued = () => db().shipBuildQueue.shipId.find(S)!,
+    wake = () =>
+      operator((ctx) =>
+        worldModule.wakeShipBuildQueue(ctx, {
+          wake: ctx.db.shipBuildWake.shipId.find(S)!,
+        }),
+      );
+  const queue = queued();
+  const lasts = BigInt(queue.stepFinishesMicros - queue.stepStartedMicros);
   expect(queue.status).toBe("active");
-  advanceTo(queue.stepFinishesMicros + 1n);
-  operator((ctx) =>
-    worldModule.wakeShipBuildQueue(ctx, {
-      wake: ctx.db.shipBuildWake.shipId.find(S)!,
-    }),
-  );
+  expect(lasts).toBe(BigInt(offer!.seconds) * 1_000_000n);
+  // The ship leaves half way and its owner signs out: the work stands still, and keeps its goods.
+  const claim = db().stationBerthClaim.shipId.find(S)!,
+    online = db().character.id.find(me)!;
+  operator((ctx) => {
+    ctx.db.stationBerthClaim.shipId.delete(S);
+    ctx.db.character.id.update({ ...online, connected: false });
+  });
+  advanceTo(queue.stepStartedMicros + lasts / 2n);
+  wake();
+  expect(queued()).toMatchObject({
+    status: "paused_undocked",
+    reservedJson: queue.reservedJson,
+  });
+  advanceTo(queue.stepFinishesMicros + 3_600_000_000n);
+  wake();
+  expect(db().shipComponentDamage.id.find(damageId)).not.toBeNull();
+  operator((ctx) => ctx.db.stationBerthClaim.insert(claim));
+  wake();
+  expect(queued().status).toBe("active");
+  advanceTo(queued().stepFinishesMicros + 1n);
+  wake();
+  operator((ctx) => ctx.db.character.id.update(online));
   expect(db().shipComponentDamage.id.find(damageId)).toBeNull();
-  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  expect(queued()).toBeNull();
+  expect(before - credits()).toBe(BigInt(offer!.credits));
   expect([...db().stationFreight.by_character.filter(me)]).toEqual([]);
 
   // Empty shelves: nothing is mended out of thin air.
