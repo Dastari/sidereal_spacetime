@@ -1,3 +1,4 @@
+import { FIELD_RAW_MATERIALS } from "@sidereal/content/asteroid-fields";
 import { expect, it } from "vitest";
 import {
   economyRules,
@@ -24,12 +25,8 @@ it("gives every thing a source and a use, all the way from rock to the end", () 
   expect(things.length).toBeGreaterThan(1_500);
 });
 it("follows the chains of mining and quantum fuel", () => {
-  for (const id of ["iron-ore", "nickel-ore", "copper-ore", "silica"].concat([
-    "carbonaceous-rock",
-    "water-ice",
-    "phase-quartz",
-    "uraninite",
-  ]))
+  expect(FIELD_RAW_MATERIALS.length).toBeGreaterThan(5);
+  for (const id of FIELD_RAW_MATERIALS.filter((id) => id !== "raw-scrap"))
     expect(of(id), id).toMatchObject({ sources: ["mined"], needed: true });
   expect(of("quantum-canister")).toMatchObject({
     ...{ sources: ["made"], reached: true },

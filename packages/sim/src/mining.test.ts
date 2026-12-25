@@ -1,3 +1,4 @@
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import { expect, test } from "vitest";
 import { prefabById } from "@sidereal/content/prefabs";
 import { uniqueModel } from "@sidereal/content/roll-models";
@@ -44,7 +45,10 @@ test("vein appearances, floating piece clearance, scrap bills, and loot crate po
   expect(wreck.bill["alloy-sheet"]!).toBeGreaterThan(
     scrap.bill["alloy-sheet"]!,
   );
-  expect(wreck.bill["glass-panes"]).toBeGreaterThan(0);
+  expect(wreck.bill.glass).toBeGreaterThan(0);
+  // A material nobody can hold would be lost without a word.
+  for (const id of Object.keys(wreck.bill))
+    expect(inventoryDefinition(id), id).toBeDefined();
 
   const table = fieldFindLootTable(15, "rare");
   expect(table.entries.length).toBeGreaterThan(0);

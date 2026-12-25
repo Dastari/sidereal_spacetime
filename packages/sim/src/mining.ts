@@ -161,7 +161,7 @@ export function fieldFindScrapBill(
     "metal-frame": Math.max(1, Math.round(baseUnits * (0.5 + rng() * 0.4))),
   };
   if (kind === "wreck") {
-    bill["wiring"] = Math.max(1, Math.round(baseUnits * (0.35 + rng() * 0.35)));
+    bill["wire"] = Math.max(1, Math.round(baseUnits * (0.35 + rng() * 0.35)));
     if (rarity !== "common") {
       bill["pressure-seal"] = Math.max(
         1,
@@ -169,10 +169,7 @@ export function fieldFindScrapBill(
       );
     }
     if (rarity === "epic" || rarity === "legendary") {
-      bill["glass-panes"] = Math.max(
-        1,
-        Math.round(baseUnits * (0.2 + rng() * 0.2)),
-      );
+      bill["glass"] = Math.max(1, Math.round(baseUnits * (0.2 + rng() * 0.2)));
     }
   }
   const debrisKg = Math.max(4, Math.round(baseUnits * 2));
