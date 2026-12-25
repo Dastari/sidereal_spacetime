@@ -26594,8 +26594,8 @@
     },
     {
       "path": "assets/ci/recorded-ship-r003-lfs.tar.xz",
-      "sha256": "098b81cac6404f59aba644c2f3dadec341b2e4049218cbb770e1a8397572fe22",
-      "bytes": 3449956,
+      "sha256": "6798d75e23297d81418894771d2f4b5cf4e78c320f57f40f7057a9e94496e18a",
+      "bytes": 3685956,
       "objects": [
         {
           "sha256": "009abe0239cee87faf4149cf6f99b40e757102564a39d3b77a4a1cc247052f1c",
@@ -26604,6 +26604,10 @@
         {
           "sha256": "012ac7ebe991d197631d2f4a52f35612851761333692c2dd4859c4b888dad12f",
           "bytes": 70100
+        },
+        {
+          "sha256": "03f9dcb332af4f1ca5ee90dd5beb11826efe730a87046b195d7c7568086a4c4a",
+          "bytes": 55700
         },
         {
           "sha256": "0780cfe812c5c0bed0fd285619504516171f037bc540e91ff1621fccbe8417cc",
@@ -26698,6 +26702,10 @@
           "bytes": 101644
         },
         {
+          "sha256": "514d6b52ec2fee8ebfbd50374c477d8a9be704477f86441ab9a76e66dfbacf44",
+          "bytes": 71540
+        },
+        {
           "sha256": "52b4a8796fdeafc84f6704d208d90a8644f1f88ff0a11929cb77cbabc7c35adb",
           "bytes": 16100
         },
@@ -26738,8 +26746,16 @@
           "bytes": 40704
         },
         {
+          "sha256": "6d7c600b3f8d14a21d32e646b3bde53b70c9d204248b8039da07dbe6850c67e3",
+          "bytes": 48308
+        },
+        {
           "sha256": "6fc207c375498adec963fd3e019c598b328931d553ba1088ed4bb572fc134143",
           "bytes": 24500
+        },
+        {
+          "sha256": "70ea3062ae40800bc84de8f4f674eea78a08a73f898df1b477943eafe23301a0",
+          "bytes": 61671
         },
         {
           "sha256": "74a3ae1dd9b41ff4a1f87140d9eee9cd6dcabb000c512f00428cd71b52443300",

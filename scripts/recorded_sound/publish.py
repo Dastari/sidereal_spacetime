@@ -1,6 +1,7 @@
 """Encode rendered clips for the browser, write the manifests, and pack the CI copies of the LFS objects.
 
 usage: publish.py encode weapons|ship [name ...]   publish.py pack weapons|ship   publish.py catalogue
+       publish.py gates  (refresh the two charge recordings in the jump entry bank)
 """
 import hashlib
 import json
@@ -110,6 +111,20 @@ if __name__ == "__main__":
     what, *rest = sys.argv[1:]
     if what == "catalogue":
         catalogue()
+    elif what == "gates":
+        import jump
+        REVISION = "r003"
+        d = folder("ship")
+        d.mkdir(exist_ok=True, parents=True)
+        out = WORK / "out" / "ship"
+        out.mkdir(exist_ok=True, parents=True)
+        for name, duration in jump.CHARGES.items():
+            sf.write(out / (name + ".wav"), jump.charge_recording(duration), SR, subtype="PCM_24")
+        manifest = d / "bank.json"
+        rows = json.loads(manifest.read_text())
+        rows.update(encode(("ship", name)) for name in jump.CHARGES)
+        manifest.write_text(json.dumps(rows, indent=2, sort_keys=True) + "\n")
+        pack("ship", REVISION)
     elif what == "pack":
         pack(*rest)
     else:
