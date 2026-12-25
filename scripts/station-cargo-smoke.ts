@@ -149,9 +149,9 @@ export async function stationCargoSmoke(
     ).catch((error) => {
       const host = c.db.visibleStations.stationId.find(stationId)!,
         ship = c.db.visibleShipMotion.shipId.find(shipId)!,
-        { phase, berthId, toX, toY, toHeading } = claim() ?? {};
+        at = claim();
       throw Error(
-        `${error}: ${JSON.stringify({ phase, berthId, to: [toX, toY, toHeading], ship: motionInStation(host, ship), seat: [...c.db.ownAuthoredFlights.iter()][0]?.seatState })}`,
+        `${error}: ${JSON.stringify({ phase: at?.phase, berth: at?.berthId, to: [at?.toX, at?.toY, at?.toHeading], ship: motionInStation(host, ship), seat: [...c.db.ownAuthoredFlights.iter()][0]?.seatState })}`,
       );
     });
     await leaveNativePilot(c);
