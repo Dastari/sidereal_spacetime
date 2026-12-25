@@ -1,7 +1,8 @@
 /**
  * The ships that bring goods to a station (#999): one row a visit, and everything that moves is
  * worked out from the time by `@sidereal/sim/station-delivery-ship`. They fly among the ships of
- * other players, but they are scenery: nobody can target or board them.
+ * other players, but they are scenery: nobody can target or board them. The shuttles of the visitors
+ * (`visitor-shuttles.ts`) fly the same way, without any row.
  */
 import type { DbConnection } from "@sidereal/net";
 import { prefabById } from "@sidereal/content/prefabs";
@@ -18,12 +19,18 @@ import { prefabExteriorAssetId } from "@sidereal/sim/ship-exterior";
 import {
   type DeliveryCrates,
   deliveryCratesAt,
-  deliveryShipEngines,
   deliveryShipPhase,
   deliveryShipPose,
+  sceneryEngines,
 } from "@sidereal/sim/station-delivery-ship";
 import { motionInWorld } from "@sidereal/sim/station-docking";
+import {
+  shuttleFit,
+  shuttlePhase,
+  shuttlePose,
+} from "@sidereal/sim/station-shuttles";
 import { hostedStation } from "@sidereal/sim/station-structure";
+import { shuttlesNow } from "./visitor-shuttles";
 
 type Db = DbConnection["db"];
 type Row = NonNullable<ReturnType<Db["visibleDeliveryShips"]["id"]["find"]>>;
@@ -71,6 +78,46 @@ const poseOf = (
       )
     : undefined;
 
+/** One ship of the scenery, whoever sent it. */
+interface SceneryShip {
+  id: string;
+  /** Of one visit. */
+  key: string;
+  prefab: string;
+  stationId: string;
+  poseAt(
+    plan: Parameters<typeof deliveryShipPose>[0],
+    atMs: number,
+  ): ReturnType<typeof deliveryShipPose>;
+}
+const SHUTTLE_ID = "shuttle:";
+function sceneryShips(db: Db): SceneryShip[] {
+  return [
+    ...[...db.visibleDeliveryShips.iter()]
+      .filter(({ berthId }) => berthId)
+      .map((row) => ({
+        id: DELIVERY_SHIP_ID + row.id,
+        key: `${row.id}${row.arrivesMicros}`,
+        prefab: DELIVERY_ROUTES[row.route as DeliveryRoute].ship,
+        stationId: row.stationId,
+        poseAt: (plan: Parameters<typeof poseOf>[2], atMs: number) =>
+          poseOf(db, row, plan, atMs),
+      })),
+    ...shuttlesNow(db, serverSeconds(db, performance.now()) * 1000).map(
+      ({ stationId, visit, leftMs }) => ({
+        id: SHUTTLE_ID + visit.id,
+        key: visit.id,
+        prefab: visit.ship,
+        stationId,
+        poseAt: (plan: Parameters<typeof poseOf>[2], atMs: number) =>
+          shuttlePose(plan, visit, serverSeconds(db, atMs) * 1000, leftMs),
+      }),
+    ),
+  ];
+}
+const isScenery = (id: string) =>
+  id.startsWith(DELIVERY_SHIP_ID) || id.startsWith(SHUTTLE_ID);
+
 /** The accepted ships of the world with these among them. */
 export function createDeliveryShips(
   store: RemoteShipStore,
@@ -83,12 +130,10 @@ export function createDeliveryShips(
     known = "";
   const rows = () => {
     const db = connection()?.db;
-    return db
-      ? [...db.visibleDeliveryShips.iter()].filter(({ berthId }) => berthId)
-      : [];
+    return db ? sceneryShips(db) : [];
   };
-  const keyOf = (now: readonly Row[]) =>
-    now.map(({ id, arrivesMicros }) => `${id}${arrivesMicros}`).join("|");
+  const keyOf = (now: readonly SceneryShip[]) =>
+    now.map(({ key }) => key).join("|");
   function getSnapshot(): RemoteShipSnapshot {
     const from = store.getSnapshot(),
       now = rows(),
@@ -101,13 +146,11 @@ export function createDeliveryShips(
         ? made.snapshot.shipDescription
         : [
             ...from.shipDescription,
-            ...now.flatMap(({ id, route }) => {
-              const doc = prefabById(
-                DELIVERY_ROUTES[route as DeliveryRoute].ship,
-              );
+            ...now.flatMap(({ id, prefab }) => {
+              const doc = prefabById(prefab);
               return doc
                 ? {
-                    shipId: DELIVERY_SHIP_ID + id,
+                    shipId: id,
                     publishedExteriorAssetId: prefabExteriorAssetId(doc.id),
                     appearanceRevision: BigInt(doc.revision),
                   }
@@ -117,7 +160,7 @@ export function createDeliveryShips(
     const shipMotion = [
       ...from.shipMotion,
       ...now.map(({ id }) => ({
-        shipId: DELIVERY_SHIP_ID + id,
+        shipId: id,
         scenery: true,
       })),
     ];
@@ -140,14 +183,11 @@ export function createDeliveryShips(
         };
       },
       sampleShip(id, atMs = performance.now(), delayMs) {
-        if (!id.startsWith(DELIVERY_SHIP_ID))
-          return store.sampleShip(id, atMs, delayMs);
+        if (!isScenery(id)) return store.sampleShip(id, atMs, delayMs);
         const db = connection()?.db,
-          row = db?.visibleDeliveryShips.id.find(
-            id.slice(DELIVERY_SHIP_ID.length),
-          ),
-          at = row && planAt(db!, row.stationId),
-          pose = at && poseOf(db!, row, at.plan, atMs);
+          ship = rows().find((one) => one.id === id),
+          at = ship && planAt(db!, ship.stationId),
+          pose = at && ship.poseAt(at.plan, atMs);
         return at && pose
           ? motionInWorld(at.host, { ...pose, vx: 0, vy: 0, omega: 0 })
           : undefined;
@@ -166,16 +206,11 @@ export function createDeliveryShips(
       const all = new Map(others);
       for (const row of now) {
         const at = planAt(db, row.stationId),
-          thrust = at && poseOf(db, row, at.plan, performance.now())?.thrust;
+          thrust = at && row.poseAt(at.plan, performance.now())?.thrust;
         if (thrust)
           all.set(
-            DELIVERY_SHIP_ID + row.id,
-            new Map(
-              deliveryShipEngines(row.route as DeliveryRoute).map((id) => [
-                id,
-                thrust,
-              ]),
-            ),
+            row.id,
+            new Map(sceneryEngines(row.prefab).map((id) => [id, thrust])),
           );
       }
       return all;
@@ -196,6 +231,16 @@ export function deliveriesAtDock(db: Db, stationId: string) {
   const at = planAt(db, stationId);
   if (!at) return { cargo, ships };
   const now = serverSeconds(db, performance.now());
+  for (const one of shuttlesNow(db, now * 1000)) {
+    const phase =
+        one.stationId === stationId &&
+        shuttlePhase(one.visit, now * 1000, one.leftMs),
+      fit = phase && shuttleFit(at.plan, one.visit);
+    if (phase && fit) {
+      const { berthId, collarM, shiftM } = fit;
+      ships.push({ berthId, phase, collarM, shiftM });
+    }
+  }
   for (const row of db.visibleDeliveryShips.iter()) {
     if (row.stationId !== stationId) continue;
     const t = now - Number(row.arrivesMicros) / 1e6,

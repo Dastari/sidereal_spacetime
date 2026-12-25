@@ -103,6 +103,26 @@ export const constructionInstance = table(
     createdMicros: t.u64(),
   },
 );
+/** The same without the plan, for views; see construction-instance-head.ts. */
+export const constructionInstanceHead = table(
+  {
+    name: "construction_instance_head",
+    indexes: [{ accessor: "by_owner", algorithm: "btree", columns: ["owner"] }],
+  },
+  {
+    id: t.string().primaryKey(),
+    owner: t.identity(),
+    workspaceId: t.string(),
+    blueprintId: t.string(),
+    blueprintSha256: t.string(),
+    name: t.string(),
+    revision: t.u64(),
+    spawnDeckId: t.string(),
+    spawnX: t.f64(),
+    spawnY: t.f64(),
+    createdMicros: t.u64(),
+  },
+);
 export const constructionDeck = table(
   {
     name: "construction_deck",

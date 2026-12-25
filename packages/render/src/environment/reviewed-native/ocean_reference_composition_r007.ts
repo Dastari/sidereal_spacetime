@@ -6,6 +6,8 @@ import {
   type Vec,
 } from "./native_reference_assembly";
 import { reliefAssembly, reliefFrame } from "./native-relief";
+import { exposedRelief } from "./native-scree";
+import { BURIED_LAND, nativeShoals } from "./native-shoals";
 import type { ReviewedComposerInput } from "./reviewed-composer-input";
 
 /** Broader reef shelves, staggered cliff heights and small island chains.
@@ -15,7 +17,16 @@ export function composeOceanReference(
   seed: number,
   lod: 0 | 1 | 2,
 ) {
-  const { emit, finish } = reliefAssembly(kit);
+  const assembly = reliefAssembly(
+    exposedRelief(kit, (name) =>
+      name.includes("isl") || name === "archipelago" || name === "lagoon-atoll"
+        ? BURIED_LAND
+        : undefined,
+    ),
+  );
+  const { emit, finish } = assembly;
+  const shoal = nativeShoals(kit, assembly);
+  const banks = seeded(seed ^ 0x51f3a);
   const random = seeded(seed);
   const phase = random() * Math.PI * 2;
   emit(
@@ -58,6 +69,7 @@ export function composeOceanReference(
     const scale = spec.scale * 1.64;
     const height = spec.scale * [1.58, 1.38, 1.24, 1.43][i % 4];
     emit(spec.name, "island-" + i, { frame, scale, height });
+    shoal(spec.name, "shoal-" + i, { frame, scale }, 0.13 / scale, banks);
     if (!spec.count) continue;
     const plants = groves(
       spec.name,
@@ -87,6 +99,13 @@ export function composeOceanReference(
     const frame = reliefFrame(n, random() * Math.PI * 2);
     const width = scale * 1.38;
     emit("tiny-islet", "islet-" + i, { frame, scale: width, height: scale });
+    shoal(
+      "tiny-islet",
+      "shoal-islet-" + i,
+      { frame, scale: width },
+      0.08 / width,
+      banks,
+    );
     // Reassign some of the dense steep-island canopy to outlying shores.
     // Up to 46 mainland groups and five island groups fit the near budget.
     const [plant] = groves(

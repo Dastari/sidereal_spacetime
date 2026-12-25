@@ -31,7 +31,7 @@ import {
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import { prefabShipObjects } from "./prefab-deck-objects";
+import { leftByDoor, prefabShipObjects } from "./prefab-deck-objects";
 
 /** Beam height above the deck floor top (the handheld muzzle at a raised aim). */
 export const BEAM_HEIGHT_M = 1.3;
@@ -216,18 +216,28 @@ export function prefabBeamModel(
   const objects = prefabShipObjects(doc, catalog, furnishings)
     .filter((o) => o.kind !== "door" && o.view !== "flight")
     .filter((o) => o.attach === "interior" || o.attach === "socket")
-    .map((o) => ({
-      id: o.id,
-      polygon: effective.has(o.sourceId)
-        ? effective.get(o.sourceId)!.footprint.map(toShip)
-        : [
-            toShip([o.min[0], o.max[1]]),
-            toShip([o.min[0], o.min[1]]),
-            toShip([o.max[0], o.min[1]]),
-            toShip([o.max[0], o.max[1]]),
-          ],
-      z: [o.min[2], o.max[2]] as [number, number],
-    }));
+    .flatMap((o) => {
+      const rect = ([x0, y0, x1, y1]: readonly number[]) => [
+          toShip([x0!, y1!]),
+          toShip([x0!, y0!]),
+          toShip([x1!, y0!]),
+          toShip([x1!, y1!]),
+        ],
+        // A wall that a door opening cut stops a shot only where it still stands.
+        left = leftByDoor(doc, o.sourceId),
+        whole = effective.get(o.sourceId);
+      return (
+        left?.map(rect) ?? [
+          whole
+            ? whole.footprint.map(toShip)
+            : rect([o.min[0], o.min[1], o.max[0], o.max[1]]),
+        ]
+      ).map((polygon) => ({
+        id: o.id,
+        polygon,
+        z: [o.min[2], o.max[2]] as [number, number],
+      }));
+    });
   const pts = segments.flatMap((s) => [s.a, s.b]);
   const model: PrefabBeamModel = {
     prefabId: doc.id,

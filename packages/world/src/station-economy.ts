@@ -41,6 +41,7 @@ import {
   type ShelfRow,
   worksRound,
 } from "@sidereal/sim/station-economy";
+import { stepYard } from "./station-yard";
 import { SHOP_TEST_PLAN_ENV_KEY } from "./station-shop-place";
 import { periodStarts } from "./world-clock";
 
@@ -252,7 +253,11 @@ export const deliveriesOf = (ctx: ReadContext, stationId: string) =>
       ctx.db.stationDelivery.id.find(deliveryId(stationId, route)) ?? [],
   );
 
-const stockedShelves = (ctx: Context, stationId: string, planId: string) =>
+export const stockedShelves = (
+  ctx: Context,
+  stationId: string,
+  planId: string,
+) =>
   tradedShelves(planId).map((shelf) => ({
     ...shelf,
     quantity: shelfNow(
@@ -360,6 +365,7 @@ export function stepStationEconomy(ctx: Context, previous: bigint | undefined) {
     if (periodStarts(previous, now, HOUR)) {
       residents(ctx, stationId, planId);
       works(ctx, stationId, planId);
+      stepYard(ctx, stationId, planId);
     }
   }
   looked = true;

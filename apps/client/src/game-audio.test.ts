@@ -81,6 +81,18 @@ it("does not play old snapshots or repeat events on rerender and reconnect", () 
   frame(now + 5000000n);
   expect(play).toHaveBeenCalledTimes(2);
 });
+it("keeps the title music and loads no ship sounds until the player enters the world", () => {
+  const update = vi.fn(),
+    tick = createWorldSound({ ...createGameAudio(), update });
+  const aboard = { ...deck, selfCharacterId: "me", mountShipId: "ship" };
+  tick(aboard, { cruise: false, entered: false });
+  expect(update.mock.calls).toEqual([[]]);
+  tick(aboard, { cruise: false, entered: true });
+  expect(update.mock.lastCall![0]).toMatchObject({
+    scene: "deck",
+    musicZone: "cabin",
+  });
+});
 it("plays one step on accepted travel and never for a teleport or standing still", () => {
   const play = vi.fn(),
     tick = createWorldSound({ ...createGameAudio(), play, update: vi.fn() });

@@ -626,7 +626,10 @@ describe("the first job of a new player", () => {
     const before = credits();
     takeTheRound();
     pass();
-    expect(quests().map((q) => q.questId)).toEqual(["find-your-feet"]);
+    expect(quests().map((q) => [q.questId, q.state])).toEqual([
+      ["first-job", "done"],
+      ["find-your-feet", "active"],
+    ]);
     expect(credits()).toBe(before);
     // Somebody who is rested gets it twice.
     expect(w.db.characterProgress.characterId.find("c1").experience).toBe(80n);
@@ -651,7 +654,7 @@ describe("the first job of a new player", () => {
     ashore("general");
     takeTheRound();
     pass();
-    expect(now()).toBeUndefined();
+    expect(quests()[0].state).toBe("done");
   });
   test("writes nothing while nothing happens, and can be given up", () => {
     pass();

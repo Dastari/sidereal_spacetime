@@ -19,6 +19,7 @@ const TABLES = [
   "systemPlace",
   "spaceContacts",
   "shipPowerLevel",
+  "constructionInstanceHead",
 ];
 /** Counts how often a view reads the row that changes at every walking step. */
 function watched(ctx: any, read: () => void) {

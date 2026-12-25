@@ -14,6 +14,7 @@ import {
 } from "@sidereal/content/component-grades";
 import { scannerDisposition, stationDisposition } from "./faction-relations";
 import { scannerMarks } from "./scanner-marks";
+import { signalsFor } from "./scanner-signals";
 import {
   Range,
   SenderError,
@@ -2008,9 +2009,17 @@ function fittedSignature(
 // Subscribe on demand. Scope by system, then test the exact mount cone BEFORE
 // reading target fittings. Round only the final display coordinates.
 export function ownScannerPlot(ctx: ReadContext) {
-  const rig = scannerRig(ctx, true);
-  if (!rig) return [];
-  const { source, scan, doc, detect, now, characterId } = rig;
+  const working = workingScanners(ctx, true);
+  // The own ship is always among the ships somebody admitted may see.
+  if (!working || !visibleShipIds(ctx).includes(working.shipId)) return [];
+  const { scan, now, identify, characterId, rig } = working,
+    { doc } = rig;
+  const at = shipMotionOf(ctx.db, working.shipId);
+  if (!at) return [];
+  const { ships, bodies, signatureOf } = signalsFor(ctx, at.systemId);
+  const own = ships.find((ship) => ship.shipId === working.shipId);
+  if (!own) return [];
+  const source: ShipMotionRow = own;
   const arcs = scan.map((arc) => {
     const [x, y] = mountOrigin(doc, arc);
     const { boresightRad, arcDeg, rangeM } = arc;
@@ -2031,7 +2040,9 @@ export function ownScannerPlot(ctx: ReadContext) {
     let signal;
     for (const { arc, sensitivity } of receivers) {
       if (scanBearing(source, doc, arc, point) === undefined) continue;
-      signal ??= targetSignature(ctx, id, station, now());
+      signal ??= signatureOf(id, station, () =>
+        targetSignature(ctx, id, station, now()),
+      );
       const { channel, fraction } = resolveSignal(signal, sensitivity);
       if (
         scanBearing(
@@ -2053,14 +2064,15 @@ export function ownScannerPlot(ctx: ReadContext) {
   }
   const echoes = [];
   let count = 0;
-  for (const row of shipMotionsIn(ctx.db, source.systemId)) {
+  for (const row of ships) {
     if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS) return [];
     if (
       Math.hypot(row.x - source.x, row.y - source.y) <=
-      SPACE_DISCOVERY_RADIUS_METERS
+        SPACE_DISCOVERY_RADIUS_METERS ||
+      !scan.some((s) => scanBearing(source, doc, s, row) !== undefined)
     )
       continue;
-    const hit = detect(row);
+    const hit = identify(row.shipId);
     if (!hit) continue;
     const echo = receive(row.shipId, row, hit.platform);
     if (echo) {
@@ -2086,7 +2098,7 @@ export function ownScannerPlot(ctx: ReadContext) {
     const echo = receive(row.constructionInstanceId, row, true);
     if (echo)
       echoes.push({
-        ...stationDisposition(ctx, rig.characterId, row.factionId),
+        ...stationDisposition(ctx, characterId, row.factionId),
         platform: false,
         ...echo,
       });
@@ -2097,16 +2109,10 @@ export function ownScannerPlot(ctx: ReadContext) {
       ({ arc, sensitivity }) => arc.rangeM * Math.sqrt(sensitivity),
     ),
   );
-  count = 0;
-  for (const body of ctx.db.systemBody.by_system.filter(source.systemId)) {
-    if (++count > SOLAR_SYSTEM_BODY_LIMIT) break;
-    const range = gravityRangeM(body, passive);
-    if (!range || body.systemId !== source.systemId) continue;
-    const motion = ctx.db.bodyWorldMotion.bodyId.find(body.id);
+  for (const { body, motion } of bodies) {
     if (
-      !motion ||
-      motion.systemId !== source.systemId ||
-      Math.hypot(motion.x - source.x, motion.y - source.y) > range
+      Math.hypot(motion.x - source.x, motion.y - source.y) >
+      gravityRangeM(body, passive)
     )
       continue;
     gravity.push({

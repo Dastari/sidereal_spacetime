@@ -16,6 +16,7 @@ const skillStrokes: Readonly<Partial<Record<string, Stroke>>> = {
   "shift-shields": ["engine-switch", 0.55, 0.87],
   "called-shot": ["console", 0.54, 0.81],
   "redline+": ["puff", 0.65, 0.74],
+  "push-it": ["engine-switch", 0.6, 1.14],
   "strip-it": ["item-composite", 0.51, 0.77],
 };
 export async function soundOnSuccess(

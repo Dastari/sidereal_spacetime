@@ -20,6 +20,8 @@ import type world from "./index";
 import { hasTalent } from "./ability-state";
 import { isDead, isShipDestroyed } from "./combat-damage";
 import { canConsumeConstructionPilot } from "./construction-pilot-authority";
+import { signalsChanged } from "./scanner-signals";
+import { shipMotionOf } from "./ship-motion";
 import { ownWorldAdmission, visibleShipIds } from "./shared-world-views";
 import { isShipLockedInTransit } from "./transit-gate";
 import { currentShipPower } from "./ship-power";
@@ -48,6 +50,11 @@ export const signatureInTheDark = (
   now: bigint,
 ) => darkSignature(signature, rowOf(db, shipId), now);
 
+/** Open maps learn it at once, not within a second. */
+function darkChanged({ db }: Context, shipId: string) {
+  const at = shipMotionOf(db, shipId);
+  if (at) signalsChanged(db, at.systemId);
+}
 /** Back to normal. False when the ship was not dark. */
 export function leaveDark(ctx: Context, shipId: string, reason: string) {
   const row = rowOf(ctx.db, shipId);
@@ -60,6 +67,7 @@ export function leaveDark(ctx: Context, shipId: string, reason: string) {
     heat: darkHeat(row, now),
     ended: reason,
   });
+  darkChanged(ctx, shipId);
   wakeShipPower(ctx.db, shipId);
   wakeShipFlight(ctx.db, shipId);
   return true;
@@ -122,6 +130,7 @@ export function setRunningDark(
   };
   if (row) ctx.db.shipRunningDark.shipId.update(next);
   else ctx.db.shipRunningDark.insert(next);
+  darkChanged(ctx, shipId);
   wakeShipPower(ctx.db, shipId);
   wakeShipFlight(ctx.db, shipId);
 }

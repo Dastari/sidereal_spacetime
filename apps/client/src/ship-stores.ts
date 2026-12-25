@@ -172,13 +172,43 @@ export function batteryWarnings() {
   };
 }
 
-export function batteryNotice({ low, level }: { low: boolean; level: number }) {
+function batteryNotice({ low, level }: { low: boolean; level: number }) {
   return {
     title: low ? "Batteries almost empty" : "Batteries low",
     lines: [
-      `${Math.round(level * 100)}% left and no reactor keeps up.`,
+      `${Math.round(level * 100)}% left, and no reactor fills them.`,
       "Start a reactor, or dock at a station.",
     ],
+  };
+}
+
+export const NO_POWER_NOTICE = {
+  title: "The ship has no power",
+  lines: [
+    "Doors still open. Gravity, air supply and engines are off.",
+    "Go to a reactor and hold the key shown there to start it by hand.",
+  ],
+};
+/** What to tell the player about the power of the ship: a new notice, null when the last one is
+ * over, nothing while it still holds. */
+export function powerNews() {
+  const warn = batteryWarnings();
+  let dead: string | undefined;
+  return (
+    shipId: string,
+    stores: ShipStores | undefined,
+    lights: ReturnType<typeof roomPower>,
+  ) => {
+    if (!lights) return undefined;
+    if (lights === "out") {
+      if (dead === shipId) return undefined;
+      dead = shipId;
+      return NO_POWER_NOTICE;
+    }
+    const over = dead !== undefined || !((stores?.battery?.flowW ?? 0) < 0);
+    dead = undefined;
+    const low = warn(shipId, stores?.battery);
+    return low ? batteryNotice(low) : over ? null : undefined;
   };
 }
 

@@ -1,6 +1,6 @@
-"""The game's own factory machines (assets/runtime/factory/industry), as still pieces for the Works deck.
+"""The game's own factory machines (assets/art-library/industry), as still pieces for the Works deck.
 
-Nothing is modelled here: each medium machine is read from its release file in its resting pose and its paint
+Nothing is modelled here: each medium machine is read from its whole model in its resting pose and its paint
 names become slots of the station's palette, so a hall of machines is part of the one mesh of the room and wears
 the faction's colours. FURNISH_MACHINES may name another folder with the same layout."""
 
@@ -11,7 +11,7 @@ from pathlib import Path
 
 from forms import fitting
 
-SOURCE = Path(os.environ.get("FURNISH_MACHINES") or Path(__file__).resolve().parents[3] / "assets/runtime/factory/industry/r004")
+SOURCE = Path(os.environ.get("FURNISH_MACHINES") or Path(__file__).resolve().parents[3] / "assets/art-library/industry/r004")
 PARTS = Path(__file__).resolve().parents[3] / "assets/runtime/ship-components/r005"
 # Paint of the machine: (slot, pinned set, shade). Lamps: ready is green, work and output are the faction's light.
 PAINT = {

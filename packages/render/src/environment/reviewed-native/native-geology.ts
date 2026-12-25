@@ -216,6 +216,40 @@ class NativeGeology extends MaterialPluginBase {
       ${f} geoPit = (1.0-smoothstep(0.065-geoWidth,0.065+geoWidth,geoCut))*geoFade;
       ${f} geoLip = (1.0-smoothstep(0.012,0.048+geoWidth,abs(geoCut-0.134)))*geoFade;
     `;
+    // Blocks as large as those of the relief, on faces without relief. They lie
+    // square on six sides of the globe, and walls carry them on as columns.
+    // Every block has a height, from its own hash and that of its ragged patch.
+    // The higher one of two shows a lit lip, the lower one the shade at its
+    // foot. Lines go before a block is small enough to shimmer, patches later.
+    const hash = (cell: string) =>
+      `fract(dot(${cell},${cell}.yzx*${v}(0.36,0.92,0.58) + ${v}(0.49,0.277,0.713)))`;
+    const blocks = (perUnit: number) => `
+      ${vec} geoSize = abs(${stone}.xyz);
+      ${f} geoFace = max(geoSize.x,max(geoSize.y,geoSize.z));
+      ${vec} geoAt = ${stone}.xyz * (${perUnit.toFixed(1)} / geoFace) + ${v}(0.37,0.61,0.23);
+      ${vec} geoCell = floor(geoAt);
+      ${vec} geoSpan = max(fwidth(geoAt), ${v}(0.0001));
+      ${vec} geoSide = fract(geoAt) - ${v}(0.5);
+      ${vec} geoFree = ${v}(1.0) - step(${v}(geoFace * 0.9999),geoSize);
+      ${vec} geoNear = ${v}(0.5) - abs(geoSide) * geoFree;
+      ${vec} geoAxis = step(geoNear,geoNear.yzx) * step(geoNear,geoNear.zxy) * geoFree;
+      ${vec} geoNext = geoCell + geoAxis * sign(geoSide);
+      ${f} geoOwn = ${hash("geoCell")};
+      ${f} geoOther = ${hash("geoNext")};
+      ${vec} geoPatch = floor(geoCell * 0.27 + ${v}(geoOwn * 0.7));
+      ${vec} geoPatchBeside = floor(geoNext * 0.27 + ${v}(geoOther * 0.7));
+      ${f} geoTerrace = ${hash("geoPatch")};
+      ${f} geoRise = 0.26 * geoOwn + 0.74 * geoTerrace;
+      ${f} geoBeside = 0.26 * geoOther + 0.74 * ${hash("geoPatchBeside")};
+      ${f} geoBorder = min(geoNear.x,min(geoNear.y,geoNear.z));
+      ${f} geoWide = max(geoSpan.x,max(geoSpan.y,geoSpan.z));
+      ${f} geoSharp = 1.0 - smoothstep(0.12,0.38,geoWide);
+      ${f} geoDrop = geoRise - geoBeside;
+      ${f} geoLitLip = max(0.0,geoDrop) * geoSharp * (1.0 - smoothstep(geoWide*0.7,geoWide*1.7,geoBorder));
+      ${f} geoFoot = max(0.0,-geoDrop) * geoSharp * (1.0 - smoothstep(0.03,0.34,geoBorder));
+      ${f} geoBlockTone = 0.26 * (geoOwn - 0.5) * geoSharp
+        + 0.74 * (geoTerrace - 0.5) * (1.0 - smoothstep(0.5,1.5,geoWide));
+    `;
     // The radial distance separates the tops from the low cliffs and
     // preserves individual strata as the camera moves across each chart.
     const finishes = {
@@ -235,7 +269,7 @@ class NativeGeology extends MaterialPluginBase {
         ${f} geoFrost = smoothstep(0.18,0.71,geoHeight + 0.12 * geoGrain) * geoTop * (1.0 - geoSnow);
         finalEmissive += ${v}(0.20,0.19,0.38) * geoFrost * (1.0 - 0.55 * geoBreak);
         finalEmissive += ${v}(0.017,0.68,1.62) * geoHeight * (geoRim + 1.5 * geoBreak * (1.0 - geoTop));`,
-      sandstone: `${rim}${grain}${erosion}
+      sandstone: `${rim}${grain}${erosion}${blocks(21)}
         ${f} geoTop = smoothstep(0.37,0.9,${stone}.w);
         ${f} geoHeight = length(${stone}.xyz);
         ${f} geoBed = fract(geoHeight*31.0 + geoGrain * 0.11);
@@ -251,13 +285,17 @@ class NativeGeology extends MaterialPluginBase {
           * (1.05 + geoGrain * 0.25 + (geoBed-0.5)*(1.0-geoTop)*geoFade*0.62)
           * (1.0 - geoFade * 0.86 * smoothstep(0.835,1.005,geoOxide + 0.15*geoGrain));
         finalDiffuse *= ${v}(1.0) + geoLip * ${v}(0.34,0.3,0.16) - geoPit * ${v}(0.52,0.88,0.79);
+        finalDiffuse *= max(${v}(0.0), ${v}(1.0) + geoBlockTone * ${v}(0.36,0.54,0.56)
+          + geoLitLip * ${v}(1.0,0.9,0.5) - geoFoot * ${v}(1.05,1.5,1.45));
         finalEmissive += ${v}(1.32,0.37,0.046)*geoRim*(0.07 + geoTop);
         finalEmissive += ${v}(0.013,0.002,0.032) * (0.23 + geoTop*0.63 + geoGrain*0.32);`,
-      regolith: `${rim}${grain}${erosion}
+      regolith: `${rim}${grain}${erosion}${blocks(19)}
         ${f} geoWall = 1.0 - smoothstep(0.42,0.87,${stone}.w);
         ${vec} geoVein = abs(fract(${stone}.xyz * ${v}(2.2,3.5,2.8) + ${stone}.yzx) - ${v}(0.5));
         ${f} geoOre = smoothstep(0.41,0.69,dot(geoVein,${v}(-0.57,0.95,0.82)) + 0.09*geoGrain);
         finalDiffuse *= ${v}(1.34,1.10,1.23)*(0.78 + geoGrain*0.38 + 0.65 * geoLip - 0.61 * geoPit);
+        finalDiffuse *= max(${v}(0.0), ${v}(1.0) + geoBlockTone * ${v}(1.0,0.94,0.76)
+          + geoLitLip * ${v}(1.5,1.4,1.7) - geoFoot * ${v}(1.6,1.6,1.3));
         finalEmissive += ${v}(0.024,0.019,0.036) * geoLip * smoothstep(0.0,0.37,geoGrain);
         finalEmissive += ${v}(0.93,0.072,0.003) * geoWall * geoOre * smoothstep(0.93,1.005,length(${stone}.xyz));
         finalEmissive += ${v}(0.11,0.12,0.72)*geoRim*(0.13+${stone}.w);`,
@@ -276,8 +314,20 @@ class NativeGeology extends MaterialPluginBase {
         ${f} geoBloom = smoothstep(0.24,0.66,dot(geoSalt,${v}(0.68,0.94,-0.35)) + geoGrain * 0.22);
         finalDiffuse *= ${v}(0.66,0.9,1.0) * (0.67 + geoBloom * 0.62 + geoGrain * 0.26);
         finalEmissive += ${v}(0.26,0.41,0.001) * geoBloom * geoBloom;`,
-      water: `${rim}${grain}
+      // The normals of a shoal are longer than one: see native-shoals.ts.
+      water: `${rim}${grain}${blocks(24)}
+        ${f} geoShoal = clamp(${stone}.w - 1.0, 0.0, 1.0);
+        ${f} geoShallow = geoShoal * (0.72 + 0.62 * geoRise + 0.3 * geoGrain);
+        ${f} geoBank = smoothstep(0.17,0.19,geoShallow) * 0.3 + smoothstep(0.4,0.42,geoShallow) * 0.3
+          + smoothstep(0.62,0.64,geoShallow) * 0.4;
+        ${vec} geoDrift = abs(fract(geoCell * ${v}(0.061,0.083,0.052) + geoCell.zxy * 0.031) - ${v}(0.5));
+        ${f} geoCurrent = smoothstep(0.42,0.47,dot(geoDrift,${v}(0.9,-0.52,0.78)) + 0.1 * geoRise);
+        ${f} geoLit = dot(finalDiffuse,${v}(0.2,0.5,0.3));
         finalDiffuse *= ${v}(0.052,2.14,1.47) * (0.76 + geoGrain * 0.37);
+        finalDiffuse *= ${v}(1.0) + ${v}(0.0,0.62,0.2) * geoCurrent * (1.0 - geoBank)
+          + geoBlockTone * ${v}(0.0,0.3,0.18);
+        finalDiffuse += ${v}(0.004,1.55,1.75) * geoLit * geoBank * (0.86 + 0.5 * geoBlockTone);
+        finalEmissive += ${v}(0.0,0.11,0.15) * geoBank * geoBank;
         finalEmissive += ${v}(0.006,0.54,1.35) * (1.28 * geoRim + max(0.0,geoGrain - 0.47)*5.8);
         finalEmissive += ${v}(0.72,1.54,1.97) * (geoRim * geoRim);`,
       reef: `${rim}${grain}
@@ -307,7 +357,8 @@ class NativeGeology extends MaterialPluginBase {
             ? contrast +
               `
             ${vec} geoShadow = mix(${v}(1.),${v}(0.66,0.31,0.53), (1.0-geoSun) * (geoShelves + (1.0 - geoShelves)*0.74*(1.0-geoTop)));
-            finalColor = ${wgsl ? "vec4f" : "vec4"}(finalColor.rgb * geoShadow,finalColor.a);`
+            ${vec} geoWarm = mix(${v}(1.0),${v}(1.13,0.82,0.55),(1.0-geoSun)*geoTop);
+            finalColor = ${wgsl ? "vec4f" : "vec4"}(finalColor.rgb * geoShadow * geoWarm,finalColor.a);`
             : contrast,
         CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: finishes[this.finish],
       };
