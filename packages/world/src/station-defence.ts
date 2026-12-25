@@ -30,8 +30,8 @@ import {
   STATION_DEFENCE,
   STATION_STRIKE_REACH_M,
   markAttacker,
-  stationShot,
-  strayShot,
+  patienceEnds,
+  stationHit,
 } from "@sidereal/sim/station-defence";
 import {
   stationDistanceM,
@@ -39,6 +39,7 @@ import {
 } from "@sidereal/sim/station-structure";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
+import { berthClaimOf, isShipClamped } from "./station-berths";
 import { poseOf, stationKnownTo, visibleStations } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
 import {
@@ -197,74 +198,57 @@ function damageEquipment(
 
 // ------------------------------------------------------------------- attackers
 
-/** What a shot of `shipId` from its place means for the stations it knows.
- * `hitId`: what it hit, if anything. `aimed`: it is on its way to somebody, whatever it hits.
- * Call `mark` once the shot has gone off. */
-export function stationsShotAt(
-  ctx: Context,
-  shipId: string,
-  systemId: string,
-  from: { x: number; y: number },
-  hitId = "",
-  aimed = false,
-): { blocked: boolean; mark(): void } {
-  const { db } = ctx,
-    owner = db.ship?.id.find(shipId)?.owner,
-    offended: string[] = [],
-    strayed: string[] = [];
-  let blocked = false;
-  for (const { shipId: contactId, x, y, heading } of stationContacts(
-    ctx,
-    systemId,
-    owner,
-    from,
-  )) {
-    const stationId = contactId.slice(PREFIX.length),
-      host = db.stationPlanHost.stationId.find(stationId)!;
-    const answer = stationShot(stationStructureFor(db, host)!.plan, {
-      from: worldToShip({ x, y, heading, vx: 0, vy: 0, omega: 0 }, [
-        from.x,
-        from.y,
-      ]),
-      hitsStation: contactId === hitId,
-      hitsNobody: !aimed && !hitId,
-    });
-    if (answer === "blocked") blocked = true;
-    else if (answer === "attack") offended.push(contactId);
-    else if (answer === "stray") strayed.push(contactId);
-  }
-  return {
-    blocked,
-    mark() {
-      for (const id of offended) markStationAttack(ctx, id, shipId);
-      for (const id of strayed) noteStrayShot(ctx, id, shipId);
-    },
-  };
+/** The station that a hit on this contact is the business of: itself, or the one whose berth holds
+ * the ship. Ships elsewhere near a station settle it among themselves. */
+function stationStruck({ db }: Context, contactId: string) {
+  if (isStationContact(contactId)) return contactId.slice(PREFIX.length);
+  return isShipClamped(db, contactId)
+    ? berthClaimOf(db, contactId)!.stationId
+    : undefined;
 }
-/** A shot that hit nobody: the first one is only warned of, unless the ship is an attacker already. */
-function noteStrayShot(ctx: Context, contactId: string, shipId: string) {
-  const table = ctx.db.stationCaution,
-    stationId = contactId.slice(PREFIX.length),
-    id = `${stationId}/${shipId}`,
-    now = ctx.timestamp.microsSinceUnixEpoch,
-    fights = (ctx.db.stationAttacker?.id.find(id)?.untilMicros ?? 0n) > now,
-    old = table?.id.find(id) ?? undefined,
-    answer = fights || !table ? "attack" : strayShot(old?.warnedMicros, now);
-  if (answer === "attack") return markStationAttack(ctx, contactId, shipId);
-  if (answer === "same") return;
-  const next = { id, stationId, shipId, warnedMicros: now };
-  if (old) table.id.update(next);
-  else table.insert(next);
-}
-/** `shipId` attacked the station with this contact id. */
-export function markStationAttack(
+/** A round of `shipId` has met this contact. Only that counts: whoever shoots near a station and hits
+ * something else, or nothing, has done nothing to it. */
+export function noteStationHit(
   ctx: Context,
   contactId: string,
   shipId: string,
 ) {
+  const { db } = ctx,
+    table = db.stationCaution;
+  if (!table || isStationContact(shipId)) return;
+  const stationId = stationStruck(ctx, contactId),
+    host = stationId && db.stationPlanHost.stationId.find(stationId),
+    owner = db.ship.id.find(shipId)?.owner;
+  if (
+    !stationId ||
+    !host ||
+    host.stage === "off" ||
+    !owner ||
+    !stationKnownTo(db, host, owner)
+  )
+    return;
+  const id = `${stationId}/${shipId}`,
+    now = ctx.timestamp.microsSinceUnixEpoch,
+    old = table.id.find(id) ?? undefined,
+    { patience, attack } = stationHit(old, now),
+    next = { id, stationId, shipId, ...patience };
+  if (!old) table.insert(next);
+  // A burst does not write with every round.
+  else if (
+    next.saidMicros !== old.saidMicros ||
+    now - old.hitMicros >= 1_000_000n
+  )
+    table.id.update(next);
+  if (attack) markStationAttack(ctx, stationId, shipId);
+}
+/** `shipId` goes on after the last warning. */
+export function markStationAttack(
+  ctx: Context,
+  stationId: string,
+  shipId: string,
+) {
   const table = ctx.db.stationAttacker;
   if (!table) return;
-  const stationId = contactId.slice(PREFIX.length);
   const id = `${stationId}/${shipId}`,
     old = table.id.find(id) ?? undefined,
     now = ctx.timestamp.microsSinceUnixEpoch,
@@ -301,9 +285,8 @@ export function stepStationDefence(ctx: Context) {
     table.id.delete(row.id);
     calm.add(row.stationId);
   }
-  const forgotten = now - BigInt(STATION_DEFENCE.strayS) * 1_000_000n;
   for (const row of [...(ctx.db.stationCaution?.iter() ?? [])])
-    if (row.warnedMicros <= forgotten) ctx.db.stationCaution.id.delete(row.id);
+    if (patienceEnds(row, now)) ctx.db.stationCaution.id.delete(row.id);
   for (const stationId of calm) {
     if (![...table.by_station.filter(stationId)].length)
       standDown(ctx, stationId);
@@ -317,13 +300,18 @@ function ownShipId({ db, sender }: ViewContext) {
       : activeCharacterFor(db, sender);
   return actor?.owner.isEqual(sender) ? actor.shipId : undefined;
 }
-/** Stray shots of the ship that the sender is aboard. */
+/** What stations have said to the ship that the sender is aboard. */
 export function ownStationCautions(ctx: ViewContext) {
   const shipId = ownShipId(ctx);
   return shipId === undefined
     ? []
     : [...ctx.db.stationCaution.by_ship.filter(shipId)].map(
-        ({ stationId, warnedMicros }) => ({ stationId, shipId, warnedMicros }),
+        ({ stationId, step, saidMicros }) => ({
+          stationId,
+          shipId,
+          step,
+          saidMicros,
+        }),
       );
 }
 /** The warning on the screens of the ship that the sender is aboard. */

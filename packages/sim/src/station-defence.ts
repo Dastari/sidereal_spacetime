@@ -1,30 +1,29 @@
 /**
- * Weapons near a plan station (#490): who counts as an attacker, and when the
- * station's guns may shoot at them. Coordinator decision 2026-12-23, not yet
- * confirmed by the owner. Everything that can be tuned is in STATION_DEFENCE; the
- * size of the zone is STATION_DOCKING.noWeaponsM. Pure; the server keeps the marks.
+ * Weapons and a plan station, an outpost or a jump gate (#490): who counts as an attacker, and when
+ * its guns may shoot at them. Owner, 2026-12-25: shooting near something upsets nobody. Only a hit
+ * counts, and only somebody who goes on after three warnings is an attacker. Everything that can be
+ * tuned is in STATION_DEFENCE. Pure; the server keeps the marks.
  */
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
-import { gunMayFire, inNoWeaponsZone } from "./station-docking";
+import { gunMayFire } from "./station-docking";
 
 export const STATION_DEFENCE: {
-  /** "mark": a shot in the zone goes off, and its ship becomes an attacker.
-   * "block": no shot goes off in the zone. */
-  readonly inZone: "mark" | "block";
-  /** Seconds in which a second stray shot counts, after one that was only warned of. */
-  readonly strayS: number;
-  /** Seconds that belong to one stray shot: several guns, or a trigger held too long. */
-  readonly salvoS: number;
-  /** Seconds that a ship stays an attacker after its last offence. */
+  /** Seconds that belong to one incident: a salvo, or a trigger held too long. */
+  readonly incidentS: number;
+  /** Incidents that are only answered with words: a friendly one, "stop", and the last warning. */
+  readonly words: number;
+  /** Quiet seconds after the last hit until everything is forgotten. */
+  readonly forgetS: number;
+  /** Seconds that a ship stays an attacker after its last hit. */
   readonly attackerS: number;
   /** Seconds between the warning and the first shot of the station. */
   readonly warningS: number;
   /** False: guns come switched off, and staff switch them on at a power console. */
   readonly gunsStartOn: boolean;
 } = {
-  inZone: "mark",
-  strayS: 600,
-  salvoS: 3,
+  incidentS: 5,
+  words: 3,
+  forgetS: 300,
   attackerS: 120,
   warningS: 5,
   gunsStartOn: false,
@@ -37,48 +36,49 @@ export const ATTACKER_BERTH_TEXT = "Attackers get no berth here";
 export const STATION_STRIKE_REACH_M = 4;
 
 export interface StationAttacker {
-  /** First offence of this fight; the warning starts here. */
+  /** When it became an attacker; the warning before the first shot starts here. */
   sinceMicros: bigint;
   untilMicros: bigint;
 }
 const micros = (seconds: number) => BigInt(Math.round(seconds * 1e6));
 
-/** What a shot means for the station. `from`: the firing ship, station frame. A
- * shot from outside that hits nothing of the station is nobody's business. `stray`: one in the zone
- * that hits nobody; `strayShot` says whether that is forgiven. */
-export function stationShot(
-  plan: StationPlan,
-  {
-    from,
-    hitsStation,
-    hitsNobody = false,
-  }: { from: StationPoint; hitsStation: boolean; hitsNobody?: boolean },
-  rule = STATION_DEFENCE,
-): "free" | "stray" | "attack" | "blocked" {
-  if (inNoWeaponsZone(plan, from))
-    return rule.inZone === "block"
-      ? "blocked"
-      : hitsNobody && !hitsStation
-        ? "stray"
-        : "attack";
-  return hitsStation ? "attack" : "free";
+/** What a station has said to a ship that hit it. */
+export interface StationPatience {
+  /** The last word: 1 is friendly, 2 is "stop", `words` is the last warning. */
+  step: number;
+  /** When that was said: the incident starts here. */
+  saidMicros: bigint;
+  /** The last hit. */
+  hitMicros: bigint;
 }
-
-/** What a stray shot does, by when this ship was last warned of one. */
-export function strayShot(
-  warnedMicros: bigint | undefined,
+/** One more hit. Hits close together are one incident; going on is a new one every few seconds. */
+export function stationHit(
+  old: StationPatience | undefined,
   nowMicros: bigint,
   rule = STATION_DEFENCE,
-): "warn" | "same" | "attack" {
-  if (
-    warnedMicros === undefined ||
-    nowMicros >= warnedMicros + micros(rule.strayS)
-  )
-    return "warn";
-  return nowMicros < warnedMicros + micros(rule.salvoS) ? "same" : "attack";
+): { patience: StationPatience; attack: boolean } {
+  if (!old || patienceEnds(old, nowMicros, rule))
+    return {
+      patience: { step: 1, saidMicros: nowMicros, hitMicros: nowMicros },
+      attack: false,
+    };
+  const patience = { ...old, hitMicros: nowMicros };
+  if (nowMicros < old.saidMicros + micros(rule.incidentS))
+    return { patience, attack: false };
+  return old.step < rule.words
+    ? {
+        patience: { ...patience, step: old.step + 1, saidMicros: nowMicros },
+        attack: false,
+      }
+    : { patience, attack: true };
 }
+export const patienceEnds = (
+  { hitMicros }: Pick<StationPatience, "hitMicros">,
+  nowMicros: bigint,
+  rule = STATION_DEFENCE,
+) => nowMicros >= hitMicros + micros(rule.forgetS);
 
-/** The mark after an offence. A fight that goes on is not warned of again. */
+/** The mark after a hit that was one too many. A fight that goes on is not warned of again. */
 export function markAttacker(
   old: StationAttacker | undefined,
   nowMicros: bigint,

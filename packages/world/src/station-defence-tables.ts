@@ -1,4 +1,4 @@
-/** Ships that fired near a plan station or hit it (#490). Private: a pilot sees
+/** Ships that went on hitting a plan station after its last warning (#490). Private: a pilot sees
  * only the warning for their own ship, through `own_station_warnings`. */
 import { table, t } from "spacetimedb/server";
 
@@ -16,13 +16,12 @@ export const stationAttacker = table(
     id: t.string().primaryKey(),
     stationId: t.string(),
     shipId: t.string(),
-    /** First offence of this fight. */
+    /** When it became an attacker. */
     sinceMicros: t.u64(),
     untilMicros: t.u64(),
   },
 );
-/** Ships that were warned of a stray shot near a station, for as long as a second one would count.
- * Private: a pilot sees only their own ship's, through `own_station_cautions`. */
+/** What a station has said to a ship that hit it, until it is forgotten. Private: a pilot sees only their own ship's, through `own_station_cautions`. */
 export const stationCaution = table(
   {
     name: "station_caution",
@@ -34,18 +33,24 @@ export const stationCaution = table(
     id: t.string().primaryKey(),
     stationId: t.string(),
     shipId: t.string(),
-    warnedMicros: t.u64(),
+    /** 1: a friendly word, 2: stop, 3: the last warning. */
+    step: t.u8(),
+    /** When that was said. */
+    saidMicros: t.u64(),
+    /** The last hit. */
+    hitMicros: t.u64(),
   },
 );
 export const ownStationCautionProjection = t.row("OwnStationCautionRow", {
   stationId: t.string().primaryKey(),
   shipId: t.string(),
-  warnedMicros: t.u64(),
+  step: t.u8(),
+  saidMicros: t.u64(),
 });
 export const ownStationWarningProjection = t.row("StationWarning", {
   stationId: t.string().primaryKey(),
   shipId: t.string(),
-  /** The last offence: the server's clock, for the countdown. */
+  /** The last hit: the server's clock, for the countdown. */
   markMicros: t.u64(),
   /** From here on the guns may shoot. */
   hostileMicros: t.u64(),

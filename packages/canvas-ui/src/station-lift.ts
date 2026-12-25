@@ -158,14 +158,17 @@ export type StationWayNotice =
   /** The Watch found goods on this person, who has not answered yet. */
   | { kind: "case" }
   | {
-      /** To the pilot of a ship whose shot near a station hit nobody: this one is forgiven. */
-      kind: "stray";
-      station: string;
+      /** To the pilot of a ship that hit a station, a jump gate, or a ship at a berth. */
+      kind: "struck";
+      /** What was hit is a jump gate. */
+      gate: boolean;
+      /** 1: a friendly word, 2: stop, 3: the last warning. */
+      step: number;
       /** On the clock of `performance.now()`. */
       untilMs: number;
     }
   | {
-      /** To the pilot of a ship that fired near a station or hit it. */
+      /** To the pilot of a ship that goes on after the last warning. */
       kind: "attacker";
       station: string;
       /** A gun of the station is switched on. */
@@ -202,11 +205,23 @@ export function stationWayNotice(
               ? "Crank once to shut the other door, again to open this one"
               : "Turn the crank to move this door",
       };
-    case "stray":
-      return {
-        title: `Weapons fire near ${notice.station}`,
-        text: "Next time no berth for 2 minutes",
-      };
+    case "struck": {
+      const it = notice.gate ? "gate" : "station";
+      if (notice.step <= 1)
+        return {
+          title: `Careful, you hit the ${it}`,
+          text: "That can happen. Mind where you aim",
+        };
+      return notice.step === 2
+        ? {
+            title: `Stop firing at the ${it}`,
+            text: "Turn your guns another way",
+          }
+        : {
+            title: "Last warning",
+            text: `Hit the ${it} again and it treats you as an attacker`,
+          };
+    }
     case "attacker": {
       const warning = Math.ceil((notice.hostileAtMs - nowMs) / 1000);
       if (warning > 0 && notice.armed)
@@ -257,7 +272,7 @@ export function drawStationWayNotice(
   const { title, text } = stationWayNotice(notice);
   const accent =
     notice.kind === "no-power" ||
-    notice.kind === "stray" ||
+    (notice.kind === "struck" && notice.step < 3) ||
     (notice.kind === "watch" && notice.stage === "wary") ||
     (notice.kind === "attacker" &&
       (!notice.armed || notice.hostileAtMs > performance.now()))

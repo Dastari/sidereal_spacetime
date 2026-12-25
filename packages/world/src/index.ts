@@ -5393,7 +5393,7 @@ export const ownStationWarnings = db.view(
   t.array(stationDefenceTables.ownStationWarningProjection),
   auth.gameView(stationDefence.ownStationWarnings),
 );
-/** Additive: the first stray shot near a station is only warned of. */
+/** Additive: what a station says to a ship that hit it, before it takes it for an attacker. */
 export const ownStationCautions = db.view(
   { name: "own_station_cautions", public: true },
   t.array(stationDefenceTables.ownStationCautionProjection),

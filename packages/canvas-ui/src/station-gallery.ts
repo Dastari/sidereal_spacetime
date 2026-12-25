@@ -534,15 +534,21 @@ const lift: KitPage = {
           },
         },
         {
-          label: "What a station tells a ship that fired near it",
-          height: 272,
+          label: "What a station tells a ship that hits it, and goes on",
+          height: 404,
           draw: (r) => {
             const now = performance.now();
-            drawStationWayNotice(
-              ui,
-              { ...r, y: r.y + 198, h: 58 },
-              { kind: "stray", station: "Keystone", untilMs: now + 9000 },
-            );
+            for (const step of [1, 2, 3])
+              drawStationWayNotice(
+                ui,
+                { ...r, y: r.y + (step - 1) * 66, h: 58 },
+                {
+                  kind: "struck",
+                  gate: step === 2,
+                  step,
+                  untilMs: now + 9000,
+                },
+              );
             for (const [i, [armed, hostileAtMs]] of (
               [
                 [true, now + 4000],
@@ -552,7 +558,7 @@ const lift: KitPage = {
             ).entries())
               drawStationWayNotice(
                 ui,
-                { ...r, y: r.y + i * 66, h: 58 },
+                { ...r, y: r.y + 198 + i * 66, h: 58 },
                 {
                   kind: "attacker",
                   station: "Keystone",

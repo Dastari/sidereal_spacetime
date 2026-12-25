@@ -13,5 +13,6 @@ import {
 export default __t.row({
   stationId: __t.string().primaryKey().name("station_id"),
   shipId: __t.string().name("ship_id"),
-  warnedMicros: __t.u64().name("warned_micros"),
+  step: __t.u8(),
+  saidMicros: __t.u64().name("said_micros"),
 });

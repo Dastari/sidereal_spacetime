@@ -1503,8 +1503,8 @@ export function createGameUI(
       // The seconds of a station's warning.
       (state.stationNotice?.kind === "attacker"
         ? stationWayNotice(state.stationNotice).text
-        : state.stationNotice?.kind === "stray"
-          ? String(performance.now() < state.stationNotice.untilMs)
+        : state.stationNotice?.kind === "struck"
+          ? `${state.stationNotice.step}${performance.now() < state.stationNotice.untilMs}`
           : "");
     following =
       speechRevision(speechNow()) +
@@ -2297,7 +2297,7 @@ export function createGameUI(
         stationNotice &&
         !(stationLift && state.connected) &&
         !(
-          stationNotice.kind === "stray" &&
+          stationNotice.kind === "struck" &&
           performance.now() >= stationNotice.untilMs
         )
       ) {

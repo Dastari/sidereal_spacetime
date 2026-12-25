@@ -1,7 +1,9 @@
 import { expect, it } from "vitest";
+import { GATE_LOOKS } from "@sidereal/content/jump-gates";
 import { stationAttackNotice } from "./station-attack";
 
 const SECOND = 1_000_000n;
+const ring = Object.values(GATE_LOOKS)[0]!.plan;
 let cautions: object[] = [];
 const db = (...rows: object[]) =>
   ({
@@ -10,6 +12,7 @@ const db = (...rows: object[]) =>
     visibleStations: {
       iter: () => [
         { stationId: "keystone", planId: "keystone", planRevision: 1 },
+        { stationId: "ring", planId: ring.id, planRevision: ring.revision },
       ],
     },
   }) as unknown as Parameters<typeof stationAttackNotice>[0];
@@ -39,17 +42,17 @@ it("counts on the server's clock, however wrong the player's own is", () => {
   expect(next.hostileAtMs).toBeLessThan(later);
 });
 
-it("says for a few seconds that a stray shot is forgiven once, unless there is more to fear", () => {
-  const warnedMicros = 5000n * SECOND;
-  cautions = [{ stationId: "keystone", shipId: "wren", warnedMicros }];
-  const now = performance.now(),
-    stray = stationAttackNotice(db(), now);
-  expect(stray).toMatchObject({ kind: "stray", station: "Keystone" });
-  expect(stationAttackNotice(db(row(warnedMicros)), now)?.kind).toBe(
-    "attacker",
-  );
+it("says for a few seconds what a station or a gate has said, unless there is more to fear", () => {
+  const saidMicros = 5000n * SECOND,
+    word = (stationId: string, step: number) => {
+      cautions = [{ stationId, shipId: "wren", step, saidMicros }];
+      return stationAttackNotice(db());
+    };
+  expect(word("keystone", 1)).toMatchObject({ kind: "struck", gate: false });
+  expect(word("ring", 3)).toMatchObject({ gate: true, step: 3 });
+  expect(stationAttackNotice(db(row(saidMicros)))?.kind).toBe("attacker");
   // Later the server's clock has gone on, which any newer row tells.
-  stationAttackNotice(db(row(warnedMicros + 10n * SECOND)));
+  stationAttackNotice(db(row(saidMicros + 10n * SECOND)));
   expect(stationAttackNotice(db())).toBeUndefined();
   cautions = [];
 });

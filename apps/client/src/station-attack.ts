@@ -1,6 +1,7 @@
-/** What the pilot reads after a shot near a station (#490). The server keeps the
+/** What the pilot reads after hitting a station or a jump gate (#490). The server keeps the
  * marks; this only says when its guns may shoot and for how long. */
 import type { StationWayNotice } from "@sidereal/canvas-ui/station-lift";
+import { gateLookOfPlan } from "@sidereal/content/jump-gates";
 import type { DbConnection } from "@sidereal/net";
 import { hostedStation } from "@sidereal/sim/station-structure";
 import { serverSeconds } from "./station-docking";
@@ -9,27 +10,28 @@ type Db = Pick<
   DbConnection["db"],
   "ownStationWarnings" | "ownStationCautions" | "visibleStations"
 >;
-/** Long enough to read what a stray shot does the next time. */
-const STRAY_MS = 9_000;
+/** Long enough to read. */
+const WORD_MS = 9_000;
+const hostOf = (db: Db, id: string) =>
+  [...db.visibleStations.iter()].find(({ stationId }) => stationId === id);
 const nameOf = (db: Db, id: string) => {
-  const host = [...db.visibleStations.iter()].find(
-    ({ stationId }) => stationId === id,
-  );
+  const host = hostOf(db, id);
   return host && hostedStation(host)?.plan.name;
 };
-/** A stray shot that is forgiven. */
-function strayNotice(db: Db, nowMs: number): StationWayNotice | undefined {
+/** The last thing a station said. */
+function wordNotice(db: Db, nowMs: number): StationWayNotice | undefined {
   const rows = [...db.ownStationCautions.iter()];
   if (!rows.length) return;
-  const last = rows.reduce((a, b) => (b.warnedMicros > a.warnedMicros ? b : a)),
+  const last = rows.reduce((a, b) => (b.saidMicros > a.saidMicros ? b : a)),
     sinceS =
-      serverSeconds(rows.map((row) => row.warnedMicros)) -
-      Number(last.warnedMicros) / 1e6,
-    untilMs = nowMs + STRAY_MS - sinceS * 1000;
+      serverSeconds(rows.map((row) => row.saidMicros)) -
+      Number(last.saidMicros) / 1e6,
+    untilMs = nowMs + WORD_MS - sinceS * 1000;
   return untilMs > nowMs
     ? {
-        kind: "stray",
-        station: nameOf(db, last.stationId) ?? "the station",
+        kind: "struck",
+        gate: !!gateLookOfPlan(hostOf(db, last.stationId)?.planId ?? ""),
+        step: last.step,
         untilMs,
       }
     : undefined;
@@ -41,7 +43,7 @@ export function stationAttackNotice(
   nowMs = performance.now(),
 ): StationWayNotice | undefined {
   const rows = [...db.ownStationWarnings.iter()];
-  if (!rows.length) return strayNotice(db, nowMs);
+  if (!rows.length) return wordNotice(db, nowMs);
   const server = serverSeconds(rows.map(({ markMicros }) => markMicros)),
     here = (micros: bigint) => nowMs + (Number(micros) / 1e6 - server) * 1000,
     row = rows.reduce((a, b) => (b.untilMicros > a.untilMicros ? b : a));

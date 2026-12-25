@@ -58,8 +58,8 @@ import { findHitShipSalvageDrone } from "./ship-salvage-drone";
 import {
   applyStationStrike,
   isStationContact,
+  noteStationHit,
   stationContacts,
-  stationsShotAt,
 } from "./station-defence";
 import { mountDisabled } from "./ship-shields";
 import { spawnMissiles, visibleMissiles, type Payload } from "./missile-flight";
@@ -696,19 +696,6 @@ export function resolve(
   if (target && !intercept && !droneHit && hit?.shipId !== target)
     return "Blocked";
   if (trace?.ownHull) return "Own hull in the way";
-  // Shooting down a missile or drone harms nobody directly. A missile counts from its launch.
-  const peace =
-    field && !intercept && !droneHit
-      ? stationsShotAt(
-          ctx,
-          shipId,
-          field.source.systemId,
-          field.source,
-          launched ? "" : hit?.shipId,
-          launched,
-        )
-      : undefined;
-  if (peace?.blocked) return "No weapons near the station";
   const sequence = (prior?.sequence ?? 0n) + 1n;
   if (chargeMicros && !charged) {
     const readyMicros = now + chargeMicros;
@@ -813,8 +800,8 @@ export function resolve(
     if (typeof result === "string") return result;
     damage = result.damage;
     offsetM = result.offsetM;
+    noteStationHit(ctx, hit.shipId, shipId);
   }
-  peace?.mark();
   ammo.commit();
   if (bank) ctx.db.shipRailCharge.key.update(dissipated(bank));
   if (charge) {

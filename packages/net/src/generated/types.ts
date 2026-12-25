@@ -3496,7 +3496,8 @@ export type OwnStationCargoStatus = __Infer<typeof OwnStationCargoStatus>;
 export const OwnStationCautionRow = __t.object("OwnStationCautionRow", {
   stationId: __t.string(),
   shipId: __t.string(),
-  warnedMicros: __t.u64(),
+  step: __t.u8(),
+  saidMicros: __t.u64(),
 });
 export type OwnStationCautionRow = __Infer<typeof OwnStationCautionRow>;
 
@@ -5959,7 +5960,9 @@ export const StationCaution = __t.object("StationCaution", {
   id: __t.string(),
   stationId: __t.string(),
   shipId: __t.string(),
-  warnedMicros: __t.u64(),
+  step: __t.u8(),
+  saidMicros: __t.u64(),
+  hitMicros: __t.u64(),
 });
 export type StationCaution = __Infer<typeof StationCaution>;
 
