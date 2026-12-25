@@ -121,8 +121,8 @@ import EvaSetSuitReducer from "./eva_set_suit_reducer";
 import EvaToggleMaglockReducer from "./eva_toggle_maglock_reducer";
 import ExchangeSuitLockerReducer from "./exchange_suit_locker_reducer";
 import ExplainRuleReducer from "./explain_rule_reducer";
-import FillCanisterFromShipReducer from "./fill_canister_from_ship_reducer";
 import FieldBenchReducer from "./field_bench_reducer";
+import FillCanisterFromShipReducer from "./fill_canister_from_ship_reducer";
 import FillQuantumTankReducer from "./fill_quantum_tank_reducer";
 import FireShipMountAtReducer from "./fire_ship_mount_at_reducer";
 import FireWeaponReducer from "./fire_weapon_reducer";
@@ -1972,13 +1972,17 @@ const tablesSchema = __schema({
   }, VisibleShipTowsRow),
   visibleShipTubes: __table({
     name: 'visible_ship_tubes',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipTubesRow),
   visibleShipWakes: __table({
     name: 'visible_ship_wakes',
     indexes: [
     ],
     constraints: [
     ],
-  }, VisibleShipTubesRow),
   }, VisibleShipWakesRow),
   visibleShipWounds: __table({
     name: 'visible_ship_wounds',
@@ -2218,8 +2222,8 @@ const reducersSchema = __reducers(
   __reducerSchema("eva_toggle_maglock", EvaToggleMaglockReducer),
   __reducerSchema("exchange_suit_locker", ExchangeSuitLockerReducer),
   __reducerSchema("explain_rule", ExplainRuleReducer),
-  __reducerSchema("fill_canister_from_ship", FillCanisterFromShipReducer),
   __reducerSchema("field_bench", FieldBenchReducer),
+  __reducerSchema("fill_canister_from_ship", FillCanisterFromShipReducer),
   __reducerSchema("fill_quantum_tank", FillQuantumTankReducer),
   __reducerSchema("fire_ship_mount_at", FireShipMountAtReducer),
   __reducerSchema("fire_weapon", FireWeaponReducer),
