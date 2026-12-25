@@ -370,7 +370,8 @@ export function developerLook(
   }
   const ships = near(inSystem(allShipMotions<ShipMotionRow>(db))).map((m) => {
     const exterior = publishedShipExterior(db, m.shipId),
-      flown = db.gameShipAccess.shipId.find(m.shipId)?.characterId;
+      flown = db.gameShipAccess.shipId.find(m.shipId)?.characterId,
+      instance = db.constructionInstance.id.find(m.shipId);
     return {
       id: m.shipId,
       name: db.ship.id.find(m.shipId)?.name ?? "",
@@ -379,6 +380,7 @@ export function developerLook(
       ...{ heading: m.heading, omega: m.omega },
       asset: exterior.publishedExteriorAssetId,
       assetRevision: Number(exterior.appearanceRevision),
+      revision: Number(instance?.revision ?? 0n),
     };
   });
   // A station is wider than the circle somebody looks at.

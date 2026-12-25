@@ -160,8 +160,10 @@ describe("Ship Hall build queue UI states (#986)", () => {
     expect(view.notice.title).toBe("Build paused");
     expect(view.notice.detail).toContain("Drone bay has no power");
     expect(view.notice.detail).toMatch(/you get everything back/i);
-    // Drones stop welding when the queue is paused.
-    expect(queueRepairBays([q], 12_500)).toEqual([]);
+    // Drones stop welding when the queue is paused; the piece stays as far as it is built.
+    const [bay] = queueRepairBays([q], 12_500);
+    expect(JSON.parse(bay!.dronesJson)).toEqual([]);
+    expect(JSON.parse(bay!.buildStageJson!)).toMatchObject({ paused: true });
   });
 
   it("done: when queue finishes and clears, no active build drones remain and confirm shows ready when stocked", () => {
