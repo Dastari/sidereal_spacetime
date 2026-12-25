@@ -1114,6 +1114,9 @@ export class CanvasUI {
   private readonly padPointer: ReturnType<typeof createPadPointer>;
   /** Only these editor shortcuts may reach the canvas host during this frame. */
   sceneKeyCodes?: ReadonlySet<string>;
+  /** Whether a line is being drawn in the room now. Then the sticks of a
+   * controller move its end and nobody walks. Set anew in every frame. */
+  sceneDraws?: () => boolean;
   private active?: {
     hit: Hit;
     x: number;
@@ -1283,7 +1286,12 @@ export class CanvasUI {
       this.rasterFrame = requestAnimationFrame(paint);
     }
     this.ctx = this.texture.getContext() as CanvasRenderingContext2D;
-    this.padPointer = createPadPointer(this, undefined, () => this.padEdits);
+    this.padPointer = createPadPointer(
+      this,
+      undefined,
+      () => this.padEdits,
+      () => !!this.sceneDraws?.(),
+    );
     canvas.addEventListener("pointerdown", this.down, true);
     canvas.addEventListener("pointermove", this.move, true);
     canvas.addEventListener("pointerup", this.up, true);
@@ -2295,6 +2303,7 @@ export class CanvasUI {
     this.passiveRegions = undefined;
     this.allowScenePointer = false;
     this.sceneKeyCodes = undefined;
+    this.sceneDraws = undefined;
     this.fluid = false;
     this.wakeAt = 0;
     this.actionMenu = undefined;
