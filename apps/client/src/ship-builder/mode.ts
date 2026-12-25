@@ -123,9 +123,9 @@ const designOf = (ship: BuilderShip) => {
 };
 
 const structureSignature = (doc: ShipPrefabDocumentV1) => {
-  const hull = (
-    doc.volumes.find((v) => v.kind === "hull" && v.deck === 0)?.tiles ?? []
-  )
+  const hull = doc.volumes
+    .filter((v) => v.deck === 0)
+    .flatMap((v) => v.tiles)
     .map((t) => `${t.shape}:${t.x},${t.y},${t.rot},${t.reflected ? 1 : 0}`)
     .sort()
     .join(";");
