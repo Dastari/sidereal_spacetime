@@ -69,6 +69,7 @@ import {
   mostTaken,
   payMany,
   payPrice,
+  purseAfterSale,
   shelfNow,
   takesMore,
 } from "@sidereal/sim/station-economy";
@@ -803,6 +804,15 @@ export function openStationShopService(
                         defaultPrefabComponentCatalog(),
                       ),
                       stock: row.stock,
+                      thenPays: Number(
+                        purseAfterSale(
+                          {
+                            credits: BigInt(trade.view.purse ?? 0),
+                            sinceMicros: 0n,
+                          },
+                          BigInt(ship.price),
+                        ),
+                      ),
                       built: row.doneKg / ship.massKg,
                       waitsFor: (
                         JSON.parse(row.waitsForJson) as string[]

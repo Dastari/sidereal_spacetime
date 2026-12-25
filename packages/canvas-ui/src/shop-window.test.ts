@@ -229,6 +229,7 @@ it("holds the ships of the yard against one's own, and says what is missing", ()
       { ...base, id: "a", name: "Curlew", price: 40_000, facts },
       {
         ...{ ...base, id: "b", name: "Vireo", price: 50_000 },
+        thenPays: 15_000,
         facts: { ...facts, guns: 2, cargoM2: 0 },
       },
     ],
@@ -248,6 +249,9 @@ it("holds the ships of the yard against one's own, and says what is missing", ()
   expect(first).toMatch(/35,000 credits short/);
   expect(first).toMatch(
     /empty WREN for 20,000 credits. .* costs you 20,000 credits/,
+  );
+  expect(first).toMatch(
+    /for 15,000 credits, or for 20,000 credits when .* costs you 35,000 credits/,
   );
   expect(first).toMatch(/Compared with WREN/);
   expect(first).toMatch(/2 → None/);

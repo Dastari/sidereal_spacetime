@@ -28,6 +28,8 @@ export interface YardShipView {
   readonly built: number;
   /** Names of goods that the shops are short of. */
   readonly waitsFor: readonly string[];
+  /** What the shops can pay for an old ship once this one is bought. Without it: enough. */
+  readonly thenPays?: number;
   readonly facts?: ShipFacts;
 }
 /** A ship of the player at this station, as the yard looks at it. */
@@ -70,7 +72,7 @@ export interface ShopYardOptions {
   readonly ask: (id: string) => void;
   readonly buy: (id: string, price: number) => void;
 }
-/** What the yard pays when its shops have the money, which they have once somebody buys a ship there. */
+/** What the yard pays when its shops have the money. */
 const worth = (ship: YardOwnShip) => ship.worth ?? ship.credits;
 const PAD = 14;
 const LINE = 19;
@@ -170,7 +172,7 @@ function drawOwnShips(
         ? [
             say(
               ui,
-              `The yard would pay ${credits(worth(ship))} for it, but not now:`,
+              `It is worth ${credits(worth(ship))} to the yard, but cannot be sold now:`,
               w,
             ),
           ]
@@ -353,16 +355,17 @@ export function drawShopYard(
       ship.stock ? palette.green : palette.text,
       3,
     );
-    const short = ship.price - balance;
+    const short = ship.price - balance,
+      brings = trade ? Math.min(worth(trade), ship.thenPays ?? Infinity) : 0;
     const money = [
       ...(short > 0
         ? [say(ui, `You are ${credits(short)} short.`, w, palette.gold)]
         : []),
-      ...(trade && worth(trade)
+      ...(trade && brings
         ? [
             say(
               ui,
-              `When it is yours, the yard buys your empty ${nameText(trade.name)} for ${credits(worth(trade))}. The change then costs you ${credits(Math.max(0, ship.price - worth(trade)))}.`,
+              `When it is yours, the yard buys your empty ${nameText(trade.name)} for ${credits(brings)}${brings < worth(trade) ? `, or for ${credits(worth(trade))} when the shops have more money, which comes in every day` : ""}. The change then costs you ${credits(Math.max(0, ship.price - brings))}.`,
               w,
               palette.muted,
             ),

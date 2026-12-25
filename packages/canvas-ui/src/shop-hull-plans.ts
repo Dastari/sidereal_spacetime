@@ -548,7 +548,7 @@ export function drawShopHullPlans(
       ny,
       innerW,
       narrow,
-      "3. Shipyard work (material you made yourself, or research data)",
+      "3. Shipyard work (material or research data)",
       `have ${tonnes(next.trialKgHave)}, need ${tonnes(next.trialKgNeed)}`,
       next.shipyardWorkDone
         ? 1
