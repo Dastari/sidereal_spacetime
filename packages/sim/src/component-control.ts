@@ -173,25 +173,40 @@ export function readControl(
           at.set(end, [...(at.get(end) ?? []), line]);
     ends.set(c, at);
   }
-  /** Who reaches a working source on whole lines, a channel at a time. */
-  const fed = new Map<ControlChannel, Set<string>>();
-  for (const c of CONTROL_CHANNELS) {
+  const reached = (
+    c: ControlChannel,
+    from: (part: Known) => boolean,
+    cutToo: boolean,
+  ) => {
     const at = ends.get(c)!,
-      seen = new Set(
-        [...parts.values()].filter((p) => gives(p, c)).map((p) => p.id),
-      ),
+      seen = new Set([...parts.values()].filter(from).map((p) => p.id)),
       queue = [...seen];
     for (let id = queue.pop(); id !== undefined; id = queue.pop())
       for (const line of at.get(id) ?? []) {
-        if (line.cut) continue;
+        if (line.cut && !cutToo) continue;
         const next = line.from === id ? line.to : line.from;
         if (!seen.has(next)) {
           seen.add(next);
           queue.push(next);
         }
       }
-    fed.set(c, seen);
-  }
+    return seen;
+  };
+  /** Who reaches a working source on whole lines, a channel at a time. */
+  const fed = new Map(
+    CONTROL_CHANNELS.map((c) => [c, reached(c, (p) => gives(p, c), false)]),
+  );
+  /** A ship's pipe carries coolant or fuel: what stands on it says which. */
+  const meant = new Map(
+    (["coolant", "fuel"] as const).map((c) => [
+      c as ControlChannel,
+      reached(
+        c,
+        (p) => gives({ ...p, on: true, destroyed: false, running: true }, c),
+        true,
+      ),
+    ]),
+  );
 
   return [...parts.values()].map((part): ControlReading => {
     const { id, def, on, destroyed, supply, running, energyJ } = part,
@@ -211,7 +226,9 @@ export function readControl(
       const short = supply !== undefined && supply < 0.995 && !generates;
       for (const c of CONTROL_CHANNELS) {
         if (!def.ports.some((port) => takes(port, c))) continue;
-        const own = ends.get(c)!.get(id) ?? [];
+        const own = (ends.get(c)!.get(id) ?? []).filter(
+          (l) => l.channel !== "fluid" || meant.get(c)?.has(id),
+        );
         // Without a drawn line the ship's common lines serve it.
         if (!own.length) continue;
         const cut = own.filter((l) => l.cut).length;
