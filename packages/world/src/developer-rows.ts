@@ -12,6 +12,7 @@ import type world from "./index";
 import { archiveRow } from "./ship-operator";
 import { settleShipMotion } from "./ship-motion";
 import { dropCompactShown, settleShip } from "./ship-running";
+import { notePartRow } from "./ship-parts-kept";
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -209,6 +210,11 @@ export function forgetMoments({ db }: Context, shipId: string) {
   for (const [table, rows] of gather(db, MOMENTARY, (r) => r.shipId === shipId))
     for (const row of rows) handleOf(db, table)!.delete(row);
 }
+/** Out of the world for good: a ship that the server itself brought in. */
+export function deleteRows(ctx: Context, rows: Taken) {
+  for (const [table, list] of rows)
+    for (const row of list) handleOf(ctx.db, table)!.delete(row);
+}
 /** Out of the world and into the archive of this operation. */
 export function takeRows(
   ctx: Context,
@@ -274,6 +280,7 @@ export function putRows(ctx: Context, rows: { table: string; row: Row }[]) {
   for (const { table, row } of rows) {
     const handle = handleOf(ctx.db, table);
     if (!handle) throw new SenderError("The game has changed since then");
+    notePartRow(ctx.db, table, row);
     try {
       handle.insert(row);
     } catch {

@@ -459,7 +459,8 @@ export const RULE_LIMITS = {
   notes: 16,
   /** Of one quest. */
   steps: 12,
-  rewardItems: 6,
+  /** As many as a set of armour has pieces. */
+  rewardItems: 8,
   /** Quests a player can have at once, and jobs among them. */
   quests: 10,
   /** Failures in a row before a definition stops. */

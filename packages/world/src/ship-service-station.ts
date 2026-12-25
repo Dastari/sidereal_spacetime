@@ -4,6 +4,7 @@ import { SERVICE_DEPOTS } from "@sidereal/content/star-systems";
 import { SPATIAL_CELL_WIDTH_METERS } from "@sidereal/sim/spatial-cells";
 import { shipMotionOf } from "./ship-motion";
 import { remembers } from "./ship-place";
+import { berthClaimOf } from "./station-berths";
 type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db">;
 type ServiceMotion = {
   systemId: string;
@@ -30,6 +31,14 @@ export function serviceStation(
   shipId: string,
   knownMotion?: ServiceMotion,
 ) {
+  // A station that people walk in serves whatever lies at one of its berths.
+  const claim = berthClaimOf(db, shipId),
+    host =
+      claim?.phase === "docked"
+        ? db.stationPlanHost?.stationId.find(claim.stationId)
+        : undefined;
+  if (host)
+    return { shipId, stationId: host.stationId, stationName: host.name };
   // Inside views (`remembers(db)`), check coarse cell bounds before reading
   // `ship_world_motion` so open-space flight does not re-run `own_rearm_station`
   // at every 20 Hz step (#361).

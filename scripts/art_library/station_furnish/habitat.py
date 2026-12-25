@@ -281,24 +281,91 @@ def _(p):
     p.solid((-1.5, -0.08, 1.5, 0.08, 2.45))
 
 
-@fitting("bunk.cell", (1.0, 2.0, 0.7), "Bed of a cell: a steel shelf with a thin mattress; the head is at +Y", "habitat")
+@fitting("bunk.cell", (1.0, 2.0, 0.7), "Bed of a cell: a riveted steel box with locked drawers, an orange mattress and a folded blanket; the head is at +Y", "habitat")
 def _(p):
-    p.box("metal", (-0.46, 0.46), (-0.97, 0.97), (0.30, 0.38), 0.014, shade=0.8)
-    for y in (-0.80, 0.80):
-        p.box("metal", (-0.40, 0.40), (y - 0.03, y + 0.03), (0, 0.31), 0.006, shade=GRAPHITE * 1.6, skip="du")
-    cloth(p, "primary", (-0.43, 0.43), (-0.94, 0.94), (0.38, 0.47), 0.035, 0.9, "cargo:blue")
-    cloth(p, "primary", (-0.31, 0.31), (0.56, 0.90), (0.46, 0.55), 0.04)
-    cloth(p, "primary", (-0.45, 0.45), (-0.95, -0.40), (0.42, 0.51), 0.035, 0.8, "cargo:dark")
+    w, a = 0.46, 0.96
+    p.box("dark", (-w + 0.06, w - 0.06), (-a + 0.06, a - 0.04), (0, 0.08), 0, skip="d")
+    p.box("metal", (-w, w), (-a, a), (0.07, 0.36), 0.022, 1, 0.9)
+    for s in (-1, 1):
+        with p.at(0, 0, 0, s * pi / 2):
+            # Two drawers with a flat lock each, a warm line above them.
+            for k in (-1, 1):
+                x0, x1 = sorted((k * 0.03, k * 0.86))
+                panel(p, "secondary", x0, 0.10, x1, 0.275, -w, 0.04, 0.016, 0.010, 1.7)
+                m = (x0 + x1) / 2
+                p.box("metal", (m - 0.045, m + 0.045), (-w - 0.026, -w - 0.014), (0.155, 0.225), 0.008, shade=1.3)
+                with p.pin("signal"):
+                    p.plate("emit_b", m - 0.010, 0.178, m + 0.010, 0.202, -w - 0.0265, 0)
+            p.box("emit_b", (-0.84, 0.84), (-w - 0.004, -w + 0.01), (0.298, 0.316), 0, skip="b")
+    # Raised rim that holds the mattress, then the mattress in three quilted parts.
+    for s in (-1, 1):
+        x0, x1 = sorted((s * w, s * (w - 0.035)))
+        p.box("metal", (x0, x1), (-a, a), (0.34, 0.41), 0.010, 1, 1.15, skip="d")
+    p.box("metal", (-w, w), (-a, -a + 0.035), (0.34, 0.41), 0.010, 1, 1.15, skip="d")
+    for y0, y1 in ((-0.92, -0.32), (-0.315, 0.285), (0.29, 0.89)):
+        with p.pin("cargo:amber"):
+            p.box("primary", (-0.418, 0.418), (y0, y1), (0.35, 0.47), 0.035, 2, 1.0)
+    # Blanket over the foot, folded back with its pale side out, and a flat pillow.
+    cloth(p, "primary", (-0.438, 0.438), (-0.945, -0.42), (0.40, 0.492), 0.035, 1.25, "cargo:blue")
+    cloth(p, "primary", (-0.441, 0.441), (-0.52, -0.36), (0.405, 0.502), 0.035, 1.0, "paper")
+    with p.fine(), p.pin("cargo:blue"):
+        p.plate("primary", -0.40, -0.485, 0.40, -0.460, 0.5025, 0, "top", 1.2)
+    cloth(p, "primary", (-0.30, 0.30), (0.52, 0.84), (0.455, 0.545), 0.04)
+    # Steel head end with a cup shelf, a small lamp behind a grille and a ring for the cuffs.
+    p.prism("metal", octagon(-w, 0.07, w, 0.70, (0, 0, 0.09, 0.09)), a - 0.045, a + 0.02, "y", 0.014, 1, 1.0)
+    p.prism("accent", octagon(-0.36, 0.52, 0.36, 0.645, 0.03), a - 0.062, a - 0.04, "y", 0.010, 1, 1.0)
+    with p.pin("lamp"):
+        p.box("emit_a", (-0.24, 0.24), (a - 0.072, a - 0.058), (0.592, 0.616), 0)
+    with p.at(0, a + 0.02, 0, pi):
+        p.plate("metal", -0.34, 0.16, 0.34, 0.60, -0.0015, 0.05, shade=0.6, steps=1)
+    p.tube("metal", fillet([(-0.10, -a, 0.24), (-0.10, -a - 0.028, 0.24), (0.10, -a - 0.028, 0.24), (0.10, -a, 0.24)], 0.02, steps=1), 0.011, 6, shade=1.4)
+    with p.fine():
+        for x in (-0.36, 0.36):
+            for z in (0.13, 0.30):
+                with p.at(x, -a, z, 0, pi / 2):
+                    p.cylinder("metal", (0, 0), 0.018, (0, 0.010), 8, 0, 1.5)
 
 
-@fitting("toilet.steel", (0.6, 0.7, 1.05), "Steel toilet with a hand basin on top, for cells", "habitat")
+@fitting("toilet.steel", (0.6, 0.7, 1.05), "Steel toilet for cells: a hand basin with a tap on top, paper in a niche, one push button", "habitat")
 def _(p):
-    bowl(p, "metal", 1.0, 0.33)
-    p.box("metal", (-0.24, 0.24), (0.08, 0.34), (0.30, 0.96), 0.02, 2, 0.95, skip="b")
-    o = cut_rect((-0.19, 0.19), (0.11, 0.30), 0.05)
-    p.flat("dark", o, 0, 0, 0.962, "top", 1.8)
-    p.tube("metal", fillet([(0, 0.31, 0.95), (0, 0.31, 1.04), (0, 0.22, 1.04)], 0.03, steps=2), 0.013, 5)
-    p.solid((-0.25, -0.19, 0.25, 0.35, 1.05))
+    from cabin import sink, top_with_hole
+
+    # The column behind the bowl; the basin is sunk into its top.
+    p.box("dark", (-0.24, 0.24), (0.06, 0.33), (0, 0.07), 0, skip="d")
+    p.box("metal", (-0.27, 0.27), (0.03, 0.34), (0.06, 0.90), 0.018, 1, 0.95, skip="u")
+    p.caps.pop()
+    hole = ((-0.17, 0.17), (0.075, 0.265))
+    top_with_hole(p, "metal", (-0.285, 0.285), (0.0, 0.345), (0.895, 0.945), hole, 1.25, 0.012)
+    sink(p, *hole[0], *hole[1], 0.945, True)
+    p.tube("metal", fillet([(0, 0.305, 0.94), (0, 0.305, 1.035), (0, 0.18, 1.035), (0, 0.18, 0.995)], 0.03, steps=2), 0.014, 6, shade=1.4)
+    p.box("accent", (-0.274, 0.274), (0.022, 0.345), (0.845, 0.873), 0, skip="b")
+    panel(p, "secondary", -0.235, 0.40, 0.235, 0.82, 0.03, 0.05, 0.018, 0.010, 1.7)
+    # Push button with its lamp at the left, a roll of paper in a niche at the right.
+    p.box("metal", (-0.185, -0.075), (-0.004, 0.014), (0.63, 0.74), 0.010, shade=1.4)
+    p.plate("emit_a", -0.155, 0.660, -0.105, 0.710, -0.0045, 0.012)
+    p.plate("dark", 0.045, 0.60, 0.195, 0.75, 0.0105, 0.02, shade=1.2)
+    with p.at(0.12, 0.0, 0.675, pi / 2), p.pin("paper"):
+        p.prism("primary", ring(0.052, 12), -0.055, 0.055, "x", 0)
+    with p.fine():
+        for x, z in ((-0.21, 0.44), (0.21, 0.44), (-0.21, 0.78), (0.21, 0.78)):
+            with p.at(x, 0.012, z, 0, pi / 2):
+                p.cylinder("metal", (0, 0), 0.011, (0, 0.006), 8, 0, 1.5)
+    for s in (-1, 1):
+        with p.at(0, 0.185, 0, s * pi / 2):
+            panel(p, "secondary", -0.12, 0.12, 0.12, 0.80, -0.27, 0.04, 0.014, 0.008, 1.5)
+    # The bowl: steel with a black seat of rubber, bolted to the deck.
+    bowl(p, "metal", 1.15, 0.165)
+    with p.pin("cargo:dark"):
+        o, i = cut_rect((-0.178, 0.178), (-0.343, 0.067), 0.10), cut_rect((-0.105, 0.105), (-0.270, 0.0), 0.06)
+        for k in range(8):
+            j = (k + 1) % 8
+            p.face("primary", [(*o[k], 0.332), (*o[j], 0.332), (*i[j], 0.332), (*i[k], 0.332)], shade=1.3)
+            p.face("primary", [(*o[j], 0.332), (*o[k], 0.332), (*o[k], 0.318), (*o[j], 0.318)], shade=1.3)
+    p.cbox("metal", (-0.19, 0.19), (-0.30, 0.08), (0, 0.022), 0.05, 0.009, 1, 0.8, "d")
+    with p.fine():
+        for x in (-0.155, 0.155):
+            p.cylinder("metal", (x, -0.23), 0.016, (0.02, 0.034), 8, 0, 1.5)
+    p.solid((-0.27, -0.35, 0.27, 0.35, 1.05))
 
 
 @fitting("rack.evidence.2", (2, 0.6, 2.1), "Evidence shelf: sealed boxes with labels and red tape, bags in trays", "habitat")

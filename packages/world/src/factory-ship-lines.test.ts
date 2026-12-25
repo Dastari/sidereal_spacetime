@@ -14,6 +14,7 @@ import { prefabShipSpawner } from "./ship-assign";
 import { LINE_ABOARD } from "./factory-floor-space";
 import { shipRestOf, wakeShipPower } from "./ship-rest";
 import { isShipClamped } from "./station-berths";
+import { updatePart } from "./ship-parts-kept";
 
 vi.mock("./station-berths", { spy: true });
 // Whole ships are built and flown here, on machines that may be busy.
@@ -232,7 +233,7 @@ test("without power the order waits, and goes on when power is back", () => {
       for (const device of devices) {
         const { mountId } = device;
         // Batteries are full again and the reactor runs, as after a repair.
-        if (alive) ctx.db.shipPowerDevice.id.update(device);
+        if (alive) updatePart(ctx.db, "shipPowerDevice", device);
         const id = `${shipId}|${mountId}`;
         ctx.db.shipComponentDamage.id.delete(id);
         if (!alive)

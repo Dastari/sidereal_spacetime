@@ -30,6 +30,7 @@ import {
   type MapPoint,
   type SystemMapDocument,
 } from "@sidereal/content/system-map";
+import { CARVING, isMassive } from "./rock-carving";
 import { SPATIAL_CELL_WIDTH_METERS } from "./spatial-cells";
 import { compileZonePath } from "./zone-path";
 
@@ -721,9 +722,9 @@ export function fieldRocksInCell(
     const rng = makeRng(hashCell(field.seed, field.id, cellX, cellY, slot + 1));
     const gx = slot % grid;
     const gy = Math.floor(slot / grid);
-    const x = cellMinX + (gx + 0.12 + rng() * 0.76) * subW;
-    const y = cellMinY + (gy + 0.12 + rng() * 0.76) * subW;
-    const height =
+    let x = cellMinX + (gx + 0.12 + rng() * 0.76) * subW;
+    let y = cellMinY + (gy + 0.12 + rng() * 0.76) * subW;
+    let height =
       field.depth > 0
         ? origin.height + (rng() - 0.5) * field.depth
         : origin.height;
@@ -732,12 +733,18 @@ export function fieldRocksInCell(
     const prob = Math.min(1, acceptScale * weight);
     if (!(prob > 0) || rng() >= prob) continue;
 
-    const radius = sampleRockRadius(
-      field.minRadius,
-      field.maxRadius,
-      distribution,
-      rng,
+    const radius = Math.min(
+      CARVING.maxRadiusM,
+      sampleRockRadius(field.minRadius, field.maxRadius, distribution, rng),
     );
+    if (isMassive(radius)) {
+      // Lies in the plane of the ships, which carve it, and so far inside its cell that no rock of the
+      // next one can be in it.
+      const room = Math.min(W / 2, radius + CARVING.minRadiusM);
+      x = Math.max(cellMinX + room, Math.min(cellMaxX - room, x));
+      y = Math.max(cellMinY + room, Math.min(cellMaxY - room, y));
+      height = 0;
+    }
     // Keep rocks separated so they never overlap inside the cell.
     let overlaps = false;
     for (const prev of rocks) {
@@ -778,7 +785,8 @@ export function fieldRocksInCell(
 
 /**
  * Deterministic relocation for a depleted rock after its ~3-day respawn window:
- * places the returned rock at a new valid spot inside the field with fresh veins.
+ * places the returned rock at a new valid spot inside the field with fresh veins. A massive rock is a
+ * place of its own and comes back where it was.
  */
 export function relocatedFieldRock(
   field: AsteroidField,
@@ -798,6 +806,15 @@ export function relocatedFieldRock(
       respawnCount * 7919 + 17,
     ),
   );
+  if (isMassive(rock.radius)) {
+    const seed = Math.floor(rng() * 4294967296) >>> 0;
+    return {
+      ...rock,
+      seed,
+      veins: rollVeins(field, rock.sizeBucket, rng),
+      find: rollFind(field, rng),
+    };
+  }
   const spanX = Math.max(1, bounds.maxX - bounds.minX);
   const spanY = Math.max(1, bounds.maxY - bounds.minY);
   const distribution: FieldSizeDistribution =
@@ -818,6 +835,7 @@ export function relocatedFieldRock(
       distribution,
       rng,
     );
+    if (isMassive(radius)) continue;
     const seed = Math.floor(rng() * 4294967296) >>> 0;
     const bucket = rockSizeBucket(radius, field.minRadius, field.maxRadius);
     const veins = rollVeins(field, bucket, rng);

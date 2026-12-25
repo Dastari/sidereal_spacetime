@@ -172,6 +172,9 @@ export function scannerDisposition(
       ...stationDisposition(ctx, actorId, "security"),
       platform: false,
     };
+  // Whoever comes near one is its prey (#1224).
+  if (!platform && ctx.db.pirateShip?.shipId.find(shipId))
+    return { faction: "Pirate", hostile: true, atWar: false, platform: false };
   if (!platform)
     return {
       faction: "Independent",

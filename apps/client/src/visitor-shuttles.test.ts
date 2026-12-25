@@ -62,6 +62,7 @@ function watch(
     x: number;
     y: number;
     phase?: string;
+    thrust: number;
     gap: number;
   }[] = [];
   for (let t = -49; t < until; t += 0.25) {
@@ -71,7 +72,7 @@ function watch(
       pose = one && shuttlePoseAt(one, now);
     if (!pose) continue;
     seen.push({
-      ...{ t, x: pose.x, y: pose.y, phase: shuttlePhaseAt(one!, now) },
+      ...{ t, ...pose, phase: shuttlePhaseAt(one!, now) },
       gap: place.now
         ? Math.hypot(pose.x - place.now[0], pose.y - place.now[1]) -
           radius(wren.id) -
@@ -107,6 +108,7 @@ describe("a shuttle of the visitors", () => {
     const at30 = seen.find(({ t }) => t === 30)!,
       at39 = seen.find(({ t }) => t === 39)!;
     expect(at30.phase).toBeUndefined();
+    expect(at30.thrust).toBe(0);
     expect(Math.hypot(at39.x - at30.x, at39.y - at30.y)).toBeLessThan(0.01);
     expect(seen.some(({ phase }) => phase === "docked")).toBe(true);
     expect(steps(seen)).toBeLessThan(15);

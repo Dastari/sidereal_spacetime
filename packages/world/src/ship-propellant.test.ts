@@ -1,10 +1,12 @@
 import { expect, test } from "vitest";
+import { HOME_SYSTEM, SERVICE_DEPOTS } from "@sidereal/content/star-systems";
 import * as worldModule from "./index";
 import {
   createWorldTestContext,
   type TestSession,
 } from "./module-test-harness";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
+import { updateShipWorldPose } from "./eva-docking";
 import { saveFuel, tanksOf } from "./ship-running";
 
 function setup() {
@@ -155,4 +157,68 @@ test("refuelShipFromCanister refuses full tanks, destroyed tanks, non-fuel conta
       operationId: "refuel-dead-tank",
     }),
   ).toThrow("Fuel tank is destroyed");
+});
+
+test("a depot gives the first tenth of a tank and sells the rest by the litre", () => {
+  const { world, owner, characterId, shipId, as, db } = setup();
+  const depot = SERVICE_DEPOTS[HOME_SYSTEM]!;
+  const place = (x: number) =>
+    world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+      updateShipWorldPose(ctx, ctx.db.shipWorldMotion.shipId.find(shipId)!, {
+        x,
+        y: depot.y,
+        heading: 0,
+        vx: 0,
+        vy: 0,
+        omega: 0,
+      });
+    });
+  const fuel = () => {
+    const tanks = tanksOf(db() as any, shipId);
+    return tanks.reduce((sum, t) => sum + t.remainingL, 0);
+  };
+  const capacity = tanksOf(db() as any, shipId).reduce(
+    (sum, t) => sum + t.capacityL,
+    0,
+  );
+  const credits = () =>
+    db().characterWallet.characterId.find(characterId)!.credits;
+  let n = 0;
+  const buy = (litres: number, mostCredits: number, more: object = {}) =>
+    as(owner, "buyShipFuel", {
+      ...{ shipId, stationId: depot.id, litres, mostCredits },
+      operationId: `buy-fuel-${++n}`,
+      ...more,
+    });
+  const empty = () =>
+    world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+      saveFuel(
+        ctx.db as any,
+        shipId,
+        tanksOf(ctx.db as any, shipId).map((t) => ({ ...t, remainingL: 0 })),
+      ),
+    );
+
+  // Nobody flies for nothing: an empty tank gets a tenth at a depot, and no more.
+  place(depot.x);
+  empty();
+  world.stepWorldTicks(400);
+  expect(fuel()).toBeGreaterThan(capacity * 0.09);
+  expect(fuel()).toBeLessThanOrEqual(capacity * 0.1 + 1e-6);
+  expect(credits()).toBe(500n);
+
+  // Part of a tank, for the price that was shown.
+  const before = fuel();
+  expect(() => buy(200, 49)).toThrow("The price has changed");
+  const once = { operationId: "buy-fuel-once" };
+  buy(200, 50, once);
+  buy(200, 50, once);
+  expect(fuel()).toBeCloseTo(before + 200, 3);
+  expect(credits()).toBe(450n);
+  // More than the purse holds changes nothing.
+  expect(() => buy(capacity, 10_000)).toThrow("Not enough credits");
+  expect([credits(), fuel() < before + 201]).toEqual([450n, true]);
+  // Only next to a pump.
+  place(depot.x + depot.radiusM + 900);
+  expect(() => buy(100, 25)).toThrow("Stop at a station or depot");
 });
