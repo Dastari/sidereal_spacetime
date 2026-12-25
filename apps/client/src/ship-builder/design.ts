@@ -24,6 +24,11 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { cabinPiece } from "@sidereal/content/cabin-furniture";
 import { nameText } from "@sidereal/canvas-ui/kit";
+import {
+  connectionAdvice,
+  connectionPoints,
+  type ConnectionPoint,
+} from "@sidereal/sim/ship-connections";
 import { fastShipBuildProblems } from "@sidereal/sim/ship-build-check";
 import {
   canPlace,
@@ -163,6 +168,14 @@ export function createShipDesign(
   const hasPlaceCache = new Map<string, boolean>();
   let arcDoc: ShipPrefabDocumentV1 | undefined;
   const arcCache = new Map<string, SideGunArcClearance | undefined>();
+  let linked:
+    | {
+        key: string;
+        ship: ShipPrefabDocumentV1;
+        points: readonly ConnectionPoint[];
+        advice?: string;
+      }
+    | undefined;
   let previewCache:
     | {
         key: string;
@@ -526,6 +539,31 @@ export function createShipDesign(
       const arc = mount ? sideGunArcClearance(ship, mount, catalog) : undefined;
       arcCache.set(piece.id, arc);
       return arc;
+    },
+    /** Where lines will meet the part in the hand, or the chosen one, and what it is too far from (#989). */
+    connections() {
+      const piece = held
+        ? this.preview()?.pieces.find(({ id }) => id === held!.id)
+        : pieces.find(({ id }) => id === selected);
+      if (!piece || !catalog.get(piece.what)) return undefined;
+      const key = `${piece.id}|${piece.what}|${piece.turn}|${piece.at.join()}`;
+      if (linked?.ship === ship && linked.key === key) return linked;
+      const mount = (!held && ship.mounts.find((m) => m.id === piece.id)) || {
+        ...{ id: piece.id, component: piece.what, at: piece.at },
+        attach:
+          piece.kind === "side"
+            ? ("face" as const)
+            : piece.kind === "roof"
+              ? ("top" as const)
+              : ("interior" as const),
+        normal: piece.turn,
+      };
+      linked = {
+        ...{ key, ship },
+        points: connectionPoints(ship, mount, catalog),
+        advice: connectionAdvice(ship, mount, catalog),
+      };
+      return linked;
     },
     /** An outside part in the hand, and the pieces it can replace. */
     get fitting() {

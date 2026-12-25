@@ -47,6 +47,14 @@ export interface DesignerFiringArc {
     readonly blockedAtM: number | null;
   }[];
 }
+/** A place where a line meets the part in the hand or the chosen one. */
+export interface DesignerConnection {
+  readonly at: readonly [number, number];
+  readonly z: number;
+  /** "Coolant" */
+  readonly label: string;
+  readonly color: string;
+}
 export interface DesignerWorldProps {
   readonly project: PlanProjection;
   /** The ground the hull plan gives, and the ship that stands on it. */
@@ -57,6 +65,8 @@ export interface DesignerWorldProps {
   readonly selected?: DesignerBox;
   /** Firing arc of a held or selected side gun (#1055). */
   readonly firingArc?: DesignerFiringArc;
+  /** Connection points of that part, or of the one in the hand. */
+  readonly connections?: readonly DesignerConnection[];
   /** What the hand holds now; `why` says what is in the way. */
   readonly held?: {
     readonly boxes: readonly DesignerBox[];
@@ -340,6 +350,43 @@ export function drawDesignerWorld(
         drawText(ui, label, bx + 10, by + 6, { size, color: badgeColor });
       }
     }
+  }
+  // Each point with its name in a row above, so that points close together can still be read.
+  const points = (p.connections ?? []).flatMap((point) => {
+    const at = p.project(point.at[0], point.at[1], point.z);
+    return at ? [{ ...point, dot: at }] : [];
+  });
+  if (points.length) {
+    points.sort((a, b) => a.dot.x - b.dot.x);
+    const size = 13,
+      widths = points.map(({ label }) => textWidth(ui, label, size) + 14),
+      row = widths.reduce((sum, w) => sum + w + 6, -6),
+      middle = points.reduce((sum, q) => sum + q.dot.x, 0) / points.length,
+      top = Math.max(
+        free.y + 8,
+        Math.min(...points.map(({ dot }) => dot.y)) - 74,
+      );
+    let x = Math.max(
+      free.x + 8,
+      Math.min(free.x + free.w - row - 8, middle - row / 2),
+    );
+    points.forEach(({ dot, label, color }, i) => {
+      const w = widths[i]!;
+      c.lineWidth = 1.5;
+      c.strokeStyle = alpha(color, 0.9);
+      if (path([{ x: x + w / 2, y: top + 24 }, dot], false)) c.stroke();
+      c.fillStyle = color;
+      c.beginPath();
+      c.arc(dot.x, dot.y, 5, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = alpha(uiTheme.surface.panelBottom, 0.92);
+      c.beginPath();
+      c.roundRect(x, top, w, 24, 4);
+      c.fill();
+      c.stroke();
+      drawText(ui, label, x + 7, top + 5, { size, color });
+      x += w + 6;
+    });
   }
   const held = p.held;
   if (held?.boxes.length) {
