@@ -65,6 +65,54 @@ export function canApproachPilot(
     ) < 1e-5
   );
 }
+/** How near to the seat one can ask for the helm, metres; the tooltip in the game asks the same. */
+export const HELM_REACH_M = 1.8;
+/** May somebody who stands here take the helm? From behind the seat, and from anywhere near it from
+ * which one can walk round it to that place, but never through a wall. */
+export function canReachPilot(
+  frame: DeckCollisionFrame,
+  x: number,
+  y: number,
+  pose: PilotPose,
+) {
+  if (canApproachPilot(frame, x, y, pose)) return true;
+  const [sx, sy] = pose.position;
+  if (
+    !canOccupyDeck(frame, point(frame, x, y), 0.3) ||
+    Math.hypot(x - sx, y - sy) > HELM_REACH_M + 0.1
+  )
+    return false;
+  const walk = (
+    [ax, ay]: readonly [number, number],
+    [bx, by]: readonly [number, number],
+  ) => {
+    const { position } = sweepDeckCircle(
+      frame,
+      point(frame, ax, ay),
+      [bx - ax, by - ay],
+      0.3,
+    );
+    return Math.hypot(position[0] - bx, position[1] - by) < 1e-5;
+  };
+  // A few places round the seat, near and a step further out, joined where one can walk between them.
+  const round = [0.9, 1.5].flatMap((r) =>
+    Array.from({ length: 12 }, (_, i): readonly [number, number] => [
+      sx + r * Math.sin((i * Math.PI) / 6),
+      sy + r * Math.cos((i * Math.PI) / 6),
+    ]).filter(([px, py]) => canOccupyDeck(frame, point(frame, px, py), 0.3)),
+  );
+  const open: (readonly [number, number])[] = [[x, y]],
+    left = new Set(round);
+  for (let at = open.shift(); at; at = open.shift()) {
+    if (canApproachPilot(frame, at[0], at[1], pose)) return true;
+    for (const next of left)
+      if (Math.hypot(next[0] - at[0], next[1] - at[1]) < 1 && walk(at, next)) {
+        left.delete(next);
+        open.push(next);
+      }
+  }
+  return false;
+}
 /** Station seats: no native seat collider; the station itself must be supported, clear and
  * reachable from its approach point. The station pose is re-derived by the caller. */
 function qualifyPoseGeometry(g: PilotGeometry, pose: PilotPose) {
