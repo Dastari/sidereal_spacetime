@@ -350,7 +350,9 @@ export function createBeds(
     }
   }
   const inTalk = () => !!talk && !!current?.id.startsWith(talk.music + "#");
-  /** Fetch the first bars of every other part, so that an answer finds them ready. */
+  /** Fetch the first bars of every other part, so that an answer finds them
+   * ready. A slow connection belongs to the part that sounds, so this waits
+   * until that one goes round. */
   async function warm(music: string, score: SongSource) {
     if (warmed.has(music)) return;
     warmed.add(music);
@@ -358,8 +360,12 @@ export function createBeds(
     const heads = new Set(score.sections?.map(({ entry }) => entry * step));
     for (const layer of score.recording!)
       for (const clip of layer.clips)
-        if (heads.has(clip.step) && !closed)
+        if (heads.has(clip.step)) {
+          while (inTalk() && !current?.player.holding && !closed)
+            await new Promise((r) => setTimeout(r, 500));
+          if (!inTalk() || closed) return void warmed.delete(music);
           await musicBytes(clip.file).catch(() => {});
+        }
   }
   /** One part of a story. It waits in its last bars until the talk goes on. */
   async function speak(step: TalkStep, token: number) {
