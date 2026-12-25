@@ -17,6 +17,7 @@ import {
   type RouteObstacle,
 } from "@sidereal/sim/autopilot";
 import { DOCK_PILOT, canDockItself } from "@sidereal/sim/dock-pilot";
+import { gateApproach, gateWait } from "@sidereal/sim/jump-gate";
 import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import { cruiseBrakeM } from "@sidereal/sim/afterburner";
 import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
@@ -47,7 +48,7 @@ import { suspendShipShields } from "./ship-shields";
 import { endField } from "./supercruise";
 import { poseOf, stationKnownTo } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
-import { knownGates } from "./transit-gate";
+import { knownGates, lookOf } from "./transit-gate";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -167,6 +168,43 @@ function inTheWay(
   return found;
 }
 
+/** The gate whose waiting place, before the light, is this goal. */
+function gateAhead(
+  db: Context["db"],
+  systemId: string,
+  shipId: string,
+  goal: { x: number; y: number },
+) {
+  const owner = db.ship.id.find(shipId)?.owner,
+    away = (at: { x: number; y: number }) =>
+      Math.hypot(at.x - goal.x, at.y - goal.y);
+  if (!owner) return;
+  for (const gate of knownGates(
+    db,
+    systemId,
+    owner,
+    (at) => away(at) < AUTOPILOT.gateM,
+  )) {
+    const look = lookOf(gate);
+    if (look && away(gateWait(gate, look)) < 1) return { gate, look };
+  }
+}
+/** The next leg to a gate: round it to its front, then up the middle. Undefined: straight to the light. */
+function gateLeg(
+  { gate, look }: NonNullable<ReturnType<typeof gateAhead>>,
+  ship: { x: number; y: number },
+  solid: readonly RouteObstacle[],
+) {
+  const wait = gateWait(gate, look),
+    to = gateApproach(gate, look, ship);
+  if (to.x === wait.x && to.y === wait.y) return;
+  // Its own halves are gone round by the legs themselves.
+  const others = solid.filter(
+    ({ x, y }) => Math.hypot(x - gate.x, y - gate.y) > AUTOPILOT.gateM,
+  );
+  return routeLeg(ship, to, others) ?? to;
+}
+
 /** Whoever may fly the ship, at its helm, with nothing else that has the ship. */
 function mayOrder(
   ctx: Context,
@@ -232,8 +270,11 @@ export function startAutopilot(
   )
     throw new SenderError("That point is outside this system");
   // A point inside a station: stop beside its wall, on this side.
-  const goal = { x: goalX, y: goalY };
-  for (const o of inTheWay(ctx.db, motion.systemId, shipId)) {
+  const goal = { x: goalX, y: goalY },
+    solid = gateAhead(ctx.db, motion.systemId, shipId, goal)
+      ? []
+      : inTheWay(ctx.db, motion.systemId, shipId);
+  for (const o of solid) {
     if (Math.hypot(goal.x - o.x, goal.y - o.y) >= o.hullM) continue;
     const dx = motion.x - o.x,
       dy = motion.y - o.y,
@@ -390,12 +431,17 @@ export function autopilotStep(
       }
       const goal = { x: order.goalX, y: order.goalY };
       const look = () => {
-        const next = routeLeg(ship, goal, inTheWay(db, ship.systemId, shipId)),
+        const solid = inTheWay(db, ship.systemId, shipId),
+          gate = gateAhead(db, ship.systemId, shipId, goal),
+          next = gate
+            ? gateLeg(gate, ship, solid)
+            : routeLeg(ship, goal, solid),
           { legX, legY } = order!;
-        // A leg stays as it is until it is flown or no longer needed.
+        // A leg stays as it is until it is flown or no longer needed. The last one to a gate is flown
+        // to its end, so that the bow points at the light.
         if (!next && legX === undefined) return;
         if (
-          next &&
+          (next || gate) &&
           legX !== undefined &&
           Math.hypot(legX - ship.x, legY! - ship.y) > AUTOPILOT.legM
         )

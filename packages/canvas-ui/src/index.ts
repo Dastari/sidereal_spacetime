@@ -1663,6 +1663,9 @@ export function createGameUI(
     ) {
       const bank = state.shipHud?.fire?.active ?? banks[banks.selected];
       overlay = currentActions.readOverlay?.();
+      // On a window the pointer aims at nothing.
+      if (overlay?.pointer && ui.pointerBlocked())
+        overlay = { ...overlay, pointer: undefined };
       if (bank.count && !bank.blocked) helmAim = currentActions.readHelmAim?.();
     }
     return cue + (helmAim ?? "") + lockable(overlay);
@@ -2845,9 +2848,9 @@ export function createGameUI(
         actions.docking,
         change,
       );
-    const hint = berthPanel ? undefined : targetHint();
+    const hint = berthPanel || comms.isOpen() ? undefined : targetHint();
     if (hint && leftTop + 44 < status.y) {
-      const window = objectDetails?.bounds(),
+      const window = state.objectDetails && objectDetails?.bounds(),
         x =
           window && window.x < 200 && window.y < leftTop + 44
             ? window.x + window.w + 10

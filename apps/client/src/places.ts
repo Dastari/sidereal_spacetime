@@ -4,7 +4,7 @@
  */
 import type { ChartStation } from "@sidereal/canvas-ui";
 import { gateLook, gateLookOfPlan } from "@sidereal/content/jump-gates";
-import { gateApproach } from "@sidereal/sim/jump-gate";
+import { gateWait } from "@sidereal/sim/jump-gate";
 import {
   STATION_DOCKING,
   stationOutlineDistance,
@@ -104,7 +104,11 @@ export function courseTo(
 ): Point | undefined {
   const gate = [...gates].find((row) => row.gateId === id),
     look = gateLook(gate?.look);
-  if (gate && look) return gateApproach(gate, look, ship);
+  if (gate && look) {
+    // The server flies round the gate and up its middle.
+    const wait = gateWait(gate, look);
+    return Math.hypot(ship.x - wait.x, ship.y - wait.y) < 12 ? undefined : wait;
+  }
   const station = [...stations].find((row) => row.stationId === id),
     plan = station && planOf(station);
   if (!station) return;

@@ -235,6 +235,8 @@ const TOP = 52,
   PAD = 14;
 
 /** One nonmodal canvas window. All displayed state and actions come from the caller. */
+/** The window of a target opens under the flight controls. */
+const TARGET_TOP = 124;
 export function createObjectDetailsUI(
   ui: CanvasUI,
   actions: ObjectDetailsActions,
@@ -665,7 +667,14 @@ export function createObjectDetailsUI(
         selectedId = state.placementId;
         dismissedId = "";
         scroll = scrollState();
-        stack.open("object-details", { x: 8, y: 82, w: 340, h: 300 });
+        // Clear of the flight controls, where there is room for both.
+        const top = state.target ? TARGET_TOP : undefined;
+        stack.open(
+          "object-details",
+          { x: 8, y: top ?? 82, w: 340, h: 300 },
+          undefined,
+          top,
+        );
       }
       if (dismissedId === selectedId) return;
       const window = stack.windows[0];
@@ -675,9 +684,25 @@ export function createObjectDetailsUI(
       const width = Math.min(340, ui.width - 16) - PAD * 2;
       const short = ui.height < 560;
       const footerH = measure(width, (box) => drawFooter(box, state, busy));
-      const content = (r: Rect) => drawFacts(r, state, short);
-      const contentH = state.placement ? 0 : measure(width, content);
+      const facts = (small: boolean) => (r: Rect) => drawFacts(r, state, small);
+      // Nothing to look at yet needs no big frame.
+      const blank =
+        !!state.target &&
+        !state.image &&
+        !!actions.sees &&
+        !actions.sees(state.placementId);
+      let content = facts(short || blank),
+        contentH = state.placement ? 0 : measure(width, content);
       const tail = footerH ? footerH + PAD + (contentH ? PAD : 0) : PAD;
+      // The picture is small where the window would lie over the instruments.
+      if (
+        state.target &&
+        !short &&
+        TARGET_TOP + TOP + contentH + tail > ui.height - 125
+      ) {
+        content = facts(true);
+        contentH = measure(width, content);
+      }
       stack.resize("object-details", {
         w: 340,
         h: Math.min(660, TOP + contentH + tail),

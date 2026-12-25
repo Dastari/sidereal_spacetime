@@ -37,11 +37,19 @@ const EVERY_MS: Readonly<Record<string, number>> = {
 };
 /** The meshes of a target change when parts of it load or break. */
 const LIST_MS = 1000;
+/** How much of the sphere has to fit in: ships and stations are longer than high, and gates have a front. */
+const ROOM: Readonly<Record<string, number>> = {
+  ship: 0.72,
+  station: 0.7,
+  gate: 1.2,
+};
 const FOV = 0.5,
   /** From above at an angle, so roofs and flanks are both in the picture. */
   DOWN = 0.75;
 /** The sky and other wide shells hold everything, but are no part of the target. */
 const TOO_WIDE = 3;
+/** Haze and dust fill the space about the ship. From afar they would lie over the target. */
+const BACKDROP = /^(nebula-bank|volumetric-dust)$/;
 
 /** Does this mesh belong to what stands in the sphere? */
 export function isPartOf(
@@ -130,7 +138,7 @@ export function createTargetView(
       },
     };
   }
-  function aim(eye: FreeCamera, { x, y, z, radius }: Sphere) {
+  function aim(eye: FreeCamera, { x, y, z, radius }: Sphere, room = 1.08) {
     const centre = new Vector3(x, y, z),
       level = camera.target.subtract(camera.position);
     level.y = 0;
@@ -141,16 +149,17 @@ export function createTargetView(
         -DOWN,
         level.z * Math.sqrt(1 - DOWN * DOWN),
       ),
-      away = (radius * 1.08) / Math.sin(FOV / 2);
+      away = (radius * room) / Math.sin(FOV / 2);
     eye.position.copyFrom(centre).subtractInPlace(look.scale(away));
     eye.setTarget(centre);
-    eye.minZ = Math.max(0.05, away - radius * 1.5);
+    eye.minZ = Math.max(radius * 0.02, away - radius * 1.5);
     eye.maxZ = away + radius * 2.5;
     eye.layerMask = camera.layerMask;
   }
   const parts = (sphere: Sphere): AbstractMesh[] =>
     scene.meshes.filter((mesh) => {
       if (
+        BACKDROP.test(mesh.name) ||
         !mesh.isEnabled() ||
         !mesh.isVisible ||
         !(mesh.layerMask & camera.layerMask) ||
@@ -210,7 +219,7 @@ export function createTargetView(
       const sphere = locate(shown.kind, shown.id);
       if (!sphere) return;
       drawnAt = now;
-      aim(own.eye, sphere);
+      aim(own.eye, sphere, ROOM[shown.kind]);
       if (now - listedAt >= LIST_MS) {
         listedAt = now;
         own.texture.renderList = parts(sphere);

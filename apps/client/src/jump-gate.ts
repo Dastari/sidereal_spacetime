@@ -44,13 +44,12 @@ import {
 import {
   GATE_LANE_M,
   gateAdvice,
-  gateApproach,
+  gateWait,
   gateFare,
   gateLaneOf,
   gateThrow,
   gateToWorld,
   gateWayM,
-  gateWait,
   inGate,
 } from "@sidereal/sim/jump-gate";
 import { DEFAULT_TRANSIT_DURATIONS_MICROS } from "@sidereal/sim/transit-gate";
@@ -125,6 +124,12 @@ const systemName = (id: string) =>
   id === HOME_SYSTEM
     ? "Bosona"
     : STAR_SYSTEMS.find((system) => system.id === id)?.name;
+const endOf = (
+  gate: Pick<Gate, "systemId" | "destinationSystemId">,
+): string | undefined =>
+  gate.destinationSystemId === gate.systemId
+    ? undefined
+    : systemName(gate.destinationSystemId);
 const onTheWay = (
   to: string,
   row: {
@@ -622,7 +627,7 @@ export interface GateState {
   tone: "ready" | "wait" | "stop";
   /** What is missing, or what goes on. */
   text: string;
-  /** The gate at the other end. */
+  /** The star system, or the gate at the other end inside this one. */
   leadsTo: string;
   /** Credits for this ship; undefined while nobody asks. */
   fare?: number;
@@ -653,7 +658,7 @@ export function gateState(db: Db, gateId?: string): GateState | undefined {
     text,
     command,
     fare,
-    leadsTo: out?.name ?? "another gate",
+    leadsTo: endOf(gate) || out?.name || "another gate",
     away: rangeM > look.waitM * 1.5,
     approach:
       rangeM > 0 && rangeM < 2000 && !mine && !arriving
@@ -689,10 +694,7 @@ export function gateState(db: Db, gateId?: string): GateState | undefined {
           "On the way",
           "ready",
           onTheWay(
-            (gate.destinationSystemId !== gate.systemId &&
-              systemName(gate.destinationSystemId)) ||
-              out?.name ||
-              "the other gate",
+            endOf(gate) || out?.name || "the other gate",
             gate,
             clockOf(ship, [gate]),
           ),
@@ -739,7 +741,7 @@ export const createGateCommand =
         const { gate, look, ship } = near,
           operationId = createOperationId(),
           { gateId } = gate;
-        if (command === "fly") flyTo(gateApproach(gate, look, ship));
+        if (command === "fly") flyTo(gateWait(gate, look));
         else if (command === "open") {
           // Else it would fly back to the old goal on the other side.
           flyTo();

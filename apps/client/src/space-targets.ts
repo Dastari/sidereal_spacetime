@@ -555,7 +555,10 @@ export function targetDetails(
 
 // ------------------------------------------------- what changes while one looks
 
-const speed = (ms: number) => `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} m/s`;
+const speed = (ms: number) =>
+  ms < 9_950
+    ? `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} m/s`
+    : `${(ms / 1000).toFixed(1)} km/s`;
 const compass = (x: number, y: number) =>
   `${((Math.round((Math.atan2(x, y) * 180) / Math.PI) % 360) + 360) % 360}°`;
 export function targetReadings(
@@ -648,6 +651,8 @@ function gateRows(gate: GateState): ActionTipRow[] {
   const { command, text } = gate;
   if (command?.id === "stop")
     return [{ id: GATE_STOP, label: command.text, allowed: true }];
+  // It opens, or the ship is on its way.
+  if (!command && gate.tone === "ready") return [];
   const open: ActionTipRow =
     command?.id === "open"
       ? { id: GATE_OPEN, label: "Open the gate", allowed: true }
@@ -655,7 +660,8 @@ function gateRows(gate: GateState): ActionTipRow[] {
           id: GATE_OPEN,
           label: "Open the gate",
           allowed: false,
-          why: command ? "Too far away" : text.replace(/\.$/, ""),
+          // The line above says what to do.
+          why: command ? "Too far away" : "Not yet",
         };
   return [open];
 }
@@ -767,17 +773,15 @@ export function targetNear(
             : `Berth ${docking.berthId}`,
     };
   }
+  // The nearer one of the two.
   const near = gateNear(db),
-    gate = near && "space:gate:" + near.gate.gateId;
-  if (gate && near.rangeM < HINT_M)
+    gate = near && "space:gate:" + near.gate.gateId,
+    free = !!docking && !docking.tooFar && !docking.refusal;
+  if (gate && near.rangeM < HINT_M && !(free && docking.rangeM < near.rangeM))
     return gate === selected
       ? undefined
       : { id: gate, text: "Select the gate to jump" };
-  return docking &&
-    station !== selected &&
-    !docking.phase &&
-    !docking.tooFar &&
-    !docking.refusal
+  return free && station !== selected
     ? { id: station!, text: "Select the station to dock" }
     : undefined;
 }

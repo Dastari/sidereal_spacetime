@@ -4709,9 +4709,16 @@ export default function App({
             (row) => row.characterId === live.current.actor?.id,
           )
         : db.visibleShipMotion.shipId.find(observer.shipId);
-    return now
-      ? { ...observer, x: now.x, y: now.y, vx: now.vx, vy: now.vy }
-      : observer;
+    if (!now) return observer;
+    // In supercruise the field carries the ship along its bow.
+    const field =
+        observer.pose === "space" ? 0 : (live.current.transit?.speed ?? 0),
+      { x, y, heading } = now;
+    return {
+      ...{ ...observer, x, y },
+      vx: now.vx - Math.sin(heading) * field,
+      vy: now.vy + Math.cos(heading) * field,
+    };
   };
   const berthNow = () => {
     const conn = connection.current,

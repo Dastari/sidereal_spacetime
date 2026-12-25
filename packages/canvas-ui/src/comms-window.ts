@@ -98,7 +98,7 @@ export function createCommsWindow(
       const contacts = read();
       if (contacts.length === 1 && actions()!.select(contacts[0]!.id)) return;
       scroll.offset = 0;
-      stack.open(ID, { x: 8, y: 82, w: WIDTH, h: 200 });
+      stack.open(ID, { x: 8, y: 124, w: WIDTH, h: 200 }, undefined, 124);
       ui.invalidate();
     },
     /** Changes when more than the distances must be painted. These get their own small repaint,

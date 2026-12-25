@@ -153,6 +153,8 @@ export function drawTargetHint(
   const h = ui.pointerType === "touch" ? 44 : 34,
     w = Math.min(at.w, textWidth(ui, hint.text, 15) + 52),
     r = { x: at.x, y: at.y, w, h };
+  // The guns do not aim through it.
+  ui.panels.push(r);
   drawButton(ui, "target-hint", hint.text, r, select, {
     fontSize: 15,
     icon: "scan",
