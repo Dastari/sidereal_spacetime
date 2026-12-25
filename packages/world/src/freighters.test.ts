@@ -189,6 +189,9 @@ test("attacked it flees and comes later as damaged as it was; lost, its goods li
   for (const part of ENGINES) v.hit(part);
   v.until(() => !v.freighter(), 200);
   expect(xp()).toBe(learned);
+  expect([...v.db.stationAttacker.iter()].map((a) => a.shipId)).toEqual([
+    v.shipId,
+  ]);
   const lying: Record<string, number> = {};
   const crates = [...v.db.salvageContainer.iter()].filter(
     (s) => s.kind === "loot_crate" && s.sourceId === shipId,

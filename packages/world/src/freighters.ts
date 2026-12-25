@@ -77,6 +77,7 @@ import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { noteShipWounds } from "./ship-wounds";
 import { isShipClamped } from "./station-berths";
 import { delayDelivery, deliveriesOf, loseDelivery } from "./station-economy";
+import { markStationAttack } from "./station-defence";
 import { stationStructureFor } from "./station-plans";
 import { AUTOPILOT } from "./ship-autopilot";
 import { periodStarts } from "./world-clock";
@@ -484,6 +485,10 @@ function lost(ctx: Context, row: Freighter, ship: ShipMotionRow) {
     due = db.stationDelivery.id.find(deliveryId);
   db.freighter.shipId.update({ ...row, stage: "beaten", stageMicros: now });
   settleShipLoss(ctx, shipId, { causationId: "gave-up:" + shipId });
+  // Shot to pieces in one go is no stray round, however few words there was time for.
+  const shooter = db.shipDefense.shipId.find(shipId)?.attacker;
+  if (shooter && db.stationCaution.id.find(`${row.stationId}/${shooter}`))
+    markStationAttack(ctx, row.stationId, shooter);
   if (!due || due.arrivesMicros !== row.arrivesMicros) return;
   const goods = loseDelivery(ctx, deliveryId);
   if (!goods.length) return;
