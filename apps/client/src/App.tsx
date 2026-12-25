@@ -3099,9 +3099,7 @@ export default function App({
         ? pirateNotice(
             c.db,
             actor?.shipId,
-            outsideView && acceptedInterior
-              ? playerControls.word("view")
-              : undefined,
+            outsideView && interior ? playerControls.word("view") : undefined,
           )
         : undefined) ??
       autopilotNotice(ship?.id, shipOrder) ??
@@ -7508,9 +7506,9 @@ export default function App({
         loadingRef.current ||
         servicePanelOpen.current ||
         isEditableTarget(document.activeElement) ||
+        // Not the panels of the HUD: an enemy behind the weapon bar is still an enemy.
         gui.current?.blocked() !== false ||
-        gui.current.movementBlocked() ||
-        (playerControls.device === "keyboard" && gui.current.pointerBlocked())
+        gui.current.movementBlocked()
       ) {
         trigger.cancel();
         return;
