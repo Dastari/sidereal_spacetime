@@ -16,7 +16,7 @@ type Row = {
 };
 const rows: Record<string, Row> = Object.assign(
   {},
-  ...["r002", "r003"].map((rev) =>
+  ...["r002", "r003", "r004"].map((rev) =>
     JSON.parse(file(`/audio/ship/${rev}/bank.json`).toString()),
   ),
 );
@@ -25,7 +25,7 @@ it("ships every cue with its catalogued takes, and every bed at the loop length"
   for (const [cue, count] of Object.entries(takes))
     expect(rows[cue]?.count, cue).toBe(count);
   const beds = Object.keys(rows).filter((k) => !(k in takes));
-  expect(beds.length).toBe(41);
+  expect(beds.length).toBe(46);
   for (const key of beds) {
     expect(rows[key].channels, key).toBe(1);
     expect(rows[key].frames, key).toBe(
@@ -79,6 +79,8 @@ it("pins both formats by content and stays inside the download budget", () => {
     }
   // r003 adds 21 local events including the guarded tractor bed. This is
   // the whole distributed bank, not the menu or first scene preload.
-  expect(total.opus).toBeLessThanOrEqual(8_215_000);
-  expect(total.mp3).toBeLessThanOrEqual(10_147_000);
+  // r004 adds 19 actions with four takes each and five guarded 16 s
+  // beds on demand. Keep the same allowance for the older recordings.
+  expect(total.opus).toBeLessThanOrEqual(8_215_000 + 1_107_815);
+  expect(total.mp3).toBeLessThanOrEqual(10_147_000 + 1_317_120);
 }, 30_000);
