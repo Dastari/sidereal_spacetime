@@ -1,15 +1,8 @@
-import { isStalePower, SEAT_RETRY_MS } from "./pilot-power";
+import { isDamageUpdate, isStalePower, SEAT_RETRY_MS } from "./pilot-power";
 /** The server may be behind for this long before the pilot hears of it. */
 const BEHIND_MS = 400;
 /** This long without any answer, a connection counts as dead. */
 const STALLED_MS = 8_000;
-const DAMAGE_UPDATE = "Ship systems recalculating after damage";
-function isDamageUpdate(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
-  return (
-    message === DAMAGE_UPDATE || message === "SenderError: " + DAMAGE_UPDATE
-  );
-}
 export type MovementIntent = {
   throttle: number;
   turn: number;

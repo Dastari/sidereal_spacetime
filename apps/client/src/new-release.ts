@@ -14,10 +14,18 @@ const CHECK_MS = 5 * 60_000,
   /** and this long after, for a page that follows its world. */
   AFTER_MS = 2 * 60_000;
 
-/** The program files that a page names, or nothing for any other page. */
+/**
+ * The program files that a page names, or nothing for any other page. The parts
+ * loaded later have their names in the import map alone, and a release may
+ * change nothing but one of them.
+ */
 export const programOf = (page: string) =>
-  [...page.matchAll(/<script\b[^>]*?\ssrc="(\/assets\/[^"]+\.js)"/g)]
-    .map(([, name]) => name)
+  [
+    ...page.matchAll(
+      /<script\b[^>]*?\ssrc="(\/assets\/[^"]+\.js)"|<script type="importmap">([^<]*)/g,
+    ),
+  ]
+    .map(([, name, map]) => name ?? map)
     .sort()
     .join(" ");
 
@@ -112,8 +120,14 @@ export function watchForRelease(
 ) {
   const watch = createReleaseWatch({
     ...options,
-    page: [...document.querySelectorAll("script[src]")]
-      .map((script) => `<script src="${script.getAttribute("src")}"></script>`)
+    page: [
+      ...document.querySelectorAll('script[src], script[type="importmap"]'),
+    ]
+      .map((script) =>
+        script.hasAttribute("src")
+          ? `<script src="${script.getAttribute("src")}"></script>`
+          : `<script type="importmap">${script.textContent}</script>`,
+      )
       .join(""),
     read: async () => {
       const answer = await fetch("/", { cache: "no-cache" });

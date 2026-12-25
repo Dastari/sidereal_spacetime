@@ -3,12 +3,12 @@ import type { PlanetRecipe } from "@sidereal/content/environment";
 import type { ReviewedComposerInput as NativePlanetKit } from "./reviewed-composer-input";
 import type { ModernNativePlanetKit } from "../modern-native-planet-schema";
 import { composeCrystalMoonReference as crystalParts } from "./crystal_moon_reference_composition_r008";
-import { composeToxicMoonReference as toxicMoon } from "./toxic_moon_reference_composition_r001";
 import { composeIceMoonReference as iceMoon } from "./ice_moon_reference_composition_r004";
-import { composeVolcanicMoonReference as volcanicMoon } from "./volcanic_moon_reference_composition_r004";
-import { composeHybridMoonReference as hybridMoon } from "./hybrid_moon_reference_composition_r001";
-import { composeSolidMoonReference as solidMoon } from "./solid_moon_reference_composition_r001";
 import { composeRockyMoonReference as rockyMoon } from "./rocky_moon_reference_composition_r001";
+import {
+  composeCraterMoon as craterMoon,
+  type CraterMoonLayout,
+} from "./crater-moon-composition";
 import { composeTemperateReference as temperate } from "./temperate_reference_composition_r003";
 import { composeVolcanicReference as volcanic } from "./volcanic_reference_composition_r023";
 import { composeGasReference as gas } from "./gas_reference_composition";
@@ -102,16 +102,13 @@ export function composeReviewedPlanet(
         return ocean(native, seed, lod);
       case "crystal-moon-native-body":
         return crystalParts(native, seed, lod);
-      case "toxic-moon-craters":
-        return toxicMoon(native, seed, lod);
       case "ice-moon-glacial":
         return iceMoon(native, seed, lod);
-      case "volcanic-moon-craters":
-        return volcanicMoon(native, seed, lod);
-      case "hybrid-moon-craters":
-        return hybridMoon(native, seed, lod);
       case "solid-moon-craters":
-        return solidMoon(native, seed, lod);
+      case "volcanic-moon-craters":
+      case "toxic-moon-craters":
+      case "hybrid-moon-craters":
+        return craterMoon(native, seed, kit.layout as CraterMoonLayout);
       case "rocky-moon-craters":
         return rockyMoon(native, seed, lod);
       default:
