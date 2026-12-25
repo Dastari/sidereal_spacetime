@@ -28888,6 +28888,18 @@
           "bytes": 257993
         }
       ]
+    },
+    {
+      "path": "assets/ci/station-roof-r001-lfs.tar.xz",
+      "bytes": 177820,
+      "sha256": "04200674a4586f32f6fce02f92e4294da1d40c0b7a4550cbdf4b2b0ea0505447",
+      "status": "Station roof file with the closed tank rack (#775); small repair of the approved kit; CI hydration only",
+      "objects": [
+        {
+          "sha256": "c84c377d7f29e8d791b017889a77c7d29fc13ef5b45e89ac04bd951ef54607ed",
+          "bytes": 1630584
+        }
+      ]
     }
   ]
 }
