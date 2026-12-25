@@ -210,6 +210,10 @@ describe("game soundscape", () => {
       "snap",
       "buy",
       "sell",
+      "quest-accept",
+      "quest-step",
+      "quest-done",
+      "hatch-refused",
     ] as const;
     for (const cue of all)
       if (!(ui as readonly string[]).includes(cue)) sound.play(cue);

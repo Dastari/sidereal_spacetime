@@ -15,6 +15,7 @@ import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
 import { flightReading } from "./flight-diagnostics";
 import { gameAudio } from "./game-audio";
+import { workReadings } from "./train-audio";
 import { createWorldSound } from "./game-audio-events";
 import {
   controls,
@@ -3997,6 +3998,12 @@ export default function App({
     const tip = readTip(),
       command = tip?.commands.get(id),
       current = connection.current;
+    if (
+      !command &&
+      id === "airlock" &&
+      tip?.rows.some((r) => r.id === id && !r.allowed)
+    )
+      gameAudio.play("hatch-refused", 0.65);
     if (!tip || !command || !current || !live.current.actor?.connected) return;
     const target = tip.object.id;
     // A window opens or the player goes elsewhere: the thing is done with.
@@ -4111,7 +4118,12 @@ export default function App({
         );
       case "airlock":
         return void perform(() =>
-          current.reducers.useStationAirlock({ stationId: command.stationId }),
+          current.reducers
+            .useStationAirlock({ stationId: command.stationId })
+            .catch((error: unknown) => {
+              gameAudio.play("hatch-refused", 0.65);
+              throw error;
+            }),
         );
       case "shuttle":
         return void perform(() => current.reducers.leaveStation({}));
@@ -5791,6 +5803,10 @@ export default function App({
       ? currentShipDamage?.find((d) => d.componentId.startsWith("warp-drive"))
       : undefined;
     worldSound(sceneState.current, {
+      work:
+        ready && c && actor?.connected
+          ? workReadings(c.db, actor.shipId)
+          : undefined,
       systemId: sharedAdmission?.systemId,
       chargingDrive: jumpDrive?.own && jumpDrive.phase === "charging",
       // Visibility of another drive is for the picture only. The owner may
