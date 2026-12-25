@@ -33,6 +33,8 @@ import {
 } from "./prefab-construction";
 import { prefabConstructionSpawnPreference } from "./prefab-deck-objects";
 import { inDoorway, reachablePanel, shipLogicModel } from "./ship-logic-model";
+import { compilePrefabShipSystems } from "./prefab-ship-systems";
+import { powerDevices, stepPower, type PowerDeviceState } from "./ship-power";
 import { shipBuildProblems } from "./ship-build-check";
 import { piecesOutOfReach, walkPlan } from "./ship-plan-walk";
 import {
@@ -44,8 +46,13 @@ import {
   type SnubFighter,
 } from "@sidereal/content/prefabs/snub-fighters";
 import { every } from "@sidereal/content/test-every";
+import {
+  SHIP_COMPONENT_CATALOG_ID,
+  SHIP_COMPONENT_CATALOG_REVISION,
+} from "@sidereal/content/ship-components-source";
 
-const catalog = defaultPrefabComponentCatalog();
+const catalog = defaultPrefabComponentCatalog(),
+  COMPONENTS = `${SHIP_COMPONENT_CATALOG_ID}@${SHIP_COMPONENT_CATALOG_REVISION}`;
 type Leg = [string, [number, number], [number, number]];
 
 /** All plans of the new kind: those in the game and those still to look at. */
@@ -54,6 +61,45 @@ const PLANS = [WREN_PLAN, ...SHIP_PLANS],
   BEDLESS = [...SHUTTLES, ...SNUB_FIGHTERS];
 
 describe("every ship plan", () => {
+  it("cools itself under way, and its cold reactor starts", () =>
+    every(
+      PLANS.map((ship) => [ship.id, ship] as const),
+      (_, ship) => {
+        const { input, report } = compilePrefabShipSystems(ship, COMPONENTS);
+        const faults = report.issues.filter(
+          (i) => i.severity === "error" && /heat|power|coolant/.test(i.code),
+        );
+        expect(faults).toEqual([]);
+        const devices = powerDevices(input, "cruise");
+        // As a new ship is handed over: full batteries, everything else off.
+        let states: PowerDeviceState[] = devices.map((d) => ({
+          id: d.id,
+          uuid: d.id,
+          energyJ: d.capacityJ,
+          running: false,
+        }));
+        let step;
+        for (let i = 0; i < 20; i++) {
+          step = stepPower(devices, report.networks, states);
+          states = step.devices;
+        }
+        expect(step!.networks.some((n) => n.brownout)).toBe(false);
+        expect(step!.supply["mount:reactor"] ?? 1).toBe(1);
+      },
+    ));
+
+  it("shuts its lock while somebody stands at the button inside", () =>
+    every(
+      PLANS.map((ship) => [ship.id, ship] as const),
+      (_, ship) => {
+        const { doors, panels } = shipLogicModel(ship, catalog)!;
+        const inner = doors.filter((d) => !d.exterior);
+        for (const { deviceId, front } of panels)
+          if (/-inside$/.test(deviceId))
+            expect(inner.some((d) => inDoorway(d, front))).toBe(false);
+      },
+    ));
+
   it("passes the ship rules and survives storage", () =>
     every(
       PLANS.map((ship) => [ship.id, ship] as const),

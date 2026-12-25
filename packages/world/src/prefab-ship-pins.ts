@@ -559,54 +559,54 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
     prefabId: "fed.xs.fighter-plan",
     catalogRevision: "ship-components-v1@4",
     blueprintSha256:
-      "a3bcf8a9e7c4bdb41606ff1f4e07d750f996516cf2d6986184d6d933a27aa657",
+      "3869f7c53ae167c6a7a5fa3075f1ed3d351734ca8df184e87e6618d15ab1fdae",
     flightDefinitionSha256:
-      "3a8ea5faec727f2bc335c7c4cec2bf575f4e301c284451f47b7c7fe53480a48d",
+      "e3b8f85092e9769b7aba6db999a81bc99c28649a7ceac72e96df7bb914a31e69",
     description: "Vireo (Orion Crest snub fighter, size XS, plan r1)",
   },
   {
     prefabId: "rj.xs.fighter-plan",
     catalogRevision: "ship-components-v1@4",
     blueprintSha256:
-      "97919dcbc9e4a2ca3ccd8bd13e416a7a369e46e5963391260d21b082f21df558",
+      "264c6c58533b39ff14fa5e874cd48e7c4ca6329ed640dbf5fe160a5e3f95a50d",
     flightDefinitionSha256:
-      "2079c7de08dba9f72a967fd2617b5a83d710755985e1a5c636b53bd668e0b3e8",
+      "36f7aaf5aa1dd5a5005a6401a8d00833dc2a46c3ad3233d25d62c0158e01a1fb",
     description: "Galloper (Riftjack snub fighter, size XS, plan r1)",
   },
   {
     prefabId: "au.xs.fighter-plan",
     catalogRevision: "ship-components-v1@4",
     blueprintSha256:
-      "a5c64d005f8d95fc9b5301e5de2acb278ca2b6de9564e3fc436883f4252f8375",
+      "2dc4a18031a74d370b366dd55a1e0134daf74f406dbec3fdfc350e2895620f07",
     flightDefinitionSha256:
-      "db1ffbe2d8622d11b121ffc9fd06fdd9b9085e91bb94f906712fd187c913befe",
+      "f269acc53144a3f8ad86a272081ab43f19492ab4b374db0c6795474752a87bdd",
     description: "Elnath (Aurelian snub fighter, size XS, plan r1)",
   },
   {
     prefabId: "cw.xs.fighter-plan",
     catalogRevision: "ship-components-v1@4",
     blueprintSha256:
-      "0ee8194094971fe9e073cd9085ade59da102ddcc2d0580c9e7ae55bd1d007751",
+      "693e13dbd68cb103c73cee7d721961cbdaa72b4196e0038a167fcb1911f858bd",
     flightDefinitionSha256:
-      "dd84eba175c89ca51235aa847236e54ea42d6c19ae8e719fd91a77b10f82b02a",
+      "b148d357d1f9a9c93aee7469bf06bbe58a39d20b5591651215d7daae922ee941",
     description: "Fifer (Common Watch snub fighter, size XS, plan r1)",
   },
   {
     prefabId: "ind.xs.fighter-plan",
     catalogRevision: "ship-components-v1@4",
     blueprintSha256:
-      "d896c434d641b6ff2e42e37705bad60b9367fa66951b2bc16e9d4c5019908054",
+      "9566f847af70c7b25e579deb0102ee4a0210e4322cfd2b6c294a533d2f8730d7",
     flightDefinitionSha256:
-      "f2d1ba2fbae93de4b12234b0bfdc85f7cb9d7bf6906c2e8c34c245b2b077871a",
+      "799e5f31be7568df4f02fedcf63f9f157a42de8667772b2aeb085e3630cc2557",
     description: "Geevor (Frontier Guilds snub fighter, size XS, plan r1)",
   },
   {
     prefabId: "cry.xs.fighter-plan",
     catalogRevision: "ship-components-v1@4",
     blueprintSha256:
-      "421129b5a264663589779c8e335a8984adac9c45ffe8afc0fb2d1138b3b028db",
+      "f73399478f24cd3146d813556aa70ef22c53e76e01d8d51c127098e35b2de66e",
     flightDefinitionSha256:
-      "7feec84dc2825a0385b82882e7ef0f3fdf4fb75e1725557adf8cf4c5e49ab859",
+      "8b8d0b4c5f96b766995f023e501932a95e64e259d82ae9d290618fb378924548",
     description: "Gemshorn (Vitreous Choir snub fighter, size XS, plan r1)",
   },
 ];

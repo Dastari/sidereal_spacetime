@@ -28,7 +28,7 @@ import {
   type ArmedTile,
 } from "./builders";
 
-/** The keel is two metres wide and lies between y 0 and 2: the tail with the machines up to x 4,
+/** The keel is two metres wide and lies between y 0 and 2: the tail with the machines up to x 3,
  * the seat ahead of it. The noses begin here. */
 const NOSE_X = 8;
 /** `lance` is a long point, `crown` is round, `hammer` is blunt. */
@@ -88,11 +88,13 @@ export const SNUB_WINGS = {
   },
 } satisfies Record<string, Wings>;
 
-/** A drive, and what stands beside the reactor for it: engines that burn fuel leave room for a battery,
- * those that need much power bring a second small generator. */
+/** A drive, and what stands behind the seat for it. A cold reactor needs a first push of power: engines
+ * that burn fuel leave room for a battery, those that need much power bring a second small generator and
+ * get the push from solar panels on the back. */
 export const SNUB_DRIVES = {
   twin: {
     beside: "battery.sm",
+    solar: [],
     mounts: [
       face("main-s", "thrust-block.sm", "aft", [0, 0.5]),
       face("main-p", "thrust-block.sm", "aft", [0, 1.5]),
@@ -100,11 +102,13 @@ export const SNUB_DRIVES = {
   },
   ion: {
     beside: "aux-generator.sm",
+    solar: [0, 1],
     mounts: [face("main", "ion-drive.sm", "aft", [0, 1])],
   },
   /** Two that do not match. */
   odd: {
     beside: "aux-generator.sm",
+    solar: [1],
     mounts: [
       face("main-s", "ion-drive.salvaged.sm", "aft", [0, 0.5]),
       face("main-p", "thrust-block.sm", "aft", [0, 1.5]),
@@ -112,9 +116,13 @@ export const SNUB_DRIVES = {
   },
   choir: {
     beside: "aux-generator.sm",
+    solar: [0, 1],
     mounts: [face("main", "resonance-drive.aurelian.sm", "aft", [0, 1])],
   },
-} satisfies Record<string, { beside: string; mounts: PrefabMount[] }>;
+} satisfies Record<
+  string,
+  { beside: string; solar: number[]; mounts: PrefabMount[] }
+>;
 
 type Doc = Parameters<typeof prefab>[0];
 export interface SnubFighter extends Pick<
@@ -168,12 +176,14 @@ export function snubFighter({
     ],
     rooms: furnished(
       [
-        room("eng", "MACHINES", "engineering", [0, 0, 4, 2]),
-        room("bridge", "COCKPIT", "cockpit", [4, 0, 10, 2]),
+        // The hatch shuts only when nobody stands within a pace of it: the button in the cockpit is
+        // farther away than that.
+        room("eng", "MACHINES", "engineering", [0, 0, 3, 2]),
+        room("bridge", "COCKPIT", "cockpit", [3, 0, 10, 2]),
       ],
       {},
     ),
-    edges: [door("d-engine", [4, 0], [4, 1], "door.airlock")],
+    edges: [door("d-engine", [3, 0], [3, 1], "door.airlock")],
     mounts: [
       opening("canopy", "airlock.exterior.md", "starboard", [6, 0]),
       ...SNUB_DRIVES[drive].mounts,
@@ -187,16 +197,21 @@ export function snubFighter({
       top("rad-c", "radiator.sm", [2, 0]),
       top("rad-d", "radiator.sm", [2, 1]),
       module("reactor", "reactor.sm", [0, 0], "fore"),
-      // A way along the starboard side leads to all of them. The radiators cool by themselves.
+      ...SNUB_DRIVES[drive].solar.map((y) =>
+        top(`solar-${y ? "p" : "s"}`, "solar-array.sm", [3, y]),
+      ),
+      // A way along the starboard side leads to all of them. The seat stands to port of it, so that
+      // the pump finds room beside the helm.
       module("spare", SNUB_DRIVES[drive].beside, [3, 1], "starboard"),
       module("fuel", "fuel-tank.sm", [2, 1], "starboard"),
       module("life", "life-support.sm", [4, 1], "starboard"),
       module("core", "computer-core.sm", [5, 1], "starboard"),
-      module("helm", "console.navigation.sm", [7, 0.5]),
+      module("coolant", "coolant-pump.md", [7, 0], "aft"),
+      module("helm", "console.navigation.sm", [7, 1]),
     ],
     armed: guns,
     fixtures: [
-      fixture("chair", "shipyard.equipment.pilot-seat", [6, 0.5], "fore"),
+      fixture("chair", "shipyard.equipment.pilot-seat", [6, 1], "fore"),
     ],
     logic: lockControls("personnel", {
       inner: "d-engine",
