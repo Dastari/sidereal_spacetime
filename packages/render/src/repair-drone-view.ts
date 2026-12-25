@@ -3,13 +3,9 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
-import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
-import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-import type { Material } from "@babylonjs/core/Materials/material";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { Plane } from "@babylonjs/core/Maths/math.plane";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import { itemModel } from "@sidereal/content/item-models";
@@ -61,6 +57,7 @@ type StagePayload = {
   stage: 0 | 1 | 2 | 3;
   kind: string;
   paused: boolean;
+  underFire?: boolean;
   commands?: VesselCommand[];
   repair?: RepairStageTarget;
 };
@@ -84,6 +81,8 @@ function buildPieceDiffDoc(
       doc: ShipPrefabDocumentV1;
       offsetX: number;
       offsetZ: number;
+      /** Stands on the deck: only the view of the rooms has a model of it. */
+      inside: boolean;
     }
   | undefined {
   if (!commands.length) return undefined;
@@ -180,6 +179,10 @@ function buildPieceDiffDoc(
     doc: pieceDoc,
     offsetX: ly - my,
     offsetZ: -(mx - lx),
+    inside:
+      !hasHull &&
+      !addedMountTiles.length &&
+      addedMounts.every((m) => m.attach === "interior"),
   };
 }
 
@@ -193,6 +196,8 @@ function buildRepairPieceDoc(
       doc: ShipPrefabDocumentV1;
       offsetX: number;
       offsetZ: number;
+      /** Stands on the deck: only the view of the rooms has a model of it. */
+      inside: boolean;
     }
   | undefined {
   if (repair.kind === "hull") {
@@ -234,7 +239,12 @@ function buildRepairPieceDoc(
     };
     const [lx, ly] = prefabOrigin(liveDoc);
     const [mx, my] = prefabOrigin(pieceDoc);
-    return { doc: pieceDoc, offsetX: ly - my, offsetZ: -(mx - lx) };
+    return {
+      doc: pieceDoc,
+      offsetX: ly - my,
+      offsetZ: -(mx - lx),
+      inside: false,
+    };
   }
 
   const mount = liveDoc.mounts.find((m) => m.id === repair.mountId);
@@ -257,7 +267,12 @@ function buildRepairPieceDoc(
   };
   const [lx, ly] = prefabOrigin(liveDoc);
   const [mx, my] = prefabOrigin(pieceDoc);
-  return { doc: pieceDoc, offsetX: ly - my, offsetZ: -(mx - lx) };
+  return {
+    doc: pieceDoc,
+    offsetX: ly - my,
+    offsetZ: -(mx - lx),
+    inside: mount.attach === "interior",
+  };
 }
 
 /** Creates 4 thin horizontal edge bars forming an open rectangle (no solid fill). */
@@ -386,26 +401,21 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
       stamp: number;
     }
   >();
-  const stages = new Map<
-    string,
-    {
-      stageSig: string;
-      root: TransformNode;
-      modelAnchor: TransformNode;
-      outlineTop: [Mesh, Mesh, Mesh, Mesh];
-      outlineBottom: [Mesh, Mesh, Mesh, Mesh];
-      outlineVerts: [Mesh, Mesh, Mesh, Mesh];
-      weldRing: [Mesh, Mesh, Mesh, Mesh];
-      bounds: BoxBounds;
-      clipPlane: Plane;
-      clonedMaterials: Material[];
-      pieceView?: PrefabShipView;
-      holoMeshes: AbstractMesh[];
-      hologram?: HologramDressing;
-      disposed: boolean;
-      stamp: number;
-    }
-  >();
+  type Stage = {
+    stageSig: string;
+    root: TransformNode;
+    modelAnchor: TransformNode;
+    outlineTop: [Mesh, Mesh, Mesh, Mesh];
+    outlineBottom: [Mesh, Mesh, Mesh, Mesh];
+    outlineVerts: [Mesh, Mesh, Mesh, Mesh];
+    bounds: BoxBounds;
+    pieceView?: PrefabShipView;
+    hologram?: HologramDressing;
+    progress: number;
+    disposed: boolean;
+    stamp: number;
+  };
+  const stages = new Map<string, Stage>();
 
   let asset: AssetContainer | undefined,
     alloyAsset: AssetContainer | undefined,
@@ -415,36 +425,25 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
   let light: StandardMaterial | undefined;
   let activeOutlineMat: StandardMaterial | undefined;
   let pausedOutlineMat: StandardMaterial | undefined;
-  let weldEdgeMat: StandardMaterial | undefined;
-
-  const tmpLocalCut = new Vector3();
-  const tmpWorldCut = new Vector3();
-  const tmpWorldUp = new Vector3();
+  /** Pieces that are done: the ship has them now, their light goes out here. */
+  const finished: { stage: Stage; from: number }[] = [];
 
   function drop(model: { root: TransformNode; clips: AnimationGroup[] }) {
     for (const clip of model.clips) clip.dispose();
     model.root.dispose();
   }
 
-  function dropStage(st: {
-    disposed: boolean;
-    pieceView?: PrefabShipView;
-    holoMeshes: AbstractMesh[];
-    hologram?: HologramDressing;
-    clonedMaterials: Material[];
-    root: TransformNode;
-  }) {
+  function dropStage(st: Stage) {
     st.disposed = true;
     st.hologram?.dispose();
-    st.hologram = undefined;
-    for (const mesh of st.holoMeshes) {
-      if (!mesh.isDisposed()) mesh.dispose();
-    }
-    st.holoMeshes.length = 0;
     st.pieceView?.dispose();
-    for (const mat of st.clonedMaterials) mat.dispose();
-    st.clonedMaterials.length = 0;
     st.root.dispose();
+  }
+  /** The last light of a finished piece; anything else just goes. */
+  function leaveStage(st: Stage, now: number) {
+    if (st.hologram && st.progress > 0.9)
+      finished.push({ stage: st, from: now });
+    else dropStage(st);
   }
 
   function attachAlloySheet(cargo: TransformNode, key: string): boolean {
@@ -598,13 +597,16 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
       pausedOutlineMat.emissiveColor = new Color3(1.0, 0.68, 0.2);
       pausedOutlineMat.alpha = 0.68;
     }
-    if (!weldEdgeMat) {
-      weldEdgeMat = new StandardMaterial("build-stage-weld-edge", scene);
-      weldEdgeMat.disableLighting = true;
-      weldEdgeMat.emissiveColor = new Color3(0.7, 1.9, 2.6);
-      weldEdgeMat.alpha = 0.96;
-    }
   }
+
+  const stateOf = (payload: StagePayload): HologramState =>
+    payload.underFire
+      ? "paused"
+      : payload.paused
+        ? "waiting"
+        : payload.repair
+          ? "repairing"
+          : "building";
 
   function spawnStage(
     key: string,
@@ -637,25 +639,15 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
       `build-outline-vert:${key}`,
       initialMat,
     );
-    const weldRing = createEdgeLoop(
-      scene,
-      root,
-      `build-weld-edge:${key}`,
-      weldEdgeMat!,
-    );
-
-    const entry: NonNullable<ReturnType<typeof stages.get>> = {
+    const entry: Stage = {
       stageSig,
       root,
       modelAnchor,
       outlineTop,
       outlineBottom,
       outlineVerts,
-      weldRing,
       bounds: defaultBoundsOf(payload),
-      clipPlane: new Plane(0, 1, 0, 0),
-      clonedMaterials: [],
-      holoMeshes: [],
+      progress: payload.progress,
       disposed: false,
       stamp,
     };
@@ -676,8 +668,9 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
           .then(({ createPrefabShipView }) =>
             createPrefabShipView(scene, diff.doc, {
               catalog: binding.catalog,
-              view: "flight",
-              exteriorOnly: true,
+              view: diff.inside ? "deck" : "flight",
+              exteriorOnly: !diff.inside,
+              roomLights: 0,
               parent: modelAnchor,
               staticPlumes: false,
               externalDoorLeaves: true,
@@ -690,106 +683,25 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
               return;
             }
             entry.pieceView = view;
-            const matMap = new Map<Material, Material>();
-            let minX = Infinity,
-              maxX = -Infinity,
-              minY = Infinity,
-              maxY = -Infinity,
-              minZ = Infinity,
-              maxZ = -Infinity;
-            parent.computeWorldMatrix(true);
-            const invParent = parent.getWorldMatrix().clone().invert();
-            const sourceMeshes = modelAnchor.getChildMeshes();
-            for (const mesh of sourceMeshes) {
+            const meshes = modelAnchor.getChildMeshes();
+            for (const mesh of meshes) {
               mesh.isPickable = false;
-              const role = (mesh.metadata as { role?: string } | null)?.role;
-              const isShadowOrDecal =
-                role === "effect" ||
-                /shadow|decal|light-pool|plume/i.test(mesh.name);
-              if (isShadowOrDecal) {
+              if (
+                mesh.metadata?.role === "effect" ||
+                /shadow|decal|light-pool|plume/i.test(mesh.name)
+              )
                 mesh.setEnabled(false);
-                continue;
-              }
-              if (mesh.material) {
-                let cloned = matMap.get(mesh.material);
-                if (!cloned) {
-                  cloned =
-                    mesh.material.clone(
-                      `build-stage-clip:${key}:${matMap.size}`,
-                    ) ?? undefined;
-                  if (cloned) {
-                    cloned.clipPlane = entry.clipPlane;
-                    cloned.backFaceCulling = false;
-                    matMap.set(mesh.material, cloned);
-                    entry.clonedMaterials.push(cloned);
-                  }
-                }
-                if (cloned) mesh.material = cloned;
-              }
-              if (!mesh.isEnabled() || mesh.getTotalVertices() === 0) continue;
-              // Clone the real piece geometry for the upper missing hologram projection.
-              let holoClone: Mesh | null = null;
-              if (mesh instanceof InstancedMesh) {
-                holoClone = mesh.sourceMesh.clone(
-                  `holo:${mesh.name}`,
-                  mesh.parent,
-                  true,
-                );
-                if (holoClone) {
-                  holoClone.position.copyFrom(mesh.position);
-                  holoClone.scaling.copyFrom(mesh.scaling);
-                  if (mesh.rotationQuaternion) {
-                    holoClone.rotationQuaternion =
-                      mesh.rotationQuaternion.clone();
-                  } else {
-                    holoClone.rotation.copyFrom(mesh.rotation);
-                  }
-                }
-              } else if (mesh instanceof Mesh) {
-                holoClone = mesh.clone(`holo:${mesh.name}`, mesh.parent, true);
-              }
-              if (holoClone) {
-                holoClone.isPickable = false;
-                holoClone.setEnabled(true);
-                entry.holoMeshes.push(holoClone);
-              }
-              mesh.computeWorldMatrix(true);
-              const worldCorners =
-                mesh.getBoundingInfo().boundingBox.vectorsWorld;
-              for (const wc of worldCorners) {
-                const lc = Vector3.TransformCoordinates(wc, invParent);
-                minX = Math.min(minX, lc.x);
-                maxX = Math.max(maxX, lc.x);
-                minY = Math.min(minY, lc.y);
-                maxY = Math.max(maxY, lc.y);
-                minZ = Math.min(minZ, lc.z);
-                maxZ = Math.max(maxZ, lc.z);
-              }
             }
-            if (entry.holoMeshes.length) {
-              const holoState: HologramState = payload.paused
-                ? "paused"
-                : payload.repair
-                  ? "repairing"
-                  : "building";
-              entry.hologram = dressHologramMeshes({
-                scene,
-                meshes: entry.holoMeshes,
-                name: key,
-                cuttingHeight: entry.bounds.minY,
-                progress: payload.progress,
-                state: holoState,
-                timeMs: performance.now(),
-              });
-            }
-            if (
-              Number.isFinite(minX) &&
-              maxX - minX > 0.05 &&
-              maxY - minY > 0.05 &&
-              maxZ - minZ > 0.05
-            ) {
-              entry.bounds = { minX, maxX, minY, maxY, minZ, maxZ };
-            }
+            const hologram = dressHologramMeshes({
+              parent,
+              meshes,
+              reveal: true,
+              progress: payload.progress,
+              state: stateOf(payload),
+              timeMs: performance.now(),
+            });
+            if (hologram.top > hologram.bottom) entry.hologram = hologram;
+            else hologram.dispose();
             // Marker node name so review scripts can verify the real section model has loaded.
             modelAnchor.name = "build-stage-real:" + key;
           })
@@ -809,11 +721,12 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
       dt: number,
       now: number,
       binding?: PrefabShipBinding,
+      reducedMotion?: boolean,
     ) {
-      if (!bays?.length && !rows.size && !stages.size) return false;
+      if (!bays?.length && !rows.size && !stages.size && !finished.length)
+        return false;
       stamp++;
-      const previous = models.size + stages.size;
-      const parentWorld = parent.computeWorldMatrix(true);
+      const previous = models.size + stages.size + finished.length;
 
       for (const bay of bays ?? []) {
         if (bay.shipId !== shipId) continue;
@@ -862,7 +775,7 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
             const stageSig = `${bay.deviceId}|${payload.kind}|${JSON.stringify(payload.repair ?? payload.commands ?? payload.target)}|${binding?.doc.id ?? ""}`;
             let st = stages.get(bay.deviceId);
             if (st && st.stageSig !== stageSig) {
-              dropStage(st);
+              leaveStage(st, now);
               stages.delete(bay.deviceId);
               st = undefined;
             }
@@ -871,47 +784,18 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
 
             const prog = Math.max(0, Math.min(1, payload.progress));
             const b = st.bounds;
-            const height = Math.max(0.1, b.maxY - b.minY);
-            const activeBuild = !payload.paused && prog > 0.005;
-            const cutY = activeBuild ? b.minY + prog * height : b.minY - 0.08;
+            st.progress = prog;
+            const cutY = b.minY + prog * Math.max(0.1, b.maxY - b.minY);
+            st.hologram?.update({
+              progress: prog,
+              state: stateOf(payload),
+              timeMs: now,
+              reducedMotion,
+            });
 
-            // Update world-space clip plane to reveal the real section model from bottom up (y <= cutY).
-            tmpLocalCut.set(0, cutY, 0);
-            Vector3.TransformCoordinatesToRef(
-              tmpLocalCut,
-              parentWorld,
-              tmpWorldCut,
-            );
-            Vector3.TransformNormalToRef(
-              Vector3.UpReadOnly,
-              parentWorld,
-              tmpWorldUp,
-            );
-            tmpWorldUp.normalize();
-            st.clipPlane.normal.copyFrom(tmpWorldUp);
-            st.clipPlane.d = -Vector3.Dot(tmpWorldCut, tmpWorldUp);
-            for (const mat of st.clonedMaterials) mat.clipPlane = st.clipPlane;
-
-            // Update upper missing-piece hologram projection behind the shared dressHologramMeshes hook.
-            if (st.hologram) {
-              const holoState: HologramState = payload.paused
-                ? "paused"
-                : payload.repair
-                  ? "repairing"
-                  : "building";
-              st.hologram.update({
-                cuttingHeight: cutY,
-                cutPoint: tmpWorldCut,
-                cutNormal: tmpWorldUp,
-                progress: prog,
-                state: holoState,
-                timeMs: now,
-              });
-            }
-
-            // Thin outline ONLY for the still-missing upper portion (cutY .. maxY).
+            // An outline for as long as there is no model to project.
             const outlineBottomY = Math.max(b.minY, cutY);
-            const showOutline = b.maxY - outlineBottomY > 0.04;
+            const showOutline = !st.hologram && b.maxY - outlineBottomY > 0.04;
             const outlineMat = payload.paused
               ? pausedOutlineMat!
               : activeOutlineMat!;
@@ -940,13 +824,6 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
                 outlineThick,
               );
             }
-
-            // Razor-thin bright weld edge right along the horizontal cutting line.
-            const showWeld = activeBuild && prog < 0.995;
-            for (const bar of st.weldRing) bar.setEnabled(showWeld);
-            if (showWeld) {
-              positionEdgeLoop(st.weldRing, b, cutY, 0.032);
-            }
           } catch {
             /* Malformed stage metadata must not block the frame. */
           }
@@ -960,9 +837,25 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
         }
       for (const [id, st] of stages)
         if (st.stamp !== stamp) {
-          dropStage(st);
+          leaveStage(st, now);
           stages.delete(id);
         }
+      for (let i = finished.length - 1; i >= 0; i--) {
+        const { stage, from } = finished[i]!;
+        if (
+          stage.hologram!.update({
+            progress: 1,
+            state: "finished",
+            timeMs: now,
+            reducedMotion,
+          })
+        )
+          continue;
+        // Until the ship itself has been drawn again with the new piece.
+        if (now - from < 2500) continue;
+        dropStage(stage);
+        finished.splice(i, 1);
+      }
       return !!(models.size || stages.size || previous);
     },
     dispose() {
@@ -971,11 +864,12 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
       models.clear();
       for (const st of stages.values()) dropStage(st);
       stages.clear();
+      for (const { stage } of finished) dropStage(stage);
+      finished.length = 0;
       rows.clear();
       light?.dispose();
       activeOutlineMat?.dispose();
       pausedOutlineMat?.dispose();
-      weldEdgeMat?.dispose();
       asset?.dispose();
       alloyAsset?.dispose();
     },
