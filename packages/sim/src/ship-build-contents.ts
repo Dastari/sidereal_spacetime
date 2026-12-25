@@ -15,8 +15,8 @@ import type { ShipOrder } from "./ship-order";
 export type ShipContents = Record<
   string,
   {
-    /** Rounds in a magazine, and the item they are. */
-    rounds?: { definitionId: string; quantity: number };
+    /** By item: the rounds in a magazine. */
+    rounds?: Readonly<Record<string, number>>;
     fuelL?: number;
     chargeKwh?: number;
     quantumL?: number;
@@ -41,10 +41,10 @@ export function shipLeftovers(
     lost: { fuelL: 0, chargeKwh: 0, quantumL: 0 },
   };
   for (const { id } of comesOut) {
-    const loaded = contents[id]?.rounds;
-    if (loaded)
-      out.rounds[loaded.definitionId] =
-        (out.rounds[loaded.definitionId] ?? 0) + loaded.quantity;
+    for (const [definitionId, quantity] of Object.entries(
+      contents[id]?.rounds ?? {},
+    ))
+      out.rounds[definitionId] = (out.rounds[definitionId] ?? 0) + quantity;
   }
   // The yard pours fuel and charge into what the ship then has, as far as it goes in.
   for (const { fuelL = 0, chargeKwh = 0, quantumL = 0 } of Object.values(

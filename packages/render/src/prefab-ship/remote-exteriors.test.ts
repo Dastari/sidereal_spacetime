@@ -173,7 +173,7 @@ test("cold own-ship warming includes delayed native doors and retains the exact 
     return new Uint8Array(
       readFileSync(
         new URL(
-          `../../../../assets/runtime/wayfarer-access/r002/${piece.file}`,
+          `../../../../assets/runtime/wayfarer-access/r003/${piece.file}`,
           import.meta.url,
         ),
       ),
@@ -251,7 +251,7 @@ test("public projection revocation cancels own door warming without waiting for 
     return new Uint8Array(
       readFileSync(
         new URL(
-          `../../../../assets/runtime/wayfarer-access/r002/${piece.file}`,
+          `../../../../assets/runtime/wayfarer-access/r003/${piece.file}`,
           import.meta.url,
         ),
       ),
@@ -373,7 +373,7 @@ describe("remote prefab exteriors (other ships never render interiors)", () => {
       return new Uint8Array(
         readFileSync(
           new URL(
-            `../../../../assets/runtime/wayfarer-access/r002/${piece.file}`,
+            `../../../../assets/runtime/wayfarer-access/r003/${piece.file}`,
             import.meta.url,
           ),
         ),
@@ -470,7 +470,7 @@ describe("remote prefab exteriors (other ships never render interiors)", () => {
       return new Uint8Array(
         readFileSync(
           new URL(
-            `../../../../assets/runtime/wayfarer-access/r002/${piece.file}`,
+            `../../../../assets/runtime/wayfarer-access/r003/${piece.file}`,
             import.meta.url,
           ),
         ),
@@ -762,7 +762,7 @@ test("Wren keeps its public outer leaf through EVA and drops only the field on s
     new Uint8Array(
       readFileSync(
         new URL(
-          `../../../../assets/runtime/wayfarer-access/r002/${piece.file}`,
+          `../../../../assets/runtime/wayfarer-access/r003/${piece.file}`,
           import.meta.url,
         ),
       ),

@@ -51,7 +51,7 @@ export function developerShops(ctx: Context): string {
         if (db.stationEconomy.stationId.find(stationId))
           for (const shelf of tradedShelves(planId)) {
             const { shop, offer } = shelf;
-            if (shop.closed) continue;
+            if (shop.closed || !stationShop(shop.id, planId)) continue;
             let one = shops.get(shop.id);
             if (!one)
               shops.set(

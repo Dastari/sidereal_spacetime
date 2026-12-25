@@ -6,13 +6,20 @@
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import {
   GOODS_SHELF_KIND,
+  TANK_PLACE_KIND,
+  MACHINE_BOX_KIND,
   isSuitLockerKind,
+  slotName,
   slotRule,
   WEAPON_RACK_KIND,
   type ContainerSlotPolicy,
   type ContainerSlotSpec,
 } from "@sidereal/sim/inventory-slot-policy";
-import { RACK_KINDS } from "@sidereal/content/rack-kinds";
+import {
+  AMMO_MAGAZINE_KIND,
+  AMMO_STORE_KIND,
+} from "@sidereal/sim/ship-ammo-store";
+import { boxSide } from "@sidereal/sim/machine-box";
 import type { InventoryItem } from "./inventory";
 import { itemRarity } from "./item-frame";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
@@ -26,7 +33,16 @@ export function bayView(
   policy: ContainerSlotPolicy | null | undefined,
 ): BayView | undefined {
   if (!policy) return undefined;
-  if ([WEAPON_RACK_KIND, GOODS_SHELF_KIND].includes(policy.fixtureKind))
+  if (
+    [
+      WEAPON_RACK_KIND,
+      GOODS_SHELF_KIND,
+      AMMO_STORE_KIND,
+      AMMO_MAGAZINE_KIND,
+      TANK_PLACE_KIND,
+      MACHINE_BOX_KIND,
+    ].includes(policy.fixtureKind)
+  )
     return "rack";
   return isSuitLockerKind(policy.fixtureKind) ? "stand" : undefined;
 }
@@ -118,19 +134,9 @@ export function hangsAt(slot: ContainerSlotSpec, { box, art }: Bay) {
   return { x: art.x + (art.w - w) / 2, y: art.y + 8, w, h };
 }
 
-const bodySlot = (id: string) =>
-  id === "back" ? "Backpack" : `${id[0]!.toUpperCase()}${id.slice(1)}`;
 /** What a place is for, when nothing is in it. */
-export function bayName(slot: ContainerSlotSpec) {
-  const kind = slot.allowedKinds?.[0];
-  return slot.allowedKinds?.length === 1
-    ? RACK_KINDS[kind!].label
-    : kind
-      ? slot.allowedKinds!.map((k) => RACK_KINDS[k].label).join(" or ")
-      : slot.allowedEquipSlots?.length === 1
-        ? bodySlot(slot.allowedEquipSlots[0]!)
-        : "Any item";
-}
+export const bayName = (slot: ContainerSlotSpec) =>
+  slotName(slot) ?? "Any item";
 /** Why the thing in the hand cannot go here, for the player. */
 export function bayRefusal(
   slot: ContainerSlotSpec,
@@ -138,15 +144,15 @@ export function bayRefusal(
   item?: { reservoir?: unknown; storage?: unknown },
 ) {
   return taken
-    ? "Something hangs here already"
+    ? slot.name
+      ? "This place is taken"
+      : "Something is here already"
     : (slotRule(slot) ??
-        (slot.allowedEquipSlots
-          ? `${bodySlot(slot.allowedEquipSlots[0]!)} only`
-          : item?.reservoir && !slot.allowReservoir
-            ? "No tanks or bottles here"
-            : item?.storage && !slot.allowNestedStorage
-              ? "No bags or crates here"
-              : "Does not fit"));
+        (item?.reservoir && !slot.allowReservoir
+          ? "No tanks or bottles here"
+          : item?.storage && !slot.allowNestedStorage
+            ? "No bags or crates here"
+            : "Does not fit"));
 }
 
 export function drawBay(
@@ -160,6 +166,8 @@ export function drawBay(
     fits?: boolean;
     held?: boolean;
     hovered?: boolean;
+    /** As many as lie here at most, in a place for loose rounds. */
+    most?: number | false;
   },
 ): string {
   const item = itemDefinitionOf(o.stock),
@@ -208,11 +216,18 @@ export function drawBay(
       w = box.x + box.w - x - 10,
       title = item?.name ?? name,
       { lines, size } = nameLines(ui, title, w, 2, view === "stand" ? 15 : 17),
+      // A machine names its places after its goods, so the name says it already.
+      use =
+        slot.name && (boxSide(slot.slotId) === "in" ? "Goes in" : "Made here"),
       note = item
         ? view === "stand"
           ? name
-          : `${name} · ${item.massKg} kg`
-        : "Empty";
+          : o.most && o.most > 1
+            ? `${o.stock!.quantity ?? 1} of ${o.most}`
+            : `${use ?? name} · ${item.massKg * (use ? (o.stock!.quantity ?? 1) : 1)} kg`
+        : use
+          ? `Empty · ${use.toLowerCase()}`
+          : "Empty";
     let y = box.y + (box.h - lines.length * (size + 3) - 18) / 2;
     for (const line of lines) {
       drawText(ui, line, x, y, {

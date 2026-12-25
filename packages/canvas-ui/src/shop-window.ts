@@ -52,7 +52,9 @@ import {
 } from "./shop-parts";
 import type { HullPlanId } from "@sidereal/sim/hull-plans";
 import { drawShopHullPlans } from "./shop-hull-plans";
+import { STATION_ORDERS } from "@sidereal/content/station-orders";
 import { drawShopJobs } from "./shop-jobs";
+import { drawShopOrders, orderReady } from "./shop-orders";
 import { drawShopYard } from "./shop-yard";
 import { drawShopTrade, stockNotes } from "./shop-trade";
 import { drawMoney } from "./money";
@@ -89,7 +91,9 @@ export function createShopWindow(
   let board: ReturnType<typeof createScrollArea>;
   let amount: ReturnType<typeof createQuantityPicker>;
   let figure: ReturnType<typeof createCrewFigure> | undefined;
-  let mode: "buy" | "sell" | "jobs" | "ships" | "plans" = "buy",
+  let mode: "buy" | "sell" | "jobs" | "orders" | "ships" | "plans" =
+      // Whoever comes with the goods of an order wants to hand them over.
+      !start.definitionId && read().orders?.some(orderReady) ? "orders" : "buy",
     /** A good asked for by name opens in its own section, so it is in sight. */
     section = sectionOf(start.definitionId),
     chosen = start.definitionId ?? "",
@@ -515,6 +519,18 @@ export function createShopWindow(
             icon: iconPainter("credits"),
             count: view.resale.length,
           },
+      ...(view.orders
+        ? [
+            {
+              id: "orders",
+              label: "Orders",
+              icon: iconPainter("cargo"),
+              count:
+                view.orders.filter((o) => o.state !== "taken").length ||
+                undefined,
+            },
+          ]
+        : []),
       ...(view.yard?.length
         ? [{ id: "ships", label: "Ships", icon: iconPainter("thruster") }]
         : []),
@@ -655,6 +671,31 @@ export function createShopWindow(
           buy(id, price) {
             buying = "";
             actions.buyShip?.(id, price);
+          },
+        }),
+      }));
+      return;
+    }
+    if (mode === "orders" && view.orders) {
+      figure?.release();
+      const { orders } = view;
+      board.draw(body, (page) => ({
+        h: drawShopOrders(ui, { ...page, h: 0 }, orders, {
+          block: !view.connected ? "Offline" : view.closed,
+          pending: view.pending,
+          hours: STATION_ORDERS.hours,
+          asking: dropping,
+          ask(id) {
+            dropping = id;
+            ui.invalidate();
+          },
+          actions: {
+            take: (id) => actions.orders?.take(id),
+            deliver: (id) => actions.orders?.deliver(id),
+            drop(id) {
+              dropping = "";
+              actions.orders?.drop(id);
+            },
           },
         }),
       }));
@@ -853,6 +894,11 @@ export function createShopWindow(
     /** What this counter pays for. */
     showJobs() {
       mode = "jobs";
+      owner?.invalidate();
+    },
+    /** What this counter asks for (#1438). */
+    showOrders() {
+      mode = "orders";
       owner?.invalidate();
     },
     /** The small ships of the yard (#1036). */

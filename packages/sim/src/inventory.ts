@@ -20,6 +20,8 @@ export interface GridContainer {
   capacityLitres: number;
   amountLitres: number;
   liquidType: string;
+  /** Of the rules for its places only what counts for its stacks. */
+  slotPolicy?: { readonly maxKgPerSlot?: number } | null;
 }
 export interface GridDefinition {
   id: string;
@@ -31,6 +33,8 @@ export interface GridDefinition {
   category?: string;
   twoHanded?: boolean;
   pose?: "pistol" | "rifle";
+  role?: string;
+  tags?: readonly string[];
   storage?: { width: number; height: number; maxMassKg: number };
   reservoir?: { capacityLitres: number; liquidType: string };
 }
@@ -46,6 +50,17 @@ export interface InventorySnapshot {
  * the bags in them. A smaller number would lock a crate that is only full. */
 export const INVENTORY_LIMITS = Object.freeze({ items: 1024, containers: 512 });
 const MAX_DEPTH = 6;
+/** How many of one kind lie together here: a place in a gun or a magazine takes as many rounds as it
+ * can carry, everything else keeps to the crate. */
+export function stackLimit(
+  container: Pick<GridContainer, "slotPolicy"> | undefined,
+  { maxStack = 1, massKg }: Pick<GridDefinition, "maxStack" | "massKg">,
+) {
+  const kg = container?.slotPolicy?.maxKgPerSlot;
+  return kg && maxStack > 1
+    ? Math.max(1, Math.ceil(kg / massKg - 1e-9))
+    : maxStack;
+}
 export function itemSize(item: GridItem, definition: GridDefinition) {
   return item.rotated
     ? { width: definition.height, height: definition.width }
@@ -121,6 +136,9 @@ export function inventoryMass(
     },
   };
 }
+/** Why `validateInventory` refuses for weight. */
+export const PAYLOAD_LIMIT = "Container payload limit exceeded",
+  CARRY_LIMIT = "Character carry limit exceeded";
 export function validateInventory(
   snapshot: InventorySnapshot,
   definitions: GridDefinitions,
@@ -185,7 +203,8 @@ export function validateInventory(
       throw new Error("Invalid item stack limit");
     if (!Number.isInteger(qty) || qty < 1)
       throw new Error("Invalid item stack quantity");
-    if (qty > maxStack) throw new Error("Item stack quantity exceeds limit");
+    if (qty > stackLimit(containers.get(item.containerId), definition))
+      throw new Error("Item stack quantity exceeds limit");
     if (qty > 1 && parentItemIds.has(item.id))
       throw new Error("Container or reservoir items cannot stack");
     if (Boolean(item.containerId) === Boolean(item.equipmentSlot))
@@ -229,14 +248,13 @@ export function validateInventory(
   const mass = inventoryMass(snapshot, definitions, liquidDensity);
   for (const container of snapshot.containers)
     if (mass.containerMass(container.id) > container.maxMassKg + 1e-8)
-      throw new Error("Container payload limit exceeded");
+      throw new Error(PAYLOAD_LIMIT);
   const carried =
     mass.containerMass(pocketsId) +
     snapshot.items
       .filter((i) => i.equipmentSlot)
       .reduce((sum, item) => sum + mass.itemMass(item.id), 0);
-  if (carried > carryLimitKg + 1e-8)
-    throw new Error("Character carry limit exceeded");
+  if (carried > carryLimitKg + 1e-8) throw new Error(CARRY_LIMIT);
   return carried;
 }
 export function placeInventoryItem(

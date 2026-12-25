@@ -12,8 +12,13 @@ import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
 
-export function pilotedShip(subject: string, pin = FED_WREN_PIN) {
-  const w = createWorldTestContext(),
+export function pilotedShip(
+  subject: string,
+  pin = FED_WREN_PIN,
+  /** Its own for each ship of a file: the server keeps what it knows of a ship by its ID. */
+  rngSeed?: number,
+) {
+  const w = createWorldTestContext({ rngSeed }),
     { db } = w.harness;
   type Tx = Parameters<Parameters<typeof w.harness.withReducerTx>[1]>[0];
   w.configureStarterPrefab(pin);

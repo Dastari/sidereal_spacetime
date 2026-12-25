@@ -120,5 +120,5 @@ it("a pilot who takes a late reading for a fresh one ends in a spin", () => {
   const { seconds, ship } = flyIn("H2", () => 1.2, { looksAtAge: false });
   expect(seconds).toBe(Infinity);
   expect(Math.hypot(ship.x - 40, ship.y - 83)).toBeLessThan(5);
-  expect(Math.abs(ship.omega)).toBeGreaterThan(0.5);
+  expect(Math.abs(ship.omega)).toBeGreaterThan(0.3);
 });

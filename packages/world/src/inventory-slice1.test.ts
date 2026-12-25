@@ -97,6 +97,7 @@ const PRIMARY: Record<string, string> = {
   input: "characterId",
   inventoryState: "characterId",
   inventoryContainerScope: "containerId",
+  inventoryContainerSlotPolicy: "containerId",
   itemRoll: "itemId",
   itemEffect: "itemId",
   inventoryItemMembership: "itemId",

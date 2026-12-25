@@ -119,6 +119,7 @@ const TABLE_PK: Record<string, string> = {
   combatAction: "characterId",
   inventoryContainer: "id",
   inventoryContainerScope: "containerId",
+  inventoryContainerSlotPolicy: "containerId",
   inventoryItem: "id",
   inventoryItemPin: "itemId",
   storageBinding: "containerId",

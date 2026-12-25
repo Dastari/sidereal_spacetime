@@ -5,10 +5,9 @@
  * container, for everybody who sees the room. Pure.
  */
 import { inventoryDefinition } from "@sidereal/content/inventory";
-import { rackKindOf } from "@sidereal/content/rack-kinds";
+import { itemTags } from "@sidereal/content/item-tags";
 import {
   buildPlacesPolicy,
-  planSlotPolicyStock,
   rackPlace,
   slotForPlacement,
   WEAPON_RACK_KIND,
@@ -19,8 +18,8 @@ import {
 export const GUN_LOCKER_DESIGN = "cabin.locker.gun";
 /** A drawer place takes a stack of magazines; guns do not stack. */
 const MAGAZINES = 4;
-const GUN = rackPlace(["long-gun", "heavy"], true),
-  MAGAZINE = rackPlace(["magazine"]);
+const GUN = rackPlace(["weapon.long-gun", "weapon.heavy"], true),
+  MAGAZINE = rackPlace(["ammo"]);
 export const GUN_LOCKER_RACK: DisplayFixturePreset = {
   ...buildPlacesPolicy(
     WEAPON_RACK_KIND,
@@ -44,8 +43,8 @@ interface Held {
 }
 const isLongGun = (definitionId: string) => {
   const d = inventoryDefinition(definitionId),
-    kind = d && rackKindOf(d);
-  return kind === "long-gun" || kind === "heavy";
+    tags = d && itemTags(d);
+  return !!tags && (tags.has("weapon.long-gun") || tags.has("weapon.heavy"));
 };
 /** What stands behind the glass. A locker from before it had places shows the
  * first long guns in it. */
@@ -70,28 +69,4 @@ export function gunLockerLooks(
       ? [{ slotId, definitionId: item.definitionId }]
       : [];
   });
-}
-/** Where everything of an older locker goes when it gets its places, or
- * undefined while something in it has no place here. */
-export function placesInGunLocker(items: readonly Held[]) {
-  if (items.some((item) => (item.quantity ?? 1) > MAGAZINES)) return undefined;
-  const definitions = items.map((item) =>
-    inventoryDefinition(item.definitionId),
-  );
-  if (definitions.some((d) => !d)) return undefined;
-  const plan = planSlotPolicyStock(
-    GUN_LOCKER_RACK,
-    GUN_LOCKER_RACK.policy,
-    [],
-    definitions.map((d) => d!),
-    () => undefined,
-  );
-  return plan.ok
-    ? plan.placements.map(({ x, y, rotated }, i) => ({
-        id: items[i]!.id,
-        x,
-        y,
-        rotated,
-      }))
-    : undefined;
 }

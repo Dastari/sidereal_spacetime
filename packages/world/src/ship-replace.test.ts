@@ -84,6 +84,7 @@ const PRIMARY: Record<string, string> = {
   input: "characterId",
   inventoryState: "characterId",
   inventoryContainerScope: "containerId",
+  inventoryContainerSlotPolicy: "containerId",
   inventoryItemMembership: "itemId",
   instanceInventoryBinding: "placedObjectId",
   constructionInteractionBinding: "objectId",
@@ -628,7 +629,7 @@ test(
 );
 
 test(
-  "actual cross-prefab Wren to authored Wayfarer install is active with eight empty usable inventories",
+  "actual cross-prefab Wren to authored Wayfarer install is active with ten empty usable inventories",
   HEAVY,
   () => {
     const { f, args, shipId, deckId } = sourceShip();
@@ -649,7 +650,7 @@ test(
     const bindings = f.db.instanceInventoryBinding.rows.filter(
       (r: Row) => r.instanceId === shipId,
     );
-    expect(bindings).toHaveLength(8);
+    expect(bindings).toHaveLength(10);
     for (const binding of bindings) {
       expect(binding.deckId).toBe(deckId);
       expect(
@@ -817,6 +818,32 @@ test(
     const done = f.snapshot();
     replacePrefabShip(f.ctx, args);
     expect(f.snapshot()).toBe(done);
+  },
+);
+
+test(
+  "an owner who is on a station keeps their way into the game, and comes back to the new entrance",
+  HEAVY,
+  () => {
+    const { f, args, shipId, characterId } = parkedFleet();
+    f.db.worldAdmission.characterId.update({
+      ...f.db.worldAdmission.characterId.find(characterId),
+      shipId,
+    });
+    f.db.stationVisit.insert({
+      ...{ characterId, stationId: "port", visitId: "visit", revision: 1n },
+      ...{ returnShipId: shipId, returnX: -999, returnY: -999 },
+    });
+    const admission = f.json(f.db.worldAdmission.characterId.find(characterId));
+    replacePrefabShip(f.ctx, dryRun(args));
+    replacePrefabShip(f.ctx, args);
+    expect(f.json(f.db.worldAdmission.characterId.find(characterId))).toBe(
+      admission,
+    );
+    const { spawnX, spawnY } = f.db.constructionInstance.id.find(shipId);
+    expect(f.db.stationVisit.characterId.find(characterId)).toMatchObject({
+      ...{ returnX: spawnX, returnY: spawnY },
+    });
   },
 );
 

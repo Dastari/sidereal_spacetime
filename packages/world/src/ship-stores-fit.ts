@@ -33,6 +33,7 @@ import {
   validateCargoGridPlacement,
   verticallyDisjointCargoObstacleIds,
 } from "@sidereal/sim/cargo-containers";
+import { FIRST_CRATES } from "@sidereal/sim/first-crate";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import {
   buildSuitLockerPolicy,
@@ -434,12 +435,6 @@ function commitPiece(
   );
 }
 
-/** The crates a new ship may start with, biggest first. */
-const FIRST_CRATES: readonly Piece[] = [
-  { sizeClass: "cargo-crate-large", label: "Large crate" },
-  { sizeClass: "cargo-crate-medium", label: "Medium crate" },
-  { sizeClass: "cargo-crate-small", label: "Small crate" },
-];
 /**
  * One empty crate in the cargo bay of a ship that was just issued, the biggest that stands there
  * without being in the way: without a crate a ship cannot take ore or scrap aboard. The crew can

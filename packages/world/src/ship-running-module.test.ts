@@ -25,6 +25,7 @@ import {
 } from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
 import { currentShipPower } from "./ship-power";
+import { forgetShips } from "./ship-ammo-stores";
 import * as figures from "./ship-running";
 import { shipDockingProfile } from "./station-berths";
 import { VIEW_NAMES, answer } from "./view-scenario-test-support";
@@ -60,8 +61,11 @@ const LEFT_OUT = new Set([
   "shipSystemsClock",
 ]);
 /** The accounting of the last solve is only kept when the grid itself changes. The id of a scanner
- * mark is random. */
-const UNSEEN = ["networksJson", "solvedMicros", "lastSolvedTick", "contactId"];
+ * mark is random, and a stamp of a reach names containers in the order of their random ids. */
+const UNSEEN = [
+  ...["networksJson", "solvedMicros", "lastSolvedTick", "contactId"],
+  "stamp",
+];
 const plain = (value: unknown) =>
   JSON.parse(
     JSON.stringify(value ?? null, (key, item) =>
@@ -80,6 +84,7 @@ const cellOf = (x: number, y: number) => {
 };
 
 function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
+  forgetShips();
   // Its own ids: the module remembers compiled ships by id, across test worlds.
   const w = createWorldTestContext({ rngSeed: seed }),
     db = w.harness.db as any;
@@ -165,7 +170,8 @@ function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
       moment++;
     }
   };
-  /** What a hit leaves behind (scrap and its crate) gets random ids, other ones in each telling. */
+  /** Rounds that become items and what a hit leaves behind (scrap and its crate) get random ids,
+   * other ones in each telling. */
   const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
   const known = new Set<string>();
   const everyId = (see: (id: string) => void) => {
@@ -270,6 +276,7 @@ function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
   };
 
   controls();
+  everyId((id) => known.add(id));
   step(2);
   const berth = shipMotionOf<ShipMotionRow>(db, watcher.shipId)!;
   // Away from the depot at the berths, which fills the tanks.
@@ -316,7 +323,6 @@ function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
   const engine = shipPrefabBinding(db, S)!.doc.mounts.filter(
     (m: { component: string }) => /^(thrust|ion|rcs)/.test(m.component),
   );
-  everyId((id) => known.add(id));
   operator("a hit", (ctx) => {
     damageComponent(ctx, S, `mount:${engine[0]!.id}`, 90, true);
     damageComponent(ctx, S, `mount:${engine.at(-1)!.id}`, 9_000, true);

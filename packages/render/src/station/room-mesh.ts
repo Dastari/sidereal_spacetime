@@ -333,6 +333,8 @@ export function* stationRoomSteps(
       `station:${roomId}:${name}`,
       scene,
       turnOf(room.wing),
+      // Walls, floor and furniture are drawn in the batches of the room.
+      !fromSpace && material === materials.solid,
     );
     triangles += geometry.triangles;
     for (const mesh of meshes) {

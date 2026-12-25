@@ -11,7 +11,7 @@ import { furnishingState } from "./ship-furnishings-tables";
 import type { ReducerCtx, InferSchema } from "spacetimedb/server";
 import { isShipLost } from "./ship-lost";
 import type world from "./index";
-import { readShipPrefab } from "@sidereal/content/ship-prefab";
+import { sharedShipPrefab } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import {
   castBeamWithShips,
@@ -68,7 +68,7 @@ function beamModelFor(
     ).prefab;
     if (binding && typeof binding === "object")
       model = prefabBeamModel(
-        readShipPrefab(binding.document),
+        sharedShipPrefab(binding.document, String(binding.catalog)),
         prefabComponentCatalogFor(String(binding.catalog)),
         furnishing.overrides,
       );

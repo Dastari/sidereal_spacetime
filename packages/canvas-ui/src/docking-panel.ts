@@ -3,7 +3,7 @@ import { controlHeight } from "./kit/display/layout";
 import { drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
-import { clampLines, drawText } from "./kit/display/text";
+import { clampLines, drawText, nameText } from "./kit/display/text";
 import { palette, type CanvasUI } from "./toolkit";
 
 /** What the pilot sees about the station nearby and their own berth. Read only: the server decides. */
@@ -20,6 +20,8 @@ export interface DockingPanelState {
   refusal?: string;
   /** Free berths that fit the ship. */
   free: readonly { id: string; place: string }[];
+  /** Only the station can say whether they fit. */
+  unsure?: boolean;
   berthId: string;
   /** Place in the queue, from 1. */
   queue: number;
@@ -30,6 +32,10 @@ export interface DockingPanelState {
     speedMs: number;
     offsetM: number;
   };
+  /** This station has docking control, and the ship can be flown by it. */
+  control?: boolean;
+  /** Docking control flies the ship in, or it waits because something is in the way. */
+  flies?: "in" | "waits";
   /** At a cargo bay: how many of the pilot's crates are where. */
   cargo?: {
     /** Aboard and not released. */
@@ -58,6 +64,8 @@ export interface DockingPanelActions {
   requestBerth(berthId: string): void;
   cancelBerth(): void;
   leaveBerth(): void;
+  /** Docking control flies the ship into its berth, or lets go again. */
+  dockByItself(on: boolean): void;
   /** Give every crate aboard to the bay, or bring every own crate from the station aboard. */
   moveCargo(load: boolean): void;
   /** Take back the crates that still wait or fly. */
@@ -101,20 +109,56 @@ const readings = ({
   ["Speed", (speedMs < 10 ? speedMs.toFixed(1) : speedMs.toFixed(0)) + " m/s"],
   ["Sideways", metres(Math.abs(offsetM))],
 ];
-/** Changes when the panel must be painted again. */
-export function dockingRevision(s: DockingPanelState | undefined) {
+/** Its state in a word, for the head of the window of a station. */
+export const dockingChip = (s: DockingPanelState) =>
+  s.phase
+    ? {
+        text: titles[s.phase] ?? s.phase,
+        tone:
+          s.phase === "hold"
+            ? ("warning" as const)
+            : /assigned|clamping/.test(s.phase)
+              ? ("success" as const)
+              : ("primary" as const),
+      }
+    : undefined;
+/** What the key for actions does with a station: a berth, then the way in. Never the way out. */
+export const dockingKey = (s: DockingPanelState): "ask" | "self" | undefined =>
+  s.pending || s.gate
+    ? undefined
+    : s.phase === "assigned" && s.control && !s.flies
+      ? "self"
+      : !s.phase && !s.refusal && !s.tooFar && s.free.length
+        ? "ask"
+        : undefined;
+/** The numbers of the way to a berth or a gate. */
+export const approachReadings = (
+  approach: NonNullable<DockingPanelState["approach"]>,
+) =>
+  readings(approach).map(([label, value]) => ({
+    label: label!,
+    value: value!,
+  }));
+/** Changes when the panel must be painted again. `numbers`: they are shown in it. */
+export function dockingRevision(
+  s: DockingPanelState | undefined,
+  numbers = true,
+) {
   if (!s) return "";
   return [
     s.station,
     s.phase,
-    s.phase ? "" : metres(s.rangeM),
+    s.phase || !numbers ? "" : metres(s.rangeM),
     s.tooFar,
     s.refusal,
     s.free.map(({ id }) => id).join(","),
+    s.unsure,
     s.berthId,
     s.queue,
+    s.control,
+    s.flies,
     s.approach?.text,
-    s.approach && readings(s.approach).join(),
+    numbers && s.approach && readings(s.approach).join(),
     s.cargo && Object.values(s.cargo).join(),
     s.gate && [s.gate.title, s.gate.text, s.gate.command?.id].join(),
     s.pending,
@@ -138,6 +182,8 @@ export function createDockingPanel() {
       state: DockingPanelState,
       actions: DockingPanelActions,
       changed: () => void,
+      /** Inside the window of the station, which has the frame, the name and the numbers. */
+      embedded = false,
     ): Rect {
       if (state.phase || state.refusal || state.tooFar || !state.free.length)
         choosing = false;
@@ -148,17 +194,21 @@ export function createDockingPanel() {
       }
       berth = state.phase === "assigned" ? state.berthId : "";
       const button = controlHeight(ui),
-        pad = 12;
+        pad = embedded ? 0 : 12;
       const accent = state.gate
         ? gateTones[state.gate.tone]
         : (signal[state.phase] ?? palette.blue);
       const command = primary(state),
+        self = !!state.control && state.phase === "assigned" && !state.flies,
         cargo = state.cargo ? cargoButtons(state.cargo) : [],
-        approach = state.approach && !/docked|releasing/.test(state.phase);
+        approach =
+          !embedded && state.approach && !/docked|releasing/.test(state.phase);
       /** Every part at this width. Tight: berths without headings, cargo buttons side by side. */
       const measure = (w: number, tight: boolean) => {
         const inner = w - pad * 2;
-        const text = state.approach?.text ?? note(state, ranOut),
+        const text =
+            (state.flies ? undefined : state.approach?.text) ??
+            note(state, ranOut),
           lines =
             text && !(tight && choosing)
               ? clampLines(
@@ -190,8 +240,19 @@ export function createDockingPanel() {
             ? clampLines(ui, cargoNote(state.cargo), inner, 2, 15, "label")
                 .lines
             : [];
+        const offer = self
+          ? clampLines(
+              ui,
+              `${nameText(state.station)} docking control can dock for you.`,
+              inner,
+              2,
+              15,
+              "label",
+            ).lines
+          : [];
         const cargoColumns = tight ? Math.max(1, cargo.length) : 1;
-        let h = 40 + (body ? body + 8 : 0) + (approach ? 44 : 0);
+        let h =
+          (embedded ? 0 : 40) + (body ? body + 8 : 0) + (approach ? 44 : 0);
         if (errors.length) h += errors.length * 18 + 6;
         for (const berths of groups.values())
           h += heading + Math.ceil(berths.length / columns) * (button + 6);
@@ -200,6 +261,7 @@ export function createDockingPanel() {
           Math.ceil(cargo.length / cargoColumns) * (button + 6);
         if (cargoText.length) h += 6;
         if (command || choosing) h += button + 8;
+        if (self) h += offer.length * 19 + button + 10;
         h += 6;
         return {
           w,
@@ -212,11 +274,12 @@ export function createDockingPanel() {
           body,
           errors,
           cargoText,
+          offer,
           cargoColumns,
         };
       };
       // The normal form if it fits, else the first tight one that does: wider only when it must be.
-      const normal = Math.min(292, area.w);
+      const normal = embedded ? area.w : Math.min(292, area.w);
       let fit = measure(normal, false);
       for (let w = normal; fit.h > area.h; w += BERTH_MIN_W + 6) {
         fit = measure(Math.min(w, area.w), true);
@@ -232,27 +295,31 @@ export function createDockingPanel() {
         body,
         errors,
         cargoText,
+        offer,
         cargoColumns,
       } = fit;
       const r = { x: area.x, y: area.y, w, h: Math.min(fit.h, area.h) };
-      drawPlate(ui, r, { accent });
       const x = r.x + pad;
-      let y = r.y + 10;
-      drawIcon(ui, { x, y: y - 1, w: 20, h: 20 }, "dock", { color: accent });
-      const right =
-        state.gate?.title ||
-        (state.phase ? titles[state.phase]! : metres(state.rangeM));
-      const used = drawText(ui, right, r.x + w - pad, y, {
-        size: 15,
-        align: "right",
-        color: accent,
-      });
-      drawText(ui, state.station, x + 28, y, {
-        name: true,
-        size: 17,
-        width: inner - 36 - used,
-      });
-      y += 30;
+      let y = r.y;
+      if (!embedded) {
+        drawPlate(ui, r, { accent });
+        y += 10;
+        drawIcon(ui, { x, y: y - 1, w: 20, h: 20 }, "dock", { color: accent });
+        const right =
+          state.gate?.title ||
+          (state.phase ? titles[state.phase]! : metres(state.rangeM));
+        const used = drawText(ui, right, r.x + w - pad, y, {
+          size: 15,
+          align: "right",
+          color: accent,
+        });
+        drawText(ui, state.station, x + 28, y, {
+          name: true,
+          size: 17,
+          width: inner - 36 - used,
+        });
+        y += 30;
+      }
       if (body) {
         const mark = badge(state);
         if (mark) {
@@ -326,6 +393,28 @@ export function createDockingPanel() {
         ),
       );
       y += Math.ceil(cargo.length / cargoColumns) * (button + 6);
+      if (self) {
+        for (const line of offer) {
+          drawText(ui, line, x, y, { size: 15, color: palette.muted });
+          y += 19;
+        }
+        y += 4;
+        drawButton(
+          ui,
+          "dock-self",
+          "Dock for me",
+          { x, y, w: inner, h: button },
+          () => actions.dockByItself(true),
+          {
+            variant: "primary",
+            icon: "dock",
+            pending: state.pending,
+            hint: embedded ? { action: "interact" } : undefined,
+            description: "The station flies your ship into its berth",
+          },
+        );
+        y += button + 6;
+      }
       if (choosing) {
         drawButton(
           ui,
@@ -380,18 +469,24 @@ export function createDockingPanel() {
                 }
               : command.id === "dock-leave"
                 ? () => actions.leaveBerth()
-                : command.id === "dock-queue"
-                  ? () => actions.requestBerth("")
-                  : () => {
-                      gaveUp = true;
-                      actions.cancelBerth();
-                    },
+                : command.id === "dock-by-hand"
+                  ? () => actions.dockByItself(false)
+                  : command.id === "dock-queue"
+                    ? () => actions.requestBerth("")
+                    : () => {
+                        gaveUp = true;
+                        actions.cancelBerth();
+                      },
           {
             variant:
-              command.id === "dock-cancel" || command.gate === "stop"
+              /cancel|by-hand/.test(command.id) || command.gate === "stop"
                 ? "secondary"
                 : "primary",
             icon: command.id === "dock-leave" ? "undock" : undefined,
+            hint:
+              embedded && command.id === "dock-ask"
+                ? { action: "interact" }
+                : undefined,
             pending: state.pending,
           },
         );
@@ -427,12 +522,17 @@ const badge = (s: DockingPanelState) => (s.phase === "hold" ? "" : s.berthId);
 function note(s: DockingPanelState, ranOut: string) {
   if (s.gate) return s.gate.text;
   if (s.phase === "hold") return "All berths are taken. Wait at the hold ring.";
+  if (s.phase === "assigned" && s.flies)
+    return s.flies === "in"
+      ? "Docking control flies. Any flight key takes over."
+      : "Something is in the way. Your ship waits.";
   if (s.phase) return "";
   if (s.refusal) return s.refusal;
-  if (s.tooFar) return "Fly closer to ask for a berth.";
+  if (s.tooFar) return "Fly closer to request docking.";
   if (ranOut && s.free.length)
     return `Berth ${ranOut} is no longer kept for you. Ask again.`;
   if (!s.free.length) return "All berths are taken. You can wait in line.";
+  if (s.unsure) return "Ask the station which berth fits your ship.";
   return s.free.length === 1
     ? "1 free berth fits your ship."
     : `${s.free.length} free berths fit your ship.`;
@@ -455,11 +555,13 @@ function primary(
       id: "dock-cancel",
       text: `Leave the queue (place ${s.queue})`,
     };
+  if (s.phase === "assigned" && s.flies)
+    return { id: "dock-by-hand", text: "Fly by hand" };
   if (s.phase === "assigned")
-    return { id: "dock-cancel", text: "Give up the berth" };
+    return { id: "dock-cancel", text: "Cancel docking" };
   if (s.phase === "docked") return { id: "dock-leave", text: "Undock" };
   if (s.phase || s.refusal || s.tooFar) return;
   return s.free.length
-    ? { id: "dock-ask", text: "Ask for a berth" }
+    ? { id: "dock-ask", text: "Request docking" }
     : { id: "dock-queue", text: "Wait in line" };
 }

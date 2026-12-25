@@ -150,6 +150,14 @@ test("connected machines name the belt or pipe at fault", () => {
     state: "full",
     stop: { title: "Tungsten smelter is full" },
   });
+  const { ports } = jam.view();
+  const toCrate = ports.map((p) => ({
+    ...p,
+    link: p.link && { ...p.link, other: { ...p.link.other, crate: true } },
+  }));
+  expect(describeStop({ ...jam.view(), ports: toCrate })?.advice).toBe(
+    "It takes no more steel. Take some out.",
+  );
   const end = bench("medium-smelter", { sink: undefined });
   run(end, 90);
   expect(end.view().stop).toMatchObject({

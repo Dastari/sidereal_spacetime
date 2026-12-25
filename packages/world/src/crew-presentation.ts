@@ -5,6 +5,7 @@ import { HAND_LOOK } from "@sidereal/content/gun-looks";
 import { itemDefinitions } from "./item-definitions";
 import { itemLookKey } from "./gun-looks";
 import { visibleBodiesToDraw } from "./construction-passenger-views";
+import { rescueSuitLook } from "./rescue-suit";
 type Context = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 
 /**
@@ -98,11 +99,12 @@ export function bodyPresentation(
     shipId: body.shipId,
     appearanceJson: visibleAppearance(ctx, body.id),
     equipmentJson: JSON.stringify(
-      visibleEquipment(
-        ctx.db.inventoryItem.by_character.filter(body.id),
-        defs.find,
-        ctx.db,
-      ),
+      rescueSuitLook(ctx, body.id) ??
+        visibleEquipment(
+          ctx.db.inventoryItem.by_character.filter(body.id),
+          defs.find,
+          ctx.db,
+        ),
     ),
     dead,
     seated,
@@ -124,7 +126,10 @@ export function visibleAppearance(
   const cosmetics =
     ctx.db.characterAppearance.characterId.find(characterId)?.appearanceJson ??
     "{}";
-  if (ctx.db.evaSuit?.characterId.find(characterId)?.helmetSealed !== false)
+  if (
+    ctx.db.evaSuit?.characterId.find(characterId)?.helmetSealed !== false ||
+    rescueSuitLook(ctx, characterId)
+  )
     return cosmetics;
   return JSON.stringify({ ...JSON.parse(cosmetics), visorOpen: true });
 }

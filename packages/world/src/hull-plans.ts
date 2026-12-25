@@ -3,8 +3,8 @@
  *
  * Rules & conditions:
  * - XS and S are owned by every character at the start.
- * - Proposal numbers live in `@sidereal/sim/hull-plans`. Until the owner approves them, plans above S
- *   are gated to testers and operators (same `stationTester` gate as jump gates).
+ * - The numbers live in `@sidereal/content/hull-plans` (owner decision 2026-12-25). Every plan is open
+ *   to everybody; `HULL_PLANS_TESTER_ONLY_ABOVE_S` would close those above S to all but testers.
  * - An owner who already owns a ship larger than their plan keeps it and may repair or change it
  *   within its own size class; only a new ship or a size-up requires the larger plan.
  * - XP credit flows through a single hook in `progression.ts` (`writePay`), starting from 0 at release.
@@ -47,6 +47,7 @@ import { activeCharacterFor } from "./active-character";
 import { connectedActor } from "./cargo-containers";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { gridStorageOf } from "./grid-storage";
+import { settleAmmoStores } from "./ship-ammo-stores";
 import type { ownHullPlansProjection } from "./hull-plan-tables";
 import {
   matchStorage,
@@ -590,6 +591,7 @@ export function resizeShipPlan(ctx: Context, args: ResizeShipPlanArgs) {
   moveStorage(ctx, berthed, storage);
   const built = rebuild(ctx, actor, berthed, after, revision);
   settleStorage(ctx, berthed, storage);
+  settleAmmoStores(ctx, shipId);
 
   db.shipBuild.insert({
     id: shipBuildId(shipId, revision),

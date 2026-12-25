@@ -71,6 +71,9 @@ import { PATTERN_ATTRIBUTE, PatternPaint } from "./surface-pattern";
 import { createSignalBars } from "./signal-lights";
 import { createSeePlayer, opensForShip } from "./see-player";
 import { setMeshRole } from "./mesh-roles";
+import { readsPackedLight } from "./packed-light";
+import { fadeableMaterial } from "./station/fade";
+import { createStationGeometry } from "./station/geometry";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { createStationSurround } from "./station/surround";
@@ -201,6 +204,31 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
       expect(sub.effect!.defines).toMatch(/#define SEE_PLAYER\b/);
       expect(sub.effect!.defines).toMatch(/#define SEE_SHIP\b/);
       expect(sub.effect!.fragmentSourceCode).toContain("seePlayerDots");
+    }
+    scene.dispose();
+  }, 30_000);
+
+  it("compiles baked light in four bytes, with and without colours", async () => {
+    const scene = sceneWithCamera(),
+      geometry = createStationGeometry(0);
+    geometry.box("primary", [0, 0, 0], [1, 1, 1], { shade: 12.3 });
+    const meshes = [
+      geometry.build("lit", scene)!,
+      CreateBox("plain", {}, scene),
+    ];
+    for (const mesh of meshes) {
+      mesh.material = readsPackedLight(new PBRMaterial(mesh.name, scene));
+      fadeableMaterial(mesh.material);
+    }
+    const { failures } = await compileScene(scene);
+    expectClean(failures, "baked light");
+    for (const mesh of meshes) {
+      const sub = mesh.subMeshes[0]!;
+      expect(mesh.material!.isReadyForSubMesh(mesh, sub)).toBe(true);
+      expect(
+        sub.effect!.vertexSourceCode.includes("exp2(colorUpdated.a"),
+        mesh.name,
+      ).toBe(mesh.name === "lit");
     }
     scene.dispose();
   }, 30_000);

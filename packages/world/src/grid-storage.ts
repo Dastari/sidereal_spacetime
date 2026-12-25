@@ -13,6 +13,7 @@ import {
   roomNameAt,
   standsOnCargoGrid,
 } from "@sidereal/sim/grid-storage";
+import { OUTSIDE_DECK } from "@sidereal/sim/ship-ammo-store";
 import { shipToPlanMetres } from "@sidereal/sim/prefab-deck-objects";
 import { crateInStationBeam } from "./cargo-in-beam";
 import type world from "./index";
@@ -41,14 +42,15 @@ export function gridStorageOf(db: Db, shipId: string) {
     .sort((a, b) => (a.crate.id < b.crate.id ? -1 : 1));
 }
 
-/** All other storage of this ship: lockers, racks and crates that stand beside the grid. */
+/** All other storage of this ship: lockers, racks and crates that stand beside the grid. Not the
+ * rounds in its guns. */
 export function otherStorageOf(db: Db, shipId: string) {
   const onGrid = new Set(gridStorageOf(db, shipId).map((g) => g.container.id));
   const ids = new Set([
     ...[...db.shipCargoContainer.by_ship.filter(shipId)].map((c) => c.id),
-    ...[...(db.instanceInventoryBinding?.by_instance.filter(shipId) ?? [])].map(
-      (b) => b.containerId,
-    ),
+    ...[
+      ...(db.instanceInventoryBinding?.by_instance.filter(shipId) ?? []),
+    ].flatMap((b) => (b.deckId === OUTSIDE_DECK ? [] : [b.containerId])),
   ]);
   return [...ids].sort().flatMap((id) => {
     const container = db.inventoryContainer.id.find(id);

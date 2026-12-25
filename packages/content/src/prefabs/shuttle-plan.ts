@@ -45,6 +45,7 @@ const sideArmour = (id: string, y: number) =>
 
 export const SHUTTLE_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.s.shuttle-plan",
+  revision: 2,
   name: "Curlew",
   description:
     "One seat, one lock and two small engines: the smallest ship that still takes you outside.",
@@ -63,7 +64,11 @@ export const SHUTTLE_PLAN: ShipPrefabDocumentV1 = prefab({
   rooms: furnished(
     [
       room("eng", "MACHINE ROOM", "engineering", [0, 0, 3, 3]),
-      room("lock", "AIRLOCK", "airlock", [3, 0, 5, 3]),
+      // One crate goes along.
+      {
+        ...room("lock", "AIRLOCK", "cargo", [3, 0, 5, 3]),
+        cargoGrid: [3, 2, 4, 3] as [number, number, number, number],
+      },
       room("bridge", "COCKPIT", "cockpit", [5, 0, 8, 3]),
     ],
     {},
@@ -86,10 +91,9 @@ export const SHUTTLE_PLAN: ShipPrefabDocumentV1 = prefab({
     top("rad-c", "radiator.sm", [1, 1]),
     module("reactor", "reactor.sm", [0, 0], "fore"),
     module("fuel", "fuel-tank.sm", [2, 0], "port"),
-    module("coolant", "coolant-pump.sm", [1, 2], "fore"),
-    module("ammo", "magazine.ballistic.sm", [3, 2], "starboard"),
+    module("battery", "battery.md", [0, 2], "fore"),
     module("life", "life-support.sm", [5, 0], "port"),
-    module("battery", "battery.sm", [5, 2], "starboard"),
+    module("coolant", "coolant-pump.sm", [5, 2], "starboard"),
     module("core", "computer-core.sm", [6, 2], "starboard"),
     module("helm", "console.navigation.sm", [7, 1]),
   ],

@@ -5,6 +5,8 @@ export type FloatingWindow = {
   scroll: number;
   limit: number;
   minimumWidth?: number;
+  /** Opens this far down, where there is room. */
+  top?: number;
   moved?: boolean;
   preferredSize?: { w: number; h: number };
 };
@@ -62,7 +64,9 @@ function tileWindows(
     pane.rect.x = overflow
       ? left + Math.min(24 * i, Math.max(0, available - pane.rect.w))
       : x;
-    pane.rect.y = overflow ? top + Math.min(i, 4) * 32 : top;
+    pane.rect.y = overflow
+      ? top + Math.min(i, 4) * 32
+      : Math.max(top, pane.top ?? top);
     occupied.push(pane.rect);
   }
 }
@@ -106,10 +110,11 @@ export class WindowStack {
     }
     return this.top();
   }
-  open(id: string, rect: Rect, minimumWidth?: number) {
+  open(id: string, rect: Rect, minimumWidth?: number, top?: number) {
     if (!this.windows.some((w) => w.id === id)) {
       const pane = {
         minimumWidth,
+        top,
         id,
         rect,
         scroll: 0,

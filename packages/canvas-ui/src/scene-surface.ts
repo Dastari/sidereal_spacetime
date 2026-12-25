@@ -5,6 +5,7 @@ import { Viewport } from "@babylonjs/core/Maths/math.viewport";
 import type { Scene } from "@babylonjs/core/scene";
 import { interfaceWork } from "@sidereal/render/interface-work";
 import type { Rect } from "./layout";
+import { LineLayer } from "./line-layer";
 import type { CanvasSurface } from "./toolkit";
 
 /** The parts of both engines that send a piece of a canvas. */
@@ -122,6 +123,10 @@ export const sceneSurface =
       const layer = new Layer(name, null, scene, false);
       layer.texture = texture;
       layer.applyPostProcess = false;
+      whole(layer);
+      return { texture, layer };
+    };
+    const whole = (layer: Layer) => {
       layer.onBeforeRenderObservable.add(() => {
         previousViewport = engine.currentViewport;
         engine.setViewport(new Viewport(0, 0, 1, 1));
@@ -129,9 +134,10 @@ export const sceneSurface =
       layer.onAfterRenderObservable.add(() => {
         if (previousViewport) engine.setViewport(previousViewport);
       });
-      return { texture, layer };
     };
-    // Drawn in this order: the marks lie under the panels.
+    // Drawn in this order: lines, marks, panels.
+    const lines = new LineLayer("game-interface-lines", scene);
+    whole(lines);
     const marks = layerOf("game-interface-marks");
     marks.layer.isEnabled = false;
     // Empty, but sent: a texture that never was keeps the whole scene "not ready",
@@ -146,6 +152,7 @@ export const sceneSurface =
     return {
       ...main,
       marks,
+      lines,
       measure: (read) => interfaceWork.set(scene, read),
       stop: () => scene.onBeforeCameraRenderObservable.remove(observer),
     };

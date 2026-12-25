@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  HANDHELD_DEFINITIONS,
   INVENTORY_DEFINITIONS,
   inventoryDefinition,
 } from "@sidereal/content/inventory";
 import {
   buildHandheldDisplayPolicy,
   buildSuitLockerPolicy,
-  classifySlotItemSize,
   parseContainerSlotPolicy,
   planSlotPolicyStock,
   validateContainerAgainstSlotPolicy,
@@ -15,33 +13,31 @@ import {
 } from "./inventory-slot-policy";
 import { definitionResolver, type GridItem } from "./inventory";
 
-const HANDHELD_IDS = HANDHELD_DEFINITIONS.map((d) => d.id);
 const resolveAll = definitionResolver(INVENTORY_DEFINITIONS);
 
 describe("inventory-slot-policy (#244 Phase 1)", () => {
   it("builds valid #244 display-case (3), equipment-locker (4), and equipment-cubby (9) presets", () => {
-    const displayCase = buildHandheldDisplayPolicy(
-      "display-case",
-      HANDHELD_IDS,
-    );
+    const displayCase = buildHandheldDisplayPolicy("display-case");
     expect(displayCase.policy.slots).toHaveLength(3);
     expect(displayCase.policy.maxItemsPerSlot).toBe(1);
     expect(() =>
       validateContainerSlotPolicy(displayCase.policy, displayCase),
     ).not.toThrow();
 
-    const locker = buildHandheldDisplayPolicy("equipment-locker", HANDHELD_IDS);
+    const locker = buildHandheldDisplayPolicy("equipment-locker");
     expect(locker.policy.slots).toHaveLength(4);
-    expect(locker.policy.slots.every((s) => s.sizeClass === "long")).toBe(true);
+    expect(
+      locker.policy.slots.every((s) => s.allowedTags![0] === "size.long"),
+    ).toBe(true);
     expect(() =>
       validateContainerSlotPolicy(locker.policy, locker),
     ).not.toThrow();
 
-    const cubby = buildHandheldDisplayPolicy("equipment-cubby", HANDHELD_IDS);
+    const cubby = buildHandheldDisplayPolicy("equipment-cubby");
     expect(cubby.policy.slots).toHaveLength(9);
-    expect(cubby.policy.slots.every((s) => s.sizeClass === "compact")).toBe(
-      true,
-    );
+    expect(
+      cubby.policy.slots.every((s) => s.allowedTags![0] === "size.compact"),
+    ).toBe(true);
     expect(() =>
       validateContainerSlotPolicy(cubby.policy, cubby),
     ).not.toThrow();
@@ -58,24 +54,8 @@ describe("inventory-slot-policy (#244 Phase 1)", () => {
     ).toThrow();
   });
 
-  it("classifies HANDHELD_DEFINITIONS into long (max>=3) and compact (max<=2)", () => {
-    expect(classifySlotItemSize(inventoryDefinition("rifle"))).toBe("long");
-    expect(classifySlotItemSize(inventoryDefinition("shotgun"))).toBe("long");
-    expect(classifySlotItemSize(inventoryDefinition("pistol"))).toBe("long");
-    expect(classifySlotItemSize(inventoryDefinition("stun-gun"))).toBe(
-      "compact",
-    );
-    expect(classifySlotItemSize(inventoryDefinition("medkit"))).toBe("compact");
-    expect(classifySlotItemSize(inventoryDefinition("scanner"))).toBe(
-      "compact",
-    );
-    expect(classifySlotItemSize(inventoryDefinition("grenade"))).toBe(
-      "compact",
-    );
-  });
-
   it("plans display-case with mixed long and compact handhelds up to 3 slots and rejects 4th or non-handheld", () => {
-    const preset = buildHandheldDisplayPolicy("display-case", HANDHELD_IDS);
+    const preset = buildHandheldDisplayPolicy("display-case");
     const ok = planSlotPolicyStock(
       preset,
       preset.policy,
@@ -128,7 +108,7 @@ describe("inventory-slot-policy (#244 Phase 1)", () => {
   });
 
   it("enforces long-only in 4-slot locker and compact-only in 9-slot cubby", () => {
-    const locker = buildHandheldDisplayPolicy("equipment-locker", HANDHELD_IDS);
+    const locker = buildHandheldDisplayPolicy("equipment-locker");
     const lockerOk = planSlotPolicyStock(
       locker,
       locker.policy,
@@ -152,7 +132,7 @@ describe("inventory-slot-policy (#244 Phase 1)", () => {
       ),
     ).toMatchObject({ ok: false, code: "slot-incompatible" });
 
-    const cubby = buildHandheldDisplayPolicy("equipment-cubby", HANDHELD_IDS);
+    const cubby = buildHandheldDisplayPolicy("equipment-cubby");
     const nineCompacts = [
       "stun-gun",
       "medgun",
@@ -193,7 +173,7 @@ describe("inventory-slot-policy (#244 Phase 1)", () => {
   });
 
   it("rejects two items in one slot, duplicate UUIDs, straddling placements, and quantity > 1", () => {
-    const preset = buildHandheldDisplayPolicy("display-case", HANDHELD_IDS);
+    const preset = buildHandheldDisplayPolicy("display-case");
 
     // Two 1x1 grenades inside the same 4x2 slot-0 -> rejected (max 1 UUID per slot)
     const twoInOneSlot: GridItem[] = [
@@ -308,5 +288,45 @@ describe("suit lockers", () => {
       "neck",
       "helmet",
     ]);
+  });
+});
+
+describe("filters stored before there were tags", () => {
+  const box = { width: 4, height: 2 };
+  const read = (filter: object, policy: object = {}) =>
+    parseContainerSlotPolicy(
+      JSON.stringify({
+        schema: "sidereal.container-slot-policy.v1",
+        fixtureKind: "old",
+        maxItemsPerSlot: 1,
+        maxQuantityPerSlot: 1,
+        ...policy,
+        slots: [{ slotId: "a", x: 0, y: 0, ...box, ...filter }],
+      }),
+      box,
+    );
+
+  it("read as the tags that take the same things", () => {
+    expect(
+      read({ allowedKinds: ["long-gun", "heavy"] }).slots[0]!.allowedTags,
+    ).toEqual(["weapon.long-gun", "weapon.heavy"]);
+    expect(
+      read({ allowedEquipSlots: ["helmet"] }).slots[0]!.allowedTags,
+    ).toEqual(["worn.helmet"]);
+    const old = read(
+      { sizeClass: "long" },
+      { allowedDefinitionIds: ["rifle", "medkit"] },
+    );
+    expect(old.allowedTags).toEqual(["weapon", "tool", "medical"]);
+    expect(old.slots[0]).toEqual({
+      ...{ slotId: "a", x: 0, y: 0, ...box },
+      allowedTags: ["size.long"],
+    });
+  });
+  it("are refused, not opened, when a word in them is unknown", () => {
+    expect(() => read({ allowedKinds: ["cannon"] })).toThrow(/allowedTags/);
+    expect(() => read({ allowedTags: ["weapon.cannon"] })).toThrow(
+      /allowedTags/,
+    );
   });
 });

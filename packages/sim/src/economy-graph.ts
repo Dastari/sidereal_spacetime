@@ -42,6 +42,7 @@ import {
 import { BUILD_MACHINES } from "./factory-build";
 import type { CharacterEffects } from "./progression";
 import { askPrice, payPrice } from "./station-economy";
+import { orderWorth } from "./station-orders";
 import {
   bulkOffers,
   bulkWorth,
@@ -53,8 +54,8 @@ import {
 /** Things that can be had but do nothing yet, each with the reason. Whatever is not on this list and
  * has no use fails the test. A line goes when its rule is built. */
 export const NO_USE_YET: Readonly<Record<string, string>> = {
-  "liquid-oxygen": "Air for ships and suits, step 7 of the production chains",
   "liquid-hydrogen": "Left over from making oxygen, let out into space",
+  slag: "Left over from smelting, thrown away",
   "shield-pack": "Worn shields have no rule yet",
 };
 /** Eating and drinking have no rule yet, but the people of the station buy both. */
@@ -67,6 +68,7 @@ const USED: Readonly<Record<string, string>> = {
   "patch-kit": "Mends hulls",
   "repair-drone": "Builds and mends in a drone bay",
   "quantum-canister": "Fuels a jump drive",
+  "liquid-oxygen": "Fills the oxygen of a suit",
 };
 /** What a thing does by itself, without becoming part of another. */
 function endUse(id: string, d: InventoryDefinition | undefined) {
@@ -301,9 +303,12 @@ export function economyRules(): EconomyRules {
           )
         : 0;
     if (gets) sell.set(d.id, gets);
-    // Ore and metal by the kilogram, without rounding.
+    // Ore and metal by the kilogram, without rounding: over the counter, or for an order (#1438).
     else if (bulk.has(d.id))
-      sell.set(d.id, bulkWorth(d)! * SHOP_PRICES.pay.empty);
+      sell.set(
+        d.id,
+        Math.max(bulkWorth(d)! * SHOP_PRICES.pay.empty, orderWorth(d)),
+      );
   }
   return { buy, make, apart, sell, resell };
 }

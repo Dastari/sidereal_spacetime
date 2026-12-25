@@ -1,0 +1,54 @@
+import { expect, it } from "vitest";
+import { pirateNotice } from "./pirate-notice";
+
+type Db = Parameters<typeof pirateNotice>[0];
+const world = (stage: string | undefined, it?: { x: number; y: number }) => {
+  const ships: Record<string, object | undefined> = {
+    // The bow points to -x.
+    own: { x: 1000, y: 0, heading: Math.PI / 2 },
+    pirate: it,
+  };
+  return {
+    ownPirateNotices: {
+      iter: () =>
+        (stage
+          ? [
+              {
+                ...{ shipId: "pirate", stage, name: "" },
+                ...{ stageMicros: 0n, attackMicros: 20_000_000n },
+              },
+            ]
+          : []
+        ).values(),
+    },
+    visibleShipMotion: { shipId: { find: (id: string) => ships[id] } },
+  } as unknown as Db;
+};
+const text = (db: Db, outside?: string, now = 0) => {
+  const notice = pirateNotice(db, "own", outside, now);
+  return notice && [notice.title, ...notice.lines].join(" ");
+};
+
+it("says where the pirate is, or that the ship cannot see it", () => {
+  expect(text(world("warning"))).toContain("Too far away");
+  expect(text(world("warning", { x: 684, y: 0 }), "Tab")).toContain(
+    "Ahead, 320 m away. Tab looks outside.",
+  );
+  // North of a ship that flies west is starboard.
+  expect(text(world("attack", { x: 1000, y: 232 }))).toContain(
+    "To starboard, 230 m away.",
+  );
+  expect(text(world("attack", { x: 1000, y: -232 }))).toContain("To port");
+});
+
+it("tells once that the pirate stopped, and nothing to a ship that met none", () => {
+  text(world("attack"));
+  expect(text(world(undefined), "", 50)).toContain("lets you go");
+  expect(text(world(undefined), "", 59)).toContain("lets you go");
+  expect(text(world(undefined), "", 61)).toBeUndefined();
+  expect(text(world(undefined), "", 62)).toBeUndefined();
+  // Beaten is an end of its own.
+  text(world("attack"));
+  expect(text(world("beaten"))).toContain("given up");
+  expect(text(world(undefined), "", 80)).toBeUndefined();
+});

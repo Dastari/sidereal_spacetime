@@ -3,9 +3,11 @@ import {
   type ShipFuelCanister,
   type ShipFuelState,
 } from "@sidereal/canvas-ui/ship-refuel";
+import { SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
 import type { DbConnection } from "@sidereal/net";
 import { carriedStacks } from "./carried-goods";
 import { createOperationId } from "./operation-id";
+import { suppliesAt } from "./ship-supplies";
 
 const MIN_FUEL_L = 1e-6;
 
@@ -118,6 +120,7 @@ export function buildShipFuelState(
         stationId: station.stationId,
         stationName: station.stationName,
         credits: Number(wallet?.credits ?? 0n),
+        litres: suppliesAt(station, Date.now())?.get(SHIP_FUEL_ID),
       },
     }),
   };
@@ -140,6 +143,19 @@ export async function runRefuelShipFromCanister(
     containerId,
     tankId: "",
     litres,
+    expectedRevision: revision,
+    operationId: createOperationId(),
+  });
+}
+
+export async function runFillCanisterFromShip(
+  connection: DbConnection,
+  containerId: string,
+): Promise<void> {
+  const revision = [...connection.db.ownInventoryState.iter()][0]?.revision;
+  if (revision === undefined) throw new Error("Inventory is not ready yet.");
+  await connection.reducers.fillCanisterFromShip({
+    containerId,
     expectedRevision: revision,
     operationId: createOperationId(),
   });

@@ -10,13 +10,28 @@ import {
 } from "./distant-hull";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { PATTERN_ATTRIBUTE, PatternPaint, patternOn } from "../surface-pattern";
-import { moldedImageProcessing, moldedLightRig } from "../molded-plastic";
+import {
+  applySurfaceFinish,
+  MOLDED_FINISH_KEY,
+  moldedImageProcessing,
+  moldedLightRig,
+} from "../molded-plastic";
+import { finishRow, hasShipFinishes, ShipFinishes } from "./ship-finishes";
+import { finishAlpha } from "./ship-palette";
+import type { ShipSkin } from "../structure/skin";
+import { PLAIN_AT } from "../structure/skin-map";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Constants } from "@babylonjs/core/Engines/constants";
+
+const skinOn = (mesh: Mesh) =>
+  mesh.isVerticesDataPresent("shipSkin")
+    ? ((mesh.material as PBRMaterial).pluginManager?.getPlugin("ShipSkin") as
+        ShipSkin | null | undefined)
+    : undefined;
 
 /** Preserve the native silhouette and painted surfaces in formation view.
  * Only static opaque paint is baked. Retain glass, lamps, masks and overlays
@@ -70,6 +85,9 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
     colors = new Float32Array(vertices * 4),
     triangles = new Uint32Array(indices);
   let paintwork: HullSurface["paintwork"];
+  // The panel lines, slots and bolts of the hull. Everything else is plain there.
+  const skin = joint ? undefined : batches.map(skinOn).find(Boolean),
+    skins = skin && new Float32Array(vertices * 2);
   let base = 0,
     offset = 0;
   const v = Vector3.Zero(),
@@ -110,6 +128,14 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
       };
       paintwork.marks.set(band.marks, base * 3);
     }
+    const drawn = skinOn(mesh) && mesh.getVerticesData("shipSkin");
+    // A new hull brings the finish of each surface along too, as seen close up.
+    const solid = hasShipFinishes(mat),
+      row = finishAlpha(finishRow(mat.metadata?.[MOLDED_FINISH_KEY]));
+    if (drawn) skins?.set(drawn, base * 2);
+    else
+      for (let i = base; i < base + mesh.getTotalVertices(); i++)
+        skins?.set(PLAIN_AT, i * 2);
     for (let i = 0; i < mesh.getTotalVertices(); i++) {
       const j = 3 * i,
         k = 4 * i,
@@ -134,7 +160,7 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
       colors[c] = tint.r * (paint?.[k] ?? 1);
       colors[c + 1] = tint.g * (paint?.[k + 1] ?? 1);
       colors[c + 2] = tint.b * (paint?.[k + 2] ?? 1);
-      colors[c + 3] = 1;
+      colors[c + 3] = skins ? (solid ? (paint?.[k + 3] ?? 1) : row) : 1;
     }
     const ccw =
       (mesh.sideOrientation ===
@@ -158,6 +184,7 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
   data.applyToMesh(mesh);
   if (paintwork)
     mesh.setVerticesData(PATTERN_ATTRIBUTE, paintwork.marks, false, 3);
+  if (skins) mesh.setVerticesData("shipSkin", skins, false, 2);
   mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
   mesh.isVisible = false;
   mesh.isPickable = false;
@@ -176,6 +203,11 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
   finish.allowShaderHotSwapping = false;
   finish.metallic = 0.24;
   finish.roughness = 0.62;
+  if (skin) {
+    applySurfaceFinish(finish, "plastic-light", { clearCoat: false });
+    new ShipFinishes(finish);
+    skin.putOn(finish);
+  }
   if (emission) {
     const texture = RawTexture.CreateRGBATexture(
       emission,

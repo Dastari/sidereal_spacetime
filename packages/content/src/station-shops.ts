@@ -24,7 +24,7 @@ import {
   shipPartPrice,
 } from "./goods-prices";
 import { SHIP_AMMO_DEFINITIONS, shipAmmoPrice } from "./ship-ammunition";
-import { isShipFitting, shipPart } from "./ship-part-items";
+import { isMadeOnly, isShipFitting, shipPart } from "./ship-part-items";
 import { isContraband } from "./contraband";
 import { isFound } from "./never-made";
 import { needsShowroom } from "./ship-part-sizes";
@@ -150,6 +150,7 @@ const isShopModel = (d: InventoryDefinition) =>
   !OUTDATED.has(d.wardrobeId ?? "") &&
   !uniqueQuality(d.id) &&
   !d.id.startsWith("epic-") &&
+  !isMadeOnly(d.id) &&
   SHOP_SHAPES.has(arsenalPart(d)?.quality ?? "common");
 
 /** What the machines of a small production line are built from (#699). Ore, nickel
@@ -303,13 +304,16 @@ const FULL_STOCK: Readonly<Record<ShopGoods, number>> = {
   "ship-fitting": 2,
   "ship-fuel": 24,
 };
-/** Rounds go by the hundred, a missile or a torpedo is one heavy piece. */
+/** Rounds go by the hundred, a missile or a torpedo is one heavy piece. Enough to fill the weapons of
+ * a medium ship and its spare crates. */
 const FULL_STOCK_OF: Readonly<Record<string, number>> = {
-  "ship-ammo-pd-20mm": 400,
-  "ship-ammo-ac-30mm": 400,
-  "ship-ammo-flak-40mm": 200,
-  "ship-ammo-missile-std": 16,
-  "ship-ammo-torpedo-hvy": 2,
+  "ship-ammo-pd-20mm": 2000,
+  "ship-ammo-ac-30mm": 1500,
+  "ship-ammo-flak-40mm": 500,
+  "ship-ammo-cannon-60mm": 240,
+  "ship-ammo-rail-slug": 120,
+  "ship-ammo-missile-std": 40,
+  "ship-ammo-torpedo-hvy": 6,
   "part.warp-drive.lg": 1,
   ...METAL_SHELF,
 };
@@ -592,6 +596,7 @@ export const STATION_SHOPS: readonly StationShop[] = [
         section: "Cabin and bridge",
         ids: [
           "part.crew-bunk.sm",
+          "part.hydroponics.sm",
           "part.console.navigation.sm",
           "part.airlock.exterior.md",
         ],

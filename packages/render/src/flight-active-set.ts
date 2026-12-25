@@ -44,7 +44,13 @@ export function createFlightActiveSet(scene: Scene) {
     cooldownRemaining = 0;
     resetFreeze();
   };
-  const revision = createActiveSetRevision(invalidate);
+  /** Beams and particles change their geometry in every frame of a fight. That
+   * drops the list, but does not call for a look at the whole scene at once. */
+  const revision = createActiveSetRevision(() => {
+    if (!frozen && !pending) return;
+    invalidations++;
+    resetFreeze();
+  });
   const release = () => {
     if (frozen || pending) invalidations++;
     consecutiveInvalidations = 0;
