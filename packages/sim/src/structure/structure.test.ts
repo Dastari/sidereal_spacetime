@@ -804,7 +804,7 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "cry.s.shuttle-plan": "333737c257af3278",
     "cw.s.patrol": "d63c2be2e33132e3",
     "cw.m.cutter": "0b48bf1cf2e8979f",
-    "fed.s.sentinel": "c4d1eb9000f3302a",
+    "fed.s.sentinel": "671b47018ae30b7b",
     "fed.s.wren": "0d75266155cf9f3b",
     "fed.xs.fighter-plan": "3efb8dbe321e33ef",
     "rj.xs.fighter-plan": "77742adb1fa176fe",
@@ -1207,10 +1207,10 @@ it("adding a hull tile keeps existing red accent panels, roof paint, and ship na
 });
 
 it("gives a gun platform a buttress on each slanted side, and no ship one", () => {
-  const forts = (id: string) =>
-    buildStructure(structureOfShip(prefabById(id)!, catalog)).layers.filter(
-      ({ part }) => part.startsWith("fort."),
-    );
+  const built = (id: string) =>
+      buildStructure(structureOfShip(prefabById(id)!, catalog)),
+    forts = (id: string) =>
+      built(id).layers.filter(({ part }) => part.startsWith("fort."));
   const platform = forts("fed.s.sentinel"),
     ways = (part: string) =>
       platform
@@ -1223,4 +1223,14 @@ it("gives a gun platform a buttress on each slanted side, and no ship one", () =
   // Its thrusters are on the other two sides.
   expect(new Set(ways("fort.hoist"))).toEqual(new Set([90, 270]));
   expect(forts("fed.s.wren-plan")).toEqual([]);
+  // The name stands whole between the cheeks of each, and on no side behind them.
+  const written = built("fed.s.sentinel").names.filter(
+    ({ what, flat }) => what === "name" && !flat,
+  );
+  expect(
+    written
+      .map(({ turn }) => Math.round((turn * 180) / Math.PI + 360) % 360)
+      .sort((a, b) => a - b),
+  ).toEqual([45, 135, 225, 315]);
+  for (const { w } of written) expect(w).toBeLessThan(2);
 });

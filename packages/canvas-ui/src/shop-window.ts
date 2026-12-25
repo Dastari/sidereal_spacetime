@@ -736,7 +736,7 @@ export function createShopWindow(
       if (!list.length)
         return empty(
           "Nothing to sell here",
-          `This shop buys the kind of goods it sells: what you carry, and what stands in a container on the cargo grid of your docked ship. ${view.buysOre ? "It buys ore as well, for the smelter of the station. " : ""}Bound items and things you were given for free have no price.`,
+          `This shop buys what it sells${view.buysOre ? ", and ore" : ""}: from your bag and the cargo grid of your docked ship. Not bound items or gifts.`,
         );
       if (wide || !opened)
         tiles(
