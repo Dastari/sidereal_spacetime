@@ -11,7 +11,8 @@ import {
   stationWays,
 } from "@sidereal/content/station-wayfinding";
 import {
-  KEYSTONE_PLAN as plan,
+  KEYSTONE_PAD_PLAN,
+  KEYSTONE_PLAN,
   type StationPoint,
   type StationRect,
 } from "@sidereal/content/station-plan";
@@ -35,7 +36,8 @@ import { stationWaysOf, stationWaysPassages } from "./station-ways-passages";
  * hangar there is a way over the real floor, past covers, hull and furniture, to a door that opens by
  * itself for who stands there, and through it out of the hangar. The same way leads back.
  */
-const station = compileStation(plan, KEYSTONE_FURNISH),
+const plan = KEYSTONE_PLAN,
+  station = compileStation(plan, KEYSTONE_FURNISH),
   ways = stationWaysOf(station),
   deck = stationDockDeck(plan),
   catalog = defaultPrefabComponentCatalog(),
@@ -130,27 +132,42 @@ const ships = [...PREFAB_SHIPS, ...SHIP_PLANS, ...WATCH_SHIPS].map((doc) => ({
   model: prefabEvaModel(doc, catalog),
 }));
 it.each(
-  plan.berths
-    .filter((berth) => stationChannel(plan, berth))
-    .map((berth) => [berth.id, berth] as const),
+  [KEYSTONE_PLAN, KEYSTONE_PAD_PLAN].flatMap((plan) =>
+    plan.berths
+      .filter((berth) =>
+        plan === KEYSTONE_PLAN ? stationChannel(plan, berth) : berth.hangar,
+      )
+      .map((berth) => [berth.id, berth, plan] as const),
+  ),
 )(
   "lets people walk from every ship in %s to the station",
-  (_, berth) => {
-    const room = plan.rooms.find(({ id }) => id === berth.room)!,
+  (_, berth, plan) => {
+    const pad = !!berth.hangar,
+      station = compileStation(plan, KEYSTONE_FURNISH),
+      ways = stationWaysOf(station),
+      room = plan.rooms.find(({ id }) => id === (berth.hangar ?? berth.room))!,
+      { deck } = room,
       frame = berthFrame(plan, berth),
       seen = new Set<string>();
     for (const { id, size, model } of ships) {
       const fitted = fitBerth(plan, berth.id, shipDockProfile(model, size));
       if (!fitted.ok) continue;
-      const { pose } = fitted.fit,
-        over = shipWearsStructure(id)
-          ? [{ berthId: berth.id, ship: { pose, model, ahead: 0, bridge: 1 } }]
-          : [];
+      const { pose, entryId } = fitted.fit,
+        over =
+          shipWearsStructure(id) && !pad
+            ? [
+                {
+                  berthId: berth.id,
+                  ship: { pose, model, ahead: 0, bridge: 1 },
+                },
+              ]
+            : [];
       // Many ships leave the same floor free.
       const key = JSON.stringify([
         pose,
         model.hull,
         model.entries,
+        pad && entryId,
         over.length,
       ]);
       if (seen.has(key)) continue;
@@ -172,12 +189,12 @@ it.each(
                   {
                     shipId: "ship",
                     berthId: berth.id,
-                    kind: "bay",
+                    kind: pad ? "pad" : "bay",
                     collarM: 0,
                     shiftM: 0,
                     pose,
                     model,
-                    entryId: "",
+                    entryId,
                     openEntries: new Set(model.entries.map((e) => e.id)),
                     open: true,
                   },
@@ -205,8 +222,8 @@ it.each(
           hatch = turn(entry.hatch),
           out = turn(entry.normal),
           bridge = state?.bridges.find(({ entryId }) => entryId === entry.id);
-        // A hatch in the nose or stern has no bridge; people use the others.
-        if (over.length && !bridge) continue;
+        // A hatch in the nose or stern has no bridge; people use the others. On a pad one has stairs.
+        if ((over.length && !bridge) || (pad && entry.id !== entryId)) continue;
         const start: StationPoint = bridge
           ? [
               frame.at[0] +
@@ -237,6 +254,7 @@ it.each(
                   y,
                   link: "",
                   staff: false,
+                  pad: pad ? berth.id : undefined,
                 },
               ]).get(way.id)?.welcome,
           );
