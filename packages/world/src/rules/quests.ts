@@ -66,6 +66,7 @@ import { changeMoney, moneyOf } from "../wallet";
 import { firstQuests, pinned, questOfJob, runningQuest } from "./definitions";
 import { runAction } from "./actions";
 import { factsOf, nowMs, type Context } from "./facts";
+import { refreshStationWork } from "./work";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Db = Pick<ReadContext, "db">;
@@ -301,6 +302,7 @@ function failQuest(ctx: Context, row: QuestRow, why: "time" | QuestFail) {
   });
   const quest = stepsOf(ctx, row);
   if (quest) takeBack(ctx, row.characterId, quest, row.questId);
+  refreshStationWork(ctx, row.characterId);
 }
 /** Something happened that some quests do not survive. */
 export function questFails(ctx: Context, characterId: string, why: QuestFail) {
@@ -404,6 +406,7 @@ export function questEvent(
       }
     }
   }
+  if (moved) refreshStationWork(ctx, characterId);
   return moved;
 }
 /** The player did something that quests count, wherever it happened. */
@@ -719,7 +722,8 @@ export function abandonQuest(ctx: Context, { questId }: { questId: string }) {
       failed: "",
     });
     const quest = stepsOf(ctx, row);
-    return void (quest && takeBack(ctx, own.id, quest, questId));
+    if (quest) takeBack(ctx, own.id, quest, questId);
+    return refreshStationWork(ctx, own.id);
   }
   const quest = runningQuest(ctx, questId)?.rule;
   if (quest && isJobQuest(quest))
