@@ -738,6 +738,7 @@ const LINES = {
   fuel: { label: "Fuel", color: "#ed7186" },
   ventilation: { label: "Air", color: "#91c879" },
   ammo: { label: "Ammunition", color: "#d8c27a" },
+  quantum: { label: "Quantum fuel", color: "#f4f7ff" },
 } as const;
 /** What a part connects to, or what it is too far from. Advice: it never stops a ship. */
 function noteOf(design: ShipDesign, what: string) {
