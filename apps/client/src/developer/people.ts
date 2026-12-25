@@ -1839,11 +1839,23 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
 
   return {
     any: () => host.may(),
-    /** `at`: the draft to show. */
+    /** `at`: the draft to show, or `post:plan:id` for somebody on a station of that plan. */
     open(at?: string) {
       if (!host.may()) return;
       void readShops();
-      if (at) void show(at);
+      const [what, planId, post] = at?.split(":") ?? [];
+      if (what === "post" && planId && post)
+        void (async () => {
+          await readList();
+          const mine = list?.drafts.find(
+            (d) => !d.dropped && (d.from || planId) === planId,
+          );
+          await show(mine?.id ?? liveDraftId("people", planId));
+          if (!doc()?.posts.some(({ id }) => id === post)) return;
+          select(postNode(post));
+          focus(postNode(post));
+        })();
+      else if (at) void show(at);
       else if (open) void show(open.id);
       else void start();
     },
