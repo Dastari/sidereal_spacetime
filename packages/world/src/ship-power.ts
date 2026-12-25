@@ -1337,9 +1337,15 @@ function matchedSolve(
   )
     return undefined;
   const compiled = ctx.db.shipSystemsState.shipId.find(shipId);
-  // Last, because it decodes the whole ship document.
-  const revision = (instance ?? ctx.db.constructionInstance.id.find(shipId))
-    ?.revision;
+  // Last, because it decodes the whole ship document. A level needs no such look: whoever gives a ship
+  // a new revision marks its systems dirty in the same transaction, which refuses it above. The view of
+  // a pilot runs at every step (#616).
+  const revision = (
+    instance ??
+    (level
+      ? { revision: level.instanceRevision }
+      : ctx.db.constructionInstance.id.find(shipId))
+  )?.revision;
   if (
     !compiled ||
     row.inputHash !== compiled.inputHash ||

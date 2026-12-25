@@ -22,6 +22,7 @@ import {
 } from "@sidereal/sim/spatial-cells";
 import type world from "./index";
 import { payMapAreas } from "./progression";
+import { shipMotionOf } from "./ship-motion";
 import { ownWorldAdmission, spaceObserver } from "./shared-world-views";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -110,11 +111,33 @@ const MAX_LAST_SURVEYED = 1024;
 /** Minimum travel (metres) before re-sweeping the 100 m exploration grid between cursor flushes. */
 const SURVEY_STEP_M = 12;
 
+/** Nothing to survey and nothing to store, known from the last survey and four rows. A ship moves a few
+ * metres in a step, so most steps end here (#616). `stepExploration` below comes to the same end. */
+function surveyedHere(ctx: Context, actor: { id: string; shipId: string }) {
+  const last = LAST_SURVEYED.get(actor.id);
+  if (!last || last.eva || last.shipId !== actor.shipId) return false;
+  const at = shipMotionOf(ctx.db, actor.shipId),
+    waited = ctx.timestamp.microsSinceUnixEpoch - last.cursorMicros;
+  return (
+    at?.systemId === last.systemId &&
+    waited > 0n &&
+    waited < CURSOR_MICROS &&
+    Math.hypot(at.x - last.cursorX, at.y - last.cursorY) < CURSOR_M &&
+    Math.hypot(at.x - last.x, at.y - last.y) < SURVEY_STEP_M &&
+    ctx.db.worldAdmission.characterId.find(actor.id)?.revision ===
+      last.revision &&
+    ctx.db.explorationCursor.characterId.find(actor.id)?.micros ===
+      last.cursorMicros &&
+    !ctx.db.evaBody.characterId.find(actor.id)
+  );
+}
+
 /** Called once per connected character after accepted ship and EVA movement. */
 export function stepExploration(
   ctx: Context,
   actor: { id: string; owner: Identity; shipId: string },
 ) {
+  if (surveyedHere(ctx, actor)) return;
   const origin = spaceObserver({ db: ctx.db, sender: actor.owner });
   if (
     !origin ||

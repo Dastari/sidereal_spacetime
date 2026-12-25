@@ -142,6 +142,7 @@ import {
   systemMapEdit,
 } from "./system-map-tables";
 import { asteroidRockState } from "./asteroid-field-tables";
+import { quickIdentities } from "./identity-compare";
 import { nearbyFieldRocksForMover, stepFieldRespawns } from "./asteroid-fields";
 import {
   nearbyFieldRockVeinProjection,
@@ -272,6 +273,7 @@ import * as evaTether from "./eva-tether";
 import * as sharedWorld from "./shared-world";
 import * as sharedViews from "./shared-world-views";
 import * as interiorVisibility from "./interior-visibility";
+import * as visitorShip from "./visitor-ship";
 import * as walkFloor from "./walk-floor";
 import { emptyWindow, sampleSchedule } from "./simulation-stats";
 import {
@@ -2158,6 +2160,7 @@ export const stepWorld = db.reducer(
   { onSchedule: movementTimer },
   { scheduledMessage: movementTimer.rowType },
   (ctx) => {
+    quickIdentities(ctx.sender);
     if (!ctx.sender.isEqual(ctx.databaseIdentity))
       throw new SenderError("Server schedule only");
     const now = ctx.timestamp.microsSinceUnixEpoch;
@@ -4814,6 +4817,12 @@ export const ownInteriorVisibility = db.view(
   { name: "own_interior_visibility", public: true },
   t.array(interiorVisibility.interiorVisibilityProjection),
   auth.gameView(interiorVisibility.ownInteriorVisibility),
+);
+/** Additive (#493): what stands in the rooms a visitor sees now, of a ship its owner changed. */
+export const ownInteriorRooms = db.view(
+  { name: "own_interior_rooms", public: true },
+  t.array(visitorShip.interiorRoomProjection),
+  auth.gameView(visitorShip.ownInteriorRooms),
 );
 
 export const ownSystemMaps = db.view(

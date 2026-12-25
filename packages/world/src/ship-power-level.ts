@@ -8,7 +8,7 @@
  * the rest changes. No row means: ask `ship_power_state` and the clock.
  *
  * It is a remembered answer. Reducers do not read it, and `matchedSolve` (ship-power.ts) still checks
- * the compile, the ship's revision and the dirty mark for every reader.
+ * the compile, its revision and the dirty mark for every reader.
  */
 import type {
   Infer,
