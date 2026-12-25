@@ -19,7 +19,10 @@ import {
 import type { ShipOverChannel } from "../../packages/sim/src/station-channel";
 import { configureShipStructure } from "../../packages/render/src/structure/switch";
 import { isFederationFleet } from "../../packages/render/src/prefab-ship/federation-fleet-access";
-import { createStationDockingView } from "../../packages/render/src/station-docking";
+import {
+  createStationDockingView,
+  openHangars,
+} from "../../packages/render/src/station-docking";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -279,6 +282,9 @@ void (async () => {
       inside: !outside,
       floorSeen: (room: string) => !outside && view.rooms.visible.has(room),
     };
+    // As the game opens it; `?closed` keeps the roof and the beam over the mouth.
+    if (outside && !params.has("closed"))
+      exteriors.setOpenRoofs("keystone", openHangars(state, { x: 0, y: 0 }));
     // The collar needs a few seconds to come out.
     for (let s = 0; s < 6; s++) {
       docks.update(state, { x: 0, y: 0 }, s, true, outside ? "all" : "docked");
