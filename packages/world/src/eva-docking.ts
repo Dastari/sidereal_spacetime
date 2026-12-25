@@ -339,6 +339,13 @@ export function requestShipDock(
   if (!hasShipDockAuthority(ctx, actor, args.shipId)) {
     throw new SenderError("Ship ownership or active pilot control required");
   }
+  // A request would wait for ever, and hold up a supply ship (#1441).
+  const { freighter, pirateShip } = ctx.db;
+  if (
+    freighter?.shipId.find(args.targetShipId) ||
+    pirateShip?.shipId.find(args.targetShipId)
+  )
+    throw new SenderError("Nobody aboard that ship answers");
   const a = loadDockableShip(ctx.db, args.shipId, args.entryId);
   const b = loadDockableShip(ctx.db, args.targetShipId, args.targetEntryId);
 

@@ -3,6 +3,7 @@ import { inventoryDefinition } from "@sidereal/content/inventory";
 import { SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { FREIGHTER, HANDOVER_S } from "@sidereal/sim/freighter";
+import { shipBerths } from "@sidereal/sim/station-docking";
 import { parseCargo } from "@sidereal/sim/station-economy";
 import * as worldModule from "./index";
 import { damageComponent } from "./combat-damage";
@@ -128,6 +129,15 @@ test("near a player the supply ship flies to its berth, on time and with its goo
   expect(
     Math.hypot(v.at().x - v.motion().x, v.at().y - v.motion().y),
   ).toBeGreaterThanOrEqual(FREIGHTER.outOfSightM);
+  // Nobody can couple to it and so hold it up.
+  expect(() =>
+    v.run(v.pilot.auth, (ctx) =>
+      worldModule.requestShipDock(ctx, {
+        ...{ shipId: v.shipId, entryId: "a", operationId: "couple" },
+        ...{ targetShipId: shipId, targetEntryId: "b" },
+      }),
+    ),
+  ).toThrow("Nobody aboard that ship answers");
   // One stray round: a friendly word about the right thing, and it goes on.
   v.hit();
   v.stepWorldTicks(8);
@@ -144,6 +154,31 @@ test("near a player the supply ship flies to its berth, on time and with its goo
   expect(v.delivery()).toMatchObject({ arrivesMicros, goods });
   v.stepWorldTicks(2, 60n * SECOND);
   expect(v.kinds().at(-1)).toBe("supply");
+}, 240_000);
+
+test("with every berth taken it waits outside in plain sight, and flies off without its goods", () => {
+  const v = visit("freighter-waits"),
+    { host } = v;
+  v.turn(true);
+  v.move({ x: host.x - 1_500, y: host.y + 900, vx: 0, vy: 0 });
+  v.operator((ctx) => {
+    for (const { id } of shipBerths(KEYSTONE_PLAN))
+      ctx.db.stationBerthState.insert({
+        ...{ key: "keystone/" + id, stationId: "keystone", berthId: id },
+        ...{ closed: true, revision: 1n },
+        updatedMicros: 0n,
+      });
+  });
+  v.due(100);
+  v.until(() => !!v.freighter(), 120);
+  const { shipId } = v.freighter()!,
+    { arrivesMicros } = v.delivery();
+  v.until(() => v.freighter()?.stage === "leaving", 2_600);
+  expect(v.db.stationDeliveryShip.id.find(ID)).toMatchObject({ berthId: "" });
+  expect(v.delivery().arrivesMicros).toBeGreaterThan(arrivesMicros);
+  expect(v.kinds().slice(-1)).toEqual(["supply"]);
+  v.until(() => !v.freighter(), 1_600);
+  expect(v.db.ship.id.find(shipId)).toBeNull();
 }, 240_000);
 
 test("attacked it flees and comes later as damaged as it was; lost, its goods lie in crates once", () => {
