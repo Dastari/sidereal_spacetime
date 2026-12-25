@@ -1,6 +1,7 @@
 import type { Scene } from "@babylonjs/core/scene";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -217,6 +218,12 @@ const COLOURS: Record<
   },
 };
 
+/** What they throw on the ship. */
+const WALL_LIGHT: Record<JumpColour, Color3> = {
+  blue: new Color3(0.42, 0.4, 1),
+  red: new Color3(1, 0.32, 0.36),
+};
+
 type Starfield = ReturnType<typeof createDistantStarfield>;
 export interface JumpSkyFrame {
   /** Camera and ship in the scene, and the ship's heading. */
@@ -232,6 +239,8 @@ export interface JumpSkyState {
   readonly bodies: number;
   /** They are drawn under the sheet although nothing is seen of them yet: they are built in time. */
   readonly building: boolean;
+  /** The walls light the ship: their colour, and how much of the star's light it replaces, 0 to 1. */
+  readonly light?: { readonly colour: Color3; readonly amount: number };
 }
 const NO_JUMP: JumpSkyState = { covers: false, bodies: 1, building: false };
 
@@ -394,6 +403,10 @@ export function createJumpSky(
         covers: now.covered,
         bodies: fades ? 1 - now.over : now.covered ? 0 : 1,
         building,
+        light: {
+          colour: WALL_LIGHT[moment.colour ?? "blue"],
+          amount: now.light,
+        },
       };
     },
     dispose() {

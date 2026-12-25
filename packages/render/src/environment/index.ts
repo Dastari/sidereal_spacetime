@@ -89,7 +89,7 @@ import {
   coronaFragment,
 } from "./shaders";
 import { createBakedSky } from "./baked-sky";
-import { belowJumpSheet, createJumpSky } from "./hyperspace";
+import { belowJumpSheet, createJumpSky, type JumpSkyState } from "./hyperspace";
 import type { JumpMoment } from "./jump-look";
 /** The sky behind everything. */
 export const SKY_URLS = {
@@ -170,9 +170,30 @@ export function createSpaceEnvironment(
   } = {},
 ) {
   const GLOW = 0.45,
+    /** Brightness of the walls of a jump against the star. */
+    WALLS = 0.8,
     planetWorker = createPlanetWorkerClient();
   const heroShadows = createPlanetShadows(scene);
   let primaryLight: DirectionalLight | undefined;
+  /** The star's own light while the walls of a jump take its place. */
+  let starlight:
+    { diffuse: Color3; specular: Color3; intensity: number } | undefined;
+  /** The one lamp outside changes its colour, so the walls light the ship at no cost (#1073). */
+  function wallLight(walls: JumpSkyState["light"]) {
+    if (!primaryLight || (!starlight && !walls?.amount)) return;
+    starlight ??= {
+      diffuse: primaryLight.diffuse.clone(),
+      specular: primaryLight.specular.clone(),
+      intensity: primaryLight.intensity,
+    };
+    const { diffuse, specular, intensity } = starlight,
+      amount = walls?.amount ?? 0,
+      colour = walls?.colour ?? diffuse;
+    Color3.LerpToRef(diffuse, colour, amount, primaryLight.diffuse);
+    Color3.LerpToRef(specular, colour, amount, primaryLight.specular);
+    primaryLight.intensity = intensity * (1 + (WALLS - 1) * amount);
+    if (!amount) starlight = undefined;
+  }
   const root = new TransformNode("space-environment", scene);
   const sky = CreateSphere(
     "surrounding-galaxy",
@@ -883,6 +904,7 @@ export function createSpaceEnvironment(
         orientStellarLight(primaryLight, tempStarPos, camera);
       }
       if (primaryLight) primaryLight.direction.negateToRef(light).normalize();
+      wallLight(jumped?.light);
       const arrival = arrivalPreload(
         options,
         options.transitArrival,
@@ -1031,7 +1053,9 @@ export function createSpaceEnvironment(
             mat.setVector3("lightDirection", light);
             mat.setFloat(
               "sunIntensity",
-              scene.lightsEnabled ? primaryLight.intensity : 0,
+              scene.lightsEnabled
+                ? (starlight?.intensity ?? primaryLight.intensity)
+                : 0,
             );
           }
         }
