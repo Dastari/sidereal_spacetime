@@ -1895,6 +1895,10 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       "part.mining-laser.md": 700,
       "part.tractor-projector.sm": 250,
       "part.tractor-projector.md": 650,
+      "part.front-light.sm": 18,
+      "part.front-light.md": 45,
+      "part.spot-light.sm": 26,
+      "part.spot-light.md": 64,
       // Large parts (#1435).
       "part.ion-drive.lg": 2000,
       "part.ion-drive.xl": 4200,

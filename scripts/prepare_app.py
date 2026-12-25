@@ -368,6 +368,9 @@ def _fleet_assets(root: Path, output: Path) -> dict[str, Path]:
     catalog = json.loads((root / "packages/content/src/ship-components.v1.json").read_text())
     wanted = set()
     for component in catalog["components"]:
+        # Lamps outside have files of their own (ship-lamps/).
+        if component["kind"] in ("front-light", "spot-light"):
+            continue
         prefix = "drive." if component["family"] == "propulsion" else "module."
         wanted.add(component["id"] if component["kind"] == "reactor" else prefix + component["id"])
     wanted.update(p["id"] for p in manifest["pieces"] if p["id"].startswith("bow."))

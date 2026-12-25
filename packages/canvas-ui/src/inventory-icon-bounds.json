@@ -980,6 +980,12 @@
   "/assets/ship-components/icons-r001/flak-cannon.sm.webp?v=b0e69302": [
     22, 13, 234, 244
   ],
+  "/assets/ship-components/icons-r001/front-light.md.webp?v=226b1e96": [
+    12, 32, 244, 224
+  ],
+  "/assets/ship-components/icons-r001/front-light.sm.webp?v=00343281": [
+    12, 32, 244, 224
+  ],
   "/assets/ship-components/icons-r001/fuel-tank.lg.webp?v=3aee0baa": [
     0, 0, 160, 116
   ],
@@ -1156,6 +1162,12 @@
   ],
   "/assets/ship-components/icons-r001/solar-array.sm.webp?v=9fa84533": [
     12, 45, 244, 211
+  ],
+  "/assets/ship-components/icons-r001/spot-light.md.webp?v=51e49ed9": [
+    12, 18, 244, 238
+  ],
+  "/assets/ship-components/icons-r001/spot-light.sm.webp?v=631bd9cd": [
+    12, 18, 244, 238
   ],
   "/assets/ship-components/icons-r001/thrust-block.lg.webp?v=72ea11c2": [
     0, 0, 160, 130

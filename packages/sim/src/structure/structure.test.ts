@@ -802,6 +802,7 @@ it("puts a single small engine between blocks of armour, and leaves its way out 
 // Again (#509): great slabs on sides of 18 m and more (Albatross, Maw, Crest), white corners and squares on
 // the larger Watch ships, a golden line at the foot of Aurelian armour.
 // Doors of the struts and of the stairs in the lower hull of the ships in `ship-landing.ts`.
+// Every plan: frames of the front lights and the spot light (#1717).
 it("keeps the layers of the approved ship plans as they are", () => {
   const expected: Record<string, string> = {
     "fed.s.wren-plan": "fee0dca195f5acb5",
@@ -882,6 +883,7 @@ it("builds all 8 slope and convex arc hull tiles cleanly with zero layer errors 
     {
       id: "fed.s.wren-plan",
       cmds: [
+        { do: "remove", id: "front-light-p" },
         {
           do: "hull-add",
           cell: [5, 4],

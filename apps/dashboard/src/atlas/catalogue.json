@@ -2676,6 +2676,78 @@
     }
   },
   {
+    "id": "front-light.sm",
+    "name": "Front light SM",
+    "group": "Ship systems",
+    "category": "Utility",
+    "path": null,
+    "triangles": 0,
+    "materials": [],
+    "status": "planned",
+    "grid": {
+      "width": 1,
+      "depth": 1,
+      "height": 0.9,
+      "mount": "face",
+      "fits": false,
+      "reason": "No model to measure"
+    }
+  },
+  {
+    "id": "front-light.md",
+    "name": "Front light MD",
+    "group": "Ship systems",
+    "category": "Utility",
+    "path": null,
+    "triangles": 0,
+    "materials": [],
+    "status": "planned",
+    "grid": {
+      "width": 2,
+      "depth": 2,
+      "height": 1.35,
+      "mount": "face",
+      "fits": false,
+      "reason": "No model to measure"
+    }
+  },
+  {
+    "id": "spot-light.sm",
+    "name": "Spot light SM",
+    "group": "Ship systems",
+    "category": "Utility",
+    "path": null,
+    "triangles": 0,
+    "materials": [],
+    "status": "planned",
+    "grid": {
+      "width": 1,
+      "depth": 1,
+      "height": 0.9,
+      "mount": "face",
+      "fits": false,
+      "reason": "No model to measure"
+    }
+  },
+  {
+    "id": "spot-light.md",
+    "name": "Spot light MD",
+    "group": "Ship systems",
+    "category": "Utility",
+    "path": null,
+    "triangles": 0,
+    "materials": [],
+    "status": "planned",
+    "grid": {
+      "width": 2,
+      "depth": 2,
+      "height": 1.35,
+      "mount": "face",
+      "fits": false,
+      "reason": "No model to measure"
+    }
+  },
+  {
     "id": "cargo-door.2m",
     "name": "Cargo bay door SM",
     "group": "Ship systems",
@@ -42620,6 +42692,176 @@
     "path": "/assets/ship-kit/r002/win.port.w1.h16.glb",
     "triangles": 446,
     "materials": ["glass", "secondary", "trim"]
+  },
+  {
+    "id": "ship-lamps/r001/front-light.md",
+    "name": "Front light MD",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/front-light.md.glb",
+    "triangles": 1744,
+    "materials": [
+      "accent~head",
+      "accent~side",
+      "dark~head",
+      "dark~roof",
+      "dark~side",
+      "emit_w~head",
+      "metal~head",
+      "metal~roof",
+      "metal~side",
+      "primary~head",
+      "primary~roof",
+      "primary~side",
+      "secondary~head",
+      "trim~roof",
+      "trim~side"
+    ]
+  },
+  {
+    "id": "ship-lamps/r001/front-light.md.whole",
+    "name": "Front light MD, put together",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/front-light.md.whole.glb",
+    "triangles": 1236,
+    "materials": [
+      "accent",
+      "dark",
+      "emit_w",
+      "metal",
+      "primary",
+      "secondary",
+      "trim"
+    ]
+  },
+  {
+    "id": "ship-lamps/r001/front-light.sm",
+    "name": "Front light SM",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/front-light.sm.glb",
+    "triangles": 1744,
+    "materials": [
+      "accent~head",
+      "accent~side",
+      "dark~head",
+      "dark~roof",
+      "dark~side",
+      "emit_w~head",
+      "metal~head",
+      "metal~roof",
+      "metal~side",
+      "primary~head",
+      "primary~roof",
+      "primary~side",
+      "secondary~head",
+      "trim~roof",
+      "trim~side"
+    ]
+  },
+  {
+    "id": "ship-lamps/r001/front-light.sm.whole",
+    "name": "Front light SM, put together",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/front-light.sm.whole.glb",
+    "triangles": 1236,
+    "materials": [
+      "accent",
+      "dark",
+      "emit_w",
+      "metal",
+      "primary",
+      "secondary",
+      "trim"
+    ]
+  },
+  {
+    "id": "ship-lamps/r001/spot-light.md",
+    "name": "Spot light MD",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/spot-light.md.glb",
+    "triangles": 2896,
+    "materials": [
+      "accent~head",
+      "accent~side",
+      "dark~head",
+      "dark~roof",
+      "dark~side",
+      "emit_w~head",
+      "metal~head",
+      "metal~roof",
+      "metal~side",
+      "primary~head",
+      "primary~roof",
+      "primary~side",
+      "secondary~head",
+      "trim~head",
+      "trim~roof",
+      "trim~side"
+    ]
+  },
+  {
+    "id": "ship-lamps/r001/spot-light.md.whole",
+    "name": "Spot light MD, put together",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/spot-light.md.whole.glb",
+    "triangles": 2380,
+    "materials": [
+      "accent",
+      "dark",
+      "emit_w",
+      "metal",
+      "primary",
+      "secondary",
+      "trim"
+    ]
+  },
+  {
+    "id": "ship-lamps/r001/spot-light.sm",
+    "name": "Spot light SM",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/spot-light.sm.glb",
+    "triangles": 2896,
+    "materials": [
+      "accent~head",
+      "accent~side",
+      "dark~head",
+      "dark~roof",
+      "dark~side",
+      "emit_w~head",
+      "metal~head",
+      "metal~roof",
+      "metal~side",
+      "primary~head",
+      "primary~roof",
+      "primary~side",
+      "secondary~head",
+      "trim~head",
+      "trim~roof",
+      "trim~side"
+    ]
+  },
+  {
+    "id": "ship-lamps/r001/spot-light.sm.whole",
+    "name": "Spot light SM, put together",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/spot-light.sm.whole.glb",
+    "triangles": 2380,
+    "materials": [
+      "accent",
+      "dark",
+      "emit_w",
+      "metal",
+      "primary",
+      "secondary",
+      "trim"
+    ]
   },
   {
     "id": "ship-logic/r001/logic.button.wall",
