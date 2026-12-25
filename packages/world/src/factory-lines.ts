@@ -703,7 +703,7 @@ function freeMachines(ctx: Context, line: LineRow) {
         ctx,
         holder,
         line.instanceId,
-        id,
+        ofHands(id) ?? id,
         "common",
         n,
         Infinity,

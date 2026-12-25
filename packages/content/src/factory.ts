@@ -73,7 +73,8 @@ const gases = new Set([
 export function transportFor(product: Product) {
   if (liquids.has(product.id)) return "liquid";
   if (gases.has(product.id)) return "gas";
-  if (product.massKg > 40 || product.id.startsWith("ship:")) return "gantry";
+  // A gun or a pair of boots is one thing for a hand, not goods for a belt.
+  if (product.massKg > 40 || /^(ship|item):/.test(product.id)) return "gantry";
   return "belt";
 }
 

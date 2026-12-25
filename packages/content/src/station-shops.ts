@@ -25,6 +25,8 @@ import {
 } from "./goods-prices";
 import { SHIP_AMMO_DEFINITIONS, shipAmmoPrice } from "./ship-ammunition";
 import { isShipFitting, shipPart } from "./ship-part-items";
+import { isContraband } from "./contraband";
+import { isFound } from "./never-made";
 import { needsShowroom } from "./ship-part-sizes";
 import { silencerItem, SILENCERS } from "./silencers";
 import { SHIP_COVERS, shipCoverItem } from "./ship-covers";
@@ -871,6 +873,34 @@ export const shelfMovedFrom = (
   shopId: string,
   definitionId: string,
 ): string | undefined => MOVED_SHELVES[shopId]?.[definitionId];
+let handmade: ReadonlySet<string> | undefined;
+/** Guns, tools, ammunition and clothes that anybody may make by hand (#1436): every ordinary model,
+ * also the shapes no shop sells new. Not what is won or given, what a faction hands out, what only
+ * its quartermaster has, and the first models, which newer ones replaced. */
+export function isHandmade(definitionId: string) {
+  if (!handmade) {
+    const ordinary = STATION_SHOPS.filter((shop) => !shop.faction),
+      issued = new Set(
+        STATION_SHOPS.filter((shop) => shop.faction)
+          .flatMap(shopOffers)
+          .map((o) => o.definitionId),
+      );
+    for (const { definitionId } of ordinary.flatMap(shopOffers))
+      issued.delete(definitionId);
+    handmade = new Set(
+      INVENTORY_DEFINITIONS.filter(
+        (d) =>
+          !isFound(d.id) &&
+          !isContraband(d.id) &&
+          !issued.has(d.id) &&
+          !OUTDATED.has(d.wardrobeId ?? "") &&
+          !(d.legacy && d.crewItemId && d.crewItemId !== d.id) &&
+          shopGoods(d),
+      ).map((d) => d.id),
+    );
+  }
+  return handmade.has(definitionId);
+}
 /** What a shop takes for its goods. */
 export const shopCurrency = (shop: StationShop) =>
   shop.faction ? chitsOf(shop.faction) : CREDITS;

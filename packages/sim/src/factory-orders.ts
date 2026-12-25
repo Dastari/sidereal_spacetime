@@ -9,6 +9,7 @@ import {
   type Product,
 } from "@sidereal/content/industry-core";
 import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
+import { isHandmade } from "@sidereal/content/station-shops";
 import type { FloorPort } from "./conveyor-layout";
 import type { Network } from "./conveyor-network";
 import { recipeOf, type Floor, type FloorState } from "./factory-floor";
@@ -30,6 +31,17 @@ export const shipPartOf = (productId: string): string | undefined => {
     : "";
   return shipPart(id) && id;
 };
+/** The gun, tool or garment that a machine makes with this product (#1436). Undefined for other
+ * goods, and for what nobody makes by hand. */
+export const handmadeOf = (productId: string): string | undefined => {
+  const id = productId.startsWith("item:")
+    ? productId.slice("item:".length)
+    : "";
+  return isHandmade(id) ? id : undefined;
+};
+/** What people own of a product that no belt moves and no crate counts: a person takes it out. */
+export const ofHands = (productId: string) =>
+  shipPartOf(productId) ?? handmadeOf(productId);
 /** Most batches in one order. */
 export const MAX_BATCHES = 9999;
 
@@ -110,8 +122,8 @@ export function goodsOfStore(
     if (held?.length && sinksFrom(net, first).some(arrives))
       for (const { product } of held) goods.add(product);
   });
-  // A finished ship part waits in its machine: no belt takes it, no crate holds it.
-  return [...goods].filter((id) => !shipPartOf(id));
+  // They wait in their machine: no belt takes them, no crate holds them.
+  return [...goods].filter((id) => !ofHands(id));
 }
 
 type Plan = {
@@ -138,7 +150,7 @@ function planFor(
     (source, i) => source.owner === machineId && sinksFrom(net, i).length > 0,
   );
   if (
-    !(isItem(product.id) || (byHand && shipPartOf(product.id))) ||
+    !(isItem(product.id) || (byHand && ofHands(product.id))) ||
     (transportFor(product) !== "belt" && (!byHand || beltedOut))
   )
     return "A belt cannot take that away";
