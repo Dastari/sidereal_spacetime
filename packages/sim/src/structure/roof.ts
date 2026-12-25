@@ -533,7 +533,7 @@ function watchNumber(
   const far = Math.max(...plates.map(({ rect: [, y, , d] }) => y + d)),
     from = Math.min(...plates.map(({ rect }) => rect[0])),
     to = Math.max(...plates.map(({ rect: [x, , w] }) => x + w)),
-    // The belt on the side of the hull stands over the first half metre.
+    // The side of the hull stands higher and hides what is close to it.
     centre = (hull + 0.5 + far) / 2;
   for (let wide = 4.5; wide >= 2.5; wide -= 0.1) {
     // Letters are about a quarter as high as the word is long.
@@ -541,7 +541,7 @@ function watchNumber(
     for (const off of [0, -0.1, -0.2, -0.3])
       for (let x = from; x + wide <= to; x += 0.125) {
         const y = centre + off - high / 2;
-        if (y < hull + 0.5) continue;
+        if (y < hull + 0.7) continue;
         const under = plates.filter(
             ({ rect: [u, v, w, d] }) =>
               u < x + wide && u + w > x && v < y + high && v + d > y,

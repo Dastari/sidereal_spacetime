@@ -370,6 +370,20 @@ export const paySale = (
     amount: Number(credits) / EXPERIENCE.saleCredits,
   });
 
+/** A sealed crate that arrived at another station, for the fee (#1438). */
+export const payHaul = (
+  ctx: Context,
+  characterId: string,
+  name: string,
+  credits: bigint,
+) =>
+  payExperience(ctx, characterId, {
+    name,
+    skill: "industry",
+    way: "trading",
+    amount: Number(credits) / EXPERIENCE.saleCredits,
+  });
+
 /** A vein that a ship's laser has cut to the end, for whoever steers and aims. */
 export const payMined = (
   ctx: Context,

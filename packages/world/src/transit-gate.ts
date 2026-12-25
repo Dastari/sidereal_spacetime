@@ -12,7 +12,7 @@
  *   service faults/power loss/recovery.
  * - Ship ownership grants NO piloting or transit initiation; only an admitted,
  *   alive pilot occupying a valid operational control station (checked via
- *   `canConsumeConstructionPilot` for construction-flight ships) may request
+ *   `pilotHoldsHelm`) may request
  *   ship transit.
  * - Ship geometry, distance, heading alignment, and speed are computed strictly
  *   from server tables (`shipWorldMotion`, `shipPrefabBinding`, `ship`) — never
@@ -68,7 +68,7 @@ import {
 import { requireGame } from "./auth";
 import { isDead, isShipDestroyed, requireAlive } from "./combat-damage";
 import { clearAim } from "./combat";
-import { canConsumeConstructionPilot } from "./construction-pilot-authority";
+import { pilotHoldsHelm } from "./pilot-intent-guard";
 import { shipsActivelyDocked } from "./eva-docking";
 import { isShipLockedInTransit } from "./gate-hold";
 export { isShipLockedInTransit };
@@ -239,7 +239,10 @@ const durationsOf = (structure: StructureRow, look: GateLook) =>
   });
 /** Whoever may know its solid parts may know the gate: their stage decides (#490). */
 function gateKnownTo(
-  db: Pick<ReadContext["db"], "stationPlanHost" | "stationTester">,
+  db: Pick<
+    ReadContext["db"],
+    "stationPlanHost" | "stationTester" | "stationFound"
+  >,
   structure: StructureRow,
   look: GateLook | undefined,
   owner: Context["sender"],
@@ -257,7 +260,10 @@ function gateKnownTo(
 export const knownGates = (
   db: Pick<
     ReadContext["db"],
-    "transitGateStructure" | "stationPlanHost" | "stationTester"
+    | "transitGateStructure"
+    | "stationPlanHost"
+    | "stationTester"
+    | "stationFound"
   >,
   systemId: string,
   owner: Context["sender"],
@@ -271,7 +277,10 @@ export const knownGates = (
 export const gateLeadsOut = (
   db: Pick<
     ReadContext["db"],
-    "transitGateStructure" | "stationPlanHost" | "stationTester"
+    | "transitGateStructure"
+    | "stationPlanHost"
+    | "stationTester"
+    | "stationFound"
   >,
   systemId: string,
   owner: Context["sender"],
@@ -506,13 +515,19 @@ function throwShip(
   structure: StructureRow,
   motion: Parameters<typeof updateShipWorldPose>[1],
   t: number,
+  /** The gate lets go: 1 or -1, the side that a rough one throws the ship to. */
+  letGo = 0,
 ) {
   const { gate, look } = wayOutOf(ctx, structure),
     lane = gate && look && gateLaneOf(gate, look, motion);
   if (lane === undefined) return;
+  const pose = gateThrow(gate!, look!, t, lane),
+    aside = letGo * (look!.rough?.asideMs ?? 0);
   updateShipWorldPose(ctx, motion, {
-    ...gateThrow(gate!, look!, t, lane),
-    omega: 0,
+    ...pose,
+    vx: pose.vx + Math.cos(pose.heading) * aside,
+    vy: pose.vy + Math.sin(pose.heading) * aside,
+    omega: letGo * (look!.rough?.spin ?? 0),
   });
 }
 
@@ -671,37 +686,6 @@ export function isShipActivelyDocked(
     }
   }
   return false;
-}
-
-/**
- * Validates active pilot authority for `shipId`.
- * Ship ownership grants NO piloting; only an alive, connected character
- * occupying an operational control station (and passing
- * `canConsumeConstructionPilot` when the ship has a construction flight
- * binding) is authorized.
- */
-function isAuthorizedActivePilot(
-  ctx: Context,
-  actorId: string,
-  shipId: string,
-): boolean {
-  const actor = ctx.db.character.id.find(actorId);
-  if (!actor?.connected || !actor.owner.isEqual(ctx.sender)) return false;
-  if (actor.shipId !== shipId) return false;
-  if (isDead(ctx, actorId)) return false;
-  if (ctx.db.evaBody?.characterId?.find(actorId)) return false;
-  if (ctx.db.stationVisitorAdmission?.characterId?.find(actorId)) return false;
-  if (ctx.db.constructionStairWalk?.characterId?.find(actorId)) return false;
-  if (ctx.db.constructionTraversal?.characterId?.find(actorId)) return false;
-
-  const seat = ctx.db.station.shipId.find(shipId);
-  if (!seat?.operational || seat.occupantId !== actorId) return false;
-
-  const boundFlight = !!ctx.db.constructionFlightBinding?.shipId?.find(shipId);
-  if (boundFlight) {
-    return canConsumeConstructionPilot(ctx, actorId);
-  }
-  return true;
 }
 
 function isDestinationReady(
@@ -1045,7 +1029,13 @@ function applyTransitEvents(
           motion?.systemId === event.destinationSystemId &&
           wayOutOf(ctx, structure).look
         ) {
-          throwShip(ctx, structure, motion, Infinity);
+          throwShip(
+            ctx,
+            structure,
+            motion,
+            Infinity,
+            event.sequenceId % 2n === 0n ? 1 : -1,
+          );
           clearPilotAndShipInputs(ctx, pilotCharacterId, event.shipId);
         }
         safeRecordLifecycle(
@@ -1748,7 +1738,7 @@ export function requestShipTransit(
   if (receipt.replay) return;
 
   // Ship ownership grants NO piloting; an occupied operational control station is mandatory.
-  if (!isAuthorizedActivePilot(ctx, actor.id, args.shipId)) {
+  if (!pilotHoldsHelm(ctx, actor.id, args.shipId)) {
     fail("Active occupied control station required to initiate ship transit");
   }
 
@@ -1955,7 +1945,7 @@ export function cancelShipTransit(
   if (!operator) {
     if (
       !stateRow.activeShipId ||
-      !isAuthorizedActivePilot(ctx, callingCharacterId, stateRow.activeShipId)
+      !pilotHoldsHelm(ctx, callingCharacterId, stateRow.activeShipId)
     ) {
       fail(
         "Active pilot of the transiting ship or deployment operator required",

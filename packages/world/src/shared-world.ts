@@ -61,6 +61,7 @@ export interface SharedWorldDatabase {
   systemMapDefinition?: { id: { find(id: string): unknown } };
   stationPlanHost?: { by_system: { filter(id: string): Iterable<Station> } };
   stationTester?: { owner: { find(owner: Identity): unknown } };
+  stationFound?: { key: { find(key: string): unknown } };
   legacyBodyAlias: Table<LegacyAliasRow, "legacyBodyId"> & {
     by_ship: { filter(shipId: string): Iterable<LegacyAliasRow> };
   };
@@ -370,7 +371,11 @@ export function freeBerth(
       (host) =>
         owner &&
         db.stationTester &&
-        stationKnownTo({ stationTester: db.stationTester }, host, owner),
+        stationKnownTo(
+          { stationTester: db.stationTester, stationFound: db.stationFound },
+          host,
+          owner,
+        ),
     ),
     near = known.find(({ planId }) => planId === "keystone") ?? known[0];
   const free = (berth: { x: number; y: number }) =>

@@ -283,13 +283,16 @@ export function deliveryShipPose(
   staySeconds: number = DELIVERY_SHIP.staySeconds,
   /** The way swings out so far to one side in its middle, round something that is there. */
   asideM = 0,
+  /** It sets off from rest, where the supply ship that flew here stands still. */
+  fromRest = true,
 ): (StationPose & { thrust: number }) | undefined {
   const { wayInSeconds, wayOutSeconds } = DELIVERY_SHIP;
   const leaves = t > staySeconds,
-    u = leaves
+    part = leaves
       ? (t - staySeconds) / wayOutSeconds
       : Math.max(0, -t / wayInSeconds);
-  if (u > 1) return;
+  if (part > 1) return;
+  const u = leaves || !fromRest ? part : part + part ** 3 * (1 - part);
   if (!u) return { ...rest, thrust: 0 };
   const berth = plan.berths.find(({ id }) => id === berthId);
   if (!berth) return;
