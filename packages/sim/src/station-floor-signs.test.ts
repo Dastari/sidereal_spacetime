@@ -12,3 +12,11 @@ it("paints a keep-clear band only where goods pass or a door can kill (#775)", (
     );
   expect([...kinds].sort()).toEqual(["airlock", "blast", "cargo"]);
 });
+
+it("points to the open side of the lift, not at its wall (#1551)", () => {
+  const sign = stationFloor(KEYSTONE_PLAN).prints.find(
+    ({ id }) => id === "way/atrium/l1-lift-3/2/control",
+  )!;
+  // The lift opens to the west; the sign lies south of it and is read looking north.
+  expect([sign.facing, sign.arrow]).toEqual([0, 7]);
+});

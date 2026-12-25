@@ -377,3 +377,25 @@ test("menu navigation stays inside, skips disabled actions and consumes outside 
   expect(close).toHaveBeenCalledOnce();
   expect(action).not.toHaveBeenCalled();
 });
+
+test("Tab keeps the keyboard in the game while a window stands beside it (#1591)", async () => {
+  const { kitFixture } = await import("./kit/test-fixture");
+  const { ui, key, paint } = kitFixture();
+  ui.draw = () => {
+    ui.button("a", "A", { x: 0, y: 0, w: 80, h: 30 }, () => {});
+    ui.button("b", "B", { x: 0, y: 40, w: 80, h: 30 }, () => {});
+  };
+  paint();
+  const preventDefault = vi.fn();
+  key("Tab", { preventDefault });
+  // Nothing takes the focus: whoever walks goes on walking.
+  expect(preventDefault).toHaveBeenCalledOnce();
+  expect([ui.keyboard, ui.focus]).toEqual([false, ""]);
+  key("Tab", { preventDefault, altKey: true });
+  expect(preventDefault).toHaveBeenCalledOnce();
+  // In a window that has the keyboard it moves on as before.
+  ui.modal = true;
+  key("Tab", { preventDefault });
+  key("Tab", { preventDefault });
+  expect(ui.focus).toBe("b");
+});
