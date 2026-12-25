@@ -10,6 +10,8 @@ function context() {
   let m: M = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
   const kept: M[] = [];
   return {
+    fillStyle: "#fff",
+    globalAlpha: 1,
     lineWidth: 1,
     miterLimit: 10,
     lineJoin: "round",
@@ -26,7 +28,7 @@ function context() {
     getTransform: () => m,
     measureText: (text: string) => ({ width: text.length * 8 }),
     ...Object.fromEntries(
-      "beginPath rect clip clearRect fillRect moveTo lineTo stroke fill"
+      "beginPath rect clip clearRect fillRect fillText moveTo lineTo stroke fill"
         .split(" ")
         .map((name) => [name, vi.fn()]),
     ),
@@ -123,51 +125,59 @@ test("aim marks that move are sent alone, only where they were and are", () => {
   expect(marks.layer.isEnabled).toBe(true);
 });
 
-test("a tooltip that follows its object sends its own area, a menu over it everything", () => {
+test("what stays the same is painted again but not sent, whatever asked for it", () => {
   const { ui, frame } = kit();
   let at = 10,
+    label = "Ready",
     menu = false;
   ui.followRevision = () => String(at);
   ui.draw = () => {
     ui.ctx.fillRect(0, 0, W, H);
-    ui.follow(() => {
-      ui.ctx.save();
-      ui.ctx.translate(at, 0);
-      ui.ctx.fillRect(0, 100, 20, 20);
-      ui.ctx.restore();
-    });
-    if (menu)
-      ui.overlay({
-        id: "menu",
-        rect: { x: 0, y: 0, w: 9, h: 9 },
-        draw() {},
-        dismiss() {},
-      } as unknown as Parameters<CanvasUI["overlay"]>[0]);
+    ui.ctx.fillText(label, 300, 40);
+    ui.ctx.fillRect(at, 100, 20, 20);
+    if (menu) ui.ctx.fillRect(200, 200, 90, 80);
   };
-  frame();
-  expect(frame()).toEqual([]);
-  at = 20;
-  expect(frame(5)).toEqual([
-    { on: "panels", part: { x: 19, y: 199, w: 62, h: 42 } },
-  ]);
+  const sent = () => frame().map(({ part }) => part);
+  expect(sent()).toEqual([{ x: 0, y: 0, w: 2 * W, h: 2 * H }]);
+  // Nothing changed, nothing sent.
   ui.invalidate();
-  at = 30;
-  expect(frame()).toEqual([{ on: "panels", part: undefined }]);
+  const painted = ui.paintMetrics();
+  expect(sent()).toEqual([]);
+  expect(ui.paintMetrics()).toMatchObject({
+    repaints: painted.repaints + 1,
+    uploadedBytes: painted.uploadedBytes,
+  });
+  // A tooltip on an object moved, with everything painted again.
+  ui.invalidate();
+  at = 20;
+  expect(sent()).toEqual([{ x: 19, y: 199, w: 62, h: 42 }]);
+  // Two changes far apart, one of them a menu that is new.
+  ui.invalidate();
+  label = "Go";
   menu = true;
-  at = 40;
-  expect(frame()).toEqual([{ on: "panels", part: undefined }]);
+  expect(sent()).toHaveLength(2);
+  // Another colour in the same place.
+  ui.invalidate();
+  ui.ctx.fillStyle = "#f00";
+  expect(sent()).toContainEqual({ x: 0, y: 0, w: 2 * W, h: 2 * H });
 });
 
-test("a changed part is painted again alone, unless more has changed", () => {
+test("a changed part is painted and sent alone", () => {
   const { ui, frame } = kit();
   frame();
   ui.invalidatePart({ x: 10, y: 20, w: 50, h: 30 });
   expect(frame()).toEqual([
     { on: "panels", part: { x: 20, y: 40, w: 100, h: 60 } },
   ]);
+  // Outside it the picture is still the old one.
+  ui.draw = () => ui.ctx.fillRect(300, 200, 10, 10);
   ui.invalidatePart({ x: 10, y: 20, w: 50, h: 30 });
+  frame();
   ui.invalidate();
-  expect(frame()).toEqual([{ on: "panels", part: undefined }]);
+  expect(frame()).toEqual([
+    { on: "panels", part: { x: 20, y: 40, w: 100, h: 60 } },
+    { on: "panels", part: { x: 599, y: 399, w: 22, h: 22 } },
+  ]);
 });
 
 test("speed and heading alone leave the other panels as they are", () => {

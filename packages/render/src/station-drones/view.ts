@@ -28,6 +28,7 @@ import {
   WATCH_LAMPS,
   type SignalBar,
 } from "../signal-lights";
+import { sendThinInstances } from "../thin-instance-send";
 import { droneItemId } from "./actions";
 import { droneBar, droneTheme, markDronePart, signalOf } from "./faction-paint";
 import {
@@ -507,8 +508,8 @@ export function createStationDrones(
         if (!b.count) continue;
         b.mesh.thinInstanceCount = b.count;
         drawn += `${b.mesh.uniqueId}x${b.count} `;
-        b.mesh.thinInstanceBufferUpdated("matrix");
-        b.mesh.thinInstanceBufferUpdated("color");
+        sendThinInstances(b.mesh, "matrix", b.matrices, 16, b.count);
+        sendThinInstances(b.mesh, "color", b.colours, 4, b.count);
       }
       const here = new Set(poses.map((p) => p.id));
       for (const [id, node] of nodes)

@@ -23,10 +23,7 @@ import {
   type StationPeopleDocument,
 } from "@sidereal/sim/people-draft";
 import { formatStationRevision } from "@sidereal/sim/station-draft";
-import {
-  hostedStation,
-  pinnedStationPlan,
-} from "@sidereal/sim/station-structure";
+import { furnishOf, hostedStation } from "@sidereal/sim/station-structure";
 import {
   newestStationDesign,
   newestStationPlan,
@@ -51,8 +48,7 @@ function stationOf(ctx: Context, planId: string) {
       },
       () => ({
         plan,
-        furnish: pinnedStationPlan(planId, plan.baseRevision ?? plan.revision)
-          ?.furnish,
+        furnish: furnishOf(plan),
       }),
     );
   if (!station) throw new Error("This station plan cannot be built");

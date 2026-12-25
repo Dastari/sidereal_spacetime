@@ -713,3 +713,26 @@ it("only dips the mix on board and schedules recovery even without a later impac
   expect(wave.dip.setTargetAtTime).toHaveBeenLastCalledWith(1, 1.2, 0.055);
   sound.dispose();
 });
+
+it("does not double the compartment call with general oxygen or replay it on leaving", () => {
+  const { sound, starts } = graph();
+  const state: SoundState = {
+    scene: "deck",
+    powered: true,
+    speed: 0,
+    thrust: 0,
+    cruise: false,
+    alarms: ["oxygen"],
+  };
+  const calls = () =>
+    starts.filter((n) =>
+      (n.buffer as { url?: string })?.url?.endsWith("/oxygen.opus"),
+    );
+  sound.update({ ...state, localPressureWarning: true });
+  sound.update(state);
+  expect(calls()).toHaveLength(0);
+  sound.update({ ...state, alarms: [] });
+  sound.update(state);
+  expect(calls()).toHaveLength(1);
+  sound.dispose();
+});

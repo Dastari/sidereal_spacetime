@@ -123,7 +123,7 @@ export function deckSalvageTips(input: {
       offers: [
         {
           id: "open",
-          verb: "salvage",
+          verb: "crate",
           label: "Open",
           distanceM,
           reachM: SALVAGE_LIMITS.maxReachAboardM,

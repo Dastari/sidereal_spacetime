@@ -87,6 +87,7 @@ function bench({ may = true } = {}) {
     steps: [],
     problems: [],
   };
+  let published = 0;
   const calls: DraftCalls = {
     draftList: vi.fn(async () =>
       JSON.stringify({
@@ -99,6 +100,7 @@ function bench({ may = true } = {}) {
             name: KEYSTONE_PLAN.name,
             detail: `${liveDoc.posts.length} posts`,
             plan: false,
+            ...(published ? { revision: 1_000_000 + published } : {}),
           },
         ],
       } satisfies DraftList),
@@ -166,7 +168,10 @@ function bench({ may = true } = {}) {
           i === d.steps.length - 1 ? { ...s, undone: true } : s,
         );
         d.revision = String(expectedRevision + 1n);
-      } else if (c.do === "publish") d.revision = String(expectedRevision + 1n);
+      } else if (c.do === "publish") {
+        d.revision = String(expectedRevision + 1n);
+        published++;
+      }
     }),
   };
   const ui = { invalidate: vi.fn() } as unknown as {
@@ -365,9 +370,13 @@ it("names a shopkeeper from the lists and publishes; stock and the station chang
     expect.objectContaining({ changeJson: JSON.stringify({ do: "publish" }) }),
   );
   expect(b.live).not.toHaveBeenCalled();
+  // The offer is on the notice, and stays in the tools when that is gone.
   b.ui.said!.at(-1)!.action!.run();
-  expect(b.live.mock.calls[0]![0]).toEqual({
-    ...{ do: "design", kind: "station", id: "station-1" },
-    design: "keystone@1000001",
-  });
+  await b.press("bring");
+  expect(b.live.mock.calls.map(([change]) => change)).toEqual(
+    [1, 2].map(() => ({
+      ...{ do: "design", kind: "station", id: "station-1" },
+      design: "keystone@1000001",
+    })),
+  );
 });

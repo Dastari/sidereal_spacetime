@@ -1213,14 +1213,12 @@ export class CanvasUI {
   /** A changing world projection paints in the same camera frame. Static chrome
    * still uses invalidation and the ordinary HUD cadence. */
   frameRevision: () => string = () => "";
-  /** Read after `frameRevision`: what `follow` draws now. */
+  /** Read after `frameRevision`: what is drawn beside things of the world, such
+   * as a tooltip on an object. It is painted again in the same frame. */
   followRevision?: () => string;
   private lastFollowRevision = "";
-  /** Menus or cards lay over the picture in the last paint. */
-  private covered = false;
-  private followInk?: ReturnType<typeof measureInk>;
-  /** Where `follow` drew in this paint, in pixels. */
-  private followArea?: Rect;
+  /** Only with a surface: a plain canvas is not sent anywhere. */
+  private ink?: ReturnType<typeof measureInk>;
   /** Read after `frameRevision`, so both can use the same readings. */
   marks?: CanvasMarks;
   private marksInk?: ReturnType<typeof measureInk>;
@@ -1297,6 +1295,7 @@ export class CanvasUI {
       this.rasterFrame = requestAnimationFrame(paint);
     }
     this.ctx = this.texture.getContext() as CanvasRenderingContext2D;
+    if (surface) this.ink = measureInk(this.ctx);
     this.padPointer = createPadPointer(
       this,
       undefined,
@@ -1341,6 +1340,8 @@ export class CanvasUI {
     this.unwatchFonts = watchCanvasFonts(() => {
       this.measureCache?.clear();
       this.textInput?.resetMetrics();
+      this.ink?.forget();
+      this.marksInk?.forget();
       this.invalidate();
     });
   }
@@ -1351,31 +1352,6 @@ export class CanvasUI {
    * the rest of the picture stays as it is. */
   invalidatePart(part: Rect) {
     this.part = unite(this.part, part);
-  }
-  /** Draws something that takes clicks and moves with the world, such as a
-   * tooltip on an object. While only that moves, only its area is sent. */
-  follow(draw: () => void) {
-    if (!this.surface?.marks) return draw();
-    const ink = (this.followInk ??= measureInk(this.ctx));
-    ink.watch(true);
-    try {
-      draw();
-    } finally {
-      ink.watch(false);
-      this.followArea = unite(
-        this.followArea,
-        ink.take(this.backingWidth, this.backingHeight),
-      );
-    }
-  }
-  /** What follows the world moved other controls as well. */
-  followWhole() {
-    this.followArea = {
-      x: 0,
-      y: 0,
-      w: this.backingWidth,
-      h: this.backingHeight,
-    };
   }
   /** The marks changed without a new revision, such as a pulse of light. */
   invalidateMarks() {
@@ -2206,11 +2182,13 @@ export class CanvasUI {
     if (size !== this.marksSize) {
       this.marksSize = size;
       texture.scaleTo(this.backingWidth, this.backingHeight);
+      this.marksInk.forget(true);
       this.marksArea = undefined;
     }
     const before = this.marksArea;
     c.setTransform(1, 0, 0, 1, 0, 0);
     if (before) c.clearRect(before.x, before.y, before.w, before.h);
+    this.marksInk.start();
     const zoom = this.pixelRatio * this.scale;
     c.setTransform(zoom, 0, 0, zoom, 0, 0);
     const { ctx, panels } = this;
@@ -2223,17 +2201,18 @@ export class CanvasUI {
       this.ctx = ctx;
       this.panels = panels;
     }
-    this.marksArea = this.marksInk.take(this.backingWidth, this.backingHeight);
+    const { ink, changed } = this.marksInk.end(
+      this.backingWidth,
+      this.backingHeight,
+    );
+    this.marksArea = ink;
     layer.isEnabled = this.visible && !!this.marksArea;
     this.markPaintCount++;
-    const part = unite(before, this.marksArea);
-    if (part) this.send(texture, part);
+    for (const part of changed) this.send(texture, part);
   }
-  private send(texture: SurfaceTexture, part?: Rect) {
+  private send(texture: SurfaceTexture, part: Rect) {
     texture.send(part);
-    this.uploadedBytes =
-      (this.uploadedBytes ?? 0) +
-      4 * (part ? part.w * part.h : this.backingWidth * this.backingHeight);
+    this.uploadedBytes = (this.uploadedBytes ?? 0) + 4 * part.w * part.h;
   }
   private paintPanels() {
     if (
@@ -2266,6 +2245,7 @@ export class CanvasUI {
         backingHeight !== this.backingHeight
       ) {
         this.texture.scaleTo(backingWidth, backingHeight);
+        this.ink?.forget(true);
         this.backingWidth = backingWidth;
         this.backingHeight = backingHeight;
       }
@@ -2288,11 +2268,8 @@ export class CanvasUI {
     this.lastPaint = performance.now();
     this.lastFrameRevision = frameRevision;
     this.lastFollowRevision = follow;
-    const partial = !this.dirty && !fluid;
-    let area = partial ? this.partPixels(pixelRatio) : undefined;
-    const part = followed ? undefined : area;
-    const before = this.followArea;
-    this.followArea = undefined;
+    const part =
+      this.dirty || fluid || followed ? undefined : this.partPixels(pixelRatio);
     this.part = undefined;
     this.dirty = false;
     this.width = w / this.scale;
@@ -2306,6 +2283,7 @@ export class CanvasUI {
       this.ctx.clip();
     }
     this.ctx.clearRect(0, 0, w * pixelRatio, h * pixelRatio);
+    this.ink?.start();
     this.ctx.setTransform(
       pixelRatio * this.scale,
       0,
@@ -2327,14 +2305,6 @@ export class CanvasUI {
     marks?.draw();
     this.draw();
     this.textKeyboard?.draw();
-    const covered =
-      !!(
-        this.overlayQueue.length ||
-        this.overlays.length ||
-        this.leaving.length
-      ) ||
-      !!this.picker ||
-      !!this.dialog;
     this.paintOverlays();
     if (this.picker) this.paintPicker();
     if (this.dialog) this.paintDialog();
@@ -2359,12 +2329,12 @@ export class CanvasUI {
       this.canvas.setAttribute("aria-label", nextAriaLabel);
     }
     this.repaintCount = (this.repaintCount ?? 0) + 1;
-    // Menus and cards above the picture may have moved along.
-    const alone = partial && !!this.surface?.marks && !covered && !this.covered;
-    this.covered = covered;
-    if (followed) area = unite(unite(area, before), this.followArea);
-    if (alone && !area) return;
-    this.send(this.texture, alone ? area : part);
+    if (part) this.ink?.drop(part);
+    const changed = part
+      ? [part]
+      : (this.ink?.end(this.backingWidth, this.backingHeight).changed ?? []);
+    for (const area of changed) this.send(this.texture, area);
+    if (!changed.length) return;
     this.textureUploadCount = (this.textureUploadCount ?? 0) + 1;
   }
   private partPixels(pixelRatio: number) {

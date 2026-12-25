@@ -1,3 +1,4 @@
+import type { StationFurnish } from "./station-furnish";
 import type { StationPeople } from "./station-posts";
 import keystone from "./station-keystone.v1.json";
 import tumbe from "./station-tumbe.v1.json";
@@ -250,6 +251,12 @@ export interface StationPlan {
   detailedOutside?: boolean;
   /** Who works and sits here, when it was changed in the game (#876); see `stationPeople`. */
   people?: StationPeople;
+  /** Rooms whose furniture was changed in the game (#876), in place of what ships
+   * with the plan; see `furnishOf` in `@sidereal/sim/station-structure`. */
+  furnish?: Pick<
+    StationFurnish,
+    "rooms" | "blockers" | "hung" | "high" | "goods"
+  >;
 }
 
 /** A layout, with the machines and consoles of its services standing in it. */

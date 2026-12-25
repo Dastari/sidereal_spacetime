@@ -125,6 +125,23 @@ export function tractorLanding(db: DbConnection["db"]) {
   };
 }
 
+/** The crate in the own beam, for the tooltip. */
+export function carriedCrate(db: DbConnection["db"]) {
+  const link = ownTractorLink(db);
+  if (link?.targetKind !== "cargo_crate") return;
+  const crate = [...(db.ownShipCargoContainers?.iter() ?? [])].find(
+    ({ id }) => id === link.targetId,
+  );
+  return (
+    crate && {
+      id: crate.id,
+      name: crate.label || "Crate",
+      x: link.holdX,
+      y: link.holdY,
+    }
+  );
+}
+
 /** Build tooltip offers (and refusal lines) for a ship cargo crate. */
 export function crateTractorOffers(input: {
   db: DbConnection["db"];
@@ -149,7 +166,7 @@ export function crateTractorOffers(input: {
     return [
       {
         id: "tractor-snap",
-        verb: "salvage",
+        verb: "crate",
         label: "Set down on grid",
         distanceM,
         reachM: TRACTOR_BEAM_LIMITS.maxRangeM,
@@ -162,8 +179,34 @@ export function crateTractorOffers(input: {
         },
       },
       {
+        id: "tractor-rotate",
+        verb: "crate",
+        label: "Turn 90°",
+        distanceM,
+        reachM: TRACTOR_BEAM_LIMITS.maxRangeM,
+        run: {
+          kind: "tractor",
+          action: "rotate",
+          targetKind: "cargo_crate",
+          targetId: crateId,
+        },
+      },
+      {
+        id: "tractor-pull",
+        verb: "crate",
+        label: "Pull closer",
+        distanceM,
+        reachM: TRACTOR_BEAM_LIMITS.maxRangeM,
+        run: {
+          kind: "tractor",
+          action: "pull",
+          targetKind: "cargo_crate",
+          targetId: crateId,
+        },
+      },
+      {
         id: "tractor-release",
-        verb: "salvage",
+        verb: "crate",
         label: "Let go",
         distanceM,
         reachM: TRACTOR_BEAM_LIMITS.maxRangeM,
@@ -247,7 +290,7 @@ export function crateTractorOffers(input: {
   return [
     {
       id: "tractor-crate",
-      verb: "salvage",
+      verb: "crate",
       label: "Tractor beam",
       distanceM,
       reachM: TRACTOR_BEAM_LIMITS.maxRangeM,

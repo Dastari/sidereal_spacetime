@@ -360,9 +360,7 @@ export function createShipCargo(
       return !!preview;
     },
     clearPreview,
-    /** `held`: a crate in the beam. Its picture takes its place under the pointer
-     * too, or nobody could turn it, set it down or let it go. */
-    showPreview(row: ShipCargoPlacement, valid: boolean, held = false) {
+    showPreview(row: ShipCargoPlacement, valid: boolean) {
       if (disposed || scene.isDisposed) return false;
       const placed = entries.get(row.id);
       const entry =
@@ -390,7 +388,6 @@ export function createShipCargo(
         preview?.visual ??
         createCargoPreview(root, cargoContainerSpec(entry.kind)!);
       preview = { entry, valid, visual };
-      visual.answersFor(held ? row.id : undefined);
       visual.move(entry.center, entry.pose, valid);
       if (!same) {
         rebuild(entry.kind);
