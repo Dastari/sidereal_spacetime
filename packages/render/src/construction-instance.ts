@@ -138,6 +138,8 @@ export async function loadConstructionInstance(
       centerX: (minX + maxX) / 2,
       centerY: (minY + maxY) / 2,
       halfExtent: Math.max(maxX - minX, maxY - minY) / 2,
+      halfX: (maxX - minX) / 2,
+      halfY: (maxY - minY) / 2,
     },
     walkingElevation:
       deck.elevation / 32 + PINNED_FLOOR_KIT.datums.floorTop / 32,

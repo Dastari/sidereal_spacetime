@@ -486,6 +486,78 @@ describe("the border of the hull plan", () => {
   });
 });
 
+describe("guns on the roof (#940)", () => {
+  const TURRET: VesselCommand = {
+    ...{ do: "place", id: "mine", what: "autocannon.sm", at: [0, -1] },
+    roof: { kind: "turret", facing: "port" },
+  };
+
+  it("brings its own mount, costs that too, and takes it along when it goes", () => {
+    const placed = done(WREN_PLAN, [TURRET], PLAYER_PROFILE).document;
+    expect(placed.mountTiles?.at(-1)).toEqual({
+      ...{ id: "mine-mount", kind: "turret", size: "MD" },
+      ...{ at: [0, -1], facing: "port" },
+    });
+    expect(shipOrder(WREN_PLAN, placed, catalog).needs["metal-frame"]).toBe(
+      shipMaterials(placed, catalog).built["metal-frame"]! -
+        shipMaterials(WREN_PLAN, catalog).built["metal-frame"]!,
+    );
+    const gone = done(placed, [{ do: "remove", id: "mine" }], PLAYER_PROFILE);
+    expect(gone.document.mountTiles).toEqual(WREN_PLAN.mountTiles);
+    const large = edit(
+      WREN_PLAN,
+      [{ ...TURRET, at: [6, -1] } as VesselCommand],
+      PLAYER_PROFILE,
+    );
+    expect(large.ok || large.problems[0]!.text).toMatch(/another gun or dish/);
+  });
+
+  it("gives linked guns and their mount back on undo, and moves them together", () => {
+    const out = done(
+      WREN_PLAN,
+      [
+        { do: "remove", id: "guns-a" },
+        { do: "remove", id: "guns-b" },
+      ],
+      PLAYER_PROFILE,
+    );
+    expect(out.document.mountTiles).toHaveLength(2);
+    expect(done(out.document, out.undo).document).toEqual(WREN_PLAN);
+    const moved = done(
+      WREN_PLAN,
+      [{ do: "move", id: "guns-a", at: [11, -1] }],
+      PLAYER_PROFILE,
+    );
+    expect(
+      moved.document.mounts.filter((m) => m.tile === "guns").map((m) => m.at),
+    ).toEqual([
+      [11, -1],
+      [11, -1],
+    ]);
+    expect(done(moved.document, moved.undo).document).toEqual(WREN_PLAN);
+  });
+
+  it("tells the server a new, a moved and a removed gun in one order", () => {
+    const after = done(
+      WREN_PLAN,
+      [
+        TURRET,
+        { do: "remove", id: "turret" },
+        { do: "move", id: "guns-a", at: [11, -1] },
+      ],
+      PLAYER_PROFILE,
+    ).document;
+    const commands = orderCommands(WREN_PLAN, after, catalog);
+    expect(commands).toHaveLength(3);
+    const sent = JSON.parse(JSON.stringify(commands)) as VesselCommand[];
+    const { document } = done(WREN_PLAN, sent, PLAYER_PROFILE);
+    const byId = (list: readonly { id: string }[] = []) =>
+      Object.fromEntries(list.map((x) => [x.id, x]));
+    expect(byId(document.mountTiles)).toEqual(byId(after.mountTiles));
+    expect(byId(document.mounts)).toEqual(byId(after.mounts));
+  });
+});
+
 describe("side guns on a hull side (#1055)", () => {
   it("lists free port/starboard slots, places, moves, and removes a side gun under PLAYER_PROFILE", () => {
     const slots = sideGunSlots(WREN_PLAN, "side-cannon.sm", {

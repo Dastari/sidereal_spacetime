@@ -15,6 +15,7 @@ import {
   type DroneQuality,
 } from "@sidereal/content/drone-rules";
 import { inventoryDefinition } from "@sidereal/content/inventory";
+import { shipPartItemId } from "@sidereal/content/ship-part-items";
 import {
   describeItemWhere,
   missingMaterialGuidance,
@@ -29,8 +30,14 @@ import {
   parseBuildTarget,
 } from "@sidereal/sim/ship-build-queue";
 import type { MaterialSourceBreakdown } from "@sidereal/sim/ship-build-quote";
-import { orderCommands, shipOrder } from "@sidereal/sim/ship-order";
+import {
+  orderCommands,
+  shipOrder,
+  type ShipOrder,
+} from "@sidereal/sim/ship-order";
+import { vesselPieceName } from "@sidereal/sim/vessel-edit";
 import type { ShipDesign } from "./design";
+import { credits, type PartOffer } from "./view";
 
 /** Client projection of an `own_ship_build_queue` row. */
 export interface ShipBuildQueueRow {
@@ -135,6 +142,16 @@ export interface QueueConfirmSummary {
   >;
 }
 
+/** The new parts that the player has no finished one of, and how many of each. */
+function partsToMake(order: ShipOrder, have: (itemId: string) => number) {
+  const wanted = new Map<string, number>();
+  for (const { kind, what } of order.goesIn)
+    if (kind !== "furniture") wanted.set(what, (wanted.get(what) ?? 0) + 1);
+  return [...wanted]
+    .map(([what, n]) => [what, n - have(shipPartItemId(what))] as const)
+    .filter(([, n]) => n > 0);
+}
+
 /** Builds the confirm-step and right-panel summary when `buildMode === "queue"`. */
 export function queueConfirmView(
   design: ShipDesign,
@@ -148,6 +165,8 @@ export function queueConfirmView(
     readonly droneLevel?: number;
   },
   fallbackOwn?: (definitionId: string) => number,
+  /** What the shops here ask for a finished part. */
+  offer?: (componentId: string) => PartOffer | undefined,
 ): QueueConfirmSummary {
   const order = shipOrder(design.original, design.ship, design.catalog);
   const sourcesOf = (id: string): MaterialSourceBreakdown => {
@@ -204,14 +223,28 @@ export function queueConfirmView(
         ? (src.elsewhereAt ?? describeItemWhere(id))
         : describeSources(src);
     return {
-      label: `${itemName(id)} (${where})`,
-      price:
-        short > 0
-          ? `need ${needed}, have ${have} (short ${short})`
-          : `need ${needed}, have ${have}`,
+      label: itemName(id),
+      detail: where[0]!.toUpperCase() + where.slice(1),
+      price: `${Math.min(have, needed)} of ${needed}`,
       ...(short > 0 ? { tone: "danger" as const } : {}),
     };
   });
+  // The materials of a reactor are in no shop, but the finished one is.
+  const sold = partsToMake(order, (id) => totalOf(sourcesOf(id))).flatMap(
+    ([what, n]): DesignerPriceLine[] => {
+      const { shop, left, price } = offer?.(what) ?? { left: 0, price: 0 };
+      if (!shop || left < n) return [];
+      const name = nameText(vesselPieceName(what, design.catalog));
+      return [
+        {
+          label: `${name}${n > 1 ? ` × ${n}` : ""}`,
+          detail: `Sold ready-made: ${shop}`,
+          price: credits(price * n),
+        },
+      ];
+    },
+  );
+  lines.unshift(...sold);
   if (!lines.length && commands.length) {
     lines.push({ label: "No extra material needed", price: "Ready" });
   }
