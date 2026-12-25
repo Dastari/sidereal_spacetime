@@ -1432,7 +1432,10 @@ export function createGameUI(
             ...(state.isAdmin
               ? [
                   { label: "Revision", value: state.revision },
-                  { label: "Saved edit receipts", value: String(state.receipts) },
+                  {
+                    label: "Saved edit receipts",
+                    value: String(state.receipts),
+                  },
                 ]
               : []),
           ];

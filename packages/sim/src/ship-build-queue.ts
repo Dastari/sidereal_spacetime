@@ -26,10 +26,18 @@ import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
 import { shipRoomStamp } from "@sidereal/content/ship-room-stamps";
 import {
   fixtureDesignTexels,
+  placeMount,
+  prefabOrigin,
+  volumeGeometry,
   type PrefabComponentCatalog,
   type PrefabFixtureDesign,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import {
+  repairPatchKitsForComponent,
+  repairPatchKitsForIntegrity,
+} from "./repair-drones";
+import { voxelToMetresCenter } from "./ship-voxel-damage";
 import {
   droneSpecFromTier,
   planDroneTrips,
@@ -112,8 +120,35 @@ export const STATION_BUILD_DRONES = {
   count: STATION_LENDER_DRONES.count,
 };
 
+export type RepairStepTarget =
+  | {
+      readonly kind: "hull";
+      readonly deckIndex: number;
+      readonly cell: readonly [number, number];
+      readonly voxelIds: readonly string[];
+      readonly kits: number;
+    }
+  | {
+      readonly kind: "component";
+      readonly damageId: string;
+      readonly objectId: string;
+      readonly mountId: string;
+      readonly componentId: string;
+      readonly kits: number;
+    };
+
+export type RepairVisualTarget =
+  | { readonly kind: "hull"; readonly cell: readonly [number, number] }
+  | { readonly kind: "component"; readonly mountId: string };
+
 export interface BuildQueueStep {
-  readonly kind: "remove" | "move" | "install" | "replace";
+  readonly kind:
+    | "remove"
+    | "move"
+    | "install"
+    | "replace"
+    | "repair-hull"
+    | "repair-component";
   readonly label: string;
   readonly commands: readonly VesselCommand[];
   /** Physical haul items/loads carried by drones for this step. */
@@ -136,6 +171,8 @@ export interface BuildQueueStep {
   readonly targetExterior?: boolean;
   /** Ship-local [x, y, z] metres for rendering active build drones (set when queued on server). */
   readonly targetLocal?: readonly [number, number, number];
+  /** Repair target when this step restores a damaged/destroyed hull section or component. */
+  readonly repair?: RepairStepTarget;
 }
 
 const MICROS_PER_SECOND = 1_000_000n;
@@ -568,6 +605,215 @@ export function buildQueueSteps(
   return steps;
 }
 
+export interface DamagedVoxelInput {
+  readonly id: string;
+  readonly deckIndex: number;
+  readonly vx: number;
+  readonly vy: number;
+  readonly vz: number;
+  readonly integrity: number;
+}
+
+export interface DamagedComponentInput {
+  readonly id: string;
+  readonly objectId: string;
+  readonly componentId: string;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly state: string;
+}
+
+/**
+ * Builds unified drone queue steps for repairing damaged/destroyed hull sections and machines
+ * on a ship, using the exact same material bills, drone carry/trip timing, and piece-by-piece
+ * queue structure as ship building (#986).
+ */
+export function repairQueueSteps(
+  doc: ShipPrefabDocumentV1,
+  damage: {
+    readonly voxels: readonly DamagedVoxelInput[];
+    readonly components: readonly DamagedComponentInput[];
+  },
+  catalog: PrefabComponentCatalog,
+  drone: BuildDroneSpec,
+  droneCount: number,
+  options?: {
+    readonly fleet?: readonly DroneSpec[];
+    readonly distanceM?: number;
+    readonly availableOf?: (definitionId: string) => number;
+  },
+): { readonly steps: BuildQueueStep[]; readonly required: Bill } {
+  const [ox, oy] = prefabOrigin(doc);
+  const geoms = doc.volumes.map(volumeGeometry);
+  const distanceM = options?.distanceM ?? DEFAULT_BUILD_HAUL_DISTANCE_M;
+  const required: Bill = {};
+  const steps: BuildQueueStep[] = [];
+  let workUsed = 0;
+
+  // 1. Group damaged/destroyed hull voxels by 1 m hull plan cell (deckIndex, x, y).
+  const hullGroups = new Map<
+    string,
+    {
+      deckIndex: number;
+      cell: [number, number];
+      voxelIds: string[];
+      maxLoss: number;
+    }
+  >();
+  for (const v of damage.voxels) {
+    const [sx, sy] = voxelToMetresCenter(v);
+    const planX = Math.floor(ox + sy);
+    const planY = Math.floor(oy - sx);
+    const key = `${v.deckIndex}:${planX},${planY}`;
+    const loss = Math.max(0.05, Math.min(1, 1 - v.integrity));
+    let grp = hullGroups.get(key);
+    if (!grp) {
+      grp = {
+        deckIndex: v.deckIndex,
+        cell: [planX, planY],
+        voxelIds: [],
+        maxLoss: loss,
+      };
+      hullGroups.set(key, grp);
+    }
+    grp.voxelIds.push(v.id);
+    if (loss > grp.maxLoss) grp.maxLoss = loss;
+  }
+  const sortedHull = [...hullGroups.values()].sort(
+    (a, b) =>
+      a.deckIndex - b.deckIndex ||
+      a.cell[0] - b.cell[0] ||
+      a.cell[1] - b.cell[1],
+  );
+  const fullTileBill: Bill = {};
+  addBill(fullTileBill, STRUCTURE_MATERIALS.roof(1));
+  addBill(fullTileBill, STRUCTURE_MATERIALS.floor(1));
+  if (!fullTileBill["alloy-sheet"]) fullTileBill["alloy-sheet"] = 4;
+  for (const grp of sortedHull) {
+    const materialBill: Bill = {};
+    for (const [matId, fullQty] of Object.entries(fullTileBill)) {
+      const need = Math.max(1, Math.ceil(fullQty * grp.maxLoss));
+      if (need > 0) materialBill[matId] = need;
+    }
+    addBill(required, materialBill);
+    const units = Math.max(1, billUnits(materialBill));
+    const { workSeconds, durationMicros, trips } = stepDurationMicros(
+      units,
+      drone,
+      droneCount,
+      workUsed,
+      distanceM,
+      options?.fleet,
+    );
+    workUsed += workSeconds;
+    steps.push({
+      kind: "repair-hull",
+      label: `Repair hull [${grp.cell[0]}, ${grp.cell[1]}]`,
+      commands: [],
+      units,
+      trips,
+      distanceM,
+      workSeconds,
+      durationMicros: durationMicros.toString(),
+      materialBill,
+      backBill: {},
+      targetPlanAt: [grp.cell[0] + 0.5, grp.cell[1] + 0.5],
+      targetExterior: true,
+      repair: {
+        kind: "hull",
+        deckIndex: grp.deckIndex,
+        cell: grp.cell,
+        voxelIds: grp.voxelIds.sort(),
+        kits: repairPatchKitsForIntegrity(grp.maxLoss),
+      },
+    });
+  }
+
+  // 2. Damaged/destroyed components (machines, weapons, thrusters, utilities).
+  const usedParts: Record<string, number> = {};
+  const sortedComponents = [...damage.components].sort((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  );
+  for (const dmg of sortedComponents) {
+    if (!dmg.objectId.startsWith("mount:")) continue;
+    const mountId = dmg.objectId.slice("mount:".length);
+    const mount = doc.mounts.find((m) => m.id === mountId);
+    if (!mount) continue;
+    const spec = catalog.get(mount.component);
+    const label = spec?.label ?? mount.component;
+    const destroyed = dmg.state === "destroyed" || dmg.hp <= 0;
+    const missingRatio =
+      dmg.maxHp > 0
+        ? Math.max(0.1, Math.min(1, 1 - Math.max(0, dmg.hp) / dmg.maxHp))
+        : 1;
+    const materialBill: Bill = {};
+    const partItemId = shipPartItemId(mount.component);
+    const havePart =
+      destroyed &&
+      options?.availableOf &&
+      shipPart(partItemId) &&
+      Math.max(
+        0,
+        options.availableOf(partItemId) - (usedParts[partItemId] ?? 0),
+      ) >= 1;
+    if (havePart) {
+      usedParts[partItemId] = (usedParts[partItemId] ?? 0) + 1;
+      materialBill[partItemId] = 1;
+    } else {
+      const fullMat = partMaterials(mount.component, spec?.massKg ?? 0);
+      for (const [matId, fullQty] of Object.entries(fullMat)) {
+        const need = Math.max(
+          destroyed ? 1 : 0,
+          Math.ceil(fullQty * missingRatio),
+        );
+        if (need > 0) materialBill[matId] = need;
+      }
+      if (!Object.keys(materialBill).length) {
+        materialBill["alloy-sheet"] = 1;
+      }
+    }
+    addBill(required, materialBill);
+    const placed = placeMount(mount, spec, geoms, doc);
+    const units = Math.max(1, billUnits(materialBill));
+    const { workSeconds, durationMicros, trips } = stepDurationMicros(
+      units,
+      drone,
+      droneCount,
+      workUsed,
+      distanceM,
+      options?.fleet,
+    );
+    workUsed += workSeconds;
+    steps.push({
+      kind: "repair-component",
+      label: `Repair ${label}`,
+      commands: [],
+      units,
+      trips,
+      distanceM,
+      workSeconds,
+      durationMicros: durationMicros.toString(),
+      materialBill,
+      backBill: {},
+      targetPlanAt: [
+        (placed.rect[0] + placed.rect[2]) * 0.5,
+        (placed.rect[1] + placed.rect[3]) * 0.5,
+      ],
+      targetExterior: mount.attach !== "interior",
+      repair: {
+        kind: "component",
+        damageId: dmg.id,
+        objectId: dmg.objectId,
+        mountId,
+        componentId: mount.component,
+        kits: repairPatchKitsForComponent(dmg.hp, dmg.maxHp),
+      },
+    });
+  }
+
+  return { steps, required };
+}
+
 /** Human-readable build duration (e.g. "45 s", "4 min 12 s", "1 h 5 min"). */
 export function formatBuildDuration(totalSeconds: number): string {
   const s = Math.max(0, Math.ceil(totalSeconds));
@@ -600,8 +846,12 @@ export interface BuildStageVisual {
   readonly stage: 0 | 1 | 2 | 3;
   readonly kind: BuildQueueStep["kind"];
   readonly paused: boolean;
+  /** Paused because of a fight, not for material. */
+  readonly underFire?: boolean;
   /** Commands for the current step so the renderer can reveal the real piece model bottom-up. */
   readonly commands?: readonly VesselCommand[];
+  /** Repair target when restoring a damaged/destroyed hull section or machine. */
+  readonly repair?: RepairVisualTarget;
 }
 
 export interface ParsedBuildTarget {
@@ -611,7 +861,10 @@ export interface ParsedBuildTarget {
   readonly units: number;
   readonly kind: BuildQueueStep["kind"];
   readonly droneLevel: number;
+  /** Whole time of this piece. What a queue has left can be less: a pause keeps what is done. */
+  readonly durationMicros?: bigint;
   readonly commands?: readonly VesselCommand[];
+  readonly repair?: RepairVisualTarget;
 }
 
 /** Parses `own_ship_build_queue.currentTargetJson` (supports both rich object and legacy `[x,y,z]`). */
@@ -650,7 +903,9 @@ export function parseBuildTarget(json: string): ParsedBuildTarget | undefined {
         obj.kind === "remove" ||
         obj.kind === "move" ||
         obj.kind === "replace" ||
-        obj.kind === "install"
+        obj.kind === "install" ||
+        obj.kind === "repair-hull" ||
+        obj.kind === "repair-component"
           ? obj.kind
           : "install";
       const droneLevel =
@@ -660,6 +915,24 @@ export function parseBuildTarget(json: string): ParsedBuildTarget | undefined {
       const commands = Array.isArray(obj.commands)
         ? (obj.commands as VesselCommand[])
         : undefined;
+      const rawRepair = obj.repair as Record<string, unknown> | undefined;
+      const repair: RepairVisualTarget | undefined =
+        rawRepair && typeof rawRepair === "object"
+          ? rawRepair.kind === "hull" &&
+            Array.isArray(rawRepair.cell) &&
+            rawRepair.cell.length === 2 &&
+            typeof rawRepair.cell[0] === "number" &&
+            typeof rawRepair.cell[1] === "number"
+            ? {
+                kind: "hull",
+                cell: [rawRepair.cell[0], rawRepair.cell[1]],
+              }
+            : rawRepair.kind === "component" &&
+                typeof rawRepair.mountId === "string" &&
+                rawRepair.mountId.length > 0
+              ? { kind: "component", mountId: rawRepair.mountId }
+              : undefined
+          : undefined;
       return {
         target: obj.target,
         origin,
@@ -667,7 +940,12 @@ export function parseBuildTarget(json: string): ParsedBuildTarget | undefined {
         units,
         kind,
         droneLevel,
+        ...(typeof obj.durationMicros === "string" &&
+        /^\d{1,18}$/.test(obj.durationMicros)
+          ? { durationMicros: BigInt(obj.durationMicros) }
+          : {}),
         ...(commands?.length ? { commands } : {}),
+        ...(repair ? { repair } : {}),
       };
     }
   } catch {
@@ -695,8 +973,10 @@ export function buildDroneSceneState(
     readonly stepUnits?: number;
     readonly stepKind?: BuildQueueStep["kind"];
     readonly stepCommands?: readonly VesselCommand[];
+    readonly stepRepair?: RepairVisualTarget;
     readonly stepStartedMicros?: bigint;
     readonly stepFinishesMicros?: bigint;
+    readonly stepDurationMicros?: bigint;
     readonly workSecondsUsed?: number;
   },
   nowMs: number,
@@ -719,8 +999,39 @@ export function buildDroneSceneState(
   ).unified;
   const kind = queue.stepKind ?? "install";
   const commands = queue.stepCommands;
+  const repair = queue.stepRepair;
 
-  // Waiting / paused: keep drones parked in a visible hover cluster at the supply point.
+  const distM = Math.max(
+    2,
+    Math.hypot(target[0] - origin[0], target[1] - origin[1]),
+  );
+  const units = Math.max(1, Math.round(queue.stepUnits ?? 8));
+  const fleet = uniformDroneFleet(spec, count);
+  const plan = planDroneTrips(units, distM, fleet, queue.workSecondsUsed ?? 0);
+
+  const { stepStartedMicros: from, stepFinishesMicros: until } = queue;
+  const spanS =
+    from !== undefined && until !== undefined && until > from
+      ? Number(until - from) / 1_000_000
+      : 0;
+  // After a pause the authority counts only what was left.
+  const wholeS = Math.max(spanS, Number(queue.stepDurationMicros ?? 0n) / 1e6);
+  const doneBefore = spanS > 0 ? 1 - spanS / wholeS : 0;
+  /** Items welded across the trips up to a moment, as a fraction of the piece. */
+  const progressAt = (elapsed: number) => {
+    let welded = 0;
+    for (const trip of plan.trips)
+      welded +=
+        trip.items *
+        clamp01(
+          (elapsed - trip.arriveTargetS) /
+            Math.max(0.01, trip.finishWeldS - trip.arriveTargetS),
+        );
+    return clamp01(welded / units);
+  };
+
+  // Waiting / paused: keep drones parked in a visible hover cluster at the supply point,
+  // or recall them safely during combat pause while the piece stays visible as far as it is built.
   if (queue.status !== "active") {
     const showWaiting =
       queue.status === "paused_missing_material" ||
@@ -749,62 +1060,32 @@ export function buildDroneSceneState(
       : [];
     return {
       flights,
-      stage: showWaiting
-        ? {
-            target,
-            origin,
-            size,
-            progress: 0,
-            stage: 0,
-            kind,
-            paused: true,
-            ...(commands?.length ? { commands } : {}),
-          }
-        : undefined,
+      stage: {
+        target,
+        origin,
+        size,
+        progress: progressAt(doneBefore * plan.wallSeconds),
+        stage: 0,
+        kind,
+        paused: true,
+        underFire: queue.status === "paused_combat",
+        ...(commands?.length ? { commands } : {}),
+        ...(repair ? { repair } : {}),
+      },
     };
   }
 
-  const distM = Math.max(
-    2,
-    Math.hypot(target[0] - origin[0], target[1] - origin[1]),
-  );
-  const units = Math.max(1, Math.round(queue.stepUnits ?? 8));
-  const fleet = uniformDroneFleet(spec, count);
-  const plan = planDroneTrips(units, distM, fleet, queue.workSecondsUsed ?? 0);
-
   // Derive step elapsed seconds from authoritative timestamps when provided, else loop smoothly.
   let elapsedS: number;
-  if (
-    nowMicros !== undefined &&
-    queue.stepStartedMicros !== undefined &&
-    queue.stepFinishesMicros !== undefined &&
-    queue.stepFinishesMicros > queue.stepStartedMicros
-  ) {
-    const spanS =
-      Number(queue.stepFinishesMicros - queue.stepStartedMicros) / 1_000_000;
-    const rawS = Math.max(
-      0,
-      Number(nowMicros - queue.stepStartedMicros) / 1_000_000,
-    );
-    const ratio = clamp01(spanS > 0 ? rawS / spanS : 1);
-    elapsedS = ratio * plan.wallSeconds;
+  if (nowMicros !== undefined && from !== undefined && spanS > 0) {
+    const ran = clamp01(Number(nowMicros - from) / 1_000_000 / spanS);
+    elapsedS = (doneBefore + (1 - doneBefore) * ran) * plan.wallSeconds;
   } else {
     const cycleS = Math.max(4, plan.wallSeconds);
     elapsedS = (nowMs / 1000) % cycleS;
   }
 
-  // Real progress of the section based on items welded across trips so far.
-  let weldedItems = 0;
-  for (const trip of plan.trips) {
-    if (elapsedS >= trip.finishWeldS) {
-      weldedItems += trip.items;
-    } else if (elapsedS > trip.arriveTargetS) {
-      const wSpan = Math.max(0.01, trip.finishWeldS - trip.arriveTargetS);
-      weldedItems +=
-        trip.items * clamp01((elapsedS - trip.arriveTargetS) / wSpan);
-    }
-  }
-  const progress = clamp01(weldedItems / units);
+  const progress = progressAt(elapsedS);
   const stageNum: 1 | 2 | 3 = progress < 0.34 ? 1 : progress < 0.67 ? 2 : 3;
 
   const flights: BuildDroneFlight[] = [];
@@ -985,6 +1266,7 @@ export function buildDroneSceneState(
       kind,
       paused: false,
       ...(commands?.length ? { commands } : {}),
+      ...(repair ? { repair } : {}),
     },
   };
 }
