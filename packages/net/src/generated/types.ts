@@ -2226,6 +2226,17 @@ export const FieldAsteroid = __t.object("FieldAsteroid", {
 });
 export type FieldAsteroid = __Infer<typeof FieldAsteroid>;
 
+export const FieldWork = __t.object("FieldWork", {
+  characterId: __t.string(),
+  productId: __t.string(),
+  shipId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  hits: __t.u64(),
+  finishMicros: __t.u64(),
+});
+export type FieldWork = __Infer<typeof FieldWork>;
+
 export const GameReadAccess = __t.object("GameReadAccess", {
   owner: __t.identity(),
   allowed: __t.bool(),
@@ -2580,6 +2591,7 @@ export const ItemRoll = __t.object("ItemRoll", {
   skin: __t.string(),
   silencerId: __t.string(),
   silencerSource: __t.string(),
+  ordered: __t.string(),
 });
 export type ItemRoll = __Infer<typeof ItemRoll>;
 
@@ -3939,6 +3951,7 @@ export const ResearchJob = __t.object("ResearchJob", {
   level: __t.u32(),
   startedMicros: __t.i64(),
   readyMicros: __t.i64(),
+  ordered: __t.string(),
 });
 export type ResearchJob = __Infer<typeof ResearchJob>;
 

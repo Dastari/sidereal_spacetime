@@ -162,6 +162,8 @@ export function skillNote(
           .join(", ")}`;
       case "emergency-restart":
         return `Emergency power for ${abilityOf("emergency-restart")!.lastsMs / 1000} seconds. Then the batteries are empty`;
+      case "field-bench":
+        return `Making ${nameText(inventoryDefinition(target).name)}. Stand still`;
       case "jury-rig":
         return `${names(partOf, "The part")} holds for now. Repair it soon`;
       case "numb":

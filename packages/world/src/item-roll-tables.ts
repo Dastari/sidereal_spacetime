@@ -33,6 +33,8 @@ export const itemRoll = table(
     silencerId: t.string().default(""),
     /** Pin source of the fitted silencer, kept so fitting never erases `"crafted"` (#1045). */
     silencerSource: t.string().default(""),
+    /** Custom Order (#1465): the stats its maker asked for, `armour,stun`, most wanted first. */
+    ordered: t.string().default(""),
   },
 );
 

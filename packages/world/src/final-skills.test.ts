@@ -6,6 +6,7 @@ import { saveCharacter } from "./character-place";
 import { damageCharacter } from "./combat-damage";
 import { resolveShotImpact } from "./combat-impact";
 import { hitGear } from "./placed-gear";
+import { giveItems } from "./rules/quests";
 import { skilledWorld as world } from "./skilled-world-test-support";
 
 test("Last Stand leaves 10 health once in ten minutes, and the gun is down for three seconds", () => {
@@ -205,4 +206,68 @@ test("a Triage Field heals everybody in reach alike for one medkit, and keeps it
   p.seconds(5.5);
   expect(p.see("visiblePlacedGear")).toEqual([]);
   expect(p.healthOf(foe) - p.healthOf(far)).toBeCloseTo(60, 0);
+});
+
+test("Field Bench makes a patch kit out of the bag, unless a step or a hit ends it", () => {
+  const p = world("field-bench"),
+    work = (step: string, productId = "patch-kit") =>
+      p.call((ctx) =>
+        worldModule.fieldBench(ctx, {
+          productId,
+          step,
+          expectedRevision: ctx.db.inventoryState.characterId.find(p.me)
+            .revision,
+          operationId: ctx.newUuidV4().toString(),
+        }),
+      ),
+    units = (id: string) =>
+      [...p.db.inventoryItem.by_character.filter(p.me)]
+        .filter((i: any) => i.definitionId === id)
+        .reduce((n: number, i: any) => n + (i.quantity ?? 1), 0);
+  p.call((ctx) => worldModule.claimStarterKit(ctx, {}));
+  p.operator((ctx) => {
+    for (const row of [...ctx.db.inventoryItem.by_character.filter(p.me)])
+      if (
+        !row.equipmentSlot &&
+        ![...ctx.db.inventoryContainer.by_character.filter(p.me)].some(
+          (c) => c.parentItemId === row.id,
+        )
+      )
+        ctx.db.inventoryItem.id.delete(row.id);
+  });
+  expect(work("begin")).toMatch(/You need/);
+  expect(
+    p.call((ctx) =>
+      giveItems(ctx, p.me, [
+        { item: "alloy-sheet", count: 1 },
+        { item: "pressure-seal", count: 1 },
+      ]),
+    ),
+  ).toBe("");
+  expect(units("alloy-sheet")).toBe(1);
+  expect(work("begin", "carbine")).toMatch(/bench/);
+
+  expect(work("begin")).toBe("");
+  expect(p.see("visibleAbilityCues")).toMatchObject([
+    { characterId: p.me, ability: "field-bench", target: "patch-kit" },
+  ]);
+  p.seconds(1);
+  expect(work("finish")).toMatch(/Ready in/);
+  p.hit(1);
+  p.seconds(1);
+  expect(p.see("visibleAbilityCues")).toEqual([]);
+  expect(work("finish")).toMatch(/stopped/);
+
+  expect(work("begin")).toBe("");
+  const { localX, localY } = p.db.character.id.find(p.me);
+  p.stand(localX + 0.5, localY);
+  p.seconds(1);
+  expect(p.see("visibleAbilityCues")).toEqual([]);
+  expect(units("alloy-sheet")).toBe(1);
+
+  expect(work("begin")).toBe("");
+  p.seconds(18.2);
+  expect(work("finish")).toBe("");
+  expect([units("patch-kit"), units("alloy-sheet")]).toEqual([2, 0]);
+  expect(work("finish")).toMatch(/stopped/);
 });
