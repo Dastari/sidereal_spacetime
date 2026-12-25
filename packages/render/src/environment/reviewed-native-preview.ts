@@ -189,7 +189,7 @@ export function createReviewedNativePreview(
       const atmosphere = createNativePlanetAtmosphere(
         scene,
         `genesis:${token}`,
-        descriptor.style,
+        descriptor,
         planetEffects(recipe).atmosphere,
         sun.direction.negate().normalize(),
       );
