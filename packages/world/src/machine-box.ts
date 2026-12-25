@@ -6,7 +6,7 @@
  */
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
-import { FACILITY_NAMES } from "@sidereal/content/factory";
+import { machineName } from "@sidereal/content/factory";
 import { itemTags } from "@sidereal/content/item-tags";
 import { isInventoryItem } from "@sidereal/content/inventory";
 import type { Bill } from "@sidereal/content/industry-core";
@@ -78,7 +78,7 @@ export const openBoxes = (
 export function addMachineBox(
   { db }: Context,
   line: LineRow,
-  { id, facility, x, y }: FactoryLayout["machines"][number],
+  { id, facility, size, x, y }: FactoryLayout["machines"][number],
   floor: { elevationM: number; revision: bigint },
 ) {
   const containerId = machineBoxId(line.id, id);
@@ -89,7 +89,7 @@ export function addMachineBox(
     characterId: "",
     parentItemId: "",
     kind: "grid",
-    name: FACILITY_NAMES[facility],
+    name: machineName(facility, size),
     width: 1,
     height: 1,
     maxMassKg: 0,

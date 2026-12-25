@@ -14,6 +14,7 @@ import {
   type ContainerSlotPolicy,
   type ContainerSlotSpec,
 } from "@sidereal/sim/inventory-slot-policy";
+import { boxSide } from "@sidereal/sim/machine-box";
 import type { InventoryItem } from "./inventory";
 import { itemRarity } from "./item-frame";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
@@ -133,7 +134,9 @@ export function bayRefusal(
   item?: { reservoir?: unknown; storage?: unknown },
 ) {
   return taken
-    ? "Something hangs here already"
+    ? slot.name
+      ? "This place is taken"
+      : "Something hangs here already"
     : (slotRule(slot) ??
         (item?.reservoir && !slot.allowReservoir
           ? "No tanks or bottles here"
@@ -201,11 +204,16 @@ export function drawBay(
       w = box.x + box.w - x - 10,
       title = item?.name ?? name,
       { lines, size } = nameLines(ui, title, w, 2, view === "stand" ? 15 : 17),
+      // A machine names its places after its goods, so the name says it already.
+      use =
+        slot.name && (boxSide(slot.slotId) === "in" ? "Goes in" : "Made here"),
       note = item
         ? view === "stand"
           ? name
-          : `${name} · ${item.massKg} kg`
-        : "Empty";
+          : `${use ?? name} · ${item.massKg * (use ? (o.stock!.quantity ?? 1) : 1)} kg`
+        : use
+          ? `Empty · ${use.toLowerCase()}`
+          : "Empty";
     let y = box.y + (box.h - lines.length * (size + 3) - 18) / 2;
     for (const line of lines) {
       drawText(ui, line, x, y, {
