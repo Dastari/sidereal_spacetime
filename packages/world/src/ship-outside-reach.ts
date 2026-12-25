@@ -7,6 +7,7 @@ import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
 import { worldToShip } from "@sidereal/sim/eva";
 import {
   ammoSockets,
+  outsideReachM,
   reachesFromOutside,
   type AmmoSocket,
 } from "@sidereal/sim/ship-ammo-places";
@@ -63,7 +64,8 @@ export const outsideFrame = (shipId: string): DeckCollisionFrame => ({
   segments: [],
 });
 
-const socketsOf = new WeakMap<object, AmmoSocket[]>();
+type Weapon = AmmoSocket & { reachM: number };
+const socketsOf = new WeakMap<object, Weapon[]>();
 /** After the bodies moved. */
 export function stepOutsideReach({ db }: Context, tick: bigint) {
   if (tick % 4n) return;
@@ -95,15 +97,15 @@ function reachOf(db: Db, body: Body) {
     if (!rig) continue;
     let sockets = socketsOf.get(rig);
     if (!sockets) {
-      sockets = ammoSockets(rig.doc, rig.catalog, rig.installed).filter(
-        (s) => s.outside,
+      sockets = ammoSockets(rig.doc, rig.catalog, rig.installed).flatMap((s) =>
+        s.outside ? [{ ...s, reachM: outsideReachM(rig.doc, s) }] : [],
       );
       socketsOf.set(rig, sockets);
     }
     const at = worldToShip(pose, [body.x, body.y]),
       boxes = ammoBoxes(db, shipId),
       ids = sockets.flatMap((s) =>
-        reachesFromOutside(s, at) && boxes.has(s.mountId)
+        reachesFromOutside(s, at, s.reachM) && boxes.has(s.mountId)
           ? [boxes.get(s.mountId)!]
           : [],
       );
