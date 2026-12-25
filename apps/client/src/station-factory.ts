@@ -385,14 +385,21 @@ export function openMachineService(
         });
       const { reducers } = connection;
       const hands: Omit<MachineActions, "showLine"> = {
-        load: ({ id, definitionId, quantity, scrap }) =>
+        // All of these goods in the bag and the crates here: the server takes what fits.
+        load: ({ id, definitionId, quantity = 1, scrap }) =>
           hand("Putting it in", (once) =>
             scrap
               ? reducers.scrapInMachine({ ...once, itemId: id })
               : reducers.loadFactoryMachine({
                   ...once,
                   productId: definitionId,
-                  units: quantity ?? 1,
+                  units: Math.max(
+                    quantity,
+                    carriedStacks(connection.db)
+                      .filter((s) => s.definitionId === definitionId)
+                      .reduce((sum, s) => sum + (s.quantity ?? 1), 0) +
+                      (crates?.goods(row)[definitionId] ?? 0),
+                  ),
                 }),
           ),
         unload: () =>

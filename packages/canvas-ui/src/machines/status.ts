@@ -87,14 +87,6 @@ function starved(v: MachineView): MachineStop {
   const have = need.count + need.staged;
   const short = need.batch - have;
   if (v.size === "sm" && !linkFor(v, "in", need.item.id)) {
-    // One slot: what is left in it can block the ingredient that is missing.
-    if (v.loaded && v.loaded.item.id !== need.item.id)
-      return {
-        tone,
-        title: `Needs ${name} next`,
-        advice: `Take the ${inSentence(v.loaded.item.name)} out of the input slot, then put in ${number(short)} × ${name}.`,
-        action: "unload",
-      };
     return {
       tone,
       title: have ? `Not enough ${name}` : `Out of ${name}`,

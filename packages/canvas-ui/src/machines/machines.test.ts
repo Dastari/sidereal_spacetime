@@ -80,7 +80,7 @@ test("every facility and size reads into one view", () => {
     }
 });
 
-test("a small machine says what to load, then what blocks its single slot", () => {
+test("a small machine says what to load, and one part never blocks the next", () => {
   const b = bench("small-fabricator");
   expect(b.view().stop).toMatchObject({
     title: "Out of stainless steel",
@@ -92,13 +92,12 @@ test("a small machine says what to load, then what blocks its single slot", () =
   b.tick();
   const v = b.view();
   expect(v.state).toBe("starved");
-  expect(v.inputs.map((i) => i.staged)).toEqual([1, 0]);
+  expect(v.inputs.map((i) => i.staged)).toEqual([5, 0]);
   expect(v.stop).toMatchObject({
-    title: "Needs graphite next",
-    advice:
-      "Take the stainless steel out of the input slot, then put in 1 × graphite.",
-    action: "unload",
+    title: "Out of graphite",
+    action: "load",
   });
+  expect(v.inputs[1]!.room).toBeGreaterThan(0);
 });
 
 test("a part-filled slot asks for the exact shortfall", () => {
