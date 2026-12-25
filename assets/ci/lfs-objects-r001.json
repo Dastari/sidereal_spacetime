@@ -26298,8 +26298,8 @@
     },
     {
       "path": "assets/ci/cabin-icons-r001-lfs.tar.xz",
-      "bytes": 229336,
-      "sha256": "4e1d817b09f2f478d4dd4d4ad6d88841722ee05745468c5272c283035a92744b",
+      "bytes": 242176,
+      "sha256": "0e263c07b5db025d5b792697fa48d3bfc80a70a51a10b1adf4103be85175fc45",
       "status": "Pictures of the ship furniture; provisional, CI hydration only",
       "objects": [
         {
@@ -26313,6 +26313,10 @@
         {
           "sha256": "09f8426b8dd375686e43b21970658209dd837c948e9dff715d3808d3c487ac60",
           "bytes": 7048
+        },
+        {
+          "sha256": "0f051d23f21fee3488d29000dee445fa3686aa0970ad2d4fc6901aaf47c15ab2",
+          "bytes": 6104
         },
         {
           "sha256": "10e80455cf27ccbbb5eec39ea4a5d38e2cb0ba7d0b38e486398dc4f7cf3435dc",
@@ -26347,10 +26351,6 @@
           "bytes": 6944
         },
         {
-          "sha256": "57d567648f04d9aeb75b0042b8a580194aeee3ebebe7b9fefe7d51e8d8a832b3",
-          "bytes": 4778
-        },
-        {
           "sha256": "615461654b64e4aaeaf58ca7657ce93e119126f2e29e768ffc8eb961847329a0",
           "bytes": 4276
         },
@@ -26369,10 +26369,6 @@
         {
           "sha256": "71846154f63f3edf1bc8ad384638dfff14e4ad2b9cfa0d6cc7c62af7dcfca015",
           "bytes": 4866
-        },
-        {
-          "sha256": "7a92b26dcc565ff4acd40eee2e0dc9f25b803613286a00b3ed6c8b2130afc17f",
-          "bytes": 4908
         },
         {
           "sha256": "7b0f6b8985c0b5449ec316e63f1c7d85e5c9e6866d30bf4fe8ed3b57c1ef1bf1",
@@ -26401,6 +26397,10 @@
         {
           "sha256": "a59f733be716564d05b2fc584842198d9b356dcdbe31da67057bd6429130bb2f",
           "bytes": 3700
+        },
+        {
+          "sha256": "a5c712e1f69953c8a4c1c7dcceea868e657ef3349293aadc5257d43ef6062157",
+          "bytes": 8274
         },
         {
           "sha256": "aa7a011d9b13f8db5bdbb843c16707ea5ce1357bb6e912d92a16af21b067a130",
@@ -26433,6 +26433,10 @@
         {
           "sha256": "cc5fc19c169252ce41ec97f2e806b6cfb46d1bbd62ef444ec1e0ef2c50a83e82",
           "bytes": 4062
+        },
+        {
+          "sha256": "cd055d961b26eca8330fa8b785f419144254828bd492d6e3c9d868ea517a8c20",
+          "bytes": 7916
         },
         {
           "sha256": "d0706995666964ab61fb789f6e0d12dcf7ff5329320b8fede8bb7d6c1a6610c9",

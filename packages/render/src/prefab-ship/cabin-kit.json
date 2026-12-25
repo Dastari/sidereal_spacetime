@@ -1,6 +1,6 @@
 {
-  "bytes": 485259,
-  "sha256": "469bfc11ef2d251f229726215922500bde4adc4a2f19a6d3401305c126bd4a01",
+  "bytes": 485144,
+  "sha256": "bfaa7a7f9c2da4e1c6fb8eabe94254a7a07393da36c72993f3b37000af3aaa31",
   "pieces": [
     {
       "id": "prop.cabin.shower",
@@ -204,9 +204,9 @@
     },
     {
       "id": "prop.cabin.locker.gun",
-      "sha256": "60512c45e29c974d0eee38e8e3ffd5ce34c328303b9b59972b07947663fa0d15",
-      "triangles": 2301,
-      "bytes": 123608,
+      "sha256": "45ffb2834525ae62705329666df671c55b0d4d6a39029e09e4899f4d97085a28",
+      "triangles": 2243,
+      "bytes": 123224,
       "boundsMin": [-0.5, -0.25, 0],
       "boundsMax": [0.5, 0.25, 2.0]
     },

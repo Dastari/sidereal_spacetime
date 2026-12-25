@@ -982,8 +982,8 @@ def _(p):
     low, top = 0.52, 1.79  # the window
     # An open case: walls, floor and roof round the rack.
     p.box("dark", (-0.47, 0.47), (f + 0.04, b - 0.01), (0, 0.08), 0, skip="d")
-    p.box("primary", (-0.486, 0.486), (f, b), (0.07, low), 0.014, 2)
-    p.box("primary", (-0.486, 0.486), (f, b), (top, h), 0.014, 2)
+    p.box("primary", (-0.486, 0.486), (f, b), (0.07, low), 0.014, 1, skip="d")
+    p.box("primary", (-0.486, 0.486), (f, b), (top, h), 0.014, 1, skip="u")
     # A little inside the block below and above, and deep into them, so that no light shows at a corner.
     # The back is its outer face only: a face inside, seen on its edge, shows as a dotted line on the roof.
     p.box("primary", (-0.480, 0.480), (0.155, b - 0.003), (low - 0.05, top + 0.05), 0, skip="dulrf")
@@ -1039,7 +1039,7 @@ def _(p):
     with p.fine():
         for i in range(3):
             for j in range(3):
-                p.plate("dark", 0.350 + i * 0.030, 1.165 + j * 0.030, 0.372 + i * 0.030, 1.187 + j * 0.030, e - 0.0015, 0.004, steps=1)
+                p.plate("dark", 0.350 + i * 0.030, 1.165 + j * 0.030, 0.372 + i * 0.030, 1.187 + j * 0.030, e - 0.0015, 0)
     with p.pin("signal"):
         p.box("emit_b", (0.345, 0.439), (e - 0.006, e + 0.002), (1.112, 1.134), 0.002, skip="b")
     with p.at(0.392, e, 1.035, 0, pi / 2):
