@@ -31,7 +31,7 @@ import pieceFiles from "./piece-files.json";
 /** Which file a piece is in. A test compares the list with the files. */
 const FILE_OF: ReadonlyMap<string, string> = new Map([
   ...Object.entries(pieceFiles).flatMap(([group, ids]) =>
-    ids.map((id) => [id, `/assets/station/furnish-r005/${group}.glb`] as const),
+    ids.map((id) => [id, `/assets/station/furnish-r006/${group}.glb`] as const),
   ),
   // The same machines as on ships (#858).
   ...STATION_MACHINES.map((id) => [id, machineKitUrl(id)] as const),

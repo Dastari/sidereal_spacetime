@@ -123,7 +123,7 @@
     "planter.ring": {
       "name": "Planter seat",
       "pose": "sit",
-      "height": 0.2,
+      "height": 0.3,
       "front": 0.38,
       "places": [
         [3, 0.81, 285],
@@ -139,7 +139,7 @@
     "planter.round": {
       "name": "Planter seat",
       "pose": "sit",
-      "height": 0.2,
+      "height": 0.3,
       "front": 0.17,
       "back": 0.33,
       "places": [

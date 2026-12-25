@@ -298,6 +298,7 @@ def _(p):
     o = cut_rect((-0.19, 0.19), (0.11, 0.30), 0.05)
     p.flat("dark", o, 0, 0, 0.962, "top", 1.8)
     p.tube("metal", fillet([(0, 0.31, 0.95), (0, 0.31, 1.04), (0, 0.22, 1.04)], 0.03, steps=2), 0.013, 5)
+    p.solid((-0.25, -0.19, 0.25, 0.35, 1.05))
 
 
 @fitting("rack.evidence.2", (2, 0.6, 2.1), "Evidence shelf: sealed boxes with labels and red tape, bags in trays", "habitat")
@@ -353,20 +354,24 @@ def _(p):
     p.solid((-1, -0.06, 1, 0.06, 2.2))
 
 
-@fitting("fence.gate.2", (2, 1.2, 2.3), "Gate of a wire store, standing open to -Y: 1.2 m clear, a lock with a lamp", "habitat")
+@fitting("fence.gate.2", (2, 0.2, 2.3), "Gate frame of a wire store: 1.2 m clear, a lock with a lamp. fence.leaf.1 is its leaf", "habitat")
 def _(p):
     for x0, x1 in ((-1.0, -0.90), (0.32, 0.42), (0.94, 1.0)):
         p.box("primary" if x0 < 0.9 else "secondary", (x0, x1), (-0.06, 0.06), (0, 2.2), 0.01, skip="d")
     p.box("secondary", (-1, 1), (-0.07, 0.07), (2.18, 2.30), 0.014, 1, 1.4)
     p.box("primary", (0.42, 0.95), (-0.035, 0.035), (0.04, 0.34), 0.01)
     mesh(p, 0.42, 0.95, 0.36, 2.16)
-    with p.at(-0.92, -0.06, 0, -pi / 2):
-        p.box("primary", (0, 1.08), (-0.03, 0.03), (0.06, 0.34), 0.01)
-        mesh(p, 0, 1.08, 0.36, 2.12)
     p.box("secondary", (0.31, 0.43), (-0.10, -0.05), (0.92, 1.24), 0.014, 1, 1.5)
     with p.pin("signal"):
         p.box("emit_a", (0.34, 0.40), (-0.106, -0.098), (1.14, 1.18), 0, skip="b")
-    p.solid((-1, -0.07, -0.88, 0.07, 2.3), (0.32, -0.07, 1, 0.07, 2.3), (-0.97, -1.15, -0.87, -0.05, 2.2))
+    p.solid((-1, -0.07, -0.88, 0.07, 2.3), (0.32, -0.07, 1, 0.07, 2.3))
+
+
+@fitting("fence.leaf.1", (1.1, 0.1, 2.2), "Leaf of the wire gate; runs along X. Open: turned a quarter, 0.92 m left and 0.60 m in front of the frame", "habitat")
+def _(p):
+    p.box("primary", (-0.54, 0.54), (-0.03, 0.03), (0.06, 0.34), 0.01)
+    mesh(p, -0.54, 0.54, 0.36, 2.12)
+    p.solid((-0.55, -0.05, 0.55, 0.05, 2.2))
 
 
 @fitting("board.case.2", (2, 0.1, 2.0), "Case board: photos, notes and red threads on a dark board", "habitat")
