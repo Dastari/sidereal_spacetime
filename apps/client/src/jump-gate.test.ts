@@ -15,7 +15,12 @@ const table = (key: string, rows: Record<string, unknown>[] = []) => ({
   iter: () => rows.values(),
   [key]: { find: (id: unknown) => rows.find((row) => row[key] === id) },
 });
-function world(at: readonly [number, number], phase = "standby", own = true) {
+function world(
+  at: readonly [number, number],
+  phase = "standby",
+  own = true,
+  serverTick = 0n,
+) {
   const gate = {
     systemId: "s",
     factionPaletteId: "security",
@@ -39,6 +44,7 @@ function world(at: readonly [number, number], phase = "standby", own = true) {
         heading: here.heading,
         vx: 0,
         vy: 0,
+        serverTick,
       },
     ]),
     visibleShipDescriptions: table("shipId", [
@@ -159,9 +165,9 @@ it("shows the jump only to the people aboard, with the light at its real distanc
   const before = jumpGateScene(world(front, "opening"))?.jump;
   expect(before).toMatchObject({ phase: "build-up", mouth: { radius: 32 } });
   expect(before?.mouth?.ahead).toBeCloseTo(62);
-  // The server has the ship in the middle of the gate now.
-  const during = jumpGateScene(world([0, 0], "transit"))?.jump;
-  expect(during).toMatchObject({ phase: "travel", length: 6 });
+  // The gate draws the ship along first, then it is thrown: the server has it in the middle of the gate now.
+  const during = jumpGateScene(world([0, 0], "transit", true, 10n))?.jump;
+  expect(during).toMatchObject({ phase: "travel", length: 5.6 });
   expect(during?.mouth?.ahead).toBeCloseTo(62);
   // The walls run on without a cut when the way out opens.
   const out = jumpGateScene(world([0, 0], "exit"))?.jump;
