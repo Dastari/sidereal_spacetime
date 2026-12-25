@@ -18,7 +18,8 @@ export type ValueType =
   | "item"
   | "faction"
   | "currency"
-  | "quest";
+  | "quest"
+  | "scene";
 export interface ValueSpec {
   readonly key: string;
   readonly type: ValueType;
@@ -266,6 +267,14 @@ export const ACTIONS = [
       }),
     ],
   },
+  {
+    id: "play-scene",
+    label: "Play a scene",
+    about:
+      "Starts a short scripted scene for this player while they are safe on foot.",
+    uses: ["request", "reaction"],
+    values: [value("scene", "scene", "Scene")],
+  },
 ] as const satisfies readonly ActionSpec[];
 
 /** What the server tells a reaction about one person. */
@@ -359,7 +368,8 @@ export type Action =
       readonly once: string;
       readonly item: string;
       readonly count?: number;
-    };
+    }
+  | { readonly do: "play-scene"; readonly scene: string };
 
 /** A definition over one of these is refused when it is published. */
 export const RULE_LIMITS = {
@@ -391,4 +401,14 @@ export const RULE_LIMITS = {
   quests: 10,
   /** Failures in a row before a definition stops. */
   failures: 3,
+  /** Scripted station scene bounds (#876). */
+  sceneMinDurationMs: 1_000,
+  sceneMaxDurationMs: 60_000,
+  sceneActors: 8,
+  sceneCues: 64,
+  sceneFadeMinMs: 350,
+  sceneFadeMaxMs: 5_000,
+  sceneFadeGapMs: 500,
+  sceneCameraMaxSpeedMps: 6,
+  sceneWalkMaxSpeedMps: 4.5,
 } as const;

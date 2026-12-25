@@ -2,6 +2,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { StationFurnish } from "@sidereal/content/station-furnish";
@@ -440,6 +441,7 @@ export function createStationSigns(
     data.applyToMesh(mesh, updatable);
     mesh.material = material;
     mesh.isPickable = false;
+    mesh.cullingStrategy = AbstractMesh.CULLINGSTRATEGY_STANDARD;
     mesh.hasVertexAlpha = true;
     mesh.receiveShadows = true;
     // Floor paint goes before every other see-through thing: it is the lowest.

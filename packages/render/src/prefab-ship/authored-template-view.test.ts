@@ -391,10 +391,42 @@ it("draws each moving part's plain surfaces as one mesh in one shared material",
       const materials = new Set<unknown>();
       let triangles = 0;
       for (const mesh of view.root.getChildMeshes()) {
+        if (!mesh.isEnabled()) continue;
+        const instanced = mesh.metadata?.instancedJoints as
+          { object: string; tag: string }[] | undefined;
         const joint = mesh.metadata?.orbitalJoint;
-        if (!joint || !mesh.isEnabled()) continue;
+        if (!joint && !instanced?.length) continue;
         const ranges = mesh.metadata.authoredStudy.placementRanges;
         const material = mesh.material as PBRMaterial;
+        const colours = mesh.getVerticesData("color"),
+          indices = mesh.getIndices()!;
+        const tint = material.albedoColor.asArray();
+        if (instanced?.length) {
+          triangles += (mesh.getTotalIndices() / 3) * instanced.length;
+          if (hasShipFinishes(material)) {
+            materials.add(material);
+            expect(mesh.hasVertexAlpha).toBe(false);
+            expect(mesh.isVerticesDataPresent("uv")).toBe(false);
+          }
+          const perSlot = ranges.length / instanced.length;
+          instanced.forEach((slot, s) => {
+            const key = `${slot.object}:${slot.tag}`;
+            const part = parts.get(key) ?? { plain: 0, meshes: 0 };
+            part.meshes++;
+            if (hasShipFinishes(material)) part.plain++;
+            parts.set(key, part);
+            for (const r of ranges.slice(s * perSlot, (s + 1) * perSlot)) {
+              const v = indices[r.indexStart] * 4;
+              paint.set(
+                `${key}:${r.material}`,
+                tint
+                  .map((c, i) => (c * (colours?.[v + i] ?? 1)).toFixed(5))
+                  .join(),
+              );
+            }
+          });
+          continue;
+        }
         const key = `${ranges[0].object}:${joint}`;
         const part = parts.get(key) ?? { plain: 0, meshes: 0 };
         part.meshes++;
@@ -406,11 +438,8 @@ it("draws each moving part's plain surfaces as one mesh in one shared material",
           expect(mesh.hasVertexAlpha).toBe(false);
           expect(mesh.isVerticesDataPresent("uv")).toBe(false);
         }
-        const colours = mesh.getVerticesData("color"),
-          indices = mesh.getIndices()!;
         for (const r of ranges) {
           const v = indices[r.indexStart] * 4;
-          const tint = material.albedoColor.asArray();
           paint.set(
             `${key}:${r.material}`,
             tint.map((c, i) => (c * (colours?.[v + i] ?? 1)).toFixed(5)).join(),

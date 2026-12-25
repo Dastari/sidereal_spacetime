@@ -6,10 +6,11 @@
  */
 import { isContraband } from "./contraband";
 import type { Bill, Facility } from "./industry-core";
+import { inventoryDefinition } from "./inventory";
 import { manufacturingCatalog } from "./manufacturing";
 import { isFound } from "./never-made";
 import { shipPart } from "./ship-part-items";
-import { STATION_SHOPS, shopOffers } from "./station-shops";
+import { STATION_SHOPS, shopOffers, stationShop } from "./station-shops";
 
 export type ItemSource =
   | {
@@ -101,4 +102,114 @@ export function materialWorth(d: Thing): number | undefined {
     0,
   );
   return (parts + recipe.energyKj / 1000) / recipe.output;
+}
+
+const FACILITY_VERB: Readonly<Record<Facility, string>> = {
+  extractor: "extract",
+  smelter: "smelt",
+  chemical_refinery: "refine",
+  polymer_plant: "make",
+  composite_fabricator: "make",
+  advanced_alloy_forge: "press",
+  biotech_vat: "grow",
+  capital_forge: "forge",
+  drydock: "assemble",
+  fabricator_sm: "craft",
+  fabricator_md: "craft",
+  fabricator_lg: "craft",
+  recycler: "recycle",
+};
+
+const FACILITY_NAME: Readonly<Record<Facility, string>> = {
+  extractor: "Extractor",
+  smelter: "Smelter",
+  chemical_refinery: "Refinery",
+  polymer_plant: "Polymer plant",
+  composite_fabricator: "Composite fabricator",
+  advanced_alloy_forge: "Press",
+  biotech_vat: "Plant vat",
+  capital_forge: "Capital forge",
+  drydock: "Drydock",
+  fabricator_sm: "Fabricator",
+  fabricator_md: "Fabricator",
+  fabricator_lg: "Fabricator",
+  recycler: "Recycler",
+};
+
+function plainName(id: string): string {
+  try {
+    return inventoryDefinition(id).name;
+  } catch {
+    return (
+      catalog().get(id)?.name ??
+      id.replace(/^part\./, "").replace(/[-_.]+/g, " ")
+    );
+  }
+}
+
+/**
+ * Plain-words hint telling a player where to buy, craft, mine, or find an item (#1045, #986).
+ * Derived directly from `itemSources` so guidance stays synced with the production chain table.
+ */
+export function describeItemWhere(definitionId: string): string {
+  const sources = itemSources({ id: definitionId });
+  const hints: string[] = [];
+  const shopSource = sources.find(
+    (s): s is Extract<ItemSource, { kind: "shop" }> => s.kind === "shop",
+  );
+  if (shopSource?.shops.length) {
+    const names = [
+      ...new Set(
+        shopSource.shops
+          .map((id) => stationShop(id)?.name ?? id)
+          .filter(Boolean),
+      ),
+    ];
+    if (names.length) hints.push(`buy at ${names.slice(0, 2).join(" or ")}`);
+  }
+  const made = sources.find(
+    (s): s is Extract<ItemSource, { kind: "made" }> => s.kind === "made",
+  );
+  if (made) {
+    const verb = FACILITY_VERB[made.facility] ?? "craft";
+    const inputs = Object.keys(made.inputs)
+      .slice(0, 2)
+      .map(plainName)
+      .join(" and ");
+    if (inputs) {
+      hints.push(`${verb} from ${inputs}`);
+    } else {
+      hints.push(`${verb} at ${FACILITY_NAME[made.facility] ?? "Fabricator"}`);
+    }
+  }
+  const mined = sources.find(
+    (s): s is Extract<ItemSource, { kind: "mined" }> => s.kind === "mined",
+  );
+  if (mined) hints.push(`mine from ${mined.from}`);
+  const found = sources.find(
+    (s): s is Extract<ItemSource, { kind: "found" }> => s.kind === "found",
+  );
+  if (found && !hints.length) {
+    hints.push(
+      found.where === "Not told" ? "found in space" : found.where.toLowerCase(),
+    );
+  }
+  return hints.length
+    ? hints.join(" or ")
+    : "bring it to your cargo hold or station storage";
+}
+
+/** Plain-words sentence explaining what material is missing and where to get it (#986). */
+export function missingMaterialGuidance(
+  missing: readonly {
+    readonly definitionId: string;
+    readonly quantity: number;
+  }[],
+): string {
+  if (!missing.length) return "";
+  const first = missing[0]!;
+  const name = plainName(first.definitionId);
+  const where = describeItemWhere(first.definitionId);
+  const extra = missing.length > 1 ? ` (+${missing.length - 1} more)` : "";
+  return `Waiting for ${first.quantity} ${name}${extra} — ${where}.`;
 }

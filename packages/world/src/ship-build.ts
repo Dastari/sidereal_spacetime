@@ -53,7 +53,6 @@ import {
   SHIP_BUILD_SHOP_ID,
   type ShipsAtCounter,
 } from "@sidereal/sim/ship-build-quote";
-import { STATION_BUILD_DRONES } from "@sidereal/sim/ship-build-queue";
 import {
   planDesignUpgrade,
   summarizeDesignUpdate,
@@ -109,7 +108,12 @@ import { berthClaimOf } from "./station-berths";
 import { deliveriesOf, moveStock, shelfRow } from "./station-economy";
 import { freightRow, keepFreight, takeFreight } from "./station-freight";
 import { assertShipSizeAllowed, hullPlanStatusFor } from "./hull-plans";
-import { availableMaterialSources } from "./ship-build-queue";
+import {
+  availableMaterialSources,
+  buildDronesForShip,
+  canInstantShipBuild,
+  shipBuildMode,
+} from "./ship-build-queue";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { requireOpen, requireShelves, servedAt } from "./station-shops";
 import { changeMoney } from "./wallet";
@@ -157,7 +161,10 @@ export function shipInBerth(
   actor: Actor,
   stationId: string,
   shipId: string,
-  { requireStation = true }: { requireStation?: boolean } = {},
+  {
+    requireStation = true,
+    allowDamage = false,
+  }: { requireStation?: boolean; allowDamage?: boolean } = {},
 ) {
   const { db } = ctx,
     ship = db.ship.id.find(shipId),
@@ -193,10 +200,11 @@ export function shipInBerth(
     fail(`Somebody is aboard ${ship.name}`);
   if (!requireStation && db.station.shipId.find(shipId)?.occupantId)
     fail(`Leave the helm of ${ship.name} first`);
-  // The parts of a damaged ship would come back whole.
+  // Instant credit refit requires an undamaged ship; drone build queue handles damaged pieces via #981 scrap rule.
   if (
-    [...db.shipComponentDamage.by_ship.filter(shipId)].length ||
-    [...db.shipVoxelDamage.by_ship.filter(shipId)].length
+    !allowDamage &&
+    ([...db.shipComponentDamage.by_ship.filter(shipId)].length ||
+      [...db.shipVoxelDamage.by_ship.filter(shipId)].length)
   )
     fail(`Repair ${ship.name} first`);
   if ([...db.factoryLine.by_instance.filter(shipId)].length)
@@ -789,6 +797,10 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
   const { db } = ctx,
     actor = connectedActor(ctx),
     { shipId } = args;
+  if (!canInstantShipBuild(ctx))
+    fail(
+      "Instant refit is for developers and testers only. Use the drone build queue",
+    );
   const request = JSON.stringify([
     shipId,
     args.expectedInstanceRevision.toString(),
@@ -1086,6 +1098,7 @@ export function shipsAtCounter(
         if (!(error instanceof SenderError)) throw error;
         problem = error.message;
       }
+      const drones = buildDronesForShip(ctx, shipId, true);
       return {
         shipId,
         name: db.ship.id.find(shipId)!.name,
@@ -1104,8 +1117,10 @@ export function shipsAtCounter(
           shipId,
           stationId,
         ),
-        droneCount: STATION_BUILD_DRONES.count,
-        droneSource: "station" as const,
+        droneCount: drones.count,
+        droneSource: drones.source,
+        droneQuality: drones.quality,
+        droneLevel: drones.itemLevel,
         problem,
       };
     });
@@ -1134,14 +1149,13 @@ export function shipsAtCounter(
         )
       : [],
   );
-  const modeRow = db.shipBuildPolicy?.id.find("global");
-  const buildMode =
-    modeRow?.mode === "queue" ? ("queue" as const) : ("instant" as const);
+  const buildMode = shipBuildMode(db);
   const answer: ShipsAtCounter = {
     stationId,
     planId,
     nowMicros: ctx.timestamp.microsSinceUnixEpoch.toString(),
     buildMode,
+    canInstantBuild: canInstantShipBuild(ctx),
     hullPlans: hullPlanStatusFor(ctx, actor.id),
     ships,
     shelves,

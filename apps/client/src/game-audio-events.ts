@@ -88,6 +88,9 @@ function battery(id: string): SoundCue {
 }
 type Feedback = {
   station?: boolean;
+  systemId?: string;
+  chargingDrive?: boolean;
+  jumpDrive?: SoundState["jumpDrive"];
   field?: boolean;
   helmetSealed?: boolean;
   lowAir?: boolean;
@@ -505,12 +508,21 @@ export function createWorldSound(audio: Audio = gameAudio) {
     audio.update(
       (mix = {
         ...standing(s),
+        jumpDrive:
+          !meta.station &&
+          !s.stationWays &&
+          !s.dead &&
+          !eva &&
+          meta.jumpDrive?.shipId === s.mountShipId
+            ? meta.jumpDrive
+            : undefined,
         jump:
           prev &&
           prev.mountShipId === s.mountShipId &&
           prev.selfCharacterId === s.selfCharacterId
             ? mix?.jump
             : undefined,
+        musicSystemId: meta.systemId,
         musicZone: meta.station
           ? "station"
           : meta.field
@@ -1026,9 +1038,10 @@ export function createWorldSound(audio: Audio = gameAudio) {
         phase === "travel" || phase === "build-up"
           ? phase
           : ship &&
-              scene?.gates.some(
-                (g) => g.shipId === ship && g.phase === "charging",
-              )
+              (last?.chargingDrive ||
+                scene?.gates.some(
+                  (g) => g.shipId === ship && g.phase === "charging",
+                ))
             ? "build-up"
             : undefined;
       if (gates.moment(scene, atGates(previous)) || jump !== mix.jump)

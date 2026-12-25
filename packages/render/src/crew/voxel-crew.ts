@@ -581,9 +581,39 @@ export async function createVoxelCrewVisual(
   }
   // A display has no frame callbacks, including procedural sway, IK and blinking.
   const animationScene = options.mannequin ? undefined : scene;
+  // Pause owned clip tracks and skip frame observers while hidden (e.g. flight view),
+  // waking synchronously before the first visible animation pass (#766).
+  let sleeping = false;
+  const sleepTracks = () => {
+    if (sleeping) return;
+    sleeping = true;
+    for (const t of tracks.values()) {
+      if (t.group.isPlaying) t.group.pause();
+    }
+  };
+  const wakeTracks = () => {
+    if (!sleeping) return;
+    sleeping = false;
+    if (lastMotion.reducedMotion) return;
+    for (const t of tracks.values()) {
+      if (t.group.isStarted && !t.group.isPlaying) t.group.restart();
+    }
+  };
+  const enabledObserver = animationScene
+    ? root.onEnabledStateChangedObservable.add((enabled) => {
+        if (disposed || operatorPose?.frozen) return;
+        if (!enabled) sleepTracks();
+        else if (root.isEnabled()) wakeTracks();
+      })
+    : undefined;
   const seatResetObserver = animationScene?.onBeforeAnimationsObservable.add(
     () => {
       if (operatorPose?.frozen) return;
+      if (!root.isEnabled()) {
+        sleepTracks();
+        return;
+      }
+      if (sleeping) wakeTracks();
       heldMotion?.restore();
       slingArms?.restore();
       hairMotion?.restore();
@@ -607,6 +637,7 @@ export async function createVoxelCrewVisual(
       }
       return;
     }
+    if (sleeping || !root.isEnabled()) return;
     const m = lastMotion;
     const frameS = scene.getEngine().getDeltaTime() / 1000;
     using?.set(inUse(m), !!m.moving);
@@ -908,9 +939,10 @@ export async function createVoxelCrewVisual(
       }
       // Babylon ignores start() on a paused group. Resume the same track
       // when leaving reduced motion, even if the pose signature is unchanged.
-      if (!reducedMotion && g.isStarted && !g.isPlaying) g.restart();
+      const visible = root.isEnabled();
+      if (!reducedMotion && visible && g.isStarted && !g.isPlaying) g.restart();
       // Non-looping base clips (death) play once and hold; loops restart if something stopped them.
-      if (fresh || w.restart || (w.loop && !g.isPlaying)) {
+      if (fresh || w.restart || (w.loop && visible && !g.isPlaying)) {
         g.start(w.loop, w.speed, g.from, g.to);
         if (fresh && w.loop && w.mask !== "upper" && !reducedMotion) {
           const previous = tracks.get(footPoseKey)?.group;
@@ -939,6 +971,9 @@ export async function createVoxelCrewVisual(
       g.speedRatio = w.speed;
       if (reducedMotion) {
         g.goToFrame(g.from);
+        g.pause();
+      } else if (!root.isEnabled()) {
+        sleeping = true;
         g.pause();
       }
     }
@@ -1010,6 +1045,7 @@ export async function createVoxelCrewVisual(
   const blendObserver = animationScene?.onBeforeRenderObservable.add(() => {
     if (operatorPose?.frozen) return;
     if (blendElapsed >= blendDuration) return;
+    if (!root.isEnabled()) return;
     // Keep pace with the clips, which advance by wall time: with the old 0.1 s cap, a slow frame
     // let a short hold clip (death) finish while still fading in and freeze the body in a partial
     // blend instead of the held final pose.
@@ -1115,7 +1151,7 @@ export async function createVoxelCrewVisual(
   };
   // face: the driving clip's expression track each frame, plus the blink timer
   const faceObserver = animationScene?.onBeforeRenderObservable.add(() => {
-    if (operatorPose?.frozen) return;
+    if (operatorPose?.frozen || !root.isEnabled()) return;
     const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
     const driver =
       oneShot?.clip ??
@@ -1727,6 +1763,7 @@ export async function createVoxelCrewVisual(
       if (disposed) return;
       disposed = true;
       operatorPose = undefined;
+      enabledObserver?.remove();
       blendObserver?.remove();
       faceObserver?.remove();
       seatResetObserver?.remove();

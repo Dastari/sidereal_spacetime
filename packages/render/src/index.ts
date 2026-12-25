@@ -9,6 +9,7 @@ import {
   type StationDockingState,
 } from "./station-docking";
 import { createRepairDroneView } from "./repair-drone-view";
+import { createShipJumpDrive, type JumpDriveState } from "./jump-drive";
 import {
   fireEnvelopes,
   lockRefusal,
@@ -456,6 +457,7 @@ export type SceneState = {
     shipId: string;
     deviceId: string;
     dronesJson: string;
+    buildStageJson?: string;
   }[];
   engineRedline?: boolean;
   flightActuators?: readonly FlightEffectActuator[];
@@ -503,6 +505,26 @@ export type SceneState = {
   spaceRegion?: SpaceRegion;
   /** A free camera (#876): whole decks of a station within this reach, closed doors or not. */
   overview?: { readonly reachM: number };
+  /** Active scripted station scene (#876): local-only camera and player puppet pose; keeps interior visibility rules. */
+  scriptedScene?: () =>
+    | {
+        readonly camera: {
+          readonly x: number;
+          readonly y: number;
+          readonly deck: number;
+          readonly distance: number;
+          readonly pitch: number;
+          readonly yaw: number;
+        };
+        readonly playerActor?: {
+          readonly x: number;
+          readonly y: number;
+          readonly deck: number;
+          readonly facing: number;
+          readonly moving?: boolean;
+        };
+      }
+    | undefined;
   reducedMotion?: boolean;
   /** The player's own choice; without one, weapon effects follow `reducedMotion`. */
   reducedFlash?: boolean;
@@ -555,11 +577,14 @@ export interface WorldOptions {
     bodies: (nowMs: number) => readonly SpaceBodyState[] | undefined;
     /** Lane lights, gates and collars of the station nearby. */
     docks?: () => StationDockingState | undefined;
-    /** Jump gates, and the jump that the player's ship makes. */
+    /** Jump gates, the jump the player's ship makes, and any fitted jump drive tank size. */
     gates?: () =>
       | {
           gates: readonly JumpGateState[];
           jump?: import("./environment/jump-look").JumpMoment;
+          driveTank?: "medium" | "large";
+          /** What that drive does now. */
+          drive?: JumpDriveState;
         }
       | undefined;
     /** Other players' ships from the accepted `visible_ship_*` views (exterior only). */
@@ -769,8 +794,10 @@ async function buildWorld(
   configureShipBatches(scene, pageUrl?.searchParams);
   configureStructuralDetail(scene, pageUrl?.searchParams);
   configureShipStructure(scene, pageUrl?.searchParams);
-  const pbrLights = createPbrLightBudget(scene, () =>
-    drawMeshCandidates.receivers(),
+  const pbrLights = createPbrLightBudget(
+    scene,
+    () => drawMeshCandidates.receivers(),
+    true,
   );
   // Review aid: `?slowmo=0.25` plays crew clips and effects at that fraction
   // of real time (presentation only; the server clock is unaffected).
@@ -1152,6 +1179,7 @@ async function buildWorld(
               logicDoors: state.shipLogic?.doors,
               cargo: state.shipCargoContainers,
               lines: shipLines(state.factoryLines),
+              jumpDrive: gatesNow?.driveTank,
             }).scope,
       collisionFrames: () => {
         if (options.constructionEgress) return [];
@@ -1161,6 +1189,7 @@ async function buildWorld(
           logicDoors: state.shipLogic?.doors,
           cargo: state.shipCargoContainers,
           lines: shipLines(state.factoryLines),
+          jumpDrive: gatesNow?.driveTank,
         });
         const world = shipRoot.computeWorldMatrix(true);
         return source.frames.map((frame, i) => ({
@@ -1501,6 +1530,7 @@ async function buildWorld(
       : { x: p.x, y: p.y };
   };
   const repairDrones = createRepairDroneView(scene, shipRoot);
+  const jumpDrive = createShipJumpDrive(scene, shipRoot);
   const arenaDrones = createArenaDrones(scene, shipRoot, () => stationVessel, {
     onMesh: (mesh) => {
       if (mesh.metadata?.signalLamps) glowLamps(mesh);
@@ -1875,6 +1905,7 @@ async function buildWorld(
     | {
         state: SceneState;
         source: typeof debugCollision;
+        jumpDrive?: "medium" | "large";
         frame?: DeckCollisionFrame;
       }
     | undefined;
@@ -1885,17 +1916,24 @@ async function buildWorld(
   const acceptedWalkFrame = (seconds: number) => {
     if (stationVessel)
       return stationVessel.walkFrame(state, displayed, seconds);
-    if (walkFrame?.state !== state || walkFrame.source !== debugCollision) {
+    const jumpDriveTank = gatesNow?.driveTank;
+    if (
+      walkFrame?.state !== state ||
+      walkFrame.source !== debugCollision ||
+      walkFrame.jumpDrive !== jumpDriveTank
+    ) {
       const collision = debugCollision.resolve({
         deckId: state.constructionDeckId,
         doors: state.constructionDoors,
         logicDoors: state.shipLogic?.doors,
         cargo: state.shipCargoContainers,
         lines: shipLines(state.factoryLines),
+        jumpDrive: jumpDriveTank,
       });
       walkFrame = {
         state,
         source: debugCollision,
+        jumpDrive: jumpDriveTank,
         frame: collision.exact ? collision.frames[0] : undefined,
       };
     }
@@ -2059,6 +2097,7 @@ async function buildWorld(
     scene,
     options.undrawnMeshWorkEnabled,
     () => drawMeshCandidates.materialUses(),
+    () => drawMeshCandidates.materialUseScan(),
   );
   const flightActiveSet = createFlightActiveSet(scene);
   const fastSnapshot = engine.isWebGPU ? createFastSnapshot(scene) : undefined;
@@ -2515,20 +2554,30 @@ async function buildWorld(
       reducedMotion: state.reducedMotion,
       dead: state.dead,
     });
+    const activeScripted = stationVessel ? state.scriptedScene?.() : undefined;
     const seat = state.seated ? state.seatContact : undefined,
       seatUse = seat?.use;
     if ((cabinVisible || eva) && debugFeatures.snapshot().characters)
       crew?.update({
         eva,
-        moving: walking,
+        moving: activeScripted?.playerActor
+          ? Boolean(activeScripted.playerActor.moving)
+          : walking,
         // An equipped weapon still appears in the outfit even on the backpack.
         weaponPose: heldItem?.phase === "stowed" ? "none" : undefined,
         holdPose: state.combat?.presentation,
         secondaryHandOccupied: state.combat?.secondaryHandOccupied,
         aimPoint: cursor?.target,
-        speed: eva || stairMoving ? undefined : gait.speed,
-        travelYaw:
-          movementHeading === undefined
+        speed: activeScripted?.playerActor
+          ? activeScripted.playerActor.moving
+            ? 1.4
+            : 0
+          : eva || stairMoving
+            ? undefined
+            : gait.speed,
+        travelYaw: activeScripted?.playerActor
+          ? 0
+          : movementHeading === undefined
             ? undefined
             : movementHeading + avatar.rotation.y,
         combat: !over && (state.combat?.active ?? false),
@@ -2569,6 +2618,15 @@ async function buildWorld(
     if (traversalFrame?.acceptedPositionM) {
       const [x, y, z] = traversalFrame.acceptedPositionM;
       avatar.position.set(x, z, -y);
+    }
+    if (activeScripted?.playerActor && stationVessel) {
+      // Visual-only local puppet pose; authoritative character and room visibility stay untouched.
+      const pa = activeScripted.playerActor;
+      const deckY =
+        stationVessel.station.station.decks.get(pa.deck)?.elevationM ??
+        walkingElevation;
+      avatar.position.set(pa.x, deckY, -pa.y);
+      avatar.rotation.y = -pa.facing;
     }
     // Native r002 deck datum; this offset is presentation, not simulation height.
     marker.position.copyFrom(avatar.position);
@@ -2651,6 +2709,16 @@ async function buildWorld(
       -(framing.target.x * s + framing.target.y * c),
     );
     camera.radius = framing.halfExtent / Math.tan(camera.fov / 2);
+    if (activeScripted && stationVessel && !freePose) {
+      const sc = activeScripted.camera;
+      const scY =
+        stationVessel.station.station.decks.get(sc.deck)?.elevationM ??
+        walkingElevation;
+      camera.target.set(sc.x * c - sc.y * s, scY + 1.1, -(sc.x * s + sc.y * c));
+      camera.radius = sc.distance;
+      camera.beta = sc.pitch;
+      camera.alpha = -Math.PI / 2 - displayed.heading - sc.yaw;
+    }
     const bodies = visibleBodies(frameStarted);
     const focus = bodies.find((body) => body.id === focusedBodyId);
     if (focusedBodyId && !focus) {
@@ -3007,6 +3075,21 @@ async function buildWorld(
       flightActiveSet.invalidate();
     }
     inTheLight = shipsInTheLight(gatesNow?.gates ?? []);
+    if (
+      jumpDrive.update(
+        gatesNow?.drive,
+        state.interior && vesselPresented ? prefabBinding : undefined,
+        frameStarted / 1000,
+        dt,
+        !!state.reducedMotion,
+        // Players on weak machines turn the smoothing off; they keep the ball and lose the bending.
+        antialiasing.snapshot().effective.mode !== "off",
+        eva ? undefined : avatar.getAbsolutePosition(),
+      )
+    ) {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    }
     remoteShips?.update(
       {
         x: displayed.x,
@@ -3065,6 +3148,7 @@ async function buildWorld(
       state.mountShipId,
       dt,
       frameStarted,
+      prefabBinding,
     );
     salvagePiles.update(state.salvagePiles ?? [], displayed, dt, {
       matrix: shipRoot.computeWorldMatrix(true),
@@ -4250,6 +4334,18 @@ async function buildWorld(
         return p ? [{ ...words, ...p }] : [];
       });
     },
+    /** Projects a station-local coordinate (x, y, deck) into CSS screen pixels for scene speech bubbles. */
+    projectStationPoint(x: number, y: number, deck = 0, heightM = 1.66) {
+      if (!vesselPresented || !stationVessel || focusedBodyId) return undefined;
+      const deckY =
+        stationVessel.station.station.decks.get(deck)?.elevationM ??
+        walkingElevation;
+      const c = Math.cos(displayed.heading),
+        s = Math.sin(displayed.heading);
+      return pointOnScreen(
+        new Vector3(x * c - y * s, deckY + heightM, -(x * s + y * c)),
+      );
+    },
     /** Heads of who may speak to the player, on the canvas in CSS pixels:
      * above the middle, and how high. */
     faces() {
@@ -4570,6 +4666,7 @@ async function buildWorld(
       updateConstructionView = undefined;
       scene.onAfterAnimationsObservable.remove(combatObserver);
       repairDrones.dispose();
+      jumpDrive.dispose();
       arenaDrones.dispose();
       factoryScene.dispose();
       groundItems.dispose();

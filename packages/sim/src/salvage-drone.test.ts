@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BASTION_REPAIR_FIT } from "@sidereal/content/prefabs";
+import { droneSpecFor } from "./drone-rules";
 import {
   rayHitsSalvageDrone,
   SALVAGE_DRONE_GATHER_S,
@@ -11,13 +12,20 @@ import {
 } from "./salvage-drone";
 
 describe("salvage-drone rules", () => {
-  it("reads range, slot count and trip load from installed drone bays", () => {
+  it("reads range, slot count and unified baseline carry from installed drone bays", () => {
     const bays = salvageDroneBays(BASTION_REPAIR_FIT);
     expect(bays.length).toBeGreaterThan(0);
     const bay = bays[0]!;
     expect(bay.rangeM).toBe(3500);
     expect(bay.slots).toBe(4);
-    expect(bay.loadItems).toBe(4 * SALVAGE_DRONE_ITEMS_PER_SLOT);
+    expect(bay.loadItems).toBe(SALVAGE_DRONE_ITEMS_PER_SLOT);
+    // Higher quality/level drones fly faster and carry more via drone-rules.ts, while staying below 12 m/s tractor beam.
+    const rare30 = droneSpecFor("rare", 30);
+    const commonSched = salvageDroneSchedule(0n, 90);
+    const rareSched = salvageDroneSchedule(0n, 90, rare30);
+    expect(rareSched.returnMicros).toBeLessThan(commonSched.returnMicros);
+    expect(rare30.carryItems).toBeGreaterThan(SALVAGE_DRONE_ITEMS_PER_SLOT);
+    expect(rare30.speedMs).toBeLessThan(12);
   });
 
   it("computes outbound, gathering and returning phases without per-step writes", () => {

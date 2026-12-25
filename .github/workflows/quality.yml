@@ -51,8 +51,6 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: |
           python -m pip install -r scripts/art_library/requirements.txt
-          python -m venv .runtime/construction-enclosure-python
-          .runtime/construction-enclosure-python/bin/python -m pip install -r scripts/geometry_tests/requirements.txt
       - if: ${{ !cancelled() && steps.python.outcome == 'success' }}
         run: npm run test:python
   # One name for all of it: green only when every part is. Not `always()`: that keeps a

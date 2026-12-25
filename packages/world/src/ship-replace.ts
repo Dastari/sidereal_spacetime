@@ -35,6 +35,7 @@ import {
   trustedPrefabTemplateFor,
 } from "./prefab-ship-authority";
 import {
+  FED_BASTION_REPAIR_PIN,
   PREFAB_UPGRADE_SOURCES,
   REGISTERED_PREFAB_PINS,
 } from "./prefab-ship-pins";
@@ -94,6 +95,12 @@ function rows(db: Db, table: keyof Db): Row[] {
   }
   return out;
 }
+/** Every version of a design that a ship in the world may have, also those of a refit. */
+export const REPLACEABLE_PINS = [
+  ...PREFAB_UPGRADE_SOURCES,
+  ...REGISTERED_PREFAB_PINS,
+  FED_BASTION_REPAIR_PIN,
+];
 const DESIGN_NAMES: ReadonlySet<string> = new Set(
   [FED_SENTINEL, ...PREFAB_SHIPS, ...SHIP_PLANS, ...WATCH_SHIPS].flatMap(
     (design) => [design.name, shipName(design)],
@@ -209,7 +216,7 @@ export function planPrefabReplacement(
   const sourcePrefab = readShipPrefab(document.prefab.document),
     sourceCatalog = prefabComponentCatalogFor(document.prefab.catalog);
   if (
-    ![...PREFAB_UPGRADE_SOURCES, ...REGISTERED_PREFAB_PINS].some(
+    !REPLACEABLE_PINS.some(
       (p) =>
         p.prefabId === sourcePrefab.id &&
         (p.blueprintSha256 === instance.blueprintSha256 ||

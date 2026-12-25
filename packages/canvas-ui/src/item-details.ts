@@ -29,6 +29,7 @@ import {
   weaponDefinitionOf,
   type ItemRollView,
 } from "@sidereal/content/item-presentation";
+import { droneSpecFor, isDroneItemId } from "@sidereal/content/drone-rules";
 import {
   bindRule,
   ITEM_STATS,
@@ -399,6 +400,25 @@ function itemRollText(
   roll: ItemRollView | undefined,
   real: boolean,
 ) {
+  if (isDroneItemId(d.id)) {
+    const spec = droneSpecFor(roll?.quality ?? "common", roll?.itemLevel ?? 1);
+    const needed = requiredLevel(spec.itemLevel);
+    return {
+      level: roll
+        ? `Item level ${spec.itemLevel}` +
+          (needed > 1 ? ` · Needs level ${needed}` : "")
+        : real
+          ? "Standard issue"
+          : "Item level 1",
+      maker: roll?.makerName ?? "",
+      special: [],
+      effects: [
+        `Carries ${spec.carryItems} ${spec.carryItems === 1 ? "item" : "items"} per trip`,
+        `Speed ${spec.speedMs} m/s · Weld ${spec.weldSecondsPerItem} s/item`,
+        `Battery ${spec.workSeconds} s work / ${spec.chargeSeconds} s charge`,
+      ],
+    };
+  }
   if (!roll)
     return real && (rollModel(d.id) || uniqueModel(d.id))
       ? { level: "Standard issue", effects: [], special: [], maker: "" }

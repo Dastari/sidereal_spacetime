@@ -270,13 +270,18 @@ function clusterPointSockets(
 }
 
 const sharedParentEnabled = new Map<unknown, boolean>();
+let lastAssetParent: unknown = null;
+let lastAssetParentEnabled = true;
 function isNodeParentEnabled(parent: AbstractMesh["parent"]): boolean {
   if (!parent) return true;
+  if (parent === lastAssetParent) return lastAssetParentEnabled;
   let cached = sharedParentEnabled.get(parent);
   if (cached === undefined) {
     cached = parent.isEnabled();
     sharedParentEnabled.set(parent, cached);
   }
+  lastAssetParent = parent;
+  lastAssetParentEnabled = cached;
   return cached;
 }
 
@@ -322,6 +327,8 @@ export function getAuthoredAssetLightSources(
   const entries = registries.get(scene);
   if (!entries || !entries.size) return [];
   if (sharedParentEnabled.size > 0) sharedParentEnabled.clear();
+  lastAssetParent = null;
+  lastAssetParentEnabled = true;
   const refresh = createOwnedTransformRefresh();
   const result: ManagedLocalLight[] = [];
   for (const source of entries.values()) {
@@ -334,16 +341,18 @@ export function getAuthoredAssetLightSources(
       !hiddenLights.has(light) &&
       hasVisibleReceiver(light.includedOnlyMeshes);
     source.eligible = eligible;
-    refresh(parent);
-    Vector3.TransformCoordinatesToRef(
-      light.position,
-      parent.getWorldMatrix(),
-      scratchWorldPosition,
-    );
     const entry = source.entry;
-    entry.position.x = scratchWorldPosition.x;
-    entry.position.y = scratchWorldPosition.y;
-    entry.position.z = scratchWorldPosition.z;
+    if (eligible) {
+      refresh(parent);
+      Vector3.TransformCoordinatesToRef(
+        light.position,
+        parent.getWorldMatrix(),
+        scratchWorldPosition,
+      );
+      entry.position.x = scratchWorldPosition.x;
+      entry.position.y = scratchWorldPosition.y;
+      entry.position.z = scratchWorldPosition.z;
+    }
     entry.range = light.range;
     entry.eligible = eligible;
     result.push(entry);

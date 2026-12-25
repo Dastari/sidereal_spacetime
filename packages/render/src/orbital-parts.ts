@@ -1,7 +1,9 @@
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Playback } from "./orbital-motion";
 import { gunKitPiece, SHIP_GUN_FOOT_M } from "./gun-kit/pieces";
+import type { InstancedJointSlot } from "./prefab-ship/instanced-joints";
 
 // A group spans painted, metal and luminous faces of ONE mount. Prefab
 // batches are already in ship space. Atlas meshes retain their local axes.
@@ -247,8 +249,27 @@ export function articulateParts(
   flight = false,
 ) {
   const groups = new Map<string, Joint>();
+  const instancedTargets: {
+    mesh: Mesh;
+    matrices: Float32Array;
+    slots: readonly InstancedJointSlot[];
+    dirty: boolean;
+  }[] = [];
   for (const mesh of meshes) {
     if (!mesh.getTotalVertices()) continue;
+    if (
+      !flight &&
+      Array.isArray(mesh.metadata?.instancedJoints) &&
+      mesh.metadata.instancedJointMatrices instanceof Float32Array
+    ) {
+      instancedTargets.push({
+        mesh: mesh as Mesh,
+        matrices: mesh.metadata.instancedJointMatrices,
+        slots: mesh.metadata.instancedJoints as InstancedJointSlot[],
+        dirty: false,
+      });
+      continue;
+    }
     const tag = flight ? "flight" : mesh.metadata?.orbitalJoint;
     if (!tag) continue;
     const key = JSON.stringify([
@@ -271,7 +292,7 @@ export function articulateParts(
     joint.min.minimizeInPlace(box.minimum);
     joint.max.maximizeInPlace(box.maximum);
   }
-  if (!groups.size) return;
+  if (!groups.size && !instancedTargets.length) return;
   // Each mount has its own clock, shared by its painted subassemblies.
   // Faults on one machine must not stall other copies of the same asset.
   const banks = new Map<string, ReturnType<typeof jointDrive>[]>();
@@ -282,6 +303,41 @@ export function articulateParts(
     const bank = banks.get(id) ?? [];
     bank.push(jointDrive(joint));
     banks.set(id, bank);
+  }
+  if (instancedTargets.length) {
+    const rotQ = Quaternion.Identity(),
+      rotM = Matrix.Identity(),
+      outM = Matrix.Identity(),
+      up = Vector3.Up(),
+      right = Vector3.Right();
+    for (const target of instancedTargets) {
+      for (let i = 0; i < target.slots.length; i++) {
+        const slot = target.slots[i];
+        const offset = i * 16;
+        const axis = slot.kind === "fan" ? up : right;
+        const sign = slot.index % 2 ? -1 : 1;
+        const id = slot.object.replace(/^propulsion:/, "mount:");
+        const bank = banks.get(id) ?? [];
+        bank.push((time, _cycle, _active, damage, off) => {
+          if (off) {
+            slot.baseMatrix.copyToArray(target.matrices, offset);
+          } else {
+            const angle =
+              slot.kind === "fan"
+                ? time * sign * 6.71
+                : damage
+                  ? 0.15
+                  : 0.58 + 0.52 * Math.sin(time * 2.6 - slot.index * 0.21);
+            Quaternion.RotationAxisToRef(axis, angle, rotQ);
+            Matrix.FromQuaternionToRef(rotQ, rotM);
+            rotM.multiplyToRef(slot.baseMatrix, outM);
+            outM.copyToArray(target.matrices, offset);
+          }
+          target.dirty = true;
+        });
+        banks.set(id, bank);
+      }
+    }
   }
   const clocks = Array.from(banks, ([id, updates]) => ({
     id,
@@ -337,6 +393,12 @@ export function articulateParts(
           stroke,
           bank.sink * bank.sink * (3 - 2 * bank.sink),
         );
+    }
+    for (let i = 0; i < instancedTargets.length; i++) {
+      const target = instancedTargets[i];
+      if (!target.dirty) continue;
+      target.dirty = false;
+      target.mesh.thinInstanceBufferUpdated("matrix");
     }
     // Still sinking: the caller must not rest yet.
     return clocks.some(({ settledOff, sink }) => settledOff && sink < 1);

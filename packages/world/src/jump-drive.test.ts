@@ -14,6 +14,13 @@ vi.mock("./combat", () => ({
 import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { canOccupyDeck } from "@sidereal/sim/construction-collision";
+import {
+  jumpDriveFootprints,
+  jumpDrivePlace,
+} from "@sidereal/sim/jump-drive-place";
+import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
+import { planRectToShip } from "@sidereal/sim/prefab-deck-objects";
 import { compilePrefabShipSystems } from "@sidereal/sim/prefab-ship-systems";
 import { powerDevices } from "@sidereal/sim/ship-power";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
@@ -24,6 +31,10 @@ import {
   JUMP_DRIVE_TRANSIT_MICROS,
 } from "@sidereal/sim/jump-drive";
 import { damageComponent } from "./combat-damage";
+import {
+  clearConstructionCollisionCache,
+  constructionCollision,
+} from "./construction-doors";
 import { isShipInTheLight, isShipLockedInTransit } from "./gate-hold";
 import {
   cancelShipJumpDrive,
@@ -91,10 +102,11 @@ function mockTable(
 }
 
 const albatross = prefabById("fed.l.albatross-fleet")!;
+const bastion = prefabById("fed.l.bastion")!;
 const wren = prefabById("fed.s.wren")!;
 let fixtureSeq = 0;
 
-function createFixture(prefab = albatross) {
+function createFixture(prefab = albatross, fullConstruction = false) {
   const pilotOwner = makeIdentity("owner-pilot");
   const guestOwner = makeIdentity("owner-guest");
   const bystanderOwner = makeIdentity("owner-bystander");
@@ -103,13 +115,20 @@ function createFixture(prefab = albatross) {
 
   let nowMicros = 100_000_000n;
   const shipId = `ship-jump-${++fixtureSeq}`;
-  const catalogRevision = defaultPrefabComponentCatalog().revision;
-  const docJson = JSON.stringify({
-    prefab: {
-      document: prefab,
-      catalog: catalogRevision,
+  const catalog = defaultPrefabComponentCatalog();
+  const catalogRevision = catalog.revision;
+  const constructionDoc = fullConstruction
+    ? prefabConstructionDocument(prefab, catalog)
+    : undefined;
+  const deckId = constructionDoc?.layout.playableDeckId ?? "d0";
+  const docJson = JSON.stringify(
+    constructionDoc ?? {
+      prefab: {
+        document: prefab,
+        catalog: catalogRevision,
+      },
     },
-  });
+  );
 
   // Real compiled power devices (running reactors + full batteries) for `availableJumpDrivePowerKw`.
   const compiled = compilePrefabShipSystems(prefab, catalogRevision, []);
@@ -219,6 +238,7 @@ function createFixture(prefab = albatross) {
         id: shipId,
         revision: 1n,
         blueprintSha256: "sha",
+        spawnDeckId: deckId,
         documentJson: docJson,
       },
     ]),
@@ -226,12 +246,18 @@ function createFixture(prefab = albatross) {
       { shipId, massKg: 158_000 },
     ]),
     constructionFlightBinding: mockTable("shipId"),
+    constructionDoor: mockTable("id", { by_deck: "deckId" }),
+    constructionCargoAssembly: mockTable("id", { by_instance: "instanceId" }),
+    shipCargoContainer: mockTable("id", { by_ship: "shipId" }),
+    shipLogicState: mockTable("key", { by_ship: "shipId" }),
+    shipFurnishingState: mockTable("shipId"),
+    factoryLine: mockTable("id", { by_instance: "instanceId" }),
     constructionLocation: mockTable(
       "characterId",
       { by_instance: "instanceId" },
       [
-        { characterId: "pilot", instanceId: shipId, deckId: "d0" },
-        { characterId: "guest", instanceId: shipId, deckId: "d0" },
+        { characterId: "pilot", instanceId: shipId, deckId },
+        { characterId: "guest", instanceId: shipId, deckId },
       ],
     ),
     constructionStairWalk: mockTable("characterId"),
@@ -243,6 +269,8 @@ function createFixture(prefab = albatross) {
         owner: pilotOwner,
         name: "Pilot",
         shipId,
+        localX: 0,
+        localY: 100,
         connected: true,
       },
       {
@@ -250,6 +278,8 @@ function createFixture(prefab = albatross) {
         owner: guestOwner,
         name: "Guest",
         shipId,
+        localX: 0,
+        localY: 100,
         connected: true,
       },
       {
@@ -257,6 +287,8 @@ function createFixture(prefab = albatross) {
         owner: bystanderOwner,
         name: "Bystander",
         shipId: "other-ship",
+        localX: 0,
+        localY: 0,
         connected: true,
       },
     ]),
@@ -703,5 +735,210 @@ describe("server jump-drive authority", () => {
       fuelL: 280,
       reasonCode: "cancelled",
     });
+  });
+
+  it("refuses fitting when no free place exists, when a person stands on the spot, or when loose crates block it", () => {
+    const catalog = defaultPrefabComponentCatalog();
+    // A. No free place on an L-class ship whose eligible rooms were changed to corridors.
+    const cramped = {
+      ...bastion,
+      rooms: bastion.rooms.map((r) => {
+        if (!["engineering", "cargo", "workshop", "armory"].includes(r.type))
+          return r;
+        const { cargoGrid: _drop, ...rest } = r;
+        return { ...rest, type: "corridor" as const };
+      }),
+    };
+    const fCramped = createFixture(cramped);
+    expect(() =>
+      operatorSetShipJumpDrive(fCramped.ctx(fCramped.operatorOwner), {
+        operationId: "fit-no-space",
+        shipId: fCramped.shipId,
+        installed: true,
+        tankSize: "large",
+        fuelL: 280,
+      }),
+    ).toThrow(/no free place for a jump drive/i);
+
+    // B. Person standing on drive or tank footprint refuses fitting until they step clear.
+    const f = createFixture(bastion, true);
+    const fp = jumpDriveFootprints(bastion, catalog, "large")!;
+    const centre = (r: readonly [number, number, number, number]) => {
+      const v = planRectToShip(bastion, r);
+      return [(v[0][0] + v[2][0]) / 2, (v[0][1] + v[2][1]) / 2] as const;
+    };
+    const [driveX, driveY] = centre(fp.drive);
+    const [tankX, tankY] = centre(fp.tank!);
+    const guest = f.db.character.id.find("guest");
+
+    f.db.character.id.update({ ...guest, localX: driveX, localY: driveY });
+    expect(() =>
+      operatorSetShipJumpDrive(f.ctx(f.operatorOwner), {
+        operationId: "fit-person-drive",
+        shipId: f.shipId,
+        installed: true,
+        tankSize: "large",
+        fuelL: 280,
+      }),
+    ).toThrow(/move clear of the jump drive space/i);
+
+    f.db.character.id.update({ ...guest, localX: tankX, localY: tankY });
+    expect(() =>
+      operatorSetShipJumpDrive(f.ctx(f.operatorOwner), {
+        operationId: "fit-person-tank",
+        shipId: f.shipId,
+        installed: true,
+        tankSize: "large",
+        fuelL: 280,
+      }),
+    ).toThrow(/move clear of the jump drive space/i);
+
+    // Stepping clear allows fitting, unless a loose crate sits on the drive or tank spot.
+    f.db.character.id.update({ ...guest, localX: 0, localY: 100 });
+    const deckId = f.db.constructionInstance.id.find(f.shipId).spawnDeckId;
+    f.db.shipCargoContainer.insert({
+      id: "crate-on-drive",
+      shipId: f.shipId,
+      deckId,
+      sizeClass: "cargo-crate-small",
+      x: Math.floor(fp.drive[0] + 0.5),
+      y: Math.floor(fp.drive[1] + 0.5),
+      quarterTurns: 0,
+    });
+    expect(() =>
+      operatorSetShipJumpDrive(f.ctx(f.operatorOwner), {
+        operationId: "fit-crate-drive",
+        shipId: f.shipId,
+        installed: true,
+        tankSize: "large",
+        fuelL: 280,
+      }),
+    ).toThrow(/move loose crates clear/i);
+
+    // Moving the crate to the tank spot still refuses.
+    f.db.shipCargoContainer.id.update({
+      id: "crate-on-drive",
+      shipId: f.shipId,
+      deckId,
+      sizeClass: "cargo-crate-small",
+      x: Math.floor(fp.tank![0] + 0.5),
+      y: Math.floor(fp.tank![1] + 0.5),
+      quarterTurns: 0,
+    });
+    expect(() =>
+      operatorSetShipJumpDrive(f.ctx(f.operatorOwner), {
+        operationId: "fit-crate-tank",
+        shipId: f.shipId,
+        installed: true,
+        tankSize: "large",
+        fuelL: 280,
+      }),
+    ).toThrow(/move loose crates clear/i);
+
+    // Removing the crate allows fitting cleanly.
+    f.db.shipCargoContainer.id.delete("crate-on-drive");
+    operatorSetShipJumpDrive(f.ctx(f.operatorOwner), {
+      operationId: "fit-clear",
+      shipId: f.shipId,
+      installed: true,
+      tankSize: "large",
+      fuelL: 280,
+    });
+    expect(f.db.shipJumpDrive.shipId.find(f.shipId)?.installed).toBe(true);
+  });
+
+  it("blocks walking collision over fitted drive and tank on server and clears on removal", () => {
+    clearConstructionCollisionCache();
+    const catalog = defaultPrefabComponentCatalog();
+    const f = createFixture(bastion, true);
+    const instance = f.db.constructionInstance.id.find(f.shipId);
+    const deckId = instance.spawnDeckId;
+    const fp = jumpDriveFootprints(bastion, catalog, "large")!;
+    const place = jumpDrivePlace(bastion, catalog, "large")!;
+    const centre = (r: readonly [number, number, number, number]) => {
+      const v = planRectToShip(bastion, r);
+      return [(v[0][0] + v[2][0]) / 2, (v[0][1] + v[2][1]) / 2] as [
+        number,
+        number,
+      ];
+    };
+    const driveSpot = centre(fp.drive);
+    const tankSpot = centre(fp.tank!);
+    const [dx, dy] =
+      place.drive.facing === "fore"
+        ? [2.5, 0]
+        : place.drive.facing === "aft"
+          ? [-2.5, 0]
+          : place.drive.facing === "port"
+            ? [0, 2.5]
+            : [0, -2.5];
+    const [ax, ay] = [place.drive.at[0] + dx, place.drive.at[1] + dy];
+    const approachSpot = planRectToShip(bastion, [ax, ay, ax, ay])[0];
+
+    // Before fitting: both spots are walkable.
+    const before = constructionCollision(f.ctx(), instance, deckId);
+    expect(
+      canOccupyDeck(
+        before,
+        { shipId: f.shipId, deckId, position: driveSpot },
+        0.3,
+      ),
+    ).toBe(true);
+    expect(
+      canOccupyDeck(
+        before,
+        { shipId: f.shipId, deckId, position: tankSpot },
+        0.3,
+      ),
+    ).toBe(true);
+
+    // After fitting: drive and tank block walking, console approach stays walkable.
+    f.fit(280, "large");
+    const fitted = constructionCollision(f.ctx(), instance, deckId);
+    expect(
+      canOccupyDeck(
+        fitted,
+        { shipId: f.shipId, deckId, position: driveSpot },
+        0.3,
+      ),
+    ).toBe(false);
+    expect(
+      canOccupyDeck(
+        fitted,
+        { shipId: f.shipId, deckId, position: tankSpot },
+        0.3,
+      ),
+    ).toBe(false);
+    expect(
+      canOccupyDeck(
+        fitted,
+        { shipId: f.shipId, deckId, position: approachSpot },
+        0.3,
+      ),
+    ).toBe(true);
+
+    // After removal: both spots are walkable again.
+    operatorSetShipJumpDrive(f.ctx(f.operatorOwner), {
+      operationId: "remove-drive",
+      shipId: f.shipId,
+      installed: false,
+      tankSize: "",
+      fuelL: 0,
+    });
+    const removed = constructionCollision(f.ctx(), instance, deckId);
+    expect(
+      canOccupyDeck(
+        removed,
+        { shipId: f.shipId, deckId, position: driveSpot },
+        0.3,
+      ),
+    ).toBe(true);
+    expect(
+      canOccupyDeck(
+        removed,
+        { shipId: f.shipId, deckId, position: tankSpot },
+        0.3,
+      ),
+    ).toBe(true);
   });
 });
