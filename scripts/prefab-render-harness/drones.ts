@@ -96,6 +96,8 @@ const guards = createStationDrones(scene, root, {
 });
 let seconds = 0;
 let arena: Parameters<typeof guards.update>[0] = [];
+/** The ship under them, if there is one: its parts move with the same clock. */
+let ship: Awaited<ReturnType<typeof loadPrefabShipPresentation>> | undefined;
 const welds = createWeldLight(scene, root, drones.seams);
 const wait = () => new Promise(requestAnimationFrame);
 
@@ -124,6 +126,7 @@ const review = {
       guards.update(arena, seconds * 1000, dt, { floorM: 0 });
     }
     welds.update(seconds * 1000);
+    ship?.updateSystems(undefined, seconds * 1000);
     scene.render();
     return drones.seams().length;
   },
@@ -221,10 +224,9 @@ const review = {
 };
 Object.assign(window, { review });
 void (async () => {
-  const ship = params.get("ship");
-  if (ship) {
-    const plan =
-        ship === "bastion-repair" ? BASTION_REPAIR_FIT : prefabById(ship)!,
+  const id = params.get("ship");
+  if (id) {
+    const plan = id === "bastion-repair" ? BASTION_REPAIR_FIT : prefabById(id)!,
       roof = params.get("roof")?.match(/^(.+)@(-?\d+),(-?\d+)$/),
       doc = roof
         ? {
@@ -247,6 +249,7 @@ void (async () => {
       publishedShipAccessBytes,
       params.has("deck"),
     );
+    ship = shown;
     Object.assign(window, { shown });
     review.bay = (open) =>
       shown.activeMounts?.(new Set(open ? ["mount:repair"] : []));
