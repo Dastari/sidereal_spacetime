@@ -5,6 +5,7 @@ import {
   commsContacts,
   GATE_OPEN,
   GATE_STOP,
+  attackers,
   listTargets,
   placeAtPoint,
   placeSphere,
@@ -70,6 +71,7 @@ import {
   enterOnFreshPower,
   isSeatRefused,
   isStalePower,
+  pressOnFreshPower,
   SEAT_NEWS_MS,
 } from "./pilot-power";
 import {
@@ -274,6 +276,7 @@ import React, {
 import {
   connect,
   createSharedWorldPresentation,
+  getDomainRevisionHandle,
   getDomainRevisions,
   getSharedWorldBinding,
   type DbConnection,
@@ -1265,7 +1268,12 @@ export default function App({
         ].includes(servicePanel) || !!shopOfPanel(servicePanel),
     };
     invalidate();
+    // Shelves, offers and orders are not part of the HUD state, whose changes redraw it.
+    const unlisten = shopOfPanel(servicePanel)
+      ? getDomainRevisionHandle(c)?.subscribe(["inventory"], invalidate)
+      : undefined;
     return () => {
+      unlisten?.();
       service.dispose();
       serviceDisplay.current = undefined;
       invalidate();
@@ -3123,7 +3131,7 @@ export default function App({
         ? pirateNotice(
             c.db,
             actor?.shipId,
-            outsideView && acceptedInterior
+            outsideView && acceptedInterior && interior
               ? playerControls.word("view")
               : undefined,
           )
@@ -4201,7 +4209,7 @@ export default function App({
     setPending(true);
     setError("");
     try {
-      await action();
+      await pressOnFreshPower(action);
     } catch (e) {
       setError(cargoFailure(e));
     } finally {
@@ -5020,6 +5028,10 @@ export default function App({
         listTargets(conn.db, from, live.current.systemPlaces),
         contactKeyNow.current,
         step,
+        // One that nobody here can see is not in the list.
+        [...attackers(conn.db)].some((key) =>
+          targetAt(conn.db, key, from, live.current.systemPlaces),
+        ),
       );
     if (next) selectTarget(next);
   };
