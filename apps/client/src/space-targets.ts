@@ -512,6 +512,7 @@ export function targetDetails(
       return card({
         name: field.name,
         category: "Asteroid field",
+        noPicture: true,
         about: "Rocks to mine with a laser. Fly slowly in between them.",
         stats: [],
       });

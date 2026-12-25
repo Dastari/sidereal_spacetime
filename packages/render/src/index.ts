@@ -2194,7 +2194,9 @@ async function buildWorld(
   };
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
-  let drag: { id: number; x: number; y: number; moved: boolean } | undefined;
+  let drag:
+    | { id: number; x: number; y: number; moved: boolean; turns: boolean }
+    | undefined;
   const viewTurns = () => state.interior || !!state.eva || !!focusedBodyId;
   const turnView = (dx: number, dy: number) => {
     if (focusedBodyId) observation.drag(dx, dy);
@@ -2210,7 +2212,13 @@ async function buildWorld(
       return;
     e.preventDefault();
     canvas.focus({ preventScroll: true });
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+    drag = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      moved: false,
+      turns: viewTurns(),
+    };
     canvas.setPointerCapture(e.pointerId);
   };
   const move = (e: PointerEvent) => {
@@ -2222,7 +2230,7 @@ async function buildWorld(
       return;
     }
     turnView(e.clientX - drag.x, e.clientY - drag.y);
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: true };
+    drag = { ...drag, x: e.clientX, y: e.clientY, moved: true };
   };
   const up = (event?: Event) => {
     if (!drag || (event && "pointerId" in event && event.pointerId !== drag.id))
@@ -5063,7 +5071,8 @@ async function buildWorld(
       objects.lights(next.objectLights ?? []);
       if (next.crewAppearance) customizeCrew(next.crewAppearance);
       heldItem?.setEmpty(!!next.combat?.empty);
-      if (!viewTurns()) up();
+      // A new view takes the button away; news in the same view leaves a click alone.
+      if (drag?.turns && !viewTurns()) up();
     },
     /** The walking command being sent, or nothing. Moves only the drawn body. */
     setWalkCommand(command?: WalkCommand) {

@@ -152,6 +152,8 @@ export interface ObjectDetailsState {
   /** Something in space: its numbers, its state and its actions come from `target` of the
    * actions while the window is open. */
   target?: boolean;
+  /** Many things at once have no picture, as an asteroid field. */
+  noPicture?: boolean;
   /** Commands of the thing itself. The window shows the rows of its tooltip, made from these. */
   actions: readonly {
     id: string;
@@ -383,7 +385,8 @@ export function createObjectDetailsUI(
       if (status) words(status, palette.muted, 2);
       return at - box.y;
     };
-    if (state.summary && !state.target) y += identity({ ...r, y }) + 6;
+    if ((state.summary && !state.target) || state.noPicture)
+      y += identity({ ...r, y }) + 6;
     else if (short) {
       // A low window keeps the picture small, beside the words.
       const w = 104,
