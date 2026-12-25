@@ -21,6 +21,7 @@ import {
   type SignalId,
 } from "@sidereal/scripting/rules";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
+import { npcPlaces } from "@sidereal/sim/npc-places";
 import { knowsWhere } from "@sidereal/sim/watch-sight";
 import { activeCharacterFor } from "../active-character";
 import { isDead } from "../combat-damage";
@@ -28,7 +29,11 @@ import { readableKinds, requireDefinitionGrant } from "../content-definitions";
 import { conductOf, SIGHT_BEAT_MS, type NoticeRow } from "../station-sight";
 import { alarmOn } from "../station-alarm";
 import { bangsOn, hears } from "../station-hearing";
-import { stationPeople, stationPlaceOf } from "../station-visit";
+import {
+  stationPeople,
+  stationPlaceOf,
+  stationStructureOf,
+} from "../station-visit";
 import { securityOf, watchCaseOf } from "../station-watch";
 import { runAction } from "./actions";
 import {
@@ -114,15 +119,19 @@ export function stepReactions(ctx: Context, stationId: string) {
 const SHOT_NEWS_MS = 1_500,
   /** The alarm is for everybody within, metres. */
   ALARM_NEAR_M = 40;
-/** Who hears a shot now, and who is near an alarm. Undefined while the station is quiet, which costs
- * two looks at an index. */
+/** Who hears a shot now, and who is near an alarm. A shot is news only when somebody at a counter or a
+ * post hears it too: whoever fires always hears themselves, also with a silencer. Undefined while the
+ * station is quiet, which costs two looks at an index. */
 function noiseOn(ctx: Context, stationId: string, now: number) {
-  const bangs = bangsOn(ctx, stationId).filter(
+  const fresh = bangsOn(ctx, stationId).filter(
       ({ atMs }) => now - atMs < SHOT_NEWS_MS,
     ),
     alarm = alarmOn(ctx, stationId);
-  if (!bangs.length && !alarm) return undefined;
+  if (!fresh.length && !alarm) return undefined;
   const hear = hears(ctx, stationId),
+    station = fresh.length ? stationStructureOf(ctx, stationId) : undefined,
+    staff = station ? [...npcPlaces(station).values()] : [],
+    bangs = fresh.filter((bang) => staff.some((one) => hear(bang, one))),
     near = new Map<string, SignalId[]>();
   for (const { body, deck, x, y } of stationPeople(ctx, stationId)) {
     const at = { deck, x, y },

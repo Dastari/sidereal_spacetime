@@ -317,7 +317,7 @@ export const SIGNALS = [
     id: "shot-heard",
     label: "A shot is heard",
     about:
-      "The player hears a shot, a blast or a camera that breaks, outside the rooms where people shoot anyway. Also whoever fired hears it.",
+      "The player and somebody of the station hear a shot, a blast or a camera that breaks, outside the rooms where people shoot anyway. Also whoever fired hears it.",
     values: [],
   },
   {
