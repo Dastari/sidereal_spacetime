@@ -29,6 +29,7 @@ import {
   type ShipLogicModel,
 } from "@sidereal/sim/ship-logic-model";
 import {
+  placedName,
   prefabStorageSocketKey,
   type PrefabShipBinding,
 } from "./container-selection";
@@ -42,7 +43,7 @@ import {
   type TipOffer,
 } from "./object-tip";
 import { interactionAction, interactionLabel } from "./objects";
-import { PREFAB_OBJECT_PREFIX } from "./prefab-objects";
+import { PREFAB_OBJECT_PREFIX, prefabObjectName } from "./prefab-objects";
 import { REFILL_SUIT_PROPELLANT } from "./suit-propellant";
 
 export const HELM_OBJECT = PREFAB_OBJECT_PREFIX + "mount:helm";
@@ -98,6 +99,21 @@ export function shipObjectBoxes(ship: PrefabShipBinding) {
     boxes.set(ship, of);
   }
   return of;
+}
+const names = new WeakMap<PrefabShipBinding, Map<string, string>>();
+/** What the card calls a placed thing of the ship, for the tooltip as well. */
+function shipObjectName(ship: PrefabShipBinding, id: string) {
+  let of = names.get(ship);
+  if (!of) names.set(ship, (of = new Map()));
+  let name = of.get(id);
+  if (name === undefined) {
+    const object = id.startsWith(PREFAB_OBJECT_PREFIX)
+      ? id.slice(PREFAB_OBJECT_PREFIX.length)
+      : undefined;
+    name = (object && prefabObjectName(ship.doc, ship.catalog, object)) || "";
+    of.set(id, name);
+  }
+  return name || undefined;
 }
 const crates = new WeakMap<PrefabShipBinding, Map<string, string>>();
 /** The thing that holds a container, by the end of the container's place. */
@@ -196,6 +212,8 @@ export function shipTips(input: ShipTipsInput): {
   const { at, ship, interactions, helm, sits } = input,
     away = (x: number, y: number) => Math.hypot(x - at.x, y - at.y),
     boxOf = (id: string) => ship && shipObjectBoxes(ship).get(id),
+    nameOf = (id: string, name: string) =>
+      (ship && shipObjectName(ship, id)) ?? name,
     found = new Map<string, TipObject>();
   const add = (id: string, name: string, box: TipBox, offers: TipOffer[]) => {
     const known = found.get(id);
@@ -212,26 +230,34 @@ export function shipTips(input: ShipTipsInput): {
     const key = known ? row.placementId : boxOf(id) ? id : row.placementId;
     if (row.kind === "seat") seats.set(key, [...(seats.get(key) ?? []), row]);
     else
-      add(key, row.name, boxOf(key) ?? boxAt(row.localX, row.localY), [
-        {
-          id: `light:${row.id}`,
-          verb: "switch",
-          label: interactionLabel(row),
-          ...granted(row.reachable, away(row.localX, row.localY)),
-          run: {
-            kind: "place",
-            objectId: row.id,
-            action: interactionAction(row),
-            revision: row.revision,
+      add(
+        key,
+        nameOf(key, row.name),
+        boxOf(key) ?? boxAt(row.localX, row.localY),
+        [
+          {
+            id: `light:${row.id}`,
+            verb: "switch",
+            label: interactionLabel(row),
+            ...granted(row.reachable, away(row.localX, row.localY)),
+            run: {
+              kind: "place",
+              objectId: row.id,
+              action: interactionAction(row),
+              revision: row.revision,
+            },
           },
-        },
-      ]);
+        ],
+      );
   }
   for (const [id, rows] of seats) {
     const own = rows.find((row) => row.seatedByYou),
       box = boxOf(id) ?? boxAt(rows[0]!.localX, rows[0]!.localY);
     if (own) {
-      found.set(id, { ...ownSeatObject("seated", at, id, own.name), box });
+      found.set(id, {
+        ...ownSeatObject("seated", at, id, nameOf(id, own.name)),
+        box,
+      });
       continue;
     }
     const offers = (["lie", "sit"] as const).flatMap((pose): TipOffer[] => {
@@ -264,17 +290,17 @@ export function shipTips(input: ShipTipsInput): {
           ]
         : [];
     });
-    add(id, rows[0]!.name, box, offers);
+    add(id, nameOf(id, rows[0]!.name), box, offers);
   }
   const atHelm = helmObject(ship),
     helmBox = boxOf(atHelm);
   if (sits === "helm")
     found.set(atHelm, {
-      ...ownSeatObject("helm", at, atHelm),
+      ...ownSeatObject("helm", at, atHelm, nameOf(atHelm, "Helm")),
       ...(helmBox && { box: helmBox }),
     });
   else if (helm)
-    add(atHelm, "Helm", helmBox ?? boxAt(helm.x, helm.y), [
+    add(atHelm, nameOf(atHelm, "Helm"), helmBox ?? boxAt(helm.x, helm.y), [
       {
         id: "helm",
         verb: "helm",
@@ -317,12 +343,13 @@ export function shipTips(input: ShipTipsInput): {
           ? `cargo:${row.id}`
           : row.placedObjectId),
       stowed = input.cargo.find((c) => c.id === row.id);
-    const box = boxOf(id) ?? (stowed ? cargoBox(stowed) : boxAt(at.x, at.y));
-    add(id, row.name, box, [
+    const box = boxOf(id) ?? (stowed ? cargoBox(stowed) : boxAt(at.x, at.y)),
+      name = placedName(row);
+    add(id, name, box, [
       {
         id: "open-storage",
         verb: "crate",
-        label: actionText("Open", row.name),
+        label: actionText("Open", name),
         distanceM: 0,
         reachM: REACH_M,
         run: { kind: "container", id: row.id },
@@ -401,7 +428,7 @@ function cargoBox(row: ShipTipsInput["cargo"][number]): TipBox {
 }
 /** A tank that fills the suit, or a crate that is out of reach. */
 function cargoOffers(
-  { actions }: ObjectDetailsState,
+  { actions, name }: ObjectDetailsState,
   distanceM: number,
 ): TipOffer[] {
   const refill = actions.find(({ id }) => id === REFILL_SUIT_PROPELLANT);
@@ -410,7 +437,7 @@ function cargoOffers(
       {
         id: "open-storage",
         verb: "crate",
-        label: "Open storage",
+        label: actionText("Open", name),
         ...granted(false, distanceM),
         run: { kind: "object", action: "open-storage" },
       },

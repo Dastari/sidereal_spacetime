@@ -14,8 +14,7 @@ import {
   type ShapeTileId,
   type ShapeTilePlacement,
 } from "@sidereal/content/construction-grammar";
-import { cabinPiece } from "@sidereal/content/cabin-furniture";
-import { ROOM_PROPS } from "@sidereal/content/ship-furniture";
+import { knownFurnitureName } from "@sidereal/content/furniture-names";
 import {
   isSideGun,
   mountTileRequired,
@@ -220,15 +219,6 @@ const MOUNT_KIND = {
 } as const;
 /** A design may lack these while somebody works on it. */
 const MAY_LACK = new Set(["rooms.station"]);
-const NAMES: Readonly<Record<string, string>> = {
-  "shipyard.equipment.wall-locker": "Wall locker",
-  "cargo.standard.medium": "Cargo crate",
-  "shipyard.equipment.bridge-bank": "Bridge screens",
-  [PILOT_CHAIR]: "Pilot chair",
-  "shipyard.equipment.command-console": "Command console",
-  "pale-studless.kitchen.standard": "Kitchen cupboard",
-  ...Object.fromEntries(ROOM_PROPS.map(({ id, name }) => [id, name])),
-};
 
 class Refused extends Error {
   constructor(
@@ -242,7 +232,7 @@ class Refused extends Error {
 
 const isFurniture = (what: string) => DESIGNS.includes(what);
 export const vesselPieceName = (what: string, catalog: Catalog) =>
-  catalog.get(what)?.label ?? cabinPiece(what)?.name ?? NAMES[what] ?? what;
+  catalog.get(what)?.label ?? knownFurnitureName(what) ?? what;
 
 // ---------------------------------------------------------------- one design and its pieces
 type Found =

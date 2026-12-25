@@ -171,10 +171,7 @@ export function actionTipSize(
 ) {
   const rows = shown(props),
     row = rowHeight(ui, 28),
-    keys = Math.max(
-      0,
-      ...rows.map(({ key }) => (key ? hintWidth(ui, key, KEY) + 8 : 0)),
-    ),
+    keys = keyColumn(ui, rows),
     more = props.brief ? props.rows.length - rows.length : 0;
   const w = Math.max(
     props.brief ? 0 : textWidth(ui, nameText(props.name), SMALL),
@@ -202,6 +199,88 @@ export function actionTipSize(
     keys,
     more,
   };
+}
+
+/** Width of the keys in front of the labels of these rows. */
+const keyColumn = (ui: CanvasUI, rows: readonly ActionTipRow[]) =>
+  Math.max(
+    0,
+    ...rows.map(({ key }) => (key ? hintWidth(ui, key, KEY) + 8 : 0)),
+  );
+
+/** The actions of an object, one below the other: beside it, and in the window about it. Both draw
+ * them here, so that key, label and refusal read the same. Returns the height. */
+export function drawActionRows(
+  ui: CanvasUI,
+  id: string,
+  at: Pick<Rect, "x" | "y" | "w">,
+  rows: readonly ActionTipRow[],
+  options: {
+    /** Height of one row, and the space between two. */
+    readonly row: number;
+    readonly gap?: number;
+    readonly keys?: number;
+    /** That many more are not shown. */
+    readonly more?: number;
+    /** An edge around each row, where they stand among other things. */
+    readonly outline?: boolean;
+    readonly passive?: boolean;
+    /** An answer is open: nothing is taken now. */
+    readonly pending?: boolean;
+    readonly choose: (id: string) => void;
+  },
+) {
+  const { row, gap = 0, keys = keyColumn(ui, rows), more, outline } = options,
+    inner = PAD - 4 + (outline ? 4 : 0);
+  let y = at.y;
+  for (const { id: action, label, key, allowed: may, why } of rows) {
+    const name = `${id}-${action}`,
+      box = { x: at.x, y, w: at.w, h: row },
+      allowed = may && !options.pending,
+      live = allowed && !options.passive,
+      on = interaction(ui, name, !live);
+    if (live || outline) plate(ui, box, { ...on, outline });
+    const left = at.x + inner,
+      end = at.x + at.w - inner;
+    if (key)
+      drawInputHint(ui, left, y + (row - KEY) / 2, key, {
+        size: KEY,
+        pressed: on.pressed,
+        disabled: !allowed,
+        color: allowed ? colors.text : undefined,
+      });
+    const reason =
+        !may && why
+          ? drawText(ui, why, end, y + (row - SMALL) / 2 - 1, {
+              size: SMALL,
+              color: colors.warning,
+              align: "right",
+              width: (end - left - keys) * 0.6,
+            }) + 18
+          : 0,
+      extra = more
+        ? drawText(ui, `+${more}`, end, y + (row - SMALL) / 2 - 1, {
+            size: SMALL,
+            color: colors.textSecondary,
+            align: "right",
+          }) + 12
+        : 0;
+    drawText(ui, label, left + keys, y + (row - 15) / 2 - 1, {
+      size: 15,
+      color: allowed ? colors.text : alpha(colors.textSecondary, 0.72),
+      width: end - left - keys - reason - extra,
+    });
+    if (!options.passive)
+      press(
+        ui,
+        name,
+        box,
+        { label, description: why, disabled: !allowed },
+        () => options.choose(action),
+      );
+    y += row + gap;
+  }
+  return Math.max(0, y - at.y - gap);
 }
 
 /**
@@ -258,56 +337,13 @@ export function drawActionTip(
       if (rows.length) rule(ui, rect.x + PAD, y + HEAD - 2, rect.w - PAD * 2);
       y += HEAD;
     }
-    for (const { id: action, label, key, allowed, why } of rows) {
-      const name = `${id}-${action}`,
-        at = { x: rect.x + 4, y, w: rect.w - 8, h: row },
-        live = allowed && !props.passive,
-        on = interaction(ui, name, !live);
-      if (live) plate(ui, at, on);
-      const left = rect.x + PAD,
-        end = rect.x + rect.w - PAD;
-      if (key)
-        drawInputHint(ui, left, y + (row - KEY) / 2, key, {
-          size: KEY,
-          pressed: on.pressed,
-          disabled: !allowed,
-          color: allowed ? colors.text : undefined,
-        });
-      const reason =
-          !allowed && why
-            ? drawText(ui, why, end, y + (row - SMALL) / 2 - 1, {
-                size: SMALL,
-                color: colors.warning,
-                align: "right",
-                width: (rect.w - PAD * 2 - keys) * 0.6,
-              }) + 18
-            : 0,
-        extra = more
-          ? drawText(ui, `+${more}`, end, y + (row - SMALL) / 2 - 1, {
-              size: SMALL,
-              color: colors.textSecondary,
-              align: "right",
-            }) + 12
-          : 0;
-      drawText(ui, label, left + keys, y + (row - 15) / 2 - 1, {
-        size: 15,
-        color: allowed ? colors.text : alpha(colors.textSecondary, 0.72),
-        width: end - left - keys - reason - extra,
-      });
-      if (!props.passive)
-        press(
-          ui,
-          name,
-          at,
-          {
-            label,
-            description: why,
-            disabled: !allowed,
-          },
-          () => props.choose(action),
-        );
-      y += row;
-    }
+    drawActionRows(ui, id, { x: rect.x + 4, y, w: rect.w - 8 }, rows, {
+      row,
+      keys,
+      more,
+      passive: props.passive,
+      choose: props.choose,
+    });
   };
   if (props.passive)
     // Drawn without controls, and clicks go through to the scene.

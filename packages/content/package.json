@@ -6,6 +6,7 @@
   "exports": {
     "./navigation-operator-activation.generated": "./src/navigation-operator-activation.generated.ts",
     ".": "./src/index.ts",
+    "./furniture-names": "./src/furniture-names.ts",
     "./star-systems": "./src/star-systems.ts",
     "./test-every": "./src/test-every.ts",
     "./silencers": "./src/silencers.ts",

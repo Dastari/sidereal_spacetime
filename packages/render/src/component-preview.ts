@@ -28,12 +28,14 @@ export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
       p: mesh.getVerticesData("position")!,
       colors: paint ?? mesh.getVerticesData("color"),
       whole: !!paint,
-      tint: [NaN, 0, 0, 0, 0, 0],
+      tint: [NaN, 0, 0, 0, 0, 0, 1],
     };
   });
   const positions = new Float32Array(size);
   // Each authored face belongs to a single paint span.
   const colors = new Float32Array(size / 3);
+  // How much of what is behind it each face hides: glass shows its inside.
+  const cover = new Float32Array(size / 9).fill(1);
   const relative = Matrix.Identity();
   let revision = 0;
   function update() {
@@ -70,6 +72,7 @@ export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
         diffuseColor?: Color3;
         emissiveColor?: Color3;
         emissiveIntensity?: number;
+        alpha?: number;
       } | null;
       const base = material?.albedoColor ?? material?.diffuseColor;
       const glow = material?.emissiveColor;
@@ -82,7 +85,9 @@ export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
       const er = (glow?.r ?? 0) * lit,
         eg = (glow?.g ?? 0) * lit,
         eb = (glow?.b ?? 0) * lit;
+      const solid = whole ? 1 : (material?.alpha ?? 1);
       const repaint =
+        tint[6] !== solid ||
         tint[0] !== r ||
         tint[1] !== g ||
         tint[2] !== b ||
@@ -98,6 +103,8 @@ export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
         tint[3] = er;
         tint[4] = eg;
         tint[5] = eb;
+        tint[6] = solid;
+        cover.fill(solid, offset / 9, (offset / 3 + vertices.length) / 3);
       }
       const m = local.m;
       for (let i = 0; i < vertices.length; i++) {
@@ -127,6 +134,7 @@ export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
   return {
     positions,
     colors,
+    cover,
     update,
     get revision() {
       return revision;
@@ -147,16 +155,21 @@ export function drawComponent(
   projected: Float32Array,
   pixels: Uint8ClampedArray,
   depth: Float32Array,
+  /** Quarter turns that bring the front of a piece before the camera. */
+  turns = 0,
+  cover?: Float32Array,
 ) {
+  const cos = [1, 0, -1, 0][turns & 3],
+    sin = [0, 1, 0, -1][turns & 3];
   let x0 = Infinity,
     y0 = Infinity,
     x1 = -Infinity,
     y1 = -Infinity;
   // A fixed three-quarter angle keeps the direction of slew apparent.
   for (let i = 0; i < positions.length; i += 3) {
-    const x = positions[i],
+    const x = positions[i] * cos - positions[i + 2] * sin,
       y = positions[i + 1],
-      z = positions[i + 2];
+      z = positions[i] * sin + positions[i + 2] * cos;
     const u = x * 0.8 + z * 0.6,
       front = x * 0.6 - z * 0.8;
     const v = front * 0.6 - y * 0.8;
@@ -178,7 +191,17 @@ export function drawComponent(
   }
   depth.fill(-Infinity);
   pixels.fill(0);
-  for (let i = 0; i < positions.length; i += 9) {
+  const clear: number[] = [];
+  for (let i = 0; i < positions.length; i += 9)
+    if ((cover?.[i / 9] ?? 1) < 1) clear.push(i);
+    else face(i, 1);
+  // Glass last, the farthest pane first, over what stands behind it.
+  const far = (i: number) =>
+    projected[i + 2] + projected[i + 5] + projected[i + 8];
+  clear.sort((a, b) => far(a) - far(b));
+  for (const i of clear) face(i, Math.max(0.12, cover![i / 9]));
+
+  function face(i: number, solid: number) {
     const x = projected[i],
       y = projected[i + 1],
       z = projected[i + 2];
@@ -189,7 +212,7 @@ export function drawComponent(
       e = projected[i + 7] - y,
       f = projected[i + 8] - z;
     const det = a * e - b * d;
-    if (Math.abs(det) < 0.00001) continue;
+    if (Math.abs(det) < 0.00001) return;
     const minX = Math.ceil(x + Math.min(0, a, d)),
       maxX = Math.floor(x + Math.max(0, a, d));
     const minY = Math.ceil(y + Math.min(0, b, e)),
@@ -214,17 +237,32 @@ export function drawComponent(
         const sample = z + c * u + f * v,
           index = row * width + col;
         if (sample <= depth[index]) continue;
-        depth[index] = sample;
-        pixels[index * 4] = red;
-        pixels[index * 4 + 1] = green;
-        pixels[index * 4 + 2] = blue;
-        pixels[index * 4 + 3] = 255;
+        const to = index * 4;
+        if (solid === 1) {
+          depth[index] = sample;
+          pixels[to] = red;
+          pixels[to + 1] = green;
+          pixels[to + 2] = blue;
+          pixels[to + 3] = 255;
+          continue;
+        }
+        const behind = (pixels[to + 3] / 255) * (1 - solid),
+          all = solid + behind;
+        pixels[to] = (red * solid + pixels[to] * behind) / all;
+        pixels[to + 1] = (green * solid + pixels[to + 1] * behind) / all;
+        pixels[to + 2] = (blue * solid + pixels[to + 2] * behind) / all;
+        pixels[to + 3] = all * 255;
       }
     }
   }
 }
 
-export function createComponentPreview(pose: ReturnType<typeof selectionPose>) {
+export function createComponentPreview(
+  pose: Omit<ReturnType<typeof selectionPose>, "cover"> & {
+    cover?: Float32Array;
+  },
+  turns = 0,
+) {
   let surface: HTMLCanvasElement | undefined;
   let context: CanvasRenderingContext2D | null | undefined;
   let image: ImageData, depth: Float32Array, projected: Float32Array;
@@ -265,6 +303,8 @@ export function createComponentPreview(pose: ReturnType<typeof selectionPose>) {
           projected,
           image.data,
           depth,
+          turns,
+          pose.cover,
         );
         context.putImageData(image, 0, 0);
         rendered = pose.revision;

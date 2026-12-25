@@ -37,6 +37,7 @@ import {
  * envelope (`mount.envelopeM`), not the whole-cell hardpoint rectangle; room sockets use their
  * derived footprint. Pure and deterministic.
  */
+import { interiorArtQuarterTurns } from "@sidereal/content/ship-furniture";
 import { G, type Pt } from "@sidereal/content/construction-grammar";
 import {
   PILOT_APPROACH_OFFSET_M,
@@ -147,7 +148,16 @@ export interface PrefabShipObject {
   blocks: boolean;
   /** Control station the object provides (seat you sit at), if any. */
   station: string | null;
+  /** Name its triangles carry in the drawn ship, where that is not `id`. */
+  drawnAs?: string;
+  /** The side people look at: where a locker opens, where an engine blows. */
+  front?: Facing;
 }
+const FACINGS: readonly Facing[] = ["fore", "port", "aft", "starboard"];
+const turned = (quarterTurns: number) => FACINGS[(quarterTurns + 4) % 4];
+/** The quarter nearest to a direction in the plan. */
+const facingOf = (x: number, y: number) =>
+  turned(Math.round((Math.atan2(y, x) * 2) / Math.PI));
 
 const componentIndexes = new Map<
   string,
@@ -301,6 +311,11 @@ export function prefabShipObjects(
         o.object !== "Cockpit_command_station" &&
         o.object !== "Cockpit_pilot_chair",
       station: o.object === "Cockpit_command_station" ? "pilot" : null,
+      drawnAs: o.object,
+      front: facingOf(
+        o.footprint[3][0] - o.footprint[0][0],
+        o.footprint[3][1] - o.footprint[0][1],
+      ),
     }));
   if (Object.keys(furnishings).length)
     return prefabShipObjects(doc, catalog).map((o) => {
@@ -326,6 +341,10 @@ export function prefabShipObjects(
   const roomAt = (x: number, y: number) =>
     cellRoom.get(`${Math.floor(x)},${Math.floor(y)}`) ?? null;
   const out: PrefabShipObject[] = [];
+  // Without a chair in front of it the helm console is drawn as one, and shows its other side.
+  const helmChair = !interior.sockets.some(
+    (s) => s.fixture && s.designId === "shipyard.equipment.pilot-seat",
+  );
   for (const m of doc.mounts) {
     const spec = catalog.get(m.component);
     const p = placeMount(m, spec, geoms, doc);
@@ -359,11 +378,22 @@ export function prefabShipObjects(
       max: box.max,
       blocks: m.attach === "interior" && !isStation,
       station: spec?.station ?? null,
+      front:
+        m.attach === "interior"
+          ? turned(
+              p.quarterTurns +
+                (helmChair && m.component === "console.navigation.sm"
+                  ? 0
+                  : interiorArtQuarterTurns(m.component)),
+            )
+          : m.attach === "face"
+            ? turned(p.quarterTurns + 2)
+            : undefined,
     });
   }
   const floor = G.deck.floorTopTexels * TEXEL;
   const perRoom = new Map<string, number>();
-  for (const s of interior.sockets) {
+  for (const [index, s] of interior.sockets.entries()) {
     const r: Rect = [
       s.at[0],
       s.at[1],
@@ -401,6 +431,13 @@ export function prefabShipObjects(
       ],
       blocks: !s.control,
       station: s.control ? "pilot" : null,
+      drawnAs:
+        s.designId === "cargo.standard.medium"
+          ? `${s.room}:${n}`
+          : `furnishing:${s.fixture ?? `${s.room}:${index}`}`,
+      front: turned(
+        FACINGS.indexOf(s.facing) + interiorArtQuarterTurns(s.designId),
+      ),
     });
   }
   for (const d of interior.doors) {
@@ -418,6 +455,7 @@ export function prefabShipObjects(
       max: box.max,
       blocks: false,
       station: null,
+      front: d.a[0] === d.b[0] ? "fore" : "port",
     });
   }
   cache.set(doc, out);

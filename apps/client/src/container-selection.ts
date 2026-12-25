@@ -1,14 +1,23 @@
+import { actionText } from "@sidereal/canvas-ui/kit";
 import { LAB_STORAGE_FIXTURES } from "@sidereal/content/storage-fixtures";
-import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
+import { storageName } from "@sidereal/content/furniture-names";
+import {
+  prefabCargoSockets,
+  storagePlaceDesign,
+} from "@sidereal/sim/prefab-cargo-sockets";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { prefabShipOf, PREFAB_OBJECT_PREFIX } from "./prefab-objects";
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 
+/** What a container is called, wherever it is shown: like the piece of furniture that holds it. */
+export const placedName = (row: { name: string; placedObjectId: string }) =>
+  storageName(storagePlaceDesign(row.placedObjectId), row.name);
+
 /** Visible storage stays inspectable/editable even when inventory access is not disclosed. */
 export function storageObjectDetails(
   details: ObjectDetailsState | undefined,
-  selection: { storage: boolean; containerId?: string },
+  selection: { storage: boolean; containerId?: string; name?: string },
   provision = false,
 ): ObjectDetailsState | undefined {
   if (!details || !selection.storage) return details;
@@ -17,12 +26,14 @@ export function storageObjectDetails(
     (provision &&
       details.placementId.startsWith("prefab:socket:") &&
       (details.distance ?? Infinity) <= 1.8);
+  const name = selection.name ?? details.name;
   return {
     ...details,
+    name,
     actions: [
       {
         id: "open-storage",
-        label: "Open inventory",
+        label: actionText("Open", name),
         enabled: available,
       },
       ...details.actions.filter((action) => action.id !== "open-storage"),
@@ -80,18 +91,24 @@ export function prefabStorageSocketKey(
 /** Resolve selected geometry against an already-parsed prefab binding and live disclosed containers. */
 export function containerSelectionForShip(
   selectedId: string | undefined,
-  containers: readonly { id: string; placementId?: string; kind: string }[],
+  containers: readonly {
+    id: string;
+    placementId?: string;
+    kind: string;
+    name?: string;
+  }[],
   visit?: {
     instanceId: string;
     deckId: string;
     ship?: PrefabShipBinding;
   },
-): { storage: boolean; containerId?: string } {
+): { storage: boolean; containerId?: string; name?: string } {
   if (!selectedId) return { storage: false };
   const direct = containers.find(
     (c) => c.kind === "grid" && c.placementId === selectedId,
   );
-  if (direct) return { storage: true, containerId: direct.id };
+  if (direct)
+    return { storage: true, containerId: direct.id, name: direct.name };
   if (LAB_STORAGE_FIXTURES.some((f) => f.placementId === selectedId))
     return { storage: true };
   if (!selectedId.startsWith(PREFAB_OBJECT_PREFIX) || !visit?.ship)
@@ -99,26 +116,29 @@ export function containerSelectionForShip(
   const socketKey = prefabStorageSocketKey(selectedId, visit.ship);
   if (!socketKey) return { storage: false };
   const placementId = `${visit.instanceId}:${visit.deckId}:${socketKey}`;
-  return {
-    storage: true,
-    containerId: containers.find(
-      (c) => c.kind === "grid" && c.placementId === placementId,
-    )?.id,
-  };
+  const bound = containers.find(
+    (c) => c.kind === "grid" && c.placementId === placementId,
+  );
+  return { storage: true, containerId: bound?.id, name: bound?.name };
 }
 
 /** Picking names geometry; cargo roots name authoritative placements. Resolve only against
  * the current admitted document and containers already disclosed by server-filtered views. */
 export function containerSelection(
   selectedId: string | undefined,
-  containers: readonly { id: string; placementId?: string; kind: string }[],
+  containers: readonly {
+    id: string;
+    placementId?: string;
+    kind: string;
+    name?: string;
+  }[],
   visit?: {
     instanceId: string;
     deckId: string;
     documentJson: string;
     furnishingsJson?: string;
   },
-): { storage: boolean; containerId?: string } {
+): { storage: boolean; containerId?: string; name?: string } {
   return containerSelectionForShip(
     selectedId,
     containers,

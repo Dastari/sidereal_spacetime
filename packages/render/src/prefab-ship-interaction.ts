@@ -436,8 +436,8 @@ export function outlineExclusions(
 
 // Render batches already identify their placement. Follow those ranges even
 // when their moving barrels extend outside the original pick volume.
-function placedParts(meshes: Mesh[], id: string) {
-  const names = new Set([id]);
+function placedParts(meshes: Mesh[], id: string, drawnAs = id) {
+  const names = new Set([id, drawnAs]);
   if (id.startsWith("mount:")) {
     names.add("propulsion:" + id.slice(6));
     names.add("core:" + id.slice(6));
@@ -470,12 +470,16 @@ const portraits = new WeakMap<
   Mesh,
   ReturnType<typeof createComponentPreview>
 >();
+/** Pictures are taken from the bow side: turns that bring another side there. */
+const FRONT_TURNS = { fore: 0, port: 1, aft: 2, starboard: 3 };
 /** One mesh that follows some triangles of others, for an outline and a picture. */
 export function followingProxy(
   scene: Scene,
   shipRoot: TransformNode,
   parts: SelectedPiece[],
   name: string,
+  /** The side its picture shows; the bow side when nothing says so. */
+  front: PrefabShipObject["front"] = "fore",
 ) {
   const pose = selectionPose(parts, shipRoot);
   const proxy = new Mesh(name, scene);
@@ -483,7 +487,7 @@ export function followingProxy(
   data.positions = pose.positions;
   data.indices = Array.from({ length: pose.positions.length / 3 }, (_, i) => i);
   data.applyToMesh(proxy, true);
-  const portrait = createComponentPreview(pose);
+  const portrait = createComponentPreview(pose, FRONT_TURNS[front]);
   portraits.set(proxy, portrait);
   const observer = scene.onBeforeRenderObservable.add(() => {
     if (pose.update())
@@ -519,6 +523,7 @@ export function objectProxyMesh(
   /** Boxes owned by other objects (see outlineExclusions): their triangles are left out. */
   exclude: readonly Box[] = [],
   placementId?: string,
+  look: Pick<PrefabShipObject, "drawnAs" | "front"> = {},
 ) {
   // Batches merge every role per material, so the object is cut out by containment: every
   // vertex within the box (plus a small tolerance) and the centroid strictly inside it. Large
@@ -542,8 +547,10 @@ export function objectProxyMesh(
       (mesh.layerMask !== 0 || inHelmBatch(mesh)) &&
       !mesh.hasThinInstances,
   );
-  const parts = placementId ? placedParts(sources, placementId) : [];
-  // Older batches and socket furniture have no matching placement record.
+  const parts = placementId
+    ? placedParts(sources, placementId, look.drawnAs)
+    : [];
+  // Older batches have no matching placement record.
   if (!parts.length)
     for (const mesh of sources) {
       const vertices: number[] = [];
@@ -603,7 +610,8 @@ export function objectProxyMesh(
       for (const instance of poses) parts.push({ mesh, vertices, instance });
     }
   }
-  if (parts.length) return followingProxy(scene, shipRoot, parts, name);
+  if (parts.length)
+    return followingProxy(scene, shipRoot, parts, name, look.front);
   const proxy = CreateBox(
     name,
     {
@@ -693,6 +701,7 @@ export function createPrefabObjectPicker(
             hit.object.id,
           ),
           hit.object.id,
+          hit.object,
         );
         silhouette.select([[mesh]]);
       },

@@ -3,6 +3,7 @@ export {
   actionTipSize,
   type ActionTipProps,
   type ActionTipRow,
+  drawActionRows,
   drawActionTip,
   placeActionTip,
 } from "./action-tip";

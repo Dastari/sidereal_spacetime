@@ -1,7 +1,7 @@
 import type { Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
 import { drawSpecimens, type KitPage } from "../gallery-page";
-import { type ActionTipRow, drawActionTip } from "./action-tip";
+import { type ActionTipRow, drawActionRows, drawActionTip } from "./action-tip";
 import {
   createCommandPalette,
   createShortcutOverview,
@@ -1325,6 +1325,34 @@ const actionTips: KitPage = {
                   last = "Seat: Stand up";
                 },
               });
+            },
+          },
+          {
+            label: "The same rows in a window",
+            height: 130,
+            draw: (r) => {
+              drawActionRows(
+                ui,
+                "gallery-card",
+                { x: r.x, y: r.y + 4, w: Math.min(300, r.w) },
+                [
+                  ...locker,
+                  {
+                    id: "store",
+                    label: "Open drawer",
+                    allowed: false,
+                    why: far,
+                  },
+                ],
+                {
+                  row: 34,
+                  gap: 6,
+                  outline: true,
+                  choose: (id) => {
+                    last = `Window: ${id}`;
+                  },
+                },
+              );
             },
           },
           {

@@ -3,6 +3,7 @@ import {
   componentGrade,
   SIGNATURE_GRADES,
 } from "@sidereal/content/component-grades";
+import { furnitureName } from "@sidereal/content/furniture-names";
 import {
   readFurnishingOverrides,
   furnishingRestriction,
@@ -134,13 +135,6 @@ const DOOR_NAMES: Record<string, string> = {
   "door.blast": "Blast door",
   "door.forcefield": "Forcefield door",
 };
-
-function furnitureName(designId: string) {
-  const tail = designId.split(".").at(-1) ?? designId;
-  if (designId.startsWith("cargo."))
-    return title(designId.split(".")[1]) + " crate";
-  return title(tail === "standard" ? (designId.split(".")[1] ?? tail) : tail);
-}
 
 function deckCrate(doc: ShipPrefabDocumentV1, object: PrefabShipObject) {
   return (
@@ -287,16 +281,15 @@ export function prefabObjectDetails(
       ? undefined
       : isWayfarerGameplay(doc)
         ? furnishingRestriction(object.sourceId)
-        : "Furniture editing is not available for this ship";
+        : "Furniture";
     const state = furnishings[object.sourceId] ?? FURNISHING_DEFAULT;
     const reach = distanceToCasing(object, ox, oy, actor);
     const editable = owner && !restriction;
     return {
       placementId: selectedId,
       schematic: schematic(object),
-      name: furnitureName(object.designId ?? "furniture"),
-      category:
-        restriction && isWayfarerGameplay(doc) ? restriction : "Furniture",
+      name: furnitureName(object.designId),
+      category: restriction ?? "Furniture",
       stats: [
         ...(room(object.room)
           ? [{ label: "Room", value: room(object.room)! }]
@@ -313,10 +306,6 @@ export function prefabObjectDetails(
       relativePosition,
       distance,
       draggableCrate: crate && editable && reach <= 3,
-      status: crate
-        ? undefined
-        : (restriction ??
-          (!owner ? "Only the ship owner can arrange furniture" : undefined)),
       actions:
         editable && !crate
           ? [
@@ -615,8 +604,7 @@ export function prefabObjectName(
   if (!doc || !catalog) return;
   const object = prefabShipObjects(doc, catalog).find((o) => o.id === objectId);
   if (!object) return;
-  if (object.kind === "furniture")
-    return furnitureName(object.designId ?? "furniture");
+  if (object.kind === "furniture") return furnitureName(object.designId);
   if (object.kind === "door") return "Door";
   return (
     prefabComponentDefinition(object.componentId ?? "", catalog.revision)

@@ -3948,6 +3948,7 @@ export default function App({
       // From outside, the seat is somewhere behind the hull.
       hidden = object.own && !uiState.interior;
     return {
+      id: object.id,
       name: object.name,
       note: object.note,
       accent: object.accent,

@@ -421,6 +421,8 @@ export type GameUIState = {
 /** What stands in the tooltip beside an object. Places are on the canvas, in
  * CSS pixels. */
 export interface ObjectTipState {
+  /** Of the object, so that the window about it shows the same rows. */
+  id?: string;
   name: string;
   /** Under the name, when it was asked for. */
   note?: string;
@@ -625,7 +627,16 @@ export function createGameUI(
       : undefined,
   );
   const objectDetails = initialActions.objectDetails
-    ? createObjectDetailsUI(ui, liveObjectDetailsActions)
+    ? createObjectDetailsUI(
+        ui,
+        createLiveActionProxy(
+          () =>
+            currentActions.objectDetails && {
+              ...currentActions.objectDetails,
+              choose: currentActions.objectAction,
+            },
+        ),
+      )
     : undefined;
   const kitGallery = createKitGalleryWindow(
     ui,
@@ -1432,7 +1443,10 @@ export function createGameUI(
             ...(state.isAdmin
               ? [
                   { label: "Revision", value: state.revision },
-                  { label: "Saved edit receipts", value: String(state.receipts) },
+                  {
+                    label: "Saved edit receipts",
+                    value: String(state.receipts),
+                  },
                 ]
               : []),
           ];
@@ -2572,11 +2586,15 @@ export function createGameUI(
       state.connected &&
       state.objectMenuAt &&
       state.objectDetails;
-    if (!menu && state.hasActor && state.status === "ready")
+    if (!menu && state.hasActor && state.status === "ready") {
+      const shown = context ? undefined : state.objectDetails,
+        tip = shown && tipNow();
       objectDetails?.draw(
-        context ? undefined : state.objectDetails,
+        shown,
         state.pending,
+        tip && tip.id === shown.placementId ? tip.rows : [],
       );
+    }
     sceneOverlay.draw(ui);
     talkWindow.draw(ui);
     diagnostics.draw();

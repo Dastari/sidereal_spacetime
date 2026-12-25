@@ -6,7 +6,6 @@ import { drawMeter } from "./kit/charts/meters";
 import { drawFactList, type Fact } from "./kit/data/facts";
 import { drawButton, type KitButtonOptions } from "./kit/display/button";
 import { drawCallout, drawSurface } from "./kit/display/card";
-import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawImage } from "./kit/display/media";
 import {
   alpha,
@@ -15,6 +14,7 @@ import {
   drawText,
   textWidth,
 } from "./kit/display/text";
+import { drawActionRows, type ActionTipRow } from "./kit/overlays/action-tip";
 import {
   measureHeight,
   scrollState,
@@ -137,6 +137,7 @@ export interface ObjectDetailsState {
   status?: string;
   /** Compact text-only inspection with a contextual footer in place of a model preview. */
   summary?: string;
+  /** Commands of the thing itself. The window shows the rows of its tooltip, made from these. */
   actions: readonly { id: string; label: string; enabled: boolean }[];
 }
 export interface ObjectDetailsActions {
@@ -147,6 +148,8 @@ export interface ObjectDetailsActions {
   fireMode?: (placement: string, mode: "rotating" | "salvo") => void;
   assignGroup?: (placement: string, group: number) => void;
   inspect?(): void;
+  /** A row of the tooltip, pressed in the window. */
+  choose?(rowId: string): void;
   action(actionId: string): void;
   close(): void;
 }
@@ -191,19 +194,6 @@ export function drawObjectActions(
   });
 }
 
-const actionIcons: Readonly<Record<string, KitIcon>> = {
-  "open-storage": "package",
-  "furnishing-move": "move",
-  "furnishing-delete": "trash",
-  "repair-stock": "wrench",
-};
-const actionIcon = (id: string): KitIcon | undefined =>
-  actionIcons[id] ??
-  (id.startsWith("switch:")
-    ? "power"
-    : id.startsWith("set-light-")
-      ? "lightbulb"
-      : undefined);
 const isMeter = (row: ObjectDetailsState["stats"][number]) =>
   row.meter !== undefined && !row.unknown;
 const metres = ({
@@ -228,6 +218,7 @@ export function createObjectDetailsUI(
     dismissedId = "",
     current: ObjectDetailsState | undefined,
     pending = false,
+    rows: readonly ActionTipRow[] = [],
     disposed = false,
     scroll: ScrollState = scrollState();
   const invalidate = () => ui.invalidate();
@@ -491,43 +482,31 @@ export function createObjectDetailsUI(
     );
     return y + h - r.y;
   }
-  function drawActions(r: Rect, state: ObjectDetailsState, busy: boolean) {
-    const touch = ui.pointerType === "touch";
-    const controls = state.actions.map((action, i): Control => {
-      const icon = actionIcon(action.id);
-      return {
-        ...action,
-        enabled: objectActionEnabled(state, action.id, busy),
-        options: {
-          icon,
-          variant:
-            action.id === "furnishing-delete"
-              ? "danger"
-              : i
-                ? "secondary"
-                : "primary",
-        },
-      };
-    });
-    // Two to a row while both labels fit whole.
-    const rows: Control[][] = [];
-    const half = (r.w - 8) / 2 - (touch ? 52 : 46);
-    const fits = (c?: Control) => !!c && textWidth(ui, c.label, 15) <= half;
-    for (let i = 0; i < controls.length;) {
-      const pair = fits(controls[i]) && fits(controls[i + 1]);
-      rows.push(controls.slice(i, (i += pair ? 2 : 1)));
-    }
-    return drawControls(r.x, r.y, r.w, rows, (id) => {
-      if (current && objectActionEnabled(current, id, pending))
-        actions.action(id);
-    });
-  }
   function drawFooter(r: Rect, state: ObjectDetailsState, busy: boolean) {
     if (state.placement) return drawPlacement(r, state.placement);
     let h = 0;
     if (state.fireGroup && actions.assignGroup) h = drawGun(r, state);
-    if (state.actions.length)
-      h += drawActions({ ...r, y: r.y + h + (h ? 12 : 0) }, state, busy);
+    // The rows of the tooltip beside it, with the same keys and refusals.
+    if (rows.length) {
+      const touch = ui.pointerType === "touch";
+      if (h) h += 12;
+      h += drawActionRows(
+        ui,
+        "object-action",
+        { x: r.x, y: r.y + h, w: r.w },
+        rows,
+        {
+          row: touch ? 44 : 34,
+          gap: 6,
+          outline: true,
+          pending: busy,
+          choose: (id) => {
+            if (!pending && current?.placementId === state.placementId)
+              actions.choose?.(id);
+          },
+        },
+      );
+    }
     return h;
   }
   return {
@@ -547,8 +526,14 @@ export function createObjectDetailsUI(
       invalidate();
       return true;
     },
-    draw(state: ObjectDetailsState | undefined, busy = false) {
+    /** `offers`: what the tooltip of this object says now. */
+    draw(
+      state: ObjectDetailsState | undefined,
+      busy = false,
+      offers: readonly ActionTipRow[] = [],
+    ) {
       if (disposed) return;
+      rows = offers;
       current = state;
       pending = busy;
       if (!state) {

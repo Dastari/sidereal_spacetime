@@ -1,5 +1,6 @@
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import { crateNames } from "@sidereal/sim/cargo-containers";
+import { placedName } from "./container-selection";
 import { readSlotPolicy } from "./cargo-slot-policy";
 import type { DbConnection } from "@sidereal/net";
 import { openPiles, pileContainer } from "./salvage";
@@ -69,7 +70,7 @@ export function inventoryView(
               ...container,
               name:
                 (!container.parentItemId && names?.get(container.id)) ||
-                container.name,
+                placedName(container),
               slotPolicy: readSlotPolicy(policies.get(container.id), container),
               placementId: container.placedObjectId,
               scopedCargo: true,

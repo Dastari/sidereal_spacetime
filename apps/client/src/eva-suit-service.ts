@@ -14,6 +14,7 @@ import {
   evaExposureKind,
 } from "@sidereal/sim/eva-suit";
 import { activeCharacter } from "./character-roster";
+import { placedName } from "./container-selection";
 import { createOperationId } from "./operation-id";
 
 type Suit = {
@@ -57,7 +58,7 @@ function readEquipment(db: DbConnection["db"]) {
         .map((i) => i.containerId),
     );
     for (const c of db.ownReachableCargoContainers.iter())
-      if (nearby.has(c.id)) sources.add(c.name);
+      if (nearby.has(c.id)) sources.add(placedName(c));
   }
   return {
     ...check,

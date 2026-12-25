@@ -101,7 +101,7 @@ test("Wayfarer storage inspection retains furnishing tools independently of inve
     )!;
     expect(unavailable.actions[0]).toEqual({
       id: "open-storage",
-      label: "Open inventory",
+      label: `Open ${details.name.toLowerCase()}`,
       enabled: false,
     });
     expect(unavailable.actions.slice(1)).toEqual(details.actions);
