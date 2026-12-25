@@ -11,6 +11,7 @@ import {
   clearCompiledFieldCache,
   fieldRocksForShot,
   nearbyFieldRocksForMover,
+  resolveProceduralFieldRock,
   stepFieldRespawns,
 } from "./asteroid-fields";
 import { saveCharacter } from "./character-place";
@@ -96,6 +97,7 @@ function miner() {
         cellY: BigInt(cell.cellY),
       });
       db.shipVicinity.shipId.delete(shipId);
+      db.shipCell.shipId.delete(shipId);
     },
     mine: (rockId: string) =>
       harness.withReducerTx(auth, (ctx) =>
@@ -217,6 +219,15 @@ test(
     expect(stepRockPieces(db, systemId, lastMicros, near)).toBe(rows.length);
     expect(stepFieldRespawns(db, systemId, back)).toBe(1);
     expect(m.pieces()).toHaveLength(0);
+    // The new rock is found where it is now, not only by those who are near its old place.
+    const grown = resolveProceduralFieldRock(db, systemId, rock.id)!.rock,
+      { cellX, cellY } = spatialCell(grown);
+    expect(grown).toMatchObject({ cellX, cellY });
+    expect([cellX, cellY]).not.toEqual([rock.cellX, rock.cellY]);
+    m.goTo(grown);
+    expect(
+      worldModule.nearbyFieldAsteroids(m.view()).map(({ id }) => id),
+    ).toContain(rock.id);
   },
 );
 
