@@ -31,6 +31,7 @@ import {
 import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
 import { SHOP_PRICES } from "@sidereal/content/shop-economy";
 import { silencerItem } from "@sidereal/content/silencers";
+import { strippedParts } from "@sidereal/content/taking-apart";
 import {
   itemLevelOf,
   shopOffers,
@@ -195,6 +196,7 @@ export const GOODS_BONUS: Readonly<
   breathMs: {},
   jetUse: {},
   gunHeat: {},
+  carryKg: {},
   craftTime: {},
   carryKg: {},
 };
@@ -269,6 +271,8 @@ export function economyRules(): EconomyRules {
     const part = shipPart(d.id);
     if (part)
       apart.push({ id: d.id, gives: partMaterials(part.id, part.massKg) });
+    for (const { id, units } of strippedParts(d))
+      apart.push({ id: d.id, gives: { [id]: units } });
     const material = materialWorth(d);
     const gets =
       taken(d) && material !== undefined

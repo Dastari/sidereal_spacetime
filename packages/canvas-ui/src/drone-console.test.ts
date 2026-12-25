@@ -31,6 +31,7 @@ function open(
       spawn: vi.fn(),
       clear: vi.fn(),
       ammo: vi.fn(),
+      collect: vi.fn(),
       close: vi.fn(),
       collect: vi.fn(),
     },
