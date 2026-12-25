@@ -22983,56 +22983,56 @@
     ]
   },
   {
-    "id": "crew/displays/r001/gear-rack",
+    "id": "crew/displays/r002/gear-rack",
     "name": "Gear rack",
     "group": "Interiors",
     "category": "Racks and stands",
-    "path": "/assets/crew/displays/r001/gear-rack.glb",
+    "path": "/assets/crew/displays/r002/gear-rack.glb",
     "triangles": 2066,
     "materials": ["Enamel"]
   },
   {
-    "id": "crew/displays/r001/mannequin-plinth",
+    "id": "crew/displays/r002/mannequin-plinth",
     "name": "Mannequin plinth",
     "group": "Interiors",
     "category": "Racks and stands",
-    "path": "/assets/crew/displays/r001/mannequin-plinth.glb",
+    "path": "/assets/crew/displays/r002/mannequin-plinth.glb",
     "triangles": 284,
     "materials": ["Enamel"]
   },
   {
-    "id": "crew/displays/r001/practice-dummy",
+    "id": "crew/displays/r002/practice-dummy",
     "name": "Practice dummy",
     "group": "Interiors",
     "category": "Racks and stands",
-    "path": "/assets/crew/displays/r001/practice-dummy.glb",
+    "path": "/assets/crew/displays/r002/practice-dummy.glb",
     "triangles": 1738,
     "materials": ["Enamel"]
   },
   {
-    "id": "crew/displays/r001/suit-locker",
+    "id": "crew/displays/r002/suit-locker",
     "name": "Suit locker",
     "group": "Interiors",
     "category": "Racks and stands",
-    "path": "/assets/crew/displays/r001/suit-locker.glb",
+    "path": "/assets/crew/displays/r002/suit-locker.glb",
     "triangles": 2050,
     "materials": ["Enamel", "Sea glass"]
   },
   {
-    "id": "crew/displays/r001/suit-rack",
+    "id": "crew/displays/r002/suit-rack",
     "name": "Suit rack",
     "group": "Interiors",
     "category": "Racks and stands",
-    "path": "/assets/crew/displays/r001/suit-rack.glb",
+    "path": "/assets/crew/displays/r002/suit-rack.glb",
     "triangles": 1436,
     "materials": ["Enamel"]
   },
   {
-    "id": "crew/displays/r001/supply-crate",
+    "id": "crew/displays/r002/supply-crate",
     "name": "Supply crate",
     "group": "Interiors",
     "category": "Racks and stands",
-    "path": "/assets/crew/displays/r001/supply-crate.glb",
+    "path": "/assets/crew/displays/r002/supply-crate.glb",
     "triangles": 1388,
     "materials": ["Enamel"]
   },
