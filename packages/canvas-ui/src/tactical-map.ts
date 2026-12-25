@@ -9,6 +9,7 @@ import {
 import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
 import { hostile, type FactionRow } from "./factions";
 import { palette, type CanvasUI } from "./toolkit";
+import { markerColors, objectiveStar } from "./edge-markers";
 import {
   createMapView,
   MAP_PAPER,
@@ -553,6 +554,25 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         pixel: project(ps),
         radius: 18,
       });
+    // One mark on one spot: a task at a station has the mark of the station, and so has one that is
+    // beside it on a chart of the whole system.
+    const task = state.objective,
+      spot = task && project(task),
+      objective =
+        task &&
+        spot &&
+        !publicStations.some((ps) => {
+          const at = project(ps);
+          return Math.hypot(at.x - spot.x, at.y - spot.y) < 40;
+        })
+          ? {
+              id: "objective",
+              name: task.lines?.[0] ?? "Objective",
+              point: task,
+              pixel: spot,
+              radius: 16,
+            }
+          : undefined;
     for (const field of state.tactical?.fields ?? []) {
       const [x, y] = field.at;
       if (fieldOnScreen(field, project, r))
@@ -610,6 +630,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         pixel: project(goal),
         radius: 14,
       });
+    // After the waypoint: where both are one place, the menu is that of the waypoint.
+    if (objective) targets.push(objective);
     const contacts = new Map<string, ChartContact>();
     const scanned = [...(actions.chartContacts?.() ?? [])];
     for (const echo of scanner?.echoes ?? []) {
@@ -701,6 +723,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       docked,
       station,
       publicStations,
+      objective,
       onStation,
       dockedShipPixel,
       faction,
@@ -733,6 +756,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     for (const { x, y } of [
       ...known(state),
       ...(goal ? [goal] : []),
+      ...(state.objective ? [state.objective] : []),
       ...(station ? [station] : []),
       ...(state.tactical?.stations ?? []),
       ...(state.tactical?.fields ?? []).flatMap(({ loops }) =>
@@ -859,11 +883,39 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     if (near(pixel) || (marker && near(marker))) return;
     // A course set to a station or a gate: the place already has its name.
     if (chart.publicStations.some((q) => near(chart.project(q)))) return;
+    if (chart.objective && near(chart.objective.pixel)) return;
     const left = p.x > ui.width - 100;
     drawText(ui, "Waypoint", p.x + (left ? -18 : 18), p.y - 9, {
       size: 14,
       color: palette.gold,
       align: left ? "right" : undefined,
+    });
+  }
+  function drawObjective({ objective }: Chart, ship: Point) {
+    if (!objective) return;
+    // Plain words for what to do there, not a name.
+    const { pixel, name: words } = objective,
+      { x, y } = pixel,
+      c = ui.ctx;
+    c.save();
+    c.translate(x, y);
+    c.beginPath();
+    objectiveStar(c);
+    c.fillStyle = MAP_PAPER;
+    c.fill();
+    c.strokeStyle = markerColors.objective;
+    c.lineWidth = 1.8;
+    c.stroke();
+    c.restore();
+    const left = x > ui.width - 170,
+      at = x + (left ? -18 : 18),
+      align = left ? "right" : "left";
+    drawText(ui, words, at, y - 17, {
+      ...{ size: 14, width: 150, align },
+      color: markerColors.objective,
+    });
+    drawText(ui, range(ship, objective.point), at, y + 1, {
+      ...{ size: 13, width: 150, align },
     });
   }
   function drawFieldNames({ targets }: Chart) {
@@ -1269,6 +1321,13 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         label: "Set course",
         action: () => actions.courseTo?.(id.slice("pubstation:".length)),
       });
+    else if (id === "objective" && actions.courseTo)
+      entries.push({
+        id: "course",
+        icon: iconPainter("autopilot"),
+        label: "Set course",
+        action: () => actions.courseTo?.({ x: point.x, y: point.y }),
+      });
     else if (id === "goal") {
       if (nav.canPilot)
         entries.push({
@@ -1543,6 +1602,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
               targets.find((t) => spaceTargetId(t.id, nav) === chosen);
             if (mark) drawChosen(mark.pixel, mark.radius);
             if (goal) drawGoal(goal, chart, beacon);
+            drawObjective(chart, ship);
             drawHelm(state, chart, goal);
           },
         },

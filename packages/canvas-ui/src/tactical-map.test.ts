@@ -479,3 +479,28 @@ it("takes the gate before the planet it stands at, and the planet with another c
   clickAt(1000 - 72, 320);
   expect(select).toHaveBeenLastCalledWith("space:body:p");
 });
+
+it("shows the point of the task by its name, and sets the way to it", () => {
+  const courseTo = vi.fn();
+  const point = {
+      x: 15_000,
+      y: 0,
+      lines: ["Patrol point 1 of 4", "Slow down"],
+    },
+    { show, click, clickAt } = open({ courseTo }, { objective: point });
+  // Everything known fits between margins of 72 pixels.
+  click("chart-fit");
+  expect(show()).toEqual(
+    expect.arrayContaining(["Patrol point 1 of 4", "15 km"]),
+  );
+  clickAt(1000 - 72, 320);
+  click("Set course");
+  expect(courseTo).toHaveBeenCalledWith({ x: 15_000, y: 0 });
+  // One that leads to a station has the mark of that station.
+  const stations = [
+    { id: "k", kind: "station" as const, name: "Keystone", x: 15_100, y: 0 },
+  ];
+  expect(show({ tactical: { ...tactical, stations } })).not.toContain(
+    "Patrol point 1 of 4",
+  );
+});

@@ -564,8 +564,8 @@ export type GameUIActions = FireActions &
       systemId: string,
       invalidate: () => void,
     ): Survey | undefined;
-    /** To a station or jump gate: the way there, and the autopilot when the player may fly. */
-    courseTo?(id: string): void;
+    /** To a station, a jump gate or the point of a task: the way there, and the autopilot when the player may fly. */
+    courseTo?(to: string | { x: number; y: number }): void;
     /** Keeps how the chart was left beyond this page. */
     chartView?: {
       read(): ChartView | undefined;
@@ -1406,7 +1406,15 @@ export function createGameUI(
         ...track,
       });
     };
-    add("waypoint", state.tactical?.waypoint);
+    const course = state.tactical?.waypoint,
+      task = state.objective;
+    // A course to the point of the task: that has its own mark, which says more.
+    if (
+      !course ||
+      !task ||
+      Math.hypot(course.x - task.x, course.y - task.y) > 1
+    )
+      add("waypoint", course);
     const locked = state.markerTarget;
     add("target", locked, false, { key: locked?.key, vitals: locked?.vitals });
     const details = state.objectDetails;
