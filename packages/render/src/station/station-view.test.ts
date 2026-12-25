@@ -41,6 +41,7 @@ import {
 import { stationKitFaction } from "../station-kit/paints";
 import { wallRun } from "../station-kit/runs";
 import { createStationExteriors, stationRoofs } from "./exterior";
+import { stationFronts } from "./facades";
 
 const KEYSTONE = { id: "k", planId: "keystone", planRevision: 1 };
 function setup() {
@@ -433,6 +434,44 @@ it("lets the roof of a hangar fade over the bay, and come back the same way", ()
   at(10000);
   expect(mesh("station-exterior:roof:h1").isEnabled()).toBe(false);
   clock.mockRestore();
+  outside.dispose();
+  engine.dispose();
+});
+
+it("opens a bay two storeys high from its floor to its roof", () => {
+  const { scene, engine } = setup(),
+    { plan } = stationStructure("keystone", 2)!,
+    compiled = stationStructure(plan.id, plan.revision)!,
+    pads = plan.berths.filter(({ kind }) => kind === "pad");
+  // Nothing crosses the mouth halfway up: only the beam at its very top does.
+  const across = stationFronts(compiled, new Map(), new Set()).flatMap(
+    ({ elevationM, facade }) =>
+      facade.parts.flatMap(({ id, over }) =>
+        pads.some(({ room }) => room === over) && /mouth/.test(id)
+          ? [elevationM]
+          : [],
+      ),
+  );
+  expect(new Set(across)).toEqual(new Set([plan.deckPitchM]));
+  // The roof belongs to the bay, not to the open storey under it.
+  const outside = createStationExteriors(scene, { glassFadeMs: 0 }),
+    camera = new FreeCamera("c", new Vector3(30, 200, 30), scene),
+    names = () => {
+      outside.update(
+        [{ id: "k", planId: plan.id, planRevision: 2, x: 0, y: 0, heading: 0 }],
+        { x: 0, y: 0 },
+        undefined,
+        camera,
+        720,
+      );
+      return scene.meshes.filter((m) => m.isEnabled()).map(({ name }) => name);
+    };
+  for (const { room } of pads) {
+    outside.setOpenRoofs("k", new Set());
+    expect(names()).toContain(`station-exterior:roof:${room}`);
+    outside.setOpenRoofs("k", new Set([room]));
+    expect(names()).not.toContain(`station-exterior:roof:${room}`);
+  }
   outside.dispose();
   engine.dispose();
 });

@@ -143,6 +143,13 @@ export function isOnRoof(
   );
 }
 
+/** The bay whose roof this is: it opens for a ship. A bay two storeys high has it over its upper one. */
+export const bayUnderRoof = (
+  station: CompiledStation,
+  room: CompiledStationRoom,
+): string | undefined =>
+  [room.id, ...room.below].find((id) => station.rooms.get(id)?.kind === "bay");
+
 /** The batteries that reach over a roof; level roof may belong to several rooms. */
 export const batteriesOver = (
   station: CompiledStation,
@@ -292,12 +299,9 @@ function* buildExterior(
   const items = stationRoofItems(plan),
     batteries = stationRoofBatteries(plan);
   for (const { room, rect } of stationRoofs(station)) {
-    const own = room.kind === "bay";
-    if (own && !bayRoofs.has(room.id))
-      bayRoofs.set(
-        room.id,
-        createStationGeometry(stationWingRow(plan, room.wing)),
-      );
+    const own = bayUnderRoof(station, room);
+    if (own && !bayRoofs.has(own))
+      bayRoofs.set(own, createStationGeometry(stationWingRow(plan, room.wing)));
     const { origin, angle } = turn(room.wing),
       [x0, y0, x1, y1] = rect,
       size = { w: x1 - x0, d: y1 - y0 },
@@ -327,10 +331,10 @@ function* buildExterior(
       } else
         pieces.roofGlass(place(shellOf(room.wing)), { ...size, part: "glow" });
     } else
-      pieces.roof(place(own ? bayRoofs.get(room.id)! : shellOf(room.wing)), {
+      pieces.roof(place(own ? bayRoofs.get(own)! : shellOf(room.wing)), {
         ...size,
         room: room.id,
-        bay: own,
+        bay: !!own,
         clear: fields
           .filter((field) => isOnRoof(station, field, room))
           .map(rectOf),
@@ -342,7 +346,7 @@ function* buildExterior(
       });
     for (const { at, component, quarterTurns } of standing)
       pieces.roofItem?.(
-        place(own ? bayRoofs.get(room.id)! : shellOf(room.wing)).at(
+        place(own ? bayRoofs.get(own)! : shellOf(room.wing)).at(
           at[0] - x0,
           at[1] - y0,
           0,
