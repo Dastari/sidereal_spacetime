@@ -751,7 +751,10 @@ export class CanvasUI {
       if (item.above) above.push(item);
       else paint(item);
     }
-    const closed = previous.filter((o) => !live.some((l) => l.id === o.id));
+    // Those above are painted last, and are not closed because of that.
+    const closed = previous.filter(
+      (o) => ![...live, ...above].some((l) => l.id === o.id),
+    );
     this.paintLeaving(closed, live, now, still);
     above.forEach(paint);
     this.overlayQueue = [];

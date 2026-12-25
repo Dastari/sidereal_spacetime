@@ -99,6 +99,17 @@ it.each([
   expect(state.there).toBe(true);
 });
 
+it("costs nothing while nobody types", () => {
+  const { ui, press, advance } = mount(true);
+  press(A);
+  const before = ui.paintMetrics().repaints;
+  for (let i = 0; i < 20; i++) {
+    advance(40);
+    ui.paint();
+  }
+  expect(ui.paintMetrics().repaints).toBe(before);
+});
+
 it("goes when its field goes", () => {
   const { state, press, open, paint } = mount(false);
   press(A);
