@@ -2548,6 +2548,7 @@ export default function App({
           cells: aboardHere(c.db.ownShipVoxelDamage.iter()),
           rooms: aboardHere(c.db.ownShipAtmosphere.iter()),
           routes: aboardHere(c.db.ownShipServiceRoutes.iter()),
+          grid: shipPower,
           at: actorShipLocalPos(c.db, ship.id),
         })
       : [];

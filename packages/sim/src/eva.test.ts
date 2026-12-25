@@ -11,6 +11,7 @@ import {
   evaRecaptureShip,
   evaEntryThrough,
   evaExitThrough,
+  inDoorwayLane,
   evaImpactDamage,
   evaPushOut,
   evaReference,
@@ -248,6 +249,19 @@ describe("doorway hand-off (deck frame ↔ outside, same point)", () => {
     expect(evaExitThrough(model, atLine, hatch.along, OPEN)).toBeUndefined();
     const deeper: [number, number] = [atLine[0] - 0.5, atLine[1]];
     expect(evaExitThrough(model, deeper, hatch.normal, OPEN)).toBeUndefined();
+  });
+  it("who walks out at a slant ends at the jamb, and steps out beside it", () => {
+    for (const side of [-0.7, -0.4, 0.4, 0.7]) {
+      const jamb: [number, number] = [
+        atLine[0] + hatch.along[0] * side,
+        atLine[1] + hatch.along[1] * side,
+      ];
+      const entry = evaExitThrough(model, jamb, hatch.normal, OPEN)!;
+      expect(entry.id).toBe("airlock");
+      expect(evaBodyBlocked(model, inDoorwayLane(entry, jamb), OPEN)).toBe(
+        false,
+      );
+    }
   });
   it("the exit point is free space for the EVA body, and entry needs to go deeper (hysteresis)", () => {
     expect(evaBodyBlocked(model, atLine, OPEN)).toBe(false);

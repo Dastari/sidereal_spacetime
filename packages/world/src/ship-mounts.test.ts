@@ -502,7 +502,7 @@ test("rejects incompatible items, oversized components, CAS conflicts, and unaut
       expectedRevision: 1n,
       operationId: "alice-pistol",
     }),
-  ).toThrow(/not a mountable ship component/);
+  ).toThrow(/Not a part of a ship/);
 
   // Oversized LG reactor rejected in SM frame.
   expect(() =>
@@ -513,7 +513,7 @@ test("rejects incompatible items, oversized components, CAS conflicts, and unaut
       expectedRevision: 1n,
       operationId: "alice-oversize",
     }),
-  ).toThrow(/exceeds frame/);
+  ).toThrow(/Too large/);
 
   // CAS mismatch rejected.
   expect(() =>
