@@ -176,6 +176,31 @@ export const shipWake = table(
     jumpedMicros: t.u64(),
   },
 );
+/** Private (#1465): two ships whose pilots agreed to work together through a skill. */
+export const skillPact = table(
+  {
+    name: "skill_pact",
+    indexes: [
+      { accessor: "by_ship", algorithm: "btree", columns: ["shipId"] },
+      { accessor: "by_other", algorithm: "btree", columns: ["otherShipId"] },
+    ],
+  },
+  {
+    key: t.string().primaryKey(),
+    /** The skill. */
+    kind: t.string(),
+    /** The ship of the one who has the skill, and who flies it. */
+    shipId: t.string(),
+    characterId: t.string(),
+    /** The ship that came along, and who said yes. */
+    otherShipId: t.string(),
+    otherId: t.string(),
+    /** Convoy: why the other ship cannot jump. */
+    note: t.string(),
+    /** Convoy: the jump has begun. It is good for one. */
+    used: t.bool(),
+  },
+);
 /** Private (#1465): something a player set down with a skill. */
 export const placedGear = table(
   {

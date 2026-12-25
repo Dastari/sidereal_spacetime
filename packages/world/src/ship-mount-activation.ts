@@ -118,7 +118,7 @@ import { isShipLockedInTransit } from "./transit-gate";
 import { ownGameShipAccess } from "./game-ship-access-authority";
 import { shipsActivelyDocked } from "./eva-docking";
 import { ABILITY_RULES } from "@sidereal/content/progression";
-import { effectsOf, pushedParts } from "./ability-state";
+import { effectsOf, lockBroken, pushedParts } from "./ability-state";
 import { rememberedSight, saveSight } from "./scanner-sight";
 import { drivesOf } from "./ship-running";
 import {
@@ -1556,6 +1556,7 @@ function missileSolution(
   if (
     !field ||
     !target ||
+    lockBroken(ctx.db, target.shipId, ctx.timestamp.microsSinceUnixEpoch) ||
     isShipLockedInTransit(ctx.db, target.shipId) ||
     shipsActivelyDocked(ctx.db, rig.shipId, target.shipId) ||
     isShipLost(ctx, target.shipId) ||
@@ -1611,6 +1612,8 @@ function released(row: Lock): Lock {
     dueMicros: NEVER,
   };
 }
+export const releaseLock = (ctx: Context, row: Lock) =>
+  void ctx.db.shipMissileLock.shipId.update(released(row));
 export function setMissileLock(
   ctx: Context,
   command: Omit<MountCommand, "mountId"> & MissileChoice,

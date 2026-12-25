@@ -461,10 +461,13 @@ export type GameUIState = {
   objectMenuAt?: { x: number; y: number };
   /** Something chest-high stands before the player, with free floor behind it. */
   vaultPrompt?: boolean;
-  /** Somebody beside the player offers their map (#471). */
-  mapOffer?: { characterId: string; name: string };
-  /** Somebody throws the player a line from an airlock. */
-  lineOffer?: { characterId: string; name: string };
+  /** What somebody offers the player with a skill (#471, #1465), and the words of the button. */
+  offer?: {
+    characterId: string;
+    ability: string;
+    name: string;
+    label: string;
+  };
   /** What the running skill of the player does (#471). */
   skillNote?: string;
   /** On a station: the panel of the lift the player stands in. */
@@ -638,8 +641,7 @@ export type GameUIActions = FireActions &
     /** Press a learned skill (#471). The server decides what it does. */
     useAbility?: (ability: string) => void;
     readyAbility?: (ability: string, slot: number) => void;
-    acceptMap?: (characterId: string) => void;
-    acceptLine?: (characterId: string) => void;
+    acceptOffer?: (characterId: string, ability: string) => void;
     /** While dead: come back at this beacon (Rally Point), or as usual. */
     comeBackAt?: (beaconId: string, yes: boolean) => void;
     /** Patch a broken part or a hole by hand; the id is that of its trouble. */
@@ -1101,13 +1103,13 @@ export function createGameUI(
     // Weapons of a ship reload by themselves.
     if (on("reload") && !menu && rearmState()) return true;
     if (
-      numbered("helm-skill", 2) &&
+      numbered("helm-skill", 3) &&
       !menu &&
       !inventory?.isOpen() &&
       state.status === "ready" &&
       atHelm()
     )
-      return pressAbility("helm", numbered("helm-skill", 2)! - 1);
+      return pressAbility("helm", numbered("helm-skill", 3)! - 1);
     if (
       (numbered("group", 6) || on("lock")) &&
       !menu &&
@@ -2708,13 +2710,10 @@ export function createGameUI(
           },
         );
       }
-      const { mapOffer, lineOffer } = state;
+      const { offer } = state;
       let offered: Rect | undefined;
-      // A line may save a life, so it goes before a map.
-      if ((lineOffer || mapOffer) && !talk && state.vitals?.state !== "dead") {
-        const label = lineOffer
-            ? actionText("Take the line of", lineOffer.name)
-            : actionText("Take the map of", mapOffer!.name),
+      if (offer && !talk && state.vitals?.state !== "dead") {
+        const { label, characterId, ability } = offer,
           wide = Math.min(w - 24, buttonWidth(ui, label));
         offered = {
           ...vault,
@@ -2724,13 +2723,10 @@ export function createGameUI(
         };
         drawButton(
           ui,
-          lineOffer ? "line-offer" : "map-offer",
+          "skill-offer",
           label,
           offered,
-          () =>
-            lineOffer
-              ? currentActions.acceptLine?.(lineOffer.characterId)
-              : currentActions.acceptMap?.(mapOffer!.characterId),
+          () => currentActions.acceptOffer?.(characterId, ability),
           {
             align: "center",
             fontSize: 16,
@@ -2740,7 +2736,7 @@ export function createGameUI(
         );
       }
       let noteAt: Rect | undefined;
-      if (state.skillNote && !state.seated && !talk && !menu) {
+      if (state.skillNote && !talk && !menu) {
         // Above the action bar, and above whatever stands there already.
         let bottom = bar.y - 6;
         const left = Math.max(12, bar.x),

@@ -19,6 +19,8 @@ type WriteDb = Context["db"];
 
 const CALLED = "called-shot";
 export const AIR_CACHE = "air-cache";
+export const BREAK_LOCK = "break-lock";
+export const CONVOY = "convoy";
 export const LAST_STAND = "last-stand";
 export const NUMB = "numb";
 export const RALLY = "rally-point";
@@ -145,6 +147,17 @@ export function focusedSector(
 ) {
   const row = db.shieldFocus?.shipId.find(shipId);
   return row && row.untilMicros > now ? row.sector : undefined;
+}
+
+/** Break Lock: for a moment nobody can aim a missile at this ship. */
+export function lockBroken(
+  db: Partial<Pick<Db, "abilityCue" | "station">>,
+  shipId: string,
+  now: bigint,
+) {
+  const pilot =
+    db.abilityCue?.count() && db.station?.shipId.find(shipId)?.occupantId;
+  return !!pilot && !!cueUntil(db, pilot, BREAK_LOCK, now);
 }
 
 /** Called Shot: the part of another ship that the pilot of this one marked. */

@@ -245,6 +245,11 @@ import {
   type AirCacheState,
   type ShipWakeState,
 } from "./space-finds";
+import {
+  createShipSkillFx,
+  type ShipCueState,
+  type ShipPactState,
+} from "./ship-skill-fx";
 import { createMedkitFx, type MedkitUseState } from "./medkit-fx";
 export type { RemoteCrewState } from "./crew/remote-crew";
 export {
@@ -542,6 +547,9 @@ export type SceneState = {
   /** Tanks of air that players left in space, and trails of ships that jumped (#1465). */
   airCaches?: readonly AirCacheState[];
   shipWakes?: readonly ShipWakeState[];
+  /** Skills of pilots at work on ships, and ships that work together. */
+  shipCues?: readonly ShipCueState[];
+  shipPacts?: readonly ShipPactState[];
   /** Damaged parts of this ship that glow through walls: object id and what is left of them. */
   faults?: readonly FaultState[];
   heading: number;
@@ -2046,6 +2054,16 @@ async function buildWorld(
     onMesh: (mesh) => includeLocalGlowMesh(mesh),
     nowMicros: () => Date.now() * 1000,
   });
+  const shipSkills = createShipSkillFx(scene, {
+    shipOf: (id) =>
+      id === state.mountShipId
+        ? prefabBinding && !shipRoot.isDisposed()
+          ? { root: shipRoot, ...prefabBinding }
+          : undefined
+        : remoteShips?.activationTarget(id),
+    reducedMotion: () => !!state.reducedMotion,
+    nowMicros: () => Date.now() * 1000,
+  });
   const partMark = createPartMark(
     scene,
     (id) => remoteShips?.activationTarget(id),
@@ -3534,6 +3552,11 @@ async function buildWorld(
       state.airCaches ?? [],
       state.shipWakes ?? [],
       displayed,
+      pixelsPerM(),
+    );
+    shipSkills.update(
+      state.shipCues ?? [],
+      state.shipPacts ?? [],
       pixelsPerM(),
     );
     salvageDrones.update(state.salvageDrones, displayed, dt, Date.now());
@@ -5354,6 +5377,7 @@ async function buildWorld(
       combatFx?.dispose();
       medkitFx.dispose();
       abilityFx.dispose();
+      shipSkills.dispose();
       placedGear.dispose();
       spaceFinds.dispose();
       partMark.dispose();

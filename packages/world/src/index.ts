@@ -525,6 +525,7 @@ import * as abilityTables from "./ability-tables";
 import * as airCaches from "./air-cache";
 import * as placedGear from "./placed-gear";
 import * as shipWakes from "./ship-wake";
+import * as skillPacts from "./skill-pacts";
 import * as abilities from "./abilities";
 import { ventedUntil } from "./ability-state";
 import * as medkits from "./medkit-use";
@@ -2759,7 +2760,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stationDocking.stepStationBerths(ctx);
     stationCargo.stepStationCargo(ctx);
     transitGate.stepTransitGatesTick(ctx);
-    jumpDrive.stepShipJumpDrives(ctx);
+    jumpDrive.stepShipJumpDrives(ctx, (shipId) =>
+      skillPacts.convoyWaitsMicros(ctx, shipId),
+    );
     shipTows.stepShipTows(ctx);
     shipLogic.stepShipLogic(ctx);
     shipMountActivations.stepShipDefense(ctx);
@@ -3012,6 +3015,11 @@ export const acceptMapOffer = db.reducer(
 export const acceptLineOffer = db.reducer(
   { characterId: t.string() },
   auth.gameAction(alive(abilities.acceptLine), true),
+);
+/** Additive (#1465): say yes to what the pilot of another ship offers. */
+export const acceptSkillOffer = db.reducer(
+  { characterId: t.string(), ability: t.string() },
+  auth.gameAction(alive(abilities.acceptSkillOffer), true),
 );
 /** Additive (#1465): the fallen choose to come back at the beacon of a friend, or not to. */
 export const comeBackAtBeacon = db.reducer(
@@ -3321,6 +3329,18 @@ export const visibleAirCaches = db.view(
   { name: "visible_air_caches", public: true },
   t.array(airCaches.cacheProjection),
   auth.gameView(airCaches.visibleCachesView),
+);
+/** Additive (#1465): ships that work together through a skill. */
+export const visibleSkillPacts = db.view(
+  { name: "visible_skill_pacts", public: true },
+  t.array(skillPacts.pactProjection),
+  auth.gameView(skillPacts.visiblePactsView),
+);
+/** Additive (#1465): signs of the skills of pilots on their ships. */
+export const visibleShipCues = db.view(
+  { name: "visible_ship_cues", public: true },
+  t.array(skillPacts.shipCueProjection),
+  auth.gameView(skillPacts.visibleShipCuesView),
 );
 /** Additive (#1465): trails of ships that jumped. */
 export const visibleShipWakes = db.view(
@@ -6293,7 +6313,18 @@ export const requestShipJumpDrive = db.reducer(
     targetY: t.f64(),
     targetName: t.string(),
   },
-  auth.gameAction(alive(jumpDrive.requestShipJumpDrive), true),
+  auth.gameAction(
+    alive(
+      (
+        ctx: Parameters<typeof jumpDrive.requestShipJumpDrive>[0],
+        args: jumpDrive.RequestShipJumpDriveArgs,
+      ) => {
+        if (jumpDrive.requestShipJumpDrive(ctx, args))
+          skillPacts.jumpTogether(ctx, args);
+      },
+    ),
+    true,
+  ),
 );
 export const cancelShipJumpDrive = db.reducer(
   {

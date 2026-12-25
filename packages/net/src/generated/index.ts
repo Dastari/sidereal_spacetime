@@ -40,6 +40,7 @@ import AcceptIdentityLinkReducer from "./accept_identity_link_reducer";
 import AcceptLineOfferReducer from "./accept_line_offer_reducer";
 import AcceptMapOfferReducer from "./accept_map_offer_reducer";
 import AcceptShipDockReducer from "./accept_ship_dock_reducer";
+import AcceptSkillOfferReducer from "./accept_skill_offer_reducer";
 import ActivateInventoryHotbarReducer from "./activate_inventory_hotbar_reducer";
 import AnswerLawReducer from "./answer_law_reducer";
 import ApplyShipDraftOperationReducer from "./apply_ship_draft_operation_reducer";
@@ -515,6 +516,7 @@ import VisibleSalvageItemsRow from "./visible_salvage_items_table";
 import VisibleShieldImpactsRow from "./visible_shield_impacts_table";
 import VisibleShipBarrelsRow from "./visible_ship_barrels_table";
 import VisibleShipCoversRow from "./visible_ship_covers_table";
+import VisibleShipCuesRow from "./visible_ship_cues_table";
 import VisibleShipDescriptionsRow from "./visible_ship_descriptions_table";
 import VisibleShipDockingLinksRow from "./visible_ship_docking_links_table";
 import VisibleShipExhaustRow from "./visible_ship_exhaust_table";
@@ -532,6 +534,7 @@ import VisibleShipWakesRow from "./visible_ship_wakes_table";
 import VisibleShipWoundsRow from "./visible_ship_wounds_table";
 import VisibleShipsRunningDarkRow from "./visible_ships_running_dark_table";
 import VisibleShopShelvesRow from "./visible_shop_shelves_table";
+import VisibleSkillPactsRow from "./visible_skill_pacts_table";
 import VisibleStationBerthsRow from "./visible_station_berths_table";
 import VisibleStationCargoRow from "./visible_station_cargo_table";
 import VisibleStationDeliveriesRow from "./visible_station_deliveries_table";
@@ -1870,6 +1873,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipCoversRow),
+  visibleShipCues: __table({
+    name: 'visible_ship_cues',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipCuesRow),
   visibleShipDescriptions: __table({
     name: 'visible_ship_descriptions',
     indexes: [
@@ -1985,6 +1995,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShopShelvesRow),
+  visibleSkillPacts: __table({
+    name: 'visible_skill_pacts',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleSkillPactsRow),
   visibleStationBerths: __table({
     name: 'visible_station_berths',
     indexes: [
@@ -2114,6 +2131,7 @@ const reducersSchema = __reducers(
   __reducerSchema("accept_line_offer", AcceptLineOfferReducer),
   __reducerSchema("accept_map_offer", AcceptMapOfferReducer),
   __reducerSchema("accept_ship_dock", AcceptShipDockReducer),
+  __reducerSchema("accept_skill_offer", AcceptSkillOfferReducer),
   __reducerSchema("activate_inventory_hotbar", ActivateInventoryHotbarReducer),
   __reducerSchema("answer_law", AnswerLawReducer),
   __reducerSchema("apply_ship_draft_operation", ApplyShipDraftOperationReducer),

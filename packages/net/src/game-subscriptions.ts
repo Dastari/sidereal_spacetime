@@ -115,6 +115,8 @@ export const GAME_VIEW_KEYS = [
   "visiblePlacedGear",
   "visibleAirCaches",
   "visibleShipWakes",
+  "visibleSkillPacts",
+  "visibleShipCues",
   "ownShipComponentDamage",
   "ownShipServiceRoutes",
   "ownSupercruise",

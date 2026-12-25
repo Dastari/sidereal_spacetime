@@ -10,6 +10,9 @@ import { freshVitals } from "@sidereal/sim/combat-damage";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
 import { saveCharacter } from "./character-place";
 import { prefabPilotPose } from "@sidereal/sim/construction-pilot";
+import { spatialCell } from "@sidereal/sim/spatial-cells";
+import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
+import { saveShipMotion } from "./ship-place";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
 import { logicDeviceState, shipPrefabBinding } from "./ship-logic";
@@ -108,8 +111,48 @@ export function skilledWorld(...nodes: string[]) {
     });
     return id;
   };
+  /** Put a ship somewhere else in its system. */
+  const place = (id: string, x: number, y: number) =>
+    operator((ctx) => {
+      const { cellX, cellY } = spatialCell({ x, y });
+      saveShipMotion(ctx.db, {
+        ...shipMotionOf<ShipMotionRow>(ctx.db, id)!,
+        ...{ x, y, cellX: BigInt(cellX), cellY: BigInt(cellY) },
+      });
+    });
+  /** Somebody else in a ship of their own, so many metres beside this one. */
+  const wingman = (name: string, metres: number) => {
+    const other = w.connectDevPlayer(name),
+      { characterId: id, shipId: theirs } = w.enterPlayer(other, name);
+    others.set(id, other);
+    expect(
+      call(other.auth, (ctx) => worldModule.claimInputControl(ctx, {})),
+    ).toBe("");
+    operator((ctx) => {
+      const own = shipMotionOf<ShipMotionRow>(ctx.db, shipId)!;
+      saveShipMotion(ctx.db, {
+        ...shipMotionOf<ShipMotionRow>(ctx.db, theirs)!,
+        ...{ systemId: own.systemId, vx: own.vx, vy: own.vy },
+      });
+    });
+    const { x, y } = shipMotionOf<ShipMotionRow>(db, shipId)!;
+    place(theirs, x + metres, y);
+    return { id, shipId: theirs };
+  };
   return {
-    ...{ w, db, me, shipId, operator, learn, stand, vitals, friend },
+    ...{
+      w,
+      db,
+      me,
+      shipId,
+      operator,
+      learn,
+      stand,
+      vitals,
+      friend,
+      wingman,
+      place,
+    },
     healthOf: (id: string) => db.characterVitals.characterId.find(id).health,
     call: (act: (ctx: any) => void) => call(session.auth, act),
     upgrade: () => ({ session } = w.upgradeBastionToRepairBay(session, shipId)),
@@ -177,23 +220,32 @@ export function openDoor(p: Skilled, doorId: string) {
   });
 }
 /** Take the pilot's seat of the own ship. */
-export function sitAtHelm(p: Skilled) {
-  const { doc, catalog } = shipPrefabBinding(p.db, p.shipId)!;
+export function sitAtHelm(p: Skilled, other?: { id: string; shipId: string }) {
+  const { doc, catalog } = shipPrefabBinding(p.db, other?.shipId ?? p.shipId)!;
   const [x, y] = prefabPilotPose(
     prefabFlightModel(doc, catalog).station!,
   ).approach;
-  p.stand(x, y);
+  p.operator((ctx) =>
+    saveCharacter(ctx, {
+      ...ctx.db.character.id.find(other?.id ?? p.me),
+      localX: x,
+      localY: y,
+    }),
+  );
   p.w.stepWorldTicks(1);
-  const [seat] = p.see("ownAuthoredFlights");
+  const [seat] = other
+    ? p.seenBy(other.id, "ownAuthoredFlights")
+    : p.see("ownAuthoredFlights");
   expect(
-    p.call((ctx) =>
-      worldModule.enterAuthoredPilot(ctx, {
-        stationId: seat.stationId,
-        expectedStationRevision: BigInt(
-          String(seat.stationRevision).replace("n", ""),
-        ),
-        operationId: "abilities-helm",
-      }),
+    (other ? (act: (ctx: any) => void) => p.callAs(other.id, act) : p.call)(
+      (ctx) =>
+        worldModule.enterAuthoredPilot(ctx, {
+          stationId: seat.stationId,
+          expectedStationRevision: BigInt(
+            String(seat.stationRevision).replace("n", ""),
+          ),
+          operationId: "abilities-helm" + (other?.id ?? ""),
+        }),
     ),
   ).toBe("");
 }

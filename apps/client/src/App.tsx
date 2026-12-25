@@ -112,7 +112,8 @@ import { RESCUE_LOOK, rescueState } from "./rescue";
 import {
   createAbilityClock,
   beaconToComeBack,
-  lineOffer,
+  skillOffer,
+  convoyNote,
   findsOnChart,
   mapOffer,
   skillNote,
@@ -2461,7 +2462,11 @@ export default function App({
   const airCaches =
       c && ready && actor?.connected ? [...c.db.visibleAirCaches.iter()] : [],
     shipWakes =
-      c && ready && actor?.connected ? [...c.db.visibleShipWakes.iter()] : [];
+      c && ready && actor?.connected ? [...c.db.visibleShipWakes.iter()] : [],
+    shipCues =
+      c && ready && actor?.connected ? [...c.db.visibleShipCues.iter()] : [],
+    shipPacts =
+      c && ready && actor?.connected ? [...c.db.visibleSkillPacts.iter()] : [];
   const medkit = medkitClock.current.read(
     c && ready
       ? [...c.db.ownMedkitUse.iter()].find(
@@ -3404,32 +3409,33 @@ export default function App({
                 ),
     vaultPrompt:
       vaultHere && !assignment.notice && !seated && !constructionSeat,
-    lineOffer: evaBody && lineOffer(abilityCues),
     skillNote: takenMap?.news
       ? `You have the map of ${nameText(takenMap.name)} now`
-      : c && abilityCues.length
-        ? skillNote(
-            abilityCues,
-            actor?.id,
-            learned,
-            (id) =>
-              [...c.db.currentInteriorCrew.iter()].find(
-                (b) => b.characterId === id,
-              )?.name ??
-              [...c.db.visibleEvaBodies.iter()].find(
-                (b) => b.characterId === id,
-              )?.name,
-            (id) => prefabDetailsOf(PREFAB_OBJECT_PREFIX + id)?.name,
-            (id) => {
-              const part = [...c.db.ownShipComponentDamage.iter()].find(
-                (row) => row.shipId === actor?.shipId && row.objectId === id,
-              );
-              return part ? part.hp / part.maxHp : 1;
-            },
-          )
-        : undefined,
-    mapOffer:
-      c && ready && actor?.connected && !seated && abilityCues.length
+      : (convoyNote(shipPacts) ??
+        (c && abilityCues.length
+          ? skillNote(
+              abilityCues,
+              actor?.id,
+              learned,
+              (id) =>
+                [...c.db.currentInteriorCrew.iter()].find(
+                  (b) => b.characterId === id,
+                )?.name ??
+                [...c.db.visibleEvaBodies.iter()].find(
+                  (b) => b.characterId === id,
+                )?.name,
+              (id) => prefabDetailsOf(PREFAB_OBJECT_PREFIX + id)?.name,
+              (id) => {
+                const part = [...c.db.ownShipComponentDamage.iter()].find(
+                  (row) => row.shipId === actor?.shipId && row.objectId === id,
+                );
+                return part ? part.hp / part.maxHp : 1;
+              },
+            )
+          : undefined)),
+    offer:
+      skillOffer(abilityCues) ??
+      (c && ready && actor?.connected && !seated && abilityCues.length
         ? mapOffer(
             abilityCues.filter(
               (cue) =>
@@ -3457,7 +3463,7 @@ export default function App({
                     y: b.localY,
                   })),
           )
-        : undefined,
+        : undefined),
     stationLift: onStationWays ? stationWays?.lift : undefined,
     // A door concerns the person less than drones that are about to shoot.
     stationNotice: onStationWays
@@ -5409,15 +5415,20 @@ export default function App({
                         slot,
                       }),
                     ),
-                  acceptMap: (characterId) =>
+                  acceptOffer: (characterId, ability) =>
                     void perform(async () => {
+                      const { reducers: ask } = connection.current!;
+                      if (ability === "throw-line")
+                        return ask.acceptLineOffer({ characterId });
+                      if (ability !== "map-swap")
+                        return ask.acceptSkillOffer({ characterId, ability });
                       const { db, reducers } = connection.current!,
                         sign = [...db.visibleAbilityCues.iter()].find(
                           (cue) =>
                             cue.characterId === characterId &&
                             cue.ability === "map-swap",
                         ),
-                        name = live.current.uiState.mapOffer?.name ?? "";
+                        name = live.current.uiState.offer?.name ?? "";
                       await reducers.acceptMapOffer({ characterId });
                       const taken = {
                         sign: `${characterId}@${sign?.startedMicros}`,
@@ -5434,12 +5445,6 @@ export default function App({
                         5000,
                       );
                     }),
-                  acceptLine: (characterId) =>
-                    void perform(() =>
-                      connection.current!.reducers.acceptLineOffer({
-                        characterId,
-                      }),
-                    ),
                   comeBackAt: (gearId, yes) =>
                     void perform(() =>
                       connection.current!.reducers.comeBackAtBeacon({
@@ -6921,6 +6926,8 @@ export default function App({
       placedGear,
       airCaches,
       shipWakes,
+      shipCues,
+      shipPacts,
       kneeling: !!actor && kneeling.has(actor.id),
       faults: [
         ...(c && ready && actor?.connected && learned("fault-finder")

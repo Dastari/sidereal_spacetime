@@ -12,6 +12,7 @@ import AcceptIdentityLinkReducer from "../accept_identity_link_reducer";
 import AcceptLineOfferReducer from "../accept_line_offer_reducer";
 import AcceptMapOfferReducer from "../accept_map_offer_reducer";
 import AcceptShipDockReducer from "../accept_ship_dock_reducer";
+import AcceptSkillOfferReducer from "../accept_skill_offer_reducer";
 import ActivateInventoryHotbarReducer from "../activate_inventory_hotbar_reducer";
 import AnswerLawReducer from "../answer_law_reducer";
 import ApplyShipDraftOperationReducer from "../apply_ship_draft_operation_reducer";
@@ -286,6 +287,7 @@ export type AcceptIdentityLinkParams = __Infer<typeof AcceptIdentityLinkReducer>
 export type AcceptLineOfferParams = __Infer<typeof AcceptLineOfferReducer>;
 export type AcceptMapOfferParams = __Infer<typeof AcceptMapOfferReducer>;
 export type AcceptShipDockParams = __Infer<typeof AcceptShipDockReducer>;
+export type AcceptSkillOfferParams = __Infer<typeof AcceptSkillOfferReducer>;
 export type ActivateInventoryHotbarParams = __Infer<typeof ActivateInventoryHotbarReducer>;
 export type AnswerLawParams = __Infer<typeof AnswerLawReducer>;
 export type ApplyShipDraftOperationParams = __Infer<typeof ApplyShipDraftOperationReducer>;

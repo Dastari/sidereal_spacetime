@@ -21,7 +21,7 @@ export const ABILITY_ACTIONS: Readonly<
   Record<AbilitySeat, readonly ActionId[]>
 > = Object.freeze({
   foot: ["skill-1", "skill-2", "skill-3"],
-  helm: ["helm-skill-1", "helm-skill-2"],
+  helm: ["helm-skill-1", "helm-skill-2", "helm-skill-3"],
 });
 export const ABILITY_ICONS: Readonly<Record<string, KitIcon>> = Object.freeze({
   brace: "shield",
@@ -39,6 +39,8 @@ export const ABILITY_ICONS: Readonly<Record<string, KitIcon>> = Object.freeze({
   "shift-shields": "shield",
   "redline+": "flame",
   "called-shot": "crosshair",
+  "break-lock": "scan",
+  convoy: "warp",
 });
 
 /** The ability on this key, if a learned one lies there. */

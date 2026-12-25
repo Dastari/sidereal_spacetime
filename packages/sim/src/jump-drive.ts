@@ -413,6 +413,8 @@ export interface JumpDriveStepEnv {
   readonly powerAvailableKw: number;
   /** From the ship to its target; the time in hyperspace follows it. Only read as the ship goes in. */
   readonly distanceM: number;
+  /** Convoy: a ship that is ready keeps its charge for as long as the others still load. */
+  readonly waitsMicros?: bigint;
 }
 
 export type JumpDriveEvent =
@@ -510,7 +512,7 @@ export function stepJumpDriveSequence(
       state.energyRequiredMJ,
       state.energyChargedMJ + (effectiveKw / 1000) * dtSeconds,
     );
-    if (charged + EPSILON >= state.energyRequiredMJ) {
+    if (charged + EPSILON >= state.energyRequiredMJ && !env.waitsMicros) {
       return {
         state: {
           ...state,
@@ -529,8 +531,10 @@ export function stepJumpDriveSequence(
       now > state.phaseStartedAtMicros ? now - state.phaseStartedAtMicros : 0n;
     const remainingSeconds =
       (state.energyRequiredMJ - charged) / (effectiveKw / 1000);
-    const estDurationMicros =
-      elapsedMicros + BigInt(Math.max(1, Math.ceil(remainingSeconds * 1e6)));
+    const ownMicros = BigInt(Math.max(1, Math.ceil(remainingSeconds * 1e6))),
+      waits = env.waitsMicros ?? 0n,
+      estDurationMicros =
+        elapsedMicros + (waits > ownMicros ? waits : ownMicros);
     return {
       state: {
         ...state,
