@@ -114,6 +114,12 @@ export const SHIP_PLANS: readonly ShipPrefabDocumentV1[] = [
   ...FACTION_SHUTTLES,
 ];
 
+/** The small shuttles, one of each make. */
+export const SHUTTLES: readonly string[] = [
+  SHUTTLE_PLAN,
+  ...FACTION_SHUTTLES,
+].map(({ id }) => id);
+
 /** Templates expressible and editable with the ordinary Shipyard grammar tools. */
 export const EDITABLE_PREFAB_SHIPS = PREFAB_SHIPS.filter(
   (ship) => !ship.authoredGameplay,
