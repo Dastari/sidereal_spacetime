@@ -31,6 +31,7 @@ import { itemDefinitions } from "./item-definitions";
 import { DIALOGUES } from "@sidereal/content/stories/dialogues";
 import { QUESTS } from "@sidereal/content/stories/quests";
 import { REACTIONS } from "@sidereal/content/stories/reactions";
+import { DRAFT_SCENES } from "@sidereal/content/stories/scene-drafts";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 
@@ -64,6 +65,17 @@ function authoredRule(kind: DefinitionKind, id: string): object | undefined {
     return Object.hasOwn(REACTIONS, id) ? REACTIONS[id] : undefined;
   return undefined;
 }
+/** Unpublished example drafts visible only to authorised editors; never live until published. */
+function draftExamples(
+  kind: DefinitionKind,
+): readonly { readonly definitionId: string; readonly payload: object }[] {
+  if (kind === "scene")
+    return Object.entries(DRAFT_SCENES).map(([definitionId, payload]) => ({
+      definitionId,
+      payload,
+    }));
+  return [];
+}
 
 /** The kinds that the account may read, and what else it may do with them. */
 export function developerDefinitionKinds(ctx: Context): string {
@@ -73,17 +85,22 @@ export function developerDefinitionKinds(ctx: Context): string {
       const held = heldCapabilities(ctx, kind, now);
       if (!held.length) return [];
       const heads = [...ctx.db.contentDefinitionHead.by_kind.filter(kind)],
+        headIds = new Set(heads.map((h) => h.definitionId)),
+        examples = draftExamples(kind),
         ids = new Set([
           ...heads.map((h) => h.definitionId),
           ...shippedDefinitions(kind).map((d) => d.definitionId),
           ...authoredRules(kind).map((d) => d.definitionId),
+          ...examples.map((d) => d.definitionId),
         ]);
       return [
         {
           kind,
           may: [...new Set(["definition.read" as const, ...held])],
           count: ids.size,
-          drafts: heads.filter((h) => h.draftJson).length,
+          drafts:
+            heads.filter((h) => h.draftJson).length +
+            examples.filter((d) => !headIds.has(d.definitionId)).length,
         },
       ];
     }),
@@ -141,6 +158,15 @@ export function developerDefinitions(
       rows.push({
         ...{ id: definitionId, revision: "0", latest: 0, current: 0 },
         published: stableStringify(payload),
+      });
+  for (const { definitionId, payload } of draftExamples(kind))
+    if (!known.has(definitionId))
+      rows.push({
+        id: definitionId,
+        revision: "0",
+        latest: 0,
+        current: 0,
+        draft: stableStringify(payload),
       });
   return JSON.stringify(rows.sort((a, b) => (a.id < b.id ? -1 : 1)));
 }

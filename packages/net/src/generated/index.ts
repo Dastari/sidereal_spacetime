@@ -90,6 +90,7 @@ import DropStationJobReducer from "./drop_station_job_reducer";
 import EditShipFurnishingReducer from "./edit_ship_furnishing_reducer";
 import EditShipServiceFeedthroughReducer from "./edit_ship_service_feedthrough_reducer";
 import EditShipServiceRouteReducer from "./edit_ship_service_route_reducer";
+import EndSceneReducer from "./end_scene_reducer";
 import EndTalkReducer from "./end_talk_reducer";
 import EngageTractorBeamReducer from "./engage_tractor_beam_reducer";
 import EnterAuthoredPilotReducer from "./enter_authored_pilot_reducer";
@@ -283,6 +284,7 @@ import * as DeveloperPlanProcedure from "./developer_plan_procedure";
 import * as DeveloperRightsProcedure from "./developer_rights_procedure";
 import * as DeveloperSearchProcedure from "./developer_search_procedure";
 import * as DeveloperVesselProcedure from "./developer_vessel_procedure";
+import * as PublishedStationPlanProcedure from "./published_station_plan_procedure";
 import * as ShipsAtCounterProcedure from "./ships_at_counter_procedure";
 
 // Import all table schema definitions
@@ -377,6 +379,7 @@ import OwnResaleOffersRow from "./own_resale_offers_table";
 import OwnRosterEquipmentRow from "./own_roster_equipment_table";
 import OwnScannerContactsRow from "./own_scanner_contacts_table";
 import OwnScannerPlotRow from "./own_scanner_plot_table";
+import OwnSceneRow from "./own_scene_table";
 import OwnShipAtmosphereRow from "./own_ship_atmosphere_table";
 import OwnShipBuildQueueRow from "./own_ship_build_queue_table";
 import OwnShipCargoContainersRow from "./own_ship_cargo_containers_table";
@@ -1121,6 +1124,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnScannerPlotRow),
+  ownScene: __table({
+    name: 'own_scene',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnSceneRow),
   ownShipAtmosphere: __table({
     name: 'own_ship_atmosphere',
     indexes: [
@@ -1895,6 +1905,7 @@ const reducersSchema = __reducers(
   __reducerSchema("edit_ship_furnishing", EditShipFurnishingReducer),
   __reducerSchema("edit_ship_service_feedthrough", EditShipServiceFeedthroughReducer),
   __reducerSchema("edit_ship_service_route", EditShipServiceRouteReducer),
+  __reducerSchema("end_scene", EndSceneReducer),
   __reducerSchema("end_talk", EndTalkReducer),
   __reducerSchema("engage_tractor_beam", EngageTractorBeamReducer),
   __reducerSchema("enter_authored_pilot", EnterAuthoredPilotReducer),
@@ -2090,6 +2101,7 @@ const proceduresSchema = __procedures(
   __procedureSchema("developer_rights", DeveloperRightsProcedure.params, DeveloperRightsProcedure.returnType),
   __procedureSchema("developer_search", DeveloperSearchProcedure.params, DeveloperSearchProcedure.returnType),
   __procedureSchema("developer_vessel", DeveloperVesselProcedure.params, DeveloperVesselProcedure.returnType),
+  __procedureSchema("published_station_plan", PublishedStationPlanProcedure.params, PublishedStationPlanProcedure.returnType),
   __procedureSchema("ships_at_counter", ShipsAtCounterProcedure.params, ShipsAtCounterProcedure.returnType),
 );
 

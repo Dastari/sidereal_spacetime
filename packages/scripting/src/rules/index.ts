@@ -4,6 +4,7 @@ export * from "./behaviour";
 export * from "./dialogue";
 export * from "./evaluate";
 export * from "./quest";
+export * from "./scene";
 export * from "./text";
 export * from "./validate";
 export * from "./vocabulary";

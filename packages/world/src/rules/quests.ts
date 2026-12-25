@@ -46,6 +46,7 @@ import { deliver } from "../station-shops";
 import { stationPlaceOf } from "../station-visit";
 import { changeMoney, moneyOf } from "../wallet";
 import { pinned, questOfJob, runningQuest } from "./definitions";
+import { runAction } from "./actions";
 import { factsOf, nowMs, type Context } from "./facts";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -219,12 +220,19 @@ export function questEvent(
             )
           : undefined,
       next = quest && questStep(quest, row, event, facts);
-    if (next)
+    if (next) {
       ctx.db.characterQuest.id.update({
         ...row,
         ...next,
         waits: waitsFor(quest, next.step),
       });
+      if (next.step > row.step && step?.do?.length) {
+        const stationId = stationPlaceOf(ctx, characterId)?.stationId ?? "";
+        for (const action of step.do) {
+          runAction(ctx, action, characterId, stationId, quest.giver);
+        }
+      }
+    }
   }
 }
 /** Once a second: the rooms that somebody was asked to go to. */

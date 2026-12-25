@@ -25,6 +25,7 @@ import {
   isJobQuest,
   questIssues,
   RULE_LIMITS,
+  sceneIssues,
   type KnowsId,
   type Quest,
   type RuleIssue,
@@ -44,7 +45,8 @@ let ids: Partial<Record<Parameters<KnowsId>[0], ReadonlySet<string>>>;
 /** Does an id exist? For quests only the form is checked here: the server knows which are published,
  * and asks for them when something is published that names one. */
 export const knowsId: KnowsId = (kind, id) => {
-  if (kind === "quest") return /^[a-z][a-z0-9-]{0,79}$/.test(id);
+  if (kind === "quest" || kind === "scene")
+    return /^[a-z][a-z0-9-]{0,79}$/.test(id);
   if (!ids) {
     const rooms = PINNED_STATION_PLANS.flatMap(({ plan }) =>
       plan.rooms.map((room) => [plan.id, room.id] as const),
@@ -61,6 +63,7 @@ export const knowsId: KnowsId = (kind, id) => {
         "frontier",
         "choir",
       ]),
+      station: new Set(PINNED_STATION_PLANS.map(({ plan }) => plan.id)),
       room: new Set(rooms.map(([, room]) => room)),
       // `<plan>.*` is everybody there.
       person: new Set(
@@ -289,5 +292,104 @@ export const QUEST_KIND: DefinitionKindSpec = {
       },
     ],
     reward: { credits: 50 },
+  }),
+};
+
+export const SCENE_KIND: DefinitionKindSpec = {
+  kind: "scene",
+  label: "Scenes",
+  description:
+    "Short scripted station moments with camera moves, fades, cast walking, speech and server-side effects.",
+  stage: "seeded",
+  landsIn: "#876",
+  studioEditor: "ST-8",
+  runtimeConsumer: "Station scene playback for one player",
+  seededFrom: "Drafted and published through content definitions",
+  validator: "scene/v1",
+  fields: [
+    text("name", "Name", 80, { required: true, minLength: 1 }),
+    text("about", "What it is for", 400),
+    flag("off", "Switched off"),
+    text("station", "Station", 40, { required: true }),
+    text("room", "Room", 40, { required: true }),
+    num(
+      "durationMs",
+      "Duration (ms)",
+      RULE_LIMITS.sceneMinDurationMs,
+      RULE_LIMITS.sceneMaxDurationMs,
+      { required: true, integer: true },
+    ),
+    text("music", "Music track", 64),
+    list(
+      "cast",
+      "Cast",
+      { key: "actor", type: "json", label: "Actor" },
+      1,
+      RULE_LIMITS.sceneActors,
+      { required: true },
+    ),
+    list(
+      "cues",
+      "Cues",
+      { key: "cue", type: "json", label: "Cue" },
+      1,
+      RULE_LIMITS.sceneCues,
+      { required: true },
+    ),
+    list(
+      "onEnd",
+      "When done or skipped",
+      { key: "action", type: "json", label: "Action" },
+      0,
+      RULE_LIMITS.actions,
+    ),
+  ],
+  rules: (value) => sceneIssues(value, knowsId),
+  template: () => ({
+    name: "New scene",
+    off: true,
+    station: "keystone",
+    room: "atrium",
+    durationMs: 12_000,
+    cast: [
+      {
+        id: "host",
+        person: "keystone.general",
+        x: 0,
+        y: 0,
+        deck: 0,
+        facing: 0,
+      },
+      {
+        id: "visitor",
+        person: "player",
+        x: 0,
+        y: 2,
+        deck: 0,
+        facing: Math.PI,
+      },
+    ],
+    cues: [
+      {
+        id: "cam-open",
+        atMs: 0,
+        kind: "camera",
+        x: 0,
+        y: 1,
+        distance: 9,
+        pitch: 0.72,
+        durationMs: 0,
+        ease: "cut",
+      },
+      {
+        id: "line-1",
+        atMs: 600,
+        kind: "say",
+        actor: "host",
+        text: "Welcome to Keystone, {player}.",
+        mood: "friendly",
+        durationMs: 4_000,
+      },
+    ],
   }),
 };

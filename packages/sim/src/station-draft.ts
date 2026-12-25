@@ -8,6 +8,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import {
+  recordStationBaseRevision,
   stationPlanErrors,
   type StationAccess,
   type StationDoor,
@@ -133,12 +134,35 @@ export function plainStationPlanError(plan: StationPlan, raw: string): string {
 export function parseStationPlanBlueprint(canonical: string): StationPlan {
   const parsed = JSON.parse(canonical) as {
     schema?: unknown;
+    baseRevision?: unknown;
     plan?: unknown;
   } | null;
   if (!parsed || parsed.schema !== STATION_BLUEPRINT_SCHEMA || !parsed.plan) {
     throw new Error("This published blueprint does not contain a station plan");
   }
-  return parseStationPlanJson(JSON.stringify(parsed.plan));
+  const plan = parseStationPlanJson(JSON.stringify(parsed.plan));
+  const rawBase =
+    typeof parsed.baseRevision === "number" &&
+    Number.isInteger(parsed.baseRevision) &&
+    parsed.baseRevision > 0
+      ? parsed.baseRevision
+      : typeof plan.baseRevision === "number" &&
+          Number.isInteger(plan.baseRevision) &&
+          plan.baseRevision > 0
+        ? plan.baseRevision
+        : 1;
+  const withBase: StationPlan =
+    plan.revision >= DEVELOPER_STATION_REVISION_BASE
+      ? { ...plan, baseRevision: rawBase }
+      : plan;
+  if (withBase.baseRevision !== undefined) {
+    recordStationBaseRevision(
+      withBase.id,
+      withBase.revision,
+      withBase.baseRevision,
+    );
+  }
+  return withBase;
 }
 
 export type StationRoomPatch = Partial<

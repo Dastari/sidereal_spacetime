@@ -7,6 +7,7 @@ interface Placement {
   role: string;
   piece: string;
   region: string;
+  view?: string;
   matrix: readonly (readonly number[])[];
 }
 const receiver = (row: Placement) => row.role + ":" + row.region;
@@ -18,6 +19,10 @@ export function orbitalBatchRegions(
 ) {
   // An emitter can light other placements within its authored receiver group.
   const lit = new Set(rows.filter((r) => hasSockets(r.piece)).map(receiver));
+  // Deck banks carry cabin-only local lights (`reactor-bounce`), `CabinBounce`,
+  // and per-batch `sheltered` classification; keep their 32 m cell splits so
+  // room lights and sheltering stay identical across quadrants.
+  const hasDeck = rows.some((r) => r.view === "deck");
   const regions = new Map<string, string>();
   for (const r of rows) {
     const group = receiver(r);
@@ -36,6 +41,12 @@ export function orbitalBatchRegions(
       )
     ) {
       regions.set(r.object, group);
+      continue;
+    }
+    // Unlit exterior equipment on flight banks shares the ship's global light
+    // set; splitting it by 32 m cells fragments radiators, drives and turrets.
+    if (r.role === "equipment" && !hasDeck) {
+      regions.set(r.object, JSON.stringify([r.role, local.has(r.piece)]));
       continue;
     }
     // Share static unlit sections within 32 m cells, preserving culling on
