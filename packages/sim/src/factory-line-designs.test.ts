@@ -1,6 +1,8 @@
 /** The lines of Keystone's assembly hall (#565): they stand clear of the furniture and
  * of each other, people get to every crate and machine, and they make what they should. */
+import { existsSync } from "node:fs";
 import { expect, test } from "vitest";
+import { machineModelPath } from "@sidereal/content/factory";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { canOccupyDeck } from "./construction-collision";
 import { createFloor } from "./factory-floor";
@@ -128,5 +130,16 @@ test("every line of the hall turns its ore into its goods and stops", () => {
       Object.keys(orders).includes(id) ? orders[id] === made?.[0] : false,
     );
     expect([id, !!last, made![1] > 100]).toEqual([id, true, true]);
+  }
+});
+
+test("the game has a model for every machine of every line", () => {
+  for (const { facility, size } of LINE_DESIGNS.flatMap(
+    (design) => design.layout.machines,
+  )) {
+    const file =
+      "assets/runtime/factory/" +
+      machineModelPath(facility, "federation", size);
+    expect(existsSync(file), file).toBe(true);
   }
 });
