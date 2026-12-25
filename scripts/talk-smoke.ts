@@ -37,6 +37,13 @@ export async function talkSmoke(
   await stand(1.8);
   await reducers.startTalk({ npcId: npc.id });
   await wait(() => !!talk(), "somebody answers");
+  // The step before this one shot at the Watch, so the alarm may still be on. People say that once.
+  if (!talk()!.choices.some((c) => c.kind === "ask")) {
+    await reducers.endTalk({});
+    await wait(() => !talk(), "told of the alarm");
+    await reducers.startTalk({ npcId: npc.id });
+    await wait(() => !!talk(), "they answer after the warning");
+  }
   const hello = talk()!;
   assert.equal(hello.npcId, npc.id);
   assert(!/\{(player|speaker)\}/.test(hello.text), "names are filled in");
