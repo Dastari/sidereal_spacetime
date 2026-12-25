@@ -31,6 +31,7 @@ function wordNotice(db: Db, nowMs: number): StationWayNotice | undefined {
     ? {
         kind: "struck",
         gate: !!gateLookOfPlan(hostOf(db, last.stationId)?.planId ?? ""),
+        ship: last.struck || undefined,
         step: last.step,
         untilMs,
       }

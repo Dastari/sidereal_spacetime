@@ -154,6 +154,12 @@ it("reads one friendly word, a plea and a last warning before it is an attacker"
     title: "Last warning",
     text: "Hit the station again and it treats you as an attacker",
   });
+  expect(
+    stationWayNotice({
+      ...{ kind: "struck", gate: false, step: 3, untilMs: 9 },
+      ship: "supply ship",
+    }).text,
+  ).toBe("Hit the supply ship again and its station treats you as an attacker");
 });
 it("a ship that goes on after that reads when its guns wake, then for how long", () => {
   const notice = {

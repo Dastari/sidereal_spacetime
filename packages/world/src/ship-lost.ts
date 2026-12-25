@@ -34,7 +34,8 @@ export function isShipLost(ctx: Pick<ReadContext, "db">, shipId: string) {
   return (
     (isShipDestroyed(ctx, shipId) && !crewLives(ctx, shipId)) ||
     // Its computer captain has given up (#1224).
-    ctx.db.pirateShip?.shipId.find(shipId)?.stage === "beaten"
+    ctx.db.pirateShip?.shipId.find(shipId)?.stage === "beaten" ||
+    ctx.db.freighter?.shipId.find(shipId)?.stage === "beaten"
   );
 }
 
@@ -99,12 +100,14 @@ export function settleShipLoss(
   const instance = ctx.db.constructionInstance?.id.find(shipId),
     binding = instance && prefabBindingOf(instance);
   if (!binding || !isShipLost(ctx, shipId)) return;
-  payShipDestroyed(
-    ctx,
-    shipId,
-    cause.actorId ?? lastAttackerOf(ctx, shipId),
-    binding.doc.sizeClass,
-  );
+  // Nobody learns anything from a supply ship that did no harm (#1441).
+  if (!ctx.db.freighter?.shipId.find(shipId))
+    payShipDestroyed(
+      ctx,
+      shipId,
+      cause.actorId ?? lastAttackerOf(ctx, shipId),
+      binding.doc.sizeClass,
+    );
   // Players' ships leave their own cargo; a pirate carries guns and armour too, a gun platform nothing.
   const pirate = !!ctx.db.pirateShip?.shipId.find(shipId),
     whole = pirate ? wholeParts(ctx, shipId, binding.doc.mounts) : [];

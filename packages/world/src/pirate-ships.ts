@@ -174,7 +174,7 @@ export function setPirateBase(
 }
 
 /** Ships with somebody alive aboard, and people outside. Read at most once in a step. */
-function playersIn(ctx: Context, systemId: string) {
+export function playersIn(ctx: Context, systemId: string) {
   const { db } = ctx,
     ships: ShipMotionRow[] = [],
     all: Fix[] = [];
@@ -191,7 +191,7 @@ function playersIn(ctx: Context, systemId: string) {
     if (body.systemId === systemId) all.push(body);
   return { ships, all };
 }
-type Players = ReturnType<typeof playersIn>;
+export type Players = ReturnType<typeof playersIn>;
 
 /** Whoever is here is left alone: the gate with its depot, and every station. */
 function quietPlace(db: Context["db"], systemId: string, at: Fix) {
@@ -270,6 +270,9 @@ function helmsOf(ctx: Context, ship: ShipMotionRow): Fix[] {
     return [{ x, y }];
   });
 }
+/** Share of its main thrust that still works. */
+export const mainsLeft = (ctx: Context, ship: ShipMotionRow) =>
+  shareLeft(fightingParts(ctx, ship), "main");
 function shareLeft(
   parts: ReturnType<typeof fightingParts>,
   kind: TargetPart["kind"],
@@ -299,19 +302,13 @@ export function captainsAtTheHelm(ctx: Context) {
       const row = captains.get(ship.shipId),
         base = row && baseOf(row.baseId);
       if (!row || !base) return;
-      const envelope = definition.status === "ready" && {
-          ...definition.envelope,
-          cruiseSpeed: compiledCruiseSpeed(definition.actuators),
-        },
-        flies =
-          definition.status === "ready" &&
-          definition.computer.installed &&
-          definition.computer.powered &&
-          canNavigate(envelope || undefined) &&
-          !isHelmBroken(db, ship.shipId);
-      if (flies === row.stuckMicros > 0n)
-        db.pirateShip.shipId.update({ ...row, stuckMicros: flies ? 0n : now });
-      if (!flies || !envelope) return;
+      const envelope = flownEnvelope(db, ship.shipId, definition);
+      if (!!envelope === row.stuckMicros > 0n)
+        db.pirateShip.shipId.update({
+          ...row,
+          stuckMicros: envelope ? 0n : now,
+        });
+      if (!envelope) return;
       const wide = shipPrefabBinding(db, ship.shipId)?.eva.radiusM ?? 30,
         round = (goal: Fix) =>
           roundRocks(ship, goal, rocksOnTheWay(db, ship, goal, wide), wide);
@@ -335,8 +332,24 @@ export function captainsAtTheHelm(ctx: Context) {
     },
   };
 }
+/** What a ship can do with a computer at its helm. Undefined: it cannot fly now. */
+export function flownEnvelope(
+  db: Context["db"],
+  shipId: string,
+  definition: Definition,
+) {
+  if (definition.status !== "ready") return;
+  const { computer, envelope, actuators } = definition,
+    able = { ...envelope, cruiseSpeed: compiledCruiseSpeed(actuators) };
+  return computer.installed &&
+    computer.powered &&
+    canNavigate(able) &&
+    !isHelmBroken(db, shipId)
+    ? able
+    : undefined;
+}
 /** Rocks near the straight way to this place, as far as it looks ahead. */
-function rocksOnTheWay(
+export function rocksOnTheWay(
   db: Context["db"],
   ship: ShipMotionRow,
   goal: Fix,
@@ -618,33 +631,35 @@ function clearWreck(
     return;
   takeAway(ctx, row);
 }
-/** Out of the world with everything that belongs to it. False: something still holds it. */
 function takeAway(ctx: Context, row: Captain) {
-  const { db } = ctx,
-    { shipId } = row,
-    now = ctx.timestamp.microsSinceUnixEpoch;
-  const held = () => {
-    // Look again after a minute, not at every step.
-    db.pirateShip.shipId.update(
-      row.stage === "beaten"
-        ? { ...row, stageMicros: now - PIRATES.wreckMicros + 60_000_000n }
-        : { ...row, aloneMicros: now },
-    );
-    return false;
-  };
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  if (removeShip(ctx, row.shipId)) return true;
+  // Look again after a minute, not at every step.
+  ctx.db.pirateShip.shipId.update(
+    row.stage === "beaten"
+      ? { ...row, stageMicros: now - PIRATES.wreckMicros + 60_000_000n }
+      : { ...row, aloneMicros: now },
+  );
+  return false;
+}
+/** A ship of the computer's out of the world, with everything that belongs to it. False: something
+ * still holds it. */
+export function removeShip(ctx: Context, shipId: string) {
+  const { db } = ctx;
   for (const links of [
     db.shipDockingLink.by_ship_a.filter(shipId),
     db.shipDockingLink.by_ship_b.filter(shipId),
     db.character.by_ship.filter(shipId),
+    db.evaBody.by_anchor.filter(shipId),
   ])
-    for (const _ of links) return held();
+    for (const _ of links) return false;
   const mounts = readShipArmament(ctx, shipId)?.mounts ?? [];
   let rows;
   try {
     // It only reads, and refuses a ship in which somebody has left something.
     ({ rows } = shipRows(ctx, shipId));
   } catch {
-    return held();
+    return false;
   }
   forgetMoments(ctx, shipId);
   deleteRows(ctx, rows);
@@ -657,7 +672,6 @@ function takeAway(ctx: Context, row: Captain) {
     for (const spent of [...db.shipAmmoSpent.by_slot.filter(slot)])
       db.shipAmmoSpent.key.delete(spent.key);
   }
-  db.pirateShip.shipId.delete(shipId);
   return true;
 }
 

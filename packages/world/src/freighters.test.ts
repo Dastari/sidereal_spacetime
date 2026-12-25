@@ -1,0 +1,217 @@
+import { expect, test } from "vitest";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import { SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { FREIGHTER, HANDOVER_S } from "@sidereal/sim/freighter";
+import { parseCargo } from "@sidereal/sim/station-economy";
+import * as worldModule from "./index";
+import { damageComponent } from "./combat-damage";
+import { freighterNews } from "./freighters";
+import { pilotedShip } from "./pilot-test-support";
+import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
+import { shipMotionOf } from "./ship-motion";
+import { noteStationHit } from "./station-defence";
+
+const SECOND = 1_000_000n;
+const ID = JSON.stringify(["keystone", "supply"]);
+
+/** One player in open space, five kilometres from Keystone and its gate, and the supply ship's timetable. */
+function visit(subject: string) {
+  const ship = pilotedShip(subject, FED_WREN_PLAN_PIN),
+    { db } = ship,
+    { x, y, systemId } = ship.motion(),
+    host = { x: x + 20_000, y: y + 20_000, heading: 0 };
+  ship.operator((ctx) => {
+    ctx.db.stationPlanHost.insert({
+      ...{ stationId: "keystone", planId: KEYSTONE_PLAN.id, name: "Keystone" },
+      ...{ planRevision: KEYSTONE_PLAN.revision, systemId, factionId: "" },
+      ...{ ...host, stage: "public", revision: 1n, updatedMicros: 0n },
+    });
+    ctx.db.transitGateStructure.insert({
+      ...{ gateId: "out", systemId, kind: "", name: "Gate", specJson: "{}" },
+      ...{ factionPaletteId: "", x: host.x - 4_000, y: host.y - 3_000 },
+      ...{ heading: 0, destinationSystemId: "elsewhere" },
+      ...{ destinationGateId: "", destinationX: 0, destinationY: 0 },
+      ...{ destinationHeading: 0, powerAvailableMW: 0, powered: false },
+      ...{ faultCode: "", lifecycle: "", revision: 1n },
+      ...{ createdMicros: 0n, updatedMicros: 0n },
+    });
+  });
+  // The shops of the station open and its first ships are loaded.
+  ship.stepWorldTicks(2, 60n * SECOND);
+  const delivery = () => db.stationDelivery.id.find(ID)!,
+    now = () => ship.harness.clock.now().microsSinceUnixEpoch as bigint,
+    /** It comes in so many seconds. */
+    due = (seconds: number) =>
+      ship.operator((ctx) => {
+        const row = ctx.db.stationDelivery.id.find(ID)!;
+        ctx.db.stationDelivery.id.update({
+          ...row,
+          arrivesMicros:
+            ctx.timestamp.microsSinceUnixEpoch + BigInt(seconds) * SECOND,
+        });
+      }),
+    freighter = () =>
+      [...db.freighter.iter()].find(({ stage }) => stage !== "beaten");
+  return {
+    ...{ ...ship, host, delivery, now, due, freighter },
+    turn: (on: boolean) =>
+      ship.operator((ctx) =>
+        worldModule.operatorSetFreighters(ctx, {
+          ...{ operationId: `${subject}-${on}`, on },
+        }),
+      ),
+    at: () => shipMotionOf(db, freighter()!.shipId)!,
+    kinds: () =>
+      [...db.stationStockChange.iter()]
+        .filter((r) => r.stationId === "keystone")
+        .map((r) => r.kind),
+    hit: (part = "", amount = 100_000) =>
+      ship.operator((ctx) => {
+        const { shipId } = [...ctx.db.freighter.iter()].find(
+          ({ stage }) => stage !== "beaten",
+        )!;
+        noteStationHit(ctx, shipId, ship.shipId);
+        const old = ctx.db.shipDefense.shipId.find(shipId),
+          row = {
+            ...(old ?? {
+              ...{ shipId, pilotId: "", connection: "", heading: 0 },
+              ...{ dueMicros: 0xffffffffffffffffn, updatedMicros: 0n },
+              ...{ status: "Manual", lastDamage: 0, shotsLeft: -1 },
+            }),
+            attacker: ship.shipId,
+            untilMicros: ctx.timestamp.microsSinceUnixEpoch + 5n * SECOND,
+          };
+        if (old) ctx.db.shipDefense.shipId.update(row);
+        else ctx.db.shipDefense.insert(row);
+        if (part)
+          damageComponent(ctx, shipId, "mount:" + part, amount, false, {
+            causationId: "test",
+          });
+      }),
+    until(done: () => boolean, most: number) {
+      for (let i = 0; i < most; i += 2) {
+        if (done()) return i;
+        ship.stepWorldTicks(2);
+      }
+      throw Error(`Not within ${most} ticks: ${JSON.stringify(freighter())}`);
+    },
+  };
+}
+const ENGINES = ["block-s", "block-c", "block-p"];
+const crated = (goods: string) => {
+  const sum = new Map<string, number>();
+  for (const [, id, , count] of parseCargo(goods))
+    if (id !== SHIP_FUEL_ID && inventoryDefinition(id))
+      sum.set(id, (sum.get(id) ?? 0) + count);
+  return Object.fromEntries(sum);
+};
+
+test("near a player the supply ship flies to its berth, on time and with its goods", () => {
+  const v = visit("freighter-comes"),
+    { host } = v;
+  v.move({ x: host.x - 1_500, y: host.y + 900, vx: 0, vy: 0 });
+  v.due(110);
+  v.stepWorldTicks(60);
+  expect(v.freighter()).toBeUndefined();
+  expect(() =>
+    v.run(v.pilot.auth, (ctx) =>
+      worldModule.operatorSetFreighters(ctx, { operationId: "no", on: true }),
+    ),
+  ).toThrow("operator");
+
+  v.turn(true);
+  const { arrivesMicros, goods } = v.delivery();
+  v.until(() => !!v.freighter(), 120);
+  const { shipId } = v.freighter()!;
+  expect(v.db.ship.id.find(shipId)!.name).toBe("Supply ship Rinsey");
+  expect(
+    Math.hypot(v.at().x - v.motion().x, v.at().y - v.motion().y),
+  ).toBeGreaterThanOrEqual(FREIGHTER.outOfSightM);
+  // One stray round: a friendly word about the right thing, and it goes on.
+  v.hit();
+  v.stepWorldTicks(8);
+  expect(v.freighter()!.stage).toBe("hauling");
+  expect([...v.db.stationCaution.iter()]).toMatchObject([
+    { stationId: "keystone", step: 1, struck: "supply ship" },
+  ]);
+  v.until(() => !v.freighter(), 1_600);
+  // The berth has taken it over, where people see it slide in.
+  const before = Number(arrivesMicros - v.now()) / 1e6;
+  expect(before).toBeLessThanOrEqual(HANDOVER_S);
+  expect(before).toBeGreaterThan(HANDOVER_S - 1);
+  expect(v.db.ship.id.find(shipId)).toBeNull();
+  expect(v.delivery()).toMatchObject({ arrivesMicros, goods });
+  v.stepWorldTicks(2, 60n * SECOND);
+  expect(v.kinds().at(-1)).toBe("supply");
+}, 240_000);
+
+test("attacked it flees and comes later as damaged as it was; lost, its goods lie in crates once", () => {
+  const v = visit("freighter-lost"),
+    { host } = v;
+  v.turn(true);
+  v.move({ x: host.x - 1_500, y: host.y + 900, vx: 0, vy: 0 });
+  v.due(130);
+  v.until(() => !!v.freighter(), 120);
+  const first = v.freighter()!;
+  const { arrivesMicros, goods } = v.delivery();
+  v.hit();
+  v.stepWorldTicks(110);
+  v.hit("pd");
+  v.until(() => v.freighter()!.stage === "fleeing", 12);
+  // Half an hour later, and nobody takes the drawn ship for it meanwhile.
+  expect(
+    Number(v.delivery().arrivesMicros - arrivesMicros) / 1e6,
+  ).toBeGreaterThan(FREIGHTER.lateS - 200);
+  expect(freighterNews(v.db, ID, v.delivery().arrivesMicros)).toBe("late");
+  expect(v.db.stationDeliveryShip.id.find(ID)).toBeNull();
+  const broken = () =>
+    [...v.db.shipComponentDamage.by_ship.filter(v.freighter()!.shipId)].map(
+      ({ objectId, hp }) => [objectId, hp],
+    );
+  const wounds = broken();
+  expect(wounds.length).toBeGreaterThan(0);
+  v.move({ x: host.x - 9_000, y: host.y - 9_000 });
+  v.until(() => !v.freighter(), 400);
+  expect(v.db.ship.id.find(first.shipId)).toBeNull();
+  expect(v.delivery().goods).toBe(goods);
+
+  // The same trip, half an hour later.
+  v.move({ x: host.x - 1_500, y: host.y + 900, vx: 0, vy: 0 });
+  const wait = v.delivery().arrivesMicros - v.now() - 120n * SECOND;
+  v.advanceMicros(wait);
+  v.until(() => !!v.freighter(), 200);
+  expect(broken()).toEqual(wounds);
+
+  const { shipId } = v.freighter()!,
+    xp = () => JSON.stringify([...v.db.characterProgress.iter()], big);
+  const learned = xp();
+  for (const part of ENGINES) v.hit(part);
+  v.until(() => !v.freighter(), 200);
+  expect(xp()).toBe(learned);
+  const lying: Record<string, number> = {};
+  const crates = [...v.db.salvageContainer.iter()].filter(
+    (s) => s.kind === "loot_crate" && s.sourceId === shipId,
+  );
+  for (const crate of crates)
+    for (const i of v.db.inventoryItem.by_container.filter(crate.containerId))
+      lying[i.definitionId] = (lying[i.definitionId] ?? 0) + i.quantity;
+  expect(lying).toEqual(crated(goods));
+  expect(crates.length).toBeLessThanOrEqual(8);
+  // The shelf waits for the next visit, and that one brings a new ship with new goods.
+  v.stepWorldTicks(200);
+  expect(v.kinds().filter((k) => /freighter/.test(k))).toEqual([
+    "freighter-late",
+    "freighter-lost",
+  ]);
+  const next = v.delivery();
+  expect(next.arrivesMicros).toBeGreaterThan(v.now() + 3_600n * SECOND);
+  expect(freighterNews(v.db, ID, next.arrivesMicros)).toBe("lost");
+  // Its hull goes when nobody is there any more.
+  v.move({ x: host.x - 9_000, y: host.y - 9_000 });
+  v.advanceMicros(BigInt(FREIGHTER.wreckS) * SECOND);
+  v.stepWorldTicks(40);
+  expect(v.db.ship.id.find(shipId)).toBeNull();
+}, 240_000);
+const big = (_: string, x: unknown) =>
+  typeof x === "bigint" ? x.toString() : x;

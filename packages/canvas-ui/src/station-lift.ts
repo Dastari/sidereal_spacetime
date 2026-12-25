@@ -162,6 +162,8 @@ export type StationWayNotice =
       kind: "struck";
       /** What was hit is a jump gate. */
       gate: boolean;
+      /** What was hit is a ship under the protection of a station: "supply ship". */
+      ship?: string;
       /** 1: a friendly word, 2: stop, 3: the last warning. */
       step: number;
       /** On the clock of `performance.now()`. */
@@ -206,7 +208,7 @@ export function stationWayNotice(
               : "Turn the crank to move this door",
       };
     case "struck": {
-      const it = notice.gate ? "gate" : "station";
+      const it = notice.ship || (notice.gate ? "gate" : "station");
       if (notice.step <= 1)
         return {
           title: `Careful, you hit the ${it}`,
@@ -219,7 +221,7 @@ export function stationWayNotice(
           }
         : {
             title: "Last warning",
-            text: `Hit the ${it} again and it treats you as an attacker`,
+            text: `Hit the ${it} again and ${notice.ship ? "its station" : "it"} treats you as an attacker`,
           };
     }
     case "attacker": {
