@@ -131,6 +131,7 @@ import {
 } from "./system-map-tables";
 import { asteroidRockState } from "./asteroid-field-tables";
 import { quickIdentities } from "./identity-compare";
+import { tablesWithoutQueryBuilder } from "./view-query-builder";
 import { nearbyFieldRocksForMover, stepFieldRespawns } from "./asteroid-fields";
 import {
   nearbyFieldRockVeinProjection,
@@ -1239,6 +1240,7 @@ const db = schema(
   },
 );
 export default db;
+const TABLES = tablesWithoutQueryBuilder(db.schemaType);
 /** Wrap a world action a dead character may not take (move, interact, pilot, use inventory). */
 const alive =
   <C extends Parameters<typeof combatDamage.requireAlive>[0], A>(
@@ -3903,9 +3905,7 @@ export const developerInspect = db.procedure(
   t.string(),
   (ctx, args) =>
     developer.answerDeveloper(() =>
-      ctx.withTx((tx) =>
-        developerRead.developerInspect(tx, args, db.schemaType.tables),
-      ),
+      ctx.withTx((tx) => developerRead.developerInspect(tx, args, TABLES)),
     ),
 );
 export const developerPlan = db.procedure(
@@ -3913,12 +3913,12 @@ export const developerPlan = db.procedure(
   t.string(),
   (ctx, args) =>
     developer.answerDeveloper(() =>
-      developerLive.developerPlan(ctx, args, db.schemaType.tables),
+      developerLive.developerPlan(ctx, args, TABLES),
     ),
 );
 export const developerChange = db.reducer(
   { operationId: t.string(), changeJson: t.string(), basis: t.string() },
-  (ctx, args) => developerLive.developerChange(ctx, args, db.schemaType.tables),
+  (ctx, args) => developerLive.developerChange(ctx, args, TABLES),
 );
 export const developerHistory = db.procedure(t.string(), (ctx) =>
   developer.answerDeveloper(() =>
