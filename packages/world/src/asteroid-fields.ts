@@ -646,7 +646,7 @@ type InStation = (rock: {
   radius: number;
 }) => boolean;
 /** Every rock and piece that a circle meets on a straight way. Zero DB writes. */
-function fieldRocksAlong(
+export function fieldRocksAlong(
   db: FieldReadDb,
   systemId: string,
   from: { x: number; y: number },
@@ -731,7 +731,7 @@ function fieldRocksAlong(
 
 /** The cells that are left of a rock that is carved, for those who only look. Undefined for the others,
  * which are round. */
-function carvedForm(
+export function carvedForm(
   db: FieldReadDb,
   rock: Pick<ProceduralFieldRock, "id" | "x" | "y" | "radius" | "seed">,
 ) {
