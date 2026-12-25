@@ -33,6 +33,7 @@ import { MAW_PLAN } from "./maw-plan";
 import { LANTERN_PLAN } from "./lantern-plan";
 import { LONG_WATCH_PLAN } from "./long-watch-plan";
 import { SHUTTLE_PLAN } from "./shuttle-plan";
+import { OWN_STATION_PLAN } from "./own-station-plan";
 import { FACTION_SHUTTLES } from "./faction-shuttles";
 import { SNUB_FIGHTERS } from "./snub-fighters";
 export {
@@ -57,6 +58,7 @@ export {
   SHUTTLE_PLAN,
   FACTION_SHUTTLES,
   SNUB_FIGHTERS,
+  OWN_STATION_PLAN,
 };
 export {
   CW_CUTTER,
@@ -123,6 +125,11 @@ export const SHIP_PLANS: readonly ShipPrefabDocumentV1[] = [
   ...SNUB_FIGHTERS,
 ];
 
+/** Stations that a player can own. They are vessels without engines that stay where they are put. */
+export const STATION_PLANS: readonly ShipPrefabDocumentV1[] = [
+  OWN_STATION_PLAN,
+];
+
 /** Shuttles and fighters: a drydock can make them, but no shop sells one yet. */
 export const SMALL_CRAFT: readonly ShipPrefabDocumentV1[] = [
   SHUTTLE_PLAN,
@@ -169,7 +176,8 @@ export function prefabById(
   return (
     PREFAB_SHIPS.find(named) ??
     RETIRED_SHIPS.find(named) ??
-    SHIP_PLANS.find(named)
+    SHIP_PLANS.find(named) ??
+    STATION_PLANS.find(named)
   );
 }
 

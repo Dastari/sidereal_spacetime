@@ -445,6 +445,8 @@ export interface ShipPrefabDocumentV1 {
   markings: PrefabMarkings;
   /** Another cockpit than the design has. Only looks. */
   cockpit?: CockpitStyle;
+  /** A station: it stays where it is put, and needs no engines. */
+  station?: true;
   /**
    * Ship logic (wiki `Systems/Ship Logic`): signal devices (wall buttons, door actuators, airlock
    * controllers) and the wires between their ports. Absent = no logic: every actuated door stays
@@ -652,6 +654,7 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
       ...["mountTiles", "logic", "fixtures", "wakeBeside", "authoredGameplay"],
       "cockpit",
       "serviceLines",
+      "station",
     ],
   );
   if (o.schema !== SHIP_PREFAB_SCHEMA)
@@ -984,6 +987,10 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
   };
   if (o.cockpit !== undefined)
     doc.cockpit = oneOf(o.cockpit, "cockpit", COCKPIT_STYLES);
+  if (o.station !== undefined) {
+    if (o.station !== true) fail("station", "expected true");
+    doc.station = true;
+  }
   if (o.logic !== undefined) doc.logic = readPrefabLogic(o.logic);
   if (o.fixtures !== undefined)
     doc.fixtures = arr(o.fixtures, "fixtures", SHIP_PREFAB_LIMITS.fixtures).map(
@@ -3572,7 +3579,10 @@ function checkShipPrefab(
       );
   }
   const stats = prefabStats(doc, catalog);
-  if (stats.thrustN <= 0)
+  if (doc.station) {
+    if (doc.mounts.some((m) => catalog.get(m.component)?.category === "propulsion"))
+      push("error", "station.engine", "A station has no engines", docRef);
+  } else if (stats.thrustN <= 0)
     push(
       "warning",
       "flight.no-thrust",
