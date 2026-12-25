@@ -80,8 +80,8 @@ test("the list has outside parts too, and says why a part cannot be had", () => 
   expect(part("crew-bunk.sm").off).toBeUndefined();
   expect(hasFloorFor(design, [4, 4])).toBe(true);
   expect(hasFloorFor(design, [12, 12])).toBe(false);
-  // It has guns of this kind on every mount, and no place at all for a large drive.
-  expect(part("autocannon.sm").off).toBe("Already in every place for it");
+  // A gun brings its own mount for the roof, but there is no place at all for a large drive.
+  expect(part("autocannon.sm").off).toBeUndefined();
   expect(part("thrust-block.xl").off).toBe("No place for it on this ship");
   for (const p of groups.flatMap((g) => g.parts))
     expect(p.picture ?? p.id, p.id).toBeTruthy();
@@ -109,18 +109,37 @@ test("a developer has every part without a price, and somebody else keeps the st
   expect(design.pieces.some(({ id }) => id === "table")).toBe(true);
   expect(design.held?.id).toBe("chair-a");
 });
-test("an outside part replaces one of its kind and size", () => {
+test("a roof gun replaces one of its size, or brings its own mount to a free place", () => {
   const design = open(),
-    gun = design.pieces.find((p) => p.id === "guns-a")!;
+    guns = () => design.pieces.filter((p) => p.kind === "roof" && p.on);
   design.pick("laser-cannon.sm");
-  expect(design.fitting?.places.map(({ id }) => id)).toContain(gun.id);
-  expect(design.fitInto(gun.id)).toEqual([]);
+  design.point([9, 0]);
+  expect(design.preview()?.replaces).toBeTruthy();
+  expect(design.place()).toEqual([]);
   // Two guns on one mount have to be alike, so both change.
   expect(design.pieces.some((p) => p.id.startsWith("guns-"))).toBe(false);
-  expect(
-    design.pieces.filter((p) => p.what === "laser-cannon.sm"),
-  ).toHaveLength(2);
-  expect(design.fitting).toBeUndefined();
+  expect(guns().filter((p) => p.what === "laser-cannon.sm")).toHaveLength(2);
+
+  const before = guns().length;
+  design.pick("autocannon.sm");
+  expect(design.held?.roof?.kind).toBe("turret");
+  design.point([6, 1]);
+  expect(design.preview()?.why).toMatch(/stands in another gun/);
+  design.point([12, 0]);
+  design.switchMount();
+  design.turnHeld();
+  expect(design.held?.roof).toEqual({ kind: "fixed", facing: "port" });
+  expect(design.preview()?.why).toBeUndefined();
+  expect(design.place()).toEqual([]);
+  design.drop();
+  expect(guns()).toHaveLength(before + 1);
+  const mine = guns().at(-1)!;
+  expect(design.ship.mountTiles?.at(-1)).toMatchObject({
+    ...{ id: mine.on, kind: "fixed", facing: "port", size: "SM" },
+  });
+  // Taken out, the mount goes with it.
+  expect(design.takeOut(mine.id)).toEqual([]);
+  expect(design.ship.mountTiles).toHaveLength(3);
 });
 test("the shelf and the order show the prices of the counter", () => {
   const offer = counter(1).part("crew-bunk.sm")!;

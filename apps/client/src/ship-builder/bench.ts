@@ -84,6 +84,8 @@ export interface ShipBenchHost {
   readonly leaving?: () => { title: string; message: string } | undefined;
   /** Nothing can be done now: an answer is on its way. */
   readonly busy?: () => boolean;
+  /** What a slower look at the whole ship has found, once the hand rests. */
+  readonly slowProblem?: () => string | undefined;
   /** Design editing is locked (e.g. while a build queue is running on this ship, #986). */
   readonly locked?: () => boolean;
   /** Dialogs of the host, drawn over the panels. */
@@ -315,6 +317,11 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     ui.invalidate();
   };
   const piece = () => pieceView(design, offered, changed);
+  const problems = () => {
+    const quick = design.problems.map(({ text }) => text),
+      slow = quick.length ? undefined : host.slowProblem?.();
+    return slow ? [slow] : quick;
+  };
   ui.draw = () => {
     screen.draw({
       ...{ title: host.title, shipName: ship.name, place: host.place() },
@@ -338,7 +345,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       },
       piece: locked() ? undefined : piece(),
       numbers: numberGroups(before, statsOf(design)),
-      problems: design.problems.map(({ text }) => text),
+      problems: problems(),
       notice: host.notice?.(),
       order: host.order?.(),
       camera: {

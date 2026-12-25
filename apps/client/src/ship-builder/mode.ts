@@ -123,7 +123,11 @@ const structureSignature = (doc: ShipPrefabDocumentV1) => {
     .map((e) => `${e.id}:${e.type}:${e.a.join(",")}-${e.b.join(",")}`)
     .sort()
     .join(";");
-  return `${hull}|${rooms}|${edges}`;
+  const mounts = (doc.mountTiles ?? [])
+    .map((t) => `${t.id}:${t.at.join(",")}:${t.kind}:${t.facing}`)
+    .sort()
+    .join(";");
+  return `${hull}|${rooms}|${edges}|${mounts}`;
 };
 
 export function openShipBuilder(
@@ -396,6 +400,23 @@ export function openShipBuilder(
   };
 
   let wrong: string | undefined;
+  /** The walk through the whole ship takes too long for every click, so it waits until the design
+   * has rested for a second (#940). */
+  let seen = design.ship,
+    walked: { ship: ShipPrefabDocumentV1; why?: string } | undefined;
+  const walkWhenResting = () => {
+    const now = design.ship,
+      rests = seen === now;
+    seen = now;
+    if (!rests || design.held || !design.changed || walked?.ship === now)
+      return;
+    if (design.problems.length) return;
+    walked = {
+      ship: now,
+      why: newBuildProblem(design.original, now, design.catalog),
+    };
+    if (walked.why) bench.ui.invalidate();
+  };
   const reviewLock = createReviewLock();
   // Read once for each picture: the panel first, then the page before paying.
   let order = orderView(design, prices.quote, ship.contents);
@@ -490,6 +511,8 @@ export function openShipBuilder(
             }
           : undefined,
       busy: () => pending,
+      slowProblem: () =>
+        design.changed && walked?.ship === design.ship ? walked.why : undefined,
       locked: () => !!activeQueue(),
       over: drawReview,
       closed() {
@@ -562,6 +585,7 @@ export function openShipBuilder(
   let lastQueueKey = "";
   let hadQueue = !!activeQueue();
   const timer = setInterval(() => {
+    if (!pending && !activeQueue() && !document.hidden) walkWhenResting();
     const nextPurse = host.purse();
     if (nextPurse !== lastPurse) {
       lastPurse = nextPurse;

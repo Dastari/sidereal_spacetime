@@ -937,9 +937,11 @@ export function worldView(
                     ? "Remove hull tile (100% material back)"
                     : holdingRoom
                       ? `${nameText(held.roomFrom ? held.roomFrom.label : design.name(held.what))} fits here${preview.door ? ` · door to ${nameText(preview.door.neighborLabel)}` : ""}`
-                      : holdingSideGun && preview.firingArc
-                        ? `${nameText(design.name(held.what))} fits here · arc ${preview.firingArc.freePercent}% free`
-                        : `${nameText(design.name(held.what))} fits here`,
+                      : preview.replaces
+                        ? `Click to replace ${nameText(preview.replaces)}`
+                        : holdingSideGun && preview.firingArc
+                          ? `${nameText(design.name(held.what))} fits here · arc ${preview.firingArc.freePercent}% free`
+                          : `${nameText(design.name(held.what))} fits here`,
             ...(preview.why
               ? {
                   why: said(
@@ -957,6 +959,12 @@ export function worldView(
   };
 }
 
+const LOOKS = {
+  fore: "ahead",
+  aft: "back",
+  port: "to port",
+  starboard: "to starboard",
+} as const;
 export function pieceView(
   design: ShipDesign,
   /** Machines and guns that can be had. */
@@ -993,7 +1001,10 @@ export function pieceView(
       !!design.catalog.get(held.what) &&
       isSideGun(design.catalog.get(held.what)!);
     const isEngine = design.catalog.get(held.what)?.category === "propulsion";
+    const { roof } = held,
+      { otherMount } = design;
     const noTurn =
+      (!!roof && !!held.from) ||
       held.what === HULL_ADD_TOOL ||
       held.what === HULL_REMOVE_TOOL ||
       isSide ||
@@ -1013,15 +1024,17 @@ export function pieceView(
                 ? held.roomFrom
                   ? "Click free hull tiles next to another room (R turns). Door opens automatically"
                   : "Click free hull tiles next to another room (R turns). Door opens automatically"
-                : isEngine
-                  ? "Click a hull socket with clear exhaust behind it"
-                  : isSide
-                    ? held.from
-                      ? "Click a free port or starboard hull tile"
-                      : "Click a free port or starboard hull tile. The next click adds one more"
-                    : held.from
-                      ? "Click where it should stand"
-                      : "Click where it should stand. The next click adds one more",
+                : roof
+                  ? `${roof.kind === "turret" ? "Turning mount, starts" : "Fixed mount, looks"} ${LOOKS[roof.facing]}. ${held.from ? "Click where it should stand on the roof" : "Click a free place on the roof, or a gun of its size"}`
+                  : isEngine
+                    ? "Click a hull socket with clear exhaust behind it"
+                    : isSide
+                      ? held.from
+                        ? "Click a free port or starboard hull tile"
+                        : "Click a free port or starboard hull tile. The next click adds one more"
+                      : held.from
+                        ? "Click where it should stand"
+                        : "Click where it should stand. The next click adds one more",
       ...noteOf(design, held.what),
       held: true,
       actions: [
@@ -1036,6 +1049,18 @@ export function pieceView(
                 run: act(() => design.turnHeld()),
               },
             ]),
+        ...(otherMount
+          ? [
+              {
+                id: "swap",
+                label:
+                  otherMount === "turret" ? "Turning mount" : "Fixed mount",
+                icon: "refresh" as const,
+                hint: "X",
+                run: act(() => design.switchMount()),
+              },
+            ]
+          : []),
         {
           id: "stop",
           label: "Put away",
@@ -1100,11 +1125,7 @@ export function pieceView(
     selected.kind === "side" && !!selectedSpec && isSideGun(selectedSpec);
   const engine =
     selected.kind === "side" && selectedSpec?.category === "propulsion";
-  const openRoof =
-    selected.kind === "roof" &&
-    !!selectedSpec &&
-    !mountTileRequired(selectedSpec.category);
-  const editableOutside = sideGun || engine || openRoof;
+  const editableOutside = sideGun || engine || selected.kind === "roof";
   const arc = sideGun ? design.arcFor(selected) : undefined;
   const sideDetail = sideGun
     ? `${selected.turn === "starboard" ? "Starboard" : "Port"} side${arc ? ` · Firing arc ${arc.freePercent}% free (±${Math.round(arc.arcDeg / 2)}°)` : ""}`
