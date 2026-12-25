@@ -33662,6 +33662,18 @@
           "bytes": 339724
         }
       ]
+    },
+    {
+      "path": "assets/ci/shelf-picture-r001-lfs.tar.xz",
+      "bytes": 10052,
+      "sha256": "ee333dbce61a28a3333ed413ed11dab2101da7187259c260f1c88a6401c0af34",
+      "status": "provisional, not owner-approved; CI-only runtime fixtures",
+      "objects": [
+        {
+          "sha256": "491dcccf6d4401a3cb45c1bfc873a8406c59c0ac2ec88d5e43e108c7ad0ca6d0",
+          "bytes": 9722
+        }
+      ]
     }
   ]
 }
