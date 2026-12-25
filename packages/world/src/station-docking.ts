@@ -103,6 +103,7 @@ import {
   stationKnownTo,
 } from "./station-plan-host";
 import { shipBelowChanged } from "./ship-place";
+import { keepHangarFloor, layHangarFloor } from "./hangar-floor";
 import { shipMayLeaveCargoBay } from "./station-cargo";
 import { stationStructureFor } from "./station-plans";
 import { stationPeople } from "./station-visit";
@@ -287,6 +288,14 @@ const isAttacker = (ctx: Context, stationId: string, shipId: string) =>
   (ctx.db.stationAttacker?.id.find(`${stationId}/${shipId}`)?.untilMicros ??
     0n) > now(ctx);
 
+/** The own hangar of a ship that is put there and does not fly in: that has room, whoever has the pad. */
+function hangarFor(plan: StationPlan, ship: ShipDockProfile) {
+  const none = new Set<string>(),
+    berthId = berthOffers(plan, ship, { taken: none, closed: none }).find(
+      ({ kind, state }) => kind === "pad" && state === "free",
+    )?.berthId;
+  return berthId ? fitOf(plan, { berthId }, ship) : undefined;
+}
 /** The first berth this claim can have now, or undefined. */
 function chooseBerth(
   ctx: Context,
@@ -320,7 +329,13 @@ export function hasFreeBerth(
 ) {
   const plan = planOf(ctx.db, host),
     claim = freshClaim(ctx, shipId, "", host.stationId, "");
-  return !!plan && !!chooseBerth(ctx, host, plan, claim, ship, radiusM);
+  return (
+    !!plan &&
+    !!(
+      hangarFor(plan, ship) ??
+      chooseBerth(ctx, host, plan, claim, ship, radiusM)
+    )
+  );
 }
 
 /** A free berth with a way in on foot for a ship that need not fly there, as a claim that nobody has
@@ -335,11 +350,10 @@ export function berthReadyFor(
     binding = shipPrefabBinding(ctx.db, shipId);
   if (!plan || !binding || isAttacker(ctx, host.stationId, shipId)) return;
   const claim = freshClaim(ctx, shipId, characterId, host.stationId, ""),
-    fit = chooseBerth(
-      ...([ctx, host, plan, claim] as const),
-      shipDockingProfile(binding),
-      binding.eva.radiusM,
-    );
+    ship = shipDockingProfile(binding),
+    fit =
+      hangarFor(plan, ship) ??
+      chooseBerth(ctx, host, plan, claim, ship, binding.eva.radiusM);
   return fit && reserve(ctx, claim, fit);
 }
 /** Put a ship in this system at its berth at once: a new one, or one that was towed. Returns the berth,
@@ -368,7 +382,7 @@ export function moorShip(
     motion,
     still({ x: claim.toX, y: claim.toY, heading: claim.toHeading }),
   );
-  if (claim.kind === "pad") shipBelowChanged(ctx.db, shipId);
+  if (claim.kind === "pad") cameDown(ctx, planOf(ctx.db, host)!, claim);
   wakeShip(ctx.db, shipId);
   return claim.berthId;
 }
@@ -496,6 +510,8 @@ export function leaveStationBerth(ctx: Context, args: { operationId: string }) {
           ? "Someone is on the stairs"
           : "Someone is in the collar",
     );
+  const below = claim.kind === "pad" ? stillBelow(ctx, claim) : "";
+  if (below) fail(below);
   if (claim.kind === "cargo" && !shipMayLeaveCargoBay(ctx, shipId))
     fail("A crate is in the beams. Wait, or take it back");
   if (isUnfinishedShip(binding.doc, binding.catalog)) {
@@ -524,6 +540,23 @@ export function leaveStationBerth(ctx: Context, args: { operationId: string }) {
   writeReceipt(ctx, actor.id, args.operationId, request, shipId, revision);
 }
 
+/** Nobody is left behind down there without a word. Who is dead or offline comes out in front of the lock
+ * by itself when the ship goes up (`clearHangar`). */
+function stillBelow(ctx: Context, claim: BerthClaim): string {
+  const names = [...stationPeople(ctx, claim.stationId, claim.shipId)].flatMap(
+      ({ body, visit }) =>
+        visit.hangarId && body.connected && !isDead(ctx, body.id)
+          ? [body.name]
+          : [],
+    ),
+    more = names.length - 2;
+  if (!names.length) return "";
+  return `${
+    more > 0
+      ? `${names.slice(0, 2).join(", ")} and ${more} more are`
+      : `${names.join(" and ")} ${more === 0 ? "are" : "is"}`
+  } still in your hangar`;
+}
 function someoneBetween(
   ctx: Context,
   plan: StationPlan,
@@ -798,7 +831,7 @@ function stepClaim(
       if (elapsed < PAD_SECONDS) return;
       // The hatch is shut: from here on the ship is nowhere in space.
       save(ctx, claim, { phase: "docked", phaseMicros: now(ctx) });
-      shipBelowChanged(ctx.db, claim.shipId);
+      cameDown(ctx, plan, claim);
       arrived(ctx, claim);
       return;
     }
@@ -873,6 +906,10 @@ function stepClaim(
       dropClaim(ctx, claim.shipId);
   }
 }
+function cameDown(ctx: Context, plan: StationPlan, claim: BerthClaim) {
+  shipBelowChanged(ctx.db, claim.shipId);
+  layHangarFloor(ctx, plan, claim);
+}
 /** Up to the bay as soon as no other ship has it or stands in it. */
 function riseWhenFree(
   ctx: Context,
@@ -890,8 +927,18 @@ function riseWhenFree(
   )
     return;
   clearHangar(ctx, plan, claim);
+  keepHangarFloor(ctx, plan, claim);
   save(ctx, claim, { phase: "rising", berthKey, phaseMicros: now(ctx) });
   shipBelowChanged(ctx.db, claim.shipId);
+}
+/** The ship is no more: its hangar is emptied before its rows go. */
+export function giveUpHangar(ctx: Context, shipId: string) {
+  const claim = berthClaimOf(ctx.db, shipId),
+    host = claim && ctx.db.stationPlanHost.stationId.find(claim.stationId),
+    plan = host && planOf(ctx.db, host);
+  if (!plan || !inOwnHangar(claim.kind, claim.phase)) return;
+  clearHangar(ctx, plan, claim);
+  keepHangarFloor(ctx, plan, claim);
 }
 /** Whoever is still in the hangar stands outside its lock before the ship leaves. */
 function clearHangar(ctx: Context, plan: StationPlan, claim: BerthClaim) {

@@ -24,6 +24,7 @@ import { ammoBoxes } from "./ship-ammo-stores";
 import { contentsOf } from "./ship-build";
 import { shipPrefabBinding } from "./ship-logic";
 import { berthClaimOf } from "./station-berths";
+import { giveUpHangar } from "./station-docking";
 import { moveStock, shopPurse, stockedShelves } from "./station-economy";
 import { keepFreight } from "./station-freight";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
@@ -242,6 +243,7 @@ export function sellShipToYard(
     shipId,
     ownShipsAt(ctx, actor, stationId).find((id) => id !== shipId)!,
   );
+  giveUpHangar(ctx, shipId);
   const { rows } = shipRows(ctx, shipId);
   forgetMoments(ctx, shipId);
   takeRows(ctx, `ship-sell:${shipId}`, rows);

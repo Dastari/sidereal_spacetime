@@ -71,7 +71,9 @@ import { ATTACKER_BERTH_TEXT } from "@sidereal/sim/station-defence";
 import { isShipClamped, shipDockingProfile } from "./station-berths";
 import {
   cancelStationBerth,
+  giveUpHangar,
   leaveStationBerth,
+  moorShip,
   ownStationBerths,
   requestStationBerth,
   setStationBerthClosed,
@@ -80,6 +82,7 @@ import {
   tryStepAshore,
   visibleStationBerths,
 } from "./station-docking";
+import { layHangarFloor } from "./hangar-floor";
 import { turnWalk } from "./walk-floor";
 import { stepEva, tryStepOut } from "./eva";
 import { useStationAirlock } from "./station-airlock";
@@ -100,7 +103,10 @@ import { stationFrame, stationPlace, stationSight } from "./station-visit";
 import { isCompartmentSealed } from "./compartment-pressure";
 import { mockTable } from "./station-test-tables";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
-import { writeGroundPlacement } from "@sidereal/sim/ground-placement";
+import {
+  readGroundPlacement,
+  writeGroundPlacement,
+} from "@sidereal/sim/ground-placement";
 import { shipToStation } from "@sidereal/sim/station-berth-floor";
 import {
   STATION_BODY_RADIUS_M,
@@ -205,7 +211,7 @@ function fixture() {
     armouryCopy: ["itemId", { by_character: "characterId" }],
     stationBeamJob: ["containerId", { by_ship: "shipId" }],
     inventoryContainer: ["id", { by_ship: "shipId" }],
-    storageBinding: ["containerId"],
+    storageBinding: ["id"],
     stationDoorState: ["id", { by_station: "stationId" }],
     stationLiftState: ["id", { by_station: "stationId" }],
     stationGateState: ["id", { by_station: "stationId" }],
@@ -216,6 +222,10 @@ function fixture() {
   db.stationBerthClaim.berthKey = {
     find: (key: string) =>
       [...db.stationBerthClaim.iter()].find((row) => row.berthKey === key),
+  };
+  db.storageBinding.containerId = {
+    find: (id: string) =>
+      [...db.storageBinding.iter()].find((row) => row.containerId === id),
   };
   db.stationPlanHost.insert({
     stationId: STATION,
@@ -2056,6 +2066,65 @@ describe("landing pad with a hangar for each ship", () => {
     }
   });
 
+  it("keeps what lies on the floor of a hangar for the next visit, under the other pad too", () => {
+    const w = padWorld(),
+      { db } = w.f,
+      a = w.land(1),
+      deckId = (of: string) => stationDeckId(STATION, -1, of),
+      lies = () => {
+        const { localX, localY } = db.inventoryContainer.id.find("box"),
+          { placementId } = db.storageBinding.containerId.find("box");
+        return { localX, localY, deckId: readGroundPlacement(placementId)! };
+      };
+    w.down(a);
+    db.inventoryContainer.insert({
+      ...{ id: "box", shipId: STATION, parentItemId: "", carried: false },
+      ...{ localX: 40, localY: 10 },
+    });
+    db.storageBinding.insert({
+      ...{ id: "b", characterId: a.id, containerId: "box" },
+      placementId: writeGroundPlacement({
+        ...{ version: 2, itemId: "i", instanceId: STATION, elevationM: -15 },
+        deckId: deckId(a.shipId),
+      }),
+    });
+    w.f.leave(a);
+    for (let i = 0; i < 20 && w.f.claim(a).phase !== "rising"; i++) w.run(1);
+    // Nobody can come where it lies now, also not the next ship below this pad.
+    expect(lies().deckId).toMatchObject({ deckId: deckId(a.id) });
+    const { hangar } = KEYSTONE_PAD_PLAN.berths.find((b) => b.id === "P2")!,
+      room = KEYSTONE_PAD_PLAN.rooms.find(({ id }) => id === hangar)!;
+    db.stationBerthClaim.shipId.delete(a.shipId);
+    const bring = (who: typeof a) =>
+      moorShip(
+        w.f.context(who.owner),
+        w.f.db.stationPlanHost.stationId.find(STATION),
+        who.shipId,
+        who.id,
+      );
+    expect(bring(a)).toBe("P1");
+    expect(w.f.claim(a)).toMatchObject({ phase: "docked", kind: "pad" });
+    expect(lies()).toMatchObject({
+      ...{ localX: 40, localY: 10 },
+      deckId: { deckId: deckId(a.shipId), elevationM: -15 },
+    });
+    giveUpHangar(w.f.context(a.owner), a.shipId);
+    layHangarFloor(w.f.context(a.owner), KEYSTONE_PAD_PLAN, {
+      ...w.f.claim(a),
+      berthId: "P2",
+    });
+    const { localX: x, localY: y } = lies();
+    expect(x > room.rect[0] && x < room.rect[2]).toBe(true);
+    expect(y > room.rect[1] && y < room.rect[3]).toBe(true);
+    // Such a ship needs no pad: another one is just coming down on it.
+    w.run(10);
+    const b = w.land(2),
+      c = w.f.install(3, { x: 400, y: 0, heading: 0 });
+    expect(bring(c)).toBe("P1");
+    expect(w.f.claim(c).phase).toBe("docked");
+    expect(w.f.claim(b)).toMatchObject({ berthId: "P1", phase: "clamping" });
+  });
+
   it("does not let anybody in who has no ship there", () => {
     const w = padWorld(),
       a = w.land(1);
@@ -2102,6 +2171,16 @@ describe("landing pad with a hangar for each ship", () => {
       localY: 17,
       connected: false,
     });
+    // Who is there is not left behind without a word; who is offline comes out by the lock.
+    const left = w.f.db.character.id.find("left"),
+      ghost = { ...left, id: "ghost", name: "Ghost", connected: true };
+    w.f.db.character.insert(ghost);
+    w.f.db.stationVisit.insert({
+      ...w.spot({ id: "left" }),
+      characterId: "ghost",
+    });
+    expect(() => w.f.leave(a)).toThrow("Ghost is still in your hangar");
+    w.f.db.stationVisit.characterId.delete("ghost");
     w.f.leave(a);
     w.run(6);
     // The other ship is on the pad: not yet.

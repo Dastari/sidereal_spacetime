@@ -6,6 +6,7 @@
 import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import {
+  stationDeckElevation,
   stationDeckId,
   type CompiledStation,
   visitDeckId,
@@ -68,6 +69,10 @@ export function stationPlace(ctx: StationReadContext, actor: Actor) {
       hangarId: visit.hangarId ?? "",
       deckId: visitDeckId(visit),
       elevationM: visit.z,
+      /** Where things lie: under the stairs of a ship in its own hangar too. */
+      floorM: visit.hangarId
+        ? stationDeckElevation(station.plan, visit.deck)
+        : visit.z,
       get room() {
         return station.roomAt(visit.deck, actor.localX, actor.localY)?.id;
       },
@@ -224,7 +229,7 @@ export function stationCargo(
       get frame() {
         return (frame ??= stationFrame(ctx, place, place));
       },
-      supportHeightAt: () => place.elevationM,
+      supportHeightAt: () => place.floorM,
     },
   };
 }
