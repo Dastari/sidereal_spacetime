@@ -1,4 +1,5 @@
-import type { KitPage } from "./kit/gallery-page";
+import { drawAbilitySlot, drawHelmAbilities } from "./ability-bar";
+import { drawSpecimens, type KitPage } from "./kit/gallery-page";
 import type { Rect } from "./layout";
 import {
   createShipSystemsWindow,
@@ -231,7 +232,60 @@ const page = (
   },
 });
 
+/** The buttons of learned skills, at the helm and on foot (#471). */
+const skills: KitPage = {
+  id: "skills",
+  title: "Skill buttons",
+  create(ui) {
+    const ready = new Map<string, number>();
+    const state = (id: string, slot: number) => ({
+        ...{ id, slot },
+        readyAt: ready.get(id) ?? 0,
+      }),
+      use = (id: string) => {
+        ready.set(id, performance.now() + 12_000);
+        ui.invalidate();
+      };
+    return ({ area }) =>
+      drawSpecimens(
+        ui,
+        area,
+        [
+          {
+            label: "At the helm. Press one to start its wait",
+            height: 60,
+            draw: (r) =>
+              drawHelmAbilities(
+                ui,
+                r.x,
+                r.y + 52,
+                [state("shift-shields", 0), state("redline+", 1)],
+                use,
+              ),
+          },
+          {
+            label: "On foot, in the action bar",
+            height: 70,
+            draw: (r) =>
+              ["brace", "slow-dose", "jury-rig"].forEach((id, slot) =>
+                drawAbilitySlot(
+                  ui,
+                  { x: r.x + slot * 60, y: r.y, w: 54, h: 62 },
+                  "foot",
+                  slot,
+                  state(id, slot),
+                  use,
+                ),
+              ),
+          },
+        ],
+        250,
+      );
+  },
+};
+
 export const pages: readonly KitPage[] = [
+  skills,
   page("fuel", "Ship refuelling", undefined),
   page("hull", "Hand hull repair", "Hull"),
   page("mounts", "Fit ship parts", "Mounts"),
