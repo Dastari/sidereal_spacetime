@@ -35,7 +35,9 @@ function setup() {
     load: vi.fn(),
     transitionTo: vi.fn(() => ctx.currentTime + 0.5),
     setState: vi.fn(),
-    layerInput: vi.fn(() => ctx.createGain()),
+    layerInput: vi.fn((_layer: number) => ctx.createGain()),
+    position: 0,
+    stinger: vi.fn(),
   });
   const first = transport(),
     second = transport();
@@ -44,31 +46,16 @@ function setup() {
     .mockResolvedValueOnce(first)
     .mockResolvedValueOnce(second);
   const read = vi.fn(async (name: string): Promise<SongSource> =>
-    name === "19-riff-combat-v02" || name === "22-quantum-v03"
-      ? JSON.parse(
-          readFileSync(
-            new URL(
-              "../../../apps/client/public/music/" +
-                catalogue.find((row) => row.id === name)!.score,
-              import.meta.url,
-            ),
-            "utf8",
-          ),
-        )
-      : {
-          name,
-          recording: [
-            { name, floor: 1, quantize: "beat", fadeBeats: 1, clips: [] },
-          ],
-          bpm: 80,
-          beatsPerBar: 4,
-          stepsPerBeat: 96,
-          loopBars: 20,
-          masterGainDb: 0,
-          swing: 0,
-          channels: [],
-          patterns: {},
-        },
+    JSON.parse(
+      readFileSync(
+        new URL(
+          "../../../apps/client/public/music/" +
+            catalogue.find((row) => row.id === name)!.score,
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    ),
   );
   const beds = createBeds(
     ctx as unknown as BaseAudioContext,
@@ -115,16 +102,20 @@ it("adds combat only when needed and leaves on the same running clock", async ()
   const { beds, advance, first, second, read, factory } = setup();
   beds.update({ scene: "helm" });
   await advance();
-  expect(read.mock.calls).toEqual([["26-flight-synth-v01"]]);
+  expect(read.mock.calls).toEqual([["26-flight-long-v01"]]);
   beds.combat();
   await advance();
-  expect(first.load.mock.calls[0]![0].recording[1]).toMatchObject({
-    name: "Combat",
-    quantize: "bar",
-    floor: 0,
-    clips: [],
-  });
-  expect(first.layerInput).toHaveBeenCalledWith(1);
+  // Every layer of the calm piece steps back, in both of its sections.
+  const score = first.load.mock.calls[0]![0] as SongSource;
+  expect(score.recording).toMatchObject([
+    { name: "music", floor: 1, ceiling: 0.35, quantize: "bar" },
+    { name: "tail", floor: 1, ceiling: 0.35, quantize: "bar" },
+    { name: "Combat", floor: 0, quantize: "bar", clips: [] },
+  ]);
+  expect(
+    score.sections!.map((part) => part.transition?.release?.Combat?.fadeBeats),
+  ).toEqual([4, 4]);
+  expect(first.layerInput).toHaveBeenCalledWith(2);
   expect(second.play).toHaveBeenCalledWith({
     at: 0.4,
     intensity: 1,
@@ -158,7 +149,7 @@ it("holds a listening choice until stopped and fades to the latest zone", async 
   expect(read.mock.calls).toEqual([["27-story-v01"]]);
   beds.stopMusic();
   await advance();
-  expect(read).toHaveBeenLastCalledWith("25-station-synth-v01");
+  expect(read).toHaveBeenLastCalledWith("25-station-long-v01");
   expect(first.transitionTo).toHaveBeenCalledWith(
     second,
     expect.objectContaining({ quantize: "beat" }),
@@ -185,37 +176,81 @@ it("retries the missing combat recording on the next event", async () => {
   beds.dispose();
 });
 
-it("rotates station and cabin visits separately and leaves travel for the disclosed destination", async () => {
+it("comes back to a place in the music, not to its opening", async () => {
   const { beds, advance, first, second, factory, read } = setup();
-  factory.mockImplementation(async () => ({ ...first }));
-  async function visit(zone: "station" | "cabin") {
-    beds.update({ scene: "deck", musicZone: zone });
-    await advance();
-    beds.update({ scene: "deck", musicZone: zone });
-    await advance(4);
-  }
-  await visit("station");
-  beds.update({ scene: "helm", jump: "build-up" });
+  beds.update({ scene: "deck", musicZone: "station" });
   await advance();
-  await advance(7);
-  beds.update({ scene: "helm", jump: "travel" });
-  await advance();
-  await visit("cabin");
-  expect(second.transitionTo).toHaveBeenCalledWith(
-    expect.anything(),
-    expect.objectContaining({ quantize: "beat", overlap: 6 }),
-  );
+  expect(first.load).toHaveBeenCalledWith(expect.anything(), {
+    ahead: 12,
+    from: 0,
+  });
   await advance(4);
-  await visit("station");
-  await visit("cabin");
-  await visit("station");
+  first.position = 100;
+  beds.update({ scene: "helm" });
+  await advance();
+  await advance(4);
+  // The last phrase before the repeat, which enters at 54 s.
+  second.position = 268;
+  factory.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+  beds.update({ scene: "deck", musicZone: "station" });
+  await advance();
+  await advance(4);
+  beds.update({ scene: "helm" });
+  await advance();
+  expect(second.transitionTo.mock.calls[0]).toMatchObject([
+    first,
+    { from: 102, overlap: 2, quantize: "beat" },
+  ]);
+  expect(first.transitionTo).toHaveBeenLastCalledWith(
+    second,
+    expect.objectContaining({ from: 54 }),
+  );
   expect(read.mock.calls.map(([id]) => id)).toEqual([
-    "25-station-synth-v01",
-    "22-quantum-v03",
-    "21-station-quiet-v03",
-    "25-station-synth-a2-v01",
-    "25-cabin-a3-v01",
-    "25-station-synth-v01",
+    "25-station-long-v01",
+    "26-flight-long-v01",
+    "25-station-long-v01",
+    "26-flight-long-v01",
+  ]);
+  beds.dispose();
+});
+
+it("plays the recording when a long piece cannot be fetched", async () => {
+  const { beds, advance, first, second, read } = setup();
+  first.load.mockRejectedValueOnce(Error("offline"));
+  beds.update({ scene: "deck", musicZone: "station" });
+  await advance();
+  expect(read.mock.calls).toEqual([
+    ["25-station-long-v01"],
+    ["25-station-synth-v01"],
+  ]);
+  expect(first.dispose).toHaveBeenCalledOnce();
+  expect(second.play).toHaveBeenCalledOnce();
+  expect(second.load.mock.calls[0]![1]).toBeUndefined();
+  beds.dispose();
+});
+
+it("keeps the bows of the field away until the player is outside, and silences the field in a fight", async () => {
+  const { beds, advance, first, read } = setup();
+  const gain = { setTargetAtTime: vi.fn() };
+  first.layerInput.mockImplementation((layer) =>
+    layer === 1
+      ? ({ gain } as unknown as ReturnType<typeof first.layerInput>)
+      : first.layerInput.getMockImplementation()!(0),
+  );
+  const helm = {
+    scene: "helm",
+    musicSystemId: "3ad2d360-961a-5d83-8dd4-9ce340bca4be",
+  } as const;
+  beds.update(helm);
+  await advance();
+  beds.update({ ...helm, scene: "eva", musicZone: "field" });
+  await advance(3);
+  expect(read.mock.calls).toEqual([["23-field-long-v01"]]);
+  expect(gain.setTargetAtTime.mock.calls.map(([v]) => v)).toEqual([0, 0.8]);
+  expect(first.load.mock.calls[0]![0].recording).toMatchObject([
+    { name: "far", ceiling: 0 },
+    { name: "near", floor: 1, ceiling: 0 },
+    { name: "Combat", floor: 0 },
   ]);
   beds.dispose();
 });
@@ -232,61 +267,53 @@ const drive = {
   dark: false,
 } as const;
 
-it.each([10, 45])(
-  "continues the gate rise through %s seconds of travel and fades home on exit",
-  async (seconds) => {
-    const { beds, first, advance, read } = setup();
-    beds.update({ scene: "helm", jump: "build-up" });
-    await advance();
-    expect(first.play).toHaveBeenCalledWith(
-      expect.objectContaining({ from: 12.8, repeat: true }),
-    );
-    expect(first.load.mock.calls[0]![0].sections[0]).toMatchObject({
-      entry: 7,
-      exit: 23,
-      repeat: true,
-    });
-    await advance(4);
-    beds.update({ scene: "helm", jump: "travel" });
-    await advance(seconds);
-    beds.update({ scene: "helm", jump: "travel" });
-    expect(first.play).toHaveBeenCalledTimes(1);
-    expect(read).toHaveBeenCalledTimes(1);
-    beds.update({ scene: "helm" });
-    await advance();
-    expect(first.transitionTo).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ overlap: 6 }),
-    );
-    beds.dispose();
-  },
-);
-
-it("holds a long charge before the travel loop and takes its next beat only once", async () => {
-  const { beds, first, read, advance } = setup();
-  let repeat;
-  first.play.mockImplementationOnce(() => {
-    repeat = { ...first.load.mock.calls[0]![0].sections[0] };
-  });
-  beds.update({ scene: "helm", jump: "build-up", jumpDrive: drive });
+it("carries the gate rise through travel and sounds the arrival once", async () => {
+  const { beds, first, advance, read } = setup();
+  beds.update({ scene: "helm", jump: "build-up" });
   await advance();
-  expect(repeat).toMatchObject({ entry: 0, exit: 7 });
-  await advance(40);
-  beds.update({ scene: "helm", jump: "travel" });
-  await advance(0.35);
-  expect(first.play).toHaveBeenCalledTimes(1);
-  beds.update({ scene: "helm", jump: "travel" });
-  await advance(0.05);
-  expect(first.play).toHaveBeenLastCalledWith(
-    expect.objectContaining({ at: 40.4, from: 16.8, repeat: true }),
+  expect(first.play).toHaveBeenCalledWith(
+    expect.objectContaining({ from: 36.8, repeat: true }),
   );
-  expect(first.load.mock.calls[0]![0].sections[0]).toMatchObject({
-    entry: 7,
-    exit: 23,
-  });
-  expect(first.nextBoundary).toHaveBeenCalledExactlyOnceWith("beat");
-  expect(read).toHaveBeenCalledOnce();
+  await advance(4);
+  beds.update({ scene: "helm", jump: "travel" });
+  await advance(45);
+  beds.update({ scene: "helm", jump: "travel" });
+  expect(first.play).toHaveBeenCalledTimes(1);
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(first.stinger).not.toHaveBeenCalled();
+  beds.update({ scene: "helm" });
+  await advance();
+  beds.update({ scene: "helm" });
+  expect(first.stinger).toHaveBeenCalledExactlyOnceWith("arrival");
+  expect(first.transitionTo).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({ overlap: 6 }),
+  );
   beds.dispose();
+});
+
+it("ends the rise with the count of the ship's own drive, and skips only what is left of it", async () => {
+  // 20 s of charge at full power and 1.5 s of opening before 40.8 s.
+  for (const [early, plays] of [
+    [false, 1],
+    [true, 2],
+  ] as const) {
+    const { beds, first, read, advance } = setup();
+    beds.update({ scene: "helm", jump: "build-up", jumpDrive: drive });
+    await advance();
+    expect(first.play.mock.calls[0]![0].from).toBeCloseTo(19.3);
+    await advance(early ? 10 : 21);
+    first.position = early ? 29.3 : 40.3;
+    beds.update({ scene: "helm", jump: "travel" });
+    await advance(0.4);
+    expect(first.play).toHaveBeenCalledTimes(plays);
+    if (early)
+      expect(first.play).toHaveBeenLastCalledWith(
+        expect.objectContaining({ at: 10.4, from: 40.8, repeat: true }),
+      );
+    expect(read).toHaveBeenCalledOnce();
+    beds.dispose();
+  }
 });
 
 it("enters travel during the approach fade and lets a cancelled charge return to flight", async () => {
@@ -303,59 +330,18 @@ it("enters travel during the approach fade and lets a cancelled charge return to
     await advance(0.4);
     expect(second.play).toHaveBeenCalledTimes(enter ? 1 : 0);
     await advance(6);
-    if (!enter) expect(read).toHaveBeenLastCalledWith("26-flight-synth-v01");
+    if (!enter) {
+      expect(read).toHaveBeenLastCalledWith("26-flight-long-v01");
+      expect(second.stinger).not.toHaveBeenCalled();
+    }
     beds.dispose();
   }
 });
 
-it("uses the disclosed flight system and field, rests between plays, and yields to combat and stations", async () => {
-  const { beds, advance, first, read, factory } = setup();
-  factory.mockImplementation(async () => ({ ...first }));
-  const helm = {
-    scene: "helm",
-    musicSystemId: "3ad2d360-961a-5d83-8dd4-9ce340bca4be",
-  } as const;
-  beds.update(helm);
-  await advance();
-  expect(read).toHaveBeenLastCalledWith("23-uneasy-v01");
-  expect(first.play).toHaveBeenCalledWith(
-    expect.objectContaining({ repeat: false }),
-  );
-  await advance(61);
-  beds.update(helm);
-  await advance(85);
-  expect(read).toHaveBeenCalledOnce();
-  await advance(6);
-  expect(read).toHaveBeenCalledTimes(2);
-  await advance(2);
-  beds.update({ ...helm, musicZone: "field" });
-  await advance();
-  expect(read).toHaveBeenLastCalledWith("23-detuned-violin-v01");
-  await advance(3);
-  beds.combat();
-  await advance();
-  expect(read).toHaveBeenCalledWith("26-flight-synth-v01");
-  expect(read).toHaveBeenCalledWith("19-riff-combat-v02");
-  await advance(9);
-  await advance(3);
-  beds.update({ ...helm, musicZone: "station" });
-  await advance();
-  expect(read).toHaveBeenLastCalledWith("25-station-synth-v01");
-  await advance(3);
-  beds.update({ ...helm, musicZone: "field" });
-  await advance();
-  expect(read).toHaveBeenLastCalledWith("23-close-v01");
-  beds.dispose();
-});
-
-it("holds combat through a bar boundary and ignores new combat during travel", async () => {
+it("ignores new combat during travel", async () => {
   const { beds, advance, first, read } = setup();
   beds.update({ scene: "helm" });
   await advance(0);
-  expect(first.load.mock.calls[0]![0].recording[0]).toMatchObject({
-    quantize: "bar",
-    fadeBeats: 4,
-  });
   await advance(2);
   beds.update({ scene: "helm", jump: "travel" });
   await advance(0);
