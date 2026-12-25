@@ -30,7 +30,7 @@ it("lets somebody beside the hull reach every weapon of every ship", () => {
     )) {
       if (!socket.outside) continue;
       weapons++;
-      const reach = outsideReachM(doc, socket),
+      const reach = outsideReachM(hull.hull, socket),
         [x0, y0] = socket.minM,
         [x1, y1] = socket.maxM;
       let found = false;

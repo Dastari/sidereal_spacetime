@@ -8,14 +8,17 @@ import { createShipSkillFx } from "./ship-skill-fx";
 
 test("the burst blows away from where the ship goes, and a line joins ships while both are seen", () => {
   const scene = new Scene(new NullEngine()),
-    doc = prefabById("fed.s.wren")!,
+    doc = prefabById("fed.m.wayfarer")!,
     catalog = defaultPrefabComponentCatalog(),
     ships = new Map(
       ["own", "mate"].map((id, n) => {
         const root = new TransformNode(id, scene);
         root.position.set(n * 30, 0, n * -40);
         root.computeWorldMatrix(true);
-        return [id, { root, doc, catalog }];
+        return [
+          id,
+          { root, doc: n ? prefabById("fed.s.wren")! : doc, catalog },
+        ];
       }),
     ),
     clock = vi.spyOn(performance, "now").mockReturnValue(1_000),
@@ -33,8 +36,19 @@ test("the burst blows away from where the ship goes, and a line joins ships whil
   const burst = () => scene.meshes.filter((m) => m.name === "ship-burst"),
     line = () => scene.getMeshByName("ship-pact");
   expect(burst().length).toBeGreaterThan(1);
-  // The ship goes to -X, its jets blow to +X.
-  for (const mesh of burst()) expect(mesh.position.x).toBeGreaterThan(1);
+  // The ship goes to -X, its jets blow to +X, and each starts at the wall beside it: the hull is wider aft.
+  const tiles = doc.volumes.flatMap((v) => (v.kind === "hull" ? v.tiles : []));
+  for (const mesh of burst()) {
+    const points = mesh.getVerticesData("position")!;
+    for (let at = 0; at < points.length; at += 15) {
+      const [x, , z] = points.slice(at, at + 3) as [number, number, number],
+        row = tiles.filter(({ y }) => Math.abs(y + 0.5 + z) < 1.5),
+        wall = Math.max(...row.map((tile) => tile.x + 1));
+      expect(x).toBeGreaterThan(0);
+      expect(x).toBeLessThan(wall);
+      expect(points[at + 9]!).toBeGreaterThan(wall);
+    }
+  }
   expect(line()!.scaling.z).toBeCloseTo(50, 5);
   // The picture of the burst is over before the lock works again.
   clock.mockReturnValue(2_500);

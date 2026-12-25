@@ -12,7 +12,10 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
+import type { ArrivalAhead } from "../environment/reviewed-system-bodies";
+import { buildShadersAhead } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
+import { enqueueWebGPUPipelinePrewarmRoot } from "../webgpu-pipeline-prewarm";
 import { createStationGeometry } from "../station/geometry";
 import { createStationGlow, stationGlowCards } from "../station/glow-cards";
 import {
@@ -46,6 +49,8 @@ export interface JumpGateState {
   /** How far the light is open for a ship that comes out here, 0 to 1. */
   arriving: number;
   shipId: string;
+  /** Where a ship comes out, and what is there. */
+  beyond?: ArrivalAhead;
 }
 /** The ship is in the light this long after the travel began. */
 const pullS = (s: JumpGateState) => gateLook(s.look)?.light.pullS ?? 0;
@@ -56,6 +61,8 @@ const VISIBLE_M = 3000,
   PODS_M = 50,
   PODS_FAR_PX = 110,
   PODS_NEAR_PX = PODS_FAR_PX * 1.15;
+/** The shape of a gate stays this long after the last one: longer than any flight to the other end. */
+const KEPT_S = 60;
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
 /** How far the light is open: 0 shut, 1 a way for ships. */
@@ -194,14 +201,9 @@ export function createCurtain(
   };
 }
 
-/** Roof machines, lamp bars and rings with the paints of the faction. */
-function buildSolids(
-  scene: Scene,
-  root: TransformNode,
-  look: GateLook,
-  kit: StationKit,
-  materials: ReturnType<typeof createStationMaterials>,
-) {
+/** Roof machines, lamp bars and rings: hidden meshes that every gate of this look copies. The gate at the
+ * other end of a jump then needs nothing new, and the page does not stop for it (#1637). */
+function buildSolids(scene: Scene, look: GateLook, kit: StationKit) {
   const geometry = createStationGeometry(STATION_OUTSIDE_ROW),
     { plan } = look,
     ground = plan.wings[0]!.decks[0]!;
@@ -232,31 +234,45 @@ function buildSolids(
   };
   both(look.lampPiece ?? "dock.approach.bar", look.lamps);
   both(look.lampPiece ?? "dock.lane.post", look.posts);
-  for (const mesh of geometry.buildParts("jump-gate", scene)) {
-    mesh.parent = root;
-    mesh.material = materials.solid;
-    mesh.isPickable = false;
+  const { rings } = look,
+    still = geometry.buildParts("jump-gate", scene),
+    ringed: Mesh[] = [],
+    glows = [...geometry.glows];
+  if (rings) {
+    const ring = createStationGeometry(STATION_OUTSIDE_ROW);
+    ringBody(kit, ring);
+    ringed.push(...ring.buildParts("jump-gate-ring", scene));
+    for (const along of rings)
+      for (const glow of ring.glows)
+        glows.push({
+          ...glow,
+          at: [glow.at[0], glow.at[1] + along, glow.at[2]],
+        });
   }
-  const { rings } = look;
-  if (!rings) return geometry.glows;
-  const ring = createStationGeometry(STATION_OUTSIDE_ROW);
-  ringBody(kit, ring);
-  const meshes = ring.buildParts("jump-gate-ring", scene);
-  for (const mesh of meshes) {
-    mesh.parent = root;
-    mesh.material = materials.solid;
-    mesh.isPickable = false;
-  }
-  repeatRing(meshes, rings);
-  return [
-    ...geometry.glows,
-    ...rings.flatMap((along) =>
-      ring.glows.map((glow) => ({
-        ...glow,
-        at: [glow.at[0], glow.at[1] + along, glow.at[2]] as typeof glow.at,
-      })),
-    ),
-  ];
+  const all = [...still, ...ringed];
+  for (const mesh of all) mesh.setEnabled(false);
+  return {
+    glows,
+    /** The same triangles again, in the paints of the faction. */
+    copy(
+      root: TransformNode,
+      { solid }: ReturnType<typeof createStationMaterials>,
+    ) {
+      const copies = (meshes: readonly Mesh[]) =>
+        meshes.map((mesh) => {
+          const made = mesh.clone(mesh.name, root);
+          made.material = solid;
+          made.isPickable = false;
+          made.setEnabled(true);
+          return made;
+        });
+      copies(still);
+      if (rings) repeatRing(copies(ringed), rings);
+    },
+    dispose() {
+      for (const mesh of all) mesh.dispose();
+    },
+  };
 }
 
 /** One lamp quad on each bar and post, and where it is on the way: 0 at the gate. Ships keep right: the
@@ -308,10 +324,20 @@ export function createJumpGates(
     lights: ReturnType<typeof createGlowMesh>;
     lamps: ReturnType<typeof lampQuads>["lamps"];
     glow: ReturnType<typeof createStationGlow>;
+    /** All its shaders are there, also those of the light that is still off. */
+    built: boolean;
     pods?: ReturnType<typeof createPods>;
     dispose(): void;
   }
-  const entries = new Map<string, Entry>();
+  const nextFrame = () =>
+    new Promise<void>((done) => {
+      scene.onAfterRenderObservable.addOnce(() => done());
+    });
+  const entries = new Map<string, Entry>(),
+    shapes = new Map<
+      string,
+      { solids: ReturnType<typeof buildSolids>; usedAt: number }
+    >();
   let kit: StationKit | undefined,
     asked = false,
     disposed = false;
@@ -331,27 +357,41 @@ export function createJumpGates(
     state: JumpGateState,
     look: GateLook,
     pieces: StationKit,
+    seconds: number,
   ): Entry {
-    const root = new TransformNode(`jump-gate:${state.id}`, scene),
+    let shape = shapes.get(state.look);
+    if (!shape)
+      shapes.set(
+        state.look,
+        (shape = {
+          solids: buildSolids(scene, look, pieces),
+          usedAt: seconds,
+        }),
+      );
+    const { solids } = shape,
+      root = new TransformNode(`jump-gate:${state.id}`, scene),
       materials = createStationMaterials(
         scene,
         look.plan,
         options.paintSets ?? [],
         state.factionId,
       ),
-      glows = buildSolids(scene, root, look, pieces, materials),
-      pods = look.pods && createPods(scene, root, look.pods, pieces, materials),
+      pods = look.pods && createPods(scene, root, look, pieces, materials),
       light =
         look.light.kind === "rings"
           ? createRingLight(scene, root, look, gateColour(look))
           : look.pods
-            ? createStorm(scene, root, look.pods, gateColour(look))
+            ? createStorm(scene, root, look, gateColour(look))
             : createCurtain(scene, root, look),
       { quads, lamps } = lampQuads(look),
       lights = createGlowMesh(scene, root, quads),
       glow = createStationGlow(scene, root, options.glow);
+    solids.copy(root, materials);
     glow.set([
-      stationGlowCards([...glows, ...(pods?.glows ?? [])], materials.lampColor),
+      stationGlowCards(
+        [...solids.glows, ...(pods?.glows ?? [])],
+        materials.lampColor,
+      ),
     ]);
     return {
       key: `${state.look}|${state.factionId}`,
@@ -360,6 +400,7 @@ export function createJumpGates(
       lights,
       lamps,
       glow,
+      built: false,
       pods,
       dispose() {
         glow.dispose();
@@ -449,13 +490,25 @@ export function createJumpGates(
         let entry = entries.get(state.id);
         if (entry?.key !== `${state.look}|${state.factionId}`) {
           entry?.dispose();
-          entries.set(state.id, (entry = build(state, look, kit)));
+          const made = (entry = build(state, look, kit, seconds));
+          entries.set(state.id, made);
+          made.root.setEnabled(false);
+          void buildShadersAhead(
+            made.root.getChildMeshes(),
+            nextFrame,
+            () => entries.get(state.id) === made,
+          ).then(() => {
+            made.built = true;
+            if (entries.get(state.id) === made)
+              enqueueWebGPUPipelinePrewarmRoot(scene, made.root, "scene");
+          });
+        }
+        const shown = entry.built && !hidden;
+        if (entry.root.isEnabled(false) !== shown) {
+          entry.root.setEnabled(shown);
           changed = true;
         }
-        if (entry.root.isEnabled(false) === hidden) {
-          entry.root.setEnabled(!hidden);
-          changed = true;
-        }
+        shapes.get(state.look)!.usedAt = seconds;
         entry.root.position.set(state.x - origin.x, 0, origin.y - state.y);
         entry.root.rotation.y = state.heading;
         if (detail(entry)) changed = true;
@@ -468,12 +521,19 @@ export function createJumpGates(
         shine(entry, state, seconds, still);
         if (entry.glow.sync()) changed = true;
       }
+      for (const [look, { solids, usedAt }] of shapes)
+        if (seconds - usedAt > KEPT_S) {
+          solids.dispose();
+          shapes.delete(look);
+        }
       return changed;
     },
     dispose() {
       disposed = true;
       for (const entry of entries.values()) entry.dispose();
       entries.clear();
+      for (const { solids } of shapes.values()) solids.dispose();
+      shapes.clear();
     },
   };
 }

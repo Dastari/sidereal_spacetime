@@ -40,7 +40,7 @@ test("a hit on a drone names the drone", () => {
 test("somebody with a job comes before the bar stool, and only then", () => {
   const station = stationStructure("keystone", 1)!,
     at = { x: 214.4, y: 86 };
-  const first = (work: ReadonlySet<string>) => {
+  const first = (work: ReadonlySet<string>, sentTo?: ReadonlySet<string>) => {
     const tips = stationTips(station, {
       spot: {
         station: { stationId: "s", planId: "keystone", planRevision: 1 },
@@ -54,6 +54,7 @@ test("somebody with a job comes before the bar stool, and only then", () => {
         ware: () => undefined,
       },
       work,
+      sentTo,
     });
     return readObjectTip({
       ...tips,
@@ -64,6 +65,10 @@ test("somebody with a job comes before the bar stool, and only then", () => {
   };
   expect(first(new Set())).toBe("Sit on BAR STOOL");
   expect(first(new Set(["keystone.zenith-bar"]))).toMatch(/^Talk with /);
+  // A quest that leads to them is as good as a sign over their head.
+  expect(first(new Set(), new Set(["keystone.zenith-bar"]))).toMatch(
+    /^Talk with /,
+  );
 });
 
 test("a gun in a rack can be equipped where it hangs, and the rack still opens", () => {

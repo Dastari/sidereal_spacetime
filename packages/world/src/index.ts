@@ -139,7 +139,11 @@ import {
   restoreSentinel,
   stepDefensePlatforms,
 } from "./defense-platform";
-import { parkWatchShip, removeWatchShip } from "./watch-ships";
+import {
+  parkWatchShip,
+  removeWatchShip,
+  replaceWatchShip,
+} from "./watch-ships";
 import { shieldRangePulse } from "./shield-range";
 import * as diplomacy from "./faction-relations";
 import { issuePrefabShip } from "./ship-issue";
@@ -723,6 +727,7 @@ import * as stationPowerTables from "./station-power-tables";
 import * as stationDefenceTables from "./station-defence-tables";
 import * as stationDefence from "./station-defence";
 import { stepStationGuns } from "./station-guns";
+import { stepStationGunStores } from "./station-gun-stores";
 import * as stationDocking from "./station-docking";
 import * as stationDockingTables from "./station-docking-tables";
 import * as stationAirlock from "./station-airlock";
@@ -2767,8 +2772,10 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stationDocking.stepStationBerths(ctx);
     stationCargo.stepStationCargo(ctx);
     transitGate.stepTransitGatesTick(ctx);
-    jumpDrive.stepShipJumpDrives(ctx, (shipId) =>
-      skillPacts.convoyWaitsMicros(ctx, shipId),
+    jumpDrive.stepShipJumpDrives(
+      ctx,
+      (shipId) => skillPacts.convoyWaitsMicros(ctx, shipId),
+      (shipId) => skillPacts.convoyOf(ctx.db, shipId),
     );
     shipTows.stepShipTows(ctx);
     shipLogic.stepShipLogic(ctx);
@@ -2780,6 +2787,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     shipMountActivations.stepWeaponCooling(ctx, previous?.last);
     shipMountActivations.stepRailCharges(ctx);
     ammoStores.stepAmmoStores(ctx, previous?.last);
+    stepStationGunStores(ctx, previous?.last);
     missiles.stepMissileFlights(ctx);
     rockShots.stepRockShots(ctx);
     stationHatches.stepStationHatches(ctx);
@@ -4870,6 +4878,16 @@ export const operatorParkWatchShip = db.reducer(
 export const operatorRemoveWatchShip = db.reducer(
   { operationId: t.string(), shipId: t.string() },
   removeWatchShip,
+);
+/** The plan of today in the place of a parked Watch ship, with the same ID, name and berth (#1652). */
+export const operatorReplaceWatchShip = db.reducer(
+  {
+    operationId: t.string(),
+    dryRun: t.bool(),
+    shipId: t.string(),
+    expectedInstanceRevision: t.u64(),
+  },
+  withComponentSnapshots(replaceWatchShip),
 );
 export const operatorRestoreSentinel = db.reducer(
   { operationId: t.string() },

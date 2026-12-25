@@ -150,7 +150,11 @@ export type {
 } from "./target-window";
 import { drawStepper, drawBearing } from "./glass-controls";
 import type { CanvasServiceView } from "./ship-systems";
-import { drawShipTrouble, type ShipTroubleState } from "./ship-trouble";
+import {
+  drawShipTrouble,
+  SHIP_TROUBLE_W,
+  type ShipTroubleState,
+} from "./ship-trouble";
 import { logicalUiScale } from "@sidereal/ui/theme";
 import { createKitGalleryWindow } from "./kit/gallery-window";
 import { onboardingCopy } from "./onboarding-copy";
@@ -630,6 +634,8 @@ export type GameUIActions = FireActions &
     workMarks?: () => readonly WorkMark[];
     /** The quests, of which the followed ones show at the edge. */
     quests?: () => readonly QuestView[];
+    /** How far the ship is with its berth, for the keys of the first job. Empty without a berth. */
+    berthPhase?: () => string | undefined;
     /** "Step done", for a few seconds. */
     questNotice?: () => QuestNoticeView | undefined;
     /** What the followed quest points at on the deck, in CSS pixels of the canvas. */
@@ -1162,6 +1168,18 @@ export function createGameUI(
     }
     if (talking() && talkWindow.key(code)) {
       ui.invalidate();
+      return true;
+    }
+    if (
+      on("accept") &&
+      state.offer &&
+      state.connected &&
+      !state.pending &&
+      state.vitals?.state !== "dead" &&
+      !menu &&
+      !inventory?.isOpen()
+    ) {
+      actions.acceptOffer?.(state.offer.characterId, state.offer.ability);
       return true;
     }
     if (on("labels") && state.hasActor && !menu) {
@@ -1873,7 +1891,8 @@ export function createGameUI(
     !state.objectDetails?.placement &&
     !inventory?.isOpen() &&
     !kitGallery.isOpen() &&
-    !actions.readService?.()
+    !actions.readService?.() &&
+    !currentActions.scene?.()
       ? actions.objectTip?.()
       : undefined;
   /** It follows its object, so it is painted again when that moved a pixel. */
@@ -2442,6 +2461,8 @@ export function createGameUI(
         }
       }
     }
+    let rescueLeft = Infinity,
+      rescueEnd = 0;
     if (
       state.rescue &&
       showStatus &&
@@ -2449,14 +2470,16 @@ export function createGameUI(
       state.vitals?.state !== "dead"
     ) {
       const width = Math.min(360, w - 24);
+      rescueLeft = (w - width) / 2;
       messageTop +=
         drawRescue(
           ui,
-          { x: (w - width) / 2, y: messageTop, w: width },
+          { x: rescueLeft, y: messageTop, w: width },
           state.rescue,
           false,
           actions.callTow,
         ) + 8;
+      rescueEnd = messageTop;
       if (typeof state.rescue.tow === "object")
         towTimer = setTimeout(() => ui.invalidate(), 1000);
     }
@@ -2596,6 +2619,9 @@ export function createGameUI(
       }
       if (questsShown && !(stepRect && stepRect.x + stepRect.w + 8 > questX)) {
         const top = underButtons + (small ? 8 : 14),
+          phase = quests.some((q) => q.lesson && q.tracked)
+            ? currentActions.berthPhase?.()
+            : undefined,
           rect = {
             x: questX,
             // A narrow screen has no room beside the notice.
@@ -2614,7 +2640,12 @@ export function createGameUI(
             // A finger has no keys.
             ui.pointerType === "touch"
               ? []
-              : lessonKeys({ helm: state.seated, deck: state.interior }),
+              : lessonKeys({
+                  helm: state.seated,
+                  deck: state.interior,
+                  call: canCall() && !phase,
+                  docked: phase === "docked",
+                }),
           );
         if (used > 0) questPanel = { ...rect, h: used };
       }
@@ -2727,7 +2758,8 @@ export function createGameUI(
       let offered: Rect | undefined;
       if (offer && !talk && state.vitals?.state !== "dead") {
         const { label, characterId, ability } = offer,
-          wide = Math.min(w - 24, buttonWidth(ui, label));
+          hint = { action: "accept" } as const,
+          wide = Math.min(w - 24, buttonWidth(ui, label, { hint }));
         offered = {
           ...vault,
           x: vault.x + vault.w - wide,
@@ -2741,6 +2773,7 @@ export function createGameUI(
           offered,
           () => currentActions.acceptOffer?.(characterId, ability),
           {
+            hint,
             align: "center",
             fontSize: 16,
             disabled: !state.connected || state.pending,
@@ -2760,7 +2793,14 @@ export function createGameUI(
         let bottom = bar.y - 6;
         const left = Math.max(12, bar.x),
           width = Math.min(w - left - 12, 420);
-        for (const r of [status, offered, vaulting && vault, tipAt])
+        for (const r of [
+          status,
+          offered,
+          vaulting && vault,
+          tipAt,
+          // The weapon, or the medkit in its place.
+          showCombat && weapon,
+        ])
           if (
             r &&
             r.x < left + width &&
@@ -2922,7 +2962,9 @@ export function createGameUI(
       );
     }
     // The left side below the top row: first the damage, then the berth.
-    let leftTop = topHud.bottom + 10,
+    // On a small screen it begins under the notice of a ship without air.
+    let leftTop =
+        rescueLeft < SHIP_TROUBLE_W + 20 ? rescueEnd : topHud.bottom + 10,
       troublePanel: Rect | undefined;
     if (showStatus && state.connected && state.vitals?.state !== "dead") {
       const trouble = drawShipTrouble(
@@ -3468,8 +3510,14 @@ export function createGameUI(
           abilities(),
           atHelm() ? actions.useAbility : undefined,
         );
-        if (row && state.skillNote)
-          drawSkillNote(ui, row.x, row.y - 6, state.skillNote);
+        // Also for a pilot without such keys, who joined somebody else.
+        if (state.skillNote)
+          drawSkillNote(
+            ui,
+            row?.x ?? helm.weapons.x,
+            (row?.y ?? over + 6) - 6,
+            state.skillNote,
+          );
         // The heat runs on without a new row from the server.
         const { next } = darkReading(state.shipHud.dark) ?? {};
         if (next) darkTimer = setTimeout(() => ui.invalidate(), next);

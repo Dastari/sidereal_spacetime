@@ -1204,6 +1204,8 @@ export async function buildAuthoredTemplateView(
           )
         : undefined,
       footings,
+      /** Along the walls of a deck built from layers. */
+      floorShade: deck?.structure?.shade,
       cargoFloor,
       mapExhaust: mountExhaust(doc, options.catalog, propulsion),
       replacedMounts: propulsion.replacedMounts,

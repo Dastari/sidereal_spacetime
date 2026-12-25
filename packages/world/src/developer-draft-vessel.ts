@@ -4,11 +4,7 @@
  * format and never touches live ships. */
 import { SenderError } from "spacetimedb/server";
 import { HULL_ACCESS_SOURCE } from "@sidereal/content/hull-access-profile";
-import {
-  EDITABLE_PREFAB_SHIPS,
-  SHIP_PLANS,
-  WATCH_SHIPS,
-} from "@sidereal/content/prefabs";
+import { EDITABLE_PREFAB_SHIPS, SHIP_PLANS } from "@sidereal/content/prefabs";
 import {
   canonicalShipPrefabJson,
   parseShipPrefabJson,
@@ -42,7 +38,6 @@ const MAX_PUBLISHED_BLUEPRINTS = 256;
  * issued yet. */
 const DESIGNS: readonly ShipPrefabDocumentV1[] = [
   ...EDITABLE_PREFAB_SHIPS.filter((p) => p !== HULL_ACCESS_SOURCE),
-  ...WATCH_SHIPS,
   ...SHIP_PLANS,
 ];
 

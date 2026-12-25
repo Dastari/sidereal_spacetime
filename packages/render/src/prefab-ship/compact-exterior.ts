@@ -1,5 +1,6 @@
 import { remoteJointMotion, splitRemoteJoints } from "./remote-joints";
 import { formationLights } from "./formation-lights";
+import type { ExhaustJet } from "./exhaust";
 import { createNameBoard, isNameMark, type NameBoard } from "./name-boards";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import {
@@ -290,21 +291,69 @@ export function scheduleBake(
   return finish;
 }
 
+/** So bright that a point of two or three pixels still has its colour. */
+const ENGINE_LIGHT = 2.2;
+/** One point of light at the mouth of each main engine: on the simple version of a ship
+ * the engines themselves are only blocks. It is part of that mesh, so it costs no draw. */
+export interface EnginePoints {
+  jets: readonly Pick<
+    ExhaustJet,
+    "radius" | "nozzleX" | "nozzleY" | "height" | "exhaustX" | "exhaustY"
+  >[];
+  colour: Color3;
+}
+/** A slim diamond that stands out of its nozzle, so it shows from above as well. */
+function withPoints(hull: BakedHull, jets: EnginePoints["jets"]) {
+  const positions = [...hull.positions],
+    normals = [...hull.normals],
+    uvs = [...hull.uvs],
+    indices = [...hull.indices],
+    /** Which half of the small strip of light a corner reads: dark, or lit. */
+    lit = new Array<number>((2 * positions.length) / 3).fill(0.25);
+  for (const { radius: r, nozzleX, nozzleY, height, ...jet } of jets) {
+    const [x, z] = [jet.exhaustX, -jet.exhaustY],
+      first = positions.length / 3,
+      put = (along: number, side: number, up: number) => {
+        positions.push(
+          nozzleX + along * x - side * z,
+          height + up,
+          -nozzleY + along * z + side * x,
+        );
+        normals.push(0, 1, 0);
+        uvs.push(0, 0);
+        lit.push(0.75, 0.75);
+      };
+    put(-0.5 * r, 0, 0);
+    put(0.2 * r, r, 0);
+    put(0.2 * r, 0, r);
+    put(0.2 * r, -r, 0);
+    put(0.2 * r, 0, -r);
+    put(1.6 * r, 0, 0);
+    for (let k = 0; k < 4; k++) {
+      const [a, b] = [first + 1 + k, first + 1 + ((k + 1) % 4)];
+      indices.push(first, a, b, first + 5, b, a);
+    }
+  }
+  return { positions, normals, uvs, indices, lit };
+}
 /** `like`: the paint of the ship close by. A new hull is plastic all over; without it the
  * white of its armour turns grey as soon as the simple version is drawn. */
 export function reliefMesh(
   root: TransformNode,
   data: BakedHull,
   like?: PBRMaterial,
+  engines?: EnginePoints,
 ) {
+  const made = engines?.jets.length
+    ? withPoints(data, engines.jets)
+    : undefined;
   const scene = root.getScene(),
     mesh = new Mesh(root.name + ":relief", scene);
   mesh.parent = root;
   const vd = new VertexData();
-  vd.positions = data.positions;
-  vd.normals = data.normals;
-  vd.indices = data.indices;
-  vd.uvs = data.uvs;
+  const { positions, normals, indices, uvs } = made ?? data;
+  Object.assign(vd, { positions, normals, indices, uvs });
+  if (made) vd.uvs2 = made.lit;
   vd.applyToMesh(mesh);
   mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
   mesh.isVisible = false;
@@ -318,6 +367,11 @@ export function reliefMesh(
   finish.allowShaderHotSwapping = false;
   if (like?.pluginManager?.getPlugin("ShipSkin")) {
     applySurfaceFinish(finish, "plastic-light", { clearCoat: false });
+    // Matt: its roofs are all exactly level, and gloss would turn them into one mirror of
+    // the sky. Without its mark a change of the finish does not make it shine again.
+    finish.roughness = 0.8;
+    finish.specularIntensity = 0.4;
+    finish.metadata = null;
     finish.directIntensity = like.directIntensity;
   }
   const texture = RawTexture.CreateRGBATexture(
@@ -331,6 +385,21 @@ export function reliefMesh(
   texture.gammaSpace = true;
   texture.wrapU = texture.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE;
   finish.albedoTexture = texture;
+  if (engines && made) {
+    const light = RawTexture.CreateRGBATexture(
+      new Uint8Array([0, 0, 0, 255, 255, 255, 255, 255]),
+      2,
+      1,
+      scene,
+      false,
+      false,
+      Constants.TEXTURE_NEAREST_SAMPLINGMODE,
+    );
+    light.coordinatesIndex = 1;
+    finish.emissiveTexture = light;
+    finish.emissiveColor.copyFrom(engines.colour);
+    finish.emissiveIntensity = ENGINE_LIGHT;
+  }
   mesh.material = finish;
   return { mesh, texture };
 }
@@ -415,6 +484,7 @@ export function formationBank<T extends { mesh: Mesh }>(
   part: (mesh: Mesh) => T,
   instantiate: (parts: T[], parent: TransformNode, id: string) => void,
   proxy?: Mesh,
+  engines?: EnginePoints,
 ) {
   const scene = root.getScene(),
     sources: Mesh[] = [];
@@ -455,6 +525,7 @@ export function formationBank<T extends { mesh: Mesh }>(
         root,
         data,
         result.mesh.material as PBRMaterial,
+        engines,
       );
       const paint = mesh.material as PBRMaterial;
       paint.imageProcessingConfiguration = moldedImageProcessing(scene);
