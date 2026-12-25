@@ -307,7 +307,7 @@ describe("shots that are heard (#879)", () => {
     const { writes } = w.db.stationAlarm;
     w.run(2_000);
     expect(w.db.stationAlarm.writes).toBe(writes);
-    w.run(ALARM_MS + 4_000);
+    w.run(ALARM_MS);
     expect(ownStationAlarm(w.as(1))).toEqual([]);
     expect(lines(1)).toEqual([expect.stringMatching(/^The alarm is over/)]);
     w.run(8_000);
