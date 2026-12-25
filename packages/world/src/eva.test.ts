@@ -39,6 +39,7 @@ vi.mock("@sidereal/sim/construction-collision", () => ({
 }));
 import { prefabById } from "@sidereal/content/prefabs";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { CREW_WARDROBE_DEFINITIONS } from "@sidereal/content/inventory";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   EVA,
@@ -1737,6 +1738,13 @@ describe("EVA authority gaps slice 1: persistent suit life support & servicing",
     // Switching off always works.
     evaSetNightVision(ctx, { on: false });
     expect(() => evaSetNightVision(ctx, { on: true })).toThrow(/power/);
+    // Night-vision goggles need neither a visor nor the suit.
+    const goggles = "wardrobe-study-nv_goggles";
+    expect(CREW_WARDROBE_DEFINITIONS.some((d) => d.id === goggles)).toBe(true);
+    const helmet = ctx.db.inventoryItem.id.find("cap-suit-helmet");
+    ctx.db.inventoryItem.id.update({ ...helmet, definitionId: goggles });
+    evaSetNightVision(ctx, { on: true });
+    expect(ctx.db.evaSuit.characterId.find("cap").nightVision).toBe(true);
   });
 
   it("closes an open visor before the first breath counts: hatch, stale requests, refusals (#475)", () => {
