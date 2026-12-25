@@ -33,8 +33,9 @@ const models = new Map(
   }),
 );
 export const fleetModel = (definitionId: string) => models.get(definitionId);
+/** Plain bytes: the server's own compression packs them far better than a gzip file inside. */
 export const fleetUrl = (sha256: string) =>
-  `/assets/ship-components/fleet/${sha256}.bin`;
+  `/assets/ship-components/fleet/plain/${sha256}.bin`;
 // Only immutable, verified bytes are shared. Failed requests are evicted for the next load.
 const cache = new Map<string, Promise<Uint8Array>>();
 export function fleetBytes(sha256: string, size: number) {
@@ -43,13 +44,7 @@ export function fleetBytes(sha256: string, size: number) {
     pending = (async () => {
       const response = await fetch(fleetUrl(sha256));
       if (!response.ok) throw Error("Fleet model unavailable: " + sha256);
-      const bytes = new Uint8Array(
-        await new Response(
-          new Blob([await response.arrayBuffer()])
-            .stream()
-            .pipeThrough(new DecompressionStream("gzip")),
-        ).arrayBuffer(),
-      );
+      const bytes = new Uint8Array(await response.arrayBuffer());
       if (bytes.byteLength !== size || (await assetSha256(bytes)) !== sha256)
         throw Error("Fleet model digest mismatch: " + sha256);
       return bytes;

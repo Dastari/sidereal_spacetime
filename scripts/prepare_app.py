@@ -329,8 +329,8 @@ def _fleet_assets(root: Path, output: Path) -> dict[str, Path]:
         if hashlib.sha256(block).hexdigest() != digest:
             raise ValueError("Fleet asset digest mismatch")
         path = output / (digest + ".bin")
-        path.write_bytes(gzip.compress(block, compresslevel=2, mtime=0))
-        files["ship-components/fleet/" + path.name] = path
+        path.write_bytes(block)
+        files["ship-components/fleet/plain/" + path.name] = path
 
     cursor = 512 * 512 * 4 * 3
     stage(data[:cursor], manifest["surfaceSha256"])
