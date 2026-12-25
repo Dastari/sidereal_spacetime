@@ -3,7 +3,8 @@
 blender -b --factory-startup -noaudio -P scripts/art_library/ship_lamps/build.py [-- --check]
 
 Each file has a foot for the roof, a foot for a side of the hull and the head. A surface is named `slot~joint`, joint
-`roof`, `side` or `head`. Metres, Z up. The roof foot stands on z = 0; the side foot hangs on the wall y = 0 and reaches
+`roof`, `side` or `head`. The file `*.whole.glb` has the lamp put together, for
+places that show a part alone. Metres, Z up. The roof foot stands on z = 0; the side foot hangs on the wall y = 0 and reaches
 to -y; the head turns about its own origin and looks along +y. Where the head sits is in packages/content/src/ship-lamps.ts."""
 
 import sys
@@ -117,16 +118,23 @@ def main():
     check, bad = "--check" in sys.argv, []
     for kind, build in (("front", front), ("spot", spot)):
         for size, k in SIZES.items():
-            p, name = build(k), f"{kind}-light.{size}"
-            rows = zip(p.slots, ([p.verts[i] for i in f] for f in p.faces), p.normals)
-            block, count = model(name, rows, [(f"{s}", c, v) for s, c, v in LAMPS], {})
-            path = OUT / f"{name}.glb"
-            if not path.exists() or path.read_bytes() != block:
-                bad.append(name)
-                if not check:
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    path.write_bytes(block)
-            print("LAMP", name, count, len(block))
+            p, name, up = build(k), f"{kind}-light.{size}", PLACE[kind][1] * k
+            rows = [(slot, [p.verts[i] for i in f], n) for slot, f, n in zip(p.slots, p.faces, p.normals)]
+            # As it stands in a shop, in the builder and in its picture: put together on the foot for a roof.
+            whole = [
+                (slot.split("~")[0], [(x, y, z + up) for x, y, z in points] if slot.endswith("~head") else points, n)
+                for slot, points, n in rows
+                if not slot.endswith("~side")
+            ]
+            for file, faces in ((name, rows), (f"{name}.whole", whole)):
+                block, count = model(name, faces, LAMPS, {})
+                path = OUT / f"{file}.glb"
+                if not path.exists() or path.read_bytes() != block:
+                    bad.append(file)
+                    if not check:
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_bytes(block)
+                print("LAMP", file, count, len(block))
     if check:
         print("DIFFERENT" if bad else "SAME", bad)
         sys.exit(bool(bad))

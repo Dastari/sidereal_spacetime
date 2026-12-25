@@ -52,3 +52,6 @@ export const LAMP_DIP_DEG = 2.5;
 /** Models of the lamps: a foot for the roof, one for a side, and a head. */
 export const shipLampModel = (componentId: string) =>
   `/assets/ship-lamps/r001/${componentId}.glb`;
+/** The lamp put together, for places that show a part alone. */
+export const wholeLampModel = (componentId: string) =>
+  `/assets/ship-lamps/r001/${componentId}.whole.glb`;

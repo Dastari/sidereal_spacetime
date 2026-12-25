@@ -53,6 +53,7 @@ PUBLISHED_RUNTIME = (
     "station/cameras-r001",
     # Jump drives of large ships and their quantum fuel tanks (#248).
     "jump-drive/r002",
+    "ship-lamps/r001",
     # Ore that floats in space and the crate in a rock (#1180).
     "mining/r001",
     # What people set down with a skill: beacon, medical case, air tanks, bench (#1465).

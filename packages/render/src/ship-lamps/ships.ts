@@ -30,6 +30,12 @@ export interface ShipLampState {
   /** Mounts whose lamp is broken or has no power. */
   readonly out?: ReadonlySet<string>;
 }
+/** Every ship starts like this. */
+export const NEW_SHIP_LAMPS: ShipLampState = {
+  front: true,
+  spot: false,
+  heading: 0,
+};
 export interface LampShip {
   readonly id: string;
   readonly doc: ShipPrefabDocumentV1;
@@ -67,30 +73,83 @@ interface HullBox {
   readonly low: number;
   readonly high: number;
 }
+/** So many boxes at most stand for one part of a hull. */
+const MOST_PIECES = 3;
+type Side = readonly [from: number, to: number];
+/** Where a line across the hull at `x` runs inside of its outline: twice, where a ship has two jaws. */
+function across(outline: readonly (readonly [number, number])[], x: number) {
+  const cuts = outline
+    .flatMap((p, i) => {
+      const q = outline[(i + 1) % outline.length]!;
+      return p[0] <= x === q[0] <= x
+        ? []
+        : [p[1] + ((q[1] - p[1]) * (x - p[0])) / (q[0] - p[0])];
+    })
+    .sort((a, b) => a - b);
+  return Array.from({ length: cuts.length >> 1 }, (_, i): Side => [
+    cuts[i * 2]!,
+    cuts[i * 2 + 1]!,
+  ]);
+}
+const shared = (a: readonly Side[], b: readonly Side[]) =>
+  a.flatMap((p) =>
+    b.flatMap((q): Side[] => {
+      const low = Math.max(p[0], q[0]),
+        high = Math.min(p[1], q[1]);
+      return high > low ? [[low, high]] : [];
+    }),
+  );
+/** The largest rectangles inside of an outline, one after the other. They never stand out of it: a lamp
+ * beside a narrow bow is outside of all of them. */
+export function fillOutline(
+  outline: readonly (readonly [number, number])[],
+): { x: Side; y: Side }[] {
+  const xs = outline.map((p) => p[0]),
+    first = Math.floor(Math.min(...xs)),
+    /** What is inside all along one metre. */
+    metres = Array.from(
+      { length: Math.ceil(Math.max(...xs)) - first },
+      (_, i) =>
+        [0.02, 0.5, 0.98]
+          .map((k) => across(outline, first + i + k))
+          .reduce(shared),
+    ),
+    boxes: { x: Side; y: Side }[] = [];
+  while (boxes.length < MOST_PIECES) {
+    let best = { area: 0, from: 0, to: 0, y: [0, 0] as Side };
+    for (let from = 0; from < metres.length; from++) {
+      let open: readonly Side[] = metres[from]!;
+      for (let to = from + 1; open.length; to++) {
+        for (const y of open) {
+          const area = (to - from) * (y[1] - y[0]);
+          if (area > best.area) best = { area, from, to, y };
+        }
+        open = shared(open, metres[to] ?? []);
+      }
+    }
+    if (!best.area) break;
+    const { from, to, y } = best;
+    boxes.push({ x: [first + from, first + to], y });
+    for (let i = from; i < to; i++)
+      metres[i] = metres[i]!.filter((side) => !shared([side], [y]).length);
+  }
+  return boxes;
+}
 const hulls = new WeakMap<ShipPrefabDocumentV1, readonly HullBox[]>();
-/** A box for each part of the hull, a little smaller than it: lamps stand on the outside. */
 function hullBoxes(doc: ShipPrefabDocumentV1) {
   let boxes = hulls.get(doc);
   if (!boxes) {
     boxes = doc.volumes.flatMap((volume) => {
       const { outline, z } = volumeGeometry(volume);
-      if (!outline) return [];
-      const xs = outline.outer.map((p) => p[0]),
-        ys = outline.outer.map((p) => p[1]),
-        [x0, x1, y0, y1] = [
-          Math.min(...xs),
-          Math.max(...xs),
-          Math.min(...ys),
-          Math.max(...ys),
-        ];
-      return [
-        {
-          middle: [(x0 + x1) / 2, (y0 + y1) / 2] as const,
-          half: [(x1 - x0) / 2 - 0.15, (y1 - y0) / 2 - 0.15] as const,
+      return fillOutline(outline?.outer ?? [])
+        .filter(({ x, y }) => x[1] - x[0] > 0.5 && y[1] - y[0] > 0.5)
+        .map(({ x, y }) => ({
+          middle: [(x[0] + x[1]) / 2, (y[0] + y[1]) / 2] as const,
+          // A little smaller than the hull: its own outside stays lit.
+          half: [(x[1] - x[0]) / 2 - 0.1, (y[1] - y[0]) / 2 - 0.15] as const,
           low: z[0] * TEXEL,
           high: z[1] * TEXEL - 0.1,
-        },
-      ];
+        }));
     });
     hulls.set(doc, boxes);
   }

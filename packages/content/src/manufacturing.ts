@@ -1,6 +1,6 @@
 import { shipAmmoItemId } from "./ship-ammunition";
 import { isJumpPart, jumpPartModel } from "./jump-parts";
-import { isShipLamp, shipLampModel } from "./ship-lamps";
+import { isShipLamp, wholeLampModel } from "./ship-lamps";
 import { isContraband } from "./contraband";
 import { silencerItem } from "./silencers";
 import { shipCoverItem } from "./ship-covers";
@@ -548,7 +548,7 @@ export function manufacturingCatalog() {
         (isJumpPart(c.id)
           ? jumpPartModel(c.id)!.replace("/assets/", "assets/runtime/")
           : isShipLamp(c.id)
-            ? shipLampModel(c.id).replace("/assets/", "assets/runtime/")
+            ? wholeLampModel(c.id).replace("/assets/", "assets/runtime/")
             : model(c.id)),
       c.massKg,
       c.name,

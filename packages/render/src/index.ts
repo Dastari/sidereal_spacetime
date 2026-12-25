@@ -387,6 +387,7 @@ import { createShipLightBars } from "./prefab-ship/light-bars";
 import { createShipLamps } from "./ship-lamps";
 import { createShipLampModels } from "./ship-lamps/models";
 import {
+  NEW_SHIP_LAMPS,
   createShipLampSources,
   type LampShip,
   type ShipLampState,
@@ -1593,13 +1594,15 @@ async function buildWorld(
   ) {
     const world = options.sharedWorld,
       states = world?.lamps?.(),
+      // The server says nothing about a ship whose lamps are as every ship starts.
+      stateOf = (id: string) => states && (states.get(id) ?? NEW_SHIP_LAMPS),
       own = world?.ships?.localShipId() ?? state.mountShipId ?? "own",
       ships: LampShip[] = [...(remoteShips?.hulls() ?? [])].map((ship) => ({
         ...ship,
-        state: states?.get(ship.id),
+        state: stateOf(ship.id),
       }));
     if (prefabBinding && vesselPresented) {
-      const mine = states?.get(own),
+      const mine = stateOf(own),
         aims =
           !!mine?.spot && state.seated && !state.interior && !focusedBodyId;
       // Whoever stands up leaves the head where it points, until somebody else turns it.

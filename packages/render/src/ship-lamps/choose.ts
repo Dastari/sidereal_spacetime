@@ -4,7 +4,7 @@ import type { Lamp, LampBlocker, Point3 } from "./types";
 
 /** Real lights at once, and what may stand in their way. */
 export const MOST_LAMPS = 8,
-  MOST_BOXES = 6,
+  MOST_BOXES = 8,
   MOST_BALLS = 12;
 /** A lamp that is lit stays so until another is this much better: two equal ones never take turns. */
 const STAYS = 1.25;

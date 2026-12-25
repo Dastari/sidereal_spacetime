@@ -49,7 +49,7 @@ ${fn(
   f,
   "lampFree",
   [
-    [v3, "from"],
+    [v3, "start"],
     [v3, "way"],
     [f, "far"],
   ],
@@ -60,7 +60,7 @@ ${fn(
     MOST_BALLS,
     `${u}lampsCount.z`,
     `
-    ${set(v3, "to", `${u}lampsBall[b].xyz - from`)}
+    ${set(v3, "to", `${u}lampsBall[b].xyz - start`)}
     ${set(f, "r", `${u}lampsBall[b].w`)}
     ${set(f, "t", "dot(to, way)")}
     ${set(f, "inside", "r * r - dot(to, to) + t * t")}
@@ -76,10 +76,10 @@ ${fn(
     `${u}lampsCount.y`,
     `
     ${set(v2, "bow", `${u}lampsBoxAt[k].zw`)}
-    ${set(v2, "off", `from.xz - ${u}lampsBoxAt[k].xy`)}
+    ${set(v2, "off", `start.xz - ${u}lampsBoxAt[k].xy`)}
     ${set(v3, "low", `${v3}(-${u}lampsBox[k].x, ${u}lampsBox[k].z, -${u}lampsBox[k].y)`)}
     ${set(v3, "high", `${v3}(${u}lampsBox[k].x, ${u}lampsBox[k].w, ${u}lampsBox[k].y)`)}
-    ${set(v3, "p", `${v3}(dot(off, bow), from.y, off.y * bow.x - off.x * bow.y)`)}
+    ${set(v3, "p", `${v3}(dot(off, bow), start.y, off.y * bow.x - off.x * bow.y)`)}
     ${keep(v3, "d", `${v3}(dot(way.xz, bow), way.y, way.z * bow.x - way.x * bow.y)`)}
     d = d + step(abs(d), ${v3}(0.0001)) * 0.0002;
     ${set(v3, "one", "(low - p) / d")}
