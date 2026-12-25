@@ -667,14 +667,21 @@ function fieldRocksAlong(
   );
   const W = SPATIAL_CELL_WIDTH_METERS,
     cells: { cellX: number; cellY: number }[] = [];
-  for (let cellX = Math.floor(minX / W); cellX <= maxX / W; cellX++)
-    for (let cellY = Math.floor(minY / W); cellY <= maxY / W; cellY++)
-      cells.push({ cellX, cellY });
-
   const dx = to.x - from.x,
     dy = to.y - from.y,
     far = dx * dx + dy * dy,
     found: ProceduralFieldRock[] = [];
+  // A long way crosses few of the cells around it.
+  const beside = Math.sqrt(far) * (reach + W * Math.SQRT1_2);
+  for (let cellX = Math.floor(minX / W); cellX <= maxX / W; cellX++)
+    for (let cellY = Math.floor(minY / W); cellY <= maxY / W; cellY++)
+      if (
+        Math.abs(
+          ((cellX + 0.5) * W - from.x) * dy - ((cellY + 0.5) * W - from.y) * dx,
+        ) <= beside
+      )
+        cells.push({ cellX, cellY });
+
   const meets = (rock: ProceduralFieldRock) => {
     if (Math.abs(rock.height) > rock.radius + marginM) return false;
     const x = rock.x - from.x,
@@ -734,6 +741,25 @@ function carvedForm(
       )
     : undefined;
 }
+/** The rocks that are carved, on the way of a ship in supercruise: they end it. A field of small ones is
+ * flown through. */
+export const massiveFieldRocksAlong = (
+  db: FieldReadDb,
+  systemId: string,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  hullM: number,
+) =>
+  !isMassive(compiledFieldsFor(db, systemId)?.maxRockRadius ?? 0)
+    ? []
+    : fieldRocksAlong(
+        db,
+        systemId,
+        from,
+        to,
+        hullM,
+        FIELD_FLIGHT_PLANE_MARGIN_M,
+      ).filter(({ radius }) => isMassive(radius));
 
 /**
  * Nearest flight-plane procedural field rocks overlapping a single mover's swept

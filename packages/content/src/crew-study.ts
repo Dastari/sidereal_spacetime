@@ -227,6 +227,20 @@ export function flightlineUrl(file: string) {
   const revision = crewAdditionRevision(file) ?? FLIGHTLINE_REVISION;
   return `/assets/crew/${revision}/${file.replace(/[@#]/g, "-")}.pack`;
 }
+/** Every crew model the game can ask for. Only these are published (#759). */
+export const crewModelUrls = () => [
+  ...new Set([
+    ...Object.values(CREW_STUDY.parts).flatMap(({ files }) =>
+      Object.values(files).map(
+        ({ file }) => flightlineUrl(file) ?? crewStudyUrl(file),
+      ),
+    ),
+    ...Object.values(CREW_STUDY.items).flatMap(({ files }) =>
+      Object.values(files).map(({ file }) => crewStudyUrl(file)),
+    ),
+    ...[...GUN_FILES.keys()].map(crewStudyUrl),
+  ]),
+];
 /** Catalogue key of a crew item's model. */
 export const studyItemKey = (crewItemId: string) =>
   `item.${crewItemId === "medkit" ? "med_kit" : crewItemId.replace(/-/g, "_")}`;

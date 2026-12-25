@@ -101,9 +101,11 @@ export async function questSmoke(
       await reducers.endTalk({});
       for (const step of rule.steps) {
         if (step.kind === "talk") await talkTo(step.person);
-        else if (step.kind === "visit")
+        else if (step.kind === "visit") {
           await goTo(step.place.slice(step.place.indexOf(".") + 1));
-        else throw Error(`${id}: the story has no step ${step.kind}`);
+          // Counted once a second; a wait alone gives up after twenty.
+          await new Promise((r) => setTimeout(r, (step.seconds ?? 0) * 1000));
+        } else throw Error(`${id}: the story has no step ${step.kind}`);
         const n = rule.steps.indexOf(step);
         await wait(
           () => row()?.state === "ready" || !!row()?.steps[n]?.done,

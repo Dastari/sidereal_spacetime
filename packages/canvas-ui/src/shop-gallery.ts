@@ -463,9 +463,21 @@ export const pages: readonly KitPage[] = [
         }),
         ship("c", "Vireo", "Fighter, 10 × 6 m, Orion Crest", 51_820, {}),
       ];
-      const window = createShopWindow(() => ({ ...view(), yard }), {
+      // Three of the player's own: one to sell, one with things in it, one worth more than the purse.
+      const own = { berth: "N1", credits: 12_630 };
+      const ownShips = [
+        { ...own, id: "x", name: "Curlew", damaged: true, crates: 2 },
+        {
+          ...{ ...own, id: "y", name: "Morning Star", berth: "N2" },
+          refusal:
+            "Take your things out first. Still aboard: 3 things in Weapon locker (Armory), 1,240 things in Cargo crate (Hold)",
+        },
+        { ...own, id: "z", name: "Wren", credits: 23_990, worth: 27_788 },
+      ];
+      const window = createShopWindow(() => ({ ...view(), yard, ownShips }), {
         ...actions,
         buyShip: () => ui.invalidate(),
+        sellShip: () => ui.invalidate(),
       });
       window.showShips();
       return window.paint;

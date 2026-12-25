@@ -25024,6 +25024,20 @@
     "icon": "/assets/crew/field-items-r001/icons/part_armor_liner.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_barrel",
+    "name": "Part barrel",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_barrel.glb",
+    "triangles": 1832,
+    "materials": [
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_barrel.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_battery_cell",
     "name": "Part battery cell",
     "group": "Equipment",
@@ -25071,6 +25085,21 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/field-items-r001/icons/part_carbonaceous_rock.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_cartridge",
+    "name": "Part cartridge",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_cartridge.glb",
+    "triangles": 1968,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_cartridge.png"
   },
   {
     "id": "crew/field-items-r001/field/part_coil",
@@ -25130,6 +25159,16 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/field-items-r001/icons/part_drone_frame.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_enriched_uranium",
+    "name": "Part enriched uranium",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_enriched_uranium.glb",
+    "triangles": 1584,
+    "materials": ["slot:dark@orion", "slot:metal@orion", "slot:primary@orion"],
+    "icon": "/assets/crew/field-items-r001/icons/part_enriched_uranium.png"
   },
   {
     "id": "crew/field-items-r001/field/part_flight_controller",
@@ -25224,6 +25263,22 @@
     "icon": "/assets/crew/field-items-r001/icons/part_iron_ore.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_logic_board",
+    "name": "Part logic board",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_logic_board.glb",
+    "triangles": 1824,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_logic_board.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_metal_frame",
     "name": "Part metal frame",
     "group": "Equipment",
@@ -25286,6 +25341,37 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/field-items-r001/icons/part_nickel_ore.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_nozzle",
+    "name": "Part nozzle",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_nozzle.glb",
+    "triangles": 1088,
+    "materials": [
+      "slot:dark@orion",
+      "slot:emit@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_nozzle.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_optics",
+    "name": "Part optics",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_optics.glb",
+    "triangles": 1636,
+    "materials": [
+      "slot:dark@orion",
+      "slot:emit@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_optics.png"
   },
   {
     "id": "crew/field-items-r001/field/part_patch_kit",
@@ -25445,6 +25531,21 @@
     "icon": "/assets/crew/field-items-r001/icons/part_reinforced_polymer.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_servo",
+    "name": "Part servo",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_servo.glb",
+    "triangles": 1720,
+    "materials": [
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_servo.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_silica",
     "name": "Part silica",
     "group": "Equipment",
@@ -25461,6 +25562,22 @@
     "icon": "/assets/crew/field-items-r001/icons/part_silica.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_silicon_wafer",
+    "name": "Part silicon wafer",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_silicon_wafer.glb",
+    "triangles": 3496,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_silicon_wafer.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_titanium_ore",
     "name": "Part titanium ore",
     "group": "Equipment",
@@ -25475,6 +25592,22 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/field-items-r001/icons/part_titanium_ore.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_uraninite",
+    "name": "Part uraninite",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_uraninite.glb",
+    "triangles": 1636,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_uraninite.png"
   },
   {
     "id": "crew/field-items-r001/field/part_water_ice",
