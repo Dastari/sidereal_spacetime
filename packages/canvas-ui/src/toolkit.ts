@@ -1819,7 +1819,14 @@ export class CanvasUI {
   }
   private key = (e: KeyboardEvent, pad = false) => {
     const typing = !!this.textInput?.owns(e.target);
-    if (this.scopedInput && !typing && document.activeElement !== this.canvas)
+    // In a text field the hidden text element has the page's focus, and a
+    // controller has no target of its own.
+    if (
+      this.scopedInput &&
+      !typing &&
+      !(pad && this.textInput?.owns()) &&
+      document.activeElement !== this.canvas
+    )
       return;
     // The DOM loading/error layer owns input while the game surface is inert.
     // Window listeners still receive keys even when their canvas is inert.

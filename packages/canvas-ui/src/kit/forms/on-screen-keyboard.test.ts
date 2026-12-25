@@ -86,6 +86,7 @@ function mount(inDialog: boolean, choice = false) {
 const A = 0,
   B = 1,
   X = 2,
+  RB = 5,
   RT = 7,
   MENU = 9,
   DOWN = 13,
@@ -128,6 +129,26 @@ it("goes past a choice with search, or takes a line of it, and X types", () => {
   expect(state.value).toBe("Bo");
   press(A, X);
   expect(open()).toBe(true);
+});
+
+it("goes on from a text field where the page's focus is in the hidden text element", () => {
+  const { press, paint, ui } = mount(false);
+  const field = ui.draw,
+    text = {};
+  ui.draw = () => {
+    field();
+    ui.button("below", "Below", { x: 300, y: 320, w: 320, h: 38 }, () => {});
+  };
+  ui.invalidate();
+  paint();
+  Object.assign(ui, { scopedInput: true });
+  Object.assign((ui as unknown as { textInput: object }).textInput, {
+    owns: (e: unknown = document.activeElement) => e === text,
+    sync() {},
+  });
+  Object.assign(document, { activeElement: text });
+  press(RB);
+  expect(ui.focus).toBe("below");
 });
 
 it("costs nothing while nobody types", () => {
