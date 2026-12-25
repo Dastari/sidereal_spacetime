@@ -13,7 +13,6 @@ const context = vi.hoisted(() => ({
   strokeRect() {},
   fillText() {},
   measureText: (text: string) => ({ width: text.length * 8 }),
-  getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
 }));
 vi.mock("@babylonjs/core/Materials/Textures/dynamicTexture", () => ({
   DynamicTexture: class {
