@@ -1,6 +1,7 @@
 /** What the pilot reads after hitting a station or a jump gate (#490). The server keeps the
  * marks; this only says when its guns may shoot and for how long. */
 import type { StationWayNotice } from "@sidereal/canvas-ui/station-lift";
+import { STAR_SYSTEMS } from "@sidereal/content/star-systems";
 import { gateLookOfPlan } from "@sidereal/content/jump-gates";
 import type { DbConnection } from "@sidereal/net";
 import { hostedStation } from "@sidereal/sim/station-structure";
@@ -16,7 +17,9 @@ const hostOf = (db: Db, id: string) =>
   [...db.visibleStations.iter()].find(({ stationId }) => stationId === id);
 const nameOf = (db: Db, id: string) => {
   const host = hostOf(db, id);
-  return host && hostedStation(host)?.plan.name;
+  return host
+    ? hostedStation(host)?.plan.name
+    : STAR_SYSTEMS.find(({ depot }) => depot.id === id)?.depot.name;
 };
 /** The last thing a station said. */
 function wordNotice(db: Db, nowMs: number): StationWayNotice | undefined {
@@ -31,6 +34,7 @@ function wordNotice(db: Db, nowMs: number): StationWayNotice | undefined {
     ? {
         kind: "struck",
         gate: !!gateLookOfPlan(hostOf(db, last.stationId)?.planId ?? ""),
+        ship: last.struck || undefined,
         step: last.step,
         untilMs,
       }

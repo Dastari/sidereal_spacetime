@@ -50,7 +50,7 @@ interface Tile {
   readonly label: string;
 }
 /** Large choices of which one is taken; the picture on each is the caller's. */
-function drawTiles<T extends Tile>(
+export function drawTiles<T extends Tile>(
   ui: CanvasUI,
   id: string,
   r: Pick<Rect, "x" | "y" | "w">,

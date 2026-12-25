@@ -10,7 +10,7 @@ import {
 import type world from "./index";
 import {
   HOME_SYSTEM,
-  SERVICE_DEPOTS,
+  depotOf,
   STAR_SYSTEMS,
   type StarSystem,
 } from "@sidereal/content/star-systems";
@@ -62,12 +62,21 @@ export function followShip(ctx: Context, characterId: string, shipId: string) {
 }
 /** Where somebody without a way aboard is set down: beside their ship's depot, or at home. */
 export function harbourOf(
-  db: { shipWorldMotion: { shipId: { find(id: string): Placed } } },
+  db: {
+    shipWorldMotion: { shipId: { find(id: string): Placed } };
+    transitGateStructure?: {
+      gateId: {
+        find(id: string): { systemId: string; x: number; y: number } | null;
+      };
+    };
+  },
   ship = "",
 ) {
   const systemId =
     (ship ? shipMotionOf(db, ship)?.systemId : undefined) ?? HOME_SYSTEM;
-  const { x, y } = SERVICE_DEPOTS[systemId] ?? { x: 0, y: 0 };
+  const { x, y } = depotOf(systemId, (id) =>
+    db.transitGateStructure?.gateId.find(id),
+  ) ?? { x: 0, y: 0 };
   return { systemId, x, y };
 }
 

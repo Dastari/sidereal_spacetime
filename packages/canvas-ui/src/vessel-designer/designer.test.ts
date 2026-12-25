@@ -117,7 +117,10 @@ test("the ship keeps an open middle between the panels", () => {
 
 test("the buttons for the camera do not lie under another control", () => {
   for (const width of [1920, 1366, 900, 390]) {
-    const names = ["nearer", "farther", "turnLeft", "turnRight", "whole"],
+    const names = [
+        ...["nearer", "farther", "turnLeft", "turnRight", "whole"],
+        "floor",
+      ],
       camera = Object.fromEntries(names.map((name) => [name, vi.fn()])),
       toggle = vi.fn(),
       { ui } = open(width, {
@@ -127,7 +130,7 @@ test("the buttons for the camera do not lie under another control", () => {
         },
       }),
       row = ui.hits.filter((h) => h.id.startsWith("designer-camera-"));
-    expect(row).toHaveLength(6);
+    expect(row).toHaveLength(7);
     for (const { id, rect: r, action } of row) {
       for (const { id: other, rect: q } of ui.hits)
         if (other !== id && !other.startsWith("designer-world"))

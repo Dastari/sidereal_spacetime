@@ -150,6 +150,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleStationLifts: "admission",
     visibleStationGates: "admission",
     visibleStationSections: "admission",
+    visibleStationBatteries: "admission",
     ownStationPower: "admission",
     ownStationWarnings: "combat",
     ownStationCautions: "combat",

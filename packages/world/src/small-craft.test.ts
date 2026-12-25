@@ -1,15 +1,30 @@
 import { expect, it } from "vitest";
 import { CREDITS } from "@sidereal/content/currencies";
+import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { shopLayout } from "@sidereal/content/station-shop-layout";
+import { stationShop } from "@sidereal/content/station-shops";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import { prefabPilotPose } from "@sidereal/sim/construction-pilot";
+import { fighterModules } from "@sidereal/sim/fighter-modules";
 import { HAND_REPAIR_REACH_M, boxDistanceM } from "@sidereal/sim/hand-repair";
 import {
   planRectToShip,
   prefabShipObjects,
 } from "@sidereal/sim/prefab-deck-objects";
 import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
+import { buildOrderMaterials } from "@sidereal/sim/ship-build-queue";
+import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
+import { exteriorSwapsOf } from "@sidereal/sim/ship-exterior";
+import { shipOrder } from "@sidereal/sim/ship-order";
 import { VOXEL_SIZE_M, isVoxelBreached } from "@sidereal/sim/ship-voxel-damage";
+import { wingToStation } from "@sidereal/sim/station-structure";
+import {
+  editVessel,
+  PLAYER_PROFILE,
+  type VesselCommand,
+} from "@sidereal/sim/vessel-edit";
+import { designLines, editDesignLines } from "@sidereal/sim/vessel-lines";
 import { damageComponent } from "./combat-damage";
 import { constructionCollision } from "./construction-doors";
 import * as worldModule from "./index";
@@ -18,6 +33,8 @@ import { REGISTERED_PREFAB_PINS } from "./prefab-ship-pins";
 import { shipPrefabBinding } from "./ship-logic";
 import { applyShipVoxelDamage } from "./ship-voxel-damage";
 import { setUpShelves } from "./station-economy";
+import { keepFreight } from "./station-freight";
+import { placeOnStation, returnToShip } from "./station-plan-host";
 import { changeMoney } from "./wallet";
 
 type Point = [number, number];
@@ -172,13 +189,99 @@ it.each(["fed.xs.fighter-plan", "au.s.shuttle-plan"])(
         operationId: "mend",
       }),
     );
-    for (let i = 0; i < 40 && db.shipBuildQueue.shipId.find(shipId); i++) {
-      ship.advanceMicros(20_000_000n);
-      const wake = db.shipBuildWake.shipId.find(shipId)!;
-      operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake }));
-    }
+    const buildAll = () => {
+      for (let i = 0; i < 99 && db.shipBuildQueue.shipId.find(shipId); i++) {
+        ship.advanceMicros(20_000_000n);
+        const wake = db.shipBuildWake.shipId.find(shipId)!;
+        operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake }));
+      }
+    };
+    buildAll();
     expect(harm() ?? undefined).toBeUndefined();
     expect([...db.shipVoxelDamage.by_ship.filter(shipId)]).toEqual([]);
+
+    // A fighter gets another nose, other wings and another drive at the counter of the yard, and in
+    // the same order a cable of its own from a gun to the new engine.
+    if (fighterModules(doc)) {
+      ship.helm(false);
+      const now = shipPrefabBinding(db, shipId)!,
+        modules = (
+          [
+            ["nose", "crown"],
+            ["wings", "kite"],
+            ["drive", "choir"],
+          ] as const
+        ).map(([slot, to]): VesselCommand => ({
+          ...{ do: "module", slot, to, id: `mine-${slot}` },
+        })),
+        rules = { catalog, profile: PLAYER_PROFILE },
+        swapped = editVessel(now.doc, modules, rules);
+      if (!swapped.ok) throw Error(swapped.problems[0]!.text);
+      const laid = editDesignLines(
+        swapped.document,
+        {
+          ...{ do: "lay-line", kind: "power", corners: [] },
+          ...{ from: "mount:gun-p", to: "mount:mine-drive-main" },
+        },
+        catalog,
+      );
+      if ("refusal" in laid) throw Error(laid.refusal);
+      const lines = laid.document.serviceLines!,
+        commands: VesselCommand[] = [...modules, { do: "under-floor", lines }],
+        planned = editVessel(now.doc, commands, rules);
+      if (!planned.ok) throw Error(planned.problems[0]!.text);
+      const order = shipOrder(now.doc, planned.document, catalog),
+        { required } = buildOrderMaterials(order, catalog, () => 0),
+        { deck, wing, desks } = shopLayout(
+          { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
+          stationShop(SHIP_BUILD_SHOP_ID)!,
+        )!,
+        [x, y] = wingToStation(
+          KEYSTONE_PLAN.wings.find((w) => w.id === wing)!,
+          desks[0]!.at,
+        );
+      operator((ctx) => {
+        const actor = ctx.db.character.id.find(characterId)!;
+        for (const [id, n] of Object.entries(required))
+          keepFreight(ctx, actor, "k", id, "common", n, Infinity);
+        expect(placeOnStation(ctx, characterId, "k", { deck, x, y })).toBe(
+          true,
+        );
+      });
+      const { revision } = db.constructionInstance.id.find(shipId);
+      run(pilot.auth, (ctx) =>
+        worldModule.startShipBuildQueue(ctx, {
+          ...{ shipId, expectedInstanceRevision: revision },
+          ...{ commandsJson: JSON.stringify(commands), operationId: "swap" },
+        }),
+      );
+      buildAll();
+      const { doc: built } = shipPrefabBinding(db, shipId)!;
+      expect(fighterModules(built)).toEqual({
+        ...{ nose: "crown", wings: "kite", drive: "choir" },
+      });
+      // The yard gives the new engine a name of its own, and the cable still ends there.
+      const engine = built.mounts.find((m) => /-main$/.test(m.id))!.id;
+      expect(engine).not.toContain("mine");
+      expect(
+        designLines(built, catalog.revision)
+          .routes.filter((line) => line.networkKind === "power")
+          .map((line) => [line.fromNodeId, line.toNodeId]),
+      ).toContainEqual(["mount:gun-p", `mount:${engine}`]);
+      // The guns are the ones it had.
+      expect(built.mounts.filter((m) => /^gun-/.test(m.id))).toHaveLength(2);
+      expect(
+        exteriorSwapsOf(
+          db.shipExterior.shipId.find(shipId).publishedExteriorAssetId,
+        ),
+      ).toMatchObject({ wings: "kite" });
+      operator((ctx) => void returnToShip(ctx, characterId));
+      ship.stepWorldTicks(2);
+      stand(
+        prefabPilotPose(prefabFlightModel(built, catalog).station!).approach,
+      );
+      ship.helm(true);
+    }
 
     ship.stepWorldTicks(2);
     run(pilot.auth, (ctx) =>
@@ -187,6 +290,9 @@ it.each(["fed.xs.fighter-plan", "au.s.shuttle-plan"])(
     seconds(8);
     seconds(12, -1);
     expect(berth() ?? undefined).toBeUndefined();
+    seconds(6);
+    seconds(4, 1);
+    expect(speed()).toBeGreaterThan(10);
   },
   120_000,
 );

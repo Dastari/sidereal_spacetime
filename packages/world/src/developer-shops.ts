@@ -5,6 +5,7 @@
  */
 import { SenderError } from "spacetimedb/server";
 import { SHOP_STOCK } from "@sidereal/content/shop-economy";
+import { PUMP_ID } from "@sidereal/content/service-depots";
 import { stationShop } from "@sidereal/content/station-shops";
 import type {
   DeveloperChange,
@@ -51,14 +52,16 @@ export function developerShops(ctx: Context): string {
         if (db.stationEconomy.stationId.find(stationId))
           for (const shelf of tradedShelves(planId)) {
             const { shop, offer } = shelf;
-            if (shop.closed || !stationShop(shop.id, planId)) continue;
+            const pump = shop.id === PUMP_ID;
+            if (shop.closed || !(pump || stationShop(shop.id, planId)))
+              continue;
             let one = shops.get(shop.id);
             if (!one)
               shops.set(
                 shop.id,
                 (one = {
                   id: shop.id,
-                  open: isOpen(db, stationId, shop.id),
+                  ...(!pump && { open: isOpen(db, stationId, shop.id) }),
                   shelves: [],
                 }),
               );
@@ -98,18 +101,15 @@ export type ShopEffect =
   | { did: "shop"; id: string; before: Change<"shop"> }
   | { did: "stock"; id: string; before: Change<"stock"> };
 
-function placeOf(db: Db, stationId: string, shopId: string) {
-  const host =
-      db.stationPlanHost.stationId.find(stationId) ??
-      fail("That station is not there any more"),
-    shop =
-      stationShop(shopId, host.planId) ??
-      fail("There is no such shop on this station");
-  return { host, shop };
-}
+const hostOf = (db: Db, stationId: string) =>
+  db.stationPlanHost.stationId.find(stationId) ??
+  fail("That station is not there any more");
 export function openShop(w: Notes, change: Change<"shop">): ShopEffect {
   const { db } = w.ctx,
-    { host, shop } = placeOf(db, change.id, change.shopId),
+    host = hostOf(db, change.id),
+    shop =
+      stationShop(change.shopId, host.planId) ??
+      fail("There is no such shop on this station"),
     before = isOpen(db, change.id, shop.id);
   if (shop.closed) fail(`${shop.name} has nothing to sell yet`);
   if (before === change.open)
@@ -135,14 +135,15 @@ export function openShop(w: Notes, change: Change<"shop">): ShopEffect {
 }
 export function setStock(w: Notes, change: Change<"stock">): ShopEffect {
   const { ctx } = w,
-    { host, shop } = placeOf(ctx.db, change.id, change.shopId),
+    host = hostOf(ctx.db, change.id),
     shelf =
       tradedShelves(host.planId).find(
-        ({ shop: { id }, offer }) =>
-          id === shop.id &&
+        ({ shop, offer }) =>
+          shop.id === change.shopId &&
           offer.definitionId === change.definitionId &&
           offer.quality === change.quality,
-      ) ?? fail(`${shop.name} has no shelf for that`);
+      ) ?? fail("There is no such shelf on this station"),
+    { shop } = shelf;
   if (!ctx.db.stationEconomy.stationId.find(change.id))
     fail(`The shops of ${host.name} are still being filled. Try again soon`);
   const before = nowOn(ctx, change.id, shelf),

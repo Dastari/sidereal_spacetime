@@ -3,6 +3,7 @@
  * lines in their ship (`service-laying.ts`); a design keeps its own list, and every ship that is built from
  * it runs on that. Pure: the designer shows it, and the server does it.
  */
+import type { Bill } from "@sidereal/content/industry-core";
 import {
   prefabOrigin,
   readShipPrefab,
@@ -14,6 +15,7 @@ import {
   layLine,
   lineNodes,
   linePath,
+  linesCost,
   removeLine,
   type LinePlan,
 } from "./service-laying";
@@ -56,6 +58,25 @@ const withLines = (
   { serviceLines: _, ...doc }: Doc,
   lines: PrefabServiceLine[] | null,
 ): Doc => (lines ? { ...doc, serviceLines: lines } : doc);
+/** The material in the lines of a design beyond the standard ones, which every ship comes with. It is
+ * counted as at the console of a ship (`linesCost`), so that neither place is the cheaper one. */
+export const designLinesCost = (doc: Doc, catalogRevision: string): Bill =>
+  doc.serviceLines
+    ? linesCost(
+        designLines(doc, catalogRevision),
+        designLines(withLines(doc, null), catalogRevision),
+      )
+    : {};
+export const sameLines = (a: Doc, b: Doc) =>
+  JSON.stringify(a.serviceLines) === JSON.stringify(b.serviceLines);
+
+/** A whole list of lines at once, as a player orders it; null for the standard ones. `designLines` reads
+ * it by the rules: it leaves out what joins nothing, and draws a line anew that leaves the ship. */
+export const withDesignLines = (doc: Doc, lines: PrefabServiceLine[] | null) =>
+  readShipPrefab(withLines(doc, lines));
+/** What a step on them is called. */
+export const UNDER_FLOOR = "Pipes and cables";
+
 /** The grid of a design. */
 const fine = (n: number) => Math.round(n * 20) / 20 + 0;
 /** The drawn plan as the design keeps it. Nothing for the standard lines: they follow every change. */
@@ -118,7 +139,7 @@ export function editDesignLines(
       `${verb} ${WHAT[line.kind]} from ${nameOf(line.from)} to ${nameOf(line.to)}`;
   if (command.do === "lines")
     return done(
-      readShipPrefab(withLines(doc, command.lines)),
+      withDesignLines(doc, command.lines),
       "Pipes and cables as before",
     );
   if (command.do === "standard-lines")

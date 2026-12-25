@@ -17,4 +17,5 @@ export default __t.row({
   arrivesMicros: __t.i64().name("arrives_micros"),
   loaded: __t.bool(),
   goods: __t.string(),
+  news: __t.string(),
 });

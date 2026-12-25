@@ -60,6 +60,7 @@ import {
 } from "./factory-power";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
+import { freighterCruises } from "./freighters";
 import { captainCruises } from "./pirate-ships";
 import { isShipCrew } from "./ship-crew-access";
 import { visitorSeesMount } from "./visitor-ship";
@@ -762,6 +763,7 @@ export function stepShipPower(
   const hasTransit = tableNonEmpty(ctx.db.shipTransit);
   const hasAutopilot = tableNonEmpty(ctx.db.shipAutopilot);
   const hasCaptains = tableNonEmpty(ctx.db.pirateShip);
+  const hasFreighters = tableNonEmpty(ctx.db.freighter);
   const hasAfterburner = tableNonEmpty(ctx.db.shipAfterburner);
   const hasJumpDrive = tableNonEmpty(ctx.db.shipJumpDrive);
   const hasDamage = tableNonEmpty(ctx.db.shipComponentDamage);
@@ -959,10 +961,16 @@ export function stepShipPower(
     const captain = hasCaptains
         ? ctx.db.pirateShip?.shipId.find(shipId)
         : undefined,
-      captained = !!captain && captain.stage !== "beaten";
+      freighter = hasFreighters
+        ? ctx.db.freighter?.shipId.find(shipId)
+        : undefined,
+      captained =
+        (!!captain && captain.stage !== "beaten") ||
+        (!!freighter && freighter.stage !== "beaten");
     const mode =
       fieldActive ||
       (!!captain && captainCruises(ctx.db, captain)) ||
+      (!!freighter && freighterCruises(ctx.db, freighter)) ||
       autopilot?.stage === "Cruising" ||
       (actor &&
         command &&

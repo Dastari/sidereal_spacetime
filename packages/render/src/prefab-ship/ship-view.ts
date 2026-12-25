@@ -77,6 +77,7 @@ import {
   type DressedShip,
 } from "@sidereal/sim/ship-dresser";
 import { exteriorOnlyDress } from "@sidereal/sim/ship-exterior";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
 import { machineFit } from "./orbital-fit";
 import { registerHatchLamps } from "./pressure-light";
@@ -313,7 +314,14 @@ export interface PrefabShipView {
     installations: DeckInstallations,
     furnishings: FurnishingOverrides,
     pause: () => Promise<void>,
-  ): Promise<{ show(): void; drop(): void }>;
+  ): Promise<{
+    /** What will be new in the picture. */
+    meshes: readonly AbstractMesh[];
+    /** Those of its own lamps that will be on. */
+    lamps: readonly Light[];
+    show(): void;
+    drop(): void;
+  }>;
   setTheme(themeId: ShipThemeId): void;
   /** The ship's own name on its hull; an empty one is the design's again. */
   setName(name: string): void;
@@ -1898,7 +1906,23 @@ async function createPrefabShipViewImpl(
         previous: built!,
         pause,
       });
+      // Nothing of it is in the picture yet, not even over the old markings.
+      const loose = [...next.instanced, ...next.statics, ...next.decals].map(
+        ({ mesh }) => mesh,
+      );
+      for (const mesh of loose) mesh.setEnabled(false);
+      const fresh = (next.authored?.banks ?? [])
+        .filter((bank) => !built?.authored?.banks.includes(bank))
+        .map((bank) => bank.parent);
       return {
+        meshes: fresh
+          .flatMap((node): AbstractMesh[] => node.getChildMeshes())
+          .concat(loose),
+        lamps: fresh.flatMap((node) =>
+          node
+            .getDescendants<Light>(false, (n) => n instanceof Light)
+            .filter((lamp) => lamp.isEnabled(false)),
+        ),
         show() {
           if (disposed || mine !== generation) release(next);
           else show(next);

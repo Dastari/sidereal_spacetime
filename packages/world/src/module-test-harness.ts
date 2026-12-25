@@ -8,6 +8,7 @@ import {
 import type { InferSchema } from "spacetimedb/server";
 import * as worldModule from "./index";
 import world from "./index";
+import { forgetShipPrefabs } from "./ship-logic";
 import * as shipPower from "./ship-power";
 import { SHIP_OPERATOR } from "./ship-operator";
 import {
@@ -146,6 +147,8 @@ export function createWorldTestContext(opts?: {
   runInit?: boolean;
   operatorIdentity?: string;
 }): WorldTestContext {
+  // Every world here gives its ships the same ids.
+  forgetShipPrefabs();
   const clock = new TestClock(
     new Timestamp(opts?.startMicros ?? DEFAULT_TEST_START_MICROS),
   );

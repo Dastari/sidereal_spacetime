@@ -57,10 +57,15 @@ export function pirateNotice(
       ({ stage, stageMicros }) =>
         stage === "warning" ||
         stage === "attack" ||
+        stage === "hunting" ||
         now - Number(stageMicros) / 1e6 < NEWS_S,
     );
-  // The latest news of all of them.
-  const row = fresh.sort((a, b) => Number(b.stageMicros - a.stageMicros))[0];
+  // The latest news of all of them, and first of all about this ship itself.
+  const row = fresh.sort(
+    (a, b) =>
+      Number(a.stage === "hunting") - Number(b.stage === "hunting") ||
+      Number(b.stageMicros - a.stageMicros),
+  )[0];
   dealt =
     row && (row.stage === "warning" || row.stage === "attack")
       ? { shipId }
@@ -71,6 +76,16 @@ export function pirateNotice(
       (outside ? ` ${outside} looks outside.` : ""),
   ];
   switch (row.stage) {
+    case "hunting":
+      return {
+        title: "A supply ship calls for help",
+        lines: [
+          "A pirate shoots at it.",
+          db.visibleShipMotion.shipId.find(row.shipId)
+            ? `The pirate: ${place[0]}`
+            : "Your scanners may show you where.",
+        ],
+      };
     case "warning": {
       const left = Math.ceil(Number(row.attackMicros) / 1e6 - now);
       return {
