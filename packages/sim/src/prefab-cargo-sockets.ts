@@ -32,7 +32,6 @@ import {
   isWayfarerAccessProfile,
   wayfarerAccessObjects,
 } from "@sidereal/content/wayfarer-access-profile";
-import { SHIP_MAGAZINE_DESIGNS } from "./ship-magazine";
 
 /** Deck-object designs that can hold an operator-bound cargo container. */
 export const PREFAB_STORAGE_DESIGNS: readonly string[] = [
@@ -60,11 +59,7 @@ export function storagePlaceDesign(placedObjectId: string): string | undefined {
   if (WAYFARER_STORAGE_OBJECTS.some((id) => id === key))
     return wayfarerStorageDesign(key);
   const design = /^[^/]+\/([^#]+)(?:#\d+)?$/.exec(key)?.[1];
-  return design &&
-    (PREFAB_STORAGE_DESIGNS.includes(design) ||
-      SHIP_MAGAZINE_DESIGNS.includes(design))
-    ? design
-    : undefined;
+  return design && PREFAB_STORAGE_DESIGNS.includes(design) ? design : undefined;
 }
 
 const PLAN_NORMAL: Record<FaceNormal, [number, number]> = {
