@@ -46,15 +46,15 @@ describe("canvas layout and authority input boundary", () => {
     expect(
       gameplayIntent(new Set(["forward"]), false, false, false).throttle,
     ).toBe(0);
-    expect(gameplayIntent(new Set(["forward"]), true, true, false).vertical).toBe(
-      0,
-    );
-    expect(gameplayIntent(new Set(["forward"]), true, false, false).throttle).toBe(
-      1,
-    );
-    expect(gameplayIntent(new Set(["forward"]), false, true, false).vertical).toBe(
-      1,
-    );
+    expect(
+      gameplayIntent(new Set(["forward"]), true, true, false).vertical,
+    ).toBe(0);
+    expect(
+      gameplayIntent(new Set(["forward"]), true, false, false).throttle,
+    ).toBe(1);
+    expect(
+      gameplayIntent(new Set(["forward"]), false, true, false).vertical,
+    ).toBe(1);
   });
 });
 
@@ -67,9 +67,9 @@ it("Shift requests sprint only for moving, unseated, unblocked crew", () => {
     [false, true, true],
   ])
     expect(gameplayIntent(keys, seated, interior, blocked).sprint).toBe(false);
-  expect(
-    gameplayIntent(new Set(["sprint"]), false, true, false).sprint,
-  ).toBe(false);
+  expect(gameplayIntent(new Set(["sprint"]), false, true, false).sprint).toBe(
+    false,
+  );
 });
 
 it("compassDegrees converts simulation CCW angles to clockwise compass degrees", () => {

@@ -26,7 +26,13 @@ describe("EVA keys follow the screen", () => {
     },
   );
   test("a turned ship frame gives the same way on the screen", () => {
-    const free = evaSteering(press("forward"), "hold", 0, false, view(0.7)).intent,
+    const free = evaSteering(
+        press("forward"),
+        "hold",
+        0,
+        false,
+        view(0.7),
+      ).intent,
       riding = evaSteering(
         press("forward"),
         "hold",

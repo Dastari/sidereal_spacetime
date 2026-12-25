@@ -1785,27 +1785,29 @@ const sceneTimelinePage: KitPage = {
 const walkPage: KitPage = {
   id: "draft-walk",
   title: "Walk through a draft",
-  create: (ui) => ({ area: r }) => {
-    const h = 200;
-    drawDraftWalk(
-      ui,
-      { ...r, h },
-      {
-        ...{ name: "WREN", detail: "Draft · rev 4", where: "Main deck" },
-        leave: nothing,
-      },
-    );
-    drawDraftWalk(
-      ui,
-      { ...r, y: r.y + h + 24, w: Math.min(390, r.w), h },
-      {
-        ...{ name: "KEYSTONE", detail: "Draft · rev 12" },
-        ...{ where: "Atrium, deck 2", wait: "Building the draft…" },
-        leave: nothing,
-      },
-    );
-    return h * 2 + 24;
-  },
+  create:
+    (ui) =>
+    ({ area: r }) => {
+      const h = 200;
+      drawDraftWalk(
+        ui,
+        { ...r, h },
+        {
+          ...{ name: "WREN", detail: "Draft · rev 4", where: "Main deck" },
+          leave: nothing,
+        },
+      );
+      drawDraftWalk(
+        ui,
+        { ...r, y: r.y + h + 24, w: Math.min(390, r.w), h },
+        {
+          ...{ name: "KEYSTONE", detail: "Draft · rev 12" },
+          ...{ where: "Atrium, deck 2", wait: "Building the draft…" },
+          leave: nothing,
+        },
+      );
+      return h * 2 + 24;
+    },
 };
 
 export const pages: readonly KitPage[] = [
