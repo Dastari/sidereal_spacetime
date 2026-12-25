@@ -240,6 +240,15 @@ describe("approach helper", () => {
         at(-600, 400),
       ),
     ).toMatchObject({ step: "gate", text: "Fly to Gate F2." });
+    // Far off on the other side of the station is not "too close".
+    expect(
+      approachAdvice(
+        plan,
+        { phase: "assigned", berthId: "ORE" },
+        fitOf("ORE"),
+        at(700, 80),
+      ),
+    ).toMatchObject({ step: "gate", text: "Fly to Gate F1." });
     expect(step(at(-100, 188, { vx: 20 }))).toBe("lane");
     expect(step(at(-100, 188, { vx: 60 }))).toBe("slow");
     expect(step(at(fit.pose.x - 15, 180, { vx: 15 }))).toBe("slow");

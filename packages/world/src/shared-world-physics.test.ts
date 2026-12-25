@@ -37,6 +37,38 @@ import { deriveEnvelope } from "@sidereal/sim/ifcs";
 import * as systemSpace from "@sidereal/sim/system-space";
 // Explicit test-only hook preserves this adapter suite's independent baseline.
 // Production must supply the authoritative compiled reader and dirty queue.
+const labDefinition = () =>
+  ({
+    status: "ready",
+    reason: "",
+    kind: "construction",
+    stationId: "",
+    deckId: "",
+    mass: LAB_FLIGHT_MASS,
+    profile: LAB_FLIGHT_PROFILE,
+    speed: LAB_FLIGHT_SPEED,
+    hull: {
+      ...LAB_HULL,
+      id: "test-hull",
+      revision: 1,
+      lateralOffset: 0,
+      authoredMidpointX: 0,
+      authoredMidpointY: LAB_HULL.longitudinalOffset,
+    },
+    computer: LAB_FLIGHT_COMPUTER,
+    envelope: deriveEnvelope(LAB_FLIGHT_ACTUATORS, LAB_FLIGHT_MASS),
+    actuators: LAB_FLIGHT_ACTUATORS.map((a) => ({
+      ...a,
+      sourceDeviceId: a.id,
+      placedObjectId: a.id,
+      definitionRevision: 1,
+      nozzleX: a.x,
+      nozzleY: a.y,
+      height: 0,
+      exhaustX: Math.sin(a.rotation),
+      exhaustY: -Math.cos(a.rotation),
+    })),
+  }) as const;
 function stepSharedWorld(
   ctx: SharedPhysicsContext,
   recordConsumption: Parameters<
@@ -48,37 +80,7 @@ function stepSharedWorld(
     recordConsumption,
     compileDirty: () => {},
     canPilot: () => true,
-    definitionForShip: () => ({
-      status: "ready",
-      reason: "",
-      kind: "construction",
-      stationId: "",
-      deckId: "",
-      mass: LAB_FLIGHT_MASS,
-      profile: LAB_FLIGHT_PROFILE,
-      speed: LAB_FLIGHT_SPEED,
-      hull: {
-        ...LAB_HULL,
-        id: "test-hull",
-        revision: 1,
-        lateralOffset: 0,
-        authoredMidpointX: 0,
-        authoredMidpointY: LAB_HULL.longitudinalOffset,
-      },
-      computer: LAB_FLIGHT_COMPUTER,
-      envelope: deriveEnvelope(LAB_FLIGHT_ACTUATORS, LAB_FLIGHT_MASS),
-      actuators: LAB_FLIGHT_ACTUATORS.map((a) => ({
-        ...a,
-        sourceDeviceId: a.id,
-        placedObjectId: a.id,
-        definitionRevision: 1,
-        nozzleX: a.x,
-        nozzleY: a.y,
-        height: 0,
-        exhaustX: Math.sin(a.rotation),
-        exhaustY: -Math.cos(a.rotation),
-      })),
-    }),
+    definitionForShip: () => labDefinition(),
     ...extra,
   });
 }
@@ -972,6 +974,62 @@ describe("cruise continuity and engine overdrive", () => {
     expect(t.row).toMatchObject({ reason: "", holdTicks: 6 });
     f.tick({ transit: t.hooks(false) });
     expect(t.row).toMatchObject({ reason: "Drive offline", speed: 0 });
+  });
+
+  it("stops in front of what stands in its way in this step, and asks only in the field", () => {
+    const f = flying(),
+      t = field(),
+      from = f.db.shipWorldMotion.shipId.find("ship1").y,
+      cruiseObstacles = vi.fn(() => [
+        { x: 1e6, y: from + 6000, radius: 200, kind: "Traffic" },
+      ]);
+    f.tick({ cruiseObstacles });
+    expect(cruiseObstacles).not.toHaveBeenCalled();
+    const { y } = f.tick({ transit: t.hooks(true), cruiseObstacles });
+    expect(t.row).toMatchObject({ reason: "Traffic", speed: 0 });
+    expect(y - from).toBeGreaterThan(5700);
+    expect(y - from).toBeLessThan(5800);
+  });
+
+  it("stops in front of a parked ship that the contact step leaves out", () => {
+    clearRestCaches();
+    const f = flying(),
+      t = field(),
+      model = f.db.shipWorldMotion.shipId.find("ship1"),
+      rows = new Map<string, any>(),
+      definition = labDefinition();
+    (f.db as any).shipRest = {
+      iter: () => rows.values(),
+      insert: (row: any) => rows.set(row.shipId, row),
+      shipId: {
+        find: (id: string) => rows.get(id),
+        update: (row: any) => rows.set(row.shipId, row),
+        delete: (id: string) => rows.delete(id),
+      },
+    };
+    f.db.ship.insert({ id: "parked", owner });
+    f.db.shipWorldMotion.insert({
+      ...model,
+      shipId: "parked",
+      y: model.y + 6000,
+      vx: 0,
+      vy: 0,
+      omega: 0,
+    });
+    setShipRest(f.db, "parked", {
+      flight: true,
+      flightKey: "k",
+      checkedTick: 1n,
+    });
+    rememberFlightDefinition("parked", "k", {
+      contentKey: "k",
+      definition,
+      outline: undefined,
+    });
+    const { y } = f.tick({ transit: t.hooks(true) });
+    expect(t.row.reason).toBe("Traffic");
+    expect(y - model.y).toBeLessThan(6000);
+    expect(y - model.y).toBeGreaterThan(5800);
   });
 
   it("drops at once on proven power loss or a lost helm", () => {

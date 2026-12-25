@@ -273,12 +273,16 @@ export function deliveryShipPhase(
  * push (0 to 1). It comes from behind, slides in to the wall, and leaves ahead. Undefined before it
  * is in sight and after it is gone.
  */
+/** Brings the top of `u ** 3 * (1 - u) ** 2` to one: no swing at the berth, and none far outside. */
+const SWING = 1 / (0.6 ** 3 * 0.4 ** 2);
 export function deliveryShipPose(
   plan: StationPlan,
   berthId: string,
   rest: StationPose,
   t: number,
   staySeconds: number = DELIVERY_SHIP.staySeconds,
+  /** The way swings out so far to one side in its middle, round something that is there. */
+  asideM = 0,
 ): (StationPose & { thrust: number }) | undefined {
   const { wayInSeconds, wayOutSeconds } = DELIVERY_SHIP;
   const leaves = t > staySeconds,
@@ -295,9 +299,11 @@ export function deliveryShipPose(
     side = leaves ? ahead : -ahead;
   // Straight away from the wall first; along it only when it is clear of its neighbours.
   const out = 200 * u ** 2 + 150 * u ** 3,
-    along = side * 700 * u ** 4;
+    along =
+      side * 700 * u ** 4 + asideM * SWING * u ** 3 * Math.max(0, 1 - u) ** 2;
   const vOut = 400 * u + 450 * u ** 2,
-    vAlong = side * 2800 * u ** 3,
+    vAlong =
+      side * 2800 * u ** 3 + asideM * SWING * u ** 2 * (1 - u) * (3 - 5 * u),
     way = leaves ? 1 : -1;
   const travel = Math.atan2(
     way * (f.along[1] * vAlong + f.out[1] * vOut),

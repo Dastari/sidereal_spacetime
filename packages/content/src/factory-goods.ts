@@ -99,6 +99,16 @@ export const FACTORY_GOODS_DEFINITIONS: readonly InventoryDefinition[] =
     goods("heat-exchanger", "Heat exchanger", "Cools jump drives", false),
     // Without it no drone, armour or clothes from raw goods (#422).
     goods("armor-liner", "Armour lining", "For drones and armour", false),
+    // The parts inside a drone, a gun, a console and a reactor: until now only numbers in their recipes.
+    goods("silicon-wafer", "Silicon wafer", "For logic boards", false),
+    goods("logic-board", "Logic board", "For drones and consoles", false),
+    goods("optics", "Optics", "For drones, scanners and lasers", false),
+    goods("nozzle", "Nozzle", "For weld heads and engines", false),
+    goods("servo", "Servo", "For tools, guns and doors", false),
+    goods("barrel", "Barrel", "For guns", false),
+    goods("cartridge", "Cartridge", "For ammunition", false),
+    goods("uraninite", "Uraninite", "Refined into reactor fuel", false),
+    goods("enriched-uranium", "Enriched uranium", "For reactors", false),
   ]);
 /** What the hull, walls and floors of every ship are built from (#1045), the most used first. Two of
  * them are parts of the patch kit as well and stand with the repair stock in `inventory.ts`. */

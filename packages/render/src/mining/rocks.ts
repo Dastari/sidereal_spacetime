@@ -16,6 +16,7 @@ import {
   buildAsteroid,
   type AsteroidMineral,
 } from "../environment/asteroid-voxel";
+import { createMassiveRocks, isCarvedForm, massiveRecipe } from "./massive";
 
 /** A rock that has lost ore: how much is left of how much. */
 export interface MinedRock {
@@ -34,6 +35,8 @@ export interface RockForm {
   frameY: number;
   fromX: number;
   fromY: number;
+  /** What its veins look like, for a rock that is carved and for its pieces. */
+  minerals?: string;
 }
 export interface RockBody {
   id: string;
@@ -114,6 +117,7 @@ export function createWorkedRocks(
   changed: () => void,
 ) {
   const worked = new Map<string, Worked>(),
+    massive = createMassiveRocks(material, changed),
     ray = new Ray(Vector3.Zero(), new Vector3(0, 0, 1), 1);
   /** Vertices count from the middle of the body, in units of the radius of the whole rock. */
   function geometry(
@@ -124,16 +128,25 @@ export function createWorkedRocks(
     const { form, grid, cells, taken, cuts, lit, born } = rock,
       cool = Math.max(0, 1 - (time - lit) / COOL_S),
       fresh = Math.max(0, 1 - (time - born) / FRESH_S),
+      glow = Float32Array.from(taken, (cut) =>
+        step(cut ? cool * Math.max(0, 1 - (cuts - cut) * 0.5) : fresh),
+      ),
       data = buildAsteroid({
         ...rockRecipe(rock.body),
         mineral: rock.mineral,
         // As fine as the environment draws one that is near.
         resolution: rockResolution(form.rockRadius),
-        left: cells,
-        glow: Float32Array.from(taken, (cut) =>
-          step(cut ? cool * Math.max(0, 1 - (cuts - cut) * 0.5) : fresh),
-        ),
+        ...{ left: cells, glow },
         ...look,
+        ...(form.minerals &&
+          massiveRecipe(
+            rock.body.seed,
+            form.rockRadius,
+            form.minerals,
+            cells,
+            glow,
+            look.parts,
+          )),
       }),
       middle = middleOf(rock);
     if (grid.n && (middle.x || middle.y)) {
@@ -292,13 +305,30 @@ export function createWorkedRocks(
       const known = new Map<string, MinedRock>();
       for (const rock of mined)
         if (rock.form || beams.has(rock.id)) known.set(rock.id, rock);
-      if (!known.size && !beams.size && !worked.size) return bodies;
+      if (!known.size && !beams.size && !worked.size && !massive.meshes)
+        return bodies;
+      // Rocks that are carved have a picture of their own.
+      const carved = new Set<string>(),
+        drawn = new Set<string>();
+      for (const body of bodies) {
+        const form = known.get(body.id)?.form;
+        if (!isCarvedForm(body, form)) continue;
+        carved.add(body.id);
+        const shown = massive.show(body, form!, origin, time, still, parentOf);
+        if (shown.drawn) drawn.add(body.id);
+        if (shown.cut && beams.has(body.id))
+          told("cut", {
+            body,
+            mineral: massive.mineral(body.id, body) ?? "none",
+          });
+      }
       const apart = ({ x, y }: RockBody) =>
           Math.hypot(x - origin.x, y - origin.y),
         near = bodies
           .filter(
             (body) =>
               body.kind === "asteroid" &&
+              !carved.has(body.id) &&
               (known.has(body.id) || beams.has(body.id)) &&
               apart(body) < NEAR_M,
           )
@@ -318,7 +348,8 @@ export function createWorkedRocks(
         let rock = worked.get(body.id);
         if (rock?.breaking) continue;
         if (!rock) {
-          const broke = worked.has(parentOf(body.id));
+          const parent = parentOf(body.id),
+            broke = worked.has(parent) || massive.has(parent);
           if (!broke && !beams.has(body.id) && ++built > BUILT_AT_ONCE)
             continue;
           const grid = rockGrid(body.seed, form.rockRadius);
@@ -411,12 +442,20 @@ export function createWorkedRocks(
           shake * Math.sin(time * 57) + tilt * Math.sign(fromY - frameY);
         mesh.rotation.z = tilt * Math.sign(fromX - frameX);
       }
-      return worked.size
+      // Only now, so that the pieces of one that has gone know where they came from.
+      massive.keep((id) => carved.has(id));
+      return worked.size || drawn.size
         ? bodies.filter(
-            ({ id }) => !worked.has(id) || !!worked.get(id)!.breaking,
+            ({ id }) =>
+              !drawn.has(id) && (!worked.has(id) || !!worked.get(id)!.breaking),
           )
         : bodies;
     },
+    /** Of a rock that is carved: the point where a beam on its way to a cell meets it, in the world. */
+    meets: massive.contact,
+    /** The ore at a point of a rock. */
+    oreAt: (id: string, at: { x: number; y: number }) =>
+      massive.has(id) ? massive.mineral(id, at) : worked.get(id)?.mineral,
     /** Where a beam from `from` (world metres) meets the rock: metres from its middle, in its own frame. */
     contact(id: string, from: { x: number; y: number }) {
       const rock = worked.get(id);
@@ -464,16 +503,22 @@ export function createWorkedRocks(
         if (time - cutAt < 1.5 || (breaking && time - breaking.at < 1.5))
           return outOf(body, last.x, last.y);
       }
-      return undefined;
+      return massive.freshCut(x, y, time);
+    },
+    /** How many pictures the carved rocks near here take. */
+    get massiveMeshes() {
+      return massive.meshes;
     },
     /** Something here changes from picture to picture. */
     get busy() {
+      if (massive.busy) return true;
       for (const rock of worked.values())
         if (rock.breaking || !rock.key.endsWith(",0,0")) return true;
       return false;
     },
     dispose() {
       for (const rock of [...worked.values()]) drop(rock);
+      massive.dispose();
     },
   };
 }

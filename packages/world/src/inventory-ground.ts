@@ -16,10 +16,30 @@ export function prepareGroundDrop(
   const item = a.data.items.find((i) => i.id === itemId);
   if (!item || !a.canItem(itemId))
     throw new SenderError("Item is out of reach");
-  const d = a.defs.item(item),
-    id = ctx.newUuidV4().toString();
+  return groundWrapper(
+    ctx,
+    a.pockets!,
+    a.defs.item(item),
+    a.actor,
+    a.groundAccess.drop(item.id),
+  );
+}
+/** The container and binding of one item that lies on a deck. */
+export function groundWrapper(
+  ctx: Parameters<typeof transaction>[0],
+  pockets: NonNullable<NonNullable<ReturnType<typeof access>>["pockets"]>,
+  d: { name: string; width: number; height: number },
+  {
+    shipId,
+    localX,
+    localY,
+  }: { shipId: string; localX: number; localY: number },
+  placementId: string,
+) {
+  const id = ctx.newUuidV4().toString(),
+    { characterId } = pockets;
   const container = {
-    ...a.pockets!,
+    ...pockets,
     id,
     parentItemId: "",
     carried: false,
@@ -27,17 +47,15 @@ export function prepareGroundDrop(
     width: d.width,
     height: d.height,
     maxMassKg: 1_000_000,
-    shipId: a.actor.shipId,
-    localX: a.actor.localX,
-    localY: a.actor.localY,
+    ...{ shipId, localX, localY },
   };
   return {
     container,
     binding: {
-      id: a.actor.id + ":ground:" + id,
-      characterId: a.actor.id,
+      id: characterId + ":ground:" + id,
+      characterId,
       containerId: id,
-      placementId: a.groundAccess.drop(item.id),
+      placementId,
     },
   };
 }
