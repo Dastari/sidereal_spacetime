@@ -17,7 +17,7 @@
       ]
     },
     "item.beam_rifle": {
-      "sha256": "10e50e01263bc74f2a180a1676981100c23413f0aac285bac9d635bec2b0c377",
+      "sha256": "e26c81c304f38f284ca19fad11b2c929f3ce58b604167e9aebe645d0dea203d6",
       "model": "bb1fe90fa36aff8b2b80d36ccb4c2490e5c8d880d7e0118e27a3c6099d5713d9",
       "cells": [
         4,
@@ -41,7 +41,7 @@
       ]
     },
     "item.compact_carbine": {
-      "sha256": "7c4253b538c2d9c1432d0434aa0ee652a505873ae7fee26fb9150444e764febd",
+      "sha256": "05397ce38a7ae7420132d3f081c07f90b9c582ea2e6ced8d7d6e519a2634bf51",
       "model": "0326eabab477d7eb3a42eee58d154352700b56533c271d2221826b770aa9dd09",
       "cells": [
         4,
@@ -178,7 +178,7 @@
       ]
     },
     "item.heavy_gun": {
-      "sha256": "8baf5744a017f828a29e235c68dc2cc0ff7dfb2f597d81eeefd9d01bc30312ce",
+      "sha256": "1dfd74d6729f15c4f3dd42a54cba0094dbbbd0e91f628d1f6183d70f3d964320",
       "model": "e3f6c84595762ef81b3d8d73a589c783fdf8343b1907c2de2b285522ee902334",
       "cells": [
         4,
@@ -506,7 +506,7 @@
       ]
     },
     "item.pistol": {
-      "sha256": "9d41d1c859199686e35fc6efda5d3bb88d5f5facca01bb03eb1b0d353ef3e8a9",
+      "sha256": "6bbc6b85935e6ccd5ac048e5a227ec7bd5660ec6f9578fcb1a724a7f91fc1a52",
       "model": "9198a5fdb560f70b20458cddbc5d944632325644ef8976eee34a8c6316d0b3d2",
       "cells": [
         3,
@@ -522,7 +522,7 @@
       ]
     },
     "item.rail_rifle": {
-      "sha256": "18e5bbc0c6c06f7e752abdfa6e01c0a5fac8b456ce432b29b8c0208a0e955293",
+      "sha256": "c816439860fb49cdc552f4f5be7f5957c389fc9f7ac57d3167b6b8fa06a7d114",
       "model": "24be5817ab71d4bae4aceec3bdc7a50d4a37f2e1aeaf774e3f99e92d7768211f",
       "cells": [
         4,
@@ -546,7 +546,7 @@
       ]
     },
     "item.rifle": {
-      "sha256": "66e27c02fda5e5d8d24ad3edfb79a65889349c3dac3a5d4bb578960e8e83ba3c",
+      "sha256": "bdb33b17a11ffbb5eccc2959eb1353bea6f0f47eb210d1916a497e6262da719a",
       "model": "48c65805b19115c0d4df46b7c312c94e4e4a706a48fc3486e9ad1008aa37a0c3",
       "cells": [
         4,
@@ -634,7 +634,7 @@
       ]
     },
     "item.shotgun": {
-      "sha256": "674c99fe6b098b368235795408f659747b4064a62170fb6480657c7b3ed13eb6",
+      "sha256": "96e0a5b0cce8edc1db8709926d195324cabe1ff2869adecdb6c90e95b07cf6a6",
       "model": "3c0222f0dc9e36c4f0717b91448e6a79af8d9c4909550d1881ba4134237e6bb0",
       "cells": [
         4,
@@ -666,7 +666,7 @@
       ]
     },
     "item.smg": {
-      "sha256": "a808ca99b818f11bca038a5c3042e414b40f95ffa3744b681b4b3940fbbfb322",
+      "sha256": "b6477787256aa36d5c96c0faa424648cc1f2ba4eda2dfd21f407782a35792e56",
       "model": "c32858e86ab971327c8f132605ee1a3f86d433b76e2e4a8f727a46471453dadb",
       "cells": [
         3,

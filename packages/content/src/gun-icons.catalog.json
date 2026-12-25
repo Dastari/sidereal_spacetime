@@ -1,0 +1,3099 @@
+{
+  "icons": {
+    "crew/faction-uniques-r001/icons/unique-aegis-bulkhead.png": {
+      "sha256": "cba60b2a4d05d1ced9499293c318e18a7162bb16d70105c0b104221ce0ceeab2",
+      "model": "d44ffdedd08d33419d4a7d4d57f1d3f6f755632a5f74f0906b8c4233b5e2830f",
+      "colours": "de91b1032ee387d5"
+    },
+    "crew/faction-uniques-r001/icons/unique-aegis-casemate.png": {
+      "sha256": "d0996d55ce92bedddd202f0802775875ee63ab48e4953f8005c5c8527df863c9",
+      "model": "348f3af8d4ec5c98b48c6e0bf37d8d072058d8a8d8c35ed90234c179850893a4",
+      "colours": "90ecfb6a1ed9fe64"
+    },
+    "crew/faction-uniques-r001/icons/unique-aegis-drover.png": {
+      "sha256": "0cd1b837d71dc05e69b41ecc032d999a94913c3448666c79b4552e8771c4bbc6",
+      "model": "81924c7d901cfac0199ed4484d5d7c73d5215b7dd022f2b0a2507411cba72a2f",
+      "colours": "de91b1032ee387d5"
+    },
+    "crew/faction-uniques-r001/icons/unique-aegis-outrider.png": {
+      "sha256": "a6bbf4e7982c18abfa2350f5fb8c72bf85fbdc86b76b947a69ede084e97f6d73",
+      "model": "d743662bef7d3dd7d5f10874e44a8166752f1484725374d7434c494a2380ec39",
+      "colours": "de91b1032ee387d5"
+    },
+    "crew/faction-uniques-r001/icons/unique-aegis-palisade.png": {
+      "sha256": "d05d8daf15a982deaa3b60f9131afa5906bd299985cd4237561a8d2a22abc068",
+      "model": "18b1b473b91d0ef305bfecdc88ad2778f61eacef73dd53879bafa69fb363bc18",
+      "colours": "de91b1032ee387d5"
+    },
+    "crew/faction-uniques-r001/icons/unique-aegis-stockade.png": {
+      "sha256": "1917c540f97421e3319725ceabb615692d62a34a42d0182dfeeaed7a448ac50b",
+      "model": "8759b3c7117832a7527e5dea1eced281f710bb083d49600285433a9d9a171124",
+      "colours": "bfe8dc03b435314e"
+    },
+    "crew/faction-uniques-r001/icons/unique-aegis-tenon.png": {
+      "sha256": "ba243c23106293b0604b5ce6d78a70de8e7c8e70ddf23bbb302475b7d6fce982",
+      "model": "6208c620cebd0ca94d4e4657c60a16e09f20652ae27a290b5d74eeb7c5e35ce9",
+      "colours": "de91b1032ee387d5"
+    },
+    "crew/faction-uniques-r001/icons/unique-aegis-wicket.png": {
+      "sha256": "704e0fa82c9a68d092954f8ffdf9c863091560eddbfc0d471c0c721c384e2df2",
+      "model": "9dc8e2e11b23e30468438c71b311dec1284611d4a6003c6855a99e4f2ad021f7",
+      "colours": "bfe8dc03b435314e"
+    },
+    "crew/faction-uniques-r001/icons/unique-aurelian-escarp.png": {
+      "sha256": "b632b0fd6343ee27bd76fb7a1910c9c7722d45c94d985033a48c5f2bfbfac53e",
+      "model": "ac2295088cdb66578251e2c13249996b4b7ba71c6519170b5090591700168c89",
+      "colours": "190c92dadf10774f"
+    },
+    "crew/faction-uniques-r001/icons/unique-aurelian-gantry.png": {
+      "sha256": "419adff3271edf2c642dc87513032ea7fa6292377227b44641ed9777622ffa71",
+      "model": "b05ef1746be11b2169a968559d20192b884550e3313d2fe9ec18820ddd093fc7",
+      "colours": "190c92dadf10774f"
+    },
+    "crew/faction-uniques-r001/icons/unique-aurelian-glacis.png": {
+      "sha256": "83f837fee378772ff48f4cc99f8b9734373dd59eb1371059c7177319b854757d",
+      "model": "5e100d660c92d807d52db53d66dd8abd9ab68f6d3b5a688173d5ccec601dcfaa",
+      "colours": "98e80622d3f27ce9"
+    },
+    "crew/faction-uniques-r001/icons/unique-aurelian-parapet.png": {
+      "sha256": "2bd333d91787e41f4fee6b857981288a8fe3ccf0d6d96763b07c7366daeddf65",
+      "model": "54304cc77b949e591dae9115b488bafc25cca00eae8786e9a3c03efed64c9027",
+      "colours": "e3bccd7207e1cfc8"
+    },
+    "crew/faction-uniques-r001/icons/unique-aurelian-sally.png": {
+      "sha256": "94b6bbfc9fd6f77883189e7a946883b568b3dc029751fa34807453d5067ea2cd",
+      "model": "b54d53618978f5a756c02833a5d1c69bba47ad4e23bf163a278cac0ec45af448",
+      "colours": "98e80622d3f27ce9"
+    },
+    "crew/faction-uniques-r001/icons/unique-aurelian-sluice.png": {
+      "sha256": "94883418c91226696893cee3d6d6e8d44b198a92d3425f83a2eeba2fac51323a",
+      "model": "1f9785a2379c4a47076e41f93696fed85799c39f3675e70f83440ec740bbf49d",
+      "colours": "e3bccd7207e1cfc8"
+    },
+    "crew/faction-uniques-r001/icons/unique-aurelian-tenon.png": {
+      "sha256": "af89de8b535c77301956e37e23be9952068b3edcb0c4cd229e08fd80e8030163",
+      "model": "37c2174eb3eccfeaed2bc2d938d2cfed124837c0846a39ee8f7ea4dbba7b7e8c",
+      "colours": "190c92dadf10774f"
+    },
+    "crew/faction-uniques-r001/icons/unique-aurelian-wicket.png": {
+      "sha256": "33a457f492a9770a172199b997112d2fab35f12bf2f93e7535fc8dabc406805a",
+      "model": "0730ed0e43b72573c0d082780cce6e8af091c545f6f68bbf2bef0083fe561a96",
+      "colours": "190c92dadf10774f"
+    },
+    "crew/faction-uniques-r001/icons/unique-corsair-abutment.png": {
+      "sha256": "4795ce4c444158be1a0343e3c541a3e6147a6ddde1e8fd4d28685bb4d7681b11",
+      "model": "f6c9cf517f31bd406db87f4b1d89aabcf5dadb9030888886510dcfaf4507fb89",
+      "colours": "e74d938e771b18a9"
+    },
+    "crew/faction-uniques-r001/icons/unique-corsair-barbican.png": {
+      "sha256": "37dd3b8c400d771db5ff4421690f59b0817c9ef19baf5f5694ebdf6f4cc28002",
+      "model": "e9c52b03034aa904ed032dec1018d16ea1b1098e90732eed66ee51b86997a265",
+      "colours": "1ebbd0280e1f626f"
+    },
+    "crew/faction-uniques-r001/icons/unique-corsair-casemate.png": {
+      "sha256": "3a296b3104a58f4e81d06a59950d2d9364b76ee84dda8ff32d3c8d034a123d65",
+      "model": "56c1edde710b969360e9e19aeb7784b754f9dc47076fb38560a4d326a17919ba",
+      "colours": "1ebbd0280e1f626f"
+    },
+    "crew/faction-uniques-r001/icons/unique-corsair-culvert.png": {
+      "sha256": "c474e3e86442d32b13966544b6ad7b54d70aa8b3a55db58c00b68c4eb0c958ba",
+      "model": "f3c3f4af536cc74226896450160473232aa0ed219523c47fc667c57353eeeca0",
+      "colours": "1ebbd0280e1f626f"
+    },
+    "crew/faction-uniques-r001/icons/unique-corsair-embrasure.png": {
+      "sha256": "75a1c8e6cbac1d36f6b213eec5df735060ce72fb2955493e7dcf7dc6be4b3fe9",
+      "model": "0e5c6f1818e054f48279d35bec5c3260351317aa79272a68c5b7a44ed74b768d",
+      "colours": "1ebbd0280e1f626f"
+    },
+    "crew/faction-uniques-r001/icons/unique-corsair-hasp.png": {
+      "sha256": "0505c133439576678f25ad3fdb5928632a462e03d7969bd908ad0da439e9dede",
+      "model": "f831244b851fc153fddd22514923df853a4e1feff2507d4395b06b112d6dde08",
+      "colours": "e74d938e771b18a9"
+    },
+    "crew/faction-uniques-r001/icons/unique-corsair-mandrel.png": {
+      "sha256": "d921648ca653cfa79c931639f43a61e7061ca7a6904c3a305dd404deceed9790",
+      "model": "ca4fba9b86c78ac8d20420d2ed1c4e8d2ba750bd9b4c4a2ac9ac3198608ea6d5",
+      "colours": "1ebbd0280e1f626f"
+    },
+    "crew/faction-uniques-r001/icons/unique-corsair-turnstile.png": {
+      "sha256": "4569426214c619f7c5721456697a43d53bb7af53eba3a733ac9b49f871f2c501",
+      "model": "24b708a22f2447823ce836b8c0f220324e3d519e3059ed7042878c6f4d022c8c",
+      "colours": "1ebbd0280e1f626f"
+    },
+    "crew/faction-uniques-r001/icons/unique-covert-bastion.png": {
+      "sha256": "3ac99ec6992ec2c3a43aed34a876f334c3aa3583a610504e59def47d2bd32fe6",
+      "model": "69ca3691c3684b1344da87bd37ebfa5ab18decc4f695da43c81538b2e64b9054",
+      "colours": "9f60bfb566d00c02"
+    },
+    "crew/faction-uniques-r001/icons/unique-covert-culvert.png": {
+      "sha256": "01c430726dc247519d7987d8c6a4ad1d759c9d8271756a8bd5e4fa050026f561",
+      "model": "dc23a267a60ff6e685f19af593b4ff65323f221ea460444b982796d9ea8a3fbc",
+      "colours": "9f60bfb566d00c02"
+    },
+    "crew/faction-uniques-r001/icons/unique-covert-mandrel.png": {
+      "sha256": "18b044013f4836602fc2fc11f7cd4b243c3ba5e5d5fd1125a7d3afcba388c0c2",
+      "model": "981f9c2ad7d0be5b6fcaa87438bf08865287df7965bc2e1d65f066d99c6cbd14",
+      "colours": "9f60bfb566d00c02"
+    },
+    "crew/faction-uniques-r001/icons/unique-covert-palisade.png": {
+      "sha256": "e58d169f1bf39a040a21fe2b8d8c730fd4e8a12669711b4102fc4619d58a5468",
+      "model": "042b732f4d494afd4f948bc9d1eeebb0d6343f88718d26f462e6296601ea5336",
+      "colours": "9f60bfb566d00c02"
+    },
+    "crew/faction-uniques-r001/icons/unique-covert-portcullis.png": {
+      "sha256": "06dd098a879b85d7ad187eb95e17238b073d7efe6231a7d2691f209f5efe39f5",
+      "model": "d7add8a9fc720fe8a16c8d987c0a4f0585e3af77b101e7bb65c2477353679f39",
+      "colours": "9f60bfb566d00c02"
+    },
+    "crew/faction-uniques-r001/icons/unique-covert-postern.png": {
+      "sha256": "8a2eb6b94191dd60a4c0909db343fb2ecb595c14cd22cbb7597e74dde6ccfc05",
+      "model": "e82b8f4fde525c7fb54168723e4c8bdeaa1a560d3962672a68d757aadf682b21",
+      "colours": "9f60bfb566d00c02"
+    },
+    "crew/faction-uniques-r001/icons/unique-covert-traverse.png": {
+      "sha256": "3be9be089a6fe916ad83068c5f9b9bd328f45bf5f4a07c74566141e868d54ed5",
+      "model": "3d47ed3713cc176b632784d03c29184c5d6fd3d8da7bb7536947769a06b07344",
+      "colours": "9f60bfb566d00c02"
+    },
+    "crew/faction-uniques-r001/icons/unique-covert-turnstile.png": {
+      "sha256": "9e8e0bd01dc2c7bc6386437e59b3b83c1bc4db99ebce9940073949491a77d1a0",
+      "model": "5474088f698826d9f7bdda9b599abd16884ee287e3e1d8d2c80d04e2aebb3311",
+      "colours": "9f60bfb566d00c02"
+    },
+    "crew/faction-uniques-r001/icons/unique-crystalline-barbican.png": {
+      "sha256": "4841e5ece66554b6ebb398e9d15eb082e3354ba5917fca64fb89a29deb11ea14",
+      "model": "11f98c51c950c9685f26219e2fcf73738f0eede6fc241ef582df6480632342d8",
+      "colours": "5181bf8814511b0d"
+    },
+    "crew/faction-uniques-r001/icons/unique-crystalline-cairn.png": {
+      "sha256": "79ca910fe1b6dd7db4c1163aa4879d36cc505eb9572caaccb67f9e93ec534841",
+      "model": "2c756f4fce0ec88ee7b69b1f620c0c10386e06ef1cee8ce3824bfca9359952a5",
+      "colours": "acd9d82249e39235"
+    },
+    "crew/faction-uniques-r001/icons/unique-crystalline-casemate.png": {
+      "sha256": "a234b62f6ded9cb7d39f27851517624ad2326cace249b4aba27a314ecb58ecdc",
+      "model": "62d3c5641d1edc3eb4e28cabf17a49815173f99ec5d5963ad2b0f3e42f80d718",
+      "colours": "acd9d82249e39235"
+    },
+    "crew/faction-uniques-r001/icons/unique-crystalline-drover.png": {
+      "sha256": "e33e02e76c88156d0bc5a17b6174a47c0837866523346aadba08e9652f4874d0",
+      "model": "216626485817769e47b3990fd866454ed79b6e91fba12a89a355f91de94dd5b0",
+      "colours": "acd9d82249e39235"
+    },
+    "crew/faction-uniques-r001/icons/unique-crystalline-mandrel.png": {
+      "sha256": "8b01d0ef492f0e640e5d498c209ab86479b701c1b5e3e03f9a4bc29afefa29b5",
+      "model": "5d2ffa1275da934d6b900603ee22a030e4fa237e43354539a7932ef305018911",
+      "colours": "5181bf8814511b0d"
+    },
+    "crew/faction-uniques-r001/icons/unique-crystalline-revet.png": {
+      "sha256": "ebf10c5a5c0be652998e739e82df39b7e7118930308584ffecf7c5d0391c4261",
+      "model": "2eaa981cb5fb4d7f9d806fa26a4c95aef4452f82d907971187d022e39c02d8f6",
+      "colours": "5181bf8814511b0d"
+    },
+    "crew/faction-uniques-r001/icons/unique-crystalline-sally.png": {
+      "sha256": "ad8cabae10b56f9981e58bde4a2646c17c71145e1aae08f0af41c2086112d952",
+      "model": "9969ac46cc336cf44b7aa31eee26244f16baa319069ec61ca57ff891bd880d5e",
+      "colours": "acd9d82249e39235"
+    },
+    "crew/faction-uniques-r001/icons/unique-crystalline-wicket.png": {
+      "sha256": "f25caaa2a93232ccfa1ab69cdc2710000766d0977025984921e965c6cc4dc42d",
+      "model": "fb1c48505cce6b2d3d04ac9f633f07ddfc552f99d3b7f8efd8f9317a676b6e9f",
+      "colours": "acd9d82249e39235"
+    },
+    "crew/faction-uniques-r001/icons/unique-federation-drover.png": {
+      "sha256": "fee0dfbb3ed5992cd1e0f4dcd90a0eee86f3ecda096cff8c1428e927ae635d2d",
+      "model": "2edc1c65aa941241b96ab6f600cf7994a44cd3fabcf701aa98d4c86574bf000d",
+      "colours": "1ae555d79c3445ae"
+    },
+    "crew/faction-uniques-r001/icons/unique-federation-escarp.png": {
+      "sha256": "6e6aa32abe1fa8216d24490e5e3aaf30fde5f41a25a7fb518930bcdec33481cd",
+      "model": "59797846c0c6359ee0555912dc5bab1bd69d607a833c369df7383d2185dcb6a7",
+      "colours": "1ae555d79c3445ae"
+    },
+    "crew/faction-uniques-r001/icons/unique-federation-portcullis.png": {
+      "sha256": "762bcf0a0798b0e0d5aca544a4fa25c5da2f7fefb8230fab0746eb10f3683b2c",
+      "model": "87b40e98e0647c906d74117395a047abfdc24608b95e255841a2e7f60f138ebc",
+      "colours": "d0c2cf939f1aedfd"
+    },
+    "crew/faction-uniques-r001/icons/unique-federation-postern.png": {
+      "sha256": "dad25bc92998a70f548f291f6ce485284c2bc1e6a122400e5988fe919dd92ef4",
+      "model": "e81e3dd74dd57e84720b32de623c80988e8d2c74f935e35bef45cecc802d6a17",
+      "colours": "1ae555d79c3445ae"
+    },
+    "crew/faction-uniques-r001/icons/unique-federation-redoubt.png": {
+      "sha256": "8f0b2d5c5fe7aaf4fbfd8789d7af1784881d7f133bd6bda53fa4609e6e029347",
+      "model": "56ac6a3127212a82bf0aeaec40b5e37bada3bda9e9fcf4b78ccdf010d4667346",
+      "colours": "d0c2cf939f1aedfd"
+    },
+    "crew/faction-uniques-r001/icons/unique-federation-sally.png": {
+      "sha256": "34448797c6cca9491de4a165d4a86c1a92943dce55c66df998e6c94d3a38a026",
+      "model": "dbc9c54eade4e733f476c0330584ca145917f17888cbdc03b9f176be7c291a7c",
+      "colours": "53990652037340b3"
+    },
+    "crew/faction-uniques-r001/icons/unique-federation-tenon.png": {
+      "sha256": "0d31b2660cef28b74228d9d0856e6f51b722d264084dd4916906d341ab1c2173",
+      "model": "b8bf76ad9daca3f754d0c6368f58d781d6cdf32f41fa08922ec3205512488424",
+      "colours": "d0c2cf939f1aedfd"
+    },
+    "crew/faction-uniques-r001/icons/unique-federation-vantage.png": {
+      "sha256": "b6077636fe405bdba5c25af095db186c554e71c183a303e6b3ad74ffe9312b9a",
+      "model": "eaa4f27639d5d71054580b47344fc00666a172400f550eb46add7f3976cf9a28",
+      "colours": "1ae555d79c3445ae"
+    },
+    "crew/faction-uniques-r001/icons/unique-helix-bastion.png": {
+      "sha256": "bf30ac13544b55e966c0731ae3fb9ee71f971bcce709ac1174f4a2068ff5c90a",
+      "model": "7aea1a488f029abe5f82151540cf3055dd04f8e40a7da7aa19ab9d3f9d11673d",
+      "colours": "f270b6c59a438705"
+    },
+    "crew/faction-uniques-r001/icons/unique-helix-bulkhead.png": {
+      "sha256": "63ae4bf7517265b74220c976cd229e27045bc2833d54a78d2651bb134b88855e",
+      "model": "91694b98f699a35279ad5c6e3dea78d7bd397457bee223741c27461f9f55e29b",
+      "colours": "f270b6c59a438705"
+    },
+    "crew/faction-uniques-r001/icons/unique-helix-gantry.png": {
+      "sha256": "03c60a63e03f21edf03db8c755d4923a04be62c25e7dbaf697443841a7567488",
+      "model": "91b47969fd4cd203a0b3baa3c95c3e7683f845147e78d1df042d17fe8beecde7",
+      "colours": "f270b6c59a438705"
+    },
+    "crew/faction-uniques-r001/icons/unique-helix-sally.png": {
+      "sha256": "c8ce29527f1f0ce4a0139eef636770e98fb0f2359041686f344b9934a562e439",
+      "model": "09e0c60ee220668e735a394ae3250da8127d8d1c5c7087411fb496145a0d93af",
+      "colours": "d614def6303abf52"
+    },
+    "crew/faction-uniques-r001/icons/unique-helix-tenon.png": {
+      "sha256": "e9944f2a3ed7e18f35a4b7ba5457e15db5a2d15e5c890b81241bcb623332512f",
+      "model": "7df2d15619362c800822e0b72c840eb8c09379a9fc59681ab4ac37af46427095",
+      "colours": "f270b6c59a438705"
+    },
+    "crew/faction-uniques-r001/icons/unique-helix-traverse.png": {
+      "sha256": "0063b9780b26f5f4ac9d12d1b781005d0e120bdee0ce491bd4b166a6998f2c12",
+      "model": "ae518b3f79a0b065432bd90433d6c0786f029fdbc3d797df4cb2e8dfd46e1bb6",
+      "colours": "f270b6c59a438705"
+    },
+    "crew/faction-uniques-r001/icons/unique-helix-vantage.png": {
+      "sha256": "10a6103cc9ab38c1f2e88043c996987496470de82c9776bc841599474fed17c8",
+      "model": "586fae8f12e6056b7d505e3af89307f05877d5d2eb212d91cf299ec5bcc66717",
+      "colours": "d614def6303abf52"
+    },
+    "crew/faction-uniques-r001/icons/unique-helix-wicket.png": {
+      "sha256": "943134a2121fe1aeebafa29040b25e4f9945e7969426c48f687e95090b56c4bf",
+      "model": "80eefadafb1821be262e3b12fb1f09eec7c7e5906cb8d8694fbee0ba4e5edfc7",
+      "colours": "d614def6303abf52"
+    },
+    "crew/faction-uniques-r001/icons/unique-industrial-buttress.png": {
+      "sha256": "11800c62b622e0908777130a4990fc9cb0275d4753f673500fb26c108b960979",
+      "model": "8d64e259a8f7dd4a6cf6172e0d1977ac29ae2f0435660250f8e8dfe9bfe90890",
+      "colours": "edd93f3c2625b33e"
+    },
+    "crew/faction-uniques-r001/icons/unique-industrial-cairn.png": {
+      "sha256": "e55ac6506b9ce6ff65247a29e215f29ee0d9896ef745644d2d46b4d3d3102a8c",
+      "model": "d99eab471813eb39513e87d6a16ba06832e4a2f514a04310abfc801d7980fe10",
+      "colours": "edd93f3c2625b33e"
+    },
+    "crew/faction-uniques-r001/icons/unique-industrial-culvert.png": {
+      "sha256": "f1898832a057d2b4dd85208d8ede88b82d7bc9dfced97c12647531ba9511372a",
+      "model": "56ce7c9142e28ef3b2ad48252a8e771b3fba90c2d6245e689f52ba48adaf9ff1",
+      "colours": "a5d77e122cb90eae"
+    },
+    "crew/faction-uniques-r001/icons/unique-industrial-gantry.png": {
+      "sha256": "d95ff81dfcef592cec9458fc8d4d2cc7011166e457d19b00b753d08e4e0995be",
+      "model": "e8f078a2fc9c8238320012f7caef94844d4cfb85457f5be9eae6a73564ed7d37",
+      "colours": "1567eb114c80b59d"
+    },
+    "crew/faction-uniques-r001/icons/unique-industrial-glacis.png": {
+      "sha256": "d45399403c3cb2be768857d3d6f03efabf48726e1114de154dd2ce0b1caea9e8",
+      "model": "862e9bd7c5b3116c3804852c07d8b7deb827a92119ee0c89b1ea4ba013fc10aa",
+      "colours": "edd93f3c2625b33e"
+    },
+    "crew/faction-uniques-r001/icons/unique-industrial-hasp.png": {
+      "sha256": "12170668242ecf27b02906571221d21b9715a59ad2be9e4f4a290d835e901b11",
+      "model": "11a0a0ecae75c7343dbb962f44a25e9f77c9498ac8887e2bb3c5ac1cae0bcdc3",
+      "colours": "edd93f3c2625b33e"
+    },
+    "crew/faction-uniques-r001/icons/unique-industrial-revet.png": {
+      "sha256": "dc0ddf1c7d8248a05efbbd2faf91de0f4da70820e48f4691cbcb5157ada640cc",
+      "model": "ff340161179dcab7f2427a7f2fc4f7a2a4a0cc94fd04a90aae44b89af230acbe",
+      "colours": "edd93f3c2625b33e"
+    },
+    "crew/faction-uniques-r001/icons/unique-industrial-tenon.png": {
+      "sha256": "47e6dca5747b752d0832075ba05d7ab17d47fff38de8e0b839ecbd365aa027ba",
+      "model": "28e5b23ca603e7ef0bfe218d8acd5d743997f6e40790d8f51b3aeda320ffc2ae",
+      "colours": "edd93f3c2625b33e"
+    },
+    "crew/faction-uniques-r001/icons/unique-riftjack-abutment.png": {
+      "sha256": "bdfcb86e28385407c1148cb5d38e29375bd244a858b8e4acf9b5bec4f465e5e5",
+      "model": "a9531ac493664579d3fe77dd53a1d6f477da589145cdf5652e038463de1199a5",
+      "colours": "27334a7ec0de9dd7"
+    },
+    "crew/faction-uniques-r001/icons/unique-riftjack-culvert.png": {
+      "sha256": "12aa1bc7d71b2d6e67942ac0aafc6647bb7ef105df304e28ef82be10cb65526c",
+      "model": "929b2da1ad86736cfa25a34ea4af10a951f74ece95c406b0a7c44f3d9237edd2",
+      "colours": "27334a7ec0de9dd7"
+    },
+    "crew/faction-uniques-r001/icons/unique-riftjack-embrasure.png": {
+      "sha256": "e9499aaa0b91502e007face5c1543f92141a6973cd87cd731c1ebca7246cfa3d",
+      "model": "11b291130bf252e2885319e722bfdaea7993aa45cd55de38d2ca3d4d8396bd4f",
+      "colours": "27334a7ec0de9dd7"
+    },
+    "crew/faction-uniques-r001/icons/unique-riftjack-hasp.png": {
+      "sha256": "535759742a786794f624cf80302271ba3d3277afade820ab4d0945df94068d86",
+      "model": "3b0cae4db6c45be1fd0e7b3b78198882aa25c44d5618d2f321fc5d87fb7a9740",
+      "colours": "27334a7ec0de9dd7"
+    },
+    "crew/faction-uniques-r001/icons/unique-riftjack-mandrel.png": {
+      "sha256": "52d560eac3c71659bac38828dd99af94876a2294eb06c9395497fe9e6e01cb0d",
+      "model": "c71037359fa690962ef88ff1920c974ac17b35c796450a9f08b02386096dcac6",
+      "colours": "757026f4182a048f"
+    },
+    "crew/faction-uniques-r001/icons/unique-riftjack-redoubt.png": {
+      "sha256": "7d5696d4ab0def616fd9c5581606b36257f9d2701401662a889a7c0ed4199065",
+      "model": "87221525f8c2cf05db5a4a937ab06e466cdc785414951cb9d94887a45a40b540",
+      "colours": "757026f4182a048f"
+    },
+    "crew/faction-uniques-r001/icons/unique-riftjack-sluice.png": {
+      "sha256": "55ed270f5675196219e9129609e9d3db471c41e904ebfe15e3eb57aa7f341d72",
+      "model": "5eaa6f901fd2930dac544d320d4ba6d82891b4d10234264e9c5624716132f44e",
+      "colours": "27334a7ec0de9dd7"
+    },
+    "crew/faction-uniques-r001/icons/unique-riftjack-turnstile.png": {
+      "sha256": "3e8cbb6c2e98d5635979d5b88398676f88aade876a2865668037e5c9247335e4",
+      "model": "905cf4b2d1912aac57322ea326011f65f03138309146e39fcfc054f97e34c4ff",
+      "colours": "27334a7ec0de9dd7"
+    },
+    "crew/faction-uniques-r001/icons/unique-security-bulkhead.png": {
+      "sha256": "487ab2f4ca116f60192dd2ff4f85fa6c3e3d63357c20fad09b9274889fcb7532",
+      "model": "97bc7bcf67f1c812e395da5ec24497aac65d3cbdf97e5df5e3f6682675f0cb7b",
+      "colours": "741b81c9611269e4"
+    },
+    "crew/faction-uniques-r001/icons/unique-security-gantry.png": {
+      "sha256": "a9af13fb398e4134a00762768f3037effb968ee22701865f5ffb951e61bd7666",
+      "model": "6fe7235f96ea088cba57ee133705b21e57228140f24497746d867d3dc3a60ee8",
+      "colours": "741b81c9611269e4"
+    },
+    "crew/faction-uniques-r001/icons/unique-security-glacis.png": {
+      "sha256": "a3a279866f16358648a6095f79eb647add51888cdba707a4aad0f259c1c40dbd",
+      "model": "18c34946949d39aa1fa3eb558a8314b622f733cbbcfbb3fff7e80316cc54f0fe",
+      "colours": "32ddf8b6763d2f77"
+    },
+    "crew/faction-uniques-r001/icons/unique-security-mandrel.png": {
+      "sha256": "2fdc904e751b1f53477eb6f038b60aa8ba400ccdd23a007221bbc952574279f0",
+      "model": "61ac68bb3afda73994d29a3c4e5180598fe6aa8f3ab28e13ec537177580ba893",
+      "colours": "741b81c9611269e4"
+    },
+    "crew/faction-uniques-r001/icons/unique-security-merlon.png": {
+      "sha256": "b2f9b160920b269ca444cac1662654912367226b4685b56a2af9b88527597c18",
+      "model": "781976fa92ff7faf4911d052e84ce599d2ae8191ab62bd4d1ea1d8a7b01c1fa1",
+      "colours": "32ddf8b6763d2f77"
+    },
+    "crew/faction-uniques-r001/icons/unique-security-outrider.png": {
+      "sha256": "b2c1dd7db43a3995505688e86cd5386e8b19e6afe7d8932d3b25e81b5f6881b1",
+      "model": "fd04b1c2434b76475bd6d9d0cffd4dd4c723a4649a3afd19ec22445be7818510",
+      "colours": "32ddf8b6763d2f77"
+    },
+    "crew/faction-uniques-r001/icons/unique-security-postern.png": {
+      "sha256": "3274b71fd3f8e7a20a8b4e54675b9d8aeb9007dab8b5a1c7287c1adbf1851aba",
+      "model": "1b192424287836873a2a14d7bb80fe382cf63061209ef8cd29a356e16c1413bc",
+      "colours": "741b81c9611269e4"
+    },
+    "crew/faction-uniques-r001/icons/unique-security-stockade.png": {
+      "sha256": "18ad1ebbe31dc28f7e37f9ea4095506b8aa65d7d2f626b6e70a59e98a1338e52",
+      "model": "a6782b82bd3cad76f403e26b84154ec71be1db1d815beff923e2e0bb5c343380",
+      "colours": "741b81c9611269e4"
+    },
+    "crew/faction-uniques-r001/icons/unique-umbra-hasp.png": {
+      "sha256": "271f34ef56a6beb7e84fa6c09377298bc8694e3d42eecf6afc8849a33ed6849a",
+      "model": "a30a989c528a81528cad6840f267621e85296701eb29bd7fdea0726c44fb40e4",
+      "colours": "7582f9788e4f5a1f"
+    },
+    "crew/faction-uniques-r001/icons/unique-umbra-merlon.png": {
+      "sha256": "6282a07911999dd68728e85942b3dc9e16cd904d997fc63acaca0fd942c2ad13",
+      "model": "e817761c0ac4a927195534d46f0ce5d4c97d01efa47383d4f4e9a376ea30071e",
+      "colours": "a93e3037b1f0039a"
+    },
+    "crew/faction-uniques-r001/icons/unique-umbra-outrider.png": {
+      "sha256": "0ad4322ddf90959313649ed396ad324897e0aa86fddb368072be94129f92cce8",
+      "model": "d2e8739d73e08160a558c30351c5c1d0ca9ae0d9c7c9d370aa1ee7b4664f3913",
+      "colours": "a93e3037b1f0039a"
+    },
+    "crew/faction-uniques-r001/icons/unique-umbra-portcullis.png": {
+      "sha256": "a0b14a15a02e34a2e9c4360cd9de49b26f8e5112f84d0276b53bf90b7dcf5d0b",
+      "model": "913bf5a958ca0fd3dabfe27e25635650c1f967f33a009dc1d2473bd61567b065",
+      "colours": "a93e3037b1f0039a"
+    },
+    "crew/faction-uniques-r001/icons/unique-umbra-redoubt.png": {
+      "sha256": "1f4d3a813cf1d963719e3b2de114ce00facddd673b2ae5ed033e9e5bfd195008",
+      "model": "f87e8e7487768e849ba94ed46ef75dd0ccd5067c834e94b52efba641561a7466",
+      "colours": "7582f9788e4f5a1f"
+    },
+    "crew/faction-uniques-r001/icons/unique-umbra-tenon.png": {
+      "sha256": "9b70f8573e2a136d09f9f3eee25b66c24fe334e894fca040d8f4549436a77d0f",
+      "model": "1016303d8530fe9a10867ac67b9d4a921e0f9a37f34d496a9b585416675a224e",
+      "colours": "a93e3037b1f0039a"
+    },
+    "crew/faction-uniques-r001/icons/unique-umbra-traverse.png": {
+      "sha256": "4ba6a5455432cdf684e7d2337a5cd89524d79001eda7df2a14562444dbb3a90e",
+      "model": "094d029f7c7dbb09285233b643fda66367772073b745b9a222638d4fe4ad9365",
+      "colours": "a93e3037b1f0039a"
+    },
+    "crew/faction-uniques-r001/icons/unique-umbra-turnstile.png": {
+      "sha256": "3160bd714d7d2589663e6776d004ef0ef96f0aca475e2888e46d80245926238a",
+      "model": "19b2f34e9011e9d963c36114ed3c3c5c1f18135d11fd2a96a0fbb40ea4adac59",
+      "colours": "a93e3037b1f0039a"
+    },
+    "crew/faction-uniques-r001/icons/unique-verdant-bastion.png": {
+      "sha256": "371daa3a05f9d9efcc67526dce8d15fa54a14b3e752eb4acbc5b91eef1a0afd5",
+      "model": "99b634010e6e921ba4e3196ec82f0f52f56ccb6de03612ea8cd0d19c60ef8d10",
+      "colours": "611a270e44e96b00"
+    },
+    "crew/faction-uniques-r001/icons/unique-verdant-buttress.png": {
+      "sha256": "51aa7d0453bb8c9eae0d061602f451941fab587fd8ccc667edecd1a2e6ecff5d",
+      "model": "8145e3c304da67d5c6726c1ab4d19bb5d243d83a13326f0c88f86a01429beb03",
+      "colours": "611a270e44e96b00"
+    },
+    "crew/faction-uniques-r001/icons/unique-verdant-drover.png": {
+      "sha256": "b907ed3a55b4d4e445688eea3d6fdac480439f2b5bbeabcc13683af9ce576fc8",
+      "model": "0575964c3fa86bc18b50e6f73639a0331873e7156664c4419cde2229314d93a9",
+      "colours": "611a270e44e96b00"
+    },
+    "crew/faction-uniques-r001/icons/unique-verdant-mandrel.png": {
+      "sha256": "a95d56b39c1ea629732c4c39356bbc19c9600da0fdc5baa66c144b987cf55053",
+      "model": "eb8ef69e967370e0a7f4663170d97794c5caa0d5f6996643d38bf34e279867de",
+      "colours": "54dc0b0e50ac3e40"
+    },
+    "crew/faction-uniques-r001/icons/unique-verdant-outrider.png": {
+      "sha256": "03075a20774b0ec7451a706e68c1b63727241381b2bf127d1f4f327826acd1aa",
+      "model": "fc6299d4d5730ab6a01154400c1f9a93d3e3973ccddc565f4129f1bb94b0063d",
+      "colours": "611a270e44e96b00"
+    },
+    "crew/faction-uniques-r001/icons/unique-verdant-parapet.png": {
+      "sha256": "3a23fab7e1b21cf4ff4439efef543369150a3454da4cd9da49ec0b27b04e4e4f",
+      "model": "198eb92aa2138fc17dc1a8827e268c5aaa3c69025c04720bb01d786e7a04f6db",
+      "colours": "73015459fb6ac1f7"
+    },
+    "crew/faction-uniques-r001/icons/unique-verdant-postern.png": {
+      "sha256": "cc2b89d5649b87bd6abf202da98720c2091a5e542e188c83e7810958b6e343f6",
+      "model": "0578051636e69217791a12923f2caddd005a2ea8876fbdc63759bd3a192f7960",
+      "colours": "611a270e44e96b00"
+    },
+    "crew/faction-uniques-r001/icons/unique-verdant-stockade.png": {
+      "sha256": "9eba3b75eadb50383c8d9d8315918fe132f17c0a793743fa88a5d3c54506563d",
+      "model": "9440a0b5ac19d07721c1bf8491e593242284c8f1bbb64724922881cfbe66071f",
+      "colours": "73015459fb6ac1f7"
+    },
+    "crew/gun-looks-r001/icons/abutment-ballistic.mk1.corsair.webp": {
+      "sha256": "c57a2aa85ffd7724bad5821eeb7481eec6e4c23a8fd90914fb5690eb96f8f9b9",
+      "model": "997c7712d2b21ccd17dfcafe4973dba19f37114ed06fe16a03e5f3e415903cc6",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/abutment-ballistic.mk1.riftjack.webp": {
+      "sha256": "09bcf57dd92e76fb1aae33691945e89088fc7bb92434c272de3f6a6a427cf556",
+      "model": "997c7712d2b21ccd17dfcafe4973dba19f37114ed06fe16a03e5f3e415903cc6",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/abutment-ballistic.mk1.webp": {
+      "sha256": "08bd4165da75152cbd4cd8744caed038d37e36232a3fc45c1fb29a572cef2564",
+      "model": "997c7712d2b21ccd17dfcafe4973dba19f37114ed06fe16a03e5f3e415903cc6",
+      "colours": "acdc51c5bbce3fba"
+    },
+    "crew/gun-looks-r001/icons/abutment-ballistic.mk2.corsair.webp": {
+      "sha256": "1e08919e356cca31ed862d4154c672203a5bb3d2bfcce87d8bbcb5917a9b78f5",
+      "model": "f5900ea3d144db9c54969a54b785d74c54fa930b5a30bcb598e37c4c23d13975",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/abutment-ballistic.mk2.riftjack.webp": {
+      "sha256": "a853f54d1149f8da03c97bb39cc46959a98ec6696dca9a4c5acf78f8a897d854",
+      "model": "f5900ea3d144db9c54969a54b785d74c54fa930b5a30bcb598e37c4c23d13975",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/abutment-ballistic.mk2.webp": {
+      "sha256": "85f18fa5ef1123aa48457d3701c55f7a0736555e8b053bb9c9b23a48c96bfed5",
+      "model": "f5900ea3d144db9c54969a54b785d74c54fa930b5a30bcb598e37c4c23d13975",
+      "colours": "acdc51c5bbce3fba"
+    },
+    "crew/gun-looks-r001/icons/abutment-ballistic.mk3.corsair.webp": {
+      "sha256": "9d91cfc773932a8a900afbc851843feacca1d08e87267ddcead838d5a36b332f",
+      "model": "40c3a14d51bbff08a71ef975cb1fb11ded2597c3e101668ae150cb85976a0ad4",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/abutment-ballistic.mk3.riftjack.webp": {
+      "sha256": "faa8ad5a58a1d30a3b1fe31d38f4997718a45adb36ec74021be0b7e3f5508721",
+      "model": "40c3a14d51bbff08a71ef975cb1fb11ded2597c3e101668ae150cb85976a0ad4",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/abutment-ballistic.mk4.corsair.webp": {
+      "sha256": "7d35af766b49a6d93e7deafd2116cd2cf3ea928339cfc8a7fe11bd79a079bd2a",
+      "model": "8bc035dd0d9a33ba2465b1929d85744366c47f50d99c65ad46335608ad8ee31b",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/abutment-ballistic.mk4.riftjack.webp": {
+      "sha256": "23527e3fcc428a8965f6927da214867a021ffa1e4dc65d38ec6aa305a6232c9c",
+      "model": "8bc035dd0d9a33ba2465b1929d85744366c47f50d99c65ad46335608ad8ee31b",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/abutment-ballistic.mk4.webp": {
+      "sha256": "8047456efd3e90da93cdf49120d4e5588d81e459daf5a3870632620d930426b9",
+      "model": "8bc035dd0d9a33ba2465b1929d85744366c47f50d99c65ad46335608ad8ee31b",
+      "colours": "acdc51c5bbce3fba"
+    },
+    "crew/gun-looks-r001/icons/barbican-ballistic.mk1.corsair.webp": {
+      "sha256": "fa3b6ea27c111ddd629fa0ce42dea521701b44d32c53cdde04cffcf25ef282fd",
+      "model": "8b086e6562b51b3b08c7fec31ee23c09d14e5619a2f421c28937555765eb0de1",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/barbican-ballistic.mk1.crystalline.webp": {
+      "sha256": "726ac708cf887e092b846a9c86b21cf98ede6e9c15f8246cd819f712b22aaca3",
+      "model": "8b086e6562b51b3b08c7fec31ee23c09d14e5619a2f421c28937555765eb0de1",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/barbican-ballistic.mk1.webp": {
+      "sha256": "35eb420a9564ab20aecca54004675781847eaf3071211c639e0d7820a925d854",
+      "model": "8b086e6562b51b3b08c7fec31ee23c09d14e5619a2f421c28937555765eb0de1",
+      "colours": "e41c1b421b7af499"
+    },
+    "crew/gun-looks-r001/icons/barbican-ballistic.mk2.corsair.webp": {
+      "sha256": "3a399ab59db3c47ccea336154f4cad1a2f6d72ebab7bfa806146ee81401c2ff8",
+      "model": "8548403b5546b8907f59c8fde445475f2fa96455120942dfdc1663502bbcce52",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/barbican-ballistic.mk2.crystalline.webp": {
+      "sha256": "44d8a1f1dd1d664dabbb04090d16689590146b3b4870e97e2708139f833521bb",
+      "model": "8548403b5546b8907f59c8fde445475f2fa96455120942dfdc1663502bbcce52",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/barbican-ballistic.mk2.webp": {
+      "sha256": "044bad88ad80509ce6e9de580c96b64883b93cd6ae20ca035524a2116840cdde",
+      "model": "8548403b5546b8907f59c8fde445475f2fa96455120942dfdc1663502bbcce52",
+      "colours": "e41c1b421b7af499"
+    },
+    "crew/gun-looks-r001/icons/barbican-ballistic.mk3.corsair.webp": {
+      "sha256": "ee7d39f9b8193560ef98fef83e0d31a128afda3756b7c07e56527ed2cd8b71cd",
+      "model": "b6e182d97be23388dbc336129fce1cd60c14af85fd9e3e0d5a4832927ba1f61e",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/barbican-ballistic.mk3.crystalline.webp": {
+      "sha256": "af91f630ca8408ab067386121c06eb6b3924a8bdbfab8ca277138023090dc830",
+      "model": "b6e182d97be23388dbc336129fce1cd60c14af85fd9e3e0d5a4832927ba1f61e",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/barbican-ballistic.mk4.corsair.webp": {
+      "sha256": "3868bc698be2a897a59fa7f29114f5d0b6492f33f725e296fca6b05693775500",
+      "model": "a12666244ac46a424fdf5afbf69d131f658c8833b82e84469b3abbb1786fa76b",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/barbican-ballistic.mk4.crystalline.webp": {
+      "sha256": "78203be5cfa887e34e7c34899a57d14dcd328a7b4863e923491c63ec1b88025b",
+      "model": "a12666244ac46a424fdf5afbf69d131f658c8833b82e84469b3abbb1786fa76b",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/barbican-ballistic.mk4.webp": {
+      "sha256": "4329704d1b5344f97908e9409e7d74a625aeb98733ebd387f2b24ec12c063c20",
+      "model": "a12666244ac46a424fdf5afbf69d131f658c8833b82e84469b3abbb1786fa76b",
+      "colours": "e41c1b421b7af499"
+    },
+    "crew/gun-looks-r001/icons/bastion-ballistic.mk1.covert.webp": {
+      "sha256": "33506b4a9416b8d15474860069f7df2f17c639f5b1660e57bd243f7cc9a7c918",
+      "model": "6c819e5c8266d34cfb32ba6015ba939595c37275bfcfa9e76ac0ead80226a022",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/bastion-ballistic.mk1.helix.webp": {
+      "sha256": "0419ae0ba5e3768a1ecfd18ae8d807f04972c7ba71963c6d50a7d0ee67506719",
+      "model": "6c819e5c8266d34cfb32ba6015ba939595c37275bfcfa9e76ac0ead80226a022",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/bastion-ballistic.mk1.verdant.webp": {
+      "sha256": "8c6fd284623eeaf6befcad4f4a9b9e1fd9b239f7c6160790cdedb142392a50cc",
+      "model": "6c819e5c8266d34cfb32ba6015ba939595c37275bfcfa9e76ac0ead80226a022",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/bastion-ballistic.mk1.webp": {
+      "sha256": "20af7a28eee6eaa139179ba8a3ada3ba86a511ec895ddafbfc63c5f3ffee6218",
+      "model": "6c819e5c8266d34cfb32ba6015ba939595c37275bfcfa9e76ac0ead80226a022",
+      "colours": "81cf79db5f889873"
+    },
+    "crew/gun-looks-r001/icons/bastion-ballistic.mk2.covert.webp": {
+      "sha256": "3354baab91af2d852f8577cbf93c9afdb5de12f48efc6832c2817ec334675efb",
+      "model": "846a35d138f53364e1e91078166e5f2bf9127bd73feac54f8bd3001860822c3f",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/bastion-ballistic.mk2.helix.webp": {
+      "sha256": "3c972688e405085bf78d40032182bad96d362044756573255779a307d4276551",
+      "model": "846a35d138f53364e1e91078166e5f2bf9127bd73feac54f8bd3001860822c3f",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/bastion-ballistic.mk2.verdant.webp": {
+      "sha256": "fc3737fc3ed44a428c507eb685cc09a569c60c0b37f1bfb5f0d0154683dc89ba",
+      "model": "846a35d138f53364e1e91078166e5f2bf9127bd73feac54f8bd3001860822c3f",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/bastion-ballistic.mk2.webp": {
+      "sha256": "51979ae06a9f7266d29c12a1aacbf69f96fdd5ce0e03f9337ea7392dbdf721bf",
+      "model": "846a35d138f53364e1e91078166e5f2bf9127bd73feac54f8bd3001860822c3f",
+      "colours": "81cf79db5f889873"
+    },
+    "crew/gun-looks-r001/icons/bastion-ballistic.mk3.covert.webp": {
+      "sha256": "a9e4993c2af5d60c6b93ac7e1dbb4ff214e07525c5abf576ff859e4112b70891",
+      "model": "8f92accaa3ecc3413144c4f38c8e603e3c48d934aa6f4e5d056e4f18743f0426",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/bastion-ballistic.mk3.helix.webp": {
+      "sha256": "13faaca8209b615b32c87f6a692f7d0f7801f8869e5647a54b81a73b0fc27c6c",
+      "model": "8f92accaa3ecc3413144c4f38c8e603e3c48d934aa6f4e5d056e4f18743f0426",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/bastion-ballistic.mk3.verdant.webp": {
+      "sha256": "90cd331728ece4417a34fd2245ff8b9e1bc74cc8774714a46a827c046d5eb6a0",
+      "model": "8f92accaa3ecc3413144c4f38c8e603e3c48d934aa6f4e5d056e4f18743f0426",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/bastion-ballistic.mk4.covert.webp": {
+      "sha256": "0d5d7f13db797c4ad1c8a6083ba6aaace1dbdf0155ebe7c5211b2bc76296ab46",
+      "model": "2cb46b4a50b207f9da64bbbbf1b17232ccdacc651e2ed4855aefdaed40d5aa83",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/bastion-ballistic.mk4.helix.webp": {
+      "sha256": "47011c895159a2c4eccf323bfb2cd63ebedd39de0b786d45a7659138e77db626",
+      "model": "2cb46b4a50b207f9da64bbbbf1b17232ccdacc651e2ed4855aefdaed40d5aa83",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/bastion-ballistic.mk4.verdant.webp": {
+      "sha256": "879f4325eaab0ed4c03355b02597340b009e8ddd0ff7caaacc50fed14b042611",
+      "model": "2cb46b4a50b207f9da64bbbbf1b17232ccdacc651e2ed4855aefdaed40d5aa83",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/bastion-ballistic.mk4.webp": {
+      "sha256": "5bb94e3a7af6f2aae3d0bb5f0b9341025c90d825c41aab927745c668bae04898",
+      "model": "2cb46b4a50b207f9da64bbbbf1b17232ccdacc651e2ed4855aefdaed40d5aa83",
+      "colours": "81cf79db5f889873"
+    },
+    "crew/gun-looks-r001/icons/bulkhead-ballistic.mk1.aegis.webp": {
+      "sha256": "5a010911902fccfc8ad12dd21180af46d9709a5e078b4e7cb98f61c5d95e8b32",
+      "model": "6bfd78136ac2e471233f9fbf818195f3b201784052d533af85b5a07393813d38",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/bulkhead-ballistic.mk1.helix.webp": {
+      "sha256": "f25757f2f8b8b2a251c842f9cbd4cb8ff605a8677a2b31de7d1901ecee90b1fb",
+      "model": "6bfd78136ac2e471233f9fbf818195f3b201784052d533af85b5a07393813d38",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/bulkhead-ballistic.mk1.security.webp": {
+      "sha256": "32309d8540c67736ba02b8a033660c425d9836b98f0e7e6c074029425feded44",
+      "model": "6bfd78136ac2e471233f9fbf818195f3b201784052d533af85b5a07393813d38",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/bulkhead-ballistic.mk1.webp": {
+      "sha256": "aebf6fffd7da12d26dcb234d875ab79df452ce3289022f09ff2b2d2bd08819dc",
+      "model": "6bfd78136ac2e471233f9fbf818195f3b201784052d533af85b5a07393813d38",
+      "colours": "9838df95a1e3ecd1"
+    },
+    "crew/gun-looks-r001/icons/bulkhead-ballistic.mk2.aegis.webp": {
+      "sha256": "c68be8fd71fd07730990a0f6898c3650c0824cfbf1b2070462169787f21278f2",
+      "model": "2c874415d5925a52b5db2780b048fdd01cf7ca494803f67444b1a031a5b31a1c",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/bulkhead-ballistic.mk2.helix.webp": {
+      "sha256": "0d1192d85810f673715c7d0d75e55719983bb3b59e3d289614944326f6f2288e",
+      "model": "2c874415d5925a52b5db2780b048fdd01cf7ca494803f67444b1a031a5b31a1c",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/bulkhead-ballistic.mk2.security.webp": {
+      "sha256": "52dd9f2ae1a5370fc72cc9c4f89a73c248a018131ee95e6a3a4ab35ced32cb70",
+      "model": "2c874415d5925a52b5db2780b048fdd01cf7ca494803f67444b1a031a5b31a1c",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/bulkhead-ballistic.mk2.webp": {
+      "sha256": "bf3b2f4439b2dabc0e86336377ba3af3b13df5cdaf60f4b83672680a8785f018",
+      "model": "2c874415d5925a52b5db2780b048fdd01cf7ca494803f67444b1a031a5b31a1c",
+      "colours": "9838df95a1e3ecd1"
+    },
+    "crew/gun-looks-r001/icons/bulkhead-ballistic.mk3.aegis.webp": {
+      "sha256": "75b6651ec1cb02239fd5c27b0e21436398a10debd903922461a2ce1f895bdc11",
+      "model": "989a2ba9906aee2e7a97c543387ea85fd235e4116e08ed56ba437bae265fb33d",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/bulkhead-ballistic.mk3.helix.webp": {
+      "sha256": "a1301f305d04d21f677727b26346ee48906395b494c58ad0b27600b6dc29c577",
+      "model": "989a2ba9906aee2e7a97c543387ea85fd235e4116e08ed56ba437bae265fb33d",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/bulkhead-ballistic.mk3.security.webp": {
+      "sha256": "f3dd8a1f4eac10607b8a581b7582e8b5400109da4f2ba3ec9aaf2ebc733eed55",
+      "model": "989a2ba9906aee2e7a97c543387ea85fd235e4116e08ed56ba437bae265fb33d",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/bulkhead-ballistic.mk4.aegis.webp": {
+      "sha256": "e88d1af7fa85879e9d56f4a9985cf105a25e497cdddf197827589fff8a54f967",
+      "model": "538caa8c747de3122dfb32353ac6e280dd6c2a5876a2e4afd0e1c9bec9d1f869",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/bulkhead-ballistic.mk4.helix.webp": {
+      "sha256": "c75c6e6c118e7237379ddd24d637c4e96d9f3a205c138509f2987874dc1a6804",
+      "model": "538caa8c747de3122dfb32353ac6e280dd6c2a5876a2e4afd0e1c9bec9d1f869",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/bulkhead-ballistic.mk4.security.webp": {
+      "sha256": "cbbbb180936b005de4f8a01e4659ccb527d7bcb313284d00bac08f57548877de",
+      "model": "538caa8c747de3122dfb32353ac6e280dd6c2a5876a2e4afd0e1c9bec9d1f869",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/bulkhead-ballistic.mk4.webp": {
+      "sha256": "723ac4bcc2244b601fde2b5481cbf832829bc7241b56f0ef4ea390f10af603b3",
+      "model": "538caa8c747de3122dfb32353ac6e280dd6c2a5876a2e4afd0e1c9bec9d1f869",
+      "colours": "9838df95a1e3ecd1"
+    },
+    "crew/gun-looks-r001/icons/buttress-ballistic.mk1.industrial.webp": {
+      "sha256": "f49078f96e57ffe62cc8525a1f771b722b6d60b7c79bfb0e97d0163b5bc7a2b8",
+      "model": "ddcc7aaf10e672d041ddf04a6e71f74ae62c5c344229c481cb30119a2744f131",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/buttress-ballistic.mk1.verdant.webp": {
+      "sha256": "dbf658d9963c97f67466c970aecd2d7730fcff8245d2848ad58f4dfe37591e5b",
+      "model": "ddcc7aaf10e672d041ddf04a6e71f74ae62c5c344229c481cb30119a2744f131",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/buttress-ballistic.mk1.webp": {
+      "sha256": "cf4735434c5a1d6eda627792533cee8d4da6981c53bc019e6417f1086792dd5a",
+      "model": "ddcc7aaf10e672d041ddf04a6e71f74ae62c5c344229c481cb30119a2744f131",
+      "colours": "acceb5b6264f0d72"
+    },
+    "crew/gun-looks-r001/icons/buttress-ballistic.mk2.industrial.webp": {
+      "sha256": "21afeeaf14b2fd9bd55911ccf7a4d0d496334def6bf4bd42163ebc6845d3ca21",
+      "model": "60ad3695c8be482513f74d7081c6b4493a8089244a3695f8248778212494d3f2",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/buttress-ballistic.mk2.verdant.webp": {
+      "sha256": "64eeb27f1e8afcd10972c449faaddabc612936a300bde4ddf940fb5ecd16e3d3",
+      "model": "60ad3695c8be482513f74d7081c6b4493a8089244a3695f8248778212494d3f2",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/buttress-ballistic.mk2.webp": {
+      "sha256": "f8be2b8c915e204391a37333179b90e7f416ac82012145581bcb49b568d2a8c6",
+      "model": "60ad3695c8be482513f74d7081c6b4493a8089244a3695f8248778212494d3f2",
+      "colours": "acceb5b6264f0d72"
+    },
+    "crew/gun-looks-r001/icons/buttress-ballistic.mk3.industrial.webp": {
+      "sha256": "9ee5324466b4ff46226dc4efb2317f677f613e84c269fd9040137fba270b2499",
+      "model": "2af225840b1e348d8e83e92c37af1ef4cc9c60aeefb212a2c2eb377cfc9bca19",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/buttress-ballistic.mk3.verdant.webp": {
+      "sha256": "36a926c6fd1e73a8d5a105c6298204a0afee26fc48743d0230e53d488425c02b",
+      "model": "2af225840b1e348d8e83e92c37af1ef4cc9c60aeefb212a2c2eb377cfc9bca19",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/buttress-ballistic.mk4.industrial.webp": {
+      "sha256": "726ce13ce1ef97c6e0097dffccfcbd8ea4e49009bcf864e5723984e614e68e29",
+      "model": "35f08dd850340a1ad1d9e638d2b3b82d38f1a42b89bcf72c3630b0ddbf3b9ccf",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/buttress-ballistic.mk4.verdant.webp": {
+      "sha256": "104638db9d79ca14b3b75163709d2f70f64685d78d399fb5f10f79d33504ff4d",
+      "model": "35f08dd850340a1ad1d9e638d2b3b82d38f1a42b89bcf72c3630b0ddbf3b9ccf",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/buttress-ballistic.mk4.webp": {
+      "sha256": "58037f78d9c9f51b22660d35b78fc2a8abab233c8736bc8b361cc873ac039c79",
+      "model": "35f08dd850340a1ad1d9e638d2b3b82d38f1a42b89bcf72c3630b0ddbf3b9ccf",
+      "colours": "acceb5b6264f0d72"
+    },
+    "crew/gun-looks-r001/icons/cairn-ballistic.mk1.crystalline.webp": {
+      "sha256": "53162bf9da37f0fc71513e6b0063814dad956c9d7bf7c9a165ebde2c89a471d1",
+      "model": "46abf4b938af1929dec1b9231257bae3858afbbf3e9c0e33c82424adba6f518e",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/cairn-ballistic.mk1.industrial.webp": {
+      "sha256": "58d3067937357993d69eade7338b08a3ead50bc2e3e2143189c2fdfb810e1c87",
+      "model": "46abf4b938af1929dec1b9231257bae3858afbbf3e9c0e33c82424adba6f518e",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/cairn-ballistic.mk1.webp": {
+      "sha256": "9754e0bd31ae432d52f023e67a06cd5a0997d63efb85c7cfb24019f77cc299da",
+      "model": "46abf4b938af1929dec1b9231257bae3858afbbf3e9c0e33c82424adba6f518e",
+      "colours": "d7afe3f39407e119"
+    },
+    "crew/gun-looks-r001/icons/cairn-ballistic.mk2.crystalline.webp": {
+      "sha256": "7f4287996e331628928f15afed33c55f2873efade500aff13a68c976381cebac",
+      "model": "2cedbfa6dd2d09c1e2e8d78b2e96700c641d79c9be46bec66bac734e38df53a8",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/cairn-ballistic.mk2.industrial.webp": {
+      "sha256": "7e0612e7fe805756f51fbd5570d833fa63158149e469b2cbfa6bb05a381b6abc",
+      "model": "2cedbfa6dd2d09c1e2e8d78b2e96700c641d79c9be46bec66bac734e38df53a8",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/cairn-ballistic.mk2.webp": {
+      "sha256": "64afb3fdcbd39e54474e01514c615f3b842a8a5c4127941a18f1c32d140c47e0",
+      "model": "2cedbfa6dd2d09c1e2e8d78b2e96700c641d79c9be46bec66bac734e38df53a8",
+      "colours": "d7afe3f39407e119"
+    },
+    "crew/gun-looks-r001/icons/cairn-ballistic.mk3.crystalline.webp": {
+      "sha256": "6fb0ddea6c1d2f8d06d54fccff59798f841c42ee0f2d6d95217acb9210e1cb31",
+      "model": "10cc6d34dbe4cb540caf3ddbe9e7abd03d9f08b093b03bb5a6bb42190deea1ab",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/cairn-ballistic.mk3.industrial.webp": {
+      "sha256": "3ab0820965bd0457a604b518ed6269b35a629d0fe2854ff1cac7d7da849180e6",
+      "model": "10cc6d34dbe4cb540caf3ddbe9e7abd03d9f08b093b03bb5a6bb42190deea1ab",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/cairn-ballistic.mk4.crystalline.webp": {
+      "sha256": "3ba345e7a27eca9c073547f8eefb0cd59a780df4231ee4591231b33523b42b0b",
+      "model": "687cb2f5dbca82e0be3deee2e721486fea50a3dd20b100ff9d38dd9d1b907cd9",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/cairn-ballistic.mk4.industrial.webp": {
+      "sha256": "925d8acbd7d66a449a590f6127f5378e30b89021ad96b5a9f1a4ffb7ed8e78ef",
+      "model": "687cb2f5dbca82e0be3deee2e721486fea50a3dd20b100ff9d38dd9d1b907cd9",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/cairn-ballistic.mk4.webp": {
+      "sha256": "71b6782d1eb640005d3220d6c53bbe83463a6e3fedbc5c4dcd2c9160cdbdfd47",
+      "model": "687cb2f5dbca82e0be3deee2e721486fea50a3dd20b100ff9d38dd9d1b907cd9",
+      "colours": "d7afe3f39407e119"
+    },
+    "crew/gun-looks-r001/icons/casemate-ballistic.mk1.aegis.webp": {
+      "sha256": "fa57d35af4178144a452338e965c0c72472aadbe60568ccc1a8c61ef7f1bb88d",
+      "model": "d33e445f41c63d084063277fd24f96158fc4e8c98717bebe8ddd0527b6dc3872",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/casemate-ballistic.mk1.corsair.webp": {
+      "sha256": "b5a2f6ced8533ce0b79f469d204c34699cd577b6ae581325724f1b327edb967a",
+      "model": "d33e445f41c63d084063277fd24f96158fc4e8c98717bebe8ddd0527b6dc3872",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/casemate-ballistic.mk1.crystalline.webp": {
+      "sha256": "ca194b34dc9a264b689bffda1ca05bd4e5236b8c0c5be9a9de92d51397982597",
+      "model": "d33e445f41c63d084063277fd24f96158fc4e8c98717bebe8ddd0527b6dc3872",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/casemate-ballistic.mk1.webp": {
+      "sha256": "86f17d45ba9fa3028d57fb7c4ab3b1a65c922ec56cca6eae5e5c27d07be52b5c",
+      "model": "d33e445f41c63d084063277fd24f96158fc4e8c98717bebe8ddd0527b6dc3872",
+      "colours": "8c06c41c31bfd767"
+    },
+    "crew/gun-looks-r001/icons/casemate-ballistic.mk2.aegis.webp": {
+      "sha256": "027a64daf2921eb8591cdeb9f4bbea35e560f213be0d28d1daee35ae4fdee782",
+      "model": "10233444de3c2c29400bad0d02cced320a4862cef949b1ffe0c7767675e374a9",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/casemate-ballistic.mk2.corsair.webp": {
+      "sha256": "95ff8339850e76fc85ee4afa318024044eaf73aae927e9cdf9af69bbcc612fb0",
+      "model": "10233444de3c2c29400bad0d02cced320a4862cef949b1ffe0c7767675e374a9",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/casemate-ballistic.mk2.crystalline.webp": {
+      "sha256": "bbcf952b28d50172af42af95563692a1c5ddcd5467b5d40903d5706949964c44",
+      "model": "10233444de3c2c29400bad0d02cced320a4862cef949b1ffe0c7767675e374a9",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/casemate-ballistic.mk2.webp": {
+      "sha256": "0b92cebc05f8b58001805eb03e58b6a17b81aa3ea9fd7db9f04a91e80c0ad878",
+      "model": "10233444de3c2c29400bad0d02cced320a4862cef949b1ffe0c7767675e374a9",
+      "colours": "8c06c41c31bfd767"
+    },
+    "crew/gun-looks-r001/icons/casemate-ballistic.mk3.aegis.webp": {
+      "sha256": "34d92857da8723cca524153c2794583b82d8c735a9b92605f767e4065b51478c",
+      "model": "4743935e138e70a6c868e6578d090729226942db9cae627ec79dc8e7f5a8ea94",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/casemate-ballistic.mk3.corsair.webp": {
+      "sha256": "7afa552227fced5af66c923f3a89fa551433d2e6c94cf9960f02889aee61f8b7",
+      "model": "4743935e138e70a6c868e6578d090729226942db9cae627ec79dc8e7f5a8ea94",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/casemate-ballistic.mk3.crystalline.webp": {
+      "sha256": "b3a257b08ec5414fd772c2d58f53fa3ce2eab7e89281e5c86315664bc98433f4",
+      "model": "4743935e138e70a6c868e6578d090729226942db9cae627ec79dc8e7f5a8ea94",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/casemate-ballistic.mk4.aegis.webp": {
+      "sha256": "22218b8e24836599ec5cfb1d9e2f684546979acdf930532e02035de67cdbd609",
+      "model": "7d12de86dd813e9356a0659f9152fbab8c964b84f76608c9ee5cd9d3791a8f5f",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/casemate-ballistic.mk4.corsair.webp": {
+      "sha256": "ebf01e53d4853cd5aa29afb980fa66c4ea313a3e1959047f0c917a30eedbc439",
+      "model": "7d12de86dd813e9356a0659f9152fbab8c964b84f76608c9ee5cd9d3791a8f5f",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/casemate-ballistic.mk4.crystalline.webp": {
+      "sha256": "2b37e72444fe8fbe86be59ee012b078b3d2a34c379d815db574838f6aab21ee5",
+      "model": "7d12de86dd813e9356a0659f9152fbab8c964b84f76608c9ee5cd9d3791a8f5f",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/casemate-ballistic.mk4.webp": {
+      "sha256": "f7e8b5fa4271620dda891efac74172cad515ba3c0f4e828142c47a7f5a9f822d",
+      "model": "7d12de86dd813e9356a0659f9152fbab8c964b84f76608c9ee5cd9d3791a8f5f",
+      "colours": "8c06c41c31bfd767"
+    },
+    "crew/gun-looks-r001/icons/culvert-ballistic.mk1.corsair.webp": {
+      "sha256": "fc90dd7cfc834fd60aa6fd7e00c60634ba97e4bcf7a5394eae56f999edf9c6fe",
+      "model": "e9d34e7c3f86dbbbfeca468805547467a4b18c73d335c5ef5089c04a4a5a2481",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/culvert-ballistic.mk1.covert.webp": {
+      "sha256": "c28b6fa2e9d4fb12d430dc64605eaeff9a5380ef27d66ea48447813284e13b21",
+      "model": "e9d34e7c3f86dbbbfeca468805547467a4b18c73d335c5ef5089c04a4a5a2481",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/culvert-ballistic.mk1.industrial.webp": {
+      "sha256": "a9ee54e4a5720f72e58234e2a8377167c5a8ddc343deed3640b12055c649a5c8",
+      "model": "e9d34e7c3f86dbbbfeca468805547467a4b18c73d335c5ef5089c04a4a5a2481",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/culvert-ballistic.mk1.riftjack.webp": {
+      "sha256": "5820e9ac607b878b7d56df11f4fe4280878631aedb5383546ef635d37bc7570f",
+      "model": "e9d34e7c3f86dbbbfeca468805547467a4b18c73d335c5ef5089c04a4a5a2481",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/culvert-ballistic.mk1.webp": {
+      "sha256": "956c01316bbdc086911126896897f4e1c6b706a98c13aa3985fb485141bc3abd",
+      "model": "e9d34e7c3f86dbbbfeca468805547467a4b18c73d335c5ef5089c04a4a5a2481",
+      "colours": "98c825f950384b0a"
+    },
+    "crew/gun-looks-r001/icons/culvert-ballistic.mk2.corsair.webp": {
+      "sha256": "fbe1a35a360f392af31d10ca142dd4da8256366a36980966d61727e9825cd79e",
+      "model": "54c56a1924e3e995e56116d4b4f2a07d2db81fb7d0dcded77568d1e5436a348a",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/culvert-ballistic.mk2.covert.webp": {
+      "sha256": "29f97e5a4a67d4c85fa75833cafee12d024f17fcdcb838910595ba296b48028c",
+      "model": "54c56a1924e3e995e56116d4b4f2a07d2db81fb7d0dcded77568d1e5436a348a",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/culvert-ballistic.mk2.industrial.webp": {
+      "sha256": "a0d978ea321f3dcacdb04e6e8e463cd0f7fb986e0b3ce1ad654a20fae501769e",
+      "model": "54c56a1924e3e995e56116d4b4f2a07d2db81fb7d0dcded77568d1e5436a348a",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/culvert-ballistic.mk2.riftjack.webp": {
+      "sha256": "993b60da3b4ab57b736e1cc4418d6e5109229b9a98d00687c39282f9c7891b7d",
+      "model": "54c56a1924e3e995e56116d4b4f2a07d2db81fb7d0dcded77568d1e5436a348a",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/culvert-ballistic.mk2.webp": {
+      "sha256": "8b308268ffdedac417461048e68cbed065e1b3db1a1995d080a98fdd1a7ef337",
+      "model": "54c56a1924e3e995e56116d4b4f2a07d2db81fb7d0dcded77568d1e5436a348a",
+      "colours": "98c825f950384b0a"
+    },
+    "crew/gun-looks-r001/icons/culvert-ballistic.mk3.corsair.webp": {
+      "sha256": "095a70f026c5dec12d82f0ad1c0893b93cf1054502d99d7d4d86d997dedeb923",
+      "model": "a96919faf36d60db97a662cfcf90d482c10904b2da06f477cfd2c8cf792727d5",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/culvert-ballistic.mk3.covert.webp": {
+      "sha256": "e8a6fe2fd4b836e6961210e384e40385aedec5e3ea306e49af6cae7946ec5beb",
+      "model": "a96919faf36d60db97a662cfcf90d482c10904b2da06f477cfd2c8cf792727d5",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/culvert-ballistic.mk3.industrial.webp": {
+      "sha256": "d0cc8ad0a495e9106270354177c173e931f968a10b88bff1b1eebab184524f3e",
+      "model": "a96919faf36d60db97a662cfcf90d482c10904b2da06f477cfd2c8cf792727d5",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/culvert-ballistic.mk3.riftjack.webp": {
+      "sha256": "3a3e13c7e6a9602388edf9f2abd1cffff673b853f9790e2820832ebab4d4c065",
+      "model": "a96919faf36d60db97a662cfcf90d482c10904b2da06f477cfd2c8cf792727d5",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/culvert-ballistic.mk4.corsair.webp": {
+      "sha256": "c0146eac1f302c61ef8ed5a7f58f3b4bf6e0f6dd36af62df5886430192734cf5",
+      "model": "7c6bb20a60d7d21e1895f0609f13dbbf5ea590b6ce1699d99d9d5e949bfcd8a9",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/culvert-ballistic.mk4.covert.webp": {
+      "sha256": "2b9915b50f8f7476e238dcfc1b52b4a19de4fa6db1428a146bdc9fb7c8b98895",
+      "model": "7c6bb20a60d7d21e1895f0609f13dbbf5ea590b6ce1699d99d9d5e949bfcd8a9",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/culvert-ballistic.mk4.industrial.webp": {
+      "sha256": "799412bce116553cc8fbaf9901c549323fc3f532a0fc8f779e26750ae1d196b8",
+      "model": "7c6bb20a60d7d21e1895f0609f13dbbf5ea590b6ce1699d99d9d5e949bfcd8a9",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/culvert-ballistic.mk4.riftjack.webp": {
+      "sha256": "4cc63c8f1ea02ed5a5f86cade2d0fc24b260a46c2f345153aa3ca6ae8a1af3a3",
+      "model": "7c6bb20a60d7d21e1895f0609f13dbbf5ea590b6ce1699d99d9d5e949bfcd8a9",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/culvert-ballistic.mk4.webp": {
+      "sha256": "394d55cef269707a3293f070928ee0b7631ed6df70fd760c58cbdf392d547c60",
+      "model": "7c6bb20a60d7d21e1895f0609f13dbbf5ea590b6ce1699d99d9d5e949bfcd8a9",
+      "colours": "98c825f950384b0a"
+    },
+    "crew/gun-looks-r001/icons/drover-ballistic.mk1.aegis.webp": {
+      "sha256": "7fd2e564bb54eb82859f44b4f8aeb4be1599077f2405842e5146849b93c1665a",
+      "model": "15701c689bf93349a1df1fc729d0d42be0edd1ece86d5dc0e3a5157388263b4c",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/drover-ballistic.mk1.crystalline.webp": {
+      "sha256": "7f6ce36a395b82b971c02f54be880e88208720b20210fd16f98299497661a99b",
+      "model": "15701c689bf93349a1df1fc729d0d42be0edd1ece86d5dc0e3a5157388263b4c",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/drover-ballistic.mk1.federation.webp": {
+      "sha256": "20ecc37fa938d9ff7bf575de4acd6ae62df9f70d1b55abdd09abeb9929b905c4",
+      "model": "15701c689bf93349a1df1fc729d0d42be0edd1ece86d5dc0e3a5157388263b4c",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/drover-ballistic.mk1.verdant.webp": {
+      "sha256": "82ff069499035dc1c734b31f649ac76dd1bd8d78f6ce2cb0fd356b38e378f247",
+      "model": "15701c689bf93349a1df1fc729d0d42be0edd1ece86d5dc0e3a5157388263b4c",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/drover-ballistic.mk1.webp": {
+      "sha256": "5f6a2660b6f7da059fa31b0fcf8897d380ef814e0754d612d4058ed421eb433d",
+      "model": "15701c689bf93349a1df1fc729d0d42be0edd1ece86d5dc0e3a5157388263b4c",
+      "colours": "8a2973a44feeed9a"
+    },
+    "crew/gun-looks-r001/icons/drover-ballistic.mk2.aegis.webp": {
+      "sha256": "c53f30ea5f58ffa2daa8a74e3c7ddffe1fbd1f81d566ff525fa5bf9fbf817f99",
+      "model": "39f2cbd4c4520cda879bfb95d90ddb5bf1a3d93522dfa20eccec03c759379def",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/drover-ballistic.mk2.crystalline.webp": {
+      "sha256": "a56839af40dd0114d99e7d215fc4b33df9eb55404ee28beacdaa08579eac458a",
+      "model": "39f2cbd4c4520cda879bfb95d90ddb5bf1a3d93522dfa20eccec03c759379def",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/drover-ballistic.mk2.federation.webp": {
+      "sha256": "2034ac357110903216b302ae0637fe5b73f4e89f4a9e974e2f48dcd44360acbd",
+      "model": "39f2cbd4c4520cda879bfb95d90ddb5bf1a3d93522dfa20eccec03c759379def",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/drover-ballistic.mk2.verdant.webp": {
+      "sha256": "e2214dd2153bc1a1eded43ba7c59054f804541f246b5cb515f5b877e1a390636",
+      "model": "39f2cbd4c4520cda879bfb95d90ddb5bf1a3d93522dfa20eccec03c759379def",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/drover-ballistic.mk2.webp": {
+      "sha256": "f06b3101af55d6d882944f808775bd57d975a14b72b169c735b13493c80de932",
+      "model": "39f2cbd4c4520cda879bfb95d90ddb5bf1a3d93522dfa20eccec03c759379def",
+      "colours": "8a2973a44feeed9a"
+    },
+    "crew/gun-looks-r001/icons/drover-ballistic.mk3.aegis.webp": {
+      "sha256": "82ac3b091a8a7147946f0709531d0a5783fab4db0dace46cb12b1688350918ec",
+      "model": "447983efd90314bf48a4645002811f5a57b3898aabbe6968b34313ea0671ec7a",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/drover-ballistic.mk3.crystalline.webp": {
+      "sha256": "25c74da1812b20ba802c66100359fea14694110bae7ce1f80850e5187b2006ed",
+      "model": "447983efd90314bf48a4645002811f5a57b3898aabbe6968b34313ea0671ec7a",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/drover-ballistic.mk3.federation.webp": {
+      "sha256": "32da3da736b827237bdb4292326034614a92b678765463747c05b23b8f9bf45d",
+      "model": "447983efd90314bf48a4645002811f5a57b3898aabbe6968b34313ea0671ec7a",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/drover-ballistic.mk3.verdant.webp": {
+      "sha256": "0b068c0fe99d2628e6c28454c424b00de87aadbf17fe455ebc1d4355530ae3e2",
+      "model": "447983efd90314bf48a4645002811f5a57b3898aabbe6968b34313ea0671ec7a",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/drover-ballistic.mk4.aegis.webp": {
+      "sha256": "4a7f47150576c2a8a06af3a3a06b93973f60b7f53841d917e5bd9be4290e2c93",
+      "model": "6d7d0e30eae83c7c31b0b794a52f3e542baa624808fb590ae1b723735c06caf9",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/drover-ballistic.mk4.crystalline.webp": {
+      "sha256": "df8207525fc177b200d5f9e1fc1446bc55fad700c455101918a6bc9cf499c49c",
+      "model": "6d7d0e30eae83c7c31b0b794a52f3e542baa624808fb590ae1b723735c06caf9",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/drover-ballistic.mk4.federation.webp": {
+      "sha256": "8a454474b2011e850de8012b70245b314eeabdb08da79e356f6043792390870d",
+      "model": "6d7d0e30eae83c7c31b0b794a52f3e542baa624808fb590ae1b723735c06caf9",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/drover-ballistic.mk4.verdant.webp": {
+      "sha256": "61f6e5c07b7d01d9e884267aa7952377fdb8e59ebcde059d313fcf7c2b11377a",
+      "model": "6d7d0e30eae83c7c31b0b794a52f3e542baa624808fb590ae1b723735c06caf9",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/drover-ballistic.mk4.webp": {
+      "sha256": "a5a2332d30509f793ee14d53254a56b0849085aa8520a02b0b463e11de209fe5",
+      "model": "6d7d0e30eae83c7c31b0b794a52f3e542baa624808fb590ae1b723735c06caf9",
+      "colours": "8a2973a44feeed9a"
+    },
+    "crew/gun-looks-r001/icons/embrasure-ballistic.mk1.corsair.webp": {
+      "sha256": "95cc89f4817bc9872d002615a925781ad994982f71d10df60c4880578d4244c9",
+      "model": "40d30609bff685e2bbef238b7acac237635181124e1ecdad5e9dbc4922f229ea",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/embrasure-ballistic.mk1.riftjack.webp": {
+      "sha256": "edd0238e2bdc15ae03c94ad889e50ff452b003971574c61d95b06449b85884e3",
+      "model": "40d30609bff685e2bbef238b7acac237635181124e1ecdad5e9dbc4922f229ea",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/embrasure-ballistic.mk1.webp": {
+      "sha256": "6546e14546721f8f004191238917938c07c1dce7d0ad831a9dd6bcfd414d66c1",
+      "model": "40d30609bff685e2bbef238b7acac237635181124e1ecdad5e9dbc4922f229ea",
+      "colours": "06ce2387d84287f9"
+    },
+    "crew/gun-looks-r001/icons/embrasure-ballistic.mk2.corsair.webp": {
+      "sha256": "7b98231991ffbd66eee5fda51b8369c379157847d2b83407f76b61035468afaa",
+      "model": "85e4f5dcb364851b317c44c5b79840eaabddcddd5b2cf152a5c3e30c15702612",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/embrasure-ballistic.mk2.riftjack.webp": {
+      "sha256": "f61f82a9c0f49e16fe40e53776c907bfcf57ea0becd7109199740623e1665292",
+      "model": "85e4f5dcb364851b317c44c5b79840eaabddcddd5b2cf152a5c3e30c15702612",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/embrasure-ballistic.mk2.webp": {
+      "sha256": "1c76335b2f1f19e884b568e46a21e4b42bd2ff9412c0c888c276684d7b3a0128",
+      "model": "85e4f5dcb364851b317c44c5b79840eaabddcddd5b2cf152a5c3e30c15702612",
+      "colours": "06ce2387d84287f9"
+    },
+    "crew/gun-looks-r001/icons/embrasure-ballistic.mk3.corsair.webp": {
+      "sha256": "635fdb960868503c25095937bc0fd9b354c82146d2abb29edd9b261c56ce3acb",
+      "model": "75ae8f1ff2a62c9ae6c9fc334384b3b9b5c53bc2f387fdaa99f6143a452455ef",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/embrasure-ballistic.mk3.riftjack.webp": {
+      "sha256": "9888296323d57b2b1883c311384f8eef97924c94d211fd1a69adb28e1ecceebc",
+      "model": "75ae8f1ff2a62c9ae6c9fc334384b3b9b5c53bc2f387fdaa99f6143a452455ef",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/embrasure-ballistic.mk4.corsair.webp": {
+      "sha256": "bd88b867813200fec59be7a28cab5e212ea18df133279055b3bb91ae6372bd8d",
+      "model": "5db69fee05c4de8cd8168803b8f477a02a4028e86eeff7224cd190410c79ffa4",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/embrasure-ballistic.mk4.riftjack.webp": {
+      "sha256": "47eb0e351135afee5c628cf8a48977bfccfcf4cb3fd2840abe93cf4dea927fd1",
+      "model": "5db69fee05c4de8cd8168803b8f477a02a4028e86eeff7224cd190410c79ffa4",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/embrasure-ballistic.mk4.webp": {
+      "sha256": "808d6174cccc1a33bbad523dfb1b77840c844753151617e055dbcffa0b5a2f70",
+      "model": "5db69fee05c4de8cd8168803b8f477a02a4028e86eeff7224cd190410c79ffa4",
+      "colours": "06ce2387d84287f9"
+    },
+    "crew/gun-looks-r001/icons/escarp-ballistic.mk1.aurelian.webp": {
+      "sha256": "63bb72697c51cd50f972f2767361a3bafd2372d8f32b4b2d99f5c729acab90da",
+      "model": "17a5522601ccf00414691b9bde9a6eb94898553c0f9b89d250e1a72ce69ff7aa",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/escarp-ballistic.mk1.federation.webp": {
+      "sha256": "133a2457c63434f23c41c317041bb894c76cd5f2ace1f009342505ff705d05f9",
+      "model": "17a5522601ccf00414691b9bde9a6eb94898553c0f9b89d250e1a72ce69ff7aa",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/escarp-ballistic.mk1.webp": {
+      "sha256": "0f69d0768be1fa3ba51ceff4b1177248e89435fb260c4ef6c448382ae2616200",
+      "model": "17a5522601ccf00414691b9bde9a6eb94898553c0f9b89d250e1a72ce69ff7aa",
+      "colours": "4015c75c0b8c1eb8"
+    },
+    "crew/gun-looks-r001/icons/escarp-ballistic.mk2.aurelian.webp": {
+      "sha256": "5bcf50551d7b9843685f6c66f53c16d27d2f8a3650304c3794799665ffd7ca78",
+      "model": "b8de70df7f920d941916796753967caf4233125d8681d0670daf091fb2aceecd",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/escarp-ballistic.mk2.federation.webp": {
+      "sha256": "b37ca6c27ce89a95bd65ffdcf5f1eba971175ab0985b155580bc59fae348a138",
+      "model": "b8de70df7f920d941916796753967caf4233125d8681d0670daf091fb2aceecd",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/escarp-ballistic.mk2.webp": {
+      "sha256": "0da2ea2c2ffd6748c5dcb9eb5b94ffc2c77e778f168dc8d73e378ee73ac82117",
+      "model": "b8de70df7f920d941916796753967caf4233125d8681d0670daf091fb2aceecd",
+      "colours": "4015c75c0b8c1eb8"
+    },
+    "crew/gun-looks-r001/icons/escarp-ballistic.mk3.aurelian.webp": {
+      "sha256": "343accb1031d2c45b22f606605dfb04956b702db55bac9cd766a65fe243cf357",
+      "model": "b9972b227aa436e3cd30b93c61699575eaadc7be9ed224674773cacee1cefe1a",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/escarp-ballistic.mk3.federation.webp": {
+      "sha256": "54d596328aea6303bd5b8cbd3cac093fb1cc7e19c1999191e845ed6432943243",
+      "model": "b9972b227aa436e3cd30b93c61699575eaadc7be9ed224674773cacee1cefe1a",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/escarp-ballistic.mk4.aurelian.webp": {
+      "sha256": "d473da2efe3551a02bef77026a4fcb7c3b72203ea322f50114084af453aabcf5",
+      "model": "c9015abe979d5c9587a1cb26e434a7c2bd1c7756485380162f6b53a575800d02",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/escarp-ballistic.mk4.federation.webp": {
+      "sha256": "a832d5ee44a6a45e68369770a1ddb407c18c06823b49d39b4f172f97359c5243",
+      "model": "c9015abe979d5c9587a1cb26e434a7c2bd1c7756485380162f6b53a575800d02",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/escarp-ballistic.mk4.webp": {
+      "sha256": "994de5041bb594efa9f30bce037ae51d90e6977c6e04dbe65e03db13550ef805",
+      "model": "c9015abe979d5c9587a1cb26e434a7c2bd1c7756485380162f6b53a575800d02",
+      "colours": "4015c75c0b8c1eb8"
+    },
+    "crew/gun-looks-r001/icons/gantry-ballistic.mk1.aurelian.webp": {
+      "sha256": "99623df3f2c898ffe56dd90b11e22d2d08a757c97d7c1197ad3b4c3ad65d8421",
+      "model": "8af329980624dc84c08f0fdb0a7427ce2c2c5a7b9c0a4fc1ca0308103ef0b112",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/gantry-ballistic.mk1.helix.webp": {
+      "sha256": "eebd67cef58d1da45abe951a68050555a8b157a46b3fa706857f8f19d8638b61",
+      "model": "8af329980624dc84c08f0fdb0a7427ce2c2c5a7b9c0a4fc1ca0308103ef0b112",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/gantry-ballistic.mk1.industrial.webp": {
+      "sha256": "fe7c3d77679841002d19aede73c66e995791d373a02874462d5cf6574d6b7879",
+      "model": "8af329980624dc84c08f0fdb0a7427ce2c2c5a7b9c0a4fc1ca0308103ef0b112",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/gantry-ballistic.mk1.security.webp": {
+      "sha256": "1f59dea06d08e94ae08c4d2f757d80844375a741b4333d124140dedd5138ed5e",
+      "model": "8af329980624dc84c08f0fdb0a7427ce2c2c5a7b9c0a4fc1ca0308103ef0b112",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/gantry-ballistic.mk1.webp": {
+      "sha256": "63ddf26a94bc0ee34730c2b63382404f6f6a4ce1628945602ff8dc7cab99dcbf",
+      "model": "8af329980624dc84c08f0fdb0a7427ce2c2c5a7b9c0a4fc1ca0308103ef0b112",
+      "colours": "d943639bfdb4b20c"
+    },
+    "crew/gun-looks-r001/icons/gantry-ballistic.mk2.aurelian.webp": {
+      "sha256": "9e3e5109ae0a35f7a02b6619af36aba77267a00105c03c7898fa4d05bfc20c66",
+      "model": "c965b209b3619412fd349690ab56636e9e005b2e6c3d3fc834fcb19d89583954",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/gantry-ballistic.mk2.helix.webp": {
+      "sha256": "a9c708709a25d739c7f05476a6e72a758b65ebd2feb31578a283a03b66540975",
+      "model": "c965b209b3619412fd349690ab56636e9e005b2e6c3d3fc834fcb19d89583954",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/gantry-ballistic.mk2.industrial.webp": {
+      "sha256": "eee2737f33e81c82d3f2d3cbde93a986ca0d133bba0a780ae5513008849269cf",
+      "model": "c965b209b3619412fd349690ab56636e9e005b2e6c3d3fc834fcb19d89583954",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/gantry-ballistic.mk2.security.webp": {
+      "sha256": "212d90fb9926f3be5266ac8e77d5a19f36e588ccc9ee041359b7035325cc9352",
+      "model": "c965b209b3619412fd349690ab56636e9e005b2e6c3d3fc834fcb19d89583954",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/gantry-ballistic.mk2.webp": {
+      "sha256": "3405d3ebccd18bc56f5246bc912fed30b860b61a4f541c69331b825dcb617738",
+      "model": "c965b209b3619412fd349690ab56636e9e005b2e6c3d3fc834fcb19d89583954",
+      "colours": "d943639bfdb4b20c"
+    },
+    "crew/gun-looks-r001/icons/gantry-ballistic.mk3.aurelian.webp": {
+      "sha256": "1627e801e19f975d3a8b243448529ab414aaa5de67c01d62baec7713fa7813ea",
+      "model": "6321228a74b9669f6ff635faa62a5ef40497b3b0540d5b95eb795202583099f9",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/gantry-ballistic.mk3.helix.webp": {
+      "sha256": "9a9bc3932cd7c52c781418319258645e38ecf63a73145e771055867349a11e97",
+      "model": "6321228a74b9669f6ff635faa62a5ef40497b3b0540d5b95eb795202583099f9",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/gantry-ballistic.mk3.industrial.webp": {
+      "sha256": "bf11ee6a1e629953d4e96640fa5eded4e4356c222fe937c158ca4f2531f3a44e",
+      "model": "6321228a74b9669f6ff635faa62a5ef40497b3b0540d5b95eb795202583099f9",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/gantry-ballistic.mk3.security.webp": {
+      "sha256": "f50d8a507f677c5b07b65063ff8b5a12c57ebd363915e497801fe83d7c591b51",
+      "model": "6321228a74b9669f6ff635faa62a5ef40497b3b0540d5b95eb795202583099f9",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/gantry-ballistic.mk4.aurelian.webp": {
+      "sha256": "6f13c2fc0c51d1a6586b73b85c18222a9d2332f4249fd8448abbce348094a017",
+      "model": "967707ccd9b53ca39a9a2f7efd94eabc08c9b9ec5444a68e3e73ede60d60310a",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/gantry-ballistic.mk4.helix.webp": {
+      "sha256": "bebf73ac5594400e33dd244bc8db6b5891b7fbee49f3496c7a2356a3c0801f64",
+      "model": "967707ccd9b53ca39a9a2f7efd94eabc08c9b9ec5444a68e3e73ede60d60310a",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/gantry-ballistic.mk4.industrial.webp": {
+      "sha256": "5ffa14815f9f4ae6f0f9a9caf8b647fa1401387cac34950baf2da96a9e5559db",
+      "model": "967707ccd9b53ca39a9a2f7efd94eabc08c9b9ec5444a68e3e73ede60d60310a",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/gantry-ballistic.mk4.security.webp": {
+      "sha256": "a800822b08ed63dbdebdf90a7dc4567d0c1112f1a0d40a6f3627b602ea9183d8",
+      "model": "967707ccd9b53ca39a9a2f7efd94eabc08c9b9ec5444a68e3e73ede60d60310a",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/gantry-ballistic.mk4.webp": {
+      "sha256": "51bb7ec6cf310db21528e93bc0f56d61c10ef40a777929983c0eeac63df6d86d",
+      "model": "967707ccd9b53ca39a9a2f7efd94eabc08c9b9ec5444a68e3e73ede60d60310a",
+      "colours": "d943639bfdb4b20c"
+    },
+    "crew/gun-looks-r001/icons/glacis-ballistic.mk1.aurelian.webp": {
+      "sha256": "a08f06236390bb52dff8a7f60821707e2f7dd7b127a3477a9898defed2a2bffe",
+      "model": "7a2afcb8d65b897bbe684680beb0cea58c490a21fd9644d541747cfa03aa6db2",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/glacis-ballistic.mk1.industrial.webp": {
+      "sha256": "6cb5d17b2fa86b64be3c850b0f110bb8601d91a40ed76f9245b093889943523e",
+      "model": "7a2afcb8d65b897bbe684680beb0cea58c490a21fd9644d541747cfa03aa6db2",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/glacis-ballistic.mk1.security.webp": {
+      "sha256": "f45cd9830bb1716bbd8066c009cd9eb87037af397729b84e054f507ecd57cae0",
+      "model": "7a2afcb8d65b897bbe684680beb0cea58c490a21fd9644d541747cfa03aa6db2",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/glacis-ballistic.mk1.webp": {
+      "sha256": "bf6afbfde18f5f0b27b3dc3dcfb049084410258a382460be8101c3b19aa1c921",
+      "model": "7a2afcb8d65b897bbe684680beb0cea58c490a21fd9644d541747cfa03aa6db2",
+      "colours": "c1342b4fbf206d2d"
+    },
+    "crew/gun-looks-r001/icons/glacis-ballistic.mk2.aurelian.webp": {
+      "sha256": "38e7a16da2b7d34a1f055227da4e8d68f81b038aeb5ce58b3d324a7d48c04c5d",
+      "model": "71b80556ccf84c43f92fb35ccb7f567a616230c68e857238a2ad0b98953f0d0e",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/glacis-ballistic.mk2.industrial.webp": {
+      "sha256": "54c65e8d0b2e3b36565a9924e8f3d7ba95fbcab920e13406ac72d451fd352077",
+      "model": "71b80556ccf84c43f92fb35ccb7f567a616230c68e857238a2ad0b98953f0d0e",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/glacis-ballistic.mk2.security.webp": {
+      "sha256": "fc707b419106b0550d3697252d187e883dacb5d0babc080153f53907af1376c7",
+      "model": "71b80556ccf84c43f92fb35ccb7f567a616230c68e857238a2ad0b98953f0d0e",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/glacis-ballistic.mk2.webp": {
+      "sha256": "1d3e0202837e6b02b620acdcf08696a493bab3f3974c34aa343f6c4d15b0fd92",
+      "model": "71b80556ccf84c43f92fb35ccb7f567a616230c68e857238a2ad0b98953f0d0e",
+      "colours": "c1342b4fbf206d2d"
+    },
+    "crew/gun-looks-r001/icons/glacis-ballistic.mk3.aurelian.webp": {
+      "sha256": "f72bd2e58049841aa39faca599cc81c9a677cccca422e75653bebd1ec26f24db",
+      "model": "25ca86b356846e84534a92140f20aec7851eeaedb646a60181285e05a9d7f169",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/glacis-ballistic.mk3.industrial.webp": {
+      "sha256": "5e12aee7426302775948503e43acb653901defc994e2042636a38cd2ba189a8c",
+      "model": "25ca86b356846e84534a92140f20aec7851eeaedb646a60181285e05a9d7f169",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/glacis-ballistic.mk3.security.webp": {
+      "sha256": "25e849d39363b914b1931c515424a180c24935f372f473906dc94afb3266e0d1",
+      "model": "25ca86b356846e84534a92140f20aec7851eeaedb646a60181285e05a9d7f169",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/glacis-ballistic.mk4.aurelian.webp": {
+      "sha256": "401ec69ad5b8884098844a55014080be38e83de59448b6f11d5cb33bb213e961",
+      "model": "8039b04f03115959697572711e1d4912749893985ea04d2ffc70819c2cba66b5",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/glacis-ballistic.mk4.industrial.webp": {
+      "sha256": "7c912c4471c30d7f0c6ba0359c345cefe7e09f9ac27b10836e69df2a941a6366",
+      "model": "8039b04f03115959697572711e1d4912749893985ea04d2ffc70819c2cba66b5",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/glacis-ballistic.mk4.security.webp": {
+      "sha256": "123b1240981b82537751afec40ab1192f87340bcc1bf1f318f6fa1947e8f09d4",
+      "model": "8039b04f03115959697572711e1d4912749893985ea04d2ffc70819c2cba66b5",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/glacis-ballistic.mk4.webp": {
+      "sha256": "c404c3c9920d54b872ebaaf58780ef9bd7315035d88ba26db9e16ce1f3c5ab63",
+      "model": "8039b04f03115959697572711e1d4912749893985ea04d2ffc70819c2cba66b5",
+      "colours": "c1342b4fbf206d2d"
+    },
+    "crew/gun-looks-r001/icons/hasp-ballistic.mk1.corsair.webp": {
+      "sha256": "01a61f00e096520e04d6c3553daf880cd0f340a727d13fdce50611fb18614081",
+      "model": "1c16bb831f223e7ad7450c4a1fe71e3a0035a308a19a716269b91e3098fe5c10",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/hasp-ballistic.mk1.industrial.webp": {
+      "sha256": "0dcf6379a7e5dbb6e37b0a00611b8646ebd224f27896cde329bd24e2a09aba4e",
+      "model": "1c16bb831f223e7ad7450c4a1fe71e3a0035a308a19a716269b91e3098fe5c10",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/hasp-ballistic.mk1.riftjack.webp": {
+      "sha256": "cf4c958cb3e8948e81750ccec318370258acf029bb7f0ebbaa930bd7743e0f72",
+      "model": "1c16bb831f223e7ad7450c4a1fe71e3a0035a308a19a716269b91e3098fe5c10",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/hasp-ballistic.mk1.umbra.webp": {
+      "sha256": "10b90fab17f53b02f14c3c40d17f27682e9b3e949ff165f32b814511aaf61dd2",
+      "model": "1c16bb831f223e7ad7450c4a1fe71e3a0035a308a19a716269b91e3098fe5c10",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/hasp-ballistic.mk1.webp": {
+      "sha256": "751ea841c32d10c32260f78049ecbbcb9560e3877fe7b3d7347e5b6feb8ae232",
+      "model": "1c16bb831f223e7ad7450c4a1fe71e3a0035a308a19a716269b91e3098fe5c10",
+      "colours": "b610e5b8c27a01ed"
+    },
+    "crew/gun-looks-r001/icons/hasp-ballistic.mk2.corsair.webp": {
+      "sha256": "c0c675e6ebc52f48dada577a78635cccea859e37646be2a77587c58145af61dc",
+      "model": "aaed9c6ecca6ce8ad18f6ca74297e50244894f0b1b539c0ed0db24c61ffd01ff",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/hasp-ballistic.mk2.industrial.webp": {
+      "sha256": "1de88bc06130fb4bf0886d24f14ddfb622f04aef1347be498d4f0a3a0434ca20",
+      "model": "aaed9c6ecca6ce8ad18f6ca74297e50244894f0b1b539c0ed0db24c61ffd01ff",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/hasp-ballistic.mk2.riftjack.webp": {
+      "sha256": "fdbd61b29c7f5ef48a811edafac51b4a0f63577a93d73d44376bca94979f0fac",
+      "model": "aaed9c6ecca6ce8ad18f6ca74297e50244894f0b1b539c0ed0db24c61ffd01ff",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/hasp-ballistic.mk2.umbra.webp": {
+      "sha256": "904e286428ef0a1ef09ae067ad52909cccbe3b5b53ac7cf042567536de68d0dd",
+      "model": "aaed9c6ecca6ce8ad18f6ca74297e50244894f0b1b539c0ed0db24c61ffd01ff",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/hasp-ballistic.mk2.webp": {
+      "sha256": "4116e1af3613ba2b60b18cc9d2f527baf9c0e8dc19c73d8a0945c1b3be74209d",
+      "model": "aaed9c6ecca6ce8ad18f6ca74297e50244894f0b1b539c0ed0db24c61ffd01ff",
+      "colours": "b610e5b8c27a01ed"
+    },
+    "crew/gun-looks-r001/icons/hasp-ballistic.mk3.corsair.webp": {
+      "sha256": "b771addba13ffd625ce9bf9d3d103665cb60edf1a4d81d7ca1fcf556672f5ef4",
+      "model": "e3b7a0fddde7102ed63799f12f87620e8f9449fe8bf310098fc588f408e45c2e",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/hasp-ballistic.mk3.industrial.webp": {
+      "sha256": "429a1178e2f06eaa7b9fe474a7514b8b98e477f2b47f60c3fbce69e1e827bb60",
+      "model": "e3b7a0fddde7102ed63799f12f87620e8f9449fe8bf310098fc588f408e45c2e",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/hasp-ballistic.mk3.riftjack.webp": {
+      "sha256": "10aaf1239d8a08aab0548e3f27dee2afb566a8510623023559922f673cf24134",
+      "model": "e3b7a0fddde7102ed63799f12f87620e8f9449fe8bf310098fc588f408e45c2e",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/hasp-ballistic.mk3.umbra.webp": {
+      "sha256": "6b04c38f5b3ff3d9a967f89f2452a1f0db79267d74b20104437720e3d04d62ba",
+      "model": "e3b7a0fddde7102ed63799f12f87620e8f9449fe8bf310098fc588f408e45c2e",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/hasp-ballistic.mk4.corsair.webp": {
+      "sha256": "9274eb06b750b39636f7b388dc9e77e0d6f3af7c1109469a473f355a43cea15c",
+      "model": "8ded1316737905401ee688417acc599143ecf0a44840df89a3672c8ea18f3985",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/hasp-ballistic.mk4.industrial.webp": {
+      "sha256": "b22fac11e555add71ee34c542c89cc7917fde95795351bbb498e7e5a70790167",
+      "model": "8ded1316737905401ee688417acc599143ecf0a44840df89a3672c8ea18f3985",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/hasp-ballistic.mk4.riftjack.webp": {
+      "sha256": "3756080a22d2bf39307dd7a5ed089e919005528ea478cb2f8c5addf9c2b3e3ef",
+      "model": "8ded1316737905401ee688417acc599143ecf0a44840df89a3672c8ea18f3985",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/hasp-ballistic.mk4.umbra.webp": {
+      "sha256": "9751bed78ea56fa72a2ac2f8129d16aed21469cda47fb6279813785e6a05a2ef",
+      "model": "8ded1316737905401ee688417acc599143ecf0a44840df89a3672c8ea18f3985",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/hasp-ballistic.mk4.webp": {
+      "sha256": "fe8fad8087971e9fc3d5070f68b609e4fc6b0ae56e6c427d1f657a89e6dd8764",
+      "model": "8ded1316737905401ee688417acc599143ecf0a44840df89a3672c8ea18f3985",
+      "colours": "b610e5b8c27a01ed"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk1.corsair.webp": {
+      "sha256": "29be65b0ae35137218c7efa0de94bf547074621e7885ec9837362b02bb69a5d5",
+      "model": "7fbb394e312231a91c81f8e0ee69e7de00ed9fe42d3f854b2dec7238364b65bc",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk1.covert.webp": {
+      "sha256": "5c4069ca9ad2a897ef6679af1cf18f27aff1c56676b6584f6994a37d8a430e48",
+      "model": "7fbb394e312231a91c81f8e0ee69e7de00ed9fe42d3f854b2dec7238364b65bc",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk1.crystalline.webp": {
+      "sha256": "40dfb4a263ef046a9f4a6c0f89e63c1ea30b97fcc2e5a55cd633b7a57a782fe2",
+      "model": "7fbb394e312231a91c81f8e0ee69e7de00ed9fe42d3f854b2dec7238364b65bc",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk1.riftjack.webp": {
+      "sha256": "2e66bed38972e7a13800069b40ffd5b80bf82e610be6f3212651e9d139179c10",
+      "model": "7fbb394e312231a91c81f8e0ee69e7de00ed9fe42d3f854b2dec7238364b65bc",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk1.security.webp": {
+      "sha256": "f2f88ef64b38ed2b489fd0a9a87d3065c174d68ce7bb195a1bb0684789713045",
+      "model": "7fbb394e312231a91c81f8e0ee69e7de00ed9fe42d3f854b2dec7238364b65bc",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk1.verdant.webp": {
+      "sha256": "cf8d1508e195edfb6704a5cae361bc72215ee9bd4721ac97fc817b97bf48f114",
+      "model": "7fbb394e312231a91c81f8e0ee69e7de00ed9fe42d3f854b2dec7238364b65bc",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk1.webp": {
+      "sha256": "124913cdff849885834dfd28bef72e2cb059572c41e2bc32b227ed1d4fdf3825",
+      "model": "7fbb394e312231a91c81f8e0ee69e7de00ed9fe42d3f854b2dec7238364b65bc",
+      "colours": "eebd958b2e186d68"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk2.corsair.webp": {
+      "sha256": "a600a8942a7398b10e3c6af5baaecb30843e98ec39d2e38e67ef37b2f1cec879",
+      "model": "7e87bddf11c9468828ce176bf89017ac9c73470ce6d57ff3569e3806adc5ac3d",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk2.covert.webp": {
+      "sha256": "8765f79f9d0c966960cb8c01fc2d9fa9c4fde6b48541271d61e3732e69cb7b98",
+      "model": "7e87bddf11c9468828ce176bf89017ac9c73470ce6d57ff3569e3806adc5ac3d",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk2.crystalline.webp": {
+      "sha256": "b385e1059ef3091dfe409a3aae977750828424cd523d2391d46c971b69dbb12b",
+      "model": "7e87bddf11c9468828ce176bf89017ac9c73470ce6d57ff3569e3806adc5ac3d",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk2.riftjack.webp": {
+      "sha256": "7e21c592ff0cda8bbc413d7cafe4aa057eef51e544cee421428278e181873fe7",
+      "model": "7e87bddf11c9468828ce176bf89017ac9c73470ce6d57ff3569e3806adc5ac3d",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk2.security.webp": {
+      "sha256": "ee3cb77072e8599defae131e3a28a16e3ce7602be38f16dbc77a7cf475e95c48",
+      "model": "7e87bddf11c9468828ce176bf89017ac9c73470ce6d57ff3569e3806adc5ac3d",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk2.verdant.webp": {
+      "sha256": "a2a2bcf4d7e2fb81be3b6668b9f786b9b7ae7900f859fa0a5037b6d3c2aea60f",
+      "model": "7e87bddf11c9468828ce176bf89017ac9c73470ce6d57ff3569e3806adc5ac3d",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk2.webp": {
+      "sha256": "132248e329514f7d9bafb40fff4db9892dbab4f335da6dd69f76136aa30d6153",
+      "model": "7e87bddf11c9468828ce176bf89017ac9c73470ce6d57ff3569e3806adc5ac3d",
+      "colours": "eebd958b2e186d68"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk3.corsair.webp": {
+      "sha256": "90940ca704e3e8acee7f2ca36e098b35c5a4f938f82403f46150e9a957e88c44",
+      "model": "fc4569621d0debffc83a12fab57cff51da0d6d7e502dc8b0d0fa80274edcd758",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk3.covert.webp": {
+      "sha256": "70205eadf64a3c00588f4d710a701979b89e48492caa18f25be6495961f8e6cb",
+      "model": "fc4569621d0debffc83a12fab57cff51da0d6d7e502dc8b0d0fa80274edcd758",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk3.crystalline.webp": {
+      "sha256": "747b6cf0b628802610c9a6c4b15f68667b5985afb2ea41ea3ca304e2e0c5cd91",
+      "model": "fc4569621d0debffc83a12fab57cff51da0d6d7e502dc8b0d0fa80274edcd758",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk3.riftjack.webp": {
+      "sha256": "c441e22f032a93fe50e6514e166ad8b8f056aa2e4bcdf32b1a10575557f2a74a",
+      "model": "fc4569621d0debffc83a12fab57cff51da0d6d7e502dc8b0d0fa80274edcd758",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk3.security.webp": {
+      "sha256": "c8aab181b6146801840ffe231fc7b9eea63e1ab139d79213bc44738246e32182",
+      "model": "fc4569621d0debffc83a12fab57cff51da0d6d7e502dc8b0d0fa80274edcd758",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk3.verdant.webp": {
+      "sha256": "5ad1c450f93e3535750b1eac7d287e971f4907df82c5b71659896836c8bddea2",
+      "model": "fc4569621d0debffc83a12fab57cff51da0d6d7e502dc8b0d0fa80274edcd758",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk4.corsair.webp": {
+      "sha256": "6c82e897b02c53d22b78330064a8d7f14e6c5bbb9be31ee92c84c6d0472866a1",
+      "model": "c322aa461018116ccfa0825b49b083143446145299ab0a243a4923a7e39adb9a",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk4.covert.webp": {
+      "sha256": "837a30a679a9d696f25fe7836a5f3d27648feae6c6f93b3d82ea0d47e9c00de3",
+      "model": "c322aa461018116ccfa0825b49b083143446145299ab0a243a4923a7e39adb9a",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk4.crystalline.webp": {
+      "sha256": "4b57cdd00c2dcfc9f2ac6d24c14564452dac6fd457f4c8b80ab4f3194c5dd0f5",
+      "model": "c322aa461018116ccfa0825b49b083143446145299ab0a243a4923a7e39adb9a",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk4.riftjack.webp": {
+      "sha256": "3a8c05acead459e6369f913d6b18204de7e6d4d2c81537d36de8a43d74c748ed",
+      "model": "c322aa461018116ccfa0825b49b083143446145299ab0a243a4923a7e39adb9a",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk4.security.webp": {
+      "sha256": "1841a9ac57d2dd8b7cd800d53db611947c9ec878f53f729c1842b9938b4f8527",
+      "model": "c322aa461018116ccfa0825b49b083143446145299ab0a243a4923a7e39adb9a",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk4.verdant.webp": {
+      "sha256": "f9eccb8261aeb6abbea529dfb186a96dbefea5604f625d26535ca4be7097589b",
+      "model": "c322aa461018116ccfa0825b49b083143446145299ab0a243a4923a7e39adb9a",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/mandrel-ballistic.mk4.webp": {
+      "sha256": "61ca9cf210b320aef1e3d3c87d15aae7827479d627b8aae05f012b6f4ac4eb18",
+      "model": "c322aa461018116ccfa0825b49b083143446145299ab0a243a4923a7e39adb9a",
+      "colours": "eebd958b2e186d68"
+    },
+    "crew/gun-looks-r001/icons/merlon-ballistic.mk1.security.webp": {
+      "sha256": "49144852488088c671fa30639c5eb41842fc136402bf6a297808dfc79c5cc71c",
+      "model": "eb6d6235dd2f8ac9dda95392417e2f89855d6e03d9d0837be49243008a3da147",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/merlon-ballistic.mk1.umbra.webp": {
+      "sha256": "ea789e3eb79d237c8527ad3af5391bc8119ea4f4a65e03a9a0960e37a93e6037",
+      "model": "eb6d6235dd2f8ac9dda95392417e2f89855d6e03d9d0837be49243008a3da147",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/merlon-ballistic.mk1.webp": {
+      "sha256": "496ae6530864a1ac7359054283c9c7a9a9960fdea98b2cfd44c67c375796d2ae",
+      "model": "eb6d6235dd2f8ac9dda95392417e2f89855d6e03d9d0837be49243008a3da147",
+      "colours": "4fab245fede351e7"
+    },
+    "crew/gun-looks-r001/icons/merlon-ballistic.mk2.security.webp": {
+      "sha256": "939e61219afee90dd2a57707dd6c3f19e1637b1e4130661168d953bdbabdab1c",
+      "model": "b91dbd6b37e1f3cdcd9d99bef40e23d3a823c0b058f6a0618506bd908089c186",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/merlon-ballistic.mk2.umbra.webp": {
+      "sha256": "38072cf111532065e027d342eb9f82df05cf5387a2b7cd7f4dd7c1de598a1128",
+      "model": "b91dbd6b37e1f3cdcd9d99bef40e23d3a823c0b058f6a0618506bd908089c186",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/merlon-ballistic.mk2.webp": {
+      "sha256": "dac4eabdabeddceb1cb8627659e002328c14485456ea5fd82732f60fd624b34a",
+      "model": "b91dbd6b37e1f3cdcd9d99bef40e23d3a823c0b058f6a0618506bd908089c186",
+      "colours": "4fab245fede351e7"
+    },
+    "crew/gun-looks-r001/icons/merlon-ballistic.mk3.security.webp": {
+      "sha256": "11a55c96137c4c1f6ac337e15f2f5509d72f4ea8084a5a949934039221601aad",
+      "model": "2326841e1ed2564af236c9cafaa36363f9da7988e4e6be99728308b516c1aa7a",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/merlon-ballistic.mk3.umbra.webp": {
+      "sha256": "ae2fb7c18b1643b8bd0ffff7bfdb358e85f639c87f3f8666e06808fc0d3d03d1",
+      "model": "2326841e1ed2564af236c9cafaa36363f9da7988e4e6be99728308b516c1aa7a",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/merlon-ballistic.mk4.security.webp": {
+      "sha256": "27415e5b21c3d11b7bd87ecaa4df2ad53ce5c5635bb7fbbb3f99762e23f50355",
+      "model": "3aff159e2426f9d27c1c00ab3bc6c07f47653d0ffbccf3dfb215952d3a17b690",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/merlon-ballistic.mk4.umbra.webp": {
+      "sha256": "1d721865e982624c6e39345c0d97cc3a8ba6d09eebfbce655f1e44a0cc6d741f",
+      "model": "3aff159e2426f9d27c1c00ab3bc6c07f47653d0ffbccf3dfb215952d3a17b690",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/merlon-ballistic.mk4.webp": {
+      "sha256": "acd71e20e726c521249f5db9ae460f97254a2d7ce7e58d6c6260e2111fe75642",
+      "model": "3aff159e2426f9d27c1c00ab3bc6c07f47653d0ffbccf3dfb215952d3a17b690",
+      "colours": "4fab245fede351e7"
+    },
+    "crew/gun-looks-r001/icons/outrider-ballistic.mk1.aegis.webp": {
+      "sha256": "88424c5c8417bce67254553c686f588a4e1fd5cf09cfd5ee87c42361797ab140",
+      "model": "9e9f387c83c8597dd0d691d48f5df3b6de212e352b4e9d19b518d841353c8dd3",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/outrider-ballistic.mk1.security.webp": {
+      "sha256": "a104f11f59e9136239770edc0c294494295a1ba4db3d260feeb841a041c5c231",
+      "model": "9e9f387c83c8597dd0d691d48f5df3b6de212e352b4e9d19b518d841353c8dd3",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/outrider-ballistic.mk1.umbra.webp": {
+      "sha256": "23d4e87c797da498793396db27818bce337c23ee9a3a46043edf7d90a7f114c6",
+      "model": "9e9f387c83c8597dd0d691d48f5df3b6de212e352b4e9d19b518d841353c8dd3",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/outrider-ballistic.mk1.verdant.webp": {
+      "sha256": "0d4078408a383915bdab0860ddbefe27e69de5798a7ea8b87ebb0cece69622b7",
+      "model": "9e9f387c83c8597dd0d691d48f5df3b6de212e352b4e9d19b518d841353c8dd3",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/outrider-ballistic.mk1.webp": {
+      "sha256": "17d4cf5a1c7ae96fef2777e5e56e5dfbab57a2f8da4822e3e83014d12733b9f1",
+      "model": "9e9f387c83c8597dd0d691d48f5df3b6de212e352b4e9d19b518d841353c8dd3",
+      "colours": "13bfd34bcec063da"
+    },
+    "crew/gun-looks-r001/icons/outrider-ballistic.mk2.aegis.webp": {
+      "sha256": "b1ed6d412ab1cf2da9a367334cc2221b2be1520dc7fed31e1a88f8ebbe8ad507",
+      "model": "ea5329041eb19d1d927d6225b587dba2e8901ae12fe677a11fdff4279385aa24",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/outrider-ballistic.mk2.security.webp": {
+      "sha256": "fab047c2c3ee0b84b34fe6dcb5020dc27ca532b8135ad8a16ece98b24825f9c7",
+      "model": "ea5329041eb19d1d927d6225b587dba2e8901ae12fe677a11fdff4279385aa24",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/outrider-ballistic.mk2.umbra.webp": {
+      "sha256": "b9843e557ab73ff1b3448ea99572d5e7f406488a3b5a4f950528c614d69b8c82",
+      "model": "ea5329041eb19d1d927d6225b587dba2e8901ae12fe677a11fdff4279385aa24",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/outrider-ballistic.mk2.verdant.webp": {
+      "sha256": "972675a97df68c617cc116da17f6c620566dbf67abd26167f70b339f3e025077",
+      "model": "ea5329041eb19d1d927d6225b587dba2e8901ae12fe677a11fdff4279385aa24",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/outrider-ballistic.mk2.webp": {
+      "sha256": "1dcea336ea6dba18e87e5d0ac362c09b1e8ea273945c7b7125644adcc9a94f38",
+      "model": "ea5329041eb19d1d927d6225b587dba2e8901ae12fe677a11fdff4279385aa24",
+      "colours": "13bfd34bcec063da"
+    },
+    "crew/gun-looks-r001/icons/outrider-ballistic.mk3.aegis.webp": {
+      "sha256": "69cb765edb484f948ea19f2222a471c123c6615000d7ebe63275326867cc0fa2",
+      "model": "271d83fdb1b5699ee7f8b946c095f26e821c2046e63e0bc7978030727397caa0",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/outrider-ballistic.mk3.security.webp": {
+      "sha256": "66fba7aafbd7dd3662a3f6c7f87831b55d863e6506dc5c38616714db3fca0339",
+      "model": "271d83fdb1b5699ee7f8b946c095f26e821c2046e63e0bc7978030727397caa0",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/outrider-ballistic.mk3.umbra.webp": {
+      "sha256": "3e1bb6384efe14f1b9cb34cf3a3cad179d8972cad78b3402f37d9a6c3f27cc87",
+      "model": "271d83fdb1b5699ee7f8b946c095f26e821c2046e63e0bc7978030727397caa0",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/outrider-ballistic.mk3.verdant.webp": {
+      "sha256": "53dc844291fa854c61481b00046fffe799d14f073de638fca5b9fec75790b072",
+      "model": "271d83fdb1b5699ee7f8b946c095f26e821c2046e63e0bc7978030727397caa0",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/outrider-ballistic.mk4.aegis.webp": {
+      "sha256": "df55dc70e1210890ed02a6b42c79eefcedf09291438875dd17dfed33ef3dedbb",
+      "model": "91050f5ef83fc44728005d2cbb301c8ebd89bdbe3281c85674357e243712abf5",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/outrider-ballistic.mk4.security.webp": {
+      "sha256": "6d4a6153e572ca07592616f7d994983257e05bdb7902d5dc34202b07150f97e7",
+      "model": "91050f5ef83fc44728005d2cbb301c8ebd89bdbe3281c85674357e243712abf5",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/outrider-ballistic.mk4.umbra.webp": {
+      "sha256": "f859c1a30de50971c5aef32a7feb99642fe722d2dbca7d07de75864c17fd7fdd",
+      "model": "91050f5ef83fc44728005d2cbb301c8ebd89bdbe3281c85674357e243712abf5",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/outrider-ballistic.mk4.verdant.webp": {
+      "sha256": "bd45dfb33a24f71df35c955296e8eb142f78760c5c5eae308d24eaa8a2e1e634",
+      "model": "91050f5ef83fc44728005d2cbb301c8ebd89bdbe3281c85674357e243712abf5",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/outrider-ballistic.mk4.webp": {
+      "sha256": "3b2917cf0134a731bf473d331b801f23df693d9995b558bdcb6afc4712ee6c5d",
+      "model": "91050f5ef83fc44728005d2cbb301c8ebd89bdbe3281c85674357e243712abf5",
+      "colours": "13bfd34bcec063da"
+    },
+    "crew/gun-looks-r001/icons/palisade-ballistic.mk1.aegis.webp": {
+      "sha256": "209dad9227e26022da1c666957cbb0012029cf708178ad3121461f558654a5bb",
+      "model": "1e1b1f6bf19e7edfc67d3478df82f7b0b85b1e815fdb201b841e2f3e6ff2c6f7",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/palisade-ballistic.mk1.covert.webp": {
+      "sha256": "64b71068ac145a55dfcd8af3b26099916215add6eac98cd22d4dff5bba7fa599",
+      "model": "1e1b1f6bf19e7edfc67d3478df82f7b0b85b1e815fdb201b841e2f3e6ff2c6f7",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/palisade-ballistic.mk1.webp": {
+      "sha256": "38e10a56673da4ba0df9d4a2cdc805cb0bddc147b146f3aa9fd60866ffa22d69",
+      "model": "1e1b1f6bf19e7edfc67d3478df82f7b0b85b1e815fdb201b841e2f3e6ff2c6f7",
+      "colours": "0d410fd1efb7757a"
+    },
+    "crew/gun-looks-r001/icons/palisade-ballistic.mk2.aegis.webp": {
+      "sha256": "5addb1de077744d2bfa871bff8512d25a9179511f4d0c93baf0e582047fa7ce3",
+      "model": "b3f394574de59a410ec5cfddbef8bc415302e43e105c245b4b3a6143b5896c84",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/palisade-ballistic.mk2.covert.webp": {
+      "sha256": "67e6087db7388e84110f52e4872d09ba76519e76622afbeffa82492442629db3",
+      "model": "b3f394574de59a410ec5cfddbef8bc415302e43e105c245b4b3a6143b5896c84",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/palisade-ballistic.mk2.webp": {
+      "sha256": "5057de86ec0d308858d061043fa6f0bf88a3b3d1cb4a293199c7fcaa64e1c0e0",
+      "model": "b3f394574de59a410ec5cfddbef8bc415302e43e105c245b4b3a6143b5896c84",
+      "colours": "0d410fd1efb7757a"
+    },
+    "crew/gun-looks-r001/icons/palisade-ballistic.mk3.aegis.webp": {
+      "sha256": "8bc6a576cd1be998042e58db65f3964044dfa60eff47dcd5a4403918a03b2e18",
+      "model": "c4d2c6f0b9e705c06c0f84c90f23796f090738ed636f0217b068856e2dbf6259",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/palisade-ballistic.mk3.covert.webp": {
+      "sha256": "41f5cb5308ea7b288dd3a6a8cf185c7389a1581e77d29619546c85897edbe339",
+      "model": "c4d2c6f0b9e705c06c0f84c90f23796f090738ed636f0217b068856e2dbf6259",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/palisade-ballistic.mk4.aegis.webp": {
+      "sha256": "b5d511c3614ba7eff9b968582694340836e3ac61dcc325ea6cdbe850dddd6b91",
+      "model": "7e4223f6ee69788e3ee53ebb5f0910a822233c9780c50a1dc7f44384f78ba7c6",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/palisade-ballistic.mk4.covert.webp": {
+      "sha256": "06cce0a0841feac85abba60d59e07be40c6b741da8f194ac75893c53df202ebc",
+      "model": "7e4223f6ee69788e3ee53ebb5f0910a822233c9780c50a1dc7f44384f78ba7c6",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/palisade-ballistic.mk4.webp": {
+      "sha256": "cba406d97ebfb279119b7e22b6dbf04df71df9cfd97eab1810eb15de5005af27",
+      "model": "7e4223f6ee69788e3ee53ebb5f0910a822233c9780c50a1dc7f44384f78ba7c6",
+      "colours": "0d410fd1efb7757a"
+    },
+    "crew/gun-looks-r001/icons/parapet-ballistic.mk1.aurelian.webp": {
+      "sha256": "11d0a0890aae691d0aa07bb8dd393447c8d65b7050e3b18ae49e8cda8103dc7d",
+      "model": "0e2f671f9fd38c66b8d5b2bf6baf8a7e71ea14d392917c8275c44a44dc793b44",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/parapet-ballistic.mk1.verdant.webp": {
+      "sha256": "e37abf8c46337c91e68cc39e89d264751fc981002098fb9293052b347182121e",
+      "model": "0e2f671f9fd38c66b8d5b2bf6baf8a7e71ea14d392917c8275c44a44dc793b44",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/parapet-ballistic.mk1.webp": {
+      "sha256": "3a89a911068cb39bd82fe37e291b7647dfec9d9e2bb54bb44a9b2dd6f4695f51",
+      "model": "0e2f671f9fd38c66b8d5b2bf6baf8a7e71ea14d392917c8275c44a44dc793b44",
+      "colours": "e614ab4c9d3076ed"
+    },
+    "crew/gun-looks-r001/icons/parapet-ballistic.mk2.aurelian.webp": {
+      "sha256": "b53cab175e89583f6ac74f954fc9ce28f4c9a9e7d0ff0987dc54c268b896c223",
+      "model": "e8f8f23f44e59090c3453d5c16bc6cea94dea53206edc6040aab9a79da388632",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/parapet-ballistic.mk2.verdant.webp": {
+      "sha256": "8054ae3c4e8c6acb62c60f47e80bd82324600af44c3367384ebd460f3d83a0bb",
+      "model": "e8f8f23f44e59090c3453d5c16bc6cea94dea53206edc6040aab9a79da388632",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/parapet-ballistic.mk2.webp": {
+      "sha256": "c51744e502fc43bf18dc4dd5cca2b0b1a18ea7b9d88740e3e06a5c550ca6ed66",
+      "model": "e8f8f23f44e59090c3453d5c16bc6cea94dea53206edc6040aab9a79da388632",
+      "colours": "e614ab4c9d3076ed"
+    },
+    "crew/gun-looks-r001/icons/parapet-ballistic.mk3.aurelian.webp": {
+      "sha256": "7aab8bade8b0deaa5be7c865918538031d9ce8421cb2b816ba1fa53b37be7fb6",
+      "model": "e0b275f77938b5c8e789fb23462e0cfbd46367cd886102bc597a9c00a48e020d",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/parapet-ballistic.mk3.verdant.webp": {
+      "sha256": "18ad3f3e27ed99f395734b9d702db8aa0cedf00157b79effb27a2fb834211281",
+      "model": "e0b275f77938b5c8e789fb23462e0cfbd46367cd886102bc597a9c00a48e020d",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/parapet-ballistic.mk4.aurelian.webp": {
+      "sha256": "5f9771202d60221fa3401028c476446a9267f48ec2d4d2432e9505076c20b5fd",
+      "model": "a8f454f88a4ae9e0ec6d39abec93ec5da0c3088bb1d3b2f17378ce96705b0967",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/parapet-ballistic.mk4.verdant.webp": {
+      "sha256": "b7b9e48ebed569a9e7c43023c4353667c7c6f0fb68200aebd5b40c67df30810f",
+      "model": "a8f454f88a4ae9e0ec6d39abec93ec5da0c3088bb1d3b2f17378ce96705b0967",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/parapet-ballistic.mk4.webp": {
+      "sha256": "0462378e64fa5f0610009cd548c2335e8caf53b0715ed788eeafb4d3bd0b7485",
+      "model": "a8f454f88a4ae9e0ec6d39abec93ec5da0c3088bb1d3b2f17378ce96705b0967",
+      "colours": "e614ab4c9d3076ed"
+    },
+    "crew/gun-looks-r001/icons/portcullis-ballistic.mk1.covert.webp": {
+      "sha256": "494a57789e07780adbeedb79033f81577d8d87f71e9412b8ee289d9207f343ae",
+      "model": "d84a9decb4f1c1f4cb8f18b3140d50c5c9ccbaca3851b8ddfa63120391c11fe1",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/portcullis-ballistic.mk1.federation.webp": {
+      "sha256": "881e154de4829870774c0970bc729fc29a4e675f4e1d484a3bd4e471ccb7bca9",
+      "model": "d84a9decb4f1c1f4cb8f18b3140d50c5c9ccbaca3851b8ddfa63120391c11fe1",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/portcullis-ballistic.mk1.umbra.webp": {
+      "sha256": "85c85194f288bdaa54725adc699a98c7c887f0bd5ab7e46fc0e81add392d7d1b",
+      "model": "d84a9decb4f1c1f4cb8f18b3140d50c5c9ccbaca3851b8ddfa63120391c11fe1",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/portcullis-ballistic.mk1.webp": {
+      "sha256": "23bd5565795b361ceb9935e5185331f46c4a28079a203dfc87d37ce41fb137f5",
+      "model": "d84a9decb4f1c1f4cb8f18b3140d50c5c9ccbaca3851b8ddfa63120391c11fe1",
+      "colours": "f6db9c3f7aaf4025"
+    },
+    "crew/gun-looks-r001/icons/portcullis-ballistic.mk2.covert.webp": {
+      "sha256": "f5d9057c2644862c20f8f7da8b2f4d7e021b673456f8a515583998b671b8bffb",
+      "model": "b904354c2e9f0bbe48fb0127d999d1fc753238294d63395c918013b4892f8852",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/portcullis-ballistic.mk2.federation.webp": {
+      "sha256": "85d24849e68b2a70b61d923d8f8038164ce94cd7f574b7994b455c2a291a31e8",
+      "model": "b904354c2e9f0bbe48fb0127d999d1fc753238294d63395c918013b4892f8852",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/portcullis-ballistic.mk2.umbra.webp": {
+      "sha256": "6bfe87cdf9c5793b26900e68eed6899702b7070452435078b6654d1aa9f731a3",
+      "model": "b904354c2e9f0bbe48fb0127d999d1fc753238294d63395c918013b4892f8852",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/portcullis-ballistic.mk2.webp": {
+      "sha256": "47fe8f9678f069919a07a510a95eaba67e1ad8aa9753fbba9030e28dd6c718c9",
+      "model": "b904354c2e9f0bbe48fb0127d999d1fc753238294d63395c918013b4892f8852",
+      "colours": "f6db9c3f7aaf4025"
+    },
+    "crew/gun-looks-r001/icons/portcullis-ballistic.mk3.covert.webp": {
+      "sha256": "a31ebb346686906bc9e8557585979f392f7456012a5fd40ae8a0d06d0b4bc5f3",
+      "model": "173487c8d1cad18c0a2062f081154fb62a8980d0e84e414f0ba297defc463217",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/portcullis-ballistic.mk3.federation.webp": {
+      "sha256": "5350fecec3995787e28d019c6eca72de65488ca9b829afce69c655ca0982d4f9",
+      "model": "173487c8d1cad18c0a2062f081154fb62a8980d0e84e414f0ba297defc463217",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/portcullis-ballistic.mk3.umbra.webp": {
+      "sha256": "444b867e44a9f9f62cb69f8ff7f3dc396a3d1a1615f3f08556e35b85f56bf932",
+      "model": "173487c8d1cad18c0a2062f081154fb62a8980d0e84e414f0ba297defc463217",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/portcullis-ballistic.mk4.covert.webp": {
+      "sha256": "fd094a564aa0a1aa1c6b230dde0a83ad829b2e9108104b195964def8fcb73b17",
+      "model": "c9c6078a2898debdead6e43c0195291907a5bdd522ab1fdefd74d7f1c1d64801",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/portcullis-ballistic.mk4.federation.webp": {
+      "sha256": "84f3fea4ecbb13daf75f7c13703716e919712691b7d273b75dbf1d43907d8bf6",
+      "model": "c9c6078a2898debdead6e43c0195291907a5bdd522ab1fdefd74d7f1c1d64801",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/portcullis-ballistic.mk4.umbra.webp": {
+      "sha256": "bb66de8a3bbc84305520d8a2eb643968ebdbf66f8b843f22af43963193e69dcc",
+      "model": "c9c6078a2898debdead6e43c0195291907a5bdd522ab1fdefd74d7f1c1d64801",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/portcullis-ballistic.mk4.webp": {
+      "sha256": "0bc821463ee9c14bbd2f8d0d1579be9c9e483f06334aa706dd0270e64122bcec",
+      "model": "c9c6078a2898debdead6e43c0195291907a5bdd522ab1fdefd74d7f1c1d64801",
+      "colours": "f6db9c3f7aaf4025"
+    },
+    "crew/gun-looks-r001/icons/postern-ballistic.mk1.covert.webp": {
+      "sha256": "a19e4e046caa16d67d7fe9d36377dd61224bad645ca29cc856d2444bd991a4b1",
+      "model": "3ef8203c1ede1a254011b1219ec7aa2e22f3076df1eee933460ef6b880a37763",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/postern-ballistic.mk1.federation.webp": {
+      "sha256": "ebcaec304910cb6de4d843522306d9faebcb33cad1a7ad4236c01288a3a68558",
+      "model": "3ef8203c1ede1a254011b1219ec7aa2e22f3076df1eee933460ef6b880a37763",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/postern-ballistic.mk1.security.webp": {
+      "sha256": "a9fe06fda23d31d1dea58cea98bfe31754e7211296a821c84722156394c8a612",
+      "model": "3ef8203c1ede1a254011b1219ec7aa2e22f3076df1eee933460ef6b880a37763",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/postern-ballistic.mk1.verdant.webp": {
+      "sha256": "dc846f43699feb98a2c816a7ba70a6c60753626fe5da1ecb238d93020aac8dc2",
+      "model": "3ef8203c1ede1a254011b1219ec7aa2e22f3076df1eee933460ef6b880a37763",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/postern-ballistic.mk1.webp": {
+      "sha256": "4741e546d57fffedd644dcde400968732b5ce66260e6047b395e582fdbd9f4d3",
+      "model": "3ef8203c1ede1a254011b1219ec7aa2e22f3076df1eee933460ef6b880a37763",
+      "colours": "0d0dd2bb2394b467"
+    },
+    "crew/gun-looks-r001/icons/postern-ballistic.mk2.covert.webp": {
+      "sha256": "49b0a074dcb1fe4505179d15f71f59e3ef66d653f22bb55da89676e042b2e8c4",
+      "model": "05d1237f54ee6e16cedeb61b099efc2316c57beb80b41b85bef5db69b3e70be0",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/postern-ballistic.mk2.federation.webp": {
+      "sha256": "9b21b83bacf1d6ad11c17d04e60eecee78525df44cf51a1bd58ba8a106840150",
+      "model": "05d1237f54ee6e16cedeb61b099efc2316c57beb80b41b85bef5db69b3e70be0",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/postern-ballistic.mk2.security.webp": {
+      "sha256": "bd4d6b37a87600536e42111776aee5486e2b3a1e09c4418895f2df8ef6665aa4",
+      "model": "05d1237f54ee6e16cedeb61b099efc2316c57beb80b41b85bef5db69b3e70be0",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/postern-ballistic.mk2.verdant.webp": {
+      "sha256": "647fc86138de2505c6b03de7ae82dba0d9af05f0328631fabb7c0b38407a2952",
+      "model": "05d1237f54ee6e16cedeb61b099efc2316c57beb80b41b85bef5db69b3e70be0",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/postern-ballistic.mk2.webp": {
+      "sha256": "76994746dbb2ae8cb6db23ae884861c099b023fffe91b7a9431e7bc13420468d",
+      "model": "05d1237f54ee6e16cedeb61b099efc2316c57beb80b41b85bef5db69b3e70be0",
+      "colours": "0d0dd2bb2394b467"
+    },
+    "crew/gun-looks-r001/icons/postern-ballistic.mk3.covert.webp": {
+      "sha256": "4a02ccf8aea951fd285c176099bfd9decc2c552d30189b50e87656cf063a3f9e",
+      "model": "14aad28651c5d97d4c60207f77ad72420ca1d3dd58aea99c4f04e7c86714f00e",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/postern-ballistic.mk3.federation.webp": {
+      "sha256": "93c5643b77bd7bcbdaa4e24c5af2b2825d29b1b1129672849833b19eee94bf4d",
+      "model": "14aad28651c5d97d4c60207f77ad72420ca1d3dd58aea99c4f04e7c86714f00e",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/postern-ballistic.mk3.security.webp": {
+      "sha256": "42d7a1a9531220de493fcaec8c668e20386ec03facdfc12ab75c043a7929670f",
+      "model": "14aad28651c5d97d4c60207f77ad72420ca1d3dd58aea99c4f04e7c86714f00e",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/postern-ballistic.mk3.verdant.webp": {
+      "sha256": "7eb426ee0890f3794fb359d5c3807fbe64d70963ae248afbce034103b1f3fa14",
+      "model": "14aad28651c5d97d4c60207f77ad72420ca1d3dd58aea99c4f04e7c86714f00e",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/postern-ballistic.mk4.covert.webp": {
+      "sha256": "bd721b48e35bb520e6a517895d5322472dd13629700c2ea2919cd625b3fe3ea4",
+      "model": "020d77d27d07d6d1a640cd30d4f45ab71ee1c5f0f6603e08023afc67509c032e",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/postern-ballistic.mk4.federation.webp": {
+      "sha256": "0d52008ea8769bda8dd00fc858dde51a47c6d3c59db6b6b37b3f249e15091f3a",
+      "model": "020d77d27d07d6d1a640cd30d4f45ab71ee1c5f0f6603e08023afc67509c032e",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/postern-ballistic.mk4.security.webp": {
+      "sha256": "775e791e4e30f6a6112eaee6d1650b68bacc13c562a5c730540bf0dd7c93c305",
+      "model": "020d77d27d07d6d1a640cd30d4f45ab71ee1c5f0f6603e08023afc67509c032e",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/postern-ballistic.mk4.verdant.webp": {
+      "sha256": "ceae746d1b2979b11ee7329b31cb1338778af3f2ec861b4994a7f1ca0a82d7a3",
+      "model": "020d77d27d07d6d1a640cd30d4f45ab71ee1c5f0f6603e08023afc67509c032e",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/postern-ballistic.mk4.webp": {
+      "sha256": "788270e377a58630aea31fadeb485a455686dbd1ef31cd8162d8a33ba87ff9c9",
+      "model": "020d77d27d07d6d1a640cd30d4f45ab71ee1c5f0f6603e08023afc67509c032e",
+      "colours": "0d0dd2bb2394b467"
+    },
+    "crew/gun-looks-r001/icons/redoubt-ballistic.mk1.federation.webp": {
+      "sha256": "59ccf02ad9a3a8bafe8fcd913ac2acba2ad5649731c5e0b534334fa8fdfce35b",
+      "model": "c5a33e90a4dc91dfe60b3dcd94174e117bd55ae6da5d63e818c05b4d0f0bbe14",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/redoubt-ballistic.mk1.riftjack.webp": {
+      "sha256": "8ccad4afc0a63b5a097916008ce9fb5a23b3dccdfa2040653171967fa2affc0e",
+      "model": "c5a33e90a4dc91dfe60b3dcd94174e117bd55ae6da5d63e818c05b4d0f0bbe14",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/redoubt-ballistic.mk1.umbra.webp": {
+      "sha256": "423011d4b2e0515dc00a54fd2ff3ba5fb915a179e6ac962688f55df6d83b2fd7",
+      "model": "c5a33e90a4dc91dfe60b3dcd94174e117bd55ae6da5d63e818c05b4d0f0bbe14",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/redoubt-ballistic.mk1.webp": {
+      "sha256": "170dbba532e68c050d62c9044ff110508e6eefc49175800b27f4d0fd6491ae3f",
+      "model": "c5a33e90a4dc91dfe60b3dcd94174e117bd55ae6da5d63e818c05b4d0f0bbe14",
+      "colours": "2b5dbbb7d46829cd"
+    },
+    "crew/gun-looks-r001/icons/redoubt-ballistic.mk2.federation.webp": {
+      "sha256": "abdf5aea735d0442c54a3b612517805f4b379e0ffa76611a92f00e0d542a94c4",
+      "model": "99720fd15af3c25bdde0d9fe3a5f0f4b97ed28138e00ad7a8d3f321bd84646b4",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/redoubt-ballistic.mk2.riftjack.webp": {
+      "sha256": "ee2a91c0f0d9b44bb0472067f6651a31bb8e1838ae70bd1b0c903a1bbd59f475",
+      "model": "99720fd15af3c25bdde0d9fe3a5f0f4b97ed28138e00ad7a8d3f321bd84646b4",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/redoubt-ballistic.mk2.umbra.webp": {
+      "sha256": "3b20d8cf03bdb9c113443ee194647a03089409db760e93ad88d6f4bbc10dc58d",
+      "model": "99720fd15af3c25bdde0d9fe3a5f0f4b97ed28138e00ad7a8d3f321bd84646b4",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/redoubt-ballistic.mk2.webp": {
+      "sha256": "68f7a3383f5d912baf4fb52a71199a9a79441cd1e3f0e34cbcc0850ed9b09203",
+      "model": "99720fd15af3c25bdde0d9fe3a5f0f4b97ed28138e00ad7a8d3f321bd84646b4",
+      "colours": "2b5dbbb7d46829cd"
+    },
+    "crew/gun-looks-r001/icons/redoubt-ballistic.mk3.federation.webp": {
+      "sha256": "cacfddbd75632169e6e11340fda7e83e1dea28df8c41307a1b5a39a9ab01bb5d",
+      "model": "9aeea06d34affc2c5ebaba884d5ae4fede0ba175024e9182c93177a45bb67a75",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/redoubt-ballistic.mk3.riftjack.webp": {
+      "sha256": "272b4a86cb640d381d7e362b0af128c7acbc6f41c0a53c0c87b03797f423f36e",
+      "model": "9aeea06d34affc2c5ebaba884d5ae4fede0ba175024e9182c93177a45bb67a75",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/redoubt-ballistic.mk3.umbra.webp": {
+      "sha256": "b69c5c3dccc741873edb0bd5b5095998fe563429ec8cc6bab58282cace11aa13",
+      "model": "9aeea06d34affc2c5ebaba884d5ae4fede0ba175024e9182c93177a45bb67a75",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/redoubt-ballistic.mk4.federation.webp": {
+      "sha256": "09d1da82ef8f7a9279d0523f7d4e50405e1b3dddfc5c8e0ea285dc4b27c37437",
+      "model": "35ce29999c04cdb4f4f03b389238936a570fe0645a8b9a355d2e323f1a6cac71",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/redoubt-ballistic.mk4.riftjack.webp": {
+      "sha256": "6832f99a8c782555c558763d8bdf10a9c9922d8171886e0b6845acc613534ca6",
+      "model": "35ce29999c04cdb4f4f03b389238936a570fe0645a8b9a355d2e323f1a6cac71",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/redoubt-ballistic.mk4.umbra.webp": {
+      "sha256": "170a263f5c49306ef6af9412ad0f8f0e12590de62d9a06badf0f10dad79c8789",
+      "model": "35ce29999c04cdb4f4f03b389238936a570fe0645a8b9a355d2e323f1a6cac71",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/redoubt-ballistic.mk4.webp": {
+      "sha256": "5571cc05f97af12e41b311eb47227852b1111e4f1900ec4066b7eb4b8fab1621",
+      "model": "35ce29999c04cdb4f4f03b389238936a570fe0645a8b9a355d2e323f1a6cac71",
+      "colours": "2b5dbbb7d46829cd"
+    },
+    "crew/gun-looks-r001/icons/revet-ballistic.mk1.crystalline.webp": {
+      "sha256": "55602bd272b6200a3941d348310cdd6d823f105800845122216fd3017ae469bc",
+      "model": "93d219a425dcbe0786ac7ea589fa6303ef44cb8f22417fb5e515c6eeb7ab861f",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/revet-ballistic.mk1.industrial.webp": {
+      "sha256": "5281dd3953fe7b4a19ee6a8419d1e503b8141cf28668626dcb516080227dcd20",
+      "model": "93d219a425dcbe0786ac7ea589fa6303ef44cb8f22417fb5e515c6eeb7ab861f",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/revet-ballistic.mk1.webp": {
+      "sha256": "52386b84009fe71e6c1446b7e8bb36a2b0a4b25d01c15f8f91f5b7288a229761",
+      "model": "93d219a425dcbe0786ac7ea589fa6303ef44cb8f22417fb5e515c6eeb7ab861f",
+      "colours": "1452ae28b30198c4"
+    },
+    "crew/gun-looks-r001/icons/revet-ballistic.mk2.crystalline.webp": {
+      "sha256": "8d61a7e444a2d6f0344c65d59d63afd178e7ff8c7b8a9d8970b122c9e9dd7f70",
+      "model": "8ef53652c92881ab7ab9087b94006e99d54da1ba0b03f2a481f9fc8bffd34fb7",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/revet-ballistic.mk2.industrial.webp": {
+      "sha256": "db42c8e3152939ae40816cbdbfaf67266e60603b0cb15c6cd0e1fb5dd16978c5",
+      "model": "8ef53652c92881ab7ab9087b94006e99d54da1ba0b03f2a481f9fc8bffd34fb7",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/revet-ballistic.mk2.webp": {
+      "sha256": "cb543dd11cb7e1bd75a249b4df209d559710decc870fa33ebfd78876dbb5de5d",
+      "model": "8ef53652c92881ab7ab9087b94006e99d54da1ba0b03f2a481f9fc8bffd34fb7",
+      "colours": "1452ae28b30198c4"
+    },
+    "crew/gun-looks-r001/icons/revet-ballistic.mk3.crystalline.webp": {
+      "sha256": "0a4bc5f998fee7d36a50cf6933f01520ddd2c9ed0926c0a0f7c5b7511a2d456c",
+      "model": "d34880bbefc1ff26bda11e3ace68122222bc1c2d5c1f39b403fdbc59cd68ea67",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/revet-ballistic.mk3.industrial.webp": {
+      "sha256": "35b76ac4d94d98c9cff9107ae89f434d46f50e93ffaf5f601b303722ae35c4bb",
+      "model": "d34880bbefc1ff26bda11e3ace68122222bc1c2d5c1f39b403fdbc59cd68ea67",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/revet-ballistic.mk4.crystalline.webp": {
+      "sha256": "07db30ecb9057ed3f51fcacca031defc2be2925eca992f60ee0c1d14aa64aa27",
+      "model": "6562a6e65a57ac29159790f828126df8ac2a974e5b6043c7a1f60bf386790af8",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/revet-ballistic.mk4.industrial.webp": {
+      "sha256": "9eff1b1975ae7bbacb03b80d2822ad8d6db7cc689e74a4ac1284a89e3bf30961",
+      "model": "6562a6e65a57ac29159790f828126df8ac2a974e5b6043c7a1f60bf386790af8",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/revet-ballistic.mk4.webp": {
+      "sha256": "70ae8864717a30e32bc75b4f1ace09121c4230c636e5d9febd135a9d8748ec9d",
+      "model": "6562a6e65a57ac29159790f828126df8ac2a974e5b6043c7a1f60bf386790af8",
+      "colours": "1452ae28b30198c4"
+    },
+    "crew/gun-looks-r001/icons/sally-ballistic.mk1.aurelian.webp": {
+      "sha256": "f7181eede758479255da3bd88c17cdbab6ca0aa26c567e222ffe7e8ba58e2857",
+      "model": "8adeb3d4b18112866701603ebeb78e0033b2362fc76985d46472b6e00d652193",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/sally-ballistic.mk1.crystalline.webp": {
+      "sha256": "64bb7281dfa6e1daedc1f39e361b4899f0f252893c520bd3f40bfa3517bd711e",
+      "model": "8adeb3d4b18112866701603ebeb78e0033b2362fc76985d46472b6e00d652193",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/sally-ballistic.mk1.federation.webp": {
+      "sha256": "0325a8e1740bd179fb7f72924d931f663eeffa087abb7a5edfe21c4157b7262d",
+      "model": "8adeb3d4b18112866701603ebeb78e0033b2362fc76985d46472b6e00d652193",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/sally-ballistic.mk1.helix.webp": {
+      "sha256": "4918ede1a391e9a2c736e3da88822653a73df5b84dc0c071da9399ff170998be",
+      "model": "8adeb3d4b18112866701603ebeb78e0033b2362fc76985d46472b6e00d652193",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/sally-ballistic.mk1.webp": {
+      "sha256": "7a51bdec3c0b5eef922b1f53f382dfbabc5635a9122c9cd93b71ecd1fcfcf587",
+      "model": "8adeb3d4b18112866701603ebeb78e0033b2362fc76985d46472b6e00d652193",
+      "colours": "a48f28d803b03d39"
+    },
+    "crew/gun-looks-r001/icons/sally-ballistic.mk2.aurelian.webp": {
+      "sha256": "893859545cf9d1796e88c55a0a59738c9e891be55fa0e0a1b42d93489cd0e474",
+      "model": "cec67be93688a3883548a750bebf2a35ab2d983485aaf79fbe00aecdfc266dd1",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/sally-ballistic.mk2.crystalline.webp": {
+      "sha256": "fdac83ca3861b5fa7bd6823b0252696bffcb7677870151f51f0c36c54d1d5093",
+      "model": "cec67be93688a3883548a750bebf2a35ab2d983485aaf79fbe00aecdfc266dd1",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/sally-ballistic.mk2.federation.webp": {
+      "sha256": "918bf2e83691fa8ee716db70577e225985eca22809f0e70a2db5056dbd1be553",
+      "model": "cec67be93688a3883548a750bebf2a35ab2d983485aaf79fbe00aecdfc266dd1",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/sally-ballistic.mk2.helix.webp": {
+      "sha256": "9b0613c117ce50ac79ed1c57424ebbd93d2319612b6acd6e754efb30cc523a87",
+      "model": "cec67be93688a3883548a750bebf2a35ab2d983485aaf79fbe00aecdfc266dd1",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/sally-ballistic.mk2.webp": {
+      "sha256": "4875e49200dfeadffaeb2925e54e041ed3917fc64a1792f35b3e9e69449c5745",
+      "model": "cec67be93688a3883548a750bebf2a35ab2d983485aaf79fbe00aecdfc266dd1",
+      "colours": "a48f28d803b03d39"
+    },
+    "crew/gun-looks-r001/icons/sally-ballistic.mk3.aurelian.webp": {
+      "sha256": "9efdaa1902849bcc61a6db8e4533d93b9d869dc4243c817a210bf102ea03abdb",
+      "model": "a232eea1c042098ec0db52f14e476c3d99df26fe9a169387191daddae9bb2b95",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/sally-ballistic.mk3.crystalline.webp": {
+      "sha256": "3483d680357f7f1994b61dd2602f803cf094b8f1f88481ef0cc557efdaa8fa41",
+      "model": "a232eea1c042098ec0db52f14e476c3d99df26fe9a169387191daddae9bb2b95",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/sally-ballistic.mk3.federation.webp": {
+      "sha256": "e6363d8c536a7e6eea3216f37c415b0b7448b9f442afbc40d2f23cc5aba9a383",
+      "model": "a232eea1c042098ec0db52f14e476c3d99df26fe9a169387191daddae9bb2b95",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/sally-ballistic.mk3.helix.webp": {
+      "sha256": "ad8bed7b31b5d5538150a832f0e861b94028b7501c8148d7d748587d5d1dfa1f",
+      "model": "a232eea1c042098ec0db52f14e476c3d99df26fe9a169387191daddae9bb2b95",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/sally-ballistic.mk4.aurelian.webp": {
+      "sha256": "de084d87e1d78529fff2120f6d5dfd6ecdc7e23faea9884405e74d7debd8c7de",
+      "model": "04ac2bb78c8b95a5a9294673df82ae1f1dcc3579aad817c12ecce5e425b9ecfd",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/sally-ballistic.mk4.crystalline.webp": {
+      "sha256": "86e5e52c5c4195569f73bac0ce0bcc4a8f4b82f897d3a4a707df4045beb29de5",
+      "model": "04ac2bb78c8b95a5a9294673df82ae1f1dcc3579aad817c12ecce5e425b9ecfd",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/sally-ballistic.mk4.federation.webp": {
+      "sha256": "d97c55f4a616443087947a4fdfe4dd5d9f3f1a3f73be954cba731a80728b4c47",
+      "model": "04ac2bb78c8b95a5a9294673df82ae1f1dcc3579aad817c12ecce5e425b9ecfd",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/sally-ballistic.mk4.helix.webp": {
+      "sha256": "138d630f794cb7fd7ecb87476b8b5c5ef9fcf68e8fce203118a01a58298649bb",
+      "model": "04ac2bb78c8b95a5a9294673df82ae1f1dcc3579aad817c12ecce5e425b9ecfd",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/sally-ballistic.mk4.webp": {
+      "sha256": "28a06690ee451f07fe57a5fb48c6f04e16d61be91156e9b83faac7a105518407",
+      "model": "04ac2bb78c8b95a5a9294673df82ae1f1dcc3579aad817c12ecce5e425b9ecfd",
+      "colours": "a48f28d803b03d39"
+    },
+    "crew/gun-looks-r001/icons/sluice-ballistic.mk1.aurelian.webp": {
+      "sha256": "3dacf3c631ea72638a65305dfca1c41604c807444b850b25008d9d5bab9f61e5",
+      "model": "fc2500783a833f533ca43b991fac07ed45bf6f39ee78911a38ccc72fa75e28cb",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/sluice-ballistic.mk1.riftjack.webp": {
+      "sha256": "d5ccd8d33af5ec1c3978174c54319a4afe2b1091b9383220768943996056d12b",
+      "model": "fc2500783a833f533ca43b991fac07ed45bf6f39ee78911a38ccc72fa75e28cb",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/sluice-ballistic.mk1.webp": {
+      "sha256": "4ab4519632194fcff080d05852d0746b3ff91b249c5473cd2fc660f17f03af11",
+      "model": "fc2500783a833f533ca43b991fac07ed45bf6f39ee78911a38ccc72fa75e28cb",
+      "colours": "d9bab34aa8daaec1"
+    },
+    "crew/gun-looks-r001/icons/sluice-ballistic.mk2.aurelian.webp": {
+      "sha256": "3dbd59279bbc4e73157e3001e1abdede252989f0cf2181d1f430d1b22dc370ad",
+      "model": "9a360f550e31904bdb7ae001fb19a6d237903f6768ab2c7a5fd7196a4a44a103",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/sluice-ballistic.mk2.riftjack.webp": {
+      "sha256": "6a7f47771ce90361aa9ec0071b1c6949440e7cdd218026edacbd743d6c75f6cf",
+      "model": "9a360f550e31904bdb7ae001fb19a6d237903f6768ab2c7a5fd7196a4a44a103",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/sluice-ballistic.mk2.webp": {
+      "sha256": "8b9eac2c8c068af015b487d77dc7c01fb5f11d0f42a941ed55b3be92eeb620be",
+      "model": "9a360f550e31904bdb7ae001fb19a6d237903f6768ab2c7a5fd7196a4a44a103",
+      "colours": "d9bab34aa8daaec1"
+    },
+    "crew/gun-looks-r001/icons/sluice-ballistic.mk3.aurelian.webp": {
+      "sha256": "0978044b11b65364459e29dcfa50bb1304fc84da187443e1a6deb365442ce75c",
+      "model": "94aebd6941899e0cf596245d17e476d28461ffe126df4f864d0497380769a13a",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/sluice-ballistic.mk3.riftjack.webp": {
+      "sha256": "33d23215f3bc2819987681ac5fc1da29f3b5ca5f6110b1adff8a4a5596bddf8f",
+      "model": "94aebd6941899e0cf596245d17e476d28461ffe126df4f864d0497380769a13a",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/sluice-ballistic.mk4.aurelian.webp": {
+      "sha256": "5fc8a4cdf8fcdae0beaf3010218137241ae9fa9d86a3cecf17e1c47d242b162a",
+      "model": "2041ca5d06ee689cea51f887d13893c11dd44fb64e15cd12c2c8ea1a46025feb",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/sluice-ballistic.mk4.riftjack.webp": {
+      "sha256": "b2c7d15701e842f2c78930c5aabbb756aac5eb2057aa4893621aa10a03f581f8",
+      "model": "2041ca5d06ee689cea51f887d13893c11dd44fb64e15cd12c2c8ea1a46025feb",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/sluice-ballistic.mk4.webp": {
+      "sha256": "3713e0b8615f28e2c9dc65357ad59a7ef6530df474fa0284322523865d71a2ed",
+      "model": "2041ca5d06ee689cea51f887d13893c11dd44fb64e15cd12c2c8ea1a46025feb",
+      "colours": "d9bab34aa8daaec1"
+    },
+    "crew/gun-looks-r001/icons/stockade-ballistic.mk1.aegis.webp": {
+      "sha256": "48cb1f0cf232f77e9f73afdd38abf33327adf46a7924790fa56477d114350721",
+      "model": "f34cb709b29ec728f8315a4bfb0f461b4e6cbe9319978c6293c011a430a2765e",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/stockade-ballistic.mk1.security.webp": {
+      "sha256": "3576c7ef9986a1a87db8338ffbbc6477da077622943211fdacc12241040f28d3",
+      "model": "f34cb709b29ec728f8315a4bfb0f461b4e6cbe9319978c6293c011a430a2765e",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/stockade-ballistic.mk1.verdant.webp": {
+      "sha256": "3a97784b60085ba18fe3dc5e1ea3e3995a0594dcb752fc407501de05d3eedfcc",
+      "model": "f34cb709b29ec728f8315a4bfb0f461b4e6cbe9319978c6293c011a430a2765e",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/stockade-ballistic.mk1.webp": {
+      "sha256": "1d4e6228843717302bde463d5074a7495c2e2624d9d5c329d00739b9aea5c0bf",
+      "model": "f34cb709b29ec728f8315a4bfb0f461b4e6cbe9319978c6293c011a430a2765e",
+      "colours": "54317e4e0c45f7cb"
+    },
+    "crew/gun-looks-r001/icons/stockade-ballistic.mk2.aegis.webp": {
+      "sha256": "03e62ac1de06c1a961b628d08084dd4f0f4b942b9d5cc79e0fe796486df5251a",
+      "model": "c8d22781908759892d283dd2169a8f8f159309b7bb5acc54c2b22dc931558557",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/stockade-ballistic.mk2.security.webp": {
+      "sha256": "311675463eb8b02e5c660d063cd2dc7d8cc486574822d0dfc11fb8a080aa0639",
+      "model": "c8d22781908759892d283dd2169a8f8f159309b7bb5acc54c2b22dc931558557",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/stockade-ballistic.mk2.verdant.webp": {
+      "sha256": "0db34529ecb159c18321bd14b941f0a5ceda3a7ce7f6fd8c5d459404308b9798",
+      "model": "c8d22781908759892d283dd2169a8f8f159309b7bb5acc54c2b22dc931558557",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/stockade-ballistic.mk2.webp": {
+      "sha256": "3b517671c44da60ee213d8594c3f1ecea52685dc1bb89e0e6d190a3bb86836eb",
+      "model": "c8d22781908759892d283dd2169a8f8f159309b7bb5acc54c2b22dc931558557",
+      "colours": "54317e4e0c45f7cb"
+    },
+    "crew/gun-looks-r001/icons/stockade-ballistic.mk3.aegis.webp": {
+      "sha256": "b67f050a4246144cc9cb9d6714b02d0f5d8f58bc333f2b85b86bff31ae9fdc1e",
+      "model": "fbfea1ac1d5ab435e2786b382fa09a218115fe87c2c4134a19eac0d826859b7f",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/stockade-ballistic.mk3.security.webp": {
+      "sha256": "d554bb8b8bc09585d0ff241c2c2d9e4a28fd9600b546e8a3738e5a5ef299652e",
+      "model": "fbfea1ac1d5ab435e2786b382fa09a218115fe87c2c4134a19eac0d826859b7f",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/stockade-ballistic.mk3.verdant.webp": {
+      "sha256": "c924589fdcace3bb14c5882c15b0a97a16ffa11f301e17a1071bca46712d7610",
+      "model": "fbfea1ac1d5ab435e2786b382fa09a218115fe87c2c4134a19eac0d826859b7f",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/stockade-ballistic.mk4.aegis.webp": {
+      "sha256": "d26a6d1f42e83246c2fbb24abc1dcbf9e01b50bdf7d02910447a5942d582015a",
+      "model": "a6755cc66c988e9fbde0026fb200262072fa8f2be881481105aff45327d4cf04",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/stockade-ballistic.mk4.security.webp": {
+      "sha256": "d16c0af5bc6b49162f3bcb6aebfb6780159b1de5a27b0dccfb469711af64da5a",
+      "model": "a6755cc66c988e9fbde0026fb200262072fa8f2be881481105aff45327d4cf04",
+      "colours": "d668879c5a4ad3ec"
+    },
+    "crew/gun-looks-r001/icons/stockade-ballistic.mk4.verdant.webp": {
+      "sha256": "f32dac704dfeececa859b7c6166878acef1a34c1cb782a293be081535fad654b",
+      "model": "a6755cc66c988e9fbde0026fb200262072fa8f2be881481105aff45327d4cf04",
+      "colours": "526480b64fc1beab"
+    },
+    "crew/gun-looks-r001/icons/stockade-ballistic.mk4.webp": {
+      "sha256": "d6cb6a1c3afcdf2c1fe1f3075fa45db9738e74d4fbae0ef19dff1ebb5e28774f",
+      "model": "a6755cc66c988e9fbde0026fb200262072fa8f2be881481105aff45327d4cf04",
+      "colours": "54317e4e0c45f7cb"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk1.aegis.webp": {
+      "sha256": "740cd94b99ab32e2291aec62fd354add72eed30fb9d4345cc5d1b54d5f35919e",
+      "model": "707b7bd845d7656dc13a8b6c29be9322f2bac57bb6cb61779fddb3df752034e9",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk1.aurelian.webp": {
+      "sha256": "2cae46c35016a552ab97ab3b0c8a883c8fb71a0784c7771317404c587322f6d9",
+      "model": "707b7bd845d7656dc13a8b6c29be9322f2bac57bb6cb61779fddb3df752034e9",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk1.federation.webp": {
+      "sha256": "ccb00fe85d7e297d7cd66bb09f77d9b45b7efd3ce00d156ede2d67dce7392e7e",
+      "model": "707b7bd845d7656dc13a8b6c29be9322f2bac57bb6cb61779fddb3df752034e9",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk1.helix.webp": {
+      "sha256": "49a093e93bfe344a7467f7ea2744de0e25b8982d6265a505c51bf33480cd5ddb",
+      "model": "707b7bd845d7656dc13a8b6c29be9322f2bac57bb6cb61779fddb3df752034e9",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk1.industrial.webp": {
+      "sha256": "6f041ca64a34ee22ac4498114ea4223768efb13a0f06ee92b2cd775b1985ff54",
+      "model": "707b7bd845d7656dc13a8b6c29be9322f2bac57bb6cb61779fddb3df752034e9",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk1.umbra.webp": {
+      "sha256": "72875674355b53597f26ca9877a1e79b60d7a70f1736d3961a2477c74dd64411",
+      "model": "707b7bd845d7656dc13a8b6c29be9322f2bac57bb6cb61779fddb3df752034e9",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk1.webp": {
+      "sha256": "8ae4b4615b52ae5e51028adc0dddb1727526a0ff9d0127904f899d4066ba44c9",
+      "model": "707b7bd845d7656dc13a8b6c29be9322f2bac57bb6cb61779fddb3df752034e9",
+      "colours": "9fd230f0e54005d1"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk2.aegis.webp": {
+      "sha256": "3568ff1686df37307cb97ab61e4b1b112da9386581887739c719c22632d7b1a8",
+      "model": "d609858ad6da08776533d06ad5a31f15d1242be47541807e14c208121818ecd8",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk2.aurelian.webp": {
+      "sha256": "45c92e6bd06ecca1bca31c66c019fc7d93f27c7ff3ad963eeb65e2788302c72e",
+      "model": "d609858ad6da08776533d06ad5a31f15d1242be47541807e14c208121818ecd8",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk2.federation.webp": {
+      "sha256": "f9254ec3c0c2d49b73ac62cf906aeb4b1c2ba4ed63e117118d475c61eeb064ff",
+      "model": "d609858ad6da08776533d06ad5a31f15d1242be47541807e14c208121818ecd8",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk2.helix.webp": {
+      "sha256": "f34d46801e24edc80fef3ec81dbd90b3870b38725e79917a8b8a71623c685135",
+      "model": "d609858ad6da08776533d06ad5a31f15d1242be47541807e14c208121818ecd8",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk2.industrial.webp": {
+      "sha256": "ad09cb3f0dce2ad7c825f4da74b6d9b17ae21d4b1b9c49f3bcf98a0b35619cc8",
+      "model": "d609858ad6da08776533d06ad5a31f15d1242be47541807e14c208121818ecd8",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk2.umbra.webp": {
+      "sha256": "d966b28f046e9bbe69413ee8318b4a7328ba3d8c9bf1cde4037e473044b0c60c",
+      "model": "d609858ad6da08776533d06ad5a31f15d1242be47541807e14c208121818ecd8",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk2.webp": {
+      "sha256": "ca2ca62082213e5557c9e6e5037c1dc1ae6723f1b9fa7dcb0edef91677f57c77",
+      "model": "d609858ad6da08776533d06ad5a31f15d1242be47541807e14c208121818ecd8",
+      "colours": "9fd230f0e54005d1"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk3.aegis.webp": {
+      "sha256": "2acba6845c5120a1edf5aed16f24ed4849bfde028e25f301ffedb54ee83f1fd9",
+      "model": "99862de5ff9cb5bf80085759ac863d83b84555b48d9db193e488ed239cbc4bbf",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk3.aurelian.webp": {
+      "sha256": "8b447352b1b5e01d208547462a4c244ca7e52c7ae84cfa4d82631986482eb103",
+      "model": "99862de5ff9cb5bf80085759ac863d83b84555b48d9db193e488ed239cbc4bbf",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk3.federation.webp": {
+      "sha256": "f545e5f64e0fd5ce68cabdfdaaa749a8194880cc3b51f80b1808ea29726a8f58",
+      "model": "99862de5ff9cb5bf80085759ac863d83b84555b48d9db193e488ed239cbc4bbf",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk3.helix.webp": {
+      "sha256": "f2584da1219877adc85cf4fb94b2fa354237126326b1fdffd727c04d2e85c68c",
+      "model": "99862de5ff9cb5bf80085759ac863d83b84555b48d9db193e488ed239cbc4bbf",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk3.industrial.webp": {
+      "sha256": "9d3d335a1c7b0de003ce373f4e7a3c562199bd4f36db5a94987ec01b4af18dd1",
+      "model": "99862de5ff9cb5bf80085759ac863d83b84555b48d9db193e488ed239cbc4bbf",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk3.umbra.webp": {
+      "sha256": "0ffd5d68ba1b03f805f7b2faff9485b1b1e98509720758bc8981f6ce177ae0dc",
+      "model": "99862de5ff9cb5bf80085759ac863d83b84555b48d9db193e488ed239cbc4bbf",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk4.aegis.webp": {
+      "sha256": "6bdd3be778689ce6830f531b084d1452231ec816b80442992c9b3bf41b7e4f7c",
+      "model": "c9fa7203dfe869275f3245be0bebbfaf75503276a40803352c6ce418986bb4a8",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk4.aurelian.webp": {
+      "sha256": "782bc63d51512d73fca7a7e85469fa9eccab20acf34785c8220d9455698c24c1",
+      "model": "c9fa7203dfe869275f3245be0bebbfaf75503276a40803352c6ce418986bb4a8",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk4.federation.webp": {
+      "sha256": "e9619319a3b0aae3a99c6caf695d250633c8056854ec03f6ecfd2a19420351f3",
+      "model": "c9fa7203dfe869275f3245be0bebbfaf75503276a40803352c6ce418986bb4a8",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk4.helix.webp": {
+      "sha256": "6dc42b6465e837070c71041c74776c34eb7ec97f478ce00882c9cf766a8a142a",
+      "model": "c9fa7203dfe869275f3245be0bebbfaf75503276a40803352c6ce418986bb4a8",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk4.industrial.webp": {
+      "sha256": "a329cfa84d224ea82b33cbc5cbd827cb98cbdd40078e45a2d58ad6fc67b5809b",
+      "model": "c9fa7203dfe869275f3245be0bebbfaf75503276a40803352c6ce418986bb4a8",
+      "colours": "1609bed733caaaac"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk4.umbra.webp": {
+      "sha256": "4ac35785714f57290a12bd1b72708868f3685b4235d4a15f0963f90947647d8a",
+      "model": "c9fa7203dfe869275f3245be0bebbfaf75503276a40803352c6ce418986bb4a8",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/tenon-ballistic.mk4.webp": {
+      "sha256": "c6f8e8ae6924774983f347b9e7c6010dc368d59221865c24e719ec66ff5c80cf",
+      "model": "c9fa7203dfe869275f3245be0bebbfaf75503276a40803352c6ce418986bb4a8",
+      "colours": "9fd230f0e54005d1"
+    },
+    "crew/gun-looks-r001/icons/traverse-ballistic.mk1.covert.webp": {
+      "sha256": "ceff9a266106c29b95d6b4b127f76a555bd20e181819ce9038641c76abc9c5b9",
+      "model": "bcff572be26ef748b05af0a37168ee8d377c9328e88797556cab5f86a034115f",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/traverse-ballistic.mk1.helix.webp": {
+      "sha256": "4798606ea7458e239c45e5163957cb194eb94eead273b0ae26c8237e023632e7",
+      "model": "bcff572be26ef748b05af0a37168ee8d377c9328e88797556cab5f86a034115f",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/traverse-ballistic.mk1.umbra.webp": {
+      "sha256": "e24198696580edea78b3edeea46909f19a69249d9644c46a51ccee3403f3fcd4",
+      "model": "bcff572be26ef748b05af0a37168ee8d377c9328e88797556cab5f86a034115f",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/traverse-ballistic.mk1.webp": {
+      "sha256": "8928152cfa3c5b50c4b28c8fb5c0d904fcad6ac3dd6869e29add508d99ddb2fa",
+      "model": "bcff572be26ef748b05af0a37168ee8d377c9328e88797556cab5f86a034115f",
+      "colours": "846c532f50811053"
+    },
+    "crew/gun-looks-r001/icons/traverse-ballistic.mk2.covert.webp": {
+      "sha256": "942b1a055c95ef166e63505cb94a202dad0dbbe3ea66f3a5b23c6106f7441f22",
+      "model": "60ccc32e00f75c6f0e9244a07c269f5f1a169d6d963556cd50803e4a1566bc9a",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/traverse-ballistic.mk2.helix.webp": {
+      "sha256": "2f6a6d3803e727d29385b8b749ff8354234a270a530ba85e83d751ce5c355946",
+      "model": "60ccc32e00f75c6f0e9244a07c269f5f1a169d6d963556cd50803e4a1566bc9a",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/traverse-ballistic.mk2.umbra.webp": {
+      "sha256": "6a322bd23c08d6d6bf7a3b2fc25e7dd2f246482fb148bfc48fa62e05d5612d26",
+      "model": "60ccc32e00f75c6f0e9244a07c269f5f1a169d6d963556cd50803e4a1566bc9a",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/traverse-ballistic.mk2.webp": {
+      "sha256": "276139d72e83d806305d952425896396a843ca2ba1f0127a62c7a6fabb1345eb",
+      "model": "60ccc32e00f75c6f0e9244a07c269f5f1a169d6d963556cd50803e4a1566bc9a",
+      "colours": "846c532f50811053"
+    },
+    "crew/gun-looks-r001/icons/traverse-ballistic.mk3.covert.webp": {
+      "sha256": "5f732501cf01126e1dd2ece1eafbe7537b14c6cee3d592012956517a4523e892",
+      "model": "bb9bd2c001b43b45c1071b817b9ed6c024b652b0328ac5b17188ea40b5218339",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/traverse-ballistic.mk3.helix.webp": {
+      "sha256": "55583175ababff51b40f843954cfab3838418154558932f1b86d02465e0613d8",
+      "model": "bb9bd2c001b43b45c1071b817b9ed6c024b652b0328ac5b17188ea40b5218339",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/traverse-ballistic.mk3.umbra.webp": {
+      "sha256": "f1a1f97821693bde5bcded9714d535b7c65fb15375a09f262550f9770e4903ce",
+      "model": "bb9bd2c001b43b45c1071b817b9ed6c024b652b0328ac5b17188ea40b5218339",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/traverse-ballistic.mk4.covert.webp": {
+      "sha256": "aaca032abe1abdafcc2fcbc41096d7980b007fd846b978b3d9abe2956a1e26e5",
+      "model": "4292a5b62f8608c4cfdf8d883e99bfc0a4fc88143c0a5e0c32e150a39ccc0199",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/traverse-ballistic.mk4.helix.webp": {
+      "sha256": "f1d0f1b114a9c250697d3a2506cadabc4b9b36c90103df4d459cab18ae6b3112",
+      "model": "4292a5b62f8608c4cfdf8d883e99bfc0a4fc88143c0a5e0c32e150a39ccc0199",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/traverse-ballistic.mk4.umbra.webp": {
+      "sha256": "2aa17b45e9921084217248d2f591ffda8b8d75ff89cdd5008602f61f6ef9b178",
+      "model": "4292a5b62f8608c4cfdf8d883e99bfc0a4fc88143c0a5e0c32e150a39ccc0199",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/traverse-ballistic.mk4.webp": {
+      "sha256": "690a43350e66a593cc0c94210ba20dfa23c5e126cdab752a3c4c4947c300439c",
+      "model": "4292a5b62f8608c4cfdf8d883e99bfc0a4fc88143c0a5e0c32e150a39ccc0199",
+      "colours": "846c532f50811053"
+    },
+    "crew/gun-looks-r001/icons/turnstile-ballistic.mk1.corsair.webp": {
+      "sha256": "cae9efdc502b83f63cfb9855248fd14eac31ee5935a913cafc9b11f761229b67",
+      "model": "07e92c12c3ef34d8b929928511b6e1495411630f8cd398560d641156e701b195",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/turnstile-ballistic.mk1.covert.webp": {
+      "sha256": "7c0e86b6f93f2e242e88a1f3ac4ebe811598fb29fda744ee75787a3d2e0254a0",
+      "model": "07e92c12c3ef34d8b929928511b6e1495411630f8cd398560d641156e701b195",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/turnstile-ballistic.mk1.riftjack.webp": {
+      "sha256": "bdbd66a007c0607fdec215a2fbaf402f790dd4bcc5e3f3c6095cc3fab48c0760",
+      "model": "07e92c12c3ef34d8b929928511b6e1495411630f8cd398560d641156e701b195",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/turnstile-ballistic.mk1.umbra.webp": {
+      "sha256": "688ed7b3118965848e1bc011d99143473acdec1b5419b8dd352c08aec9880867",
+      "model": "07e92c12c3ef34d8b929928511b6e1495411630f8cd398560d641156e701b195",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/turnstile-ballistic.mk1.webp": {
+      "sha256": "52dbe582efd9488a581342f45e8cc3df3c2edd361532ce726c83d2809da9c836",
+      "model": "07e92c12c3ef34d8b929928511b6e1495411630f8cd398560d641156e701b195",
+      "colours": "3360224a12533677"
+    },
+    "crew/gun-looks-r001/icons/turnstile-ballistic.mk2.corsair.webp": {
+      "sha256": "c39e08939825830c60496fda1ecf5e0ae5397af598cfb480c0c23f12e2fc451a",
+      "model": "c0ca48877997b0d576d1f97574bddc611973cb1b17d2502d062302603238df35",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/turnstile-ballistic.mk2.covert.webp": {
+      "sha256": "b07cfd74d22f40d6ea5db9330490e2826c4e45a5d3e614b60124d334692b29e7",
+      "model": "c0ca48877997b0d576d1f97574bddc611973cb1b17d2502d062302603238df35",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/turnstile-ballistic.mk2.riftjack.webp": {
+      "sha256": "fea12ec536ef1804d2173496217e525661ee270a5f5095b7201e061529e72d8c",
+      "model": "c0ca48877997b0d576d1f97574bddc611973cb1b17d2502d062302603238df35",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/turnstile-ballistic.mk2.umbra.webp": {
+      "sha256": "7c1f512be41af33dbfd78196b5825f4216cf2a53fca57e3f89c979bbe9cbdfee",
+      "model": "c0ca48877997b0d576d1f97574bddc611973cb1b17d2502d062302603238df35",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/turnstile-ballistic.mk2.webp": {
+      "sha256": "832765689a10b3f3cf052378ca68ab1182dffede66dece5a10054ecedd6cc78c",
+      "model": "c0ca48877997b0d576d1f97574bddc611973cb1b17d2502d062302603238df35",
+      "colours": "3360224a12533677"
+    },
+    "crew/gun-looks-r001/icons/turnstile-ballistic.mk3.corsair.webp": {
+      "sha256": "8d65b069225e1b1cd0134980c3b1ad4c993d20750c286fad1aa1a6afc0056ba3",
+      "model": "3e05bccad82315c186680506eb428f8b87f13d7e3f22d06f597c6cd83d711d31",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/turnstile-ballistic.mk3.covert.webp": {
+      "sha256": "0f7b223c52b56708ebd69e2aba2ca9c9d60ca83d9fb932e81aff305dafce710a",
+      "model": "3e05bccad82315c186680506eb428f8b87f13d7e3f22d06f597c6cd83d711d31",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/turnstile-ballistic.mk3.riftjack.webp": {
+      "sha256": "df9e0e8f344cf998b2f728cbc2ada06b12af73eaf1b1cb1d81d420eadd465afc",
+      "model": "3e05bccad82315c186680506eb428f8b87f13d7e3f22d06f597c6cd83d711d31",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/turnstile-ballistic.mk3.umbra.webp": {
+      "sha256": "c8526963c9bd7197e767f8e03059f1f7e8367a42a53b8e154356293ccb942003",
+      "model": "3e05bccad82315c186680506eb428f8b87f13d7e3f22d06f597c6cd83d711d31",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/turnstile-ballistic.mk4.corsair.webp": {
+      "sha256": "77c8c043cf3fc220009f71ba2b5ae89cf0515efbb68239e6904872bfab0ff247",
+      "model": "0c01236d35035958386d572771151f00411294052f542e0e0a113e1fd8c0a1d7",
+      "colours": "4b09c12cebaf57a5"
+    },
+    "crew/gun-looks-r001/icons/turnstile-ballistic.mk4.covert.webp": {
+      "sha256": "1eaf105c9d7be35396cb08e01cfa7313976c6691d88a692db5785560d31b2d95",
+      "model": "0c01236d35035958386d572771151f00411294052f542e0e0a113e1fd8c0a1d7",
+      "colours": "c56a76ba694f5ad7"
+    },
+    "crew/gun-looks-r001/icons/turnstile-ballistic.mk4.riftjack.webp": {
+      "sha256": "1d674a1bdb328db6d842e118000ce0cfd2a411b86f0a1fa28e51f435c0730c1b",
+      "model": "0c01236d35035958386d572771151f00411294052f542e0e0a113e1fd8c0a1d7",
+      "colours": "43fa5ead243e6fa3"
+    },
+    "crew/gun-looks-r001/icons/turnstile-ballistic.mk4.umbra.webp": {
+      "sha256": "fffe79779078fe4765d9eda61a74bcbfc531cc01d1f24f12f239147c78c438c2",
+      "model": "0c01236d35035958386d572771151f00411294052f542e0e0a113e1fd8c0a1d7",
+      "colours": "52e5fda69c5ddcfb"
+    },
+    "crew/gun-looks-r001/icons/turnstile-ballistic.mk4.webp": {
+      "sha256": "4c8d64683828877e112f1e88657df0dca81e039be01bc8e9300bd974d6ac3cb0",
+      "model": "0c01236d35035958386d572771151f00411294052f542e0e0a113e1fd8c0a1d7",
+      "colours": "3360224a12533677"
+    },
+    "crew/gun-looks-r001/icons/vantage-ballistic.mk1.federation.webp": {
+      "sha256": "c6f54c1d6a2e111e68c5945f340145a84d88612fb45717646ec3a9add5e1269d",
+      "model": "b77ba2dbf46a60f4894c950de8578bdd5b20cc98c452aeabc157289bdd4b41df",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/vantage-ballistic.mk1.helix.webp": {
+      "sha256": "80a014825d92c5d81e18ea09e14a9899f9adcd948d8f80a0522be79bbfb06f16",
+      "model": "b77ba2dbf46a60f4894c950de8578bdd5b20cc98c452aeabc157289bdd4b41df",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/vantage-ballistic.mk1.webp": {
+      "sha256": "894b8942111b113f9421a2a95214739868cef414562ee8bb3b32ce781624c664",
+      "model": "b77ba2dbf46a60f4894c950de8578bdd5b20cc98c452aeabc157289bdd4b41df",
+      "colours": "50a460292bcce9bf"
+    },
+    "crew/gun-looks-r001/icons/vantage-ballistic.mk2.federation.webp": {
+      "sha256": "4c04972b739ce1149c5d6cf16194fd442f695093acc7a0296013a4305b7ec1c9",
+      "model": "b42f0003a826cebdda95464c63a7a2e6dc6198cad4308aa0d0fccea978e833ad",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/vantage-ballistic.mk2.helix.webp": {
+      "sha256": "2018353a5a3de394204bf7988cd579adc58525c517a9ef641168cbcbde79cb67",
+      "model": "b42f0003a826cebdda95464c63a7a2e6dc6198cad4308aa0d0fccea978e833ad",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/vantage-ballistic.mk2.webp": {
+      "sha256": "9bf342b4fd6118709ce7e616f5b350cd1a8b04a118f661d55fbc18b31e1d38c1",
+      "model": "b42f0003a826cebdda95464c63a7a2e6dc6198cad4308aa0d0fccea978e833ad",
+      "colours": "50a460292bcce9bf"
+    },
+    "crew/gun-looks-r001/icons/vantage-ballistic.mk3.federation.webp": {
+      "sha256": "307d74fb2f9990aeec3059a27d34b378ba0788f152e1f5746ee330850521c5d4",
+      "model": "af3afecf110478244ae3b98f3170895940b4a4680080e745ddbea871fc7b4553",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/vantage-ballistic.mk3.helix.webp": {
+      "sha256": "16e6e515d68efa3c8db82627880c819155c6f3e6d887496c5b430e63e52c9b41",
+      "model": "af3afecf110478244ae3b98f3170895940b4a4680080e745ddbea871fc7b4553",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/vantage-ballistic.mk4.federation.webp": {
+      "sha256": "029da2b0449f76e6b5022747c54d19f9ec95675c8ca907e3e0b0977d34aeee9c",
+      "model": "101b4371695ef1a3aef6ff42b7b1decbc22ada37a58c3fb5c91e2e65e91daa56",
+      "colours": "c676934ab2b556f1"
+    },
+    "crew/gun-looks-r001/icons/vantage-ballistic.mk4.helix.webp": {
+      "sha256": "be70f4da238c52cc113cb15b6cd8aee5c1295461d23fb9b728fc9f32268b372e",
+      "model": "101b4371695ef1a3aef6ff42b7b1decbc22ada37a58c3fb5c91e2e65e91daa56",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/vantage-ballistic.mk4.webp": {
+      "sha256": "2476f303b222be5b1034f81be167d021096d9bbdb2111d860b9228b6da3c87ed",
+      "model": "101b4371695ef1a3aef6ff42b7b1decbc22ada37a58c3fb5c91e2e65e91daa56",
+      "colours": "50a460292bcce9bf"
+    },
+    "crew/gun-looks-r001/icons/wicket-ballistic.mk1.aegis.webp": {
+      "sha256": "e7e3f5fd231e12d875ee51a1a9836314fe0174f73dbb3542c82d772782c9572b",
+      "model": "52678505945b792cf21babf2f4911f40ebf4a8749380c94804ca65ee75d0464a",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/wicket-ballistic.mk1.aurelian.webp": {
+      "sha256": "26e4d848e4fae7f2fbf7bd3241a3ce2b7851fbd51c7f611899cc331034c8ee91",
+      "model": "52678505945b792cf21babf2f4911f40ebf4a8749380c94804ca65ee75d0464a",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/wicket-ballistic.mk1.crystalline.webp": {
+      "sha256": "1e0a807e60517835109eaf4e9469243d0255b57f44a9f254e58b95caa6722a7c",
+      "model": "52678505945b792cf21babf2f4911f40ebf4a8749380c94804ca65ee75d0464a",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/wicket-ballistic.mk1.helix.webp": {
+      "sha256": "49cd111d18b95433ed965504588e53d4a104e05952a5ed5ce7bf06922c64ee07",
+      "model": "52678505945b792cf21babf2f4911f40ebf4a8749380c94804ca65ee75d0464a",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/wicket-ballistic.mk1.webp": {
+      "sha256": "0a9306878f83227c4e5a2d6b78ba827aa045972f97828da276602fce9ba39417",
+      "model": "52678505945b792cf21babf2f4911f40ebf4a8749380c94804ca65ee75d0464a",
+      "colours": "a02817f15e375973"
+    },
+    "crew/gun-looks-r001/icons/wicket-ballistic.mk2.aegis.webp": {
+      "sha256": "2fabc98ae2dfe895b8062cd000969942c4756e973281467a710f10974e1d5284",
+      "model": "db2c6a557b0c00e566d08a66fe28627f4fe56e033f06832d24cd7a90138ceade",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/wicket-ballistic.mk2.aurelian.webp": {
+      "sha256": "16f62745628dd1d6de42386161e3eee5d8175d7831d12d2e487e16c31930cc79",
+      "model": "db2c6a557b0c00e566d08a66fe28627f4fe56e033f06832d24cd7a90138ceade",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/wicket-ballistic.mk2.crystalline.webp": {
+      "sha256": "a98429a3082e7e75837a79423f5e52de3d7d56374f4f94d11e07a66a6d25062c",
+      "model": "db2c6a557b0c00e566d08a66fe28627f4fe56e033f06832d24cd7a90138ceade",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/wicket-ballistic.mk2.helix.webp": {
+      "sha256": "ae6165efab17e210d4c5a276b19e672592598e0dfc8c90a9bb7c7c81a3a189bd",
+      "model": "db2c6a557b0c00e566d08a66fe28627f4fe56e033f06832d24cd7a90138ceade",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/wicket-ballistic.mk2.webp": {
+      "sha256": "cd963c8df8de1b91ed2bac7356b62e8c7cc5a59f33ef887305d78f77343ba4bf",
+      "model": "db2c6a557b0c00e566d08a66fe28627f4fe56e033f06832d24cd7a90138ceade",
+      "colours": "a02817f15e375973"
+    },
+    "crew/gun-looks-r001/icons/wicket-ballistic.mk3.aegis.webp": {
+      "sha256": "dd5254dcb192e5c128db29d570e1f7fb34a208aeb35ff07953f1aab6a9a1b6b9",
+      "model": "ccb1d60e2dc98ad559a5d281c9ae83cf8f12d0f3d3709ed5959ae80fd829bf12",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/wicket-ballistic.mk3.aurelian.webp": {
+      "sha256": "ff89ffc6420cc5a631b51f8b3c07ca40e4e7af31ef1df1858babc1b1b4e82896",
+      "model": "ccb1d60e2dc98ad559a5d281c9ae83cf8f12d0f3d3709ed5959ae80fd829bf12",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/wicket-ballistic.mk3.crystalline.webp": {
+      "sha256": "8346bdcc3732cc95621eab7ac6a129e5c0d30fb88869b075fcb10ab43e64df79",
+      "model": "ccb1d60e2dc98ad559a5d281c9ae83cf8f12d0f3d3709ed5959ae80fd829bf12",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/wicket-ballistic.mk3.helix.webp": {
+      "sha256": "391eeb8fa8fd78cb44f079ff0d7a31f92cc780fc3abc1baeae997aebe6a62e89",
+      "model": "ccb1d60e2dc98ad559a5d281c9ae83cf8f12d0f3d3709ed5959ae80fd829bf12",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/wicket-ballistic.mk4.aegis.webp": {
+      "sha256": "d2d67181b8bce89c140348e57385b07c0bb5fc42ea2b9ecf69df6b9c536ffe81",
+      "model": "b984aaffb3f08c371accd90d734218e4901cca68bdc2b2a3423840501dcfbe24",
+      "colours": "cad6b5255502d00a"
+    },
+    "crew/gun-looks-r001/icons/wicket-ballistic.mk4.aurelian.webp": {
+      "sha256": "11d854b968d192081c64ec3a6e6e3c69bb03f4e0bb0fe60928579d796c9bc8b7",
+      "model": "b984aaffb3f08c371accd90d734218e4901cca68bdc2b2a3423840501dcfbe24",
+      "colours": "6b361ea0c7c51c53"
+    },
+    "crew/gun-looks-r001/icons/wicket-ballistic.mk4.crystalline.webp": {
+      "sha256": "3681a31a09591f6ad454b6541eaeef8bb89215736060f2ffa81c69e3035ac957",
+      "model": "b984aaffb3f08c371accd90d734218e4901cca68bdc2b2a3423840501dcfbe24",
+      "colours": "2ef4399801331b4c"
+    },
+    "crew/gun-looks-r001/icons/wicket-ballistic.mk4.helix.webp": {
+      "sha256": "a855a618bc53fd5024a501c404fef7a91715c35919904f3292868f8510d158b4",
+      "model": "b984aaffb3f08c371accd90d734218e4901cca68bdc2b2a3423840501dcfbe24",
+      "colours": "921d0bf3a1bc8898"
+    },
+    "crew/gun-looks-r001/icons/wicket-ballistic.mk4.webp": {
+      "sha256": "2e931f1bd8901a7ac0f83ba67e25291d1845b372b112ded235f55b3d0b983638",
+      "model": "b984aaffb3f08c371accd90d734218e4901cca68bdc2b2a3423840501dcfbe24",
+      "colours": "a02817f15e375973"
+    },
+    "crew/legendary-guns-r001/icons/legend-am20-headland.png": {
+      "sha256": "0eb39f3895757f376ab1c46fe1c9db6d3c72ea36708b0e681154d75fe8ecdae1",
+      "model": "0bdeb9e8009f4dde0b919dcf08ff3dae0f5eac44fbcf3ae06cf4747711d35f22",
+      "colours": "ce07539732b12b50"
+    },
+    "crew/legendary-guns-r001/icons/legend-br71-treeline.png": {
+      "sha256": "195c17a2648004a2d1ecfd90e37f9d3e5340759b21ada3d1ceb62c52cc833e18",
+      "model": "1d540097cb3fde487b3824f5dcd92019bffa3ce5a621c91199cae5e5f5eac3fc",
+      "colours": "10426fc6cf7e7818"
+    },
+    "crew/legendary-guns-r001/icons/legend-bs12-hatchway.png": {
+      "sha256": "0d31e823a2c42095427b40ec012f74c8b5564d120e82b287733914c95c5712b4",
+      "model": "775c8ba6d7ee43921e67a68efb19fd616a87834a7492f79ed553228ca36022de",
+      "colours": "5763d6cd8e50fbd3"
+    },
+    "crew/legendary-guns-r001/icons/legend-cb1-shearline.png": {
+      "sha256": "4e4c3fa52e9813a7359c15cc40a716acf21ac36450f40dc715f4133be6449ccf",
+      "model": "fbbde0cb398f435e97401d32fb6a12f3b183ffdb67ccb58fa8883f68f368784d",
+      "colours": "c0aabc7fd897dc52"
+    },
+    "crew/legendary-guns-r001/icons/legend-hg30-drumfire.png": {
+      "sha256": "41c489d780adcb58b37368f1288daba5c35a9b7c23e18b04544ab531f4e51a51",
+      "model": "15c4a333f041674adef14c8e73372ca0fce93284b25c2dd740e50246374369b0",
+      "colours": "ae607cba0c81e8d0"
+    },
+    "crew/legendary-guns-r001/icons/legend-hr12-bailiff.png": {
+      "sha256": "a791ed9be5febbc7b28f841d56c9c9f54647725fc1fa2b1ef546e7fac321d085",
+      "model": "7744ef8c6c55028ca95329b18d64c2b2960f898bfaf68d04e10bc0d536bf1c3b",
+      "colours": "edc9f9bcb300ca98"
+    },
+    "crew/legendary-guns-r001/icons/legend-la8-halyard.png": {
+      "sha256": "4c2e9e3ce49fe6b89eb0adf1dbdff4c9b17a0a87dfe66e52e0d42975badca2ed",
+      "model": "54c54d16a2dbc98de51178b273859a425335d0b9c038538dab52600e98c430a6",
+      "colours": "2ac0de4a619db377"
+    },
+    "crew/legendary-guns-r001/icons/legend-lp4-proctor.png": {
+      "sha256": "d84b9bafda9be1d423bdba6042105d9b03c723331bbb71b8c52b867618df5606",
+      "model": "f3298cb45c64655758bd8193d7b75383a2ac5b32b6bb1d36192513435482ea7c",
+      "colours": "181e0e5e7b7938c8"
+    },
+    "crew/legendary-guns-r001/icons/legend-ls9-tandem.png": {
+      "sha256": "496c16e83be360eb1e8afabb564fc90b05634b31840936a51ba8057a9ecbe6f5",
+      "model": "4e37b664fbac50307b0c97af91c9d5f47dff9146cae5247da9efab00f4846765",
+      "colours": "c2308a235ca98132"
+    },
+    "crew/legendary-guns-r001/icons/legend-lx14-plumbline.png": {
+      "sha256": "90daed61522d01688ea7052486fd8b6ae14b5177282e3052096448d83bfd63a0",
+      "model": "52cb0427305212815514d9002eff25383fdd33034fad3d7052e3e5e096490369",
+      "colours": "b697fed6226a7ec1"
+    },
+    "crew/legendary-guns-r001/icons/legend-pa21-mainstay.png": {
+      "sha256": "142392a25d7b08306a4ca5dc67bed9b82b9cef2126512fab47469dd9de4b23ae",
+      "model": "9ab8e81e6184d71e5dccb4432d38d503ef23acc8a5e3a74d81e8c742c4eb0885",
+      "colours": "2903fdeafa208ec9"
+    },
+    "crew/legendary-guns-r001/icons/legend-pc17-vedette.png": {
+      "sha256": "a69fcecb0259068b24591f8843f7577fac408764bf7765d1a75e47a6c93768b7",
+      "model": "6292a000cc0bd51ee1f596875e45c8fc451723e3064b3d12de11f76cab2f3b7f",
+      "colours": "208c6020d2ecf113"
+    },
+    "crew/legendary-guns-r001/icons/legend-pr2-overmatch.png": {
+      "sha256": "b96174a0bd0d5f2b8e52fd6ac6278152f1c05b44951ea4257df2dfcbe0e6946b",
+      "model": "4cfe5a63ae8627664c08f4117ebbcb3b6ce6bb44ed160ed2da9fbd12143ab013",
+      "colours": "4c0de1588faa26be"
+    },
+    "crew/legendary-guns-r001/icons/legend-ps16-scour.png": {
+      "sha256": "41d4ed747f5bd1eddcd54f33e7af353d9ee7db4bbbda8420bae84c60df5f28e0",
+      "model": "b75c1607850269c537429f182ab94ada808df1f1fe24c6b038ea02dab8487091",
+      "colours": "6c81be7eb036c85b"
+    },
+    "crew/legendary-guns-r001/icons/legend-sx5-stillwater.png": {
+      "sha256": "2ff71f7aaefacc7c58ff076ec1326c13a2fe58aa6661bc685f24b02eb61f3139",
+      "model": "5c82b9a716b21923004c66c0ce96de69baaa6db14d1ceb39b181f8c9eca2541c",
+      "colours": "92f7a3b6013109c1"
+    },
+    "crew/military-guns-r001/icons/bastion-ballistic.png": {
+      "sha256": "553aca19d9bbe33d36a3d2dd23bc5d5223de84b3253ffdea155bdf28f0489533",
+      "model": "8f92accaa3ecc3413144c4f38c8e603e3c48d934aa6f4e5d056e4f18743f0426",
+      "colours": "81cf79db5f889873"
+    },
+    "crew/military-guns-r001/icons/bulkhead-ballistic.png": {
+      "sha256": "20a451c62c079b8f3d21fbff095069e71dd81f85a01f435881c776651c200c27",
+      "model": "989a2ba9906aee2e7a97c543387ea85fd235e4116e08ed56ba437bae265fb33d",
+      "colours": "9838df95a1e3ecd1"
+    },
+    "crew/military-guns-r001/icons/drover-ballistic.png": {
+      "sha256": "1d32dc3f4ccedc8f93efb47a55727c62c864d4b297dd0a0830f04a38a130fbe9",
+      "model": "447983efd90314bf48a4645002811f5a57b3898aabbe6968b34313ea0671ec7a",
+      "colours": "8a2973a44feeed9a"
+    },
+    "crew/military-guns-r001/icons/mandrel-ballistic.png": {
+      "sha256": "c1924a7a66cdc7e0885b771b24f27f806bf00ae5d6c34b4fdca596cc503108f0",
+      "model": "fc4569621d0debffc83a12fab57cff51da0d6d7e502dc8b0d0fa80274edcd758",
+      "colours": "eebd958b2e186d68"
+    },
+    "crew/military-guns-r001/icons/outrider-ballistic.png": {
+      "sha256": "f80689caf8aa02b48f6c5b7676d28bc28a55955bc1a7208a632b0b93aaba6002",
+      "model": "271d83fdb1b5699ee7f8b946c095f26e821c2046e63e0bc7978030727397caa0",
+      "colours": "13bfd34bcec063da"
+    },
+    "crew/military-guns-r001/icons/palisade-ballistic.png": {
+      "sha256": "3a8c3f2bf5e4bf4bf4ffc126c092828daf9634f84ffd299f1ead934e8e8ad7cf",
+      "model": "c4d2c6f0b9e705c06c0f84c90f23796f090738ed636f0217b068856e2dbf6259",
+      "colours": "0d410fd1efb7757a"
+    },
+    "crew/military-guns-r001/icons/postern-ballistic.png": {
+      "sha256": "90d07bad6b7cccfbd530261d5bd531f407e283c6960917a7a8f4fbc54e9278bd",
+      "model": "14aad28651c5d97d4c60207f77ad72420ca1d3dd58aea99c4f04e7c86714f00e",
+      "colours": "0d0dd2bb2394b467"
+    },
+    "crew/military-guns-r001/icons/stockade-ballistic.png": {
+      "sha256": "3f7421e53442ef66cfd6fb9f59711aadb30a71ec844d2b2742015f7533c46555",
+      "model": "fbfea1ac1d5ab435e2786b382fa09a218115fe87c2c4134a19eac0d826859b7f",
+      "colours": "54317e4e0c45f7cb"
+    },
+    "crew/military-guns-r001/icons/traverse-ballistic.png": {
+      "sha256": "b2f0c3bfd849cf6e41bf5d5d8eaa6eb303459fbaad72555c642359a6258caf9e",
+      "model": "bb9bd2c001b43b45c1071b817b9ed6c024b652b0328ac5b17188ea40b5218339",
+      "colours": "846c532f50811053"
+    },
+    "crew/military-guns-r001/icons/vantage-ballistic.png": {
+      "sha256": "b87156b602fdaf37b960da5919fb5dab0af90d34c390bb2456c01b25926d71b5",
+      "model": "af3afecf110478244ae3b98f3170895940b4a4680080e745ddbea871fc7b4553",
+      "colours": "50a460292bcce9bf"
+    },
+    "crew/military-guns-r002/icons/abutment-ballistic.png": {
+      "sha256": "fff59a57feb2aacefd4a7923831de8bb0375b05ea3f63fef311ed6d8ed8445c0",
+      "model": "40c3a14d51bbff08a71ef975cb1fb11ded2597c3e101668ae150cb85976a0ad4",
+      "colours": "acdc51c5bbce3fba"
+    },
+    "crew/military-guns-r002/icons/barbican-ballistic.png": {
+      "sha256": "9b18a7da537bac507cbdab9c3bc3ae6fc1e16eafb680209a973c381eec849901",
+      "model": "b6e182d97be23388dbc336129fce1cd60c14af85fd9e3e0d5a4832927ba1f61e",
+      "colours": "e41c1b421b7af499"
+    },
+    "crew/military-guns-r002/icons/buttress-ballistic.png": {
+      "sha256": "bf6cc5800252e7ff96eb5744c27b138d326439d8349e1c2d14a0dfd4c29bf498",
+      "model": "2af225840b1e348d8e83e92c37af1ef4cc9c60aeefb212a2c2eb377cfc9bca19",
+      "colours": "acceb5b6264f0d72"
+    },
+    "crew/military-guns-r002/icons/cairn-ballistic.png": {
+      "sha256": "bc608819317f5f48da8bf3ef1f8212f2b69f0375e0ed10cb506d1ceda7516e60",
+      "model": "10cc6d34dbe4cb540caf3ddbe9e7abd03d9f08b093b03bb5a6bb42190deea1ab",
+      "colours": "d7afe3f39407e119"
+    },
+    "crew/military-guns-r002/icons/casemate-ballistic.png": {
+      "sha256": "89bcb7daec30d9989ed2c5b58962e53abdca0cd4f1cd577ddd8acc1a53746035",
+      "model": "4743935e138e70a6c868e6578d090729226942db9cae627ec79dc8e7f5a8ea94",
+      "colours": "8c06c41c31bfd767"
+    },
+    "crew/military-guns-r002/icons/culvert-ballistic.png": {
+      "sha256": "ec8e347ea0dec4c77397a9cb3e2a46c9766b7419c8610a04ee0745ee68594ba2",
+      "model": "a96919faf36d60db97a662cfcf90d482c10904b2da06f477cfd2c8cf792727d5",
+      "colours": "98c825f950384b0a"
+    },
+    "crew/military-guns-r002/icons/embrasure-ballistic.png": {
+      "sha256": "59e0e4c913c0aa6e44a9761eb006c1d76248ab6a3ddbff3c7b0a68cc1643586c",
+      "model": "75ae8f1ff2a62c9ae6c9fc334384b3b9b5c53bc2f387fdaa99f6143a452455ef",
+      "colours": "06ce2387d84287f9"
+    },
+    "crew/military-guns-r002/icons/escarp-ballistic.png": {
+      "sha256": "718a8e383f79077257ec3bffd3e0bf1d956a7646f0b7c63255e680331c0dcadd",
+      "model": "b9972b227aa436e3cd30b93c61699575eaadc7be9ed224674773cacee1cefe1a",
+      "colours": "4015c75c0b8c1eb8"
+    },
+    "crew/military-guns-r002/icons/gantry-ballistic.png": {
+      "sha256": "ed7e7874b83b7977e3990536a863c59b2612d3d1f9685f9ddda9aa16784ec30f",
+      "model": "6321228a74b9669f6ff635faa62a5ef40497b3b0540d5b95eb795202583099f9",
+      "colours": "d943639bfdb4b20c"
+    },
+    "crew/military-guns-r002/icons/glacis-ballistic.png": {
+      "sha256": "5cf8df2f506d480a9c30a128d5cabb8409e9756322f48a3fb4acbce6cefc88dc",
+      "model": "25ca86b356846e84534a92140f20aec7851eeaedb646a60181285e05a9d7f169",
+      "colours": "c1342b4fbf206d2d"
+    },
+    "crew/military-guns-r002/icons/hasp-ballistic.png": {
+      "sha256": "1be3658032ab8c253061e767851bf0e341024e1f81ecb7446bde1b1258e5bdb3",
+      "model": "e3b7a0fddde7102ed63799f12f87620e8f9449fe8bf310098fc588f408e45c2e",
+      "colours": "b610e5b8c27a01ed"
+    },
+    "crew/military-guns-r002/icons/merlon-ballistic.png": {
+      "sha256": "dcbfc464ccbf7b6669511882e6b885c7973c207a2df558115faca1539f03477f",
+      "model": "2326841e1ed2564af236c9cafaa36363f9da7988e4e6be99728308b516c1aa7a",
+      "colours": "4fab245fede351e7"
+    },
+    "crew/military-guns-r002/icons/parapet-ballistic.png": {
+      "sha256": "7aa71e9565bf892d7520e2ec7a2946b098fc310787b6db7793a22d7e48a0e69b",
+      "model": "e0b275f77938b5c8e789fb23462e0cfbd46367cd886102bc597a9c00a48e020d",
+      "colours": "e614ab4c9d3076ed"
+    },
+    "crew/military-guns-r002/icons/portcullis-ballistic.png": {
+      "sha256": "f614536d8417ac88c85d815d02b151a5fa84bff8c1ffc11dee7c5882a0a592b2",
+      "model": "173487c8d1cad18c0a2062f081154fb62a8980d0e84e414f0ba297defc463217",
+      "colours": "f6db9c3f7aaf4025"
+    },
+    "crew/military-guns-r002/icons/redoubt-ballistic.png": {
+      "sha256": "dfc50a5937680ed95a6264aaa0208291f362b9f60c1114b2347df5db4a963c4f",
+      "model": "9aeea06d34affc2c5ebaba884d5ae4fede0ba175024e9182c93177a45bb67a75",
+      "colours": "2b5dbbb7d46829cd"
+    },
+    "crew/military-guns-r002/icons/revet-ballistic.png": {
+      "sha256": "3b6f262e1f55385d352ebc0d3d7c95a78fca3ddfefeefefeff8f425f6e68ea31",
+      "model": "d34880bbefc1ff26bda11e3ace68122222bc1c2d5c1f39b403fdbc59cd68ea67",
+      "colours": "1452ae28b30198c4"
+    },
+    "crew/military-guns-r002/icons/sally-ballistic.png": {
+      "sha256": "9e5eee517151e619bdf1031bfdc4dea70b5a7f9b0ab2feda14ebabc42364dd88",
+      "model": "a232eea1c042098ec0db52f14e476c3d99df26fe9a169387191daddae9bb2b95",
+      "colours": "a48f28d803b03d39"
+    },
+    "crew/military-guns-r002/icons/sluice-ballistic.png": {
+      "sha256": "3eb8a02a1509cad9c32925683bce95aaf43a5fd8ffeebe3c5408041dc7341920",
+      "model": "94aebd6941899e0cf596245d17e476d28461ffe126df4f864d0497380769a13a",
+      "colours": "d9bab34aa8daaec1"
+    },
+    "crew/military-guns-r002/icons/tenon-ballistic.png": {
+      "sha256": "e8a1349032bf6c451a55e0bfc4d217b55c5517b3efa52ea6c5bacf5f952202bf",
+      "model": "99862de5ff9cb5bf80085759ac863d83b84555b48d9db193e488ed239cbc4bbf",
+      "colours": "9fd230f0e54005d1"
+    },
+    "crew/military-guns-r002/icons/turnstile-ballistic.png": {
+      "sha256": "3dca52856def8950b20262b96e68d3512b2a5d1ee85acec4f7a17bf3d4f0b0cd",
+      "model": "3e05bccad82315c186680506eb428f8b87f13d7e3f22d06f597c6cd83d711d31",
+      "colours": "3360224a12533677"
+    },
+    "crew/military-guns-r002/icons/wicket-ballistic.png": {
+      "sha256": "573fb608e780a495ed7dd5514767759d8d7b59684cc1ab04ee15c895c510b883",
+      "model": "ccb1d60e2dc98ad559a5d281c9ae83cf8f12d0f3d3709ed5959ae80fd829bf12",
+      "colours": "a02817f15e375973"
+    }
+  }
+}
