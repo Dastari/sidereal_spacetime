@@ -276,7 +276,8 @@ export const pactProjection = t.row("VisibleSkillPactRow", {
   kind: t.string(),
   shipId: t.string(),
   otherShipId: t.string(),
-  /** For the two pilots only: who the other one is, and why their ship cannot come along. */
+  /** For the two pilots only: who the other one is, and what keeps them apart: why their ship cannot
+   * come along, or that the guns of the umbrella are off. */
   name: t.string(),
   note: t.string(),
   /** The viewer gives it (and does not only take it). */
@@ -300,7 +301,12 @@ export function visiblePactsView(ctx: ReadContext) {
         name: mine
           ? (ctx.db.character.id.find(lead ? otherId : characterId)?.name ?? "")
           : "",
-        note: mine ? pact.note : "",
+        note: !mine
+          ? ""
+          : kind === UMBRELLA &&
+              !ctx.db.shipDefense.shipId.find(shipId)?.pilotId
+            ? "off"
+            : pact.note,
       },
     ];
   });

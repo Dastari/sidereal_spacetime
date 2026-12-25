@@ -202,8 +202,17 @@ test("an armed pilot with Umbrella asks the nearest pilot by itself, once in a w
   expect(accept(other.id)).toBe("This offer is over");
   expect(accept(mate.id)).toBe("");
   expect(p.seenBy(mate.id, "visibleSkillPacts")).toMatchObject([
-    { kind: "umbrella", lead: false, name: "Skilled" },
+    { kind: "umbrella", lead: false, name: "Skilled", note: "" },
   ]);
+  // Firing by hand turns the guns off: the two still belong together, but nobody is told of cover.
+  p.call((ctx) =>
+    worldModule.setShipDefense(ctx, { shipId: p.shipId, enabled: false }),
+  );
+  for (const pacts of [
+    p.see("visibleSkillPacts"),
+    p.seenBy(mate.id, "visibleSkillPacts"),
+  ])
+    expect(pacts).toMatchObject([{ note: "off" }]);
   // They part: the cover ends, and the next question waits its time.
   p.place(mate.shipId, 5_000, 5_000);
   p.place(other.shipId, 9_000, 5_000);

@@ -38,11 +38,20 @@ export function rescueState(
   shipId: string,
   /** The viewer owns the ship, and only the owner calls a tow. */
   own: boolean,
+  /** The doors to the outside. A room behind one is made to be opened to space. */
+  doors: readonly { readonly room: string | null }[] = [],
 ): RescueState | undefined {
-  const rooms = [...db.ownShipAtmosphere.iter()].filter(
-    (row) => row.shipId === shipId && !row.breathable,
-  );
+  const all = [...db.ownShipAtmosphere.iter()].filter(
+      (row) => row.shipId === shipId,
+    ),
+    rooms = all.filter((row) => !row.breathable);
   if (!rooms.length) return;
+  // Only the hold or the airlock stands open, and the rest of the ship has its air.
+  if (
+    rooms.length < all.length &&
+    rooms.every((row) => doors.some(({ room }) => room === row.compartmentId))
+  )
+    return;
   const tow = [...db.visibleShipTows.iter()].find((t) => t.shipId === shipId),
     berthed = [...db.ownStationBerth.iter()].some(
       (row) =>
