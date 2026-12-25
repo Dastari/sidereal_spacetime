@@ -15,6 +15,13 @@ it("repeats the same entry request after a pause while the server is behind", as
   await expect(pending).resolves.toBe("ok");
   expect(enter).toHaveBeenCalledTimes(2);
 });
+it("waits as well while a hit has the ship worked out anew", async () => {
+  const hit = new Error("SenderError: Ship systems recalculating after damage");
+  const order = vi.fn().mockRejectedValueOnce(hit).mockResolvedValue("ok");
+  const pending = enterOnFreshPower(order, () => true);
+  await vi.runAllTimersAsync();
+  await expect(pending).resolves.toBe("ok");
+});
 it("stops without power or context, for other errors and after repeated refusals", async () => {
   for (const [error, powered, attempts] of [
     [stale, false, 1],

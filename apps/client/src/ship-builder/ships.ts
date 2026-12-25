@@ -300,7 +300,7 @@ export function flightChecklist(
       next:
         open &&
         (fresh && !first
-          ? `The drones can begin now. This may also follow at the berth: ${open.hint[0]!.toLowerCase()}${open.hint.slice(1)}.`
+          ? `The drones can begin now. The rest may also follow at the berth. Next: ${open.hint[0]!.toLowerCase()}${open.hint.slice(1)}.`
           : `Next: ${open.hint[0]!.toLowerCase()}${open.hint.slice(1)}.`),
     };
   };
