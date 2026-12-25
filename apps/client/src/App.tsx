@@ -268,9 +268,9 @@ import {
 import { heldFor, onePress } from "./one-press";
 import { REACTOR_HAND_START_MS } from "@sidereal/sim/ship-power";
 import {
-  batteryNotice,
   batteryReading,
-  batteryWarnings,
+  NO_POWER_NOTICE,
+  powerNews,
   roomPower,
   useShipStores,
 } from "./ship-stores";
@@ -2032,19 +2032,6 @@ export default function App({
     constructionInstance?.id,
     prefabShip?.catalog.revision,
   );
-  const [batteryNews, setBatteryNews] =
-    useState<ReturnType<typeof batteryNotice>>();
-  const [warnOfBattery] = useState(batteryWarnings);
-  const batteryShip = constructionInstance?.id;
-  useEffect(() => {
-    const news = batteryShip && warnOfBattery(batteryShip, shipStores?.battery);
-    if (news) setBatteryNews(batteryNotice(news));
-  }, [batteryShip, shipStores, warnOfBattery]);
-  useEffect(() => {
-    if (!batteryNews) return;
-    const timer = setTimeout(setBatteryNews, 12_000, undefined);
-    return () => clearTimeout(timer);
-  }, [batteryNews]);
   const salvageBeams = useMemo(
     () => (prefabShip ? salvageProjectors(prefabShip.doc) : []),
     [prefabShip],
@@ -2361,6 +2348,19 @@ export default function App({
             row.instanceRevision === constructionInstance?.revision,
         )
       : undefined;
+  const lights = roomPower(shipStores, shipPower);
+  const [readPowerNews] = useState(powerNews),
+    [batteryNews, setBatteryNews] = useState<typeof NO_POWER_NOTICE>();
+  const powerShip = constructionInstance?.id;
+  useEffect(() => {
+    const news = powerShip && readPowerNews(powerShip, shipStores, lights);
+    if (news || news === null) setBatteryNews(news ?? undefined);
+  }, [powerShip, shipStores, lights, readPowerNews]);
+  useEffect(() => {
+    if (!batteryNews) return;
+    const timer = setTimeout(setBatteryNews, 12_000, undefined);
+    return () => clearTimeout(timer);
+  }, [batteryNews]);
   // Presentation eligibility is deliberately narrower than a readable ship view.
   // setIntent and scheduled consumption remain the authoritative validators.
   const field =
@@ -5716,7 +5716,7 @@ export default function App({
                 generationW: shipPower.generationW,
                 energyJ: shipPower.energyJ,
               },
-              lights: roomPower(shipStores, shipPower),
+              lights,
               reactors: shipStores?.reactors,
               stores: shipStores?.stores,
               damage: currentShipDamage?.map(
