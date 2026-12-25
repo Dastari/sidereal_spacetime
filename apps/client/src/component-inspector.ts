@@ -59,6 +59,14 @@ export type ComponentReadings = {
 };
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+/** Where a built-in part sits. A part in a socket is named after its mount frame. */
+const SEAT = {
+  top: "Stands on the roof",
+  face: "On the outer hull",
+  edge: "In the outer wall",
+  interior: "Inside the ship",
+};
+
 /** Join only the selected owner's ship. An empty persisted socket supersedes the prefab. */
 export function componentDirectory(
   source: SystemsDesignSource,
@@ -74,14 +82,13 @@ export function componentDirectory(
   const installed = new Map(
     doc.mounts.map((m) => [
       m.id,
-      { component: m.component, location: String(m.attach), origin: "Prefab" },
+      { component: m.component, location: SEAT[m.attach] },
     ]),
   );
   for (const s of here(data.slots)) {
     installed.set(s.mountId, {
       component: s.socketedItemId ? s.componentDefinitionId : "",
-      location: s.frameKind,
-      origin: "Socket",
+      location: describeFrameKind(s.frameKind),
     });
   }
   const parts = shipParts(doc, catalogRevision);
@@ -121,7 +128,7 @@ export function componentDirectory(
     const live: string[] = [];
     const throttle = output.get(prefabPartSourceId.mount(mount));
     if (d?.propulsion && throttle !== undefined)
-      live.push("Peak nozzle · " + Math.round(throttle * 100) + "%");
+      live.push("Thrust " + Math.round(throttle * 100) + "%");
     const share = data.short?.[id] ?? 1;
     if (d && data.off.has(id)) live.push("Switched off");
     else if (d && share <= 0)
@@ -138,15 +145,7 @@ export function componentDirectory(
       live.push(reading.running ? "Generator running" : "Generator stopped");
     if (d && reading && d.power.storageKwh > 0)
       live.push((reading.energyJ / 3600000).toFixed(2) + " kWh stored");
-    const location = m.location.includes(".")
-      ? describeFrameKind(m.location)
-      : m.location;
-    const details = [
-      m.origin +
-        " · " +
-        location +
-        (d ? " · " + d.family + " · " + d.sizeClass : ""),
-    ];
+    const details = [m.location];
     if (d) {
       details.push(
         "Rated · " +
@@ -157,7 +156,7 @@ export function componentDirectory(
       );
       if (d.power.generationKw)
         details.push("Rated output · " + d.power.generationKw + " kW");
-      if (d.propulsion) details.push("Drive requests · IFCS at helm");
+      if (d.propulsion) details.push("Flown from the helm");
     }
     const links = routes
       .filter((r) => r.fromNodeId === id || r.toNodeId === id)
@@ -225,11 +224,9 @@ export function componentDirectory(
       status:
         row?.kind === dev.kind ? sentence(row.state) : "No reading from here",
       details: [
-        spec.placement +
-          " · " +
-          (dev.kind === "button"
-            ? "Press locally when permitted"
-            : "Controlled by wired signals"),
+        dev.kind === "button"
+          ? "Pressed by hand, from beside it"
+          : "Works by its wires",
       ],
       links,
       ports: spec.ports.map(

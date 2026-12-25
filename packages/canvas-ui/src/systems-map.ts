@@ -526,7 +526,7 @@ export function createSystemsMapView(ui: CanvasUI) {
               });
               y += 22;
             }
-            write(entry.status, palette.gold);
+            write(entry.status, palette.text);
             const panel = mode === "Installed" ? entry.buttonId : undefined;
             if (panel) {
               y += 4;
