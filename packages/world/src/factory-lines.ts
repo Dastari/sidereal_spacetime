@@ -58,6 +58,7 @@ import {
 import { BUILD_MACHINES } from "@sidereal/sim/factory-build";
 import {
   changeOrder,
+  ofHands,
   serveOrders,
   setRecipe,
   startOrder,
@@ -704,7 +705,7 @@ function freeMachines(ctx: Context, line: LineRow) {
         ctx,
         holder,
         line.instanceId,
-        id,
+        ofHands(id) ?? id,
         "common",
         n,
         Infinity,

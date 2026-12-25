@@ -34,6 +34,7 @@ import { SHOP_PRICES } from "@sidereal/content/shop-economy";
 import { silencerItem } from "@sidereal/content/silencers";
 import { strippedParts } from "@sidereal/content/taking-apart";
 import {
+  isHandmade,
   itemLevelOf,
   shopOffers,
   STATION_SHOPS,
@@ -178,8 +179,10 @@ export function madeByPlayers(): readonly string[] {
     Object.values(BUILD_MACHINES).map(({ facility }) => facility),
   );
   const held = new Set(INVENTORY_DEFINITIONS.map((d) => d.id));
-  return [...keptProducts()].flatMap(([id, { recipe }]) => {
+  return [...keptProducts()].flatMap(([id, { id: product, recipe }]) => {
     if (!recipe || !facilities.has(recipe.facility) || !held.has(id)) return [];
+    // Guns and clothes by hand, but not what is given or belongs to somebody (#1436).
+    if (product.startsWith("item:") && !isHandmade(id)) return [];
     const { bufferUnits } = FACTORY_PROFILES[recipe.facility];
     return Object.keys(recipe.inputs).every((part) => held.has(nameOf(part))) &&
       recipe.output <= bufferUnits &&
