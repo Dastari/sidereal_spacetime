@@ -1,3 +1,4 @@
+import { actionHint } from "./input/actions";
 import { drawSlot, slotGrid, type SlotFeedback } from "./slot-grid";
 import type { CanvasUI } from "./toolkit";
 import { palette } from "./toolkit";
@@ -272,10 +273,13 @@ export function drawActionBar(
         { color: colors.border },
       );
     }
-    drawInputHint(ui, narrow ? cx - 8 : box.x + 4, box.y + 3, key, {
-      size: 16,
-      disabled,
-    });
+    drawInputHint(
+      ui,
+      narrow ? cx - 8 : box.x + 4,
+      box.y + 3,
+      actionHint(key, "foot"),
+      { size: 16, disabled },
+    );
     if (isQuick && (entry?.quantity ?? 0) > 1 && size >= 32)
       drawStackBadge(ui, box, entry?.quantity);
     else if (entry?.equipped && !options.assign)

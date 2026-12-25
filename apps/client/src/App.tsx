@@ -55,7 +55,8 @@ import {
   closesOutsideView,
   viewSwitch,
 } from "./vessel-view";
-import { evaSteering, EVA_HELP } from "./steering";
+import { evaSteering } from "./steering";
+import { evaHelp, listenForPlayer, playerControls } from "./player-input";
 import {
   itemDefinitionOf,
   weaponDefinitionOf,
@@ -1583,7 +1584,7 @@ export default function App({
     ? {
         reserves: evaSuitRow && evaReserves(evaSuitRow),
         label: evaStatusLabel(evaBody, evaShipPose, evaNowMicros, evaSuitRow),
-        help: EVA_HELP,
+        help: evaHelp(),
         maglock: false,
         stranded: evaBody.stranded,
         beacon: evaBody.returnEndsMicros > 0n,
@@ -4226,6 +4227,7 @@ export default function App({
                 scene,
                 live.current.uiState,
                 {
+                  controls: playerControls,
                   sharedEntry: {
                     join: () => sharedEntryActions.current.join(),
                     review: () => sharedEntryActions.current.review(),
@@ -5842,6 +5844,7 @@ export default function App({
     warhead,
   ]);
   // Physically held keys outlive an input-effect re-run (see retainsHeldInput).
+  useEffect(listenForPlayer, []);
   const inEva = !!evaView?.phase;
   const heldKeys = useRef(new Set<string>());
   clearControlsRef.current = () => {
@@ -5885,7 +5888,9 @@ export default function App({
   useEffect(() => {
     const keys = heldKeys.current;
     const context = heldInput.current;
-    const handover = createKeyHandover(keys);
+    const handover = createKeyHandover(keys, () =>
+      playerControls.ignoreHeldMove(),
+    );
     const continuity = createHelmContinuity();
     const transmitter = createIntentTransmitter<DbConnection>({
       now: () => performance.now(),
@@ -5963,6 +5968,7 @@ export default function App({
         suspended,
         windowOpen,
         loadingRef.current || !gui.current,
+        playerControls.move,
       );
       const evaPhase = live.current.evaPhase;
       if (evaPhase) {
@@ -5980,6 +5986,7 @@ export default function App({
               v,
               live.current.evaInShipFrame ? undefined : 0,
             ) ?? { dx: 0, dy: 0 },
+          playerControls.move,
         );
         const { facing, active: facingActive } = steering;
         transmitter.offer(c, steering.intent, false);
@@ -6019,7 +6026,7 @@ export default function App({
       if (seated)
         burner.offer(
           c,
-          !blocked && (keys.has("ShiftLeft") || keys.has("ShiftRight")),
+          !blocked && keys.has("afterburner"),
           relation,
           (enabled) =>
             c.reducers.setAfterburner({
@@ -6088,7 +6095,7 @@ export default function App({
         isEditableTarget(document.activeElement) ||
         gui.current?.blocked() !== false ||
         gui.current.movementBlocked() ||
-        gui.current.pointerBlocked()
+        (playerControls.device === "keyboard" && gui.current.pointerBlocked())
       ) {
         trigger.cancel();
         return;
@@ -6118,7 +6125,9 @@ export default function App({
       ) {
         if (!lock) {
           trigger.cancel();
-          setError("Aim at a ship and press L to lock, or select Standard.");
+          setError(
+            `Aim at a ship and press ${playerControls.word("lock")} to lock, or select Standard.`,
+          );
         }
         return;
       }
@@ -6173,7 +6182,7 @@ export default function App({
           ),
       );
     };
-    const press = (source: "mouse" | "key") => {
+    const press = (source: "mouse" | "key" | "button") => {
       view.current?.refreshHelmAim();
       trigger.hold(source, true);
       fireHelm();
@@ -6198,131 +6207,56 @@ export default function App({
         trigger.hold("mouse", false);
     };
     const stop = () => trigger.cancel();
-    const down = (e: KeyboardEvent) => {
-      if (isEditableTarget(e.target) || !actor?.connected || !ready) return;
-      const movement = [
-        "KeyW",
-        "KeyA",
-        "KeyS",
-        "KeyD",
-        "ShiftLeft",
-        "ShiftRight",
-      ].includes(e.code);
-      // Tab remains owned by the game throughout the accepted entry handoff.
-      // Visual preparation can block a view change without releasing focus to
-      // browser chrome. Kit/service dialogs retain their own focus handling.
+    // Lifting one finger must not stop the one that fires.
+    const leave = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") stop();
+    };
+    /** Every key, button and finger arrives here as an action. Returns true
+     * when it did something. */
+    const act = ({ id, down, repeat, source, stick }: ActionPress) => {
+      if (!down) {
+        if (id === "fire" || id === "fire-key")
+          trigger.hold(id === "fire" ? "button" : "key", false);
+        if (!stick) keys.delete(id);
+        send();
+        return;
+      }
+      if (isEditableTarget(document.activeElement)) return;
+      if (!actor?.connected || !ready) return;
+      const direction = DIRECTIONS.some((d) => d === id);
+      const held =
+        direction || id === "sprint" || id === "afterburner" || id === "spin";
+      // The view key remains owned by the game throughout the accepted entry
+      // handoff. Visual preparation can block a view change without releasing
+      // focus to browser chrome. Kit/service dialogs retain their own focus
+      // handling.
       if (
-        e.code === "Tab" &&
+        id === "view" &&
         !servicePanelOpen.current &&
         !gui.current?.blocked()
       ) {
-        e.preventDefault();
         keys.clear();
         send();
-        if (!e.repeat) toggleVesselView();
-        return;
+        if (!repeat) toggleVesselView();
+        return true;
       }
-      if (e.code === "KeyJ" && !e.repeat && questLogOpen.current) {
-        e.preventDefault();
+      if (id === "quests" && !repeat && questLogOpen.current) {
         closeServicePanel();
-        return;
+        return true;
       }
       if (
-        (servicePanelOpen.current && (!movement || seated)) ||
+        (servicePanelOpen.current && (!held || seated)) ||
         entryBlocked.current ||
         loadingRef.current ||
-        (movement && !seated
+        (held && !seated
           ? gui.current?.movementBlocked()
           : gui.current?.blocked())
       )
         return;
-      if (e.code === "KeyT" && seated) {
-        e.preventDefault();
-        if (!e.repeat) toggleDefense();
-        return;
-      }
-      if (e.code === "KeyG" && seated) {
-        e.preventDefault();
-        if (!e.repeat) toggleDark();
-        return;
-      }
-      if (e.code === "Space" && seated) {
-        e.preventDefault();
-        if (!e.repeat && !interior && live.current.weapons.active.count)
-          press("key");
-        return;
-      }
       const afoot =
         !seated && interior && !live.current.couch && !live.current.evaPhase;
-      if (e.code === "Space" && afoot) {
-        e.preventDefault();
-        if (!e.repeat) vault();
-        return;
-      }
-      if (e.code === "KeyC" && afoot) {
-        e.preventDefault();
-        if (!e.repeat) crouch(!live.current.crouched);
-        return;
-      }
-      // At the helm and in space X means something else, and no row has it.
-      if (e.code === "KeyX" && !e.repeat && interact("X")) {
-        e.preventDefault();
-        return;
-      }
-      if (e.code === "KeyX" && !e.repeat && live.current.evaPhase) {
-        // Suit stabiliser: hold (kill rotation and relative drift) or free (pure momentum).
-        e.preventDefault();
-        suitInput.toggle(live.current.evaSuitMode);
-        send();
-        return;
-      }
-      if (e.code === "KeyO" && !e.repeat && !seated) {
-        e.preventDefault();
-        view.current?.straightenView();
-        return;
-      }
-      if (e.code === "KeyQ" && !e.repeat && seated) {
-        e.preventDefault();
-        if (!stopField()) requestField(true);
-        send();
-        return;
-      }
-      if (e.code === "KeyJ" && !e.repeat) {
-        e.preventDefault();
-        openServicePanel("quests");
-        return;
-      }
-      if (e.code === "KeyX" && !e.repeat && live.current.cruiseRelation) {
-        e.preventDefault();
-        toggleCruise();
-        send();
-        return;
-      }
-      if (e.code === "KeyH" && !e.repeat) {
-        e.preventDefault();
-        toggleVisor();
-        return;
-      }
-      if (e.code === "KeyB" && !e.repeat && live.current.evaBeaconAvailable) {
-        e.preventDefault();
-        const current = connection.current;
-        if (current)
-          void perform(() => current.reducers.evaEmergencyReturn({}));
-        return;
-      }
-      if (e.code === "KeyV" && !e.repeat) {
-        e.preventDefault();
-        setCombatEnabled((v) => !v);
-        return;
-      }
-      if (e.code === "KeyE" && !e.repeat) {
-        e.preventDefault();
-        interact();
-        return;
-      }
-      if (movement) {
-        e.preventDefault();
-        if (!e.repeat && ["KeyW", "KeyS", "KeyA", "KeyD"].includes(e.code)) {
+      if (held) {
+        if (!repeat && direction) {
           const active = cruise.active || autopilot.active;
           // Walking off is getting up.
           if (!gui.current?.movementBlocked()) standUp();
@@ -6330,22 +6264,82 @@ export default function App({
           autopilot.cancel();
           if (active) refresh((v) => v + 1);
         }
-        handover.press(e.code, e.repeat);
+        if (!stick) handover.press(id, repeat);
         // Nobody sprints crouched: sprinting off gets up first.
+        const { move } = playerControls;
         if (
           afoot &&
           live.current.crouched &&
-          (keys.has("ShiftLeft") || keys.has("ShiftRight")) &&
-          ["KeyW", "KeyS", "KeyA", "KeyD"].some((code) => keys.has(code))
+          keys.has("sprint") &&
+          (move.x || move.y || DIRECTIONS.some((d) => keys.has(d)))
         )
           crouch(false);
         send();
+        return true;
       }
-    };
-    const up = (e: KeyboardEvent) => {
-      if (e.code === "Space") trigger.hold("key", false);
-      keys.delete(e.code);
-      send();
+      const once = (run: () => void) => {
+        if (!repeat) run();
+        return true;
+      };
+      switch (id) {
+        case "return-fire":
+          return once(toggleDefense);
+        case "dark":
+          return once(toggleDark);
+        case "fire":
+          // A mouse button brings its own place to aim at. On foot and in
+          // space the weapon in the hands listens for itself.
+          if (source === "keyboard" || !seated) return;
+          if (interior || !live.current.weapons.active.count) return;
+          return once(() => {
+            playerControls.holdAim();
+            press("button");
+          });
+        case "fire-key":
+          return once(() => {
+            if (!interior && live.current.weapons.active.count) press("key");
+          });
+        case "climb":
+          return afoot && once(vault);
+        case "crouch":
+          return afoot && once(() => crouch(!live.current.crouched));
+        case "sit":
+          return !repeat && interact("X");
+        case "stabilise":
+          // Hold (kill rotation and relative drift) or free (pure momentum).
+          return once(() => {
+            suitInput.toggle(live.current.evaSuitMode);
+            send();
+          });
+        case "straighten":
+          return once(() => view.current?.straightenView());
+        case "supercruise":
+          return once(() => {
+            if (!stopField()) requestField(true);
+            send();
+          });
+        case "quests":
+          return once(() => openServicePanel("quests"));
+        case "cruise":
+          if (!live.current.cruiseRelation) return;
+          return once(() => {
+            toggleCruise();
+            send();
+          });
+        case "visor":
+          return once(toggleVisor);
+        case "beacon":
+          if (!live.current.evaBeaconAvailable) return;
+          return once(() => {
+            const current = connection.current;
+            if (current)
+              void perform(() => current.reducers.evaEmergencyReturn({}));
+          });
+        case "combat":
+          return once(() => setCombatEnabled((v) => !v));
+        case "interact":
+          return once(() => void interact());
+      }
     };
     const blur = () => {
       keys.clear();
@@ -6364,13 +6358,12 @@ export default function App({
       keys.clear();
       send();
     };
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
+    const unlisten = playerControls.subscribe({ press: act });
     window.addEventListener("focus", send);
     window.addEventListener("blur", blur);
     document.addEventListener("visibilitychange", visibility);
     element.addEventListener("pointerdown", pointerDown);
-    element.addEventListener("pointerleave", stop);
+    element.addEventListener("pointerleave", leave);
     window.addEventListener("pointerup", pointerUp);
     window.addEventListener("pointercancel", pointerUp);
     window.addEventListener("blur", stop);
@@ -6399,7 +6392,7 @@ export default function App({
       view.current?.setWalkCommand();
       ticker.dispose();
       element.removeEventListener("pointerdown", pointerDown);
-      element.removeEventListener("pointerleave", stop);
+      element.removeEventListener("pointerleave", leave);
       window.removeEventListener("pointerup", pointerUp);
       window.removeEventListener("pointercancel", pointerUp);
       window.removeEventListener("blur", stop);
@@ -6409,9 +6402,8 @@ export default function App({
       // Keep a held walk key when only the deck view or scene settled; stop it
       // on unmount, seat change or an inactive session.
       if (!retainsHeldInput(context, heldInput.current)) keys.clear();
-      window.removeEventListener("keydown", down);
+      unlisten();
       transmitter.dispose();
-      window.removeEventListener("keyup", up);
       window.removeEventListener("focus", send);
       window.removeEventListener("blur", blur);
       document.removeEventListener("visibilitychange", visibility);
@@ -6442,7 +6434,10 @@ export default function App({
             !focused ||
             document.hidden ||
             (gui.current?.blocked() ?? true),
-          pointerBlocked: gui.current?.pointerBlocked() ?? true,
+          // A stick or a thumb aims without a pointer on the screen.
+          pointerBlocked:
+            playerControls.device === "keyboard" &&
+            (gui.current?.pointerBlocked() ?? true),
           weapon: row?.weaponItemId
             ? {
                 itemId: row.weaponItemId,
@@ -6503,6 +6498,12 @@ export default function App({
       error: (error) => setError(String(error)),
     });
     combatInputRef.current = input;
+    playerControls.aiming = () => {
+      const { uiState, weapons, combatEnabled, couch } = live.current;
+      return uiState.seated
+        ? !uiState.interior && !!weapons.active.count
+        : combatEnabled && !couch;
+    };
     const move = (event: PointerEvent) =>
       view.current?.setAimPointer(event.clientX, event.clientY);
     const down = (event: PointerEvent) => {
@@ -6521,26 +6522,40 @@ export default function App({
       if (event.button === 0) input.trigger(false);
     };
     const cancel = () => input.cancel();
-    // R reloads the equipped weapon while in combat (the inventory keeps R for rotation).
-    const key = (event: KeyboardEvent) => {
+    // Reload works while in combat only (the inventory has its own use for R).
+    const act = ({ id, down, repeat, source }: ActionPress) => {
+      if (id === "fire" && source !== "keyboard" && !down) {
+        input.trigger(false);
+        return;
+      }
       if (
-        event.code === "KeyR" &&
-        !live.current.uiState.seated &&
-        !event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        !entryBlocked.current &&
-        !loadingRef.current &&
-        !event.repeat &&
-        live.current.combatEnabled &&
-        !servicePanelOpen.current &&
-        !isEditableTarget(event.target) &&
-        !gui.current?.blocked()
-      ) {
+        !down ||
+        repeat ||
+        live.current.uiState.seated ||
+        entryBlocked.current ||
+        loadingRef.current ||
+        !live.current.combatEnabled ||
+        servicePanelOpen.current ||
+        isEditableTarget(document.activeElement) ||
+        gui.current?.blocked()
+      )
+        return;
+      if (id === "reload") {
         void input.reload();
+        return true;
+      }
+      // The mouse fires from its own pointer events, with a place to aim at.
+      if (id === "fire" && source !== "keyboard") {
+        playerControls.holdAim();
+        input.trigger(true);
+        return true;
       }
     };
-    window.addEventListener("keydown", key);
+    const unlisten = playerControls.subscribe({
+      press: act,
+      aim: ({ x, y }) => view.current?.aimTowards(x, y),
+      turn: (pixels, wheel) => view.current?.steerView(pixels, wheel),
+    });
     const blur = () => {
       focused = false;
       input.cancel();
@@ -6565,7 +6580,7 @@ export default function App({
       clearInterval(timer);
       if (combatInputRef.current === input) combatInputRef.current = null;
       input.dispose();
-      window.removeEventListener("keydown", key);
+      unlisten();
       element.removeEventListener("pointermove", move);
       element.removeEventListener("pointerdown", down);
       window.removeEventListener("pointerup", up);

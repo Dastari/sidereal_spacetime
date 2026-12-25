@@ -71,19 +71,19 @@ test("helm continuity rides a short reading gap for the same seat only", () => {
   expect(read(undefined, true)).toBeUndefined();
 });
 test("keys held while engaging are ignored until pressed again", () => {
-  const keys = new Set(["KeyW", "ShiftLeft"]);
+  const keys = new Set(["forward", "sprint"]);
   const handover = createKeyHandover(keys);
   handover.sync(true);
-  expect([...keys]).toEqual(["ShiftLeft"]);
-  handover.press("KeyW", true);
-  expect(keys.has("KeyW")).toBe(false);
+  expect([...keys]).toEqual(["sprint"]);
+  handover.press("forward", true);
+  expect(keys.has("forward")).toBe(false);
   handover.sync(true);
-  handover.press("KeyW", false);
+  handover.press("forward", false);
   handover.sync(true);
-  expect(keys.has("KeyW")).toBe(true);
+  expect(keys.has("forward")).toBe(true);
   handover.sync(false);
-  handover.press("KeyA", true);
-  expect(keys.has("KeyA")).toBe(true);
+  handover.press("left", true);
+  expect(keys.has("left")).toBe(true);
 });
 test("the burner sends edges and releases when the helm is lost", () => {
   const burner = createAfterburnerControl(),

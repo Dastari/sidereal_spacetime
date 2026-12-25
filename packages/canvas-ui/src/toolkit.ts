@@ -1,7 +1,20 @@
 import { canvasFont, loadCanvasFonts, type CanvasTypeface } from "./typography";
 import type { Layer } from "@babylonjs/core/Layers/layer";
 import { contains, type Rect } from "./layout";
-import { createPadInput, padKey, type PadCommand } from "./gamepad";
+import {
+  createPadInput,
+  padEvent,
+  padKey,
+  type PadCommand,
+  type PadWorld,
+} from "./gamepad";
+import type { ActionId } from "./input/actions";
+import {
+  arrowDirection,
+  nextInDirection,
+  type FocusDirection,
+} from "./input/focus-direction";
+import type { InputHint } from "./kit/display/input-hint";
 import { gameCursors } from "./cursors";
 import { choiceIndex, choiceLayout, stepValue } from "./glass-controls";
 import {
@@ -159,6 +172,9 @@ export interface GridNavigation {
   hint: string;
 }
 type Hit = {
+  /** Where it would be if its scroll area showed everything. Set for a control
+   * that is scrolled out of sight, so the arrow keys still find it. */
+  home?: Rect;
   grid?: GridNavigation;
   skipTab?: boolean;
   a11y?: GlassA11yMeta;
@@ -506,6 +522,10 @@ export class CanvasUI {
   keyboard = false;
   inputModality: GlassInputModality = "pointer";
   pointerType: CanvasPointerType = "mouse";
+  /** What a player presses for an action of the game, on the device in use. */
+  actionHints?: (id: ActionId) => readonly InputHint[];
+  /** Who has the controller while no window is open. */
+  padWorld?: PadWorld;
   private textInput?: TextInput;
   private get typing() {
     return (this.textInput ??= new TextInput(this));
@@ -856,13 +876,28 @@ export class CanvasUI {
     )
       return;
     const hit = this.hits.find((h) => h.id === this.focus && !h.disabled);
+    const direction = ["up", "down", "left", "right"].includes(command)
+      ? (command as FocusDirection)
+      : undefined;
     if (
       !this.blocked() &&
       command !== "menu" &&
       command !== "next" &&
       command !== "previous"
     ) {
-      if (["up", "down", "left", "right"].includes(command)) {
+      // A window that leaves the world in view is not modal, but is open.
+      if (this.padWorld && !this.padWorld.owns()) {
+        const code = padKey(command, "grid", true).code;
+        if (command === "back") this.key(padEvent("Escape"));
+        // A talk and a film answer the same keys on every device.
+        else if (code && this.shortcut(code)) this.invalidate();
+        else if (direction || command === "confirm") {
+          this.inputModality = "gamepad";
+          this.focusFirst();
+        }
+        return;
+      }
+      if (direction) {
         const grid = this.firstGrid();
         if (grid) {
           this.keyboard = true;
@@ -882,6 +917,11 @@ export class CanvasUI {
     ) {
       this.inputModality = "gamepad";
       this.invalidate();
+      return;
+    }
+    if (command === "alternate" && !hit?.grid && hit?.context) {
+      this.inputModality = "gamepad";
+      this.key(padEvent("ContextMenu"));
       return;
     }
     // Route through this canvas only. The world never receives synthetic keys.
@@ -911,6 +951,15 @@ export class CanvasUI {
         return;
       }
     }
+    if (
+      !own &&
+      direction &&
+      (!hit || (hit.edit && !hit.edit.step && !hit.grid && !hit.pad))
+    ) {
+      this.inputModality = "gamepad";
+      this.moveFocus(direction);
+      return;
+    }
     const { code, shiftKey } = padKey(
       command,
       this.picker || this.actionMenu
@@ -930,7 +979,81 @@ export class CanvasUI {
     if (!code) return;
     this.inputModality = "gamepad";
     if (code === "Tab" || hit?.grid) this.keyboard = true;
-    this.key(new KeyboardEvent("keydown", { key: code, code, shiftKey }));
+    this.key(padEvent(code, shiftKey));
+  }
+  private stops() {
+    return this.reachableHits().filter(
+      (h) =>
+        !h.disabled &&
+        !h.skipTab &&
+        (!h.drag || !!h.action || !!h.key) &&
+        // Not under another window.
+        (!!h.home ||
+          this.hitAt(h.rect.x + h.rect.w / 2, h.rect.y + h.rect.h / 2)?.id ===
+            h.id),
+    );
+  }
+  private setFocus(hit: Hit) {
+    this.focus = hit.id;
+    this.keyboard = true;
+    if (this.inputModality === "pointer") this.inputModality = "keyboard";
+    this.typing.selectOnFocus = true;
+    this.textInput?.sync();
+    this.invalidate();
+  }
+  /** Focus the first control of the window in front, below its title. */
+  focusFirst() {
+    const stops = this.stops();
+    const within = (p: Rect) =>
+      stops.filter((h) =>
+        contains(p, h.rect.x + h.rect.w / 2, h.rect.y + h.rect.h / 2),
+      );
+    const front = [...this.panels].reverse().find((p) => within(p).length > 0);
+    const inside = front ? within(front) : stops;
+    const first =
+      inside.find((h) => !front || h.rect.y >= front.y + 38) ?? inside[0];
+    if (!first) return false;
+    this.setFocus(first);
+    return true;
+  }
+  /** The control that lies in a direction from the focused one. */
+  focusInDirection(direction: FocusDirection) {
+    const stops = this.stops().map((hit) => ({
+      id: hit.id,
+      rect: hit.home ?? hit.rect,
+      hit,
+    }));
+    const from = stops.find((s) => s.id === this.focus);
+    return (
+      from &&
+      nextInDirection(
+        from.rect,
+        stops.filter((s) => s !== from),
+        direction,
+      )?.hit
+    );
+  }
+  /** Move the focus with an arrow key, a D-pad or a stick. Returns false when
+   * nothing lies that way. */
+  moveFocus(direction: FocusDirection) {
+    if (!this.stops().some((h) => h.id === this.focus))
+      return this.focusFirst();
+    const next = this.focusInDirection(direction);
+    if (next) this.setFocus(next);
+    return !!next;
+  }
+  /** The right stick scrolls whatever the focus is in. */
+  private padScroll(dy: number) {
+    const hit = this.hits.find((h) => h.id === this.focus);
+    const area = hit?.rect ??
+      this.panels.at(-1) ?? { x: 0, y: 0, w: this.width, h: this.height };
+    const x = area.x + area.w / 2,
+      y = area.y + area.h / 2;
+    const target = [...this.hits]
+      .reverse()
+      .find((h) => (h.wheel || h.surface) && contains(h.rect, x, y));
+    if (!target?.wheel?.(dy, 0)) this.scroll(dy, x, y);
+    this.invalidate();
   }
   private picker?: { trigger: string; index: number; keyboard: boolean };
   private clipboardRequest = 0;
@@ -1097,7 +1220,10 @@ export class CanvasUI {
       typeof navigator !== "undefined" &&
       typeof navigator.getGamepads === "function"
     )
-      this.controller = createPadInput((c) => this.padCommand(c));
+      this.controller = createPadInput((c) => this.padCommand(c), {
+        world: () => this.padWorld,
+        scroll: (dy) => this.padScroll(dy),
+      });
     window.addEventListener("keydown", this.key, true);
     window.addEventListener("blur", this.blur);
     window.addEventListener("paste", this.paste, true);
@@ -1855,6 +1981,9 @@ export class CanvasUI {
                 ),
               ),
       );
+    } else if (arrowDirection(e.key)) {
+      e.preventDefault();
+      this.moveFocus(arrowDirection(e.key)!);
     } else if ((e.shiftKey && e.code === "F10") || e.code === "ContextMenu") {
       e.preventDefault();
       if (hit)

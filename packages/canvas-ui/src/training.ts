@@ -1,3 +1,4 @@
+import { connectControls, type PlayerControls } from "./input/controls";
 import { createDiagnosticsUI } from "./diagnostics";
 import { drawMeterBar } from "./kit/charts";
 import { createCombobox, createSelect } from "./kit/choices/select";
@@ -227,13 +228,18 @@ export function createTrainingSettings(ui: CanvasUI, choose: Choose) {
 
 const WINDOW = "practice";
 const hints = [
-  { hint: ["W", "A", "S", "D"], label: "Move" },
-  { hint: "Shift", label: "Sprint" },
-  { hint: "C", label: "Crouch" },
-  { hint: "V", label: "Weapon" },
-  { hint: "R", label: "Reload" },
-  { hint: "H", label: "Visor" },
-];
+  {
+    hint: (["forward", "left", "back", "right"] as const).map((action) => ({
+      action,
+    })),
+    label: "Move",
+  },
+  { hint: { action: "sprint" }, label: "Sprint" },
+  { hint: { action: "crouch" }, label: "Crouch" },
+  { hint: { action: "combat" }, label: "Weapon" },
+  { hint: { action: "reload" }, label: "Reload" },
+  { hint: { action: "visor" }, label: "Visor" },
+] as const;
 export function createTrainingHud(
   canvas: HTMLCanvasElement,
   read: () => TrainingState,
@@ -245,6 +251,7 @@ export function createTrainingHud(
         "getDiagnostics" | "frameCapture"
       >
     | undefined,
+  controls?: PlayerControls,
 ) {
   const ui = new CanvasUI(canvas, undefined, {
     label:
@@ -271,6 +278,14 @@ export function createTrainingHud(
     ui.invalidate();
   };
   ui.escape = toggle;
+  if (controls) {
+    controls.toInterface = ({ id }) => {
+      if (id !== "menu") return false;
+      toggle();
+      return true;
+    };
+    connectControls(ui, controls, () => !open && !ui.blocked());
+  }
 
   function drawSettings(state: TrainingState) {
     const w = Math.min(340, ui.width - 20);

@@ -290,6 +290,8 @@ export function drawKeybindField(
     readonly mouse?: boolean;
     /** Read controller buttons instead of keys. */
     readonly gamepad?: boolean;
+    /** With `gamepad`: a button that only counts together with another one. */
+    readonly layer?: string;
     readonly clearable?: boolean;
     readonly reset?: () => void;
   },
@@ -328,8 +330,10 @@ export function drawKeybindField(
       );
       // The button that opened the field has to be let go first.
       if (!pressed.length) live.armed = true;
-      else if (live.armed) {
-        const [button] = pressed;
+      const others = pressed.filter((button) => button !== props.layer);
+      if (live.armed && others.length) {
+        const button =
+          (others.length < pressed.length ? `${props.layer}+` : "") + others[0];
         queueMicrotask(() => memory.capture === live && accept(button));
       }
     }

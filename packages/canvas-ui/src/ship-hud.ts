@@ -1,3 +1,4 @@
+import { actionHint } from "./input/actions";
 import type { FireActions, FireControl } from "./fire-control";
 import type { ShipRearm } from "./ship-rearm";
 import { uiTheme } from "@sidereal/ui/theme";
@@ -855,7 +856,7 @@ function drawSlots(ui: CanvasUI, r: Rect, slots: Slot[]) {
       {
         label: slot.label,
         icon: slot.icon,
-        hint: slot.key,
+        hint: actionHint(slot.key, "helm"),
         selected: slot.active,
         disabled: !slot.action,
         description: [

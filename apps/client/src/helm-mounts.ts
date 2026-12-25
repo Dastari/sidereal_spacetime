@@ -165,27 +165,26 @@ const RETRY_MS = 50;
 export function helmTrigger() {
   const due = new Map<string, number>();
   const busy = new Map<string, number>();
-  let mouse = false,
-    key = false,
-    scope = "",
+  const held = new Set<string>();
+  let scope = "",
     generation = 0;
   return {
-    hold(source: "mouse" | "key", held: boolean) {
-      if (source === "mouse") mouse = held;
-      else key = held;
+    hold(source: "mouse" | "key" | "button", down: boolean) {
+      if (down) held.add(source);
+      else held.delete(source);
     },
     cancel() {
-      mouse = key = false;
+      held.clear();
     },
     reset() {
       generation++;
-      mouse = key = false;
+      held.clear();
       due.clear();
       busy.clear();
       scope = "";
     },
     get held() {
-      return mouse || key;
+      return held.size > 0;
     },
     offer(
       id: string,
@@ -197,7 +196,7 @@ export function helmTrigger() {
       /** Whether the server reports a live charge on this mount. */
       charging: (mountId: string) => boolean = () => false,
     ) {
-      if (!mouse && !key) return;
+      if (!held.size) return;
       if (scope !== id) {
         due.clear();
         scope = id;

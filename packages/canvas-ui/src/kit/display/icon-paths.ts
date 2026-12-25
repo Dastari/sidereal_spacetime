@@ -3,6 +3,9 @@
 export type IconPath = readonly [stroke: string, tint?: string, solid?: string];
 
 export const commonIcons = {
+  hand: [
+    "M7 13.5V6.5A1.5 1.5 0 0 1 10 6.5V11.5V4.5A1.5 1.5 0 0 1 13 4.5V11.5V5.5A1.5 1.5 0 0 1 16 5.5V12V8.5A1.5 1.5 0 0 1 19 8.5V14.5A6 6 0 0 1 13 20.5H12A6 6 0 0 1 7.4 18.2L4 14.2A1.5 1.5 0 0 1 6.2 12.2L7 13.5",
+  ],
   "arrow-up": ["M12 19.5V4.5M6.5 10L12 4.5L17.5 10"],
   "arrow-down": ["M12 4.5V19.5M6.5 14L12 19.5L17.5 14"],
   "arrow-left": ["M19.5 12H4.5M10 6.5L4.5 12L10 17.5"],
