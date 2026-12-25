@@ -5565,6 +5565,7 @@ export const ShipTransit = __t.object("ShipTransit", {
   speed: __t.f64(),
   reason: __t.string(),
   holdTicks: __t.u32(),
+  ending: __t.string(),
 });
 export type ShipTransit = __Infer<typeof ShipTransit>;
 
