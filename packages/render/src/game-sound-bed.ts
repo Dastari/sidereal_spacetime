@@ -10,6 +10,8 @@ const cabins = ["21-station-quiet-v02", "25-cabin-a3-v01"];
 const combat = "19-riff-combat-v01";
 const quantum = "22-quantum-v02";
 const jumpFade = 6;
+const gateCharge = 4;
+const gateFade = 2.5;
 const restSeconds = 90;
 const dark = ["24-dark-bass-v03b", "24-dark-pulse-v05"];
 const field = ["23-uneasy-v01", "23-detuned-violin-v01", "23-close-v01"];
@@ -31,7 +33,10 @@ export function listMusic() {
     }),
   );
 }
-type State = Pick<SoundState, "scene" | "musicZone" | "musicSystemId" | "jump">;
+type State = Pick<
+  SoundState,
+  "scene" | "musicZone" | "musicSystemId" | "jump" | "jumpDrive"
+>;
 type Transport = Pick<
   Player,
   | "load"
@@ -290,20 +295,37 @@ export function createBeds(
           ? (loop.entry * score.beatsPerBar * 60) / score.bpm
           : undefined;
       const charging = travel && state.jump === "build-up";
+      // A gate can use the last four seconds of the recorded rise and
+      // continue straight through the travel loop, without a timer or seek.
+      // A ship drive has a variable, power-limited countdown instead.
+      const gate =
+        charging &&
+        state.jumpDrive?.phase !== "charging" &&
+        state.jumpDrive?.phase !== "opening";
+      const drive = charging && !gate;
       // Player snapshots the repeat bounds at play(). Hold the build-up
       // for as many passes as needed, then restore the authored travel loop.
-      const original = charging && loop ? { ...loop } : undefined;
+      const original = drive && loop ? { ...loop } : undefined;
       if (original && loop)
         Object.assign(loop, { entry: 0, exit: original.entry });
       const once = !override && field.includes(id);
       const options = {
         repeat: !once,
         intensity: 0,
-        from: charging ? 0 : (travel ?? 0),
+        from:
+          gate && travel
+            ? Math.max(0, travel - gateCharge)
+            : charging
+              ? 0
+              : (travel ?? 0),
       };
       let start = ctx.currentTime + 0.05;
       if (current) {
-        const overlap = id === quantum || current.id === quantum ? jumpFade : 2;
+        const overlap = gate
+          ? gateFade
+          : id === quantum || current.id === quantum
+            ? jumpFade
+            : 2;
         start = current.player.transitionTo(next as Player, {
           ...options,
           overlap,
@@ -324,7 +346,7 @@ export function createBeds(
         adaptive,
         attached: 0,
         loop,
-        travelFrom: charging ? travel : undefined,
+        travelFrom: drive ? travel : undefined,
         endsAt: once ? start + byId.get(id)!.seconds : undefined,
       };
       pending = undefined;
