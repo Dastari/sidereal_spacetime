@@ -25632,7 +25632,7 @@
     "group": "Equipment",
     "category": "Field equipment",
     "path": "/assets/crew/field-items-r001/field/part_silicon_wafer.glb",
-    "triangles": 1418,
+    "triangles": 1470,
     "materials": [
       "slot:accent@orion",
       "slot:dark@orion",
@@ -34577,6 +34577,81 @@
       "crew.suit_primary",
       "crew.suit_secondary",
       "crew.visor"
+    ]
+  },
+  {
+    "id": "equipment/skill-gear-r001/air",
+    "name": "Air",
+    "group": "Equipment",
+    "category": "Equipment models",
+    "path": "/assets/equipment/skill-gear-r001/air.glb",
+    "triangles": 3002,
+    "materials": [
+      "gear:amber",
+      "gear:dark",
+      "gear:glow",
+      "gear:green",
+      "gear:linen",
+      "gear:navy",
+      "gear:orange",
+      "gear:red",
+      "gear:steel",
+      "gear:white"
+    ]
+  },
+  {
+    "id": "equipment/skill-gear-r001/beacon",
+    "name": "Beacon",
+    "group": "Equipment",
+    "category": "Equipment models",
+    "path": "/assets/equipment/skill-gear-r001/beacon.glb",
+    "triangles": 2624,
+    "materials": [
+      "gear:amber",
+      "gear:dark",
+      "gear:glow",
+      "gear:navy",
+      "gear:steel",
+      "gear:white"
+    ]
+  },
+  {
+    "id": "equipment/skill-gear-r001/bench",
+    "name": "Bench",
+    "group": "Equipment",
+    "category": "Equipment models",
+    "path": "/assets/equipment/skill-gear-r001/bench.glb",
+    "triangles": 1332,
+    "materials": [
+      "gear:amber",
+      "gear:dark",
+      "gear:glow",
+      "gear:green",
+      "gear:navy",
+      "gear:orange",
+      "gear:red",
+      "gear:steel",
+      "gear:white"
+    ]
+  },
+  {
+    "id": "equipment/skill-gear-r001/triage",
+    "name": "Triage",
+    "group": "Equipment",
+    "category": "Equipment models",
+    "path": "/assets/equipment/skill-gear-r001/triage.glb",
+    "triangles": 2106,
+    "materials": [
+      "gear:amber",
+      "gear:dark",
+      "gear:glow",
+      "gear:green",
+      "gear:linen",
+      "gear:navy",
+      "gear:orange",
+      "gear:red",
+      "gear:steel",
+      "gear:white"
     ]
   },
   {

@@ -520,6 +520,7 @@ const NEVER_SHOWN = new Set([
   "activeCharacterSession",
   "constructionGrant",
   "stationTester",
+  "stationFound",
   "developerSession",
   "developerDraft",
   "developerDraftStep",

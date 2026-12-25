@@ -18,6 +18,7 @@
 import type { Identity } from "spacetimedb";
 import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
 import type { characterPlace } from "./character-place-tables";
+import { rowMemory } from "./access-marks";
 import { syncSight } from "./character-sight";
 import { headedInstances } from "./construction-instance-head";
 import { placedShips } from "./ship-place";
@@ -148,8 +149,15 @@ export function supportedBody(
  * `db.character` for views. A key without a place row falls back to the real table, which covers
  * the moment between an upgrade and the first world step.
  */
-function placedCharacters(db: PlaceDb) {
+function placedCharacters(db: PlaceDb, memory?: RowMemory) {
   const places = db.characterPlace!;
+  const placesOf = (owner: Identity): Iterable<Place> => {
+    const read = (from: Pick<Db, "characterPlace">) =>
+      from.characterPlace.by_owner.filter(owner);
+    return memory
+      ? memory.placesOf(owner, read)
+      : places.by_owner.filter(owner);
+  };
   function* rows(
     found: Iterable<Place>,
     real: () => Iterable<Character>,
@@ -165,16 +173,18 @@ function placedCharacters(db: PlaceDb) {
   return {
     id: {
       find: oncePerRun((id: string) => {
-        const place = places.id.find(id);
+        const place = memory
+          ? memory.ofCharacter("place", id, (from) =>
+              from.characterPlace.id.find(id),
+            )
+          : places.id.find(id);
         return place ? placedCharacter(db, place) : db.character.id.find(id);
       }),
     },
     by_owner: {
       filter: oncePerRun(
         (owner: Identity) => [
-          ...rows(places.by_owner.filter(owner), () =>
-            db.character.by_owner.filter(owner),
-          ),
+          ...rows(placesOf(owner), () => db.character.by_owner.filter(owner)),
         ],
         numberOf,
       ),
@@ -192,33 +202,53 @@ function placedCharacters(db: PlaceDb) {
 const numberOf = (owner: Identity) => owner.__identity__;
 /** Rows that say who somebody is and where they belong. A view asks for them again and again. */
 const ASKED_OFTEN = {
-  gameReadAccess: "owner",
-  activeCharacterSession: "owner",
-  worldAdmission: "characterId",
-  stationVisit: "characterId",
-  evaBody: "characterId",
-  constructionLocation: "characterId",
-  constructionDeck: "id",
-  constructionFlightBinding: "shipId",
-  gameShipAccess: "shipId",
-  ship: "id",
-} as const satisfies Partial<Record<keyof Db, string>>;
+  gameReadAccess: ["owner", "ofOwner"],
+  activeCharacterSession: ["owner", "ofOwner"],
+  worldAdmission: ["characterId", "ofCharacter"],
+  stationVisit: ["characterId", "ofCharacter"],
+  constructionLocation: ["characterId", "ofCharacter"],
+  constructionFlightBinding: ["shipId", "ofShip"],
+  gameShipAccess: ["shipId", "ofShip"],
+  ship: ["id", "ofShip"],
+  // No mark stands for these.
+  evaBody: ["characterId"],
+  constructionDeck: ["id"],
+  viewMark: ["id"],
+} as const satisfies Partial<
+  Record<keyof Db, readonly [string, Exclude<keyof RowMemory, "placesOf">?]>
+>;
+type RowMemory = NonNullable<ReturnType<typeof rowMemory>>;
 function placedDb(db: PlaceDb): object {
+  const memory = rowMemory(db);
   const out: PropertyDescriptorMap = {
-      character: { value: placedCharacters(db), enumerable: true },
+      character: { value: placedCharacters(db, memory), enumerable: true },
       ...placedShips(db as unknown as Parameters<typeof placedShips>[0]),
     },
     tables = db as unknown as Record<string, Record<string, object>>;
-  for (const [name, index] of Object.entries(ASKED_OFTEN))
-    if (tables[name]?.[index])
-      out[name] = {
-        enumerable: true,
-        value: tableOncePerRun(
-          tables[name],
-          index,
-          index === "owner" ? numberOf : undefined,
-        ),
-      };
+  for (const [name, [index, under]] of Object.entries(ASKED_OFTEN)) {
+    const table = tables[name],
+      found = table?.[index] as { find(key: unknown): unknown } | undefined;
+    if (!table || !found) continue;
+    const ask = under && (memory?.[under] as RowMemory["ofShip"] | undefined);
+    out[name] = {
+      enumerable: true,
+      value: tableOncePerRun(
+        table,
+        index,
+        index === "owner" ? numberOf : undefined,
+        ask &&
+          ((key) =>
+            ask(name, key as string, (from) =>
+              (
+                from as unknown as Record<
+                  string,
+                  Record<string, { find(key: unknown): unknown }>
+                >
+              )[name][index].find(key),
+            )),
+      ),
+    };
+  }
   if ((db as Partial<Db>).constructionInstanceHead)
     out.constructionInstance = {
       enumerable: true,

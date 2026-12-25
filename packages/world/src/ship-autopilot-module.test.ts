@@ -4,7 +4,6 @@ import { gateAdvice, gateWait, inGate } from "@sidereal/sim/jump-gate";
 import { DEFAULT_JUMP_GATE_SPEC } from "@sidereal/sim/transit-gate";
 import * as worldModule from "./index";
 import { pilotedShip } from "./pilot-test-support";
-import { STALE_SHIP_POWER_ERROR } from "./pilot-intent-guard";
 import { AUTOPILOT } from "./ship-autopilot";
 import { settleShip } from "./ship-running";
 import { updatePart } from "./ship-parts-kept";
@@ -219,12 +218,21 @@ test("a ship that nobody flies comes to rest by itself, a dead one drifts on", (
   expect(order(ship)!.active).toBe(false);
 }, 120_000);
 
-test("a server that is behind with the power says so, and does not blame the helm", () => {
+test("a server that is behind takes the orders of a pilot at the helm, and of nobody else", () => {
   const ship = pilotedShip("autopilot-behind");
+  const gate = () =>
+    ship.run(ship.pilot.auth, (ctx) =>
+      worldModule.requestShipTransit(ctx, {
+        ...{ operationId: "behind-gate", gateId: "no-such-gate" },
+        shipId: ship.shipId,
+      }),
+    );
   ship.advanceMicros(150_000n);
-  expect(() => fly(ship)).toThrow(STALE_SHIP_POWER_ERROR);
-  // The client asks again with a new number: after the next step of the world it goes.
-  ship.stepWorldTicks(1);
   fly(ship);
   expect(order(ship)).toMatchObject({ active: true });
+  expect(gate).toThrow("Transit gate not found");
+  ship.stepWorldTicks(1);
+  ship.helm(false);
+  ship.advanceMicros(150_000n);
+  expect(gate).toThrow("control station required");
 }, 120_000);

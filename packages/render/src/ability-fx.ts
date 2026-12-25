@@ -16,6 +16,7 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { setMeshRole } from "./mesh-roles";
+import type { SkillGearModels } from "./skill-gear";
 
 /** One skill at work on a body (the `visible_ability_cues` row). */
 export interface AbilityCueState {
@@ -80,6 +81,8 @@ function glowMaterial(scene: Scene, name: string, color: string) {
   return material;
 }
 
+/** How far before somebody on one knee the field bench stands. */
+const BENCH_M = 0.62;
 /** Heights over the feet where a throw begins and ends, and how long the streak behind it is. */
 const THROW_FROM_M = 1.35,
   THROW_TO_M = 1.1,
@@ -95,6 +98,7 @@ export function createAbilityFx(
     onMesh?: (mesh: AbstractMesh) => void;
     /** The medkit that flies, loaded for the first throw. Without it only its streak shows. */
     loadKit?: () => Promise<TransformNode>;
+    models?: SkillGearModels;
     now?: () => number;
   },
 ) {
@@ -114,6 +118,7 @@ export function createAbilityFx(
     size: number;
     lines: { mesh: Mesh; to: string }[];
     flight?: Flight;
+    bench?: TransformNode;
   }
   let kit: TransformNode | undefined,
     asked = false,
@@ -186,6 +191,7 @@ export function createAbilityFx(
     const root = options.bodyOf(entry.characterId)?.root,
       shown = !!root && !root.isDisposed() && root.isEnabled();
     entry.ring.setEnabled(shown);
+    entry.bench?.setEnabled(shown);
     for (const { mesh, to } of entry.lines) {
       const other = options.bodyOf(to)?.root,
         joined = shown && !!other && !other.isDisposed() && other.isEnabled();
@@ -198,6 +204,16 @@ export function createAbilityFx(
     if (!shown) return;
     entry.ring.position.copyFrom(root.position);
     entry.ring.position.y += 0.06;
+    if (entry.bench) {
+      const turn =
+        root.rotationQuaternion?.toEulerAngles().y ?? root.rotation.y;
+      entry.bench.rotation.y = turn;
+      // A body looks along its own -Z.
+      entry.bench.position
+        .set(Math.sin(turn), 0, Math.cos(turn))
+        .scaleInPlace(-BENCH_M)
+        .addInPlace(root.position);
+    }
     entry.ring.scaling.setAll(
       options.reducedMotion()
         ? entry.size
@@ -205,8 +221,9 @@ export function createAbilityFx(
             entry.pulse * Math.sin((performance.now() / 400) * Math.PI),
     );
   };
-  const remove = ({ ring, lines, flight }: Entry) => {
+  const remove = ({ ring, lines, flight, bench }: Entry) => {
     ring.dispose();
+    bench?.dispose();
     flight?.streak.dispose();
     flight?.kit?.dispose();
     for (const { mesh } of lines) mesh.dispose();
@@ -279,6 +296,11 @@ export function createAbilityFx(
             ),
             streak: beam("ability-streak"),
           };
+        }
+        if (ability === "field-bench" && options.models) {
+          entry.bench = new TransformNode("field-bench", scene);
+          entry.bench.parent = shipRoot;
+          void options.models.put("bench", entry.bench, material);
         }
         live.set(key, entry);
         place(entry);

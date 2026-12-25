@@ -2,7 +2,11 @@ import { expect, it } from "vitest";
 import { pirateNotice } from "./pirate-notice";
 
 type Db = Parameters<typeof pirateNotice>[0];
-const world = (stage: string | undefined, it?: { x: number; y: number }) => {
+const world = (
+  stage: string | undefined,
+  it?: { x: number; y: number },
+  patrol?: string,
+) => {
   const ships: Record<string, object | undefined> = {
     // The bow points to -x.
     own: { x: 1000, y: 0, heading: Math.PI / 2 },
@@ -18,6 +22,13 @@ const world = (stage: string | undefined, it?: { x: number; y: number }) => {
                 ...{ stageMicros: 0n, attackMicros: 20_000_000n },
               },
             ]
+          : []
+        ).values(),
+    },
+    ownPatrolNotices: {
+      iter: () =>
+        (patrol
+          ? [{ shipId: "watch", name: "Fiddler", stage: patrol }]
           : []
         ).values(),
     },
@@ -50,5 +61,18 @@ it("tells once that the pirate stopped, and nothing to a ship that met none", ()
   // Beaten is an end of its own.
   text(world("attack"));
   expect(text(world("beaten"))).toContain("given up");
+  // The wreck is what the fight pays, so it says where that is.
+  expect(text(world("beaten", { x: 1000, y: 232 }))).toContain(
+    "yours for 30 minutes. To starboard, 230 m away.",
+  );
   expect(text(world(undefined), "", 80)).toBeUndefined();
+});
+
+it("says that the patrol of a station comes, and what it does", () => {
+  const says = (stage: string, patrol: string) =>
+    text(world(stage, { x: 684, y: 0 }, patrol));
+  expect(says("warning", "coming")).toContain("Help is on its way: Fiddler");
+  expect(says("attack", "warning")).toContain("Fiddler tells it to stop");
+  expect(says("attack", "home")).not.toContain("Fiddler");
+  expect(says("leaving", "attack")).toContain("driven it off");
 });

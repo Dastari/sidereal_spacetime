@@ -505,3 +505,18 @@ test("an off-centre pilot pivot stays still through spin-up, steady turn and bra
     expect(state.y + s - 2 * c).toBeCloseTo(0, 7);
   }
 });
+
+test("the same request again gets the same answer, and nobody can change the remembered one", () => {
+  const list = [engine("left", -2), engine("right", 2), engine("mid", 0)],
+    ask = { fx: 0, fy: 1500, torque: 300 },
+    first = allocateThrust(list, mass, ask),
+    clean = structuredClone(first);
+  first.commands[0].throttle = 9;
+  first.achieved.fy = 9;
+  expect(allocateThrust(list, mass, ask)).toEqual(clean);
+  // Anything else is worked out anew.
+  const other = { ...ask, torque: -300 };
+  expect(allocateThrust(list, mass, other)).toEqual(
+    allocateThrust([...list], mass, other),
+  );
+});

@@ -14,4 +14,5 @@ export default __t.row({
   definitionId: __t.string().primaryKey().name("definition_id"),
   quantity: __t.u32(),
   refusal: __t.string(),
+  room: __t.u32(),
 });

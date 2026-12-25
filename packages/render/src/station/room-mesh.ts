@@ -93,6 +93,8 @@ const CEILING_M = 3.5;
  * meet in a corner, the ends of one would lie in the planes of the other. Not 1 to 3 mm: there are the
  * jambs of the doors. */
 const CORNER_M = { along: 0.0035, up: 0.0015 };
+/** Pieces of the furnishing that one walks below. */
+const DECK_ON_LEGS = /^(gantry|walkway)\.\d/;
 
 export interface StationRoomView {
   id: string;
@@ -535,6 +537,7 @@ export function* stationRoomSteps(
       const item: StationFurnitureItem = {
           at: wingToStation(wing, [row[1], row[2]]),
           turn,
+          legs: DECK_ON_LEGS.test(row[0]),
           draw: (solid, clear, far) =>
             dress(solid.at(x, y, 0, turn), clear.at(x, y, 0, turn), {
               row,

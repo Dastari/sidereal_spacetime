@@ -15,13 +15,11 @@ import { shipName } from "@sidereal/content/display-names";
 import { prefabById } from "@sidereal/content/prefabs";
 import { SHARED_SYSTEM_MAX_TOTAL_SHIPS } from "@sidereal/content/shared-system";
 import { SHIP_AMMO_DEFINITIONS } from "@sidereal/content/ship-ammunition";
-import {
-  ACUBENS,
-  HOME_SYSTEM,
-  STAR_SYSTEMS,
-} from "@sidereal/content/star-systems";
+import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
+import { WILD_GATES } from "@sidereal/content/wild-gates";
 import { canNavigate, ROCK_ROOM_M } from "@sidereal/sim/autopilot";
 import { shipToWorld } from "@sidereal/sim/eva";
+import { levelProgress } from "@sidereal/sim/progression";
 import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
 import {
   planToShipMetres,
@@ -47,7 +45,7 @@ import { rockInCircle, rocksOnTheWay } from "./asteroid-fields";
 import { isDead, isShipDestroyed } from "./combat-damage";
 import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
 import { deleteRows, forgetMoments, shipRows } from "./developer-rows";
-import { gridStorageOf } from "./grid-storage";
+import { cratesOnGrid } from "./grid-storage";
 import { armCrewShip } from "./crew-ship-rounds";
 import type world from "./index";
 import type { pirateBase, pirateShip } from "./pirate-tables";
@@ -86,8 +84,18 @@ type BaseRow = Infer<typeof pirateBase.rowType>;
 type Fix = { x: number; y: number };
 
 const GREGALE = ACUBENS.map.bodies.find(({ name }) => name === "Gregale")!;
-/** All figures are a proposal. No base may lie in the first system: beginners live there. */
-export const PIRATE_BASES = [
+const WILD_GATE = WILD_GATES[1];
+/** All figures are a proposal. A base in the first system, where beginners live, needs a station whose
+ * patrol comes to help, and spares whoever has not reached a level. */
+export const PIRATE_BASES: readonly (Fix & {
+  id: string;
+  systemId: string;
+  prefabId: string;
+  /** Its place counts from the middle of this station. The station's patrol must be on. */
+  station?: string;
+  /** Ships with nobody of this level aboard are left alone, unless they shoot first. */
+  fromLevel?: number;
+})[] = [
   {
     id: "gregale",
     systemId: ACUBENS.id,
@@ -96,11 +104,25 @@ export const PIRATE_BASES = [
     y: GREGALE.y + 2050,
     prefabId: "rj.s.jackal-plan",
   },
-] as const satisfies readonly (Fix & {
-  id: string;
-  systemId: string;
-  prefabId: string;
-})[];
+  {
+    id: "alisio",
+    systemId: ACUBENS.id,
+    /** In front of the wild gate at Alisio (#248), beyond the room that a gate keeps quiet. */
+    x: WILD_GATE.x + Math.sin(WILD_GATE.heading) * 1400,
+    y: WILD_GATE.y - Math.cos(WILD_GATE.heading) * 1400,
+    prefabId: "rj.s.jackal-plan",
+  },
+  {
+    id: "keystone-ice",
+    systemId: HOME_SYSTEM,
+    station: "keystone",
+    /** The middle of the Keystone ice field, 4.6 km north-west of the station. */
+    x: Math.cos(2.375) * 4600,
+    y: Math.sin(2.375) * 4600,
+    prefabId: "rj.s.jackal-plan",
+    fromLevel: 5,
+  },
+];
 export const PIRATES = {
   /** One ship in this time, while there is room in the stock. */
   buildMicros: 43_200_000_000n,
@@ -120,16 +142,27 @@ export const PIRATES = {
   lostSightM: 1000,
   lostSightMicros: 10_000_000n,
   wreckMicros: 1_800_000_000n,
-  /** So long after one has given up no other comes: whoever beat it can search the wreck. */
+  /** So long after one has given up or fled no other comes: whoever beat it can search the wreck. */
   restMicros: 600_000_000n,
 } as const;
 const SECOND = 1_000_000n,
   LOOK = 200_000n;
-const baseOf = (id: string) => PIRATE_BASES.find((b) => b.id === id);
-const apart = (a: Fix, b: Fix) => Math.hypot(a.x - b.x, a.y - b.y);
+/** Where a base is. Undefined: there is none, or its station is not there or has no patrol. */
+function baseOf(db: Context["db"], id: string) {
+  const base = PIRATE_BASES.find((b) => b.id === id);
+  if (!base?.station) return base;
+  const host = db.stationPlanHost.stationId.find(base.station);
+  return host && host.stage !== "off" && host.systemId === base.systemId
+    ? { ...base, x: host.x + base.x, y: host.y + base.y }
+    : undefined;
+}
+export const apart = (a: Fix, b: Fix) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** The stock at this moment: nothing is written while time goes by. */
-export function stockAt(row: BaseRow, now: bigint) {
+export function stockAt(
+  row: Pick<BaseRow, "ships" | "stock" | "stockMicros">,
+  now: bigint,
+) {
   const most = row.ships + PIRATES.spare;
   if (row.stock >= most) return { stock: most, stockMicros: now };
   const built = (now - row.stockMicros) / PIRATES.buildMicros;
@@ -151,10 +184,11 @@ export function setPirateBase(
     kind = "set-pirate-base",
     request = archiveJson(args);
   if (priorOperation(db, ctx.sender, args.operationId, kind, request)) return;
-  const base = baseOf(args.baseId),
+  const base = PIRATE_BASES.find((b) => b.id === args.baseId),
     now = ctx.timestamp.microsSinceUnixEpoch;
-  if (!base || (base.systemId as string) === HOME_SYSTEM)
-    throw new SenderError("No such base");
+  if (!base) throw new SenderError("No such base");
+  if (args.on && base.station && !patrolOn(db, base.station))
+    throw new SenderError("Turn on the patrol of its station first");
   if (!Number.isInteger(args.ships) || args.ships < 1 || args.ships > 5)
     throw new SenderError("1 to 5 ships at once");
   const { on, ships } = args,
@@ -164,6 +198,7 @@ export function setPirateBase(
       ...(old && old.ships === ships
         ? stockAt(old, now)
         : { stock: ships + PIRATES.spare, stockMicros: now }),
+      restMicros: old?.restMicros ?? 0n,
     };
   if (old) db.pirateBase.id.update(row);
   else db.pirateBase.insert(row);
@@ -176,6 +211,12 @@ export function setPirateBase(
     createdMicros: now,
   });
 }
+
+const patrolOn = (db: Context["db"], stationId: string) =>
+  !!db.stationPatrol.stationId.find(stationId)?.on;
+/** A patrol has told it to stop and shoots at it: no cargo is worth that. */
+const isDrivenOff = (db: Context["db"], shipId: string) =>
+  [...db.patrolShip.by_pirate.filter(shipId)].some((p) => p.stage === "attack");
 
 /** Ships with somebody alive aboard, and people outside. Read at most once in a step. */
 export function playersIn(ctx: Context, systemId: string) {
@@ -197,9 +238,11 @@ export function playersIn(ctx: Context, systemId: string) {
 }
 export type Players = ReturnType<typeof playersIn>;
 
-/** Whoever is here is left alone: the gate with its depot, and every station. */
+/** Whoever is here is left alone: a gate with its depot, and every station. */
 function quietPlace(db: Context["db"], systemId: string, at: Fix) {
   if (apart(at, ACUBENS.gate) < PIRATES.gateM) return true;
+  for (const gate of db.transitGateStructure.by_system.filter(systemId))
+    if (apart(at, gate) < PIRATES.gateM) return true;
   for (const host of db.stationPlanHost.by_system.filter(systemId))
     if (host.stage !== "off" && apart(at, host) < PIRATES.stationM) return true;
   return false;
@@ -208,14 +251,22 @@ function quietPlace(db: Context["db"], systemId: string, at: Fix) {
 const AMMO = new Set(SHIP_AMMO_DEFINITIONS.map(({ id }) => id));
 /** Goods on its cargo grid. Its own rounds are none. */
 function carriesCargo({ db }: Context, shipId: string) {
-  for (const { container } of gridStorageOf(db, shipId))
+  for (const { container } of cratesOnGrid(db, shipId))
     for (const item of db.inventoryItem.by_container.filter(container.id))
       if (item.quantity > 0 && !AMMO.has(item.definitionId)) return true;
   return false;
 }
 
-const systemOf = (depotId: string) =>
-  STAR_SYSTEMS.find(({ depot }) => depot.id === depotId)?.id;
+/** The highest level aboard. */
+function levelAboard({ db }: Context, shipId: string) {
+  let most = 0;
+  for (const { id } of db.character.by_ship.filter(shipId))
+    most = Math.max(
+      most,
+      Number(db.characterProgress.characterId.find(id)?.experience ?? 0n),
+    );
+  return levelProgress(most).level;
+}
 /** Supply ships with their goods still aboard (#1441). To a pirate they are ships like any other. */
 function supplyShips(db: Context["db"], systemId: string) {
   const found = new Map<string, ShipMotionRow>();
@@ -248,7 +299,7 @@ function placesOf(binding: ShipPrefabBinding): Places {
   return found;
 }
 /** What a ship fights and flies with, and how much of it works. */
-function fightingParts(ctx: Context, ship: ShipMotionRow) {
+export function fightingParts(ctx: Context, ship: ShipMotionRow) {
   const { shipId } = ship,
     rig = readShipArmament(ctx, shipId),
     binding = shipPrefabBinding(ctx.db, shipId);
@@ -278,7 +329,7 @@ function fightingParts(ctx: Context, ship: ShipMotionRow) {
   }) satisfies (TargetPart & { weight: number })[];
 }
 /** The helms of a ship, where the captain spares it. */
-function helmsOf(ctx: Context, ship: ShipMotionRow): Fix[] {
+export function helmsOf(ctx: Context, ship: ShipMotionRow): Fix[] {
   const binding = shipPrefabBinding(ctx.db, ship.shipId);
   if (!binding) return [];
   return helmMounts(binding.doc).flatMap((id) => {
@@ -291,7 +342,7 @@ function helmsOf(ctx: Context, ship: ShipMotionRow): Fix[] {
 /** Share of its main thrust that still works. */
 export const mainsLeft = (ctx: Context, ship: ShipMotionRow) =>
   shareLeft(fightingParts(ctx, ship), "main");
-function shareLeft(
+export function shareLeft(
   parts: ReturnType<typeof fightingParts>,
   kind: TargetPart["kind"],
 ) {
@@ -318,7 +369,7 @@ export function captainsAtTheHelm(ctx: Context) {
     ordered: (shipId: string) => captains.has(shipId),
     steer(ship: ShipMotionRow, definition: Definition) {
       const row = captains.get(ship.shipId),
-        base = row && baseOf(row.baseId);
+        base = row && baseOf(db, row.baseId);
       if (!row || !base) return;
       const envelope = flownEnvelope(db, ship.shipId, definition);
       if (!!envelope === row.stuckMicros > 0n)
@@ -374,7 +425,9 @@ export function flownEnvelope(
 const fledFrom = (db: Context["db"], row: Captain): Fix =>
   (row.targetShipId
     ? shipMotionOf<ShipMotionRow>(db, row.targetShipId)
-    : undefined) ?? ACUBENS.gate;
+    : undefined) ??
+  baseOf(db, row.baseId) ??
+  ACUBENS.gate;
 /** For the power of the ship: guns and shields rest in cruise. */
 export function captainCruises(db: Context["db"], row: Captain) {
   const ship =
@@ -383,7 +436,11 @@ export function captainCruises(db: Context["db"], row: Captain) {
       : undefined;
   return !!ship && cruisesFrom(ship, fledFrom(db, row));
 }
-function aimOf(db: Context["db"], row: Captain, target: ShipMotionRow): Fix {
+export function aimOf(
+  db: Context["db"],
+  row: { aimAt: string },
+  target: ShipMotionRow,
+): Fix {
   const binding = shipPrefabBinding(db, target.shipId),
     local = binding && placesOf(binding).get(row.aimAt);
   if (!local) return target;
@@ -431,9 +488,11 @@ function think(
   const { db } = ctx,
     { shipId } = row,
     now = ctx.timestamp.microsSinceUnixEpoch,
-    base = baseOf(row.baseId),
+    base = baseOf(db, row.baseId),
     ship = shipMotionOf<ShipMotionRow>(db, shipId);
-  if (!base || !ship) return void db.pirateShip.shipId.delete(shipId);
+  if (!ship) return void db.pirateShip.shipId.delete(shipId);
+  // Its station is gone.
+  if (!base) return goHome(ctx, row);
   const { ships: crewed, all } = players(ship.systemId),
     loaded = supplyShips(db, ship.systemId),
     ships = [...crewed, ...loaded.values()],
@@ -472,6 +531,13 @@ function think(
         (isRunningDark(db, id) || !scannersSee(ctx, ship, other)))
     )
       return [];
+    if (
+      base.fromLevel &&
+      !shotFirst &&
+      !loaded.has(id) &&
+      levelAboard(ctx, id) < base.fromLevel
+    )
+      return [];
     const cargo = loaded.has(id) || carriesCargo(ctx, id);
     if (!cargo && !shotFirst) return [];
     const theirs = fightingParts(ctx, other);
@@ -498,7 +564,8 @@ function think(
         guns: shareLeft(own, "gun"),
         mains: shareLeft(own, "main"),
         loaded: gunsLoaded(ctx, shipId),
-        recalled: !db.pirateBase.id.find(row.baseId)?.on,
+        recalled:
+          !db.pirateBase.id.find(row.baseId)?.on || isDrivenOff(db, shipId),
         target,
       });
   // It flees from the one it fought last, and that one reads that it is beaten.
@@ -546,9 +613,10 @@ function sendShip(
   players: (systemId: string) => Players,
 ) {
   const { db } = ctx,
-    base = baseOf(row.id),
+    base = baseOf(db, row.id),
     now = ctx.timestamp.microsSinceUnixEpoch;
-  if (!base || (base.systemId as string) === HOME_SYSTEM) return;
+  if (!base || (base.station && !patrolOn(db, base.station))) return;
+  if (now < row.restMicros) return;
   let out = 0;
   for (const ship of db.pirateShip.iter())
     if (
@@ -614,16 +682,17 @@ function goHome(ctx: Context, row: Captain) {
         (d) => d.hp < d.maxHp,
       ) && ![...db.shipVoxelDamage.by_ship.filter(shipId)].length,
     base = db.pirateBase.id.find(row.baseId);
-  if (!takeAway(ctx, row) || !whole || !base) return;
-  const { stock, stockMicros } = stockAt(
-    base,
-    ctx.timestamp.microsSinceUnixEpoch,
-  );
-  db.pirateBase.id.update({
-    ...base,
-    stock: Math.min(base.ships + PIRATES.spare, stock + 1),
-    stockMicros,
-  });
+  if (!takeAway(ctx, row) || !base) return;
+  const now = ctx.timestamp.microsSinceUnixEpoch,
+    { stock, stockMicros } = stockAt(base, now);
+  // Whoever drove one off has some peace.
+  const restMicros =
+    row.stage === "leaving" ? now + PIRATES.restMicros : base.restMicros;
+  if (whole || restMicros !== base.restMicros)
+    db.pirateBase.id.update({
+      ...{ ...base, restMicros, stockMicros },
+      stock: whole ? Math.min(base.ships + PIRATES.spare, stock + 1) : stock,
+    });
 }
 function clearWreck(
   ctx: Context,
@@ -700,7 +769,8 @@ export function ownPirateNotices(ctx: ReadContext) {
   const systemId = ctx.db.worldAdmission.characterId.find(actor.id)?.systemId;
   // Everybody in the system hears a supply ship that is shot at.
   const calls = [...ctx.db.freighter.iter()].flatMap((row) =>
-    row.stage !== "beaten" && systemOf(row.stationId) === systemId
+    row.stage !== "beaten" &&
+    shipMotionOf(ctx.db, row.shipId)?.systemId === systemId
       ? [...ctx.db.pirateShip.by_target.filter(row.shipId)]
           .filter(({ stage }) => stage === "attack")
           .map((pirate) => ({ ...pirate, stage: "hunting" }))

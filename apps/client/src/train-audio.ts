@@ -8,6 +8,7 @@ import type {
   BuildStageVisual,
 } from "@sidereal/sim/ship-build-queue";
 
+import { rotate } from "@sidereal/sim/eva";
 import { levelProgress } from "@sidereal/sim/progression";
 import { MINING_LIMITS } from "@sidereal/sim/mining";
 import { isFieldRawMaterial } from "@sidereal/content/asteroid-fields";
@@ -53,11 +54,17 @@ export function workReadings(
       radius: db.nearbyFieldAsteroids.id.find(b.rockId)?.radius,
     })),
     veins: [...db.nearbyFieldRockVeins.iter()],
-    /** The last shots of the ship that hit something. */
-    hits: [...db.visibleShipMountTraces.iter()]
-      .filter((t) => t.shipId === shipId && t.hit)
-      .map((t) => `${t.key} ${t.sequence}`)
-      .join(),
+    rocks: [...db.nearbyFieldAsteroids.iter()],
+    shapes: [...db.nearbyRockShapes.iter()],
+    impacts: [...db.visibleOrdnanceImpacts.iter()].filter(
+      (r) => r.hit && r.shipId === shipId,
+    ),
+    launchers: [...db.ownShipWeapons.iter()].filter(
+      (r) =>
+        r.shipId === shipId &&
+        /missile|torpedo/.test(r.component) &&
+        !r.unlimited,
+    ),
     chunks: new Map(
       [...db.visibleSalvageContainers.iter()]
         .filter((p) => p.kind === "ore_chunk")
@@ -118,11 +125,20 @@ const partsOf = (id: string, old: Work, now: Work) =>
         (id.includes("~") && rockId.startsWith(`${id}.`))) &&
       !old.veins.some((x) => x.rockId === rockId),
   );
+function rockHit(component: string) {
+  if (/missile|torpedo|flak/.test(component)) return "rock-blast";
+  return /laser|beam|plasma/.test(component) ? "rock-laser" : "rock-round";
+}
 export function createWorkSounds(
   play: (cue: SoundCue, level?: number) => void,
 ) {
-  let leakUntil = 0,
-    hitAt = -Infinity;
+  let leakUntil = 0;
+  // The server gathers fire before publishing a cut. Remember only the
+  // visible rock at our own impact, never a general "something was hit".
+  const impacts = new Map<
+    string,
+    { until: number; cue: "rock-round" | "rock-blast" | "rock-laser" }
+  >();
   let last:
     | {
         w: Work;
@@ -148,6 +164,13 @@ export function createWorkSounds(
     }
     const aboard =
       !!w.shipId && w.shipId === s.mountShipId && !s.stationWays && !s.eva;
+    if (
+      !aboard ||
+      !prev?.aboard ||
+      prev.w.shipId !== w.shipId ||
+      prev.s.selfCharacterId !== s.selfCharacterId
+    )
+      impacts.clear();
     const pressureRoom =
       aboard && room && w.pressure.some((r) => r.compartmentId === room)
         ? room
@@ -191,9 +214,16 @@ export function createWorkSounds(
       if (pressureRoom) soon.push("air-loss");
       if (w.beams.length) {
         bed("rock-beam", 0.48);
-        soon.push("vein-break", "ore-split", "cutter-bite");
+        soon.push("vein-break", "rock-laser", "rock-shatter", "cutter-bite");
       }
-      if (w.hits) soon.push("vein-break", "ore-split");
+      if (s.seated && w.launchers.length) soon.push("missile-load", "empty");
+      if (w.veins.length && s.pilotMounts?.length) {
+        soon.push("rock-shatter");
+        for (const { component } of s.pilotMounts) {
+          const cue = rockHit(component);
+          if (!soon.includes(cue)) soon.push(cue);
+        }
+      }
       if (w.chunks.size) soon.push("ore-catch", "hold-full");
       if (w.berthed || now) soon.push("hologram-open", "builder-clamp");
       if (now) {
@@ -272,6 +302,13 @@ export function createWorkSounds(
     }
     const items = new Map(old.items.map((i) => [i.id, i]));
     for (const item of w.items) {
+      // The accepted hand transfer already has its own cue. Do not stack the
+      // generic mass-gain pickup on top of a missile or a crate.
+      if (item.definitionId.startsWith("ship-ammo-")) {
+        const before = items.get(item.id);
+        if (!before || before.quantity < item.quantity) result.material = true;
+        continue;
+      }
       const cue = materialCue(item.definitionId);
       if (!cue) continue;
       if (!soon.includes(cue)) soon.push(cue);
@@ -300,6 +337,25 @@ export function createWorkSounds(
         }
       }
     if (!aboard || !prev.aboard || w.shipId !== old.shipId) return result;
+    if (s.seated && prev.s.seated) {
+      let loaded = false,
+        empty = false;
+      for (const row of w.launchers) {
+        const prior = old.launchers.find(
+          (m) => m.mountId === row.mountId && m.component === row.component,
+        );
+        if (!prior || row.ammoCapacity !== prior.ammoCapacity) continue;
+        if (row.ammoLeft > prior.ammoLeft) loaded = true;
+        if (
+          row.ammoLeft === 0 &&
+          prior.ammoLeft > 0 &&
+          row.lastFiredMicros > prior.lastFiredMicros
+        )
+          empty = true;
+      }
+      if (empty) play("empty", 0.52);
+      else if (loaded) play("missile-load", 0.6);
+    }
     if (w.full && !old.full) play("hold-full", 0.69);
     // Collection can follow the cut by many seconds. Salvage stow bumps
     // the receiving hold revision even when its inventory is out of reach.
@@ -322,7 +378,13 @@ export function createWorkSounds(
     )
       play("cutter-bite", 0.56);
     // Many tools may bite on the same tick. The last fracture wins over chips.
-    let chip = false;
+    let chip:
+      | "rock-round"
+      | "rock-laser"
+      | "rock-blast"
+      | "rock-shatter"
+      | "vein-break"
+      | undefined;
     for (const b of old.beams) {
       const before = old.veins.find((x) => x.rockId === b.rockId);
       if (!before || !before.remainingUnits) continue;
@@ -351,27 +413,78 @@ export function createWorkSounds(
           (!after.remainingUnits ||
             after.primaryMaterialId !== before.primaryMaterialId))
       ) {
-        play("vein-break", 0.64);
-        chip = false;
+        chip = parted ? "rock-shatter" : "vein-break";
         break;
       }
-      if (after && after.remainingUnits < before.remainingUnits) chip = true;
+      if (after && after.remainingUnits < before.remainingUnits)
+        chip = "rock-laser";
     }
-    // Rocks that the ship shoots at: the same sounds, under those of its guns.
-    if (w.hits && w.hits !== old.hits) hitAt = performance.now();
-    if (aboard && performance.now() - hitAt < 1500)
-      for (const before of old.veins) {
-        const { rockId } = before;
-        if (old.beams.some((b) => b.rockId === rockId)) continue;
-        const after = w.veins.find((v) => v.rockId === rockId);
-        if (!after && partsOf(rockId, old, w)) {
-          play("vein-break", 0.6);
-          chip = false;
-          break;
-        }
-        if (after && after.remainingUnits < before.remainingUnits) chip = true;
+    const time = performance.now();
+    const mark = (x: number, y: number, cue: ReturnType<typeof rockHit>) => {
+      const rock = old.rocks.find(
+        (r) => Math.hypot(x - r.x, y - r.y) <= r.radius + 0.5,
+      );
+      if (rock) impacts.set(rock.id, { cue, until: time + 750 });
+    };
+    for (const e of s.mountEvents ?? []) {
+      if (
+        e.shipId !== w.shipId ||
+        !e.hit ||
+        e.distanceM === undefined ||
+        e.localHeading === undefined ||
+        prev.s.mountEvents?.some(
+          (p) => p.key === e.key && p.sequence === e.sequence,
+        )
+      )
+        continue;
+      const mount = s.pilotMounts?.find((m) => m.mount === e.mountId);
+      if (!mount) continue;
+      const [x, y] = rotate([mount.x, mount.y], s.heading);
+      const angle = e.localHeading + s.heading;
+      mark(
+        s.x + x - Math.sin(angle) * e.distanceM,
+        s.y + y + Math.cos(angle) * e.distanceM,
+        rockHit(mount.component),
+      );
+    }
+    for (const e of w.impacts) {
+      if (!old.impacts.some((p) => p.id === e.id)) mark(e.x, e.y, "rock-blast");
+    }
+    for (const [id, hit] of impacts) {
+      const before = old.veins.find((r) => r.rockId === id);
+      const after = w.veins.find((r) => r.rockId === id);
+      if (
+        !before ||
+        time > hit.until ||
+        old.beams.some((b) => b.rockId === id)
+      ) {
+        impacts.delete(id);
+        continue;
       }
-    if (chip) play("ore-split", 0.52);
+      const shape = w.shapes.find((r) => r.rockId === id);
+      const chipped =
+        shape?.cellsLeft &&
+        shape.cellsLeft !== old.shapes.find((r) => r.rockId === id)?.cellsLeft;
+      if (partsOf(id, old, w)) chip = "rock-shatter";
+      else if (
+        after &&
+        (chipped || after.remainingUnits < before.remainingUnits)
+      )
+        chip ??= hit.cue;
+      else if (after) continue;
+      impacts.delete(id);
+    }
+    if (chip)
+      play(
+        chip,
+        {
+          "rock-round": 0.47,
+          "rock-blast": 0.56,
+          "rock-laser": 0.49,
+          "rock-shatter": 0.62,
+          "vein-break": 0.64,
+        }[chip],
+      );
     const was = prev.build;
     if (now && !was && !old.queue) play("hologram-open", 0.48);
     if (now && was && now.step === was.step) {
