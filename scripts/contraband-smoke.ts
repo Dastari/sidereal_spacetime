@@ -5,6 +5,7 @@
  * player on the same floor learns nothing of any of it.
  */
 import assert from "node:assert/strict";
+import { STARTING_CREDITS } from "../packages/content/src/currencies";
 import { KEYSTONE_PLAN } from "../packages/content/src/station-plan";
 import { tables } from "../packages/net/src/generated";
 import {
@@ -106,7 +107,7 @@ export async function contrabandSmoke(
     );
     const [seller, buyer] = HIDDEN_CONTACTS.keystone!;
     await reducers.claimTestAllowance({ operationId: `${run}-allowance` });
-    await wait(() => credits() > 0, "test credits");
+    await wait(() => credits() > STARTING_CREDITS, "test credits");
 
     // Nothing to see, and nothing to be told, until one stands right beside it.
     assert.equal(db.ownContrabandOffers.count(), 0n);
