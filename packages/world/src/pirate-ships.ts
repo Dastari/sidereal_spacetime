@@ -15,7 +15,11 @@ import { shipName } from "@sidereal/content/display-names";
 import { prefabById } from "@sidereal/content/prefabs";
 import { SHARED_SYSTEM_MAX_TOTAL_SHIPS } from "@sidereal/content/shared-system";
 import { SHIP_AMMO_DEFINITIONS } from "@sidereal/content/ship-ammunition";
-import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
+import {
+  ACUBENS,
+  HOME_SYSTEM,
+  STAR_SYSTEMS,
+} from "@sidereal/content/star-systems";
 import { canNavigate, ROCK_ROOM_M } from "@sidereal/sim/autopilot";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
@@ -205,6 +209,20 @@ function carriesCargo({ db }: Context, shipId: string) {
     for (const item of db.inventoryItem.by_container.filter(container.id))
       if (item.quantity > 0 && !AMMO.has(item.definitionId)) return true;
   return false;
+}
+
+const systemOf = (depotId: string) =>
+  STAR_SYSTEMS.find(({ depot }) => depot.id === depotId)?.id;
+/** Supply ships with their goods still aboard (#1441). To a pirate they are ships like any other. */
+function supplyShips(db: Context["db"], systemId: string) {
+  const found = new Map<string, ShipMotionRow>();
+  if (db.freighter.count() === 0n) return found;
+  for (const { shipId, stage } of db.freighter.iter()) {
+    if (stage !== "hauling" && stage !== "fleeing") continue;
+    const ship = shipMotionOf<ShipMotionRow>(db, shipId);
+    if (ship?.systemId === systemId) found.set(shipId, ship);
+  }
+  return found;
 }
 
 type Places = ReadonlyMap<string, readonly [number, number]>;
@@ -413,7 +431,9 @@ function think(
     base = baseOf(row.baseId),
     ship = shipMotionOf<ShipMotionRow>(db, shipId);
   if (!base || !ship) return void db.pirateShip.shipId.delete(shipId);
-  const { ships, all } = players(ship.systemId),
+  const { ships: crewed, all } = players(ship.systemId),
+    loaded = supplyShips(db, ship.systemId),
+    ships = [...crewed, ...loaded.values()],
     leaving = row.stage === "leaving",
     near = leaving ? PIRATES.lostSightM : PIRATES.aloneM,
     alone = !all.some((p) => apart(p, ship) < near),
@@ -449,7 +469,7 @@ function think(
         (isRunningDark(db, id) || !scannersSee(ctx, ship, other)))
     )
       return [];
-    const cargo = carriesCargo(ctx, id);
+    const cargo = loaded.has(id) || carriesCargo(ctx, id);
     if (!cargo && !shotFirst) return [];
     const theirs = fightingParts(ctx, other);
     if (!theirs.some((p) => p.works)) return [];
@@ -669,14 +689,22 @@ export function removeShip(ctx: Context, shipId: string) {
 export function ownPirateNotices(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.shipId) return [];
-  return [...ctx.db.pirateShip.by_target.filter(actor.shipId)].map(
-    ({ shipId, stage, stageMicros }) => ({
-      ...{ shipId, stage, stageMicros },
-      name: ctx.db.ship.id.find(shipId)?.name ?? "",
-      attackMicros:
-        stage === "warning"
-          ? stageMicros + BigInt(CAPTAIN.warningS) * SECOND
-          : stageMicros,
-    }),
+  const systemId = ctx.db.worldAdmission.characterId.find(actor.id)?.systemId;
+  // Everybody in the system hears a supply ship that is shot at.
+  const calls = [...ctx.db.freighter.iter()].flatMap((row) =>
+    row.stage !== "beaten" && systemOf(row.stationId) === systemId
+      ? [...ctx.db.pirateShip.by_target.filter(row.shipId)]
+          .filter(({ stage }) => stage === "attack")
+          .map((pirate) => ({ ...pirate, stage: "hunting" }))
+      : [],
   );
+  const own = [...ctx.db.pirateShip.by_target.filter(actor.shipId)];
+  return [...own, ...calls].map(({ shipId, stage, stageMicros }) => ({
+    ...{ shipId, stage, stageMicros },
+    name: ctx.db.ship.id.find(shipId)?.name ?? "",
+    attackMicros:
+      stage === "warning"
+        ? stageMicros + BigInt(CAPTAIN.warningS) * SECOND
+        : stageMicros,
+  }));
 }

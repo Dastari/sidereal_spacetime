@@ -38,6 +38,9 @@ export interface StarSystem {
   bodies: readonly SystemBodySeed[];
   map: SystemMapDocument;
   depot: ServiceDepot;
+  /** The way of the depot's supply ship, seen from the depot (m): where it leaves supercruise, and where
+   * it stops and unloads. */
+  supplyWay: { from: { x: number; y: number }; to: { x: number; y: number } };
   /** How the rocks of its fields look; it says nothing about what is in them. */
   rocks: "stone" | "ice";
   /** Where its jump gate stands, and which way ships fly in. They come out the other way round. */
@@ -231,6 +234,8 @@ export const ACUBENS: StarSystem = {
     y: GATE.y,
     radiusM: 250,
   },
+  // From beyond the ice rocks, between them, to a place beside the way of the gate (#1441).
+  supplyWay: { from: { x: 330, y: 3_800 }, to: { x: 150, y: 170 } },
   rocks: "ice",
   gate: GATE,
 };

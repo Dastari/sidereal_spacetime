@@ -20,6 +20,8 @@ import {
   type DeliveryRoute,
 } from "@sidereal/content/shop-economy";
 import { SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
+import { STAR_SYSTEMS, type StarSystem } from "@sidereal/content/star-systems";
+import { DEPOT_SHOP } from "@sidereal/content/service-depots";
 import { shopOffers, STATION_SHOPS } from "@sidereal/content/station-shops";
 import { ROCK_ROOM_M } from "@sidereal/sim/autopilot";
 import {
@@ -89,6 +91,10 @@ type Freighter = Infer<typeof freighter.rowType>;
 type Host = NonNullable<
   ReturnType<Context["db"]["stationPlanHost"]["stationId"]["find"]>
 >;
+/** A place that supply ships come to: a station with berths, or a depot in open space. */
+type Place = Fix & { stationId: string; systemId: string } & (
+    { host: Host } | { way: StarSystem["supplyWay"] }
+  );
 type Delivery = ReturnType<typeof deliveriesOf>[number];
 type Fix = { x: number; y: number };
 
@@ -123,6 +129,20 @@ export function setFreighters(
   });
 }
 
+const DEPOTS: readonly Place[] = STAR_SYSTEMS.map(
+  ({ id, depot: { id: stationId, x, y }, supplyWay: way }) => ({
+    ...{ stationId, systemId: id, x, y, way },
+  }),
+);
+const hosted = (host: Host): Place => ({
+  ...{ stationId: host.stationId, systemId: host.systemId },
+  ...{ x: host.x, y: host.y, host },
+});
+function placeOf(db: Db, stationId: string) {
+  const host = db.stationPlanHost.stationId.find(stationId);
+  return host ? hosted(host) : DEPOTS.find((d) => d.stationId === stationId);
+}
+
 /** What the shops say about the ship of this visit, besides its time. */
 export function freighterNews(db: Db, id: string, arrivesMicros: bigint) {
   const trip = db.freighterTrip?.id.find(id);
@@ -135,7 +155,17 @@ interface Course {
   station: Fix & { radius: number };
 }
 const courses = new Map<string, Course | undefined>();
-function courseOf(db: Db, host: Host, delivery: Delivery): Course | undefined {
+function courseOf(
+  db: Db,
+  place: Place,
+  delivery: Delivery,
+): Course | undefined {
+  if (!("host" in place))
+    return {
+      to: from(place, place.way.to),
+      station: { x: place.x, y: place.y, radius: DEPOT_CLEAR_M },
+    };
+  const { host } = place;
   const route = delivery.route as DeliveryRoute,
     kept = db.stationDeliveryShip.id.find(delivery.id),
     berthed =
@@ -175,13 +205,23 @@ function courseOf(db: Db, host: Host, delivery: Delivery): Course | undefined {
     };
   }
 }
+/** From the middle of a depot. */
+const from = ({ x, y }: Fix, by: Fix) => ({ x: x + by.x, y: y + by.y });
+/** The gate where a depot stands, without the ship itself. */
+const DEPOT_CLEAR_M = 110;
 /** Its station, with room for a ship this wide. */
 const roundStation = ({ station }: Course, wide: number) => ({
   ...station,
   radius: station.radius + wide,
 });
-/** From the jump gate it comes through. A system without one has only the scenery. */
-function wayOf(db: Db, host: Host, course: Course) {
+/** From the jump gate it comes through. A system without one has only the scenery. The ship of a depot
+ * comes from the rest of the system. */
+function wayOf(db: Db, place: Place, course: Course) {
+  if (!("host" in place))
+    return freighterWay(from(place, place.way.from), course.to, [
+      roundStation(course, 25),
+    ]);
+  const { host } = place;
   let gate: Fix | undefined;
   for (const row of db.transitGateStructure.by_system.filter(host.systemId))
     if (
@@ -222,9 +262,9 @@ export function freightersAtTheHelm(ctx: Context) {
           stuckMicros: envelope ? 0n : nowOf(ctx),
         });
       if (!envelope) return;
-      const host = db.stationPlanHost.stationId.find(row.stationId),
+      const place = placeOf(db, row.stationId),
         delivery = db.stationDelivery.id.find(row.deliveryId),
-        course = host && delivery && courseOf(db, host, delivery);
+        course = place && delivery && courseOf(db, place, delivery);
       const wide = shipPrefabBinding(db, ship.shipId)?.eva.radiusM ?? 30,
         round = (goal: Fix) =>
           roundRocks(
@@ -243,7 +283,7 @@ export function freightersAtTheHelm(ctx: Context) {
             ],
             wide,
           );
-      return row.stage === "fleeing"
+      return row.stage !== "hauling"
         ? fleeSteering(ship, fledFrom(db, row), envelope, round)
         : course
           ? haulSteering(ship, course.to, envelope, round)
@@ -253,11 +293,11 @@ export function freightersAtTheHelm(ctx: Context) {
 }
 const fledFrom = (db: Context["db"], row: Freighter): Fix =>
   shipMotionOf<ShipMotionRow>(db, row.threatShipId) ??
-  db.stationPlanHost.stationId.find(row.stationId) ?? { x: 0, y: 0 };
+  placeOf(db, row.stationId) ?? { x: 0, y: 0 };
 /** For the power of the ship: guns and shields rest in cruise. */
 export function freighterCruises(db: Context["db"], row: Freighter) {
   const ship =
-    row.stage === "fleeing"
+    row.stage === "fleeing" || row.stage === "leaving"
       ? shipMotionOf<ShipMotionRow>(db, row.shipId)
       : undefined;
   return !!ship && cruisesFrom(ship, fledFrom(db, row));
@@ -289,16 +329,16 @@ export function stepFreighters(ctx: Context, previous: bigint | undefined) {
       )
         db.freighterTrip.id.delete(trip.id);
   if (!isOn(db)) return;
-  for (const host of db.stationPlanHost.iter())
-    if (host.stage !== "off")
-      for (const delivery of deliveriesOf(ctx, host.stationId))
-        wake(ctx, host, delivery, players);
+  const hosts = [...db.stationPlanHost.iter()].filter((h) => h.stage !== "off");
+  for (const place of [...hosts.map(hosted), ...DEPOTS])
+    for (const delivery of deliveriesOf(ctx, place.stationId))
+      wake(ctx, place, delivery, players);
 }
 
 /** The ship of a delivery becomes a real one, when a player comes near its place. */
 function wake(
   ctx: Context,
-  host: Host,
+  place: Place,
   delivery: Delivery,
   players: (systemId: string) => Players,
 ) {
@@ -310,20 +350,20 @@ function wake(
   for (const other of db.freighter.by_delivery.filter(id))
     if (other.stage !== "beaten") return;
   // Whoever stays in the station or at its berth sees the drawn ship, as before.
-  const all = players(host.systemId).all.filter(
+  const all = players(place.systemId).all.filter(
     (p) => !("shipId" in p && isShipClamped(db, p.shipId as string)),
   );
   if (!all.length) return;
-  const course = courseOf(db, host, delivery),
-    way = course && wayOf(db, host, course),
+  const course = courseOf(db, place, delivery),
+    way = course && wayOf(db, place, course),
     at = way && freighterAt(way, beforeS);
   if (!at) return;
   const nearest = Math.min(...all.map((p) => apart(p, at)));
   if (nearest > FREIGHTER.callM || nearest < FREIGHTER.outOfSightM) return;
-  if (shipPlacesIn(db, host.systemId) >= SHARED_SYSTEM_MAX_TOTAL_SHIPS - 6)
+  if (shipPlacesIn(db, place.systemId) >= SHARED_SYSTEM_MAX_TOTAL_SHIPS - 6)
     return;
-  if (rockInCircle(db, host.systemId, at, 40, undefined, 12)) return;
-  for (const other of shipMotionsIn<ShipMotionRow>(db, host.systemId))
+  if (rockInCircle(db, place.systemId, at, 40, undefined, 12)) return;
+  for (const other of shipMotionsIn<ShipMotionRow>(db, place.systemId))
     if (apart(other, at) < 80) return;
   const rule = DELIVERY_ROUTES[delivery.route as DeliveryRoute],
     design = prefabById(rule.ship);
@@ -336,7 +376,7 @@ function wake(
     {
       prefabId: design.id,
       name: `${rule.name} ${shipName(design)}`,
-      pose: { kind: "at", systemId: host.systemId, x, y, heading },
+      pose: { kind: "at", systemId: place.systemId, x, y, heading },
     },
     { boardActor: false, unowned: true },
   );
@@ -372,7 +412,7 @@ function think(
 
   const hits = db.shipDefense.shipId.find(shipId),
     shooter = hits && hits.untilMicros > now ? hits.attacker : "",
-    fleeing = row.stage === "fleeing",
+    fleeing = row.stage !== "hauling",
     near = fleeing ? FREIGHTER.lostSightM : FREIGHTER.aloneM;
   const busy =
       !!shooter ||
@@ -380,7 +420,7 @@ function think(
     aloneMicros = busy ? 0n : row.aloneMicros || now;
   // A stray round changes nothing. Whoever goes on after the first word means it.
   const threat = shooter && meansIt(db, row.stationId, shooter) ? shooter : "";
-  if (threat && !fleeing) {
+  if (threat && row.stage === "hauling") {
     return put(delayed(ctx, row, now + micros(FREIGHTER.lateS)), {
       ...{ stage: "fleeing", stageMicros: now, threatShipId: threat },
       aloneMicros,
@@ -392,7 +432,8 @@ function think(
     // Its damage stays for the rest of its trip.
     const damage = damageOf(db, shipId);
     if (removeShip(ctx, shipId)) {
-      if (damage) noteTrip(ctx, kept.deliveryId, { damage });
+      if (damage && row.stage !== "leaving")
+        noteTrip(ctx, kept.deliveryId, { damage });
       return;
     }
     return put(kept, { aloneMicros: now });
@@ -405,8 +446,9 @@ function think(
     db.freighter.shipId.update({ ...of, ...change });
   }
 }
-/** The station has told this ship to stop, and it has not. */
+/** The station has told this ship to stop, and it has not. A pirate never means anything else. */
 function meansIt(db: Context["db"], stationId: string, shipId: string) {
+  if (db.pirateShip.shipId.find(shipId)) return true;
   const id = `${stationId}/${shipId}`;
   return (
     (db.stationCaution.id.find(id)?.step ?? 0) >= 2 ||
@@ -416,9 +458,9 @@ function meansIt(db: Context["db"], stationId: string, shipId: string) {
 
 function leftOf(ctx: Context, row: Freighter, ship: ShipMotionRow) {
   const { db } = ctx,
-    host = db.stationPlanHost.stationId.find(row.stationId),
+    place = placeOf(db, row.stationId),
     delivery = db.stationDelivery.id.find(row.deliveryId),
-    course = host && delivery && courseOf(db, host, delivery);
+    course = place && delivery && courseOf(db, place, delivery);
   if (!course) return;
   const wide = shipPrefabBinding(db, ship.shipId)?.eva.radiusM ?? 30;
   return wayLeft(freighterWay(ship, course.to, [roundStation(course, wide)]));
@@ -446,8 +488,8 @@ function delayed(ctx: Context, row: Freighter, arrivesMicros: bigint) {
     noteTrip(ctx, row.deliveryId, { news: "late" });
   return { ...row, arrivesMicros: arrives };
 }
-/** The berth takes it over, where the drawn ship begins (`station-delivery-ship.ts`). True: this look is
- * done. */
+/** The berth takes it over, where the drawn ship begins (`station-delivery-ship.ts`). At a depot it stays
+ * until its goods are on the shelves, and leaves. True: this look is done. */
 function atItsEnd(
   ctx: Context,
   row: Freighter,
@@ -456,8 +498,16 @@ function atItsEnd(
 ) {
   const { db } = ctx,
     now = nowOf(ctx),
-    delivery = db.stationDelivery.id.find(row.deliveryId);
+    delivery = db.stationDelivery.id.find(row.deliveryId),
+    berthed = !!db.stationPlanHost.stationId.find(row.stationId);
   if (!delivery) return false;
+  if (delivery.arrivesMicros > row.arrivesMicros && !berthed) {
+    db.freighter.shipId.update({
+      ...{ ...row, stage: "leaving", stageMicros: now },
+      ...{ threatShipId: "", aloneMicros: 0n },
+    });
+    return true;
+  }
   if (delivery.arrivesMicros > row.arrivesMicros)
     // Its goods are on the shelves already: the world stood still meanwhile.
     return removeShip(ctx, row.shipId);
@@ -469,11 +519,12 @@ function atItsEnd(
     });
     return true;
   }
-  const beforeS = Number(row.arrivesMicros - now) / 1e6 - HANDOVER_S;
+  const beforeS =
+    Number(row.arrivesMicros - now) / 1e6 - (berthed ? HANDOVER_S : 0);
   if (beforeS > FREIGHTER.checkS) return false;
   const left = leftOf(ctx, row, ship) ?? 0,
     there = left <= FREIGHTER.atM && !underFire;
-  if (there && beforeS > 0) return false;
+  if (there && (beforeS > 0 || !berthed)) return false;
   // Whoever holds on to it, or shoots at it, holds up its goods too.
   if (there && removeShip(ctx, row.shipId)) {
     db.freighterTrip.id.delete(row.deliveryId);
@@ -515,7 +566,7 @@ const crateGoods = (goods: Cargo) =>
   goods.flatMap(([shopId, definitionId, quality, count]) => {
     if (definitionId === SHIP_FUEL_ID || !inventoryDefinition(definitionId))
       return [];
-    const shop = STATION_SHOPS.find((s) => s.id === shopId),
+    const shop = [...STATION_SHOPS, DEPOT_SHOP].find((s) => s.id === shopId),
       level =
         shop &&
         shopOffers(shop).find(
