@@ -298,6 +298,8 @@ test("a convoy jumps together at the pace of the slowest ship, and only those wh
       cooldownUntilMicros: 0n,
     });
   });
+  // A busy server: the last look at the power of the ships is a moment old.
+  p.w.advanceMicros(150_000n);
   expect(jump("second")).toBe("");
   expect(drive(mate.shipId)).toMatchObject({
     phase: "charging",

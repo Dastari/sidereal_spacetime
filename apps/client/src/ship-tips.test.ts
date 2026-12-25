@@ -56,7 +56,8 @@ it("says of a crate for another station that it is sealed, not that something is
       }).object("cargo:a")!.offers[0]!;
   expect(tips(true)).toMatchObject({ refusal: "It is sealed" });
   expect(tips(true).blocked).toBeFalsy();
-  expect(tips(false)).toMatchObject({ blocked: true, refusal: undefined });
+  expect(tips(false).blocked).toBe(true);
+  expect(tips(false).refusal).toBeUndefined();
 });
 
 it("offers the helm at the console before the switch of the console", () => {
