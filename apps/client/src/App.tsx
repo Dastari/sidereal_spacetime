@@ -304,6 +304,7 @@ import {
   STATION_THING_PREFIX,
   groundItemDetails,
   stationObjectDetails,
+  shipLineDetails,
   stationOutsideDetails,
 } from "./station-objects";
 import {
@@ -2282,7 +2283,11 @@ export default function App({
             ),
             rackSlots: c.db.visibleRackSlots.iter(),
           })
-        : (() => {
+        : (shipLineDetails(selectedObject, {
+            lines: factoryLines ?? [],
+            from: { x: actor.localX, y: actor.localY },
+          }) ??
+          (() => {
             const pose = c.db.visibleShipMotion.shipId.find(actor.shipId);
             const from = evaBody
               ? { x: evaBody.x, y: evaBody.y }
@@ -2310,7 +2315,7 @@ export default function App({
               }),
               from,
             });
-          })()
+          })())
       : undefined;
   const storageSelection = storageOf(selectedObject);
   const propellantSource =
@@ -4474,16 +4479,14 @@ export default function App({
       }),
     );
   };
-  /** Wait for a storage that the server has just filled. */
-  const untilShown = async (ready: () => boolean | undefined) => {
+  /** Show a storage that the server has just filled. */
+  const untilOpen = async (id: string) => {
     for (let tries = 0; tries < 40; tries++) {
-      if (ready()) return;
+      if (gui.current?.openContainer(id)) return;
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     throw Error("Step up to it to open it.");
   };
-  const untilOpen = (id: string) =>
-    untilShown(() => gui.current?.openContainer(id));
   /** A rack has rows only while it is in use, so the server fills it first. */
   const fillRack = async (
     current: DbConnection,
@@ -4494,7 +4497,11 @@ export default function App({
     if (!spot) throw Error("Step up to it to open it.");
     await current.reducers.openStationRack({ rackId });
     const id = rackContainerId(spot.station.stationId, rackId);
-    await untilShown(() => ready(id));
+    for (let tries = 0; tries < 40; tries++) {
+      if (ready(id)) return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw Error("Step up to it to open it.");
   };
   const openRack = (current: DbConnection, rackId: string) =>
     void perform(() =>

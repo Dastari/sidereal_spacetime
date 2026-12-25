@@ -145,6 +145,106 @@ function shopOf(station: CompiledStation, id: string) {
   return of.get(id);
 }
 
+/** A machine, a belt or a load of a production line, wherever the line stands. */
+function linePart(
+  read: NonNullable<ReturnType<typeof readStationThingId>>,
+  lines: Iterable<FactoryLineRow>,
+):
+  | {
+      text: StationThingText | undefined;
+      at: readonly [number, number];
+      name?: string;
+      stats: Stat[];
+    }
+  | undefined {
+  const { sort, id } = read,
+    cut = id.lastIndexOf("#"),
+    line =
+      cut < 0
+        ? undefined
+        : [...lines].find((row) => row.id === id.slice(0, cut)),
+    part = id.slice(cut + 1);
+  if (!line) return undefined;
+  const layout = JSON.parse(line.layoutJson) as FactoryLayout,
+    itemName = (item: string) =>
+      manufacturingCatalog().get(item)?.name ??
+      safeInventoryDefinition(item)?.name;
+  switch (sort) {
+    case "machine": {
+      const machine = layout.machines.find((m) => m.id === part);
+      return (
+        machine && {
+          text: stationThingText("piece", `machine.${machine.facility}`) ?? {
+            name: "Machine",
+            sort: "Machine",
+            about: "Part of a production line.",
+          },
+          at: [line.x + machine.x, line.y + machine.y],
+          name: machineName(machine.facility, machine.size),
+          stats: [],
+        }
+      );
+    }
+    case "belt": {
+      const piece = /^\d+$/.test(part)
+        ? layout.pieces[Number(part)]
+        : undefined;
+      if (!piece) return undefined;
+      const sorts = (piece.filter ?? []).map((item) =>
+        nameText(itemName(item) ?? item),
+      );
+      return {
+        text:
+          stationThingText("belt", piece.kind) ??
+          stationThingText("belt", "straight"),
+        at: [line.x + piece.x + 0.5, line.y + piece.y + 0.5],
+        stats: [
+          ...(piece.level > 0
+            ? [{ label: "Level", value: String(piece.level + 1) }]
+            : []),
+          ...(sorts.length
+            ? [{ label: "Sorts", value: sorts.join(", ") }]
+            : []),
+        ],
+      };
+    }
+    case "crate": {
+      const colon = part.indexOf(":"),
+        found = colon < 0 ? undefined : itemName(part.slice(colon + 1)),
+        product = found && nameText(found),
+        { x0, x1, y0, y1 } = layout.bounds;
+      return {
+        text: stationThingText("crate", "load"),
+        at: [line.x + (x0 + x1) / 2, line.y + (y0 + y1) / 2],
+        name: product,
+        stats: product ? [{ label: "Carrying", value: product }] : [],
+      };
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** The same window for a part of a line that was built aboard a ship (#1536). */
+export function shipLineDetails(
+  selected: string | undefined,
+  input: { lines: Iterable<FactoryLineRow>; from: { x: number; y: number } },
+): ObjectDetailsState | undefined {
+  const read = readStationThingId(selected),
+    part = read && linePart(read, input.lines);
+  if (!selected || !part?.text) return undefined;
+  const { text, at, name, stats } = part;
+  return {
+    placementId: selected,
+    name: name ?? text.name,
+    category: text.sort,
+    about: text.about,
+    stats,
+    distance: Math.hypot(at[0] - input.from.x, at[1] - input.from.y),
+    actions: [],
+  };
+}
+
 export function stationObjectDetails(
   selected: string | undefined,
   input: StationObjectsInput,
@@ -467,94 +567,19 @@ export function stationObjectDetails(
         },
       );
     }
-    case "machine": {
-      const cut = id.lastIndexOf("#"),
-        line = [...input.lines].find((row) => row.id === id.slice(0, cut)),
-        spotOf =
-          line &&
-          (JSON.parse(line.layoutJson) as FactoryLayout).machines.find(
-            (m) => m.id === id.slice(cut + 1),
-          );
-      if (!line || !spotOf) return undefined;
-      const at = [line.x + spotOf.x, line.y + spotOf.y] as const,
-        room = station.roomAt(spot.deck, ...at)?.id,
-        text = stationThingText("piece", `machine.${spotOf.facility}`);
-      return details(
-        text ?? {
-          name: "Machine",
-          sort: "Machine",
-          about: "Part of a production line.",
-        },
-        at,
-        {
-          name: machineName(spotOf.facility, spotOf.size),
-          room,
-          stats: room ? on(text, room) : [],
-        },
-      );
-    }
-    case "belt": {
-      const cut = id.lastIndexOf("#");
-      if (cut < 0) return undefined;
-      const line = [...input.lines].find((row) => row.id === id.slice(0, cut)),
-        index = Number(id.slice(cut + 1));
-      if (!line || !Number.isInteger(index) || index < 0) return undefined;
-      const piece = (JSON.parse(line.layoutJson) as FactoryLayout).pieces[
-        index
-      ];
-      if (!piece) return undefined;
-      const at = [line.x + piece.x + 0.5, line.y + piece.y + 0.5] as const,
-        room = station.roomAt(spot.deck, ...at)?.id,
-        text =
-          stationThingText("belt", piece.kind) ??
-          stationThingText("belt", "straight"),
-        catalog = manufacturingCatalog(),
-        filterNames = (piece.filter ?? []).map((item) =>
-          nameText(
-            catalog.get(item)?.name ??
-              safeInventoryDefinition(item)?.name ??
-              item,
-          ),
-        );
-      return details(text, at, {
+    case "machine":
+    case "belt":
+    case "crate": {
+      const part = linePart(read, input.lines);
+      if (!part) return undefined;
+      const room = station.roomAt(spot.deck, ...part.at)?.id;
+      return details(part.text, part.at, {
+        name: part.name,
         room,
         stats: [
-          ...(piece.level > 0
-            ? [{ label: "Level", value: String(piece.level + 1) }]
-            : []),
-          ...(filterNames.length
-            ? [{ label: "Sorts", value: filterNames.join(", ") }]
-            : []),
-          ...(room ? on(text, room) : []),
+          ...part.stats,
+          ...(room && read.sort !== "crate" ? on(part.text, room) : []),
         ],
-      });
-    }
-    case "crate": {
-      const cut = id.lastIndexOf("#");
-      if (cut < 0) return undefined;
-      const line = [...input.lines].find((row) => row.id === id.slice(0, cut)),
-        rest = id.slice(cut + 1),
-        sep = rest.indexOf(":"),
-        product = sep >= 0 ? rest.slice(sep + 1) : "";
-      if (!line) return undefined;
-      const layout = JSON.parse(line.layoutJson) as FactoryLayout,
-        at = [
-          line.x + (layout.bounds.x0 + layout.bounds.x1) / 2,
-          line.y + (layout.bounds.y0 + layout.bounds.y1) / 2,
-        ] as const,
-        room = station.roomAt(spot.deck, ...at)?.id,
-        productName =
-          (product &&
-            (manufacturingCatalog().get(product)?.name ??
-              safeInventoryDefinition(product)?.name)) ||
-          undefined,
-        text = stationThingText("crate", "load");
-      return details(text, at, {
-        name: productName ? nameText(productName) : undefined,
-        room,
-        stats: productName
-          ? [{ label: "Carrying", value: nameText(productName) }]
-          : [],
       });
     }
     case "sign": {

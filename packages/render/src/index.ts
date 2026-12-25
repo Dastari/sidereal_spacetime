@@ -1653,7 +1653,8 @@ async function buildWorld(
     return p ? { x: p.x, y: p.y, z: p.z, radius: body.radius } : "hidden";
   }
   function pickExterior(event: PointerEvent, maxDistance?: number) {
-    const own = prefabPicker?.pick(event, maxDistance);
+    const own =
+      stationInspector.pick(event) ?? prefabPicker?.pick(event, maxDistance);
     if (own) return own;
     if (state.interior) return pickSalvage(event);
     if (
@@ -1733,6 +1734,7 @@ async function buildWorld(
   );
   const stationInspector = createStationInspector(scene, canvas, shipRoot, {
     vessel: () => stationVessel,
+    aboard: () => state.interior && vesselPresented && !state.eva,
     deckId: () => state.constructionDeckId,
     drones: arenaDrones,
     crew: () => remoteCrew,
@@ -4672,14 +4674,16 @@ async function buildWorld(
       return pickTarget(point);
     },
     shipObjectAt(point: { clientX: number; clientY: number }) {
-      return stationVessel
-        ? stationInspector.pick(point)
-        : prefabPicker?.pick(point);
+      return (
+        stationInspector.pick(point) ??
+        (stationVessel ? undefined : prefabPicker?.pick(point))
+      );
     },
     objectPreview(id: string, refresh: () => void) {
-      return stationVessel
-        ? stationInspector.preview(id, refresh)
-        : prefabPicker?.preview(id, refresh);
+      return (
+        stationInspector.preview(id, refresh) ??
+        (stationVessel ? undefined : prefabPicker?.preview(id, refresh))
+      );
     },
     helmBearing(shipId: string, mountId: string) {
       return helmAim.fire(shipId, mountId);
