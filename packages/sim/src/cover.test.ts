@@ -1,3 +1,4 @@
+import { lineDesign, lineObstacles } from "./factory-line-designs";
 import { CARGO_CONTAINER_SPECS } from "@sidereal/content/cargo-containers";
 import { FEDERATION_FLEET, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -361,23 +362,28 @@ describe("things made as cover", () => {
     expect(over).toBeDefined();
     expect(over!.farM - over!.nearM).toBeCloseTo(1.0, 2);
   });
-  it("lets one swing over a roller belt from both sides, but not over its crates", () => {
+  it("lets one swing over a real belt from both sides, but not over its crates", () => {
     const station = compileStation(KEYSTONE_PLAN, KEYSTONE_FURNISH),
-      frame = stationDeckFrame(station, "s", 1, { doors: new Set() })!,
-      // Belt Street: the belt lies along y 79, a crate stands on it at x 93.
+      line = lineDesign("keystone-street-west")!,
+      obstacles = lineObstacles("l", line.layout, line.origin),
+      frame = stationDeckFrame(station, "s", 1, {
+        doors: new Set(),
+        extra: () => ({ obstacles }),
+      })!,
+      // Belt Street: the belt lies along y 79.5, its first crate stands at x 92.
       over = (x: number, side: 1 | -1) =>
         findVault(
           frame,
-          { x, y: 79 - side * 0.9 },
+          { x, y: 79.5 - side * 0.9 },
           side > 0 ? 0 : Math.PI,
           false,
         );
     for (const side of [1, -1] as const) {
-      const way = over(95, side)!;
-      expect((way.toY - 79) * side).toBeGreaterThan(0.8);
+      const way = over(96, side)!;
+      expect((way.toY - 79.5) * side).toBeGreaterThan(0.8);
       // A hand on the near rail: nobody steps on a running belt.
       expect(vaultSwings(way)).toBe(true);
-      expect(over(93, side)).toBeUndefined();
+      expect(over(92, side)).toBeUndefined();
     }
   });
   it("keeps bodies off the few pieces that have a reason", () => {

@@ -2645,6 +2645,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     shipMountActivations.stepShipDefense(ctx);
     stepDefensePlatforms(ctx, previous?.last);
     shipMountActivations.stepMissileLocks(ctx);
+    shipMountActivations.stepWeaponCooling(ctx, previous?.last);
     shipMountActivations.stepRailCharges(ctx);
     missiles.stepMissileFlights(ctx);
     stationHatches.stepStationHatches(ctx);
@@ -2883,6 +2884,11 @@ export const readyAbility = db.reducer(
 export const acceptMapOffer = db.reducer(
   { characterId: t.string() },
   auth.gameAction(alive(abilities.acceptMap), true),
+);
+/** Additive (#471): hold on to the line somebody throws you from an airlock. */
+export const acceptLineOffer = db.reducer(
+  { characterId: t.string() },
+  auth.gameAction(alive(abilities.acceptLine), true),
 );
 export const transferLiquid = db.reducer(
   {

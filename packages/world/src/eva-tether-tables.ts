@@ -35,6 +35,8 @@ export const evaTetherLink = table(
     revision: t.u64(),
     createdMicros: t.u64(),
     updatedMicros: t.u64(),
+    /** Throw a Line (#471): who threw it from the airlock. It ends by itself at the door. */
+    thrownBy: t.string().default(""),
   },
 );
 

@@ -21,7 +21,8 @@ import {
   type StationKitRow,
 } from "./station-kit/paints";
 import { PAINT_SLOTS } from "./station-drones/model";
-import { DRONE_ACCENT, DRONE_PAINT } from "./station-drones/view";
+import { DRONE_PAINT } from "./station-drones/paint";
+import { DRONE_ACCENT } from "./station-drones/view";
 
 export interface AtlasPiece {
   set: "station" | "drone" | "worn";

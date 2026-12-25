@@ -980,9 +980,13 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
         ask: "Does anybody here need ore?",
         offer:
           "The belts do. They run empty, and an empty belt squeaks, and I sit next to it. Ten pieces of {item:iron-ore}. Drop them here.",
+        why: [
+          "Where do I find ore?",
+          "In the asteroid field south-east of the station, one or two kilometres out. It is on the map. You need a mining laser to cut the rock and a tractor beam to catch the pieces, or patience, and you fly up to each one. {person:keystone.guns-and-shields} sells small ones. {person:keystone.ship-hall} sells bigger ones and has them built in.",
+        ],
         accept: "Ten pieces. All right.",
         started:
-          "There are rocks enough out there. You need a mining tool on your ship, and a hold.",
+          "South-east, the asteroid field. Take an empty crate on your ship, the ore has to go somewhere. And ask {person:keystone.power} about a radiator. A laser gets hot, and then the whole ship gets hot, and then I get no ore.",
         back: "I hear a full pocket.",
         report: "Ten pieces of ore.",
         thanks: "Good. Listen. No squeaking. Here is your money.",

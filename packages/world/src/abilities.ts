@@ -33,6 +33,7 @@ import {
   shieldSectorOf,
 } from "@sidereal/sim/combat-damage";
 import { canReachOnDeck } from "@sidereal/sim/construction-collision";
+import { shipToWorld } from "@sidereal/sim/eva";
 import { waitSeconds } from "@sidereal/sim/medkit-use";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { abilityKey, hasTalent, showCue } from "./ability-state";
@@ -41,7 +42,11 @@ import { vitalsOf } from "./character-death";
 import { isDead, setMountAvailability, wearComponent } from "./combat-damage";
 import { constructionCollision } from "./construction-doors";
 import { apartM } from "./cover";
+import { hullBetween } from "./eva";
+import { activeDockedCollarPartner } from "./eva-docking";
+import { reelToDoor } from "./eva-tether";
 import { copyExploration } from "./exploration";
+import { isShipLockedInTransit } from "./gate-hold";
 import {
   medkitEffect,
   startDose,
@@ -50,8 +55,11 @@ import {
   treatAtOnce,
 } from "./medkit-use";
 import { createReachChecker } from "./repair-bay";
+import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
+import { shipMotionOf } from "./ship-motion";
 import { wakeShipPower } from "./ship-rest";
 import { burnerOf } from "./ship-running";
+import { partInSight } from "./ship-mount-activation";
 import { shieldSectorsOf } from "./ship-shields";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { saveAfterburner } from "./shown-figures";
@@ -256,6 +264,28 @@ const USE: Readonly<
     showCue(ctx, actor.id, id, lastsMs, system);
     setWait(ctx, actor.id, id, waitMs);
   },
+  "throw-line"(ctx, actor, { id, lastsMs, waitMs }) {
+    const { lineReachM } = ABILITY_RULES,
+      line = lineFrom(ctx, actor);
+    if (!line) fail("Stand at an open airlock of a ship");
+    const people = [...ctx.db.evaBody.iter()]
+      .map((body) => ({ body, far: line.farM(body) }))
+      .filter(
+        ({ body, far }) =>
+          far <= lineReachM &&
+          ctx.db.character.id.find(body.characterId)?.connected &&
+          !isDead(ctx, body.characterId),
+      )
+      .sort(
+        (a, b) =>
+          a.far - b.far || (a.body.characterId < b.body.characterId ? -1 : 1),
+      );
+    if (!people.length) fail(`Nobody is outside within ${lineReachM} m`);
+    const target = people.find(({ body }) => line.clear(body))?.body;
+    if (!target) fail("Something is in the way");
+    showCue(ctx, actor.id, id, lastsMs, target.characterId);
+    setWait(ctx, actor.id, id, waitMs);
+  },
   "shift-shields"(ctx, actor, { id, waitMs }, owned, aim) {
     const now = ctx.timestamp.microsSinceUnixEpoch;
     const rows = shieldSectorsOf(ctx, actor.shipId);
@@ -309,6 +339,12 @@ const USE: Readonly<
     }
     setWait(ctx, actor.id, id, waitMs);
     wakeShipPower(ctx.db, actor.shipId);
+  },
+  "called-shot"(ctx, actor, { id, lastsMs, waitMs }, _owned, aim) {
+    const part = partInSight(ctx, actor.shipId, actor.id, aim);
+    if (!part) fail("Aim at a ship you can see");
+    showCue(ctx, actor.id, id, lastsMs, `${part.shipId}|${part.objectId}`);
+    setWait(ctx, actor.id, id, waitMs);
   },
   "redline+"(ctx, actor, { id, lastsMs, waitMs }) {
     const burner = burnerOf(ctx.db, actor.shipId);
@@ -455,13 +491,60 @@ function clearThrow(ctx: Context, from: Actor, to: Actor, reachM: number) {
     reachM,
   );
 }
-/** Take the map that somebody beside you offers. It pays no experience. */
-export function acceptMap(ctx: Context, args: { characterId: string }) {
+/** The open outside door a person aboard stands at, and what a line from it reaches. */
+function lineFrom(ctx: Context, actor: Actor) {
+  if (
+    ctx.db.evaBody.characterId.find(actor.id) ||
+    stationPlaceOf(ctx, actor.id) ||
+    ctx.db.constructionLocation.characterId.find(actor.id)?.instanceId !==
+      actor.shipId ||
+    isShipLockedInTransit(ctx.db, actor.shipId)
+  )
+    return undefined;
+  const { shipId } = actor,
+    binding = shipPrefabBinding(ctx.db, shipId),
+    motion = shipMotionOf(ctx.db, shipId);
+  if (!binding || !motion) return undefined;
+  const open = openExteriorDoors(ctx.db, binding);
+  const door = binding.eva.entries
+    .map((entry) => ({
+      entry,
+      far: Math.hypot(
+        entry.inside[0] - actor.localX,
+        entry.inside[1] - actor.localY,
+      ),
+    }))
+    .filter(
+      ({ entry, far }) =>
+        open.has(entry.id) &&
+        far <= ABILITY_RULES.lineDoorM &&
+        !activeDockedCollarPartner(ctx.db, shipId, entry.id),
+    )
+    .sort((a, b) => a.far - b.far)[0]?.entry;
+  if (!door) return undefined;
+  const [x, y] = shipToWorld(motion, door.outside);
+  return {
+    shipId,
+    door,
+    farM: (body: { systemId: string; x: number; y: number }) =>
+      body.systemId === motion.systemId
+        ? Math.hypot(body.x - x, body.y - y)
+        : Infinity,
+    clear: (body: { x: number; y: number }) =>
+      !hullBetween(ctx, motion.systemId, { x, y }, body),
+  };
+}
+/** What somebody offers with this skill now. */
+function offerOf(
+  ctx: Context,
+  characterId: string,
+  ability: string,
+  refusal: string,
+) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) fail("Character unavailable");
-  const giver = ctx.db.character.id.find(args.characterId),
-    offer =
-      giver && ctx.db.abilityCue.key.find(abilityKey(giver.id, "map-swap"));
+  const giver = ctx.db.character.id.find(characterId),
+    offer = giver && ctx.db.abilityCue.key.find(abilityKey(giver.id, ability));
   if (
     !giver ||
     giver.id === actor.id ||
@@ -470,8 +553,40 @@ export function acceptMap(ctx: Context, args: { characterId: string }) {
     !offer ||
     offer.untilMicros <= ctx.timestamp.microsSinceUnixEpoch
   )
-    fail("Nobody offers you a map");
-  if ((apartM(ctx, giver, actor) ?? Infinity) > ABILITY_RULES.mapReachM)
+    fail(refusal);
+  return { actor, giver, offer };
+}
+/** Hold on to the line that somebody throws you. It ends by itself at the door. */
+export function acceptLine(ctx: Context, args: { characterId: string }) {
+  const none = "Nobody throws you a line",
+    { actor, giver, offer } = offerOf(
+      ctx,
+      args.characterId,
+      "throw-line",
+      none,
+    ),
+    body = ctx.db.evaBody.characterId.find(actor.id);
+  if (!body || offer.target !== actor.id) fail(none);
+  const line = lineFrom(ctx, giver);
+  if (!line) fail(`${giver.name} left the airlock`);
+  if (line.farM(body) > ABILITY_RULES.lineReachM) fail("The line is too short");
+  if (!line.clear(body)) fail("Something is in the way");
+  reelToDoor(ctx, body, giver.id, line.shipId, line.door.hatch);
+  ctx.db.abilityCue.key.delete(offer.key);
+}
+/** Take the map that somebody beside you offers, or from anywhere in the system once they mastered
+ * it. It pays no experience. */
+export function acceptMap(ctx: Context, args: { characterId: string }) {
+  const { actor, giver, offer } = offerOf(
+    ctx,
+    args.characterId,
+    "map-swap",
+    "Nobody offers you a map",
+  );
+  if (
+    !hasTalent(ctx.db, giver.id, "map-swap+") &&
+    (apartM(ctx, giver, actor) ?? Infinity) > ABILITY_RULES.mapReachM
+  )
     fail(`Stand within ${ABILITY_RULES.mapReachM} m`);
   if (
     ctx.db.worldAdmission.characterId.find(actor.id)?.systemId !== offer.target
@@ -594,27 +709,55 @@ export const abilityCueProjection = t.row("VisibleAbilityCueRow", {
   target: t.string(),
   startedMicros: t.u64(),
   untilMicros: t.u64(),
+  /** Who offers this to the viewer, from however far; empty for every other sign. */
+  name: t.string(),
 });
-/** Abilities that work now on bodies the viewer sees, the viewer included. */
+/** Abilities that work now on bodies the viewer sees, the viewer included, and what somebody out of
+ * sight offers to the viewer. */
 export function visibleCuesView(ctx: ReadContext, bodies: Iterable<string>) {
-  const seen = new Set(bodies);
-  // People the viewer does not see are not named as targets.
-  const shown = (ability: string, target: string) =>
-    ability === "cover-me" || ability === "throw-medkit"
+  const seen = new Set(bodies),
+    me = activeCharacterFor(ctx.db, ctx.sender);
+  const system = me && ctx.db.worldAdmission.characterId.find(me.id)?.systemId;
+  const offers = [
+    ...(me ? ctx.db.abilityCue.by_target.filter(me.id) : []),
+    ...(system ? ctx.db.abilityCue.by_target.filter(system) : []),
+  ].filter(
+    ({ characterId, ability }) =>
+      characterId !== me!.id &&
+      (ability === "throw-line" ||
+        (ability === "map-swap" &&
+          hasTalent(ctx.db, characterId, "map-swap+"))),
+  );
+  const offered = new Set(offers.map(({ key }) => key));
+  if (me) seen.add(me.id);
+  // People the viewer does not see are not named as targets, and a marked part shows to nobody
+  // but the one who marked it.
+  const shown = (ability: string, target: string, by: string) =>
+    ability === "cover-me" ||
+    ability === "throw-medkit" ||
+    ability === "throw-line"
       ? listOf(target)
           .filter((id) => seen.has(id))
           .join(",")
-      : target;
-  return [...seen].flatMap((id) =>
-    [...ctx.db.abilityCue.by_character.filter(id)].map(
-      ({ key, characterId, ability, target, startedMicros, untilMicros }) => ({
-        key,
-        characterId,
-        ability,
-        target: shown(ability, target),
-        startedMicros,
-        untilMicros,
-      }),
-    ),
+      : ability === "called-shot" && by !== me?.id
+        ? ""
+        : target;
+  return [
+    ...offers.filter(({ characterId }) => !seen.has(characterId)),
+    ...[...seen].flatMap((id) => [
+      ...ctx.db.abilityCue.by_character.filter(id),
+    ]),
+  ].map(
+    ({ key, characterId, ability, target, startedMicros, untilMicros }) => ({
+      key,
+      characterId,
+      ability,
+      target: shown(ability, target, characterId),
+      startedMicros,
+      untilMicros,
+      name: offered.has(key)
+        ? (ctx.db.character.id.find(characterId)?.name ?? "")
+        : "",
+    }),
   );
 }

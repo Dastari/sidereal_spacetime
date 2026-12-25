@@ -614,6 +614,8 @@ function reserveAvailableMaterials(
   shipId: string,
   stationId: string,
   bill: Readonly<Bill>,
+  /** Not for what is paid back whole to the owner: that would set free what stays with the ship. */
+  useKept = true,
 ): {
   reserved: Bill;
   missing: { definitionId: string; quantity: number }[];
@@ -625,7 +627,7 @@ function reserveAvailableMaterials(
   const reserved: Bill = {};
   const missing: { definitionId: string; quantity: number }[] = [];
   let touchedPersonal = false;
-  const kept = takeKept(ctx, shipId, bill);
+  const kept = useKept ? takeKept(ctx, shipId, bill) : {};
 
   for (const [definitionId, needed] of Object.entries(bill)) {
     let took = kept[definitionId] ?? 0;
@@ -687,6 +689,26 @@ function reserveAvailableMaterials(
   }
   missing.sort((a, b) => (a.definitionId < b.definitionId ? -1 : 1));
   return { reserved, missing, craftedDefs: [...craftedDefs].sort() };
+}
+
+/** Takes all of `bill` or refuses. Returns which of it was crafted. */
+export function takeMaterials(
+  ctx: Context,
+  actor: Actor,
+  shipId: string,
+  stationId: string,
+  bill: Readonly<Bill>,
+): string[] {
+  const { missing, craftedDefs } = reserveAvailableMaterials(
+    ctx,
+    actor,
+    shipId,
+    stationId,
+    bill,
+    false,
+  );
+  if (missing.length) fail(missingMaterialGuidance(missing, "You still need"));
+  return craftedDefs;
 }
 
 /** Ship-local [x, y, z] pickup point for drones (the cargo grid aboard, or berth edge when docked). */
@@ -1108,7 +1130,7 @@ function planContainerReturn(
 
 /** Returns materials/parts to station Freight exchange (when docked) or ship hold/crates/inventory.
  * Preserves crafted provenance (#1081) and refuses cleanly if containers away from a station lack room. */
-function returnMaterials(
+export function returnMaterials(
   ctx: Context,
   actor: Actor,
   shipId: string,

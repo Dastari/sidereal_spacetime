@@ -75,7 +75,12 @@ import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { equipmentAppearance } from "./inventory";
-import { createAbilityClock, mapOffer, progressState } from "./progress";
+import {
+  createAbilityClock,
+  lineOffer,
+  mapOffer,
+  progressState,
+} from "./progress";
 import { createEffectClock } from "./item-effects";
 import { createMedkitClock, crewWithMedkit, medkitInHand } from "./medkit-use";
 import {
@@ -265,6 +270,7 @@ import {
   batteryNotice,
   batteryReading,
   batteryWarnings,
+  roomPower,
   useShipStores,
 } from "./ship-stores";
 import { groundTips, shipTips, spaceTips } from "./ship-tips";
@@ -742,7 +748,8 @@ export default function App({
       claim: (c) => c.reducers.claimInputControl({}),
       release: (c) =>
         c.isActive ? c.reducers.releaseInputControl({}) : Promise.resolve(),
-      onError: (e) => setError(String(e)),
+      onError: (e) => setError(cargoFailure(e)),
+      onSilent: (c) => c.disconnect(),
     });
     movementControl.current = control;
     return () => {
@@ -3078,6 +3085,7 @@ export default function App({
                 ),
     vaultPrompt:
       vaultHere && !assignment.notice && !seated && !constructionSeat,
+    lineOffer: evaBody && lineOffer(abilityCues),
     mapOffer:
       c && ready && actor?.connected && !seated && abilityCues.length
         ? mapOffer(
@@ -4730,6 +4738,12 @@ export default function App({
                         characterId,
                       }),
                     ),
+                  acceptLine: (characterId) =>
+                    void perform(() =>
+                      connection.current!.reducers.acceptLineOffer({
+                        characterId,
+                      }),
+                    ),
                   resetTalents: () => {
                     const conn = connection.current;
                     const row = conn && [...conn.db.ownProgress.iter()][0];
@@ -5644,6 +5658,7 @@ export default function App({
                 generationW: shipPower.generationW,
                 energyJ: shipPower.energyJ,
               },
+              lights: roomPower(shipStores, shipPower),
               reactors: shipStores?.reactors,
               stores: shipStores?.stores,
               damage: currentShipDamage?.map(
@@ -6388,7 +6403,8 @@ export default function App({
       onError: (e) => {
         cruise.cancel();
         refresh((v) => v + 1);
-        setError(String(e));
+        // A server that is behind takes the controls again by itself.
+        if (!isStalePower(e)) setError(cargoFailure(e));
       },
       onStalled: (c) => {
         clearControlsRef.current();

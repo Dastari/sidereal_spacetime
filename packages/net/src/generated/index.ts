@@ -37,6 +37,7 @@ import {
 import AbandonQuestReducer from "./abandon_quest_reducer";
 import AcceptDockedBoardingRequestReducer from "./accept_docked_boarding_request_reducer";
 import AcceptIdentityLinkReducer from "./accept_identity_link_reducer";
+import AcceptLineOfferReducer from "./accept_line_offer_reducer";
 import AcceptMapOfferReducer from "./accept_map_offer_reducer";
 import AcceptShipDockReducer from "./accept_ship_dock_reducer";
 import ActivateInventoryHotbarReducer from "./activate_inventory_hotbar_reducer";
@@ -2004,6 +2005,7 @@ const reducersSchema = __reducers(
   __reducerSchema("abandon_quest", AbandonQuestReducer),
   __reducerSchema("accept_docked_boarding_request", AcceptDockedBoardingRequestReducer),
   __reducerSchema("accept_identity_link", AcceptIdentityLinkReducer),
+  __reducerSchema("accept_line_offer", AcceptLineOfferReducer),
   __reducerSchema("accept_map_offer", AcceptMapOfferReducer),
   __reducerSchema("accept_ship_dock", AcceptShipDockReducer),
   __reducerSchema("activate_inventory_hotbar", ActivateInventoryHotbarReducer),

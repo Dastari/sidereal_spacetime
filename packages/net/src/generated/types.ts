@@ -1966,6 +1966,7 @@ export const EvaTetherLink = __t.object("EvaTetherLink", {
   revision: __t.u64(),
   createdMicros: __t.u64(),
   updatedMicros: __t.u64(),
+  thrownBy: __t.string(),
 });
 export type EvaTetherLink = __Infer<typeof EvaTetherLink>;
 
@@ -5207,6 +5208,8 @@ export const ShipServiceGraphState = __t.object("ShipServiceGraphState", {
   shipId: __t.string(),
   revision: __t.u64(),
   updatedMicros: __t.u64(),
+  paidJson: __t.string(),
+  craftedJson: __t.string(),
 });
 export type ShipServiceGraphState = __Infer<typeof ShipServiceGraphState>;
 
@@ -5214,6 +5217,7 @@ export const ShipServiceGraphStateStatus = __t.object("ShipServiceGraphStateStat
   shipId: __t.string(),
   revision: __t.u64(),
   updatedMicros: __t.u64(),
+  paidJson: __t.string(),
 });
 export type ShipServiceGraphStateStatus = __Infer<typeof ShipServiceGraphStateStatus>;
 
@@ -6743,6 +6747,7 @@ export const VisibleAbilityCueRow = __t.object("VisibleAbilityCueRow", {
   target: __t.string(),
   startedMicros: __t.u64(),
   untilMicros: __t.u64(),
+  name: __t.string(),
 });
 export type VisibleAbilityCueRow = __Infer<typeof VisibleAbilityCueRow>;
 

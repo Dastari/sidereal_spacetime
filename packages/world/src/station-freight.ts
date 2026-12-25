@@ -271,7 +271,7 @@ export function keepFreight(
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
   else {
-    if (mine.length >= FREIGHT_ROWS_MAX)
+    if (mine.length >= FREIGHT_ROWS_MAX && most !== Infinity)
       fail("Collect what waits at the Freight exchange first");
     ctx.db.stationFreight.insert({
       id,
