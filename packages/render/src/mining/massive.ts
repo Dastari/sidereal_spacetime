@@ -12,6 +12,7 @@ import {
   partCircle,
   rockKind,
   unpackCells,
+  type RockGrid,
 } from "@sidereal/sim/rock-pieces";
 import {
   rockColumns,
@@ -388,6 +389,22 @@ export const isCarvedForm = (
   isMassive(form.rockRadius) &&
   radius > CARVING.pieceRadiusM;
 
+/** The cells that are `gone`, and those of them that were `hit`: the others left with a part that came
+ * loose, which is a rock of its own on the same grid. */
+export function cutCells(
+  before: Uint8Array,
+  now: Uint8Array,
+  grid: RockGrid,
+  loose: readonly string[],
+) {
+  const gone: number[] = [];
+  now.forEach((there, k) => {
+    if (!there && before[k]) gone.push(k);
+  });
+  const parts = gone.length ? loose.map((p) => unpackCells(p, grid)) : [];
+  return { gone, hit: gone.filter((k) => !parts.some((part) => part[k])) };
+}
+
 export function createMassiveRocks(
   material: () => StandardMaterial,
   changed: () => void,
@@ -432,6 +449,8 @@ export function createMassiveRocks(
       time: number,
       still: boolean,
       parentOf: (id: string) => string,
+      /** The cells of the parts that came loose from it. */
+      loose: () => readonly string[],
     ) {
       let rock = rocks.get(body.id);
       if (
@@ -457,28 +476,24 @@ export function createMassiveRocks(
         for (let i = 0; i < parts(rock); i++) rock.dirty.add(i);
         rocks.set(body.id, rock);
       }
-      let cut: { x: number; y: number } | undefined;
+      let cut: { x: number; y: number; cells: number } | undefined;
       if (form.cellsLeft !== rock.form.cellsLeft) {
-        const cells = unpackCells(form.cellsLeft, rock.look.inside.grid),
-          gone: number[] = [];
-        cells.forEach((there, k) => {
-          if (!there && rock.cells[k]) gone.push(k);
-        });
+        const { grid } = rock.look.inside,
+          cells = unpackCells(form.cellsLeft, grid),
+          { gone, hit } = cutCells(rock.cells, cells, grid, loose());
         rock.cells = cells;
-        // A laser takes a cell or two; more than that is a part that came loose.
-        const lasers = gone.length <= 3;
-        for (const k of gone) {
-          touch(rock, k);
-          if (!lasers) continue;
+        for (const k of gone) touch(rock, k);
+        for (const k of hit) {
           rock.cutAt[k] = time;
           rock.hot.add(k);
         }
-        if (gone.length) {
-          const at = partCircle(gone, rock.look.n, form.rockRadius);
+        if (hit.length) {
+          const at = partCircle(hit, rock.look.n, form.rockRadius);
           rock.last = { x: at.x, y: at.y, at: time };
           cut = {
             x: form.frameX + at.x - body.x,
             y: form.frameY + at.y - body.y,
+            cells: hit.length,
           };
         }
       }

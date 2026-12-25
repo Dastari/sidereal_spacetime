@@ -303,7 +303,7 @@ export function createWorkedRocks(
           body: RockBody;
           mineral: AsteroidMineral;
           /** Where it was hit, in metres from its middle. */
-          last?: { x: number; y: number };
+          last?: { x: number; y: number; cells?: number };
         },
       ) => void,
     ): readonly T[] {
@@ -319,7 +319,20 @@ export function createWorkedRocks(
         const form = known.get(body.id)?.form;
         if (!isCarvedForm(body, form)) continue;
         carved.add(body.id);
-        const shown = massive.show(body, form!, origin, time, still, parentOf);
+        const shown = massive.show(
+          body,
+          form!,
+          origin,
+          time,
+          still,
+          parentOf,
+          () =>
+            [...known.values()].flatMap(({ id, form }) =>
+              form && id !== body.id && parentOf(id) === body.id
+                ? [form.cellsLeft]
+                : [],
+            ),
+        );
         if (shown.drawn) drawn.add(body.id);
         if (shown.cut)
           told("cut", {
