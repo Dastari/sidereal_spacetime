@@ -355,18 +355,19 @@ def general():
             g = r.put("shelf.gondola", x, y)
             for b in (1, 2, 3, 4):
                 r.on(g, f"board.{b}", fills[(i * 2 + b + j) % 4], 180 if b > 2 else 0)
-    run = r.along(["till.end.l", "till.mid.2", "till.end.r"], 1.6, 11.2)
+    # It looks to the door: who comes in stands before it, not behind it.
+    run = r.along(["till.end.l", "till.mid.2", "till.end.r"], 5.6, 11.2, 180)
     r.on(run[2], "top.1", "top.terminal")
     r.on(run[1], "top.1", "top.monitor", 180)
     for i, g in enumerate(("bar", "bar", "bar", "can", "can", "wrap")):
-        r.put("good." + g, 2.0 + 0.13 * i, 11.05, 90 if g != "can" else 0, None, 0.90)
+        r.put("good." + g, 4.55 + 0.13 * i, 11.35, 90 if g != "can" else 0, None, 0.90)
     r.put("rail.clothes", 7.3, 10.9)
     r.north("vend.drink", 0.8, 0.9)
     r.north("vend.snack", 8.6, 0.9)
     r.green(7.0, 12.9, "plant.fern")
     r.green(0.8, 8.9)
     r.put("crate.stack.c", 1.0, 3.2, 90)
-    r.person("crew.b", 3.6, 12.2, 0)
+    r.person("crew.b", 3.6, 10.2, 180)
     r.person("crew.a", 7.2, 6.4, 90)
     return r
 
