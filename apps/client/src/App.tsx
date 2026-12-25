@@ -5924,6 +5924,7 @@ export default function App({
               beams: [...(c.db.visibleMiningBeams?.iter() ?? [])],
               ships: [...c.db.visibleShipMotion.iter()],
               veins: [...(c.db.nearbyFieldRockVeins?.iter() ?? [])],
+              shapes: [...(c.db.nearbyRockShapes?.iter() ?? [])],
             })
           : undefined,
       salvagePiles: [
