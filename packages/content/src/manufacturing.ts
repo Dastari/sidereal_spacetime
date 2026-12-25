@@ -264,7 +264,7 @@ const PARTS: Record<string, string> = {
   "scanner-mast": "metal-frame optics logic-board",
   "relay-beacon": "metal-frame coil logic-board",
   "tractor-projector": "metal-frame coil servo",
-  "mining-laser": "metal-frame optics coil heat-exchanger",
+  "mining-laser": "metal-frame optics coil servo",
   "salvage-arm": "metal-frame servo",
   "docking-clamp": "metal-frame servo",
   "drone-bay": "metal-frame servo logic-board",
