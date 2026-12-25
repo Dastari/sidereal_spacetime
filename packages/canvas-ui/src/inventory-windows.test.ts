@@ -733,8 +733,9 @@ test("a dragged item keeps its grab point: it lands where it is drawn, not at th
   expect(frames.at(-1)).toEqual([target.x + 2, target.y + 2, 92, 188]);
   // The item itself lies there too, before it is let go.
   const tile = corners.slice(0, 5);
-  expect(Math.max(...tile.map(([x]) => x!))).toBe(target.x + 2 + 92);
-  expect(Math.max(...tile.map(([, y]) => y!))).toBe(target.y + 2 + 188);
+  // Its line runs half a pixel inside the edge.
+  expect(Math.max(...tile.map(([x]) => x!))).toBe(target.x + 2 + 91.5);
+  expect(Math.max(...tile.map(([, y]) => y!))).toBe(target.y + 2 + 187.5);
   source.drop?.(release.x, release.y);
   expect(actions.moveItem).toHaveBeenCalledWith({
     itemId: "gun",

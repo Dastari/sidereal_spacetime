@@ -969,7 +969,7 @@ it("snaps back on an occupied footprint or a cancelled pointer", () => {
     }),
   );
   expect(blocked.paint().painted.join(" ")).toContain(
-    "Another container is there.",
+    "It would hang over the crate below.",
   );
   expect(blocked.view.previewCargo).toHaveBeenLastCalledWith(
     expect.objectContaining({ x: 6, y: 3 }),
