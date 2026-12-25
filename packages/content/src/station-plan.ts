@@ -1,3 +1,4 @@
+import type { StationFurnish } from "./station-furnish";
 import type { StationPeople } from "./station-posts";
 import keystone from "./station-keystone.v1.json";
 import { KEYSTONE_SERVICES, stationServiceFixtures } from "./station-services";
@@ -238,6 +239,12 @@ export interface StationPlan {
   cargoBays?: StationCargoBay[];
   /** Who works and sits here, when it was changed in the game (#876); see `stationPeople`. */
   people?: StationPeople;
+  /** Rooms whose furniture was changed in the game (#876), in place of what ships
+   * with the plan; see `furnishOf` in `@sidereal/sim/station-structure`. */
+  furnish?: Pick<
+    StationFurnish,
+    "rooms" | "blockers" | "hung" | "high" | "goods"
+  >;
 }
 
 const layout = keystone as unknown as StationPlan;

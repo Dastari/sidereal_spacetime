@@ -86,8 +86,8 @@ import {
   formatStationRevision,
 } from "@sidereal/sim/station-draft";
 import {
+  furnishOf,
   hostedStation,
-  pinnedStationPlan,
   stationStructure,
   wingToStation,
   type CompiledStation,
@@ -153,11 +153,7 @@ function useLayout(plan: StationPlan) {
       planId: plan.id,
       planRevision: plan.revision,
     },
-    () => ({
-      plan,
-      furnish: pinnedStationPlan(plan.id, plan.baseRevision ?? plan.revision)
-        ?.furnish,
-    }),
+    () => ({ plan, furnish: furnishOf(plan) }),
   );
   if (station) compiledCache.set(plan.id, station);
 }

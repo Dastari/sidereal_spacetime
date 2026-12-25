@@ -195,7 +195,8 @@ describe("createDeveloperStories", () => {
 
   test("a window without room for the list opens it with a button, and a choice shuts it", () => {
     kit = kitFixture(960, 540);
-    const { ui, paint } = kit;
+    const { ui, paint, find } = kit;
+    const row = "s-list:quest:one";
     const stories = createDeveloperStories(ui, "s"),
       select = vi.fn();
     ui.draw = () =>
@@ -219,15 +220,13 @@ describe("createDeveloperStories", () => {
           },
         },
       );
-    const row = () => ui.hits.find((h) => h.label?.startsWith("One"));
+
     paint();
-    expect(row()).toBeUndefined();
-    ui.hits.find((h) => h.label === "List")!.action!();
-    paint();
-    row()!.action!();
+    expect(() => find(row)).toThrow();
+    kit.click("List");
+    kit.click(row);
     expect(select).toHaveBeenCalledWith("quest:one");
-    paint();
-    expect(row()).toBeUndefined();
+    expect(() => find(row)).toThrow();
   });
 
   test("draws clickable Used by links and clickable check rows", () => {

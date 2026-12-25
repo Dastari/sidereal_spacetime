@@ -800,13 +800,12 @@ export function registerPublishedStationPlan(
   baseRevision?: number,
 ): void {
   const baseRev = baseRevision ?? plan.baseRevision ?? 1;
-  const pinnedBase = pinnedStationPlan(plan.id, baseRev);
   const normalized: StationPlan =
     plan.baseRevision === baseRev ? plan : { ...plan, baseRevision: baseRev };
   hearPeople(normalized);
   registerStationPlanDocument({
     plan: normalized,
-    furnish: pinnedBase?.furnish,
+    furnish: furnishOf(normalized),
   });
 }
 
@@ -819,6 +818,34 @@ export const pinnedStationPlan = (planId: string, revision: number) =>
   PINNED_STATION_PLANS.find(
     ({ plan }) => plan.id === planId && plan.revision === revision,
   );
+
+const furnished = new WeakMap<StationPlan, StationFurnish>();
+/** The furniture of a plan that was made in the game: what ships with the plan it
+ * came from, and its own rooms in place of those (#876). */
+export function furnishOf(plan: StationPlan): StationFurnish | undefined {
+  const shipped = pinnedStationPlan(
+      plan.id,
+      plan.baseRevision ?? plan.revision,
+    )?.furnish,
+    { furnish: own } = plan;
+  if (!own) return shipped;
+  let all = furnished.get(plan);
+  if (!all) {
+    const { rooms, blockers, hung, high, goods } = shipped ?? {};
+    all = {
+      schema: "sidereal.station-furnish/1",
+      plan: plan.id,
+      revision: plan.revision,
+      rooms: { ...rooms, ...own.rooms },
+      blockers: { ...blockers, ...own.blockers },
+      hung: { ...hung, ...own.hung },
+      high: { ...high, ...own.high },
+      goods: { ...goods, ...own.goods },
+    };
+    furnished.set(plan, all);
+  }
+  return all;
+}
 
 const byPlan = new WeakMap<StationPlan, CompiledStation | "broken">();
 const byStation = new Map<string, CompiledStation | "broken">();
