@@ -195,7 +195,12 @@ import {
   dockingPanel,
   stationDockingScene,
 } from "./station-docking";
-import { createGateCommand, gatePanel, jumpGateScene } from "./jump-gate";
+import {
+  createGateCommand,
+  gatePanel,
+  jumpGateScene,
+  nearerPanel,
+} from "./jump-gate";
 import { createEvaSuitInput } from "./eva-suit-input";
 import { evaDockingForScene, evaTethersForScene } from "./eva-tether-scene";
 import { airlockReadout, pressureWarnings } from "./airlock-readout";
@@ -5362,9 +5367,9 @@ export default function App({
                           autopilot.waypoint?.scope === tactical.scope
                             ? autopilot.waypoint
                             : undefined;
-                      return (
-                        dockingPanel(db, seated, request) ??
-                        gatePanel(db, seated, request, waypoint)
+                      return nearerPanel(
+                        dockingPanel(db, seated, request),
+                        gatePanel(db, seated, request, waypoint),
                       );
                     },
                   },
