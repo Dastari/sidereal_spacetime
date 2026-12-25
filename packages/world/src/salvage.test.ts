@@ -1067,7 +1067,7 @@ describe("salvage world authority", () => {
       quantity: 1,
     });
 
-    const rackPreset = buildHandheldDisplayPolicy("display-case", ["rifle"]);
+    const rackPreset = buildHandheldDisplayPolicy("display-case");
     db.inventoryContainer.insert({
       id: "ship-rack",
       characterId: "",
@@ -1088,7 +1088,10 @@ describe("salvage world authority", () => {
     db.inventoryContainerSlotPolicy.insert({
       containerId: "ship-rack",
       fixtureKind: rackPreset.policy.fixtureKind,
-      policyJson: JSON.stringify(rackPreset.policy),
+      policyJson: JSON.stringify({
+        ...rackPreset.policy,
+        allowedTags: ["weapon"],
+      }),
       revision: 1n,
     });
 
@@ -1134,7 +1137,7 @@ describe("salvage world authority", () => {
       quantity: 1,
     });
 
-    const rackPreset = buildHandheldDisplayPolicy("display-case", ["rifle"]);
+    const rackPreset = buildHandheldDisplayPolicy("display-case");
     db.constructionInstance.insert({
       id: "ship-1",
       owner: OWNER,
@@ -1172,7 +1175,10 @@ describe("salvage world authority", () => {
     db.inventoryContainerSlotPolicy.insert({
       containerId: "typed-crate",
       fixtureKind: rackPreset.policy.fixtureKind,
-      policyJson: JSON.stringify(rackPreset.policy),
+      policyJson: JSON.stringify({
+        ...rackPreset.policy,
+        allowedTags: ["weapon"],
+      }),
       revision: 1n,
     });
 

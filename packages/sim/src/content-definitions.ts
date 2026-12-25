@@ -20,12 +20,19 @@ import {
   MEDKIT_DEFINITIONS,
   LEGACY_HANDHELD_ART,
   LIQUID_DENSITY_KG_PER_LITRE,
+  type InventoryDefinition,
 } from "@sidereal/content/inventory";
+import {
+  AUTHORED_ITEM_TAGS,
+  ITEM_TAGS,
+  itemTagProblem,
+} from "@sidereal/content/item-tags";
 import { stableStringify } from "./layout-geometry";
 import { protectedDefinitionUses } from "@sidereal/content/definition-references";
 import {
   checkFields,
   flag,
+  list,
   num,
   record,
   text,
@@ -287,6 +294,21 @@ const ITEM_FIELDS: readonly FieldSpec[] = [
     "Legacy footprint",
     "Owned before r001: footprint and mass may never grow.",
   ),
+  list(
+    "tags",
+    "Tags",
+    text("", "Tag", 40, {
+      options: AUTHORED_ITEM_TAGS,
+      optionNames: Object.fromEntries(
+        AUTHORED_ITEM_TAGS.map((tag) => [tag, ITEM_TAGS[tag]!.label]),
+      ),
+    }),
+    1,
+    8,
+    {
+      help: "What it is. Lockers, racks and other storage take items by their tags. Body slot, size and weight are added on their own.",
+    },
+  ),
 ];
 
 const WEAPON_MODES = ["beam", "pellets", "melee", "thrown"] as const;
@@ -363,6 +385,8 @@ function itemRules(v: Payload, definitionId: string): DefinitionIssue[] {
       path: "maxStack",
       message: "Container or reservoir items cannot stack",
     });
+  const untagged = itemTagProblem(v as unknown as InventoryDefinition);
+  if (untagged) issues.push({ path: "tags", message: untagged });
   return issues;
 }
 function itemRevisionRules(previous: Payload, next: Payload) {

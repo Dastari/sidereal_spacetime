@@ -6,6 +6,7 @@ import {
   inventoryDefinition,
   type InventoryDefinition,
 } from "@sidereal/content/inventory";
+import { shipAmmoTag } from "@sidereal/content/item-tags";
 import {
   shipAmmoItemId,
   shipAmmoTypeOf,
@@ -53,14 +54,15 @@ const roundOf = (definitionId: string): InventoryDefinition =>
   inventoryDefinition(definitionId)!;
 
 /** A place for these rounds. Missiles stand on end, one in each tube. */
-function placeFor(items: readonly string[]): PlaceSpec {
-  const sizes = items.map(roundOf),
+function placeFor(types: readonly string[]): PlaceSpec {
+  const items = types.map(shipAmmoItemId),
+    sizes = items.map(roundOf),
     width = Math.max(...sizes.map((d) => d.width)),
     height = Math.max(...sizes.map((d) => d.height)),
     upright = items.includes(shipAmmoItemId("missile-std"));
   return {
     ...(upright ? { width: height, height: width } : { width, height }),
-    allowedDefinitionIds: items,
+    allowedTags: types.map(shipAmmoTag),
   };
 }
 function layoutOf({ id, weapon, magazine }: Part) {
@@ -94,7 +96,7 @@ export function ammoStore(part: Part): AmmoStore | undefined {
       kg = "kg" in layout ? layout.kg : undefined,
       items = types.map(shipAmmoItemId),
       heaviest = Math.max(...items.map((id) => roundOf(id).massKg)),
-      place = placeFor(items),
+      place = placeFor(types),
       { policy, ...size } = buildPlacesPolicy(
         part.magazine ? AMMO_MAGAZINE_KIND : AMMO_STORE_KIND,
         Array.from({ length: rows }, () =>

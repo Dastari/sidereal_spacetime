@@ -5,7 +5,7 @@
  * window, the room and the server agree. Pure.
  */
 import { inventoryDefinition } from "@sidereal/content/inventory";
-import { rackKindOf, type RackKind } from "@sidereal/content/rack-kinds";
+import { rackTagOf, type RackTag } from "@sidereal/content/rack-kinds";
 import type { ShopPlace } from "@sidereal/content/station-shop-pieces";
 import {
   buildPlacesPolicy,
@@ -65,9 +65,9 @@ export function rackIdOf(stationId: string, containerId: string) {
     : undefined;
 }
 
-const HEAVY_TOO: readonly RackKind[] = ["long-gun", "heavy"];
-const kindsFor = (kind: RackKind | undefined) =>
-  !kind || HEAVY_TOO.includes(kind) ? HEAVY_TOO : [kind];
+const HEAVY_TOO: readonly RackTag[] = ["weapon.long-gun", "weapon.heavy"];
+const tagsFor = (tag: RackTag | undefined) =>
+  !tag || HEAVY_TOO.includes(tag) ? HEAVY_TOO : [tag];
 /** The things of one good: its best grade, where there are several. */
 const goodItems = ({ entries }: ArmouryGood) => entries.at(-1)!.items;
 
@@ -116,7 +116,7 @@ function hookRack(crate: PlacedCrate) {
   const place = (good: RackSlot["good"]): PlaceSpec => {
     const d = inventoryDefinition(goodItems(good)[0]!)!;
     if (!shelf)
-      return rackPlace(kindsFor(rackKindOf(d)), good.place.hold === "upright");
+      return rackPlace(tagsFor(rackTagOf(d)), good.place.hold === "upright");
     // Two small things share a spot; a wide one has it alone.
     return {
       width: Math.max(d.width, good.part === "all" ? 3 : 2),

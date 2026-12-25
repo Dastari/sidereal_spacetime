@@ -7,12 +7,12 @@ import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import {
   GOODS_SHELF_KIND,
   isSuitLockerKind,
+  slotName,
   slotRule,
   WEAPON_RACK_KIND,
   type ContainerSlotPolicy,
   type ContainerSlotSpec,
 } from "@sidereal/sim/inventory-slot-policy";
-import { RACK_KINDS } from "@sidereal/content/rack-kinds";
 import type { InventoryItem } from "./inventory";
 import { itemRarity } from "./item-frame";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
@@ -118,19 +118,9 @@ export function hangsAt(slot: ContainerSlotSpec, { box, art }: Bay) {
   return { x: art.x + (art.w - w) / 2, y: art.y + 8, w, h };
 }
 
-const bodySlot = (id: string) =>
-  id === "back" ? "Backpack" : `${id[0]!.toUpperCase()}${id.slice(1)}`;
 /** What a place is for, when nothing is in it. */
-export function bayName(slot: ContainerSlotSpec) {
-  const kind = slot.allowedKinds?.[0];
-  return slot.allowedKinds?.length === 1
-    ? RACK_KINDS[kind!].label
-    : kind
-      ? slot.allowedKinds!.map((k) => RACK_KINDS[k].label).join(" or ")
-      : slot.allowedEquipSlots?.length === 1
-        ? bodySlot(slot.allowedEquipSlots[0]!)
-        : "Any item";
-}
+export const bayName = (slot: ContainerSlotSpec) =>
+  slotName(slot) ?? "Any item";
 /** Why the thing in the hand cannot go here, for the player. */
 export function bayRefusal(
   slot: ContainerSlotSpec,
@@ -140,13 +130,11 @@ export function bayRefusal(
   return taken
     ? "Something hangs here already"
     : (slotRule(slot) ??
-        (slot.allowedEquipSlots
-          ? `${bodySlot(slot.allowedEquipSlots[0]!)} only`
-          : item?.reservoir && !slot.allowReservoir
-            ? "No tanks or bottles here"
-            : item?.storage && !slot.allowNestedStorage
-              ? "No bags or crates here"
-              : "Does not fit"));
+        (item?.reservoir && !slot.allowReservoir
+          ? "No tanks or bottles here"
+          : item?.storage && !slot.allowNestedStorage
+            ? "No bags or crates here"
+            : "Does not fit"));
 }
 
 export function drawBay(

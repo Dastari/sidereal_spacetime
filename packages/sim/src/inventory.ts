@@ -33,6 +33,8 @@ export interface GridDefinition {
   category?: string;
   twoHanded?: boolean;
   pose?: "pistol" | "rifle";
+  role?: string;
+  tags?: readonly string[];
   storage?: { width: number; height: number; maxMassKg: number };
   reservoir?: { capacityLitres: number; liquidType: string };
 }
