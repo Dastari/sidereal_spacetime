@@ -65,6 +65,7 @@ import {
   vesselPieces,
   type VesselCommand,
 } from "@sidereal/sim/vessel-edit";
+import type { VesselLineCommand } from "@sidereal/sim/vessel-lines";
 import {
   openShipBench,
   type ShipBench,
@@ -90,6 +91,7 @@ import {
   type StationSelection,
 } from "./vessels-station";
 import { createStationDesigner } from "./station-designer";
+import { createDesignLines, unjoined } from "./vessel-lines";
 import {
   openDraftWalk,
   shipDraftToWalk,
@@ -260,7 +262,24 @@ export function vesselComparison(
     });
   }
 
+  const newLines =
+    JSON.stringify(before.serviceLines) !== JSON.stringify(after.serviceLines);
+  if (newLines) {
+    const said = ({ serviceLines }: ShipPrefabDocumentV1) =>
+      serviceLines ? `${serviceLines.length} laid by hand` : "Standard lines";
+    changes.push({
+      ...{ id: "lines", group: "Under the floor", label: "Pipes and cables" },
+      ...{ before: said(before), after: said(after) },
+    });
+    lines.push(
+      after.serviceLines
+        ? "Ships of this design run on pipes and cables laid by hand"
+        : "Ships of this design run on the standard pipes and cables",
+    );
+  }
+
   const totalDiffs =
+    (newLines ? 1 : 0) +
     order.goesIn.length +
     order.comesOut.length +
     order.moves.length +
@@ -303,12 +322,19 @@ export function checksForVessel(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
 ): VesselCheckLine[] {
-  return validateShipPrefabDraft(doc, catalog).map((issue, idx) => ({
-    id: `${issue.code}-${idx}`,
-    severity: issue.severity,
-    text: issue.message,
-    piece: "id" in issue.ref ? issue.ref.id : undefined,
-  }));
+  return [
+    ...validateShipPrefabDraft(doc, catalog).map((issue, idx) => ({
+      id: `${issue.code}-${idx}`,
+      severity: issue.severity,
+      text: issue.message,
+      piece: "id" in issue.ref ? issue.ref.id : undefined,
+    })),
+    ...unjoined(doc, catalog).map((e) => ({
+      ...{ id: `line-${e.id}`, severity: "warning" as const },
+      text: `${nameText(e.name)}: ${e.why}`,
+      piece: e.id.slice("mount:".length),
+    })),
+  ];
 }
 
 export function statsCardsForVessel(
@@ -554,7 +580,8 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     return undefined;
   };
 
-  const clearSelectionState = () => {
+  const clearSelectionState = (next?: string) => {
+    if (next !== draftDetail?.id) underFloor = undefined;
     draftDetail = undefined;
     designDetail = undefined;
     baselineDoc = undefined;
@@ -630,7 +657,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       try {
         const got = await host.ask<VesselDraftDetail>((c) => c.draft({ id }));
         if (!got || selectedKey !== key) return;
-        clearSelectionState();
+        clearSelectionState(got.id);
         draftDetail = got;
         baselineDoc = got.from
           ? await loadBaseline(got.from, got.document.id)
@@ -726,7 +753,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     draftId: string,
     expectedRevision: bigint,
     change:
-      | DraftChange<ShipPrefabDocumentV1, VesselCommand>
+      | DraftChange<ShipPrefabDocumentV1, VesselCommand | VesselLineCommand>
       | DraftChange<StationPlan, StationCommand>,
     operationId = freshUuid(),
   ) => {
@@ -943,6 +970,44 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       await refresh(`${keyPrefix}${target.id}`);
     } catch (error) {
       say(`Could not ${kind} draft`, error);
+    } finally {
+      busy = false;
+      ui.invalidate();
+    }
+  };
+
+  // ------------------------------------------------- pipes and cables
+  let underFloor: ReturnType<typeof createDesignLines> | undefined;
+  const closeLines = () => {
+    underFloor = undefined;
+    ui.invalidate();
+  };
+  const openLines = () => {
+    const done = () => draftDetail?.steps.filter((s) => !s.undone).length ?? 0,
+      before = done();
+    underFloor = createDesignLines({
+      ...{ catalog, busy: () => busy, close: closeLines },
+      document: () => draftDetail?.document,
+      changed: () => ui.invalidate(),
+      // Only what was done here, not the steps from before.
+      undo: () =>
+        done() > before && !busy ? () => void doStep("undo") : undefined,
+      step: (command) => void layStep(command),
+    });
+    ui.invalidate();
+  };
+  const layStep = async (command: VesselLineCommand) => {
+    if (!draftDetail || busy) return;
+    const { id, revision } = draftDetail;
+    busy = true;
+    ui.invalidate();
+    try {
+      await sendDraftChange(id, BigInt(revision), {
+        ...{ do: "edit", commands: [command] },
+      });
+      await refresh(`draft:${id}`);
+    } catch (error) {
+      say("The line could not be laid", error);
     } finally {
       busy = false;
       ui.invalidate();
@@ -1633,6 +1698,11 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
         renameDialog.close();
         return true;
       }
+      if (underFloor) {
+        if (!underFloor.close?.()) closeLines();
+        ui.invalidate();
+        return true;
+      }
       if (bench) {
         closeBench();
         return true;
@@ -1980,6 +2050,10 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
             ...(isDraft && !draftDetail!.dropped
               ? [
                   {
+                    ...{ id: "lines", label: "Under the floor", text: true },
+                    ...{ icon: iconPainter("route"), action: openLines },
+                  },
+                  {
                     id: "rename",
                     label: "Rename",
                     text: true,
@@ -2205,6 +2279,8 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
             : undefined,
       });
 
+      if (underFloor && draftDetail && !draftDetail.dropped)
+        underFloor.draw(ui);
       if (draftDetail && pubInfo) {
         publishReview.draw({
           title: `Publish ${nameText(draftDetail.document.name)}`,

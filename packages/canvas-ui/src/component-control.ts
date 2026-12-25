@@ -67,6 +67,8 @@ export interface ControlEntry extends ControlReading {
 export interface ControlRun extends ControlLine {
   deck?: string;
   points: readonly MapPoint[];
+  /** The rooms that it runs under. */
+  under?: string;
 }
 /** The breaker of a section of a station. */
 export interface ControlBreaker {
@@ -136,7 +138,8 @@ export interface ComponentControlState {
 export interface LayingActions {
   start: () => void;
   cancel: () => void;
-  save: () => void;
+  /** Left out: every step counts at once, as in a draft. */
+  save?: () => void;
   undo: () => void;
   /** Back to the lines that the ship was built with. */
   standard: () => void;
@@ -225,6 +228,8 @@ export function createComponentControlWindow(
     /** Opens at this machine. */
     focus?: string;
     page?: Page;
+    /** Only this page, without the tabs. */
+    only?: boolean;
   },
 ): CanvasServiceView {
   let page: Page = options?.page ?? (options?.focus ? "Machines" : "Overview"),
@@ -821,6 +826,7 @@ export function createComponentControlWindow(
         run = shown.find((l) => l.id === chosen);
       const hint = run
         ? `Line from ${nameOf(run.from)} to ${nameOf(run.to)}` +
+          (run.under ? `, under ${run.under}` : "") +
           (run.cut ? ". It is cut: repair it first" : "")
         : start
           ? `From ${nameOf(start)}: press the floor for corners, then the machine where the line ends`
@@ -853,21 +859,25 @@ export function createComponentControlWindow(
         { id: "standard", label: "Standard lines", run: actions.lay!.standard },
         {
           id: "cancel",
-          label: "Leave",
+          label: actions.lay!.save ? "Leave" : "Done",
           run: () => {
             drop();
             actions.lay!.cancel();
           },
         },
-        {
-          id: "save",
-          label: busy ? "Laying…" : "Lay them",
-          disabled: !laying.changed,
-          run: () => {
-            drop();
-            actions.lay!.save();
-          },
-        },
+        ...(actions.lay!.save
+          ? [
+              {
+                id: "save",
+                label: busy ? "Laying…" : "Lay them",
+                disabled: !laying.changed,
+                run: () => {
+                  drop();
+                  actions.lay!.save!();
+                },
+              },
+            ]
+          : []),
       ];
       const w = Math.min(170, (bar.w - 24) / buttons.length);
       buttons.forEach(({ id, label, run, ...rest }, i) =>
@@ -981,26 +991,27 @@ export function createComponentControlWindow(
             const trouble = state.entries.filter(
               (e) => e.missing.length && e.on,
             ).length;
-            drawTabs(
-              ui,
-              "control-tab",
-              { x: v.x, y: v.y, w: v.w, h: 38 },
-              {
-                items: PAGES.filter(
-                  (id) => id !== "Lines" || state.decks.length > 0,
-                ).map((id) => ({
-                  id,
-                  label: id,
-                  count: id === "Machines" ? trouble || undefined : undefined,
-                })),
-                value: page,
-                change: (id) => {
-                  page = id as Page;
-                  reading = false;
+            if (!options?.only)
+              drawTabs(
+                ui,
+                "control-tab",
+                { x: v.x, y: v.y, w: v.w, h: 38 },
+                {
+                  items: PAGES.filter(
+                    (id) => id !== "Lines" || state.decks.length > 0,
+                  ).map((id) => ({
+                    id,
+                    label: id,
+                    count: id === "Machines" ? trouble || undefined : undefined,
+                  })),
+                  value: page,
+                  change: (id) => {
+                    page = id as Page;
+                    reading = false;
+                  },
                 },
-              },
-            );
-            let y = v.y + 50;
+              );
+            let y = v.y + (options?.only ? 0 : 50);
             if (state.error)
               y +=
                 drawCallout(

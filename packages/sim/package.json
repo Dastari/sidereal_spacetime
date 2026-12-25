@@ -25,6 +25,7 @@
     "./ship-issue": "./src/ship-issue.ts",
     "./ship-order": "./src/ship-order.ts",
     "./vessel-draft": "./src/vessel-draft.ts",
+    "./vessel-lines": "./src/vessel-lines.ts",
     "./station-draft": "./src/station-draft.ts",
     "./station-blueprint": "./src/station-blueprint.ts",
     "./station-dress": "./src/station-dress.ts",
