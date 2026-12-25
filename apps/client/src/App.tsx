@@ -70,7 +70,11 @@ import { equipmentAppearance } from "./inventory";
 import { progressState } from "./progress";
 import { createEffectClock } from "./item-effects";
 import { createMedkitClock, crewWithMedkit, medkitInHand } from "./medkit-use";
-import { createHandRepairClock, shipTroubles } from "./ship-trouble";
+import {
+  createHandRepairClock,
+  droneRepair,
+  shipTroubles,
+} from "./ship-trouble";
 import { actorShipLocalPos } from "./ship-repair-fit";
 import type { ObjectPlacementState } from "@sidereal/canvas-ui";
 import { FurnishingPlacement, preparePlacement } from "./FurnishingPlacement";
@@ -2667,7 +2671,24 @@ export default function App({
               ],
             }
           : undefined),
-    shipTrouble: { items: troubles, ...handRepair },
+    shipTrouble: {
+      items: troubles,
+      ...handRepair,
+      drones:
+        c && ship && troubles.length
+          ? droneRepair(
+              [...c.db.ownShipBuildQueue.iter()].find(
+                (row) => row.shipId === ship.id,
+              ),
+              {
+                own: !!c.db.ownShips.id.find(ship.id),
+                docked:
+                  c.db.ownStationBerth.shipId.find(ship.id)?.phase === "docked",
+                mounts: prefabShip?.doc.mounts ?? [],
+              },
+            )
+          : undefined,
+    },
     accountKind: auth?.kind === "oidc" ? "oidc" : "development",
     account: {
       name: accountName,
@@ -4368,6 +4389,19 @@ export default function App({
                     void connection.current?.reducers
                       .cancelHandRepair({})
                       .catch((e) => setError(cargoFailure(e))),
+                  repairDrones: (order) => {
+                    const c = connection.current,
+                      shipId = live.current.ship?.id;
+                    if (!c || !shipId) return;
+                    const args = { shipId, operationId: createOperationId() };
+                    void (
+                      order === "send"
+                        ? c.reducers.startShipRepairQueue(args)
+                        : order === "stop"
+                          ? c.reducers.cancelShipBuildQueue(args)
+                          : c.reducers.resumeShipBuildQueue(args)
+                    ).catch((e) => setError(cargoFailure(e)));
+                  },
                   cancelMedkit: () =>
                     void connection.current?.reducers
                       .cancelMedkitUse({})
