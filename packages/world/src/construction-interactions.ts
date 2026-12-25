@@ -1,6 +1,5 @@
 import { saveCharacter } from "./character-place";
 import { activeCharacterFor } from "./active-character";
-import { furnishingState } from "./ship-furnishings-tables";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { commitFlightCharacter } from "./construction-flight-dirty";
 import {
@@ -30,7 +29,6 @@ import {
   pinNewInteractionObject,
 } from "./interaction-definitions";
 import {
-  prefabSeatsOfDocument,
   prefabBedTransitionFrame,
   qualifyPrefabBed,
   type PrefabSeatDefinition,
@@ -112,14 +110,25 @@ function seatedOn(
     if (seat) return seat;
   }
 }
-function qualified(ctx: ReadContext, binding: ConstructionInteractionBinding) {
-  const instance = ctx.db.constructionInstance.id.find(binding.instanceId),
+type InstanceRow = NonNullable<
+  ReturnType<ReadContext["db"]["constructionInstance"]["id"]["find"]>
+>;
+/** `known` is what a view that asks for every place of one deck has read already:
+ * the ship with its whole plan, and what is solid on the deck (#616). */
+function qualified(
+  ctx: ReadContext,
+  binding: ConstructionInteractionBinding,
+  known?: { instance: InstanceRow; frame: () => DeckCollisionFrame },
+) {
+  const instance =
+      known?.instance ??
+      ctx.db.constructionInstance.id.find(binding.instanceId),
     object = ctx.db.interactionObject.id.find(binding.objectId),
     definition = binding.sourceId.startsWith("prefab:")
-      ? prefabSeatsOfDocument(
-          instance?.documentJson ?? "{}",
-          furnishingState(ctx.db, binding.instanceId).overrides,
-        ).find((d) => d.placementId === binding.sourceId)
+      ? instance &&
+        shipSeatsOf(ctx, instance).find(
+          (d) => d.placementId === binding.sourceId,
+        )
       : LAB_INTERACTIONS.find((d) => d.placementId === binding.sourceId),
     deck = ctx.db.constructionDeck.id.find(binding.deckId);
   if (
@@ -135,19 +144,21 @@ function qualified(ctx: ReadContext, binding: ConstructionInteractionBinding) {
   )
     throw new SenderError("Qualified instance interaction binding required");
   const prefabBed = "obstacleId" in definition;
-  const map = JSON.parse(instance.idMapJson) as {
-    objects: { sourceId: string; instanceId: string }[];
-  };
   if (
     !prefabBed &&
-    !map.objects.some(
+    !(
+      JSON.parse(instance.idMapJson) as {
+        objects: { sourceId: string; instanceId: string }[];
+      }
+    ).objects.some(
       (m) =>
         m.sourceId === binding.sourceId &&
         m.instanceId === binding.placedObjectId,
     )
   )
     throw new SenderError("Interaction placed identity changed");
-  const frame = constructionCollision(ctx, instance, binding.deckId),
+  const frame =
+      known?.frame() ?? constructionCollision(ctx, instance, binding.deckId),
     point = approach(binding.sourceId, definition);
   if (
     prefabBed &&
@@ -419,10 +430,9 @@ export function interactWithConstructionObject(
       actor.shipId === instance.id &&
       visit.deckId === instance.spawnDeckId
     ) {
-      const definition = prefabSeatsOfDocument(
-        instance.documentJson,
-        furnishingState(ctx.db, instance.id).overrides,
-      ).find((d) => `${instance.id}:seat:${d.placementId}` === args.objectId);
+      const definition = shipSeatsOf(ctx, instance).find(
+        (d) => `${instance.id}:seat:${d.placementId}` === args.objectId,
+      );
       if (definition) {
         // These writes share the reducer transaction with all access/CAS/collision checks below.
         // Refused first use rolls back registration; a read-only view never mutates the world.
@@ -621,12 +631,15 @@ export function constructionInteractionView(ctx: ReadContext) {
     !passenger &&
     (gameAccess.useObjects ||
       grants.some((g) => g.capability === "instance.spawn"));
+  let solid: DeckCollisionFrame | undefined;
+  const frame = () =>
+    (solid ??= constructionCollision(ctx, instance, visit.deckId));
   const registered = [
     ...ctx.db.constructionInteractionBinding.by_instance.filter(instance.id),
   ].flatMap((binding) => {
     if (binding.deckId !== visit.deckId) return [];
     try {
-      const q = qualified(ctx, binding),
+      const q = qualified(ctx, binding, { instance, frame }),
         seat = seatedOn(ctx, instance.id, binding.objectId, q.definition),
         seatedByYou =
           seat?.characterId === actor.id && seat.objectId === binding.objectId;
@@ -674,13 +687,13 @@ export function constructionInteractionView(ctx: ReadContext) {
   const known = new Set(registered.map((r) => r.id));
   const definitions = shipSeatsOf(ctx, instance);
   if (!definitions.length) return registered;
-  const frame = constructionCollision(ctx, instance, visit.deckId);
+  const deck = frame();
   const beds = definitions.flatMap((definition) => {
     const id = `${instance.id}:seat:${definition.placementId}`;
     if (
       known.has(id) ||
       ctx.db.constructionInteractionBinding.objectId.find(id) ||
-      !qualifyPrefabBed(frame, definition)
+      !qualifyPrefabBed(deck, definition)
     )
       return [];
     const binding = {
@@ -707,9 +720,9 @@ export function constructionInteractionView(ctx: ReadContext) {
             actor.localY - definition.y,
           ) <= DEFAULT_INTERACTION_REACH_M &&
           // Whoever sits or lies has no floor to start from.
-          canOccupyDeck(frame, loc(binding, actor.localX, actor.localY), 0.3) &&
+          canOccupyDeck(deck, loc(binding, actor.localX, actor.localY), 0.3) &&
           unobstructed(
-            frame,
+            deck,
             binding,
             [actor.localX, actor.localY],
             [definition.approachX, definition.approachY],
