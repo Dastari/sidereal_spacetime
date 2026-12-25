@@ -154,14 +154,14 @@ test("a station opens for the whole ship at its berth, but never for a wall of t
     [0, 1, 2, 3, 4, 5].map(() => step(ship)).lastIndexOf(true);
   expect(step(docked)).toBe(true);
   expect(settled(docked)).toBeLessThan(5);
-  // The pointer finds what shows through it, and beside it still the roof.
+  // The pointer finds what shows through it, far from the player too, and beside it still the roof.
   const seen = (x: number) =>
     createSight(scene)(
       camera.globalPosition,
       new Vector3(x, 0, 0).subtract(camera.globalPosition).normalize(),
     ).mesh;
   scene.render();
-  expect(seen(0)).not.toBe(roof);
+  expect(seen(5)).not.toBe(roof);
   expect(seen(14)).toBe(roof);
   expect(settled()).toBeGreaterThan(0);
 });
