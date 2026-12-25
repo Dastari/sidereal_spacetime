@@ -18,7 +18,11 @@ import {
   projectContacts,
   type RadarContact,
 } from "./fire-envelope";
-import { projectTracks, type SpaceTrack } from "./space-projection";
+import {
+  projectTracks,
+  type SpaceTrack,
+  type Sphere,
+} from "./space-projection";
 import { createHelmAim, pointerHeading, type PilotMount } from "./helm-aim";
 import type { MountAudio } from "./game-sound";
 import {
@@ -105,6 +109,7 @@ import {
   type LocalLightLimit,
 } from "./local-light-budget";
 import { createAntialiasing } from "./antialiasing-pipeline";
+import { createTargetView } from "./target-view";
 import { protectCameraTextures } from "./camera-texture-recovery";
 import { createRenderEngine } from "./render-engine";
 import { guardShaderDisposal } from "./shader-disposal";
@@ -1560,6 +1565,57 @@ async function buildWorld(
     offerBodies(false, behind);
     return behind.id;
   }
+  /** The sphere of a target in the scene, from the pose drawn this frame. */
+  function locateTarget(
+    kind: string,
+    id: string,
+    bodies = visibleBodies(performance.now()),
+  ): Sphere | "gone" | "hidden" | undefined {
+    if (kind === "ship") {
+      const b = remoteShips?.pickBounds(id);
+      if (b) {
+        const { x, y, z } = b.center;
+        return { x, y: y + 1.5, z, radius: b.radius };
+      }
+      return !sharedShips ||
+        sharedShips.store
+          .getSnapshot()
+          .shipMotion.some((row) => row.shipId === id)
+        ? undefined
+        : "gone";
+    }
+    if (kind === "missile") {
+      const p = mountEffects.missilePosition(id);
+      if (p)
+        return {
+          x: p.x - displayed.x,
+          y: p.height,
+          z: displayed.y - p.y,
+          radius: 0.8,
+        };
+      return state.missiles?.some((m) => m.id === id) ? undefined : "gone";
+    }
+    if (kind === "salvage") {
+      const p = salvagePiles.worldPositions().find((row) => row.id === id);
+      return p && { x: p.x, y: p.y, z: p.z, radius: p.radius };
+    }
+    if (kind === "gate" || kind === "station") {
+      const p = options.sharedWorld?.placeOf?.(`space:${kind}:${id}`);
+      return (
+        p && {
+          x: p.x - displayed.x,
+          y: 0,
+          z: displayed.y - p.y,
+          radius: p.radius,
+        }
+      );
+    }
+    if (kind === "field") return undefined;
+    // Distant bodies stay on the chart without a drawn model.
+    const body = bodies.find((row) => row.id === id);
+    const p = body && environment.bodyPosition(id);
+    return p ? { x: p.x, y: p.y, z: p.z, radius: body.radius } : "hidden";
+  }
   function pickExterior(event: PointerEvent, maxDistance?: number) {
     const own = prefabPicker?.pick(event, maxDistance);
     if (own) return own;
@@ -1601,6 +1657,10 @@ async function buildWorld(
   );
   groundMeshes = groundItems.meshes;
   const screenBounds = createScreenBounds(scene, shipRoot);
+  const targetView = createTargetView(scene, camera, (kind, id) => {
+    const at = focusedBodyId ? undefined : locateTarget(kind, id);
+    return typeof at === "object" ? at : undefined;
+  });
   /** A point of the world on the canvas, in CSS pixels. */
   const pointOnScreen = (at: Vector3) => {
     const p = Vector3.Project(
@@ -3418,6 +3478,7 @@ async function buildWorld(
       options.onFrameDiagnostics || diagnostics.capturing
         ? performance.now()
         : 0;
+    targetView.frame(frameStarted);
     scene.render();
     if (kicked) {
       camera.target.subtractInPlace(viewKick);
@@ -4449,58 +4510,11 @@ async function buildWorld(
         displayed,
         scene.getTransformMatrix(),
         camera.getProjectionMatrix().m[5],
-        (kind, id) => {
-          if (kind === "ship") {
-            const b = remoteShips?.pickBounds(id);
-            if (b) {
-              const { x, y, z } = b.center;
-              return { x, y: y + 1.5, z, radius: b.radius };
-            }
-            return !sharedShips ||
-              sharedShips.store
-                .getSnapshot()
-                .shipMotion.some((row) => row.shipId === id)
-              ? undefined
-              : "gone";
-          }
-          if (kind === "missile") {
-            const p = mountEffects.missilePosition(id);
-            if (p)
-              return {
-                x: p.x - displayed.x,
-                y: p.height,
-                z: displayed.y - p.y,
-                radius: 0.8,
-              };
-            return state.missiles?.some((m) => m.id === id)
-              ? undefined
-              : "gone";
-          }
-          if (kind === "salvage") {
-            const p = salvagePiles
-              .worldPositions()
-              .find((row) => row.id === id);
-            return p && { x: p.x, y: p.y, z: p.z, radius: p.radius };
-          }
-          if (kind === "gate" || kind === "station") {
-            const p = options.sharedWorld?.placeOf?.(`space:${kind}:${id}`);
-            return (
-              p && {
-                x: p.x - displayed.x,
-                y: 0,
-                z: displayed.y - p.y,
-                radius: p.radius,
-              }
-            );
-          }
-          if (kind === "field") return undefined;
-          // Distant bodies stay on the chart without a drawn model.
-          const body = bodies.find((row) => row.id === id);
-          const p = body && environment.bodyPosition(id);
-          return p ? { x: p.x, y: p.y, z: p.z, radius: body.radius } : "hidden";
-        },
+        (kind, id) => locateTarget(kind, id, bodies),
       );
     },
+    /** The selected thing itself, for its window. */
+    targetView,
     /** What a click here selects in space, for whoever fires with the same button. */
     targetAtPointer(point: { clientX: number; clientY: number }) {
       if (state.interior || focusedBodyId || !vesselPresented) return;
@@ -5120,6 +5134,7 @@ async function buildWorld(
       arenaDrones.dispose();
       factoryScene.dispose();
       groundItems.dispose();
+      targetView.dispose();
       stationExteriors.dispose();
       combatAim.dispose();
       pbrLights.dispose();

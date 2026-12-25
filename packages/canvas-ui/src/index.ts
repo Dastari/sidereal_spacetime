@@ -133,6 +133,8 @@ import {
   type TargetActions,
   type TargetHint,
 } from "./target-window";
+import { createCommsWindow } from "./comms-window";
+export type { CommsContact } from "./comms-window";
 export type {
   TargetActions,
   TargetHint,
@@ -301,7 +303,7 @@ import {
 } from "./ship-hud";
 import { createDiagnosticsUI } from "./diagnostics";
 import type { RenderDiagnostics } from "@sidereal/render/diagnostics";
-import { destinationBearing, type Rect } from "./layout";
+import { contains, destinationBearing, type Rect } from "./layout";
 export { gameplayIntent, steeringOf } from "./layout";
 export {
   dialogLayout,
@@ -777,9 +779,56 @@ export function createGameUI(
               },
             },
         ),
-        () => currentActions.target,
+        () => targetActions(),
       )
     : undefined;
+  /** With a controller the window of a chosen place gets the focus, once it is painted. */
+  let focusNext = "",
+    targetFocused = false;
+  /** The actions of a target. Whoever used one flies on: the focus leaves the window. */
+  let ofTarget: TargetActions | undefined, flyOn: TargetActions | undefined;
+  const targetActions = () => {
+    const target = currentActions.target;
+    if (target === ofTarget) return flyOn;
+    ofTarget = target;
+    const then =
+      <A extends unknown[]>(run: (...args: A) => void) =>
+      (...args: A) => {
+        ui.keyboard = false;
+        ui.focus = "";
+        run(...args);
+      };
+    flyOn = target && {
+      ...target,
+      choose: then(target.choose),
+      docking: {
+        requestBerth: then(target.docking.requestBerth),
+        cancelBerth: then(target.docking.cancelBerth),
+        leaveBerth: then(target.docking.leaveBerth),
+        dockByItself: then(target.docking.dockByItself),
+        moveCargo: then(target.docking.moveCargo),
+        stopCargo: then(target.docking.stopCargo),
+        useGate: then(target.docking.useGate),
+      },
+    };
+    return flyOn;
+  };
+  const selectTarget = (id: string) => {
+    if (!currentActions.target?.select(id)) return false;
+    if (ui.inputModality === "gamepad") focusNext = id;
+    ui.invalidate();
+    return true;
+  };
+  const comms = createCommsWindow(ui, () => {
+    const contacts = currentActions.target?.contacts;
+    return contacts && atHelm()
+      ? { contacts, select: selectTarget }
+      : undefined;
+  });
+  const toggleComms = () => {
+    comms.toggle();
+    if (comms.isOpen() && ui.inputModality === "gamepad") focusNext = "comms";
+  };
   const kitGallery = createKitGalleryWindow(
     ui,
     () => {
@@ -852,6 +901,13 @@ export function createGameUI(
       : undefined;
   const atHelm = () =>
     state.seated && state.connected && state.vitals?.state !== "dead";
+  const canCall = () =>
+    !!atHelm() &&
+    !!currentActions.target?.contacts &&
+    state.status === "ready" &&
+    shipHudContext(state.interior, state.eva, !!state.shipHud) &&
+    !menu &&
+    !inventory?.isOpen();
   const hasShipSystems = () =>
     !!actions.openService &&
     state.vesselServices?.some((service) => service.id === "ship-systems");
@@ -957,6 +1013,16 @@ export function createGameUI(
       factions.show();
       return true;
     }
+    if (
+      (on("target-next") || on("target-previous")) &&
+      (state.seated || state.eva) &&
+      !menu &&
+      !inventory?.isOpen() &&
+      currentActions.target?.step
+    ) {
+      currentActions.target.step(on("target-next") ? 1 : -1);
+      return true;
+    }
     if (tactical.open) {
       if (on("map")) tactical.close();
       else if (
@@ -988,6 +1054,10 @@ export function createGameUI(
         tactical.togglePilot();
         return true;
       }
+    }
+    if (on("comms") && canCall()) {
+      toggleComms();
+      return true;
     }
     if (
       on("systems") &&
@@ -1123,6 +1193,8 @@ export function createGameUI(
     !!actions.readService?.() ||
     kitGallery.isOpen() ||
     !!inventory?.isOpen() ||
+    // With a mouse the list is beside the flight; with a controller it has the buttons.
+    (comms.isOpen() && ui.inputModality === "gamepad") ||
     flightInfo.open ||
     networkInfo.open ||
     factions.open ||
@@ -1207,6 +1279,7 @@ export function createGameUI(
     if (kitGallery.scroll(delta, x, y)) return;
     if (diagnostics.scroll(delta, x, y)) return;
     if (!menu && objectDetails?.scroll(delta, x, y)) return;
+    if (!menu && comms.scroll(delta, x, y)) return;
     if (!menu && inventory?.isOpen()) {
       inventory.scroll(delta, x, y, horizontalDelta);
       return;
@@ -1242,8 +1315,11 @@ export function createGameUI(
       return change();
     }
     if (!menu && actions.closeService?.()) return change();
+    // Back to the stick. What is selected stays selected.
+    if (targetFocused) return change();
     if (menu) menu = false;
     else if (inventory?.isOpen()) inventory.close();
+    else if (comms.isOpen()) comms.close();
     else if (objectDetails?.isOpen()) objectDetails.close();
     else if (navVisible) navVisible = false;
     else if (state.inventory?.medkit?.use && actions.cancelMedkit)
@@ -1520,6 +1596,7 @@ export function createGameUI(
     const cue =
       dockingRevision(dockingState()) +
       targetRevision(target) +
+      comms.revision() +
       (hint ? hint.id + hint.text : "") +
       warningRevision(warned()) +
       (activeScene
@@ -2063,6 +2140,8 @@ export function createGameUI(
             actions.autopilot
               ? tactical.togglePilot
               : undefined,
+          comms: canCall() ? toggleComms : undefined,
+          commsOpen: comms.isOpen(),
           systems: hasShipSystems()
             ? () => actions.openService?.("ship-systems")
             : undefined,
@@ -2742,7 +2821,7 @@ export function createGameUI(
         ui,
         { x, y: leftTop, w: w - x - 12 },
         hint,
-        () => currentActions.target?.select(hint.id),
+        () => selectTarget(hint.id),
       );
     }
     // Use the open space to the right of the instruments in landscape.
@@ -3276,6 +3355,8 @@ export function createGameUI(
         tip && tip.id === shown.placementId ? tip.rows : [],
       );
     }
+    if (canCall()) comms.draw();
+    else if (comms.isOpen()) comms.close();
     sceneOverlay.draw(ui);
     talkWindow.draw(ui);
     diagnostics.draw();
@@ -3341,6 +3422,24 @@ export function createGameUI(
     if (wasPictured && !pictured)
       currentActions.objectDetails?.live?.("", NOWHERE, NOWHERE);
     wasPictured = pictured;
+    const window =
+      state.objectDetails?.target && objectDetails?.isOpen()
+        ? objectDetails.bounds()
+        : undefined;
+    if (
+      focusNext &&
+      (focusNext === "comms"
+        ? comms.isOpen()
+        : window && focusNext === state.objectDetails?.placementId)
+    ) {
+      focusNext = "";
+      ui.focusFirst();
+    }
+    const focused = ui.keyboard && ui.hits.find(({ id }) => id === ui.focus);
+    targetFocused =
+      !!window &&
+      !!focused &&
+      contains(window, focused.rect.x + 1, focused.rect.y + 1);
   };
   return {
     invalidate: () => ui.invalidate(),

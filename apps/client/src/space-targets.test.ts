@@ -1,0 +1,231 @@
+import { expect, it } from "vitest";
+import type { DbConnection } from "@sidereal/net";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import {
+  commsContacts,
+  listTargets,
+  placeAtPoint,
+  readTargetId,
+  stepTarget,
+  targetAt,
+  targetCourse,
+  targetReadings,
+  targetView,
+  type Observer,
+  type SystemPlaces,
+} from "./space-targets";
+
+const table = (key: string, rows: Record<string, unknown>[] = []) => ({
+  iter: () => rows.values(),
+  [key]: { find: (id: unknown) => rows.find((row) => row[key] === id) },
+});
+const from: Observer = {
+  x: 0,
+  y: 0,
+  vx: 3,
+  vy: 0,
+  heading: 0,
+  shipId: "mine",
+  systemId: "s",
+  pose: "helm",
+};
+const motion = (shipId: string, x: number, systemId = "s") => ({
+  shipId,
+  systemId,
+  x,
+  y: 0,
+  vx: 0,
+  vy: 4,
+});
+const planet = {
+  id: "p",
+  key: "p",
+  name: "Planet",
+  kind: "planet",
+  appearance: "",
+  radius: 30,
+  heading: 0,
+  x: 0,
+  y: 9000,
+  vx: 0,
+  vy: 0,
+};
+const places: SystemPlaces = {
+  bodies: [planet],
+  fields: [
+    {
+      id: "f",
+      name: "Field",
+      at: [0, -9000],
+      loops: [
+        [
+          [0, -5000],
+          [100, -8000],
+        ],
+      ],
+    } as unknown as SystemPlaces["fields"][number],
+  ],
+};
+function world(change: Record<string, unknown> = {}) {
+  const db = {
+    ownCharacters: table("id", [{ id: "me", connected: true, shipId: "mine" }]),
+    ownCharacterWallet: table("characterId"),
+    visibleShipDescriptions: table("shipId"),
+    visibleShipMotion: table("shipId", [
+      motion("mine", 0),
+      motion("other", 500),
+      motion("elsewhere", 100, "t"),
+    ]),
+    visibleMissiles: table("id"),
+    visibleTransitGates: table("gateId", [
+      {
+        gateId: "g",
+        name: "Gate",
+        look: "halves",
+        systemId: "s",
+        destinationGateId: "h",
+        phase: "standby",
+        activeShipId: "",
+        x: 0,
+        y: 3000,
+        heading: 0,
+      },
+    ]),
+    visibleStations: table("stationId", [
+      {
+        stationId: "k",
+        name: "Keystone",
+        planId: KEYSTONE_PLAN.id,
+        planRevision: KEYSTONE_PLAN.revision,
+        systemId: "s",
+        x: 1200,
+        y: 0,
+        heading: 0,
+      },
+    ]),
+    nearbyFieldAsteroids: table(
+      "id",
+      [40, 60, 80, 100, 120, 140].map((x) => ({
+        id: "r" + x,
+        systemId: "s",
+        x,
+        y: 0,
+        radius: 6,
+      })),
+    ),
+    visibleSalvageContainers: table("id"),
+    ownTargetIntel: table("key"),
+    ownScannerContacts: table("shipId"),
+    ...change,
+  };
+  return { db } as unknown as DbConnection;
+}
+
+it("lists what is here, nearest first, with few rocks and never the own ship", () => {
+  const { db } = world(),
+    all = listTargets(db, from, places);
+  expect(all).toEqual([
+    "asteroid:r40",
+    "asteroid:r60",
+    "asteroid:r80",
+    "asteroid:r100",
+    "space:ship:other",
+    "space:station:k",
+    "space:gate:g",
+    "space:field:f",
+    "space:body:p",
+  ]);
+  for (const key of all) expect(readTargetId(key)).toBeDefined();
+  expect(stepTarget(all, undefined, 1)).toBe(all[0]);
+  expect(stepTarget(all, all.at(-1), 1)).toBe(all[0]);
+  expect(stepTarget(all, all[0], -1)).toBe(all.at(-1));
+  expect(stepTarget([], undefined, 1)).toBeUndefined();
+});
+
+it("loses what the server no longer shows", () => {
+  const seen = world().db,
+    hidden = world({
+      visibleShipMotion: table("shipId", [motion("mine", 0)]),
+    }).db;
+  expect(targetAt(seen, "space:ship:other", from, places)).toBeDefined();
+  expect(targetAt(hidden, "space:ship:other", from, places)).toBeUndefined();
+  expect(targetAt(seen, "space:ship:elsewhere", from, places)).toBeUndefined();
+  expect(targetAt(seen, "space:ship:mine", from, places)).toBeUndefined();
+});
+
+it("reads the speed of a ship only with the telemetry of a strong scanner", () => {
+  const speed = (tier: number) =>
+    targetReadings(
+      world({
+        ownTargetIntel: table("key", [
+          { key: "space:ship:other", sourceId: "mine", systemId: "s", tier },
+        ]),
+      }),
+      "space:ship:other",
+      from,
+      places,
+    )[1]!.value;
+  expect(speed(2)).toBe("—");
+  expect(speed(3)).toBe("5.0 m/s");
+});
+
+it("finds the station under a click, and stops beside a planet", () => {
+  const { db } = world();
+  const at = targetAt(db, "space:station:k", from, places)!;
+  expect(placeAtPoint(db, "s", at, 0)).toBe("space:station:k");
+  expect(placeAtPoint(db, "s", { x: 0, y: 3000 }, 0)).toBe("space:gate:g");
+  expect(placeAtPoint(db, "s", { x: -4000, y: 0 }, 20)).toBeUndefined();
+  expect(targetCourse(db, "space:body:p", from, places)).toEqual({
+    x: 0,
+    y: 9000 - 30 - 60,
+  });
+});
+
+it("gives the key to the first action that is possible, and none on a spacewalk to fly", () => {
+  const c = world(),
+    input = {
+      from,
+      places,
+      canFly: true,
+      offers: [],
+      request: { pending: false, error: "" },
+    };
+  const gate = targetView(c, "space:gate:g", input)!;
+  expect(gate.rows.map(({ id, allowed, key }) => [id, allowed, key])).toEqual([
+    ["gate-open", false, undefined],
+    ["fly", true, "E"],
+  ]);
+  expect(
+    targetView(c, "space:gate:g", {
+      ...input,
+      from: { ...from, pose: "space" },
+    })!.rows,
+  ).toEqual([]);
+  expect(
+    targetView(c, "space:body:p", {
+      ...input,
+      flying: targetCourse(c.db, "space:body:p", from, places),
+    })!.rows.map(({ id }) => id),
+  ).toEqual(["stop-flight"]);
+});
+
+it("calls stations and gates in range, with the free berths of the one that answers", () => {
+  const docking = {
+    stationId: "k",
+    station: "Keystone",
+    phase: "",
+    rangeM: 900,
+    free: [{ id: "N1", place: "" }],
+    berthId: "",
+    queue: 0,
+    pending: false,
+  };
+  const contacts = commsContacts(world().db, from, docking);
+  expect(contacts.map(({ id, state }) => [id, state?.text])).toEqual([
+    ["space:station:k", "1 free berth"],
+    ["space:gate:g", undefined],
+  ]);
+  expect(commsContacts(world().db, { ...from, x: 40_000 }, undefined)).toEqual(
+    [],
+  );
+});

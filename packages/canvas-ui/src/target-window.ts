@@ -3,6 +3,7 @@
  * in a word, the live readings, what is missing, and the docking control of a
  * station. The card stays one window; these are its parts.
  */
+import type { CommsContact } from "./comms-window";
 import type { DockingPanelActions, DockingPanelState } from "./docking-panel";
 import { dockingChip, dockingRevision } from "./docking-panel";
 import { drawTag, tagWidth } from "./kit/display/badge";
@@ -43,6 +44,10 @@ export interface TargetActions {
   choose(rowId: string): void;
   /** From a hint or the map. False: there is no such thing here. */
   select(id: string): boolean;
+  /** The next target farther away, or the one before it. */
+  step?(by: 1 | -1): void;
+  /** Who can be called from the helm now, the nearest first. */
+  contacts?(): readonly CommsContact[];
   /** One line while a place is near and not selected. A click selects it. */
   hint?(): TargetHint | undefined;
   docking: DockingPanelActions;

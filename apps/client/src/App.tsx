@@ -2,6 +2,7 @@ import { constructionInstances } from "@sidereal/net/visited-ship";
 import { contactVitals, observeIntel, targetIntel } from "./space-selection";
 import {
   FLY,
+  commsContacts,
   GATE_OPEN,
   GATE_STOP,
   listTargets,
@@ -19,6 +20,7 @@ import {
   type Observer,
   type SystemPlaces,
 } from "./space-targets";
+import { createHelmTap, FIGHT_RANGE_M } from "./helm-tap";
 import { flushSync } from "react-dom";
 import { chartView } from "./chart-view";
 import { courseTo, placesOf } from "./places";
@@ -3630,6 +3632,15 @@ export default function App({
       : undefined;
   })();
   const dockedAtStation = !!heldBerth;
+  // Whoever takes the helm of a docked ship finds the way out of the berth at once.
+  const heldStation =
+    seated && !interior && c && ship
+      ? c.db.ownStationBerth.shipId.find(ship.id)?.stationId
+      : undefined;
+  useEffect(() => {
+    if (heldStation && !contactKeyNow.current)
+      setSelectedObject((id) => id ?? "space:station:" + heldStation);
+  }, [heldStation]);
   const contactKeyNow = useRef<string | undefined>(undefined);
   contactKeyNow.current = contactKey;
   const live = useRef({
@@ -5318,6 +5329,9 @@ export default function App({
                   objectDetails: {
                     preview: (id, invalidate) =>
                       view.current?.objectPreview(id, invalidate),
+                    live: (id, at, seen) =>
+                      view.current?.targetView.show(id, at, seen) ?? false,
+                    sees: (id) => view.current?.targetView.sees(id) ?? false,
                     fireMode: (placement, mode) => {
                       const { ship, uiState } = live.current,
                         conn = connection.current;
@@ -5528,6 +5542,14 @@ export default function App({
                     },
                     choose: chooseTarget,
                     select: selectTarget,
+                    step: stepToTarget,
+                    contacts: () => {
+                      const conn = connection.current,
+                        from = observerNow();
+                      return conn && from
+                        ? commsContacts(conn.db, from, berthNow())
+                        : [];
+                    },
                     hint: () => {
                       const conn = connection.current,
                         now = performance.now(),
@@ -7171,19 +7193,48 @@ export default function App({
         !event.isPrimary ||
         !seated ||
         interior ||
-        !live.current.weapons.active.count ||
         view.current?.shipObjectAt(event) ||
         gui.current?.pointerBlocked()
       )
         return;
+      const armed = live.current.weapons.active.count > 0,
+        target = view.current?.targetAtPointer(event);
+      if (!armed) {
+        if (target) selectTarget(target);
+        return;
+      }
       view.current?.setAimPointer(event.clientX, event.clientY);
-      press("mouse");
+      helmTap.down(target, inDanger(), performance.now());
+    };
+    const helmTap = createHelmTap(() => press("mouse"), selectTarget);
+    /** An enemy is near, or a missile has its lock: the trigger must not wait. */
+    const inDanger = () => {
+      const { lock } = live.current,
+        db = connection.current?.db,
+        from = observerNow();
+      if (lock) return true;
+      if (!db || !from) return false;
+      for (const row of db.ownScannerContacts.iter()) {
+        if (!row.hostile && !row.atWar) continue;
+        const at = db.visibleShipMotion.shipId.find(row.shipId);
+        if (
+          at?.systemId === from.systemId &&
+          Math.hypot(at.x - from.x, at.y - from.y) < FIGHT_RANGE_M
+        )
+          return true;
+      }
+      return false;
     };
     const pointerUp = (event: PointerEvent) => {
+      if (event.type === "pointercancel") helmTap.cancel();
+      else if (event.button === 0) helmTap.up();
       if (event.button === 0 || event.type === "pointercancel")
         trigger.hold("mouse", false);
     };
-    const stop = () => trigger.cancel();
+    const stop = () => {
+      helmTap.cancel();
+      trigger.cancel();
+    };
     // Lifting one finger must not stop the one that fires.
     const leave = (event: PointerEvent) => {
       if (event.pointerType !== "touch") stop();
@@ -7365,6 +7416,7 @@ export default function App({
         );
     }, 50);
     return () => {
+      helmTap.cancel();
       trigger.cancel();
       // A replacement effect sets a surviving command again before the next frame.
       view.current?.setWalkCommand();

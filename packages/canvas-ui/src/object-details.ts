@@ -163,6 +163,8 @@ export interface ObjectDetailsActions {
   /** Shows the thing itself behind this part of the window, in CSS pixels, of which `seen` is
    * not scrolled away. False: it cannot be shown now. */
   live?(placementId: string, at: Rect, seen: Rect): boolean;
+  /** Whether it could be shown now. */
+  sees?(placementId: string): boolean;
   fireMode?: (placement: string, mode: "rotating" | "salvo") => void;
   assignGroup?: (placement: string, group: number) => void;
   inspect?(): void;
@@ -246,6 +248,8 @@ export function createObjectDetailsUI(
     /** Where the numbers of a target stand, and what they say. */
     numbers: { at: Rect; shown: string; read: number } | undefined,
     seen: Rect | undefined,
+    /** The thing itself stands in the picture. */
+    inSight = false,
     scroll: ScrollState = scrollState();
   const docking = createDockingPanel();
   const invalidate = () => ui.invalidate();
@@ -282,6 +286,7 @@ export function createObjectDetailsUI(
   /** A hole in the window, with the thing itself behind it. */
   function drawLive(r: Rect, state: ObjectDetailsState) {
     if (!state.target || measuring || !actions.live) return false;
+    inSight = false;
     const css = (box: Rect) => ({
       x: box.x * ui.scale,
       y: box.y * ui.scale,
@@ -289,6 +294,7 @@ export function createObjectDetailsUI(
       h: box.h * ui.scale,
     });
     if (!actions.live(state.placementId, css(r), css(seen ?? r))) return false;
+    inSight = true;
     const c = ui.ctx;
     c.save();
     chamfer(ui, r, 8);
@@ -610,6 +616,9 @@ export function createObjectDetailsUI(
       const now = performance.now();
       if (!numbers || !stack.windows.length || now - numbers.read < 200) return;
       numbers.read = now;
+      // It came near enough to be drawn, or it left.
+      if (actions.sees && actions.sees(selectedId) !== inSight)
+        return invalidate();
       const next = readingsRevision(target()?.readings() ?? []);
       if (next !== numbers.shown) ui.invalidatePart(numbers.at);
     },

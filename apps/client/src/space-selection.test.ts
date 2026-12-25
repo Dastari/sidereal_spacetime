@@ -14,7 +14,7 @@ it("shows only granted rows and removes old intel on downgrade", () => {
   expect(read(2, "Speed")).toContain("Scan required");
   expect(read(2, "Shields")).toBe("23%");
   expect(read(1, "Condition")).toContain("Scan required");
-  expect(read(1, "Disposition")).toBe("Hostile");
+  expect(read(1, "Faction")).toBe("Fleet");
   expect(read(0, "Faction")).toContain("Scan required");
 });
 it("discloses reticle bars from tier 2 and only for ships", () => {

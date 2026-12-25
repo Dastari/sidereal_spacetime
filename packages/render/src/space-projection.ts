@@ -11,7 +11,7 @@ export type SpaceTrack = {
   x?: number;
   y?: number;
 };
-type Sphere = { x: number; y: number; z: number; radius: number };
+export type Sphere = { x: number; y: number; z: number; radius: number };
 
 /** Project a drawn sphere with the displayed camera. `focal` is the vertical
  * scale of its projection matrix. Undefined when the centre is off screen. */

@@ -525,7 +525,7 @@ function note(s: DockingPanelState, ranOut: string) {
       : "Something is in the way. Your ship waits.";
   if (s.phase) return "";
   if (s.refusal) return s.refusal;
-  if (s.tooFar) return "Fly closer to ask for a berth.";
+  if (s.tooFar) return "Fly closer to request docking.";
   if (ranOut && s.free.length)
     return `Berth ${ranOut} is no longer kept for you. Ask again.`;
   if (!s.free.length) return "All berths are taken. You can wait in line.";
@@ -554,10 +554,10 @@ function primary(
   if (s.phase === "assigned" && s.flies)
     return { id: "dock-by-hand", text: "Fly by hand" };
   if (s.phase === "assigned")
-    return { id: "dock-cancel", text: "Give up the berth" };
+    return { id: "dock-cancel", text: "Cancel docking" };
   if (s.phase === "docked") return { id: "dock-leave", text: "Undock" };
   if (s.phase || s.refusal || s.tooFar) return;
   return s.free.length
-    ? { id: "dock-ask", text: "Ask for a berth" }
+    ? { id: "dock-ask", text: "Request docking" }
     : { id: "dock-queue", text: "Wait in line" };
 }

@@ -7,9 +7,11 @@ import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 import type { ActionTipRow } from "@sidereal/canvas-ui/kit";
 import {
   approachReadings,
+  dockingChip,
   dockingKey,
   type DockingPanelState,
 } from "@sidereal/canvas-ui/docking-panel";
+import type { CommsContact } from "@sidereal/canvas-ui/comms-window";
 import {
   rangeLabel,
   type TargetHint,
@@ -253,6 +255,54 @@ export function listTargets(
     .sort((a, b) => a.m - b.m)
     .map(({ key }) => key);
 }
+/** A station or gate this far away still answers (m). */
+const COMMS_RANGE_M = 25_000;
+/** Who can be called from the helm: the nearest first. What can be asked is in the window of each. */
+export function commsContacts(
+  db: Db,
+  from: Observer,
+  docking: (DockingPanelState & { stationId: string }) | undefined,
+): CommsContact[] {
+  const found: (CommsContact & { m: number })[] = [];
+  const offer = (at: Point, contact: Omit<CommsContact, "range">) => {
+    const m = Math.hypot(at.x - from.x, at.y - from.y);
+    if (m <= COMMS_RANGE_M) found.push({ ...contact, m, range: rangeLabel(m) });
+  };
+  for (const row of db.visibleStations.iter()) {
+    if (row.systemId !== from.systemId || gateLookOfPlan(row.planId)) continue;
+    const here = docking?.stationId === row.stationId ? docking : undefined,
+      chip = here && dockingChip(here),
+      free = here && !here.tooFar && !here.refusal ? here.free.length : 0;
+    offer(middleOf(row), {
+      id: "space:station:" + row.stationId,
+      name: row.name,
+      kind: stationKind(planOf(row)),
+      icon: "station",
+      state:
+        chip ??
+        (free
+          ? {
+              text: free === 1 ? "1 free berth" : `${free} free berths`,
+              tone: "success",
+            }
+          : undefined),
+    });
+  }
+  for (const row of db.visibleTransitGates.iter()) {
+    if (row.systemId !== from.systemId || !gateLook(row.look)) continue;
+    const gate = gateState(db, row.gateId);
+    offer(row, {
+      id: "space:gate:" + row.gateId,
+      name: row.name,
+      kind: gate ? `Jump gate to ${gate.leadsTo}` : "Jump gate",
+      icon: "jump-gate",
+      state: gate?.title
+        ? { text: gate.title, tone: GATE_TONE[gate.tone] }
+        : undefined,
+    });
+  }
+  return found.sort((a, b) => a.m - b.m).map(({ m: _, ...contact }) => contact);
+}
 /** The next one farther away, or the one before it, and round again at the end. */
 export function stepTarget(
   targets: readonly string[],
@@ -340,6 +390,10 @@ function bodyFacts(
   };
 }
 
+const shipBerthsOf = (plan: ReturnType<typeof planOf>) =>
+  plan?.berths.filter(({ kind }) => kind !== "eva").length ?? 0;
+const stationKind = (plan: ReturnType<typeof planOf>) =>
+  shipBerthsOf(plan) > 4 ? "Station" : "Outpost";
 const depotAt = (systemId: string, at: Point, reachM: number) => {
   const depot = SERVICE_DEPOTS[systemId];
   return !!depot && Math.hypot(depot.x - at.x, depot.y - at.y) <= reachM;
@@ -436,7 +490,7 @@ export function targetDetails(
         shops = [...db.visibleStationShops.iter()].filter(
           (shop) => shop.stationId === id && shop.open,
         ).length,
-        berths = plan?.berths.filter(({ kind }) => kind !== "eva").length ?? 0;
+        berths = shipBerthsOf(plan);
       const services = [
         plan && hasDockingControl(plan) && "docking control",
         plan?.berths.some(({ kind }) => kind === "cargo") && "cargo bays",
@@ -445,7 +499,7 @@ export function targetDetails(
       ].filter((text) => typeof text === "string");
       return card({
         name: row.name,
-        category: berths > 4 ? "Station" : "Outpost",
+        category: stationKind(plan),
         stats: stats([
           ["Owner", factionName(row.factionId)],
           ["Berths", berths ? String(berths) : undefined],

@@ -1,0 +1,222 @@
+/**
+ * The selected thing itself, in the window that tells about it: a second look at the same scene, drawn
+ * into a small picture under the interface. Only what stands inside the sphere of the target is drawn,
+ * and only as often as it moves.
+ */
+import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { Layer } from "@babylonjs/core/Layers/layer";
+import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import { Color4 } from "@babylonjs/core/Maths/math.color";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Scene } from "@babylonjs/core/scene";
+
+export interface TargetBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+interface Sphere {
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+}
+/** Milliseconds between two pictures. A ship turns and fires; a station stands. */
+const EVERY_MS: Readonly<Record<string, number>> = {
+  ship: 33,
+  missile: 33,
+  salvage: 100,
+  asteroid: 100,
+  body: 200,
+  gate: 100,
+  station: 1000,
+};
+/** The meshes of a target change when parts of it load or break. */
+const LIST_MS = 1000;
+const FOV = 0.5,
+  /** From above at an angle, so roofs and flanks are both in the picture. */
+  DOWN = 0.75;
+/** The sky and other wide shells hold everything, but are no part of the target. */
+const TOO_WIDE = 3;
+
+/** Does this mesh belong to what stands in the sphere? */
+export function isPartOf(
+  { x, y, z, radius }: Sphere,
+  centre: { x: number; y: number; z: number },
+  meshRadius: number,
+) {
+  const away = Math.hypot(centre.x - x, centre.y - y, centre.z - z);
+  return meshRadius <= radius * TOO_WIDE && away <= radius * 1.15;
+}
+/** Where the picture lies on the screen, and which part of it a scrolled window still shows. */
+export function placeOnScreen(
+  at: TargetBox,
+  seen: TargetBox,
+  screen: { w: number; h: number },
+) {
+  const x = Math.max(at.x, seen.x),
+    y = Math.max(at.y, seen.y),
+    w = Math.min(at.x + at.w, seen.x + seen.w) - x,
+    h = Math.min(at.y + at.h, seen.y + seen.h) - y;
+  if (w <= 0 || h <= 0) return undefined;
+  return {
+    scale: { x: w / screen.w, y: h / screen.h },
+    offset: {
+      x: ((x + w / 2) / screen.w) * 2 - 1,
+      y: 1 - ((y + h / 2) / screen.h) * 2,
+    },
+    // Of the whole screen the layer takes the part that is the picture.
+    u: { scale: screen.w / at.w, offset: -at.x / at.w },
+    v: {
+      scale: screen.h / at.h,
+      offset: -(screen.h - at.y - at.h) / at.h,
+    },
+  };
+}
+
+export function createTargetView(
+  scene: Scene,
+  camera: ArcRotateCamera,
+  /** Undefined: it is not drawn now. */
+  locate: (kind: string, id: string) => Sphere | undefined,
+) {
+  let own: ReturnType<typeof create> | undefined;
+  let shown: { key: string; kind: string; id: string } | undefined;
+  let drawnAt = -Infinity,
+    listedAt = -Infinity;
+  const engine = scene.getEngine();
+  const read = (key: string) => {
+    const [, kind, id] = key.match(/^(?:space:)?([^:]+):(.+)$/) ?? [];
+    return kind && id ? { key, kind, id } : undefined;
+  };
+  function create(width: number, height: number) {
+    const texture = new RenderTargetTexture(
+      "target-view",
+      { width, height },
+      scene,
+      { generateMipMaps: false },
+    );
+    texture.samples = 4;
+    texture.clearColor = new Color4(0.012, 0.02, 0.035, 1);
+    texture.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+    texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
+    texture.uRotationCenter = texture.vRotationCenter = 0;
+    texture.renderList = [];
+    const eye = new FreeCamera("target-view", Vector3.Zero(), scene, false);
+    eye.fov = FOV;
+    texture.activeCamera = eye;
+    scene.customRenderTargets.push(texture);
+    const layer = new Layer("target-view", null, scene, false);
+    layer.texture = texture;
+    layer.applyPostProcess = false;
+    // Layers are drawn in this order: under the interface.
+    scene.layers.unshift(...scene.layers.splice(scene.layers.indexOf(layer)));
+    return {
+      texture,
+      eye,
+      layer,
+      width,
+      height,
+      dispose() {
+        const at = scene.customRenderTargets.indexOf(texture);
+        if (at >= 0) scene.customRenderTargets.splice(at, 1);
+        layer.dispose();
+        texture.dispose();
+        eye.dispose();
+      },
+    };
+  }
+  function aim(eye: FreeCamera, { x, y, z, radius }: Sphere) {
+    const centre = new Vector3(x, y, z),
+      level = camera.target.subtract(camera.position);
+    level.y = 0;
+    if (level.lengthSquared() < 1e-6) level.set(0, 0, 1);
+    level.normalize();
+    const look = new Vector3(
+        level.x * Math.sqrt(1 - DOWN * DOWN),
+        -DOWN,
+        level.z * Math.sqrt(1 - DOWN * DOWN),
+      ),
+      away = (radius * 1.08) / Math.sin(FOV / 2);
+    eye.position.copyFrom(centre).subtractInPlace(look.scale(away));
+    eye.setTarget(centre);
+    eye.minZ = Math.max(0.05, away - radius * 1.5);
+    eye.maxZ = away + radius * 2.5;
+    eye.layerMask = camera.layerMask;
+  }
+  const parts = (sphere: Sphere): AbstractMesh[] =>
+    scene.meshes.filter((mesh) => {
+      if (
+        !mesh.isEnabled() ||
+        !mesh.isVisible ||
+        !(mesh.layerMask & camera.layerMask) ||
+        !mesh.getTotalVertices()
+      )
+        return false;
+      const { centerWorld, radiusWorld } =
+        mesh.getBoundingInfo().boundingSphere;
+      return isPartOf(sphere, centerWorld, radiusWorld);
+    });
+  function hide() {
+    shown = undefined;
+    own?.dispose();
+    own = undefined;
+  }
+  return {
+    /** Can it be shown now? */
+    sees(key: string) {
+      const target = read(key);
+      return !!target && !!locate(target.kind, target.id);
+    },
+    /** Both boxes in CSS pixels. False: there is nothing to see, and nothing is shown. */
+    show(key: string, at: TargetBox, seen: TargetBox): boolean {
+      const target = read(key),
+        rect = engine.getRenderingCanvasClientRect(),
+        sphere = target && locate(target.kind, target.id);
+      if (!target || !sphere || !rect || at.w < 1 || at.h < 1) {
+        hide();
+        return false;
+      }
+      const sharp = Math.min(2, engine.getRenderWidth() / rect.width),
+        width = Math.round(at.w * sharp),
+        height = Math.round(at.h * sharp);
+      if (own?.width !== width || own.height !== height) {
+        own?.dispose();
+        own = create(width, height);
+        drawnAt = listedAt = -Infinity;
+      }
+      if (shown?.key !== key) drawnAt = listedAt = -Infinity;
+      shown = target;
+      const place = placeOnScreen(at, seen, { w: rect.width, h: rect.height });
+      own.layer.isEnabled = !!place;
+      if (!place) return true;
+      own.layer.scale.set(place.scale.x, place.scale.y);
+      own.layer.offset.set(place.offset.x, place.offset.y);
+      own.texture.uScale = place.u.scale;
+      own.texture.uOffset = place.u.offset;
+      own.texture.vScale = place.v.scale;
+      own.texture.vOffset = place.v.offset;
+      return true;
+    },
+    hide,
+    /** Before the scene is drawn. */
+    frame(now: number) {
+      if (!own || !shown || !own.layer.isEnabled) return;
+      if (now - drawnAt < (EVERY_MS[shown.kind] ?? 200)) return;
+      const sphere = locate(shown.kind, shown.id);
+      if (!sphere) return;
+      drawnAt = now;
+      aim(own.eye, sphere);
+      if (now - listedAt >= LIST_MS) {
+        listedAt = now;
+        own.texture.renderList = parts(sphere);
+      }
+      own.texture.resetRefreshCounter();
+    },
+    dispose: hide,
+  };
+}
