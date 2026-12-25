@@ -271,6 +271,23 @@ export function createFloorLine(
           },
         ];
       });
+    /** A tank stands right at the inlet, without a pipe to look at. */
+    const tanksOf = (id: string): MachineLink[] =>
+      (state.layout.tanks ?? []).flatMap((spot) => {
+        const tank = state.tanks[spot.id],
+          plant = state.plants[id];
+        if (spot.machine !== id || !tank || !plant) return [];
+        const item = itemOf(tank.product);
+        return [
+          {
+            port: "fluid_in" + (spot.lane ? `_${spot.lane + 1}` : ""),
+            items: [item],
+            via: item.via,
+            state: tank.stock > 0 ? "moving" : "empty",
+            other: { id: spot.id, name: names[spot.id] ?? `${item.name} tank` },
+          },
+        ];
+      });
     const snapshot = (m: (typeof report.machines)[number]): MachineSnapshot => {
       const own: MachineSnapshot = {
         id: m.id,
@@ -287,7 +304,7 @@ export function createFloorLine(
           active: orderOpen(m.job),
           paused: m.job?.paused,
         },
-        links: linksOf(m.id),
+        links: [...linksOf(m.id), ...tanksOf(m.id)],
         mixedBelts: true,
       };
       const more = over[m.id];

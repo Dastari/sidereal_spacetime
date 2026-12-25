@@ -225,7 +225,10 @@ export function requireNoActiveShipJobs(db: Db, shipId: string, name: string) {
   )
     fail(`${name} is moving. Bring it to a stop first`);
 
-  if (db.shipTransit.shipId.find(shipId) || isShipLockedInTransit(db, shipId))
+  if (
+    db.shipTransit.shipId.find(shipId)?.reason === "" ||
+    isShipLockedInTransit(db, shipId)
+  )
     fail(`${name} is travelling through a gate. Wait until it has stopped`);
 
   const jumpDrive = db.shipJumpDrive?.shipId.find(shipId);

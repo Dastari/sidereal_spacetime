@@ -60,6 +60,7 @@
     "./jump-drive": "./src/jump-drive/clock.ts",
     "./jump-gate": "./src/jump-gate/index.ts",
     "./environment/jump-look": "./src/environment/jump-look.ts",
+    "./environment/jump-wave": "./src/environment/jump-wave.ts",
     "./training-station": "./src/training-station/index.ts",
     "./crew-arena": "./src/crew-arena.ts",
     "./character-preview": "./src/character-preview.ts",

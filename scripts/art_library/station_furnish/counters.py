@@ -300,9 +300,13 @@ def _(p):
         n = hypot(b[0] - a[0], b[1] - a[1])
         with p.edge(a, b):
             with p.at(0, 0.13, 0.10, 0, atan2(0.08, 0.56)):
-                panel(p, "primary", 0.10, 0.05, n - 0.10, 0.44, 0.004, 0.08, 0.026, 0.012, 1.04)
+                panel(p, "secondary", 0.10, 0.05, n - 0.10, 0.44, 0.004, 0.08, 0.026, 0.012, 1.7)
+                slashes(p, n / 2 - 0.16, 0.16, 0.17, -0.0235)
                 bar_lamp(p, 0.22, n - 0.22, 0.505, 0.004, 0.04)
             bar_lamp(p, 0.25, n - 0.25, 0.06, 0.15, 0.04)
+            p.box("accent", (0.02, n - 0.02), (-0.003, 0.010), (0.700, 0.722), 0, skip="b")
+    # A dark mat let into the top, where the work lies.
+    p.loft("secondary", [(0.748, inset(poly, 0.075)), (0.7535, inset(poly, 0.075))], 0, 1, 1.25, (), "d")
     p.socket("top.1", 0.35, -0.60, 0.75, [0.9, 0.5])
     p.socket("top.2", -0.58, 0.45, 0.75, [0.5, 0.8])
     p.use(0.35, 0.35, 180, "sit")

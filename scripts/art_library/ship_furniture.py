@@ -15,7 +15,7 @@ import hashlib
 import json
 import subprocess
 import sys
-from math import ceil, pi
+from math import ceil, cos, pi, sin
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -23,7 +23,7 @@ sys.path[:0] = [str(HERE), str(HERE / "station_furnish")]
 sys.dont_write_bytecode = True
 
 import cabin, cargo, control, counters, displays, goods, green, habitat, living, machines, seating, security, works  # noqa: E402,E401,F401
-from forms import FITTINGS  # noqa: E402
+from forms import FITTINGS, fillet, octagon, screen  # noqa: E402
 
 import ship_sofas  # noqa: E402,F401
 from ship_paint import LAMPS, PAINT, rows, surface, turned  # noqa: E402
@@ -47,6 +47,46 @@ def laid(p):
     cabin.pot_plant(p, -0.28, 0.10, z, 5, 1.0, "cargo:red")
 
 
+def custody(p):
+    """What the officer has on the custody desk: a screen, a log book, forms, a scanner for hands, a lamp and the keys."""
+    z = 0.584
+    with p.at(0.42, -0.56, z, pi):
+        p.cbox("metal", (-0.11, 0.11), (-0.02, 0.10), (0, 0.016), 0.03, 0, 1, 0.8, "d")
+        p.box("metal", (-0.025, 0.025), (0.03, 0.055), (0.012, 0.16), 0, shade=0.8)
+        with p.at(0, 0.02, 0.24, 0, -0.12):
+            p.prism("secondary", octagon(-0.25, -0.15, 0.25, 0.16, 0.03), 0.0, 0.035, "y", 0.010, 1, 1.7)
+            with p.pin("screen"):
+                screen(p, -0.23, -0.13, 0.46, 0.27, -0.002, "list")
+        p.cbox("dark", (-0.17, 0.17), (-0.21, -0.10), (0, 0.015), 0.015, 0, 1, 1.6, "d")
+        for k in range(3):
+            p.plate("primary", -0.155, -0.200 + k * 0.032, 0.155, -0.178 + k * 0.032, 0.0155, 0, "top", 0.8)
+    with p.at(-0.10, -0.68, z, -0.15), p.pin("cargo:amber"):  # the hands go on the lit glass
+        p.cbox("primary", (-0.13, 0.13), (-0.10, 0.10), (0, 0.045), 0.03, 0.010, 1, 1.0, "d")
+        with p.pin("screen"):
+            p.plate("emit_a", -0.10, -0.07, 0.10, 0.07, 0.0455, 0.02, "top", 0.55)
+    cabin.book(p, -0.62, 0.02, z, 0.20, 0.27, "cargo:red", 0.12, 0.034)
+    with p.at(-0.60, 0.40, z, 0.05):  # trays of forms
+        for k in range(2):
+            p.box("metal", (-0.14, 0.14), (-0.18, 0.18), (k * 0.075, k * 0.075 + 0.010), 0, shade=0.9)
+            for x in (-0.14, 0.13):
+                p.box("metal", (x, x + 0.010), (-0.18, 0.18), (k * 0.075, k * 0.075 + 0.065), 0, shade=0.9)
+            with p.pin("paper"):
+                p.box("primary", (-0.115, 0.115), (-0.16, 0.16), (k * 0.075 + 0.010, k * 0.075 + 0.034), 0)
+    cabin.mug(p, 0.10, -0.38, z, "cargo:blue", 0.7)
+    p.cylinder("metal", (-0.60, 0.78), 0.055, (z, z + 0.016), 12, 0)
+    p.tube("metal", fillet([(-0.60, 0.78, z), (-0.62, 0.80, z + 0.20), (-0.55, 0.72, z + 0.30)], 0.03, steps=1), 0.009, 5)
+    with p.at(-0.54, 0.70, z + 0.28, 0, 0.35, 0.35):
+        p.lathe("accent", [(0.062, -0.02), (0.062, -0.010), (0.028, 0.055), (0, 0.06)], (0, 0), 12, shade=1.3, sharp=0.6)
+        p.lathe("emit_b", [(0, -0.018), (0.058, -0.018)], (0, 0), 12)
+    with p.at(-0.42, -0.62, z, 0.6):  # a ring with the keys of the cells
+        p.tube("metal", [(0.05 * cos(i * pi / 4), 0.05 * sin(i * pi / 4), 0.006) for i in range(8)], 0.006, 4, closed=True, shade=1.4)
+        for turn, paint in ((-0.3, "cargo:red"), (0.1, "cargo:blue"), (0.5, "cargo:amber")):
+            with p.at(0.05, 0, 0.004, turn):
+                p.box("metal", (0, 0.09), (-0.006, 0.006), (0, 0.008), 0, shade=1.4)
+                with p.pin(paint):
+                    p.box("primary", (0.01, 0.045), (-0.014, 0.014), (0, 0.010), 0)
+
+
 # Design of a fixture: its label, the drawing it is made of and what a ship puts on it.
 SHIP = {
     "cabin.shower": "Shower", "cabin.toilet": "Toilet", "cabin.basin": "Wash basin", "cabin.stove": "Galley stove",
@@ -60,7 +100,7 @@ SHIP = {
     "cabin.command.front": "Command post", "cabin.command.side": "Command post, side",
     "cabin.table.operating": "Operating table", "cabin.scanner": "Wall scanner", "cabin.stretcher": "Stretcher",
     "cabin.cell.bed": ("Cell bunk", "bunk.cell"), "cabin.cell.toilet": ("Cell toilet with basin", "toilet.steel"),
-    "cabin.desk.custody": ("Custody desk", "desk.staff.l"), "cabin.tree": "Tree in a planter", "cabin.crystal": "Singing crystal",
+    "cabin.desk.custody": ("Custody desk", "desk.staff.l", custody), "cabin.tree": "Tree in a planter", "cabin.crystal": "Singing crystal",
 }  # fmt: skip
 STORAGE = ("cabin.locker.suit", "cabin.locker.gun")
 # Models of designs that have another name: the lounge sofa where a ship has 0.875 m for it, and the wall locker.

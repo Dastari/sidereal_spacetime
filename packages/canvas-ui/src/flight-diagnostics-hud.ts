@@ -6,7 +6,8 @@ import { visualStateEqual } from "./toolkit";
 export function flightHudPixels(s: GameUIState) {
   const ship = s.shipHud;
   const grid = ship?.grid,
-    fuel = ship?.propellant;
+    fuel = ship?.propellant,
+    burner = ship?.afterburner;
   return {
     ...s,
     x: undefined,
@@ -15,6 +16,9 @@ export function flightHudPixels(s: GameUIState) {
     speed: s.speed?.toFixed(1),
     heading: s.heading === undefined ? undefined : Math.round(s.heading) % 360,
     factions: !!s.factions?.rows.length,
+    // The level of the ship's tank stands in the item menu of an open window
+    // only. The engines change it with nearly every row.
+    inventory: s.inventory && { ...s.inventory, shipFuel: undefined },
     shipHud: ship && {
       ...ship,
       grid: grid && [
@@ -27,6 +31,12 @@ export function flightHudPixels(s: GameUIState) {
         fuel.capacityL,
         fuel.remainingL < fuel.capacityL * 0.15,
       ],
+      // Shown while it burns or is locked. It cools down unseen.
+      afterburner: burner &&
+        (burner.active || burner.locked) && [
+          burner.locked,
+          Math.round(burner.heat * 100),
+        ],
       shields: ship.shields?.map(
         ({ sector, chargeHp, capacityHp, powered }) => [
           sector,

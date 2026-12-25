@@ -143,8 +143,16 @@ export function shipMiningTips(input: {
     if (!offers.length) continue;
     const noteParts: string[] = [];
     if (hasOre) {
+      // A massive rock shows all its ores on its surface, so the tooltip names them all.
+      const kinds = (
+        (carved && shapes.find((s) => s.rockId === rock.id)?.minerals) ||
+        ""
+      )
+        .split(",")
+        .filter((kind) => kind && kind !== "none");
+      const ores = kinds.length > 1 ? kinds : [vein.primaryMaterialId];
       noteParts.push(
-        `${materialLabel(vein.primaryMaterialId)} (${vein.remainingUnits}/${vein.totalUnits})`,
+        `${ores.map(materialLabel).join(", ")} (${vein.remainingUnits}/${vein.totalUnits})`,
       );
     }
     if (hasUnclaimedFind) noteParts.push(vein.findKind.replace("-", " "));
