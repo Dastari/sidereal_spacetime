@@ -6,13 +6,13 @@
  */
 export const GUN_PLATFORM = {
   /** What its plates let through to the part that is hit. */
-  damageShare: 0.045,
+  damageShare: 0.052,
   /** Of that, what every hit does to its reactor, so that each one counts. */
   coreShare: 0.32,
   /** Between two shots of one turret (ms). */
   reloadMs: 1800,
   /** Its light rounds do this part of the damage of the same gun on a ship. */
-  shotShare: 0.48,
+  shotShare: 0.55,
   /** Its shots go by turns to where a ship was so long ago (s): the faster somebody flies across its
    * sights, the more of them miss. */
   lagsS: [0.12, 0.24, 0.36, 0.48],

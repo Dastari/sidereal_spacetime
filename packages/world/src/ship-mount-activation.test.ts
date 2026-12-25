@@ -1704,7 +1704,7 @@ test("the three guns of a starter ship need about half a minute for a platform",
     ms += 400;
     seen.push(core());
   }
-  expect(ms / 1000).toBeGreaterThan(20);
+  expect(ms / 1000).toBeGreaterThan(15);
   expect(ms / 1000).toBeLessThan(40);
   // Every hit shows: nobody shoots for half a minute at a number that stands still.
   expect(seen[0]).toBe(100);
