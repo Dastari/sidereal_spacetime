@@ -357,6 +357,7 @@ import {
 } from "./station-airlock";
 import { stationBerthsNow } from "./station-berth-board";
 import { stationWaysView } from "./station-ways";
+import { pirateNotice } from "./pirate-notice";
 import { stationAttackNotice } from "./station-attack";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
@@ -2872,6 +2873,7 @@ export default function App({
     autopilot: autopilotText,
     contextNotice:
       assignment.notice ??
+      (c ? pirateNotice(c.db) : undefined) ??
       autopilotNotice(ship?.id, shipOrder) ??
       batteryNews ??
       activeMiningNotice(c?.db, actor?.shipId) ??
