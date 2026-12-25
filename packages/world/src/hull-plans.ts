@@ -139,6 +139,25 @@ export function creditHullPlanXp(
   });
 }
 
+/** Finished research counts toward the shipyard work of the next hull plan (#465). */
+export function creditHullPlanResearch(
+  ctx: Context,
+  characterId: string,
+  data: number,
+) {
+  if (!ctx.db.characterHullPlan) return;
+  const row = planRowOf(ctx.db, characterId),
+    highest = normalizeHighestPlan(row.highestPlan);
+  if (!nextHullPlan(highest)) return;
+  savePlanRow(ctx, {
+    ...row,
+    highestPlan: highest,
+    researchDelivered: row.researchDelivered + BigInt(data),
+    revision: row.revision + 1n,
+    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+}
+
 function skillRanksOf(db: ReadContext["db"], characterId: string): number[] {
   if (!db.characterSkill) return [];
   return [...db.characterSkill.by_character.filter(characterId)].map(

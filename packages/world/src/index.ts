@@ -646,6 +646,8 @@ import { collectArenaPrize as collectPrize } from "./arena-prize-desk";
 import { ownArenaPrizes as readArenaPrizes } from "./arena-prizes";
 import * as drones from "./drones";
 import * as droneTables from "./drones-tables";
+import * as research from "./research";
+import * as researchTables from "./research-tables";
 import * as stationSight from "./station-sight";
 import * as stationSightTables from "./station-sight-tables";
 import * as dialogues from "./rules/dialogues";
@@ -1142,6 +1144,8 @@ const db = schema(
     droneArena: droneTables.droneArena,
     droneGroup: droneTables.droneGroup,
     arenaPrize: droneTables.arenaPrize,
+    characterBlueprint: researchTables.characterBlueprint,
+    researchJob: researchTables.researchJob,
     stationDrone: droneTables.stationDrone,
     droneScore: droneTables.droneScore,
     droneBoard: droneTables.droneBoard,
@@ -5362,6 +5366,32 @@ export const collectArenaPrize = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(collectPrize), true),
+);
+/** Additive (#465): the blueprints of a character, and what the research desk does for them. */
+export const ownResearch = db.view(
+  { name: "own_research", public: true },
+  t.array(researchTables.ownResearchProjection),
+  auth.gameView(research.ownResearch),
+);
+export const startStudy = db.reducer(
+  {
+    itemId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(research.startStudy), true),
+);
+export const startMaking = db.reducer(
+  {
+    definitionId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(research.startMaking), true),
+);
+export const collectResearch = db.reducer(
+  { expectedRevision: t.u64(), operationId: t.string() },
+  auth.gameAction(alive(research.collectResearch), true),
 );
 export const clearDrones = db.reducer(
   {},

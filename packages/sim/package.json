@@ -173,6 +173,7 @@
     "./station-guns": "./src/station-guns.ts",
     "./station-power": "./src/station-power.ts",
     "./station-armoury": "./src/station-armoury.ts",
+    "./research-desk": "./src/research-desk.ts",
     "./station-racks": "./src/station-racks.ts",
     "./station-arena": "./src/station-arena.ts",
     "./sound-path": "./src/sound-path.ts",

@@ -13,6 +13,7 @@
     "./ship-covers": "./src/ship-covers.ts",
     "./ship-part-sizes": "./src/ship-part-sizes.ts",
     "./arena-prizes": "./src/arena-prizes.ts",
+    "./research": "./src/research.ts",
     "./item-rolls": "./src/item-rolls.ts",
     "./item-effects": "./src/item-effects.ts",
     "./uniques": "./src/uniques.ts",

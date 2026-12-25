@@ -1,0 +1,142 @@
+/** The research desk on the real module: a found piece, material and time become a blueprint, and
+ * the blueprint becomes new pieces with the maker's name. */
+import { beforeAll, expect, test } from "vitest";
+import * as worldModule from "./index";
+import {
+  pieceBill,
+  RESEARCH_LEVEL,
+  STUDY_BILL,
+  STUDY_RESEARCH_DATA,
+} from "@sidereal/content/research";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { levelStart } from "@sidereal/sim/progression";
+import { createWorldTestContext } from "./module-test-harness";
+import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
+import { ownResearch } from "./research";
+import { giveItems } from "./rules/quests";
+import { shipMotionOf } from "./ship-motion";
+import { placeOnStation } from "./station-plan-host";
+
+const STATION = "research-keystone",
+  DESK = { deck: 3, x: 161.6, y: 89.3 },
+  AWAY = { deck: 3, x: 167, y: 90 };
+const BOOTS = "wardrobe-epic-ridgeline-boots",
+  GLOVES = "wardrobe-epic-ridgeline-gloves";
+let world: ReturnType<typeof createWorldTestContext>;
+let session: ReturnType<typeof world.connectDevPlayer>;
+let me: string;
+const db = () => world.harness.db as any;
+const operator = <T>(run: (ctx: any) => T) =>
+  world.harness.withReducerTx(world.operatorAuth, run);
+const mine = <T>(run: (ctx: any) => T) =>
+  world.harness.withReducerTx(session.auth, run);
+const go = (to: typeof DESK) =>
+  operator((ctx) => expect(placeOnStation(ctx, me, STATION, to)).toBe(true));
+const order = (ctx: any) => ({
+  expectedRevision: ctx.db.inventoryState.characterId.find(me).revision,
+  operationId: ctx.newUuidV4().toString(),
+});
+const has = (definitionId: string) =>
+  [...db().inventoryItem.by_character.filter(me)].filter(
+    (i: any) => i.definitionId === definitionId,
+  ) as any[];
+const units = (id: string) =>
+  has(id).reduce((n, i) => n + (i.quantity ?? 1), 0);
+const give = (bill: Record<string, number>) =>
+  mine((ctx) =>
+    giveItems(
+      ctx,
+      me,
+      Object.entries(bill).map(([item, count]) => ({ item, count })),
+    ),
+  );
+const study = (itemId: string) =>
+  mine((ctx) => worldModule.startStudy(ctx, { itemId, ...order(ctx) }));
+const make = (definitionId: string) =>
+  mine((ctx) => worldModule.startMaking(ctx, { definitionId, ...order(ctx) }));
+const collect = () =>
+  mine((ctx) => worldModule.collectResearch(ctx, order(ctx)));
+const level = (n: number) =>
+  operator((ctx) => {
+    const experience = BigInt(levelStart(n)),
+      row = ctx.db.characterProgress.characterId.find(me);
+    if (row)
+      ctx.db.characterProgress.characterId.update({ ...row, experience });
+    else
+      ctx.db.characterProgress.insert({
+        ...{ characterId: me, experience, treeRevision: 0n },
+        ...{ lastOperationId: "", day: 0, dayBonus: 0, hourStartMicros: 0n },
+        ...{ hourPaid: 0, gainSequence: 0n, gainDeed: "", gainSkill: "" },
+        ...{ gainAmount: 0, gainMicros: 0n },
+      });
+  });
+
+beforeAll(() => {
+  world = createWorldTestContext();
+  world.configureStarterPrefab(FED_WREN_PLAN_PIN);
+  session = world.connectDevPlayer("researcher");
+  let ship: string;
+  ({ characterId: me, shipId: ship } = world.enterPlayer(
+    session,
+    "Researcher",
+  ));
+  operator((ctx) =>
+    ctx.db.stationPlanHost.insert({
+      stationId: STATION,
+      planId: KEYSTONE_PLAN.id,
+      name: "Keystone",
+      planRevision: KEYSTONE_PLAN.revision,
+      systemId: (shipMotionOf(ctx.db, ship) as any).systemId,
+      factionId: "",
+      x: 5_000,
+      y: 5_000,
+      heading: 0,
+      stage: "public",
+      revision: 1n,
+      updatedMicros: 0n,
+    }),
+  );
+}, 120_000);
+
+test("a spare piece and two hours teach the set, and ten minutes make a piece of it", () => {
+  go(DESK);
+  give({ [BOOTS]: 1, ...STUDY_BILL });
+  const boots = has(BOOTS)[0].id;
+  expect(() => study(boots)).toThrow(/level/);
+  level(RESEARCH_LEVEL + 1);
+  go(AWAY);
+  expect(() => study(boots)).toThrow(/desk/);
+  go(DESK);
+  expect(() => make(GLOVES)).toThrow(/blueprint/);
+  study(boots);
+  expect(has(BOOTS)).toEqual([]);
+  for (const id of Object.keys(STUDY_BILL)) expect(units(id), id).toBe(0);
+  expect(() => collect()).toThrow(/ready/);
+
+  world.advanceMicros(2n * 3_600_000_000n);
+  collect();
+  expect(mine((ctx) => ownResearch(ctx))).toMatchObject([
+    { blueprints: ["ridgeline"], kind: "" },
+  ]);
+  expect(db().characterHullPlan.characterId.find(me).researchDelivered).toBe(
+    BigInt(STUDY_RESEARCH_DATA),
+  );
+
+  // Without the material nothing begins; with it, one piece with the maker's name comes out.
+  expect(() => make(GLOVES)).toThrow(/more/);
+  give(pieceBill(GLOVES)!);
+  make(GLOVES);
+  expect(() => make(GLOVES)).toThrow(/still works/);
+  world.advanceMicros(600_000_000n);
+  collect();
+  const [gloves] = has(GLOVES);
+  expect(db().itemRoll.itemId.find(gloves.id)).toMatchObject({
+    itemLevel: RESEARCH_LEVEL + 1,
+    makerName: "Researcher",
+    source: "crafted",
+  });
+  expect(() => collect()).toThrow(/Nothing/);
+  // What is known is not studied again.
+  give({ [BOOTS]: 1 });
+  expect(() => study(has(BOOTS)[0].id)).toThrow(/already/);
+}, 120_000);
