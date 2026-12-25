@@ -287,7 +287,7 @@ it("only lets the recipient accept and deduplicates active dock links from both 
     operationId: expect.any(String),
   });
   Object.assign(dock, { shipAId: "a", shipBId: "b" });
-  expect(paint().buttons).toEqual(["Cancel request"]);
+  expect(paint().buttons).toEqual(["Cancel request", "Call a tow home"]);
   const cancel = paint().get("Cancel");
   Object.assign(dock, { state: "docked", sealPressurized: true, revision: 4n });
   data.visibleShipDockingLinks.push(dock);
