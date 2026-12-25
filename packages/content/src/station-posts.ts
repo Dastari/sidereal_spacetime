@@ -247,7 +247,7 @@ const TUMBE: readonly Omit<StationPost, "planId">[] = [
     manner: "grumpy",
     hair: ["hair.bun", "#743A2A"],
     clothes: ENGINEER,
-    place: stands(48.7, 7.9, 152),
+    place: stands(59.8, 8.1, 332),
   },
   {
     id: "visitor-hall",

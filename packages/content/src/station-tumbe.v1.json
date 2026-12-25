@@ -351,6 +351,17 @@
       "at": [12, 8],
       "width": 2,
       "kind": "staff"
+    },
+    {
+      "id": "pier--plant-glass",
+      "wing": "pier",
+      "deck": 2,
+      "a": "pier",
+      "b": "plant",
+      "axis": "x",
+      "at": [23, 8],
+      "width": 3,
+      "kind": "window"
     }
   ],
   "links": [],

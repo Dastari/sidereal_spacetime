@@ -151,13 +151,12 @@ def wash():
 
 
 def pier():
-    """The second berth. What the ships bring stands here until somebody carries it in."""
+    """The second berth. What the ships bring stands here until somebody carries it in. Glass shows the reactor."""
     r = Room("pier")
     for i, rack in enumerate(r.wall("s", 14.5, ["rack.pallet.3", "rack.pallet.3"], gap=0.5)):
         # Every place that is empty waits for the next hauler.
         for k in ((1, 2, 5), (1, 3, 4, 8))[i]:
             r.on(rack, f"crate.{k}", "crate.store", 0, (AMBER, WHITE, RED, DARK)[(i + k) % 4])
-    r.put("crate.stack.a", 22.5, 1.5, 0, AMBER)
     r.wall("n", 1.5, ["cage.2", "cage.2"], gap=0)
     r.put("crate.stack.b", 7.5, 6.5, 0, RED)
     r.put("crate.m", 9.4, 7.0, 6, WHITE)

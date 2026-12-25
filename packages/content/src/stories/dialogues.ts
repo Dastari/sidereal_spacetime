@@ -543,12 +543,13 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     name: "The plant hand on Tumbe",
     people: ["tumbe.plant-hand"],
     hello:
-      "Hands off the rail, {player}, it is hot. One reactor, two pumps and me. If one of us stops, the lights go out.",
-    again: "Still warm in here, {player}. That means it works.",
+      "Look through the glass as long as you like, {player}. Inside is for crew. One reactor, two pumps and me. If one of us stops, the lights go out.",
+    again: "It still glows, {player}. That means it works.",
     work: "Quiet. Quiet is what I am paid for.",
-    tip: "Go to the glass at the end of the {place:tumbe.pier}. You see a ship come in long before it sees you.",
+    tip: "The other glass, at the end of the pier. You see a ship come in long before it sees you.",
     goods: false,
-    alarm: "Do not shoot in here, {player}. Whatever you hit, we breathe it.",
+    alarm:
+      "Do not shoot at that glass, {player}. Whatever you hit, we breathe it.",
     wanted: "I read gauges. I do not read lists.",
   }),
   "trader-tumbe": keeper({
