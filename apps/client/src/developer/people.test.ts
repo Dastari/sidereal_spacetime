@@ -179,13 +179,13 @@ function bench({ may = true } = {}) {
       action?: { run: () => void };
     }[];
   };
-  const live = vi.fn();
+  const begin = vi.fn();
   const room = createPeopleRoom(ui as never, {
     ask: async <T>(q: (c: DraftCalls) => Promise<string>) =>
       JSON.parse(await q(calls)) as T,
     may: () => may,
     choose: vi.fn(),
-    live,
+    live: begin,
     shops: async () => ({
       stations: [
         {
@@ -233,7 +233,7 @@ function bench({ may = true } = {}) {
     else if (t?.change) t.change(true);
     return settle();
   };
-  return { room, ui, live, calls, drafts, draw, settle, press };
+  return { room, ui, live: begin, calls, drafts, draw, settle, press };
 }
 
 beforeEach(() => {
