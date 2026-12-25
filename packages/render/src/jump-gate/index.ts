@@ -12,6 +12,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
+import type { ArrivalAhead } from "../environment/reviewed-system-bodies";
 import { buildShadersAhead } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
 import { enqueueWebGPUPipelinePrewarmRoot } from "../webgpu-pipeline-prewarm";
@@ -46,6 +47,8 @@ export interface JumpGateState {
   /** How far the light is open for a ship that comes out here, 0 to 1. */
   arriving: number;
   shipId: string;
+  /** Where a ship comes out, and what is there. */
+  beyond?: ArrivalAhead;
 }
 /** The ship is in the light this long after the travel began. */
 const pullS = (s: JumpGateState) => gateLook(s.look)?.light.pullS ?? 0;

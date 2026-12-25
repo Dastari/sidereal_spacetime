@@ -98,6 +98,16 @@ function captureMotionState(scene: Scene, target: RenderTargetTexture) {
   return values;
 }
 
+/** Starts the shaders that everything needs in the picture behind glass. True when all are there. */
+export function transmissionReady(scene: Scene) {
+  const target = (
+    scene as Scene & Partial<ITransmissionHelperHolder>
+  )._transmissionHelper?.getOpaqueTarget();
+  return (
+    !(target instanceof RenderTargetTexture) || target.isReadyForRendering()
+  );
+}
+
 /** Babylon 9.25's glTF helper owns one scene-wide refraction target. A disposed
  * target can outlive its GPU resource in transmission materials between asset
  * lifetimes. Recreate it through the same helper before material binding; never

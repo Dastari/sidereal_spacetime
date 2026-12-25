@@ -667,6 +667,8 @@ export interface WorldOptions {
       | {
           gates: readonly JumpGateState[];
           jump?: import("./environment/jump-look").JumpMoment;
+          /** The other end of the own drive's jump. */
+          beyond?: import("./environment/reviewed-system-bodies").ArrivalAhead;
           /** Pressure waves of the jumps near the player. */
           waves?: readonly import("./environment/jump-wave").JumpWave[];
           /** Other ships that are on their way by their own drive. */
@@ -787,6 +789,8 @@ const NO_IDS: ReadonlySet<string> = new Set();
 const LEAVING_S = 1;
 /** Within this distance of a gate a jump may come, and this long after the first picture the page is quiet. */
 const JUMP_NEAR_M = 25_000,
+  /** So near a gate only ships are that will go through it, and those that came out. */
+  BEYOND_NEAR_M = 3000,
   QUIET_MS = 5000;
 /** What draws the inside of a hosted station: walls, and furniture room by room. */
 const stationInside = async () => {
@@ -985,6 +989,16 @@ async function buildWorld(
         ({ x, y }) =>
           Math.hypot(x - displayed.x, y - displayed.y) < JUMP_NEAR_M,
       ));
+  /** The next star system: its largest planet is built before the ship is there. */
+  const beyondNow = () =>
+    performance.now() < quietAt
+      ? undefined
+      : (gatesNow?.beyond ??
+        gatesNow?.gates.find(
+          ({ x, y, beyond }) =>
+            beyond &&
+            Math.hypot(x - displayed.x, y - displayed.y) < BEYOND_NEAR_M,
+        )?.beyond);
   const showJumpWaves = () => {
     const near = !!gatesNow?.gates.length || !!gatesNow?.driveTank,
       // Players on weak machines turn the smoothing off, and with it all that bends the picture.
@@ -3341,6 +3355,7 @@ async function buildWorld(
       region: state.spaceRegion,
       transitSpeed: focusedBodyId ? undefined : state.transitSpeed,
       transitArrival: focusedBodyId ? undefined : state.transitArrival,
+      beyond: focusedBodyId ? undefined : beyondNow(),
       heading: displayed.heading,
       x: displayed.x,
       y: displayed.y,
