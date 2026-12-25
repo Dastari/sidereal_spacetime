@@ -190,16 +190,22 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
     const [any] = [...ctx.db.inventoryContainer.iter()];
     const [item] = [...ctx.db.inventoryItem.iter()];
     ctx.db.inventoryContainer.insert({
-      ...{ ...any, id: "left-box", shipId: small, name: "Locker" },
+      ...{ ...any, id: "left-box", shipId: small, name: "EVA suit locker" },
       ...{ parentItemId: "", carried: false, characterId: "" },
+    });
+    const [scope] = [...ctx.db.inventoryContainerScope.iter()];
+    ctx.db.inventoryContainerScope.insert({
+      ...{ ...scope, containerId: "left-box", instanceId: small },
+      placedObjectId: `${small}:deck:lock/shipyard.equipment.wall-locker`,
     });
     ctx.db.inventoryItem.insert({ ...item, ...thing, equipmentSlot: "" });
   });
-  expect(offer(small).refusal).toMatch(/Still aboard: Locker.*\(3\)/);
-  expect(() => sell(small, "full")).toThrow(/Locker/);
+  expect(offer(small).refusal).toMatch(/Still aboard: 3 things in Gear locker/);
+  expect(() => sell(small, "full")).toThrow(/Gear locker/);
   operator((ctx) => {
     ctx.db.inventoryItem.id.delete("left-gun");
     ctx.db.inventoryContainer.id.delete("left-box");
+    ctx.db.inventoryContainerScope.containerId.delete("left-box");
   });
 
   // As if they had come in it: afterwards the other ship is the one they leave in.

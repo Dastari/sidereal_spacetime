@@ -17,7 +17,7 @@ import { forgetMoments, shipRows, takeRows } from "./developer-rows";
 import { shipsDockedTo } from "./eva-docking";
 import { LINE_ABOARD } from "./factory-floor-space";
 import { isShipLockedInTransit } from "./gate-hold";
-import { otherStorageOf, roomOfContainer } from "./grid-storage";
+import { containerName, otherStorageOf, roomOfContainer } from "./grid-storage";
 import type world from "./index";
 import { contentsOf } from "./ship-build";
 import { shipPrefabBinding } from "./ship-logic";
@@ -58,7 +58,7 @@ function ownShipsAt({ db }: Reader, actor: Actor, stationId: string) {
     .sort();
 }
 
-/** What lies in the holds and lockers and on the floor: "Weapon locker in Armory (3)". */
+/** What lies in the holds and lockers and on the floor: "3 things in Weapon locker (Armory)". */
 function leftAboard({ db }: Reader, shipId: string): string[] {
   const boxes = new Map(
     [
@@ -78,7 +78,7 @@ function leftAboard({ db }: Reader, shipId: string): string[] {
       if (!things && !(box.amountLitres > 0)) return [];
       const room = roomOfContainer(db, shipId, box);
       return [
-        `${box.name || "On the floor"}${room ? ` in ${room}` : ""}${things ? ` (${things.toLocaleString("en-US")})` : ""}`,
+        `${things ? `${things.toLocaleString("en-US")} ${things === 1 ? "thing" : "things"}` : "liquid"} ${box.name ? `in ${containerName(db, box)}` : "on the floor"}${room ? ` (${room})` : ""}`,
       ];
     })
     .sort();

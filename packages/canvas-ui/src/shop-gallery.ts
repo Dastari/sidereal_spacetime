@@ -470,7 +470,7 @@ export const pages: readonly KitPage[] = [
         {
           ...{ ...own, id: "y", name: "Morning Star", berth: "N2" },
           refusal:
-            "Take your things out first. Still aboard: Weapon locker in Armory (3), Cargo crate in Hold (1,240)",
+            "Take your things out first. Still aboard: 3 things in Weapon locker (Armory), 1,240 things in Cargo crate (Hold)",
         },
         { ...own, id: "z", name: "Wren", credits: 23_990, worth: 27_788 },
       ];

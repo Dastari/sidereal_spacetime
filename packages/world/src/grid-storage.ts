@@ -4,6 +4,8 @@
  * may use them is the question of the caller (`canAccessShipCargo`, in ticks
  * `canCharacterAccessShipCargo`).
  */
+import { storageName } from "@sidereal/content/furniture-names";
+import { storagePlaceDesign } from "@sidereal/sim/prefab-cargo-sockets";
 import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import {
   notOnGridText,
@@ -73,12 +75,27 @@ export function roomOfContainer(
     )
   );
 }
+/** What a container is called aboard: like the piece of furniture that holds it. */
+export const containerName = (
+  db: Db,
+  { id, name }: { id: string; name: string },
+) =>
+  storageName(
+    storagePlaceDesign(
+      db.inventoryContainerScope?.containerId.find(id)?.placedObjectId ?? "",
+    ),
+    name,
+  );
 /** "In Weapon locker in Armory: put it in a container on the cargo grid". */
 export const whereNotOnGrid = (
   db: Db,
   shipId: string,
   container: { id: string; name: string; localX: number; localY: number },
-) => notOnGridText(container.name, roomOfContainer(db, shipId, container));
+) =>
+  notOnGridText(
+    containerName(db, container),
+    roomOfContainer(db, shipId, container),
+  );
 
 /** For a refusal: goods of this kind are aboard, but not on the grid. */
 export function goodsNotOnGrid(

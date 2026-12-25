@@ -106,7 +106,7 @@ it("asks once more before it buys a ship, and says what the next one waits for",
       { ...{ id: "x", name: "Curlew", berth: "N1" }, credits: 12_630 },
       {
         ...{ id: "y", name: "Wren", berth: "N2", credits: 20_000 },
-        refusal: "Still aboard: Locker in Armory (3)",
+        refusal: "Still aboard: 3 things in Locker (Armory)",
       },
     ],
     yard: [
@@ -138,7 +138,7 @@ it("asks once more before it buys a ship, and says what the next one waits for",
   f.click("shop-own-y");
   drawn.length = 0;
   f.paint();
-  expect(drawn.join(" ")).toMatch(/Locker in Armory/);
+  expect(drawn.join(" ")).toMatch(/Locker .Armory/);
   expect(() => f.find("shop-own-sell-y").label).toThrow();
   f.click("shop-own-x");
   f.click("shop-own-sell-x");

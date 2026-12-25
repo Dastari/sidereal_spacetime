@@ -100,7 +100,7 @@ function drawOwnShips(
     drawButton(
       ui,
       `shop-own-${ship.id}`,
-      open ? "Keep it" : "Sell",
+      !open ? "Sell" : ship.refusal ? "Close" : "Keep it",
       { x: x + w - buttonW, y: top + 8, w: buttonW, h },
       () => p.ask(open ? "" : ship.id),
       { variant: "secondary" },
