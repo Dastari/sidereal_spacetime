@@ -18,8 +18,8 @@ interface Style {
   pipes: readonly (readonly [up: number, radius: number, slot: Slot])[];
   /** Rings round the pipes, about every so many texels. */
   rings?: { every: number; paint: Paint };
-  /** Frames: half their width. */
-  frame: { half: number; paint: Paint };
+  /** Frames: half their width. Under a cover nobody sees any. */
+  frame?: { half: number; paint: Paint };
   /** A smooth cover instead of open pipes, with a line along its top. */
   cover?: { plate: Paint; line: Paint };
   /** Plates bolted over holes. */
@@ -66,7 +66,6 @@ const STYLES: Record<NonNullable<StructureInput["works"]> | "plain", Style> = {
   clean: {
     pipes: [],
     cover: { plate: ["primary", 1], line: ["accent", 1] },
-    frame: { half: 1, paint: ["secondary", 1.4] },
     tank: { body: ["primary", 1], band: ["accent", 1] },
     duct: { side: ["secondary", 1.4], lid: ["primary", 1] },
     cabinet: {
@@ -78,8 +77,8 @@ const STYLES: Record<NonNullable<StructureInput["works"]> | "plain", Style> = {
   // Miners: few parts, all of them thick.
   heavy: {
     pipes: [
-      [6.5, 3, "metal"],
-      [17, 3, "primary"],
+      [6.5, 3, "primary"],
+      [17, 3, "metal"],
     ],
     rings: { every: 22, paint: ["secondary", 1.5] },
     frame: { half: 2.5, paint: ["secondary", 1.2] },
@@ -157,6 +156,7 @@ export function ribs(
       { shade: cover.line[1] },
     );
   }
+  if (!frame) return;
   const n = Math.floor((v - u - 6) / 18),
     at = along(n);
   for (let k = 0; k < n; k++) {
@@ -300,7 +300,12 @@ function machine(
           soft: [0.4, 0.4],
           shade: lid[1],
         });
-      box("emit_b", [a + 2, m - 3], [c + 1.4, c + 2.6], [top - 3, top - 2]);
+      box(
+        works === "clean" ? "emit_a" : "emit_b",
+        [a + 2, m - 3],
+        [c + 1.4, c + 2.6],
+        [top - 3, top - 2],
+      );
     }
   }
 }
