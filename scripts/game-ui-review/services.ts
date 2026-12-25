@@ -2,6 +2,14 @@
  * confirmations and refusals are the ones players see. `scene` picks the
  * situation; nothing here reaches a server. */
 import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
+import {
+  compileStationPower,
+  freshStationPower,
+  solveStationPower,
+  stationBreakerId,
+} from "@sidereal/sim/station-power";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import type { DbConnection } from "@sidereal/net";
 import { shipToWorld } from "@sidereal/sim/eva";
@@ -331,6 +339,90 @@ function systems(scene: string): Tables {
   };
 }
 
+/** At a console of the ship: every machine with its switch. */
+function shipPanel(scene: string): Tables {
+  const data = systems(scene);
+  const [instance] = data.ownConstructionInstances as {
+    documentJson: string;
+  }[];
+  const { document } = JSON.parse(instance!.documentJson).prefab as {
+    document: { mounts: { id: string }[] };
+  };
+  return {
+    ...data,
+    ownShipServiceRoutes: [],
+    ownShipSwitches: document.mounts.map(({ id }, i) => ({
+      shipId: "a",
+      mountId: id,
+      deviceId: "device-" + id,
+      reachable: false,
+      atConsole: scene !== "away",
+      enabled: i !== 3,
+      revision: 0n,
+    })),
+  };
+}
+/** Keystone with a switched off pump, a cut line and an open breaker. */
+function stationPanel(scene: string): Tables {
+  const net = compileStationPower(KEYSTONE_PLAN, KEYSTONE_SERVICES),
+    fresh = freshStationPower(net),
+    trouble = scene !== "station-fine",
+    faults = trouble
+      ? [
+          { kind: "off", id: "pump-3" },
+          { kind: "off", id: stationBreakerId("market") },
+          {
+            kind: "cut",
+            id: KEYSTONE_SERVICES.routes.find(
+              (r) => r.channel === "power" && r.to === "shield-2",
+            )!.id,
+          },
+        ]
+      : [],
+    of = (kind: string) =>
+      new Set(faults.filter((f) => f.kind === kind).map((f) => f.id)),
+    solve = solveStationPower(net, {
+      ...fresh,
+      off: of("off"),
+      cut: of("cut"),
+    });
+  return {
+    visibleStations: [
+      {
+        stationId: "keystone",
+        planId: KEYSTONE_PLAN.id,
+        planRevision: KEYSTONE_PLAN.revision,
+      },
+    ],
+    ownStationPower: [
+      {
+        stationId: "keystone",
+        revision: 1n,
+        solvedMicros: 1_000_000n,
+        generationW: solve.generationW,
+        availableW: solve.availableW,
+        demandW: solve.demandW,
+        devices: KEYSTONE_SERVICES.equipment.map(({ id }) => ({
+          energyJ: 0,
+          rateW: 0,
+          running: false,
+          ...solve.devices.get(id),
+          id,
+          supply: solve.supply[id] ?? 1,
+        })),
+        sections: [...solve.sections].map(([id, s]) => ({
+          id,
+          level: s.level,
+          reason: s.reason ?? "",
+          demandW: s.demandW,
+          suppliedW: s.suppliedW,
+        })),
+        faults,
+      },
+    ],
+  };
+}
+
 const open = {
   atmosphere: [openAtmosphereService, atmosphere],
   "eva-suit": [openEvaSuitService, suit],
@@ -350,13 +442,20 @@ export function openReviewService(
       error() {},
       canvas: () => document.querySelector("canvas"),
     });
-  if (id === "component-control")
-    return openComponentControlService(connect(systems(scene), reply), {
-      close,
-      invalidate,
-      onStation: false,
-      station: () => undefined,
-    });
+  if (id === "component-control") {
+    const onStation = scene.startsWith("station");
+    return openComponentControlService(
+      connect(onStation ? stationPanel(scene) : shipPanel(scene), reply),
+      {
+        close,
+        invalidate,
+        onStation,
+        // In front of the console in the reactor hall.
+        station: () => (onStation ? { deck: 1, x: 174, y: 92.4 } : undefined),
+        clock: () => 1000,
+      },
+    );
+  }
   const entry = open[id as keyof typeof open];
   return entry?.[0](connect(entry[1](scene), reply), close, invalidate);
 }
