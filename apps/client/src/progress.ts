@@ -150,6 +150,12 @@ export function skillNote(
           .join(", ")}`;
       case "jury-rig":
         return `${names(partOf, "The part")} holds for now. Repair it soon`;
+      case "numb":
+        return target && target !== "0"
+          ? `Numb: ${target} damage waits. It lands afterwards, over ${ABILITY_RULES.numbPaysMs / 1000} s`
+          : "Numb: damage waits. You cannot use a weapon";
+      case "numb-lands":
+        return `${target} damage still lands. Heal it if you can`;
       case "last-stand":
         return `Last Stand: ${ABILITY_RULES.lastStandHealth} health left. You cannot shoot for ${ABILITY_RULES.lastStandMs / 1000} s`;
       case "called-shot":

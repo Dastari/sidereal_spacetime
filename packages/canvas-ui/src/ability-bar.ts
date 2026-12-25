@@ -27,6 +27,8 @@ export const ABILITY_ICONS: Readonly<Record<string, KitIcon>> = Object.freeze({
   brace: "shield",
   "cover-me": "users",
   "rally-point": "antenna",
+  "triage-field": "heart",
+  numb: "stamina",
   "throw-medkit": "medkit",
   "slow-dose": "medkit",
   "jury-rig": "wrench",

@@ -8,6 +8,7 @@ import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { ABILITY_RULES } from "@sidereal/content/progression";
 import { setMeshRole } from "./mesh-roles";
 
 export interface PlacedGearState {
@@ -25,9 +26,23 @@ interface Look {
   color: string;
   /** Radius of the circle of lights on the deck that says how much time is left. */
   radiusM: number;
+  lightM: readonly [wide: number, high: number, long: number];
+  shape: "beacon" | "medkit";
 }
 const LOOKS: Readonly<Record<string, Look>> = {
-  "rally-point": { color: "#ffc21f", radiusM: 0.62 },
+  "rally-point": {
+    color: "#ffc21f",
+    radiusM: 0.62,
+    lightM: [0.05, 0.03, 0.12],
+    shape: "beacon",
+  },
+  // The circle is as wide as the field reaches.
+  "triage-field": {
+    color: "#1fe08a",
+    radiusM: ABILITY_RULES.triageReachM,
+    lightM: [0.07, 0.03, 0.62],
+    shape: "medkit",
+  },
 };
 const LIGHTS = 24;
 
@@ -46,6 +61,86 @@ export const lightsLeft = (
       ),
     ),
   );
+
+type Part = (mesh: Mesh, material: StandardMaterial) => Mesh;
+type Shape = (
+  scene: Scene,
+  part: Part,
+  shell: StandardMaterial,
+  glow: StandardMaterial,
+) => Mesh;
+const box = (scene: Scene, w: number, h: number, d: number) =>
+  CreateBox("gear-part", { width: w, height: h, depth: d }, scene);
+/** The bodies of the things. Each returns the part that flickers. */
+const SHAPES: Readonly<Record<Look["shape"], Shape>> = {
+  /** Three feet, a post with a bright band, and the lamp on top. */
+  beacon(scene, part, shell, glow) {
+    const post = CreateCylinder(
+        "gear-part",
+        {
+          height: 1.08,
+          diameterBottom: 0.22,
+          diameterTop: 0.13,
+          tessellation: 8,
+        },
+        scene,
+      ),
+      collar = CreateCylinder(
+        "gear-part",
+        { height: 0.07, diameter: 0.27, tessellation: 8 },
+        scene,
+      ),
+      feet = [0, 1, 2].map((n) => {
+        const foot = box(scene, 0.09, 0.07, 0.34),
+          turn = (n * Math.PI * 2) / 3;
+        foot.rotation.y = turn;
+        foot.position.set(Math.sin(turn) * 0.19, 0.05, Math.cos(turn) * 0.19);
+        return foot;
+      });
+    post.position.y = 0.57;
+    collar.position.y = 1.12;
+    part(Mesh.MergeMeshes([...feet, post, collar], true)!, shell);
+    part(
+      CreateCylinder(
+        "gear-band",
+        { height: 0.08, diameter: 0.21, tessellation: 8 },
+        scene,
+      ),
+      glow,
+    ).position.y = 0.72;
+    const lamp = part(
+      CreateSphere("gear-lamp", { diameter: 0.24, segments: 8 }, scene),
+      glow,
+    );
+    lamp.position.y = 1.27;
+    return lamp;
+  },
+  /** An open case with the medical cross standing over it. */
+  medkit(scene, part, shell, glow) {
+    const base = box(scene, 0.5, 0.2, 0.36),
+      lid = box(scene, 0.5, 0.05, 0.36);
+    base.position.y = 0.1;
+    lid.position.set(0, 0.34, -0.22);
+    lid.rotation.x = -1.25;
+    part(Mesh.MergeMeshes([base, lid], true)!, shell);
+    const rim = part(box(scene, 0.42, 0.03, 0.28), glow);
+    rim.position.y = 0.21;
+    // Two crosses through each other, so that one always faces the camera.
+    const cross = part(
+      Mesh.MergeMeshes(
+        [
+          box(scene, 0.3, 0.1, 0.1),
+          box(scene, 0.1, 0.1, 0.3),
+          box(scene, 0.1, 0.3, 0.1),
+        ],
+        true,
+      )!,
+      glow,
+    );
+    cross.position.y = 0.52;
+    return cross;
+  },
+};
 
 export function createPlacedGear(
   scene: Scene,
@@ -84,7 +179,7 @@ export function createPlacedGear(
     if (!glow)
       glows.set(state.kind, (glow = flat("gear-" + state.kind, look.color, 1)));
     shell ??= flat("gear-shell", "#2b3e63", 0.45);
-    const part = (mesh: Mesh, material: StandardMaterial) => {
+    const part: Part = (mesh, material) => {
       mesh.parent = root;
       mesh.material = material;
       mesh.isPickable = false;
@@ -92,56 +187,16 @@ export function createPlacedGear(
       options.onMesh?.(mesh);
       return mesh;
     };
-    // Three feet, a post with a bright band, and the lamp on top.
-    const dark: Mesh[] = [];
-    for (let n = 0; n < 3; n++) {
-      const foot = CreateBox(
-          "gear-foot",
-          { width: 0.09, height: 0.07, depth: 0.34 },
-          scene,
-        ),
-        turn = (n * Math.PI * 2) / 3;
-      foot.rotation.y = turn;
-      foot.position.set(Math.sin(turn) * 0.19, 0.05, Math.cos(turn) * 0.19);
-      dark.push(foot);
-    }
-    const post = CreateCylinder(
-      "gear-post",
-      {
-        height: 1.08,
-        diameterBottom: 0.22,
-        diameterTop: 0.13,
-        tessellation: 8,
-      },
-      scene,
-    );
-    post.position.y = 0.57;
-    const collar = CreateCylinder(
-      "gear-collar",
-      { height: 0.07, diameter: 0.27, tessellation: 8 },
-      scene,
-    );
-    collar.position.y = 1.12;
-    part(Mesh.MergeMeshes([...dark, post, collar], true)!, shell);
-    const band = part(
-      CreateCylinder(
-        "gear-band",
-        { height: 0.08, diameter: 0.2, tessellation: 8 },
-        scene,
-      ),
-      glow,
-    );
-    band.position.y = 0.72;
-    const lamp = part(
-      CreateSphere("gear-lamp", { diameter: 0.24, segments: 8 }, scene),
-      glow,
-    );
-    lamp.position.y = 1.27;
+    const lamp = SHAPES[look.shape](scene, part, shell, glow);
     const lights = Array.from({ length: LIGHTS }, (_, n) => {
       const light = part(
           CreateBox(
             "gear-light",
-            { width: 0.05, height: 0.03, depth: 0.12 },
+            {
+              width: look.lightM[0],
+              height: look.lightM[1],
+              depth: look.lightM[2],
+            },
             scene,
           ),
           glow!,

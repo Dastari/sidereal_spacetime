@@ -70,7 +70,7 @@ import {
 } from "./combat-damage";
 import { evaWeaponRecoilImpulseNs } from "@sidereal/sim/eva-suit";
 import { activeCharacterFor } from "./active-character";
-import { hasTalent, lastStandUntil } from "./ability-state";
+import { handsBusy, hasTalent } from "./ability-state";
 import { blastGear, hitGear } from "./placed-gear";
 import { isVaulting } from "./crew-stance";
 import { applyEvaRecoil, resolveEvaShot } from "./eva";
@@ -82,7 +82,6 @@ import {
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { recordLifecycleEvent } from "./lifecycle";
 import { interruptMedkit } from "./medkit-use";
-import { waitSeconds } from "@sidereal/sim/medkit-use";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 function actorFor(ctx: ReadContext) {
@@ -256,11 +255,8 @@ function weaponIntent(
   }
   const now = ctx.timestamp.microsSinceUnixEpoch;
   if (isStunned(ctx, actor.id, now)) throw new SenderError("You are stunned");
-  const down = kind === "reload" ? 0n : lastStandUntil(ctx.db, actor.id, now);
-  if (down)
-    throw new SenderError(
-      `You are on one knee. Shoot again in ${waitSeconds(down, now)} s`,
-    );
+  const busy = handsBusy(ctx.db, actor.id, now, kind === "reload");
+  if (busy) throw new SenderError(busy);
   if (isVaulting(ctx.db, actor.id, now))
     throw new SenderError("Not on the way over");
   const old = ctx.db.weaponEnergy.itemId.find(item.id);

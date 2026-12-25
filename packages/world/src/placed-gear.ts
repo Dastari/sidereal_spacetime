@@ -12,9 +12,16 @@ import {
 import type world from "./index";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { blastDamage } from "@sidereal/sim/combat";
-import { castCharacterBeam } from "@sidereal/sim/combat-damage";
+import {
+  castCharacterBeam,
+  conditionOf,
+  healCharacter,
+  settledVitals,
+} from "@sidereal/sim/combat-damage";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { activeCharacterFor } from "./active-character";
+import { RALLY, TRIAGE } from "./ability-state";
+import { vitalsOf } from "./character-death";
 import { deckOf } from "./cover";
 import { stationPlaceOf, stationSight } from "./station-visit";
 
@@ -25,7 +32,6 @@ type Body = { id: string; shipId: string; localX: number; localY: number };
 export type GearRow = NonNullable<
   ReturnType<Context["db"]["placedGear"]["id"]["find"]>
 >;
-export const RALLY = "rally-point";
 
 const listOf = (ids: string) => (ids ? ids.split(",") : []);
 const joined = (ids: string, id: string) =>
@@ -82,7 +88,7 @@ export function gearInRay(
       id: gear.id,
       x: gear.localX,
       y: gear.localY,
-      topM: ABILITY_RULES.gearTopM,
+      topM: ABILITY_RULES.gearTopM[gear.kind],
     })),
     ABILITY_RULES.gearRadiusM,
     slope,
@@ -204,6 +210,34 @@ export function stepGear(ctx: Context) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   for (const gear of [...ctx.db.placedGear.iter()])
     if (gear.untilMicros <= now) ctx.db.placedGear.id.delete(gear.id);
+    else if (gear.kind === TRIAGE) healAround(ctx, gear, now);
+}
+/** Triage Field: the same for everybody inside, friend or not, twice a second. */
+function healAround(ctx: Context, gear: GearRow, now: bigint) {
+  if ((now / 50_000n) % 10n !== 0n) return;
+  const { triageReachM, triagePerSecond } = ABILITY_RULES;
+  for (const body of ctx.db.character.by_ship.filter(gear.shipId)) {
+    const row = ctx.db.characterVitals.characterId.find(body.id);
+    if (
+      !row ||
+      !body.connected ||
+      row.health >= row.maxHealth ||
+      conditionOf(row.state) === "dead" ||
+      Math.hypot(body.localX - gear.localX, body.localY - gear.localY) >
+        triageReachM ||
+      deckOf(ctx, body.id) !== gear.deckId ||
+      ctx.db.evaBody.characterId.find(body.id)
+    )
+      continue;
+    ctx.db.characterVitals.characterId.update({
+      ...row,
+      ...healCharacter(
+        settledVitals(vitalsOf(row), now),
+        triagePerSecond / 2,
+        now,
+      ).vitals,
+    });
+  }
 }
 
 export const gearProjection = t.row("VisiblePlacedGearRow", {
