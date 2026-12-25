@@ -492,6 +492,8 @@ export type SceneState = {
   weaponAudio?: WeaponEventListener;
   /** The doors and lifts of the station in each frame, for sound. */
   stationAudio?: (moment: StationMoment) => void;
+  /** Whether any of this ship’s drone hatches are held open in this frame. */
+  bayAudio?: (shipId: string | undefined, open: boolean) => void;
   /** Machines and belts as they run in each frame, for sound. */
   factoryAudio?: (lines: ReadonlyMap<string, LiveLine>) => void;
   /** Accepted combat actions of bodies on this deck, own included (visible_combat_actions). */
@@ -3456,12 +3458,19 @@ async function buildWorld(
   const salvageDrones = createSalvageDroneView(scene);
   /** The mounts at work, with the drone bays of the own ship that a drone flies in or out of. */
   function withOpenBays(active: ReadonlySet<string>): ReadonlySet<string> {
-    if (!repairDrones.launching.size && !salvageDrones.launching.size)
+    const ship = vesselPresented ? state.mountShipId : undefined;
+    if (!repairDrones.launching.size && !salvageDrones.launching.size) {
+      state.bayAudio?.(ship, false);
       return active;
+    }
     const open = new Set([...active, ...repairDrones.launching]);
+    let held = repairDrones.launching.size > 0;
     for (const key of salvageDrones.launching)
-      if (key.startsWith(state.mountShipId + "/"))
+      if (key.startsWith(state.mountShipId + "/")) {
+        held = true;
         open.add(key.slice(key.indexOf("/") + 1));
+      }
+    state.bayAudio?.(ship, held);
     return open;
   }
   const evaTethers = createEvaTethers(scene, shipRoot, (id, out) =>

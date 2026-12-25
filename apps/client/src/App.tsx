@@ -5725,6 +5725,7 @@ export default function App({
       weaponAudio: worldSound.weaponEvent,
       stationAudio: worldSound.stationMoment,
       factoryAudio: worldSound.factoryMoment,
+      bayAudio: worldSound.bayMoment,
       shipSystems:
         deliverInterior &&
         c &&
