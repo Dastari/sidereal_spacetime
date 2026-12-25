@@ -25,7 +25,13 @@ import { validateDefinition } from "@sidereal/sim/content-definitions";
 import { damageCharacter } from "../combat-damage";
 import { visibleDrones } from "../drones";
 import { onStationLeave } from "../station-hooks";
-import { HALL, MEDICAL, STATION, stationWorld, table } from "../station-test-world";
+import {
+  HALL,
+  MEDICAL,
+  STATION,
+  stationWorld,
+  table,
+} from "../station-test-world";
 import { ALARM_MS, ownStationAlarm } from "../station-alarm";
 import { bangAt } from "../station-hearing";
 import { attackedPerson } from "../station-watch";
@@ -306,6 +312,12 @@ describe("shots that are heard (#879)", () => {
     expect(lines(1)).toEqual([expect.stringMatching(/^The alarm is over/)]);
     w.run(8_000);
     expect(w.db.ruleState.iter()).toEqual([]);
+  });
+  test("a silenced shot that only the player hears raises nothing", () => {
+    bang(2);
+    w.run(600);
+    expect(lines(1)).toEqual([]);
+    expect(ownStationAlarm(w.as(1))).toEqual([]);
   });
   test("an attack that a guard saw raises it for those near by, without a sound", () => {
     w.add(2, [HALL[0] - 4, HALL[1]]);
