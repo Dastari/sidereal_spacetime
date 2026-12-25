@@ -17,6 +17,7 @@ import {
   type VesselPiece,
   type VesselProfile,
 } from "./vessel-edit";
+import { fighterChanges, type FighterModule } from "./fighter-modules";
 import {
   LETTERING_PAINT,
   lookChanges,
@@ -42,6 +43,8 @@ export interface ShipOrder {
   renamed: { from: string; to: string }[];
   /** What is new about its look (#1493). */
   look?: LookChange[];
+  /** The nose, wings or drive that a fighter gets (#434). */
+  modules?: (FighterModule & { from?: string })[];
   /** Pipes and cables under the floor are laid another way. */
   lines?: true;
   /** Material of walls, floors, furniture and paint that is needed on top, and that is left over. */
@@ -62,6 +65,7 @@ export const changesNothing = (
   !order.goesIn.length &&
   !order.comesOut.length &&
   !order.moves.length &&
+  !order.modules &&
   !order.lines &&
   !Object.keys(order.needs).length &&
   !Object.keys(order.left).length &&
@@ -125,6 +129,8 @@ export function shipOrder(
     else order.left[id] = -n;
   const look = lookChanges(shipLookOf(before), shipLookOf(after));
   if (look.length) order.look = look;
+  const modules = fighterChanges(before, after);
+  if (modules.length) order.modules = modules;
   // The old paint does not come off again, and lettering is painted along with new colours.
   if (look.includes("colours")) {
     order.needs[PAINT] = shipMaterials(after, catalog).built[PAINT] ?? 0;
@@ -275,7 +281,8 @@ export function orderCommands(
   profile: VesselProfile = PLAYER_PROFILE,
 ): VesselCommand[] {
   const look = shipLookOf(after),
-    build = withWalls(before, after, catalog, profile);
+    { made, at } = withModules(before, after, catalog, profile),
+    build = [...made, ...withWalls(at, after, catalog, profile)];
   // Last, because the cockpit has to fit the finished bow and new tiles are painted along, and a
   // line ends at machines that stand.
   return [
@@ -287,6 +294,28 @@ export function orderCommands(
       ? [{ do: "look" as const, look }]
       : []),
   ];
+}
+
+/** New parts of a fighter come first, after whatever stands in their way has been taken out. */
+function withModules(
+  before: ShipPrefabDocumentV1,
+  after: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  profile: VesselProfile,
+) {
+  const modules = fighterChanges(before, after).map(
+    ({ slot, to, id }): VesselCommand => ({ do: "module", slot, to, id }),
+  );
+  if (!modules.length) return { made: [], at: before };
+  const kept = new Set(vesselPieces(after, catalog).map((p) => p.id)),
+    clear = vesselPieces(before, catalog)
+      .filter((p) => p.kind !== "door" && !kept.has(p.id))
+      .map(({ id }): VesselCommand => ({ do: "remove", id }));
+  for (const made of [modules, [...clear, ...modules]]) {
+    const done = editVessel(before, made, { catalog, profile });
+    if (done.ok) return { made, at: done.document };
+  }
+  return { made: modules, at: before };
 }
 
 /** The walls and doors that were changed one by one (#1494). They come after the rest, or before

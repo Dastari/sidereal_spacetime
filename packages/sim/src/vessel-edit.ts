@@ -89,6 +89,11 @@ import {
   withLook,
   type ShipLook,
 } from "./ship-look";
+import {
+  FIGHTER_SLOTS,
+  withFighterModule,
+  type FighterModule,
+} from "./fighter-modules";
 import { bendAt } from "./structure/outline";
 import { withDesignLines } from "./vessel-lines";
 import { outsidePlan, vesselPlan } from "./vessel-plan";
@@ -171,6 +176,13 @@ export type VesselCommand =
     }
   /** Colours, lettering and cockpit, all of it (#1493). */
   | { do: "look"; look: ShipLook }
+  /** Another nose, other wings or another drive for a snub fighter (#434). */
+  | ({ do: "module" } & FighterModule)
+  /** Only undo makes it: the outside and all machines as they were before a module. */
+  | ({ do: "module-restore" } & Pick<
+      ShipPrefabDocumentV1,
+      "volumes" | "mounts" | "mountTiles"
+    >)
   /** The pipes and cables under the floor, all of them; null for the standard ones. */
   | { do: "under-floor"; lines: PrefabServiceLine[] | null }
   /** Remove one exterior hull tile (square, slope, or arc) outside rooms (#940). */
@@ -1235,6 +1247,16 @@ function readCommand(value: unknown): VesselCommand {
       if (!look) throw new Refused("command", LOOK_NOT_VALID);
       return { do: "look", look };
     }
+    case "module": {
+      const o = fields(value, ["do", "slot", "to", "id"]),
+        slot = FIGHTER_SLOTS.find((s) => s === o.slot);
+      if (!slot) throw new Refused("command", "There is no such part");
+      return { do: "module", slot, to: text(o.to), id: idText(o.id) };
+    }
+    case "module-restore": {
+      const o = fields(value, ["do", "volumes", "mounts"], ["mountTiles"]);
+      return { ...o } as Extract<VesselCommand, { do: "module-restore" }>;
+    }
     case "under-floor": {
       const { lines } = fields(value, ["do", "lines"]);
       if (lines !== null && !Array.isArray(lines))
@@ -1509,6 +1531,43 @@ function apply(w: Working, c: VesselCommand) {
       if (why) throw new Refused("look", why);
       undo({ do: "look", look: shipLookOf(w.doc) });
       w.doc = withLook(w.doc, c.look);
+      return;
+    }
+    case "module": {
+      for (const kind of ["part", "roof", "side"] as const)
+        mayChange(w, kind, c.id);
+      const { volumes, mounts, mountTiles } = w.doc,
+        next = withFighterModule(w.doc, c);
+      if (typeof next === "string") throw new Refused("module", next);
+      const old = new Set(mounts);
+      for (const m of next.mounts)
+        if (!old.has(m)) {
+          if (!find(w.doc, m.id)) {
+            newId(w.doc, m.id);
+            mayPlace(w, m.component, m.id);
+          }
+          w.changed.add(m.id);
+        }
+      for (const m of mounts)
+        if (!next.mounts.some(({ id }) => id === m.id)) w.changed.add(m.id);
+      // What else stands on the wings has to find room on the new ones.
+      if (c.slot === "wings")
+        for (const m of mounts)
+          if (m.attach !== "interior" && (m.at[1] < 0 || m.at[1] >= 2))
+            w.changed.add(m.id);
+      undo({
+        ...{ do: "module-restore", volumes, mounts },
+        ...(mountTiles && { mountTiles }),
+      });
+      w.doc = next;
+      return;
+    }
+    case "module-restore": {
+      for (const m of [...w.doc.mounts, ...c.mounts]) w.changed.add(m.id);
+      w.doc = {
+        ...{ ...w.doc, volumes: c.volumes, mounts: c.mounts },
+        ...(c.mountTiles && { mountTiles: c.mountTiles }),
+      };
       return;
     }
     case "place":

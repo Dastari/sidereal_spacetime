@@ -51,6 +51,7 @@ import {
   stepHaulItems,
   uniformDroneFleet,
 } from "./drone-rules";
+import { fighterModuleWords } from "./fighter-modules";
 import { lookLabel } from "./ship-look";
 import { shipOrder, type ShipOrder } from "./ship-order";
 import {
@@ -541,11 +542,12 @@ export function buildQueueSteps(
         ? "remove"
         : first.do === "move" || first.do === "room-move"
           ? "move"
-          : first.do === "replace"
+          : first.do === "replace" || first.do === "module"
             ? "replace"
             : "install";
     const label = (() => {
       if (first.do === "look") return lookLabel(stepOrd.look ?? []);
+      if (first.do === "module") return fighterModuleWords(first);
       if (first.do === "under-floor") return UNDER_FLOOR;
       if (first.do === "hull-add")
         return stepCommands.length > 1

@@ -204,12 +204,12 @@ function hoodNode(
 ) {
   const node = new TransformNode("ship-hood", scene),
     [y, aft] = [z / TEXELS, ox - x],
-    pose = (open: number) => {
+    pose = (open: number, on: TransformNode = node) => {
       const by = open * turn,
         [c, s] = [Math.cos(by), Math.sin(by)];
-      node.rotation.x = by;
+      on.rotation.x = by;
       // About the hinge, not about the middle of the ship.
-      node.position.set(0, y - (y * c - aft * s), aft - (y * s + aft * c));
+      on.position.set(0, y - (y * c - aft * s), aft - (y * s + aft * c));
     };
   node.parent = parent;
   node.metadata = { shipHood: { door, pose } satisfies ShipHood };
@@ -218,7 +218,8 @@ function hoodNode(
 export interface ShipHood {
   /** The door that it opens with. */
   door?: string;
-  pose(open: number): void;
+  /** `on`: the hinge of another ship of this design. */
+  pose(open: number, on?: TransformNode): void;
 }
 /** Its walls, floors and plates before anything is drawn. */
 export function planShipStructure(

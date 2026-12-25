@@ -47,6 +47,7 @@ import {
   type ShipDesign,
 } from "./design";
 import { lookView } from "./look-view";
+import { modulesView } from "./modules-view";
 import { pieceUnder, planFrame, type ShipPose } from "./plan-frame";
 import {
   linesWords,
@@ -441,6 +442,13 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
           changed();
         },
       },
+      modules: modulesView(design, {
+        locked: locked(),
+        choose: (slot, to) => {
+          lookFrom(true);
+          tell(design.setModule(slot, to));
+        },
+      }),
       ...(host.look
         ? {
             look: lookView(design, {
@@ -449,7 +457,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
               typed: (look) => lookChanged(look, true),
             }),
             turned: (side) => {
-              if (side === "look") lookFrom(true);
+              if (side === "look" || side === "modules") lookFrom(true);
             },
           }
         : {}),

@@ -87,6 +87,10 @@ import {
   VESSEL_COMMANDS_MAX,
   wallAt,
 } from "@sidereal/sim/vessel-edit";
+import {
+  fighterModuleWords,
+  type FighterSlot,
+} from "@sidereal/sim/fighter-modules";
 import { orderCommands } from "@sidereal/sim/ship-order";
 import { UNDER_FLOOR } from "@sidereal/sim/vessel-lines";
 import {
@@ -1361,6 +1365,13 @@ export function createShipDesign(
         done.push({ label, forward, back: last.back });
       }
       return said;
+    },
+    /** Another nose, other wings or another drive for a fighter (#434). */
+    setModule(slot: FighterSlot, to: string) {
+      letGo();
+      return change(fighterModuleWords({ slot, to }), [
+        { do: "module", slot, to, id: freshId(slot) },
+      ]);
     },
     /** All pipes and cables under the floor; without any, the standard ones. */
     setLines: ({ serviceLines }: ShipPrefabDocumentV1) =>

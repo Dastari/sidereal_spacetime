@@ -281,7 +281,8 @@ export function readOrder(
     );
   }
   const names = new Map<string, string>();
-  const roomPrefixes: [string, string][] = [];
+  /** Pieces that come with a room or with a drive are called after it. */
+  const prefixes: [string, string][] = [];
   const fresh = (id: string) => {
     if (names.has(id)) fail("This order cannot be read");
     const name = `b${revision}-${names.size + 1}`;
@@ -291,9 +292,8 @@ export function readOrder(
   const known = (id: string) => {
     const exact = names.get(id);
     if (exact) return exact;
-    for (const [oldRoom, newRoom] of roomPrefixes) {
-      if (id.startsWith(`${oldRoom}-`))
-        return `${newRoom}${id.slice(oldRoom.length)}`;
+    for (const [was, is] of prefixes) {
+      if (id.startsWith(`${was}-`)) return `${is}${id.slice(was.length)}`;
     }
     return id;
   };
@@ -308,7 +308,7 @@ export function readOrder(
         return { ...c, id: known(c.id), newId: fresh(c.newId) };
       case "room-stamp": {
         const id = fresh(c.id);
-        roomPrefixes.push([c.id, id]);
+        prefixes.push([c.id, id]);
         return { ...c, id };
       }
       case "room-move":
@@ -317,7 +317,13 @@ export function readOrder(
       case "restore":
       case "room-restore":
       case "walls-restore":
+      case "module-restore":
         return fail("This order cannot be read");
+      case "module": {
+        const id = fresh(c.id);
+        prefixes.push([c.id, id]);
+        return { ...c, id };
+      }
       case "room-part":
         return { ...c, id: known(c.id), newId: fresh(c.newId) };
       case "hull-add":
