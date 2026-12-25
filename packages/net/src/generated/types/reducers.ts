@@ -145,6 +145,7 @@ import OperatorRemoveFactoryLineReducer from "../operator_remove_factory_line_re
 import OperatorRemoveSystemFieldReducer from "../operator_remove_system_field_reducer";
 import OperatorRemoveWatchShipReducer from "../operator_remove_watch_ship_reducer";
 import OperatorReplacePrefabShipReducer from "../operator_replace_prefab_ship_reducer";
+import OperatorReplaceWatchShipReducer from "../operator_replace_watch_ship_reducer";
 import OperatorResetTestShipReducer from "../operator_reset_test_ship_reducer";
 import OperatorRestoreSentinelReducer from "../operator_restore_sentinel_reducer";
 import OperatorResyncItemDefinitionsReducer from "../operator_resync_item_definitions_reducer";
@@ -428,6 +429,7 @@ export type OperatorRemoveFactoryLineParams = __Infer<typeof OperatorRemoveFacto
 export type OperatorRemoveSystemFieldParams = __Infer<typeof OperatorRemoveSystemFieldReducer>;
 export type OperatorRemoveWatchShipParams = __Infer<typeof OperatorRemoveWatchShipReducer>;
 export type OperatorReplacePrefabShipParams = __Infer<typeof OperatorReplacePrefabShipReducer>;
+export type OperatorReplaceWatchShipParams = __Infer<typeof OperatorReplaceWatchShipReducer>;
 export type OperatorResetTestShipParams = __Infer<typeof OperatorResetTestShipReducer>;
 export type OperatorRestoreSentinelParams = __Infer<typeof OperatorRestoreSentinelReducer>;
 export type OperatorResyncItemDefinitionsParams = __Infer<typeof OperatorResyncItemDefinitionsReducer>;

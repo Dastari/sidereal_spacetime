@@ -137,7 +137,11 @@ import {
   restoreSentinel,
   stepDefensePlatforms,
 } from "./defense-platform";
-import { parkWatchShip, removeWatchShip } from "./watch-ships";
+import {
+  parkWatchShip,
+  removeWatchShip,
+  replaceWatchShip,
+} from "./watch-ships";
 import { shieldRangePulse } from "./shield-range";
 import * as diplomacy from "./faction-relations";
 import { issuePrefabShip } from "./ship-issue";
@@ -4853,6 +4857,16 @@ export const operatorParkWatchShip = db.reducer(
 export const operatorRemoveWatchShip = db.reducer(
   { operationId: t.string(), shipId: t.string() },
   removeWatchShip,
+);
+/** The plan of today in the place of a parked Watch ship, with the same ID, name and berth (#1652). */
+export const operatorReplaceWatchShip = db.reducer(
+  {
+    operationId: t.string(),
+    dryRun: t.bool(),
+    shipId: t.string(),
+    expectedInstanceRevision: t.u64(),
+  },
+  withComponentSnapshots(replaceWatchShip),
 );
 export const operatorRestoreSentinel = db.reducer(
   { operationId: t.string() },
