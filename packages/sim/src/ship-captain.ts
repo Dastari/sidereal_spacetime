@@ -159,7 +159,7 @@ export function patrolSteering(
     throttle: Math.min(CAPTAIN.patrolThrottle, throttle),
   };
 }
-/** The drive gives no thrust while it gets ready for cruise, and guns rest: only out of their sight. */
+/** Guns and shields rest in cruise, and it needs an exact heading first: only out of their sight. */
 export const cruisesFrom = (ship: Fix, from: Fix) =>
   Math.hypot(ship.x - from.x, ship.y - from.y) > CAPTAIN.seesM;
 /** Straight away from whoever it fought: under fire with all its thrust at once, then at cruise. */
