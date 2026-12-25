@@ -51,6 +51,16 @@ export function listMusic() {
     }),
   );
 }
+/** A line of a conversation that has music. */
+export type TalkStep = { music: string; cue: string };
+/** The part that closes a conversation. The zone comes back under its end. */
+const farewell = "farewell";
+const farewellSeconds = 9;
+const farewellFade = 4;
+/** The part before rings on for this long under the first note of the next. */
+const partFade = 0.8;
+/** The part of a story is named after the piece: 28-conversation-v01#news. */
+const partOf = (step: TalkStep) => `${step.music}#${step.cue}`;
 /** The seconds until a ship's own drive leaves. A gate has no such state. */
 function driveSeconds(drive: SoundState["jumpDrive"]) {
   const opening = Number(JUMP_DRIVE_OPENING_MICROS) / 1e6;
@@ -87,6 +97,8 @@ type Transport = Pick<
   | "transitionTo"
   | "position"
   | "stinger"
+  | "holding"
+  | "fadeOut"
   | "dispose"
 >;
 type Active = {
@@ -98,6 +110,7 @@ type Active = {
   near: number;
   resume: boolean;
   travelFrom?: number;
+  endsAt?: number;
   start: number;
   fight?: Transport;
   releaseAt?: number;
@@ -198,9 +211,12 @@ export function createBeds(
   );
   let state: State = { scene: "menu" };
   let auto = title,
-    override: string | undefined;
+    override: string | undefined,
+    yields = false;
   let enabled = true,
     closed = false;
+  let talk: TalkStep | undefined;
+  const warmed = new Set<string>();
   let darkVisits = 0;
   const places = new Map<string, number>();
   let current: Active | undefined,
@@ -236,6 +252,11 @@ export function createBeds(
       current.travelFrom = undefined;
       travelAt = 0;
     }
+    if (current?.endsAt && now >= current.endsAt) {
+      current.endsAt = undefined;
+      talk = undefined;
+      choose();
+    }
     if (combatEnd && now >= combatEnd) {
       combatEnd = 0;
       releaseCombat();
@@ -260,6 +281,7 @@ export function createBeds(
     const next = Math.min(
       fadeEnd || Infinity,
       combatEnd || Infinity,
+      current?.endsAt ?? Infinity,
       current?.releaseAt ?? Infinity,
       travelAt ? travelAt - 0.008 : Infinity,
     );
@@ -325,6 +347,77 @@ export function createBeds(
         active.fight = undefined;
         active.layer = undefined;
       }
+    }
+  }
+  const inTalk = () => !!talk && !!current?.id.startsWith(talk.music + "#");
+  /** Fetch the first bars of every other part, so that an answer finds them
+   * ready. A slow connection belongs to the part that sounds, so this waits
+   * until that one goes round. */
+  async function warm(music: string, score: SongSource) {
+    if (warmed.has(music)) return;
+    warmed.add(music);
+    const step = score.stepsPerBeat * score.beatsPerBar;
+    const heads = new Set(score.sections?.map(({ entry }) => entry * step));
+    for (const layer of score.recording!)
+      for (const clip of layer.clips)
+        if (heads.has(clip.step)) {
+          while (inTalk() && !current?.player.holding && !closed)
+            await new Promise((r) => setTimeout(r, 500));
+          if (!inTalk() || closed) return void warmed.delete(music);
+          await musicBytes(clip.file).catch(() => {});
+        }
+  }
+  /** One part of a story. It waits in its last bars until the talk goes on. */
+  async function speak(step: TalkStep, token: number) {
+    let next: Transport | undefined;
+    try {
+      const score = await read(step.music);
+      if (token !== generation) return;
+      next = pending = await factory(ctx, music, step.music);
+      await next.load(score, { ahead: 6, section: step.cue });
+      if (token !== generation) return next.dispose();
+      const from = current?.player;
+      const rule = !inTalk() || from?.holding ? "beat" : "bar";
+      let at = ctx.currentTime + 0.05;
+      if (from) {
+        // The player may click on again before the bar ends. Only the last
+        // answer counts, so nothing is scheduled until just before.
+        at = from.nextBoundary(rule);
+        const wait = at - ctx.currentTime - 0.15;
+        if (wait > 0) await new Promise((r) => setTimeout(r, wait * 1000));
+        if (token !== generation) return next.dispose();
+        if (at < ctx.currentTime + 0.02) at = from.nextBoundary(rule);
+      }
+      next.play({ at, section: step.cue, repeat: true, intensity: 0 });
+      let fade = 1;
+      if (current) {
+        // The first note of a part keeps its attack. Only the old one fades.
+        fade = inTalk() ? partFade : 2;
+        if (current.resume) places.set(current.id, current.player.position);
+        current.player.fadeOut(at, fade);
+        retiring = current;
+      } else initial.gain.setTargetAtTime(0, at, 0.12);
+      fadeEnd = at + fade;
+      current = {
+        id: partOf(step),
+        player: next,
+        release: 0,
+        near: -1,
+        resume: false,
+        start: at,
+        endsAt: step.cue === farewell ? at + farewellSeconds : undefined,
+      };
+      pending = undefined;
+      tick();
+      void warm(step.music, score);
+    } catch {
+      next?.dispose();
+      if (token !== generation) return;
+      pending = undefined;
+      // Without its farewell a part would wait for ever.
+      if (step.cue !== farewell) return;
+      talk = undefined;
+      choose();
     }
   }
   async function prepare(id: string, token: number) {
@@ -408,9 +501,11 @@ export function createBeds(
         if (current.resume) places.set(current.id, current.player.position);
         const overlap = gate
           ? gateFade
-          : id === quantum || current.id === quantum
-            ? jumpFade
-            : 2;
+          : current.id.endsWith("#" + farewell)
+            ? farewellFade
+            : id === quantum || current.id === quantum
+              ? jumpFade
+              : 2;
         start = current.player.transitionTo(next as Player, {
           ...options,
           overlap,
@@ -447,8 +542,19 @@ export function createBeds(
   }
   function choose() {
     if (closed) return;
+    // A fight or a jump took the place of the farewell.
+    if (talk?.cue === farewell && !inTalk()) talk = undefined;
+    // A preview comes first, then a fight, a jump and the menu.
+    const step =
+      (override && !yields) || combatEnd || state.jump || state.scene === "menu"
+        ? undefined
+        : talk;
     const id =
-      enabled && ctx.state === "running" ? (override ?? auto) : undefined;
+      enabled && ctx.state === "running"
+        ? step
+          ? partOf(step)
+          : (override ?? auto)
+        : undefined;
     if (state.jump !== "travel" || override || current?.id !== quantum)
       travelAt = 0;
     else if (current.travelFrom && !travelAt) {
@@ -465,7 +571,9 @@ export function createBeds(
     requested = undefined;
     if (!id || fadeEnd) return;
     requested = id;
-    if (id !== current?.id) void prepare(id, generation);
+    if (id === current?.id) return;
+    if (step) void speak(step, generation);
+    else void prepare(id, generation);
   }
   ctx.addEventListener?.("statechange", choose);
   return {
@@ -508,9 +616,11 @@ export function createBeds(
       enabled = value;
       choose();
     },
-    playMusic(id: string) {
+    /** `underTalk` leaves the place to the music of a conversation. */
+    playMusic(id: string, underTalk = false) {
       if (closed || !byId.has(id)) return false;
       override = id;
+      yields = underTalk;
       releaseCombat();
       tick();
       choose();
@@ -520,6 +630,14 @@ export function createBeds(
       override = undefined;
       choose();
       if (current) void engage(current);
+    },
+    /** Each line of a conversation has its part. Nothing closes the piece. */
+    talkMusic(step: TalkStep | undefined) {
+      if (closed) return;
+      if (step) talk = step;
+      else if (talk && inTalk()) talk = { music: talk.music, cue: farewell };
+      else talk = undefined;
+      choose();
     },
     combat() {
       if (
