@@ -46,6 +46,36 @@ const demoScene: Scene = {
 };
 
 describe("createScenePlayer", () => {
+  test("uses the approved piano for an unscored scene and respects a music stop", () => {
+    let clock = 0;
+    const setMusic = vi.fn();
+    const player = createScenePlayer({
+      connection: () => null,
+      spot: () => undefined,
+      guide: () => {},
+      playerName: () => "Visitor",
+      playerOrigin: () => undefined,
+      reducedMotion: () => false,
+      setMusic,
+      failed: vi.fn(),
+      changed: vi.fn(),
+      nowMs: () => clock,
+    });
+    player.playLocal({
+      ...demoScene,
+      music: undefined,
+      cues: [{ id: "stop", kind: "music", atMs: 1000, track: "" }],
+    });
+    player.tick();
+    clock = 1100;
+    player.tick();
+    player.skip();
+    expect(setMusic.mock.calls).toEqual([
+      ["06-theme-finale-v02b"],
+      [undefined],
+    ]);
+    player.dispose();
+  });
   test("drives TalkWindow, speech bubbles, music, local player puppet, and calls endScene once on skip", () => {
     let clock = 1000;
     const endScene = vi.fn(async () => {});

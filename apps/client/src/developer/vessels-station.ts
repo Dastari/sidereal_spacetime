@@ -117,6 +117,7 @@ export function stationPropertyGroups(
   commit: (commands: readonly StationCommand[]) => void,
   disabled: boolean,
   baseline?: StationPlan,
+  sourceLabel?: string,
 ): PropertyGroup[] {
   const groups: PropertyGroup[] = [];
   const prot = stationProtectedIds(plan, baseline ?? plan);
@@ -511,7 +512,7 @@ export function stationPropertyGroups(
               id: "plan-from",
               label: "Based on",
               kind: "fact" as const,
-              value: detail.from || "Imported file",
+              value: sourceLabel ?? (detail.from || "Imported file"),
             },
             {
               id: "plan-drev",
