@@ -56,6 +56,8 @@ export function chooseAnchor(
 }
 export const anchorKey = (a: Anchor) =>
   a.kind === "vessel" ? a.id : `open:${Math.round(a.x)}:${Math.round(a.y)}`;
-/** Rooms are open from here down; above it a vessel wears its roof. */
+/** Rooms are open below this height; above it a vessel wears its roof. */
+export const roomsFromM = (kind: AnchorVessel["kind"]) =>
+  REACH[kind].high * 0.8;
 export const roomsInSight = (kind: AnchorVessel["kind"], halfExtent: number) =>
-  halfExtent < REACH[kind].high * 0.8;
+  halfExtent < roomsFromM(kind);

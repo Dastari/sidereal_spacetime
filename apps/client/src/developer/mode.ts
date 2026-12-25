@@ -40,6 +40,7 @@ import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
 import { hasStationPlan } from "@sidereal/sim/station-structure";
 import {
   chooseAnchor,
+  roomsFromM,
   roomsInSight,
   type Anchor,
   type AnchorVessel,
@@ -559,7 +560,8 @@ export function openDeveloperMode(host: DeveloperHost) {
       ...{ x: at.x, y: at.y, z: "z" in at ? (at.z ?? 0) : 0 },
       halfExtent:
         f.kind === "station" && radius
-          ? radius * 1.25
+          ? // With the roofs off, close enough that the rooms are open.
+            Math.min(radius * 1.25, inside ? roomsFromM("station") * 0.95 : 1e9)
           : CLOSE_UP[f.kind] || Math.max(20, radius * 2.2),
     });
     anchoredAt = -Infinity;
@@ -1200,7 +1202,7 @@ export function openDeveloperMode(host: DeveloperHost) {
             {
               id: "change-spot",
               label: `Change ${nameText(spot.spot.name)}`,
-              ...{ text: true, icon: iconPainter("edit") },
+              ...{ text: true, icon: iconPainter("edit"), priority: 6 },
               action: () => changeSpot(spot),
             },
           ]
@@ -1217,6 +1219,20 @@ export function openDeveloperMode(host: DeveloperHost) {
                 .then(([f]) => f && goTo(f))
                 .catch(() => {})),
       },
+      ...(vesselRoom.any() && (s.kind === "ship" || s.kind === "station")
+        ? [
+            {
+              id: "take-over-draft",
+              label: "Change in the designer",
+              ...{ text: true, icon: iconPainter("edit"), priority: 5 },
+              action: () => {
+                if (s.kind === "ship") return beginTakeOver(s);
+                openRoom("vessels");
+                void vesselRoom.workOn(s);
+              },
+            },
+          ]
+        : []),
       {
         kind: "toggle",
         id: "follow",
@@ -1233,7 +1249,7 @@ export function openDeveloperMode(host: DeveloperHost) {
         kind: "toggle",
         id: "rooms",
         label: "Roofs off",
-        icon: iconPainter("eye"),
+        ...{ icon: iconPainter("eye"), priority: 4 },
         active: inside,
         change: toggleInside,
       },
@@ -1261,17 +1277,6 @@ export function openDeveloperMode(host: DeveloperHost) {
                 host.changed("scene");
                 ui.invalidate();
               },
-            },
-          ]
-        : []),
-      ...(vesselRoom.any() && (s.kind === "ship" || s.kind === "station")
-        ? [
-            {
-              id: "take-over-draft",
-              label: "Take over as draft",
-              text: true,
-              icon: iconPainter("edit"),
-              action: () => beginTakeOver(s),
             },
           ]
         : []),
