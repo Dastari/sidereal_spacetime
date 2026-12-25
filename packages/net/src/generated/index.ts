@@ -67,6 +67,7 @@ import CancelShipJumpDriveReducer from "./cancel_ship_jump_drive_reducer";
 import CancelShipTransitReducer from "./cancel_ship_transit_reducer";
 import CancelStationBerthReducer from "./cancel_station_berth_reducer";
 import CaptureConstructionBlueprintReducer from "./capture_construction_blueprint_reducer";
+import CarveRockReducer from "./carve_rock_reducer";
 import ChangeFactoryOrderReducer from "./change_factory_order_reducer";
 import ChangeShipReducer from "./change_ship_reducer";
 import ChooseDialogueReducer from "./choose_dialogue_reducer";
@@ -2061,6 +2062,7 @@ const reducersSchema = __reducers(
   __reducerSchema("cancel_ship_transit", CancelShipTransitReducer),
   __reducerSchema("cancel_station_berth", CancelStationBerthReducer),
   __reducerSchema("capture_construction_blueprint", CaptureConstructionBlueprintReducer),
+  __reducerSchema("carve_rock", CarveRockReducer),
   __reducerSchema("change_factory_order", ChangeFactoryOrderReducer),
   __reducerSchema("change_ship", ChangeShipReducer),
   __reducerSchema("choose_dialogue", ChooseDialogueReducer),

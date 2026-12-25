@@ -81,7 +81,12 @@ import type {
   resolveConstructionTraversalFrame,
 } from "./construction-traversal";
 import { createGroundItems, type GroundItem } from "./ground-items";
-import { createScreenBounds, type SceneBox } from "./object-on-screen";
+import {
+  createScreenBounds,
+  type SceneBox,
+  type ScreenRect,
+} from "./object-on-screen";
+import { isMassive } from "@sidereal/sim/rock-carving";
 import { createShipRacks } from "./ship-racks";
 import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
 export type { ShipCargoPlacement } from "./ship-cargo";
@@ -3533,6 +3538,40 @@ async function buildWorld(
     } as const;
   };
   /** An asteroid body in the frame of the ship, for hovering and mining tooltips. */
+  /** The point under the pointer in the plane that the ships fly in, in world metres. */
+  const spaceAtPointer = (): { x: number; y: number } | undefined => {
+    if (!pointerClient || focusedBodyId) return;
+    const rect = canvas.getBoundingClientRect(),
+      { origin, direction } = scene.createPickingRay(
+        pointerClient.x - rect.left,
+        pointerClient.y - rect.top,
+        Matrix.Identity(),
+        camera,
+      ),
+      far = -origin.y / direction.y;
+    if (!(far > 0) || !Number.isFinite(far)) return;
+    return {
+      x: displayed.x + origin.x + direction.x * far,
+      y: displayed.y - origin.z - direction.z * far,
+    };
+  };
+  /** What stands beside a rock that fills much of the picture stands at the pointer, or else at the
+   * middle of what is seen of the rock: its own middle may be far outside. */
+  const besideRock = (seen: ScreenRect): ScreenRect => {
+    const { clientWidth, clientHeight } = canvas;
+    if (Math.max(seen.w, seen.h) < clientHeight / 4) return seen;
+    const rect = canvas.getBoundingClientRect(),
+      x0 = Math.max(0, seen.x),
+      y0 = Math.max(0, seen.y),
+      x1 = Math.min(clientWidth, seen.x + seen.w),
+      y1 = Math.min(clientHeight, seen.y + seen.h),
+      px = (pointerClient?.x ?? -1) - rect.left,
+      py = (pointerClient?.y ?? -1) - rect.top,
+      over = px >= x0 && px <= x1 && py >= y0 && py <= y1,
+      x = over ? px : (x0 + x1) / 2,
+      y = over ? py : (y0 + y1) / 2;
+    return { x: x - 12, y: y - 12, w: 24, h: 24 };
+  };
   const asteroidBounds = (id: string) => {
     const body = visibleBodies(performance.now()).find(
       (b) => b.kind === "asteroid" && b.id === id,
@@ -3543,10 +3582,12 @@ async function buildWorld(
     else pileAt.set(body.x - displayed.x, body.height, displayed.y - body.y);
     shipRoot.getWorldMatrix().invertToRef(toShipRoot);
     const { x, y, z } = Vector3.TransformCoordinates(pileAt, toShipRoot);
-    const r = Math.max(1.5, body.radius);
+    const r = Math.max(1.5, body.radius),
+      // A massive one is flat: its box would reach up behind the camera.
+      h = isMassive(r) ? 8 : r;
     return {
-      min: [-r, -r, -r],
-      max: [r, r, r],
+      min: [-r, -h, -r],
+      max: [r, h, r],
       at: [x, y, z],
     } as const;
   };
@@ -4552,6 +4593,13 @@ async function buildWorld(
       }
       for (const body of visibleBodies(performance.now())) {
         if (body.kind !== "asteroid") continue;
+        if (isMassive(body.radius)) {
+          // It may fill the picture: is the pointer over its circle?
+          const at = spaceAtPointer();
+          if (at && Math.hypot(at.x - body.x, at.y - body.y) <= body.radius)
+            return `asteroid:${body.id}`;
+          continue;
+        }
         const bounds = asteroidBounds(body.id),
           seen = bounds && screenBounds(bounds);
         if (
@@ -4563,6 +4611,7 @@ async function buildWorld(
       }
       return;
     },
+    spaceAtPointer,
     /** What the beam reaches, on the screen or beyond its edge. */
     salvageGuidance() {
       const reachM = state.salvageReachM;
@@ -4710,13 +4759,15 @@ async function buildWorld(
             : stationVessel
               ? stationInspector.bounds(object.id)
               : prefabPicker?.bounds(object.id);
+      const seen = screenBounds(
+        own ?? {
+          min: [box[0], floor + box[2], -box[4]],
+          max: [box[3], floor + box[5], -box[1]],
+        },
+      );
       return {
-        object: screenBounds(
-          own ?? {
-            min: [box[0], floor + box[2], -box[4]],
-            max: [box[3], floor + box[5], -box[1]],
-          },
-        ),
+        object:
+          seen && object.id.startsWith("asteroid:") ? besideRock(seen) : seen,
         // In space the body lies flat, whichever way it is turned.
         player: screenBounds(
           state.eva

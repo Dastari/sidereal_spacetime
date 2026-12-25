@@ -1261,11 +1261,44 @@ export function spawnMiningPiece(
     y: number;
     theme: string;
     ttlMicros: bigint;
+    /** It joins a lump of the same rock and ore this near, up to so many units in one. */
+    gather?: { m: number; units: number };
   },
 ): SalvageRow | undefined {
   const defs = itemDefinitions(ctx);
   const def = defs.find({ id: "", definitionId: input.materialId });
   if (!def || input.units <= 0) return undefined;
+  const { gather } = input;
+  if (gather) {
+    const { cellX, cellY } = spatialCell(input),
+      most = Math.min(gather.units, def.maxStack ?? 1);
+    for (const lump of ctx.db.salvageContainer.by_cell.filter([
+      input.systemId,
+      BigInt(cellX),
+      BigInt(cellY),
+    ])) {
+      if (
+        lump.kind !== "ore_chunk" ||
+        lump.sourceId !== input.rockId ||
+        lump.shipId ||
+        lump.expiresMicros <= ctx.timestamp.microsSinceUnixEpoch ||
+        Math.hypot(lump.x - input.x, lump.y - input.y) > gather.m
+      )
+        continue;
+      const item = itemsInContainer(ctx, lump.containerId).find(
+        ({ definitionId, quantity }) =>
+          definitionId === input.materialId && quantity + input.units <= most,
+      );
+      if (!item) continue;
+      ctx.db.inventoryItem.id.update({
+        ...item,
+        quantity: item.quantity + input.units,
+      });
+      const more = { ...lump, revision: lump.revision + 1n };
+      ctx.db.salvageContainer.id.update(more);
+      return more;
+    }
+  }
   const pile = newPile(ctx, {
     kind: "ore_chunk",
     sourceId: input.rockId,

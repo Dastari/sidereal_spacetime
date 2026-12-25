@@ -2763,6 +2763,7 @@ export const NearbyRockShape = __t.object("NearbyRockShape", {
   fromX: __t.f64(),
   fromY: __t.f64(),
   cellsLeft: __t.string(),
+  minerals: __t.string(),
 });
 export type NearbyRockShape = __Infer<typeof NearbyRockShape>;
 
@@ -4757,6 +4758,10 @@ export const ShipMiningBeam = __t.object("ShipMiningBeam", {
   startMicros: __t.u64(),
   nextChunkMicros: __t.u64(),
   chunksCut: __t.u32(),
+  cell: __t.i32(),
+  aimX: __t.f64(),
+  aimY: __t.f64(),
+  owedKg: __t.f64(),
 });
 export type ShipMiningBeam = __Infer<typeof ShipMiningBeam>;
 

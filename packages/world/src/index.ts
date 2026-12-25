@@ -2417,7 +2417,13 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       }
     }
     const stepSystem = (id: string) => {
-      stepFieldRespawns(ctx.db, id, ctx.timestamp.microsSinceUnixEpoch);
+      stepFieldRespawns(
+        ctx.db,
+        id,
+        ctx.timestamp.microsSinceUnixEpoch,
+        undefined,
+        (place) => mining.shipIn(ctx, id, place),
+      );
       mining.stepRemains(ctx, id);
       return stepSharedWorld(ctx, id, {
         preRead: {
@@ -5157,6 +5163,10 @@ export const startMiningRock = db.reducer(
     veinIndex: t.i32().optional(),
   },
   auth.gameAction(alive(mining.startMiningRock), true),
+);
+export const carveRock = db.reducer(
+  { shipId: t.string(), rockId: t.string(), x: t.f64(), y: t.f64() },
+  auth.gameAction(alive(mining.carveRock), true),
 );
 export const stopMiningRock = db.reducer(
   {
