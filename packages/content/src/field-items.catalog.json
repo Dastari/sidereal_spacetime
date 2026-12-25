@@ -2660,6 +2660,41 @@
         "metal": "plastic"
       },
       "fixedGlow": true
+    },
+    "item.part_titanium_ore": {
+      "files": {
+        "lod0": {
+          "file": "field/part_titanium_ore.glb",
+          "sha256": "607e5760315e57f54bd6792b39bc49a7bfab430df8288c23cbab5769147cf82d",
+          "bytes": 103048,
+          "tris": 1070
+        },
+        "lod1": {
+          "file": "field/part_titanium_ore.lod1.glb",
+          "sha256": "94883bda33bae8c30bef1d385bc97771b3ce32841c3a4e5b1441b651e3eaed4c",
+          "bytes": 39128,
+          "tris": 320
+        }
+      },
+      "palette": {
+        "dark": "#262036",
+        "suit_secondary": "#4a3f63",
+        "metal": "#7d6fa6",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#8f9bb8",
+        "accent": "#f2f5ff"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor",
+        "metal": "plastic"
+      },
+      "fixedGlow": true
     }
   }
 }
