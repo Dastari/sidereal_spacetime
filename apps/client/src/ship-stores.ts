@@ -150,6 +150,23 @@ export function roomPower(
   return grid.brownout || last ? "low" : "normal";
 }
 
+/** Parts of a ship that stand still and dark in the picture, by object: switched off, or without
+ * any power. A part that gets a little still turns. */
+export function restingParts(
+  shipId: string,
+  switches: Iterable<{ shipId: string; mountId: string; enabled: boolean }>,
+  grid: { shortJson: string } | undefined,
+): ReadonlySet<string> {
+  const resting = new Set<string>();
+  for (const s of switches)
+    if (s.shipId === shipId && !s.enabled) resting.add(`mount:${s.mountId}`);
+  for (const [id, share] of Object.entries(
+    JSON.parse(grid?.shortJson || "{}") as Record<string, number>,
+  ))
+    if (share <= 0) resting.add(id);
+  return resting;
+}
+
 const WARN_AT = [0.25, 0.1] as const;
 /** One warning each time a battery that drains falls below a quarter, and below a tenth. */
 export function batteryWarnings() {

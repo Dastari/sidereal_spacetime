@@ -12,6 +12,7 @@ import { isInventoryItem } from "@sidereal/content/inventory";
 import type { Bill } from "@sidereal/content/industry-core";
 import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
 import type { Floor } from "@sidereal/sim/factory-floor";
+import { handmadeOf } from "@sidereal/sim/factory-orders";
 import {
   parseContainerSlotPolicy,
   slotForPlacement,
@@ -129,7 +130,9 @@ export function fillMachineBox(
   containerId: string,
 ) {
   const { db } = ctx;
-  const next = machineBox(floor, machineId, (id) => {
+  // A machine counts a gun or a magazine as `item:` and its name; people hold the thing itself.
+  const next = machineBox(floor, machineId, (product) => {
+    const id = handmadeOf(product) ?? product;
     if (!isInventoryItem(id)) return undefined;
     const def = defs.preview(id);
     const tags = [...itemTags(def)];
@@ -144,7 +147,8 @@ export function fillMachineBox(
   });
   if (!next) return dropMachineBox(ctx, containerId);
   const lying = sidesOf(ctx, containerId);
-  for (const { side, id, quantity, x, y } of next.holds) {
+  for (const { side, id: product, quantity, x, y } of next.holds) {
+    const id = handmadeOf(product) ?? product;
     const at = lying.findIndex(
       (one) => one.side === side && one.item.definitionId === id,
     );

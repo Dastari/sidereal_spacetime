@@ -635,6 +635,11 @@ const DOCKING: readonly [
   ["Every berth is taken", 152, { phase: "hold" }],
   ["Docked", 152, { phase: "docked", berthId: "N2" }],
   [
+    "Docked, at a station with docking control",
+    240,
+    { phase: "docked", berthId: "N2", control: true },
+  ],
+  [
     "At a cargo bay, with crates aboard",
     240,
     { phase: "docked", berthId: "C1", cargo: { ...cargo, aboard: 6 } },
@@ -646,6 +651,21 @@ const DOCKING: readonly [
       phase: "docked",
       berthId: "C1",
       cargo: { ...cargo, waiting: 4, flying: 2, wait: "Landing zone full" },
+    },
+  ],
+  [
+    "A jump drive, with Parting Shot learned",
+    210,
+    {
+      station: "Jump drive",
+      free: [],
+      gate: {
+        title: "Ready",
+        tone: "ready",
+        text: "To Waypoint. 41 l of 280 l quantum fuel.",
+        command: { id: "open", text: "Start jump drive" },
+        guns: true,
+      },
     },
   ],
   [
@@ -698,6 +718,7 @@ const docking: KitPage = {
                 cancelBerth: nothing,
                 leaveBerth: nothing,
                 dockByItself: nothing,
+                undockByItself: nothing,
                 moveCargo: nothing,
                 stopCargo: nothing,
                 useGate: nothing,

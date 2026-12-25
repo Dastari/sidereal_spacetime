@@ -27,12 +27,20 @@ import {
   mountTileRequired,
 } from "@sidereal/content/ship-mount-tiles";
 import type { FreeCamera, FreeCameraView, LooseShow } from "@sidereal/render";
+import type { ShipLook } from "@sidereal/sim/ship-look";
 import { shipOrder } from "@sidereal/sim/ship-order";
 import type { VesselPiece } from "@sidereal/sim/vessel-edit";
 import type { VesselPlan } from "@sidereal/sim/vessel-plan";
 import type { FlightKey } from "../developer/flight";
 import { createBuilderCamera } from "./camera";
-import { isHullTool, isRoomTool, pieceHeight, type ShipDesign } from "./design";
+import {
+  isHullTool,
+  isRoomTool,
+  isWallTool,
+  pieceHeight,
+  type ShipDesign,
+} from "./design";
+import { lookView } from "./look-view";
 import { pieceUnder, planFrame, type ShipPose } from "./plan-frame";
 import {
   numberGroups,
@@ -80,6 +88,12 @@ export interface ShipBenchHost {
   readonly order?: () => NonNullable<ShipDesignerProps["order"]>;
   /** Optional notice in the ship panel (e.g. a newer design version, #1065). */
   readonly notice?: () => ShipDesignerProps["notice"];
+  /** What the ship still needs before it can fly (#1491). */
+  readonly checklist?: () => ShipDesignerProps["checklist"];
+  /** Opens the choice of another ship. */
+  readonly ships?: () => (() => void) | undefined;
+  /** With the page for colours, cockpit and lettering (#1493). */
+  readonly look?: true;
   /** Asked before leaving; undefined when nothing would be lost. */
   readonly leaving?: () => { title: string; message: string } | undefined;
   /** Nothing can be done now: an answer is on its way. */
@@ -107,6 +121,7 @@ const KEYS: Readonly<Record<string, FlightKey>> = {
 };
 /** Shelves are looked at again this often. */
 const SHELVES_MS = 5_000;
+const TYPING_MS = 700;
 /** Without a border the camera goes this far from the ship. */
 const AROUND_M = 4;
 const around = ([x0, y0, x1, y1]: readonly number[]) =>
@@ -124,7 +139,8 @@ export function looseShow(
   const order = shipOrder(builtDoc, design.ship, design.catalog),
     preview = design.preview(),
     loosePiece = ({ kind, what }: VesselPiece) => {
-      if (isHullTool(what) || isRoomTool(what)) return false;
+      if (isHullTool(what) || isRoomTool(what) || isWallTool(what))
+        return false;
       if (kind === "part" || kind === "furniture") return true;
       const spec = design.catalog.get(what);
       if (!spec) return false;
@@ -144,7 +160,10 @@ export function looseShow(
             .filter((p) => loosePiece(p) && !inHand.has(p.id))
             .map((piece) => ({ piece, tint: "plan" as const })),
           ...(preview?.pieces ?? [])
-            .filter((p) => !isHullTool(p.what) && !isRoomTool(p.what))
+            .filter(
+              ({ what }) =>
+                !isHullTool(what) && !isRoomTool(what) && !isWallTool(what),
+            )
             .map((piece) => ({
               piece,
               tint: preview!.why ? ("blocked" as const) : ("fits" as const),
@@ -276,6 +295,16 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     show();
     ui.invalidate();
   };
+  /** While somebody types, the ship is not built anew for every letter. */
+  let typing: ReturnType<typeof setTimeout> | undefined;
+  const lookChanged = (look: Partial<ShipLook>, wait: boolean) => {
+    if (locked()) return;
+    clearTimeout(typing);
+    const said = design.setLook(look);
+    if (!wait || said.length) return tell(said);
+    typing = setTimeout(() => !closed && changed(), TYPING_MS);
+    ui.invalidate();
+  };
   /** Says why something did not work, where the player looks. */
   const tell = (said: readonly { text: string }[]) => {
     if (said.length)
@@ -336,6 +365,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       undo: locked() ? undefined : step(design.undoLabel, design.undo),
       redo: locked() ? undefined : step(design.redoLabel, design.redo),
       leave,
+      ships: host.ships?.(),
       shelf: {
         groups: design.swapping
           ? swapGroups(design, host.shop?.(), host.queueShelf?.())
@@ -353,10 +383,23 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
           changed();
         },
       },
+      ...(host.look
+        ? {
+            look: lookView(design, {
+              locked: locked(),
+              change: (look) => lookChanged(look, false),
+              typed: (look) => lookChanged(look, true),
+            }),
+            turned: (side) => {
+              if (side === "look") lookFrom(true);
+            },
+          }
+        : {}),
       piece: locked() ? undefined : piece(),
       numbers: numberGroups(before, statsOf(design)),
       problems: problems(),
       notice: host.notice?.(),
+      checklist: host.checklist?.(),
       order: host.order?.(),
       camera: {
         nearer: () => camera.zoom(0.75),

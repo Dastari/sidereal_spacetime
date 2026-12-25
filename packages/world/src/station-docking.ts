@@ -43,6 +43,8 @@ import {
   shipToStation,
 } from "@sidereal/sim/station-berth-floor";
 import { channelUnderDoor } from "@sidereal/sim/station-channel";
+import { isUnfinishedShip } from "@sidereal/sim/ship-build-check";
+import { flightNeeds } from "@sidereal/sim/ship-new";
 import { ATTACKER_BERTH_TEXT } from "@sidereal/sim/station-defence";
 import { stationDockDeck } from "@sidereal/sim/station-structure";
 import { EVA, doorwayCoords, evaExitThrough } from "@sidereal/sim/eva";
@@ -58,6 +60,7 @@ import {
   shipsDockedTo,
   updateShipWorldPose,
   writeReceipt,
+  releaseSticks,
   zeroShipPilotInputs,
 } from "./eva-docking";
 import { recordLifecycleEvent } from "./lifecycle";
@@ -278,9 +281,9 @@ function chooseBerth(
   host: Host,
   plan: StationPlan,
   claim: BerthClaim,
-  binding: ShipPrefabBinding,
+  ship: ShipDockProfile,
+  radiusM: number,
 ): BerthFit | undefined {
-  const ship = shipDockingProfile(binding);
   let offers = berthOffers(
     plan,
     ship,
@@ -290,10 +293,22 @@ function chooseBerth(
     const berthId = assignBerth(offers, claim.wantedBerthId);
     if (!berthId) return;
     const fit = fitOf(plan, { berthId }, ship);
-    if (fit && !obstructed(ctx, host, fit, claim.shipId, binding.eva.radiusM))
-      return fit;
+    if (fit && !obstructed(ctx, host, fit, claim.shipId, radiusM)) return fit;
     offers = offers.filter((offer) => offer.berthId !== berthId);
   }
+}
+
+/** Whether a ship of this shape finds a berth here now. */
+export function hasFreeBerth(
+  ctx: Context,
+  host: Host,
+  shipId: string,
+  ship: ShipDockProfile,
+  radiusM: number,
+) {
+  const plan = planOf(ctx.db, host),
+    claim = freshClaim(ctx, shipId, "", host.stationId, "");
+  return !!plan && !!chooseBerth(ctx, host, plan, claim, ship, radiusM);
 }
 
 /** A free berth with a way in on foot for a ship that need not fly there, as a claim that nobody has
@@ -308,7 +323,11 @@ export function berthReadyFor(
     binding = shipPrefabBinding(ctx.db, shipId);
   if (!plan || !binding || isAttacker(ctx, host.stationId, shipId)) return;
   const claim = freshClaim(ctx, shipId, characterId, host.stationId, ""),
-    fit = chooseBerth(ctx, host, plan, claim, binding);
+    fit = chooseBerth(
+      ...([ctx, host, plan, claim] as const),
+      shipDockingProfile(binding),
+      binding.eva.radiusM,
+    );
   return fit && reserve(ctx, claim, fit);
 }
 /** Put a ship in this system at its berth at once: a new one, or one that was towed. Returns the berth,
@@ -388,7 +407,11 @@ export function requestStationBerth(
   // Asking again keeps the place in the queue.
   if (old?.phase === "hold" && old.stationId === host.stationId)
     claim = { ...claim, queuedMicros: old.queuedMicros };
-  const fit = chooseBerth(ctx, host, plan, claim, binding);
+  const fit = chooseBerth(
+    ...([ctx, host, plan, claim] as const),
+    shipDockingProfile(binding),
+    binding.eva.radiusM,
+  );
   if (fit) claim = reserve(ctx, claim, fit);
   else {
     let waiting = 0;
@@ -456,6 +479,12 @@ export function leaveStationBerth(ctx: Context, args: { operationId: string }) {
     );
   if (claim.kind === "cargo" && !shipMayLeaveCargoBay(ctx, shipId))
     fail("A crate is in the beams. Wait, or take it back");
+  if (isUnfinishedShip(binding.doc, binding.catalog)) {
+    const need = flightNeeds(binding.doc, binding.catalog).find(
+      (n) => !n.first && !n.done,
+    );
+    fail(`This ship cannot fly yet: ${need?.label ?? "Engine"} is missing`);
+  }
   const { revision } = save(ctx, claim, {
     phase: "releasing",
     collarOut: false,
@@ -627,12 +656,11 @@ export function stepStationBerths(ctx: Context) {
   if (!waiting.length || (now(ctx) / 50_000n) % 10n) return;
   for (const claim of waiting) {
     const host = ctx.db.stationPlanHost.stationId.find(claim.stationId)!;
+    const binding = shipPrefabBinding(ctx.db, claim.shipId)!;
     const fit = chooseBerth(
-      ctx,
-      host,
-      planOf(ctx.db, host)!,
-      claim,
-      shipPrefabBinding(ctx.db, claim.shipId)!,
+      ...([ctx, host, planOf(ctx.db, host)!, claim] as const),
+      shipDockingProfile(binding),
+      binding.eva.radiusM,
     );
     if (fit) save(ctx, claim, reserve(ctx, claim, fit));
   }
@@ -776,7 +804,8 @@ function stepClaim(
         t > 0 && !free ? clampPose(push, t) : still(target),
       );
       if (t >= (free ? 0 : push.seconds)) {
-        zeroShipPilotInputs(ctx, claim.shipId);
+        // "Undock for me" flies on from here.
+        releaseSticks(ctx, claim.shipId);
         save(ctx, claim, { phase: "departing", phaseMicros: now(ctx) });
       }
       return;

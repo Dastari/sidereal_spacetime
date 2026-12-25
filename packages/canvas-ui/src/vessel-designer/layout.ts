@@ -1,7 +1,7 @@
 import type { Rect } from "../layout";
 
 export const DESIGNER_BAR = 58;
-export type DesignerSide = "parts" | "ship";
+export type DesignerSide = "parts" | "look" | "ship";
 
 /** Where the parts sit. The ship stands in `world`. */
 export function designerLayout(width: number, height: number) {

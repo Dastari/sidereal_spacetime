@@ -36,6 +36,7 @@ import {
 } from "./ship-activation";
 import { createFieldJolt } from "./field-jolt";
 import { createFlightMotion, type FlightStamp } from "./flight-motion";
+import { createDeckInUse } from "./deck-in-use";
 import { createEvaReturn } from "./eva-return";
 import { sessionTemplate } from "./orbital-session";
 import { createVesselLifecycle } from "./vessel-lifecycle";
@@ -239,6 +240,17 @@ import {
   type AbilityCueState,
   type FaultState,
 } from "./ability-fx";
+import { createPlacedGear, type PlacedGearState } from "./placed-gear";
+import {
+  createSpaceFinds,
+  type AirCacheState,
+  type ShipWakeState,
+} from "./space-finds";
+import {
+  createShipSkillFx,
+  type ShipCueState,
+  type ShipPactState,
+} from "./ship-skill-fx";
 import { createMedkitFx, type MedkitUseState } from "./medkit-fx";
 export type { RemoteCrewState } from "./crew/remote-crew";
 export {
@@ -270,7 +282,7 @@ import { setGlowOccludingActors } from "./glow-occluders";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Camera } from "@babylonjs/core/Cameras/camera";
-import { spacePick } from "./space-pick";
+import { isMassiveRock, massiveRockAt, spacePick } from "./space-pick";
 import { createSight } from "./in-sight";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
@@ -531,6 +543,14 @@ export type SceneState = {
   medkitUses?: readonly MedkitUseState[];
   /** Skills at work on bodies in view (#471). */
   abilityCues?: readonly AbilityCueState[];
+  /** What players set down with a skill, on this deck (#1465). */
+  placedGear?: readonly PlacedGearState[];
+  /** Tanks of air that players left in space, and trails of ships that jumped (#1465). */
+  airCaches?: readonly AirCacheState[];
+  shipWakes?: readonly ShipWakeState[];
+  /** Skills of pilots at work on ships, and ships that work together. */
+  shipCues?: readonly ShipCueState[];
+  shipPacts?: readonly ShipPactState[];
   /** Damaged parts of this ship that glow through walls: object id and what is left of them. */
   faults?: readonly FaultState[];
   heading: number;
@@ -550,6 +570,8 @@ export type SceneState = {
   sprinting?: boolean;
   /** Ducked behind cover. Aiming stands up for as long as it lasts. */
   crouched?: boolean;
+  /** On one knee after a hit that almost killed (Last Stand). */
+  kneeling?: boolean;
   /** The latest vault of the own body (`visible_crew_stance`). */
   vault?: AcceptedVault;
   /** Own character is dead (authoritative vitals): the crew rig plays and holds `death`. */
@@ -1084,9 +1106,7 @@ async function buildWorld(
     | Awaited<ReturnType<typeof loadConstructionInstance>>
     | Awaited<ReturnType<typeof loadNativeStairEgress>>
     | StationVessel;
-  let installedDeck: LoadedDeck | undefined;
-  /** The same, also after the owner moved furniture. */
-  let shownDeck: LoadedDeck | undefined;
+  const deckInUse = createDeckInUse<LoadedDeck>();
   const evaReturn = createEvaReturn<{
     root: TransformNode;
     loaded: LoadedDeck;
@@ -1114,7 +1134,7 @@ async function buildWorld(
             vesselRoot,
             options.construction!,
           )));
-      installedDeck = shownDeck = loaded;
+      deckInUse.show(loaded);
       installed = loaded.placements;
       imported = { meshes: loaded.meshes };
       walkingElevation = loaded.walkingElevation;
@@ -1515,7 +1535,8 @@ async function buildWorld(
     for (const item of items)
       pick.offer("salvage:" + item.id, item.x, item.y, item.z, item.radius);
     for (const body of bodies) {
-      if (body.kind !== "asteroid") continue;
+      // Aboard, in the cut of a massive one, every click on the floor would mean the rock.
+      if (body.kind !== "asteroid" || isMassiveRock(body)) continue;
       const p = environment.bodyPosition(body.id);
       pick.offer(
         "asteroid:" + body.id,
@@ -1574,7 +1595,9 @@ async function buildWorld(
     const bodies = visibleBodies(performance.now());
     const offerBodies = (rocks: boolean, to: typeof pick) => {
       for (const body of bodies) {
-        if ((body.kind === "asteroid") !== rocks) continue;
+        // A massive one has nothing small to point at: see below.
+        if ((body.kind === "asteroid") !== rocks || isMassiveRock(body))
+          continue;
         const p = environment.bodyPosition(body.id);
         if (p)
           to.offer(
@@ -1590,6 +1613,14 @@ async function buildWorld(
     if (pick.id) return pick.id;
     // Where the click meets the plane that everybody flies in.
     const t = direction.y < 0 ? -origin.y / direction.y : 0;
+    const rock =
+      t > 0 &&
+      massiveRockAt(
+        bodies,
+        origin.x + direction.x * t + displayed.x,
+        displayed.y - (origin.z + direction.z * t),
+      );
+    if (rock) return "asteroid:" + rock.id;
     const place =
       t > 0
         ? options.sharedWorld?.placeAt?.(
@@ -1651,11 +1682,20 @@ async function buildWorld(
     if (kind === "field") return undefined;
     // Distant bodies stay on the chart without a drawn model.
     const body = bodies.find((row) => row.id === id);
+    // Massive rocks are drawn cell by cell, apart from the other bodies.
+    if (body && isMassiveRock(body))
+      return {
+        x: body.x - displayed.x,
+        y: body.height,
+        z: displayed.y - body.y,
+        radius: body.radius,
+      };
     const p = body && environment.bodyPosition(id);
     return p ? { x: p.x, y: p.y, z: p.z, radius: body.radius } : "hidden";
   }
   function pickExterior(event: PointerEvent, maxDistance?: number) {
-    const own = prefabPicker?.pick(event, maxDistance);
+    const own =
+      stationInspector.pick(event) ?? prefabPicker?.pick(event, maxDistance);
     if (own) return own;
     if (state.interior) return pickSalvage(event);
     if (
@@ -1735,6 +1775,7 @@ async function buildWorld(
   );
   const stationInspector = createStationInspector(scene, canvas, shipRoot, {
     vessel: () => stationVessel,
+    aboard: () => state.interior && vesselPresented && !state.eva,
     deckId: () => state.constructionDeckId,
     drones: arenaDrones,
     crew: () => remoteCrew,
@@ -2024,6 +2065,24 @@ async function buildWorld(
       }
       return root;
     },
+  });
+  const placedGear = createPlacedGear(scene, shipRoot, {
+    floorAt: (x, y) =>
+      stationVessel?.groundAt(x, y, walkingElevation)?.(x, -y) ??
+      walkingElevation,
+    reducedMotion: () => !!state.reducedMotion,
+    onMesh: (mesh) => includeLocalGlowMesh(mesh),
+    nowMicros: () => Date.now() * 1000,
+  });
+  const shipSkills = createShipSkillFx(scene, {
+    shipOf: (id) =>
+      id === state.mountShipId
+        ? prefabBinding && !shipRoot.isDisposed()
+          ? { root: shipRoot, ...prefabBinding }
+          : undefined
+        : remoteShips?.activationTarget(id),
+    reducedMotion: () => !!state.reducedMotion,
+    nowMicros: () => Date.now() * 1000,
   });
   const partMark = createPartMark(
     scene,
@@ -2867,7 +2926,9 @@ async function buildWorld(
             ? undefined
             : movementHeading + avatar.rotation.y,
         combat: !over && (state.combat?.active ?? false),
-        crouching: !!state.crouched && !state.combat?.active && !eva,
+        crouching:
+          ((!!state.crouched && !state.combat?.active) || !!state.kneeling) &&
+          !eva,
         vault: over?.shown,
         seated: !!state.seated && !seatUse,
         use: seatUse,
@@ -3507,14 +3568,28 @@ async function buildWorld(
       matrix: shipRoot.computeWorldMatrix(true),
       floorY: avatar.position.y,
     });
+    spaceFinds.update(
+      state.airCaches ?? [],
+      state.shipWakes ?? [],
+      displayed,
+      pixelsPerM(),
+    );
+    shipSkills.update(
+      state.shipCues ?? [],
+      state.shipPacts ?? [],
+      pixelsPerM(),
+    );
     salvageDrones.update(state.salvageDrones, displayed, dt, Date.now());
+    // From outside in a suit the own ship is drawn as any other ship.
+    const ownHull =
+      prefabBinding && vesselPresented ? state.mountShipId : undefined;
     if (
       mountEffects.update(
         state.mountEvents ?? [],
-        state.mountShipId,
+        ownHull,
         (id) =>
-          id === state.mountShipId
-            ? prefabBinding && vesselPresented && !state.interior
+          ownHull && id === ownHull
+            ? prefabBinding && !state.interior
               ? { root: shipRoot, ...prefabBinding }
               : undefined
             : remoteShips?.activationTarget(id),
@@ -3705,6 +3780,14 @@ async function buildWorld(
   const pixelsPerM = () =>
     engine.getRenderHeight() /
     (2 * Math.max(0.1, camera.radius) * Math.tan(camera.fov / 2));
+  const spaceFinds = createSpaceFinds(scene, {
+    reducedMotion: () => !!state.reducedMotion,
+    changed: () => {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    },
+    nowMicros: () => Date.now() * 1000,
+  });
   const salvageDrones = createSalvageDroneView(scene);
   /** The mounts at work, with the drone bays of the own ship that a drone flies in or out of. */
   function withOpenBays(active: ReadonlySet<string>): ReadonlySet<string> {
@@ -3829,8 +3912,7 @@ async function buildWorld(
     debugFeatures.beforeGeometryChange();
     if (acceptedFurnishings?.apply(next) && prefabBinding) {
       interiorScope?.refresh();
-      // This assembly no longer represents the original immutable baseline.
-      installedDeck = undefined;
+      deckInUse.furnishingsMoved();
       prefabPicker?.dispose();
       prefabPicker = createPrefabObjectPicker(
         scene,
@@ -3998,7 +4080,7 @@ async function buildWorld(
     prefabBeamClip = undefined;
     prefabBinding = undefined;
     combatAim.dispose();
-    installedDeck = shownDeck = undefined;
+    deckInUse.leave();
     disposeConstruction?.();
     disposeConstruction = undefined;
     prefabView?.dispose();
@@ -4104,7 +4186,7 @@ async function buildWorld(
       }
       orbitCarried = false;
       orbitBerth = state.berthHeading;
-      installedDeck = shownDeck = loaded;
+      deckInUse.show(loaded);
       installed = loaded.placements;
       walkingElevation = loaded.walkingElevation;
       constructionFrame = loaded.cameraFrame;
@@ -4267,12 +4349,12 @@ async function buildWorld(
           });
       if (prefabView !== old) return rooms?.drop();
       if (rooms) {
-        if (mine !== roomsAsked || prefabView !== old || !shownDeck)
-          return rooms.drop();
+        const loaded = deckInUse.receive(rooms, mine === roomsAsked);
+        if (!loaded) return;
         const value: LoadedVessel = {
           input,
           root: vesselRoot,
-          loaded: shownDeck,
+          loaded,
           prefab: old,
           cabin: undefined,
         };
@@ -4327,14 +4409,14 @@ async function buildWorld(
         !input.constructionEgress &&
         !input.station &&
         !options.constructionEgress &&
-        installedDeck &&
+        deckInUse.untouched &&
         prefabView &&
         vesselPresented
       ) {
         // Detach only the costly model. clearVessel still revokes the live
         // pickers, collision, crew, lighting, cargo and interaction bindings.
         const root = vesselRoot,
-          loaded = installedDeck,
+          loaded = deckInUse.untouched,
           prefab = prefabView,
           cabin = deckLight.detachStructure();
         root.setEnabled(false);
@@ -4367,7 +4449,7 @@ async function buildWorld(
           : undefined;
       if (
         fromAhead &&
-        installedDeck &&
+        deckInUse.untouched &&
         vesselPresented &&
         (stationVessel || prefabView) &&
         !options.constructionEgress
@@ -4377,7 +4459,7 @@ async function buildWorld(
           value: LoadedVessel = {
             input: { construction, station, authoredFlightEffects },
             root,
-            loaded: installedDeck,
+            loaded: deckInUse.untouched,
             prefab: prefabView,
             cabin: prefabView && deckLight.detachStructure(),
           };
@@ -4674,14 +4756,16 @@ async function buildWorld(
       return pickTarget(point);
     },
     shipObjectAt(point: { clientX: number; clientY: number }) {
-      return stationVessel
-        ? stationInspector.pick(point)
-        : prefabPicker?.pick(point);
+      return (
+        stationInspector.pick(point) ??
+        (stationVessel ? undefined : prefabPicker?.pick(point))
+      );
     },
     objectPreview(id: string, refresh: () => void) {
-      return stationVessel
-        ? stationInspector.preview(id, refresh)
-        : prefabPicker?.preview(id, refresh);
+      return (
+        stationInspector.preview(id, refresh) ??
+        (stationVessel ? undefined : prefabPicker?.preview(id, refresh))
+      );
     },
     helmBearing(shipId: string, mountId: string) {
       return helmAim.fire(shipId, mountId);
@@ -4791,6 +4875,32 @@ async function buildWorld(
         return [{ x: p.x, y: p.y, dx, dy, status, distance }];
       });
     },
+    /** Which of these things is under the pointer. In space, where the own ship is drawn as one
+     * of many and its parts cannot be picked. */
+    pointedAt<T extends { id: string; box: SceneBox; part?: boolean }>(
+      things: readonly T[],
+    ): T | undefined {
+      if (!pointerClient || focusedBodyId) return;
+      const rect = canvas.getBoundingClientRect(),
+        x = pointerClient.x - rect.left,
+        y = pointerClient.y - rect.top;
+      let best: T | undefined,
+        least = Infinity;
+      for (const thing of things) {
+        const box = this.objectOnScreen(thing).object;
+        if (
+          !box ||
+          x < box.x ||
+          y < box.y ||
+          x > box.x + box.w ||
+          y > box.y + box.h
+        )
+          continue;
+        const off = Math.hypot(x - box.x - box.w / 2, y - box.y - box.h / 2);
+        if (off < least) [best, least] = [thing, off];
+      }
+      return best;
+    },
     /** The pile under the pointer, for whoever flies a ship. */
     salvageAtPointer() {
       // A pilot without a beam is told what is missing.
@@ -4820,7 +4930,7 @@ async function buildWorld(
           // It may fill the picture: is the pointer over its circle? Not from the rooms: a ship in
           // its own cut lies inside the circle, and everything aboard would mean the rock.
           const at = state.interior ? undefined : spaceAtPointer();
-          if (at && Math.hypot(at.x - body.x, at.y - body.y) <= body.radius)
+          if (at && massiveRockAt([body], at.x, at.y))
             return `asteroid:${body.id}`;
           continue;
         }
@@ -5139,6 +5249,7 @@ async function buildWorld(
       combatFx?.syncEffects(next.itemEffects ?? []);
       medkitFx.sync(next.medkitUses ?? []);
       abilityFx.sync(next.abilityCues ?? []);
+      placedGear.sync(next.interior ? (next.placedGear ?? []) : []);
       partMark.sync(next.abilityCues ?? []);
       faultGlow.sync(next.interior ? (next.faults ?? []) : []);
       const impact = combatFx ? undefined : next.combat?.impact;
@@ -5316,6 +5427,9 @@ async function buildWorld(
       combatFx?.dispose();
       medkitFx.dispose();
       abilityFx.dispose();
+      shipSkills.dispose();
+      placedGear.dispose();
+      spaceFinds.dispose();
       partMark.dispose();
       faultGlow.dispose();
       fxPlayer?.dispose();

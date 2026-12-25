@@ -630,6 +630,8 @@ export interface TargetInput {
   places: SystemPlaces;
   /** The autopilot can take the ship somewhere. */
   canFly: boolean;
+  /** The clamps of a berth have the ship. */
+  held?: boolean;
   /** Where it flies by itself now. */
   flying?: Point;
   /** What the tooltip of this thing offers: the beam, the drones, the laser. */
@@ -725,13 +727,13 @@ export function targetView(
     // Docking control has the ship on the last metres: no second way there.
     else if (goal && !(docking?.phase === "assigned"))
       rows.push(
-        input.canFly
+        input.canFly && !input.held
           ? { id: FLY, label, allowed: true }
           : {
               id: FLY,
               label,
               allowed: false,
-              why: "The autopilot is not ready",
+              why: input.held ? "Undock first" : "The autopilot is not ready",
             },
       );
   }

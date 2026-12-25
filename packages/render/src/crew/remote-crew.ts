@@ -48,6 +48,8 @@ export interface RemoteCrewState {
   sprinting: boolean;
   /** Ducked behind cover, unless aiming. */
   crouched?: boolean;
+  /** On one knee after a hit that almost killed (Last Stand). */
+  kneeling?: boolean;
   vault?: AcceptedVault;
   seated: boolean;
   /** Authored seat view direction from the admitted prefab (Babylon yaw). */
@@ -549,7 +551,9 @@ export function createRemoteCrew(
           speed: state.eva ? undefined : gait.speed,
           moving: state.eva ? state.eva.walking : d.moving,
           travelYaw: d.travelYaw,
-          crouching: !!state.crouched && !state.aimActive && !state.eva,
+          crouching:
+            ((!!state.crouched && !state.aimActive) || !!state.kneeling) &&
+            !state.eva,
           vault: over?.shown,
           seated: state.seated && !seat?.use,
           use: seat?.use,

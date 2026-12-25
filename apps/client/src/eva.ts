@@ -7,6 +7,7 @@
  * Same-plane model: a spacewalker in the loaded ship's frame (`local`) is drawn on the deck plane
  * next to the ship in the ordinary deck view; far away (`free`) the top-down space view follows it.
  */
+import type { PrefabShipBinding } from "./container-selection";
 import { hullButton } from "@sidereal/sim/structure/from-ship";
 import type { ContextNotice } from "@sidereal/canvas-ui";
 import { playerControls } from "./player-input";
@@ -37,6 +38,7 @@ import {
   readShipPrefab,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { readFurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import { publishedPrefab } from "@sidereal/content/prefabs";
@@ -108,13 +110,17 @@ export interface PrefabModels {
   eva: EvaShipModel;
   logic: ShipLogicModel | null;
 }
+/** With the plan it was made from: from outside nobody gets the document of the ship itself. */
+interface PublishedModels extends PrefabModels {
+  ship: PrefabShipBinding;
+}
 const models = new Map<string, PrefabModels | null>();
-const publishedModels = new Map<string, PrefabModels>();
+const publishedModels = new Map<string, PublishedModels>();
 /** Immutable published geometry, never an unoccupied ship's private instance document. */
 export function publishedExteriorModels(
   assetId: string,
   revision: bigint,
-): PrefabModels | null {
+): PublishedModels | null {
   const id = prefabIdOfExterior(assetId);
   const doc = id ? publishedPrefab(id, revision) : undefined;
   if (!doc) return null;
@@ -126,6 +132,7 @@ export function publishedExteriorModels(
       sizeClass: doc.sizeClass,
       eva: prefabEvaModel(doc, catalog),
       logic: shipLogicModel(doc, catalog),
+      ship: { doc, catalog, furnishings: readFurnishingOverrides(undefined) },
     };
     publishedModels.set(key, result);
   }

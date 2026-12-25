@@ -4,6 +4,7 @@
 """
 from pathlib import Path
 from urllib.parse import unquote
+import json
 import re
 import sys
 
@@ -18,11 +19,15 @@ def missing_files(dist: Path, left_out: set[str]) -> dict[str, set[str]]:
     # Whole addresses only: one that is put together in the program has no fixed text.
     address = re.compile(r"(?<![\w.$}])/(?:" + folders + r")/[^\"'`\s?#\\$<>(){}*,;]+\.[a-z0-9]{2,5}(?![\w$])")
     missing: dict[str, set[str]] = {}
+    # The parts of the program name each other by fixed names; the map in the page gives the files.
+    page = dist / "index.html"
+    found = re.search(r'<script type="importmap">(.*?)</script>', page.read_text(), re.S) if page.is_file() else None
+    named_by_map = json.loads(found[1])["imports"] if found else {}
     for file in dist.rglob("*"):
         if file.suffix not in READ or not file.is_file():
             continue
         for named in set(address.findall(file.read_text(errors="ignore"))):
-            path = unquote(named)
+            path = unquote(named_by_map.get(named, named))
             if path not in left_out and not (dist / path[1:]).is_file():
                 missing.setdefault(path, set()).add(file.relative_to(dist).as_posix())
     return missing

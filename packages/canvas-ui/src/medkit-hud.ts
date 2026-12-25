@@ -63,9 +63,12 @@ export function medkitPanel(
       state: "running" as const,
     };
   if (!result || now - result.at >= RESULT_MS) return undefined;
-  if (result.outcome === "healed")
+  if (result.outcome === "healed" || result.outcome === "treated")
     return {
-      label: `Health restored: +${Math.round(result.healed)}`,
+      label:
+        result.outcome === "treated"
+          ? `You healed them: +${Math.round(result.healed)}`
+          : `Health restored: +${Math.round(result.healed)}`,
       meta: undefined,
       value: 1,
       state: "done" as const,

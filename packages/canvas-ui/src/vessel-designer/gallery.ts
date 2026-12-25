@@ -1,10 +1,14 @@
 /** The ship builder with a made-up ship. Nothing here reaches the game. */
+import type { EmblemId } from "@sidereal/content/ship-prefab";
 import type { KitPage } from "../kit/gallery-page";
 import { drawSpecimens } from "../kit/gallery-page";
 import { drawButton } from "../kit/display/button";
 import { drawDesignerCamera } from "./camera-row";
 import { drawDesignerPiece } from "./piece";
 import { drawDesignerWorld, type PlanProjection } from "./overlay";
+import { drawDesignerChecklist } from "./checklist";
+import { createDesignerLook } from "./look";
+import { createShipChooser, type ChooserGroup } from "./chooser";
 import { createDesignerReview } from "./review";
 import { createDesignerShelf } from "./shelf";
 
@@ -13,12 +17,59 @@ const SQUARES = Array.from({ length: 24 }, (_, i) => {
   const [x, y] = [i % 6, Math.floor(i / 6)];
   return [x, y, x + 1, y + 1] as const;
 });
+const HULL = [
+  ...([
+    [0, 1],
+    [2, 0],
+    [9, 0],
+    [12, 2],
+  ] as const),
+  ...([
+    [12, 4],
+    [9, 6],
+    [2, 6],
+    [0, 5],
+  ] as const),
+] as const;
+const SHIPS: readonly ChooserGroup[] = [
+  {
+    ...{ id: "here", label: "At this station" },
+    ships: [
+      {
+        ...{ id: "mine", name: "First ship", detail: "Size S · 12 × 6 m" },
+        ...{ outline: HULL, accept: "Work on this ship" },
+        facts: [{ label: "Rooms", price: "6" }],
+      },
+    ],
+  },
+  {
+    ...{ id: "new", label: "New ship, plan M" },
+    note: "Up to 30 × 18 m. You begin with the bare hull and may change its shape.",
+    ships: [
+      {
+        ...{ id: "hull", name: "Freighter hull", detail: "24 × 11 m" },
+        ...{ outline: HULL, accept: "Begin with this hull" },
+        off: "You need the hull plan M. The Ship Hall shows how to earn it",
+        facts: [
+          { label: "Hull plan", price: "M, up to 30 × 18 m" },
+          { label: "Material for the bare hull", price: "1450 kg material" },
+        ],
+      },
+    ],
+  },
+];
 const builder: KitPage = {
   id: "builder",
   title: "Ship builder",
   create(ui) {
     const review = createDesignerReview(ui);
     const shelf = createDesignerShelf(ui);
+    const chooser = createShipChooser(ui);
+    const look = createDesignerLook(ui);
+    let worn = {
+      ...{ colour: "first", cockpit: "canopy", name: "FIRST SHIP" },
+      ...{ number: "7", emblem: "leaf" as EmblemId },
+    };
     let picked = "bunk";
     let reviewMode: "ready" | "blocked" | "changed" = "ready",
       fits = true;
@@ -196,10 +247,68 @@ const builder: KitPage = {
                 ],
               }),
           },
+          {
+            label: "Colours, cockpit and lettering",
+            height: 560,
+            draw: (r) => {
+              const take = (part: Partial<typeof worn>) => {
+                worn = { ...worn, ...part };
+                ui.invalidate();
+              };
+              look.draw(r, {
+                ...worn,
+                note: "Only the look. New colours take 30 kg of hull paint.",
+                colours: [
+                  {
+                    ...{ id: "first", label: "First colours" },
+                    bands: ["#31415c", "#c3c9d2", "#e2a23a"],
+                  },
+                  {
+                    ...{ id: "second", label: "Second colours" },
+                    bands: ["#8c2f2a", "#3b3b40", "#e8c14a"],
+                  },
+                ],
+                setColour: (colour) => take({ colour }),
+                cockpits: ["Canopy", "Dome", "Upright"].map((label) => ({
+                  ...{ id: label.toLowerCase(), label },
+                })),
+                setCockpit: (cockpit) => take({ cockpit }),
+                setName: (name) => take({ name: name.toUpperCase() }),
+                setNumber: (number) => take({ number }),
+                emblems: ["planet", "gear", "leaf", "sun", "helix", "none"],
+                setEmblem: (emblem) => take({ emblem }),
+              });
+            },
+          },
           { label: "Before paying", height: 132, draw: button },
+          {
+            label: "What a new ship still needs",
+            height: 220,
+            draw: (r) =>
+              void drawDesignerChecklist(ui, r, {
+                title: "Before the drones can begin",
+                items: ["Bridge", "Airlock", "Reactor", "Engine", "Air"].map(
+                  (label, i) => ({ id: label, label, done: !i }),
+                ),
+                next: "Next: rooms: an airlock at a straight side of the hull.",
+              }),
+          },
+          {
+            label: "Which ship",
+            height: 60,
+            draw: (r) =>
+              drawButton(
+                ui,
+                "sample-ships",
+                "Choose a ship",
+                { ...r, w: Math.min(260, r.w), h: 36 },
+                () => chooser.open("hull"),
+              ),
+          },
         ],
         360,
       );
+      chooser.draw({ groups: SHIPS, accept: nothing, closed: nothing });
       review.draw({
         changes: [
           {

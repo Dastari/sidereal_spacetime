@@ -6,6 +6,12 @@ import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
 import { prefabPilotPose } from "@sidereal/sim/construction-pilot";
 import { expect, test } from "vitest";
 import * as worldModule from "./index";
+import {
+  openDoor,
+  outside,
+  sitAtHelm,
+  skilledWorld as world,
+} from "./skilled-world-test-support";
 import { damageCharacter } from "./combat-damage";
 import {
   createWorldTestContext,
@@ -28,121 +34,6 @@ import { settleCharge } from "./ship-running";
 import { currentShipPower } from "./ship-power";
 import { answer } from "./view-scenario-test-support";
 import { updatePart } from "./ship-parts-kept";
-
-/** The module remembers compiled ships by id, across test worlds. */
-let worlds = 0;
-function world(...nodes: string[]) {
-  const w = createWorldTestContext({ rngSeed: 71_000 + ++worlds }),
-    db = w.harness.db as any;
-  w.configureStarterPrefab(FED_BASTION_PIN);
-  let session = w.connectDevPlayer("skilled");
-  const { characterId: me, shipId } = w.enterPlayer(session, "Skilled");
-  const call = (auth: TestSession["auth"], act: (ctx: any) => void) => {
-    let refusal = "";
-    try {
-      w.harness.withReducerTx(auth, (ctx) => {
-        try {
-          act(ctx);
-        } catch (error) {
-          refusal = (error as Error).message;
-          throw error;
-        }
-      });
-    } catch (error) {
-      return refusal || String(error);
-    }
-    return "";
-  };
-  const operator = (act: (ctx: any) => void) =>
-    expect(call(w.operatorAuth, act)).toBe("");
-  const learn = (...ids: string[]) =>
-    operator((ctx) => {
-      for (const node of ids)
-        ctx.db.characterTalent.insert({
-          key: JSON.stringify([me, node]),
-          characterId: me,
-          node,
-          learnedMicros: 0n,
-        });
-    });
-  learn(...nodes);
-  expect(
-    call(session.auth, (ctx) => worldModule.claimInputControl(ctx, {})),
-  ).toBe("");
-  w.stepWorldTicks(2);
-  const stand = (localX: number, localY: number) =>
-    operator((ctx) =>
-      saveCharacter(ctx, {
-        ...ctx.db.character.id.find(me),
-        localX,
-        localY,
-      }),
-    );
-  const vitals = () => db.characterVitals.characterId.find(me);
-  /** Nobody has a row for their health before the first hit. */
-  const setHealth = (ctx: any, characterId: string, health: number) => {
-    const rows = ctx.db.characterVitals,
-      row = rows.characterId.find(characterId);
-    if (row) rows.characterId.update({ ...row, health });
-    else
-      rows.insert({
-        characterId,
-        ...freshVitals(ctx.timestamp.microsSinceUnixEpoch),
-        health,
-        hitSequence: 0n,
-        lastHitDamage: 0,
-      });
-  };
-  const others = new Map<string, TestSession>();
-  const see = (auth: TestSession["auth"], view: string) => {
-    const shown = answer(view, w.harness.viewContext(auth));
-    return shown ? shown.split("\n").map((row) => JSON.parse(row)) : [];
-  };
-  /** Somebody else on the same deck, so many metres beside the player. */
-  const friend = (name: string, metres: number, health = 40): string => {
-    const other = w.connectDevPlayer(name),
-      { characterId: id } = w.enterPlayer(other, name);
-    others.set(id, other);
-    operator((ctx) => {
-      const { localX, localY } = ctx.db.character.id.find(me),
-        { instanceId, deckId } =
-          ctx.db.constructionLocation.characterId.find(me);
-      saveCharacter(ctx, {
-        ...ctx.db.character.id.find(id),
-        shipId,
-        localX: localX + metres,
-        localY,
-      });
-      ctx.db.constructionLocation.characterId.update({
-        ...ctx.db.constructionLocation.characterId.find(id),
-        instanceId,
-        deckId,
-      });
-      setHealth(ctx, id, health);
-    });
-    return id;
-  };
-  return {
-    ...{ w, db, me, shipId, operator, learn, stand, vitals, friend },
-    healthOf: (id: string) => db.characterVitals.characterId.find(id).health,
-    call: (act: (ctx: any) => void) => call(session.auth, act),
-    upgrade: () => ({ session } = w.upgradeBastionToRepairBay(session, shipId)),
-    use: (ability: string, aim = 0) =>
-      call(session.auth, (ctx) =>
-        worldModule.useAbility(ctx, { ability, aim }),
-      ),
-    seconds: (n: number) => w.stepWorldTicks(Math.round(n * 20)),
-    health: (health: number) => operator((ctx) => setHealth(ctx, me, health)),
-    hit: (amount: number, id = me) =>
-      operator(
-        (ctx) => void damageCharacter(ctx, id, amount, { causationId: "test" }),
-      ),
-    see: (view: string) => see(session.auth, view),
-    seenBy: (id: string, view: string) => see(others.get(id)!.auth, view),
-    callAs: (id: string, act: (ctx: any) => void) =>
-      call(others.get(id)!.auth, act),
-  };
-}
 
 test("Brace has to be learned, holds the body still, softens hits and then needs its wait", () => {
   const p = world();
@@ -393,28 +284,6 @@ test("Jury Rig brings a part beside you back for a minute, once until it is repa
   expect(p.use("jury-rig")).toMatch(/rigged before/);
 });
 
-/** Take the pilot's seat of the own ship. */
-function sitAtHelm(p: ReturnType<typeof world>) {
-  const { doc, catalog } = shipPrefabBinding(p.db, p.shipId)!;
-  const [x, y] = prefabPilotPose(
-    prefabFlightModel(doc, catalog).station!,
-  ).approach;
-  p.stand(x, y);
-  p.w.stepWorldTicks(1);
-  const [seat] = p.see("ownAuthoredFlights");
-  expect(
-    p.call((ctx) =>
-      worldModule.enterAuthoredPilot(ctx, {
-        stationId: seat.stationId,
-        expectedStationRevision: BigInt(
-          String(seat.stationRevision).replace("n", ""),
-        ),
-        operationId: "abilities-helm",
-      }),
-    ),
-  ).toBe("");
-}
-
 test("Shift Shields needs the helm and moves half the far side without making charge", () => {
   const p = world("cool-hands", "shift-shields", "shift-shields+");
   p.w.stepShipPowerTicks(40);
@@ -613,51 +482,6 @@ test("A pushed reactor gives more power and a pushed engine more thrust", () => 
   expect(gain).toBeLessThan(1.3);
 });
 
-/** Put somebody into space, so many metres straight out from the first outside door. */
-function outside(p: ReturnType<typeof world>, id: string, metres: number) {
-  const door = shipPrefabBinding(p.db, p.shipId)!.eva.entries[0]!,
-    ship = p.db.shipWorldMotion.shipId.find(p.shipId),
-    [x, y] = shipToWorld(ship, [
-      door.outside[0] + door.normal[0] * metres,
-      door.outside[1] + door.normal[1] * metres,
-    ]);
-  p.operator((ctx) => {
-    ctx.db.constructionLocation.characterId.delete(id);
-    ctx.db.evaBody.insert({
-      ...{ characterId: id, owner: ctx.db.character.id.find(id).owner },
-      ...{ systemId: ship.systemId, cellX: ship.cellX, cellY: ship.cellY },
-      ...{ phase: "free", x, y, vx: ship.vx, vy: ship.vy, heading: 0 },
-      ...{ anchorShipId: "", localX: 0, localY: 0, localHeading: 0 },
-      ...{ refShipId: p.shipId, refVx: 0, refVy: 0, forward: 0, strafe: 0 },
-      ...{ turn: 0, walking: false, exitShipId: "", visitId: "", deckId: "" },
-      ...{ returnEndsMicros: 0n, serverTick: 0n, revision: 0n },
-    });
-  });
-  return door;
-}
-/** Open one outside door, whoever may do so. */
-function openDoor(p: ReturnType<typeof world>, doorId: string) {
-  const binding = shipPrefabBinding(p.db, p.shipId)!;
-  p.operator((ctx) => {
-    const deviceId = binding.logic!.doors.find(
-        (d) => d.doorId === doorId,
-      )!.deviceId,
-      key = `${p.shipId}/${deviceId}`,
-      row = {
-        ...{ key, shipId: p.shipId, deviceId, kind: "door" },
-        instanceRevision: ctx.db.constructionInstance.id.find(p.shipId)
-          .revision,
-        stateJson: JSON.stringify({
-          ...logicDeviceState(ctx.db, binding, deviceId)!,
-          open: true,
-        }),
-        updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
-      };
-    if (ctx.db.shipLogicState.key.find(key))
-      ctx.db.shipLogicState.key.update(row);
-    else ctx.db.shipLogicState.insert(row);
-  });
-}
 const offerIn = (rows: any[], ability: string) =>
   rows.find((row) => row.ability === ability && row.name);
 

@@ -1,5 +1,6 @@
 import type { Rect } from "./layout";
 import { controlHeight } from "./kit/display/layout";
+import { choiceRowHeight, drawSwitch } from "./kit/choices/toggles";
 import { drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
@@ -34,8 +35,8 @@ export interface DockingPanelState {
   };
   /** This station has docking control, and the ship can be flown by it. */
   control?: boolean;
-  /** Docking control flies the ship in, or it waits because something is in the way. */
-  flies?: "in" | "waits";
+  /** Docking control flies the ship in or out, or it waits because something is in the way. */
+  flies?: "in" | "out" | "waits";
   /** At a cargo bay: how many of the pilot's crates are where. */
   cargo?: {
     /** Aboard and not released. */
@@ -55,6 +56,8 @@ export interface DockingPanelState {
     tone: "ready" | "wait" | "stop";
     text: string;
     command?: { id: GateCommand; text: string };
+    /** Parting Shot: whether the next jump leaves the guns their power. Only once learned. */
+    guns?: boolean;
   };
   pending: boolean;
   error?: string;
@@ -66,11 +69,15 @@ export interface DockingPanelActions {
   leaveBerth(): void;
   /** Docking control flies the ship into its berth, or lets go again. */
   dockByItself(on: boolean): void;
+  /** Docking control lets go of the ship and flies it clear of the others. */
+  undockByItself(): void;
   /** Give every crate aboard to the bay, or bring every own crate from the station aboard. */
   moveCargo(load: boolean): void;
   /** Take back the crates that still wait or fly. */
   stopCargo(): void;
   useGate(command: GateCommand): void;
+  /** Parting Shot: keep the guns fed in the next jump. */
+  keepGuns?(on: boolean): void;
 }
 
 const signal: Record<string, string> = {
@@ -160,7 +167,8 @@ export function dockingRevision(
     s.approach?.text,
     numbers && s.approach && readings(s.approach).join(),
     s.cargo && Object.values(s.cargo).join(),
-    s.gate && [s.gate.title, s.gate.text, s.gate.command?.id].join(),
+    s.gate &&
+      [s.gate.title, s.gate.text, s.gate.command?.id, s.gate.guns].join(),
     s.pending,
     s.error,
   ].join("|");
@@ -198,8 +206,17 @@ export function createDockingPanel() {
       const accent = state.gate
         ? gateTones[state.gate.tone]
         : (signal[state.phase] ?? palette.blue);
+      const guns = state.gate?.guns,
+        gunsRow = {
+          label: "Keep the guns fed",
+          description: "Shields drop. Charging takes half as long again",
+        },
+        gunsH = guns === undefined ? 0 : choiceRowHeight(ui, gunsRow) + 8;
       const command = primary(state),
-        self = !!state.control && state.phase === "assigned" && !state.flies,
+        out = state.phase === "docked",
+        self =
+          !!state.control &&
+          (out || (state.phase === "assigned" && !state.flies)),
         cargo = state.cargo ? cargoButtons(state.cargo) : [],
         approach =
           !embedded && state.approach && !/docked|releasing/.test(state.phase);
@@ -243,7 +260,7 @@ export function createDockingPanel() {
         const offer = self
           ? clampLines(
               ui,
-              `${nameText(state.station)} docking control can dock for you.`,
+              `${nameText(state.station)} docking control can ${out ? "fly you out" : "dock for you"}.`,
               inner,
               2,
               15,
@@ -262,6 +279,7 @@ export function createDockingPanel() {
         if (cargoText.length) h += 6;
         if (command || choosing) h += button + 8;
         if (self) h += offer.length * 19 + button + 10;
+        h += gunsH;
         h += 6;
         return {
           w,
@@ -401,19 +419,35 @@ export function createDockingPanel() {
         y += 4;
         drawButton(
           ui,
-          "dock-self",
-          "Dock for me",
+          out ? "dock-out" : "dock-self",
+          out ? "Undock for me" : "Dock for me",
           { x, y, w: inner, h: button },
-          () => actions.dockByItself(true),
+          () => (out ? actions.undockByItself() : actions.dockByItself(true)),
           {
             variant: "primary",
-            icon: "dock",
+            icon: out ? "undock" : "dock",
             pending: state.pending,
-            hint: embedded ? { action: "interact" } : undefined,
-            description: "The station flies your ship into its berth",
+            hint: embedded && !out ? { action: "interact" } : undefined,
+            description: out
+              ? "The station flies your ship out, clear of the others"
+              : "The station flies your ship into its berth",
           },
         );
         y += button + 6;
+      }
+      if (guns !== undefined) {
+        drawSwitch(
+          ui,
+          "gate-guns",
+          { x, y, w: inner, h: gunsH - 8 },
+          {
+            ...gunsRow,
+            on: guns,
+            change: (on) => actions.keepGuns?.(on),
+            disabled: state.pending,
+          },
+        );
+        y += gunsH;
       }
       if (choosing) {
         drawButton(
@@ -479,7 +513,9 @@ export function createDockingPanel() {
                       },
           {
             variant:
-              /cancel|by-hand/.test(command.id) || command.gate === "stop"
+              /cancel|by-hand/.test(command.id) ||
+              command.gate === "stop" ||
+              (self && out)
                 ? "secondary"
                 : "primary",
             icon: command.id === "dock-leave" ? "undock" : undefined,
@@ -522,10 +558,10 @@ const badge = (s: DockingPanelState) => (s.phase === "hold" ? "" : s.berthId);
 function note(s: DockingPanelState, ranOut: string) {
   if (s.gate) return s.gate.text;
   if (s.phase === "hold") return "All berths are taken. Wait at the hold ring.";
-  if (s.phase === "assigned" && s.flies)
-    return s.flies === "in"
-      ? "Docking control flies. Any flight key takes over."
-      : "Something is in the way. Your ship waits.";
+  if (s.flies)
+    return s.flies === "waits"
+      ? "Something is in the way. Your ship waits."
+      : "Docking control flies. Any flight key takes over.";
   if (s.phase) return "";
   if (s.refusal) return s.refusal;
   if (s.tooFar) return "Fly closer to request docking.";
@@ -555,8 +591,7 @@ function primary(
       id: "dock-cancel",
       text: `Leave the queue (place ${s.queue})`,
     };
-  if (s.phase === "assigned" && s.flies)
-    return { id: "dock-by-hand", text: "Fly by hand" };
+  if (s.flies) return { id: "dock-by-hand", text: "Fly by hand" };
   if (s.phase === "assigned")
     return { id: "dock-cancel", text: "Cancel docking" };
   if (s.phase === "docked") return { id: "dock-leave", text: "Undock" };

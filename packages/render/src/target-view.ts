@@ -37,11 +37,13 @@ const EVERY_MS: Readonly<Record<string, number>> = {
 };
 /** The meshes of a target change when parts of it load or break. */
 const LIST_MS = 1000;
-/** How much of the sphere has to fit in: ships and stations are longer than high, and gates have a front. */
+/** How much of the sphere has to fit in: ships and stations are longer than high, also when the
+ * bow points away from the eye; gates have a front, and a crate fills more than its sphere. */
 const ROOM: Readonly<Record<string, number>> = {
-  ship: 0.72,
+  ship: 0.88,
   station: 0.7,
   gate: 1.2,
+  salvage: 1.4,
 };
 const FOV = 0.5,
   /** From above at an angle, so roofs and flanks are both in the picture. */
@@ -86,6 +88,14 @@ export function placeOnScreen(
   };
 }
 
+/** Layers are drawn in this order: over the aim lines, which would run through
+ * the picture, and under the panels, which have a hole for it. */
+export function underPanels<T extends { name: string }>(layers: T[], own: T) {
+  layers.splice(layers.indexOf(own), 1);
+  const panels = layers.findIndex(({ name }) => name === "game-interface");
+  layers.splice(Math.max(0, panels), 0, own);
+}
+
 export function createTargetView(
   scene: Scene,
   camera: ArcRotateCamera,
@@ -121,8 +131,7 @@ export function createTargetView(
     const layer = new Layer("target-view", null, scene, false);
     layer.texture = texture;
     layer.applyPostProcess = false;
-    // Layers are drawn in this order: under the interface.
-    scene.layers.unshift(...scene.layers.splice(scene.layers.indexOf(layer)));
+    underPanels(scene.layers, layer);
     return {
       texture,
       eye,

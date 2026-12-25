@@ -7,46 +7,8 @@ import {
   stepShipSalvageDrones,
 } from "./ship-salvage-drone";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
-import { gridCorner } from "./grid-storage-test-fixture";
+import { addCargoCrate } from "./grid-storage-test-fixture";
 import { createWorldTestContext } from "./module-test-harness";
-
-function addCargoCrate(
-  db: ReturnType<typeof createWorldTestContext>["harness"]["db"],
-  shipId: string,
-  id: string,
-  width = 6,
-  height = 6,
-) {
-  db.shipCargoContainer.insert({
-    id,
-    shipId,
-    deckId: "deck-0",
-    sizeClass: "cargo-crate-quarter",
-    label: "Cargo Crate",
-    ...gridCorner(db, shipId),
-    baseZM: 0,
-    quarterTurns: 0,
-    revision: 1n,
-    updatedMicros: 0n,
-  });
-  db.inventoryContainer.insert({
-    id,
-    characterId: "",
-    parentItemId: "",
-    kind: "grid",
-    name: "Cargo Crate",
-    width,
-    height,
-    maxMassKg: 100_000,
-    capacityLitres: 0,
-    amountLitres: 0,
-    liquidType: "",
-    shipId,
-    localX: 0,
-    localY: 0,
-    carried: false,
-  });
-}
 
 describe("ship salvage drones (#1034)", () => {
   test(

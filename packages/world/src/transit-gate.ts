@@ -32,6 +32,7 @@ import {
 } from "spacetimedb/server";
 import { systemTick } from "./world-clock";
 import { saveShipMotion } from "./ship-place";
+import { leaveWake } from "./ship-wake";
 import { wakeShip } from "./ship-rest";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
@@ -983,6 +984,13 @@ function applyTransitEvents(
   for (const event of events) {
     switch (event.kind) {
       case "departure_commit": {
+        const from = shipMotionOf(ctx.db, event.shipId);
+        if (from)
+          leaveWake(ctx, {
+            shipId: event.shipId,
+            pilotId: pilotCharacterId,
+            from,
+          });
         lockShipVelocityDuringTransit(ctx, event.shipId, pilotCharacterId);
         // Never throw inside the world step: clamp the deduction to the available balance.
         const pilot = ctx.db.character.id.find(pilotCharacterId),

@@ -19,7 +19,7 @@ export const shipAutopilot = table(
     /** The point it flies to first, to go around something solid. */
     legX: t.option(t.f64()),
     legY: t.option(t.f64()),
-    /** Aligning | Cruising | Approach | Braking | Docking | Waiting | Stopping; "" when it does not fly. */
+    /** Aligning | Cruising | Approach | Braking | Docking | Undocking | Waiting | Stopping; "" when it does not fly. */
     stage: t.string(),
     /** Why it stops or stopped, "" while it flies to its goal. */
     reason: t.string(),
@@ -33,10 +33,12 @@ export const shipAutopilot = table(
     lostMicros: t.u64(),
     /** Since when nobody has been aboard; 0: somebody is. */
     aloneMicros: t.u64(),
-    /** The berth it flies into (`station_berth_claim.berth_key`); "" on any other flight. */
+    /** The berth it flies into or out of (`station_berth_claim.berth_key`); "" on any other flight. */
     dock: t.string().default(""),
     /** Since when it has not moved on the way into its berth; 0: it moves. */
     stillMicros: t.u64().default(0n),
+    /** `dock` is the berth it leaves. */
+    leaves: t.bool().default(false),
   },
 );
 export const ownShipAutopilotProjection = t.row("AutopilotReading", {

@@ -28,12 +28,13 @@ export const GUN_PLATFORM_NAME = SHIP_NAMES["fed.s.sentinel"]!;
 export const shipName = (design: { id: string; name: string }) =>
   newName(design.id) ?? design.name;
 
-/** The words painted on the hull. A design whose lettering is empty stays without. */
-export function shownMarkings<T extends { name: string }>(design: {
+/** The words painted on the hull. A design whose lettering is empty stays without, and the name that an
+ * owner chose stays as it is. */
+export function shownMarkings<T extends { name: string; own?: true }>(design: {
   id: string;
   markings: T;
 }): T {
-  const name = newName(design.id);
+  const name = design.markings.own ? undefined : newName(design.id);
   return name && design.markings.name.trim()
     ? { ...design.markings, name: name.toUpperCase() }
     : design.markings;

@@ -42,6 +42,8 @@ export const shipJumpDrive = table(
     fuelPlannedL: t.f64(),
     reasonCode: t.string(),
     revision: t.u64(),
+    /** Parting Shot (#1465): this charge leaves the guns their power and the shields none. */
+    guns: t.bool().default(false),
   },
 );
 

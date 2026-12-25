@@ -464,57 +464,54 @@ export function qualifyPrefabBed(
 
 /** The longest way round something to a seat that still counts as beside it. */
 const WAY_ROUND_M = 3.5;
-/** Whether one gets to a seat with a few steps: straight, or round one corner, of the seat itself or
- * of what stands before it. A shut door or a wall is never gone round further than that. */
+/** Whether one gets to a seat with a few steps: straight, or with one or two turns, round the seat
+ * itself or what stands before it. Never through a wall or a shut door. */
 export function walksToSeat(
   frame: DeckCollisionFrame,
   from: readonly [number, number],
   to: readonly [number, number],
   obstacleId?: string,
 ): boolean {
-  const loc = ([x, y]: readonly [number, number]) => ({
+  type Spot = readonly [number, number];
+  const loc = ([x, y]: Spot) => ({
       shipId: frame.shipId,
       deckId: frame.deckId,
       position: [x, y] as [number, number],
     }),
-    free = (at: readonly [number, number]) =>
-      canOccupyDeck(frame, loc(at), 0.3),
-    straight = (a: readonly [number, number], b: readonly [number, number]) => {
-      const { position } = sweepDeckCircle(
-        frame,
-        loc(a),
-        [b[0] - a[0], b[1] - a[1]],
-        0.3,
-      );
-      return Math.hypot(position[0] - b[0], position[1] - b[1]) < 1e-5;
-    };
-  if (!free(from)) return false;
-  if (straight(from, to)) return true;
-  const turns: [number, number][] = [
-      [from[0], to[1]],
-      [to[0], from[1]],
-    ],
+    free = (at: Spot) => canOccupyDeck(frame, loc(at), 0.3),
+    far = (a: Spot, b: Spot) => Math.hypot(a[0] - b[0], a[1] - b[1]),
+    straight = (a: Spot, b: Spot) =>
+      far(
+        sweepDeckCircle(frame, loc(a), [b[0] - a[0], b[1] - a[1]], 0.3)
+          .position,
+        b,
+      ) < 1e-5,
     own = obstacleId
       ? frame.obstacles
           .filter(
             ({ id }) => id === obstacleId || id.startsWith(`${obstacleId}:`),
           )
           .flatMap(({ vertices }) => vertices)
-      : [];
-  if (own.length) {
-    const xs = own.map(([x]) => x),
-      ys = own.map(([, y]) => y);
-    for (const x of [Math.min(...xs) - 0.32, Math.max(...xs) + 0.32])
-      for (const y of [Math.min(...ys) - 0.32, Math.max(...ys) + 0.32])
-        turns.push([x, y]);
-  }
-  return turns.some(
-    (turn) =>
-      Math.hypot(turn[0] - from[0], turn[1] - from[1]) +
-        Math.hypot(turn[0] - to[0], turn[1] - to[1]) <=
-        WAY_ROUND_M &&
-      free(turn) &&
-      straight(turn, to) &&
-      straight(from, turn),
-  );
+      : [],
+    beside = (axis: 0 | 1) => {
+      const all = own.map((at) => at[axis]);
+      return own.length
+        ? [Math.min(...all) - 0.32, Math.max(...all) + 0.32]
+        : [];
+    },
+    corners = beside(0).flatMap((x) => beside(1).map((y): Spot => [x, y]));
+  const walks = (at: Spot, left: number, turns: number): boolean =>
+    straight(at, to) ||
+    (turns > 0 &&
+      ([[at[0], to[1]], [to[0], at[1]], ...corners] as Spot[]).some((turn) => {
+        const step = far(at, turn);
+        return (
+          step > 1e-3 &&
+          step + far(turn, to) <= left &&
+          free(turn) &&
+          straight(at, turn) &&
+          walks(turn, left - step, turns - 1)
+        );
+      }));
+  return free(from) && walks(from, WAY_ROUND_M, 2);
 }

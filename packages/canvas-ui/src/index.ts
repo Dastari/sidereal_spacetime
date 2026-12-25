@@ -254,7 +254,8 @@ import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawInputHint, hintWidth, hintWords } from "./kit/display/input-hint";
 import { actionText, drawText, textWidth, nameText } from "./kit/display/text";
-import { drawBanner } from "./kit/overlays/toast";
+import { bannerHeight, drawBanner } from "./kit/overlays/toast";
+import { freePlace } from "./free-place";
 import {
   combatSupplyLine,
   type ReloadReading,
@@ -461,10 +462,13 @@ export type GameUIState = {
   objectMenuAt?: { x: number; y: number };
   /** Something chest-high stands before the player, with free floor behind it. */
   vaultPrompt?: boolean;
-  /** Somebody beside the player offers their map (#471). */
-  mapOffer?: { characterId: string; name: string };
-  /** Somebody throws the player a line from an airlock. */
-  lineOffer?: { characterId: string; name: string };
+  /** What somebody offers the player with a skill (#471, #1465), and the words of the button. */
+  offer?: {
+    characterId: string;
+    ability: string;
+    name: string;
+    label: string;
+  };
   /** What the running skill of the player does (#471). */
   skillNote?: string;
   /** On a station: the panel of the lift the player stands in. */
@@ -504,6 +508,9 @@ export type GameUIState = {
   thrust?: number;
   x?: number;
   y?: number;
+  /** Somebody on a spacewalk is here, not where their ship is: the marks at the edge point and
+   * count from here. */
+  floating?: { x: number; y: number };
   revision?: string;
   receipts: number;
   pending: boolean;
@@ -638,8 +645,9 @@ export type GameUIActions = FireActions &
     /** Press a learned skill (#471). The server decides what it does. */
     useAbility?: (ability: string) => void;
     readyAbility?: (ability: string, slot: number) => void;
-    acceptMap?: (characterId: string) => void;
-    acceptLine?: (characterId: string) => void;
+    acceptOffer?: (characterId: string, ability: string) => void;
+    /** While dead: come back at this beacon (Rally Point), or as usual. */
+    comeBackAt?: (beaconId: string, yes: boolean) => void;
     /** Patch a broken part or a hole by hand; the id is that of its trouble. */
     patchShip?(targetId: string): void;
     cancelShipRepair?(): void;
@@ -830,6 +838,7 @@ export function createGameUI(
         cancelBerth: then(target.docking.cancelBerth),
         leaveBerth: then(target.docking.leaveBerth),
         dockByItself: then(target.docking.dockByItself),
+        undockByItself: then(target.docking.undockByItself),
         moveCargo: then(target.docking.moveCargo),
         stopCargo: then(target.docking.stopCargo),
         useGate: then(target.docking.useGate),
@@ -1099,13 +1108,13 @@ export function createGameUI(
     // Weapons of a ship reload by themselves.
     if (on("reload") && !menu && rearmState()) return true;
     if (
-      numbered("helm-skill", 2) &&
+      numbered("helm-skill", 3) &&
       !menu &&
       !inventory?.isOpen() &&
       state.status === "ready" &&
       atHelm()
     )
-      return pressAbility("helm", numbered("helm-skill", 2)! - 1);
+      return pressAbility("helm", numbered("helm-skill", 3)! - 1);
     if (
       (numbered("group", 6) || on("lock")) &&
       !menu &&
@@ -1409,13 +1418,10 @@ export function createGameUI(
       local = false,
       track?: Pick<TrackedMarker, "key" | "position" | "vitals" | "lines">,
     ) => {
-      if (
-        !point ||
-        (!local && (state.x === undefined || state.y === undefined))
-      )
-        return;
-      const x = point.x - (local ? 0 : state.x!),
-        y = point.y - (local ? 0 : state.y!),
+      const from = local ? { x: 0, y: 0 } : (state.floating ?? state);
+      if (!point || from.x === undefined || from.y === undefined) return;
+      const x = point.x - from.x,
+        y = point.y - from.y,
         a = basis.alpha + (local ? basis.heading : 0);
       markers.push({
         kind,
@@ -2158,7 +2164,7 @@ export function createGameUI(
           seconds: GUNS_NOTE_S,
         }
       : state.contextNotice;
-    contextNotice.draw(notice, {
+    const contextPlate = contextNotice.draw(notice, {
       x: 12,
       y: state.seated && !state.interior ? 128 : 64,
       w: w - 24,
@@ -2706,13 +2712,10 @@ export function createGameUI(
           },
         );
       }
-      const { mapOffer, lineOffer } = state;
+      const { offer } = state;
       let offered: Rect | undefined;
-      // A line may save a life, so it goes before a map.
-      if ((lineOffer || mapOffer) && !talk && state.vitals?.state !== "dead") {
-        const label = lineOffer
-            ? actionText("Take the line of", lineOffer.name)
-            : actionText("Take the map of", mapOffer!.name),
+      if (offer && !talk && state.vitals?.state !== "dead") {
+        const { label, characterId, ability } = offer,
           wide = Math.min(w - 24, buttonWidth(ui, label));
         offered = {
           ...vault,
@@ -2722,13 +2725,10 @@ export function createGameUI(
         };
         drawButton(
           ui,
-          lineOffer ? "line-offer" : "map-offer",
+          "skill-offer",
           label,
           offered,
-          () =>
-            lineOffer
-              ? currentActions.acceptLine?.(lineOffer.characterId)
-              : currentActions.acceptMap?.(mapOffer!.characterId),
+          () => currentActions.acceptOffer?.(characterId, ability),
           {
             align: "center",
             fontSize: 16,
@@ -2738,7 +2738,7 @@ export function createGameUI(
         );
       }
       let noteAt: Rect | undefined;
-      if (state.skillNote && !state.seated && !talk && !menu) {
+      if (state.skillNote && !talk && !menu) {
         // Above the action bar, and above whatever stands there already.
         let bottom = bar.y - 6;
         const left = Math.max(12, bar.x),
@@ -2881,6 +2881,7 @@ export function createGameUI(
         docked && w < 600 ? Math.min(docked.y, weapon.y) : weapon.y,
         actions.bodyCompass,
         actions.callTow,
+        actions.comeBackAt,
       );
     if (state.status !== "ready" || !state.connected) {
       const label = state.connected ? state.status : "No connection";
@@ -2904,7 +2905,8 @@ export function createGameUI(
       );
     }
     // The left side below the top row: first the damage, then the berth.
-    let leftTop = topHud.bottom + 10;
+    let leftTop = topHud.bottom + 10,
+      troublePanel: Rect | undefined;
     if (showStatus && state.connected && state.vitals?.state !== "dead") {
       const trouble = drawShipTrouble(
         ui,
@@ -2922,6 +2924,7 @@ export function createGameUI(
         },
       );
       if (trouble) leftTop = trouble.y + trouble.h + 8;
+      troublePanel = trouble;
     }
     let berthPanel: Rect | undefined;
     if (
@@ -3195,6 +3198,13 @@ export function createGameUI(
       const beside = topHud.vessel.x + topHud.vessel.w + 12;
       const wide = w - beside >= 260;
       const noticeX = wide ? beside : 12;
+      const banner = {
+        title: "Action could not complete",
+        text: state.error,
+        tone: "danger" as const,
+        dismiss: actions.dismiss,
+      };
+      const width = Math.min(500, w - 36);
       // A short screen has room only under the buttons.
       const box =
         h < 500
@@ -3204,13 +3214,29 @@ export function createGameUI(
               w: Math.min(500, w - 12 - noticeX),
               h: 0,
             }
-          : { x: 18, y: 155, w: Math.min(500, w - 36), h: 0 };
-      const height = drawBanner(ui, "error", box, {
-        title: "Action could not complete",
-        text: state.error,
-        tone: "danger",
-        dismiss: actions.dismiss,
-      });
+          : freePlace(
+              { w: width, h: bannerHeight(ui, width, banner) },
+              [18, (w - width) / 2, w - 18 - width],
+              [topHud.bottom + 8, Math.max(status.y - 8, h / 2)],
+              // Never over a button (#1589), nor over what somebody reads.
+              [
+                ...ui.hits
+                  .filter(
+                    ({ rect, ...hit }) =>
+                      (hit.action || hit.edit || hit.change) &&
+                      rect.w * rect.h < (w * h) / 3,
+                  )
+                  .map((hit) => hit.rect),
+                ...[berthPanel, destinationPanel, offerPanel, questPanel],
+                ...[stepRect, contextPlate, troublePanel],
+                {
+                  ...{ x: w / 2 - 215, y: topHud.bottom },
+                  ...{ w: 430, h: messageTop - topHud.bottom - 8 },
+                },
+                ...(state.objectDetails ? [objectDetails?.bounds()] : []),
+              ],
+            );
+      const height = drawBanner(ui, "error", box, banner);
       ui.panels.push({ ...box, h: height });
     }
     if (!state.hasActor || state.status !== "ready") {
@@ -3486,6 +3512,7 @@ export function createGameUI(
         shown,
         state.pending,
         tip && tip.id === shown.placementId ? tip.rows : [],
+        thumbs ? undefined : readings?.y,
       );
     }
     if (canCall()) comms.draw();

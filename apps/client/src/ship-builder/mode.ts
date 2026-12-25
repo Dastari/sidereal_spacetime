@@ -4,7 +4,11 @@
  * is only here until it is paid for: then the server gets the difference and does the work.
  */
 import { nameText } from "@sidereal/canvas-ui/kit";
-import { createDesignerReview } from "@sidereal/canvas-ui/vessel-designer";
+import {
+  createDesignerReview,
+  createShipChooser,
+  type ChooserGroup,
+} from "@sidereal/canvas-ui/vessel-designer";
 import {
   readShipPrefab,
   type ShipPrefabDocumentV1,
@@ -12,18 +16,21 @@ import {
 import { SharedWorldStore } from "@sidereal/net";
 import type { SceneState } from "@sidereal/render";
 import { shipBuildCatalogFor } from "@sidereal/sim/prefab-catalog";
-import {
-  prefabConstructionDocument,
-  prefabDocumentAsShip,
-} from "@sidereal/sim/prefab-construction";
 import { newBuildProblem } from "@sidereal/sim/ship-build-check";
 import type { ShipsAtCounter } from "@sidereal/sim/ship-build-quote";
+import { namedShip, shipLookOf } from "@sidereal/sim/ship-look";
+import { newShipProblem } from "@sidereal/sim/ship-new";
+import { crateInTheWork } from "@sidereal/sim/ship-crates-aboard";
 import { orderCommands } from "@sidereal/sim/ship-order";
-import { editVessel, PLAYER_PROFILE } from "@sidereal/sim/vessel-edit";
+import {
+  editVessel,
+  NEW_SHIP_PROFILE,
+  PLAYER_PROFILE,
+} from "@sidereal/sim/vessel-edit";
 import { vesselPlan } from "@sidereal/sim/vessel-plan";
 import { developerScene, vesselInputOf } from "../developer/scene";
 import { openShipBench, type BenchShip, type ShipBenchHost } from "./bench";
-import { createShipDesign } from "./design";
+import { createShipDesign, type ShipDesign } from "./design";
 import { counterPrices, createReviewLock } from "./prices";
 import {
   queueConfirmView,
@@ -31,7 +38,16 @@ import {
   queueRepairBays,
   type ShipBuildQueueRow,
 } from "./queue-view";
+import {
+  canBegin,
+  chooserGroups,
+  flightChecklist,
+  previewDocument,
+  shipById,
+  type BuilderShip,
+} from "./ships";
 import { credits, orderView } from "./view";
+export { shipToBuild } from "./ships";
 
 export interface ShipBuilderCalls {
   /** `ShipsAtCounter` as text. */
@@ -54,6 +70,12 @@ export interface ShipBuilderCalls {
     commandsJson: string;
     operationId: string;
   }): Promise<unknown>;
+  /** A new ship from the bare hull of a plan (#1491). */
+  startNew?(args: {
+    startId: string;
+    commandsJson: string;
+    operationId: string;
+  }): Promise<unknown>;
   cancelQueue?(args: { shipId: string; operationId: string }): Promise<unknown>;
 }
 export interface ShipBuilderHost {
@@ -70,13 +92,12 @@ export interface ShipBuilderHost {
   /** Credits of the player; undefined while they are not known. */
   readonly purse: () => number | undefined;
   /** Live active/paused build queue row for this ship, when subscribed (#986). */
-  readonly queue?: () => ShipBuildQueueRow | undefined;
+  readonly queue?: (shipId: string) => ShipBuildQueueRow | undefined;
   readonly newOperation: () => string;
   /** `place`: also which vessel the renderer builds. */
   readonly changed: (what: "scene" | "place") => void;
   readonly closed: () => void;
 }
-type CounterShip = ShipsAtCounter["ships"][number];
 
 /** Prices and shelves move on; what the server says when it is paid counts. */
 const REFRESH_MS = 60_000;
@@ -86,24 +107,18 @@ const reason = (error: unknown) => {
   return text ? text[0]!.toUpperCase() + text.slice(1) : "This did not work";
 };
 
-/** The first ship here that can be changed, or why there is none. */
-export function shipToChange(answer: ShipsAtCounter) {
-  const ship = answer.ships.find(({ problem }) => !problem);
-  return ship
-    ? { ship }
-    : {
-        why:
-          answer.ships[0]?.problem ??
-          "Your ship has to lie at a berth of this station",
-      };
-}
-const designOf = (ship: CounterShip) => {
+const designOf = (ship: BuilderShip) => {
   const { prefab } = JSON.parse(ship.documentJson) as {
     prefab: { catalog: string; document: ShipPrefabDocumentV1 };
   };
+  const document = readShipPrefab(prefab.document);
   return createShipDesign(
-    readShipPrefab(prefab.document),
+    // As the server reads it: with the name that its owner gave the ship.
+    ship.startId ? document : namedShip(document, ship.name),
     shipBuildCatalogFor(prefab.catalog),
+    ship.startId ? NEW_SHIP_PROFILE : PLAYER_PROFILE,
+    undefined,
+    ship.locks,
   );
 };
 
@@ -131,33 +146,20 @@ const structureSignature = (doc: ShipPrefabDocumentV1) => {
     .map((t) => `${t.id}:${t.at.join(",")}:${t.kind}:${t.facing}`)
     .sort()
     .join(";");
-  return `${hull}|${rooms}|${edges}|${mounts}`;
+  const { theme, cockpit = "", name, number, emblem } = shipLookOf(doc);
+  return `${hull}|${rooms}|${edges}|${mounts}|${[theme, cockpit, name, number, emblem].join(":")}`;
 };
-
-/** The changed design as the renderer takes it: in the place of the ship itself, with its ids. */
-export const previewDocument = (
-  doc: ShipPrefabDocumentV1,
-  catalog: Parameters<typeof prefabConstructionDocument>[1],
-  { shipId, deckId }: Pick<CounterShip, "shipId" | "deckId">,
-) =>
-  JSON.stringify(
-    prefabDocumentAsShip(
-      prefabConstructionDocument(doc, catalog),
-      shipId,
-      deckId,
-    ),
-  );
 
 export function openShipBuilder(
   host: ShipBuilderHost,
   first: ShipsAtCounter,
-  firstShip: CounterShip,
+  { ship: firstShip, choose }: { ship: BuilderShip; choose: boolean },
 ) {
   // Nothing of the world around is shown while the ship is on the bench.
   const store = new SharedWorldStore(() => performance.now());
   let closed = false,
     answer = first,
-    ship = firstShip,
+    ship: BuilderShip = firstShip,
     design = designOf(ship),
     previewHullSig = structureSignature(design.original),
     previewDoc = design.original,
@@ -166,6 +168,27 @@ export function openShipBuilder(
     pending = false,
     reading = false,
     cancelledByUser = false;
+  /** What somebody began on another ship here is still there when they come back to it. */
+  const designs = new Map<string, { revision: string; design: ShipDesign }>();
+  /** Puts a ship on the bench. */
+  const take = (next: BuilderShip) => {
+    designs.set(ship.shipId, { revision: ship.revision, design });
+    const kept = designs.get(next.shipId);
+    ship = next;
+    design = kept?.revision === next.revision ? kept.design : designOf(next);
+    designs.set(next.shipId, { revision: next.revision, design });
+    previewHullSig = structureSignature(design.original);
+    previewDoc = design.original;
+    previewDocJson = ship.documentJson;
+    walked = undefined;
+    seen = design.ship;
+    syncPreviewHull(design.ship);
+    prices = pricesOf(answer);
+    bench.show(onBench());
+    host.changed("place");
+  };
+  /** It is a design only: nothing of it is built. */
+  const isNew = () => !!ship.startId && !ship.building;
   const syncPreviewHull = (nextDoc: ShipPrefabDocumentV1) => {
     const nextSig = structureSignature(nextDoc);
     if (nextSig === previewHullSig) return;
@@ -184,7 +207,7 @@ export function openShipBuilder(
     }
     host.changed("place");
   };
-  const activeQueue = () => host.queue?.();
+  const activeQueue = () => host.queue?.(ship.shipId);
   const isQueueMode = () => answer.buildMode === "queue";
   const serverNowMicros = () => {
     const base = BigInt(answer.nowMicros || "0");
@@ -208,20 +231,23 @@ export function openShipBuilder(
     try {
       const next = readShips(await calls.ships());
       if (closed) return;
-      const now = next.ships.find(({ shipId }) => shipId === ship.shipId);
-      if (now && now.revision !== ship.revision) {
+      answer = next;
+      groups = undefined;
+      const now: BuilderShip | undefined =
+        shipById(next, ship.shipId) ??
+        // The new ship was cancelled: back to the hull it began with, and to its design.
+        (ship.building ? shipById(next, `new:${ship.startId}`) : undefined);
+      if (
+        now &&
+        (now.revision !== ship.revision || now.shipId !== ship.shipId)
+      ) {
         // Built. Or somebody else changed it, and then this design has no ship.
         review.close();
         reviewLock.close();
-        ship = now;
-        design = designOf(ship);
-        previewHullSig = structureSignature(design.original);
-        previewDoc = design.original;
-        previewDocJson = ship.documentJson;
-        bench.show(onBench());
-        host.changed("place");
-      }
-      answer = next;
+        if (ship.building && !now.startId)
+          designs.delete(`new:${ship.startId}`);
+        take(now);
+      } else if (now) ship = now;
       answeredAt = performance.now();
       prices = pricesOf(next);
       bench.refresh();
@@ -240,9 +266,7 @@ export function openShipBuilder(
       await calls.change({
         shipId: ship.shipId,
         expectedInstanceRevision: BigInt(ship.revision),
-        commandsJson: JSON.stringify(
-          orderCommands(design.original, design.ship, design.catalog),
-        ),
+        commandsJson: JSON.stringify(commandsOf()),
         expectedCredits: BigInt(total),
         operationId: host.newOperation(),
       });
@@ -268,31 +292,69 @@ export function openShipBuilder(
     }
   };
 
+  /** The new ship that has just been ordered is what one wants to see now. */
+  const showWorks = () => {
+    const id = answer.newShip?.building?.shipId,
+      works = id && shipById(answer, id);
+    if (works) take(works);
+  };
+  const startNewShip = async () => {
+    const calls = host.calls(),
+      { startId } = ship;
+    if (!calls?.startNew || !startId || pending) return;
+    pending = true;
+    bench.ui.invalidate();
+    const waits = !!confirmView().missingReason;
+    try {
+      await calls.startNew({
+        startId,
+        commandsJson: JSON.stringify(commandsOf()),
+        operationId: host.newOperation(),
+      });
+      bench.toasts.push({
+        tone: "success",
+        title: waits
+          ? "The drones wait for material"
+          : "The drones build your new ship",
+        detail: waits
+          ? "They start by themselves when it is in station storage."
+          : "You can leave. The ship stands at a free berth of this station when it is done.",
+      });
+      answeredAt = -Infinity;
+      await readAgain();
+      showWorks();
+    } catch (error) {
+      bench.toasts.push({
+        ...{ id: "why", tone: "danger", title: "The ship was not begun" },
+        detail: reason(error),
+      });
+      void readAgain();
+    } finally {
+      review.close();
+      pending = false;
+      bench.ui.invalidate();
+    }
+  };
+
   const startQueueBuild = async () => {
+    if (isNew()) return startNewShip();
     const calls = host.calls();
     if (!calls?.startQueue || pending) return;
     pending = true;
     bench.ui.invalidate();
-    const waits = !!queueConfirmView(design, ship, host.own, prices.part)
-      .missingReason;
+    const waits = !!confirmView().missingReason;
     try {
       await calls.startQueue({
         shipId: ship.shipId,
         expectedInstanceRevision: BigInt(ship.revision),
-        commandsJson: JSON.stringify(
-          orderCommands(design.original, design.ship, design.catalog),
-        ),
+        commandsJson: JSON.stringify(commandsOf()),
         operationId: host.newOperation(),
       });
       review.close();
       reviewLock.close();
-      // Reset the local draft to the live ship so unbuilt pieces appear only when finished.
+      // Back to the live ship, so that unbuilt pieces appear only when finished.
       design = designOf(ship);
-      previewHullSig = structureSignature(design.original);
-      previewDoc = design.original;
-      previewDocJson = ship.documentJson;
-      bench.show(onBench());
-      host.changed("place");
+      take(ship);
       bench.toasts.push({
         tone: "success",
         title: waits
@@ -432,13 +494,22 @@ export function openShipBuilder(
     walked: { ship: ShipPrefabDocumentV1; why?: string } | undefined;
   /** The server gets the difference, not the design, and has to come to the same ship with it. */
   const orderProblem = (now: ShipPrefabDocumentV1) => {
-    const built = editVessel(
-      design.original,
-      orderCommands(design.original, now, design.catalog),
-      { catalog: design.catalog, profile: PLAYER_PROFILE },
-    );
+    const built = editVessel(design.original, commandsOf(), {
+      ...{ catalog: design.catalog, profile: design.profile },
+    });
     return built.ok ? undefined : built.problems[0]?.text;
   };
+  const buildProblem = (now: ShipPrefabDocumentV1) =>
+    isNew()
+      ? newShipProblem(now, design.catalog)
+      : (newBuildProblem(design.original, now, design.catalog) ??
+        (ship.crates &&
+          crateInTheWork(
+            ship.crates,
+            design.original,
+            confirmView().steps,
+            design.catalog,
+          )));
   const walkWhenResting = () => {
     const now = design.ship,
       rests = seen === now;
@@ -446,14 +517,42 @@ export function openShipBuilder(
     if (!rests || design.held || !design.changed || walked?.ship === now)
       return;
     if (design.problems.length) return;
+    // What it still needs to be begun is on the list beside it.
+    if (isNew() && !canBegin(now, design.catalog)) return;
     walked = {
       ship: now,
-      why:
-        newBuildProblem(design.original, now, design.catalog) ??
-        orderProblem(now),
+      why: buildProblem(now) ?? orderProblem(now),
     };
     if (walked.why) bench.ui.invalidate();
   };
+  const commandsOf = () => design.commands();
+  /** The bill and the time of the design. Worked out once for each design and each second. */
+  let confirmed:
+    | {
+        ship: ShipPrefabDocumentV1;
+        from: BuilderShip;
+        at: number;
+        view: ReturnType<typeof queueConfirmView>;
+      }
+    | undefined;
+  const confirmView = () => {
+    const at = performance.now();
+    if (
+      confirmed?.ship !== design.ship ||
+      confirmed.from !== ship ||
+      at - confirmed.at > 1_000
+    )
+      confirmed = {
+        ...{ ship: design.ship, from: ship, at },
+        view: queueConfirmView(design, ship, host.own, prices.part),
+      };
+    return confirmed.view;
+  };
+  const mayReview = () =>
+    isNew()
+      ? !answer.newShip?.problem && canBegin(design.ship, design.catalog)
+      : design.changed;
+  let groups: ChooserGroup[] | undefined;
   const reviewLock = createReviewLock();
   // Read once for each picture: the panel first, then the page before paying.
   let order = orderView(design, prices.quote, ship.contents);
@@ -465,6 +564,7 @@ export function openShipBuilder(
       onDesignChange: syncPreviewHull,
       builtDocument: () => previewDoc,
       ...{ title: "Ship builder", place: () => "AT THE SHIP HALL" },
+      look: true,
       shop: () => prices,
       queueShelf: () =>
         isQueueMode()
@@ -481,13 +581,30 @@ export function openShipBuilder(
       notice: () => {
         const q = activeQueue();
         if (q) {
-          return queuePanelView(q, serverNowMicros(), {
-            cancel: () => void cancelQueueBuild(),
-            pending,
-          }).notice;
+          return queuePanelView(
+            ...([q, serverNowMicros()] as const),
+            { cancel: () => void cancelQueueBuild(), pending },
+            !!ship.building,
+          ).notice;
         }
+        if (isNew() && answer.newShip?.problem)
+          return {
+            ...{ tone: "warning" as const, title: "No new ship now" },
+            detail: answer.newShip.problem,
+          };
         return designNotice();
       },
+      checklist: () =>
+        activeQueue() || ship.building
+          ? undefined
+          : flightChecklist(
+              design.ship,
+              design.original,
+              design.catalog,
+              isNew(),
+            ),
+      ships: () =>
+        answer.newShip || answer.ships.length > 1 ? openChooser : undefined,
       order: () => {
         const q = activeQueue();
         if (q) {
@@ -497,21 +614,17 @@ export function openShipBuilder(
           }).order;
         }
         if (isQueueMode()) {
-          const confirm = queueConfirmView(design, ship, host.own, prices.part);
+          const confirm = confirmView();
           return {
             heading: "Materials",
             prices: confirm.lines,
             totalLabel: "Build time",
             total: confirm.totalTimeText,
             label: "Check and start",
-            review: design.changed
+            review: mayReview()
               ? () => {
                   design.drop();
-                  wrong = newBuildProblem(
-                    design.original,
-                    design.ship,
-                    design.catalog,
-                  );
+                  wrong = buildProblem(design.ship);
                   order = orderView(design, prices.quote, ship.contents);
                   review.open();
                   bench.refresh();
@@ -541,10 +654,21 @@ export function openShipBuilder(
         };
       },
       leaving: () =>
-        !activeQueue() && design.changed
+        (!activeQueue() && design.changed) ||
+        [...designs].some(
+          ([id, kept]) =>
+            kept.design !== design &&
+            kept.design.changed &&
+            // The drones build it already.
+            !(id.startsWith("new:") && answer.newShip?.building),
+        )
           ? {
-              title: "Leave without rebuilding?",
-              message: "Your design is lost. Your ship stays as it is.",
+              title: isNew()
+                ? "Leave without building?"
+                : "Leave without rebuilding?",
+              message: isNew()
+                ? "Your design of the new ship is lost."
+                : "Your design is lost. Your ship stays as it is.",
             }
           : undefined,
       busy: () => pending,
@@ -561,10 +685,29 @@ export function openShipBuilder(
     },
     onBench(),
   );
-  const review = createDesignerReview(bench.ui);
+  const review = createDesignerReview(bench.ui),
+    chooser = createShipChooser(bench.ui);
+  function openChooser() {
+    if (pending) return;
+    design.drop();
+    chooser.open(ship.shipId);
+    bench.refresh();
+  }
+  function drawChooser() {
+    if (!chooser.isOpen()) return;
+    chooser.draw({
+      groups: (groups ??= chooserGroups(answer)),
+      accept: (id) => {
+        const next = id !== ship.shipId && shipById(answer, id);
+        if (next) take(next);
+      },
+      closed: () => bench.ui.invalidate(),
+    });
+  }
   function drawReview() {
+    drawChooser();
     if (isQueueMode()) {
-      const confirm = queueConfirmView(design, ship, host.own, prices.part);
+      const confirm = confirmView();
       review.draw({
         ...confirm.reviewPatch,
         changes: order.changes,
@@ -650,7 +793,9 @@ export function openShipBuilder(
         bench.toasts.push({
           tone: "success",
           title: `${nameText(ship.name)} is built`,
-          detail: "All pieces are finished.",
+          detail: ship.building
+            ? "It stands at a berth of this station. What it still needs before it can fly is on the list."
+            : "All pieces are finished.",
         });
       }
       cancelledByUser = false;
@@ -672,10 +817,14 @@ export function openShipBuilder(
       host.changed("scene");
   }, 100);
 
+  if (choose) openChooser();
+
   const place = () => ({
     ...{ kind: "ship" as const, id: ship.shipId },
     ship: {
-      ...{ instanceId: ship.shipId, name: ship.name, revision: 0 },
+      ...{ instanceId: ship.shipId, revision: 0 },
+      // As it stands on the hull with this design.
+      name: shipLookOf(previewDoc).name || ship.name,
       ...{ documentJson: previewDocJson, deckId: ship.deckId },
       ...{ floorM: ship.floorM, furnishingsJson: "{}", furnishingRevision: 0 },
     },
@@ -699,7 +848,8 @@ export function openShipBuilder(
           ...{ tick: "0", micros: "0", stations: [], people: [], outside: [] },
           ships: [
             {
-              ...{ id: ship.shipId, name: ship.name, heading: ship.heading },
+              ...{ id: ship.shipId, heading: ship.heading },
+              name: shipLookOf(previewDoc).name || ship.name,
               ...{ x: ship.x, y: ship.y, vx: 0, vy: 0, omega: 0 },
               ...{ asset: "", assetRevision: 0 },
             },
@@ -720,7 +870,7 @@ export function openShipBuilder(
         : base;
     },
     /** For tests and reviews. */
-    state: () => ({ design, answer, pose: { ...bench.pose } }),
+    state: () => ({ design, answer, ship, pose: { ...bench.pose } }),
   };
 }
 export type ShipBuilder = ReturnType<typeof openShipBuilder>;

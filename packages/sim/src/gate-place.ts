@@ -43,7 +43,7 @@ export function gatePlaceProblems(
   if (!gateLook(gate.look)) out.push("It needs a look");
   const near = (name: string, m: number, clearM: number) => {
     if (m < clearM)
-      out.push(`${name} is too near. ${far(clearM - m)} more room is needed`);
+      out.push(`${name} is too near. ${far(clearM - m)} more room needed`);
   };
   for (const w of worlds)
     near(

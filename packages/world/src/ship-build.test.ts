@@ -473,7 +473,7 @@ it("never makes fuel, charge or ammunition", () => {
   // Swapped exterior guns and a removed roof sensor update the published exterior (#1064).
   expect(publishedShipExterior(db(), S)).toEqual({
     publishedExteriorAssetId:
-      "prefab:fed.s.wren-plan;guns-a=flak-cannon.sm,guns-b=flak-cannon.sm,sensor=-",
+      "prefab:fed.s.wren-plan;#3:0:fore=-,guns-a=flak-cannon.sm,guns-b=flak-cannon.sm",
     appearanceRevision: BigInt(WREN_PLAN.revision),
   });
   // Swapping guns back to stock updates the canonical exterior id accordingly.
@@ -490,7 +490,7 @@ it("never makes fuel, charge or ammunition", () => {
     })),
   );
   expect(publishedShipExterior(db(), S)).toEqual({
-    publishedExteriorAssetId: "prefab:fed.s.wren-plan;sensor=-",
+    publishedExteriorAssetId: "prefab:fed.s.wren-plan;#3:0:fore=-",
     appearanceRevision: BigInt(WREN_PLAN.revision),
   });
 }, 120_000);

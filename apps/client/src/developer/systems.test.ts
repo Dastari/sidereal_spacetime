@@ -414,6 +414,7 @@ it("places, edits, and lists jump gates and service depots on the map", async ()
   field("leads").onChange(first!.id);
   view = await b.settle();
   const gates = () => [...b.drafts.values()][0]!.document.gates!;
+  expect(new Set(gates().map(({ name }) => name)).size).toBe(2);
   expect(gates().map((g) => g.destinationGateId)).toEqual([
     gates()[1]!.id,
     first!.id,

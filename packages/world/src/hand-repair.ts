@@ -35,7 +35,8 @@ import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import { touchShipAtmosphere } from "./airlock-field";
 import { canAccessShipCargo } from "./cargo-containers";
-import { isDead } from "./combat-damage";
+import { CANNIBALISE, hasTalent } from "./ability-state";
+import { STRIPPED, damageComponent, isDead } from "./combat-damage";
 import { invalidateShipVoxelBreaches } from "./compartment-pressure";
 import { recordLifecycleEvent } from "./lifecycle";
 import { consumePatchKits } from "./patch-kits";
@@ -150,6 +151,56 @@ export function startHandRepair(
   };
   takeKits(ctx, work, true);
   ctx.db.handRepair.insert(work);
+}
+
+/** Cannibalise (#1465): the health of one part goes into another of the same kind on the own ship.
+ * Nothing is made: what the mended part cannot take is lost. */
+export function stripPart(
+  ctx: Context,
+  { targetId, donorId }: { targetId: string; donorId: string },
+) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected) fail("Connected character required");
+  if (!hasTalent(ctx.db, actor.id, CANNIBALISE))
+    fail("Learn Cannibalise first");
+  if (ctx.db.handRepair.characterId.find(actor.id))
+    fail("Finish this repair first");
+  const { shipId } = actor,
+    stand = repairStand(ctx, actor, shipId),
+    target = targetOf(ctx, targetId, shipId),
+    row = ctx.db.shipComponentDamage.id.find(`${shipId}|${targetId}`),
+    binding = shipPrefabBinding(ctx.db, shipId),
+    mounts = binding?.doc.mounts ?? [],
+    componentOf = (id: string) =>
+      mounts.find((m) => "mount:" + m.id === id)?.component;
+  if (!stand.ownsShip) fail("Only the owner strips parts of this ship");
+  if (!target || !row || row.hp >= row.maxHp)
+    fail("There is nothing to repair here");
+  if (target.distanceM([stand.x, stand.y]) > HAND_REPAIR_REACH_M)
+    fail(`Move within ${HAND_REPAIR_REACH_M} m of the damage`);
+  if (
+    donorId === targetId ||
+    !componentOf(donorId) ||
+    componentOf(donorId) !== componentOf(targetId)
+  )
+    fail("Strip a part of the same kind");
+  const health =
+    ctx.db.shipComponentDamage.id.find(`${shipId}|${donorId}`)?.hp ?? row.maxHp;
+  if (!(health > 0)) fail("That part has nothing left");
+  // The mended part first: a ship never has neither of them.
+  repairMount(ctx, row, row.hp + health);
+  damageComponent(
+    ctx,
+    shipId,
+    donorId,
+    health,
+    false,
+    {
+      causationId: `${STRIPPED}${row.id}@${row.revision}`,
+      actorId: actor.id,
+    },
+    0,
+  );
 }
 
 function takeKits(ctx: Context, work: Work, checkOnly = false) {

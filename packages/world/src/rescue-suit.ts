@@ -4,7 +4,6 @@
  * its wearer leaves the ship. It is no item: it takes no slot, and there is nothing to keep or sell.
  */
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
-import { RESCUE_SUIT_LOOK } from "@sidereal/content/crew-wardrobe";
 import { isBreathablePressure } from "@sidereal/sim/compartment-pressure";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
@@ -47,10 +46,6 @@ export function stepRescueSuits(ctx: Context) {
     if (!wearsRescueSuit(ctx, characterId) || !lacksAir(ctx.db, shipId))
       ctx.db.rescueSuit.characterId.delete(characterId);
 }
-
-/** What others see on such a body, over its own clothes. */
-export const rescueSuitLook = (ctx: Reads, characterId: string) =>
-  wearsRescueSuit(ctx, characterId) ? RESCUE_SUIT_LOOK : undefined;
 
 export function ownRescueSuit(
   ctx: Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">,

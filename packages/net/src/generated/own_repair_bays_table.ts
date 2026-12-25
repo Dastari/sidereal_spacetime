@@ -25,4 +25,5 @@ export default __t.row({
   stockJson: __t.string().name("stock_json"),
   canTransfer: __t.bool().name("can_transfer"),
   pace: __t.string(),
+  focus: __t.string(),
 });

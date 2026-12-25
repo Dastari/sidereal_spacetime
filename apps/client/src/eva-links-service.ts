@@ -746,6 +746,64 @@ function dockingRows(c: DbConnection, state: Contacts): Row[] {
   return rows;
 }
 
+/** Drone Foreman: lend the repair drones of the own ship to one that is docked with it. */
+function droneRows(c: DbConnection, state: Contacts): Row[] {
+  const { actor, body, owned, docks, shipName } = state,
+    { shipId } = actor,
+    here = (row: { shipId: string }) => row.shipId === shipId;
+  if (
+    body ||
+    !owned.has(shipId) ||
+    ![...c.db.ownTalents.iter()].some((r) => r.node === "drone-foreman") ||
+    ![...c.db.ownRepairBays.iter()].some(here)
+  )
+    return [];
+  const lent = [...c.db.visibleSkillPacts.iter()].find(
+      (pact) => pact.kind === "drone-foreman" && here(pact),
+    ),
+    asked = [...c.db.visibleAbilityCues.iter()].some(
+      (cue) => cue.ability === "drone-foreman" && cue.characterId === actor.id,
+    );
+  const back: Action = {
+    kind: "action",
+    id: "drones:back",
+    text: "Call back your repair drones",
+    icon: "wrench",
+    send: () => c.reducers.sendRepairDrones({ shipId: "" }),
+  };
+  if (lent)
+    return [
+      heading("Repair drones", "wrench"),
+      note(
+        `They work on ${shipName(lent.otherShipId)} first, with the patch kits of your ship.`,
+        "normal",
+      ),
+      back,
+    ];
+  const partners = [...docks.values()].flatMap((link) =>
+    link.state !== "docked"
+      ? []
+      : link.shipAId === shipId
+        ? [link.shipBId]
+        : link.shipBId === shipId
+          ? [link.shipAId]
+          : [],
+  );
+  if (!partners.length) return [];
+  return [
+    heading("Repair drones", "wrench"),
+    ...(asked
+      ? [note("Waiting until the other owner says yes."), back]
+      : partners.map((partner): Action => ({
+          kind: "action",
+          id: "drones:" + partner,
+          text: `Send your repair drones to ${shipName(partner)}`,
+          icon: "wrench",
+          send: () => c.reducers.sendRepairDrones({ shipId: partner }),
+        }))),
+  ];
+}
+
 /** The way home for a ship that cannot fly: only the owner aboard has it. */
 function towRows(c: DbConnection, state: Contacts): Row[] {
   const { actor, admission, body, owned, ships } = state,
@@ -803,7 +861,11 @@ function readLinks(c: DbConnection) {
   const tether = tetherRows(c, state),
     docking = dockingRows(c, state);
   const rows = body ? [...tether, ...docking] : [...docking, ...tether];
-  rows.push(...boardingRows(c, state), ...passengerRows(c, state));
+  rows.push(
+    ...droneRows(c, state),
+    ...boardingRows(c, state),
+    ...passengerRows(c, state),
+  );
   // At home it is the last thing offered: most ships there just fly to a berth.
   const tow = towRows(c, state);
   if (

@@ -27,6 +27,7 @@ import {
 } from "@sidereal/content/factory";
 import { batchMesh, conveyorMaterials, crateShape } from "./assets";
 import { createMachine } from "./machines";
+import type { PlantStatus } from "@sidereal/sim/factory-floor";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 
 const library = "assets/art-library/";
@@ -324,8 +325,32 @@ test("a larger machine keeps the parts of every lane", async () => {
       turns: 0,
     } as never,
   );
-  const shown = machine.meshes.reduce((n, m) => n + m.getTotalVertices(), 0);
+  const lamps = (name: string) =>
+    machine.meshes.filter((m) => m.name.startsWith(name));
+  const shown = machine.meshes
+    // The ready lamps a second time, in amber.
+    .filter((m) => !lamps("GEO-wait").includes(m))
+    .reduce((n, m) => n + m.getTotalVertices(), 0);
   expect(shown).toBe(vertices);
+
+  // Each lane tells apart why it stands still.
+  const burns = (status: PlantStatus) => {
+    const seen = new Set<string>();
+    for (let at = 20; at < 25; at += 0.05) {
+      machine.update(at, status, 0.4, 8);
+      for (const name of ["GEO-ready", "GEO-wait", "GEO-run", "GEO-alert"]) {
+        const lit = lamps(name).filter((m) => m.scaling.x > 0.5).length;
+        expect([0, 2]).toContain(lit);
+        if (lit) seen.add(name.slice(4));
+      }
+    }
+    return [...seen].join();
+  };
+  expect(burns("idle")).toBe("ready");
+  expect(burns("starved")).toBe("wait");
+  expect(burns("blocked")).toBe("wait");
+  expect(burns("working")).toBe("run");
+  expect(burns("damaged")).toBe("alert");
   scene.dispose();
   engine.dispose();
 });
