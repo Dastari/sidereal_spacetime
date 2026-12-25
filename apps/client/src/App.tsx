@@ -698,7 +698,8 @@ export default function App({
       claim: (c) => c.reducers.claimInputControl({}),
       release: (c) =>
         c.isActive ? c.reducers.releaseInputControl({}) : Promise.resolve(),
-      onError: (e) => setError(String(e)),
+      onError: (e) => setError(cargoFailure(e)),
+      onSilent: (c) => c.disconnect(),
     });
     movementControl.current = control;
     return () => {
@@ -5915,7 +5916,8 @@ export default function App({
         cruise.cancel();
         autopilot.cancel();
         refresh((v) => v + 1);
-        setError(String(e));
+        // A server that is behind takes the controls again by itself.
+        if (!isStalePower(e)) setError(cargoFailure(e));
       },
       onStalled: (c) => {
         clearControlsRef.current();
