@@ -499,8 +499,9 @@ function delayed(ctx: Context, row: Freighter, arrivesMicros: bigint) {
     noteTrip(ctx, row.deliveryId, { news: "late" });
   return { ...row, arrivesMicros: arrives };
 }
-/** The berth takes it over, where the drawn ship begins (`station-delivery-ship.ts`). At a depot it stays
- * until its goods are on the shelves, and leaves. True: this look is done. */
+/** The berth takes it over, where the drawn ship begins (`station-delivery-ship.ts`). At a depot, or when
+ * every berth is taken, it waits until its goods are on the shelves, and leaves. True: this look is
+ * done. */
 function atItsEnd(
   ctx: Context,
   row: Freighter,
@@ -510,7 +511,8 @@ function atItsEnd(
   const { db } = ctx,
     now = nowOf(ctx),
     delivery = db.stationDelivery.id.find(row.deliveryId),
-    berthed = !!db.stationPlanHost.stationId.find(row.stationId);
+    kept = db.stationDeliveryShip.id.find(row.deliveryId),
+    berthed = kept?.arrivesMicros === row.arrivesMicros && !!kept.berthId;
   if (!delivery) return false;
   if (delivery.arrivesMicros > row.arrivesMicros && !berthed) {
     db.freighter.shipId.update({
