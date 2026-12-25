@@ -134,7 +134,7 @@ export async function stationShopSmoke(
       .map((r) => [r.currency, r.reason, r.delta]),
     [
       ["credits", "new-character", begins],
-      ["credits", "test-allowance", 25_000n],
+      ["credits", "test-allowance", purse - begins],
       ["credits", "shop-buy", -price("medkit")],
       ["credits", "shop-buy", -price("drink-water")],
     ],
