@@ -162,6 +162,7 @@
     "./mining": "./src/mining.ts",
     "./rock-shape": "./src/rock-shape.ts",
     "./rock-pieces": "./src/rock-pieces.ts",
+    "./rock-shots": "./src/rock-shots.ts",
     "./rock-carving": "./src/rock-carving.ts",
     "./space-background": "./src/space-background.ts",
     "./zones": "./src/zones.ts",

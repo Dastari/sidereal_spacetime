@@ -159,7 +159,7 @@ function clearShipMiningNotice(ctx: Context, shipId: string) {
  * Spawn a rock's deterministic find (`loot-crate`, `wreck`, or `scrap`) AT MOST ONCE
  * per respawn cycle. Atomically marks `findClaimed = true` before creating salvage rows.
  */
-function spawnRockFindOnce(
+export function spawnRockFindOnce(
   ctx: Context,
   systemId: string,
   rock: ProceduralFieldRock,
@@ -350,7 +350,7 @@ function payOwed(ctx: Context, { characterId, owedKg, materialId }: OwedPay) {
 }
 type OwedPay = Pick<MiningBeamRow, "characterId" | "owedKg" | "materialId">;
 /** A beam ends, for whatever reason. */
-function endBeam(ctx: Context, beam: MiningBeamRow) {
+export function endBeam(ctx: Context, beam: MiningBeamRow) {
   ctx.db.shipMiningBeam.mountKey.delete(beam.mountKey);
   payOwed(ctx, beam);
 }
@@ -559,7 +559,7 @@ export const shipIn = (
     (ship) => Math.hypot(ship.x - x, ship.y - y) < ship.radius + radius + 2,
   );
 /** Is a ship or another rock in the place where a piece would come to rest? */
-function placeTaken(ctx: Context, systemId: string, rockId: string) {
+export function placeTaken(ctx: Context, systemId: string, rockId: string) {
   let ships: ReturnType<typeof shipCircles> | undefined;
   return (x: number, y: number, radius: number) => {
     ships ??= shipCircles(ctx, systemId);
@@ -572,7 +572,7 @@ function placeTaken(ctx: Context, systemId: string, rockId: string) {
 }
 
 /** The rock under a laser broke: the laser goes on with the nearest piece in its reach. */
-function goOnWith(
+export function goOnWith(
   ctx: Context,
   beam: MiningBeamRow,
   pieces: readonly string[],

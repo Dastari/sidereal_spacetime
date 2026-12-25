@@ -38,6 +38,7 @@ import {
   visibleShipIds,
 } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
+import { shootRock } from "./rock-shots";
 import { applyShipStrike } from "./ship-strike";
 import {
   applyStationStrike,
@@ -216,6 +217,7 @@ function sweep(
   let fraction = Infinity;
   let victim: Contact | undefined;
   let local: P2 | undefined;
+  let blockedBy: string | undefined;
   for (const b of field.scenery) {
     const dx = vx - b.vx,
       dy = vy - b.vy,
@@ -233,7 +235,10 @@ function sweep(
         y: b.y - b.vy * frameSeconds,
       },
     ]);
-    if (hit) fraction = Math.min(fraction, hit.distanceM / range);
+    if (hit && hit.distanceM / range < fraction) {
+      fraction = hit.distanceM / range;
+      blockedBy = b.id;
+    }
   }
   for (const c of field.ships) {
     if (c.shipId === row.shipId) continue;
@@ -259,6 +264,7 @@ function sweep(
     if (hit && hit.distanceM / range < fraction) {
       fraction = hit.distanceM / range;
       victim = c;
+      blockedBy = undefined;
       local = rotate([hit.point[0] - x, hit.point[1] - y], -start.heading);
     }
   }
@@ -267,6 +273,8 @@ function sweep(
     hit: Number.isFinite(fraction),
     victim,
     local,
+    /** The rock or heavenly body that it met before any ship. */
+    blockedBy,
   };
 }
 
@@ -339,6 +347,12 @@ function detonate(
     damage += strike.damage;
     if (strike.damage > 0) field.guidance.delete(ship.shipId);
   }
+  if (contact.blockedBy)
+    shootRock(ctx, {
+      ...{ shipId: row.shipId, systemId: row.systemId },
+      ...{ rockId: contact.blockedBy, x: row.x, y: row.y, damage: power },
+      kind: row.payload === "emp" ? "emp" : "explosive",
+    });
   const pilot = ctx.db.shipDefense.shipId.find(row.shipId);
   if (pilot && damage > 0)
     ctx.db.shipDefense.shipId.update({

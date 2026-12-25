@@ -407,6 +407,7 @@ import {
   incomingMissileProjection,
 } from "./ordnance-tables";
 import * as missiles from "./missile-flight";
+import * as rockShots from "./rock-shots";
 import {
   shieldSector,
   shieldImpact,
@@ -2699,6 +2700,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     shipMountActivations.stepWeaponCooling(ctx, previous?.last);
     shipMountActivations.stepRailCharges(ctx);
     missiles.stepMissileFlights(ctx);
+    rockShots.stepRockShots(ctx);
     stationHatches.stepStationHatches(ctx);
     eva.stepEva(ctx);
     // Legacy rows remain preserved for explicit validated migration. A missing
