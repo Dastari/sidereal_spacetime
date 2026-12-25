@@ -245,6 +245,9 @@ export interface StationPlan {
   fixtures: StationFixture[];
   outside?: StationOutsideItem[];
   cargoBays?: StationCargoBay[];
+  /** Small parts on every plate of the roofs, and berth numbers beside the
+   * airlocks: for a small station, which is seen from near. */
+  detailedOutside?: boolean;
   /** Who works and sits here, when it was changed in the game (#876); see `stationPeople`. */
   people?: StationPeople;
 }

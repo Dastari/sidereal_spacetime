@@ -38,6 +38,7 @@ import {
   wallRun,
   type KitRun,
 } from "./runs";
+import { roofParts } from "./roof-parts";
 import { roofTiles } from "./roof-tiles";
 
 /** Optional facts about an outer wall; without them it is still valid. */
@@ -644,7 +645,7 @@ export function stationKitPieces(
           });
       }
     },
-    roof(sink, { w, d, room, bay, clear, taken }) {
+    roof(sink, { w, d, room, bay, clear, taken, busy }) {
       let seed = w * 31 + d;
       for (const c of room) seed = (seed * 33 + c.charCodeAt(0)) >>> 0;
       // A slab closes the roof and shows as seams between sheets of 4 m, small
@@ -672,14 +673,22 @@ export function stationKitPieces(
             ROOF_DECK * (0.85 + 0.3 * tone()),
           );
         }
-      for (const { id, x, y, z, stretch, shade = 1 } of roofTiles(
-        w,
-        d,
-        seed,
-        bay,
-        clear,
-        taken,
-      ))
+      const tiles = roofTiles(w, d, seed, bay, clear, taken),
+        small = busy && roofParts(w, d, seed, tiles, bay, clear, taken);
+      for (const [x0, y0, x1, y1, z] of small ? small.stripes : [])
+        sink.plate(
+          "accent",
+          [
+            [x0, y0],
+            [x1, y0],
+            [x1, y1],
+            [x0, y1],
+          ],
+          z,
+        );
+      for (const { id, x, y, z, stretch, shade = 1 } of small
+        ? [...tiles, ...small.parts]
+        : tiles)
         for (const layer of ["solid", "glow"] as const)
           kit.stamp(sink, id, x, y, z, 0, {
             stretch,

@@ -1,0 +1,28 @@
+import { expect, it } from "vitest";
+import { stationPlan } from "@sidereal/content/station-plan";
+import { stationBerthSigns } from "../station-docking/roof-codes";
+import { roofParts } from "./roof-parts";
+
+const plate = (x: number, y: number) => ({
+  id: "roof.armour.8x4",
+  x,
+  y,
+  z: 0,
+});
+
+it("puts parts and painted edges on the plates of a roof, and none on its letters", () => {
+  const tiles = [plate(2, 2), plate(10, 2), plate(18, 2)],
+    letters = [10, 2, 18, 6] as const,
+    { parts, stripes } = roofParts(28, 8, 3, tiles, false, [letters]);
+  expect(parts.length).toBeGreaterThan(4);
+  expect(stripes).toHaveLength(4);
+  for (const { x, y } of parts)
+    expect(x >= 10 && x < 18 && y >= 2 && y < 6).toBe(false);
+});
+
+it("writes the number beside each airlock of a small station only", () => {
+  expect(
+    stationBerthSigns(stationPlan("tumbe")!).map(({ text }) => text),
+  ).toEqual(["T1", "T2"]);
+  expect(stationBerthSigns(stationPlan("keystone")!)).toEqual([]);
+});

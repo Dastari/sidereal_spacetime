@@ -338,6 +338,7 @@ function* buildExterior(
           ...standing,
           ...batteriesOver(station, batteries, { room, rect }),
         ].map(rectOf),
+        busy: plan.detailedOutside,
       });
     for (const { at, component, quarterTurns } of standing)
       pieces.roofItem?.(

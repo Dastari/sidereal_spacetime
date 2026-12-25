@@ -70,7 +70,12 @@ import { createStationCargo, type StationCargoRow } from "./cargo";
 import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
 import { createStationGuns } from "./guns";
 import { createHatch, type HatchNow } from "./hatch";
-import { CODE_FONT_PX, CODE_ROW_PX, stationRoofCodes } from "./roof-codes";
+import {
+  CODE_FONT_PX,
+  CODE_ROW_PX,
+  stationBerthSigns,
+  stationRoofCodes,
+} from "./roof-codes";
 import { solidBuilder, solidMaterial } from "./solids";
 
 export type { StationCargoRow } from "./cargo";
@@ -449,6 +454,8 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
       { text, at, up: roofHeight(plan, at) + 0.6, height },
       berth.kind === "eva" ? "#ffffff" : (district(berth.lane)?.color ?? PALE),
     );
+  for (const { berth, text, at, height } of stationBerthSigns(plan))
+    add({ text, at, up: 1.5, height }, district(berth.lane)?.color ?? PALE);
   for (const gate of laneGates(plan)) {
     const side = gate.halfM + 9;
     // Above the gate as the sheet has it: north of a lane that runs east or west.

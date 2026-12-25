@@ -534,5 +534,6 @@
       "at": [-83, -194],
       "lane": "yard"
     }
-  ]
+  ],
+  "detailedOutside": true
 }
