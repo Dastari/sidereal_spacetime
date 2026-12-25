@@ -1587,7 +1587,11 @@ export function createGameUI(
     const w = ui.width,
       h = ui.height,
       narrow = w < 700;
-    contextNotice.draw(state.contextNotice, { x: 12, y: 64, w: w - 24 });
+    contextNotice.draw(state.contextNotice, {
+      x: 12,
+      y: state.seated && !state.interior ? 128 : 64,
+      w: w - 24,
+    });
     // Floating inventory/character windows own their panel bounds, not the
     // uncovered world. Keyboard/gameplay remains blocked while they are open.
     ui.modal = menu || !state.hasActor || state.status !== "ready";
