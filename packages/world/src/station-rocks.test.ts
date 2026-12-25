@@ -253,13 +253,9 @@ test("the free space round a station holds its ways and is farther than a mining
     expect(Math.max(look.reachM, look.outM)).toBeLessThan(ROCK_CLEAR_M - 150);
 });
 
-test.each([
-  ["home", 0],
-  // The gate stands in the ice field.
-  ["acubens", 16],
-])(
-  "the kept map %s loses %i rocks to the free space round its station and gate",
-  (name, left) => {
+test.each(["home", "acubens"])(
+  "the kept map %s loses no rock to the free space round its station and gate",
+  (name) => {
     const doc = JSON.parse(
         readFileSync(
           new URL(`../../content/src/systems/${name}.json`, import.meta.url),
@@ -293,7 +289,12 @@ test.each([
           }
     }
     expect(gates.length).toBeGreaterThan(0);
-    expect(gone).toBe(left);
+    // In front of a gate, and just out of its way.
+    for (const { x, y } of gates) {
+      expect(blocks({ x, y: y + ROCK_CLEAR_M, radius: 10 })).toBe(true);
+      expect(blocks({ x, y: y + ROCK_CLEAR_M + 11, radius: 10 })).toBe(false);
+    }
+    expect(gone).toBe(0);
     expect(rocks).toBeGreaterThan(200);
   },
 );

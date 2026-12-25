@@ -40,7 +40,8 @@ import { requireGrant, operation, receipt } from "./construction";
 import { allShipMotions, shipMotionOf, shipMotionsIn } from "./ship-motion";
 import {
   nearbyProceduralFieldRocks,
-  proceduralFieldsOverlapPoint,
+  depleteFieldRock,
+  proceduralRocksNear,
   pruneFieldRockStates,
 } from "./asteroid-fields";
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -325,6 +326,9 @@ export function putSystemMap(
   hooks?: MapBodyArchiveHooks,
   /** Only the checks: nothing is written, and the revision is that of now. */
   trial = false,
+  /** New rocks that would stand on a ship or a person are taken away, as if they were mined, and come
+   * back elsewhere. Otherwise the map is refused. */
+  makeRoom = false,
 ): bigint {
   const { db } = ctx,
     old = db.systemMapDefinition.id.find(doc.id),
@@ -395,12 +399,17 @@ export function putSystemMap(
         : generateMapFields(doc);
   if (population?.some(overShip))
     throw new SenderError("Asteroid field overlaps a live ship safety area");
-  const clear = keepClear(db, doc.id);
-  if (
-    [...ships, ...evas].some((s) =>
-      proceduralFieldsOverlapPoint(doc, s, 100, clear),
-    )
-  )
+  // Rocks that are there already are in nobody's way.
+  const clear = keepClear(db, doc.id),
+    known = new Set(before?.fields.map((f) => JSON.stringify(f))),
+    fresh = {
+      ...doc,
+      fields: doc.fields.filter((f) => !known.has(JSON.stringify(f))),
+    },
+    inTheWay = [...ships, ...evas].flatMap((s) =>
+      proceduralRocksNear(fresh, s, 100, clear),
+    );
+  if (inTheWay.length && !makeRoom)
     throw new SenderError("Asteroid field overlaps a live ship safety area");
   if (trial) return old?.revision ?? 0n;
   if (!system)
@@ -470,6 +479,14 @@ export function putSystemMap(
   bodiesChanged(db);
   if (population) writeMapFields(ctx, doc, population);
   pruneFieldRockStates(db, doc.id, new Set(doc.fields.map((f) => f.id)));
+  for (const rock of inTheWay)
+    depleteFieldRock(
+      db,
+      doc.id,
+      rock,
+      ctx.timestamp.microsSinceUnixEpoch,
+      doc.fields.find(({ id }) => id === rock.fieldId)?.respawnSeconds,
+    );
   const revision = (old?.revision ?? 0n) + 1n,
     row = { id: doc.id, revision, documentJson: JSON.stringify(doc) };
   if (old) db.systemMapDefinition.id.update(row);
