@@ -4,6 +4,7 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { FREE_FUEL_SHARE } from "@sidereal/content/ship-fuel";
 import type { PrefabShipSystemsCompile } from "@sidereal/sim/prefab-ship-systems";
 import {
   POWER_STEP_SECONDS,
@@ -22,7 +23,7 @@ import { transaction } from "./inventory";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Db = Context["db"];
-const MIN_FUEL_L = 1e-6;
+export const MIN_FUEL_L = 1e-6;
 
 /** Physical drives take the impulse of all their nozzles before their rated load curve applies. */
 function delivered(
@@ -111,11 +112,13 @@ export function applyPropulsionLoad(
         });
       if (!d.alive) continue;
       let remainingL = Math.min(row.remainingL, capacityL);
-      if (remainingL < capacityL) {
+      // The rest is for sale (`ship-fuel-sale.ts`).
+      const freeL = capacityL * FREE_FUEL_SHARE;
+      if (remainingL < freeL) {
         if ((refilling ??= !!serviceStation(db, shipId, preRead?.motion))) {
           if (tick / 20n !== lastSolve / 20n)
-            remainingL = Math.min(capacityL, remainingL + capacityL / 10);
-          if (remainingL < capacityL) needsRefill = true;
+            remainingL = Math.min(freeL, remainingL + capacityL / 100);
+          if (remainingL < freeL) needsRefill = true;
         }
       }
       changed ||= remainingL !== row.remainingL || capacityL !== row.capacityL;
@@ -196,6 +199,15 @@ export function applyPropulsionLoad(
   });
 }
 
+export function tankWorks(db: Db, tank: Tank) {
+  const device = db.shipPowerDevice.id.find(tank.id);
+  return (
+    !device ||
+    db.shipComponentDamage?.id.find(`${tank.shipId}|${device.mountId}`)
+      ?.state !== "destroyed"
+  );
+}
+
 export interface RefuelShipFromCanisterArgs {
   containerId: string;
   /** Optional tank UUID; empty string selects the first non-full alive tank. */
@@ -246,14 +258,7 @@ export function refuelShipFromCanister(
       if (container.amountLitres <= MIN_FUEL_L) fail("Fuel canister is empty");
 
       const tanks = tanksOf(ctx.db, shipId);
-      const aliveTank = (tank: Tank) => {
-        const dev = ctx.db.shipPowerDevice.id.find(tank.id);
-        if (!dev) return true;
-        const dmg = ctx.db.shipComponentDamage?.id.find(
-          `${shipId}|${dev.mountId}`,
-        );
-        return dmg?.state !== "destroyed";
-      };
+      const aliveTank = (tank: Tank) => tankWorks(ctx.db, tank);
       const target = args.tankId
         ? tanks.find((t) => t.id === args.tankId)
         : tanks.find(

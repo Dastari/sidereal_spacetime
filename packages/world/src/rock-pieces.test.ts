@@ -1,125 +1,15 @@
 import { expect, test } from "vitest";
-import {
-  newAsteroidField,
-  newSystemMap,
-  type AsteroidField,
-} from "@sidereal/content/system-map";
-import { fieldRocksInCell } from "@sidereal/sim/asteroid-fields";
 import { ROCK_RULES, rockGrid, unpackCells } from "@sidereal/sim/rock-pieces";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import {
-  clearCompiledFieldCache,
   fieldRocksForShot,
   nearbyFieldRocksForMover,
   resolveProceduralFieldRock,
   stepFieldRespawns,
 } from "./asteroid-fields";
-import { saveCharacter } from "./character-place";
 import * as worldModule from "./index";
-import { stepShipMiningBeams } from "./mining";
-import { createWorldTestContext } from "./module-test-harness";
-import { SHIP_PLAN_PINS } from "./prefab-ship-pins";
+import { held, miner } from "./mining-test-field";
 import { stepRockPieces, type RockPieceRow } from "./rock-pieces";
-
-/** A miner at the helm of a ship with two mining lasers, in a field of large rocks. */
-function miner() {
-  const world = createWorldTestContext(),
-    { harness } = world,
-    { db } = harness;
-  world.configureStarterPrefab(
-    SHIP_PLAN_PINS.find((p) => p.prefabId === "ind.m.mule-plan")!,
-  );
-  const session = world.connectDevPlayer("miner"),
-    { auth } = session,
-    { shipId } = world.enterPlayer(session, "Miner");
-  world.stepWorldTicks(2);
-  const seat = db.station.shipId.find(shipId)!;
-  harness.withReducerTx(auth, (ctx) => {
-    worldModule.claimInputControl(ctx, {});
-    const actor = [...ctx.db.character.iter()].find((c) =>
-      c.owner.isEqual(ctx.sender),
-    )!;
-    saveCharacter(ctx, {
-      ...actor,
-      localX: seat.localX,
-      localY: seat.localY,
-    });
-  });
-  const flight = [
-    ...worldModule.ownAuthoredFlights(harness.viewContext(auth)),
-  ].find((row) => row.shipId === shipId)!;
-  harness.withReducerTx(auth, (ctx) =>
-    worldModule.enterAuthoredPilot(ctx, {
-      stationId: flight.stationId,
-      expectedStationRevision: flight.stationRevision,
-      operationId: "seat",
-    }),
-  );
-  const pose = () => db.shipWorldMotion.shipId.find(shipId)!,
-    { systemId, x, y } = pose();
-  const field: AsteroidField = {
-    ...newAsteroidField("disc", x, y),
-    ...{ procedural: true, shape: "disc", outerRadius: 1600, depth: 2 },
-    ...{ density: 40, edgeFalloff: 0.1, minRadius: 9, maxRadius: 14 },
-    ...{ seed: 77, resources: [], finds: [] },
-    materials: (["iron-ore", "water-ice"] as const).map((materialId) => ({
-      materialId,
-      chancePct: 100,
-      richness: { small: 83, medium: 83, large: 83 },
-    })),
-  };
-  clearCompiledFieldCache();
-  const doc = { ...newSystemMap(systemId), radius: 50_000, fields: [field] },
-    old = db.systemMapDefinition.id.find(systemId),
-    map = {
-      id: systemId,
-      revision: (old?.revision ?? 0n) + 1n,
-      documentJson: JSON.stringify(doc),
-      updatedMicros: 1n,
-      updatedBy: "test",
-    };
-  if (old) db.systemMapDefinition.id.update(map);
-  else db.systemMapDefinition.insert(map);
-  const { cellX, cellY } = spatialCell({ x, y }),
-    rock = fieldRocksInCell(field, doc.bodies, cellX, cellY, { systemId })[0]!;
-  return {
-    ...{ world, harness, db, auth, shipId, systemId, rock },
-    view: () => harness.viewContext(auth),
-    pieces: () => [...db.asteroidRockPiece.iter()] as RockPieceRow[],
-    goTo(to: { x: number; y: number; radius: number }) {
-      const at = { x: to.x - to.radius - 40, y: to.y },
-        cell = spatialCell(at);
-      db.shipWorldMotion.shipId.update({
-        ...pose(),
-        ...at,
-        ...{ vx: 0, vy: 0 },
-        cellX: BigInt(cell.cellX),
-        cellY: BigInt(cell.cellY),
-      });
-      db.shipVicinity.shipId.delete(shipId);
-      db.shipCell.shipId.delete(shipId);
-    },
-    mine: (rockId: string) =>
-      harness.withReducerTx(auth, (ctx) =>
-        worldModule.startMiningRock(ctx, { shipId, rockId }),
-      ),
-    cut() {
-      world.advanceMicros(10_000_000n);
-      world.stepShipPowerTicks(1);
-      harness.withReducerTx(auth, (ctx) => stepShipMiningBeams(ctx));
-    },
-  };
-}
-const held = (rows: readonly RockPieceRow[]) =>
-  rows.reduce(
-    (sum, { veinsJson }) =>
-      sum +
-      (JSON.parse(veinsJson) as { remainingUnits: number }[]).reduce(
-        (units, vein) => units + vein.remainingUnits,
-        0,
-      ),
-    0,
-  );
 
 test(
   "a rock breaks into real rocks that break again, down to nothing, and no ore is lost or made",
@@ -127,15 +17,7 @@ test(
   () => {
     const { db, systemId, rock, ...m } = miner(),
       total = rock.veins.reduce((sum, vein) => sum + vein.totalUnits, 0),
-      cutSoFar = () =>
-        [...db.salvageContainer.iter()]
-          .filter(({ kind }) => kind === "ore_chunk")
-          .flatMap(({ containerId }) =>
-            [...db.inventoryItem.iter()].filter(
-              (item) => item.containerId === containerId,
-            ),
-          )
-          .reduce((sum, item) => sum + item.quantity, 0);
+      cutSoFar = m.afloat;
     expect(total).toBeGreaterThan(100);
     m.goTo(rock);
     m.mine(rock.id);

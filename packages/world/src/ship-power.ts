@@ -1,3 +1,10 @@
+import {
+  deletePart,
+  insertPart,
+  shipPart,
+  shipPlan,
+  updatePart,
+} from "./ship-parts-kept";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { pushedParts } from "./ability-state";
 import { prepareRepairBays } from "./repair-bay";
@@ -54,6 +61,7 @@ import {
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { captainCruises } from "./pirate-ships";
+import { isShipCrew } from "./ship-crew-access";
 import { persistedMountSlotsOf } from "./ship-mounts";
 import {
   persistedServiceFeedthroughsOf,
@@ -300,7 +308,7 @@ function reconcile(
       seen.add(found.id);
       if (found.definition !== identity || found.energyJ > d.capacityJ) {
         change();
-        ctx.db.shipPowerDevice.id.update({
+        updatePart(ctx.db, "shipPowerDevice", {
           ...found,
           definition: identity,
           energyJ: Math.min(found.energyJ, d.capacityJ),
@@ -313,7 +321,7 @@ function reconcile(
     seen.add(id);
     const performance = compiled.input.performance?.[d.id] ?? 1;
     const energyJ = policy === "issue" && d.alive ? d.capacityJ : 0;
-    ctx.db.shipPowerDevice.insert({
+    insertPart(ctx.db, "shipPowerDevice", {
       id,
       shipId,
       mountId: d.id,
@@ -380,7 +388,10 @@ function pourOver(
     );
     if (!(more > 0)) continue;
     energyJ -= more;
-    ctx.db.shipPowerDevice.id.update({ ...row, energyJ: row.energyJ + more });
+    updatePart(ctx.db, "shipPowerDevice", {
+      ...row,
+      energyJ: row.energyJ + more,
+    });
   }
   for (const tank of tanksOf(ctx.db, shipId)) {
     const more = Math.min(fuelL, tank.capacityL - tank.remainingL);
@@ -419,7 +430,7 @@ function retire(
     ctx.db.shipRepairBay.deviceId.delete(row.id);
   ctx.db.shipPropellant.id.delete(row.id);
   ctx.db.shipDeviceSwitch.deviceId.delete(row.id);
-  ctx.db.shipPowerDevice.id.delete(row.id);
+  deletePart(ctx.db, "shipPowerDevice", row);
 }
 /** Called only by trusted prefab install. Existing matching devices retain their UUID/J. */
 export function installPrefabPower(
@@ -523,7 +534,7 @@ function restoreKnownLegacyDerating(
         event.sourceEventId?.startsWith(`combat-damage:${shipId}:`) !== true
       )
         continue;
-      ctx.db.constructionFlightFitting.id.update({
+      updatePart(ctx.db, "constructionFlightFitting", {
         ...f,
         availability: actual,
         revision: f.revision + 1n,
@@ -535,7 +546,7 @@ function restoreKnownLegacyDerating(
   }
   const binding = ctx.db.constructionFlightBinding.shipId.find(shipId);
   if (corrected && binding)
-    ctx.db.constructionFlightBinding.shipId.update({
+    updatePart(ctx.db, "constructionFlightBinding", {
       ...binding,
       revision: binding.revision + 1n,
     });
@@ -795,13 +806,10 @@ export function stepShipPower(
     let instance: ReturnType<Db["constructionInstance"]["id"]["find"]>;
     if (instanceCache) {
       if (!instanceCache.has(motion.shipId))
-        instanceCache.set(
-          motion.shipId,
-          ctx.db.constructionInstance.id.find(motion.shipId),
-        );
+        instanceCache.set(motion.shipId, shipPlan(ctx.db, motion.shipId));
       instance = instanceCache.get(motion.shipId) ?? null;
     } else {
-      instance = ctx.db.constructionInstance.id.find(motion.shipId);
+      instance = shipPlan(ctx.db, motion.shipId);
     }
     const binding =
       instance &&
@@ -863,7 +871,7 @@ export function stepShipPower(
       });
     }
 
-    const row = ctx.db.shipSystemsState.shipId.find(shipId);
+    const row = shipPart(ctx.db, "shipSystemsState", shipId);
     const previous = ctx.db.shipPowerState.shipId.find(shipId);
     if (
       !row ||
@@ -1099,7 +1107,7 @@ export function stepShipPower(
       if (old.energyJ !== state.energyJ || old.running !== state.running)
         devicesSteady = false;
       if (old.running !== state.running)
-        ctx.db.shipPowerDevice.id.update({
+        updatePart(ctx.db, "shipPowerDevice", {
           ...old,
           energyJ: state.energyJ,
           running: state.running,
@@ -1429,7 +1437,7 @@ function matchedSolve(
     ctx.db.shipSystemsDirty.shipId.find(shipId)
   )
     return undefined;
-  const compiled = ctx.db.shipSystemsState.shipId.find(shipId);
+  const compiled = shipPart(ctx.db, "shipSystemsState", shipId);
   // Last, because it decodes the whole ship document. A level needs no such look: whoever gives a ship
   // a new revision marks its systems dirty in the same transaction, which refuses it above. The view of
   // a pilot runs at every step (#616).
@@ -1622,6 +1630,9 @@ export const powerSummaryProjection = t.row("ShipPowerSummary", {
   brownout: t.bool(),
   corePowered: t.bool(),
   networksJson: t.string(),
+  /** Parts that get less than they ask for, 0..1 by id: what is dark while power is short (#337).
+   * For the owner and the crew; empty for a guest and while everything has power. */
+  shortJson: t.string(),
 });
 export const powerDeviceProjection = t.row("ShipPowerDeviceStatus", {
   id: t.string().primaryKey(),
@@ -1645,6 +1656,31 @@ function pilotsShip(
       ctx.db.station.shipId.find(shipId)?.occupantId === id,
   );
 }
+const shorts = new Map<string, { supplyJson: string; shortJson: string }>();
+/** Written by the solve only when it changes, so this is read once and kept. */
+function shortOf(shipId: string, supplyJson: string) {
+  let known = shorts.get(shipId);
+  if (known?.supplyJson !== supplyJson) {
+    const short = Object.entries(
+      JSON.parse(supplyJson) as Record<string, number>,
+    ).flatMap(([id, part]) =>
+      part < 0.995 && id !== "factory-cooling"
+        ? [[id, Math.floor(part * 100) / 100] as const]
+        : [],
+    );
+    if (shorts.size >= 256) shorts.clear();
+    shorts.set(
+      shipId,
+      (known = {
+        supplyJson,
+        shortJson: short.length
+          ? JSON.stringify(Object.fromEntries(short))
+          : "",
+      }),
+    );
+  }
+  return known.shortJson;
+}
 /** `tick` is the last solve for the pilot, whose client paces steering by it. For everybody else
  * it is the last solve that changed something, so the row changes only with its figures and the
  * view does not run at every step (#512). */
@@ -1665,7 +1701,11 @@ export function ownShipPower(ctx: ReadContext) {
       brownout,
       corePowered,
       networksJson,
+      supplyJson,
     } = row;
+    const reads =
+      ctx.db.ship.id.find(id)?.owner.isEqual(ctx.sender) ||
+      actors.some((actor) => isShipCrew(ctx, actor, id));
     return [
       {
         shipId,
@@ -1677,6 +1717,7 @@ export function ownShipPower(ctx: ReadContext) {
         brownout,
         corePowered,
         networksJson,
+        shortJson: reads ? shortOf(shipId, supplyJson) : "",
       },
     ];
   });

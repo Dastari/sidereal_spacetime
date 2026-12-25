@@ -15,14 +15,17 @@ export function apartM(ctx: Pick<Context, "db">, a: Body, b: Body) {
     return eva && other && eva.systemId === other.systemId
       ? Math.hypot(eva.x - other.x, eva.y - other.y)
       : undefined;
-  const deckOf = (id: string) =>
-    stationDeckOf(ctx, id) ??
-    ctx.db.constructionLocation.characterId.find(id)?.deckId ??
-    "";
-  return a.shipId && a.shipId === b.shipId && deckOf(a.id) === deckOf(b.id)
+  return a.shipId &&
+    a.shipId === b.shipId &&
+    deckOf(ctx, a.id) === deckOf(ctx, b.id)
     ? Math.hypot(a.localX - b.localX, a.localY - b.localY)
     : undefined;
 }
+/** The deck somebody aboard a ship or station stands on, or "". */
+export const deckOf = (ctx: Pick<Context, "db">, id: string) =>
+  stationDeckOf(ctx, id) ??
+  ctx.db.constructionLocation.characterId.find(id)?.deckId ??
+  "";
 /** The living guardian in reach who takes half of what hits this character now. */
 export function guardianOf(ctx: Context, characterId: string) {
   if (!ctx.db.abilityCue?.count()) return undefined;

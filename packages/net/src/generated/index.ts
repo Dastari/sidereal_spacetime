@@ -53,6 +53,7 @@ import BoardShipPassengerReducer from "./board_ship_passenger_reducer";
 import BoardTetheredRescueReducer from "./board_tethered_rescue_reducer";
 import BuildFactoryLineReducer from "./build_factory_line_reducer";
 import BuyContrabandReducer from "./buy_contraband_reducer";
+import BuyShipFuelReducer from "./buy_ship_fuel_reducer";
 import BuyShopItemReducer from "./buy_shop_item_reducer";
 import BuyYardShipReducer from "./buy_yard_ship_reducer";
 import CallShipTowReducer from "./call_ship_tow_reducer";
@@ -67,6 +68,7 @@ import CancelShipJumpDriveReducer from "./cancel_ship_jump_drive_reducer";
 import CancelShipTransitReducer from "./cancel_ship_transit_reducer";
 import CancelStationBerthReducer from "./cancel_station_berth_reducer";
 import CaptureConstructionBlueprintReducer from "./capture_construction_blueprint_reducer";
+import CarveRockReducer from "./carve_rock_reducer";
 import ChangeFactoryOrderReducer from "./change_factory_order_reducer";
 import ChangeShipReducer from "./change_ship_reducer";
 import ChooseDialogueReducer from "./choose_dialogue_reducer";
@@ -2056,6 +2058,7 @@ const reducersSchema = __reducers(
   __reducerSchema("board_tethered_rescue", BoardTetheredRescueReducer),
   __reducerSchema("build_factory_line", BuildFactoryLineReducer),
   __reducerSchema("buy_contraband", BuyContrabandReducer),
+  __reducerSchema("buy_ship_fuel", BuyShipFuelReducer),
   __reducerSchema("buy_shop_item", BuyShopItemReducer),
   __reducerSchema("buy_yard_ship", BuyYardShipReducer),
   __reducerSchema("call_ship_tow", CallShipTowReducer),
@@ -2070,6 +2073,7 @@ const reducersSchema = __reducers(
   __reducerSchema("cancel_ship_transit", CancelShipTransitReducer),
   __reducerSchema("cancel_station_berth", CancelStationBerthReducer),
   __reducerSchema("capture_construction_blueprint", CaptureConstructionBlueprintReducer),
+  __reducerSchema("carve_rock", CarveRockReducer),
   __reducerSchema("change_factory_order", ChangeFactoryOrderReducer),
   __reducerSchema("change_ship", ChangeShipReducer),
   __reducerSchema("choose_dialogue", ChooseDialogueReducer),

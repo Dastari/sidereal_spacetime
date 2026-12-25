@@ -2,6 +2,7 @@
 import { hash01 } from "@sidereal/content/construction-grammar";
 import { TEXELS, toPlan, type Pt2, type StructureSlot } from "./layers";
 import {
+  POD_HEIGHT,
   type StructureVolume,
   type StructureInput,
   type BuiltStructure,
@@ -22,6 +23,7 @@ import {
 import { bendAt, curveAt, mitreOf, roomBehind, SMOOTH, holds } from "./outline";
 import { hullDoor } from "./doors";
 import { belly } from "./belly";
+import { engineHouse, HOUSE_NEEDS } from "./engine-house";
 import { ARMOUR, armourBay, armourBays, armourChin } from "./armour";
 import { cutRim, CUT_RIM } from "./rim";
 import { glazingOf, noseSide } from "./cockpit";
@@ -471,7 +473,8 @@ export function hullSides(
     });
   const named = nameSides(input, volume, covered),
     /** Tall blocks of armour, from the lower hull to the rim. */
-    heavy = !!input.belly && volume.rooms && tall,
+    pod = !volume.rooms && full - z0 >= POD_HEIGHT,
+    heavy = !!input.belly && (volume.rooms || pod) && tall,
     /** Once on each half of a ship: the red door and the number. */
     seen = new Set<string>(),
     depth = depthOf(input),
@@ -560,7 +563,8 @@ export function hullSides(
         0.017 * (Math.floor(i / 6) % 3) +
         (curve ? 0.047 + 0.013 * (i % 7) : 0) +
         0.037 * input.volumes.indexOf(volume),
-      knee = z0 - Math.round((input.belly ?? 0) * 0.52) - 3,
+      // Nothing hangs under an engine pod.
+      knee = pod ? z0 : z0 - Math.round((input.belly ?? 0) * 0.52) - 3,
       half = halfOf(a, b),
       belt: Range = [
         z0 + skirt + 1 + own,
@@ -755,6 +759,8 @@ export function hullSides(
         cut: open ? belt[1] : Infinity,
         own,
         patched: input.patched,
+        steel: input.works === "heavy",
+        pod,
       },
       /** Heavy blocks from one mount or corner to the next. */
       armour = (from: number, to: number) => {
@@ -801,6 +807,7 @@ export function hullSides(
             }
             const long = !wing && v - u >= 76,
               want = {
+                pod,
                 cargo: !wing && v - u >= 44 && !seen.has(`cargo:${half}`),
                 sign: long && !!input.front && !seen.has(`sign:${half}`),
                 slogan:
@@ -868,6 +875,23 @@ export function hullSides(
           input,
         );
       else mountFrame(pen, [lo, hi], m.z ?? belt, belt);
+      // One small engine in the middle of a stern gets a house of its own.
+      if (
+        m.engine &&
+        heavy &&
+        mounts.length === 1 &&
+        lo >= HOUSE_NEEDS &&
+        length - hi >= HOUSE_NEEDS
+      )
+        engineHouse(
+          pen,
+          [lo, hi],
+          m.z ?? belt,
+          [0, length],
+          input,
+          open ? belt[1] : Infinity,
+          own,
+        );
     }
     plates(length);
     if (glass) {
@@ -957,7 +981,9 @@ export function hullSides(
       at.prism(
         "hull.corner",
         "frame",
-        !heavy && darkAt(b[0]) ? "secondary" : "primary",
+        (!heavy && darkAt(b[0])) || (heavy && input.works === "heavy")
+          ? "secondary"
+          : "primary",
         "up",
         sharpShort
           ? [

@@ -20,4 +20,5 @@ export default __t.row({
   brownout: __t.bool(),
   corePowered: __t.bool().name("core_powered"),
   networksJson: __t.string().name("networks_json"),
+  shortJson: __t.string().name("short_json"),
 });
