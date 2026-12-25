@@ -51,6 +51,7 @@ import {
   buildQueueSteps,
   repairQueueSteps,
   timeRepairSteps,
+  timeStep,
   STATION_BUILD_DRONES,
   type BuildDroneTier,
   type BuildQueueStep,
@@ -274,7 +275,7 @@ interface DroneBayState {
 
 /** Resolves loaded drones in enabled, powered drone bays aboard a ship with their RPG quality/level. */
 export function shipBayDrones(
-  ctx: Pick<Context, "db">,
+  ctx: Pick<ReadContext, "db">,
   shipId: string,
 ): {
   tier: BuildDroneTier;
@@ -390,7 +391,7 @@ export function shipBayDrones(
 /** Selects the active build fleet for a ship: while docked, lends 4 slow basic station drones
  * (or uses the ship's own powered drone bay if it is faster). */
 export function buildDronesForShip(
-  ctx: Pick<Context, "db">,
+  ctx: Pick<ReadContext, "db">,
   shipId: string,
   docked: boolean,
 ): {
@@ -1917,12 +1918,12 @@ export function ownRepairOffer(
   const ship = shipPrefabBinding(db, shipId);
   if (!ship) return [];
   const available = availableMaterials(ctx, actor.id, shipId, host.stationId);
-  const { tier, quality, itemLevel, count } = STATION_BUILD_DRONES;
   const { steps, broken, timed } = repairWork(
     ctx,
     shipId,
     { design: ship.doc, catalog: ship.catalog },
-    { tier, quality, itemLevel, count, fleet: stationLenderFleet() },
+    // Those that will do it, so that the time is the real one (#1469).
+    buildDronesForShip(ctx, shipId, true),
     available,
   );
   if (!steps.length) return [];
@@ -1959,6 +1960,23 @@ export function ownRepairOffer(
   ];
 }
 
+/** The machines that a step puts in and that also exist finished: a lost one that is replaced, or new
+ * ones and nothing else beside them. */
+function machinesOf(db: Db, { commands, repair }: BuildQueueStep): string[] {
+  const isPart = (what: string) => !!shipPart(shipPartItemId(what));
+  if (repair) {
+    if (repair.kind !== "component" || !isPart(repair.componentId)) return [];
+    const row = db.shipComponentDamage.id.find(repair.damageId);
+    return row && (row.hp <= 0 || row.state === "destroyed")
+      ? [repair.componentId]
+      : [];
+  }
+  const fitted = commands.flatMap((c) =>
+    (c.do === "place" || c.do === "replace") && isPart(c.what) ? [c.what] : [],
+  );
+  return fitted.length === commands.length ? fitted : [];
+}
+
 /**
  * Checks whether all remaining material is set aside. While something is missing it accepts newly
  * acquired finished ship parts (`part.<id>`) in place of raw component bills and tops up from all
@@ -1993,20 +2011,11 @@ export function waitForMaterial(
     if (!wakeCatalog) return true;
     for (let i = activeQueue.currentStep; i < steps.length; i++) {
       const s = steps[i]!;
+      const fitted = machinesOf(ctx.db, s);
+      if (!fitted.length) continue;
       const placedParts: Record<string, number> = {};
-      let purePartStep = s.commands.length > 0;
-      for (const cmd of s.commands) {
-        if (cmd.do === "place" || cmd.do === "replace") {
-          const itemId = shipPartItemId(cmd.what);
-          if (shipPart(itemId)) {
-            placedParts[itemId] = (placedParts[itemId] ?? 0) + 1;
-            continue;
-          }
-        }
-        purePartStep = false;
-        break;
-      }
-      if (!purePartStep || !Object.keys(placedParts).length) continue;
+      for (const what of fitted)
+        addBill(placedParts, { [shipPartItemId(what)]: 1 });
       // Skip if this step already targets the finished part item(s).
       const alreadyPartBill = Object.entries(placedParts).every(
         ([itemId, count]) => (s.materialBill[itemId] ?? 0) >= count,
@@ -2023,18 +2032,46 @@ export function waitForMaterial(
       }
       // Its own material is not needed any more; that of the mount under a gun still is.
       const bill: Bill = { ...s.materialBill };
-      for (const cmd of s.commands)
-        if (cmd.do === "place" || cmd.do === "replace")
-          for (const [id, qty] of Object.entries(
-            pieceMaterialBill("part", cmd.what, wakeCatalog),
-          )) {
-            const rest = (bill[id] ?? 0) - qty;
-            if (rest > 0) bill[id] = rest;
-            else delete bill[id];
-          }
+      for (const what of fitted)
+        for (const [id, qty] of Object.entries(
+          pieceMaterialBill("part", what, wakeCatalog),
+        )) {
+          const rest = (bill[id] ?? 0) - qty;
+          if (rest > 0) bill[id] = rest;
+          else delete bill[id];
+        }
       addBill(bill, placedParts);
-      steps[i] = { ...s, materialBill: bill };
+      // A finished machine is a few loads, so this step is done sooner (#1469).
+      const { tier, itemLevel, count, fleet } = buildDronesForShip(
+        ctx,
+        shipId,
+        !!liveStationId,
+      );
+      steps[i] = timeStep(
+        { ...s, materialBill: bill },
+        wakeCatalog,
+        buildDroneSpecFor(tier, itemLevel),
+        count,
+        steps
+          .slice(queue.currentStep, i)
+          .reduce(
+            (sum, { workSeconds }) => sum + workSeconds,
+            queue.workSecondsUsed,
+          ),
+        fleet,
+      );
       stepsChanged = true;
+      if (i === queue.currentStep) {
+        const left =
+            queue.stepFinishesMicros -
+            (queue.status === "active" ? now : queue.stepStartedMicros),
+          whole = BigInt(steps[i]!.durationMicros);
+        activeQueue = {
+          ...activeQueue,
+          stepStartedMicros: now,
+          stepFinishesMicros: now + (left < whole ? left : whole),
+        };
+      }
     }
     if (stepsChanged) {
       neededRemaining = remainingStepsNeed(steps, activeQueue.currentStep);

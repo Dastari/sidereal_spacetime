@@ -246,6 +246,7 @@ import {
 import type { ActionTipRow } from "@sidereal/canvas-ui/kit";
 import type { CommsContact } from "@sidereal/canvas-ui/comms-window";
 import type { TargetHint, TargetView } from "@sidereal/canvas-ui/target-window";
+import { createErrorNote } from "./error-note";
 import { createEvaSuitInput } from "./eva-suit-input";
 import { evaDockingForScene, evaTethersForScene } from "./eva-tether-scene";
 import { airlockReadout, pressureWarnings } from "./airlock-readout";
@@ -665,7 +666,12 @@ export default function App({
   const appearanceWrites = useRef(Promise.resolve());
   const [rendererFailed, setRendererFailed] = useState(false);
   const [status, setStatus] = useState("connecting"),
-    [error, setError] = useState("");
+    [error, showError] = useState("");
+  const [errorNote] = useState(() =>
+      createErrorNote(showError, () => !live.current.ready),
+    ),
+    setError = errorNote.say;
+  useEffect(() => errorNote.dispose, [errorNote]);
   const [revision, refresh] = useState(0),
     [interior, setInterior] = useState(true),
     [outsideViewHint, setOutsideViewHint] = useState(false);
@@ -4030,6 +4036,7 @@ export default function App({
     )
       return;
     cruise.cancel();
+    errorNote.again("autopilot");
     autopilot.asked(!!goal);
     const epoch = connectionEpoch.current;
     const sequence = control.nextSequence(conn);
@@ -4049,7 +4056,7 @@ export default function App({
       if (conn !== connection.current || connectionEpoch.current !== epoch)
         return;
       autopilot.refused();
-      setError(String(e));
+      setError(String(e), "autopilot");
       refresh((v) => v + 1);
     });
     refresh((v) => v + 1);
@@ -4071,6 +4078,7 @@ export default function App({
     const action = enabled ? "enter" : "exit";
     const epoch = connectionEpoch.current;
     fieldRequest.current = action;
+    errorNote.again("field");
     void conn.reducers
       .setSupercruise({
         enabled,
@@ -4081,7 +4089,7 @@ export default function App({
       .catch((e) => {
         if (conn !== connection.current || connectionEpoch.current !== epoch)
           return;
-        setError(String(e));
+        setError(String(e), "field");
       })
       .finally(() => {
         if (
@@ -4151,6 +4159,17 @@ export default function App({
       });
     });
   }
+  /** Repairs of the ship, which go on beside whatever else is asked. */
+  const mend = async (order: (c: DbConnection) => Promise<unknown>) => {
+    const current = connection.current;
+    if (!current) return;
+    errorNote.again("ship");
+    try {
+      await order(current);
+    } catch (e) {
+      setError(cargoFailure(e), "ship");
+    }
+  };
   const perform = async (
     action: () => Promise<unknown>,
     allowDuringEntry = false,
@@ -5010,13 +5029,14 @@ export default function App({
     const { systemPlaces, uiState } = live.current,
       nav = uiState.tactical,
       tip = /^(asteroid|salvage):/.test(key) ? readTip() : undefined,
-      berth = key.startsWith("space:station:") ? berthNow() : undefined,
+      berth = from.pose === "helm" ? berthNow() : undefined,
       docking =
-        berth && key.endsWith(":" + berth.stationId) ? berth : undefined;
+        berth && key === "space:station:" + berth.stationId ? berth : undefined;
     const view = targetView(conn, key, {
       from,
       places: systemPlaces,
       canFly: !!nav?.canPilot,
+      held: !!berth && /clamping|docked|releasing/.test(berth.phase),
       flying:
         autopilot.active && autopilot.waypoint ? autopilot.waypoint : undefined,
       offers:
@@ -5385,27 +5405,25 @@ export default function App({
                   },
 
                   patchShip: (targetId) =>
-                    void connection.current?.reducers
-                      .startHandRepair({ targetId, withKits: false })
-                      .catch((e) => setError(cargoFailure(e))),
+                    void mend((c) =>
+                      c.reducers.startHandRepair({ targetId, withKits: false }),
+                    ),
                   cancelShipRepair: () =>
-                    void connection.current?.reducers
-                      .cancelHandRepair({})
-                      .catch((e) => setError(cargoFailure(e))),
+                    void mend((c) => c.reducers.cancelHandRepair({})),
                   repairDrones: (order) => {
                     const c = connection.current,
                       shipId = live.current.ship?.id;
                     if (!c || !shipId) return;
                     const args = { shipId, operationId: createOperationId() };
-                    void (
+                    void mend(() =>
                       order === "pay"
                         ? buyStationRepair(c, shipId)
                         : order === "send"
                           ? c.reducers.startShipRepairQueue(args)
                           : order === "stop"
                             ? c.reducers.cancelShipBuildQueue(args)
-                            : c.reducers.resumeShipBuildQueue(args)
-                    ).catch((e) => setError(cargoFailure(e)));
+                            : c.reducers.resumeShipBuildQueue(args),
+                    );
                   },
                   callTow: () =>
                     void perform(() =>
@@ -7318,6 +7336,7 @@ export default function App({
           )
           .then(() => {
             acceptedAt = performance.now();
+            errorNote.worked("move");
             view.current?.walkAnswered(
               intent.dx !== 0 || intent.dy !== 0,
               order === walkOrder.current,
@@ -7335,10 +7354,10 @@ export default function App({
           const refusedAt = performance.now();
           return void setTimeout(() => {
             if (heldInput.current.seated && acceptedAt < refusedAt)
-              setError(cargoFailure(e));
+              setError(cargoFailure(e), "move");
           }, SEAT_NEWS_MS);
         }
-        setError(cargoFailure(e));
+        setError(cargoFailure(e), "move");
       },
       onStalled: (c) => {
         clearControlsRef.current();
@@ -7518,7 +7537,10 @@ export default function App({
       const group = weapons.active;
       if (group.blocked || cruise.active || autopilot.active) {
         trigger.cancel();
-        setError(group.blocked ?? "Leave cruise and autopilot before firing.");
+        setError(
+          group.blocked ?? "Leave cruise and autopilot before firing.",
+          "fire",
+        );
         return;
       }
       // The first shot from the dark only lights the ship up. Keep the trigger held
@@ -7542,6 +7564,7 @@ export default function App({
           trigger.cancel();
           setError(
             `Aim at a ship and press ${playerControls.word("lock")} to lock, or select Standard.`,
+            "fire",
           );
         }
         return;
@@ -7589,7 +7612,7 @@ export default function App({
             connection.current === conn &&
             live.current.ship?.id === ship.id
           )
-            setError(String(err));
+            setError(String(err), "fire");
         },
         (mountId) =>
           [...conn.db.visibleShipRailCharges.iter()].some(
@@ -7598,6 +7621,7 @@ export default function App({
       );
     };
     const press = (source: "mouse" | "key" | "button") => {
+      errorNote.again("fire");
       view.current?.refreshHelmAim();
       trigger.hold(source, true);
       fireHelm();
