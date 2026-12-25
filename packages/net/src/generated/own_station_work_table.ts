@@ -15,4 +15,5 @@ export default __t.row({
   npcId: __t.string().name("npc_id"),
   name: __t.string(),
   ready: __t.bool(),
+  order: __t.bool(),
 });

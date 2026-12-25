@@ -1,6 +1,6 @@
 /**
  * The Bastion: a warship with a ring. Two ways run round an armoured core that holds the
- * magazines, the shield and the long table (wiki `Ships/Ship Layouts`, chosen by the owner on 2026-12-24).
+ * damage control, the shield and the long table (wiki `Ships/Ship Layouts`, chosen by the owner on 2026-12-24).
  * In `SHIP_PLANS` until its outside is built.
  */
 import type { ShipPrefabDocumentV1 } from "../ship-prefab";
@@ -26,14 +26,15 @@ const locker = "shipyard.equipment.wall-locker";
 const table = "pale-studless.table.standard";
 const sofa = "shipyard.equipment.lounge-sofa";
 const bed = "shipyard.equipment.medical-bed";
-const bench = "pale-studless.console.standard";
+const bench = "cabin.workbench";
 const crate = "cargo.standard.medium";
 
 export const BASTION_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.l.bastion-plan",
+  revision: 2,
   name: "Bastion",
   description:
-    "Frigate with a ring: two ways run round an armoured core that holds the magazines, the shield and the long table.",
+    "Frigate with a ring: two ways run round an armoured core that holds damage control, the shield and the long table.",
   faction: "Federation",
   role: "Frigate",
   theme: "federation",
@@ -69,7 +70,11 @@ export const BASTION_PLAN: ShipPrefabDocumentV1 = prefab({
       room("wayp", "PORT WAY", "corridor", [8, 2, 30, 4]),
       room("linka", "AFT CROSSING", "corridor", [8, -2, 10, 2]),
       room("linkf", "FORE CROSSING", "corridor", [28, -2, 30, 2]),
-      room("mags", "MAGAZINES", "armory", [10, -2, 14, 2]),
+      // The safest place aboard: whoever mends the ship starts here, with what they need.
+      {
+        ...room("control", "DAMAGE CONTROL", "cargo", [10, -2, 14, 2]),
+        cargoGrid: [12, -2, 14, 0] as [number, number, number, number],
+      },
       room("shield", "SHIELD ROOM", "engineering", [14, -2, 18, 2]),
       room("mess", "MESS", "galley", [18, -2, 28, 2]),
       {
@@ -92,6 +97,7 @@ export const BASTION_PLAN: ShipPrefabDocumentV1 = prefab({
       cella: { tone: "secondary" },
       cellb: { tone: "primary" },
       captain: { tone: "primary" },
+      control: { lamp: "warm" },
       shield: { lamp: "warm" },
     },
   ),
@@ -103,8 +109,9 @@ export const BASTION_PLAN: ShipPrefabDocumentV1 = prefab({
     edge("o-aft-p", [8, 2], [10, 2], "open"),
     edge("o-fore-s", [28, -2], [30, -2], "open"),
     edge("o-fore-p", [28, 2], [30, 2], "open"),
-    door("d-mags-aft", [10, -1], [10, 1], "door.blast"),
-    door("d-mags-s", [10, -2], [11, -2], "door.blast"),
+    door("d-control-aft", [10, -1], [10, 1], "door.blast"),
+    door("d-control-s", [10, -2], [11, -2], "door.blast"),
+    door("d-control-p", [11, 2], [12, 2], "door.blast"),
     door("d-shield-s", [17, -2], [18, -2], "door.blast"),
     door("d-shield-p", [15, 2], [17, 2], "door.blast"),
     door("d-mess-s", [20, -2], [22, -2], "door.blast"),
@@ -168,8 +175,7 @@ export const BASTION_PLAN: ShipPrefabDocumentV1 = prefab({
     module("battery", "battery.lg", [2, 5], "starboard"),
     module("capacitor", "capacitor.lg", [4, 5], "starboard"),
     module("engineer", "console.engineering.sm", [6.5, 6], "port"),
-    module("mag-missile", "magazine.missile.lg", [11, 0], "starboard"),
-    module("mag-ball", "magazine.ballistic.lg", [12, -2], "aft"),
+    module("damage", "console.engineering.sm", [13, 1], "port"),
     module("shieldgen", "shield-generator.lg", [14, -2], "port"),
     ...(
       [
@@ -205,7 +211,9 @@ export const BASTION_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("crate-2", crate, [8.3, -8.7], "fore"),
     fixture("crate-3", crate, [8.3, -7.7], "fore"),
     fixture("crate-4", crate, [12.8, -8.6], "aft"),
-    fixture("bench-1", bench, [14.75, -9.8], "starboard"),
+    fixture("tools", locker, [12.1, 1.3], "starboard"),
+    fixture("patches", locker, [10.2, 1.05], "fore"),
+    fixture("bench-1", bench, [14.75, -9.8], "port"),
     fixture("rack-1", locker, [16.3, -9.15], "aft"),
     fixture("rack-2", locker, [16.3, -8.4], "aft"),
     fixture("sickbed-1", bed, [27.85, -7], "aft"),

@@ -87,7 +87,7 @@ import {
 } from "./cargo-containers";
 import { builtShipCatalog } from "./component-catalog";
 import { constructionCollision } from "./construction-doors";
-import { LINE_ABOARD } from "./factory-floor-space";
+import { linesInDesign, moveLines, settleLines } from "./factory-refit";
 import { forgetMoments } from "./developer-rows";
 import {
   installPrefabShip,
@@ -218,8 +218,6 @@ export function shipInBerth(
       [...db.shipVoxelDamage.by_ship.filter(shipId)].length)
   )
     fail(`Repair ${ship.name} first`);
-  if ([...db.factoryLine.by_instance.filter(shipId)].length)
-    fail(LINE_ABOARD[0]!.toUpperCase() + LINE_ABOARD.slice(1));
   if (
     [...db.shipServiceRoute.by_ship.filter(shipId)].length ||
     [...db.shipServiceFeedthrough.by_ship.filter(shipId)].length
@@ -232,7 +230,9 @@ export function shipInBerth(
         // Tied to the ship as it was: whoever may come aboard is asked again.
         table !== "constructionPassengerGrant" &&
         table !== "shipInventoryGrant" &&
-        table !== "shipBuildQueue",
+        table !== "shipBuildQueue" &&
+        // What a line draws; `matchStorage` decides whether the line can stay.
+        table !== "factoryLoad",
     ),
     ...(["shipMountSlot", "shipFurnishingState"] as const).map(
       (table) => [table, "shipId"] as const,
@@ -352,21 +352,23 @@ const near = (a: Point, b: Point) =>
 /** Which box belongs to which piece of furniture before and after. The key of a socket counts the
  * pieces of a room, so it changes when one of them goes; the piece itself does not. */
 export function matchStorage(
-  { db }: Context,
+  ctx: Context,
   { ship, deck, design, catalog }: Berthed,
   after: ShipPrefabDocumentV1,
 ) {
+  const { db } = ctx;
   const pieces = (doc: ShipPrefabDocumentV1) => {
-    const furniture = vesselPieces(doc, catalog).filter(
-      (p) => p.kind === "furniture",
-    );
+    const all = vesselPieces(doc, catalog),
+      furniture = all.filter((p) => p.kind === "furniture");
     return prefabCargoSockets(doc, 0, catalog).map((socket) => {
       const middle = planOf(doc, socket.centreM);
-      const piece = furniture.find(
-        ({ what, rect: [x0, y0, x1, y1] }) =>
-          what === socket.designId &&
-          near(middle, [(x0 + x1) / 2, (y0 + y1) / 2]),
-      );
+      const piece = socket.mountId
+        ? all.find(({ id }) => id === socket.mountId)
+        : furniture.find(
+            ({ what, rect: [x0, y0, x1, y1] }) =>
+              what === socket.designId &&
+              near(middle, [(x0 + x1) / 2, (y0 + y1) / 2]),
+          );
       return {
         socket,
         name: piece?.name ?? "Storage",
@@ -407,16 +409,24 @@ export function matchStorage(
   ].filter((b) => !ammoStoreMount(b.placedObjectId));
   if (bound.length !== kept.length + gone.length)
     fail("This ship cannot be changed here");
-  return { kept, gone, fresh: now.filter(({ id }) => !old.has(id)) };
+  return {
+    kept,
+    gone,
+    fresh: now.filter(({ id }) => !old.has(id)),
+    lines: linesInDesign(ctx, ship.id, design, after, catalog),
+  };
 }
 type Storage = ReturnType<typeof matchStorage>;
 
 /** Every box goes to its place in the new design, before the ship stands: its mass counts there. */
 export function moveStorage(
-  { db }: Context,
+  ctx: Context,
   { ship, deck }: Berthed,
   storage: Storage,
 ) {
+  const { db } = ctx;
+  // They ran on the power of the ship as it was, up to now.
+  settleLines(ctx, storage.lines);
   for (const row of [
     ...db.instanceInventoryBinding.by_instance.filter(ship.id),
   ])
@@ -451,8 +461,10 @@ export function moveStorage(
 export function settleStorage(
   ctx: Context,
   { ship, deck }: Berthed,
-  { kept, fresh }: Storage,
+  { kept, fresh, lines }: Storage,
 ) {
+  // Before the crates, which have to stand beside them.
+  const ofLines = moveLines(ctx, ship.id, lines);
   const { db } = ctx,
     instance = db.constructionInstance.id.find(ship.id)!,
     { revision } = instance,
@@ -525,11 +537,14 @@ export function settleStorage(
   }
   // What somebody dropped lies where it lay.
   const boxes = new Set(
-    [...kept.map((k) => k.containerId), ...crates.map((c) => c.id)].flatMap(
-      (id) =>
-        [...db.inventoryContainerScope.by_root.filter(id)].map(
-          (s) => s.containerId,
-        ),
+    [
+      ...kept.map((k) => k.containerId),
+      ...crates.map((c) => c.id),
+      ...ofLines,
+    ].flatMap((id) =>
+      [...db.inventoryContainerScope.by_root.filter(id)].map(
+        (s) => s.containerId,
+      ),
     ),
   );
   const rounds = new Set(ammoBoxes(db, ship.id).values());
@@ -966,27 +981,31 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
   });
 }
 
+const DESIGN_UPGRADE = "ship-design-upgrade:";
 /** All recorded Ship Hall command batches for a ship, in chronological order (#1065). */
 export function shipBuildHistory(db: Db, shipId: string): VesselCommand[][] {
-  return [...db.shipBuild.by_ship.filter(shipId)]
-    .sort((a, b) =>
-      a.createdMicros !== b.createdMicros
-        ? a.createdMicros < b.createdMicros
-          ? -1
-          : 1
-        : a.id < b.id
-          ? -1
-          : a.id > b.id
-            ? 1
-            : 0,
-    )
-    .flatMap((row) => {
-      try {
-        return [readVesselCommands(JSON.parse(row.commands))];
-      } catch {
-        return [];
-      }
-    });
+  const rows = [...db.shipBuild.by_ship.filter(shipId)].sort((a, b) =>
+    a.createdMicros !== b.createdMicros
+      ? a.createdMicros < b.createdMicros
+        ? -1
+        : 1
+      : a.id < b.id
+        ? -1
+        : a.id > b.id
+          ? 1
+          : 0,
+  );
+  // The row of an update holds everything that was ordered before it, so the list starts there.
+  const start = rows
+    .map(({ operationId }) => operationId.startsWith(DESIGN_UPGRADE))
+    .lastIndexOf(true);
+  return rows.slice(Math.max(0, start)).flatMap((row) => {
+    try {
+      return [readVesselCommands(JSON.parse(row.commands))];
+    } catch {
+      return [];
+    }
+  });
 }
 
 /** Plan upgrading a ship to the newest bundled revision of its prefab design, if newer (#1065). */
@@ -999,7 +1018,10 @@ function designUpgradeFor(
 ) {
   const latest = latestOverride ?? prefabById(design.id);
   if (!latest || latest.revision <= design.revision) return undefined;
-  const base = prefabById(design.id, BigInt(design.revision));
+  // The server only has the plan of today at hand. Compared with that one, everything it did away
+  // with would count as a wish of the owner (#1603). Then what the owner ordered is asked.
+  const known = prefabById(design.id, BigInt(design.revision)),
+    base = known?.revision === design.revision ? known : undefined;
   const history = shipBuildHistory(db, shipId);
   return planDesignUpgrade({
     current: design,
@@ -1033,7 +1055,7 @@ export function upgradeChangedShip(
     shipId,
     args.expectedInstanceRevision.toString(),
   ]);
-  const operationId = `ship-design-upgrade:${args.operationId}`;
+  const operationId = `${DESIGN_UPGRADE}${args.operationId}`;
   const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
   if (receipt.replay) return;
   const { place, shop } = servedAt(ctx, actor, SHIP_BUILD_SHOP_ID);

@@ -97,6 +97,8 @@ export interface DraftDesign {
   readonly revision?: number;
   /** Stable design identifier shared across revisions of the same design. */
   readonly designId?: string;
+  /** Jump gates of a star system, so that one elsewhere can lead to them. */
+  readonly gates?: readonly { readonly id: string; readonly name: string }[];
 }
 export interface DraftList {
   readonly drafts: readonly DraftRow[];

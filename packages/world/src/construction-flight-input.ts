@@ -1,3 +1,4 @@
+import { isMachineBox } from "@sidereal/sim/machine-box";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import {
   LINE_CRATE_TARE_KG,
@@ -33,7 +34,7 @@ import {
 } from "@sidereal/sim/flight-definition";
 import { legacyInventorySnapshot } from "./scoped-inventory-authority";
 import {
-  readShipPrefab,
+  sharedShipPrefab,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { powerSupplyOf } from "./ship-power";
@@ -81,7 +82,10 @@ class FlightSource {
   prefabDocument(): ShipPrefabDocumentV1 {
     if (!isPrefabConstruction(this.document))
       throw Error("prefab-flight-source");
-    return (this.prefab ??= readShipPrefab(this.document.prefab.document));
+    return (this.prefab ??= sharedShipPrefab(
+      this.document.prefab.document,
+      this.document.prefab.catalog,
+    ));
   }
   /** Storage socket centres (ship-local m) by socket key for the current furnishing layout. */
   socketCentres(overridesJson: string, overrides: FurnishingOverrides) {
@@ -510,6 +514,8 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
   // Its historical owner key is not a reason to omit it from ship mass.
   for (const root of ctx.db.inventoryContainer.by_ship.filter(shipId)) {
     if (root.parentItemId || root.carried || roots.has(root.id)) continue;
+    // Goods in a machine count with its line.
+    if (isMachineBox(root.id)) continue;
     const scope = ctx.db.inventoryContainerScope.containerId.find(root.id);
     if (scope?.rootKind === "instance")
       throw Error("unbound-flight-cargo-root");

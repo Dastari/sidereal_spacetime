@@ -184,6 +184,10 @@ const AUTHORED = groups({
     "phase-quartz-lattice",
     "hull-paint",
     "silicon-wafer",
+    "distilled-water",
+    "greens",
+    "med-gel",
+    "liquid-oxygen",
   ],
   "material material.part": [
     "pressure-vessel",

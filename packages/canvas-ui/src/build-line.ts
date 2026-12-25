@@ -88,12 +88,12 @@ export function buildLineLayout(view: Rect, tools: number) {
   const barW = Math.min(wide ? 700 : 720, view.w - 2 * edge);
   const stacked = barW < 560;
   // Names need room for a word: as many rows as that takes, up to half the screen.
-  const most = Math.floor((view.h / 2 - (stacked ? 150 : 78)) / 46);
+  const most = Math.floor((view.h / 2 - (stacked ? 158 : 78)) / 46);
   const rows = Math.max(
     1,
     Math.min(most, Math.ceil(places / Math.floor((barW - 14) / 84))),
   );
-  const barH = wide ? 106 : (stacked ? 150 : 78) + 46 * rows;
+  const barH = wide ? 106 : (stacked ? 158 : 78) + 46 * rows;
   const bar = {
     x: view.x + view.w - edge - barW,
     y: view.y + view.h - edge - barH,
@@ -153,7 +153,7 @@ export function buildLineLayout(view: Rect, tools: number) {
     x: row.x,
     y: bar.y + 14 + 46 * rows,
     w: stacked ? row.w : row.w - 342,
-    h: stacked ? 78 : 60,
+    h: stacked ? 86 : 60,
   };
   return { wide, stacked, panel: undefined, bar, list, buttons, text };
 }
@@ -302,10 +302,14 @@ export function drawBuildLine(
         size: two.clipped ? 13 : 14,
       }),
     );
+  // Without the list of prices beside it, the bar says what the chosen piece costs.
+  const tool = tools.find(({ id }) => id === state.selected);
+  const cost = tool && `${tool.name}: ${tool.text}`;
+  const { note } = state;
   if (one || !two.clipped)
     drawText(
       ui,
-      wide ? state.price : state.price || state.note,
+      wide ? state.price : state.price || cost || note,
       text.x + 32,
       text.y + (one ? 24 : 31),
       {
@@ -315,13 +319,25 @@ export function drawBuildLine(
         width: room,
       },
     );
+  // On a phone what the room has left finds a line of its own.
+  const left = stacked && one && !state.price && !!cost && !!note;
+  if (left)
+    drawText(ui, note, text.x + 32, text.y + 42, {
+      size: 12,
+      least: 11,
+      color: palette.muted,
+      width: room,
+    });
   if (!wide)
     clampLines(ui, state.metal, room, stacked && one ? 2 : 1, 12).lines.forEach(
       (line, i) =>
-        drawText(ui, line, text.x + 32, text.y + (one ? 44 : 47) + i * 16, {
-          size: 12,
-          color: palette.muted,
-        }),
+        drawText(
+          ui,
+          line,
+          text.x + 32,
+          text.y + (left ? 59 : one ? 44 : 47) + i * (left ? 14 : 16),
+          { size: 12, color: palette.muted },
+        ),
     );
   const [turn, clear, build] = buttons;
   const press = (what: "turn" | "clear" | "build") => () => {

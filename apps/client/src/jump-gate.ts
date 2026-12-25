@@ -44,13 +44,12 @@ import {
 import {
   GATE_LANE_M,
   gateAdvice,
-  gateApproach,
+  gateWait,
   gateFare,
   gateLaneOf,
   gateThrow,
   gateToWorld,
   gateWayM,
-  gateWait,
   inGate,
 } from "@sidereal/sim/jump-gate";
 import { DEFAULT_TRANSIT_DURATIONS_MICROS } from "@sidereal/sim/transit-gate";
@@ -125,6 +124,12 @@ const systemName = (id: string) =>
   id === HOME_SYSTEM
     ? "Bosona"
     : STAR_SYSTEMS.find((system) => system.id === id)?.name;
+const endOf = (
+  gate: Pick<Gate, "systemId" | "destinationSystemId">,
+): string | undefined =>
+  gate.destinationSystemId === gate.systemId
+    ? undefined
+    : systemName(gate.destinationSystemId);
 const onTheWay = (
   to: string,
   row: {
@@ -487,8 +492,8 @@ export function jumpGateScene(db: Db):
   };
 }
 
-/** The gate the pilot's ship uses now, or the nearest one. */
-function gateNear(db: Db) {
+/** This gate, or without one the gate the pilot's ship uses now or the nearest one. */
+export function gateNear(db: Db, gateId?: string) {
   const actor = activeCharacter(db),
     ship = actor?.connected && db.visibleShipMotion.shipId.find(actor.shipId);
   if (!ship) return;
@@ -496,9 +501,11 @@ function gateNear(db: Db) {
   for (const gate of db.visibleTransitGates.iter()) {
     const look = gateLook(gate.look);
     if (!look || gate.systemId !== ship.systemId) continue;
+    if (gateId !== undefined && gate.gateId !== gateId) continue;
     const mine = gate.activeShipId === ship.shipId && using(gate.phase),
       rangeM = mine ? 0 : Math.hypot(gate.x - ship.x, gate.y - ship.y);
-    if (rangeM < (near?.rangeM ?? PANEL_RANGE_M)) near = { gate, look, rangeM };
+    if (rangeM < (near?.rangeM ?? (gateId ? Infinity : PANEL_RANGE_M)))
+      near = { gate, look, rangeM };
   }
   return near && { ...near, ship };
 }
@@ -600,22 +607,39 @@ function jumpDrivePanel(
   });
 }
 
-/** For the HUD, while the player is in the pilot seat near a gate or aboard a ship with a jump drive. */
-export function gatePanel(
+/** For the HUD, at the helm of a ship with a jump drive. Near a gate the drive has nothing to say:
+ * it does not start there. */
+export function jumpDriveHud(
   db: Db,
   pilot: boolean,
   request: { pending: boolean; error: string },
   waypoint?: JumpDriveWaypoint,
 ): DockingPanelState | undefined {
-  if (!pilot) return;
-  const own = ownJumpDrive(db);
-  if (own && isJumpDriveActivePhase(own.drive.phase)) {
-    return jumpDrivePanel(db, own, request, waypoint);
-  }
-  const near = gateNear(db);
-  if (!near) {
-    return own ? jumpDrivePanel(db, own, request, waypoint) : undefined;
-  }
+  const own = pilot ? ownJumpDrive(db) : undefined;
+  if (!own || (!isJumpDriveActivePhase(own.drive.phase) && gateNear(db)))
+    return;
+  return jumpDrivePanel(db, own, request, waypoint);
+}
+
+export interface GateState {
+  /** Its state in a word; empty while the way there is what counts. */
+  title: string;
+  tone: "ready" | "wait" | "stop";
+  /** What is missing, or what goes on. */
+  text: string;
+  /** The star system, or the gate at the other end inside this one. */
+  leadsTo: string;
+  /** Credits for this ship; undefined while nobody asks. */
+  fare?: number;
+  command?: { id: GateCommand; text: string };
+  approach?: NonNullable<DockingPanelState["approach"]>;
+  /** The autopilot can still bring the ship nearer to the place before the light. */
+  away: boolean;
+}
+/** One gate as the pilot of this ship finds it, for its window. */
+export function gateState(db: Db, gateId?: string): GateState | undefined {
+  const near = gateNear(db, gateId);
+  if (!near) return;
   const { gate, look, rangeM, ship } = near,
     out = db.visibleTransitGates.gateId.find(gate.destinationGateId),
     mine = gate.activeShipId === ship.shipId,
@@ -624,19 +648,18 @@ export function gatePanel(
     distanceM = Math.hypot(wait.x - ship.x, wait.y - ship.y);
   const state = (
     title: string,
-    tone: NonNullable<DockingPanelState["gate"]>["tone"],
+    tone: GateState["tone"],
     text: string,
-    command?: { id: GateCommand; text: string },
-  ): DockingPanelState => ({
-    station: gate.name,
-    rangeM,
-    phase: "",
-    free: [],
-    berthId: "",
-    queue: 0,
-    pending: request.pending,
-    error: request.error || undefined,
-    gate: { title, tone, text, command },
+    command?: GateState["command"],
+    fare?: number,
+  ): GateState => ({
+    title,
+    tone,
+    text,
+    command,
+    fare,
+    leadsTo: endOf(gate) || out?.name || "another gate",
+    away: rangeM > look.waitM * 1.5,
     approach:
       rangeM > 0 && rangeM < 2000 && !mine && !arriving
         ? {
@@ -671,10 +694,7 @@ export function gatePanel(
           "On the way",
           "ready",
           onTheWay(
-            (gate.destinationSystemId !== gate.systemId &&
-              systemName(gate.destinationSystemId)) ||
-              out?.name ||
-              "the other gate",
+            endOf(gate) || out?.name || "the other gate",
             gate,
             clockOf(ship, [gate]),
           ),
@@ -689,31 +709,24 @@ export function gatePanel(
     money = purse({ db }, CREDITS)?.balance,
     { fare, short } = sizeClass
       ? gateFare(look.fares, sizeClass, gate.systemId, money ?? Infinity)
-      : { fare: 0, short: 0 },
-    leads = `Leads to ${out?.name ?? "another gate"}. ${fare ? `${fare} credits` : "Free"}.`;
+      : { fare: 0, short: 0 };
+  if (short)
+    return state(
+      "",
+      "wait",
+      `You need ${short} more credits.`,
+      undefined,
+      fare,
+    );
   if (rangeM > FLY_THERE_M)
-    return state("", "ready", leads, { id: "fly", text: "Fly to the gate" });
-  const missing = short
-    ? `You need ${short} more credits`
-    : gateAdvice(gate, look, ship);
+    return state("", "ready", "", { id: "fly", text: "Fly to the gate" }, fare);
+  const missing = gateAdvice(gate, look, ship);
   return missing
-    ? state("", "wait", `${missing}.`)
-    : state("Ready", "ready", leads, { id: "open", text: "Open the gate" });
+    ? state("", "wait", `${missing}.`, undefined, fare)
+    : state("Ready", "ready", "", { id: "open", text: "Open the gate" }, fare);
 }
 
-/** One panel for the pilot near a station and a gate: the nearer of the two. A ship that a station has
- * given a berth keeps the station's, and its own jump through the gate (range 0) goes before everything. */
-export function nearerPanel(
-  station: DockingPanelState | undefined,
-  gate: DockingPanelState | undefined,
-) {
-  if (!station || !gate) return station ?? gate;
-  return !gate.rangeM || (!station.phase && gate.rangeM < station.rangeM)
-    ? gate
-    : station;
-}
-
-/** What the pilot asks of the gate or jump drive. `send` runs one request at a time. */
+/** What the pilot asks of this gate, or without one of the ship's own jump drive. `send` runs one request at a time. */
 export const createGateCommand =
   (
     send: (run: (c: DbConnection) => Promise<unknown>) => void,
@@ -721,18 +734,14 @@ export const createGateCommand =
     flyTo: (point?: { x: number; y: number }) => void,
     getWaypoint?: () => JumpDriveWaypoint | undefined,
   ) =>
-  (command: GateCommand) =>
+  (command: GateCommand, of?: string) =>
     send(async (c) => {
-      const own = ownJumpDrive(c.db);
-      const near =
-        own && isJumpDriveActivePhase(own.drive.phase)
-          ? undefined
-          : gateNear(c.db);
+      const near = of ? gateNear(c.db, of) : undefined;
       if (near) {
         const { gate, look, ship } = near,
           operationId = createOperationId(),
           { gateId } = gate;
-        if (command === "fly") flyTo(gateApproach(gate, look, ship));
+        if (command === "fly") flyTo(gateWait(gate, look));
         else if (command === "open") {
           // Else it would fly back to the old goal on the other side.
           flyTo();
@@ -744,6 +753,7 @@ export const createGateCommand =
         } else await c.reducers.cancelShipTransit({ operationId, gateId });
         return;
       }
+      const own = of ? undefined : ownJumpDrive(c.db);
       if (!own) return;
       const { ship } = own,
         operationId = createOperationId();

@@ -59,6 +59,7 @@ import {
 } from "@sidereal/sim/eva";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { GUN_PLATFORM, platformAim } from "@sidereal/sim/gun-platform";
+import { shootRock } from "./rock-shots";
 import { applyShipStrike, readState, save, type State } from "./ship-strike";
 import { findHitShipSalvageDrone } from "./ship-salvage-drone";
 import {
@@ -881,6 +882,17 @@ export function resolve(
     damage = result.damage;
     offsetM = result.offsetM;
     noteStationHit(ctx, hit.shipId, shipId);
+  } else if (trace?.blockedBy) {
+    const [x, y] = shipToWorld(field!.source, mountOrigin(rig.doc, arc)),
+      angle = field!.source.heading + heading;
+    shootRock(ctx, {
+      ...{ shipId, systemId: field!.source.systemId, rockId: trace.blockedBy },
+      x: x - Math.sin(angle) * trace.distanceM,
+      y: y + Math.cos(angle) * trace.distanceM,
+      damage:
+        shot.damagePerShot * mountDamageFactor(arc, trace.distanceM, variant),
+      kind: weapon.damageType,
+    });
   }
   ammo.commit();
   if (bank) ctx.db.shipRailCharge.key.update(dissipated(bank));
@@ -928,7 +940,8 @@ export function resolve(
           droneHit?.distanceM ??
           Math.max(0, trace.distanceM - offsetM))
         : mountTraceRange(arc, variant),
-    hit: !launched && (!!intercept || !!droneHit || !!hit || !!trace?.blocked),
+    hit:
+      !launched && (!!intercept || !!droneHit || !!hit || !!trace?.blockedBy),
   };
   const traces = ctx.db.shipMountTrace;
   if (previous) traces.key.update(visible);
@@ -1359,7 +1372,7 @@ export function stepPlatformDefense(
       if (bearing === undefined) continue;
       const trace = traceMount(ctx, source, rig.doc, gun, bearing, field);
       // It may miss, but never into somebody else or a rock.
-      const missed = !trace.hit && !trace.blocked;
+      const missed = !trace.hit && !trace.blockedBy;
       // resolve rechecks the first hull before spending rounds or heat.
       // It also limits traverse from the last accepted trace per turret.
       const error = resolve(

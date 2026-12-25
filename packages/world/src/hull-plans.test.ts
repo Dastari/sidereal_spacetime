@@ -108,38 +108,27 @@ beforeAll(() => {
   });
 }, 120_000);
 
-it("gives every character XS and S, gates plans above S to testers, and never blocks editing an existing larger ship within its size", () => {
+it("gives every character XS and S, shows everybody the way to M, and never blocks editing an existing larger ship within its size", () => {
   const [row] = world.harness.withReducerTx(session.auth, (ctx) =>
     ownHullPlans(ctx),
   );
   expect(row).toMatchObject({
     characterId: me,
     highestPlan: "S",
-    canUseAboveS: false,
+    canUseAboveS: true,
   });
   const parsed = JSON.parse(row!.summaryJson);
   expect(parsed.owned.map((p: any) => p.id)).toEqual(["XS", "S"]);
-  expect(parsed.gatedAboveS).toBe(true);
-  expect(parsed.next).toBeUndefined();
+  expect(parsed.gatedAboveS).toBe(false);
+  expect(parsed.next).toMatchObject({ plan: "M" });
   expect(counter().hullPlans?.owned.map((p) => p.id)).toEqual(["XS", "S"]);
 
-  // Non-tester cannot deliver trials, claim M, or move a ship up to M.
+  // Nobody gets the plan, or a ship of that size, before the work is done.
   expect(() =>
     world.harness.withReducerTx(session.auth, (ctx) =>
-      worldModule.deliverHullPlanTrial(ctx, {
-        definitionId: "alloy-sheet",
-        quantity: 10,
-        operationId: `non-tester-trial-${++ops}`,
-      }),
+      worldModule.claimHullPlan(ctx, { operationId: `too-early-${++ops}` }),
     ),
-  ).toThrow(/testers/i);
-  expect(() =>
-    world.harness.withReducerTx(session.auth, (ctx) =>
-      worldModule.claimHullPlan(ctx, {
-        operationId: `non-tester-claim-${++ops}`,
-      }),
-    ),
-  ).toThrow(/testers/i);
+  ).toThrow(/experience|skill|work/i);
   const resizeRev = instance().revision;
   expect(() =>
     world.harness.withReducerTx(session.auth, (ctx) =>
@@ -147,12 +136,12 @@ it("gives every character XS and S, gates plans above S to testers, and never bl
         shipId: S,
         expectedInstanceRevision: resizeRev,
         targetSizeClass: "M",
-        operationId: `non-tester-resize-${++ops}`,
+        operationId: `too-early-resize-${++ops}`,
       }),
     ),
-  ).toThrow(/testers/i);
+  ).toThrow(/plan/i);
 
-  // Even as a non-tester with only S, an owner who already owns a size-L ship can edit it within L.
+  // With only S, an owner who already owns a size-L ship can edit it within L.
   expect(() =>
     world.harness.withReducerTx(session.auth, (ctx) =>
       assertShipSizeAllowed(ctx, me, "L", "L"),
@@ -160,17 +149,7 @@ it("gives every character XS and S, gates plans above S to testers, and never bl
   ).not.toThrow();
 }, 120_000);
 
-it("credits non-daily-bonus XP via the single progression hook, rejects bought shop goods for trial, and unlocks M + ship size-up for testers", () => {
-  // Admit this player to the same tester gate used by jump gates.
-  operator((ctx) => {
-    const ch = ctx.db.character.id.find(me)!;
-    ctx.db.stationTester.insert({
-      owner: ch.owner,
-      addedBy: ctx.sender,
-      addedMicros: 0n,
-    });
-  });
-
+it("credits non-daily-bonus XP via the single progression hook, rejects bought shop goods for trial, and unlocks M + ship size-up", () => {
   // Single XP hook: earned (non-daily-bonus) experience credits planXpSinceUnlock starting at 0.
   let earned = 0;
   operator((ctx) => {

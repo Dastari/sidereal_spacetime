@@ -450,6 +450,33 @@ it("sells ore by the kilogram, as much as the shop has room and money for", asyn
   expect(offer(0, 0n).item.refusal).toMatch(/money/);
   expect(offer(0, 50n).item.cargo).toMatch(/money for \d+ kg/);
 });
+it("shows the player's own order first, with its time, and no second one can be taken (#1438)", () => {
+  const order = {
+    ...{ shopId: "hull-and-paint", quantity: 100, credits: 60n },
+    ...{ state: "open", have: 0, refusal: "" },
+  };
+  world("hull-and-paint", {
+    visibleStationOrders: [
+      { ...order, id: "a", definitionId: "iron-ore" },
+      { ...order, id: "b", definitionId: "silica", state: "taken" },
+      { ...order, id: "c", definitionId: "nickel-ore", state: "mine" },
+      { ...order, id: "d", definitionId: "iron-ingot", shopId: "general" },
+    ],
+    ownQuests: [
+      {
+        ...{ questId: "order:c", state: "active" },
+        endsMicros: BigInt(NOW + 90_000) * 1000n,
+      },
+    ],
+  });
+  expect(
+    windows.read().orders.map((o: any) => [o.id, o.leftS, o.refusal]),
+  ).toEqual([
+    ["c", 90, undefined],
+    ["a", undefined, "You have an order"],
+    ["b", undefined, "You have an order"],
+  ]);
+});
 it("offers the ships of the yard with their price, and loads freight into the ship one came with", async () => {
   const w = world("ship-hall", {
     ownStationBerth: [

@@ -7,6 +7,7 @@ import {
   machineLayout,
   goesToFreight,
   transportFor,
+  machineName,
   type MachineSize,
 } from "@sidereal/content/factory";
 import {
@@ -244,20 +245,13 @@ export interface MachineActions {
   /** Stop the order once the batch in the machine is finished. */
   readonly stop?: () => void;
   readonly dismissRefusal?: () => void;
+  /** Open what lies in it as a storage. */
+  readonly openStorage?: () => void;
   /** Show the machines and belts this one is linked to. */
   readonly showLine?: () => void;
 }
 
-export { FACILITY_NAMES };
-const SIZE_NAMES: Readonly<Record<MachineSize, string>> = {
-  sm: "Small",
-  md: "Medium",
-  lg: "Large",
-  xl: "Extra large",
-};
-export const machineName = (facility: Facility, size: MachineSize) => {
-  return `${SIZE_NAMES[size]} ${inSentence(FACILITY_NAMES[facility])}`;
-};
+export { FACILITY_NAMES, machineName };
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const total = (bin: Readonly<Record<string, number>>) =>
   Object.values(bin).reduce((sum, n) => sum + n, 0);

@@ -18,7 +18,11 @@ import {
   projectContacts,
   type RadarContact,
 } from "./fire-envelope";
-import { projectTracks, type SpaceTrack } from "./space-projection";
+import {
+  projectTracks,
+  type SpaceTrack,
+  type Sphere,
+} from "./space-projection";
 import { createHelmAim, pointerHeading, type PilotMount } from "./helm-aim";
 import type { MountAudio } from "./game-sound";
 import {
@@ -95,6 +99,7 @@ import {
 } from "./object-on-screen";
 import { isMassive } from "@sidereal/sim/rock-carving";
 import { createMagazineStock } from "./magazine-stock";
+import { createCabinLife } from "./cabin-life";
 import { createShipRacks } from "./ship-racks";
 import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
 export type { ShipCargoPlacement } from "./ship-cargo";
@@ -108,6 +113,7 @@ import {
   type LocalLightLimit,
 } from "./local-light-budget";
 import { createAntialiasing } from "./antialiasing-pipeline";
+import { createTargetView } from "./target-view";
 import { protectCameraTextures } from "./camera-texture-recovery";
 import { createRenderEngine } from "./render-engine";
 import { guardShaderDisposal } from "./shader-disposal";
@@ -627,6 +633,13 @@ export interface WorldOptions {
     /** Lane lights, gates and collars of the station nearby. */
     docks?: () => StationDockingState | undefined;
     /** Jump gates, the jump the player's ship makes, and any fitted jump drive tank size. */
+    /** The station or gate whose ground plan holds this point of the plane, with so much to spare
+     * (m), as the key it is selected by. */
+    placeAt?: (x: number, y: number, slackM: number) => string | undefined;
+    /** Middle and radius of a station or gate by that key, for its frame. */
+    placeOf?: (
+      key: string,
+    ) => { x: number; y: number; radius: number } | undefined;
     gates?: () =>
       | {
           gates: readonly JumpGateState[];
@@ -1072,6 +1085,8 @@ async function buildWorld(
     | Awaited<ReturnType<typeof loadNativeStairEgress>>
     | StationVessel;
   let installedDeck: LoadedDeck | undefined;
+  /** The same, also after the owner moved furniture. */
+  let shownDeck: LoadedDeck | undefined;
   const evaReturn = createEvaReturn<{
     root: TransformNode;
     loaded: LoadedDeck;
@@ -1099,7 +1114,7 @@ async function buildWorld(
             vesselRoot,
             options.construction!,
           )));
-      installedDeck = loaded;
+      installedDeck = shownDeck = loaded;
       installed = loaded.placements;
       imported = { meshes: loaded.meshes };
       walkingElevation = loaded.walkingElevation;
@@ -1512,9 +1527,9 @@ async function buildWorld(
     }
     return pick.id;
   }
-  function pickStationOutside(event: PointerEvent) {
-    const targets = docks.outsideTargets();
-    if (!targets.length) return undefined;
+  /** What the player means in space with this click: small things before the station or gate
+   * they are at, and planets, which lie under everything, last. */
+  function pickTarget(event: { clientX: number; clientY: number }) {
     const rect = canvas.getBoundingClientRect();
     const ray = scene.createPickingRay(
       event.clientX - rect.left,
@@ -1522,41 +1537,12 @@ async function buildWorld(
       Matrix.Identity(),
       camera,
     );
-    const pick = spacePick(
-      ray.origin,
-      ray.direction,
-      (2 * Math.tan(camera.fov / 2)) / rect.height,
-      spaceSight(ray.origin, ray.direction.normalize()).at + 4,
-    );
-    for (const t of targets) pick.offer(t.id, t.x, t.y, t.z, t.radius);
-    return pick.id;
-  }
-  function pickExterior(event: PointerEvent, maxDistance?: number) {
-    const own = prefabPicker?.pick(event, maxDistance);
-    if (own) return own;
-    if (state.eva && !focusedBodyId)
-      return pickSalvage(event) ?? pickStationOutside(event);
-    if (
-      state.interior ||
-      state.eva ||
-      focusedBodyId ||
-      (event.button === 0 && state.pilotMounts?.length)
-    )
-      return state.interior ? pickSalvage(event) : undefined;
-    const rect = canvas.getBoundingClientRect();
-    const ray = scene.createPickingRay(
-      event.clientX - rect.left,
-      event.clientY - rect.top,
-      Matrix.Identity(),
-      camera,
-    );
-    const pick = spacePick(
-      ray.origin,
-      ray.direction,
-      (2 * Math.tan(camera.fov / 2)) / rect.height,
+    const { origin } = ray,
+      direction = ray.direction.normalize(),
+      slope = (2 * Math.tan(camera.fov / 2)) / rect.height,
       // The own hull, a station or a planet may stand in front.
-      spaceSight(ray.origin, ray.direction.normalize()).at,
-    );
+      seen = spaceSight(origin, direction).at + 4;
+    const pick = spacePick(origin, direction, slope, seen);
     for (const m of state.missiles ?? []) {
       const p = mountEffects.missilePosition(m.id);
       if (p)
@@ -1585,18 +1571,100 @@ async function buildWorld(
       pick.offer("salvage:" + item.id, item.x, item.y, item.z, item.radius);
     for (const t of docks.outsideTargets())
       pick.offer(t.id, t.x, t.y, t.z, t.radius);
-    for (const body of visibleBodies(performance.now())) {
-      const p = environment.bodyPosition(body.id);
-      if (p)
-        pick.offer(
-          (body.kind === "asteroid" ? "asteroid:" : "space:body:") + body.id,
-          p.x,
-          p.y,
-          p.z,
-          body.radius,
-        );
+    const bodies = visibleBodies(performance.now());
+    const offerBodies = (rocks: boolean, to: typeof pick) => {
+      for (const body of bodies) {
+        if ((body.kind === "asteroid") !== rocks) continue;
+        const p = environment.bodyPosition(body.id);
+        if (p)
+          to.offer(
+            (rocks ? "asteroid:" : "space:body:") + body.id,
+            p.x,
+            p.y,
+            p.z,
+            body.radius,
+          );
+      }
+    };
+    offerBodies(true, pick);
+    if (pick.id) return pick.id;
+    // Where the click meets the plane that everybody flies in.
+    const t = direction.y < 0 ? -origin.y / direction.y : 0;
+    const place =
+      t > 0
+        ? options.sharedWorld?.placeAt?.(
+            origin.x + direction.x * t + displayed.x,
+            displayed.y - (origin.z + direction.z * t),
+            Math.max(4, t * slope * 12),
+          )
+        : undefined;
+    if (place) return place;
+    const behind = spacePick(origin, direction, slope, seen);
+    offerBodies(false, behind);
+    return behind.id;
+  }
+  /** The sphere of a target in the scene, from the pose drawn this frame. */
+  function locateTarget(
+    kind: string,
+    id: string,
+    bodies = visibleBodies(performance.now()),
+  ): Sphere | "gone" | "hidden" | undefined {
+    if (kind === "ship") {
+      const b = remoteShips?.pickBounds(id);
+      if (b) {
+        const { x, y, z } = b.center;
+        return { x, y: y + 1.5, z, radius: b.radius };
+      }
+      return !sharedShips ||
+        sharedShips.store
+          .getSnapshot()
+          .shipMotion.some((row) => row.shipId === id)
+        ? undefined
+        : "gone";
     }
-    return pick.id;
+    if (kind === "missile") {
+      const p = mountEffects.missilePosition(id);
+      if (p)
+        return {
+          x: p.x - displayed.x,
+          y: p.height,
+          z: displayed.y - p.y,
+          radius: 0.8,
+        };
+      return state.missiles?.some((m) => m.id === id) ? undefined : "gone";
+    }
+    if (kind === "salvage") {
+      const p = salvagePiles.worldPositions().find((row) => row.id === id);
+      return p && { x: p.x, y: p.y, z: p.z, radius: p.radius };
+    }
+    if (kind === "gate" || kind === "station") {
+      const p = options.sharedWorld?.placeOf?.(`space:${kind}:${id}`);
+      return (
+        p && {
+          x: p.x - displayed.x,
+          y: 0,
+          z: displayed.y - p.y,
+          radius: p.radius,
+        }
+      );
+    }
+    if (kind === "field") return undefined;
+    // Distant bodies stay on the chart without a drawn model.
+    const body = bodies.find((row) => row.id === id);
+    const p = body && environment.bodyPosition(id);
+    return p ? { x: p.x, y: p.y, z: p.z, radius: body.radius } : "hidden";
+  }
+  function pickExterior(event: PointerEvent, maxDistance?: number) {
+    const own = prefabPicker?.pick(event, maxDistance);
+    if (own) return own;
+    if (state.interior) return pickSalvage(event);
+    if (
+      focusedBodyId ||
+      // There the left button is the trigger. The client asks `targetAtPointer` before it fires.
+      (event.button === 0 && !state.eva && state.pilotMounts?.length)
+    )
+      return undefined;
+    return pickTarget(event);
   }
   const selectionBlocked = () =>
     (options.blocksCameraInput?.() ?? false) ||
@@ -1627,6 +1695,10 @@ async function buildWorld(
   );
   groundMeshes = groundItems.meshes;
   const screenBounds = createScreenBounds(scene, shipRoot);
+  const targetView = createTargetView(scene, camera, (kind, id) => {
+    const at = focusedBodyId ? undefined : locateTarget(kind, id);
+    return typeof at === "object" ? at : undefined;
+  });
   /** A point of the world on the canvas, in CSS pixels. */
   const pointOnScreen = (at: Vector3) => {
     const p = Vector3.Project(
@@ -2129,7 +2201,9 @@ async function buildWorld(
   };
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
-  let drag: { id: number; x: number; y: number; moved: boolean } | undefined;
+  let drag:
+    | { id: number; x: number; y: number; moved: boolean; turns: boolean }
+    | undefined;
   const viewTurns = () => state.interior || !!state.eva || !!focusedBodyId;
   const turnView = (dx: number, dy: number) => {
     if (focusedBodyId) observation.drag(dx, dy);
@@ -2145,7 +2219,13 @@ async function buildWorld(
       return;
     e.preventDefault();
     canvas.focus({ preventScroll: true });
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+    drag = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      moved: false,
+      turns: viewTurns(),
+    };
     canvas.setPointerCapture(e.pointerId);
   };
   const move = (e: PointerEvent) => {
@@ -2157,7 +2237,7 @@ async function buildWorld(
       return;
     }
     turnView(e.clientX - drag.x, e.clientY - drag.y);
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: true };
+    drag = { ...drag, x: e.clientX, y: e.clientY, moved: true };
   };
   const up = (event?: Event) => {
     if (!drag || (event && "pointerId" in event && event.pointerId !== drag.id))
@@ -2300,6 +2380,21 @@ async function buildWorld(
       : undefined;
   let shipRacks = mountRacks();
   const magazineStock = createMagazineStock();
+  const mountCabinLife = () =>
+    options.construction && prefabBinding
+      ? createCabinLife(scene, vesselRoot, {
+          shipId: options.construction.instanceId,
+          floor: walkingElevation,
+          doc: prefabBinding.doc,
+          catalog: prefabBinding.catalog,
+        })
+      : undefined;
+  let cabinLife = mountCabinLife();
+  /** The own character and the crewmates in sight. Ship metres. */
+  const bodiesOnDeck = () => [
+    ...(state.eva ? [] : [{ x: displayed.localX, y: displayed.localY }]),
+    ...(state.crewmates ?? []).map((c) => ({ x: c.localX, y: c.localY })),
+  ];
   let firstFrame = true;
   const firstFrameGate = createFirstFrameGate(scene);
   /** The same for the rooms of a station, which the loading screen waits for. */
@@ -3060,6 +3155,20 @@ async function buildWorld(
       prefabView?.darkRooms?.() ?? 0,
       prefabView?.unlitRooms?.() ?? 0,
     );
+    if (
+      cabinLife?.update(
+        {
+          bodies: cabinShown && vesselPresented ? bodiesOnDeck() : undefined,
+          shows: (x, y) => roomShown(x, y, false),
+          power: (prefabView?.unlitRooms?.() ?? 0) < 0.5,
+          still: !!state.reducedMotion,
+        },
+        dt,
+      )
+    ) {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    }
     // Per-actuator exhaust from the achieved allocation (own ship; FLIGHT-IFCS).
     prefabView?.updateExhaust(
       state.flightActuators ?? [],
@@ -3074,10 +3183,7 @@ async function buildWorld(
       // the leaves still finish their stroke inside the airlock cycle window.
       dt: vesselPresented ? Math.min(engine.getDeltaTime() / 1000, 1) : 1,
       cycle: state.airlockCycle ?? null,
-      actors: [
-        ...(state.eva ? [] : [{ x: displayed.localX, y: displayed.localY }]),
-        ...(state.crewmates ?? []).map((c) => ({ x: c.localX, y: c.localY })),
-      ],
+      actors: bodiesOnDeck(),
       cyclingBodies: (state.evaBodies ?? [])
         .filter((b) => b.eva?.cycling)
         .map((b) => ({ x: b.localX, y: b.localY })),
@@ -3490,6 +3596,7 @@ async function buildWorld(
       options.onFrameDiagnostics || diagnostics.capturing
         ? performance.now()
         : 0;
+    targetView.frame(frameStarted);
     scene.render();
     if (drawnAside) {
       camera.target.subtractInPlace(viewKick);
@@ -3883,6 +3990,8 @@ async function buildWorld(
     shipCargo = undefined;
     shipRacks?.dispose();
     shipRacks = undefined;
+    cabinLife?.dispose();
+    cabinLife = undefined;
     furnishingPreview?.dispose();
     furnishingPreview = undefined;
     acceptedFurnishings = undefined;
@@ -3892,7 +4001,7 @@ async function buildWorld(
     prefabBeamClip = undefined;
     prefabBinding = undefined;
     combatAim.dispose();
-    installedDeck = undefined;
+    installedDeck = shownDeck = undefined;
     disposeConstruction?.();
     disposeConstruction = undefined;
     prefabView?.dispose();
@@ -3998,7 +4107,7 @@ async function buildWorld(
       }
       orbitCarried = false;
       orbitBerth = state.berthHeading;
-      installedDeck = loaded;
+      installedDeck = shownDeck = loaded;
       installed = loaded.placements;
       walkingElevation = loaded.walkingElevation;
       constructionFrame = loaded.cameraFrame;
@@ -4067,6 +4176,7 @@ async function buildWorld(
         : undefined;
       shipCargo = mountCargo();
       shipRacks = mountRacks();
+      cabinLife = mountCabinLife();
       if (prefabBinding) {
         prefabPicker = createPrefabObjectPicker(
           scene,
@@ -4147,20 +4257,54 @@ async function buildWorld(
       )
         return;
       const old = prefabView,
-        root = new TransformNode("local-vessel", scene);
-      root.parent = aheadFrame;
-      root.setEnabled(false);
-      const value = await loadVessel(input, root, true);
-      if (
-        mine !== roomsAsked ||
-        !old ||
-        prefabView !== old ||
-        root.isDisposed()
-      )
-        return discardVessel(value);
+        // Its outside stays, and the rooms are made a step for each frame.
+        rooms = await old
+          ?.prepareRooms?.(
+            next.documentJson,
+            next.furnishingsJson,
+            () => new Promise((done) => setTimeout(done)),
+          )
+          .catch((error) => {
+            // The player has left this ship meanwhile.
+            if (prefabView === old) throw error;
+          });
+      if (prefabView !== old) return rooms?.drop();
+      if (rooms) {
+        if (mine !== roomsAsked || prefabView !== old || !shownDeck)
+          return rooms.drop();
+        const value: LoadedVessel = {
+          input,
+          root: vesselRoot,
+          loaded: shownDeck,
+          prefab: old,
+          cabin: undefined,
+        };
+        vesselRoot = new TransformNode("empty-vessel", scene);
+        vesselRoot.parent = shipRoot;
+        prefabView = undefined;
+        disposeConstruction = undefined;
+        fromAhead = {
+          root: value.root,
+          // After everything that belongs to the old rooms was taken away.
+          ready: Promise.resolve().then(() => (rooms.show(), value)),
+          loaded: true,
+        };
+      } else {
+        const root = new TransformNode("local-vessel", scene);
+        root.parent = aheadFrame;
+        root.setEnabled(false);
+        const value = await loadVessel(input, root, true);
+        if (
+          mine !== roomsAsked ||
+          !old ||
+          prefabView !== old ||
+          root.isDisposed()
+        )
+          return discardVessel(value);
+        fromAhead = { root, ready: Promise.resolve(value), loaded: true };
+        root.parent = shipRoot;
+      }
       const presented = vesselPresented;
-      fromAhead = { root, ready: Promise.resolve(value), loaded: true };
-      root.parent = shipRoot;
       const placed = vesselLifecycle.replace(vesselKey(input), input);
       fromAhead = undefined;
       if (!(await placed) || !presented) return;
@@ -4522,39 +4666,15 @@ async function buildWorld(
         displayed,
         scene.getTransformMatrix(),
         camera.getProjectionMatrix().m[5],
-        (kind, id) => {
-          if (kind === "ship") {
-            const b = remoteShips?.pickBounds(id);
-            if (b) {
-              const { x, y, z } = b.center;
-              return { x, y: y + 1.5, z, radius: b.radius };
-            }
-            return !sharedShips ||
-              sharedShips.store
-                .getSnapshot()
-                .shipMotion.some((row) => row.shipId === id)
-              ? undefined
-              : "gone";
-          }
-          if (kind === "missile") {
-            const p = mountEffects.missilePosition(id);
-            if (p)
-              return {
-                x: p.x - displayed.x,
-                y: p.height,
-                z: displayed.y - p.y,
-                radius: 0.8,
-              };
-            return state.missiles?.some((m) => m.id === id)
-              ? undefined
-              : "gone";
-          }
-          // Distant bodies stay on the chart without a drawn model.
-          const body = bodies.find((row) => row.id === id);
-          const p = body && environment.bodyPosition(id);
-          return p ? { x: p.x, y: p.y, z: p.z, radius: body.radius } : "hidden";
-        },
+        (kind, id) => locateTarget(kind, id, bodies),
       );
+    },
+    /** The selected thing itself, for its window. */
+    targetView,
+    /** What a click here selects in space, for whoever fires with the same button. */
+    targetAtPointer(point: { clientX: number; clientY: number }) {
+      if (state.interior || focusedBodyId || !vesselPresented) return;
+      return pickTarget(point);
     },
     shipObjectAt(point: { clientX: number; clientY: number }) {
       return stationVessel
@@ -5062,7 +5182,8 @@ async function buildWorld(
       objects.lights(next.objectLights ?? []);
       if (next.crewAppearance) customizeCrew(next.crewAppearance);
       heldItem?.setEmpty(!!next.combat?.empty);
-      if (!viewTurns()) up();
+      // A new view takes the button away; news in the same view leaves a click alone.
+      if (drag?.turns && !viewTurns()) up();
     },
     /** The walking command being sent, or nothing. Moves only the drawn body. */
     setWalkCommand(command?: WalkCommand) {
@@ -5183,6 +5304,7 @@ async function buildWorld(
       vesselLifecycle.dispose();
       shipCargo?.dispose();
       shipRacks?.dispose();
+      cabinLife?.dispose();
       objects.dispose();
       combatAim.dispose();
       shipLightBars.dispose();
@@ -5204,6 +5326,7 @@ async function buildWorld(
       arenaDrones.dispose();
       factoryScene.dispose();
       groundItems.dispose();
+      targetView.dispose();
       stationExteriors.dispose();
       combatAim.dispose();
       pbrLights.dispose();

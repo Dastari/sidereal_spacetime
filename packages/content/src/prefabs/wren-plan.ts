@@ -50,6 +50,7 @@ const locker = "shipyard.equipment.wall-locker";
 
 export const WREN_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.s.wren-plan",
+  revision: 2,
   name: "Wren",
   description:
     "The first ship of every captain: one cabin, one hold and one big window.",
@@ -73,7 +74,7 @@ export const WREN_PLAN: ShipPrefabDocumentV1 = prefab({
       room("wash", "WASHROOM", "corridor", [8, 2, 10, 4]),
       {
         ...room("hold", "HOLD", "cargo", [4, -4, 7, -1]),
-        cargoGrid: [5, -2, 7, -1] as [number, number, number, number],
+        cargoGrid: [4, -4, 6, -2] as [number, number, number, number],
       },
       room("lock", "AIRLOCK", "airlock", [7, -4, 10, -1]),
       room("bridge", "BRIDGE", "bridge", [10, -4, 14, 4]),
@@ -85,7 +86,8 @@ export const WREN_PLAN: ShipPrefabDocumentV1 = prefab({
     // The core turns behind this glass, seen from the bed and the table.
     edge("w-engine", [4, 1], [4, 3], "window"),
     // Freight goes from the airlock through the hold, never through the cabin.
-    door("d-eng-hold", [4, -3], [4, -1], "door.blast"),
+    // Beside the crates, which stand along the hull.
+    door("d-eng-hold", [4, -2], [4, -1], "door.blast"),
     door("d-hold", [7, -4], [7, -2], "door.airlock"),
     door("personnel-inner", [8, -1], [10, -1], "door.airlock"),
     edge("o-hall", [8, -1], [8, 2], "open"),
@@ -111,7 +113,6 @@ export const WREN_PLAN: ShipPrefabDocumentV1 = prefab({
     module("battery", "battery.sm", [0, 0], "fore"),
     module("life", "life-support.sm", [0, -1], "fore"),
     module("bunk", "crew-bunk.sm", [4, 3], "starboard"),
-    module("ammo", "magazine.ballistic.sm", [4, -4], "port"),
     module("helm", "console.navigation.sm", [12, -0.5]),
     module("core", "computer-core.sm", [10, -3]),
   ],

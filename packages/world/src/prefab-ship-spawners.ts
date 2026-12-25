@@ -23,16 +23,19 @@ import {
 import {
   issueSocketStock,
   issueEmptySocketStorage,
+  issueTankPlaces,
 } from "./ship-cargo-operator";
 import { issueCargoCrate } from "./ship-stores-fit";
 import { prefabById } from "@sidereal/content/prefabs";
 import { shipName } from "@sidereal/content/display-names";
+import { firstCrate } from "@sidereal/sim/first-crate";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
 import {
   currentComponentCatalog,
   effectivePrefabPin,
 } from "./component-catalog";
 import {
+  CURRENT_SHIP_PINS,
   REGISTERED_PREFAB_PINS,
   type PinnedPrefabShip,
 } from "./prefab-ship-pins";
@@ -111,7 +114,9 @@ export function registerPinnedPrefab(pin: PinnedPrefabShip) {
             socket.key,
             furnitureName(socket.designId),
           );
-      if (pin.issueCrate) issueCargoCrate(ctx, result.shipId);
+      else issueTankPlaces(ctx, result.shipId);
+      if (CURRENT_SHIP_PINS.includes(pin) && firstCrate(prefab))
+        issueCargoCrate(ctx, result.shipId);
       return result;
     },
   });

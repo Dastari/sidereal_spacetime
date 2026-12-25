@@ -20,6 +20,7 @@ type Row = Record<string, any>;
 const PRIMARY: Record<string, string> = {
   inventoryState: "characterId",
   inventoryContainerScope: "containerId",
+  inventoryContainerSlotPolicy: "containerId",
   inventoryItemMembership: "itemId",
   inventoryItemPin: "itemId",
   itemRoll: "itemId",

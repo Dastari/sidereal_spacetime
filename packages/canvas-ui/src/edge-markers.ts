@@ -15,20 +15,31 @@ export type BearingMarker = {
   /** What to do there, one short line each, under the range. */
   lines?: readonly string[];
 };
+/** What the player has selected, in the world and on the map. */
+export const SELECTED_COLOR = "#64eaff";
 export const markerColors = {
   waypoint: "#ffc654",
   target: "#ff6779",
-  selection: "#64eaff",
+  selection: SELECTED_COLOR,
   objective: "#ca99ff",
   airlock: uiTheme.colors.signalGreen,
   salvage: "#ff9a4a",
 };
+/** The star of a task, as a path round the origin. */
+export function objectiveStar(c: CanvasRenderingContext2D) {
+  for (let i = 0; i < 10; i++) {
+    const a = (i * Math.PI) / 5,
+      r = i % 2 ? 4.5 : 10;
+    c.lineTo(Math.sin(a) * r, -Math.cos(a) * r);
+  }
+  c.closePath();
+}
 export function rangeLabel(m: number) {
   return m < 1000
     ? (m < 10 ? m.toFixed(1) : Math.round(m)) + " m"
     : m < 1e6
       ? (m / 1000).toFixed(1) + " km"
-      : (m / 1e6).toFixed(2) + " Mm";
+      : Math.round(m / 1000).toLocaleString("en") + " km";
 }
 /** Half width, and the reach above and below, of a marker with its range. */
 const HALF = 40,
@@ -182,12 +193,7 @@ export function drawMarker(
     }
     c.rect(-1, -1, 2, 2);
   } else if (p.kind === "objective") {
-    for (let i = 0; i < 10; i++) {
-      const a = (i * Math.PI) / 5,
-        r = i % 2 ? 4.5 : 10;
-      c.lineTo(Math.sin(a) * r, -Math.cos(a) * r);
-    }
-    c.closePath();
+    objectiveStar(c);
   } else if (p.kind === "airlock") {
     // A doorway with its two leaves.
     c.rect(-8, -9, 16, 18);

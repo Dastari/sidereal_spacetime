@@ -19,6 +19,7 @@ import { drawPlate } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
 import { drawText } from "./kit/display/text";
 import { drawImpact } from "./glass-controls";
+import { drawRescue, type RescueState } from "./rescue-panel";
 import { contextHudRects } from "./action-bar";
 import { CanvasUI, palette } from "./toolkit";
 
@@ -42,8 +43,8 @@ export interface VitalsFeedback {
   downedUntilMicros: bigint;
   hitSequence: bigint;
   lastHitDamage: number;
-  /** Name of the ship the character respawns aboard, when known (presentation only). */
-  respawnAboard?: string;
+  /** Where the character wakes up, when known: "aboard <ship>", "on <station>" (presentation only). */
+  respawnAt?: string;
 }
 
 export interface StruckFeedback {
@@ -78,18 +79,18 @@ export function screenAngle(
 
 /** Death screen lines for the countdown (exported for tests). */
 export function deathText(
-  vitals: Pick<VitalsFeedback, "downedUntilMicros" | "respawnAboard">,
+  vitals: Pick<VitalsFeedback, "downedUntilMicros" | "respawnAt">,
   wallMicros: number,
 ) {
   const left = Math.max(
     0,
     Math.ceil((Number(vitals.downedUntilMicros) - wallMicros) / 1e6),
   );
-  const where = vitals.respawnAboard ? ` aboard ${vitals.respawnAboard}` : "";
+  const where = vitals.respawnAt ? ` ${vitals.respawnAt}` : "";
   return {
     title: "You died",
     countdown:
-      left > 0 ? `Respawning${where} in ${left} s` : `Respawning${where}…`,
+      left > 0 ? `You wake up${where} in ${left} s` : `You wake up${where}…`,
     note: "Your inventory is safe. Nothing was dropped.",
   };
 }
@@ -138,6 +139,7 @@ export function createCombatFeedback(
       combat?: { lastHit?: CombatHitFeedback };
       vitals?: VitalsFeedback;
       struck?: StruckFeedback;
+      rescue?: RescueState;
     },
     redraw: () => void,
     /** Top of the player's own readings; the damage taken shows above it. */
@@ -145,6 +147,7 @@ export function createCombatFeedback(
     /** Top of the panels at the weapon; the damage dealt shows above it. */
     weapon = contextHudRects(w, h, true).weapon.y,
     compass?: BodyCompass,
+    callTow?: () => void,
   ) {
     const now = clock();
     const hit = state.combat?.lastHit;
@@ -307,6 +310,15 @@ export function createCombatFeedback(
         color: palette.muted,
         width: room,
       });
+      if (state.rescue)
+        drawRescue(
+          ui,
+          { x: r.x, y: r.y + r.h + 8, w: r.w },
+          state.rescue,
+          true,
+          callTow,
+          wallMicros(),
+        );
       // Keep the countdown ticking until the server respawns the character.
       animating = true;
     }

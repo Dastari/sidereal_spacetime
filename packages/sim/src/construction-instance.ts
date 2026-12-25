@@ -301,6 +301,11 @@ function findSafeSpawn(
   return { positionM, candidatesChecked };
 }
 
+/** Blueprints that were compiled again and found to be what they say, by their whole text. Twenty
+ * ships of one blueprint are then checked once. Only read. */
+const VERIFIED = new Map<string, ConstructionSnapshot>();
+const VERIFIED_KEPT = 32;
+
 /** Validate source geometry before allocating IDs. The allocator is injected so a world adapter
  * uses server UUID creation inside its own atomic transaction; browser RNG is irrelevant.
  * This returns a plan, not a live spawn, control grant, inventory or database mutation.
@@ -327,18 +332,24 @@ export function planConstructionInstance(
       sha(snapshot.sha256),
     "Invalid blueprint revision/hash",
   );
+  const known = VERIFIED.get(snapshot.canonical);
   assert(
     snapshot.sha256 === request.expectedBlueprintSha256 &&
-      constructionHash(snapshot.canonical) === request.expectedBlueprintSha256,
+      (known?.sha256 ?? constructionHash(snapshot.canonical)) ===
+        request.expectedBlueprintSha256,
     "Exact blueprint SHA mismatch",
   );
   // Revalidate the canonical publication rather than trusting caller readiness flags.
-  const verified = compileConstruction(snapshot.canonical);
+  const verified = known ?? compileConstruction(snapshot.canonical);
   assert(
     verified.canonical === snapshot.canonical &&
       verified.sha256 === snapshot.sha256,
     "Snapshot is not canonical compiled content",
   );
+  if (!known) {
+    if (VERIFIED.size >= VERIFIED_KEPT) VERIFIED.clear();
+    VERIFIED.set(verified.canonical, verified);
+  }
   const source = JSON.parse(verified.canonical) as ConstructionDocument;
   const sourceDeck = source.layout.decks.find(
     (d) => d.id === request.sourceDeckId,
@@ -387,10 +398,10 @@ export function planConstructionInstance(
           request.partitionHalfWidthM,
         ])
       : undefined;
-  const known = spawnKey ? PREFAB_SPAWNS.get(spawnKey) : undefined;
+  const place = spawnKey ? PREFAB_SPAWNS.get(spawnKey) : undefined;
   const { positionM, candidatesChecked } =
-    known ?? findSafeSpawn(source, verified, request, objectIds, deckIds);
-  if (spawnKey && !known) {
+    place ?? findSafeSpawn(source, verified, request, objectIds, deckIds);
+  if (spawnKey && !place) {
     if (PREFAB_SPAWNS.size >= PREFAB_SPAWNS_KEPT) PREFAB_SPAWNS.clear();
     PREFAB_SPAWNS.set(spawnKey, { positionM, candidatesChecked });
   }

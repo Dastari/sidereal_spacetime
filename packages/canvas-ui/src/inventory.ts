@@ -70,6 +70,7 @@ import {
 import { drawItemActions, type ItemAction } from "./item-actions";
 import {
   canisterRefuelRefusal,
+  canisterView,
   formatFuelLitres,
   shipTankNeedL,
   type ShipFuelState,
@@ -94,6 +95,12 @@ import {
   type ContainerSlotPolicy,
   type ContainerSlotSpec,
 } from "@sidereal/sim/inventory-slot-policy";
+import {
+  holdsWeapons,
+  STORAGE_SHORTCUTS,
+  storageShortcuts,
+  type StorageShortcutId,
+} from "@sidereal/sim/storage-shortcuts";
 import {
   bayRefusal,
   bayView,
@@ -225,6 +232,8 @@ export interface InventoryActions {
   transferItem?(itemId: string, containerId: string): void;
   /** Everything on a suit stand and everything worn change places. */
   swapOutfit?(containerId: string): void;
+  /** At a tank: from the canister into the ship, or the other way. */
+  useCanister?(containerId: string, shortcut: StorageShortcutId): void;
   takeAll?(containerId: string): void;
   storeAll?(containerId: string, destinationId: string): void;
   dropItem?(itemId: string): void;
@@ -2724,32 +2733,53 @@ export function createInventoryUI(
       }
       y += 6;
     }
-    // A rack or a stand is seen as a whole: nothing to search or to sort.
-    if (view === "stand" && actions.swapOutfit) {
-      const worn = state.items.some(
-        (i) => i.equipmentSlot && i.equipmentSlot !== "hand",
-      );
+    // What one press does here, in the same words as beside the thing itself.
+    const shortcuts = storageShortcuts({
+      ...canisterView(state),
+      storage: container,
+      items: state.items.filter((i) => i.containerId === container.id),
+      gear: state.items.filter((i) => i.equipmentSlot),
+      definitionOf: itemDefinitionOf,
+    });
+    for (const [i, { id, label, itemId }] of shortcuts.entries()) {
+      const weapon = state.items.find((item) =>
+          itemId ? item.id === itemId : item.equipmentSlot === "hand",
+        ),
+        run = id.startsWith("fill-")
+          ? actions.useCanister &&
+            (() => actions.useCanister!(container.id, id))
+          : id.endsWith("-armour")
+            ? actions.swapOutfit && (() => actions.swapOutfit!(container.id))
+            : weapon &&
+              (id === "equip-weapon"
+                ? () => actions.equipItem(weapon.id)
+                : actions.transferItem &&
+                  (() => actions.transferItem!(weapon.id, container.id)));
+      if (!run) continue;
       drawButton(
         ui,
-        "swap-outfit-" + container.id,
-        !count
-          ? "Put what I’m wearing on the stand"
-          : worn
-            ? "Swap with what I’m wearing"
-            : "Put this on",
+        id + "-" + container.id,
+        label,
         { ...side, y, h },
         () => {
-          actions.swapOutfit!(container.id);
+          run();
           cancelHeld();
         },
         {
-          icon: "shirt",
-          variant: "primary",
-          disabled: pending || (!count && !worn),
+          icon: id.startsWith("fill-")
+            ? "fuel"
+            : id.endsWith("-armour")
+              ? "shirt"
+              : id === "equip-weapon"
+                ? "user-check"
+                : "download",
+          variant: i ? undefined : "primary",
+          disabled: pending,
         },
       );
       y += h + 12;
     }
+    // A rack or a stand is seen as a whole: nothing to search or to sort.
     if (
       !view &&
       (!short || beside || !personalHeader || f.tools || filtered(f))
@@ -3176,7 +3206,9 @@ export function createInventoryUI(
             ? "medkit"
             : effect.kind === "substance"
               ? "bowl"
-              : "battery-charging",
+              : effect.kind === "suit_oxygen"
+                ? "oxygen"
+                : "battery-charging",
         label:
           effect.kind === "heal_self"
             ? actions.useSupply
@@ -3184,9 +3216,11 @@ export function createInventoryUI(
               : "Use medkit…"
             : effect.kind === "substance"
               ? `Drink the ${d.name}`
-              : effect.kind === "reload_magazine"
-                ? "Reload equipment…"
-                : "Recharge equipment…",
+              : effect.kind === "suit_oxygen"
+                ? "Fill the oxygen of your suit"
+                : effect.kind === "reload_magazine"
+                  ? "Reload equipment…"
+                  : "Recharge equipment…",
         action: () => {
           if (!usedAtOnce(item.definitionId) || !actions.useSupply)
             return actions.openSupply?.(item.id);
@@ -3213,7 +3247,9 @@ export function createInventoryUI(
                 d.equipSlot === "back" &&
                 state.items.some((i) => i.equipmentSlot === "back")
                   ? "Swap backpack"
-                  : "Equip",
+                  : holdsWeapons(source?.slotPolicy) && d.equipSlot === "hand"
+                    ? STORAGE_SHORTCUTS["equip-weapon"]
+                    : "Equip",
               action: () => {
                 actions.equipItem(item.id);
                 cancelHeld();

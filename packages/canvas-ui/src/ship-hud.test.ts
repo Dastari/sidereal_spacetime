@@ -5,6 +5,7 @@ import {
   drawShipNavigation,
   darkReading,
   shipActionRects,
+  asksForGuns,
   shipHudContext,
   type ShipHudState,
 } from "./ship-hud";
@@ -147,7 +148,7 @@ const fire = {
     missiles: i === 1 ? 1 : 0,
   })),
 };
-test("seven flight actions and eight weapons controls fit their respective panels across viewport widths", () => {
+test("eight flight actions and eight weapons controls fit their respective panels across viewport widths", () => {
   for (const width of [320, 370, 500, 515, 560, 710, 1280, 1920]) {
     const { ui, text, rects } = paint(
       { ...ship, fire, cruiseActive: true, cruiseSpeed: 1300.5 },
@@ -161,19 +162,20 @@ test("seven flight actions and eight weapons controls fit their respective panel
     );
     expect(rects.weapons.x + rects.weapons.w / 2).toBe(width / 2);
     expect(rects.weapons.y + rects.weapons.h).toBe(710);
-    expect(ui.hits).toHaveLength(15);
-    expect(ui.hits.slice(0, 7).map((h) => h.id)).toEqual(
+    expect(ui.hits).toHaveLength(16);
+    expect(ui.hits.slice(0, 8).map((h) => h.id)).toEqual(
       [
         "cruise",
         "supercruise",
         "autopilot",
+        "comms",
         "map",
         "navigation",
         "systems",
         "factions",
       ].map((x) => "ship-" + x),
     );
-    expect(ui.hits.slice(7).map((h) => h.id)).toEqual([
+    expect(ui.hits.slice(8).map((h) => h.id)).toEqual([
       ...fire.groups.map((g) => "fire-group-" + g.number),
       "ship-defense",
       "ship-dark",
@@ -202,13 +204,13 @@ test("seven flight actions and eight weapons controls fit their respective panel
     );
     expect(labels.join(" ")).not.toMatch(/shots|reload|Space|LMB|cancels/i);
     for (const [panel, hits] of [
-      [rects.navigation, ui.hits.slice(0, 7)],
-      [rects.weapons, ui.hits.slice(7)],
+      [rects.navigation, ui.hits.slice(0, 8)],
+      [rects.weapons, ui.hits.slice(8)],
     ] as const) {
       let end = panel.x;
       for (const { rect } of hits) {
         expect(rect.x).toBeGreaterThan(end);
-        expect(rect.w).toBeGreaterThan(30);
+        expect(rect.w).toBeGreaterThan(26);
         expect(rect.y).toBeGreaterThan(panel.y);
         expect(rect.y + rect.h).toBeLessThanOrEqual(panel.y + panel.h);
         end = rect.x + rect.w;
@@ -285,6 +287,7 @@ test("the helm says how many rounds the selected weapons have left", () => {
           bank: "missiles" as const,
           left,
           spares,
+          quote: 0,
           price: 0,
           stationId: "",
           stationName: "",
@@ -607,4 +610,14 @@ test("on-foot status hides ship speed when no vessel motion applies and hints U 
     health: { health: 100, maxHealth: 100 },
   });
   expect(aboardText.mock.calls.map(([l]) => l)).toContain("Ship speed");
+});
+
+test("takes gun keys at the helm for the ship, but not from a filled slot or a raised weapon", () => {
+  const bar = [{ slot: 0, itemId: "medkit" }];
+  expect(asksForGuns({ slot: 1, group: 1 }, bar, false)).toBe(false);
+  expect(asksForGuns({ slot: 2, group: 2 }, bar, false)).toBe(true);
+  expect(asksForGuns({ group: 6 }, bar, false)).toBe(true);
+  expect(asksForGuns({ raise: true }, bar, false)).toBe(true);
+  expect(asksForGuns({ raise: true }, bar, true)).toBe(false);
+  expect(asksForGuns({}, bar, false)).toBe(false);
 });

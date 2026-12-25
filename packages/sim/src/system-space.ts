@@ -41,7 +41,7 @@ export interface SystemFlightControl {
   /** Automated guidance (an installed computer flying without a pilot). It
    * replaces the helm mapping of intent; actuation stays bounded by the same
    * allocator, actuators and enabled authority. */
-  desired?: Pick<DesiredMotion, "vx" | "vy" | "angularVelocity">;
+  desired?: Pick<DesiredMotion, "vx" | "vy" | "angularVelocity" | "heading">;
   mass: MassProperties;
   actuators: readonly Actuator[];
   /** Compiled availability envelope; derive once per tick for older callers. */
@@ -283,7 +283,8 @@ export function stepSystemSpace(
         (control.desired
           ? control.desired.vx === 0 &&
             control.desired.vy === 0 &&
-            !control.desired.angularVelocity
+            !control.desired.angularVelocity &&
+            control.desired.heading === undefined
           : control.intent.throttle === 0 && control.intent.turn === 0);
       const priorSpeed = Math.hypot(body.vx, body.vy);
       const nextSpeed = Math.hypot(flight.motion.vx, flight.motion.vy);

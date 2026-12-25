@@ -45,6 +45,7 @@ import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
 import { shipLeftovers } from "@sidereal/sim/ship-build-contents";
 import {
   buildDroneSpecFor,
+  breakUpLargeParts,
   buildOrderMaterials,
   pieceMaterialBill,
   buildQueueSteps,
@@ -1344,7 +1345,14 @@ function giveBack(
 ) {
   const own = ownersPart(ctx, shipId, bill, reserved);
   if (Object.keys(own).length)
-    returnMaterials(ctx, actor, shipId, stationId, own, craftedDefs);
+    returnMaterials(
+      ctx,
+      actor,
+      shipId,
+      stationId,
+      stationId ? own : breakUpLargeParts({ ...own }),
+      craftedDefs,
+    );
 }
 
 // ------------------------------------------------------------------ reducers
@@ -2284,6 +2292,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     addBill(kept, { [id]: take });
     addBill(back, { [id]: take }, -1);
   }
+  if (!returnStationId) breakUpLargeParts(back);
 
   if (!returnStationId && Object.keys(back).length) {
     const fit = planContainerReturn(

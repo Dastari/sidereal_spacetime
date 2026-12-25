@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { randomUUID } from "node:crypto";
 import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
 import type { DraftList } from "@sidereal/sim/developer-draft";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { designLines } from "@sidereal/sim/vessel-lines";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import type { StationDraftDetail } from "@sidereal/sim/station-draft";
 import type { VesselDraftDetail } from "@sidereal/sim/vessel-draft";
@@ -127,6 +129,52 @@ describe("rights", () => {
 });
 
 describe("a draft", () => {
+  test("keeps pipes and cables by the rules of the player, with undo", () => {
+    const id = open(),
+      { document } = read(id),
+      { revision } = defaultPrefabComponentCatalog(),
+      cables = designLines(document, revision).routes.filter(
+        (r) => r.networkKind === "power",
+      ),
+      [a, b] = cables,
+      lay = (more = {}) => ({
+        ...{ do: "edit" },
+        commands: [
+          {
+            ...{ do: "lay-line", kind: "power", corners: [] },
+            ...{ from: a!.toNodeId, to: b!.toNodeId, ...more },
+          },
+        ],
+      });
+    const take = (line: string) => ({
+      ...{ do: "edit", commands: [{ do: "take-line", id: line }] },
+    });
+    expect(() => change(id, take(b!.routeId))).toThrow("Lay another line");
+    expect(() => change(id, lay({ to: "mount:none" }))).toThrow(
+      "joins two machines",
+    );
+    change(id, lay());
+    change(id, take(b!.routeId));
+    expect(read(id).document.serviceLines).toHaveLength(
+      designLines(document, revision).routes.length,
+    );
+    expect(steps(id)[0]).toMatch(/^Laid a power cable from /);
+    // What is built from it says the same.
+    change(id, { do: "publish" });
+    const [blueprint] = [...db().constructionBlueprint.iter()].filter(
+      (row: any) => row.workspaceId === "developer:vessel",
+    );
+    expect(
+      JSON.parse(blueprint.canonical).prefab.document.serviceLines,
+    ).toHaveLength(read(id).document.serviceLines!.length);
+    change(id, { do: "undo" });
+    change(id, { do: "undo" });
+    expect(read(id).document).toEqual(document);
+    change(id, { do: "redo" });
+    expect(read(id).document.serviceLines).toContainEqual(
+      expect.objectContaining({ from: a!.toNodeId, to: b!.toNodeId }),
+    );
+  });
   test("goes back and forth through its steps, also for somebody who comes later", () => {
     const id = open(),
       start = chair(id);

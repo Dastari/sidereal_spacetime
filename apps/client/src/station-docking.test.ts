@@ -60,6 +60,10 @@ function world(options: {
   own?: Record<string, unknown>[];
   aboard?: Record<string, unknown>[];
   warnings?: Record<string, unknown>[];
+  order?: Record<string, unknown>[];
+  /** What the ship shows of itself from afar. */
+  looks?: { publishedExteriorAssetId: string; appearanceRevision: bigint };
+  document?: string;
 }) {
   const host = { x: 900, y: -400, heading: 0.6 },
     [x, y] = options.at ?? [134, 147.5],
@@ -105,8 +109,13 @@ function world(options: {
         shipId: "wren",
         publishedExteriorAssetId: prefabExteriorAssetId(wren.id),
         appearanceRevision: BigInt(wren.revision),
+        ...options.looks,
       },
     ]),
+    ownConstructionInstances: table(
+      "id",
+      options.document ? [{ id: "wren", documentJson: options.document }] : [],
+    ),
     visibleShipLogic: table("key"),
     ownStationBerth: table("shipId", options.claim ? [options.claim] : []),
     visibleStationBerths: table("key", options.berths),
@@ -115,6 +124,7 @@ function world(options: {
     visibleStationCargo: table("containerId", options.crates),
     ownStationCargo: table("containerId", options.own),
     ownStationWarnings: table("stationId", options.warnings),
+    ownShipAutopilot: table("shipId", options.order),
     ownShipCargoContainers: table("id", options.aboard),
   };
   return db as unknown as DbConnection["db"];
@@ -151,6 +161,40 @@ describe("docking panel", () => {
     expect(panel).toMatchObject({ phase: "", tooFar: false });
     expect(panel.refusal).toBeUndefined();
   });
+  it("docks a ship of an older plan, and lets one ask that it does not know (#1603)", () => {
+    const looks = (id: string, revision: number) => ({
+        publishedExteriorAssetId: prefabExteriorAssetId(id),
+        appearanceRevision: BigInt(revision),
+      }),
+      panel = (more: Parameters<typeof world>[0]) =>
+        dockingPanel(world({ at: [60, 186], ...more }), true, idle)!,
+      plan = prefabById("fed.s.wren-plan")!;
+    expect(plan.revision).toBeGreaterThan(1);
+    const today = panel({ looks: looks(plan.id, plan.revision) });
+    expect(today).toMatchObject({ unsure: false });
+    expect(today.free.length).toBeGreaterThan(0);
+    expect(panel({ looks: looks(plan.id, 1) })).toEqual(today);
+    // The server may already know a newer plan than this page.
+    const unknown = { looks: looks(plan.id, plan.revision + 1) },
+      asks = panel(unknown);
+    expect(asks).toMatchObject({ unsure: true });
+    expect(asks.refusal).toBeUndefined();
+    expect(asks.free.map(({ id }) => id)).toContain("N1");
+    expect(asks.free.map(({ id }) => id)).not.toContain("C1");
+    // Aboard, the ship's own document tells its hull.
+    const document = (doc: unknown) =>
+      JSON.stringify({
+        prefab: { document: doc, catalog: "ship-components-v1@4" },
+      });
+    expect(panel({ ...unknown, document: document(plan) })).toEqual(today);
+    // What a guest gets of it has no wiring: then the published plan counts.
+    expect(
+      panel({
+        looks: looks(plan.id, plan.revision),
+        document: document({ ...plan, logic: undefined }),
+      }),
+    ).toEqual(today);
+  });
   it("offers no berth to a ship that the station has marked as an attacker", () => {
     const warnings = [{ stationId: "keystone", shipId: "wren", armed: false }];
     const panel = (list: Record<string, unknown>[]) =>
@@ -162,6 +206,26 @@ describe("docking panel", () => {
     // Its own berth stays its own.
     const own = world({ warnings, claim, berths: [docked] });
     expect(dockingPanel(own, true, idle)).toMatchObject({ phase: "docked" });
+  });
+  it("offers docking control at a station that has it, to a ship that can follow", () => {
+    const own = world({ claim: { ...claim, phase: "assigned" } });
+    expect(dockingPanel(own, true, idle, true)).toMatchObject({
+      control: true,
+    });
+    expect(dockingPanel(own, true, idle)).toMatchObject({ control: false });
+  });
+  it("shows the way to the berth, not to the lane, while the ship docks by itself", () => {
+    const kept = { ...claim, phase: "assigned" },
+      at = (order: Record<string, unknown>[]) =>
+        dockingPanel(world({ at: [60, 700], claim: kept, order }), true, idle)!,
+      order = { shipId: "wren", active: true, stage: "Docking" };
+    expect(at([])).toMatchObject({ approach: { text: "Fly to Gate A." } });
+    const panel = at([order]);
+    expect(panel).toMatchObject({ flies: "in", approach: { text: "" } });
+    expect(panel.approach!.distanceM).toBeGreaterThan(400);
+    expect(at([{ ...order, stage: "Waiting" }]).flies).toBe("waits");
+    // A flight to a point is another matter.
+    expect(at([{ ...order, stage: "Cruising" }]).flies).toBeUndefined();
   });
   it("is for the pilot, near a station", () => {
     expect(dockingPanel(world({}), false, idle)).toBeUndefined();

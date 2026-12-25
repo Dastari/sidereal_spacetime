@@ -6,6 +6,8 @@
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import {
   GOODS_SHELF_KIND,
+  TANK_PLACE_KIND,
+  MACHINE_BOX_KIND,
   isSuitLockerKind,
   slotName,
   slotRule,
@@ -17,6 +19,7 @@ import {
   AMMO_MAGAZINE_KIND,
   AMMO_STORE_KIND,
 } from "@sidereal/sim/ship-ammo-store";
+import { boxSide } from "@sidereal/sim/machine-box";
 import type { InventoryItem } from "./inventory";
 import { itemRarity } from "./item-frame";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
@@ -36,6 +39,8 @@ export function bayView(
       GOODS_SHELF_KIND,
       AMMO_STORE_KIND,
       AMMO_MAGAZINE_KIND,
+      TANK_PLACE_KIND,
+      MACHINE_BOX_KIND,
     ].includes(policy.fixtureKind)
   )
     return "rack";
@@ -139,7 +144,9 @@ export function bayRefusal(
   item?: { reservoir?: unknown; storage?: unknown },
 ) {
   return taken
-    ? "Something is here already"
+    ? slot.name
+      ? "This place is taken"
+      : "Something is here already"
     : (slotRule(slot) ??
         (item?.reservoir && !slot.allowReservoir
           ? "No tanks or bottles here"
@@ -209,13 +216,18 @@ export function drawBay(
       w = box.x + box.w - x - 10,
       title = item?.name ?? name,
       { lines, size } = nameLines(ui, title, w, 2, view === "stand" ? 15 : 17),
+      // A machine names its places after its goods, so the name says it already.
+      use =
+        slot.name && (boxSide(slot.slotId) === "in" ? "Goes in" : "Made here"),
       note = item
         ? view === "stand"
           ? name
           : o.most && o.most > 1
             ? `${o.stock!.quantity ?? 1} of ${o.most}`
-            : `${name} · ${item.massKg} kg`
-        : "Empty";
+            : `${use ?? name} · ${item.massKg * (use ? (o.stock!.quantity ?? 1) : 1)} kg`
+        : use
+          ? `Empty · ${use.toLowerCase()}`
+          : "Empty";
     let y = box.y + (box.h - lines.length * (size + 3) - 18) / 2;
     for (const line of lines) {
       drawText(ui, line, x, y, {

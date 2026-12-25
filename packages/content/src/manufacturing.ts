@@ -91,7 +91,8 @@ const CHAINS: Record<string, Chain> = {
   // Iron oxide is the pigment; slag stays factory waste rather than a carried item.
   "hull-paint": ["chemical_refinery", 12, 9, "5 polymer-resin 5 iron-ore"],
   "armor-liner": ["composite_fabricator", 16, 2, "polymer-resin carbon-powder"],
-  greens: ["biotech_vat", 32, 8, "8 distilled-water 2 slag"],
+  // Plants grow on water and carbon. Slag never leaves a machine, so it feeds nothing (#1437).
+  greens: ["biotech_vat", 32, 8, "8 distilled-water 2 carbon-powder"],
   "med-gel": ["biotech_vat", 32, 9, "5 greens 5 distilled-water"],
   "logic-board": ["fabricator_sm", 6, 3, "silicon-wafer polymer-resin wire"],
   coil: ["fabricator_sm", 6, 2, "wire iron-ingot"],
@@ -524,8 +525,9 @@ export function manufacturingCatalog() {
         SM: "fabricator_sm",
         MD: "fabricator_md",
         LG: "fabricator_lg",
-        XL: "drydock",
-        XXL: "drydock",
+        // Players cannot put up a drydock (#1435).
+        XL: "fabricator_lg",
+        XXL: "fabricator_lg",
       } as const
     )[c.sizeClass];
     const inputs = PARTS[c.kind];

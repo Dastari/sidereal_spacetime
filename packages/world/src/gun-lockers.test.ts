@@ -8,8 +8,9 @@ import {
   type TestSession,
   type WorldTestContext,
 } from "./module-test-harness";
-import { FED_WAYFARER_PLAN_PIN } from "./prefab-ship-pins";
+import { FED_WAYFARER_PIN, FED_WAYFARER_PLAN_PIN } from "./prefab-ship-pins";
 import { insertShipStock } from "./ship-cargo-operator";
+import { saveFuel, tanksOf } from "./ship-running";
 
 interface Player {
   session: TestSession;
@@ -265,3 +266,179 @@ describe("the gun locker of a ship", () => {
     expect(seen(owner)).toEqual([expect.stringContaining("carbine")]);
   });
 });
+
+test("the suit locker holds one set, and one press changes into it and back", () => {
+  const suits = [
+    ...db().instanceInventoryBinding.by_instance.filter(owner.shipId),
+  ]
+    .filter((b) => b.placedObjectId.includes("/cabin.locker.suit"))
+    .map((b) => b.containerId)
+    .find((id) => [...db().inventoryItem.by_container.filter(id)].length > 0)!;
+  const inside = () =>
+      [...db().inventoryItem.by_container.filter(suits)].map((i) => i.id),
+    worn = () =>
+      [...db().inventoryItem.by_character.filter(owner.id)]
+        .filter((i) => i.equipmentSlot && i.equipmentSlot !== "hand")
+        .map((i) => i.id);
+  expect(
+    JSON.parse(
+      db().inventoryContainerSlotPolicy.containerId.find(suits)!.policyJson,
+    ).fixtureKind,
+  ).toBe("suit-locker-open");
+  // One from before is a plain box. It has its places when its owner comes back.
+  operate((ctx) => {
+    ctx.db.inventoryContainerSlotPolicy.containerId.delete(suits);
+    ctx.db.inventoryContainer.id.update({
+      ...ctx.db.inventoryContainer.id.find(suits)!,
+      width: 14,
+      height: 14,
+      maxMassKg: 500,
+    });
+  });
+  as(owner, "enterLab", { name: "Owner of the guns" });
+  expect(
+    db().inventoryContainerSlotPolicy.containerId.find(suits)?.fixtureKind,
+  ).toBe("suit-locker-open");
+  const suit = inside(),
+    clothes = worn();
+  put(owner, scope(suits).accessX, scope(suits).accessY);
+  const change = () =>
+    as(owner, "exchangeSuitLocker", {
+      operationId: `suit-locker-${++count}`,
+      expectedCharacterRevision: db().inventoryState.characterId.find(owner.id)!
+        .revision,
+      sourceContainerId: suits,
+      expectedSourceRevision: scope(suits).revision,
+    });
+  change();
+  expect(worn()).toEqual(expect.arrayContaining(suit));
+  // Nothing is lost: what was worn hangs in the locker, or is still worn.
+  expect([...inside(), ...worn()].sort()).toEqual([...suit, ...clothes].sort());
+  change();
+  expect(inside().sort()).toEqual([...suit].sort());
+});
+
+test("the place at the tank: a canister goes in, empties into the ship and fills again", () => {
+  const key = ({ placedObjectId }: { placedObjectId: string }) =>
+      placedObjectId.endsWith("/fuel-tank.canister"),
+    placeOf = () =>
+      [...db().instanceInventoryBinding.by_instance.filter(owner.shipId)].find(
+        key,
+      )!;
+  // A ship from before has none. It gets one when its owner comes back.
+  const { containerId, placedObjectId } = placeOf();
+  operate((ctx) => {
+    ctx.db.instanceInventoryBinding.placedObjectId.delete(placedObjectId);
+    ctx.db.inventoryContainerSlotPolicy.containerId.delete(containerId);
+    ctx.db.inventoryContainerScope.containerId.delete(containerId);
+    ctx.db.inventoryContainer.id.delete(containerId);
+  });
+  as(owner, "enterLab", { name: "Owner of the guns" });
+  locker = placeOf().containerId;
+  expect(db().inventoryContainer.id.find(locker)!.name).toBe("Fuel tank");
+  beside(owner);
+
+  const item = [...db().inventoryItem.by_character.filter(owner.id)].find(
+      (i) => i.definitionId === "resource-canister",
+    )!,
+    inside = () =>
+      [...db().inventoryContainer.iter()].find(
+        (c) => c.parentItemId === item.id,
+      )!,
+    fuel = () =>
+      tanksOf(db() as any, owner.shipId).reduce((n, t) => n + t.remainingL, 0),
+    setFuel = (share: number) =>
+      operate((ctx) =>
+        saveFuel(
+          ctx.db,
+          owner.shipId,
+          tanksOf(ctx.db, owner.shipId).map((t) => ({
+            ...t,
+            remainingL: t.capacityL * share,
+          })),
+        ),
+      ),
+    pour = (reducer: string, args = {}) =>
+      as(owner, reducer, {
+        ...{ containerId: inside().id, operationId: `tank-${++count}` },
+        expectedRevision: db().inventoryState.characterId.find(owner.id)!
+          .revision,
+        ...args,
+      });
+  // Only canisters of engine fuel.
+  expect(refused("ammo-mag-carbine", 0, 0)).toBeTruthy();
+  move(item.id, item.containerId, locker);
+  setFuel(0.5);
+  const all = fuel() + inside().amountLitres,
+    before = scope(inside().id).revision;
+  pour("refuelShipFromCanister", { tankId: "", litres: 5 });
+  expect(inside().amountLitres).toBe(0);
+  expect(fuel()).toBeCloseTo(all, 6);
+  expect(scope(inside().id).revision).toBeGreaterThan(before);
+  pour("fillCanisterFromShip");
+  expect(inside().amountLitres).toBe(inside().capacityLitres);
+  expect(fuel()).toBeCloseTo(all - 5, 6);
+  expect(() => pour("fillCanisterFromShip")).toThrow("already full");
+  pour("refuelShipFromCanister", { tankId: "", litres: 5 });
+  // What every station gives for nothing cannot be carried away.
+  setFuel(0.1);
+  expect(() => pour("fillCanisterFromShip")).toThrow("needs the fuel");
+  // Out of reach of the tank nothing flows.
+  setFuel(0.5);
+  put(owner, scope().accessX + 4, scope().accessY);
+  expect(() => pour("fillCanisterFromShip")).toThrow("out of reach");
+  // The empty canister comes back out.
+  beside(owner);
+  move(item.id, locker, item.containerId, item.x, item.y);
+  expect(db().inventoryItem.id.find(item.id)).toMatchObject({
+    containerId: item.containerId,
+  });
+});
+
+test("the drinks cabinet and the tool case of the first Wayfarer open like any storage", () => {
+  const old = createWorldTestContext();
+  old.configureStarterPrefab(FED_WAYFARER_PIN);
+  const session = old.connectDevPlayer("first hull"),
+    { characterId, shipId } = old.enterPlayer(session, "First hull"),
+    rows = old.harness.db,
+    boxOf = (piece: string) => {
+      const bound = [
+        ...rows.instanceInventoryBinding.by_instance.filter(shipId),
+      ].find((b) => b.placedObjectId.endsWith(":" + piece));
+      return bound && rows.inventoryContainer.id.find(bound.containerId)!;
+    };
+  for (const [piece, name, tags] of [
+    ["Hall_fridge_cabinet", "Drinks cabinet", ["food", "drink"]],
+    ["Galley_bench_case", "Tool case", ["tool", "gun-part", "patch-kit"]],
+  ] as const) {
+    // One that flies already has nothing in the piece yet: opening it makes the storage.
+    const { id } = boxOf(piece)!,
+      at = rows.inventoryContainerScope.containerId.find(id)!;
+    old.harness.withReducerTx(old.operatorAuth, (ctx) => {
+      ctx.db.instanceInventoryBinding.placedObjectId.delete(at.placedObjectId);
+      ctx.db.inventoryContainerSlotPolicy.containerId.delete(id);
+      ctx.db.inventoryContainerScope.containerId.delete(id);
+      ctx.db.inventoryContainer.id.delete(id);
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(characterId)!,
+        localX: at.accessX,
+        localY: at.accessY,
+      });
+    });
+    const state = rows.shipFurnishingState.shipId.find(shipId);
+    old.harness.withReducerTx(session.auth, (ctx) =>
+      (worldModule as any).editShipFurnishing(ctx, {
+        ...{ instanceId: shipId, sourceObjectId: piece, action: "open" },
+        ...{ dx: 0, dy: 0, yaw: 0, snap: true, operationId: piece },
+        expectedRevision: state?.revision ?? 0n,
+      }),
+    );
+    const box = boxOf(piece)!;
+    expect(box.name).toBe(name);
+    expect(
+      JSON.parse(
+        rows.inventoryContainerSlotPolicy.containerId.find(box.id)!.policyJson,
+      ).slots[0].allowedTags,
+    ).toEqual(tags);
+  }
+}, 60_000);

@@ -5,6 +5,8 @@ import {
 } from "@sidereal/content/wayfarer-furnishings";
 import {
   isWayfarerGameplay,
+  DRINKS_CABINET_DESIGN,
+  TOOL_CASE_DESIGN,
   WAYFARER_GAMEPLAY_OBJECTS,
   WAYFARER_STORAGE_OBJECTS,
   wayfarerStorageDesign,
@@ -27,22 +29,40 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { CABIN_FURNITURE } from "@sidereal/content/cabin-furniture";
+import { isQuantumTankPart } from "@sidereal/content/jump-parts";
 import type { FaceNormal } from "@sidereal/content/construction-grammar";
 import {
   isWayfarerAccessProfile,
   wayfarerAccessObjects,
 } from "@sidereal/content/wayfarer-access-profile";
+import { prefabShipObjects } from "./prefab-deck-objects";
+
+/** The place for a canister at a tank of the ship: a storage like any other piece. */
+export const FUEL_TANK_PLACE = "fuel-tank.canister";
+export const QUANTUM_TANK_PLACE = "quantum-tank.canister";
+const canisterPlaceOf = (componentId: string | null) =>
+  componentId?.startsWith("fuel-tank.")
+    ? FUEL_TANK_PLACE
+    : componentId && isQuantumTankPart(componentId)
+      ? QUANTUM_TANK_PLACE
+      : undefined;
 
 /** Deck-object designs that can hold an operator-bound cargo container. */
 export const PREFAB_STORAGE_DESIGNS: readonly string[] = [
   "cargo.standard.medium",
   "shipyard.equipment.wall-locker",
   ...CABIN_FURNITURE.filter((piece) => piece.storage).map(({ id }) => id),
+  DRINKS_CABINET_DESIGN,
+  TOOL_CASE_DESIGN,
+  FUEL_TANK_PLACE,
+  QUANTUM_TANK_PLACE,
 ];
 
 export interface PrefabCargoSocket {
   /** `<room>/<designId>` plus `#<n>` for the second and later socket of a design in a room. */
   sourceId?: string;
+  /** The part of the ship that it belongs to, for the place at a tank. */
+  mountId?: string;
   key: string;
   designId: string;
   room: string;
@@ -75,14 +95,18 @@ export function plansBeside(
   [cx, cy]: readonly [number, number],
   [w, h]: readonly [number, number],
   facing: FaceNormal,
+  /** To the side of the middle, for a part between pipes and walls. */
+  along: readonly number[] = [0],
 ): [number, number][] {
   return [facing, ...FACES.filter((f) => f !== facing)].flatMap((side) => {
     const [nx, ny] = PLAN_NORMAL[side],
       half = Math.abs(nx) * (w / 2) + Math.abs(ny) * (h / 2);
-    return APPROACH_GAPS_M.map((gap): [number, number] => [
-      cx + nx * (half + gap),
-      cy + ny * (half + gap),
-    ]);
+    return along.flatMap((to) =>
+      APPROACH_GAPS_M.map((gap): [number, number] => [
+        cx + nx * (half + gap) - ny * to,
+        cy + ny * (half + gap) + nx * to,
+      ]),
+    );
   });
 }
 /** From the plan to the frame of the ship. Micrometres keep plan decimals exact. */
@@ -174,5 +198,26 @@ export function prefabCargoSockets(
       ),
     });
   }
+  if (catalog && deck === 0)
+    for (const o of prefabShipObjects(doc, catalog)) {
+      const designId =
+        o.attach === "interior" ? canisterPlaceOf(o.componentId) : undefined;
+      if (!designId) continue;
+      const middle: [number, number] = [
+          (o.min[0] + o.max[0]) / 2,
+          (o.min[1] + o.max[1]) / 2,
+        ],
+        facing = o.front ?? "fore";
+      out.push({
+        ...{ key: `${o.sourceId}/${designId}`, mountId: o.sourceId, designId },
+        ...{ room: o.room ?? "", centreM: local(...middle), facing },
+        approachesM: plansBeside(
+          middle,
+          [o.max[0] - o.min[0], o.max[1] - o.min[1]],
+          facing,
+          [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9],
+        ).map((at) => local(...at)),
+      });
+    }
   return out;
 }

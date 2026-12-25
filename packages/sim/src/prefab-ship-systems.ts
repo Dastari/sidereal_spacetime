@@ -63,6 +63,7 @@ import { MOUNT_FRAME_SPECS, isValidMountFrameKind } from "./ship-mounts";
 import {
   allocateShipChannelViaRoutes,
   channelToServiceNetworkKind,
+  deriveDefaultPrefabServiceGraph,
   type PersistedServiceFeedthroughInput,
   type PersistedServiceRouteInput,
 } from "./ship-service-routes";
@@ -541,20 +542,26 @@ export function compilePrefabShipSystems(
       orderText(a.feedthroughId, b.feedthroughId),
     );
   }
+  if (doc.serviceLines) hashPayload.serviceLines = doc.serviceLines;
   const inputHash = bytesToHex(
     sha256(utf8ToBytes(JSON.stringify(hashPayload))),
   );
   const values = Object.values(performance);
   const baseReport = compileShipSystems(input);
-  const report =
+  // Nobody laid lines in this ship: those of its design count, when it has any of its own.
+  const lines =
     serviceRoutes.length > 0
-      ? applyPersistedServiceRoutes(
-          input,
-          baseReport,
-          serviceRoutes,
-          serviceFeedthroughs,
-        )
-      : baseReport;
+      ? { routes: serviceRoutes, feedthroughs: serviceFeedthroughs }
+      : doc.serviceLines &&
+        deriveDefaultPrefabServiceGraph(doc, catalogRevision, { mountSlots });
+  const report = lines
+    ? applyPersistedServiceRoutes(
+        input,
+        baseReport,
+        lines.routes,
+        lines.feedthroughs,
+      )
+    : baseReport;
   return {
     input,
     report,

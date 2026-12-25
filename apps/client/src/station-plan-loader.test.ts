@@ -10,6 +10,7 @@ import { hasStationPlan, hostedStation } from "@sidereal/sim/station-structure";
 import {
   ensurePublishedStationPlan,
   resetStationPlanLoaderForTest,
+  stationKept,
   stationPlanLoaderStats,
   syncVisibleStationPlans,
   type StationPlanFetcher,
@@ -107,6 +108,24 @@ describe("station-plan-loader", () => {
     );
     expect(again).toBeUndefined();
     expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
+  test("keeps the floor under somebody until the new revision is here", async () => {
+    const rev = 1_000_703,
+      before = { stationId: "st-1", planId: "keystone", planRevision: 1 },
+      now = { ...before, planRevision: rev };
+    expect(stationKept(now, before)).toEqual(before);
+    expect(stationKept(now, { ...before, stationId: "st-2" })).toBe(now);
+    expect(stationKept(undefined, before)).toBeUndefined();
+    await ensurePublishedStationPlan(
+      {
+        procedures: {
+          publishedStationPlan: async () => canonicalPublished(rev, "Wharf"),
+        },
+      },
+      ...(["keystone", rev] as const),
+    );
+    expect(stationKept(now, before)).toBe(now);
   });
 
   test("backs off quietly on transient empty/error responses and recovers on retry", async () => {

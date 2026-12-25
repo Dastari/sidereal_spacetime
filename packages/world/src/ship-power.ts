@@ -85,6 +85,7 @@ import {
 import {
   savePowerMeter,
   shownFuel,
+  shownGrid,
   shownPower,
   shownTanks,
   syncFuel,
@@ -1214,11 +1215,10 @@ export function stepShipPower(
     for (const charge of chargeLasers) charge(supply);
     advanceBays?.(supply);
     const coreIds = meta.coreIds;
-    for (const id of coreIds)
-      if ((compiled.input.performance?.[id] ?? 1) < 1) supply[id] = 0;
+    // A damaged or patched computer still steers the ship (#422); a broken one gets nothing.
     const corePowered = coreIds.some(
       (id) =>
-        (compiled.input.performance?.[id] ?? 1) === 1 && (supply[id] ?? 0) >= 1,
+        (compiled.input.performance?.[id] ?? 1) > 0 && (supply[id] ?? 0) >= 1,
     );
     const pushed = pushedParts(ctx.db, shipId);
     let capacityHp = 0,
@@ -1295,6 +1295,7 @@ export function stepShipPower(
           POWER_STEP_SECONDS,
         reserve: !!deviceById.get(state.id)?.reserve,
       })),
+      next,
       tick,
       // Also the last figures of a ship that comes to rest.
       solveChanged || (!figuresChanged && !chargeChanged),
@@ -1672,18 +1673,6 @@ export const powerDeviceProjection = t.row("ShipPowerDeviceStatus", {
   /** Watts into a store, or out of it when negative. */
   flowW: t.f64(),
 });
-/** The sender's active character sits at the helm of this ship. */
-function pilotsShip(
-  ctx: ReadContext,
-  shipId: string,
-  actors = activeCharacterListFor(ctx.db, ctx.sender),
-) {
-  return actors.some(
-    ({ id }) =>
-      ctx.db.constructionPilotSeat.characterId.find(id)?.shipId === shipId ||
-      ctx.db.station.shipId.find(shipId)?.occupantId === id,
-  );
-}
 const shorts = new Map<string, { supplyJson: string; shortJson: string }>();
 /** Written by the solve only when it changes, so this is read once and kept. */
 function shortOf(shipId: string, supplyJson: string) {
@@ -1709,29 +1698,20 @@ function shortOf(shipId: string, supplyJson: string) {
   }
   return known.shortJson;
 }
-/** `tick` is the last solve for the pilot, whose client paces steering by it. For everybody else
- * it is the last solve that changed something, so the row changes only with its figures and the
- * view does not run at every step (#512). */
+const NOTHING = { energyJ: 0, generationW: 0, demandW: 0 };
+/** The state of the grid at once, its figures at most once a second: for a pilot in flight this view
+ * otherwise runs at every step (#512, #616). `tick` is the last solve that changed the state. Nobody
+ * reads `networksJson` here any more; a published column stays. */
 export function ownShipPower(ctx: ReadContext) {
-  const { ids, actors } = readableShipsWithActors(ctx),
-    owned = ownedShips(ctx);
+  const { ids, actors } = readableShipsWithActors(ctx);
   return [...ids].flatMap((id) => {
     const row = currentShipPower(ctx, id);
     if (!row) return [];
-    const { tick } = pilotsShip(ctx, id, actors)
-      ? row
-      : ctx.db.shipPowerState.shipId.find(id)!;
-    const {
-      shipId,
-      instanceRevision,
-      energyJ,
-      generationW,
-      demandW,
-      brownout,
-      corePowered,
-      networksJson,
-      supplyJson,
-    } = row;
+    const { tick } = ctx.db.shipPowerState.shipId.find(id)!;
+    const { shipId, instanceRevision, brownout, corePowered, supplyJson } = row;
+    const { energyJ, generationW, demandW } = isDark(row)
+      ? NOTHING
+      : (shownGrid(ctx.db, id) ?? row);
     const reads =
       ctx.db.ship.id.find(id)?.owner.isEqual(ctx.sender) ||
       actors.some((actor) => isShipCrew(ctx, actor, id));
@@ -1745,8 +1725,7 @@ export function ownShipPower(ctx: ReadContext) {
         demandW,
         brownout,
         corePowered,
-        // A network has the name of one of its parts, which may stand in a room a guest does not see.
-        networksJson: owned.has(id) ? networksJson : "[]",
+        networksJson: "[]",
         shortJson: reads ? shortOf(shipId, supplyJson) : "",
       },
     ];

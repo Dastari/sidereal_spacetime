@@ -21,7 +21,10 @@ import { stationDeckOf } from "./station-visit";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import { SenderError, t } from "spacetimedb/server";
 import type world from "./index";
-import { readShipPrefab } from "@sidereal/content/ship-prefab";
+import {
+  sharedShipPrefab,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
 import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { shipToWorld, type EvaShipModel } from "@sidereal/sim/eva";
@@ -29,6 +32,7 @@ import { GUN_PLATFORM } from "@sidereal/sim/gun-platform";
 import { EVA_SUIT_RESOURCES, evaExposureKind } from "@sidereal/sim/eva-suit";
 import { isBreathablePressure } from "@sidereal/sim/compartment-pressure";
 import { characterInteriorExposure, isAirUnsafe } from "./compartment-pressure";
+import { stepRescueSuits, wearsRescueSuit } from "./rescue-suit";
 import { parseFactoryMachineBeamId } from "@sidereal/sim/factory-line-designs";
 import { damageFactoryMachineByShot } from "./factory-lines";
 import {
@@ -304,7 +308,7 @@ export function damageCharacter(
 }
 
 type PrefabBinding = {
-  doc: ReturnType<typeof readShipPrefab>;
+  doc: ShipPrefabDocumentV1;
   catalog: string;
 };
 const bindings = new Map<
@@ -336,7 +340,7 @@ function parseBinding(documentJson: string): PrefabBinding | undefined {
     ).prefab;
     if (!binding || typeof binding.catalog !== "string") return;
     return {
-      doc: readShipPrefab(binding.document),
+      doc: sharedShipPrefab(binding.document, binding.catalog),
       catalog: binding.catalog,
     };
   } catch {
@@ -734,7 +738,8 @@ export function closeVisor(ctx: Context, characterId: string) {
 
 function interiorExposureFor(ctx: Pick<Context, "db">, characterId: string) {
   const interior = characterInteriorExposure(ctx, characterId);
-  if (interior === "none") return "none" as const;
+  if (interior === "none" || wearsRescueSuit(ctx, characterId))
+    return "none" as const;
   const suitExposure = suitExposureFor(ctx, characterId);
   if (suitExposure === "none") return "none" as const;
   if (interior === "hypoxia") return "hypoxia" as const;
@@ -781,6 +786,7 @@ export function stepDamage(ctx: Context) {
     )
       ctx.db.characterVitals.characterId.update({ ...row, ...settled });
   }
+  stepRescueSuits(ctx);
   // One clock follows a character through an airlock, even when the
   // exposure changes kind. Zero means safe. Otherwise this is the next
   // damage deadline, including a single breath reserve on initial exposure.

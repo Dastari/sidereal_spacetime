@@ -33,6 +33,7 @@ import {
   type StationWays,
 } from "@sidereal/sim/station-ways";
 import { setMeshRole } from "./mesh-roles";
+import { readsPackedLight } from "./packed-light";
 import { staysSolid } from "./see-player";
 import {
   createStationGeometry,
@@ -988,7 +989,9 @@ export function stationWaysKit(
   const lampOf = (signal: StationSignal) => {
     let lamp = lamps.get(signal);
     if (!lamp) {
-      const made = new PBRMaterial(`station signal ${signal}`, scene);
+      const made = readsPackedLight(
+        new PBRMaterial(`station signal ${signal}`, scene),
+      );
       made.albedoColor = Color3.Black();
       made.emissiveColor = Color3.FromHexString(
         SIGNALS[signal],

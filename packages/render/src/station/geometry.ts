@@ -5,9 +5,9 @@
  */
 import type { Scene } from "@babylonjs/core/scene";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
-import { compactGeometry } from "../compact-geometry";
+import { createCompactMesh } from "../compact-geometry";
 
 /** The nine paint slots of the station kit, in palette order, then the
  * two lamp colours dimmed: vertex colour does not dim a glowing surface. Last
@@ -60,6 +60,7 @@ export interface StationSink {
     slot: StationSlot;
     positions: ArrayLike<number>;
     normals: ArrayLike<number>;
+    /** Place in a picture, for ships; nothing on a station has one. */
     uvs?: ArrayLike<number>;
     shades?: ArrayLike<number>;
     /** Colour the paint is multiplied by, three numbers each, for `shades`. */
@@ -140,14 +141,15 @@ export interface StationGeometry extends StationSink {
   };
   /** Vertex colours as they stand, four numbers each. */
   shades(): readonly number[];
-  build(name: string, scene: Scene): Mesh | undefined;
+  /** `held` meshes wait for `uploadGeometry`: for the sources of a batch. */
+  build(name: string, scene: Scene, held?: boolean): Mesh | undefined;
   /**
    * The same picture in meshes of about `STATION_PART_M` each way, so the
    * camera leaves out what is far from the view. `turn` is the direction of the
    * cuts, radians. The first mesh has the plain name, the others `name#1`...
    * What was added after `aside()` joins the part beside it.
    */
-  buildParts(name: string, scene: Scene, turn?: number): Mesh[];
+  buildParts(name: string, scene: Scene, turn?: number, held?: boolean): Mesh[];
   /** From here on, small things that stand off: they get no parts of their own. */
   aside(): void;
 }
@@ -185,7 +187,6 @@ export function createStationGeometry(
     inBlock = (row: number) => (row < STATION_PALETTE_ROWS ? block + row : row);
   const positions: number[] = [],
     normals: number[] = [],
-    uvs: number[] = [],
     paints: number[] = [],
     colors: number[] = [],
     indices: number[] = [],
@@ -195,7 +196,12 @@ export function createStationGeometry(
   let body = Infinity;
 
   /** One mesh of some of the triangles, with only the corners they use. */
-  function meshOf(name: string, scene: Scene, part: readonly number[]) {
+  function meshOf(
+    name: string,
+    scene: Scene,
+    part: readonly number[],
+    held: boolean,
+  ) {
     if (!part.length) return undefined;
     const at = new Map<number, number>(),
       index = part.map((corner) => {
@@ -210,12 +216,10 @@ export function createStationGeometry(
             out[own * size + k] = from[corner * size + k]!;
         return out;
       };
-    const mesh = new Mesh(name, scene),
-      data = new VertexData();
+    const data = new VertexData();
     data.positions = pick(positions, 3);
     data.normals = pick(normals, 3);
-    data.uvs = pick(uvs, 2);
-    // The second UV set picks the paint: column is the slot, row the district.
+    // The second UV set (there is no first) picks the paint: column is the slot, row the district.
     data.uvs2 = pick(paints, 2).map(
       (value, i) =>
         (value + 0.5) / (i % 2 ? STATION_TABLE_ROWS : STATION_PALETTE_COLUMNS),
@@ -223,8 +227,7 @@ export function createStationGeometry(
     data.colors = pick(colors, 4);
     data.indices =
       at.size < 65_536 ? new Uint16Array(index) : new Uint32Array(index);
-    data.applyToMesh(mesh);
-    compactGeometry(mesh);
+    const mesh = createCompactMesh(name, scene, data, { light: "pack", held });
     mesh.isPickable = false;
     // By its box, not only by its sphere: the sphere round a long low wall
     // reaches far into views that show none of it.
@@ -289,15 +292,12 @@ export function createStationGeometry(
       nx: number,
       ny: number,
       nz: number,
-      u: number,
-      v: number,
       shade: number,
       row = palette,
     ) => {
       // Station (x, y, up z) is (x, z, -y) in the renderer.
       positions.push(ox + x * c - y * s, oz + z, -(oy + x * s + y * c));
       normals.push(nx * c - ny * s, nz, -(nx * s + ny * c));
-      uvs.push(u, v);
       paints.push(STATION_SLOTS.indexOf(slot), inBlock(row));
       colors.push(shade, shade, shade, 1);
       return positions.length / 3 - 1;
@@ -361,22 +361,7 @@ export function createStationGeometry(
       shade: number,
     ) => {
       const [nx, ny, nz] = n;
-      fan(
-        points.map(([x, y, z]) =>
-          vertex(
-            slot,
-            x,
-            y,
-            z,
-            nx,
-            ny,
-            nz,
-            Math.abs(nx) > 0.7 ? y : x,
-            Math.abs(nz) > 0.7 ? y : z,
-            shade,
-          ),
-        ),
-      );
+      fan(points.map(([x, y, z]) => vertex(slot, x, y, z, nx, ny, nz, shade)));
     };
     return {
       box(slot, [x0, y0, z0], [x1, y1, z1], { shade = 1, skip = "" } = {}) {
@@ -496,8 +481,6 @@ export function createStationGeometry(
             part.normals[i * 3]!,
             part.normals[i * 3 + 1]!,
             part.normals[i * 3 + 2]!,
-            part.uvs?.[i * 2] ?? 0,
-            part.uvs?.[i * 2 + 1] ?? 0,
             part.shades?.[i] ?? 1,
             part.palette,
           );
@@ -595,13 +578,13 @@ export function createStationGeometry(
         for (let k = 0; k < 3; k++) colors[(v / 3) * 4 + k]! *= sum[k]! * soft;
       }
     },
-    build: (name, scene) => meshOf(name, scene, indices),
+    build: (name, scene, held = false) => meshOf(name, scene, indices, held),
     aside() {
       body = indices.length;
     },
-    buildParts(name, scene, turn = 0) {
+    buildParts(name, scene, turn = 0, held = false) {
       return partsOf(turn).map((part, i) =>
-        meshOf(i ? `${name}#${i}` : name, scene, part)!,
+        meshOf(i ? `${name}#${i}` : name, scene, part, held)!,
       );
     },
   };

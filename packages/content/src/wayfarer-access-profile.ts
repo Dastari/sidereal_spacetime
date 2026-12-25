@@ -1,7 +1,7 @@
 /** Exact native access derivative; live ships migrate only through an explicit operator upgrade. */
 import contract from "./wayfarer-access-contract.v2.json";
 import physical from "./wayfarer-access-profile.v2.json";
-import doors from "../../../assets/runtime/wayfarer-access/r002/doors.json";
+import doors from "../../../assets/runtime/wayfarer-access/r003/doors.json";
 import type { DerivedInterior, ShipPrefabDocumentV1 } from "./ship-prefab";
 import {
   snapshotShipAccessDoorPack,

@@ -1,7 +1,7 @@
 /** Versioned hull-tile derivative. Historical chamber profile2 remains immutable. */
 import contract from "./hull-access-contract.v3.json";
-import physical from "../../../assets/runtime/hull-access/r001/wayfarer.json";
-import pack from "../../../assets/runtime/hull-access/r001/manifest.json";
+import physical from "../../../assets/runtime/hull-access/r002/wayfarer.json";
+import pack from "../../../assets/runtime/hull-access/r002/manifest.json";
 import {
   snapshotShipAccessDoorPack,
   type ShipAccessDoorPack,

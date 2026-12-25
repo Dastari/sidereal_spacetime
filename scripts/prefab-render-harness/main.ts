@@ -256,7 +256,7 @@ async function main() {
       accessResolver: isFederationFleet(doc)
         ? async (piece) => {
             const response = await fetch(
-              `/assets/wayfarer-access/r002/${piece.file}`,
+              `/assets/wayfarer-access/r003/${piece.file}`,
             );
             if (!response.ok)
               throw Error(`Missing native fleet access part ${piece.id}`);
@@ -297,7 +297,7 @@ async function main() {
             catalog,
             async (piece) => {
               const response = await fetch(
-                `/assets/wayfarer-access/r002/${piece.file}`,
+                `/assets/wayfarer-access/r003/${piece.file}`,
               );
               if (!response.ok)
                 throw Error(`Missing native fleet access part ${piece.id}`);

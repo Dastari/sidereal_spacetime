@@ -422,8 +422,8 @@ add({
 });
 for (const [folder, where] of [
   ["ship-access/r002", "Federation fleet"],
-  ["hull-access/r001", "Wayfarer hull test ship"],
-  ["wayfarer-access/r002", "Wayfarer"],
+  ["hull-access/r002", "Wayfarer hull test ship"],
+  ["wayfarer-access/r003", "Wayfarer"],
   ["wayfarer-access/r001", ""],
   ["ship-logic/r001", "every ship"],
   ["ship-study/wayfarer-details-r001", "Wayfarer"],

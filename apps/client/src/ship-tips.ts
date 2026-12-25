@@ -21,6 +21,7 @@ import {
   cargoFootprintForRotation,
 } from "@sidereal/sim/cargo-containers";
 import type { ActionVerb } from "@sidereal/sim/object-actions";
+import type { StorageShortcut } from "@sidereal/sim/storage-shortcuts";
 import {
   planRectToShip,
   prefabShipObjects,
@@ -159,6 +160,8 @@ export interface ShipTipsInput {
   shipId?: string;
   /** Crates in reach, as the server disclosed them. */
   containers: readonly { id: string; name: string; placedObjectId: string }[];
+  /** What one of them does in one press, beside opening it. */
+  shortcuts?: (containerId: string) => readonly StorageShortcut[];
   /** Everything stowed, with its place on the deck. */
   cargo: readonly {
     id: string;
@@ -376,6 +379,14 @@ export function shipTips(input: ShipTipsInput): {
         reachM: REACH_M,
         run: { kind: "container", id: row.id },
       },
+      ...(input.shortcuts?.(row.id) ?? []).map((shortcut): TipOffer => ({
+        id: shortcut.id,
+        verb: "crate",
+        label: shortcut.label,
+        distanceM: 0,
+        reachM: REACH_M,
+        run: { kind: "storage", containerId: row.id, shortcut },
+      })),
       ...(stowed && input.tractorOffers
         ? input.tractorOffers(stowed.id, boxGapM(box, at.x, at.y))
         : []),

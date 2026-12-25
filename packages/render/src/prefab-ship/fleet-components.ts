@@ -132,6 +132,9 @@ const fixtures = new Map(
     ...cabin.pieces,
   ].map((p) => [p.id, p]),
 );
+/** A piece of the ship furniture, whatever its name says. */
+const cabinIds = new Set(cabin.pieces.map((p) => p.id));
+export const isCabinPiece = (id: string) => cabinIds.has(id);
 /** Where ship furniture has its models; the older props have a study manifest for that. */
 export const cabinProps = (): AuthoredStudyPiece[] =>
   cabin.pieces.map((p) => ({
