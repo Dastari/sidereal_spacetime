@@ -3,6 +3,7 @@ import { build, preview } from "vite";
 import react from "@vitejs/plugin-react";
 import { createHash } from "node:crypto";
 import { gzipSync, gunzipSync } from "node:zlib";
+import { packPlanets, PACKS } from "./pack_planets.mjs";
 import { execFileSync } from "node:child_process";
 import { cpSync, readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -136,7 +137,11 @@ writeFileSync(
 for (const dir of ["reviewed-planets", "reviewed-stars"])
   cpSync("assets/reviewed-celestials/" + dir, join(outDir, dir), {
     recursive: true,
+    // Planets come as packed kits, see pack_planets.mjs.
+    filter: (file) => !/reviewed-planets\/.*\/kit\.(?:json|snp)$/.test(file),
   });
+await packPlanets();
+cpSync(PACKS, join(outDir, "reviewed-planets"), { recursive: true });
 for (const path of [
   "materials/frontier-workshop.hdr",
   "environment/orion-veil-v1.webp",

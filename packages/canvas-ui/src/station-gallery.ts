@@ -1,4 +1,5 @@
 /** Gallery samples of the station screens. Nothing is sent. */
+import { ARENA_PRIZES } from "@sidereal/content/arena-prizes";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { MAX_DRONES } from "@sidereal/sim/drones";
 import { drawBuildLine, type BuildLineState } from "./build-line";
@@ -6,6 +7,7 @@ import { createDockingPanel, type DockingPanelState } from "./docking-panel";
 import {
   createDroneBoard,
   createDroneSetup,
+  createPrizeBoard,
   FIRST_ORDER,
   type DroneConsoleState,
 } from "./drone-console";
@@ -23,6 +25,8 @@ import {
   WARNING_H,
   type TalkChoice,
 } from "./talk";
+import { createResearchDesk } from "./research-desk";
+import { sampleResearch } from "./research-gallery";
 import { drawSpeechBubble } from "./speech-bubble";
 import {
   drawStationLiftPanel,
@@ -150,6 +154,7 @@ const drones: KitPage = {
             standing = 0;
             ui.invalidate();
           },
+          collect: () => {},
           ammo: (on) => {
             endlessAmmo = on;
             ui.invalidate();
@@ -164,6 +169,47 @@ const drones: KitPage = {
       board.draw({ ...at, w: column, h: 260 }, state);
       return wide ? Math.max(height, 260) : height + 24 + 260;
     };
+  },
+};
+
+const arenaPrizes: KitPage = {
+  id: "arena-prizes",
+  title: "Arena prizes",
+  create: (ui) => {
+    const board = createPrizeBoard(ui, "gallery-prizes"),
+      prizes = new Map<string, "won" | "collected">(
+        ARENA_PRIZES[""]!.slice(0, 2).map(
+          (p, n) => [p.definitionId, n ? "won" : "collected"] as const,
+        ),
+      );
+    let side = "";
+    return ({ area: r }) => {
+      board.draw(
+        { ...r, w: Math.min(620, r.w), h: 520 },
+        { prizes },
+        side,
+        (next) => {
+          side = next;
+          ui.invalidate();
+        },
+        (id) => {
+          prizes.set(id, "collected");
+          ui.invalidate();
+        },
+      );
+      return 520;
+    };
+  },
+};
+
+const research: KitPage = {
+  id: "research",
+  title: "Research desk",
+  create: (ui) => {
+    const { view, actions } = sampleResearch(ui),
+      desk = createResearchDesk(view, actions);
+    return ({ area: r }) =>
+      desk.paint(ui, { ...r, w: Math.min(560, r.w) }) + 20;
   },
 };
 
@@ -592,4 +638,11 @@ const docking: KitPage = {
   },
 };
 
-export const pages: readonly KitPage[] = [drones, lift, docking, buildLine];
+export const pages: readonly KitPage[] = [
+  drones,
+  arenaPrizes,
+  research,
+  lift,
+  docking,
+  buildLine,
+];

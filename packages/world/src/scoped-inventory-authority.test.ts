@@ -24,6 +24,7 @@ import {
   reachableCargoSlotPolicies,
 } from "./scoped-inventory-authority";
 import { equipItem } from "./inventory";
+import { fillQuantumTank } from "./jump-drive-parts";
 import {
   moveCargoContainer,
   ownShipCargoContainers,
@@ -597,6 +598,35 @@ it("projects placed cargo containers into ship-local coordinates with prefabOrig
       operationId: "transfer-out-of-reach",
     }),
   ).toThrow(/reach|deck|access/i);
+});
+
+it("pours a canister of quantum fuel from the ship's storage into the tank, only within reach (#1203)", async () => {
+  const s = await ownerAtCrate(),
+    { f } = s;
+  const shipId = f.db.character.id.find(s.characterId).shipId as string;
+  const [stored] = reachableCargoItems(f.ctx);
+  const canister = { ...f.db.inventoryItem.id.find(stored.id) };
+  canister.definitionId = "quantum-canister";
+  f.db.inventoryItem.id.update(canister);
+  f.db.shipJumpDrive.insert({
+    ...{ id: shipId, shipId, tankSize: "large" },
+    ...{ tankCapacityL: 280, fuelL: 0, revision: 1n },
+  });
+  const pour = (operationId: string) =>
+    fillQuantumTank(f.ctx, {
+      ...{ operationId, itemId: canister.id },
+      expectedRevision: s.characterRevision(),
+    });
+  const here = f.db.character.id.find(s.characterId);
+  f.db.character.id.update({ ...here, localX: here.localX + 40 });
+  expect(() => pour("pour-far")).toThrow(/out of reach/);
+  f.db.character.id.update(here);
+  const before = s.revision(canister.containerId);
+  pour("pour-near");
+  expect(f.db.shipJumpDrive.shipId.find(shipId).fuelL).toBe(10);
+  expect(f.db.inventoryItem.id.find(canister.id)).toBeUndefined();
+  expect(f.db.inventoryItemMembership.itemId.find(canister.id)).toBeUndefined();
+  expect(s.revision(canister.containerId)).toBe(before + 1n);
 });
 
 it("atomically equips all four EVA items from Wren's locker (including backpack swap with contents & liquid reservoir) without ground spills, preserves idempotency, rejects impossible swaps, and keeps personal equip intact", async () => {

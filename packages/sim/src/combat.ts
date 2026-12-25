@@ -184,6 +184,29 @@ export function throwLanding(
   };
 }
 
+/** Barrels at speed keep turning this long after the last shot, so a short pause costs nothing. */
+export const SPIN_KEEPS_MS = 1000;
+/** Turning barrels: when they started, and the last shot they fired (0 for none yet). */
+export interface WeaponSpin {
+  startMicros: bigint;
+  shotMicros: bigint;
+}
+/**
+ * What pulling the trigger does to a weapon that spins up: "start" sets the barrels turning,
+ * "wait" is too early, "fire" is a shot. Barrels nobody fires come to rest and start again.
+ */
+export function spinStep(
+  spin: WeaponSpin,
+  spinUpMs: number,
+  now: bigint,
+): "start" | "wait" | "fire" {
+  const ready = spin.startMicros + BigInt(spinUpMs) * 1000n,
+    last = spin.shotMicros > ready ? spin.shotMicros : ready;
+  if (!spin.startMicros || now > last + BigInt(SPIN_KEEPS_MS) * 1000n)
+    return "start";
+  return now < ready ? "wait" : "fire";
+}
+
 /** A reload started at `now` holds the weapon (no firing) until this server time. */
 export function reloadUntil(now: bigint, reloadMs: number): bigint {
   if (!(reloadMs > 0) || !Number.isFinite(reloadMs))

@@ -208,6 +208,7 @@ function deepShips(
       [...db.visibleStationBerths.iter()].map((r) => r.phaseMicros),
     );
     ships.push({
+      id: description.shipId,
       pose: motionInStation(host, motion),
       model,
       berth: row && {

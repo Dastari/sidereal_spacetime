@@ -18,6 +18,7 @@ import { MAX_CHARACTERS_PER_ACCOUNT } from "./active-character";
 import { recordLifecycleEvent } from "./lifecycle";
 import { beginFirstQuests } from "./rules/quests";
 import { changeMoney } from "./wallet";
+import { noteShipIssue } from "./ship-kept-material";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadDb = {
@@ -190,5 +191,8 @@ export function onboardNewCharacter(
     `starter:${characterId}`,
     { next: 0 },
   );
+  // The material of one free ship counts for each account (#988).
+  if ([...ctx.db.character.by_owner.filter(ctx.sender)].length > 1)
+    noteShipIssue(ctx, ctx.db.character.id.find(characterId)!.shipId);
   return characterId;
 }

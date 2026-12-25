@@ -45,6 +45,7 @@ import {
   type DroneStep,
   type DroneType,
 } from "@sidereal/sim/drones";
+import { isArenaSide } from "@sidereal/content/arena-prizes";
 import {
   bearing,
   compileArena,
@@ -65,6 +66,7 @@ import {
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
 import { activeCharacterFor } from "./active-character";
+import { winArenaPrize } from "./arena-prizes";
 import { bodyInStance } from "./crew-stance";
 import { damageCharacter, isDead } from "./combat-damage";
 import {
@@ -276,7 +278,7 @@ export function droneArmour(armourId: string): number | undefined {
   );
 }
 
-function consoleOf(ctx: Context) {
+export function consoleOf(ctx: Context) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) fail("Character unavailable");
   const place = stationPlaceOf(ctx, actor!.id),
@@ -305,9 +307,13 @@ export function spawnDrones(
     armourId: string;
     fire: string;
     returns: string;
+    /** Faction they fight as; empty for the arena's own drones. */
+    side?: string;
   },
 ) {
   const { actor, place, arena, arenaId } = consoleOf(ctx);
+  const side = args.side ?? "";
+  if (!isArenaSide(side)) fail("Unknown faction");
   oneOf(DRONE_TYPES, args.droneType, "drone");
   oneOf(DRONE_BEHAVIOURS, args.behaviour, "behaviour");
   oneOf(DRONE_FIRE, args.fire, "fire setting");
@@ -364,6 +370,7 @@ export function spawnDrones(
     wave: 1,
     waveAtMs: 0,
     createdMs: now,
+    side,
   };
   ctx.db.droneGroup.insert(group);
   addDrones(ctx, place.stationId, arena, group, args.count, now);
@@ -788,12 +795,21 @@ function bringBack(
     }
     if (group.returns === "waves") {
       if (rows.some((d) => d.intent !== "dead")) continue;
-      if (!group.waveAtMs)
+      if (!group.waveAtMs) {
         ctx.db.droneGroup.id.update({
           ...group,
           waveAtMs: now + DRONE_WAVE_PAUSE_MS,
         });
-      else if (now >= group.waveAtMs) {
+        for (const { id } of fighters(ctx, stationId, arena)) {
+          const kills =
+            ctx.db.droneScore.id.find(`${arenaId}|${id}`)?.kills ?? 0;
+          if (
+            kills >= group.wave &&
+            !ctx.db.arenaFighter.characterId.find(id)?.endlessAmmo
+          )
+            winArenaPrize(ctx, id, group);
+        }
+      } else if (now >= group.waveAtMs) {
         // Each wave is one stronger and one more.
         const next = {
           ...group,
@@ -1052,7 +1068,11 @@ export function visibleDrones(ctx: ReadContext) {
   };
   return [
     ...(v?.sees
-      ? from(v.arenaId, () => ({ paint: "", signal: "", notice: "" }))
+      ? from(v.arenaId, (d) => ({
+          paint: ctx.db.droneGroup.id.find(d.groupId)?.side ?? "",
+          signal: "",
+          notice: "",
+        }))
       : []),
     ...(watch?.floors ?? []).flatMap((id) =>
       from(id, (d) => ({

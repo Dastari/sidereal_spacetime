@@ -1,5 +1,5 @@
 /**
- * The people of a station without a shop (#877): guards, dock staff, visitors.
+ * The people of a station without a shop (#877): guards and dock staff.
  * Like shopkeepers they are drawn still, stand or sit in the node of their room
  * and get a moving body from `people.ts` when the player is near.
  */
@@ -13,9 +13,6 @@ import type { StationView } from "../station/station-view";
 import type { createShopKeepers } from "../station-shops/keeper";
 import type { StationPeople } from "./people";
 
-/** Visitors mind their own business, metres. */
-const VISITOR_NOTICE_M = 3.2;
-
 export function attachStationPosts(
   scene: Scene,
   view: StationView,
@@ -23,14 +20,22 @@ export function attachStationPosts(
   bodies: Pick<ReturnType<typeof createShopKeepers>, "pose" | "wake">,
 ) {
   const { station, rooms } = view;
-  const posts = stationPosts(station.plan.id).flatMap((post) => {
+  const posts = stationPosts(station.plan).flatMap((post) => {
+    // Who has a round does not stay where they are (visitors.ts).
+    if (post.round) return [];
     const place = stationPostPlace(station, post);
     if (!place) return [];
     const seat = place.seated
       ? stationSeatPresentation(station, place.deck, place.x, place.y)?.use
       : undefined;
     return [
-      { post, place, seat, npc: postNpc(post)!, still: undefined as Still },
+      {
+        post,
+        place,
+        seat,
+        npc: postNpc(post, station.plan)!,
+        still: undefined as Still,
+      },
     ];
   });
   type One = (typeof posts)[number];
@@ -74,7 +79,6 @@ export function attachStationPosts(
         still: () => (one.still?.isDisposed() ? undefined : one.still),
         wake: (wanted) => bodies.wake(npc.look, wanted),
         room: place.room,
-        noticeM: post.trade === "visitor" ? VISITOR_NOTICE_M : undefined,
         deck: place.deck,
         at: [place.x, place.y],
         front: [-Math.sin(place.facing), Math.cos(place.facing)],

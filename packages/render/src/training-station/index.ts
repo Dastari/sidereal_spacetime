@@ -152,7 +152,9 @@ export function createTrainingStation(
   };
   let look = appearance;
   let controls: Settings | undefined;
+  /** Held actions, and the stick with down as positive. */
   const keys = new Set<string>();
+  let stick = { x: 0, y: 0 };
   let point: { x: number; y: number } | undefined;
   const defaultHalfHeight = 3.55;
   let halfHeight = defaultHalfHeight;
@@ -180,13 +182,12 @@ export function createTrainingStation(
       return;
     }
     const { pitch, crouching, combat } = controls;
-    const sprinting =
-      !crouching && (keys.has("ShiftLeft") || keys.has("ShiftRight"));
+    const sprinting = !crouching && keys.has("sprint");
     const targets = range.advance(position, dt, controls.targetRate);
     const next = stepArena(
       position,
-      Number(keys.has("KeyD")) - Number(keys.has("KeyA")),
-      Number(keys.has("KeyW")) - Number(keys.has("KeyS")),
+      Number(keys.has("right")) - Number(keys.has("left")) || stick.x,
+      Number(keys.has("forward")) - Number(keys.has("back")) || 0 - stick.y,
       sprinting,
       crouching,
       // Nobody walks through a hall that is not there yet.
@@ -266,8 +267,7 @@ export function createTrainingStation(
   };
   const observer = new ResizeObserver(() => engine.resize());
   observer.observe(canvas);
-  const zoom = (event: WheelEvent) => {
-    event.preventDefault();
+  const zoom = (event: { readonly deltaY: number }) => {
     halfHeight = Math.max(
       1.6,
       Math.min(
@@ -276,18 +276,21 @@ export function createTrainingStation(
       ),
     );
   };
-  canvas.addEventListener("wheel", zoom, { passive: false });
+  const wheel = (event: WheelEvent) => {
+    event.preventDefault();
+    zoom(event);
+  };
+  canvas.addEventListener("wheel", wheel, { passive: false });
   const blur = () => {
     keys.clear();
+    stick = { x: 0, y: 0 };
     firing = click = false;
   };
   // The host routes presses. Release input even over a HUD control that
   // stops bubbling or when the pointer has left the render canvas.
-  const keyUp = (event: KeyboardEvent) => keys.delete(event.code);
   const pointerUp = (event: PointerEvent) => {
     if (event.button === 0) firing = false;
   };
-  window.addEventListener("keyup", keyUp, true);
   window.addEventListener("pointerup", pointerUp, true);
   window.addEventListener("pointercancel", blur, true);
   window.addEventListener("blur", blur);
@@ -317,6 +320,9 @@ export function createTrainingStation(
     ),
     zoom,
     keys,
+    setStick(next: { x: number; y: number }) {
+      stick = next;
+    },
     blur,
     trigger(on: boolean) {
       firing = on;
@@ -359,6 +365,11 @@ export function createTrainingStation(
         y: (2 * (y - r.top)) / r.height - 1,
       };
     },
+    /** Aim from the body, which stands in the middle, in a screen direction. */
+    aimTowards(x: number, y: number) {
+      const length = Math.hypot(x, y);
+      if (length) point = { x: (x / length) * 0.7, y: (y / length) * 0.7 };
+    },
     configure(next: Settings, nextLook: CharacterPreviewAppearance) {
       if (controls?.revision !== next.revision || controls.lane !== next.lane) {
         const laneChanged = controls?.lane !== next.lane;
@@ -395,11 +406,10 @@ export function createTrainingStation(
       if (closed) return;
       closed = true;
       blur();
-      window.removeEventListener("keyup", keyUp, true);
       window.removeEventListener("pointerup", pointerUp, true);
       window.removeEventListener("pointercancel", blur, true);
       window.removeEventListener("blur", blur);
-      canvas.removeEventListener("wheel", zoom);
+      canvas.removeEventListener("wheel", wheel);
       observer.disconnect();
       engine.stopRenderLoop();
       diagnostics.dispose();

@@ -149,9 +149,9 @@ def bands(stripes, family, shell):
     return pattern
 
 
-def picture(key, path, palette, cells, turn_by=None, tilt=None, cell_px=CELL_PX, pattern=None, gleam=0.5):
+def picture(key, path, palette, cells, turn_by=None, tilt=None, cell_px=CELL_PX, pattern=None, gleam=0.5, clear_parts=False):
     # What is lit behind a clear part is what reads at this size. Kept ones are drawn last, over the rest.
-    parts = sorted((p for p in triangles(path) if key in CLEAR or "glass" not in p[3]["name"]), key=lambda p: "glass" in p[3]["name"])
+    parts = sorted((p for p in triangles(path) if clear_parts or key in CLEAR or "glass" not in p[3]["name"]), key=lambda p: "glass" in p[3]["name"])
     turn = spin("x", TILT.get(key, 14) if tilt is None else tilt) @ spin("z", -108 - (TURN.get(key, 0) if turn_by is None else turn_by)) @ spin("x", -90 if key in LAID else 0)
     axes = lambda v: np.stack([v[..., 0], -v[..., 2], v[..., 1]], -1) @ turn.T  # noqa: E731
     w, h = cells[0] * cell_px * SAMPLES, cells[1] * cell_px * SAMPLES

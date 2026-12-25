@@ -16,6 +16,7 @@ import {
 } from "../station-people/people";
 import { NOTICE_ROOM_M } from "../station-people/mind";
 import { attachStationPosts } from "../station-people/posts";
+import { attachStationVisitors } from "../station-people/visitors";
 import { createShopGoods } from "./goods";
 import type { StationInspectModel } from "../station/inspect-model";
 
@@ -42,7 +43,7 @@ export interface ShopPurchase {
  */
 export function attachStationShops(scene: Scene, view: StationView) {
   const { plan } = view.station;
-  const goods = createShopGoods(scene);
+  const goods = createShopGoods(scene, (shop) => shopNpc(shop, plan)!.look);
   const shops = STATION_SHOPS.flatMap((shop) => {
     const layout =
       shop.planId === plan.id ? shopLayout(view.station, shop) : undefined;
@@ -111,6 +112,7 @@ export function attachStationShops(scene: Scene, view: StationView) {
   const people = createStationPeople();
   /** Those without a counter. */
   const posts = attachStationPosts(scene, view, people, goods.keepers);
+  const visitors = attachStationVisitors(scene, view, people, goods.keepers);
   /** Who sold something to the player since the last frame. */
   const sold = new Set<string>();
   let purchases: number | undefined;
@@ -126,7 +128,7 @@ export function attachStationShops(scene: Scene, view: StationView) {
             Math.sin(turn),
             -Math.cos(turn),
           ]),
-          npc = shopNpc(shop)!,
+          npc = shopNpc(shop, plan)!,
           counter = layout.pieces.find(({ kind }) => kind === "counter");
         stop.push(
           people.add({
@@ -197,13 +199,14 @@ export function attachStationShops(scene: Scene, view: StationView) {
     },
     /** After `look`: the people behind the counters go on with their day. */
     live(frame: Omit<PeopleFrame, "visible" | "sold">) {
+      const moved = visitors.follow(frame.sharedMs);
       const changed = people.update({
         ...frame,
         visible: view.rooms.visible,
         sold,
       });
       sold.clear();
-      return changed;
+      return changed || moved;
     },
     speech: people.speech,
     heads: people.heads,
@@ -266,6 +269,7 @@ export function attachStationShops(scene: Scene, view: StationView) {
     dispose() {
       for (const off of stop) off();
       posts.dispose();
+      visitors.dispose();
       people.dispose();
       for (const made of [...shown.values()]) made.dispose();
       goods.dispose();

@@ -1,6 +1,7 @@
 import type { InventoryDefinition } from "./inventory";
 import type { ShipComponentDefinition } from "./ship-components";
-import { buildShipComponentCatalog } from "./ship-components-source";
+import { isJumpPart } from "./jump-parts";
+import { playerShipComponents } from "./ship-components-source";
 import { drawnSizeM } from "./ship-part-sizes";
 
 /**
@@ -17,7 +18,7 @@ const FAMILIES = {
   defense: "Ship defence",
 } as const;
 /** Single parts of other families: what a player needs to change the inside of a
- * small ship (#1001). */
+ * small ship (#1001), and to mine (#1180). */
 const FITTINGS: Readonly<Record<string, string>> = {
   "life-support.sm": "Ship life support",
   "computer-core.sm": "Ship computer",
@@ -25,6 +26,10 @@ const FITTINGS: Readonly<Record<string, string>> = {
   "crew-bunk.sm": "Ship cabin",
   "console.navigation.sm": "Ship bridge",
   "airlock.exterior.md": "Ship door",
+  "mining-laser.sm": "Ship mining laser",
+  "mining-laser.md": "Ship mining laser",
+  "tractor-projector.sm": "Ship tractor beam",
+  "tractor-projector.md": "Ship tractor beam",
 };
 const roleOf = (c: ShipComponentDefinition): string | undefined =>
   FITTINGS[c.id] ?? (FAMILIES as Partial<Record<string, string>>)[c.family];
@@ -33,20 +38,25 @@ const isSold = (c: ShipComponentDefinition) =>
   !!roleOf(c) &&
   // Side guns are built with a ship. No shop has them yet.
   !(c.family === "weapon" && c.mount.frame === "face") &&
-  // Anything larger does not go into a cargo container.
-  (c.sizeClass === "SM" || c.sizeClass === "MD");
+  // Anything larger does not go into a cargo container. A jump drive waits at the Freight exchange
+  // until it is built in; the largest one is too heavy for the parts ship.
+  (c.sizeClass === "SM" ||
+    c.sizeClass === "MD" ||
+    (isJumpPart(c.id) && c.sizeClass === "LG"));
 
 /** The largest crate takes 3,600 kg on 16 by 12 squares, so a part takes one
  * square for every 18.75 kg: a crate fills up in weight and in room together. */
 const KG_PER_SQUARE = 18.75;
 function crated(massKg: number) {
-  const squares = Math.ceil(massKg / KG_PER_SQUARE);
+  // A jump drive takes the whole floor of the largest crate, and its weight keeps it out.
+  const squares = Math.min(16 * 12, Math.ceil(massKg / KG_PER_SQUARE));
+  if (squares === 16 * 12) return { width: 16, height: 12 };
   const height = squares <= 4 ? 2 : squares <= 24 ? 4 : squares <= 48 ? 6 : 8;
   return { width: Math.max(2, Math.ceil(squares / height)), height };
 }
 
 export const shipPartItemId = (componentId: string) => `part.${componentId}`;
-const parts = buildShipComponentCatalog().components.filter(isSold);
+const parts = playerShipComponents().filter(isSold);
 const byItem = new Map(parts.map((c) => [shipPartItemId(c.id), c]));
 export const shipPart = (definitionId: string) => byItem.get(definitionId);
 export const isShipFitting = (componentId: string) => componentId in FITTINGS;

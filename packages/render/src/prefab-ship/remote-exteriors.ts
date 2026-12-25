@@ -66,6 +66,7 @@ import {
 } from "./exhaust";
 import { createRemoteDarkness } from "./remote-dark";
 import { createShipCovers, type ShipCovers } from "./ship-covers";
+import { createShipWoundLayer, type ShipWoundLayer } from "./ship-wounds";
 import { advanceDark } from "./running-dark";
 import { createPrefabShipView } from "./ship-view";
 import { engineLight, usesShipStructure } from "../structure/switch";
@@ -558,6 +559,7 @@ interface Entry extends ExteriorMotion {
   covered?: boolean;
   /** What is fitted over its outside parts. Built the first time that it is near. */
   covers?: ShipCovers;
+  wounds?: ShipWoundLayer;
 }
 
 export interface RemoteShipExteriorsOptions {
@@ -574,6 +576,8 @@ export interface RemoteShipExteriorsOptions {
   >;
   /** `visible_ship_covers`: the kinds of covers on each ship. */
   covers?: () => ReadonlyMap<string, string>;
+  /** `visible_ship_wounds`: holes and lost outside parts of each ship. */
+  wounds?: () => ReadonlyMap<string, string>;
   /** Covers came or went. */
   onCoversChanged?: () => void;
   resolve?: typeof resolvePublishedExterior;
@@ -696,6 +700,8 @@ export function createRemoteShipExteriors(
     entry.dark = entry.covered = undefined;
     entry.covers?.dispose();
     entry.covers = undefined;
+    entry.wounds?.dispose();
+    entry.wounds = undefined;
   };
   const destroy = (id: string) => {
     const entry = entries.get(id);
@@ -1144,6 +1150,7 @@ export function createRemoteShipExteriors(
         sized.push({ id, px, previous: entry.rankedTier });
       }
       const coversOf = options.covers?.();
+      const woundsOf = options.wounds?.();
       const reservedWarm = warm && entries.get(warm)?.prototype ? 1 : 0;
       const tiers = assignShipTiers(
         sized.filter(({ id }) => id !== warm),
@@ -1321,6 +1328,18 @@ export function createRemoteShipExteriors(
           );
           entry.covers.setEnabled(near);
           if (entry.covers.set(kinds)) options.onCoversChanged?.();
+        }
+        const wounds = woundsOf?.get(id) ?? "";
+        if (design && (entry.wounds || (tier < 2 && wounds))) {
+          entry.wounds ??= createShipWoundLayer(
+            scene,
+            entry.root,
+            design.doc,
+            design.catalog,
+            { exteriorOnly: true },
+          );
+          entry.wounds.setEnabled(tier < 2);
+          if (entry.wounds.set(wounds)) options.onCoversChanged?.();
         }
         const goesDark = !!runningDark?.has(id);
         // A ship seen for the first time shows as it is, without the fade.

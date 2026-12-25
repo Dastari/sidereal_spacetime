@@ -137,8 +137,9 @@ const near = (id: string, x: number, y: number) => {
   const body = BODIES.find((b) => b.id === id)!;
   return { x: body.x + x, y: body.y + y };
 };
-/** Ice rocks lie under the plane the ships fly in, like the planets, so nothing runs into them and
- * nobody expects to. What they hold is decided with the production chains (#1045): no resource yet. */
+/** Ice rocks lie under the plane the ships fly in, like the planets, so nothing runs into them. A laser
+ * reaches them from above. Ice is in nearly all of them, and in a few the crystals that fuel is made of
+ * (#1045); amounts are a proposal. */
 const iceField = (
   id: string,
   name: string,
@@ -149,18 +150,35 @@ const iceField = (
 ): AsteroidField => ({
   id,
   name,
-  shape: "ellipsoid",
+  shape: "ellipse",
+  procedural: true,
   ...at,
   height: -70,
   width,
   length,
   depth: 36,
   vertices: [],
-  density: 3400,
+  density: 100,
+  edgeFalloff: 0.1,
   seed,
   minRadius: 3,
   maxRadius: 13,
+  sizeDistribution: "uniform",
   resources: [],
+  materials: [
+    {
+      materialId: "water-ice",
+      chancePct: 90,
+      richness: { small: 80, medium: 180, large: 380 },
+    },
+    {
+      materialId: "phase-quartz",
+      chancePct: 15,
+      richness: { small: 4, medium: 8, large: 16 },
+    },
+  ],
+  dangerLevel: 60,
+  policeLevel: 0,
 });
 const GATE = { ...near(GREGALE, 70, -190), heading: 0 };
 

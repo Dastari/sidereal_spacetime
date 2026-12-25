@@ -22,6 +22,7 @@ from ship_upgrade import quote, target_pin, MOTION_COLUMNS, EVA_MOVING_COLUMNS
 # ships fly on (and whose primary key is `run_id`, not `ship_id`).
 MOVING_TABLES = frozenset({
     'ship_fuel_meter',
+    'ship_power_meter',
     'ship_plumes',
     'ship_burner_meter',
     'ship_run',

@@ -182,12 +182,19 @@
     "XL": {
       "cells": 4,
       "label": "Extra large 4x4, rear only, may overhang the face"
+    },
+    "XXL": {
+      "cells": 6,
+      "label": "Capital 6x6, roof mounts only"
     }
   },
   "mountTiles": {
     "note": "Roof mount tiles (owner 2026-09-29): weapons and sensors mount only on roof tiles. Fixed tiles carry full-size items on a fixed boresight arc; turret tiles rotate but carry one size smaller. capacity[kind][size][count] = largest item size for that many linked identical items. Proposed balance.",
     "families": ["weapon", "sensor"],
-    "heightTexels": { "fixed": 4, "turret": 6 },
+    "heightTexels": {
+      "fixed": 4,
+      "turret": 6
+    },
     "kinds": {
       "fixed": {
         "SM": {
@@ -218,6 +225,14 @@
           "heatKw": 80,
           "arcDeg": 16,
           "traverseDegPerS": 0
+        },
+        "XXL": {
+          "massKg": 1500,
+          "powerKw": 2400,
+          "restKw": 120,
+          "heatKw": 240,
+          "arcDeg": 14,
+          "traverseDegPerS": 0
         }
       },
       "turret": {
@@ -242,20 +257,60 @@
           "heatKw": 120,
           "arcDeg": 360,
           "traverseDegPerS": 40
+        },
+        "XXL": {
+          "massKg": 2600,
+          "powerKw": 3600,
+          "restKw": 180,
+          "heatKw": 360,
+          "arcDeg": 360,
+          "traverseDegPerS": 25
         }
       }
     },
     "capacity": {
       "fixed": {
-        "SM": { "1": "SM" },
-        "MD": { "1": "MD", "2": "SM" },
-        "LG": { "1": "LG", "2": "SM", "4": "SM" },
-        "XL": { "1": "XL", "2": "MD", "4": "MD" }
+        "SM": {
+          "1": "SM"
+        },
+        "MD": {
+          "1": "MD",
+          "2": "SM"
+        },
+        "LG": {
+          "1": "LG",
+          "2": "SM",
+          "4": "SM"
+        },
+        "XL": {
+          "1": "XL",
+          "2": "MD",
+          "4": "MD"
+        },
+        "XXL": {
+          "1": "XL",
+          "2": "LG",
+          "4": "LG"
+        }
       },
       "turret": {
-        "MD": { "1": "SM" },
-        "LG": { "1": "MD", "2": "SM" },
-        "XL": { "1": "LG", "2": "MD", "4": "SM" }
+        "MD": {
+          "1": "SM"
+        },
+        "LG": {
+          "1": "MD",
+          "2": "SM"
+        },
+        "XL": {
+          "1": "LG",
+          "2": "MD",
+          "4": "SM"
+        },
+        "XXL": {
+          "1": "XL",
+          "2": "LG",
+          "4": "MD"
+        }
       }
     }
   },

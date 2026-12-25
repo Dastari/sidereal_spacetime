@@ -21,7 +21,9 @@ export const MAX_VISIBILITY_DEPTH = 4;
 /**
  * Interior doors without a server-owned leaf slide open for anybody this close to the door centre
  * (plan metres). The renderer draws those leaves and the server decides who sees through them, so
- * both read this one distance.
+ * both read this one distance. Shorter than on a station (`STATION_DOOR_SENSE_M`, 2.2 m): ship rooms
+ * are small, often four metres deep, and a longer reach would hold doors open for people who only
+ * pass or work beside them (#737).
  */
 export const AUTO_DOOR_APPROACH_M = 1.7;
 /** Upper bound on visible rooms per query (hard cap for bounded server work). */

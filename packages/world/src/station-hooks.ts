@@ -10,7 +10,7 @@ import { stepStationPower } from "./station-power";
 import { eraseTestItems } from "./armoury";
 import { leaveStationSeat } from "./station-seats";
 import { leaveArena, stepStationDrones } from "./drones";
-import { linesSectionPower } from "./factory-station-power";
+import { linesCooling, linesSectionPower } from "./factory-station-power";
 import { forgetNotices } from "./station-sight";
 import { leaveLaw, stepStationLaw } from "./law";
 import { leaveWatch, stepStationWatch } from "./station-watch";
@@ -18,6 +18,7 @@ import { leaveTalk, stepTalks } from "./rules/dialogues";
 import { leaveReactions, stepReactions } from "./rules/reactions";
 import { leaveScene, stepScenes } from "./rules/scenes";
 import { leaveStationWork } from "./rules/work";
+import { stepStationAlarm } from "./station-alarm";
 import { stepStationWaysFor } from "./station-ways";
 import { stepStationChannels } from "./station-channels";
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -28,6 +29,7 @@ export function beforeStationWalk(ctx: Context, stationId: string) {
   stepStationPower(ctx, stationId);
   stepStationDrones(ctx, stationId);
   stepStationWatch(ctx, stationId);
+  stepStationAlarm(ctx, stationId);
   stepReactions(ctx, stationId);
   stepTalks(ctx, stationId);
   stepScenes(ctx, stationId);
@@ -65,4 +67,13 @@ export function onStationSectionPower(
   atMicros: bigint,
 ) {
   linesSectionPower(ctx, stationId, sectionId, level, atMicros);
+}
+/** The coolant of the station stopped going round, or goes round again. */
+export function onStationCooling(
+  ctx: Context,
+  stationId: string,
+  on: boolean,
+  atMicros: bigint,
+) {
+  linesCooling(ctx, stationId, on, atMicros);
 }

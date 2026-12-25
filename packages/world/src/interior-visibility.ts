@@ -741,33 +741,43 @@ export const interiorVisibilityProjection = t.row("InteriorVisibilityStatus", {
  * deck interior (never in EVA, never without interior read access).
  */
 export function ownInteriorVisibility(ctx: ReadContext) {
-  const actor = activeCharacterFor(ctx.db, ctx.sender);
-  if (!actor?.connected || !actor.owner.isEqual(ctx.sender) || !actor.shipId)
-    return [];
-  if (ctx.db.evaBody?.characterId?.find(actor.id)) return [];
-  const location = ctx.db.constructionLocation?.characterId?.find(actor.id);
-  if (!location || location.instanceId !== actor.shipId) return [];
-  if (
-    !ownedGameShipAccess(ctx, actor.shipId, location.deckId).readInterior &&
-    !acceptedPassengerAccess(ctx, actor.id).readInterior &&
-    !acceptedStationVisitorAccess(ctx, actor.id).readInterior
-  ) {
-    return [];
-  }
-  const instance = ctx.db.constructionInstance?.id?.find(actor.shipId);
-  const deck = ctx.db.constructionDeck?.id?.find(location.deckId);
-  if (!instance || !deck || deck.instanceId !== instance.id) return [];
-
-  const vis = resolveInteriorVisibility(ctx, actor, instance, deck);
+  const visit = visitedDeck(ctx);
+  if (!visit) return [];
+  const vis = visit.visibility();
   return [
     {
-      characterId: actor.id,
-      instanceId: instance.id,
-      deckId: deck.id,
+      characterId: visit.actor.id,
+      instanceId: visit.instance.id,
+      deckId: visit.deck.id,
       mode: vis.mode,
       observerRoomIdsJson: JSON.stringify([...vis.observerRoomIds].sort()),
       visibleRoomIdsJson: JSON.stringify([...vis.visibleRoomIds].sort()),
       visiblePortalIdsJson: JSON.stringify([...vis.visiblePortalIds].sort()),
     },
   ];
+}
+/** The deck the caller stands on and may look at (never in EVA, never without interior read access). */
+export function visitedDeck(ctx: ReadContext) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected || !actor.owner.isEqual(ctx.sender) || !actor.shipId)
+    return undefined;
+  if (ctx.db.evaBody?.characterId?.find(actor.id)) return undefined;
+  const location = ctx.db.constructionLocation?.characterId?.find(actor.id);
+  if (!location || location.instanceId !== actor.shipId) return undefined;
+  if (
+    !ownedGameShipAccess(ctx, actor.shipId, location.deckId).readInterior &&
+    !acceptedPassengerAccess(ctx, actor.id).readInterior &&
+    !acceptedStationVisitorAccess(ctx, actor.id).readInterior
+  ) {
+    return undefined;
+  }
+  const instance = ctx.db.constructionInstance?.id?.find(actor.shipId);
+  const deck = ctx.db.constructionDeck?.id?.find(location.deckId);
+  if (!instance || !deck || deck.instanceId !== instance.id) return undefined;
+  return {
+    actor,
+    instance,
+    deck,
+    visibility: () => resolveInteriorVisibility(ctx, actor, instance, deck),
+  };
 }

@@ -33,6 +33,7 @@ import {
   type QuestState,
   type StepQuest,
 } from "@sidereal/scripting/rules";
+import { uniqueModel } from "@sidereal/sim/item-rolls";
 import { lentSource, QUEST_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import {
   jobOpen,
@@ -394,6 +395,7 @@ function payQuestExperience(
     payExperience(ctx, characterId, {
       name,
       skill: "exploration",
+      way: "quests",
       amount: reward.experience,
       key: `quest:${questId}`,
       // Work that comes again counts towards the hourly limit; the rest pays one time.
@@ -466,10 +468,16 @@ export function giveItems(
   characterId: string,
   items: readonly Goods[],
   itemSource: string = QUEST_ITEM_SOURCE,
+  /** What a quest pays is as good as the quest; what somebody hands over is plain. */
+  questLevel?: number,
 ) {
   actorOf(ctx, characterId);
   const work = newWork(ctx);
-  for (const [n, { item, count }] of items.entries())
+  for (const [n, { item, count }] of items.entries()) {
+    const unique = !!uniqueModel(item);
+    // A Unique comes once for a character, wherever the first one came from.
+    if (unique && ctx.db.uniqueGrant.id.find(`${characterId}|${item}`))
+      continue;
     transaction(
       ctx,
       {
@@ -482,17 +490,23 @@ export function giveItems(
         void deliver(
           ctx,
           a,
-          { definitionId: item, quality: "common", level: 1 },
-          count,
+          {
+            definitionId: item,
+            quality: questLevel ? undefined : "common",
+            level: questLevel ?? 1,
+          },
+          unique ? 1 : count,
           `${work}-${n}`,
           false,
           {
             itemSource,
             rollSource: "found",
             reason: "quest",
+            unique,
           },
         ),
     );
+  }
 }
 /** Chits over the limit of the wallet are paid in credits, as for a job. */
 export function giveMoney(
@@ -587,7 +601,7 @@ export function finishQuest(
       ref: questId,
     };
   if (brings) takeItems(ctx, characterId, brings.item, brings.count);
-  if (items) giveItems(ctx, characterId, items);
+  if (items) giveItems(ctx, characterId, items, undefined, quest.level);
   if (credits) giveMoney(ctx, characterId, CREDITS, credits, why);
   if (chits)
     giveMoney(

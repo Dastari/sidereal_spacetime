@@ -121,6 +121,7 @@ const foot: GameUIState = {
   accountKind: "oidc",
   vesselServices: [
     ["ship-systems", "Ship systems"],
+    ["component-control", "Machines and lines"],
     ["inventory-operations", "Inventory operations"],
     ["cargo", "Cargo manager"],
     ["atmosphere", "Atmosphere"],
@@ -553,6 +554,9 @@ export function fixtureActions(
     payload: call("payload"),
     lock: call("lock"),
     rearmShip: call("rearm"),
+    patchShip: call("patch-ship"),
+    cancelShipRepair: call("cancel-ship-repair"),
+    repairDrones: call("repair-drones"),
     audio: (patch) => set({ audio: { ...read().audio!, ...patch } }),
     graphics: (patch) => set({ graphics: { ...read().graphics!, ...patch } }),
     graphicsReset: () => set({ graphics: { ...GRAPHICS_DEFAULTS } }),

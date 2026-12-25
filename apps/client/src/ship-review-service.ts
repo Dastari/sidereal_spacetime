@@ -4,6 +4,7 @@ import {
   type ServiceRow,
 } from "@sidereal/canvas-ui/service-window";
 import { activeCharacter } from "./character-roster";
+import { playerControls } from "./player-input";
 import { createOperationId } from "./operation-id";
 export function testShipCount(connection: DbConnection | null) {
   const actor = connection && activeCharacter(connection.db);
@@ -187,8 +188,8 @@ export function openShipReviewService(
           kind: "text",
           text:
             flight.seatState === "seated"
-              ? "Piloting. Tab shows the outside view."
-              : "Walk to the pilot seat and press E.",
+              ? `Piloting. ${playerControls.word("view")} shows the outside view.`
+              : `Walk to the pilot seat and press ${playerControls.word("interact")}.`,
         });
     }
     if (visit) {

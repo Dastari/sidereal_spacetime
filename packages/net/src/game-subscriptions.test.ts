@@ -41,7 +41,13 @@ it("keeps the complete production actor baseline and conditional review view", (
   expect(GAME_VIEW_KEYS).toContain("ownStruck");
   expect(GAME_VIEW_KEYS).toContain("ownMedkitUse");
   expect(GAME_VIEW_KEYS).toContain("visibleMedkitUse");
-  for (const key of ["ownProgress", "ownSkills", "ownTalents"])
+  for (const key of [
+    "ownProgress",
+    "ownSkills",
+    "ownTalents",
+    "ownAbilities",
+    "visibleAbilityCues",
+  ])
     expect(GAME_VIEW_KEYS).toContain(key);
   expect(GAME_VIEW_KEYS).toContain("visibleStationBerths");
   expect(GAME_VIEW_KEYS).toContain("ownStationBerth");
@@ -70,6 +76,7 @@ it("keeps the complete production actor baseline and conditional review view", (
     "ownCurrencyChanges",
     "ownJobs",
     "ownReactions",
+    "ownStationAlarm",
     "ownDialogue",
     "ownScene",
     "ownQuests",

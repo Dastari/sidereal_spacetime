@@ -27,6 +27,7 @@ import { SHOP_REFUSAL_TEXT } from "@sidereal/sim/station-shops";
 import { activeCharacterFor } from "./active-character";
 import { isDead } from "./combat-damage";
 import { factionDeals } from "./faction-relations";
+import { payPatrol } from "./progression";
 import { shipMotionOf } from "./ship-motion";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { stationStructureFor } from "./station-plans";
@@ -218,6 +219,7 @@ export function payJobTo(
     delta: pay.chits,
     earned: pay.earned,
   });
+  payPatrol(ctx, actor.id, job.name);
   writeStationReceipt(ctx, {
     id: receipt.id,
     actorId: actor.id,

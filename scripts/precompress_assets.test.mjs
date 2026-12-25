@@ -14,12 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  brotliCompressSync,
-  brotliDecompressSync,
-  gzipSync,
-  gunzipSync,
-} from "node:zlib";
+import { brotliCompressSync, brotliDecompressSync } from "node:zlib";
 import { precompress } from "./precompress_assets.mjs";
 
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -44,14 +39,13 @@ async function fixture(t, duplicates = 12) {
 }
 async function verify(f, summary) {
   assert.equal(summary.files, f.files.length);
-  assert.equal(summary.sidecars, f.files.length * 2);
-  for (const suffix of [".br", ".gz"]) {
-    const cached = await readFile(join(f.cache, sha(f.bytes) + suffix));
-    const decode = suffix === ".br" ? brotliDecompressSync : gunzipSync;
-    assert.equal(sha(decode(cached)), sha(f.bytes));
-    for (const file of f.files)
-      assert.deepEqual(await readFile(file + suffix), cached);
-  }
+  assert.equal(summary.sidecars, f.files.length);
+  const cached = await readFile(join(f.cache, sha(f.bytes) + ".br"));
+  assert.equal(sha(brotliDecompressSync(cached)), sha(f.bytes));
+  for (const file of f.files)
+    assert.deepEqual(await readFile(file + ".br"), cached);
+  // No second copy of every file for browsers nobody has.
+  assert.ok((await readdir(f.folder)).every((name) => !name.endsWith(".gz")));
 }
 
 test("duplicate producers never expose partial cache entries and share one in-process publication", async (t) => {
@@ -179,7 +173,7 @@ test(
       await verify(peer, await precompress(peer.folder, { cache: f.cache }));
       child.send("release");
       assert.equal(await exited, 0, stderr);
-      await verify(f, { files: f.files.length, sidecars: f.files.length * 2 });
+      await verify(f, { files: f.files.length, sidecars: f.files.length });
       assert.ok(
         (await readdir(f.cache)).every((name) => !name.endsWith(".tmp")),
       );
@@ -189,31 +183,24 @@ test(
   },
 );
 
-for (const suffix of [".br", ".gz"])
-  for (const damage of ["empty", "truncated", "wrong content"])
-    test(`${suffix} ${damage} inherited cache regenerates exact source bytes`, async (t) => {
-      const f = await fixture(t, 4);
-      const compress = suffix === ".br" ? brotliCompressSync : gzipSync;
-      const corrupt =
-        damage === "empty"
-          ? Buffer.alloc(0)
-          : damage === "truncated"
-            ? compress(f.bytes).subarray(0, 3)
-            : compress(Buffer.alloc(f.bytes.length, 66));
-      await writeFile(join(f.cache, sha(f.bytes) + suffix), corrupt);
-      await verify(f, await precompress(f.folder, { cache: f.cache }));
-      assert.ok(
-        (await readdir(f.cache)).every((name) => !name.endsWith(".tmp")),
-      );
-    });
+for (const damage of ["empty", "truncated", "wrong content"])
+  test(`${damage} inherited cache regenerates exact source bytes`, async (t) => {
+    const f = await fixture(t, 4);
+    const corrupt =
+      damage === "empty"
+        ? Buffer.alloc(0)
+        : damage === "truncated"
+          ? brotliCompressSync(f.bytes).subarray(0, 3)
+          : brotliCompressSync(Buffer.alloc(f.bytes.length, 66));
+    await writeFile(join(f.cache, sha(f.bytes) + ".br"), corrupt);
+    await verify(f, await precompress(f.folder, { cache: f.cache }));
+    assert.ok((await readdir(f.cache)).every((name) => !name.endsWith(".tmp")));
+  });
 
 test("warm valid cache preserves exact encoded bytes without republishing", async (t) => {
   const f = await fixture(t, 4);
-  const br = brotliCompressSync(f.bytes),
-    gz = gzipSync(f.bytes, { level: 1 });
+  const br = brotliCompressSync(f.bytes);
   await writeFile(join(f.cache, sha(f.bytes) + ".br"), br);
-  await writeFile(join(f.cache, sha(f.bytes) + ".gz"), gz);
   await verify(f, await precompress(f.folder, { cache: f.cache }));
   assert.deepEqual(await readFile(f.files[0] + ".br"), br);
-  assert.deepEqual(await readFile(f.files[0] + ".gz"), gz);
 });

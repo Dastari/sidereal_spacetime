@@ -17,7 +17,7 @@ import time
 from urllib.parse import urlparse
 import urllib.request
 
-SMOKE_GROUPS = ('ships', 'inventory', 'combat', 'station')
+SMOKE_GROUPS = ('ships', 'inventory', 'combat', 'station', 'yard')
 PRIVATE_SMOKE_HOST = '127.0.0.2'
 FORBIDDEN_PORTS = (3100, 3200)
 
@@ -144,11 +144,11 @@ def _smoke_env_for_url(dev_module, url):
     return dev_module.cli_env(module_env)
 
 
-def _publish_group_database(dev_module, database, url, *, reset, env):
+def _publish_group_database(dev_module, database, url, *, reset, env, module=None):
     arguments = [
         'publish', database,
         '--server', url,
-        '--module-path', 'packages/world',
+        *(('--js-path', str(module)) if module else ('--module-path', 'packages/world')),
         '--yes', '--no-config',
         '--delete-data=always' if reset else '--delete-data=never',
     ]
@@ -200,17 +200,22 @@ def _run_one_group(dev_module, group, database, url, evidence_dir):
     }
 
 
-def run_smoke_groups(dev_module, groups, *, url, smoke_name=None, parallel=False, evidence=None, reset=True):
-    """Publish one private -smoke database per group and execute all selected groups."""
+def run_smoke_groups(dev_module, groups, *, url, smoke_name=None, parallel=False, evidence=None, reset=True, module=None):
+    """Publish one private -smoke database per group and execute all selected groups.
+
+    `module` is a built world (packages/world/dist/bundle.js), the file a release publishes. Without it
+    every group builds the same world again.
+    """
     suite_started = time.monotonic()
     refuse_live_port(url)
     dev_module.require_development()
-    dev_module.run(['npm', 'run', 'typecheck', '--workspace', '@sidereal/world'])
+    if module is None:
+        dev_module.run(['npm', 'run', 'typecheck', '--workspace', '@sidereal/world'])
     pub_env = _smoke_env_for_url(dev_module, url)
     base_db = dev_module.CFG['project']['database']
     targets = [(group, group_database_name(base_db, group, smoke_name)) for group in groups]
     for _group, database in targets:
-        _publish_group_database(dev_module, database, url, reset=reset, env=pub_env)
+        _publish_group_database(dev_module, database, url, reset=reset, env=pub_env, module=module)
 
     results = []
     if parallel and len(targets) > 1:

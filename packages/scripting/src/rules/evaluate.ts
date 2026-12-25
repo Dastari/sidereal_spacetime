@@ -23,6 +23,8 @@ export interface Facts {
   note(key: string): { value: number; ageMs: number } | undefined;
   /** Marked as a tester or holding developer rights. */
   tester?(): boolean;
+  /** The alarm of the station is on. */
+  alarm?(): boolean;
 }
 
 export interface Answer {
@@ -75,6 +77,8 @@ export function holds(condition: Condition | undefined, facts: Facts): boolean {
     }
     case "tester":
       return facts.tester?.() ?? false;
+    case "alarm":
+      return facts.alarm?.() ?? false;
   }
 }
 
@@ -139,6 +143,8 @@ function wordsFor(c: Leaf, facts: Facts): string {
     }
     case "tester":
       return facts.tester?.() ? "Is a tester" : "Is not a tester";
+    case "alarm":
+      return facts.alarm?.() ? "The alarm is on" : "No alarm";
   }
 }
 /** An explanation as indented lines, for a log or an editor. */

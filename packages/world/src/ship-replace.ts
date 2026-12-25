@@ -3,6 +3,7 @@
  * The ship is either the one its owner uses, or a parked one such as the ships of
  * `operator_install_faction_fleet` (#926). Then its owner may be anywhere else, and stays there.
  */
+import { furnitureName } from "@sidereal/content/furniture-names";
 import {
   SenderError,
   type InferSchema,
@@ -39,6 +40,9 @@ import {
   PREFAB_UPGRADE_SOURCES,
   REGISTERED_PREFAB_PINS,
 } from "./prefab-ship-pins";
+import { prefabBindingOf } from "./combat-damage";
+import { settleBuiltJumpDrive } from "./jump-drive-parts";
+import { noteShipIssue } from "./ship-kept-material";
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import { TRUSTED_PREFAB_BLUEPRINT_PREFIX } from "@sidereal/sim/game-ship-access";
@@ -517,6 +521,7 @@ export function applyPrefabReplacement(
       table === "shipRun" ||
       table === "shipPlumes" ||
       table === "shipFuelMeter" ||
+      table === "shipPowerMeter" ||
       table === "shipBurnerMeter"
     ) {
       const named = new Set(
@@ -531,7 +536,12 @@ export function applyPrefabReplacement(
   const protectedRows = new Map<keyof Db, string>();
   for (const [table, selected] of [...p.shipRows, ...p.inventoryRows]) {
     // Remembered answers, not facts: placing a ship drops them for every observer (ship-place.ts).
-    if (table === "spaceContacts" || table === "scannerSight") continue;
+    if (
+      table === "spaceContacts" ||
+      table === "scannerSight" ||
+      table === "shipVicinity"
+    )
+      continue;
     const excluded = new Set(selected.map(archiveJson));
     protectedRows.set(
       table,
@@ -614,8 +624,15 @@ export function applyPrefabReplacement(
     motion.heading !== p.motion.heading
   )
     fail("reinstall did not preserve identity, pose and qualified target pins");
+  settleBuiltJumpDrive(
+    ctx,
+    p.ship.id,
+    prefabBindingOf(p.instance)?.doc,
+    p.template.prefab,
+  );
   if (ship.revision <= p.ship.revision)
     ctx.db.ship.id.update({ ...ship, revision: p.ship.revision + 1n });
+  if (p.shipRows.get("shipIssue")?.length) noteShipIssue(ctx, p.ship.id);
   // Source identity sets still identify all newly created source-scoped rows; other rows must remain identical.
   const related = new Set<unknown>([p.ship.id, p.deck.id]);
   const newObjectIds = new Set(
@@ -672,7 +689,12 @@ export function applyPrefabReplacement(
       0,
       prefabComponentCatalogFor(p.target.catalogRevision),
     ))
-      issueEmptySocketStorage(ctx, p.ship.id, socket.key, "Storage crate");
+      issueEmptySocketStorage(
+        ctx,
+        p.ship.id,
+        socket.key,
+        furnitureName(socket.designId),
+      );
   }
   const inv = ctx.db.inventoryState.characterId.find(p.actor.id);
   if (inv && p.items.size) {

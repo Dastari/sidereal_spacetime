@@ -23,8 +23,8 @@ from mesh import Piece  # noqa: E402
 
 NEAR = dict(sm=1200, md=2400, lg=3800, xl=5000)
 FAR = dict(sm=400, md=800, lg=1250, xl=1650)
-MOUNT_NEAR = dict(sm=200, md=400, lg=700, xl=1000)
-MOUNT_FAR = dict(sm=70, md=130, lg=230, xl=330)
+MOUNT_NEAR = dict(sm=200, md=400, lg=700, xl=1000, xxl=1600)
+MOUNT_FAR = dict(sm=70, md=130, lg=230, xl=330, xxl=500)
 
 
 def y_up(v):

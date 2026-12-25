@@ -4,6 +4,7 @@ import { scuSize } from "../shipyard/prefab/scu-layout";
 import { ROOM_PROPS } from "@sidereal/content/ship-furniture";
 import { readOrbitalKit } from "@sidereal/render/orbital-kit";
 import { manifest as pins } from "@sidereal/render/orbital-kit";
+import type { AtlasPiece } from "@sidereal/render/atlas-pieces";
 import catalogue from "./catalogue.json";
 import requirements from "./requirements.json";
 export { styles } from "./finishes";
@@ -20,6 +21,8 @@ export interface Entry {
   sha256?: string;
   status?: string;
   wiki?: string;
+  /** One of several models in the file, or one that needs its colours. */
+  piece?: AtlasPiece;
   grid?: {
     width: number;
     depth: number;
@@ -36,7 +39,7 @@ const pieces = new Set(pins.pieces.map((p) => p.id));
 const furnishings = new Map(
   ROOM_PROPS.map((p) => ["prop.props_" + p.source, p]),
 );
-const models: Entry[] = catalogue.map((row) => {
+const models: Entry[] = (catalogue as Entry[]).map((row) => {
   if (row.id.startsWith("reactor.")) return { ...row, kitId: row.id };
   if (row.group === "Interiors") {
     const id = row.id.split("/").at(-1)!;
@@ -173,11 +176,19 @@ export async function geometry(
   if (piece) return { bytes: piece.bytes, maps: s.kit?.maps };
   const bytes = s.files.get(row.id);
   if (bytes) return { bytes };
-  if (s.host) return s.host.geometry(row, signal, s.baseline);
+  if (s.host && !row.piece) return s.host.geometry(row, signal, s.baseline);
   if (!row.path) return;
   const r = await fetch(encodeURI(row.path), {
     signal,
   });
-  if (!r.ok) throw Error("Model unavailable");
+  if (!r.ok || !r.body) throw Error("Model unavailable");
+  if (row.path.endsWith(".pack"))
+    return {
+      bytes: new Uint8Array(
+        await new Response(
+          r.body.pipeThrough(new DecompressionStream("gzip")),
+        ).arrayBuffer(),
+      ),
+    };
   return { bytes: new Uint8Array(await r.arrayBuffer()) };
 }

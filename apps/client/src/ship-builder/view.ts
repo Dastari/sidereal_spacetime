@@ -48,6 +48,8 @@ import {
   shipLeftovers,
   type ShipContents,
 } from "@sidereal/sim/ship-build-contents";
+import { jumpPartHullProblem } from "@sidereal/sim/ship-build-check";
+import { connectionChannels } from "@sidereal/sim/ship-connections";
 import type { ShipQuote } from "@sidereal/sim/ship-build-quote";
 import { pieceMaterialBill } from "@sidereal/sim/ship-build-queue";
 import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
@@ -275,8 +277,11 @@ export function shelfGroups(
       id: "machines",
       label: "Machines",
       icon: "reactor",
-      parts: parts(true, ({ cells }) =>
-        hasFloorFor(design, cells) ? "" : `Needs ${tiles(cells)} of floor`,
+      parts: parts(
+        true,
+        ({ id, cells }) =>
+          jumpPartHullProblem(id, design.ship.sizeClass) ??
+          (hasFloorFor(design, cells) ? "" : `Needs ${tiles(cells)} of floor`),
       ),
     },
     {
@@ -673,6 +678,9 @@ export function orderView(
   const [short] = quote.missing;
   const gone = [
     ...(lost.fuelL >= 1 ? [`${number(lost.fuelL)} L of fuel`] : []),
+    ...(lost.quantumL >= 1
+      ? [`${number(lost.quantumL)} L of quantum fuel`]
+      : []),
     ...(lost.chargeKwh >= 0.1
       ? [`${number(lost.chargeKwh, 1)} kWh of charge`]
       : []),
@@ -720,6 +728,30 @@ export function frontOf({
     ],
     toward: [0 - dx, 0 - dy],
   };
+}
+
+/** Kinds of lines, in the colours of the systems view. */
+const LINES = {
+  power: { label: "Power", color: "#f2a75b" },
+  data: { label: "Data", color: "#aa97f7" },
+  coolant: { label: "Coolant", color: "#55d1df" },
+  fuel: { label: "Fuel", color: "#ed7186" },
+  ventilation: { label: "Air", color: "#91c879" },
+  ammo: { label: "Ammunition", color: "#d8c27a" },
+  quantum: { label: "Quantum fuel", color: "#f4f7ff" },
+} as const;
+/** What a part connects to, or what it is too far from. Advice: it never stops a ship. */
+function noteOf(design: ShipDesign, what: string) {
+  const advice = design.connections()?.advice;
+  if (advice) return { note: { text: advice, advice: true } };
+  const lines = connectionChannels(what, design.catalog);
+  return lines.length
+    ? {
+        note: {
+          text: `Connects to: ${lines.map((l) => LINES[l].label.toLowerCase()).join(", ")}`,
+        },
+      }
+    : {};
 }
 
 /** What the screen over the ship shows. */
@@ -871,6 +903,9 @@ export function worldView(
         ? { selected: { rect: selectedRoom.rect, z: [0, 2.31] as const } }
         : {}),
     ...(firingArc ? { firingArc } : {}),
+    connections: design
+      .connections()
+      ?.points.map(({ channel, at, z }) => ({ at, z, ...LINES[channel] })),
     ...(held?.from
       ? { from: box(held.from) }
       : held?.roomFrom
@@ -935,6 +970,7 @@ export function pieceView(
       detail: fitting.places.length
         ? "Click the part it should replace"
         : "Nothing on this ship can make room for it",
+      ...noteOf(design, fitting.what),
       held: true,
       actions: [
         {
@@ -982,6 +1018,7 @@ export function pieceView(
                     : held.from
                       ? "Click where it should stand"
                       : "Click where it should stand. The next click adds one more",
+      ...noteOf(design, held.what),
       held: true,
       actions: [
         ...(noTurn
@@ -1072,6 +1109,7 @@ export function pieceView(
   return {
     name: selected.name,
     detail: sideDetail,
+    ...noteOf(design, selected.what),
     actions: [
       ...(inside || editableOutside
         ? [

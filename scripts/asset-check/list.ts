@@ -513,16 +513,16 @@ for (const file of files("factory/industry"))
       use: "used",
       where: ["Keystone foundry", "cargo rooms"],
     });
-  for (const n of [1, 2])
+  for (const n of [1, 2, 3])
     for (const [id, near] of count(
-      `factory/conveyor/r002/stock-${n}.glb`,
+      `factory/conveyor/r003/stock-${n}.glb`,
       (x) => x.split(":")[0]!,
     ))
       add({
         id: `stock.${id}`,
         kind: "Containers and goods",
         source: "factory/stock",
-        files: [`factory/conveyor/r002/stock-${n}.glb`],
+        files: [`factory/conveyor/r003/stock-${n}.glb`],
         near,
         use: "used",
         where: ["on belts"],

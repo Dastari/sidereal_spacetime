@@ -223,7 +223,7 @@ test("legs end on the deck and a post is one level high", () => {
 test("every solid product has a belt model that fits the clearance", () => {
   const models = new Map<string, Gltf>();
   for (const file of ["stock-1.glb", "stock-2.glb", "stock-3.glb"]) {
-    const gltf = read("conveyor/r002/" + file);
+    const gltf = read("conveyor/r003/" + file);
     for (const n of gltf.nodes)
       if (n.mesh !== undefined) models.set(n.name, gltf);
   }

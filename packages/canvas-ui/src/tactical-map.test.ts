@@ -359,7 +359,8 @@ it("keeps the names of two places on one spot apart, and calls neither a waypoin
       x: -3e8,
       tactical: {
         ...tactical,
-        waypoint: gate,
+        // The bar with range and bearing says this one, so any "Waypoint" is on the chart.
+        ...{ waypoint: gate, stage: "Cruising" },
         stations: [
           { id: "k", kind: "station", name: "Keystone", x: 0, y: 0 },
           { id: "g", kind: "gate", name: "Far Gate", ...gate },
@@ -422,4 +423,33 @@ it("opens as it was left: with the ship, at a place moved to, and at the ship ag
       tactical: { ...tactical, systemId: "two" },
     }),
   ).toMatchObject({ on: "ship", x: 30, y: 40, systemId: "two" });
+});
+
+it("shows an asteroid field by name, and not as a speck when the whole system is in view", () => {
+  const square = [
+    [400, -400],
+    [1200, -400],
+    [1200, 400],
+    [400, 400],
+  ] as [number, number][];
+  const chart = open(
+    {},
+    {
+      tactical: {
+        ...tactical,
+        fields: [
+          { id: "rocks", name: "Ice field", at: [800, 0], loops: [square] },
+        ],
+      },
+    },
+  );
+  chart.click("chart-fit");
+  expect(chart.show()).toContain("ICE FIELD");
+  chart.show({
+    destinations: [
+      { id: "far", name: "Far", kind: "planet", x: 9e6, y: 0, radius: 10 },
+    ] as unknown as GameUIState["destinations"],
+  });
+  chart.click("chart-fit");
+  expect(chart.show()).not.toContain("ICE FIELD");
 });
