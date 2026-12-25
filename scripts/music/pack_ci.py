@@ -3,6 +3,7 @@ from pathlib import Path
 import json
 import hashlib
 import tarfile
+import sys
 
 root = Path(__file__).resolve().parents[2]
 public = root / 'apps/client/public/music'
@@ -37,6 +38,16 @@ if extra_files - files - samples:
     archives.append(('music-rotation-r001', [public / f for f in sorted(extra_files - files - samples)]))
 doc = json.loads(manifest.read_text())
 supplements = [s for s in doc['supplements'] if not s['path'].startswith(('assets/ci/music-r001-', 'assets/ci/music-station-r001-', 'assets/ci/music-rotation-r001-'))]
+# A revision can share samples and phrases with earlier packs. Leave
+# existing archives intact and add only objects not already pinned.
+if '--approved' in sys.argv:
+    name = 'music-approved-r001'
+    supplements = [s for s in doc['supplements'] if s['path'] != f'assets/ci/{name}-lfs.tar.xz']
+    pinned = {obj['sha256'] for pack in [doc, *supplements] for obj in pack['objects']}
+    archives = [(name, [public / f for f in sorted(files | samples | extra_files)
+                       if Path(f).stem not in pinned])]
+else:
+    supplements = [s for s in supplements if 'music-approved-r001-' not in s['path']]
 for name, group in archives:
     dest = root / f'assets/ci/{name}-lfs.tar.xz'
     objects = []

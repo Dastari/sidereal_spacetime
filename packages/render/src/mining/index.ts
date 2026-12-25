@@ -1,0 +1,214 @@
+import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
+import { asteroidMaterial } from "../environment/asteroid-field";
+import { createFeelBatch, type FeelBatch } from "../weapon-feel/batch";
+import { createMiningBeams, laserSize } from "./beam";
+import { createFinds, type Find } from "./finds";
+import { oreLook } from "./looks";
+import {
+  createWorkedRocks,
+  outOf,
+  type MinedRock,
+  type RockBody,
+} from "./rocks";
+
+/** A mining laser that is on, as the server says. */
+export interface MiningBeamSceneState {
+  id: string;
+  shipId: string;
+  mountId: string;
+  rockId: string;
+  /** World metres of the middle of the rock, and of the laser as long as its ship is not drawn. */
+  rock: { x: number; y: number };
+  from: { x: number; y: number };
+}
+export interface MiningSceneState {
+  beams: readonly MiningBeamSceneState[];
+  rocks: readonly MinedRock[];
+}
+/** A laser that follows its rock. The ship puts in where its lens is (scene X/Y/Z from the origin). */
+export interface AimedTool {
+  shipId: string;
+  mountId: string;
+  target: { x: number; y: number };
+  muzzle?: Vector3;
+  component?: string;
+}
+const NONE: MiningSceneState = { beams: [], rocks: [] };
+
+/** Everything that mining shows in space: the beam, the rock that it cuts and breaks, the ore that
+ * floats out, and the crates that some rocks hide. Nothing is made before it is needed. */
+export function createMining(scene: Scene, changed: () => void) {
+  let material: StandardMaterial | undefined,
+    batch: FeelBatch | undefined,
+    root: TransformNode | undefined,
+    state = NONE,
+    time = 0,
+    wasBusy = false;
+  const rock = () => (material ??= asteroidMaterial(scene)),
+    fx = () =>
+      (batch ??= createFeelBatch(
+        scene,
+        (root ??= new TransformNode("mining-effects", scene)),
+        { soft: 420, solid: 96 },
+      )),
+    rocks = createWorkedRocks(rock, changed),
+    beams = createMiningBeams(),
+    finds = createFinds(scene, rock, changed),
+    tools: AimedTool[] = [],
+    muzzles = new Map<string, { x: number; y: number }>(),
+    contacts = new Map<
+      string,
+      { at: number; x: number; y: number; z: number }
+    >(),
+    from = new Vector3(),
+    to = new Vector3(),
+    away = new Vector3();
+  let bodiesNow = new Map<string, RockBody>();
+  return {
+    /** First in a picture: the bodies that the environment still draws itself. */
+    bodies<T extends RockBody>(
+      all: readonly T[],
+      next: MiningSceneState | undefined,
+      origin: { x: number; y: number },
+      dt: number,
+      plain: boolean,
+    ): readonly T[] {
+      state = next ?? NONE;
+      time += dt;
+      bodiesNow = new Map(
+        state.beams.flatMap(({ rockId }) => {
+          const body = all.find(({ id }) => id === rockId);
+          return body ? [[rockId, body as RockBody] as const] : [];
+        }),
+      );
+      muzzles.clear();
+      tools.length = 0;
+      for (const beam of state.beams) {
+        if (!muzzles.has(beam.rockId)) muzzles.set(beam.rockId, beam.from);
+        tools.push({
+          shipId: beam.shipId,
+          mountId: beam.mountId,
+          target: beam.rock,
+        });
+      }
+      return rocks.update(
+        all,
+        state.rocks,
+        muzzles,
+        origin,
+        time,
+        plain,
+        (kind, { body, mineral }) => {
+          if (plain) return;
+          const look = oreLook(mineral),
+            hit = contacts.get(body.id);
+          to.set(hit?.x ?? body.x, hit?.y ?? body.height, hit?.z ?? -body.y);
+          away.set(to.x - body.x, 0, to.z + body.y).normalize();
+          if (kind === "cut") {
+            beams.burst(to, away, look, 12, 11, 0.3);
+            beams.smoke(to, away, look, 4, 5, 2.2);
+            return;
+          }
+          for (let i = 0; i < 5; i++) {
+            const a = i * 1.257;
+            away.set(Math.cos(a), 0, Math.sin(a));
+            to.set(
+              body.x + away.x * body.radius * 0.4,
+              body.height + 0.5,
+              -body.y + away.z * body.radius * 0.4,
+            );
+            beams.burst(to, away, look, 10, 8 + body.radius, 0.36);
+            beams.smoke(
+              to,
+              away,
+              look,
+              4,
+              2.5 + body.radius * 0.35,
+              0.9 + body.radius * 0.24,
+              2.4,
+            );
+          }
+        },
+      );
+    },
+    /** For the ships of this picture, which turn their lasers to them. */
+    tools: tools as readonly AimedTool[],
+    /** Last in a picture. `plain` is the version for little power and for reduced motion. */
+    update(
+      found: Iterable<Find>,
+      origin: { x: number; y: number },
+      dt: number,
+      pixelsPerM: number,
+      plain: boolean,
+    ) {
+      const on = new Set<string>(),
+        scale = Math.min(2.1, Math.max(1, 13 / (pixelsPerM || 13)));
+      state.beams.forEach((beam, i) => {
+        const tool = tools[i],
+          body = bodiesNow.get(beam.rockId);
+        if (tool?.muzzle)
+          from.set(
+            tool.muzzle.x + origin.x,
+            tool.muzzle.y,
+            tool.muzzle.z - origin.y,
+          );
+        else from.set(beam.from.x, 2, -beam.from.y);
+        let hit = contacts.get(beam.rockId);
+        if (!hit || time - hit.at > 0.08) {
+          const local = rocks.contact(beam.rockId, { x: from.x, y: -from.z });
+          let x: number, y: number;
+          if (local && body) ({ x, y } = outOf(body, local.x, local.y));
+          else {
+            const dx = from.x - beam.rock.x,
+              dy = -from.z - beam.rock.y,
+              k = (0.7 * (body?.radius ?? 3)) / (Math.hypot(dx, dy) || 1);
+            x = beam.rock.x + dx * k;
+            y = beam.rock.y + dy * k;
+          }
+          contacts.set(
+            beam.rockId,
+            (hit = {
+              at: time,
+              x,
+              y: (body?.height ?? 0) + 0.12 * (body?.radius ?? 3),
+              z: -y,
+            }),
+          );
+        }
+        to.set(hit.x, hit.y, hit.z);
+        on.add(beam.id);
+        beams.hold(
+          beam.id,
+          from,
+          to,
+          laserSize(tool?.component ?? ""),
+          oreLook(rocks.rock(beam.rockId)?.mineral),
+          dt,
+        );
+      });
+      for (const [id, { at }] of contacts)
+        if (time - at > 6) contacts.delete(id);
+      beams.keep(on, dt);
+      finds.update([...found], origin, time, plain, fx, (x, y) =>
+        rocks.freshCut(x, y, time),
+      );
+      if (beams.busy) beams.draw(fx(), origin, time, dt, scale, plain);
+      const drawn = batch?.flush(time),
+        busy = !!drawn && drawn.soft + drawn.solid > 0;
+      // A recorded picture may not hold on to what moves.
+      if (busy !== wasBusy || (busy && beams.busy) || rocks.busy) changed();
+      wasBusy = busy;
+    },
+    dispose() {
+      rocks.dispose();
+      finds.dispose();
+      batch?.dispose();
+      root?.dispose();
+      material?.dispose();
+    },
+  };
+}
+export type { Find, MinedRock };

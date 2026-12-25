@@ -10,6 +10,7 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { CONSTRUCTION_GRAMMAR } from "@sidereal/content/construction-grammar";
+import { prefabById } from "@sidereal/content/prefabs";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { shownMarkings } from "@sidereal/content/display-names";
 import { TEXELS, type Pt2 } from "./layers";
@@ -163,7 +164,51 @@ export function structureOfShip(
     ys = geoms
       .find(({ volume }) => volume.id === main)!
       .outline!.outer.map((p) => p[1]),
-    small = Math.max(...ys) - Math.min(...ys) <= SMALL_BEAM,
+    // Keep the base prefab's main-hull box and outline ONLY when a player edited the hull tiles,
+    // so unmodified prefabs stay bit-identical while edited ships keep existing roof plates,
+    // red accent panels, sunk deck, and ship name boards untouched.
+    baseRef = (() => {
+      const base = prefabById(doc.id);
+      if (!base) return undefined;
+      const baseVol =
+        base.volumes.find((v) => v.id === main && v.deck === deck) ??
+        base.volumes.find((v) => v.kind === "hull" && v.deck === deck);
+      const curVol =
+        doc.volumes.find((v) => v.id === main && v.deck === deck) ??
+        doc.volumes.find((v) => v.kind === "hull" && v.deck === deck);
+      if (!baseVol || !curVol) return undefined;
+      const baseGeom = volumeGeometry(baseVol);
+      const curGeom = volumeGeometry(curVol);
+      if (!baseGeom.outline || !curGeom.outline) return undefined;
+      const baseLoop = blunt(baseGeom.outline.outer).map(([x, y]): Pt2 => [
+        x,
+        y,
+      ]);
+      const curLoop = blunt(curGeom.outline.outer).map(([x, y]): Pt2 => [x, y]);
+      const sameOutline =
+        baseLoop.length === curLoop.length &&
+        baseLoop.every(
+          (p, i) =>
+            Math.abs(p[0] - curLoop[i]![0]) < 1e-6 &&
+            Math.abs(p[1] - curLoop[i]![1]) < 1e-6,
+        );
+      if (sameOutline) return undefined;
+      const bxs = baseLoop.map((p) => p[0]);
+      const bys = baseLoop.map((p) => p[1]);
+      return {
+        box: [
+          Math.round(Math.min(...bxs)),
+          Math.round(Math.min(...bys)),
+          Math.round(Math.max(...bxs)),
+          Math.round(Math.max(...bys)),
+        ] as [number, number, number, number],
+        outline: baseLoop,
+      };
+    })(),
+    small =
+      (baseRef
+        ? baseRef.box[3] - baseRef.box[1]
+        : Math.max(...ys) - Math.min(...ys)) <= SMALL_BEAM,
     // The boards are made for the name that players read, not for the one in the plan.
     letters = shownMarkings(doc).name.length,
     // A wall or door of the authored Wayfarer can stand outside of every room.
@@ -175,6 +220,7 @@ export function structureOfShip(
     front: true,
     belly: small ? SMALL_DEPTH : HULL_DEPTH,
     ...(small && { small }),
+    ...(baseRef && { baseBox: baseRef.box, baseOutline: baseRef.outline }),
     ...(letters && { name: letters }),
     ...(COCKPITS[doc.id] && { cockpit: COCKPITS[doc.id] }),
     ...(doc.theme === "aurelian" && { crystals: true }),

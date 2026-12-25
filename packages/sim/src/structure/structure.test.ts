@@ -794,3 +794,42 @@ it("builds all 8 slope and convex arc hull tiles cleanly with zero layer errors 
     }
   }
 });
+
+it("adding a hull tile keeps existing red accent panels, roof paint, and ship name untouched", () => {
+  const wren = prefabById("fed.s.wren-plan")!;
+  const before = buildStructure(structureOfShip(wren, catalog, 0));
+  const edited = editVessel(wren, [{ do: "hull-add", cell: [6, 4] }], {
+    catalog,
+    profile: PLAYER_PROFILE,
+  });
+  expect(edited.ok).toBe(true);
+  if (!edited.ok) return;
+  const after = buildStructure(structureOfShip(edited.document, catalog, 0));
+
+  const accentTileSet = (b: BuiltStructure) => {
+    const cells = new Set<string>();
+    for (const l of b.layers) {
+      if (l.part !== "roof.plate" || l.slot !== "accent") continue;
+      const { low, high } = layerBounds(l);
+      for (let x = Math.floor(low[0]! / 16); x < Math.ceil(high[0]! / 16); x++)
+        for (
+          let y = Math.floor(low[1]! / 16);
+          y < Math.ceil(high[1]! / 16);
+          y++
+        )
+          cells.add(`${x},${y}`);
+    }
+    return [...cells].sort();
+  };
+  const roofNames = (b: BuiltStructure) =>
+    b.names.filter((n) => n.what === "name");
+  const roofEmblems = (b: BuiltStructure) =>
+    b.names.filter((n) => n.what === "emblem" && n.flat);
+
+  expect(accentTileSet(before).length).toBeGreaterThan(0);
+  expect(accentTileSet(after)).toEqual(accentTileSet(before));
+  expect(roofNames(before).length).toBeGreaterThan(0);
+  expect(roofNames(after)).toEqual(roofNames(before));
+  expect(roofEmblems(before).length).toBeGreaterThan(0);
+  expect(roofEmblems(after)).toEqual(roofEmblems(before));
+});
