@@ -56,6 +56,7 @@ import { connectionChannels } from "@sidereal/sim/ship-connections";
 import type { ShipQuote } from "@sidereal/sim/ship-build-quote";
 import { pieceMaterialBill } from "@sidereal/sim/ship-build-queue";
 import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
+import { shipLookOf } from "@sidereal/sim/ship-look";
 import type { VesselPlan } from "@sidereal/sim/vessel-plan";
 import {
   hullTileArea,
@@ -76,6 +77,7 @@ import {
   roomStampToolId,
   type ShipDesign,
 } from "./design";
+import { lookLine } from "./look-view";
 
 export const credits = (n: number) => `${n.toLocaleString("en-US")} cr`;
 export interface PartOffer {
@@ -603,7 +605,9 @@ export function orderView(
       label:
         hullAdded > 0 || addedRooms.length > 0
           ? "Hull, walls & build material"
-          : "Material for furniture",
+          : order.look
+            ? "Paint and other material"
+            : "Material for furniture",
       price: credits(material),
     });
   if (hullRemoved > 0)
@@ -638,6 +642,11 @@ export function orderView(
           },
         ]
       : []),
+    ...(order.look ?? []).map((change) => ({
+      id: `look-${change}`,
+      group: "Look",
+      ...lookLine(change, shipLookOf(design.original), shipLookOf(design.ship)),
+    })),
     ...(hullAdded > 0
       ? [
           {

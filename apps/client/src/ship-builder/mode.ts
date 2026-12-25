@@ -18,6 +18,7 @@ import type { SceneState } from "@sidereal/render";
 import { shipBuildCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { newBuildProblem } from "@sidereal/sim/ship-build-check";
 import type { ShipsAtCounter } from "@sidereal/sim/ship-build-quote";
+import { namedShip, shipLookOf } from "@sidereal/sim/ship-look";
 import { newShipProblem } from "@sidereal/sim/ship-new";
 import { orderCommands } from "@sidereal/sim/ship-order";
 import {
@@ -109,8 +110,10 @@ const designOf = (ship: BuilderShip) => {
   const { prefab } = JSON.parse(ship.documentJson) as {
     prefab: { catalog: string; document: ShipPrefabDocumentV1 };
   };
+  const document = readShipPrefab(prefab.document);
   return createShipDesign(
-    readShipPrefab(prefab.document),
+    // As the server reads it: with the name that its owner gave the ship.
+    ship.startId ? document : namedShip(document, ship.name),
     shipBuildCatalogFor(prefab.catalog),
     ship.startId ? NEW_SHIP_PROFILE : PLAYER_PROFILE,
   );
@@ -140,7 +143,8 @@ const structureSignature = (doc: ShipPrefabDocumentV1) => {
     .map((t) => `${t.id}:${t.at.join(",")}:${t.kind}:${t.facing}`)
     .sort()
     .join(";");
-  return `${hull}|${rooms}|${edges}|${mounts}`;
+  const { theme, cockpit = "", name, number, emblem } = shipLookOf(doc);
+  return `${hull}|${rooms}|${edges}|${mounts}|${[theme, cockpit, name, number, emblem].join(":")}`;
 };
 
 export function openShipBuilder(
@@ -551,6 +555,7 @@ export function openShipBuilder(
       onDesignChange: syncPreviewHull,
       builtDocument: () => previewDoc,
       ...{ title: "Ship builder", place: () => "AT THE SHIP HALL" },
+      look: true,
       shop: () => prices,
       queueShelf: () =>
         isQueueMode()
@@ -808,7 +813,9 @@ export function openShipBuilder(
   const place = () => ({
     ...{ kind: "ship" as const, id: ship.shipId },
     ship: {
-      ...{ instanceId: ship.shipId, name: ship.name, revision: 0 },
+      ...{ instanceId: ship.shipId, revision: 0 },
+      // As it stands on the hull with this design.
+      name: shipLookOf(previewDoc).name || ship.name,
       ...{ documentJson: previewDocJson, deckId: ship.deckId },
       ...{ floorM: ship.floorM, furnishingsJson: "{}", furnishingRevision: 0 },
     },
@@ -832,7 +839,8 @@ export function openShipBuilder(
           ...{ tick: "0", micros: "0", stations: [], people: [], outside: [] },
           ships: [
             {
-              ...{ id: ship.shipId, name: ship.name, heading: ship.heading },
+              ...{ id: ship.shipId, heading: ship.heading },
+              name: shipLookOf(previewDoc).name || ship.name,
               ...{ x: ship.x, y: ship.y, vx: 0, vy: 0, omega: 0 },
               ...{ asset: "", assetRevision: 0 },
             },

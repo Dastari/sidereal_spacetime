@@ -28,6 +28,7 @@ import {
   drawDesignerChecklist,
   type DesignerChecklistProps,
 } from "./checklist";
+import { createDesignerLook, type DesignerLookProps } from "./look";
 import { createDesignerShelf, type DesignerShelfProps } from "./shelf";
 
 export interface DesignerStep {
@@ -53,6 +54,10 @@ export interface ShipDesignerProps {
   /** Another ship, or a new one. Left out while there is no choice. */
   readonly ships?: () => void;
   readonly shelf: DesignerShelfProps;
+  /** Colours, cockpit and lettering, on a page beside the parts (#1493). */
+  readonly look?: DesignerLookProps;
+  /** The page that is open now, whenever another one is chosen. */
+  readonly turned?: (side: DesignerSide) => void;
   /** The piece in the ship that is chosen, or the one in the hand. */
   readonly piece?: DesignerPieceProps;
   readonly numbers: readonly PropertyGroup[];
@@ -124,7 +129,8 @@ export function drawDesignerPriceLine(
 
 /** Shelf, ship and price around the ship, which stays in the open middle. */
 export function createShipDesigner(ui: CanvasUI) {
-  const shelf = createDesignerShelf(ui);
+  const shelf = createDesignerShelf(ui),
+    look = createDesignerLook(ui);
   const grid = createPropertyGrid(ui, "designer-numbers", {
     label: "Numbers of the ship",
   });
@@ -353,39 +359,52 @@ export function createShipDesigner(ui: CanvasUI) {
         detail: p.order && !p.order.prices.length ? "as it is now" : "",
         icon: "ship" as const,
       };
-      if (at.only) {
-        const r = drawDeveloperPanel(ui, "designer-side", at.only, {
-          title: side === "parts" ? "Parts" : shipPanel.title,
-          icon: side === "parts" ? "grid" : "ship",
-        });
+      if (!p.look && side === "look") side = "parts";
+      const heads = {
+        parts: { title: "Parts", icon: "grid" as const },
+        look: { title: "Look", icon: "eye" as const },
+        ship: { title: shipPanel.title, icon: shipPanel.icon },
+      };
+      const pages = (r: Rect, value: DesignerSide, all: DesignerSide[]) => {
+        if (all.length < 2) return r;
+        const names = {
+          ...{ parts: "Parts", look: "Look" },
+          ship: p.order ? "Ship and price" : "Ship",
+        };
         drawSegmented(
           ui,
           "designer-sides",
           { x: r.x, y: r.y, w: r.w, h: 38 },
           {
-            label: "Show",
-            value: side,
+            ...{ label: "Show", value },
             change: (next: DesignerSide) => {
               side = next;
+              p.turned?.(next);
               ui.invalidate();
             },
-            options: [
-              { value: "parts", label: "Parts" },
-              { value: "ship", label: p.order ? "Ship and price" : "Ship" },
-            ],
+            options: all.map((id) => ({ value: id, label: names[id] })),
           },
         );
-        const inner = { ...r, y: r.y + 50, h: r.h - 50 };
-        if (side === "parts") shelf.draw(inner, p.shelf);
-        else ship(inner, p);
-      } else {
-        shelf.draw(
-          drawDeveloperPanel(ui, "designer-shelf", at.parts!, {
-            title: "Parts",
-            icon: "grid",
-          }),
-          p.shelf,
+        return { ...r, y: r.y + 50, h: r.h - 50 };
+      };
+      const left: DesignerSide[] = p.look ? ["parts", "look"] : ["parts"];
+      if (at.only) {
+        const inner = pages(
+          drawDeveloperPanel(ui, "designer-side", at.only, heads[side]),
+          side,
+          [...left, "ship"],
         );
+        if (side === "ship") ship(inner, p);
+        else if (side === "look") look.draw(inner, p.look!);
+        else shelf.draw(inner, p.shelf);
+      } else {
+        const open = side === "look" ? "look" : "parts",
+          inner = pages(
+            drawDeveloperPanel(ui, "designer-shelf", at.parts!, heads[open]),
+            ...([open, left] as const),
+          );
+        if (open === "look") look.draw(inner, p.look!);
+        else shelf.draw(inner, p.shelf);
         ship(drawDeveloperPanel(ui, "designer-ship", at.ship!, shipPanel), p);
       }
       bar(at.bar, p);

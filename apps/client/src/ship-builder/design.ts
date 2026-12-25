@@ -34,6 +34,12 @@ import {
 } from "@sidereal/sim/ship-connections";
 import { fastShipBuildProblems } from "@sidereal/sim/ship-build-check";
 import {
+  lookChanges,
+  lookLabel,
+  shipLookOf,
+  type ShipLook,
+} from "@sidereal/sim/ship-look";
+import {
   canPlace,
   carriedPieces,
   editVessel,
@@ -1129,6 +1135,22 @@ export function createShipDesign(
         `Take out ${nameText(piece.name)}`,
         all.map((p) => ({ do: "remove" as const, id: p.id })),
       );
+    },
+    /** Several tries of the same kind one after another are one step to undo. */
+    setLook(part: Partial<ShipLook>) {
+      const now = shipLookOf(ship),
+        look = { ...now, ...part },
+        changes = lookChanges(now, look);
+      if (!changes.length) return [];
+      const label = lookLabel(changes),
+        last = keeper ? undefined : done.at(-1),
+        said = change(label, [{ do: "look", look }]);
+      if (!said.length && last?.label === label) {
+        const { forward } = done.pop()!;
+        done.pop();
+        done.push({ label, forward, back: last.back });
+      }
+      return said;
     },
     /** The design as its keeper has it now; what is in the hand stays there. */
     take(document: ShipPrefabDocumentV1, wrong: readonly VesselProblem[]) {

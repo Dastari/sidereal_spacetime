@@ -1,4 +1,5 @@
 /** The ship builder with a made-up ship. Nothing here reaches the game. */
+import type { EmblemId } from "@sidereal/content/ship-prefab";
 import type { KitPage } from "../kit/gallery-page";
 import { drawSpecimens } from "../kit/gallery-page";
 import { drawButton } from "../kit/display/button";
@@ -6,6 +7,7 @@ import { drawDesignerCamera } from "./camera-row";
 import { drawDesignerPiece } from "./piece";
 import { drawDesignerWorld, type PlanProjection } from "./overlay";
 import { drawDesignerChecklist } from "./checklist";
+import { createDesignerLook } from "./look";
 import { createShipChooser, type ChooserGroup } from "./chooser";
 import { createDesignerReview } from "./review";
 import { createDesignerShelf } from "./shelf";
@@ -63,6 +65,11 @@ const builder: KitPage = {
     const review = createDesignerReview(ui);
     const shelf = createDesignerShelf(ui);
     const chooser = createShipChooser(ui);
+    const look = createDesignerLook(ui);
+    let worn = {
+      ...{ colour: "first", cockpit: "canopy", name: "FIRST SHIP" },
+      ...{ number: "7", emblem: "leaf" as EmblemId },
+    };
     let picked = "bunk";
     let reviewMode: "ready" | "blocked" | "changed" = "ready",
       fits = true;
@@ -239,6 +246,39 @@ const builder: KitPage = {
                   },
                 ],
               }),
+          },
+          {
+            label: "Colours, cockpit and lettering",
+            height: 560,
+            draw: (r) => {
+              const take = (part: Partial<typeof worn>) => {
+                worn = { ...worn, ...part };
+                ui.invalidate();
+              };
+              look.draw(r, {
+                ...worn,
+                note: "Only the look. New colours take 30 kg of hull paint.",
+                colours: [
+                  {
+                    ...{ id: "first", label: "First colours" },
+                    bands: ["#31415c", "#c3c9d2", "#e2a23a"],
+                  },
+                  {
+                    ...{ id: "second", label: "Second colours" },
+                    bands: ["#8c2f2a", "#3b3b40", "#e8c14a"],
+                  },
+                ],
+                setColour: (colour) => take({ colour }),
+                cockpits: ["Canopy", "Dome", "Upright"].map((label) => ({
+                  ...{ id: label.toLowerCase(), label },
+                })),
+                setCockpit: (cockpit) => take({ cockpit }),
+                setName: (name) => take({ name: name.toUpperCase() }),
+                setNumber: (number) => take({ number }),
+                emblems: ["planet", "gear", "leaf", "sun", "helix", "none"],
+                setEmblem: (emblem) => take({ emblem }),
+              });
+            },
           },
           { label: "Before paying", height: 132, draw: button },
           {
