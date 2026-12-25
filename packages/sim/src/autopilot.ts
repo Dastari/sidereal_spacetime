@@ -99,10 +99,11 @@ export function guidance(
   // Settle accurately before spooling up. Close in, tolerate a small cross-track
   // error so the pilot never chases a moving bearing directly over the mark.
   const crossTrack = 1.5 / distance;
+  const standing = speed < 2;
   const tolerance =
-    speed < 2 && distance > 50
+    standing && distance > 50
       ? Math.min(0.003, Math.max(0.0005, crossTrack))
-      : Math.max(0.018, crossTrack);
+      : Math.max(standing ? 0.018 : 0.06, crossTrack);
   // An inherited spin can cross the bearing even while the nose appears
   // aligned. Hold zero throttle until the opposite jets can arrest it.
   const braking = Math.min(
@@ -111,7 +112,7 @@ export function guidance(
   );
   if (
     Math.abs(error) > tolerance ||
-    Math.abs(ship.omega) > 0.033 ||
+    Math.abs(ship.omega) > (standing ? 0.033 : 0.12) ||
     ship.omega ** 2 / (2 * braking) > tolerance
   )
     return command("Aligning", turn);
@@ -132,16 +133,61 @@ export function guidance(
     ),
     (distance - 1) * 0.56,
   );
+  // A small error is steered out in cruise too: dropping it for each degree switches the engines and the
+  // power supply on and off.
+  const steer = Math.abs(error) > Math.max(0.006, crossTrack) ? turn : 0;
   if (
     wanted > SHIP_FLIGHT_SPEED.forward &&
-    straightCruise(ship, { sprint: true, turn: 0, throttle: 1 })
+    straightCruise(
+      { ...ship, omega: 0 },
+      { sprint: true, turn: 0, throttle: 1 },
+    )
   )
-    return command("Cruising", 0, wanted / limit, true);
+    return command("Cruising", steer, wanted / limit, true);
   return command(
     "Approach",
     Math.abs(error) > crossTrack ? turn : 0,
     Math.min(1, wanted / SHIP_FLIGHT_SPEED.forward),
   );
+}
+
+/** Something that stands still, without any free space around it. */
+export type SolidPlace = Fix & { hullM: number };
+/** So much farther out than the least it needs a ship stops beside something. */
+const STOP_OUT_M = 20;
+/**
+ * Where a ship may stop: at the goal when that is free, else at the edge of what stands there: near
+ * `to`, and on the side of the ship when that costs little. One rule for the helm, which knows the
+ * place that the player wants to reach (`to`), and for the server, which only knows the goal.
+ */
+export function freeStop(
+  ship: Fix,
+  goal: Fix,
+  solid: readonly SolidPlace[],
+  /** Half the size of the ship, and any free space on top of it. */
+  roomM: number,
+  to: Fix = goal,
+): Fix {
+  const apart = (a: Fix, b: Fix) => Math.hypot(a.x - b.x, a.y - b.y),
+    free = (at: Fix) => solid.every((o) => apart(at, o) >= o.hullM + roomM);
+  if (free(goal)) return goal;
+  let best = goal,
+    shortest = Infinity;
+  for (const o of solid) {
+    // Only what is in the way, or touches it, has an edge that matters.
+    if (apart(goal, o) > 3 * (o.hullM + roomM)) continue;
+    const out = o.hullM + roomM + STOP_OUT_M;
+    for (let i = 0; i < 72; i++) {
+      const a = (i * Math.PI) / 36,
+        at = { x: o.x + Math.cos(a) * out, y: o.y + Math.sin(a) * out },
+        way = apart(ship, at) + 2 * apart(at, to);
+      if (way < shortest && free(at)) {
+        best = at;
+        shortest = way;
+      }
+    }
+  }
+  return best;
 }
 
 /** Something solid to fly around, with the free space it wants included. */
