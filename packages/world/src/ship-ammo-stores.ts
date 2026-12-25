@@ -571,7 +571,9 @@ export function stepAmmoStores(ctx: Context, previous: bigint | undefined) {
   const shells = periodStarts(previous, now, SHELLS_MICROS);
   // Only ships that somebody owns: other crews come and go with the ledger.
   for (const { shipId } of db.gameShipAccess.iter()) {
-    const revision = db.constructionInstance.id.find(shipId)?.revision;
+    const revision = (
+      db.constructionInstanceHead ?? db.constructionInstance
+    ).id.find(shipId)?.revision;
     if (revision === undefined || looked.get(shipId) === revision) continue;
     looked.set(shipId, revision);
     fitAmmoStores(ctx, shipId);

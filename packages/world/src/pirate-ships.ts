@@ -16,7 +16,7 @@ import { prefabById } from "@sidereal/content/prefabs";
 import { SHARED_SYSTEM_MAX_TOTAL_SHIPS } from "@sidereal/content/shared-system";
 import { SHIP_AMMO_DEFINITIONS } from "@sidereal/content/ship-ammunition";
 import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
-import { canNavigate } from "@sidereal/sim/autopilot";
+import { canNavigate, ROCK_ROOM_M } from "@sidereal/sim/autopilot";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
 import {
@@ -27,18 +27,19 @@ import { componentFlightRole } from "@sidereal/sim/prefab-flight";
 import {
   CAPTAIN,
   cruisesFrom,
+  facePast,
   fleeSteering,
-  holdNoseOn,
   holdsTrigger,
   nextCaptainStage,
   partToAimAt,
   patrolSteering,
+  roundRocks,
   type CaptainStage,
   type TargetPart,
 } from "@sidereal/sim/ship-captain";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import { activeCharacterFor } from "./active-character";
-import { rockInCircle } from "./asteroid-fields";
+import { rockInCircle, rocksOnTheWay } from "./asteroid-fields";
 import { isDead, isShipDestroyed } from "./combat-damage";
 import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
 import { deleteRows, forgetMoments, shipRows } from "./developer-rows";
@@ -307,17 +308,30 @@ export function captainsAtTheHelm(ctx: Context) {
       if (flies === row.stuckMicros > 0n)
         db.pirateShip.shipId.update({ ...row, stuckMicros: flies ? 0n : now });
       if (!flies || !envelope) return;
+      const wide = shipPrefabBinding(db, ship.shipId)?.eva.radiusM ?? 30,
+        rocks = (goal: Fix, beside: number) =>
+          rocksOnTheWay(
+            ...([db, ship.systemId, ship, goal, CAPTAIN.seesM] as const),
+            beside + ROCK_ROOM_M,
+          ),
+        round = (goal: Fix) => roundRocks(ship, goal, rocks(goal, wide), wide);
       if (row.stage === "leaving")
-        return fleeSteering(ship, fledFrom(db, row), envelope);
+        return fleeSteering(ship, fledFrom(db, row), envelope, round);
       const target = row.targetShipId
         ? shipMotionOf<ShipMotionRow>(db, row.targetShipId)
         : undefined;
       if (!target || row.stage === "patrol")
-        return patrolSteering(ship, base, envelope);
-      if (row.stage === "warning")
-        return holdNoseOn(ship, target, target, CAPTAIN.warnM, envelope);
-      const aim = aimOf(db, row, target);
-      return holdNoseOn(ship, target, aim, CAPTAIN.fightM, envelope);
+        return patrolSteering(ship, base, envelope, round);
+      const warns = row.stage === "warning";
+      return facePast(
+        ship,
+        target,
+        warns ? target : aimOf(db, row, target),
+        warns ? CAPTAIN.warnM : CAPTAIN.fightM,
+        envelope,
+        rocks(target, wide + CAPTAIN.warnM / 2),
+        wide,
+      );
     },
   };
 }

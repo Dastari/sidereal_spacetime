@@ -13,6 +13,7 @@ import {
   fireRounds,
   fitAmmoStores,
   roundsIn,
+  stepAmmoStores,
 } from "./ship-ammo-stores";
 import { readShipArmament } from "./ship-mount-activation";
 import { stepOutsideReach } from "./ship-outside-reach";
@@ -149,6 +150,23 @@ test("a launcher fires its own missiles, fills up from aboard, and is unloaded b
   );
   expect(db.inventoryItem.id.find(item!.id)?.containerId).toBe(bag.id);
   expect(missiles(launcher)).toBe(tubes - 1);
+});
+
+test("a ship with full weapons costs a glance at its short row, never its plan (#616)", () => {
+  const world = createWorldTestContext(),
+    { harness } = world;
+  world.configureStarterPrefab(FED_BASTION_PIN);
+  world.enterPlayer(world.connectDevPlayer("alice-quiet"), "Alice");
+  world.stepWorldTicks(45);
+  harness.withReducerTx(world.operatorAuth, (ctx) => {
+    const find = vi.fn(ctx.db.constructionInstance.id.find),
+      db = Object.create(ctx.db, {
+        constructionInstance: { value: { id: { find } } },
+      });
+    stepAmmoStores(Object.create(ctx, { db: { value: db } }), 0n);
+    expect(ctx.db.gameShipAccess.count()).toBe(1n);
+    expect(find).not.toHaveBeenCalled();
+  });
 });
 
 test("a depot fills the weapons first, then the ship's own stores, and old stacks of missiles are laid out", () => {
