@@ -3578,7 +3578,7 @@ function checkShipPrefab(
     push(
       "warning",
       "heat.surplus",
-      `Heat surplus of ${Math.round(stats.heatBalanceW / 1000)} kW`,
+      `Heat surplus of ${Math.round(stats.heatBalanceW / 1000)} kW: add a radiator`,
       docRef,
     );
   if (doc.logic)
