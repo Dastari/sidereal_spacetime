@@ -432,7 +432,23 @@ export function prefabBedTransitionFrame(
     segments: frame.segments.filter((s) => !segments.has(s.id)),
   };
 }
+const qualifiedBeds = new WeakMap<
+  DeckCollisionFrame,
+  WeakMap<PrefabSeatDefinition, boolean>
+>();
+/** Whether one gets from the floor into this place. The answer belongs to the frame and the place, and
+ * whoever walks aboard asks it for every seat at every step, so it is worked out once (#616). */
 export function qualifyPrefabBed(
+  frame: DeckCollisionFrame,
+  bed: PrefabSeatDefinition,
+): boolean {
+  let beds = qualifiedBeds.get(frame);
+  if (!beds) qualifiedBeds.set(frame, (beds = new WeakMap()));
+  let free = beds.get(bed);
+  if (free === undefined) beds.set(bed, (free = getsIntoBed(frame, bed)));
+  return free;
+}
+function getsIntoBed(
   frame: DeckCollisionFrame,
   bed: PrefabSeatDefinition,
 ): boolean {

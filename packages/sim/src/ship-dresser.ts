@@ -88,6 +88,8 @@ export interface DecalPlacement {
   view: DressView;
   /** On a hull built from layers: its board wears the main colour of the ship. */
   light?: boolean;
+  /** The same for its accent colour. */
+  accent?: boolean;
 }
 
 export interface ComponentPlacement {

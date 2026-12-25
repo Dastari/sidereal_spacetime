@@ -48,6 +48,7 @@
     "./station-jobs": "./src/station-jobs.ts",
     "./station-orders": "./src/station-orders.ts",
     "./station-shops": "./src/station-shops.ts",
+    "./station-trade": "./src/station-trade.ts",
     "./shop-economy": "./src/shop-economy.ts",
     "./shop-metal": "./src/shop-metal.ts",
     "./yard-ships": "./src/yard-ships.ts",

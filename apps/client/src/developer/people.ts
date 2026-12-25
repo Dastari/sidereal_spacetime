@@ -95,6 +95,7 @@ import {
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
 import { roundMinutes } from "@sidereal/sim/station-visitors";
+import { bringStation, stationsBehind } from "./bring-station";
 import {
   browserFiles,
   wasClosed,
@@ -385,6 +386,27 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
     ui.invalidate();
   };
 
+  /** Everything is ready to put somebody into a room; the next press on the floor does it. */
+  const addIn = async (planId: string, id: string) => {
+    const room = stationOf(planId)?.rooms.get(id);
+    if (!room) {
+      toasts.push({
+        ...{ id: "said", duration: 9000, tone: "warning", icon: "info" },
+        title: "People cannot stand in this room yet",
+        detail: "Publish the layout first. Then the room is here too",
+      });
+      return ui.invalidate();
+    }
+    if (!draft()) await draftOfLive();
+    const [x0, x1, y0, y1] = [0, 1].flatMap((i) => {
+      const all = room.polygon.map((p) => p[i]!);
+      return [Math.min(...all), Math.max(...all)];
+    }) as [number, number, number, number];
+    deck = room.deck;
+    view.focus({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, 12);
+    placing = !!draft();
+    ui.invalidate();
+  };
   const start = async () => {
     await readList();
     if (closed || !list) return;
@@ -514,11 +536,11 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
     )
       await show(id);
   };
-  const draftOfLive = () => {
+  const draftOfLive = async () => {
     if (!open) return;
     const { name } = open.document,
       n = (list?.drafts ?? []).filter((d) => d.name.startsWith(name)).length;
-    void newDraft(
+    await newDraft(
       { design: open.document.planId },
       `${name}, draft ${n + 1}`.slice(-40),
     );
@@ -1775,45 +1797,16 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
       },
     };
   };
-  /** Brings a published revision to a station of this plan; asks first, as every live change. */
-  const bringTo = (planId: string, revision: number) => {
-    const { live } = host,
-      here = shops?.stations.filter((s) => s.planId === planId) ?? [],
-      go = (s: (typeof here)[number]) =>
-        live?.(
-          {
-            do: "design",
-            kind: "station",
-            id: s.id,
-            design: `${planId}@${revision}`,
-          },
-          `Bring ${formatStationRevision(revision)} to ${nameText(s.name)}?`,
-          "Apply revision",
-        );
-    if (here.length === 1) return go(here[0]!);
-    host.choose(
-      "To which station?",
-      here.map((s) => ({
-        id: s.id,
-        label: nameText(s.name),
-        detail: formatStationRevision(s.planRevision),
-        group: "Stations",
-        icon: iconPainter("station"),
-        run: () => go(s),
-      })),
-    );
-  };
+  const bringTo = (planId: string, revision: number) =>
+    bringStation(host, shops?.stations, planId, revision);
   /** A station in the world does not have the people yet that were published last. */
-  const behind = (planId: string) => {
-    const newest = list?.designs.find((d) => d.id === planId)?.revision ?? 0;
-    return (
-      !!host.live &&
-      newest > DEVELOPER_STATION_REVISION_BASE &&
-      !!shops?.stations.some(
-        (s) => s.planId === planId && s.planRevision < newest,
-      )
+  const behind = (planId: string) =>
+    stationsBehind(
+      host,
+      shops?.stations,
+      planId,
+      list?.designs.find((d) => d.id === planId)?.revision ?? 0,
     );
-  };
   const publish = async () => {
     const now = draft();
     if (!now || publishing) return;
@@ -1867,10 +1860,26 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
 
   return {
     any: () => host.may(),
-    open() {
+    /** `at`: the draft to show, or `post:plan:id` for somebody on a station of that plan,
+     * or `room:plan:id` to put one more in that room. */
+    open(at?: string) {
       if (!host.may()) return;
       void readShops();
-      if (open) void show(open.id);
+      const [what, planId, id] = at?.split(":") ?? [];
+      if ((what === "post" || what === "room") && planId && id)
+        void (async () => {
+          await readList();
+          const mine = list?.drafts.find(
+            (d) => !d.dropped && (d.from || planId) === planId,
+          );
+          await show(mine?.id ?? liveDraftId("people", planId));
+          if (what === "room") return void addIn(planId, id);
+          if (!doc()?.posts.some((p) => p.id === id)) return;
+          select(postNode(id));
+          focus(postNode(id));
+        })();
+      else if (at) void show(at);
+      else if (open) void show(open.id);
       else void start();
     },
     rest() {
@@ -2185,7 +2194,7 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
                   label: "Make a draft",
                   text: true,
                   icon: iconPainter("add"),
-                  action: draftOfLive,
+                  action: () => void draftOfLive(),
                 },
               ]
             : []),

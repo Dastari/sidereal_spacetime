@@ -970,7 +970,18 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
     };
   };
   return {
-    open: () => void loadKinds(),
+    /** `at`: `kind:id` of the one to show. */
+    open: (at?: string) => {
+      const [of, id] = at?.split(":") ?? [];
+      if (of && id)
+        void loadKinds()
+          .then(() => {
+            openKind(of);
+            return load(of as DefinitionKind);
+          })
+          .then(() => select(id));
+      else void loadKinds();
+    },
     /** Whether this account may read any definition at all; the server says which. */
     any: () => kinds.length > 0,
     /** Another connection, or something changed in the world. */

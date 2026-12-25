@@ -1,100 +1,7 @@
 {
   "schema": "sidereal.machine-kit/1",
-  "revision": "r003",
+  "revision": "r004",
   "pieces": {
-    "reactor.lg": {
-      "file": {
-        "file": "reactor.lg.glb",
-        "bytes": 185716,
-        "sha256": "e37807373ad9dd375dd12064ffc9600b6f28a1220dc2e69ac5e37a86074c82fe"
-      },
-      "triangles": [4252, 1766],
-      "size": [3.8, 3.8, 3.2],
-      "ports": [
-        {
-          "kind": "power",
-          "at": [-1.28, -1.65]
-        },
-        {
-          "kind": "power",
-          "at": [-0.64, -1.65]
-        },
-        {
-          "kind": "data",
-          "at": [0, -1.65]
-        },
-        {
-          "kind": "coolant",
-          "at": [0.64, -1.65]
-        },
-        {
-          "kind": "fuel",
-          "at": [1.28, -1.65]
-        }
-      ]
-    },
-    "reactor.xl": {
-      "file": {
-        "file": "reactor.xl.glb",
-        "bytes": 579536,
-        "sha256": "39e163d01aa217764110c1dcd7498891abff242ce9c22d9972da18a3bdbce884"
-      },
-      "triangles": [8198, 4256],
-      "size": [4.8, 4.8, 2.3],
-      "ports": [
-        {
-          "kind": "power",
-          "at": [-1.28, -2.15]
-        },
-        {
-          "kind": "power",
-          "at": [-0.64, -2.15]
-        },
-        {
-          "kind": "data",
-          "at": [0, -2.15]
-        },
-        {
-          "kind": "coolant",
-          "at": [0.64, -2.15]
-        },
-        {
-          "kind": "fuel",
-          "at": [1.28, -2.15]
-        }
-      ]
-    },
-    "reactor.xxl": {
-      "file": {
-        "file": "reactor.xxl.glb",
-        "bytes": 1352700,
-        "sha256": "da522fe34b0200bff4ebf4d0c87e466f2cfe9510afb69140930bd8414e74bf0b"
-      },
-      "triangles": [17198, 11138],
-      "size": [7.8, 7.8, 2.3],
-      "ports": [
-        {
-          "kind": "power",
-          "at": [-1.28, -3.65]
-        },
-        {
-          "kind": "power",
-          "at": [-0.64, -3.65]
-        },
-        {
-          "kind": "data",
-          "at": [0, -3.65]
-        },
-        {
-          "kind": "coolant",
-          "at": [0.64, -3.65]
-        },
-        {
-          "kind": "fuel",
-          "at": [1.28, -3.65]
-        }
-      ]
-    },
     "battery.lg": {
       "file": {
         "file": "battery.lg.glb",
@@ -122,13 +29,106 @@
         }
       ]
     },
+    "reactor.lg": {
+      "file": {
+        "file": "reactor.lg.glb",
+        "bytes": 718524,
+        "sha256": "078b76adfa17fd51ab97ecba8febd62521915cbf8cfb45e18c65cb59118e0eda"
+      },
+      "triangles": [11782, 2802],
+      "size": [3.8, 3.8, 3.2],
+      "ports": [
+        {
+          "kind": "power",
+          "at": [-1.28, -1.65]
+        },
+        {
+          "kind": "power",
+          "at": [-0.64, -1.65]
+        },
+        {
+          "kind": "data",
+          "at": [0, -1.65]
+        },
+        {
+          "kind": "coolant",
+          "at": [0.64, -1.65]
+        },
+        {
+          "kind": "fuel",
+          "at": [1.28, -1.65]
+        }
+      ]
+    },
+    "reactor.xl": {
+      "file": {
+        "file": "reactor.xl.glb",
+        "bytes": 770284,
+        "sha256": "dea5b101e592f7c9601b1e593b6a4e28dc77c996417aa780006d207f5b7e2e79"
+      },
+      "triangles": [12554, 3024],
+      "size": [4.8, 4.8, 2.3],
+      "ports": [
+        {
+          "kind": "power",
+          "at": [-1.28, -2.15]
+        },
+        {
+          "kind": "power",
+          "at": [-0.64, -2.15]
+        },
+        {
+          "kind": "data",
+          "at": [0, -2.15]
+        },
+        {
+          "kind": "coolant",
+          "at": [0.64, -2.15]
+        },
+        {
+          "kind": "fuel",
+          "at": [1.28, -2.15]
+        }
+      ]
+    },
+    "reactor.xxl": {
+      "file": {
+        "file": "reactor.xxl.glb",
+        "bytes": 1843660,
+        "sha256": "1a57a299834abadfe949a0bceec2f6a959a50de0bf297e76e6e993e7b872fd70"
+      },
+      "triangles": [29276, 7396],
+      "size": [7.8, 7.8, 2.3],
+      "ports": [
+        {
+          "kind": "power",
+          "at": [-1.28, -3.65]
+        },
+        {
+          "kind": "power",
+          "at": [-0.64, -3.65]
+        },
+        {
+          "kind": "data",
+          "at": [0, -3.65]
+        },
+        {
+          "kind": "coolant",
+          "at": [0.64, -3.65]
+        },
+        {
+          "kind": "fuel",
+          "at": [1.28, -3.65]
+        }
+      ]
+    },
     "fuel-tank.lg": {
       "file": {
         "file": "fuel-tank.lg.glb",
-        "bytes": 112860,
-        "sha256": "c6a460f04b7b992945b30f3028d3dedfd000dfe4e6b53edba5b0dd70406af847"
+        "bytes": 251068,
+        "sha256": "fe61fdc9a72b2c023fcaead48a526c424b223d03e4e67c35bb4f52713048afcf"
       },
-      "triangles": [2554, 1230],
+      "triangles": [3224, 2284],
       "size": [2.9, 2.9, 1.5],
       "ports": [
         {
@@ -140,10 +140,10 @@
     "coolant-pump.lg": {
       "file": {
         "file": "coolant-pump.lg.glb",
-        "bytes": 109904,
-        "sha256": "5682233b4a4a2a3d0b56daf4680082cb8dbfbf329a2c2cf2ab28466d564c1778"
+        "bytes": 197456,
+        "sha256": "70ed88ce69c496ffd243fd40b12e57eff4c17cf40c957bb004f07eaea4560dc7"
       },
-      "triangles": [2250, 1036],
+      "triangles": [3184, 1442],
       "size": [1.8, 0.9, 1.4],
       "ports": [
         {
@@ -167,10 +167,10 @@
     "shield-generator.lg": {
       "file": {
         "file": "shield-generator.lg.glb",
-        "bytes": 141048,
-        "sha256": "bcfa4430beddb75a5996af87cb7313e7c74599e75b1a1d79de856ed02f18e012"
+        "bytes": 191492,
+        "sha256": "203b30873e58ba8a8aa3ec7c1dae08ad20760b8fc7dc0f34bf75408384e20e0b"
       },
-      "triangles": [2968, 1679],
+      "triangles": [3010, 1194],
       "size": [2.8, 2.8, 2.4],
       "ports": [
         {
@@ -190,10 +190,10 @@
     "life-support.lg": {
       "file": {
         "file": "life-support.lg.glb",
-        "bytes": 98828,
-        "sha256": "006ef34a5b657fe1d9e9631adbbfe8751041877548582668007d2215f2e24aaf"
+        "bytes": 231388,
+        "sha256": "a15e25c4c5a1a10691429763258adc33717bb6a992852ad9ff5c07b28ff39bc4"
       },
-      "triangles": [1992, 846],
+      "triangles": [3002, 1418],
       "size": [1.8, 1.8, 2.2],
       "ports": [
         {
@@ -217,10 +217,10 @@
     "computer-core.lg": {
       "file": {
         "file": "computer-core.lg.glb",
-        "bytes": 82948,
-        "sha256": "432c2bdbf3b958059f289fa9642a8ef708b11a71817e343bb29bd0dab4aa4ba1"
+        "bytes": 288896,
+        "sha256": "ecfd97c4df466012156559bae5e418cb561f354d2e57e327ab94cf22658f163f"
       },
-      "triangles": [1616, 666],
+      "triangles": [4222, 1362],
       "size": [1.8, 0.9, 2.1],
       "ports": [
         {

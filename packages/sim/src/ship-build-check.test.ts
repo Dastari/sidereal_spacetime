@@ -82,6 +82,17 @@ describe("what stops a ship from being built", () => {
     ]);
   });
 
+  it("is a floor that does not hold together, said in words instead of an error", () => {
+    const without = (...ids: string[]) => {
+      const ship = structuredClone(WREN_PLAN);
+      ship.rooms = ship.rooms.filter((r) => !ids.includes(r.id));
+      return shipBuildProblems(ship, catalog).map((p) => p.message);
+    };
+    expect(without("hall")).toContain(
+      "The rooms stand around an empty place: put a room or a corridor there",
+    );
+  });
+
   it("is a bunk behind a table, until the table moves", () => {
     const secondBunk = (tableY: number) =>
       changed((ship) => {

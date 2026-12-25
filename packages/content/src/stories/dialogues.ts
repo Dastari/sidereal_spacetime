@@ -651,6 +651,24 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
         thanks:
           "That keeps the pumps quiet until tomorrow. Here is your money. And thank you. I do not say that twice.",
       },
+      {
+        quest: "toll-at-the-rocks",
+        news: "You have guns on that ship, {player}. Good. The haulers have a jar on my counter, and it is for somebody with guns.",
+        ask: "What is the jar for?",
+        offer:
+          "Somebody at the ice rocks takes toll from everybody with a full hold. The haulers have thrown five hundred together for the one who makes that ship give up. What lies in the wreck is yours, too, and that is worth more than the jar: guns, armour, and parts that still run.",
+        why: [
+          "How do I beat it?",
+          "It warns you first, and then it goes for your guns and your engines. Shoot at the same places. When it cannot fly any more, it gives up. When it only runs, let it run, or be faster. And if it goes badly, throw the cargo out. It is the cargo it wants.",
+        ],
+        accept: "I will have a word with it.",
+        started:
+          "Go with something in the hold, or it does not look at you. And search the wreck soon. After half an hour somebody else has done it.",
+        back: "I saw the flashes from the quay. That was you, or it was you in pieces. I am glad it was you.",
+        report: "It has given up.",
+        thanks:
+          "Then the jar is yours, {player}. It will fill again. There is always another one.",
+      },
     ],
   }),
   "plant-tumbe": keeper({

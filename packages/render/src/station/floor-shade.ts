@@ -22,6 +22,8 @@ export interface StationFoot {
 /** What is lower is a mat or a print; what hangs higher does not stand. */
 const LOWEST_M = 0.35,
   FOOT_M = 0.2,
+  /** Corners nearer to each other than this belong to one leg. */
+  LEG_M = 0.5,
   /** Over the paint on the floor and over mats. */
   OVER_M = 0.03,
   /** Panels of a station wall stand this much further out than those of a ship. */
@@ -43,6 +45,30 @@ export function stationFoot(
     if (corners[i + 1]! <= FOOT_M) low.push([corners[i]!, -corners[i + 2]!]);
   }
   if (top < LOWEST_M || !low.length) return;
+  return footOf(low, turn);
+}
+
+/** The feet of a deck on legs high over the floor: light comes in below it, so
+ * each leg has its own shade and not the whole deck. */
+export function stationLegs(
+  corners: readonly number[],
+  first: number,
+  turn: number,
+): StationFoot[] {
+  const legs: StationPoint[][] = [];
+  for (let i = first; i < corners.length; i += 3) {
+    if (corners[i + 1]! > FOOT_M) continue;
+    const point: StationPoint = [corners[i]!, -corners[i + 2]!],
+      near = legs.filter((leg) =>
+        leg.some(([x, y]) => Math.hypot(x - point[0], y - point[1]) < LEG_M),
+      );
+    for (const leg of near) legs.splice(legs.indexOf(leg), 1);
+    legs.push([...near.flat(), point]);
+  }
+  return legs.map((leg) => footOf(leg, turn));
+}
+
+function footOf(low: readonly StationPoint[], turn: number): StationFoot {
   const at: StationPoint = [
       low.reduce((sum, [x]) => sum + x, 0) / low.length,
       low.reduce((sum, [, y]) => sum + y, 0) / low.length,

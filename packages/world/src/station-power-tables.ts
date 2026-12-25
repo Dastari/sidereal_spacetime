@@ -3,7 +3,7 @@
  * services list. Written when something changes and not while it runs: charge is
  * `energyJ + rateW * seconds since solvedMicros`. No rows: everything has power.
  * Private; `visible_station_sections` tells people aboard what they can see
- * anyway, `visible_station_batteries` what the lamps of the batteries show, `own_station_power` gives staff the figures of the switch panel.
+ * anyway, `visible_station_batteries` what the lamps of the batteries show, `visible_station_machines` which machines run, `own_station_power` gives staff the figures of the switch panel.
  */
 import { table, t } from "spacetimedb/server";
 
@@ -107,6 +107,15 @@ export const visibleStationBatteryProjection = t.row("StationBatteryInView", {
   sinceMicros: t.u64(),
   /** Neither switched off nor destroyed. */
   working: t.bool(),
+});
+/** Whether the other machines run, for people aboard: they move and shine by it. */
+export const visibleStationMachineProjection = t.row("StationMachineInView", {
+  deviceId: t.string().primaryKey(),
+  stationId: t.string(),
+  /** Switched on, whole, and with power; a reactor gives it. */
+  running: t.bool(),
+  /** Of a reactor: the part of its power in use, in tenths. */
+  load: t.f64(),
 });
 export const ownStationPowerProjection = t.row("StationPowerStatus", {
   ...totals,

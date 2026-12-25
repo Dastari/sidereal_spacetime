@@ -2140,6 +2140,18 @@ it("mends a ship at a berth for credits, with material off the shelves (#1442)",
     stock = shelves(),
     goods = JSON.parse(offer!.goodsJson) as Record<string, number>,
     id = `repair-${++ops}`;
+  // Stopped at once: the material goes back to its shelves for the same money. Handed out it would be
+  // a cheap way to buy metal (#1441).
+  buy(offer!.credits, `repair-${++ops}`);
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.cancelShipBuildQueue(ctx, {
+      ...{ shipId: S, operationId: `repair-stop-${++ops}` },
+    }),
+  );
+  expect(shelves()).toEqual(stock);
+  expect(before - credits()).toBeLessThanOrEqual(1n);
+  expect([...db().stationFreight.by_character.filter(me)]).toEqual([]);
+  setCredits(before);
   buy(offer!.credits, id);
   buy(offer!.credits, id);
   expect(before - credits()).toBe(BigInt(offer!.credits));

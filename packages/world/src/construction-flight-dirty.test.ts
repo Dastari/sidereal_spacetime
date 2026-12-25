@@ -44,7 +44,7 @@ test("physical character writes dirty both ships, preserving queue age; sprint a
 test("walking steps wait until they move the ship's centre of mass by a centimetre", () => {
   const dirty: string[] = [];
   let actor = { id: "crew", shipId: "a", localX: 1, localY: 2 };
-  const compiled = {
+  let compiled = {
     status: "ready",
     massKg: 40_000,
     contributionsJson: JSON.stringify([
@@ -77,8 +77,8 @@ test("walking steps wait until they move the ship's centre of mass by a centimet
   expect(walk({ localX: 5.1 })).toEqual(["a"]);
   expect(walk({ localX: 1 })).toEqual([]);
   expect(walk({ shipId: "b" })).toEqual(["a", "b"]);
-  compiled.contributionsJson = "[]";
+  compiled = { ...compiled, contributionsJson: "[]" };
   expect(walk({ localY: 2.1 })).toEqual(["b"]);
-  compiled.status = "rejected";
+  compiled = { ...compiled, status: "rejected" };
   expect(walk({ localY: 2.2 })).toEqual(["b"]);
 });

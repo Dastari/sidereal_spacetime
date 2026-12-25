@@ -287,6 +287,19 @@ export function desiredWrench(
   };
 }
 
+interface Allocation {
+  commands: { id: string; throttle: number }[];
+  achieved: Wrench;
+  residual: Wrench;
+  passes: number;
+  converged: boolean;
+}
+const copyOf = (answer: Allocation): Allocation => ({
+  ...answer,
+  commands: answer.commands.map((command) => ({ ...command })),
+  achieved: { ...answer.achieved },
+  residual: { ...answer.residual },
+});
 interface PreparedAllocation {
   centerX: number;
   centerY: number;
@@ -296,6 +309,8 @@ interface PreparedAllocation {
   scale: number;
   vectors: number[][];
   costs: number[];
+  /** The last answer. A ship on a steady course asks for the same thrust at every step. */
+  last?: { requested: Wrench; effortWeight: number; answer: Allocation };
 }
 const PREPARED_ALLOCATION = new WeakMap<
   readonly Actuator[],
@@ -369,7 +384,7 @@ export function allocateThrust(
   requested: Wrench,
   torqueLengthMeters = Math.sqrt(mass.inertiaKgM2 / mass.massKg),
   effortWeight = DEFAULT_EFFORT_WEIGHT,
-) {
+): Allocation {
   finite([
     requested.fx,
     requested.fy,
@@ -379,11 +394,16 @@ export function allocateThrust(
   ]);
   if (torqueLengthMeters <= 0 || effortWeight < 0 || actuators.length > 256)
     throw new Error("Invalid allocation budget");
-  const { parts, columns, scale, vectors, costs } = prepareAllocation(
-    actuators,
-    mass,
-    torqueLengthMeters,
-  );
+  const prepared = prepareAllocation(actuators, mass, torqueLengthMeters),
+    { parts, columns, scale, vectors, costs, last } = prepared;
+  // Exactly the same request, zero of either sign included.
+  if (
+    last?.effortWeight === effortWeight &&
+    Object.is(last.requested.fx, requested.fx) &&
+    Object.is(last.requested.fy, requested.fy) &&
+    Object.is(last.requested.torque, requested.torque)
+  )
+    return copyOf(last.answer);
   const n = parts.length;
   const target = [
     requested.fx / scale,
@@ -536,7 +556,7 @@ export function allocateThrust(
     achieved[axis] =
       requested[axis] === 0 && Math.abs(total) <= roundoff ? 0 : total;
   }
-  return {
+  const answer: Allocation = {
     commands: parts
       .map((a, i) => ({ id: a.id, throttle: commands[i] }))
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
@@ -549,6 +569,8 @@ export function allocateThrust(
     passes,
     converged,
   };
+  prepared.last = { requested: { ...requested }, effortWeight, answer };
+  return copyOf(answer);
 }
 
 /** Pure-axis maxima require zero force/torque on the other axes. Cached only for

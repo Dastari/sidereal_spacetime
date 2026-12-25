@@ -312,6 +312,9 @@ test("a lost shared-loot race explains the changed view without asking for a rel
   expect(cargoFailure(new Error("grant-denied: revoked"))).toContain(
     "no longer available",
   );
+  expect(
+    cargoFailure("SenderError: grant-denied: Only station staff can load this"),
+  ).toBe("Only station staff can load this");
   expect(cargoFailure(new Error("out-of-reach: unavailable"))).toContain(
     "Move closer",
   );

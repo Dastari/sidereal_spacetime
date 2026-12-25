@@ -26,6 +26,7 @@ import BindGameSessionReducer from "../bind_game_session_reducer";
 import BoardShipPassengerReducer from "../board_ship_passenger_reducer";
 import BoardTetheredRescueReducer from "../board_tethered_rescue_reducer";
 import BuildFactoryLineReducer from "../build_factory_line_reducer";
+import BuyBulkGoodsReducer from "../buy_bulk_goods_reducer";
 import BuyContrabandReducer from "../buy_contraband_reducer";
 import BuyShipFuelReducer from "../buy_ship_fuel_reducer";
 import BuyShipRepairReducer from "../buy_ship_repair_reducer";
@@ -145,6 +146,7 @@ import OperatorRemoveFactoryLineReducer from "../operator_remove_factory_line_re
 import OperatorRemoveSystemFieldReducer from "../operator_remove_system_field_reducer";
 import OperatorRemoveWatchShipReducer from "../operator_remove_watch_ship_reducer";
 import OperatorReplacePrefabShipReducer from "../operator_replace_prefab_ship_reducer";
+import OperatorReplaceWatchShipReducer from "../operator_replace_watch_ship_reducer";
 import OperatorResetTestShipReducer from "../operator_reset_test_ship_reducer";
 import OperatorRestoreSentinelReducer from "../operator_restore_sentinel_reducer";
 import OperatorResyncItemDefinitionsReducer from "../operator_resync_item_definitions_reducer";
@@ -161,6 +163,7 @@ import OperatorSetShipJumpDriveReducer from "../operator_set_ship_jump_drive_red
 import OperatorSetStarterPrefabReducer from "../operator_set_starter_prefab_reducer";
 import OperatorSetStationBerthClosedReducer from "../operator_set_station_berth_closed_reducer";
 import OperatorSetStationFaultReducer from "../operator_set_station_fault_reducer";
+import OperatorSetStationPatrolReducer from "../operator_set_station_patrol_reducer";
 import OperatorSetStationTesterReducer from "../operator_set_station_tester_reducer";
 import OperatorSetWildGatesReducer from "../operator_set_wild_gates_reducer";
 import OperatorShieldRangePulseReducer from "../operator_shield_range_pulse_reducer";
@@ -311,6 +314,7 @@ export type BindGameSessionParams = __Infer<typeof BindGameSessionReducer>;
 export type BoardShipPassengerParams = __Infer<typeof BoardShipPassengerReducer>;
 export type BoardTetheredRescueParams = __Infer<typeof BoardTetheredRescueReducer>;
 export type BuildFactoryLineParams = __Infer<typeof BuildFactoryLineReducer>;
+export type BuyBulkGoodsParams = __Infer<typeof BuyBulkGoodsReducer>;
 export type BuyContrabandParams = __Infer<typeof BuyContrabandReducer>;
 export type BuyShipFuelParams = __Infer<typeof BuyShipFuelReducer>;
 export type BuyShipRepairParams = __Infer<typeof BuyShipRepairReducer>;
@@ -430,6 +434,7 @@ export type OperatorRemoveFactoryLineParams = __Infer<typeof OperatorRemoveFacto
 export type OperatorRemoveSystemFieldParams = __Infer<typeof OperatorRemoveSystemFieldReducer>;
 export type OperatorRemoveWatchShipParams = __Infer<typeof OperatorRemoveWatchShipReducer>;
 export type OperatorReplacePrefabShipParams = __Infer<typeof OperatorReplacePrefabShipReducer>;
+export type OperatorReplaceWatchShipParams = __Infer<typeof OperatorReplaceWatchShipReducer>;
 export type OperatorResetTestShipParams = __Infer<typeof OperatorResetTestShipReducer>;
 export type OperatorRestoreSentinelParams = __Infer<typeof OperatorRestoreSentinelReducer>;
 export type OperatorResyncItemDefinitionsParams = __Infer<typeof OperatorResyncItemDefinitionsReducer>;
@@ -446,6 +451,7 @@ export type OperatorSetShipJumpDriveParams = __Infer<typeof OperatorSetShipJumpD
 export type OperatorSetStarterPrefabParams = __Infer<typeof OperatorSetStarterPrefabReducer>;
 export type OperatorSetStationBerthClosedParams = __Infer<typeof OperatorSetStationBerthClosedReducer>;
 export type OperatorSetStationFaultParams = __Infer<typeof OperatorSetStationFaultReducer>;
+export type OperatorSetStationPatrolParams = __Infer<typeof OperatorSetStationPatrolReducer>;
 export type OperatorSetStationTesterParams = __Infer<typeof OperatorSetStationTesterReducer>;
 export type OperatorSetWildGatesParams = __Infer<typeof OperatorSetWildGatesReducer>;
 export type OperatorShieldRangePulseParams = __Infer<typeof OperatorShieldRangePulseReducer>;

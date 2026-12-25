@@ -50,17 +50,25 @@ const BURST = ["#fff3c4", "#ff9a1f", "#ff4a1f"] as const;
 /** How long the burst itself lasts. The lock stays broken for longer. */
 const BURST_MS = 900;
 
-/** Metres from the middle of a hull to its sides and its ends. */
-export function hullReach(doc: ShipPrefabDocumentV1) {
+/** Metres from the middle of a hull to its sides and its ends, and to one side (1 or -1) at a row of tiles. */
+function hullReach(doc: ShipPrefabDocumentV1) {
+  const tiles = doc.volumes.flatMap((v) => (v.kind === "hull" ? v.tiles : []));
   let side = 2,
     end = 3;
-  for (const { kind, tiles } of doc.volumes)
-    if (kind === "hull")
-      for (const { x, y } of tiles) {
-        side = Math.max(side, Math.abs(x + 0.5) + 0.5);
-        end = Math.max(end, Math.abs(y + 0.5) + 0.5);
-      }
-  return { side, end };
+  for (const { x, y } of tiles) {
+    side = Math.max(side, Math.abs(x + 0.5) + 0.5);
+    end = Math.max(end, Math.abs(y + 0.5) + 0.5);
+  }
+  return {
+    side,
+    end,
+    edge: (to: number, row: number) =>
+      tiles.reduce(
+        (far, { x, y }) =>
+          y === row ? Math.max(far, (x + 0.5) * to + 0.5) : far,
+        1,
+      ),
+  };
 }
 
 /** The cable that takes somebody aboard. */
@@ -118,8 +126,20 @@ function gunHalos(scene: Scene, { doc, catalog }: Drawn) {
   return mesh;
 }
 
-/** Flames in a row, along the side of a hull: they point to +X, one metre long. */
-function flames(scene: Scene, color: string, wide: number) {
+/** Flames in a row out of one side (1 or -1) of a hull, in the space of the ship. Every flame starts at
+ * the wall beside it, however the hull bends. */
+function flames(
+  scene: Scene,
+  doc: ShipPrefabDocumentV1,
+  to: number,
+  color: string,
+  /** 0 for the core, more for the flames around it. */
+  layer: number,
+) {
+  const { side, end, edge } = hullReach(doc),
+    long = (0.75 + layer * 0.25) * Math.max(side, 5),
+    apart = end * 1.7,
+    wide = 0.09 + layer * 0.035;
   const positions: number[] = [],
     colors: number[] = [],
     indices: number[] = [],
@@ -127,7 +147,9 @@ function flames(scene: Scene, color: string, wide: number) {
   for (let n = -2; n <= 2; n++) {
     const first = positions.length / 3,
       reach = 1 - Math.abs(n) * 0.17,
-      z = n * 0.19;
+      z = n * 0.19,
+      // +Y of a ship is -Z in the picture.
+      wall = edge(to, Math.floor(-z * apart)) - 0.4;
     for (const [x, off, alpha] of [
       [0, -wide / 2, 1],
       [0, wide / 2, 1],
@@ -135,7 +157,7 @@ function flames(scene: Scene, color: string, wide: number) {
       [reach, 0, 0],
       [reach * 0.35, -wide * 0.8, 0.8],
     ] as const) {
-      positions.push(x, 0, z + off);
+      positions.push(to * (wall + x * long), 0, (z + off) * apart);
       colors.push(tone.r, tone.g, tone.b, alpha);
     }
     indices.push(first, first + 1, first + 2);
@@ -277,12 +299,15 @@ export function createShipSkillFx(
         here.add(id);
         let burst = bursts.get(id);
         if (!burst) {
+          if (!ship) continue;
+          // The jets blow away from where the ship goes.
+          const to = cue.target === "-1" ? 1 : -1;
           // Whoever comes into view later does not see an old burst again.
           const age = (options.nowMicros() - Number(cue.startedMicros)) / 1000;
           burst = {
             began: now - (age > BURST_MS * 2 ? age : 0),
             meshes: BURST.map((color, n) =>
-              effect(flames(scene, color, 0.09 + n * 0.035)),
+              effect(flames(scene, ship.doc, to, color, n)),
             ),
           };
           bursts.set(id, burst);
@@ -293,21 +318,15 @@ export function createShipSkillFx(
           for (const mesh of burst.meshes) mesh.setEnabled(false);
           continue;
         }
-        const { side, end } = hullReach(ship.doc),
-          // The jets blow away from where the ship goes.
-          to = cue.target === "-1" ? 1 : -1,
-          grown = options.reducedMotion()
-            ? 0.8
-            : Math.sin(share * Math.PI) ** 0.4;
+        const grown = options.reducedMotion()
+          ? 0.8
+          : Math.sin(share * Math.PI) ** 0.4;
         burst.meshes.forEach((mesh, n) => {
           mesh.setEnabled(true);
           mesh.parent = ship.root;
-          mesh.position.set(to * side * 0.8, 1.2 + n * -0.05, 0);
-          mesh.scaling.set(
-            to * grown * (0.75 + n * 0.25) * Math.max(side * 1.5, 5),
-            1,
-            end * 1.7,
-          );
+          mesh.position.y = 1.2 + n * -0.05;
+          // They come out of the hull and go back into it.
+          mesh.scaling.x = grown;
           mesh.visibility = 1 - share ** 3;
         });
       }

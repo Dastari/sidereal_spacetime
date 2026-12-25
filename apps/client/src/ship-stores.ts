@@ -3,6 +3,7 @@
  * that flow, so nothing is drawn again for every joule and time left is reckoned here. */
 import { useMemo, useSyncExternalStore } from "react";
 import { tables, type DbConnection } from "@sidereal/net";
+import { kilowatts } from "@sidereal/sim/component-control";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 
 export interface PowerDeviceRow {
@@ -36,12 +37,13 @@ interface PowerPart {
   power: { generationKw: number; storageKwh: number };
 }
 
+const componentOf = (definition: string) =>
+  definition.split("/").at(-1)!.split("@")[0]!;
+
 export function shipStoreReader(
   part: (component: string) => PowerPart | undefined,
 ) {
   const parts = new Map<string, PowerPart["power"] | undefined>();
-  const componentOf = (definition: string) =>
-    definition.split("/").at(-1)!.split("@")[0]!;
   const powerOf = (definition: string) => {
     if (!parts.has(definition))
       parts.set(definition, part(componentOf(definition))?.power);
@@ -114,6 +116,37 @@ export function storeTime(
   if (flowW > 0 && energyJ < capacityJ)
     return roughTime((capacityJ - energyJ) / flowW);
   return undefined;
+}
+
+/** Where the power comes from, also when no reactor runs. */
+export const powerText = (
+  grid: { demandW: number; generationW: number; energyJ: number },
+  /** What the running reactors can give. */
+  availableKw: number,
+) => {
+  const use = kilowatts(grid.demandW / 1000);
+  return availableKw > 0
+    ? `${use} of ${kilowatts(availableKw)}`
+    : grid.generationW > 0
+      ? `${use} from the station`
+      : grid.energyJ > 0
+        ? `${use} from the batteries`
+        : `${use} needed`;
+};
+/** What the running reactors of a ship can give, in kW. */
+export function reactorsKw(
+  shipId: string,
+  devices: Iterable<Pick<PowerDeviceRow, "shipId" | "definition" | "running">>,
+) {
+  let kw = 0;
+  for (const { shipId: of, definition, running } of devices)
+    if (running && of === shipId)
+      kw +=
+        prefabComponentDefinition(
+          componentOf(definition),
+          definition.slice(0, definition.lastIndexOf("/")),
+        )?.power.generationKw ?? 0;
+  return kw;
 }
 
 /** What the helm says instead of the load of the reactors, when none of them runs. */
