@@ -6,12 +6,11 @@ import { uniqueModel } from "@sidereal/sim/item-rolls";
 import { WARSHIP_LOOT_LEVEL } from "@sidereal/sim/mining";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { ownArenaPrizes } from "./arena-prizes";
-import { damageComponent } from "./combat-damage";
+import { damageComponent, prefabBindingOf } from "./combat-damage";
 import { hitDrone, stepStationDrones } from "./drones";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { giveItems } from "./rules/quests";
-import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { placeOnStation } from "./station-plan-host";
 
@@ -130,7 +129,9 @@ test("the fifth wave of a faction's drones wins its Unique once, and the console
 test("a computer's warship leaves guns and armour of its level, a player's ship does not", () => {
   const destroy = (shipId: string) =>
     operator((ctx) => {
-      const binding = shipPrefabBinding(ctx.db, shipId)!;
+      const binding = prefabBindingOf(
+        ctx.db.constructionInstance.id.find(shipId),
+      )!;
       for (const m of binding.doc.mounts)
         if (
           prefabComponentDefinition(m.component, binding.catalog)?.kind ===
