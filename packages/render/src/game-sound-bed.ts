@@ -270,7 +270,7 @@ export function createBeds(
       const loop = score.sections?.find((part) => part.repeat);
       if (adaptive) {
         // Leave the underlying performance running during a fight. Its phrasing
-        // and the combat recording share the same 20 bars, including on return.
+        // and the combat layers share the same 20 bars, including on return.
         Object.assign(score.recording![0]!, { ceiling: 0.35, fadeBeats: 3 });
         if (loop) loop.transition = { leadBeats: 2, holdSeconds: 3 };
       }
