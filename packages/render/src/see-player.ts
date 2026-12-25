@@ -17,7 +17,7 @@ import { RegisterMaterialPlugin } from "@babylonjs/core/Materials/materialPlugin
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Node } from "@babylonjs/core/node";
-import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import { createBlockedTest } from "./combat-pick";
 
@@ -126,6 +126,8 @@ interface Circle {
   strength: number;
   /** Size of one dot with its gap, in drawn pixels. */
   cell: number;
+  /** Counts the changes. */
+  step: number;
 }
 const circles = new WeakMap<Scene, Circle>();
 
@@ -186,26 +188,94 @@ export function openedForShip(
   return 0;
 }
 
+const VALUES = [
+  "seePlayer",
+  "seePlayerDots",
+  "seeShip",
+  "seeShipBox",
+  "seeBay",
+  "seeBaySize",
+] as const;
+/** Both places as the shader wants them. The game draws around the camera, so far places stay
+ * exact. While closed the shader asks for no place, and none is sent. */
+function write(buffer: UniformBuffer, scene: Scene, circle: Circle) {
+  const { strength, cell, shipStrength, middle } = circle,
+    eye = scene.floatingOriginOffset,
+    area = shipStrength ? circle.ship : NO_SHIP,
+    { way, half, bay } = area;
+  buffer.updateFloat4(
+    "seePlayer",
+    strength && middle.x - eye.x,
+    strength && middle.y - eye.y,
+    strength && middle.z - eye.z,
+    strength,
+  );
+  buffer.updateFloat4("seePlayerDots", cell, 0, 0, 0);
+  buffer.updateFloat4(
+    "seeShip",
+    shipStrength && area.x - eye.x,
+    shipStrength && area.floor - eye.y,
+    shipStrength && area.z - eye.z,
+    shipStrength,
+  );
+  buffer.updateFloat4("seeShipBox", way[0], way[1], half[0], half[1]);
+  // Both rectangles from the middle of the ship, so that far places stay exact.
+  buffer.updateFloat4(
+    "seeBay",
+    bay ? bay.x - area.x : 0,
+    bay ? bay.z - area.z : 0,
+    bay?.way[0] ?? 1,
+    bay?.way[1] ?? 0,
+  );
+  buffer.updateFloat4(
+    "seeBaySize",
+    bay?.half[0] ?? OPEN_AIR_M,
+    bay?.half[1] ?? OPEN_AIR_M,
+    0,
+    0,
+  );
+}
+/** The circle moves with every step, and one changed number sends all settings of a material
+ * again. So it stands beside the camera, in the block of the scene: that is sent once for each
+ * view as it is. A block of its own would cost a lamp where only twelve are allowed. */
+function shareWithScene(scene: Scene, circle: Circle) {
+  const use = scene.setSceneUniformBuffer,
+    finish = scene.finalizeSceneUbo,
+    written = new WeakMap<UniformBuffer, { at: Vector3; step: number }>();
+  // Every view passes here with its own block, before anything is written to it.
+  scene.setSceneUniformBuffer = (block) => {
+    if (!block.has(VALUES[0]) && !block.getBuffer())
+      for (const name of VALUES) block.addUniform(name, 4);
+    use.call(scene, block);
+  };
+  scene.finalizeSceneUbo = () => {
+    const block = scene.getSceneUniformBuffer(),
+      eye = scene.floatingOriginOffset,
+      last = written.get(block);
+    // Asked for again by every material.
+    if (last?.step !== circle.step || !last.at.equals(eye)) {
+      if (block.has(VALUES[0])) write(block, scene, circle);
+      written.set(block, { at: eye.clone(), step: circle.step });
+    }
+    return finish.call(scene);
+  };
+  const first = scene.getSceneUniformBuffer();
+  scene.setSceneUniformBuffer(scene.createSceneUniformBuffer());
+  first.dispose();
+}
+
 /** The code is always present: the first wall never waits for a shader. */
 class SeePlayer extends MaterialPluginBase {
-  private readonly middle = new Vector3();
-  private readonly ship = new Vector3();
-  private readonly lastShip = new Vector4(NaN, 0, 0, 0);
-  private lastArea: SeeShip | undefined;
-  private lastBuf: UniformBuffer | null = null;
-  private lastX = NaN;
-  private lastY = NaN;
-  private lastZ = NaN;
-  private lastStrength = NaN;
-  private lastCell = NaN;
+  private readonly shared: boolean;
   constructor(
     material: Material,
     private readonly circle: Circle,
   ) {
     super(material, NAME, 301, { SEE_PLAYER: false, SEE_SHIP: false });
     this.doNotSerialize = true;
+    this.shared = material.getScene().getEngine().supportsUniformBuffers;
     // Without this `hardBindForSubMesh` is never called. Before `_enable`.
-    this.registerForExtraEvents = true;
+    this.registerForExtraEvents = !this.shared;
     this._enable(true);
   }
   override isCompatible(language: ShaderLanguage) {
@@ -222,92 +292,39 @@ class SeePlayer extends MaterialPluginBase {
     defines.SEE_PLAYER = opensForPlayer(mesh);
     defines.SEE_SHIP = hidesShip(mesh);
   }
-  override getUniforms(language = ShaderLanguage.GLSL) {
-    const names = [
-      "seePlayer",
-      "seePlayerDots",
-      "seeShip",
-      "seeShipBox",
-      "seeBay",
-      "seeBaySize",
-    ];
+  /** Only for a graphics card without blocks: there each program has its own values. */
+  override getUniforms() {
+    if (this.shared) return {};
     return {
-      ubo: names.map((name) => ({ name, size: 4, type: "vec4" })),
-      fragment:
-        language === ShaderLanguage.GLSL
-          ? names.map((n) => `uniform vec4 ${n};`).join("\n")
-          : "",
+      ubo: VALUES.map((name) => ({ name, size: 4, type: "vec4" })),
+      fragment: VALUES.map((n) => `uniform vec4 ${n};`).join("\n"),
     };
   }
-  /** Called for every draw, also of a frozen material. */
   override hardBindForSubMesh(buffer: UniformBuffer, scene: Scene) {
-    const { strength, cell, shipStrength } = this.circle,
-      area = shipStrength ? this.circle.ship : NO_SHIP,
-      middle = this.middle.setAll(0),
-      ship = this.ship.setAll(0);
-    // The game draws around the camera, so far places stay exact. While closed the
-    // shader asks for no place: one that moves with the camera would send all
-    // settings of every material again for each picture.
-    if (strength)
-      this.circle.middle.subtractToRef(scene.floatingOriginOffset, middle);
-    if (shipStrength)
-      ship
-        .set(area.x, area.floor, area.z)
-        .subtractInPlace(scene.floatingOriginOffset);
-    if (
-      buffer.useUbo &&
-      buffer.isSync &&
-      this.lastBuf === buffer &&
-      this.lastX === middle.x &&
-      this.lastY === middle.y &&
-      this.lastZ === middle.z &&
-      this.lastStrength === strength &&
-      this.lastCell === cell &&
-      this.lastArea === area &&
-      this.lastShip.equalsToFloats(ship.x, ship.y, ship.z, shipStrength)
-    )
-      return;
-    this.lastBuf = buffer;
-    this.lastX = middle.x;
-    this.lastY = middle.y;
-    this.lastZ = middle.z;
-    this.lastStrength = strength;
-    this.lastCell = cell;
-    this.lastArea = area;
-    this.lastShip.set(ship.x, ship.y, ship.z, shipStrength);
-    buffer.updateFloat4("seePlayer", middle.x, middle.y, middle.z, strength);
-    buffer.updateFloat4("seePlayerDots", cell, 0, 0, 0);
-    buffer.updateFloat4("seeShip", ship.x, ship.y, ship.z, shipStrength);
-    const { way, half, bay } = area;
-    buffer.updateFloat4("seeShipBox", way[0], way[1], half[0], half[1]);
-    // Both rectangles from the middle of the ship, so that far places stay exact.
-    buffer.updateFloat4(
-      "seeBay",
-      bay ? bay.x - area.x : 0,
-      bay ? bay.z - area.z : 0,
-      bay?.way[0] ?? 1,
-      bay?.way[1] ?? 0,
-    );
-    buffer.updateFloat4(
-      "seeBaySize",
-      bay?.half[0] ?? OPEN_AIR_M,
-      bay?.half[1] ?? OPEN_AIR_M,
-      0,
-      0,
-    );
+    if (!this.shared) write(buffer, scene, this.circle);
   }
   override getCustomCode(
     type: string,
     language = ShaderLanguage.GLSL,
   ): Record<string, string> | null {
-    if (type !== "fragment") return null;
     const gpu = language === ShaderLanguage.WGSL,
-      circle = gpu ? "uniforms.seePlayer" : "seePlayer",
-      ship = gpu ? "uniforms.seeShip" : "seeShip",
-      shipBox = gpu ? "uniforms.seeShipBox" : "seeShipBox",
-      bay = gpu ? "uniforms.seeBay" : "seeBay",
-      baySize = gpu ? "uniforms.seeBaySize" : "seeBaySize",
-      dots = gpu ? "uniforms.seePlayerDots" : "seePlayerDots",
+      // Both halves of a program must know the same block.
+      block: Record<string, string> = !this.shared
+        ? {}
+        : gpu
+          ? {
+              "!taaJitter\\s*:\\s*vec2<f32>\\s*,\\s*\\}": `taaJitter : vec2<f32>,\n${VALUES.map((n) => `${n} : vec4<f32>,`).join("\n")}}`,
+            }
+          : {
+              "!mat4 inverseProjection;\\s*\\}": `mat4 inverseProjection;\n${VALUES.map((n) => `vec4 ${n};`).join("\n")}}`,
+            };
+    if (type !== "fragment") return type === "vertex" ? block : null;
+    const circle = gpu ? "scene.seePlayer" : "seePlayer",
+      ship = gpu ? "scene.seeShip" : "seeShip",
+      shipBox = gpu ? "scene.seeShipBox" : "seeShipBox",
+      bay = gpu ? "scene.seeBay" : "seeBay",
+      baySize = gpu ? "scene.seeBaySize" : "seeBaySize",
+      dots = gpu ? "scene.seePlayerDots" : "seePlayerDots",
       eye = gpu ? "scene.vEyePosition" : "vEyePosition",
       place = gpu ? "fragmentInputs.vPositionW" : "vPositionW",
       pixel = gpu ? "fragmentInputs.position" : "gl_FragCoord";
@@ -320,6 +337,7 @@ class SeePlayer extends MaterialPluginBase {
           ? `fn ${name}(${args.map(([type, arg]) => `${arg}: ${type}`).join(", ")}) -> f32 {${body}}`
           : `float ${name}(${args.map(([type, arg]) => `${type} ${arg}`).join(", ")}) {${body}}`;
     return {
+      ...block,
       // The same as `outside` and `shown` above.
       CUSTOM_FRAGMENT_DEFINITIONS: `
 #ifdef SEE_SHIP
@@ -395,10 +413,11 @@ if (${circle}.w > 0.0) {
 /** Call before the scene's first material is made. */
 export function createSeePlayer(scene: Scene) {
   const circle: Circle = {
-    ...{ middle: new Vector3(), strength: 0, cell: 4 },
+    ...{ middle: new Vector3(), strength: 0, cell: 4, step: 0 },
     ...{ ship: NO_SHIP, shipStrength: 0 },
   };
   circles.set(scene, circle);
+  if (scene.getEngine().supportsUniformBuffers) shareWithScene(scene, circle);
   // Registered per process, so other scenes are left alone.
   RegisterMaterialPlugin(NAME, (material) => {
     const own = circles.get(material.getScene());
@@ -474,6 +493,7 @@ export function createSeePlayer(scene: Scene) {
       /** The player's own ship at a berth, while its deck is shown. */
       docked?: SeeShip,
     ) {
+      circle.step++;
       const before = circle.strength,
         shipBefore = circle.shipStrength;
       if (docked) circle.ship = docked;
