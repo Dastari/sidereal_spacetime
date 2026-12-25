@@ -13,6 +13,7 @@ import {
   type PeopleFloorLink,
   type PeopleFloorPerson,
   type PeopleFloorRoom,
+  type PeopleFloorRound,
 } from "@sidereal/canvas-ui/developer";
 import {
   createToasts,
@@ -36,11 +37,13 @@ import {
 import {
   KEYSTONE_PLAN,
   type StationPlan,
+  type StationPoint,
 } from "@sidereal/content/station-plan";
 import type {
   StationKeeper,
   StationPost,
 } from "@sidereal/content/station-posts";
+import type { VisitorStop } from "@sidereal/content/station-rounds";
 import type { NpcLook } from "@sidereal/content/station-shop-keepers";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import type {
@@ -60,14 +63,17 @@ import {
   PEOPLE_HAIR_COLOURS,
   PEOPLE_HAIR_STYLES,
   PEOPLE_TRADES,
+  PEOPLE_WATCH,
   peopleCommands,
   peopleDifference,
   peopleForPlan,
   peopleProblems,
+  ROUND_LIMITS,
   type PeopleCommand,
   type StationPeopleDocument,
 } from "@sidereal/sim/people-draft";
 import { stationPostPlace } from "@sidereal/sim/station-posts";
+import { searchRoundWays, stopStand } from "@sidereal/sim/station-round-ways";
 import { allStationSeats, stationSeat } from "@sidereal/sim/station-seats";
 import {
   DEVELOPER_STATION_REVISION_BASE,
@@ -80,6 +86,7 @@ import {
   wingToStation,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
+import { roundMinutes } from "@sidereal/sim/station-visitors";
 import {
   browserFiles,
   wasClosed,
@@ -294,6 +301,10 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
     selected: string | undefined,
     preview: Doc | undefined,
     placing = false,
+    /** The next click on the floor is a place of the round of the selected person. */
+    pointing: "stop" | "move-stop" | "door" | undefined,
+    /** Which stop of the round the form is about. */
+    stopAt = 0,
     publishing = false,
     /** What the shops have, and which station and shelf are looked at. */
     shops: DeveloperShops | undefined,
@@ -607,6 +618,10 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
 
   const select = (node: string | undefined) => {
     if (node && !readPostNode(node) && !readShopNode(node)) return;
+    if (node !== selected) {
+      pointing = undefined;
+      stopAt = 0;
+    }
     selected = node;
     const d = doc(),
       st = d && stationOf(d.planId);
@@ -672,6 +687,359 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
     if (edit((m) => void m.posts.push(next))) select(postNode(id));
     else placing = true;
     ui.invalidate();
+  };
+
+  // -------------------------------------------------------------- the round
+  const SEAT_NEAR_M = 0.9;
+  /** A free seat near the click, or a place to stand. */
+  const stopHere = (d: Doc, post: StationPost, at: Place): VisitorStop => {
+    const st = stationOf(d.planId),
+      taken = new Set(
+        d.posts.flatMap(({ place, round }) =>
+          (round?.stops ?? [place]).flatMap((s) =>
+            "seat" in s ? [s.seat] : [],
+          ),
+        ),
+      );
+    let best: string | undefined,
+      away = SEAT_NEAR_M;
+    for (const seat of st ? allStationSeats(st) : []) {
+      if (seat.deck !== deck || taken.has(seat.id)) continue;
+      const m = Math.hypot(seat.x - at.x, seat.y - at.y);
+      if (m < away) [best, away] = [seat.id, m];
+    }
+    const minutes = post.trade === "visitor" ? 5 : 1;
+    return best
+      ? { seat: best, minutes }
+      : {
+          at: [Number(at.x.toFixed(2)), Number(at.y.toFixed(2))],
+          ...{ faceDeg: 0, minutes },
+        };
+  };
+  const doorOf = ({ round }: StationPost) =>
+    round && round.ways[0]!.length > 1 ? round.ways[0]![0] : undefined;
+  /** Searches the ways anew. `door`: null takes it away, undefined keeps it. */
+  const setRound = (
+    post: StationPost,
+    stops: readonly VisitorStop[],
+    given?: StationPoint | null,
+  ): boolean => {
+    const d = draft()?.document,
+      st = d && stationOf(d.planId);
+    if (!d || !st) return false;
+    const door = given === null ? undefined : (given ?? doorOf(post)),
+      on = post.round?.deck ?? deck,
+      found = searchRoundWays(st, on, stops, door);
+    if ("unreached" in found) {
+      say(
+        "That is not possible",
+        Error(`There is no way to stop ${found.unreached + 1}`),
+      );
+      return false;
+    }
+    const next = {
+        party: post.round?.party ?? post.id,
+        behindS: post.round?.behindS ?? 0,
+        ...{ deck: on, stops, ways: found.ways },
+        everyMinutes: post.round?.everyMinutes ?? 0,
+      },
+      takes = roundMinutes(next);
+    // They are away for a while, or nobody would see the door used.
+    if (door && next.everyMinutes < takes)
+      next.everyMinutes = Math.min(
+        ROUND_LIMITS.everyMinutes[1],
+        Math.ceil(takes + 5),
+      );
+    return edit((m) => {
+      const target = m.posts.find(({ id }) => id === post.id);
+      if (target) target.round = next;
+    });
+  };
+  const putStop = (at: Place) => {
+    const d = draft()?.document,
+      post = d?.posts.find(({ id }) => id === readPostNode(selected)),
+      what = pointing;
+    if (!d || !post || !what) return;
+    const own = post.round?.stops ?? [firstStop(post)];
+    if (what === "door") {
+      if (post.round && setRound(post, own, [at.x, at.y])) pointing = undefined;
+    } else {
+      const old = post.round && what === "move-stop" ? own[stopAt] : undefined,
+        here = stopHere(d, post, at),
+        stop = old
+          ? {
+              ...here,
+              minutes: old.minutes,
+              ...("at" in here && "at" in old ? { faceDeg: old.faceDeg } : {}),
+            }
+          : here;
+      if (
+        setRound(
+          post,
+          old ? own.map((s) => (s === old ? stop : s)) : [...own, stop],
+        )
+      ) {
+        if (old) pointing = undefined;
+        else stopAt = own.length;
+      }
+    }
+    ui.invalidate();
+  };
+  const firstStop = (post: StationPost): VisitorStop => {
+    const minutes = post.trade === "visitor" ? 5 : 1;
+    return "seat" in post.place
+      ? { seat: post.place.seat, minutes }
+      : { at: post.place.at, faceDeg: post.place.faceDeg, minutes };
+  };
+  const roundTools = (post: StationPost): ToolbarItem[] => {
+    if (!draft()) return [];
+    const { round } = post,
+      point = (
+        what: NonNullable<typeof pointing>,
+        label: string,
+        icon: Parameters<typeof iconPainter>[0],
+      ): ToolbarItem => ({
+        kind: "toggle",
+        ...{ id: `round-${what}`, label, icon: iconPainter(icon) },
+        active: pointing === what,
+        change: () => {
+          pointing = pointing === what ? undefined : what;
+          placing = false;
+          // Their floor, or a click would be on another one.
+          if (pointing) focus(postNode(post.id));
+          ui.invalidate();
+        },
+      });
+    const full = (round?.stops.length ?? 1) >= ROUND_LIMITS.stops[1];
+    return [
+      ...(full
+        ? []
+        : [point("stop", round ? "Add a stop" : "Give them a round", "route")]),
+      ...(round
+        ? [
+            point("move-stop", `Put stop ${stopAt + 1} somewhere else`, "move"),
+            point("door", "Where they come in and leave", "airlock"),
+          ]
+        : []),
+    ];
+  };
+  const roundGroups = (d: Doc, post: StationPost): PropertyGroup[] => {
+    const { round, watches } = post,
+      disabled = !draft(),
+      change = (run: (p: StationPost) => void) =>
+        void edit((m) => {
+          const target = m.posts.find((p) => p.id === post.id);
+          if (target) run(target);
+        }),
+      number = (
+        id: string,
+        label: string,
+        value: number,
+        [min, max]: readonly [number, number],
+        onChange: (n: number) => void,
+        unit: string,
+        step = 1,
+      ) => ({
+        ...{ id, label, kind: "number" as const, value, min, max, step, unit },
+        ...{ disabled, onChange },
+      });
+    const watching: PropertyGroup = {
+      id: "watches",
+      title: "Eyes and ears",
+      fields: [
+        {
+          id: "watches",
+          label: "Tells the security",
+          kind: "toggle",
+          disabled,
+          value: !!watches,
+          onChange: (on: boolean) =>
+            change((p) => {
+              if (on) p.watches = { seesM: 14, angleDeg: 120, hearsM: 12 };
+              else delete p.watches;
+            }),
+        },
+        ...(watches
+          ? [
+              number(
+                "sees",
+                "Sees",
+                watches.seesM,
+                PEOPLE_WATCH.seesM,
+                (seesM) =>
+                  change((p) => void (p.watches = { ...watches, seesM })),
+                "m",
+              ),
+              number(
+                "angle",
+                "View",
+                watches.angleDeg,
+                PEOPLE_WATCH.angleDeg,
+                (angleDeg) =>
+                  change((p) => void (p.watches = { ...watches, angleDeg })),
+                "°",
+                5,
+              ),
+              number(
+                "hears",
+                "Hears",
+                watches.hearsM,
+                PEOPLE_WATCH.hearsM,
+                (hearsM) =>
+                  change((p) => void (p.watches = { ...watches, hearsM })),
+                "m",
+              ),
+            ]
+          : []),
+      ],
+    };
+    if (!round) return [watching];
+    const at = Math.min(stopAt, round.stops.length - 1),
+      stop = round.stops[at]!,
+      st = stationOf(d.planId),
+      roomOf = (s: VisitorStop) => {
+        const stand = st && stopStand(st, s),
+          room = stand && st.roomAt(round.deck, stand[0], stand[1]);
+        return nameText(
+          st?.plan.rooms.find(({ id }) => id === room?.id)?.name ?? "Nowhere",
+        );
+      },
+      setStop = (part: { minutes?: number; faceDeg?: number }) =>
+        change((p) => {
+          if (p.round)
+            p.round = {
+              ...p.round,
+              stops: p.round.stops.map((s, i) =>
+                i === at ? ({ ...s, ...part } as VisitorStop) : s,
+              ),
+            };
+        }),
+      others = d.posts.filter(
+        (p) => p.id !== post.id && p.round && p.round.deck === round.deck,
+      );
+    return [
+      {
+        id: "round",
+        title: "Round",
+        fields: [
+          {
+            id: "round-takes",
+            label: "Once round",
+            kind: "fact",
+            value: `${roundMinutes(round).toFixed(1)} min, ${round.stops.length} stops`,
+          },
+          ...(doorOf(post)
+            ? [
+                number(
+                  "every",
+                  "Back every",
+                  round.everyMinutes,
+                  ROUND_LIMITS.everyMinutes,
+                  (everyMinutes) =>
+                    change((p) => {
+                      if (p.round) p.round = { ...p.round, everyMinutes };
+                    }),
+                  "min",
+                ),
+              ]
+            : [
+                {
+                  id: "every",
+                  label: "Back every",
+                  kind: "fact" as const,
+                  value: "Never leaves",
+                },
+              ]),
+          {
+            id: "party",
+            label: "Timetable of",
+            kind: "choice",
+            disabled,
+            value: round.party,
+            options: [
+              { value: post.id, label: "Their own" },
+              ...(round.party === post.id
+                ? []
+                : [{ value: round.party, label: "The group they have" }]),
+              ...others
+                .filter(({ round: r }) => r!.party !== round.party)
+                .map((o) => ({
+                  value: o.round!.party,
+                  label: `${o.role} (${o.id})`,
+                })),
+            ],
+            onChange: (party: string) =>
+              change((p) => {
+                if (p.round) p.round = { ...p.round, party };
+              }),
+          },
+          number(
+            "behind",
+            "Goes later by",
+            round.behindS,
+            ROUND_LIMITS.behindS,
+            (behindS) =>
+              change((p) => {
+                if (p.round) p.round = { ...p.round, behindS };
+              }),
+            "s",
+          ),
+          {
+            id: "stop",
+            label: "Stop",
+            kind: "choice",
+            value: String(at),
+            options: round.stops.map((s, i) => ({
+              value: String(i),
+              label: `${i + 1}: ${roomOf(s)}`,
+            })),
+            onChange: (v: string) => {
+              stopAt = Number(v);
+              ui.invalidate();
+            },
+          },
+          number(
+            "minutes",
+            "Stays there",
+            stop.minutes,
+            ROUND_LIMITS.minutes,
+            (minutes) => setStop({ minutes }),
+            "min",
+            0.5,
+          ),
+          ...("at" in stop
+            ? [
+                number(
+                  "stop-face",
+                  "Looks to",
+                  stop.faceDeg,
+                  [-180, 180],
+                  (faceDeg) => setStop({ faceDeg }),
+                  "°",
+                  5,
+                ),
+              ]
+            : []),
+        ],
+      },
+      watching,
+    ];
+  };
+  const removeStop = (post: StationPost) => {
+    const { round } = post;
+    if (!round) return;
+    if (round.stops.length <= ROUND_LIMITS.stops[0])
+      return void edit((m) => {
+        const target = m.posts.find((p) => p.id === post.id);
+        if (target) delete target.round;
+      });
+    if (
+      setRound(
+        post,
+        round.stops.filter((_, i) => i !== stopAt),
+      )
+    )
+      stopAt = Math.max(0, stopAt - 1);
   };
 
   const movePost = (node: string, to: Place, done: boolean) => {
@@ -961,131 +1329,135 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
       {
         id: "place",
         title: "Post",
-        fields: [
-          {
-            id: "mode",
-            label: "Stands or sits",
-            kind: "choice",
-            disabled,
-            value: "seat" in post.place ? "seat" : "floor",
-            options: [
-              { value: "floor", label: "Stands on floor" },
-              ...(freeSeats.length
-                ? [{ value: "seat", label: "Sits on seat" }]
+        fields: post.round
+          ? []
+          : [
+              {
+                id: "mode",
+                label: "Stands or sits",
+                kind: "choice",
+                disabled,
+                value: "seat" in post.place ? "seat" : "floor",
+                options: [
+                  { value: "floor", label: "Stands on floor" },
+                  ...(freeSeats.length
+                    ? [{ value: "seat", label: "Sits on seat" }]
+                    : []),
+                ],
+                onChange: (mode: string) =>
+                  change((p) => {
+                    if (mode === "seat" && freeSeats[0]) {
+                      p.place = { seat: freeSeats[0].id };
+                    } else if (mode === "floor") {
+                      const s =
+                        "seat" in p.place && st
+                          ? stationSeat(st, p.place.seat)
+                          : undefined;
+                      p.place = {
+                        deck: s?.deck ?? deck,
+                        at: s
+                          ? [Number(s.x.toFixed(2)), Number(s.y.toFixed(2))]
+                          : [130, 120],
+                        faceDeg: s ? Math.round((s.facing * 180) / Math.PI) : 0,
+                      };
+                    }
+                  }),
+              },
+              ...("seat" in post.place
+                ? [
+                    {
+                      id: "seat",
+                      label: "Seat",
+                      kind: "choice" as const,
+                      disabled,
+                      value: post.place.seat,
+                      options: freeSeats.map((s) => ({
+                        value: s.id,
+                        label: `${s.room} (deck ${s.deck}) · ${s.id.split("/").slice(1).join("/")}`,
+                      })),
+                      onChange: (seat: string) =>
+                        change((p) => void (p.place = { seat })),
+                    },
+                  ]
+                : [
+                    {
+                      id: "deck",
+                      label: "Deck",
+                      kind: "choice" as const,
+                      disabled,
+                      value: String(post.place.deck),
+                      options: decks.map((n) => ({
+                        value: String(n),
+                        label: `Deck ${n}`,
+                      })),
+                      onChange: (v: string) =>
+                        change((p) => {
+                          if ("at" in p.place)
+                            p.place = { ...p.place, deck: Number(v) };
+                        }),
+                    },
+                    {
+                      id: "x",
+                      label: "X",
+                      kind: "number" as const,
+                      unit: "m",
+                      step: 0.2,
+                      disabled,
+                      value: post.place.at[0],
+                      onChange: (x: number) =>
+                        change((p) => {
+                          if ("at" in p.place)
+                            p.place = { ...p.place, at: [x, p.place.at[1]] };
+                        }),
+                    },
+                    {
+                      id: "y",
+                      label: "Y",
+                      kind: "number" as const,
+                      unit: "m",
+                      step: 0.2,
+                      disabled,
+                      value: post.place.at[1],
+                      onChange: (y: number) =>
+                        change((p) => {
+                          if ("at" in p.place)
+                            p.place = { ...p.place, at: [p.place.at[0], y] };
+                        }),
+                    },
+                    {
+                      id: "face",
+                      label: "Facing",
+                      kind: "number" as const,
+                      unit: "°",
+                      min: -180,
+                      max: 180,
+                      step: 5,
+                      disabled,
+                      value: post.place.faceDeg,
+                      onChange: (faceDeg: number) =>
+                        change((p) => {
+                          if ("at" in p.place)
+                            p.place = { ...p.place, faceDeg };
+                        }),
+                    },
+                  ]),
+              ...(placed
+                ? [
+                    {
+                      id: "room",
+                      label: "Room",
+                      kind: "fact" as const,
+                      value:
+                        st?.plan.rooms.find((r) => r.id === placed.room)
+                          ?.name ?? placed.room,
+                    },
+                  ]
                 : []),
             ],
-            onChange: (mode: string) =>
-              change((p) => {
-                if (mode === "seat" && freeSeats[0]) {
-                  p.place = { seat: freeSeats[0].id };
-                } else if (mode === "floor") {
-                  const s =
-                    "seat" in p.place && st
-                      ? stationSeat(st, p.place.seat)
-                      : undefined;
-                  p.place = {
-                    deck: s?.deck ?? deck,
-                    at: s
-                      ? [Number(s.x.toFixed(2)), Number(s.y.toFixed(2))]
-                      : [130, 120],
-                    faceDeg: s ? Math.round((s.facing * 180) / Math.PI) : 0,
-                  };
-                }
-              }),
-          },
-          ...("seat" in post.place
-            ? [
-                {
-                  id: "seat",
-                  label: "Seat",
-                  kind: "choice" as const,
-                  disabled,
-                  value: post.place.seat,
-                  options: freeSeats.map((s) => ({
-                    value: s.id,
-                    label: `${s.room} (deck ${s.deck}) · ${s.id.split("/").slice(1).join("/")}`,
-                  })),
-                  onChange: (seat: string) =>
-                    change((p) => void (p.place = { seat })),
-                },
-              ]
-            : [
-                {
-                  id: "deck",
-                  label: "Deck",
-                  kind: "choice" as const,
-                  disabled,
-                  value: String(post.place.deck),
-                  options: decks.map((n) => ({
-                    value: String(n),
-                    label: `Deck ${n}`,
-                  })),
-                  onChange: (v: string) =>
-                    change((p) => {
-                      if ("at" in p.place)
-                        p.place = { ...p.place, deck: Number(v) };
-                    }),
-                },
-                {
-                  id: "x",
-                  label: "X",
-                  kind: "number" as const,
-                  unit: "m",
-                  step: 0.2,
-                  disabled,
-                  value: post.place.at[0],
-                  onChange: (x: number) =>
-                    change((p) => {
-                      if ("at" in p.place)
-                        p.place = { ...p.place, at: [x, p.place.at[1]] };
-                    }),
-                },
-                {
-                  id: "y",
-                  label: "Y",
-                  kind: "number" as const,
-                  unit: "m",
-                  step: 0.2,
-                  disabled,
-                  value: post.place.at[1],
-                  onChange: (y: number) =>
-                    change((p) => {
-                      if ("at" in p.place)
-                        p.place = { ...p.place, at: [p.place.at[0], y] };
-                    }),
-                },
-                {
-                  id: "face",
-                  label: "Facing",
-                  kind: "number" as const,
-                  unit: "°",
-                  min: -180,
-                  max: 180,
-                  step: 5,
-                  disabled,
-                  value: post.place.faceDeg,
-                  onChange: (faceDeg: number) =>
-                    change((p) => {
-                      if ("at" in p.place) p.place = { ...p.place, faceDeg };
-                    }),
-                },
-              ]),
-          ...(placed
-            ? [
-                {
-                  id: "room",
-                  label: "Room",
-                  kind: "fact" as const,
-                  value:
-                    st?.plan.rooms.find((r) => r.id === placed.room)?.name ??
-                    placed.room,
-                },
-              ]
-            : []),
-        ],
       },
     ];
-    groups.push(talkGroup(talks));
+    if (post.round) groups.pop();
+    groups.push(...roundGroups(d, post), talkGroup(talks));
     const fig = toFigureArgs(who.look);
     return {
       title: nameText(who.name),
@@ -1105,6 +1477,20 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
           change((p) => void (p.name = freeName(d, post.bodyType))),
         ),
         ...talkTool(talks),
+        ...roundTools(post),
+        ...(draft() && post.round
+          ? [
+              {
+                id: "remove-stop",
+                label:
+                  post.round.stops.length > ROUND_LIMITS.stops[0]
+                    ? `Leave out stop ${stopAt + 1}`
+                    : "Stay at one place",
+                icon: iconPainter("remove"),
+                action: () => removeStop(post),
+              },
+            ]
+          : []),
         ...(draft()
           ? [
               {
@@ -1432,6 +1818,7 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
     },
     rest() {
       placing = false;
+      pointing = undefined;
       figure.release();
     },
     refresh() {
@@ -1445,6 +1832,7 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
     steps: () => ({ undo: step("undo"), redo: step("redo") }),
     stop() {
       if (placing) placing = false;
+      else if (pointing) pointing = undefined;
       else if (selected) select(undefined);
       else return false;
       ui.invalidate();
@@ -1547,7 +1935,14 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
             y: placed.y,
             facing: placed.facing,
             seated: placed.seated,
-            draggable: !!now && !placed.seated,
+            draggable: !!now && !placed.seated && !post.round,
+            senses:
+              post.watches && (postNode(post.id) === selected || !selected)
+                ? {
+                    ...post.watches,
+                    halfAngle: (post.watches.angleDeg * Math.PI) / 360,
+                  }
+                : undefined,
           });
         }
         for (const shop of STATION_SHOPS) {
@@ -1577,7 +1972,22 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
             links.push({ id: `mate:${pair}`, from: a, to: b });
           }
         }
-        floor = { bounds, rooms, people, links };
+        const goes = d.posts.find((p) => postNode(p.id) === selected)?.round;
+        let round: PeopleFloorRound | undefined;
+        if (goes?.deck === deck)
+          round = {
+            ways: goes.ways.map((way) => way.map(([x, y]) => ({ x, y }))),
+            stops: goes.stops.flatMap((stop, i) => {
+              const at = stopStand(st, stop);
+              return at ? [{ x: at[0], y: at[1], label: `${i + 1}` }] : [];
+            }),
+            at: stopAt,
+            choose: (i) => {
+              stopAt = i;
+              ui.invalidate();
+            },
+          };
+        floor = { bounds, rooms, people, links, round };
         if (!fitted) {
           fitted = true;
           view.fit();
@@ -1619,7 +2029,11 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
                 .map((p) => ({
                   id: postNode(p.id),
                   label: nameText(profile(d, p.id)?.name ?? p.role),
-                  detail: "seat" in p.place ? "Seated" : "Standing",
+                  detail: p.round
+                    ? `${p.round.stops.length} stops`
+                    : "seat" in p.place
+                      ? "Seated"
+                      : "Standing",
                   icon: iconPainter("user"),
                 })),
             },
@@ -1777,7 +2191,18 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
               label: `Click on a room floor (deck ${deck}) to place a new person. Esc stops`,
               put: putNew,
             }
-          : undefined,
+          : pointing
+            ? {
+                label: `${
+                  pointing === "door"
+                    ? "Click where they come in and leave"
+                    : pointing === "stop"
+                      ? "Click where they go next: a seat, or the floor"
+                      : `Click where stop ${stopAt + 1} goes: a seat, or the floor`
+                } (deck ${deck}). Esc stops`,
+                put: putStop,
+              }
+            : undefined,
         form:
           selectedPost && d
             ? postForm(d, selectedPost)

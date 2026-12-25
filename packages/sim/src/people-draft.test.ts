@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { STATION_POSTS } from "@sidereal/content/station-posts";
+import { searchRoundWays } from "./station-round-ways";
 import { stationStructure } from "./station-structure";
 import {
   editPeopleDocument,
@@ -105,6 +106,65 @@ test("rejects standing outside rooms, unknown seats, shared seats, and broken ma
       keystone,
     ),
   ).toThrow(/mate/);
+});
+
+test("a person gets a round and eyes, which undo takes away; who is needed for a story has to stay", () => {
+  const guard = initial.posts.find((p) => p.id === "arrivals-gate")!,
+    stops = [
+      { at: [136.2, 104] as const, faceDeg: 0, minutes: 1 },
+      { at: [134, 114] as const, faceDeg: 90, minutes: 1 },
+    ],
+    found = searchRoundWays(keystone, 2, stops);
+  if (!("ways" in found)) throw Error("not found");
+  const post = {
+    ...guard,
+    round: {
+      ...{ party: guard.id, behindS: 0, deck: 2, everyMinutes: 30 },
+      ...{ stops, ways: found.ways },
+    },
+    watches: { seesM: 14, angleDeg: 120, hearsM: 12 },
+  };
+  const { document, undo } = editPeopleDocument(
+    initial,
+    readPeopleCommands([{ do: "put", post }], initial.planId),
+    keystone,
+  );
+  const now = document.posts.find((p) => p.id === guard.id)!;
+  expect(now.place).toEqual({ deck: 2, at: [136.2, 104], faceDeg: 0 });
+  // They came through no door, so they never leave.
+  expect(now.round!.everyMinutes).toBe(0);
+  expect(peopleDifference(initial, document)).toEqual([
+    "Gate guard goes round 2 stops, watches for the security",
+  ]);
+  expect(peopleProblems(document, keystone)).toEqual([]);
+  expect(
+    peopleProblems(document, keystone, [
+      { id: "keystone.arrivals-gate", story: "The quest X" },
+    ]).map(({ code }) => code),
+  ).toEqual(["story-person-walks"]);
+  expect(editPeopleDocument(document, undo, keystone).document).toEqual(
+    initial,
+  );
+  const [first, ...rest] = found.ways;
+  expect(
+    peopleProblems(
+      {
+        ...document,
+        posts: document.posts.map((p) =>
+          p.id === guard.id
+            ? {
+                ...p,
+                round: {
+                  ...post.round,
+                  ways: [first!, [first![0]!, [94, 52]], ...rest.slice(1)],
+                },
+              }
+            : p,
+        ),
+      },
+      keystone,
+    ).map(({ code }) => code),
+  ).toEqual(["round-blocked"]);
 });
 
 test("removing a post clears mate links cleanly and undo restores both", () => {

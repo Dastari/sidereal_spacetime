@@ -26,7 +26,8 @@ export interface PostRound {
   stops: readonly VisitorStop[];
   /** To each stop, and out again. The first and the last point are at the gate, or behind a door. */
   ways: readonly (readonly StationPoint[])[];
-  /** From one visit to the next. What the ways and the stops leave of it, they are away. */
+  /** From one visit to the next. What the ways and the stops leave of it, they are away. 0: they go
+   * round without a break. */
   everyMinutes: number;
 }
 export interface VisitorRound extends PostRound {

@@ -3,6 +3,7 @@
  * share: the server opens doors for them, the client draws them, and nothing is stored or sent.
  */
 import type { StationPoint } from "@sidereal/content/station-plan";
+import type { StationPost } from "@sidereal/content/station-posts";
 import type { PostRound } from "@sidereal/content/station-rounds";
 import {
   stationPostPlace,
@@ -55,7 +56,7 @@ function timetable(round: PostRound): Timetable {
     const stay = round.stops[stop];
     if (stay) legs.push({ stop, untilMs: (t += stay.minutes * 60_000) });
   });
-  const periodMs = round.everyMinutes * 60_000,
+  const periodMs = Math.max(round.everyMinutes * 60_000, t),
     offsetMs = [...round.party].reduce(
       (h, c) => (h * 31 + c.charCodeAt(0)) % 3_600_000,
       7,
@@ -63,6 +64,10 @@ function timetable(round: PostRound): Timetable {
   tables.set(round, (found = { legs, periodMs, offsetMs }));
   return found;
 }
+
+/** On their feet and at the stops, minutes. */
+export const roundMinutes = (round: PostRound) =>
+  timetable(round).legs.at(-1)!.untilMs / 60_000;
 
 export function visitorNow(
   station: CompiledStation,
@@ -126,6 +131,20 @@ export function visitorGate(round: PostRound) {
   };
 }
 
+/** Where somebody of the station is now: at their post, or on their round. */
+export function postNow(
+  station: CompiledStation,
+  post: StationPost,
+  sharedMs: number,
+): Pick<PostPlace, "deck" | "x" | "y" | "facing"> | undefined {
+  if (!post.round) return stationPostPlace(station, post);
+  const now = visitorNow(station, post.round, sharedMs);
+  return now.doing === "away"
+    ? undefined
+    : now.doing === "stays"
+      ? now.place
+      : now;
+}
 /** Who is on their feet now, for doors that open for them. */
 export const visitorsWalking = (station: CompiledStation, sharedMs: number) =>
   stationPosts(station.plan).flatMap(({ id, round }) => {
