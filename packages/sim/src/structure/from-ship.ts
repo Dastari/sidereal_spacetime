@@ -13,11 +13,14 @@ import {
 import { CONSTRUCTION_GRAMMAR } from "@sidereal/content/construction-grammar";
 import { prefabById } from "@sidereal/content/prefabs";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
+import { SHIP_STRUTS } from "@sidereal/content/ship-landing";
 import { shownMarkings } from "@sidereal/content/display-names";
 import { TEXELS, type Pt2 } from "./layers";
 import { blunt } from "./outline";
 import { LOGIC_PANEL_HEIGHT_M } from "../ship-logic-model";
 import type { StructureInput, StructureMount } from "./build";
+import type { StructureStairs } from "./landing";
+import { frameOf } from "./pen";
 
 const WORKS = new Set([
   "engineering",
@@ -129,6 +132,30 @@ const HOLLOWS: Partial<
   crystalline: "clean",
   industrial: "heavy",
 };
+/** Goods go over a loader: only a hatch for people has stairs. */
+const PEOPLE_DOOR = 2,
+  GOODS = /cargo|stores|ore|freight|hold/;
+function stairsOfDoors(
+  outline: readonly Pt2[],
+  mounts: readonly StructureMount[],
+  steep: boolean,
+): StructureStairs[] {
+  return mounts.flatMap(({ id, door, at, cells }) => {
+    if (!door || cells[0] > PEOPLE_DOOR || GOODS.test(id)) return [];
+    for (const [i, a] of outline.entries()) {
+      const b = outline[(i + 1) % outline.length]!,
+        l = Math.hypot(b[0] - a[0], b[1] - a[1]),
+        past =
+          Math.hypot(at[0] - a[0], at[1] - a[1]) +
+          Math.hypot(at[0] - b[0], at[1] - b[1]);
+      if (past - l < 1e-6)
+        return [
+          { door: id, steep, frame: { ...frameOf(a, b), x: at[0], y: at[1] } },
+        ];
+    }
+    return [];
+  });
+}
 /** `cut`: the height the walls are cut at while walking, texels; without it
  * the ship is seen from outside, with its roof. */
 export function structureOfShip(
@@ -269,6 +296,20 @@ export function structureOfShip(
     belly: small ? SMALL_DEPTH : HULL_DEPTH,
     ...(small && { small }),
     ...(baseRef && { baseBox: baseRef.box, baseOutline: baseRef.outline }),
+    ...(SHIP_STRUTS[doc.id] && {
+      struts: SHIP_STRUTS[doc.id]!.map(([size, x, y, turn], i) => ({
+        id: String(i),
+        size,
+        frame: { x, y, turn: (turn * Math.PI) / 180 },
+      })),
+      stairs: stairsOfDoors(
+        geoms
+          .find(({ volume }) => volume.id === main)!
+          .outline!.outer.map(([x, y]): Pt2 => [x, y]),
+        mounts,
+        small,
+      ),
+    }),
     ...(letters && { name: letters }),
     ...(COCKPITS[doc.id] && { cockpit: COCKPITS[doc.id] }),
     ...(hasHood(doc) && { tub: tubOf(doc, catalog) }),

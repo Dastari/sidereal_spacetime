@@ -155,6 +155,30 @@ function cabinWeights(
   return out;
 }
 
+/** Paint or lamp of the structure: the vertex colours carry the faction. */
+export function structureMaterial(
+  scene: Scene,
+  name: string,
+  family: SurfaceFamily,
+) {
+  const m = new PBRMaterial(name, scene);
+  m.metallic = 0;
+  m.roughness = 0.4;
+  applySurfaceFinish(m, family, { clearCoat: false });
+  return m;
+}
+export function structureLamp(scene: Scene, slot: "emit_a" | "emit_b") {
+  const m = structureMaterial(scene, slot, "emissive");
+  m.albedoColor.set(0.01, 0.01, 0.01);
+  // Brighter ones lose their colour; the light around them is the glow's.
+  m.emissiveIntensity = LAMP;
+  m.metadata = { ...m.metadata, authoredAssetEmission: {} };
+  return m;
+}
+/** The fourth channel of a colour outside, which names its finish. */
+export const outsideFinish = (slot: StructureSlot) =>
+  finishAlpha(finishRow(FINISH[slot]));
+
 export interface ShipStructureView {
   /** Where its name, number and sign are. */
   decals: readonly DecalPlacement[];
@@ -313,10 +337,7 @@ export function createShipStructure(
       : undefined,
     materials: PBRMaterial[] = [],
     material = (name: string, family: SurfaceFamily) => {
-      const m = new PBRMaterial(name, scene);
-      m.metallic = 0;
-      m.roughness = 0.4;
-      applySurfaceFinish(m, family, { clearCoat: false });
+      const m = structureMaterial(scene, name, family);
       materials.push(m);
       return m;
     };
@@ -325,11 +346,8 @@ export function createShipStructure(
   new ShipFinishes(paint);
   const skin = shipSkinOptions(scene).off ? undefined : new ShipSkin(paint);
   const lampOf = (slot: "emit_a" | "emit_b") => {
-      const m = material(slot, "emissive");
-      m.albedoColor.set(0.01, 0.01, 0.01);
-      // Brighter ones lose their colour; the light around them is the glow's.
-      m.emissiveIntensity = LAMP;
-      m.metadata = { ...m.metadata, authoredAssetEmission: {} };
+      const m = structureLamp(scene, slot);
+      materials.push(m);
       return m;
     },
     made: { mesh: Mesh; kind: Kind; part: Part }[] = [];

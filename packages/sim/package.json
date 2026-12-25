@@ -9,6 +9,7 @@
     "./structure/layers": "./src/structure/layers.ts",
     "./structure/from-ship": "./src/structure/from-ship.ts",
     "./structure/build": "./src/structure/build.ts",
+    "./structure/landing": "./src/structure/landing.ts",
     "./structure/hood": "./src/structure/hood.ts",
     "./vessel-edit": "./src/vessel-edit.ts",
     "./vessel-plan": "./src/vessel-plan.ts",
