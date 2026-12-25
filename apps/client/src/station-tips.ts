@@ -85,6 +85,8 @@ export interface StationTipsInput {
   shops?: ShopThings;
   /** Who has a job sign over the head, by their id: E talks with them before it takes a stool. */
   work?: Pick<ReadonlyMap<string, unknown>, "has">;
+  /** Whom the quests send the player to now, by their id. They come even before those. */
+  sentTo?: ReadonlySet<string>;
   /** What a rack does in one press, with the place that is pointed at. */
   rackShortcuts?: (
     rackId: string,
@@ -392,7 +394,13 @@ export function stationTips(
     });
   }
   const hasWork = (npc: { id: string } | undefined) =>
-    npc && input.work?.has(npc.id) ? { priority: 1 } : {};
+    !npc
+      ? {}
+      : input.sentTo?.has(npc.id)
+        ? { priority: 2 }
+        : input.work?.has(npc.id)
+          ? { priority: 1 }
+          : {};
   function shopOffers({ shop: at }: Thing): TipOffer[] {
     if (!at || !shops) return [];
     const outside = !at.rooms.includes(room ?? ""),

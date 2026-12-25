@@ -3703,6 +3703,7 @@ export default function App({
           },
           shops: shopThings(c),
           work: quests.marks(),
+          sentTo: quests.sentTo(),
           shuttle: !atStationBerth(c.db),
           staff: [...c.db.ownStationPower.iter()].length > 0,
           rackShortcuts: (rackId, slotId) => {

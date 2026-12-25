@@ -527,6 +527,13 @@ export function createQuests(host: QuestHost) {
     followed,
     pins,
     marks,
+    /** Whoever a quest leads to now, followed or not. */
+    sentTo: (): ReadonlySet<string> =>
+      new Set(
+        rows().flatMap(({ leadsTo }) =>
+          leadsTo.startsWith("person:") ? [leadsTo.slice(7)] : [],
+        ),
+      ),
     /** Where the followed quest leads now. */
     target: () => {
       const row = leader();
