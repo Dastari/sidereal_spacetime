@@ -28,7 +28,6 @@ import {
   JUMP_DRIVE_COOLDOWN_MICROS,
   JUMP_DRIVE_EXIT_MICROS,
   JUMP_DRIVE_OPENING_MICROS,
-  JUMP_DRIVE_TRANSIT_MICROS,
 } from "@sidereal/sim/jump-drive";
 import { damageComponent } from "./combat-damage";
 import {
@@ -499,7 +498,19 @@ describe("server jump-drive authority", () => {
     expect(isShipLockedInTransit(f.db as any, f.shipId)).toBe(true);
 
     // Transit completes -> arrival in Acubens with crew, a few km off target.
-    f.advance(JUMP_DRIVE_TRANSIT_MICROS);
+    // The time follows the distance, as at a gate.
+    const travel = f.db.shipJumpDrive.shipId.find(f.shipId).phaseDurationMicros;
+    expect(Number(travel) / 1e6).toBeCloseTo(10, 0);
+    // Whoever reloads the page on the way learns the time of the server from the place of the ship,
+    // and the drive itself is not written.
+    const written = f.db.shipJumpDrive.updateCount();
+    f.advance(5_000_000n);
+    stepShipJumpDrives(f.ctx());
+    expect(f.db.shipWorldMotion.shipId.find(f.shipId).serverTick).toBe(
+      f.now() / 50_000n,
+    );
+    expect(f.db.shipJumpDrive.updateCount()).toBe(written);
+    f.advance(travel - 5_000_000n);
     stepShipJumpDrives(f.ctx());
     expect(f.db.shipJumpDrive.shipId.find(f.shipId).phase).toBe("exit");
     expect(f.db.shipJumpDrive.shipId.find(f.shipId).fuelL).toBeCloseTo(
