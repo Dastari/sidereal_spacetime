@@ -391,6 +391,8 @@ function jumpDrivePanel(
       `To ${drive.targetName || target.name}.`,
     );
   }
+  const missing = jumpDriveMissing(db, drive);
+  if (missing) return state("Not ready", "wait", missing);
   if (drive.phase === "cooldown" && drive.cooldownUntilMicros > nowMicros) {
     return state(
       "Cooling",
@@ -398,9 +400,6 @@ function jumpDrivePanel(
       `Ready again in ${formatJumpCooldown(drive.cooldownUntilMicros - nowMicros)}.`,
     );
   }
-
-  const missing = jumpDriveMissing(db, drive);
-  if (missing) return state("Not ready", "wait", missing);
 
   const nearObstacle = clientNearExclusion(db, ship);
   if (nearObstacle) {

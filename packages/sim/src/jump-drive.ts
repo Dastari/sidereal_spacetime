@@ -245,7 +245,7 @@ export type JumpDriveStartDecision =
     };
 
 export const jumpPowerText = (availableKw: number) =>
-  `The jump drive needs at least ${JUMP_DRIVE_MIN_POWER_KW.toLocaleString("en-US")} kW to charge. The ship has ${Math.max(0, Math.floor(availableKw) || 0).toLocaleString("en-US")} kW left for it.`;
+  `Charging needs ${JUMP_DRIVE_MIN_POWER_KW.toLocaleString("en-US")} kW. The ship has ${Math.max(0, Math.floor(availableKw) || 0).toLocaleString("en-US")} kW left.`;
 
 export function formatJumpCooldown(remainingMicros: bigint): string {
   const totalSeconds = Math.max(
