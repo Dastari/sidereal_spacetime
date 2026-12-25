@@ -214,8 +214,8 @@ const WALL_HINTS: Readonly<Record<WallTool, readonly [string, string]>> = {
     "Click one metre of a wall between two rooms (R for all of it)",
   ],
   "__wall-wall__": [
-    "Click a door or an open side to close it, or part a room where you click (R turns)",
-    "Click a door or an open side to close it, or part a room where you click (R turns)",
+    "Click a door to close it, or into a room to part it (R turns)",
+    "Click a door to close it, or into a room to part it (R turns)",
   ],
 };
 
@@ -229,14 +229,14 @@ function wallLines({ original, ship, catalog }: ShipDesign): ChangeItem[] {
       other = a[1] === b[1] ? [a[0], a[1] - 1] : [a[0] - 1, a[1]],
       rooms = [other, a].map(([x, y]) => roomOnTile(ship, catalog, x!, y!));
     if (!rooms[0] || !rooms[1] || edge?.id.includes("-d-")) return [];
-    const between = rooms.map((r) => nameText(r!.label)).join(" and ");
+    const between = rooms.map((r) => nameText(r!.label)).join(" · ");
     const metres = Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]);
     return [
       {
         id: `wall-${a}-${b}`,
         group: to === "open" ? "Comes out" : "Goes in",
         label: `${to === "door" ? "DOOR" : "WALL"}, ${metres} m`,
-        after: `Between ${between}`,
+        after: between,
       },
     ];
   });

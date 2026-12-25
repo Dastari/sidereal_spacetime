@@ -4,6 +4,10 @@
  * from the public address; for anything else delivery makes gzip as it sends.
  *
  *   node scripts/precompress_assets.mjs apps/client/dist
+ *   node scripts/precompress_assets.mjs apps/client/dist --only-packed
+ *
+ * The second one is the last step of the client build: it removes the plain
+ * files again where the `.br` file is enough, two thirds of a release (#1425).
  *
  * Encoded bytes are cached by content hash under node_modules/.cache so a
  * rebuild only pays for files whose bytes changed. A sidecar is skipped when
@@ -20,11 +24,11 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
-import { extname, join, resolve } from "node:path";
+import { extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompress, brotliDecompress, constants } from "node:zlib";
 import { promisify } from "node:util";
-import { COMPRESSIBLE } from "./glb_delivery.mjs";
+import { COMPRESSIBLE, PACKED_LIST, servesPacked } from "./glb_delivery.mjs";
 
 const brotli = promisify(brotliCompress);
 const unbrotli = promisify(brotliDecompress);
@@ -139,6 +143,51 @@ export async function precompress(folder, { cache = defaultCache() } = {}) {
   return summary;
 }
 
+/** Removes the plain files whose `.br` file unpacks to exactly their bytes. */
+export async function dropPlain(folder) {
+  const root = resolve(folder),
+    queue = [],
+    list = {},
+    summary = { files: 0, bytes: 0 };
+  for await (const file of walk(root)) {
+    const address = `/${relative(root, file).split(sep).join("/")}`;
+    if (servesPacked(address)) queue.push([file, address]);
+  }
+  queue.sort(([a], [b]) => (a < b ? -1 : 1));
+  let index = 0;
+  async function worker() {
+    while (index < queue.length) {
+      const [file, address] = queue[index++],
+        packed = await readFile(`${file}.br`).catch(() => undefined);
+      if (!packed) continue;
+      const bytes = await readFile(file);
+      if (!bytes.equals(await unbrotli(packed)))
+        throw new Error(`${file}.br does not unpack to its file`);
+      const { atime, mtime } = await stat(file);
+      await utimes(`${file}.br`, atime, mtime);
+      list[address] = [
+        packed.length,
+        bytes.length,
+        createHash("sha256").update(bytes).digest("hex"),
+      ];
+      await rm(file);
+      summary.files++;
+      summary.bytes += bytes.length;
+    }
+  }
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  if (summary.files)
+    await writeFile(
+      join(root, PACKED_LIST),
+      JSON.stringify(
+        Object.fromEntries(
+          queue.flatMap(([, name]) => (list[name] ? [[name, list[name]]] : [])),
+        ),
+      ),
+    );
+  return summary;
+}
+
 function defaultCache() {
   return fileURLToPath(
     new URL("../node_modules/.cache/sidereal-precompress/", import.meta.url),
@@ -153,10 +202,18 @@ if (
   if (!folder)
     throw new Error("Usage: precompress_assets.mjs <built app directory>");
   const started = Date.now();
-  const summary = await precompress(folder);
-  const mb = (n) => (n / 1e6).toFixed(1) + " MB";
-  console.log(
-    `Precompressed ${summary.sidecars} sidecars for ${summary.files} compressible files: ` +
-      `brotli ${mb(summary.bytes)} -> ${mb(summary.brotli)} in ${((Date.now() - started) / 1000).toFixed(1)}s`,
-  );
+  const mb = (n) => (n / 1e6).toFixed(1) + " MB",
+    seconds = () => ((Date.now() - started) / 1000).toFixed(1) + "s";
+  if (process.argv[3] === "--only-packed") {
+    const { files, bytes } = await dropPlain(folder);
+    console.log(
+      `Removed ${files} plain files beside their packed ones, ${mb(bytes)}, in ${seconds()}`,
+    );
+  } else {
+    const summary = await precompress(folder);
+    console.log(
+      `Precompressed ${summary.sidecars} sidecars for ${summary.files} compressible files: ` +
+        `brotli ${mb(summary.bytes)} -> ${mb(summary.brotli)} in ${seconds()}`,
+    );
+  }
 }

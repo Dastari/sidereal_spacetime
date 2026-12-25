@@ -614,6 +614,21 @@ it("says where a part too heavy to carry went", async () => {
       ),
   ).toBe(true);
 });
+it("sends nobody at the outpost to a counter that only Keystone has", () => {
+  world("outpost-trader", {
+    visibleStationShops: [
+      {
+        ...{ id: "a", stationId: "s1", planId: "tumbe", open: true },
+        shopId: "outpost-trader",
+      },
+    ],
+  });
+  const heavy = windows
+    .read()
+    .goods.filter((g: { freight?: boolean }) => g.freight);
+  expect(heavy.length).toBeGreaterThan(0);
+  for (const { freightAt } of heavy) expect(freightAt).toBe("Workshop counter");
+});
 it("lists the parts of the Ship Hall in a small shop, but not for sale (#917)", () => {
   const { connection } = world("engines");
   const goods: { definition: { id: string }; soldAt?: string }[] =

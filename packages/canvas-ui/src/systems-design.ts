@@ -53,7 +53,6 @@ const ICONS: Record<DesignChannel, KitIcon> = {
   quantum: "fuel",
 };
 const DIRECTIONS: Record<string, string> = { in: "Input", out: "Output" };
-const mountId = (id: string) => id.replace("mount:", "");
 const metres = (v: number) => v.toFixed(2) + " m";
 export type SystemsInspectionActions = {
   close: () => void;
@@ -74,6 +73,8 @@ export function createSystemsInspectionUI(
   model: SystemsDesign,
   name: string,
   actions: SystemsInspectionActions,
+  /** Where each part is, in words. Two parts of one name differ in it. */
+  places: ReadonlyMap<string, string> = new Map(),
 ) {
   const ui = new CanvasUI(canvas, sceneSurface(scene), {
     label:
@@ -94,6 +95,8 @@ export function createSystemsInspectionUI(
     label: "Equipment",
   });
   const details = createScrollArea(ui, "inspector", { label: "details" });
+  const partName = (id: string) =>
+    model.components.find((c) => c.id === id)?.name ?? "Another part";
   const under = model.components.filter((c) => c.belowDeck);
   const counts = new Map(
     DESIGN_CHANNELS.map((ch) => [
@@ -252,7 +255,7 @@ export function createSystemsInspectionUI(
             ui,
             "equipment-" + c.id,
             at,
-            { title: c.name, detail: mountId(c.id), card: true },
+            { title: c.name, detail: places.get(c.id), card: true },
             state,
           ),
       },
@@ -324,7 +327,7 @@ export function createSystemsInspectionUI(
             ui,
             { x, y, w, h: routePlannerHeight },
             actions.plan.read(route.id),
-            `${NAMES[route.channel]} · ${mountId(otherEnd(route))}`,
+            `${NAMES[route.channel]} · ${partName(otherEnd(route))}`,
             index,
             choices.length,
             (i) => {
@@ -377,7 +380,7 @@ export function createSystemsInspectionUI(
             w,
             ICONS[p.channel as DesignChannel] ?? "plug",
             `${NAMES[p.channel as DesignChannel] ?? p.channel} · ${DIRECTIONS[p.direction] ?? "Both ways"}`,
-            `${p.capacity.toLocaleString()} ${SHIP_COMPONENT_CHANNEL_UNITS[p.channel]} · ${p.id}`,
+            `${p.capacity.toLocaleString()} ${SHIP_COMPONENT_CHANNEL_UNITS[p.channel]}`,
           );
         y += 10;
         heading("Proposed connections", String(routes.length));
@@ -390,7 +393,7 @@ export function createSystemsInspectionUI(
             w,
             ICONS[r.channel],
             `${r.from.startsWith(`${selected}/`) ? "To" : "From"} ${other?.name ?? "equipment"}`,
-            `${NAMES[r.channel]} · ${mountId(id)}`,
+            [NAMES[r.channel], places.get(id)].filter(Boolean).join(" · "),
           );
         }
         return y - view.y;
