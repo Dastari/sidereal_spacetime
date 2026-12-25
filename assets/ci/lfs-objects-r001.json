@@ -25033,106 +25033,6 @@
       ]
     },
     {
-      "path": "assets/ci/station-furnish-r005-lfs.tar.xz",
-      "bytes": 1088924,
-      "sha256": "a6fa8221caaea507395bb7024f84b4d551e9fae601cec53b92b26c3b5b496daa",
-      "status": "provisional, not owner-approved; CI-only runtime fixtures",
-      "objects": [
-        {
-          "sha256": "0ef4cfa5b223e90c58929d29c1200d608c08317b0dccd1486604e27dfc3c0e37",
-          "bytes": 254272
-        },
-        {
-          "sha256": "0f916d1cb64497d0dff4ff6fe0e4139e09551552954702cfcee6e9714e9999e2",
-          "bytes": 389676
-        },
-        {
-          "sha256": "16b0b20556fde106b9068d3f70c941e7fb10aa02e64fac866061b2785dc43a2d",
-          "bytes": 80716
-        },
-        {
-          "sha256": "2408d3b99a3ae6d508738456e2054e5bf754534ee902abc462ff6547d999e558",
-          "bytes": 364184
-        },
-        {
-          "sha256": "2c354a938e8f7cee9578bbcb665e506e93d2964208499e76f20dbe3ee0874d84",
-          "bytes": 810536
-        },
-        {
-          "sha256": "3c3e90b6808852b112c1fd4ada77e825cbe219281da6db66556bc2a8b92d76a8",
-          "bytes": 1036588
-        },
-        {
-          "sha256": "3f4266662fd3040478691ae81f5d25bba9b7a379800e4e4cc980f4983ef5e466",
-          "bytes": 1274064
-        },
-        {
-          "sha256": "4126bf4ae56963be2c7343ae5980b9c9394c3783e0f214df72b850ce07a59717",
-          "bytes": 42440
-        },
-        {
-          "sha256": "4b54aa76c63c302a096d30f8e048db093e2563b1359ba6e97c2dca9a497561b8",
-          "bytes": 840456
-        },
-        {
-          "sha256": "572ed43a6ffb3d5db4bef233a7f7b4fdddfaccaaea3ee5d1611a190128ecb3a3",
-          "bytes": 1014976
-        },
-        {
-          "sha256": "727ad2e5b6763c87438de4d27f477ace92c740643abb2d74aaf2e762c3f5f166",
-          "bytes": 314024
-        },
-        {
-          "sha256": "8934f6a626b036daaccc48a675e2332a8b24eb2daf603574a432bee960d02ac1",
-          "bytes": 72148
-        },
-        {
-          "sha256": "a284c1b54b263d3896542c68720eb2238ce940b1cc031faa72c0a46b53d68c80",
-          "bytes": 1956748
-        },
-        {
-          "sha256": "ae4a1087ea333e3c561e115a103d31c48360759ca65a3bc34dea9728f443f4b0",
-          "bytes": 244036
-        },
-        {
-          "sha256": "d2c3e1e4fa9d31a7c2b43fecd5f8824c922afaea26e96f757695017a60e61e99",
-          "bytes": 677912
-        },
-        {
-          "sha256": "e882ebbc3f822a30d830849d1e0c5acfafe48e35b2271924402221f7b7861a6c",
-          "bytes": 234344
-        },
-        {
-          "sha256": "ed4e3c62ea38b5a6a3dcdce2f63f9082501dad2f5caf90e4434256076be34bba",
-          "bytes": 181852
-        },
-        {
-          "sha256": "f4fe69dcb4ac7f9ca5a7059bbdd03c7e6b76034301029921870f5adea6085688",
-          "bytes": 184712
-        },
-        {
-          "sha256": "f99a1ebbd166df540ed20d48ed3b792a8b7973bc237a562097e00dccc1584d08",
-          "bytes": 130656
-        }
-      ]
-    },
-    {
-      "path": "assets/ci/conveyor-stock-r002-lfs.tar.xz",
-      "bytes": 883788,
-      "sha256": "4d16bae39906341f15568f51de6edfe13bf23424d47c88485b2f3bd36bb41c2c",
-      "status": "Belt goods without letters, lighter iron and nickel; CI hydration only",
-      "objects": [
-        {
-          "sha256": "38febfcbdecb88e74c6e9b44e0c4cdd3107f0f4c184cb203678759321722eb0b",
-          "bytes": 3205980
-        },
-        {
-          "sha256": "c4ffca4c80e60a7c3d49ba886438053e40b24426ad361233a1573d7d1cb6054b",
-          "bytes": 3158184
-        }
-      ]
-    },
-    {
       "path": "assets/ci/field-bottle-r001-lfs.tar.xz",
       "bytes": 15024,
       "sha256": "00bfd3301344927baca82be9429f26ffc56bcfcb15582c9f44fdc23dbb537b27",
@@ -26152,17 +26052,6 @@
       ]
     },
     {
-      "path": "assets/ci/station-showroom-r001-lfs.tar.xz",
-      "bytes": 63848,
-      "sha256": "0f697d4a22e8ffba5c3e05e76b5926f903671045c463bbec9578fde3fc91966c",
-      "objects": [
-        {
-          "sha256": "de8d292cd7530b92cf51e5b8b5fc1e143280fe98c146c4c90f38b7a896ed8ba7",
-          "bytes": 657232
-        }
-      ]
-    },
-    {
       "path": "assets/ci/crew-packs-r001-lfs.tar.xz",
       "bytes": 594428,
       "sha256": "219ca773290508d8840ac7d68b6aaf6a427bfc8a83e2824a3634b536b21bd771",
@@ -26325,17 +26214,6 @@
         {
           "sha256": "da522fe34b0200bff4ebf4d0c87e466f2cfe9510afb69140930bd8414e74bf0b",
           "bytes": 1352700
-        }
-      ]
-    },
-    {
-      "path": "assets/ci/station-power-r001-lfs.tar.xz",
-      "bytes": 92900,
-      "sha256": "6dd2fcc7dcbc6f9c5446934c48c1275b29376570fc0692626f63314db9974eb3",
-      "objects": [
-        {
-          "sha256": "c18a5735e728e698324a1c100d6b56a7bdc756adae8393c6bc7f87bf3f2cd9d4",
-          "bytes": 1026008
         }
       ]
     },
@@ -28886,6 +28764,186 @@
         {
           "sha256": "fc359e16ef5928661b104ff8ff315816980df7dfd8d0664d46e44be36f6532df",
           "bytes": 257993
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/station-furnish-r006-lfs.tar.xz",
+      "bytes": 1044488,
+      "sha256": "96fa55738402f569bdeb81e43c10bf8de7ae44cdf7d8b26f2ea4a01c0f8eaef1",
+      "status": "Station furniture r006: lighter, repaired; provisional, CI hydration only",
+      "objects": [
+        {
+          "sha256": "222fc66b7dec5c83ce00f9f077bc8acd37a0f0092274a3b9bc1e3c70bb9fbfb1",
+          "bytes": 256948
+        },
+        {
+          "sha256": "22f0c68d4d7a3c89c0892027ebc59fe8a250b91dcae272cd4dc07103e95f0140",
+          "bytes": 232448
+        },
+        {
+          "sha256": "231a8521d27089273aca99a5608fa36cb7f73294300a6bbaaf8ef3c07f3ce78d",
+          "bytes": 231168
+        },
+        {
+          "sha256": "2defc4e776aaaaed41635266fe958b063143189abc0050105541577a8e26873b",
+          "bytes": 984448
+        },
+        {
+          "sha256": "33a4573dfb2617fc5ece3540eeebd4b5cdd0a121deebc99160c7b4bae4eea3f2",
+          "bytes": 75580
+        },
+        {
+          "sha256": "44d4fd555844b47a472ebabb54ce9061b6b49f2c2418c271de270ff80a06c75b",
+          "bytes": 788124
+        },
+        {
+          "sha256": "51daf2d3d8d49e0cf3cde900058b901c3b5092fb2c871739c9b2ce8370e6ec8d",
+          "bytes": 35868
+        },
+        {
+          "sha256": "590a8cab3252fb6f9e2f1406d5e05fe3be1b455c182d4cbf08775d5371f9fa5f",
+          "bytes": 174508
+        },
+        {
+          "sha256": "5aa63491c1d2b76951dab33c3c0d7286ff6aa75136cc310b6f59e68b60f56abe",
+          "bytes": 793380
+        },
+        {
+          "sha256": "5be0b405b5b5573d509ba99456ce85318cf8f450a151372534e9bba71879e12c",
+          "bytes": 1956984
+        },
+        {
+          "sha256": "6f8cf1c48cf8765e51db878663f44e21eaca9ad704716ca05197aac4d53b6a5b",
+          "bytes": 945896
+        },
+        {
+          "sha256": "79682a363aed73057c1213bb09a590a8262b32e78e7514b87ca13c53f685e4c8",
+          "bytes": 158812
+        },
+        {
+          "sha256": "7f23d58bf2a25511776d0ee2114bf5f52307b3104949d988375472d8087e7b52",
+          "bytes": 646384
+        },
+        {
+          "sha256": "7f448c925edac697d3ea7fc518ac35d51825b459d96f0a5e115309ed1a5676a4",
+          "bytes": 937156
+        },
+        {
+          "sha256": "95dc14876c38bebee49ac5b43518ae3f48a072bb856ccf0a0b0316d2cef33fe7",
+          "bytes": 124148
+        },
+        {
+          "sha256": "aba6181f3789e1a732abd7fe7b8ecfcb6ab940db4f0fc5c8862c4b30715827f5",
+          "bytes": 203616
+        },
+        {
+          "sha256": "aef77e82757683a1dc7b317abf2fd6c5522b0a24f51a2f6e8ce3bc38c625c6f5",
+          "bytes": 1025140
+        },
+        {
+          "sha256": "e2af02e3e5206f3c3cd3657272fdfbe8e1c98493476ab65b9e4318ef6dd6408d",
+          "bytes": 59044
+        },
+        {
+          "sha256": "e3fe08c227076f2cc70639098958b5afb214b16ce4482353195e2dae2a332b67",
+          "bytes": 317752
+        },
+        {
+          "sha256": "ea43f3c347bc173b0716a699fe4501ec197eab442c486374e437abef608d8a3d",
+          "bytes": 357472
+        },
+        {
+          "sha256": "fc58fafe518d304b41f9a74546fdb4a7e87d87a2eb0baa0092590c7a4b3745f5",
+          "bytes": 600760
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/conveyor-stock-r003-lfs.tar.xz",
+      "bytes": 1057960,
+      "sha256": "052b924a0941f6b5154e4c7c9e93a85500b7e9802e08d75578018428bf6336aa",
+      "status": "Belt goods r003: closed surfaces; provisional, CI hydration only",
+      "objects": [
+        {
+          "sha256": "1a1c160312e02c0770fd23149cd6feffbd4bda2a72201eaf86520eb9a5934b85",
+          "bytes": 3408804
+        },
+        {
+          "sha256": "de0846dbe20645c477fc7f8a538e807eb942bd4b30ef4a66318359e3ca6f00cb",
+          "bytes": 275720
+        },
+        {
+          "sha256": "fbc552f46f271671c9f0e4f49a91e6e26772a6b41f37287be6dcc7c444b6978c",
+          "bytes": 3372500
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/freight-far-r001-lfs.tar.xz",
+      "bytes": 57340,
+      "sha256": "e005229cb120df496614357e30830e97b6cce472451384469290de8d7fa9ab14",
+      "status": "Far versions of the freight cases and tanks; provisional, CI hydration only",
+      "objects": [
+        {
+          "sha256": "0ddba2dceb86058cbc1e116ace2fd386e933773af27eab9c4a39351442033f30",
+          "bytes": 49584
+        },
+        {
+          "sha256": "0f833554e1bf211a1932596e4d4558efaffdc2f98650a94428999e5d07b6218f",
+          "bytes": 56592
+        },
+        {
+          "sha256": "27276a2247c0b5c59afd91682b5a1c674dbbae885b8219b4c12aea8f084b54e1",
+          "bytes": 57652
+        },
+        {
+          "sha256": "29782f645ed6e664a34cdb0988ff8575a589be7a26834d9462889400fca46096",
+          "bytes": 57124
+        },
+        {
+          "sha256": "3efd12efef8d80551f8f6da6d15033b14a90df605a433810d34988c049f27225",
+          "bytes": 57656
+        },
+        {
+          "sha256": "4d7e6cf5dc4c49ee4f6b7aebe75d64370a05c91b4bee687c4b97a3785b1cdbbb",
+          "bytes": 57128
+        },
+        {
+          "sha256": "4e3c8b7443f92a4cfcb3c4ff7889ed0888d3ab6776fec3fa41bb26d8106ba819",
+          "bytes": 56600
+        },
+        {
+          "sha256": "641ed9317362a9154df17a396bd5d5872ea07a9316e0c21cfb9c66c8a05f287a",
+          "bytes": 57656
+        },
+        {
+          "sha256": "6fad05ce8e767c3b8ca0d873135fd9deef51ae36210c7c9db015455f50558361",
+          "bytes": 57656
+        },
+        {
+          "sha256": "9598345e32eee1d56128219c101e915fbdb5f1c9766ffe8c160e0c64fafe2fd2",
+          "bytes": 57660
+        },
+        {
+          "sha256": "97c6b20fbae9f3039b537684e1377ffbc8bc4a100930c9fc0e0ee77039e1c1d6",
+          "bytes": 57656
+        },
+        {
+          "sha256": "f6ffe02475c6016aa9f68c0cca9f32f19aa2340d0e59956ebdc0173631680206",
+          "bytes": 57656
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/station-armoury-far-r001-lfs.tar.xz",
+      "bytes": 1393952,
+      "sha256": "f20660e672cf23587afa1b7c977b91fd6f162eef95a48b2892bed6a7d91e7b7d",
+      "status": "Far versions of the goods on the armoury's displays; provisional, CI hydration only",
+      "objects": [
+        {
+          "sha256": "e251731a56ea69f557b633cb7bb808927b3e22c6fe9e594529e50f830b31ec4e",
+          "bytes": 7183676
         }
       ]
     }
