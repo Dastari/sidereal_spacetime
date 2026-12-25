@@ -15,7 +15,7 @@ import {
 const HALF = 20;
 /** Metres the bow and the stern are before their places. */
 const ends = (kind: JumpWave["kind"], at: number, way?: number) => {
-  const look = jumpStretch({ kind, at }, HALF, way);
+  const look = jumpStretch({ kind, at, own: true }, HALF, way);
   if (!look) return { bow: 0, stern: 0 };
   const more = (look.long - 1) * HALF;
   return { bow: look.shift + more, stern: look.shift - more };

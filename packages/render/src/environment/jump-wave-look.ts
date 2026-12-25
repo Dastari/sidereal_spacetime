@@ -62,7 +62,7 @@ export function jumpWaveLook(
       left = 1 - q;
     look.ring = 78 * large * (1 - left * left);
     look.push = 7 * large * left ** 1.5;
-    look.light = 0.8 * left ** 1.5;
+    look.light = 1.2 * left ** 1.5;
     look.pull = 15 * large * Math.exp(-at / 0.05);
     look.hollow = ship.length * (2.4 + 4 * smooth(q * 2));
     look.wide = ship.width * 0.8 * left * left;
@@ -76,7 +76,7 @@ export function jumpWaveLook(
     look.ring = 3 + JUMP_RING_MS * at;
     look.thick = (5 + 6 * at) * large;
     look.push = 9 * large * left ** 1.3;
-    look.light = 0.9 * left ** 1.6;
+    look.light = 1.2 * left ** 1.6;
     // Then space swings back, and settles.
     look.pull =
       8 * large * left * Math.exp(-at / 0.5) * Math.sin((at - 0.12) * 7);
