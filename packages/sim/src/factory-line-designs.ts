@@ -555,7 +555,8 @@ export const LINE_DESIGNS: readonly LineDesign[] = [
     id: "keystone-bench-composite",
     name: "Hand composite fabricator",
     place: { planId: "keystone", room: "factory" },
-    origin: [116, 51],
+    // In the same row, past the pallets.
+    origin: [129, 49],
     layout: benchLayout([["composite", "composite_fabricator"]], 8),
     orders: { composite: "armor-liner" },
     crates: [],
