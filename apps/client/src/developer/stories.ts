@@ -28,9 +28,14 @@ import { npcProfile } from "@sidereal/content/npcs";
 import {
   SIGNALS,
   TALK_END,
+  behaviourIssues,
   bestDialoguesForPerson,
+  dialogueIssues,
   isJobQuest,
+  pageName,
   QUEST_DEEDS,
+  questIssues,
+  sceneIssues,
   type QuestDeed,
   type RuleIssue,
 } from "@sidereal/scripting/rules";
@@ -173,6 +178,13 @@ const KEPT = "sidereal.developer.stories.v1",
   ];
 /** The story that was open last: an author goes to the game and back to try it. */
 const OPEN = "sidereal.developer.story-open.v1";
+
+const ISSUES = {
+  dialogue: dialogueIssues,
+  quest: questIssues,
+  behaviour: behaviourIssues,
+  scene: sceneIssues,
+} as const;
 
 const words = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).replace(
@@ -587,7 +599,12 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     storyUsedBy(stories, { kind, id }).map((ref, i) => {
       const badge = storyLinkRoleBadge(ref.role);
       const roleText = storyLinkRoleLabel(ref.role, ref.direction);
-      const where = ref.nodeId ? `${roleText} · ${ref.nodeId}` : roleText;
+      const talk = stories.dialogues.get(
+        ref.direction === "incoming" ? ref.id : id,
+      );
+      const where = ref.nodeId
+        ? `${roleText} · ${pageName(talk, ref.nodeId)}`
+        : roleText;
       return {
         id: `${i}-${ref.direction}-${ref.kind}-${ref.id}-${ref.role}`,
         label: nameText(ref.name),
@@ -611,23 +628,26 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     });
 
   // ------------------------------------------------------------ saving & undo
-  const stored = () => {
-    const row = rowOf();
-    return row?.draft ?? row?.published;
+  const unsaved = (w = work) => {
+    const row = w && rowOf(w.kind, w.id);
+    return !!w && stableStringify(w.value) !== (row?.draft ?? row?.published);
   };
-  const unsaved = () => !!work && stableStringify(work.value) !== stored();
   const problems = (w = work): RuleIssue[] =>
     w ? validateStory(w.kind, w.value) : [];
 
-  const saveNow = async (force = false) => {
+  /** One after the other, so that a story left while another is being saved is saved too. */
+  let saves: Promise<void> = Promise.resolve();
+  const saveNow = (force = false) => {
     clearTimeout(saveTimer);
     const w = work;
+    return (saves = saves.then(() => save(w, force)));
+  };
+  const save = async (w: Work | undefined, force: boolean) => {
     const row = w ? rowOf(w.kind, w.id) : undefined;
     const unstoredExample = !!row?.draft && !row.draftSha256;
     if (
       !w ||
-      saving ||
-      (!unsaved() && !(force && unstoredExample)) ||
+      (!unsaved(w) && !(force && unstoredExample)) ||
       !may(w.kind, "definition.write")
     )
       return;
@@ -747,10 +767,28 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         ? []
         : quest.off
           ? [`${name(quest)} is not in the game yet, so it is not offered.`]
-          : rowOf("quest", link.toId)?.published
-            ? []
-            : [`Publish ${name(quest)} too, or it is not offered.`];
+          : [];
     });
+  };
+  /** A story can only name what is published already. */
+  const firstOf = ({ kind, id, value }: Work): string | undefined => {
+    const missing = new Set<string>();
+    ISSUES[kind](value, (of, name) => {
+      if (
+        (of === "quest" || of === "scene") &&
+        `${of}:${name}` !== `${kind}:${id}` &&
+        rows.has(of) &&
+        !rowOf(of, name)?.published
+      ) {
+        const { quests, scenes } = allStories(),
+          other = (of === "quest" ? quests : scenes)?.get(name);
+        missing.add(`the ${of} “${nameText(other?.name ?? name)}”`);
+      }
+      return true;
+    });
+    return missing.size
+      ? `Publish ${[...missing].join(" and ")} first`
+      : undefined;
   };
   const publish = () => {
     const w = work,
@@ -975,7 +1013,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       name = npc?.name ?? q.giver,
       // Words that others say too stay as they are: this person gets their own.
       own = talk?.people.length === 1 && talk.people[0] === q.giver,
-      next = offerQuest(
+      offer = offerQuest(
         own
           ? talk
           : {
@@ -989,7 +1027,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         id,
         q,
       );
-    if (!next)
+    if (!offer)
       return agree({
         title: `${nameText(name)} has no room for another quest`,
         lines: [
@@ -1001,13 +1039,13 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       });
     if (own && said) {
       selectStory("dialogue", said);
-      change(next, `Offer ${q.name}`);
+      change(offer.talk, `Offer ${q.name}`);
     } else {
-      const { off: _, ...on } = next;
+      const { off: _, ...on } = offer.talk;
       openDraft("dialogue", newId("dialogue", q.giver), on);
     }
-    selection = { kind: "node", nodeId: `${id}-offer` };
-    view.showNode(`node:${id}-offer`);
+    selection = { kind: "node", nodeId: offer.page };
+    view.showNode(`node:${offer.page}`);
     ui.invalidate();
   };
   const askNew = () => {
@@ -1031,7 +1069,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                 : "New reaction",
         detail:
           k === "dialogue"
-            ? "Lines, choices, conditions and actions"
+            ? "Pages, answers, conditions and actions"
             : k === "quest"
               ? "Ordered steps, conditions, music and reward"
               : k === "scene"
@@ -1091,7 +1129,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         },
       },
     };
-    change(next, `Add line ${id}`);
+    change(next, "Add page");
     selection = { kind: "node", nodeId: id };
   };
   const addChoice = () => {
@@ -1476,9 +1514,13 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
 
     if (w.kind === "dialogue") {
       const d = w.value as Dialogue;
-      const nodeOptions = Object.keys(d.nodes).map((id) => ({
+      const names = Object.keys(d.nodes).map((id) => pageName(d, id));
+      const nodeOptions = Object.keys(d.nodes).map((id, i) => ({
         value: id,
-        label: id,
+        label:
+          names.indexOf(names[i]!) === names.lastIndexOf(names[i]!)
+            ? names[i]!
+            : `${names[i]} (${id})`,
       }));
       const goOptions = [
         ...nodeOptions,
@@ -1591,8 +1633,8 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       } else if (selection.kind === "node" && d.nodes[selection.nodeId]) {
         const nid = selection.nodeId,
           node = d.nodes[nid]!;
-        title = nid;
-        detailText = "Line";
+        title = pageName(d, nid);
+        detailText = "Page";
         icon = "chat";
         const updateNode = (patch: Partial<DialogueNode>, label: string) => {
           const next = { ...node, ...patch };
@@ -1600,6 +1642,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             delete (next as { mood?: unknown }).mood;
           if (!next.do?.length) delete (next as { do?: unknown }).do;
           if (!next.quest) delete (next as { quest?: unknown }).quest;
+          if (!next.title) delete (next as { title?: unknown }).title;
           if (!next.cue) delete (next as { cue?: unknown }).cue;
           edit?.({ ...d, nodes: { ...d.nodes, [nid]: next } }, label);
         };
@@ -1608,7 +1651,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             ? [
                 {
                   id: "add-choice",
-                  label: "Choice",
+                  label: "Answer",
                   icon: iconPainter("add"),
                   text: true,
                   action: addChoice,
@@ -1634,7 +1677,10 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                   danger: true,
                   action: () => {
                     const { [nid]: _, ...rest } = d.nodes;
-                    edit?.({ ...d, nodes: rest }, `Remove line ${nid}`);
+                    edit?.(
+                      { ...d, nodes: rest },
+                      `Remove “${pageName(d, nid)}”`,
+                    );
                     selection = { kind: "story" };
                   },
                 },
@@ -1647,6 +1693,17 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             title: "They say",
             fields: [
               {
+                id: `node-${nid}-title`,
+                label: "Page name",
+                description: "Only authors see it. Blank = the first words.",
+                kind: "text",
+                max: 40,
+                value: node.title ?? "",
+                disabled: !writable,
+                invalid: err(`nodes.${nid}.title`),
+                onChange: (title) => updateNode({ title }, "Name the page"),
+              },
+              {
                 id: `node-${nid}-text`,
                 label: "Text",
                 description:
@@ -1656,7 +1713,8 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                 value: node.text,
                 disabled: !writable,
                 invalid: err(`nodes.${nid}.text`),
-                onChange: (text) => updateNode({ text }, `Edit line ${nid}`),
+                onChange: (text) =>
+                  updateNode({ text }, `Edit “${pageName(d, nid)}”`),
               },
               {
                 id: `node-${nid}-mood`,
@@ -1667,7 +1725,10 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                 disabled: !writable,
                 invalid: err(`nodes.${nid}.mood`),
                 onChange: (mood) =>
-                  updateNode({ mood: mood as Mood }, `Change face of ${nid}`),
+                  updateNode(
+                    { mood: mood as Mood },
+                    `Change face of “${pageName(d, nid)}”`,
+                  ),
               },
               {
                 id: `node-${nid}-cue`,
@@ -1681,7 +1742,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                 onChange: (cue) =>
                   updateNode(
                     { cue: (cue || undefined) as Cue | undefined },
-                    `Change music of ${nid}`,
+                    `Change music of “${pageName(d, nid)}”`,
                   ),
               },
               {
@@ -1699,7 +1760,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                 onChange: (quest) =>
                   updateNode(
                     { quest: quest || undefined },
-                    `Change quest of ${nid}`,
+                    `Change quest of “${pageName(d, nid)}”`,
                   ),
               },
             ],
@@ -1721,9 +1782,9 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             title: `Answers (${node.choices.length})`,
             fields: node.choices.map((c, ci) => ({
               id: `node-${nid}-c-${ci}`,
-              label: c.id,
+              label: `Answer ${ci + 1}`,
               kind: "fact" as const,
-              value: `${c.text} → ${c.go}`,
+              value: `${c.text} → ${c.go === TALK_END ? "the end" : pageName(d, c.go)}`,
               invalid: err(`nodes.${nid}.choices.${ci}`),
             })),
           },
@@ -1739,7 +1800,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         const ci = node.choices.findIndex((c) => c.id === cid);
         const choice = node.choices[ci]!;
         title = choice.text.slice(0, 26) || cid;
-        detailText = `Choice of ${nid}`;
+        detailText = `Answer on “${pageName(d, nid)}”`;
         icon = "chat";
         const updateChoice = (
           patch: Partial<DialogueChoice>,
@@ -1763,7 +1824,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         tools = [
           {
             id: "back-node",
-            label: `Line ${nid}`,
+            label: "Page",
             icon: iconPainter("chat"),
             text: true,
             action: () => {
@@ -1788,7 +1849,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                           [nid]: { ...node, choices: nextChoices },
                         },
                       },
-                      `Remove choice ${cid}`,
+                      "Remove answer",
                     );
                     selection = { kind: "node", nodeId: nid };
                   },
@@ -2134,7 +2195,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                     label: "Person",
                     kind: "choice",
                     value: st.person,
-                    options: cat.concretePeople,
+                    options: cat.talkers,
                     disabled: !writable,
                     invalid: err(`steps.${idx}.person`),
                     onChange: (person) =>
@@ -2595,7 +2656,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             label: "Giver",
             kind: "choice",
             value: q.giver,
-            options: cat.concretePeople,
+            options: cat.talkers,
             disabled: !writable,
             invalid: err("giver"),
             onChange: (giver) => edit?.({ ...q, giver }, "Change giver"),
@@ -3684,6 +3745,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                 (issues.length || auditErrors.length
                   ? "Put right what is red first"
                   : undefined) ??
+                firstOf(w) ??
                 (saving || unsaved() ? "Saving the draft…" : undefined),
             }
           : undefined,
@@ -4091,14 +4153,14 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
           ? [
               {
                 id: "add-line",
-                label: "Line",
+                label: "Page",
                 icon: iconPainter("add"),
                 text: true,
                 action: addLine,
               },
               {
                 id: "add-choice",
-                label: "Choice",
+                label: "Answer",
                 icon: iconPainter("add"),
                 text: true,
                 action: addChoice,

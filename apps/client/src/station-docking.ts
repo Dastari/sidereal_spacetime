@@ -504,6 +504,21 @@ export function dockingPanel(
   };
 }
 
+/** The outer hatches of a ship at a berth that open into the station's air, by the server's rule
+ * (`openToStationAir`): the one at the collar, and in a hangar all of them. */
+export function hatchesIntoStation(
+  db: Db,
+  shipId: string,
+): ((hatchId: string) => boolean) | undefined {
+  const claim = db.ownStationBerth.shipId.find(shipId);
+  if (claim?.phase !== "docked" && claim?.phase !== "releasing") return;
+  const host = db.visibleStations.stationId.find(claim.stationId),
+    kind =
+      host && planOf(host)?.berths.find(({ id }) => id === claim.berthId)?.kind;
+  if (kind === "cargo") return;
+  return (hatchId) => kind === "bay" || hatchId === claim.entryId;
+}
+
 /** Where the berth that the ship has asked for leads: a point in space to steer to, or, when the
  * ship is docked, the door to leave it by (in the frame of the ship). */
 export function berthLead(db: Db):

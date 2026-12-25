@@ -290,7 +290,7 @@ export function itemDescription(d: InventoryDefinition) {
     return `Pulls floating ore, scrap and crates into the cargo crates of your ship. Have it built onto the roof at the Ship Hall.`;
   if (part)
     return isJumpDrivePart(part.id)
-      ? `${d.role}. Too heavy for a crate: it waits at the Freight exchange until you build it in.`
+      ? `${d.role}. Too heavy for a crate: it waits at the freight counter of a station until you build it in.`
       : `${d.role}. Too heavy to carry: it travels in the cargo containers of a ship.`;
   if (d.id === QUANTUM_CANISTER_ID)
     return "Pour it into the tank of a jump drive, in the ship systems window. It is used up.";
@@ -365,7 +365,7 @@ export function itemDetails(
               : effect.kind === "reload_magazine"
                 ? WEAPON_CALIBRES[effect.calibreId].shortLabel
                 : effect.kind === "suit_oxygen"
-                  ? `+${effect.litres} l of oxygen for your suit`
+                  ? `+${effect.litres} l suit oxygen`
                   : `Up to +${effect.energyAmount} energy`,
           ],
           ...(effect.kind === "heal_self"

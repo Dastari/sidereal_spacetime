@@ -117,6 +117,30 @@ test("every draw gets the circle, also with frozen paint", () => {
   expect(z).toBeLessThan(-5);
   expect(sent).toHaveBeenCalledWith("seePlayer", x, y, z, 1);
 });
+test("a closed circle has no place, however the camera moves", async () => {
+  const wall = box("wall", [8, 3, 0.2], [0, 1.5, -1.2]);
+  await scene.whenReadyAsync();
+  run(20);
+  const sent = vi.spyOn(
+    (wall.material as PBRMaterial)["_uniformBuffer"],
+    "updateFloat4",
+  );
+  const places = () =>
+    sent.mock.calls.filter(
+      ([name]) => name === "seePlayer" || name === "seeShip",
+    );
+  camera.target.x += 3;
+  expect(run(2).strength).toBe(0);
+  const closed = places();
+  expect(closed.length).toBeGreaterThan(1);
+  expect(closed.every(([, ...at]) => at.every((v) => v === 0))).toBe(true);
+  // Opened again, the first picture has the right place.
+  wall.position.z = 1.2;
+  run(20);
+  scene.render();
+  const { x, y, z } = new Vector3(0, 0.95, 0).subtract(camera.globalPosition);
+  expect(places().at(-2)).toEqual(["seePlayer", x, y, z, 1]);
+});
 test("reduced motion switches it at once, and without a body it is off", () => {
   box("wall", [8, 3, 0.2], [0, 1.5, 1.2]);
   expect(run(3, true).strength).toBe(1);
