@@ -16,6 +16,7 @@ import {
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { dressShip } from "@sidereal/sim/ship-dresser";
+import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { every } from "@sidereal/content/test-every";
 const piece = {
   boundsMin: [-0.3, -0.2, 0] as const,
@@ -114,6 +115,37 @@ describe("template furnishing socket fit", () => {
       ).map(({ object }) => object);
     expect(drawn).toContain("mount:sensors");
     expect(drawn).not.toContain("mount:helm");
+  });
+  it("draws each piece under the name and with the front that the picker looks for", () => {
+    const catalog = defaultPrefabComponentCatalog(),
+      any = { get: (id: string) => ({ id, ...piece }) } as never,
+      sides = { fore: [1, 0], port: [0, 1], aft: [-1, 0], starboard: [0, -1] };
+    let seen = 0;
+    for (const id of [
+      "fed.l.bastion-plan",
+      "fed.m.wayfarer-plan",
+      "fed.m.crest",
+    ]) {
+      const doc = prefabById(id)!,
+        found = new Map(
+          prefabShipObjects(doc, catalog).map((o) => [o.drawnAs ?? o.id, o]),
+        ),
+        dressed = dressShip(doc, { catalog });
+      for (const { object, matrix } of [
+        ...authoredTemplateObjects(dressed, any, true),
+        ...authoredTemplateComponents(dressed, any),
+      ]) {
+        const { front, designId, componentId } = found.get(object)!,
+          size = Math.hypot(matrix[0][1], matrix[1][1]);
+        // The side people use is +Y of the model.
+        expect(
+          [matrix[0][1] / size, matrix[1][1] / size].map(Math.round),
+          `${id} ${designId ?? componentId}`,
+        ).toEqual(sides[front!].map((n) => expect.closeTo(n)));
+        seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(60);
   });
   it("fits every turned asymmetric object inside its unchanged socket", () =>
     every([0, 1, 2, 3], (turns) => {

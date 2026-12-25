@@ -388,12 +388,11 @@ export function nearbyProceduralFieldRocks(
         cell.cellX,
         cell.cellY,
       );
-      for (const raw of rocks) {
-        const state = db.asteroidRockState?.rockId.find(raw.id);
-        if (state && state.respawnCount > 0) continue;
-        const rock = applyRockState(entry.field, compiled.bodies, raw, state);
-        if (!rock) continue;
-        if (withinSpaceDiscovery(observer, rock) && !inStation(rock)) {
+      for (const rock of rocks) {
+        if (!withinSpaceDiscovery(observer, rock)) continue;
+        const state = db.asteroidRockState?.rockId.find(rock.id);
+        if (state && (state.respawnCount > 0 || state.depleted)) continue;
+        if (!inStation(rock)) {
           seen.add(rock.id);
           result.push(rock);
         }
@@ -644,7 +643,7 @@ export function nearbyFieldRocksForMover(
   const candidates: { distSq: number; rock: ProceduralFieldRock }[] = [];
   const seen = new Set<string>();
   for (const entry of compiled.fields) {
-    const { field, bounds } = entry;
+    const { bounds } = entry;
     if (
       bounds.minH > FIELD_FLIGHT_PLANE_MARGIN_M ||
       bounds.maxH < -FIELD_FLIGHT_PLANE_MARGIN_M ||
@@ -664,11 +663,9 @@ export function nearbyFieldRocksForMover(
           cellX,
           cellY,
         );
-        for (const raw of rocks) {
-          const state = db.asteroidRockState?.rockId.find(raw.id);
-          if (state && state.respawnCount > 0) continue;
-          const rock = applyRockState(field, compiled.bodies, raw, state);
-          if (!rock) continue;
+        // Here a rock is where it was made; one that came back elsewhere is found by its cell below.
+        // So most rocks are too far away before anybody asks what happened to them (#616).
+        for (const rock of rocks) {
           if (Math.abs(rock.height) > rock.radius + FIELD_FLIGHT_PLANE_MARGIN_M)
             continue;
           const rockPad = mover.boundRadius + rock.radius + 2;
@@ -680,6 +677,8 @@ export function nearbyFieldRocksForMover(
           ) {
             continue;
           }
+          const state = db.asteroidRockState?.rockId.find(rock.id);
+          if (state && (state.respawnCount > 0 || state.depleted)) continue;
           if (inStation?.(rock)) continue;
           seen.add(rock.id);
           const dx = rock.x - mover.x;

@@ -31,6 +31,8 @@ import {
 } from "@sidereal/sim/station-watch";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { cameraEyes } from "@sidereal/sim/station-cameras";
+import { stationPosts } from "@sidereal/sim/station-posts";
+import { postNow } from "@sidereal/sim/station-visitors";
 import { bearing } from "@sidereal/sim/station-arena";
 import {
   stationToWing,
@@ -187,6 +189,22 @@ function onBeat(ctx: Context, characterId: string) {
     ? place
     : undefined;
 }
+/** So does a guard with ears, with what is near. */
+function overheard(ctx: Context, characterId: string) {
+  const patrol = onBeat(ctx, characterId),
+    place = patrol ? undefined : stationPlaceOf(ctx, characterId);
+  if (!place) return patrol;
+  const ears = guardsOn(place.station, place.deck, nowMs(ctx)).filter(
+    ({ hearsM }) => hearsM > 0,
+  );
+  if (!ears.length) return undefined;
+  const hear = hears(ctx, place.stationId);
+  return ears.some((guard) =>
+    hear({ ...place, atMs: 0, metres: guard.hearsM }, guard),
+  )
+    ? place
+    : undefined;
+}
 export const securityOf = (stationId: string) => ({
   id: stationId + SECURITY,
   stationId,
@@ -219,7 +237,21 @@ function keepersOf(station: CompiledStation) {
   }
   return list;
 }
-/** The eyes of security on a deck: its patrols and the cameras near a place. */
+/** People of the station whom its plan gave eyes and ears, where they are now (#876). */
+const guardsOn = (station: CompiledStation, deck: number, now: number) =>
+  stationPosts(station.plan).flatMap((post) => {
+    const at = post.watches && postNow(station, post, now);
+    return at?.deck === deck ? [{ ...at, id: post.id, ...post.watches! }] : [];
+  });
+const guardWatcher = (guard: ReturnType<typeof guardsOn>[number]): Watcher => ({
+  ...{ id: `post:${guard.id}`, kind: "guard", x: guard.x, y: guard.y },
+  yaw: -guard.facing,
+  own: {
+    rangeM: guard.seesM,
+    halfAngle: (guard.angleDeg * Math.PI) / 360,
+  },
+});
+/** The eyes of security on a deck: its patrols, guards with eyes, and the cameras near a place. */
 function eyesOn(
   ctx: Context,
   stationId: string,
@@ -235,6 +267,7 @@ function eyesOn(
         ...ctx.db.stationDrone.by_arena.filter(keyOf(stationId, beat)),
       ])
       .flatMap((d) => droneWatcher(d, "patrol")),
+    ...guardsOn(station, deck, now).map(guardWatcher),
     ...workingCameras(ctx, stationId, station, deck, places, now),
   ];
 }
@@ -266,7 +299,7 @@ export function securitySees(
   ].filter((w) => inView(w, seen) > 0 && line(w, seen));
 }
 /** Harm that somebody of the station saw. Whoever was hurt can tell who did it,
- * if the patrol hears that something happened; a camera cannot. */
+ * if the patrol or a guard hears that something happened; a camera cannot. */
 function noticedHarm(
   ctx: Context,
   attackerId: string,
@@ -274,7 +307,9 @@ function noticedHarm(
   quiet = false,
 ) {
   const told =
-    !quiet && !!victimId && (onBeat(ctx, attackerId) ?? onBeat(ctx, victimId));
+    !quiet &&
+    !!victimId &&
+    (overheard(ctx, attackerId) ?? overheard(ctx, victimId));
   if (told) return told;
   return securitySees(ctx, attackerId, true).length ||
     (victimId && securitySees(ctx, victimId, true).length)

@@ -69,7 +69,8 @@ const SMALL: Shape = {
     ],
     pane: 26,
   },
-  SMALL_BOW = 4;
+  SMALL_BOW = 4,
+  SHOULDER_M = 0.5;
 /** A front of glass that stands upright, from the floor to the edge of the roof,
  * with one bar across: panes as wide as the plates of a curve. */
 const UPRIGHT: Shape = {
@@ -365,6 +366,26 @@ function noseOf(
     });
   const sides: { p: Pt2; run?: number; cheek?: true }[] = [],
     roof: { p: Pt2; step?: true; brow?: true }[] = [];
+  /** Where the glass ends against a side that goes straight back, without room for a slope there: half
+   * a metre of the bow stays roof. Without it the edge of the roof would run out and back on one
+   * line, and the roof is lost. */
+  const shoulder = (p: Pt2, edge: Pt2, bow: Pt2, side: Pt2): Pt2[] => {
+    const [u, v] = [
+      [edge[0] - p[0], edge[1] - p[1]],
+      [side[0] - p[0], side[1] - p[1]],
+    ] as [Pt2, Pt2];
+    if (
+      Math.abs(u[0] * v[1] - u[1] * v[0]) > 0.02 ||
+      u[0] * v[0] + u[1] * v[1] < 0
+    )
+      return [edge];
+    const l = lengthOf(p, bow),
+      in_ = ([x, y]: Pt2): Pt2 => [
+        x + ((bow[0] - p[0]) / l) * SHOULDER_M,
+        y + ((bow[1] - p[1]) / l) * SHOULDER_M,
+      ];
+    return [in_(edge), in_(p)];
+  };
   for (let i = 0; i < n; i++) {
     const p = at(i),
       run = glazed.findIndex(
@@ -374,7 +395,11 @@ function noseOf(
       const { from, edge, head } = glazed[run]!;
       sides.push({ p, run });
       if (i > from) roof.push({ p: edge[i - from]!, brow: true });
-      else if (!head) roof.push({ p, step: true }, { p: edge[0]!, brow: true });
+      else if (!head) {
+        const [first, foot] = shoulder(p, edge[0]!, at(i + 1), at(i - 1));
+        if (foot) roof.push({ p });
+        roof.push({ p: foot ?? p, step: true }, { p: first!, brow: true });
+      }
       continue;
     }
     const before = glazed.findIndex(({ from, count }) => from + count === i),
@@ -383,7 +408,11 @@ function noseOf(
       { head } = glazed[after] ?? {};
     if (tail) sides.push({ p, run: before, cheek: true }, { p: tail });
     else sides.push({ p });
-    if (edge && !tail) roof.push({ p: edge.at(-1)!, step: true });
+    if (edge && !tail) {
+      const [last, foot] = shoulder(p, edge.at(-1)!, at(i - 1), at(i + 1));
+      roof.push({ p: last!, step: true });
+      if (foot) roof.push({ p: foot });
+    }
     roof.push({ p: tail ?? p });
     if (head) {
       sides.push({ p: head, run: after, cheek: true });

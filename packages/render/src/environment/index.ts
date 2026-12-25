@@ -90,6 +90,7 @@ import {
 } from "./shaders";
 import { createBakedSky } from "./baked-sky";
 import { belowJumpSheet, createJumpSky } from "./hyperspace";
+import { createWallLight } from "./jump-light";
 import type { JumpMoment } from "./jump-look";
 /** The sky behind everything. */
 export const SKY_URLS = {
@@ -173,6 +174,7 @@ export function createSpaceEnvironment(
     planetWorker = createPlanetWorkerClient();
   const heroShadows = createPlanetShadows(scene);
   let primaryLight: DirectionalLight | undefined;
+  const wallLight = createWallLight();
   const root = new TransformNode("space-environment", scene);
   const sky = CreateSphere(
     "surrounding-galaxy",
@@ -761,6 +763,8 @@ export function createSpaceEnvironment(
       primaryLight = light;
       heroShadows.setPrimaryLight(light);
     },
+    /** Lamps outside the ship that the walls of a jump colour. */
+    setJumpLamps: wallLight.set,
     /** Disabled/arrival celestial body meshes ready for bounded WebGPU pipeline prewarming. */
     prewarmMeshes(): AbstractMesh[] {
       const meshes = reviewedSystem.prewarmMeshes();
@@ -883,6 +887,7 @@ export function createSpaceEnvironment(
         orientStellarLight(primaryLight, tempStarPos, camera);
       }
       if (primaryLight) primaryLight.direction.negateToRef(light).normalize();
+      wallLight.update(jumped?.light);
       const arrival = arrivalPreload(
         options,
         options.transitArrival,

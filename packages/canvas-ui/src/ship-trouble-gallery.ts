@@ -81,13 +81,44 @@ export const troublePage: KitPage = {
             label: "One lesser fault",
             height: 270,
             draw: (r) =>
-              drawShipTrouble(ui, r, { items: trouble.slice(2, 3) }, {}),
+              drawShipTrouble(
+                ui,
+                r,
+                {
+                  items: trouble.slice(2, 3),
+                  drones: {
+                    title: "Repair drones",
+                    detail: "They use material from the hold",
+                    order: "send",
+                  },
+                },
+                { drones: () => {} },
+              ),
           },
           {
             label: "Little room: the worst stays",
             height: 270,
             draw: (r) =>
               drawShipTrouble(ui, { ...r, h: 130 }, { items: trouble }, {}),
+          },
+          {
+            label: "Drones wait for material",
+            height: 270,
+            draw: (r) =>
+              drawShipTrouble(
+                ui,
+                r,
+                {
+                  items: trouble.slice(1, 3),
+                  drones: {
+                    title: "Drones wait · 2 of 5",
+                    detail: "Bring 4 more alloy sheets",
+                    waiting: true,
+                    order: "resume",
+                  },
+                },
+                { drones: () => {} },
+              ),
           },
         ],
         320,

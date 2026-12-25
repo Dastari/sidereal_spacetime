@@ -10,6 +10,7 @@ import {
   wingToStation,
 } from "@sidereal/sim/station-structure";
 import { putAboard, type stationPlayer } from "./station-smoke";
+import { greet } from "./talk-smoke";
 import { tables } from "../packages/net/src/generated";
 
 const GIVER = "keystone.general",
@@ -51,8 +52,7 @@ export async function questSmoke(
       () => Math.hypot(p.at()[0] - x, p.at()[1] - y) < 0.3,
       `at the counter of ${npcId}`,
     );
-    await reducers.startTalk({ npcId });
-    await wait(() => talk()?.npcId === npcId, `a talk with ${npcId}`);
+    await greet(p, wait, npcId);
   };
   const answer = async () => {
     const { serial, choices } = talk()!,
@@ -111,11 +111,12 @@ export async function questSmoke(
       }
       assert.equal(row()?.state, "ready");
       await talkTo(rule.giver);
-      const { serial, choices } = talk()!,
-        report = words(`${id}-back`, "report"),
-        choice = choices.find((c) => c.text === report);
-      assert.ok(choice, `${report} in ${choices.map((c) => c.text)}`);
-      await reducers.chooseDialogue({ serial, choice: choice.n });
+      const report = words(`${id}-back`, "report");
+      const { serial, choices } = talk()!;
+      await reducers.chooseDialogue({
+        serial,
+        choice: choices.find((c) => c.text === report)!.n,
+      });
       paid += rule.reward.credits ?? 0;
       await wait(() => credits() === began + paid, `${id} paid`);
       if (id !== STORY.at(-1)) await reducers.endTalk({});

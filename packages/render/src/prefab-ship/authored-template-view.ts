@@ -76,6 +76,7 @@ import {
 } from "./fleet-components";
 import { mountExhaust, orbitalExhaust } from "./orbital-exhaust";
 import { gunLamps } from "./gun-lamps";
+import { storeLights } from "./store-lights";
 import { gunPlinth, raisePlate } from "../gun-kit/plinths";
 import { fitBedEnds, headroom, wallAllowance } from "./orbital-fit";
 import { attachCargoFloor } from "./cargo-floor";
@@ -973,13 +974,15 @@ export async function buildAuthoredTemplateView(
         }
         const motion = equipment && machineryMotion(loaded.meshes, controls);
         const guns = equipment && gunLamps(loaded.meshes, controls);
+        const stores = equipment && storeLights(loaded.meshes, controls);
         const observer =
-          (motion || guns || prints?.motion) &&
+          (motion || guns || stores || prints?.motion) &&
           scene.onBeforeRenderObservable.add(() => {
             if (!parent.isEnabled()) return;
             const dt = scene.getEngine().getDeltaTime() / 1000;
             motion?.(dt);
             guns?.(dt);
+            stores?.(dt);
             prints?.motion?.advance(dt, controls);
           });
         banks.push({

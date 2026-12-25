@@ -120,6 +120,14 @@ describe("asteroid mining loop (#1180, #1045)", () => {
       const alice = worldCtx.connectDevPlayer("alice-miner");
       const { shipId } = worldCtx.enterPlayer(alice, "Alice");
       worldCtx.stepWorldTicks(2);
+      // Without the crate it comes with: the hold of this test is a small one.
+      for (const { id } of [
+        ...harness.db.shipCargoContainer.by_ship.filter(shipId),
+      ]) {
+        harness.db.shipCargoContainer.id.delete(id);
+        harness.db.inventoryContainerScope.containerId.delete(id);
+        harness.db.inventoryContainer.id.delete(id);
+      }
 
       // Seat Alice at the helm of Rinsey (2x mining-laser.md + 1x tractor-projector.md).
       const st = harness.db.station.shipId.find(shipId)!;

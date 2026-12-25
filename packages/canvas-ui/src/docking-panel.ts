@@ -87,7 +87,11 @@ const titles: Record<string, string> = {
   departing: "Clear to leave",
 };
 const metres = (n: number) =>
-  n >= 995 ? (n / 1000).toFixed(1) + " km" : Math.round(n) + " m";
+  n >= 1e6
+    ? Math.round(n / 1000).toLocaleString("en-US") + " km"
+    : n >= 995
+      ? (n / 1000).toFixed(1) + " km"
+      : Math.round(n) + " m";
 const readings = ({
   distanceM,
   speedMs,

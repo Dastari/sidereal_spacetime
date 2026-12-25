@@ -3,6 +3,7 @@
  * The ship is either the one its owner uses, or a parked one such as the ships of
  * `operator_install_faction_fleet` (#926). Then its owner may be anywhere else, and stays there.
  */
+import { furnitureName } from "@sidereal/content/furniture-names";
 import {
   SenderError,
   type InferSchema,
@@ -520,6 +521,7 @@ export function applyPrefabReplacement(
       table === "shipRun" ||
       table === "shipPlumes" ||
       table === "shipFuelMeter" ||
+      table === "shipPowerMeter" ||
       table === "shipBurnerMeter"
     ) {
       const named = new Set(
@@ -687,7 +689,12 @@ export function applyPrefabReplacement(
       0,
       prefabComponentCatalogFor(p.target.catalogRevision),
     ))
-      issueEmptySocketStorage(ctx, p.ship.id, socket.key, "Storage crate");
+      issueEmptySocketStorage(
+        ctx,
+        p.ship.id,
+        socket.key,
+        furnitureName(socket.designId),
+      );
   }
   const inv = ctx.db.inventoryState.characterId.find(p.actor.id);
   if (inv && p.items.size) {

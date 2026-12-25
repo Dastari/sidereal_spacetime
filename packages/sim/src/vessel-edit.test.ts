@@ -135,7 +135,7 @@ describe("one step", () => {
       at: [6, 3] as [number, number],
       turn: "starboard" as const,
     };
-    const said = ["Crew bunk SM stands in Wall locker"];
+    const said = ["Crew bunk SM stands in Gear locker"];
     expect(refused(WREN_PLAN, [{ do: "place", ...bunk }])).toEqual(said);
     expect(canPlace(WREN_PLAN, bunk, { catalog }).map((p) => p.text)).toEqual(
       said,

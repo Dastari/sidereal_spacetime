@@ -34,7 +34,8 @@ import {
   nameText,
   type KitIcon,
 } from "./kit/display";
-import { ABILITY_KEYS } from "./ability-bar";
+import { hintWords } from "./kit/display/input-hint";
+import { ABILITY_ACTIONS } from "./ability-bar";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 import { createWindowManager } from "./window-manager";
@@ -253,11 +254,13 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
               width: w - 3 * 52,
             },
           ) + 12;
-        ABILITY_KEYS[ability.seat].forEach((key, n) =>
+        ABILITY_ACTIONS[ability.seat].forEach((action, n) => {
+          const key = hintWords(ui, { action });
           drawButton(
             ui,
             `ability-key-${id}-${n}`,
-            key,
+            // Two controller buttons have no room here: the place, then.
+            key.length < 3 ? key : String(n + 1),
             { x: left + n * 48, y, w: 44, h: 44 },
             () => actions.readyAbility?.(id, n),
             {
@@ -265,11 +268,11 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
               disabled: pending || n === slot || !actions.readyAbility,
               description:
                 n === slot
-                  ? `${ability.name} is on key ${key}`
-                  : `Put ${ability.name} on key ${key}`,
+                  ? `${ability.name} is on ${key}`
+                  : `Put ${ability.name} on ${key}`,
             },
-          ),
-        );
+          );
+        });
       }
       y += 52;
     };

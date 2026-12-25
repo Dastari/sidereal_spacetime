@@ -250,7 +250,7 @@ function isDriveMountDamaged(
   return false;
 }
 
-function isShipInAnyGate(
+export function isShipInAnyGate(
   db: Pick<Context["db"], "transitGateState">,
   shipId: string,
 ): boolean {

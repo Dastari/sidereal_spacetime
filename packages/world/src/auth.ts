@@ -8,6 +8,8 @@ import {
   t,
 } from "spacetimedb/server";
 import { Identity } from "spacetimedb";
+import { quickIdentities } from "./identity-compare";
+import { leaveOutQueryBuilder } from "./view-query-builder";
 import type world from "./index";
 import { GAME_AUTH_POLICY } from "../../content/src/auth-policy";
 import { classifyVerifiedClaims } from "../../sim/src/auth-policy";
@@ -187,7 +189,11 @@ export function gameView<R, C extends ReadContext = ReadContext>(
   view: (ctx: C) => R[],
 ) {
   // `ctx.db.character` reads the exact position only when the view uses it (character-place.ts).
-  return (ctx: C): R[] => (canReadGame(ctx) ? view(placedContext(ctx)) : []);
+  return (ctx: C): R[] => {
+    quickIdentities(ctx.sender);
+    leaveOutQueryBuilder();
+    return canReadGame(ctx) ? view(placedContext(ctx)) : [];
+  };
 }
 export function clearOwner(
   ctx: Context,
