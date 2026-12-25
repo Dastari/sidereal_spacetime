@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { isPartOf, placeOnScreen } from "./target-view";
+import { isPartOf, placeOnScreen, underPanels } from "./target-view";
 
 it("takes the parts of the target, not the sky around it or its neighbour", () => {
   const gate = { x: 100, y: 0, z: 0, radius: 50 };
@@ -24,4 +24,24 @@ it("puts the picture where the window has its hole, also when it is scrolled", (
   expect(
     placeOnScreen(at, { x: 0, y: 200, w: 400, h: 100 }, screen),
   ).toBeUndefined();
+});
+
+it("lies over the aim lines and under the panels", () => {
+  const own = { name: "target-view" },
+    layers = [
+      { name: "last-picture" },
+      { name: "game-interface-marks" },
+      { name: "game-interface" },
+      own,
+    ];
+  underPanels(layers, own);
+  expect(layers.map(({ name }) => name)).toEqual([
+    "last-picture",
+    "game-interface-marks",
+    "target-view",
+    "game-interface",
+  ]);
+  const alone = [{ name: "other" }, own];
+  underPanels(alone, own);
+  expect(alone[0]).toBe(own);
 });

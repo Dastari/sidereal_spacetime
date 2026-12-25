@@ -86,6 +86,14 @@ export function placeOnScreen(
   };
 }
 
+/** Layers are drawn in this order: over the aim lines, which would run through
+ * the picture, and under the panels, which have a hole for it. */
+export function underPanels<T extends { name: string }>(layers: T[], own: T) {
+  layers.splice(layers.indexOf(own), 1);
+  const panels = layers.findIndex(({ name }) => name === "game-interface");
+  layers.splice(Math.max(0, panels), 0, own);
+}
+
 export function createTargetView(
   scene: Scene,
   camera: ArcRotateCamera,
@@ -121,8 +129,7 @@ export function createTargetView(
     const layer = new Layer("target-view", null, scene, false);
     layer.texture = texture;
     layer.applyPostProcess = false;
-    // Layers are drawn in this order: under the interface.
-    scene.layers.unshift(...scene.layers.splice(scene.layers.indexOf(layer)));
+    underPanels(scene.layers, layer);
     return {
       texture,
       eye,
