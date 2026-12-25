@@ -95,7 +95,7 @@ type Command = {
 };
 /** Short enough to read beside a crate that is being dragged. */
 const placementReasons: Partial<Record<CargoValidationErrorCode, string>> = {
-  overlap: "Another container occupies this footprint.",
+  overlap: "Another container is there.",
   out_of_bounds: "Outside the deck.",
 };
 const integer = (input: string) =>

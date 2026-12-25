@@ -184,7 +184,7 @@ test("personal tractor actions call engage, pull, rotate, snap, and release with
 });
 
 test("a crate in the own beam shows the place that the command sends, or why there is none", async () => {
-  const wren = prefabById("fed.s.wren")!;
+  const wren = prefabById("fed.s.wren-plan")!;
   const toShip = prefabToShipMetres(wren);
   // The middle of a one metre crate on the cells 5..6 by -2..-1 of the hold.
   const [holdX, holdY] = toShip([5.6, -1.4]);
