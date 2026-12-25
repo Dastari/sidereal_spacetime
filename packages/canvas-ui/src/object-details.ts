@@ -111,6 +111,8 @@ export function placementActionRows(
 export interface ObjectDetailsState {
   fireGroup?: number;
   barrelMode?: "rotating" | "salvo";
+  /** Barrels of the gun, and the time between two rounds. */
+  barrels?: { count: number; periodS: number };
   canChangeMode?: boolean;
   placement?: ObjectPlacementState;
   placementId: string;
@@ -459,12 +461,13 @@ export function createObjectDetailsUI(
     if (!state.barrelMode) return y - r.y;
     y += 12;
     heading("Barrels");
+    const { count, periodS } = state.barrels ?? { count: 3, periodS: 0.75 };
     const w = (r.w - 8) / 2;
     (["rotating", "salvo"] as const).forEach((mode, i) =>
       drawButton(
         ui,
         "fire-mode-" + mode,
-        i ? "Salvo ×3" : "Rotating",
+        i ? `Salvo ×${count}` : "Rotating",
         { x: r.x + (w + 8) * i, y, w, h },
         () => {
           if (
@@ -483,8 +486,8 @@ export function createObjectDetailsUI(
             : "Take the helm to change this",
           a11y: {
             description: i
-              ? "Three rounds every 2.25 s"
-              : "One round every 0.75 s",
+              ? `${count} rounds every ${+(count * periodS).toFixed(2)} s`
+              : `One round every ${periodS} s`,
           },
         },
       ),

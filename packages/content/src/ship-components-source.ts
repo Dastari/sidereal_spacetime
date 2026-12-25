@@ -1323,7 +1323,7 @@ const weaponKinds: WeaponKind[] = [
     cost: [3000, 7200, 16000, 38000],
     buildTimeS: [90, 180, 360, 900],
     notes:
-      "Versatile ballistic mount; twin barrels fire together (damage per projectile). Size XL has four barrels that fire one after the other or all at once.",
+      "Versatile ballistic mount; twin barrels fire together (damage per projectile).",
   },
   {
     kind: "laser-cannon",

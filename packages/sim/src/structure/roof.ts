@@ -863,6 +863,102 @@ function seatFrames(pen: Pen, seats: readonly StructureMount[], top: number) {
         [top, top + 3],
         { skip: "<", soft: EDGE },
       );
+    if (w >= CAPITAL && d >= CAPITAL)
+      capitalMount(pen, [(x + w / 2) * 16, (y + d / 2) * 16], w * 8, top);
+  }
+}
+/** Tiles from which on a mount has a bed of its own (#1047). */
+const CAPITAL = 6;
+/** The bed of a capital gun, whose foot fills only the middle of its mount: four pale
+ * shoes with a dark one between each two, a lamp in each, marks on the side it looks to. */
+function capitalMount(pen: Pen, [cx, cy]: Pt2, half: number, top: number) {
+  const inner = 33,
+    outer = half - 2.6,
+    at =
+      (quarter: number) =>
+      ([out, along]: Pt2): Pt2 => {
+        const [c, s] = [
+          [1, 0],
+          [0, 1],
+          [-1, 0],
+          [0, -1],
+        ][quarter] as Pt2;
+        return [cx + c * out - s * along, cy + s * out + c * along];
+      };
+  for (let k = 0; k < 4; k++) {
+    const to = at(k),
+      put = (
+        part: string,
+        slot: StructureSlot,
+        points: Pt2[],
+        up: Range,
+        role: "frame" | "light" | "paint" = "frame",
+      ) =>
+        pen.prism(part, role, slot, "up", points.map(to), up, {
+          skip: "<",
+          ...(role === "frame" && { soft: HEAVY, skin: "plain" }),
+        });
+    put(
+      "mount.shoe",
+      "primary",
+      [
+        [inner, -17],
+        [outer, -25],
+        [outer, 25],
+        [inner, 17],
+      ],
+      [top, top + 9],
+    );
+    // A dark block with a lamp stands on the middle of the shoe.
+    put(
+      "mount.lock",
+      "secondary",
+      [
+        [inner + 2, -8],
+        [outer - 1.5, -8],
+        [outer - 1.5, 8],
+        [inner + 2, 8],
+      ],
+      [top + 9, top + 12],
+    );
+    put(
+      "mount.lamp",
+      "emit_a",
+      [
+        [outer - 5, -5],
+        [outer - 3, -5],
+        [outer - 3, 5],
+        [outer - 5, 5],
+      ],
+      [top + 12, top + 12.6],
+      "light",
+    );
+    if (!k)
+      for (const m of [-17, 11])
+        put(
+          "mount.mark",
+          "accent",
+          [
+            [inner + 3, m],
+            [outer - 2, m],
+            [outer - 2, m + 6],
+            [inner + 3, m + 6],
+          ],
+          [top + 9, top + 10],
+        );
+    // The corner between two shoes: a bolted block of steel.
+    put(
+      "mount.corner",
+      "metal",
+      [
+        [inner - 3, inner - 3],
+        [outer, 29],
+        [outer, outer - 6],
+        [outer - 6, outer],
+        [29, outer],
+      ],
+      [top, top + 6],
+    );
   }
 }
 

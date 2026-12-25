@@ -2372,6 +2372,11 @@ export default function App({
       prefabDetails.name =
         row.barrelCount === 4 ? "Quad autocannon XL" : "Triple autocannon LG";
       prefabDetails.barrelMode = row.mode;
+      prefabDetails.barrels = {
+        count: row.barrelCount,
+        periodS:
+          row.cooldownMs / 1000 / (row.mode === "salvo" ? row.barrelCount : 1),
+      };
       prefabDetails.canChangeMode = seated;
     }
     prefabDetails.fireGroup = assignedGroup(inspected, bindings);

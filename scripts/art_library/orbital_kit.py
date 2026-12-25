@@ -550,7 +550,8 @@ def export(part, folder):
             radius = cells / 2 - 0.125
             lo[i], hi[i] = max(-radius, lo[i]), min(radius, hi[i])
         source = dict(
-            boundsMin=lo, boundsMax=[*hi[:2], min(hi[2], 37 / 16)], triangles=16000
+            boundsMin=lo, boundsMax=[*hi[:2], min(hi[2], 37 / 16)],
+            triangles=32000 if part.name.endswith(".xxl") else 16000,  # two drums side by side
         )
     if part.name == "medical.infusion":
         source = dict(
@@ -653,7 +654,7 @@ def main():
     parts += salvage(Block)
     from orbital_reactor import reactor
 
-    parts += [reactor(Block, s) for s in ("sm", "md", "lg", "xl")]
+    parts += [reactor(Block, s) for s in ("sm", "md", "lg", "xl", "xxl")]
     from orbital_drives import drive
     from orbital_lift import lift
     from orbital_sensors import sensors

@@ -55,6 +55,7 @@ import { mountDisabled } from "./ship-shields";
 import { spawnMissiles, visibleMissiles, type Payload } from "./missile-flight";
 import {
   canTraverseMount,
+  HEAVY_AUTOCANNONS,
   interceptOrdnance,
   weaponCycle,
   remainingWeaponHeat,
