@@ -19,6 +19,7 @@ vi.mock("./rules/quests", async (original) => ({
 }));
 
 import { SenderError } from "spacetimedb/server";
+import { prefabById } from "@sidereal/content/prefabs";
 import { hullSurfaceAt } from "@sidereal/sim/eva";
 import { SALVAGE_LIMITS } from "@sidereal/sim/salvage";
 import { buildHandheldDisplayPolicy } from "@sidereal/sim/inventory-slot-policy";
@@ -28,6 +29,7 @@ import {
   holdHasRoom,
   layScrap,
   lootSalvageItem,
+  spawnMiningPiece,
   spawnCorpseSalvage,
   spawnShipWreckSalvage,
   visibleSalvageContainers,
@@ -930,6 +932,87 @@ describe("salvage world authority", () => {
     }
   });
 
+  it("ore fills the open stacks of a crate, up to its last cell", () => {
+    const { db, ctxFor } = makeFixture();
+    const ctx = ctxFor(OWNER);
+    db.constructionInstance.insert({
+      id: "ship-1",
+      owner: OWNER,
+      revision: 92n,
+      documentJson: JSON.stringify({
+        prefab: {
+          document: prefabById("ind.m.mule-plan"),
+          catalog: "ship-components-v1@1",
+        },
+      }),
+    });
+    db.shipCargoContainer.insert({
+      id: "crate",
+      shipId: "ship-1",
+      sizeClass: "cargo-crate-large",
+      ...gridCorner(db as any, "ship-1"),
+      quarterTurns: 0,
+      revision: 1n,
+    });
+    db.inventoryContainer.insert({
+      id: "crate",
+      kind: "grid",
+      width: 16,
+      height: 12,
+      maxMassKg: 3600,
+      shipId: "ship-1",
+    });
+    const goods = () =>
+      [...db.inventoryItem.by_container.filter("crate")] as Row[];
+    const cut = (units: number, materialId = "water-ice") => {
+      const pile = spawnMiningPiece(ctx, {
+        rockId: "rock",
+        materialId,
+        materialName: "Ice",
+        units,
+        systemId: "sys-1",
+        x: 0,
+        y: 0,
+        theme: "",
+        ttlMicros: 1_000_000_000n,
+      })!;
+      const cause = { causationId: "test", actorId: "char-owner" };
+      const result = holdHasRoom(ctx, pile, "ship-1")
+        ? collectPile(ctx, pile.id, "ship-1", cause, 24)
+        : undefined;
+      const [outside] = db.inventoryItem.by_container.filter(pile.containerId);
+      return { result, left: outside?.quantity ?? 0 };
+    };
+    // A hundred pieces of a rock are one stack after the other, not a hundred stacks.
+    for (let i = 0; i < 100; i++)
+      expect(cut(3)).toEqual({ result: { moved: 1, done: true }, left: 0 });
+    const most = Math.max(...goods().map((i) => i.quantity));
+    expect(goods()).toHaveLength(Math.ceil(300 / most));
+    expect(goods().reduce((n, i) => n + i.quantity, 0)).toBe(300);
+    expect([...db.inventoryItemMembership.iter()]).toHaveLength(goods().length);
+
+    // A stack of another revision is not touched, and the crate takes goods up to its last cell.
+    const full = goods()[0];
+    for (const { id } of goods()) db.inventoryItem.id.delete(id);
+    for (let i = 0; i < 191; i++)
+      db.inventoryItem.insert({
+        ...full,
+        id: `cell-${i}`,
+        definitionId: "iron-ore",
+        quantity: 1,
+        x: i % 16,
+        y: Math.floor(i / 16),
+      });
+    db.inventoryItemPin.insert({
+      itemId: "cell-0",
+      itemRevision: 99n,
+      weaponRevision: 0n,
+      source: "salvage",
+    });
+    expect(cut(most).left).toBe(0);
+    expect(goods()).toHaveLength(192);
+    expect(cut(1)).toEqual({ result: undefined, left: 1 });
+  });
   it("fairly expires salvage rows beyond row 256 via indexed due-time schedule without starving", () => {
     const { db, ctxFor, setNow } = makeFixture();
     const ctx = ctxFor(OWNER);
