@@ -126,6 +126,8 @@ import {
   fieldAsteroid,
   systemMapEdit,
 } from "./system-map-tables";
+import { asteroidRockState } from "./asteroid-field-tables";
+import { nearbyFieldRocksForMover, stepFieldRespawns } from "./asteroid-fields";
 import * as systemMap from "./system-map";
 import { migrateSolarSystem } from "./solar-system-migration";
 import { constructionCargoAssembly } from "./construction-cargo-assembly-tables";
@@ -920,6 +922,7 @@ const db = schema(
     systemMapDefinition,
     systemMapEdit,
     fieldAsteroid,
+    asteroidRockState,
     worldSystem,
     celestialMigrationReceipt,
     shipWorldMotion,
@@ -2290,8 +2293,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         }
       }
     }
-    const stepSystem = (id: string) =>
-      stepSharedWorld(ctx, id, {
+    const stepSystem = (id: string) => {
+      stepFieldRespawns(ctx.db, id, ctx.timestamp.microsSinceUnixEpoch);
+      return stepSharedWorld(ctx, id, {
         preRead: {
           shipExists: (shipId) => {
             if (shipExistsCache.has(shipId))
@@ -2373,8 +2377,10 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           inLightShips
             ? inLightShips.has(shipId)
             : isShipInTheLight(ctx.db, shipId),
-        fixedBodies: (systemId, ships) =>
-          stationHull.stationBodies(ctx.db, systemId, ships),
+        fixedBodies: (systemId, movers) =>
+          stationHull.stationBodies(ctx.db, systemId, movers),
+        fixedObstaclesForMover: (systemId, mover) =>
+          nearbyFieldRocksForMover(ctx.db, systemId, mover),
         hullForShip: (shipId) =>
           shipLogic.shipPrefabBindingOfInstance(instanceOf(shipId))?.eva,
         stationKeeping: (shipId) =>
@@ -2481,6 +2487,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           );
         },
       });
+    };
     const physics = stepSystem(HOME_SYSTEM);
     for (const id of starSystem.systemsWithShips(ctx.db).slice(1)) {
       const { bodyCount, changedMotions, impacts } = stepSystem(id);

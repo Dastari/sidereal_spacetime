@@ -144,6 +144,7 @@
     "./flight-frame": "./src/flight-frame.ts",
     "./flight-angle": "./src/flight-angle.ts",
     "./system-map": "./src/system-map.ts",
+    "./asteroid-fields": "./src/asteroid-fields.ts",
     "./space-background": "./src/space-background.ts",
     "./zones": "./src/zones.ts",
     "./zone-path": "./src/zone-path.ts",
