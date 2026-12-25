@@ -203,20 +203,22 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
         [x0, y1],
       ] as const
     ).map(frame.toWorld);
-  const hull = prefabBounds(design.original.volumes.map(volumeGeometry));
-  // The hull keeps its size in the first version, and so the camera its stage.
-  const camera = createBuilderCamera(
-    {
-      hull: corners(hull),
-      plan: corners(host.border?.(design.original).rect ?? around(hull)),
-      ...{ floorM: ship.pose.floorM, topM: 2.5, heading: ship.pose.heading },
-    },
-    () => ({
-      ...{ width: ui.width, height: ui.height },
-      clear: designerLayout(ui.width, ui.height).world,
-    }),
-    still,
-  );
+  const makeCamera = () => {
+    const hull = prefabBounds(design.original.volumes.map(volumeGeometry));
+    return createBuilderCamera(
+      {
+        hull: corners(hull),
+        plan: corners(host.border?.(design.original).rect ?? around(hull)),
+        ...{ floorM: ship.pose.floorM, topM: 2.5, heading: ship.pose.heading },
+      },
+      () => ({
+        ...{ width: ui.width, height: ui.height },
+        clear: designerLayout(ui.width, ui.height).world,
+      }),
+      still,
+    );
+  };
+  let camera = makeCamera();
   /** A point of the page to the plan, at a height above the floor. */
   const planAt = (clientX: number, clientY: number, z = 0) => {
     const at = renderer.freeCameraView.ground(
@@ -598,11 +600,18 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     },
     /** Another ship on the bench, or the same one after it was built. */
     show(next: BenchShip) {
+      const prevPose = ship.pose;
       ship = next;
       ({ design } = ship);
       frame = planFrame(host.builtDocument?.() ?? design.original, ship.pose);
       builtRef = host.builtDocument?.() ?? design.original;
       before = statsOf(design, design.original);
+      if (
+        Math.hypot(ship.pose.x - prevPose.x, ship.pose.y - prevPose.y) > 1e-4 ||
+        Math.abs(ship.pose.heading - prevPose.heading) > 1e-4
+      ) {
+        camera = makeCamera();
+      }
       shelf = undefined;
       shown = "";
       changed();
