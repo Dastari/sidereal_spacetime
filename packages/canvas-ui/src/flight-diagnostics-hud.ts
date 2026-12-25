@@ -1,5 +1,5 @@
 import type { GameUIState } from "./index";
-import { routeLabel } from "./tactical-map";
+import { visualStateEqual } from "./toolkit";
 
 // Only for the normal HUD's repaint comparison. The controller, map, open
 // windows and input handlers retain the latest full precision server rows.
@@ -12,10 +12,6 @@ export function flightHudPixels(s: GameUIState) {
     x: undefined,
     y: undefined,
     revision: undefined,
-    route:
-      s.tactical?.waypoint && s.x !== undefined && s.y !== undefined
-        ? routeLabel(s.tactical, { x: s.x, y: s.y })
-        : undefined,
     speed: s.speed?.toFixed(1),
     heading: s.heading === undefined ? undefined : Math.round(s.heading) % 360,
     factions: !!s.factions?.rows.length,
@@ -41,4 +37,32 @@ export function flightHudPixels(s: GameUIState) {
       ),
     },
   };
+}
+
+/** Speed, heading, fuel and power change with nearly every row in flight, and
+ * stand in one plate. True when nothing else on the HUD changed, and nothing
+ * on it runs on a clock, so that plate alone can be painted again. */
+export function onlyReadingsDiffer(prev: GameUIState, next: GameUIState) {
+  if (
+    next.suitWarning ||
+    next.effects?.length ||
+    next.shipHud?.dark?.row ||
+    !prev.shipHud !== !next.shipHud
+  )
+    return false;
+  const was = flightHudPixels(prev),
+    now = flightHudPixels(next);
+  return visualStateEqual(
+    {
+      ...was,
+      speed: now.speed,
+      heading: now.heading,
+      shipHud: was.shipHud && {
+        ...was.shipHud,
+        grid: now.shipHud!.grid,
+        propellant: now.shipHud!.propellant,
+      },
+    },
+    now,
+  );
 }

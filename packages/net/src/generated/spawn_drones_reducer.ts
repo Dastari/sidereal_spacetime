@@ -18,4 +18,5 @@ export default {
   armourId: __t.string(),
   fire: __t.string(),
   returns: __t.string(),
+  side: __t.string(),
 };

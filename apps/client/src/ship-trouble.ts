@@ -1,0 +1,283 @@
+/**
+ * What is wrong with the ship around the player, worst first, and the clock of a repair by hand
+ * (#422). Reads accepted rows only; the server checks reach, material and time again.
+ */
+import type {
+  ShipTrouble,
+  ShipTroubleState,
+} from "@sidereal/canvas-ui/ship-trouble";
+import type {
+  PrefabComponentCatalog,
+  ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
+import {
+  COMPARTMENT_PRESSURE,
+  isBreathablePressure,
+} from "@sidereal/sim/compartment-pressure";
+import {
+  HAND_REPAIR_ENDS,
+  HAND_REPAIR_REACH_M,
+  type HandRepairOutcome,
+} from "@sidereal/sim/hand-repair";
+import { hullHoles } from "@sidereal/sim/hull-holes";
+import {
+  planRectToShip,
+  prefabComponentDefinition,
+  prefabShipObjects,
+} from "@sidereal/sim/prefab-deck-objects";
+import {
+  voxelToMetresCenter,
+  type VoxelCoord,
+} from "@sidereal/sim/ship-voxel-damage";
+import { nearestRoom, partDistanceM, shipSideLabel } from "./ship-repair-fit";
+
+type Prefab = { doc: ShipPrefabDocumentV1; catalog: PrefabComponentCatalog };
+interface DamagedPart {
+  objectId: string;
+  componentId: string;
+  hp: number;
+}
+export interface ShipReadings {
+  prefab: Prefab | undefined;
+  /** Of this ship only. */
+  parts: Iterable<DamagedPart>;
+  cells: Iterable<VoxelCoord & { id: string; integrity: number }>;
+  rooms: Iterable<{ compartmentId: string; pressureKpa: number }>;
+  routes: Iterable<{ routeId: string; networkKind: string; severed: boolean }>;
+  /** Where the player is in the frame of the ship. */
+  at?: { x: number; y: number };
+}
+
+/** Kinds of parts, what fails with them, and their place in line. */
+const PARTS: Readonly<
+  Record<
+    string,
+    readonly [rank: number, effect: string, icon: ShipTrouble["icon"]]
+  >
+> = {
+  reactor: [1, "No power on the ship", "reactor"],
+  helm: [2, "Nobody can steer or fire", "helm"],
+  "computer-core": [4, "The flight computer is off", "computer"],
+  "life-support": [5, "Air is not renewed", "life-support"],
+  "thrust-block": [6, "Less thrust", "thruster"],
+  "ion-drive": [6, "Less thrust", "thruster"],
+  "resonance-drive": [6, "Less thrust", "thruster"],
+  rcs: [7, "Turns badly", "thruster"],
+  "vtol-thruster": [7, "Turns badly", "thruster"],
+  "shield-generator": [8, "No shield", "shield-broken"],
+  "shield-emitter": [8, "No shield", "shield-broken"],
+  battery: [9, "Less stored power", "power-cell"],
+  capacitor: [9, "Less stored power", "power-cell"],
+};
+const LAST = 10;
+/** Air leaves through this many holes faster than life support brings it. */
+const LOSING_HOLES =
+  (COMPARTMENT_PRESSURE.fullLeakHullCells *
+    COMPARTMENT_PRESSURE.repressurizeRateKpaPerSec) /
+  COMPARTMENT_PRESSURE.depressurizeRateKpaPerSec;
+const metres = (m: number) => (m < 10 ? m.toFixed(1) : m.toFixed(0)) + " m";
+const placeOf = (x: number, y: number, distance: number) =>
+  `${shipSideLabel(x, y)}${Number.isFinite(distance) ? ` · ${metres(distance)}` : ""}`;
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The list for the plate, worst first: the air where the player stands, the reactor, the helm,
+ * other open rooms, then parts and pipes. */
+export function shipTroubles(ship: ShipReadings): ShipTrouble[] {
+  const { prefab, at } = ship;
+  const found: { rank: number; distance: number; item: ShipTrouble }[] = [];
+  const pressures = new Map(
+    Array.from(ship.rooms, (r) => [r.compartmentId, r.pressureKpa]),
+  );
+  // Holes, by room.
+  const rooms = new Map<
+    string,
+    {
+      name: string;
+      deck: number;
+      holes: { id: string; x: number; y: number; d: number }[];
+    }
+  >();
+  for (const cell of hullHoles(ship.cells)) {
+    const [x, y] = voxelToMetresCenter(cell);
+    const room = nearestRoom(x, y, cell.deckIndex, prefab?.doc),
+      key = room?.id ?? `deck-${cell.deckIndex}`;
+    let entry = rooms.get(key);
+    if (!entry)
+      rooms.set(
+        key,
+        (entry = {
+          name: room?.label?.trim() || `Deck ${cell.deckIndex + 1}`,
+          deck: cell.deckIndex,
+          holes: [],
+        }),
+      );
+    entry.holes.push({
+      id: cell.id,
+      x,
+      y,
+      d: at ? Math.hypot(x - at.x, y - at.y) : Infinity,
+    });
+  }
+  for (const [id, { name, deck, holes }] of rooms) {
+    holes.sort((a, b) => a.d - b.d);
+    const near = holes[0]!,
+      kPa = pressures.get(id),
+      unsafe = kPa !== undefined && !isBreathablePressure(kPa),
+      losing = kPa !== undefined && holes.length > LOSING_HOLES,
+      here = !!at && nearestRoom(at.x, at.y, deck, prefab?.doc)?.id === id;
+    found.push({
+      rank: here ? 0 : 3,
+      distance: near.d,
+      item: {
+        id: `room:${id}`,
+        icon: "hull",
+        title: `${sentence(name)}: ${holes.length === 1 ? "hole in the hull" : `${holes.length} holes in the hull`}`,
+        detail: [
+          unsafe
+            ? "No air to breathe"
+            : kPa === undefined
+              ? "Open to space"
+              : `${losing ? "Losing air" : "Air holds"}, ${Math.floor(kPa)} kPa`,
+          placeOf(near.x, near.y, near.d),
+        ].join(" · "),
+        danger: unsafe || losing,
+        ...(losing &&
+          kPa! > COMPARTMENT_PRESSURE.vacuumThresholdKpa && {
+            losingAir: true,
+          }),
+        ...(near.d <= HAND_REPAIR_REACH_M && { patch: near.id }),
+      },
+    });
+  }
+  const objects =
+    prefab &&
+    new Map(
+      prefabShipObjects(prefab.doc, prefab.catalog).map((o) => [o.id, o]),
+    );
+  const broken = [...ship.parts].filter((p) => p.hp <= 0),
+    lost = new Set(broken.map((p) => p.objectId));
+  /** Another part of the same kind still does the work. */
+  const spare = (kind: (id: string) => boolean) =>
+    prefab?.doc.mounts.some(
+      (m) => kind(m.component) && !lost.has(`mount:${m.id}`),
+    );
+  for (const part of broken) {
+    const object = objects?.get(part.objectId);
+    if (!object) continue;
+    const spec = prefabComponentDefinition(
+        part.componentId,
+        prefab!.catalog.revision,
+      ),
+      helm = part.componentId.startsWith("console.navigation."),
+      kind = helm ? "helm" : (spec?.kind ?? ""),
+      [min, , max] = planRectToShip(prefab!.doc, [
+        object.min[0],
+        object.min[1],
+        object.max[0],
+        object.max[1],
+      ]) as [number, number][];
+    const distance = at ? partDistanceM(at, prefab!.doc, object) : Infinity,
+      vital =
+        (helm && !spare((id) => id.startsWith("console.navigation."))) ||
+        (kind === "reactor" && !spare((id) => id.startsWith("reactor.")));
+    const [rank, effect, icon] = PARTS[kind] ?? [LAST, "", "wrench"];
+    found.push({
+      rank: vital || rank > 3 ? rank : LAST,
+      distance,
+      item: {
+        id: part.objectId,
+        icon,
+        title: `${spec?.name ?? "Part"}: broken`,
+        detail: [
+          vital || rank > 3 ? effect : "Another one still works",
+          placeOf((min![0] + max![0]) / 2, (min![1] + max![1]) / 2, distance),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        danger: vital,
+        ...(distance <= HAND_REPAIR_REACH_M && { patch: part.objectId }),
+      },
+    });
+  }
+  for (const route of ship.routes)
+    if (route.severed)
+      found.push({
+        rank: LAST + 1,
+        distance: Infinity,
+        item: {
+          id: `route:${route.routeId}`,
+          icon: "plug",
+          title: `${sentence(route.networkKind)} line: cut`,
+          detail: "Splice it in the ship systems",
+          danger: false,
+        },
+      });
+  return found
+    .sort((a, b) => a.rank - b.rank || a.distance - b.distance)
+    .map(({ item }) => item);
+}
+
+/** The `own_hand_repair` row. */
+export interface OwnHandRepairRow {
+  characterId: string;
+  targetId: string;
+  kits: number;
+  startedMicros: bigint;
+  finishMicros: bigint;
+  sequence: bigint;
+  outcome: string;
+}
+/** Turns accepted server times into moments on this device's clock, from when a change arrives; a
+ * device clock that is minutes wrong still shows a true wait. */
+export function createHandRepairClock(
+  now = () => performance.now(),
+  wallMicros = () => BigInt(Date.now()) * 1000n,
+) {
+  let character = "",
+    start = 0n,
+    sequence = 0n;
+  let state: Pick<ShipTroubleState, "work" | "ended"> = {};
+  return {
+    read(row: OwnHandRepairRow | undefined, characterId: string | undefined) {
+      if (!characterId) {
+        character = "";
+        return (state = {});
+      }
+      const first = character !== characterId;
+      if (first) {
+        character = characterId;
+        state = {};
+        start = 0n;
+        sequence = row?.sequence ?? 0n;
+      }
+      if (!row) return state;
+      const begun = row.targetId ? row.startedMicros : 0n;
+      if (begun !== start) {
+        start = begun;
+        if (begun) {
+          const from =
+            now() -
+            (first ? Math.max(0, Number(wallMicros() - begun) / 1000) : 0);
+          state = {
+            work: {
+              label: row.kits ? "Repairing" : "Patching",
+              startedAt: from,
+              finishAt: from + Number(row.finishMicros - begun) / 1000,
+            },
+          };
+        } else state = {};
+      }
+      if (row.sequence !== sequence) {
+        sequence = row.sequence;
+        const text = Object.hasOwn(HAND_REPAIR_ENDS, row.outcome)
+          ? HAND_REPAIR_ENDS[row.outcome as HandRepairOutcome]
+          : "Repair stopped";
+        state = {
+          ...state,
+          ended: { at: now(), text, good: row.outcome === "done" },
+        };
+      }
+      return state;
+    },
+  };
+}

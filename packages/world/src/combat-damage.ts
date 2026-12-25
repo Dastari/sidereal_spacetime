@@ -39,6 +39,7 @@ import {
   hitCharacter,
   mitigateCharacterDamage,
   settledVitals,
+  MAX_CHARACTER_ARMOR_MITIGATION,
   REGEN_PER_SECOND,
   conditionOf,
   type CharacterTarget,
@@ -48,7 +49,10 @@ import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { wakeShipPower } from "./ship-rest";
 import { releaseForDeath, vitalsOf } from "./character-death";
-import { effectsOf, payShipDestroyed } from "./progression";
+import { ABILITY_RULES } from "@sidereal/content/progression";
+import { guardianOf } from "./cover";
+import { bracedUntil, effectsOf, hasTalent, stopDose } from "./ability-state";
+import { settleShipLoss } from "./ship-lost";
 import { wornFigures } from "./item-gear";
 import { figuresNow, noRecoveryUntil } from "./substances";
 import { recordLifecycleEvent, type LifecycleCause } from "./lifecycle";
@@ -63,6 +67,7 @@ import { activeCharacterFor } from "./active-character";
 import { interruptJumpDriveOnHit } from "./gate-hold";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
+import { noteShipWounds } from "./ship-wounds";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 /** Stored condition (a hit or respawn commits it in the same transaction); enforcement reads this.
@@ -208,7 +213,9 @@ export function damageCharacter(
   const bypassArmor = options?.bypassArmor ?? implicitEvaImpactBypass;
   const mitigation =
     !bypassArmor && damage > 0
-      ? equippedArmorMitigationFor(ctx, characterId)
+      ? bracedUntil(ctx.db, characterId, now)
+        ? MAX_CHARACTER_ARMOR_MITIGATION
+        : equippedArmorMitigationFor(ctx, characterId)
       : 0;
   const armorPenetration =
     !bypassArmor && options?.armorPenetration !== undefined
@@ -220,7 +227,7 @@ export function damageCharacter(
     passed > 0
       ? mitigateCharacterDamage(passed, mitigation, armorPenetration)
       : passed;
-  const effectiveDamage = bypassArmor
+  const landed = bypassArmor
     ? weakened
     : takeStrike(ctx, characterId, {
         damage: weakened,
@@ -229,6 +236,18 @@ export function damageCharacter(
         byPerson: !!cause?.actorId && cause.actorId !== characterId,
         strike: options?.strike,
       });
+  // Cover Me: a share of what is left after armour lands on the guardian, and is never passed on.
+  const guardian =
+      cause && !bypassArmor && landed > 0
+        ? guardianOf(ctx, characterId)
+        : undefined,
+    covered =
+      guardian && !weaponPassesOver(ctx, guardian)
+        ? landed * ABILITY_RULES.coverShare
+        : 0;
+  if (covered)
+    damageCharacter(ctx, guardian!, covered, cause, { bypassArmor: true });
+  const effectiveDamage = landed - covered;
   const result = hitCharacter(baseVitals, effectiveDamage, now);
   const next = {
     characterId,
@@ -239,6 +258,7 @@ export function damageCharacter(
   };
   if (row) ctx.db.characterVitals.characterId.update(next);
   else ctx.db.characterVitals.insert(next);
+  if (result.applied > 0) stopDose(ctx.db, characterId);
   // One lifecycle event per applied hit: the killing hit is the death.
   if (result.applied > 0)
     recordLifecycleEvent(
@@ -258,8 +278,13 @@ export function damageCharacter(
         health: result.vitals.health,
       },
     );
-  if (result.killed) releaseForDeath(ctx, characterId);
-  else if (result.applied > 0 && !bypassArmor)
+  if (result.killed) {
+    releaseForDeath(ctx, characterId);
+    const shipId = ctx.db.character.id.find(characterId)?.shipId;
+    // The last one who could have saved a ship without power.
+    if (shipId)
+      settleShipLoss(ctx, shipId, { causationId: "crew-lost:" + shipId });
+  } else if (result.applied > 0 && !bypassArmor)
     raiseShield(
       ctx,
       characterId,
@@ -400,6 +425,7 @@ export function handleShipDestruction(
   shipId: string,
   cause: LifecycleCause = { causationId: "ship-destroyed:" + shipId },
   lootTableJson?: string,
+  lootLevel?: number,
 ) {
   if (
     !shipId ||
@@ -453,6 +479,7 @@ export function handleShipDestruction(
     lootY,
     lootTableJson,
     cause,
+    lootLevel,
   );
 
   if (!alreadyActive && ctx.db.objectLifecycle) {
@@ -539,6 +566,7 @@ export function damageComponent(
     };
     if (row) ctx.db.shipComponentDamage.id.update(next);
     else ctx.db.shipComponentDamage.insert(next);
+    if (hp <= 0 && before > 0) noteShipWounds(ctx, shipId);
     wakeShipPower(ctx.db, shipId);
     recordLifecycleEvent(
       ctx,
@@ -568,11 +596,8 @@ export function damageComponent(
     const lost = state.state === "destroyed" && row?.state !== "destroyed";
     const parts = lost && shipPrefabBinding(ctx.db, shipId);
     if (parts) shedPart(ctx, shipId, parts, objectId, mount.component);
-    if (lost && isShipDestroyed(ctx, shipId, binding)) {
-      // Paid once here: a repaired and destroyed ship meets the repeat limits.
-      payShipDestroyed(ctx, shipId, cause.actorId, binding.doc.sizeClass);
-      handleShipDestruction(ctx, shipId, cause);
-    }
+    // A repaired and destroyed ship meets the repeat limits of the experience.
+    settleShipLoss(ctx, shipId, cause);
   }
   return {
     damage: applied,
@@ -581,6 +606,31 @@ export function damageComponent(
     targetHp: disclose ? hp : 0,
     targetMaxHp: disclose ? maxHp : 0,
   };
+}
+
+/** Use that costs a part some of its full health. Armour does not help, and nobody attacked. */
+export function wearComponent(
+  ctx: Context,
+  shipId: string,
+  objectId: string,
+  share: number,
+) {
+  const instance = ctx.db.constructionInstance.id.find(shipId);
+  const binding = instance && prefabBindingOf(instance);
+  const mount = binding?.doc.mounts.find((m) => "mount:" + m.id === objectId);
+  const hp =
+    mount &&
+    prefabComponentDefinition(mount.component, binding!.catalog)?.integrity.hp;
+  if (hp)
+    damageComponent(
+      ctx,
+      shipId,
+      objectId,
+      hp * share,
+      false,
+      { causationId: "wear:" + shipId },
+      0,
+    );
 }
 
 /** Apply an accepted shot's damage to whatever the authoritative beam stopped at. */
@@ -861,6 +911,37 @@ function pushFittingDamage(ctx: Context, shipId: string) {
   }
 }
 
+/** The fittings of one part get this availability, after a repair or while the part is rigged. */
+export function setMountAvailability(
+  ctx: Context,
+  shipId: string,
+  objectId: string,
+  availability: number,
+) {
+  const { db } = ctx;
+  const binding = db.constructionFlightBinding.shipId.find(shipId);
+  if (!binding) return;
+  const mount = "mount-" + objectId.slice("mount:".length);
+  for (const f of db.constructionFlightFitting.by_ship.filter(shipId)) {
+    if (
+      !f.installed ||
+      f.sourceDeviceId.split("#")[0] !== mount ||
+      (f.kind !== "actuator" && f.kind !== "computer")
+    )
+      continue;
+    db.constructionFlightFitting.id.update({
+      ...f,
+      availability,
+      revision: f.revision + 1n,
+    });
+  }
+  db.constructionFlightBinding.shipId.update({
+    ...binding,
+    revision: binding.revision + 1n,
+  });
+  markShipFlightDirty(ctx, shipId);
+}
+
 export const vitalsProjection = t.row("CharacterVitalsStatus", {
   characterId: t.string().primaryKey(),
   health: t.f64(),
@@ -905,8 +986,15 @@ export const componentDamageProjection = t.row("ShipComponentDamageStatus", {
 /** Damaged components of ships the sender owns (passengers see no owner systems state). */
 export function componentDamageView(ctx: ReadContext) {
   const rows = [];
-  for (const ship of ctx.db.ship.by_owner.filter(ctx.sender))
-    for (const r of ctx.db.shipComponentDamage.by_ship.filter(ship.id))
+  const ships = new Set(
+    [...ctx.db.ship.by_owner.filter(ctx.sender)].map((ship) => ship.id),
+  );
+  // Fault Finder (#471) also reads the ship of somebody else, while aboard.
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (actor?.shipId && hasTalent(ctx.db, actor.id, "fault-finder"))
+    ships.add(actor.shipId);
+  for (const shipId of ships)
+    for (const r of ctx.db.shipComponentDamage.by_ship.filter(shipId))
       rows.push({
         id: r.id,
         shipId: r.shipId,

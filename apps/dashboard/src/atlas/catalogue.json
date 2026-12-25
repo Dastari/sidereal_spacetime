@@ -640,6 +640,24 @@
     }
   },
   {
+    "id": "reactor.xxl",
+    "name": "Fusion reactor XXL",
+    "group": "Ship systems",
+    "category": "Power",
+    "path": null,
+    "triangles": 0,
+    "materials": [],
+    "status": "planned",
+    "grid": {
+      "width": 8,
+      "depth": 8,
+      "height": 2.3,
+      "mount": "interior",
+      "fits": false,
+      "reason": "No model to measure"
+    }
+  },
+  {
     "id": "battery.sm",
     "name": "Battery bank SM",
     "group": "Ship systems",
@@ -1252,6 +1270,24 @@
       "mount": "top",
       "measured": [3.0, 5.1875, 3.3125],
       "fits": true
+    }
+  },
+  {
+    "id": "autocannon.xl",
+    "name": "Twin autocannon XL",
+    "group": "Ship systems",
+    "category": "Weapon",
+    "path": null,
+    "triangles": 0,
+    "materials": [],
+    "status": "planned",
+    "grid": {
+      "width": 4,
+      "depth": 4,
+      "height": 5.28,
+      "mount": "top",
+      "fits": false,
+      "reason": "No model to measure"
     }
   },
   {
@@ -34482,6 +34518,15 @@
     "materials": []
   },
   {
+    "id": "gun-kit/r002/autocannon.xl",
+    "name": "Autocannon xl",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/autocannon.xl.glb",
+    "triangles": 4686,
+    "materials": []
+  },
+  {
     "id": "gun-kit/r002/flak-cannon.lg",
     "name": "Flak cannon lg",
     "group": "Equipment",
@@ -34626,6 +34671,15 @@
     "materials": []
   },
   {
+    "id": "gun-kit/r002/mount.fixed.xxl",
+    "name": "Mount fixed xxl",
+    "group": "Equipment",
+    "category": "Gun mounts",
+    "path": "/assets/gun-kit/r002/mount.fixed.xxl.glb",
+    "triangles": 508,
+    "materials": []
+  },
+  {
     "id": "gun-kit/r002/mount.turret.lg",
     "name": "Mount turret lg",
     "group": "Equipment",
@@ -34650,6 +34704,15 @@
     "category": "Gun mounts",
     "path": "/assets/gun-kit/r002/mount.turret.xl.glb",
     "triangles": 668,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/mount.turret.xxl",
+    "name": "Mount turret xxl",
+    "group": "Equipment",
+    "category": "Gun mounts",
+    "path": "/assets/gun-kit/r002/mount.turret.xxl.glb",
+    "triangles": 820,
     "materials": []
   },
   {

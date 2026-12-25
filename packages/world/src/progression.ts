@@ -12,27 +12,28 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { questDeed } from "./rules/quests";
 import {
-  EXPERIENCE,
-  SKILL_IDS,
-  type SkillId,
-} from "@sidereal/content/progression";
+  CHARACTER_CARRY_LIMIT_KG,
+  LIQUID_DENSITY_KG_PER_LITRE,
+} from "@sidereal/content/inventory";
+import { EXPERIENCE, type SkillId } from "@sidereal/content/progression";
+import { inventoryMass } from "@sidereal/sim/inventory";
 import {
   FRESH_PAY,
-  NO_EFFECTS,
   MAX_SKILL_EXPERIENCE,
-  characterEffects,
   deedPays,
   levelProgress,
   payDeed,
   PAST_PAY_DAYS,
   talentRefusal,
-  type CharacterEffects,
   type PastPay,
   type PayState,
 } from "@sidereal/sim/progression";
+import { effectsOf } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
 import { creditHullPlanXp } from "./hull-plans";
+import { access } from "./inventory";
 import { serviceStation } from "./ship-service-station";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -254,6 +255,8 @@ export function payBatches(
 ) {
   if (!ctx.db.characterProgress || !ctx.db.character.id.find(characterId))
     return;
+  const all = finished.reduce((n, { count }) => n + Math.floor(count), 0);
+  if (all) questDeed(ctx, characterId, "batch", all, recipe);
   const now = ctx.timestamp.microsSinceUnixEpoch,
     dayOf = (ms: number) => Math.floor(ms / 86_400_000),
     today = dayOf(Number(now / 1000n)),
@@ -357,7 +360,8 @@ export function payShipDestroyed(
   // Two characters of one account, or the victim's owner aboard the attacker: nothing to win.
   if (!sentinel && crew.some((c) => c.owner.isEqual(target.owner))) return;
   if (crew[0]?.id !== attacker.id) return;
-  for (const member of crew.slice(0, EXPERIENCE.crewLimit))
+  for (const member of crew.slice(0, EXPERIENCE.crewLimit)) {
+    if (sentinel) questDeed(ctx, member.id, "gun-platform");
     payExperience(
       ctx,
       member.id,
@@ -377,40 +381,24 @@ export function payShipDestroyed(
             everyMs: EXPERIENCE.shipRepeatMs,
           },
     );
+  }
 }
 
 const ownedNodes = (db: Db, characterId: string) =>
   new Set(
     [...db.characterTalent.by_character.filter(characterId)].map((r) => r.node),
   );
-/** What a character's tree and ranks change. Every place that uses an effect reads it here. */
-export function effectsOf(
-  db: Partial<Pick<Db, "characterTalent" | "characterSkill">>,
-  characterId: string | undefined,
-): CharacterEffects {
-  if (!characterId || !db.characterTalent || !db.characterSkill)
-    return NO_EFFECTS;
-  const hasTalents =
-    typeof db.characterTalent.count !== "function" ||
-    db.characterTalent.count() > 0n;
-  const hasSkills =
-    typeof db.characterSkill.count !== "function" ||
-    db.characterSkill.count() > 0n;
-  if (!hasTalents && !hasSkills) return NO_EFFECTS;
-  const nodes = hasTalents
-    ? [...db.characterTalent.by_character.filter(characterId)].map(
-        (r) => r.node,
-      )
-    : [];
-  const skills: Partial<Record<SkillId, number>> = {};
-  if (hasSkills) {
-    for (const row of db.characterSkill.by_character.filter(characterId))
-      if ((SKILL_IDS as readonly string[]).includes(row.skill))
-        skills[row.skill as SkillId] = Number(row.experience);
-  }
-  if (!nodes.length && !Object.keys(skills).length) return NO_EFFECTS;
-  return characterEffects(nodes, skills);
+/** Kilograms worn and in the bags. */
+function carriedKg({ data, defs, pockets }: Bags) {
+  const mass = inventoryMass(data, defs.grid, LIQUID_DENSITY_KG_PER_LITRE);
+  return (
+    mass.containerMass(pockets!.id) +
+    data.items
+      .filter((i) => i.equipmentSlot)
+      .reduce((sum, item) => sum + mass.itemMass(item.id), 0)
+  );
 }
+type Bags = NonNullable<ReturnType<typeof access>>;
 
 const OPERATION = /^[\w-]{8,80}$/;
 /** The tree row a request may change, or undefined when this exact request was already done. */
@@ -478,6 +466,11 @@ export function resetTalents(
     ...ctx.db.characterTalent.by_character.filter(row.characterId),
   ];
   if (!nodes.length) fail("You have no spent points");
+  // Someone over the ordinary limit could not even put a thing down any more.
+  const bags =
+    effectsOf(ctx.db, row.characterId).carryKg > 0 ? access(ctx) : undefined;
+  if (bags?.pockets && carriedKg(bags) > CHARACTER_CARRY_LIMIT_KG + 1e-8)
+    fail(`Carry less than ${CHARACTER_CARRY_LIMIT_KG} kg first`);
   for (const node of nodes) ctx.db.characterTalent.key.delete(node.key);
   writeProgress(ctx, {
     ...row,

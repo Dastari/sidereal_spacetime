@@ -1,5 +1,9 @@
 /** A whole quest over a real websocket (#879): taken in a talk, counted by the server, paid one time. */
 import assert from "node:assert/strict";
+import { DIALOGUES } from "@sidereal/content/stories/dialogues";
+import { QUESTS } from "@sidereal/content/stories/quests";
+import { SCENES } from "@sidereal/content/stories/scenes";
+import { isJobQuest } from "@sidereal/scripting/rules";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import {
   stationStructure,
@@ -9,7 +13,9 @@ import { putAboard, type stationPlayer } from "./station-smoke";
 import { tables } from "../packages/net/src/generated";
 
 const GIVER = "keystone.general",
-  CLERK = "keystone.freight";
+  CLERK = "keystone.freight",
+  STORY = ["short-weight", "night-shift", "second-slot", "no-address"],
+  LAST_SCENE = "no-address-end";
 export async function questSmoke(
   operator: Parameters<typeof putAboard>[0],
   p: Awaited<ReturnType<typeof stationPlayer>>,
@@ -31,6 +37,8 @@ export async function questSmoke(
       tables.ownDialogue,
       tables.ownQuests,
       tables.ownCharacterWallet,
+      tables.ownStationWork,
+      tables.ownScene,
     ]);
   await wait(() => ready, "quests read");
   const talkTo = async (npcId: string) => {
@@ -51,6 +59,77 @@ export async function questSmoke(
       { n } = choices.find((c) => c.kind === "quest" && !c.locked)!;
     await reducers.chooseDialogue({ serial, choice: n });
     await wait(() => talk()?.serial !== serial, "an answer");
+  };
+
+  /** The four jobs around the light crate, word for word as a player clicks them, up to the scene. */
+  const story = async () => {
+    const began = credits();
+    let paid = 0;
+    for (const id of STORY) {
+      const rule = QUESTS[id]!;
+      assert.ok(!isJobQuest(rule));
+      const said = Object.values(DIALOGUES).find(
+          (d) => !!d.nodes[`${id}-offer`],
+        )!.nodes,
+        words = (node: string, choice: string) =>
+          said[node]!.choices.find((c) => c.id === choice)!.text,
+        ask = Object.values(said)
+          .flatMap((node) => node.choices)
+          .find((c) => c.id === id)!.text,
+        has = (text: string) =>
+          talk()!.choices.some((c) => c.text === text && !c.locked),
+        say = async (text: string) => {
+          const { serial, choices } = talk()!,
+            choice = choices.find((c) => c.text === text);
+          assert.ok(choice, `${text} in ${choices.map((c) => c.text)}`);
+          await reducers.chooseDialogue({ serial, choice: choice.n });
+          await wait(() => talk()?.serial !== serial, `after "${text}"`);
+        },
+        row = () => [...db.ownQuests.iter()].find((q) => q.questId === id);
+      await wait(
+        () => [...db.ownStationWork.iter()].some((w) => w.name === rule.name),
+        `${rule.giver} has work: ${rule.name}`,
+      );
+      await talkTo(rule.giver);
+      for (const on of ["Not now.", "Something else.", "Do you have any work?"])
+        if (!has(ask) && has(on)) await say(on);
+      await say(ask);
+      await say(words(`${id}-offer`, "accept"));
+      await wait(() => row()?.state === "active", `${id} taken`);
+      await reducers.endTalk({});
+      for (const step of rule.steps) {
+        if (step.kind === "talk") await talkTo(step.person);
+        else if (step.kind === "visit")
+          await goTo(step.place.slice(step.place.indexOf(".") + 1));
+        else throw Error(`${id}: the story has no step ${step.kind}`);
+        const n = rule.steps.indexOf(step);
+        await wait(
+          () => row()?.state === "ready" || !!row()?.steps[n]?.done,
+          `${id}: ${step.text}`,
+        );
+        await reducers.endTalk({});
+      }
+      assert.equal(row()?.state, "ready");
+      await talkTo(rule.giver);
+      const report = words(`${id}-back`, "report");
+      const { serial, choices } = talk()!;
+      await reducers.chooseDialogue({
+        serial,
+        choice: choices.find((c) => c.text === report)!.n,
+      });
+      paid += rule.reward.credits ?? 0;
+      await wait(() => credits() === began + paid, `${id} paid`);
+      if (id !== STORY.at(-1)) await reducers.endTalk({});
+    }
+    await wait(
+      () => [...db.ownScene.iter()].some((s) => s.sceneId === LAST_SCENE),
+      "the scene plays",
+    );
+    await new Promise((done) =>
+      setTimeout(done, SCENES[LAST_SCENE]!.durationMs),
+    );
+    await wait(() => ![...db.ownScene.iter()].length, "the scene is over");
+    return { quests: STORY.length, paid };
   };
 
   await talkTo(GIVER);
@@ -91,5 +170,9 @@ export async function questSmoke(
     /no such quest/,
   );
   await reducers.endTalk({});
-  return { name: offer.name, paid: credits() - before };
+  return {
+    name: offer.name,
+    paid: credits() - before,
+    story: await story(),
+  };
 }

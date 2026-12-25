@@ -1,26 +1,30 @@
-/** Where the people in the shops of a station stand, for whoever sees, meets or talks with them. */
+/** Where the people of a station stand that one can talk with, for whoever sees or meets them: behind
+ * a counter, or at a post. Visitors come and go, and nobody has business with them. */
 import { npcsOf } from "@sidereal/content/npcs";
 import {
   DESK_REACH_M,
   shopLayout,
 } from "@sidereal/content/station-shop-layout";
 import { stationShop } from "@sidereal/content/station-shops";
+import { stationPostPlace, stationPosts } from "./station-posts";
 import { wingToStation, type CompiledStation } from "./station-structure";
 
 export interface NpcPlace {
   /** Of `npcProfile`. */
   id: string;
-  shopId: string;
-  /** The figure in the furniture of the shop. */
+  /** Undefined for guards and dock staff, who sell nothing. */
+  shopId?: string;
+  /** The figure in the furniture of the shop, or the post. */
   pieceId: string;
   deck: number;
-  /** Rooms the counter serves. */
+  /** Rooms the counter serves, or where the post is. */
   rooms: readonly string[];
   x: number;
   y: number;
   /** One metre ahead of them. */
   faces: readonly [number, number];
-  /** Where customers stand along the counter, which may be longer than a voice carries. */
+  /** Where customers stand along the counter, which may be longer than a voice carries. For somebody
+   * at a post: where they stand themselves. */
   desks: readonly (readonly [number, number])[];
 }
 const places = new WeakMap<CompiledStation, ReadonlyMap<string, NpcPlace>>();
@@ -31,9 +35,25 @@ export function npcPlaces(
   if (!found) {
     const { plan } = station,
       list = new Map<string, NpcPlace>();
-    for (const { id, at } of npcsOf(plan.id)) {
-      // Guards, dock staff and visitors sell nothing: see station-posts.
-      if (!at.shopId) continue;
+    for (const { id, at, trade } of npcsOf(plan.id)) {
+      if (!at.shopId) {
+        const post = stationPosts(plan.id).find((p) => p.id === at.postId),
+          place =
+            post && trade !== "visitor" && stationPostPlace(station, post);
+        if (!place) continue;
+        const { x, y, deck, room, facing } = place;
+        list.set(id, {
+          id,
+          pieceId: post.id,
+          deck,
+          rooms: [room],
+          x,
+          y,
+          faces: [x - Math.sin(facing), y + Math.cos(facing)],
+          desks: [[x, y]],
+        });
+        continue;
+      }
       const shop = stationShop(at.shopId, plan.id),
         layout = shop && shopLayout(station, shop),
         piece = layout?.pieces.find(({ kind }) => kind === "keeper"),

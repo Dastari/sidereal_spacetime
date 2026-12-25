@@ -73,7 +73,7 @@ import { isShipLockedInTransit } from "./gate-hold";
 import { wakeShip, wakeShipPower } from "./ship-rest";
 import { assertShipSizeAllowed } from "./hull-plans";
 import { commitPin, itemDefinitions } from "./item-definitions";
-import { repairMount } from "./repair-bay";
+import { repairMount } from "./ship-mount-repair";
 import {
   forgetShed,
   hullPiece,
@@ -118,6 +118,7 @@ import {
 } from "./station-freight";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { requireOpen, servedAt } from "./station-shops";
+import { noteShipWounds } from "./ship-wounds";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -792,7 +793,9 @@ function applyDamagedScrapRule(
         db.shipVoxelDamage.id.delete(v.id);
       }
     }
+    invalidateShipVoxelBreaches(shipId);
   }
+  noteShipWounds(ctx, shipId);
 }
 
 type QueueRow = NonNullable<ReturnType<Db["shipBuildQueue"]["shipId"]["find"]>>;
@@ -1706,13 +1709,14 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
         noteHullRepair(ctx, shipId, firstDeleted, step.repair.kits);
         invalidateShipVoxelBreaches(shipId);
         touchShipAtmosphere(ctx, shipId);
+        noteShipWounds(ctx, shipId);
         markShipSystemsDirty(ctx, shipId, "damage");
         wakeShipPower(db, shipId);
       }
     } else {
       const row = db.shipComponentDamage.id.find(step.repair.damageId);
       if (row) {
-        repairMount(ctx, shipId, row.id, row.objectId);
+        repairMount(ctx, row);
         noteMountRepair(ctx, shipId, row.objectId, step.repair.kits);
       }
     }

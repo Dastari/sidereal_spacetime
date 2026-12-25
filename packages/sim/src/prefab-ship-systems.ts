@@ -84,7 +84,7 @@ const PASSIVE_REJECTION_KW: Record<ShipSizeClass, number> = {
   MD: 30,
   LG: 60,
   XL: 120,
-  // No ship hull is that large yet.
+  // No hull is that large: a size of parts only.
   XXL: 240,
 };
 

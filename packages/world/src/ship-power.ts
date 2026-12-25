@@ -8,7 +8,7 @@ import {
 } from "./ship-shields";
 import { applyPropulsionLoad } from "./ship-propellant";
 import { laserPulseJ } from "@sidereal/sim/ship-defense";
-import { straightCruise } from "@sidereal/sim/ifcs";
+import { holdsCruise } from "@sidereal/sim/ifcs";
 import { consumeInputControl } from "./input-control";
 /** S4-2: installed state owns joules; S4-1 compiles only topology and pinned rules. */
 import {
@@ -705,6 +705,10 @@ export function stepShipPower(
   const instanceCache = sharedCaches?.instances;
   const shipCache = sharedCaches?.ships;
   const stationCache = sharedCaches?.stations;
+  // As many levels as solves, the way `syncPowerLevels` left them: no resting ship lacks its own (#616).
+  const levelsComplete =
+    !!ctx.db.shipPowerLevel?.count &&
+    ctx.db.shipPowerLevel.count() === ctx.db.shipPowerState.count();
   const shipExistsOf = (shipId: string) => {
     if (shipCache?.has(shipId)) return shipCache.get(shipId)!;
     const exists = Boolean(ctx.db.ship.id.find(shipId));
@@ -736,9 +740,10 @@ export function stepShipPower(
           ctx.db.shipTransit?.shipId.find(shipId)?.reason !== "") &&
         (!hasJumpDrive || !shipJumpDriveDevice(ctx.db, shipId)) &&
         transientBurnTickOf(shipId) < last.tick &&
-        (ctx.db.shipPowerLevel
-          ? !!ctx.db.shipPowerLevel.shipId.find(shipId)
-          : !!ctx.db.shipPowerState.shipId.find(shipId));
+        (levelsComplete ||
+          (ctx.db.shipPowerLevel
+            ? !!ctx.db.shipPowerLevel.shipId.find(shipId)
+            : !!ctx.db.shipPowerState.shipId.find(shipId)));
       if (fastGuardsOk && !safetyDue) {
         current.add(shipId);
         continue;
@@ -875,7 +880,7 @@ export function stepShipPower(
       fieldActive ||
       (actor &&
         command &&
-        straightCruise(motion, command) &&
+        holdsCruise(command) &&
         command.updatedMicros <= now &&
         now - command.updatedMicros < 300000n &&
         consumeInputControl(ctx, actor.id))

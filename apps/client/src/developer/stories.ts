@@ -29,6 +29,8 @@ import {
   SIGNALS,
   TALK_END,
   isJobQuest,
+  QUEST_DEEDS,
+  type QuestDeed,
   type RuleIssue,
 } from "@sidereal/scripting/rules";
 import {
@@ -1877,11 +1879,32 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                   },
                 ]
               : [
+                  ...(st.kind === "deed"
+                    ? [
+                        {
+                          id: `step-${idx}-deed`,
+                          label: "Deed",
+                          kind: "choice",
+                          value: st.deed as string,
+                          options: QUEST_DEEDS.map(({ id, label }) => ({
+                            value: id,
+                            label,
+                          })),
+                          disabled: !writable,
+                          invalid: err(`steps.${idx}.deed`),
+                          onChange: (deed) =>
+                            replaceStep(
+                              { ...st, deed: deed as QuestDeed },
+                              "Change deed",
+                            ),
+                        } satisfies PropertyField,
+                      ]
+                    : []),
                   {
                     id: `step-${idx}-item`,
                     label: "Item",
                     kind: "choice",
-                    value: st.item,
+                    value: st.item ?? "",
                     options: cat.items,
                     disabled: !writable,
                     invalid: err(`steps.${idx}.item`),

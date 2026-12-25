@@ -10,10 +10,13 @@ import {
   shipPlace,
   shipPowerLevel,
   spaceContacts,
+  shipVicinity,
   systemPlace,
+  viewMark,
 } from "./ship-place-tables";
 import { shipRest } from "./ship-rest-tables";
 import { shipRestOf, wakeShip, wakeShipAir } from "./ship-rest";
+import { rememberingRows } from "./step-memory";
 import { syncShipPlacesWithMotions } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
 import {
@@ -69,6 +72,7 @@ import * as exploration from "./exploration";
 import {
   classifyPilotIntentRejection,
   DAMAGE_UPDATE_ERROR,
+  HELM_BROKEN_ERROR,
   LATE_COMMAND_ERROR,
   NO_FUEL_ERROR,
   OCCUPY_CONTROL_STATION_ERROR,
@@ -240,6 +244,11 @@ import {
   visibleShipCovers as shipCoversSeen,
 } from "./ship-covers";
 import { shipCover, visibleShipCoversProjection } from "./ship-covers-tables";
+import {
+  shipWound,
+  visibleShipWounds as shipWoundsSeen,
+  visibleShipWoundsProjection,
+} from "./ship-wounds";
 import { characterStruck, ownStruckProjection } from "./first-shot-tables";
 import { ownStruckView, stepStruck } from "./first-shot";
 import {
@@ -462,7 +471,12 @@ import {
 } from "./progression-tables";
 import * as progression from "./progression";
 import { medkitUse, medkitWait } from "./medkit-use-tables";
+import * as abilityTables from "./ability-tables";
+import * as abilities from "./abilities";
+import { ventedUntil } from "./ability-state";
 import * as medkits from "./medkit-use";
+import { handRepair, handRepairEnd } from "./hand-repair-tables";
+import * as handRepairs from "./hand-repair";
 import * as combatDamage from "./combat-damage";
 import * as characterDeath from "./character-death";
 import * as eva from "./eva";
@@ -639,12 +653,18 @@ import * as stationHatches from "./station-hatches";
 import * as stationCargo from "./station-cargo";
 import * as stationCargoTables from "./station-cargo-tables";
 import { isShipClamped } from "./station-berths";
+import { collectArenaPrize as collectPrize } from "./arena-prize-desk";
+import { ownArenaPrizes as readArenaPrizes } from "./arena-prizes";
 import * as drones from "./drones";
 import * as droneTables from "./drones-tables";
+import * as research from "./research";
+import * as researchTables from "./research-tables";
 import * as stationSight from "./station-sight";
 import * as stationSightTables from "./station-sight-tables";
+import * as stationAlarm from "./station-alarm";
 import * as dialogues from "./rules/dialogues";
 import * as quests from "./rules/quests";
+import * as stationWork from "./rules/work";
 import * as reactions from "./rules/reactions";
 import * as scenes from "./rules/scenes";
 import * as ruleTables from "./rules/tables";
@@ -716,7 +736,11 @@ import { walk, assertRevision } from "@sidereal/sim";
 import { CABIN_COLLIDERS } from "@sidereal/content/interior";
 import { bodyDiscoverable } from "@sidereal/content/space";
 import { actuatorOutput, spaceBody } from "./space";
-import { shipMotionOf, shipMotionsIn } from "./ship-motion";
+import {
+  noticeForeignMotions,
+  shipMotionOf,
+  shipMotionsIn,
+} from "./ship-motion";
 const character = table(
   {
     name: "character",
@@ -1075,6 +1099,8 @@ const db = schema(
     shipCell,
     systemPlace,
     spaceContacts,
+    shipVicinity,
+    viewMark,
     scannerMarkKey,
     shipPowerLevel,
     shipRest,
@@ -1136,6 +1162,9 @@ const db = schema(
     stationCrate: stationCargoTables.stationCrate,
     droneArena: droneTables.droneArena,
     droneGroup: droneTables.droneGroup,
+    arenaPrize: droneTables.arenaPrize,
+    characterBlueprint: researchTables.characterBlueprint,
+    researchJob: researchTables.researchJob,
     stationDrone: droneTables.stationDrone,
     droneScore: droneTables.droneScore,
     droneBoard: droneTables.droneBoard,
@@ -1143,10 +1172,12 @@ const db = schema(
     watchPerson: droneTables.watchPerson,
     stationNotice: stationSightTables.stationNotice,
     stationCameraFault: stationSightTables.stationCameraFault,
+    stationAlarm: stationSightTables.stationAlarm,
     stationCameraWatch: stationSightTables.stationCameraWatch,
     ruleState: ruleTables.ruleState,
     personNote: ruleTables.personNote,
     characterQuest: ruleTables.characterQuest,
+    stationWork: ruleTables.stationWork,
     ruleReceipt: ruleTables.ruleReceipt,
     activeDialogue: ruleTables.activeDialogue,
     activeScene: ruleTables.activeScene,
@@ -1185,6 +1216,10 @@ const db = schema(
     shipJumpDriveReceipt,
     medkitUse,
     medkitWait,
+    ...abilityTables,
+    shipWound,
+    handRepair,
+    handRepairEnd,
     stationShopStock,
     stationShopState,
     stationEconomy,
@@ -1713,7 +1748,9 @@ export const setIntent = db.reducer(
               ? LATE_COMMAND_ERROR
               : reason === "no-fuel"
                 ? NO_FUEL_ERROR
-                : OCCUPY_CONTROL_STATION_ERROR,
+                : reason === "broken-helm"
+                  ? HELM_BROKEN_ERROR
+                  : OCCUPY_CONTROL_STATION_ERROR,
       );
     }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
@@ -1723,17 +1760,14 @@ export const setIntent = db.reducer(
     ctx.db.input.characterId.update({
       ...command,
       ...args,
-      // A seated pilot's speed modifier requests straight cruise. Never carry it
+      // A seated pilot's speed modifier requests cruise, also in a turn. Never carry it
       // across the EVA / walking boundary or accept mixed locomotion input.
       sprint:
         args.sprint &&
         !onStair &&
         !evaBody &&
         (controlled
-          ? args.throttle > 0 &&
-            args.turn === 0 &&
-            args.dx === 0 &&
-            args.dy === 0
+          ? args.throttle > 0 && args.dx === 0 && args.dy === 0
           : args.dx !== 0 || args.dy !== 0),
       walkOwedMicros,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
@@ -2101,7 +2135,8 @@ function nobodyOnline(db: StepContext["db"]) {
 /** Run whole world steps at the given times, all in this transaction. Twenty steps at once
  * give exactly the state of twenty transactions, but only their net change is logged. */
 function runWorldSteps(ctx: StepContext, times: bigint[], asleep: boolean) {
-  for (const time of times) runWorldStep(ctx, time, asleep);
+  for (const time of times)
+    rememberingRows(ctx.db, () => runWorldStep(ctx, time, asleep));
 }
 /** Steps belong to the server, also when a login is what wakes the world. Returns the undo. */
 function actAsServer(ctx: StepContext, time: bigint) {
@@ -2180,6 +2215,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     substances.stepSubstances(ctx);
     // After this tick's damage: a dead character never finishes a medkit.
     medkits.stepMedkits(ctx);
+    abilities.stepAbilities(ctx);
+    handRepairs.stepHandRepairs(ctx);
     shipSystems.stepShipSystems(ctx);
     characterDeath.stepRespawns(ctx);
     lifecycle.pruneLifecycleEvents(ctx);
@@ -2196,6 +2233,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       string,
       ReturnType<typeof ctx.db.station.shipId.find>
     >();
+    // Power and physics ask for every ship; one reading of each table answers them all.
+    for (const { id } of ctx.db.ship.iter()) shipExistsCache.set(id, true);
+    for (const row of ctx.db.station.iter()) stationCache.set(row.shipId, row);
     shipPower.stepShipPower(ctx, {
       instances: instanceCache,
       ships: shipExistsCache,
@@ -2275,6 +2315,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     };
     const hasTransit = ctx.db.shipTransit.count() > 0n;
     const hasRunningDark = ctx.db.shipRunningDark.count() > 0n;
+    const hasVents = ctx.db.engineVent.count() > 0n;
     const hasBerths = ctx.db.defensePlatformBerth.count() > 0n;
     const hasClamps = ctx.db.stationBerthClaim.count() > 0n;
     let inLightShips: Set<string> | undefined;
@@ -2380,6 +2421,10 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
             const power = powerOf(shipId);
             return !!power?.corePowered && !power.brownout;
           },
+          vented: (shipId) =>
+            hasVents &&
+            !!ventedUntil(ctx.db, shipId, ctx.timestamp.microsSinceUnixEpoch),
+          redline: (row, mains) => abilities.redline(ctx, row, mains),
         },
         runningDark: (shipId) =>
           hasRunningDark && runningDark.isRunningDark(ctx.db, shipId),
@@ -2545,7 +2590,14 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     // Legacy rows remain preserved for explicit validated migration. A missing
     // shared admission/compiled definition may never invoke fixture flight.
     // Clear old telemetry without inventing inertia or rewriting saved motion.
-    for (const target of ctx.db.ship.iter()) {
+    // While both tables are equally long there is none; once a second looks at every ship anyway.
+    const newSecond =
+      (previous?.last ?? 0n) / 1_000_000n !==
+      ctx.timestamp.microsSinceUnixEpoch / 1_000_000n;
+    if (newSecond) noticeForeignMotions(ctx.db);
+    const legacy =
+      newSecond || ctx.db.ship.count() !== ctx.db.shipWorldMotion.count();
+    for (const target of legacy ? ctx.db.ship.iter() : []) {
       if (shipMotionOf(ctx.db, target.id)) continue;
       let count = 0;
       for (const output of ctx.db.actuatorOutput.by_ship.filter(target.id)) {
@@ -2629,7 +2681,10 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     if (!asleep && lifecycle.authorityTick(ctx) % 20n === 0n) {
       stationJobs.stepStationJobs(ctx);
       quests.stepQuestVisits(ctx);
+      quests.stepQuestTimes(ctx);
     }
+    if (!asleep && lifecycle.authorityTick(ctx) % 60n === 0n)
+      stationWork.stepStationWork(ctx);
     tractorBeam.stepTractorBeams(ctx);
     dropScrap(ctx);
     stepShipSalvageBeams(ctx);
@@ -2752,6 +2807,21 @@ export const resetTalents = db.reducer(
   { expectedRevision: t.u64(), operationId: t.string() },
   auth.gameAction(progression.resetTalents),
 );
+/** Additive (#471): press an ability button. The server knows what it does. */
+export const useAbility = db.reducer(
+  { ability: t.string(), aim: t.f64() },
+  auth.gameAction(alive(abilities.useAbility), true),
+);
+/** Additive (#471): choose which ability lies on which key. */
+export const readyAbility = db.reducer(
+  { ability: t.string(), slot: t.u8() },
+  auth.gameAction(abilities.readyAbility),
+);
+/** Additive (#471): take the map somebody beside you offers. */
+export const acceptMapOffer = db.reducer(
+  { characterId: t.string() },
+  auth.gameAction(alive(abilities.acceptMap), true),
+);
 export const transferLiquid = db.reducer(
   {
     sourceContainerId: t.string(),
@@ -2788,6 +2858,15 @@ export const dropInventoryItem = db.reducer(
 export const destroyInventoryItem = db.reducer(
   { itemId: t.string(), expectedRevision: t.u64(), operationId: t.string() },
   auth.gameAction(alive(inventoryOperations.destroyItem), true),
+);
+export const takeApartInventoryItem = db.reducer(
+  {
+    itemId: t.string(),
+    keep: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(inventoryOperations.takeApartItem), true),
 );
 export const storeAllInventoryItems = db.reducer(
   {
@@ -3000,6 +3079,30 @@ export const ownTalents = db.view(
   { name: "own_talents", public: true },
   t.array(progression.talentProjection),
   auth.gameView(progression.ownTalentsView),
+);
+/** Additive (#471): the player's own abilities, their keys and their waits. */
+export const ownAbilities = db.view(
+  { name: "own_abilities", public: true },
+  t.array(abilities.abilityProjection),
+  auth.gameView(abilities.ownAbilitiesView),
+);
+/** Additive (#471): abilities that work now on the bodies the viewer sees. */
+export const visibleAbilityCues = db.view(
+  { name: "visible_ability_cues", public: true },
+  t.array(abilities.abilityCueProjection),
+  auth.gameView((ctx) =>
+    abilities.visibleCuesView(
+      ctx,
+      ctx.db.abilityCue.count() === 0n
+        ? []
+        : [
+            ...(passengerViews.visibleInteriorBodies(ctx)?.bodies ?? []).map(
+              ({ body }) => body.id,
+            ),
+            ...eva.visibleEvaBodies(ctx).map((body) => body.characterId),
+          ],
+    ),
+  ),
 );
 /** Additive (#470): the player's own medkit use, wait and latest result. */
 export const ownMedkitUse = db.view(
@@ -3235,6 +3338,11 @@ export const operatorSupplyRepairBay = db.reducer(
   { deviceId: t.string(), operationId: t.string() },
   repairBay.supplyRepairBay,
 );
+/** Additive (#471): how a repair bay works: "", "rush" or "thrift". */
+export const setRepairBayPace = db.reducer(
+  { deviceId: t.string(), pace: t.string(), expectedRevision: t.u64() },
+  auth.gameAction(alive(repairBay.setRepairBayPace), true),
+);
 export const setRepairBay = db.reducer(
   { deviceId: t.string(), enabled: t.bool(), expectedRevision: t.u64() },
   auth.gameAction(alive(repairBay.setRepairBay), true),
@@ -3276,6 +3384,20 @@ export const repairShipVoxel = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(shipVoxelDamageOps.repairShipVoxel), true),
+);
+/** Additive (#422): work by hand on a broken part or a hole in the hull. The world step ends it. */
+export const startHandRepair = db.reducer(
+  { targetId: t.string(), withKits: t.bool() },
+  auth.gameAction(alive(handRepairs.startHandRepair), true),
+);
+export const cancelHandRepair = db.reducer(
+  {},
+  auth.gameAction((ctx) => handRepairs.cancelHandRepair(ctx)),
+);
+export const ownHandRepair = db.view(
+  { name: "own_hand_repair", public: true },
+  t.array(handRepairs.handRepairProjection),
+  auth.gameView(handRepairs.ownHandRepairView),
 );
 export const visibleShipMountActivations = db.view(
   { name: "visible_ship_mount_activations", public: true },
@@ -3480,6 +3602,12 @@ export const visibleShipCovers = db.view(
   { name: "visible_ship_covers", public: true },
   t.array(visibleShipCoversProjection),
   auth.gameView(shipCoversSeen),
+);
+/** Additive (#422): where a ship is open and which outside parts it lost. */
+export const visibleShipWounds = db.view(
+  { name: "visible_ship_wounds", public: true },
+  t.array(visibleShipWoundsProjection),
+  auth.gameView(shipWoundsSeen),
 );
 export const setShipDefense = db.reducer(
   { shipId: t.string(), enabled: t.bool() },
@@ -5225,6 +5353,12 @@ export const ownStationNotices = db.view(
   t.array(stationSightTables.stationNoticeProjection),
   auth.gameView(stationSight.ownStationNotices),
 );
+// Where something happened on this station, for everybody on it (#879).
+export const ownStationAlarm = db.view(
+  { name: "own_station_alarm", public: true },
+  t.array(stationSightTables.stationAlarmProjection),
+  auth.gameView(stationAlarm.ownStationAlarm),
+);
 // What a guard says to the player (#879).
 export const ownReactions = db.view(
   { name: "own_reactions", public: true },
@@ -5261,6 +5395,11 @@ export const ownQuests = db.view(
   t.array(ruleTables.ownQuestProjection),
   auth.gameView(quests.ownQuests),
 );
+export const ownStationWork = db.view(
+  { name: "own_station_work", public: true },
+  t.array(ruleTables.ownStationWorkProjection),
+  auth.gameView(stationWork.ownStationWork),
+);
 export const abandonQuest = db.reducer(
   { questId: t.string() },
   auth.gameAction(quests.abandonQuest, true),
@@ -5289,8 +5428,48 @@ export const spawnDrones = db.reducer(
     armourId: t.string(),
     fire: t.string(),
     returns: t.string(),
+    side: t.string(),
   },
   auth.gameAction(alive(drones.spawnDrones), true),
+);
+export const ownArenaPrizes = db.view(
+  { name: "own_arena_prizes", public: true },
+  t.array(droneTables.arenaPrizeProjection),
+  auth.gameView(readArenaPrizes),
+);
+export const collectArenaPrize = db.reducer(
+  {
+    definitionId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(collectPrize), true),
+);
+/** Additive (#465): the blueprints of a character, and what the research desk does for them. */
+export const ownResearch = db.view(
+  { name: "own_research", public: true },
+  t.array(researchTables.ownResearchProjection),
+  auth.gameView(research.ownResearch),
+);
+export const startStudy = db.reducer(
+  {
+    itemId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(research.startStudy), true),
+);
+export const startMaking = db.reducer(
+  {
+    definitionId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(research.startMaking), true),
+);
+export const collectResearch = db.reducer(
+  { expectedRevision: t.u64(), operationId: t.string() },
+  auth.gameAction(alive(research.collectResearch), true),
 );
 export const clearDrones = db.reducer(
   {},

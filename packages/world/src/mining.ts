@@ -60,6 +60,7 @@ import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 import { loadRig, pilot } from "./ship-mount-activation";
 import { mountDisabled } from "./ship-shields";
+import { rememberedContacts, vicinityOf } from "./ship-place";
 import { rockInStation } from "./station-rocks";
 import { isShipLockedInTransit } from "./transit-gate";
 
@@ -617,15 +618,25 @@ export function visibleMiningBeams(ctx: ReadContext) {
   const observer = spaceObserver(ctx);
   if (!observer || !ctx.db.shipMiningBeam) return [];
   const systemId = observer.admitted.systemId;
-  const center = observer.center;
+  const beams = [...ctx.db.shipMiningBeam.by_system.filter(systemId)];
+  if (!beams.length) return [];
+  const center = vicinityOf(ctx.db, observer.center),
+    ships = rememberedContacts(
+      ctx.db,
+      observer.center.shipId,
+      systemId,
+    )?.ships();
+  const shipInRange = (shipId: string) => {
+    if (shipId === observer.center.shipId) return true;
+    if (ships) return ships.includes(shipId);
+    const pose = shipMotionOf(ctx.db, shipId);
+    return !!pose && withinSpaceDiscovery(center, pose);
+  };
   const out = [];
-  for (const beam of ctx.db.shipMiningBeam.by_system.filter(systemId)) {
+  for (const beam of beams) {
     if (
       withinSpaceDiscovery(center, { x: beam.rockX, y: beam.rockY }) ||
-      (() => {
-        const pose = shipMotionOf(ctx.db, beam.shipId);
-        return !!pose && withinSpaceDiscovery(center, pose);
-      })()
+      shipInRange(beam.shipId)
     ) {
       out.push({
         mountKey: beam.mountKey,
@@ -652,7 +663,7 @@ export function nearbyFieldRockVeins(ctx: ReadContext) {
   return nearbyProceduralFieldRockVeins(
     ctx.db,
     systemId,
-    observer.center,
+    vicinityOf(ctx.db, observer.center),
     rockInStation(ctx.db, ctx.sender, systemId),
   );
 }

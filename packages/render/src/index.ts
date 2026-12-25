@@ -5,7 +5,8 @@ import {
 } from "./environment/jump-look";
 import {
   createStationDockingView,
-  openHangar,
+  openHangars,
+  shipsUnderRoof,
   type StationDockingState,
 } from "./station-docking";
 import { createRepairDroneView } from "./repair-drone-view";
@@ -18,7 +19,7 @@ import {
   type RadarContact,
 } from "./fire-envelope";
 import { projectTracks, type SpaceTrack } from "./space-projection";
-import { createHelmAim, type PilotMount } from "./helm-aim";
+import { createHelmAim, pointerHeading, type PilotMount } from "./helm-aim";
 import type { MountAudio } from "./game-sound";
 import {
   createMountEffects,
@@ -206,6 +207,12 @@ import {
 import { isPlateArmor } from "@sidereal/content/weapon-feel";
 import { weaponFeelSettings } from "./weapon-feel/settings";
 import type { WeaponEventListener } from "./weapon-events";
+import {
+  createAbilityFx,
+  createFaultGlow,
+  type AbilityCueState,
+  type FaultState,
+} from "./ability-fx";
 import { createMedkitFx, type MedkitUseState } from "./medkit-fx";
 export type { RemoteCrewState } from "./crew/remote-crew";
 export {
@@ -392,6 +399,8 @@ export type SceneState = {
   shopPurchase?: import("./station-shops/attach").ShopPurchase;
   /** Station staff: no words at all, or not while a window is open. */
   stationTalk?: { quiet?: boolean; busy?: boolean };
+  /** Where something happened on the station a moment ago. */
+  stationAlarm?: { deck: number; x: number; y: number; sinceMs: number };
   /** Places in the racks where something else hangs than the station keeps. */
   rackSlots?: readonly import("./station-armoury/goods").RackSlotLook[];
   /** The way a map kiosk lit on the station floor, for this player only. */
@@ -483,6 +492,10 @@ export type SceneState = {
   itemEffects?: readonly BodyEffect[];
   /** Bodies in view that are using a medkit, own included (visible_medkit_use). */
   medkitUses?: readonly MedkitUseState[];
+  /** Skills at work on bodies in view (#471). */
+  abilityCues?: readonly AbilityCueState[];
+  /** Damaged parts of this ship that glow through walls: object id and what is left of them. */
+  faults?: readonly FaultState[];
   heading: number;
   x: number;
   y: number;
@@ -613,6 +626,8 @@ export interface WorldOptions {
       redline?: () => ReadonlySet<string>;
       /** `visible_ship_covers`: ship -> `engines,dishes`, the player's own ship as well. */
       covers?: () => ReadonlyMap<string, string>;
+      /** `visible_ship_wounds`: ship -> holes and lost outside parts, the own ship as well. */
+      wounds?: () => ReadonlyMap<string, string>;
     };
   };
   construction?: ConstructionRenderInput & { visitId?: string };
@@ -695,6 +710,8 @@ export function createWorld(
 const STATION_SLICE_MS = 8;
 /** Nobody walks this far between two states. */
 const RELOCATED_M = 8;
+/** No ship, for sets that are usually empty. */
+const NO_IDS: ReadonlySet<string> = new Set();
 /** The last picture of a station waits this long for somebody to be aboard their ship. */
 const LEAVING_S = 1;
 /** What draws the inside of a hosted station: walls, and furniture room by room. */
@@ -865,6 +882,8 @@ async function buildWorld(
   const docks = createStationDockingView(scene);
   const surround = createStationSurround(scene);
   let docksNow: StationDockingState | undefined;
+  /** Ships under the closed roof of a hangar. */
+  let stowed: ReadonlySet<string> = NO_IDS;
   const jumpGates = createJumpGates(scene, {
     kit: stationKit,
     paintSets: stationFurnishPaintSets(),
@@ -903,12 +922,14 @@ async function buildWorld(
             exteriorLogic: sharedShips.exteriorLogic,
             accessResolver: publishedAccessBytes,
             covers: sharedShips.covers,
+            wounds: sharedShips.wounds,
             onCoversChanged: () => {
               flightActiveSet.invalidate();
               fastSnapshot?.invalidate();
             },
             onLeave: () => leavingStation(),
-            hidden: (id) => environment.jumpCovers || inTheLight.has(id),
+            hidden: (id) =>
+              environment.jumpCovers || inTheLight.has(id) || stowed.has(id),
             onError: (error) =>
               console.warn("remote ship exterior unavailable", error),
           }),
@@ -1823,7 +1844,7 @@ async function buildWorld(
         },
       )
     : undefined;
-  const medkitFx = createMedkitFx(scene, shipRoot, {
+  const bodyFx: Parameters<typeof createMedkitFx>[2] = {
     bodyOf: (id) => {
       if (id === state.selfCharacterId)
         return crew && "bundle" in crew
@@ -1851,7 +1872,15 @@ async function buildWorld(
     },
     reducedMotion: () => !!state.reducedMotion,
     onMesh: (mesh) => includeLocalGlowMesh(mesh),
-  });
+  };
+  const medkitFx = createMedkitFx(scene, shipRoot, bodyFx);
+  const abilityFx = createAbilityFx(scene, shipRoot, bodyFx);
+  const faultGlow = createFaultGlow(
+    scene,
+    shipRoot,
+    (id) => prefabPicker?.bounds(id),
+    () => !!state.reducedMotion,
+  );
   let state: SceneState = {
     heading: 0,
     x: 0,
@@ -2866,6 +2895,13 @@ async function buildWorld(
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
     }
+    if (
+      aboard &&
+      prefabView?.setWounds?.(sharedShips?.wounds?.().get(aboard) ?? "")
+    ) {
+      flightActiveSet.invalidate();
+      fastSnapshot?.invalidate();
+    }
     const named =
       (aboard && remoteShips?.ownName(aboard)) || state.shipName || undefined;
     if (named !== undefined) prefabView?.setName?.(named);
@@ -3174,11 +3210,12 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
     }
-    if (docksNow)
-      stationExteriors.setOpenRoofs(
-        docksNow.stationId,
-        openHangar(docksNow, viewerPoint()),
-      );
+    stowed = NO_IDS;
+    if (docksNow) {
+      const open = openHangars(docksNow, viewerPoint());
+      stationExteriors.setOpenRoofs(docksNow.stationId, open);
+      stowed = shipsUnderRoof(docksNow, open);
+    }
     const servicing = repairDrones.update(
       vesselPresented ? state.repairBays : undefined,
       state.mountShipId,
@@ -4222,6 +4259,12 @@ async function buildWorld(
     helmBearing(shipId: string, mountId: string) {
       return helmAim.fire(shipId, mountId);
     },
+    /** The side of the ship the pointer is on. */
+    pointerHeading() {
+      return (
+        pointerClient && pointerHeading(scene, canvas, shipRoot, pointerClient)
+      );
+    },
     refreshHelmAim() {
       trackHelm(0);
     },
@@ -4423,6 +4466,17 @@ async function buildWorld(
         return p ? [{ ...words, ...p }] : [];
       });
     },
+    /** Above the heads of these people of the station, in CSS pixels, if the player sees them. */
+    heads(ids: Iterable<string>, withinM = 14) {
+      const all = vesselPresented
+        ? stationVessel?.heads(ids, withinM)
+        : undefined;
+      if (!all?.length || focusedBodyId) return [];
+      return all.flatMap(({ id, at }) => {
+        const p = pointOnScreen(at);
+        return p ? [{ id, ...p }] : [];
+      });
+    },
     /** Projects a station-local coordinate (x, y, deck) into CSS screen pixels for scene speech bubbles. */
     projectStationPoint(x: number, y: number, deck = 0, heightM = 1.66) {
       if (!vesselPresented || !stationVessel || focusedBodyId) return undefined;
@@ -4610,6 +4664,8 @@ async function buildWorld(
       );
       combatFx?.syncEffects(next.itemEffects ?? []);
       medkitFx.sync(next.medkitUses ?? []);
+      abilityFx.sync(next.abilityCues ?? []);
+      faultGlow.sync(next.interior ? (next.faults ?? []) : []);
       const impact = combatFx ? undefined : next.combat?.impact;
       if (impact && lastImpactSequence === undefined)
         lastImpactSequence = impact.shotSequence;
@@ -4778,6 +4834,8 @@ async function buildWorld(
       impactFlash.dispose();
       combatFx?.dispose();
       medkitFx.dispose();
+      abilityFx.dispose();
+      faultGlow.dispose();
       fxPlayer?.dispose();
       heldItem?.dispose();
       up();

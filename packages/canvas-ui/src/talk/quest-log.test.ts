@@ -85,3 +85,18 @@ it("formats giver names in capitals and keeps the row unclipped on phone widths"
   phone.paint();
   expect(phoneWords).toContain("Confirm");
 });
+it("shows who has work here, also without a quest, and leads there", () => {
+  const visit = vi.fn();
+  Object.assign(act, { visit });
+  view = {
+    ...view,
+    quests: [],
+    work: [
+      { id: "work:x", name: "Boxes", giver: "Goran", place: "Pier", way: true },
+    ],
+  };
+  again();
+  expect(words).toContain("Work on this station");
+  kit.click("quest-visit");
+  expect(visit).toHaveBeenCalledWith("work:x");
+});

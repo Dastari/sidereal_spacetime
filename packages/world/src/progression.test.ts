@@ -6,7 +6,6 @@ vi.mock("spacetimedb/server", async () =>
 let station: { stationId: string; stationName: string } | undefined;
 vi.mock("./ship-service-station", () => ({ serviceStation: () => station }));
 import {
-  effectsOf,
   learnTalent,
   noteActivity,
   ownProgressView,
@@ -22,6 +21,7 @@ import {
 } from "./progression";
 import { EXPERIENCE } from "@sidereal/content/progression";
 import { NO_EFFECTS } from "@sidereal/sim/progression";
+import { effectsOf } from "./ability-state";
 
 function table(primary: string, indexes: Record<string, string> = {}) {
   const rows = new Map<string, any>();

@@ -5,6 +5,8 @@ import {
   targetIntel,
 } from "./space-selection";
 import { flushSync } from "react-dom";
+import { chartView } from "./chart-view";
+import { courseTo, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
 import { useShipBuilder } from "./ship-builder/hook";
@@ -67,9 +69,11 @@ import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { equipmentAppearance } from "./inventory";
-import { progressState } from "./progress";
+import { createAbilityClock, mapOffer, progressState } from "./progress";
 import { createEffectClock } from "./item-effects";
 import { createMedkitClock, crewWithMedkit, medkitInHand } from "./medkit-use";
+import { createHandRepairClock, shipTroubles } from "./ship-trouble";
+import { actorShipLocalPos } from "./ship-repair-fit";
 import type { ObjectPlacementState } from "@sidereal/canvas-ui";
 import { FurnishingPlacement, preparePlacement } from "./FurnishingPlacement";
 import {
@@ -142,6 +146,7 @@ import {
   openContrabandService,
   openLawService,
 } from "./contraband-service";
+import { openResearchService } from "./research-service";
 import { jobObjective } from "./station-jobs";
 import { hasWallet, openWalletService } from "./wallet-service";
 import { openShipReviewService, testShipCount } from "./ship-review-service";
@@ -573,6 +578,8 @@ export default function App({
   const reloadingUntil = useRef(0);
   const reloadSeen = useRef<bigint | undefined>(undefined);
   const medkitClock = useRef(createMedkitClock());
+  const abilityClock = useRef(createAbilityClock());
+  const repairClock = useRef(createHandRepairClock());
   const effectClock = useRef(createEffectClock());
   const substanceClock = useRef(createSubstanceClock());
   const [modelStatus, setModelStatus] = useState("Loading vessel"),
@@ -662,6 +669,19 @@ export default function App({
             Array.from(
               conn?.db.visibleShipCovers.iter() ?? [],
               (row) => [row.shipId, row.kinds] as const,
+            ),
+          ),
+      ),
+    [],
+  );
+  const shipWoundsCache = useMemo(
+    () =>
+      createVersionedCache(
+        (conn: DbConnection | null) =>
+          new Map(
+            Array.from(
+              conn?.db.visibleShipWounds.iter() ?? [],
+              (row) => [row.shipId, row.wounds] as const,
             ),
           ),
       ),
@@ -959,6 +979,12 @@ export default function App({
             invalidate,
             inventory: () => inventoryView(connection, live.current.ready),
           });
+        case "research":
+          return openResearchService(connection, {
+            close: closeServicePanel,
+            invalidate,
+            inventory: () => inventoryView(connection, live.current.ready),
+          });
         case "law":
           return openLawService(connection, {
             close: closeServicePanel,
@@ -996,6 +1022,10 @@ export default function App({
             closeServicePanel,
             invalidate,
             fixture.current?.label === "Damage board" ? "board" : "setup",
+            () =>
+              String(
+                inventoryView(connection, live.current.ready)?.revision ?? 0,
+              ),
           );
         case "machine":
           return openMachineService(
@@ -1062,6 +1092,7 @@ export default function App({
           "drones",
           "machine",
           "contraband",
+          "research",
           "law",
           "wallet",
           "quests",
@@ -2161,6 +2192,16 @@ export default function App({
         )
       : undefined;
   trackReload(ownCombatAction, reloadingUntil, reloadSeen);
+  // Skills at work on bodies in view, own included.
+  const abilityCues =
+    c && ready && actor?.connected ? [...c.db.visibleAbilityCues.iter()] : [];
+  const learned = (node: string) =>
+    [...(connection.current?.db.ownTalents.iter() ?? [])].some(
+      (row) => row.node === node,
+    );
+  const braced = abilityCues.some(
+    (cue) => cue.characterId === actor?.id && cue.ability === "brace",
+  );
   const medkit = medkitClock.current.read(
     c && ready
       ? [...c.db.ownMedkitUse.iter()].find(
@@ -2170,6 +2211,27 @@ export default function App({
     actor?.id,
     ready && !!actor?.connected,
   );
+  const handRepair = repairClock.current.read(
+    c && ready
+      ? [...c.db.ownHandRepair.iter()].find(
+          (row) => row.characterId === actor?.id,
+        )
+      : undefined,
+    ready && actor?.connected ? actor.id : undefined,
+  );
+  const aboardHere = <T extends { shipId: string }>(rows: Iterable<T>) =>
+    [...rows].filter((row) => row.shipId === ship?.id);
+  const troubles =
+    c && ready && actor?.connected && ship && ship.id === actor.shipId
+      ? shipTroubles({
+          prefab: prefabShip,
+          parts: currentShipDamage ?? [],
+          cells: aboardHere(c.db.ownShipVoxelDamage.iter()),
+          rooms: aboardHere(c.db.ownShipAtmosphere.iter()),
+          routes: aboardHere(c.db.ownShipServiceRoutes.iter()),
+          at: actorShipLocalPos(c.db, ship.id),
+        })
+      : [];
   const itemEffects = effectClock.current(
     c && ready && actor?.connected
       ? c.db.visibleActiveEffects.iter()
@@ -2365,11 +2427,18 @@ export default function App({
   if (inspected && prefabDetails && bindingsKey) {
     const row = weaponRows.find((r) => r.mountId === inspected.mount);
     if (
-      row?.barrelCount === 3 &&
+      row &&
+      row.barrelCount > 1 &&
       (row.mode === "rotating" || row.mode === "salvo")
     ) {
-      prefabDetails.name = "Triple autocannon LG";
+      prefabDetails.name =
+        row.barrelCount === 4 ? "Quad autocannon XL" : "Triple autocannon LG";
       prefabDetails.barrelMode = row.mode;
+      prefabDetails.barrels = {
+        count: row.barrelCount,
+        periodS:
+          row.cooldownMs / 1000 / (row.mode === "salvo" ? row.barrelCount : 1),
+      };
       prefabDetails.canChangeMode = seated;
     }
     prefabDetails.fireGroup = assignedGroup(inspected, bindings);
@@ -2552,6 +2621,9 @@ export default function App({
             c.db.ownProgress.iter(),
             c.db.ownSkills.iter(),
             c.db.ownTalents.iter(),
+            abilityClock.current.read(actor.id, c.db.ownAbilities.iter()),
+            undefined,
+            c.db.ownArenaPrizes.iter(),
           )
         : undefined,
     markerTarget,
@@ -2572,14 +2644,13 @@ export default function App({
             active: autopilot.active,
             stage: autopilot.stage,
             canPilot: !!cruiseRelation && canNavigate(envelope),
-            stations: stationRows
-              .filter((row) => row.systemId === sharedAdmission.systemId)
-              .map((row) => ({
-                id: row.stationId,
-                name: row.name,
-                x: row.x,
-                y: row.y,
-              })),
+            stations: placesOf(
+              {
+                stations: stationRows,
+                gates: c?.db.visibleTransitGates.iter() ?? [],
+              },
+              sharedAdmission.systemId,
+            ),
             onStation: stationHere
               ? (() => {
                   const ownShip = c
@@ -2643,6 +2714,7 @@ export default function App({
               ],
             }
           : undefined),
+    shipTrouble: { items: troubles, ...handRepair },
     accountKind: auth?.kind === "oidc" ? "oidc" : "development",
     account: {
       name: accountName,
@@ -2890,6 +2962,33 @@ export default function App({
                 ),
     vaultPrompt:
       vaultHere && !assignment.notice && !seated && !constructionSeat,
+    mapOffer:
+      c && ready && actor?.connected && !seated && abilityCues.length
+        ? mapOffer(
+            abilityCues,
+            {
+              id: actor.id,
+              x: evaBody?.x ?? actor.localX,
+              y: evaBody?.y ?? actor.localY,
+            },
+            sharedAdmission?.systemId,
+            evaBody
+              ? [...c.db.visibleEvaBodies.iter()].map((b) => ({
+                  id: b.characterId,
+                  name: b.name,
+                  x: b.x,
+                  y: b.y,
+                }))
+              : [...c.db.currentInteriorCrew.iter()]
+                  .filter((b) => b.shipId === actor.shipId)
+                  .map((b) => ({
+                    id: b.characterId,
+                    name: b.name,
+                    x: b.localX,
+                    y: b.localY,
+                  })),
+          )
+        : undefined,
     stationLift: onStationWays ? stationWays?.lift : undefined,
     // A door concerns the person less than drones that are about to shoot.
     stationNotice: onStationWays
@@ -3356,14 +3455,16 @@ export default function App({
     suitInput.reset();
     return () => suitInput.reset();
   }, [suitInput, c, actor?.id, actor?.connected, ready, suitVisit]);
-  const toggleVesselView = () => {
+  const toggleVesselView = (from: "key" | "click") => {
     const press = viewSwitch({
+      from,
       canDeck: live.current.canDeck,
       blocked: loadingRef.current || entryBlocked.current,
       allowed: live.current.outsideView,
     });
     if (press === "hint") setOutsideViewHint(true);
     else if (press) setInterior((v) => !v);
+    return press === "switch";
   };
   const toggleDefense = () => {
     const { ship, uiState } = live.current;
@@ -4219,6 +4320,13 @@ export default function App({
                         getDomainRevisions(conn).shipLogic,
                       );
                     },
+                    wounds: () => {
+                      const conn = connection.current;
+                      return shipWoundsCache.get(
+                        conn,
+                        getDomainRevisions(conn).shipLogic,
+                      );
+                    },
                     exteriorLogic: () => {
                       const conn = connection.current;
                       const revisions = getDomainRevisions(conn);
@@ -4335,6 +4443,14 @@ export default function App({
                     return turning ? "Tracking" : "Out of arc";
                   },
 
+                  patchShip: (targetId) =>
+                    void connection.current?.reducers
+                      .startHandRepair({ targetId, withKits: false })
+                      .catch((e) => setError(cargoFailure(e))),
+                  cancelShipRepair: () =>
+                    void connection.current?.reducers
+                      .cancelHandRepair({})
+                      .catch((e) => setError(cargoFailure(e))),
                   cancelMedkit: () =>
                     void connection.current?.reducers
                       .cancelMedkitUse({})
@@ -4376,6 +4492,28 @@ export default function App({
                         }),
                       );
                   },
+                  useAbility: (ability) => {
+                    const conn = connection.current;
+                    if (!conn?.isActive || !live.current.ready) return;
+                    // The skills that need a side take the one the pointer is on.
+                    const aim = view.current?.pointerHeading() ?? 0;
+                    conn.reducers
+                      .useAbility({ ability, aim })
+                      .catch((e) => setError(cargoFailure(e)));
+                  },
+                  readyAbility: (ability, slot) =>
+                    void perform(() =>
+                      connection.current!.reducers.readyAbility({
+                        ability,
+                        slot,
+                      }),
+                    ),
+                  acceptMap: (characterId) =>
+                    void perform(() =>
+                      connection.current!.reducers.acceptMapOffer({
+                        characterId,
+                      }),
+                    ),
                   resetTalents: () => {
                     const conn = connection.current;
                     const row = conn && [...conn.db.ownProgress.iter()][0];
@@ -4423,6 +4561,30 @@ export default function App({
                   cruise: () => toggleCruise(),
                   supercruise: () => {
                     if (!stopField()) requestField(true);
+                  },
+                  courseTo: (id) => {
+                    const { uiState, ship, cruiseRelation } = live.current,
+                      nav = uiState.tactical,
+                      db = connection.current?.db;
+                    const goal =
+                      nav &&
+                      db &&
+                      ship &&
+                      courseTo(
+                        {
+                          stations: db.visibleStations.iter(),
+                          gates: db.visibleTransitGates.iter(),
+                        },
+                        id,
+                        ship,
+                      );
+                    if (!goal) return;
+                    cruise.cancel();
+                    stopField();
+                    autopilot.set(nav.scope, goal);
+                    if (nav.canPilot)
+                      autopilot.toggle(nav.scope, cruiseRelation);
+                    refresh((v) => v + 1);
                   },
                   waypoint: (point) => {
                     const nav = live.current.uiState.tactical;
@@ -4474,6 +4636,7 @@ export default function App({
                     });
                   },
                   chartHull: (kind) => chartHull(kind, live.current.prefabShip),
+                  chartView,
                   chart: (characterId, systemId, invalidate) => {
                     const conn = connection.current;
                     return conn?.isActive
@@ -4576,7 +4739,7 @@ export default function App({
                       setSelectedObject(undefined);
                     },
                   },
-                  view: () => toggleVesselView(),
+                  view: () => toggleVesselView("click"),
                   chooseLiftDeck: (liftId, deck) => {
                     const current = connection.current;
                     if (current)
@@ -4723,6 +4886,14 @@ export default function App({
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
                   quests: () => quests.read(),
+                  workMarks: () => {
+                    const marks = quests.marks();
+                    return marks.size
+                      ? (view.current?.heads(marks.keys()) ?? []).map(
+                          (head) => ({ ...head, ready: marks.get(head.id)! }),
+                        )
+                      : [];
+                  },
                   speech: () => [
                     ...(view.current?.speech() ?? []),
                     ...scenePlayer.speechBubbles((x, y, deck) =>
@@ -4809,6 +4980,14 @@ export default function App({
                         connection.current!.reducers.claimCharacterArmory(
                           inventoryCommand(),
                         ),
+                      ),
+                    setRepairBayPace: ({ deviceId, revision }, pace) =>
+                      void perform(() =>
+                        connection.current!.reducers.setRepairBayPace({
+                          deviceId,
+                          pace,
+                          expectedRevision: revision,
+                        }),
                       ),
                     transferRepairStock: (input) =>
                       void perform(() =>
@@ -4910,6 +5089,17 @@ export default function App({
                           ...inventoryCommand(),
                         }),
                       ),
+                    takeApart: learned("strip-it")
+                      ? {
+                          choose: learned("strip-it+"),
+                          run: (itemId, keep) =>
+                            void perform(() =>
+                              connection.current!.reducers.takeApartInventoryItem(
+                                { itemId, keep, ...inventoryCommand() },
+                              ),
+                            ),
+                        }
+                      : undefined,
                     destroyItem: (itemId) =>
                       void perform(() =>
                         connection.current!.reducers.destroyInventoryItem({
@@ -5217,6 +5407,7 @@ export default function App({
               shipId: ship.id,
               revision: constructionInstance.revision,
               dark: !!c.db.ownShipRunningDark.shipId.find(ship.id)?.dark,
+              losingAir: troubles.some((t) => t.losingAir),
               pressureWarnings: pressureWarnings(
                 ship.id,
                 c.db.ownShipAtmosphere.iter(),
@@ -5579,8 +5770,9 @@ export default function App({
       dead: ownVitals?.state === "dead",
       // Station visitors can meet private room rules that no view discloses.
       // Only an owned ship or an admitted passenger visit is predicted.
-      walkSpeeds:
-        deliverInterior && stationHere
+      walkSpeeds: braced
+        ? undefined
+        : deliverInterior && stationHere
           ? deckWalkSpeeds(true, false)
           : deliverInterior && c && (ownedVesselId || passengerVisit)
             ? deckWalkSpeeds(
@@ -5667,6 +5859,16 @@ export default function App({
       arenaBoard:
         c && stationVisit ? [...c.db.arenaBoard.iter()][0] : undefined,
       medkitUses,
+      abilityCues,
+      faults:
+        c && ready && actor?.connected && learned("fault-finder")
+          ? [...c.db.ownShipComponentDamage.iter()]
+              .filter((d) => d.shipId === actor.shipId && d.performance < 1)
+              .map((d) => ({
+                id: PREFAB_OBJECT_PREFIX + d.objectId,
+                performance: d.performance,
+              }))
+          : undefined,
       itemEffects,
       vistaId: systemScape ? DEFAULT_SPACE_VISTA : vistaId,
       spaceRegion: activeSpaceRegion,
@@ -5677,6 +5879,8 @@ export default function App({
           : undefined,
       reducedMotion,
       reducedFlash,
+      stationAlarm:
+        c && stationVisit ? [...c.db.ownStationAlarm.iter()][0] : undefined,
       stationTalk: {
         // Both are read in every frame: they change between two updates.
         // While a guard warns the player nobody makes small talk.
@@ -5971,13 +6175,13 @@ export default function App({
       const c = connection.current,
         control = movementControl.current;
       const focused = document.hasFocus() && !document.hidden;
-      const automated =
+      const guided =
         seated &&
         (!!live.current.transit ||
           fieldRequest.current === "enter" ||
-          cruise.active ||
           autopilot.active);
-      handover.sync(automated);
+      const automated = guided || (seated && cruise.active);
+      handover.sync(guided ? "guided" : automated ? "cruise" : "");
       ticker.sync(automated && document.hidden);
       const active =
         !!c?.isActive && !!actor?.connected && ready && (focused || automated);
@@ -6084,7 +6288,6 @@ export default function App({
       );
       const goal = autopilot.takeTransit(live.current.evaShipPose);
       if (goal) requestField(true, goal);
-      if (intent.turn) cruise.cancel();
       const throttle =
         auto?.throttle ?? cruise.demand(intent.throttle, relation, suspended);
       if (previous !== autopilot.stage || wasCruising !== cruise.active)
@@ -6263,9 +6466,11 @@ export default function App({
         !gui.current?.blocked()
       ) {
         e.preventDefault();
-        keys.clear();
-        send();
-        if (!e.repeat) toggleVesselView();
+        // On foot the key does nothing: whoever walks keeps walking.
+        if (!e.repeat && toggleVesselView("key")) {
+          keys.clear();
+          send();
+        }
         return;
       }
       if (e.code === "KeyJ" && !e.repeat && questLogOpen.current) {
@@ -6372,7 +6577,8 @@ export default function App({
           const active = cruise.active || autopilot.active;
           // Walking off is getting up.
           if (!gui.current?.movementBlocked()) standUp();
-          cruise.cancel();
+          // Cruise goes on in a turn. Only braking ends it.
+          if (!seated || e.code === "KeyS") cruise.cancel();
           autopilot.cancel();
           if (active) refresh((v) => v + 1);
         }
@@ -6470,7 +6676,13 @@ export default function App({
       presentStance: setLocalStanceActive,
       state: () => {
         const liveState = live.current,
-          row = liveState.combat;
+          row = liveState.combat,
+          rules = row?.weaponItemId
+            ? weaponDefinitionOf({
+                id: row.weaponItemId,
+                definitionId: row.weaponDefinitionId,
+              })
+            : undefined;
         return {
           active: liveState.combatEnabled,
           allowed:
@@ -6497,12 +6709,10 @@ export default function App({
                 shotCost: row.shotCost,
                 cooldownMs: row.cooldownMs,
                 capacity: row.capacity,
+                spinUpMs: rules?.spinUpMs,
+                canStopReload: learned("half-load"),
                 canReload:
-                  liveState.uiState.combat?.spares !== 0 &&
-                  !!weaponDefinitionOf({
-                    id: row.weaponItemId,
-                    definitionId: row.weaponDefinitionId,
-                  })?.reloadMs,
+                  liveState.uiState.combat?.spares !== 0 && !!rules?.reloadMs,
                 // The view shows a reloading weapon as full; hold fire until it completes.
                 reloading: reloadingUntil.current > performance.now(),
               }

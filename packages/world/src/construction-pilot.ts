@@ -2,13 +2,15 @@ import { SenderError } from "spacetimedb/server";
 import {
   qualifyPilotGeometry,
   PilotGeometryError,
-  canApproachPilot,
+  canReachPilot,
   pilotRecoveryPoint,
   type PilotGeometry,
   type PilotPose,
 } from "@sidereal/sim/construction-pilot";
+/** The navigation console is destroyed (#422). */
+export const HELM_BROKEN_ERROR = "The helm is broken. Patch it to steer again";
 export type OperationalFlightFailure =
-  "stale-power" | "unpowered" | "flight-not-ready";
+  "stale-power" | "unpowered" | "flight-not-ready" | "broken-helm";
 export interface PilotActor {
   id: string;
   ownerId: string;
@@ -113,6 +115,7 @@ export function enterConstructionPilot(db: PilotRepository, args: PilotAction) {
       throw new SenderError(
         "Ship power state is stale; wait for the next server power tick",
       );
+    if (failure === "broken-helm") throw new SenderError(HELM_BROKEN_ERROR);
     if (failure === "unpowered")
       throw new SenderError("Ship flight computer is unpowered");
     throw new SenderError("Operational flight definition required");
@@ -145,10 +148,10 @@ export function enterConstructionPilot(db: PilotRepository, args: PilotAction) {
     throw error;
   }
   if (
-    !canApproachPilot(q.frame, a.x, a.y, geometry.pose) ||
+    !canReachPilot(q.frame, a.x, a.y, geometry.pose) ||
     Math.abs(a.height - q.approachHeight) > 0.05
   )
-    throw new SenderError("Move to supported pilot approach");
+    throw new SenderError("Step closer to the helm");
   const nearby = db.nearbyActors(s);
   if (nearby.length > 128)
     throw new SenderError("Pilot occupancy budget exceeded");

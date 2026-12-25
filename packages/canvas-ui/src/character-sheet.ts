@@ -80,7 +80,13 @@ export type CrewStatus = {
   };
   openSuit?: () => void;
   /** Own level (#471). Absent until the server sends it. */
-  progress?: { level: number; into: number; step: number; free: number };
+  progress?: {
+    level: number;
+    into: number;
+    step: number;
+    free: number;
+    owned?: readonly string[];
+  };
   openSkills?: () => void;
 };
 

@@ -20,19 +20,63 @@
   },
   "frame": "Part-local metres: +X starboard, +Y forward, +Z up. External face/rear/edge mounts extend along -Y from the hardpoint centre; top mounts extend +Z; interior items stand on the floor plane. Thrust acts along +Y. glTF export: (x, y, z) -> (x, z, -y).",
   "damageStates": [
-    { "state": "pristine", "minHpFraction": 0.75, "performance": 1 },
-    { "state": "scuffed", "minHpFraction": 0.5, "performance": 1 },
-    { "state": "damaged", "minHpFraction": 0.0001, "performance": 0.5 },
-    { "state": "destroyed", "minHpFraction": 0, "performance": 0 }
+    {
+      "state": "pristine",
+      "minHpFraction": 0.75,
+      "performance": 1
+    },
+    {
+      "state": "scuffed",
+      "minHpFraction": 0.5,
+      "performance": 1
+    },
+    {
+      "state": "damaged",
+      "minHpFraction": 0.0001,
+      "performance": 0.5
+    },
+    {
+      "state": "destroyed",
+      "minHpFraction": 0,
+      "performance": 0
+    }
   ],
   "ammoTypes": [
-    { "id": "pd-20mm", "ammoClass": "ballistic", "massKgPerRound": 0.12 },
-    { "id": "ac-30mm", "ammoClass": "ballistic", "massKgPerRound": 0.4 },
-    { "id": "flak-40mm", "ammoClass": "ballistic", "massKgPerRound": 1.2 },
-    { "id": "cannon-60mm", "ammoClass": "ballistic", "massKgPerRound": 2.5 },
-    { "id": "rail-slug", "ammoClass": "ballistic", "massKgPerRound": 6 },
-    { "id": "missile-std", "ammoClass": "missile", "massKgPerRound": 45 },
-    { "id": "torpedo-hvy", "ammoClass": "torpedo", "massKgPerRound": 600 }
+    {
+      "id": "pd-20mm",
+      "ammoClass": "ballistic",
+      "massKgPerRound": 0.12
+    },
+    {
+      "id": "ac-30mm",
+      "ammoClass": "ballistic",
+      "massKgPerRound": 0.4
+    },
+    {
+      "id": "flak-40mm",
+      "ammoClass": "ballistic",
+      "massKgPerRound": 1.2
+    },
+    {
+      "id": "cannon-60mm",
+      "ammoClass": "ballistic",
+      "massKgPerRound": 2.5
+    },
+    {
+      "id": "rail-slug",
+      "ammoClass": "ballistic",
+      "massKgPerRound": 6
+    },
+    {
+      "id": "missile-std",
+      "ammoClass": "missile",
+      "massKgPerRound": 45
+    },
+    {
+      "id": "torpedo-hvy",
+      "ammoClass": "torpedo",
+      "massKgPerRound": 600
+    }
   ],
   "components": [
     {
@@ -53,7 +97,11 @@
           [-0.5, -2.75, -0.5],
           [0.5, 0, 0.5]
         ],
-        "clearance": { "kind": "plume", "lengthM": 3.3, "arcDeg": 20 },
+        "clearance": {
+          "kind": "plume",
+          "lengthM": 3.3,
+          "arcDeg": 20
+        },
         "rearOnly": false
       },
       "massKg": 430,
@@ -150,7 +198,10 @@
         "gimbalDeg": 5,
         "throttleResponseS": 1.2,
         "specificImpulseS": 127465,
-        "plume": { "lengthM": 2.2, "radiusM": 0.31 }
+        "plume": {
+          "lengthM": 2.2,
+          "radiusM": 0.31
+        }
       },
       "weapon": null,
       "magazine": null,
@@ -161,7 +212,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 5500, "buildTimeS": 120, "techTier": 1 },
+      "economy": {
+        "costCredits": 5500,
+        "buildTimeS": 120,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "ion.SM",
         "glb": "assets/art-library/ship-components/r004/glb/ion-drive.sm.glb",
@@ -187,7 +242,11 @@
           [-1, -4.625, -1],
           [1, 0, 1]
         ],
-        "clearance": { "kind": "plume", "lengthM": 6.6, "arcDeg": 20 },
+        "clearance": {
+          "kind": "plume",
+          "lengthM": 6.6,
+          "arcDeg": 20
+        },
         "rearOnly": false
       },
       "massKg": 900,
@@ -284,7 +343,10 @@
         "gimbalDeg": 5,
         "throttleResponseS": 1.2,
         "specificImpulseS": 117660,
-        "plume": { "lengthM": 4.4, "radiusM": 0.62 }
+        "plume": {
+          "lengthM": 4.4,
+          "radiusM": 0.62
+        }
       },
       "weapon": null,
       "magazine": null,
@@ -295,7 +357,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 9800, "buildTimeS": 240, "techTier": 2 },
+      "economy": {
+        "costCredits": 9800,
+        "buildTimeS": 240,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "ion.MD",
         "glb": "assets/art-library/ship-components/r004/glb/ion-drive.md.glb",
@@ -321,7 +387,11 @@
           [-1.5, -5.75, -1.5],
           [1.5, 0, 1.5]
         ],
-        "clearance": { "kind": "plume", "lengthM": 9.9, "arcDeg": 20 },
+        "clearance": {
+          "kind": "plume",
+          "lengthM": 9.9,
+          "arcDeg": 20
+        },
         "rearOnly": false
       },
       "massKg": 2000,
@@ -418,7 +488,10 @@
         "gimbalDeg": 5,
         "throttleResponseS": 1.2,
         "specificImpulseS": 118023,
-        "plume": { "lengthM": 6.6, "radiusM": 0.93 }
+        "plume": {
+          "lengthM": 6.6,
+          "radiusM": 0.93
+        }
       },
       "weapon": null,
       "magazine": null,
@@ -429,7 +502,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 21000, "buildTimeS": 480, "techTier": 2 },
+      "economy": {
+        "costCredits": 21000,
+        "buildTimeS": 480,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "ion.LG",
         "glb": "assets/art-library/ship-components/r004/glb/ion-drive.lg.glb",
@@ -455,7 +532,11 @@
           [-2, -8.25, -2],
           [2, 0, 2]
         ],
-        "clearance": { "kind": "plume", "lengthM": 13.2, "arcDeg": 20 },
+        "clearance": {
+          "kind": "plume",
+          "lengthM": 13.2,
+          "arcDeg": 20
+        },
         "rearOnly": true
       },
       "massKg": 4200,
@@ -552,7 +633,10 @@
         "gimbalDeg": 5,
         "throttleResponseS": 1.2,
         "specificImpulseS": 121091,
-        "plume": { "lengthM": 8.8, "radiusM": 1.24 }
+        "plume": {
+          "lengthM": 8.8,
+          "radiusM": 1.24
+        }
       },
       "weapon": null,
       "magazine": null,
@@ -563,7 +647,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 42000, "buildTimeS": 900, "techTier": 3 },
+      "economy": {
+        "costCredits": 42000,
+        "buildTimeS": 900,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "ion.XL",
         "glb": "assets/art-library/ship-components/r004/glb/ion-drive.xl.glb",
@@ -589,7 +677,11 @@
           [-0.625, -2.375, -0.5],
           [0.625, 0, 0.5]
         ],
-        "clearance": { "kind": "plume", "lengthM": 3, "arcDeg": 20 },
+        "clearance": {
+          "kind": "plume",
+          "lengthM": 3,
+          "arcDeg": 20
+        },
         "rearOnly": false
       },
       "massKg": 370,
@@ -686,7 +778,10 @@
         "gimbalDeg": 8,
         "throttleResponseS": 0.3,
         "specificImpulseS": 25493,
-        "plume": { "lengthM": 1.8, "radiusM": 0.22 }
+        "plume": {
+          "lengthM": 1.8,
+          "radiusM": 0.22
+        }
       },
       "weapon": null,
       "magazine": null,
@@ -697,7 +792,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 4300, "buildTimeS": 100, "techTier": 1 },
+      "economy": {
+        "costCredits": 4300,
+        "buildTimeS": 100,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "block.SM",
         "glb": "assets/art-library/ship-components/r004/glb/thrust-block.sm.glb",
@@ -723,7 +822,11 @@
           [-1.125, -3.5, -0.875],
           [1.125, 0, 0.875]
         ],
-        "clearance": { "kind": "plume", "lengthM": 6, "arcDeg": 20 },
+        "clearance": {
+          "kind": "plume",
+          "lengthM": 6,
+          "arcDeg": 20
+        },
         "rearOnly": false
       },
       "massKg": 800,
@@ -820,7 +923,10 @@
         "gimbalDeg": 8,
         "throttleResponseS": 0.3,
         "specificImpulseS": 25493,
-        "plume": { "lengthM": 3.6, "radiusM": 0.45 }
+        "plume": {
+          "lengthM": 3.6,
+          "radiusM": 0.45
+        }
       },
       "weapon": null,
       "magazine": null,
@@ -831,7 +937,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 7600, "buildTimeS": 200, "techTier": 1 },
+      "economy": {
+        "costCredits": 7600,
+        "buildTimeS": 200,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "block.MD",
         "glb": "assets/art-library/ship-components/r004/glb/thrust-block.md.glb",
@@ -857,7 +967,11 @@
           [-1.625, -4.5, -1.25],
           [1.625, 0, 1.25]
         ],
-        "clearance": { "kind": "plume", "lengthM": 9, "arcDeg": 20 },
+        "clearance": {
+          "kind": "plume",
+          "lengthM": 9,
+          "arcDeg": 20
+        },
         "rearOnly": false
       },
       "massKg": 1800,
@@ -954,7 +1068,10 @@
         "gimbalDeg": 8,
         "throttleResponseS": 0.3,
         "specificImpulseS": 25493,
-        "plume": { "lengthM": 5.4, "radiusM": 0.68 }
+        "plume": {
+          "lengthM": 5.4,
+          "radiusM": 0.68
+        }
       },
       "weapon": null,
       "magazine": null,
@@ -965,7 +1082,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 16500, "buildTimeS": 420, "techTier": 2 },
+      "economy": {
+        "costCredits": 16500,
+        "buildTimeS": 420,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "block.LG",
         "glb": "assets/art-library/ship-components/r004/glb/thrust-block.lg.glb",
@@ -991,7 +1112,11 @@
           [-2.125, -5.5, -1.625],
           [2.125, 0, 1.625]
         ],
-        "clearance": { "kind": "plume", "lengthM": 12, "arcDeg": 20 },
+        "clearance": {
+          "kind": "plume",
+          "lengthM": 12,
+          "arcDeg": 20
+        },
         "rearOnly": true
       },
       "massKg": 3800,
@@ -1088,7 +1213,10 @@
         "gimbalDeg": 8,
         "throttleResponseS": 0.3,
         "specificImpulseS": 25493,
-        "plume": { "lengthM": 7.2, "radiusM": 0.9 }
+        "plume": {
+          "lengthM": 7.2,
+          "radiusM": 0.9
+        }
       },
       "weapon": null,
       "magazine": null,
@@ -1099,7 +1227,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 33000, "buildTimeS": 780, "techTier": 2 },
+      "economy": {
+        "costCredits": 33000,
+        "buildTimeS": 780,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "block.XL",
         "glb": "assets/art-library/ship-components/r004/glb/thrust-block.xl.glb",
@@ -1125,7 +1257,11 @@
           [-0.5625, -2.75, -0.5625],
           [0.5625, 0, 0.5625]
         ],
-        "clearance": { "kind": "plume", "lengthM": 3.3, "arcDeg": 20 },
+        "clearance": {
+          "kind": "plume",
+          "lengthM": 3.3,
+          "arcDeg": 20
+        },
         "rearOnly": false
       },
       "massKg": 482,
@@ -1222,7 +1358,10 @@
         "gimbalDeg": 5,
         "throttleResponseS": 1.2,
         "specificImpulseS": 95343,
-        "plume": { "lengthM": 2.2, "radiusM": 0.31 }
+        "plume": {
+          "lengthM": 2.2,
+          "radiusM": 0.31
+        }
       },
       "weapon": null,
       "magazine": null,
@@ -1233,7 +1372,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 2200, "buildTimeS": 72, "techTier": 1 },
+      "economy": {
+        "costCredits": 2200,
+        "buildTimeS": 72,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "ion.SM.scrap",
         "glb": "assets/art-library/ship-components/r004/glb/ion-drive.salvaged.sm.glb",
@@ -1259,7 +1402,11 @@
           [-1.0625, -4.625, -1.0625],
           [1.0625, 0, 1.0625]
         ],
-        "clearance": { "kind": "plume", "lengthM": 6.6, "arcDeg": 20 },
+        "clearance": {
+          "kind": "plume",
+          "lengthM": 6.6,
+          "arcDeg": 20
+        },
         "rearOnly": false
       },
       "massKg": 1008,
@@ -1356,7 +1503,10 @@
         "gimbalDeg": 5,
         "throttleResponseS": 1.2,
         "specificImpulseS": 86676,
-        "plume": { "lengthM": 4.4, "radiusM": 0.62 }
+        "plume": {
+          "lengthM": 4.4,
+          "radiusM": 0.62
+        }
       },
       "weapon": null,
       "magazine": null,
@@ -1367,7 +1517,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 3920, "buildTimeS": 144, "techTier": 2 },
+      "economy": {
+        "costCredits": 3920,
+        "buildTimeS": 144,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "ion.MD.scrap",
         "glb": "assets/art-library/ship-components/r004/glb/ion-drive.salvaged.md.glb",
@@ -1393,7 +1547,11 @@
           [-1.5625, -5.75, -1.5625],
           [1.5625, 0, 1.5625]
         ],
-        "clearance": { "kind": "plume", "lengthM": 9.9, "arcDeg": 20 },
+        "clearance": {
+          "kind": "plume",
+          "lengthM": 9.9,
+          "arcDeg": 20
+        },
         "rearOnly": false
       },
       "massKg": 2240,
@@ -1490,7 +1648,10 @@
         "gimbalDeg": 5,
         "throttleResponseS": 1.2,
         "specificImpulseS": 87375,
-        "plume": { "lengthM": 6.6, "radiusM": 0.93 }
+        "plume": {
+          "lengthM": 6.6,
+          "radiusM": 0.93
+        }
       },
       "weapon": null,
       "magazine": null,
@@ -1501,7 +1662,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 8400, "buildTimeS": 288, "techTier": 2 },
+      "economy": {
+        "costCredits": 8400,
+        "buildTimeS": 288,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "ion.LG.scrap",
         "glb": "assets/art-library/ship-components/r004/glb/ion-drive.salvaged.lg.glb",
@@ -1527,7 +1692,11 @@
           [-2.0625, -8.25, -2.0625],
           [2.0625, 0, 2.0625]
         ],
-        "clearance": { "kind": "plume", "lengthM": 13.2, "arcDeg": 20 },
+        "clearance": {
+          "kind": "plume",
+          "lengthM": 13.2,
+          "arcDeg": 20
+        },
         "rearOnly": true
       },
       "massKg": 4704,
@@ -1624,7 +1793,10 @@
         "gimbalDeg": 5,
         "throttleResponseS": 1.2,
         "specificImpulseS": 89502,
-        "plume": { "lengthM": 8.8, "radiusM": 1.24 }
+        "plume": {
+          "lengthM": 8.8,
+          "radiusM": 1.24
+        }
       },
       "weapon": null,
       "magazine": null,
@@ -1635,7 +1807,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 16800, "buildTimeS": 540, "techTier": 3 },
+      "economy": {
+        "costCredits": 16800,
+        "buildTimeS": 540,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "ion.XL.scrap",
         "glb": "assets/art-library/ship-components/r004/glb/ion-drive.salvaged.xl.glb",
@@ -1661,7 +1837,11 @@
           [-0.5625, -1.875, -0.5625],
           [0.5625, 0, 0.5625]
         ],
-        "clearance": { "kind": "plume", "lengthM": 2.6, "arcDeg": 20 },
+        "clearance": {
+          "kind": "plume",
+          "lengthM": 2.6,
+          "arcDeg": 20
+        },
         "rearOnly": false
       },
       "massKg": 360,
@@ -1748,7 +1928,10 @@
         "gimbalDeg": 12,
         "throttleResponseS": 0.6,
         "specificImpulseS": 0,
-        "plume": { "lengthM": 1.8, "radiusM": 0.28 }
+        "plume": {
+          "lengthM": 1.8,
+          "radiusM": 0.28
+        }
       },
       "weapon": null,
       "magazine": null,
@@ -1759,7 +1942,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 13500, "buildTimeS": 300, "techTier": 4 },
+      "economy": {
+        "costCredits": 13500,
+        "buildTimeS": 300,
+        "techTier": 4
+      },
       "art": {
         "kitKey": "x.resonance.SM",
         "glb": "assets/art-library/ship-components/r004/glb/resonance-drive.aurelian.sm.glb",
@@ -1785,7 +1972,11 @@
           [-1.125, -2.625, -1.125],
           [1.125, 0, 1.125]
         ],
-        "clearance": { "kind": "plume", "lengthM": 5.2, "arcDeg": 20 },
+        "clearance": {
+          "kind": "plume",
+          "lengthM": 5.2,
+          "arcDeg": 20
+        },
         "rearOnly": false
       },
       "massKg": 720,
@@ -1872,7 +2063,10 @@
         "gimbalDeg": 12,
         "throttleResponseS": 0.6,
         "specificImpulseS": 0,
-        "plume": { "lengthM": 3.6, "radiusM": 0.56 }
+        "plume": {
+          "lengthM": 3.6,
+          "radiusM": 0.56
+        }
       },
       "weapon": null,
       "magazine": null,
@@ -1883,7 +2077,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 24500, "buildTimeS": 600, "techTier": 4 },
+      "economy": {
+        "costCredits": 24500,
+        "buildTimeS": 600,
+        "techTier": 4
+      },
       "art": {
         "kitKey": "x.resonance.MD",
         "glb": "assets/art-library/ship-components/r004/glb/resonance-drive.aurelian.md.glb",
@@ -1909,7 +2107,11 @@
           [-1.6875, -3.75, -1.6875],
           [1.6875, 0, 1.6875]
         ],
-        "clearance": { "kind": "plume", "lengthM": 7.8, "arcDeg": 20 },
+        "clearance": {
+          "kind": "plume",
+          "lengthM": 7.8,
+          "arcDeg": 20
+        },
         "rearOnly": false
       },
       "massKg": 1600,
@@ -1996,7 +2198,10 @@
         "gimbalDeg": 12,
         "throttleResponseS": 0.6,
         "specificImpulseS": 0,
-        "plume": { "lengthM": 5.4, "radiusM": 0.84 }
+        "plume": {
+          "lengthM": 5.4,
+          "radiusM": 0.84
+        }
       },
       "weapon": null,
       "magazine": null,
@@ -2007,7 +2212,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 52000, "buildTimeS": 1200, "techTier": 4 },
+      "economy": {
+        "costCredits": 52000,
+        "buildTimeS": 1200,
+        "techTier": 4
+      },
       "art": {
         "kitKey": "x.resonance.LG",
         "glb": "assets/art-library/ship-components/r004/glb/resonance-drive.aurelian.lg.glb",
@@ -2033,7 +2242,11 @@
           [-0.375, -0.5, -0.375],
           [0.375, 0, 0.375]
         ],
-        "clearance": { "kind": "plume", "lengthM": 1.5, "arcDeg": 20 },
+        "clearance": {
+          "kind": "plume",
+          "lengthM": 1.5,
+          "arcDeg": 20
+        },
         "rearOnly": false
       },
       "massKg": 60,
@@ -2119,7 +2332,10 @@
         "gimbalDeg": 0,
         "throttleResponseS": 0.1,
         "specificImpulseS": 25493,
-        "plume": { "lengthM": 0.8, "radiusM": 0.12 }
+        "plume": {
+          "lengthM": 0.8,
+          "radiusM": 0.12
+        }
       },
       "weapon": null,
       "magazine": null,
@@ -2130,7 +2346,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 900, "buildTimeS": 30, "techTier": 1 },
+      "economy": {
+        "costCredits": 900,
+        "buildTimeS": 30,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "rcs.SM",
         "glb": "assets/art-library/ship-components/r004/glb/rcs.sm.glb",
@@ -2156,7 +2376,11 @@
           [-0.625, -1, -0.625],
           [0.625, 0, 0.625]
         ],
-        "clearance": { "kind": "plume", "lengthM": 2.5, "arcDeg": 20 },
+        "clearance": {
+          "kind": "plume",
+          "lengthM": 2.5,
+          "arcDeg": 20
+        },
         "rearOnly": false
       },
       "massKg": 160,
@@ -2242,7 +2466,10 @@
         "gimbalDeg": 0,
         "throttleResponseS": 0.1,
         "specificImpulseS": 28042,
-        "plume": { "lengthM": 1.4, "radiusM": 0.22 }
+        "plume": {
+          "lengthM": 1.4,
+          "radiusM": 0.22
+        }
       },
       "weapon": null,
       "magazine": null,
@@ -2253,7 +2480,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 2200, "buildTimeS": 60, "techTier": 1 },
+      "economy": {
+        "costCredits": 2200,
+        "buildTimeS": 60,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "rcs.MD",
         "glb": "assets/art-library/ship-components/r004/glb/rcs.md.glb",
@@ -2375,7 +2606,10 @@
         "gimbalDeg": 10,
         "throttleResponseS": 0.3,
         "specificImpulseS": 25493,
-        "plume": { "lengthM": 1.5, "radiusM": 0.3 }
+        "plume": {
+          "lengthM": 1.5,
+          "radiusM": 0.3
+        }
       },
       "weapon": null,
       "magazine": null,
@@ -2386,7 +2620,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 3800, "buildTimeS": 120, "techTier": 2 },
+      "economy": {
+        "costCredits": 3800,
+        "buildTimeS": 120,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "x.vtol.SM",
         "glb": "assets/art-library/ship-components/r004/glb/vtol-thruster.sm.glb",
@@ -2508,7 +2746,10 @@
         "gimbalDeg": 10,
         "throttleResponseS": 0.3,
         "specificImpulseS": 26072,
-        "plume": { "lengthM": 2.5, "radiusM": 0.55 }
+        "plume": {
+          "lengthM": 2.5,
+          "radiusM": 0.55
+        }
       },
       "weapon": null,
       "magazine": null,
@@ -2519,7 +2760,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 8800, "buildTimeS": 240, "techTier": 2 },
+      "economy": {
+        "costCredits": 8800,
+        "buildTimeS": 240,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "x.vtol.MD",
         "glb": "assets/art-library/ship-components/r004/glb/vtol-thruster.md.glb",
@@ -2642,7 +2887,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 180000, "buildTimeS": 3600, "techTier": 4 },
+      "economy": {
+        "costCredits": 180000,
+        "buildTimeS": 3600,
+        "techTier": 4
+      },
       "art": {
         "kitKey": "x.warp.LG",
         "glb": "assets/art-library/ship-components/r004/glb/warp-drive.lg.glb",
@@ -2765,7 +3014,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 400000, "buildTimeS": 7200, "techTier": 4 },
+      "economy": {
+        "costCredits": 400000,
+        "buildTimeS": 7200,
+        "techTier": 4
+      },
       "art": {
         "kitKey": "x.warp.XL",
         "glb": "assets/art-library/ship-components/r004/glb/warp-drive.xl.glb",
@@ -2901,7 +3154,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 9000, "buildTimeS": 300, "techTier": 1 },
+      "economy": {
+        "costCredits": 9000,
+        "buildTimeS": 300,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.reactor.SM",
         "glb": "assets/art-library/ship-components/r004/glb/reactor.sm.glb",
@@ -3037,7 +3294,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 22000, "buildTimeS": 600, "techTier": 2 },
+      "economy": {
+        "costCredits": 22000,
+        "buildTimeS": 600,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "x.reactor.MD",
         "glb": "assets/art-library/ship-components/r004/glb/reactor.md.glb",
@@ -3173,7 +3434,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 52000, "buildTimeS": 1200, "techTier": 3 },
+      "economy": {
+        "costCredits": 52000,
+        "buildTimeS": 1200,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "x.reactor.LG",
         "glb": "assets/art-library/ship-components/r004/glb/reactor.lg.glb",
@@ -3309,10 +3574,154 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 140000, "buildTimeS": 2700, "techTier": 3 },
+      "economy": {
+        "costCredits": 140000,
+        "buildTimeS": 2700,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "x.reactor.XL",
         "glb": "assets/art-library/ship-components/r004/glb/reactor.xl.glb",
+        "artLibraryDesignId": null
+      },
+      "notes": "Generation is rated output. Waste heat ~20% of delivered power at full load; fuel scales with load. The art-library reactor review lists 1 MW / 200 kW heat, which is not an approved stat."
+    },
+    {
+      "id": "reactor.xxl",
+      "revision": 5,
+      "status": "proposed",
+      "name": "Fusion reactor XXL",
+      "family": "power",
+      "kind": "reactor",
+      "variant": "standard",
+      "faction": "common",
+      "sizeClass": "XXL",
+      "mount": {
+        "frame": "interior",
+        "sockets": ["interior"],
+        "cells": [8, 8],
+        "envelopeM": [
+          [-3.9, -3.9, 0],
+          [3.9, 3.9, 2.3]
+        ],
+        "clearance": null,
+        "rearOnly": false
+      },
+      "massKg": 26000,
+      "integrity": {
+        "hp": 8000,
+        "armor": 14,
+        "destroyedEffect": "explosion",
+        "explosionDamage": 10000
+      },
+      "crew": {
+        "operators": 0,
+        "station": "engineer",
+        "automation": "computer",
+        "berths": 0
+      },
+      "power": {
+        "idleKw": 70,
+        "activeKw": 70,
+        "peakKw": 70,
+        "generationKw": 14400,
+        "storageKwh": 0,
+        "maxDischargeKw": 0,
+        "maxChargeKw": 0
+      },
+      "heat": {
+        "idleKw": 480,
+        "activeKw": 2880,
+        "peakKw": 3450,
+        "rejectionKw": 0,
+        "storageMj": 0
+      },
+      "fluids": {
+        "coolantDemandLps": 115.2,
+        "coolantSupplyLps": 0,
+        "fuelIdleLps": 0.04,
+        "fuelActiveLps": 0.19,
+        "fuelCapacityL": 0,
+        "airSupplyM3s": 0,
+        "crewSupported": 0,
+        "reserveCrewHours": 0
+      },
+      "data": {
+        "demandKbps": 240,
+        "supplyKbps": 0,
+        "controlSlots": 0,
+        "controlSlotsUsed": 1
+      },
+      "ports": [
+        {
+          "id": "power-in",
+          "channel": "power",
+          "direction": "in",
+          "capacity": 70,
+          "medium": "electric-dc",
+          "connectorFamily": "pwr-std",
+          "position": [-1.28, -3.65, 0],
+          "normal": [0, 0, -1]
+        },
+        {
+          "id": "power-out",
+          "channel": "power",
+          "direction": "out",
+          "capacity": 14400,
+          "medium": "electric-dc",
+          "connectorFamily": "pwr-std",
+          "position": [-0.64, -3.65, 0],
+          "normal": [0, 0, -1]
+        },
+        {
+          "id": "data-in",
+          "channel": "data",
+          "direction": "in",
+          "capacity": 240,
+          "medium": "optical",
+          "connectorFamily": "dat-std",
+          "position": [0, -3.65, 0],
+          "normal": [0, 0, -1]
+        },
+        {
+          "id": "coolant-in",
+          "channel": "coolant",
+          "direction": "in",
+          "capacity": 115.2,
+          "medium": "glycol-water",
+          "connectorFamily": "cool-std",
+          "position": [0.64, -3.65, 0],
+          "normal": [0, 0, -1]
+        },
+        {
+          "id": "fuel-in",
+          "channel": "fuel",
+          "direction": "in",
+          "capacity": 0.3,
+          "medium": "fuel",
+          "connectorFamily": "fuel-std",
+          "position": [1.28, -3.65, 0],
+          "normal": [0, 0, -1]
+        }
+      ],
+      "propulsion": null,
+      "weapon": null,
+      "magazine": null,
+      "shield": null,
+      "armor": null,
+      "sensor": null,
+      "tool": null,
+      "access": null,
+      "control": null,
+      "gravity": null,
+      "economy": {
+        "costCredits": 420000,
+        "buildTimeS": 7200,
+        "techTier": 3
+      },
+      "art": {
+        "kitKey": "x.reactor.XXL",
+        "glb": "assets/art-library/ship-components/r004/glb/reactor.xxl.glb",
         "artLibraryDesignId": null
       },
       "notes": "Generation is rated output. Waste heat ~20% of delivered power at full load; fuel scales with load. The art-library reactor review lists 1 MW / 200 kW heat, which is not an approved stat."
@@ -3425,7 +3834,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 2400, "buildTimeS": 90, "techTier": 1 },
+      "economy": {
+        "costCredits": 2400,
+        "buildTimeS": 90,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.battery.SM",
         "glb": "assets/art-library/ship-components/r004/glb/battery.sm.glb",
@@ -3551,7 +3964,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 6000, "buildTimeS": 180, "techTier": 1 },
+      "economy": {
+        "costCredits": 6000,
+        "buildTimeS": 180,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.battery.MD",
         "glb": "assets/art-library/ship-components/r004/glb/battery.md.glb",
@@ -3677,7 +4094,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 14500, "buildTimeS": 360, "techTier": 1 },
+      "economy": {
+        "costCredits": 14500,
+        "buildTimeS": 360,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.battery.LG",
         "glb": "assets/art-library/ship-components/r004/glb/battery.lg.glb",
@@ -3793,7 +4214,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 1800, "buildTimeS": 60, "techTier": 2 },
+      "economy": {
+        "costCredits": 1800,
+        "buildTimeS": 60,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "x.capacitor.SM",
         "glb": "assets/art-library/ship-components/r004/glb/capacitor.sm.glb",
@@ -3919,7 +4344,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 4400, "buildTimeS": 120, "techTier": 2 },
+      "economy": {
+        "costCredits": 4400,
+        "buildTimeS": 120,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "x.capacitor.MD",
         "glb": "assets/art-library/ship-components/r004/glb/capacitor.md.glb",
@@ -4045,7 +4474,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 10500, "buildTimeS": 240, "techTier": 3 },
+      "economy": {
+        "costCredits": 10500,
+        "buildTimeS": 240,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "x.capacitor.LG",
         "glb": "assets/art-library/ship-components/r004/glb/capacitor.lg.glb",
@@ -4141,7 +4574,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 900, "buildTimeS": 60, "techTier": 1 },
+      "economy": {
+        "costCredits": 900,
+        "buildTimeS": 60,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.fuel-tank.SM",
         "glb": "assets/art-library/ship-components/r004/glb/fuel-tank.sm.glb",
@@ -4237,7 +4674,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 2200, "buildTimeS": 120, "techTier": 1 },
+      "economy": {
+        "costCredits": 2200,
+        "buildTimeS": 120,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.fuel-tank.MD",
         "glb": "assets/art-library/ship-components/r004/glb/fuel-tank.md.glb",
@@ -4333,7 +4774,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 5500, "buildTimeS": 240, "techTier": 1 },
+      "economy": {
+        "costCredits": 5500,
+        "buildTimeS": 240,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.fuel-tank.LG",
         "glb": "assets/art-library/ship-components/r004/glb/fuel-tank.lg.glb",
@@ -4429,7 +4874,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 900, "buildTimeS": 45, "techTier": 1 },
+      "economy": {
+        "costCredits": 900,
+        "buildTimeS": 45,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.solar.SM",
         "glb": "assets/art-library/ship-components/r004/glb/solar-array.sm.glb",
@@ -4525,7 +4974,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 2300, "buildTimeS": 90, "techTier": 1 },
+      "economy": {
+        "costCredits": 2300,
+        "buildTimeS": 90,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.solar.MD",
         "glb": "assets/art-library/ship-components/r004/glb/solar-array.md.glb",
@@ -4661,7 +5114,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 2600, "buildTimeS": 120, "techTier": 1 },
+      "economy": {
+        "costCredits": 2600,
+        "buildTimeS": 120,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.aux-generator.SM",
         "glb": "assets/art-library/ship-components/r004/glb/aux-generator.sm.glb",
@@ -4767,7 +5224,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 1100, "buildTimeS": 60, "techTier": 1 },
+      "economy": {
+        "costCredits": 1100,
+        "buildTimeS": 60,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.radiator.SM",
         "glb": "assets/art-library/ship-components/r004/glb/radiator.sm.glb",
@@ -4873,7 +5334,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 2800, "buildTimeS": 120, "techTier": 1 },
+      "economy": {
+        "costCredits": 2800,
+        "buildTimeS": 120,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.radiator.MD",
         "glb": "assets/art-library/ship-components/r004/glb/radiator.md.glb",
@@ -4979,7 +5444,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 6600, "buildTimeS": 240, "techTier": 1 },
+      "economy": {
+        "costCredits": 6600,
+        "buildTimeS": 240,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.radiator.LG",
         "glb": "assets/art-library/ship-components/r004/glb/radiator.lg.glb",
@@ -5105,7 +5574,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 700, "buildTimeS": 45, "techTier": 1 },
+      "economy": {
+        "costCredits": 700,
+        "buildTimeS": 45,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.coolant-pump.SM",
         "glb": "assets/art-library/ship-components/r004/glb/coolant-pump.sm.glb",
@@ -5231,7 +5704,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 1600, "buildTimeS": 90, "techTier": 1 },
+      "economy": {
+        "costCredits": 1600,
+        "buildTimeS": 90,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.coolant-pump.MD",
         "glb": "assets/art-library/ship-components/r004/glb/coolant-pump.md.glb",
@@ -5357,7 +5834,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 3800, "buildTimeS": 180, "techTier": 1 },
+      "economy": {
+        "costCredits": 3800,
+        "buildTimeS": 180,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.coolant-pump.LG",
         "glb": "assets/art-library/ship-components/r004/glb/coolant-pump.lg.glb",
@@ -5463,7 +5944,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 800, "buildTimeS": 45, "techTier": 1 },
+      "economy": {
+        "costCredits": 800,
+        "buildTimeS": 45,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.heat-sink.SM",
         "glb": "assets/art-library/ship-components/r004/glb/heat-sink.sm.glb",
@@ -5569,7 +6054,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 2000, "buildTimeS": 90, "techTier": 1 },
+      "economy": {
+        "costCredits": 2000,
+        "buildTimeS": 90,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.heat-sink.MD",
         "glb": "assets/art-library/ship-components/r004/glb/heat-sink.md.glb",
@@ -5595,7 +6084,11 @@
           [-0.5, -0.5, 0],
           [0.5, 0.79, 1.19]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 300 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 300
+        },
         "rearOnly": false
       },
       "massKg": 180,
@@ -5701,7 +6194,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 2600, "buildTimeS": 90, "techTier": 1 },
+      "economy": {
+        "costCredits": 2600,
+        "buildTimeS": 90,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "wpn.pd.SM",
         "glb": "assets/art-library/ship-components/r004/glb/point-defense.sm.glb",
@@ -5727,7 +6224,11 @@
           [-1, -1, 0],
           [1, 1.58, 2.38]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 300 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 300
+        },
         "rearOnly": false
       },
       "massKg": 420,
@@ -5843,7 +6344,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 6200, "buildTimeS": 180, "techTier": 1 },
+      "economy": {
+        "costCredits": 6200,
+        "buildTimeS": 180,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "wpn.pd.MD",
         "glb": "assets/art-library/ship-components/r004/glb/point-defense.md.glb",
@@ -5869,7 +6374,11 @@
           [-0.5, -0.5, 0],
           [0.5, 1.23, 1.32]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 270 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 270
+        },
         "rearOnly": false
       },
       "massKg": 260,
@@ -5975,7 +6484,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 3000, "buildTimeS": 90, "techTier": 1 },
+      "economy": {
+        "costCredits": 3000,
+        "buildTimeS": 90,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "wpn.autocannon.SM",
         "glb": "assets/art-library/ship-components/r004/glb/autocannon.sm.glb",
@@ -6001,7 +6514,11 @@
           [-1, -1, 0],
           [1, 2.46, 2.64]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 270 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 270
+        },
         "rearOnly": false
       },
       "massKg": 620,
@@ -6117,7 +6634,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 7200, "buildTimeS": 180, "techTier": 1 },
+      "economy": {
+        "costCredits": 7200,
+        "buildTimeS": 180,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "wpn.autocannon.MD",
         "glb": "assets/art-library/ship-components/r004/glb/autocannon.md.glb",
@@ -6143,7 +6664,11 @@
           [-1.5, -1.5, 0],
           [1.5, 3.69, 3.96]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 270 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 270
+        },
         "rearOnly": false
       },
       "massKg": 1400,
@@ -6259,10 +6784,164 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 16000, "buildTimeS": 360, "techTier": 1 },
+      "economy": {
+        "costCredits": 16000,
+        "buildTimeS": 360,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "wpn.autocannon.LG",
         "glb": "assets/art-library/ship-components/r004/glb/autocannon.lg.glb",
+        "artLibraryDesignId": null
+      },
+      "notes": "Versatile ballistic mount; twin barrels fire together (damage per projectile)."
+    },
+    {
+      "id": "autocannon.xl",
+      "revision": 3,
+      "status": "proposed",
+      "name": "Twin autocannon XL",
+      "family": "weapon",
+      "kind": "autocannon",
+      "variant": "standard",
+      "faction": "common",
+      "sizeClass": "XL",
+      "mount": {
+        "frame": "top",
+        "sockets": ["top"],
+        "cells": [4, 4],
+        "envelopeM": [
+          [-2, -2, 0],
+          [2, 4.92, 5.28]
+        ],
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 270
+        },
+        "rearOnly": false
+      },
+      "massKg": 3400,
+      "integrity": {
+        "hp": 900,
+        "armor": 8,
+        "destroyedEffect": "none",
+        "explosionDamage": 0
+      },
+      "crew": {
+        "operators": 0,
+        "station": "gunner",
+        "automation": "computer",
+        "berths": 0
+      },
+      "power": {
+        "idleKw": 9,
+        "activeKw": 45,
+        "peakKw": 54,
+        "generationKw": 0,
+        "storageKwh": 0,
+        "maxDischargeKw": 0,
+        "maxChargeKw": 0
+      },
+      "heat": {
+        "idleKw": 4,
+        "activeKw": 36,
+        "peakKw": 43.2,
+        "rejectionKw": 0,
+        "storageMj": 0
+      },
+      "fluids": {
+        "coolantDemandLps": 1.44,
+        "coolantSupplyLps": 0,
+        "fuelIdleLps": 0,
+        "fuelActiveLps": 0,
+        "fuelCapacityL": 0,
+        "airSupplyM3s": 0,
+        "crewSupported": 0,
+        "reserveCrewHours": 0
+      },
+      "data": {
+        "demandKbps": 120,
+        "supplyKbps": 0,
+        "controlSlots": 0,
+        "controlSlotsUsed": 1
+      },
+      "ports": [
+        {
+          "id": "power-in",
+          "channel": "power",
+          "direction": "in",
+          "capacity": 54,
+          "medium": "electric-dc",
+          "connectorFamily": "pwr-std",
+          "position": [-1.28, 0, 0],
+          "normal": [0, 0, -1]
+        },
+        {
+          "id": "data-in",
+          "channel": "data",
+          "direction": "in",
+          "capacity": 120,
+          "medium": "optical",
+          "connectorFamily": "dat-std",
+          "position": [-0.427, 0, 0],
+          "normal": [0, 0, -1]
+        },
+        {
+          "id": "coolant-in",
+          "channel": "coolant",
+          "direction": "in",
+          "capacity": 1.44,
+          "medium": "glycol-water",
+          "connectorFamily": "cool-std",
+          "position": [0.427, 0, 0],
+          "normal": [0, 0, -1]
+        },
+        {
+          "id": "ammo-in",
+          "channel": "ammo",
+          "direction": "in",
+          "capacity": 10,
+          "medium": "ballistic",
+          "connectorFamily": "feed-std",
+          "position": [1.28, 0, 0],
+          "normal": [0, 0, -1]
+        }
+      ],
+      "propulsion": null,
+      "weapon": {
+        "projectilesPerShot": 2,
+        "roundsPerShot": 2,
+        "areaRadiusM": 0,
+        "capacitorKjPerShot": 0,
+        "heatPerShotKj": 0,
+        "class": "ballistic",
+        "damageType": "kinetic",
+        "damagePerShot": 210,
+        "shotsPerMinute": 66,
+        "rangeM": 2000,
+        "projectileSpeedMps": 1400,
+        "ammoType": "ac-30mm",
+        "energyPerShotKj": 0,
+        "arcDeg": 270,
+        "trackingDegPerS": 18
+      },
+      "magazine": null,
+      "shield": null,
+      "armor": null,
+      "sensor": null,
+      "tool": null,
+      "access": null,
+      "control": null,
+      "gravity": null,
+      "economy": {
+        "costCredits": 38000,
+        "buildTimeS": 900,
+        "techTier": 1
+      },
+      "art": {
+        "kitKey": "wpn.autocannon.XL",
+        "glb": "assets/art-library/ship-components/r004/glb/autocannon.xl.glb",
         "artLibraryDesignId": null
       },
       "notes": "Versatile ballistic mount; twin barrels fire together (damage per projectile)."
@@ -6285,7 +6964,11 @@
           [-0.5, -0.5, 0],
           [0.5, 0.94, 1.13]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 270 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 270
+        },
         "rearOnly": false
       },
       "massKg": 300,
@@ -6391,7 +7074,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 4200, "buildTimeS": 120, "techTier": 2 },
+      "economy": {
+        "costCredits": 4200,
+        "buildTimeS": 120,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "wpn.laser.SM",
         "glb": "assets/art-library/ship-components/r004/glb/laser-cannon.sm.glb",
@@ -6417,7 +7104,11 @@
           [-1, -1, 0],
           [1, 1.88, 2.26]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 270 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 270
+        },
         "rearOnly": false
       },
       "massKg": 700,
@@ -6523,7 +7214,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 10000, "buildTimeS": 240, "techTier": 2 },
+      "economy": {
+        "costCredits": 10000,
+        "buildTimeS": 240,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "wpn.laser.MD",
         "glb": "assets/art-library/ship-components/r004/glb/laser-cannon.md.glb",
@@ -6549,7 +7244,11 @@
           [-1.5, -1.5, 0],
           [1.5, 2.8200000000000003, 3.39]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 270 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 270
+        },
         "rearOnly": false
       },
       "massKg": 1600,
@@ -6655,7 +7354,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 23000, "buildTimeS": 480, "techTier": 3 },
+      "economy": {
+        "costCredits": 23000,
+        "buildTimeS": 480,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "wpn.laser.LG",
         "glb": "assets/art-library/ship-components/r004/glb/laser-cannon.lg.glb",
@@ -6681,7 +7384,11 @@
           [-1, -1, 0],
           [1, 2.46, 1.88]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 120 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 120
+        },
         "rearOnly": false
       },
       "massKg": 1200,
@@ -6797,7 +7504,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 22000, "buildTimeS": 480, "techTier": 3 },
+      "economy": {
+        "costCredits": 22000,
+        "buildTimeS": 480,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "wpn.railgun.MD",
         "glb": "assets/art-library/ship-components/r004/glb/railgun.md.glb",
@@ -6823,7 +7534,11 @@
           [-1.5, -1.5, 0],
           [1.5, 3.69, 2.82]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 120 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 120
+        },
         "rearOnly": false
       },
       "massKg": 2600,
@@ -6939,7 +7654,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 52000, "buildTimeS": 960, "techTier": 3 },
+      "economy": {
+        "costCredits": 52000,
+        "buildTimeS": 960,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "wpn.railgun.LG",
         "glb": "assets/art-library/ship-components/r004/glb/railgun.lg.glb",
@@ -6965,7 +7684,11 @@
           [-0.5, -0.5, 0],
           [0.5, 0.5, 1.38]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 360 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 360
+        },
         "rearOnly": false
       },
       "massKg": 350,
@@ -7071,7 +7794,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 5200, "buildTimeS": 150, "techTier": 2 },
+      "economy": {
+        "costCredits": 5200,
+        "buildTimeS": 150,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "wpn.missile.SM",
         "glb": "assets/art-library/ship-components/r004/glb/missile-pod.sm.glb",
@@ -7097,7 +7824,11 @@
           [-1, -1, 0],
           [1, 1, 2.76]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 360 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 360
+        },
         "rearOnly": false
       },
       "massKg": 800,
@@ -7203,7 +7934,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 12000, "buildTimeS": 300, "techTier": 2 },
+      "economy": {
+        "costCredits": 12000,
+        "buildTimeS": 300,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "wpn.missile.MD",
         "glb": "assets/art-library/ship-components/r004/glb/missile-pod.md.glb",
@@ -7229,7 +7964,11 @@
           [-1.5, -1.5, 0],
           [1.5, 1.5, 4.14]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 360 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 360
+        },
         "rearOnly": false
       },
       "massKg": 1700,
@@ -7345,7 +8084,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 26000, "buildTimeS": 600, "techTier": 3 },
+      "economy": {
+        "costCredits": 26000,
+        "buildTimeS": 600,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "wpn.missile.LG",
         "glb": "assets/art-library/ship-components/r004/glb/missile-pod.lg.glb",
@@ -7371,7 +8114,11 @@
           [-1, -4.3, -0.9],
           [1, 0, 0.9]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 60 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 60
+        },
         "rearOnly": false
       },
       "massKg": 1100,
@@ -7477,7 +8224,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 18000, "buildTimeS": 480, "techTier": 3 },
+      "economy": {
+        "costCredits": 18000,
+        "buildTimeS": 480,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "x.torpedo.MD",
         "glb": "assets/art-library/ship-components/r004/glb/torpedo-launcher.md.glb",
@@ -7503,7 +8254,11 @@
           [-1.5, -6.449999999999999, -1.35],
           [1.5, 0, 1.35]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 60 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 60
+        },
         "rearOnly": false
       },
       "massKg": 2400,
@@ -7619,7 +8374,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 40000, "buildTimeS": 900, "techTier": 3 },
+      "economy": {
+        "costCredits": 40000,
+        "buildTimeS": 900,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "x.torpedo.LG",
         "glb": "assets/art-library/ship-components/r004/glb/torpedo-launcher.lg.glb",
@@ -7645,7 +8404,11 @@
           [-0.5, -0.5, 0],
           [0.5, 0.8, 1.25]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 300 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 300
+        },
         "rearOnly": false
       },
       "massKg": 240,
@@ -7751,7 +8514,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 2800, "buildTimeS": 90, "techTier": 1 },
+      "economy": {
+        "costCredits": 2800,
+        "buildTimeS": 90,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "wpn.flak.SM",
         "glb": "assets/art-library/ship-components/r004/glb/flak-cannon.sm.glb",
@@ -7777,7 +8544,11 @@
           [-1, -1, 0],
           [1, 1.6, 2.5]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 300 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 300
+        },
         "rearOnly": false
       },
       "massKg": 560,
@@ -7893,7 +8664,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 6600, "buildTimeS": 180, "techTier": 1 },
+      "economy": {
+        "costCredits": 6600,
+        "buildTimeS": 180,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "wpn.flak.MD",
         "glb": "assets/art-library/ship-components/r004/glb/flak-cannon.md.glb",
@@ -7919,7 +8694,11 @@
           [-1.5, -1.5, 0],
           [1.5, 2.4, 3.75]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 300 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 300
+        },
         "rearOnly": false
       },
       "massKg": 1250,
@@ -8035,7 +8814,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 14500, "buildTimeS": 360, "techTier": 1 },
+      "economy": {
+        "costCredits": 14500,
+        "buildTimeS": 360,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "wpn.flak.LG",
         "glb": "assets/art-library/ship-components/r004/glb/flak-cannon.lg.glb",
@@ -8061,7 +8844,11 @@
           [-1, -1, 0],
           [1, 1, 2.2]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 270 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 270
+        },
         "rearOnly": false
       },
       "massKg": 800,
@@ -8167,7 +8954,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 14000, "buildTimeS": 360, "techTier": 3 },
+      "economy": {
+        "costCredits": 14000,
+        "buildTimeS": 360,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "x.plasma.MD",
         "glb": "assets/art-library/ship-components/r004/glb/plasma-turret.md.glb",
@@ -8193,7 +8984,11 @@
           [-1.5, -1.5, 0],
           [1.5, 1.5, 3.3]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 270 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 270
+        },
         "rearOnly": false
       },
       "massKg": 1800,
@@ -8299,7 +9094,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 32000, "buildTimeS": 720, "techTier": 4 },
+      "economy": {
+        "costCredits": 32000,
+        "buildTimeS": 720,
+        "techTier": 4
+      },
       "art": {
         "kitKey": "x.plasma.LG",
         "glb": "assets/art-library/ship-components/r004/glb/plasma-turret.lg.glb",
@@ -8325,7 +9124,11 @@
           [-0.5, -2.15, -0.45],
           [0.5, 0, 0.45]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 90 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 90
+        },
         "rearOnly": false
       },
       "massKg": 220,
@@ -8431,7 +9234,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 2200, "buildTimeS": 80, "techTier": 1 },
+      "economy": {
+        "costCredits": 2200,
+        "buildTimeS": 80,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "cannon.SM",
         "glb": "assets/art-library/ship-components/r004/glb/side-cannon.sm.glb",
@@ -8457,7 +9264,11 @@
           [-1, -4.3, -0.9],
           [1, 0, 0.9]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 90 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 90
+        },
         "rearOnly": false
       },
       "massKg": 520,
@@ -8563,7 +9374,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 5200, "buildTimeS": 160, "techTier": 1 },
+      "economy": {
+        "costCredits": 5200,
+        "buildTimeS": 160,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "cannon.MD",
         "glb": "assets/art-library/ship-components/r004/glb/side-cannon.md.glb",
@@ -8589,7 +9404,11 @@
           [-1.5, -6.449999999999999, -1.35],
           [1.5, 0, 1.35]
         ],
-        "clearance": { "kind": "fire-arc", "lengthM": 30, "arcDeg": 90 },
+        "clearance": {
+          "kind": "fire-arc",
+          "lengthM": 30,
+          "arcDeg": 90
+        },
         "rearOnly": false
       },
       "massKg": 1200,
@@ -8705,7 +9524,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 12000, "buildTimeS": 320, "techTier": 1 },
+      "economy": {
+        "costCredits": 12000,
+        "buildTimeS": 320,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "cannon.LG",
         "glb": "assets/art-library/ship-components/r004/glb/side-cannon.lg.glb",
@@ -8831,7 +9654,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 1200, "buildTimeS": 60, "techTier": 1 },
+      "economy": {
+        "costCredits": 1200,
+        "buildTimeS": 60,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.magazine-ballistic.SM",
         "glb": "assets/art-library/ship-components/r004/glb/magazine.ballistic.sm.glb",
@@ -8957,7 +9784,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 2800, "buildTimeS": 120, "techTier": 1 },
+      "economy": {
+        "costCredits": 2800,
+        "buildTimeS": 120,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.magazine-ballistic.MD",
         "glb": "assets/art-library/ship-components/r004/glb/magazine.ballistic.md.glb",
@@ -9083,7 +9914,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 6200, "buildTimeS": 240, "techTier": 1 },
+      "economy": {
+        "costCredits": 6200,
+        "buildTimeS": 240,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.magazine-ballistic.LG",
         "glb": "assets/art-library/ship-components/r004/glb/magazine.ballistic.lg.glb",
@@ -9203,7 +10038,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 2600, "buildTimeS": 120, "techTier": 1 },
+      "economy": {
+        "costCredits": 2600,
+        "buildTimeS": 120,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.magazine-missile.MD",
         "glb": "assets/art-library/ship-components/r004/glb/magazine.missile.md.glb",
@@ -9323,7 +10162,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 6000, "buildTimeS": 240, "techTier": 1 },
+      "economy": {
+        "costCredits": 6000,
+        "buildTimeS": 240,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.magazine-missile.LG",
         "glb": "assets/art-library/ship-components/r004/glb/magazine.missile.lg.glb",
@@ -9443,7 +10286,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 7500, "buildTimeS": 300, "techTier": 1 },
+      "economy": {
+        "costCredits": 7500,
+        "buildTimeS": 300,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.magazine-torpedo.LG",
         "glb": "assets/art-library/ship-components/r004/glb/magazine.torpedo.lg.glb",
@@ -9565,7 +10412,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 6500, "buildTimeS": 240, "techTier": 2 },
+      "economy": {
+        "costCredits": 6500,
+        "buildTimeS": 240,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "x.shield-generator.SM",
         "glb": "assets/art-library/ship-components/r004/glb/shield-generator.sm.glb",
@@ -9687,7 +10538,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 16000, "buildTimeS": 480, "techTier": 3 },
+      "economy": {
+        "costCredits": 16000,
+        "buildTimeS": 480,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "x.shield-generator.MD",
         "glb": "assets/art-library/ship-components/r004/glb/shield-generator.md.glb",
@@ -9809,7 +10664,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 38000, "buildTimeS": 960, "techTier": 3 },
+      "economy": {
+        "costCredits": 38000,
+        "buildTimeS": 960,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "x.shield-generator.LG",
         "glb": "assets/art-library/ship-components/r004/glb/shield-generator.lg.glb",
@@ -9921,7 +10780,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 1800, "buildTimeS": 90, "techTier": 2 },
+      "economy": {
+        "costCredits": 1800,
+        "buildTimeS": 90,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "wpn.shield.SM",
         "glb": "assets/art-library/ship-components/r004/glb/shield-emitter.sm.glb",
@@ -10033,7 +10896,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 4400, "buildTimeS": 180, "techTier": 2 },
+      "economy": {
+        "costCredits": 4400,
+        "buildTimeS": 180,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "wpn.shield.MD",
         "glb": "assets/art-library/ship-components/r004/glb/shield-emitter.md.glb",
@@ -10155,7 +11022,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 10500, "buildTimeS": 360, "techTier": 3 },
+      "economy": {
+        "costCredits": 10500,
+        "buildTimeS": 360,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "wpn.shield.LG",
         "glb": "assets/art-library/ship-components/r004/glb/shield-emitter.lg.glb",
@@ -10250,8 +11121,16 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 150, "buildTimeS": 20, "techTier": 1 },
-      "art": { "kitKey": null, "glb": null, "artLibraryDesignId": null },
+      "economy": {
+        "costCredits": 150,
+        "buildTimeS": 20,
+        "techTier": 1
+      },
+      "art": {
+        "kitKey": null,
+        "glb": null,
+        "artLibraryDesignId": null
+      },
       "notes": "Per 1 m x 1 m hull cell. Armour is voxel ship structure (design doc 5): stats feed the damage model; its art comes from the structure style pass, not a component GLB."
     },
     {
@@ -10341,8 +11220,16 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 380, "buildTimeS": 40, "techTier": 1 },
-      "art": { "kitKey": null, "glb": null, "artLibraryDesignId": null },
+      "economy": {
+        "costCredits": 380,
+        "buildTimeS": 40,
+        "techTier": 1
+      },
+      "art": {
+        "kitKey": null,
+        "glb": null,
+        "artLibraryDesignId": null
+      },
       "notes": "Per 1 m x 1 m hull cell. Armour is voxel ship structure (design doc 5): stats feed the damage model; its art comes from the structure style pass, not a component GLB."
     },
     {
@@ -10432,8 +11319,16 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 800, "buildTimeS": 70, "techTier": 2 },
-      "art": { "kitKey": null, "glb": null, "artLibraryDesignId": null },
+      "economy": {
+        "costCredits": 800,
+        "buildTimeS": 70,
+        "techTier": 2
+      },
+      "art": {
+        "kitKey": null,
+        "glb": null,
+        "artLibraryDesignId": null
+      },
       "notes": "Per 1 m x 1 m hull cell. Armour is voxel ship structure (design doc 5): stats feed the damage model; its art comes from the structure style pass, not a component GLB."
     },
     {
@@ -10523,8 +11418,16 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 1100, "buildTimeS": 90, "techTier": 3 },
-      "art": { "kitKey": null, "glb": null, "artLibraryDesignId": null },
+      "economy": {
+        "costCredits": 1100,
+        "buildTimeS": 90,
+        "techTier": 3
+      },
+      "art": {
+        "kitKey": null,
+        "glb": null,
+        "artLibraryDesignId": null
+      },
       "notes": "Per 1 m x 1 m hull cell. Armour is voxel ship structure (design doc 5): stats feed the damage model; its art comes from the structure style pass, not a component GLB."
     },
     {
@@ -10545,7 +11448,11 @@
           [-0.5, -0.5, 0],
           [0.5, 0.5, 1.44]
         ],
-        "clearance": { "kind": "sweep", "lengthM": 0.6, "arcDeg": 360 },
+        "clearance": {
+          "kind": "sweep",
+          "lengthM": 0.6,
+          "arcDeg": 360
+        },
         "rearOnly": false
       },
       "massKg": 120,
@@ -10631,7 +11538,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 2200, "buildTimeS": 90, "techTier": 1 },
+      "economy": {
+        "costCredits": 2200,
+        "buildTimeS": 90,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "wpn.sensor.SM",
         "glb": "assets/art-library/ship-components/r004/glb/sensor-dish.sm.glb",
@@ -10657,7 +11568,11 @@
           [-1, -1, 0],
           [1, 1, 2.88]
         ],
-        "clearance": { "kind": "sweep", "lengthM": 1.2, "arcDeg": 360 },
+        "clearance": {
+          "kind": "sweep",
+          "lengthM": 1.2,
+          "arcDeg": 360
+        },
         "rearOnly": false
       },
       "massKg": 300,
@@ -10753,7 +11668,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 5400, "buildTimeS": 180, "techTier": 1 },
+      "economy": {
+        "costCredits": 5400,
+        "buildTimeS": 180,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "wpn.sensor.MD",
         "glb": "assets/art-library/ship-components/r004/glb/sensor-dish.md.glb",
@@ -10879,7 +11798,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 12500, "buildTimeS": 360, "techTier": 1 },
+      "economy": {
+        "costCredits": 12500,
+        "buildTimeS": 360,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "wpn.sensor.LG",
         "glb": "assets/art-library/ship-components/r004/glb/sensor-dish.lg.glb",
@@ -10905,7 +11828,11 @@
           [-1, -1, 0],
           [1, 1, 1.8]
         ],
-        "clearance": { "kind": "sweep", "lengthM": 1.2, "arcDeg": 360 },
+        "clearance": {
+          "kind": "sweep",
+          "lengthM": 1.2,
+          "arcDeg": 360
+        },
         "rearOnly": false
       },
       "massKg": 420,
@@ -11001,7 +11928,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 6800, "buildTimeS": 240, "techTier": 2 },
+      "economy": {
+        "costCredits": 6800,
+        "buildTimeS": 240,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "x.radar.MD",
         "glb": "assets/art-library/ship-components/r004/glb/radar-array.md.glb",
@@ -11127,7 +12058,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 15000, "buildTimeS": 480, "techTier": 3 },
+      "economy": {
+        "costCredits": 15000,
+        "buildTimeS": 480,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "x.radar.LG",
         "glb": "assets/art-library/ship-components/r004/glb/radar-array.lg.glb",
@@ -11239,7 +12174,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 1900, "buildTimeS": 90, "techTier": 1 },
+      "economy": {
+        "costCredits": 1900,
+        "buildTimeS": 90,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.scanner.SM",
         "glb": "assets/art-library/ship-components/r004/glb/scanner-mast.sm.glb",
@@ -11361,7 +12300,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 4600, "buildTimeS": 180, "techTier": 1 },
+      "economy": {
+        "costCredits": 4600,
+        "buildTimeS": 180,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.scanner.MD",
         "glb": "assets/art-library/ship-components/r004/glb/scanner-mast.md.glb",
@@ -11473,7 +12416,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 1400, "buildTimeS": 60, "techTier": 1 },
+      "economy": {
+        "costCredits": 1400,
+        "buildTimeS": 60,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "wpn.beacon.SM",
         "glb": "assets/art-library/ship-components/r004/glb/relay-beacon.sm.glb",
@@ -11585,7 +12532,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 3400, "buildTimeS": 120, "techTier": 1 },
+      "economy": {
+        "costCredits": 3400,
+        "buildTimeS": 120,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "wpn.beacon.MD",
         "glb": "assets/art-library/ship-components/r004/glb/relay-beacon.md.glb",
@@ -11611,7 +12562,11 @@
           [-0.5, -0.5, 0],
           [0.5, 0.5, 1.32]
         ],
-        "clearance": { "kind": "beam", "lengthM": 120, "arcDeg": 30 },
+        "clearance": {
+          "kind": "beam",
+          "lengthM": 120,
+          "arcDeg": 30
+        },
         "rearOnly": false
       },
       "massKg": 250,
@@ -11708,7 +12663,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 4800, "buildTimeS": 180, "techTier": 2 },
+      "economy": {
+        "costCredits": 4800,
+        "buildTimeS": 180,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "wpn.tractor.SM",
         "glb": "assets/art-library/ship-components/r004/glb/tractor-projector.sm.glb",
@@ -11734,7 +12693,11 @@
           [-1, -1, 0],
           [1, 1, 2.64]
         ],
-        "clearance": { "kind": "beam", "lengthM": 220, "arcDeg": 30 },
+        "clearance": {
+          "kind": "beam",
+          "lengthM": 220,
+          "arcDeg": 30
+        },
         "rearOnly": false
       },
       "massKg": 650,
@@ -11831,7 +12794,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 11500, "buildTimeS": 360, "techTier": 2 },
+      "economy": {
+        "costCredits": 11500,
+        "buildTimeS": 360,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "wpn.tractor.MD",
         "glb": "assets/art-library/ship-components/r004/glb/tractor-projector.md.glb",
@@ -11857,7 +12824,11 @@
           [-1.5, -1.5, 0],
           [1.5, 1.5, 3.96]
         ],
-        "clearance": { "kind": "beam", "lengthM": 350, "arcDeg": 30 },
+        "clearance": {
+          "kind": "beam",
+          "lengthM": 350,
+          "arcDeg": 30
+        },
         "rearOnly": false
       },
       "massKg": 1500,
@@ -11954,7 +12925,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 27000, "buildTimeS": 720, "techTier": 3 },
+      "economy": {
+        "costCredits": 27000,
+        "buildTimeS": 720,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "wpn.tractor.LG",
         "glb": "assets/art-library/ship-components/r004/glb/tractor-projector.lg.glb",
@@ -11980,7 +12955,11 @@
           [-1, -3.6, -1],
           [1, 0, 1]
         ],
-        "clearance": { "kind": "sweep", "lengthM": 10, "arcDeg": 120 },
+        "clearance": {
+          "kind": "sweep",
+          "lengthM": 10,
+          "arcDeg": 120
+        },
         "rearOnly": false
       },
       "massKg": 600,
@@ -12077,7 +13056,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 6000, "buildTimeS": 240, "techTier": 2 },
+      "economy": {
+        "costCredits": 6000,
+        "buildTimeS": 240,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "x.salvage-arm.MD",
         "glb": "assets/art-library/ship-components/r004/glb/salvage-arm.md.glb",
@@ -12103,7 +13086,11 @@
           [-1.5, -5.4, -1.5],
           [1.5, 0, 1.5]
         ],
-        "clearance": { "kind": "sweep", "lengthM": 18, "arcDeg": 120 },
+        "clearance": {
+          "kind": "sweep",
+          "lengthM": 18,
+          "arcDeg": 120
+        },
         "rearOnly": false
       },
       "massKg": 1400,
@@ -12200,7 +13187,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 14000, "buildTimeS": 480, "techTier": 2 },
+      "economy": {
+        "costCredits": 14000,
+        "buildTimeS": 480,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "x.salvage-arm.LG",
         "glb": "assets/art-library/ship-components/r004/glb/salvage-arm.lg.glb",
@@ -12313,7 +13304,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 3600, "buildTimeS": 150, "techTier": 1 },
+      "economy": {
+        "costCredits": 3600,
+        "buildTimeS": 150,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "wpn.clamp.MD",
         "glb": "assets/art-library/ship-components/r004/glb/docking-clamp.md.glb",
@@ -12426,7 +13421,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 8600, "buildTimeS": 300, "techTier": 1 },
+      "economy": {
+        "costCredits": 8600,
+        "buildTimeS": 300,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "wpn.clamp.LG",
         "glb": "assets/art-library/ship-components/r004/glb/docking-clamp.lg.glb",
@@ -12452,7 +13451,11 @@
           [-0.5, -0.5, 0],
           [0.5, 1, 0.95]
         ],
-        "clearance": { "kind": "beam", "lengthM": 120, "arcDeg": 60 },
+        "clearance": {
+          "kind": "beam",
+          "lengthM": 120,
+          "arcDeg": 60
+        },
         "rearOnly": false
       },
       "massKg": 280,
@@ -12549,7 +13552,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 3800, "buildTimeS": 150, "techTier": 1 },
+      "economy": {
+        "costCredits": 3800,
+        "buildTimeS": 150,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.mining-laser.SM",
         "glb": "assets/art-library/ship-components/r004/glb/mining-laser.sm.glb",
@@ -12575,7 +13582,11 @@
           [-1, -1, 0],
           [1, 2, 1.9]
         ],
-        "clearance": { "kind": "beam", "lengthM": 200, "arcDeg": 60 },
+        "clearance": {
+          "kind": "beam",
+          "lengthM": 200,
+          "arcDeg": 60
+        },
         "rearOnly": false
       },
       "massKg": 700,
@@ -12672,7 +13683,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 9000, "buildTimeS": 300, "techTier": 1 },
+      "economy": {
+        "costCredits": 9000,
+        "buildTimeS": 300,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.mining-laser.MD",
         "glb": "assets/art-library/ship-components/r004/glb/mining-laser.md.glb",
@@ -12698,7 +13713,11 @@
           [-1.5, -1.5, 0],
           [1.5, 3, 2.85]
         ],
-        "clearance": { "kind": "beam", "lengthM": 300, "arcDeg": 60 },
+        "clearance": {
+          "kind": "beam",
+          "lengthM": 300,
+          "arcDeg": 60
+        },
         "rearOnly": false
       },
       "massKg": 1600,
@@ -12795,7 +13814,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 21000, "buildTimeS": 600, "techTier": 1 },
+      "economy": {
+        "costCredits": 21000,
+        "buildTimeS": 600,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.mining-laser.LG",
         "glb": "assets/art-library/ship-components/r004/glb/mining-laser.lg.glb",
@@ -12821,7 +13844,11 @@
           [-1, -1, 0],
           [1, 1, 1.44]
         ],
-        "clearance": { "kind": "door-swing", "lengthM": 2, "arcDeg": 0 },
+        "clearance": {
+          "kind": "door-swing",
+          "lengthM": 2,
+          "arcDeg": 0
+        },
         "rearOnly": false
       },
       "massKg": 900,
@@ -12908,7 +13935,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 12000, "buildTimeS": 360, "techTier": 3 },
+      "economy": {
+        "costCredits": 12000,
+        "buildTimeS": 360,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "x.drone-bay.MD",
         "glb": "assets/art-library/ship-components/r004/glb/drone-bay.md.glb",
@@ -12934,7 +13965,11 @@
           [-1.5, -1.5, 0],
           [1.5, 1.5, 2.16]
         ],
-        "clearance": { "kind": "door-swing", "lengthM": 3, "arcDeg": 0 },
+        "clearance": {
+          "kind": "door-swing",
+          "lengthM": 3,
+          "arcDeg": 0
+        },
         "rearOnly": false
       },
       "massKg": 2000,
@@ -13031,7 +14066,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 26000, "buildTimeS": 720, "techTier": 3 },
+      "economy": {
+        "costCredits": 26000,
+        "buildTimeS": 720,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "x.drone-bay.LG",
         "glb": "assets/art-library/ship-components/r004/glb/drone-bay.lg.glb",
@@ -13057,7 +14096,11 @@
           [-1, -0.375, -1.15625],
           [1, 0, 1.15625]
         ],
-        "clearance": { "kind": "door-swing", "lengthM": 1.5, "arcDeg": 0 },
+        "clearance": {
+          "kind": "door-swing",
+          "lengthM": 1.5,
+          "arcDeg": 0
+        },
         "rearOnly": false
       },
       "massKg": 250,
@@ -13145,7 +14188,11 @@
       },
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 1500, "buildTimeS": 90, "techTier": 1 },
+      "economy": {
+        "costCredits": 1500,
+        "buildTimeS": 90,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.cargo-door.2m",
         "glb": "assets/art-library/ship-components/r004/glb/cargo-door.2m.glb",
@@ -13171,7 +14218,11 @@
           [-2, -0.375, -1.15625],
           [2, 0, 1.15625]
         ],
-        "clearance": { "kind": "door-swing", "lengthM": 2, "arcDeg": 0 },
+        "clearance": {
+          "kind": "door-swing",
+          "lengthM": 2,
+          "arcDeg": 0
+        },
         "rearOnly": false
       },
       "massKg": 600,
@@ -13259,7 +14310,11 @@
       },
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 3400, "buildTimeS": 180, "techTier": 1 },
+      "economy": {
+        "costCredits": 3400,
+        "buildTimeS": 180,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.cargo-door.4m",
         "glb": "assets/art-library/ship-components/r004/glb/cargo-door.4m.glb",
@@ -13285,7 +14340,11 @@
           [-3, -0.375, -1.15625],
           [3, 0, 1.15625]
         ],
-        "clearance": { "kind": "door-swing", "lengthM": 2.5, "arcDeg": 0 },
+        "clearance": {
+          "kind": "door-swing",
+          "lengthM": 2.5,
+          "arcDeg": 0
+        },
         "rearOnly": false
       },
       "massKg": 1100,
@@ -13373,7 +14432,11 @@
       },
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 6200, "buildTimeS": 300, "techTier": 1 },
+      "economy": {
+        "costCredits": 6200,
+        "buildTimeS": 300,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.cargo-door.6m",
         "glb": "assets/art-library/ship-components/r004/glb/cargo-door.6m.glb",
@@ -13399,7 +14462,11 @@
           [-1, -0.375, -1.15625],
           [1, 0, 1.15625]
         ],
-        "clearance": { "kind": "door-swing", "lengthM": 1.2, "arcDeg": 0 },
+        "clearance": {
+          "kind": "door-swing",
+          "lengthM": 1.2,
+          "arcDeg": 0
+        },
         "rearOnly": false
       },
       "massKg": 450,
@@ -13497,7 +14564,11 @@
       },
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 3200, "buildTimeS": 180, "techTier": 1 },
+      "economy": {
+        "costCredits": 3200,
+        "buildTimeS": 180,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.airlock-exterior.MD",
         "glb": "assets/art-library/ship-components/r004/glb/airlock.exterior.md.glb",
@@ -13611,7 +14682,11 @@
       },
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 1200, "buildTimeS": 90, "techTier": 1 },
+      "economy": {
+        "costCredits": 1200,
+        "buildTimeS": 90,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.airlock-interior.SM",
         "glb": "assets/art-library/ship-components/r004/glb/airlock.interior.sm.glb",
@@ -13715,7 +14790,11 @@
       },
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 400, "buildTimeS": 40, "techTier": 1 },
+      "economy": {
+        "costCredits": 400,
+        "buildTimeS": 40,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.hatch.SM",
         "glb": "assets/art-library/ship-components/r004/glb/hatch.sm.glb",
@@ -13819,7 +14898,11 @@
       },
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 600, "buildTimeS": 60, "techTier": 1 },
+      "economy": {
+        "costCredits": 600,
+        "buildTimeS": 60,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.hatch-exterior.SM",
         "glb": "assets/art-library/ship-components/r004/glb/hatch.exterior.sm.glb",
@@ -13973,7 +15056,11 @@
       },
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 5200, "buildTimeS": 240, "techTier": 2 },
+      "economy": {
+        "costCredits": 5200,
+        "buildTimeS": 240,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "x.docking-port.MD",
         "glb": "assets/art-library/ship-components/r004/glb/docking-port.md.glb",
@@ -14127,7 +15214,11 @@
       },
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 11500, "buildTimeS": 480, "techTier": 2 },
+      "economy": {
+        "costCredits": 11500,
+        "buildTimeS": 480,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "x.docking-port.LG",
         "glb": "assets/art-library/ship-components/r004/glb/docking-port.lg.glb",
@@ -14243,7 +15334,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 3000, "buildTimeS": 120, "techTier": 1 },
+      "economy": {
+        "costCredits": 3000,
+        "buildTimeS": 120,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.life-support.SM",
         "glb": "assets/art-library/ship-components/r004/glb/life-support.sm.glb",
@@ -14369,7 +15464,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 7200, "buildTimeS": 240, "techTier": 1 },
+      "economy": {
+        "costCredits": 7200,
+        "buildTimeS": 240,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.life-support.MD",
         "glb": "assets/art-library/ship-components/r004/glb/life-support.md.glb",
@@ -14495,7 +15594,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 16500, "buildTimeS": 480, "techTier": 1 },
+      "economy": {
+        "costCredits": 16500,
+        "buildTimeS": 480,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.life-support.LG",
         "glb": "assets/art-library/ship-components/r004/glb/life-support.lg.glb",
@@ -14611,7 +15714,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 700, "buildTimeS": 40, "techTier": 1 },
+      "economy": {
+        "costCredits": 700,
+        "buildTimeS": 40,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.air-filter.SM",
         "glb": "assets/art-library/ship-components/r004/glb/air-filter.sm.glb",
@@ -14727,7 +15834,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 1700, "buildTimeS": 80, "techTier": 1 },
+      "economy": {
+        "costCredits": 1700,
+        "buildTimeS": 80,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.air-filter.MD",
         "glb": "assets/art-library/ship-components/r004/glb/air-filter.md.glb",
@@ -14823,7 +15934,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 500, "buildTimeS": 30, "techTier": 1 },
+      "economy": {
+        "costCredits": 500,
+        "buildTimeS": 30,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.oxygen-tank.SM",
         "glb": "assets/art-library/ship-components/r004/glb/oxygen-tank.sm.glb",
@@ -14919,7 +16034,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 1300, "buildTimeS": 60, "techTier": 1 },
+      "economy": {
+        "costCredits": 1300,
+        "buildTimeS": 60,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.oxygen-tank.MD",
         "glb": "assets/art-library/ship-components/r004/glb/oxygen-tank.md.glb",
@@ -15025,7 +16144,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 900, "buildTimeS": 60, "techTier": 1 },
+      "economy": {
+        "costCredits": 900,
+        "buildTimeS": 60,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.hydroponics.SM",
         "glb": "assets/art-library/ship-components/r004/glb/hydroponics.sm.glb",
@@ -15140,8 +16263,14 @@
       "tool": null,
       "access": null,
       "control": null,
-      "gravity": { "areaM2": 80 },
-      "economy": { "costCredits": 9500, "buildTimeS": 300, "techTier": 3 },
+      "gravity": {
+        "areaM2": 80
+      },
+      "economy": {
+        "costCredits": 9500,
+        "buildTimeS": 300,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "x.gravity.MD",
         "glb": "assets/art-library/ship-components/r004/glb/gravity-unit.md.glb",
@@ -15256,8 +16385,14 @@
       "tool": null,
       "access": null,
       "control": null,
-      "gravity": { "areaM2": 250 },
-      "economy": { "costCredits": 22000, "buildTimeS": 600, "techTier": 3 },
+      "gravity": {
+        "areaM2": 250
+      },
+      "economy": {
+        "costCredits": 22000,
+        "buildTimeS": 600,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "x.gravity.LG",
         "glb": "assets/art-library/ship-components/r004/glb/gravity-unit.lg.glb",
@@ -15363,7 +16498,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 2500, "buildTimeS": 120, "techTier": 1 },
+      "economy": {
+        "costCredits": 2500,
+        "buildTimeS": 120,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.computer-core.SM",
         "glb": "assets/art-library/ship-components/r004/glb/computer-core.sm.glb",
@@ -15469,7 +16608,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 6500, "buildTimeS": 240, "techTier": 2 },
+      "economy": {
+        "costCredits": 6500,
+        "buildTimeS": 240,
+        "techTier": 2
+      },
       "art": {
         "kitKey": "x.computer-core.MD",
         "glb": "assets/art-library/ship-components/r004/glb/computer-core.md.glb",
@@ -15575,7 +16718,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 15000, "buildTimeS": 480, "techTier": 3 },
+      "economy": {
+        "costCredits": 15000,
+        "buildTimeS": 480,
+        "techTier": 3
+      },
       "art": {
         "kitKey": "x.computer-core.LG",
         "glb": "assets/art-library/ship-components/r004/glb/computer-core.lg.glb",
@@ -15679,9 +16826,16 @@
       "sensor": null,
       "tool": null,
       "access": null,
-      "control": { "grants": "flight", "seats": 1 },
+      "control": {
+        "grants": "flight",
+        "seats": 1
+      },
       "gravity": null,
-      "economy": { "costCredits": 1800, "buildTimeS": 90, "techTier": 1 },
+      "economy": {
+        "costCredits": 1800,
+        "buildTimeS": 90,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.console-navigation.SM",
         "glb": "assets/art-library/ship-components/r004/glb/console.navigation.sm.glb",
@@ -15785,9 +16939,16 @@
       "sensor": null,
       "tool": null,
       "access": null,
-      "control": { "grants": "command", "seats": 1 },
+      "control": {
+        "grants": "command",
+        "seats": 1
+      },
       "gravity": null,
-      "economy": { "costCredits": 1800, "buildTimeS": 90, "techTier": 1 },
+      "economy": {
+        "costCredits": 1800,
+        "buildTimeS": 90,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.console-command.SM",
         "glb": "assets/art-library/ship-components/r004/glb/console.command.sm.glb",
@@ -15891,9 +17052,16 @@
       "sensor": null,
       "tool": null,
       "access": null,
-      "control": { "grants": "fire-control", "seats": 1 },
+      "control": {
+        "grants": "fire-control",
+        "seats": 1
+      },
       "gravity": null,
-      "economy": { "costCredits": 1800, "buildTimeS": 90, "techTier": 1 },
+      "economy": {
+        "costCredits": 1800,
+        "buildTimeS": 90,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.console-fire-control.SM",
         "glb": "assets/art-library/ship-components/r004/glb/console.fire-control.sm.glb",
@@ -15997,9 +17165,16 @@
       "sensor": null,
       "tool": null,
       "access": null,
-      "control": { "grants": "engineering", "seats": 1 },
+      "control": {
+        "grants": "engineering",
+        "seats": 1
+      },
       "gravity": null,
-      "economy": { "costCredits": 1800, "buildTimeS": 90, "techTier": 1 },
+      "economy": {
+        "costCredits": 1800,
+        "buildTimeS": 90,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.console-engineering.SM",
         "glb": "assets/art-library/ship-components/r004/glb/console.engineering.sm.glb",
@@ -16103,9 +17278,16 @@
       "sensor": null,
       "tool": null,
       "access": null,
-      "control": { "grants": "sensors", "seats": 1 },
+      "control": {
+        "grants": "sensors",
+        "seats": 1
+      },
       "gravity": null,
-      "economy": { "costCredits": 1800, "buildTimeS": 90, "techTier": 1 },
+      "economy": {
+        "costCredits": 1800,
+        "buildTimeS": 90,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.console-sensor.SM",
         "glb": "assets/art-library/ship-components/r004/glb/console.sensor.sm.glb",
@@ -16201,7 +17383,11 @@
       "access": null,
       "control": null,
       "gravity": null,
-      "economy": { "costCredits": 600, "buildTimeS": 40, "techTier": 1 },
+      "economy": {
+        "costCredits": 600,
+        "buildTimeS": 40,
+        "techTier": 1
+      },
       "art": {
         "kitKey": "x.crew-bunk.SM",
         "glb": "assets/art-library/ship-components/r004/glb/crew-bunk.sm.glb",

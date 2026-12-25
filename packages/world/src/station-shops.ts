@@ -15,7 +15,6 @@ import {
 import type world from "./index";
 import type { inventoryContainer, inventoryItem } from "./inventory-tables";
 import {
-  CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
   type InventoryDefinition,
 } from "@sidereal/content/inventory";
@@ -54,7 +53,7 @@ import {
 import { CREDITS } from "@sidereal/content/currencies";
 import { activeCharacterFor } from "./active-character";
 import { factionDeals } from "./faction-relations";
-import { bindBought } from "./item-binding";
+import { bindBought, bindPickedUp } from "./item-binding";
 import { changeMoney, moneyOf } from "./wallet";
 import type { RollSource } from "@sidereal/content/item-rolls";
 import { isTestCopy } from "./armoury";
@@ -165,7 +164,10 @@ export function deliver(
     definitionId,
     quality,
     level,
-  }: Pick<ShopOffer, "definitionId" | "quality" | "level">,
+  }: Pick<ShopOffer, "definitionId" | "level"> & {
+    /** Drawn when it is left out. */
+    quality?: ShopOffer["quality"];
+  },
   quantity: number,
   sale: string,
   bound = false,
@@ -173,6 +175,10 @@ export function deliver(
     itemSource?: string;
     rollSource?: RollSource;
     reason?: string;
+    /** This is the source of a Unique, and the character has not had it yet. */
+    unique?: boolean;
+    /** Who made it: their name stays on the item. */
+    makerId?: string;
   },
 ) {
   const itemSource = provenance?.itemSource ?? SHOP_ITEM_SOURCE;
@@ -260,7 +266,7 @@ export function deliver(
         a.defs.grid,
         LIQUID_DENSITY_KG_PER_LITRE,
         a.pockets!.id,
-        CHARACTER_CARRY_LIMIT_KG,
+        a.carryLimitKg,
         id,
         containerId,
       );
@@ -282,7 +288,7 @@ export function deliver(
       a.defs.grid,
       LIQUID_DENSITY_KG_PER_LITRE,
       a.pockets!.id,
-      CHARACTER_CARRY_LIMIT_KG,
+      a.carryLimitKg,
     );
   } catch {
     // Every new item has its place, so only a stack that grew can be too much.
@@ -308,8 +314,11 @@ export function deliver(
       event: `${sale}:${n}`,
       characterId: a.actor.id,
       quality,
+      unique: provenance?.unique,
+      makerId: provenance?.makerId,
     });
-    if (bound) bindBought(ctx, a.actor.id, row.id);
+    if (provenance?.unique) bindPickedUp(ctx, a.actor.id, row.id);
+    else if (bound) bindBought(ctx, a.actor.id, row.id);
     recordLifecycleEvent(ctx, itemRef(row), "object.created", cause, {
       reason,
       quantity: row.quantity ?? 1,
@@ -368,7 +377,7 @@ function noRoomReason(
     items
       .filter((i) => i.equipmentSlot)
       .reduce((sum, i) => sum + mass.itemMass(i.id), 0);
-  return carried + d.massKg > CHARACTER_CARRY_LIMIT_KG
+  return carried + d.massKg > a.carryLimitKg
     ? "Too heavy to carry"
     : "No room in your bag";
 }

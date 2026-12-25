@@ -5,6 +5,8 @@ import {
   constructionPilotRepository,
   type ConstructionPilotContext,
 } from "./construction-pilot-authority";
+import { isHelmBroken } from "./helm-damage";
+export { HELM_BROKEN_ERROR } from "./construction-pilot";
 import { shipPowerExpired, shipPowerPassedCommand } from "./ship-power";
 import { tanksOf } from "./ship-running";
 
@@ -28,6 +30,7 @@ export type PilotIntentRejectionReason =
   | "damage-update"
   | "late-command"
   | "no-fuel"
+  | "broken-helm"
   | "occupy-station";
 
 /** True when a powered, non-browned-out ship's flight failed due to empty/insufficient fuel for a step (#596). */
@@ -139,6 +142,7 @@ export function classifyPilotIntentRejection(
   ) {
     return "occupy-station";
   }
+  if (isHelmBroken(ctx.db, station.shipId)) return "broken-helm";
   // A hit invalidates the previous solve before the scheduled compiler runs.
   // Report this distinct transient only after every seat and grant check above.
   const dirty = ctx.db.shipSystemsDirty.shipId.find(station.shipId);

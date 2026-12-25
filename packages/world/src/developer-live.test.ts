@@ -112,7 +112,7 @@ const rowsOf = (id: string) =>
       .filter(
         ([n, count]) =>
           count &&
-          !/lifecycle|dirty|shipRest|characterSight|characterCargoReach|scannerSight|spaceContacts/i.test(
+          !/lifecycle|dirty|shipRest|characterSight|characterCargoReach|scannerSight|spaceContacts|shipVicinity|viewMark/i.test(
             String(n),
           ),
       ),
@@ -234,7 +234,9 @@ describe("ships", () => {
     const after = everything();
     for (const name of tables())
       // The history of objects and the numbers of a system only ever grow.
-      if (!/lifecycle|worldSystem|spaceContacts/i.test(name))
+      if (
+        !/lifecycle|worldSystem|spaceContacts|shipVicinity|viewMark/i.test(name)
+      )
         expect(after[name], name).toEqual(before[name]);
     expect(history().map(({ undone }) => undone)).toEqual([
       ...[false, false, true, true],
@@ -612,7 +614,11 @@ describe("stations and people", () => {
       revision: 1n,
     });
     expect(refused(applyChange)).toMatch("docked");
-    db().stationBerthClaim.shipId.delete(player.shipId);
+    // Once let go, a ship that is still near keeps nobody from moving the station.
+    db().stationBerthClaim.shipId.update({
+      ...db().stationBerthClaim.shipId.find(player.shipId)!,
+      phase: "departing",
+    });
 
     // 4. Refused while a production line is installed on the station
     db().factoryLine.insert({
@@ -628,6 +634,7 @@ describe("stations and people", () => {
     });
     expect(refused(applyChange)).toMatch("production lines");
     db().factoryLine.id.delete("line-block-test");
+    db().stationBerthClaim.shipId.delete(player.shipId);
 
     // 5. Clear station: pre-confirm plan lists exact changes + public warning
     const preview = plan(applyChange);

@@ -1,6 +1,6 @@
 /**
- * The way home that always works (#248): a ship in another star system is towed to the berths of the first
- * one, with everybody and everything aboard. Only for ships that cannot leave by themselves
+ * The way home that always works (#248, #422): a ship is towed to the berths of the first star system,
+ * from any other one and from anywhere in it, with everybody and everything aboard. Only for ships that cannot leave by themselves
  * (`sim/ship-tow`), asked again when it comes. A hit or a shot of the ship ends it, so it never comes
  * sooner than `TOW_MICROS` after a fight, and everybody who sees the ship knows that it waits.
  */
@@ -67,7 +67,8 @@ function factsOf(ctx: Context, shipId: string, systemId: string): TowFacts {
     devices = new Map(devicesOf(db, shipId).map((row) => [row.id, row])),
     works = (mountId: string) => (damage.get(mountId)?.hp ?? 1) > 0;
   return {
-    gate: gateLeadsOut(db, systemId, owner),
+    // At home every ship that can fly is at home already.
+    gate: systemId === HOME_SYSTEM || gateLeadsOut(db, systemId, owner),
     destroyed: isShipDestroyed(ctx, shipId),
     pending: !!db.constructionFlightDirty.shipId.find(shipId),
     flies:
@@ -99,8 +100,7 @@ function factsOf(ctx: Context, shipId: string, systemId: string): TowFacts {
 
 function heldBack(ctx: Context, shipId: string): string | undefined {
   const systemId = shipMotionOf(ctx.db, shipId)?.systemId;
-  if (!systemId || systemId === HOME_SYSTEM)
-    return "A tow comes only to ships in another star system";
+  if (!systemId) return "The ship is nowhere a tow could find it";
   if (
     isShipLockedInTransit(ctx.db, shipId) ||
     [...(ctx.db.transitGateState?.by_active_ship?.filter(shipId) ?? [])].some(
@@ -147,7 +147,7 @@ export function stepShipTows(ctx: Context) {
     const { shipId } = row;
     if (now < row.endsMicros) continue;
     const from = shipMotionOf(ctx.db, shipId)?.systemId;
-    if (!from || from === HOME_SYSTEM || !ctx.db.ship.id.find(shipId)) {
+    if (!from || !ctx.db.ship.id.find(shipId)) {
       ctx.db.shipTow.shipId.delete(shipId);
       continue;
     }

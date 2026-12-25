@@ -1,7 +1,7 @@
 {
   "surfaceSha256": "32d9869bb179010ac11c33e4e0cbd2813ce07ab87d30abd70d564394a6d6f9bb",
-  "bytes": 12598486,
-  "sha256": "afa35862c604bed78ec930eb1b762051d047a5ad6cb31b5e39fe7a4340049cc1",
+  "bytes": 13071689,
+  "sha256": "13de3730cbe15213b993a6f16468da4cf5023b0ce15b5de2d8e4c4965977943f",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -1132,6 +1132,12 @@
       "bytes": 1042112
     },
     {
+      "id": "reactor.xxl",
+      "sha256": "af533bc9bea2e9d0f392c3bd0aae920d5f57b2e8b03f46d3267747d891783523",
+      "triangles": 39872,
+      "bytes": 2587072
+    },
+    {
       "id": "drive.ion-drive.sm",
       "sha256": "1461d144ee26afcf56c4f355c3661387ee34484c9afa4f4f16cee10ff216cc48",
       "triangles": 2396,
@@ -1472,6 +1478,12 @@
       "sha256": "14cb17b1788ab20a244077cdae00306b839b5047504f823b4a4dc8327b78d9a9",
       "triangles": 4100,
       "bytes": 128352
+    },
+    {
+      "id": "module.autocannon.xl",
+      "sha256": "bd771073984e4ab422feb8c74fda0013a1c5efbaed30171e58b2c4a91d05ef90",
+      "triangles": 5154,
+      "bytes": 170328
     },
     {
       "id": "module.laser-cannon.sm",

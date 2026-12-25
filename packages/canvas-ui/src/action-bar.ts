@@ -1,4 +1,6 @@
 import { drawSlot, slotGrid, type SlotFeedback } from "./slot-grid";
+import { abilityOnKey, drawAbilitySlot } from "./ability-bar";
+import type { AbilityState } from "./skills-window";
 import type { CanvasUI } from "./toolkit";
 import { palette } from "./toolkit";
 import type { Rect } from "./layout";
@@ -182,6 +184,8 @@ export function drawActionBar(
     activate: (index: number) => void;
     clear: (index: number) => void;
     activateQuick: (index: number) => void;
+    abilities?: readonly AbilityState[];
+    useAbility?: (id: string) => void;
   },
 ) {
   // Keep all ten key targets at full height. On narrow screens the number
@@ -229,6 +233,22 @@ export function drawActionBar(
   function cell(entry: Entry, box: Rect, index: number, isQuick = false) {
     const id = isQuick ? "quick-slot-" + index : "tool-" + index,
       key = isQuick ? (index ? "0" : "9") : String(index + 1);
+    const ability =
+      !isQuick && index >= 5
+        ? abilityOnKey(options.abilities, "foot", index - 5)
+        : undefined;
+    if (ability) {
+      drawAbilitySlot(
+        ui,
+        box,
+        "foot",
+        index - 5,
+        ability,
+        options.useAbility,
+        narrow,
+      );
+      return;
+    }
     const disabled = options.pending || (!isQuick && index >= 5);
     drawActionWell(ui, box, id, {
       disabled,
@@ -282,7 +302,7 @@ export function drawActionBar(
       ui.text("◆", box.x + box.w - 13, box.y + box.h - 15, 10, palette.blue);
     const label = isQuick
       ? `${key}: ${entry?.definition.name ?? "empty quick slot"}; ${options.binding ? "bind selected item" : entry?.supply ? "review supply" : entry ? "inspect item" : "open inventory"}`
-      : `${key}: ${entry?.definition.name ?? (index >= 5 ? "reserved action slot" : "unassigned action")}${options.assign && index < 5 ? "; assign selected item" : ""}`;
+      : `${key}: ${entry?.definition.name ?? (index >= 5 ? "place for an ability from the Skills window" : "unassigned action")}${options.assign && index < 5 ? "; assign selected item" : ""}`;
     ui.hits.push({
       id,
       label:

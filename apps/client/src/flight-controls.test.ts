@@ -9,10 +9,11 @@ import {
 } from "./flight-controls";
 import { createFlightTicker } from "./flight-ticker";
 
-test("cruise captures forward speed and manual thrust immediately cancels it", () => {
+test("cruise captures forward speed, goes on with forward thrust and ends by braking", () => {
   const c = createCruiseControl();
   c.toggle("ship:seat:lease", 15, 30);
   expect(c.demand(0, "ship:seat:lease", false)).toBe(0.5);
+  expect(c.demand(1, "ship:seat:lease", false)).toBe(0.5);
   expect(c.demand(-1, "ship:seat:lease", false)).toBe(-1);
   expect(c.active).toBe(false);
   expect(c.demand(0, "ship:seat:lease", false)).toBe(0);
@@ -73,17 +74,21 @@ test("helm continuity rides a short reading gap for the same seat only", () => {
 test("keys held while engaging are ignored until pressed again", () => {
   const keys = new Set(["KeyW", "ShiftLeft"]);
   const handover = createKeyHandover(keys);
-  handover.sync(true);
+  handover.sync("guided");
   expect([...keys]).toEqual(["ShiftLeft"]);
   handover.press("KeyW", true);
   expect(keys.has("KeyW")).toBe(false);
-  handover.sync(true);
+  handover.sync("guided");
   handover.press("KeyW", false);
-  handover.sync(true);
+  handover.sync("guided");
   expect(keys.has("KeyW")).toBe(true);
-  handover.sync(false);
+  handover.sync("");
   handover.press("KeyA", true);
   expect(keys.has("KeyA")).toBe(true);
+  // Cruise starts in the middle of a turn: the turn goes on, held thrust and brakes do not count.
+  handover.press("KeyS", false);
+  handover.sync("cruise");
+  expect([...keys]).toEqual(["ShiftLeft", "KeyA"]);
 });
 test("the burner sends edges and releases when the helm is lost", () => {
   const burner = createAfterburnerControl(),
