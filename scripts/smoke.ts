@@ -55,6 +55,7 @@ import {
   visibilityLeakSmoke,
   watchRemoteExhaust,
 } from "./visibility-leak-smoke";
+import { visitorRoomsSmoke } from "./visitor-rooms-smoke";
 import {
   parseSmokeGroups,
   SMOKE_GROUP_NAMES,
@@ -1013,6 +1014,17 @@ if (restore) {
             await constructionDenialSmoke(a, b);
         });
 
+        await runner.step("ships", "visitor-rooms", async () => {
+          summary.visitor_rooms = await visitorRoomsSmoke({
+            host,
+            database,
+            client,
+            wait,
+            sql: ownerSql(host, database),
+            write: sqlQuery,
+          });
+        });
+
         restartEvidence.token = first.token;
         restartEvidence.shipId = ship.id;
         restartEvidence.bodyId = celestialId;
@@ -1023,6 +1035,7 @@ if (restore) {
           "ship-rename-and-movement",
           "system-map-denial",
           "construction-denial",
+          "visitor-rooms",
         ]) {
           runner.skip("ships", dep, "starter-prefab-and-views failed");
         }
