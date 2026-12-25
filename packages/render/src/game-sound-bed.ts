@@ -30,8 +30,8 @@ const gateCharge = 4;
 const gateFade = 2.5;
 /** Phrases of a long piece are fetched this many seconds before they sound. */
 const ahead = 12;
-/** How close the bows of the field come. */
-const near = { helm: 0, deck: 0.5, eva: 1 };
+/** How close the bows of the field come. They stay below the level of a fight. */
+const near = { helm: 0, deck: 0.4, eva: 0.8 };
 const systemFlights = new Map(
   catalogue.flatMap((row) =>
     (row.flightSystems ?? []).map((system) => [system, row.id] as const),
