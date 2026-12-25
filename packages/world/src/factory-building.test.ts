@@ -534,7 +534,7 @@ test("a refit of the room of a line is refused and names the room", () => {
   // What the ship builder draws there (#1673).
   const [line] = linesAboard(db(), shipId);
   expect(JSON.parse(line!.layoutJson).machines).toMatchObject([
-    { facility: "smelter_sm" },
+    { facility: "smelter", x: 1.5, y: 5.5 },
   ]);
 });
 
