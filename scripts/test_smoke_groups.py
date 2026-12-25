@@ -11,8 +11,8 @@ import smoke_groups as sg
 
 class SmokeGroupsTests(unittest.TestCase):
     def test_parse_groups_and_database_names(self):
-        self.assertEqual(sg.parse_groups(None), ['ships', 'inventory', 'combat', 'station'])
-        self.assertEqual(sg.parse_groups('all'), ['ships', 'inventory', 'combat', 'station'])
+        self.assertEqual(sg.parse_groups(None), ['ships', 'inventory', 'combat', 'station', 'yard'])
+        self.assertEqual(sg.parse_groups('all'), ['ships', 'inventory', 'combat', 'station', 'yard'])
         self.assertEqual(sg.parse_groups('combat,station,combat'), ['combat', 'station'])
         with self.assertRaises(ValueError):
             sg.parse_groups('unknown')
@@ -107,6 +107,16 @@ class SmokeGroupsTests(unittest.TestCase):
             # Typecheck ran once even across 3 groups; each group got its own publish call.
             dev_stub.run.assert_called_once_with(['npm', 'run', 'typecheck', '--workspace', '@sidereal/world'])
             self.assertEqual(dev_stub.cli.call_count, 3)
+
+            # With a built world, as in a release, nothing is built again.
+            dev_stub.run.reset_mock()
+            dev_stub.cli.reset_mock()
+            with patch.object(sg.subprocess, 'run', side_effect=fake_subprocess):
+                sg.run_smoke_groups(dev_stub, ['ships'], url='http://127.0.0.2:5883', evidence=evidence, module='world.js')
+            dev_stub.run.assert_not_called()
+            published = dev_stub.cli.call_args.args
+            self.assertEqual(published[published.index('--js-path') + 1], 'world.js')
+            self.assertNotIn('--module-path', published)
 
 
 if __name__ == '__main__':

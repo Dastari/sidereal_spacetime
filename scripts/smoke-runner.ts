@@ -7,6 +7,7 @@ export const SMOKE_GROUP_NAMES = [
   "inventory",
   "combat",
   "station",
+  "yard",
 ] as const;
 
 export type SmokeGroupName = (typeof SMOKE_GROUP_NAMES)[number];
@@ -25,7 +26,7 @@ export function isSmokeGroupName(value: string): value is SmokeGroupName {
 
 /**
  * Parse `--group <name[,name...]>` / `--group=<name[,name...]>` flags from argv.
- * Defaults to all four groups in canonical order when omitted or `all`.
+ * Defaults to all groups in canonical order when omitted or `all`.
  */
 export function parseSmokeGroups(argv: readonly string[]): SmokeGroupName[] {
   const raw: string[] = [];
