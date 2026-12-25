@@ -272,6 +272,39 @@ test("selected bank shows aim states in compact and wide layouts", () => {
     );
   }
 });
+test("the helm says how many rounds the selected weapons have left", () => {
+  const says = (left: number, spares: number, unlimited = false) =>
+    paint(
+      {
+        ...ship,
+        weapons: {
+          selected: "missiles" as const,
+          guns: { count: 1 },
+          missiles: { count: 2 },
+        },
+        rearm: {
+          shipId: "ship",
+          bank: "missiles" as const,
+          left,
+          spares,
+          price: 0,
+          stationId: "",
+          stationName: "",
+          credits: 0n,
+          canTest: false,
+          unlimited,
+        },
+      },
+      { navigation: vi.fn(), aim: "Out of arc", selectShipWeapon: vi.fn() },
+      480,
+    ).text.mock.calls.map(([label]) => label);
+  expect(says(16, 24)).toContain(
+    "Missiles ×2 · Out of arc · 16 loaded, 24 aboard",
+  );
+  expect(says(0, 8)).toContain("Missiles ×2 · Reloading");
+  expect(says(0, 0)).toContain("Missiles ×2 · Empty");
+  expect(says(0, 0, true)).toContain("Missiles ×2 · Out of arc · ∞");
+});
 test("the flight panel mirrors cruise and autopilot state and opens each action", () => {
   const actions = {
     cruise: vi.fn(),

@@ -472,6 +472,7 @@ import {
   logicDoorStates,
   logicModelOfDocument,
   logicPanelLights,
+  publishedExteriorModels,
   worldAimAngle,
 } from "./eva";
 import { deckWalkSpeeds } from "./walk-speeds";
@@ -3599,9 +3600,15 @@ export default function App({
         piles: pilesInSpace(c.db),
         held: beamOf(c.db)?.targetId,
       });
+      const outside = c.db.visibleShipDescriptions.shipId.find(evaShipPose.id);
       const weaponBoxes = weaponStorageTips({
         containers: c.db.ownReachableCargoContainers.iter(),
-        ship: prefabShip,
+        ship:
+          outside &&
+          publishedExteriorModels(
+            outside.publishedExteriorAssetId,
+            outside.appearanceRevision,
+          )?.ship,
         at: { x: evaView.localX, y: evaView.localY },
       });
       return {
@@ -4644,6 +4651,9 @@ export default function App({
       pointer =
         (pointerAsks() && canvas.current?.dataset.prefabObject) ||
         (live.current.uiState.seated && view.current?.salvageAtPointer()) ||
+        (live.current.evaPhase &&
+          pointerAsks() &&
+          view.current?.pointedAt(tipsOnce()?.near ?? [])?.id) ||
         undefined;
     if (
       last.of === tipsHere &&
@@ -4672,9 +4682,9 @@ export default function App({
     answers: Map<string, boolean>;
     here?: ReturnType<typeof tipsHere>;
   }>({ answers: new Map() });
-  const offersAction = (id: string) => {
+  /** What is about the character, read again only when something has changed. */
+  const tipsOnce = () => {
     const { tipsHere, selectedObject } = live.current;
-    if (!pointerAsks()) return false;
     if (
       asked.current.of !== tipsHere ||
       asked.current.selected !== selectedObject
@@ -4685,7 +4695,13 @@ export default function App({
         answers: new Map(),
         here: tipsHere(),
       };
-    const { here, answers } = asked.current;
+    return asked.current.here;
+  };
+  const offersAction = (id: string) => {
+    if (!pointerAsks()) return false;
+    const here = tipsOnce(),
+      { selectedObject } = live.current,
+      { answers } = asked.current;
     let answer = answers.get(id);
     if (answer === undefined)
       answers.set(

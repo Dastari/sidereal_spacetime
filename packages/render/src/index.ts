@@ -3560,13 +3560,16 @@ async function buildWorld(
       pixelsPerM(),
     );
     salvageDrones.update(state.salvageDrones, displayed, dt, Date.now());
+    // From outside in a suit the own ship is drawn as any other ship.
+    const ownHull =
+      prefabBinding && vesselPresented ? state.mountShipId : undefined;
     if (
       mountEffects.update(
         state.mountEvents ?? [],
-        state.mountShipId,
+        ownHull,
         (id) =>
-          id === state.mountShipId
-            ? prefabBinding && vesselPresented && !state.interior
+          ownHull && id === ownHull
+            ? prefabBinding && !state.interior
               ? { root: shipRoot, ...prefabBinding }
               : undefined
             : remoteShips?.activationTarget(id),
@@ -4850,6 +4853,32 @@ async function buildWorld(
           dy = q.y - p.y;
         return [{ x: p.x, y: p.y, dx, dy, status, distance }];
       });
+    },
+    /** Which of these things is under the pointer. In space, where the own ship is drawn as one
+     * of many and its parts cannot be picked. */
+    pointedAt<T extends { id: string; box: SceneBox; part?: boolean }>(
+      things: readonly T[],
+    ): T | undefined {
+      if (!pointerClient || focusedBodyId) return;
+      const rect = canvas.getBoundingClientRect(),
+        x = pointerClient.x - rect.left,
+        y = pointerClient.y - rect.top;
+      let best: T | undefined,
+        least = Infinity;
+      for (const thing of things) {
+        const box = this.objectOnScreen(thing).object;
+        if (
+          !box ||
+          x < box.x ||
+          y < box.y ||
+          x > box.x + box.w ||
+          y > box.y + box.h
+        )
+          continue;
+        const off = Math.hypot(x - box.x - box.w / 2, y - box.y - box.h / 2);
+        if (off < least) [best, least] = [thing, off];
+      }
+      return best;
     },
     /** The pile under the pointer, for whoever flies a ship. */
     salvageAtPointer() {
