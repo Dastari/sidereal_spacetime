@@ -4,6 +4,7 @@ import { shipPart } from "@sidereal/content/ship-part-items";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import * as worldModule from "./index";
 import { damageComponent } from "./combat-damage";
+import { roundsIn } from "./ship-ammo-stores";
 import { addGridCrate } from "./grid-storage-test-fixture";
 import { pilotedShip } from "./pilot-test-support";
 import { PIRATE_BASES, PIRATES, stockAt } from "./pirate-ships";
@@ -11,6 +12,7 @@ import { isHelmBroken } from "./helm-damage";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
+import { shipPrefabBinding } from "./ship-logic";
 
 const BASE = PIRATE_BASES[0];
 type Visit = ReturnType<typeof visit>;
@@ -77,6 +79,31 @@ function visit(subject: string, { cargo = true, on = true } = {}) {
       ),
   };
 }
+/** Rounds by kind: in the weapons of a ship, in its crates, or floating beside it. */
+const sum = (rows: Iterable<{ definitionId: string; quantity: number }>) => {
+  const out: Record<string, number> = {};
+  for (const { definitionId: id, quantity } of rows)
+    if (id.startsWith("ship-ammo-")) out[id] = (out[id] ?? 0) + quantity;
+  return out;
+};
+const loaded = (v: Visit, shipId: string) =>
+  sum(roundsIn(v.harness.viewContext(v.pilot.auth), shipId));
+const aboard = (v: Visit, shipId: string) =>
+  sum(
+    [...v.db.shipCargoContainer.by_ship.filter(shipId)].flatMap((c) => [
+      ...v.db.inventoryItem.by_container.filter(c.id),
+    ]),
+  );
+const adrift = (v: Visit, shipId: string) =>
+  sum(
+    [...v.db.salvageContainer.iter()]
+      .filter((s) => s.sourceId === shipId)
+      .flatMap((s) => [
+        ...v.db.inventoryItem.by_container.filter(s.containerId),
+      ]),
+  );
+const FULL = { "ship-ammo-ac-30mm": 300, "ship-ammo-flak-40mm": 160 };
+
 /** The pirate is on its way; put it in sight, as it would be a minute later. */
 const near = (v: Visit, m = 380) => {
   // The test database cannot be read from outside while a step is open.
@@ -121,6 +148,9 @@ test("it warns a ship with cargo, fights by the rules of guns, flees damaged, an
     PIRATES.outOfSightM,
   );
   expect(v.stock()).toBe(1);
+  // Its guns are full, and the crate on its cargo grid holds as much again.
+  expect(loaded(v, v.pirate()!.shipId)).toEqual(FULL);
+  expect(aboard(v, v.pirate()!.shipId)).toEqual(FULL);
   near(v);
   v.until(() => v.pirate()!.stage === "warning", 40);
   const warned = v.pirate()!;
@@ -137,16 +167,19 @@ test("it warns a ship with cargo, fights by the rules of guns, flees damaged, an
     () => [...v.db.shipVoxelDamage.by_ship.filter(v.shipId)].length > 0,
     400,
   );
-  // Its rounds are counted.
-  expect(
-    [...v.db.shipReserve.iter()].filter(
-      (r) => r.key.startsWith(`${warned.shipId}/`) && r.spentGrams > 0n,
-    ),
-  ).not.toEqual([]);
   // Bow on, a small ship that does nothing at all still has its helm after a quarter of a minute.
   v.stepWorldTicks(300);
   expect(v.pirate()!.stage).toBe("attack");
   expect(isHelmBroken(v.db, v.shipId)).toBe(false);
+  // What it fires comes out of its guns, and they take more out of the crate alone.
+  const total = () =>
+    Object.keys(FULL).map(
+      (id) =>
+        (loaded(v, warned.shipId)[id] ?? 0) +
+        (aboard(v, warned.shipId)[id] ?? 0),
+    );
+  expect(aboard(v, warned.shipId)).not.toEqual(FULL);
+  expect([...v.db.shipReserve.iter()]).toEqual([]);
 
   v.breakPart("guns");
   v.until(() => v.pirate()!.stage === "leaving", 10);
@@ -154,13 +187,31 @@ test("it warns a ship with cargo, fights by the rules of guns, flees damaged, an
   v.until(() => Math.hypot(v.at().vx, v.at().vy) > 40, 600);
   expect(fired().map((r) => r.sequence)).toEqual(shots);
 
+  const [shells = 0, flak = 0] = total();
+  expect(shells + flak).toBeLessThan(2 * (300 + 160));
   for (const mount of ["block", "block-b", "small"]) v.breakPart(mount);
   v.until(() => v.pirate()!.stage === "beaten", 200);
+  // The rest floats beside the wreck, once, and nothing stays aboard.
+  expect(adrift(v, warned.shipId)).toEqual({
+    "ship-ammo-ac-30mm": shells,
+    "ship-ammo-flak-40mm": flak,
+  });
+  expect([loaded(v, warned.shipId), aboard(v, warned.shipId)]).toEqual([
+    {},
+    {},
+  ]);
   expect(v.news()!.stage).toBe("beaten");
   const pile = [...v.db.salvageContainer.by_system.filter(ACUBENS.id)].find(
     ({ sourceId, kind }) =>
       kind === "ship_wreck" ? sourceId === warned.shipId : false,
   )!;
+  // Its crates wear the colours of the pirates, like the wreck.
+  const crates = [...v.db.salvageContainer.iter()].filter(
+    (s) => s.kind === "loot_crate" && s.sourceId === warned.shipId,
+  );
+  expect(new Set(crates.map(({ theme }) => theme))).toEqual(
+    new Set([shipPrefabBinding(v.db, warned.shipId)!.doc.theme]),
+  );
   const parts = [
     ...v.db.inventoryItem.by_container.filter(pile.containerId),
   ].filter((i) => shipPart(i.definitionId));
@@ -239,6 +290,28 @@ test("a ship without cargo is left alone, and alone the pirate goes home whole",
   // Only a damaged ship would cost it one.
   const whole = v.stock();
   expect(whole).toBe(2);
+}, 240_000);
+
+test("without rounds in guns and crate a pirate breaks off, and brings no new ones", () => {
+  const v = visit("pirate-empty");
+  v.until(() => !!v.pirate(), 160);
+  const { shipId } = v.pirate()!;
+  near(v);
+  v.until(() => v.pirate()!.stage === "attack", 600);
+  v.operator((ctx) => {
+    for (const { containerId } of [
+      ...ctx.db.inventoryContainerScope.iter(),
+    ].filter((s) => s.instanceId === shipId))
+      for (const { id } of [
+        ...ctx.db.inventoryItem.by_container.filter(containerId),
+      ]) {
+        ctx.db.inventoryItemMembership.itemId.delete(id);
+        ctx.db.inventoryItem.id.delete(id);
+      }
+  });
+  v.until(() => v.pirate()!.stage === "leaving", 20);
+  v.stepWorldTicks(200);
+  expect(loaded(v, shipId)).toEqual({});
 }, 240_000);
 
 /** The supply ship of the depot at the gate (#1441), due in so many seconds. */

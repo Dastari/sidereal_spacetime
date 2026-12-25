@@ -11,6 +11,7 @@ import type {
 import { prefabById } from "@sidereal/content/prefabs";
 import {
   prefabBounds,
+  prefabOrigin,
   volumeGeometry,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
@@ -28,6 +29,7 @@ import {
   prefabConstructionDocument,
   prefabDocumentAsShip,
 } from "@sidereal/sim/prefab-construction";
+import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
 import { isUnfinishedShip } from "@sidereal/sim/ship-build-check";
 import type { ShipsAtCounter } from "@sidereal/sim/ship-build-quote";
 import { flightNeeds, newShipSoFar } from "@sidereal/sim/ship-new";
@@ -39,6 +41,23 @@ export interface BuilderShip extends CounterShip {
   readonly startId?: string;
   /** The drones build it now. */
   readonly building?: true;
+}
+
+/** The production lines of a ship as the renderer takes them, at their place in the ship as it is
+ * drawn: its middle moves with the hull. */
+export function linesDrawn(
+  { shipId, deckId, lines = [] }: CounterShip,
+  built: ShipPrefabDocumentV1,
+  drawn: ShipPrefabDocumentV1,
+): FactoryLineRow[] {
+  const [ox, oy] = prefabOrigin(built),
+    [nx, ny] = prefabOrigin(drawn);
+  return lines.map((line) => ({
+    ...line,
+    ...{ instanceId: shipId, deckId, cratesJson: "{}", mayOrder: false },
+    ...{ x: line.x + ny - oy, y: line.y + ox - nx },
+    savedMicros: BigInt(line.savedMicros),
+  }));
 }
 
 const NEW = "new:";

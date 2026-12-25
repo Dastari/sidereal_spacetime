@@ -28,6 +28,7 @@ import {
   PLAYER_PROFILE,
 } from "@sidereal/sim/vessel-edit";
 import { vesselPlan } from "@sidereal/sim/vessel-plan";
+import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
 import { developerScene, vesselInputOf } from "../developer/scene";
 import { openShipBench, type BenchShip, type ShipBenchHost } from "./bench";
 import { createShipDesign, type ShipDesign } from "./design";
@@ -42,6 +43,7 @@ import {
   canBegin,
   chooserGroups,
   flightChecklist,
+  linesDrawn,
   previewDocument,
   shipById,
   type BuilderShip,
@@ -819,6 +821,18 @@ export function openShipBuilder(
 
   if (choose) openChooser();
 
+  /** The production lines aboard (#1673); the same rows until the picture is another. */
+  let lineRows:
+    | { of: BuilderShip; doc: ShipPrefabDocumentV1; rows: FactoryLineRow[] }
+    | undefined;
+  const lines = () => {
+    if (lineRows?.of !== ship || lineRows.doc !== previewDoc)
+      lineRows = {
+        ...{ of: ship, doc: previewDoc },
+        rows: linesDrawn(ship, design.original, previewDoc),
+      };
+    return lineRows.rows;
+  };
   const place = () => ({
     ...{ kind: "ship" as const, id: ship.shipId },
     ship: {
@@ -841,7 +855,7 @@ export function openShipBuilder(
     }),
     builtVesselId: () => ship.shipId,
     scene: (game: SceneState): SceneState => {
-      const base = developerScene(
+      const bare = developerScene(
         game,
         place(),
         {
@@ -857,6 +871,7 @@ export function openShipBuilder(
         } as unknown as Parameters<typeof developerScene>[2],
         { built: host.built(), rooms: !bench.roof, at: bench.pose },
       );
+      const base = { ...bare, factoryLines: lines() };
       const q = activeQueue();
       return q
         ? {

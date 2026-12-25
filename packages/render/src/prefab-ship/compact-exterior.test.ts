@@ -5,6 +5,8 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { refreshMoldedFinishes } from "../molded-plastic";
 import { ShipSkin } from "../structure/skin";
@@ -137,6 +139,17 @@ it.each([
               p.mesh.createInstance("instance").parent = parent;
           },
           proxy,
+          {
+            colour: new Color3(1, 0.5, 0),
+            jets: [-1, 1].map((x) => ({
+              radius: 0.5,
+              nozzleX: x,
+              nozzleY: -9,
+              height: 1,
+              exhaustX: 0,
+              exhaustY: -1,
+            })),
+          },
         );
       }
       const bank = create(),
@@ -185,9 +198,9 @@ it.each([
           .filter((m) => m.isEnabled())
           .map((m) => m.getTotalIndices());
       a.prepareFull(far);
-      expect(visible()).toEqual([data!.indices.length]);
+      expect(visible()).toEqual([data!.indices.length + 2 * 24]);
       a.prepareFull(between);
-      expect(visible()).toEqual([data!.indices.length]);
+      expect(visible()).toEqual([data!.indices.length + 2 * 24]);
       a.prepareFull(near);
       expect(visible()).toEqual([64008]);
       a.prepareFull(between);
@@ -198,6 +211,43 @@ it.each([
       expect(paint.metallic).toBe(metal);
       // Its level roofs must not mirror the sky, or red turns pink and dark blue grey.
       expect(paint.roughness).toBeGreaterThan(0.6);
+      // Every triangle looks outwards, also those of the lights.
+      const place = simple.getVerticesData("position")!,
+        order = simple.getIndices()!,
+        outwards = (from: number) => {
+          const [a, b, c] = [0, 1, 2].map((k) =>
+              Vector3.FromArray(place, 3 * order[from + k]!),
+            ) as [Vector3, Vector3, Vector3],
+            middle =
+              from < data!.indices.length
+                ? Vector3.Zero()
+                : new Vector3(a.x > 0 ? 1 : -1, 1, 9.2);
+          return Math.sign(
+            Vector3.Dot(
+              Vector3.Cross(b.subtract(a), c.subtract(a)),
+              a
+                .add(b)
+                .add(c)
+                .scale(1 / 3)
+                .subtract(middle),
+            ),
+          );
+        };
+      expect(
+        new Set(
+          Array.from({ length: 16 }, (_, k) =>
+            outwards(data!.indices.length + 3 * k),
+          ),
+        ),
+      ).toEqual(new Set([outwards(0)]));
+      // Its engines still shine, behind the stern, and the hull does not.
+      expect(paint.emissiveColor.asArray()).toEqual([1, 0.5, 0]);
+      const at = simple.getVerticesData("position")!,
+        light = simple.getVerticesData("uv2")!;
+      expect(
+        light.filter((_, i) => i % 2 === 0 && light[i]! > 0.5),
+      ).toHaveLength(12);
+      expect(Math.max(...at.filter((_, i) => i % 3 === 2))).toBeCloseTo(9.8);
       a.releaseFull();
       next.dispose();
       bank.dispose();

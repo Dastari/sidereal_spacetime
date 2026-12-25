@@ -161,7 +161,7 @@ function itemDims(
   return item.rotated ? { width: h, height: w } : { width: w, height: h };
 }
 
-function findGridSlot(
+export function findGridSlot(
   width: number,
   height: number,
   existing: readonly { x: number; y: number; w: number; h: number }[],

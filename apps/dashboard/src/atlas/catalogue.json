@@ -34621,7 +34621,7 @@
     "group": "Equipment",
     "category": "Equipment models",
     "path": "/assets/equipment/skill-gear-r001/bench.glb",
-    "triangles": 1192,
+    "triangles": 1332,
     "materials": [
       "gear:amber",
       "gear:dark",

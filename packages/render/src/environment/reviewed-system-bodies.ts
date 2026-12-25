@@ -49,6 +49,10 @@ type Entry = {
   pending?: Candidate;
   error?: string;
   retryAt?: number;
+  /** Built for the other end of a jump and not in the picture so far. */
+  ahead?: boolean;
+  /** When its body left the list. */
+  leftAt?: number;
   glowMeshes?: Set<Mesh>;
   glowActive: boolean;
   glowDirty: boolean;
@@ -62,6 +66,14 @@ type AdmittedSlot = {
   projected: number;
 };
 const MAX_RETAINED = 3;
+/** The ship is already in the next system, and the list of its bodies comes a moment later. */
+const AHEAD_KEPT_MS = 5000;
+/** Where the ship will be. `bodies`: those of that place, when it lies in another star system. */
+export interface ArrivalAhead {
+  x: number;
+  y: number;
+  bodies?: readonly SpaceBodyState[];
+}
 function frustumEnvelope(body: Pick<SpaceBodyState, "kind" | "appearance">) {
   // Gas giants carry rings and stars carry flares/corona; regular planets need
   // only a modest margin for clouds, relief and atmosphere.
@@ -312,12 +324,20 @@ export function createReviewedSystemBodies(
       time: number,
       planetsEnabled: boolean,
       rotationAge = time,
-      arrival?: { x: number; y: number },
+      arrival?: ArrivalAhead,
+      /** Built and kept, but not in the picture: the walls of a jump cover it. */
+      unseen: (body: SpaceBodyState) => boolean = () => false,
     ) {
       allIds.clear();
       for (let i = 0; i < bodies.length; i++) allIds.add(bodies[i].id);
+      for (const body of arrival?.bodies ?? []) allIds.add(body.id);
+      const nowMs = performance.now();
       for (const [id, entry] of entries)
-        if (!allIds.has(id)) {
+        if (allIds.has(id)) entry.leftAt = undefined;
+        else if (
+          !entry.ahead ||
+          nowMs - (entry.leftAt ??= nowMs) > AHEAD_KEPT_MS
+        ) {
           release(entry);
           entries.delete(id);
         }
@@ -349,7 +369,8 @@ export function createReviewedSystemBodies(
             light = createDistantStar(scene, body.id);
             distantStars.set(body.id, light);
           }
-          light.update(tempPosition, camera, projected);
+          if (unseen(body)) light.mesh.setEnabled(false);
+          else light.update(tempPosition, camera, projected);
         }
         if (
           !(body.kind === "star" || planetsEnabled) ||
@@ -386,7 +407,6 @@ export function createReviewedSystemBodies(
           entry.active?.runtime?.root.setEnabled(false);
           entry.glowActive = false;
         }
-      const nowMs = performance.now();
       for (let i = 0; i < admittedCount; i++) {
         const slot = topSlots[i];
         const body = slot.body!;
@@ -418,6 +438,7 @@ export function createReviewedSystemBodies(
           };
           entries.set(body.id, entry);
         }
+        entry.ahead = false;
         entry.body = body;
         entry.seen = ++serial;
         entry.priority = projected;
@@ -465,11 +486,13 @@ export function createReviewedSystemBodies(
         }
         const active = entry.active?.runtime;
         if (active) {
-          const inView = sphereInFrustum(
-            position,
-            body.radius * frustumEnvelope(body),
-            activeFrustum,
-          );
+          const inView =
+            !unseen(body) &&
+            sphereInFrustum(
+              position,
+              body.radius * frustumEnvelope(body),
+              activeFrustum,
+            );
           setBodyRenderEnabled(active.root, inView);
           if (inView) syncEntryGlow(entry, active);
           else entry.glowActive = false;
@@ -477,13 +500,13 @@ export function createReviewedSystemBodies(
           entry.glowActive = false;
         }
       }
-      // Spare slots load the largest body at the end of a guided run. Visible
+      // Spare slots load the largest body at the end of a guided run or of a jump. Visible
       // bodies keep priority, and a preloaded one stays disabled until it is
       // admitted by the ordinary range check above.
       if (arrival && planetsEnabled && admittedCount < MAX_RETAINED) {
         let next: SpaceBodyState | undefined,
           size = 0.25;
-        for (const body of bodies) {
+        for (const body of arrival.bodies ?? bodies) {
           if (!isReviewedSystemBody(body) || selectedIds.has(body.id)) continue;
           tempPosition.set(
             body.x - arrival.x,
@@ -527,6 +550,7 @@ export function createReviewedSystemBodies(
             };
             entries.set(next.id, entry);
           }
+          entry.ahead = true;
           entry.body = next;
           entry.seen = ++serial;
           entry.priority = size;
@@ -547,6 +571,12 @@ export function createReviewedSystemBodies(
         if (glow.isEnabled !== nextGlowEnabled)
           glow.isEnabled = nextGlowEnabled;
       }
+    },
+    /** The body for the other end of a jump is built. */
+    get aheadReady() {
+      for (const { ahead, pending, active } of entries.values())
+        if (ahead && (pending ?? active)?.runtime?.ready()) return true;
+      return false;
     },
     bodyPosition(id: string) {
       const root = entries.get(id)?.active?.runtime?.root;
