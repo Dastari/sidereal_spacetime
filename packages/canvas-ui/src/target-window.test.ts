@@ -37,6 +37,7 @@ function open(view: Partial<TargetView>) {
     cancelBerth: vi.fn(),
     leaveBerth: vi.fn(),
     dockByItself: vi.fn(),
+    undockByItself: vi.fn(),
     moveCargo: vi.fn(),
     stopCargo: vi.fn(),
     useGate: vi.fn(),

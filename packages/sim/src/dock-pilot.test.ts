@@ -3,7 +3,12 @@ import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import { contactOutline } from "./collision";
-import { canDockItself, dockCommand, dockRun } from "./dock-pilot";
+import {
+  canDockItself,
+  dockCommand,
+  dockRun,
+  undockCommand,
+} from "./dock-pilot";
 import { prefabEvaModel, rotate, type EvaShipModel } from "./eva";
 import { PREFAB_FLIGHT_PROFILE } from "./prefab-flight";
 import { compilePrefabFlight } from "./prefab-handling";
@@ -23,8 +28,13 @@ const catalog = defaultPrefabComponentCatalog(),
     ...{ id: "station", x: 0, y: 0, heading: 0 },
   });
 
-/** Real thrusters and the solid station, from a start until the clamps take the ship. */
-function fly(prefabId: string, berthId: string, x: number, y: number) {
+/** Real thrusters and the solid station, from a start until the clamps take the ship; without one,
+ * out of the berth until it is clear. */
+function fly(
+  prefabId: string,
+  berthId: string,
+  start?: readonly [x: number, y: number],
+) {
   const ship = prefabById(prefabId)!,
     { mass, actuators, envelope } = compilePrefabFlight(ship, catalog),
     model = prefabEvaModel(ship, catalog) as EvaShipModel,
@@ -42,14 +52,23 @@ function fly(prefabId: string, berthId: string, x: number, y: number) {
       ...{ authoredMidpointX: 0, authoredMidpointY: 0 },
       ...{ lateralOffset: -mass.centerX, longitudinalOffset: -mass.centerY },
     };
-  let at = { x, y, vx: 3, vy: -2, heading: 1, omega: 0 },
+  const { pose } = run.fit,
+    out = !start,
+    middleAt = rotate([mass.centerX, mass.centerY], pose.heading);
+  let at = start
+      ? { x: start[0], y: start[1], vx: 3, vy: -2, heading: 1, omega: 0 }
+      : {
+          ...{ x: pose.x + middleAt[0], y: pose.y + middleAt[1] },
+          ...{ vx: 0, vy: 0, heading: pose.heading, omega: 0 },
+        },
     impacts = 0;
   for (let tick = 0; tick < 400 * 20; tick++) {
     const middle = rotate([mass.centerX, mass.centerY], at.heading),
       motion = { ...at, x: at.x - middle[0], y: at.y - middle[1] };
-    if (!captureProblem(frame, run.fit, motion))
+    const leaving = out && undockCommand(run, motion, envelope);
+    if (leaving ? leaving.clear : !captureProblem(frame, run.fit, motion))
       return { impacts, seconds: tick / 20 };
-    const { vx, vy, heading } = dockCommand(run, motion, envelope);
+    const { vx, vy, heading } = leaving || dockCommand(run, motion, envelope);
     const step = stepSystemSpace(
       [{ ...hull, ...at }, station],
       [
@@ -74,13 +93,16 @@ test.each([
   ["a large ship to a side berth", "fed.l.bastion", "L1"],
   ["the ship with the weakest thrusters into a hangar", "rj.l.maw", "H1"],
 ])(
-  "%s, from both sides, without touching the station",
+  "%s, from both sides and out again, without touching the station",
   (_, ship, berth) => {
     for (const [x, y] of [
       [900, 900],
       [-700, -300],
     ] as const)
-      expect(fly(ship, berth, x, y).impacts).toBe(0);
+      expect(fly(ship, berth, [x, y]).impacts).toBe(0);
+    const out = fly(ship, berth);
+    expect(out.impacts).toBe(0);
+    expect(out.seconds).toBeLessThan(60);
   },
   60_000,
 );

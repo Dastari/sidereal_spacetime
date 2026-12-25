@@ -830,6 +830,7 @@ export function createGameUI(
         cancelBerth: then(target.docking.cancelBerth),
         leaveBerth: then(target.docking.leaveBerth),
         dockByItself: then(target.docking.dockByItself),
+        undockByItself: then(target.docking.undockByItself),
         moveCargo: then(target.docking.moveCargo),
         stopCargo: then(target.docking.stopCargo),
         useGate: then(target.docking.useGate),

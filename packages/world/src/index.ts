@@ -24,6 +24,7 @@ import {
   ownShipAutopilot as ownAutopilotView,
   startAutopilot,
   startDocking,
+  startUndocking,
   stopAutopilot,
 } from "./ship-autopilot";
 import { endShipAutopilot } from "./ship-autopilot-order";
@@ -1718,6 +1719,14 @@ export const dockShipAutopilot = db.reducer(
   (ctx, args) => {
     auth.requireGame(ctx);
     startDocking(ctx, args, shipDocked);
+  },
+);
+/** The same on the way out: it lets go of the ship and flies it clear of the others. */
+export const undockShipAutopilot = db.reducer(
+  { sequence: t.u64(), operationId: t.string() },
+  (ctx, args) => {
+    auth.requireGame(ctx);
+    startUndocking(ctx, args);
   },
 );
 export const stopShipAutopilot = db.reducer(

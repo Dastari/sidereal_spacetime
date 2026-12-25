@@ -1,5 +1,6 @@
 /**
- * "Dock for me": a station with docking control flies a ship into the berth it keeps for it, through
+ * "Dock for me" and "Undock for me": a station with docking control flies a ship into the berth it keeps
+ * for it, and out of it until it is clear of the others, through
  * the autopilot of the ship (wiki `Systems/Flight and IFCS`, "Docking control"). The way is worked out in
  * `packages/sim/src/dock-pilot.ts`, the order is held by `ship-autopilot.ts`, and the clamps take the
  * ship by the same rule as a ship flown by hand. This file changes nothing: it looks and advises.
@@ -14,6 +15,7 @@ import {
   crossesRect,
   dockCommand,
   dockRun,
+  undockCommand,
   type DockRun,
 } from "@sidereal/sim/dock-pilot";
 import { rotate } from "@sidereal/sim/eva";
@@ -52,21 +54,40 @@ const ROOM_M = 8,
 export function berthAhead(ctx: Context, shipId: string) {
   const claim = berthClaimOf(ctx.db, shipId);
   if (claim?.phase !== "assigned") return;
-  const host = ctx.db.stationPlanHost.stationId.find(claim.stationId),
+  const way = wayAt(ctx, shipId, claim);
+  if (!way) return;
+  const { x, y } = way.run.fit.pose,
+    [goalX, goalY] = stationToWorld(poseOf(way.host), [x, y]);
+  return { ...way, claim, x: goalX, y: goalY };
+}
+type Way = NonNullable<ReturnType<typeof wayAt>>;
+/** The way between this berth and the turning point in front of it, for this ship. */
+function wayAt(
+  ctx: Context,
+  shipId: string,
+  at: { stationId: string; berthId: string },
+) {
+  const host = ctx.db.stationPlanHost.stationId.find(at.stationId),
     plan = host && stationStructureFor(ctx.db, host)?.plan,
     binding = shipPrefabBinding(ctx.db, shipId),
-    fit = plan && binding && fitOf(plan, claim, shipDockingProfile(binding)),
+    fit = plan && binding && fitOf(plan, at, shipDockingProfile(binding)),
     run = fit && dockRun(plan, fit, binding.eva.radiusM);
-  if (!host || !run) return;
-  const [x, y] = stationToWorld(poseOf(host), [run.fit.pose.x, run.fit.pose.y]);
-  return { claim, host, run, x, y, control: hasDockingControl(plan) };
+  if (host && run) return { host, run, control: hasDockingControl(plan) };
+}
+/** The berth that holds this ship, and the point in front of it where it is let go. */
+export function berthBehind(ctx: Context, shipId: string) {
+  const claim = berthClaimOf(ctx.db, shipId),
+    way = claim?.phase === "docked" && wayAt(ctx, shipId, claim);
+  if (!claim || !way) return;
+  const [x, y] = stationToWorld(poseOf(way.host), way.run.front);
+  return { ...way, claim, x, y };
 }
 
 /** Other ships and rocks near the way, in the station frame. Ships at their berths have their own
  * room, which the way leaves free. */
 function inTheWay(
   ctx: Context,
-  { host, run }: NonNullable<ReturnType<typeof berthAhead>>,
+  { host, run }: Way,
   ship: ShipMotionRow,
   solid: readonly RouteObstacle[],
 ) {
@@ -129,11 +150,7 @@ export function dockSteering(
   const ahead = berthAhead(ctx, ship.shipId);
   if (!ahead || ahead.claim.berthKey !== order.dock) return;
   const { host, run } = ahead,
-    station = poseOf(host),
-    { vx, vy } = toCenterOfMassMotion(ship, definition.mass),
-    motion = motionInStation(station, { ...ship, vx, vy }),
-    at: StationPoint = [motion.x, motion.y],
-    obstacles = inTheWay(ctx, ahead, ship, solid);
+    { motion, at, obstacles } = sightOf(ctx, ahead, ship, definition, solid);
   let command = dockCommand(run, motion, definition.envelope),
     waits = false;
   if (command.stage === "in" || command.stage === "out")
@@ -146,13 +163,59 @@ export function dockSteering(
     if (leg) command = dockCommand(run, motion, definition.envelope, leg);
     else waits = true;
   }
-  const speed = Math.hypot(command.vx, command.vy),
+  return asked(ahead, ship, motion, definition, command, waits);
+}
+/** The same on the way out. Undefined: the station or its berth is gone. */
+export function undockSteering(
+  ctx: Context,
+  order: AutopilotOrder,
+  ship: ShipMotionRow,
+  definition: Definition,
+  solid: readonly RouteObstacle[],
+) {
+  const [stationId, berthId] = order.dock.split("/"),
+    way = wayAt(ctx, ship.shipId, { stationId: stationId!, berthId: berthId! });
+  if (!way) return;
+  const { motion, at, obstacles } = sightOf(ctx, way, ship, definition, solid),
+    command = undockCommand(way.run, motion, definition.envelope),
+    waits = !command.clear && blocked(at, command.to, obstacles);
+  return {
+    ...asked(way, ship, motion, definition, command, waits),
+    clear: command.clear,
+  };
+}
+/** The ship and what is near its way, in the station frame. */
+function sightOf(
+  ctx: Context,
+  way: Way,
+  ship: ShipMotionRow,
+  definition: Definition,
+  solid: readonly RouteObstacle[],
+) {
+  const { vx, vy } = toCenterOfMassMotion(ship, definition.mass),
+    motion = motionInStation(poseOf(way.host), { ...ship, vx, vy }),
+    at: StationPoint = [motion.x, motion.y];
+  return { motion, at, obstacles: inTheWay(ctx, way, ship, solid) };
+}
+/** What the physics gets: a velocity and a heading in the world. */
+function asked(
+  { host }: Way,
+  ship: ShipMotionRow,
+  motion: ReturnType<typeof motionInStation>,
+  definition: Definition,
+  command: { vx: number; vy: number; heading: number },
+  waits: boolean,
+) {
+  const station = poseOf(host),
+    speed = Math.hypot(command.vx, command.vy),
     most = waits ? 0 : Math.min(1, definition.speed.forward / (speed || 1)),
     [x, y] = rotate([command.vx * most, command.vy * most], station.heading);
   return {
     waits,
     /** It waits, or it does not come from the spot. */
-    still: waits || (Math.hypot(vx, vy) < 0.15 && Math.abs(ship.omega) < 0.02),
+    still:
+      waits ||
+      (Math.hypot(motion.vx, motion.vy) < 0.15 && Math.abs(ship.omega) < 0.02),
     desired: {
       ...{ vx: x, vy: y },
       heading: (waits ? motion.heading : command.heading) + station.heading,

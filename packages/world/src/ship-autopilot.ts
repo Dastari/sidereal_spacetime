@@ -40,12 +40,19 @@ import {
   heldByAutopilot,
   type AutopilotOrder,
 } from "./ship-autopilot-order";
-import { berthAhead, dockSteering } from "./ship-dock-pilot";
+import {
+  berthAhead,
+  berthBehind,
+  dockSteering,
+  undockSteering,
+} from "./ship-dock-pilot";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { wakeShip } from "./ship-rest";
 import { suspendShipShields } from "./ship-shields";
 import { endField } from "./supercruise";
+import { berthClaimOf } from "./station-berths";
+import { leaveStationBerth } from "./station-docking";
 import { poseOf, stationKnownTo } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
 import { knownGates, lookOf } from "./transit-gate";
@@ -232,7 +239,7 @@ function giveOrder(
   { actor, shipId, motion }: ReturnType<typeof mayOrder>,
   goal: { x: number; y: number },
   sequence: bigint,
-  rest: Pick<AutopilotOrder, "stage" | "dock">,
+  rest: Pick<AutopilotOrder, "stage" | "dock"> & { leaves?: boolean },
 ) {
   const { db } = ctx;
   // It turns to the new goal when the field it is in has run down.
@@ -243,7 +250,7 @@ function giveOrder(
     ...{ reason: "", orderedBy: actor.id },
     stageMicros: ctx.timestamp.microsSinceUnixEpoch,
     ...{ attempts: 0, retryMicros: 0n, lostMicros: 0n, aloneMicros: 0n },
-    ...{ stillMicros: 0n, ...rest },
+    ...{ stillMicros: 0n, leaves: false, ...rest },
   };
   if (db.shipAutopilot.shipId.find(shipId)) db.shipAutopilot.shipId.update(row);
   else db.shipAutopilot.insert(row);
@@ -301,6 +308,23 @@ export function startDocking(
   giveOrder(ctx, order, berth, sequence, {
     stage: "Docking",
     dock: berth.claim.berthKey,
+  });
+}
+/** "Undock for me": the same service on the way out. The station lets the ship go as always, flies it
+ * straight out until it is clear of the others, and gives it back to the pilot. */
+export function startUndocking(
+  ctx: Context,
+  { sequence, operationId }: { sequence: bigint; operationId: string },
+) {
+  // The clamps have the ship, and are about to let go.
+  const order = mayOrder(ctx, sequence, () => false),
+    berth = berthBehind(ctx, order.shipId);
+  if (!berth) throw new SenderError("Your ship is not docked");
+  if (!berth.control)
+    throw new SenderError("This station has no docking control");
+  leaveStationBerth(ctx, { operationId });
+  giveOrder(ctx, order, berth, sequence, {
+    ...{ stage: "Undocking", dock: berth.claim.berthKey, leaves: true },
   });
 }
 /** The Stop button at the helm. The ship keeps its way on, as when a pilot lets go. */
@@ -368,6 +392,9 @@ export function autopilotStep(
     steer(ship: ShipMotionRow, definition: Definition, inField: boolean) {
       let order = orders.get(ship.shipId);
       if (!order) return;
+      // Doors shut, collar back: until then it waits.
+      if (order.leaves && berthClaimOf(db, order.shipId)?.phase === "releasing")
+        return;
       const { shipId } = order,
         taken =
           ship.systemId !== order.systemId
@@ -402,12 +429,22 @@ export function autopilotStep(
       if (order.dock) {
         const { dock } = order,
           solid = inTheWay(db, ship.systemId, shipId, dock.split("/")[0]),
-          way = dockSteering(ctx, order, ship, definition, solid);
+          way = order.leaves
+            ? undockSteering(ctx, order, ship, definition, solid)
+            : dockSteering(ctx, order, ship, definition, solid);
         if (!way) {
           stopping(order, `Berth ${dock.split("/")[1]} is no longer kept`);
           return still;
         }
-        const stage = way.waits ? "Waiting" : "Docking",
+        if ("clear" in way && way.clear) {
+          stopping(order, "Clear of the station");
+          return still;
+        }
+        const stage = way.waits
+            ? "Waiting"
+            : order.leaves
+              ? "Undocking"
+              : "Docking",
           since = way.still ? order.stillMicros || now : 0n;
         if (since && now - since >= DOCK_PILOT.patienceMicros) {
           stopping(order, "The way is blocked");

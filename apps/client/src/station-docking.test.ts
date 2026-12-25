@@ -185,6 +185,19 @@ describe("docking panel", () => {
     // A flight to a point is another matter.
     expect(at([{ ...order, stage: "Cruising" }]).flies).toBeUndefined();
   });
+  it("stays the same from the clamps until the ship is clear, when the berth is long free", () => {
+    const order = [{ shipId: "wren", active: true, stage: "Undocking" }],
+      at = (row?: Record<string, unknown>) =>
+        dockingPanel(world({ at: [60, 300], claim: row, order }), true, idle);
+    for (const row of [
+      { ...claim, phase: "releasing" },
+      { ...claim, phase: "departing" },
+      undefined,
+    ])
+      expect(at(row)).toMatchObject({
+        ...{ phase: row?.phase ?? "departing", flies: "out", free: [] },
+      });
+  });
   it("is for the pilot, near a station", () => {
     expect(dockingPanel(world({}), false, idle)).toBeUndefined();
     expect(dockingPanel(world({ at: [9000, 0] }), true, idle)).toBeUndefined();

@@ -635,6 +635,11 @@ const DOCKING: readonly [
   ["Every berth is taken", 152, { phase: "hold" }],
   ["Docked", 152, { phase: "docked", berthId: "N2" }],
   [
+    "Docked, at a station with docking control",
+    240,
+    { phase: "docked", berthId: "N2", control: true },
+  ],
+  [
     "At a cargo bay, with crates aboard",
     240,
     { phase: "docked", berthId: "C1", cargo: { ...cargo, aboard: 6 } },
@@ -698,6 +703,7 @@ const docking: KitPage = {
                 cancelBerth: nothing,
                 leaveBerth: nothing,
                 dockByItself: nothing,
+                undockByItself: nothing,
                 moveCargo: nothing,
                 stopCargo: nothing,
                 useGate: nothing,
