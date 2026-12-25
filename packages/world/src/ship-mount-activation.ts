@@ -93,6 +93,7 @@ import {
 } from "./shared-world-views";
 import { wakeShipPower } from "./ship-rest";
 import { currentShipPower } from "./ship-power";
+import { periodStarts } from "./world-clock";
 import { shipSystemsAvailabilityOf } from "./ship-systems";
 import { shipPrefabBinding, type ShipPrefabBinding } from "./ship-logic";
 import { isShipLockedInTransit } from "./transit-gate";
@@ -1506,6 +1507,27 @@ function coolantRatio(db: ReadContext["db"], shipId: string) {
   return system && system.coolantDemandLps > 0
     ? system.coolantSupplyLps / system.coolantDemandLps
     : 1;
+}
+
+const COLD_CHECK_MICROS = 5_000_000n;
+/** Writes down that a gun has cooled. A shot stores its heat, and what is left of it is worked out
+ * from the time. Views have no clock of their own and read the one of the world step, so without this
+ * a single shot made `ownShipWeapons` run at every step from then on (#616). */
+export function stepWeaponCooling(ctx: Context, previous: bigint | undefined) {
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  if (!periodStarts(previous, now, COLD_CHECK_MICROS)) return;
+  const cycles = ctx.db.shipWeaponCycle;
+  for (const cycle of [...cycles.iter()]) {
+    if (!cycle.heatJ) continue;
+    const { shipId, mountId, mode, nextBarrel } = cycle;
+    const component = readShipArmament(ctx, shipId)?.installed(mountId);
+    // No view works out the heat of a station's gun.
+    if (!component?.weapon) continue;
+    const coolant = coolantRatio(ctx.db, shipId);
+    const { coolingW } = weaponCycle(component, mode, nextBarrel, coolant);
+    if (!remainingWeaponHeat(cycle, now, coolingW))
+      cycles.key.update({ ...cycle, heatJ: 0 });
+  }
 }
 
 // Counts are individual rounds for this feed. A shared magazine is common

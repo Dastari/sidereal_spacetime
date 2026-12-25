@@ -2637,6 +2637,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     shipMountActivations.stepShipDefense(ctx);
     stepDefensePlatforms(ctx, previous?.last);
     shipMountActivations.stepMissileLocks(ctx);
+    shipMountActivations.stepWeaponCooling(ctx, previous?.last);
     shipMountActivations.stepRailCharges(ctx);
     missiles.stepMissileFlights(ctx);
     stationHatches.stepStationHatches(ctx);

@@ -35,6 +35,7 @@ import {
   ownMissileLock,
   stepMissileLocks,
   stepRailCharges,
+  stepWeaponCooling,
   visibleShipRailCharges,
   fireShipMountAt,
   setShipDefense,
@@ -1119,6 +1120,26 @@ test("sustained heavy salvo overheats before the next volley without spending ro
   expect(read().heatJ).toBe(0);
   fireShipMountAt(ctx, guns);
   expect(read().ammoLeft).toBe(4988);
+});
+test("a gun that has cooled is stored as cold, and one that is still warm keeps its heat (#616)", () => {
+  const { ctx, advance } = fixture(prefabById("rj.m.marauder")!);
+  const stored = () => ctx.db.shipWeaponCycle.key.find("wren/guns");
+  const step = (micros: bigint) => {
+    const previous = ctx.timestamp.microsSinceUnixEpoch;
+    advance(micros);
+    stepWeaponCooling(ctx, previous);
+  };
+  setShipFireMode(ctx, { ...cmd, mountId: "guns", mode: "salvo" });
+  fireShipMountAt(ctx, { ...cmd, mountId: "guns", localHeading: Math.PI });
+  const shot = stored();
+  const { coolingW } = ownShipWeapons(ctx).find((w) => w.mountId === "guns")!;
+  const coldMicros = BigInt(Math.ceil((shot.heatJ / coolingW) * 1e6));
+  step(coldMicros - 1000n);
+  expect(stored()).toBe(shot);
+  const next = 5_000_000n;
+  step(next - (ctx.timestamp.microsSinceUnixEpoch % next));
+  // Only the heat: the station guns count from the time of the shot, clients from its sequence.
+  expect(stored()).toEqual({ ...shot, heatJ: 0 });
 });
 test("Cool Hands takes 15% off the heat of the pilot's guns, and shows it", () => {
   const { ctx } = fixture(prefabById("fed.m.crest")!);
