@@ -517,6 +517,13 @@ export function jumpDriveMissing(db: Db, drive: Drive): string | undefined {
   return undefined;
 }
 
+/** Parting Shot: whether the next jump leaves the guns their power. Unset until it is learned. */
+const keepsGuns = (db: Db) =>
+  [...(db.ownAbilities?.iter() ?? [])].find(
+    ({ ability }) => ability === "parting-shot",
+  )?.armed;
+export const setKeepsGuns = (c: DbConnection, on: boolean) =>
+  c.reducers.setSkillChoice({ ability: "parting-shot", on });
 function jumpDrivePanel(
   db: Db,
   own: NonNullable<ReturnType<typeof ownJumpDrive>>,
@@ -542,7 +549,10 @@ function jumpDrivePanel(
     queue: 0,
     pending: request.pending,
     error: request.error || undefined,
-    gate: { title, tone, text, command },
+    gate: {
+      ...{ title, tone, text, command },
+      guns: isJumpDriveActivePhase(drive.phase) ? undefined : keepsGuns(db),
+    },
   });
 
   if (drive.phase === "charging") {

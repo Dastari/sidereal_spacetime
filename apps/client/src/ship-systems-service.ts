@@ -483,6 +483,12 @@ export function openShipSystemsService(
       void runRepairOrFit("hand:" + targetId, async () => {
         await connection.reducers.stripShipPart({ targetId, donorId });
       }),
+    aimDrones: (targetId, first) =>
+      void runRepairOrFit("hand:" + targetId, async () => {
+        await connection.reducers.aimRepairDrones({
+          objectId: first ? targetId : "",
+        });
+      }),
     repairRoute: (routeId) => {
       const shipId = context().instance?.id ?? context().actor?.shipId;
       if (!shipId) return;

@@ -61,6 +61,12 @@ export const CUE_RINGS: Readonly<
   numb: { color: "#c3cede", diameterM: 1.3, grows: true },
   "numb-lands": { color: "#c3cede", diameterM: 1.3, grows: true },
   "last-stand": { color: "#ff2f3d", diameterM: 1.5, pulse: 0.22 },
+  // A medkit works on the person at the other end of the line, and the link guards both.
+  treat: { color: "#2ff0a4", diameterM: 1.45, line: true },
+  "shield-patient": { color: "#38a8ff", diameterM: 1.3, pulse: 0.12 },
+  // An open hand, and then the hose between two suits.
+  "shared-air": { color: "#1fe08a", diameterM: 1.6, pulse: 0.15 },
+  "air-hose": { color: "#1fe08a", diameterM: 1.5, line: true },
   // Shown at the feet of whoever caught it.
   "caught-medkit": { color: "#2ff0a4", diameterM: 1.3 },
 };

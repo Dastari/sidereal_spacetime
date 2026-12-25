@@ -43,6 +43,9 @@ export const ABILITY_ICONS: Readonly<Record<string, KitIcon>> = Object.freeze({
   "break-lock": "scan",
   overcharge: "bolt",
   convoy: "warp",
+  "shared-air": "oxygen",
+  scoop: "users",
+  "vent-arc": "flame",
 });
 
 /** The ability on this key, if a learned one lies there. */

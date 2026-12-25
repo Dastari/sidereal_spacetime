@@ -627,6 +627,21 @@ const DOCKING: readonly [
     },
   ],
   [
+    "A jump drive, with Parting Shot learned",
+    210,
+    {
+      station: "Jump drive",
+      free: [],
+      gate: {
+        title: "Ready",
+        tone: "ready",
+        text: "To Waypoint. 41 l of 280 l quantum fuel.",
+        command: { id: "open", text: "Start jump drive" },
+        guns: true,
+      },
+    },
+  ],
+  [
     "In front of a jump gate",
     170,
     {

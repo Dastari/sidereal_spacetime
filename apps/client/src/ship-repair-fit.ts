@@ -316,6 +316,14 @@ export function partDamageDirectoryEntries(
       [...(db.ownTalents?.iter() ?? [])].some(
         (r) => r.node === "cannibalise",
       ) && [...(db.ownShips?.iter() ?? [])].some((r) => r.id === shipId);
+  const bays = [...(db.ownRepairBays?.iter() ?? [])].filter(
+      (bay) => bay.shipId === shipId,
+    ),
+    sendsDrones =
+      bays.length > 0 &&
+      [...(db.ownTalents?.iter() ?? [])].some(
+        (r) => r.node === "drone-foreman",
+      );
   const healthOf = new Map(rows.map((r) => [r.objectId, r.hp / r.maxHp]));
   const donorsFor = (row: (typeof rows)[number]) =>
     strips
@@ -353,6 +361,9 @@ export function partDamageDirectoryEntries(
           patchS: PATCH_PART_MS / 1000,
           repairS: repair.ms / 1000,
           donors: donorsFor(row),
+          ...(sendsDrones && {
+            dronesFirst: bays.some((bay) => bay.focus === row.objectId),
+          }),
         },
       };
     });

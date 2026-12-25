@@ -203,6 +203,7 @@ import {
   gatePanel,
   jumpGateScene,
   nearerPanel,
+  setKeepsGuns,
 } from "./jump-gate";
 import { createEvaSuitInput } from "./eva-suit-input";
 import { evaDockingForScene, evaTethersForScene } from "./eva-tether-scene";
@@ -5398,6 +5399,8 @@ export default function App({
                   salvageGuidance: () => view.current?.salvageGuidance() ?? [],
                   docking: {
                     ...dockingCommands,
+                    keepGuns: (on) =>
+                      dockingCommands.send((c) => setKeepsGuns(c, on)),
                     useGate: createGateCommand(
                       dockingCommands.send,
                       (point) => {

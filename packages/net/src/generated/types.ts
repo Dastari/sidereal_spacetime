@@ -24,6 +24,7 @@ export const AbilityReady = __t.object("AbilityReady", {
   characterId: __t.string(),
   foot: __t.string(),
   helm: __t.string(),
+  choices: __t.string(),
 });
 export type AbilityReady = __Infer<typeof AbilityReady>;
 
@@ -2713,6 +2714,7 @@ export const MedkitUse = __t.object("MedkitUse", {
   hand: __t.string(),
   kit: __t.string(),
   slow: __t.bool(),
+  patientId: __t.string(),
 });
 export type MedkitUse = __Infer<typeof MedkitUse>;
 
@@ -3924,6 +3926,7 @@ export const RepairBayStatus = __t.object("RepairBayStatus", {
   stockJson: __t.string(),
   canTransfer: __t.bool(),
   pace: __t.string(),
+  focus: __t.string(),
 });
 export type RepairBayStatus = __Infer<typeof RepairBayStatus>;
 
@@ -4801,6 +4804,7 @@ export const ShipJumpDrive = __t.object("ShipJumpDrive", {
   fuelPlannedL: __t.f64(),
   reasonCode: __t.string(),
   revision: __t.u64(),
+  guns: __t.bool(),
 });
 export type ShipJumpDrive = __Infer<typeof ShipJumpDrive>;
 

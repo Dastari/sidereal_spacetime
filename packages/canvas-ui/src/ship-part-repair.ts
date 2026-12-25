@@ -26,6 +26,8 @@ export interface PartRepairInfo {
     readonly name: string;
     readonly condition: number;
   }[];
+  /** Drone Foreman: whether the drones of this ship fix this part first. Only once learned. */
+  readonly dronesFirst?: boolean;
 }
 interface Hands {
   readonly ready: boolean;
@@ -33,6 +35,8 @@ interface Hands {
   readonly work?: (targetId: string, withKits: boolean) => void;
   /** Cannibalise: move the health of another part into this one. */
   readonly strip?: (targetId: string, donorId: string) => void;
+  /** Drone Foreman: send the drones here first, or let them choose again. */
+  readonly aimDrones?: (targetId: string, first: boolean) => void;
 }
 
 /** An emergency patch: time, no material. Returns the height used. */
@@ -73,7 +77,7 @@ export function drawPartRepair(
   ui: CanvasUI,
   r: Row,
   repair: PartRepairInfo,
-  { ready, work, strip }: Hands,
+  { ready, work, strip, aimDrones }: Hands,
 ) {
   const { targetId, condition, distanceM, reachM } = repair,
     left = Math.round(condition * 100),
@@ -140,6 +144,18 @@ export function drawPartRepair(
       "It works again, at half its strength. Needs no material.",
       { ready, inReach, work },
     );
+  if (aimDrones && repair.dronesFirst !== undefined) {
+    const first = repair.dronesFirst;
+    drawButton(
+      ui,
+      "drones-first-" + targetId,
+      first ? "Let the drones choose" : "Drones here first",
+      { x: r.x, y, w: Math.min(200, r.w), h: 36 },
+      () => aimDrones(targetId, !first),
+      { icon: "wrench", disabled: !ready, fontSize: 14 },
+    );
+    y += 44;
+  }
   if (strip && repair.donors?.length) {
     for (const donor of repair.donors) {
       drawButton(
