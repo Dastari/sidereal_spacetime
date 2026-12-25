@@ -3,11 +3,17 @@ import {
   billNames,
   BLUEPRINTS,
   MAKE_MICROS,
+  orderBill,
+  orderLength,
   setLevel,
   STUDY_BILL,
   STUDY_MICROS,
 } from "@sidereal/content/research";
-import type { ResearchActions, ResearchView } from "./research-desk";
+import {
+  orderChoices,
+  type ResearchActions,
+  type ResearchView,
+} from "./research-desk";
 import type { CanvasUI } from "./toolkit";
 
 /** The desk with one known set, one spare piece, and work that ends after a moment. Nothing here
@@ -57,6 +63,11 @@ export function sampleResearch(ui: Pick<CanvasUI, "invalidate">) {
         pieces: b.pieces.map((p) => ({
           definition: inventoryDefinition(p.definitionId),
           needs: needs(p.bill),
+          order: {
+            stats: orderChoices(p.definitionId),
+            count: orderLength(p.definitionId),
+            needs: needs(orderBill(p.bill)).map((n) => ({ ...n, have: 9 })),
+          },
         })),
       })),
     };
@@ -68,6 +79,7 @@ export function sampleResearch(ui: Pick<CanvasUI, "invalidate">) {
   const actions: ResearchActions = {
     study: (study) => start({ study }),
     make: (make) => start({ make }),
+    order: (make) => start({ make }),
     collect() {
       if (job?.study) known.add(job.study);
       job = undefined;

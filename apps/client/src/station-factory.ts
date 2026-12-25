@@ -15,6 +15,7 @@ import {
   recipeOf,
   type Floor,
 } from "@sidereal/sim/factory-floor";
+import { isMachineBox, machineBoxId } from "@sidereal/sim/machine-box";
 import type { LineStock } from "@sidereal/sim/factory-line";
 import {
   MAX_BATCHES,
@@ -155,6 +156,8 @@ export function machineTips(
 /** While somebody stands at a line, its crates are brought up to now this often.
  * The line itself moves on the screen without it. */
 const LOOK_MS = 10_000;
+/** While a machine is open as a storage, whose things do not move without it. */
+const BOX_LOOK_MS = 2_000;
 export function lookAtFactory(connection: DbConnection) {
   if (connection.isActive && connection.db.visibleFactoryLines.count())
     void connection.reducers.lookAtFactory({}).catch(() => {});
@@ -162,7 +165,15 @@ export function lookAtFactory(connection: DbConnection) {
 /** Looks now and then until the returned function is called. */
 export function watchFactory(connection: DbConnection) {
   lookAtFactory(connection);
-  const timer = setInterval(() => lookAtFactory(connection), LOOK_MS);
+  let last = Date.now();
+  const timer = setInterval(() => {
+    const open = [...connection.db.ownReachableCargoContainers.iter()].some(
+      ({ id }) => isMachineBox(id),
+    );
+    if (!open && Date.now() - last < LOOK_MS) return;
+    last = Date.now();
+    lookAtFactory(connection);
+  }, BOX_LOOK_MS);
   return () => clearInterval(timer);
 }
 
@@ -279,6 +290,8 @@ export function openMachineService(
   /** `line#machine` that the character opened. */
   open: () => string,
   localMs: () => number = Date.now,
+  /** Show what lies in a machine in the storage window. */
+  openStorage?: (containerId: string) => Promise<void>,
 ) {
   const live = createLiveLines(manufacturingCatalog());
   const history = (made: number[], output: number) =>
@@ -412,6 +425,20 @@ export function openMachineService(
             });
         });
       const { reducers } = connection;
+      // Everybody who may use the machine takes things out, whatever its size.
+      const storage: Omit<MachineActions, "showLine"> = {
+        openStorage:
+          openStorage &&
+          (() =>
+            send("Opening it", async () => {
+              await reducers.openFactoryMachine({
+                lineId: row.id,
+                machineId: machine,
+              });
+              await openStorage(machineBoxId(row.id, machine));
+            })),
+        dismissRefusal: () => (refused = undefined),
+      };
       const hands: Omit<MachineActions, "showLine"> = {
         // All of these goods in the bag and the crates here: the server takes what fits.
         load: ({ id, definitionId, quantity = 1, scrap }) =>
@@ -444,8 +471,12 @@ export function openMachineService(
         name: row.name,
         machine,
         actions:
-          plant && (row.mayOrder || byHand)
-            ? { ...(row.mayOrder && actions), ...(byHand && hands) }
+          plant && (row.mayOrder || row.mayUse)
+            ? {
+                ...(row.mayOrder && actions),
+                ...(byHand && hands),
+                ...(row.mayUse && storage),
+              }
             : undefined,
         line: line.read(
           Object.fromEntries(

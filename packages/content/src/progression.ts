@@ -146,12 +146,18 @@ export interface TalentNode {
   readonly live?: true;
   /** This node masters another one, and is shown inside it. */
   readonly masters?: string;
+  /** The end of a path. Only one of them in each branch. */
+  readonly final?: true;
+  /** A link between these two branches. It needs `LINK_POINTS` in both, and belongs to neither. */
+  readonly joins?: readonly [SkillId, SkillId];
 }
+/** Points a link needs in each of its two branches. */
+export const LINK_POINTS = 2;
 /** A node can be bought once it does something in the game. */
 export const talentLive = (node: Pick<TalentNode, "effect" | "live">) =>
   !!node.effect || !!node.live;
-/** The first nodes of the approved tree: each start node, then the path skills behind it. A path
- * skill costs 1 point to learn and 2 more to master. */
+/** The approved tree: each start node, then the path skills behind it, and at the end of a path its
+ * final skill. A path skill costs 1 point to learn and 2 more to master, a final skill 5. */
 export const TALENTS: readonly TalentNode[] = Object.freeze([
   {
     id: "brace",
@@ -206,6 +212,28 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     live: true,
   },
   {
+    id: "last-stand",
+    branch: "combat",
+    name: "Last Stand",
+    cost: 5,
+    text: "A hit that would kill you leaves you at 10 health, once in 10 minutes. You cannot shoot for 3 seconds.",
+    why: "A second chance that needs a friend or an exit.",
+    needs: ["half-load+"],
+    final: true,
+    live: true,
+  },
+  {
+    id: "rally-point",
+    branch: "combat",
+    name: "Rally Point",
+    cost: 5,
+    text: "Set down a beacon for 5 minutes. Friends who die aboard that ship or station can come back at it with half health.",
+    why: "A losing fight can turn, if you defend the beacon.",
+    needs: ["cover-me+"],
+    final: true,
+    live: true,
+  },
+  {
     id: "patch-up",
     branch: "medicine",
     name: "Patch Up",
@@ -237,6 +265,17 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     live: true,
   },
   {
+    id: "numb",
+    branch: "medicine",
+    name: "Numb",
+    cost: 5,
+    text: "For 5 seconds damage waits. Then all of it lands over 10 seconds. You cannot use a weapon in those 5 seconds.",
+    why: "Run through fire to reach someone, then pay for it.",
+    needs: ["slow-dose+"],
+    final: true,
+    live: true,
+  },
+  {
     id: "throw-medkit",
     branch: "medicine",
     name: "Throw Medkit",
@@ -255,6 +294,17 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     why: "",
     needs: ["throw-medkit"],
     masters: "throw-medkit",
+    live: true,
+  },
+  {
+    id: "triage-field",
+    branch: "medicine",
+    name: "Triage Field",
+    cost: 5,
+    text: "Use one medkit to set up a healing spot for 15 seconds. Anyone within 4 m regains 4 health a second, enemies too. You cannot shoot while it stands.",
+    why: "Holding the spot matters more than owning it.",
+    needs: ["throw-medkit+"],
+    final: true,
     live: true,
   },
   {
@@ -296,6 +346,39 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     text: "From an open airlock, throw a line to somebody outside within 40 m and reel them in.",
     why: "You can save people without going out yourself.",
     needs: ["deep-breath"],
+    live: true,
+  },
+  {
+    id: "throw-line+",
+    branch: "exploration",
+    name: "Throw a Line, mastered",
+    cost: 2,
+    text: "It also catches loose crates and wreckage up to 1,500 kg, and brings what is in them into your hold.",
+    why: "",
+    needs: ["throw-line"],
+    masters: "throw-line",
+    live: true,
+  },
+  {
+    id: "read-wake",
+    branch: "exploration",
+    name: "Read the Wake",
+    cost: 5,
+    text: "Where a ship jumped in the last 10 minutes you see a trail. It shows the way it went and the size of its hull.",
+    why: "You can follow, hunt or find a lost friend.",
+    needs: ["map-swap+"],
+    final: true,
+    live: true,
+  },
+  {
+    id: "air-cache",
+    branch: "exploration",
+    name: "Air Cache",
+    cost: 5,
+    text: "Leave half of the oxygen, power and jet fuel of your suit in space. The next three people who come with a low suit fill up to half from it.",
+    why: "You help strangers you may never meet.",
+    needs: ["throw-line+"],
+    final: true,
     live: true,
   },
   {
@@ -351,6 +434,28 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     live: true,
   },
   {
+    id: "convoy",
+    branch: "piloting",
+    name: "Convoy",
+    cost: 5,
+    text: "Offer your next jump to ships within 200 m. Those who accept jump with you at the pace of the slowest ship and come out beside you.",
+    why: "Freighters and escorts can travel as a group.",
+    needs: ["run-cold+"],
+    final: true,
+    live: true,
+  },
+  {
+    id: "break-lock",
+    branch: "piloting",
+    name: "Break Lock",
+    cost: 5,
+    text: "Kick the ship sideways and shed every missile lock on it for 3 seconds. Missiles in flight fly straight on. Your engines go to full heat.",
+    why: "A last-moment dodge that costs your escape speed.",
+    needs: ["redline+"],
+    final: true,
+    live: true,
+  },
+  {
     id: "cool-hands",
     branch: "gunnery",
     name: "Cool Hands",
@@ -382,6 +487,17 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     live: true,
   },
   {
+    id: "umbrella",
+    branch: "gunnery",
+    name: "Umbrella",
+    cost: 5,
+    text: "Your flak guns also shoot at missiles that fly at one ship within 300 m, if its pilot accepts.",
+    why: "Two ships fight as a pair.",
+    needs: ["shift-shields+"],
+    final: true,
+    live: true,
+  },
+  {
     id: "called-shot",
     branch: "gunnery",
     name: "Called Shot",
@@ -400,6 +516,17 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     why: "",
     needs: ["called-shot"],
     masters: "called-shot",
+    live: true,
+  },
+  {
+    id: "overcharge",
+    branch: "gunnery",
+    name: "Overcharge",
+    cost: 5,
+    text: "Your ship's guns glow for a second, then fire twice as fast for 4 seconds. After that all its weapons are locked for 8 seconds.",
+    why: "All now, nothing after.",
+    needs: ["called-shot+"],
+    final: true,
     live: true,
   },
   {
@@ -434,6 +561,17 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     live: true,
   },
   {
+    id: "emergency-restart",
+    branch: "engineering",
+    name: "Emergency Restart",
+    cost: 5,
+    text: "Wake a ship whose power is dead, from anywhere aboard. Everything gets full power for 10 seconds, and then the batteries are empty.",
+    why: "Ten seconds to raise shields, dock or jump.",
+    needs: ["jury-rig+"],
+    final: true,
+    live: true,
+  },
+  {
     id: "push-it",
     branch: "engineering",
     name: "Push It",
@@ -452,6 +590,17 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     why: "",
     needs: ["push-it"],
     masters: "push-it",
+    live: true,
+  },
+  {
+    id: "cannibalise",
+    branch: "engineering",
+    name: "Cannibalise",
+    cost: 5,
+    text: "On your own ship, strip one part to mend another of the same kind. Its health moves over, and it is dead. In the ship systems window, Hull.",
+    why: "Lose a gun to save a gun. You decide which.",
+    needs: ["push-it+"],
+    final: true,
     live: true,
   },
   {
@@ -486,6 +635,17 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     live: true,
   },
   {
+    id: "custom-order",
+    branch: "industry",
+    name: "Custom Order",
+    cost: 5,
+    text: "Choose which stats a piece of armour gets when you make it, for twice the material. At the research desk of a station.",
+    why: "People will come to you for the thing no loot gives.",
+    needs: ["rush-job+"],
+    final: true,
+    live: true,
+  },
+  {
     id: "strip-it",
     branch: "industry",
     name: "Strip It",
@@ -504,6 +664,84 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     why: "",
     needs: ["strip-it"],
     masters: "strip-it",
+    live: true,
+  },
+  {
+    id: "field-bench",
+    branch: "industry",
+    name: "Field Bench",
+    cost: 5,
+    text: "Make patch kits, medkits and power cells out of your bag, with no bench. It takes three times as long, and you must stand still. In the menu of the material.",
+    why: "You can live far from any station.",
+    needs: ["strip-it+"],
+    final: true,
+    live: true,
+  },
+  // The links between two branches.
+  {
+    id: "shield-patient",
+    branch: "combat",
+    joins: ["combat", "medicine"],
+    name: "Shield the Patient",
+    cost: 3,
+    text: "While you treat somebody beside you with a medkit, your armour and theirs count as 60%.",
+    why: "Two people can stop in the open and live.",
+    needs: [],
+    live: true,
+  },
+  {
+    id: "shared-air",
+    branch: "medicine",
+    joins: ["medicine", "exploration"],
+    name: "Shared Air",
+    cost: 3,
+    text: "Join your suit with somebody within 2 m who agrees. Your oxygen and power even out.",
+    why: "One good tank can bring two people home.",
+    needs: [],
+    live: true,
+  },
+  {
+    id: "scoop",
+    branch: "exploration",
+    joins: ["exploration", "piloting"],
+    name: "Scoop",
+    cost: 3,
+    text: "Ask somebody in space. If they agree and you then pass within 20 m, slower than 15 m/s, they come aboard.",
+    why: "A rescue you can do under fire.",
+    needs: [],
+    live: true,
+  },
+  {
+    id: "parting-shot",
+    branch: "piloting",
+    joins: ["piloting", "gunnery"],
+    name: "Parting Shot",
+    cost: 3,
+    text: "Your guns keep their power while the jump drive charges. The charge takes half as long again, and your shields are down.",
+    why: "Leave fast, or leave shooting.",
+    needs: [],
+    live: true,
+  },
+  {
+    id: "vent-arc",
+    branch: "gunnery",
+    joins: ["gunnery", "engineering"],
+    name: "Vent the Arc",
+    cost: 3,
+    text: "Empty the shield side you aim at and cool all your guns at once. That side needs at least half its charge.",
+    why: "Trade safety on one side for another volley.",
+    needs: [],
+    live: true,
+  },
+  {
+    id: "drone-foreman",
+    branch: "engineering",
+    joins: ["engineering", "industry"],
+    name: "Drone Foreman",
+    cost: 3,
+    text: "Choose the damage your repair drones fix first, or send them to a ship docked with yours.",
+    why: "Your ship can be the repair ship.",
+    needs: [],
     live: true,
   },
 ]);
@@ -543,6 +781,13 @@ export const ABILITIES: readonly AbilityDefinition[] = Object.freeze([
     waitMs: 60_000,
   },
   {
+    id: "emergency-restart",
+    name: "Emergency Restart",
+    seat: "foot",
+    lastsMs: 10_000,
+    waitMs: 600_000,
+  },
+  {
     id: "map-swap",
     name: "Map Swap",
     seat: "foot",
@@ -557,6 +802,20 @@ export const ABILITIES: readonly AbilityDefinition[] = Object.freeze([
     waitMs: 10_000,
   },
   {
+    id: "shared-air",
+    name: "Shared Air",
+    seat: "foot",
+    lastsMs: 10_000,
+    waitMs: 10_000,
+  },
+  {
+    id: "air-cache",
+    name: "Air Cache",
+    seat: "foot",
+    lastsMs: 1_800_000,
+    waitMs: 600_000,
+  },
+  {
     id: "cover-me",
     name: "Cover Me",
     seat: "foot",
@@ -564,11 +823,32 @@ export const ABILITIES: readonly AbilityDefinition[] = Object.freeze([
     waitMs: 36_000,
   },
   {
+    id: "rally-point",
+    name: "Rally Point",
+    seat: "foot",
+    lastsMs: 300_000,
+    waitMs: 900_000,
+  },
+  {
     id: "throw-medkit",
     name: "Throw Medkit",
     seat: "foot",
     lastsMs: 1_000,
     waitMs: 20_000,
+  },
+  {
+    id: "triage-field",
+    name: "Triage Field",
+    seat: "foot",
+    lastsMs: 15_000,
+    waitMs: 195_000,
+  },
+  {
+    id: "numb",
+    name: "Numb",
+    seat: "foot",
+    lastsMs: 5_000,
+    waitMs: 125_000,
   },
   {
     id: "shift-shields",
@@ -585,16 +865,51 @@ export const ABILITIES: readonly AbilityDefinition[] = Object.freeze([
     waitMs: 30_000,
   },
   {
+    id: "overcharge",
+    name: "Overcharge",
+    seat: "helm",
+    lastsMs: 5_000,
+    waitMs: 60_000,
+  },
+  {
     id: "redline+",
     name: "Dump heat",
     seat: "helm",
     lastsMs: 3_000,
     waitMs: 20_000,
   },
+  {
+    id: "break-lock",
+    name: "Break Lock",
+    seat: "helm",
+    lastsMs: 3_000,
+    waitMs: 45_000,
+  },
+  {
+    id: "convoy",
+    name: "Convoy",
+    seat: "helm",
+    lastsMs: 30_000,
+    waitMs: 1_000,
+  },
+  {
+    id: "scoop",
+    name: "Scoop",
+    seat: "helm",
+    lastsMs: 20_000,
+    waitMs: 20_000,
+  },
+  {
+    id: "vent-arc",
+    name: "Vent the Arc",
+    seat: "helm",
+    lastsMs: 0,
+    waitMs: 45_000,
+  },
 ]);
-/** Ready abilities at a time: the last three places of the action bar, and two keys at the helm. */
+/** Ready abilities at a time: the last three places of the action bar, and three keys at the helm. */
 export const ABILITY_SLOTS: Readonly<Record<AbilitySeat, number>> =
-  Object.freeze({ foot: 3, helm: 2 });
+  Object.freeze({ foot: 3, helm: 3 });
 /** The ready set cannot change this soon after a shot or a hit. */
 export const ABILITY_SWAP_AFTER_FIGHT_MS = 10_000;
 
@@ -611,6 +926,26 @@ export const ABILITY_RULES = Object.freeze({
   coverShare: 0.5,
   covers: 1,
   coversMastered: 3,
+  /** Last Stand: the health a killing hit leaves, how long the gun is down, and the wait. */
+  lastStandHealth: 10,
+  lastStandMs: 3_000,
+  lastStandWaitMs: 600_000,
+  /** Things a player sets down on a deck: how far in front of them, their size, and their health. A
+   * level shot, at 1.3 m, passes over the lower ones: aim at them. */
+  gearAheadM: 0.8,
+  gearRadiusM: 0.25,
+  gearTopM: Object.freeze({ "rally-point": 1.4, "triage-field": 0.6 } as Record<
+    string,
+    number
+  >),
+  gearHealth: 100,
+  /** Rally Point: the share of full health somebody comes back with. */
+  rallyShare: 0.5,
+  /** Triage Field: its reach, and what everybody in it regains each second. */
+  triageReachM: 4,
+  triagePerSecond: 4,
+  /** Numb: over how long the damage lands that waited. */
+  numbPaysMs: 10_000,
   /** Throw Medkit: its reach, how fast it flies, how near its place somebody has to be to catch it,
    * and what a mastered throw heals the thrower. */
   throwReachM: 12,
@@ -622,6 +957,35 @@ export const ABILITY_RULES = Object.freeze({
   lineReachM: 40,
   lineDoorM: 3,
   lineReelMs: 3,
+  /** What a mastered line can pull. */
+  lineMassKg: 1_500,
+  /** Air Cache: the share of a suit that has to be in it, and what it pays in; how near somebody has
+   * to come, how low their suit is, how full it gets, and how many people it serves. */
+  cacheNeeds: 0.5,
+  cachePays: 0.5,
+  cacheReachM: 3,
+  cacheLow: 0.25,
+  cacheFills: 0.5,
+  cacheGuests: 3,
+  /** The space around a station stays clear of them. */
+  cacheKeepsM: 500,
+  /** Break Lock: engines hotter than this have nothing left for it, and it pushes for this long with
+   * the side jets of the ship, but never faster than that. */
+  breakHeat: 0.5,
+  breakPushS: 1.5,
+  breakMostMps: 12,
+  /** Overcharge: the guns glow first, then fire faster, and then nothing fires. */
+  overGlowMs: 1_000,
+  overLockMs: 8_000,
+  overRate: 2,
+  /** Umbrella: how near the other ship has to be, and how often its pilot is asked. */
+  umbrellaReachM: 300,
+  umbrellaAsksMs: 15_000,
+  umbrellaRestsMs: 60_000,
+  /** Convoy: how near the other ships have to be. */
+  convoyReachM: 200,
+  /** Read the Wake: how long a trail stays. */
+  wakeMs: 600_000,
   /** Performance of a rigged part, of a rigged destroyed part, and of any part whose rig ran out. */
   rigged: 1,
   riggedDestroyed: 0.5,
@@ -642,6 +1006,29 @@ export const ABILITY_RULES = Object.freeze({
   shift: 0.5,
   /** Called Shot: hits this near the marked part, in metres, go to it. */
   markM: 2,
+  /** Field Bench: how much longer than at the bench, and how far a step ends the work. */
+  fieldTimes: 3,
+  fieldSlackM: 0.3,
+  /** Somebody treats another person with a medkit from this near. */
+  treatReachM: 2,
+  /** Shield the Patient: how long until a treatment protects two people again. */
+  shieldRestMs: 20_000,
+  /** Shared Air: how near the two suits stay, and how long it takes until they are even. */
+  hoseReachM: 2,
+  hoseMs: 5_000,
+  /** Scoop: how near the hull of the ship passes, and how fast at most. */
+  scoopReachM: 20,
+  scoopMps: 15,
+  /** From how far it asks, how long the cable then waits for the ship, and how long it is seen. */
+  scoopAsksM: 300,
+  scoopHoldsMs: 30_000,
+  scoopCableMs: 900,
+  /** Parting Shot: how much longer the drive charges. */
+  partingTime: 1.5,
+  /** Vent the Arc: the share of its charge the side needs. */
+  ventNeeds: 0.5,
+  /** Drone Foreman: damage this near the chosen part comes first. */
+  foremanM: 3,
   rush: Object.freeze({ time: 0.5, extraInput: 1 }),
   thrift: Object.freeze({ time: 2, extraOutput: 1 }),
 });

@@ -34,6 +34,7 @@ const foot: readonly Situation[] = ["foot"];
 const helm: readonly Situation[] = ["helm"];
 const eva: readonly Situation[] = ["eva"];
 const body: readonly Situation[] = ["foot", "eva"];
+const outside: readonly Situation[] = ["helm", "eva"];
 
 export const PLAYER_ACTIONS = {
   // Sticks move by themselves and need no button.
@@ -225,6 +226,7 @@ export const PLAYER_ACTIONS = {
   "group-6": fireGroup(6, "Pad4+Pad7"),
   "helm-skill-1": helmSkill(1, "C", "Pad4+Pad14"),
   "helm-skill-2": helmSkill(2, "B", "Pad4+Pad15"),
+  "helm-skill-3": helmSkill(3, "7", "Pad4+Pad6"),
   lock: {
     group: "Helm",
     when: helm,
@@ -249,6 +251,30 @@ export const PLAYER_ACTIONS = {
     keys: ["KeyG"],
     pad: "Pad13",
     hint: "G",
+  },
+  comms: {
+    group: "Helm",
+    when: helm,
+    label: "Comms",
+    keys: ["Slash"],
+    pad: "Pad4+Pad8",
+    hint: "/",
+  },
+  "target-next": {
+    group: "Helm",
+    when: outside,
+    label: "Next target",
+    keys: ["Period"],
+    pad: { helm: "Pad4+Pad11", eva: "Pad10" },
+    hint: ".",
+  },
+  "target-previous": {
+    group: "Helm",
+    when: outside,
+    label: "Previous target",
+    keys: ["Comma"],
+    pad: "Pad4+Pad10",
+    hint: ",",
   },
 
   spin: {
@@ -405,12 +431,12 @@ function skill(n: number, pad: string) {
     hint: String(n + 5),
   } as const;
 }
-function helmSkill(n: number, key: "C" | "B", pad: string) {
+function helmSkill(n: number, key: "C" | "B" | "7", pad: string) {
   return {
     group: "Helm",
     when: helm,
     label: `Learned helm skill ${n}`,
-    keys: [`Key${key}`],
+    keys: [key === "7" ? `Digit${key}` : `Key${key}`],
     pad,
     hint: key,
   } as const;

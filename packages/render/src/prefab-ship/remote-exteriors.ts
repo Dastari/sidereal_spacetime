@@ -35,7 +35,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { Constants } from "@babylonjs/core/Engines/constants";
-import { prefabById } from "@sidereal/content/prefabs";
+import { prefabById, publishedPrefab } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   type PrefabComponentCatalog,
@@ -81,7 +81,6 @@ import type { ShipAccessDoorPiece } from "@sidereal/content/ship-access-doors";
 import {
   WAYFARER_ACCESS_DOORS,
   isWayfarerAccessProfile,
-  WAYFARER_ACCESS_SOURCE,
 } from "@sidereal/content/wayfarer-access-profile";
 import {
   accessDoorPlacements,
@@ -134,7 +133,7 @@ export interface ResolvedExterior {
   key: string;
   doc: ShipPrefabDocumentV1;
   catalog: PrefabComponentCatalog;
-  /** False when the bundled prefab revision differs from the pinned one (legacy live pins). */
+  /** False when the outside of the pinned revision is not the one drawn (legacy live pins). */
   exact: boolean;
 }
 
@@ -144,22 +143,19 @@ export function resolvePublishedExterior(
   revision: bigint,
 ): ResolvedExterior | undefined {
   const prefabId = prefabIdOfExterior(assetId);
-  const bundled = prefabId ? prefabById(prefabId, revision) : undefined;
-  const baseDoc =
-    prefabId === WAYFARER_ACCESS_SOURCE.id &&
-    BigInt(WAYFARER_ACCESS_SOURCE.revision) === revision
-      ? WAYFARER_ACCESS_SOURCE
-      : bundled;
+  if (!prefabId) return undefined;
+  const known = publishedPrefab(prefabId, revision);
+  // An outside that changed since is drawn as the design looks today.
+  const baseDoc = known ?? prefabById(prefabId, revision);
   if (!baseDoc) return undefined;
-  if (isFederationFleet(baseDoc) && BigInt(baseDoc.revision) !== revision)
-    return undefined;
+  if (isFederationFleet(baseDoc) && !known) return undefined;
   const swaps = exteriorSwapsOf(assetId);
   const doc = swaps ? applyExteriorSwaps(baseDoc, swaps) : baseDoc;
   return {
     key: `${assetId}@r${baseDoc.revision}`,
     doc,
     catalog: defaultPrefabComponentCatalog(),
-    exact: BigInt(baseDoc.revision) === revision,
+    exact: !!known,
   };
 }
 
@@ -180,6 +176,8 @@ interface ExteriorMotion {
     px: number,
     level: "full" | "proxy" | "hidden",
   ) => void;
+  /** The glass of a fighter that stands near, and the hatch that it opens with. */
+  hood?: () => { door?: string; pose(open: number): void } | undefined;
 }
 export interface RemoteExteriorPrototype {
   /** Immutable public template access slots; never a remote instance document. */
@@ -430,6 +428,7 @@ function createMarkerSource(scene: Scene): Mesh {
 }
 
 interface ExteriorAccessHandle {
+  doors?(): readonly { id: string; open: number }[];
   setView(view: "deck" | "flight"): void;
   update(input: DoorUpdate): void;
   dispose(): void;
@@ -517,6 +516,12 @@ async function createExteriorAccess(
     new Set(),
     true,
   );
+}
+/** The hood of a fighter follows its hatch. */
+function poseHood({ hood, access }: Entry) {
+  const own = hood?.();
+  if (own && access?.doors)
+    own.pose(access.doors().find(({ id }) => id === own.door)?.open ?? 0);
 }
 interface Entry extends ExteriorMotion {
   flight?: ReturnType<typeof createFlightMotion>;
@@ -713,7 +718,7 @@ export function createRemoteShipExteriors(
     entry.extendedShell = false;
     entry.full = entry.proxy = entry.prototype = entry.tier = undefined;
     entry.prepareFull = entry.releaseFull = entry.setName = undefined;
-    entry.activeMounts = entry.updateMotion = undefined;
+    entry.activeMounts = entry.updateMotion = entry.hood = undefined;
     entry.lastFullAt = undefined;
     entry.detailed = false;
     entry.exhaust = undefined;
@@ -1174,6 +1179,7 @@ export function createRemoteShipExteriors(
             fields: logic?.fields,
           });
           if (entry.access) entry.accessNeedsSync = false;
+          poseHood(entry);
           entry.panels?.update(logic?.panels);
           continue;
         }
@@ -1328,6 +1334,7 @@ export function createRemoteShipExteriors(
             fields: logic?.fields,
           });
         if (tier === 0 && entry.access) entry.accessNeedsSync = false;
+        if (tier === 0) poseHood(entry);
         if (tier === 0) entry.panels?.update(logic?.panels);
         entry.full?.setEnabled(tier === 0 && !safeProxy);
         entry.proxy?.setEnabled(tier === 1 || (tier === 0 && !!safeProxy));

@@ -14,6 +14,7 @@ import {
   weaponDefinitionOf,
 } from "@sidereal/content/item-presentation";
 import type { DbConnection } from "@sidereal/net";
+import { EVA_SUIT_RESOURCES } from "@sidereal/sim/eva-suit";
 import {
   firstInventoryPlacement,
   type InventoryLocation,
@@ -409,7 +410,17 @@ export function openInventoryOperations(
               if (!disposed) invalidate();
             }, 250);
         } else if (effect?.kind === "substance") use("", "Drink it now", false);
-        else {
+        else if (effect?.kind === "suit_oxygen") {
+          const suit = [...db.ownEvaSuit.iter()][0],
+            full =
+              !suit ||
+              suit.oxygenLitres > EVA_SUIT_RESOURCES.maxOxygenLitres - 1;
+          use(
+            "",
+            full ? "Suit oxygen full" : "Fill the oxygen of your suit",
+            full,
+          );
+        } else {
           const matches = targets.filter((target) =>
             isCompatibleAmmoItem(target.definitionId, item.definitionId),
           );

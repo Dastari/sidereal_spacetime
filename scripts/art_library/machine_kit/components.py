@@ -75,6 +75,21 @@ def louvres(p, x0, z0, x1, z1, y, n, slot="dark", shade=1.4):
         p.plate(slot, x0, z0 + i * h, x1, z0 + i * h + h * 0.55, y, 0, shade=shade)
 
 
+CHARGE_BARS = 6  # as on the large battery of the ships (orbital_power.py)
+
+
+def charge_lamps(p, x, y):
+    """The bars that show the charge, a part of their own with the name of the lamp on ships. The game burns them from the
+    bottom, amber and red when little is left (packages/render/src/prefab-ship/store-lights.ts), and tells them apart by
+    a gap of at least 5 cm. The far version of the room draws them too: this part is in the near file only."""
+    if p.lod:
+        return
+    with p.moving("emit_g", (0, 0, 0)), p.pin("signal"):
+        for i in range(CHARGE_BARS):
+            z = 0.618 + i * 0.112
+            p.box("emit_a", (x - 0.215, x + 0.215), (y - 0.02, y + 0.002), (z, z + 0.056), 0, skip="b")
+
+
 def fan(p, x, y, z, r, blades=7, slot="accent"):
     """A fan that lies in a ring and blows up: rim, dark well, blades and hub."""
     n = 14
@@ -209,13 +224,12 @@ def _(p):
             p.cbox("accent", (x - w - 0.010, x + w + 0.010), (y - d - 0.010, y + d + 0.010), (1.30, 1.37), 0.075, 0, skip="du")
             for s in (-1, 1):
                 p.lathe("metal", [(0.075, 1.65), (0.075, 1.72), (0, 1.72)], (x + s * 0.20, y), 6, shade=0.8)
-        # Charge: a dark window with bars of light, on both faces that show.
+        # Charge: bars of light on a dark case that stands proud of the cell, on both faces that show.
         for turn, k in ((0, 0), (pi, 1)):
             with p.at(0, 0, 0, turn):
                 a, y = (x if not k else -x), (-0.485 if not k else -0.825)
-                p.plate("dark", a - 0.24, 0.62, a + 0.24, 1.24, y - 0.0015, 0.05, shade=1.2, steps=1)
-                for m in range(5):
-                    p.plate("emit_a", a - 0.18, 0.68 + m * 0.105, a + 0.18, 0.74 + m * 0.105, y - 0.003, 0, shade=0.4 if m < 4 else 0.12)
+                p.cbox("dark", (a - 0.27, a + 0.27), (y - 0.036, y + 0.03), (0.575, 1.285), 0.02, 0.012, shade=1.2)
+                charge_lamps(p, a, y - 0.036)
                 with p.fine():
                     louvres(p, a - 0.24, 0.30, a + 0.24, 0.54, y - 0.0015, 4)
     # Bus bars: front pair, back pair, and the one that joins them.

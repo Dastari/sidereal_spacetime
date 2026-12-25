@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import { SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { STATION_POSTS } from "@sidereal/content/station-posts";
 import {
@@ -206,6 +207,15 @@ function bench({ may = true } = {}) {
                 },
               ],
             },
+            {
+              id: "fuel-pump",
+              shelves: [
+                {
+                  ...{ definitionId: SHIP_FUEL_ID, quality: "common" },
+                  ...{ quantity: 900, full: 1000, most: 2000 },
+                },
+              ],
+            },
           ],
         },
       ],
@@ -361,6 +371,16 @@ it("names a shopkeeper from the lists and publishes; stock and the station chang
     { do: "stock", id: "station-1", shopId: "general", quantity: 5 },
     { do: "shop", id: "station-1", shopId: "general", open: false },
   ]);
+
+  // The pumps have a tank, but no door and nobody behind a counter.
+  view.select("shop:fuel-pump");
+  view = await b.settle();
+  expect(view.form!.title).toBe("FUEL PUMP");
+  expect(field("open")).toBeUndefined();
+  set("stock", 5);
+  expect(b.live.mock.lastCall![0]).toMatchObject({
+    ...{ do: "stock", shopId: "fuel-pump", quantity: 5 },
+  });
 
   b.live.mockClear();
   expect(b.ui.review.plan!.blocked).toBeUndefined();

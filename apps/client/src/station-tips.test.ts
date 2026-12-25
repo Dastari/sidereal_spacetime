@@ -1,6 +1,11 @@
+import type { InventoryState } from "@sidereal/canvas-ui";
+import { fixtureSide } from "@sidereal/sim/station-armoury";
+import { stationRacks } from "@sidereal/sim/station-racks";
 import { stationStructure } from "@sidereal/sim/station-structure";
+import { holdsWeapons } from "@sidereal/sim/storage-shortcuts";
 import { expect, test } from "vitest";
 import { readObjectTip } from "./object-tip";
+import { rackShortcutsOf } from "./scoped-cargo";
 import { droneName } from "./station-arena";
 import { stationTips } from "./station-tips";
 
@@ -35,7 +40,7 @@ test("a hit on a drone names the drone", () => {
 test("somebody with a job comes before the bar stool, and only then", () => {
   const station = stationStructure("keystone", 1)!,
     at = { x: 214.4, y: 86 };
-  const first = (work: ReadonlySet<string>) => {
+  const first = (work: ReadonlySet<string>, sentTo?: ReadonlySet<string>) => {
     const tips = stationTips(station, {
       spot: {
         station: { stationId: "s", planId: "keystone", planRevision: 1 },
@@ -49,6 +54,7 @@ test("somebody with a job comes before the bar stool, and only then", () => {
         ware: () => undefined,
       },
       work,
+      sentTo,
     });
     return readObjectTip({
       ...tips,
@@ -59,4 +65,39 @@ test("somebody with a job comes before the bar stool, and only then", () => {
   };
   expect(first(new Set())).toBe("Sit on BAR STOOL");
   expect(first(new Set(["keystone.zenith-bar"]))).toMatch(/^Talk with /);
+  // A quest that leads to them is as good as a sign over their head.
+  expect(first(new Set(), new Set(["keystone.zenith-bar"]))).toMatch(
+    /^Talk with /,
+  );
+});
+
+test("a gun in a rack can be equipped where it hangs, and the rack still opens", () => {
+  const station = stationStructure("keystone", 1)!,
+    rack = [...stationRacks(station).values()].find(({ policy }) =>
+      holdsWeapons(policy),
+    )!,
+    slotId = rack.slots.find(({ stock }) => stock)!.spec.slotId,
+    { x, y } = fixtureSide(rack.crate, 0, 0),
+    inventory = { items: [], containers: [] } as unknown as InventoryState;
+  const tips = stationTips(station, {
+    spot: {
+      station: { stationId: "s", planId: "keystone", planRevision: 1 },
+      deck: rack.crate.deck,
+      x,
+      y,
+    },
+    people: [],
+    lines: [],
+    rackShortcuts: (_, slot) => rackShortcutsOf(rack, [], inventory, slot),
+  });
+  const gun = tips.object(`station:good:armoury:${rack.id}|${slotId}`);
+  expect(gun?.offers.map(({ label }) => label)).toEqual([
+    expect.stringMatching(/^Open /),
+    "Equip this weapon",
+  ]);
+  expect(gun?.offers[1]?.run).toMatchObject({
+    kind: "storage",
+    rackId: rack.id,
+    shortcut: { id: "equip-weapon", slotId },
+  });
 });

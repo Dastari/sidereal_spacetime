@@ -108,8 +108,8 @@ test("authored gameplay admits one exact registered source and rejects physical 
 test("every live small crate and locker has a standing approach reachable from the cockpit", () => {
   const frame = prefabWalkFrame(doc, catalog);
   const sockets = prefabCargoSockets(doc, 0, catalog);
-  expect(sockets).toHaveLength(8);
-  expect(new Set(sockets.map((s) => s.key)).size).toBe(8);
+  expect(sockets).toHaveLength(10);
+  expect(new Set(sockets.map((s) => s.key)).size).toBe(10);
   for (const socket of sockets) {
     const approach = socket.approachesM.find((position) =>
       canOccupyDeck(

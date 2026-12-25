@@ -5,6 +5,8 @@ import { HAND_LOOK } from "@sidereal/content/gun-looks";
 import { itemDefinitions } from "./item-definitions";
 import { itemLookKey } from "./gun-looks";
 import { visibleBodiesToDraw } from "./construction-passenger-views";
+import { wearsRescueSuit } from "./rescue-suit";
+import { inRescueSuit } from "@sidereal/content/crew-wardrobe";
 type Context = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 
 /**
@@ -93,16 +95,17 @@ export function bodyPresentation(
   const shot = ctx.db.combatImpact.characterId.find(body.id),
     // An impact recorded aboard another ship is not in this deck's frame.
     sameShip = !!shot && shot.shipId === body.shipId;
+  const worn = visibleEquipment(
+    ctx.db.inventoryItem.by_character.filter(body.id),
+    defs.find,
+    ctx.db,
+  );
   return {
     characterId: body.id,
     shipId: body.shipId,
     appearanceJson: visibleAppearance(ctx, body.id),
     equipmentJson: JSON.stringify(
-      visibleEquipment(
-        ctx.db.inventoryItem.by_character.filter(body.id),
-        defs.find,
-        ctx.db,
-      ),
+      wearsRescueSuit(ctx, body.id) ? inRescueSuit(worn) : worn,
     ),
     dead,
     seated,
@@ -124,7 +127,10 @@ export function visibleAppearance(
   const cosmetics =
     ctx.db.characterAppearance.characterId.find(characterId)?.appearanceJson ??
     "{}";
-  if (ctx.db.evaSuit?.characterId.find(characterId)?.helmetSealed !== false)
+  if (
+    ctx.db.evaSuit?.characterId.find(characterId)?.helmetSealed !== false ||
+    wearsRescueSuit(ctx, characterId)
+  )
     return cosmetics;
   return JSON.stringify({ ...JSON.parse(cosmetics), visorOpen: true });
 }

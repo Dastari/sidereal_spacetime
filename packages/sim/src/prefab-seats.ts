@@ -11,7 +11,7 @@ import {
 import { cabinPiece } from "@sidereal/content/cabin-furniture";
 import {
   deriveInterior,
-  readShipPrefab,
+  sharedShipPrefab,
   type ShipPrefabDocumentV1,
   type PrefabComponentCatalog,
 } from "@sidereal/content/ship-prefab";
@@ -381,7 +381,8 @@ export function prefabSeatsOfDocument(
     JSON.parse(json) as { prefab?: { document?: unknown; catalog?: string } }
   ).prefab;
   if (!binding?.catalog) return [];
-  const doc = readShipPrefab(binding.document),
+  // The same plan object for all ships that carry it: what its rooms are is remembered by it.
+  const doc = sharedShipPrefab(binding.document, binding.catalog),
     catalog = prefabComponentCatalogFor(binding.catalog);
   return prefabSeats(doc, catalog, furnishings);
 }
@@ -459,4 +460,58 @@ export function qualifyPrefabBed(
   } catch {
     return false;
   }
+}
+
+/** The longest way round something to a seat that still counts as beside it. */
+const WAY_ROUND_M = 3.5;
+/** Whether one gets to a seat with a few steps: straight, or with one or two turns, round the seat
+ * itself or what stands before it. Never through a wall or a shut door. */
+export function walksToSeat(
+  frame: DeckCollisionFrame,
+  from: readonly [number, number],
+  to: readonly [number, number],
+  obstacleId?: string,
+): boolean {
+  type Spot = readonly [number, number];
+  const loc = ([x, y]: Spot) => ({
+      shipId: frame.shipId,
+      deckId: frame.deckId,
+      position: [x, y] as [number, number],
+    }),
+    free = (at: Spot) => canOccupyDeck(frame, loc(at), 0.3),
+    far = (a: Spot, b: Spot) => Math.hypot(a[0] - b[0], a[1] - b[1]),
+    straight = (a: Spot, b: Spot) =>
+      far(
+        sweepDeckCircle(frame, loc(a), [b[0] - a[0], b[1] - a[1]], 0.3)
+          .position,
+        b,
+      ) < 1e-5,
+    own = obstacleId
+      ? frame.obstacles
+          .filter(
+            ({ id }) => id === obstacleId || id.startsWith(`${obstacleId}:`),
+          )
+          .flatMap(({ vertices }) => vertices)
+      : [],
+    beside = (axis: 0 | 1) => {
+      const all = own.map((at) => at[axis]);
+      return own.length
+        ? [Math.min(...all) - 0.32, Math.max(...all) + 0.32]
+        : [];
+    },
+    corners = beside(0).flatMap((x) => beside(1).map((y): Spot => [x, y]));
+  const walks = (at: Spot, left: number, turns: number): boolean =>
+    straight(at, to) ||
+    (turns > 0 &&
+      ([[at[0], to[1]], [to[0], at[1]], ...corners] as Spot[]).some((turn) => {
+        const step = far(at, turn);
+        return (
+          step > 1e-3 &&
+          step + far(turn, to) <= left &&
+          free(turn) &&
+          straight(at, turn) &&
+          walks(turn, left - step, turns - 1)
+        );
+      }));
+  return free(from) && walks(from, WAY_ROUND_M, 2);
 }

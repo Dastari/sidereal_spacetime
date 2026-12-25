@@ -24,6 +24,7 @@ const FITTINGS: Readonly<Record<string, string>> = {
   "computer-core.sm": "Ship computer",
   "sensor-dish.sm": "Ship sensor",
   "crew-bunk.sm": "Ship cabin",
+  "hydroponics.sm": "Ship cabin",
   "console.navigation.sm": "Ship bridge",
   "airlock.exterior.md": "Ship door",
   "mining-laser.sm": "Ship mining laser",
@@ -33,32 +34,48 @@ const FITTINGS: Readonly<Record<string, string>> = {
 };
 const roleOf = (c: ShipComponentDefinition): string | undefined =>
   FITTINGS[c.id] ?? (FAMILIES as Partial<Record<string, string>>)[c.family];
-const isSold = (c: ShipComponentDefinition) =>
+/** Too large for a cargo container (#1435). Such a part waits at the Freight exchange until it is
+ * built in. Only the smaller jump parts of these sizes are on a shelf, the rest is made by players. */
+const isLarge = (c: ShipComponentDefinition) =>
+  c.sizeClass !== "SM" && c.sizeClass !== "MD";
+const isItem = (c: ShipComponentDefinition) =>
   c.status === "proposed" &&
   !!roleOf(c) &&
-  // Side guns are built with a ship. No shop has them yet.
-  !(c.family === "weapon" && c.mount.frame === "face") &&
-  // Anything larger does not go into a cargo container. A jump drive waits at the Freight exchange
-  // until it is built in; the largest one is too heavy for the parts ship.
-  (c.sizeClass === "SM" ||
-    c.sizeClass === "MD" ||
-    (isJumpPart(c.id) && c.sizeClass === "LG"));
+  // Side guns are built with a ship. Nobody has them as a thing yet.
+  !(c.family === "weapon" && c.mount.frame === "face");
 
 /** The largest crate takes 3,600 kg on 16 by 12 squares, so a part takes one
  * square for every 18.75 kg: a crate fills up in weight and in room together. */
 const KG_PER_SQUARE = 18.75;
 function crated(massKg: number) {
-  // A jump drive takes the whole floor of the largest crate, and its weight keeps it out.
+  // A large part takes the whole floor of the largest crate, and its weight keeps it out.
   const squares = Math.min(16 * 12, Math.ceil(massKg / KG_PER_SQUARE));
   if (squares === 16 * 12) return { width: 16, height: 12 };
-  const height = squares <= 4 ? 2 : squares <= 24 ? 4 : squares <= 48 ? 6 : 8;
+  // No crate is wider than 16.
+  const height =
+    squares <= 4
+      ? 2
+      : squares <= 24
+        ? 4
+        : squares <= 48
+          ? 6
+          : squares <= 128
+            ? 8
+            : 12;
   return { width: Math.max(2, Math.ceil(squares / height)), height };
 }
 
 export const shipPartItemId = (componentId: string) => `part.${componentId}`;
-const parts = playerShipComponents().filter(isSold);
+const parts = playerShipComponents().filter(isItem);
 const byItem = new Map(parts.map((c) => [shipPartItemId(c.id), c]));
 export const shipPart = (definitionId: string) => byItem.get(definitionId);
+/** Made by players and never on a shelf: all large parts but the smaller jump drive and its tank. */
+export const isMadeOnly = (definitionId: string) => {
+  const part = shipPart(definitionId);
+  return (
+    !!part && isLarge(part) && !(isJumpPart(part.id) && part.sizeClass === "LG")
+  );
+};
 export const isShipFitting = (componentId: string) => componentId in FITTINGS;
 
 export const SHIP_PART_DEFINITIONS: readonly InventoryDefinition[] = parts.map(

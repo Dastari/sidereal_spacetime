@@ -37,8 +37,6 @@ export const fleetModel = (definitionId: string) => models.get(definitionId);
 /** Plain bytes: the server's own compression packs them far better than a gzip file inside. */
 export const fleetUrl = (sha256: string) =>
   `/assets/ship-components/fleet/plain/${sha256}.bin`;
-/** Three grain pictures that every machine shares; the biggest file of a ship. */
-export const fleetSurfaceUrl = fleetUrl(pins.surfaceSha256);
 // Only immutable, verified bytes are shared. Failed requests are evicted for the next load.
 const cache = new Map<string, Promise<Uint8Array>>();
 export function fleetBytes(sha256: string, size: number) {
@@ -58,6 +56,38 @@ export function fleetBytes(sha256: string, size: number) {
     cache.set(sha256, pending);
   }
   return pending;
+}
+
+const drawnSurface = () =>
+  new Promise<Uint8Array>((resolve, reject) => {
+    const worker = new Worker(
+        new URL("./machine-surface-worker.ts", import.meta.url),
+        { type: "module" },
+      ),
+      failed = () => reject(Error("Machine surface not drawn"));
+    worker.onmessage = ({ data }: MessageEvent<Uint8Array>) => {
+      worker.terminate();
+      resolve(data);
+    };
+    worker.onerror = worker.onmessageerror = () => {
+      worker.terminate();
+      failed();
+    };
+  }).then(async (bytes) => {
+    if ((await assetSha256(bytes)) !== pins.surfaceSha256)
+      throw Error("Machine surface drawn differently");
+    return bytes;
+  });
+let surface: Promise<Uint8Array> | undefined;
+/** Three grain pictures that every machine shares. The game draws them itself, 1 MB
+ * less to load; the file only comes when the drawing fails or is not the same to the byte. */
+export function fleetSurface() {
+  return (surface ??= drawnSurface()
+    .catch(() => fleetBytes(pins.surfaceSha256, 512 * 512 * 12))
+    .catch((error) => {
+      surface = undefined;
+      throw error;
+    }));
 }
 
 export const fleetRoof = new Map(
@@ -105,7 +135,7 @@ export async function fleetComponents(
     : [];
   if (!ids.size && !glazing.length && !frames.length && !panels.length) return;
   const [maps, entries] = await Promise.all([
-    fleetBytes(pins.surfaceSha256, 512 * 512 * 12),
+    fleetSurface(),
     Promise.all(
       [
         ...Array.from(ids, (id) => models.get(id)!),
@@ -132,6 +162,9 @@ const fixtures = new Map(
     ...cabin.pieces,
   ].map((p) => [p.id, p]),
 );
+/** A piece of the ship furniture, whatever its name says. */
+const cabinIds = new Set(cabin.pieces.map((p) => p.id));
+export const isCabinPiece = (id: string) => cabinIds.has(id);
 /** Where ship furniture has its models; the older props have a study manifest for that. */
 export const cabinProps = (): AuthoredStudyPiece[] =>
   cabin.pieces.map((p) => ({

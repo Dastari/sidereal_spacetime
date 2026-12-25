@@ -1,3 +1,9 @@
+import {
+  designLineNodes,
+  designLines,
+  editDesignLines,
+} from "@sidereal/sim/vessel-lines";
+import { orderCommands, shipOrder } from "@sidereal/sim/ship-order";
 import { beforeAll, expect, it } from "vitest";
 import * as worldModule from "./index";
 import { EXPERIENCE } from "@sidereal/content/progression";
@@ -22,6 +28,8 @@ import {
   hullTileOrientations,
   PLAYER_PROFILE,
   type VesselCommand,
+  vesselPieces,
+  wallAt,
 } from "@sidereal/sim/vessel-edit";
 import {
   prefabToShipMetres,
@@ -33,7 +41,7 @@ import {
   parseBuildTarget,
 } from "@sidereal/sim/ship-build-queue";
 import { metresToVoxel } from "@sidereal/sim/ship-voxel-damage";
-import { shipOrder } from "@sidereal/sim/ship-order";
+import { crateInTheWork } from "@sidereal/sim/ship-crates-aboard";
 import { addGridCrate } from "./grid-storage-test-fixture";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
@@ -1082,7 +1090,7 @@ it("builds an exterior hull tile via the drone build queue and applies it to the
 }, 120_000);
 
 it("an order that takes the floor from under a crate is refused at once, not halfway", () => {
-  const { doc } = shipPrefabBinding(db(), S)!,
+  const { doc, catalog } = shipPrefabBinding(db(), S)!,
     crates = [...db().shipCargoContainer.by_ship.filter(S)],
     hold = doc.rooms.find(
       ({ rect: r }) =>
@@ -1091,12 +1099,18 @@ it("an order that takes the floor from under a crate is refused at once, not hal
         crates[0]!.y >= r[1] &&
         crates[0]!.y < r[3],
     )!;
-  const expectedInstanceRevision = instance().revision;
+  const expectedInstanceRevision = instance().revision,
+    commands = [{ do: "room-remove" as const, id: hold.id }];
+  // The ship builder says so before anything is ordered.
+  const seen = counter().ships.find((s) => s.shipId === S)!;
+  expect(crateInTheWork(seen.crates!, doc, [{ commands }], catalog)).toMatch(
+    /in the way/,
+  );
   expect(() =>
     world.harness.withReducerTx(session.auth, (ctx) =>
       worldModule.startShipBuildQueue(ctx, {
         ...{ shipId: S, expectedInstanceRevision },
-        commandsJson: JSON.stringify([{ do: "room-remove", id: hold.id }]),
+        commandsJson: JSON.stringify(commands),
         operationId: `crate-queue-${++ops}`,
       }),
     ),
@@ -1175,6 +1189,133 @@ it("drone build queue builds a stamped room with auto-door, pressurized air, and
   ).toBe(true);
   const atmos = [...db().prefabCompartmentAtmosphere.by_ship.filter(S)];
   expect(atmos.every((a: any) => a.pressureKpa > 90 && !a.vented)).toBe(true);
+}, 120_000);
+
+it("the drones set a door, take a wall out, part a room, and give back what is left (#1494)", () => {
+  const { doc, catalog } = shipPrefabBinding(db(), S)!;
+  const commands = [
+    // From the hold into the cabin, and the new corridor open to the hold.
+    { do: "wall" as const, a: [4, -1], b: [5, -1], to: "door" as const },
+    { do: "wall" as const, a: [5, -4], b: [7, -4], to: "open" as const },
+    // A wall right across the cabin, with a door in it.
+    ...vesselPieces(doc, catalog)
+      .filter(
+        ({ kind, rect: [x0, y0, x1, y1] }) =>
+          kind === "furniture" && x0 > 4 && x1 < 8 && y1 > 0 && y0 < 2,
+      )
+      .map(({ id }) => ({ do: "remove", id })),
+    {
+      ...{ do: "room-part", id: "cabin", newId: "mine" },
+      ...{ a: [4, 1], b: [8, 1], door: [5.5, 1] },
+    },
+  ] as VesselCommand[];
+  const planned = editVessel(doc, commands, {
+    ...{ catalog, profile: PLAYER_PROFILE },
+  });
+  if (!planned.ok) throw Error(planned.problems[0]!.text);
+  const { needs, left } = shipOrder(doc, planned.document, catalog);
+  const held = (id: string) =>
+    [...db().stationFreight.by_character.filter(me)]
+      .filter((r: any) => r.definitionId === id)
+      .reduce((sum: number, r: any) => sum + r.quantity, 0);
+  operator((ctx) => {
+    const actor = ctx.db.character.id.find(me)!;
+    for (const [id, n] of Object.entries(needs))
+      keepFreight(ctx, actor, STATION, id, "common", n, Infinity);
+  });
+  const had = Object.keys({ ...needs, ...left }).map((id) => [id, held(id)]);
+  const expectedInstanceRevision = instance().revision;
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipBuildQueue(ctx, {
+      ...{ shipId: S, expectedInstanceRevision },
+      commandsJson: JSON.stringify(commands),
+      operationId: `walls-${++ops}`,
+    }),
+  );
+  for (let guard = 0; guard < 20; guard++) {
+    const q = db().shipBuildQueue.shipId.find(S);
+    if (!q) break;
+    advanceTo(q.stepFinishesMicros + 1n);
+    const wake = db().shipBuildWake.shipId.find(S)!;
+    operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake }));
+  }
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  const built = shipPrefabBinding(db(), S)!;
+  const at = (a: [number, number], b: [number, number]) =>
+    wallAt(built.doc, built.catalog, a, b)?.kind;
+  expect(at([4, -1], [5, -1])).toBe("door");
+  expect(at([5, -4], [6, -4])).toBe("open");
+  expect(at([5, 1], [6, 1])).toBe("door");
+  expect(built.doc.rooms.filter((r) => /^CABIN/.test(r.label))).toMatchObject([
+    { id: "cabin", rect: [4, 1, 8, 4] },
+    { label: "CABIN 2", rect: [4, -1, 8, 1] },
+  ]);
+  for (const [id, n] of had as [string, number][])
+    expect([id, held(id)]).toEqual([
+      id,
+      n - (needs[id] ?? 0) + (left[id] ?? 0),
+    ]);
+  // The air of the two rooms is one now, and stays in.
+  const atmos = [...db().prefabCompartmentAtmosphere.by_ship.filter(S)];
+  expect(atmos.every((a: any) => a.pressureKpa > 90 && !a.vented)).toBe(true);
+}, 120_000);
+
+it("the drones lay the pipes and cables that somebody drew, also to a machine that is new", () => {
+  const { doc, catalog } = shipPrefabBinding(db(), S)!,
+    battery = doc.mounts.find((m) => m.component === "battery.sm")!;
+  const swapped = editVessel(
+    doc,
+    [{ do: "replace", id: battery.id, newId: "other", what: "battery.sm" }],
+    { catalog, profile: PLAYER_PROFILE },
+  );
+  if (!swapped.ok) throw Error(swapped.problems[0]!.text);
+  const laid = designLineNodes(swapped.document, catalog.revision)
+    .map(({ id }) =>
+      editDesignLines(
+        swapped.document,
+        {
+          ...{ do: "lay-line", kind: "power", corners: [] },
+          ...{ from: "mount:other", to: id },
+        },
+        catalog,
+      ),
+    )
+    .find((done) => "document" in done);
+  if (!laid || !("document" in laid)) throw Error("Nothing could be laid");
+  const { needs } = shipOrder(doc, laid.document, catalog);
+  operator((ctx) => {
+    const actor = ctx.db.character.id.find(me)!;
+    for (const [id, n] of Object.entries(needs))
+      keepFreight(ctx, actor, STATION, id, "common", n, Infinity);
+  });
+  const expectedInstanceRevision = instance().revision;
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipBuildQueue(ctx, {
+      ...{ shipId: S, expectedInstanceRevision },
+      commandsJson: JSON.stringify(orderCommands(doc, laid.document, catalog)),
+      operationId: `lines-${++ops}`,
+    }),
+  );
+  for (let guard = 0; guard < 20; guard++) {
+    const q = db().shipBuildQueue.shipId.find(S);
+    if (!q) break;
+    advanceTo(q.stepFinishesMicros + 1n);
+    const wake = db().shipBuildWake.shipId.find(S)!;
+    operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake }));
+  }
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  const built = shipPrefabBinding(db(), S)!.doc,
+    stands = built.mounts.find((m) => m.component === "battery.sm")!;
+  const lines = (ship: typeof doc, id: string) =>
+    designLines(ship, catalog.revision)
+      .routes.map((r) =>
+        [r.networkKind, r.fromNodeId, r.toNodeId]
+          .join(" ")
+          .replaceAll(`mount:${id}`, "the battery"),
+      )
+      .sort();
+  expect(lines(built, stands.id)).toEqual(lines(laid.document, "other"));
+  expect(built.serviceLines).toBeDefined();
 }, 120_000);
 
 it("a machine that comes out and goes in again is not paid out as well, and its fuel and charge come back", () => {
@@ -2073,6 +2214,113 @@ it("mends a ship at a berth for credits, with material off the shelves (#1442)",
   expect(() => buy(100_000, `repair-${++ops}`)).toThrow(/material/i);
   operator((ctx) => {
     ctx.db.shipComponentDamage.id.delete(damageId);
+    ctx.db.character.id.update(where);
+  });
+}, 120_000);
+
+it("puts in a finished machine that comes while the drones wait, and says the real time before (#1469)", () => {
+  const { doc, catalog } = shipPrefabBinding(db(), S)!,
+    mount = doc.mounts.find((m) => m.component === "radiator.md")!,
+    part = shipPartItemId(mount.component),
+    damageId = `${S}|mount:${mount.id}`,
+    bayId = "fast-bay",
+    where = db().character.id.find(me)!,
+    queued = () => db().shipBuildQueue.shipId.find(S),
+    lasts = () =>
+      BigInt(queued().stepFinishesMicros - queued().stepStartedMicros),
+    lose = (ctx: any) =>
+      ctx.db.shipComponentDamage.insert({
+        ...{ id: damageId, shipId: S, objectId: `mount:${mount.id}` },
+        ...{ componentId: mount.component, catalog: catalog.revision },
+        ...{ hp: 0, maxHp: 120, state: "destroyed", performance: 0 },
+        ...{ revision: 1n, updatedMicros: 0n },
+      }),
+    finish = () => {
+      advanceTo(queued().stepFinishesMicros + 1n);
+      operator((ctx) =>
+        worldModule.wakeShipBuildQueue(ctx, {
+          wake: ctx.db.shipBuildWake.shipId.find(S)!,
+        }),
+      );
+      expect(queued()).toBeNull();
+      expect(db().shipComponentDamage.id.find(damageId)).toBeNull();
+    };
+  operator((ctx) => {
+    for (const row of [...ctx.db.stationFreight.by_character.filter(me)])
+      ctx.db.stationFreight.id.delete(row.id);
+    lose(ctx);
+  });
+  // No material: the drones wait, for the metal of a new one.
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipRepairQueue(ctx, {
+      ...{ shipId: S, operationId: `spare-${++ops}` },
+    }),
+  );
+  expect(queued().status).toBe("paused_missing_material");
+  const fromMetal = lasts();
+  operator((ctx) =>
+    keepFreight(
+      ctx,
+      ctx.db.character.id.find(me)!,
+      ...([STATION, part, "common", 1, Infinity] as const),
+    ),
+  );
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.resumeShipBuildQueue(ctx, { shipId: S }),
+  );
+  expect(queued().status).toBe("active");
+  const [step] = JSON.parse(queued().stepsJson);
+  expect(step.materialBill).toEqual({ [part]: 1 });
+  expect(lasts()).toBe(BigInt(step.durationMicros));
+  expect(lasts()).toBeLessThan(fromMetal / 2n);
+  finish();
+  expect(freightQty(part)).toBe(0);
+
+  // A ship with faster drones than those of the station: the offer counts with them.
+  operator((ctx) => {
+    lose(ctx);
+    ctx.db.character.id.update({ ...where, shipId: S });
+    setUpShelves(ctx, STATION, KEYSTONE_PLAN.id);
+    for (const row of [...ctx.db.stationShopStock.iter()] as any[])
+      ctx.db.stationShopStock.id.update({ ...row, quantity: 700 });
+    const wallet = ctx.db.characterWallet.characterId.find(me)!;
+    ctx.db.characterWallet.characterId.update({ ...wallet, credits: 100_000n });
+  });
+  const offer = () =>
+      world.harness.withReducerTx(session.auth, ownRepairOffer)[0]!,
+    byStation = offer().seconds;
+  operator((ctx) => {
+    insertPart(ctx.db, "shipPowerDevice", {
+      ...{ id: bayId, shipId: S, mountId: "mount:fast-bay" },
+      definition: "ship-components-v1@1/drone-bay.md@1",
+      ...{ energyJ: 100_000, running: true, issuedMicros: 0n },
+    });
+    const drone = { phase: "docked", quality: "rare", itemLevel: 30 };
+    ctx.db.shipRepairBay.insert({
+      ...{ deviceId: bayId, shipId: S, mountId: "mount:fast-bay" },
+      ...{ enabled: true, revision: 1n },
+      stateJson: JSON.stringify({
+        ...{ stock: {}, bench: { facility: "fabricator_sm" } },
+        bay: {
+          ...{ origin: [0, 0, 0], rangeM: 25, slots: 4, activeKw: 25 },
+          drones: [0, 1, 2, 3].map((slot) => ({ slot, ...drone })),
+        },
+      }),
+    });
+  });
+  const { seconds, credits } = offer();
+  expect(seconds).toBeLessThan(byStation);
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.buyShipRepair(ctx, {
+      ...{ shipId: S, stationId: STATION, mostCredits: credits },
+      operationId: `fast-${++ops}`,
+    }),
+  );
+  expect(lasts()).toBe(BigInt(seconds) * 1_000_000n);
+  finish();
+  operator((ctx) => {
+    ctx.db.shipRepairBay.deviceId.delete(bayId);
+    ctx.db.shipPowerDevice.id.delete(bayId);
     ctx.db.character.id.update(where);
   });
 }, 120_000);

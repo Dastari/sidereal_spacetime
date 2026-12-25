@@ -25,6 +25,7 @@ import {
   type ItemQuality,
 } from "@sidereal/content/item-rolls";
 import { GATE_LOOKS } from "@sidereal/content/jump-gates";
+import { gatePlaceProblems } from "@sidereal/sim/gate-place";
 import {
   MAP_BACKGROUNDS,
   MAP_RESOURCES,
@@ -1530,10 +1531,9 @@ export function areaGroups(
 }
 
 const GATE_LOOK_OPTIONS = [
-  { value: "", label: "No look" },
   ...Object.entries(GATE_LOOKS).map(([id, look]) => ({
     value: id,
-    label: look.plan.name,
+    label: look.label,
   })),
 ];
 const deg = (rad: number) =>
@@ -1546,11 +1546,52 @@ const compass = (heading: number) =>
     .concat(["south", "south-east", "east", "north-east"])
     .at(Math.round((heading / Math.PI) * 4) % 8)!;
 
+type GateSystem = {
+  id: string;
+  name: string;
+  gates?: readonly { id: string; name: string }[];
+};
+/** Connects a gate of this map, or lets it go. The server does the same with gates of other systems. */
+export function leadGate(
+  m: Doc,
+  id: string,
+  to: string,
+  other?: { systemId: string },
+) {
+  const gates = m.gates ?? [],
+    lead = (g: Gate | undefined, gateId: string, systemId: string) => {
+      if (!g) return;
+      delete g.destinationSystemId;
+      delete g.destinationGateId;
+      if (!gateId) return;
+      g.destinationSystemId = systemId;
+      g.destinationGateId = gateId;
+    };
+  for (const g of gates)
+    if (
+      g.id === id ||
+      g.destinationGateId === id ||
+      g.destinationGateId === (to || id)
+    )
+      lead(g, "", "");
+  if (!to || !other) return;
+  lead(
+    gates.find((g) => g.id === id),
+    to,
+    other.systemId,
+  );
+  lead(
+    gates.find((g) => g.id === to),
+    id,
+    m.id,
+  );
+}
+
 export function gateGroups(
   d: Doc,
   gate: Gate,
   edit: Edit | undefined,
-  systems: readonly { id: string; name: string }[] = [],
+  systems: readonly GateSystem[] = [],
 ): PropertyGroup[] {
   const disabled = !edit,
     change = (run: (g: Gate) => void) =>
@@ -1558,16 +1599,21 @@ export function gateGroups(
         const found = m.gates?.find((g) => g.id === gate.id);
         if (found) run(found);
       }),
-    destOptions = [
-      { value: "", label: "Not linked" },
-      ...systems
-        .filter((s) => s.id !== d.id)
-        .map((s) => ({ value: s.id, label: s.name })),
-      ...(gate.destinationSystemId &&
-      !systems.some((s) => s.id === gate.destinationSystemId)
-        ? [{ value: gate.destinationSystemId, label: gate.destinationSystemId }]
-        : []),
-    ];
+    here = (d.gates ?? []).filter(({ id }) => id !== gate.id),
+    others = [
+      ...here.map(({ id, name }) => ({ id, systemId: d.id, label: name })),
+      ...systems.flatMap((s) =>
+        s.id === d.id
+          ? []
+          : (s.gates ?? []).map(({ id, name }) => ({
+              ...{ id, systemId: s.id, label: `${name} (${s.name})` },
+            })),
+      ),
+    ],
+    leads = gate.destinationGateId ?? "",
+    // Only what everybody can see on this map; the server also knows ships and stations.
+    [problem] = gatePlaceProblems(gate, { worlds: d.bodies, gates: here }),
+    [near, need] = problem?.split(". ") ?? [];
   return [
     {
       id: "gate",
@@ -1617,7 +1663,16 @@ export function gateGroups(
         },
         {
           ...{ id: "front", label: "Ships go in", kind: "fact" },
-          value: `flying ${compass(gate.heading)}, and come out flying ${compass(gate.heading + Math.PI)}`,
+          value: `Flying ${compass(gate.heading)}`,
+        },
+        {
+          ...{ id: "out", label: "Ships come out", kind: "fact" },
+          value: `Flying ${compass(gate.heading + Math.PI)}`,
+        },
+        {
+          ...{ id: "room", label: "Room round it", kind: "fact" },
+          value: need ?? near ?? "Enough",
+          description: need && near,
         },
       ],
     },
@@ -1626,34 +1681,30 @@ export function gateGroups(
       title: "Where it leads",
       fields: [
         {
-          ...{
-            id: "dest-system",
-            label: "Destination system",
-            kind: "choice",
-            disabled,
-          },
-          value: gate.destinationSystemId ?? "",
-          options: destOptions,
-          onChange: (id: string) =>
-            change((g) => {
-              if (id) g.destinationSystemId = id;
-              else delete g.destinationSystemId;
-            }),
+          ...{ id: "leads", label: "Other gate", kind: "choice", disabled },
+          value: leads,
+          options: [
+            { value: "", label: "Nowhere" },
+            ...others.map(({ id, label }) => ({ value: id, label })),
+            ...(leads && !others.some(({ id }) => id === leads)
+              ? [{ value: leads, label: "A gate that is not there" }]
+              : []),
+          ],
+          onChange: (to: string) =>
+            edit?.((m) =>
+              leadGate(
+                m,
+                gate.id,
+                to,
+                others.find(({ id }) => id === to),
+              ),
+            ),
         },
         {
-          ...{
-            id: "dest-gate",
-            label: "Destination gate ID",
-            kind: "text",
-            max: 100,
-            disabled,
-          },
-          value: gate.destinationGateId ?? "",
-          onChange: (id: string) =>
-            change((g) => {
-              if (id.trim()) g.destinationGateId = id.trim();
-              else delete g.destinationGateId;
-            }),
+          ...{ id: "both-ways", label: "The way back", kind: "fact" },
+          value: leads
+            ? "The other gate leads here"
+            : "Nobody leaves or arrives",
         },
       ],
     },

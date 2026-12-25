@@ -117,6 +117,12 @@ export const EMBLEM_IDS = [
   "none",
 ] as const;
 export type EmblemId = (typeof EMBLEM_IDS)[number];
+/** Cockpits a player may choose from; which of them fit a ship says `cockpitChoices`. */
+export const COCKPIT_STYLES = ["canopy", "dome", "strip", "upright"] as const;
+export type CockpitStyle = (typeof COCKPIT_STYLES)[number];
+/** What can be painted on a hull. */
+export const HULL_NAME = /^[A-Z0-9 ._/-]{0,16}$/;
+export const HULL_NUMBER = /^[A-Z0-9 ._/-]{0,10}$/;
 
 export const SHIP_PREFAB_LIMITS = {
   bytes: 262144,
@@ -126,11 +132,13 @@ export const SHIP_PREFAB_LIMITS = {
   rooms: 96,
   edges: 512,
   /** Nothing in the game limits what stands on a hull but room, power and heat (owner decision of
-   * 2026-12-24). These two only bound the work of the server. */
+   * 2026-12-24). These three only bound the work of the server. */
   mounts: 256,
   mountTiles: 128,
+  fixtures: 96,
   skylights: 16,
-  fixtures: 64,
+  serviceLines: 256,
+  lineCorners: 30,
   coordinate: 128,
 } as const;
 
@@ -405,6 +413,8 @@ export interface PrefabMarkings {
   name: string;
   number: string;
   emblem: EmblemId;
+  /** The name is the owner's, not that of the design. */
+  own?: true;
 }
 
 export interface ShipPrefabDocumentV1 {
@@ -433,6 +443,8 @@ export interface ShipPrefabDocumentV1 {
   mountTiles?: PrefabMountTile[];
   skylights: PrefabSkylight[];
   markings: PrefabMarkings;
+  /** Another cockpit than the design has. Only looks. */
+  cockpit?: CockpitStyle;
   /**
    * Ship logic (wiki `Systems/Ship Logic`): signal devices (wall buttons, door actuators, airlock
    * controllers) and the wires between their ports. Absent = no logic: every actuated door stays
@@ -449,6 +461,25 @@ export interface ShipPrefabDocumentV1 {
    * Absent = behind the pilot seat, as every ship did before.
    */
   wakeBeside?: string;
+  /** Pipes and cables under the floor as a designer laid them. Absent = the standard lines. */
+  serviceLines?: PrefabServiceLine[];
+}
+/** What runs in a line under the floor. */
+export const PREFAB_LINE_KINDS = [
+  "power",
+  "data",
+  "fluid",
+  "life_support",
+] as const;
+/** One line of a design. Its ends are where its machines stand, so that it follows them. */
+export interface PrefabServiceLine {
+  id: string;
+  kind: (typeof PREFAB_LINE_KINDS)[number];
+  /** `mount:<mount id>`, or `feedthrough:<id>@<deck id>` for the pipe between two decks. */
+  from: string;
+  to: string;
+  /** Plan metres. */
+  corners: Pt[];
 }
 
 // ---------------------------------------------------------------- component catalog adapter
@@ -516,6 +547,8 @@ export function componentCatalogFrom(
 
 // ---------------------------------------------------------------- strict admission
 const ID = /^[a-z0-9][a-z0-9._-]{0,79}$/;
+const LINE_END =
+  /^(mount:[a-z0-9][a-z0-9._-]{0,79}|feedthrough:[a-z0-9._-]{1,60}@[a-z0-9-]{1,20})$/;
 const LABEL = /^[A-Za-z0-9 ._/'&-]{1,32}$/;
 
 function fail(path: string, why: string): never {
@@ -615,7 +648,11 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
       "skylights",
       "markings",
     ],
-    ["mountTiles", "logic", "fixtures", "wakeBeside", "authoredGameplay"],
+    [
+      ...["mountTiles", "logic", "fixtures", "wakeBeside", "authoredGameplay"],
+      "cockpit",
+      "serviceLines",
+    ],
   );
   if (o.schema !== SHIP_PREFAB_SCHEMA)
     fail("schema", `expected ${SHIP_PREFAB_SCHEMA}`);
@@ -929,14 +966,24 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
       },
     ),
     markings: (() => {
-      const r = obj(o.markings, "markings", ["name", "number", "emblem"]);
+      const r = obj(
+        o.markings,
+        "markings",
+        ["name", "number", "emblem"],
+        ["own"],
+      );
+      if (r.own !== undefined && r.own !== true)
+        fail("markings.own", "expected true");
       return {
-        name: str(r.name, "markings.name", /^[A-Z0-9 ._/-]{0,16}$/),
-        number: str(r.number, "markings.number", /^[A-Z0-9 ._/-]{0,10}$/),
+        name: str(r.name, "markings.name", HULL_NAME),
+        number: str(r.number, "markings.number", HULL_NUMBER),
         emblem: oneOf(r.emblem, "markings.emblem", EMBLEM_IDS),
+        ...(r.own ? { own: true as const } : {}),
       };
     })(),
   };
+  if (o.cockpit !== undefined)
+    doc.cockpit = oneOf(o.cockpit, "cockpit", COCKPIT_STYLES);
   if (o.logic !== undefined) doc.logic = readPrefabLogic(o.logic);
   if (o.fixtures !== undefined)
     doc.fixtures = arr(o.fixtures, "fixtures", SHIP_PREFAB_LIMITS.fixtures).map(
@@ -958,6 +1005,38 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
     const bunk = doc.mounts.find((m) => m.id === doc.wakeBeside);
     if (bunk?.attach !== "interior")
       fail("wakeBeside", `no interior module ${doc.wakeBeside}`);
+  }
+  if (o.serviceLines !== undefined) {
+    doc.serviceLines = arr(
+      o.serviceLines,
+      "serviceLines",
+      SHIP_PREFAB_LIMITS.serviceLines,
+    ).map((v, i) => {
+      const p = `serviceLines[${i}]`,
+        r = obj(v, p, ["id", "kind", "from", "to", "corners"]);
+      return {
+        id: str(r.id, `${p}.id`, ID),
+        kind: oneOf(r.kind, `${p}.kind`, PREFAB_LINE_KINDS),
+        from: str(r.from, `${p}.from`, LINE_END),
+        to: str(r.to, `${p}.to`, LINE_END),
+        corners: arr(
+          r.corners,
+          `${p}.corners`,
+          SHIP_PREFAB_LIMITS.lineCorners,
+        ).map((c, j) => {
+          const at = arr(c, `${p}.corners[${j}]`, 2);
+          if (at.length !== 2) fail(`${p}.corners[${j}]`, "expected [x, y]");
+          return [
+            fine(at[0], `${p}.corners[${j}][0]`),
+            fine(at[1], `${p}.corners[${j}][1]`),
+          ];
+        }),
+      };
+    });
+    uniq(
+      doc.serviceLines.map((v) => v.id),
+      "serviceLines",
+    );
   }
   if (tileCount > SHIP_PREFAB_LIMITS.tiles) fail("volumes", "too many tiles");
   uniq(
@@ -1002,6 +1081,11 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
 /** Parsed plans of ships in the world, by catalogue and text. Oldest use leaves first. */
 const SHARED_PREFABS = new Map<string, ShipPrefabDocumentV1>();
 const SHARED_PREFABS_KEPT = 64;
+/** Nobody changes a shared plan, so what is derived from it is kept as long as the plan. */
+const SHARED_DERIVED = new WeakMap<
+  ShipPrefabDocumentV1,
+  ReturnType<typeof keepDerived>
+>();
 
 /**
  * The plan stored with a placed ship, parsed once for all ships that carry the same one. What is
@@ -1013,7 +1097,11 @@ export function sharedShipPrefab(
   catalog: string,
 ): ShipPrefabDocumentV1 {
   const key = `${catalog}\n${JSON.stringify(value)}`;
-  const doc = SHARED_PREFABS.get(key) ?? readShipPrefab(value);
+  let doc = SHARED_PREFABS.get(key);
+  if (!doc) {
+    doc = readShipPrefab(value);
+    SHARED_DERIVED.set(doc, keepDerived(doc));
+  }
   SHARED_PREFABS.delete(key);
   SHARED_PREFABS.set(key, doc);
   if (SHARED_PREFABS.size > SHARED_PREFABS_KEPT)
@@ -1873,6 +1961,8 @@ export function deckVolume(
   doc: ShipPrefabDocumentV1,
   deck = 0,
 ): VolumeGeometry | null {
+  const kept = derivedOnce?.doc === doc ? undefined : SHARED_DERIVED.get(doc);
+  if (kept) return kept(() => deckVolume(doc, deck));
   return once(
     derivedOnce?.doc === doc ? derivedOnce.decks : undefined,
     deck,
@@ -1900,6 +1990,8 @@ export function deriveInterior(
   deck = 0,
   catalog?: PrefabComponentCatalog,
 ): DerivedInterior {
+  const kept = derivedOnce?.doc === doc ? undefined : SHARED_DERIVED.get(doc);
+  if (kept) return kept(() => deriveInterior(doc, deck, catalog));
   const known =
     derivedOnce?.doc === doc
       ? once(derivedOnce.interiors, catalog, () => new Map())
@@ -2847,7 +2939,7 @@ export function validateMount(
         )
           err(
             "mount.face-covered",
-            `${spec.label} face is covered by volume ${o.volume.id}`,
+            `${spec.label} stands against another part of the hull`,
           );
       // Barrels are longer than their mount is deep.
       const half = spec.cells[0] / 2 - 0.05;
@@ -2907,6 +2999,8 @@ export function validateMount(
 export interface ValidateShipPrefabOptions {
   /** Allow contiguous multi-deck drafts (0..7) without emitting `decks.launch`. */
   allowMultiDeck?: boolean;
+  /** A ship somebody still designs may have no bridge yet (#1491). */
+  unbuilt?: true;
 }
 
 export function validateShipPrefabDraft(
@@ -3171,7 +3265,7 @@ function checkShipPrefab(
   const control = doc.rooms.find(
     (r) => r.deck === 0 && G.roomTypes[r.type].control,
   );
-  if (!control)
+  if (!control && !options?.unbuilt)
     push(
       "error",
       "rooms.control",
@@ -3507,7 +3601,7 @@ function checkShipPrefab(
     push(
       "warning",
       "heat.surplus",
-      `Heat surplus of ${Math.round(stats.heatBalanceW / 1000)} kW`,
+      `Heat surplus of ${Math.round(stats.heatBalanceW / 1000)} kW: add a radiator`,
       docRef,
     );
   if (doc.logic)

@@ -214,6 +214,36 @@ const page = (
   },
 });
 
+/** The lines of a ship design: one page, and every step counts at once. */
+const design: KitPage = {
+  id: "design-lines",
+  title: "Lines of a ship design",
+  create(ui) {
+    let rect: Rect = { x: 0, y: 0, w: 780, h: 520 };
+    const laying = sampleLaying(() => ui.invalidate());
+    laying.actions.start();
+    const { save: _, ...lay } = laying.actions;
+    const view = createComponentControlWindow(
+      () => {
+        const state = laying.read(sample(new Set()));
+        return {
+          ...state,
+          title: "Under the floor",
+          runs: state.runs.map((run) => ({ ...run, under: "Engine room" })),
+        };
+      },
+      { close: () => {}, flip: () => {}, lay: { ...lay, cancel: () => {} } },
+      { page: "Lines", only: true, frame: () => rect },
+    );
+    return ({ area, viewport }) => {
+      const h = Math.max(320, Math.min(520, viewport.h - 12));
+      rect = { x: area.x, y: area.y, w: Math.min(area.w, 780), h };
+      view.draw(ui);
+      return h + 16;
+    };
+  },
+};
+
 export const pages: readonly KitPage[] = [
   page("overview", "Overview of the machines", {}),
   page("machine", "One machine", { focus: "pump" }),
@@ -221,4 +251,5 @@ export const pages: readonly KitPage[] = [
     page: "Lines",
     focus: "pump",
   }),
+  design,
 ];

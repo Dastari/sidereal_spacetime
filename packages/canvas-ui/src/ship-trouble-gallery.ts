@@ -131,7 +131,8 @@ export const troublePage: KitPage = {
                   items: trouble.slice(1, 3),
                   drones: {
                     title: "Drones wait · 2 of 5",
-                    detail: "Bring 4 more alloy sheets",
+                    detail:
+                      "Waiting for 1124 Copper cathode and 4 more: sold at the metal exchange of the station.",
                     waiting: true,
                     order: "resume",
                   },

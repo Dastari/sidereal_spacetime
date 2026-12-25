@@ -87,7 +87,7 @@ const ROW = 62,
   WORK_ROW = 52,
   /** The line above the work of the station. */
   HEAD = 34;
-const timeLeft = (s: number) =>
+export const timeLeft = (s: number) =>
   s >= 3600
     ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min left`
     : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")} left`;
@@ -546,17 +546,25 @@ export const lessonKeys = (at: {
   readonly helm: boolean;
   /** The deck is in the picture, not the ship from outside. */
   readonly deck: boolean;
+  /** No station has been asked yet, and one can be called. */
+  readonly call?: boolean;
+  /** At the berth: there is nothing left to fly. */
+  readonly docked?: boolean;
 }): readonly (readonly [actions: readonly ActionId[], does: string])[] =>
-  at.helm
-    ? [
-        [["forward", "back"], "Forward, back"],
-        [["left", "right"], "Turn"],
-        [["view"], at.deck ? "Look outside" : "Look inside"],
-      ]
-    : [
-        [["forward", "left", "back", "right"], "Walk"],
-        [["interact"], "Use"],
-      ];
+  at.helm && at.docked
+    ? [[["interact"], "Leave the helm"]]
+    : at.helm
+      ? [
+          ...(at.deck ? ([[["view"], "Look outside"]] as const) : []),
+          ...(at.call ? ([[["comms"], "Call the station"]] as const) : []),
+          [["forward", "back"], "Forward, back"],
+          [["left", "right"], "Turn"],
+          ...(at.deck ? [] : ([[["view"], "Look inside"]] as const)),
+        ]
+      : [
+          [["forward", "left", "back", "right"], "Walk"],
+          [["interact"], "Use"],
+        ];
 
 /** Changes when the tracker or the notice has to be painted again, also while nothing else happens. */
 export const questRevision = (

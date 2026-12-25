@@ -12,7 +12,10 @@ import {
   currencyInfo,
   type ChitFaction,
 } from "@sidereal/content/currencies";
+import { FIELD_RAW_MATERIALS } from "@sidereal/content/asteroid-fields";
+import { EXPERIENCE } from "@sidereal/content/progression";
 import { stationJob } from "@sidereal/content/station-jobs";
+import { ORDER_QUEST } from "@sidereal/content/station-orders";
 import {
   broughtStep,
   canTakeQuest,
@@ -55,13 +58,16 @@ import {
   legacyInventorySnapshot,
   synchronizeLegacyInventory,
 } from "../scoped-inventory-authority";
+import { openWork } from "../open-work";
 import { deliver } from "../station-shops";
 import { stationKnownTo } from "../station-plan-host";
+import { dropStationOrder, orderQuests } from "../station-orders";
 import { stationPlaceOf } from "../station-visit";
 import { changeMoney, moneyOf } from "../wallet";
 import { firstQuests, pinned, questOfJob, runningQuest } from "./definitions";
 import { runAction } from "./actions";
 import { factsOf, nowMs, type Context } from "./facts";
+import { refreshStationWork } from "./work";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Db = Pick<ReadContext, "db">;
@@ -187,9 +193,7 @@ export function startQuest(
     state = questStateOf(ctx, characterId, stationId, questId, facts);
   if (!canTakeQuest(state)) fail("You cannot take this now");
   requireNoCase(ctx.db, characterId, stationId);
-  const open =
-    openRows(ctx, characterId).length +
-    jobRows(ctx, characterId).filter((r) => jobOpen(r.state)).length;
+  const open = openWork(ctx, characterId);
   if (open >= RULE_LIMITS.quests)
     fail(`You have ${open} quests. Finish one, or give one up first`);
   const { rule } = one;
@@ -299,6 +303,7 @@ function failQuest(ctx: Context, row: QuestRow, why: "time" | QuestFail) {
   });
   const quest = stepsOf(ctx, row);
   if (quest) takeBack(ctx, row.characterId, quest, row.questId);
+  refreshStationWork(ctx, row.characterId);
 }
 /** Something happened that some quests do not survive. */
 export function questFails(ctx: Context, characterId: string, why: QuestFail) {
@@ -360,7 +365,7 @@ function knowsTheWay(ctx: Db, owner: Context["sender"], quest: StepQuest) {
   return quest.steps.every((_, step) => {
     // `station:<plan>`, `place:<plan>.<room>` or `person:<plan>.<name>`
     const plan = /^(?:station|place|person):([^.]+)/.exec(
-      leadsTo(quest, step),
+      leadsTo(quest, step, true),
     )?.[1];
     return !plan || known.has(plan);
   });
@@ -393,7 +398,14 @@ export function questEvent(
       const waits = waitsFor(quest, next.step);
       if (waits === "report" && quest.ends === "last-step")
         endWithoutReport(ctx, { ...row, ...next }, quest);
-      else ctx.db.characterQuest.id.update({ ...row, ...next, waits });
+      else
+        ctx.db.characterQuest.id.update({
+          ...row,
+          ...next,
+          waits,
+          // The clock is for the work, not for the way back to who pays.
+          ...(waits === "report" && !broughtStep(quest) && { endsMicros: 0n }),
+        });
       if (next.step > row.step && step?.do?.length) {
         const stationId = stationPlaceOf(ctx, characterId)?.stationId ?? "";
         for (const action of step.do) {
@@ -402,6 +414,7 @@ export function questEvent(
       }
     }
   }
+  if (moved) refreshStationWork(ctx, characterId);
   return moved;
 }
 /** The player did something that quests count, wherever it happened. */
@@ -704,8 +717,10 @@ export function finishQuest(
 /** From anywhere. What was done for it is lost, and it can be taken again. */
 export function abandonQuest(ctx: Context, { questId }: { questId: string }) {
   const own =
-      activeCharacterFor(ctx.db, ctx.sender) ?? fail("No active character"),
-    row = ctx.db.characterQuest.id.find(keyOf(questId, own.id));
+    activeCharacterFor(ctx.db, ctx.sender) ?? fail("No active character");
+  if (questId.startsWith(ORDER_QUEST))
+    return dropStationOrder(ctx, own.id, questId.slice(ORDER_QUEST.length));
+  const row = ctx.db.characterQuest.id.find(keyOf(questId, own.id));
   if (row?.open || row?.failed) {
     ctx.db.characterQuest.id.update({
       ...row,
@@ -715,7 +730,8 @@ export function abandonQuest(ctx: Context, { questId }: { questId: string }) {
       failed: "",
     });
     const quest = stepsOf(ctx, row);
-    return void (quest && takeBack(ctx, own.id, quest, questId));
+    if (quest) takeBack(ctx, own.id, quest, questId);
+    return refreshStationWork(ctx, own.id);
   }
   const quest = runningQuest(ctx, questId)?.rule;
   if (quest && isJobQuest(quest))
@@ -765,6 +781,7 @@ function questCard(questId: string, quest: Quest) {
     ? {
         credits: job!.pay.credits,
         chits: { faction: job!.faction as string, amount: job!.pay.chits },
+        experience: EXPERIENCE.patrol,
       }
     : quest.reward;
   return {
@@ -804,8 +821,14 @@ export function questOfferOf(ctx: Db, ref: string) {
       : (quest.repeatMinutes ?? 0),
   };
 }
-const leadsTo = (quest: StepQuest, step: number) => {
+const leadsTo = (quest: StepQuest, step: number, ready: boolean) => {
   const now = quest.steps[step];
+  // Back to its giver only with all of it. Rock is cut in the field near
+  // them; the rest may come from anywhere.
+  if (now?.kind === "bring" && !ready)
+    return (FIELD_RAW_MATERIALS as readonly string[]).includes(now.item)
+      ? `field:${quest.giver}`
+      : "";
   return now?.kind === "visit"
     ? `place:${now.place}`
     : now?.kind === "talk"
@@ -852,7 +875,7 @@ function stepRow(ctx: Db, row: QuestRow) {
         steps.length <= row.step && !over
           ? [...steps, { text: REPORT, done: false, have: 0, of: 0 }]
           : steps,
-      leadsTo: over ? "" : leadsTo(quest, row.step),
+      leadsTo: over ? "" : leadsTo(quest, row.step, state === "ready"),
       music: over ? "" : questMusicOf(quest, row.step),
     },
   ];
@@ -890,13 +913,13 @@ export function ownQuests(ctx: ReadContext) {
               ...card,
               state: done ? "ready" : "active",
               steps: [
-                { text: job.text, done, have: row.pointsDone, of },
+                { text: job.step, done, have: row.pointsDone, of },
                 ...(done
                   ? [{ text: REPORT, done: false, have: 0, of: 0 }]
                   : []),
               ],
-              // On the way, the marker of the patrol itself leads.
-              leadsTo: done ? `person:${card.giver}` : "",
+              // From the helm on, the marker of the patrol itself leads.
+              leadsTo: done ? `person:${card.giver}` : "helm",
               music: questMusicOf(one.rule, 0),
               startedMicros: row.takenMicros,
               endsMicros: 0n,
@@ -905,5 +928,6 @@ export function ownQuests(ctx: ReadContext) {
           ]
         : [];
     }),
+    ...orderQuests(ctx),
   ];
 }

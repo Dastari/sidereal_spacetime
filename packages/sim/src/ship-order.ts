@@ -15,9 +15,20 @@ import {
   vesselPieces,
   type VesselCommand,
   type VesselPiece,
+  type VesselProfile,
 } from "./vessel-edit";
+import { fighterChanges, type FighterModule } from "./fighter-modules";
+import {
+  LETTERING_PAINT,
+  lookChanges,
+  shipLookOf,
+  type LookChange,
+} from "./ship-look";
+import { designLinesCost, sameLines } from "./vessel-lines";
+import { wallDifferences } from "./vessel-walls";
 
 type Bill = Record<string, number>;
+const PAINT = "hull-paint";
 
 /** What a shipyard does to turn one design into another (#985). Pure: the window shows what the
  * server will do. */
@@ -30,10 +41,35 @@ export interface ShipOrder {
   /** Pieces that got another ID on the way, such as one taken out and put in again. They are the
    * same thing, with all that is in it. */
   renamed: { from: string; to: string }[];
+  /** What is new about its look (#1493). */
+  look?: LookChange[];
+  /** The nose, wings or drive that a fighter gets (#434). */
+  modules?: (FighterModule & { from?: string })[];
+  /** Pipes and cables under the floor are laid another way. */
+  lines?: true;
   /** Material of walls, floors, furniture and paint that is needed on top, and that is left over. */
   needs: Bill;
   left: Bill;
 }
+
+/** Rooms, walls and doors are as they were. */
+export const sameRooms = (a: ShipPrefabDocumentV1, b: ShipPrefabDocumentV1) =>
+  JSON.stringify([a.rooms, a.edges]) === JSON.stringify([b.rooms, b.edges]);
+
+/** The yard would have nothing to do. */
+export const changesNothing = (
+  order: ShipOrder,
+  before: ShipPrefabDocumentV1,
+  after: ShipPrefabDocumentV1,
+) =>
+  !order.goesIn.length &&
+  !order.comesOut.length &&
+  !order.moves.length &&
+  !order.modules &&
+  !order.lines &&
+  !Object.keys(order.needs).length &&
+  !Object.keys(order.left).length &&
+  sameRooms(before, after);
 
 const samePlace = (a: VesselPiece, b: VesselPiece) =>
   a.at[0] === b.at[0] &&
@@ -85,9 +121,22 @@ export function shipOrder(
     shipMaterials(before, catalog).built,
     -1,
   );
+  addBill(change, designLinesCost(after, catalog.revision));
+  addBill(change, designLinesCost(before, catalog.revision), -1);
+  if (!sameLines(before, after)) order.lines = true;
   for (const [id, n] of Object.entries(change))
     if (n > 0) order.needs[id] = n;
     else order.left[id] = -n;
+  const look = lookChanges(shipLookOf(before), shipLookOf(after));
+  if (look.length) order.look = look;
+  const modules = fighterChanges(before, after);
+  if (modules.length) order.modules = modules;
+  // The old paint does not come off again, and lettering is painted along with new colours.
+  if (look.includes("colours")) {
+    order.needs[PAINT] = shipMaterials(after, catalog).built[PAINT] ?? 0;
+    delete order.left[PAINT];
+  } else if (look.includes("lettering"))
+    addBill(order.needs, { [PAINT]: LETTERING_PAINT });
   return order;
 }
 
@@ -199,6 +248,7 @@ function applyValidHullSteps(
   cursor: ShipPrefabDocumentV1,
   pending: VesselCommand[],
   catalog: PrefabComponentCatalog,
+  profile: VesselProfile,
 ): { cursor: ShipPrefabDocumentV1; applied: VesselCommand[] } {
   const applied: VesselCommand[] = [];
   while (pending.length) {
@@ -207,7 +257,7 @@ function applyValidHullSteps(
       const cmd = pending[i]!;
       const step = editVessel(cursor, [cmd], {
         catalog,
-        profile: PLAYER_PROFILE,
+        profile,
       });
       if (step.ok) {
         applied.push(cmd);
@@ -228,6 +278,92 @@ export function orderCommands(
   before: ShipPrefabDocumentV1,
   after: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
+  profile: VesselProfile = PLAYER_PROFILE,
+): VesselCommand[] {
+  const look = shipLookOf(after),
+    { made, at } = withModules(before, after, catalog, profile),
+    build = [...made, ...withWalls(at, after, catalog, profile)];
+  // Last, because the cockpit has to fit the finished bow and new tiles are painted along, and a
+  // line ends at machines that stand.
+  return [
+    ...build,
+    ...(sameLines(before, after)
+      ? []
+      : [{ do: "under-floor" as const, lines: after.serviceLines ?? null }]),
+    ...(lookChanges(shipLookOf(before), look).length
+      ? [{ do: "look" as const, look }]
+      : []),
+  ];
+}
+
+/** New parts of a fighter come first, after whatever stands in their way has been taken out. */
+function withModules(
+  before: ShipPrefabDocumentV1,
+  after: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  profile: VesselProfile,
+) {
+  const modules = fighterChanges(before, after).map(
+    ({ slot, to, id }): VesselCommand => ({ do: "module", slot, to, id }),
+  );
+  if (!modules.length) return { made: [], at: before };
+  const kept = new Set(vesselPieces(after, catalog).map((p) => p.id)),
+    clear = vesselPieces(before, catalog)
+      .filter((p) => p.kind !== "door" && !kept.has(p.id))
+      .map(({ id }): VesselCommand => ({ do: "remove", id }));
+  for (const made of [modules, [...clear, ...modules]]) {
+    const done = editVessel(before, made, { catalog, profile });
+    if (done.ok) return { made, at: done.document };
+  }
+  return { made: modules, at: before };
+}
+
+/** The walls and doors that were changed one by one (#1494). They come after the rest, or before
+ * it when something now stands where a door was. */
+function withWalls(
+  before: ShipPrefabDocumentV1,
+  after: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  profile: VesselProfile,
+): VesselCommand[] {
+  const build = buildCommands(before, after, catalog, profile),
+    edit = (from: ShipPrefabDocumentV1, commands: VesselCommand[]) => {
+      if (!commands.length) return from;
+      const done = editVessel(from, commands, { catalog, profile });
+      return done.ok ? done.document : undefined;
+    };
+  /** Every change takes the other stretches it touches along, so it looks again after each. */
+  const walls = (from: ShipPrefabDocumentV1) => {
+    const made: VesselCommand[] = [];
+    for (let at = from; ;) {
+      const left = wallDifferences(at, after);
+      let next: ShipPrefabDocumentV1 | undefined;
+      for (const command of left)
+        if ((next = edit(at, [command]))) {
+          made.push(command);
+          at = next;
+          break;
+        }
+      if (!next) return { made, at, left };
+    }
+  };
+  const built = edit(before, build);
+  if (built) {
+    const { made, left } = walls(built);
+    return [...build, ...made, ...left];
+  }
+  const first = walls(before),
+    rest = edit(first.at, build);
+  if (!rest) return build;
+  const { made, left } = walls(rest);
+  return [...first.made, ...build, ...made, ...left];
+}
+
+function buildCommands(
+  before: ShipPrefabDocumentV1,
+  after: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  profile: VesselProfile,
 ): VesselCommand[] {
   // Hull tile additions run before new exterior pieces and rooms; removals run after (#940).
   const hullOf = (doc: ShipPrefabDocumentV1) =>
@@ -306,7 +442,7 @@ export function orderCommands(
   for (const cmd of removedExterior) {
     const applied = editVessel(cursor, [cmd], {
       catalog,
-      profile: PLAYER_PROFILE,
+      profile,
     });
     if (applied.ok) {
       prefix.push(cmd);
@@ -315,7 +451,7 @@ export function orderCommands(
   }
   const pendingHullAdds: VesselCommand[] = [...disjointAdds];
   {
-    const step = applyValidHullSteps(cursor, pendingHullAdds, catalog);
+    const step = applyValidHullSteps(cursor, pendingHullAdds, catalog, profile);
     prefix.push(...step.applied);
     cursor = step.cursor;
   }
@@ -346,7 +482,7 @@ export function orderCommands(
       const cmd: VesselCommand = { do: "remove", id: p.id };
       const step = editVessel(cursor, [cmd], {
         catalog,
-        profile: PLAYER_PROFILE,
+        profile,
       });
       if (step.ok) {
         prefix.push(cmd);
@@ -371,7 +507,7 @@ export function orderCommands(
       };
       const step = editVessel(cursor, [cmd], {
         catalog,
-        profile: PLAYER_PROFILE,
+        profile,
       });
       if (step.ok) {
         prefix.push(cmd);
@@ -398,7 +534,7 @@ export function orderCommands(
     };
     const step = editVessel(cursor, [cmd], {
       catalog,
-      profile: PLAYER_PROFILE,
+      profile,
     });
     if (step.ok) cursor = step.document;
     prefix.push(cmd);
@@ -420,7 +556,7 @@ export function orderCommands(
       };
       const step = editVessel(cursor, [cmd], {
         catalog,
-        profile: PLAYER_PROFILE,
+        profile,
       });
       if (step.ok) {
         prefix.push(cmd);
@@ -449,7 +585,7 @@ export function orderCommands(
   for (const cmd of pieceRest) {
     const step = editVessel(cursor, [cmd], {
       catalog,
-      profile: PLAYER_PROFILE,
+      profile,
     });
     if (step.ok) cursor = step.document;
     appliedPieces.push(cmd);
@@ -463,7 +599,7 @@ export function orderCommands(
     ...overlapAdds,
   ];
   {
-    const step = applyValidHullSteps(cursor, remainingHull, catalog);
+    const step = applyValidHullSteps(cursor, remainingHull, catalog, profile);
     tailHull.push(...step.applied);
     cursor = step.cursor;
   }

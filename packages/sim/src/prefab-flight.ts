@@ -686,8 +686,8 @@ export function planPrefabConstructionFlight(
     .filter((f) => f.role === "computer")
     .sort((a, b) => (a.sourceId < b.sourceId ? -1 : 1));
   const actuators = model.fittings.filter((f) => f.role === "actuator");
-  if (!computers.length || !actuators.length)
-    throw Error("Prefab flight needs a computer core and thrust");
+  // A ship may lie at a berth before it has an engine (#1491). It only does not move then.
+  if (!computers.length) throw Error("Prefab flight needs a computer core");
   validateSpacePoint(placement);
   if (
     !placement.systemId ||

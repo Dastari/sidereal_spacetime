@@ -1,16 +1,6 @@
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 import { tables, type DbConnection } from "@sidereal/net";
-import { bodyDisplayName } from "./shared-body-presentation";
 
-type Motion = { x: number; y: number; vx: number; vy: number; heading: number };
-type Body = Motion & {
-  id: string;
-  key: string;
-  name?: string;
-  kind: string;
-  appearance: string;
-  radius: number;
-};
 type Intel = {
   tier: number;
   condition: string;
@@ -36,22 +26,15 @@ export function targetIntel(
     : undefined;
 }
 type Iff = { hostile: boolean; atWar: boolean; faction: string };
+/** What the scanner of this ship has found out about a ship or a missile. */
 export function contactPanel(
-  placementId: string,
-  source: Motion,
-  target: Motion,
-  name: string,
-  category: string,
+  key: string,
   intel?: Intel,
   iff?: Iff,
-  radius?: number,
+  /** Size and make, which only a medium scanner tells. */
+  type?: string,
   payload?: string,
-): ObjectDetailsState {
-  const x = target.x - source.x,
-    y = target.y - source.y;
-  const c = Math.cos(source.heading),
-    s = Math.sin(source.heading);
-  const distance = Math.hypot(x, y);
+): Pick<ObjectDetailsState, "stats" | "summary" | "status"> {
   const tier = intel?.tier ?? 0;
   const locked = "Scan required";
   const stats: ObjectDetailsState["stats"][number][] = [];
@@ -62,48 +45,20 @@ export function contactPanel(
       meter,
       ...(value === locked ? { unknown: true } : {}),
     });
-  const heading = (angle: number) =>
-    (((Math.round((-angle * 180) / Math.PI) % 360) + 360) % 360) + "°";
-  add(
-    "Range",
-    distance >= 1000
-      ? (distance / 1000).toFixed(2) + " km"
-      : distance.toFixed(1) + " m",
-  );
-  add("Bearing", heading(Math.atan2(-x, y)));
-  if (radius !== undefined)
-    add("Diameter", (radius * 2).toLocaleString() + " m");
-  if (placementId.startsWith("space:ship:")) {
-    add("Faction", tier >= 1 && iff ? iff.faction : locked);
-    add(
-      "Disposition",
-      tier >= 1 && iff
-        ? iff.atWar
-          ? "At war"
-          : iff.hostile
-            ? "Hostile"
-            : "Neutral"
-        : locked,
-    );
-    add("Condition", tier >= 2 && intel?.condition ? intel.condition : locked);
+  if (key.startsWith("space:ship:")) {
     if (tier >= 2 && intel && intel.shieldPercent >= 0)
       add("Shields", intel.shieldPercent + "%", intel.shieldPercent / 100);
     else add("Shields", locked);
+    if (tier >= 2 && intel?.hullPercent !== undefined && intel.hullPercent >= 0)
+      add("Hull", intel.hullPercent + "%", intel.hullPercent / 100);
+    add("Faction", tier >= 1 && iff ? iff.faction : locked);
+    if (type) add("Class", tier >= 2 ? type : locked);
+    add("Condition", tier >= 2 && intel?.condition ? intel.condition : locked);
   }
   if (payload) add("Warhead", tier >= 2 ? payload.toUpperCase() : locked);
-  add(
-    "Speed",
-    tier >= 3 ? Math.hypot(target.vx, target.vy).toFixed(1) + " m/s" : locked,
-  );
-  add("Heading", tier >= 3 ? heading(target.heading) : locked);
+  if (tier < 3) add("Speed", locked);
   return {
-    placementId,
-    name,
-    category,
     stats,
-    position: { x: target.x, y: target.y },
-    vitals: contactVitals(placementId, intel),
-    relativePosition: { x: x * c + y * s, y: -x * s + y * c },
     summary: [
       "Bring the contact into scanner coverage.",
       "Medium scanner unlocks classification.",
@@ -111,68 +66,7 @@ export function contactPanel(
       "Live scanner telemetry.",
     ][tier],
     status: ["Visual contact", "IFF", "Classified", "Telemetry"][tier],
-    actions: [],
   };
-}
-
-export function spaceDetails(
-  c: DbConnection,
-  key: string,
-  ship: Motion & { id: string },
-  systemId: string,
-  bodies: readonly Body[],
-) {
-  const { db } = c;
-  const intel = targetIntel(c, key, ship.id, systemId);
-  const id = key.slice(key.indexOf(":", 6) + 1);
-  if (key.startsWith("space:ship:")) {
-    const pose = db.visibleShipMotion.shipId.find(id);
-    if (!pose || pose.systemId !== systemId || id === ship.id) return;
-    const desc = db.visibleShipDescriptions.shipId.find(id);
-    const iff = db.ownScannerContacts.shipId.find(id);
-    const contact = iff?.sourceId === ship.id ? iff : undefined;
-    return contactPanel(
-      key,
-      ship,
-      pose,
-      desc?.displayName || "Contact",
-      contact?.platform ||
-        desc?.publishedExteriorAssetId === "prefab:fed.s.sentinel"
-        ? "Defense station"
-        : db.visibleShipTows.shipId.find(id)
-          ? "Ship · Waits for a tow home"
-          : "Ship",
-      intel,
-      contact,
-    );
-  }
-  if (key.startsWith("space:missile:")) {
-    const m = db.visibleMissiles.id.find(id);
-    if (!m || m.systemId !== systemId) return;
-    return contactPanel(
-      key,
-      ship,
-      { ...m, heading: Math.atan2(-m.vx, m.vy) },
-      "Missile",
-      intel && intel.tier >= 2 ? m.variant : "Ordnance",
-      intel,
-      undefined,
-      undefined,
-      m.payload,
-    );
-  }
-  const body = bodies.find((b) => b.id === id);
-  if (body)
-    return contactPanel(
-      key,
-      ship,
-      body,
-      bodyDisplayName(body),
-      body.kind,
-      intel,
-      undefined,
-      body.radius,
-    );
 }
 
 export function observeIntel(c: DbConnection, refresh: () => void) {

@@ -31,6 +31,7 @@ import { drawCallout, drawEmptyState } from "./kit/display/card";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { controlHeight, row } from "./kit/display/layout";
 import {
+  clampLines,
   alpha,
   drawText,
   nameLines,
@@ -47,7 +48,11 @@ import {
   drawCountTabs,
   drawSearchField,
 } from "./inventory-controls";
-import { GEAR_ICON_SHEETS, type GearIconSheet } from "./gear-icon-sheets";
+import {
+  FIRST_GEAR_ICONS,
+  GEAR_ICON_SHEETS,
+  type GearIconSheet,
+} from "./gear-icon-sheets";
 import iconCrops from "./inventory-icon-bounds.json";
 import {
   characterComponentImageUrl,
@@ -69,6 +74,7 @@ import {
 import { drawItemActions, type ItemAction } from "./item-actions";
 import {
   canisterRefuelRefusal,
+  canisterView,
   formatFuelLitres,
   shipTankNeedL,
   type ShipFuelState,
@@ -79,6 +85,7 @@ import {
   inventoryDefinition,
   type InventoryDefinition,
 } from "@sidereal/content/inventory";
+import { fieldRecipesWith } from "@sidereal/content/field-bench";
 import { strippedParts } from "@sidereal/content/taking-apart";
 import { itemModel, itemModelIcon } from "@sidereal/content/item-models";
 import { silencerFor, silencerItem } from "@sidereal/content/silencers";
@@ -88,10 +95,17 @@ import {
   itemRollOf,
   weaponDefinitionOf,
 } from "@sidereal/content/item-presentation";
-import type {
-  ContainerSlotPolicy,
-  ContainerSlotSpec,
+import {
+  policyTakes,
+  type ContainerSlotPolicy,
+  type ContainerSlotSpec,
 } from "@sidereal/sim/inventory-slot-policy";
+import {
+  holdsWeapons,
+  STORAGE_SHORTCUTS,
+  storageShortcuts,
+  type StorageShortcutId,
+} from "@sidereal/sim/storage-shortcuts";
 import {
   bayRefusal,
   bayView,
@@ -110,7 +124,7 @@ import {
   UNAVAILABLE,
 } from "./inventory-slots";
 import { isCompatibleAmmoItem } from "@sidereal/content/weapon-ammunition";
-import { inventoryMass } from "@sidereal/sim/inventory";
+import { inventoryMass, stackLimit } from "@sidereal/sim/inventory";
 import { CanvasUI, palette, type GridNavigation } from "./toolkit";
 import { itemRarity, rarityLabel } from "./item-frame";
 import {
@@ -223,6 +237,8 @@ export interface InventoryActions {
   transferItem?(itemId: string, containerId: string): void;
   /** Everything on a suit stand and everything worn change places. */
   swapOutfit?(containerId: string): void;
+  /** At a tank: from the canister into the ship, or the other way. */
+  useCanister?(containerId: string, shortcut: StorageShortcutId): void;
   takeAll?(containerId: string): void;
   storeAll?(containerId: string, destinationId: string): void;
   dropItem?(itemId: string): void;
@@ -235,6 +251,8 @@ export interface InventoryActions {
     choose: boolean;
     run(itemId: string, material: string): void;
   };
+  /** There once Field Bench is learned: make this out of the bag. */
+  fieldBench?(productId: string): void;
   assignHotbar(slot: number, itemId: string): void;
   activateHotbar(slot: number): void;
 }
@@ -293,6 +311,17 @@ function isCarried(state: InventoryState, item: InventoryItem) {
     state.containers.some((c) => c.id === item.containerId && c.carried)
   );
 }
+/** Units of these goods that somebody has with them, not worn. */
+const looseUnits = (state: InventoryState, definitionId: string) =>
+  state.items
+    .filter(
+      (i) =>
+        i.definitionId === definitionId &&
+        !i.equipmentSlot &&
+        itemHoldOf(i) !== "test" &&
+        isCarried(state, i),
+    )
+    .reduce((n, i) => n + (i.quantity ?? 1), 0);
 const QUICK_REQUIRES_CARRY = "Carry this item before binding a quick slot.";
 /** Shared logical cell size; overflow scrolls instead of shrinking footprints. */
 export const INVENTORY_CELL_SIZE = SLOT_SIZE;
@@ -331,6 +360,51 @@ function gridRefusal(
 }
 /** Release glide into the landing spot (or back to the origin). */
 const SETTLE_MS = 100;
+/** Part of a stack goes into a weapon of the ship or a magazine, or out of it. How many of them, and
+ * the stack they are put to; undefined where a thing moves whole. The server counts for itself. */
+export function stackPart(
+  state: InventoryState,
+  item: InventoryItem,
+  container: InventoryContainer,
+  { x, y, w, h }: Rect,
+): { quantity: number; onto?: InventoryItem; reason?: string } | undefined {
+  const d = definition(item),
+    source = state.containers.find((c) => c.id === item.containerId);
+  if (
+    (d?.maxStack ?? 1) <= 1 ||
+    !(source?.slotPolicy?.maxKgPerSlot || container.slotPolicy?.maxKgPerSlot)
+  )
+    return undefined;
+  const onto = state.items.find((other) => {
+    if (
+      other.id === item.id ||
+      other.containerId !== container.id ||
+      other.definitionId !== item.definitionId
+    )
+      return false;
+    const ow = other.rotated ? d!.height : d!.width,
+      oh = other.rotated ? d!.width : d!.height;
+    return (
+      x < other.x + ow && x + w > other.x && y < other.y + oh && y + h > other.y
+    );
+  });
+  const room = stackLimit(container, d!) - (onto?.quantity ?? 0),
+    carried =
+      container.carried && !isCarried(state, item)
+        ? Math.floor(
+            (state.carryLimitKg - state.carriedMassKg) / d!.massKg + 1e-9,
+          )
+        : Infinity;
+  return {
+    quantity: Math.max(0, Math.min(item.quantity ?? 1, room, carried)),
+    onto,
+    ...(room <= 0
+      ? { reason: "Full" }
+      : carried <= 0
+        ? { reason: "Too heavy to carry" }
+        : {}),
+  };
+}
 export function inventoryPlacement(
   state: InventoryState,
   item: InventoryItem,
@@ -352,9 +426,12 @@ export function inventoryPlacement(
     const reason = gridRefusal(container, payload(item, rotated), x, y, w, h);
     if (reason) return reason;
   }
-  if (container.slotPolicy !== undefined) {
+  const part = stackPart(state, item, container, { x, y, w, h });
+  if (part?.reason) return part.reason;
+  if (container.slotPolicy !== undefined && !part?.onto) {
     const reason = compartmentError(state, container, {
       ...item,
+      quantity: part?.quantity ?? item.quantity,
       containerId: container.id,
       x,
       y,
@@ -363,7 +440,12 @@ export function inventoryPlacement(
     if (reason) return reason;
   }
   for (const other of state.items) {
-    if (other.id === item.id || other.containerId !== container.id) continue;
+    if (
+      other.id === item.id ||
+      other === part?.onto ||
+      other.containerId !== container.id
+    )
+      continue;
     const o = definition(other);
     if (!o) continue;
     const ow = other.rotated ? o.height : o.width,
@@ -395,7 +477,8 @@ export function inventoryPlacement(
  * square catalogue icons keep their diagonal rifle presentation.
  */
 export function iconAngle(
-  d: Pick<InventoryDefinition, "crewItemId" | "pose">,
+  d: Pick<InventoryDefinition, "crewItemId" | "pose"> &
+    Partial<Pick<InventoryDefinition, "width" | "height">>,
   r: { w: number; h: number },
   imageW: number,
   imageH: number,
@@ -409,7 +492,13 @@ export function iconAngle(
       ? -Math.PI / 2
       : 0;
   }
-  return d.pose === "rifle" ? (r.h > r.w * 1.15 ? -1.35 : -1.05) : 0;
+  if (d.pose === "rifle") return r.h > r.w * 1.15 ? -1.35 : -1.05;
+  // A long thing stored on end, such as a missile, has its picture on end too,
+  // nose up: the pictures have it on the left.
+  const { width = 1, height = 1 } = d;
+  return width > height && imageW > imageH && r.h > r.w * 1.05
+    ? Math.PI / 2
+    : 0;
 }
 // Built by scripts/build_inventory_icon_bounds.py. Different revisions and aspect
 // ratios may share an asset ID, so both caches use the exact image URL.
@@ -465,7 +554,9 @@ const garments = new Map<
   { source?: string; bounds: readonly number[]; sheet: GearIconSheet }
 >();
 for (const d of INVENTORY_DEFINITIONS) {
-  const sheet = GEAR_ICON_SHEETS.find((s) => Object.hasOwn(s.cells, d.id));
+  const sheet = [FIRST_GEAR_ICONS, ...GEAR_ICON_SHEETS].find((s) =>
+    Object.hasOwn(s.cells, d.id),
+  );
   if (!sheet) continue;
   const cell = sheet.cells[d.id],
     { columns, size } = sheet;
@@ -1327,6 +1418,8 @@ export function createInventoryUI(
           slot.y,
           turned,
         );
+        const part =
+          !reason && partOf(state, item, grid.container, slot, turned);
         return {
           clip: grid.visible,
           rect:
@@ -1340,7 +1433,8 @@ export function createInventoryUI(
           valid: !reason,
           reason: reason && bays ? refusal(state, grid, slot, item) : reason,
           holds: true,
-          label: turned !== rotated ? "Auto-rotate to fit" : undefined,
+          label:
+            part || (turned !== rotated ? "Auto-rotate to fit" : undefined),
           commit: () => place(item, grid, slot.x, slot.y, turned),
         };
       }
@@ -1376,6 +1470,9 @@ export function createInventoryUI(
         valid: !reason,
         reason,
         holds: true,
+        label:
+          (!reason && partOf(state, item, grid.container, { x, y }, rotated)) ||
+          undefined,
         commit: () => place(item, grid, x, y),
       };
     }
@@ -1547,6 +1644,25 @@ export function createInventoryUI(
     };
     hit.drop = (px, py) => dropAt(item, px, py);
   }
+  /** "75 of 125 rounds", when only a part of the stack goes there. */
+  function partOf(
+    state: InventoryState,
+    item: InventoryItem,
+    container: InventoryContainer,
+    { x, y }: { x: number; y: number },
+    turned: boolean,
+  ) {
+    const d = definition(item)!,
+      part = stackPart(state, item, container, {
+        ...{ x, y },
+        w: turned ? d.height : d.width,
+        h: turned ? d.width : d.height,
+      }),
+      all = item.quantity ?? 1;
+    return part && part.quantity < all
+      ? `${part.quantity} of ${all}`
+      : undefined;
+  }
   /** In the player's words, not the policy's. */
   function refusal(
     state: InventoryState,
@@ -1554,6 +1670,10 @@ export function createInventoryUI(
     slot: ContainerSlotSpec,
     item: InventoryItem,
   ) {
+    const rounds = stackPart(state, item, container, {
+      ...{ x: slot.x, y: slot.y, w: slot.width, h: slot.height },
+    });
+    if (rounds?.reason) return rounds.reason;
     return bayRefusal(
       slot,
       state.items.some(
@@ -2155,8 +2275,12 @@ export function createInventoryUI(
               hovered,
               held: status === "Held",
               fits: held && stock !== held ? !reason : undefined,
+              most:
+                stock &&
+                policy.maxKgPerSlot !== undefined &&
+                stackLimit(container, definition(stock)!),
             })
-          : drawCompartment(ui, box, i, slot.sizeClass, status, {
+          : drawCompartment(ui, box, i, status, {
               slot,
               stock,
               dim: !!stock && !matches.has(stock.id),
@@ -2620,32 +2744,62 @@ export function createInventoryUI(
       });
       y += 22;
     }
-    // A rack or a stand is seen as a whole: nothing to search or to sort.
-    if (view === "stand" && actions.swapOutfit) {
-      const worn = state.items.some(
-        (i) => i.equipmentSlot && i.equipmentSlot !== "hand",
-      );
+    const takes = container.slotPolicy && policyTakes(container.slotPolicy);
+    if (takes) {
+      const { lines } = clampLines(ui, takes, side.w, 3, 14);
+      for (const line of lines) {
+        drawText(ui, line, side.x, y - 2, { size: 14, color: palette.muted });
+        y += 18;
+      }
+      y += 6;
+    }
+    // What one press does here, in the same words as beside the thing itself.
+    const shortcuts = storageShortcuts({
+      ...canisterView(state),
+      storage: container,
+      items: state.items.filter((i) => i.containerId === container.id),
+      gear: state.items.filter((i) => i.equipmentSlot),
+      definitionOf: itemDefinitionOf,
+    });
+    for (const [i, { id, label, itemId }] of shortcuts.entries()) {
+      const weapon = state.items.find((item) =>
+          itemId ? item.id === itemId : item.equipmentSlot === "hand",
+        ),
+        run = id.startsWith("fill-")
+          ? actions.useCanister &&
+            (() => actions.useCanister!(container.id, id))
+          : id.endsWith("-armour")
+            ? actions.swapOutfit && (() => actions.swapOutfit!(container.id))
+            : weapon &&
+              (id === "equip-weapon"
+                ? () => actions.equipItem(weapon.id)
+                : actions.transferItem &&
+                  (() => actions.transferItem!(weapon.id, container.id)));
+      if (!run) continue;
       drawButton(
         ui,
-        "swap-outfit-" + container.id,
-        !count
-          ? "Put what I’m wearing on the stand"
-          : worn
-            ? "Swap with what I’m wearing"
-            : "Put this on",
+        id + "-" + container.id,
+        label,
         { ...side, y, h },
         () => {
-          actions.swapOutfit!(container.id);
+          run();
           cancelHeld();
         },
         {
-          icon: "shirt",
-          variant: "primary",
-          disabled: pending || (!count && !worn),
+          icon: id.startsWith("fill-")
+            ? "fuel"
+            : id.endsWith("-armour")
+              ? "shirt"
+              : id === "equip-weapon"
+                ? "user-check"
+                : "download",
+          variant: i ? undefined : "primary",
+          disabled: pending,
         },
       );
       y += h + 12;
     }
+    // A rack or a stand is seen as a whole: nothing to search or to sort.
     if (
       !view &&
       (!short || beside || !personalHeader || f.tools || filtered(f))
@@ -3072,7 +3226,9 @@ export function createInventoryUI(
             ? "medkit"
             : effect.kind === "substance"
               ? "bowl"
-              : "battery-charging",
+              : effect.kind === "suit_oxygen"
+                ? "oxygen"
+                : "battery-charging",
         label:
           effect.kind === "heal_self"
             ? actions.useSupply
@@ -3080,9 +3236,11 @@ export function createInventoryUI(
               : "Use medkit…"
             : effect.kind === "substance"
               ? `Drink the ${d.name}`
-              : effect.kind === "reload_magazine"
-                ? "Reload equipment…"
-                : "Recharge equipment…",
+              : effect.kind === "suit_oxygen"
+                ? "Fill the oxygen of your suit"
+                : effect.kind === "reload_magazine"
+                  ? "Reload equipment…"
+                  : "Recharge equipment…",
         action: () => {
           if (!usedAtOnce(item.definitionId) || !actions.useSupply)
             return actions.openSupply?.(item.id);
@@ -3109,7 +3267,9 @@ export function createInventoryUI(
                 d.equipSlot === "back" &&
                 state.items.some((i) => i.equipmentSlot === "back")
                   ? "Swap backpack"
-                  : "Equip",
+                  : holdsWeapons(source?.slotPolicy) && d.equipSlot === "hand"
+                    ? STORAGE_SHORTCUTS["equip-weapon"]
+                    : "Equip",
               action: () => {
                 actions.equipItem(item.id);
                 cancelHeld();
@@ -3162,6 +3322,30 @@ export function createInventoryUI(
             askToTakeApart(ui, item, gives, () =>
               takeApart.run(item.id, part.id),
             );
+            cancelHeld();
+          },
+        });
+      }
+    const { fieldBench } = actions;
+    if (fieldBench && carried && !item.equipmentSlot)
+      for (const recipe of fieldRecipesWith(item.definitionId)) {
+        const missing = Object.entries(recipe.inputs).flatMap(([id, n]) => {
+          const more = n - looseUnits(state, id);
+          return more > 0
+            ? [`${more} ${nameText(inventoryDefinition(id).name)}`]
+            : [];
+        });
+        entries.push({
+          id: "field-bench-" + recipe.id,
+          icon: "wrench",
+          label: `Make ${recipe.output} ${nameText(inventoryDefinition(recipe.id).name)}`,
+          hint: `${recipe.ms / 1000} s`,
+          disabled: missing.length > 0,
+          reason: missing.length
+            ? `Also needs ${missing.join(", ")}`
+            : undefined,
+          action: () => {
+            fieldBench(recipe.id);
             cancelHeld();
           },
         });

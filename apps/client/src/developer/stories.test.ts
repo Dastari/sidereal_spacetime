@@ -4,6 +4,7 @@ import { DIALOGUES } from "@sidereal/content/stories/dialogues";
 import { QUESTS } from "@sidereal/content/stories/quests";
 import { REACTIONS } from "@sidereal/content/stories/reactions";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
+import { DEFINITION_KIND_SPECS } from "@sidereal/sim/content-definitions";
 import { createStoriesRoom } from "./stories";
 import type { DefinitionCalls } from "./definitions";
 
@@ -185,15 +186,15 @@ describe("createStoriesRoom", () => {
     };
     paint();
 
-    // Add a new line, undo and redo.
+    // Add a new page, undo and redo.
     const addLineHit = ui.hits.find(
       (h) => h.id === "developer-stories-tools-add-line",
     );
     expect(addLineHit).toBeDefined();
     addLineHit!.action?.();
-    expect(room.steps().undo?.label).toMatch(/Add line/);
+    expect(room.steps().undo?.label).toMatch(/Add page/);
     room.steps().undo!.run();
-    expect(room.steps().redo?.label).toMatch(/Add line/);
+    expect(room.steps().redo?.label).toMatch(/Add page/);
 
     // Switch to the real quest in the outliner and add a step + try it out.
     const questCmd = room
@@ -407,6 +408,152 @@ describe("createStoriesRoom", () => {
       ui.hits.some((h) => h.id === "developer-stories-node-node:orphan"),
     ).toBe(true);
 
+    room.close();
+    ui.dispose();
+  });
+
+  test("a new quest keeps its name, and its giver offers it with one press", async () => {
+    const ui = createDeveloperCanvas(stubCanvas());
+    const favour = {
+        ...DEFINITION_KIND_SPECS.quest.template("favour"),
+        giver: "keystone.gunsmith",
+      },
+      shared = stableStringify(DIALOGUES["guns-keystone"]!);
+    const store: Record<string, Record<string, object>> = {
+      quest: {
+        ...Object.fromEntries(
+          Object.entries(QUESTS).map(([id, quest]) => [
+            id,
+            { id, revision: "0", latest: 0, published: stableStringify(quest) },
+          ]),
+        ),
+        favour: {
+          id: "favour",
+          revision: "0",
+          latest: 0,
+          published: stableStringify(favour),
+        },
+      },
+      dialogue: {
+        "guns-keystone": {
+          id: "guns-keystone",
+          revision: "0",
+          latest: 0,
+          published: shared,
+        },
+        "general-keystone": {
+          id: "general-keystone",
+          revision: "0",
+          latest: 0,
+          published: stableStringify(DIALOGUES["general-keystone"]!),
+        },
+      },
+    };
+    const calls = {
+      definitionKinds: async () =>
+        JSON.stringify(
+          ["dialogue", "quest"].map((kind) => ({
+            kind,
+            may: ["definition.read", "definition.write", "definition.publish"],
+          })),
+        ),
+      definitions: async ({ kind }: { kind: string }) =>
+        JSON.stringify(Object.values(store[kind]!)),
+      definition: async () => JSON.stringify({ past: [] }),
+      saveDefinition: async (d: {
+        kind: string;
+        definitionId: string;
+        payloadJson: string;
+      }) => {
+        store[d.kind]![d.definitionId] = {
+          latest: 0,
+          ...store[d.kind]![d.definitionId],
+          id: d.definitionId,
+          revision: "1",
+          draft: d.payloadJson,
+          draftSha256: "sha",
+        };
+      },
+    } as unknown as DefinitionCalls;
+    let picked: readonly { id: string; run: () => void }[] = [],
+      room!: ReturnType<typeof createStoriesRoom>;
+    const kept = new Map<string, string>();
+    const enter = () => {
+      room = createStoriesRoom(ui, {
+        storage: {
+          getItem: (key) => kept.get(key) ?? null,
+          setItem: (key, value) => void kept.set(key, value),
+          removeItem: (key) => void kept.delete(key),
+        },
+        ask: async (q) => JSON.parse(await q(calls)),
+        choose: (_placeholder, items) => {
+          picked = items;
+        },
+        still: () => true,
+      });
+      room.open();
+    };
+    enter();
+    const settle = () => new Promise((r) => setTimeout(r, 20));
+    await settle();
+    ui.draw = () => room.draw({ x: 0, y: 0, w: 1440, h: 860 });
+    const hit = (id: string) => {
+      ui.fluid = true;
+      ui.invalidate();
+      ui.paint();
+      return ui.hits.find((h) => h.id === id);
+    };
+    const make = (name: string) => {
+      hit("developer-stories-list-add")!.action!();
+      picked.find((p) => p.id === "new-quest")!.run();
+      hit("developer-new-story-text")!.edit!.change(name);
+      hit("developer-new-story-accept")!.action!();
+    };
+    make("Lost crate");
+    // Leaving for another story saves it; the same name again makes a second one.
+    make("Lost crate");
+    await settle();
+    expect(store.quest!["lost-crate"]).toMatchObject({
+      draft: expect.stringContaining('"name":"Lost crate"'),
+    });
+    hit("developer-stories-form-tools-quest-offer")!.action!();
+    await settle();
+    expect(store.quest).toHaveProperty("lost-crate-2");
+    expect(hit("developer-stories-node-node:lost-crate-2-offer")).toBeTruthy();
+    // A conversation cannot come before the quest it speaks of, and says so.
+    const said = vi.fn();
+    ui.ctx.fillText = said;
+    hit("developer-stories-publish");
+    expect(said.mock.calls.map(([text]) => text).join(" ")).toMatch(
+      "Publish the quest “LOST CRATE” first",
+    );
+    // It is offered now.
+    room
+      .commands()
+      .find((c) => c.id === "story-quest-lost-crate-2")!
+      .run();
+    expect(hit("developer-stories-tools-add-step")).toBeTruthy();
+    expect(hit("developer-stories-form-tools-quest-offer")).toBeUndefined();
+    // Somebody who shares their words with others gets their own, and the others keep theirs.
+    const open = (id: string) =>
+      room
+        .commands()
+        .find((c) => c.id === `story-quest-${id}`)!
+        .run();
+    open("favour");
+    hit("developer-stories-form-tools-quest-offer")!.action!();
+    open("favour");
+    await settle();
+    expect(hit("developer-stories-form-tools-quest-offer")).toBeUndefined();
+    expect(store.dialogue!["keystone-gunsmith"]).toMatchObject({
+      draft: expect.stringContaining('"people":["keystone.gunsmith"]'),
+    });
+    expect(store.dialogue!["guns-keystone"]).not.toHaveProperty("draft");
+    // From the game back into the editor, it goes on where the author left.
+    room.close();
+    enter();
+    await settle();
+    expect(hit("developer-stories-fields-quest-meta-quest-name")).toBeTruthy();
     room.close();
     ui.dispose();
   });

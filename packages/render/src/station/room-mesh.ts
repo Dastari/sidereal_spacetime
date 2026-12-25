@@ -33,8 +33,10 @@ import {
   type StationLight,
   type StationWallCullPlane,
 } from "./geometry";
+import { createStationFloorShade, stationFloorShade } from "./floor-shade";
 import { stationGlowCards } from "./glow-cards";
 import {
+  STATION_LEAF_KINDS,
   stationRoomLayout,
   stationRoomStyle,
   stationSeed,
@@ -52,17 +54,6 @@ import {
 
 /** Same bit as cabin-lighting: lit by the deck's own light, not by the sun. */
 const COVERED = 0x10000000;
-
-/** Openings with leaves that slide. */
-export const STATION_LEAF_KINDS = new Set<StationOpening["kind"]>([
-  "sliding",
-  "glass",
-  "staff",
-  "cargo",
-  "blast",
-  "airlock",
-  "berth",
-]);
 
 /** How much of the deck's even light a room keeps beside its own lamps. */
 const AMBIENT: Record<StationRoomStyle, number> = {
@@ -353,6 +344,8 @@ export function* stationRoomSteps(
       `station:${roomId}:${name}`,
       scene,
       turnOf(room.wing),
+      // Walls, floor and furniture are drawn in the batches of the room.
+      !fromSpace && material === materials.solid,
     );
     triangles += geometry.triangles;
     for (const mesh of meshes) {
@@ -531,6 +524,7 @@ export function* stationRoomSteps(
       piece = pieces.fixture[kind] ?? pieces.box;
     items.push({
       at,
+      turn,
       draw: (solid, _clear, far) =>
         piece(solid.at(at[0], at[1], raisedM, turn), {
           id,
@@ -560,6 +554,7 @@ export function* stationRoomSteps(
     ).entries()) {
       const item: StationFurnitureItem = {
           at: wingToStation(wing, [row[1], row[2]]),
+          turn,
           draw: (solid, clear, far) =>
             dress(solid.at(x, y, 0, turn), clear.at(x, y, 0, turn), {
               row,
@@ -757,6 +752,19 @@ export function* stationRoomSteps(
   finish(glass, "furniture:glass", "effect", materials.clear);
   const furnished = yield* furniture(),
     initialSides: StationRoomView["sides"] = [];
+  if (!fromSpace) {
+    const shade = createStationFloorShade(
+      scene,
+      `station:${roomId}:shade`,
+      materials.shade,
+      stationFloorShade(layout.sides, furnished.feet),
+    );
+    if (shade) {
+      shade.parent = node;
+      shade.layerMask |= COVERED;
+      setMeshRole(shade, "effect");
+    }
+  }
   for (const { side, full, low } of drawn) {
     yield node;
     const whole = full(),

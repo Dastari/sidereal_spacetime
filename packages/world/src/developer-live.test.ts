@@ -5,13 +5,16 @@ import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
 import * as worldModule from "./index";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { newSystemMap } from "@sidereal/content/system-map";
+import { PUMP_ID } from "@sidereal/content/service-depots";
 import { stationCameras } from "@sidereal/content/station-cameras";
 import { stationServicesOf } from "@sidereal/content/station-services";
 import { parseStationPlanBlueprint } from "@sidereal/sim/station-draft";
+import { stationPosts } from "@sidereal/sim/station-posts";
 import { stationStructureFor } from "./station-plans";
 import { stationPower } from "./station-power";
 import { SERVICE_DEPOTS } from "@sidereal/content/star-systems";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
+import { FITTED_STORAGE } from "@sidereal/sim/fitted-storage";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { updateShipWorldPose } from "./eva-docking";
 import { issueSocketStock } from "./ship-cargo-operator";
@@ -533,6 +536,19 @@ describe("stations and people", () => {
     expect(refused({ ...stock, quantity: most + 1 })).toMatch("No more than");
     undo(set.operationId);
     expect(general().shelves[0]!.quantity).toBe(shelf!.quantity);
+
+    // The pumps at the berths have a tank, but no door.
+    const pump = () => shopsOf().find((s) => s.id === PUMP_ID)!;
+    const [tank] = pump().shelves;
+    expect(pump().open).toBeUndefined();
+    does({
+      ...{ do: "stock", id: id!, shopId: PUMP_ID, quantity: 7 },
+      ...{ definitionId: tank!.definitionId, quality: tank!.quality },
+    });
+    expect(pump().shelves[0]!.quantity).toBe(7);
+    expect(refused({ ...shop, do: "shop", shopId: PUMP_ID, open: false })).toBe(
+      "There is no such shop on this station",
+    );
   });
 
   test("a person goes to a station and back to where they stood", () => {
@@ -809,6 +825,73 @@ describe("stations and people", () => {
     ).toBe("The Wharf");
     expect(history()[0]?.undoes).toBe(applied.operationId);
   });
+
+  test("other people come to a station that is in use, but never into somebody's place", () => {
+    grant(admin, "developer.design");
+    // A name of its own: compiled plans are kept by station and revision.
+    const { id } = does({
+      ...{ do: "make", kind: "station", design: DESIGN, name: "Shift post" },
+      to: at(9000, 0),
+    });
+    const host = () => db().stationPlanHost.stationId.find(id);
+    does({ do: "stage", id: id!, stage: "public" });
+    const publish = (kind: string, commands: readonly unknown[]) => {
+      const draftId = randomUUID();
+      for (const [n, what] of [
+        { do: "open", kind, name: "Next shift", design: KEYSTONE_PLAN.id },
+        { do: "edit", commands },
+        { do: "publish" },
+      ].entries())
+        run(admin.session, (ctx) =>
+          worldModule.developerDraftChange(ctx, {
+            draftId,
+            operationId: "shift-draft-" + String(++operations),
+            expectedRevision: BigInt(n),
+            changeJson: JSON.stringify(what),
+          }),
+        );
+    };
+    const gate = stationPosts(KEYSTONE_PLAN).find(
+      (post) => post.id === "arrivals-gate",
+    )!;
+    if (!("at" in gate.place)) throw new Error("The gate guard stands");
+    const [x, y] = gate.place.at,
+      { deck } = gate.place,
+      next = [x + 1.5, y] as const;
+    publish("people", [
+      { do: "put", post: { ...gate, place: { ...gate.place, at: next } } },
+    ]);
+    const shift: DeveloperChange = {
+      ...{ do: "design", kind: "station", id: id! },
+      design: "keystone@1000001",
+    };
+    // A player, a production line: in use.
+    does({
+      ...{ do: "stand", id: player.characterId },
+      to: { vesselId: id!, deck, x: next[0], y: next[1] },
+    });
+    db().factoryLine.insert({
+      ...{ id: "line", instanceId: id!, deckId: "deck-2", designId: "smelter" },
+      ...{ name: "Line", x: 0, y: 0, layoutJson: "{}", createdMicros: 1n },
+    });
+    expect(refused(shift)).toMatch("Player is where Gate guard will be");
+    const own = db().character.id.find(player.characterId);
+    db().character.id.update({ ...own, localY: own.localY - 2 });
+    const applied = does(shift);
+    expect(applied.lines.join()).toContain("Only the people change");
+    expect(host().planRevision).toBe(1_000_001);
+    expect(db().character.id.find(player.characterId).shipId).toBe(id);
+    undo(applied.operationId);
+    expect(host().planRevision).toBe(1);
+
+    // One other thing in the same revision, and it is a new layout again.
+    publish("station", [
+      { do: "set-room", id: "wharf", patch: { name: "The Main Wharf" } },
+    ]);
+    expect(refused({ ...shift, design: "keystone@1000002" })).toMatch(
+      "Player is on",
+    );
+  });
 });
 
 describe("apply published developer:vessel design to a live ship", () => {
@@ -1020,6 +1103,7 @@ describe("apply published developer:vessel design to a live ship", () => {
       createdMicros: 1n,
       revision: 1n,
       heldJson: "",
+      newShipJson: "",
     });
     expect(refused(applyReq)).toMatch("build job");
     db().shipBuildQueue.shipId.delete(admin.shipId);
@@ -1118,15 +1202,15 @@ describe("apply published developer:vessel design to a live ship", () => {
     ) as { prefab: { document: unknown } };
     const binding = { doc: readShipPrefab(rawInst.prefab.document) };
     const sockets = prefabCargoSockets(binding.doc, 0, catalog);
-    expect(sockets.length).toBeGreaterThanOrEqual(1);
+    const plainBox = sockets.find((s) => !FITTED_STORAGE[s.designId])!;
 
-    // Stock an item into the first storage socket so we can verify its exact UUID is preserved
+    // Stock an item into a storage that takes everything so we can verify its exact UUID is preserved
     let stockedContainerId = "";
     world.harness.withReducerTx(world.operatorAuth, (ctx) => {
       stockedContainerId = issueSocketStock(
         ctx,
         admin.shipId,
-        sockets[0]!.key,
+        plainBox.key,
         "Hold Storage",
         JSON.stringify(["medkit"]),
       );

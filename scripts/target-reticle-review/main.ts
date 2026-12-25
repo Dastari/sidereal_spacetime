@@ -4,7 +4,8 @@
  *   npx vite --config scripts/target-reticle-review/vite.config.ts --port 5399
  *   /scripts/target-reticle-review/index.html?scene=scanned
  *
- * Scenes: scanned, unscanned, locked, offscreen, gone, planet, moving. */
+ * Scenes: scanned, unscanned, locked, offscreen, gone, planet, moving, and tip:
+ * guns aimed beside a thing with a tooltip. */
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -137,6 +138,42 @@ const actions: GameUIActions = {
             },
     ),
 };
+if (mode === "tip") {
+  const at = { x: 0.52, y: 0.3 };
+  state.objectDetails = undefined;
+  state.shipHud!.weapons = {
+    selected: "guns",
+    guns: { count: 2 },
+    missiles: { count: 0 },
+  };
+  actions.readOverlay = () => ({
+    origin: { x: 0.5, y: 0.47 },
+    pointer: at,
+    arc: 1,
+    range: 400,
+    effective: 280,
+    distance: 28,
+    damage: 1,
+    inside: true,
+    edges: [],
+    outer: [],
+    inner: [],
+    contacts: [],
+  });
+  actions.objectTip = () => ({
+    anchor: {
+      x: innerWidth * at.x - 8,
+      y: innerHeight * at.y - 8,
+      w: 16,
+      h: 16,
+    },
+    name: "Copper ore",
+    rows: [
+      { id: "collect", label: "Bring it aboard", key: "E", allowed: true },
+      { id: "leave", label: "Leave the helm", allowed: true },
+    ],
+  });
+}
 createGameUI(canvas, scene, state, actions);
 
 const started = performance.now();

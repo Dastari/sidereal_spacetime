@@ -258,21 +258,32 @@ export interface BannerProps {
   readonly actions?: readonly SurfaceAction[];
   readonly dismiss?: () => void;
 }
-/** A standing condition for the whole screen, in the page rather than over it.
- * Returns the height used. */
-export function drawBanner(ui: CanvasUI, id: string, r: Rect, p: BannerProps) {
-  const tone = colors[p.tone ?? "primary"];
+function bannerLayout(ui: CanvasUI, w: number, p: BannerProps) {
   const h0 = rowHeight(ui, 30);
   const widths = (p.actions ?? []).map((a) =>
     Math.max(76, textWidth(ui, a.label, 14) + 28),
   );
   const actionsW = widths.reduce((a, b) => a + b + 8, 0);
   const closeW = p.dismiss ? h0 + 4 : 0;
-  const inline = r.w - actionsW - closeW - 56 > 240;
-  const textW = r.w - 56 - closeW - (inline ? actionsW : 0);
+  const inline = w - actionsW - closeW - 56 > 240;
+  const textW = w - 56 - closeW - (inline ? actionsW : 0);
   const textH = 20 + proseHeight(ui, p.text ?? "", textW, 13);
   const h =
     20 + Math.max(textH, inline ? h0 : 0) + (!inline && actionsW ? h0 + 6 : 0);
+  return { h, h0, widths, actionsW, closeW, inline, textW };
+}
+/** The height `drawBanner` will use at this width. */
+export const bannerHeight = (ui: CanvasUI, w: number, p: BannerProps) =>
+  bannerLayout(ui, w, p).h;
+/** A standing condition for the whole screen, in the page rather than over it.
+ * Returns the height used. */
+export function drawBanner(ui: CanvasUI, id: string, r: Rect, p: BannerProps) {
+  const tone = colors[p.tone ?? "primary"];
+  const { h, h0, widths, actionsW, closeW, inline, textW } = bannerLayout(
+    ui,
+    r.w,
+    p,
+  );
   const box = { ...r, h };
   const c = ui.ctx;
   c.save();

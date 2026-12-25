@@ -3,6 +3,9 @@
 import { beforeAll, expect, test } from "vitest";
 import * as worldModule from "./index";
 import {
+  orderBill,
+  orderedStats,
+  orderLength,
   pieceBill,
   RESEARCH_LEVEL,
   STUDY_BILL,
@@ -14,6 +17,7 @@ import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { freshProgress } from "./progression";
 import { ownResearch } from "./research";
+import { checkItemRolls } from "./item-rolls";
 import { giveItems } from "./rules/quests";
 import { shipMotionOf } from "./ship-motion";
 import { placeOnStation } from "./station-plan-host";
@@ -131,6 +135,45 @@ test("a spare piece and two hours teach the set, and ten minutes make a piece of
     source: "crafted",
   });
   expect(() => collect()).toThrow(/Nothing/);
+  // Custom Order: the stats somebody names, for twice the material.
+  const bill = orderBill(pieceBill(GLOVES)!),
+    wanted = orderedStats(GLOVES).slice(-orderLength(GLOVES)).reverse(),
+    order4 = (stats: readonly string[]) =>
+      mine((ctx) =>
+        worldModule.startCustomOrder(ctx, {
+          definitionId: GLOVES,
+          stats: [...stats],
+          ...order(ctx),
+        }),
+      );
+  give(bill);
+  expect(() => order4(wanted)).toThrow(/Learn/);
+  operator((ctx) =>
+    ctx.db.characterTalent.insert({
+      key: JSON.stringify([me, "custom-order"]),
+      characterId: me,
+      node: "custom-order",
+      learnedMicros: 0n,
+    }),
+  );
+  for (const wrong of [
+    wanted.slice(1),
+    [...wanted.slice(1), wanted[1]!],
+    [...wanted.slice(1), "damage"],
+  ])
+    expect(() => order4(wrong)).toThrow(/Choose/);
+  order4(wanted);
+  for (const id of Object.keys(bill)) expect(units(id), id).toBe(0);
+  world.advanceMicros(600_000_000n);
+  collect();
+  const made = db().itemRoll.itemId.find(
+      has(GLOVES).find((i) => i.id !== gloves.id).id,
+    ),
+    stats = Object.keys(JSON.parse(made.statsJson)).slice(1);
+  expect(stats.length).toBeGreaterThan(0);
+  expect(stats).toEqual(wanted.slice(0, stats.length));
+  // The operator's check rolls it again from its seed and finds the same.
+  operator((ctx) => checkItemRolls(ctx));
   // What is known is not studied again.
   give({ [BOOTS]: 1 });
   expect(() => study(has(BOOTS)[0].id)).toThrow(/already/);

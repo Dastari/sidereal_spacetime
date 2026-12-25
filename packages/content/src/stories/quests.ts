@@ -56,7 +56,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
           ],
         },
         leads: "station:keystone",
-        text: "Ask Keystone for a berth",
+        text: "Request docking at Keystone",
       },
       {
         id: "dock",
@@ -345,6 +345,94 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
     ],
     reward: { credits: 170, experience: 40 },
   },
+  // Tumbe, the outpost behind the gate. What is asked for there can be done there, but for one errand.
+  "ice-for-the-pumps": {
+    name: "Ice, not snow",
+    summary:
+      "The pumps on Tumbe need water, and water comes there as ice. {person:tumbe.fuel-hand} wants {item:water-ice|ten pieces of ice} from the rocks at Gregale, north of the gate.",
+    giver: "tumbe.fuel-hand",
+    level: 1,
+    repeatMinutes: 60,
+    steps: [
+      {
+        id: "ice",
+        kind: "bring",
+        item: "water-ice",
+        count: 10,
+        text: "Bring ten pieces of ice from the rocks at Gregale",
+      },
+    ],
+    reward: { credits: 240, experience: 40 },
+  },
+  "something-knocks": {
+    name: "Something knocks",
+    summary:
+      "Something knocks in the pipes of Tumbe, and in the plant room it sounds as if it came from everywhere. {person:tumbe.plant-hand} wants to know in which room it is loudest.",
+    giver: "tumbe.plant-hand",
+    level: 1,
+    repeatMinutes: 45,
+    steps: [
+      {
+        id: "quay",
+        kind: "visit",
+        place: "tumbe.quay",
+        seconds: 10,
+        text: "Stand still on the fuel quay and listen",
+      },
+      {
+        id: "bunks",
+        kind: "visit",
+        place: "tumbe.bunks",
+        seconds: 10,
+        text: "Listen in the bunk room",
+      },
+      {
+        id: "wash",
+        kind: "visit",
+        place: "tumbe.wash",
+        seconds: 10,
+        text: "Listen in the wash room",
+      },
+    ],
+    reward: { credits: 130, experience: 20 },
+  },
+  "floor-of-ships": {
+    name: "A floor made of ships",
+    summary:
+      "The floor of {place:tumbe.bay} is made of ships that did not come back, and three plates are missing. Take three things out of wrecks and tell {person:tumbe.freight} where the good metal lies. You keep what you find.",
+    giver: "tumbe.freight",
+    level: 1,
+    repeatMinutes: 45,
+    fails: ["fallen"],
+    steps: [
+      {
+        id: "salvage",
+        kind: "deed",
+        deed: "salvage",
+        count: 3,
+        text: "Take three things out of wrecks",
+      },
+    ],
+    reward: { credits: 260, experience: 50 },
+  },
+  "paid-for-three": {
+    name: "Paid for three",
+    summary:
+      "{person:tumbe.outpost-trader} has paid for three loads, and two came through the gate. {person:keystone.berth-steward} on the wharf of Keystone sees every hauler come and go. Show the papers there, and bring the answer back.",
+    giver: "tumbe.outpost-trader",
+    level: 1,
+    gives: [{ item: "data-pad", count: 1 }],
+    steps: [
+      {
+        id: "ask",
+        kind: "talk",
+        person: "keystone.berth-steward",
+        takes: { item: "data-pad", count: 1 },
+        text: "Show the papers to the berth steward on Keystone",
+      },
+    ],
+    reward: { credits: 400, experience: 80 },
+  },
   // One story in four jobs. Each opens the next, and nothing in it can be lost for good.
   "short-weight": {
     name: "Short weight",
@@ -357,9 +445,9 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
       {
         id: "scales",
         kind: "visit",
-        place: "keystone.cargo",
+        place: "keystone.inspect",
         seconds: 10,
-        text: "Watch the scales in the cargo bay",
+        text: "Watch the scales in Cargo inspection",
       },
       {
         id: "list",

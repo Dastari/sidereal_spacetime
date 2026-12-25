@@ -6,7 +6,7 @@ import {
   updatePart,
 } from "./ship-parts-kept";
 import { ABILITY_RULES } from "@sidereal/content/progression";
-import { pushedParts } from "./ability-state";
+import { jumpKeepsGuns, pushedParts } from "./ability-state";
 import { prepareRepairBays } from "./repair-bay";
 import { isRunningDark } from "./ship-running-dark";
 import {
@@ -60,6 +60,7 @@ import {
 } from "./factory-power";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
+import { freighterCruises } from "./freighters";
 import { captainCruises } from "./pirate-ships";
 import { isShipCrew } from "./ship-crew-access";
 import { visitorSeesMount } from "./visitor-ship";
@@ -85,6 +86,7 @@ import {
 import {
   savePowerMeter,
   shownFuel,
+  shownGrid,
   shownPower,
   shownTanks,
   syncFuel,
@@ -761,6 +763,7 @@ export function stepShipPower(
   const hasTransit = tableNonEmpty(ctx.db.shipTransit);
   const hasAutopilot = tableNonEmpty(ctx.db.shipAutopilot);
   const hasCaptains = tableNonEmpty(ctx.db.pirateShip);
+  const hasFreighters = tableNonEmpty(ctx.db.freighter);
   const hasAfterburner = tableNonEmpty(ctx.db.shipAfterburner);
   const hasJumpDrive = tableNonEmpty(ctx.db.shipJumpDrive);
   const hasDamage = tableNonEmpty(ctx.db.shipComponentDamage);
@@ -958,10 +961,16 @@ export function stepShipPower(
     const captain = hasCaptains
         ? ctx.db.pirateShip?.shipId.find(shipId)
         : undefined,
-      captained = !!captain && captain.stage !== "beaten";
+      freighter = hasFreighters
+        ? ctx.db.freighter?.shipId.find(shipId)
+        : undefined,
+      captained =
+        (!!captain && captain.stage !== "beaten") ||
+        (!!freighter && freighter.stage !== "beaten");
     const mode =
       fieldActive ||
       (!!captain && captainCruises(ctx.db, captain)) ||
+      (!!freighter && freighterCruises(ctx.db, freighter)) ||
       autopilot?.stage === "Cruising" ||
       (actor &&
         command &&
@@ -977,6 +986,7 @@ export function stepShipPower(
       !captained &&
       !station?.occupantId &&
       (ctx.db.shipDefense?.shipId.find(shipId)?.untilMicros ?? 0n) <= now;
+    const jumpsShooting = hasJumpDrive && jumpKeepsGuns(ctx.db, shipId);
     const { fuel, devices, isolated } = prepareShipPowerDevices(
       ctx.db,
       shipId,
@@ -984,7 +994,7 @@ export function stepShipPower(
       installed,
       atRest ? "rest" : mode,
       fieldActive,
-      { hasRunningDark, hasDeviceSwitch },
+      { hasRunningDark, hasDeviceSwitch, guns: jumpsShooting },
     );
     const driveSupply = applyPropulsionLoad(
       ctx.db,
@@ -1078,13 +1088,28 @@ export function stepShipPower(
             devices,
             isolated,
             fieldActive,
+            (otherId) => {
+              const other = ctx.db.constructionInstance.id.find(otherId),
+                binding = other && prefabBindingOf(other);
+              return binding
+                ? (compile(ctx, { instance: other, binding }).input ??
+                    undefined)
+                : undefined;
+            },
           )
         : undefined;
     const lines = hasFactoryLoad ? shipLinesDevice(ctx, shipId) : undefined;
     const jumpDrive = hasJumpDrive
       ? shipJumpDriveDevice(ctx.db, shipId)
       : undefined;
-    const shore = shorePowerFor(ctx.db, shipId, devices, installed, lines);
+    const shore = shorePowerFor(
+      ctx.db,
+      shipId,
+      devices,
+      installed,
+      lines,
+      jumpDrive,
+    );
     // What feeds machines and belts: reactors that run, or the berth. Never the battery alone.
     const feeding = shore
       ? [shore]
@@ -1251,7 +1276,11 @@ export function stepShipPower(
       capacityHp,
       charging ? rechargePerS : 0,
       delayS,
-      mode === "combat" && corePowered && emitter && generator,
+      mode === "combat" &&
+        corePowered &&
+        emitter &&
+        generator &&
+        !jumpsShooting,
       { ...shieldFlags, preReadSectors: shieldSectors },
     );
     const supplyJson = JSON.stringify(supply);
@@ -1294,6 +1323,7 @@ export function stepShipPower(
           POWER_STEP_SECONDS,
         reserve: !!deviceById.get(state.id)?.reserve,
       })),
+      next,
       tick,
       // Also the last figures of a ship that comes to rest.
       solveChanged || (!figuresChanged && !chargeChanged),
@@ -1671,18 +1701,6 @@ export const powerDeviceProjection = t.row("ShipPowerDeviceStatus", {
   /** Watts into a store, or out of it when negative. */
   flowW: t.f64(),
 });
-/** The sender's active character sits at the helm of this ship. */
-function pilotsShip(
-  ctx: ReadContext,
-  shipId: string,
-  actors = activeCharacterListFor(ctx.db, ctx.sender),
-) {
-  return actors.some(
-    ({ id }) =>
-      ctx.db.constructionPilotSeat.characterId.find(id)?.shipId === shipId ||
-      ctx.db.station.shipId.find(shipId)?.occupantId === id,
-  );
-}
 const shorts = new Map<string, { supplyJson: string; shortJson: string }>();
 /** Written by the solve only when it changes, so this is read once and kept. */
 function shortOf(shipId: string, supplyJson: string) {
@@ -1708,29 +1726,20 @@ function shortOf(shipId: string, supplyJson: string) {
   }
   return known.shortJson;
 }
-/** `tick` is the last solve for the pilot, whose client paces steering by it. For everybody else
- * it is the last solve that changed something, so the row changes only with its figures and the
- * view does not run at every step (#512). */
+const NOTHING = { energyJ: 0, generationW: 0, demandW: 0 };
+/** The state of the grid at once, its figures at most once a second: for a pilot in flight this view
+ * otherwise runs at every step (#512, #616). `tick` is the last solve that changed the state. Nobody
+ * reads `networksJson` here any more; a published column stays. */
 export function ownShipPower(ctx: ReadContext) {
-  const { ids, actors } = readableShipsWithActors(ctx),
-    owned = ownedShips(ctx);
+  const { ids, actors } = readableShipsWithActors(ctx);
   return [...ids].flatMap((id) => {
     const row = currentShipPower(ctx, id);
     if (!row) return [];
-    const { tick } = pilotsShip(ctx, id, actors)
-      ? row
-      : ctx.db.shipPowerState.shipId.find(id)!;
-    const {
-      shipId,
-      instanceRevision,
-      energyJ,
-      generationW,
-      demandW,
-      brownout,
-      corePowered,
-      networksJson,
-      supplyJson,
-    } = row;
+    const { tick } = ctx.db.shipPowerState.shipId.find(id)!;
+    const { shipId, instanceRevision, brownout, corePowered, supplyJson } = row;
+    const { energyJ, generationW, demandW } = isDark(row)
+      ? NOTHING
+      : (shownGrid(ctx.db, id) ?? row);
     const reads =
       ctx.db.ship.id.find(id)?.owner.isEqual(ctx.sender) ||
       actors.some((actor) => isShipCrew(ctx, actor, id));
@@ -1744,8 +1753,7 @@ export function ownShipPower(ctx: ReadContext) {
         demandW,
         brownout,
         corePowered,
-        // A network has the name of one of its parts, which may stand in a room a guest does not see.
-        networksJson: owned.has(id) ? networksJson : "[]",
+        networksJson: "[]",
         shortJson: reads ? shortOf(shipId, supplyJson) : "",
       },
     ];
@@ -1817,10 +1825,13 @@ function jumpDriveLoadDevice(): PowerDevice {
     capacityJ: 0,
     dischargeW: 0,
     chargeW: 0,
-    priority: 3,
+    priority: JUMP_DRIVE_PRIORITY,
     surge: true,
   };
 }
+/** Where the drive and the weapons stand when power is short (`shipPowerPriority`). */
+const JUMP_DRIVE_PRIORITY = 3,
+  WEAPON_PRIORITY = 5;
 
 /** Active jump-drive power load for `stepShipPower`, or undefined when idle/in-light/cooling. */
 function shipJumpDriveDevice(
@@ -1836,6 +1847,53 @@ function shipJumpDriveDevice(
 }
 
 const SHORE_POWER_DEVICE_ID = "shore-power";
+const SHORE_POWER_DEVICE: Omit<PowerDevice, "generationW"> = {
+  id: SHORE_POWER_DEVICE_ID,
+  definition: SHORE_POWER_DEVICE_ID,
+  alive: true,
+  demandW: 0,
+  idleW: 0,
+  capacityJ: 0,
+  dischargeW: 0,
+  chargeW: 0,
+  priority: 0,
+};
+/** Whether nothing aboard gives power: no reactor runs and nothing is stored. A dead ship can wake
+ * only while a reactor or a battery is still in one piece. */
+export function shipPowerIsDead(ctx: Pick<Context, "db">, shipId: string) {
+  const instance = ctx.db.constructionInstance.id.find(shipId),
+    binding = instance && prefabBindingOf(instance);
+  if (!instance || !binding) return { dead: false, canWake: false };
+  const installed = devicesOf(ctx.db, shipId),
+    { devices } = prepareShipPowerDevices(
+      ctx.db,
+      shipId,
+      compile(ctx, { instance, binding }),
+      installed,
+      "combat",
+      false,
+      {},
+    );
+  return {
+    dead:
+      !ctx.db.shipPowerState.shipId.find(shipId)?.corePowered &&
+      installed.every((d) => !d.running && d.energyJ < 1),
+    canWake: devices.some(
+      (d) => d.alive && (d.generationW > 0 || (d.capacityJ > 0 && !d.reserve)),
+    ),
+  };
+}
+/** The time of an emergency is over, and whatever a battery got meanwhile is gone with it. */
+export function endEmergencyPower(ctx: Context, shipId: string) {
+  ctx.db.emergencyPower.shipId.delete(shipId);
+  const stores = devicesOf(ctx.db, shipId).filter((d) => d.energyJ > 0);
+  saveCharge(
+    ctx.db,
+    shipId,
+    stores.map(({ id }) => ({ id, energyJ: 0 })),
+  );
+  wakeShipPower(ctx.db, shipId);
+}
 /** While a berth holds the ship and none of its own reactors runs, the station feeds it (#1220). */
 function shorePowerFor(
   db: Db,
@@ -1843,7 +1901,19 @@ function shorePowerFor(
   devices: readonly PowerDevice[],
   installed: readonly { mountId: string; energyJ: number; running: boolean }[],
   lines?: PowerDevice,
+  jumpDrive?: PowerDevice,
 ): PowerDevice | undefined {
+  // Emergency Restart (#1465): the same feed for a few seconds, without a berth. It charges nothing.
+  if (db.emergencyPower?.count() && db.emergencyPower.shipId.find(shipId))
+    return {
+      ...SHORE_POWER_DEVICE,
+      generationW: [...devices, lines, jumpDrive].reduce(
+        (sum, d) =>
+          sum + (d?.alive ? (d.generationW > 0 ? d.idleW : d.demandW) : 0),
+        // One watt more, or the sum may miss the last device by a rounding.
+        1,
+      ),
+    };
   if (!isShipClamped(db, shipId)) return undefined;
   const state = new Map(installed.map((r) => [r.mountId, r]));
   if (
@@ -1853,18 +1923,10 @@ function shorePowerFor(
   )
     return undefined;
   return {
-    id: SHORE_POWER_DEVICE_ID,
-    definition: SHORE_POWER_DEVICE_ID,
-    alive: true,
-    demandW: 0,
-    idleW: 0,
+    ...SHORE_POWER_DEVICE,
     generationW:
       shorePowerW(devices, (id) => state.get(id)?.energyJ ?? 0) +
       (lines?.demandW ?? 0),
-    capacityJ: 0,
-    dischargeW: 0,
-    chargeW: 0,
-    priority: 0,
   };
 }
 /** The largest net of the ship: a cut cable keeps the rest without power, as always. */
@@ -1913,7 +1975,12 @@ function prepareShipPowerDevices(
   installed: readonly { id: string; mountId: string }[],
   mode: "combat" | "cruise" | "rest",
   fieldActive: boolean,
-  flags?: { hasRunningDark?: boolean; hasDeviceSwitch?: boolean },
+  flags?: {
+    hasRunningDark?: boolean;
+    hasDeviceSwitch?: boolean;
+    /** Parting Shot: the weapons go before the jump drive, and the shields get nothing. */
+    guns?: boolean;
+  },
 ) {
   const meta = compiledMetaOf(compiled);
   const fuel = mode === "cruise" ? meta.cruiseFuel : meta.combatFuel;
@@ -1955,6 +2022,11 @@ function prepareShipPowerDevices(
       d.generationW = d.demandW = d.idleW = 0;
     }
   }
+  if (flags?.guns)
+    for (const d of devices)
+      if (d.definition.startsWith("shield-")) d.demandW = d.idleW = 0;
+      else if (d.priority === WEAPON_PRIORITY)
+        d.priority = JUMP_DRIVE_PRIORITY - 0.5;
   const pushed = pushedParts(db, shipId);
   if (pushed.size)
     for (const d of devices)
@@ -1971,6 +2043,8 @@ export function availableJumpDrivePowerKw(
   /** Without a clock, in a view, every disruption on record counts. */
   ctx: Pick<ReadContext, "db"> & { timestamp?: Context["timestamp"] },
   shipId: string,
+  /** Reckon with Parting Shot. */
+  guns = false,
 ): number {
   // Nothing here writes.
   const db = ctx.db as Db;
@@ -2002,6 +2076,7 @@ export function availableJumpDrivePowerKw(
     installed,
     fieldActive ? "cruise" : "combat",
     fieldActive,
+    { guns },
   );
   const now = ctx.timestamp?.microsSinceUnixEpoch ?? 0n;
   const disrupted = new Set(

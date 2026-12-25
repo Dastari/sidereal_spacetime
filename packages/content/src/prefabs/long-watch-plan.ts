@@ -38,7 +38,7 @@ const OUTLINE: Pt[] = [
 ];
 export const LONG_WATCH_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "cw.m.cutter-plan",
-  revision: 2,
+  revision: 4,
   name: "Long Watch",
   description:
     "Cutter of the Common Watch: who is brought in goes lock, desk, cell, and never through the crew's rooms.",
@@ -86,7 +86,11 @@ export const LONG_WATCH_PLAN: ShipPrefabDocumentV1 = prefab({
       room("cells", "QUARTERS", "quarters", [5, 1, 9, 5]),
       room("wash", "WASHROOM", "corridor", [9, 1, 11, 5]),
       room("mess", "BRIEFING ROOM", "galley", [11, 1, 17, 5]),
-      room("arms", "ARMORY", "armory", [17, 1, 20, 5]),
+      // Crates for the guns, two doors from the airlock.
+      {
+        ...room("arms", "ARMORY", "cargo", [17, 1, 20, 5]),
+        cargoGrid: [17, 3, 20, 5] as [number, number, number, number],
+      },
       room("bridge", "BRIDGE", "bridge", [20, -5, 26, 5]),
     ],
     {
@@ -119,7 +123,7 @@ export const LONG_WATCH_PLAN: ShipPrefabDocumentV1 = prefab({
     door("d-desk-lock", [16, -3], [16, -2], "door.airlock"),
     edge("g-mess-b", [15, 1], [17, 1], "wall.glazed"),
     door("d-mess-arms", [17, 2], [17, 3], "door.blast"),
-    door("d-arms", [18, 1], [20, 1], "door.blast"),
+    door("d-arms", [19, 1], [20, 1], "door.blast"),
     door("d-arms-bridge", [20, 2], [20, 3], "door.blast"),
   ],
   mounts: [
@@ -147,7 +151,6 @@ export const LONG_WATCH_PLAN: ShipPrefabDocumentV1 = prefab({
     module("command", "console.command.sm", [21.5, 1.5]),
     module("sensors", "console.sensor.sm", [22.5, -2.5]),
     module("core", "computer-core.md", [20, 3], "fore"),
-    module("ammo", "magazine.ballistic.md", [18, 4], "starboard"),
   ],
   armed: [
     armed("turret", "turret", "LG", [5, -1.5], "fore", "autocannon.md"),
@@ -188,12 +191,12 @@ export const LONG_WATCH_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("cold-store", "cabin.cold-store", [12.7, 4.15], "starboard"),
     fixture("mess", "cabin.mess.3", [14.2, 1.75], "fore"),
     fixture("cell-bed-a", "cabin.cell.bed", [8.2, -4.8], "port"),
-    fixture("cell-toilet-a", "cabin.cell.toilet", [9.05, -2.7], "aft"),
+    fixture("cell-toilet-a", "cabin.cell.toilet", [8.2, -2.75], "fore"),
     fixture("cell-bed-b", "cabin.cell.bed", [10.2, -4.8], "port"),
     fixture("cell-toilet-b", "cabin.cell.toilet", [10.2, -2.75], "fore"),
     fixture("custody", "cabin.desk.custody", [13, -3.85], "port"),
-    fixture("arms-1", "cabin.locker.gun", [17.2, 3.05], "fore"),
-    fixture("arms-2", "shipyard.equipment.wall-locker", [17.2, 1.2], "fore"),
+    fixture("arms-1", "cabin.locker.gun", [17.95, 1.2], "port"),
+    fixture("arms-2", "shipyard.equipment.wall-locker", [17.2, 1.2], "port"),
     fixture("chair", "shipyard.equipment.pilot-seat", [23, -0.5], "fore"),
   ],
   wakeBeside: "bunk-a",

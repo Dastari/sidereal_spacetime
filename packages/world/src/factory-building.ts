@@ -265,9 +265,12 @@ export function buildFactoryLine(
     if (Object.keys(homeless).length)
       fail(
         `Your pack has no room for ${goodsText(a, homeless)}` +
-          (stores.some(({ storeId }) => removed.includes(storeId))
-            ? ". Leave one crate here until last, and they go into it"
-            : ", and no crate here has either"),
+          (layout.stores.length ||
+          !stores.some(({ storeId }) => removed.includes(storeId))
+            ? ", and no crate here has either"
+            : back.length > 1
+              ? ". Leave one crate here until last, and they go into it"
+              : ". Make room in it first"),
       );
     changePack(ctx, a, taken, "factory-building", sourceOf);
     if (
@@ -440,7 +443,7 @@ export function unloadFactoryMachine(
           (berth?.phase === "docked" ? berth.stationId : undefined);
         if (!stationId)
           return fail(
-            "This is too heavy to carry. Dock at a station, and it goes to the Freight exchange there",
+            "This is too heavy to carry. Dock at a station, and it goes to the freight counter there",
           );
         for (const id of things) {
           const { [id]: n } = goods;

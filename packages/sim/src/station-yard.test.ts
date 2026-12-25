@@ -86,24 +86,35 @@ it("buys a ship back for three quarters of its material, less for damage, and lo
   const catalog = defaultPrefabComponentCatalog();
   const massOf = (id: string) => inventoryDefinition(id)?.massKg ?? 1;
   for (const id of YARD_SHIPS) {
-    const { prefab, bill, massKg, price } = yardShip(id)!;
-    const whole = usedShip(prefab, catalog, { voxels: [], components: [] });
+    const { prefab, bill, massKg, price, crate } = yardShip(id)!,
+      crates = crate ? [crate] : [];
+    const whole = usedShip(
+      prefab,
+      catalog,
+      { voxels: [], components: [] },
+      crates,
+    );
     expect(whole.credits, id).toBe(Math.floor(0.75 * materialCredits(bill)));
     expect(whole.credits, id).toBeLessThan(0.75 * price);
 
     const reactor = prefab.mounts.find((m) =>
       m.component.startsWith("reactor"),
     )!;
-    const hurt = usedShip(prefab, catalog, {
-      voxels: [],
-      components: [
-        {
-          ...{ id: "d", objectId: `mount:${reactor.id}` },
-          ...{ componentId: reactor.component, state: "damaged" },
-          ...{ hp: 50, maxHp: 100 },
-        },
-      ],
-    });
+    const hurt = usedShip(
+      prefab,
+      catalog,
+      {
+        voxels: [],
+        components: [
+          {
+            ...{ id: "d", objectId: `mount:${reactor.id}` },
+            ...{ componentId: reactor.component, state: "damaged" },
+            ...{ hp: 50, maxHp: 100 },
+          },
+        ],
+      },
+      crates,
+    );
     expect(hurt.credits, id).toBeLessThan(whole.credits);
 
     for (const quantity of [0, 10_000]) {
@@ -130,5 +141,27 @@ it("buys a ship back for three quarters of its material, less for damage, and lo
         );
       expect([reactors(whole), reactors(hurt)]).toEqual([!quantity, false]);
     }
+  }
+});
+
+it("counts the crate a ship came with once, so that free crates put into it never earn anything", () => {
+  const catalog = defaultPrefabComponentCatalog(),
+    pays = (id: string, ...crates: Parameters<typeof usedShip>[3] & {}) =>
+      usedShip(
+        yardShip(id)!.prefab,
+        catalog,
+        { voxels: [], components: [] },
+        crates,
+      ).credits;
+  const crated = YARD_SHIPS.filter((id) => yardShip(id)!.crate);
+  expect(crated).toContain("fed.s.shuttle-plan");
+  for (const id of YARD_SHIPS) {
+    const { crate, price } = yardShip(id)!,
+      bare = pays(id),
+      full = crate ? pays(id, crate) : bare;
+    if (crate) expect(full, id).toBeGreaterThan(bare);
+    expect(full, id).toBeLessThan(price);
+    expect(pays(id, "cargo-crate-large", "cargo-crate-large"), id).toBe(full);
+    expect(pays(id, "cargo-crate-quarter"), id).toBeLessThanOrEqual(full);
   }
 });

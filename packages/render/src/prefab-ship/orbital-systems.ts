@@ -1,7 +1,9 @@
+import { offLamps } from "./off-lamps";
 import { pressureLights } from "./pressure-light";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { fraction, type Playback, type StoreCharge } from "../orbital-motion";
 import {
@@ -33,6 +35,8 @@ export interface ShipSystems {
   /** Which reactors run, and what the stores hold, by object id. */
   reactors?: ReadonlyMap<string, boolean>;
   stores?: ReadonlyMap<string, StoreCharge>;
+  /** Parts that are switched off or get no power, by object id: they stand still and dark. */
+  resting?: ReadonlySet<string>;
   damage?: readonly {
     id: string;
     objectId?: string;
@@ -88,6 +92,7 @@ export function shipSystems(
   >();
   const meshes = root.getChildMeshes();
   const warning = pressureLights(meshes);
+  const discrete: AbstractMesh[] = [];
   for (const mesh of meshes) {
     const m = mesh.material;
     if (m instanceof StandardMaterial && m.metadata?.orbitalPool)
@@ -101,6 +106,7 @@ export function shipSystems(
     )
       continue;
     if (/^(emit_[abcgw]|scr_|SR_tex_bridge_scr)/.test(m.name)) {
+      discrete.push(mesh);
       emitters.set(m, {
         intensity: m.emissiveIntensity,
         colour: m.emissiveColor.clone(),
@@ -118,6 +124,7 @@ export function shipSystems(
     m.metadata = { ...m.metadata, mutableMaterial: true };
   }
   const faults = new Map<string, "damaged" | "off">();
+  const lampsOut = offLamps(discrete);
   let previous: ShipSystems | undefined;
   let lastPower: ShipSystems["power"];
   let hitAt = -Infinity,
@@ -165,7 +172,7 @@ export function shipSystems(
   }
   const health = new Map<string, { hp: number; revision: bigint }>();
   /** `inside`: the rooms are shown, not the hull from outside. */
-  return (
+  const step = (
     state: ShipSystems | undefined,
     now: number,
     reduced: boolean,
@@ -217,7 +224,11 @@ export function shipSystems(
       }
       // A changed visit or loss of the owner-only projection drops all
       // previous faults, even if the new hull uses identical mount names.
+      for (const id of state?.resting ?? []) faults.set(id, "off");
       controls.mountFaults = faults;
+      const out = new Set<string>();
+      for (const [id, fault] of faults) if (fault === "off") out.add(id);
+      if (lampsOut(out)) shown = true;
       if (!sameRows(controls.generators, state?.reactors, (a, b) => a === b)) {
         controls.generators = state?.reactors;
         shown = true;
@@ -354,4 +365,22 @@ export function shipSystems(
     }
     return true;
   };
+  return Object.assign(step, {
+    /** All lamps as they were made, before another one takes over this view. */
+    restore() {
+      for (const [pool, alpha] of pools) pool.alpha = alpha;
+      for (const { light, intensity, colour } of lamps) {
+        light.intensity = intensity;
+        light.diffuse.copyFrom(colour);
+      }
+      for (const [material, { intensity, colour, lens }] of emitters) {
+        if (material.isFrozen) material.unfreeze();
+        material.emissiveIntensity = intensity;
+        material.emissiveColor.copyFrom(colour);
+        material.albedoColor.copyFrom(lens);
+      }
+      // The next step sets all of them again.
+      controls.dark = undefined;
+    },
+  });
 }

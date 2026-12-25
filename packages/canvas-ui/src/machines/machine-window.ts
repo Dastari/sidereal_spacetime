@@ -221,15 +221,18 @@ export function createMachineWindow(
       );
       right -= w + 10;
     }
-    if (a.showLine && !picking) {
+    for (const [name, label, icon, run] of [
+      ["line", "Production line", "split", a.showLine],
+      ["storage", "Storage", "package", a.openStorage],
+    ] as const) {
+      if (!run || picking) continue;
       const h = controlHeight(ui, "md");
-      const label = "Production line";
       const y = r.y + (size - h) / 2;
-      const w = mode === "wide" ? buttonWidth(ui, label, { icon: "split" }) : h;
+      const w = mode === "wide" ? buttonWidth(ui, label, { icon }) : h;
       const box = { x: right - w, y, w, h };
       if (mode === "wide")
-        drawButton(ui, `${id}-line`, label, box, a.showLine, { icon: "split" });
-      else drawIconButton(ui, `${id}-line`, "split", label, box, a.showLine);
+        drawButton(ui, `${id}-${name}`, label, box, run, { icon });
+      else drawIconButton(ui, `${id}-${name}`, icon, label, box, run);
       right -= w + 10;
     }
     const x = r.x + size + 12;
@@ -571,7 +574,7 @@ export function createMachineWindow(
       if (!v.carried.length) {
         drawText(
           ui,
-          many(v) ? "None of these parts" : `No ${names}`,
+          v.inputs.length > 1 ? "None of these goods" : `No ${names}`,
           r.x,
           y + 4,
           {
@@ -688,7 +691,7 @@ export function createMachineWindow(
           icon: part ? "crate" : "backpack",
           disabled: !kept.count || !!v.pending,
           description: part
-            ? "It goes to the Freight exchange of the station where the ship is docked"
+            ? "It goes to the freight counter of the station where the ship is docked"
             : undefined,
         },
       );

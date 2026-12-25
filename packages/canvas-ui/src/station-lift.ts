@@ -164,6 +164,8 @@ export type StationWayNotice =
       kind: "struck";
       /** What was hit is a jump gate. */
       gate: boolean;
+      /** What was hit is a ship under the protection of a station: "supply ship". */
+      ship?: string;
       /** 1: a friendly word, 2: stop, 3: the last warning. */
       step: number;
       /** On the clock of `performance.now()`. */
@@ -213,7 +215,7 @@ export function stationWayNotice(
               : "Turn the crank to move this door",
       };
     case "struck": {
-      const it = notice.gate ? "gate" : "station";
+      const it = notice.ship || (notice.gate ? "gate" : "station");
       if (notice.step <= 1)
         return {
           title: `Careful, you hit the ${it}`,
@@ -226,7 +228,7 @@ export function stationWayNotice(
           }
         : {
             title: "Last warning",
-            text: `Hit the ${it} again and it treats you as an attacker`,
+            text: `Hit the ${it} again and ${notice.ship ? "its station" : "it"} treats you as an attacker`,
           };
     }
     case "attacker": {
@@ -271,12 +273,15 @@ export function stationWayNotice(
       };
   }
 }
+/** Draws as many lines as the words need, and says how high it is. */
 export function drawStationWayNotice(
   ui: CanvasUI,
-  r: Rect,
+  at: Pick<Rect, "x" | "y" | "w">,
   notice: StationWayNotice,
 ) {
-  const { title, text } = stationWayNotice(notice);
+  const { title, text } = stationWayNotice(notice),
+    lines = ui.wrap(text, at.w - 28, 14),
+    r = { ...at, h: 40 + 18 * lines.length };
   const accent =
     notice.kind === "no-power" ||
     (notice.kind === "struck" && notice.step < 3) ||
@@ -291,9 +296,12 @@ export function drawStationWayNotice(
     color: accent,
     width: r.w - 28,
   });
-  drawText(ui, text, r.x + 14, r.y + 31, {
-    size: 14,
-    color: palette.text,
-    width: r.w - 28,
-  });
+  lines.forEach((line, i) =>
+    drawText(ui, line.trimEnd(), r.x + 14, r.y + 31 + 18 * i, {
+      size: 14,
+      color: palette.text,
+      width: r.w - 28,
+    }),
+  );
+  return r.h;
 }

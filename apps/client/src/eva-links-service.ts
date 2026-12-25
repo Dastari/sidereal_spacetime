@@ -746,6 +746,64 @@ function dockingRows(c: DbConnection, state: Contacts): Row[] {
   return rows;
 }
 
+/** Drone Foreman: lend the repair drones of the own ship to one that is docked with it. */
+function droneRows(c: DbConnection, state: Contacts): Row[] {
+  const { actor, body, owned, docks, shipName } = state,
+    { shipId } = actor,
+    here = (row: { shipId: string }) => row.shipId === shipId;
+  if (
+    body ||
+    !owned.has(shipId) ||
+    ![...c.db.ownTalents.iter()].some((r) => r.node === "drone-foreman") ||
+    ![...c.db.ownRepairBays.iter()].some(here)
+  )
+    return [];
+  const lent = [...c.db.visibleSkillPacts.iter()].find(
+      (pact) => pact.kind === "drone-foreman" && here(pact),
+    ),
+    asked = [...c.db.visibleAbilityCues.iter()].some(
+      (cue) => cue.ability === "drone-foreman" && cue.characterId === actor.id,
+    );
+  const back: Action = {
+    kind: "action",
+    id: "drones:back",
+    text: "Call back your repair drones",
+    icon: "wrench",
+    send: () => c.reducers.sendRepairDrones({ shipId: "" }),
+  };
+  if (lent)
+    return [
+      heading("Repair drones", "wrench"),
+      note(
+        `They work on ${shipName(lent.otherShipId)} first, with the patch kits of your ship.`,
+        "normal",
+      ),
+      back,
+    ];
+  const partners = [...docks.values()].flatMap((link) =>
+    link.state !== "docked"
+      ? []
+      : link.shipAId === shipId
+        ? [link.shipBId]
+        : link.shipBId === shipId
+          ? [link.shipAId]
+          : [],
+  );
+  if (!partners.length) return [];
+  return [
+    heading("Repair drones", "wrench"),
+    ...(asked
+      ? [note("Waiting until the other owner says yes."), back]
+      : partners.map((partner): Action => ({
+          kind: "action",
+          id: "drones:" + partner,
+          text: `Send your repair drones to ${shipName(partner)}`,
+          icon: "wrench",
+          send: () => c.reducers.sendRepairDrones({ shipId: partner }),
+        }))),
+  ];
+}
+
 /** The way home for a ship that cannot fly: only the owner aboard has it. */
 function towRows(c: DbConnection, state: Contacts): Row[] {
   const { actor, admission, body, owned, ships } = state,
@@ -754,14 +812,14 @@ function towRows(c: DbConnection, state: Contacts): Row[] {
   const tow = c.db.visibleShipTows.shipId.find(actor.shipId);
   if (!tow)
     return [
-      heading("Tow home", "home"),
+      heading("Tow", "home"),
       note(
-        "For a ship that cannot fly any more. A tow brings it to the berths of the home system with everybody aboard. It is free and takes 3 minutes. Others can see that you wait, and it leaves if the ship is hit or fires.",
+        "For a ship that cannot fly any more or has lost its air. A tow brings it to a free berth of the nearest station with everybody aboard. It is free and takes 3 minutes. Others can see that you wait, and it leaves if the ship is hit or fires.",
       ),
       {
         kind: "action",
         id: "tow:call",
-        text: "Call a tow home",
+        text: "Call a tow",
         icon: "home",
         send: () => c.reducers.callShipTow({ call: true }),
       },
@@ -771,11 +829,11 @@ function towRows(c: DbConnection, state: Contacts): Row[] {
     Math.ceil(Number(tow.endsMicros - ship.serverTick * 50_000n) / 1e6),
   );
   return [
-    heading("Tow home", "home"),
+    heading("Tow", "home"),
     note(
       left
         ? `The tow is here in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}. Stay aboard.`
-        : "The tow is here. It waits until everybody is aboard, the ship is undocked and a place at home is free.",
+        : "The tow is here. It waits until everybody is aboard, the ship is undocked and a berth is free.",
       "normal",
     ),
     {
@@ -803,7 +861,11 @@ function readLinks(c: DbConnection) {
   const tether = tetherRows(c, state),
     docking = dockingRows(c, state);
   const rows = body ? [...tether, ...docking] : [...docking, ...tether];
-  rows.push(...boardingRows(c, state), ...passengerRows(c, state));
+  rows.push(
+    ...droneRows(c, state),
+    ...boardingRows(c, state),
+    ...passengerRows(c, state),
+  );
   // At home it is the last thing offered: most ships there just fly to a berth.
   const tow = towRows(c, state);
   if (

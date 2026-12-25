@@ -400,6 +400,32 @@ it("places, edits, and lists jump gates and service depots on the map", async ()
   view = await b.settle();
   expect([...b.drafts.values()][0]!.document.gates?.[0]?.look).toBe("ring");
 
+  // A second gate, and the choice at one end connects both.
+  const [first] = [...b.drafts.values()][0]!.document.gates!;
+  view = await b.press("new-gates");
+  view.placing!.put({ x: 2e6 + 900, y: -1e6 });
+  view = await b.settle();
+  const field = (id: string) =>
+    view.form!.groups.flatMap((g) => g.fields).find((f) => f.id === id) as {
+      value: string;
+      onChange: (v: string) => void;
+    };
+  expect(field("room").value).toContain("100 m more room");
+  field("leads").onChange(first!.id);
+  view = await b.settle();
+  const gates = () => [...b.drafts.values()][0]!.document.gates!;
+  expect(new Set(gates().map(({ name }) => name)).size).toBe(2);
+  expect(gates().map((g) => g.destinationGateId)).toEqual([
+    gates()[1]!.id,
+    first!.id,
+  ]);
+  field("leads").onChange("");
+  view = await b.settle();
+  expect(gates().map((g) => g.destinationGateId)).toEqual([
+    undefined,
+    undefined,
+  ]);
+
   view = await b.press("new-depots");
   view.placing!.put({ x: -2e6, y: 1e6 });
   view = await b.settle();
@@ -411,7 +437,7 @@ it("places, edits, and lists jump gates and service depots on the map", async ()
   radiusField.onChange(450);
   view = await b.settle();
   expect([...b.drafts.values()][0]!.document.depots?.[0]?.radiusM).toBe(450);
-  expect(view.map!.points).toHaveLength(2);
+  expect(view.map!.points).toHaveLength(3);
   expect(view.outliner.nodes.map((n) => n.id)).toEqual(
     expect.arrayContaining(["gates", "depots"]),
   );

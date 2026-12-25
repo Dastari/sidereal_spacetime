@@ -47,6 +47,8 @@ import type {
 } from "@sidereal/content/station-posts";
 import type { VisitorStop } from "@sidereal/content/station-rounds";
 import type { NpcLook } from "@sidereal/content/station-shop-keepers";
+import { SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
+import { PUMP_ID, stationPump } from "@sidereal/content/service-depots";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import type {
   DeveloperChange,
@@ -1538,14 +1540,19 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
       here = shops?.stations.filter((s) => s.planId === d?.planId) ?? [],
       station = here.find((s) => s.id === shopsAt) ?? here[0],
       shop = station?.shops.find((s) => s.id === shopId),
-      name = nameText(STATION_SHOPS.find((s) => s.id === shopId)?.name ?? "");
+      name = nameText(
+        (shopId === PUMP_ID
+          ? stationPump("")
+          : STATION_SHOPS.find((s) => s.id === shopId)
+        )?.name ?? "",
+      );
     if (!station || !shop) return undefined;
     const { live } = host,
       disabled = !live,
       wareOf = (s: (typeof shop.shelves)[number]) =>
         `${s.definitionId} ${s.quality}`,
       wareName = (s: (typeof shop.shelves)[number]) =>
-        `${nameText(inventoryDefinition(s.definitionId).name)}${s.quality === "common" ? "" : ` (${s.quality})`}`,
+        `${s.definitionId === SHIP_FUEL_ID ? "Litres of fuel" : nameText(inventoryDefinition(s.definitionId).name)}${s.quality === "common" ? "" : ` (${s.quality})`}`,
       shelf =
         shop.shelves.find((s) => wareOf(s) === shelfAt) ?? shop.shelves[0];
     return {
@@ -1577,19 +1584,23 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
                 value: nameText(station.name),
               },
             ]),
-        {
-          id: "open",
-          label: "Open",
-          kind: "toggle",
-          disabled,
-          value: shop.open,
-          onChange: (open: boolean) =>
-            live?.(
-              { do: "shop", id: station.id, shopId, open },
-              `${open ? "Open" : "Shut"} ${name}?`,
-              open ? "Open it" : "Shut it",
-            ),
-        },
+        ...(shop.open === undefined
+          ? []
+          : [
+              {
+                id: "open",
+                label: "Open",
+                kind: "toggle" as const,
+                disabled,
+                value: shop.open,
+                onChange: (open: boolean) =>
+                  live?.(
+                    { do: "shop", id: station.id, shopId, open },
+                    `${open ? "Open" : "Shut"} ${name}?`,
+                    open ? "Open it" : "Shut it",
+                  ),
+              },
+            ]),
         ...(shelf
           ? [
               {
@@ -1633,6 +1644,15 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
       ],
     };
   };
+  /** The pumps at the berths: a tank, and nobody behind a counter. */
+  const pumpForm = (now: PropertyGroup) => ({
+    title: nameText(stationPump("").name),
+    detail: "One tank for all berths",
+    icon: "fuel" as const,
+    close: () => select(undefined),
+    tools: [],
+    groups: [now],
+  });
   const shopForm = (d: Doc, shopId: string) => {
     const shop = STATION_SHOPS.find((s) => s.id === shopId),
       who = shop && profile(d, shop.id);
@@ -2031,18 +2051,31 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
         }
       }
 
+      const pumpNow = shopNow(PUMP_ID);
       const nodes: TreeItem[] = d
         ? [
             {
               id: "shops",
               label: "Shops and counters",
               icon: iconPainter("store"),
-              children: STATION_SHOPS.map((s) => ({
-                id: shopNode(s.id),
-                label: nameText(s.name),
-                detail: nameText(profile(d, s.id)?.name ?? ""),
-                icon: iconPainter("store"),
-              })),
+              children: [
+                ...STATION_SHOPS.map((s) => ({
+                  id: shopNode(s.id),
+                  label: nameText(s.name),
+                  detail: nameText(profile(d, s.id)?.name ?? ""),
+                  icon: iconPainter("store"),
+                })),
+                ...(pumpNow
+                  ? [
+                      {
+                        id: shopNode(PUMP_ID),
+                        label: nameText(stationPump("").name),
+                        detail: "At the berths",
+                        icon: iconPainter("fuel"),
+                      },
+                    ]
+                  : []),
+              ],
             },
             {
               id: "guards",
@@ -2197,7 +2230,8 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
           title: "People",
           icon: "users",
           nodes,
-          total: (d?.posts.length ?? 0) + STATION_SHOPS.length,
+          total:
+            (d?.posts.length ?? 0) + STATION_SHOPS.length + (pumpNow ? 1 : 0),
           selected,
           select,
           goTo: (node) => {
@@ -2255,7 +2289,9 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
           selectedPost && d
             ? postForm(d, selectedPost)
             : selectedShopId
-              ? d && shopForm(d, selectedShopId)
+              ? selectedShopId === PUMP_ID
+                ? pumpNow && pumpForm(pumpNow)
+                : d && shopForm(d, selectedShopId)
               : undefined,
       });
 

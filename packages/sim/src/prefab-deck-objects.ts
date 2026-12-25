@@ -49,7 +49,7 @@ import {
   planRectsOverlap,
   prefabOrigin,
   prefabWakePoint,
-  readShipPrefab,
+  sharedShipPrefab,
   volumeGeometry,
   type DerivedDoor,
   type DerivedInterior,
@@ -905,7 +905,7 @@ export function prefabConstructionObstacles(
     );
   }
   return prefabDeckObstacles(
-    readShipPrefab(binding.document),
+    sharedShipPrefab(binding.document, String(binding.catalog)),
     prefabComponentCatalogFor(String(binding.catalog)),
     furnishings,
     deckOrder,
@@ -932,7 +932,7 @@ export function prefabConstructionSpawnPreference(
       ? (document.layout.decks.find((d) => d.id === sourceDeckId)?.order ?? 0)
       : 0;
   if (deckOrder !== 0) return [];
-  const doc = readShipPrefab(binding.document);
+  const doc = sharedShipPrefab(binding.document, String(binding.catalog));
   const catalog = prefabComponentCatalogFor(String(binding.catalog));
   const wake = prefabWakePoint(doc, catalog);
   const station = deriveInterior(doc, 0, catalog).station;

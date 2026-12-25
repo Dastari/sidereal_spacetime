@@ -33,10 +33,12 @@ import {
   validateCargoGridPlacement,
   verticallyDisjointCargoObstacleIds,
 } from "@sidereal/sim/cargo-containers";
+import { FIRST_CRATES } from "@sidereal/sim/first-crate";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import {
   buildSuitLockerPolicy,
   planSlotPolicyStock,
+  type ContainerSlotPolicy,
 } from "@sidereal/sim/inventory-slot-policy";
 import { PREFAB_DECK_ID } from "@sidereal/sim/prefab-construction";
 import {
@@ -53,7 +55,11 @@ import { itemDefinitions } from "./item-definitions";
 import { FED_BASTION_REPAIR_PIN } from "./prefab-ship-pins";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
 import { furnishingState } from "./ship-furnishings-tables";
-import { STOCKED_CARGO_GRID, insertShipStock } from "./ship-cargo-operator";
+import {
+  STOCKED_CARGO_GRID,
+  insertShipStock,
+  type PlannedStockItem,
+} from "./ship-cargo-operator";
 import { shipPrefabBinding } from "./ship-logic";
 import {
   archiveJson,
@@ -340,12 +346,46 @@ function tryStack(
   return rows;
 }
 
+interface Inside {
+  /** Where the places do not fill the grid of the crate. */
+  readonly width?: number;
+  readonly height?: number;
+  readonly policy: ContainerSlotPolicy;
+  readonly items: readonly PlannedStockItem[];
+}
+/** The places of a suit locker, with one suit. */
+function suitsInside(defs: ReturnType<typeof itemDefinitions>): Inside {
+  const locker = buildSuitLockerPolicy("suit-locker-glass");
+  const suit = planSlotPolicyStock(
+    locker,
+    locker.policy,
+    [],
+    CREW_WARDROBE_KITS["eva-suit"]!.map((id) => defs.preview(id)),
+    (item) => defs.preview(item.definitionId),
+  );
+  if (!suit.ok) return fail(`${suit.code}: ${suit.message}`);
+  return {
+    policy: locker.policy,
+    items: suit.placements.map((p) => ({
+      definitionId: p.definitionId,
+      x: p.x,
+      y: p.y,
+      rotated: p.rotated,
+      quantity: 1,
+    })),
+  };
+}
+
 /** Writes the inventory root, access scope and contents behind one placed row. */
-function commitPiece(
+export function commitPiece(
   ctx: Context,
   instance: InstanceRow,
   row: CargoRow,
   defs: ReturnType<typeof itemDefinitions>,
+  /** Places of its own, with what lies in them. */
+  inside: Inside | undefined = row.sizeClass === "suit-locker-wall"
+    ? suitsInside(defs)
+    : undefined,
 ) {
   const spec = cargoContainerSpec(row.sizeClass)!;
   const size = cargoFootprintForRotation(spec, row.quarterTurns)!;
@@ -371,8 +411,8 @@ function commitPiece(
     parentItemId: "",
     kind: spec.reservoir ? "liquid" : "grid",
     name: row.label,
-    width: spec.gridWidth,
-    height: spec.gridHeight,
+    width: inside?.width ?? spec.gridWidth,
+    height: inside?.height ?? spec.gridHeight,
     maxMassKg: spec.maxMassKg,
     capacityLitres: spec.reservoir?.capacityLitres ?? 0,
     amountLitres: spec.reservoir?.capacityLitres ?? 0,
@@ -402,44 +442,17 @@ function commitPiece(
     rootContainerId: row.id,
     revision: 1n,
   });
-  if (row.sizeClass !== "suit-locker-wall") return;
-  const locker = buildSuitLockerPolicy("suit-locker-glass");
+  if (!inside) return;
   ctx.db.inventoryContainerSlotPolicy.insert({
     containerId: row.id,
     instanceId: instance.id,
-    fixtureKind: locker.policy.fixtureKind,
-    policyJson: JSON.stringify(locker.policy),
+    fixtureKind: inside.policy.fixtureKind,
+    policyJson: JSON.stringify(inside.policy),
     revision: 1n,
   });
-  const suit = planSlotPolicyStock(
-    locker,
-    locker.policy,
-    [],
-    CREW_WARDROBE_KITS["eva-suit"]!.map((id) => defs.preview(id)),
-    (item) => defs.preview(item.definitionId),
-  );
-  if (!suit.ok) fail(`${suit.code}: ${suit.message}`);
-  insertShipStock(
-    ctx,
-    defs,
-    container,
-    scopeBase,
-    suit.placements.map((p) => ({
-      definitionId: p.definitionId,
-      x: p.x,
-      y: p.y,
-      rotated: p.rotated,
-      quantity: 1,
-    })),
-  );
+  insertShipStock(ctx, defs, container, scopeBase, [...inside.items]);
 }
 
-/** The crates a new ship may start with, biggest first. */
-const FIRST_CRATES: readonly Piece[] = [
-  { sizeClass: "cargo-crate-large", label: "Large crate" },
-  { sizeClass: "cargo-crate-medium", label: "Medium crate" },
-  { sizeClass: "cargo-crate-small", label: "Small crate" },
-];
 /**
  * One empty crate in the cargo bay of a ship that was just issued, the biggest that stands there
  * without being in the way: without a crate a ship cannot take ore or scrap aboard. The crew can

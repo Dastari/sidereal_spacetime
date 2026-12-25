@@ -169,6 +169,8 @@ export interface SharedPhysicsReport {
   advanced?: boolean;
 }
 const NOBODY: ReadonlySet<string> = new Set();
+/** Without a word from the helm for so long nobody flies the ship. */
+const UNFLOWN_MICROS = 3_000_000n;
 function limited<T>(rows: Iterable<T>, max: number): T[] | undefined {
   const result: T[] = [];
   for (const row of rows) {
@@ -438,11 +440,24 @@ export function stepSharedWorld(
     autopilot?: {
       ordered(shipId: string): boolean;
       holdsField(shipId: string): boolean;
+      /** Nobody flies this ship, and it moves: the controls that bring it to rest, if it can do that. */
+      leftAlone?(
+        ship: ShipMotionRow,
+        definition: ReturnType<typeof resolveShipFlightDefinition>,
+      ): { throttle: number; turn: number; sprint: boolean } | undefined;
       steer(
         ship: ShipMotionRow,
         definition: ReturnType<typeof resolveShipFlightDefinition>,
         inField: boolean,
-      ): { throttle: number; turn: number; sprint: boolean } | undefined;
+      ):
+        | {
+            throttle: number;
+            turn: number;
+            sprint: boolean;
+            /** This motion instead of the stick: into a berth it also goes sideways. */
+            desired?: SystemFlightControl["desired"];
+          }
+        | undefined;
     };
     /** The main engines that run above their limits (Push It). */
     pushedDrives?(shipId: string): ReadonlySet<string> | undefined;
@@ -982,7 +997,17 @@ export function stepSharedWorld(
       hooks.canPilot(actor.id, ship.shipId, definition, ship)
     );
     // The order of the ship itself goes first; a hand on the controls has already ended it.
-    const steered = hooks.autopilot?.steer(ship, definition, inField);
+    let steered = hooks.autopilot?.steer(ship, definition, inField);
+    // A slow connection is no empty seat: until then the ship coasts on and waits for its pilot.
+    if (
+      !piloted &&
+      !inField &&
+      !untouchable &&
+      (ship.vx || ship.vy || ship.omega) &&
+      !hooks.autopilot?.ordered(ship.shipId) &&
+      (helm || !actor?.connected || age < 0n || age >= UNFLOWN_MICROS)
+    )
+      steered = hooks.autopilot?.leftAlone?.(ship, definition);
     const enabled = piloted || !!steered;
     const command = steered ?? (enabled && age < 300000n ? input! : undefined);
     if (definition.status === "ready") {
@@ -993,6 +1018,7 @@ export function stepSharedWorld(
         intent: command
           ? { throttle: command.throttle, turn: command.turn }
           : { throttle: 0, turn: 0 },
+        ...(steered?.desired && { desired: steered.desired }),
         mass: definition.mass,
         actuators: definition.actuators,
         profile: definition.profile,

@@ -186,6 +186,12 @@ function evaSuit(): CrewWardrobeItem[] {
   ];
 }
 
+/** What a rescue suit looks like: the pressure suit and its helmet, without the jetpack. */
+export const RESCUE_SUIT_LOOK = {
+  uniform: "wardrobe-suit-body",
+  helmet: "wardrobe-suit-helmet",
+} as const;
+
 export const LEGACY_CREW_WARDROBE: readonly CrewWardrobeItem[] = [
   ...UNIFORMS.map(uniform),
   ...TIERS.flatMap(([tier, colourway, parts]) =>
@@ -275,6 +281,22 @@ export const isVisoredHelmet = (id: string | null | undefined) =>
  */
 export const isMaglockBoots = (id: string | null | undefined): boolean =>
   !!evaRating(id)?.magBoots;
+
+/** What shows on somebody in a rescue suit, `{ slot: id }`. It covers clothes and armour, never the
+ * things in the hand and on the back. An own suit that keeps the air is worn in its place. */
+export function inRescueSuit(
+  worn: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const all = Object.entries(worn);
+  if (evaSuitCheck(all.map(([slot, id]) => ({ slot, id }))).ready)
+    return { ...worn };
+  return {
+    ...Object.fromEntries(
+      all.filter(([slot]) => slot === "back" || slot.startsWith("hand")),
+    ),
+    ...RESCUE_SUIT_LOOK,
+  };
+}
 
 /** Protection requirements, independent of movement. Mag boots are optional. */
 export const EVA_SUIT_REQUIRED = ["suit", "helmet", "pack"] as const;

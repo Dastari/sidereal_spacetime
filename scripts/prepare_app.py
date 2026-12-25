@@ -57,15 +57,15 @@ PUBLISHED_RUNTIME = (
     "mining/r001",
     # Guns and mounts of ships and stations (#761), and their machines (#858).
     "gun-kit/r002",
-    "machine-kit/r001",
+    "machine-kit/r003",
     "station/drones-r001",
     "station/kit-r001",
     "station/furnish-r007",
     "station/armoury-r001",
     "station/armoury-far-r001",
     "ship-access/r002",
-    "wayfarer-access/r002",
-    "hull-access/r001",
+    "wayfarer-access/r003",
+    "hull-access/r002",
     # Belts, goods and machines of the test factory in the training station (#469).
     "factory",
     "ship-study/wayfarer-authored-r001",

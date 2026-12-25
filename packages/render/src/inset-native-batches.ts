@@ -6,7 +6,11 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import type { Material } from "@babylonjs/core/Materials/material";
 import type { Scene } from "@babylonjs/core/scene";
-import { compactGeometry } from "./compact-geometry";
+import {
+  createCompactMesh,
+  hasPackedLight,
+  uploadGeometry,
+} from "./compact-geometry";
 import { transformAuthoredVertices } from "./structural-batches";
 import { insetNativeMaterialKey } from "./inset-native-materials";
 const controls = new WeakMap<AbstractMesh, (visibility: number) => void>();
@@ -207,6 +211,7 @@ export function createInsetNativeBatches(
       geom.useVertexColors,
       mesh.isPickable,
       vertexKinds.sort(),
+      hasPackedLight(geom),
     ]);
     const group = groups.get(key) ?? [];
     group.push({ mesh, geom });
@@ -268,13 +273,18 @@ export function createInsetNativeBatches(
           true,
         );
       const { mesh: source, geom: sourceGeom } = items[0]!;
-      const batch = new Mesh(`${prefix}${tileTag}--${source.name}`, scene);
-      meshes.push(batch);
-      combined.applyToMesh(batch);
-      compactGeometry(batch);
-      batch.parent = parent;
       const Indices = vertices < 65_535 ? Uint16Array : Uint32Array;
       const indices = Indices.from(combined.indices!);
+      // They change with what is shown, so they come below in their own buffer.
+      combined.indices = null;
+      const batch = createCompactMesh(
+        `${prefix}${tileTag}--${source.name}`,
+        scene,
+        combined,
+        { light: hasPackedLight(sourceGeom) ? "keep" : undefined },
+      );
+      meshes.push(batch);
+      batch.parent = parent;
       batch.setIndices(indices, null, true);
       batch.material = source.material ?? sourceGeom.material;
       batch.sideOrientation = sourceGeom.sideOrientation;
@@ -308,6 +318,7 @@ export function createInsetNativeBatches(
             mesh.visibility = v;
             mesh.setEnabled(v > 0);
             mesh.isVisible = v > 0 && v < 1;
+            if (mesh.isVisible && mesh instanceof Mesh) uploadGeometry(mesh);
           });
         }
       }
@@ -499,6 +510,9 @@ export function createInsetNativeBatches(
       }
     };
     update();
+    // Accepted pieces are never drawn by themselves; these are.
+    for (const mesh of sources)
+      if (!acceptedSet.has(mesh) && mesh instanceof Mesh) uploadGeometry(mesh);
     const observer = options.manualUpdate
       ? null
       : scene.onBeforeRenderObservable.add(update);
@@ -527,6 +541,7 @@ export function createInsetNativeBatches(
       if (!mesh.isDisposed()) mesh.isVisible = true;
     }
     for (const mesh of meshes) mesh.dispose(false, false);
+    for (const mesh of sources) if (mesh instanceof Mesh) uploadGeometry(mesh);
     // Unsupported batching cannot replace working native rendering with a failure.
     return {
       meshes: [] as Mesh[],

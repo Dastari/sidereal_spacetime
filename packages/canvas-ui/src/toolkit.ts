@@ -35,6 +35,7 @@ import {
   type GlassA11yMeta,
   type GlassInputModality,
 } from "./glass-focus";
+import { canvasPen, type LinePen } from "./line-pen";
 import { drawGlassMedia, type GlassMediaSource } from "./glass-media";
 import {
   panelFrameGeometry,
@@ -183,6 +184,8 @@ type Hit = {
    * that is scrolled out of sight, so the arrow keys still find it. */
   home?: Rect;
   grid?: GridNavigation;
+  /** A field with a list below it: A takes the marked line, X types. */
+  picks?: boolean;
   skipTab?: boolean;
   a11y?: GlassA11yMeta;
   confirmation?: Confirmation & { run: () => void };
@@ -520,6 +523,13 @@ interface SurfaceLayer {
   texture: SurfaceTexture;
   layer: Layer;
 }
+interface SurfaceLines {
+  readonly pen: LinePen & { clear(): void };
+  isEnabled: boolean;
+  /** Sends the lines of an interface of this size, and tells the bytes. */
+  send(width: number, height: number): number;
+  dispose(): void;
+}
 /** Where an interface is painted instead of straight on its canvas; see
  * `sceneSurface`. */
 export type CanvasSurface = (
@@ -528,6 +538,8 @@ export type CanvasSurface = (
 ) => SurfaceLayer & {
   /** A second canvas under the first one, for `CanvasUI.marks`. */
   marks?: SurfaceLayer;
+  /** Lines under the marks, for `CanvasMarks.lines`. */
+  lines?: SurfaceLines;
   /** Gives the counters of the interface to the capture of a performance report. */
   measure?(read: () => CanvasUIPaintMetrics): void;
   stop(): void;
@@ -540,6 +552,9 @@ export interface CanvasMarks {
   /** Changes when the marks must be painted again; empty for no marks. */
   revision(): string;
   draw(): void;
+  /** Lines and areas under the marks that reach over the view and turn with the
+   * ship. A scene draws them itself, so a turn sends no part of a canvas. */
+  lines?: { revision(): string; draw(pen: LinePen): void };
 }
 export class CanvasUI {
   readonly texture: SurfaceTexture;
@@ -957,7 +972,7 @@ export class CanvasUI {
       return;
     }
     if (
-      command === "confirm" &&
+      command === (hit?.picks ? "alternate" : "confirm") &&
       hit?.edit &&
       !this.dialog &&
       !this.picker &&
@@ -1135,6 +1150,8 @@ export class CanvasUI {
     startX: number;
     startY: number;
     moved?: boolean;
+    /** The press took the focus from a text field, which applies its text when it is painted. */
+    leftField?: boolean;
   };
   private pointer = { x: -1, y: -1 };
   private worldCursor = "default";
@@ -1223,6 +1240,7 @@ export class CanvasUI {
   marks?: CanvasMarks;
   private marksInk?: ReturnType<typeof measureInk>;
   private marksRevision = "";
+  private linesRevision = "";
   private marksDirty = false;
   private marksArea?: Rect;
   private marksSize = "";
@@ -1365,6 +1383,8 @@ export class CanvasUI {
     if (marks)
       marks.layer.isEnabled =
         visible && !!this.marksRevision && !!this.marksArea;
+    const { lines } = this.surface ?? {};
+    if (lines) lines.isEnabled = visible && !!this.linesRevision;
     this.invalidate();
   }
   /** Record an update skipped because visible state did not change. */
@@ -1507,6 +1527,7 @@ export class CanvasUI {
       hit.context?.(event);
     }
     if (hit && !hit.disabled && e.button === 0) {
+      const left = this.focus;
       hit.press?.();
       if (!hit.keepFocus) {
         this.focus = hit.id;
@@ -1526,6 +1547,9 @@ export class CanvasUI {
         startX: this.pointer.x,
         startY: this.pointer.y,
         id: e.pointerId,
+        leftField:
+          this.focus !== left &&
+          this.hits.some((h) => h.id === left && !!h.edit),
       };
       holdPointer(this.canvas, e.pointerId);
       if (hit.change) this.setSlider(hit, this.pointer.x);
@@ -1587,9 +1611,15 @@ export class CanvasUI {
     e.stopImmediatePropagation();
     const hit = this.active.hit,
       p = this.point(e);
-    const moved = this.active.moved;
+    const { moved, leftField } = this.active;
     this.active = undefined;
     this.textInput?.release();
+    // A quick press can end before the next picture. The first one applies the typed text, the
+    // second gives the pressed control the values with it.
+    for (let n = 0; leftField && n < 2; n++) {
+      this.fluid = this.dirty = true;
+      this.paint();
+    }
     if (this.canvas.hasPointerCapture(e.pointerId))
       this.canvas.releasePointerCapture(e.pointerId);
     if (moved && hit.drop) hit.drop(p.x, p.y);
@@ -1789,7 +1819,14 @@ export class CanvasUI {
   }
   private key = (e: KeyboardEvent, pad = false) => {
     const typing = !!this.textInput?.owns(e.target);
-    if (this.scopedInput && !typing && document.activeElement !== this.canvas)
+    // In a text field the hidden text element has the page's focus, and a
+    // controller has no target of its own.
+    if (
+      this.scopedInput &&
+      !typing &&
+      !(pad && this.textInput?.owns()) &&
+      document.activeElement !== this.canvas
+    )
       return;
     // The DOM loading/error layer owns input while the game surface is inert.
     // Window listeners still receive keys even when their canvas is inert.
@@ -2021,6 +2058,15 @@ export class CanvasUI {
       this.invalidate();
       return;
     }
+    // Beside an open window the keys still belong to the game. The browser would
+    // move its focus off the picture and nobody could walk (#1591).
+    if (
+      e.code === "Tab" &&
+      !(e.ctrlKey || e.altKey || e.metaKey) &&
+      !this.scopedInput &&
+      document.activeElement === this.canvas
+    )
+      e.preventDefault();
     // The D-pad types arrows too. Those are for the buttons, never for the room.
     if (!pad && !this.dialog && this.sceneKeyCodes?.has(e.code)) return;
     if (!this.blocked()) return;
@@ -2151,12 +2197,39 @@ export class CanvasUI {
     if (this.disposed) return;
     const began = performance.now();
     this.paintPanels();
-    if (this.marks && this.surface?.marks)
+    if (this.marks && this.surface?.marks) {
+      if (this.marks.lines && this.surface.lines)
+        this.sendLines(this.marks.lines, this.surface.lines);
       this.paintMarks(this.marks, this.surface.marks);
+    }
     this.paintMs = (this.paintMs ?? 0) + performance.now() - began;
   }
+  private sendLines(
+    lines: NonNullable<CanvasMarks["lines"]>,
+    layer: SurfaceLines,
+  ) {
+    const now = lines.revision();
+    const revision = now && `${now}:${this.width}:${this.height}`;
+    if (revision === this.linesRevision) return;
+    this.linesRevision = revision;
+    layer.isEnabled = this.visible && !!revision;
+    if (!revision) return;
+    layer.pen.clear();
+    lines.draw(layer.pen);
+    this.uploadedBytes =
+      (this.uploadedBytes ?? 0) + layer.send(this.width, this.height);
+  }
+  /** Without a scene that draws them, the lines are a part of the marks. */
+  private marksNow(marks: CanvasMarks) {
+    const lines = this.surface?.lines ? "" : (marks.lines?.revision() ?? "");
+    return marks.revision() + lines;
+  }
+  private drawMarks(marks: CanvasMarks) {
+    if (!this.surface?.lines) marks.lines?.draw(canvasPen(this.ctx));
+    marks.draw();
+  }
   private paintMarks(marks: CanvasMarks, { texture, layer }: SurfaceLayer) {
-    const revision = marks.revision();
+    const revision = this.marksNow(marks);
     const size = `${this.backingWidth}:${this.backingHeight}:${this.scale}`;
     const now = performance.now();
     if (
@@ -2195,7 +2268,7 @@ export class CanvasUI {
     this.ctx = c;
     this.panels = [];
     try {
-      marks.draw();
+      this.drawMarks(marks);
     } finally {
       this.marksPanels = this.panels;
       this.ctx = ctx;
@@ -2225,7 +2298,7 @@ export class CanvasUI {
     let frameRevision = this.frameRevision();
     // Without a canvas of their own the marks are a part of this picture.
     const marks = this.surface?.marks ? undefined : this.marks;
-    if (marks) frameRevision += marks.revision();
+    if (marks) frameRevision += this.marksNow(marks);
     const projectionChanged = frameRevision !== this.lastFrameRevision;
     if (projectionChanged) this.dirty = true;
     const follow = this.followRevision?.() ?? "";
@@ -2302,7 +2375,7 @@ export class CanvasUI {
     this.wakeAt = 0;
     this.actionMenu = undefined;
     this.overlayQueue = [];
-    marks?.draw();
+    if (marks) this.drawMarks(marks);
     this.draw();
     this.textKeyboard?.draw();
     this.paintOverlays();
@@ -3579,6 +3652,7 @@ export class CanvasUI {
     document.removeEventListener?.("pointerlockchange", this.afterMove);
     this.layer?.dispose();
     this.surface?.marks?.layer.dispose();
+    this.surface?.lines?.dispose();
     if (!this.layer) this.texture.dispose();
   }
 }

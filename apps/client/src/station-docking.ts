@@ -14,14 +14,16 @@ import type {
   StationDockingState,
 } from "@sidereal/render/station-docking";
 import { hostedStation } from "@sidereal/sim/station-structure";
-import type { StationPlan } from "@sidereal/content/station-plan";
+import {
+  hasDockingControl,
+  type StationPlan,
+} from "@sidereal/content/station-plan";
 import { shipWearsStructure } from "@sidereal/content/ship-structure-paint";
 import {
   shipsOverChannel,
   type DeepShip,
   type ShipOverChannel,
 } from "@sidereal/sim/station-channel";
-import { prefabById } from "@sidereal/content/prefabs";
 import {
   berthPassages,
   type BerthedShip,
@@ -39,6 +41,7 @@ import {
   berthHoldsShip,
   collarExtension,
   berthOffers,
+  berthState,
   fitBerth,
   motionInStation,
   shipBerths,
@@ -65,7 +68,12 @@ import {
 } from "@sidereal/sim/station-cargo";
 import { activeCharacter } from "./character-roster";
 import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
-import { logicDoorStates, publishedExteriorModels } from "./eva";
+import {
+  logicDoorStates,
+  modelsOfDocument,
+  publishedExteriorModels,
+  type PrefabModels,
+} from "./eva";
 import { deliveriesAtDock } from "./delivery-ships";
 import { around, planOf } from "./station-near";
 import { createOperationId } from "./operation-id";
@@ -75,29 +83,35 @@ const PANEL_RANGE_M = 2500;
 type Db = DbConnection["db"];
 type Host = NonNullable<ReturnType<Db["visibleStations"]["stationId"]["find"]>>;
 
-const profiles = new Map<string, ShipDockProfile | null>();
-/** A ship's hull and the airlocks that can open, from its published exterior. */
-function profileOf(db: Db, shipId: string): ShipDockProfile | null {
+/** The outside of a ship: its own document when one is aboard, else its published exterior. */
+function modelsOf(db: Db, shipId: string): PrefabModels | null {
+  for (const { id, documentJson } of db.ownConstructionInstances?.iter() ??
+    []) {
+    const own = id === shipId ? modelsOfDocument(documentJson) : null;
+    // A guest gets the document without its wiring, so without a door that works.
+    if (own?.logic?.doors.some(({ exterior }) => exterior)) return own;
+  }
   const row = db.visibleShipDescriptions.shipId.find(shipId);
-  if (!row) return null;
-  const key = `${row.publishedExteriorAssetId}@${row.appearanceRevision}`;
-  let profile = profiles.get(key);
-  if (profile === undefined) {
-    const models = publishedExteriorModels(
+  return row
+    ? publishedExteriorModels(
         row.publishedExteriorAssetId,
         row.appearanceRevision,
-      ),
-      id = prefabIdOfExterior(row.publishedExteriorAssetId),
-      doc = id ? prefabById(id, row.appearanceRevision) : undefined;
-    profile = null;
-    if (models && doc) {
-      const doors = new Set(models.logic?.doors.map(({ doorId }) => doorId));
-      profile = withWorkingDoors(
-        shipDockProfile(models.eva, doc.sizeClass),
-        (id) => doors.has(id),
-      );
-    }
-    profiles.set(key, profile);
+      )
+    : null;
+}
+const profiles = new WeakMap<PrefabModels, ShipDockProfile>();
+/** Its hull and the airlocks that can open. Null: this page does not know the ship, only the server does. */
+function profileOf(db: Db, shipId: string): ShipDockProfile | null {
+  const models = modelsOf(db, shipId);
+  if (!models) return null;
+  let profile = profiles.get(models);
+  if (!profile) {
+    const doors = new Set(models.logic?.doors.map(({ doorId }) => doorId));
+    profile = withWorkingDoors(
+      shipDockProfile(models.eva, models.sizeClass),
+      (id) => doors.has(id),
+    );
+    profiles.set(models, profile);
   }
   return profile;
 }
@@ -174,12 +188,7 @@ function deepShips(
         id && shipWearsStructure(id)
           ? db.visibleShipMotion.shipId.find(description.shipId)
           : undefined,
-      model =
-        motion &&
-        publishedExteriorModels(
-          description.publishedExteriorAssetId,
-          description.appearanceRevision,
-        )?.eva;
+      model = motion && modelsOf(db, description.shipId)?.eva;
     if (!motion || !model) continue;
     const row = [...db.visibleStationBerths.iter()].find(
       ({ shipId, stationId }) =>
@@ -409,14 +418,8 @@ function berthsForWalker(
     if (row.stationId !== host.stationId || !berthHoldsShip(row.state))
       continue;
     const motion = db.visibleShipMotion.shipId.find(row.shipId),
-      description = db.visibleShipDescriptions.shipId.find(row.shipId),
       profile = profileOf(db, row.shipId),
-      models =
-        description &&
-        publishedExteriorModels(
-          description.publishedExteriorAssetId,
-          description.appearanceRevision,
-        );
+      models = modelsOf(db, row.shipId);
     if (!motion || !models?.logic || !profile) continue;
     const { doors } = logicDoorStates(
       [...db.visibleShipLogic.iter()].filter((r) => r.shipId === row.shipId),
@@ -473,6 +476,13 @@ function berthsForWalker(
 let offers:
   | { key: string; free: { id: string; place: string }[]; any: boolean }
   | undefined;
+/** Every berth to walk ashore from that nobody has, whatever its size. */
+const openBerths = (plan: StationPlan, status: BerthTraffic) =>
+  shipBerths(plan).flatMap(({ id, kind }) =>
+    kind !== "cargo" && berthState(plan, id, status) === "free"
+      ? [{ id, place: "" }]
+      : [],
+  );
 function freeBerths(
   plan: StationPlan,
   profile: ShipDockProfile,
@@ -540,12 +550,27 @@ function cargoAtBay(db: Db, shipId: string, stationId: string, bayId: string) {
   };
 }
 
+/** The order "Dock for me" or "Undock for me" that the ship flies now. */
+function fliesIn(db: Db, shipId: string): DockingPanelState["flies"] {
+  for (const row of db.ownShipAutopilot.iter())
+    if (row.shipId === shipId && row.active)
+      return row.stage === "Docking"
+        ? "in"
+        : row.stage === "Undocking"
+          ? "out"
+          : row.stage === "Waiting"
+            ? "waits"
+            : undefined;
+}
+
 /** For the HUD, while the player is in the pilot seat near a station. */
 export function dockingPanel(
   db: Db,
   pilot: boolean,
   request: { pending: boolean; error: string },
-): DockingPanelState | undefined {
+  /** Its computer and its engines could follow the docking control of a station. */
+  follows = false,
+): (DockingPanelState & { stationId: string }) | undefined {
   if (!pilot) return;
   const near = around(db);
   if (!near?.motion || near.visit) return;
@@ -554,7 +579,9 @@ export function dockingPanel(
   const profile = profileOf(db, shipId),
     middle = middleOf(host);
   const status = traffic(db, host.stationId, shipId);
+  const flies = fliesIn(db, shipId);
   const base = {
+    stationId: host.stationId,
     station: host.name,
     rangeM: Math.hypot(motion.x - middle.x, motion.y - middle.y),
     pending: request.pending,
@@ -564,21 +591,42 @@ export function dockingPanel(
     queue: claim?.queue ?? 0,
   };
   if (claim) {
-    const result = profile && fitBerth(plan, claim.berthId, profile);
+    const result = profile && fitBerth(plan, claim.berthId, profile),
+      ship = motionInStation(host, motion);
     const bay =
       claim.phase === "docked" ? cargoBayAt(plan, claim.berthId) : undefined;
     return {
       ...base,
       cargo: bay && cargoAtBay(db, shipId, host.stationId, bay.id),
       phase: claim.phase,
-      approach: approachAdvice(
-        plan,
-        claim,
-        result?.ok ? result.fit : undefined,
-        motionInStation(host, motion),
-      ),
+      control: follows && hasDockingControl(plan),
+      flies,
+      approach:
+        /releasing|departing/.test(claim.phase) && flies
+          ? undefined
+          : flies
+            ? // It does not follow the lanes, so the pilot reads the way to the berth itself.
+              {
+                text: "",
+                distanceM: result?.ok
+                  ? Math.hypot(
+                      ship.x - result.fit.pose.x,
+                      ship.y - result.fit.pose.y,
+                    )
+                  : 0,
+                speedMs: Math.hypot(ship.vx, ship.vy),
+                offsetM: 0,
+              }
+            : approachAdvice(
+                plan,
+                claim,
+                result?.ok ? result.fit : undefined,
+                ship,
+              ),
     };
   }
+  // The berth is free again before the ship is clear of the others.
+  if (flies && flies !== "in") return { ...base, phase: "departing", flies };
   const berths =
     profile && freeBerths(plan, profile, status, `${host.stationId}@${shipId}`);
   return {
@@ -587,17 +635,35 @@ export function dockingPanel(
     tooFar: rangeM > STATION_DOCKING.requestRangeM,
     refusal: db.ownStationWarnings.stationId.find(host.stationId)
       ? `${ATTACKER_BERTH_TEXT}.`
-      : !profile?.airlocks.length
+      : profile && !profile.airlocks.length
         ? "This ship has no airlock that can open to a station."
-        : !berths?.any
+        : berths && !berths.any
           ? "No berth here is the right size for your ship."
           : undefined,
     collarsOnly:
       !!profile &&
       !landsOnPads(profile.shipClass) &&
       plan.berths.some(({ kind }) => kind === "pad"),
-    free: berths?.free ?? [],
+    // Nothing here says that it cannot dock, so the pilot may ask, and the station answers.
+    unsure: !profile,
+    free: berths?.free ?? openBerths(plan, status),
   };
+}
+
+/** The outer hatches of a ship at a berth that open into the station's air, by the server's rule
+ * (`openToStationAir`): the one at the collar, and in a hangar all of them. */
+export function hatchesIntoStation(
+  db: Db,
+  shipId: string,
+): ((hatchId: string) => boolean) | undefined {
+  const claim = db.ownStationBerth.shipId.find(shipId);
+  if (claim?.phase !== "docked" && claim?.phase !== "releasing") return;
+  const host = db.visibleStations.stationId.find(claim.stationId),
+    kind =
+      host && planOf(host)?.berths.find(({ id }) => id === claim.berthId)?.kind;
+  if (kind === "cargo") return;
+  return (hatchId) =>
+    kind === "bay" || kind === "pad" || hatchId === claim.entryId;
 }
 
 /** Where the berth that the ship has asked for leads: a point in space to steer to, or, when the
@@ -628,7 +694,7 @@ export function berthLead(db: Db):
     ),
     route = berthRoute(plan, claim.berthId),
     gate =
-      step === "gate"
+      step === "gate" && !fliesIn(db, shipId)
         ? laneGates(plan).find(({ laneId }) => laneId === route?.lane.id)
         : undefined,
     at =

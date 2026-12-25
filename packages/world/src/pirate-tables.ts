@@ -39,7 +39,8 @@ export const pirateShip = table(
     aloneMicros: t.u64(),
   },
 );
-/** For everybody aboard the ship it warns or fights. */
+/** For everybody aboard the ship it warns or fights. Stage `hunting`: it shoots at a supply ship, and
+ * everybody in that system hears the call for help. */
 export const ownPirateNoticeProjection = t.row("PirateNotice", {
   shipId: t.string().primaryKey(),
   name: t.string(),

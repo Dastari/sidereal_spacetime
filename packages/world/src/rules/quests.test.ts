@@ -17,6 +17,7 @@ vi.mock("../station-power", () => ({
   }),
 }));
 import { CHIT_LIMIT } from "@sidereal/content/currencies";
+import { EXPERIENCE } from "@sidereal/content/progression";
 import { QUESTS } from "@sidereal/content/stories/quests";
 import { SCENES } from "@sidereal/content/stories/scenes";
 import {
@@ -26,13 +27,22 @@ import {
 } from "@sidereal/scripting/rules";
 import { validateDefinition } from "@sidereal/sim/content-definitions";
 import { npcPlaces } from "@sidereal/sim/npc-places";
-import { wingToStation } from "@sidereal/sim/station-structure";
+import {
+  stationStructure,
+  wingToStation,
+} from "@sidereal/sim/station-structure";
 import { QUEST_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { issuePersonalKit } from "../personal-kit";
 import { STATION, stationWorld, table } from "../station-test-world";
 import { changeMoney, moneyOf } from "../wallet";
 import { dialogueOf, linkIssues } from "./definitions";
-import { chooseDialogue, ownDialogue, startTalk } from "./dialogues";
+import { payJobTo, takeJobFor } from "../station-jobs";
+import {
+  chooseDialogue,
+  ownDialogue,
+  refreshTalk,
+  startTalk,
+} from "./dialogues";
 import {
   abandonQuest,
   beginFirstQuests,
@@ -188,6 +198,7 @@ beforeEach(() => {
     }),
     stationTester: table("owner"),
     stationWork: table("characterId", { by_owner: "owner" }),
+    lawCase: table("characterId"),
     activeScene: table("characterId", {
       by_owner: "owner",
       by_station: "stationId",
@@ -385,6 +396,8 @@ describe("a quest from the first talk to the pay", () => {
       expect(quests()[0]).toMatchObject({
         state: "active",
         steps: [{ have: own, of: 2 }],
+        // Nothing to go back with yet.
+        leadsTo: "",
       });
       giveItems(w.as(1), "c1", [{ item: "medkit", count: need }]);
     }
@@ -435,7 +448,7 @@ describe("a quest from the first talk to the pay", () => {
   });
 });
 
-describe("the work of the people on Keystone", () => {
+describe("the work of the people on the stations", () => {
   const pass = (seconds: number) => {
     w.ctx.timestamp = {
       microsSinceUnixEpoch:
@@ -468,8 +481,14 @@ describe("the work of the people on Keystone", () => {
     for (const step of quest.steps) {
       if (step.kind !== "bring")
         expect(quests().find((q) => q.questId === id).state, id).toBe("active");
-      if (step.kind === "talk") start(step.person);
-      else if (step.kind === "deed")
+      if (step.kind === "talk") {
+        start(step.person);
+        // Their words for this job, also when the talk was its last step.
+        const words = dialogueOf(w.ctx, step.person)!.rule.nodes[
+          `during-${id}`
+        ]?.text.split(/[{}]/)[0];
+        if (words) expect(talk().text.startsWith(words), id).toBe(true);
+      } else if (step.kind === "deed")
         questDeed(w.as(1), "c1", step.deed, step.count, step.item);
       else if (step.kind === "visit") {
         if (step.takes) giveItems(w.as(1), "c1", [step.takes]);
@@ -477,8 +496,13 @@ describe("the work of the people on Keystone", () => {
           inRoom(step.place.split(".")[1]!);
       } else if (step.kind !== "until") giveItems(w.as(1), "c1", [step]);
     }
-    expect(quests().find((q) => q.questId === id).state, id).toBe("ready");
+    expect(quests().find((q) => q.questId === id)).toMatchObject({
+      state: "ready",
+      leadsTo: `person:${quest.giver}`,
+    });
     const before = credits();
+    // Whoever walks away with it unpaid is asked for it again, before goods and other work.
+    start(quest.giver);
     start(quest.giver);
     choose(report);
     expect(credits(), id).toBe(before + quest.reward.credits!);
@@ -490,10 +514,19 @@ describe("the work of the people on Keystone", () => {
   test("each short job is taken in a talk, done, paid, and comes back later", () => {
     expect(short.length).toBeGreaterThanOrEqual(8);
     for (const [id, quest] of short) {
+      // Those of Tumbe are asked for and done there.
+      const planId = quest.giver.split(".")[0]!;
+      Object.assign(w.db.stationPlanHost.stationId.find(STATION), { planId });
+      w.structure = () => stationStructure(planId, 1)!;
       work(id);
       expect(() => take(id), id).toThrow();
       pass(!isJobQuest(quest) ? quest.repeatMinutes! * 60 + 1 : 0);
       take(id);
+      if (id === "ore-for-the-belts")
+        // Rock is cut in a field, not at the counter.
+        expect(quests().find((q) => q.questId === id).leadsTo).toBe(
+          "field:keystone.cargo-loader",
+        );
       abandonQuest(w.as(1), { questId: id });
     }
   });
@@ -678,12 +711,16 @@ describe("the first job of a new player", () => {
 });
 
 describe("a job of the counter", () => {
-  const job = () => w.db.characterJob.iter()[0];
+  const JOB = "patrol-federation",
+    job = () => w.db.characterJob.iter()[0];
   test("is the same job, whichever way it was taken, and pays one time", () => {
     start(QUARTERMASTER);
     choose("Do you have a patrol for me?");
     expect(talk().offer).toMatchObject({
-      reward: { credits: 600, chits: 20, chitsOf: "federation" },
+      reward: {
+        ...{ credits: 600, chits: 20, chitsOf: "federation" },
+        experience: EXPERIENCE.patrol,
+      },
       repeatMinutes: 15,
     });
     choose("I will fly it.");
@@ -693,7 +730,11 @@ describe("a job of the counter", () => {
     });
     expect(w.db.characterQuest.iter()).toEqual([]);
     expect(quests()).toMatchObject([
-      { name: "Patrol around the station", steps: [{ have: 0, of: 4 }] },
+      {
+        name: "Patrol around the station",
+        steps: [{ have: 0, of: 4 }],
+        leadsTo: "helm",
+      },
     ]);
     w.db.characterJob.id.update({ ...job(), state: "done", pointsDone: 4 });
     expect(quests()[0]).toMatchObject({
@@ -711,6 +752,37 @@ describe("a job of the counter", () => {
     expect(talk().choices.map((c: any) => c.text)).not.toContain(
       "Do you have a patrol for me?",
     );
+  });
+  test("taken on the board, it is gone from the talk behind it and from the people", () => {
+    const answers = () => talk().choices.map((c: any) => c.text),
+      offered = () =>
+        ownStationWork(w.as(1)).some((one: any) => /^Patrol/.test(one.name)),
+      take = () =>
+        takeJobFor(w.as(1), w.db.character.id.find("c1"), JOB, STATION, "1");
+    start(QUARTERMASTER);
+    stepStationWork(w.as(1));
+    expect(offered()).toBe(true);
+    choose("Do you have a patrol for me?");
+    take();
+    refreshTalk(w.as(1));
+    expect(offered()).toBe(false);
+    expect(answers()).not.toContain("I will fly it.");
+    expect(answers()).not.toContain("Do you have a patrol for me?");
+    // Done and not yet paid, the talk asks for the report; paid at the counter it does not.
+    w.db.characterJob.id.update({ ...job(), state: "done", pointsDone: 4 });
+    start(QUARTERMASTER);
+    expect(answers()).toContain("Patrol done.");
+    payJobTo(w.as(1), w.db.character.id.find("c1"), JOB, STATION, "2");
+    refreshTalk(w.as(1));
+    expect(answers()).not.toContain("Patrol done.");
+  });
+  test("nobody shows work to somebody the law waits for", () => {
+    start(QUARTERMASTER);
+    stepStationWork(w.as(1));
+    expect(ownStationWork(w.as(1))).not.toEqual([]);
+    w.db.lawCase.insert({ characterId: "c1", stationId: STATION });
+    stepStationWork(w.as(1));
+    expect(ownStationWork(w.as(1))).toEqual([]);
   });
   test("can be given up in the log", () => {
     start(QUARTERMASTER);
@@ -873,7 +945,12 @@ describe("limits and changes", () => {
       questDeed(w.as(1), "c1", "arena-drone", 2);
       start(QUARTERMASTER);
       expect(carried("cargo-box")).toBe(0);
-      expect(quests()[0].state).toBe("ready");
+      // The work is done in time. The way back to the giver is not on the clock.
+      wait(6);
+      expect(quests()[0]).toMatchObject({ state: "ready", endsMicros: 0n });
+    });
+    test("fails when the time is over before the last step", () => {
+      take();
       wait(6);
       expect(quests()[0]).toMatchObject({ state: "failed", failed: "time" });
     });

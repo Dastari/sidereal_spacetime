@@ -25144,6 +25144,22 @@
     "icon": "/assets/crew/field-items-r001/icons/part_copper_ore.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_distilled_water",
+    "name": "Part distilled water",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_distilled_water.glb",
+    "triangles": 1370,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_distilled_water.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_drone_frame",
     "name": "Part drone frame",
     "group": "Equipment",
@@ -25197,6 +25213,23 @@
     "triangles": 1036,
     "materials": ["slot:accent@orion", "slot:dark@orion", "slot:metal@orion"],
     "icon": "/assets/crew/field-items-r001/icons/part_glass.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_greens",
+    "name": "Part greens",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_greens.glb",
+    "triangles": 2994,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_greens.png"
   },
   {
     "id": "crew/field-items-r001/field/part_heat_exchanger",
@@ -25263,6 +25296,22 @@
     "icon": "/assets/crew/field-items-r001/icons/part_iron_ore.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_liquid_oxygen",
+    "name": "Part liquid oxygen",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_liquid_oxygen.glb",
+    "triangles": 1910,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_liquid_oxygen.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_logic_board",
     "name": "Part logic board",
     "group": "Equipment",
@@ -25277,6 +25326,22 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/field-items-r001/icons/part_logic_board.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_med_gel",
+    "name": "Part med gel",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_med_gel.glb",
+    "triangles": 1802,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_med_gel.png"
   },
   {
     "id": "crew/field-items-r001/field/part_metal_frame",
@@ -25567,7 +25632,7 @@
     "group": "Equipment",
     "category": "Field equipment",
     "path": "/assets/crew/field-items-r001/field/part_silicon_wafer.glb",
-    "triangles": 3496,
+    "triangles": 1418,
     "materials": [
       "slot:accent@orion",
       "slot:dark@orion",
@@ -34714,6 +34779,32 @@
     ]
   },
   {
+    "id": "factory/industry/r005/biotech_vat/federation-sm",
+    "name": "Biotech vat · Small · Orion Crest",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r005/biotech_vat/federation-sm.glb",
+    "triangles": 6008,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Copper",
+      "Culture",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Indigo",
+      "Marine",
+      "Output",
+      "Porcelain",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
+  },
+  {
     "id": "factory/industry/r005/composite_fabricator/federation-sm",
     "name": "Composite fabricator · Small · Orion Crest",
     "group": "Interiors",
@@ -35287,11 +35378,11 @@
     "materials": []
   },
   {
-    "id": "hull-access/r001/cargo.2m.frame",
+    "id": "hull-access/r002/cargo.2m.frame",
     "name": "Cargo 2m frame",
     "group": "Structure",
     "category": "Hull access",
-    "path": "/assets/hull-access/r001/cargo.2m.frame.glb",
+    "path": "/assets/hull-access/r002/cargo.2m.frame.glb",
     "triangles": 4568,
     "materials": [
       "access.amber",
@@ -35305,45 +35396,47 @@
     ]
   },
   {
-    "id": "hull-access/r001/cargo.2m.left",
+    "id": "hull-access/r002/cargo.2m.left",
     "name": "Cargo 2m left",
     "group": "Structure",
     "category": "Hull access",
-    "path": "/assets/hull-access/r001/cargo.2m.left.glb",
-    "triangles": 3521,
+    "path": "/assets/hull-access/r002/cargo.2m.left.glb",
+    "triangles": 1216,
     "materials": [
-      "access.grey",
-      "access.hazard",
+      "access.amber",
+      "access.glass",
       "access.metal",
       "access.navy",
+      "access.red",
       "access.rubber",
       "access.trim",
       "access.white"
     ]
   },
   {
-    "id": "hull-access/r001/cargo.2m.right",
+    "id": "hull-access/r002/cargo.2m.right",
     "name": "Cargo 2m right",
     "group": "Structure",
     "category": "Hull access",
-    "path": "/assets/hull-access/r001/cargo.2m.right.glb",
-    "triangles": 4061,
+    "path": "/assets/hull-access/r002/cargo.2m.right.glb",
+    "triangles": 1216,
     "materials": [
-      "access.grey",
-      "access.hazard",
+      "access.amber",
+      "access.glass",
       "access.metal",
       "access.navy",
+      "access.red",
       "access.rubber",
       "access.trim",
       "access.white"
     ]
   },
   {
-    "id": "hull-access/r001/cargo.4m.frame",
+    "id": "hull-access/r002/cargo.4m.frame",
     "name": "Cargo 4m frame",
     "group": "Structure",
     "category": "Hull access",
-    "path": "/assets/hull-access/r001/cargo.4m.frame.glb",
+    "path": "/assets/hull-access/r002/cargo.4m.frame.glb",
     "triangles": 6620,
     "materials": [
       "access.amber",
@@ -35357,45 +35450,47 @@
     ]
   },
   {
-    "id": "hull-access/r001/cargo.4m.left",
+    "id": "hull-access/r002/cargo.4m.left",
     "name": "Cargo 4m left",
     "group": "Structure",
     "category": "Hull access",
-    "path": "/assets/hull-access/r001/cargo.4m.left.glb",
-    "triangles": 3524,
+    "path": "/assets/hull-access/r002/cargo.4m.left.glb",
+    "triangles": 1520,
     "materials": [
+      "access.amber",
+      "access.glass",
       "access.grey",
-      "access.hazard",
-      "access.metal",
       "access.navy",
+      "access.red",
       "access.rubber",
       "access.trim",
       "access.white"
     ]
   },
   {
-    "id": "hull-access/r001/cargo.4m.right",
+    "id": "hull-access/r002/cargo.4m.right",
     "name": "Cargo 4m right",
     "group": "Structure",
     "category": "Hull access",
-    "path": "/assets/hull-access/r001/cargo.4m.right.glb",
-    "triangles": 4064,
+    "path": "/assets/hull-access/r002/cargo.4m.right.glb",
+    "triangles": 1520,
     "materials": [
+      "access.amber",
+      "access.glass",
       "access.grey",
-      "access.hazard",
-      "access.metal",
       "access.navy",
+      "access.red",
       "access.rubber",
       "access.trim",
       "access.white"
     ]
   },
   {
-    "id": "hull-access/r001/cargo.6m.frame",
+    "id": "hull-access/r002/cargo.6m.frame",
     "name": "Cargo 6m frame",
     "group": "Structure",
     "category": "Hull access",
-    "path": "/assets/hull-access/r001/cargo.6m.frame.glb",
+    "path": "/assets/hull-access/r002/cargo.6m.frame.glb",
     "triangles": 8564,
     "materials": [
       "access.amber",
@@ -35409,46 +35504,48 @@
     ]
   },
   {
-    "id": "hull-access/r001/cargo.6m.left",
+    "id": "hull-access/r002/cargo.6m.left",
     "name": "Cargo 6m left",
     "group": "Structure",
     "category": "Hull access",
-    "path": "/assets/hull-access/r001/cargo.6m.left.glb",
-    "triangles": 3521,
+    "path": "/assets/hull-access/r002/cargo.6m.left.glb",
+    "triangles": 1520,
     "materials": [
+      "access.amber",
+      "access.glass",
       "access.grey",
-      "access.hazard",
-      "access.metal",
       "access.navy",
+      "access.red",
       "access.rubber",
       "access.trim",
       "access.white"
     ]
   },
   {
-    "id": "hull-access/r001/cargo.6m.right",
+    "id": "hull-access/r002/cargo.6m.right",
     "name": "Cargo 6m right",
     "group": "Structure",
     "category": "Hull access",
-    "path": "/assets/hull-access/r001/cargo.6m.right.glb",
-    "triangles": 4061,
+    "path": "/assets/hull-access/r002/cargo.6m.right.glb",
+    "triangles": 1520,
     "materials": [
+      "access.amber",
+      "access.glass",
       "access.grey",
-      "access.hazard",
-      "access.metal",
       "access.navy",
+      "access.red",
       "access.rubber",
       "access.trim",
       "access.white"
     ]
   },
   {
-    "id": "hull-access/r001/native.deck",
+    "id": "hull-access/r002/native.deck",
     "name": "Native deck",
     "group": "Structure",
     "category": "Hull access",
-    "path": "/assets/hull-access/r001/native.deck.glb",
-    "triangles": 148588,
+    "path": "/assets/hull-access/r002/native.deck.glb",
+    "triangles": 99165,
     "materials": [
       "SR_decal_explore",
       "SR_decal_wf011",
@@ -35590,9 +35687,7 @@
       "trim.029",
       "trim.032",
       "trim.033",
-      "trim.034",
       "trim.035",
-      "trim.036",
       "trim.037",
       "trim.038",
       "trim.039",
@@ -35608,12 +35703,12 @@
     ]
   },
   {
-    "id": "hull-access/r001/native.flight",
+    "id": "hull-access/r002/native.flight",
     "name": "Native flight",
     "group": "Structure",
     "category": "Hull access",
-    "path": "/assets/hull-access/r001/native.flight.glb",
-    "triangles": 86621,
+    "path": "/assets/hull-access/r002/native.flight.glb",
+    "triangles": 49490,
     "materials": [
       "SR_decal_explore.001",
       "SR_decal_wf011.001",
@@ -35728,11 +35823,11 @@
     ]
   },
   {
-    "id": "hull-access/r001/personnel.frame",
+    "id": "hull-access/r002/personnel.frame",
     "name": "Personnel frame",
     "group": "Structure",
     "category": "Hull access",
-    "path": "/assets/hull-access/r001/personnel.frame.glb",
+    "path": "/assets/hull-access/r002/personnel.frame.glb",
     "triangles": 6128,
     "materials": [
       "access.cyan",
@@ -35747,17 +35842,18 @@
     ]
   },
   {
-    "id": "hull-access/r001/personnel.leaf",
+    "id": "hull-access/r002/personnel.leaf",
     "name": "Personnel leaf",
     "group": "Structure",
     "category": "Hull access",
-    "path": "/assets/hull-access/r001/personnel.leaf.glb",
-    "triangles": 4404,
+    "path": "/assets/hull-access/r002/personnel.leaf.glb",
+    "triangles": 1254,
     "materials": [
       "access.cyan",
-      "access.grey",
+      "access.glass",
       "access.metal",
       "access.navy",
+      "access.red",
       "access.rubber",
       "access.trim",
       "access.white"
@@ -48140,11 +48236,11 @@
     "materials": ["MAT-asteroid"]
   },
   {
-    "id": "wayfarer-access/r002/cargo.4m.frame",
+    "id": "wayfarer-access/r003/cargo.4m.frame",
     "name": "Cargo 4m frame",
     "group": "Structure",
     "category": "Wayfarer access",
-    "path": "/assets/wayfarer-access/r002/cargo.4m.frame.glb",
+    "path": "/assets/wayfarer-access/r003/cargo.4m.frame.glb",
     "triangles": 6184,
     "materials": [
       "access.amber",
@@ -48158,46 +48254,48 @@
     ]
   },
   {
-    "id": "wayfarer-access/r002/cargo.4m.left",
+    "id": "wayfarer-access/r003/cargo.4m.left",
     "name": "Cargo 4m left",
     "group": "Structure",
     "category": "Wayfarer access",
-    "path": "/assets/wayfarer-access/r002/cargo.4m.left.glb",
-    "triangles": 1744,
+    "path": "/assets/wayfarer-access/r003/cargo.4m.left.glb",
+    "triangles": 1558,
     "materials": [
       "access.amber",
+      "access.glass",
       "access.grey",
-      "access.metal",
       "access.navy",
+      "access.red",
       "access.rubber",
       "access.trim",
       "access.white"
     ]
   },
   {
-    "id": "wayfarer-access/r002/cargo.4m.right",
+    "id": "wayfarer-access/r003/cargo.4m.right",
     "name": "Cargo 4m right",
     "group": "Structure",
     "category": "Wayfarer access",
-    "path": "/assets/wayfarer-access/r002/cargo.4m.right.glb",
-    "triangles": 1744,
+    "path": "/assets/wayfarer-access/r003/cargo.4m.right.glb",
+    "triangles": 1558,
     "materials": [
       "access.amber",
+      "access.glass",
       "access.grey",
-      "access.metal",
       "access.navy",
+      "access.red",
       "access.rubber",
       "access.trim",
       "access.white"
     ]
   },
   {
-    "id": "wayfarer-access/r002/native.deck",
+    "id": "wayfarer-access/r003/native.deck",
     "name": "Native deck",
     "group": "Structure",
     "category": "Wayfarer access",
-    "path": "/assets/wayfarer-access/r002/native.deck.glb",
-    "triangles": 133188,
+    "path": "/assets/wayfarer-access/r003/native.deck.glb",
+    "triangles": 81154,
     "materials": [
       "SR_decal_explore",
       "SR_decal_wf011",
@@ -48271,15 +48369,8 @@
       "deck_dark.001",
       "deck_dark.002",
       "deck_dark.003",
-      "deck_dark.005",
-      "deck_dark.006",
       "deck_dark.007",
-      "deck_dark.008",
-      "deck_dark.009",
-      "deck_dark.010",
       "deck_dark.011",
-      "deck_dark.012",
-      "deck_dark.013",
       "deck_dark.014",
       "deck_dark.015",
       "deck_dark.016",
@@ -48290,16 +48381,10 @@
       "deck_dark.022",
       "deck_dark.023",
       "deck_dark.024",
-      "deck_dark.025",
-      "deck_dark.026",
       "deck_dark.027",
       "deck_dark.028",
-      "deck_dark.029",
-      "deck_dark.031",
       "deck_dark.032",
       "deck_dark.033",
-      "deck_dark.034",
-      "deck_dark.035",
       "emit_a.001",
       "emit_a.003",
       "emit_a.006",
@@ -48338,7 +48423,6 @@
       "primary.010",
       "primary.011",
       "primary.014",
-      "primary.016",
       "scr_blue@mid",
       "scr_blue@mid.002",
       "secondary",
@@ -48371,18 +48455,14 @@
       "trim.002",
       "trim.003",
       "trim.007",
-      "trim.008",
       "trim.011",
       "trim.015",
       "trim.017",
-      "trim.018",
       "trim.020",
       "trim.021",
       "trim.023",
       "trim.024",
       "trim.027",
-      "trim.031",
-      "trim.032",
       "trim.035",
       "trim.036",
       "trim.039",
@@ -48418,12 +48498,12 @@
     ]
   },
   {
-    "id": "wayfarer-access/r002/native.flight",
+    "id": "wayfarer-access/r003/native.flight",
     "name": "Native flight",
     "group": "Structure",
     "category": "Wayfarer access",
-    "path": "/assets/wayfarer-access/r002/native.flight.glb",
-    "triangles": 111991,
+    "path": "/assets/wayfarer-access/r003/native.flight.glb",
+    "triangles": 61955,
     "materials": [
       "SR_decal_explore.001",
       "SR_decal_wf011.001",
@@ -48455,11 +48535,6 @@
       "dark.053",
       "dark.054",
       "dark.055",
-      "dark.056",
-      "dark.057",
-      "dark.058",
-      "dark.063",
-      "dark.065",
       "dark.066",
       "dark.067",
       "dark.068",
@@ -48473,7 +48548,6 @@
       "dark.077",
       "dark.078",
       "dark.079",
-      "dark.080",
       "dark.081",
       "dark.082",
       "dark.083",
@@ -48639,35 +48713,18 @@
       "trim.108",
       "trim.109",
       "trim.110",
-      "trim.111",
       "trim.112",
       "trim.113",
       "trim.114",
-      "trim.116",
-      "trim.117",
-      "trim.118",
-      "trim.119",
-      "trim.120",
-      "trim.121",
       "trim.122",
-      "trim.123",
-      "trim.124",
-      "trim.125",
       "trim.126",
-      "trim.128",
-      "trim.129",
       "trim.130",
-      "trim.135",
-      "trim.140",
       "trim.145",
       "trim.150",
-      "trim.152",
-      "trim.153",
       "trim.154",
       "trim.159",
       "white.003",
       "white.004",
-      "yellow.006",
       "yellow.007",
       "yellow.008",
       "yellow.009",
@@ -48676,11 +48733,11 @@
     ]
   },
   {
-    "id": "wayfarer-access/r002/personnel.frame",
+    "id": "wayfarer-access/r003/personnel.frame",
     "name": "Personnel frame",
     "group": "Structure",
     "category": "Wayfarer access",
-    "path": "/assets/wayfarer-access/r002/personnel.frame.glb",
+    "path": "/assets/wayfarer-access/r003/personnel.frame.glb",
     "triangles": 5614,
     "materials": [
       "access.cyan",
@@ -48695,27 +48752,29 @@
     ]
   },
   {
-    "id": "wayfarer-access/r002/personnel.leaf",
+    "id": "wayfarer-access/r003/personnel.leaf",
     "name": "Personnel leaf",
     "group": "Structure",
     "category": "Wayfarer access",
-    "path": "/assets/wayfarer-access/r002/personnel.leaf.glb",
-    "triangles": 2624,
+    "path": "/assets/wayfarer-access/r003/personnel.leaf.glb",
+    "triangles": 1254,
     "materials": [
-      "access.grey",
+      "access.cyan",
+      "access.glass",
       "access.metal",
       "access.navy",
+      "access.red",
       "access.rubber",
       "access.trim",
       "access.white"
     ]
   },
   {
-    "id": "wayfarer-access/r002/personnel.reverse.frame",
+    "id": "wayfarer-access/r003/personnel.reverse.frame",
     "name": "Personnel reverse frame",
     "group": "Structure",
     "category": "Wayfarer access",
-    "path": "/assets/wayfarer-access/r002/personnel.reverse.frame.glb",
+    "path": "/assets/wayfarer-access/r003/personnel.reverse.frame.glb",
     "triangles": 5662,
     "materials": [
       "access.cyan",
@@ -48730,16 +48789,18 @@
     ]
   },
   {
-    "id": "wayfarer-access/r002/personnel.reverse.leaf",
+    "id": "wayfarer-access/r003/personnel.reverse.leaf",
     "name": "Personnel reverse leaf",
     "group": "Structure",
     "category": "Wayfarer access",
-    "path": "/assets/wayfarer-access/r002/personnel.reverse.leaf.glb",
-    "triangles": 2624,
+    "path": "/assets/wayfarer-access/r003/personnel.reverse.leaf.glb",
+    "triangles": 1254,
     "materials": [
-      "access.grey",
+      "access.cyan",
+      "access.glass",
       "access.metal",
       "access.navy",
+      "access.red",
       "access.rubber",
       "access.trim",
       "access.white"

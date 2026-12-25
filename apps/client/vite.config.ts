@@ -96,11 +96,34 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    // The browser keeps every part of the program until its own bytes change. So the
+    // parts name each other by fixed names, and a map in the page says which file is
+    // meant: a small fix sends one file, and not all that use it (#1219).
+    chunkImportMap: true,
+    modulePreload: {
+      // The list of what goes with a part names files of the game; Babylon's part would
+      // change with them.
+      resolveDependencies: (_file, needed, { hostId }) =>
+        hostId.includes("babylon-shared") ? [] : needed,
+    },
     rolldownOptions: {
       output: {
+        // Short names of exports are given out anew when one is added, in every part that uses them.
+        minifyInternalExports: false,
         codeSplitting: {
           includeDependenciesRecursively: false,
           groups: [
+            // Parts that stay the same from release to release.
+            {
+              name: "react",
+              test: /\/node_modules\/(?:react|react-dom|scheduler)\//,
+              priority: 30,
+            },
+            {
+              name: "preload-helper",
+              test: /vite\/preload-helper/,
+              priority: 30,
+            },
             {
               // What the 3D parts share, in one file and not in dozens.
               name: "babylon-shared",

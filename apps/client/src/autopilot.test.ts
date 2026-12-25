@@ -39,6 +39,46 @@ it("shows the ship's own order over the mark, and its own command until the answ
   helm.asked(false);
   now = 5_000;
   expect(helm.active).toBe(true);
+  // Its mark is used up where the ship was brought to it, and stays when somebody stops the flight.
+  const mark = { x: order.goalX, y: order.goalY };
+  for (const [reason, left] of [
+    ["Stopped", { scope: "s", ...mark }],
+    ["Arrived", undefined],
+  ] as const) {
+    helm.set("s", mark);
+    helm.follow("s", order);
+    helm.follow("s", { ...order, active: false, reason });
+    expect(helm.waypoint).toEqual(left);
+  }
+});
+it("moves the mark to where the server really flies, so that it is gone after the arrival", () => {
+  const helm = createAutopilot(() => 0),
+    // A stage of the flight before is no answer to the new one.
+    before = { ...order, goalX: 9 },
+    moved = { ...order, goalX: 300 };
+  helm.set("s", { x: 0, y: 20_000 });
+  helm.follow("s", before);
+  helm.asked(true);
+  helm.follow("s", moved);
+  helm.follow("s", { ...moved, active: false, reason: "Arrived" });
+  expect(helm.waypoint).toBeUndefined();
+});
+it("says for a while in the flight panel why it gave up, and nothing when the pilot stopped it", () => {
+  let now = 0;
+  const helm = createAutopilot(() => now),
+    ends = (reason: string) => {
+      helm.follow("s", order);
+      helm.follow("s", { ...order, active: false, reason });
+      return helm.gaveUp;
+    };
+  expect(ends("Stopped")).toBeUndefined();
+  expect(ends("Arrived")).toBeUndefined();
+  expect(ends("A rock is in the way")).toBe("A rock is in the way");
+  now = 21_000;
+  expect(helm.gaveUp).toBeUndefined();
+  ends("A rock is in the way");
+  helm.follow("s", order);
+  expect(helm.gaveUp).toBeUndefined();
 });
 it("tells everybody aboard where the ship flies, hits on the way and why it ended", () => {
   const line = (ship: { x: number; y: number }) =>
@@ -66,6 +106,19 @@ it("tells everybody aboard where the ship flies, hits on the way and why it ende
   expect(notice("a", over, 0)?.lines).toEqual(["No power."]);
   notice("a", quiet, 0);
   expect(notice("a", { ...over, reason: "Manual control" }, 0)).toBeUndefined();
+  // Nobody flies the ship: one line while it stops, and nothing more when it stands.
+  const left = { ...quiet, stage: "Stopping", reason: "Nobody at the helm" };
+  expect(notice("a", left, 0)?.lines).toEqual([
+    "The ship comes to rest by itself.",
+  ]);
+  expect(notice("a", { ...left, active: false }, 0)).toBeUndefined();
+  // Done as asked is no fault.
+  notice("a", quiet, 0);
+  expect(
+    notice("a", { ...over, reason: "Clear of the station" }, 0),
+  ).toMatchObject({
+    ...{ title: "Clear of the station", lines: ["The pilot has the ship."] },
+  });
 });
 it("suppresses walking during scene restore and resumes without keyboard repeat", () => {
   const keys = new Set(["forward"]);

@@ -9,6 +9,7 @@ import {
 import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
 import { hostile, type FactionRow } from "./factions";
 import { palette, type CanvasUI } from "./toolkit";
+import { markerColors, objectiveStar } from "./edge-markers";
 import {
   createMapView,
   MAP_PAPER,
@@ -17,6 +18,7 @@ import {
   type MapCamera,
   type MapFrame,
 } from "./kit/data/map-view";
+import { SELECTED_COLOR } from "./edge-markers";
 import { clamp } from "./kit/data/interaction";
 import { drawButton, drawIconButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
@@ -57,6 +59,13 @@ export type ChartStation = {
   x: number;
   y: number;
 };
+export type ChartFind = Point & {
+  id: string;
+  name: string;
+  note: string;
+  /** The way a trail points; none for a tank. */
+  heading?: number;
+};
 export type Navigation = {
   scope: string;
   characterId: string;
@@ -69,6 +78,8 @@ export type Navigation = {
   stations?: readonly ChartStation[];
   /** The asteroid fields of this system: everybody has them on the chart. */
   fields?: readonly ChartedField[];
+  /** What skills show there: tanks of air, and trails with the way a ship went. */
+  finds?: readonly ChartFind[];
   /** Set while on foot inside a station so the chart marks you and your docked ship. */
   onStation?: {
     stationId: string;
@@ -242,6 +253,21 @@ export function drawChartGrid(
     }
   }
   return step;
+}
+/** The same thing in the world: what is selected there is selected here. An echo has no place
+ * of its own yet, and the gun platform of a faction keeps its menu. */
+export function spaceTargetId(
+  id: string,
+  nav: Pick<Navigation, "stations">,
+): string | undefined {
+  const at = id.indexOf(":"),
+    kind = id.slice(0, at),
+    own = id.slice(at + 1);
+  if (kind === "body" || kind === "field") return `space:${kind}:${own}`;
+  if (kind === "contact" && !own.startsWith("echo:"))
+    return `space:ship:${own}`;
+  if (kind === "pubstation")
+    return `space:${nav.stations?.find((s) => s.id === own)?.kind ?? "station"}:${own}`;
 }
 // The public range beacon is independent of survey coverage and scanner contacts.
 export function drawStationBeacon(
@@ -537,6 +563,25 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         pixel: project(ps),
         radius: 18,
       });
+    // One mark on one spot: a task at a station has the mark of the station, and so has one that is
+    // beside it on a chart of the whole system.
+    const task = state.objective,
+      spot = task && project(task),
+      objective =
+        task &&
+        spot &&
+        !publicStations.some((ps) => {
+          const at = project(ps);
+          return Math.hypot(at.x - spot.x, at.y - spot.y) < 40;
+        })
+          ? {
+              id: "objective",
+              name: task.lines?.[0] ?? "Objective",
+              point: task,
+              pixel: spot,
+              radius: 16,
+            }
+          : undefined;
     for (const field of state.tactical?.fields ?? []) {
       const [x, y] = field.at;
       if (fieldOnScreen(field, project, r))
@@ -545,6 +590,11 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           ...{ pixel: project({ x, y }), radius: 18 },
         });
     }
+    for (const find of state.tactical?.finds ?? [])
+      targets.push({
+        ...{ id: "find:" + find.id, name: find.name, point: find },
+        ...{ pixel: project(find), radius: 12 },
+      });
     const onStation = state.tactical?.onStation;
     let dockedShipPixel: Point | undefined;
     if (onStation) {
@@ -594,6 +644,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         pixel: project(goal),
         radius: 14,
       });
+    // After the waypoint: where both are one place, the menu is that of the waypoint.
+    if (objective) targets.push(objective);
     const contacts = new Map<string, ChartContact>();
     const scanned = [...(actions.chartContacts?.() ?? [])];
     for (const echo of scanner?.echoes ?? []) {
@@ -685,6 +737,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       docked,
       station,
       publicStations,
+      objective,
       onStation,
       dockedShipPixel,
       faction,
@@ -717,6 +770,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     for (const { x, y } of [
       ...known(state),
       ...(goal ? [goal] : []),
+      ...(state.objective ? [state.objective] : []),
       ...(station ? [station] : []),
       ...(state.tactical?.stations ?? []),
       ...(state.tactical?.fields ?? []).flatMap(({ loops }) =>
@@ -843,11 +897,39 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     if (near(pixel) || (marker && near(marker))) return;
     // A course set to a station or a gate: the place already has its name.
     if (chart.publicStations.some((q) => near(chart.project(q)))) return;
+    if (chart.objective && near(chart.objective.pixel)) return;
     const left = p.x > ui.width - 100;
     drawText(ui, "Waypoint", p.x + (left ? -18 : 18), p.y - 9, {
       size: 14,
       color: palette.gold,
       align: left ? "right" : undefined,
+    });
+  }
+  function drawObjective({ objective }: Chart, ship: Point) {
+    if (!objective) return;
+    // Plain words for what to do there, not a name.
+    const { pixel, name: words } = objective,
+      { x, y } = pixel,
+      c = ui.ctx;
+    c.save();
+    c.translate(x, y);
+    c.beginPath();
+    objectiveStar(c);
+    c.fillStyle = MAP_PAPER;
+    c.fill();
+    c.strokeStyle = markerColors.objective;
+    c.lineWidth = 1.8;
+    c.stroke();
+    c.restore();
+    const left = x > ui.width - 170,
+      at = x + (left ? -18 : 18),
+      align = left ? "right" : "left";
+    drawText(ui, words, at, y - 17, {
+      ...{ size: 14, width: 150, align },
+      color: markerColors.objective,
+    });
+    drawText(ui, range(ship, objective.point), at, y + 1, {
+      ...{ size: 13, width: 150, align },
     });
   }
   function drawFieldNames({ targets }: Chart) {
@@ -857,6 +939,42 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           ...{ name: true, size: 14, align: "center", width: 220 },
           color: palette.gold,
         });
+  }
+  function drawFinds(finds: readonly ChartFind[], chart: Chart) {
+    const c = ui.ctx;
+    for (const { x, y, name, note, heading } of finds) {
+      const p = chart.project({ x, y }),
+        color = heading === undefined ? palette.green : palette.gold;
+      if (p.x < -20 || p.x > ui.width + 20 || p.y < -20 || p.y > ui.height + 20)
+        continue;
+      c.save();
+      c.translate(p.x, p.y);
+      c.strokeStyle = c.fillStyle = color;
+      c.lineWidth = 2;
+      c.beginPath();
+      if (heading === undefined) {
+        // A tank with the cross of help.
+        c.arc(0, 0, 9, 0, Math.PI * 2);
+        c.moveTo(-4, 0);
+        c.lineTo(4, 0);
+        c.moveTo(0, -4);
+        c.lineTo(0, 4);
+      } else {
+        c.rotate(-heading);
+        for (const at of [6, -1, -8]) {
+          c.moveTo(-6, at + 5);
+          c.lineTo(0, at - 1);
+          c.lineTo(6, at + 5);
+        }
+      }
+      c.stroke();
+      c.restore();
+      const left = p.x > ui.width - 190,
+        align = left ? "right" : "left",
+        at = p.x + (left ? -17 : 17);
+      drawText(ui, name, at, p.y - 17, { size: 14, color, align, width: 180 });
+      drawText(ui, note, at, p.y + 1, { size: 13, align, width: 180 });
+    }
   }
   function drawPublicStations(chart: Chart, ship: Point) {
     const c = ui.ctx;
@@ -1185,6 +1303,28 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     );
   }
 
+  /** The frame of the selected target, as in the world. */
+  function drawChosen({ x, y }: Point, radius: number) {
+    const c = ui.ctx,
+      d = radius + 8,
+      arm = Math.min(10, d * 0.6);
+    c.save();
+    c.strokeStyle = SELECTED_COLOR;
+    c.lineWidth = 2;
+    c.beginPath();
+    for (const [sx, sy] of [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ] as const) {
+      c.moveTo(x + sx * d, y + sy * (d - arm));
+      c.lineTo(x + sx * d, y + sy * d);
+      c.lineTo(x + sx * (d - arm), y + sy * d);
+    }
+    c.stroke();
+    c.restore();
+  }
   function drawPlaceMenu(
     nav: Navigation,
     ship: Point,
@@ -1230,6 +1370,13 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         icon: iconPainter("autopilot"),
         label: "Set course",
         action: () => actions.courseTo?.(id.slice("pubstation:".length)),
+      });
+    else if (id === "objective" && actions.courseTo)
+      entries.push({
+        id: "course",
+        icon: iconPainter("autopilot"),
+        label: "Set course",
+        action: () => actions.courseTo?.({ x: point.x, y: point.y }),
       });
     else if (id === "goal") {
       if (nav.canPilot)
@@ -1358,6 +1505,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         step = 1,
         beacon: Rect | undefined;
       const labels = new Map<string, Rect>();
+      const chosenId = () =>
+        state.objectDetails?.target
+          ? state.objectDetails.placementId
+          : undefined;
       const choose = (
         point: Point,
         x: number,
@@ -1367,14 +1518,22 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         const inside = (b: Rect | undefined) =>
           !!b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
         const away = (t: Named) => Math.hypot(t.pixel.x - x, t.pixel.y - y);
+        // A gate or a station is drawn over the planet it stands at.
+        const under = (t: Named) => (/^(body|field):/.test(t.id) ? 1 : 0),
+          near = chart.targets
+            .filter((t) => away(t) <= t.radius + 5)
+            .sort((a, b) => under(a) - under(b) || away(a) - away(b)),
+          // Another click on the same spot takes what lies under it.
+          last = near.findIndex((t) => spaceTargetId(t.id, nav) === chosenId());
         const hit =
           chart.targets.find((t) => inside(labels.get(t.id))) ??
           (inside(beacon)
             ? chart.targets.find((t) => t.id === "station")
-            : chart.targets
-                .filter((t) => away(t) <= t.radius + 5)
-                .sort((a, b) => away(a) - away(b))[0]);
+            : near[anywhere ? 0 : (last + 1) % near.length]);
         if (!hit && !anywhere) return;
+        // The window of the target has the way there; the menu stays on the other button.
+        const target = !anywhere && hit && spaceTargetId(hit.id, nav);
+        if (target && actions.target?.select(target)) return dismiss();
         menu = { point, id: hit?.id };
         openMenu(ui, MENU, { x, y, w: 1, h: 1 });
       };
@@ -1487,7 +1646,14 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             }
             drawFieldNames(chart);
             drawPublicStations(chart, ship);
+            const chosen = chosenId();
+            const mark =
+              chosen &&
+              targets.find((t) => spaceTargetId(t.id, nav) === chosen);
+            if (mark) drawChosen(mark.pixel, mark.radius);
+            drawFinds(nav.finds ?? [], chart);
             if (goal) drawGoal(goal, chart, beacon);
+            drawObjective(chart, ship);
             drawHelm(state, chart, goal);
           },
         },

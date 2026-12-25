@@ -397,6 +397,7 @@ describe("Wren revision 4+ layout (unchanged in r5-r7; r8 adds the suit locker)"
       "bunks/shipyard.equipment.wall-locker",
       "hold/cargo.standard.medium",
       "hold/shipyard.equipment.wall-locker",
+      "fuel/fuel-tank.canister",
     ]);
   });
 
@@ -547,7 +548,10 @@ describe("Wren revision 4+ layout (unchanged in r5-r7; r8 adds the suit locker)"
     }
     const model = prefabFlightModel(wren, catalog);
     expect(reachable(prefabPilotPose(model.station!).approach)).toBe(true);
-    for (const s of prefabCargoSockets(wren, 0, catalog))
+    // Nobody can stand beside the tank of this old design, so it has no place for a canister.
+    for (const s of prefabCargoSockets(wren, 0, catalog).filter(
+      ({ mountId }) => !mountId,
+    ))
       expect(
         s.approachesM.slice(0, 3).some(reachable),
         `${s.key} front approach`,

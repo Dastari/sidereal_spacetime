@@ -45,11 +45,11 @@ interface News {
   /** Told again after this long. */
   minutes?: number;
 }
-/** Said to whoever comes because of a quest. The word itself is the step. */
+/** Said to whoever comes because of a quest. The word itself is the step, and it may be the last one. */
 const during = (quest: string, text: string): News => ({
   key: `during-${quest}`,
   text,
-  when: state(quest, "active"),
+  when: { any: [state(quest, "active"), state(quest, "ready")] },
   minutes: 3,
 });
 /** What somebody says around one quest of theirs. */
@@ -282,18 +282,21 @@ function keeper(p: {
     // With more, the work has a page of its own.
     many = quests.length > 2,
     works = quests.map(asksFor),
-    wants = many
-      ? [
-          {
-            id: "jobs",
-            kind: "quest",
-            text: "Do you have any work?",
-            when: { any: quests.map(canTake) },
-            go: "jobs",
-          } as const,
-          ...quests.map(reports),
-        ]
-      : quests.flatMap((q) => [asksFor(q), reports(q)]),
+    // What is done comes before what could be next.
+    wants: Choice[] = [
+      ...quests.map(reports),
+      ...(many
+        ? [
+            {
+              id: "jobs",
+              kind: "quest",
+              text: "Do you have any work?",
+              when: { any: quests.map(canTake) },
+              go: "jobs",
+            } as const,
+          ]
+        : works),
+    ],
     goods = sells ? [shop(p.goods || undefined)] : [],
     dry = p.dry ?? DRY;
   const ask: Choice[] = [
@@ -346,6 +349,11 @@ function keeper(p: {
       ...news.flatMap(({ key, when, minutes }) =>
         when ? [{ when: { all: [when, unheard(key, minutes)] }, go: key }] : [],
       ),
+      // Until it is handed in, neither the goods nor other work stand in front of it.
+      ...quests.map(({ quest }) => ({
+        when: state(quest, "ready"),
+        go: `${quest}-back`,
+      })),
       ...(p.greets ? [{ when: unheard("met"), go: "hello" }] : []),
       ...news.flatMap(({ key, when }) =>
         when ? [] : [{ when: unheard(key), go: key }],
@@ -420,7 +428,6 @@ function keeper(p: {
             // Short, like the words. The rest is one answer away.
             choices: [
               ...goods,
-              ...quests.map(reports),
               { id: "else", kind: "say", text: "Something else.", go: "again" },
               bye(),
             ],
@@ -604,6 +611,30 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     alarm: "Off the quay, {player}! Nobody comes to help us out here.",
     wanted:
       "Somebody on the other side of the gate looks for you, I hear. We have no police here. Pay for what you take, and nobody asks.",
+    dry: [
+      "Back already. The hose has not moved, {player}.",
+      "If you want to help, hold this. No? I thought so.",
+      "The third time in a row. I charge for company, you know.",
+    ],
+    quests: [
+      {
+        quest: "ice-for-the-pumps",
+        ask: "Do you need a hand out here?",
+        offer:
+          "Water. The pumps drink more of it than we do, and it comes here as ice. The rocks at Gregale are full of it, north of the gate, and I cannot leave the hose. Ten pieces of {item:water-ice}, {player}. Look behind you now and then while you dig.",
+        why: [
+          "What is behind me?",
+          "On a good day, nothing. On the other days, somebody who waits until your hold is full. That is less work than digging.",
+        ],
+        accept: "Ten pieces of ice.",
+        started:
+          "North of the gate, the pale rocks. A small mining laser is enough. And do not bring me snow. Somebody brought me snow once.",
+        back: "You drip, {player}. I like that in a person.",
+        report: "Ten pieces, still cold.",
+        thanks:
+          "That keeps the pumps quiet until tomorrow. Here is your money. And thank you. I do not say that twice.",
+      },
+    ],
   }),
   "plant-tumbe": keeper({
     name: "The plant hand on Tumbe",
@@ -617,6 +648,26 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     alarm:
       "Do not shoot at that glass, {player}. Whatever you hit, we breathe it.",
     wanted: "I read gauges. I do not read lists.",
+    dry: [
+      "The needle has moved a little, {player}. I have not.",
+      "There is a sign on that door. It says crew.",
+      "You are standing in my light. I only have the one.",
+    ],
+    quests: [
+      {
+        quest: "something-knocks",
+        ask: "Can I help in there?",
+        offer:
+          "In there? No. Out here, yes. Something knocks in the pipes, all night, and I cannot leave the reactor to look for it. Stand still on the quay, in the bunk room and in the wash room. Then tell me where it is loudest.",
+        accept: "I will listen.",
+        started:
+          "Ten breaths in each room, and stand still. Everybody thinks that they can walk and listen.",
+        back: "Well? And do not say everywhere. Everywhere I have already.",
+        report: "It is the wash room.",
+        thanks:
+          "The wash room. It is always the wash room. Here, for your ears. It will be quiet for a day, and then it starts again.",
+      },
+    ],
   }),
   "trader-tumbe": keeper({
     name: "The trader on Tumbe",
@@ -631,6 +682,27 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
       "Get behind the counter, {player}. The plates in these crates have to be good for something.",
     wanted:
       "I know that face from a list. That list ends at the gate, and my prices do not change for it.",
+    greets: true,
+    quests: [
+      {
+        quest: "paid-for-three",
+        news: "You came through that gate on your own, {player}, so you can go back through it. Have you got a moment? It is about a load that never came.",
+        ask: "What about that load?",
+        offer:
+          "I paid for three. Two came. Keystone says that all three left. {person:keystone.berth-steward} stands on the wharf there and sees every hauler come and go. Show these papers, and bring me an answer. A real one, with a number in it.",
+        why: [
+          "Why do you not call them?",
+          "I did. The gate eats half of every word. They say that it was the other half.",
+        ],
+        accept: "Give me the papers.",
+        started:
+          "It is all in this pad. Do not let them tell you to wait. They are good at waiting over there.",
+        back: "You went, and you came back. That is already more than the third load did. What do they say?",
+        report: "It stood on the wharf for nine days.",
+        thanks:
+          "Nine days. On the wharf. I am going to write that on the wall. Here, {player}. That is what the answer was worth to me, and it is more than the load was.",
+      },
+    ],
   }),
   "workshop-tumbe": keeper({
     name: "The workshop counter on Tumbe",
@@ -644,6 +716,23 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     alarm: "Out of the bay, {player}, before the floor moves!",
     wanted:
       "I mend ships. What their pilots did before is between them and somebody else.",
+    quests: [
+      {
+        quest: "floor-of-ships",
+        ask: "Is there work in the bay?",
+        offer:
+          "In the bay, no. Outside, yes. That floor is made of ships that did not come back, and I am three plates short. Take three things out of wrecks, and tell me where the good metal lies. What you take is yours. I only want to know the way.",
+        accept: "I will have a look.",
+        started:
+          "Wrecks lie where somebody was in a hurry. Do not be the next one.",
+        failed:
+          "I heard. You were in a hurry, {player}. The metal is still out there, if you are.",
+        back: "There is grease on your nose. So you have found something.",
+        report: "There is good metal out there.",
+        thanks:
+          "Then I know what I do tonight. Here is your pay. And wash your hands before you touch my counter.",
+      },
+    ],
   }),
   "general-keystone": keeper({
     name: "General goods on Keystone",
@@ -794,7 +883,7 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
         ],
         accept: "I will have a look.",
         started:
-          "The scales are in {place:keystone.cargo}. Watch them for a moment before you trust them. Then give the list to the inspector.",
+          "The scales are in {place:keystone.inspect}. Watch them for a moment before you trust them. Then give the list to the inspector.",
         back: "And? Is it the scales?",
         report: "The scales are right. The form is wrong.",
         thanks:
@@ -1215,6 +1304,10 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
       during(
         "wharf-papers",
         "Is that the form for the hauler? With the inspector's name on it, and I can let them go. They have been running their engines for an hour, the poor things.",
+      ),
+      during(
+        "paid-for-three",
+        "Tumbe? Oh dear. Let me look. It was loaded, {player}, and then the pilot saw that gate and turned round. The crate has stood here on the wharf for nine days, and nobody told them. Say that it goes out with the next hauler, and that I am sorry.",
       ),
     ],
     quests: [

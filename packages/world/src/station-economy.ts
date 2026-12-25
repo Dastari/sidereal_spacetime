@@ -16,6 +16,7 @@ import {
   type DeliveryRoute,
   SHOP_STOCK,
 } from "@sidereal/content/shop-economy";
+import { DEPOT_IDS, DEPOT_PLAN } from "@sidereal/content/service-depots";
 import {
   shelfMovedFrom,
   type ShopOffer,
@@ -35,11 +36,13 @@ import {
   tradedShelves,
   purseAfterSale,
   purseNow,
+  purseRoom,
   residentsBuy,
   shelfNow,
   type Shelf,
   type ShelfRow,
   worksRound,
+  workshopRound,
 } from "@sidereal/sim/station-economy";
 import { stepYard } from "./station-yard";
 import { SHOP_TEST_PLAN_ENV_KEY } from "./station-shop-place";
@@ -57,6 +60,13 @@ const MINUTE = 60_000_000n;
 const HOUR = 60n * MINUTE;
 const micros = (ctx: Context) => ctx.timestamp.microsSinceUnixEpoch;
 const ROUTES = Object.keys(DELIVERY_ROUTES) as DeliveryRoute[];
+/** Where a place gets its shops from: the plan of a station, or the list for depots in open space. */
+export const tradingPlanOf = ({ db }: ReadContext, stationId: string) =>
+  db.stationPlanHost?.stationId.find(stationId)?.planId ??
+  (DEPOT_IDS.has(stationId) ? DEPOT_PLAN : undefined);
+const goodsMassKg = (id: string) => inventoryDefinition(id)?.massKg ?? 0;
+const hasShops = (planId: string) =>
+  STATION_SHOPS.some((shop) => shop.planId === planId);
 
 export const shelfRow = (
   ctx: ReadContext,
@@ -117,6 +127,8 @@ export interface StockEvent {
   /** Credits that a player paid to a shop, or got from it. */
   spent?: bigint;
   paid?: bigint;
+  /** Money that was set aside for an order and was not needed (#1438). */
+  back?: bigint;
 }
 type Line = (string | number | null)[];
 
@@ -134,7 +146,8 @@ function record(
   const paid = event.paid ?? 0n;
   if (paid > purse.credits)
     throw new SenderError("The shops here have no money left for that");
-  const after = purseAfterSale(purse, event.spent ?? 0n) - paid;
+  const sold = purseAfterSale(purse, event.spent ?? 0n) - paid;
+  const after = sold + (event.back ? purseRoom(sold, event.back) : 0n);
   const movements = (old?.movements ?? 0n) + 1n;
   const row = {
     stationId,
@@ -271,7 +284,7 @@ function load(ctx: Context, delivery: Delivery, planId: string): Delivery {
     delivery.route as DeliveryRoute,
     stockedShelves(ctx, delivery.stationId, planId),
     visitOf(delivery),
-    (id) => inventoryDefinition(id)?.massKg ?? 0,
+    goodsMassKg,
   );
   const goods: Cargo = lines.map(({ shelf: { shop, offer }, count }) => [
     shop.id,
@@ -280,6 +293,40 @@ function load(ctx: Context, delivery: Delivery, planId: string): Delivery {
     count,
   ]);
   return { ...delivery, loaded: true, goods: JSON.stringify(goods) };
+}
+/** Its ship is lost with everything aboard (#1441): nothing comes before the next visit. Returns what it
+ * carried, once. */
+export function loseDelivery(ctx: Context, id: string): Cargo {
+  const row = ctx.db.stationDelivery.id.find(id);
+  if (!row?.loaded || row.arrivesMicros <= micros(ctx)) return [];
+  const goods = parseCargo(row.goods);
+  record(
+    ctx,
+    row.stationId,
+    { kind: "freighter-lost", ref: visitOf(row) },
+    goods.map((line) => [...line, null]),
+  );
+  ctx.db.stationDelivery.id.update({
+    ...row,
+    arrivesMicros: nextVisit(row.route as DeliveryRoute, row.arrivesMicros),
+    loaded: false,
+    goods: "[]",
+  });
+  // Without its row nobody sees it fly in, and its berth is free.
+  ctx.db.stationDeliveryShip.id.delete(id);
+  return goods;
+}
+/** The ship with these goods comes later, but before the next one of its route. */
+export function delayDelivery(ctx: Context, id: string, arrivesMicros: bigint) {
+  const row = ctx.db.stationDelivery.id.find(id);
+  if (!row?.loaded) return;
+  const latest =
+      nextVisit(row.route as DeliveryRoute, row.arrivesMicros) - MINUTE,
+    arrives = arrivesMicros < latest ? arrivesMicros : latest;
+  if (arrives <= row.arrivesMicros) return;
+  record(ctx, row.stationId, { kind: "freighter-late", ref: visitOf(row) }, []);
+  ctx.db.stationDelivery.id.update({ ...row, arrivesMicros: arrives });
+  ctx.db.stationDeliveryShip.id.delete(id);
 }
 function unload(ctx: Context, delivery: Delivery, planId: string) {
   const { stationId } = delivery;
@@ -324,30 +371,36 @@ function residents(ctx: Context, stationId: string, planId: string) {
     moveStock(ctx, stationId, { kind: "residents", ref, moves });
 }
 
-/** The smelter of the station works for an hour (#924), with the ore that players sold. */
+/** An hour of work: first the kitchen, the press and the workshop (#1440), then the smelter with the ore
+ * that players sold (#924). */
 function works(ctx: Context, stationId: string, planId: string) {
-  const moves = worksRound(stockedShelves(ctx, stationId, planId)).map(
-    ({ shelf: { shop, offer }, change }): StockMove => ({
-      ...{ shop, offer, change },
-      ware: offer,
-    }),
-  );
-  if (moves.length)
-    moveStock(ctx, stationId, {
-      kind: "works",
-      ref: `${stationId}@${micros(ctx) / HOUR}`,
-      moves,
-    });
+  for (const [kind, round] of [
+    ["workshops", workshopRound],
+    ["works", worksRound],
+  ] as const) {
+    const moves = round(stockedShelves(ctx, stationId, planId)).map(
+      ({ shelf: { shop, offer }, change }): StockMove => ({
+        ...{ shop, offer, change },
+        ware: offer,
+      }),
+    );
+    if (moves.length)
+      moveStock(ctx, stationId, {
+        kind,
+        ref: `${stationId}@${micros(ctx) / HOUR}`,
+        moves,
+      });
+  }
 }
 
-/** Stations with shops: the hosted ones, and the test place of a private database. */
-function* tradingStations(ctx: Context) {
-  const trades = (planId: string) =>
-    STATION_SHOPS.some((shop) => shop.planId === planId);
+/** Places with shelves: the hosted stations, which all have pumps, the test place of a private database,
+ * and the depots in open space. */
+export function* tradingStations(ctx: Context) {
   for (const { stationId, planId } of ctx.db.stationPlanHost.iter())
-    if (trades(planId)) yield { stationId, planId };
+    yield { stationId, planId };
   const planId = ctx.env?.[SHOP_TEST_PLAN_ENV_KEY];
-  if (planId && trades(planId)) yield { stationId: `test:${planId}`, planId };
+  if (planId && hasShops(planId)) yield { stationId: `test:${planId}`, planId };
+  for (const stationId of DEPOT_IDS) yield { stationId, planId: DEPOT_PLAN };
 }
 /** A new copy of the program looks at once, not at the next minute: it may have new goods. */
 let looked = false;
@@ -361,6 +414,11 @@ export function stepStationEconomy(ctx: Context, previous: bigint | undefined) {
       goodsKey(planId)
     )
       setUpShelves(ctx, stationId, planId);
+    // Nobody lives or works where there are no shops, and nothing there needs metal or parts.
+    if (!hasShops(planId)) {
+      visit(ctx, stationId, planId, "supply");
+      continue;
+    }
     for (const route of ROUTES) visit(ctx, stationId, planId, route);
     if (periodStarts(previous, now, HOUR)) {
       residents(ctx, stationId, planId);

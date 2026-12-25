@@ -1,0 +1,13 @@
+{
+  "url": "/assets/crew/inventory-icons-r001/f4f269c23153a7d4.pack",
+  "maskUrl": "/assets/crew/inventory-icons-r001/f9b2797afeb7d2e4.pack",
+  "size": 96,
+  "columns": 3,
+  "channels": ["suit", "trim", "accent", "insignia", "visor", "light"],
+  "cells": {
+    "field-pack": 0,
+    "wardrobe-basic-jumpsuit": 1,
+    "wardrobe-basic-deck-boots": 2
+  },
+  "source": "/assets/crew/inventory-icons-r001/4344b76114ccee1d.pack /assets/crew/inventory-icons-r001/071a2a575c57ebca.pack"
+}

@@ -3,16 +3,23 @@ import { WREN_PLAN } from "@sidereal/content/prefabs";
 import { module } from "@sidereal/content/prefabs/builders";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
+  breakUpLargeParts,
   BUILD_DRONE_SPECS,
   buildDroneSceneState,
   buildDroneSpecFor,
   buildOrderMaterials,
   buildQueueSteps,
+  pieceMaterialBill,
   queueProgressAt,
   repairQueueSteps,
   STATION_BUILD_DRONES,
   stepDurationMicros,
 } from "./ship-build-queue";
+import {
+  SHIP_PART_DEFINITIONS,
+  shipPart,
+} from "@sidereal/content/ship-part-items";
+import { stepHaulItems } from "./drone-rules";
 import { shipBuildCatalogFor } from "./prefab-catalog";
 import { shipOrder } from "./ship-order";
 import { editVessel, PLAYER_PROFILE, type VesselCommand } from "./vessel-edit";
@@ -132,6 +139,50 @@ describe("ship build queue timing and rules (#986)", () => {
         consumed[k] = (consumed[k] ?? 0) + v;
     }
     expect(consumed).toEqual(full.required);
+  });
+
+  it("mends no machine slower than it builds a new one, and puts in a finished one quicker (#1469)", () => {
+    const all = shipBuildCatalogFor(catalog.revision),
+      ids = SHIP_PART_DEFINITIONS.map(({ id }) => shipPart(id)!.id);
+    expect(ids.length).toBeGreaterThan(50);
+    for (const id of ids) {
+      const ship = { ...WREN_PLAN, mounts: [module("it", id, [4, 4], "fore")] },
+        seconds = (hp: number, spares = 0) =>
+          Number(
+            repairQueueSteps(
+              ship,
+              {
+                voxels: [],
+                components: [
+                  {
+                    ...{ id: "row", objectId: "mount:it", componentId: id },
+                    ...{ hp, maxHp: 100, state: hp ? "damaged" : "destroyed" },
+                  },
+                ],
+              },
+              all,
+              BUILD_DRONE_SPECS.station,
+              4,
+              { availableOf: () => spares },
+            ).steps[0]!.durationMicros,
+          ),
+        built = Number(
+          stepDurationMicros(
+            stepHaulItems(
+              pieceMaterialBill("part", id, all),
+              { goesIn: [], comesOut: [], moves: [] },
+              {},
+              all,
+            ),
+            BUILD_DRONE_SPECS.station,
+            4,
+            0,
+          ).durationMicros,
+        );
+      expect(seconds(0), id).toBeLessThanOrEqual(built);
+      expect(seconds(1), id).toBeLessThanOrEqual(built);
+      expect(seconds(0, 1), id).toBeLessThan(seconds(0));
+    }
   });
 
   it("keeps a machine and walls that go in again, instead of paying them out and building new ones", () => {
@@ -318,5 +369,15 @@ describe("ship build queue timing and rules (#986)", () => {
       before,
       5,
     );
+  });
+
+  it("gives a large part back as its material where nothing can hold it (#1435)", () => {
+    const { "part.radiator.md": kept, ...material } = breakUpLargeParts({
+      ...{ "part.radiator.md": 1, "part.radiator.lg": 1 },
+    });
+    expect(kept).toBe(1);
+    expect(material["part.radiator.lg"]).toBeUndefined();
+    const kg = Object.values(material).reduce((sum, n) => sum + n, 0);
+    expect(kg).toBeGreaterThanOrEqual(catalog.get("radiator.lg")!.massKg);
   });
 });

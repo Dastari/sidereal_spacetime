@@ -8,6 +8,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import {
+  hasDockingControl,
   stationPlanErrors,
   type StationAccess,
   type StationDoor,
@@ -178,6 +179,8 @@ export type StationCommand =
       readonly patch: StationFixturePatch;
     }
   | { readonly do: "remove-fixture"; readonly id: string }
+  /** The services of the station itself. */
+  | { readonly do: "set-services"; readonly dockingControl: boolean }
   /** All furniture of a room at once. `null`: what ships with the plan. */
   | {
       readonly do: "set-furniture";
@@ -693,6 +696,10 @@ export function readStationCommands(raw: unknown): StationCommand[] {
         if (typeof item.id !== "string" || !ID_RE.test(item.id))
           throw new Error("Invalid fixture id");
         return { do: "remove-fixture", id: item.id };
+      case "set-services":
+        if (typeof item.dockingControl !== "boolean")
+          throw new Error("Docking control is on or off");
+        return { do: "set-services", dockingControl: item.dockingControl };
       case "set-furniture":
         if (typeof item.room !== "string" || !ID_RE.test(item.room))
           throw new Error("Invalid room id");
@@ -835,6 +842,7 @@ export function editStation(
   let rooms = [...before.rooms];
   let doors = [...before.doors];
   let fixtures = [...before.fixtures];
+  let dockingControl = before.dockingControl;
   const furniture = new Map<string, readonly StationFurnishRow[] | undefined>();
   const undo: StationCommand[] = [];
 
@@ -1004,6 +1012,13 @@ export function editStation(
         undo.unshift({ do: "add-fixture", fixture: old });
         break;
       }
+      case "set-services":
+        undo.unshift({
+          do: "set-services",
+          dockingControl: hasDockingControl({ ...before, dockingControl }),
+        });
+        dockingControl = cmd.dockingControl;
+        break;
       case "set-furniture": {
         const known = furniture.has(cmd.room)
           ? furniture.get(cmd.room)
@@ -1019,7 +1034,10 @@ export function editStation(
     }
   }
 
-  let next: StationPlan = { ...before, rooms, doors, fixtures };
+  let next: StationPlan = {
+    ...{ ...before, rooms, doors, fixtures },
+    ...(dockingControl === undefined ? {} : { dockingControl }),
+  };
   // What hangs on a wall and hides a print follows from the walls too.
   for (const room of rooms) {
     const old = before.rooms.find((r) => r.id === room.id),
@@ -1091,6 +1109,8 @@ export function stationStepWords(
         const f = before.fixtures.find((x) => x.id === c.id);
         return `Removed fixture ${f?.text || c.id}`;
       }
+      case "set-services":
+        return `Docking control ${c.dockingControl ? "on" : "off"}`;
       case "set-furniture": {
         const name =
           before.rooms.find((r) => r.id === c.room)?.name ?? "the new room";
@@ -1172,6 +1192,15 @@ export function stationComparison(
   }
   const changes: StationDiffEntry[] = [];
   const lines: string[] = [];
+  const had = hasDockingControl(before) ? "on" : "off",
+    has = hasDockingControl(after) ? "on" : "off";
+  if (had !== has) {
+    changes.push({
+      ...{ id: "docking-control", group: "Services" },
+      ...{ label: "Docking control", before: had, after: has },
+    });
+    lines.push(`Turns docking control ${has}`);
+  }
 
   const oldRooms = new Map(before.rooms.map((r) => [r.id, r]));
   const newRooms = new Map(after.rooms.map((r) => [r.id, r]));

@@ -4,6 +4,12 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { quoteShipOrder } from "./ship-build-quote";
 import { orderCommands, shipOrder } from "./ship-order";
 import {
+  designLineNodes,
+  designLines,
+  designLinesCost,
+  editDesignLines,
+} from "./vessel-lines";
+import {
   editVessel,
   PLAYER_PROFILE,
   type VesselCommand,
@@ -121,4 +127,40 @@ it("opens a new room where the player saw its door, not where an empty ship woul
   if (!built.ok) throw Error(built.problems[0]!.text);
   const doors = (doc: typeof WREN_PLAN) => doc.edges.map((e) => e.id).sort();
   expect(doors(built.document)).toEqual(doors(design));
+});
+
+it("lays the lines after the machines at their ends, and they cost what the console asks", () => {
+  const withBunk = after([...LOCKERS, BUNK]),
+    { revision } = catalog,
+    root = designLines(withBunk, revision).routes.find(
+      (r) => r.networkKind === "power" && r.toNodeId === "mount:second",
+    )!.fromNodeId;
+  // From another machine than the one that feeds it now.
+  const designs = designLineNodes(withBunk, revision).flatMap(({ id }) => {
+    if (id === root || id === "mount:second") return [];
+    const laid = editDesignLines(
+      withBunk,
+      {
+        ...{ do: "lay-line", kind: "power", corners: [] },
+        ...{ from: id, to: "mount:second" },
+      },
+      catalog,
+    );
+    return "document" in laid ? [laid.document] : [];
+  });
+  const [design] = designs;
+  const commands = orderCommands(WREN_PLAN, design!, catalog);
+  expect(commands.map((c) => c.do)).toEqual([
+    ...["remove", "remove", "place", "under-floor"],
+  ]);
+  const built = after(commands);
+  expect(designLines(built, revision)).toEqual(designLines(design!, revision));
+  const { needs, lines } = shipOrder(withBunk, design!, catalog);
+  expect(lines).toBe(true);
+  expect(needs).toEqual(designLinesCost(design!, revision));
+  expect(Object.keys(needs)).not.toEqual([]);
+  // The standard lines again: the material comes back.
+  expect(shipOrder(design!, withBunk, catalog)).toMatchObject({
+    ...{ needs: {}, left: needs, lines: true },
+  });
 });

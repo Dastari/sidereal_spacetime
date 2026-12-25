@@ -3,6 +3,7 @@ import { kitFixture } from "./kit/test-fixture";
 import {
   drawStationLiftPanel,
   drawStationStaffButton,
+  drawStationWayNotice,
   stationLiftPanelHeight,
   stationLiftStatus,
   stationWayNotice,
@@ -101,6 +102,24 @@ it("says what the lift is doing", () => {
   expect(stationLiftStatus({ ...state, full: true })).toBe("Too many people");
 });
 
+it("shows all it says, on as many lines as that takes", () => {
+  const kit = kitFixture(400, 300),
+    text = vi.spyOn(kit.ui, "text");
+  const draw = (step: number) => {
+    text.mockClear();
+    let h = 0;
+    const notice = { kind: "struck", gate: false, step, untilMs: 9 } as const;
+    kit.ui.draw = () =>
+      void (h = drawStationWayNotice(kit.ui, { x: 0, y: 0, w: 300 }, notice));
+    kit.paint();
+    return { h, words: text.mock.calls.map(([word]) => word).join(" ") };
+  };
+  const last = draw(3);
+  expect(last.words).toContain("treats you as an attacker");
+  expect(last.words).not.toContain("…");
+  expect(last.h).toBeGreaterThan(draw(2).h);
+});
+
 it("tells a refused person why, also for a reason it does not know", () => {
   expect(stationWayNotice({ kind: "staff-only" }).title).toBe("Staff only");
   expect(
@@ -154,6 +173,12 @@ it("reads one friendly word, a plea and a last warning before it is an attacker"
     title: "Last warning",
     text: "Hit the station again and it treats you as an attacker",
   });
+  expect(
+    stationWayNotice({
+      ...{ kind: "struck", gate: false, step: 3, untilMs: 9 },
+      ship: "supply ship",
+    }).text,
+  ).toBe("Hit the supply ship again and its station treats you as an attacker");
 });
 it("a ship that goes on after that reads when its guns wake, then for how long", () => {
   const notice = {

@@ -1,4 +1,6 @@
 /** What is special about drafts of vessels (`developer-draft.ts`): the words for a step. */
+import { UNDER_FLOOR } from "./vessel-lines";
+import { wallWords } from "./vessel-walls";
 import { G } from "@sidereal/content/construction-grammar";
 import { shipRoomStamp } from "@sidereal/content/ship-room-stamps";
 import type {
@@ -6,6 +8,8 @@ import type {
   ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import type { DraftChange, DraftDetail } from "./developer-draft";
+import { fighterModuleWords } from "./fighter-modules";
+import { lookChanges, lookLabel, shipLookOf } from "./ship-look";
 import {
   vesselPieceName,
   vesselPieces,
@@ -50,6 +54,11 @@ export function vesselStepWords(
           ? `Added ${G.shapeTiles[c.shape].label} hull tile`
           : "Added hull tile";
       if (c.do === "hull-remove") return "Removed hull tile";
+      if (c.do === "look")
+        return lookLabel(lookChanges(shipLookOf(before), c.look));
+      if (c.do === "module") return fighterModuleWords(c);
+      if (c.do === "module-restore") return "Put back the old parts";
+      if (c.do === "under-floor") return `${UNDER_FLOOR} changed`;
       if (c.do === "room-stamp")
         return `Added ${shipRoomStamp(c.stamp)?.name ?? "room"}`;
       if (c.do === "room-move") {
@@ -61,6 +70,8 @@ export function vesselStepWords(
         return `Took out ${rm?.label ?? "room"}`;
       }
       if (c.do === "room-restore") return `Put back ${c.room.label}`;
+      if (c.do === "wall" || c.do === "room-part" || c.do === "walls-restore")
+        return wallWords(c);
       return `${VERBS[c.do]} ${old}`;
     });
   return words.length > 1

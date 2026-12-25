@@ -53,7 +53,7 @@ import {
   stationCursorBodies,
 } from "./cursor";
 import { createStationThings, type StationThingLook } from "./things";
-import { stationWallIsLow } from "./layout";
+import { stationWallIsLow, STATION_LEAF_KINDS } from "./layout";
 import type { StationKitPaint } from "../station-kit/paints";
 import { alarmGlowCards, createStationGlow } from "./glow-cards";
 import { createStationMaterials, stationPaletteRow } from "./materials";
@@ -65,11 +65,7 @@ import {
   STATION_OPENING_HEIGHT_M,
   type StationPieceSet,
 } from "./pieces";
-import {
-  STATION_LEAF_KINDS,
-  stationRoomSteps,
-  type StationRoomView,
-} from "./room-mesh";
+import { stationRoomSteps, type StationRoomView } from "./room-mesh";
 
 const COVERED = 0x10000000;
 /** Time in a frame for rooms out of view: this share of a frame, but at least

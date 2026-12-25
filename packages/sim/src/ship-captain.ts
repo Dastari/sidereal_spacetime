@@ -5,7 +5,14 @@
  * (`packages/world/src/pirate-ships.ts`).
  */
 import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
-import { guidance, type RouteMotion } from "./autopilot";
+import {
+  guidance,
+  pastRocks,
+  ROCK_ROOM_M,
+  routeLeg,
+  type RouteMotion,
+  type RouteObstacle,
+} from "./autopilot";
 import { headingCaptureRate, type FlightEnvelope } from "./ifcs";
 import { PREFAB_FLIGHT_PROFILE } from "./prefab-flight";
 import { SPACE_DISCOVERY_RADIUS_METERS } from "./spatial-cells";
@@ -35,6 +42,12 @@ export const CAPTAIN = {
    * small ship within a second, before a person can do anything. */
   burstS: 0.4,
   pauseS: 2.6,
+  /** Its rounds do this share of their damage. In full, a small ship that faces it loses its helm after
+   * two volleys, three seconds into the fight. So it is 24 s for one that does nothing at all, and one
+   * that shoots back well needs about half of that to win. */
+  shotShare: 0.2,
+  /** Its rounds pass the helm of the other ship at least this far, if it has the choice. */
+  helmClearM: 2,
   /** It leaves when only this share of its guns or of its main thrust is left. */
   brokenShare: 0.5,
 } as const;
@@ -85,23 +98,43 @@ export interface TargetPart extends Fix {
   kind: "gun" | "main";
   works: boolean;
 }
-/** Its guns first, so that it shoots less; then what it flies with. Never a reactor. Undefined: it
- * can do neither any more, so nobody shoots at it. */
+/** Metres between `spare` and the way of a round from `from` to `to`. */
+function wayClearOf(from: Fix, to: Fix, spare: Fix) {
+  const x = to.x - from.x,
+    y = to.y - from.y,
+    along = ((spare.x - from.x) * x + (spare.y - from.y) * y) / (x * x + y * y),
+    t = clamp(along || 0, 0, 1);
+  return Math.hypot(from.x + t * x - spare.x, from.y + t * y - spare.y);
+}
+/** Its guns first, so that it shoots less; then what it flies with. Never a reactor, and never through a
+ * `helm`: a ship that nobody can steer or defend is no fight and brings no cargo. If every way leads past
+ * the helm, the one that is farthest from it. Undefined: it can do neither any more, so nobody shoots at
+ * it. */
 export function partToAimAt(
   parts: readonly TargetPart[],
   from: Fix,
   current: string,
+  helms: readonly Fix[] = [],
 ): TargetPart | undefined {
+  const left = parts
+    .filter((p) => p.works)
+    .map((part) => ({
+      part,
+      far: Math.hypot(part.x - from.x, part.y - from.y),
+      clear: Math.min(...helms.map((helm) => wayClearOf(from, part, helm))),
+    }));
+  if (!left.length) return;
   for (const kind of ["gun", "main"] as const) {
-    const left = parts.filter((p) => p.works && p.kind === kind);
-    const far = (p: Fix) => Math.hypot(p.x - from.x, p.y - from.y);
-    if (left.length)
+    const safe = left.filter(
+      ({ part, clear }) => part.kind === kind && clear >= CAPTAIN.helmClearM,
+    );
+    if (safe.length)
       return (
-        left.find(({ id }) => id === current) ??
-        left.reduce((a, b) => (far(b) < far(a) ? b : a))
-      );
+        safe.find(({ part }) => part.id === current) ??
+        safe.reduce((a, b) => (b.far < a.far ? b : a))
+      ).part;
   }
-  return undefined;
+  return left.reduce((a, b) => (b.clear > a.clear ? b : a)).part;
 }
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -110,7 +143,7 @@ const clamp = (n: number, lo: number, hi: number) =>
 const STILL = { throttle: 0, turn: 0, sprint: false };
 
 /** Nose on `aim`, and `keepM` away from `target`. */
-export function holdNoseOn(
+function holdNoseOn(
   ship: RouteMotion,
   target: Fix & { vx: number; vy: number },
   aim: Fix,
@@ -141,18 +174,60 @@ export function holdNoseOn(
     ),
   };
 }
+/** The next point on the way to `goal` round these rocks, for a ship this wide. */
+export const roundRocks = (
+  from: Fix,
+  goal: Fix,
+  rocks: readonly RouteObstacle[],
+  shipRadiusM: number,
+): Fix | undefined => routeLeg(from, goal, pastRocks(rocks, shipRadiusM));
+/** Nose on the other ship and at this distance from it. With a rock in the way it flies round: to where
+ * it sees that ship again, not only up to the rock. */
+export function facePast(
+  ship: RouteMotion,
+  target: Fix & { vx: number; vy: number },
+  aim: Fix,
+  keepM: number,
+  envelope: FlightEnvelope,
+  rocks: readonly RouteObstacle[],
+  shipRadiusM: number,
+) {
+  // It sees past the edge with a little to spare: when it backs off, the rock must not hide the other
+  // ship again.
+  const cover = rocks.find((rock) => {
+    const beside = Math.hypot(target.x - rock.x, target.y - rock.y) - 1;
+    return (
+      wayClearOf(ship, target, rock) <
+      Math.min(rock.radius + ROCK_ROOM_M, Math.max(rock.radius, beside))
+    );
+  });
+  let way: Fix | undefined;
+  if (cover) {
+    // Behind the other ship, as seen from the rock, nothing of it is hidden.
+    const x = target.x - cover.x,
+      y = target.y - cover.y,
+      on = keepM / 2 / (Math.hypot(x, y) || 1),
+      goal = { x: target.x + x * on, y: target.y + y * on };
+    way = roundRocks(ship, goal, rocks, shipRadiusM) ?? goal;
+  } else if (Math.hypot(target.x - ship.x, target.y - ship.y) > keepM * 1.1)
+    way = roundRocks(ship, target, rocks, shipRadiusM);
+  return way
+    ? holdNoseOn(ship, { ...way, vx: 0, vy: 0 }, way, 0, envelope)
+    : holdNoseOn(ship, target, aim, keepM, envelope);
+}
 /** Slowly round the middle of its area. Its place on the circle follows from where it is. */
 export function patrolSteering(
   ship: RouteMotion,
   middle: Fix,
   envelope: FlightEnvelope,
+  round: (goal: Fix) => Fix | undefined = () => undefined,
 ) {
   const at = Math.atan2(ship.y - middle.y, ship.x - middle.x) + 0.5,
     goal = {
       x: middle.x + Math.cos(at) * CAPTAIN.patrolM,
       y: middle.y + Math.sin(at) * CAPTAIN.patrolM,
     };
-  const { turn, throttle } = guidance(ship, goal, envelope);
+  const { turn, throttle } = guidance(ship, round(goal) ?? goal, envelope);
   return {
     turn,
     sprint: false,
@@ -167,14 +242,15 @@ export function fleeSteering(
   ship: RouteMotion,
   from: Fix,
   envelope: FlightEnvelope,
+  round: (goal: Fix) => Fix | undefined = () => undefined,
 ) {
-  const dx = ship.x - from.x,
-    dy = ship.y - from.y,
-    far = Math.hypot(dx, dy) || 1,
-    goal = {
-      x: ship.x + (dx / far) * 20_000,
-      y: ship.y + (dy / far) * 20_000,
-    };
+  const onward = (dx: number, dy: number) => {
+    const far = 20_000 / (Math.hypot(dx, dy) || 1);
+    return { x: ship.x + dx * far, y: ship.y + dy * far };
+  };
+  const straight = onward(ship.x - from.x, ship.y - from.y),
+    way = round(straight),
+    goal = way ? onward(way.x - ship.x, way.y - ship.y) : straight;
   if (!cruisesFrom(ship, from))
     return holdNoseOn(ship, { ...goal, vx: 0, vy: 0 }, goal, 0, envelope);
   const { turn, throttle, sprint } = guidance(ship, goal, envelope);

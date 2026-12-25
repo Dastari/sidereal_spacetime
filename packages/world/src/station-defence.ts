@@ -12,6 +12,7 @@ import {
 } from "@sidereal/sim/combat-damage";
 import type { Contact } from "@sidereal/sim/ship-defense";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
+import { DEPOT_IDS } from "@sidereal/content/service-depots";
 import type { StationOutsideItem } from "@sidereal/content/station-plan";
 import {
   STATION_ARM_HEAD_M,
@@ -199,11 +200,16 @@ function damageEquipment(
 // ------------------------------------------------------------------- attackers
 
 /** The station that a hit on this contact is the business of: itself, or the one whose berth holds
- * the ship. Ships elsewhere near a station settle it among themselves. */
+ * the ship, or the one that waits for the goods of this supply ship (#1441). Ships elsewhere near a
+ * station settle it among themselves. */
 function stationStruck({ db }: Context, contactId: string) {
-  if (isStationContact(contactId)) return contactId.slice(PREFIX.length);
-  return isShipClamped(db, contactId)
-    ? berthClaimOf(db, contactId)!.stationId
+  if (isStationContact(contactId))
+    return { stationId: contactId.slice(PREFIX.length), struck: "" };
+  if (isShipClamped(db, contactId))
+    return { stationId: berthClaimOf(db, contactId)!.stationId, struck: "" };
+  const supply = db.freighter?.shipId.find(contactId);
+  return supply && supply.stage !== "beaten"
+    ? { stationId: supply.stationId, struck: "supply ship" }
     : undefined;
 }
 /** A round of `shipId` has met this contact. Only that counts: whoever shoots near a station and hits
@@ -216,22 +222,22 @@ export function noteStationHit(
   const { db } = ctx,
     table = db.stationCaution;
   if (!table || isStationContact(shipId)) return;
-  const stationId = stationStruck(ctx, contactId),
+  const { stationId, struck = "" } = stationStruck(ctx, contactId) ?? {},
     host = stationId && db.stationPlanHost.stationId.find(stationId),
     owner = db.ship.id.find(shipId)?.owner;
+  // Words are for players. A pirate would not listen.
+  if (!stationId || !owner || db.pirateShip?.shipId.find(shipId)) return;
+  // Everybody knows a depot in open space. It has words, but no guns.
   if (
-    !stationId ||
-    !host ||
-    host.stage === "off" ||
-    !owner ||
-    !stationKnownTo(db, host, owner)
+    !DEPOT_IDS.has(stationId) &&
+    (!host || host.stage === "off" || !stationKnownTo(db, host, owner))
   )
     return;
   const id = `${stationId}/${shipId}`,
     now = ctx.timestamp.microsSinceUnixEpoch,
     old = table.id.find(id) ?? undefined,
     { patience, attack } = stationHit(old, now),
-    next = { id, stationId, shipId, ...patience };
+    next = { id, stationId, shipId, ...patience, struck };
   if (!old) table.insert(next);
   // A burst does not write with every round.
   else if (
@@ -306,11 +312,8 @@ export function ownStationCautions(ctx: ViewContext) {
   return shipId === undefined
     ? []
     : [...ctx.db.stationCaution.by_ship.filter(shipId)].map(
-        ({ stationId, step, saidMicros }) => ({
-          stationId,
-          shipId,
-          step,
-          saidMicros,
+        ({ stationId, step, saidMicros, struck }) => ({
+          ...{ stationId, shipId, step, saidMicros, struck },
         }),
       );
 }

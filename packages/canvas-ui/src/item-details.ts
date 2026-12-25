@@ -184,7 +184,7 @@ export function itemCategory(d: InventoryDefinition): ItemCategory {
 /** Used on oneself with one press; anything else asks for a target first. */
 export const usedAtOnce = (id: string) => {
   const kind = supplyEffect(id)?.kind;
-  return kind === "heal_self" || kind === "substance";
+  return !!kind && ["heal_self", "substance", "suit_oxygen"].includes(kind);
 };
 const time = (ms: number) =>
   ms % 60_000
@@ -270,6 +270,8 @@ export function itemDescription(d: InventoryDefinition) {
       WEAPON_CALIBRES[supply.calibreId].label +
       " equipment. One pack refills one magazine."
     );
+  if (supply?.kind === "suit_oxygen")
+    return "Fills the oxygen of the space suit you wear, in space as well as aboard. One is used up each time.";
   const banned = substance(d.id);
   if (banned)
     return `${banned.about} Banned at ${LAW.bannedAt}: the ${LAW.name} takes it away.`;
@@ -288,7 +290,7 @@ export function itemDescription(d: InventoryDefinition) {
     return `Pulls floating ore, scrap and crates into the cargo crates of your ship. Have it built onto the roof at the Ship Hall.`;
   if (part)
     return isJumpDrivePart(part.id)
-      ? `${d.role}. Too heavy for a crate: it waits at the Freight exchange until you build it in.`
+      ? `${d.role}. Too heavy for a crate: it waits at the freight counter of a station until you build it in.`
       : `${d.role}. Too heavy to carry: it travels in the cargo containers of a ship.`;
   if (d.id === QUANTUM_CANISTER_ID)
     return "Pour it into the tank of a jump drive, in the ship systems window. It is used up.";
@@ -362,7 +364,9 @@ export function itemDetails(
               ? `Up to +${effect.healAmount} health`
               : effect.kind === "reload_magazine"
                 ? WEAPON_CALIBRES[effect.calibreId].shortLabel
-                : `Up to +${effect.energyAmount} energy`,
+                : effect.kind === "suit_oxygen"
+                  ? `+${effect.litres} l suit oxygen`
+                  : `Up to +${effect.energyAmount} energy`,
           ],
           ...(effect.kind === "heal_self"
             ? ([

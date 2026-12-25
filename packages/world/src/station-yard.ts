@@ -21,7 +21,7 @@ import { connectedActor } from "./cargo-containers";
 import type world from "./index";
 import { prefabShipSpawner } from "./ship-assign";
 import { shipPlacesIn } from "./ship-motion";
-import { moorNewShip } from "./station-docking";
+import { moorShip } from "./station-docking";
 import { moveStock, stockedShelves } from "./station-economy";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import {
@@ -121,6 +121,30 @@ export function visibleYardShips(ctx: ReadContext) {
       );
 }
 
+/** Ships of one character: those that fly, and those that drones still build (#1491). */
+export function requirePlaceForShip(
+  { db }: Context,
+  actor: ReturnType<typeof connectedActor>,
+) {
+  const owned = [...db.gameShipAccess.by_owner.filter(actor.owner)].filter(
+      ({ characterId, lifecycle }) =>
+        characterId === actor.id && lifecycle === "active",
+    ).length,
+    coming = [
+      ...(db.shipBuildQueue?.by_character.filter(actor.id) ?? []),
+    ].filter((q) => q.newShipJson).length;
+  if (owned + coming >= YARD.shipsOfOne)
+    fail(
+      coming
+        ? `With the one that is being built you own ${owned + coming} ships, and that is the most`
+        : `You own ${owned} ships already, and that is the most`,
+    );
+}
+export const SYSTEM_FULL =
+  "There is no room for another ship in this star system now";
+export const hasPlaceForShip = ({ db }: Context, systemId: string) =>
+  shipPlacesIn(db, systemId) < SHARED_SYSTEM_MAX_TOTAL_SHIPS - 6;
+
 export function buyYardShip(
   ctx: Context,
   args: { prefabId: string; expectedCredits: bigint; operationId: string },
@@ -143,16 +167,10 @@ export function buyYardShip(
   if (!yard.stock) fail("The yard has none of these ready now");
   const price = BigInt(design.price);
   if (price !== expectedCredits) fail(SHOP_REFUSAL_TEXT["price-changed"]);
-  const owned = [...db.gameShipAccess.by_owner.filter(actor.owner)].filter(
-    ({ characterId, lifecycle }) =>
-      characterId === actor.id && lifecycle === "active",
-  );
-  if (owned.length >= YARD.shipsOfOne)
-    fail(`You own ${owned.length} ships already, and that is the most`);
+  requirePlaceForShip(ctx, actor);
   const host = db.stationPlanHost.stationId.find(stationId);
   if (!host) fail("This station has no berths");
-  if (shipPlacesIn(db, host.systemId) >= SHARED_SYSTEM_MAX_TOTAL_SHIPS - 6)
-    fail("There is no room for another ship in this star system now");
+  if (!hasPlaceForShip(ctx, host.systemId)) fail(SYSTEM_FULL);
 
   // Money first: without it nothing is built. Everything here goes back together if a step fails.
   const paid = changeMoney(ctx, actor, {
@@ -170,7 +188,7 @@ export function buyYardShip(
       ...{ x: host.x, y: host.y, heading: host.heading },
     },
   });
-  if (!moorNewShip(ctx, host, shipId, actor.id))
+  if (!moorShip(ctx, host, shipId, actor.id))
     fail("No free berth fits this ship now. Come back when one is free");
   put(ctx, stationId, {
     ...yard,

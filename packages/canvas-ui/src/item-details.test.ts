@@ -76,6 +76,10 @@ describe("item details from definition data", () => {
     // legacy portrait footprints (2 x 4 carbine) show the r001 art muzzle-up
     const carbine = inventoryDefinition("carbine");
     expect(iconAngle(carbine, { w: 80, h: 160 }, 384, 192)).toBe(-Math.PI / 2);
+    // a missile stored on end, nose up
+    const missile = inventoryDefinition("ship-ammo-missile-std"); // 4 x 1
+    expect(iconAngle(missile, { w: 160, h: 40 }, 260, 146)).toBe(0);
+    expect(iconAngle(missile, { w: 40, h: 160 }, 260, 146)).toBe(Math.PI / 2);
     // square icons never turn
     expect(
       iconAngle(inventoryDefinition("medkit"), { w: 80, h: 160 }, 192, 192),

@@ -48,7 +48,7 @@ describe("animated hull access tiles", () => {
     for (const piece of HULL_ACCESS_PHYSICAL.pieces) {
       const bytes = readFileSync(
         new URL(
-          `../../../assets/runtime/hull-access/r001/${piece.file}`,
+          `../../../assets/runtime/hull-access/r002/${piece.file}`,
           import.meta.url,
         ),
       );

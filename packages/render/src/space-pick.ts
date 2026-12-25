@@ -1,3 +1,5 @@
+import { isMassive } from "@sidereal/sim/rock-carving";
+
 type Point = { x: number; y: number; z: number };
 
 /** Test only presented tracks on a click. Small contacts keep a minimum
@@ -23,7 +25,7 @@ export function spacePick(
         dy - t * direction.y,
         dz - t * direction.z,
       );
-      if (miss > Math.max(radius, t * pixelSlope * 9)) return;
+      if (miss > Math.max(radius, t * pixelSlope * 12)) return;
       const near = t - Math.sqrt(Math.max(0, radius * radius - miss * miss));
       if (near < best && near < seenM) {
         best = near;
@@ -34,4 +36,34 @@ export function spacePick(
       return id;
     },
   };
+}
+
+interface Body {
+  id: string;
+  kind: string;
+  x: number;
+  y: number;
+  radius: number;
+}
+export const isMassiveRock = ({
+  kind,
+  radius,
+}: Pick<Body, "kind" | "radius">) => kind === "asteroid" && isMassive(radius);
+/** The massive rock over this place of the flight plane. It is wide and flat, ships fly in its cuts,
+ * and its sphere would reach in front of all of them, so it counts after everything else. */
+export function massiveRockAt<T extends Body>(
+  bodies: readonly T[],
+  x: number,
+  y: number,
+): T | undefined {
+  let best: T | undefined,
+    nearest = 1;
+  for (const body of bodies) {
+    if (!isMassiveRock(body)) continue;
+    const away = Math.hypot(x - body.x, y - body.y) / body.radius;
+    if (away > nearest) continue;
+    nearest = away;
+    best = body;
+  }
+  return best;
 }

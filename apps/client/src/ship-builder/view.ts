@@ -23,6 +23,7 @@ import {
   volumeGeometry,
   type PrefabComponentSpec,
   type PrefabStats,
+  type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import {
@@ -30,9 +31,12 @@ import {
   mountTileRequired,
 } from "@sidereal/content/ship-mount-tiles";
 import { STRUCTURE_MATERIALS } from "@sidereal/content/ship-materials";
+import { bridgeStamp, bridgeStampId } from "@sidereal/content/ship-starts";
 import {
   roomStampEstimate,
+  SHIP_LOCK_STAMPS,
   SHIP_ROOM_STAMPS,
+  type ShipRoomStamp,
 } from "@sidereal/content/ship-room-stamps";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
@@ -53,13 +57,22 @@ import { connectionChannels } from "@sidereal/sim/ship-connections";
 import type { ShipQuote } from "@sidereal/sim/ship-build-quote";
 import { pieceMaterialBill } from "@sidereal/sim/ship-build-queue";
 import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
+import { NOSE_X } from "@sidereal/content/prefabs/snub-fighters";
+import {
+  fighterModuleLabel,
+  fighterSlotLabel,
+} from "@sidereal/sim/fighter-modules";
+import { shipLookOf } from "@sidereal/sim/ship-look";
 import type { VesselPlan } from "@sidereal/sim/vessel-plan";
 import {
   hullTileArea,
   PLAYER_HULL_SHAPES,
+  roomOnTile,
   vesselPieces,
   type VesselPiece,
 } from "@sidereal/sim/vessel-edit";
+import { designLinesCost, UNDER_FLOOR } from "@sidereal/sim/vessel-lines";
+import { wallDifferences } from "@sidereal/sim/vessel-walls";
 import {
   hasFloorFor,
   HULL_ADD_TOOL,
@@ -69,10 +82,14 @@ import {
   isHullAddTool,
   isHullTool,
   isRoomTool,
+  isWallTool,
+  WALL_TOOLS,
+  type WallTool,
   pieceHeight,
   roomStampToolId,
   type ShipDesign,
 } from "./design";
+import { lookLine } from "./look-view";
 
 export const credits = (n: number) => `${n.toLocaleString("en-US")} cr`;
 export interface PartOffer {
@@ -169,6 +186,69 @@ export function returnedMaterialText(
     .join(", ");
 }
 
+/** A new ship also gets its bridge and an airlock, and those come first (#1491). */
+const roomsFor = ({
+  original,
+  profile,
+}: ShipDesign): readonly ShipRoomStamp[] => {
+  const bridge = profile.unbuilt && bridgeStamp(bridgeStampId(original.id));
+  return profile.unbuilt
+    ? [...(bridge ? [bridge] : []), ...SHIP_LOCK_STAMPS, ...SHIP_ROOM_STAMPS]
+    : SHIP_ROOM_STAMPS;
+};
+const noRoomFor = ({ ship }: ShipDesign, { bow, lock }: ShipRoomStamp) =>
+  bow
+    ? ship.rooms.some((r) => G.roomTypes[r.type].control)
+      ? "The ship has it already"
+      : "The bow has to be free and as it was"
+    : lock
+      ? "Needs a free straight side of the hull"
+      : "Add free hull tiles first";
+
+const WALL_SIZES: Readonly<Record<WallTool, string>> = {
+  "__wall-door__": "1 or 2 m",
+  "__wall-open__": "Whole or 1 m",
+  "__wall-wall__": "With a door",
+};
+/** What the wall tool in the hand does, and what R changes. */
+const WALL_HINTS: Readonly<Record<WallTool, readonly [string, string]>> = {
+  "__wall-door__": [
+    "Click a wall between two rooms (R makes the door 2 m wide)",
+    "Click a wall between two rooms (R makes the door 1 m wide)",
+  ],
+  "__wall-open__": [
+    "Click a wall between two rooms to take all of it out (R for 1 m)",
+    "Click one metre of a wall between two rooms (R for all of it)",
+  ],
+  "__wall-wall__": [
+    "Click a door to close it, or into a room to part it (R turns)",
+    "Click a door to close it, or into a room to part it (R turns)",
+  ],
+};
+
+/** The walls and doors that were changed one by one, with the rooms at them (#1494). A room brings
+ * its own door along, which needs no line. */
+function wallLines({ original, ship, catalog }: ShipDesign): ChangeItem[] {
+  return wallDifferences(original, ship).flatMap(({ a, b, to }) => {
+    const edge = ship.edges.find(
+        (e) => e.a.join() === a.join() && e.b.join() === b.join(),
+      ),
+      other = a[1] === b[1] ? [a[0], a[1] - 1] : [a[0] - 1, a[1]],
+      rooms = [other, a].map(([x, y]) => roomOnTile(ship, catalog, x!, y!));
+    if (!rooms[0] || !rooms[1] || edge?.id.includes("-d-")) return [];
+    const between = rooms.map((r) => nameText(r!.label)).join(" · ");
+    const metres = Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]);
+    return [
+      {
+        id: `wall-${a}-${b}`,
+        group: to === "open" ? "Comes out" : "Goes in",
+        label: `${to === "door" ? "DOOR" : "WALL"}, ${metres} m`,
+        after: between,
+      },
+    ];
+  });
+}
+
 /** Everything one can take, with its price (or material in queue mode) and why it cannot be had. */
 export function shelfGroups(
   design: ShipDesign,
@@ -246,7 +326,7 @@ export function shelfGroups(
       label: "Rooms",
       icon: "room",
       note: "Stamp a room onto free hull tiles. Doors open automatically where it meets another room.",
-      parts: SHIP_ROOM_STAMPS.map((stamp) => {
+      parts: roomsFor(design).map((stamp) => {
         const toolId = roomStampToolId(stamp.id);
         const fits = design.hasPlace(toolId);
         const size = `${stamp.size[0]} × ${stamp.size[1]} m`;
@@ -258,7 +338,7 @@ export function shelfGroups(
             price: materialCostLabel(
               roomStampEstimate(stamp, design.catalog).rawTotal,
             ),
-            ...(fits ? {} : { off: "Add free hull tiles first" }),
+            ...(fits ? {} : { off: noRoomFor(design, stamp) }),
           };
         }
         const cost = shop?.room ? shop.room(stamp.id) : shop ? undefined : 0;
@@ -268,12 +348,34 @@ export function shelfGroups(
           size,
           price: shop ? (cost === undefined ? "" : price(cost)) : "",
           ...(!fits
-            ? { off: "Add free hull tiles first" }
+            ? { off: noRoomFor(design, stamp) }
             : shop?.room && cost === undefined
               ? { off: "No material for it here" }
               : {}),
         };
       }),
+    },
+    {
+      id: "walls",
+      label: "Walls and doors",
+      icon: "room",
+      note: "Between two rooms, one at a time.",
+      parts: (Object.keys(WALL_TOOLS) as WallTool[]).map((id) => ({
+        id,
+        name: design.name(id),
+        size: WALL_SIZES[id],
+        price:
+          shop || queueMode
+            ? id === "__wall-open__"
+              ? "100% back"
+              : materialCostLabel(
+                  STRUCTURE_MATERIALS[id === "__wall-door__" ? "door" : "wall"](
+                    1,
+                  ),
+                )
+            : "",
+        ...(design.hasPlace(id) ? {} : { off: "Add rooms first" }),
+      })),
     },
     {
       id: "machines",
@@ -542,11 +644,15 @@ export function orderView(
     `${t.shape}:${t.x},${t.y},${t.rot},${t.reflected ? 1 : 0}`;
   const origHullKeys = new Set(hullTilesOf(design.original).map(tileKey));
   const nowHullKeys = new Set(hullTilesOf(design.ship).map(tileKey));
+  // The tiles of a new nose are told as one thing.
+  const modules = order.modules ?? [],
+    loose = (t: ShapeTilePlacement) =>
+      t.x < NOSE_X || !modules.some(({ slot }) => slot === "nose");
   const addedHullTiles = hullTilesOf(design.ship).filter(
-    (t) => !origHullKeys.has(tileKey(t)),
+    (t) => !origHullKeys.has(tileKey(t)) && loose(t),
   );
   const removedHullTiles = hullTilesOf(design.original).filter(
-    (t) => !nowHullKeys.has(tileKey(t)),
+    (t) => !nowHullKeys.has(tileKey(t)) && loose(t),
   );
   const hullAdded = addedHullTiles.length;
   const hullRemoved = removedHullTiles.length;
@@ -575,13 +681,23 @@ export function orderView(
     const prev = origRooms.get(r.id);
     return prev && prev.rect.join(",") !== r.rect.join(",");
   });
+  const walls = wallLines(design),
+    sizeOf = ({ rect: [x0, y0, x1, y1] }: { rect: readonly number[] }) =>
+      `${x1! - x0!} × ${y1! - y0!} m`;
   const material = quote.credits - parts;
   if (material > 0)
     prices.push({
       label:
-        hullAdded > 0 || addedRooms.length > 0
+        hullAdded > 0 ||
+        addedRooms.length > 0 ||
+        walls.length > 0 ||
+        modules.length > 0
           ? "Hull, walls & build material"
-          : "Material for furniture",
+          : order.look
+            ? "Paint and other material"
+            : order.lines
+              ? "Pipes, cables and other material"
+              : "Material for furniture",
       price: credits(material),
     });
   if (hullRemoved > 0)
@@ -606,6 +722,36 @@ export function orderView(
       roomAt(ship, p) ?? "ON THE HULL",
     left = Object.keys(order.left).length ? order.left : undefined;
   const changes: ChangeItem[] = [
+    ...(design.profile.unbuilt
+      ? [
+          {
+            id: "hull",
+            group: "Goes in",
+            label: `HULL, ${hullTilesOf(design.ship).length} TILES`,
+            after: "WITH ROOF AND WALLS",
+          },
+        ]
+      : []),
+    ...(order.lines
+      ? [
+          {
+            ...{ id: "lines", group: "Moves", label: UNDER_FLOOR },
+            before: design.original.serviceLines ? "AS LAID" : "STANDARD",
+            after: design.ship.serviceLines ? "AS YOU LAID THEM" : "STANDARD",
+          },
+        ]
+      : []),
+    ...modules.map(({ slot, from, to }) => ({
+      ...{ id: `module-${slot}`, group: "Modules" },
+      label: fighterSlotLabel(slot),
+      before: from ? fighterModuleLabel(slot, from) : "Changed by hand",
+      after: fighterModuleLabel(slot, to),
+    })),
+    ...(order.look ?? []).map((change) => ({
+      id: `look-${change}`,
+      group: "Look",
+      ...lookLine(change, shipLookOf(design.original), shipLookOf(design.ship)),
+    })),
     ...(hullAdded > 0
       ? [
           {
@@ -622,6 +768,7 @@ export function orderView(
       label: `${nameText(r.label)} (${r.rect[2] - r.rect[0]} × ${r.rect[3] - r.rect[1]} m)`,
       after: "DECK ROOM",
     })),
+    ...walls.filter(({ group }) => group === "Goes in"),
     ...order.goesIn.map((p) => ({
       id: p.id,
       group: "Goes in",
@@ -639,6 +786,7 @@ export function orderView(
           },
         ]
       : []),
+    ...walls.filter(({ group }) => group === "Comes out"),
     ...removedRooms.map((r) => ({
       id: `room-rem-${r.id}`,
       group: "Comes out",
@@ -651,7 +799,10 @@ export function orderView(
       group: "Moves",
       label: nameText(r.label),
       before: "DECK ROOM",
-      after: "NEW POSITION",
+      after:
+        sizeOf(r) === sizeOf(origRooms.get(r.id)!)
+          ? "NEW POSITION"
+          : `NOW ${sizeOf(r)}`,
     })),
     ...order.comesOut.map((p) => ({
       id: p.id,
@@ -691,13 +842,17 @@ export function orderView(
           ? movedBy(from, to)
           : place(to),
     })),
-    {
-      id: "stays",
-      group: "Stays",
-      label: "Everything else",
-      before: `${order.stays} pieces`,
-      after: "As it is",
-    },
+    ...(design.profile.unbuilt
+      ? []
+      : [
+          {
+            id: "stays",
+            group: "Stays",
+            label: "Everything else",
+            before: `${order.stays} pieces`,
+            after: "As it is",
+          },
+        ]),
   ];
   const [short] = quote.missing;
   const gone = [
@@ -724,6 +879,17 @@ export function orderView(
     /** Why the yard cannot start. */
     missing: short && `The shops do not have enough: ${nameText(short.name)}`,
   };
+}
+
+/** What lines cost that somebody laid; the standard ones come with every ship. */
+export function linesWords(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+) {
+  const cost = designLinesCost(doc, catalog.revision);
+  return Object.keys(cost).length
+    ? `These lines take ${returnedMaterialText(cost)} more than the standard ones`
+    : "These lines take no more material than the standard ones";
 }
 
 const TOWARD = {
@@ -831,6 +997,7 @@ export function worldView(
     preview = design.preview(),
     holdingHull = !!held && isHullTool(held.what),
     holdingRoom = !!held && (!!held.roomFrom || isRoomTool(held.what)),
+    holdingWall = !!held && isWallTool(held.what),
     holdingSideGun =
       !!held &&
       !!design.catalog.get(held.what) &&
@@ -843,6 +1010,7 @@ export function worldView(
       !design.catalog.get(held.what)?.attach.includes("interior"),
     holdingOutside =
       holdingHull ||
+      holdingWall ||
       holdingRoom ||
       holdingSideGun ||
       holdingEngine ||
@@ -880,7 +1048,7 @@ export function worldView(
           },
         }
       : {}),
-    modelled: holdingRoom ? false : modelled,
+    modelled: holdingRoom || holdingWall ? false : modelled,
     ...(fitting
       ? { places: fitting.places.map(box) }
       : holdingRoom && roomCells.length
@@ -953,15 +1121,17 @@ export function worldView(
                 ? "Add 1 × 1 m hull tile here"
                 : isHullAddTool(held.what)
                   ? `Add ${design.name(held.what)} hull tile here`
-                  : held.what === HULL_REMOVE_TOOL
-                    ? "Remove hull tile (100% material back)"
-                    : holdingRoom
-                      ? `${nameText(held.roomFrom ? held.roomFrom.label : design.name(held.what))} fits here${preview.door ? ` · door to ${nameText(preview.door.neighborLabel)}` : ""}`
-                      : preview.replaces
-                        ? `Click to replace ${nameText(preview.replaces)}`
-                        : holdingSideGun && preview.firingArc
-                          ? `${nameText(design.name(held.what))} fits here · arc ${preview.firingArc.freePercent}% free`
-                          : `${nameText(design.name(held.what))} fits here`,
+                  : isWallTool(held.what)
+                    ? `${design.name(held.what)} here`
+                    : held.what === HULL_REMOVE_TOOL
+                      ? "Remove hull tile (100% material back)"
+                      : holdingRoom
+                        ? `${nameText(held.roomFrom ? held.roomFrom.label : design.name(held.what))} fits here${preview.door ? ` · door to ${nameText(preview.door.neighborLabel)}` : ""}`
+                        : preview.replaces
+                          ? `Click to replace ${nameText(preview.replaces)}`
+                          : holdingSideGun && preview.firingArc
+                            ? `${nameText(design.name(held.what))} fits here · arc ${preview.firingArc.freePercent}% free`
+                            : `${nameText(design.name(held.what))} fits here`,
             ...(preview.why
               ? {
                   why: said(
@@ -1033,8 +1203,11 @@ export function pieceView(
       name: held.roomFrom
         ? nameText(held.roomFrom.label)
         : design.name(held.what),
-      detail:
-        held.what === HULL_ADD_TOOL
+      detail: isWallTool(held.what)
+        ? WALL_HINTS[held.what][
+            held.turn === "port" || held.turn === "starboard" ? 1 : 0
+          ]
+        : held.what === HULL_ADD_TOOL
           ? "Click an adjacent 1 × 1 m tile inside your hull plan"
           : hullShape !== undefined
             ? "Click along a straight hull edge inside your plan (R turns)"
@@ -1138,6 +1311,14 @@ export function pieceView(
           run: act(design.drop),
         },
       ],
+    };
+  const lock = design.lockOn(selected);
+  if (lock)
+    return {
+      name: selected.name,
+      detail: lock,
+      ...noteOf(design, selected.what),
+      actions: [],
     };
   const inside = selected.kind === "part" || selected.kind === "furniture";
   const selectedSpec = design.catalog.get(selected.what);

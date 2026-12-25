@@ -426,7 +426,7 @@ export function approachAdvice(
   }
   const route = berthRoute(plan, viewer.berthId);
   const berth = shipBerths(plan).find(({ id }) => id === viewer.berthId);
-  if (!route || !berth || !fit) return say("lane", "Fly to your berth.");
+  if (!route || !berth) return say("lane", "Fly to your berth.");
   const lit = !!berth.approachLights,
     // The ship flies into a room of the station.
     inside = berth.kind === "bay" || berth.kind === "pad";
@@ -473,6 +473,7 @@ export function approachAdvice(
       near.beside,
     );
   }
+  if (!fit) return say("lane", "Fly to your berth.");
   const f = berthFrame(plan, berth);
   const box = CAPTURE[fit.kind];
   const o = dockingOffset(f, fit.pose, ship);

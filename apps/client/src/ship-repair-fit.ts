@@ -199,9 +199,9 @@ export function nearestRoom(
   let best: (typeof pool)[number] | undefined;
   let bestDist = Number.POSITIVE_INFINITY;
   for (const room of pool) {
-    const [rx, ry, rw, rh] = room.rect;
-    const dx = Math.max(rx - tx, 0, tx - (rx + rw));
-    const dy = Math.max(ry - ty, 0, ty - (ry + rh));
+    const [x0, y0, x1, y1] = room.rect;
+    const dx = Math.max(x0 - tx, 0, tx - x1);
+    const dy = Math.max(y0 - ty, 0, ty - y1);
     const d = Math.hypot(dx, dy);
     if (d < bestDist) {
       bestDist = d;
@@ -311,7 +311,29 @@ export function partDamageDirectoryEntries(
       prefabShipObjects(doc, catalog).map((o) => [o.id, o]),
     ),
     at = actorShipLocalPos(db, shipId),
-    kitsHave = availablePatchKits(db, shipId);
+    kitsHave = availablePatchKits(db, shipId),
+    strips =
+      [...(db.ownTalents?.iter() ?? [])].some(
+        (r) => r.node === "cannibalise",
+      ) && [...(db.ownShips?.iter() ?? [])].some((r) => r.id === shipId);
+  const bays = [...(db.ownRepairBays?.iter() ?? [])].filter(
+      (bay) => bay.shipId === shipId,
+    ),
+    sendsDrones =
+      bays.length > 0 &&
+      [...(db.ownTalents?.iter() ?? [])].some(
+        (r) => r.node === "drone-foreman",
+      );
+  const healthOf = new Map(rows.map((r) => [r.objectId, r.hp / r.maxHp]));
+  const donorsFor = (row: (typeof rows)[number]) =>
+    strips
+      ? partsNamed(doc, catalog, row.componentId)
+          .filter(({ id }) => id !== row.objectId)
+          .map((part) => ({ ...part, condition: healthOf.get(part.id) ?? 1 }))
+          .filter(({ condition }) => condition > 0)
+          .sort((a, b) => a.condition - b.condition)
+          .slice(0, MOST_DONORS)
+      : [];
   return rows
     .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)
     .flatMap((row) => {
@@ -338,9 +360,28 @@ export function partDamageDirectoryEntries(
           kitsHave,
           patchS: PATCH_PART_MS / 1000,
           repairS: repair.ms / 1000,
+          donors: donorsFor(row),
+          ...(sendsDrones && {
+            dronesFirst: bays.some((bay) => bay.focus === row.objectId),
+          }),
         },
       };
     });
+}
+const MOST_DONORS = 4;
+/** Every part of one kind in a ship, with a number when there are several. */
+function partsNamed(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  componentId: string,
+) {
+  const name =
+      prefabComponentDefinition(componentId, catalog.revision)?.name ?? "Part",
+    same = doc.mounts.filter((m) => m.component === componentId);
+  return same.map((m, n) => ({
+    id: "mount:" + m.id,
+    name: same.length > 1 ? `${name} ${n + 1}` : name,
+  }));
 }
 
 /** From a place in the ship to the nearest side of a part (m). */
@@ -366,7 +407,7 @@ const NETWORK_LABELS: Readonly<Record<string, string>> = {
   atmosphere: "Atmosphere",
 };
 
-function networkLabelOf(kind: string): string {
+export function networkLabelOf(kind: string): string {
   return (
     NETWORK_LABELS[kind] ??
     (kind ? kind[0]!.toUpperCase() + kind.slice(1) : "Service")
@@ -510,6 +551,8 @@ export function enrichMountDirectoryEntries(
       ? entry.id.slice("mount:".length)
       : entry.id;
     const slot = slots.get(mountId);
+    // A part of the ship's plan: a frame here would only take it out.
+    if (!slot && entry.definition) return entry;
     const frameKind =
       slot?.frameKind ?? defaultFrameForMount(entry.definition, catalog);
     const frameSpec = isValidMountFrameKind(frameKind)

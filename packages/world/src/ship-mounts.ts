@@ -54,6 +54,13 @@ import {
   resolveShipComponentIdForItem,
   validateComponentForMountFrame,
 } from "@sidereal/sim/ship-mounts";
+import {
+  ammoBoxes,
+  markEmpty,
+  roundsIn,
+  settleAmmoStores,
+} from "./ship-ammo-stores";
+import { returnMaterials } from "./ship-build-queue";
 import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -498,6 +505,11 @@ export function installMountFrame(
     });
   } else {
     if (args.expectedRevision !== 0n) fail("Mount slot revision conflict");
+    // An empty frame stands in for the part of the ship's plan, so it would take that part away.
+    const instance = ctx.db.constructionInstance?.id.find(args.shipId);
+    const plan = instance && prefabBindingOf(instance)?.doc;
+    if (plan?.mounts.some((mount) => mount.id === mountId))
+      fail("A part of the ship already stands here");
     const count = [...ctx.db.shipMountSlot.by_ship.filter(args.shipId)].length;
     if (count >= SHIP_MOUNT_LIMITS.maxSlotsPerShip)
       fail("Ship mount slot capacity reached");
@@ -683,6 +695,10 @@ export function socketShipComponent(
     installedMicros: now,
     revision: nextRevision,
   });
+  if (ctx.db.instanceInventoryBinding && ammoBoxes(ctx.db, args.shipId).size) {
+    markEmpty(ctx.db, slot.key);
+    settleAmmoStores(ctx, args.shipId, { gone: [mountId] });
+  }
 
   ctx.db.shipMountReceipt.insert({
     key: op.key,
@@ -827,12 +843,22 @@ export function unsocketShipComponent(
 
   const previousComponentId = slot.componentDefinitionId;
   const nextRevision = slot.revision + 1n;
+  // Its rounds go into the crates of the ship, or it stays where it is.
+  const boxes = ammoBoxes(ctx.db, args.shipId);
+  const rounds: Record<string, number> = {};
+  if (boxes.has(mountId))
+    for (const r of roundsIn(ctx, args.shipId))
+      if (r.mountId === mountId) rounds[r.definitionId] = r.quantity;
+  if (Object.keys(rounds).length)
+    returnMaterials(ctx, actor, args.shipId, "", rounds, new Set());
   ctx.db.shipMountSlot.key.update({
     ...slot,
     socketedItemId: "",
     componentDefinitionId: "",
     revision: nextRevision,
   });
+  if (boxes.has(mountId))
+    settleAmmoStores(ctx, args.shipId, { gone: [mountId] });
 
   ctx.db.shipMountReceipt.insert({
     key: op.key,

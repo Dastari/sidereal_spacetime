@@ -77,6 +77,7 @@ import {
   type DressedShip,
 } from "@sidereal/sim/ship-dresser";
 import { exteriorOnlyDress } from "@sidereal/sim/ship-exterior";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
 import { machineFit } from "./orbital-fit";
 import { registerHatchLamps } from "./pressure-light";
@@ -306,6 +307,21 @@ export interface PrefabShipView {
     kit?: LocalTemplate,
     installations?: DeckInstallations,
   ): Promise<void>;
+  /** The same ship with other rooms known. It is made out of view, and `show` puts it in place.
+   * An outside that is the same stays as it is. */
+  prepareRooms?(
+    doc: ShipPrefabDocumentV1,
+    installations: DeckInstallations,
+    furnishings: FurnishingOverrides,
+    pause: () => Promise<void>,
+  ): Promise<{
+    /** What will be new in the picture. */
+    meshes: readonly AbstractMesh[];
+    /** Those of its own lamps that will be on. */
+    lamps: readonly Light[];
+    show(): void;
+    drop(): void;
+  }>;
   setTheme(themeId: ShipThemeId): void;
   /** The ship's own name on its hull; an empty one is the design's again. */
   setName(name: string): void;
@@ -560,6 +576,7 @@ async function createPrefabShipViewImpl(
     candidateAllowed = true,
     localTemplate = options.localTemplate,
     installations?: DeckInstallations,
+    rooms?: { previous: Built; pause: () => Promise<void> },
   ): Promise<Built> {
     const dressing = dressShip(d, { catalog: options.catalog });
     const dressed = options.exteriorOnly
@@ -651,6 +668,8 @@ async function createPrefabShipViewImpl(
             standinComponents: options.standinComponents,
             nativeAccess: out.separateAccess,
             furnishings: options.furnishings,
+            previous: rooms?.previous.authored,
+            pause: rooms?.pause,
           },
         );
       }
@@ -1492,7 +1511,8 @@ async function createPrefabShipViewImpl(
     out: Built,
     [ox, oy]: readonly [number, number],
   ) {
-    const props = out.authored?.footings ?? [];
+    const props = out.authored?.footings ?? [],
+      walls = out.authored?.floorShade;
     if (!out.dressed.contacts.length && !props.length) return;
     const g = {
       positions: [] as number[],
@@ -1500,12 +1520,16 @@ async function createPrefabShipViewImpl(
       indices: [] as number[],
     };
     const colours: number[] = [];
-    const z = G.deck.floorTopTexels * TEXEL + 0.012;
+    const floor = G.deck.floorTopTexels * TEXEL + 0.012;
     // The tile lattice alone misses small pads between its vertices. Feather
     // the fitted contact patch into the existing transparent wall-shadow batch.
     for (const { x0, x1, z0, z1 } of props) {
       const cx = ox - (z0 + z1) / 2,
-        cy = oy - (x0 + x1) / 2;
+        cy = oy - (x0 + x1) / 2,
+        // Parts on the hull stand on no floor.
+        over = walls ? walls.over(cx, cy) : 0;
+      if (over === undefined) continue;
+      const z = floor + over;
       const a = (z1 - z0) / 2,
         b = (x1 - x0) / 2;
       const start = g.positions.length / 3;
@@ -1514,7 +1538,8 @@ async function createPrefabShipViewImpl(
       colours.push(0, 0, 0, 0.69);
       for (const [pad, alpha] of [
         [0, 0.58],
-        [0.24, 0],
+        // What is tall and wide takes the light from more of the floor.
+        [Math.min(0.42, Math.max(0.24, Math.min(a, b) * 0.4)), 0],
       ]) {
         for (const [u, v] of [
           [-1, -0.72],
@@ -1537,8 +1562,19 @@ async function createPrefabShipViewImpl(
         g.indices.push(start, j, k, j, j + 8, k + 8, j, k + 8, k);
       }
     }
-    const W = 0.42;
-    for (const [a, b] of out.dressed.contacts) {
+    if (walls) {
+      const first = g.positions.length / 3;
+      // Over a carpet as well: nothing else lies on the floor so close to a wall.
+      for (let i = 0; i < walls.points.length; i += 2) {
+        g.positions.push(walls.points[i]!, walls.points[i + 1]!, floor + 0.028);
+        g.normals.push(0, 0, 1);
+      }
+      for (const alpha of walls.alphas) colours.push(0, 0, 0, alpha);
+      for (const i of walls.indices) g.indices.push(first + i);
+    }
+    const W = 0.42,
+      z = floor;
+    for (const [a, b] of walls ? [] : out.dressed.contacts) {
       const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (L < 1e-6) continue;
       const n = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L];
@@ -1847,9 +1883,13 @@ async function createPrefabShipViewImpl(
       release(next);
       return;
     }
+    show(next);
+  }
+  function show(next: Built) {
+    next.authored?.takeOver();
     if (built) release(built);
     built = next;
-    applyFrame(frame, prefabOrigin(d));
+    applyFrame(frame, prefabOrigin(next.document));
     apply(next);
     next.applied = true;
   }
@@ -1876,6 +1916,37 @@ async function createPrefabShipViewImpl(
       if (built) apply(built);
     },
     update: (d, kit, installations) => rebuild(d, kit, installations),
+    async prepareRooms(d, installations, furnishings, pause) {
+      const mine = ++generation;
+      options = { ...options, furnishings };
+      const next = await build(d, true, undefined, installations, {
+        previous: built!,
+        pause,
+      });
+      // Nothing of it is in the picture yet, not even over the old markings.
+      const loose = [...next.instanced, ...next.statics, ...next.decals].map(
+        ({ mesh }) => mesh,
+      );
+      for (const mesh of loose) mesh.setEnabled(false);
+      const fresh = (next.authored?.banks ?? [])
+        .filter((bank) => !built?.authored?.banks.includes(bank))
+        .map((bank) => bank.parent);
+      return {
+        meshes: fresh
+          .flatMap((node): AbstractMesh[] => node.getChildMeshes())
+          .concat(loose),
+        lamps: fresh.flatMap((node) =>
+          node
+            .getDescendants<Light>(false, (n) => n instanceof Light)
+            .filter((lamp) => lamp.isEnabled(false)),
+        ),
+        show() {
+          if (disposed || mine !== generation) release(next);
+          else show(next);
+        },
+        drop: () => release(next),
+      };
+    },
     setName(name) {
       if (built)
         writeDecalName(built.decals, name || shownMarkings(built.dressed).name);

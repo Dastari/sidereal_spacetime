@@ -1,5 +1,5 @@
 import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
-import { SERVICE_DEPOTS } from "@sidereal/content/star-systems";
+import { depotOf } from "@sidereal/content/star-systems";
 import { keepClear, rockInStation } from "./station-rocks";
 import { stationDistanceM } from "@sidereal/sim/station-structure";
 import { stationStructureFor } from "./station-plans";
@@ -8,6 +8,7 @@ import { activeCharacterFor } from "./active-character";
 import { spaceVista } from "@sidereal/content/environment";
 import { celestialAsset } from "@sidereal/content/celestial-assets";
 import { publishZones } from "./zones";
+import { planMapGates, type MapGateHooks } from "./system-gates";
 import { spaceRegion } from "@sidereal/sim/space-background";
 import {
   t,
@@ -153,13 +154,17 @@ function liveGates(ctx: Rows, systemId: string): MapGate[] {
     })
     .sort((a, b) => a.id.localeCompare(b.id));
 }
-function liveDepots(systemId: string): MapDepot[] {
-  const depot = SERVICE_DEPOTS[systemId];
-  return depot ? [{ ...depot }] : [];
+function liveDepots(ctx: Rows, systemId: string): MapDepot[] {
+  const depot = depotOf(systemId, (id) =>
+    ctx.db.transitGateStructure?.gateId.find(id),
+  );
+  if (!depot) return [];
+  const { gateId: _, ...onMap } = depot;
+  return [onMap];
 }
 function firstMap(ctx: Rows, id: string, bodies: MapBody[]): SystemMapDocument {
   const gates = liveGates(ctx, id),
-    depots = liveDepots(id),
+    depots = liveDepots(ctx, id),
     map: SystemMapDocument = {
       ...newSystemMap(id, bodies),
       name: "Bosona system",
@@ -179,14 +184,19 @@ function projection(ctx: Rows, id: string) {
   const doc: SystemMapDocument = stored
     ? JSON.parse(stored.documentJson)
     : firstMap(ctx, id, bodies);
-  if (doc.gates === undefined) {
-    const gates = liveGates(ctx, id);
-    if (gates.length) doc.gates = gates;
-  }
+  // The world has the gates, a map only shows them: gates change without their map as well.
+  // Also when there are none, so that undo takes away the first one.
+  if (ctx.db.transitGateStructure) doc.gates = liveGates(ctx, id);
+  const depots = liveDepots(ctx, id);
   if (doc.depots === undefined) {
-    const depots = liveDepots(id);
     if (depots.length) doc.depots = depots;
   }
+  // One that went along with its gate.
+  else
+    doc.depots = doc.depots.map((d) => {
+      const live = depots.find((l) => l.id === d.id);
+      return live ? { ...d, x: live.x, y: live.y } : d;
+    });
   doc.bodies = bodies.map((b) => ({
     ...b,
     name: doc.bodies.find((old) => old.id === b.id)?.name ?? b.name,
@@ -292,7 +302,7 @@ const MAP_EDITS_MOST = 1000;
 export const liveSystemMap = (ctx: Rows, id: string) => projection(ctx, id);
 export const systemMapName = (ctx: Rows, id: string): string =>
   (JSON.parse(liveSystemMap(ctx, id).documentJson) as SystemMapDocument).name;
-export interface MapBodyArchiveHooks {
+export interface MapBodyArchiveHooks extends MapGateHooks {
   onDeleteBody?: (
     body: Record<string, unknown>,
     motion: Record<string, unknown>,
@@ -411,6 +421,7 @@ export function putSystemMap(
     );
   if (inTheWay.length && !makeRoom)
     throw new SenderError("Asteroid field overlaps a live ship safety area");
+  const writeGates = planMapGates(ctx, doc, hooks);
   if (trial) return old?.revision ?? 0n;
   if (!system)
     db.worldSystem.insert({
@@ -477,6 +488,7 @@ export function putSystemMap(
     });
   }
   bodiesChanged(db);
+  writeGates?.();
   if (population) writeMapFields(ctx, doc, population);
   pruneFieldRockStates(db, doc.id, new Set(doc.fields.map((f) => f.id)));
   for (const rock of inTheWay)

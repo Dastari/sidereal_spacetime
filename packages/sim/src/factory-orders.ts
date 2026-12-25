@@ -335,6 +335,12 @@ export function setRecipe(
       else delete plant.input[id];
     }
     plant.target = productId;
+    // What it made before were other goods: it waits for its first order of these.
+    const { batches = 0 } = floor.state.orders?.[machineId] ?? {};
+    floor.state.orders = {
+      ...floor.state.orders,
+      [machineId]: { batches, done: 0, stopped: true },
+    };
   }
   return { store: crateBefore(floor.net, machineId), goods };
 }
@@ -430,15 +436,15 @@ export const handLoad = (
   const plant = state.plants[machineId]!;
   loadManual(plant, recipeOf(catalog, plant)!.inputs, productId, units);
 };
-/** What lies in a slot of a small machine, for a person to take. The batch in
- * the machine stays in it. */
+/** What lies in a slot of a machine, for a person to take. The batch in the machine
+ * stays in it. */
 export function handStock(
   { state }: Floor,
   machineId: string,
   slot: "in" | "out",
 ): Bill {
   const plant = state.plants[machineId];
-  if (plant?.size !== "sm") return {};
+  if (!plant) return {};
   const goods: Bill = {};
   for (const bill of slot === "out"
     ? [plant.output]

@@ -15,6 +15,7 @@ import { type CanvasUI, palette } from "../toolkit";
 import type { QuestOfferView, QuestReward } from "./view";
 
 const TITLE = 21,
+  LEAST = 16,
   LINE = 19,
   STEP = 21,
   TILE = 46;
@@ -111,7 +112,13 @@ export function drawReward(
   return y + TILE - r.y;
 }
 
+const levelText = (q: QuestOfferView) =>
+  `Level ${q.level}${q.repeat ? ` · ${q.repeat}` : ""}`;
 const layout = (ui: CanvasUI, q: QuestOfferView, w: number) => ({
+  /** A long name takes the whole line: the level goes under it. */
+  own:
+    textWidth(ui, nameText(q.name), LEAST) >
+    w - textWidth(ui, levelText(q), 14) - 22,
   summary: clampLines(ui, q.summary, w - 8, 4, 15).lines,
   steps: q.steps.map((s) => clampLines(ui, s, w - 34, 2, 15, "label").lines),
 });
@@ -120,6 +127,7 @@ export function questOfferHeight(ui: CanvasUI, q: QuestOfferView, w: number) {
   return (
     TITLE +
     10 +
+    (l.own ? LINE : 0) +
     l.summary.length * LINE +
     8 +
     l.steps.reduce((h, s) => h + s.length * LINE + (STEP - LINE), 0) +
@@ -137,21 +145,22 @@ export function drawQuestOffer(
 ) {
   const l = layout(ui, q, r.w);
   let y = r.y;
-  const level = `Level ${q.level}${q.repeat ? ` · ${q.repeat}` : ""}`,
-    side = textWidth(ui, level, 14);
+  const level = levelText(q),
+    side = l.own ? -14 : textWidth(ui, level, 14);
   drawText(ui, q.name, r.x + 4, y, {
     name: true,
     size: TITLE,
     width: r.w - side - 22,
-    least: 16,
+    least: LEAST,
     color: palette.gold,
   });
-  drawText(ui, level, r.x + r.w - 6, y + 5, {
+  if (l.own) y += TITLE + 4;
+  drawText(ui, level, l.own ? r.x + 4 : r.x + r.w - 6, y + (l.own ? 0 : 5), {
     size: 14,
-    align: "right",
+    align: l.own ? "left" : "right",
     color: palette.muted,
   });
-  y += TITLE + 10;
+  y += l.own ? LINE + 6 : TITLE + 10;
   for (const line of l.summary) {
     drawText(ui, line, r.x + 4, y, { size: 15, face: "body" });
     y += LINE;

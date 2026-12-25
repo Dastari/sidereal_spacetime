@@ -1,6 +1,6 @@
 /**
  * What a station buys to make its own metal (#924): ore out of the rocks, and the metal and resin that
- * no shop sells. Nothing here comes by itself. Players bring it, the station pays out of its limited
+ * no shop sells. Players bring it, and a ship a little of some (`station-workshops.ts`). The station pays out of its limited
  * purse, and its smelter turns ore into the goods on the shelves, so the metal ship brings less.
  * All numbers are proposals. The prices are those of the recipe list, no new ones.
  */
@@ -12,6 +12,8 @@ export const WORKS_SHELF: Readonly<Record<string, number>> = {
   "nickel-ore": 300,
   silica: 100,
   "carbonaceous-rock": 200,
+  // For the kitchen and medicine (#1440).
+  "water-ice": 200,
   "raw-scrap": 300,
   "nickel-ingot": 760,
   "polymer-resin": 200,

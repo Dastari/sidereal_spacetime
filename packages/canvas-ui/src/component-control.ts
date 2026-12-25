@@ -67,6 +67,8 @@ export interface ControlEntry extends ControlReading {
 export interface ControlRun extends ControlLine {
   deck?: string;
   points: readonly MapPoint[];
+  /** The rooms that it runs under. */
+  under?: string;
 }
 /** The breaker of a section of a station. */
 export interface ControlBreaker {
@@ -136,7 +138,8 @@ export interface ComponentControlState {
 export interface LayingActions {
   start: () => void;
   cancel: () => void;
-  save: () => void;
+  /** Left out: every step counts at once, as in a draft. */
+  save?: () => void;
   undo: () => void;
   /** Back to the lines that the ship was built with. */
   standard: () => void;
@@ -222,9 +225,13 @@ export function createComponentControlWindow(
   },
   options?: {
     frame?: () => Rect;
+    /** The part of the screen that the window stays in, when it is not the whole one. */
+    bounds?: () => Rect;
     /** Opens at this machine. */
     focus?: string;
     page?: Page;
+    /** Only this page, without the tabs. */
+    only?: boolean;
   },
 ): CanvasServiceView {
   let page: Page = options?.page ?? (options?.focus ? "Machines" : "Overview"),
@@ -674,7 +681,15 @@ export function createComponentControlWindow(
     }
     const laying = state.laying?.active ? state.laying : undefined,
       current = laying ? undefined : entries.find((e) => e.id === selected),
-      foot = laying ? 84 : current || (state.laying && actions.lay) ? 54 : 0;
+      // A phone held sideways: the buttons go beside the map.
+      beside = laying && r.h < 260 && r.w > 560 ? 180 : 0,
+      foot = beside
+        ? 24
+        : laying
+          ? 84
+          : current || (state.laying && actions.lay)
+            ? 54
+            : 0;
     const shown = state.runs.filter(
       (l) => carries(l, channel) && (l.deck ?? here.id) === here.id,
     );
@@ -711,7 +726,10 @@ export function createComponentControlWindow(
     };
     const [west, east] = range(0),
       [south, north] = range(1);
-    const box = { x: r.x, y, w: r.w, h: r.y + r.h - y - foot };
+    const box = {
+      ...{ x: r.x, y, w: r.w - (beside && beside + 8) },
+      h: r.y + r.h - y - foot,
+    };
     map.draw(
       box,
       {
@@ -817,20 +835,30 @@ export function createComponentControlWindow(
         { size: 14, color: palette.muted, width: box.w - 28 },
       );
     if (laying) {
-      const bar = { x: r.x, y: r.y + r.h - 78, w: r.w, h: 78 },
+      const bar = { x: r.x, y: r.y + r.h - (beside ? 18 : 78), w: r.w, h: 78 },
         run = shown.find((l) => l.id === chosen);
       const hint = run
         ? `Line from ${nameOf(run.from)} to ${nameOf(run.to)}` +
+          (run.under ? `, under ${run.under}` : "") +
           (run.cut ? ". It is cut: repair it first" : "")
         : start
           ? `From ${nameOf(start)}: press the floor for corners, then the machine where the line ends`
           : "Press the machine where a line starts, or a line to take it up";
-      drawText(ui, hint, bar.x, bar.y, { size: 14, width: bar.w });
-      drawText(ui, laying.refusal ?? laying.note.text, bar.x, bar.y + 19, {
-        size: 13,
-        width: bar.w,
-        color: laying.refusal || laying.note.bad ? palette.gold : palette.muted,
-      });
+      const bad = !!laying.refusal || laying.note.bad;
+      // One line of text beside the buttons: what is wrong goes before what to do.
+      if (!beside || !bad)
+        drawText(ui, hint, bar.x, bar.y, { size: 14, width: bar.w });
+      if (!beside || bad)
+        drawText(
+          ui,
+          laying.refusal ?? laying.note.text,
+          bar.x,
+          bar.y + (beside ? 0 : 19),
+          {
+            ...{ size: 13, width: bar.w },
+            color: bad ? palette.gold : palette.muted,
+          },
+        );
       const busy = !!state.pending;
       const buttons = [
         run && !run.cut
@@ -853,21 +881,25 @@ export function createComponentControlWindow(
         { id: "standard", label: "Standard lines", run: actions.lay!.standard },
         {
           id: "cancel",
-          label: "Leave",
+          label: actions.lay!.save ? "Leave" : "Done",
           run: () => {
             drop();
             actions.lay!.cancel();
           },
         },
-        {
-          id: "save",
-          label: busy ? "Laying…" : "Lay them",
-          disabled: !laying.changed,
-          run: () => {
-            drop();
-            actions.lay!.save();
-          },
-        },
+        ...(actions.lay!.save
+          ? [
+              {
+                id: "save",
+                label: busy ? "Laying…" : "Lay them",
+                disabled: !laying.changed,
+                run: () => {
+                  drop();
+                  actions.lay!.save!();
+                },
+              },
+            ]
+          : []),
       ];
       const w = Math.min(170, (bar.w - 24) / buttons.length);
       buttons.forEach(({ id, label, run, ...rest }, i) =>
@@ -875,7 +907,9 @@ export function createComponentControlWindow(
           ui,
           "control-lay-" + id,
           label,
-          { x: bar.x + i * (w + 8), y: bar.y + 40, w, h: 36 },
+          beside
+            ? { x: r.x + r.w - beside, y: y + i * 38, w: beside, h: 34 }
+            : { x: bar.x + i * (w + 8), y: bar.y + 40, w, h: 36 },
           run,
           {
             variant: id === "save" ? "primary" : "secondary",
@@ -945,80 +979,90 @@ export function createComponentControlWindow(
       const state = read(),
         { manager, overview: area } = kit(ui);
       entries = state.entries;
-      const rect = options?.frame?.() ?? {
-        x: 12,
-        y: ui.height < 480 ? 6 : 64,
-        w: WINDOW.w,
-        h: Math.max(320, Math.min(WINDOW.h, ui.height - 12)),
-      };
+      const bounds = options?.bounds?.(),
+        rect =
+          options?.frame?.() ??
+          (bounds
+            ? { ...bounds, w: WINDOW.w, h: Math.min(WINDOW.h, bounds.h) }
+            : {
+                x: 12,
+                y: ui.height < 480 ? 6 : 64,
+                w: WINDOW.w,
+                h: Math.max(320, Math.min(WINDOW.h, ui.height - 12)),
+              });
       if (!manager.isOpen(ID)) manager.open(ID, rect);
-      manager.draw([
-        {
-          id: ID,
-          title: state.title,
-          icon: (ui, r, color) => drawIcon(ui, r, "bolt", { color }),
-          rect,
-          minimumWidth: 320,
-          minimumHeight: 300,
-          minimizable: false,
-          onClose: actions.close,
-          draw: ({ viewport: v }) => {
-            if (!state.ready || state.empty) {
-              drawStatusMessage(
-                ui,
-                ID,
-                v,
-                state.empty
-                  ? {
-                      kind: "empty",
-                      title: state.empty.title,
-                      detail: state.empty.detail,
-                    }
-                  : { kind: "loading", label: "Reading the machines…" },
-              );
-              return;
-            }
-            const trouble = state.entries.filter(
-              (e) => e.missing.length && e.on,
-            ).length;
-            drawTabs(
-              ui,
-              "control-tab",
-              { x: v.x, y: v.y, w: v.w, h: 38 },
-              {
-                items: PAGES.filter(
-                  (id) => id !== "Lines" || state.decks.length > 0,
-                ).map((id) => ({
-                  id,
-                  label: id,
-                  count: id === "Machines" ? trouble || undefined : undefined,
-                })),
-                value: page,
-                change: (id) => {
-                  page = id as Page;
-                  reading = false;
-                },
-              },
-            );
-            let y = v.y + 50;
-            if (state.error)
-              y +=
-                drawCallout(
+      manager.draw(
+        [
+          {
+            id: ID,
+            title: state.title,
+            icon: (ui, r, color) => drawIcon(ui, r, "bolt", { color }),
+            rect,
+            minimumWidth: 320,
+            minimumHeight: 300,
+            minimizable: false,
+            onClose: actions.close,
+            draw: ({ viewport: v }) => {
+              if (!state.ready || state.empty) {
+                drawStatusMessage(
                   ui,
-                  "control-error",
-                  { x: v.x, y, w: v.w, h: 0 },
-                  { tone: "danger", title: state.error },
-                ) + 10;
-            const body = { x: v.x, y, w: v.w, h: v.y + v.h - y };
-            if (page === "Machines") machines(ui, body, state);
-            else if (page === "Lines") lines(ui, body, state);
-            else
-              area.draw(body, ({ x, y, w }) =>
-                overview(ui, { x: x + 2, y, w: w - 8 }, state),
-              );
+                  ID,
+                  v,
+                  state.empty
+                    ? {
+                        kind: "empty",
+                        title: state.empty.title,
+                        detail: state.empty.detail,
+                      }
+                    : { kind: "loading", label: "Reading the machines…" },
+                );
+                return;
+              }
+              const trouble = state.entries.filter(
+                (e) => e.missing.length && e.on,
+              ).length;
+              if (!options?.only)
+                drawTabs(
+                  ui,
+                  "control-tab",
+                  { x: v.x, y: v.y, w: v.w, h: 38 },
+                  {
+                    items: PAGES.filter(
+                      (id) => id !== "Lines" || state.decks.length > 0,
+                    ).map((id) => ({
+                      id,
+                      label: id,
+                      count:
+                        id === "Machines" ? trouble || undefined : undefined,
+                    })),
+                    value: page,
+                    change: (id) => {
+                      page = id as Page;
+                      reading = false;
+                    },
+                  },
+                );
+              let y = v.y + (options?.only ? 0 : 50);
+              if (state.error)
+                y +=
+                  drawCallout(
+                    ui,
+                    "control-error",
+                    { x: v.x, y, w: v.w, h: 0 },
+                    { tone: "danger", title: state.error },
+                  ) + 10;
+              const body = { x: v.x, y, w: v.w, h: v.y + v.h - y };
+              if (page === "Machines") machines(ui, body, state);
+              else if (page === "Lines") lines(ui, body, state);
+              else
+                area.draw(body, ({ x, y, w }) =>
+                  overview(ui, { x: x + 2, y, w: w - 8 }, state),
+                );
+            },
           },
-        },
-      ]);
+        ],
+        { bounds },
+      );
     },
   };
 }

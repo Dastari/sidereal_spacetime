@@ -7,7 +7,7 @@ import { drawMeterBar } from "./kit/charts/meters";
 import { drawButton, buttonWidth } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
-import { drawText, textWidth } from "./kit/display/text";
+import { clampLines, drawText, textWidth } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -51,6 +51,7 @@ const HEAD = 32,
   ROW = 44,
   WORK = 52,
   MORE = 36,
+  LINE = 17,
   ENDED_MS = 2600;
 const ORDERS = {
   send: "Send",
@@ -61,6 +62,22 @@ const ORDERS = {
 /** Rows that fit into a height; the worst always stay. */
 const rowsIn = (count: number, room: number) =>
   count * ROW <= room ? count : Math.max(1, Math.floor((room - MORE) / ROW));
+
+const droneButton = (ui: CanvasUI, { order, price }: DroneRepair) => {
+  const label = price ?? (order ? ORDERS[order] : "");
+  return { label, width: buttonWidth(ui, label) };
+};
+/** What the drones do. What they wait for has to be read to its end, so it may take three lines. */
+const droneLines = (ui: CanvasUI, drones: DroneRepair, w: number) =>
+  drones.waiting
+    ? clampLines(
+        ui,
+        drones.detail,
+        w - 56 - (drones.order ? droneButton(ui, drones).width : 0),
+        3,
+        13,
+      ).lines
+    : [drones.detail];
 
 /** Returns the space it took, or nothing when all is well. */
 export function drawShipTrouble(
@@ -86,7 +103,9 @@ export function drawShipTrouble(
   const w = Math.min(330, area.w),
     head = state.items.length ? HEAD : 8,
     drones = state.items.length ? state.drones : undefined,
-    fixed = head + (top ? WORK : 0) + (drones ? ROW : 0) + 6,
+    said = drones ? droneLines(ui, drones, w) : [],
+    droneRow = ROW + Math.max(0, said.length - 1) * LINE,
+    fixed = head + (top ? WORK : 0) + (drones ? droneRow : 0) + 6,
     most = Math.min(3, state.items.length),
     shown =
       most &&
@@ -191,18 +210,20 @@ export function drawShipTrouble(
   if (drones) {
     const { order } = drones,
       send = order && actions.drones,
-      label = drones.price ?? (order ? ORDERS[order] : ""),
-      button = send ? buttonWidth(ui, label) : 0,
+      { label, width: wide } = droneButton(ui, drones),
+      button = send ? wide : 0,
       width = w - 48 - (button && button + 8);
     drawIcon(ui, { x: r.x + 12, y: y + 9, w: 18, h: 18 }, "drone", {
       color: drones.waiting ? palette.gold : palette.blue,
     });
     drawText(ui, drones.title, r.x + 38, y + 2, { size: 15, width });
-    drawText(ui, drones.detail, r.x + 38, y + 22, {
-      size: 13,
-      color: drones.waiting ? palette.gold : palette.muted,
-      width,
-    });
+    said.forEach((line, i) =>
+      drawText(ui, line, r.x + 38, y + 22 + i * LINE, {
+        size: 13,
+        color: drones.waiting ? palette.gold : palette.muted,
+        width,
+      }),
+    );
     if (send)
       drawButton(
         ui,
@@ -214,7 +235,7 @@ export function drawShipTrouble(
           description: `${ORDERS[order]}: ${drones.title}${drones.price ? `, ${drones.price}` : ""}`,
         },
       );
-    y += ROW;
+    y += droneRow;
   }
   if (more)
     drawButton(

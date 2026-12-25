@@ -5,7 +5,7 @@
  * cycles, unknown quest references, and reverse "Used by" cross-links.
  */
 import type { Behaviour } from "./behaviour";
-import { dialogueFits, TALK_END, type Dialogue } from "./dialogue";
+import { dialogueFits, pageName, TALK_END, type Dialogue } from "./dialogue";
 import { isJobQuest, type Quest } from "./quest";
 import type { Scene } from "./scene";
 import { parseText } from "./text";
@@ -182,7 +182,7 @@ export function dialogueGraphIssues(
         id,
         path: `nodes.${name}`,
         nodeId: name,
-        message: `Line “${name}” is unreachable from any opening`,
+        message: `Page “${pageName(dialogue, name)}” is unreachable from any opening`,
       });
     }
   }
@@ -246,7 +246,7 @@ export function dialogueGraphIssues(
         id,
         path: `nodes.${name}`,
         nodeId: name,
-        message: `Dead end: no path from “${name}” ends the talk`,
+        message: `Dead end: no path from “${pageName(dialogue, name)}” ends the talk`,
       });
     } else if (!canExitAlways.has(name)) {
       issues.push({
@@ -256,7 +256,7 @@ export function dialogueGraphIssues(
         id,
         path: `nodes.${name}`,
         nodeId: name,
-        message: `May trap player: every exit from “${name}” requires a condition`,
+        message: `May trap player: every exit from “${pageName(dialogue, name)}” requires a condition`,
       });
     }
   }
@@ -338,7 +338,9 @@ export function bestDialoguesForPerson(
   let winners: string[] = [];
   for (const [id, d] of dialogues) {
     if (d.off) continue;
-    const score = dialogueFits(d, personId);
+    // Of two that name them, the one that is theirs alone, as on the server.
+    const fit = dialogueFits(d, personId),
+      score = fit && fit * 2 + (d.people.length === 1 ? 1 : 0);
     if (score > best) {
       best = score;
       winners = [id];
@@ -644,7 +646,12 @@ export function storySetIssues(stories: StoryCollection): StoryAuditIssue[] {
       speakerClaims.set(person, list);
     }
   }
-  for (const [person, owners] of speakerClaims) {
+  for (const [person, all] of speakerClaims) {
+    // Whoever has words of their own says those, whatever they share with others.
+    const own = all.filter(
+        (id) => stories.dialogues.get(id)!.people.length === 1,
+      ),
+      owners = own.length ? own : all;
     if (owners.length > 1) {
       for (const id of owners) {
         issues.push({
@@ -725,7 +732,7 @@ export function storySetIssues(stories: StoryCollection): StoryAuditIssue[] {
         kind: "quest",
         id: questId,
         path: "giver",
-        message: `Not offered: no enabled conversation matches giver “${quest.giver}”`,
+        message: `Nobody offers it: no conversation that is in the game has “${quest.giver}” as its speaker`,
       });
       continue;
     }
@@ -746,7 +753,7 @@ export function storySetIssues(stories: StoryCollection): StoryAuditIssue[] {
         kind: "quest",
         id: questId,
         path: "giver",
-        message: `Not offered: no reachable start-quest in ${giverDialogues.join(", ")}`,
+        message: `Nobody offers it: no answer in ${giverDialogues.join(", ")} starts it`,
       });
     }
     const hasFinish = links.some(
@@ -765,7 +772,7 @@ export function storySetIssues(stories: StoryCollection): StoryAuditIssue[] {
         kind: "quest",
         id: questId,
         path: "giver",
-        message: `Cannot be handed in: no reachable finish-quest in ${giverDialogues.join(", ")}`,
+        message: `It cannot be handed in: no answer in ${giverDialogues.join(", ")} finishes it`,
       });
     }
   }

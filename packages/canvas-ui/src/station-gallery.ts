@@ -1,4 +1,5 @@
 /** Gallery samples of the station screens. Nothing is sent. */
+import type { Rect } from "./layout";
 import { ARENA_PRIZES } from "@sidereal/content/arena-prizes";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { MAX_DRONES } from "@sidereal/sim/drones";
@@ -12,6 +13,16 @@ import {
   type DroneConsoleState,
 } from "./drone-console";
 import { drawSpecimens, type KitPage } from "./kit/gallery-page";
+import { drawActionRows } from "./kit/overlays/action-tip";
+import { drawCommsRows, type CommsContact } from "./comms-window";
+import {
+  drawTargetHint,
+  drawTargetKind,
+  drawTargetNote,
+  drawTargetReadings,
+  type TargetReading,
+  type TargetView,
+} from "./target-window";
 import { drawNoticeMeter } from "./notice-meter";
 import {
   drawQuestOffer,
@@ -32,6 +43,7 @@ import {
   drawStationLiftPanel,
   drawStationStaffButton,
   drawStationWayNotice,
+  type StationWayNotice,
 } from "./station-lift";
 
 const REWARD = {
@@ -346,25 +358,20 @@ const lift: KitPage = {
         },
         {
           label: "What a closed door says",
-          height: 536,
+          height: 630,
           draw: (r) => {
-            for (const [i, notice] of (
-              [
-                { kind: "staff-only" },
-                { kind: "no-ship" },
-                { kind: "no-power", way: "door" },
-                { kind: "gate", reasons: ["weapon-drawn"] },
-                { kind: "watch", stage: "wary" },
-                { kind: "watch", stage: "warned" },
-                { kind: "watch", stage: "answered" },
-                { kind: "case" },
-              ] as const
-            ).entries())
-              drawStationWayNotice(
-                ui,
-                { ...r, y: r.y + i * 66, h: 58 },
-                notice,
-              );
+            let { y } = r;
+            for (const notice of [
+              { kind: "staff-only" },
+              { kind: "no-ship" },
+              { kind: "no-power", way: "door" },
+              { kind: "gate", reasons: ["weapon-drawn"] },
+              { kind: "watch", stage: "wary" },
+              { kind: "watch", stage: "warned" },
+              { kind: "watch", stage: "answered" },
+              { kind: "case" },
+            ] as const)
+              y += drawStationWayNotice(ui, { ...r, y }, notice) + 8;
           },
         },
         {
@@ -536,38 +543,32 @@ const lift: KitPage = {
         },
         {
           label: "What a station tells a ship that hits it, and goes on",
-          height: 404,
+          height: 500,
           draw: (r) => {
             const now = performance.now();
+            let { y } = r;
+            const say = (notice: StationWayNotice) => {
+              y += drawStationWayNotice(ui, { ...r, y }, notice) + 8;
+            };
             for (const step of [1, 2, 3])
-              drawStationWayNotice(
-                ui,
-                { ...r, y: r.y + (step - 1) * 66, h: 58 },
-                {
-                  kind: "struck",
-                  gate: step === 2,
-                  step,
-                  untilMs: now + 9000,
-                },
-              );
-            for (const [i, [armed, hostileAtMs]] of (
-              [
-                [true, now + 4000],
-                [true, now - 1000],
-                [false, now - 1000],
-              ] as const
-            ).entries())
-              drawStationWayNotice(
-                ui,
-                { ...r, y: r.y + 198 + i * 66, h: 58 },
-                {
-                  kind: "attacker",
-                  station: "Keystone",
-                  armed,
-                  hostileAtMs,
-                  untilMs: now + 112_000,
-                },
-              );
+              say({
+                kind: "struck",
+                gate: step === 2,
+                step,
+                untilMs: now + 9000,
+              });
+            for (const [armed, hostileAtMs] of [
+              [true, now + 4000],
+              [true, now - 1000],
+              [false, now - 1000],
+            ] as const)
+              say({
+                kind: "attacker",
+                station: "Keystone",
+                armed,
+                hostileAtMs,
+                untilMs: now + 112_000,
+              });
           },
         },
         {
@@ -598,10 +599,11 @@ const DOCKING: readonly [
 ][] = [
   ["Near a station", 290, {}],
   [
-    "A berth is ready",
-    290,
+    "A berth is ready, at a station with docking control",
+    320,
     {
       phase: "assigned",
+      control: true,
       berthId: "N2",
       approach: {
         text: "Fly down the lane to N2.",
@@ -611,8 +613,23 @@ const DOCKING: readonly [
       },
     },
   ],
+  [
+    "Docking control has the ship",
+    240,
+    {
+      phase: "assigned",
+      berthId: "N2",
+      flies: "in",
+      approach: { text: "", distanceM: 96, speedMs: 6, offsetM: 0 },
+    },
+  ],
   ["Every berth is taken", 152, { phase: "hold" }],
   ["Docked", 152, { phase: "docked", berthId: "N2" }],
+  [
+    "Docked, at a station with docking control",
+    240,
+    { phase: "docked", berthId: "N2", control: true },
+  ],
   [
     "At a cargo bay, with crates aboard",
     240,
@@ -625,6 +642,21 @@ const DOCKING: readonly [
       phase: "docked",
       berthId: "C1",
       cargo: { ...cargo, waiting: 4, flying: 2, wait: "Landing zone full" },
+    },
+  ],
+  [
+    "A jump drive, with Parting Shot learned",
+    210,
+    {
+      station: "Jump drive",
+      free: [],
+      gate: {
+        title: "Ready",
+        tone: "ready",
+        text: "To Waypoint. 41 l of 280 l quantum fuel.",
+        command: { id: "open", text: "Start jump drive" },
+        guns: true,
+      },
     },
   ],
   [
@@ -676,6 +708,8 @@ const docking: KitPage = {
                 requestBerth: nothing,
                 cancelBerth: nothing,
                 leaveBerth: nothing,
+                dockByItself: nothing,
+                undockByItself: nothing,
                 moveCargo: nothing,
                 stopCargo: nothing,
                 useGate: nothing,
@@ -688,11 +722,151 @@ const docking: KitPage = {
   },
 };
 
+const way = (label: string, value: string): TargetReading => ({ label, value });
+const TARGETS: readonly (readonly [
+  label: string,
+  height: number,
+  kind: string,
+  readings: readonly TargetReading[],
+  view: Omit<TargetView, "id">,
+])[] = [
+  [
+    "A jump gate, too far to open it",
+    200,
+    "Jump gate",
+    [way("To go", "820 m"), way("Speed", "41 m/s"), way("Sideways", "12 m")],
+    {
+      note: "Come closer to the light in front of the gate.",
+      rows: [
+        {
+          id: "gate-open",
+          label: "Open the gate",
+          allowed: false,
+          why: "Too far away",
+        },
+        { id: "fly", label: "Fly to the gate", allowed: true, key: "P" },
+      ],
+    },
+  ],
+  [
+    "A ship that is hostile",
+    130,
+    "Ship",
+    [
+      way("Distance", "2.4 km"),
+      way("Relative speed", "—"),
+      way("Bearing", "212°"),
+    ],
+    {
+      chip: { text: "Hostile", tone: "danger" },
+      rows: [{ id: "fly", label: "Fly there", allowed: true, key: "P" }],
+    },
+  ],
+  [
+    "The server said no",
+    170,
+    "Jump gate",
+    [way("To go", "4 m"), way("Speed", "0.3 m/s"), way("Sideways", "0 m")],
+    {
+      chip: { text: "Ready", tone: "success" },
+      error: "Another ship was faster. Wait until the gate is ready again.",
+      rows: [
+        { id: "gate-open", label: "Open the gate", allowed: true, key: "E" },
+      ],
+    },
+  ],
+];
+const target: KitPage = {
+  id: "target",
+  title: "Target window",
+  create:
+    (ui) =>
+    ({ area }) =>
+      drawSpecimens(
+        ui,
+        area,
+        [
+          ...TARGETS.map(([label, height, kind, readings, own], i) => ({
+            label,
+            height,
+            draw: (r: Rect) => {
+              const view = { ...own, id: `gallery-target-${i}` };
+              let y = r.y;
+              y += drawTargetKind(ui, { ...r, y }, kind, view);
+              y += drawTargetReadings(ui, { ...r, y }, readings) + 6;
+              y += drawTargetNote(ui, { ...r, y }, view) + 6;
+              drawActionRows(ui, view.id, { x: r.x, y, w: r.w }, view.rows, {
+                row: 34,
+                gap: 6,
+                outline: true,
+                choose: () => {},
+              });
+            },
+          })),
+          {
+            label: "Near a place that is not selected",
+            height: 44,
+            draw: (r: Rect) =>
+              void drawTargetHint(
+                ui,
+                r,
+                { id: "", text: "Select the gate to jump" },
+                () => {},
+              ),
+          },
+        ],
+        308,
+      ),
+};
+const CONTACTS: readonly CommsContact[] = [
+  {
+    id: "keystone",
+    name: "Keystone",
+    kind: "Station",
+    icon: "station",
+    range: "1.2 km",
+    state: { text: "12 free berths", tone: "success" },
+  },
+  {
+    id: "gate",
+    name: "Bosona Gate",
+    kind: "Jump gate to Acubens Gate",
+    icon: "jump-gate",
+    range: "3.8 km",
+    state: { text: "In use", tone: "warning" },
+  },
+];
+const comms: KitPage = {
+  id: "comms",
+  title: "Comms",
+  create:
+    (ui) =>
+    ({ area }) =>
+      drawSpecimens(
+        ui,
+        area,
+        [
+          {
+            label: "Who answers, the nearest first",
+            height: 112,
+            draw: (r) => void drawCommsRows(ui, r, CONTACTS, () => {}),
+          },
+          {
+            label: "Nobody",
+            height: 40,
+            draw: (r) => void drawCommsRows(ui, r, [], () => {}),
+          },
+        ],
+        308,
+      ),
+};
 export const pages: readonly KitPage[] = [
   drones,
   arenaPrizes,
   research,
   lift,
   docking,
+  target,
+  comms,
   buildLine,
 ];

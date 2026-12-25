@@ -14,6 +14,7 @@ import {
 import type { ItemQuality } from "@sidereal/content/item-rolls";
 import type { Bill } from "@sidereal/content/manufacturing";
 import { rollModel } from "@sidereal/content/roll-models";
+import { isLoot } from "@sidereal/content/station-shops";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import type { P2 } from "./eva";
 import { prefabComponentDefinition } from "./prefab-deck-objects";
@@ -198,7 +199,7 @@ export function fieldFindScrapBill(
 
 /**
  * Build a deterministic loot table for a field `loot-crate` find using ONLY existing
- * non-unique rollable items eligible at `level`. Passed directly into `rollLootTable` + `createRoll`.
+ * non-unique rollable items eligible at `level` that are for players (`isLoot`). Passed directly into `rollLootTable` + `createRoll`.
  */
 export function fieldFindLootTable(
   level: number,
@@ -209,7 +210,9 @@ export function fieldFindLootTable(
   const safeLevel = Math.max(1, Math.min(60, Math.floor(level) || 1));
   const eligible = INVENTORY_DEFINITIONS.filter((def) => {
     const model = rollModel(def.id);
-    return !!model && model.firstLevel <= safeLevel && only(def.id);
+    return (
+      !!model && model.firstLevel <= safeLevel && isLoot(def.id) && only(def.id)
+    );
   });
   let selected = eligible;
   if (eligible.length > SALVAGE_LIMITS.maxLootEntries) {

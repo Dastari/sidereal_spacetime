@@ -87,8 +87,12 @@ export function createLiveLine(
         id,
         list.filter((at) => at <= tick),
       );
-    const reached = run(fresh, next.savedMicros, now);
     const first = !known;
+    // Batches of the goods before a change of recipe say nothing about the new ones.
+    if (!first)
+      for (const [id, { target }] of Object.entries(fresh.state.plants))
+        if (floor.state.plants[id]?.target !== target) batches.delete(id);
+    const reached = run(fresh, next.savedMicros, now);
     known = next;
     // The server says what we have on the screen already: only the crates can
     // differ, and the goods on the belts go on without a jump.

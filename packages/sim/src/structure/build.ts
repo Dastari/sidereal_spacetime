@@ -16,9 +16,11 @@ import { wallEquipment } from "./wall-equipment";
 import { hullSides } from "./hull";
 import { floors } from "./floors";
 import { roof } from "./roof";
+import { roomsOnRoof } from "./roof-cargo";
 import { hood } from "./hood";
 import { crystals } from "./crystals";
 import { jaws } from "./jaws";
+import { fort } from "./fort";
 import { stairsHousing, strutHousing, underside } from "./landing";
 import { house, noseInside, noseMate, withCockpit } from "./cockpit";
 export type * from "./input";
@@ -58,6 +60,7 @@ export function buildStructure(plain: StructureInput): BuiltStructure {
       if (volume.rooms) house(out, input, volume.z[1]);
     }
   }
+  if (input.fort && !inside) fort(out, input);
   if (input.struts) underside(out, input);
   for (const strut of input.struts ?? []) strutHousing(out, strut);
   for (const stairs of input.stairs ?? []) stairsHousing(out, stairs);
@@ -69,6 +72,25 @@ export function buildStructure(plain: StructureInput): BuiltStructure {
   if (input.checks)
     return { ...out, layers: out.layers.map(whiter(input.small)) };
   return out;
+}
+/** What the hull is made of as it is seen from outside. Of the rooms only a few show
+ * there, so a ship can keep its outside when other rooms become known. */
+export function outsideOfStructure(input: StructureInput): StructureInput {
+  const shown = new Set([
+    ...roomsOnRoof(input.rooms),
+    ...(input.tub ? input.rooms.filter(({ use }) => use === "cockpit") : []),
+  ]);
+  return {
+    ...input,
+    rooms: input.rooms
+      .filter((room) => shown.has(room))
+      .map((room, i) => ({ ...room, id: `${i}`, finish: undefined })),
+    floors: [],
+    edges: [],
+    doors: [],
+    stands: [],
+    grids: [],
+  };
 }
 /** A ship of the Watch is dark: white posts show where its corners are. Hardly a white
  * block of the larger ones fits on a small roof: there the plates between the parts and

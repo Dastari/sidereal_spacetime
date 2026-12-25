@@ -21,10 +21,12 @@ import {
   cargoFootprintForRotation,
 } from "@sidereal/sim/cargo-containers";
 import type { ActionVerb } from "@sidereal/sim/object-actions";
+import type { StorageShortcut } from "@sidereal/sim/storage-shortcuts";
 import {
   planRectToShip,
   prefabShipObjects,
 } from "@sidereal/sim/prefab-deck-objects";
+import { ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
 import {
   inChamber,
@@ -158,6 +160,8 @@ export interface ShipTipsInput {
   shipId?: string;
   /** Crates in reach, as the server disclosed them. */
   containers: readonly { id: string; name: string; placedObjectId: string }[];
+  /** What one of them does in one press, beside opening it. */
+  shortcuts?: (containerId: string) => readonly StorageShortcut[];
   /** Everything stowed, with its place on the deck. */
   cargo: readonly {
     id: string;
@@ -375,6 +379,14 @@ export function shipTips(input: ShipTipsInput): {
         reachM: REACH_M,
         run: { kind: "container", id: row.id },
       },
+      ...(input.shortcuts?.(row.id) ?? []).map((shortcut): TipOffer => ({
+        id: shortcut.id,
+        verb: "crate",
+        label: shortcut.label,
+        distanceM: 0,
+        reachM: REACH_M,
+        run: { kind: "storage", containerId: row.id, shortcut },
+      })),
       ...(stowed && input.tractorOffers
         ? input.tractorOffers(stowed.id, boxGapM(box, at.x, at.y))
         : []),
@@ -543,6 +555,39 @@ export const groundTips = (
 
 /** In space: a button on a hull, and the way into a station. `ship` is the one
  * the picture is drawn from; the others are where they float now. */
+/** The storage of a weapon that an arm reaches on a spacewalk. The server lists only those. */
+export function weaponStorageTips({
+  containers,
+  ship,
+  at,
+}: {
+  containers: Iterable<{ id: string; name: string; placedObjectId: string }>;
+  /** Its published outside: aboard nobody is, so the document of the ship is not there. */
+  ship?: PrefabShipBinding | null;
+  at: { x: number; y: number };
+}): TipObject[] {
+  return [...containers].flatMap((row): TipObject[] => {
+    const mountId = ammoStoreMount(row.placedObjectId);
+    if (!mountId) return [];
+    const id = `${PREFAB_OBJECT_PREFIX}mount:${mountId}`,
+      box = (ship && shipObjectBoxes(ship).get(id)) || boxAt(at.x, at.y);
+    return [
+      {
+        ...{ id, name: row.name, box },
+        offers: [
+          {
+            id: "open-storage",
+            verb: "crate",
+            label: actionText("Open", row.name),
+            distanceM: 0,
+            reachM: REACH_M,
+            run: { kind: "container", id: row.id },
+          },
+        ],
+      },
+    ];
+  });
+}
 export function spaceTips(input: {
   ship: ShipPose;
   button?: NonNullable<EvaAction>;

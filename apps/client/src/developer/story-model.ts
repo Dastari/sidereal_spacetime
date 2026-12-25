@@ -63,7 +63,9 @@ import {
   isJobQuest,
   offeredChoices,
   openingOf,
+  firstWords,
   opensShop,
+  pageName,
   questIssues,
   questMusicOf,
   questState,
@@ -135,6 +137,8 @@ export interface StoryCatalogues {
   readonly people: readonly Option[];
   /** Concrete NPCs only (no wildcards), for quest givers, `talk` steps and scene cast. */
   readonly concretePeople: readonly Option[];
+  /** Without the visitors: nobody can talk with those who only pass through. */
+  readonly talkers: readonly Option[];
   readonly stations: readonly Option[];
   readonly places: readonly Option[];
   readonly jobs: readonly Option[];
@@ -148,9 +152,12 @@ export interface StoryCatalogues {
 
 let cachedCatalogues: StoryCatalogues | undefined;
 let questOptions: readonly Option[] = [];
+let questNames: ReadonlyMap<string, Quest> = new Map();
+const questName = (id: string) => `“${questNames.get(id)?.name ?? id}”`;
 let sceneOptions: readonly Option[] = [];
 /** The quests that the server gave the editor. The stories never go into the browser's own code. */
 export function setQuestOptions(quests: ReadonlyMap<string, Quest>) {
+  questNames = quests;
   questOptions = [...quests].map(([value, { name }]) => ({
     value,
     label: `${name} (${value})`,
@@ -174,7 +181,8 @@ export function roomsOfStation(stationId: string): readonly Option[] {
 export function storyCatalogues(): StoryCatalogues {
   if (cachedCatalogues) return cachedCatalogues;
   const people: Option[] = [];
-  const concretePeople: Option[] = [];
+  const concretePeople: Option[] = [],
+    talkers: Option[] = [];
   const stations: Option[] = [];
   const places: Option[] = [];
   const roomMap = new Map<string, string>();
@@ -191,6 +199,7 @@ export function storyCatalogues(): StoryCatalogues {
       };
       people.push(opt);
       concretePeople.push(opt);
+      if (npc.trade !== "visitor") talkers.push(opt);
     }
     for (const room of plan.rooms) {
       places.push({
@@ -210,6 +219,7 @@ export function storyCatalogues(): StoryCatalogues {
   cachedCatalogues = {
     people,
     concretePeople,
+    talkers,
     stations,
     places,
     jobs: STATION_JOBS.map((j) => ({
@@ -314,7 +324,7 @@ export function conditionSummary(c: Condition | undefined): string {
     case "berth":
       return `Berth ${c.state} at ${c.station}`;
     case "has-item":
-      return `Carries ${c.count ?? 1}× ${c.item}`;
+      return `Carries ${c.count ?? 1}× ${itemLabel(c.item)}`;
     case "has-money":
       return `${c.atLeast} ${c.currency}`;
     case "level":
@@ -326,7 +336,7 @@ export function conditionSummary(c: Condition | undefined): string {
     case "remembers":
       return `Remembers ${c.key}${c.withinMinutes ? ` (${c.withinMinutes}m)` : ""}`;
     case "quest":
-      return `Quest ${c.quest}: ${c.state}`;
+      return `Quest ${questName(c.quest)}: ${c.state}`;
   }
 }
 
@@ -345,13 +355,13 @@ export function actionSummary(a: Action): string {
     case "open-shop":
       return "Open the shop";
     case "start-quest":
-      return `Start quest ${a.quest}`;
+      return `Start quest ${questName(a.quest)}`;
     case "finish-quest":
-      return `Finish quest ${a.quest}`;
+      return `Finish quest ${questName(a.quest)}`;
     case "take-money":
       return `Take ${a.amount} ${a.currency}`;
     case "take-item":
-      return `Take ${a.count ?? 1}× ${a.item}`;
+      return `Take ${a.count ?? 1}× ${itemLabel(a.item)}`;
     case "give-money":
       return `Give ${a.amount} ${a.currency} (${a.once})`;
     case "give-item":
@@ -367,22 +377,34 @@ export function rewardSummary(r: QuestReward): string {
   if (r.chits)
     parts.push(`${r.chits.amount} ${factionName(r.chits.faction)} chits`);
   if (r.experience) parts.push(`${r.experience} XP`);
-  for (const item of r.items ?? []) parts.push(`${item.count}× ${item.item}`);
+  for (const item of r.items ?? [])
+    parts.push(`${item.count}× ${itemLabel(item.item)}`);
   return parts.join(", ") || "Nothing";
 }
+
+const placeLabel = (id: string) => {
+    const [station, room] = id.split(".");
+    return (
+      PINNED_STATION_PLANS.find((p) => p.plan.id === station)?.plan.rooms.find(
+        (r) => r.id === room,
+      )?.name ?? id
+    );
+  },
+  itemLabel = (id: string) =>
+    INVENTORY_DEFINITIONS.find((d) => d.id === id)?.name ?? id;
 
 export function stepTargetLabel(step: QuestStep): string {
   switch (step.kind) {
     case "visit":
-      return `Visit ${step.place}`;
+      return `Visit ${placeLabel(step.place)}`;
     case "talk":
       return `Talk to ${npcProfile(step.person)?.name ?? step.person}`;
     case "buy":
-      return `Buy ${step.count}× ${step.item}`;
+      return `Buy ${step.count}× ${itemLabel(step.item)}`;
     case "deed":
       return `${step.count}× ${QUEST_DEEDS.find((d) => d.id === step.deed)?.label ?? step.deed}`;
     case "bring":
-      return `Bring ${step.count}× ${step.item}`;
+      return `Bring ${step.count}× ${itemLabel(step.item)}`;
     case "until":
       return conditionSummary(step.when);
   }
@@ -509,57 +531,67 @@ export function defaultAction(id: ActionId): Action {
   }
 }
 
-export function defaultQuestStep(
+/** The step with what it asks for as its words, until the author writes better ones. */
+export function stepInWords(step: QuestStep, before?: QuestStep): QuestStep {
+  return before &&
+    (step.text !== before.text || before.text !== stepTargetLabel(before))
+    ? step
+    : { ...step, text: stepTargetLabel(step).slice(0, 120) };
+}
+
+export const defaultQuestStep = (
   id: string,
   kind: QuestStep["kind"],
-): QuestStep {
+): QuestStep => stepInWords(blankStep(id, kind));
+
+function blankStep(id: string, kind: QuestStep["kind"]): QuestStep {
   const cat = storyCatalogues();
   switch (kind) {
     case "visit":
       return {
         id,
         kind: "visit",
+        text: "",
         place: cat.places[0]?.value ?? "keystone.atrium",
-        text: "Walk to the Atrium",
       };
     case "talk":
       return {
         id,
         kind: "talk",
+        text: "",
         person: cat.concretePeople[0]?.value ?? "keystone.general",
-        text: "Talk to the shopkeeper",
       };
     case "buy":
       return {
         id,
         kind: "buy",
+        text: "",
         item: cat.items[0]?.value ?? "drink-water",
         count: 1,
-        text: "Buy supplies at a counter",
       };
     case "deed":
       return {
         id,
         kind: "deed",
+        text: "",
         deed: QUEST_DEEDS[0].id,
         count: 3,
-        text: "Shoot down three drones in the arena",
       };
     case "bring":
       return {
         id,
         kind: "bring",
+        text: "",
         item: cat.items[0]?.value ?? "medkit",
         count: 1,
-        text: "Bring the items back",
       };
     case "until":
       return {
         id,
         kind: "until",
+        text: "",
         when: { is: "at-helm" },
         leads: "helm",
-        text: "Sit down at the helm",
       };
   }
 }
@@ -765,7 +797,7 @@ export function dialogueGraph(
     nodes.push({
       id: `node:${nodeId}`,
       kind: "line",
-      title: nodeId,
+      title: pageName(dialogue, nodeId),
       subtitle: snippet,
       icon: "chat",
       badge: nodeAudit
@@ -804,7 +836,7 @@ export function dialogueGraph(
               ? "Opens shop"
               : choice.go === TALK_END
                 ? "Ends talk"
-                : `To ${choice.go}`,
+                : `To “${pageName(dialogue, choice.go)}”`,
           icon:
             choice.kind === "shop"
               ? "store"
@@ -850,7 +882,7 @@ export function dialogueGraph(
             id: `e-${nodeId}-${ci}-end`,
             from: `node:${nodeId}`,
             to: "end",
-            label: opensShop(choice) ? "Shop" : choice.id,
+            label: opensShop(choice) ? "Shop" : firstWords(choice.text, 16),
             dashed: true,
             tone: opensShop(choice) ? "success" : "neutral",
           });
@@ -859,7 +891,7 @@ export function dialogueGraph(
             id: `e-${nodeId}-${ci}-${choice.go}`,
             from: `node:${nodeId}`,
             to: `node:${choice.go}`,
-            label: choice.id,
+            label: firstWords(choice.text, 16),
           });
         }
       });
@@ -1595,9 +1627,9 @@ export function storyDifferences(
   push("about", "About", before.about ?? "None", after.about ?? "None");
   push(
     "off",
-    "Switched off",
-    before.off ? "Yes" : "No",
-    after.off ? "Yes" : "No",
+    "In the game",
+    before.off ? "No" : "Yes",
+    after.off ? "No" : "Yes",
   );
 
   if (kind === "dialogue") {
@@ -1606,56 +1638,69 @@ export function storyDifferences(
     push("music", "Music", b.music ?? "None", a.music ?? "None");
     if (JSON.stringify(b.people) !== JSON.stringify(a.people))
       push("people", "Who talks", b.people.join(", "), a.people.join(", "));
-    const maxE = Math.max(b.entries.length, a.entries.length);
-    for (let i = 0; i < maxE; i++) {
-      const be = b.entries[i],
-        ae = a.entries[i];
-      if (JSON.stringify(be) !== JSON.stringify(ae))
-        push(
-          `entries.${i}`,
-          `Opening ${i + 1}`,
-          be ? `${conditionSummary(be.when)} → ${be.go}` : "None",
-          ae ? `${conditionSummary(ae.when)} → ${ae.go}` : "Removed",
-        );
-    }
+    // A new opening moves the ones below it. Only what differs in the middle is a change.
+    const same = (x?: DialogueEntry, y?: DialogueEntry) =>
+        !!x && JSON.stringify(x) === JSON.stringify(y),
+      page = (of: Dialogue, go: string) =>
+        go === TALK_END ? "the end" : `“${pageName(of, go)}”`,
+      opening = (e?: DialogueEntry, of = a) =>
+        e && `${conditionSummary(e.when)} → ${page(of, e.go)}`;
+    let top = 0,
+      below = 0;
+    while (same(b.entries[top], a.entries[top])) top++;
+    const most = Math.max(b.entries.length, a.entries.length) - top,
+      least = Math.min(b.entries.length, a.entries.length) - top;
+    while (
+      below < least &&
+      same(b.entries.at(-1 - below), a.entries.at(-1 - below))
+    )
+      below++;
+    for (let i = top; i < top + most - below; i++)
+      push(
+        `entries.${i}`,
+        `Opening ${i + 1}`,
+        i < b.entries.length - below ? opening(b.entries[i], b) : undefined,
+        i < a.entries.length - below ? opening(a.entries[i]) : undefined,
+      );
     const keys = new Set([...Object.keys(b.nodes), ...Object.keys(a.nodes)]);
     for (const k of keys) {
       const bn = b.nodes[k],
-        an = a.nodes[k];
+        an = a.nodes[k],
+        name = `“${pageName(an ? a : b, k)}”`;
       if (!bn && an) {
         push(
           `nodes.${k}`,
-          `Line ${k}`,
+          `Page ${name}`,
           undefined,
-          `Added (“${an.text.slice(0, 32)}”)`,
+          `“${an.text.slice(0, 32)}”`,
         );
         continue;
       }
       if (bn && !an) {
-        push(`nodes.${k}`, `Line ${k}`, `“${bn.text.slice(0, 32)}”`, "Removed");
+        push(`nodes.${k}`, `Page ${name}`, `“${bn.text.slice(0, 32)}”`);
         continue;
       }
       if (!bn || !an) continue;
       if (bn.text !== an.text)
-        push(`nodes.${k}.text`, `Line ${k}: Text`, bn.text, an.text);
+        push(`nodes.${k}.text`, `Page ${name}: Text`, bn.text, an.text);
       if ((bn.mood ?? "neutral") !== (an.mood ?? "neutral"))
         push(
           `nodes.${k}.mood`,
-          `Line ${k}: Face`,
+          `Page ${name}: Face`,
           readable(bn.mood ?? "neutral"),
           readable(an.mood ?? "neutral"),
         );
       push(
         `nodes.${k}.cue`,
-        `Line ${k}: Music`,
+        `Page ${name}: Music`,
         bn.cue && readable(bn.cue),
         an.cue && readable(an.cue),
       );
-      push(`nodes.${k}.quest`, `Line ${k}: Quest`, bn.quest, an.quest);
+      push(`nodes.${k}.quest`, `Page ${name}: Quest`, bn.quest, an.quest);
       if (JSON.stringify(bn.do ?? []) !== JSON.stringify(an.do ?? []))
         push(
           `nodes.${k}.do`,
-          `Line ${k}: Actions`,
+          `Page ${name}: Actions`,
           (bn.do ?? []).map(actionSummary).join("; ") || "None",
           (an.do ?? []).map(actionSummary).join("; ") || "None",
         );
@@ -1668,9 +1713,9 @@ export function storyDifferences(
           if (JSON.stringify(bc) !== JSON.stringify(ac))
             push(
               `nodes.${k}.choices.${cid}`,
-              `Line ${k} · Choice ${cid}`,
-              bc ? `${bc.text} → ${bc.go}` : "None",
-              ac ? `${ac.text} → ${ac.go}` : "Removed",
+              `Page ${name} · Answer`,
+              bc && `${bc.text} → ${page(b, bc.go)}`,
+              ac && `${ac.text} → ${page(a, ac.go)}`,
             );
         }
       }
@@ -2034,7 +2079,7 @@ export function createDialogueTryout(
     log(
       "Line",
       "primary",
-      `Showing ${next}: ${node.choices.length - locked} open, ${locked} locked/hidden.`,
+      `Showing “${pageName(dialogue, next)}”: ${node.choices.length - locked} open, ${locked} locked/hidden.`,
     );
   };
 

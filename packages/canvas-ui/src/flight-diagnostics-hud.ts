@@ -12,12 +12,19 @@ export function flightHudPixels(s: GameUIState) {
     ...s,
     x: undefined,
     y: undefined,
+    // Only the marks at the edge read these, every frame.
+    floating: undefined,
+    airlocks: undefined,
     revision: undefined,
     speed: s.speed?.toFixed(1),
     heading: s.heading === undefined ? undefined : Math.round(s.heading) % 360,
     factions: !!s.factions?.rows.length,
     // The level of the ship's tank stands in the item menu of an open window
     // only. The engines change it with nearly every row.
+    // The marks read where a target is; its window reads its numbers by itself.
+    objectDetails: s.objectDetails?.target
+      ? { ...s.objectDetails, position: undefined }
+      : s.objectDetails,
     inventory: s.inventory && { ...s.inventory, shipFuel: undefined },
     shipHud: ship && {
       ...ship,

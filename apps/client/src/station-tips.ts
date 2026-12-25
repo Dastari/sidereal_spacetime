@@ -43,6 +43,8 @@ import {
   wingToStation,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
+import { rackContainerId } from "@sidereal/sim/station-racks";
+import type { StorageShortcut } from "@sidereal/sim/storage-shortcuts";
 import { stationDeckFrame } from "@sidereal/sim/station-walk";
 import {
   berthBoardGapM,
@@ -83,6 +85,13 @@ export interface StationTipsInput {
   shops?: ShopThings;
   /** Who has a job sign over the head, by their id: E talks with them before it takes a stool. */
   work?: Pick<ReadonlyMap<string, unknown>, "has">;
+  /** Whom the quests send the player to now, by their id. They come even before those. */
+  sentTo?: ReadonlySet<string>;
+  /** What a rack does in one press, with the place that is pointed at. */
+  rackShortcuts?: (
+    rackId: string,
+    slotId?: string,
+  ) => readonly StorageShortcut[];
   /** The shuttle comes only for somebody whose ship is not docked here. */
   shuttle?: boolean;
   /** Staff may open and switch the equipment (#337). */
@@ -385,7 +394,13 @@ export function stationTips(
     });
   }
   const hasWork = (npc: { id: string } | undefined) =>
-    npc && input.work?.has(npc.id) ? { priority: 1 } : {};
+    !npc
+      ? {}
+      : input.sentTo?.has(npc.id)
+        ? { priority: 2 }
+        : input.work?.has(npc.id)
+          ? { priority: 1 }
+          : {};
   function shopOffers({ shop: at }: Thing): TipOffer[] {
     if (!at || !shops) return [];
     const outside = !at.rooms.includes(room ?? ""),
@@ -507,6 +522,43 @@ export function stationTips(
       spot,
     ),
   };
+  const rackOffers = (rackId: string, open: TipOffer, slotId?: string) =>
+    (input.rackShortcuts?.(rackId, slotId) ?? []).map((shortcut): TipOffer => ({
+      ...open,
+      id: shortcut.id,
+      label: shortcut.label,
+      run: {
+        kind: "storage",
+        containerId: rackContainerId(stationId, rackId),
+        rackId,
+        shortcut,
+      },
+    }));
+  /** One weapon in a rack, when the pointer is on it. */
+  function goodThing(id: string): TipObject | undefined {
+    const [rackId = "", slotId = ""] = id.slice("armoury:".length).split("|"),
+      crate =
+        id.startsWith("armoury:") &&
+        openableFixtures(station).find((f) => f.id === rackId);
+    if (!crate) return undefined;
+    const open = fixtureOffer(station, crate, spot, rackSight),
+      { wing, at, half } = crate,
+      a = wingToStation(wing, [at[0] - half[0], at[1] - half[1]]),
+      b = wingToStation(wing, [at[0] + half[0], at[1] + half[1]]);
+    return {
+      id: stationThingId("good", id),
+      name: open.run.kind === "fixture" ? open.run.action.label : open.label,
+      box: [
+        Math.min(a[0], b[0]),
+        Math.min(a[1], b[1]),
+        0,
+        Math.max(a[0], b[0]),
+        Math.max(a[1], b[1]),
+        2,
+      ],
+      offers: [open, ...rackOffers(rackId, open, slotId)],
+    };
+  }
   function read(thing: Thing): TipObject {
     const { id, note, accent, seats, crates } = thing;
     let { name } = thing;
@@ -528,7 +580,7 @@ export function stationTips(
           if (aBlocked !== bBlocked) return bBlocked ? a : b;
           return b.offer.distanceM < a.offer.distanceM ? b : a;
         });
-      offers.push(offer.offer);
+      offers.push(offer.offer, ...rackOffers(offer.crate.id, offer.offer));
       if (offer.offer.run.kind === "fixture")
         name = offer.offer.run.action.label;
       if (crates.length > 1) {
@@ -704,6 +756,8 @@ export function stationTips(
         }
         case "door":
           return doorThing(about.id);
+        case "good":
+          return goodThing(about.id);
         case "link":
           return liftThing(about.id);
         case "machine":

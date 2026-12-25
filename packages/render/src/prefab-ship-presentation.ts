@@ -25,6 +25,7 @@ import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { buildShadersAhead } from "./mesh-readiness";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
@@ -57,7 +58,16 @@ export interface PrefabShipViewHandle {
   setDormant(dormant: boolean): void;
   /** Progressively compile shaders on inactive view banks without blocking startup or switches. */
   warmInactiveBank?(budget?: number): boolean;
-  updateSystems: ReturnType<typeof shipSystems>;
+  updateSystems(...state: Parameters<ReturnType<typeof shipSystems>>): boolean;
+  /** The same ship with other rooms known (#493), made out of view. `show` puts it in place within
+   * one frame. `cabin` gives the new meshes the light of the rooms. Undefined: this ship has to
+   * be built anew. */
+  prepareRooms?(
+    documentJson: string,
+    furnishingsJson: string | undefined,
+    pause: () => Promise<void>,
+    cabin?: (meshes: readonly AbstractMesh[]) => void,
+  ): Promise<{ show(): void; drop(): void } | undefined>;
   /** How far its rooms have fallen to the low blue light, 0 to 1. */
   darkRooms?(): number;
   /** How far they have lost all power (0 to 1). */
@@ -133,6 +143,23 @@ export function bankWarmup<T>(queue: T[], ready: (item: T) => boolean) {
   };
 }
 
+type Binding = {
+  document?: unknown;
+  catalog?: unknown;
+} & import("@sidereal/sim/ship-draft-ops").ShipDraftExtensions;
+function readBinding(documentJson: string): Binding | undefined {
+  try {
+    return (JSON.parse(documentJson) as { prefab?: Binding }).prefab;
+  } catch {
+    return undefined;
+  }
+}
+const installationsOf = ({ furnishings, servicePipes }: Binding) => ({
+  deckIndex: 0,
+  furnishings,
+  servicePipes,
+});
+
 /** A trusted prefab construction document carries its canonical grammar source
  * under `prefab` (admitted by readConstructionDraft). Returns undefined for any
  * other construction, so native Wayfarer/Studio instances are untouched. The
@@ -148,19 +175,9 @@ export async function loadPrefabShipPresentation(
   ) => Promise<Uint8Array>,
   initialInteriorVisibility = false,
 ): Promise<PrefabShipViewHandle | undefined> {
-  let binding:
-    | ({
-        document?: unknown;
-        catalog?: unknown;
-      } & import("@sidereal/sim/ship-draft-ops").ShipDraftExtensions)
-    | undefined;
-  try {
-    binding = (JSON.parse(documentJson) as { prefab?: typeof binding }).prefab;
-  } catch {
-    return undefined;
-  }
+  const binding = readBinding(documentJson);
   if (!binding || typeof binding.catalog !== "string") return undefined;
-  const doc = readShipPrefab(binding.document);
+  let doc = readShipPrefab(binding.document);
   const catalog = prefabComponentCatalogFor(binding.catalog);
   const [
     { createPrefabShipView },
@@ -193,11 +210,7 @@ export async function loadPrefabShipPresentation(
       localTemplate: local ? { ...local, playback: controls } : undefined,
       catalog,
       furnishings: readFurnishingOverrides(furnishingsJson),
-      installations: {
-        deckIndex: 0,
-        furnishings: binding.furnishings,
-        servicePipes: binding.servicePipes,
-      },
+      installations: installationsOf(binding),
       visualVariant,
       view: interior ? "deck" : "flight",
       parent: shipRoot,
@@ -220,49 +233,51 @@ export async function loadPrefabShipPresentation(
       },
     );
     cleanups.push(() => exhaust.dispose());
-    const doors =
+    const structureDoors =
       !visualVariant && !local && usesShipStructure(scene, doc)
-        ? (await import("./structure/doors")).createStructureDoors(
+        ? (await import("./structure/doors")).createStructureDoors
+        : undefined;
+    let doors = structureDoors
+      ? structureDoors(scene, view.root, doc, catalog)
+      : isWayfarerHullAccessProfile(doc)
+        ? await (
+            await import("./prefab-ship/wayfarer-access-doors")
+          ).createWayfarerHullAccessDoors(
             scene,
             view.root,
             doc,
             catalog,
+            accessResolver!,
           )
-        : isWayfarerHullAccessProfile(doc)
+        : isWayfarerAccessProfile(doc)
           ? await (
               await import("./prefab-ship/wayfarer-access-doors")
-            ).createWayfarerHullAccessDoors(
-              scene,
-              view.root,
-              doc,
-              catalog,
-              accessResolver!,
-            )
-          : isWayfarerAccessProfile(doc)
-            ? await (
-                await import("./prefab-ship/wayfarer-access-doors")
-              ).createWayfarerAccessDoors(scene, view.root, accessResolver!)
-            : accessResolver && usesFleetAccessDoors(doc)
-              ? await createFederationFleetAccessDoors(
-                  scene,
-                  view.root,
-                  doc,
-                  catalog,
-                  accessResolver!,
-                )
-              : createPrefabDoors(
-                  scene,
-                  view.root,
-                  doc,
-                  catalog,
-                  doc.theme,
-                  view.metrics().visualRevision !== undefined,
-                );
+            ).createWayfarerAccessDoors(scene, view.root, accessResolver!)
+          : accessResolver && usesFleetAccessDoors(doc)
+            ? await createFederationFleetAccessDoors(
+                scene,
+                view.root,
+                doc,
+                catalog,
+                accessResolver!,
+              )
+            : createPrefabDoors(
+                scene,
+                view.root,
+                doc,
+                catalog,
+                doc.theme,
+                view.metrics().visualRevision !== undefined,
+              );
     cleanups.push(() => doors.dispose());
     if (scene.isDisposed || shipRoot.isDisposed())
       throw Error("Prefab presentation load cancelled");
     // Ship logic wall buttons (wiki Systems/Ship Logic): lights follow `visible_ship_logic`.
-    const panels = createLogicPanels(scene, view.root, doc, catalog);
+    const createPanels = () =>
+      createLogicPanels(scene, view.root, doc, catalog, undefined, {
+        finish: (meshes) => light(meshes),
+      });
+    let panels = createPanels();
     cleanups.push(() => panels.dispose());
     doors.setView(interior ? "deck" : "flight");
     panels.setView(interior ? "deck" : "flight");
@@ -369,6 +384,19 @@ export async function loadPrefabShipPresentation(
           !!m.emissiveTexture)
       );
     };
+    const light = (meshes: readonly AbstractMesh[]) => {
+      rig.include(meshes);
+      for (const mesh of meshes) {
+        const m = mesh.material;
+        // Interior-palette clones (materials.ts roleSlotMaterial) are named prefab-<theme>-<role>-<slot>.
+        if (m instanceof PBRMaterial) {
+          m.allowShaderHotSwapping = false;
+          m.directIntensity = /-(floor|wall)-/.test(m.name)
+            ? GAME_INTERIOR_DIRECT
+            : GAME_SHIP_DIRECT;
+        }
+      }
+    };
     const adapt = () => {
       const proxies = glowBatches.proxies;
       const children = view.root.getChildMeshes();
@@ -398,17 +426,7 @@ export async function loadPrefabShipPresentation(
       adaptedMeshes = meshes;
       warmBank = undefined;
 
-      rig.include(meshes);
-      for (const mesh of meshes) {
-        const m = mesh.material;
-        // Interior-palette clones (materials.ts roleSlotMaterial) are named prefab-<theme>-<role>-<slot>.
-        if (m instanceof PBRMaterial) {
-          m.allowShaderHotSwapping = false;
-          m.directIntensity = /-(floor|wall)-/.test(m.name)
-            ? GAME_INTERIOR_DIRECT
-            : GAME_SHIP_DIRECT;
-        }
-      }
+      light(meshes);
       const emissive = new Set<AbstractMesh>(viewEmissive);
       // Admit emissive meshes from inactive authored banks up front so switching
       // views (e.g. Wayfarer deck <-> flight) never invalidates cached glow masks.
@@ -446,9 +464,28 @@ export async function loadPrefabShipPresentation(
       for (const mesh of emissive) includeGlowMesh(mesh);
     };
     adapt();
+    const driveLights = new Map<
+      TransformNode,
+      ReturnType<typeof batchDriveLights>
+    >();
+    /** Each half of the ship by itself, as the inside may be made anew. */
+    const lightDrives = () => {
+      for (const [bank, release] of driveLights)
+        if (bank.isDisposed()) {
+          release?.();
+          driveLights.delete(bank);
+        }
+      for (const bank of view.root.getChildTransformNodes(true, (n) =>
+        n.name.startsWith("authored-template:"),
+      ))
+        if (!driveLights.has(bank))
+          driveLights.set(bank, batchDriveLights(bank));
+    };
     if (!local && !visualVariant) {
-      const release = batchDriveLights(view.root);
-      if (release) cleanups.push(release);
+      lightDrives();
+      cleanups.push(() => {
+        for (const release of driveLights.values()) release?.();
+      });
     }
     // Draw-cost evidence: one line per presentation after its first rendered frame.
     const logMetrics = () => {
@@ -466,14 +503,16 @@ export async function loadPrefabShipPresentation(
         ? createPrefabExhaustBuffer(doc, catalog)
         : undefined;
     let lastLitCount = -1;
-    const systems = shipSystems(
-      view.root,
-      controls,
-      doc.mounts.reduce(
-        (sum, m) => sum + (catalog.get(m.component)?.powerGenerationW ?? 0),
-        0,
-      ),
-    );
+    const systemsOf = () =>
+      shipSystems(
+        view.root,
+        controls,
+        doc.mounts.reduce(
+          (sum, m) => sum + (catalog.get(m.component)?.powerGenerationW ?? 0),
+          0,
+        ),
+      );
+    let systems = systemsOf();
     const shutters = createShipShutters(
       view.root,
       SHIP_THEMES[doc.theme].slots,
@@ -492,7 +531,8 @@ export async function loadPrefabShipPresentation(
       onError: (error) => console.warn("ship covers unavailable", error),
     });
     cleanups.push(() => covers.dispose());
-    let wounds: ShipWoundLayer | undefined;
+    let wounds: ShipWoundLayer | undefined,
+      woundText: Parameters<ShipWoundLayer["set"]>[0];
     cleanups.push(() => wounds?.dispose());
     let painted = "";
     const handle: PrefabShipViewHandle = {
@@ -504,6 +544,7 @@ export async function loadPrefabShipPresentation(
       },
       setCovers: (kinds) => covers.set(kinds),
       setWounds(text) {
+        woundText = text;
         if (!wounds && !text) return false;
         wounds ??= createShipWoundLayer(scene, view.root, doc, catalog, {
           view: interior ? "deck" : "flight",
@@ -515,6 +556,58 @@ export async function loadPrefabShipPresentation(
         if (name === painted) return false;
         view.setName((painted = name));
         return true;
+      },
+      async prepareRooms(nextJson, nextFurnishings, pause, cabin) {
+        const next = readBinding(nextJson),
+          known = next && readShipPrefab(next.document);
+        if (
+          !structureDoors ||
+          !view.prepareRooms ||
+          !known ||
+          next.catalog !== binding.catalog ||
+          known.id !== doc.id ||
+          known.theme !== doc.theme
+        )
+          return undefined;
+        const rooms = await view.prepareRooms(
+          known,
+          installationsOf(next),
+          readFurnishingOverrides(nextFurnishings),
+          pause,
+        );
+        light(rooms.meshes);
+        cabin?.(rooms.meshes);
+        // Babylon gives a lamp to its meshes only when it is in the picture.
+        for (const lamp of rooms.lamps)
+          for (const { lightSources } of lamp.includedOnlyMeshes)
+            if (!lightSources.includes(lamp)) lightSources.push(lamp);
+        await buildShadersAhead(rooms.meshes, pause, () => !disposed);
+        return {
+          drop: rooms.drop,
+          show() {
+            if (disposed) return rooms.drop();
+            doc = known;
+            const shown = interior ? "deck" : "flight",
+              open = new Map(doors.doors().map((d) => [d.id, d.open]));
+            systems.restore();
+            wounds?.dispose();
+            wounds = undefined;
+            doors.dispose();
+            panels.dispose();
+            rooms.show();
+            if (painted) view.setName(painted);
+            doors = structureDoors(scene, view.root, doc, catalog, {
+              view: shown,
+              open,
+            });
+            panels = createPanels();
+            panels.setView(shown);
+            systems = systemsOf();
+            adapt();
+            lightDrives();
+            handle.setWounds?.(woundText);
+          },
+        };
       },
       darkRooms: () => controls.darkRooms ?? 0,
       unlitRooms: () => controls.unlit ?? 0,

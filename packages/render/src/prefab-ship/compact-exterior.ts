@@ -10,13 +10,29 @@ import {
 } from "./distant-hull";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { PATTERN_ATTRIBUTE, PatternPaint, patternOn } from "../surface-pattern";
-import { moldedImageProcessing, moldedLightRig } from "../molded-plastic";
+import {
+  applySurfaceFinish,
+  MOLDED_FINISH_KEY,
+  moldedImageProcessing,
+  moldedLightRig,
+} from "../molded-plastic";
+import { finishRow, hasShipFinishes, ShipFinishes } from "./ship-finishes";
+import { finishAlpha } from "./ship-palette";
+import type { ShipHood } from "../structure/ship";
+import type { ShipSkin } from "../structure/skin";
+import { PLAIN_AT } from "../structure/skin-map";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Constants } from "@babylonjs/core/Engines/constants";
+
+const skinOn = (mesh: Mesh) =>
+  mesh.isVerticesDataPresent("shipSkin")
+    ? ((mesh.material as PBRMaterial).pluginManager?.getPlugin("ShipSkin") as
+        ShipSkin | null | undefined)
+    : undefined;
 
 /** Preserve the native silhouette and painted surfaces in formation view.
  * Only static opaque paint is baked. Retain glass, lamps, masks and overlays
@@ -70,6 +86,9 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
     colors = new Float32Array(vertices * 4),
     triangles = new Uint32Array(indices);
   let paintwork: HullSurface["paintwork"];
+  // The panel lines, slots and bolts of the hull. Everything else is plain there.
+  const skin = joint ? undefined : batches.map(skinOn).find(Boolean),
+    skins = skin && new Float32Array(vertices * 2);
   let base = 0,
     offset = 0;
   const v = Vector3.Zero(),
@@ -110,6 +129,14 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
       };
       paintwork.marks.set(band.marks, base * 3);
     }
+    const drawn = skinOn(mesh) && mesh.getVerticesData("shipSkin");
+    // A new hull brings the finish of each surface along too, as seen close up.
+    const solid = hasShipFinishes(mat),
+      row = finishAlpha(finishRow(mat.metadata?.[MOLDED_FINISH_KEY]));
+    if (drawn) skins?.set(drawn, base * 2);
+    else
+      for (let i = base; i < base + mesh.getTotalVertices(); i++)
+        skins?.set(PLAIN_AT, i * 2);
     for (let i = 0; i < mesh.getTotalVertices(); i++) {
       const j = 3 * i,
         k = 4 * i,
@@ -134,7 +161,7 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
       colors[c] = tint.r * (paint?.[k] ?? 1);
       colors[c + 1] = tint.g * (paint?.[k + 1] ?? 1);
       colors[c + 2] = tint.b * (paint?.[k + 2] ?? 1);
-      colors[c + 3] = 1;
+      colors[c + 3] = skins ? (solid ? (paint?.[k + 3] ?? 1) : row) : 1;
     }
     const ccw =
       (mesh.sideOrientation ===
@@ -158,6 +185,7 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
   data.applyToMesh(mesh);
   if (paintwork)
     mesh.setVerticesData(PATTERN_ATTRIBUTE, paintwork.marks, false, 3);
+  if (skins) mesh.setVerticesData("shipSkin", skins, false, 2);
   mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
   mesh.isVisible = false;
   mesh.isPickable = false;
@@ -176,6 +204,11 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
   finish.allowShaderHotSwapping = false;
   finish.metallic = 0.24;
   finish.roughness = 0.62;
+  if (skin) {
+    applySurfaceFinish(finish, "plastic-light", { clearCoat: false });
+    new ShipFinishes(finish);
+    skin.putOn(finish);
+  }
   if (emission) {
     const texture = RawTexture.CreateRGBATexture(
       emission,
@@ -257,7 +290,13 @@ export function scheduleBake(
   return finish;
 }
 
-export function reliefMesh(root: TransformNode, data: BakedHull) {
+/** `like`: the paint of the ship close by. A new hull is plastic all over; without it the
+ * white of its armour turns grey as soon as the simple version is drawn. */
+export function reliefMesh(
+  root: TransformNode,
+  data: BakedHull,
+  like?: PBRMaterial,
+) {
   const scene = root.getScene(),
     mesh = new Mesh(root.name + ":relief", scene);
   mesh.parent = root;
@@ -277,6 +316,10 @@ export function reliefMesh(root: TransformNode, data: BakedHull) {
   finish.roughness = 0.62;
   finish.directIntensity = 0.6;
   finish.allowShaderHotSwapping = false;
+  if (like?.pluginManager?.getPlugin("ShipSkin")) {
+    applySurfaceFinish(finish, "plastic-light", { clearCoat: false });
+    finish.directIntensity = like.directIntensity;
+  }
   const texture = RawTexture.CreateRGBATexture(
     data.pixels,
     data.width,
@@ -326,6 +369,44 @@ function paintProxy(mesh: Mesh, texture: RawTexture, data: BakedHull) {
   return true;
 }
 
+const hingeOf = (mesh: Mesh) =>
+  (mesh.parent?.metadata as { shipHood?: ShipHood } | undefined)?.shipHood;
+/** The hood of a fighter (#434) on one of many ships: it opens there with that ship's hatch, so it is
+ * never a part of the shared hull. */
+function hoodOn<T extends { mesh: Mesh }>(
+  parts: readonly T[],
+  full: TransformNode,
+  id: string,
+  instantiate: (parts: T[], parent: TransformNode, id: string) => void,
+) {
+  const scene = full.getScene(),
+    source = parts[0]!.mesh.parent as TransformNode,
+    hood = hingeOf(parts[0]!.mesh)!,
+    // The parts are placed in the frame of the whole ship, the hinge in that of its hull.
+    frame = (source.parent as TransformNode).computeWorldMatrix(true),
+    node = (name: string, parent: TransformNode, matrix?: Matrix) => {
+      const made = new TransformNode(`${full.name}:${name}`, scene);
+      made.parent = parent;
+      if (matrix) {
+        made.rotationQuaternion = new Quaternion();
+        matrix.decompose(made.scaling, made.rotationQuaternion, made.position);
+      }
+      return made;
+    },
+    root = node("hood", full, frame),
+    hinge = node("hood-hinge", root);
+  instantiate([...parts], node("hood-parts", hinge, Matrix.Invert(frame)), id);
+  let shown = 0;
+  return {
+    root,
+    door: hood.door,
+    pose(open: number) {
+      if (open === shown) return;
+      hood.pose((shown = open), hinge);
+    },
+  };
+}
+
 /** All consumers of one exterior share one merged source. Door nodes live
  * directly under full and stay independent of this distance switch. */
 export function formationBank<T extends { mesh: Mesh }>(
@@ -339,12 +420,18 @@ export function formationBank<T extends { mesh: Mesh }>(
     sources: Mesh[] = [];
   let formation: T[] | undefined;
   let relief: T | undefined;
+  /** Above this size, pixels, the merged ship is drawn; twice, for coming and going. */
+  let simple: readonly [below: number, until: number] = [152, 176];
   let lamps: Mesh | undefined;
   let painted = false;
   let cancel: (() => void) | undefined;
   let split: ReturnType<typeof splitRemoteJoints<T>> | undefined;
-  const partition = (parts: T[]) =>
-    (split ??= splitRemoteJoints(parts, (meshes) => {
+  let hoods: T[] = [];
+  const partition = (all: T[]) => {
+    if (split) return split;
+    hoods = all.filter(({ mesh }) => hingeOf(mesh));
+    const parts = hoods.length ? all.filter((p) => !hoods.includes(p)) : all;
+    return (split = splitRemoteJoints(parts, (meshes) => {
       const joint = compactExterior(meshes, true)?.mesh;
       if (!joint) return;
       joint.parent = root;
@@ -353,14 +440,22 @@ export function formationBank<T extends { mesh: Mesh }>(
       moldedLightRig(scene).include([joint]);
       return joint;
     }));
+  };
   const compactParts = (parts: T[]) => {
     if (formation) return formation;
     const result = compactExterior(parts.map((p) => p.mesh));
     if (!result) return (formation = parts);
     result.mesh.parent = root;
+    // The blocks of the simple version bury the lights of the engines and have no panel
+    // lines. A new hull has few triangles, so it can keep its own shape for longer.
+    if (skinOn(result.mesh)) simple = [96, 112];
     cancel = scheduleBake(result.surface, (data) => {
       if (!data || root.isDisposed() || scene.isDisposed) return;
-      const { mesh, texture } = reliefMesh(root, data);
+      const { mesh, texture } = reliefMesh(
+        root,
+        data,
+        result.mesh.material as PBRMaterial,
+      );
       const paint = mesh.material as PBRMaterial;
       paint.imageProcessingConfiguration = moldedImageProcessing(scene);
       paint.metallicF0Factor = (
@@ -417,7 +512,16 @@ export function formationBank<T extends { mesh: Mesh }>(
       let compact = false;
       let detail: TransformNode | undefined, reduced: TransformNode | undefined;
       let simplified = false;
+      let hood: ReturnType<typeof hoodOn<T>> | undefined;
+      /** With the hull, at whatever size that is drawn. */
+      const raiseHood = (parent: TransformNode) => {
+        if (!hoods.length) return;
+        hood ??= hoodOn(hoods, full, shipId, instantiate);
+        if (hood.root.parent !== parent) hood.root.parent = parent;
+      };
       const releaseFull = () => {
+        hood?.root.dispose();
+        hood = undefined;
         if (shellVisible) motion.releaseDetail();
         else motion.dispose();
         close?.dispose();
@@ -430,6 +534,8 @@ export function formationBank<T extends { mesh: Mesh }>(
       return {
         activeMounts: motion.activeMounts,
         releaseFull,
+        /** The hood of a fighter near enough to see it. */
+        hood: () => hood,
         /** The ship's own name, or undefined for the design's on the shared marks. */
         setName(next: string | undefined) {
           if (next === name) return;
@@ -456,8 +562,10 @@ export function formationBank<T extends { mesh: Mesh }>(
             for (const child of original ?? []) child.setEnabled(!visible);
             shell?.setEnabled(visible);
           }
-          if (visible && split && coarse) motion.show(split, coarse, false);
-          else if (level !== "full") motion.hide();
+          if (visible && split && coarse) {
+            motion.show(split, coarse, false);
+            raiseHood(coarse);
+          } else if (level !== "full") motion.hide();
           if (visible || level === "full") motion.update(dt);
         },
         prepareFull(px = Infinity) {
@@ -467,7 +575,8 @@ export function formationBank<T extends { mesh: Mesh }>(
           const parts = bank.stationary;
           const next = px < (compact ? 230 : 195);
           motion.show(bank, full, !next);
-          const simplify = next && !!relief && px < (simplified ? 176 : 152);
+          raiseHood(full);
+          const simplify = next && !!relief && px < simple[simplified ? 1 : 0];
           if (
             next === compact &&
             (next ? distant : close) &&

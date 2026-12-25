@@ -154,6 +154,12 @@ export const STATION_MACHINES = [
   "reactor.lg",
 ];
 
+/** The model of a machine: the plan says family and size, and two reactors differ only in size. */
+export function stationMachine(family: string, widthM?: number) {
+  const sizes = STATION_MACHINES.filter((c) => c.split(".")[0] === family);
+  return sizes.find((c) => machineKitPiece(c)!.size[0] === widthM) ?? sizes[0]!;
+}
+
 /** Paint of an armoury crate by the group of its fixture. */
 export const stationCratePaint = (group = "weapon") =>
   `crate:${group === "weapon-legendary" ? "legendary" : group}`;
@@ -174,15 +180,12 @@ export function stationFurnishFixtures(
     (sink, spec) => {
       const to = painted(lit(sink), paint?.(spec));
       kit.stamp(to, id, 0, 0, 0, 0, { lod: spec.far ? 1 : 0 });
-      if (closed) stampMoving(kit, to, id);
+      if (closed && !spec.ownLamps) stampMoving(kit, to, id);
     };
-  /** The plan says family and size: two reactors differ only in size. */
   const machine =
     (family: string): StationPiece<StationFixtureSpec> =>
     (sink, spec) => {
-      const sizes = STATION_MACHINES.filter((c) => c.split(".")[0] === family),
-        id = sizes.find((c) => machineKitPiece(c)!.size[0] === spec.size[0]);
-      one(id ?? sizes[0]!)(sink, spec);
+      one(stationMachine(family, spec.size[0]))(sink, spec);
     };
   return {
     ...Object.fromEntries(

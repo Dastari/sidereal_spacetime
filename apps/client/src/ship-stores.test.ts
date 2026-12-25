@@ -5,6 +5,7 @@ import {
   NO_POWER_NOTICE,
   powerNews,
   shipStoreReader,
+  restingParts,
 } from "./ship-stores";
 
 const read = shipStoreReader((id) => ({
@@ -74,4 +75,18 @@ test("a ship without any power says so once, and a notice goes when the power is
   expect(at(0, 0, "out")).toBeUndefined();
   expect(at(0, 9, "low", true)).toBeNull();
   expect(news("s", undefined, undefined)).toBeUndefined();
+});
+
+test("lets parts rest that are switched off or get nothing, and no others", () => {
+  const row = (mountId: string, enabled: boolean, shipId = "s") => ({
+    ...{ shipId, mountId, enabled },
+  });
+  expect([
+    ...restingParts(
+      "s",
+      [row("pump", false), row("air", true), row("other", false, "t")],
+      { shortJson: '{"mount:bench":0,"mount:shield":0.4}' },
+    ),
+  ]).toEqual(["mount:pump", "mount:bench"]);
+  expect(restingParts("s", [], { shortJson: "" }).size).toBe(0);
 });

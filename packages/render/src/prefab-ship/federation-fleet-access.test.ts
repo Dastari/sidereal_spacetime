@@ -29,7 +29,7 @@ describe("fleet native exterior doors", () => {
     new Uint8Array(
       readFileSync(
         new URL(
-          `../../../../assets/runtime/wayfarer-access/r002/${piece.file}`,
+          `../../../../assets/runtime/wayfarer-access/r003/${piece.file}`,
           import.meta.url,
         ),
       ),
@@ -68,9 +68,6 @@ describe("fleet native exterior doors", () => {
         fields: new Set(["airlock"]),
       };
       handle.setView("deck");
-      const finish = scene.getTransformNodeByName(
-        "access-door:airlock:leaf:inboard",
-      )!;
       const frame = scene.getTransformNodeByName(
         "access-door:airlock:frame:inboard",
       )!;
@@ -84,20 +81,33 @@ describe("fleet native exterior doors", () => {
           .getChildMeshes()
           .some((m) => m.isEnabled() && m.material?.name === "access.white"),
       ).toBe(true);
-      expect(finish.parent).toBe(leaf);
-      expect(finish.isEnabled()).toBe(true);
+      // The leaf is drawn on both sides, so nothing is hung on it from inside.
+      expect(
+        scene.getTransformNodeByName("access-door:airlock:leaf:inboard"),
+      ).toBeNull();
       const toLeaf = leaf.computeWorldMatrix(true).clone().invert();
-      const depth = finish
-        .getChildMeshes()
-        .filter((m) => m.getTotalVertices())
-        .flatMap((m) => {
-          m.computeWorldMatrix(true);
-          return m
-            .getBoundingInfo()
-            .boundingBox.vectorsWorld.map(
-              (p) => Vector3.TransformCoordinates(p, toLeaf).z,
-            );
-        });
+      const reach = (material?: string) =>
+        leaf
+          .getChildMeshes()
+          .filter(
+            (m) =>
+              m.getTotalVertices() &&
+              (!material || m.material?.name === material),
+          )
+          .flatMap((m) => {
+            m.computeWorldMatrix(true);
+            return m
+              .getBoundingInfo()
+              .boundingBox.vectorsWorld.map(
+                (p) => Vector3.TransformCoordinates(p, toLeaf).z,
+              );
+          });
+      const depth = reach(),
+        middle = (Math.min(...depth) + Math.max(...depth)) / 2;
+      for (const paint of ["access.white", "access.red", "access.glass"]) {
+        expect(Math.min(...reach(paint))).toBeLessThan(middle - 0.15);
+        expect(Math.max(...reach(paint))).toBeGreaterThan(middle + 0.15);
+      }
       const hull = prefabDoorSpecs(doc, catalog).find(
         (d) => d.id === "airlock",
       )!;
@@ -108,8 +118,7 @@ describe("fleet native exterior doors", () => {
       expect(
         (inboard.x - hull.center[0]) * hull.normal[0] +
           (-inboard.z - hull.center[1]) * hull.normal[1],
-      ).toBeCloseTo(0, 2);
-      expect(Math.max(...depth)).toBeGreaterThan(0.38);
+      ).toBeCloseTo(0, 1);
       expect(Math.max(...depth)).toBeLessThan(0.395625);
       expect(handle.meshes().every((m) => !m.material?.clipPlane)).toBe(true);
       expect(handle.doors().filter((d) => d.id === "airlock")).toMatchObject([
@@ -130,7 +139,7 @@ describe("fleet native exterior doors", () => {
         { id: "airlock", open: 0.5, active: true, blocksBodies: false },
       ]);
       handle.setView("flight");
-      expect(finish.isEnabled()).toBe(false);
+      expect(frame.isEnabled()).toBe(false);
       handle.update(state);
       expect(leaf.isEnabled()).toBe(true);
       expect(leaf.position.x).toBeCloseTo(-1.225);

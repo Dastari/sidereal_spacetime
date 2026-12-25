@@ -1,0 +1,62 @@
+import type { DbConnection } from "@sidereal/net";
+import { inRescueSuit } from "@sidereal/content/crew-wardrobe";
+import type { RescueState } from "@sidereal/canvas-ui/rescue-panel";
+
+type Rows<K extends keyof DbConnection["db"]> = {
+  iter(): Iterable<
+    DbConnection["db"][K] extends { iter(): Iterable<infer R> } ? R : never
+  >;
+};
+/** The own worn items as they show in a rescue suit. Others see the same (`crew-presentation`). */
+export function rescueLook<
+  Item extends {
+    readonly equipmentSlot: string;
+    readonly definitionId: string;
+  },
+>(items: readonly Item[]) {
+  const worn = items.filter((item) => item.equipmentSlot),
+    look = inRescueSuit(
+      Object.fromEntries(worn.map((i) => [i.equipmentSlot, i.definitionId])),
+    );
+  return Object.entries(look).map(
+    ([equipmentSlot, definitionId]) =>
+      worn.find(
+        (i) =>
+          i.equipmentSlot === equipmentSlot && i.definitionId === definitionId,
+      ) ?? { equipmentSlot, definitionId },
+  );
+}
+
+/** What the picture says about a ship without air, or nothing while there is air (#1563). */
+export function rescueState(
+  db: {
+    ownShipAtmosphere: Rows<"ownShipAtmosphere">;
+    ownRescueSuit: Rows<"ownRescueSuit">;
+    visibleShipTows: Rows<"visibleShipTows">;
+    ownStationBerth: Rows<"ownStationBerth">;
+  },
+  shipId: string,
+  /** The viewer owns the ship, and only the owner calls a tow. */
+  own: boolean,
+): RescueState | undefined {
+  const rooms = [...db.ownShipAtmosphere.iter()].filter(
+    (row) => row.shipId === shipId && !row.breathable,
+  );
+  if (!rooms.length) return;
+  const tow = [...db.visibleShipTows.iter()].find((t) => t.shipId === shipId),
+    berthed = [...db.ownStationBerth.iter()].some(
+      (row) =>
+        row.shipId === shipId &&
+        row.phase !== "hold" &&
+        row.phase !== "assigned",
+    );
+  return {
+    suit: [...db.ownRescueSuit.iter()].some((row) => row.shipId === shipId),
+    tow: tow
+      ? { atMicros: tow.endsMicros }
+      : // Air let out through a vent comes back by itself.
+        own && !berthed && rooms.some((row) => !row.vented)
+        ? "offer"
+        : undefined,
+  };
+}

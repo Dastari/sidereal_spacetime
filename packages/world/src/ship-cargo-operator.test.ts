@@ -230,8 +230,13 @@ async function prefabOwner(prefabId: string) {
   return { f, characterId, shipId };
 }
 
+/** What stands in the rooms. Every ship also has a place for a canister at its tank. */
+const storages = (f: any): any =>
+  f.db.instanceInventoryBinding.rows.filter(
+    (b: Row) => !b.placedObjectId.endsWith("fuel-tank.canister"),
+  );
 const crateBinding = (f: ReturnType<typeof fixture>) =>
-  f.db.instanceInventoryBinding.rows.find((b: Row) =>
+  storages(f).find((b: Row) =>
     b.placedObjectId.endsWith(":hold/cargo.standard.medium"),
   );
 
@@ -267,27 +272,27 @@ test("Marauder cargo takes four spare missile crates with full unit mass, identi
   );
   expect(plan).toMatchObject({
     createdContainer: true,
-    massKg: 1440,
+    massKg: 384,
     maxMassKg: 1500,
   });
-  expect(plan.items.map((i: Row) => i.quantity)).toEqual([8, 8, 8, 8]);
-  expect(f.db.instanceInventoryBinding.rows).toHaveLength(0);
+  expect(plan.items.map((i: Row) => i.quantity)).toEqual(Array(32).fill(1));
+  expect(storages(f)).toHaveLength(0);
   stockShipCargo(f.ctx, stock);
   const after = f.snapshot();
   stockShipCargo(f.ctx, stock);
   expect(f.snapshot()).toBe(after);
-  const { containerId } = f.db.instanceInventoryBinding.rows[0];
+  const { containerId } = storages(f)[0];
   expect(readConstructionFlightInput(f.ctx, shipId).cargo).toContainEqual({
     containerId,
-    massKg: 1440,
+    massKg: 384,
     position: [3.65, -2.2],
   });
   const rows = f.db.inventoryItem.by_container.filter(containerId);
-  expect(rows).toHaveLength(4);
+  expect(rows).toHaveLength(32);
   for (const row of rows) {
     expect(row).toMatchObject({
       definitionId: "ship-ammo-missile-std",
-      quantity: 8,
+      quantity: 1,
     });
     expect(f.db.inventoryItemPin.itemId.find(row.id).itemRevision).toBe(1n);
     expect(
@@ -297,7 +302,7 @@ test("Marauder cargo takes four spare missile crates with full unit mass, identi
   expect(() =>
     stockShipCargo(
       f.ctx,
-      stockArgs(characterId, shipId, rounds.slice(0, 2), {
+      stockArgs(characterId, shipId, Array(2).fill("ship-ammo-torpedo-hvy"), {
         operationId: "stock-overweight",
         socketKey,
       }),
@@ -312,10 +317,10 @@ test("Marauder cargo takes four spare missile crates with full unit mass, identi
       socketKey: socketKey + "#1",
     }),
   );
-  const second = f.db.instanceInventoryBinding.rows[1].containerId;
+  const second = storages(f)[1].containerId;
   expect(
     f.db.inventoryItem.by_container.filter(second).map((i: Row) => i.quantity),
-  ).toEqual([8, 1, 1]);
+  ).toEqual(Array(10).fill(1));
 });
 
 test("ammunition never enlarges an existing cargo binding", async () => {
@@ -372,7 +377,10 @@ test("live r3 Wren instances expose the same storage socket keys (in-place upgra
   // Every live socket key exists in the registered revision; r8 only adds the suit locker.
   expect(
     prefabCargoSockets(prefabById("fed.s.wren")!, 0).map((s) => s.key),
-  ).toEqual([...sockets.map((s) => s.key), WREN_SUIT_LOCKER_SOCKET]);
+  ).toEqual([
+    ...sockets.filter((s) => !s.mountId).map((s) => s.key),
+    WREN_SUIT_LOCKER_SOCKET,
+  ]);
   expect(sockets[1].centreM).toEqual([2.15, -1.7]);
 });
 
@@ -425,9 +433,7 @@ test("only the deployment operator can stock ship cargo; game identities are ref
     ).toThrow("Deployment operator required");
   }
   // Only the suit locker the Wren was issued with is bound.
-  expect(
-    f.db.instanceInventoryBinding.rows.map((b: Row) => b.placedObjectId),
-  ).toEqual([
+  expect(storages(f).map((b: Row) => b.placedObjectId)).toEqual([
     expect.stringMatching(/:hold\/shipyard\.equipment\.wall-locker$/),
   ]);
 });
@@ -551,7 +557,7 @@ test("stocks a loose crate aboard by its cargo id, and refuses one aboard anothe
       placedObjectId: `cargo:${id}`,
     });
   }
-  const bindings = f.db.instanceInventoryBinding.rows.length;
+  const bindings = storages(f).length;
   f.as(SHIP_OPERATOR);
   stockShipCargo(
     f.ctx,
@@ -592,7 +598,7 @@ test("stocks a loose crate aboard by its cargo id, and refuses one aboard anothe
     definitionRevision: "cargo-container:large",
     accessX: 1,
   });
-  expect(f.db.instanceInventoryBinding.rows).toHaveLength(bindings);
+  expect(storages(f)).toHaveLength(bindings);
   for (const key of ["cargo:crate-away", "cargo:none", `cargo:${backpack.id}`])
     expect(() =>
       stockShipCargo(
@@ -649,7 +655,7 @@ test("stocks Wren's crate additively; the owner takes a uniform and equips it (v
     }),
   );
   const binding = crateBinding(f);
-  expect(f.db.instanceInventoryBinding.rows).toHaveLength(2);
+  expect(storages(f)).toHaveLength(2);
   const crate = f.db.inventoryContainer.id.find(binding.containerId);
   expect(crate).toMatchObject({
     characterId: "",
@@ -776,17 +782,17 @@ test("the two delivery kits fit Wren's hold crate and bunk locker", async () => 
       containerName: "Wall locker",
     }),
   );
-  expect(f.db.instanceInventoryBinding.rows).toHaveLength(3);
+  expect(storages(f)).toHaveLength(3);
   expect(
     f.db.inventoryItemMembership.rows.filter((m: Row) =>
-      f.db.instanceInventoryBinding.rows.some(
+      storages(f).some(
         (b: Row) =>
           b.containerId === m.rootContainerId &&
           !b.placedObjectId.endsWith(WREN_SUIT_LOCKER_SOCKET),
       ),
     ),
   ).toHaveLength(CREW_WARDROBE_STARTER_DELIVERY.length);
-  for (const b of f.db.instanceInventoryBinding.rows) {
+  for (const b of storages(f)) {
     const scope = f.db.inventoryContainerScope.containerId.find(b.containerId);
     expect([scope.accessX, scope.accessY].every(Number.isFinite)).toBe(true);
     expect(scope.accessZ).toBeCloseTo(0.1875, 6);
@@ -860,8 +866,8 @@ test("a new Wren is issued with the EVA suit in its suit locker; the owner takes
   const characterId = onboardNewCharacter(f.ctx, "Dastari");
   const shipId = f.db.character.id.find(characterId).shipId as string;
   expect(shipId).not.toBe("");
-  const [binding] = f.db.instanceInventoryBinding.rows;
-  expect(f.db.instanceInventoryBinding.rows).toHaveLength(1);
+  const [binding] = storages(f);
+  expect(storages(f)).toHaveLength(1);
   expect(binding.placedObjectId.endsWith(":" + WREN_SUIT_LOCKER_SOCKET)).toBe(
     true,
   );

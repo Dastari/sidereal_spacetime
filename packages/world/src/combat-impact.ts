@@ -11,7 +11,7 @@ import { furnishingState } from "./ship-furnishings-tables";
 import type { ReducerCtx, InferSchema } from "spacetimedb/server";
 import { isShipLost } from "./ship-lost";
 import type world from "./index";
-import { readShipPrefab } from "@sidereal/content/ship-prefab";
+import { sharedShipPrefab } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import {
   castBeamWithShips,
@@ -43,6 +43,7 @@ import { shipPrefabBinding, logicDoorOpen } from "./ship-logic";
 import { isShipLockedInTransit } from "./transit-gate";
 import { stationShotModel } from "./station-visit";
 import { droneInRay } from "./drones";
+import { gearInRay } from "./placed-gear";
 import { cameraInShot } from "./station-sight";
 import type { LifecycleCause } from "./lifecycle";
 import { shipMotionOf } from "./ship-motion";
@@ -68,7 +69,7 @@ function beamModelFor(
     ).prefab;
     if (binding && typeof binding === "object")
       model = prefabBeamModel(
-        readShipPrefab(binding.document),
+        sharedShipPrefab(binding.document, String(binding.catalog)),
         prefabComponentCatalogFor(String(binding.catalog)),
         furnishing.overrides,
       );
@@ -102,10 +103,18 @@ function standingAboard(
 /** Other ships further than this from the shooter's ship are never tested. */
 const OTHER_SHIP_REACH_M = 200;
 
-/** A beam hit, a body (`character`, `drone`), a camera on a station's wall, or a space obstacle (`asteroid`). */
+/** A beam hit, a body (`character`, `drone`), something a player set down (`gear`), a camera on a
+ * station's wall, or a space obstacle (`asteroid`). */
 export type ShotHit = Omit<BeamHit, "kind"> & {
-  kind: BeamHit["kind"] | "character" | "drone" | "camera" | "asteroid";
+  kind:
+    BeamHit["kind"] | "character" | "drone" | "gear" | "camera" | "asteroid";
 };
+/** No wall: a blast reaches what stands behind it. */
+export const standsInTheOpen = ({ kind }: Pick<ShotHit, "kind">) =>
+  kind === "none" ||
+  kind === "character" ||
+  kind === "drone" ||
+  kind === "gear";
 
 /** The structure hit, unless a character body on the same ship and deck is reached first. */
 export function resolveShotImpact(
@@ -131,6 +140,20 @@ export function resolveShotImpact(
     (body ?? structure).distanceM,
     slope,
   );
+  const gear = gearInRay(
+    ctx,
+    actor,
+    angle,
+    (drone ?? body ?? structure).distanceM,
+    slope,
+  );
+  if (gear)
+    return {
+      kind: "gear",
+      targetId: gear.id,
+      distanceM: gear.distanceM,
+      point: gear.point,
+    };
   if (drone)
     return {
       kind: "drone",

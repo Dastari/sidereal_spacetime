@@ -1,6 +1,6 @@
 {
   "schema": "sidereal.machine-kit/1",
-  "revision": "r001",
+  "revision": "r003",
   "pieces": {
     "reactor.lg": {
       "file": {
@@ -98,10 +98,10 @@
     "battery.lg": {
       "file": {
         "file": "battery.lg.glb",
-        "bytes": 93768,
-        "sha256": "a7e6f68a229c79f6b3c5bca4f3aa483b70de678ceab720d1f830029e25b271cf"
+        "bytes": 114092,
+        "sha256": "c6888fcd4df4804de43b23bd5c58d6c75ed6b9721d63baf0bdbeabe22381e77b"
       },
-      "triangles": [2004, 766],
+      "triangles": [2546, 814],
       "size": [1.8, 1.8, 1.8],
       "ports": [
         {

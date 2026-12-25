@@ -91,6 +91,14 @@ function setup() {
     issuedByYou: false,
   };
   const data = {
+    ownTalents: [] as { node: string }[],
+    ownRepairBays: [] as { shipId: string }[],
+    visibleSkillPacts: [] as {
+      kind: string;
+      shipId: string;
+      otherShipId: string;
+    }[],
+    visibleAbilityCues: [] as { characterId: string; ability: string }[],
     ownConstructionLocation: [] as {
       characterId: string;
       instanceId: string;
@@ -150,6 +158,7 @@ function setup() {
   };
   const reducers = {
     callShipTow: vi.fn(),
+    sendRepairDrones: vi.fn(),
     requestDockedBoarding: vi.fn(),
     acceptDockedBoardingRequest: vi.fn(),
     cancelDockedBoardingRequest: vi.fn(),
@@ -272,13 +281,34 @@ it("uses published facing collars and rechecks motion, actor authority and admis
   expect(paint().buttons).toEqual([]);
 });
 
+it("a drone foreman sends the drones to the docked ship, and calls them back", async () => {
+  const { data, dock, paint, reducers } = setup();
+  data.ownTalents.push({ node: "drone-foreman" });
+  data.ownRepairBays.push({ shipId: "a" });
+  dock.state = "docked";
+  const offer = "Send your repair drones to Bravo";
+  expect(paint().buttons).not.toContain(offer);
+  data.visibleShipDockingLinks.push(dock);
+  await paint().get(offer)();
+  expect(reducers.sendRepairDrones).toHaveBeenCalledWith({ shipId: "b" });
+  data.visibleAbilityCues.push({ characterId: "me", ability: "drone-foreman" });
+  expect(paint().text).toContain("Waiting until the other owner says yes.");
+  data.visibleAbilityCues.length = 0;
+  data.visibleSkillPacts.push({
+    ...{ kind: "drone-foreman", shipId: "a", otherShipId: "b" },
+  });
+  expect(paint().buttons).not.toContain(offer);
+  await paint().get("Call back your repair drones")();
+  expect(reducers.sendRepairDrones).toHaveBeenLastCalledWith({ shipId: "" });
+});
+
 it("only lets the recipient accept and deduplicates active dock links from both views", async () => {
   const { data, dock, paint, reducers } = setup();
   data.ownShipDockingLinks.push(dock);
   expect(paint().buttons).toEqual([
     "Accept docking",
     "Decline docking",
-    "Call a tow home",
+    "Call a tow",
   ]);
   await paint().get("Accept")();
   expect(reducers.acceptShipDock).toHaveBeenCalledWith({
@@ -287,7 +317,7 @@ it("only lets the recipient accept and deduplicates active dock links from both 
     operationId: expect.any(String),
   });
   Object.assign(dock, { shipAId: "a", shipBId: "b" });
-  expect(paint().buttons).toEqual(["Cancel request", "Call a tow home"]);
+  expect(paint().buttons).toEqual(["Cancel request", "Call a tow"]);
   const cancel = paint().get("Cancel");
   Object.assign(dock, { state: "docked", sealPressurized: true, revision: 4n });
   data.visibleShipDockingLinks.push(dock);
@@ -445,7 +475,7 @@ it("distinguishes two identical ship names and follows the partner's response", 
   expect(current.text).toContain("Alpha (you) → Alpha · b");
   expect(current.text).toContain("Seal pressurised");
   expect(current.text).not.toContain("request sent");
-  expect(current.buttons).toEqual(["Undock", "Call a tow home"]);
+  expect(current.buttons).toEqual(["Undock", "Call a tow"]);
 });
 
 it("links a confirmed pair at the actual hatch planes, removing it with a lost endpoint", () => {
@@ -708,9 +738,9 @@ it("accepts only a fresh private request using the current ship and flight revis
 
 it("offers the owner a tow home, first in another star system and last at home (#248, #422)", async () => {
   const { data, ship, paint, reducers } = setup();
-  expect(paint().buttons.at(-1)).toBe("Call a tow home");
+  expect(paint().buttons.at(-1)).toBe("Call a tow");
   data.ownWorldAdmission[0].systemId = ship.systemId = "far";
-  await paint().get("Call a tow home")();
+  await paint().get("Call a tow")();
   expect(reducers.callShipTow).toHaveBeenLastCalledWith({ call: true });
   data.visibleShipTows.push({ shipId: "a", endsMicros: 126_000_000n });
   expect(paint().text).toContain("2:05");

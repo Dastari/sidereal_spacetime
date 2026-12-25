@@ -24,7 +24,7 @@ import {
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
-const bench = "pale-studless.console.standard";
+const bench = "cabin.workbench";
 const crate = "cargo.standard.medium";
 
 const OUTLINE: Pt[] = [
@@ -49,6 +49,7 @@ const OUTLINE: Pt[] = [
 ];
 export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "ind.m.mule-plan",
+  revision: 3,
   name: "Mule",
   description:
     "Mining hauler: ore comes in on one side, goods leave on the other, and the crew eats by the window between.",
@@ -137,7 +138,6 @@ export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
     module("life", "life-support.md", [0, 4], "starboard"),
     module("battery", "battery.md", [0, 0], "port"),
     module("engineer", "console.engineering.sm", [3, 4], "port"),
-    module("ammo", "magazine.ballistic.sm", [19, -5], "port"),
     module("bunk-a", "crew-bunk.sm", [21, 4], "starboard"),
     module("bunk-b", "crew-bunk.sm", [21, 2], "starboard"),
     module("helm", "console.navigation.sm", [26, -0.5]),
@@ -160,28 +160,25 @@ export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("crate-9", crate, [11.8, 5.6], "aft"),
     fixture("crate-10", crate, [11.8, 6.6], "aft"),
     fixture("crate-11", crate, [10.9, 2.1], "port"),
-    fixture("bench-1", bench, [13.4, -4.8], "starboard"),
-    fixture("bench-2", bench, [14.9, -4.8], "starboard"),
+    fixture("bench-1", bench, [13.4, -4.8], "port"),
+    fixture("bench-2", bench, [14.9, -4.8], "port"),
     fixture("locker-1", locker, [15.35, -1.7], "starboard"),
     fixture("locker-2", locker, [16.05, -2.2], "starboard"),
     fixture("suits-1", "cabin.locker.suit", [17.2, -2.95], "fore"),
-    fixture("suits-2", "cabin.locker.suit", [17.25, -4.8], "port"),
+    fixture("suits-2", "cabin.locker.suit", [17.2, -4.8], "port"),
     fixture(
       "locker-3",
       "shipyard.equipment.wall-locker",
       [17.2, -1.95],
       "fore",
     ),
-    fixture(
-      "locker-4",
-      "shipyard.equipment.wall-locker",
-      [18.25, -4.8],
-      "port",
-    ),
-    fixture("stove", "cabin.stove", [15, 4.15], "starboard"),
-    fixture("sink", "cabin.sink", [16, 4.15], "starboard"),
-    fixture("cold-store", "cabin.cold-store", [17, 4.15], "starboard"),
-    fixture("mess", "cabin.mess.2", [13.2, 2.05], "port"),
+    fixture("locker-4", "shipyard.equipment.wall-locker", [18.2, -4.8], "port"),
+    // Dust stays here: from the airlock under the shower, then to the locker.
+    fixture("dust-shower", "cabin.shower", [18.95, -4.8], "port"),
+    fixture("stove", "cabin.stove", [15.3, 4.15], "starboard"),
+    fixture("sink", "cabin.sink", [16.3, 4.15], "starboard"),
+    fixture("cold-store", "cabin.cold-store", [17.3, 4.15], "starboard"),
+    fixture("mess", "cabin.mess.2", [13.85, 1.85], "fore"),
     fixture("shower", "cabin.shower", [18.95, 1.75], "aft"),
     fixture("toilet", "cabin.toilet", [19.15, 4.1], "starboard"),
     fixture("basin", "cabin.basin", [18.2, 4.25], "starboard"),

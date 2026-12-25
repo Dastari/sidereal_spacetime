@@ -2,6 +2,7 @@
  * Where the marker of the followed quest stands (#879): a point in space while the player flies, and a
  * thing or a person on the deck while they walk. Only for the eye; the server judges the step.
  */
+import type { ChartedField } from "@sidereal/sim/asteroid-fields";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
 import { middleOf } from "./places";
@@ -13,6 +14,8 @@ export interface LeadInput {
   target: QuestTarget | undefined;
   /** On a station: where. */
   spot?: StationSpot;
+  /** There: in front of the hatch of the own ship. */
+  ownShip?: { deck: number; x: number; y: number };
   /** On foot on the own ship. */
   aboard?: {
     helm?: { x: number; y: number };
@@ -20,6 +23,9 @@ export interface LeadInput {
     exit?: { planId: string; x: number; y: number };
   };
   stations: readonly (Parameters<typeof middleOf>[0] & { name: string })[];
+  /** The asteroid fields on the chart, and the own ship. */
+  fields?: readonly Pick<ChartedField, "name" | "at">[];
+  ship?: { x: number; y: number };
 }
 export interface QuestLead {
   /** In the world, in metres. */
@@ -62,23 +68,28 @@ const middle = (points: readonly (readonly [number, number])[]) => {
 };
 
 export function questLead(input: LeadInput): QuestLead {
-  const { target, spot, aboard, stations } = input;
+  const { target, spot, ownShip, aboard, stations } = input;
   if (!target) return {};
   if (spot) {
     const station = hostedStation(spot.station);
-    if (target.kind === "helm" || target.planId !== station?.plan.id) return {};
-    const person = target.person && npcPlaces(station).get(target.person),
+    if (!station) return {};
+    const place = target.kind === "station" ? target : undefined,
+      ship = !place;
+    if (place ? place.planId !== station.plan.id : !ownShip) return {};
+    const point = place
+        ? place.person && npcPlaces(station).get(place.person)
+        : ownShip,
       here = station.roomAt(spot.deck, spot.x, spot.y)?.id,
-      goal = person
-        ? station.roomAt(person.deck, person.x, person.y)?.id
-        : target.room,
+      goal = point
+        ? station.roomAt(point.deck, point.x, point.y)?.id
+        : place?.room,
       next = goal && goal !== here ? stationNextStep(spot, goal) : undefined;
     if (next) return { deck: { ...next, label: "Go here" } };
-    if (person)
-      return {
-        deck: { x: person.x, y: person.y, deck: person.deck, label: "Talk" },
-      };
-    const room = target.room ? station.rooms.get(target.room) : undefined;
+    if (point) {
+      const { x, y, deck } = point;
+      return { deck: { x, y, deck, label: ship ? "Your ship" : "Talk" } };
+    }
+    const room = goal ? station.rooms.get(goal) : undefined;
     // In the room itself nothing is left to point at.
     return room && here !== room.id
       ? {
@@ -91,6 +102,21 @@ export function questLead(input: LeadInput): QuestLead {
     if (target.kind === "station" && exit?.planId === target.planId)
       return { deck: { x: exit.x, y: exit.y, label: "Way out" } };
     return helm ? { deck: { ...helm, label: "Helm" } } : {};
+  }
+  if (target.kind === "field") {
+    // The chart does not tell what a field holds. Whoever asks for ore means the rocks near them.
+    const { fields = [] } = input,
+      home = stations.find(({ planId }) => planId === target.planId),
+      from = home ? middleOf(home) : input.ship;
+    const [near] = fields
+      .map(({ name, at: [x, y] }) => ({ x, y, lines: [name] }))
+      .sort((a, b) =>
+        from
+          ? Math.hypot(a.x - from.x, a.y - from.y) -
+            Math.hypot(b.x - from.x, b.y - from.y)
+          : 0,
+      );
+    return near ? { space: near } : {};
   }
   if (target.kind !== "station") return {};
   const row = stations.find(({ planId }) => planId === target.planId);

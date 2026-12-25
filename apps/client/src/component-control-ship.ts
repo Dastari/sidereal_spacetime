@@ -215,6 +215,59 @@ export function isCrewHere(db: Db) {
   );
 }
 
+/** Hull and walls of each deck, to find one's way under the floor. */
+export function shipDecks(
+  doc: SystemsDesignSource["doc"],
+  used: Iterable<string>,
+): ControlReadings["decks"] {
+  const toShip = prefabToShipMetres(doc),
+    hull = doc.volumes.flatMap((volume, i) => {
+      const { outline } = volumeGeometry(volume);
+      return outline
+        ? [
+            {
+              id: `hull-${i}`,
+              loops: [outline.outer, ...outline.holes].map((loop) =>
+                loop.map(toShip),
+              ),
+              tone:
+                volume.kind === "plate"
+                  ? ("plate" as const)
+                  : ("hull" as const),
+            },
+          ]
+        : [];
+    });
+  return [...used].sort().map((id, i) => ({
+    id,
+    name: `Deck ${i + 1}`,
+    areas: hull,
+    walls: doc.edges
+      .filter((e) => e.deck === Number(/\d+$/.exec(id)?.[0] ?? 0))
+      .map((e) => [toShip(e.a), toShip(e.b)]),
+  }));
+}
+export const shipRuns = (plan: LinePlan, deckOf = (id: string) => id) =>
+  plan.routes.map((r): ControlRun => ({
+    id: r.routeId,
+    channel: CHANNEL[r.networkKind]!,
+    from: r.fromNodeId,
+    to: r.toNodeId,
+    cut: r.severed,
+    deck: deckOf(r.deckId),
+    points: r.waypoints,
+  }));
+export const shipRisers = (plan: LinePlan, deckOf = (id: string) => id) =>
+  plan.feedthroughs.flatMap((f) =>
+    [f.fromDeckId, f.toDeckId].map((deck) => ({
+      id: `feedthrough:${f.feedthroughId}@${deck}`,
+      name: "Pipe to the other deck",
+      at: [f.x, f.y] as [number, number],
+      deck: deckOf(deck),
+      channel: CHANNEL[f.networkKind]!,
+    })),
+  );
+
 export function shipControl(
   db: Db,
   draft?: LinePlan,
@@ -307,15 +360,7 @@ export function shipControl(
   const deckOf = (id: string) => deckIds.get(id) ?? id,
     live = livePlan(db, shipId, source),
     plan = draft ?? live.plan;
-  const runs = plan.routes.map((r): ControlRun => ({
-    id: r.routeId,
-    channel: CHANNEL[r.networkKind]!,
-    from: r.fromNodeId,
-    to: r.toNodeId,
-    cut: r.severed,
-    deck: deckOf(r.deckId),
-    points: r.waypoints,
-  }));
+  const runs = shipRuns(plan, deckOf);
   const readings = readControl(
     catalogRevision,
     parts,
@@ -337,24 +382,6 @@ export function shipControl(
           : "Go to the machine or to a console",
     };
   });
-  const toShip = prefabToShipMetres(doc),
-    hull = doc.volumes.flatMap((volume, i) => {
-      const { outline } = volumeGeometry(volume);
-      return outline
-        ? [
-            {
-              id: `hull-${i}`,
-              loops: [outline.outer, ...outline.holes].map((loop) =>
-                loop.map(toShip),
-              ),
-              tone:
-                volume.kind === "plate"
-                  ? ("plate" as const)
-                  : ("hull" as const),
-            },
-          ]
-        : [];
-    });
   const used = new Set(endpoints.map((e) => e.deckId)),
     deckAt = (deck: number) =>
       [...used].find((id) => Number(/\d+$/.exec(id)?.[0] ?? 0) === deck),
@@ -383,23 +410,8 @@ export function shipControl(
       ),
       ...doorEntries(doc, catalogRevision, logic, deckAt),
     ]),
-    decks = [...used].sort().map((id, i) => ({
-      id,
-      name: `Deck ${i + 1}`,
-      areas: hull,
-      walls: doc.edges
-        .filter((e) => e.deck === Number(/\d+$/.exec(id)?.[0] ?? 0))
-        .map((e) => [toShip(e.a), toShip(e.b)]),
-    })),
-    risers = plan.feedthroughs.flatMap((f) =>
-      [f.fromDeckId, f.toDeckId].map((deck) => ({
-        id: `feedthrough:${f.feedthroughId}@${deck}`,
-        name: "Pipe to the other deck",
-        at: [f.x, f.y] as [number, number],
-        deck: deckOf(deck),
-        channel: CHANNEL[f.networkKind]!,
-      })),
-    );
+    decks = shipDecks(doc, used),
+    risers = shipRisers(plan, deckOf);
   // Tools and production lines share a step. What makes or stores power has none.
   const steps = new Map(
     parts.flatMap((p) => {

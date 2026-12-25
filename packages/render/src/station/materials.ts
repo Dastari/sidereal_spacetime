@@ -1,5 +1,6 @@
 /** One paint table for a whole station, so a room is one draw per mesh. */
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -16,6 +17,7 @@ import {
   type StationKitFaction,
   type StationKitRow,
 } from "../station-kit/paints";
+import { readsPackedLight } from "../packed-light";
 import { stationIsWorks } from "./layout";
 import {
   STATION_PALETTE_COLUMNS as COLUMNS,
@@ -248,7 +250,7 @@ export function createStationMaterials(
   const colors = table(albedo, "station-paint"),
     lamps = table(emissive, "station-lamps"),
     surface = table(finish, "station-finish");
-  const solid = new PBRMaterial("station-solid", scene);
+  const solid = readsPackedLight(new PBRMaterial("station-solid", scene));
   solid.albedoTexture = colors;
   solid.emissiveTexture = lamps;
   solid.emissiveColor = Color3.White();
@@ -260,7 +262,7 @@ export function createStationMaterials(
   solid.metallic = 1;
   solid.roughness = 1;
   // Seen through: windows, glass doors and the curtains of the bays.
-  const clear = new PBRMaterial("station-clear", scene);
+  const clear = readsPackedLight(new PBRMaterial("station-clear", scene));
   clear.albedoTexture = colors;
   clear.emissiveTexture = lamps;
   clear.emissiveColor = Color3.White();
@@ -269,6 +271,13 @@ export function createStationMaterials(
   clear.roughness = 0.15;
   clear.alpha = 0.22;
   clear.backFaceCulling = false;
+  // Laid over the floor, as dark as its corners say.
+  const shade = new StandardMaterial("station-shade", scene);
+  shade.disableLighting = true;
+  shade.diffuseColor = shade.specularColor = Color3.Black();
+  shade.disableDepthWrite = true;
+  shade.backFaceCulling = false;
+  shade.transparencyMode = StandardMaterial.MATERIAL_ALPHABLEND;
   const paint = albedo.slice(0, BLOCK),
     glow = emissive.slice(0, BLOCK);
   /** One block, lit in one way; made when it is first asked for. */
@@ -344,6 +353,7 @@ export function createStationMaterials(
   return {
     solid,
     clear,
+    shade,
     /** The light lines of these power sections turn red, also on emergency lamps, and their red lies
      * on the rooms, whose plain light goes down. Two small textures, no light and no draw. */
     alarm(sections: ReadonlySet<string>, tone: StationAlarmTone) {
@@ -388,6 +398,7 @@ export function createStationMaterials(
     dispose() {
       solid.dispose();
       clear.dispose();
+      shade.dispose();
       colors.dispose();
       lamps.dispose();
       surface.dispose();
