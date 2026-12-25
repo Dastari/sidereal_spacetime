@@ -95,6 +95,15 @@ const HASHED_BUNDLE =
 /** Explicitly revisioned, hash-pinned runtime asset directories whose bytes never mutate in place. */
 const REVISIONED_ASSET =
   /^(?:\/reviewed-planets\/[^/]+-r\d+\/|\/assets\/(?:ship-kit|ship-components|ship-objects|ship-logic|ship-access|wayfarer-access|hull-access|gun-kit|machine-kit)\/r\d+\/|\/assets\/(?:ship-study|construction)\/[^/]+-r\d+\/|\/assets\/crew\/(?:study-v\d+-r\d+|flightline-r\d+|refit-r\d+|eva-pack-r\d+|packs-r\d+|visors-r\d+|medical-r\d+|anims-r\d+|arsenal-[a-z]+-r\d+|voxel\/r\d+|items\/r\d+)\/)/;
+/**
+ * Lets a browser that can (Chrome, Edge) keep a program file as the base for the
+ * next file of the same name, so a later release may send the difference alone.
+ * Others ignore it, and this delivery always sends whole files.
+ */
+export function dictionaryPattern(pathname) {
+  const named = /^\/assets\/([\w.-]+)-[\w-]{8}\.(js|css)$/.exec(pathname);
+  return named && `match="/assets/${named[1]}-*.${named[2]}"`;
+}
 export const isImmutableAssetPath = (pathname) =>
   HASHED_BUNDLE.test(pathname) || REVISIONED_ASSET.test(pathname);
 /** Files that this delivery can send from their `.br` file alone; the plain one is not needed beside it. */
@@ -411,6 +420,8 @@ export function assetDelivery(root) {
         res.writeHead(416).end();
         return;
       }
+      const dictionary = dictionaryPattern(pathname);
+      if (dictionary && !range) res.setHeader("Use-As-Dictionary", dictionary);
       if (range) {
         res.setHeader(
           "Content-Range",

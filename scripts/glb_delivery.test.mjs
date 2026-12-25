@@ -586,6 +586,42 @@ test("managed preview configuration serves assets, SPA and restricted game gatew
   }
 });
 
+test("a program file may serve as the base of the next one, and is still sent whole", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "base-"));
+  const program = "export const ship = 1;\n".repeat(200);
+  await mkdir(join(folder, "assets"));
+  for (const name of ["ship-view-Ab_d-234.js", "ship.json"])
+    await writeFile(join(folder, "assets", name), program);
+  const deliver = assetDelivery(folder);
+  const server = createServer((req, res) => deliver(req, res, () => res.end()));
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const get = (name, headers) =>
+    fetch(`http://127.0.0.1:${server.address().port}/assets/${name}`, {
+      headers,
+    });
+  const base = (answer) => answer.headers.get("use-as-dictionary");
+  try {
+    // What Chrome sends once it holds a base; this delivery knows no differences.
+    const whole = await get("ship-view-Ab_d-234.js", {
+      "accept-encoding": "gzip, br, zstd, dcb, dcz",
+      "available-dictionary": `:${"A".repeat(43)}=:`,
+    });
+    assert.equal(base(whole), 'match="/assets/ship-view-*.js"');
+    assert.equal(whole.headers.get("content-encoding"), "gzip");
+    assert.equal(await whole.text(), program);
+    const piece = await get("ship-view-Ab_d-234.js", {
+      range: "bytes=0-9",
+      "accept-encoding": "identity",
+    });
+    assert.equal(piece.status, 206);
+    assert.equal(base(piece), null);
+    assert.equal(base(await get("ship.json")), null);
+  } finally {
+    server.close();
+    await rm(folder, { recursive: true });
+  }
+});
+
 test("a page that stays open during a release still gets the files of its own", async () => {
   const home = await mkdtemp(join(tmpdir(), "releases-"));
   const releases = {
