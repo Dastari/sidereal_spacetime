@@ -1085,6 +1085,8 @@ async function buildWorld(
     | Awaited<ReturnType<typeof loadNativeStairEgress>>
     | StationVessel;
   let installedDeck: LoadedDeck | undefined;
+  /** The same, also after the owner moved furniture. */
+  let shownDeck: LoadedDeck | undefined;
   const evaReturn = createEvaReturn<{
     root: TransformNode;
     loaded: LoadedDeck;
@@ -1112,7 +1114,7 @@ async function buildWorld(
             vesselRoot,
             options.construction!,
           )));
-      installedDeck = loaded;
+      installedDeck = shownDeck = loaded;
       installed = loaded.placements;
       imported = { meshes: loaded.meshes };
       walkingElevation = loaded.walkingElevation;
@@ -3996,7 +3998,7 @@ async function buildWorld(
     prefabBeamClip = undefined;
     prefabBinding = undefined;
     combatAim.dispose();
-    installedDeck = undefined;
+    installedDeck = shownDeck = undefined;
     disposeConstruction?.();
     disposeConstruction = undefined;
     prefabView?.dispose();
@@ -4102,7 +4104,7 @@ async function buildWorld(
       }
       orbitCarried = false;
       orbitBerth = state.berthHeading;
-      installedDeck = loaded;
+      installedDeck = shownDeck = loaded;
       installed = loaded.placements;
       walkingElevation = loaded.walkingElevation;
       constructionFrame = loaded.cameraFrame;
@@ -4265,12 +4267,12 @@ async function buildWorld(
           });
       if (prefabView !== old) return rooms?.drop();
       if (rooms) {
-        if (mine !== roomsAsked || prefabView !== old || !installedDeck)
+        if (mine !== roomsAsked || prefabView !== old || !shownDeck)
           return rooms.drop();
         const value: LoadedVessel = {
           input,
           root: vesselRoot,
-          loaded: installedDeck,
+          loaded: shownDeck,
           prefab: old,
           cabin: undefined,
         };
