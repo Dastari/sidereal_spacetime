@@ -1,5 +1,6 @@
 import { bakeHull } from "./distant-hull";
 import "@babylonjs/core/Meshes/instancedMesh";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
@@ -92,12 +93,25 @@ it("keeps the panel lines of a hull on the merged ship and leaves its machines p
 });
 
 it.each([
-  { hull: "an old hull", skinned: false, sizes: [125, 160, 181], metal: 0.24 },
+  {
+    hull: "an old hull",
+    skinned: false,
+    each: 8001,
+    sizes: [125, 160, 181],
+    metal: 0.24,
+  },
   // It keeps its panel lines and engine lights for longer, and its white stays white.
-  { hull: "a new hull", skinned: true, sizes: [90, 108, 113], metal: 0 },
+  // A small one gets its better far version as well.
+  {
+    hull: "a new hull",
+    skinned: true,
+    each: 801,
+    sizes: [90, 108, 113],
+    metal: 0,
+  },
 ])(
   "shares one worker and painted proxy of $hull, switches with hysteresis and cancels abandoned bakes",
-  async ({ skinned, sizes: [far, between, near], metal }) => {
+  async ({ skinned, each, sizes: [far, between, near], metal }) => {
     const jobs: HullWorker[] = [];
     class HullWorker {
       terminate = vi.fn();
@@ -117,7 +131,7 @@ it.each([
         const mesh = CreateBox("source" + i, {}, scene);
         const indices = mesh.getIndices()!;
         mesh.setIndices(
-          Array.from({ length: 8001 }, (_, j) => indices[j % indices.length]),
+          Array.from({ length: each }, (_, j) => indices[j % indices.length]),
         );
         mesh.material = new PBRMaterial("paint", scene);
         return { mesh };
@@ -202,9 +216,9 @@ it.each([
       a.prepareFull(between);
       expect(visible()).toEqual([data!.indices.length + 2 * 24]);
       a.prepareFull(near);
-      expect(visible()).toEqual([64008]);
+      expect(visible()).toEqual([8 * each]);
       a.prepareFull(between);
-      expect(visible()).toEqual([64008]);
+      expect(visible()).toEqual([8 * each]);
       const simple = bank.sources.find(({ name }) => name.endsWith(":relief"))!;
       const paint = simple.material as PBRMaterial;
       refreshMoldedFinishes(scene);
@@ -247,7 +261,22 @@ it.each([
       expect(
         light.filter((_, i) => i % 2 === 0 && light[i]! > 0.5),
       ).toHaveLength(12);
-      expect(Math.max(...at.filter((_, i) => i % 3 === 2))).toBeCloseTo(9.8);
+      expect(Math.max(...at.filter((_, i) => i % 3 === 2))).toBeCloseTo(
+        9 + 1.6 * 0.6,
+      );
+      // The crudest version wears the same, and its engines shine at the same places.
+      const crude = scene.getMeshByName("proxy") as Mesh;
+      expect(crude.material).toBe(paint);
+      expect(crude.metadata.unlit).toBe(simple.metadata.unlit);
+      const stern = (mesh: Mesh) => {
+        const uv2 = mesh.getVerticesData("uv2")!;
+        return Array.from(
+          mesh.getVerticesData("position")!,
+          Math.fround,
+        ).filter((_, i) => uv2[2 * Math.floor(i / 3)]! > 0.5);
+      };
+      expect(stern(crude)).toHaveLength(36);
+      expect(stern(crude)).toEqual(stern(simple));
       a.releaseFull();
       next.dispose();
       bank.dispose();

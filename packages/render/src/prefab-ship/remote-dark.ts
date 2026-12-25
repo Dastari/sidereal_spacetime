@@ -7,6 +7,7 @@
  * Doors, airlocks, fault lamps and door panels are not touched.
  */
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import type { Material } from "@babylonjs/core/Materials/material";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
@@ -31,13 +32,14 @@ export function darkCover(mesh: Mesh): Cover | undefined {
   // A merged moving part carries its lamps in a texture and its paint in vertex colours.
   if (m.name === "formation-paint" && m.emissiveTexture) return "joint";
   // The simple version of a ship has one point of light for each engine.
-  if (m.name === "formation-relief" && m.emissiveTexture) return "engines";
+  if (mesh.metadata?.unlit) return "engines";
 }
 
 export function createRemoteDarkness(scene: Scene) {
   const materials = new Map<string, PBRMaterial>();
   const sources = new Map<Mesh, Map<string, Mesh>>();
-  const covers = new WeakMap<Mesh, Cover | "none">();
+  /** By paint: the crudest version of a ship changes its paint once. */
+  const covers = new WeakMap<Material, Cover | "none">();
   const twins = new WeakSet<InstancedMesh>();
   const hidden = new WeakMap<
     InstancedMesh,
@@ -64,32 +66,12 @@ export function createRemoteDarkness(scene: Scene) {
     return { key, material: made };
   }
 
-  /** The same hull, painted as before, with its engine lights out. */
-  function unlit(of: Mesh) {
-    const key = `engines:${of.uniqueId}`;
-    let made = materials.get(key);
-    if (!made) {
-      const lit = of.material as PBRMaterial;
-      made = new PBRMaterial(`remote-dark:${key}`, scene);
-      made.albedoTexture = lit.albedoTexture;
-      made.metallic = lit.metallic;
-      made.roughness = lit.roughness;
-      made.specularIntensity = lit.specularIntensity;
-      made.directIntensity = lit.directIntensity;
-      made.metallicF0Factor = lit.metallicF0Factor;
-      made.imageProcessingConfiguration = lit.imageProcessingConfiguration;
-      made.allowShaderHotSwapping = false;
-      materials.set(key, made);
-      of.onDisposeObservable.addOnce(() => {
-        materials.get(key)?.dispose(false, false);
-        materials.delete(key);
-      });
-    }
-    return { key, material: made };
-  }
-
   function source(of: Mesh, cover: Cover, theme: ShipThemeId) {
-    const paint = cover === "engines" ? unlit(of) : material(cover, theme);
+    // The simple version of a ship brings its paint without the lights along (`reliefMesh`).
+    const paint =
+      cover === "engines"
+        ? { key: cover, material: of.metadata.unlit as PBRMaterial }
+        : material(cover, theme);
     let made = sources.get(of);
     if (!made) sources.set(of, (made = new Map()));
     let mesh = made.get(paint.key);
@@ -127,8 +109,10 @@ export function createRemoteDarkness(scene: Scene) {
         }
         if (!row) {
           const of = mesh.sourceMesh;
-          let cover = covers.get(of);
-          if (!cover) covers.set(of, (cover = darkCover(of) ?? "none"));
+          if (!of.material) continue;
+          let cover = covers.get(of.material);
+          if (!cover)
+            covers.set(of.material, (cover = darkCover(of) ?? "none"));
           if (cover === "none") continue;
           const twin = source(of, cover, theme).createInstance(
             `${mesh.name}:dark`,

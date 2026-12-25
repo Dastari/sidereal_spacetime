@@ -583,6 +583,11 @@ interface Entry extends ExteriorMotion {
   wounds?: ShipWoundLayer;
 }
 
+/** Smaller than this radius on the screen, pixels, nobody sees what a ship is made of. */
+const FAR_SHELL_PX = 12,
+  /** Between two designs, so that a whole fleet in view does not stop the picture. */
+  FAR_SHELL_MS = 400;
+
 export interface RemoteShipExteriorsOptions {
   accessResolver?: (piece: ShipAccessDoorPiece) => Promise<Uint8Array>;
   localShipId: () => string | undefined;
@@ -651,6 +656,9 @@ export function createRemoteShipExteriors(
   const markerSource = createMarkerSource(scene);
   const panelLibrary = createExteriorPanelLibrary(scene);
   const darkness = createRemoteDarkness(scene);
+  /** Designs whose far version was asked for, and when the next may be. */
+  const shellAsked = new WeakSet<RemoteExteriorPrototype>();
+  let nextShell = 0;
   markerSource.parent = group;
   const prototypes = new Map<
     string,
@@ -1275,6 +1283,29 @@ export function createRemoteShipExteriors(
         )
           continue;
         tiers.set(id, 1);
+      }
+      // A ship first seen from afar gets its own shape and paint there too, not only after
+      // it was near once. Its parts are here already; the work is done one design at a time.
+      if (nowMs >= nextShell) {
+        const next = sized
+          .filter(({ id, px }) => {
+            const { prototype: p, offscreen } = entries.get(id)!;
+            return (
+              tiers.get(id) === 1 &&
+              !offscreen &&
+              px >= FAR_SHELL_PX &&
+              p?.prepareProxy &&
+              !shellAsked.has(p) &&
+              (p.fullReady?.() ?? true)
+            );
+          })
+          .sort((a, b) => b.px - a.px)[0];
+        if (next) {
+          const prototype = entries.get(next.id)!.prototype!;
+          shellAsked.add(prototype);
+          prototype.prepareProxy!();
+          nextShell = nowMs + FAR_SHELL_MS;
+        }
       }
       const retireDetail = (entry: Entry) => {
         entry.accessCompletion = undefined;
