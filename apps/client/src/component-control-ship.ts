@@ -5,6 +5,7 @@ import type {
   ControlEntry,
   ControlRun,
 } from "@sidereal/canvas-ui/component-control";
+import { SHIP_POWER_STOP } from "@sidereal/canvas-ui/machines";
 import { volumeGeometry } from "@sidereal/content/ship-prefab";
 import type { DbConnection } from "@sidereal/net";
 import {
@@ -27,6 +28,13 @@ import {
   derivePrefabServiceEndpoints,
   parseAndValidateRouteWaypoints,
 } from "@sidereal/sim/ship-service-routes";
+import {
+  airEntries,
+  createShipLines,
+  doorEntries,
+  numbered,
+  productionEntries,
+} from "./component-control-aboard";
 import { shipEngines } from "./engine-names";
 import {
   systemsDesignSource,
@@ -63,19 +71,6 @@ function sourceOf(instance: { documentJson: string }) {
     if (source) parsed.set(instance, source);
   }
   return source;
-}
-/** The same name twice says nothing, so parts that share one are numbered. */
-function numbered(names: readonly (readonly [id: string, name: string])[]) {
-  const total = new Map<string, number>(),
-    used = new Map<string, number>();
-  for (const [, name] of names) total.set(name, (total.get(name) ?? 0) + 1);
-  return new Map(
-    names.map(([id, name]) => {
-      const n = (used.get(name) ?? 0) + 1;
-      used.set(name, n);
-      return [id, total.get(name)! > 1 ? `${name} ${n}` : name];
-    }),
-  );
 }
 /** The switches of the server's view, by the id that the lines use. */
 export const shipSwitch = (db: Db, shipId: string, id: string) =>
@@ -179,7 +174,12 @@ export function shipLaying(db: Db) {
   };
 }
 
-export function shipControl(db: Db, draft?: LinePlan): ControlReadings {
+export function shipControl(
+  db: Db,
+  draft?: LinePlan,
+  /** Lives as long as the window, so that machines go on between two messages. */
+  lines = createShipLines(),
+): ControlReadings {
   const actor = [...db.ownCharacters.iter()].find((c) => c.connected),
     instance = [...db.ownConstructionInstances.iter()].find(
       (i) => i.id === actor?.shipId,
@@ -271,15 +271,13 @@ export function shipControl(db: Db, draft?: LinePlan): ControlReadings {
     deck: deckOf(r.deckId),
     points: r.waypoints,
   }));
-  const readings = sortControl(
-    readControl(
-      catalogRevision,
-      parts,
-      [...runs, ...feedthroughLines(plan)],
-      true,
-    ),
+  const readings = readControl(
+    catalogRevision,
+    parts,
+    [...runs, ...feedthroughLines(plan)],
+    true,
   );
-  const entries = readings.map((reading): ControlEntry => {
+  const fitments = readings.map((reading): ControlEntry => {
     const place = places.get(reading.id),
       control = switches.get(reading.id);
     return {
@@ -313,6 +311,33 @@ export function shipControl(db: Db, draft?: LinePlan): ControlReadings {
         : [];
     });
   const used = new Set(endpoints.map((e) => e.deckId)),
+    deckAt = (deck: number) =>
+      [...used].find((id) => Number(/\d+$/.exec(id)?.[0] ?? 0) === deck),
+    spot = [...db.ownConstructionLocation.iter()].find(
+      (l) => l.characterId === actor?.id,
+    ),
+    logic = here(db.visibleShipLogic.iter()),
+    production = productionEntries(
+      lines(
+        [...db.visibleFactoryLines.iter()].filter(
+          (l) => l.instanceId === shipId,
+        ),
+      ),
+      { deckId: spot?.deckId, x: actor?.localX ?? 0, y: actor?.localY ?? 0 },
+      deckOf,
+    ),
+    entries = sortControl([
+      ...fitments,
+      ...production,
+      ...airEntries(
+        doc,
+        catalogRevision,
+        here(db.ownShipAtmosphere.iter()),
+        logic,
+        deckAt,
+      ),
+      ...doorEntries(doc, catalogRevision, logic, deckAt),
+    ]),
     decks = [...used].sort().map((id, i) => ({
       id,
       name: `Deck ${i + 1}`,
@@ -365,7 +390,16 @@ export function shipControl(db: Db, draft?: LinePlan): ControlReadings {
               detail: "Check the reactor, its fuel and the batteries.",
             },
           ]
-        : []),
+        : production.some((e) => e.missing[0] === SHIP_POWER_STOP.title)
+          ? [
+              {
+                id: "production",
+                tone: "warning" as const,
+                title: "Production waits for ship power",
+                detail: SHIP_POWER_STOP.advice,
+              },
+            ]
+          : []),
     ...(cuts
       ? [
           {

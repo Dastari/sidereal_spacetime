@@ -53,6 +53,16 @@ export interface ControlEntry extends ControlReading {
   deck?: string;
   /** Why it cannot be switched from here. */
   refusal?: string;
+  /** What it has instead of a power switch: the order of a machine, the vent of a room. */
+  control?: {
+    label: string;
+    on: boolean;
+    refusal?: string;
+    /** Asked before it is switched on. */
+    confirm?: { title: string; detail: string; label: string };
+  };
+  /** What several of these with the same trouble are called, to say it once. */
+  together?: string;
 }
 export interface ControlRun extends ControlLine {
   deck?: string;
@@ -146,6 +156,7 @@ const ICONS: Record<ControlReading["group"], KitIcon> = {
   "Air and water": "life-support",
   "Computers and sensors": "network",
   Tools: "wrench",
+  Production: "fabricator",
   "Doors and docking": "plug",
 };
 const TONES = {
@@ -162,6 +173,20 @@ const SERVICES = Object.keys(CHANNELS) as ControlChannel[];
 const carries = (line: ControlLine, channel: ControlChannel) =>
   line.channel === channel ||
   (line.channel === "fluid" && (channel === "fuel" || channel === "coolant"));
+
+/** The first of those that say the same, with how many more there are. */
+function gather(trouble: readonly ControlEntry[]) {
+  const rows = new Map<string, [ControlEntry, number]>();
+  for (const entry of trouble) {
+    const key = entry.together
+        ? `${entry.together}: ${entry.missing[0]}`
+        : entry.id,
+      row = rows.get(key);
+    if (row) row[1]++;
+    else rows.set(key, [entry, 0]);
+  }
+  return [...rows.values()];
+}
 
 /** The run under a press, within half a metre. */
 function nearestRun(runs: readonly ControlRun[], [x, y]: MapPoint) {
@@ -211,6 +236,8 @@ export function createComponentControlWindow(
     corners: MapPoint[] = [],
     /** The laid line that was pressed. */
     chosen = "",
+    /** The switch that waits for a yes. */
+    asked = "",
     entries: readonly ControlEntry[] = [];
   let parts: ReturnType<typeof build> | undefined;
   const build = (ui: CanvasUI) => ({
@@ -239,6 +266,7 @@ export function createComponentControlWindow(
   function show(ui: CanvasUI, id: string, where: Page = page) {
     const { list, details } = kit(ui);
     selected = id;
+    asked = "";
     reading = true;
     page = where;
     list.reveal(id);
@@ -251,6 +279,7 @@ export function createComponentControlWindow(
     row: { id: string; on: boolean; refusal?: string; tone: ControlTone },
     label: string,
     description?: string,
+    change = (on: boolean) => actions.flip(row.id, on),
   ) => {
     const props = {
       label,
@@ -261,7 +290,7 @@ export function createComponentControlWindow(
       pending: state.pending === row.id,
       disabled: !!row.refusal || (!!state.pending && state.pending !== row.id),
       reason: row.refusal,
-      change: (on: boolean) => actions.flip(row.id, on),
+      change,
     };
     drawSwitch(ui, `control-switch-${row.id}`, r, props);
     return choiceRowHeight(ui, props) + 2;
@@ -309,14 +338,15 @@ export function createComponentControlWindow(
     const trouble = state.entries.filter((e) => e.missing.length && e.on);
     if (trouble.length) {
       heading("Needs a look", String(trouble.length));
-      for (const entry of trouble.slice(0, 12)) {
+      for (const [entry, more] of gather(trouble).slice(0, 12)) {
         const box = { x: r.x, y, w: r.w, h: 46 },
+          title = more ? `${more + 1} ${entry.together}` : nameText(entry.name),
           id = "control-trouble-" + entry.id;
         ui.button(id, "", box, () => show(ui, entry.id, "Machines"), {
-          description: `${nameText(entry.name)}. ${entry.missing[0]}`,
+          description: `${title}. ${entry.missing[0]}`,
         });
         drawRowContent(ui, id, box, {
-          title: nameText(entry.name),
+          title,
           detail: entry.missing[0],
           icon: icon(entry),
           tone: TONES[entry.tone],
@@ -388,6 +418,43 @@ export function createComponentControlWindow(
           "Power switch",
           entry.refusal,
         ) + 8;
+    const { control } = entry;
+    if (control) {
+      const { confirm } = control;
+      if (control.on) asked = "";
+      y +=
+        flick(
+          ui,
+          state,
+          { x: r.x - 8, y, w: r.w + 16, h: 0 },
+          { id: entry.id, tone: entry.tone, ...control },
+          control.label,
+          control.refusal,
+          (on) => {
+            if (on && confirm) asked = asked === entry.id ? "" : entry.id;
+            else actions.flip(entry.id, on);
+          },
+        ) + 8;
+      if (confirm && asked === entry.id)
+        y +=
+          drawCallout(
+            ui,
+            "control-confirm",
+            { ...r, y, h: 0 },
+            {
+              tone: "danger",
+              title: confirm.title,
+              detail: confirm.detail,
+              action: {
+                label: confirm.label,
+                run: () => {
+                  asked = "";
+                  actions.flip(entry.id, true);
+                },
+              },
+            },
+          ) + 12;
+    }
     if (entry.missing.length && entry.on)
       y +=
         drawCallout(
