@@ -10,7 +10,8 @@
 metal puts 100 iron ingots and 24 copper cathodes into the crate for what the line makes, enough
 to build two small lines (#699), until a shop sells them.
 
-Designs: keystone-iron, keystone-frames, keystone-cells and keystone-benches for the station, bastion-iron for a ship of the kind fed.l.bastion.
+Designs: keystone-iron, keystone-frames, keystone-cells and keystone-benches for the station,
+bastion-iron for a ship of the kind fed.l.bastion.
 
 Server and database are always explicit, and the database name is repeated to confirm. Taking a
 station's line away deletes the goods in its crates; the crates of a ship's line must be empty.
