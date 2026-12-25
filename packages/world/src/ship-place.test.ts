@@ -672,7 +672,7 @@ test("every write of a ship's motion outside physics goes through ship-place.ts"
   ).toEqual(["ship-power.ts", "ship-propellant.ts", "ship-running.ts"]);
   expect(
     writes(
-      /\.(actuatorOutput|constructionFlightCompiled)\s*\.(insert|(id|shipId)\s*\.(update|delete))\b/,
+      /\.actuatorOutput\s*\.(insert|id\s*\.(update|delete))\b|(insert|update|delete)Part\([^"]*"constructionFlightCompiled"/,
     ),
     "call saveJets or dropJets",
   ).toEqual([
