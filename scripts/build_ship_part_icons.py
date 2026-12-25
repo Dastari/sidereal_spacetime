@@ -46,9 +46,10 @@ def models():
     wanted = json.loads(subprocess.check_output([ROOT / "node_modules/.bin/tsx", "-e", """
         import {INVENTORY_DEFINITIONS} from './packages/content/src/inventory';
         import {shipPart} from './packages/content/src/ship-part-items';
-        import {defaultPrefabComponentCatalog} from './packages/content/src/ship-prefab-catalog';
+        import {prefabComponentCatalogAt} from './packages/content/src/ship-prefab-catalog';
+        import {SHIP_BUILD_CATALOG_REVISION} from './packages/content/src/ship-components-source';
         console.log(JSON.stringify(Object.fromEntries([
-          ...defaultPrefabComponentCatalog().list().map(part => [part.id, null]),
+          ...prefabComponentCatalogAt(SHIP_BUILD_CATALOG_REVISION).list().map(part => [part.id, null]),
           ...INVENTORY_DEFINITIONS.flatMap(d => {
             const part = shipPart(d.id);
             return part ? [[part.id, [d.width, d.height]]] : [];
@@ -67,6 +68,12 @@ def models():
         if part in found:
             model = (ROOT / f"assets/runtime/ship-components/{looks['revision']}/{piece['part']}.glb").read_bytes()
             found[part] |= {"model": piece["sha256"], "bytes": model}
+    # A jump drive and its tanks have models of their own (packages/content/src/jump-parts.ts).
+    tanks = {"quantum-tank.md": "quantum-tank.medium", "quantum-tank.lg": "quantum-tank.large"}
+    for part in wanted:
+        if name := tanks.get(part, part.replace("warp-drive.", "jump-drive.") if part.startswith("warp-drive.") else None):
+            model = (ROOT / f"assets/runtime/jump-drive/r002/{name}.glb").read_bytes()
+            found[part] = {"cells": wanted[part], "model": hashlib.sha256(model).hexdigest(), "bytes": model}
     for kind, part in COVERS.items():
         model = (ROOT / f"assets/runtime/ship-components/covers-r001/{part}.glb").read_bytes()
         found["cover." + kind] = {"cells": [3, 2], "model": hashlib.sha256(model).hexdigest(), "bytes": model}

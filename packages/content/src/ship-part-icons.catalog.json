@@ -356,6 +356,14 @@
       "sha256": "865f01abe570b100b6b3aed31b4aa9e1edfbee4ccc422d0491f9861dfacce37d",
       "model": "2813371de2ba82125fec05447b5b829484e2e147076d786a487d676fdf53e1a1"
     },
+    "quantum-tank.lg": {
+      "sha256": "68a925660d0f57fb2788facb6ef6b3764881631fcd0c09106057c6c348094b4d",
+      "model": "dcb881c9f1f20874c23e9c673d28e856d85bef8d6410ba71b1f6bd884925f01c"
+    },
+    "quantum-tank.md": {
+      "sha256": "00aa1a93a3cd22a7aea0897f9aa00a2bec22bd69c58d0ed0cefd7625c2131f0b",
+      "model": "678179ccc0445637d6b199caf8631f19b7067dd0096a18e9e1236a336eddfe2b"
+    },
     "radar-array.lg": {
       "sha256": "b4d6f6c21f9ac175a01b2735235829ee5c05debf35b90c867b639bd68c1bb7f9",
       "model": "6a63c462568020af11b2dcd864af89b8a551ec44172d27729854a23d6b991214"
@@ -539,6 +547,14 @@
     "tractor-projector.sm": {
       "sha256": "3249b61645c2b0d8a60af8f4b650d0bff4e4affc129df9ab35351b263ae0038c",
       "model": "baead2cfd39ba3594a65d1f631f19e1a57fa30cff6c2b3776268dc18c6383fc1"
+    },
+    "warp-drive.lg": {
+      "sha256": "eab21b62024ea225be233694eeca20d82ae14a0ab3d385694a8ff3de2b9acc31",
+      "model": "febe5f5e4e44ac2e1ddfff8cf63a15eabeeda499139a8b4092164c50082769bc"
+    },
+    "warp-drive.xl": {
+      "sha256": "41236fb0b46c74a754e9c92e8c026581e36257249b5dd66eea3100bcb2e6cea6",
+      "model": "0867e8080d537d175e79fb8682825a6a61e5f68c790b0920092114cc45825a73"
     }
   }
 }
