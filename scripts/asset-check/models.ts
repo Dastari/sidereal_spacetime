@@ -172,8 +172,9 @@ export function modelsToCheck(
   const add = (
     model: Omit<Model, "triangles"> & { triangles?: Model["triangles"] },
   ) => {
-    const bytes = read(model.file);
-    if (!bytes) return;
+    // Pieces of a pack bring their triangles; the others have a file of their own.
+    const bytes = model.triangles ? undefined : read(model.file);
+    if (!model.triangles && !bytes) return;
     const covered = COVERED.find(
       ([pattern]) =>
         model.kind !== "ship part" &&
@@ -182,7 +183,7 @@ export function modelsToCheck(
     );
     models.push({
       ...model,
-      triangles: model.triangles ?? (() => readGlb(bytes).triangles),
+      triangles: model.triangles ?? (() => readGlb(bytes!).triangles),
       covered:
         model.covered ?? (covered && { sides: covered[1], by: covered[2] }),
     });

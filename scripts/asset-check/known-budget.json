@@ -1,0 +1,721 @@
+{
+  "advanced_alloy_forge/federation-md": {
+    "triangles": 13532
+  },
+  "armor.back.carapace.superior": {
+    "triangles": 3264
+  },
+  "bar.back.2": {
+    "triangles": 2538
+  },
+  "bay.battery.2": {
+    "triangles": 2604
+  },
+  "booth.guard": {
+    "triangles": 2384
+  },
+  "brute": {
+    "triangles": 9776
+  },
+  "canopy.straight": {
+    "triangles": 6048
+  },
+  "cargo-crate-flat": {
+    "triangles": 4412
+  },
+  "cargo-crate-half": {
+    "triangles": 4588
+  },
+  "cargo-crate-large": {
+    "triangles": 9292
+  },
+  "cargo-crate-long": {
+    "triangles": 6796
+  },
+  "cargo-crate-medium": {
+    "triangles": 9404
+  },
+  "cargo-crate-quarter": {
+    "triangles": 3908
+  },
+  "cargo-crate-small": {
+    "triangles": 7324
+  },
+  "cargo-crate-tall": {
+    "triangles": 6864
+  },
+  "cargo-tank-half": {
+    "triangles": 6192
+  },
+  "cargo-tank-large": {
+    "triangles": 10472
+  },
+  "cargo-tank-medium": {
+    "triangles": 6560
+  },
+  "cargo-tank-small": {
+    "triangles": 5548
+  },
+  "chemical_refinery/federation-md": {
+    "triangles": 16344
+  },
+  "composite_fabricator/federation-md": {
+    "triangles": 13916
+  },
+  "epic.kilnborn.back": {
+    "triangles": 3066
+  },
+  "epic.understory.back": {
+    "triangles": 4874
+  },
+  "epic.understory.helmet": {
+    "triangles": 4952
+  },
+  "eva-propellant": {
+    "triangles": 3907
+  },
+  "fabricator_sm/federation-md": {
+    "triangles": 11736
+  },
+  "face.portal.arch.16": {
+    "triangles": 1836
+  },
+  "face.portal.blast.6": {
+    "triangles": 1818
+  },
+  "face.portal.cargo.12": {
+    "triangles": 1938
+  },
+  "face.portal.cargo.6": {
+    "triangles": 1818
+  },
+  "face.portal.cargo.8": {
+    "triangles": 1878
+  },
+  "factory/conveyor/r002/pieces.glb": {
+    "materials": 9
+  },
+  "factory/industry/r004/advanced_alloy_forge/federation-md.glb": {
+    "materials": 16
+  },
+  "factory/industry/r004/chemical_refinery/federation-md.glb": {
+    "materials": 15
+  },
+  "factory/industry/r004/composite_fabricator/federation-md.glb": {
+    "materials": 15
+  },
+  "factory/industry/r004/fabricator_sm/federation-md.glb": {
+    "materials": 15
+  },
+  "factory/industry/r004/recycler/federation-md.glb": {
+    "materials": 14
+  },
+  "factory/industry/r004/smelter/federation-md.glb": {
+    "materials": 16
+  },
+  "factory/industry/r005/advanced_alloy_forge/federation-sm.glb": {
+    "materials": 16
+  },
+  "factory/industry/r005/chemical_refinery/federation-sm.glb": {
+    "materials": 15
+  },
+  "factory/industry/r005/fabricator_sm/federation-sm.glb": {
+    "materials": 15
+  },
+  "factory/industry/r005/polymer_plant/federation-sm.glb": {
+    "materials": 15
+  },
+  "factory/industry/r005/smelter/federation-sm.glb": {
+    "materials": 16
+  },
+  "floor.arc2.grate": {
+    "triangles": 5166
+  },
+  "floor.arc2.plate": {
+    "triangles": 1896
+  },
+  "floor.arc2c.grate": {
+    "triangles": 2224
+  },
+  "floor.arc3.grate": {
+    "triangles": 11162
+  },
+  "floor.arc3.plate": {
+    "triangles": 4430
+  },
+  "floor.arc3c.grate": {
+    "triangles": 4276
+  },
+  "floor.arc3c.plate": {
+    "triangles": 2004
+  },
+  "floor.arc4.grate": {
+    "triangles": 19396
+  },
+  "floor.arc4.plate": {
+    "triangles": 7744
+  },
+  "floor.arc4c.grate": {
+    "triangles": 7188
+  },
+  "floor.arc4c.plate": {
+    "triangles": 3532
+  },
+  "floor.slope2.grate": {
+    "triangles": 2030
+  },
+  "floor.slope3.grate": {
+    "triangles": 2896
+  },
+  "floor.slope4.grate": {
+    "triangles": 3764
+  },
+  "hull.arc1.a": {
+    "triangles": 14004
+  },
+  "hull.arc1.b": {
+    "triangles": 15596
+  },
+  "hull.arc1.c": {
+    "triangles": 21946
+  },
+  "hull.arc1c.a": {
+    "triangles": 14004
+  },
+  "hull.arc1c.b": {
+    "triangles": 15596
+  },
+  "hull.arc1c.c": {
+    "triangles": 21946
+  },
+  "hull.arc2.a": {
+    "triangles": 26136
+  },
+  "hull.arc2.b": {
+    "triangles": 28496
+  },
+  "hull.arc2.c": {
+    "triangles": 41102
+  },
+  "hull.arc2c.a": {
+    "triangles": 26136
+  },
+  "hull.arc2c.b": {
+    "triangles": 28496
+  },
+  "hull.arc2c.c": {
+    "triangles": 41102
+  },
+  "hull.arc3.a": {
+    "triangles": 38068
+  },
+  "hull.arc3.b": {
+    "triangles": 42076
+  },
+  "hull.arc3.c": {
+    "triangles": 61116
+  },
+  "hull.arc3c.a": {
+    "triangles": 38068
+  },
+  "hull.arc3c.b": {
+    "triangles": 42076
+  },
+  "hull.arc3c.c": {
+    "triangles": 61116
+  },
+  "hull.arc4.a": {
+    "triangles": 51252
+  },
+  "hull.arc4.b": {
+    "triangles": 56188
+  },
+  "hull.arc4.c": {
+    "triangles": 81884
+  },
+  "hull.arc4c.a": {
+    "triangles": 51252
+  },
+  "hull.arc4c.b": {
+    "triangles": 56188
+  },
+  "hull.arc4c.c": {
+    "triangles": 81884
+  },
+  "hull.straight.a": {
+    "triangles": 4320
+  },
+  "hull.straight.b": {
+    "triangles": 4924
+  },
+  "hull.straight.c": {
+    "triangles": 6906
+  },
+  "island": {
+    "triangles": 2814
+  },
+  "kiosk.shell": {
+    "triangles": 3230
+  },
+  "legend.anglermaw.back": {
+    "triangles": 2920
+  },
+  "legend.anglermaw.helmet": {
+    "triangles": 5914
+  },
+  "legend.calliope.back": {
+    "triangles": 3516
+  },
+  "legend.moonmoth.back": {
+    "triangles": 6900
+  },
+  "legend.orrery.back": {
+    "triangles": 6028
+  },
+  "legend.orrery.helmet": {
+    "triangles": 5592
+  },
+  "machine-kit:reactor.xxl": {
+    "triangles": 17198
+  },
+  "machine.advanced_alloy_forge": {
+    "triangles": 3600
+  },
+  "machine.chemical_refinery": {
+    "triangles": 3600
+  },
+  "machine.composite_fabricator": {
+    "triangles": 3600
+  },
+  "machine.fabricator_sm": {
+    "triangles": 3600
+  },
+  "machine.reactor": {
+    "triangles": 3920
+  },
+  "machine.recycler": {
+    "triangles": 3600
+  },
+  "machine.smelter": {
+    "triangles": 3600
+  },
+  "planter.ring": {
+    "triangles": 7360
+  },
+  "planter.round": {
+    "triangles": 3120
+  },
+  "plinth.xl": {
+    "triangles": 3368
+  },
+  "plinth.xxl": {
+    "triangles": 5324
+  },
+  "prop.cabin.counter": {
+    "triangles": 2889
+  },
+  "prop.cabin.desk": {
+    "triangles": 2435
+  },
+  "prop.cabin.finds": {
+    "triangles": 2607
+  },
+  "prop.cabin.low-table.2": {
+    "triangles": 2510
+  },
+  "prop.cabin.mess.2": {
+    "triangles": 2989
+  },
+  "prop.cabin.mess.3": {
+    "triangles": 3484
+  },
+  "prop.cabin.tree": {
+    "triangles": 4184
+  },
+  "prop.props_bridge.command_station": {
+    "triangles": 24956
+  },
+  "prop.props_bridge.floor_hatch": {
+    "triangles": 3336
+  },
+  "prop.props_bridge.pilot_chair": {
+    "triangles": 3792
+  },
+  "prop.props_bridge.wall_console": {
+    "triangles": 3480
+  },
+  "prop.props_bridge.wall_console_low": {
+    "triangles": 3480
+  },
+  "prop.props_lounge.crew_chibi": {
+    "triangles": 13592
+  },
+  "prop.props_lounge.fridge_cabinet": {
+    "triangles": 2640
+  },
+  "prop.props_lounge.poster_goodcrew": {
+    "triangles": 3116
+  },
+  "prop.props_lounge.shelf_unit": {
+    "triangles": 9432
+  },
+  "prop.props_lounge.wall_locker_door": {
+    "triangles": 3888
+  },
+  "prop.props_quarters.bed_single": {
+    "triangles": 3984
+  },
+  "prop.props_quarters.bunk_bed": {
+    "triangles": 5336
+  },
+  "prop.props_walls.walls_hall_lampcol": {
+    "triangles": 3560
+  },
+  "prop.props_walls.walls_hall_screenbay": {
+    "triangles": 3240
+  },
+  "prop.props_walls.walls_lounge_alcove": {
+    "triangles": 4448
+  },
+  "prop.props_walls.walls_qb_head": {
+    "triangles": 2728
+  },
+  "prop.props_workrooms.bench_case": {
+    "triangles": 3752
+  },
+  "prop.props_workrooms.blue_case_trolley": {
+    "triangles": 5056
+  },
+  "prop.props_workrooms.cabinet_dark": {
+    "triangles": 11056
+  },
+  "prop.props_workrooms.canister_red": {
+    "triangles": 2432
+  },
+  "prop.props_workrooms.cargo_rack": {
+    "triangles": 6232
+  },
+  "prop.props_workrooms.crate_pale_vent": {
+    "triangles": 3512
+  },
+  "prop.props_workrooms.crate_small_white": {
+    "triangles": 3752
+  },
+  "prop.props_workrooms.crate_white_blue": {
+    "triangles": 3888
+  },
+  "prop.props_workrooms.crate_yellow": {
+    "triangles": 3752
+  },
+  "prop.props_workrooms.galley_floor_unit": {
+    "triangles": 3500
+  },
+  "prop.props_workrooms.grow_hood": {
+    "triangles": 3192
+  },
+  "prop.props_workrooms.hydro_locker": {
+    "triangles": 7488
+  },
+  "prop.props_workrooms.machine_small": {
+    "triangles": 7320
+  },
+  "prop.props_workrooms.machine_yellow": {
+    "triangles": 5844
+  },
+  "prop.props_workrooms.parts_chest": {
+    "triangles": 3512
+  },
+  "prop.props_workrooms.planter_row": {
+    "triangles": 3488
+  },
+  "prop.props_workrooms.robot_box": {
+    "triangles": 3704
+  },
+  "prop.props_workrooms.toolbox_tray": {
+    "triangles": 2808
+  },
+  "prop.props_workrooms.utility_console": {
+    "triangles": 2656
+  },
+  "prop.props_workrooms.utility_twin": {
+    "triangles": 7000
+  },
+  "prop.props_workrooms.workbench": {
+    "triangles": 3992
+  },
+  "rack.paint": {
+    "triangles": 3102
+  },
+  "reactor.lg": {
+    "triangles": 13580
+  },
+  "recycler/federation-md": {
+    "triangles": 17660
+  },
+  "roof.arc2.accent": {
+    "triangles": 1980
+  },
+  "roof.arc2.grate": {
+    "triangles": 5166
+  },
+  "roof.arc2.light": {
+    "triangles": 1980
+  },
+  "roof.arc2.plate": {
+    "triangles": 1980
+  },
+  "roof.arc2c.grate": {
+    "triangles": 2224
+  },
+  "roof.arc3.accent": {
+    "triangles": 4754
+  },
+  "roof.arc3.grate": {
+    "triangles": 11162
+  },
+  "roof.arc3.light": {
+    "triangles": 4754
+  },
+  "roof.arc3.plate": {
+    "triangles": 4754
+  },
+  "roof.arc3c.accent": {
+    "triangles": 2296
+  },
+  "roof.arc3c.grate": {
+    "triangles": 4276
+  },
+  "roof.arc3c.light": {
+    "triangles": 2296
+  },
+  "roof.arc3c.plate": {
+    "triangles": 2296
+  },
+  "roof.arc4.accent": {
+    "triangles": 8068
+  },
+  "roof.arc4.grate": {
+    "triangles": 19396
+  },
+  "roof.arc4.light": {
+    "triangles": 8068
+  },
+  "roof.arc4.plate": {
+    "triangles": 8068
+  },
+  "roof.arc4c.accent": {
+    "triangles": 3738
+  },
+  "roof.arc4c.grate": {
+    "triangles": 7188
+  },
+  "roof.arc4c.light": {
+    "triangles": 3738
+  },
+  "roof.arc4c.plate": {
+    "triangles": 3738
+  },
+  "roof.slope2.grate": {
+    "triangles": 2030
+  },
+  "roof.slope3.grate": {
+    "triangles": 2896
+  },
+  "roof.slope4.grate": {
+    "triangles": 3764
+  },
+  "roof.square.box": {
+    "triangles": 2880
+  },
+  "roof.square.fan": {
+    "triangles": 1824
+  },
+  "roof.square.vent": {
+    "triangles": 2712
+  },
+  "scan.bag": {
+    "triangles": 3394
+  },
+  "ship-access/r002/personnel.frame.glb": {
+    "materials": 9
+  },
+  "ship-access:cargo.2m.frame": {
+    "triangles": 4212
+  },
+  "ship-access:cargo.4m.frame": {
+    "triangles": 5940
+  },
+  "ship-access:cargo.6m.frame": {
+    "triangles": 7776
+  },
+  "ship-access:personnel.frame": {
+    "triangles": 5724
+  },
+  "ship-access:personnel.leaf": {
+    "triangles": 2624
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/bridge/prop.props_bridge.cockpit_side_panel.glb": {
+    "pictures": 3
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/bridge/prop.props_bridge.command_station.glb": {
+    "materials": 29,
+    "pictures": 14
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/bridge/prop.props_bridge.screen_box.glb": {
+    "pictures": 1
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/bridge/prop.props_bridge.wall_console.glb": {
+    "materials": 21,
+    "pictures": 7
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/bridge/prop.props_bridge.wall_console_low.glb": {
+    "materials": 21,
+    "pictures": 7
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/lounge/prop.props_lounge.coffee_table.glb": {
+    "materials": 20
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/lounge/prop.props_lounge.crew_chibi.glb": {
+    "materials": 10
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/lounge/prop.props_lounge.fridge_cabinet.glb": {
+    "materials": 9
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/lounge/prop.props_lounge.poster_goodcrew.glb": {
+    "pictures": 1
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/lounge/prop.props_lounge.shelf_unit.glb": {
+    "materials": 11
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/lounge/prop.props_lounge.wall_screen_tall.glb": {
+    "pictures": 1
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/quarters/prop.props_quarters.bunk_bed.glb": {
+    "materials": 12
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/quarters/prop.props_quarters.desk_set.glb": {
+    "materials": 22
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/quarters/prop.props_quarters.poster_planet.glb": {
+    "pictures": 1
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/quarters/prop.props_quarters.side_table_plant.glb": {
+    "materials": 14,
+    "pictures": 1
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/quarters/prop.props_quarters.wall_screen_small.glb": {
+    "pictures": 1
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/walls/prop.props_walls.walls_hall_lampcol.glb": {
+    "materials": 9
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/walls/prop.props_walls.walls_hall_mid.glb": {
+    "pictures": 1
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/walls/prop.props_walls.walls_hall_post.glb": {
+    "pictures": 1
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/walls/prop.props_walls.walls_hall_screenbay.glb": {
+    "materials": 10
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/walls/prop.props_walls.walls_qa_terminal.glb": {
+    "pictures": 1
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/walls/prop.props_walls.walls_qb_glyph.glb": {
+    "pictures": 1
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.cabinet_dark.glb": {
+    "materials": 12
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.cargo_rack.glb": {
+    "materials": 9
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.crate_white_blue.glb": {
+    "materials": 11,
+    "pictures": 1
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.fabricator.glb": {
+    "materials": 13,
+    "pictures": 1
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.galley_floor_unit.glb": {
+    "pictures": 1
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.grow_hood.glb": {
+    "materials": 20,
+    "pictures": 1
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.hydro_locker.glb": {
+    "materials": 10
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.machine_small.glb": {
+    "materials": 11
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.machine_yellow.glb": {
+    "materials": 10
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.planter_row.glb": {
+    "materials": 15
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.robot_box.glb": {
+    "materials": 9
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.utility_twin.glb": {
+    "materials": 9
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.wall_shelf_screen.glb": {
+    "pictures": 1
+  },
+  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.workbench.glb": {
+    "materials": 9
+  },
+  "smelter/federation-md": {
+    "triangles": 13508
+  },
+  "tank.4": {
+    "triangles": 2480
+  },
+  "uniform.scientist": {
+    "triangles": 4822
+  },
+  "vend.drink": {
+    "triangles": 2488
+  },
+  "wall.straight.a": {
+    "triangles": 2844
+  },
+  "wall.straight.b": {
+    "triangles": 2628
+  },
+  "wall.straight.c": {
+    "triangles": 4644
+  },
+  "wayfarer-access/r002/native.deck.glb": {
+    "materials": 216,
+    "pictures": 2
+  },
+  "wayfarer-access/r002/personnel.frame.glb": {
+    "materials": 9
+  },
+  "wayfarer-access/r002/personnel.reverse.frame.glb": {
+    "materials": 9
+  },
+  "wayfarer-access:cargo.4m.frame": {
+    "triangles": 6184
+  },
+  "wayfarer-access:native.deck": {
+    "triangles": 133165
+  },
+  "wayfarer-access:personnel.frame": {
+    "triangles": 5614
+  },
+  "wayfarer-access:personnel.leaf": {
+    "triangles": 2624
+  },
+  "wayfarer-access:personnel.reverse.frame": {
+    "triangles": 5662
+  },
+  "wayfarer-access:personnel.reverse.leaf": {
+    "triangles": 2624
+  }
+}
