@@ -32,6 +32,7 @@ import {
   stationShop,
 } from "@sidereal/content/station-shops";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
+import { STATION_WORKS } from "@sidereal/content/shop-works";
 import { shipPartSize } from "@sidereal/content/ship-part-items";
 import type { DbConnection } from "@sidereal/net";
 import {
@@ -46,11 +47,17 @@ import { levelProgress } from "@sidereal/sim/progression";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import {
   askPrice,
+  mostTaken,
+  payMany,
   payPrice,
   shelfNow,
   takesMore,
 } from "@sidereal/sim/station-economy";
-import { shopTakesBack } from "@sidereal/sim/station-shops";
+import {
+  bulkOffers,
+  bulkWorth,
+  shopTakesBack,
+} from "@sidereal/sim/station-shops";
 import {
   stationPowerAnswers,
   type StationSectionState,
@@ -215,6 +222,9 @@ export function shopStock(connection: DbConnection, now = Date.now()) {
   });
 }
 
+/** Marks a line of the Sell page that stands for all of one kind. */
+const BULK = "bulk:";
+const kg = (n: number) => `${n.toLocaleString("en-AU")} kg`;
 const reason = (e: unknown) => {
   const text = (e instanceof Error ? e.message : String(e)).trim();
   return text ? text[0]!.toUpperCase() + text.slice(1) : "The order failed";
@@ -450,9 +460,61 @@ export function openStationShopService(
               : undefined,
       };
     };
+    const taken = new Map(bulkOffers(shop!).map((o) => [o.definitionId, o]));
+    /** Ore and metal by the kilogram (#924). */
+    const bulk = [...(db.ownBulkOffers?.iter() ?? [])].flatMap(
+      ({ definitionId, quantity: have, refusal }) => {
+        const offer = taken.get(definitionId),
+          definition = inventoryDefinition(definitionId),
+          worth = definition && bulkWorth(definition);
+        if (!offer || !worth) return [];
+        const shelf = { quantity: left(offer), full: offer.full },
+          purse = trade.view.purse;
+        const room = mostTaken(worth, shelf, have, 1n << 60n),
+          most =
+            purse === undefined
+              ? room
+              : mostTaken(worth, shelf, room, BigInt(purse));
+        const credits = (units: number) =>
+          Number(payMany(worth, shelf, Math.min(units, most)));
+        const made = STATION_WORKS.find((w) => w.from === definitionId)?.to;
+        return [
+          {
+            itemId: BULK + definitionId,
+            definition,
+            credits: credits(most),
+            refusal: refusal
+              ? "Not on the cargo grid"
+              : !room
+                ? "It has enough of these"
+                : credits(most) >= 1
+                  ? undefined
+                  : most < room
+                    ? "Not enough money left here"
+                    : "Too little for one credit",
+            cargo:
+              refusal ||
+              [
+                `${kg(have)} on the cargo grid and on you.`,
+                most < have &&
+                  most &&
+                  (most < room
+                    ? `There is money for ${kg(most)} now.`
+                    : `There is room for ${kg(most)} now.`),
+                made &&
+                  `The station makes ${nameOf(inventoryDefinition(made)).toLowerCase()} for its shops out of it.`,
+              ]
+                .filter(Boolean)
+                .join(" "),
+            bulk: { have, most, credits },
+          },
+        ];
+      },
+    );
     return {
       ...front,
       ...orders.state(),
+      buysOre: !!shop!.wants,
       goods: [
         ...offers.map(({ offer, definition }) => ({
           definition,
@@ -485,6 +547,7 @@ export function openStationShopService(
       jobs: jobsOf(connection, shopId, (host.now ?? Date.now)()),
       // The server lists what any shop would take.
       resale: [
+        ...bulk,
         ...[...db.ownResaleOffers.iter()].flatMap((r) => {
           const item = carried.get(r.itemId);
           const definition = itemDefinitionOf(item) as
@@ -583,7 +646,22 @@ export function openStationShopService(
           }),
         "buy",
       ),
-    sell: (itemId: string, credits: number) => {
+    sell: (itemId: string, credits: number, units = 1) => {
+      if (itemId.startsWith(BULK)) {
+        const definitionId = itemId.slice(BULK.length);
+        return void order(
+          `Sold ${kg(units)} of ${nameOf(inventoryDefinition(definitionId)).toLowerCase()}`,
+          () =>
+            connection.reducers.sellBulkGoods({
+              shopId,
+              definitionId,
+              quantity: units,
+              expectedCredits: BigInt(credits),
+              operationId: createOperationId(),
+            }),
+          "sell",
+        );
+      }
       const stored = [
         ...(connection.db.ownCargoResaleOffers?.iter() ?? []),
       ].find((r) => r.itemId === itemId);

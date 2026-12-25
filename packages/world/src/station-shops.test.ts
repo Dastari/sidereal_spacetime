@@ -17,6 +17,7 @@ import {
   lifecycleTestTables,
 } from "./lifecycle-test-tables";
 import { gridCorner, WREN_PLAN_JSON } from "./grid-storage-test-fixture";
+import { ownBulkOffers, sellBulkGoods } from "./bulk-sale";
 import { ownCargoResaleOffers, sellShipCargo } from "./ship-cargo-sale";
 import { ownStationFreight } from "./station-freight";
 import {
@@ -765,6 +766,83 @@ describe("station shops", () => {
         expect(() => sellCargo(1n, "one")).toThrow(/ship of yours/);
         expect(aboard()).toBeTruthy();
       });
+    });
+    it("ore is sold by the kilogram out of the hold and the bag, for a falling price", () => {
+      dock();
+      const put = (id: string, over: object, source = "looted") => {
+        f.db.inventoryItem.insert({
+          ...{ id, definitionId: "iron-ore", equipmentSlot: "" },
+          ...{ x: 0, y: 0, rotated: false, quantity: 10 },
+          ...{ characterId: "", containerId: "crate-wren", ...over },
+        });
+        f.db.inventoryItemPin.insert({
+          ...{ itemId: id, definitionId: "iron-ore", itemRevision: 1n },
+          ...{ weaponRevision: 0n, source, pinnedMicros: 0n },
+        });
+      };
+      for (let i = 0; i < 30; i++) put(`ore-${i}`, { x: i });
+      const pockets = f.db.inventoryContainer
+        .iter()
+        .find((c: any) => c.characterId === "me" && c.carried);
+      put("mine", {
+        ...{ characterId: "me", containerId: pockets.id, quantity: 4 },
+      });
+      put("borrowed", { x: 30 }, "lent:some-quest");
+      expect(ownBulkOffers(f.ctx)).toEqual([
+        { definitionId: "iron-ore", quantity: 304, refusal: "" },
+      ]);
+      const sell = (
+        quantity: number,
+        credits: bigint,
+        operationId = `ore-${quantity}`,
+        shopId = "hull-and-paint",
+      ) =>
+        sellBulkGoods(f.ctx, {
+          ...{ shopId, definitionId: "iron-ore", quantity, operationId },
+          expectedCredits: credits,
+        });
+      expect(() => sell(10, 1n, "a", "weapons")).toThrow(/does not deal/);
+      expect(() => sell(1, 0n)).toThrow(/one credit/);
+      expect(() => sell(100, 60n)).toThrow(/price/);
+      expect(() => sell(305, 1n)).toThrow(/that many/);
+      const start = f.credits();
+      sell(200, 105n, "first");
+      sell(200, 105n, "first");
+      // An empty shelf pays 0.55 for one, a shelf with 200 of 1,000 pays 0.52.
+      expect(f.credits() - start).toBe(107n);
+      expect(f.shelf("hull-and-paint", "iron-ore")).toBe(200);
+      sell(104, 50n);
+      // What was lent for a quest stays, the rest is gone.
+      expect(f.items("iron-ore").map((i: any) => i.id)).toEqual(["borrowed"]);
+      expect(ownBulkOffers(f.ctx)).toEqual([]);
+      expect(
+        f.db.inventoryContainerScope.containerId.find("crate-wren").revision,
+      ).toBe(3n);
+      // Nobody can buy it back.
+      expect(() => f.buy("hull-and-paint", "iron-ore", 1, 5)).toThrow(
+        /does not sell/,
+      );
+    });
+    it("ore beside the cargo grid stays, and the shop says where it is", () => {
+      dock();
+      offGrid("locker");
+      f.db.inventoryItem.insert({
+        ...{ id: "ore", definitionId: "iron-ore", equipmentSlot: "" },
+        ...{ x: 0, y: 0, rotated: false, quantity: 10 },
+        ...{ characterId: "", containerId: "crate-wren" },
+      });
+      expect(ownBulkOffers(f.ctx)).toMatchObject([
+        {
+          quantity: 0,
+          refusal: expect.stringMatching(/^In Hold.*cargo grid$/),
+        },
+      ]);
+      expect(() =>
+        sellBulkGoods(f.ctx, {
+          ...{ shopId: "hull-and-paint", definitionId: "iron-ore" },
+          ...{ quantity: 10, expectedCredits: 1n, operationId: "x" },
+        }),
+      ).toThrow(/cargo grid$/);
     });
     it("load once the crate has room, never twice and never over its limit", () => {
       dock(900);

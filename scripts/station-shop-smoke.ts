@@ -29,6 +29,7 @@ export async function stationShopSmoke(
       tables.visibleStationShops,
       tables.visibleShopShelves,
       tables.ownResaleOffers,
+      tables.ownBulkOffers,
       tables.ownCharacterWallet,
       tables.ownInventoryState,
       tables.ownInventoryItems,
@@ -127,6 +128,18 @@ export async function stationShopSmoke(
       ["credits", "shop-buy", -price("medkit")],
       ["credits", "shop-buy", -price("drink-water")],
     ],
+  );
+  // Ore is bought at the counter that takes it, and only what is there.
+  assert.equal(c.db.ownBulkOffers.count(), 0n);
+  await assert.rejects(
+    c.reducers.sellBulkGoods({
+      shopId: "hull-and-paint",
+      definitionId: "iron-ore",
+      quantity: 10,
+      expectedCredits: 1n,
+      operationId: `${run}-ore`,
+    }),
+    /counter/,
   );
   // A patrol is handed out and paid at its own counter only, and nobody grants themselves money.
   const job = { jobId: "patrol-federation", operationId: `${run}-job` };

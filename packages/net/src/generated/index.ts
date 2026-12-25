@@ -222,6 +222,7 @@ import SaveConstructionDraftReducer from "./save_construction_draft_reducer";
 import SaveDefinitionDraftReducer from "./save_definition_draft_reducer";
 import SavePrefabShipDraftReducer from "./save_prefab_ship_draft_reducer";
 import SelectCharacterReducer from "./select_character_reducer";
+import SellBulkGoodsReducer from "./sell_bulk_goods_reducer";
 import SellContrabandReducer from "./sell_contraband_reducer";
 import SellShipCargoReducer from "./sell_ship_cargo_reducer";
 import SellShopItemReducer from "./sell_shop_item_reducer";
@@ -336,6 +337,7 @@ import OwnAuthoredFlightPhysicsRow from "./own_authored_flight_physics_table";
 import OwnAuthoredFlightPowerFittingsRow from "./own_authored_flight_power_fittings_table";
 import OwnAuthoredFlightsRow from "./own_authored_flights_table";
 import OwnBuildingMetalRow from "./own_building_metal_table";
+import OwnBulkOffersRow from "./own_bulk_offers_table";
 import OwnCargoCarriersRow from "./own_cargo_carriers_table";
 import OwnCargoGridsRow from "./own_cargo_grids_table";
 import OwnCargoResaleOffersRow from "./own_cargo_resale_offers_table";
@@ -699,6 +701,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnBuildingMetalRow),
+  ownBulkOffers: __table({
+    name: 'own_bulk_offers',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnBulkOffersRow),
   ownCargoCarriers: __table({
     name: 'own_cargo_carriers',
     indexes: [
@@ -2172,6 +2181,7 @@ const reducersSchema = __reducers(
   __reducerSchema("save_definition_draft", SaveDefinitionDraftReducer),
   __reducerSchema("save_prefab_ship_draft", SavePrefabShipDraftReducer),
   __reducerSchema("select_character", SelectCharacterReducer),
+  __reducerSchema("sell_bulk_goods", SellBulkGoodsReducer),
   __reducerSchema("sell_contraband", SellContrabandReducer),
   __reducerSchema("sell_ship_cargo", SellShipCargoReducer),
   __reducerSchema("sell_shop_item", SellShopItemReducer),

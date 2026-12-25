@@ -75,6 +75,24 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
       cargo: notOnGridText("Weapon locker", "Armory"),
     },
   ];
+  // Ore by the kilogram, where the shop takes it.
+  let ore = 640;
+  const bulk = (): ShopView["resale"] =>
+    shop.wants && ore
+      ? [
+          {
+            itemId: "bulk:iron-ore",
+            definition: inventoryDefinition("iron-ore"),
+            credits: Math.floor(ore / 2),
+            cargo: `${ore} kg on the cargo grid and on you. The station makes iron ingot for its shops out of it.`,
+            bulk: {
+              have: ore,
+              most: ore,
+              credits: (units) => Math.floor(units / 2),
+            },
+          },
+        ]
+      : [];
   const view = (): ShopView => ({
     name: shop.name,
     sign: shop.neon.text,
@@ -97,7 +115,8 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
       soldAt: o.soldAt,
       left: stock.get(wareKey(o)) ?? o.full,
     })),
-    resale: [...resale.slice(sold), ...cargo()],
+    resale: [...bulk(), ...resale.slice(sold), ...cargo()],
+    buysOre: !!shop.wants,
     trade: {
       ship: { name: "Supply ship", when: "in 2 h 10 min", brings: 9 },
       short: shop.faction ? [] : ["Escarp service rifle", "Field pack"],
@@ -144,8 +163,9 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
       };
       ui.invalidate();
     },
-    sell(id, price) {
-      if (id === "crated") crated = false;
+    sell(id, price, units) {
+      if (units) ore -= units;
+      else if (id === "crated") crated = false;
       else sold++;
       balance += price;
       ui.invalidate();
