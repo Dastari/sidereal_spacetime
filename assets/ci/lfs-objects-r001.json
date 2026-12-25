@@ -28697,6 +28697,34 @@
           "bytes": 1306888
         }
       ]
+    },
+    {
+      "path": "assets/ci/mining-r001-lfs.tar.xz",
+      "bytes": 75168,
+      "sha256": "f2642f01c88f2cdc7a9f43f8af4410fae869abd04aff26ccafa823422502fbed",
+      "status": "Floating ore, loot crate and titanium ore: proposal, not owner-approved; CI hydration only",
+      "objects": [
+        {
+          "sha256": "291d59fd58c41054b0e428c8452b5580747b7ee75d65b66d9e30544cce38d58c",
+          "bytes": 287388
+        },
+        {
+          "sha256": "5824d307d3ae7cf76238b01f27d839b0b1d504560f7434128936c9bd277db70a",
+          "bytes": 9675
+        },
+        {
+          "sha256": "607e5760315e57f54bd6792b39bc49a7bfab430df8288c23cbab5769147cf82d",
+          "bytes": 103048
+        },
+        {
+          "sha256": "94883bda33bae8c30bef1d385bc97771b3ce32841c3a4e5b1441b651e3eaed4c",
+          "bytes": 39128
+        },
+        {
+          "sha256": "95931a79a4d3cd18e1ca6e63695373c1a1dc22972f4b52400466d63e52833ca3",
+          "bytes": 233456
+        }
+      ]
     }
   ]
 }
