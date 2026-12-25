@@ -49,6 +49,13 @@ function withinLocalRange(
 
 export type MachineryState =
   "off" | "running" | "overload" | "damaged" | "firing";
+/** `level` 0 to 1. */
+export interface StoreCharge {
+  level: number;
+  charging: boolean;
+}
+/** A reactor gets up to speed, or runs down, in this time. */
+const REACTOR_START_S = 2.4;
 export type Playback = {
   /** The light of the engines, when it is not blue. */
   plume?: Color3;
@@ -60,6 +67,10 @@ export type Playback = {
   /** Carriage displacement per mount in recoil strokes. Overrides the cycle. */
   mountKicks?: ReadonlyMap<string, number>;
   mountFaults?: ReadonlyMap<string, "damaged" | "off">;
+  /** Which reactors run, by mount. One without a row follows `generating`. */
+  generators?: ReadonlyMap<string, boolean>;
+  /** What each battery and capacitor holds, by mount. */
+  charge?: ReadonlyMap<string, StoreCharge>;
   /** Normalised generation/rating and achieved thrust. Undefined means a standalone preview. */
   generating?: boolean;
   load?: number;
@@ -144,12 +155,12 @@ export function machineryMotion(
       idleWritten?: boolean;
     }
   >();
-  const spill: PointLight[] = [];
+  const spill: { light: PointLight; mount?: string }[] = [];
   const lights = new Map<
     PBRMaterial,
-    { phase: number; kind: string; fixture: boolean }
+    { phase: number; kind: string; fixture: boolean; mount?: string }
   >();
-  const rotors: { mesh: AbstractMesh; axis: Vector3 }[] = [];
+  const rotors: { mesh: AbstractMesh; axis: Vector3; mount?: string }[] = [];
   for (const mesh of meshes) {
     const m = mesh.material;
     if (!(m instanceof PBRMaterial)) continue;
@@ -171,6 +182,8 @@ export function machineryMotion(
     if (m.name === "rotor") {
       const box = mesh.getBoundingInfo().boundingBox;
       const axis = collarAxis(box.extendSize);
+      const mount: string | undefined =
+        mesh.metadata?.authoredStudy?.placementRanges?.[0]?.object;
       mesh.setPivotPoint(box.center.clone());
       // Keep the light anchored to the mount, independent of the spinning collar.
       // Limit it to local equipment and deck within its actual falloff range.
@@ -204,15 +217,16 @@ export function machineryMotion(
           `reactor-bounce:${mesh.parent?.uniqueId ?? "root"}:${mesh.uniqueId}:${spill.length}`,
         );
         mesh.onDisposeObservable.addOnce(() => light.dispose());
-        spill.push(light);
+        spill.push({ light, mount });
       }
-      rotors.push({ mesh, axis });
+      rotors.push({ mesh, axis, mount });
     }
     const match = /^(core|alarm|trace|ion)(?:\.([0-3]))?$/.exec(m.name);
     if (match)
       lights.set(m, {
         phase: Number(match[2] ?? 0),
         kind: match[1],
+        mount: mesh.metadata?.reactorLamp,
         fixture:
           !!mesh.metadata?.authoredStudy?.placementRanges?.[0]?.piece.startsWith(
             "prop.",
@@ -228,6 +242,31 @@ export function machineryMotion(
   const heat = new Color3();
   const jacket = (phase: number) =>
     0.5 + 0.5 * Math.cos(wave - (phase * Math.PI) / 2);
+  const speeds = new Map<string | undefined, number>();
+  for (const { mount } of [...rotors, ...lights.values()])
+    speeds.set(mount, -1);
+  /** 0 to 1 for every reactor, and whether one is on its way up or down. */
+  const advanceReactors = (delta: number) => {
+    let moving = false;
+    for (const [mount, before] of speeds) {
+      const runs =
+          (mount === undefined ? undefined : controls.generators?.get(mount)) ??
+          controls.generating !== false,
+        step = Math.min(0.1, Math.max(0, delta)) / REACTOR_START_S,
+        // Seen for the first time, it shows as it is.
+        now =
+          before < 0 || controls.paused
+            ? Number(runs)
+            : runs
+              ? Math.min(1, before + step)
+              : Math.max(0, before - step);
+      if (now !== before) {
+        moving = true;
+        speeds.set(mount, now);
+      }
+    }
+    return moving;
+  };
   let previousGenerating: boolean | undefined;
   let cycle = 0,
     wave = 0,
@@ -243,7 +282,9 @@ export function machineryMotion(
     const supply = controls.supply ?? 1;
     const load = state === "overload" ? 1 : fraction(controls.load ?? 0.25);
     const thrust = driveOutput(controls);
+    const starting = advanceReactors(delta);
     if (
+      !starting &&
       !sinking &&
       !controls.thrustByMount &&
       previousGenerating === controls.generating &&
@@ -255,7 +296,7 @@ export function machineryMotion(
     )
       return;
     previousGenerating = controls.generating;
-    const cold = controls.generating === false;
+    const cold = [...speeds.values()].every((speed) => speed === 0);
     previousLoad = load;
     previousThrust = thrust;
     previousSupply = supply;
@@ -323,13 +364,17 @@ export function machineryMotion(
       setGlowStrength(lamp, glow);
     }
     if (dt && !cold)
-      for (const { mesh, axis } of rotors)
-        mesh.rotate(axis, dt * (broken ? 0.08 : 0.85 + 3.75 * load));
-    for (const light of spill) {
+      for (const { mesh, axis, mount } of rotors) {
+        const speed = speeds.get(mount)!;
+        if (speed)
+          mesh.rotate(axis, dt * speed * (broken ? 0.08 : 0.85 + 3.75 * load));
+      }
+    for (const { light, mount } of spill) {
       const nextIntensity =
-        cold || state === "off"
+        state === "off"
           ? 0
-          : supply *
+          : speeds.get(mount)! *
+            supply *
             (2.4 + 2.8 * load + 2.1 * jacket(1)) *
             (broken ? fault : 1);
       light.intensity = nextIntensity;
@@ -339,12 +384,13 @@ export function machineryMotion(
       if (broken) light.diffuse.set(1, 0.11, 0.02);
       else light.diffuse.copyFrom(heat);
     }
-    for (const [m, { phase, kind, fixture }] of lights) {
+    for (const [m, { phase, kind, fixture, mount }] of lights) {
       const reactor = rotors.length > 0 && kind !== "trace" && !fixture;
       const amount = reactor ? jacket(phase) : signalLevel(state, clock, phase);
       const hot = state === "overload";
       m.albedoColor.set(0.009, 0.021, 0.044);
-      if (state === "off" || (reactor && cold)) {
+      const speed = reactor || mount ? speeds.get(mount)! : 1;
+      if (state === "off" || !speed) {
         setGlowStrength(m, 0);
         continue;
       }
@@ -368,7 +414,7 @@ export function machineryMotion(
           kind === "core" ? 0.8 + amount * 1.35 : 0.2 + amount * amount * 3.8;
       }
       if (broken) m.emissiveColor.set(1, 0.065, 0.005);
-      setGlowStrength(m, glow * supply * (broken ? fault : 1));
+      setGlowStrength(m, glow * speed * supply * (broken ? fault : 1));
     }
   };
 }

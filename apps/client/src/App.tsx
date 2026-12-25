@@ -241,6 +241,8 @@ import {
   type TipObject,
   type TipOffer,
 } from "./object-tip";
+import { onePress } from "./one-press";
+import { useShipStores } from "./ship-stores";
 import { groundTips, shipTips, spaceTips } from "./ship-tips";
 import { stationThingText } from "@sidereal/content/station-things";
 import {
@@ -1925,6 +1927,11 @@ export default function App({
       ),
     [constructionInstance?.documentJson, constructionInstance?.furnishingsJson],
   );
+  const shipStores = useShipStores(
+    ready ? c : null,
+    constructionInstance?.id,
+    prefabShip?.catalog.revision,
+  );
   const salvageBeams = useMemo(
     () => (prefabShip ? salvageProjectors(prefabShip.doc) : []),
     [prefabShip],
@@ -3348,6 +3355,7 @@ export default function App({
     return current.reducers.editShipFurnishing(request);
   }, []);
   const actionPending = useRef(false);
+  const [onePressAtATime] = useState(() => onePress(() => performance.now()));
   const [suitInput] = useState(createEvaSuitInput);
   const suitVisit = evaBody?.visitId;
   useLayoutEffect(() => {
@@ -3494,6 +3502,9 @@ export default function App({
       setError(cargoFailure(e));
     } finally {
       actionPending.current = false;
+      // The tooltip is drawn anew when the next press counts.
+      const rest = onePressAtATime.answered();
+      if (rest) setTimeout(() => gui.current?.invalidate(), rest + 20);
       setPending(false);
     }
   };
@@ -3868,6 +3879,8 @@ export default function App({
   const readTip = () => {
     // The window of a talk has the keys, and stands where the tooltip would.
     if (talk.read()) return undefined;
+    const waiting = onePressAtATime.shown();
+    if (waiting) return waiting;
     const { tipsHere, selectedObject } = live.current,
       last = lastTip.current,
       facing = view.current?.playerFacing() ?? 0,
@@ -3959,8 +3972,14 @@ export default function App({
     };
   };
   const runTip = (id: string) => {
-    const tip = readTip(),
-      command = tip?.commands.get(id),
+    const tip = readTip();
+    runCommand(tip, id);
+    // It asked the server, so nothing else is asked until the answer.
+    if (tip?.commands.has(id) && actionPending.current)
+      onePressAtATime.begin(tip, id);
+  };
+  const runCommand = (tip: ObjectTip | undefined, id: string) => {
+    const command = tip?.commands.get(id),
       current = connection.current;
     if (!tip || !command || !current || !live.current.actor?.connected) return;
     const target = tip.object.id;
@@ -5217,6 +5236,8 @@ export default function App({
                 generationW: shipPower.generationW,
                 energyJ: shipPower.energyJ,
               },
+              reactors: shipStores?.reactors,
+              stores: shipStores?.stores,
               damage: currentShipDamage?.map(
                 ({ id, objectId, hp, maxHp, revision }) => ({
                   id,

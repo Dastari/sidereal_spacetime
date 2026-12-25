@@ -1,0 +1,170 @@
+/** The light bars on the front of a battery, and the rings of a capacitor, show what it
+ * holds (#1220): they burn from the bottom, amber and then red when little is left, and a
+ * light runs up over the others while it charges. */
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { SubMesh } from "@babylonjs/core/Meshes/subMesh";
+import { markPulsing, setGlowStrength } from "../glow-strength";
+import type { Playback, StoreCharge } from "../orbital-motion";
+import { DARK_ROOM } from "./running-dark";
+
+export const isChargeLamp = (piece: string, material: string) =>
+  (piece.startsWith("module.battery.") && material.startsWith("emit_g")) ||
+  (piece.startsWith("module.capacitor.") && material.startsWith("emit_a"));
+
+export const LOW_CHARGE = 0.25;
+export const EMPTY_CHARGE = 0.1;
+const AMBER = new Color3(1, 0.42, 0.02),
+  RED = new Color3(1, 0.035, 0.012);
+/** Seconds the running light stays on one bar, and rests after the last. */
+const STEP_S = 0.42,
+  REST_S = 0.9;
+/** Two bars, or rings, never stand closer than this. */
+const GAP_M = 0.05;
+
+/** How many of `bars` burn. Whatever is left in it keeps one alight. */
+export const barsLit = (level: number, bars: number) =>
+  level <= 0 ? 0 : Math.min(bars, Math.max(1, Math.round(level * bars)));
+
+/** The bar the running light is on, above the `lit` ones. */
+export function runningBar(seconds: number, lit: number, bars: number) {
+  const dark = bars - lit,
+    at = Math.floor((seconds % (dark * STEP_S + REST_S)) / STEP_S);
+  return dark > 0 && at < dark ? lit + at : undefined;
+}
+
+/** Sorts the triangles from the bottom up and gives the first index of every bar, and the end. */
+export function chargeBars(
+  positions: ArrayLike<number>,
+  indices: ArrayLike<number>,
+): { indices: number[]; starts: number[] } {
+  const triangles = Array.from({ length: indices.length / 3 }, (_, i) => {
+    const corners = [0, 1, 2].map((c) => indices[i * 3 + c]);
+    return {
+      corners,
+      y: corners.reduce((sum, v) => sum + positions[v * 3 + 1], 0) / 3,
+    };
+  }).sort((a, b) => a.y - b.y);
+  const starts = triangles.flatMap(({ y }, i) =>
+    !i || y - triangles[i - 1].y > GAP_M ? [i * 3] : [],
+  );
+  return {
+    indices: triangles.flatMap((t) => t.corners),
+    starts: [...starts, indices.length],
+  };
+}
+
+export function storeLights(
+  meshes: readonly AbstractMesh[],
+  controls: Playback,
+) {
+  const stores = meshes.flatMap((mesh) => {
+    const mount: string | undefined = mesh.metadata?.chargeLamp,
+      lamp = mesh.material,
+      positions = mesh.getVerticesData("position"),
+      found = mesh.getIndices();
+    if (
+      !mount ||
+      !(mesh instanceof Mesh) ||
+      !(lamp instanceof PBRMaterial) ||
+      !positions ||
+      !found
+    )
+      return [];
+    const { indices, starts } = chargeBars(positions, found),
+      // The small lamps on the foot of a capacitor are no ring.
+      foot = mesh.metadata.authoredStudy.placementRanges[0].piece.startsWith(
+        "module.capacitor.",
+      )
+        ? 1
+        : 0;
+    mesh.setIndices(indices);
+    const out = lamp.clone(lamp.name + ":out"),
+      unlit = mesh.clone(mesh.name + ":out");
+    out.emissiveIntensity = 0;
+    out.albedoColor = lamp.albedoColor.scale(0.16);
+    unlit.material = out;
+    unlit.metadata = { role: mesh.metadata.role };
+    unlit.isVisible = false;
+    mesh.onDisposeObservable.addOnce(() => {
+      unlit.dispose();
+      out.dispose(false, false);
+    });
+    markPulsing(lamp);
+    const parts = (of: Mesh) => {
+      of.subMeshes = [];
+      return [0, 1].map(
+        () =>
+          new SubMesh(0, 0, positions.length / 3, 0, indices.length, of, of),
+      );
+    };
+    return [
+      {
+        mount,
+        lamp,
+        mesh,
+        unlit,
+        starts,
+        foot,
+        bars: starts.length - 1 - foot,
+        on: parts(mesh),
+        off: parts(unlit),
+        own: lamp.emissiveColor.clone(),
+        wrote: undefined as Color3 | undefined,
+        strength: lamp.emissiveIntensity,
+        shown: "",
+      },
+    ];
+  });
+  if (!stores.length) return;
+  let clock = 0;
+  return (delta: number) => {
+    clock += controls.paused ? 0 : Math.min(0.1, Math.max(0, delta));
+    for (const store of stores) {
+      const { mount, lamp, mesh, unlit, starts, foot, bars, on, off } = store;
+      const charge: StoreCharge =
+          controls.mountFaults?.get(mount) === "off"
+            ? { level: 0, charging: false }
+            : // A model on show, and a store nobody told us about, is full.
+              (controls.charge?.get(mount) ?? { level: 1, charging: false }),
+        lit = barsLit(charge.level, bars),
+        runner =
+          charge.charging && !controls.paused
+            ? runningBar(clock, lit, bars)
+            : undefined,
+        share = 1 - (1 - DARK_ROOM.screen) * (controls.darkRooms ?? 0);
+      // The theme of the ship may have painted it since.
+      if (!store.wrote?.equals(lamp.emissiveColor)) {
+        store.own.copyFrom(lamp.emissiveColor);
+        store.shown = "";
+      }
+      const colour =
+          charge.level > LOW_CHARGE || (charge.charging && !lit)
+            ? store.own
+            : charge.level > EMPTY_CHARGE
+              ? AMBER
+              : RED,
+        shown = `${lit}:${runner}:${share}:${colour === store.own ? "" : colour.r + colour.g}`;
+      if (shown === store.shown) continue;
+      store.shown = shown;
+      const cut = (part: SubMesh, from: number, to: number) => {
+        part.indexStart = starts[from];
+        part.indexCount = starts[to] - starts[from];
+      };
+      const top = foot + lit,
+        at = foot + (runner ?? lit),
+        end = foot + bars;
+      cut(on[0], lit ? 0 : foot, top);
+      cut(on[1], at, runner === undefined ? at : at + 1);
+      cut(off[0], lit ? top : 0, at);
+      cut(off[1], runner === undefined ? at : at + 1, end);
+      mesh.isVisible = lit > 0 || runner !== undefined;
+      unlit.isVisible = lit < bars;
+      lamp.emissiveColor.copyFrom(colour);
+      store.wrote = colour.clone();
+      setGlowStrength(lamp, store.strength * share);
+    }
+  };
+}

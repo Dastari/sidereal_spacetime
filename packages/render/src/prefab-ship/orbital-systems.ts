@@ -3,7 +3,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { fraction, type Playback } from "../orbital-motion";
+import { fraction, type Playback, type StoreCharge } from "../orbital-motion";
 import { advanceDark, DARK_ROOM, toDark } from "./running-dark";
 
 /** Only accepted projections for the current visit. Component damage rows
@@ -20,6 +20,9 @@ export interface ShipSystems {
     generationW: number;
     energyJ: number;
   };
+  /** Which reactors run, and what the stores hold, by object id. */
+  reactors?: ReadonlyMap<string, boolean>;
+  stores?: ReadonlyMap<string, StoreCharge>;
   damage?: readonly {
     id: string;
     objectId?: string;
@@ -34,6 +37,20 @@ const strip = (m: PBRMaterial) => /(^|-)emit_b/.test(m.name);
 const low = Color3.FromArray(DARK_ROOM.low);
 const lowBlue = (from: Color3, amount: number, out: Color3) =>
   Color3.LerpToRef(from, low, amount, out);
+
+function sameRows<T>(
+  a: ReadonlyMap<string, T> | undefined,
+  b: ReadonlyMap<string, T> | undefined,
+  same: (a: T, b: T) => boolean,
+) {
+  if (a === b) return true;
+  if (!a || !b || a.size !== b.size) return false;
+  for (const [id, row] of a) {
+    const other = b.get(id);
+    if (other === undefined || !same(row, other)) return false;
+  }
+  return true;
+}
 
 /** One view owns its playback and authored materials. Never touch the
  * scene-wide prefab slot pool, remote ships, access indicators or exhaust. */
@@ -70,7 +87,12 @@ export function shipSystems(
       pools.set(m, m.alpha);
     if (!mesh.metadata?.authoredStudy || !(m instanceof PBRMaterial)) continue;
     // The lamps of engines and guns follow the state of their own machine.
-    if (mesh.metadata?.driveSource || mesh.metadata?.gunLamp) continue;
+    if (
+      mesh.metadata?.driveSource ||
+      mesh.metadata?.gunLamp ||
+      mesh.metadata?.chargeLamp
+    )
+      continue;
     if (/^(emit_[abcgw]|scr_|SR_tex_bridge_scr)/.test(m.name)) {
       emitters.set(m, {
         intensity: m.emissiveIntensity,
@@ -136,9 +158,9 @@ export function shipSystems(
     reduced: boolean,
     inside = true,
   ) => {
-    let warningChanged = false;
+    let shown = false;
     if (previous !== state) {
-      warningChanged = warning(state?.pressureWarnings);
+      shown = warning(state?.pressureWarnings);
       const changed =
         previous?.shipId !== state?.shipId ||
         previous?.revision !== state?.revision;
@@ -178,6 +200,20 @@ export function shipSystems(
       // A changed visit or loss of the owner-only projection drops all
       // previous faults, even if the new hull uses identical mount names.
       controls.mountFaults = faults;
+      if (!sameRows(controls.generators, state?.reactors, (a, b) => a === b)) {
+        controls.generators = state?.reactors;
+        shown = true;
+      }
+      if (
+        !sameRows(
+          controls.charge,
+          state?.stores,
+          (a, b) => a.level === b.level && a.charging === b.charging,
+        )
+      ) {
+        controls.charge = state?.stores;
+        shown = true;
+      }
       previous = state;
     }
     if (reduced) hitAt = -Infinity;
@@ -223,7 +259,7 @@ export function shipSystems(
       previousLevel !== level ||
       controls.display !== display ||
       controls.paused !== reduced;
-    if (!changed) return warningChanged;
+    if (!changed) return shown;
     if (runningDark) separateLamps();
     previousLevel = level;
     wasInside = inside;
