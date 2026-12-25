@@ -14,6 +14,7 @@ import {
   type StationWays,
   type WayPlace,
 } from "@sidereal/content/station-wayfinding";
+import { stationDoorstep } from "@sidereal/sim/station-doorstep";
 import {
   hostedStation,
   stationToWing,
@@ -31,10 +32,14 @@ function waysOf(plan: StationPlan) {
 }
 function placeOf({ station: row, deck, x, y }: StationSpot) {
   const station = hostedStation(row),
-    room = station?.roomAt(deck, x, y),
+    inside = station?.roomAt(deck, x, y),
+    // On the gangway from their ship: as if at its end.
+    step =
+      station && !inside ? stationDoorstep(station, deck, [x, y]) : undefined,
+    room = step ? station?.roomAt(deck, ...step) : inside,
     wing = station?.plan.wings.find(({ id }) => id === room?.wing);
   if (!station || !room || !wing) return undefined;
-  const at = stationToWing(wing, [x, y]);
+  const at = stationToWing(wing, step ?? [x, y]);
   const here: WayPlace = { wing: wing.id, deck, room: room.id, at };
   return { plan: station.plan, here };
 }
