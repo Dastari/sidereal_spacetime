@@ -16,6 +16,7 @@ import type { ShipContents } from "./ship-build-contents";
 import type { HullPlanStatus } from "./hull-plans";
 import type { ShipBuildMode } from "./ship-build-queue";
 import type { ShipDesignUpdate } from "./ship-design-upgrade";
+import type { CrateAboard } from "./ship-crates-aboard";
 import type { ShipLock } from "./ship-refit-locks";
 import type { ShipOrder } from "./ship-order";
 import type { VesselCommand } from "./vessel-edit";
@@ -209,6 +210,8 @@ export interface ShipsAtCounter {
     droneLevel?: number;
     /** What has to stay as it is, because lines of the player are there (#1492). */
     locks?: ShipLock[];
+    /** Crates that stand on its main deck. */
+    crates?: CrateAboard[];
     /** Why it cannot be changed now, in words for the player. */
     problem: string;
   }[];

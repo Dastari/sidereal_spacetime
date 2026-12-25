@@ -36,6 +36,7 @@ import {
 } from "@sidereal/sim/ship-build-queue";
 import { metresToVoxel } from "@sidereal/sim/ship-voxel-damage";
 import { shipOrder } from "@sidereal/sim/ship-order";
+import { crateInTheWork } from "@sidereal/sim/ship-crates-aboard";
 import { addGridCrate } from "./grid-storage-test-fixture";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
@@ -1084,7 +1085,7 @@ it("builds an exterior hull tile via the drone build queue and applies it to the
 }, 120_000);
 
 it("an order that takes the floor from under a crate is refused at once, not halfway", () => {
-  const { doc } = shipPrefabBinding(db(), S)!,
+  const { doc, catalog } = shipPrefabBinding(db(), S)!,
     crates = [...db().shipCargoContainer.by_ship.filter(S)],
     hold = doc.rooms.find(
       ({ rect: r }) =>
@@ -1093,12 +1094,18 @@ it("an order that takes the floor from under a crate is refused at once, not hal
         crates[0]!.y >= r[1] &&
         crates[0]!.y < r[3],
     )!;
-  const expectedInstanceRevision = instance().revision;
+  const expectedInstanceRevision = instance().revision,
+    commands = [{ do: "room-remove" as const, id: hold.id }];
+  // The ship builder says so before anything is ordered.
+  const seen = counter().ships.find((s) => s.shipId === S)!;
+  expect(crateInTheWork(seen.crates!, doc, [{ commands }], catalog)).toMatch(
+    /in the way/,
+  );
   expect(() =>
     world.harness.withReducerTx(session.auth, (ctx) =>
       worldModule.startShipBuildQueue(ctx, {
         ...{ shipId: S, expectedInstanceRevision },
-        commandsJson: JSON.stringify([{ do: "room-remove", id: hold.id }]),
+        commandsJson: JSON.stringify(commands),
         operationId: `crate-queue-${++ops}`,
       }),
     ),

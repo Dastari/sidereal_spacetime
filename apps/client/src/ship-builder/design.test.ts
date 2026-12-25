@@ -554,6 +554,7 @@ test("what a line or own pipes need stays as it is, and the builder says why (#1
   const catalog = defaultPrefabComponentCatalog(),
     locks = [
       { room: "hold", inside: true as const, why: "A line stands here" },
+      { room: "wash", inside: true as const, why: "A line stands here" },
       { room: "eng", why: "Pipes run here" },
       { piece: "battery", why: "A cable ends here" },
     ],
@@ -567,7 +568,7 @@ test("what a line or own pipes need stays as it is, and the builder says why (#1
         () => {},
       )!;
   for (const [id, why] of [
-    ["ammo", "A line stands here"],
+    ["shower", "A line stands here"],
     ["battery", "A cable ends here"],
   ] as const) {
     expect(design.takeOut(id)[0]?.text).toBe(why);

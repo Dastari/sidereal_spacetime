@@ -20,6 +20,7 @@ import { newBuildProblem } from "@sidereal/sim/ship-build-check";
 import type { ShipsAtCounter } from "@sidereal/sim/ship-build-quote";
 import { namedShip, shipLookOf } from "@sidereal/sim/ship-look";
 import { newShipProblem } from "@sidereal/sim/ship-new";
+import { crateInTheWork } from "@sidereal/sim/ship-crates-aboard";
 import { orderCommands } from "@sidereal/sim/ship-order";
 import {
   editVessel,
@@ -501,7 +502,14 @@ export function openShipBuilder(
   const buildProblem = (now: ShipPrefabDocumentV1) =>
     isNew()
       ? newShipProblem(now, design.catalog)
-      : newBuildProblem(design.original, now, design.catalog);
+      : (newBuildProblem(design.original, now, design.catalog) ??
+        (ship.crates &&
+          crateInTheWork(
+            ship.crates,
+            design.original,
+            confirmView().steps,
+            design.catalog,
+          )));
   const walkWhenResting = () => {
     const now = design.ship,
       rests = seen === now;

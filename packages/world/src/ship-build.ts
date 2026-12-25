@@ -132,6 +132,7 @@ import {
   availableMaterialSources,
   buildDronesForShip,
   canInstantShipBuild,
+  cratesAboard,
   shipBuildMode,
 } from "./ship-build-queue";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
@@ -1199,7 +1200,8 @@ export function shipsAtCounter(
         if (!(error instanceof SenderError)) throw error;
         problem = error.message;
       }
-      const drones = buildDronesForShip(ctx, shipId, true);
+      const drones = buildDronesForShip(ctx, shipId, true),
+        crates = cratesAboard(db, shipId);
       return {
         shipId,
         name: db.ship.id.find(shipId)!.name,
@@ -1224,6 +1226,7 @@ export function shipsAtCounter(
         droneQuality: drones.quality,
         droneLevel: drones.itemLevel,
         ...(locks.length ? { locks } : {}),
+        ...(crates.length ? { crates } : {}),
         problem,
       };
     });

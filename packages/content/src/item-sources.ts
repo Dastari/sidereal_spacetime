@@ -238,6 +238,6 @@ export function missingMaterialGuidance(
   const first = missing[0]!;
   const name = plainName(first.definitionId);
   const where = describeItemWhere(first.definitionId);
-  const extra = missing.length > 1 ? ` (+${missing.length - 1} more)` : "";
+  const extra = missing.length > 1 ? ` and ${missing.length - 1} more` : "";
   return `${lead} ${first.quantity} ${name}${extra} — ${where}.`;
 }

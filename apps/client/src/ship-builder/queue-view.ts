@@ -29,6 +29,7 @@ import {
   buildQueueSteps,
   formatBuildDuration,
   parseBuildTarget,
+  type BuildQueueStep,
 } from "@sidereal/sim/ship-build-queue";
 import type { MaterialSourceBreakdown } from "@sidereal/sim/ship-build-quote";
 import {
@@ -132,6 +133,8 @@ export interface QueueConfirmSummary {
   readonly totalTimeText: string;
   readonly dronesText: string;
   readonly missingReason?: string;
+  /** What the drones do, piece by piece. */
+  readonly steps: readonly BuildQueueStep[];
   readonly reviewPatch: Pick<
     DesignerReviewProps,
     | "title"
@@ -265,6 +268,7 @@ export function queueConfirmView(
 
   return {
     lines,
+    steps,
     totalTimeText,
     dronesText,
     missingReason,

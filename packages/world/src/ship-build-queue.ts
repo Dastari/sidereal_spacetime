@@ -69,6 +69,11 @@ import {
   SHIP_BUILD_SHOP_ID,
   type MaterialSourceBreakdown,
 } from "@sidereal/sim/ship-build-quote";
+import {
+  crateInTheWay,
+  crateInTheWork,
+  type CrateAboard,
+} from "@sidereal/sim/ship-crates-aboard";
 import { sameRooms, shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
 import {
   isVoxelBreached,
@@ -893,55 +898,22 @@ export type QueueRow = NonNullable<
   ReturnType<Db["shipBuildQueue"]["shipId"]["find"]>
 >;
 
-/** Pauses a build queue while preserving exact remaining time on the current piece. */
 /**
- * What a crate aboard says to a design: every one needs the floor of a room under it and nothing
- * else in its place. Asked before anything is written, because a step that fails while the ship is
- * rebuilt would leave the queue without its next wake.
+ * The crates on the main deck. Asked before anything is written, because a step that fails while the
+ * ship is rebuilt would leave the queue without its next wake.
  */
-function crateInTheWay(
-  db: Db,
-  shipId: string,
-  before: ShipPrefabDocumentV1,
-  after: ShipPrefabDocumentV1,
-  catalog: PrefabComponentCatalog,
-): string | undefined {
-  const crates = [...db.shipCargoContainer.by_ship.filter(shipId)];
-  if (!crates.length) return undefined;
-  const stands = (doc: ShipPrefabDocumentV1) => {
-    const taken = vesselPieces(doc, catalog)
-        .filter((p) => p.kind === "part" || p.kind === "furniture")
-        .map((p) => p.rect),
-      rooms = doc.rooms.filter((r) => (r.deck ?? 0) === 0).map((r) => r.rect);
-    return ([x0, y0, x1, y1]: readonly [number, number, number, number]) =>
-      rooms.some((r) => x0 >= r[0] && y0 >= r[1] && x1 <= r[2] && y1 <= r[3]) &&
-      !taken.some(
-        (r) =>
-          x0 < r[2] - 0.01 &&
-          x1 > r[0] + 0.01 &&
-          y0 < r[3] - 0.01 &&
-          y1 > r[1] + 0.01,
-      );
-  };
-  const stood = stands(before),
-    still = stands(after);
-  for (const crate of crates) {
+export const cratesAboard = (db: Db, shipId: string): CrateAboard[] =>
+  [...db.shipCargoContainer.by_ship.filter(shipId)].flatMap((crate) => {
     const spec = cargoContainerSpec(crate.sizeClass),
       size = spec && cargoFootprintForRotation(spec, crate.quarterTurns),
-      elevation = db.constructionDeck.id.find(crate.deckId)?.elevation;
-    if (!size || planDeckOf(elevation) !== 0) continue;
-    const rect = [
-      crate.x,
-      crate.y,
-      crate.x + size.width,
-      crate.y + size.height,
-    ] as const;
-    if (stood(rect) && !still(rect))
-      return `${crate.label} is in the way. Move it first`;
-  }
-  return undefined;
-}
+      elevation = db.constructionDeck.id.find(crate.deckId)?.elevation,
+      { label, x, y } = crate;
+    return size && planDeckOf(elevation) === 0
+      ? [{ label, rect: [x, y, x + size.width, y + size.height] as const }]
+      : [];
+  });
 
+/** Pauses a build queue while preserving exact remaining time on the current piece. */
 export function pauseQueue(
   ctx: Context,
   queue: QueueRow,
@@ -1505,21 +1477,13 @@ export function startShipBuildQueue(
   );
   if (!steps.length) fail("Nothing would change");
   // Not only in the finished ship: a room that comes out takes its floor along first.
-  let standing = design;
-  for (const { commands: work } of [
-    ...db.shipCargoContainer.by_ship.filter(shipId),
-  ].length
-    ? steps
-    : []) {
-    const edit = editVessel(standing, work, {
-      catalog,
-      profile: PLAYER_PROFILE,
-    });
-    if (!edit.ok) break;
-    standing = edit.document;
-    const problem = crateInTheWay(db, shipId, design, standing, catalog);
-    if (problem) fail(problem);
-  }
+  const inTheWay = crateInTheWork(
+    cratesAboard(db, shipId),
+    design,
+    steps,
+    catalog,
+  );
+  if (inTheWay) fail(inTheWay);
 
   // Atomically reserve everything available now across hold, crates, inventory, and station stock.
   // If anything is missing, drones wait cleanly in `paused_missing_material` with plain-words guidance.
@@ -2336,7 +2300,12 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   let storage: ReturnType<typeof matchStorage>;
   try {
     storage = matchStorage(ctx, berthed, after);
-    const problem = crateInTheWay(db, shipId, design, after, catalog);
+    const problem = crateInTheWay(
+      cratesAboard(db, shipId),
+      design,
+      after,
+      catalog,
+    );
     if (problem) fail(problem);
   } catch (error) {
     if (!(error instanceof SenderError)) throw error;
