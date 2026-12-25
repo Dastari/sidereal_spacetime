@@ -106,8 +106,11 @@ test("a wild gate is a mark without a name until somebody flies near, and then i
   expect(Math.abs(ship.motion().omega)).toBeLessThan(0.05);
 
   // Taken away, with everything that somebody knew.
-  ship.move({ x: ship.motion().x + 5000 });
+  // Not while somebody is there to see it; an empty ship does not keep the gates.
   ship.stepWorldTicks(200);
+  expect(() => gates(false)).toThrow("A ship is at");
+  for (const person of [...db.character.by_ship.filter(shipId)])
+    db.character.id.update({ ...person, connected: false });
   gates(false);
   expect(
     [HOME_SYSTEM, ACUBENS.id].flatMap((id) => [

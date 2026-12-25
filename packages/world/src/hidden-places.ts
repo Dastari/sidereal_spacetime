@@ -143,9 +143,13 @@ export function setWildGates(
     throw new SenderError(
       args.on ? "The wild gates stand already" : "There are no wild gates",
     );
+  // It does not vanish before anybody's eyes. An empty ship that was left there does not mind.
   for (const gate of args.on ? [] : WILD_GATES)
-    for (const ship of shipMotionsIn(db, gate.systemId))
-      if (Math.hypot(ship.x - gate.x, ship.y - gate.y) < 500)
+    for (const ship of shipMotionsIn<ShipMotionRow>(db, gate.systemId))
+      if (
+        Math.hypot(ship.x - gate.x, ship.y - gate.y) < 500 &&
+        [...db.character.by_ship.filter(ship.shipId)].some((c) => c.connected)
+      )
         throw new SenderError(`A ship is at ${gate.name}`);
   for (const [i, gate] of WILD_GATES.entries()) {
     if (!db.worldSystem.id.find(gate.systemId))
