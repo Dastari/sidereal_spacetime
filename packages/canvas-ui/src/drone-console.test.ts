@@ -7,6 +7,7 @@ import {
 } from "./drone-console";
 import { pages } from "./station-gallery";
 import { serviceTestUi } from "./kit/test-ui";
+import type { Rect } from "./layout";
 import type { CanvasUI } from "./toolkit";
 
 const empty: DroneConsoleState = {
@@ -33,16 +34,19 @@ function open(
       close: vi.fn(),
     },
     painted: string[] = [];
-  const buttons = new Map<string, { run: () => void; off: boolean }>();
+  const buttons = new Map<
+    string,
+    { run: () => void; off: boolean; rect: Rect }
+  >();
   const ui: CanvasUI = serviceTestUi(
     {
       button: (
         id: string,
         _label: string,
-        _r: unknown,
+        rect: Rect,
         run: () => void,
         o?: { disabled?: boolean },
-      ) => void buttons.set(id, { run, off: !!o?.disabled }),
+      ) => void buttons.set(id, { run, off: !!o?.disabled, rect }),
     },
     size,
   );
@@ -81,6 +85,7 @@ function open(
       else throw Error(`${id} cannot be pressed`);
       draw();
     },
+    rect: (id: string) => buttons.get(id)?.rect,
     has: (id: string) => buttons.get(id)?.off === false,
   };
 }
@@ -118,7 +123,7 @@ test("a full arena and a far console say why nothing can be asked for", () => {
 test("Spawn and Clear are in sight on a low screen without scrolling", () => {
   const c = open({ standing: 1 }, { width: 960, height: 540 });
   for (const id of ["drone-setup-spawn", "drone-setup-clear"]) {
-    const { rect } = c.ui.hits.find((h) => h.id === id)!;
+    const rect = c.rect(id)!;
     expect(rect.y + rect.h, id).toBeLessThanOrEqual(540);
   }
   // The settings scroll above them.

@@ -480,6 +480,11 @@ export function createCanvasEntryUI(
     }
     if (l.shape === "tall") {
       shade(0, 70, 0.86, 0);
+      if (state.kind === "sign-in") {
+        // The picture goes on behind the card and gets darker towards the end.
+        shade(h * 0.55, h, 0, 0.72);
+        return;
+      }
       const edge = l.region.h;
       shade(edge - 60, edge, 0, 1);
       c.fillStyle = colors.background;
@@ -1597,6 +1602,9 @@ export function createCanvasEntryUI(
         ui.height,
         state.kind === "character" && mode !== "select",
       );
+    // Nothing stands below the sign-in card, so the picture has the whole screen.
+    if (state.kind === "sign-in")
+      l.region = { x: 0, y: 0, w: ui.width, h: ui.height };
     const id = centreId(state);
     aim(l, state, id);
     drawBackdrop(l, state);

@@ -101,12 +101,12 @@ it("goes on with the next quality when the last common one was bought", () => {
         : g,
     );
   f.paint();
-  expect(f.find("shop-buy").label).not.toMatch(/Sold out/);
+  expect(f.find("shop-buy").label).toMatch(/1,080 cr/);
   f.click("shop-buy");
   expect(f.actions.buy).toHaveBeenLastCalledWith("rifle", 1, 1080, "uncommon");
   // Who presses a quality themselves sees that one, also when it is gone.
   f.click("Common");
-  expect(f.find("shop-buy").label).toMatch(/Sold out/);
+  expect(f.find("shop-buy").label).toMatch(/720 cr/);
 });
 
 describe("quartermaster", () => {
