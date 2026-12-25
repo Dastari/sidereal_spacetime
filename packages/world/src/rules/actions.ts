@@ -1,5 +1,6 @@
 /** What rules do (#879). Each word calls the code that owns the matter, with its own checks. */
 import { RULE_LIMITS, type Action } from "@sidereal/scripting/rules";
+import { tellPlace } from "../hidden-places";
 import { raiseAlarm } from "../station-alarm";
 import { heardAt } from "../station-hearing";
 import { stationPlaceOf } from "../station-visit";
@@ -116,6 +117,8 @@ export function runAction(
         raiseAlarm(ctx, stationId, heardAt(ctx, stationId, place) ?? place);
       return;
     }
+    case "tell-place":
+      return tellPlace(ctx, characterId, action.place);
     case "play-scene":
       return void startScene(
         ctx,

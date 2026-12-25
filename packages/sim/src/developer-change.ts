@@ -21,6 +21,7 @@ export const STATION_STAGE_NAMES = {
   off: "Nobody",
   testers: "Testers",
   public: "Everybody",
+  found: "Whoever finds it",
 } as const;
 export type StationStage = keyof typeof STATION_STAGE_NAMES;
 export type VesselKind = "ship" | "station";
