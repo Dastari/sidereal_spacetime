@@ -225,6 +225,7 @@ export const UPGRADE_REFUSED_SHIP_TABLES = [
 export const UPGRADE_KEPT_SHIP_TABLES = [
   "shipPowerDevice",
   "shipDeviceSwitch",
+  "shipReactorStart",
   "shipPowerInstallation",
   "shipGravityState",
   "shipZoneState",

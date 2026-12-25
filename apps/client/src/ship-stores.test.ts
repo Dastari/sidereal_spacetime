@@ -1,0 +1,59 @@
+import { expect, test } from "vitest";
+import {
+  batteryReading,
+  batteryWarnings,
+  shipStoreReader,
+} from "./ship-stores";
+
+const read = shipStoreReader((id) => ({
+  power: {
+    generationKw: id.startsWith("reactor") ? 1800 : 0,
+    storageKwh: id.startsWith("battery") ? 100 : 0,
+  },
+}));
+const rows = (share: number, flowW: number, running = false) => [
+  {
+    shipId: "s",
+    mountId: "mount:reactor",
+    definition: "c/reactor.lg@1",
+    energyJ: 0,
+    running,
+    flowW: 0,
+  },
+  {
+    shipId: "s",
+    mountId: "mount:battery",
+    definition: "c/battery.lg@1",
+    energyJ: share * 360e6,
+    running: false,
+    flowW,
+  },
+];
+test("the helm names the battery, its charge and the time left (#1220)", () => {
+  const stores = read(rows(0.44, -528_000), "s");
+  expect(batteryReading(stores, { generationW: 0 })).toEqual({
+    source: "battery",
+    level: 0.44,
+    left: "5 min",
+  });
+  // The same picture is not drawn again.
+  expect(read(rows(0.44, -528_000), "s")).toBe(stores);
+  expect(
+    batteryReading(read(rows(0.44, 1, true), "s"), { generationW: 9 }),
+  ).toBeUndefined();
+});
+
+test("one warning at a quarter and one at a tenth, only while it drains", () => {
+  const warn = batteryWarnings(),
+    at = (share: number, flowW = -1) =>
+      warn("s", read(rows(share, flowW), "s")!.battery)?.low;
+  expect([0.4, 0.25, 0.2, 0.1, 0.05].map((share) => at(share))).toEqual([
+    undefined,
+    false,
+    undefined,
+    true,
+    undefined,
+  ]);
+  expect(at(0.3, 1)).toBeUndefined();
+  expect(at(0.24)).toBe(false);
+});

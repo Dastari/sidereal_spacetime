@@ -78,6 +78,20 @@ export const shipPropellant = table(
   },
 );
 
+/** Somebody holds the starting handle of a reactor (#1220). Gone when it runs, or when they let go. */
+export const shipReactorStart = table(
+  {
+    name: "ship_reactor_start",
+    indexes: [{ accessor: "by_ship", algorithm: "btree", columns: ["shipId"] }],
+  },
+  {
+    deviceId: t.string().primaryKey(),
+    shipId: t.string(),
+    characterId: t.string(),
+    startedMicros: t.u64(),
+  },
+);
+
 /** Physical selector state belongs to the installation, not the equipment socket.
  * No row means a normally closed circuit until its first manual operation. */
 export const shipDeviceSwitch = table(

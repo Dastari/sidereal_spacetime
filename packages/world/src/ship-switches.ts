@@ -24,6 +24,9 @@ import { constructionCollision } from "./construction-doors";
 import { canConsumeConstructionPilot } from "./construction-pilot-authority";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { bodyPose, reachNow } from "./seat-reach";
+import { REACTOR_HAND_START_MS } from "@sidereal/sim/ship-power";
+import { reactorCanRun } from "./ship-power";
+import { wakeShipPower } from "./ship-rest";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -198,7 +201,54 @@ export function setShipDeviceEnabled(
   throwSwitch(ctx, args.shipId, args.deviceId, args.enabled);
 }
 
-import { wakeShipPower } from "./ship-rest";
+type Handle = Pick<Switch, "shipId" | "mountId" | "deviceId">;
+/** The starting handle of a reactor needs no power at all, so that a ship with empty batteries is
+ * never lost (#1220). `step`: "begin", then "finish" after REACTOR_HAND_START_MS, or "cancel". */
+export function startReactorByHand(
+  ctx: Context,
+  { shipId, mountId, deviceId, step }: Handle & { step: string },
+) {
+  const now = ctx.timestamp.microsSinceUnixEpoch,
+    table = ctx.db.shipReactorStart,
+    held = table.deviceId.find(deviceId),
+    actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (step === "cancel") {
+    if (held && held.characterId === actor?.id) table.deviceId.delete(deviceId);
+    return;
+  }
+  const target = installedSwitches(ctx, now).find(
+    (s) =>
+      s.shipId === shipId && s.deviceId === deviceId && s.mountId === mountId,
+  );
+  const device = target && ctx.db.shipPowerDevice.id.find(deviceId);
+  if (
+    !actor ||
+    !target?.reachable ||
+    !device?.definition.split("/").at(-1)?.startsWith("reactor.")
+  )
+    throw new SenderError("Stand within reach of the reactor");
+  if (device.running && target.enabled)
+    throw new SenderError("This reactor is running");
+  if (!reactorCanRun(ctx, shipId, device.mountId))
+    throw new SenderError("This reactor is broken or gets no fuel");
+  if (step === "begin") {
+    const row = { deviceId, shipId, characterId: actor.id, startedMicros: now };
+    if (held) table.deviceId.update(row);
+    else table.insert(row);
+    return;
+  }
+  if (
+    step !== "finish" ||
+    held?.characterId !== actor.id ||
+    now - held.startedMicros < BigInt(REACTOR_HAND_START_MS) * 1000n
+  )
+    throw new SenderError("Hold on until the reactor starts");
+  table.deviceId.delete(deviceId);
+  throwSwitch(ctx, shipId, deviceId, true);
+  ctx.db.shipPowerDevice.id.update({ ...device, running: true });
+  wakeShipPower(ctx.db, shipId);
+}
+
 /** One switch per installed device: the panel at the engine and the ship systems
  * window turn the same one. The power step cuts supply, demand and flight from it. */
 function throwSwitch(

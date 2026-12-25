@@ -70,6 +70,7 @@ export type RunningDb = Pick<
       | "shipEnginesShown"
       | "shipPlumes"
       | "shipFuelMeter"
+      | "shipPowerMeter"
       | "shipBurnerMeter"
     >
   >;
@@ -319,7 +320,14 @@ const orderOf = (db: ReadDb, shipId: string) =>
   db.shipRunningOrder?.shipId.find(shipId);
 type RunIdDb = Pick<Db, "shipRunningOrder"> &
   Partial<
-    Pick<Db, "shipRun" | "shipPlumes" | "shipFuelMeter" | "shipBurnerMeter">
+    Pick<
+      Db,
+      | "shipRun"
+      | "shipPlumes"
+      | "shipFuelMeter"
+      | "shipPowerMeter"
+      | "shipBurnerMeter"
+    >
   >;
 function freeRunId(db: RunIdDb) {
   const named = new Set(
@@ -331,6 +339,7 @@ function freeRunId(db: RunIdDb) {
     db.shipRun,
     db.shipPlumes,
     db.shipFuelMeter,
+    db.shipPowerMeter,
     db.shipBurnerMeter,
   ] as (IdTable<{ id: number }> | undefined)[]) {
     if (!table) continue;
@@ -354,7 +363,11 @@ export function dropCompactShown(
   db: Partial<
     Pick<
       Db,
-      "shipRunningOrder" | "shipPlumes" | "shipFuelMeter" | "shipBurnerMeter"
+      | "shipRunningOrder"
+      | "shipPlumes"
+      | "shipFuelMeter"
+      | "shipPowerMeter"
+      | "shipBurnerMeter"
     >
   >,
   shipId: string,
@@ -362,7 +375,12 @@ export function dropCompactShown(
   clearTransientBurns(shipId);
   const runId = db.shipRunningOrder?.shipId.find(shipId)?.runId ?? 0;
   if (runId <= 0) return;
-  for (const table of [db.shipPlumes, db.shipFuelMeter, db.shipBurnerMeter] as (
+  for (const table of [
+    db.shipPlumes,
+    db.shipFuelMeter,
+    db.shipPowerMeter,
+    db.shipBurnerMeter,
+  ] as (
     | {
         id: {
           find(id: number): unknown;

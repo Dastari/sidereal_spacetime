@@ -42,7 +42,7 @@ import {
   type TipOffer,
 } from "./object-tip";
 import { interactionAction, interactionLabel } from "./objects";
-import { PREFAB_OBJECT_PREFIX } from "./prefab-objects";
+import { HAND_START, PREFAB_OBJECT_PREFIX } from "./prefab-objects";
 import { REFILL_SUIT_PROPELLANT } from "./suit-propellant";
 
 export const HELM_OBJECT = PREFAB_OBJECT_PREFIX + "mount:helm";
@@ -184,7 +184,8 @@ function detailOffers({ actions, distance = 0 }: ObjectDetailsState) {
     // Sent over the ship's network, from anywhere aboard.
     if (id.startsWith("repair-bay:"))
       return offer("switch", { distanceM: 0, clickOnly: true });
-    if (id.startsWith("switch:")) return offer("switch");
+    if (id.startsWith("switch:") || id.startsWith(HAND_START))
+      return offer("switch");
     return [];
   });
 }

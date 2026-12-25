@@ -12,6 +12,8 @@ import {
 } from "./ship-systems";
 
 export const POWER_STEP_SECONDS = 0.05;
+/** How long the starting handle of a reactor is held (#1220). */
+export const REACTOR_HAND_START_MS = 4000;
 export interface PowerDevice {
   id: string;
   definition: string;
@@ -25,6 +27,12 @@ export interface PowerDevice {
   dischargeW: number;
   chargeW: number;
   priority: number;
+  /** Among equal priorities, lower goes first: the computer, then the air. */
+  order?: number;
+  /** A capacitor: kept for peaks, never spent on lights, and filled first. */
+  reserve?: boolean;
+  /** What it draws beyond its rest is a peak, and may come from a capacitor. */
+  surge?: boolean;
 }
 export interface PowerDeviceState {
   id: string;
@@ -87,8 +95,54 @@ export function powerDevices(
         dischargeW: d.power.maxDischargeKw * 1000,
         chargeW: d.power.maxChargeKw * 1000,
         priority: shipPowerPriority(d),
+        ...(d.id.startsWith("computer-core.") && { order: 0 }),
+        ...(d.id.startsWith("life-support.") && { order: 1 }),
+        ...(d.id.startsWith("capacitor.") && { reserve: true }),
+        ...(SURGE.has(d.family) && { surge: true }),
       };
     });
+}
+const SURGE = new Set(["defense", "propulsion", "weapon", "utility"]);
+const byNeed = (a: PowerDevice, b: PowerDevice) =>
+  a.priority - b.priority ||
+  (a.order ?? 2) - (b.order ?? 2) ||
+  order(a.id, b.id);
+
+/** The same ship with nobody at the helm and nothing to fight: guns, sensors, cooling and tools
+ * only stay ready, the rooms run as always. Shields and engines draw what they do either way, and
+ * a laser still fills its pulse (#1220). */
+export function restingDevices(
+  devices: readonly PowerDevice[],
+): readonly PowerDevice[] {
+  return devices.map((d) => {
+    if (d.generationW > 0 || d.capacityJ > 0 || !(d.demandW > d.idleW))
+      return d;
+    // The rooms (0), and the engines (4), whose load follows their thrust.
+    if (d.priority === 0 || d.priority === 4) return d;
+    const { mountW = 0, ...rest } = d;
+    return {
+      ...rest,
+      demandW: d.definition.startsWith("laser-cannon.")
+        ? d.demandW - mountW
+        : d.idleW,
+    };
+  });
+}
+
+/** Watts a berth gives a ship whose own reactors are off: what it uses at rest, and half the speed
+ * at which its batteries and capacitors can fill (#1220). */
+export function shorePowerW(
+  devices: readonly PowerDevice[],
+  energyOf: (id: string) => number,
+) {
+  let watts = 0;
+  for (const d of devices) {
+    if (!d.alive) continue;
+    // Also enough to start a reactor.
+    watts += d.generationW > 0 ? d.idleW : d.demandW;
+    if (d.capacityJ > energyOf(d.id)) watts += d.chargeW / 2;
+  }
+  return watts;
 }
 
 /** Missing devices are empty/stopped. No implicit issue, recharge or grandfathering.
@@ -194,15 +248,28 @@ export function stepPower(
         supply[d.id] = 1;
       } else s.running = false;
     }
-    const budget = () =>
+    // Without a battery on the same net, a capacitor has to do for everything.
+    const kept = stores.some((d) => d.alive && !d.reserve)
+      ? new Set(stores.filter((d) => d.reserve))
+      : new Set<PowerDevice>();
+    const drains = [
+      ...stores.filter((d) => !kept.has(d)),
+      ...stores.filter((d) => kept.has(d)),
+    ];
+    const budget = (peak: boolean) =>
       netGeneration +
-      stores.reduce((n, d) => n + (dischargeLeft.get(d.id) ?? 0), 0);
-    const take = (amount: number) => {
+      stores.reduce(
+        (n, d) =>
+          n + (peak || !kept.has(d) ? (dischargeLeft.get(d.id) ?? 0) : 0),
+        0,
+      );
+    const take = (amount: number, peak: boolean) => {
       const generated = Math.min(netGeneration, amount);
       netGeneration -= generated;
       amount -= generated;
       row.generationJ += generated;
-      for (const d of stores) {
+      for (const d of drains) {
+        if (!peak && kept.has(d)) continue;
         const give = Math.min(dischargeLeft.get(d.id)!, amount);
         states.get(d.id)!.energyJ -= give;
         dischargeLeft.set(d.id, dischargeLeft.get(d.id)! - give);
@@ -223,8 +290,8 @@ export function stepPower(
       )
       .sort((a, b) => order(a.id, b.id))) {
       const required = d.idleW * seconds;
-      if (budget() >= required) {
-        take(required);
+      if (budget(true) >= required) {
+        take(required, true);
         row.startupJ += required;
         states.get(d.id)!.running = true;
         supply[d.id] = 1;
@@ -232,10 +299,20 @@ export function stepPower(
     }
     for (const d of members
       .filter((d) => d.alive && d.generationW === 0)
-      .sort((a, b) => a.priority - b.priority || order(a.id, b.id))) {
+      .sort(byNeed)) {
       const required = d.demandW * seconds;
-      const give = Math.min(required, budget());
-      take(give);
+      let give = Math.min(required, budget(false));
+      take(give, false);
+      if (kept.size && d.surge && give < required) {
+        // Its rest never comes from the capacitor.
+        const more = Math.min(
+          required - give,
+          Math.max(0, d.demandW - d.idleW) * seconds,
+          budget(true),
+        );
+        take(more, true);
+        give = more === required - give ? required : give + more;
+      }
       row.loadJ += give;
       supply[d.id] = required > 0 ? give / required : 1;
       if (give < required) row.brownout = true;
@@ -244,7 +321,10 @@ export function stepPower(
       if (!states.get(d.id)!.running) row.brownout = true;
     // Never discharge and recharge the same store in one solve. Charging uses running
     // generation alone; another store cannot donate energy to it as a hidden transfer.
-    for (const d of stores) {
+    for (const d of [
+      ...stores.filter((d) => d.reserve),
+      ...stores.filter((d) => !d.reserve),
+    ]) {
       const s = states.get(d.id)!;
       if (!d.alive || s.energyJ < (old.get(d.id)?.energyJ ?? 0)) continue;
       const give = Math.min(

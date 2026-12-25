@@ -47,6 +47,7 @@ import {
   ownShipSwitches,
   setShipDeviceEnabled,
   setShipEngineEnabled,
+  startReactorByHand,
 } from "./ship-switches";
 import { compileDirtyFlights } from "./construction-flight-compilation";
 import { readConstructionFlightInput } from "./construction-flight-input";
@@ -65,6 +66,7 @@ function fixture(prefab: any = prefabById("fed.s.wren")!) {
     shipVoxelDamage: "id",
     shipOperatorOperation: "operationId",
     shipDeviceSwitch: "deviceId",
+    shipReactorStart: "deviceId",
     constructionLocation: "characterId",
     constructionDeck: "id",
     characterVitals: "characterId",
@@ -74,6 +76,7 @@ function fixture(prefab: any = prefabById("fed.s.wren")!) {
     shipRun: "id",
     shipPlumes: "id",
     shipFuelMeter: "id",
+    shipPowerMeter: "id",
     shipBurnerMeter: "id",
     shieldSector: "key",
     shieldImpact: "key",
@@ -1263,6 +1266,63 @@ test("nearby owner shuts off a generator and must black-start it with real store
   expect(currentShipPower(f.ctx, "ship")!.generationW).toBe(0);
   f.tick();
   expect(currentShipPower(f.ctx, "ship")!.generationW).toBeGreaterThan(0);
+});
+test("a reactor with empty batteries starts by hand after four seconds beside it, and no other does (#1220)", () => {
+  const f = physicalSwitchFixture();
+  f.toggle("reactor", false);
+  f.charge("battery", 0);
+  f.toggle("reactor", true, 1n);
+  f.tick();
+  expect(f.device("reactor").running).toBe(false);
+  expect(currentShipPower(f.ctx, "ship")!.corePowered).toBe(false);
+  const handle = (step: string) =>
+      startReactorByHand(f.ctx, {
+        shipId: "ship",
+        mountId: "reactor",
+        deviceId: f.device("reactor").id,
+        step,
+      }),
+    wait = (ms: number) => {
+      f.ctx.timestamp = {
+        microsSinceUnixEpoch:
+          f.ctx.timestamp.microsSinceUnixEpoch + BigInt(ms) * 1000n,
+      };
+    };
+  expect(() => handle("finish")).toThrow("Hold on");
+  handle("begin");
+  wait(3900);
+  expect(() => handle("finish")).toThrow("Hold on");
+  wait(100);
+  const { localX, localY } = f.db.character.id.find("pilot");
+  f.stand(localX, localY + 40);
+  expect(() => handle("finish")).toThrow("within reach");
+  f.stand(localX, localY);
+  handle("finish");
+  f.tick();
+  f.tick();
+  expect(f.device("reactor").running).toBe(true);
+  expect(currentShipPower(f.ctx, "ship")!.corePowered).toBe(true);
+});
+test("a berth feeds a dead ship: it fills the battery and starts the reactor (#1220)", () => {
+  const f = physicalSwitchFixture();
+  f.toggle("reactor", false);
+  f.charge("battery", 0);
+  f.tick();
+  expect(currentShipPower(f.ctx, "ship")!.corePowered).toBe(false);
+  f.db.stationBerthClaim.insert({ shipId: "ship", phase: "docked" });
+  wakeShipPower(f.db, "ship");
+  f.tick();
+  expect(currentShipPower(f.ctx, "ship")!.corePowered).toBe(true);
+  const slow = f.device("battery").energyJ;
+  expect(slow).toBeGreaterThan(0);
+  f.toggle("reactor", true, 1n);
+  f.tick();
+  f.tick();
+  expect(f.device("reactor").running).toBe(true);
+  // Its own reactor fills it faster than the line from the station.
+  const before = f.device("battery").energyJ;
+  f.tick();
+  expect(f.device("battery").energyJ - before).toBeGreaterThan(slow);
 });
 test("a drive isolator removes actual IFCS authority without consuming fuel or removing fittings", () => {
   const f = physicalSwitchFixture();

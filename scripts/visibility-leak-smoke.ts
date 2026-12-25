@@ -73,6 +73,8 @@ const PRIVATE_TABLES = [
   "ship_burner_meter",
   "ship_fuel_shown",
   "ship_fuel_meter",
+  "ship_power_meter",
+  "ship_reactor_start",
   "ship_tanks_shown",
   "ship_jets_shown",
   "ship_engines_shown",

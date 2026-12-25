@@ -5,9 +5,26 @@
  * a press made just before the answer would undo it.
  */
 import type { ObjectTip } from "./object-tip";
+import { HAND_START } from "./prefab-objects";
 
 /** After the answer to a switch, no second press for this long. */
 export const SWITCH_REST_MS = 500;
+
+/** False as soon as the key is let go, or the window is left, within this time. */
+export const heldFor = (ms: number, code = "KeyE") =>
+  new Promise<boolean>((done) => {
+    const end = (held: boolean) => {
+      clearTimeout(timer);
+      removeEventListener("keyup", up);
+      removeEventListener("blur", away);
+      done(held);
+    };
+    const up = (e: KeyboardEvent) => e.code === code && end(false),
+      away = () => end(false),
+      timer = setTimeout(end, ms, true);
+    addEventListener("keyup", up);
+    addEventListener("blur", away);
+  });
 
 export function onePress(now: () => number) {
   let held: { shown: ObjectTip; toggles: boolean; until?: number } | undefined;
@@ -21,7 +38,11 @@ export function onePress(now: () => number) {
           rows: tip.rows.map(({ key: _, ...row }) => ({
             ...row,
             allowed: false,
-            ...(row.id === id && { why: "Waiting for the answer" }),
+            ...(row.id === id && {
+              why: id.startsWith(HAND_START)
+                ? "Keep holding"
+                : "Waiting for the answer",
+            }),
           })),
           commands: new Map(),
         },

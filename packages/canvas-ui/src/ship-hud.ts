@@ -43,7 +43,15 @@ export type ShipHudState = {
     powered: boolean;
   }[];
   propellant?: { remainingL: number; capacityL: number };
-  grid?: { generationW: number; demandW: number; brownout: boolean };
+  grid?: {
+    generationW: number;
+    demandW: number;
+    brownout: boolean;
+    /** Set while none of its own reactors runs. */
+    battery?:
+      | { source: "station" }
+      | { source: "battery"; level: number; left?: string };
+  };
   rearm?: ShipRearm;
   fire?: FireControl;
   weapons?: {
@@ -196,13 +204,29 @@ function shipMeters(ship: ShipHudState, mass?: number): StatusMeter[] {
             : colors.shield,
     });
   }
-  if (grid) {
+  if (grid?.battery?.source === "battery") {
+    const { level, left } = grid.battery,
+      empty = level <= 0,
+      charge = Math.round(level * 100) + "%";
+    rows.push({
+      label: empty ? "No power" : "On battery",
+      icon: "bolt",
+      fraction: level,
+      value: empty ? "Empty" : charge + (left ? " · " + left : ""),
+      color:
+        level <= 0.1
+          ? colors.signalRed
+          : level <= 0.25
+            ? palette.gold
+            : colors.energy,
+    });
+  } else if (grid) {
     // A power bar is load relative to available generation. Preserve the
     // actual demand in the text when the meter saturates during a brownout.
     const known =
       Number.isFinite(grid.demandW) && Number.isFinite(grid.generationW);
     rows.push({
-      label: "Grid",
+      label: grid.battery ? "Station power" : "Grid",
       icon: "bolt",
       fraction:
         known && grid.generationW === 0

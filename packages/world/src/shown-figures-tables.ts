@@ -69,6 +69,20 @@ export const shipFuelMeter = table(
     capacityL: t.f64(),
   },
 );
+/** Compact per-ship power as its cards show it, keyed by `ship_running_order.runId` (#1220). The
+ * lists follow `ship_running_order.stores`. Written at most once a second, by `savePowerMeter`. */
+export const shipPowerMeter = table(
+  { name: "ship_power_meter" },
+  {
+    id: t.u32().primaryKey(),
+    /** Whole percent of what fits, in joules; capacitors in steps of five. */
+    energyJ: t.array(t.f64()),
+    /** Watts into the store, or out of it when negative. Two digits. */
+    flowW: t.array(t.f32()),
+    generationW: t.f32(),
+    demandW: t.f32(),
+  },
+);
 /** Compact per-ship shown afterburner state, keyed by `ship_running_order.runId` (#558).
  * `flags`: bit 0 = requested, bit 1 = active (`mode === "burn"`), bit 2 = locked. */
 export const shipBurnerMeter = table(

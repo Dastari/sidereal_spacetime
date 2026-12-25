@@ -1,9 +1,9 @@
+/** What the picture, the cards and the helm show of the power of a ship: its batteries,
+ * capacitors and reactors (#1220). The server sends the charge in whole steps with the watts
+ * that flow, so nothing is drawn again for every joule and time left is reckoned here. */
 import { useMemo, useSyncExternalStore } from "react";
 import { tables, type DbConnection } from "@sidereal/net";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
-
-/** What the picture and the cards show of the batteries, capacitors and reactors of a ship (#1220):
- * whole steps, so that nothing is drawn again for every joule. */
 
 export interface PowerDeviceRow {
   shipId: string;
@@ -12,34 +12,39 @@ export interface PowerDeviceRow {
   definition: string;
   energyJ: number;
   running: boolean;
+  /** Watts into the store, or out of it when negative. */
+  flowW: number;
+}
+export interface StoreReading {
+  /** 0 to 1. */
+  level: number;
+  charging: boolean;
+  energyJ: number;
+  capacityJ: number;
+  flowW: number;
+  capacitor: boolean;
 }
 export interface ShipStores {
   /** Reactors by mount: does it run. */
   reactors: ReadonlyMap<string, boolean>;
   /** Batteries and capacitors by mount. */
-  stores: ReadonlyMap<string, { level: number; charging: boolean }>;
+  stores: ReadonlyMap<string, StoreReading>;
+  /** All batteries together. */
+  battery?: { level: number; energyJ: number; flowW: number };
 }
 interface PowerPart {
   power: { generationKw: number; storageKwh: number };
 }
-/** The level moves in twentieths; the last one never reads as empty while something is left. */
-const STEPS = 20;
-const steps = (share: number) =>
-  share <= 0 ? 0 : Math.min(1, Math.max(1, Math.round(share * STEPS)) / STEPS);
-/** A store that gained nothing for this long is not charging. */
-export const CHARGE_SEEN_MS = 1500;
 
 export function shipStoreReader(
   part: (component: string) => PowerPart | undefined,
 ) {
-  const seen = new Map<string, { energyJ: number; roseAt: number }>();
   const parts = new Map<string, PowerPart["power"] | undefined>();
+  const componentOf = (definition: string) =>
+    definition.split("/").at(-1)!.split("@")[0]!;
   const powerOf = (definition: string) => {
     if (!parts.has(definition))
-      parts.set(
-        definition,
-        part(definition.split("/").at(-1)!.split("@")[0])?.power,
-      );
+      parts.set(definition, part(componentOf(definition))?.power);
     return parts.get(definition);
   };
   let shown: ShipStores | undefined,
@@ -48,37 +53,185 @@ export function shipStoreReader(
   return (
     rows: Iterable<PowerDeviceRow>,
     shipId: string,
-    nowMs: number,
   ): ShipStores | undefined => {
     const reactors = new Map<string, boolean>(),
-      stores = new Map<string, { level: number; charging: boolean }>();
+      stores = new Map<string, StoreReading>();
     for (const row of rows) {
-      if (row.shipId !== shipId) continue;
-      const power = powerOf(row.definition);
+      const power = row.shipId === shipId ? powerOf(row.definition) : undefined;
       if (!power) continue;
       if (power.generationKw > 0) reactors.set(row.mountId, row.running);
       if (!(power.storageKwh > 0)) continue;
-      const id = shipId + "/" + row.mountId,
-        before = seen.get(id),
-        roseAt =
-          before && row.energyJ > before.energyJ
-            ? nowMs
-            : before && row.energyJ < before.energyJ
-              ? -Infinity
-              : (before?.roseAt ?? -Infinity),
-        level = steps(row.energyJ / (power.storageKwh * 3_600_000));
-      seen.set(id, { energyJ: row.energyJ, roseAt });
+      const capacityJ = power.storageKwh * 3_600_000,
+        { energyJ, flowW } = row;
       stores.set(row.mountId, {
-        level,
-        charging: level < 1 && nowMs - roseAt < CHARGE_SEEN_MS,
+        level: Math.max(0, Math.min(1, energyJ / capacityJ)),
+        charging: flowW > 0,
+        energyJ,
+        capacityJ,
+        flowW,
+        capacitor: componentOf(row.definition).startsWith("capacitor."),
       });
     }
     const next = JSON.stringify([shipId, [...reactors], [...stores]]);
     if (next !== key) {
       key = next;
-      shown = reactors.size || stores.size ? { reactors, stores } : undefined;
+      const batteries = [...stores.values()].filter((s) => !s.capacitor),
+        sum = (of: "energyJ" | "capacityJ" | "flowW") =>
+          batteries.reduce((all, s) => all + s[of], 0);
+      shown =
+        reactors.size || stores.size
+          ? {
+              reactors,
+              stores,
+              ...(batteries.length && {
+                battery: {
+                  level: sum("energyJ") / sum("capacityJ"),
+                  energyJ: sum("energyJ"),
+                  flowW: sum("flowW"),
+                },
+              }),
+            }
+          : undefined;
     }
     return shown;
+  };
+}
+
+/** "40 s", "5 min", "2 h 10 min": in steps that a player can read. */
+export function roughTime(seconds: number) {
+  if (seconds < 60) return `${Math.max(10, Math.round(seconds / 10) * 10)} s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const steps = Math.round(minutes / 10) * 10;
+  return steps % 60
+    ? `${Math.floor(steps / 60)} h ${steps % 60} min`
+    : `${steps / 60} h`;
+}
+/** Until it is empty, or full while it charges. Undefined when neither comes nearer. */
+export function storeTime(
+  store: Pick<StoreReading, "energyJ" | "capacityJ" | "flowW">,
+) {
+  const { energyJ, capacityJ, flowW } = store;
+  if (flowW < 0 && energyJ > 0) return roughTime(energyJ / -flowW);
+  if (flowW > 0 && energyJ < capacityJ)
+    return roughTime((capacityJ - energyJ) / flowW);
+  return undefined;
+}
+
+/** What the helm says instead of the load of the reactors, when none of them runs. */
+export function batteryReading(
+  stores: ShipStores | undefined,
+  grid: { generationW: number } | undefined,
+) {
+  if (!grid || !stores || [...stores.reactors.values()].some(Boolean))
+    return undefined;
+  // No reactor, and yet there is power: it comes through the berth.
+  if (grid.generationW > 0) return { source: "station" as const };
+  const { battery } = stores;
+  return {
+    source: "battery" as const,
+    level: battery?.level ?? 0,
+    left:
+      battery && battery.flowW < 0
+        ? roughTime(battery.energyJ / -battery.flowW)
+        : undefined,
+  };
+}
+
+const WARN_AT = [0.25, 0.1] as const;
+/** One warning each time a battery that drains falls below a quarter, and below a tenth. */
+export function batteryWarnings() {
+  let ship: string | undefined,
+    before = 1;
+  return (shipId: string, battery: ShipStores["battery"]) => {
+    if (!battery) return undefined;
+    const from = ship === shipId ? before : 1,
+      { level, flowW } = battery;
+    // Seen for the first time, it warns too if it is low and drains.
+    if (ship === shipId || flowW < 0) {
+      ship = shipId;
+      before = level;
+    }
+    if (flowW >= 0) return undefined;
+    const crossed = WARN_AT.filter((at) => from > at && level <= at).at(-1);
+    return crossed === undefined
+      ? undefined
+      : { low: crossed === WARN_AT[1], level };
+  };
+}
+
+export function batteryNotice({ low, level }: { low: boolean; level: number }) {
+  return {
+    title: low ? "Batteries almost empty" : "Batteries low",
+    lines: [
+      `${Math.round(level * 100)}% left and no reactor keeps up.`,
+      "Start a reactor, or dock at a station.",
+    ],
+  };
+}
+
+/** Lines on the card of a battery, a capacitor or a reactor. */
+export function powerCard(
+  mountId: string,
+  stores: ShipStores | undefined,
+  ratedKw: number,
+  generationW: number,
+  switchedOn: boolean | undefined,
+): {
+  stats: { label: string; value: string; meter?: number }[];
+  status?: string;
+} {
+  const store = stores?.stores.get(mountId);
+  if (store) {
+    const kw = Math.abs(store.flowW) / 1000,
+      time = storeTime(store);
+    return {
+      stats: [
+        {
+          label: "Charge",
+          value: Math.round(store.level * 100) + "%",
+          meter: store.level,
+        },
+        {
+          label: store.flowW > 0 ? "Filling" : "In use",
+          value: !store.flowW
+            ? "At rest"
+            : `${kw < 10 ? kw.toFixed(1) : Math.round(kw)} kW` +
+              (time
+                ? ` · ${store.flowW > 0 ? "full" : "empty"} in ${time}`
+                : ""),
+        },
+      ],
+      ...(store.capacitor && {
+        status: "Kept for guns, shields and the jump drive. Fills first.",
+      }),
+    };
+  }
+  const running = stores?.reactors.get(mountId);
+  if (running === undefined) return { stats: [] };
+  // The reactors of a net share its load by their size.
+  const count = [...stores!.reactors.values()].filter(Boolean).length,
+    kw = running ? Math.min(ratedKw, generationW / 1000 / count) : 0;
+  return {
+    stats: [
+      {
+        label: "Reactor",
+        value: running
+          ? "Running"
+          : switchedOn === false
+            ? "Switched off"
+            : "Stopped",
+      },
+      {
+        label: "Output now",
+        value: `${Math.round(kw)} / ${ratedKw} kW`,
+        meter: ratedKw > 0 ? kw / ratedKw : 0,
+      },
+    ],
+    ...(!running &&
+      switchedOn !== false && {
+        status: "Needs power to start, or a start by hand.",
+      }),
   };
 }
 
@@ -93,19 +246,16 @@ export function useShipStores(
     const table = connection.db.ownShipPowerDevices,
       read = shipStoreReader((id) => prefabComponentDefinition(id, revision));
     return {
-      now: () => read(table.iter(), shipId, performance.now()),
+      now: () => read(table.iter(), shipId),
       subscribe(changed: () => void) {
         table.onInsert(changed);
         table.onUpdate(changed);
         table.onDelete(changed);
         const subscription = connection
-            .subscriptionBuilder()
-            .onApplied(changed)
-            .subscribe([tables.ownShipPowerDevices]),
-          // Nothing arrives any more when a store stops charging.
-          timer = setInterval(changed, 1000);
+          .subscriptionBuilder()
+          .onApplied(changed)
+          .subscribe([tables.ownShipPowerDevices]);
         return () => {
-          clearInterval(timer);
           table.removeOnInsert(changed);
           table.removeOnUpdate(changed);
           table.removeOnDelete(changed);

@@ -19,6 +19,7 @@ import { shipPrefabBinding } from "./ship-logic";
 import { shedHull } from "./scrap";
 import { isShipLockedInTransit } from "./transit-gate";
 import { shipsActivelyDocked } from "./eva-docking";
+import { wakeShipPower } from "./ship-rest";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 const NEVER = 0xffffffffffffffffn;
@@ -119,6 +120,8 @@ export function applyShipStrike(
     victim.attacker = shipId;
     victim.untilMicros = ctx.timestamp.microsSinceUnixEpoch + 30000000n;
     save(ctx, victim);
+    // A resting ship gets its guns and shields back at once.
+    wakeShipPower(ctx.db, victimId);
   }
   return {
     damage,

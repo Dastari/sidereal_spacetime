@@ -28,6 +28,7 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { shipEngines } from "./engine-names";
+import { powerCard, type ShipStores } from "./ship-stores";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import {
   prefabComponentDefinition,
@@ -88,6 +89,10 @@ export function bayAction(row: BayStatus) {
 }
 export interface PrefabLiveState {
   repairBays?: readonly BayStatus[];
+  /** What its batteries hold and which reactors run. */
+  stores?: ShipStores;
+  /** Watts of the whole ship. */
+  generationW?: number;
   switches?: readonly {
     shipId: string;
     mountId: string;
@@ -406,6 +411,16 @@ export function prefabObjectDetails(
       t.actuatorId === `${live.shipId}:${sourceDeviceId}` ||
       t.actuatorId === sourceDeviceId,
   );
+  const flow =
+    owner && object.kind === "component"
+      ? powerCard(
+          object.id,
+          live.stores,
+          def.power.generationKw,
+          live.generationW ?? 0,
+          control ? control.enabled : undefined,
+        )
+      : undefined;
   const stats: { label: string; value: string; meter?: number }[] = [
     ...(engine ? [{ label: "Model", value: model }] : []),
     { label: "Size class", value: sizeClass },
@@ -515,6 +530,7 @@ export function prefabObjectDetails(
       value: Math.floor(tank.remainingL) + " / " + tank.capacityL + " L",
       meter: tank.remainingL / tank.capacityL,
     });
+  if (flow) stats.unshift(...flow.stats);
   stats.unshift({
     label: "Integrity",
     meter: hp / def.integrity.hp,
@@ -546,6 +562,16 @@ export function prefabObjectDetails(
       label: "Throttle",
       value: `${Math.round(throttle.throttle * 100)}%`,
     });
+  // Its switch does nothing without power to start it. The handle always works.
+  const handStart =
+    control &&
+    object.componentId?.startsWith("reactor.") &&
+    damage?.state !== "destroyed" &&
+    live.stores?.reactors.get(object.id) === false &&
+    (control.enabled ||
+      [...live.stores.stores.values()].every((s) => s.energyJ <= 0))
+      ? control
+      : undefined;
   return {
     placementId: selectedId,
     schematic: schematic(object),
@@ -560,7 +586,9 @@ export function prefabObjectDetails(
         : "Launches paused · recall ordered"
       : object.station === "pilot"
         ? "Pilot station · use the helm to fly"
-        : undefined,
+        : damage?.state === "destroyed"
+          ? undefined
+          : flow?.status,
     actions: [
       ...(bay
         ? [
@@ -578,6 +606,15 @@ export function prefabObjectDetails(
             },
           ]
         : []),
+      ...(handStart
+        ? [
+            {
+              id: HAND_START + handStart.deviceId,
+              label: "Start by hand",
+              enabled: handStart.reachable,
+            },
+          ]
+        : []),
       ...(control
         ? [
             {
@@ -585,12 +622,13 @@ export function prefabObjectDetails(
               label: control.enabled ? "Switch off" : "Switch on",
               enabled: control.reachable,
             },
-          ]
+          ].filter(() => !handStart || control.enabled)
         : []),
     ],
   };
 }
 
+export const HAND_START = "hand-start:";
 export function deviceSwitchAction(control: {
   deviceId: string;
   enabled: boolean;
