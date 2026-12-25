@@ -25,9 +25,9 @@ import { itemTriangles } from "./crew-sling";
  * body types, at the width the game draws. Packs hang behind the cloth and may
  * cover it, so they are not measured.
  *
- * Each pair is drawn in memory from 24 sides. A fault is an island of the other
- * piece that is ringed by the cloth and lies outside it, seen from the neck: a
- * collar that pokes through.
+ * Each pair is drawn in memory from 24 sides, or here from 12: each direction once, from low and
+ * from high in turn. A fault is an island of the other piece that is ringed by the cloth and lies
+ * outside it, seen from the neck: a collar that pokes through.
  *
  * After a change of models, from the root of the repository:
  *   NECKWEAR_WRITE=packages/render/src/crew/crew-neckwear.json \
@@ -50,8 +50,9 @@ const HEIGHT = 90;
 const FLOOR = 27.5;
 const MIDDLE = 34.5; // the cameras turn round this height
 const NONE = -1e9;
-const VIEWS = [0.17, 0.75].flatMap((up) =>
-  Array.from({ length: 12 }, (_, i) => {
+const VIEWS = [0.17, 0.75].flatMap((up, high) =>
+  Array.from({ length: 12 }, (_, i) => i).flatMap((i) => {
+    if (!WRITE && i % 2 !== high) return [];
     const turn = (i * Math.PI) / 6;
     return {
       ct: Math.cos(turn),

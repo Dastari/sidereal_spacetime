@@ -96,17 +96,21 @@ const VIEWS = [0.17, 0.75].flatMap((up) =>
 );
 const sides = (tri: Float32Array) =>
   VIEWS.map(([turn, up]) => draw(tri, turn, up));
+/** The pixels that the hat fills on each side; most of a picture is empty. */
+const filled = (hat: Float32Array[]) =>
+  hat.map((view) => {
+    const at: number[] = [];
+    for (let i = 0; i < view.length; i++) if (view[i] !== -Infinity) at.push(i);
+    return at;
+  });
 /** The share of the hat that the hair leaves in view, over all sides. */
-function shown(hat: Float32Array[], hair: Float32Array[]) {
+function shown(hat: Float32Array[], pixels: number[][], hair: Float32Array[]) {
   let all = 0,
     seen = 0;
-  hat.forEach((view, side) =>
-    view.forEach((z, i) => {
-      if (z === -Infinity) return;
-      all++;
-      if (z > hair[side][i]) seen++;
-    }),
-  );
+  pixels.forEach((at, side) => {
+    all += at.length;
+    for (const i of at) if (hat[side][i] > hair[side][i]) seen++;
+  });
   return seen / all;
 }
 const width = (tri: Float32Array) => {
@@ -143,9 +147,11 @@ it("shows every hat on every hairstyle, and none narrower than the head", async 
     const shape = createHash("sha1").update(tri).digest("base64");
     if (done.has(`${shape} ${part.hair_mode}`)) continue;
     done.add(`${shape} ${part.hair_mode}`);
-    const hat = sides(tri);
+    const hat = sides(tri),
+      pixels = filled(hat);
     const shares = HAIR.map(
-      (style) => [shown(hat, hair[part.hair_mode!][style]), style] as const,
+      (style) =>
+        [shown(hat, pixels, hair[part.hair_mode!][style]), style] as const,
     ).sort((a, b) => a[0] - b[0]);
     if (process.env.MEASURE)
       console.info(
