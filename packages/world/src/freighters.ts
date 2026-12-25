@@ -20,7 +20,11 @@ import {
   type DeliveryRoute,
 } from "@sidereal/content/shop-economy";
 import { SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
-import { STAR_SYSTEMS, type StarSystem } from "@sidereal/content/star-systems";
+import {
+  depotOf,
+  STAR_SYSTEMS,
+  type StarSystem,
+} from "@sidereal/content/star-systems";
 import { DEPOT_SHOP } from "@sidereal/content/service-depots";
 import { shopOffers, STATION_SHOPS } from "@sidereal/content/station-shops";
 import { ROCK_ROOM_M } from "@sidereal/sim/autopilot";
@@ -129,18 +133,22 @@ export function setFreighters(
   });
 }
 
-const DEPOTS: readonly Place[] = STAR_SYSTEMS.map(
-  ({ id, depot: { id: stationId, x, y }, supplyWay: way }) => ({
-    ...{ stationId, systemId: id, x, y, way },
-  }),
-);
+/** The depots where they stand in the world: each goes where its gate goes. */
+const depotsIn = (db: Db): Place[] =>
+  STAR_SYSTEMS.map(({ id, depot, supplyWay: way }) => {
+    const gates = db.transitGateStructure?.gateId,
+      { x, y } = depotOf(id, (gate) => gates?.find(gate)) ?? depot;
+    return { stationId: depot.id, systemId: id, x, y, way };
+  });
 const hosted = (host: Host): Place => ({
   ...{ stationId: host.stationId, systemId: host.systemId },
   ...{ x: host.x, y: host.y, host },
 });
 function placeOf(db: Db, stationId: string) {
   const host = db.stationPlanHost.stationId.find(stationId);
-  return host ? hosted(host) : DEPOTS.find((d) => d.stationId === stationId);
+  return host
+    ? hosted(host)
+    : depotsIn(db).find((d) => d.stationId === stationId);
 }
 
 /** What the shops say about the ship of this visit, besides its time. */
@@ -330,7 +338,7 @@ export function stepFreighters(ctx: Context, previous: bigint | undefined) {
         db.freighterTrip.id.delete(trip.id);
   if (!isOn(db)) return;
   const hosts = [...db.stationPlanHost.iter()].filter((h) => h.stage !== "off");
-  for (const place of [...hosts.map(hosted), ...DEPOTS])
+  for (const place of [...hosts.map(hosted), ...depotsIn(db)])
     for (const delivery of deliveriesOf(ctx, place.stationId))
       wake(ctx, place, delivery, players);
 }
