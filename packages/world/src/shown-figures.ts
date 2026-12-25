@@ -41,6 +41,7 @@ type Shown =
   | "shipEnginesShown"
   | "shipPlumes"
   | "shipFuelMeter"
+  | "shipPowerMeter"
   | "shipBurnerMeter";
 /** Small databases of older tests have none of these tables. */
 type ShownDb = Partial<Pick<Db, Shown>>;
@@ -245,6 +246,54 @@ export function shownTanks(db: ReadDb, shipId: string): ShownTank[] {
   return shown
     ? (JSON.parse(shown.tanksJson) as ShownTank[])
     : tanksOf(db, shipId, fuelIn(db, shipId));
+}
+
+/** Two digits: 1234 is 1200. */
+const twoDigits = (watts: number) => Number(watts.toPrecision(2));
+const chargeSteps = (energyJ: number, capacityJ: number, steps: number) =>
+  energyJ <= 0
+    ? 0
+    : (Math.max(1, Math.round((energyJ / capacityJ) * steps)) / steps) *
+      capacityJ;
+/** What the cards, the lamps on the batteries and the helm show of a ship's stores. `now` writes a
+ * change at once; otherwise it waits for the ship's own tick of the second. */
+export function savePowerMeter(
+  db: object,
+  shipId: string,
+  stores: readonly {
+    energyJ: number;
+    capacityJ: number;
+    flowW: number;
+    reserve: boolean;
+  }[],
+  tick: bigint,
+  now: boolean,
+) {
+  const { shipPowerMeter, shipRunningOrder } = db as ShownDb & RunningDb;
+  if (!shipPowerMeter || !shipRunningOrder) return;
+  const id = ensureRunId(db as RunningDb, shipId);
+  if (!now && tick % 20n !== BigInt(id % 20)) return;
+  showById(shipPowerMeter, {
+    id,
+    energyJ: stores.map((s) =>
+      chargeSteps(s.energyJ, s.capacityJ, s.reserve ? 20 : 100),
+    ),
+    flowW: stores.map((s) => Math.fround(twoDigits(s.flowW))),
+  });
+}
+/** The stores by device. Undefined for a ship that was not solved since #1220. */
+export function shownPower(db: ReadDb, shipId: string) {
+  if (!remembers(db)) return undefined;
+  const order = orderOf(db, shipId),
+    row = order?.runId ? db.shipPowerMeter?.id.find(order.runId) : undefined;
+  if (!order || !row || row.energyJ.length !== order.stores.length)
+    return undefined;
+  return new Map(
+    order.stores.map((id, i) => [
+      id,
+      { energyJ: row.energyJ[i]!, flowW: row.flowW[i] ?? 0 },
+    ]),
+  );
 }
 
 /** Steps of a plume's strength that others can see (#558: 8 levels cut log churn in half). */

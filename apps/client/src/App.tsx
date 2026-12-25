@@ -119,6 +119,7 @@ import {
   PREFAB_OBJECT_PREFIX,
   prefabObjectDetails,
   bayAction,
+  HAND_START,
   deviceSwitchAction,
   prefabObjectName,
   prefabShipOf,
@@ -254,6 +255,14 @@ import {
   type TipObject,
   type TipOffer,
 } from "./object-tip";
+import { heldFor, onePress } from "./one-press";
+import { REACTOR_HAND_START_MS } from "@sidereal/sim/ship-power";
+import {
+  batteryNotice,
+  batteryReading,
+  batteryWarnings,
+  useShipStores,
+} from "./ship-stores";
 import { groundTips, shipTips, spaceTips } from "./ship-tips";
 import { stationThingText } from "@sidereal/content/station-things";
 import {
@@ -1978,6 +1987,24 @@ export default function App({
       ),
     [constructionInstance?.documentJson, constructionInstance?.furnishingsJson],
   );
+  const shipStores = useShipStores(
+    ready ? c : null,
+    constructionInstance?.id,
+    prefabShip?.catalog.revision,
+  );
+  const [batteryNews, setBatteryNews] =
+    useState<ReturnType<typeof batteryNotice>>();
+  const [warnOfBattery] = useState(batteryWarnings);
+  const batteryShip = constructionInstance?.id;
+  useEffect(() => {
+    const news = batteryShip && warnOfBattery(batteryShip, shipStores?.battery);
+    if (news) setBatteryNews(batteryNotice(news));
+  }, [batteryShip, shipStores, warnOfBattery]);
+  useEffect(() => {
+    if (!batteryNews) return;
+    const timer = setTimeout(setBatteryNews, 12_000, undefined);
+    return () => clearTimeout(timer);
+  }, [batteryNews]);
   const salvageBeams = useMemo(
     () => (prefabShip ? salvageProjectors(prefabShip.doc) : []),
     [prefabShip],
@@ -2044,6 +2071,8 @@ export default function App({
                   (t) => t.shipId === ship.id,
                 ),
                 switches: [...c.db.ownShipSwitches.iter()],
+                stores: shipStores,
+                generationW: shipPower?.generationW,
                 repairBays: [...c.db.ownRepairBays.iter()],
                 powerFittings: [
                   ...c.db.ownAuthoredFlightPowerFittings.iter(),
@@ -2730,6 +2759,7 @@ export default function App({
     contextNotice:
       assignment.notice ??
       autopilotNotice(ship?.id, shipOrder) ??
+      batteryNews ??
       activeMiningNotice(c?.db, actor?.shipId) ??
       (outsideViewHint && !outsideView ? OUTSIDE_VIEW_HINT : undefined) ??
       airlockNotice(logicRows, logicShipId, logicModel, aboardPoint) ??
@@ -2840,7 +2870,12 @@ export default function App({
             ready && c
               ? (c.db.ownShipPropellant.shipId.find(actor.shipId) ?? undefined)
               : undefined,
-          grid: shipPower,
+          grid: shipPower && {
+            generationW: shipPower.generationW,
+            demandW: shipPower.demandW,
+            brownout: shipPower.brownout,
+            battery: batteryReading(shipStores, shipPower),
+          },
           weapons: seated && ready && prefabShip ? weapons : undefined,
           fire:
             seated && ready && prefabShip && helmMounts.length
@@ -3490,6 +3525,7 @@ export default function App({
     return current.reducers.editShipFurnishing(request);
   }, []);
   const actionPending = useRef(false);
+  const [onePressAtATime] = useState(() => onePress(() => performance.now()));
   const [suitInput] = useState(createEvaSuitInput);
   const suitVisit = evaBody?.visitId;
   useLayoutEffect(() => {
@@ -3673,6 +3709,9 @@ export default function App({
       setError(cargoFailure(e));
     } finally {
       actionPending.current = false;
+      // The tooltip is drawn anew when the next press counts.
+      const rest = onePressAtATime.answered();
+      if (rest) setTimeout(() => gui.current?.invalidate(), rest + 20);
       setPending(false);
     }
   };
@@ -3821,6 +3860,39 @@ export default function App({
           expectedRevision: bay.revision,
         }),
       );
+      return;
+    }
+    if (action.startsWith(HAND_START)) {
+      const control =
+        connectionNow?.isActive &&
+        [...connectionNow.db.ownShipSwitches.iter()].find(
+          (row) =>
+            row.shipId === live.current.actor?.shipId &&
+            row.deviceId === action.slice(HAND_START.length) &&
+            row.reachable,
+        );
+      if (!control) return;
+      const { shipId, mountId, deviceId } = control,
+        turn = (step: string) =>
+          connectionNow.reducers.startReactorByHand({
+            shipId,
+            mountId,
+            deviceId,
+            step,
+          });
+      void perform(async () => {
+        // Let go while the first answer is still open, and it is over too.
+        const held = heldFor(REACTOR_HAND_START_MS + 100);
+        await turn("begin");
+        const from = performance.now();
+        if (!(await held)) return void (await turn("cancel"));
+        // The server counts from its own clock, which began a little later.
+        const short = REACTOR_HAND_START_MS + 100 - (performance.now() - from);
+        if (short > 0 && !(await heldFor(short)))
+          return void (await turn("cancel"));
+        await turn("finish");
+        gameAudio.play("engine-switch", 0.69);
+      });
       return;
     }
     if (action.startsWith("switch:")) {
@@ -4052,6 +4124,8 @@ export default function App({
   const readTip = () => {
     // The window of a talk has the keys, and stands where the tooltip would.
     if (talk.read()) return undefined;
+    const waiting = onePressAtATime.shown();
+    if (waiting) return waiting;
     const { tipsHere, selectedObject } = live.current,
       last = lastTip.current,
       facing = view.current?.playerFacing() ?? 0,
@@ -4144,8 +4218,14 @@ export default function App({
     };
   };
   const runTip = (id: string) => {
-    const tip = readTip(),
-      command = tip?.commands.get(id),
+    const tip = readTip();
+    runCommand(tip, id);
+    // It asked the server, so nothing else is asked until the answer.
+    if (tip?.commands.has(id) && actionPending.current)
+      onePressAtATime.begin(tip, id);
+  };
+  const runCommand = (tip: ObjectTip | undefined, id: string) => {
+    const command = tip?.commands.get(id),
       current = connection.current;
     if (
       !command &&
@@ -5512,6 +5592,8 @@ export default function App({
                 generationW: shipPower.generationW,
                 energyJ: shipPower.energyJ,
               },
+              reactors: shipStores?.reactors,
+              stores: shipStores?.stores,
               damage: currentShipDamage?.map(
                 ({ id, objectId, hp, maxHp, revision }) => ({
                   id,

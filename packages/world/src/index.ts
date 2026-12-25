@@ -40,6 +40,7 @@ import {
   shipBurnerMeter,
   shipBurnerShown,
   shipFuelMeter,
+  shipPowerMeter,
   shipFuelShown,
   shipEnginesShown,
   shipJetsShown,
@@ -523,6 +524,7 @@ import {
   shipPropellant,
   shipPowerDevice,
   shipDeviceSwitch,
+  shipReactorStart,
   shipPowerInstallation,
   shipPowerClock,
   shipPowerState,
@@ -1061,6 +1063,7 @@ const db = schema(
     shipPropellant,
     shipPowerDevice,
     shipDeviceSwitch,
+    shipReactorStart,
     shipPowerInstallation,
     shipPowerClock,
     shipPowerState,
@@ -1125,6 +1128,7 @@ const db = schema(
     shipBurnerMeter,
     shipFuelShown,
     shipFuelMeter,
+    shipPowerMeter,
     shipTanksShown,
     shipJetsShown,
     shipEnginesShown,
@@ -3060,6 +3064,16 @@ export const setShipDeviceEnabled = db.reducer(
     expectedRevision: t.u64(),
   },
   auth.gameAction(shipSwitches.setShipDeviceEnabled, true),
+);
+/** The starting handle of a reactor: "begin", "finish" after four seconds, or "cancel" (#1220). */
+export const startReactorByHand = db.reducer(
+  {
+    shipId: t.string(),
+    mountId: t.string(),
+    deviceId: t.string(),
+    step: t.string(),
+  },
+  auth.gameAction(alive(shipSwitches.startReactorByHand)),
 );
 /** Turns one engine or thruster on or off from the ship systems window. */
 export const setShipEngineEnabled = db.reducer(

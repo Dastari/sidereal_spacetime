@@ -4916,6 +4916,7 @@ export const ShipPowerDeviceStatus = __t.object("ShipPowerDeviceStatus", {
   definition: __t.string(),
   energyJ: __t.f64(),
   running: __t.bool(),
+  flowW: __t.f64(),
 });
 export type ShipPowerDeviceStatus = __Infer<typeof ShipPowerDeviceStatus>;
 
@@ -4937,6 +4938,13 @@ export const ShipPowerLevel = __t.object("ShipPowerLevel", {
   supplyJson: __t.string(),
 });
 export type ShipPowerLevel = __Infer<typeof ShipPowerLevel>;
+
+export const ShipPowerMeter = __t.object("ShipPowerMeter", {
+  id: __t.u32(),
+  energyJ: __t.array(__t.f64()),
+  flowW: __t.array(__t.f32()),
+});
+export type ShipPowerMeter = __Infer<typeof ShipPowerMeter>;
 
 export const ShipPowerState = __t.object("ShipPowerState", {
   shipId: __t.string(),
@@ -5010,6 +5018,14 @@ export const ShipRailChargeStatus = __t.object("ShipRailChargeStatus", {
   readyMicros: __t.u64(),
 });
 export type ShipRailChargeStatus = __Infer<typeof ShipRailChargeStatus>;
+
+export const ShipReactorStart = __t.object("ShipReactorStart", {
+  deviceId: __t.string(),
+  shipId: __t.string(),
+  characterId: __t.string(),
+  startedMicros: __t.u64(),
+});
+export type ShipReactorStart = __Infer<typeof ShipReactorStart>;
 
 export const ShipRearmStation = __t.object("ShipRearmStation", {
   shipId: __t.string(),

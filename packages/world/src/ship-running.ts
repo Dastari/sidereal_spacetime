@@ -72,6 +72,7 @@ export type RunningDb = Pick<
       | "shipEnginesShown"
       | "shipPlumes"
       | "shipFuelMeter"
+      | "shipPowerMeter"
       | "shipBurnerMeter"
     >
   >;
@@ -244,6 +245,11 @@ export function tanksOf(
     return remainingL === undefined ? row : { ...row, remainingL };
   });
 }
+/** The installed power devices of a ship, without what they store now: `energyJ` may be old. */
+export const fittedDevices = (
+  db: { shipPowerDevice: List<Device> },
+  shipId: string,
+) => [...db.shipPowerDevice.by_ship.filter(shipId)];
 /** The installed power devices of a ship and what each of them stores now. */
 export function devicesOf(
   db: ReadDb & { shipPowerDevice: List<Device> },
@@ -348,7 +354,14 @@ export function saveOrder(
 }
 type RunIdDb = Pick<Db, "shipRunningOrder"> &
   Partial<
-    Pick<Db, "shipRun" | "shipPlumes" | "shipFuelMeter" | "shipBurnerMeter">
+    Pick<
+      Db,
+      | "shipRun"
+      | "shipPlumes"
+      | "shipFuelMeter"
+      | "shipPowerMeter"
+      | "shipBurnerMeter"
+    >
   >;
 function freeRunId(db: RunIdDb) {
   const named = new Set(
@@ -360,6 +373,7 @@ function freeRunId(db: RunIdDb) {
     db.shipRun,
     db.shipPlumes,
     db.shipFuelMeter,
+    db.shipPowerMeter,
     db.shipBurnerMeter,
   ] as (IdTable<{ id: number }> | undefined)[]) {
     if (!table) continue;
@@ -383,7 +397,11 @@ export function dropCompactShown(
   db: Partial<
     Pick<
       Db,
-      "shipRunningOrder" | "shipPlumes" | "shipFuelMeter" | "shipBurnerMeter"
+      | "shipRunningOrder"
+      | "shipPlumes"
+      | "shipFuelMeter"
+      | "shipPowerMeter"
+      | "shipBurnerMeter"
     >
   >,
   shipId: string,
@@ -392,7 +410,12 @@ export function dropCompactShown(
   const runId = orderOf(db, shipId)?.runId ?? 0;
   if (runId <= 0) return;
   noteChange(db, JETS);
-  for (const table of [db.shipPlumes, db.shipFuelMeter, db.shipBurnerMeter] as (
+  for (const table of [
+    db.shipPlumes,
+    db.shipFuelMeter,
+    db.shipPowerMeter,
+    db.shipBurnerMeter,
+  ] as (
     | {
         id: {
           find(id: number): unknown;

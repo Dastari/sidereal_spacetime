@@ -229,6 +229,7 @@ export const UPGRADE_KEPT_SHIP_TABLES = [
   "shipIssue",
   "shipPowerDevice",
   "shipDeviceSwitch",
+  "shipReactorStart",
   "shipPowerInstallation",
   "shipGravityState",
   "shipZoneState",

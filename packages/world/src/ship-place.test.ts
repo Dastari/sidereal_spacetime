@@ -36,12 +36,18 @@ const TABLES = [
   "shipBurnerMeter",
   "shipFuelShown",
   "shipFuelMeter",
+  "shipPowerMeter",
   "shipTanksShown",
   "scannerSight",
   "viewMark",
 ] as const;
 const json = (value: unknown) =>
   JSON.stringify(value, (_key, v) => (typeof v === "bigint" ? `${v}n` : v));
+/** The charge of a store is shown once a second, so between two showings it is not the same. */
+const exact = (view: string, rows: string) =>
+  view === "ownShipPowerDevices"
+    ? rows.replace(/"(energyJ|flowW)":[^,}]+/g, "")
+    : rows;
 /** Reports every row a view gets to see, by its content. */
 function watched(ctx: any, read: (row: string) => void) {
   const seen = <T>(row: T) => {
@@ -134,7 +140,11 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       }
       for (const who of NAMES) {
         // Without the rows views measure and check the clock for themselves, as before #512.
-        const ask = comparing(harness.viewContext(sessions[who].auth), TABLES);
+        const ask = comparing(
+          harness.viewContext(sessions[who].auth),
+          TABLES,
+          exact,
+        );
         for (const name of VIEW_NAMES) {
           const { now, same } = ask(name);
           if (!same || now.startsWith("threw"))
@@ -465,7 +475,8 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
               name === "systemPlace" ||
               name === "viewMark" ||
               name === "shipBurnerMeter" ||
-              name === "shipFuelMeter"
+              name === "shipFuelMeter" ||
+              name === "shipPowerMeter"
                 ? "id"
                 : name === "spaceContacts" || name === "scannerSight"
                   ? "observerId"

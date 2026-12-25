@@ -48,7 +48,12 @@ export function answer(name: string, ctx: object) {
  * Asks views what they show, with and without some tables. A view that never looks at one of them
  * cannot differ, so it is asked once.
  */
-export function comparing(ctx: any, hidden: readonly string[]) {
+export function comparing(
+  ctx: any,
+  hidden: readonly string[],
+  /** What of an answer must agree; without it, all of it. */
+  exact = (_view: string, rows: string) => rows,
+) {
   let looked = false;
   const noting = {
     ...ctx,
@@ -72,7 +77,10 @@ export function comparing(ctx: any, hidden: readonly string[]) {
   return (name: string) => {
     looked = false;
     const now = answer(name, noting);
-    return { now, same: !looked || now === answer(name, without) };
+    return {
+      now,
+      same: !looked || exact(name, now) === exact(name, answer(name, without)),
+    };
   };
 }
 

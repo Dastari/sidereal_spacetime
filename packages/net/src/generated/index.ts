@@ -259,6 +259,7 @@ import StartHandRepairReducer from "./start_hand_repair_reducer";
 import StartMakingReducer from "./start_making_reducer";
 import StartMiningRockReducer from "./start_mining_rock_reducer";
 import StartShipAutopilotReducer from "./start_ship_autopilot_reducer";
+import StartReactorByHandReducer from "./start_reactor_by_hand_reducer";
 import StartShipBuildQueueReducer from "./start_ship_build_queue_reducer";
 import StartShipRepairQueueReducer from "./start_ship_repair_queue_reducer";
 import StartStudyReducer from "./start_study_reducer";
@@ -2197,6 +2198,7 @@ const reducersSchema = __reducers(
   __reducerSchema("start_making", StartMakingReducer),
   __reducerSchema("start_mining_rock", StartMiningRockReducer),
   __reducerSchema("start_ship_autopilot", StartShipAutopilotReducer),
+  __reducerSchema("start_reactor_by_hand", StartReactorByHandReducer),
   __reducerSchema("start_ship_build_queue", StartShipBuildQueueReducer),
   __reducerSchema("start_ship_repair_queue", StartShipRepairQueueReducer),
   __reducerSchema("start_study", StartStudyReducer),
