@@ -280,6 +280,7 @@
     "./ship-service-routes": "./src/ship-service-routes.ts",
     "./transit-gate": "./src/transit-gate.ts",
     "./jump-gate": "./src/jump-gate.ts",
+    "./ship-lamps": "./src/ship-lamps.ts",
     "./gate-place": "./src/gate-place.ts",
     "./jump-travel": "./src/jump-travel.ts",
     "./jump-drive": "./src/jump-drive.ts",

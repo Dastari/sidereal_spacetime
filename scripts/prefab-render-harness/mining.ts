@@ -5,7 +5,11 @@
  *   __mining.bodies = [...]; __mining.camera = {at: [x, y, height], radius, beta, alpha}
  *   __mining.course(t) sets one moment of the ship that mines; `__mining.plain` is the plain version.
  */
-import { createWorld, type SceneState } from "@sidereal/render";
+import {
+  createWorld,
+  type SceneState,
+  type ShipLampState,
+} from "@sidereal/render";
 import type { Scene } from "@babylonjs/core/scene";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabById } from "@sidereal/content/prefabs";
@@ -254,7 +258,12 @@ function carved(
 }
 
 async function main() {
-  const doc = prefabById(q.get("prefab") ?? "ind.m.mule-plan")!,
+  const plan = prefabById(q.get("prefab") ?? "ind.m.mule-plan")!,
+    // `fit`: parts put on that plan, `[{"id":"lamp","component":"front-light.sm",...}]`.
+    doc = {
+      ...plan,
+      mounts: [...plan.mounts, ...JSON.parse(q.get("fit") ?? "[]")],
+    } as typeof plan,
     ship = prefabConstructionDocument(doc, defaultPrefabComponentCatalog()),
     lasers = miningLasers(doc);
   let scene: Scene, played: { key: string; moments: Moment[] } | undefined;
@@ -264,6 +273,11 @@ async function main() {
     beams: [] as NonNullable<SceneState["mining"]>["beams"],
     rocks: [] as NonNullable<SceneState["mining"]>["rocks"],
     ship: { x: 0, y: 0, heading: 0 },
+    /** Lamps by ship, `own` for the ship on the page: `{front, spot, heading}`. */
+    lamps: new Map<string, ShipLampState>(),
+    /** Fog as the game has it: a field round the ship. */
+    region: undefined as SceneState["spaceRegion"],
+    vista: undefined as string | undefined,
     plain: false,
     camera: { at: [0, 0, 0], radius: 60, beta: 0.5, alpha: -Math.PI / 2 },
     lasers,
@@ -276,6 +290,8 @@ async function main() {
         reducedMotion: mining.plain,
         salvagePiles: mining.piles,
         mountShipId: "own",
+        spaceRegion: mining.region,
+        vistaId: mining.vista,
         mining: { beams: mining.beams, rocks: mining.rocks },
       });
       world.update({ ...state });
@@ -362,7 +378,7 @@ async function main() {
     rock: reviewRock,
   });
   const world = await createWorld(canvas, () => {}, {
-    sharedWorld: { bodies: () => mining.bodies },
+    sharedWorld: { bodies: () => mining.bodies, lamps: () => mining.lamps },
     construction: {
       instanceId: ship.layout.id,
       documentJson: JSON.stringify(ship),

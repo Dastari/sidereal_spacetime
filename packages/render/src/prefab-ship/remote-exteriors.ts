@@ -1022,13 +1022,13 @@ export function createRemoteShipExteriors(
     },
     /** Every ship drawn as a hull this frame, with its public design. */
     *hulls() {
-      for (const { root, prototype, full, proxy } of entries.values())
+      for (const [id, { root, prototype, full, proxy }] of entries)
         if (
           prototype?.nativeAccess &&
           root.isEnabled() &&
           (full?.isEnabled() || proxy?.isEnabled())
         )
-          yield { root, doc: prototype.nativeAccess.doc };
+          yield { id, root, doc: prototype.nativeAccess.doc };
     },
     /** The name of its own on a ship's hull, empty for its design's. Undefined: not known yet. */
     ownName(id: string) {

@@ -1,0 +1,195 @@
+/** The light of the lamps in both shader languages. One text: only types and names differ. */
+import { MOST_BALLS, MOST_BOXES, MOST_LAMPS } from "./choose";
+
+/** `lampsAt`: place, reach. `lampsWay`: direction, cosine of the outer angle. `lampsLight`: colour times
+ * strength, cosine of the inner angle. `lampsBoxAt`: middle and direction. `lampsBox`: half sides,
+ * lowest and highest place. `lampsBall`: middle and radius. `lampsCount`: lamps, boxes, balls, time.
+ * `lampsFog`: colour, density. `lampsPlace`: from the picture to the system, for clouds that stay put. */
+export const LAMP_FIELDS = [
+  ["lampsCount"],
+  ["lampsFog"],
+  ["lampsPlace"],
+  ["lampsAt", MOST_LAMPS],
+  ["lampsWay", MOST_LAMPS],
+  ["lampsLight", MOST_LAMPS],
+  ["lampsBoxAt", MOST_BOXES],
+  ["lampsBox", MOST_BOXES],
+  ["lampsBall", MOST_BALLS],
+] as const;
+
+/** At this distance half of the light is left. */
+const HALF_M = 13;
+/** Lamps shine along the plane and one looks from above: what lies flat is lit as if from a little higher. */
+const LIFT = 0.55;
+
+export function lampShader(gpu: boolean) {
+  const f = gpu ? "f32" : "float",
+    v2 = gpu ? "vec2f" : "vec2",
+    v3 = gpu ? "vec3f" : "vec3",
+    u = gpu ? "scene." : "",
+    int = gpu ? "i32" : "int";
+  /** A value, a number that changes, a function and a loop. */
+  const set = (type: string, name: string, to: string) =>
+      gpu ? `let ${name}: ${type} = ${to};` : `${type} ${name} = ${to};`,
+    keep = (type: string, name: string, to: string) =>
+      gpu ? `var ${name}: ${type} = ${to};` : `${type} ${name} = ${to};`,
+    fn = (
+      type: string,
+      name: string,
+      args: [string, string][],
+      body: string,
+    ) =>
+      gpu
+        ? `fn ${name}(${args.map(([t, n]) => `${n}: ${t}`).join(", ")}) -> ${type} {${body}}`
+        : `${type} ${name}(${args.map(([t, n]) => `${t} ${n}`).join(", ")}) {${body}}`,
+    each = (name: string, most: number, count: string, body: string) =>
+      `for (${gpu ? `var ${name}: i32` : `int ${name}`} = 0; ${name} < ${most}; ${name}++) { if (${name} >= ${int}(${count})) { break; } ${body} }`;
+  return `
+${fn(
+  f,
+  "lampFree",
+  [
+    [v3, "from"],
+    [v3, "way"],
+    [f, "far"],
+  ],
+  `
+  ${keep(f, "free", "1.0")}
+  ${each(
+    "b",
+    MOST_BALLS,
+    `${u}lampsCount.z`,
+    `
+    ${set(v3, "to", `${u}lampsBall[b].xyz - from`)}
+    ${set(f, "r", `${u}lampsBall[b].w`)}
+    ${set(f, "t", "dot(to, way)")}
+    ${set(f, "inside", "r * r - dot(to, to) + t * t")}
+    if (inside > 0.0) {
+      ${set(f, "h", "sqrt(inside)")}
+      ${set(f, "deep", "min(far, t + h) - max(0.0, t - h)")}
+      free = free * (1.0 - smoothstep(0.12, 0.7, deep / r));
+    }`,
+  )}
+  ${each(
+    "k",
+    MOST_BOXES,
+    `${u}lampsCount.y`,
+    `
+    ${set(v2, "bow", `${u}lampsBoxAt[k].zw`)}
+    ${set(v2, "off", `from.xz - ${u}lampsBoxAt[k].xy`)}
+    ${set(v3, "low", `${v3}(-${u}lampsBox[k].x, ${u}lampsBox[k].z, -${u}lampsBox[k].y)`)}
+    ${set(v3, "high", `${v3}(${u}lampsBox[k].x, ${u}lampsBox[k].w, ${u}lampsBox[k].y)`)}
+    ${set(v3, "p", `${v3}(dot(off, bow), from.y, off.y * bow.x - off.x * bow.y)`)}
+    ${keep(v3, "d", `${v3}(dot(way.xz, bow), way.y, way.z * bow.x - way.x * bow.y)`)}
+    d = d + step(abs(d), ${v3}(0.0001)) * 0.0002;
+    ${set(v3, "one", "(low - p) / d")}
+    ${set(v3, "two", "(high - p) / d")}
+    ${set(v3, "near", "min(one, two)")}
+    ${set(v3, "away", "max(one, two)")}
+    ${set(f, "enter", "max(0.0, max(near.x, max(near.y, near.z)))")}
+    ${set(f, "leave", "min(far, min(away.x, min(away.y, away.z)))")}
+    free = free * (1.0 - smoothstep(0.2, 1.1, leave - enter));`,
+  )}
+  return free;`,
+)}
+${fn(
+  f,
+  "lampFall",
+  [
+    [f, "far"],
+    [f, "reach"],
+  ],
+  `
+  ${set(f, "q", "far / reach")}
+  ${set(f, "end", "clamp(1.0 - q * q * q * q, 0.0, 1.0)")}
+  return end * end / (1.0 + far * far / ${(HALF_M * HALF_M).toFixed(1)});`,
+)}
+${fn(
+  v3,
+  "lampLight",
+  [
+    [v3, "at"],
+    [v3, "normal"],
+    [v3, "eye"],
+    [v3, "paint"],
+    [f, "gloss"],
+  ],
+  `
+  ${keep(v3, "sum", `${v3}(0.0)`)}
+  ${each(
+    "i",
+    MOST_LAMPS,
+    `${u}lampsCount.x`,
+    `
+    ${set(v3, "to", `at - ${u}lampsAt[i].xyz`)}
+    ${set(f, "far", "max(length(to), 0.05)")}
+    if (far < ${u}lampsAt[i].w) {
+      ${set(v3, "way", "to / far")}
+      ${set(f, "cone", `smoothstep(${u}lampsWay[i].w, ${u}lampsLight[i].w, dot(way, ${u}lampsWay[i].xyz))`)}
+      ${set(v3, "back", `normalize(${v3}(0.0, ${LIFT}, 0.0) - way)`)}
+      ${set(f, "face", "max(0.0, dot(normal, back))")}
+      if (cone * face > 0.001) {
+        ${set(f, "amount", `cone * lampFall(far, ${u}lampsAt[i].w) * lampFree(${u}lampsAt[i].xyz, way, far)`)}
+        ${set(f, "shine", "pow(max(0.0, dot(normal, normalize(back + eye))), 36.0) * gloss")}
+        sum = sum + ${u}lampsLight[i].xyz * amount * (paint * face + ${v3}(shine));
+      }
+    }`,
+  )}
+  return sum;`,
+)}`;
+}
+
+/** The light in the fog at one point of a fan. */
+export function lampHaze(gpu: boolean) {
+  const v3 = gpu ? "vec3f" : "vec3",
+    f = gpu ? "f32" : "float",
+    u = gpu ? "scene." : "",
+    set = (type: string, name: string, to: string) =>
+      gpu ? `let ${name}: ${type} = ${to};` : `${type} ${name} = ${to};`,
+    fn = (
+      type: string,
+      name: string,
+      args: [string, string][],
+      body: string,
+    ) =>
+      gpu
+        ? `fn ${name}(${args.map(([t, n]) => `${n}: ${t}`).join(", ")}) -> ${type} {${body}}`
+        : `${type} ${name}(${args.map(([t, n]) => `${t} ${n}`).join(", ")}) {${body}}`;
+  return `
+${fn(f, "hazeDot", [[v3, "p"]], ` return fract(sin(dot(p, ${v3}(12.9898, 78.233, 37.719))) * 43758.5453);`)}
+${fn(
+  f,
+  "hazeCloud",
+  [[v3, "p"]],
+  `
+  ${set(v3, "c", "floor(p)")}
+  ${set(v3, "w", "fract(p)")}
+  ${set(v3, "s", "w * w * (3.0 - 2.0 * w)")}
+  ${set(f, "a", `mix(hazeDot(c), hazeDot(c + ${v3}(1.0, 0.0, 0.0)), s.x)`)}
+  ${set(f, "b", `mix(hazeDot(c + ${v3}(0.0, 0.0, 1.0)), hazeDot(c + ${v3}(1.0, 0.0, 1.0)), s.x)`)}
+  return mix(a, b, s.z);`,
+)}
+${fn(
+  v3,
+  "lampHaze",
+  [
+    [gpu ? "i32" : "int", "i"],
+    [v3, "at"],
+  ],
+  `
+  ${set(v3, "place", `at + ${u}lampsPlace.xyz`)}
+  ${set(v3, "to", `at - ${u}lampsAt[i].xyz`)}
+  ${set(f, "far", "max(length(to), 0.05)")}
+  ${set(v3, "way", "to / far")}
+  ${set(f, "middle", `dot(way, ${u}lampsWay[i].xyz)`)}
+  ${set(f, "edge", `smoothstep(${u}lampsWay[i].w, 1.0, middle)`)}
+  if (far > ${u}lampsAt[i].w || edge <= 0.0) { return ${v3}(0.0); }
+  ${set(f, "time", `${u}lampsCount.w`)}
+  ${set(f, "cloud", `0.6 * hazeCloud(${v3}(place.x * 0.09 + time * 0.05, floor(place.y * 0.5), place.z * 0.09 - time * 0.03)) + 0.4 * hazeCloud(${v3}(place.x * 0.31 - time * 0.09, 7.0, place.z * 0.31 + time * 0.06))`)}
+  ${set(f, "fog", `${u}lampsFog.w`)}
+  // Dust shines close to the lamp even in clear space.
+  ${set(f, "body", `(0.05 * exp(-far * 0.16) + fog * mix(0.35, 1.0, cloud))`)}
+  ${set(f, "amount", `edge * edge * lampFall(far, ${u}lampsAt[i].w) * body * lampFree(${u}lampsAt[i].xyz, way, far)`)}
+  return ${u}lampsLight[i].xyz * mix(${v3}(1.0), ${u}lampsFog.xyz * 1.6, 0.55 * fog) * amount;`,
+)}`;
+}

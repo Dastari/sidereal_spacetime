@@ -10,6 +10,7 @@ import type {
   SpaceRegion,
 } from "@sidereal/sim/space-background";
 import { setMeshRole } from "../mesh-roles";
+import type { LampFog } from "../ship-lamps/types";
 
 // The deck camera stays above XY. Submit strata from bottom to top with
 // depth testing so a hull occludes distant vapour while nearby vapour veils it.
@@ -97,7 +98,10 @@ function createBank(scene: Scene, parent: TransformNode) {
 export function createFogVolume(scene: Scene, parent: TransformNode) {
   let candidates: BackgroundField[] = [];
   let bank: ReturnType<typeof createBank> | undefined;
+  const here = { density: 0, colour: [1, 1, 1] as [number, number, number] };
   return {
+    /** The fog round the ship, for light that shines in it. Linear colour. */
+    here: here as LampFog,
     setRegion(region?: SpaceRegion) {
       candidates = (
         region?.zones?.filter((z) => !z.root) ??
@@ -121,6 +125,7 @@ export function createFogVolume(scene: Scene, parent: TransformNode) {
             f.height / (f.depth / 2 + 320),
           ) < 1,
       );
+      here.density = 0;
       if (!field) {
         bank?.mesh.setEnabled(false);
         return;
@@ -139,6 +144,13 @@ export function createFogVolume(scene: Scene, parent: TransformNode) {
       radii.set(field.width * 0.5, field.depth * 0.5, field.length * 0.5);
       if (field.backgroundId === "ash-belt") hue.set(0.41, 0.37, 0.25);
       else hue.set(0.29, 0.54, 0.63);
+      const far =
+        ((field.x - x) / radii.x) ** 2 +
+        (field.height / radii.y) ** 2 +
+        ((field.y - y) / radii.z) ** 2;
+      const edge = Math.max(0, Math.min(1, (1 - far) / 0.43));
+      here.density = 0.6 * edge * edge * (3 - 2 * edge);
+      hue.asArray().forEach((part, i) => (here.colour[i] = part ** 2.2));
       material.setVector3("radii", radii);
       material.setVector3("hue", hue);
     },
