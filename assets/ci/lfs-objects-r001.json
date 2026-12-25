@@ -32111,6 +32111,70 @@
           "bytes": 120580
         }
       ]
+    },
+    {
+      "path": "assets/ci/factory-machines-r001-lfs.tar.xz",
+      "bytes": 179848,
+      "sha256": "fa00bd33faed2eb3fdc658f2a6ca1eedc12c437c03c236410919ba23f12b3dfb",
+      "status": "Factory machines without the triangles that nobody can see; CI hydration only",
+      "objects": [
+        {
+          "sha256": "1092fedd090174deb088d32c7e164138df485e53b4b4b7f0d02deb0276aa8d9f",
+          "bytes": 296532
+        },
+        {
+          "sha256": "1944a1e893cff12ae268a8912bcaf376512a4b348135c3eff9a19f3ed1932e3a",
+          "bytes": 304212
+        },
+        {
+          "sha256": "3c98ef80ac4080b43f5ab3f6766b46388341eeff3f1503cfc1012ae053da5774",
+          "bytes": 309532
+        },
+        {
+          "sha256": "4c5c191c4744b8d0d9a4f83230f9f850d6e5892b0de2d2690e3c78e7f19013f7",
+          "bytes": 282224
+        },
+        {
+          "sha256": "71970c2763c8b279060da0b1ba7759b389f396d4b335278190ce6c9eec02b314",
+          "bytes": 239368
+        },
+        {
+          "sha256": "733c51e725500a2112cd601b7fb418aaffb59c969ae03dd2ccd6041c74e1dbcc",
+          "bytes": 244444
+        },
+        {
+          "sha256": "9e2b2a112bd26bec1357727a1d819f9b81b4177475227abc6aa73b41c7252230",
+          "bytes": 294440
+        },
+        {
+          "sha256": "abf0ec2e5433dbee6f56dcde245a9c09c13cf1062642ce273b2c5568a94b94dc",
+          "bytes": 234356
+        },
+        {
+          "sha256": "b71f0c083438f01d26ac53dbad64f4945c494849c2fe29d4b412082244499f62",
+          "bytes": 275756
+        },
+        {
+          "sha256": "c464d39d03bd1b27d295218311236dd8d5db658eaf88c13c3f484ce982ac353a",
+          "bytes": 359880
+        },
+        {
+          "sha256": "c859c494f5e1441757296c15e350a1992023ebe9c651b8148acae5672b4bfbb3",
+          "bytes": 255816
+        },
+        {
+          "sha256": "cc50da09f5cf21d442b1b700ac41d1a7ad8542b958862f0c4b819ba8b834ac3b",
+          "bytes": 302980
+        },
+        {
+          "sha256": "d7de154b6234add0919e78383582b315f67fd2da65a3e6ce68a94a8099de1375",
+          "bytes": 199652
+        },
+        {
+          "sha256": "db3f672579eb15b39dbafdb3e5dc767c14ce7a2d3a22f77b0597518a5384f616",
+          "bytes": 303668
+        }
+      ]
     }
   ]
 }
