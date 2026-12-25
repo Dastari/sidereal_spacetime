@@ -1,0 +1,271 @@
+/**
+ * Massive asteroids are carved, not broken (#1180). Ships and shots move in one plane, so such a rock is
+ * a grid of cells in plan view that a laser takes away one by one. What is left stops ships and shots:
+ * a player cuts a notch, a tunnel or a hollow and flies into it.
+ *
+ * Nothing of this is stored but one bit per cell and what is left of each vein. How the ore lies in the
+ * cells, how deep a cell is and how hard follow from the seed.
+ */
+import { rockGrid, rockKind, type RockGrid, type Spot } from "./rock-pieces";
+import {
+  ASTEROID_MINERALS,
+  beside,
+  rockColumns,
+  rockNoise,
+  type AsteroidMineral,
+} from "./rock-shape";
+import type { P2 } from "./eva";
+
+export const CARVING = {
+  /** From this radius on a rock is carved. */
+  minRadiusM: 30,
+  /** Width of a cell. */
+  cellM: 2.5,
+  /** A piece that came loose and is no larger than this breaks like any other rock. */
+  pieceRadiusM: 14,
+  /** The laser clears a way this much wider than the ship on either side. */
+  roomM: 2.5,
+  /** Seconds for a cell of the crust with a laser of 0.4 kg a second. */
+  crustSeconds: 1.1,
+  /** How many times longer a cell in the very middle takes. */
+  coreHardness: 3,
+  minCellSeconds: 0.35,
+  maxCellSeconds: 9,
+  /** A loose part with fewer cells falls apart into floating ore. */
+  crumbCells: 5,
+} as const;
+
+export const isMassive = (radiusM: number) => radiusM >= CARVING.minRadiusM;
+
+export interface RockInside {
+  readonly grid: RockGrid;
+  /** Per cell, 0 at the skin to 1 in the middle. */
+  readonly depth: Float32Array;
+  /** Per cell, the number of its vein, or -1 for bare rock. */
+  readonly vein: Int8Array;
+  /** Per cell, its share of that vein. */
+  readonly weight: Float32Array;
+}
+const insides = new Map<string, RockInside>();
+const depths = new WeakMap<RockGrid, Float32Array>();
+/** Steps to the nearest place without rock, from 0 to 1. */
+function depthOf(grid: RockGrid) {
+  let depth = depths.get(grid);
+  if (depth) return depth;
+  const { n, solid } = grid,
+    steps = new Uint16Array(n * n),
+    queue: number[] = [];
+  for (let k = 0; k < solid.length; k++) {
+    if (!solid[k]) continue;
+    const around = beside(k, n);
+    if (around.length < 4 || around.some((next) => !solid[next])) {
+      steps[k] = 1;
+      queue.push(k);
+    }
+  }
+  for (let i = 0; i < queue.length; i++)
+    for (const next of beside(queue[i]!, n))
+      if (solid[next] && !steps[next]) {
+        steps[next] = steps[queue[i]!]! + 1;
+        queue.push(next);
+      }
+  const most = Math.max(1, ...queue.map((k) => steps[k]!)) - 1;
+  depth = Float32Array.from(steps, (step) =>
+    step ? (step - 1) / (most || 1) : 0,
+  );
+  depths.set(grid, depth);
+  return depth;
+}
+/**
+ * Where the ore lies. Each vein follows the pattern that its mineral shows on every rock, and more of it
+ * lies deeper. The core belongs to the last vein: a reason to carve all the way in.
+ */
+export function rockInside(
+  seed: number,
+  radiusM: number,
+  /** What each vein looks like (`veinAppearanceForMaterial`), in their order. */
+  minerals: readonly string[],
+): RockInside {
+  const key = [seed, radiusM, ...minerals].join();
+  let inside = insides.get(key);
+  if (inside) return inside;
+  const grid = rockGrid(seed, radiusM),
+    { n, solid } = grid,
+    depth = depthOf(grid),
+    kind = rockKind(seed),
+    vein = new Int8Array(n * n).fill(-1),
+    weight = new Float32Array(n * n),
+    ores = minerals.map(
+      (mineral, i) =>
+        rockColumns({
+          ...kind,
+          resolution: n,
+          mineral: (ASTEROID_MINERALS as readonly string[]).includes(mineral)
+            ? (mineral as AsteroidMineral)
+            : (["silica", "copper", "iron"] as const)[i % 3],
+        }).ore,
+    );
+  for (let k = 0; k < solid.length; k++) {
+    if (!solid[k]) continue;
+    const x = (k % n) / n,
+      y = Math.floor(k / n) / n;
+    if (
+      ores.length > 1 &&
+      depth[k]! > 0.72 + 0.3 * rockNoise(kind.seed + 77, x * 9, y * 9)
+    )
+      vein[k] = ores.length - 1;
+    else
+      for (let i = 0; i < ores.length; i++)
+        // The patterns cross; here one, there another lies on top.
+        if (ores[(i + Math.floor(4 * (x + y))) % ores.length]![k]) {
+          vein[k] = (i + Math.floor(4 * (x + y))) % ores.length;
+          break;
+        }
+    weight[k] = vein[k]! < 0 ? 0 : 1 + 2.5 * depth[k]! ** 2;
+  }
+  if (insides.size >= 64) insides.clear();
+  insides.set(key, (inside = { grid, depth, vein, weight }));
+  return inside;
+}
+
+/** Whole units of ore in a cell that is about to go. The last cell of a vein always holds the rest. */
+export function oreInCell(
+  { vein, weight }: RockInside,
+  left: Uint8Array,
+  k: number,
+  remaining: number,
+) {
+  let sum = 0;
+  for (let j = 0; j < left.length; j++)
+    if (left[j] && vein[j] === vein[k]) sum += weight[j]!;
+  return sum > 0
+    ? Math.min(remaining, Math.round((remaining * weight[k]!) / sum))
+    : 0;
+}
+/** What part of a vein lies in these cells. */
+export const veinWeight = (
+  { vein, weight }: RockInside,
+  cells: readonly number[],
+  of: number,
+) => cells.reduce((sum, k) => sum + (vein[k] === of ? weight[k]! : 0), 0);
+
+/** Seconds that a laser needs for a cell. A stronger one is quicker, above all in the hard core. */
+export function cellSeconds(rateKgPerS: number, depth: number, kg: number) {
+  const strength = Math.max(0.1, rateKgPerS) / 0.4,
+    rock =
+      (CARVING.crustSeconds * (1 + (CARVING.coreHardness - 1) * depth ** 1.5)) /
+      Math.sqrt(strength),
+    ore = kg / (Math.max(0.1, rateKgPerS) * 14);
+  return Math.max(
+    CARVING.minCellSeconds,
+    Math.min(CARVING.maxCellSeconds, rock + ore),
+  );
+}
+
+/**
+ * The next cell that a laser takes on its way from `from` through `aim` (frame of the rock, whose radius
+ * is 1): the nearest one along the line within half a way's width. So a laser that is held on one point
+ * drives a tunnel that the ship fits through. -1 when nothing is left within `reach`.
+ */
+export function nextCell(
+  left: Uint8Array,
+  n: number,
+  from: Spot,
+  aim: Spot,
+  halfWay: number,
+  reach: number,
+  /** Cells that other lasers are on. */
+  taken?: ReadonlySet<number>,
+) {
+  const dx = aim.x - from.x,
+    dy = aim.y - from.y,
+    far = Math.hypot(dx, dy) || 1;
+  let best = -1,
+    least = Infinity;
+  for (let k = 0; k < left.length; k++) {
+    if (!left[k] || taken?.has(k)) continue;
+    const x = (((k % n) + 0.5) * 2) / n - 1 - from.x,
+      y = ((Math.floor(k / n) + 0.5) * 2) / n - 1 - from.y,
+      along = (x * dx + y * dy) / far,
+      across = Math.abs(y * dx - x * dy) / far;
+    if (along < 0 || along > reach || across > halfWay) continue;
+    // The middle goes first, so that the head of the tunnel is round.
+    const cost = along + 0.4 * across;
+    if (cost < least) [best, least] = [k, cost];
+  }
+  return best;
+}
+
+/** Can taking this cell away have parted the rock? Asked before the long search for loose parts. */
+export function mayPart(left: Uint8Array, n: number, k: number) {
+  const x = k % n,
+    y = Math.floor(k / n),
+    ring = [
+      [0, -1],
+      [1, -1],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+      [-1, 1],
+      [-1, 0],
+      [-1, -1],
+    ].map(([i, j]) => {
+      const a = x + i!,
+        b = y + j!;
+      return a >= 0 && a < n && b >= 0 && b < n && !!left[b * n + a];
+    });
+  // Runs of neighbours that hang together; one that touches only by its corner does not count.
+  let runs = 0;
+  for (let i = 0; i < 8; i += 2)
+    if (ring[i] && !(ring[(i + 7) % 8] && ring[(i + 6) % 8])) runs++;
+  return runs > 1;
+}
+
+/** The cells in a window as few rectangles, in metres from the middle of the grid. */
+export function solidParts(
+  left: Uint8Array,
+  n: number,
+  radiusM: number,
+  window: { minX: number; maxX: number; minY: number; maxY: number },
+): P2[][] {
+  const cell = (2 * radiusM) / n,
+    clamp = (at: number) =>
+      Math.max(0, Math.min(n - 1, Math.floor((at + radiusM) / cell))),
+    [x0, x1, y0, y1] = [window.minX, window.maxX, window.minY, window.maxY].map(
+      clamp,
+    ) as [number, number, number, number];
+  if (
+    window.maxX < -radiusM ||
+    window.minX > radiusM ||
+    window.maxY < -radiusM ||
+    window.minY > radiusM
+  )
+    return [];
+  const done = new Set<number>(),
+    out: P2[][] = [];
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) {
+      const k = y * n + x;
+      if (!left[k] || done.has(k)) continue;
+      let wide = 1,
+        high = 1;
+      while (x + wide <= x1 && left[k + wide] && !done.has(k + wide)) wide++;
+      const row = (j: number) => {
+        for (let i = 0; i < wide; i++)
+          if (!left[k + j * n + i] || done.has(k + j * n + i)) return false;
+        return true;
+      };
+      while (y + high <= y1 && row(high)) high++;
+      for (let j = 0; j < high; j++)
+        for (let i = 0; i < wide; i++) done.add(k + j * n + i);
+      const [ax, ay] = [x * cell - radiusM, y * cell - radiusM],
+        [bx, by] = [ax + wide * cell, ay + high * cell];
+      out.push([
+        [ax, ay],
+        [bx, ay],
+        [bx, by],
+        [ax, by],
+      ]);
+    }
+  return out;
+}

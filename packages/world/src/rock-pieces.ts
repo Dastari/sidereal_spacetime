@@ -14,14 +14,23 @@ import {
   ROCK_RULES,
   bite,
   breakLines,
+  cellAt,
   cellsFor,
   driftApart,
+  partCircle,
   groups,
   packCells,
   rockGrid,
   shareUnits,
   unpackCells,
 } from "@sidereal/sim/rock-pieces";
+import {
+  CARVING,
+  isMassive,
+  veinWeight,
+  type RockInside,
+} from "@sidereal/sim/rock-carving";
+import { veinAppearanceForMaterial } from "@sidereal/sim/mining";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import type { AsteroidRockStateRow, TouchedRockVein } from "./asteroid-fields";
 
@@ -171,6 +180,169 @@ export function rockForm(
   };
 }
 export type RockForm = ReturnType<typeof rockForm>;
+/** Is this rock carved cell by cell? Otherwise it is cut until it breaks. */
+export const isCarved = (rock: { radius: number }, frameRadius: number) =>
+  isMassive(frameRadius) && rock.radius > CARVING.pieceRadiusM;
+export const mineralsOf = (rock: Pick<ProceduralFieldRock, "veins">) =>
+  rock.veins.map(({ materialId }) => veinAppearanceForMaterial(materialId));
+
+/**
+ * Parts that a laser has cut off a massive rock. A large one becomes a rock of its own, a little off its
+ * old place; crumbs come back as ore for the caller to lay out. `left` keeps only what is still the old
+ * rock. Without room for more pieces in the field a part stays where it is, cut off but in place.
+ */
+export function loosenParts(
+  db: PieceWriteDb,
+  systemId: string,
+  rock: ProceduralFieldRock,
+  form: RockForm,
+  inside: RockInside,
+  veins: readonly TouchedRockVein[],
+  {
+    nowMicros,
+    respawnSeconds,
+    round,
+    blocked,
+  }: {
+    nowMicros: bigint;
+    respawnSeconds: number;
+    round: string;
+    blocked(x: number, y: number, radius: number): boolean;
+  },
+) {
+  const { frame, grid, left } = form,
+    [main, ...loose] = groups(left, grid.n),
+    crumbs: { x: number; y: number; index: number; units: number }[] = [];
+  let rest: TouchedRockVein[] = [...veins],
+    pieces = 0;
+  if (!main || !loose.length) return { veins: rest, crumbs, pieces };
+  const table = db.asteroidRockPiece,
+    middle = partCircle(main, grid.n, frame.radius),
+    parent = table.id.find(rock.id),
+    longest = BigInt(Math.floor(respawnSeconds / 2)) * 1_000_000n,
+    lastMicros =
+      parent?.lastMicros ??
+      nowMicros +
+        (longest < ROCK_RULES.longestMicros
+          ? longest
+          : ROCK_RULES.longestMicros),
+    until = nowMicros + ROCK_RULES.untouchedMicros;
+  let about = 0;
+  for (const _ of table.by_field.filter([systemId, rock.fieldId])) about++;
+  loose.forEach((cells, i) => {
+    const crumb = cells.length < CARVING.crumbCells;
+    if (!crumb && about >= ROCK_RULES.maxPiecesPerField) return;
+    const still = groupsWithout(left, cells),
+      shares = rest.map((vein, v) => {
+        const own = veinWeight(inside, cells, v),
+          others = veinWeight(inside, still, v);
+        return own ? shareUnits(vein.remainingUnits, [others, own])[1]! : 0;
+      });
+    for (const k of cells) left[k] = 0;
+    rest = rest.map((vein, v) => ({
+      ...vein,
+      remainingUnits: vein.remainingUnits - shares[v]!,
+      cutUnits: vein.cutUnits + shares[v]!,
+    }));
+    const part = partCircle(cells, grid.n, frame.radius);
+    if (crumb) {
+      shares.forEach((units, v) => {
+        if (units)
+          crumbs.push({
+            x: frame.x + part.x,
+            y: frame.y + part.y,
+            index: v,
+            units,
+          });
+      });
+      return;
+    }
+    const away =
+        Math.hypot(part.x - middle.x, part.y - middle.y) || 1,
+      step = Math.min(9, 4 + part.radius * 0.3),
+      dx = ((part.x - middle.x) / away) * step,
+      dy = ((part.y - middle.y) / away) * step,
+      cell = (2 * frame.radius) / grid.n,
+      far =
+        [1, 0.6, 0.3].find(
+          (f) =>
+            !blocked(
+              frame.x + part.x + dx * f,
+              frame.y + part.y + dy * f,
+              part.radius,
+            ) &&
+            cells.every((k) => {
+              const x = (k % grid.n) + Math.round((dx * f) / cell),
+                y = Math.floor(k / grid.n) + Math.round((dy * f) / cell);
+              return (
+                x < 0 ||
+                y < 0 ||
+                x >= grid.n ||
+                y >= grid.n ||
+                !left[y * grid.n + x]
+              );
+            }),
+        ) ?? 0,
+      frameX = frame.x + dx * far,
+      frameY = frame.y + dy * far,
+      at = { x: frameX + part.x, y: frameY + part.y },
+      { cellX, cellY } = spatialCell(at),
+      own = new Uint8Array(left.length);
+    for (const k of cells) own[k] = 1;
+    table.insert({
+      id: isPieceId(rock.id)
+        ? `${rock.id}.${round}${i}`
+        : `${rock.id}~${round}.${i}`,
+      systemId,
+      fieldId: rock.fieldId,
+      cellX: BigInt(cellX),
+      cellY: BigInt(cellY),
+      ...at,
+      height: rock.height,
+      // One that is still carved has the form of its cells, so all of them must lie in the circle.
+      radius:
+        part.radius > CARVING.pieceRadiusM
+          ? cell +
+            Math.max(
+              ...cells.map((k) => {
+                const p = cellAt(k, grid.n);
+                return Math.hypot(
+                  p.x * frame.radius - part.x,
+                  p.y * frame.radius - part.y,
+                );
+              }),
+            )
+          : part.radius,
+      seed: rock.seed,
+      rockRadius: frame.radius,
+      frameX,
+      frameY,
+      fromX: frame.x,
+      fromY: frame.y,
+      cellsLeft: packCells(own),
+      veinsJson: JSON.stringify(
+        rest.map(({ index, materialId }, v) => ({
+          index,
+          materialId,
+          remainingUnits: shares[v]!,
+          cutUnits: 0,
+          totalUnits: shares[v]!,
+        })),
+      ),
+      expiresMicros: until < lastMicros ? until : lastMicros,
+      lastMicros,
+    });
+    about++;
+    pieces++;
+  });
+  return { veins: rest, crumbs, pieces };
+}
+const groupsWithout = (left: Uint8Array, cells: readonly number[]) => {
+  const out: number[] = [],
+    own = new Set(cells);
+  for (let k = 0; k < left.length; k++) if (left[k] && !own.has(k)) out.push(k);
+  return out;
+};
 
 const units = (
   veins: readonly TouchedRockVein[],
