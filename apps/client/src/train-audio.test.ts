@@ -1,0 +1,56 @@
+import { expect,it,vi } from "vitest";
+import {createWorkSounds,materialCue} from "./train-audio";
+import type {SceneState} from "@sidereal/render";
+type Work=NonNullable<Parameters<ReturnType<typeof createWorkSounds>>[1]>;
+function rows(change:Record<string,unknown>={}):Work{
+ return {shipId:"a",quests:[],items:[],pressure:[],holes:0,beams:[],veins:[],chunks:new Set(),holds:new Map([["hold",1n]]),...change} as unknown as Work;
+}
+const s={selfCharacterId:"me",mountShipId:"a",shipSystems:{shipId:"a",revision:1n}} as unknown as SceneState;
+it("hears only the local mining pass, even if the beam stops on the last unit",()=>{
+ const play=vi.fn(),work=createWorkSounds(play);
+ const before=rows({chunks:new Set(["rock"]),beams:[{rockId:"x"}],veins:[{rockId:"x",remainingUnits:1}]});
+ expect(work(s,before).loops.map(b=>b.kind)).toEqual(["rock-beam"]);
+ expect(play).not.toHaveBeenCalled();
+ const end=rows({veins:[{rockId:"x",remainingUnits:0}],full:true,holds:new Map([["hold",2n]])});
+ expect(work(s,end).loops).toEqual([]);
+ work(s,end);
+ expect(play.mock.calls.map(c=>c[0])).toEqual(["hold-full","ore-catch","vein-break"]);
+ expect(work({...s,mountShipId:"b"},before).loops).toEqual([]);
+});
+it("does not replay first-job progress on join or mistake abandonment for completion",()=>{
+ const play=vi.fn(),work=createWorkSounds(play);
+ const quest=(have:number,state="active")=>rows({quests:[{questId:"first",state,steps:[{have}]}]});
+ work(s,quest(0));work(s,rows());work(s,quest(0));work(s,quest(1));work(s,quest(2,"ready"));work(s,rows());
+ expect(play.mock.calls.map(c=>c[0])).toEqual(["quest-accept","quest-step","quest-done"]);
+});
+it("routes material moves once, and keeps escaping air in the affected compartment",()=>{
+ const play=vi.fn(),work=createWorkSounds(play);
+ const damage=(holes:number,kpa:number)=>rows({holes,pressure:[{compartmentId:"c",pressureKpa:kpa}],items:[{id:"i",definitionId:"titanium-ore",x:holes}]});
+ work(s,damage(0,100),"c");
+ expect(work(s,damage(1,80),"c").material).toBe(true);
+ expect(work(s,damage(1,80),"c").loops.map(b=>b.kind)).toEqual(["hull-air"]);
+ expect(work(s,damage(1,60),"d").loops).toEqual([]);
+ work(s,damage(0,60),"d");
+ expect(play.mock.calls.map(c=>c[0])).toEqual(["item-titanium","hull-breach","item-titanium","hull-patch"]);
+ expect(materialCue("ordinary-tool")).toBeUndefined();
+});
+it("uses one swarm for all drones and stops it when paused",()=>{
+ const play=vi.fn(),work=createWorkSounds(play);
+ const build=rows({queue:{status:"active",shipId:"a",currentStep:0,totalSteps:2}});
+ const scene=(stage:number,paused=false)=>({...s,repairBays:[{deviceId:"build-queue:a",buildStageJson:JSON.stringify({stage,paused}),dronesJson:JSON.stringify([{phase:"outbound"},{phase:"outbound"},{phase:"welding"}])}]}) as unknown as SceneState;
+ work(s,rows());
+ expect(work(scene(0),build).loops.map(b=>b.kind)).toEqual(["builder-fly","builder-weld","hologram-hold"]);
+ work(scene(1),build);work(scene(3),build);
+ expect(work(scene(3,true),build).loops).toEqual([]);
+ expect(play.mock.calls.map(c=>c[0])).toEqual(["hologram-open","builder-clamp","hologram-solid"]);
+});
+
+it("waits for the hold when a chunk leaves view, including after the beam stops",()=>{
+ const play=vi.fn(),work=createWorkSounds(play);
+ work(s,rows({chunks:new Set(["c"])}));
+ work(s,rows());
+ expect(play).not.toHaveBeenCalled();
+ work(s,rows({chunks:new Set(["d"])}));
+ work(s,rows({holds:new Map([["hold",2n]])}));
+ expect(play.mock.calls.map(c=>c[0])).toEqual(["ore-catch"]);
+});

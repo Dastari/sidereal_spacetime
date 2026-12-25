@@ -6,6 +6,7 @@ import { sampleBank } from "./sample-bank";
 import {
   takes,
   revisedShipSounds,
+  workShipSounds,
   LOOP_GUARD,
   LOOP_SECONDS,
   type ShipCue,
@@ -94,7 +95,7 @@ export type LocatedLoop = Located & {
     | "drone-siren"
     | "gate-hum"
     | "jump-travel"
-    | "tractor-hold";
+    | "tractor-hold" | "rock-beam" | "builder-fly" | "builder-weld" | "hologram-hold" | "hull-air";
   /** 0..1 before distance. */
   level?: number;
   rate?: number;
@@ -147,7 +148,7 @@ export function beltMix(belts: readonly Belt[]) {
   };
 }
 export const shipUrl = (key: ShipCue | ShipLoop) =>
-  `/audio/ship/${revisedShipSounds.has(key) ? "r003" : "r002"}/${key}.opus`;
+  `/audio/ship/${workShipSounds.has(key)?"r004":revisedShipSounds.has(key) ? "r003" : "r002"}/${key}.opus`;
 export function shipSamples(ctx: BaseAudioContext) {
   const bank = sampleBank(ctx),
     last = new Map<ShipCue, number>();
