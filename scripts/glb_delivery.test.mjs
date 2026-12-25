@@ -20,7 +20,7 @@ import {
 } from "node:zlib";
 import { createHash } from "node:crypto";
 import { assetDelivery, IMMUTABLE, REVALIDATE } from "./glb_delivery.mjs";
-import { precompress } from "./precompress_assets.mjs";
+import { dropPlain, precompress } from "./precompress_assets.mjs";
 const sha = (data) => createHash("sha256").update(data).digest("hex");
 
 test("actual HTTP representation, cache, precondition, range and path behavior", async (t) => {
@@ -684,4 +684,146 @@ test("sounds, music and icon sheets are not sent again after a release that left
   } finally {
     await rm(home, { recursive: true });
   }
+});
+
+test("a release of packed files alone answers every client as one with plain files", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "releases-"));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  // Longer than one piece of a stream, and not the same everywhere.
+  const model = Buffer.from(
+      Array.from({ length: 60_000 }, (_, i) => `v ${i} `).join(""),
+    ),
+    plain = join(home, "20261225-100000-aaaaaaaaaaaa"),
+    packed = join(home, "20261225-120000-bbbbbbbbbbbb"),
+    after = join(home, "20261225-140000-cccccccccccc"),
+    files = {
+      "assets/plain.glb": model,
+      "assets/crew/packs-r001/body.glb": model,
+      "assets/part-AbCd1234.js": model,
+      "assets/tiny.json": Buffer.from("{}"),
+      "elsewhere/plain.json": model,
+    };
+  for (const folder of [plain, packed]) {
+    for (const [name, bytes] of Object.entries(files)) {
+      await mkdir(dirname(join(folder, name)), { recursive: true });
+      await writeFile(join(folder, name), bytes);
+      await utimes(join(folder, name), 1000, 1000);
+    }
+    await precompress(folder, { cache: join(home, "cache") });
+  }
+  assert.deepEqual(await dropPlain(packed), {
+    files: 3,
+    bytes: model.length * 3,
+  });
+  assert.deepEqual((await readdir(join(packed, "assets"))).sort(), [
+    "crew",
+    "part-AbCd1234.js.br",
+    "plain.glb.br",
+    "tiny.json",
+  ]);
+  // Not a place this delivery answers for, so its plain file stays.
+  assert.ok((await readdir(join(packed, "elsewhere"))).includes("plain.json"));
+  await mkdir(join(after, "assets"), { recursive: true });
+
+  const ask = async (folder, path, method, headers) => {
+    const deliver = assetDelivery(folder);
+    const server = createServer((req, res) =>
+      deliver(req, res, () => res.writeHead(500).end()),
+    );
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    try {
+      return await new Promise((done, fail) =>
+        request(
+          {
+            port: server.address().port,
+            host: "127.0.0.1",
+            path,
+            method,
+            headers,
+          },
+          (res) => {
+            const parts = [];
+            res.on("data", (bytes) => parts.push(bytes));
+            res.on("error", fail);
+            res.on("end", () => {
+              const { date, ...rest } = res.headers;
+              done([res.statusCode, rest, Buffer.concat(parts)]);
+            });
+          },
+        )
+          .on("error", fail)
+          .end(),
+      );
+    } finally {
+      server.close();
+    }
+  };
+  const tag = `"sha256-${sha(model)}"`,
+    last = model.length - 1;
+  for (const path of [
+    "/assets/plain.glb",
+    `/assets/plain.glb?v=${sha(model).slice(0, 12)}`,
+    "/assets/crew/packs-r001/body.glb",
+    "/assets/part-AbCd1234.js",
+  ])
+    for (const [headers, status] of [
+      [{}, 200],
+      [{ "accept-encoding": "br" }, 200],
+      [{ "accept-encoding": "gzip" }, 200],
+      [{ "accept-encoding": "gzip, br" }, 200],
+      [{ range: "bytes=0-0" }, 206],
+      [{ range: `bytes=70000-200000`, "accept-encoding": "gzip, br" }, 206],
+      [{ range: "bytes=-7" }, 206],
+      [{ range: `bytes=${last}-` }, 206],
+      [{ range: `bytes=${model.length}-` }, 416],
+      [{ "if-none-match": tag }, 304],
+      [{ "if-modified-since": new Date(1000_000).toUTCString() }, 304],
+      [{ "if-match": '"other"' }, 412],
+    ])
+      for (const method of ["GET", "HEAD"]) {
+        const what = `${method} ${path} ${JSON.stringify(headers)}`,
+          before = await ask(plain, path, method, headers);
+        assert.equal(
+          before[0],
+          method === "HEAD" && headers.range ? 200 : status,
+          what,
+        );
+        assert.deepEqual(
+          await ask(packed, path, method, headers),
+          before,
+          what,
+        );
+      }
+  // Without the list, or with one of other files, the bytes themselves say it.
+  await writeFile(
+    join(packed, "packed-files.json"),
+    JSON.stringify({ "/assets/plain.glb": [1, 2, "0"] }),
+  );
+  for (const headers of [{}, { "accept-encoding": "br" }])
+    assert.deepEqual(
+      await ask(packed, "/assets/plain.glb", "GET", headers),
+      await ask(plain, "/assets/plain.glb", "GET", headers),
+    );
+  // A page of that release that is still open during the next one.
+  const [status, , bytes] = await ask(
+    after,
+    "/assets/part-AbCd1234.js",
+    "GET",
+    {},
+  );
+  assert.equal(status, 200);
+  assert.ok(bytes.equals(model));
+});
+
+test("a packed file that is not that of the plain one stops the build", async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), "sidereal-pack-"));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  await mkdir(join(folder, "assets"));
+  await writeFile(join(folder, "assets/a.glb"), "now");
+  await writeFile(
+    join(folder, "assets/a.glb.br"),
+    brotliCompressSync("before"),
+  );
+  await assert.rejects(dropPlain(folder), /does not unpack to its file/);
+  assert.deepEqual((await readdir(join(folder, "assets"))).length, 2);
 });
