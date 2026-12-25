@@ -178,6 +178,8 @@ export interface ShipTipsInput {
     reachable: boolean;
   }>;
   machines: readonly TipObject[];
+  /** The crate in the own beam, and where its middle hangs. */
+  carried?: { id: string; name: string; x: number; y: number };
   /** Personal tractor beam tooltip offers for a ship cargo crate. */
   tractorOffers?: (crateId: string, distanceM: number) => readonly TipOffer[];
   /** The details of any object: name and the commands that need them. */
@@ -377,6 +379,17 @@ export function shipTips(input: ShipTipsInput): {
         ? input.tractorOffers(stowed.id, boxGapM(box, at.x, at.y))
         : []),
     ]);
+  }
+  // The picture shows only where it would land, so nothing there can be pointed at. While it
+  // hangs in the beam it is moved or let go, not opened.
+  const { carried } = input;
+  if (carried && input.tractorOffers) {
+    const id = `cargo:${carried.id}`,
+      box = boxAt(carried.x, carried.y, 0.5);
+    found.set(id, {
+      ...{ id, name: carried.name, box, part: true, held: true },
+      offers: input.tractorOffers(carried.id, boxGapM(box, at.x, at.y)),
+    });
   }
   for (const thing of [...input.machines, ...groundTips(input.ground, at)])
     found.set(thing.id, thing);

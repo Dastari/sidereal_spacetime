@@ -303,6 +303,7 @@ import { activeMiningNotice, shipMiningTips } from "./mining";
 import { miningForScene } from "./mining-scene";
 import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
 import {
+  carriedCrate,
   crateTractorOffers,
   engagePersonalTractor,
   ownTractorLink,
@@ -3503,6 +3504,7 @@ export default function App({
             !isRackContainer(row.id),
         ),
         cargo: [...c.db.ownShipCargoContainers.iter()],
+        carried: carriedCrate(c.db),
         tractorOffers: (crateId, distanceM) =>
           crateTractorOffers({
             db: c.db,

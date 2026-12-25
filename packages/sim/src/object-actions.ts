@@ -220,13 +220,15 @@ export interface ActionTarget {
   usable: boolean;
   /** The seat or the helm the character is in. */
   own?: boolean;
+  /** It hangs in the own beam: until something else is asked for, it is what is meant. */
+  held?: boolean;
   /** Higher wins among unpointed near targets (e.g. airlock cycle over locker). */
   priority?: number;
 }
 export interface TargetChoice {
   id: string;
   /** `near`: nobody asked for it, so only its first action is shown. */
-  by: "selected" | "pointer" | "near";
+  by: "selected" | "pointer" | "held" | "near";
 }
 /** The pointer passes over many things: only what is about this near answers. */
 export const POINTER_M = 4;
@@ -237,8 +239,8 @@ const STAY_M = 0.35;
 
 /**
  * The object the tooltip belongs to. First what was clicked, from any distance;
- * then what is under the pointer; then the own seat; then the nearest usable
- * thing in front. That last choice stays until another one is clearly better,
+ * then what is under the pointer; then the own seat; then what the own beam
+ * holds; then the nearest usable thing in front. That last choice stays until another one is clearly better,
  * so it does not jump between two lockers.
  */
 export function chooseActionTarget(input: {
@@ -258,6 +260,8 @@ export function chooseActionTarget(input: {
     return { id: under.id, by: "pointer" };
   const own = targets.find((t) => t.own);
   if (own) return { id: own.id, by: "near" };
+  const held = targets.find((t) => t.held && t.usable);
+  if (held) return { id: held.id, by: "held" };
   const cost = (t: ActionTarget) =>
     t.distanceM + (BEHIND_M * (1 - Math.cos(t.bearing - facing))) / 2;
   const prio = (t: ActionTarget) => t.priority ?? 0;

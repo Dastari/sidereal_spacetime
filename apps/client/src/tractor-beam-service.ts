@@ -125,6 +125,23 @@ export function tractorLanding(db: DbConnection["db"]) {
   };
 }
 
+/** The crate in the own beam, for the tooltip. */
+export function carriedCrate(db: DbConnection["db"]) {
+  const link = ownTractorLink(db);
+  if (link?.targetKind !== "cargo_crate") return;
+  const crate = [...(db.ownShipCargoContainers?.iter() ?? [])].find(
+    ({ id }) => id === link.targetId,
+  );
+  return (
+    crate && {
+      id: crate.id,
+      name: crate.label || "Crate",
+      x: link.holdX,
+      y: link.holdY,
+    }
+  );
+}
+
 /** Build tooltip offers (and refusal lines) for a ship cargo crate. */
 export function crateTractorOffers(input: {
   db: DbConnection["db"];
@@ -147,14 +164,15 @@ export function crateTractorOffers(input: {
     const snapRefusal = tractorLanding(db)?.refusal;
     return [
       {
-        id: "tractor-pull",
+        id: "tractor-snap",
         verb: "crate",
-        label: "Pull closer",
+        label: "Set down on grid",
         distanceM,
         reachM: TRACTOR_BEAM_LIMITS.maxRangeM,
+        refusal: snapRefusal,
         run: {
           kind: "tractor",
-          action: "pull",
+          action: "snap",
           targetKind: "cargo_crate",
           targetId: crateId,
         },
@@ -173,15 +191,14 @@ export function crateTractorOffers(input: {
         },
       },
       {
-        id: "tractor-snap",
+        id: "tractor-pull",
         verb: "crate",
-        label: "Set down on grid",
+        label: "Pull closer",
         distanceM,
         reachM: TRACTOR_BEAM_LIMITS.maxRangeM,
-        refusal: snapRefusal,
         run: {
           kind: "tractor",
-          action: "snap",
+          action: "pull",
           targetKind: "cargo_crate",
           targetId: crateId,
         },

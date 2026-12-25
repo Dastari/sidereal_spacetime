@@ -38,6 +38,38 @@ it("puts the tag of a crate where the crate stands, not where the plan counts fr
   expect(maxY - minY).toBeCloseTo(2);
 });
 
+it("a crate in the own beam is what E means, though a shelf is nearer", () => {
+  const offer = (id: string, refusal?: string) => ({
+    ...{ id, verb: "crate" as const, label: id, distanceM: 1, reachM: 5 },
+    ...{ refusal, run: { kind: "container" as const, id } },
+  });
+  const read = (pointer?: string) =>
+    readObjectTip({
+      ...shipTips({
+        ...{ at: { x: 0, y: 0 }, interactions: [], containers: [] },
+        ...{ cargo: [], ground: [], details: () => undefined },
+        machines: [
+          {
+            ...{ id: "shelf", name: "Shelf", box: [0, 0, 0, 1, 1, 1] },
+            offers: [offer("open")],
+          },
+        ],
+        carried: { id: "crate", name: "Medium crate", x: 2, y: 0 },
+        tractorOffers: () => [offer("set-down"), offer("turn")],
+      }),
+      ...{ actor: { pose: "standing" }, at: { x: 0, y: 0 }, facing: 0 },
+      pointer,
+    })!;
+  expect(read()).toMatchObject({
+    by: "held",
+    rows: [
+      { id: "set-down", key: "E" },
+      { id: "turn", key: "X" },
+    ],
+  });
+  expect(read("shelf").rows).toMatchObject([{ id: "open", key: "E" }]);
+});
+
 it("a gun of the own ship: switched from the helm by a click, and E still leaves the helm", () => {
   const catalog = defaultPrefabComponentCatalog(),
     ship = { doc: BASTION_PLAN, catalog, furnishings: {} },

@@ -84,6 +84,8 @@ export interface TipObject {
   accent?: string;
   /** The character sits on it. */
   own?: boolean;
+  /** The own beam holds it. */
+  held?: boolean;
   /** Its refusal is news to somebody who walks up to it: a door that stays shut,
    * a lift without power. A chair that is taken shows that by itself. */
   speaks?: boolean;
@@ -174,6 +176,7 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
         bearing: Math.atan2(x - at.x, y - at.y),
         usable: !object.quiet && answers(object, actions),
         own: object.own,
+        held: object.held,
         priority: object.priority,
       },
     ];
