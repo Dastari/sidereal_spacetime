@@ -50,12 +50,23 @@ export function drawDesignerChecklist(
     const ix = x + 12 + Math.floor(i / rows) * half,
       iy = y + HEAD + (i % rows) * ROW,
       color = done ? palette.green : i === first ? palette.gold : palette.muted;
-    drawIcon(
-      ui,
-      { x: ix, y: iy + 2, w: 16, h: 16 },
-      done ? "check" : i === first ? "chevron-right" : "dash",
-      { color },
-    );
+    if (done || i === first)
+      drawIcon(
+        ui,
+        { x: ix, y: iy + 2, w: 16, h: 16 },
+        done ? "check" : "chevron-right",
+        { color },
+      );
+    else {
+      const c = ui.ctx;
+      c.save();
+      c.beginPath();
+      c.arc(ix + 8, iy + 10, 4, 0, Math.PI * 2);
+      c.strokeStyle = color;
+      c.lineWidth = 1.5;
+      c.stroke();
+      c.restore();
+    }
     drawText(ui, label, ix + 24, iy, {
       size: 15,
       width: half - 28,

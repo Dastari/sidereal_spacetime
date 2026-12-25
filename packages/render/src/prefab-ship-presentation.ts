@@ -60,11 +60,13 @@ export interface PrefabShipViewHandle {
   warmInactiveBank?(budget?: number): boolean;
   updateSystems(...state: Parameters<ReturnType<typeof shipSystems>>): boolean;
   /** The same ship with other rooms known (#493), made out of view. `show` puts it in place within
-   * one frame. Undefined: this ship has to be built anew. */
+   * one frame. `cabin` gives the new meshes the light of the rooms. Undefined: this ship has to
+   * be built anew. */
   prepareRooms?(
     documentJson: string,
     furnishingsJson: string | undefined,
     pause: () => Promise<void>,
+    cabin?: (meshes: readonly AbstractMesh[]) => void,
   ): Promise<{ show(): void; drop(): void } | undefined>;
   /** How far its rooms have fallen to the low blue light, 0 to 1. */
   darkRooms?(): number;
@@ -555,7 +557,7 @@ export async function loadPrefabShipPresentation(
         view.setName((painted = name));
         return true;
       },
-      async prepareRooms(nextJson, nextFurnishings, pause) {
+      async prepareRooms(nextJson, nextFurnishings, pause, cabin) {
         const next = readBinding(nextJson),
           known = next && readShipPrefab(next.document);
         if (
@@ -574,6 +576,7 @@ export async function loadPrefabShipPresentation(
           pause,
         );
         light(rooms.meshes);
+        cabin?.(rooms.meshes);
         // Babylon gives a lamp to its meshes only when it is in the picture.
         for (const lamp of rooms.lamps)
           for (const { lightSources } of lamp.includedOnlyMeshes)
