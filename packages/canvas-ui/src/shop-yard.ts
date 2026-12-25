@@ -13,7 +13,7 @@ import { type CanvasUI, palette } from "./toolkit";
 export interface YardShipView {
   readonly id: string;
   readonly name: string;
-  /** "11 × 7 m, for the Frontier Guilds". */
+  /** "Shuttle, 8 × 4 m, Windarra Industrial". */
   readonly about: string;
   readonly price: number;
   /** Finished ones. */
@@ -50,6 +50,7 @@ export function drawShopYard(
     r.w - 4,
     4,
     14,
+    "label",
   ).lines;
   intro.forEach((line, i) =>
     drawText(ui, line, r.x + 2, r.y + i * 19, {
@@ -66,7 +67,7 @@ export function drawShopYard(
         : ship.built
           ? "Being built."
           : "Not begun yet.";
-    const lines = clampLines(ui, status, w, 2, 15).lines;
+    const lines = clampLines(ui, status, w, 2, 15, "label").lines;
     const barH = ship.stock ? 0 : 18;
     const cardH = 96 + lines.length * 19 + barH + h;
     const top = r.y + y;

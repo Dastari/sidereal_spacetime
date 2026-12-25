@@ -22,7 +22,8 @@ const SHIP_GOODS_A_DAY: Readonly<Record<(typeof SHIP_GOODS)[number], number>> =
     "pressure-seal": 60,
     wire: 50,
     "hull-paint": 30,
-    glass: 20,
+    // Mostly for the yard: the hood of one fighter takes over 200.
+    glass: 60,
   };
 /** What the metal ship brings of each in one visit, at most. */
 export const METAL_A_DAY: Readonly<Record<string, number>> = {

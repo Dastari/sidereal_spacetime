@@ -35,6 +35,7 @@ import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { STATION_WORKS } from "@sidereal/content/shop-works";
 import { shipName } from "@sidereal/content/display-names";
 import { YARD_SHIPS } from "@sidereal/content/yard-ships";
+import { GUN_SKIN_NAMES } from "@sidereal/content/gun-looks";
 import { shipPartSize } from "@sidereal/content/ship-part-items";
 import type { DbConnection } from "@sidereal/net";
 import {
@@ -597,7 +598,7 @@ export function openStationShopService(
                 ? [
                     {
                       ...{ id, name: shipName(ship.prefab), price: ship.price },
-                      about: `${ship.lengthM} × ${ship.beamM} m, ${ship.prefab.faction}`,
+                      about: `${ship.prefab.role}, ${ship.lengthM} × ${ship.beamM} m, ${GUN_SKIN_NAMES[ship.prefab.theme as keyof typeof GUN_SKIN_NAMES] ?? ship.prefab.faction}`,
                       stock: row.stock,
                       built: row.doneKg / ship.massKg,
                       waitsFor: (

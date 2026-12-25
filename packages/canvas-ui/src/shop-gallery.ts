@@ -454,12 +454,14 @@ export const pages: readonly KitPage[] = [
         ...over,
       });
       const yard = [
-        ship("a", "Curlew", "11 × 7 m, Federation", 1_900, { stock: 1 }),
-        ship("b", "Telfer", "11 × 7 m, Frontier Guilds", 40_160, {
+        ship("a", "Curlew", "Shuttle, 8 × 5 m, Orion Crest", 1_900, {
+          stock: 1,
+        }),
+        ship("b", "Telfer", "Shuttle, 8 × 4 m, Windarra Industrial", 40_160, {
           built: 0.62,
           waitsFor: ["Glass panes", "Nickel ingot"],
         }),
-        ship("c", "Quint", "10 × 7 m, Vitreous Choir", 50_410, {}),
+        ship("c", "Vireo", "Fighter, 10 × 6 m, Orion Crest", 51_820, {}),
       ];
       const window = createShopWindow(() => ({ ...view(), yard }), {
         ...actions,
