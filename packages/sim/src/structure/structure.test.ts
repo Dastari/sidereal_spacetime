@@ -673,6 +673,28 @@ it("leaves the floor of a hull that somebody has just begun free for rooms", () 
   expect(parts).not.toContain("hollow.machine");
 });
 
+it("fills the hull of each faction in its own way", () => {
+  // No ready-made ship but the Federation's has such places; one that players build can.
+  const doc = prefabById("fed.m.wayfarer-plan")!,
+    parts = (theme: ShipThemeId) => {
+      const { layers } = buildStructure(
+        structureOfShip({ ...doc, theme }, catalog, 0, CUT),
+      );
+      expect(layerErrors(layers), theme).toEqual([]);
+      return new Set(
+        layers.map(({ part }) => part).filter((p) => p.startsWith("hollow.")),
+      );
+    };
+  expect(parts("riftjack")).toContain("hollow.patch");
+  expect(parts("industrial")).toContain("hollow.ring");
+  const clean = parts("aurelian");
+  expect(clean).toContain("hollow.cover");
+  expect(clean).not.toContain("hollow.pipe");
+  expect(parts("federation")).toEqual(
+    new Set(["hollow.pipe", "hollow.frame", "hollow.machine"]),
+  );
+});
+
 it("hangs no light in the air before the teeth when the deck is open", () => {
   const count = (part: string, cut?: number) =>
     ship("rj.l.maw-plan", cut).built.layers.filter((l) => l.part === part)

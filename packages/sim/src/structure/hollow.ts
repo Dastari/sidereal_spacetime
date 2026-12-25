@@ -10,20 +10,102 @@ import { areaOf, fillTiles, insetOutline, partsIn } from "./outline";
 const RIBS = 6;
 /** Tiles along each side of a room of middle size. */
 const ROOM = [0, 1, 2, 3];
-/** The three pipes that run round the ship: height over the floor, radius. */
-const PIPES = [
-  [6, 2, "metal"],
-  [12.5, 1.3, "accent"],
-  [19, 1.8, "primary"],
-] as const;
+type Slot = Parameters<Pen["box"]>[2];
+/** A slot and how much lighter or darker it is laid on. */
+type Paint = readonly [slot: Slot, shade: number];
+interface Style {
+  /** Pipes that run round the ship: height over the floor, radius. */
+  pipes: readonly (readonly [up: number, radius: number, slot: Slot])[];
+  /** Rings round the pipes, about every so many texels. */
+  rings?: { every: number; paint: Paint };
+  /** Frames: half their width. */
+  frame: { half: number; paint: Paint };
+  /** A smooth cover instead of open pipes, with a line along its top. */
+  cover?: { plate: Paint; line: Paint };
+  /** Plates bolted over holes. */
+  patch?: Paint;
+  tank: { body: Paint; band: Paint };
+  duct: { side: Paint; lid: Paint };
+  cabinet: { low: Paint; high: Paint; lid: Paint };
+}
+const STYLES: Record<NonNullable<StructureInput["works"]> | "plain", Style> = {
+  plain: {
+    pipes: [
+      [6, 2, "metal"],
+      [12.5, 1.3, "accent"],
+      [19, 1.8, "primary"],
+    ],
+    frame: { half: 1.5, paint: ["metal", 0.55] },
+    tank: { body: ["primary", 1], band: ["secondary", 1.5] },
+    duct: { side: ["secondary", 1.4], lid: ["primary", 1] },
+    cabinet: {
+      low: ["primary", 1],
+      high: ["secondary", 1.5],
+      lid: ["accent", 1],
+    },
+  },
+  // Raiders: nothing matches, and what leaks gets a plate.
+  rough: {
+    pipes: [
+      [5.5, 1.8, "metal"],
+      [11, 1.4, "trim"],
+      [18, 2.2, "accent"],
+    ],
+    rings: { every: 31, paint: ["metal", 0.6] },
+    frame: { half: 1.5, paint: ["secondary", 1.6] },
+    patch: ["trim", 0.95],
+    tank: { body: ["metal", 0.9], band: ["accent", 1] },
+    duct: { side: ["secondary", 1.8], lid: ["primary", 1] },
+    cabinet: {
+      low: ["accent", 0.9],
+      high: ["primary", 1],
+      lid: ["trim", 1],
+    },
+  },
+  // Aurelian and crystal ships: all of it behind smooth covers.
+  clean: {
+    pipes: [],
+    cover: { plate: ["primary", 1], line: ["accent", 1] },
+    frame: { half: 1, paint: ["secondary", 1.4] },
+    tank: { body: ["primary", 1], band: ["accent", 1] },
+    duct: { side: ["secondary", 1.4], lid: ["primary", 1] },
+    cabinet: {
+      low: ["secondary", 1.5],
+      high: ["primary", 1],
+      lid: ["accent", 1],
+    },
+  },
+  // Miners: few parts, all of them thick.
+  heavy: {
+    pipes: [
+      [6.5, 3, "metal"],
+      [17, 3, "primary"],
+    ],
+    rings: { every: 22, paint: ["secondary", 1.5] },
+    frame: { half: 2.5, paint: ["secondary", 1.2] },
+    tank: { body: ["primary", 1], band: ["secondary", 1.3] },
+    duct: { side: ["primary", 0.9], lid: ["metal", 0.8] },
+    cabinet: {
+      low: ["secondary", 1.6],
+      high: ["primary", 1],
+      lid: ["metal", 0.9],
+    },
+  },
+};
+const styleOf = ({ works }: StructureInput) => STYLES[works ?? "plain"];
 /** Along a bare part of the hull. `ends`: how it meets the next side. */
 export function ribs(
   pen: Pen,
   [u, v]: Range,
   ends: Range,
-  { floor, wall }: StructureInput,
+  input: StructureInput,
 ) {
-  for (const [up, r, slot] of PIPES) {
+  const { floor, wall } = input,
+    { pipes, rings, frame, cover, patch } = styleOf(input),
+    seed = `${input.id}:${pen.frame.x}:${pen.frame.y}:${u}`,
+    along = (count: number) => (k: number) =>
+      Math.round(u + ((v - u) * (k + 0.5)) / count);
+  for (const [up, r, slot] of pipes) {
     const z = floor + up;
     if (z + r > wall - 4) continue;
     pen.strip(
@@ -34,21 +116,75 @@ export function ribs(
       [u, v],
       ends,
     );
+    if (!rings) continue;
+    const n = Math.floor((v - u - 8) / rings.every),
+      at = along(n);
+    for (let k = 0; k < n; k++)
+      pen.prism(
+        "hollow.ring",
+        "service",
+        rings.paint[0],
+        "along",
+        octagon([3.8 - r, 5 + r], [z - r - 0.6, z + r + 0.6], r * 0.6),
+        [at(k) + 5, at(k) + 8],
+        { soft: [0.3, 0.3], shade: rings.paint[1] },
+      );
   }
-  const n = Math.floor((v - u - 6) / 18);
+  if (cover) {
+    const top = Math.min(wall - 8, floor + 17);
+    pen.strip(
+      "hollow.cover",
+      "service",
+      cover.plate[0],
+      [
+        [2, floor],
+        [6.6, floor],
+        [6.6, top - 5],
+        [4, top],
+        [2, top],
+      ],
+      [u, v],
+      ends,
+      { shade: cover.plate[1], skin: "panel" },
+    );
+    pen.strip(
+      "hollow.cover",
+      "service",
+      cover.line[0],
+      octagon([2, 3.6], [top, top + 1.4], 0.4),
+      [u, v],
+      ends,
+      { shade: cover.line[1] },
+    );
+  }
+  const n = Math.floor((v - u - 6) / 18),
+    at = along(n);
   for (let k = 0; k < n; k++) {
-    const c = Math.round(u + ((v - u) * (k + 0.5)) / n);
+    const c = at(k);
     pen.box(
       "hollow.frame",
       "frame",
-      "metal",
+      frame.paint[0],
       "across",
-      [c - 1.5, c + 1.5],
+      [c - frame.half, c + frame.half],
       [2, RIBS + 1],
       // Not higher than the pipes they carry, or they stand up over the edge.
       [floor, Math.min(wall - 8, floor + 16)],
-      { skip: "<", soft: [0.4, 0.4], shade: 0.55 },
+      { skip: "<", soft: [0.4, 0.4], shade: frame.paint[1] },
     );
+    if (patch && hash01(seed, "patch", k) < 0.45) {
+      const low = floor + 2 + Math.floor(hash01(seed, "low", k) * 6);
+      pen.box(
+        "hollow.patch",
+        "service",
+        patch[0],
+        "across",
+        [c + 3, c + 11],
+        [RIBS, RIBS + 1],
+        [low, low + 8],
+        { skip: "<", soft: [0.3, 0.3], shade: patch[1], skin: "patched" },
+      );
+    }
   }
 }
 type Box = readonly [Range, Range];
@@ -68,17 +204,19 @@ function machine(
   pen: Pen,
   [u, v]: Box,
   kind: "tank" | "duct" | "cabinet",
-  { floor, wall }: StructureInput,
+  input: StructureInput,
   seed: string,
 ) {
   const long = u[1] - u[0] >= v[1] - v[0],
     [a, b] = long ? u : v,
     [c, d] = long ? v : u,
+    { floor, wall, works } = input,
+    style = styleOf(input),
     top = Math.min(wall - 5, floor + 23),
     tone = 0.94 + 0.12 * hash01(seed, "tone"),
     /** Along the long side, across it, up. */
     box = (
-      slot: Parameters<Pen["box"]>[2],
+      slot: Slot,
       along: Range,
       across: Range,
       up: Range,
@@ -105,12 +243,7 @@ function machine(
             [z - r - grow, z + r + grow],
             (r + grow) * 0.58,
           ),
-        lie = (
-          slot: Parameters<Pen["box"]>[2],
-          shape: Pt2[],
-          along: Range,
-          shade = 1,
-        ) =>
+        lie = (slot: Slot, shape: Pt2[], along: Range, shade = 1) =>
           pen.prism(
             "hollow.machine",
             "service",
@@ -120,36 +253,52 @@ function machine(
             along,
             { soft: [0.5, 0.6], shade },
           );
-      lie("primary", ring(-0.8), [a + 1, b - 1]);
-      for (const at of b - a > 22 ? [a + 4, b - 7] : [Math.round((a + b) / 2)])
-        lie("secondary", ring(0), [at, at + 3], 1.5);
+      const { body, band } = style.tank,
+        broad = works === "heavy" ? 5 : 3;
+      lie(body[0], ring(-0.8), [a + 1, b - 1], body[1]);
+      for (const at of b - a > 22
+        ? [a + 4, b - 4 - broad]
+        : [Math.round((a + b - broad) / 2)])
+        lie(band[0], ring(0), [at, at + broad], band[1]);
       for (const at of [a + 5, b - 8])
         box("metal", [at, at + 2], [c, d], [floor, z - r + 2], { shade: 0.7 });
       break;
     }
     case "duct": {
-      box("secondary", [a, b], [c, d], [floor, top - 6], { shade: 1.4 });
-      box("primary", [a + 1, b - 1], [c + 1, d - 1], [top - 6, top], {
+      const { side, lid } = style.duct;
+      box(side[0], [a, b], [c, d], [floor, top - 6], { shade: side[1] });
+      box(lid[0], [a + 1, b - 1], [c + 1, d - 1], [top - 6, top], {
         soft: [0.7, 0.8],
-        skin: "louvre",
-        cut: 1,
+        skin: works === "clean" ? "panel" : "louvre",
+        cut: works === "clean" ? 2.5 : 1,
+        shade: lid[1],
       });
+      // Not in the middle: it lies where the hole was.
+      if (style.patch && b - a >= 14 && d - c >= 9)
+        box(style.patch[0], [a + 2, a + 10], [c + 2, d - 2], [top, top + 1], {
+          soft: [0.3, 0.3],
+          skin: "patched",
+          shade: style.patch[1],
+        });
       break;
     }
     case "cabinet": {
-      const m = Math.round((a + b) / 2);
-      box("primary", [a, m - 1], [c, d], [floor, top - 3], {
+      const m = Math.round((a + b) / 2),
+        { low, high, lid } = style.cabinet;
+      box(low[0], [a, m - 1], [c, d], [floor, top - 3], {
         soft: [0.7, 0.8],
         skin: "plate",
+        shade: low[1],
       });
-      box("secondary", [m, b], [c, d], [floor, top], {
+      box(high[0], [m, b], [c, d], [floor, top], {
         soft: [0.7, 0.8],
         skin: "panel",
-        shade: 1.5,
+        shade: high[1],
       });
       if (d - c >= 8)
-        box("accent", [m + 2, b - 2], [c + 2, d - 2], [top, top + 1], {
+        box(lid[0], [m + 2, b - 2], [c + 2, d - 2], [top, top + 1], {
           soft: [0.4, 0.4],
+          shade: lid[1],
         });
       box("emit_b", [a + 2, m - 3], [c + 1.4, c + 2.6], [top - 3, top - 2]);
     }
