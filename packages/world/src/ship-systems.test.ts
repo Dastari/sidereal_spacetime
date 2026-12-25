@@ -17,7 +17,11 @@ vi.mock("./shared-world-views", () => ({
   visibleShipMotion: () => access.visible.map((shipId) => ({ shipId })),
   visibleShipIds: () => access.visible,
 }));
-import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
+import {
+  PREFAB_SHIPS,
+  SHIP_PLANS,
+  prefabById,
+} from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { compilePrefabShipSystems } from "@sidereal/sim/prefab-ship-systems";
 import {
@@ -193,6 +197,17 @@ test("server compile equals the shared estimator on every registered prefab, wit
     ),
   ).toBe(before);
 });
+
+// Heron and Albatross once had point-defence guns and no magazine (#1319).
+test.each(SHIP_PLANS.map((plan) => [plan.id, plan] as const))(
+  "%s has everything its own machines and guns need",
+  (_, plan) =>
+    expect(
+      compilePrefabShipSystems(plan, CATALOG).report.issues.filter(
+        (issue) => issue.severity === "error",
+      ),
+    ).toEqual([]),
+);
 
 test("the live Wren r4 (pinned catalogue) is backfilled by the stale sweep", () => {
   const { db, tick, addShip } = fixture();
