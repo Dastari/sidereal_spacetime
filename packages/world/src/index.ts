@@ -5563,6 +5563,12 @@ export const visibleStationBatteries = db.view(
   t.array(stationPowerTables.visibleStationBatteryProjection),
   auth.gameView(stationPower.visibleStationBatteries),
 );
+/** Additive: which machines of the station run. */
+export const visibleStationMachines = db.view(
+  { name: "visible_station_machines", public: true },
+  t.array(stationPowerTables.visibleStationMachineProjection),
+  auth.gameView(stationPower.visibleStationMachines),
+);
 export const ownStationPower = db.view(
   { name: "own_station_power", public: true },
   t.array(stationPowerTables.ownStationPowerProjection),

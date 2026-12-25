@@ -390,6 +390,7 @@ export type { LooseShow } from "./prefab-ship/loose-pieces";
 import type { StationMoment, StationWaysState } from "./station-ways-link";
 export type { StationMoment, StationWaysState } from "./station-ways-link";
 export type { StationBatteryRow } from "./station-battery-lamps";
+export type { StationMachineRow } from "./station-machines";
 import {
   createJumpGates,
   shipsInTheLight,

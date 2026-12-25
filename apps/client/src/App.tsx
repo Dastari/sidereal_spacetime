@@ -2057,6 +2057,7 @@ export default function App({
           ),
           sections: c.db.visibleStationSections.iter(),
           batteries: c.db.visibleStationBatteries.iter(),
+          machines: c.db.visibleStationMachines.iter(),
           way: stationWayLit,
         })
       : undefined;
