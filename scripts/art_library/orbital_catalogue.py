@@ -25,6 +25,8 @@ TEMPLATE = "ship-study/template-authored-r001"
 COMPONENTS = "ship-components/r004"
 LOCAL = "ship-components/r005"
 COVERS = "ship-components/covers-r001"
+# Engines and radiators as ships show them today (packages/render/src/prefab-ship/part-looks.ts).
+LOOKS = "ship-components/look-r001"
 OBJECTS = "ship-objects/r001"
 FREIGHT = "ship-objects/freight-r001"
 GRAMMAR = json.loads(
@@ -380,6 +382,8 @@ def classify(path, crew):
     if path.is_relative_to(COVERS):
         # Named after the part that the cover goes over.
         return "Ship systems", "Covers", name
+    if path.is_relative_to(LOOKS):
+        return "Ship systems", "Engines and radiators of today", label(stem.split(".", 1)[1])
     if family == "ship-logic":
         return "Interiors", "Wall controls", name
     if family in {"planets", "voxels"}:
@@ -521,7 +525,7 @@ def replaced(path):
 
 
 def include(path):
-    if path.startswith(COVERS + "/"):
+    if path.startswith((COVERS + "/", LOOKS + "/")):
         return True
     # Use the active heads, newest body study and full-detail visual meshes.
     if path.startswith(
