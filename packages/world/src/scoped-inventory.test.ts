@@ -433,7 +433,7 @@ describe("unregistered scoped cargo authority adapter", () => {
       ok: false,
       error: { code: "budget" },
     });
-    expect(reads).toBe(129);
+    expect(reads).toBe(193);
     expect(f.writes).toEqual([]);
   });
   it("lets storage failures escape so enclosing reducer transaction rolls back everything", () => {

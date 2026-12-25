@@ -25,6 +25,7 @@ import {
 } from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
 import { currentShipPower } from "./ship-power";
+import { fitAmmoStores } from "./ship-ammo-stores";
 import * as figures from "./ship-running";
 import { shipDockingProfile } from "./station-berths";
 import { VIEW_NAMES, answer } from "./view-scenario-test-support";
@@ -269,6 +270,10 @@ function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
     );
   };
 
+  // Before the tellings differ: what is made later gets other random ids in each.
+  operator("rounds in the guns", (ctx) => {
+    for (const id of [S, watcher.shipId]) fitAmmoStores(ctx, id);
+  });
   controls();
   step(2);
   const berth = shipMotionOf<ShipMotionRow>(db, watcher.shipId)!;

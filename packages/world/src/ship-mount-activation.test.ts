@@ -2311,6 +2311,12 @@ test("side guns fire from the side of a hull: one shot from each barrel, and onl
         attach: "interior",
         at: [0, 0],
       },
+      {
+        id: "shells",
+        component: "magazine.ballistic.lg",
+        attach: "interior",
+        at: [0, 3],
+      },
     ],
   });
   const starboard = -Math.PI / 2;
