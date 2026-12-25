@@ -254,8 +254,8 @@ it("previews the exact prop, hides just its accepted ID, and restores the latest
   const ghost = scene.getMeshByName("cargo-hologram")!;
   const pad = scene.getMeshByName("cargo-footprint")!;
   expect(ghost.isPickable || pad.isPickable).toBe(false);
-  expect(ghost.getTotalVertices()).toBe(
-    meshes().reduce((n, m) => n + m.getTotalVertices(), 0),
+  expect(ghost.getTotalIndices()).toBe(
+    meshes().reduce((n, m) => n + m.getTotalIndices(), 0),
   );
   ghost.computeWorldMatrix(true);
   const box = ghost.getBoundingInfo().boundingBox;

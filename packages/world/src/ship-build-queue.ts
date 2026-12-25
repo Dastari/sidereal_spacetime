@@ -24,9 +24,12 @@ import { inventoryDefinition } from "@sidereal/content/inventory";
 import { missingMaterialGuidance } from "@sidereal/content/item-sources";
 import {
   prefabOrigin,
+  readShipPrefab,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
+import { isPrefabConstruction } from "@sidereal/sim/prefab-construction";
 import {
   addBill,
   partMaterials,
@@ -38,6 +41,7 @@ import {
   buildDroneSpecFor,
   buildOrderMaterials,
   buildQueueSteps,
+  repairQueueSteps,
   STATION_BUILD_DRONES,
   type BuildDroneTier,
   type BuildQueueStep,
@@ -61,14 +65,23 @@ import { voxelToMetresCenter } from "@sidereal/sim/ship-voxel-damage";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { editVessel, PLAYER_PROFILE } from "@sidereal/sim/vessel-edit";
 import { activeCharacterFor } from "./active-character";
+import { touchShipAtmosphere } from "./airlock-field";
 import { connectedActor } from "./cargo-containers";
+import { invalidateShipVoxelBreaches } from "./compartment-pressure";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { isShipLockedInTransit } from "./gate-hold";
-import { wakeShip } from "./ship-rest";
+import { wakeShip, wakeShipPower } from "./ship-rest";
 import { assertShipSizeAllowed } from "./hull-plans";
 import { commitPin, itemDefinitions } from "./item-definitions";
-import { invalidateShipVoxelBreaches } from "./compartment-pressure";
-import { forgetShed, hullPiece, pieceShed } from "./scrap";
+import { repairMount } from "./repair-bay";
+import {
+  forgetShed,
+  hullPiece,
+  noteHullRepair,
+  noteMountRepair,
+  pieceShed,
+} from "./scrap";
+import { markShipSystemsDirty } from "./ship-systems-dirty";
 import {
   berthFitAfter,
   contentsOf,
@@ -116,6 +129,7 @@ type QueueViewRow = Infer<typeof ownShipBuildQueueProjection>;
 export const SHIP_BUILD_POLICY_ID = "global";
 const COMMON = "common";
 const RETRY_NO_POWER_MICROS = 15_000_000n;
+const COMBAT_PAUSE_MICROS = 15_000_000n;
 const WAKE_APART_MICROS = 50_000n;
 
 function fail(message: string): never {
@@ -829,26 +843,52 @@ function resumeQueue(ctx: Context, queue: QueueRow, now: bigint) {
   scheduleQueueWake(ctx, queue.shipId, finish);
 }
 
+/** True when the ship took fresh hull or component fire after `sinceMicros` within the combat pause window. */
+function tookRecentWeaponFire(
+  db: Db,
+  shipId: string,
+  sinceMicros: bigint,
+  now: bigint,
+): boolean {
+  const check = (updatedMicros: bigint) =>
+    updatedMicros > sinceMicros &&
+    updatedMicros <= now &&
+    now - updatedMicros < COMBAT_PAUSE_MICROS;
+  for (const row of db.shipComponentDamage?.by_ship.filter(shipId) ?? []) {
+    if (check(BigInt(row.updatedMicros))) return true;
+  }
+  for (const row of db.shipVoxelDamage?.by_ship.filter(shipId) ?? []) {
+    if (check(BigInt(row.updatedMicros))) return true;
+  }
+  return false;
+}
+
 /** Checks environmental / combat / berth / power blockers without throwing. */
 function queueBlocker(
   ctx: Context,
   queue: QueueRow,
   actor: Actor,
   now: bigint,
+  isRepairQueue = false,
 ): { status: string; reason: string } | undefined {
   const { db } = ctx;
   const { shipId } = queue;
   if (isShipLockedInTransit(db, shipId)) {
     return {
       status: "paused_undocked",
-      reason: "Ship is in transit. Building resumes after arrival.",
+      reason: isRepairQueue
+        ? "Ship is in transit. Repairs resume after arrival."
+        : "Ship is in transit. Building resumes after arrival.",
     };
   }
   const defense = db.shipDefense?.shipId.find(shipId);
-  if (defense && defense.untilMicros > now) {
+  if (
+    (defense && defense.untilMicros > now) ||
+    tookRecentWeaponFire(db, shipId, queue.createdMicros, now)
+  ) {
     return {
       status: "paused_combat",
-      reason: "Ship is under attack. Drones paused until combat ends.",
+      reason: "Ship is under fire. Drones paused until it is safe.",
     };
   }
   const pose = shipMotionOf(db, shipId);
@@ -877,6 +917,7 @@ function queueBlocker(
       }
     }
     if (
+      !isRepairQueue &&
       dockedHere &&
       ([...db.character.by_ship.filter(shipId)].length ||
         db.station.shipId.find(shipId)?.occupantId)
@@ -887,7 +928,7 @@ function queueBlocker(
       };
     }
   } else {
-    if (db.station.shipId.find(shipId)?.occupantId) {
+    if (!isRepairQueue && db.station.shipId.find(shipId)?.occupantId) {
       return {
         status: "paused_occupied",
         reason: "Leave the helm so drones can continue.",
@@ -1318,6 +1359,173 @@ export function startShipBuildQueue(
   });
 }
 
+export interface StartShipRepairQueueArgs {
+  shipId: string;
+  operationId: string;
+}
+
+/**
+ * Starts a unified drone repair queue on `ship_build_queue` for all damaged/destroyed hull
+ * sections (`shipVoxelDamage`) and damaged/destroyed machines (`shipComponentDamage`).
+ * Works both docked (station lender drones or faster onboard bay) and in space (powered onboard
+ * drone bay), pulling materials from hold/crates/inventory (and station stock when docked),
+ * pausing cleanly when under fire (`paused_combat`), and rendering through `createRepairDroneView`.
+ */
+export function startShipRepairQueue(
+  ctx: Context,
+  args: StartShipRepairQueueArgs,
+) {
+  const { db } = ctx;
+  const actor = connectedActor(ctx);
+  const { shipId } = args;
+  const request = JSON.stringify([shipId, "repair"]);
+  const operationId = `ship-repair-queue:${args.operationId}`;
+  const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
+  if (receipt.replay) return;
+
+  if (db.shipBuildQueue.shipId.find(shipId))
+    fail("A drone build or repair queue is already running on this ship");
+
+  const ship = db.ship.id.find(shipId);
+  const access = db.gameShipAccess.shipId.find(shipId);
+  const instance = db.constructionInstance.id.find(shipId);
+  if (
+    !ship?.owner.isEqual(actor.owner) ||
+    access?.characterId !== actor.id ||
+    access.lifecycle !== "active" ||
+    !instance
+  )
+    fail("This is not your ship");
+  if (isShipLockedInTransit(db, shipId))
+    fail("Ship is in transit. Repairs can start after arrival.");
+
+  const rawDoc = JSON.parse(instance.documentJson) as unknown;
+  if (!isPrefabConstruction(rawDoc))
+    fail("This ship cannot be repaired by drones");
+  const design = readShipPrefab(rawDoc.prefab.document);
+  const catalog = prefabComponentCatalogFor(rawDoc.prefab.catalog);
+
+  const claim = berthClaimOf(db, shipId);
+  const dockedStationId = claim?.phase === "docked" ? claim.stationId : "";
+  const resolved = buildDronesForShip(ctx, shipId, !!dockedStationId);
+  if (resolved.problem) fail(resolved.problem);
+
+  const voxels = [...db.shipVoxelDamage.by_ship.filter(shipId)];
+  const components = [...db.shipComponentDamage.by_ship.filter(shipId)];
+  if (!voxels.length && !components.length)
+    fail("This ship has no damage to repair");
+
+  const available = availableMaterials(ctx, actor.id, shipId, dockedStationId);
+  const drone = buildDroneSpecFor(resolved.tier, resolved.itemLevel);
+  const [ox, oy] = prefabOrigin(design);
+  const floorM =
+    db.constructionDeck.id.find(instance.spawnDeckId)?.elevation ?? 0;
+  const originLocal = supplyOriginLocal(
+    db,
+    shipId,
+    design,
+    floorM,
+    !!dockedStationId,
+  );
+  const planned = repairQueueSteps(
+    design,
+    { voxels, components },
+    catalog,
+    drone,
+    resolved.count,
+    {
+      fleet: resolved.fleet,
+      availableOf: (id) => available.get(id) ?? 0,
+    },
+  );
+  const steps = planned.steps.map((s) =>
+    s.targetPlanAt
+      ? {
+          ...s,
+          targetLocal: [
+            oy - s.targetPlanAt[1],
+            s.targetPlanAt[0] - ox,
+            floorM + (s.targetExterior ? 2.9 : 2.35),
+          ] as readonly [number, number, number],
+          originLocal,
+          droneLevel: resolved.itemLevel,
+        }
+      : { ...s, originLocal, droneLevel: resolved.itemLevel },
+  );
+  if (!steps.length) fail("This ship has no damage to repair");
+
+  const { reserved, missing, craftedDefs } = reserveAvailableMaterials(
+    ctx,
+    actor,
+    shipId,
+    dockedStationId,
+    planned.required,
+  );
+
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const firstEnd = now + BigInt(steps[0]!.durationMicros);
+  const defense = db.shipDefense?.shipId.find(shipId);
+  const pose = shipMotionOf(db, shipId);
+  const underFire =
+    !!(defense && defense.untilMicros > now) ||
+    Boolean(
+      pose &&
+      !dockedStationId &&
+      enemyNearSalvage(ctx, shipId, actor.id, pose, pose, now),
+    );
+  const waitingForMaterial = missing.length > 0;
+  const initialStatus = underFire
+    ? "paused_combat"
+    : waitingForMaterial
+      ? "paused_missing_material"
+      : "active";
+  const initialReason = underFire
+    ? "Ship is under fire. Drones paused until it is safe."
+    : waitingForMaterial
+      ? missingMaterialGuidance(missing)
+      : "";
+
+  db.shipBuildQueue.insert({
+    shipId,
+    characterId: actor.id,
+    stationId: dockedStationId,
+    operationId,
+    droneTier: resolved.tier,
+    droneCount: resolved.count,
+    targetDocumentJson: instance.documentJson,
+    stepsJson: JSON.stringify(steps),
+    currentStep: 0,
+    stepStartedMicros: now,
+    stepFinishesMicros: firstEnd,
+    workSecondsUsed: 0,
+    reservedJson: JSON.stringify(reserved),
+    spentJson: JSON.stringify({}),
+    craftedJson: JSON.stringify(craftedDefs),
+    status: initialStatus,
+    statusReason: initialReason,
+    materialsRevision: SHIP_MATERIALS_REVISION,
+    createdMicros: now,
+    revision: 1n,
+  });
+  scheduleQueueWake(
+    ctx,
+    shipId,
+    initialStatus === "active" ? firstEnd : now + RETRY_NO_POWER_MICROS,
+  );
+  wakeShip(ctx.db, shipId);
+  writeStationReceipt(ctx, {
+    id: receipt.id,
+    actorId: actor.id,
+    stationId: dockedStationId || "field",
+    operationId,
+    kind: "ship-repair-queue-start",
+    request,
+    targetId: shipId,
+    creditsDelta: 0n,
+    resultingRevision: instance.revision,
+  });
+}
+
 /** Scheduled reducer: executes ONE finished piece per wake, continuing offline and across restarts.
  * Cleanly pauses & resumes on undock, combat, missing material, lost power, or full hold. */
 export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
@@ -1334,18 +1542,19 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     return;
   }
 
-  // 1. Check undock, combat, occupied, or power blockers before advancing.
-  const blocker = queueBlocker(ctx, queue, actor, now);
-  if (blocker) {
-    pauseQueue(ctx, queue, blocker.status, blocker.reason, now);
-    return;
-  }
-
   const steps = JSON.parse(queue.stepsJson) as BuildQueueStep[];
   const step = steps[queue.currentStep];
   if (!step) {
     clearQueueWake(db, shipId);
     db.shipBuildQueue.shipId.delete(shipId);
+    return;
+  }
+  const isRepairQueue = steps.every((s) => !!s.repair);
+
+  // 1. Check undock, combat, occupied, or power blockers before advancing.
+  const blocker = queueBlocker(ctx, queue, actor, now, isRepairQueue);
+  if (blocker) {
+    pauseQueue(ctx, queue, blocker.status, blocker.reason, now);
     return;
   }
 
@@ -1481,6 +1690,76 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     !!activeQueue.stationId &&
     claim?.phase === "docked" &&
     claim.stationId === activeQueue.stationId;
+  const returnStationId = dockedNow ? activeQueue.stationId : "";
+
+  if (step.repair) {
+    if (step.repair.kind === "hull") {
+      let firstDeleted:
+        | NonNullable<ReturnType<Db["shipVoxelDamage"]["id"]["find"]>>
+        | undefined;
+      for (const vid of step.repair.voxelIds) {
+        const row = db.shipVoxelDamage.id.find(vid);
+        if (!row) continue;
+        firstDeleted ??= row;
+        db.shipVoxelDamage.id.delete(vid);
+      }
+      if (firstDeleted) {
+        noteHullRepair(ctx, shipId, firstDeleted, step.repair.kits);
+        invalidateShipVoxelBreaches(shipId);
+        touchShipAtmosphere(ctx, shipId);
+        markShipSystemsDirty(ctx, shipId, "damage");
+        wakeShipPower(db, shipId);
+      }
+    } else {
+      const row = db.shipComponentDamage.id.find(step.repair.damageId);
+      if (row) {
+        repairMount(ctx, shipId, row.id, row.objectId);
+        noteMountRepair(ctx, shipId, row.objectId, step.repair.kits);
+      }
+    }
+    const spent = JSON.parse(activeQueue.spentJson) as Bill;
+    for (const [id, qty] of Object.entries(step.materialBill)) {
+      const taken = Math.min(qty, reserved[id] ?? 0);
+      if (taken > 0) {
+        addBill(reserved, { [id]: taken }, -1);
+        addBill(spent, { [id]: taken });
+      }
+    }
+    const nextIndex = activeQueue.currentStep + 1;
+    const nextWorkUsed = activeQueue.workSecondsUsed + step.workSeconds;
+    if (nextIndex >= steps.length) {
+      if (Object.keys(reserved).length)
+        returnMaterials(
+          ctx,
+          actor,
+          shipId,
+          returnStationId,
+          reserved,
+          craftedDefs,
+        );
+      clearQueueWake(db, shipId);
+      db.shipBuildQueue.shipId.delete(shipId);
+      return;
+    }
+    const nextStep = steps[nextIndex]!;
+    const nextFinish = now + BigInt(nextStep.durationMicros);
+    db.shipBuildQueue.shipId.update({
+      ...activeQueue,
+      currentStep: nextIndex,
+      stepStartedMicros: now,
+      stepFinishesMicros: nextFinish,
+      workSecondsUsed: nextWorkUsed,
+      reservedJson: JSON.stringify(reserved),
+      spentJson: JSON.stringify(spent),
+      craftedJson: JSON.stringify([...craftedDefs].sort()),
+      status: "active",
+      statusReason: "",
+      revision: activeQueue.revision + 1n,
+    });
+    scheduleQueueWake(ctx, shipId, nextFinish);
+    return;
+  }
+
   let berthed: ReturnType<typeof shipInBerth>;
   try {
     berthed = shipInBerth(
@@ -1532,7 +1811,6 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   // Apply #981 scrap rule to any damaged components or hull tiles removed in this step.
   applyDamagedScrapRule(ctx, shipId, design, order, step, catalog, back);
 
-  const returnStationId = dockedNow ? activeQueue.stationId : "";
   if (!returnStationId && Object.keys(back).length) {
     const fit = planContainerReturn(
       ctx,
@@ -1719,7 +1997,19 @@ export function ownShipBuildQueue(ctx: ReadContext): QueueViewRow[] {
             units: stepWithOrigin.units,
             kind: stepWithOrigin.kind,
             droneLevel: stepWithOrigin.droneLevel ?? 1,
+            durationMicros: stepWithOrigin.durationMicros,
             commands: stepWithOrigin.commands,
+            ...(stepWithOrigin.repair
+              ? {
+                  repair:
+                    stepWithOrigin.repair.kind === "hull"
+                      ? { kind: "hull", cell: stepWithOrigin.repair.cell }
+                      : {
+                          kind: "component",
+                          mountId: stepWithOrigin.repair.mountId,
+                        },
+                }
+              : {}),
           })
         : "",
       stepStartedMicros: q.stepStartedMicros,
