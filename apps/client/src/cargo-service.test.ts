@@ -711,10 +711,10 @@ it("distinguishes identical accessible cases by name, grid and height without gu
   });
   const rows = paint().descriptions;
   expect(rows.get("cargo-open-hold")).toContain(
-    "Cold storage. Floor. Open  ·  Grid 2, 1",
+    "Cold storage. Floor. Open  ·  64 slots",
   );
   expect(rows.get("cargo-open-upper")).toContain(
-    "Cold storage 2. +1 m. Open  ·  Grid 2, 1",
+    "Cold storage 2. +1 m. Open  ·  64 slots",
   );
   data.ownShipCargoContainers.pop();
   expect(paint().descriptions.get("cargo-open-upper")).toBe(

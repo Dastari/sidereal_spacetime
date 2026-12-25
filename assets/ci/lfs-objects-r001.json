@@ -18768,6 +18768,37 @@
       ]
     },
     {
+      "path": "assets/ci/recorded-flight-r001-lfs.tar.xz",
+      "sha256": "d3ccafc90cf345ba1409e91d0d069e2b4a710b1c8407a305ba1819ff1022680d",
+      "bytes": 368596,
+      "objects": [
+        {
+          "sha256": "1c72a546cbdfb78247a4fd6cf545c1f2a9c7eb6138864ecfb6239096d77e627d",
+          "bytes": 35894
+        },
+        {
+          "sha256": "300a4b93401b46efa0f82b58af0d66babd37bc21ab9fdf3bfc3ffab0ee562c0f",
+          "bytes": 63727
+        },
+        {
+          "sha256": "4525b649b48a2fdfb7a1218f5296bd0600baf77e5548ec6b86ca6eebbba60cfe",
+          "bytes": 82580
+        },
+        {
+          "sha256": "af59e28cd297e445555ac68736af64480d39e7e1b46a8bbf5eca40675febbfea",
+          "bytes": 82580
+        },
+        {
+          "sha256": "b4b07f87725683d8028328bf1d581746ff3c2112801620c5d80bce11cd4ce13f",
+          "bytes": 66659
+        },
+        {
+          "sha256": "fa2cb00ad8bd084ce5687c28921e163587f8d82cb09758b79ea34f6d5eed48ec",
+          "bytes": 38900
+        }
+      ]
+    },
+    {
       "path": "assets/ci/parts-icons-r001-lfs.tar.xz",
       "bytes": 164208,
       "sha256": "0216eb62d92064bbc702169dc306b972d0b73ec6431bb5f5f541bec50590c149",
@@ -26965,6 +26996,29 @@
         {
           "sha256": "ff8f21cccce51876f9725d232f39af1b7ed6042820de6ecd5251e83c14cbc98f",
           "bytes": 8420
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/recorded-notices-r001-lfs.tar.xz",
+      "sha256": "1a7008805eee04577d24be209203c3c5f363d0a3e96cef4aab894709de963ce8",
+      "bytes": 208868,
+      "objects": [
+        {
+          "sha256": "2762bebb1d3314795beee05dc96cac79f0a910bffd80c7a7a6cb69a5fda9d9e6",
+          "bytes": 65300
+        },
+        {
+          "sha256": "6118c7b8ef94940603bcd36ee0fd704253b38d718ca1cafdd1fac0636aa21dd5",
+          "bytes": 40621
+        },
+        {
+          "sha256": "a7a2b561af3b04784d805d6b0ff05d99095939931f1aa3eea3d0899027a18721",
+          "bytes": 48260
+        },
+        {
+          "sha256": "c29705fec7ceb9b7d92789b692e2041be4ce97d424afd0deaf69ec6ce7bc1a72",
+          "bytes": 55892
         }
       ]
     },

@@ -1,3 +1,4 @@
+import { INVENTORY_LIMITS } from "@sidereal/sim/inventory";
 import type {
   ScopedContainer,
   ScopedItem,
@@ -36,7 +37,10 @@ export function planLegacyInventoryMetadata(
   after: LegacyInventorySnapshot,
 ) {
   const resolve = (snapshot: LegacyInventorySnapshot) => {
-    if (snapshot.items.length > 128 || snapshot.containers.length > 152)
+    if (
+      snapshot.items.length > INVENTORY_LIMITS.items ||
+      snapshot.containers.length > INVENTORY_LIMITS.containers
+    )
       throw Error("Legacy inventory metadata budget exceeded");
     const items = new Map(snapshot.items.map((i) => [i.id, i])),
       containers = new Map(snapshot.containers.map((c) => [c.id, c]));

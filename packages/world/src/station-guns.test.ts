@@ -134,7 +134,7 @@ const gunsOn = () => {
   for (const { targetId } of [...ctx.db.stationPowerFault.iter()])
     changeStationFault(ctx, "keystone", "off", targetId, false);
 };
-const attack = (id = "raider") => markStationAttack(ctx, ID, id);
+const attack = (id = "raider") => markStationAttack(ctx, "keystone", id);
 const shotsOf = (kind: string) =>
   [...ctx.db.shipWeaponCycle.iter()].filter((c: any) => c.key.includes(kind));
 // 150 m ahead of the north-east arm, clear of every lane.

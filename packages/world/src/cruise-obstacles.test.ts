@@ -3,7 +3,7 @@ import { expect, test, vi } from "vitest";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
-import { transitStep } from "@sidereal/sim/supercruise";
+import { transitLookM, transitStep } from "@sidereal/sim/supercruise";
 import { DEFAULT_JUMP_GATE_SPEC } from "@sidereal/sim/transit-gate";
 import { cruiseObstacles } from "./cruise-obstacles";
 import { AUTOPILOT } from "./ship-autopilot";
@@ -44,7 +44,8 @@ function world({ stage = "public", stationY = 6000, gateY = 1e6 } = {}) {
     200,
     0,
     20,
-    cruiseObstacles(db, systemId, ship, 20),
+    cruiseObstacles(db, systemId, ship, 20, transitLookM(200_000, 200, 4)),
+    { reverse: 4 },
   );
 }
 
@@ -56,6 +57,13 @@ test("supercruise ends in front of a station or a gate that it reaches in this s
   const gate = world({ stationY: 1e6, gateY: 8000 });
   expect(gate).toMatchObject({ reason: "Traffic", speed: 0 });
   expect(gate.y).toBeCloseTo(8000 - AUTOPILOT.gateM - 24);
+});
+
+test("it begins to slow down 200 km before a station", () => {
+  const seen = world({ stationY: 203_000 });
+  expect(seen).toMatchObject({ reason: "" });
+  expect(seen.speed).toBeLessThan(200_000);
+  expect(world({ stationY: 240_000 }).speed).toBe(200_000);
 });
 
 test("it flies on when they are farther away, switched off or still a secret", () => {
