@@ -8,7 +8,6 @@ import { createObjectPresentation } from "./object-presentation";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { readFileSync } from "node:fs";
-import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import farHashes from "./freight-far-hashes.json";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
@@ -257,8 +256,8 @@ it("previews the exact prop, hides just its accepted ID, and restores the latest
   const ghost = scene.getMeshByName("cargo-hologram")!;
   const pad = scene.getMeshByName("cargo-footprint")!;
   expect(ghost.isPickable || pad.isPickable).toBe(false);
-  expect(ghost.getTotalVertices()).toBe(
-    meshes().reduce((n, m) => n + m.getTotalVertices(), 0),
+  expect(ghost.getTotalIndices()).toBe(
+    meshes().reduce((n, m) => n + m.getTotalIndices(), 0),
   );
   ghost.computeWorldMatrix(true);
   const box = ghost.getBoundingInfo().boundingBox;
@@ -635,7 +634,7 @@ it("shows the plain crate at the usual height of the camera and the full one clo
         eye.add(new Vector3(0, heightM, 0)),
         scene,
       );
-      scene.activeCamera.computeWorldMatrix(true);
+      scene.activeCamera.computeWorldMatrix();
       scene.onBeforeActiveMeshesEvaluationObservable.notifyObservers(scene);
       return crate.subMeshes[0]!.indexCount / 3;
     };
