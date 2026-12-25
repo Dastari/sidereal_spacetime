@@ -87,7 +87,6 @@
   ],
   "item.cargo_box": ["cargo-box", "coil", "heat-exchanger"],
   "item.compact_carbine": ["carbine", "compact-carbine"],
-  "item.drone": ["drone", "repair-drone"],
   "item.pistol": ["compact-pistol", "heavy-handgun", "pistol"],
   "item.rifle": ["long-rifle", "rifle"],
   "item.utility_cutter": ["plasma-cutter", "utility-cutter"],

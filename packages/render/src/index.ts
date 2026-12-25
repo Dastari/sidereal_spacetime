@@ -473,6 +473,7 @@ export type SceneState = {
   repairBays?: readonly {
     shipId: string;
     deviceId: string;
+    mountId?: string;
     dronesJson: string;
     buildStageJson?: string;
   }[];
@@ -3236,7 +3237,7 @@ async function buildWorld(
       dt,
       frameStarted,
       prefabBinding,
-      state.reducedMotion,
+      state,
     );
     salvagePiles.update(state.salvagePiles ?? [], displayed, dt, {
       matrix: shipRoot.computeWorldMatrix(true),
@@ -3288,7 +3289,7 @@ async function buildWorld(
       plainMining,
     );
     prefabView?.activeMounts?.(
-      mountEffects.active,
+      withOpenBays(mountEffects.active),
       mountEffects.headings,
       mountEffects.kicks,
     );
@@ -3436,6 +3437,16 @@ async function buildWorld(
     engine.getRenderHeight() /
     (2 * Math.max(0.1, camera.radius) * Math.tan(camera.fov / 2));
   const salvageDrones = createSalvageDroneView(scene);
+  /** The mounts at work, with the drone bays of the own ship that a drone flies in or out of. */
+  function withOpenBays(active: ReadonlySet<string>): ReadonlySet<string> {
+    if (!repairDrones.launching.size && !salvageDrones.launching.size)
+      return active;
+    const open = new Set([...active, ...repairDrones.launching]);
+    for (const key of salvageDrones.launching)
+      if (key.startsWith(state.mountShipId + "/"))
+        open.add(key.slice(key.indexOf("/") + 1));
+    return open;
+  }
   const evaTethers = createEvaTethers(scene, shipRoot, (id, out) =>
     id === state.selfCharacterId
       ? !!state.eva && evaTetherMount(crew?.socketNodes["socket.belt"], out)
