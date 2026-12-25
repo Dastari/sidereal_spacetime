@@ -9,6 +9,14 @@ import { ToHalfFloat } from "@babylonjs/core/Misc/halfFloat";
 import type { Scene } from "@babylonjs/core/scene";
 import { packLight, unpackLight } from "./packed-light";
 
+const number = new Float32Array(1),
+  bits = new Uint32Array(number.buffer);
+/** Babylon only cuts the last bits off, which would make every colour darker. */
+function nearestHalf(value: number) {
+  number[0] = value;
+  bits[0]! += 0x1000;
+  return ToHalfFloat(number[0]);
+}
 /** Half floats. Most points have the colour of the one before them. */
 function halfFloats(colors: ArrayLike<number>) {
   const out = new Uint16Array(colors.length);
@@ -20,7 +28,7 @@ function halfFloats(colors: ArrayLike<number>) {
       colors[i + 2] === colors[i - 2] &&
       colors[i + 3] === colors[i - 1];
     for (let k = i; k < i + 4; k++)
-      out[k] = same ? out[k - 4]! : ToHalfFloat(colors[k]!);
+      out[k] = same ? out[k - 4]! : nearestHalf(colors[k]!);
   }
   return out;
 }

@@ -114,7 +114,7 @@ test("a ship is painted in half the bytes, its finishes stay exact and its parts
     mesh.getVerticesData("color")!.forEach((value, i) => {
       const wanted = paint(light)[i]!;
       if (i % 4 === 3) expect(value).toBe(wanted);
-      else expect(Math.abs(value - wanted)).toBeLessThan(light / 500);
+      else expect(Math.abs(value - wanted)).toBeLessThanOrEqual(light / 2048);
     });
   }
   expect(mesh.getVertexBuffer("normal")!.byteStride).toBe(8);
