@@ -174,6 +174,10 @@ export const ownDialogueProjection = t.row("OwnDialogueRow", {
   choices: t.array(talkChoice),
   shop: t.bool(),
   offer: t.option(questOffer),
+  /** Track id of the piece that goes along with this talk, or "". */
+  music: t.string(),
+  /** The part of it that holds while this page waits, or "" to go on with the last one. */
+  cue: t.string(),
 });
 /** A quest that a player has or had. Jobs of a counter are not here: `character_job` keeps them. */
 export const characterQuest = table(

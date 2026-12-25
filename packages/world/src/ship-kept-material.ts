@@ -1,5 +1,5 @@
 /** The one free ship of an account whose material counts, and the ones that keep theirs (#988). */
-import type { InferSchema, ReducerCtx } from "spacetimedb/server";
+import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import {
   addBill,
   SHIP_MATERIAL_PRICE,
@@ -14,7 +14,10 @@ type Context = Pick<ReducerCtx<InferSchema<typeof world>>, "db">;
 type Bill = Record<string, number>;
 
 /** What a further free ship keeps ready for its next change (#988); nothing for any other ship. */
-export function keptWithShip({ db }: Context, shipId: string): Bill {
+export function keptWithShip(
+  { db }: Pick<ViewCtx<InferSchema<typeof world>>, "db">,
+  shipId: string,
+): Bill {
   const row = db.shipIssue?.shipId.find(shipId);
   return row ? JSON.parse(row.keptJson) : {};
 }

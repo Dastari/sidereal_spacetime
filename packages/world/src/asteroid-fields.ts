@@ -6,6 +6,7 @@
  * - Feeds only flight-plane rocks near active ships into `stepSystemSpace`, strictly inside
  *   the remaining 64-body contact-island budget (#361, #1169).
  */
+import { keepClear, type KeepClear, type KeepClearDb } from "./station-rocks";
 import {
   DEFAULT_FIELD_RESPAWN_SECONDS,
   isProceduralField,
@@ -80,7 +81,7 @@ export interface AsteroidRockStateRow {
   cellsLeft: string;
 }
 
-export interface FieldReadDb extends PieceReadDb {
+export interface FieldReadDb extends PieceReadDb, KeepClearDb {
   systemMapDefinition?: {
     id: {
       find(
@@ -133,6 +134,8 @@ interface CompiledFieldEntry {
 interface CompiledSystemFields {
   readonly revision: bigint;
   readonly documentJson: string;
+  /** Stations and gates have no rock near them. */
+  readonly clear: KeepClear;
   readonly bodies: ReadonlyMap<string, MapBody>;
   readonly fields: readonly CompiledFieldEntry[];
   readonly maxRockRadius: number;
@@ -160,7 +163,7 @@ function cachedFieldRocksInCell(
   const rocks = fieldRocksInCell(entry.field, compiled.bodies, cellX, cellY, {
     systemId,
     bounds: entry.bounds,
-  });
+  }).filter((rock) => !compiled.clear.blocks(rock));
   if (compiled.cellCache.size >= MAX_CACHED_CELLS_PER_SYSTEM) {
     compiled.cellCache.clear();
   }
@@ -193,11 +196,13 @@ function readFields(
     FIELD_CACHE.delete(systemId);
     return undefined;
   }
-  const cached = FIELD_CACHE.get(systemId);
+  const cached = FIELD_CACHE.get(systemId),
+    clear = keepClear(db, systemId);
   if (
     cached &&
     cached.revision === row.revision &&
-    cached.documentJson === row.documentJson
+    cached.documentJson === row.documentJson &&
+    cached.clear.key === clear.key
   ) {
     return cached;
   }
@@ -220,6 +225,7 @@ function readFields(
   const compiled: CompiledSystemFields = {
     revision: row.revision,
     documentJson: row.documentJson,
+    clear,
     bodies,
     fields,
     maxRockRadius,
@@ -233,14 +239,15 @@ function readFields(
 /** Resolve a generated rock against sparse touched-rock state (returns undefined if depleted). */
 function applyRockState(
   field: AsteroidField,
-  bodies: ReadonlyMap<string, MapBody>,
+  { bodies, clear }: CompiledSystemFields,
   rock: ProceduralFieldRock,
   state: AsteroidRockStateRow | null | undefined,
 ): ProceduralFieldRock | undefined {
   if (!state) return rock;
   if (state.depleted) return undefined;
   if (state.respawnCount > 0) {
-    return relocatedFieldRock(field, bodies, rock, state.respawnCount);
+    const moved = relocatedFieldRock(field, bodies, rock, state.respawnCount);
+    return clear.blocks(moved) ? undefined : moved;
   }
   return rock;
 }
@@ -312,7 +319,7 @@ export function resolveProceduralFieldRock(
   const base = rocks.find((r) => r.id === rockId);
   if (!base) return undefined;
   const state = db.asteroidRockState?.rockId.find(rockId);
-  const rock = applyRockState(entry.field, compiled.bodies, base, state);
+  const rock = applyRockState(entry.field, compiled, base, state);
   if (!rock) return undefined;
   return { field: entry.field, rock, state };
 }
@@ -380,7 +387,7 @@ function relocatedRocksInCell(
       base,
       state.respawnCount,
     );
-    out.push(relocated);
+    if (!compiled.clear.blocks(relocated)) out.push(relocated);
   }
   return out;
 }
@@ -586,7 +593,7 @@ export function nearbyFieldPhysicsBodies(
       );
       for (const raw of rocks) {
         const state = db.asteroidRockState?.rockId.find(raw.id);
-        const rock = applyRockState(field, compiled.bodies, raw, state);
+        const rock = applyRockState(field, compiled, raw, state);
         if (!rock) continue;
         if (Math.abs(rock.height) > rock.radius + FIELD_FLIGHT_PLANE_MARGIN_M)
           continue;
@@ -856,8 +863,10 @@ export const rockInCircle = (
   at: { x: number; y: number },
   radius: number,
   except?: string,
+  /** Rocks so far over or under the plane of flight count too. */
+  marginM = 0,
 ) =>
-  fieldRocksAlong(db, systemId, at, at, radius, 0).some((rock) => {
+  fieldRocksAlong(db, systemId, at, at, radius, marginM).some((rock) => {
     if (rock.id === except) return false;
     const form = carvedForm(db, rock);
     return form
@@ -906,17 +915,17 @@ export const fieldRocksForShot = (
     };
   });
 
-/**
- * Fast cell-based ship safety check for `putSystemMap`: checks only the 9 cells around
- * each live ship/EVA instead of enumerating every rock in a large procedural field.
- */
-export function proceduralFieldsOverlapPoint(
-  doc: SystemMapDocument,
+/** The rocks of a map this near to a place, for `putSystemMap`. It looks only at the 9 cells around it. */
+export function proceduralRocksNear(
+  doc: Pick<SystemMapDocument, "id" | "bodies" | "fields">,
   point: { x: number; y: number; height?: number },
   clearanceM = 100,
-): boolean {
+  /** No rock is there, so none is in the way. */
+  clear?: KeepClear,
+): ProceduralFieldRock[] {
   const proceduralFields = doc.fields.filter((f) => isProceduralField(f));
-  if (!proceduralFields.length) return false;
+  const found: ProceduralFieldRock[] = [];
+  if (!proceduralFields.length) return found;
   const bodies = new Map<string, MapBody>(doc.bodies.map((b) => [b.id, b]));
   const cells = neighboringSpatialCells(spatialCell(point));
   const h = point.height ?? 0;
@@ -930,14 +939,14 @@ export function proceduralFieldsOverlapPoint(
       for (const rock of rocks) {
         if (
           Math.hypot(rock.x - point.x, rock.y - point.y, rock.height - h) <
-          rock.radius + clearanceM
-        ) {
-          return true;
-        }
+            rock.radius + clearanceM &&
+          !clear?.blocks(rock)
+        )
+          found.push(rock);
       }
     }
   }
-  return false;
+  return found;
 }
 
 /** The form of the rocks near an observer that are no longer whole. Whole ones have no row at all. */
@@ -1124,7 +1133,7 @@ export function stepFieldRespawns(
       )
         continue;
     }
-    const nextCount = row.respawnCount + 1;
+    let nextCount = row.respawnCount + 1;
     let nextCellX = row.cellX;
     let nextCellY = row.cellY;
     if (compiled) {
@@ -1140,12 +1149,14 @@ export function stepFieldRespawns(
           parsed.cellY,
         ).find((r) => r.id === row.rockId);
         if (base) {
-          const moved = relocatedFieldRock(
-            entry.field,
-            compiled.bodies,
-            base,
-            nextCount,
-          );
+          const place = () =>
+            relocatedFieldRock(entry.field, compiled.bodies, base, nextCount);
+          let moved = place();
+          // Beside a station it takes the next place instead.
+          for (let i = 0; i < 16 && compiled.clear.blocks(moved); i++) {
+            nextCount++;
+            moved = place();
+          }
           if (isMassive(moved.radius) && shipIn(moved)) continue;
           nextCellX = BigInt(moved.cellX);
           nextCellY = BigInt(moved.cellY);

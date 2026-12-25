@@ -96,6 +96,25 @@ export const troublePage: KitPage = {
               ),
           },
           {
+            label: "At a berth: the station repairs for credits",
+            height: 270,
+            draw: (r) =>
+              drawShipTrouble(
+                ui,
+                r,
+                {
+                  items: trouble.slice(1, 3),
+                  drones: {
+                    title: "Station drones",
+                    detail: "All 9 repairs, about 4 min",
+                    order: "pay",
+                    price: "340 cr",
+                  },
+                },
+                { drones: () => {} },
+              ),
+          },
+          {
             label: "Little room: the worst stays",
             height: 270,
             draw: (r) =>

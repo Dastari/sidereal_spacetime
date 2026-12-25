@@ -105,7 +105,8 @@ export function shipMiningTips(input: {
           label: carved ? "Stop carving" : "Stop mining",
           distanceM: best.distanceM,
           reachM: best.reachM,
-          run: { kind: "mine-stop", mountId: activeBeam.mountId },
+          // All of them, as one press started all.
+          run: { kind: "mine-stop" },
         });
       } else if (!carved) {
         offers.push({

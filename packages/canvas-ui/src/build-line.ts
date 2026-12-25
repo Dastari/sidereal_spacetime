@@ -5,7 +5,7 @@ import { drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawInputHint, type InputHint } from "./kit/display/input-hint";
-import { clampLines, drawText, nameLines } from "./kit/display/text";
+import { clampLines, drawText, nameLines, textWidth } from "./kit/display/text";
 import { flex, type Rect } from "./layout";
 import { drawPanelTitle } from "./machines/parts";
 import type { CanvasServiceView } from "./ship-systems";
@@ -284,27 +284,41 @@ export function drawBuildLine(
       ? "check"
       : "info";
   drawIcon(ui, { x: text.x, y: text.y + 4, w: 22, h: 22 }, mark, { color });
-  drawText(ui, pending ? "Building…" : state.status, text.x + 32, text.y, {
-    size: 18,
-    least: 13,
-    width: text.w - 32,
-  });
-  drawText(
-    ui,
-    wide ? state.price : state.price || state.note,
-    text.x + 32,
-    text.y + 24,
-    {
-      size: 14,
-      least: 11,
-      color: state.short ? palette.gold : palette.muted,
-      width: text.w - 32,
-    },
-  );
+  const words = pending ? "Building…" : state.status;
+  const room = text.w - 32;
+  // Two smaller lines where one is too long, and three without the price.
+  const one = textWidth(ui, words, 14, "label") <= room;
+  const two = clampLines(ui, words, room, 2, 14, "label");
+  const said = two.clipped ? clampLines(ui, words, room, 3, 13, "label") : two;
+  if (one)
+    drawText(ui, words, text.x + 32, text.y, {
+      size: 18,
+      least: 13,
+      width: room,
+    });
+  else
+    said.lines.forEach((line, i) =>
+      drawText(ui, line, text.x + 32, text.y - 2 + i * 16, {
+        size: two.clipped ? 13 : 14,
+      }),
+    );
+  if (one || !two.clipped)
+    drawText(
+      ui,
+      wide ? state.price : state.price || state.note,
+      text.x + 32,
+      text.y + (one ? 24 : 31),
+      {
+        size: one ? 14 : 13,
+        least: 11,
+        color: state.short ? palette.gold : palette.muted,
+        width: room,
+      },
+    );
   if (!wide)
-    clampLines(ui, state.metal, text.w - 32, stacked ? 2 : 1, 12).lines.forEach(
+    clampLines(ui, state.metal, room, stacked && one ? 2 : 1, 12).lines.forEach(
       (line, i) =>
-        drawText(ui, line, text.x + 32, text.y + 44 + i * 16, {
+        drawText(ui, line, text.x + 32, text.y + (one ? 44 : 47) + i * 16, {
           size: 12,
           color: palette.muted,
         }),
