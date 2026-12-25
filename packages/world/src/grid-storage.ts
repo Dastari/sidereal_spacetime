@@ -5,12 +5,14 @@
  * `canCharacterAccessShipCargo`).
  */
 import type { InferSchema, ViewCtx } from "spacetimedb/server";
+import { storageName } from "@sidereal/content/furniture-names";
 import {
   notOnGridText,
   planDeckOf,
   roomNameAt,
   standsOnCargoGrid,
 } from "@sidereal/sim/grid-storage";
+import { storagePlaceDesign } from "@sidereal/sim/prefab-cargo-sockets";
 import { shipToPlanMetres } from "@sidereal/sim/prefab-deck-objects";
 import { crateInStationBeam } from "./cargo-in-beam";
 import type world from "./index";
@@ -54,6 +56,20 @@ export function otherStorageOf(db: Db, shipId: string) {
   });
 }
 
+/** What a container is called on the screen (`placedName` in the client): like the piece of
+ * furniture that holds it. */
+export const shownContainerName = (
+  db: Db,
+  container: { id: string; name: string },
+) =>
+  storageName(
+    storagePlaceDesign(
+      db.instanceInventoryBinding?.containerId.find(container.id)
+        ?.placedObjectId ?? "",
+    ),
+    container.name,
+  );
+
 /** "In Weapon locker in Armory: put it in a container on the cargo grid". */
 export function whereNotOnGrid(
   db: Db,
@@ -65,7 +81,7 @@ export function whereNotOnGrid(
     db.shipCargoContainer.id.find(container.id)?.deckId ??
     db.instanceInventoryBinding?.containerId.find(container.id)?.deckId;
   return notOnGridText(
-    container.name,
+    shownContainerName(db, container),
     plan &&
       roomNameAt(
         plan,

@@ -1367,7 +1367,9 @@ export class CanvasUI {
     this.visible = visible;
     if (this.layer) this.layer.isEnabled = visible;
     const { marks } = this.surface ?? {};
-    if (marks) marks.layer.isEnabled = visible && !!this.marksArea;
+    if (marks)
+      marks.layer.isEnabled =
+        visible && !!this.marksRevision && !!this.marksArea;
     this.invalidate();
   }
   /** Record an update skipped because visible state did not change. */
@@ -2172,8 +2174,12 @@ export class CanvasUI {
     this.marksDirty = false;
     this.marksAt = now;
     if (!revision) {
+      // The old marks stay in the hidden layer and go when the next ones are
+      // drawn. A clearing with nothing drawn after it can get lost: Chrome then
+      // showed the old aim lines again behind the next mark.
       this.marksPanels = [];
-      if (!this.marksArea) return;
+      layer.isEnabled = false;
+      return;
     }
     const c = texture.getContext() as CanvasRenderingContext2D;
     this.marksInk ??= measureInk(c);
@@ -2187,17 +2193,15 @@ export class CanvasUI {
     if (before) c.clearRect(before.x, before.y, before.w, before.h);
     const zoom = this.pixelRatio * this.scale;
     c.setTransform(zoom, 0, 0, zoom, 0, 0);
-    if (revision) {
-      const { ctx, panels } = this;
-      this.ctx = c;
-      this.panels = [];
-      try {
-        marks.draw();
-      } finally {
-        this.marksPanels = this.panels;
-        this.ctx = ctx;
-        this.panels = panels;
-      }
+    const { ctx, panels } = this;
+    this.ctx = c;
+    this.panels = [];
+    try {
+      marks.draw();
+    } finally {
+      this.marksPanels = this.panels;
+      this.ctx = ctx;
+      this.panels = panels;
     }
     this.marksArea = this.marksInk.take(this.backingWidth, this.backingHeight);
     layer.isEnabled = this.visible && !!this.marksArea;

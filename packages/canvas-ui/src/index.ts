@@ -959,7 +959,6 @@ export function createGameUI(
       state.hasActor &&
       state.connected &&
       state.status === "ready" &&
-      shipHudContext(state.interior, state.eva, !!state.shipHud) &&
       hasShipSystems()
     ) {
       actions.openService?.("ship-systems");

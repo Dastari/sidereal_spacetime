@@ -91,7 +91,6 @@ export const furnitureName = (design: string | null | undefined) =>
 /** Names the server gave to storage by itself, in this or an older release. */
 const ISSUED = new Set([
   "Cargo crate",
-  "EVA suit locker",
   "Storage",
   "Storage crate",
   "Storage locker",
@@ -99,4 +98,9 @@ const ISSUED = new Set([
 ]);
 /** The name of what is kept in a piece: the piece's own, unless somebody chose another one. */
 export const storageName = (design: string | undefined, stored: string) =>
-  design && ISSUED.has(stored) ? furnitureName(design) : stored;
+  // What the server called it up to release 44.
+  stored === "EVA suit locker"
+    ? "Suit locker"
+    : design && ISSUED.has(stored)
+      ? furnitureName(design)
+      : stored;

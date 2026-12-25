@@ -132,7 +132,7 @@ const suit = (scene: string): Tables => {
       { containerId: "locker", definitionId: "wardrobe-suit-pack" },
       { containerId: "locker", definitionId: "wardrobe-suit-helmet" },
     ],
-    ownReachableCargoContainers: [{ id: "locker", name: "EVA suit locker" }],
+    ownReachableCargoContainers: [{ id: "locker", name: "Suit locker" }],
   };
 };
 
