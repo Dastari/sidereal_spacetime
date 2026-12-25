@@ -8,7 +8,7 @@ import {
   type TestSession,
   type WorldTestContext,
 } from "./module-test-harness";
-import { FED_WAYFARER_PLAN_PIN } from "./prefab-ship-pins";
+import { FED_WAYFARER_PIN, FED_WAYFARER_PLAN_PIN } from "./prefab-ship-pins";
 import { insertShipStock } from "./ship-cargo-operator";
 import { saveFuel, tanksOf } from "./ship-running";
 
@@ -394,3 +394,51 @@ test("the place at the tank: a canister goes in, empties into the ship and fills
     containerId: item.containerId,
   });
 });
+
+test("the drinks cabinet and the tool case of the first Wayfarer open like any storage", () => {
+  const old = createWorldTestContext();
+  old.configureStarterPrefab(FED_WAYFARER_PIN);
+  const session = old.connectDevPlayer("first hull"),
+    { characterId, shipId } = old.enterPlayer(session, "First hull"),
+    rows = old.harness.db,
+    boxOf = (piece: string) => {
+      const bound = [
+        ...rows.instanceInventoryBinding.by_instance.filter(shipId),
+      ].find((b) => b.placedObjectId.endsWith(":" + piece));
+      return bound && rows.inventoryContainer.id.find(bound.containerId)!;
+    };
+  for (const [piece, name, tags] of [
+    ["Hall_fridge_cabinet", "Drinks cabinet", ["food", "drink"]],
+    ["Galley_bench_case", "Tool case", ["tool", "gun-part", "patch-kit"]],
+  ] as const) {
+    // One that flies already has nothing in the piece yet: opening it makes the storage.
+    const { id } = boxOf(piece)!,
+      at = rows.inventoryContainerScope.containerId.find(id)!;
+    old.harness.withReducerTx(old.operatorAuth, (ctx) => {
+      ctx.db.instanceInventoryBinding.placedObjectId.delete(at.placedObjectId);
+      ctx.db.inventoryContainerSlotPolicy.containerId.delete(id);
+      ctx.db.inventoryContainerScope.containerId.delete(id);
+      ctx.db.inventoryContainer.id.delete(id);
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(characterId)!,
+        localX: at.accessX,
+        localY: at.accessY,
+      });
+    });
+    const state = rows.shipFurnishingState.shipId.find(shipId);
+    old.harness.withReducerTx(session.auth, (ctx) =>
+      (worldModule as any).editShipFurnishing(ctx, {
+        ...{ instanceId: shipId, sourceObjectId: piece, action: "open" },
+        ...{ dx: 0, dy: 0, yaw: 0, snap: true, operationId: piece },
+        expectedRevision: state?.revision ?? 0n,
+      }),
+    );
+    const box = boxOf(piece)!;
+    expect(box.name).toBe(name);
+    expect(
+      JSON.parse(
+        rows.inventoryContainerSlotPolicy.containerId.find(box.id)!.policyJson,
+      ).slots[0].allowedTags,
+    ).toEqual(tags);
+  }
+}, 60_000);

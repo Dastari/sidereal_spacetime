@@ -52,6 +52,7 @@ const PRIMARY: Record<string, string> = {
   scannerSight: "observerId",
   bodyWorldMotion: "bodyId",
   inventoryContainerScope: "containerId",
+  inventoryContainerSlotPolicy: "containerId",
   inventoryItemMembership: "itemId",
   inventoryItemPin: "itemId",
   storageBinding: "containerId",
