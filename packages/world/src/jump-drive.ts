@@ -9,8 +9,7 @@
  *   for testers and developers.
  * - Only size L and XL ships may carry or use a jump drive.
  * - Ship ownership grants NO piloting; only an alive, connected pilot occupying an
- *   operational control station (checked via `canConsumeConstructionPilot` for
- *   construction-flight ships) may start a jump.
+ *   operational control station (checked via `pilotHoldsHelm`) may start a jump.
  * - Fuel is deducted ONCE atomically on `departure_commit` (`opening -> transit`),
  *   never on cancel or interruption.
  * - Leaving the helm, losing power below 1,500 kW, docking, EVA outside, entering
@@ -76,7 +75,7 @@ import { rockInCircle } from "./asteroid-fields";
 import { requireGame } from "./auth";
 import { clearAim } from "./combat";
 import { isDead, isShipDestroyed, requireAlive } from "./combat-damage";
-import { canConsumeConstructionPilot } from "./construction-pilot-authority";
+import { pilotHoldsHelm } from "./pilot-intent-guard";
 import { isShipLockedInTransit } from "./gate-hold";
 import { isQuantumTankDestroyed } from "./jump-drive-parts";
 import { recordLifecycleEvent } from "./lifecycle";
@@ -91,7 +90,7 @@ import {
 import { saveShipMotion } from "./ship-place";
 import { leaveWake } from "./ship-wake";
 import { STEP_MICROS } from "./world-clock";
-import { availableJumpDrivePowerKw, prefabPowerStatus } from "./ship-power";
+import { availableJumpDrivePowerKw } from "./ship-power";
 import { wakeShipPower } from "./ship-rest";
 import { dropJets } from "./shown-figures";
 import {
@@ -274,39 +273,6 @@ export function isShipInAnyGate(
     }
   }
   return false;
-}
-
-/** Whether this character flies the ship now. That the sender is that character, reducers check. */
-function isAuthorizedActivePilot(
-  ctx: Context,
-  actorId: string,
-  shipId: string,
-): boolean {
-  const actor = ctx.db.character.id.find(actorId);
-  if (!actor?.connected) return false;
-  if (actor.shipId !== shipId) return false;
-  if (isDead(ctx, actorId)) return false;
-  if (ctx.db.evaBody.characterId.find(actorId)) return false;
-  if (ctx.db.stationVisitorAdmission.characterId.find(actorId)) return false;
-  if (ctx.db.constructionStairWalk.characterId.find(actorId)) return false;
-  if (ctx.db.constructionTraversal.characterId.find(actorId)) return false;
-
-  const seat = ctx.db.station.shipId.find(shipId);
-  if (!seat?.operational || seat.occupantId !== actorId) return false;
-
-  const boundFlight = !!ctx.db.constructionFlightBinding.shipId.find(shipId);
-  if (!boundFlight) return true;
-  // The pilot of another ship in a convoy did not send this: the world asks for them, like at a step.
-  const { databaseIdentity } = ctx;
-  return canConsumeConstructionPilot(
-    actor.owner.isEqual(ctx.sender)
-      ? ctx
-      : { ...ctx, databaseIdentity, sender: databaseIdentity },
-    actorId,
-    // On a busy server the power of the ship may be a moment old. Every step of the charge reads it
-    // again, so that is no reason to say that nobody is at the helm.
-    { shipId, corePowered: prefabPowerStatus(ctx, shipId) !== "unpowered" },
-  );
 }
 
 function pilotStillAtHelm(
@@ -795,11 +761,16 @@ export function requestShipJumpDrive(
  * in a convoy where it should come out, if that is free. */
 export function startShipJump(
   ctx: Context,
-  actor: { id: string },
+  actor: { id: string; owner: Context["sender"] },
   args: RequestShipJumpDriveArgs,
   beside?: { x: number; y: number; heading: number },
 ) {
-  if (!isAuthorizedActivePilot(ctx, actor.id, args.shipId)) {
+  // The pilot of another ship in a convoy did not send this: the world asks for them, like at a step.
+  const { databaseIdentity } = ctx;
+  const asking = actor.owner.isEqual(ctx.sender)
+    ? ctx
+    : { ...ctx, databaseIdentity, sender: databaseIdentity };
+  if (!pilotHoldsHelm(asking, actor.id, args.shipId)) {
     fail("Active occupied control station required to start the jump drive");
   }
 
@@ -980,7 +951,7 @@ export function cancelShipJumpDrive(
   }
   if (
     row.activePilotCharacterId !== actor.id &&
-    !isAuthorizedActivePilot(ctx, actor.id, args.shipId)
+    !pilotHoldsHelm(ctx, actor.id, args.shipId)
   ) {
     fail("Only the active pilot at the helm can cancel the jump drive");
   }
