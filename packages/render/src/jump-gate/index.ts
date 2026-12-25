@@ -69,15 +69,19 @@ export function gatePower(s: JumpGateState): number {
       return 0;
   }
 }
-/** Ships that are in the light: nobody outside sees them. */
-export const shipsInTheLight = (gates: readonly JumpGateState[]) =>
-  new Set(
-    gates.flatMap((gate) =>
+/** Ships that are in the light: nobody outside sees them. `gone`: those that went by their own drive. */
+export const shipsInTheLight = (
+  gates: readonly JumpGateState[],
+  gone: readonly string[] = [],
+) =>
+  new Set([
+    ...gone,
+    ...gates.flatMap((gate) =>
       gate.phase === "transit" && gate.elapsed >= pullS(gate) && gate.shipId
         ? [gate.shipId]
         : [],
     ),
-  );
+  ]);
 
 const CURTAIN_VERTEX = `precision highp float;
 attribute vec3 position;
@@ -167,7 +171,7 @@ export function createCurtain(
     tint = new Vector3();
   return {
     mesh,
-    set(power: number, seconds: number) {
+    set(power: number, seconds: number, _out?: boolean) {
       mesh.setEnabled(power > 0.01);
       const { r, g, b } = colour(power);
       material.setVector3("tint", tint.set(r, g, b));
@@ -218,7 +222,7 @@ function buildSolids(
         for (const layer of ["solid", "signal"] as const)
           kit.stamp(geometry, piece, side, y, 0, 0, { lod: 0, layer });
   };
-  both("dock.approach.bar", [...look.lamps.entry, ...look.lamps.exit]);
+  both("dock.approach.bar", look.lamps);
   both("dock.lane.post", look.posts);
   for (const mesh of geometry.buildParts("jump-gate", scene)) {
     mesh.parent = root;
@@ -247,15 +251,16 @@ function buildSolids(
   ];
 }
 
-/** One lamp quad on each bar and post, and where it is on the way: 0 at the gate. */
+/** One lamp quad on each bar and post, and where it is on the way: 0 at the gate. Ships keep right: the
+ * lamps on the right show the way in, those on the left the way out. Nobody goes in at the back. */
 function lampQuads(look: GateLook) {
   const quads: GlowQuad[] = [],
-    lamps: { exit: boolean; place: number; big: boolean }[] = [];
+    lamps: { row: "in" | "out" | "back"; place: number; big: boolean }[] = [];
   const add = (
     [x, y]: readonly [number, number],
     half: number,
     up: number,
-    lamp: (typeof lamps)[number],
+    place: number,
   ) => {
     for (const side of [x, -x]) {
       quads.push({
@@ -264,21 +269,17 @@ function lampQuads(look: GateLook) {
         right: [half, 0, 0],
         up: [0, half, 0],
       });
-      lamps.push(lamp);
+      lamps.push({
+        row: y > 0 ? "back" : side > 0 ? "in" : "out",
+        place,
+        big: half > 3,
+      });
     }
   };
-  for (const exit of [false, true]) {
-    const row = exit ? look.lamps.exit : look.lamps.entry;
-    row.forEach((at, i) =>
-      add(at, 3, 1, {
-        exit,
-        place: i / Math.max(1, row.length - 1),
-        big: false,
-      }),
-    );
-  }
-  for (const at of look.posts)
-    add(at, 7, 7.4, { exit: at[1] > 0, place: 1, big: true });
+  look.lamps.forEach((at, i) =>
+    add(at, 3, 1, i / Math.max(1, look.lamps.length - 1)),
+  );
+  for (const at of look.posts) add(at, 7, 7.4, 1);
   return { quads, lamps };
 }
 
@@ -364,8 +365,13 @@ export function createJumpGates(
       entryColor =
         out || s.busy ? STOP : using || s.phase !== "standby" ? WAIT : FREE,
       speed = using ? 1.4 : 0.5;
-    entry.lamps.forEach(({ exit, place, big }, i) => {
-      const color = exit ? (s.arriving ? WAIT : WHITE) : entryColor,
+    entry.lamps.forEach(({ row, place, big }, i) => {
+      if (row === "back") {
+        entry.lights.set(i, STOP, 0.3);
+        return;
+      }
+      const exit = row === "out",
+        color = exit ? (s.arriving ? WAIT : WHITE) : entryColor,
         wave = still
           ? 0.6
           : 0.5 +
@@ -422,7 +428,11 @@ export function createJumpGates(
         entry.root.position.set(state.x - origin.x, 0, origin.y - state.y);
         entry.root.rotation.y = state.heading;
         const lit = entry.light.mesh.isEnabled(false);
-        entry.light.set(gatePower(state), still ? 0 : seconds);
+        entry.light.set(
+          gatePower(state),
+          still ? 0 : seconds,
+          !!state.arriving,
+        );
         if (lit !== entry.light.mesh.isEnabled(false)) changed = true;
         shine(entry, state, seconds, still);
         if (entry.glow.sync()) changed = true;

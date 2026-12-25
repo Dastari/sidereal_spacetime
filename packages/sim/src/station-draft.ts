@@ -23,7 +23,7 @@ import {
 } from "@sidereal/content/station-plan";
 import { stationPeople } from "@sidereal/content/station-posts";
 import {
-  KEYSTONE_SERVICES,
+  shippedStationServices,
   stationServiceFixtures,
 } from "@sidereal/content/station-services";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
@@ -281,6 +281,7 @@ export function stationProtectedIds(
     }
   }
   for (const shop of STATION_SHOPS) {
+    if (shop.planId !== ref.id) continue;
     if ("room" in shop.place) addRoom(shop.place.room);
     if ("fixture" in shop.place) addFixture(shop.place.fixture);
   }
@@ -288,15 +289,16 @@ export function stationProtectedIds(
     for (const stop of post.round?.stops ?? [post.place])
       if ("seat" in stop) addRoom(stop.seat.split("/")[0]);
   }
-  if (ref.id === KEYSTONE_SERVICES.planId) {
-    for (const sec of KEYSTONE_SERVICES.sections) {
+  const services = shippedStationServices(ref.id);
+  if (services) {
+    for (const sec of services.sections) {
       for (const r of sec.rooms) addRoom(r);
     }
-    for (const n of KEYSTONE_SERVICES.nodes) addRoom(n.room);
-    for (const eq of KEYSTONE_SERVICES.equipment) addRoom(eq.room);
-    for (const c of KEYSTONE_SERVICES.consoles) addRoom(c.room);
-    for (const r of Object.keys(KEYSTONE_SERVICES.roomLoadKw)) addRoom(r);
-    for (const sf of stationServiceFixtures(KEYSTONE_SERVICES)) {
+    for (const n of services.nodes) addRoom(n.room);
+    for (const eq of services.equipment) addRoom(eq.room);
+    for (const c of services.consoles) addRoom(c.room);
+    for (const r of Object.keys(services.roomLoadKw)) addRoom(r);
+    for (const sf of stationServiceFixtures(services)) {
       addFixture(sf.id);
       addRoom(sf.room);
     }

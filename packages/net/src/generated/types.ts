@@ -3013,6 +3013,8 @@ export const OwnDialogueRow = __t.object("OwnDialogueRow", {
   get offer() {
     return __t.option(QuestOfferRow);
   },
+  music: __t.string(),
+  cue: __t.string(),
 });
 export type OwnDialogueRow = __Infer<typeof OwnDialogueRow>;
 
@@ -3269,6 +3271,24 @@ export type OwnRearmStation = __Infer<typeof OwnRearmStation>;
 
 export const OwnRepairBays = __t.object("OwnRepairBays", {});
 export type OwnRepairBays = __Infer<typeof OwnRepairBays>;
+
+export const OwnRepairOffer = __t.object("OwnRepairOffer", {});
+export type OwnRepairOffer = __Infer<typeof OwnRepairOffer>;
+
+export const OwnRepairOfferProjection = __t.object("OwnRepairOfferProjection", {
+  shipId: __t.string(),
+  stationId: __t.string(),
+  stationName: __t.string(),
+  repairs: __t.u32(),
+  possible: __t.u32(),
+  possibleCredits: __t.u32(),
+  affordable: __t.u32(),
+  credits: __t.u32(),
+  seconds: __t.u32(),
+  goodsJson: __t.string(),
+  shortJson: __t.string(),
+});
+export type OwnRepairOfferProjection = __Infer<typeof OwnRepairOfferProjection>;
 
 export const OwnResaleOffer = __t.object("OwnResaleOffer", {
   itemId: __t.string(),

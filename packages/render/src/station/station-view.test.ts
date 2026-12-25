@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { TUMBE_PLAN } from "@sidereal/content/station-plan";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -35,6 +36,7 @@ import {
   STATION_OUTSIDE_ROW,
   stationPaletteRow,
   stationRoomRow,
+  stationWingRow,
 } from "./materials";
 import { stationKitFaction } from "../station-kit/paints";
 import { wallRun } from "../station-kit/runs";
@@ -190,6 +192,15 @@ it("paints a room of another faction by itself, up to its own side of the wall",
   expect(stationRoomRow(plan, roomOf("secoff"))).toBe(
     stationRoomRow(plan, roomOf("security")),
   );
+  // The hull of a wing from another builder has a row of its own too (#924).
+  const wings = TUMBE_PLAN.wings.map(({ id }) =>
+    stationWingRow(TUMBE_PLAN, id),
+  );
+  expect(wings[0]).toBe(STATION_OUTSIDE_ROW);
+  expect(new Set(wings).size).toBe(3);
+  expect(
+    TUMBE_PLAN.rooms.map((r) => stationRoomRow(TUMBE_PLAN, r)),
+  ).not.toEqual(expect.arrayContaining([wings[1]]));
   // A faction without a paint wears the colours of the station.
   expect(
     stationRoomRow(plan, { district: "market", factionId: "nobody" }),

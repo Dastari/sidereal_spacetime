@@ -1,4 +1,4 @@
-import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { KEYSTONE_PLAN, STATION_PLANS } from "@sidereal/content/station-plan";
 import { STATION_POSTS } from "@sidereal/content/station-posts";
 import { insidePolygon } from "@sidereal/content/construction-grammar";
 import { expect, it } from "vitest";
@@ -16,8 +16,12 @@ const station = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
   posts = stationPosts(station.plan);
 
 it("finds a place for everybody, on free floor or on a seat of the plan", () => {
-  expect(posts).toHaveLength(STATION_POSTS.length);
-  for (const post of posts) {
+  const all = STATION_PLANS.flatMap((plan) => {
+    const station = stationStructure(plan.id, plan.revision)!;
+    return stationPosts(station.plan).map((post) => ({ station, post }));
+  });
+  expect(all).toHaveLength(STATION_POSTS.length);
+  for (const { station, post } of all) {
     const place = stationPostPlace(station, post)!;
     expect(place, post.id).toBeDefined();
     if (place.seated) continue;

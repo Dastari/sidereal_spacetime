@@ -833,7 +833,8 @@ it("warns only on changes in the listener's readings and re-arms on recovery", (
     "tractor-stop",
   ]);
 });
-it("plays quest music, returns to game choice when it ends, and lets Music room preview win", async () => {
+/** A browser in which music can be asked for. Lists the files it fetched. */
+function musicBrowser(saved: Record<string, string> = {}) {
   const fetched: string[] = [];
   const param = () => ({
     value: 1,
@@ -910,9 +911,16 @@ it("plays quest music, returns to game choice when it ends, and lets Music room 
   vi.stubGlobal("AudioContext", Context);
   vi.stubGlobal("document", doc);
   vi.stubGlobal("window", new EventTarget());
-  vi.stubGlobal("localStorage", { getItem: () => null, setItem: vi.fn() });
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => saved[key] ?? null,
+    setItem: vi.fn(),
+  });
   const scoreFile = (id: string) =>
     musicCatalogue.find((t) => t.id === id)!.score;
+  return { fetched, scoreFile };
+}
+it("plays quest music, returns to game choice when it ends, and lets Music room preview win", async () => {
+  const { fetched, scoreFile } = musicBrowser();
   const audio = createGameAudio();
   const remove = audio.install();
   try {
@@ -962,18 +970,52 @@ it("plays quest music, returns to game choice when it ends, and lets Music room 
       ).toBe(true),
     );
 
-    // Ending quest music returns to the game's own choice (station synth).
+    // Ending quest music returns to the game's own choice (the station).
     fetched.length = 0;
     audio.setQuestMusic(undefined);
     expect(audio.questMusic()).toBeUndefined();
     await vi.waitFor(() =>
       expect(
-        fetched.some((u) => u.endsWith(scoreFile("25-station-synth-v01"))),
+        fetched.some((u) => u.endsWith(scoreFile("25-station-long-v01"))),
       ).toBe(true),
     );
   } finally {
     remove();
     vi.unstubAllGlobals();
+  }
+});
+
+it("keeps the music of conversations silent until its switch is on", async () => {
+  for (const on of [false, true]) {
+    const { fetched, scoreFile } = musicBrowser(
+      on ? { "sidereal.talk-music.v1": "on" } : {},
+    );
+    const audio = createGameAudio();
+    const remove = audio.install();
+    try {
+      expect(audio.talkMusicAllowed()).toBe(on);
+      audio.update({
+        scene: "deck",
+        musicZone: "station",
+        powered: true,
+        thrust: 0,
+        speed: 0,
+        cruise: false,
+      });
+      audio.setTalkMusic({ music: "28-conversation-v01", cue: "greet" });
+      window.dispatchEvent(new Event("pointerdown"));
+      const asked = (id: string) =>
+        fetched.some((url) => url.endsWith(scoreFile(id)));
+      await vi.waitFor(() =>
+        expect([
+          asked("25-station-long-v01"),
+          asked("28-conversation-v01"),
+        ]).toEqual([true, on]),
+      );
+    } finally {
+      remove();
+      vi.unstubAllGlobals();
+    }
   }
 });
 

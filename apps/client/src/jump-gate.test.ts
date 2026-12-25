@@ -335,3 +335,47 @@ it("says at the helm where the ship goes and when it arrives, also after a reloa
   );
   expect(jumpGateScene(seen)?.jump?.elapsed).toBeCloseTo(5.4, 0);
 });
+
+it("has one pressure wave where a ship leaves and one where it comes out, for those who are near", () => {
+  let base = (performance.now() + 2e9) / 1000;
+  /** The gate `a` leads to `b`, each in its own star system; the player is in `watch`. */
+  const waves = (
+    shipId: string,
+    phase: string,
+    seconds: number,
+    watch = "a",
+  ) => {
+    const db = world([0, 0], phase, shipId === "wren") as unknown as Record<
+      string,
+      { iter(): Iterable<Record<string, unknown>> }
+    >;
+    // The clock of the page only moves on.
+    const began = Math.round((base += 100) * 20);
+    for (const row of db.visibleTransitGates!.iter())
+      Object.assign(row, {
+        systemId: row.gateId,
+        phaseStartedAtMicros: BigInt(began) * 50_000n,
+        phaseDurationMicros: phase === "exit" ? 1_500_000n : 12_000_000n,
+      });
+    for (const row of db.visibleShipMotion!.iter())
+      Object.assign(row, {
+        systemId: watch,
+        serverTick: BigInt(began + Math.round(seconds * 20)),
+      });
+    const seen = jumpGateScene(
+      db as unknown as Parameters<typeof jumpGateScene>[0],
+    );
+    return seen?.waves?.map((w) => [w.kind, w.own, Math.round(w.at * 10) / 10]);
+  };
+  // Aboard it is the start of the travel, outside the moment the ship is gone: 0.8 s later at this gate.
+  expect(waves("wren", "transit", 0.2)).toEqual([["leave", true, 0.2]]);
+  expect(waves("other", "transit", 0.2)).toEqual([["leave", false, -0.6]]);
+  expect(waves("other", "transit", 1)).toEqual([["leave", false, 0.2]]);
+  expect(waves("other", "transit", 1, "b")).toEqual([]);
+  expect(waves("other", "transit", 11.6, "b")).toEqual([
+    ["arrive", false, -0.4],
+  ]);
+  expect(waves("other", "exit", 1, "b")).toEqual([["arrive", false, 1]]);
+  expect(waves("other", "exit", 1)).toEqual([]);
+  expect(waves("wren", "exit", 1)).toEqual([["arrive", true, 1]]);
+});

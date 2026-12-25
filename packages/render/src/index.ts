@@ -633,6 +633,10 @@ export interface WorldOptions {
       | {
           gates: readonly JumpGateState[];
           jump?: import("./environment/jump-look").JumpMoment;
+          /** Pressure waves of the jumps near the player. */
+          waves?: readonly import("./environment/jump-wave").JumpWave[];
+          /** Other ships that are on their way by their own drive. */
+          gone?: readonly string[];
           driveTank?: "medium" | "large";
           /** What that drive does now. */
           drive?: JumpDriveState;
@@ -3312,7 +3316,7 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
     }
-    inTheLight = shipsInTheLight(gatesNow?.gates ?? []);
+    inTheLight = shipsInTheLight(gatesNow?.gates ?? [], gatesNow?.gone);
     if (
       jumpDrive.update(
         gatesNow?.drive,

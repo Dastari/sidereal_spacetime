@@ -27,6 +27,7 @@ import { courseTo, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
 import { useShipBuilder } from "./ship-builder/hook";
+import { buyStationRepair, stationRepairOffer } from "./station-repair";
 import { queueRepairBays } from "./ship-builder/queue-view";
 import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
@@ -135,7 +136,7 @@ import {
 import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { useSharedWorldEntry } from "./use-shared-world-entry";
 import { remoteExhaustByShip, remoteRedlineShips } from "./remote-exhaust";
-import { createDeliveryShips } from "./delivery-ships";
+import { createDeliveryShips, keepStationTime } from "./delivery-ships";
 import {
   buildConstructionDoors,
   createModulePreloader,
@@ -359,7 +360,7 @@ import { questLead, shownFrom, type QuestLead } from "./quest-lead";
 import { createQuests } from "./quests";
 import { createScenePlayer } from "./scene-player";
 import { talkOfPanel } from "./npc-talk";
-import { createTalk } from "./talk";
+import { createTalk, type TalkMusicStep } from "./talk";
 import {
   droneName,
   openDroneService,
@@ -399,7 +400,7 @@ import {
   createRosterReader,
   plainError,
 } from "./character-roster";
-import { combatNote, trackReload } from "./combat-status";
+import { combatNote, reloadOf, trackReload } from "./combat-status";
 import {
   objectDetails,
   interactionAction,
@@ -822,6 +823,11 @@ export default function App({
       failed: (reason) => setError(cargoFailure(reason)),
       still: () => sceneState.current.reducedMotion ?? false,
       changed: () => gui.current?.invalidate(),
+      // The music player that can do this comes with the soundplan.
+      music: (step) =>
+        (
+          gameAudio as { setTalkMusic?(step?: TalkMusicStep): void }
+        ).setTalkMusic?.(step),
     }),
   );
   useEffect(() => () => talk.dispose(), [talk]);
@@ -2965,6 +2971,7 @@ export default function App({
                 docked:
                   c.db.ownStationBerth.shipId.find(ship.id)?.phase === "docked",
                 mounts: prefabShip?.doc.mounts ?? [],
+                offer: stationRepairOffer(c.db, ship.id),
               },
             )
           : undefined,
@@ -3004,10 +3011,12 @@ export default function App({
       note: combatNote(
         combat?.weaponDefinitionId,
         heldHandheld,
+        combat?.weaponItemId,
+      ),
+      reload: reloadOf(
+        combat?.weaponDefinitionId,
         ownCombatAction,
         reloadingUntil.current,
-        performance.now(),
-        combat?.weaponItemId,
       ),
       energy: combat?.energy ?? 0,
       capacity: combat?.capacity ?? 0,
@@ -5078,11 +5087,13 @@ export default function App({
                     if (!c || !shipId) return;
                     const args = { shipId, operationId: createOperationId() };
                     void (
-                      order === "send"
-                        ? c.reducers.startShipRepairQueue(args)
-                        : order === "stop"
-                          ? c.reducers.cancelShipBuildQueue(args)
-                          : c.reducers.resumeShipBuildQueue(args)
+                      order === "pay"
+                        ? buyStationRepair(c, shipId)
+                        : order === "send"
+                          ? c.reducers.startShipRepairQueue(args)
+                          : order === "stop"
+                            ? c.reducers.cancelShipBuildQueue(args)
+                            : c.reducers.resumeShipBuildQueue(args)
                     ).catch((e) => setError(cargoFailure(e)));
                   },
                   cancelMedkit: () =>
@@ -6142,7 +6153,10 @@ export default function App({
         return r;
       },
       weaponAudio: worldSound.weaponEvent,
-      stationAudio: worldSound.stationMoment,
+      stationAudio: (moment) => {
+        keepStationTime(moment.now);
+        worldSound.stationMoment(moment);
+      },
       factoryAudio: worldSound.factoryMoment,
       bayAudio: worldSound.bayMoment,
       shipSystems:
