@@ -1019,6 +1019,7 @@ describe("apply published developer:vessel design to a live ship", () => {
       materialsRevision: 1,
       createdMicros: 1n,
       revision: 1n,
+      heldJson: "",
     });
     expect(refused(applyReq)).toMatch("build job");
     db().shipBuildQueue.shipId.delete(admin.shipId);
