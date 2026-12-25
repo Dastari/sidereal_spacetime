@@ -27,7 +27,7 @@ const bench = "cabin.workbench";
 
 export const PETREL_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.s.petrel-plan",
-  revision: 2,
+  revision: 3,
   name: "Petrel",
   description:
     "Survey cutter: hatch, lab and a round glass head where the crew works, eats and looks out.",

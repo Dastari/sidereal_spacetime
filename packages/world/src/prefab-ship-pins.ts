@@ -422,9 +422,9 @@ const planPin = (
 export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   planPin(
     "fed.s.petrel-plan",
-    "4779ad17348bb76e251b5a8d2931fd5a537e81b790ef38cbbb64901c4519c88e",
+    "1730a1c9421a43b322456b2e5f3dc51eeac6b8d97976ba1bc0684f3ac6b3bbcf",
     "c6e508a1291898598bc303d9d7eafd3557b4914192263b4d60efbcd020bf8c39",
-    "Petrel (Orion Crest survey cutter, size S, plan r2)",
+    "Petrel (Orion Crest survey cutter, size S, plan r3)",
     "lock/cabin.locker.suit",
   ),
   planPin(
@@ -684,9 +684,15 @@ const lastWithMagazine = (
  * The last revision of the plans that had magazines and missile racks. Weapons hold their rounds
  * themselves and load from the cargo grid (owner, 2026-12-25), so that room went to something else.
  * Ships already issued keep theirs until an operator upgrades them. The plans are in
- * `fixtures/<id>-r<revision>.prefab.json`.
+ * `fixtures/<id>-r<revision>.prefab.json`. The Petrel had none; its bench was a computer.
  */
 export const SHIP_PLAN_MAGAZINE_PINS: readonly PinnedPrefabShip[] = [
+  lastWithMagazine(
+    "fed.s.petrel-plan",
+    "f8880525ac9ffe150b5d224487138f3224b1825ed579c7b54f4d600d09e10c76",
+    "c6e508a1291898598bc303d9d7eafd3557b4914192263b4d60efbcd020bf8c39",
+    "Petrel (Orion Crest survey cutter, size S, plan r2)",
+  ),
   lastWithMagazine(
     "au.l.cathedral-plan",
     "605e50c25e9cc04a9dfa861fedca5b68992e61670e38437d29f6406d7730b5bf",
