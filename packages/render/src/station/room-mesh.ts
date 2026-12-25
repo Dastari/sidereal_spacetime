@@ -376,11 +376,13 @@ export function* stationRoomSteps(
     }
     return planes;
   };
+  /** Below `SeePlayer`'s 0.25 m circle-of-dots cutout floor and `STATION_CUT_M`, so neither cut walls nor the cutout circle can ever expose a culled back face. */
+  const WALL_BACK_CULL_MAX_Z_M = 0.24;
   const furnitureSolidOpts: StationGeometryOptions = fromSpace
     ? {}
     : {
         cullDownward: true,
-        wallBackCull: solidWallPlanes(STATION_CUT_M - 0.05),
+        wallBackCull: solidWallPlanes(WALL_BACK_CULL_MAX_Z_M),
       };
   const turnOf = (wing: string) =>
     ((plan.wings.find(({ id }) => id === wing)?.angleDeg ?? 0) * Math.PI) / 180;
@@ -572,7 +574,6 @@ export function* stationRoomSteps(
     glowOf,
     furnitureSolidOpts,
   );
-  const fullWallPlanes = solidWallPlanes(height);
   const drawSide = (
     side: StationSide,
     low: boolean,
@@ -662,28 +663,14 @@ export function* stationRoomSteps(
         low,
         far,
       });
-    const hungSolid =
-      !low && hung.get(side)?.length && !fromSpace
-        ? createStationGeometry(row, {
-            cullDownward: true,
-            wallBackCull: fullWallPlanes,
-          })
-        : undefined;
     if (!low) {
-      for (const { draw } of hung.get(side) ?? [])
-        draw(hungSolid ?? solid, clear, far);
-      if (collectLights) {
-        lampsOf(solid);
-        if (hungSolid) lampsOf(hungSolid);
-      }
+      for (const { draw } of hung.get(side) ?? []) draw(solid, clear, far);
+      if (collectLights) lampsOf(solid);
     }
     const name = `${low ? "low" : "full"}:${Math.round((side.turn * 180) / Math.PI)}:${side.at.map((v) => v.toFixed(1)).join()}`;
     return () => ({
       meshes: [
         ...finish(solid, name, "wall", materials.solid, target),
-        ...(hungSolid
-          ? finish(hungSolid, `${name}:hung`, "wall", materials.solid, target)
-          : []),
         ...finish(clear, `${name}:glass`, "effect", materials.clear, target),
       ],
       glow: glowOf(solid),

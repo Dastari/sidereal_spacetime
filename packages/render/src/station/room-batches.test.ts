@@ -1,3 +1,4 @@
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -344,15 +345,15 @@ describe("per-room station render batches (#493 Stage A)", () => {
           nx: 0,
           ny: 1,
           length: 4,
-          maxZ: 1.05,
+          maxZ: 0.24,
         },
       ],
     });
-    // Low fixture flush against y = 1 wall: both bottom and +Y back face culled.
-    withWall.box("metal", [0.2, 0.4, 0], [0.8, 0.98, 0.8]);
+    // Low fixture flush against y = 1 wall below the 0.25 m circle-of-dots floor: bottom and +Y back face culled.
+    withWall.box("metal", [0.2, 0.4, 0], [0.8, 0.98, 0.24]);
     expect(withWall.triangles).toBe(8);
 
-    // Tall fixture extending above maxZ = 1.05 keeps its back face so a cut wall never exposes a hole.
+    // Tall fixture extending above maxZ = 0.24 keeps its back face so neither cut walls nor the circle of dots exposes a hole.
     const tall = createStationGeometry(0, {
       cullDownward: true,
       wallBackCull: [
@@ -364,17 +365,23 @@ describe("per-room station render batches (#493 Stage A)", () => {
           nx: 0,
           ny: 1,
           length: 4,
-          maxZ: 1.05,
+          maxZ: 0.24,
         },
       ],
     });
-    tall.box("metal", [0.2, 0.4, 0], [0.8, 0.98, 2.0]);
+    tall.box("metal", [0.2, 0.4, 0], [0.8, 0.98, 1.0]);
     expect(tall.triangles).toBe(10);
   });
 
-  it("uses far structure LOD for distant visible rooms and upgrades to near LOD on approach", () => {
+  it("chooses far wall LOD by screen size, upgrades on approach, and preserves sibling keeper nodes", () => {
     const { engine, scene, root } = setup();
     try {
+      const camera = new FreeCamera("cam", new Vector3(134, 24, -64), scene);
+      camera.setTarget(new Vector3(134, 0, -80));
+      scene.activeCamera = camera;
+      camera.getViewMatrix(true);
+      camera.getProjectionMatrix(true);
+
       const seenFar = new Map<string, boolean[]>();
       const view = createStationView(scene, root, KEYSTONE, {
         pieces: {
@@ -387,7 +394,7 @@ describe("per-room station render batches (#493 Stage A)", () => {
           },
         },
       });
-      // Stand in Atrium center: own room uses near (far=false), distant visible rooms use far=true.
+      // Camera centered on Atrium: own room stays near, off-screen/tiny rooms use far.
       view.update({
         deck: 2,
         player: [134, 80],
@@ -397,35 +404,45 @@ describe("per-room station render batches (#493 Stage A)", () => {
       });
       expect(seenFar.get("full")?.includes(false)).toBe(true);
       expect(seenFar.get("full")?.includes(true)).toBe(true);
-      const arrivalsNode = view.rooms.node("arrivals")!;
+      const fcheckNode = view.rooms.node("fcheck")!;
       expect(
-        arrivalsNode
+        fcheckNode
           .getChildTransformNodes(true)
           .some(
-            (n) => n.name === "station-room-lod:arrivals:far" && n.isEnabled(),
+            (n) => n.name === "station-room-lod:fcheck:far" && n.isEnabled(),
           ),
       ).toBe(true);
 
-      // Step into Arrivals: upgrades Arrivals to near LOD and disposes its far slot.
+      // Attach a sibling keeper node directly to the room node (same pattern as attachStationShops/Posts).
+      const keeper = new TransformNode("shop-keeper:test", scene);
+      keeper.parent = fcheckNode;
+
+      // Move camera onto fcheck so it fills the viewport: upgrades to near LOD, disposes far slot, and keeps sibling keeper intact.
+      camera.position.set(68, 20, -68);
+      camera.setTarget(new Vector3(68, 0, -82));
+      camera.getViewMatrix(true);
       view.update({
         deck: 2,
-        player: [134, 117],
+        player: [94, 82],
         toCamera: [0, -1],
-        people: [{ deck: 2, x: 134, y: 117 }],
+        people: [{ deck: 2, x: 94, y: 82 }],
         dt: 0.1,
       });
       expect(
-        arrivalsNode
+        fcheckNode
           .getChildTransformNodes(true)
           .some(
-            (n) => n.name === "station-room-lod:arrivals:near" && n.isEnabled(),
+            (n) => n.name === "station-room-lod:fcheck:near" && n.isEnabled(),
           ),
       ).toBe(true);
       expect(
-        arrivalsNode
+        fcheckNode
           .getChildTransformNodes(true)
-          .some((n) => n.name === "station-room-lod:arrivals:far"),
+          .some((n) => n.name === "station-room-lod:fcheck:far"),
       ).toBe(false);
+      expect(keeper.isDisposed()).toBe(false);
+      expect(keeper.parent).toBe(fcheckNode);
+      expect(keeper.isEnabled()).toBe(true);
       view.dispose();
     } finally {
       scene.dispose();

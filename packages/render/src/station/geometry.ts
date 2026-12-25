@@ -167,9 +167,9 @@ export interface StationWallCullPlane {
   maxZ: number;
 }
 export interface StationGeometryOptions {
-  /** Skip downward-facing triangles (ny < -0.95) on single-sided interior solid geometry. */
+  /** Skip flat downward-facing triangles (ny < -0.99) on single-sided interior solid geometry. */
   cullDownward?: boolean;
-  /** Skip fixture back faces flush against solid room walls below cut height. */
+  /** Skip fixture back faces flush against solid room walls below circle-of-dots cutout height. */
   wallBackCull?: readonly StationWallCullPlane[];
 }
 
@@ -305,7 +305,7 @@ export function createStationGeometry(
         const ny =
           (normals[v0 * 3 + 1]! + normals[v1 * 3 + 1]! + normals[v2 * 3 + 1]!) /
           3;
-        if (ny < -0.95) return false;
+        if (ny < -0.99) return false;
       }
       if (wallBackCull?.length) {
         const z0 = positions[v0 * 3 + 1]!,

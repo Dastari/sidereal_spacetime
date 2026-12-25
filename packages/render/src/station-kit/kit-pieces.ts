@@ -408,7 +408,6 @@ export function stationKitPieces(
         kit.stamp(sink, id, at, y, z, (turn * Math.PI) / 2, {
           stretch: [stretch, 1, 1],
           shade: id.startsWith("floor.mark") ? undefined : shade,
-          lod: spec.far ? 1 : 0,
         });
       }
       const tone = kitRandom(from + 23),
@@ -425,7 +424,6 @@ export function stationKitPieces(
       ))
         kit.stamp(sink, tile.id, tile.x * sx, tile.y * sy, 0, 0, {
           stretch: sx === 1 && sy === 1 ? undefined : [sx, sy, 1],
-          lod: spec.far ? 1 : 0,
           // Here and there a dark field, so that a street is no plain sheet.
           shade:
             kind === "street" && tile.size === 4 && tone() < 0.14

@@ -65,7 +65,6 @@ import {
   STATION_OPENING_HEIGHT_M,
   type StationPieceSet,
 } from "./pieces";
-import { stationFurnitureIsNear } from "./furniture";
 import {
   STATION_LEAF_KINDS,
   stationRoomSteps,
@@ -258,7 +257,17 @@ export function createStationView(
     return door.leaves;
   }
 
-  const roomBoxes = new Map<string, [number, number, number, number]>();
+  const roomBoxes = new Map<
+    string,
+    readonly [
+      x0: number,
+      y0: number,
+      x1: number,
+      y1: number,
+      z0: number,
+      z1: number,
+    ]
+  >();
   for (const [id, r] of station.rooms) {
     let x0 = Infinity,
       y0 = Infinity,
@@ -270,8 +279,17 @@ export function createStationView(
       if (px > x1) x1 = px;
       if (py > y1) y1 = py;
     }
-    roomBoxes.set(id, [x0, y0, x1, y1]);
+    const z0 = station.decks.get(r.deck)?.elevationM ?? 0;
+    roomBoxes.set(id, [x0, y0, x1, y1, z0, z0 + plan.clearHeightM]);
   }
+  const roomWorldVP = new Matrix();
+  /** Screen-space thresholds for keeping full-detail room walls (`lod0`).
+   * Rooms in plain sight always stay near; only off-screen or tiny edge slivers
+   * use the far wall LOD, with hysteresis to prevent popping while walking. */
+  const SCREEN_NEAR_AREA = 0.015;
+  const SCREEN_KEEP_AREA = 0.005;
+  const FALLBACK_NEAR_M = 24;
+  const FALLBACK_KEEP_M = 28;
   const structureIsNear = (
     id: string,
     at: StationPoint,
@@ -281,11 +299,41 @@ export function createStationView(
     if (id === ownRoom) return true;
     const box = roomBoxes.get(id);
     if (!box) return true;
-    const dist = Math.hypot(
-      Math.max(box[0] - at[0], 0, at[0] - box[2]),
-      Math.max(box[1] - at[1], 0, at[1] - box[3]),
-    );
-    return stationFurnitureIsNear(dist, false, was);
+    const camera = scene.activeCamera;
+    if (!camera) {
+      const dist = Math.hypot(
+        Math.max(box[0] - at[0], 0, at[0] - box[2]),
+        Math.max(box[1] - at[1], 0, at[1] - box[3]),
+      );
+      return dist < (was ? FALLBACK_KEEP_M : FALLBACK_NEAR_M);
+    }
+    parent
+      .computeWorldMatrix(false)
+      .multiplyToRef(camera.getTransformationMatrix(), roomWorldVP);
+    const m = roomWorldVP.m;
+    const xs = [box[0], box[2]] as const;
+    const ys = [box[4], box[5]] as const;
+    const zs = [-box[3], -box[1]] as const;
+    let minX = Infinity,
+      maxX = -Infinity,
+      minY = Infinity,
+      maxY = -Infinity;
+    for (const x of xs)
+      for (const y of ys)
+        for (const z of zs) {
+          const w = x * m[3]! + y * m[7]! + z * m[11]! + m[15]!;
+          if (w <= 0.1) return true;
+          const nx = (x * m[0]! + y * m[4]! + z * m[8]! + m[12]!) / w;
+          const ny = (x * m[1]! + y * m[5]! + z * m[9]! + m[13]!) / w;
+          if (nx < minX) minX = nx;
+          if (nx > maxX) maxX = nx;
+          if (ny < minY) minY = ny;
+          if (ny > maxY) maxY = ny;
+        }
+    const visW = Math.max(0, Math.min(1, maxX) - Math.max(-1, minX)) / 2;
+    const visH = Math.max(0, Math.min(1, maxY) - Math.max(-1, minY)) / 2;
+    const visArea = visW * visH;
+    return visArea >= (was ? SCREEN_KEEP_AREA : SCREEN_NEAR_AREA);
   };
   let lastBuildFocus:
     { player: StationPoint; own: string | undefined } | undefined;
@@ -760,6 +808,7 @@ export function createStationView(
       if (!first && !moved) tend(frame);
       // One square of furniture in full detail a frame, so walking stays even.
       let most = first ? Infinity : 1;
+      let structureUp = first ? Infinity : 2;
       const sliced = first && frame.sliceMs !== undefined;
       let started = false;
       for (const id of visible) {
@@ -775,11 +824,11 @@ export function createStationView(
           );
           if (
             wantNear !== view.structureNear &&
-            (id === own || first || most > 0)
+            (!wantNear || id === own || first || structureUp > 0)
           ) {
             if (view.setStructureNear(wantNear)) {
               changed = roomChanged = true;
-              if (!first && id !== own) most--;
+              if (wantNear && !first && id !== own) structureUp--;
             }
           }
         }
