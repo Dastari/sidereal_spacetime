@@ -34611,6 +34611,28 @@
     ]
   },
   {
+    "id": "factory/industry/r006/recycler/federation-sm",
+    "name": "Recycler · Small · Orion Crest",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r006/recycler/federation-sm.glb",
+    "triangles": 4849,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Marine",
+      "Output",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
+  },
+  {
     "id": "gun-kit/r002/autocannon.lg",
     "name": "Autocannon lg",
     "group": "Equipment",
