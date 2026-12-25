@@ -2088,6 +2088,14 @@ export default function App({
           }
         : undefined,
     );
+  const shipPower =
+    c && ship
+      ? [...c.db.ownShipPower.iter()].find(
+          (row) =>
+            row.shipId === ship.id &&
+            row.instanceRevision === constructionInstance?.revision,
+        )
+      : undefined;
   /** What is known of a thing on the ship, and the commands that go with it. */
   const prefabDetailsOf = (id: string) =>
     storageObjectDetails(
@@ -2351,14 +2359,6 @@ export default function App({
     c && ship
       ? [...c.db.ownAuthoredFlightPowerFittings.iter()].find(
           (row) => row.shipId === ship.id && row.kind === "computer",
-        )
-      : undefined;
-  const shipPower =
-    c && ship
-      ? [...c.db.ownShipPower.iter()].find(
-          (row) =>
-            row.shipId === ship.id &&
-            row.instanceRevision === constructionInstance?.revision,
         )
       : undefined;
   // Presentation eligibility is deliberately narrower than a readable ship view.
