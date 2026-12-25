@@ -158,7 +158,7 @@ export function questStateOf(
       );
 }
 
-const waitsFor = (quest: StepQuest, step: number) =>
+const waitsFor = (quest: StepQuest, step: number): string =>
   countedSteps(quest)[step]?.kind ?? "report";
 
 export function startQuest(

@@ -82,6 +82,19 @@ describe("conditions", () => {
     [{ is: "weapon-raised" }, { weaponRaised: () => true }, true],
     [{ is: "in-room", rooms: ["arrivals"] }, {}, true],
     [{ is: "in-room", rooms: ["arena"] }, { room: () => undefined }, false],
+    [{ is: "on-station", station: "hub" }, { station: () => "hub" }, true],
+    [{ is: "on-station", station: "hub" }, {}, false],
+    [{ is: "at-helm" }, { atHelm: () => true }, true],
+    [
+      { is: "berth", station: "hub", state: "asked" },
+      { berth: () => "held" },
+      true,
+    ],
+    [
+      { is: "berth", station: "hub", state: "held" },
+      { berth: () => "asked" },
+      false,
+    ],
     [{ is: "has-item", item: "pistol" }, { itemCount: () => 1 }, true],
     [
       { is: "has-item", item: "pistol", count: 2 },
@@ -346,5 +359,20 @@ describe("quest steps, conditions and music", () => {
         questKnows,
       ),
     ).toMatchObject([{ path: "steps.0.music" }]);
+  });
+  test("a quest without a report hands nothing over and pays experience only", () => {
+    const last = { ...sample, ends: "last-step", steps: [sample.steps[0]!] };
+    expect(questIssues(last, questKnows)).toMatchObject([
+      { path: "reward.credits" },
+    ]);
+    const quiet = { ...last, reward: { experience: 40 } };
+    expect(questIssues(quiet, questKnows)).toEqual([]);
+    expect(
+      questIssues({ ...quiet, steps: sample.steps }, questKnows),
+    ).toMatchObject([{ path: "steps.1.kind" }]);
+    // Given to everybody at the start, so nothing may stand in the way.
+    expect(
+      questIssues({ ...quiet, begins: "new-character", level: 2 }, questKnows),
+    ).toMatchObject([{ path: "begins" }]);
   });
 });

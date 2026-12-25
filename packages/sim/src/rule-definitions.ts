@@ -264,6 +264,8 @@ export const QUEST_KIND: DefinitionKindSpec = {
     text("job", "Job of a counter", 80),
     { key: "when", type: "json", label: "Condition" },
     num("repeatMinutes", "Again after (minutes)", 5, 43_200, { integer: true }),
+    text("begins", "Begins by itself (new-character)", 20),
+    text("ends", "Ends by itself (last-step)", 20),
     list(
       "steps",
       "Steps",
