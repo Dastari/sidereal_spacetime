@@ -248,6 +248,7 @@ import SpawnConstructionBlueprintReducer from "./spawn_construction_blueprint_re
 import SpawnDronesReducer from "./spawn_drones_reducer";
 import SplitInventoryStackReducer from "./split_inventory_stack_reducer";
 import StartShipBuildQueueReducer from "./start_ship_build_queue_reducer";
+import StartShipRepairQueueReducer from "./start_ship_repair_queue_reducer";
 import StartTalkReducer from "./start_talk_reducer";
 import StoreAllInventoryItemsReducer from "./store_all_inventory_items_reducer";
 import SwitchConstructionReviewReducer from "./switch_construction_review_reducer";
@@ -2063,6 +2064,7 @@ const reducersSchema = __reducers(
   __reducerSchema("spawn_drones", SpawnDronesReducer),
   __reducerSchema("split_inventory_stack", SplitInventoryStackReducer),
   __reducerSchema("start_ship_build_queue", StartShipBuildQueueReducer),
+  __reducerSchema("start_ship_repair_queue", StartShipRepairQueueReducer),
   __reducerSchema("start_talk", StartTalkReducer),
   __reducerSchema("store_all_inventory_items", StoreAllInventoryItemsReducer),
   __reducerSchema("switch_construction_review", SwitchConstructionReviewReducer),

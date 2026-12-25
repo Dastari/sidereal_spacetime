@@ -340,6 +340,13 @@ import {
 } from "./free-camera";
 export type { FreeCamera, FreeCameraPose, FreeCameraView } from "./free-camera";
 export type { LooseShow } from "./prefab-ship/loose-pieces";
+export {
+  dressHologramMeshes,
+  type HologramDressInput,
+  type HologramDressing,
+  type HologramFrameInput,
+  type HologramState,
+} from "./hologram-dress";
 import type { StationMoment, StationWaysState } from "./station-ways-link";
 export type { StationMoment, StationWaysState } from "./station-ways-link";
 import {
@@ -447,6 +454,7 @@ export type SceneState = {
   vy?: number;
   pilotMounts?: readonly PilotMount[];
   mountShipId?: string;
+  shipName?: string;
   mountEvents?: readonly MountEvent[];
   mountCharges?: readonly MountChargeEvent[];
   mountAudio?: MountAudio;
@@ -2839,7 +2847,8 @@ async function buildWorld(
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
     }
-    const named = aboard && remoteShips?.ownName(aboard);
+    const named =
+      (aboard && remoteShips?.ownName(aboard)) || state.shipName || undefined;
     if (named !== undefined) prefabView?.setName?.(named);
     deckLight.dim(prefabView?.darkRooms?.() ?? 0);
     // Per-actuator exhaust from the achieved allocation (own ship; FLIGHT-IFCS).
@@ -3869,6 +3878,15 @@ async function buildWorld(
         prefabView = undefined;
         disposeConstruction = undefined;
       }
+      const sameShipRebuild =
+        !!source?.instanceId &&
+        source.instanceId === input.construction?.instanceId &&
+        source.deckId === input.construction?.deckId &&
+        !options.station &&
+        !input.station &&
+        !options.constructionEgress &&
+        !input.constructionEgress &&
+        vesselPresented;
       options.ownedVesselId = owner;
       options.construction = input.construction;
       options.constructionEgress = input.constructionEgress;
@@ -3878,6 +3896,7 @@ async function buildWorld(
         input.construction || input.constructionEgress || input.station
           ? input
           : undefined,
+        sameShipRebuild,
       );
       fromAhead = undefined;
       return installed;

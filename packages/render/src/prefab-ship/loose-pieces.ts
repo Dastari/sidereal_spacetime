@@ -23,6 +23,7 @@ import {
 } from "@sidereal/content/ship-prefab";
 import type { VesselPiece } from "@sidereal/sim/vessel-edit";
 import { bake, type Finishes } from "../station-shops/bake";
+import { dressHologramMeshes, type HologramDressing } from "../hologram-dress";
 import {
   authoredInteriorComponentPiece,
   fittedObjectMatrix,
@@ -206,7 +207,10 @@ export function createLoosePieces(
   root.parent = parent;
   const models = new Map<string, Promise<Model | undefined>>(),
     ready = new Map<string, Model>(),
-    drawn = new Map<string, { key: string; meshes: Mesh[] }>();
+    drawn = new Map<
+      string,
+      { key: string; meshes: Mesh[]; hologram: HologramDressing }
+    >();
   const hide = createHiddenPieces(parent);
   let show: LooseShow | undefined,
     disposed = false;
@@ -256,7 +260,10 @@ export function createLoosePieces(
     }
   }
   const remove = (id: string) => {
-    for (const mesh of drawn.get(id)?.meshes ?? []) mesh.dispose();
+    const prev = drawn.get(id);
+    if (!prev) return;
+    prev.hologram.dispose();
+    for (const mesh of prev.meshes) mesh.dispose();
     drawn.delete(id);
   };
   function draw() {
@@ -286,16 +293,24 @@ export function createLoosePieces(
       const state = `${key}|${tint}`;
       if (drawn.get(piece.id)?.key !== state) {
         remove(piece.id);
+        const meshes = loaded.parts.map((part) => {
+          const mesh = part.clone(`${part.name}:${piece.id}`, root)!;
+          mesh.isVisible = true;
+          mesh.isPickable = false;
+          return mesh;
+        });
+        const hologram = dressHologramMeshes({
+          scene,
+          meshes,
+          name: `loose:${piece.id}`,
+          progress: 0,
+          state: tint,
+          timeMs: performance.now(),
+        });
         drawn.set(piece.id, {
           key: state,
-          meshes: loaded.parts.map((part) => {
-            const mesh = part.clone(`${part.name}:${piece.id}`, root)!;
-            const glows = part.material === finishes.plan.glow;
-            mesh.material = finishes[tint][glows ? "glow" : "lit"];
-            mesh.isVisible = true;
-            mesh.isPickable = false;
-            return mesh;
-          }),
+          meshes,
+          hologram,
         });
       }
       const matrix = Matrix.FromArray(
