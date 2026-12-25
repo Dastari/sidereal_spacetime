@@ -184,6 +184,8 @@ type Hit = {
    * that is scrolled out of sight, so the arrow keys still find it. */
   home?: Rect;
   grid?: GridNavigation;
+  /** A field with a list below it: A takes the marked line, X types. */
+  picks?: boolean;
   skipTab?: boolean;
   a11y?: GlassA11yMeta;
   confirmation?: Confirmation & { run: () => void };
@@ -970,7 +972,7 @@ export class CanvasUI {
       return;
     }
     if (
-      command === "confirm" &&
+      command === (hit?.picks ? "alternate" : "confirm") &&
       hit?.edit &&
       !this.dialog &&
       !this.picker &&

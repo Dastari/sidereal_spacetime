@@ -4,6 +4,7 @@ import { createDeveloperCanvas } from "../../developer/screen";
 import { createShipDesignerCanvas } from "../../vessel-designer/screen";
 import { kitFixture } from "../test-fixture";
 import { createOnScreenKeyboard } from "./on-screen-keyboard";
+import { createCombobox } from "../choices/select";
 import { drawTextField } from "./text-fields";
 
 const buttons = Array.from({ length: 17 }, () => ({ pressed: false }));
@@ -23,7 +24,7 @@ afterEach(() => {
 });
 
 /** One field, on the page or in a dialog over it, and a controller. */
-function mount(inDialog: boolean) {
+function mount(inDialog: boolean, choice = false) {
   vi.stubGlobal("navigator", {
     getGamepads: () => [
       { connected: true, mapping: "standard", axes: [0, 0, 0, 0], buttons },
@@ -32,7 +33,20 @@ function mount(inDialog: boolean) {
   const f = kitFixture(),
     state = { value: "", there: true };
   createOnScreenKeyboard(f.ui).attach();
-  const field = (ui: CanvasUI) =>
+  const long = createCombobox(f.ui, "name"),
+    options = ["Ada", "Bo", "Cleo"].map((value) => ({ value, label: value }));
+  const field = (ui: CanvasUI) => {
+    if (choice) {
+      long.draw(
+        { x: 300, y: 80, w: 320, h: 38 },
+        {
+          ...{ label: "Name", options, value: state.value },
+          change: (next) => (state.value = next),
+        },
+      );
+      ui.button("below", "Below", { x: 300, y: 320, w: 320, h: 38 }, () => {});
+      return;
+    }
     drawTextField(
       ui,
       "name",
@@ -43,6 +57,7 @@ function mount(inDialog: boolean) {
         change: (next) => (state.value = next),
       },
     );
+  };
   f.ui.draw = () => {
     f.ui.modal = true;
     if (!state.there) return;
@@ -73,6 +88,7 @@ const A = 0,
   X = 2,
   RT = 7,
   MENU = 9,
+  DOWN = 13,
   RIGHT = 15;
 
 it.each([
@@ -97,6 +113,21 @@ it.each([
   press(A, B);
   expect(open()).toBe(false);
   expect(state.there).toBe(true);
+});
+
+it("goes past a choice with search, or takes a line of it, and X types", () => {
+  const { state, press, open, ui } = mount(false, true);
+  // The first press says that a controller is in use.
+  press(A, B);
+  ui.focus = "name";
+  press(DOWN);
+  expect(ui.focus).toBe("below");
+  ui.focus = "name";
+  press(A, DOWN, A);
+  expect(open()).toBe(false);
+  expect(state.value).toBe("Bo");
+  press(A, X);
+  expect(open()).toBe(true);
 });
 
 it("costs nothing while nobody types", () => {
