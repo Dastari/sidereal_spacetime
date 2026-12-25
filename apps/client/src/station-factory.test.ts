@@ -110,6 +110,25 @@ it("draws the window, and closes it when the line is out of view", () => {
   expect(close).toHaveBeenCalled();
 });
 
+it("draws a machine that makes a ship part, which is no item of the bag", () => {
+  const row = lineRow();
+  const state = JSON.parse(row.stateJson);
+  state.plants.smelter.target = "component:quantum-tank.lg";
+  row.stateJson = JSON.stringify(state);
+  const service = openMachineService(
+    {
+      isActive: true,
+      db: { visibleFactoryLines: { id: { find: () => row } } },
+    } as unknown as DbConnection,
+    vi.fn(),
+    () => "s/keystone-iron#smelter",
+  );
+  const { ui, paint } = kitFixture(1280, 800);
+  ui.draw = () => service.display.draw(ui);
+  expect(paint).not.toThrow();
+  expect(ui.hits.some(({ id }) => id === "factory-machine-line")).toBe(true);
+});
+
 it("reads the same clock as the picture of the line, whatever that is", () => {
   // A review page has a time of its own, far from this computer's.
   const row = { ...lineRow(), savedMicros: 5_000_000n };

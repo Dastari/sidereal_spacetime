@@ -2740,9 +2740,9 @@
         },
         "lod1": {
           "file": "field/part_coil.lod1.glb",
-          "sha256": "90d446d9ac69047a436ad485ba788941ee15263cc33613981517f71e2fc95c64",
-          "bytes": 45380,
-          "tris": 364
+          "sha256": "2d507b03833d75e6f4d2bd59cdf53db99f7f1875b5ee43f8490828428969ee86",
+          "bytes": 120580,
+          "tris": 1094
         }
       },
       "palette": {
