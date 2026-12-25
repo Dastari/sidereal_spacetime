@@ -2996,6 +2996,17 @@ async function buildWorld(
         camera.globalPosition,
         dt,
         state.reducedMotion,
+        vesselPresented &&
+          state.interior &&
+          !eva &&
+          !insideStation &&
+          state.berthHeading !== undefined &&
+          constructionFrame
+          ? {
+              middle: shipRoot.getAbsolutePosition(),
+              radiusM: constructionFrame.halfExtent,
+            }
+          : undefined,
       )
     ) {
       fastSnapshot?.invalidate();
