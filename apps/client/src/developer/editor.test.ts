@@ -15,7 +15,11 @@ import {
   turned,
   type Carried,
 } from "./carry";
-import { createDeveloperEditor, type DeveloperEditorHost } from "./editor";
+import {
+  createDeveloperEditor,
+  type DeveloperEditCalls,
+  type DeveloperEditorHost,
+} from "./editor";
 
 const close = (a: { x: number; y: number }, b: { x: number; y: number }) => {
   expect(a.x).toBeCloseTo(b.x, 6);
@@ -116,6 +120,7 @@ function bench(plan: { warnings?: string[]; blocked?: string } = {}) {
         ship: [{ id: PREFAB_SHIPS[0]!.id, name: "A ship", detail: "" }],
         station: [],
       }),
+    shops: async () => "{}",
   };
   const ui = {
     invalidate: vi.fn(),
@@ -124,9 +129,14 @@ function bench(plan: { warnings?: string[]; blocked?: string } = {}) {
     review: Dialog;
   };
   const host: DeveloperEditorHost = {
-    ask: async <T>(q: (c: typeof calls) => Promise<string>) =>
+    ask: async <T>(q: (c: DeveloperEditCalls) => Promise<string>) =>
       JSON.parse(await q(calls)) as T,
     systemId: () => "sys",
+    systems: () => [
+      { id: "sys", name: "One" },
+      { id: "far", name: "Two" },
+    ],
+    openSystem: vi.fn(),
     vessel: (_, id) => ({
       ...{ systemId: "sys", x: 5, y: 5, heading: 0 },
       ...{ name: id, design: PREFAB_SHIPS[0]!.id },
@@ -175,6 +185,22 @@ describe("changing the world", () => {
     expect(JSON.parse(asked[2]!.changeJson)).toEqual({
       do: "undo",
       operationId: asked[1]!.operationId,
+    });
+  });
+  it("takes a ship to a place in another star system", async () => {
+    const { asked, editor, host } = bench();
+    const tool = editor.tools(ship).find(({ id }) => id === "move-system");
+    (tool as { action(): void }).action();
+    const others = vi.mocked(host.choose).mock.calls[0]![1];
+    expect(others.map(({ label }) => label)).toEqual(["TWO"]);
+    others[0]!.run();
+    expect(host.openSystem).toHaveBeenCalledWith("far");
+    editor.point({ x: 100, y: 0 }, true);
+    editor.put();
+    await settle();
+    expect(JSON.parse(asked[0]!.changeJson)).toMatchObject({
+      ...{ do: "move", kind: "ship", id: "s1" },
+      to: { systemId: "far" },
     });
   });
   it("asks first when something is lost, and changes nothing until it is agreed", async () => {

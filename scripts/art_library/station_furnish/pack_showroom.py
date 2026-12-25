@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 GROUP = sys.argv[1] if len(sys.argv) > 1 else "showroom"
-MODEL = ROOT / f"assets/runtime/station/furnish-r005/{GROUP}.glb"
+MODEL = ROOT / f"assets/runtime/station/furnish-r006/{GROUP}.glb"
 ARCHIVE = f"assets/ci/station-{GROUP}-r001-lfs.tar.xz"
 LIST = ROOT / "assets/ci/lfs-objects-r001.json"
 

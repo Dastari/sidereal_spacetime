@@ -1,0 +1,395 @@
+/**
+ * The autopilot of a ship (wiki `Systems/Flight and IFCS`, "Autopilot"). Whoever may fly the ship
+ * gives the order at the helm. From then on the world step steers with the ship's own thrusters,
+ * whoever sits where, until one of the reasons below ends it. The rules of flight are the pilot's
+ * (`packages/sim/src/autopilot.ts`); the order gives nobody a right to anything.
+ */
+import {
+  SenderError,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+} from "spacetimedb/server";
+import {
+  canNavigate,
+  guidance,
+  routeLeg,
+  type RouteObstacle,
+} from "@sidereal/sim/autopilot";
+import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
+import { MAX_SPACE_COORDINATE_METERS } from "@sidereal/sim/spatial-cells";
+import { stationHullModel } from "@sidereal/sim/station-hull";
+import { AUTO_TRANSIT_DISTANCE, courseError } from "@sidereal/sim/supercruise";
+import { activeCharacterFor } from "./active-character";
+import { isDead } from "./combat-damage";
+import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
+import { canRecordConstructionPilot } from "./construction-pilot-authority";
+import type world from "./index";
+import * as inputControl from "./input-control";
+import { isShipInAnyGate } from "./jump-drive";
+import { isShipOutOfFuel } from "./pilot-intent-guard";
+import type { ShipMotionRow } from "./shared-world";
+import { ownWorldAdmission } from "./shared-world-views";
+import {
+  endedOrder,
+  endShipAutopilot,
+  heldByAutopilot,
+  type AutopilotOrder,
+} from "./ship-autopilot-order";
+import { shipPrefabBinding } from "./ship-logic";
+import { shipMotionOf } from "./ship-motion";
+import { wakeShip } from "./ship-rest";
+import { suspendShipShields } from "./ship-shields";
+import { poseOf, stationKnownTo } from "./station-plan-host";
+import { stationStructureFor } from "./station-plans";
+import { knownGates } from "./transit-gate";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type Definition = ReturnType<typeof resolveShipFlightDefinition>;
+
+/** What ends it by itself. Change the numbers and `takenOver`, `missing` and `aboard` below. */
+export const AUTOPILOT = {
+  /** Drive, computer or power may be missing this long: a hit or a refit recalculates the ship. */
+  lostMicros: 2_000_000n,
+  /** Nobody aboard for this long: brake and end. Long enough to reload the page. */
+  aloneMicros: 20_000_000n,
+  /** Supercruise runs that end early before it gives up, and the pause between them. */
+  attempts: 3,
+  retryMicros: 1_000_000n,
+  /** Braking to a stop takes no longer; then it lets go. */
+  stopMicros: 120_000_000n,
+  /** Free space it leaves to stations, gates and guard platforms, beyond both hulls. */
+  clearanceM: 120,
+  /** Half the width of a jump gate with its ring. */
+  gateM: 330,
+  /** A leg around something counts as flown this close to its end. */
+  legM: 40,
+} as const;
+
+/** Something else has the ship. */
+function takenOver(
+  ctx: Context,
+  shipId: string,
+  docked: (ctx: Context, shipId: string) => boolean,
+) {
+  const { db } = ctx;
+  if (docked(ctx, shipId)) return "Docked";
+  if (isShipInAnyGate(db, shipId)) return "A jump gate has the ship";
+  const drive = db.shipJumpDrive.shipId.find(shipId);
+  if (drive && !["standby", "cooldown"].includes(drive.phase))
+    return "The jump drive has the ship";
+  const queue = db.shipBuildQueue.shipId.find(shipId);
+  // Drones that repair do not stop a flight; drones that change the ship do.
+  if (
+    queue?.status === "active" &&
+    !(JSON.parse(queue.stepsJson) as { repair?: unknown }[]).every(
+      (step) => !!step.repair,
+    )
+  )
+    return "The ship is being changed";
+  return "";
+}
+/** What it needs to fly and does not have. */
+function missing(ctx: Context, shipId: string, definition: Definition) {
+  const power = ctx.db.shipPowerState.shipId.find(shipId);
+  if (power && !power.corePowered) return "No power";
+  if (isShipOutOfFuel(ctx, shipId)) return "No fuel";
+  if (definition.status !== "ready") return "Engines not ready";
+  const { computer, envelope, actuators } = definition;
+  if (!computer.installed || !computer.powered)
+    return "No working helm computer";
+  return canNavigate({
+    ...envelope,
+    cruiseSpeed: compiledCruiseSpeed(actuators),
+  })
+    ? ""
+    : "Engines missing";
+}
+function aboard(ctx: Context, shipId: string) {
+  for (const person of ctx.db.character.by_ship.filter(shipId))
+    if (
+      person.connected &&
+      !isDead(ctx, person.id) &&
+      !ctx.db.evaBody.characterId.find(person.id)
+    )
+      return true;
+  return false;
+}
+
+const radiusOf = (db: Context["db"], shipId: string) =>
+  shipPrefabBinding(db, shipId)?.eva.radiusM ?? 30;
+/** Everything solid that stands still and that the owner knows of. Planets are scenery. */
+function inTheWay(
+  db: Context["db"],
+  systemId: string,
+  shipId: string,
+): (RouteObstacle & { hullM: number })[] {
+  const owner = db.ship.id.find(shipId)?.owner;
+  if (!owner) return [];
+  const own = radiusOf(db, shipId),
+    found: (RouteObstacle & { hullM: number })[] = [];
+  const add = (at: { x: number; y: number }, theirs: number) =>
+    found.push({
+      x: at.x,
+      y: at.y,
+      hullM: own + theirs,
+      radius: own + theirs + AUTOPILOT.clearanceM,
+    });
+  for (const host of db.stationPlanHost.by_system.filter(systemId)) {
+    if (host.stage === "off" || !stationKnownTo(db, host, owner)) continue;
+    const station = stationStructureFor(db, host);
+    if (station) add(poseOf(host), stationHullModel(station).radiusM);
+  }
+  for (const gate of knownGates(db, systemId, owner))
+    add(gate, AUTOPILOT.gateM);
+  for (const berth of db.defensePlatformBerth.iter())
+    if (
+      berth.shipId !== shipId &&
+      shipMotionOf<ShipMotionRow>(db, berth.shipId)?.systemId === systemId
+    )
+      add(berth, radiusOf(db, berth.shipId));
+  return found;
+}
+
+/** Start it, or give it a new goal. Only from the helm, by whoever may fly the ship. */
+export function startAutopilot(
+  ctx: Context,
+  {
+    goalX,
+    goalY,
+    sequence,
+  }: { goalX: number; goalY: number; sequence: bigint },
+  docked: (ctx: Context, shipId: string) => boolean,
+) {
+  const { db } = ctx,
+    actor = pilotAt(ctx, sequence),
+    { shipId } = actor,
+    motion = shipMotionOf<ShipMotionRow>(db, shipId),
+    admission = db.worldAdmission.characterId.find(actor.id);
+  if (
+    !motion ||
+    admission?.shipId !== shipId ||
+    admission.systemId !== motion.systemId ||
+    !canRecordConstructionPilot(ctx, actor.id)
+  )
+    throw new SenderError("The autopilot needs a powered helm");
+  const taken = takenOver(ctx, shipId, docked);
+  if (taken) throw new SenderError(`No autopilot now: ${taken}`);
+  if (
+    ![goalX, goalY].every(
+      (n) => Number.isFinite(n) && Math.abs(n) <= MAX_SPACE_COORDINATE_METERS,
+    )
+  )
+    throw new SenderError("That point is outside this system");
+  // A point inside a station: stop beside its wall, on this side.
+  const goal = { x: goalX, y: goalY };
+  for (const o of inTheWay(db, motion.systemId, shipId)) {
+    if (Math.hypot(goal.x - o.x, goal.y - o.y) >= o.hullM) continue;
+    const dx = motion.x - o.x,
+      dy = motion.y - o.y,
+      away = Math.hypot(dx, dy) || 1,
+      out = o.hullM + 20;
+    goal.x = o.x + (dx / away) * out;
+    goal.y = o.y + (dy / away) * out;
+  }
+  if (db.shipTransit.shipId.find(shipId)) db.shipTransit.shipId.delete(shipId);
+  const row: AutopilotOrder = {
+    ...{ shipId, active: true, systemId: motion.systemId },
+    ...{ goalX: goal.x, goalY: goal.y, legX: undefined, legY: undefined },
+    ...{ stage: "Aligning", reason: "", orderedBy: actor.id },
+    stageMicros: ctx.timestamp.microsSinceUnixEpoch,
+    ...{ attempts: 0, retryMicros: 0n, lostMicros: 0n, aloneMicros: 0n },
+  };
+  if (db.shipAutopilot.shipId.find(shipId)) db.shipAutopilot.shipId.update(row);
+  else db.shipAutopilot.insert(row);
+  letGoOfStick(ctx, actor.id, sequence);
+  wakeShip(db, shipId);
+}
+/** The Stop button at the helm. The ship keeps its way on, as when a pilot lets go. */
+export function stopAutopilot(ctx: Context, sequence: bigint) {
+  const actor = pilotAt(ctx, sequence);
+  if (endShipAutopilot(ctx.db, actor.shipId, "Stopped"))
+    letGoOfStick(ctx, actor.id, sequence);
+}
+function pilotAt(ctx: Context, sequence: bigint) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected || !inputControl.recordInput(ctx, actor.id, sequence))
+    throw new SenderError("Take helm control first");
+  const seat = ctx.db.station.shipId.find(actor.shipId);
+  if (
+    !seat?.operational ||
+    seat.occupantId !== actor.id ||
+    isDead(ctx, actor.id)
+  )
+    throw new SenderError("Occupy the helm first");
+  return actor;
+}
+function letGoOfStick(ctx: Context, characterId: string, sequence: bigint) {
+  const input = ctx.db.input.characterId.find(characterId);
+  if (input)
+    ctx.db.input.characterId.update({
+      ...input,
+      ...{ sequence, throttle: 0, turn: 0, sprint: false },
+      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+}
+
+/** The orders of this world step, for the physics. Undefined when no ship has one. */
+export function autopilotStep(
+  ctx: Context,
+  docked: (ctx: Context, shipId: string) => boolean,
+) {
+  const { db } = ctx,
+    orders = new Map<string, AutopilotOrder>();
+  if (db.shipAutopilot.count() > 0n)
+    for (const row of db.shipAutopilot.by_active.filter(true))
+      orders.set(row.shipId, row);
+  if (!orders.size) return undefined;
+  const now = ctx.timestamp.microsSinceUnixEpoch,
+    tick = now / 50_000n;
+  const save = (row: AutopilotOrder) => {
+    db.shipAutopilot.shipId.update(row);
+    if (row.active) orders.set(row.shipId, row);
+    else orders.delete(row.shipId);
+    return row;
+  };
+  const stopping = (order: AutopilotOrder, reason: string) =>
+    save({
+      ...order,
+      ...{ stage: "Stopping", reason, stageMicros: now },
+      ...{ legX: undefined, legY: undefined },
+    });
+  return {
+    ordered: (shipId: string) => orders.has(shipId),
+    /** It still wants the supercruise field it opened. */
+    holdsField: (shipId: string) => {
+      const order = orders.get(shipId);
+      return !!order && order.stage !== "Stopping";
+    },
+    /** The controls of this step. Undefined: it has no hand on the ship now. */
+    steer(ship: ShipMotionRow, definition: Definition, inField: boolean) {
+      let order = orders.get(ship.shipId);
+      if (!order) return;
+      const { shipId } = order,
+        taken =
+          ship.systemId !== order.systemId
+            ? "The ship is in another system"
+            : takenOver(ctx, shipId, docked);
+      if (taken) return void save(endedOrder(order, taken));
+      const lost = missing(ctx, shipId, definition);
+      if (lost || definition.status !== "ready") {
+        if (!order.lostMicros) save({ ...order, lostMicros: now });
+        else if (now - order.lostMicros >= AUTOPILOT.lostMicros)
+          save(endedOrder(order, lost));
+        return;
+      }
+      if (order.lostMicros) order = save({ ...order, lostMicros: 0n });
+      if (order.stage !== "Stopping" && tick % 10n === 0n) {
+        const alone = !aboard(ctx, shipId);
+        if (alone !== order.aloneMicros > 0n)
+          order = save({ ...order, aloneMicros: alone ? now : 0n });
+        if (alone && now - order.aloneMicros >= AUTOPILOT.aloneMicros)
+          order = stopping(order, "Nobody aboard");
+      }
+      const still = { throttle: 0, turn: 0, sprint: false };
+      if (order.stage === "Stopping") {
+        if (
+          (ship.vx === 0 && ship.vy === 0 && ship.omega === 0) ||
+          now - order.stageMicros >= AUTOPILOT.stopMicros
+        )
+          save(endedOrder(order, order.reason));
+        return still;
+      }
+      if (inField) return { throttle: 1, turn: 0, sprint: true };
+      // Its last supercruise run ended before the goal.
+      const field = db.shipTransit.shipId.find(shipId);
+      if (field && heldByAutopilot(field)) {
+        db.shipTransit.shipId.delete(shipId);
+        if (field.reason !== "Arrived") {
+          if (order.attempts >= AUTOPILOT.attempts) {
+            stopping(order, `The way is blocked · ${field.reason}`);
+            return still;
+          }
+          order = save({ ...order, retryMicros: now + AUTOPILOT.retryMicros });
+        } else order = save({ ...order, attempts: 0 });
+      }
+      const goal = { x: order.goalX, y: order.goalY };
+      const look = () => {
+        const next = routeLeg(ship, goal, inTheWay(db, ship.systemId, shipId)),
+          { legX, legY } = order!;
+        // A leg stays as it is until it is flown or no longer needed.
+        if (!next && legX === undefined) return;
+        if (
+          next &&
+          legX !== undefined &&
+          Math.hypot(legX - ship.x, legY! - ship.y) > AUTOPILOT.legM
+        )
+          return;
+        order = save({ ...order!, legX: next?.x, legY: next?.y });
+      };
+      if (tick % 4n === 0n) look();
+      const envelope = {
+        ...definition.envelope,
+        cruiseSpeed: compiledCruiseSpeed(definition.actuators),
+      };
+      const target = () =>
+        order!.legX === undefined ? goal : { x: order!.legX, y: order!.legY! };
+      const steering = guidance(ship, target(), envelope);
+      if (steering.stage === "Arrived" && order.legX === undefined) {
+        stopping(order, "Arrived");
+        return still;
+      }
+      const to = target();
+      if (
+        steering.stage === "Cruising" &&
+        now >= order.retryMicros &&
+        Math.hypot(to.x - ship.x, to.y - ship.y) >= AUTO_TRANSIT_DISTANCE &&
+        Math.abs(courseError(ship.heading, to.x - ship.x, to.y - ship.y)) <
+          Math.PI / 60
+      ) {
+        look();
+        const { x, y } = target();
+        if (x === to.x && y === to.y) {
+          db.shipTransit.insert({
+            ...{ shipId, systemId: ship.systemId },
+            ...{ characterId: "", connectionId: "" },
+            initialHeading: ship.heading,
+            ...{ goalX: x, goalY: y, reason: "", holdTicks: 0 },
+            speed: Math.max(
+              0,
+              ship.vy * Math.cos(ship.heading) -
+                ship.vx * Math.sin(ship.heading),
+            ),
+          });
+          order = save({ ...order, attempts: order.attempts + 1 });
+          suspendShipShields(ctx, shipId);
+        }
+      }
+      // The power supply follows cruise at once; the display can wait a second.
+      if (
+        steering.stage !== order.stage &&
+        ((steering.stage === "Cruising") !== (order.stage === "Cruising") ||
+          now - order.stageMicros >= 1_000_000n)
+      )
+        save({ ...order, stage: steering.stage, stageMicros: now });
+      const { throttle, turn, sprint } = steering;
+      return { throttle, turn, sprint };
+    },
+  };
+}
+
+/** For everybody aboard: where the ship flies by itself, or why it stopped. */
+export function ownShipAutopilot(ctx: ReadContext) {
+  const admitted = ownWorldAdmission(ctx)[0],
+    row = admitted && ctx.db.shipAutopilot.shipId.find(admitted.shipId);
+  if (!row || row.systemId !== admitted.systemId) return [];
+  const { shipId, active, goalX, goalY, stage, reason } = row,
+    hits = ctx.db.shipDefense.shipId.find(shipId);
+  return [
+    {
+      ...{ shipId, active, goalX, goalY, stage, reason },
+      struckUntilMicros: active && hits?.attacker ? hits.untilMicros : 0n,
+    },
+  ];
+}

@@ -7,7 +7,7 @@ import {
   TALK_END,
   type Dialogue,
 } from "./dialogue";
-import { QUEST_STEPS, type Quest } from "./quest";
+import { QUEST_DEEDS, QUEST_FAILS, QUEST_STEPS, type Quest } from "./quest";
 import {
   SCENE_CUE_KINDS,
   SCENE_EASES,
@@ -409,7 +409,17 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
       "level",
       "music",
       // A job has its own wait, steps and pay.
-      ...(job ? ["job"] : ["when", "repeatMinutes", "steps", "reward"]),
+      ...(job
+        ? ["job"]
+        : [
+            "when",
+            "repeatMinutes",
+            "gives",
+            "minutes",
+            "fails",
+            "steps",
+            "reward",
+          ]),
     ],
     "",
   );
@@ -433,10 +443,24 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
   check.condition(v.when, "when");
   if (v.repeatMinutes !== undefined)
     check.number(v.repeatMinutes, "repeatMinutes", 5, 43_200);
+  const goods = (one: unknown, at: string) => {
+    if (!isRow(one)) return check.add(at, "Not an item");
+    check.only(one, ["item", "count"], at);
+    known("item", one.item, `${at}.item`);
+    check.number(one.count, `${at}.count`, 1, 99);
+  };
+  if (v.gives !== undefined)
+    check.list(v.gives, "gives", 1, RULE_LIMITS.rewardItems, goods);
+  if (v.minutes !== undefined) check.number(v.minutes, "minutes", 1, 1_440);
+  if (v.fails !== undefined)
+    check.list(v.fails, "fails", 1, QUEST_FAILS.length, (one, at) =>
+      check.oneOf(one, QUEST_FAILS, at),
+    );
   const ids = new Set<unknown>();
   check.list(v.steps, "steps", 1, RULE_LIMITS.steps, (s, at, i, all) => {
     if (!isRow(s)) return check.add(at, "Not a step");
-    const counts = s.kind === "buy" || s.kind === "bring",
+    const deed = s.kind === "deed",
+      counts = s.kind === "buy" || s.kind === "bring" || deed,
       target =
         s.kind === "visit" ? "place" : s.kind === "talk" ? "person" : "item";
     check.only(
@@ -452,6 +476,9 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
         "editor",
         target,
         ...(counts ? ["count"] : []),
+        ...(deed ? ["deed", "place"] : []),
+        ...(s.kind === "visit" ? ["seconds"] : []),
+        ...(s.kind === "visit" || s.kind === "talk" ? ["takes"] : []),
       ],
       at,
     );
@@ -467,7 +494,19 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
     if (s.hidden !== undefined && typeof s.hidden !== "boolean")
       check.add(`${at}.hidden`, "Yes or no");
     check.editor(s.editor, `${at}.editor`);
-    known(target, s[target], `${at}.${target}`);
+    if (!deed || s.item !== undefined)
+      known(target, s[target], `${at}.${target}`);
+    if (deed) {
+      check.oneOf(
+        s.deed,
+        QUEST_DEEDS.map(({ id }) => id),
+        `${at}.deed`,
+      );
+      if (s.place !== undefined) known("place", s.place, `${at}.place`);
+    }
+    if (s.seconds !== undefined)
+      check.number(s.seconds, `${at}.seconds`, 2, 600);
+    if (s.takes !== undefined) goods(s.takes, `${at}.takes`);
     if (counts) check.number(s.count, `${at}.count`, 1, 99);
     if (s.kind === "bring" && i !== all.length - 1)
       check.add(`${at}.kind`, "Things are handed over last");
@@ -493,12 +532,7 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
         "reward.items",
         1,
         RULE_LIMITS.rewardItems,
-        (one, at) => {
-          if (!isRow(one)) return check.add(at, "Not an item");
-          check.only(one, ["item", "count"], at);
-          known("item", one.item, `${at}.item`);
-          check.number(one.count, `${at}.count`, 1, 99);
-        },
+        goods,
       );
   }
   return check.issues;

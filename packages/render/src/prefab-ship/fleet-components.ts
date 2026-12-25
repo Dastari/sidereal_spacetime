@@ -1,6 +1,7 @@
 import { assetSha256 } from "../asset-digest";
 import cabin from "./cabin-kit.json";
 import pins from "./orbital-kit.json";
+import { isJumpPart } from "@sidereal/content/jump-parts";
 import type { AuthoredStudyPiece } from "@sidereal/content/wayfarer-authored-study";
 import type { LocalTemplate } from "./ship-view";
 import type { DressedShip } from "@sidereal/sim/ship-dresser";
@@ -33,8 +34,11 @@ const models = new Map(
   }),
 );
 export const fleetModel = (definitionId: string) => models.get(definitionId);
+/** Plain bytes: the server's own compression packs them far better than a gzip file inside. */
 export const fleetUrl = (sha256: string) =>
-  `/assets/ship-components/fleet/${sha256}.bin`;
+  `/assets/ship-components/fleet/plain/${sha256}.bin`;
+/** Three grain pictures that every machine shares; the biggest file of a ship. */
+export const fleetSurfaceUrl = fleetUrl(pins.surfaceSha256);
 // Only immutable, verified bytes are shared. Failed requests are evicted for the next load.
 const cache = new Map<string, Promise<Uint8Array>>();
 export function fleetBytes(sha256: string, size: number) {
@@ -43,13 +47,7 @@ export function fleetBytes(sha256: string, size: number) {
     pending = (async () => {
       const response = await fetch(fleetUrl(sha256));
       if (!response.ok) throw Error("Fleet model unavailable: " + sha256);
-      const bytes = new Uint8Array(
-        await new Response(
-          new Blob([await response.arrayBuffer()])
-            .stream()
-            .pipeThrough(new DecompressionStream("gzip")),
-        ).arrayBuffer(),
-      );
+      const bytes = new Uint8Array(await response.arrayBuffer());
       if (bytes.byteLength !== size || (await assetSha256(bytes)) !== sha256)
         throw Error("Fleet model digest mismatch: " + sha256);
       return bytes;
@@ -79,7 +77,9 @@ export async function fleetComponents(
   for (const { component, placement } of dressed.components) {
     if (
       placement.mount.attach === "edge" ||
-      (exteriorOnly && placement.mount.attach === "interior")
+      (exteriorOnly && placement.mount.attach === "interior") ||
+      // `../jump-drive` draws them.
+      isJumpPart(component)
     )
       continue;
     if (models.has(component)) ids.add(component);

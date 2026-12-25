@@ -10,6 +10,7 @@ import {
   readShipCovers,
   shipCover,
 } from "@sidereal/content/ship-covers";
+import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { createOperationId } from "./operation-id";
 import { carriedStacks } from "./carried-goods";
 import {
@@ -31,8 +32,10 @@ import {
   runRepairShipVoxel,
   runSocketShipComponent,
   runUnsocketShipComponent,
+  partDamageDirectoryEntries,
   severedRouteDirectoryEntries,
 } from "./ship-repair-fit";
+import { quantumTankState, runFillQuantumTank } from "./quantum-tank";
 import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 /** SDK state/commands only. All service and inspection chrome is drawn by CanvasUI. */
 export function openShipSystemsService(
@@ -130,6 +133,14 @@ export function openShipSystemsService(
     const hullEntries =
       ready && shipId
         ? [
+            ...(source && instance
+              ? partDamageDirectoryEntries(
+                  db,
+                  shipId,
+                  source.doc,
+                  prefabComponentCatalogFor(source.catalogRevision),
+                )
+              : []),
             ...hullDamageDirectoryEntries(db, shipId, source?.doc),
             ...severedRouteDirectoryEntries(db, shipId),
           ]
@@ -293,6 +304,9 @@ export function openShipSystemsService(
       fuel: actor?.shipId
         ? buildShipFuelState(connection.db, { shipId: actor.shipId, owned })
         : undefined,
+      quantum: actor?.shipId
+        ? quantumTankState(connection.db, { shipId: actor.shipId, owned })
+        : undefined,
     };
     refreshDirectory();
     callbacks.invalidate();
@@ -455,6 +469,12 @@ export function openShipSystemsService(
       void runRepairOrFit("repair:" + spotId, () =>
         runRepairShipVoxel(connection, spotId, amount),
       ),
+    workByHand: (targetId, withKits) =>
+      void runRepairOrFit("hand:" + targetId, async () => {
+        await connection.reducers.startHandRepair({ targetId, withKits });
+        // The work shows on the HUD, and moving away ends it.
+        callbacks.close();
+      }),
     repairRoute: (routeId) => {
       const shipId = context().instance?.id ?? context().actor?.shipId;
       if (!shipId) return;
@@ -491,6 +511,10 @@ export function openShipSystemsService(
     refuel: (containerId, litres) =>
       void runRepairOrFit("ship-refuel", () =>
         runRefuelShipFromCanister(connection, containerId, litres),
+      ),
+    fillQuantum: (canisterId) =>
+      void runRepairOrFit("quantum-fill", () =>
+        runFillQuantumTank(connection, canisterId),
       ),
     inspect: () => {
       const { instance, actor } = context();
@@ -593,6 +617,7 @@ export function openShipSystemsService(
     connection.db.visibleActuatorExhaust,
     connection.db.ownRepairBays,
     connection.db.ownReachableCargoItems,
+    connection.db.visibleShipJumpDrives,
   ];
   for (const table of readings) {
     table.onInsert(scheduleDirectory);
@@ -633,6 +658,7 @@ export function openShipSystemsService(
       tables.ownShipTanks,
       tables.ownShipServiceRoutes,
       tables.ownShipPowerDevices,
+      tables.visibleShipJumpDrives,
     ]);
   refresh();
   return {

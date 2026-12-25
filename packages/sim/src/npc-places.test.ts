@@ -28,6 +28,13 @@ test("everybody who works in an open shop stands in one of its rooms", () => {
     expect(canStartTalk(npc!, spot), id).toBe(true);
   }
 });
+test("guards and dock staff are talked with where they stand, visitors not at all", () => {
+  const guard = places.get("keystone.crew-checkpoint")!;
+  expect(guard.shopId).toBeUndefined();
+  expect(canStartTalk(guard, before(guard.id, 1.2))).toBe(true);
+  expect(canStartTalk(guard, before(guard.id, 5))).toBe(false);
+  expect(places.has("keystone.visitor-atrium")).toBe(false);
+});
 test("a talk begins where the goods are sold and may go on a step further away", () => {
   for (const { id } of npcsOf("keystone")) {
     const npc = places.get(id);

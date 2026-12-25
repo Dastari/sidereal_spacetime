@@ -87,6 +87,9 @@ interface Options {
   width?: number;
   height?: number;
   title?: string;
+  /** Every cell shows this many metres from top to bottom, so that all things
+   * stand at their true size to each other. */
+  metres?: number;
 }
 export interface Measure {
   id: string;
@@ -303,7 +306,7 @@ async function place(entry: Entry): Promise<TransformNode> {
 const sheet = document.createElement("canvas"),
   paper = sheet.getContext("2d")!;
 async function draw(entries: Entry[], options: Options = {}) {
-  const { columns = 6, width = 256, height = 224, title } = options;
+  const { columns = 6, width = 256, height = 224, title, metres } = options;
   const text = 40,
     top = title ? 40 : 0,
     rows = Math.ceil(entries.length / columns);
@@ -353,12 +356,18 @@ async function draw(entries: Entry[], options: Options = {}) {
       camera.beta =
         entry.beta === undefined ? RPG_BETA : (entry.beta * Math.PI) / 180;
       camera.radius = (span.length() / 2 / Math.sin(camera.fov / 2)) * 0.86;
+      if (metres) camera.radius = metres / (2 * Math.tan(camera.fov / 2));
       camera.minZ = camera.radius * 0.02;
       camera.maxZ = camera.radius * 5;
       metre = height / (2 * camera.radius * Math.tan(camera.fov / 2));
       await scene.whenReadyAsync();
       scene.render();
       paper.drawImage(engine.getRenderingCanvas()!, x, y, width, height);
+      if (metres) {
+        // A crew member's height, for the eye.
+        paper.fillStyle = "#33d17a";
+        paper.fillRect(x + 4, y + height - 8 - 1.55 * metre, 3, 1.55 * metre);
+      }
     } catch (error) {
       measure.error = String(error);
       paper.fillStyle = "#5a1620";

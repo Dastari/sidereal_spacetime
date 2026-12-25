@@ -7,11 +7,13 @@ import { pages as display } from "./display/gallery";
 import { pages as forms } from "./forms/gallery";
 import type { KitPageFrame, KitSection } from "./gallery-page";
 import { pages as overlays } from "./overlays/gallery";
+import { pages as controls } from "../input/gallery";
 import { pages as contraband } from "../contraband-gallery";
 import { pages as shops } from "../shop-gallery";
 import { pages as machines } from "../machines/gallery";
 import { pages as station } from "../station-gallery";
 import { pages as salvage } from "../salvage-gallery";
+import { pages as componentControl } from "../component-control-gallery";
 import { pages as shipSystems } from "../ship-systems-gallery";
 import { pages as developer } from "../developer/gallery";
 import { pages as designer } from "../vessel-designer/gallery";
@@ -23,12 +25,18 @@ export const kitSections: readonly KitSection[] = [
   { id: "charts", title: "Charts and meters", pages: charts },
   { id: "data", title: "Data and collections", pages: data },
   { id: "overlays", title: "Windows and navigation", pages: overlays },
+  { id: "controls", title: "Controls", pages: controls },
   { id: "shops", title: "Shops", pages: shops },
   { id: "contraband", title: "Contraband and the law", pages: contraband },
   { id: "machines", title: "Machines", pages: machines },
   { id: "station", title: "Station", pages: station },
   { id: "salvage", title: "Salvage", pages: salvage },
   { id: "ship-systems", title: "Ship systems", pages: shipSystems },
+  {
+    id: "component-control",
+    title: "Machines and lines",
+    pages: componentControl,
+  },
   { id: "developer", title: "Developer mode", pages: developer },
   { id: "designer", title: "Ship builder", pages: designer },
 ];

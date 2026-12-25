@@ -174,10 +174,6 @@ function ground() {
   expect(seen).toContain(key(-6.5, 2));
   return free;
 }
-test("a person walks round the line, to both crates and to the door", () => {
-  expect(ground()(-8, -5.5)).toBe(false);
-});
-
 test("the ship still flies, and feels the weight of the crates", () => {
   const flight = () => db().constructionFlightCompiled.shipId.find(shipId)!;
   world.stepWorldTicks(3);
@@ -367,7 +363,8 @@ test("it fits a Bastion with its repair bay and all its crates", () => {
   const after = crates();
   const moved = before.filter(({ x }, i) => x !== after[i]!.x);
   expect(moved).toHaveLength(6);
-  ground();
+  // A person walks round the line, to both crates and to the door, but not through it.
+  expect(ground()(-8, -5.5)).toBe(false);
   const back = db().shipCargoContainer.id.find(moved.at(-1)!.id)!;
   put(owner, -7, 0.5);
   expect(() =>

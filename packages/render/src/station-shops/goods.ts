@@ -24,6 +24,10 @@ import {
 } from "@sidereal/content/inventory";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationShop } from "@sidereal/content/station-shops";
+import {
+  type NpcLook,
+  shopKeeperLook,
+} from "@sidereal/content/station-shop-keepers";
 import { shipPart } from "@sidereal/content/ship-part-items";
 import { CREW_STUDY, crewStudyPartFile } from "@sidereal/content/crew-study";
 import { provision } from "@sidereal/content/provisions";
@@ -85,21 +89,32 @@ export function seatGood(
   box: GoodsBox,
   hold: ShopDisplay["hold"],
   full = false,
+  /** A ship part has its stand to itself and lies along it, or an engine shrinks to half its size. */
+  part = false,
 ): { matrix: Matrix; size: GoodsBox } {
-  const tilt =
-    !full &&
-    (hold === "upright"
-      ? size[0] > size[1]
-      : size[1] > size[0] && size[1] > box[1]);
-  const [w, h] = tilt ? [size[1], size[0]] : size;
-  const scale = Math.min(1, box[0] / w, box[1] / h, box[2] / size[2]);
+  const along = part && size[2] > size[0] && size[2] > box[2],
+    tilt =
+      !full &&
+      !along &&
+      (hold === "upright"
+        ? size[0] > size[1]
+        : size[1] > size[0] && size[1] > box[1]);
+  const [w, h, d] = along
+    ? [size[2], size[1], size[0]]
+    : tilt
+      ? [size[1], size[0], size[2]]
+      : size;
+  const scale = Math.min(1, box[0] / w, box[1] / h, box[2] / d);
   return {
-    matrix: Matrix.RotationZ(
-      tilt ? (hold === "upright" ? Math.PI / 2 : -Math.PI / 2) : 0,
+    matrix: (along
+      ? Matrix.RotationY(Math.PI / 2)
+      : Matrix.RotationZ(
+          tilt ? (hold === "upright" ? Math.PI / 2 : -Math.PI / 2) : 0,
+        )
     )
       .multiply(Matrix.Scaling(scale, scale, scale))
       .multiply(Matrix.Translation(0, (h * scale) / 2, 0)),
-    size: [w * scale, h * scale, size[2] * scale],
+    size: [w * scale, h * scale, d * scale],
   };
 }
 
@@ -214,7 +229,10 @@ export async function loadGood(
 /** How many models are read at the same time. */
 const LOADS_AT_ONCE = 3;
 
-export function createShopGoods(scene: Scene) {
+export function createShopGoods(
+  scene: Scene,
+  lookOf = (shop: StationShop): NpcLook => shopKeeperLook(shop.id, shop.fitout),
+) {
   const models = new Map<string, Promise<Model | undefined>>();
   let grey: StandardMaterial | undefined;
   const finishes: Finishes = {
@@ -329,6 +347,7 @@ export function createShopGoods(scene: Scene) {
         display.box,
         display.hold,
         !!provision(d.id),
+        display.floor,
       );
       const spots = goodsCopies(
         seat.size,
@@ -373,7 +392,7 @@ export function createShopGoods(scene: Scene) {
     }
     let keeper: TransformNode | undefined;
     async function staff(piece: ShopPiece, shop: StationShop) {
-      const person = await keepers.stand(shop.id, shop.fitout);
+      const person = await keepers.pose(`shop-keeper:${shop.id}`, lookOf(shop));
       if (!person) return;
       if (gone) return person.dispose();
       person.parent = groups.get(piece.id)!.node;

@@ -760,6 +760,11 @@ const PIECES = read({
     "Security",
     "The way into the store. It is locked when nobody is there.",
   ],
+  "fence.leaf.1": [
+    "Mesh gate",
+    "Security",
+    "The way into the store. It is locked when nobody is there.",
+  ],
   "fence.mesh.2": [
     "Mesh fence",
     "Security",

@@ -4,6 +4,7 @@ import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import type { Scene } from "@babylonjs/core/scene";
@@ -17,9 +18,11 @@ import {
   type CargoContainerSizeClass,
   type DeckCargoGridBounds,
 } from "@sidereal/sim/cargo-containers";
+import freightFarHashes from "./freight-far-hashes.json";
 import freightHashes from "./freight-hashes.json";
 import { freightPaintKey } from "@sidereal/content/freight-paint";
 import { finishFreight } from "./freight-paint";
+import { addFarVersion } from "./screen-detail";
 import { createCargoPreview } from "./cargo-preview";
 import { assetSha256 } from "./asset-digest";
 import "./gltf2-loader";
@@ -84,6 +87,41 @@ function designFor(kind: CargoContainerSizeClass): Design {
   };
 }
 
+/** The plainer case for the usual height of the camera (#778), painted like the
+ * near one. Without it the near one stays. */
+async function farFreight(
+  scene: Scene,
+  kind: CargoContainerSizeClass,
+  paint: ReturnType<typeof freightPaintKey>,
+  signal: AbortSignal,
+) {
+  const sha256 = (freightFarHashes as Record<string, string>)[kind];
+  if (!sha256) return;
+  const source = `/assets/ship-objects/freight-far-r001/${kind}.glb`;
+  let asset: AssetContainer | undefined;
+  try {
+    const response = await fetch(source, { signal });
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (!response.ok || (await assetSha256(bytes)) !== sha256)
+      throw Error("Missing or changed cargo prop " + source);
+    if (signal.aborted || scene.isDisposed) return;
+    asset = await LoadAssetContainerAsync(bytes, scene, {
+      pluginExtension: ".glb",
+    });
+    const mesh = asset.meshes.find(
+      (m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0,
+    );
+    if (!mesh) return;
+    finishFreight(mesh, paint);
+    return VertexData.ExtractFromMesh(mesh, true, true);
+  } catch (error) {
+    if (!signal.aborted && !scene.isDisposed)
+      console.warn("Far cargo visual unavailable", kind, error);
+  } finally {
+    asset?.dispose();
+  }
+}
+
 /** The authored model of a crate, checked against its digest and ready for thin instances: `fit` brings it
  * onto its footprint, middle of the underside at the origin. Undefined when stopped or not available. */
 export async function loadFreight(
@@ -101,6 +139,7 @@ export async function loadFreight(
     if ((await assetSha256(bytes)) !== design.sha256)
       throw Error("Changed cargo prop " + design.source);
     if (signal.aborted || scene.isDisposed) return;
+    const plainer = farFreight(scene, kind, paint, signal);
     asset = await LoadAssetContainerAsync(bytes, scene, {
       pluginExtension: ".glb",
     });
@@ -132,6 +171,12 @@ export async function loadFreight(
         setPbrLightBudget(mesh.material, GAME_PBR_LIGHT_LIMIT);
       }
     }
+    const far = await plainer;
+    if (signal.aborted || scene.isDisposed) {
+      asset.dispose();
+      return;
+    }
+    if (far && meshes.length === 1) addFarVersion(meshes[0]!, far);
     const size = max.subtract(min);
     if (![size.x, size.y, size.z].every((v) => v > 0 && Number.isFinite(v)))
       throw Error("Empty cargo bounds");

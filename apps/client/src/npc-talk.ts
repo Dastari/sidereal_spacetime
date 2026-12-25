@@ -3,6 +3,11 @@ import type { NpcProfile } from "@sidereal/content/npcs";
 import type { ShopThing } from "./station-shop-service";
 
 const TALK = "talk:";
+/** What the tooltip offers beside somebody who has no counter. */
+export const talkOffer = (npc: NpcProfile) => ({
+  panel: TALK + npc.id,
+  label: actionText("Talk with", npc.name.split(" ")[0]!),
+});
 /** Whom this panel talks with. */
 export const talkOfPanel = (panel: string) =>
   panel.startsWith(TALK) ? panel.slice(TALK.length) : undefined;
@@ -14,7 +19,6 @@ export const talkOfPanel = (panel: string) =>
  */
 export const talkWith = (npc: NpcProfile, counter: ShopThing): ShopThing => ({
   ...counter,
-  panel: TALK + npc.id,
-  label: actionText("Talk with", npc.name.split(" ")[0]!),
+  ...talkOffer(npc),
   refusal: undefined,
 });

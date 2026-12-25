@@ -341,10 +341,18 @@ function difference(
   }
   if (list === "depots") say("radiusM", `reaches ${far(b.radiusM as number)}`);
   if (list === "fields") {
-    const [from, to] = [was, is].map((f) =>
-      fieldCount(f as SystemItem<"fields">),
-    );
-    if (from !== to) words.push(`has ${to} asteroids instead of ${from}`);
+    // Fields made cell by cell are said by the area, the older ones by the volume.
+    if (a.procedural && b.procedural)
+      say(
+        "density",
+        `has ${b.density} rocks per square km instead of ${a.density}`,
+      );
+    else {
+      const [from, to] = [was, is].map((f) =>
+        fieldCount(f as SystemItem<"fields">),
+      );
+      if (from !== to) words.push(`has ${to} asteroids instead of ${from}`);
+    }
     say("resources", "holds other resources");
   }
   say("backgroundId", "has another sky");

@@ -28,7 +28,13 @@ import dev
 dev.STATE = Path(sys.argv[2])
 port = int(sys.argv[3])
 command = [sys.executable, '-m', 'http.server', str(port), '--bind', '127.0.0.1']
-sys.exit(dev.supervise('fixture', command, None, f'http://127.0.0.1:{port}/', ('127.0.0.1', port), grace=5, ready_timeout=20))
+url = f'http://127.0.0.1:{port}/'
+health = None
+if len(sys.argv) > 4:
+    free = Path(sys.argv[2]) / 'free'
+    health = dev.service_health.Health(url, {**dev.service_health.DEFAULTS, 'probe_seconds': .2, 'probe_timeout': .5, 'hang_seconds': 2},
+                                       disk=dev.STATE, free=lambda _: float(free.read_text()))
+sys.exit(dev.supervise('fixture', command, None, url, ('127.0.0.1', port), grace=5, ready_timeout=20, health=health))
 '''
 
 
@@ -76,16 +82,30 @@ class SupervisorProcessTests(unittest.TestCase):
     def row(self):
         return dev.load().get('fixture')
 
-    def start(self, unit=None, notify=None):
+    def start(self, unit=None, notify=None, free=None):
         env = {key: value for key, value in os.environ.items() if not key.startswith(('SIDEREAL_', 'NOTIFY_SOCKET'))}
         if unit:
             env['SIDEREAL_SUPERVISOR_UNIT'] = unit
         if notify:
             env['NOTIFY_SOCKET'] = notify
-        process = subprocess.Popen([sys.executable, '-c', HARNESS, str(SCRIPTS), str(self.state), str(self.port)],
+        if free is not None:
+            (self.state / 'free').write_text(str(free))
+        process = subprocess.Popen([sys.executable, '-c', HARNESS, str(SCRIPTS), str(self.state), str(self.port), *(['health'] if free is not None else [])],
                                    env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.processes.append(process)
         return process
+
+    def notes(self, notifications):
+        notifications.setblocking(False)
+        found = []
+        while True:
+            try:
+                found.append(notifications.recv(4096).decode())
+            except BlockingIOError:
+                return found
+
+    def last_exit(self):
+        return json.loads((self.state / 'exits.jsonl').read_text().splitlines()[-1])
 
     def ready(self):
         return dev.probe(f'http://127.0.0.1:{self.port}/')
@@ -96,7 +116,8 @@ class SupervisorProcessTests(unittest.TestCase):
             notifications.bind(address)
             notifications.settimeout(20)
             supervisor = self.start(unit='sidereal-fixture.service', notify=address)
-            self.assertTrue(notifications.recv(4096).decode().startswith('READY=1'))
+            while not (note := notifications.recv(4096).decode()).startswith('READY=1'):
+                self.assertEqual(note, 'WATCHDOG=1')
             row = self.row()
             # Same shape as a detached row, so status/ready/backup keep working.
             self.assertTrue(dev.alive(row))
@@ -112,7 +133,7 @@ class SupervisorProcessTests(unittest.TestCase):
             self.assertEqual((status['running'], status['supervised'], status['unit']), (True, True, 'sidereal-fixture.service'))
             supervisor.send_signal(signal.SIGTERM)
             self.assertEqual(supervisor.wait(20), 0)
-            self.assertEqual(notifications.recv(4096).decode(), 'STOPPING=1')
+            self.assertEqual([note for note in self.notes(notifications) if note != 'WATCHDOG=1'], ['STOPPING=1'])
         self.assertIsNone(self.row())
         self.assertIsNone(dev.proc(row['pid']), 'child stopped with the supervisor')
 
@@ -131,6 +152,28 @@ class SupervisorProcessTests(unittest.TestCase):
         os.killpg(self.row()['pid'], signal.SIGKILL)
         self.assertNotEqual(supervisor.wait(20), 0)
         self.assertNotEqual(supervisor.returncode, dev.CONFLICT_EXIT)
+        self.assertIsNone(self.row())
+        self.assertEqual(self.last_exit()['reason'], 'ended by SIGKILL')
+
+    def test_a_hanging_service_is_stopped_as_a_failure(self):
+        supervisor = self.start(free=100)
+        while 'ready at' not in supervisor.stdout.readline():
+            self.assertIsNone(supervisor.poll())
+        child = self.row()['pid']
+        os.kill(child, signal.SIGSTOP)
+        self.assertEqual(supervisor.wait(30), 1)
+        self.assertIsNone(dev.proc(child))
+        self.assertIn('no answer', self.last_exit()['reason'])
+        self.assertTrue(self.last_exit()['threads'], 'says where the hung threads wait')
+
+    def test_the_disk_guard_stops_cleanly_and_refuses_to_start(self):
+        supervisor = self.start(free=100)
+        while 'ready at' not in supervisor.stdout.readline():
+            self.assertIsNone(supervisor.poll())
+        (self.state / 'free').write_text('1')
+        self.assertEqual(supervisor.wait(30), dev.service_health.DISK_FULL_EXIT)
+        self.assertIsNone(self.row())
+        self.assertEqual(self.start(free=4).wait(20), dev.service_health.DISK_FULL_EXIT, 'above the stop mark, below the start mark')
         self.assertIsNone(self.row())
 
     def test_refuses_a_service_already_running_outside_it(self):
@@ -235,6 +278,15 @@ class SystemdHandOffTests(unittest.TestCase):
             dev.launch('database', ['never-run'])
         systemctl.assert_not_called()
 
+    def test_a_detached_live_service_leaves_the_session_that_started_it(self):
+        with patch.object(dev.shutil, 'which', return_value='/usr/bin/systemd-run'), patch.object(dev.os, 'geteuid', return_value=0), \
+                patch.object(dev.Path, 'is_dir', return_value=True):
+            self.assertEqual(dev.outlive_session('database', ['db'])[:2], ['systemd-run', '--scope'])
+            self.assertEqual(dev.outlive_session('database', ['db'])[-1], 'db')
+            self.assertEqual(dev.outlive_session('client', ['vite']), ['vite'], 'development servers end with their session')
+            with patch.dict(dev.CFG, {'server': {'host': '127.0.0.1', 'port': 5883}}):
+                self.assertEqual(dev.outlive_session('database', ['db']), ['db'], 'and so do private databases')
+
     def test_down_detached_row_still_signals_the_process_group(self):
         detached = self.sleeper()
         with dev.state_lock():
@@ -286,6 +338,10 @@ class SystemdHandOffTests(unittest.TestCase):
         with patch.object(dev, 'systemctl', side_effect=systemctl):
             dev.down('database')
         self.assertEqual(calls, [('stop', 'sidereal-database.service')])
+        # A unit that only waits to try again has no row; it must not start during a backup.
+        with self.properties(ActiveState='activating'), patch.object(dev, 'systemctl') as systemctl:
+            dev.down('database')
+        systemctl.assert_called_once_with('stop', 'sidereal-database.service')
         self.assertEqual(list(dev.load()), ['client'], 'down(name) leaves other rows')
 
     def test_cold_backup_stops_and_starts_the_database_through_systemd(self):
@@ -368,6 +424,7 @@ class InstallerTests(unittest.TestCase):
     def checkout(self, path, live=False):
         (path / 'scripts').mkdir(parents=True)
         (path / 'scripts/dev.py').write_text((SCRIPTS / 'dev.py').read_text())
+        (path / 'scripts/service_health.py').write_text((SCRIPTS / 'service_health.py').read_text())
         (path / 'dev.toml').write_text((SCRIPTS.parent / 'dev.toml').read_text())
         (path / 'node_modules/vite/bin').mkdir(parents=True)
         (path / 'node_modules/vite/bin/vite.js').write_text('')
@@ -411,7 +468,7 @@ class InstallerTests(unittest.TestCase):
         for unit in UNITS:
             text = (self.units / unit).read_text()
             self.assertNotRegex(text, r'@[A-Z_]+@')
-            for setting in ('Type=notify', 'KillMode=mixed', 'Restart=on-failure', 'RestartPreventExitStatus=3',
+            for setting in ('Type=notify', 'KillMode=mixed', 'Restart=always', 'StartLimitIntervalSec=0', 'RestartMaxDelaySec=300', 'WatchdogSec=120',
                             'Environment=SIDEREAL_SUPERVISOR_UNIT=%n', 'WantedBy=multi-user.target'):
                 self.assertIn(setting + '\n', text, (unit, setting))
         self.assertIn('TimeoutStopSec=90\n', database)
@@ -426,6 +483,19 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(second.stdout.count('already enabled'), 3)
         self.assertNotIn('daemon-reload', self.calls()[before:])
         self.assertNotIn('enable', ' '.join(call for call in self.calls()[before:] if not call.startswith('is-enabled')))
+
+    def test_only_touches_the_units_it_is_told_to(self):
+        result = self.install('--only', 'database,public-client')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sorted(path.name for path in self.units.iterdir()), sorted(UNITS[:2]))
+        self.assertFalse(any('studio' in call for call in self.calls()))
+        self.assertNotEqual(self.install('--only', 'databse').returncode, 0)
+
+    def test_refuses_a_checkout_without_the_watchdog(self):
+        (self.root / 'scripts/service_health.py').unlink()
+        result = self.install('--dry-run', stub=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('predates the watchdog', result.stderr)
 
     def test_refuses_roots_that_are_not_ready_to_serve(self):
         old = self.checkout(Path(self.folder.name) / 'old')

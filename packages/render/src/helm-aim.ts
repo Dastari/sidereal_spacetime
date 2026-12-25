@@ -25,7 +25,7 @@ export const mountBears = (
 // Picking rays are in the displayed ship's frame. Intersect the barrel plane
 // separately for each pivot so a pitched camera and offset twin guns converge.
 export function mountBearing(
-  m: PilotMount,
+  m: Pick<PilotMount, "x" | "y" | "height">,
   ray: Pick<Ray, "origin" | "direction">,
 ) {
   const { origin, direction } = ray;
@@ -36,6 +36,34 @@ export function mountBearing(
   const dy = -origin.z - t * direction.z - m.y;
   if (!(dx * dx + dy * dy > 0.01)) return;
   return Math.atan2(-dx, dy);
+}
+
+/** The pointer as a ray in the frame of `root`. */
+function pointerRay(
+  scene: Scene,
+  canvas: HTMLCanvasElement,
+  root: TransformNode,
+  pointer: { x: number; y: number },
+) {
+  const bounds = canvas.getBoundingClientRect(),
+    engine = scene.getEngine(),
+    scale = engine.getHardwareScalingLevel();
+  if (bounds.width <= 0 || bounds.height <= 0 || !scene.activeCamera) return;
+  return scene.createPickingRay(
+    ((pointer.x - bounds.left) / bounds.width) *
+      engine.getRenderWidth() *
+      scale,
+    ((pointer.y - bounds.top) / bounds.height) *
+      engine.getRenderHeight() *
+      scale,
+    root.computeWorldMatrix(true),
+    scene.activeCamera,
+  );
+}
+/** The side of the ship the pointer is on, as a ship-local heading. */
+export function pointerHeading(...at: Parameters<typeof pointerRay>) {
+  const ray = pointerRay(...at);
+  return ray && mountBearing({ x: 0, y: 0, height: 1 }, ray);
 }
 
 export function createHelmAim() {
@@ -105,22 +133,8 @@ export function createHelmAim() {
     ) {
       if (!mounts?.length || !pointer || !scene.activeCamera)
         return step(scope, mounts, undefined, dt);
-      const bounds = canvas.getBoundingClientRect(),
-        engine = scene.getEngine(),
-        scale = engine.getHardwareScalingLevel();
-      if (bounds.width <= 0 || bounds.height <= 0)
-        return step(scope, undefined, undefined, dt);
-      const ray = scene.createPickingRay(
-        ((pointer.x - bounds.left) / bounds.width) *
-          engine.getRenderWidth() *
-          scale,
-        ((pointer.y - bounds.top) / bounds.height) *
-          engine.getRenderHeight() *
-          scale,
-        root.computeWorldMatrix(true),
-        scene.activeCamera,
-      );
-      return step(scope, mounts, ray, dt);
+      const ray = pointerRay(scene, canvas, root, pointer);
+      return step(scope, ray && mounts, ray, dt);
     },
     fire(scope: string, mount: string) {
       if (scope !== lastScope || !allowed.has(mount)) return;

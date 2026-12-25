@@ -30,6 +30,7 @@ import {
 import { veinAppearanceForMaterial } from "@sidereal/sim/mining";
 import type { SpaceMover } from "./shared-world-physics";
 import { placedCellOf } from "./ship-place";
+import { rowsOfStep } from "./step-memory";
 
 /** Static obstacle mass matching `stationRigidBody` so ships deflect off rocks without moving them. */
 const ROCK_OBSTACLE_MASS_KG = 1e12;
@@ -146,7 +147,23 @@ function cachedFieldRocksInCell(
   return rocks;
 }
 
+const FIELDS = Symbol("compiled fields");
+/** The map of a system is one long document and every moving ship asks for it, so a world step reads
+ * it once (#616). No step writes a map after its first ship has moved. */
 function compiledFieldsFor(
+  db: FieldReadDb,
+  systemId: string,
+): CompiledSystemFields | undefined {
+  const known = rowsOfStep(
+    db,
+    FIELDS,
+    () => new Map<string, CompiledSystemFields | undefined>(),
+  );
+  if (!known) return readFields(db, systemId);
+  if (!known.has(systemId)) known.set(systemId, readFields(db, systemId));
+  return known.get(systemId);
+}
+function readFields(
   db: FieldReadDb,
   systemId: string,
 ): CompiledSystemFields | undefined {
@@ -371,12 +388,11 @@ export function nearbyProceduralFieldRocks(
         cell.cellX,
         cell.cellY,
       );
-      for (const raw of rocks) {
-        const state = db.asteroidRockState?.rockId.find(raw.id);
-        if (state && state.respawnCount > 0) continue;
-        const rock = applyRockState(entry.field, compiled.bodies, raw, state);
-        if (!rock) continue;
-        if (withinSpaceDiscovery(observer, rock) && !inStation(rock)) {
+      for (const rock of rocks) {
+        if (!withinSpaceDiscovery(observer, rock)) continue;
+        const state = db.asteroidRockState?.rockId.find(rock.id);
+        if (state && (state.respawnCount > 0 || state.depleted)) continue;
+        if (!inStation(rock)) {
           seen.add(rock.id);
           result.push(rock);
         }
@@ -627,7 +643,7 @@ export function nearbyFieldRocksForMover(
   const candidates: { distSq: number; rock: ProceduralFieldRock }[] = [];
   const seen = new Set<string>();
   for (const entry of compiled.fields) {
-    const { field, bounds } = entry;
+    const { bounds } = entry;
     if (
       bounds.minH > FIELD_FLIGHT_PLANE_MARGIN_M ||
       bounds.maxH < -FIELD_FLIGHT_PLANE_MARGIN_M ||
@@ -647,11 +663,9 @@ export function nearbyFieldRocksForMover(
           cellX,
           cellY,
         );
-        for (const raw of rocks) {
-          const state = db.asteroidRockState?.rockId.find(raw.id);
-          if (state && state.respawnCount > 0) continue;
-          const rock = applyRockState(field, compiled.bodies, raw, state);
-          if (!rock) continue;
+        // Here a rock is where it was made; one that came back elsewhere is found by its cell below.
+        // So most rocks are too far away before anybody asks what happened to them (#616).
+        for (const rock of rocks) {
           if (Math.abs(rock.height) > rock.radius + FIELD_FLIGHT_PLANE_MARGIN_M)
             continue;
           const rockPad = mover.boundRadius + rock.radius + 2;
@@ -663,6 +677,8 @@ export function nearbyFieldRocksForMover(
           ) {
             continue;
           }
+          const state = db.asteroidRockState?.rockId.find(rock.id);
+          if (state && (state.respawnCount > 0 || state.depleted)) continue;
           if (inStation?.(rock)) continue;
           seen.add(rock.id);
           const dx = rock.x - mover.x;

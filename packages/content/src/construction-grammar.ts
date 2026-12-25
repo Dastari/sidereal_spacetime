@@ -181,16 +181,13 @@ function snap(v: number): number {
 /** FNV-1a style hash in [0, 1). Same algorithm as the Python prototype `H`. */
 export function hash01(...parts: (string | number)[]): number {
   let h = 2166136261;
-  for (const v of parts) {
-    const words =
-      typeof v === "string"
-        ? Array.from(v, (c) => c.charCodeAt(0))
-        : [Math.trunc(v)];
-    for (const w of words) {
-      h = Math.imul((h ^ (w >>> 0)) >>> 0, 16777619) >>> 0;
-      h = (h ^ (h >>> 13)) >>> 0;
-    }
-  }
+  const add = (word: number) => {
+    h = Math.imul((h ^ (word >>> 0)) >>> 0, 16777619) >>> 0;
+    h = (h ^ (h >>> 13)) >>> 0;
+  };
+  for (const v of parts)
+    if (typeof v === "string") for (const c of v) add(c.charCodeAt(0));
+    else add(Math.trunc(v));
   return (h % 100000) / 100000;
 }
 
@@ -214,11 +211,14 @@ export function insidePolygon(
   y: number,
 ): boolean {
   let c = false;
-  for (let i = 0, n = poly.length; i < n; i++) {
-    const [x0, y0] = poly[i];
-    const [x1, y1] = poly[(i + 1) % n];
-    if (y0 > y !== y1 > y && x < x0 + ((y - y0) * (x1 - x0)) / (y1 - y0))
+  // Asked for every cell of every ship: most edges end at the first comparison.
+  for (let i = 0, n = poly.length, p = poly[n - 1]; i < n; i++) {
+    const q = poly[i],
+      y0 = p[1],
+      y1 = q[1];
+    if (y0 > y !== y1 > y && x < p[0] + ((y - y0) * (q[0] - p[0])) / (y1 - y0))
       c = !c;
+    p = q;
   }
   return c;
 }
@@ -292,10 +292,14 @@ export function placedTileSize(
   return t.rot % 2 ? [h, w] : [w, h];
 }
 
+const localPolygons = new Map<ShapeTileId, readonly Pt[]>();
 /** CCW polygon of a placed tile in ship cells. */
 export function placedTilePolygon(t: ShapeTilePlacement): Pt[] {
   let [w, h] = G.shapeTiles[t.shape].size;
-  let pts: Pt[] = shapeTileLocalPolygon(t.shape);
+  let local = localPolygons.get(t.shape);
+  if (!local)
+    localPolygons.set(t.shape, (local = shapeTileLocalPolygon(t.shape)));
+  let pts: readonly Pt[] = local;
   if (t.reflected) pts = pts.map(([x, y]) => [w - x, y] as Pt);
   for (let k = 0; k < t.rot; k++) {
     pts = pts.map(([x, y]) => [h - y, x] as Pt);
@@ -382,7 +386,9 @@ export interface TileUnion {
  * turn so touching corners stay separate loops.
  */
 export function unionTiles(tiles: readonly ShapeTilePlacement[]): TileUnion {
-  const edges = new Map<string, [Pt, Pt]>();
+  /** Both ends, and each as text. */
+  type Edge = [Pt, Pt, string, string];
+  const edges = new Map<string, Edge>();
   for (const t of tiles) {
     const poly = placedTilePolygon(t);
     for (let i = 0; i < poly.length; i++) {
@@ -390,23 +396,22 @@ export function unionTiles(tiles: readonly ShapeTilePlacement[]): TileUnion {
         poly[i],
         poly[(i + 1) % poly.length],
       )) {
-        const k = `${key(a)}|${key(b)}`;
-        const reverse = `${key(b)}|${key(a)}`;
-        if (edges.has(reverse)) edges.delete(reverse);
-        else edges.set(k, [a, b]);
+        const ka = key(a),
+          kb = key(b);
+        if (!edges.delete(`${kb}|${ka}`))
+          edges.set(`${ka}|${kb}`, [a, b, ka, kb]);
       }
     }
   }
-  const outgoing = new Map<string, [Pt, Pt][]>();
+  const outgoing = new Map<string, Edge[]>();
   for (const e of [...edges.values()].sort(
-    (m, n) =>
-      key(m[0]).localeCompare(key(n[0])) || key(m[1]).localeCompare(key(n[1])),
+    (m, n) => m[2].localeCompare(n[2]) || m[3].localeCompare(n[3]),
   )) {
-    const k = key(e[0]);
+    const k = e[2];
     if (!outgoing.has(k)) outgoing.set(k, []);
     outgoing.get(k)!.push(e);
   }
-  const used = new Set<[Pt, Pt]>();
+  const used = new Set<Edge>();
   const loops: Pt[][] = [];
   for (const list of outgoing.values()) {
     for (const start of list) {
@@ -417,9 +422,7 @@ export function unionTiles(tiles: readonly ShapeTilePlacement[]): TileUnion {
         used.add(e);
         loop.push(e[0]);
         const din: Pt = [e[1][0] - e[0][0], e[1][1] - e[0][1]];
-        const next = (outgoing.get(key(e[1])) ?? []).filter(
-          (c) => !used.has(c),
-        );
+        const next = (outgoing.get(e[3]) ?? []).filter((c) => !used.has(c));
         if (!next.length) break;
         next.sort(
           (m, n) =>
@@ -501,28 +504,22 @@ export function tileOverlaps(
 
 /** Cells whose area is fully inside the outline (the Python prototype's 5-point test). */
 export function fullCells(o: Outline): [number, number][] {
-  const xs = o.outer.map((p) => p[0]);
-  const ys = o.outer.map((p) => p[1]);
+  const xs = o.outer.map((p) => p[0]),
+    ys = o.outer.map((p) => p[1]),
+    y0 = Math.floor(Math.min(...ys)),
+    x1 = Math.ceil(Math.max(...xs)),
+    y1 = Math.ceil(Math.max(...ys));
   const out: [number, number][] = [];
-  for (
-    let cx = Math.floor(Math.min(...xs));
-    cx < Math.ceil(Math.max(...xs));
-    cx++
-  )
-    for (
-      let cy = Math.floor(Math.min(...ys));
-      cy < Math.ceil(Math.max(...ys));
-      cy++
-    ) {
-      const pts: Pt[] = [
-        [cx + 0.02, cy + 0.02],
-        [cx + 0.98, cy + 0.02],
-        [cx + 0.02, cy + 0.98],
-        [cx + 0.98, cy + 0.98],
-        [cx + 0.5, cy + 0.5],
-      ];
-      if (pts.every(([x, y]) => insideOutline(o, x, y))) out.push([cx, cy]);
-    }
+  for (let cx = Math.floor(Math.min(...xs)); cx < x1; cx++)
+    for (let cy = y0; cy < y1; cy++)
+      if (
+        insideOutline(o, cx + 0.02, cy + 0.02) &&
+        insideOutline(o, cx + 0.98, cy + 0.02) &&
+        insideOutline(o, cx + 0.02, cy + 0.98) &&
+        insideOutline(o, cx + 0.98, cy + 0.98) &&
+        insideOutline(o, cx + 0.5, cy + 0.5)
+      )
+        out.push([cx, cy]);
   return out;
 }
 

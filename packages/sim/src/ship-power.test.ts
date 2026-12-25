@@ -3,6 +3,7 @@ import {
   POWER_STEP_SECONDS,
   stepPower,
   powerDevices,
+  restingDevices,
   type PowerDevice,
   type PowerDeviceState,
 } from "./ship-power";
@@ -180,4 +181,62 @@ test("pinned definitions scale generator and store rates once under physical dam
   expect(pick(b, "battery").dischargeW).toBe(pick(a, "battery").dischargeW / 2);
   expect(pick(b, "battery").capacityJ).toBe(pick(a, "battery").capacityJ);
   expect(POWER_STEP_SECONDS).toBe(0.05);
+});
+
+test("a capacitor feeds peaks and never the rooms, and fills first (#1220)", () => {
+  const capacitor = device("cap", {
+      capacityJ: 5_000,
+      dischargeW: 100_000,
+      chargeW: 10_000,
+      reserve: true,
+    }),
+    weak = { ...battery, dischargeW: 3_000 },
+    gun = device("gun", {
+      demandW: 20_000,
+      idleW: 1_000,
+      priority: 5,
+      surge: true,
+    }),
+    lamps = device("lamps", { demandW: 8_000, priority: 1 }),
+    net = [island("battery", "cap", "gun", "lamps", "reactor")],
+    joules = (r: ReturnType<typeof stepPower>, id: string) =>
+      r.devices.find((s) => s.id === id)!.energyJ;
+  // 150 J from the battery go to the lamps, that want 400. The gun lives off the capacitor.
+  const short = stepPower(
+    [weak, capacitor, gun, lamps],
+    [island("battery", "cap", "gun", "lamps")],
+    [state("battery", 10_000), state("cap", 5_000)],
+  );
+  expect(short.supply.lamps).toBeCloseTo(150 / 400);
+  expect(short.supply.gun).toBeCloseTo(19 / 20);
+  expect(joules(short, "cap")).toBeCloseTo(5_000 - 950);
+  conserved(short);
+  // 8 kW are left of the reactor: 400 J, all of them for the capacitor.
+  const filling = stepPower(
+    [weak, capacitor, reactor],
+    net.map((n) => ({
+      ...n,
+      members: ["battery", "cap", "reactor"],
+    })),
+    [state("battery", 0), state("cap", 0), state("reactor", 0, true)],
+  );
+  expect(joules(filling, "cap")).toBeCloseTo(400);
+  expect(joules(filling, "battery")).toBe(0);
+});
+
+test("a ship at rest keeps its rooms and lets its guns stand by (#1220)", () => {
+  const devices = powerDevices(
+      compilePrefabShipSystems(
+        prefabById("fed.l.bastion-plan")!,
+        defaultPrefabComponentCatalog().revision,
+      ).input,
+      "combat",
+    ),
+    rest = restingDevices(devices),
+    kw = (list: readonly PowerDevice[], priority: number) =>
+      list
+        .filter((d) => d.generationW === 0 && d.priority === priority)
+        .reduce((sum, d) => sum + d.demandW, 0) / 1000;
+  expect(kw(rest, 0)).toBe(kw(devices, 0));
+  expect(kw(rest, 5)).toBeLessThan(kw(devices, 5) / 4);
 });

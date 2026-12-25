@@ -44,6 +44,10 @@
       "sha256": "b2538e53d6356d2ec004e15732a2747457b16a1e64f437aec28ef3404eab2a24",
       "model": "ebec973deb62356563972f377b6e02458a2ac7b7ccc285fec01c79110593ca77"
     },
+    "autocannon.xl": {
+      "sha256": "36cbc9436ee60c01da14cb508b53fccd6d800e5427fb3fea1e4b91fca58385f1",
+      "model": "bd771073984e4ab422feb8c74fda0013a1c5efbaed30171e58b2c4a91d05ef90"
+    },
     "aux-generator.sm": {
       "sha256": "fdb740f10019c8f0a067547ba1debaac4e6315b35ac9d7d8d9aabc3cf6f25b1b",
       "model": "6c45dac2d089f227cf21fa96dcb2852c09d4c8baecf47f17da89c9e1d20d0473"
@@ -352,6 +356,14 @@
       "sha256": "865f01abe570b100b6b3aed31b4aa9e1edfbee4ccc422d0491f9861dfacce37d",
       "model": "2813371de2ba82125fec05447b5b829484e2e147076d786a487d676fdf53e1a1"
     },
+    "quantum-tank.lg": {
+      "sha256": "68a925660d0f57fb2788facb6ef6b3764881631fcd0c09106057c6c348094b4d",
+      "model": "dcb881c9f1f20874c23e9c673d28e856d85bef8d6410ba71b1f6bd884925f01c"
+    },
+    "quantum-tank.md": {
+      "sha256": "00aa1a93a3cd22a7aea0897f9aa00a2bec22bd69c58d0ed0cefd7625c2131f0b",
+      "model": "678179ccc0445637d6b199caf8631f19b7067dd0096a18e9e1236a336eddfe2b"
+    },
     "radar-array.lg": {
       "sha256": "b4d6f6c21f9ac175a01b2735235829ee5c05debf35b90c867b639bd68c1bb7f9",
       "model": "6a63c462568020af11b2dcd864af89b8a551ec44172d27729854a23d6b991214"
@@ -403,6 +415,10 @@
     "reactor.xl": {
       "sha256": "cce0794a08263cca5e7de7fd280b31a56723c968adfcbaf4fdd6350209fd5ec5",
       "model": "f31ba3667005678c8fdd06b14986fe3c5892a34ce3988143a3e872dfb8f98b13"
+    },
+    "reactor.xxl": {
+      "sha256": "abe322c0b9cd50d5d189cdb0ddb4b5fbc5ce2f349353534b5d3f8cd2f7ddee37",
+      "model": "af533bc9bea2e9d0f392c3bd0aae920d5f57b2e8b03f46d3267747d891783523"
     },
     "relay-beacon.md": {
       "sha256": "018ab9747cdfe4f019e704fe8fe176bd76a0a6cab398785464996f0d8829fa58",
@@ -531,6 +547,14 @@
     "tractor-projector.sm": {
       "sha256": "3249b61645c2b0d8a60af8f4b650d0bff4e4affc129df9ab35351b263ae0038c",
       "model": "baead2cfd39ba3594a65d1f631f19e1a57fa30cff6c2b3776268dc18c6383fc1"
+    },
+    "warp-drive.lg": {
+      "sha256": "eab21b62024ea225be233694eeca20d82ae14a0ab3d385694a8ff3de2b9acc31",
+      "model": "febe5f5e4e44ac2e1ddfff8cf63a15eabeeda499139a8b4092164c50082769bc"
+    },
+    "warp-drive.xl": {
+      "sha256": "41236fb0b46c74a754e9c92e8c026581e36257249b5dd66eea3100bcb2e6cea6",
+      "model": "0867e8080d537d175e79fb8682825a6a61e5f68c790b0920092114cc45825a73"
     }
   }
 }

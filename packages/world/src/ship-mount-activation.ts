@@ -55,6 +55,7 @@ import { mountDisabled } from "./ship-shields";
 import { spawnMissiles, visibleMissiles, type Payload } from "./missile-flight";
 import {
   canTraverseMount,
+  HEAVY_AUTOCANNONS,
   interceptOrdnance,
   weaponCycle,
   remainingWeaponHeat,
@@ -72,6 +73,7 @@ import {
 } from "@sidereal/sim/ship-defense";
 import type world from "./index";
 import { isDead, isShipDestroyed, shipHullPercent } from "./combat-damage";
+import { isShipLost } from "./ship-lost";
 import {
   canConsumeConstructionPilot,
   canRecordConstructionPilot,
@@ -79,6 +81,7 @@ import {
 import {
   classifyPilotIntentRejection,
   DAMAGE_UPDATE_ERROR,
+  HELM_BROKEN_ERROR,
   LATE_COMMAND_ERROR,
   NO_FUEL_ERROR,
   STALE_SHIP_POWER_ERROR,
@@ -96,7 +99,7 @@ import { shipPrefabBinding, type ShipPrefabBinding } from "./ship-logic";
 import { isShipLockedInTransit } from "./transit-gate";
 import { ownGameShipAccess } from "./game-ship-access-authority";
 import { shipsActivelyDocked } from "./eva-docking";
-import { effectsOf } from "./progression";
+import { effectsOf } from "./ability-state";
 import { rememberedSight, saveSight } from "./scanner-sight";
 import { drivesOf } from "./ship-running";
 import {
@@ -143,6 +146,7 @@ export function pilot(ctx: Context, shipId: string) {
     if (reason === "damage-update") throw new SenderError(DAMAGE_UPDATE_ERROR);
     if (reason === "late-command") throw new SenderError(LATE_COMMAND_ERROR);
     if (reason === "no-fuel") throw new SenderError(NO_FUEL_ERROR);
+    if (reason === "broken-helm") throw new SenderError(HELM_BROKEN_ERROR);
     throw new SenderError("Current pilot control required");
   }
   return actor;
@@ -1296,7 +1300,7 @@ function missileSolution(
     !target ||
     isShipLockedInTransit(ctx.db, target.shipId) ||
     shipsActivelyDocked(ctx.db, rig.shipId, target.shipId) ||
-    isShipDestroyed(ctx, target.shipId) ||
+    isShipLost(ctx, target.shipId) ||
     !sensors(rig).some(
       (sensor) =>
         scanBearing(field.source, rig.doc, sensor, target) !== undefined,
@@ -1660,8 +1664,8 @@ export function setShipFireMode(
   if (prev?.recentRequests.includes(request)) return;
   const rig = readShipArmament(ctx, shipId);
   const weapon = rig?.arcs.find((a) => a.mount === mountId);
-  if (!weapon || weapon.rangeM <= 0 || weapon.component !== "autocannon.lg")
-    throw new SenderError("Requires a triple autocannon");
+  if (!weapon || weapon.rangeM <= 0 || !HEAVY_AUTOCANNONS[weapon.component])
+    throw new SenderError("Requires a triple autocannon or a larger one");
   const next = {
     ...(prev ?? {
       key,

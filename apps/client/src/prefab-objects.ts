@@ -3,6 +3,7 @@ import {
   componentGrade,
   SIGNATURE_GRADES,
 } from "@sidereal/content/component-grades";
+import { furnitureName } from "@sidereal/content/furniture-names";
 import {
   readFurnishingOverrides,
   furnishingRestriction,
@@ -28,6 +29,7 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { shipEngines } from "./engine-names";
+import { powerCard, type ShipStores } from "./ship-stores";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import {
   prefabComponentDefinition,
@@ -88,6 +90,10 @@ export function bayAction(row: BayStatus) {
 }
 export interface PrefabLiveState {
   repairBays?: readonly BayStatus[];
+  /** What its batteries hold and which reactors run. */
+  stores?: ShipStores;
+  /** Watts of the whole ship. */
+  generationW?: number;
   switches?: readonly {
     shipId: string;
     mountId: string;
@@ -134,13 +140,6 @@ const DOOR_NAMES: Record<string, string> = {
   "door.blast": "Blast door",
   "door.forcefield": "Forcefield door",
 };
-
-function furnitureName(designId: string) {
-  const tail = designId.split(".").at(-1) ?? designId;
-  if (designId.startsWith("cargo."))
-    return title(designId.split(".")[1]) + " crate";
-  return title(tail === "standard" ? (designId.split(".")[1] ?? tail) : tail);
-}
 
 function deckCrate(doc: ShipPrefabDocumentV1, object: PrefabShipObject) {
   return (
@@ -287,16 +286,15 @@ export function prefabObjectDetails(
       ? undefined
       : isWayfarerGameplay(doc)
         ? furnishingRestriction(object.sourceId)
-        : "Furniture editing is not available for this ship";
+        : "Furniture";
     const state = furnishings[object.sourceId] ?? FURNISHING_DEFAULT;
     const reach = distanceToCasing(object, ox, oy, actor);
     const editable = owner && !restriction;
     return {
       placementId: selectedId,
       schematic: schematic(object),
-      name: furnitureName(object.designId ?? "furniture"),
-      category:
-        restriction && isWayfarerGameplay(doc) ? restriction : "Furniture",
+      name: furnitureName(object.designId),
+      category: restriction ?? "Furniture",
       stats: [
         ...(room(object.room)
           ? [{ label: "Room", value: room(object.room)! }]
@@ -313,10 +311,6 @@ export function prefabObjectDetails(
       relativePosition,
       distance,
       draggableCrate: crate && editable && reach <= 3,
-      status: crate
-        ? undefined
-        : (restriction ??
-          (!owner ? "Only the ship owner can arrange furniture" : undefined)),
       actions:
         editable && !crate
           ? [
@@ -406,6 +400,16 @@ export function prefabObjectDetails(
       t.actuatorId === `${live.shipId}:${sourceDeviceId}` ||
       t.actuatorId === sourceDeviceId,
   );
+  const flow =
+    owner && object.kind === "component"
+      ? powerCard(
+          object.id,
+          live.stores,
+          def.power.generationKw,
+          live.generationW ?? 0,
+          control ? control.enabled : undefined,
+        )
+      : undefined;
   const stats: { label: string; value: string; meter?: number }[] = [
     ...(engine ? [{ label: "Model", value: model }] : []),
     { label: "Size class", value: sizeClass },
@@ -515,6 +519,7 @@ export function prefabObjectDetails(
       value: Math.floor(tank.remainingL) + " / " + tank.capacityL + " L",
       meter: tank.remainingL / tank.capacityL,
     });
+  if (flow) stats.unshift(...flow.stats);
   stats.unshift({
     label: "Integrity",
     meter: hp / def.integrity.hp,
@@ -546,6 +551,16 @@ export function prefabObjectDetails(
       label: "Throttle",
       value: `${Math.round(throttle.throttle * 100)}%`,
     });
+  // Its switch does nothing without power to start it. The handle always works.
+  const handStart =
+    control &&
+    object.componentId?.startsWith("reactor.") &&
+    damage?.state !== "destroyed" &&
+    live.stores?.reactors.get(object.id) === false &&
+    (control.enabled ||
+      [...live.stores.stores.values()].every((s) => s.energyJ <= 0))
+      ? control
+      : undefined;
   return {
     placementId: selectedId,
     schematic: schematic(object),
@@ -560,7 +575,9 @@ export function prefabObjectDetails(
         : "Launches paused · recall ordered"
       : object.station === "pilot"
         ? "Pilot station · use the helm to fly"
-        : undefined,
+        : damage?.state === "destroyed"
+          ? undefined
+          : flow?.status,
     actions: [
       ...(bay
         ? [
@@ -578,6 +595,15 @@ export function prefabObjectDetails(
             },
           ]
         : []),
+      ...(handStart
+        ? [
+            {
+              id: HAND_START + handStart.deviceId,
+              label: "Start by hand",
+              enabled: handStart.reachable,
+            },
+          ]
+        : []),
       ...(control
         ? [
             {
@@ -585,12 +611,22 @@ export function prefabObjectDetails(
               label: control.enabled ? "Switch off" : "Switch on",
               enabled: control.reachable,
             },
+          ].filter(() => !handStart || control.enabled)
+        : []),
+      ...(object.componentId?.startsWith("console.")
+        ? [
+            {
+              id: "component-control",
+              label: "Machines and lines",
+              enabled: true,
+            },
           ]
         : []),
     ],
   };
 }
 
+export const HAND_START = "hand-start:";
 export function deviceSwitchAction(control: {
   deviceId: string;
   enabled: boolean;
@@ -615,8 +651,7 @@ export function prefabObjectName(
   if (!doc || !catalog) return;
   const object = prefabShipObjects(doc, catalog).find((o) => o.id === objectId);
   if (!object) return;
-  if (object.kind === "furniture")
-    return furnitureName(object.designId ?? "furniture");
+  if (object.kind === "furniture") return furnitureName(object.designId);
   if (object.kind === "door") return "Door";
   return (
     prefabComponentDefinition(object.componentId ?? "", catalog.revision)

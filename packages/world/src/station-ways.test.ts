@@ -12,6 +12,8 @@ import {
   stationStructure,
 } from "@sidereal/sim/station-structure";
 import { stationWaysOf } from "@sidereal/sim/station-ways-passages";
+import { VISITOR_ROUNDS } from "@sidereal/content/station-rounds";
+import { visitorNow } from "@sidereal/sim/station-visitors";
 import { visibleInteriorBodies } from "./construction-passenger-views";
 import {
   placeOnStation,
@@ -416,4 +418,36 @@ test("swept walker across a scanner gate triggers the scan (#639)", () => {
   expect(db.stationGateState.id.find("keystone/scanner-gate-2")).toMatchObject({
     shows: "scan",
   });
+});
+
+test("a door opens before a visitor of the station walks through it (#879)", () => {
+  const station = stationStructure("keystone", 1)!,
+    round = VISITOR_ROUNDS.find((r) => r.postId === "visitor-terrace-1")!,
+    door = station.decks
+      .get(3)!
+      .openings.find(({ rooms }) => rooms.includes("quarters"))!,
+    // Metres to the middle of the door, some seconds from now.
+    away = (seconds = 0) => {
+      const now = visitorNow(
+        station,
+        round,
+        Number(ctx.timestamp.microsSinceUnixEpoch / 1000n) + seconds * 1000,
+      );
+      return now.doing === "walks"
+        ? Math.hypot(
+            now.x - (door.a[0] + door.b[0]) / 2,
+            now.y - (door.a[1] + door.b[1]) / 2,
+          )
+        : Infinity;
+    };
+  put(0, 134, 114);
+  let seconds = 0;
+  while (away(seconds) > 0.3) seconds += 0.1;
+  expect(seconds).toBeLessThan(round.everyMinutes * 60);
+  ctx.timestamp.microsSinceUnixEpoch += BigInt(Math.round((seconds - 8) * 1e6));
+  tick(8);
+  expect(away()).toBeLessThan(0.4);
+  expect(
+    db.stationDoorState.iter().find((d: any) => d.wayId === door.id),
+  ).toMatchObject({ open: true, locked: false });
 });

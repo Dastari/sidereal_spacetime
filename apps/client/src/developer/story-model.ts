@@ -30,6 +30,9 @@ import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { npcProfile, npcsOf } from "@sidereal/content/npcs";
 import { STATION_JOBS } from "@sidereal/content/station-jobs";
 import {
+  canTakeQuest,
+  QUEST_DEEDS,
+  stepCount,
   ACTIONS,
   CHOICE_KINDS,
   CONDITIONS,
@@ -296,6 +299,8 @@ export function conditionSummary(c: Condition | undefined): string {
       return "Wanted here";
     case "tester":
       return "Is a tester";
+    case "alarm":
+      return "There is an alarm on the station";
     case "in-room":
       return `In ${c.rooms.join(", ")}`;
     case "has-item":
@@ -323,6 +328,8 @@ export function actionSummary(a: Action): string {
       return `Remember ${a.key}${a.add ? ` (+${a.add})` : ""}`;
     case "forget":
       return `Forget ${a.key}`;
+    case "raise-alarm":
+      return "Raise the alarm of the station";
     case "watch-warn":
       return "Warning by the Watch";
     case "open-shop":
@@ -362,6 +369,8 @@ export function stepTargetLabel(step: QuestStep): string {
       return `Talk to ${npcProfile(step.person)?.name ?? step.person}`;
     case "buy":
       return `Buy ${step.count}× ${step.item}`;
+    case "deed":
+      return `${step.count}× ${QUEST_DEEDS.find((d) => d.id === step.deed)?.label ?? step.deed}`;
     case "bring":
       return `Bring ${step.count}× ${step.item}`;
   }
@@ -378,6 +387,8 @@ export function defaultCondition(id: ConditionId): Condition {
       return { is: "wanted" };
     case "tester":
       return { is: "tester" };
+    case "alarm":
+      return { is: "alarm" };
     case "in-room":
       return { is: "in-room", rooms: [cat.rooms[0]?.value ?? "atrium"] };
     case "has-item":
@@ -428,6 +439,8 @@ export function defaultAction(id: ActionId): Action {
       return { do: "forget", key: "met" };
     case "watch-warn":
       return { do: "watch-warn" };
+    case "raise-alarm":
+      return { do: "raise-alarm" };
     case "open-shop":
       return { do: "open-shop" };
     case "start-quest":
@@ -498,6 +511,14 @@ export function defaultQuestStep(
         item: cat.items[0]?.value ?? "drink-water",
         count: 1,
         text: "Buy supplies at a counter",
+      };
+    case "deed":
+      return {
+        id,
+        kind: "deed",
+        deed: QUEST_DEEDS[0].id,
+        count: 3,
+        text: "Shoot down three drones in the arena",
       };
     case "bring":
       return {
@@ -2102,7 +2123,7 @@ export function createQuestTryout(quest: Quest, preset: PlayerPreset) {
     take() {
       if (isJobQuest(quest)) return;
       const st = currentState();
-      if (st !== "free") {
+      if (st === "job" || !canTakeQuest(st)) {
         const why = explainQuest(quest, progress, facts(), nowMs);
         log(
           "Held back",
@@ -2140,8 +2161,16 @@ export function createQuestTryout(quest: Quest, preset: PlayerPreset) {
             ? ({ kind: "visit", place: step.place } as const)
             : step.kind === "talk"
               ? ({ kind: "talk", person: step.person } as const)
-              : ({ kind: "buy", item: step.item, count: step.count } as const);
-        const next = questStep(quest, progress, event, facts());
+              : step.kind === "deed"
+                ? ({ ...step, kind: "deed" } as const)
+                : step.kind === "buy"
+                  ? ({ ...step, kind: "buy" } as const)
+                  : undefined;
+        // One press is the whole step, also where it counts seconds.
+        const have = step.kind === "visit" ? stepCount(step) : 0;
+        const next =
+          event &&
+          questStep(quest, { step: progress.step, have }, event, facts());
         if (!next) {
           log(
             "Held back",

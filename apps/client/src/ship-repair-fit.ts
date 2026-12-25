@@ -12,10 +12,23 @@ import type { ShipComponentCatalog } from "@sidereal/content/ship-components";
 import { buildShipComponentCatalog } from "@sidereal/content/ship-components-source";
 import {
   prefabOrigin,
+  type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import type { DbConnection } from "@sidereal/net";
 import { worldToShip } from "@sidereal/sim/eva";
+import {
+  HAND_REPAIR_REACH_M,
+  PATCH_PART_MS,
+  boxDistanceM,
+  holePatchPlan,
+  partRepairPlan,
+} from "@sidereal/sim/hand-repair";
+import {
+  planRectToShip,
+  prefabComponentDefinition,
+  prefabShipObjects,
+} from "@sidereal/sim/prefab-deck-objects";
 import {
   REPAIR_PATCH_KIT_ITEM_ID,
   SERVICE_ROUTE_REPAIR_PATCH_KITS,
@@ -45,7 +58,8 @@ function defaultCatalog() {
   return (cachedDefaultCatalog ??= buildShipComponentCatalog());
 }
 
-function actorShipLocalPos(db: DbConnection["db"], shipId: string) {
+/** Where the connected character is in the frame of a ship, aboard or outside on its hull. */
+export function actorShipLocalPos(db: DbConnection["db"], shipId: string) {
   const actor = [...(db.ownCharacters?.iter() ?? [])].find((c) => c.connected);
   if (!actor) return undefined;
   const eva = [...(db.ownEvaBody?.iter() ?? [])].find(
@@ -162,26 +176,27 @@ export function describeFrameKind(frameKind: string): string {
   return cap(`${size} mount`.trim());
 }
 
-function shipSideLabel(cx: number, cy: number): string {
+export function shipSideLabel(cx: number, cy: number): string {
   if (Math.abs(cx) >= 0.4) return cx < 0 ? "port side" : "starboard side";
   if (cy >= 0.4) return "bow";
   if (cy <= -0.4) return "stern";
   return "midships";
 }
 
-function nearestRoomLabel(
+/** The room of a prefab that a place in the ship belongs to, or the closest one. */
+export function nearestRoom(
   cx: number,
   cy: number,
   deckIndex: number,
   doc: ShipPrefabDocumentV1 | undefined,
-): string | undefined {
+) {
   if (!doc?.rooms?.length) return undefined;
   const [ox, oy] = prefabOrigin(doc);
   const tx = cy + ox;
   const ty = oy - cx;
   const onDeck = doc.rooms.filter((r) => r.deck === deckIndex);
   const pool = onDeck.length ? onDeck : doc.rooms;
-  let best: string | undefined;
+  let best: (typeof pool)[number] | undefined;
   let bestDist = Number.POSITIVE_INFINITY;
   for (const room of pool) {
     const [rx, ry, rw, rh] = room.rect;
@@ -190,7 +205,7 @@ function nearestRoomLabel(
     const d = Math.hypot(dx, dy);
     if (d < bestDist) {
       bestDist = d;
-      best = room.label;
+      best = room;
     }
   }
   return best;
@@ -204,7 +219,7 @@ export function hullSpotBaseName(
   doc?: ShipPrefabDocumentV1,
 ): string {
   const side = shipSideLabel(cx, cy);
-  const room = nearestRoomLabel(cx, cy, deckIndex, doc)?.trim();
+  const room = nearestRoom(cx, cy, deckIndex, doc)?.label?.trim();
   if (room) {
     const clean = room.replace(/^the\s+/i, "").toLowerCase();
     return `Hull at the ${clean}, ${side}`;
@@ -259,6 +274,9 @@ export function hullDamageDirectoryEntries(
               ? "No patch kit in your bag or aboard"
               : undefined,
           materialNote: `${kitsNeeded} ${kitsNeeded === 1 ? "PATCH KIT" : "PATCH KITS"} · YOU HAVE ${kitsHave}`,
+          ...(isVoxelBreached(row.integrity) && {
+            patchS: holePatchPlan().ms / 1000,
+          }),
         },
       },
     };
@@ -276,6 +294,68 @@ export function hullDamageDirectoryEntries(
     seen.set(baseName, n);
     return { ...entry, name: `${baseName} ${n}` };
   });
+}
+
+/** `Hull` tab entries for damaged parts, broken ones first: patch or repair them by hand. */
+export function partDamageDirectoryEntries(
+  db: DbConnection["db"],
+  shipId: string,
+  doc: ShipPrefabDocumentV1 | undefined,
+  catalog: PrefabComponentCatalog,
+): ComponentDirectory {
+  const rows = [...(db.ownShipComponentDamage?.iter() ?? [])].filter(
+    (r) => r.shipId === shipId && r.hp < r.maxHp,
+  );
+  if (!doc || !rows.length) return [];
+  const objects = new Map(
+      prefabShipObjects(doc, catalog).map((o) => [o.id, o]),
+    ),
+    at = actorShipLocalPos(db, shipId),
+    kitsHave = availablePatchKits(db, shipId);
+  return rows
+    .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)
+    .flatMap((row) => {
+      const object = objects.get(row.objectId),
+        repair = partRepairPlan(row.hp, row.maxHp, true);
+      if (!object || typeof repair === "string") return [];
+      const distanceM = at ? partDistanceM(at, doc, object) : Infinity;
+      return {
+        id: `part:${row.objectId}`,
+        group: "Hull" as const,
+        name:
+          prefabComponentDefinition(row.componentId, catalog.revision)?.name ??
+          "Part",
+        status: `${row.hp > 0 ? "Damaged" : "Broken"}${Number.isFinite(distanceM) ? ` · ${distanceM.toFixed(1)} m` : ""}`,
+        details: [],
+        links: [],
+        ports: [],
+        partRepair: {
+          targetId: row.objectId,
+          condition: row.hp / row.maxHp,
+          distanceM,
+          reachM: HAND_REPAIR_REACH_M,
+          kitsNeeded: repair.kits,
+          kitsHave,
+          patchS: PATCH_PART_MS / 1000,
+          repairS: repair.ms / 1000,
+        },
+      };
+    });
+}
+
+/** From a place in the ship to the nearest side of a part (m). */
+export function partDistanceM(
+  { x, y }: { x: number; y: number },
+  doc: ShipPrefabDocumentV1,
+  { min, max }: { min: readonly number[]; max: readonly number[] },
+) {
+  const [low, , high] = planRectToShip(doc, [
+    min[0]!,
+    min[1]!,
+    max[0]!,
+    max[1]!,
+  ]) as [number, number][];
+  return boxDistanceM([x, y], low!, high!);
 }
 
 const NETWORK_LABELS: Readonly<Record<string, string>> = {

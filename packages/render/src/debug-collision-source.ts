@@ -31,7 +31,7 @@ import {
 } from "@sidereal/sim/construction-door-motion";
 import { nativePressureRoomCollision } from "@sidereal/sim/construction-pressure-document";
 import { nativeStairRoomCollision } from "@sidereal/sim/construction-stairs-document";
-import { compileConstruction } from "@sidereal/sim/construction-transactions";
+import { compileShownShip } from "@sidereal/sim/visitor-document";
 import { nativeTraversalRoomCollision } from "@sidereal/sim/construction-traversal-document";
 import { prefabConstructionObstacles } from "@sidereal/sim/prefab-deck-objects";
 import type { ConstructionRenderInput } from "./construction-instance";
@@ -163,7 +163,7 @@ export function createDebugCollisionSource(
     lastResult: DebugCollisionSourceResult | undefined;
   function compile(deckId: string) {
     document ??= JSON.parse(
-      compileConstruction(input!.documentJson).canonical,
+      compileShownShip(input!.documentJson).canonical,
     ) as ConstructionDocument;
     const d = document;
     requireSource(

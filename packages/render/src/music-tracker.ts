@@ -256,7 +256,11 @@ export class TrackerPlayer extends Player {
         new TextDecoder().decode(await this.read(this.file, signal)),
       );
       const compiled = compileSong(song);
-      const layer = checkTimeline(compileSong(score), compiled);
+      const [base, ...inputs] = score.recording!;
+      const layer = checkTimeline(
+        compileSong({ ...score, recording: [base!] }),
+        compiled,
+      );
       const recording = new Recording(this.ctx, layer);
       const cache = new NoteCache(this.ctx, compiled, instruments);
       void cache.fill(this.read, signal);
@@ -266,7 +270,7 @@ export class TrackerPlayer extends Player {
       if (signal.aborted) return;
       await super.load({
         ...score,
-        recording: [{ ...layer, clips: [], gain: 1 }],
+        recording: [{ ...layer, clips: [], gain: 1 }, ...inputs],
       });
       this.track = { recording, cache };
     } catch {

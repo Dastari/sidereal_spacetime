@@ -705,6 +705,9 @@ describe("salvage world authority", () => {
     });
 
     const ctx = ctxFor(OWNER);
+    // Nobody is left aboard who could save the ship (#422).
+    for (const person of [...db.character.iter()])
+      db.character.id.update({ ...person, connected: false });
 
     // Partial reactor damage does not destroy the ship yet.
     damageComponent(ctx, "ship-1", "mount:reactor", 200, true);

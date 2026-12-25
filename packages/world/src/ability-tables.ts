@@ -1,0 +1,77 @@
+import { table, t } from "spacetimedb/server";
+
+const byCharacter = {
+  accessor: "by_character",
+  algorithm: "btree",
+  columns: ["characterId"],
+} as const;
+/** Private (#471): when a character may use an ability again. Kept through death, leaving and
+ * changing ships, so none of them shortens a wait. */
+export const abilityWait = table(
+  { name: "ability_wait", indexes: [byCharacter] },
+  {
+    key: t.string().primaryKey(),
+    characterId: t.string(),
+    ability: t.string(),
+    readyMicros: t.u64(),
+  },
+);
+/** Private (#471): the order a player chose for the ability keys, as ids with commas between. */
+export const abilityReady = table(
+  { name: "ability_ready" },
+  {
+    characterId: t.string().primaryKey(),
+    foot: t.string(),
+    helm: t.string(),
+  },
+);
+/** Private (#471): an ability that works now. Whoever sees the body gets this sign and nothing
+ * else: no waits, no points. */
+export const abilityCue = table(
+  { name: "ability_cue", indexes: [byCharacter] },
+  {
+    key: t.string().primaryKey(),
+    characterId: t.string(),
+    ability: t.string(),
+    /** What it was used on: a placed part of the ship, or nothing. */
+    target: t.string(),
+    startedMicros: t.u64(),
+    untilMicros: t.u64(),
+  },
+);
+/** Private (#471): a medkit that works slowly, or one set in advance (`untilMicros` 0). */
+export const slowDose = table(
+  { name: "slow_dose" },
+  {
+    characterId: t.string().primaryKey(),
+    perSecond: t.f64(),
+    untilMicros: t.u64(),
+    /** Healed up to here. */
+    paidMicros: t.u64(),
+  },
+);
+/** Private (#471): a rigged part, named like its `ship_component_damage` row. `untilMicros` 0: the
+ * rig ran out, and the part cannot be rigged again until it is repaired. */
+export const juryRig = table(
+  { name: "jury_rig" },
+  {
+    id: t.string().primaryKey(),
+    shipId: t.string(),
+    characterId: t.string(),
+    untilMicros: t.u64(),
+  },
+);
+/** Private (#471): the shield side a ship charges first. */
+export const shieldFocus = table(
+  { name: "shield_focus" },
+  {
+    shipId: t.string().primaryKey(),
+    sector: t.u8(),
+    untilMicros: t.u64(),
+  },
+);
+/** Private (#471): main engines that stay out after their heat was dumped. */
+export const engineVent = table(
+  { name: "engine_vent" },
+  { shipId: t.string().primaryKey(), untilMicros: t.u64() },
+);

@@ -1,3 +1,4 @@
+import { furnitureName } from "@sidereal/content/furniture-names";
 import {
   SenderError,
   type InferSchema,
@@ -214,7 +215,7 @@ export function editShipFurnishing(
         ctx,
         instance.id,
         currentSocket.key,
-        crate ? "Cargo crate" : "Storage locker",
+        furnitureName(currentSocket.designId),
       );
       const access = ctx.db.inventoryContainerScope.containerId.find(id);
       if (

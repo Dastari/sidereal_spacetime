@@ -1,0 +1,14 @@
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { expect, it } from "vitest";
+import { stationFloor } from "./station-floor-signs";
+
+it("paints a keep-clear band only where goods pass or a door can kill (#775)", () => {
+  const doors = new Map(KEYSTONE_PLAN.doors.map(({ id, kind }) => [id, kind])),
+    kinds = new Set(
+      stationFloor(KEYSTONE_PLAN).bands.flatMap(({ id }) => {
+        const kind = doors.get(id.slice(0, id.lastIndexOf("/")));
+        return kind ? [kind] : [];
+      }),
+    );
+  expect([...kinds].sort()).toEqual(["airlock", "blast", "cargo"]);
+});
