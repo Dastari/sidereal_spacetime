@@ -45,6 +45,7 @@ import {
   STOCKED_CARGO_DEFINITION_REVISION,
   insertShipStock,
 } from "./ship-cargo-operator";
+import { layOutOldOrdnance } from "./old-ordnance";
 import { readShipArmament } from "./ship-mount-activation";
 import { mountDisabled } from "./ship-shields";
 import { consumeShipStores, looseRounds } from "./ship-manifest";
@@ -546,6 +547,7 @@ export function markEmpty(db: Context["db"], key: string) {
 
 /** Ships that have been looked at, by their revision. The module forgets it with itself. */
 const looked = new Map<string, bigint>();
+let laidOut = false;
 const SHELLS_MICROS = 5_000_000n;
 const PIECES_MICROS = 1_000_000n;
 /** Shells leave their stacks, weapons take more from the cargo grid, and a ship that has no places
@@ -554,6 +556,10 @@ export function stepAmmoStores(ctx: Context, previous: bigint | undefined) {
   const { db } = ctx,
     now = ctx.timestamp.microsSinceUnixEpoch;
   if (!periodStarts(previous, now, PIECES_MICROS)) return;
+  if (!laidOut) {
+    laidOut = true;
+    layOutOldOrdnance(ctx);
+  }
   const shells = periodStarts(previous, now, SHELLS_MICROS);
   // Only ships that somebody owns: other crews come and go with the ledger.
   for (const { shipId } of db.gameShipAccess.iter()) {

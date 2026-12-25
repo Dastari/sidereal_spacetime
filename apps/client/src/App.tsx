@@ -6069,6 +6069,7 @@ export default function App({
       missiles: ready && c ? [...c.db.visibleMissiles.iter()] : [],
       ordnanceImpacts:
         ready && c ? [...c.db.visibleOrdnanceImpacts.iter()] : [],
+      loadedTubes: ready && c ? [...c.db.visibleShipTubes.iter()] : [],
       shieldImpacts: ready && c ? [...c.db.visibleShieldImpacts.iter()] : [],
       repairBays:
         ready && c

@@ -95,7 +95,7 @@ import {
   trustedPrefabTemplateFor,
 } from "./prefab-ship-authority";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
-import { restoreRounds, roundsIn } from "./ship-ammo-stores";
+import { ammoBoxes, restoreRounds, roundsIn } from "./ship-ammo-stores";
 import { issueEmptySocketStorage } from "./ship-cargo-operator";
 import {
   settleShipMotion,
@@ -781,11 +781,14 @@ export function applyPublishedShipDesign(
     for (const s of db.inventoryContainerScope.by_root.filter(rootId))
       trackedSubContainers.add(s.containerId);
   }
+  // The rounds in weapons and magazines go their own way: `roundsIn`, `restoreRounds`.
+  const ammo = new Set(ammoBoxes(db, shipId).values());
   const droppedContainers = [
     ...db.inventoryContainer.by_ship.filter(shipId),
   ].filter(
     (box) =>
       !trackedSubContainers.has(box.id) &&
+      !ammo.has(box.id) &&
       !box.carried &&
       !box.parentItemId &&
       !box.characterId,

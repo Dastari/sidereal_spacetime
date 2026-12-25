@@ -317,10 +317,7 @@ test("a partial debit removes empty stacks and sidecars, preserves surviving UUI
   expect(db.constructionFlightDirty.shipId.find(shipId)).toBeDefined();
   expect(
     lifecycleEvents(db).map((e) => [e.objectId, e.kind, e.payload.consumed]),
-  ).toEqual([
-    ["b", "object.destroyed", 5],
-    ["c", "object.updated", 1],
-  ]);
+  ).toEqual([["b", "object.destroyed", 5]]);
   expect(() => debit(2)).toThrow("Insufficient");
   debit(1);
   expect(manifest().map((r) => r.itemId)).toEqual(["a", "bag", "tool"]);

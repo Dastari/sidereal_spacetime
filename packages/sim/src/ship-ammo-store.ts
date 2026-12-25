@@ -81,8 +81,9 @@ function layoutOf({ id, weapon, magazine }: Part) {
     };
   // One for each tube: what it fires at once.
   const tubes = Math.max(1, weapon.roundsPerShot),
-    across = Math.min(4, tubes);
-  return { rows: Math.ceil(tubes / across), across, types };
+    rows = tubes < 4 ? 1 : 2;
+  // As they stand in the launcher: packages/render/src/loaded-tubes.ts.
+  return { rows, across: Math.ceil(tubes / rows), types };
 }
 const known = new WeakMap<Part, { store?: AmmoStore }>();
 /** The places for rounds in a part of a ship. None in one that takes no rounds. */
