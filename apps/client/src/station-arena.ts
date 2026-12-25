@@ -19,6 +19,7 @@ import {
   placeFixture,
   type PlacedFixture,
 } from "@sidereal/sim/station-armoury";
+import { RESEARCH_DESK_KIND, researchDesk } from "@sidereal/sim/research-desk";
 import { stationRacks } from "@sidereal/sim/station-racks";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
 import type { TipOffer } from "./object-tip";
@@ -31,11 +32,11 @@ export interface StationSpot {
 }
 export interface FixtureAction {
   id: string;
-  service: "drones" | "armoury" | "machine";
+  service: "drones" | "armoury" | "machine" | "research";
   label: string;
 }
 const fixtures = new WeakMap<CompiledStation, readonly PlacedFixture[]>();
-/** The consoles and boards of the range, and every rack, case and stand. */
+/** The consoles and boards of the range, the research desk, and every rack, case and stand. */
 export function openableFixtures(station: CompiledStation) {
   let list = fixtures.get(station);
   if (!list) {
@@ -46,6 +47,7 @@ export function openableFixtures(station: CompiledStation) {
         )
         .map((f) => placeFixture(station.plan, f, station.furnish)),
       ...armouryOf(station).values(),
+      ...[researchDesk(station)].filter((desk) => !!desk),
     ];
     fixtures.set(station, list);
   }
@@ -62,9 +64,14 @@ export function fixtureOffer(
   const side = fixtureSide(f, here.x, here.y),
     // What hangs in a rack changes, so it goes by its own name, as its window does.
     rack = stationRacks(station).get(f.id),
+    research = f.kind === RESEARCH_DESK_KIND,
     name =
       rack?.name ??
-      (f.kind === "damage-board" ? "Damage board" : "Drone console"),
+      (research
+        ? "Research desk"
+        : f.kind === "damage-board"
+          ? "Damage board"
+          : "Drone console"),
     distanceM =
       f.deck === here.deck
         ? Math.hypot(side.x - here.x, side.y - here.y)
@@ -89,7 +96,11 @@ export function fixtureOffer(
     blocked: wrongRoom || obstructed,
     run: {
       kind: "fixture",
-      action: { id: f.id, service: rack ? "armoury" : "drones", label: name },
+      action: {
+        id: f.id,
+        service: rack ? "armoury" : research ? "research" : "drones",
+        label: name,
+      },
     },
   };
 }

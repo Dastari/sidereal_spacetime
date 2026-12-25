@@ -144,6 +144,7 @@ import {
   openContrabandService,
   openLawService,
 } from "./contraband-service";
+import { openResearchService } from "./research-service";
 import { jobObjective } from "./station-jobs";
 import { hasWallet, openWalletService } from "./wallet-service";
 import { openShipReviewService, testShipCount } from "./ship-review-service";
@@ -962,6 +963,12 @@ export default function App({
             invalidate,
             inventory: () => inventoryView(connection, live.current.ready),
           });
+        case "research":
+          return openResearchService(connection, {
+            close: closeServicePanel,
+            invalidate,
+            inventory: () => inventoryView(connection, live.current.ready),
+          });
         case "law":
           return openLawService(connection, {
             close: closeServicePanel,
@@ -1069,6 +1076,7 @@ export default function App({
           "drones",
           "machine",
           "contraband",
+          "research",
           "law",
           "wallet",
           "quests",

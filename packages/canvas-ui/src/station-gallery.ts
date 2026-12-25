@@ -22,6 +22,8 @@ import {
   WARNING_H,
   type TalkChoice,
 } from "./talk";
+import { createResearchDesk } from "./research-desk";
+import { sampleResearch } from "./research-gallery";
 import { drawSpeechBubble } from "./speech-bubble";
 import {
   drawStationLiftPanel,
@@ -194,6 +196,17 @@ const arenaPrizes: KitPage = {
       );
       return 520;
     };
+  },
+};
+
+const research: KitPage = {
+  id: "research",
+  title: "Research desk",
+  create: (ui) => {
+    const { view, actions } = sampleResearch(ui),
+      desk = createResearchDesk(view, actions);
+    return ({ area: r }) =>
+      desk.paint(ui, { ...r, w: Math.min(560, r.w) }) + 20;
   },
 };
 
@@ -594,6 +607,7 @@ const docking: KitPage = {
 export const pages: readonly KitPage[] = [
   drones,
   arenaPrizes,
+  research,
   lift,
   docking,
   buildLine,

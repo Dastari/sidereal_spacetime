@@ -177,6 +177,8 @@ export function deliver(
     reason?: string;
     /** This is the source of a Unique, and the character has not had it yet. */
     unique?: boolean;
+    /** Who made it: their name stays on the item. */
+    makerId?: string;
   },
 ) {
   const itemSource = provenance?.itemSource ?? SHOP_ITEM_SOURCE;
@@ -313,6 +315,7 @@ export function deliver(
       characterId: a.actor.id,
       quality,
       unique: provenance?.unique,
+      makerId: provenance?.makerId,
     });
     if (provenance?.unique) bindPickedUp(ctx, a.actor.id, row.id);
     else if (bound) bindBought(ctx, a.actor.id, row.id);

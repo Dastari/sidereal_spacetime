@@ -11,6 +11,7 @@ import { inventoryDefinition } from "./inventory";
 import { manufacturingCatalog } from "./manufacturing";
 import { uniqueQuality } from "./item-rolls";
 import { isFound } from "./never-made";
+import { blueprintOf } from "./research";
 import { shipPart } from "./ship-part-items";
 import { STATION_SHOPS, shopOffers, stationShop } from "./station-shops";
 
@@ -89,6 +90,11 @@ export function itemSources(d: Thing): readonly ItemSource[] {
       where: uniqueQuality(d.id)
         ? "Won or given, never made"
         : "Crates in asteroid fields and wrecks of warships",
+    });
+  if (blueprintOf(d.id))
+    sources.push({
+      kind: "found",
+      where: "Made at a research desk, once somebody has studied its set",
     });
   const part = shipPart("part." + d.id) ? "part." + d.id : d.id,
     shops = shopsWith(part),
