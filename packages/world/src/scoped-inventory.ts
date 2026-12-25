@@ -324,6 +324,15 @@ export interface CargoInventoryReader extends CargoAccessReader {
 
 export interface CargoRepository extends CargoInventoryReader {
   writeItem(item: ScopedItem): void;
+  /** Rounds that go into a magazine or out of it (`stack-move.ts`). */
+  newItemId?(): string;
+  /** After the rows of `writeItem`: a part with a place of its own, or a stack that is gone. */
+  writeStack?(change: {
+    fromId: string;
+    inserted: readonly ScopedItem[];
+    mergedInto?: string;
+    removed: boolean;
+  }): void;
   writeContainer(container: ScopedContainer): void;
   writeCharacter(character: ScopedCharacterInventory): void;
   /** Updates descendant membership sidecars and legacy character compatibility
@@ -420,7 +429,13 @@ export function transferScopedCargo(
   }
   const receipt = repo.receipt(access.actorId, request.operationId);
   const plan = planScopedInventoryTransfer(
-    { character, containers, items, receipts: receipt ? [receipt] : [] },
+    {
+      character,
+      containers,
+      items,
+      receipts: receipt ? [receipt] : [],
+      newItemId: repo.newItemId?.(),
+    },
     request,
     access,
     repo.definitions,
@@ -429,6 +444,13 @@ export function transferScopedCargo(
   if (!plan.ok) return plan;
   if (plan.replay) return { ok: true, replay: true, receipt: plan.receipt };
   for (const row of plan.itemUpdates) repo.writeItem(row);
+  if (plan.itemInserts)
+    repo.writeStack?.({
+      fromId: request.itemId,
+      inserted: plan.itemInserts,
+      mergedInto: plan.mergedInto,
+      removed: !!plan.itemRemovals?.length,
+    });
   for (const row of plan.containerUpdates) repo.writeContainer(row);
   if (plan.characterUpdate) repo.writeCharacter(plan.characterUpdate);
   repo.writeRootMembership(

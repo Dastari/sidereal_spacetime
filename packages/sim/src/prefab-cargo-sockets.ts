@@ -69,6 +69,31 @@ const PLAN_NORMAL: Record<FaceNormal, [number, number]> = {
   starboard: [0, -1],
 };
 const APPROACH_GAPS_M = [0.45, 0.6, 0.8];
+const FACES = ["fore", "aft", "port", "starboard"] as const;
+/** Where one can stand to reach a box on the plan: in front of it first, and close to it. */
+export function plansBeside(
+  [cx, cy]: readonly [number, number],
+  [w, h]: readonly [number, number],
+  facing: FaceNormal,
+): [number, number][] {
+  return [facing, ...FACES.filter((f) => f !== facing)].flatMap((side) => {
+    const [nx, ny] = PLAN_NORMAL[side],
+      half = Math.abs(nx) * (w / 2) + Math.abs(ny) * (h / 2);
+    return APPROACH_GAPS_M.map((gap): [number, number] => [
+      cx + nx * (half + gap),
+      cy + ny * (half + gap),
+    ]);
+  });
+}
+/** From the plan to the frame of the ship. Micrometres keep plan decimals exact. */
+export function planToShip(doc: ShipPrefabDocumentV1) {
+  const [ox, oy] = prefabOrigin(doc),
+    round = (v: number) => Math.round(v * 1e6) / 1e6 + 0;
+  return (px: number, py: number): [number, number] => [
+    round(-(py - oy)),
+    round(px - ox),
+  ];
+}
 
 export function prefabCargoSockets(
   doc: ShipPrefabDocumentV1,
@@ -76,13 +101,7 @@ export function prefabCargoSockets(
   catalog?: PrefabComponentCatalog,
   furnishings: FurnishingOverrides = {},
 ): PrefabCargoSocket[] {
-  const [ox, oy] = prefabOrigin(doc);
-  // Micrometre rounding keeps plan decimals (0.05 m sockets) exact and deterministic.
-  const round = (v: number) => Math.round(v * 1e6) / 1e6 + 0;
-  const local = (px: number, py: number): [number, number] => [
-    round(-(py - oy)),
-    round(px - ox),
-  ];
+  const local = planToShip(doc);
   if (isWayfarerGameplay(doc))
     return deck === 0
       ? WAYFARER_STORAGE_OBJECTS.filter((id) => !furnishings[id]?.deleted).map(
@@ -143,20 +162,6 @@ export function prefabCargoSockets(
     seen.set(base, n + 1);
     const cx = s.at[0] + s.size[0] / 2 + (offset?.dx ?? 0),
       cy = s.at[1] + s.size[1] / 2 + (offset?.dy ?? 0);
-    const sides: FaceNormal[] = [
-      s.facing,
-      ...(["fore", "aft", "port", "starboard"] as const).filter(
-        (f) => f !== s.facing,
-      ),
-    ];
-    const approachesM: [number, number][] = [];
-    for (const side of sides) {
-      const [nx, ny] = PLAN_NORMAL[side];
-      const half =
-        Math.abs(nx) * (s.size[0] / 2) + Math.abs(ny) * (s.size[1] / 2);
-      for (const gap of APPROACH_GAPS_M)
-        approachesM.push(local(cx + nx * (half + gap), cy + ny * (half + gap)));
-    }
     out.push({
       sourceId,
       key: n ? `${base}#${n}` : base,
@@ -164,7 +169,9 @@ export function prefabCargoSockets(
       room: s.room,
       centreM: local(cx, cy),
       facing: s.facing,
-      approachesM,
+      approachesM: plansBeside([cx, cy], s.size, s.facing).map((at) =>
+        local(...at),
+      ),
     });
   }
   return out;

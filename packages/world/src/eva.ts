@@ -28,6 +28,7 @@ import { requireShipOperator } from "./ship-operator";
 import { SenderError, t } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
+import { stepOutsideReach } from "./ship-outside-reach";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
 import { ownedShipEntryAccess } from "@sidereal/sim/owned-ship-entry";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
@@ -2115,6 +2116,7 @@ export function stepEva(ctx: Context) {
     if (current) stepBody(ctx, current, tick);
   }
   stepEvaTethers(ctx);
+  stepOutsideReach(ctx, tick);
 }
 
 /** Clear an EVA character's input, aim and outgoing tether when they leave or die (used by death release). */

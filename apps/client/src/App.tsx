@@ -17,6 +17,8 @@ import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
 import { flightReading } from "./flight-diagnostics";
 import { gameAudio } from "./game-audio";
+import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
+import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
 import { lockerSound, lockerDesign } from "./fitting-audio";
 import { workReadings } from "./train-audio";
 import { soundOnSuccess } from "./skill-audio";
@@ -292,7 +294,12 @@ import {
   roomPower,
   useShipStores,
 } from "./ship-stores";
-import { groundTips, shipTips, spaceTips } from "./ship-tips";
+import {
+  groundTips,
+  shipTips,
+  spaceTips,
+  weaponStorageTips,
+} from "./ship-tips";
 import { stationThingText } from "@sidereal/content/station-things";
 import {
   beamForScene,
@@ -2628,8 +2635,23 @@ export default function App({
         ? "Core offline"
         : undefined,
   );
+  const magazine =
+    seated && ready && c && ship && helmMounts.length
+      ? [...c.db.ownShipRearm.iter()].find((row) => row.shipId === ship.id)
+      : undefined;
+  /** Rounds for this weapon in crates on the cargo grid, as the helm knows them. */
+  const roundsAboard = (component: string): number | undefined => {
+    const type =
+      prefabShip &&
+      shipComponentCatalogFor(prefabShip.catalog.revision).components.find(
+        (part) => part.id === component,
+      )?.weapon?.ammoType;
+    if (!magazine || !type) return undefined;
+    return JSON.parse(magazine.aboardJson)[shipAmmoItemId(type)] ?? 0;
+  };
   if (inspected && prefabDetails && bindingsKey) {
-    const row = weaponRows.find((r) => r.mountId === inspected.mount);
+    const row = weaponRows.find((r) => r.mountId === inspected.mount),
+      missile = inspected.group === "missiles";
     if (
       row &&
       row.barrelCount > 1 &&
@@ -2668,7 +2690,12 @@ export default function App({
             },
           ]
         : []),
-      ...weaponReadings(inspected, row, variant, warhead),
+      ...weaponReadings(
+        inspected,
+        row && { ...row, aboard: roundsAboard(row.component) },
+        variant,
+        warhead,
+      ),
       ...prefabDetails.stats.filter((r) => !exclude.includes(r.label)),
     ];
     prefabDetails.status =
@@ -2681,10 +2708,11 @@ export default function App({
             ? "Cooling"
             : row.powered
               ? !row.unlimited &&
-                row.roundsPerShot > 1 &&
-                row.ammoLeft > 0 &&
-                row.maxFeedRounds < row.roundsPerShot
-                ? "Reload needed"
+                row.ammoLeft >= 0 &&
+                row.ammoLeft < (missile ? 1 : row.roundsPerShot)
+                ? row.ammoLeft
+                  ? "Reloading"
+                  : "Empty"
                 : "Online"
               : row.energyPerShotJ
                 ? "Awaiting charge"
@@ -2750,10 +2778,6 @@ export default function App({
       .filter((m) => m !== leadMount)
       .sort((a, b) => Number(a.arcDeg >= 360) - Number(b.arcDeg >= 360)),
   ];
-  const magazine =
-    seated && ready && c && ship && helmMounts.length
-      ? [...c.db.ownShipRearm.iter()].find((row) => row.shipId === ship.id)
-      : undefined;
   const depot =
     magazine && c
       ? [...c.db.ownRearmStation.iter()].find(
@@ -3433,6 +3457,11 @@ export default function App({
         piles: pilesInSpace(c.db),
         held: beamOf(c.db)?.targetId,
       });
+      const weaponBoxes = weaponStorageTips({
+        containers: c.db.ownReachableCargoContainers.iter(),
+        ship: prefabShip,
+        at: { x: evaView.localX, y: evaView.localY },
+      });
       return {
         near: [
           ...spaceTips({
@@ -3454,9 +3483,11 @@ export default function App({
               y: stationAirlock.at[1],
             },
           }),
+          ...weaponBoxes,
           ...salvage,
         ],
-        object: (id) => salvage.find((item) => item.id === id),
+        object: (id) =>
+          [...weaponBoxes, ...salvage].find((item) => item.id === id),
         actor: { pose: "space", dead },
         at: { x: evaView.localX, y: evaView.localY },
       };
@@ -6165,6 +6196,7 @@ export default function App({
       missiles: ready && c ? [...c.db.visibleMissiles.iter()] : [],
       ordnanceImpacts:
         ready && c ? [...c.db.visibleOrdnanceImpacts.iter()] : [],
+      loadedTubes: ready && c ? [...c.db.visibleShipTubes.iter()] : [],
       shieldImpacts: ready && c ? [...c.db.visibleShieldImpacts.iter()] : [],
       repairBays:
         ready && c

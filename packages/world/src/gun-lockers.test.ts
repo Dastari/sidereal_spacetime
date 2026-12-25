@@ -35,6 +35,8 @@ const inside = () => [...db().inventoryItem.by_container.filter(locker)];
 const seen = (p: Player) =>
   (worldModule as any)
     .visibleRackSlots(world.harness.viewContext(p.session.auth))
+    // The magazine of the ship has a row too, without a place.
+    .filter((row: any) => row.slotId)
     .map((row: any) => `${row.slotId} ${row.definitionId}`)
     .sort();
 const put = (p: Player, x: number, y: number) =>

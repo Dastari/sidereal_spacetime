@@ -7,6 +7,7 @@ import {
   firstInventoryPlacement,
   placeInventoryItem,
 } from "@sidereal/sim/inventory";
+import { firstStackPlace, planStackMove } from "@sidereal/sim/stack-move";
 import type { StationRack } from "@sidereal/sim/station-racks";
 import {
   storageShortcuts,
@@ -226,7 +227,23 @@ export function planCargoMove(
     itemId,
   ] as const;
   let location;
-  if (destination?.slotPolicy !== undefined) {
+  // Part of a crate of rounds goes into a weapon, or out of it: the server cuts it the same way.
+  const rules = {
+    definitions: itemDefinitionOf,
+    liquidDensity: LIQUID_DENSITY_KG_PER_LITRE,
+    pocketsId: s.pocketsId,
+    carryLimitKg: s.inventory.carryLimitKg,
+  };
+  if (exact) {
+    if (planStackMove(snapshot, item, exact, rules)?.quantity) location = exact;
+  } else
+    for (const id of candidates) {
+      location = firstStackPlace(snapshot, item, id, rules);
+      if (location) break;
+    }
+  if (location) {
+    // Found.
+  } else if (destination?.slotPolicy !== undefined) {
     try {
       location = planCompartment(
         snapshot,
@@ -310,6 +327,16 @@ export async function moveScopedCargo(
         state.items.find((r) => r.id === itemId) ??
         state.carried.find((r) => r.kind === "item" && r.id === itemId);
     if (row && row.revision > plan.expectedItemRevision) return;
+    // The whole crate went onto another one.
+    if (
+      !row &&
+      state.containers.some(
+        ({ id, revision }) =>
+          id === plan.sourceContainerId &&
+          revision > plan.expectedSourceRevision,
+      )
+    )
+      return;
     // The reducer already acknowledged this move. A locker which has since
     // left the filtered view cannot expose the new item revision. Any next
     // batch step must plan afresh and re-check access to both containers.

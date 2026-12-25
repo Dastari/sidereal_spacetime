@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  SCOPED_INVENTORY_LIMITS,
   planScopedCargoEquip,
   planScopedInventoryTransfer,
   type ScopedEquipPlan,
@@ -11,6 +10,7 @@ import {
   type ScopedContainer,
   type ScopedTransferPlan,
   type ScopedInventoryErrorCode,
+  SCOPED_INVENTORY_LIMITS,
 } from "./scoped-inventory";
 import type { GridDefinition } from "./inventory";
 const definitions: GridDefinition[] = [

@@ -385,6 +385,8 @@ import {
 } from "./ship-mount-activation-tables";
 import {
   shipAmmoSpent,
+  shipLoadedTubes,
+  loadedTubesProjection,
   shipAmmoTest,
   rearmProjection,
   rearmStationProjection,
@@ -729,6 +731,7 @@ import * as armouryTables from "./armoury-tables";
 import * as factoryBuilding from "./factory-building";
 import * as buildingMetal from "./building-metal";
 import * as gunLockers from "./gun-lockers";
+import * as ammoStores from "./ship-ammo-stores";
 import * as stationRacks from "./station-racks";
 import * as stationRacksTables from "./station-racks-tables";
 import * as factoryLines from "./factory-lines";
@@ -1085,6 +1088,7 @@ const db = schema(
     shipDisruption,
     shipMountActivation,
     shipMountTrace,
+    shipLoadedTubes,
     shipAmmoSpent,
     shipAmmoTest,
     shipMissileLock,
@@ -2718,6 +2722,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     shipMountActivations.stepMissileLocks(ctx);
     shipMountActivations.stepWeaponCooling(ctx, previous?.last);
     shipMountActivations.stepRailCharges(ctx);
+    ammoStores.stepAmmoStores(ctx, previous?.last);
     missiles.stepMissileFlights(ctx);
     stationHatches.stepStationHatches(ctx);
     eva.stepEva(ctx);
@@ -3578,6 +3583,11 @@ export const visibleShipBarrels = db.view(
     ...shipMountActivations.visibleShipBarrels(ctx),
     ...stationDefence.visibleStationBarrels(ctx),
   ]),
+);
+export const visibleShipTubes = db.view(
+  { name: "visible_ship_tubes", public: true },
+  t.array(loadedTubesProjection),
+  auth.gameView(shipMountActivations.visibleShipTubes),
 );
 export const visibleShipRailCharges = db.view(
   { name: "visible_ship_rail_charges", public: true },
@@ -5717,6 +5727,7 @@ export const visibleRackSlots = db.view(
   auth.gameView((ctx) => [
     ...stationRacks.visibleRackSlots(ctx),
     ...gunLockers.visibleGunLockers(ctx),
+    ...ammoStores.visibleMagazines(ctx),
   ]),
 );
 

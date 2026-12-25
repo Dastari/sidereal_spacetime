@@ -14,6 +14,22 @@ export const shipAmmoSpent = table(
     grams: t.u64(),
   },
 );
+const tubesFields = {
+  key: t.string().primaryKey(),
+  shipId: t.string(),
+  mountId: t.string(),
+  /** By place in the launcher, the first in the lowest bit. */
+  mask: t.u32(),
+};
+/** The launchers that are not full. */
+export const shipLoadedTubes = table(
+  {
+    name: "ship_loaded_tubes",
+    indexes: [{ accessor: "by_ship", algorithm: "btree", columns: ["shipId"] }],
+  },
+  tubesFields,
+);
+export const loadedTubesProjection = t.row("ShipTubesStatus", tubesFields);
 export const shipAmmoTest = table(
   { name: "ship_ammo_test" },
   {
@@ -28,6 +44,8 @@ export const rearmProjection = t.row("ShipRearmStatus", {
   missilesLeft: t.i32(),
   gunSpares: t.i32(),
   missileSpares: t.i32(),
+  /** By item: the rounds aboard that are in no weapon. */
+  aboardJson: t.string(),
   credits: t.u64(),
   gunPrice: t.u32(),
   missilePrice: t.u32(),

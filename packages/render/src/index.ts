@@ -26,6 +26,7 @@ import {
   type MountEvent,
   type MountChargeEvent,
   type MissileEvent,
+  type LoadedTubes,
   type OrdnanceImpactEvent,
   type ShieldImpactEvent,
 } from "./ship-activation";
@@ -93,6 +94,7 @@ import {
   type ScreenRect,
 } from "./object-on-screen";
 import { isMassive } from "@sidereal/sim/rock-carving";
+import { createMagazineStock } from "./magazine-stock";
 import { createShipRacks } from "./ship-racks";
 import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
 export type { ShipCargoPlacement } from "./ship-cargo";
@@ -488,6 +490,8 @@ export type SceneState = {
   mountAudio?: MountAudio;
   missiles?: readonly MissileEvent[];
   ordnanceImpacts?: readonly OrdnanceImpactEvent[];
+  /** Launchers that are not full. */
+  loadedTubes?: readonly LoadedTubes[];
   shieldImpacts?: readonly ShieldImpactEvent[];
   repairBays?: readonly {
     shipId: string;
@@ -2295,6 +2299,7 @@ async function buildWorld(
         )
       : undefined;
   let shipRacks = mountRacks();
+  const magazineStock = createMagazineStock();
   let firstFrame = true;
   const firstFrameGate = createFirstFrameGate(scene);
   /** The same for the rooms of a station, which the loading screen waits for. */
@@ -2700,6 +2705,16 @@ async function buildWorld(
       preparedCabin,
     );
     shipRacks?.update(state.rackSlots, state.constructionDeckId, preparedCabin);
+    if (
+      magazineStock.update(
+        prefabView,
+        () => vesselRoot.getChildMeshes(),
+        state.rackSlots,
+      )
+    ) {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    }
     const groundRoomVisible = stationVessel
       ? (row: GroundItem) => {
           const deck = state.constructionDeckId
@@ -3412,6 +3427,7 @@ async function buildWorld(
           charges: state.mountCharges,
           missiles: state.missiles ?? [],
           ordnanceImpacts: state.ordnanceImpacts ?? [],
+          tubes: state.loadedTubes,
           shieldImpacts: state.shieldImpacts ?? [],
           stationField: docks.field,
           stationMounts: docks.mounts,
