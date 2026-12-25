@@ -38,34 +38,28 @@ async function inflate(url: string) {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
+/** The unpacked bytes. Parts asked for at the same time share one request. */
+function unpacked(url: string) {
+  let pending = loading.get(url);
+  if (!pending) {
+    pending = inflate(url).finally(() => loading.delete(url));
+    loading.set(url, pending);
+  }
+  return pending;
+}
+
 export async function loadFlightlinePart(scene: Scene, file: string) {
   const url = flightlineUrl(file);
-  if (url && typeof DecompressionStream !== "undefined") {
-    try {
-      let pending = loading.get(url);
-      if (!pending) {
-        pending = inflate(url).finally(() => loading.delete(url));
-        loading.set(url, pending);
-      }
-      const data = await pending;
-      return await SceneLoader.LoadAssetContainerAsync(
-        "",
-        data,
-        scene,
-        undefined,
-        ".glb",
-      );
-    } catch (error) {
-      console.warn(
-        "Crew fitting unavailable. Using the pinned base garment.",
-        url,
-        error,
-      );
-    }
-  }
+  const source = url
+    ? // The packed file is the only one that is published (#759).
+      await unpacked(url).catch((error) => {
+        console.warn("Crew fitting unavailable. Asking once more.", url, error);
+        return unpacked(url);
+      })
+    : crewStudyUrl(file);
   return SceneLoader.LoadAssetContainerAsync(
     "",
-    crewStudyUrl(file),
+    source,
     scene,
     undefined,
     ".glb",

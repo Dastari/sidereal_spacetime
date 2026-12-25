@@ -167,6 +167,7 @@ export const GAME_VIEW_KEYS = [
   "ownCargoResaleOffers",
   "ownBulkOffers",
   "visibleYardShips",
+  "ownYardOffers",
   "visibleStationPurse",
   "visibleStationDeliveries",
   "ownStationFreight",

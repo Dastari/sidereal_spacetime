@@ -24,6 +24,7 @@ import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { shipToWorld, type EvaShipModel } from "@sidereal/sim/eva";
+import { GUN_PLATFORM } from "@sidereal/sim/gun-platform";
 import { EVA_SUIT_RESOURCES, evaExposureKind } from "@sidereal/sim/eva-suit";
 import { isBreathablePressure } from "@sidereal/sim/compartment-pressure";
 import { characterInteriorExposure, isAirUnsafe } from "./compartment-pressure";
@@ -389,7 +390,10 @@ export function shipHullPercent(
   if (!binding) return -1;
   let hp = 0,
     total = 0;
+  // Every hit on a gun platform goes on to its reactor, and nothing else ends it.
+  const core = !!ctx.db.defensePlatform?.shipId.find(shipId);
   for (const mount of binding.doc.mounts) {
+    if (core && !mount.component.startsWith("reactor.")) continue;
     const pristine =
       prefabComponentDefinition(mount.component, binding.catalog)?.integrity
         .hp ?? 0;
@@ -524,10 +528,12 @@ export function damageComponent(
   const row = ctx.db.shipComponentDamage.id.find(id);
   const maxHp = row?.maxHp ?? definition.integrity.hp;
   const before = row?.hp ?? maxHp;
+  const platform = !!ctx.db.defensePlatform?.shipId.find(shipId);
   const hp = Math.max(
     0,
     before -
-      componentHitDamage(damage, definition.integrity.armor, armorMultiplier),
+      componentHitDamage(damage, definition.integrity.armor, armorMultiplier) *
+        (platform ? GUN_PLATFORM.damageShare : 1),
   );
   const applied = before - hp;
   const state = componentDamageState(
@@ -537,9 +543,7 @@ export function damageComponent(
   );
   if (applied > 0) {
     // Nobody can come back to a computer's warship: it is lost once, not with every hit on its wreck.
-    const wreckAlready =
-      !!ctx.db.defensePlatform?.shipId.find(shipId) &&
-      isShipDestroyed(ctx, shipId, binding);
+    const wreckAlready = platform && isShipDestroyed(ctx, shipId, binding);
     ctx.db.shipTow?.shipId.delete(shipId);
     // Wear is no hit: a pushed reactor may fill the jump drive.
     if (

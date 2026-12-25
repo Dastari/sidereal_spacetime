@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
+import { FACTORY_PROFILES } from "@sidereal/content/factory";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { partRoom } from "./factory";
 import { emptyBin, emptyLayout, lay, stockBin } from "./factory-floor-demo";
 import { census, createFloor, stepFloor, type Floor } from "./factory-floor";
 import { advanceFloor, loadLine, saveLine, ticksToRest } from "./factory-line";
@@ -238,8 +240,9 @@ test("two belts bring two parts, each from its own outlet", () => {
   );
 });
 
-test("small press stages multi-ingredient recipes one batch at a time and small refinery accepts hand-loaded liquid items", async () => {
-  const { handLoad, handRoom } = await import("./factory-orders");
+test("a small press lays several batches of each part aside, and a small refinery accepts hand-loaded liquid items", async () => {
+  const { handLoad, handRoom, handStock, orderNeeds } =
+    await import("./factory-orders");
   const { isInventoryItem } = await import("@sidereal/content/inventory");
   const layout = emptyLayout(10, 10);
   layout.machines = [
@@ -278,25 +281,47 @@ test("small press stages multi-ingredient recipes one batch at a time and small 
     orderLimit(floor, "refinery", "hull-paint", isInventoryItem),
   ).toBeUndefined();
 
-  // Sequential hand loading on the press caps each ingredient to one batch.
+  // Three batches with one load of each part, both also while a batch runs.
   changeOrder(floor, "press", "stop");
-  startOrder(floor, "press", "metal-frame", 1, isInventoryItem);
-  expect(handRoom(floor, "press", "iron-ingot")).toEqual({ room: 8 });
-  handLoad(floor, "press", "iron-ingot", 8);
-  advanceFloor(floor, 20);
-  expect(handRoom(floor, "press", "iron-ingot").room).toBe(0);
-  expect(handRoom(floor, "press", "nickel-ingot")).toEqual({ room: 2 });
+  startOrder(floor, "press", "metal-frame", 3, isInventoryItem);
+  expect(orderNeeds(floor, "press", "iron-ingot")).toBe(24);
+  handLoad(floor, "press", "iron-ingot", 24);
+  expect(handRoom(floor, "press", "nickel-ingot").reason).toBeUndefined();
   handLoad(floor, "press", "nickel-ingot", 2);
-  advanceFloor(floor, 200);
-  expect(floor.state.plants.press!.output).toEqual({ "metal-frame": 10 });
+  advanceFloor(floor, 40);
+  expect(floor.state.plants.press!.job).toBeDefined();
+  expect(orderNeeds(floor, "press", "iron-ingot")).toBe(0);
+  expect(orderNeeds(floor, "press", "nickel-ingot")).toBe(4);
+  // A belt could still bring the other part.
+  expect(partRoom(floor.state.plants.press!, "nickel-ingot", 2)).toBe(2);
+  handLoad(floor, "press", "nickel-ingot", 4);
+  // All of it can be taken out again.
+  expect(handStock(floor, "press", "in")).toEqual({
+    "iron-ingot": 16,
+    "nickel-ingot": 4,
+  });
+  advanceFloor(floor, 600);
+  const press = floor.state.plants.press!;
+  expect(press.output).toEqual({ "metal-frame": 30 });
+  expect([press.input, press.staged]).toEqual([{}, undefined]);
+  // Without an order it takes what fits, and no part takes the room of another.
+  const { bufferUnits } = FACTORY_PROFILES[press.facility];
+  const most = (id: string) => handRoom(floor, "press", id).room;
+  expect(most("iron-ingot") + most("nickel-ingot")).toBeLessThanOrEqual(
+    bufferUnits,
+  );
+  handLoad(floor, "press", "iron-ingot", most("iron-ingot"));
+  expect(handRoom(floor, "press", "iron-ingot").reason).toBe(
+    "The input slot is full",
+  );
+  expect(most("nickel-ingot")).toBeGreaterThan(2);
 
   // Sequential hand loading on the refinery turns 5 polymer-resin + 5 iron-ore into 9 hull-paint.
   changeOrder(floor, "refinery", "stop");
   startOrder(floor, "refinery", "hull-paint", 1, isInventoryItem);
-  expect(handRoom(floor, "refinery", "polymer-resin")).toEqual({ room: 5 });
+  expect(orderNeeds(floor, "refinery", "polymer-resin")).toBe(5);
   handLoad(floor, "refinery", "polymer-resin", 5);
   advanceFloor(floor, 20);
-  expect(handRoom(floor, "refinery", "iron-ore")).toEqual({ room: 5 });
   handLoad(floor, "refinery", "iron-ore", 5);
   advanceFloor(floor, 300);
   expect(floor.state.plants.refinery!.output).toEqual({ "hull-paint": 9 });

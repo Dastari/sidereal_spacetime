@@ -306,6 +306,20 @@ describe("choosing a character", () => {
     expect(f.actions.enter).toHaveBeenCalledOnce();
     f.ui.dispose();
   });
+  it("plays with the first press of A on a controller", () => {
+    const buttons = Array.from({ length: 17 }, () => ({ pressed: false }));
+    vi.stubGlobal("navigator", {
+      getGamepads: () => [
+        { connected: true, mapping: "standard", axes: [0, 0, 0, 0], buttons },
+      ],
+    });
+    const f = create(960, 540, chosen(crew("a", "b")));
+    f.paint();
+    buttons[0]!.pressed = true;
+    f.paint();
+    expect(f.actions.enter).toHaveBeenCalledOnce();
+    f.ui.dispose();
+  });
   it("gives the stage a new state before it is painted", () => {
     let state = chosen(crew("a", "b"));
     const f = create(1366, 768, state);
