@@ -50,14 +50,13 @@ try {
         m.params.args.map((a) => a.value ?? a.description).join(" "),
       );
   });
-  const run = async (expression) =>
-    (
-      await page("Runtime.evaluate", {
-        expression,
-        returnByValue: true,
-        awaitPromise: true,
-      })
-    ).result.value;
+  const run = async (expression) => {
+    const { result, exceptionDetails: wrong } = await page("Runtime.evaluate", {
+      ...{ expression, returnByValue: true, awaitPromise: true },
+    });
+    if (wrong) throw Error(wrong.exception?.description ?? wrong.text);
+    return result.value;
+  };
   await page("Runtime.enable");
   await page("Page.enable");
   await page("Emulation.setDeviceMetricsOverride", {
@@ -71,6 +70,11 @@ try {
     if (error || i > 600) throw Error(error || "the scene did not appear");
     await sleep(500);
   }
+  // The picture can be there although the page broke before it took the camera and the state.
+  if (!(await run("!!(window.__prefabState && window.__prefabWorld)")))
+    throw Error(
+      (await run("window.__prefabError")) || "the scene was not set up",
+    );
   const list = (extra) =>
     JSON.stringify(
       [...always, ...extra].map((e) => {
