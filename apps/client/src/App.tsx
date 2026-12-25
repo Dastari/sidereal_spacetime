@@ -754,10 +754,6 @@ export default function App({
         const c = connection.current;
         return c?.isActive ? activeCharacter(c.db)?.id : undefined;
       },
-      who: () => {
-        const c = connection.current;
-        return c?.isActive ? activeCharacter(c.db)?.id : undefined;
-      },
       setMusic(track) {
         questMusicRef.current = track;
         syncStoryMusic();
