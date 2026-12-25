@@ -180,6 +180,7 @@ import OperatorSetDefinitionGrantReducer from "./operator_set_definition_grant_r
 import OperatorSetDeveloperGrantReducer from "./operator_set_developer_grant_reducer";
 import OperatorSetFactionPolicyReducer from "./operator_set_faction_policy_reducer";
 import OperatorSetFactoryCratePolicyReducer from "./operator_set_factory_crate_policy_reducer";
+import OperatorSetFreightersReducer from "./operator_set_freighters_reducer";
 import OperatorSetItemLookReducer from "./operator_set_item_look_reducer";
 import OperatorSetPirateBaseReducer from "./operator_set_pirate_base_reducer";
 import OperatorSetShipAmmoTestAccessReducer from "./operator_set_ship_ammo_test_access_reducer";
@@ -2291,6 +2292,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_set_developer_grant", OperatorSetDeveloperGrantReducer),
   __reducerSchema("operator_set_faction_policy", OperatorSetFactionPolicyReducer),
   __reducerSchema("operator_set_factory_crate_policy", OperatorSetFactoryCratePolicyReducer),
+  __reducerSchema("operator_set_freighters", OperatorSetFreightersReducer),
   __reducerSchema("operator_set_item_look", OperatorSetItemLookReducer),
   __reducerSchema("operator_set_pirate_base", OperatorSetPirateBaseReducer),
   __reducerSchema("operator_set_ship_ammo_test_access", OperatorSetShipAmmoTestAccessReducer),

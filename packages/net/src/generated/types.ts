@@ -2238,6 +2238,33 @@ export const FieldWork = __t.object("FieldWork", {
 });
 export type FieldWork = __Infer<typeof FieldWork>;
 
+export const Freighter = __t.object("Freighter", {
+  shipId: __t.string(),
+  deliveryId: __t.string(),
+  stationId: __t.string(),
+  arrivesMicros: __t.i64(),
+  stage: __t.string(),
+  stageMicros: __t.i64(),
+  threatShipId: __t.string(),
+  stuckMicros: __t.i64(),
+  aloneMicros: __t.i64(),
+});
+export type Freighter = __Infer<typeof Freighter>;
+
+export const FreighterSwitch = __t.object("FreighterSwitch", {
+  id: __t.string(),
+  on: __t.bool(),
+});
+export type FreighterSwitch = __Infer<typeof FreighterSwitch>;
+
+export const FreighterTrip = __t.object("FreighterTrip", {
+  id: __t.string(),
+  arrivesMicros: __t.i64(),
+  news: __t.string(),
+  damage: __t.string(),
+});
+export type FreighterTrip = __Infer<typeof FreighterTrip>;
+
 export const GameReadAccess = __t.object("GameReadAccess", {
   owner: __t.identity(),
   allowed: __t.bool(),
@@ -3577,6 +3604,7 @@ export const OwnStationCautionRow = __t.object("OwnStationCautionRow", {
   shipId: __t.string(),
   step: __t.u8(),
   saidMicros: __t.u64(),
+  struck: __t.string(),
 });
 export type OwnStationCautionRow = __Infer<typeof OwnStationCautionRow>;
 
@@ -6137,6 +6165,7 @@ export const StationCaution = __t.object("StationCaution", {
   step: __t.u8(),
   saidMicros: __t.u64(),
   hitMicros: __t.u64(),
+  struck: __t.string(),
 });
 export type StationCaution = __Infer<typeof StationCaution>;
 
@@ -7628,6 +7657,7 @@ export const VisibleStationDelivery = __t.object("VisibleStationDelivery", {
   arrivesMicros: __t.i64(),
   loaded: __t.bool(),
   goods: __t.string(),
+  news: __t.string(),
 });
 export type VisibleStationDelivery = __Infer<typeof VisibleStationDelivery>;
 

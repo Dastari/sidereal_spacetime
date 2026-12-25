@@ -39,6 +39,8 @@ export const stationCaution = table(
     saidMicros: t.u64(),
     /** The last hit. */
     hitMicros: t.u64(),
+    /** What was hit, if it is not the station or a ship at its berth: "supply ship" (#1441). */
+    struck: t.string().default(""),
   },
 );
 export const ownStationCautionProjection = t.row("OwnStationCautionRow", {
@@ -46,6 +48,7 @@ export const ownStationCautionProjection = t.row("OwnStationCautionRow", {
   shipId: t.string(),
   step: t.u8(),
   saidMicros: t.u64(),
+  struck: t.string(),
 });
 export const ownStationWarningProjection = t.row("StationWarning", {
   stationId: t.string().primaryKey(),
