@@ -35,6 +35,19 @@ export type RearmIntent =
     }
   | { shipId: string; source: "test"; enabled: boolean };
 
+/** A press counts only while the ship, the place and the server's quote are those on the button. */
+export const stillOffered = (
+  s: ShipRearm,
+  i: Extract<RearmIntent, { source: "station" }>,
+) =>
+  s.shipId === i.shipId &&
+  s.bank === i.bank &&
+  !s.unlimited &&
+  s.stationId === i.stationId &&
+  s.quote === i.expectedPrice &&
+  s.price > 0 &&
+  s.credits >= BigInt(s.price);
+
 /** On a narrow screen the station's button goes below the text. */
 export const rearmHeight = (width: number, station = true) =>
   width < 550 && station ? 94 : 56;
