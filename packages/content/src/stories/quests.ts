@@ -372,6 +372,24 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
     ],
     reward: { credits: 240, experience: 40 },
   },
+  "toll-at-the-rocks": {
+    name: "Toll at the rocks",
+    summary:
+      "A pirate waits at the ice rocks of Gregale for ships with cargo. The haulers have put money together for whoever makes it give up. {person:tumbe.fuel-hand} keeps it. What lies in the wreck is yours as well.",
+    giver: "tumbe.fuel-hand",
+    level: 1,
+    repeatMinutes: 1440,
+    steps: [
+      {
+        id: "pirate",
+        kind: "deed",
+        deed: "pirate",
+        count: 1,
+        text: "Make a pirate at the ice rocks give up",
+      },
+    ],
+    reward: { credits: 500, experience: 90 },
+  },
   "something-knocks": {
     name: "Something knocks",
     summary:

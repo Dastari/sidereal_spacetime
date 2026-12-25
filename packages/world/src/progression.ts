@@ -429,7 +429,8 @@ export function payShipDestroyed(
   const attacker = ctx.db.character.id.find(attackerId),
     target = ctx.db.ship.id.find(shipId);
   if (!attacker || !target || attacker.shipId === shipId) return;
-  const sentinel = !!ctx.db.defensePlatform?.shipId.find(shipId);
+  const sentinel = !!ctx.db.defensePlatform?.shipId.find(shipId),
+    pirate = !!ctx.db.pirateShip?.shipId.find(shipId);
   const crew = [
     attacker,
     ...[...ctx.db.character.by_ship.filter(attacker.shipId)]
@@ -445,6 +446,7 @@ export function payShipDestroyed(
   if (crew[0]?.id !== attacker.id) return;
   for (const member of crew.slice(0, EXPERIENCE.crewLimit)) {
     if (sentinel) questDeed(ctx, member.id, "gun-platform");
+    if (pirate) questDeed(ctx, member.id, "pirate");
     payExperience(
       ctx,
       member.id,
@@ -457,7 +459,7 @@ export function payShipDestroyed(
             everyMs: EXPERIENCE.sentinelRepeatMs,
           }
         : {
-            name: "Ship destroyed",
+            name: pirate ? "Pirate beaten" : "Ship destroyed",
             skill: "gunnery",
             amount: EXPERIENCE.ship[sizeClass ?? ""] ?? EXPERIENCE.ship.S,
             key: "ship-of:" + target.owner.toHexString(),

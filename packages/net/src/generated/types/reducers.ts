@@ -164,6 +164,7 @@ import OperatorSetShipJumpDriveReducer from "../operator_set_ship_jump_drive_red
 import OperatorSetStarterPrefabReducer from "../operator_set_starter_prefab_reducer";
 import OperatorSetStationBerthClosedReducer from "../operator_set_station_berth_closed_reducer";
 import OperatorSetStationFaultReducer from "../operator_set_station_fault_reducer";
+import OperatorSetStationPatrolReducer from "../operator_set_station_patrol_reducer";
 import OperatorSetStationTesterReducer from "../operator_set_station_tester_reducer";
 import OperatorShieldRangePulseReducer from "../operator_shield_range_pulse_reducer";
 import OperatorStockShipCargoReducer from "../operator_stock_ship_cargo_reducer";
@@ -452,6 +453,7 @@ export type OperatorSetShipJumpDriveParams = __Infer<typeof OperatorSetShipJumpD
 export type OperatorSetStarterPrefabParams = __Infer<typeof OperatorSetStarterPrefabReducer>;
 export type OperatorSetStationBerthClosedParams = __Infer<typeof OperatorSetStationBerthClosedReducer>;
 export type OperatorSetStationFaultParams = __Infer<typeof OperatorSetStationFaultReducer>;
+export type OperatorSetStationPatrolParams = __Infer<typeof OperatorSetStationPatrolReducer>;
 export type OperatorSetStationTesterParams = __Infer<typeof OperatorSetStationTesterReducer>;
 export type OperatorShieldRangePulseParams = __Infer<typeof OperatorShieldRangePulseReducer>;
 export type OperatorStockShipCargoParams = __Infer<typeof OperatorStockShipCargoReducer>;

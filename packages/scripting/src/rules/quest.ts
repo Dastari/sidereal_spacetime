@@ -77,6 +77,7 @@ export const QUEST_DEEDS = [
   { id: "salvage", label: "Takes a thing out of a wreck" },
   { id: "mine", label: "Cuts ore out of a rock" },
   { id: "gun-platform", label: "Destroys a gun platform" },
+  { id: "pirate", label: "Beats a pirate ship" },
   { id: "batch", label: "A machine finishes a batch they ordered" },
 ] as const;
 export type QuestDeed = (typeof QUEST_DEEDS)[number]["id"];

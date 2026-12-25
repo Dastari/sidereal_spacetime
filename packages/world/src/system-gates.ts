@@ -39,6 +39,8 @@ export interface MapGateHooks {
   /** Gates that were taken away and come back. */
   restoreGate?: (id: string) => Structure | undefined;
   restoreGatePart?: (stationId: string) => Host | undefined;
+  /** Where gates of this map stood before, when the whole map from then comes back. */
+  stoodAt?: ReadonlyMap<string, { readonly x: number; readonly y: number }>;
   /** Where gates led, also those of other systems. */
   gateLinks?: ReadonlyMap<string, string>;
   /** For whoever decides about it: what happens besides the lines of the map. */
@@ -120,12 +122,16 @@ export function planMapGates(
   for (const gate of placed.values()) {
     const old = all.get(gate.id),
       stays = old && old.x === gate.x && old.y === gate.y,
+      stood = hooks.stoodAt?.get(gate.id),
+      returns = stood?.x === gate.x && stood.y === gate.y,
       [problem] = gatePlaceProblems(
         gate,
-        // What stood there before may stay there and turn.
+        // What stood there before may stay there and turn, or come back among the same neighbours.
         stays
           ? { worlds: [], gates: [] }
-          : { worlds: doc.bodies, gates, stations },
+          : returns
+            ? { worlds: [], gates: [], stations }
+            : { worlds: doc.bodies, gates, stations },
       );
     if (problem) fail(`${gate.name}: ${problem}`);
     const walls = gateParts(gate.id, gateLook(gate.look)!, gate).map((part) => {

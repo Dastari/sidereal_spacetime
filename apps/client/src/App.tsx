@@ -1766,24 +1766,16 @@ export default function App({
     compiledPhysics && envelope
       ? compiledPhysics.massKg * envelope.forward
       : undefined;
-  const displayedOutputs = readyForOutputs();
-  function readyForOutputs() {
-    const outputs =
-      c && actor?.connected && ship
-        ? [...c.db.ownActuatorOutputs.iter()].filter(
-            (row) => row.shipId === ship.id,
-          )
-        : [];
-    return constructionScene.active
-      ? authoredFlight.admitted && ship && c
-        ? authoredExhaustTelemetry(
-            ship.id,
-            [...c.db.ownAuthoredFlightFittings.iter()],
-            outputs,
-          )
-        : []
-      : outputs;
-  }
+  // How hard the engines fire comes with the engines themselves: one view for both, because the server
+  // works it out again for every pilot at every step (#616).
+  const displayedOutputs =
+    c && actor?.connected && ship && authoredFlight.admitted
+      ? authoredExhaustTelemetry(
+          ship.id,
+          [...c.db.ownAuthoredFlightFittings.iter()],
+          [...c.db.ownAuthoredFlightActuators.iter()],
+        )
+      : [];
 
   const evaView =
     evaBody && evaShipPose ? evaScene(evaBody, evaShipPose) : undefined;
@@ -2064,6 +2056,7 @@ export default function App({
           ),
           sections: c.db.visibleStationSections.iter(),
           batteries: c.db.visibleStationBatteries.iter(),
+          machines: c.db.visibleStationMachines.iter(),
           way: stationWayLit,
         })
       : undefined;
