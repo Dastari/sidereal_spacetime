@@ -2057,6 +2057,9 @@ export const FactoryRun = __t.object("FactoryRun", {
   get turns() {
     return __t.array(FactoryPowerTurn);
   },
+  get coolTurns() {
+    return __t.array(FactoryPowerTurn);
+  },
 });
 export type FactoryRun = __Infer<typeof FactoryRun>;
 
@@ -5883,6 +5886,7 @@ export const StationPower = __t.object("StationPower", {
   demandW: __t.f64(),
   services: __t.string(),
   dueMicros: __t.u64(),
+  cooled: __t.bool(),
 });
 export type StationPower = __Infer<typeof StationPower>;
 
