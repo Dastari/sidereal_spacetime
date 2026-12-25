@@ -236,6 +236,7 @@ import {
   gateState,
   jumpDriveHud,
   jumpGateScene,
+  setKeepsGuns,
 } from "./jump-gate";
 import {
   dockingKey,
@@ -5828,6 +5829,8 @@ export default function App({
                   salvageGuidance: () => view.current?.salvageGuidance() ?? [],
                   docking: {
                     ...dockingActions(),
+                    keepGuns: (on) =>
+                      dockingCommands.send((c) => setKeepsGuns(c, on)),
                     read: () => {
                       if (!connection.current) return;
                       const { seated, tactical } = live.current.uiState;

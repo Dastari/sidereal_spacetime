@@ -57,7 +57,14 @@ import { noteSafetyChecked, safetyCheckDue, wakeShipPower } from "./ship-rest";
 import { releaseForDeath, vitalsOf } from "./character-death";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { guardianOf } from "./cover";
-import { bracedUntil, effectsOf, hasTalent, stopDose } from "./ability-state";
+import {
+  SHIELD_PATIENT,
+  bracedUntil,
+  cueUntil,
+  effectsOf,
+  hasTalent,
+  stopDose,
+} from "./ability-state";
 import { standsAgain } from "./last-stand";
 import { forgetNumb, keepsForLater } from "./numb";
 import { noteFoes } from "./placed-gear";
@@ -226,7 +233,8 @@ export function damageCharacter(
   const bypassArmor = options?.bypassArmor ?? implicitEvaImpactBypass;
   const mitigation =
     !bypassArmor && damage > 0
-      ? bracedUntil(ctx.db, characterId, now)
+      ? bracedUntil(ctx.db, characterId, now) ||
+        cueUntil(ctx.db, characterId, SHIELD_PATIENT, now)
         ? MAX_CHARACTER_ARMOR_MITIGATION
         : equippedArmorMitigationFor(ctx, characterId)
       : 0;

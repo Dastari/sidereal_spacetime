@@ -124,7 +124,16 @@ export function skillNote(
   healthOf: (id: string) => number,
 ) {
   for (const { characterId, ability, target } of cues) {
-    if (characterId !== me) continue;
+    if (characterId !== me) {
+      // The other end of a line reads about it too.
+      if (!me || target !== me) continue;
+      if (ability === "treat") return "Somebody treats you. Stay close";
+      if (ability === "air-hose")
+        return "Your suits share their air and power. Stay close";
+      if (ability === "scoop-ready")
+        return "The ship takes you aboard when it passes you slowly";
+      continue;
+    }
     const targets = target ? target.split(",") : [],
       names = (of: typeof personOf, other: string) => {
         const known = targets.map((id) => of(id)).filter((n) => !!n);
@@ -174,6 +183,16 @@ export function skillNote(
         return `${target} damage still lands. Heal it if you can`;
       case "last-stand":
         return `Last Stand: ${ABILITY_RULES.lastStandHealth} health left. You cannot shoot for ${ABILITY_RULES.lastStandMs / 1000} s`;
+      case "treat":
+        return `Treating ${names(personOf, "them")}. Stay close`;
+      case "shared-air":
+        return `Your hose waits until ${names(personOf, "they")} take${targets.length && personOf(targets[0]!) ? "s" : ""} it`;
+      case "air-hose":
+        return "Your suits share their air and power. Stay close";
+      case "scoop":
+        return `Waiting for ${names(personOf, "them")} to say yes`;
+      case "scoop-ready":
+        return `Pass ${names(personOf, "them")} within ${ABILITY_RULES.scoopReachM} m, slower than ${ABILITY_RULES.scoopMps} m/s`;
       case "called-shot":
         return "Your hits near the mark go to that part first";
     }
@@ -252,8 +271,11 @@ export function beaconToComeBack(
  * life first. */
 const OFFERS = [
   ["throw-line", "Take the line of"],
+  ["scoop", "Come aboard with"],
+  ["shared-air", "Join suits with"],
   ["umbrella", "Take the cover of"],
   ["convoy", "Jump with"],
+  ["drone-foreman", "Take the repair drones of"],
 ] as const;
 export function skillOffer(cues: Iterable<Offer>) {
   const open = [...cues].filter(({ name }) => name);

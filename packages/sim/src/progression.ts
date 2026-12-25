@@ -7,6 +7,8 @@ import {
   EFFECT_LIMITS,
   EXPERIENCE,
   LEVELS,
+  LINK_POINTS,
+  SKILLS,
   SKILL_RANKS,
   TALENTS,
   talentLive,
@@ -177,6 +179,14 @@ export const pointsAt = (level: number) => level * LEVELS.pointsPerLevel;
 export const pointsSpent = (owned: Iterable<string>) =>
   [...new Set(owned)].reduce((sum, id) => sum + (byId.get(id)?.cost ?? 0), 0);
 
+/** Points in one branch. Links belong to no branch, so none of them opens another one. */
+export const branchPoints = (owned: Iterable<string>, branch: SkillId) =>
+  pointsSpent(
+    [...owned].filter((id) => {
+      const node = byId.get(id);
+      return node?.branch === branch && !node.joins;
+    }),
+  );
 /** Why a node cannot be bought now, or undefined when it can. */
 export function talentRefusal(
   id: string,
@@ -192,6 +202,9 @@ export function talentRefusal(
     const need = byId.get(missing);
     return `${need?.masters ? "Master" : "Learn"} ${byId.get(need?.masters ?? missing)?.name ?? missing} first`;
   }
+  const thin = node.joins?.filter((b) => branchPoints(owned, b) < LINK_POINTS);
+  if (thin?.length)
+    return `Spend ${LINK_POINTS} points in ${thin.map((b) => SKILLS.find((s) => s.id === b)!.name).join(" and in ")} first`;
   const other =
     node.final &&
     TALENTS.find((n) => n.final && n.branch === node.branch && owned.has(n.id));

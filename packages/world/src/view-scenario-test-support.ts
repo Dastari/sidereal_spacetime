@@ -336,6 +336,7 @@ export function playViewScenario(check: (moment: ScenarioMoment) => void) {
       hand: "",
       kit: "",
       slow: false,
+      patientId: "",
     });
   });
   step("medkit and dropped item", 2);

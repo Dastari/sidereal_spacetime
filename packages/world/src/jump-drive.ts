@@ -50,6 +50,7 @@ import { validateSpacePoint } from "@sidereal/sim/spatial-cells";
 import {
   JUMP_DRIVE_EXIT_SPEED_MPS,
   JUMP_DRIVE_EXCLUSION_RADIUS_M,
+  JUMP_DRIVE_MIN_POWER_KW,
   JUMP_DRIVE_NOMINAL_POWER_KW,
   QUANTUM_FUEL_KG_PER_L,
   QUANTUM_FUEL_TANKS,
@@ -67,7 +68,9 @@ import {
   type JumpDrivePhase,
   type QuantumTankSize,
 } from "@sidereal/sim/jump-drive";
+import { ABILITY_RULES } from "@sidereal/content/progression";
 import type world from "./index";
+import { PARTING_SHOT, chosen } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
 import { rockInCircle } from "./asteroid-fields";
 import { requireGame } from "./auth";
@@ -622,6 +625,7 @@ export function applyShipJumpDriveConfig(
     fuelPlannedL: 0,
     reasonCode: "",
     revision: (existing?.revision ?? 0n) + 1n,
+    guns: false,
   };
   if (existing) db.shipJumpDrive.shipId.update(next);
   else db.shipJumpDrive.insert(next);
@@ -814,7 +818,15 @@ export function startShipJump(
     args.targetX - motion.x,
     args.targetY - motion.y,
   );
-  const powerAvailableKw = availableJumpDrivePowerKw(ctx, args.shipId);
+  const guns = chosen(ctx.db, actor.id, PARTING_SHOT);
+  const powerAvailableKw = availableJumpDrivePowerKw(ctx, args.shipId, guns);
+  if (
+    guns &&
+    powerAvailableKw < JUMP_DRIVE_MIN_POWER_KW &&
+    availableJumpDrivePowerKw(ctx, args.shipId, false) >=
+      JUMP_DRIVE_MIN_POWER_KW
+  )
+    fail("Too little power for the jump and the guns. Switch Parting Shot off");
   const heldBackReason = shipHeldBack(ctx, args.shipId, {
     systemId: motion.systemId,
     destinationSystemId: args.targetSystemId,
@@ -872,8 +884,9 @@ export function startShipJump(
   if (!arrival) {
     fail("No free arrival space near that destination");
   }
+  const longer = guns ? ABILITY_RULES.partingTime : 1;
   const durationMicros = BigInt(
-    Math.max(1, Math.ceil(decision.chargeDurationS * 1_000_000)),
+    Math.max(1, Math.ceil(decision.chargeDurationS * longer * 1_000_000)),
   );
 
   ctx.db.shipJumpDrive.shipId.update({
@@ -893,11 +906,12 @@ export function startShipJump(
     arrivalY: arrival.y,
     arrivalHeading: arrival.heading,
     energyChargedMJ: 0,
-    energyRequiredMJ: decision.energyRequiredMJ,
+    energyRequiredMJ: decision.energyRequiredMJ * longer,
     powerAvailableKw,
     fuelPlannedL: decision.fuelRequiredL,
     reasonCode: "",
     revision: nextRevision,
+    guns,
   });
   wakeShipPower(ctx.db, args.shipId);
 

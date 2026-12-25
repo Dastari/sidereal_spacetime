@@ -63,6 +63,18 @@ export function hullReach(doc: ShipPrefabDocumentV1) {
   return { side, end };
 }
 
+/** The cable that takes somebody aboard. */
+const SCOOP_LINE = "#5fe3ff";
+/** A flat line one metre wide and long, from its own place along +Z. */
+function strip(scene: Scene, name: string) {
+  const mesh = new Mesh(name, scene);
+  mesh.setVerticesData(
+    VertexBuffer.PositionKind,
+    [-0.5, 0, 0, 0.5, 0, 0, 0.5, 0, 1, -0.5, 0, 1],
+  );
+  mesh.setIndices([0, 1, 2, 0, 2, 3]);
+  return mesh;
+}
 const HALO_SIDES = 20;
 /** A soft round light over every weapon of a ship, in the space of the ship. */
 function gunHalos(scene: Scene, { doc, catalog }: Drawn) {
@@ -211,6 +223,54 @@ export function createShipSkillFx(
                 : 0.75 * (1 - share);
           continue;
         }
+        if (cue.ability === "parting-shot") {
+          const ship = options.shipOf(cue.shipId);
+          if (!ship) continue;
+          here.add(cue.key);
+          let halo = halos.get(cue.key);
+          if (halo?.isDisposed()) halo = undefined;
+          if (!halo) halos.set(cue.key, (halo = effect(gunHalos(scene, ship))));
+          halo.parent = ship.root;
+          halo.material = paint(GUN_HEAT.glow);
+          halo.visibility = options.reducedMotion()
+            ? 0.75
+            : 0.7 + 0.2 * Math.sin(now / 160);
+          continue;
+        }
+        if (cue.ability === "scoop-cable") {
+          const ship = options.shipOf(cue.shipId),
+            [doorX, doorY, x, y] = cue.target.split(",").map(Number);
+          if (!ship || ![doorX, doorY, x, y].every(Number.isFinite)) continue;
+          here.add(cue.key);
+          let cable = lines.get(cue.key);
+          if (!cable) {
+            cable = effect(strip(scene, "scoop-cable"), SCOOP_LINE);
+            lines.set(cue.key, cable);
+          }
+          // The far end comes in to the door.
+          const left =
+              1 -
+              Math.max(
+                0,
+                Math.min(
+                  1,
+                  (options.nowMicros() - Number(cue.startedMicros)) /
+                    Number(cue.untilMicros - cue.startedMicros),
+                ),
+              ),
+            right = (x! - doorX!) * left,
+            ahead = (y! - doorY!) * left;
+          cable.parent = ship.root;
+          cable.position.set(doorX!, 1.1, -doorY!);
+          cable.rotation.y = Math.atan2(right, -ahead);
+          cable.scaling.set(
+            Math.max(0.16, 2 / Math.max(1e-3, pixelsPerM)),
+            1,
+            Math.hypot(right, ahead),
+          );
+          cable.visibility = 0.95;
+          continue;
+        }
         if (cue.ability !== "break-lock") continue;
         const id = `${cue.key}@${cue.startedMicros}`,
           ship = options.shipOf(cue.shipId);
@@ -252,19 +312,16 @@ export function createShipSkillFx(
         });
       }
       for (const { key, kind, shipId, otherShipId } of pacts) {
+        // Docked ships need no line to show that they work together.
+        if (!PACT_LINES[kind]) continue;
         const from = options.shipOf(shipId)?.root.getAbsolutePosition(),
           to = options.shipOf(otherShipId)?.root.getAbsolutePosition();
         if (!from || !to) continue;
         here.add(key);
         let line = lines.get(key);
         if (!line) {
-          line = new Mesh("ship-pact", scene);
-          line.setVerticesData(
-            VertexBuffer.PositionKind,
-            [-0.5, 0, 0, 0.5, 0, 0, 0.5, 0, 1, -0.5, 0, 1],
-          );
-          line.setIndices([0, 1, 2, 0, 2, 3]);
-          lines.set(key, effect(line, PACT_LINES[kind] ?? PACT_LINES.convoy));
+          line = strip(scene, "ship-pact");
+          lines.set(key, effect(line, PACT_LINES[kind]));
         }
         line.position.set(from.x, 0.15, from.z);
         line.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);

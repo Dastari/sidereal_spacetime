@@ -32,9 +32,18 @@ import { vitalsOf } from "./character-death";
 import { isDead } from "./combat-damage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { recordLifecycleEvent } from "./lifecycle";
-import { effectsOf, showCue } from "./ability-state";
+import {
+  SHIELD_PATIENT,
+  TREAT,
+  abilityKey,
+  effectsOf,
+  hasTalent,
+  setWait,
+  showCue,
+} from "./ability-state";
 import { wornFigures } from "./item-gear";
 import { forgetRoll } from "./item-rolls";
+import { clearThrow, peopleNear } from "./people-near";
 import {
   legacyInventorySnapshot,
   synchronizeLegacyInventory,
@@ -118,7 +127,25 @@ function condition(
   };
 }
 
-/** Start using a carried medkit. Refusals leave everything as it was. */
+/** Somebody hurt right beside the player (#1465). */
+function patientBeside(ctx: Context, characterId: string) {
+  const actor = ctx.db.character.id.find(characterId),
+    now = ctx.timestamp.microsSinceUnixEpoch,
+    { treatReachM } = ABILITY_RULES;
+  return (
+    actor &&
+    peopleNear(ctx, actor, treatReachM).find((body) => {
+      const row = ctx.db.characterVitals.characterId.find(body.id);
+      return (
+        !!row &&
+        settledVitals(vitalsOf(row), now).health < row.maxHealth &&
+        clearThrow(ctx, actor, body, treatReachM)
+      );
+    })
+  );
+}
+/** Start using a carried medkit. Refusals leave everything as it was. Who is not hurt treats the
+ * nearest hurt person beside them. */
 export function startMedkit(
   ctx: Context,
   actor: { id: string },
@@ -137,7 +164,11 @@ export function startMedkit(
   if (wait) fail(`Next medkit in ${wait} s`);
   const vitals = ctx.db.characterVitals.characterId.find(actor.id);
   const settled = vitals && settledVitals(vitalsOf(vitals), now);
-  if (!settled || settled.health >= settled.maxHealth)
+  const patient =
+    (!settled || settled.health >= settled.maxHealth) && !slow
+      ? patientBeside(ctx, actor.id)
+      : undefined;
+  if (!patient && (!settled || settled.health >= settled.maxHealth))
     fail("Health is already full");
   const state = condition(ctx, actor.id, item.id);
   if (state.stunned) fail("You are stunned");
@@ -161,7 +192,18 @@ export function startMedkit(
     hand: state.hand,
     kit: state.kit,
     slow,
+    patientId: patient?.id ?? "",
   });
+  if (!patient) return;
+  showCue(ctx, actor.id, TREAT, effect.useMs, patient.id);
+  // Shield the Patient: a treatment that is broken off does not protect again at once.
+  const rests =
+    ctx.db.abilityWait.key.find(abilityKey(actor.id, SHIELD_PATIENT))
+      ?.readyMicros ?? 0n;
+  if (!hasTalent(ctx.db, actor.id, SHIELD_PATIENT) || rests > now) return;
+  for (const id of [actor.id, patient.id])
+    showCue(ctx, id, SHIELD_PATIENT, effect.useMs);
+  setWait(ctx, actor.id, SHIELD_PATIENT, ABILITY_RULES.shieldRestMs);
 }
 /**
  * The carried medkit that heals most, the first of equals by id. With `spend` it is used up at once
@@ -187,19 +229,24 @@ export function takeCarriedMedkit(
 
 function end(
   ctx: Context,
-  use: Pick<UseRow, "characterId" | "definitionId">,
-  outcome: "healed" | MedkitInterruption,
+  use: Pick<UseRow, "characterId" | "definitionId"> & { patientId?: string },
+  outcome: "healed" | "treated" | MedkitInterruption,
   healed = 0,
 ) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   ctx.db.medkitUse.characterId.delete(use.characterId);
+  if (use.patientId) {
+    ctx.db.abilityCue.key.delete(abilityKey(use.characterId, TREAT));
+    for (const id of [use.characterId, use.patientId])
+      ctx.db.abilityCue.key.delete(abilityKey(id, SHIELD_PATIENT));
+  }
   const old = ctx.db.medkitWait.characterId.find(use.characterId);
   const waitMs = medkitEffect(use.definitionId)?.waitMs ?? 0;
   const row = {
     characterId: use.characterId,
     sequence: (old?.sequence ?? 0n) + 1n,
     readyMicros:
-      outcome === "healed"
+      outcome === "healed" || outcome === "treated"
         ? now + millisToMicros(waitMs)
         : (old?.readyMicros ?? 0n),
     endedMicros: now,
@@ -245,11 +292,11 @@ export function treatAtOnce(
   characterId: string,
   definitionId: string,
   share: number,
-) {
+): number {
   const now = ctx.timestamp.microsSinceUnixEpoch,
     row = ctx.db.characterVitals.characterId.find(characterId);
-  if (!row) return;
-  const { vitals } = healCharacter(
+  if (!row) return 0;
+  const { vitals, applied } = healCharacter(
     settledVitals(vitalsOf(row), now),
     (medkitEffect(definitionId)?.healAmount ?? 0) *
       medicineOf(ctx, giverId) *
@@ -257,6 +304,7 @@ export function treatAtOnce(
     now,
   );
   ctx.db.characterVitals.characterId.update({ ...row, ...vitals });
+  return applied;
 }
 
 /** Stop a running use now. The medkit is kept and no wait starts; nothing happens without one. */
@@ -324,6 +372,19 @@ function finish(ctx: Context, use: UseRow) {
   const item = ctx.db.inventoryItem.id.find(use.itemId);
   if (!effect || !item || item.definitionId !== use.definitionId)
     return end(ctx, use, "kit");
+  const causationId = `medkit:${use.characterId}@${use.startedMicros}`;
+  if (use.patientId) {
+    const applied = treatAtOnce(
+      ctx,
+      use.characterId,
+      use.patientId,
+      use.definitionId,
+      1,
+    );
+    if (!applied) return end(ctx, use, "full");
+    spendMedkit(ctx, use.characterId, item, causationId);
+    return end(ctx, use, "treated", applied);
+  }
   const row = ctx.db.characterVitals.characterId.find(use.characterId);
   const vitals = settledVitals(row ? vitalsOf(row) : freshVitals(now), now);
   // Regeneration can fill the last points during the 2 s: keep the medkit.
@@ -339,12 +400,7 @@ function finish(ctx: Context, use: UseRow) {
     ctx.db.characterVitals.characterId.update({ ...row, ...healed.vitals });
     ({ applied } = healed);
   }
-  spendMedkit(
-    ctx,
-    use.characterId,
-    item,
-    `medkit:${use.characterId}@${use.startedMicros}`,
-  );
+  spendMedkit(ctx, use.characterId, item, causationId);
   end(ctx, use, "healed", applied);
 }
 /** One medkit leaves the bags, and everything that counts them knows. */
@@ -367,14 +423,23 @@ function spendMedkit(
   if (shipId) markShipFlightDirty(ctx, shipId);
 }
 
+/** Whoever is treated is still there, alive and in reach. Wounds that close by themselves are seen
+ * at the end. */
+function stillBeside(ctx: Context, use: UseRow) {
+  const actor = ctx.db.character.id.find(use.characterId),
+    { treatReachM } = ABILITY_RULES;
+  return (
+    !!actor &&
+    peopleNear(ctx, actor, treatReachM).some(({ id }) => id === use.patientId)
+  );
+}
 /** World tick: stop or finish every running use. Rows last 2 s, so the table stays tiny. */
 export function stepMedkits(ctx: Context) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   for (const use of [...ctx.db.medkitUse.iter()]) {
-    const reason = medkitInterruption(
-      use,
-      condition(ctx, use.characterId, use.itemId),
-    );
+    const reason =
+      medkitInterruption(use, condition(ctx, use.characterId, use.itemId)) ??
+      (use.patientId && !stillBeside(ctx, use) ? "apart" : undefined);
     if (reason) end(ctx, use, reason);
     else if (now >= use.finishMicros) finish(ctx, use);
   }

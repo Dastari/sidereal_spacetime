@@ -26,13 +26,11 @@ import {
   shiftShieldCharge,
 } from "@sidereal/sim/abilities";
 import {
-  SHIELD_OFFSET_M,
   SHIELD_SECTORS,
   healCharacter,
   settledVitals,
   shieldSectorOf,
 } from "@sidereal/sim/combat-damage";
-import { canReachOnDeck } from "@sidereal/sim/construction-collision";
 import { shipToWorld, worldToShip } from "@sidereal/sim/eva";
 import type { FlightEnvelope } from "@sidereal/sim/ifcs";
 import { waitSeconds } from "@sidereal/sim/medkit-use";
@@ -41,15 +39,23 @@ import { partDistanceM } from "@sidereal/sim/ship-defense";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import {
   AIR_CACHE,
+  AIR_HOSE,
   BREAK_LOCK,
   CONVOY,
+  DRONE_FOREMAN,
   EMERGENCY_RESTART,
   OVERCHARGE,
+  SCOOP,
+  SHARED_AIR,
   UMBRELLA,
+  VENT_ARC,
   NUMB,
+  PARTING_SHOT,
   RALLY,
+  TREAT,
   TRIAGE,
   abilityKey,
+  chosen,
   hasTalent,
   pushedParts,
   setWait,
@@ -65,8 +71,8 @@ import {
   setMountAvailability,
   wearComponent,
 } from "./combat-damage";
-import { constructionCollision } from "./construction-doors";
 import { apartM, deckOf } from "./cover";
+import { takeDrones } from "./drone-foreman";
 import { hullBetween } from "./eva";
 import { stepFieldWork } from "./field-bench";
 import { activeDockedCollarPartner } from "./eva-docking";
@@ -110,10 +116,19 @@ import {
   readShipArmament,
   releaseLock,
 } from "./ship-mount-activation";
-import { shieldSectorsOf } from "./ship-shields";
+import { flashShields, shieldSectorsOf } from "./ship-shields";
+import {
+  joinSuits,
+  offerAir,
+  offerScoop,
+  stepLinks,
+  takeScoop,
+  ventArc,
+} from "./skill-links";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { saveAfterburner } from "./shown-figures";
-import { stationPlaceOf, stationReach } from "./station-visit";
+import { clearThrow, peopleNear } from "./people-near";
+import { stationPlaceOf } from "./station-visit";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -392,6 +407,13 @@ const USE: Readonly<
     setWait(ctx, actor.id, id, waitMs);
     wakeShipPower(ctx.db, shipId);
   },
+  [SCOOP](ctx, actor, ability) {
+    if (isShipLockedInTransit(ctx.db, actor.shipId)) fail("You jump already");
+    offerScoop(ctx, actor, ability);
+  },
+  [VENT_ARC]: (ctx, actor, ability, _owned, aim) =>
+    ventArc(ctx, actor, ability, aim),
+  [SHARED_AIR]: offerAir,
   "map-swap"(ctx, actor, { id, lastsMs, waitMs }) {
     const system = ctx.db.worldAdmission.characterId.find(actor.id)?.systemId;
     if (!system) fail("You are not in a system");
@@ -448,27 +470,15 @@ const USE: Readonly<
           updatedMicros: now,
         });
     }
-    // The ripple on the hull that everybody sees: like a hit the shield took, without one.
-    for (const lit of shieldSide(sector)) {
-      const key = actor.shipId + "|" + lit,
-        old = ctx.db.shieldImpact.key.find(key),
-        angle = (lit * Math.PI * 2) / SHIELD_SECTORS;
-      const row = {
-        key,
-        shipId: actor.shipId,
+    flashShields(
+      ctx,
+      actor.shipId,
+      shieldSide(sector).map((lit) => ({
         sector: lit,
-        activatedMicros: now,
-        sequence: old && old.sequence >= now ? old.sequence + 1n : now,
-        localX: -Math.sin(angle),
-        localY: Math.cos(angle),
         strength: after[lit]! / bySector[lit]!.capacityHp,
-        kind: "energy",
         absorbed: Math.max(0, after[lit]! - before[lit]!),
-        offsetM: SHIELD_OFFSET_M,
-      };
-      if (old) ctx.db.shieldImpact.key.update(row);
-      else ctx.db.shieldImpact.insert(row);
-    }
+      })),
+    );
     if (owned.has("shift-shields+")) {
       const focus = {
         shipId: actor.shipId,
@@ -688,25 +698,34 @@ export function readyAbility(
     foot: ready.foot.join(","),
     helm: ready.helm.join(","),
     [seat]: placeAbility(ready[seat], id, args.slot).join(","),
+    choices: ctx.db.abilityReady.characterId.find(actor.id)?.choices ?? "",
   };
   if (ctx.db.abilityReady.characterId.find(actor.id))
     ctx.db.abilityReady.characterId.update(row);
   else ctx.db.abilityReady.insert(row);
 }
 
-/** Living people in reach, the nearest first. */
-const peopleNear = (ctx: Context, actor: Actor, reachM: number) =>
-  (ctx.db.evaBody.characterId.find(actor.id)
-    ? [...ctx.db.evaBody.iter()].flatMap(
-        (eva) => ctx.db.character.id.find(eva.characterId) ?? [],
-      )
-    : [...ctx.db.character.by_ship.filter(actor.shipId)]
-  )
-    .filter((other) => other.id !== actor.id && other.connected)
-    .map((body) => ({ body, far: apartM(ctx, actor, body) ?? Infinity }))
-    .filter(({ body, far }) => far <= reachM && !isDead(ctx, body.id))
-    .sort((a, b) => a.far - b.far || (a.body.id < b.body.id ? -1 : 1))
-    .map(({ body }) => body);
+/** Skills without a button that the player switches on and off. */
+const CHOICES: ReadonlySet<string> = new Set([PARTING_SHOT]);
+export function setSkillChoice(
+  ctx: Context,
+  args: { ability: string; on: boolean },
+) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected) fail("Character unavailable");
+  if (!CHOICES.has(args.ability)) fail("Unknown ability");
+  if (!hasTalent(ctx.db, actor.id, args.ability))
+    fail("Learn this skill first");
+  const old = ctx.db.abilityReady.characterId.find(actor.id),
+    others = listOf(old?.choices).filter((id) => id !== args.ability),
+    choices = [...others, ...(args.on ? [args.ability] : [])].join(",");
+  if (old) ctx.db.abilityReady.characterId.update({ ...old, choices });
+  else
+    ctx.db.abilityReady.insert({
+      ...{ characterId: actor.id, foot: "", helm: "", choices },
+    });
+}
+
 /** The place on the deck where somebody sets a thing down: in front of them, or at their feet when
  * something is in the way. */
 function inFront(ctx: Context, actor: Actor, aim: number) {
@@ -727,37 +746,6 @@ function inFront(ctx: Context, actor: Actor, aim: number) {
     ? ahead(gearAheadM)
     : actor;
   return { x: at.localX, y: at.localY };
-}
-/** Nothing solid stands between two people in reach of each other. */
-function clearThrow(
-  ctx: Context,
-  from: Actor,
-  to: Pick<Actor, "localX" | "localY">,
-  reachM: number,
-) {
-  if (ctx.db.evaBody.characterId.find(from.id)) return true;
-  const place = stationPlaceOf(ctx, from.id);
-  if (place)
-    return stationReach(
-      ctx,
-      place,
-      { deck: place.deck, x: to.localX, y: to.localY },
-      reachM,
-    );
-  const instance = ctx.db.constructionInstance.id.find(from.shipId),
-    deckId = ctx.db.constructionLocation.characterId.find(from.id)?.deckId;
-  if (!instance || !deckId) return false;
-  const at = (body: Pick<Actor, "localX" | "localY">) => ({
-    shipId: instance.id,
-    deckId,
-    position: [body.localX, body.localY] as [number, number],
-  });
-  return canReachOnDeck(
-    constructionCollision(ctx, instance, deckId),
-    at(from),
-    at(to),
-    reachM,
-  );
 }
 /** The open outside door a person aboard stands at, and what a line from it reaches. */
 function lineFrom(ctx: Context, actor: Actor) {
@@ -897,12 +885,22 @@ export function acceptLine(ctx: Context, args: { characterId: string }) {
   reelToDoor(ctx, body, giver.id, line.shipId, line.door.hatch);
   ctx.db.abilityCue.key.delete(offer.key);
 }
-/** Say yes to what the pilot of another ship offers. */
+/** What happens when somebody says yes to an offer made to them alone. */
+const TAKEN: Readonly<
+  Record<string, (ctx: Context, giver: Actor, taker: Actor) => void>
+> = {
+  [SHARED_AIR]: joinSuits,
+  [SCOOP]: takeScoop,
+  [DRONE_FOREMAN]: takeDrones,
+  [UMBRELLA]: (ctx, giver, taker) => join(ctx, UMBRELLA, giver, taker),
+};
+/** Say yes to what somebody else offers with a skill. */
 export function acceptSkillOffer(
   ctx: Context,
   args: { characterId: string; ability: string },
 ) {
-  if (!Object.hasOwn(PACT_REACH_M, args.ability)) fail("Unknown ability");
+  const taken = Object.hasOwn(TAKEN, args.ability) && TAKEN[args.ability];
+  if (!taken && args.ability !== CONVOY) fail("Unknown ability");
   const over = "This offer is over",
     { actor, giver, offer } = offerOf(
       ctx,
@@ -910,11 +908,10 @@ export function acceptSkillOffer(
       args.ability,
       over,
     );
-  if (args.ability === UMBRELLA) {
-    if (offer.target !== actor.id) fail(over);
-    ctx.db.abilityCue.key.delete(offer.key);
-  }
-  join(ctx, args.ability, giver, actor);
+  if (!taken) return join(ctx, CONVOY, giver, actor);
+  if (offer.target !== actor.id) fail(over);
+  ctx.db.abilityCue.key.delete(offer.key);
+  taken(ctx, giver, actor);
 }
 /** Take the map that somebody beside you offers, or from anywhere in the system once they mastered
  * it. It pays no experience. */
@@ -963,6 +960,7 @@ export function stepAbilities(ctx: Context) {
   stepPacts(ctx);
   stepOvercharge(ctx);
   stepFieldWork(ctx);
+  stepLinks(ctx);
   stepNumb(
     ctx,
     (id, damage, cause) =>
@@ -1035,7 +1033,7 @@ export const abilityProjection = t.row("OwnAbilityRow", {
   /** The key it lies on, from 0; -1 when it is not ready. */
   slot: t.i32(),
   readyMicros: t.u64(),
-  /** Slow Dose: a medkit is set in advance. */
+  /** Slow Dose: a medkit is set in advance. A skill without a button: it is switched on. */
   armed: t.bool(),
 });
 export function ownAbilitiesView(ctx: ReadContext) {
@@ -1045,6 +1043,14 @@ export function ownAbilitiesView(ctx: ReadContext) {
   const ready = readyOf(ctx.db, actor.id, owned);
   return [...owned].flatMap((id) => {
     const definition = abilityOf(id);
+    // A choice lies on no key: only whether it is switched on.
+    if (CHOICES.has(id))
+      return [
+        {
+          ...{ ability: id, slot: -1, readyMicros: 0n },
+          armed: chosen(ctx.db, actor.id, id),
+        },
+      ];
     if (!definition) return [];
     const medkit = id === "slow-dose";
     return [
@@ -1085,6 +1091,11 @@ function inReachOfOffer(ctx: ReadContext, giverId: string, id: string) {
     shipsApartM(ctx.db, from, to) <= PACT_REACH_M[CONVOY]!.offer
   );
 }
+/** Signs whose target is people. */
+const NAMES_PEOPLE: ReadonlySet<string> = new Set([
+  ...["cover-me", "throw-medkit", "throw-line", TREAT, AIR_HOSE, SHARED_AIR],
+  ...[SCOOP, "scoop-ready", DRONE_FOREMAN],
+]);
 /** Abilities that work now on bodies the viewer sees, the viewer included, and what somebody out of
  * sight offers to the viewer. */
 export function visibleCuesView(ctx: ReadContext, bodies: Iterable<string>) {
@@ -1098,7 +1109,7 @@ export function visibleCuesView(ctx: ReadContext, bodies: Iterable<string>) {
     ({ characterId, ability }) =>
       characterId !== me!.id &&
       (ability === "throw-line" ||
-        ability === UMBRELLA ||
+        Object.hasOwn(TAKEN, ability) ||
         (ability === CONVOY && inReachOfOffer(ctx, characterId, me!.id)) ||
         (ability === "map-swap" &&
           hasTalent(ctx.db, characterId, "map-swap+"))),
@@ -1108,9 +1119,7 @@ export function visibleCuesView(ctx: ReadContext, bodies: Iterable<string>) {
   // People the viewer does not see are not named as targets, and a marked part shows to nobody
   // but the one who marked it.
   const shown = (ability: string, target: string, by: string) =>
-    ability === "cover-me" ||
-    ability === "throw-medkit" ||
-    ability === "throw-line"
+    NAMES_PEOPLE.has(ability)
       ? listOf(target)
           .filter((id) => seen.has(id))
           .join(",")

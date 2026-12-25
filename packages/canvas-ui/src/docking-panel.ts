@@ -1,5 +1,6 @@
 import type { Rect } from "./layout";
 import { controlHeight } from "./kit/display/layout";
+import { choiceRowHeight, drawSwitch } from "./kit/choices/toggles";
 import { drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
@@ -53,6 +54,8 @@ export interface DockingPanelState {
     tone: "ready" | "wait" | "stop";
     text: string;
     command?: { id: GateCommand; text: string };
+    /** Parting Shot: whether the next jump leaves the guns their power. Only once learned. */
+    guns?: boolean;
   };
   pending: boolean;
   error?: string;
@@ -69,6 +72,8 @@ export interface DockingPanelActions {
   /** Take back the crates that still wait or fly. */
   stopCargo(): void;
   useGate(command: GateCommand): void;
+  /** Parting Shot: keep the guns fed in the next jump. */
+  keepGuns?(on: boolean): void;
 }
 
 const signal: Record<string, string> = {
@@ -157,7 +162,8 @@ export function dockingRevision(
     s.approach?.text,
     numbers && s.approach && readings(s.approach).join(),
     s.cargo && Object.values(s.cargo).join(),
-    s.gate && [s.gate.title, s.gate.text, s.gate.command?.id].join(),
+    s.gate &&
+      [s.gate.title, s.gate.text, s.gate.command?.id, s.gate.guns].join(),
     s.pending,
     s.error,
   ].join("|");
@@ -195,6 +201,12 @@ export function createDockingPanel() {
       const accent = state.gate
         ? gateTones[state.gate.tone]
         : (signal[state.phase] ?? palette.blue);
+      const guns = state.gate?.guns,
+        gunsRow = {
+          label: "Keep the guns fed",
+          description: "Shields drop. Charging takes half as long again",
+        },
+        gunsH = guns === undefined ? 0 : choiceRowHeight(ui, gunsRow) + 8;
       const command = primary(state),
         self = !!state.control && state.phase === "assigned" && !state.flies,
         cargo = state.cargo ? cargoButtons(state.cargo) : [],
@@ -259,6 +271,7 @@ export function createDockingPanel() {
         if (cargoText.length) h += 6;
         if (command || choosing) h += button + 8;
         if (self) h += offer.length * 19 + button + 10;
+        h += gunsH;
         h += 6;
         return {
           w,
@@ -411,6 +424,20 @@ export function createDockingPanel() {
           },
         );
         y += button + 6;
+      }
+      if (guns !== undefined) {
+        drawSwitch(
+          ui,
+          "gate-guns",
+          { x, y, w: inner, h: gunsH - 8 },
+          {
+            ...gunsRow,
+            on: guns,
+            change: (on) => actions.keepGuns?.(on),
+            disabled: state.pending,
+          },
+        );
+        y += gunsH;
       }
       if (choosing) {
         drawButton(

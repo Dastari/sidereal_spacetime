@@ -39,10 +39,14 @@ function draw(
     moveCargo: vi.fn(),
     stopCargo: vi.fn(),
     useGate: vi.fn(),
+    keepGuns: vi.fn(),
   };
   const changed = vi.fn();
   const rect = panel.draw(ui, area, { ...base, ...change }, actions, changed);
-  return { buttons, words, actions, changed, rect };
+  const toggles = new Map(
+    ui.hits.map((hit) => [hit.id, () => void hit.action?.()]),
+  );
+  return { buttons, toggles, words, actions, changed, rect };
 }
 
 it("opens the free berths and asks for one, or for any", () => {
@@ -170,6 +174,25 @@ it("unloads and loads at a cargo bay, and says why crates wait", () => {
   expect(busy.words.join(" ")).toContain("Landing zone full");
   busy.buttons.get("dock-stop")!();
   expect(busy.actions.stopCargo).toHaveBeenCalled();
+});
+
+it("keeps the guns fed in a jump, only for somebody who learned it", () => {
+  const drive = (guns?: boolean) => ({
+    free: [],
+    gate: {
+      ...{ title: "Ready", tone: "ready" as const, text: "To Waypoint.", guns },
+      command: { id: "open" as const, text: "Start jump drive" },
+    },
+  });
+  const without = draw(createDockingPanel(), drive());
+  expect([...without.toggles.keys()]).toEqual([]);
+  const off = draw(createDockingPanel(), drive(false));
+  expect(off.rect.h).toBeGreaterThan(without.rect.h);
+  off.toggles.get("gate-guns")!();
+  expect(off.actions.keepGuns).toHaveBeenCalledWith(true);
+  expect(dockingRevision({ ...base, ...drive(true) })).not.toBe(
+    dockingRevision({ ...base, ...drive(false) }),
+  );
 });
 
 it("paints again only when something readable changes", () => {

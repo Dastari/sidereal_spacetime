@@ -42,6 +42,7 @@ import AcceptMapOfferReducer from "./accept_map_offer_reducer";
 import AcceptShipDockReducer from "./accept_ship_dock_reducer";
 import AcceptSkillOfferReducer from "./accept_skill_offer_reducer";
 import ActivateInventoryHotbarReducer from "./activate_inventory_hotbar_reducer";
+import AimRepairDronesReducer from "./aim_repair_drones_reducer";
 import AnswerLawReducer from "./answer_law_reducer";
 import ApplyShipDraftOperationReducer from "./apply_ship_draft_operation_reducer";
 import ApplySystemMapReducer from "./apply_system_map_reducer";
@@ -241,6 +242,7 @@ import SellContrabandReducer from "./sell_contraband_reducer";
 import SellShipCargoReducer from "./sell_ship_cargo_reducer";
 import SellShipToYardReducer from "./sell_ship_to_yard_reducer";
 import SellShopItemReducer from "./sell_shop_item_reducer";
+import SendRepairDronesReducer from "./send_repair_drones_reducer";
 import SetAfterburnerReducer from "./set_afterburner_reducer";
 import SetArenaAmmoReducer from "./set_arena_ammo_reducer";
 import SetCharacterAppearanceReducer from "./set_character_appearance_reducer";
@@ -265,6 +267,7 @@ import SetShipEngineEnabledReducer from "./set_ship_engine_enabled_reducer";
 import SetShipFireModeReducer from "./set_ship_fire_mode_reducer";
 import SetShipGravityReducer from "./set_ship_gravity_reducer";
 import SetShipInventoryGrantReducer from "./set_ship_inventory_grant_reducer";
+import SetSkillChoiceReducer from "./set_skill_choice_reducer";
 import SetStationShopOpenReducer from "./set_station_shop_open_reducer";
 import SetStationSwitchReducer from "./set_station_switch_reducer";
 import SetSupercruiseReducer from "./set_supercruise_reducer";
@@ -2136,6 +2139,7 @@ const reducersSchema = __reducers(
   __reducerSchema("accept_ship_dock", AcceptShipDockReducer),
   __reducerSchema("accept_skill_offer", AcceptSkillOfferReducer),
   __reducerSchema("activate_inventory_hotbar", ActivateInventoryHotbarReducer),
+  __reducerSchema("aim_repair_drones", AimRepairDronesReducer),
   __reducerSchema("answer_law", AnswerLawReducer),
   __reducerSchema("apply_ship_draft_operation", ApplyShipDraftOperationReducer),
   __reducerSchema("apply_system_map", ApplySystemMapReducer),
@@ -2335,6 +2339,7 @@ const reducersSchema = __reducers(
   __reducerSchema("sell_ship_cargo", SellShipCargoReducer),
   __reducerSchema("sell_ship_to_yard", SellShipToYardReducer),
   __reducerSchema("sell_shop_item", SellShopItemReducer),
+  __reducerSchema("send_repair_drones", SendRepairDronesReducer),
   __reducerSchema("set_afterburner", SetAfterburnerReducer),
   __reducerSchema("set_arena_ammo", SetArenaAmmoReducer),
   __reducerSchema("set_character_appearance", SetCharacterAppearanceReducer),
@@ -2359,6 +2364,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_ship_fire_mode", SetShipFireModeReducer),
   __reducerSchema("set_ship_gravity", SetShipGravityReducer),
   __reducerSchema("set_ship_inventory_grant", SetShipInventoryGrantReducer),
+  __reducerSchema("set_skill_choice", SetSkillChoiceReducer),
   __reducerSchema("set_station_shop_open", SetStationShopOpenReducer),
   __reducerSchema("set_station_switch", SetStationSwitchReducer),
   __reducerSchema("set_supercruise", SetSupercruiseReducer),
