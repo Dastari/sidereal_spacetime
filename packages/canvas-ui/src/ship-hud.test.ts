@@ -443,7 +443,7 @@ test("helm has a separate transit toggle and shows server field velocity", () =>
   expect(slowing.text.mock.calls.map(([v]) => v)).toContain(
     "Slowing · 60.0 km/s",
   );
-  expect(slowing.hit("supercruise")?.action).toBeUndefined();
+  expect(slowing.hit("supercruise").disabled).toBe(true);
 });
 test("helm reports a lit burner and tripped engines", () => {
   const burner = { active: true, locked: false, heat: 0.724 };
