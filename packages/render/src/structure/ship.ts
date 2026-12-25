@@ -24,6 +24,7 @@ import {
   outsideOfStructure,
 } from "@sidereal/sim/structure/build";
 import { structureOfShip } from "@sidereal/sim/structure/from-ship";
+import { floorShade, type FloorShade } from "./floor-shade";
 import type { Hood } from "@sidereal/sim/structure/hood";
 import {
   TEXELS,
@@ -192,6 +193,8 @@ export interface ShipStructureView {
   lamps: readonly Mesh[];
   /** Lamps in the rooms, for the light on what stands beside them. */
   cabinLamps: readonly CabinLamp[];
+  /** Soft shade along its walls, while one walks inside. */
+  shade?: FloorShade;
   setTheme(theme: ShipThemeId): void;
   dispose(): void;
 }
@@ -242,6 +245,7 @@ export function planShipStructure(
     /** The same text means the same structure. */
     key: JSON.stringify(input),
     cockpit: input.cockpit,
+    shade: () => floorShade(input),
     build: () => buildStructure(input),
   };
 }
@@ -554,6 +558,7 @@ export function createShipStructure(
         channel: slot,
         power: 1,
       })),
+    ...(inside && { shade: plan.shade() }),
     setTheme,
     dispose() {
       for (const { mesh } of made) mesh.dispose();
