@@ -8,7 +8,7 @@ import {
   cargoOutOfReach,
   withCargoCarrierApproaches,
 } from "./construction-cargo-access";
-import { crateInStationBeam } from "./cargo-in-beam";
+import { crateInStationBeam, crateSealed } from "./cargo-in-beam";
 import { assertCargoStackMass } from "./construction-cargo-carriers";
 import {
   ownedGameShipAccess,
@@ -376,6 +376,7 @@ export function readCargoBase(
       lifecycle:
         m.lifecycle === "active" &&
         !crateInStationBeam(ctx.db, id) &&
+        !crateSealed(ctx.db, id) &&
         (m.deckId !== OUTSIDE_DECK ||
           !!outside()?.containerIds.includes(m.rootContainerId)) &&
         (at || scope?.kind !== "instance" || !beside())

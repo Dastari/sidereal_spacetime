@@ -1788,6 +1788,7 @@ function scannerFixture(id = "fed.l.bastion") {
   ctx.db.systemBody = rows("id");
   ctx.db.bodyWorldMotion = rows("bodyId");
   ctx.db.stationInstance = rows("stationId");
+  ctx.db.stationPlanHost = rows("stationId");
   ctx.db.constructionFlightCompiled = rows("shipId");
   ctx.db.scannerMarkKey = rows("id");
   ctx.db.scannerMarkKey.insert({ id: 1, value: "server", sinceMicros: 0n });

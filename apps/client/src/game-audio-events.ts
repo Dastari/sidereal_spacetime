@@ -23,6 +23,7 @@ import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { createWorkSounds, type workReadings } from "./train-audio";
 import { gameAudio } from "./game-audio";
+import { createPadSounds, preparePad, type PadVisit } from "./pad-sound";
 import { createFactorySounds } from "./factory-sounds";
 import { createGateSounds, type GateListener } from "./gate-sounds";
 import type { jumpGateScene } from "./jump-gate";
@@ -34,6 +35,7 @@ type Audio = Pick<
   | "mountAudio"
   | "play"
   | "stop"
+  | "callOff"
   | "weapon"
   | "arm"
   | "cancelWeapon"
@@ -80,6 +82,18 @@ export function playReload(
     audio.weapon({ kind: "part", part, profile, characterId, delay }, place);
 }
 
+/** Called only for a validated user selection or an observed contact loss.
+ * A manual close or the automatic berth window is not a target change. */
+export function playTargetChange(
+  play: Audio["play"],
+  from?: string,
+  to?: string,
+) {
+  if (from === to) return;
+  if (!to) play("target-pick", 0.24, 0, 0, 0.76);
+  else if (from) play("target-pick", 0.29);
+  else play("target-inspect", 0.38);
+}
 function battery(id: string): SoundCue {
   if (/missile|torpedo/.test(id)) return "missile";
   if (/laser|beam/.test(id)) return "ship-laser";
@@ -106,13 +120,7 @@ type Feedback = {
   shield?: number;
   tractor?: string;
   crouched?: boolean;
-  berth?: {
-    shipId: string;
-    stationId: string;
-    berthId: string;
-    phase: string;
-    collar: boolean;
-  };
+  berth?: PadVisit & { collar: boolean };
   cruise: boolean;
   weaponDefinitionId?: string;
   locked?: boolean;
@@ -211,6 +219,7 @@ function musicZoneOf(
 export function createWorldSound(audio: Audio = gameAudio) {
   const { play } = audio;
   const work = createWorkSounds(play);
+  const pad = createPadSounds(audio);
   let local: ReturnType<typeof work> = {
     loops: [],
     soon: [],
@@ -411,7 +420,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     previous ? panOf(previous, x, y) : 0,
   );
   const factory = createFactorySounds();
-  const gates = createGateSounds(play, audio.stop);
+  const gates = createGateSounds(play, audio.stop, audio.callOff);
   /** The field of a gate takes hold of the whole hull. A suit that floats free hears nothing. */
   const atGates = (s: SceneState): GateListener => ({
     shipId: s.mountShipId,
@@ -468,6 +477,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       soon.push("field-low", "shield-down", "shield-up", "shield");
     if (s.shipSystems && !s.eva) soon.push("oxygen", "warning");
     soon.push(...(here.soon ?? []), ...(gate.soon ?? []));
+    if (s.seated || s.eva) soon.push("target-inspect", "target-pick");
     if (s.eva) soon.push("magboot", "land", "repressurize");
     else if (!s.seated) {
       soon.push("step", "vault", "crouch", "stand", "hurt", "pickup", "equip");
@@ -532,10 +542,13 @@ export function createWorldSound(audio: Audio = gameAudio) {
       !s.stationWays
     ) {
       if (bay.phase === "hold") soon.push("console");
-      if (bay.phase === "assigned") soon.push("dock-clamp");
-      if (bay.phase === "clamping") soon.push("confirm");
-      if (bay.phase === "docked") soon.push("dock-release");
-      if (bay.collar && bay.phase === "releasing") soon.push("berth-push");
+      if (bay.pad) preparePad(bay.phase, soon);
+      else {
+        if (bay.phase === "assigned") soon.push("dock-clamp");
+        if (bay.phase === "clamping") soon.push("confirm");
+        if (bay.phase === "docked") soon.push("dock-release");
+        if (bay.collar && bay.phase === "releasing") soon.push("berth-push");
+      }
     }
     if (last?.tractor) {
       soon.push("tractor-catch", "tractor-stop");
@@ -582,6 +595,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     // The world is built behind the character screen. Its hum, steps and music
     // wait for Play, so they neither sound there nor slow the first picture.
     if (!s.selfCharacterId || meta.entered === false) {
+      pad();
       local = work(s);
       previous = last = mix = undefined;
       recent.clear();
@@ -597,6 +611,17 @@ export function createWorldSound(audio: Audio = gameAudio) {
       factory.clear();
       walkers.clear();
     }
+    if (s.selfCharacterId !== prev?.selfCharacterId) pad();
+    pad(
+      !s.dead &&
+        !s.eva &&
+        !s.stationWays &&
+        !meta.station &&
+        s.mountShipId === meta.berth?.shipId &&
+        meta.berth?.pad
+        ? meta.berth
+        : undefined,
+    );
     listen(s, meta.cabin);
     local = work(s, meta.work, cabin?.roomAt(0, s.localX, s.localY));
     const eva = s.eva;
@@ -917,7 +942,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       // the station's accepted motion through this berth can move the clamps.
       if (bay.phase === "assigned" && (!same || lastBerth.phase === "hold"))
         play("console", 0.55);
-      else if (same) {
+      else if (same && !bay.pad) {
         if (lastBerth.phase === "assigned" && bay.phase === "clamping")
           play("dock-clamp", 0.58);
         if (lastBerth.phase === "clamping" && bay.phase === "docked")

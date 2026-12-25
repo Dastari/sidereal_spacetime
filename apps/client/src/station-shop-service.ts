@@ -68,6 +68,7 @@ import {
   shelfNow,
   takesMore,
 } from "@sidereal/sim/station-economy";
+import { HAUL_QUEST } from "@sidereal/content/station-hauls";
 import { ORDER_QUEST } from "@sidereal/content/station-orders";
 import {
   bulkOffers,
@@ -84,7 +85,7 @@ import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
 import { tradeOf } from "./shop-trade";
 import { jobsOf } from "./station-jobs";
-import { ordersOf } from "./station-orders";
+import { haulsOf, ordersOf } from "./station-orders";
 import type { StationSpot } from "./component-control-station";
 import { atWarWith, purse } from "./wallet-service";
 
@@ -377,6 +378,7 @@ function openFreight(
           return definition ? [{ id, definition, quantity }] : [];
         },
       ),
+      hauls: haulsOf(connection, (host.now ?? Date.now)()),
       ship:
         shipId &&
         ([...db.ownShips.iter()].find((s) => s.id === shipId)?.name ||
@@ -400,6 +402,38 @@ function openFreight(
           }),
         "loader-seat",
       );
+    },
+    hauls: {
+      take: (haulId) =>
+        void orders.send(
+          "The crate is on your ship. It stands in your quest log.",
+          () =>
+            connection.reducers.takeStationHaul({
+              haulId,
+              operationId: createOperationId(),
+            }),
+          "loader-seat",
+        ),
+      deliver(haulId) {
+        const row = [...db.visibleStationHauls.iter()].find(
+          (h) => h.id === haulId,
+        );
+        void orders.send(
+          row
+            ? `Handed over. You were paid ${moneyText(CREDITS, Number(row.credits))}, and your deposit of ${moneyText(CREDITS, Number(row.deposit))} is back.`
+            : "Handed over.",
+          () =>
+            connection.reducers.deliverStationHaul({
+              haulId,
+              operationId: createOperationId(),
+            }),
+          "loader-seat",
+        );
+      },
+      drop: (haulId) =>
+        void orders.send("Crate given up", () =>
+          connection.reducers.abandonQuest({ questId: HAUL_QUEST + haulId }),
+        ),
     },
     close: host.close,
   });

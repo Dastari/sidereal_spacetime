@@ -1,0 +1,627 @@
+/**
+ * Hauling sealed crates between two stations (#1438). The freight counter gives out a real crate with
+ * real goods off its shelves, for a deposit, and puts it on the cargo grid of the docked ship. At the
+ * freight counter of the other station the goods go on the shelf there, and the deposit comes back with
+ * the fee.
+ *
+ * - The crate is a container of the ship like any other: it weighs, it takes room, it ends up in a
+ *   wreck. Only opening it is refused, for the player and for everything aboard (`cargo-in-beam.ts`).
+ * - Whoever gives it up on the way keeps the goods, as if they had bought them, and never cheaper than
+ *   at the counter. At the station it came from it can be handed back for the whole deposit.
+ * - Money and goods only move through `moveStock` and `changeMoney`, together or not at all.
+ */
+import { SenderError } from "spacetimedb/server";
+import {
+  cargoContainerSpec,
+  findStackedCargoAbove,
+} from "@sidereal/sim/cargo-containers";
+import { CREDITS } from "@sidereal/content/currencies";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import { npcId } from "@sidereal/content/npcs";
+import {
+  HAUL_QUEST,
+  STATION_HAULS as RULES,
+} from "@sidereal/content/station-hauls";
+import { STATION_PLANS } from "@sidereal/content/station-plan";
+import { FREIGHT_SHOP_ID, stationShop } from "@sidereal/content/station-shops";
+import { RULE_LIMITS } from "@sidereal/scripting/rules";
+import {
+  giverShelf,
+  haulCrate,
+  haulOffers,
+  takerShelf,
+} from "@sidereal/sim/station-hauls";
+import { SHOP_ITEM_SOURCE } from "@sidereal/sim/station-shops";
+import { activeCharacterFor } from "./active-character";
+import { crateInStationBeam } from "./cargo-in-beam";
+import { connectedActor } from "./cargo-containers";
+import { markShipFlightDirty } from "./construction-flight-dirty";
+import { cratesOnGrid } from "./grid-storage";
+import { itemDefinitions } from "./item-definitions";
+import { spendItemUnit } from "./medkit-use";
+import { openWork } from "./open-work";
+import { payHaul } from "./progression";
+import { refreshWorkAt } from "./rules/work";
+import { insertShipStock } from "./ship-cargo-operator";
+import { ownShipsHere } from "./ship-cargo-sale";
+import { crateOnGrid } from "./ship-stores-fit";
+import {
+  moveStock,
+  shopPurse,
+  stockedShelves,
+  tradingStations,
+  type StockMove,
+} from "./station-economy";
+import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
+import {
+  requireOpen,
+  servedAt,
+  shopsInView,
+  type Context,
+  type ReadContext,
+} from "./station-shops";
+import { changeMoney } from "./wallet";
+import { periodStarts } from "./world-clock";
+
+type Haul = NonNullable<ReturnType<Context["db"]["stationHaul"]["id"]["find"]>>;
+type Db = Pick<ReadContext, "db">;
+type Actor = ReturnType<typeof connectedActor>;
+const SECOND = 1_000_000n,
+  HOUR = 3_600n * SECOND;
+
+function fail(message: string): never {
+  throw new SenderError(message);
+}
+const nowOf = (ctx: Context) => ctx.timestamp.microsSinceUnixEpoch;
+const planOf = (ctx: Db, stationId: string) =>
+  ctx.db.stationPlanHost.stationId.find(stationId)?.planId ??
+  stationId.replace(/^test:/, "");
+const placeName = (ctx: Db, stationId: string) => {
+  const plan = planOf(ctx, stationId);
+  return STATION_PLANS.find(({ id }) => id === plan)?.name ?? "the station";
+};
+const clerkOf = (ctx: Db, stationId: string) =>
+  npcId(planOf(ctx, stationId), FREIGHT_SHOP_ID);
+const goodsName = ({ definitionId }: Pick<Haul, "definitionId">) =>
+  inventoryDefinition(definitionId).name.toLowerCase();
+const haulName = (ctx: Db, haul: Haul) =>
+  `Haul ${haul.quantity} kg of ${goodsName(haul)} to ${placeName(ctx, haul.toStation)}`;
+const crateOf = (haul: Pick<Haul, "definitionId" | "quantity">) =>
+  haulCrate(inventoryDefinition(haul.definitionId), haul.quantity)!;
+const haulsOf = ({ db }: Db, characterId: string) => [
+  ...(db.stationHaul?.by_character.filter(characterId) ?? []),
+];
+const underWay = ({ db }: Db) => [...db.stationHaul.by_state.filter("taken")];
+
+/** Its crate, with all of the goods still in it. */
+function crateAboard({ db }: Db, haul: Haul) {
+  const crate =
+    haul.containerId && db.shipCargoContainer.id.find(haul.containerId);
+  if (!crate) return undefined;
+  const items = [...db.inventoryItem.by_container.filter(crate.id)];
+  return items.reduce((sum, { quantity }) => sum + (quantity ?? 1), 0) >=
+    haul.quantity
+    ? { crate, items }
+    : undefined;
+}
+/** It stands on the cargo grid of one of these ships. */
+const standsReady = (ctx: Db, haul: Haul, ships: readonly string[]) => {
+  const found = crateAboard(ctx, haul);
+  return found &&
+    ships.includes(found.crate.shipId) &&
+    !crateInStationBeam(ctx.db, found.crate.id) &&
+    cratesOnGrid(ctx.db, found.crate.shipId).some(
+      (g) => g.crate.id === found.crate.id,
+    )
+    ? found
+    : undefined;
+};
+
+function goodsMove(
+  ctx: Context,
+  stationId: string,
+  { definitionId }: Haul,
+  change: number,
+): StockMove {
+  const shelves = stockedShelves(ctx, stationId, planOf(ctx, stationId)),
+    shelf = (change < 0 ? giverShelf : takerShelf)(shelves, definitionId);
+  return {
+    shop: shelf?.shop ?? stationShop(FREIGHT_SHOP_ID, planOf(ctx, stationId))!,
+    offer: shelf?.offer,
+    ware: { definitionId, quality: "common" },
+    change,
+  };
+}
+
+// ----------------------------------------------------------------- the offers
+
+const offersNow = (ctx: Context) => {
+  const now = nowOf(ctx),
+    taken = underWay(ctx);
+  return haulOffers(
+    [...tradingStations(ctx)].flatMap(({ stationId, planId }) =>
+      stationShop(FREIGHT_SHOP_ID, planId) &&
+      ctx.db.stationEconomy.stationId.find(stationId)
+        ? [
+            {
+              stationId,
+              shelves: stockedShelves(ctx, stationId, planId),
+              purse: Number(shopPurse(ctx, stationId, now)),
+            },
+          ]
+        : [],
+    ),
+    (stationId, definitionId) =>
+      taken.reduce(
+        (sum, h) =>
+          h.toStation === stationId && h.definitionId === definitionId
+            ? sum + h.quantity
+            : sum,
+        0,
+      ),
+  ).map((offer) => ({
+    ...offer,
+    id: JSON.stringify([
+      offer.fromStation,
+      offer.toStation,
+      offer.definitionId,
+      offer.quantity,
+    ]),
+  }));
+};
+/** What waits at the counters now. Writes only what is different. */
+function setOffers(ctx: Context) {
+  const { stationHaul } = ctx.db,
+    offers = new Map(offersNow(ctx).map((o) => [o.id, o])),
+    changed = new Set<string>();
+  for (const row of [...stationHaul.by_state.filter("open")]) {
+    const offer = offers.get(row.id);
+    if (
+      offer &&
+      BigInt(offer.credits) === row.credits &&
+      BigInt(offer.deposit) === row.deposit
+    )
+      offers.delete(row.id);
+    else {
+      stationHaul.id.delete(row.id);
+      changed.add(row.fromStation);
+    }
+  }
+  for (const offer of offers.values()) {
+    stationHaul.insert({
+      ...offer,
+      credits: BigInt(offer.credits),
+      deposit: BigInt(offer.deposit),
+      state: "open",
+      characterId: "",
+      containerId: "",
+      takenMicros: 0n,
+      endsMicros: 0n,
+    });
+    changed.add(offer.fromStation);
+  }
+  return changed;
+}
+/** What waits, and the marks over the heads of the clerks. */
+function refresh(ctx: Context, ...stations: string[]) {
+  for (const stationId of new Set([...setOffers(ctx), ...stations]))
+    refreshWorkAt(ctx, stationId);
+}
+
+/** Every ten seconds what is too late or lost, once a minute what waits. */
+let looked = false;
+export function stepStationHauls(ctx: Context, previous: bigint | undefined) {
+  const now = nowOf(ctx),
+    { stationHaul } = ctx.db;
+  if (!stationHaul || !periodStarts(previous, now, 10n * SECOND)) return;
+  for (const haul of underWay(ctx))
+    if (haul.endsMicros <= now) endHaul(ctx, haul, "time");
+    else if (
+      !crateAboard(ctx, haul) ||
+      !ctx.db.character.id.find(haul.characterId)
+    )
+      endHaul(ctx, haul, "lost");
+  if (looked && !periodStarts(previous, now, 60n * SECOND)) return;
+  looked = true;
+  for (const state of ["time", "lost"])
+    for (const haul of [...stationHaul.by_state.filter(state)])
+      if (now - haul.takenMicros > BigInt(RULES.lateHours) * HOUR)
+        stationHaul.id.delete(haul.id);
+  refresh(ctx);
+}
+
+// ------------------------------------------------------------------ the crate
+
+/** Out of the ship and out of the world, with what is in it. */
+function takeCrateOut(
+  ctx: Context,
+  actor: Actor,
+  { crate, items }: NonNullable<ReturnType<typeof crateAboard>>,
+  causationId: string,
+) {
+  const { db } = ctx;
+  if (
+    findStackedCargoAbove(crate.id, [
+      ...db.shipCargoContainer.by_ship.filter(crate.shipId),
+    ]).length
+  )
+    fail("Another crate stands on it. Move that one first");
+  for (const item of items) {
+    db.inventoryItemMembership.itemId.delete(item.id);
+    spendItemUnit(
+      ctx,
+      item,
+      { causationId, actorId: actor.id },
+      "hauled",
+      item.quantity ?? 1,
+    );
+  }
+  db.stationCargoRelease?.containerId.delete(crate.id);
+  db.inventoryContainerScope.containerId.delete(crate.id);
+  db.inventoryContainer.id.delete(crate.id);
+  db.shipCargoContainer.id.delete(crate.id);
+  markShipFlightDirty(ctx, crate.shipId);
+}
+/** Without its seal it is a crate like any other. */
+function openSeal({ db }: Context, containerId: string) {
+  const crate = db.shipCargoContainer.id.find(containerId),
+    box = db.inventoryContainer.id.find(containerId),
+    label = crate && cargoContainerSpec(crate.sizeClass)?.displayName;
+  if (!label) return;
+  db.shipCargoContainer.id.update({
+    ...crate,
+    label,
+    revision: crate.revision + 1n,
+  });
+  if (box) db.inventoryContainer.id.update({ ...box, name: label });
+}
+
+/** It does not arrive. The deposit pays for the goods, and the fee goes back to the shops over there. */
+function endHaul(ctx: Context, haul: Haul, why: "time" | "lost" | "opened") {
+  const { stationHaul, stationEconomy } = ctx.db,
+    event = { actorId: haul.characterId, ref: haul.id, moves: [] };
+  // A station that is gone has no purse.
+  if (stationEconomy.stationId.find(haul.fromStation))
+    moveStock(ctx, haul.fromStation, {
+      ...event,
+      kind: "haul-kept",
+      spent: haul.deposit,
+    });
+  if (stationEconomy.stationId.find(haul.toStation))
+    moveStock(ctx, haul.toStation, {
+      ...event,
+      kind: "haul-missed",
+      back: haul.credits,
+    });
+  openSeal(ctx, haul.containerId);
+  if (why === "opened") stationHaul.id.delete(haul.id);
+  else
+    stationHaul.id.update({
+      ...haul,
+      state: why,
+      containerId: "",
+      takenMicros: nowOf(ctx),
+      endsMicros: 0n,
+    });
+  refresh(ctx, haul.fromStation, haul.toStation);
+}
+
+// ---------------------------------------------------------------- the reducers
+
+interface Request {
+  haulId: string;
+  operationId: string;
+}
+/** The customer at the freight counter of this station. */
+function atCounter(ctx: Context, actor: Actor, stationId: string) {
+  const { place, shop } = servedAt(ctx, actor, FREIGHT_SHOP_ID);
+  if (place.stationId !== stationId) fail("Go to the right station first");
+  requireOpen(ctx, place, shop);
+}
+export function takeStationHaul(
+  ctx: Context,
+  { haulId, operationId: request }: Request,
+) {
+  const { db } = ctx,
+    actor = connectedActor(ctx),
+    operationId = `haul-take:${request}`,
+    receipt = checkStationReceipt(ctx, actor.id, operationId, haulId);
+  if (receipt.replay) return;
+  const offer = offersNow(ctx).find(({ id }) => id === haulId);
+  if (!offer) return fail("This crate is not waiting any more");
+  atCounter(ctx, actor, offer.fromStation);
+  const own = haulsOf(ctx, actor.id);
+  if (own.filter(({ state }) => state === "taken").length >= RULES.most)
+    fail(`You have ${RULES.most} crates on the way. Deliver one first`);
+  const open = openWork(ctx, actor.id);
+  if (open >= RULE_LIMITS.quests)
+    fail(`You have ${open} quests. Finish one, or give one up first`);
+  const ships = ownShipsHere(ctx, actor, offer.fromStation);
+  if (!ships.length) fail("Dock your ship here first");
+  for (const { id, state } of own)
+    if (state !== "taken") db.stationHaul.id.delete(id);
+
+  const now = nowOf(ctx),
+    { sizeClass, stacks } = crateOf(offer),
+    spec = cargoContainerSpec(sizeClass)!,
+    label = `Sealed crate for ${placeName(ctx, offer.toStation)}`;
+  let containerId: string | undefined;
+  // On top of the ship's own crate when that one fills the grid, as in every small ship.
+  for (const onCrates of [false, true])
+    for (const shipId of ships)
+      containerId ??= crateOnGrid(
+        ctx,
+        shipId,
+        [{ sizeClass, label }],
+        onCrates,
+      );
+  if (!containerId)
+    return fail(
+      `No free place on the cargo grid of your ship for a crate of ${spec.footprintCellsX} × ${spec.footprintCellsY} m, ${spec.heightM} m high`,
+    );
+  insertShipStock(
+    ctx,
+    itemDefinitions(ctx),
+    db.inventoryContainer.id.find(containerId)!,
+    db.inventoryContainerScope.containerId.find(containerId)!,
+    stacks.map((stack) => ({ ...stack, definitionId: offer.definitionId })),
+    // Not the work of whoever hauls it.
+    SHOP_ITEM_SOURCE,
+  );
+  const haul = {
+      ...offer,
+      id: ctx.newUuidV4().toString(),
+      credits: BigInt(offer.credits),
+      deposit: BigInt(offer.deposit),
+      state: "taken",
+      characterId: actor.id,
+      containerId,
+      takenMicros: now,
+      endsMicros: now + BigInt(RULES.hours) * HOUR,
+    },
+    event = { actorId: actor.id, ref: haul.id };
+  db.stationHaul.insert(haul);
+  moveStock(ctx, haul.fromStation, {
+    ...event,
+    kind: "haul-sent",
+    moves: [goodsMove(ctx, haul.fromStation, haul, -haul.quantity)],
+  });
+  // Set aside, so that nobody hauls for nothing.
+  moveStock(ctx, haul.toStation, {
+    ...event,
+    kind: "haul-held",
+    moves: [],
+    paid: haul.credits,
+  });
+  const money = changeMoney(ctx, actor, {
+    currency: CREDITS,
+    delta: -haul.deposit,
+    reason: "haul-deposit",
+    operationId,
+    ref: haul.definitionId,
+  });
+  refresh(ctx, haul.fromStation);
+  writeStationReceipt(ctx, {
+    id: receipt.id,
+    actorId: actor.id,
+    stationId: haul.fromStation,
+    operationId,
+    kind: "haul-take",
+    request: haulId,
+    targetId: haul.id,
+    creditsDelta: -haul.deposit,
+    resultingRevision: money.revision,
+  });
+}
+export function deliverStationHaul(
+  ctx: Context,
+  { haulId, operationId: request }: Request,
+) {
+  const actor = connectedActor(ctx),
+    operationId = `haul-deliver:${request}`,
+    receipt = checkStationReceipt(ctx, actor.id, operationId, haulId);
+  if (receipt.replay) return;
+  const haul = ctx.db.stationHaul.id.find(haulId);
+  if (haul?.characterId !== actor.id || haul.state !== "taken")
+    return fail("You have no such crate");
+  if (haul.endsMicros <= nowOf(ctx)) fail("It is too late for this crate");
+  atCounter(ctx, actor, haul.toStation);
+  const found = standsReady(
+    ctx,
+    haul,
+    ownShipsHere(ctx, actor, haul.toStation),
+  );
+  if (!found)
+    return fail("The crate is not on the cargo grid of your docked ship");
+  takeCrateOut(ctx, actor, found, receipt.id);
+  ctx.db.stationHaul.id.delete(haul.id);
+  // There is always room for it, also when others have filled the shelf since.
+  moveStock(ctx, haul.toStation, {
+    kind: "haul-delivered",
+    actorId: actor.id,
+    ref: haul.id,
+    moves: [goodsMove(ctx, haul.toStation, haul, haul.quantity)],
+  });
+  payBack(ctx, actor, haul, operationId);
+  const paid = changeMoney(ctx, actor, {
+    currency: CREDITS,
+    delta: haul.credits,
+    reason: "haul",
+    operationId,
+    ref: haul.definitionId,
+  });
+  payHaul(ctx, actor.id, haulName(ctx, haul), haul.credits);
+  refresh(ctx, haul.toStation);
+  writeStationReceipt(ctx, {
+    id: receipt.id,
+    actorId: actor.id,
+    stationId: haul.toStation,
+    operationId,
+    kind: "haul-deliver",
+    request: haulId,
+    targetId: haulId,
+    creditsDelta: haul.deposit + haul.credits,
+    resultingRevision: paid.revision,
+  });
+}
+const payBack = (ctx: Context, actor: Actor, haul: Haul, operationId: string) =>
+  changeMoney(ctx, actor, {
+    currency: CREDITS,
+    delta: haul.deposit,
+    reason: "haul-back",
+    operationId,
+    ref: haul.definitionId,
+  });
+/** Give it up. Docked where it came from, it goes back on the shelf and the deposit is returned.
+ * Anywhere else the seal opens: the goods are theirs and the deposit is gone. */
+export function dropStationHaul(
+  ctx: Context,
+  characterId: string,
+  haulId: string,
+) {
+  const { db } = ctx,
+    haul = db.stationHaul.id.find(haulId);
+  if (!haul || haul.characterId !== characterId)
+    return fail("You have no such crate");
+  if (haul.state !== "taken") return void db.stationHaul.id.delete(haulId);
+  const actor = db.character.id.find(characterId)!,
+    crate = db.shipCargoContainer.id.find(haul.containerId);
+  if (crate && !db.ship.id.find(crate.shipId))
+    fail("The station has this crate. Load it into your ship first");
+  const back = standsReady(
+    ctx,
+    haul,
+    ownShipsHere(ctx, actor, haul.fromStation),
+  );
+  if (!back) return endHaul(ctx, haul, "opened");
+  takeCrateOut(ctx, actor, back, haulId);
+  db.stationHaul.id.delete(haulId);
+  const event = { actorId: characterId, ref: haulId };
+  const move = goodsMove(ctx, haul.fromStation, haul, -haul.quantity);
+  moveStock(ctx, haul.fromStation, {
+    ...event,
+    kind: "haul-returned",
+    moves: [{ ...move, change: haul.quantity }],
+  });
+  if (db.stationEconomy.stationId.find(haul.toStation))
+    moveStock(ctx, haul.toStation, {
+      ...event,
+      kind: "haul-missed",
+      moves: [],
+      back: haul.credits,
+    });
+  payBack(ctx, actor, haul, `haul-return:${haulId}`);
+  refresh(ctx, haul.fromStation);
+}
+
+// ----------------------------------------------------------------- the people
+
+/** The freight clerk of this station has a crate for this player, or waits for one of theirs. */
+export function haulPeople(
+  ctx: Context,
+  characterId: string,
+  stationId: string,
+) {
+  if (!ctx.db.stationHaul) return [];
+  const own = haulsOf(ctx, characterId).filter((h) => h.state === "taken"),
+    actor = ctx.db.character.id.find(characterId),
+    clerk = clerkOf(ctx, stationId),
+    ships = own.length && actor ? ownShipsHere(ctx, actor, stationId) : [],
+    done = own.find(
+      (h) => h.toStation === stationId && standsReady(ctx, h, ships),
+    );
+  if (done) return [{ npcId: clerk, name: haulName(ctx, done), ready: true }];
+  const open =
+    own.length < RULES.most &&
+    [...ctx.db.stationHaul.by_state.filter("open")].find(
+      (h) => h.fromStation === stationId,
+    );
+  return open
+    ? [{ npcId: clerk, name: haulName(ctx, open), ready: false }]
+    : [];
+}
+
+// ----------------------------------------------------------------------- views
+
+export function visibleStationHauls(ctx: ReadContext) {
+  const seen = shopsInView(ctx),
+    actor = seen && activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor || !seen.shops.some(({ id }) => id === FREIGHT_SHOP_ID)) return [];
+  const { stationId } = seen.place,
+    ships = ownShipsHere(ctx, actor, stationId);
+  return [
+    ...haulsOf(ctx, actor.id).filter(({ state }) => state === "taken"),
+    ...[...ctx.db.stationHaul.by_state.filter("open")].filter(
+      ({ fromStation }) => fromStation === stationId,
+    ),
+  ].map((haul) => ({
+    id: haul.id,
+    fromName: placeName(ctx, haul.fromStation),
+    toName: placeName(ctx, haul.toStation),
+    definitionId: haul.definitionId,
+    quantity: haul.quantity,
+    credits: haul.credits,
+    deposit: haul.deposit,
+    sizeClass: crateOf(haul).sizeClass,
+    state:
+      haul.state === "open"
+        ? "open"
+        : haul.toStation === stationId
+          ? "here"
+          : "away",
+    aboard: haul.state === "taken" && !!standsReady(ctx, haul, ships),
+    endsMicros: haul.endsMicros,
+  }));
+}
+/** The crates of a player as rows of the quest log. */
+export function haulQuests(ctx: Pick<ReadContext, "db" | "sender">) {
+  const own = activeCharacterFor(ctx.db, ctx.sender);
+  if (!own) return [];
+  return haulsOf(ctx, own.id).map((haul) => {
+    const taken = haul.state === "taken",
+      to = placeName(ctx, haul.toStation),
+      shop = stationShop(FREIGHT_SHOP_ID, planOf(ctx, haul.toStation)),
+      there =
+        taken &&
+        !!standsReady(ctx, haul, ownShipsHere(ctx, own, haul.toStation));
+    return {
+      questId: HAUL_QUEST + haul.id,
+      name: haulName(ctx, haul),
+      summary: `The crate stands sealed on the cargo grid of your ship. Hand it over on ${to}${shop ? `, at the ${shop.name}` : ""}, and your deposit of ${haul.deposit.toLocaleString("en-US")} cr comes back with the pay. Give up on the way and the seal opens: the goods are yours, and the deposit is gone. Docked at ${placeName(ctx, haul.fromStation)} you can still give it back.`,
+      // Whoever it is handed to, once it is there.
+      giver: clerkOf(ctx, there ? haul.toStation : haul.fromStation),
+      level: 1,
+      reward: {
+        credits: Number(haul.credits),
+        chitsOf: "",
+        chits: 0,
+        experience: 0,
+        items: [],
+      },
+      state: !taken ? "failed" : there ? "ready" : "active",
+      steps: [
+        {
+          text: `Bring the sealed crate to ${to} and dock there`,
+          done: there,
+          have: 0,
+          of: 0,
+        },
+        ...(there
+          ? [
+              {
+                text: "Hand it over at the freight counter",
+                done: false,
+                have: 0,
+                of: 0,
+              },
+            ]
+          : []),
+      ],
+      leadsTo: `person:${clerkOf(ctx, haul.toStation)}`,
+      music: "",
+      startedMicros: haul.takenMicros,
+      endsMicros: haul.endsMicros,
+      failed: taken ? "" : haul.state,
+    };
+  });
+}
