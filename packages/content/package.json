@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./navigation-operator-activation.generated": "./src/navigation-operator-activation.generated.ts",
     ".": "./src/index.ts",
     "./star-systems": "./src/star-systems.ts",
     "./test-every": "./src/test-every.ts",
