@@ -88,6 +88,8 @@ function battery(id: string): SoundCue {
     : "cannon";
 }
 type Feedback = {
+  /** Unset or true: the player is in the world. False: it loads behind a menu. */
+  entered?: boolean;
   work?: ReturnType<typeof workReadings>;
   station?: boolean;
   systemId?: string;
@@ -484,7 +486,9 @@ export function createWorldSound(audio: Audio = gameAudio) {
       before = last;
     previous = s;
     last = meta;
-    if (!s.selfCharacterId) {
+    // The world is built behind the character screen. Its hum, steps and music
+    // wait for Play, so they neither sound there nor slow the first picture.
+    if (!s.selfCharacterId || meta.entered === false) {
       local = work(s);
       previous = last = mix = undefined;
       recent.clear();

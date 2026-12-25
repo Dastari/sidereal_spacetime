@@ -6220,6 +6220,7 @@ export default function App({
       ? currentShipDamage?.find((d) => d.componentId.startsWith("warp-drive"))
       : undefined;
     worldSound(sceneState.current, {
+      entered: enteredWorld,
       work:
         ready && c && actor?.connected
           ? workReadings(c.db, actor.shipId)
@@ -6367,6 +6368,7 @@ export default function App({
     bindingChange,
     variant,
     warhead,
+    enteredWorld,
   ]);
   const hasActiveBuildQueue =
     ready && !!c && [...c.db.ownShipBuildQueue.iter()].length > 0;
