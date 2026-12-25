@@ -12,6 +12,7 @@ import {
 } from "@sidereal/sim/combat-damage";
 import type { Contact } from "@sidereal/sim/ship-defense";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
+import { DEPOT_IDS } from "@sidereal/content/service-depots";
 import type { StationOutsideItem } from "@sidereal/content/station-plan";
 import {
   STATION_ARM_HEAD_M,
@@ -224,12 +225,11 @@ export function noteStationHit(
   const { stationId, struck = "" } = stationStruck(ctx, contactId) ?? {},
     host = stationId && db.stationPlanHost.stationId.find(stationId),
     owner = db.ship.id.find(shipId)?.owner;
+  if (!stationId || !owner) return;
+  // Everybody knows a depot in open space. It has words, but no guns.
   if (
-    !stationId ||
-    !host ||
-    host.stage === "off" ||
-    !owner ||
-    !stationKnownTo(db, host, owner)
+    !DEPOT_IDS.has(stationId) &&
+    (!host || host.stage === "off" || !stationKnownTo(db, host, owner))
   )
     return;
   const id = `${stationId}/${shipId}`,

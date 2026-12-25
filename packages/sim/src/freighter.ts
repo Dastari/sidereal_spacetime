@@ -20,6 +20,8 @@ export const FREIGHTER = {
   spareS: 20,
   /** Free space it leaves to the station, beyond both hulls. */
   clearanceM: 60,
+  /** So far beyond a corner it aims, to keep its speed there. */
+  beyondM: 120,
   /** Its way begins this far from the middle of the jump gate, clear of every kind of gate. */
   gateM: 390,
   /** A player this near wakes it, and nobody may be so near that they see it appear. */
@@ -102,7 +104,17 @@ export function haulSteering(
   envelope: FlightEnvelope,
   round: (goal: Fix) => Fix | undefined,
 ) {
-  const { turn, throttle } = guidance(ship, round(goal) ?? goal, {
+  // It passes a corner on its way without stopping there: it aims a little beyond it.
+  const corner = round(goal),
+    far = corner && apart(corner, ship),
+    on = far ? (far + FREIGHTER.beyondM) / far : 1,
+    to = corner
+      ? {
+          x: ship.x + (corner.x - ship.x) * on,
+          y: ship.y + (corner.y - ship.y) * on,
+        }
+      : goal;
+  const { turn, throttle } = guidance(ship, to, {
     ...envelope,
     cruiseSpeed: SHIP_FLIGHT_SPEED.forward,
   });
