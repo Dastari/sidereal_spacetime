@@ -84,7 +84,7 @@ it("a line costs material by the metre, all of it comes back, and the standard l
   expect(price).toBeGreaterThan(0);
 
   expect(() => lay(more)).toThrow(/You still need \d+ Wiring/);
-  expect(db().shipServiceRoute.by_ship.filter(shipId)).toHaveLength(0);
+  expect([...db().shipServiceRoute.by_ship.filter(shipId)]).toHaveLength(0);
 
   operator((ctx) =>
     keepFreight(
