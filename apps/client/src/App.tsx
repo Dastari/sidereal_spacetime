@@ -2549,7 +2549,7 @@ export default function App({
             ...[...c.db.visibleTransitGates.iter(), ...stationRows].filter(
               (row) => row.systemId === sharedAdmission?.systemId,
             ),
-            ...(job ? [{ ...job, name: job.lines[0]! }] : []),
+            ...(job?.name ? [job] : []),
           ],
           envelope,
           !!transit,
