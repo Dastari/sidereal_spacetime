@@ -28,13 +28,24 @@ import {
 import { withCockpit } from "./cockpit";
 import { editVessel, PLAYER_PROFILE, type VesselCommand } from "../vessel-edit";
 import { structureOfShip } from "./from-ship";
+import {
+  arcTile,
+  polygonTiles,
+  prefab,
+  rectTiles,
+  room,
+  volume,
+} from "@sidereal/content/prefabs/builders";
 import { areaOf, holds, insetOutline, partsIn } from "./outline";
 import {
   cellKey,
+  endAt,
   layerBounds,
   layerErrors,
   layerHolds,
   sampleLayers,
+  toPlan,
+  type Pt2,
 } from "./layers";
 
 // The player's ships, and those that only others fly.
@@ -625,52 +636,53 @@ it("hangs no light in the air before the teeth when the deck is open", () => {
   expect(count("horn.line", CUT)).toBeLessThan(count("horn.line"));
 });
 
-it("keeps approved ship plan structure layers identical to release/train-40 (except fed.s.petrel-fleet curved seam fix)", () => {
+// Changed on purpose since release 40: fed.s.petrel-fleet (slits in its curved bow), and on every ship the
+// blocks of the roof edge at corners, which end equally high now (#1021).
+it("keeps the layers of the approved ship plans as they are", () => {
   const expected: Record<string, string> = {
-    "fed.s.wren-plan": "7eed012ced71b53d",
-    "fed.m.crest": "23967a8d18f2f64e",
-    "fed.l.bastion": "6bad8a1279ad85ac",
-    "rj.s.jackal": "6c44f3395aacca4b",
-    "rj.m.marauder": "5317485ad9caa3a9",
-    "rj.l.maw": "33f1d5a80ef4878c",
-    "au.s.lumen": "8950e649a033bbc2",
-    "au.m.crescent": "933e82197bb58e81",
-    "au.l.cathedral": "26b119db68286d41",
-    "ind.m.mule": "c65864c008b6ba50",
-    "cry.m.shard": "d93c00f9ae96d0fb",
-    "fed.m.wayfarer": "dc957e052b5f7e04",
-    // Only approved ship whose layers intentionally change: closes the vertical slits on its 3-plate curved bow.
-    "fed.s.petrel-fleet": "a79c417308b58c72",
-    "fed.m.heron-fleet": "a339642da8d1a9d3",
-    "fed.l.kestrel-fleet": "09ebed09053e2256",
-    "fed.l.albatross-fleet": "c13e92368b0b8de3",
-    "fed.m.wayfarer-plan": "32f6de402fb91b73",
-    "fed.s.petrel-plan": "3c37ca525f1dba2c",
-    "fed.m.crest-plan": "410283fd5e1c141c",
-    "fed.l.kestrel-plan": "beaa235e6d349866",
-    "fed.l.bastion-plan": "65678883dfa63927",
-    "au.s.lumen-plan": "1364f32b89fa57fd",
-    "au.m.crescent-plan": "d90c80f1d13f5da5",
-    "au.l.cathedral-plan": "9bbdca5006ac1f14",
-    "ind.m.mule-plan": "425b42a7fc116b32",
-    "cry.m.shard-plan": "bf54dd5c8439eec6",
-    "rj.m.marauder-plan": "7572d5d3ed637225",
-    "fed.m.heron-plan": "bcbe7ff18b2b24bb",
-    "fed.l.albatross-plan": "f89d201fa37271aa",
-    "rj.l.maw-plan": "72b3597b88cdb5b4",
-    "rj.s.jackal-plan": "0f40055cb591d7ab",
-    "cw.s.patrol-plan": "c42144b75bbc9f12",
-    "cw.m.cutter-plan": "e6940f6bcea7c036",
-    "fed.s.shuttle-plan": "17cc88494a0e20a4",
-    "au.s.shuttle-plan": "52a9340a304ea8ad",
-    "rj.s.shuttle-plan": "ad862ea0c6f00af8",
-    "cw.s.shuttle-plan": "afb13fe4159cc5b9",
-    "ind.s.shuttle-plan": "dec8024fa7115de0",
-    "cry.s.shuttle-plan": "43c691d6401e7d8d",
-    "cw.s.patrol": "b2ae055717f0c337",
-    "cw.m.cutter": "0fee308edbf7f6a7",
-    "fed.s.sentinel": "2f1f6b88ec66437e",
-    "fed.s.wren": "e21beecf5c4207f4",
+    "fed.s.wren-plan": "c9ed185e32ad7960",
+    "fed.m.crest": "b95186fafbd1de7e",
+    "fed.l.bastion": "36354257aa80cfad",
+    "rj.s.jackal": "3a8e81eca3366f7b",
+    "rj.m.marauder": "641e4d4be9e5b51b",
+    "rj.l.maw": "0c1afb2b3f074321",
+    "au.s.lumen": "faa22f7bc74b780b",
+    "au.m.crescent": "a93e98c4c5b5db51",
+    "au.l.cathedral": "fe3be7af5a7e518a",
+    "ind.m.mule": "c5bb9a6e5a9ce900",
+    "cry.m.shard": "115983387a8a1d27",
+    "fed.m.wayfarer": "43ee9a429705c6d7",
+    "fed.s.petrel-fleet": "bd658a5da6317863",
+    "fed.m.heron-fleet": "891aefd7c36cbff9",
+    "fed.l.kestrel-fleet": "f0bc1bea90365b89",
+    "fed.l.albatross-fleet": "1bdee8656161250a",
+    "fed.m.wayfarer-plan": "7d9c130b45e2234f",
+    "fed.s.petrel-plan": "8b210928d208474e",
+    "fed.m.crest-plan": "ad8ec80c5455fdb4",
+    "fed.l.kestrel-plan": "7ab41beb80dec984",
+    "fed.l.bastion-plan": "af382a51d1d1403e",
+    "au.s.lumen-plan": "917905df665c21e2",
+    "au.m.crescent-plan": "189ce1bdf3a7df84",
+    "au.l.cathedral-plan": "240c6f400feadaf7",
+    "ind.m.mule-plan": "d4d41dc6ddcac83a",
+    "cry.m.shard-plan": "6c4d1d4110595f74",
+    "rj.m.marauder-plan": "5225cf2b8a1d17b6",
+    "fed.m.heron-plan": "663abbb189b90371",
+    "fed.l.albatross-plan": "c038cf06564246c1",
+    "rj.l.maw-plan": "526d2cd8cb09323b",
+    "rj.s.jackal-plan": "73ec2f6e8e4cdebc",
+    "cw.s.patrol-plan": "142266a048913ba5",
+    "cw.m.cutter-plan": "4e0ee098a3685c49",
+    "fed.s.shuttle-plan": "3cc852d8e3ffa6bc",
+    "au.s.shuttle-plan": "97bf78bd898a34e8",
+    "rj.s.shuttle-plan": "d2855173e5250503",
+    "cw.s.shuttle-plan": "4b5baeb97c208205",
+    "ind.s.shuttle-plan": "8aac2c387a69b510",
+    "cry.s.shuttle-plan": "8a562b1c68fc3dfc",
+    "cw.s.patrol": "97bbf85be8b5b6c5",
+    "cw.m.cutter": "2364f7e521345a84",
+    "fed.s.sentinel": "3589e51de194ee40",
+    "fed.s.wren": "0d75266155cf9f3b",
   };
   const seen = new Set<string>();
   const all = [
@@ -793,6 +805,228 @@ it("builds all 8 slope and convex arc hull tiles cleanly with zero layer errors 
       expect(layerErrors(built.layers), `${id} cut=${cut}`).toEqual([]);
     }
   }
+});
+
+/** Outlines that players can draw (#1021): corners, notches, slopes, curves. */
+const OUTLINES: Record<string, [number, number][]> = {
+  box: [
+    [0, 0],
+    [10, 0],
+    [10, 6],
+    [0, 6],
+  ],
+  smallest: [
+    [0, 0],
+    [3, 0],
+    [3, 3],
+    [0, 3],
+  ],
+  strip: [
+    [0, 0],
+    [12, 0],
+    [12, 2],
+    [0, 2],
+  ],
+  angle: [
+    [0, 0],
+    [12, 0],
+    [12, 5],
+    [5, 5],
+    [5, 10],
+    [0, 10],
+  ],
+  notch: [
+    [0, 0],
+    [12, 0],
+    [12, 6],
+    [7, 6],
+    [7, 5],
+    [6, 5],
+    [6, 6],
+    [0, 6],
+  ],
+  slot: [
+    [0, 0],
+    [12, 0],
+    [12, 8],
+    [7, 8],
+    [7, 5],
+    [6, 5],
+    [6, 8],
+    [0, 8],
+  ],
+  bay: [
+    [0, 0],
+    [12, 0],
+    [12, 8],
+    [8, 8],
+    [8, 5],
+    [5, 5],
+    [5, 8],
+    [0, 8],
+  ],
+  fork: [
+    [0, 0],
+    [12, 0],
+    [12, 3],
+    [4, 3],
+    [4, 7],
+    [12, 7],
+    [12, 10],
+    [0, 10],
+  ],
+  cross: [
+    [4, 0],
+    [8, 0],
+    [8, 4],
+    [12, 4],
+    [12, 8],
+    [8, 8],
+    [8, 12],
+    [4, 12],
+    [4, 8],
+    [0, 8],
+    [0, 4],
+    [4, 4],
+  ],
+  stairs: [
+    [0, 0],
+    [12, 0],
+    [12, 4],
+    [11, 4],
+    [11, 5],
+    [10, 5],
+    [10, 6],
+    [9, 6],
+    [9, 7],
+    [8, 7],
+    [8, 8],
+    [0, 8],
+  ],
+  slopes: [
+    [0, 0],
+    [8, 0],
+    [12, 4],
+    [12, 8],
+    [8, 12],
+    [0, 12],
+  ],
+  needle: [
+    [0, 0],
+    [6, 0],
+    [12, 3],
+    [6, 6],
+    [0, 6],
+  ],
+  "cut corners": [
+    [0, 1],
+    [1, 0],
+    [9, 0],
+    [10, 1],
+    [10, 5],
+    [9, 6],
+    [1, 6],
+    [0, 5],
+  ],
+  "round bow": [],
+  "hollow bow": [],
+  tail: [
+    [0, 0],
+    [10, 0],
+    [10, 3],
+    [14, 3],
+    [14, 4],
+    [10, 4],
+    [10, 7],
+    [0, 7],
+  ],
+};
+describe("hulls that players draw", () => {
+  const bow = (hollow: boolean) => [
+      ...rectTiles(0, 0, 8, 8),
+      arcTile(8, 0, 4, hollow ? "ne" : "se", hollow),
+      arcTile(8, 4, 4, hollow ? "se" : "ne", hollow),
+    ],
+    drawn = Object.entries(OUTLINES).map(([name, corners]) => {
+      const input = structureOfShip(
+        prefab({
+          id: `test.${name.replace(" ", "-")}`,
+          name: "Outline",
+          description: "",
+          faction: "Federation",
+          theme: "federation",
+          sizeClass: "S",
+          role: "Test",
+          volumes: [
+            volume(
+              "hull",
+              "hull",
+              "deck",
+              corners.length ? polygonTiles(corners) : bow(name[0] === "h"),
+            ),
+          ],
+          rooms: [room("a", "Room", "bridge", [0, 0, 12, 12])],
+          mounts: [],
+          armed: [],
+          markings: { name: "ODD", number: "OC-1", emblem: "planet" },
+        } as unknown as Parameters<typeof prefab>[0]),
+        catalog,
+      );
+      return { name, input, ...buildStructure(input) };
+    });
+  it("keeps the lower hull under the ship, also in the thin tip beside a hollow curve", () => {
+    const away = ([x, y]: Pt2, outline: readonly Pt2[]) =>
+      holds(outline, x, y)
+        ? 0
+        : Math.min(
+            ...outline.map(([ax, ay], i) => {
+              const [bx, by] = outline[(i + 1) % outline.length]!,
+                [dx, dy] = [bx - ax, by - ay],
+                t = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy),
+                k = Math.max(0, Math.min(1, t));
+              return Math.hypot(x - ax - k * dx, y - ay - k * dy);
+            }),
+          );
+    for (const { name, input, layers } of drawn)
+      for (const layer of layers) {
+        if (!/^hull\.(keel|throat)$/.test(layer.part)) continue;
+        for (const p of layer.points)
+          for (const end of [0, 1] as const)
+            expect(
+              away(
+                toPlan(layer.frame, endAt(layer, end, p), p[0]),
+                input.volumes[0]!.outline,
+              ),
+              `${name} ${layer.part}`,
+            ).toBeLessThan(0.3);
+      }
+  });
+  it("ends the roof edge equally high on both sides of a corner", () => {
+    for (const { name, input, layers } of drawn) {
+      const ends = layers
+        .filter(({ part, axis }) => part === "roof.rim" && axis === "along")
+        .flatMap((layer) => {
+          const high = Math.max(...layer.points.map((p) => p[1]));
+          return [layer.from, layer.to].map((along, end) => ({
+            at: toPlan(layer.frame, along, 0),
+            high,
+            meets: Boolean(layer.mitre?.[end]),
+          }));
+        });
+      for (const [x, y] of input.volumes[0]!.outline) {
+        const tops = ends
+          .filter(
+            ({ at, meets }) => meets && Math.hypot(at[0] - x, at[1] - y) < 0.04,
+          )
+          .map(({ high }) => high);
+        if (tops.length > 1)
+          expect(
+            Math.max(...tops) - Math.min(...tops),
+            `${name} ${x},${y}`,
+          ).toBeLessThan(1.2);
+      }
+    }
+  });
 });
 
 it("adding a hull tile keeps existing red accent panels, roof paint, and ship name untouched", () => {

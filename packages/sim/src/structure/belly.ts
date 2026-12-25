@@ -25,6 +25,9 @@ interface Belly {
   glazed?: boolean;
   /** A golden line runs round it. */
   gilded?: boolean;
+  /** How far one can go into the ship behind this side before one leaves it again,
+   * texels: little in the thin tip beside a hollow curve. */
+  within?: number;
   /** Keep convex curved-plate seams backed by continuous flank (#940). */
   tightSeam?: boolean;
 }
@@ -72,6 +75,7 @@ export function belly(
     bare,
     glazed,
     gilded,
+    within = 28,
     tightSeam,
   }: Belly,
 ) {
@@ -81,7 +85,7 @@ export function belly(
     high = top + (glazed ? 1.4 : 5.4) - own - (curve ? 0.023 : 0),
     under = top - 5 - own,
     // Round a tight curve the sides behind each other would cross.
-    reach = curve ? 8 : 14,
+    reach = Math.min(curve ? 8 : 14, Math.max(3, within)),
     strip = (
       part: string,
       slot: StructureSlot,
@@ -127,32 +131,36 @@ export function belly(
       ),
     whole: Range = [0, length];
   // What one sees in the gaps, and the keel far inside.
-  strip(
-    "hull.throat",
-    "secondary",
-    [
-      [12, foot + 2],
-      // Below the floor: a way in runs over it.
-      [12, Math.min(top + 0.5, 1.5)],
-      [2.6, Math.min(top + 0.5, 1.5)],
-      [2.6, foot + 6],
-    ],
-    whole,
-    { skip: "<>" },
-  );
-  strip(
-    "hull.keel",
-    "secondary",
-    [
-      [28, top - deep],
-      [28, foot + 1],
-      [9, foot + 1],
-      [9, top - deep + 2],
-      [11, top - deep],
-    ],
-    whole,
-    { skip: "<>" },
-  );
+  const back = Math.min(12, within);
+  if (back > 5)
+    strip(
+      "hull.throat",
+      "secondary",
+      [
+        [back, foot + 2],
+        // Below the floor: a way in runs over it.
+        [back, Math.min(top + 0.5, 1.5)],
+        [2.6, Math.min(top + 0.5, 1.5)],
+        [2.6, foot + 6],
+      ],
+      whole,
+      { skip: "<>" },
+    );
+  const keel = Math.min(28, within);
+  if (keel > 14)
+    strip(
+      "hull.keel",
+      "secondary",
+      [
+        [keel, top - deep],
+        [keel, foot + 1],
+        [9, foot + 1],
+        [9, top - deep + 2],
+        [11, top - deep],
+      ],
+      whole,
+      { skip: "<>" },
+    );
   if (gilded && glazed)
     strip(
       "hull.trim",

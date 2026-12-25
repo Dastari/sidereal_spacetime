@@ -1,8 +1,8 @@
 /** Geometry of the outline of a hull: corners, curves, and plates that fit in it. */
 import { hash01 } from "@sidereal/content/construction-grammar";
-import { TEXELS, type Pt2 } from "./layers";
+import { TEXELS, toPlan, type Pt2 } from "./layers";
 import { type Range } from "./input";
-import { turnOf, lengthOf } from "./pen";
+import { frameOf, turnOf, lengthOf } from "./pen";
 
 /** How an outline turns at the start of side `i`; positive at an outer corner. */
 export function bendAt(outline: readonly Pt2[], i: number) {
@@ -62,6 +62,34 @@ export const holds = (outline: readonly Pt2[], x: number, y: number) => {
   });
   return odd;
 };
+/** How far a strip behind side `i` can reach into the ship and stay inside of it, at
+ * most `most` texels. In the thin tip beside a hollow curve that is very little. */
+export function roomBehind(
+  outlines: readonly (readonly Pt2[])[],
+  outline: readonly Pt2[],
+  i: number,
+  ends: Range,
+  most: number,
+) {
+  const a = outline[i]!,
+    b = outline[(i + 1) % outline.length]!,
+    length = lengthOf(a, b) * TEXELS,
+    frame = frameOf(a, b);
+  for (let by = 2; by <= most; by += 2)
+    for (const along of [ends[0] * by, length / 2, length + ends[1] * by])
+      if (
+        !outlines.some((o) => holds(o, ...toPlan(frame, along, by))) &&
+        // A mitred end lies right on the line between two sides.
+        !outlines.some((o) =>
+          holds(
+            o,
+            ...toPlan(frame, along + Math.sign(length / 2 - along) * 0.5, by),
+          ),
+        )
+      )
+        return by - 2;
+  return most;
+}
 /** Rectangles that fill a set of tiles; `sizes` in order of preference. */
 export function fillTiles(
   tiles: Iterable<string>,

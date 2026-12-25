@@ -19,7 +19,7 @@ import {
   depthOf,
   octagon,
 } from "./pen";
-import { bendAt, curveAt, mitreOf, SMOOTH, holds } from "./outline";
+import { bendAt, curveAt, mitreOf, roomBehind, SMOOTH, holds } from "./outline";
 import { hullDoor } from "./doors";
 import { belly } from "./belly";
 import { ARMOUR, armourBay, armourBays, armourChin } from "./armour";
@@ -678,6 +678,13 @@ export function hullSides(
         // Many sides of a curve reach under the ship at one place.
         own: own + (curve ? 0.0011 * i : 0),
         low: sideMounts(input, a, b, z0 + 8),
+        within: roomBehind(
+          input.volumes.map((v) => v.outline),
+          outline,
+          i,
+          ends,
+          28,
+        ),
         bare: heavy,
         ...(slanted?.upright && { glazed: true, gilded: !!input.crystals }),
         ...(heavy &&
@@ -758,7 +765,7 @@ export function hullSides(
               : from + 1.37,
           hi =
             to > length - 0.01
-              ? length - Math.max(1.41, -ends[1] * ARMOUR + 1.41)
+              ? length - Math.max(1.41, ends[1] * ARMOUR + 1.41)
               : to - 1.41,
           board = named.get(i),
           wings = wingsOn(input, volume, a, b),
