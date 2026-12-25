@@ -10,6 +10,7 @@ import { hostedStation } from "@sidereal/sim/station-structure";
 import {
   groundItemDetails,
   stationObjectDetails,
+  shipLineDetails,
   stationOutsideDetails,
 } from "./station-objects";
 
@@ -104,6 +105,13 @@ describe("stationObjectDetails / groundItemDetails / stationOutsideDetails (#742
     );
     expect(belt?.name).toBe("Belt sorter");
     expect(belt?.actions).toEqual([]);
+
+    // The same line aboard a ship, where there is no station around it (#1536).
+    const aboard = shipLineDetails(stationThingId("belt", "line-1#1"), {
+      lines: baseInput.lines,
+      from: { x: 52.5, y: 54.5 },
+    });
+    expect(aboard).toMatchObject({ name: "Belt sorter", distance: 3 });
 
     const crate = stationObjectDetails(
       stationThingId("crate", "line-1#0:iron-ore"),

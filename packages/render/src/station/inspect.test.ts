@@ -81,6 +81,8 @@ function stand(x: number, y: number, deck = 2) {
   const machines: { id: string; meshes: Mesh[] }[] = [];
   let blocked = false,
     aiming = false,
+    /** What is drawn is a ship and no station. */
+    onShip = false,
     /** A camera of the station right under the cursor. */
     eye: { id: string; at: number; near: number; broken: boolean } | undefined;
   const onChange = vi.fn(),
@@ -115,7 +117,8 @@ function stand(x: number, y: number, deck = 2) {
     canvas as unknown as HTMLCanvasElement,
     ship,
     {
-      vessel: () => vessel,
+      vessel: () => (onShip ? undefined : vessel),
+      aboard: () => onShip,
       deckId: () => undefined,
       drones: { cursor: () => undefined, parts: () => undefined },
       crew: () => ({
@@ -161,6 +164,7 @@ function stand(x: number, y: number, deck = 2) {
     inspector,
     screen,
     floorM,
+    board: () => (onShip = true),
     block: (on: boolean) => (blocked = on),
     aim: (on: boolean) => (aiming = blocked = on),
     hang: (next: typeof eye) => (eye = next),
@@ -350,6 +354,32 @@ describe("looking at things on a station", () => {
     s.point(s.screen(s.x, s.y - 1, 1));
     s.wait(200);
     expect(s.inspector.state().hover).toBeUndefined();
+  });
+  it("finds a machine built aboard a ship, where the ship finds its own things (#1536)", () => {
+    const s = atDoor(),
+      box = CreateBox("press", { size: 0.6 }, s.scene),
+      id = stationThingId("machine", "press");
+    box.position.set(s.x, s.floorM + 1, -(s.y - 1));
+    box.material = new PBRMaterial("steel", s.scene);
+    s.machines.push({ id: "press", meshes: [box] });
+    s.scene.render();
+    s.board();
+    const on = s.screen(s.x, s.y - 1, 1),
+      beside = s.screen(s.x + 1.5, s.y - 1, 1);
+    s.point(on);
+    expect(s.canvas.dataset.prefabObject).toBe(id);
+    expect(s.inspector.pick(on)).toBe(id);
+    // The doors and the rest are looked for by the ship itself, and what it
+    // found under the cursor stays named when the machine is let go.
+    expect(s.inspector.pick(beside)).toBeUndefined();
+    s.canvas.dataset.prefabObject = "prefab:door";
+    s.point(beside);
+    s.wait(200);
+    expect(s.inspector.state().hover).toBeUndefined();
+    expect(s.canvas.dataset.prefabObject).toBe("prefab:door");
+    s.inspector.select(id);
+    s.wait(16);
+    expect(s.inspector.state().selected).toBe(id);
   });
   it("outlines under the cursor only what has an action, and selects all", () => {
     const s = atDoor(),

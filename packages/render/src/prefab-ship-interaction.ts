@@ -714,6 +714,18 @@ const holds = ({ min, max }: Box, at: Vector3) =>
  * Object picking of a prefab ship's placed objects in the current view (deck cut-away:
  * modules, furniture, doors, hull-side parts; flight: exterior parts). Only the selected object gets an outline.
  */
+/** Names what the cursor is on for the HUD. The ship and its production lines
+ * each look for their own things, so nobody wipes out what the other found. */
+export function markPointed(
+  canvas: HTMLCanvasElement,
+  before: string | undefined,
+  id: string | undefined,
+) {
+  if (!canvas.dataset) return;
+  if (id || (canvas.dataset.prefabObject ?? "") === (before ?? ""))
+    canvas.dataset.prefabObject = id ?? "";
+}
+
 export function createPrefabObjectPicker(
   scene: Scene,
   canvas: HTMLCanvasElement,
@@ -872,10 +884,11 @@ export function createPrefabObjectPicker(
   }
   const hover = (id: string | undefined) => {
     if (id === hoverId) return;
+    const before = hoverId;
     hoverId = id;
     // Hovered object id for assistive tooling and browser reviews (presentation only). The
     // HUD owns the canvas cursor and shows its themed "interact" pointer while this is set.
-    if (canvas.dataset) canvas.dataset.prefabObject = id ?? "";
+    markPointed(canvas, before, id);
   };
   let pointer: { x: number; y: number } | undefined;
   const move = (event: PointerEvent) => {

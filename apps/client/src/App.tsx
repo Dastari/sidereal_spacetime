@@ -309,6 +309,7 @@ import {
   STATION_THING_PREFIX,
   groundItemDetails,
   stationObjectDetails,
+  shipLineDetails,
   stationOutsideDetails,
 } from "./station-objects";
 import {
@@ -2287,7 +2288,11 @@ export default function App({
             ),
             rackSlots: c.db.visibleRackSlots.iter(),
           })
-        : (() => {
+        : (shipLineDetails(selectedObject, {
+            lines: factoryLines ?? [],
+            from: { x: actor.localX, y: actor.localY },
+          }) ??
+          (() => {
             const pose = c.db.visibleShipMotion.shipId.find(actor.shipId);
             const from = evaBody
               ? { x: evaBody.x, y: evaBody.y }
@@ -2315,7 +2320,7 @@ export default function App({
               }),
               from,
             });
-          })()
+          })())
       : undefined;
   const storageSelection = storageOf(selectedObject);
   const propellantSource =
