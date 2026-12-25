@@ -10,6 +10,7 @@ import {
   weaponSupplySummary,
 } from "@sidereal/content/weapon-ammunition";
 import { HIT_DIRECTION } from "@sidereal/content/first-shot";
+import { stoppedReload } from "@sidereal/sim/abilities";
 import { anglesOf } from "@sidereal/sim/first-shot";
 import { uiTheme } from "@sidereal/ui/theme";
 import type { InventoryState } from "./inventory";
@@ -324,6 +325,14 @@ export function carriedRefills(
   }, 0);
 }
 
+/** A reload in page time, from the energy the gun had when it began. */
+export interface ReloadReading {
+  from: number;
+  startedAt: number;
+  until: number;
+  /** Half Load: the reload key stops it early. */
+  canStop?: boolean;
+}
 export function combatSupplyLine(
   weapon: {
     definitionId?: string;
@@ -334,12 +343,25 @@ export function combatSupplyLine(
     /** Rounds that a stopped reload left with the gun (Half Load), as energy. */
     kept?: number;
     note?: string;
+    reload?: ReloadReading;
   },
   inventory?: InventoryState,
+  now = performance.now(),
 ) {
+  const { reload } = weapon,
+    reloading = !!reload && now < reload.until;
+  // The server counts a gun as full from the start of its reload. Show the rounds that are in.
+  const energy = reloading
+    ? stoppedReload(
+        reload.from,
+        weapon.energy,
+        weapon.shotCost,
+        (now - reload.startedAt) / (reload.until - reload.startedAt),
+      )
+    : weapon.energy;
   const supply = weaponSupplySummary(
     weapon.definitionId ?? "",
-    weapon.energy,
+    energy,
     weapon.capacity,
     weapon.shotCost,
   );
@@ -357,8 +379,8 @@ export function combatSupplyLine(
     ...(kept ? [kept + " kept"] : []),
     ...(remaining ? [remaining + " spare"] : []),
   ];
-  const status = weapon.note?.startsWith("Reloading")
-    ? weapon.note
+  const status = reloading
+    ? "Reloading…" + (reload.canStop ? " · R stop" : "")
     : finite && remaining !== undefined
       ? spares.length
         ? [...spares, "R reload"].join(" · ")
@@ -367,7 +389,8 @@ export function combatSupplyLine(
   return {
     text: count + (status ? " · " + status : ""),
     ratio: supply.current / Math.max(1, supply.max),
-    empty: weapon.energy < weapon.shotCost,
+    empty: energy < weapon.shotCost,
+    reloading,
     suffix: finite ? supply.calibreShortLabel : "",
   };
 }

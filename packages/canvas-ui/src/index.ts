@@ -240,6 +240,7 @@ import { actionText, drawText, textWidth, nameText } from "./kit/display/text";
 import { drawBanner } from "./kit/overlays/toast";
 import {
   combatSupplyLine,
+  type ReloadReading,
   createCombatFeedback,
   type CombatHitFeedback,
   type BodyCompass,
@@ -408,8 +409,10 @@ export type GameUIState = {
     shotCost: number;
     /** What a stopped reload left with the gun (Half Load). */
     kept?: number;
-    /** Second line: reloading, the weapon's mode, or "not yet usable" for held tools. */
+    /** Second line: the weapon's mode, or "not yet usable" for held tools. */
     note?: string;
+    /** The reload that runs now. */
+    reload?: ReloadReading;
     /** The latest accepted shot's authoritative result (damage number feedback). */
     lastHit?: CombatHitFeedback;
   };
@@ -2509,8 +2512,8 @@ export function createGameUI(
     else if (showCombat && state.combat) {
       const r = weapon;
       const reading = combatSupplyLine(state.combat, state.inventory);
-      const waiting =
-        reading.empty || state.combat.note?.startsWith("Reloading");
+      const waiting = reading.empty || reading.reloading;
+      if (reading.reloading) ui.wake(80);
       drawPlate(ui, r, { passive: true });
       drawText(
         ui,

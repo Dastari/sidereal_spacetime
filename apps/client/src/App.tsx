@@ -371,7 +371,7 @@ import {
   createRosterReader,
   plainError,
 } from "./character-roster";
-import { combatNote, trackReload } from "./combat-status";
+import { combatNote, createReloadClock } from "./combat-status";
 import {
   objectDetails,
   interactionAction,
@@ -623,8 +623,7 @@ export default function App({
   entryBlocked.current = !enteredWorld;
   const pausedRef = useRef(false);
   // HUD-only reload label timing (see combat-status.ts).
-  const reloadingUntil = useRef(0);
-  const reloadSeen = useRef<bigint | undefined>(undefined);
+  const reloadClock = useRef(createReloadClock());
   const medkitClock = useRef(createMedkitClock());
   const abilityClock = useRef(createAbilityClock());
   const repairClock = useRef(createHandRepairClock());
@@ -2317,7 +2316,16 @@ export default function App({
           (row) => row.characterId === actor.id,
         )
       : undefined;
-  trackReload(ownCombatAction, reloadingUntil, reloadSeen);
+  const reloadNow = reloadClock.current.read(
+    ownCombatAction,
+    combat?.weaponItemId
+      ? {
+          itemId: combat.weaponItemId,
+          definitionId: combat.weaponDefinitionId,
+          energy: combat.energy,
+        }
+      : undefined,
+  );
   // Skills at work on bodies in view, own included.
   const abilityCues =
     c && ready && actor?.connected ? [...c.db.visibleAbilityCues.iter()] : [];
@@ -2949,11 +2957,9 @@ export default function App({
       note: combatNote(
         combat?.weaponDefinitionId,
         heldHandheld,
-        ownCombatAction,
-        reloadingUntil.current,
-        performance.now(),
         combat?.weaponItemId,
       ),
+      reload: reloadNow && { ...reloadNow, canStop: learned("half-load") },
       energy: combat?.energy ?? 0,
       capacity: combat?.capacity ?? 0,
       shotCost: combat?.shotCost ?? 0,
@@ -7165,7 +7171,7 @@ export default function App({
                   (liveState.uiState.combat?.spares !== 0 || row.kept > 0) &&
                   !!rules?.reloadMs,
                 // The view shows a reloading weapon as full; hold fire until it completes.
-                reloading: reloadingUntil.current > performance.now(),
+                reloading: reloadClock.current.now(),
               }
             : undefined,
         };

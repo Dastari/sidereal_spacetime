@@ -151,6 +151,18 @@ it("only counts compatible carried spares and hides fractional magazine energy",
       ...{ shotCost: 8, kept: 50, spares: 0 },
     }).text,
   ).toBe("0 / 12 rounds · 6 kept · R reload");
+  // The server has the gun full already: the line counts the rounds that are in.
+  const half = combatSupplyLine(
+    {
+      ...{ definitionId: "compact-pistol", energy: 100, capacity: 100 },
+      ...{ shotCost: 8, spares: 0 },
+      reload: { from: 4, startedAt: 1000, until: 2000, canStop: true },
+    },
+    undefined,
+    1500,
+  );
+  expect(half.text).toBe("6 / 12 rounds · Reloading… · R stop");
+  expect(half.reloading).toBe(true);
   const cell = combatSupplyLine(
     { definitionId: "beam-rifle", energy: 138, capacity: 150, shotCost: 12 },
     inventory,
