@@ -143,7 +143,10 @@ export function writeStation(
     fail("Someone is on the station");
   if (
     moved &&
-    [...(db.stationBerthClaim?.by_station.filter(args.stationId) ?? [])].length
+    // A ship that was let go flies by itself; its claim ends once it is away.
+    [...(db.stationBerthClaim?.by_station.filter(args.stationId) ?? [])].some(
+      ({ phase }) => phase !== "departing",
+    )
   )
     fail("A ship is docked at the station or on its way to a berth");
   if (

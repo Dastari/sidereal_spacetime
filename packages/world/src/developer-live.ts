@@ -788,9 +788,10 @@ function requireEmptyStation({ ctx: { db } }: Work, host: Host) {
   );
   if (people.length)
     fail(`${listed(people.map((p) => p.name))} is on ${host.name}`);
-  const ships = [...db.stationBerthClaim.by_station.filter(host.stationId)].map(
-    ({ shipId }) => shipName(db, shipId),
-  );
+  // A ship that was let go flies by itself, and its claim ends once it is away.
+  const ships = [...db.stationBerthClaim.by_station.filter(host.stationId)]
+    .filter(({ phase }) => phase !== "departing")
+    .map(({ shipId }) => shipName(db, shipId));
   if (ships.length)
     fail(`${listed(ships)} is docked at ${host.name} or on its way there`);
 }
