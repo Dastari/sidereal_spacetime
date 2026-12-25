@@ -45,6 +45,7 @@ export function berthDye(name: string, signal: readonly number[]) {
 }
 
 const linen = new Set([
+  "solid-linen",
   "fabric_blue",
   "fabric_white",
   "x_quarters_mattress",

@@ -467,6 +467,25 @@ function sourceMaterialIdentity(
 }
 
 /** Own imported materials/textures until all candidate draws have been disposed. */
+const DECK_LINEN = new Set([
+  "fabric_blue",
+  "fabric_white",
+  "x_quarters_mattress",
+  "x_quarters_blue_fold",
+  "x_lounge_can_red",
+]);
+const DECK_CABIN_BOUNCE_MATS = new Set([
+  "primary",
+  "secondary",
+  "metal",
+  "trim",
+]);
+const isDeckRoomFitting = (piece: string) =>
+  piece.startsWith("prop.props_") ||
+  piece === "medical.infusion" ||
+  piece.startsWith("module.console.") ||
+  piece === "module.crew-bunk.sm";
+
 export async function loadAuthoredStudy(
   scene: Scene,
   pieces: readonly AuthoredPieceInput[],
@@ -490,6 +509,9 @@ export async function loadAuthoredStudy(
     /** Merge static uncoated equipment surfaces (even with UVs) into the
      * shared `solid` finish batch. Safe on flight banks without cabin lights. */
     mergeStaticSolid?: boolean;
+    /** Merge static deck equipment surfaces while preserving exact `CabinBounce`,
+     * `reactor-bounce`, `sheltered`, and spinning `rotor` boundaries. */
+    mergeDeckStatic?: boolean;
     /** Source-pinned reusable object metadata; independent of scene and placement names. */
     assetLighting?: ReadonlyMap<string, AuthoredAssetLighting>;
     /** Optional grammar clipping/deformation, after the native node and instance transforms.
@@ -699,6 +721,16 @@ export async function loadAuthoredStudy(
           definition.alphaMode !== "BLEND" &&
           pooled.name === original.name;
         const coated = !!options.paintKit?.has(piece.id);
+        const deckLinen =
+          !!options.mergeDeckStatic &&
+          !joint &&
+          isDeckRoomFitting(piece.id) &&
+          DECK_LINEN.has(original.name);
+        const deckCabinBounce =
+          !!options.mergeDeckStatic &&
+          !joint &&
+          isDeckRoomFitting(piece.id) &&
+          DECK_CABIN_BOUNCE_MATS.has(original.name);
         // A moving part has one mesh for all its solid colours and finishes.
         // Surfaces that get the panel texture, lamps and glass stay apart.
         // Static untextured/uncoated equipment surfaces share the same solid
@@ -706,8 +738,11 @@ export async function loadAuthoredStudy(
         const fixed =
           !joint &&
           (options.mergeStaticSolid
-            ? /^(drive|module|prop)\./.test(piece.id)
-            : !data.uvs && /^(module|prop\.cabin)\./.test(piece.id));
+            ? /^(drive|module|prop|reactor)\./.test(piece.id)
+            : options.mergeDeckStatic
+              ? !deckCabinBounce &&
+                /^(drive|module|prop|reactor)\./.test(piece.id)
+              : !data.uvs && /^(module|prop\.cabin)\./.test(piece.id));
         const solid =
           (joint || fixed) &&
           paint &&
@@ -716,7 +751,9 @@ export async function loadAuthoredStudy(
             : undefined;
         const familyKey =
           solid !== undefined
-            ? solidKey(pooled)
+            ? deckLinen
+              ? canonical(["solid-linen", solidKey(pooled)])
+              : solidKey(pooled)
             : paint
               ? paintFamily(
                   pooled,
@@ -727,7 +764,7 @@ export async function loadAuthoredStudy(
         pieceTriangles += data.indices.length / 3;
         importedPrimitives++;
         for (const row of placements) {
-          const region = batchRegions.get(row.object) ?? "";
+          let region = batchRegions.get(row.object) ?? "";
           // Only the luminous nozzle inserts need independent throttle. Keep
           // the housing and its paint batched across identical engines.
           const drive =
@@ -741,6 +778,24 @@ export async function loadAuthoredStudy(
             row.object.startsWith("mount:") &&
             /^emit_.@gun/.test(original.name);
           const ownLamp = drive || gunLamp;
+          if (options.mergeDeckStatic && !joint && !ownLamp) {
+            if (/^(emit_.*@|scr_|SR_tex|trace\.)/.test(original.name)) {
+              region = "deck-emit";
+            } else if (
+              piece.id.startsWith("reactor.") &&
+              /^(core\.|ion$|alarm$)/.test(original.name)
+            ) {
+              region = "reactor-emit";
+            } else if (deckLinen) {
+              region = "deck-linen";
+            } else if (solid !== undefined && region.includes('"away"')) {
+              region =
+                piece.id.startsWith("drive.") &&
+                (original.name === "blue" || original.name === "hazard")
+                  ? "deck-solid-ext"
+                  : "deck-solid";
+            }
+          }
           // The orbital pigment and ORM maps set the finish for these
           // coated paints. Colour is per vertex. Keep each moving joint,
           // mount, receiver region and uncoated surface independent.
@@ -787,11 +842,18 @@ export async function loadAuthoredStudy(
             original.name === "glass_canopy" &&
             options.paintKit.has(piece.id) &&
             !pooled.subSurface.isRefractionEnabled;
+          const flatCabinGlass =
+            !!options.mergeDeckStatic &&
+            original.name === "glass_cab" &&
+            !pooled.subSurface.isRefractionEnabled;
+          const isReactorRotor = original.name === "rotor";
           const batchKey = joint
             ? canonical([compatibleKey, row.object, joint])
-            : definition.alphaMode === "BLEND" && !bow
-              ? `${compatibleKey}:${sortGroup}:${part.sourceId}:${part.indexStart}`
-              : compatibleKey;
+            : isReactorRotor
+              ? canonical([compatibleKey, row.object, "rotor"])
+              : definition.alphaMode === "BLEND" && !bow && !flatCabinGlass
+                ? `${compatibleKey}:${sortGroup}:${part.sourceId}:${part.indexStart}`
+                : compatibleKey;
           let group = groups.get(batchKey);
           if (!group) {
             // Keep static solid batches on their own `ShipFinishes` material
@@ -809,7 +871,13 @@ export async function loadAuthoredStudy(
             const material =
               shared ??
               (ownLamp || familyKey
-                ? pooled.clone(solid !== undefined ? "solid" : pooled.name)
+                ? pooled.clone(
+                    solid !== undefined
+                      ? deckLinen
+                        ? "solid-linen"
+                        : "solid"
+                      : pooled.name,
+                  )
                 : pooled);
             if (familyKey && !shared) {
               material.albedoColor.set(1, 1, 1);
