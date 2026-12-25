@@ -3,7 +3,9 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -11,6 +13,7 @@ import { Plane } from "@babylonjs/core/Maths/math.plane";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import { itemModel } from "@sidereal/content/item-models";
+import { placedTileSize } from "@sidereal/content/construction-grammar";
 import {
   prefabOrigin,
   type PrefabComponentCatalog,
@@ -22,6 +25,11 @@ import {
   type VesselCommand,
 } from "@sidereal/sim/vessel-edit";
 import { studyMaterials } from "./crew/crew-study-materials";
+import {
+  dressHologramMeshes,
+  type HologramDressing,
+  type HologramState,
+} from "./hologram-dress";
 import type { PrefabShipBinding } from "./prefab-ship-interaction";
 import type { PrefabShipView } from "./prefab-ship/ship-view";
 
@@ -42,6 +50,9 @@ type Flight = {
   carryingPiece?: boolean;
   quality?: string;
 };
+type RepairStageTarget =
+  | { kind: "hull"; cell: [number, number] }
+  | { kind: "component"; mountId: string };
 type StagePayload = {
   target: [number, number, number];
   origin: [number, number, number];
@@ -51,6 +62,7 @@ type StagePayload = {
   kind: string;
   paused: boolean;
   commands?: VesselCommand[];
+  repair?: RepairStageTarget;
 };
 type BoxBounds = {
   minX: number;
@@ -169,6 +181,83 @@ function buildPieceDiffDoc(
     offsetX: ly - my,
     offsetZ: -(mx - lx),
   };
+}
+
+/** Builds a minimal ShipPrefabDocumentV1 containing ONLY the damaged/destroyed hull section
+ * or component being restored in `repair`, aligned to `liveDoc` for bottom-up reveal. */
+function buildRepairPieceDoc(
+  liveDoc: ShipPrefabDocumentV1,
+  repair: RepairStageTarget,
+):
+  | {
+      doc: ShipPrefabDocumentV1;
+      offsetX: number;
+      offsetZ: number;
+    }
+  | undefined {
+  if (repair.kind === "hull") {
+    const [cx, cy] = repair.cell;
+    const hullVol = liveDoc.volumes.find(
+      (v) => v.kind === "hull" && (v.deck ?? 0) === 0,
+    );
+    if (!hullVol) return undefined;
+    const tile = hullVol.tiles.find((t) => {
+      const [w, h] = placedTileSize(t);
+      return cx >= t.x && cx < t.x + w && cy >= t.y && cy < t.y + h;
+    });
+    const repairTile = tile ?? {
+      shape: "square" as const,
+      x: cx,
+      y: cy,
+      rot: 0 as const,
+      reflected: false,
+    };
+    const pieceDoc: ShipPrefabDocumentV1 = {
+      ...liveDoc,
+      id: liveDoc.id,
+      volumes: [
+        {
+          ...hullVol,
+          spine: undefined,
+          logo: undefined,
+          tiles: [repairTile],
+        },
+      ],
+      rooms: [],
+      edges: [],
+      mounts: [],
+      mountTiles: undefined,
+      skylights: [],
+      markings: { ...liveDoc.markings, name: "" },
+      logic: undefined,
+      fixtures: [],
+    };
+    const [lx, ly] = prefabOrigin(liveDoc);
+    const [mx, my] = prefabOrigin(pieceDoc);
+    return { doc: pieceDoc, offsetX: ly - my, offsetZ: -(mx - lx) };
+  }
+
+  const mount = liveDoc.mounts.find((m) => m.id === repair.mountId);
+  if (!mount) return undefined;
+  const mountTiles = mount.tile
+    ? liveDoc.mountTiles?.filter((t) => t.id === mount.tile)
+    : undefined;
+  const pieceDoc: ShipPrefabDocumentV1 = {
+    ...liveDoc,
+    id: `repair-piece:${liveDoc.id}`,
+    volumes: [],
+    rooms: [],
+    edges: [],
+    mounts: [mount],
+    mountTiles: mountTiles?.length ? mountTiles : undefined,
+    skylights: [],
+    markings: { ...liveDoc.markings, name: "" },
+    logic: undefined,
+    fixtures: [],
+  };
+  const [lx, ly] = prefabOrigin(liveDoc);
+  const [mx, my] = prefabOrigin(pieceDoc);
+  return { doc: pieceDoc, offsetX: ly - my, offsetZ: -(mx - lx) };
 }
 
 /** Creates 4 thin horizontal edge bars forming an open rectangle (no solid fill). */
@@ -311,6 +400,8 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
       clipPlane: Plane;
       clonedMaterials: Material[];
       pieceView?: PrefabShipView;
+      holoMeshes: AbstractMesh[];
+      hologram?: HologramDressing;
       disposed: boolean;
       stamp: number;
     }
@@ -338,10 +429,18 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
   function dropStage(st: {
     disposed: boolean;
     pieceView?: PrefabShipView;
+    holoMeshes: AbstractMesh[];
+    hologram?: HologramDressing;
     clonedMaterials: Material[];
     root: TransformNode;
   }) {
     st.disposed = true;
+    st.hologram?.dispose();
+    st.hologram = undefined;
+    for (const mesh of st.holoMeshes) {
+      if (!mesh.isDisposed()) mesh.dispose();
+    }
+    st.holoMeshes.length = 0;
     st.pieceView?.dispose();
     for (const mat of st.clonedMaterials) mat.dispose();
     st.clonedMaterials.length = 0;
@@ -556,18 +655,21 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
       bounds: defaultBoundsOf(payload),
       clipPlane: new Plane(0, 1, 0, 0),
       clonedMaterials: [],
+      holoMeshes: [],
       disposed: false,
       stamp,
     };
     stages.set(key, entry);
 
-    // Load the real game model of the section/mount being built so it is revealed bottom-up.
-    if (binding && payload.kind !== "remove" && payload.commands?.length) {
-      const diff = buildPieceDiffDoc(
-        binding.doc,
-        payload.commands,
-        binding.catalog,
-      );
+    // Load the real game model of the section/mount being built or repaired so it reveals bottom-up.
+    if (
+      binding &&
+      payload.kind !== "remove" &&
+      (payload.commands?.length || payload.repair)
+    ) {
+      const diff = payload.repair
+        ? buildRepairPieceDoc(binding.doc, payload.repair)
+        : buildPieceDiffDoc(binding.doc, payload.commands!, binding.catalog);
       if (diff) {
         modelAnchor.position.set(diff.offsetX, 0, diff.offsetZ);
         void import("./prefab-ship/ship-view")
@@ -597,7 +699,8 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
               maxZ = -Infinity;
             parent.computeWorldMatrix(true);
             const invParent = parent.getWorldMatrix().clone().invert();
-            for (const mesh of modelAnchor.getChildMeshes()) {
+            const sourceMeshes = modelAnchor.getChildMeshes();
+            for (const mesh of sourceMeshes) {
               mesh.isPickable = false;
               const role = (mesh.metadata as { role?: string } | null)?.role;
               const isShadowOrDecal =
@@ -624,6 +727,32 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
                 if (cloned) mesh.material = cloned;
               }
               if (!mesh.isEnabled() || mesh.getTotalVertices() === 0) continue;
+              // Clone the real piece geometry for the upper missing hologram projection.
+              let holoClone: Mesh | null = null;
+              if (mesh instanceof InstancedMesh) {
+                holoClone = mesh.sourceMesh.clone(
+                  `holo:${mesh.name}`,
+                  mesh.parent,
+                  true,
+                );
+                if (holoClone) {
+                  holoClone.position.copyFrom(mesh.position);
+                  holoClone.scaling.copyFrom(mesh.scaling);
+                  if (mesh.rotationQuaternion) {
+                    holoClone.rotationQuaternion =
+                      mesh.rotationQuaternion.clone();
+                  } else {
+                    holoClone.rotation.copyFrom(mesh.rotation);
+                  }
+                }
+              } else if (mesh instanceof Mesh) {
+                holoClone = mesh.clone(`holo:${mesh.name}`, mesh.parent, true);
+              }
+              if (holoClone) {
+                holoClone.isPickable = false;
+                holoClone.setEnabled(true);
+                entry.holoMeshes.push(holoClone);
+              }
               mesh.computeWorldMatrix(true);
               const worldCorners =
                 mesh.getBoundingInfo().boundingBox.vectorsWorld;
@@ -636,6 +765,22 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
                 minZ = Math.min(minZ, lc.z);
                 maxZ = Math.max(maxZ, lc.z);
               }
+            }
+            if (entry.holoMeshes.length) {
+              const holoState: HologramState = payload.paused
+                ? "paused"
+                : payload.repair
+                  ? "repairing"
+                  : "building";
+              entry.hologram = dressHologramMeshes({
+                scene,
+                meshes: entry.holoMeshes,
+                name: key,
+                cuttingHeight: entry.bounds.minY,
+                progress: payload.progress,
+                state: holoState,
+                timeMs: performance.now(),
+              });
             }
             if (
               Number.isFinite(minX) &&
@@ -714,7 +859,7 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
         if (bay.buildStageJson) {
           try {
             const payload = JSON.parse(bay.buildStageJson) as StagePayload;
-            const stageSig = `${bay.deviceId}|${payload.kind}|${JSON.stringify(payload.commands ?? payload.target)}|${binding?.doc.id ?? ""}`;
+            const stageSig = `${bay.deviceId}|${payload.kind}|${JSON.stringify(payload.repair ?? payload.commands ?? payload.target)}|${binding?.doc.id ?? ""}`;
             let st = stages.get(bay.deviceId);
             if (st && st.stageSig !== stageSig) {
               dropStage(st);
@@ -746,6 +891,23 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
             st.clipPlane.normal.copyFrom(tmpWorldUp);
             st.clipPlane.d = -Vector3.Dot(tmpWorldCut, tmpWorldUp);
             for (const mat of st.clonedMaterials) mat.clipPlane = st.clipPlane;
+
+            // Update upper missing-piece hologram projection behind the shared dressHologramMeshes hook.
+            if (st.hologram) {
+              const holoState: HologramState = payload.paused
+                ? "paused"
+                : payload.repair
+                  ? "repairing"
+                  : "building";
+              st.hologram.update({
+                cuttingHeight: cutY,
+                cutPoint: tmpWorldCut,
+                cutNormal: tmpWorldUp,
+                progress: prog,
+                state: holoState,
+                timeMs: now,
+              });
+            }
 
             // Thin outline ONLY for the still-missing upper portion (cutY .. maxY).
             const outlineBottomY = Math.max(b.minY, cutY);

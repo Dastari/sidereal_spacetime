@@ -733,7 +733,7 @@ export function ownRepairBays(ctx: Read) {
   });
 }
 
-function repairMount(
+export function repairMount(
   ctx: Context,
   shipId: string,
   id: string,
