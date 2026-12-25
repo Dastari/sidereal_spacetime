@@ -187,7 +187,7 @@ function batteryNotice({ low, level }: { low: boolean; level: number }) {
 export const NO_POWER_NOTICE = {
   title: "The ship has no power",
   lines: [
-    "Doors still open. Weight, air supply and engines are off.",
+    "Doors still open. Gravity, air supply and engines are off.",
     "Go to a reactor and hold the key shown there to start it by hand.",
   ],
 };
