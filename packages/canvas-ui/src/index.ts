@@ -101,6 +101,7 @@ import {
 } from "./docking-panel";
 import { drawStepper, drawBearing } from "./glass-controls";
 import type { CanvasServiceView } from "./ship-systems";
+import { drawShipTrouble, type ShipTroubleState } from "./ship-trouble";
 import { logicalUiScale } from "@sidereal/ui/theme";
 import { createKitGalleryWindow } from "./kit/gallery-window";
 import { onboardingCopy } from "./onboarding-copy";
@@ -322,6 +323,8 @@ export type GameUIState = {
   progress?: ProgressState;
   zones?: readonly string[];
   contextNotice?: ContextNotice;
+  /** Damage of the ship around the player, worst first, and the repair going on. */
+  shipTrouble?: ShipTroubleState;
   accountKind?: "oidc" | "development";
   /** Account tab: signed-in name, status line and whether a character transfer applies. */
   account?: { name: string; note: string; transfer: boolean };
@@ -518,6 +521,9 @@ export type GameUIActions = FireActions &
     useAbility?: (ability: string) => void;
     readyAbility?: (ability: string, slot: number) => void;
     acceptMap?: (characterId: string) => void;
+    /** Patch a broken part or a hole by hand; the id is that of its trouble. */
+    patchShip?(targetId: string): void;
+    cancelShipRepair?(): void;
     /** Stop the medkit in use. The medkit is kept. */
     cancelMedkit?: () => void;
     selectShipWeapon?: (group: ShipWeaponGroup) => void;
@@ -1032,6 +1038,8 @@ export function createGameUI(
     else if (navVisible) navVisible = false;
     else if (state.inventory?.medkit?.use && actions.cancelMedkit)
       return actions.cancelMedkit();
+    else if (state.shipTrouble?.work && actions.cancelShipRepair)
+      return actions.cancelShipRepair();
     else menu = !menu;
     actions.sound?.(menu ? "open" : "close");
     change();
@@ -2245,15 +2253,32 @@ export function createGameUI(
         },
       );
     }
+    // The left side below the top row: first the damage, then the berth.
+    let leftTop = topHud.bottom + 10;
+    if (showStatus && state.connected && state.vitals?.state !== "dead") {
+      const trouble = drawShipTrouble(
+        ui,
+        { x: 12, y: leftTop, w: w - 24, h: status.y - leftTop - 8 },
+        state.shipTrouble,
+        {
+          patch: actions.patchShip && ((id) => currentActions.patchShip?.(id)),
+          cancel: () => currentActions.cancelShipRepair?.(),
+          open: hasShipSystems()
+            ? () => actions.openService?.("ship-systems")
+            : undefined,
+        },
+      );
+      if (trouble) leftTop = trouble.y + trouble.h + 8;
+    }
     let berthPanel: Rect | undefined;
-    if (berth && actions.docking && topHud.bottom + 180 < status.y)
+    if (berth && actions.docking && leftTop + 170 < status.y)
       berthPanel = docking.draw(
         ui,
         {
           x: 12,
-          y: topHud.bottom + 10,
+          y: leftTop,
           w: w - 24,
-          h: status.y - topHud.bottom - 18,
+          h: status.y - leftTop - 8,
         },
         berth,
         actions.docking,

@@ -6,6 +6,7 @@ import {
   type ComponentDirectory,
   type ShipSystemsState,
 } from "./ship-systems";
+import { troublePage } from "./ship-trouble-gallery";
 
 function makeSampleState(
   initialTab: "Hull" | "Mounts" | undefined,
@@ -23,7 +24,31 @@ function makeSampleState(
   let socketedName: string | undefined;
   let error = "";
 
+  let reactor = 0;
   const directory = (): ComponentDirectory => [
+    ...(reactor < 1
+      ? [
+          {
+            id: "part:mount:reactor",
+            group: "Hull" as const,
+            name: "Fusion reactor",
+            status: `${reactor > 0 ? "Damaged" : "Broken"} · 1.2 m`,
+            details: [],
+            links: [],
+            ports: [],
+            partRepair: {
+              targetId: "mount:reactor",
+              condition: reactor,
+              distanceM: 1.2,
+              reachM: 4,
+              kitsNeeded: 3,
+              kitsHave: patchKits,
+              patchS: 12,
+              repairS: 9,
+            },
+          },
+        ]
+      : []),
     ...(integrityA < 1
       ? [
           {
@@ -46,6 +71,7 @@ function makeSampleState(
                   ? "No patch kit in your bag or aboard"
                   : undefined,
               materialNote: `1 PATCH KIT · YOU HAVE ${patchKits}`,
+              patchS: integrityA > 0 ? undefined : 5,
             },
           },
         ]
@@ -186,6 +212,12 @@ function makeSampleState(
         error = "";
         invalidate();
       },
+      workByHand: (_targetId, withKits) => {
+        if (withKits) patchKits -= 3;
+        reactor = withKits ? 1 : 0.05;
+        error = "";
+        invalidate();
+      },
       refuel: (_containerId, litres) => {
         const poured = Math.min(
           litres,
@@ -292,7 +324,8 @@ const skills: KitPage = {
 
 export const pages: readonly KitPage[] = [
   skills,
+  troublePage,
   page("fuel", "Ship refuelling", undefined),
-  page("hull", "Hand hull repair", "Hull"),
+  page("hull", "Repair by hand", "Hull"),
   page("mounts", "Fit ship parts", "Mounts"),
 ];
