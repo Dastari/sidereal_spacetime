@@ -33,7 +33,8 @@ export function engineHouse(
       out: number,
       look: Look & { cut?: number } = {},
     ) => {
-      const top = Math.min(v[1], cut);
+      // Where walls are cut, the lid of the lamp lies a hair under the block round it.
+      const top = Math.min(v[1], cut - (slot === "accent" ? 0.4 : 0));
       if (top - v[0] < 1) return;
       pen.box(
         part,
@@ -89,7 +90,7 @@ export function engineHouse(
       block("hull.pod", "accent", at(3.4, 9.8), [z0 + 0.6, z1 - 1.2], 26.2, {
         cut: 3,
       });
-      light("emit_b", at(5.6, 7.6), [z0 + 3, z1 - 3.6], 26.2);
+      light("emit_a", at(5.6, 7.6), [z0 + 3, z1 - 3.6], 26.2);
     } else {
       // Ribs that give off heat.
       const n = heavy ? 3 : 4,
@@ -123,6 +124,12 @@ export function engineHouse(
         [z1 + 7, z1 + 13],
         { skip: "<" },
       );
-    light("emit_b", [m - 7, m + 7], [z1 + 3.6, z1 + 5.2], 21);
+    light(
+      // One colour round a clean engine; miners like their green signal.
+      clean ? "emit_a" : "emit_b",
+      [m - 7, m + 7],
+      [z1 + 3.6, z1 + 5.2],
+      21,
+    );
   }
 }

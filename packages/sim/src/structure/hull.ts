@@ -760,6 +760,7 @@ export function hullSides(
         own,
         patched: input.patched,
         steel: input.works === "heavy",
+        pod,
       },
       /** Heavy blocks from one mount or corner to the next. */
       armour = (from: number, to: number) => {
@@ -806,6 +807,7 @@ export function hullSides(
             }
             const long = !wing && v - u >= 76,
               want = {
+                pod,
                 cargo: !wing && v - u >= 44 && !seen.has(`cargo:${half}`),
                 sign: long && !!input.front && !seen.has(`sign:${half}`),
                 slogan:
