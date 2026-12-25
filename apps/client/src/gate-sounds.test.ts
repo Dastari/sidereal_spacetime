@@ -44,7 +44,7 @@ it.each([
   "ends the %s charge on entry even if the first frame is late",
   (look, key, duration) => {
     const play = vi.fn(),
-      sounds = createGateSounds(play, vi.fn());
+      sounds = createGateSounds(play, vi.fn(), vi.fn());
     sounds.moment(scene(look, "alignment", 2.5), listener);
     expect(sounds.update(listener).soon).toEqual([
       key,
@@ -77,7 +77,7 @@ it.each([
 it("waits through an extended charge and releases the correct gate on interruption", () => {
   const play = vi.fn(),
     stop = vi.fn(),
-    sounds = createGateSounds(play, stop);
+    sounds = createGateSounds(play, stop, vi.fn());
   sounds.moment(scene("ring", "charging", 9, 2), listener);
   const start = 9 + 1.5 + aboardAt("ring") - 7.1;
   sounds.moment(scene("ring", "charging", 9, start - 0.1), listener);
@@ -89,16 +89,17 @@ it("waits through an extended charge and releases the correct gate on interrupti
 
 it("does not replay a charge already in view on joining", () => {
   const play = vi.fn(),
-    sounds = createGateSounds(play, vi.fn());
+    sounds = createGateSounds(play, vi.fn(), vi.fn());
   sounds.moment(scene("halves", "charging", 4, 0.1), listener);
   sounds.moment(scene("halves", "charging", 4, 0.2), listener);
   expect(play).not.toHaveBeenCalled();
 });
 
-it("fits a late lead-in and schedules the drive strike on the shared crossing between frames", () => {
+it("fits a late lead-in and hands the drive strike over before the crossing, once for each frame", () => {
   const play = vi.fn(),
     stop = vi.fn(),
-    sounds = createGateSounds(play, stop);
+    callOff = vi.fn(),
+    sounds = createGateSounds(play, stop, callOff);
   const frame = (phase: "build-up" | "travel" | "exit", at?: number) => {
     const leaving =
       phase === "build-up" ||
@@ -132,29 +133,36 @@ it("fits a late lead-in and schedules the drive strike on the shared crossing be
   frame("build-up", -1.45);
   expect(play).toHaveBeenCalledTimes(1);
   expect(play.mock.calls[0][5].waveRemaining).toBeCloseTo(1.45);
+  const strikes = () =>
+    play.mock.calls.flatMap(([cue, , , delay, , from]) =>
+      from.strike ? [[cue, from.strike, +delay.toFixed(3)]] : [],
+    );
+  // It waits for its moment from the first frame on, however slow the next one is.
+  frame("build-up", -0.4);
   frame("build-up", -0.03);
-  expect(play.mock.calls[1][3]).toBeCloseTo(0.03);
   frame("travel", 0.01);
+  frame("travel", 0.05);
   frame("travel", -0.61);
-  frame("exit", -0.5);
-  frame("exit", -0.055);
-  expect(play.mock.calls[3][3]).toBeCloseTo(0.055);
-  frame("exit", 0.01);
-  expect(play.mock.calls.map(([cue]) => cue)).toEqual([
-    "jump-pull",
-    "drive-enter",
-    "jump-front",
-    "drive-exit",
+  frame("exit", 0.4);
+  expect(strikes()).toEqual([
+    ["drive-enter", "launch", 0.4],
+    ["drive-enter", "launch", 0.03],
+    ["drive-enter", "launch", 0],
+    ["drive-exit", "exit", 0.61],
   ]);
+  expect(callOff).not.toHaveBeenCalled();
   frame("build-up");
   frame("build-up", -0.48);
+  // The drive lost its power.
+  frame("build-up");
+  expect(callOff).toHaveBeenCalledExactlyOnceWith("drive-enter");
   sounds.clear();
   expect(stop).toHaveBeenCalledWith("jump-pull");
 });
 
 it("hears a disclosed remote wave just once through the hull and never from a free suit", () => {
   const play = vi.fn(),
-    sounds = createGateSounds(play, vi.fn());
+    sounds = createGateSounds(play, vi.fn(), vi.fn());
   const moment = (at: number, who: Parameters<typeof sounds.moment>[1]) =>
     sounds.moment(
       {
@@ -177,15 +185,18 @@ it("hears a disclosed remote wave just once through the hull and never from a fr
     );
   for (const who of [{ placeOf: () => undefined }, listener]) {
     sounds.moment({ gates: [], waves: [] }, who);
-    for (const at of [-0.62, -0.52, 0, 0.1]) moment(at, who);
+    for (const at of [-0.62, 0, 0.1]) moment(at, who);
   }
   expect(play.mock.calls.map(([cue]) => cue)).toEqual([
     "jump-front",
     "drive-exit",
+    "drive-exit",
   ]);
   sounds.moment({ gates: [], waves: [] }, listener);
   moment(0.11, listener);
-  expect(play).toHaveBeenCalledTimes(2);
+  expect(play).toHaveBeenCalledTimes(3);
   expect(play.mock.calls[1][1]).toBeLessThan(0.5);
-  expect(play.mock.calls[1][5]).toMatchObject({ who: "remote", muffle: 0.6 });
+  expect(play.mock.calls[1][5]).toMatchObject({
+    ...{ who: "remote", muffle: 0.6, strike: "remote" },
+  });
 });

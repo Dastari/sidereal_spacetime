@@ -33,6 +33,7 @@ type Audio = Pick<
   | "mountAudio"
   | "play"
   | "stop"
+  | "callOff"
   | "weapon"
   | "arm"
   | "cancelWeapon"
@@ -394,7 +395,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     previous ? panOf(previous, x, y) : 0,
   );
   const factory = createFactorySounds();
-  const gates = createGateSounds(play, audio.stop);
+  const gates = createGateSounds(play, audio.stop, audio.callOff);
   /** The field of a gate takes hold of the whole hull. A suit that floats free hears nothing. */
   const atGates = (s: SceneState): GateListener => ({
     shipId: s.mountShipId,

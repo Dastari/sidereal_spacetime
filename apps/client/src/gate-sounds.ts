@@ -13,9 +13,9 @@ import { DEFAULT_TRANSIT_DURATIONS_MICROS } from "@sidereal/sim/transit-gate";
 import type { jumpGateScene } from "./jump-gate";
 import { falloff } from "./station-sounds";
 
-// Give Web Audio the last fraction of a second to hit the shared instant
-// between frames. A new arrival without a visible approach is immediate.
-const SCHEDULE_S = 0.075;
+// The strike is handed to Web Audio this long before the shared instant, and moved there while it waits:
+// a slow frame at the crossing neither delays nor swallows it. Without a visible approach it is immediate.
+const SCHEDULE_S = 0.65;
 
 type Scene = ReturnType<typeof jumpGateScene>;
 type Gate = NonNullable<Scene>["gates"][number];
@@ -69,6 +69,7 @@ export function createGateSounds(
     from?: SoundFrom,
   ) => void,
   stop: (cue: SoundCue) => void,
+  callOff: (cue: SoundCue) => void,
 ) {
   let scene: Scene,
     live = false;
@@ -91,45 +92,46 @@ export function createGateSounds(
     };
   }
 
+  const strikeOf = ({ kind, drive }: JumpWave): SoundCue =>
+    `${drive ? "drive" : "jump"}-${kind === "leave" ? "enter" : "exit"}`;
   function waveSound(
     w: JumpWave,
     previous: JumpWave | undefined,
     listener: GateListener,
   ) {
-    const leaving = w.kind === "leave",
-      lead = w.at < -SCHEDULE_S;
-    if (lead) {
-      if (previous || w.at > -0.12) return;
-    } else if ((previous && previous.at >= -SCHEDULE_S) || w.at > 0.1) return;
-    // On a remote drive the position first arrives part way through the
-    // sweep. Join at that offset and keep the impact on the landing.
-    const impact = w.drive
-      ? leaving
-        ? "drive-enter"
-        : "drive-exit"
-      : leaving
-        ? "jump-enter"
-        : "jump-exit";
-    const cue = lead ? (leaving ? "jump-pull" : "jump-front") : impact;
-    const waveRemaining = lead ? -w.at : undefined;
-    const delay = lead ? 0 : Math.max(0, -w.at);
-    if (w.own) {
-      play(cue, 1, 0, delay, 1, { waveRemaining });
-      return;
+    const lead = !previous && w.at < -0.12,
+      strike =
+        w.at >= -SCHEDULE_S && w.at <= 0.1 && !(previous && previous.at >= 0);
+    if (!lead && !strike) return;
+    let level = 1,
+      pan = 0,
+      from: SoundFrom = {};
+    if (!w.own) {
+      const point = listener.placeOf(w.x, w.y);
+      if (!point) return;
+      // At the gate's waiting line a hull is still alongside its field.
+      const gate = !w.drive && scene?.gates.find((g) => g.shipId === w.shipId);
+      const distance = Math.max(
+        0,
+        point.metres - (gate ? (gateLook(gate.look)?.waitM ?? 0) : 0),
+      );
+      if (distance >= HEARD_M) return;
+      level = falloff(distance) * 0.75;
+      pan = point.pan;
+      from = { who: w.key, muffle: 0.6 };
     }
-    const point = listener.placeOf(w.x, w.y);
-    if (!point) return;
-    // At the gate's waiting line a hull is still alongside its field.
-    const gate = !w.drive && scene?.gates.find((g) => g.shipId === w.shipId);
-    const distance = Math.max(
-      0,
-      point.metres - (gate ? (gateLook(gate.look)?.waitM ?? 0) : 0),
-    );
-    if (distance < HEARD_M)
-      play(cue, falloff(distance) * 0.75, point.pan, delay, 1, {
-        who: w.key,
-        muffle: 0.6,
-        waveRemaining,
+    // On a remote drive the position first arrives part way through the
+    // sweep. Join at that offset and keep the strike on the crossing.
+    if (lead)
+      play(w.kind === "leave" ? "jump-pull" : "jump-front", level, pan, 0, 1, {
+        ...from,
+        waveRemaining: -w.at,
+      });
+    // Said again in each frame until then: the clock of the server is known better and better.
+    if (strike)
+      play(strikeOf(w), level, pan, Math.max(0, -w.at), 1, {
+        ...from,
+        strike: w.key,
       });
   }
   function stopLead() {
@@ -140,6 +142,7 @@ export function createGateSounds(
   return {
     clear() {
       stopLead();
+      for (const wave of scene?.waves ?? []) callOff(strikeOf(wave));
       for (const cue of new Set(charging.values())) stop(cue);
       scene = undefined;
       live = false;
@@ -159,6 +162,14 @@ export function createGateSounds(
         if (!old) turned = true;
         if (live) waveSound(wave, old, listener);
       }
+      // The jump was broken off before the ship was thrown away.
+      for (const old of before?.waves ?? [])
+        if (
+          old.kind === "leave" &&
+          old.at < 0 &&
+          !next?.waves?.some((w) => w.key === old.key)
+        )
+          callOff(strikeOf(old));
       live = true;
       for (const gate of gates) {
         const { id } = gate,
