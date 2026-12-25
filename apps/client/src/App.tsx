@@ -2042,6 +2042,7 @@ export default function App({
               row.stationId === stationHere.stationId && row.role === "staff",
           ),
           sections: c.db.visibleStationSections.iter(),
+          batteries: c.db.visibleStationBatteries.iter(),
           way: stationWayLit,
         })
       : undefined;

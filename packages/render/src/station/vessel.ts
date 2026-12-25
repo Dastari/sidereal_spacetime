@@ -46,6 +46,10 @@ import {
   type StationWaysState,
 } from "../station-ways-link";
 import { createStationAlarmLight } from "../station-alarm-light";
+import {
+  attachStationBatteryLamps,
+  stationPiecesWithBatteryLamps,
+} from "../station-battery-lamps";
 import { createStationPowerLights } from "../station-power-lights";
 import {
   attachStationSigns,
@@ -124,7 +128,10 @@ export function createStationVessel(
   };
   const view = createStationView(scene, parent, input, {
     ...options,
-    pieces: stationPiecesWithoutWays(given, options.kit),
+    pieces: stationPiecesWithoutWays(
+      stationPiecesWithBatteryLamps(given),
+      options.kit,
+    ),
     allPieces: createStationPieces(given),
     foreignLeaves: STATION_WAY_KINDS,
     standing: (deck) => covered?.get(stationDeckId(input.id, deck)),
@@ -146,6 +153,9 @@ export function createStationVessel(
   );
   const overview = createStationOverview(view.station);
   const lights = createStationPowerLights(view.station.plan, view.materials);
+  const batteries = given.fixture?.["equipment:battery"]
+    ? attachStationBatteryLamps(scene, view)
+    : undefined;
   const shops = attachStationShops(scene, view, options.docked);
   const armoury = attachStationArmoury(scene, view);
   const alarm = createStationAlarmLight(view.station, view.materials, view);
@@ -375,12 +385,18 @@ export function createStationVessel(
       );
       if (lit) view.setDark((dark = lights.dark()));
       const sharedMs = live ? ways.nowMs() : Date.now();
+      const charged = batteries?.update(state.stationWays?.batteries, {
+        dt,
+        nowMs: sharedMs,
+        dark,
+        still: state.reducedMotion,
+      });
       const warned = alarm.update(state.stationAlarm, {
         dt,
         nowMs: sharedMs,
         still: state.reducedMotion || state.reducedFlash,
       });
-      changed = lit || warned || changed;
+      changed = lit || charged || warned || changed;
       shops.look(frame.deck, [at.x, at.y]);
       changed =
         shops.live({

@@ -77,7 +77,7 @@ export function storeLights(
       return [];
     const { indices, starts } = chargeBars(positions, found),
       // The small lamps on the foot of a capacitor are no ring.
-      foot = mesh.metadata.authoredStudy.placementRanges[0].piece.startsWith(
+      foot = mesh.metadata.authoredStudy?.placementRanges[0].piece.startsWith(
         "module.capacitor.",
       )
         ? 1
@@ -123,7 +123,9 @@ export function storeLights(
   });
   if (!stores.length) return;
   let clock = 0;
+  /** Says whether something looks different now. */
   return (delta: number) => {
+    let changed = false;
     clock += controls.paused ? 0 : Math.min(0.1, Math.max(0, delta));
     for (const store of stores) {
       const { mount, lamp, mesh, unlit, starts, foot, bars, on, off } = store;
@@ -152,6 +154,7 @@ export function storeLights(
         shown = `${lit}:${runner}:${share}:${colour === store.own ? "" : colour.r + colour.g}`;
       if (shown === store.shown) continue;
       store.shown = shown;
+      changed = true;
       const cut = (part: SubMesh, from: number, to: number) => {
         part.indexStart = starts[from];
         part.indexCount = starts[to] - starts[from];
@@ -175,5 +178,6 @@ export function storeLights(
         store.strength * share * (colour === store.own ? 1 : WARNING_STRENGTH),
       );
     }
+    return changed;
   };
 }

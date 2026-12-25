@@ -5977,6 +5977,16 @@ export const StationAttacker = __t.object("StationAttacker", {
 });
 export type StationAttacker = __Infer<typeof StationAttacker>;
 
+export const StationBatteryInView = __t.object("StationBatteryInView", {
+  deviceId: __t.string(),
+  stationId: __t.string(),
+  charge: __t.f64(),
+  perSecond: __t.f64(),
+  sinceMicros: __t.u64(),
+  working: __t.bool(),
+});
+export type StationBatteryInView = __Infer<typeof StationBatteryInView>;
+
 export const StationBeamJob = __t.object("StationBeamJob", {
   containerId: __t.string(),
   emitterKey: __t.string(),
@@ -7598,6 +7608,9 @@ export type VisibleSkillPactRow = __Infer<typeof VisibleSkillPactRow>;
 
 export const VisibleSkillPacts = __t.object("VisibleSkillPacts", {});
 export type VisibleSkillPacts = __Infer<typeof VisibleSkillPacts>;
+
+export const VisibleStationBatteries = __t.object("VisibleStationBatteries", {});
+export type VisibleStationBatteries = __Infer<typeof VisibleStationBatteries>;
 
 export const VisibleStationBerths = __t.object("VisibleStationBerths", {});
 export type VisibleStationBerths = __Infer<typeof VisibleStationBerths>;

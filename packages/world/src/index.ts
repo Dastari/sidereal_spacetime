@@ -5557,6 +5557,11 @@ export const visibleStationSections = db.view(
   t.array(stationPowerTables.visibleStationSectionProjection),
   auth.gameView(stationPower.visibleStationSections),
 );
+export const visibleStationBatteries = db.view(
+  { name: "visible_station_batteries", public: true },
+  t.array(stationPowerTables.visibleStationBatteryProjection),
+  auth.gameView(stationPower.visibleStationBatteries),
+);
 export const ownStationPower = db.view(
   { name: "own_station_power", public: true },
   t.array(stationPowerTables.ownStationPowerProjection),
