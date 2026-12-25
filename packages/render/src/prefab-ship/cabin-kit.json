@@ -1,6 +1,6 @@
 {
-  "bytes": 449294,
-  "sha256": "9e1950ed88494ed2e72a2ee331f15541379c7b6cd00d6a2cea9fc41f2f30a00b",
+  "bytes": 485259,
+  "sha256": "469bfc11ef2d251f229726215922500bde4adc4a2f19a6d3401305c126bd4a01",
   "pieces": [
     {
       "id": "prop.cabin.shower",
@@ -196,17 +196,17 @@
     },
     {
       "id": "prop.cabin.locker.suit",
-      "sha256": "8724da1f65ed300764170639b87b6882e54f7a081210e80cef4bc9ef678e4699",
-      "triangles": 608,
-      "bytes": 33264,
+      "sha256": "03dc4719ad2eadeba5c37b6cc1cab8aac49dfbc02a15651ce412f886a696ee27",
+      "triangles": 1656,
+      "bytes": 71692,
       "boundsMin": [-0.5, -0.25, 0],
       "boundsMax": [0.5, 0.25, 2.0]
     },
     {
       "id": "prop.cabin.locker.gun",
-      "sha256": "b94ea38c412f017b9dc3a357e39908102c6975283ea63065e6da139c4d01adf1",
-      "triangles": 824,
-      "bytes": 34868,
+      "sha256": "60512c45e29c974d0eee38e8e3ffd5ce34c328303b9b59972b07947663fa0d15",
+      "triangles": 2301,
+      "bytes": 123608,
       "boundsMin": [-0.5, -0.25, 0],
       "boundsMax": [0.5, 0.25, 2.0]
     },
@@ -329,6 +329,14 @@
       "bytes": 33132,
       "boundsMin": [-1.24, -0.43, 0],
       "boundsMax": [1.24, 0.43, 0.8]
+    },
+    {
+      "id": "prop.cabin.locker.gear",
+      "sha256": "51f929b3948b9767faf68fdb64db96573a976092b5c435ce3a51dd1dd0d5e4d1",
+      "triangles": 1824,
+      "bytes": 85640,
+      "boundsMin": [-0.4035, -0.3285, 0],
+      "boundsMax": [0.4035, 0.3285, 1.75]
     }
   ]
 }
