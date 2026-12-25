@@ -27,6 +27,7 @@
     "ship:shield-range": "python3 scripts/shield_range.py",
     "ship:repair-bay": "python3 scripts/repair_bay.py",
     "industry:plan": "tsx scripts/manufacturing-plan.ts",
+    "economy:map": "tsx scripts/economy-map.ts",
     "smoke": "python3 scripts/dev.py smoke",
     "smoke:ship-wipe": "python3 scripts/ship_wipe_rehearsal.py",
     "smoke:ship-upgrade": "python3 scripts/ship_wipe_rehearsal.py --smoke upgrade",
