@@ -4,6 +4,7 @@ import type {
   StationMoment,
 } from "@sidereal/render";
 import type { WeaponEvent } from "@sidereal/render/weapon-events";
+import { hasHood } from "@sidereal/sim/structure/from-ship";
 import { findCrewItem } from "@sidereal/content/crew-items";
 import { heardWeapon, weaponFeelId } from "@sidereal/content/weapon-feel";
 import { weaponSound } from "@sidereal/content/weapon-sound";
@@ -255,6 +256,14 @@ export function createWorldSound(audio: Audio = gameAudio) {
   }
   /** The leaves of a ship's door, heard on both sides. */
   function doorSound(s: SceneState, id: string, cue: SoundCue) {
+    if (
+      id === "canopy" &&
+      last?.cabin?.prefab &&
+      hasHood(last.cabin.prefab.doc)
+    ) {
+      if (!coupled(s) || s.dead) return;
+      cue = cue === "door-open" ? "glass-door-open" : "glass-door-close";
+    }
     const spot = cabin?.spots.get(id);
     if (!spot) return play(cue, 0.75);
     const way = (spot.gap && paths?.door(spot.gap)) || wayOf(s, spot.x, spot.y);
@@ -448,6 +457,12 @@ export function createWorldSound(audio: Audio = gameAudio) {
         "cruise-off",
       );
     }
+    if (coupled(s)) {
+      if (last?.cabin?.prefab && hasHood(last.cabin.prefab.doc))
+        soon.push("glass-door-open", "glass-door-close");
+      if (s.repairBays?.length || s.salvageDrones?.length)
+        soon.push("hatch", "builder-clamp");
+    }
     if (s.factoryLines?.length) soon.push("gate", "merge", "jam");
     if (last?.collar) soon.push("berth-push");
     if (last?.tractor) {
@@ -479,7 +494,16 @@ export function createWorldSound(audio: Audio = gameAudio) {
     if (recent.size > 512) recent.delete(recent.keys().next().value!);
     return !baseline;
   }
+  let bayOpen: boolean | undefined;
   function update(s: SceneState, meta: Feedback) {
+    if (
+      !s.selfCharacterId ||
+      s.selfCharacterId !== previous?.selfCharacterId ||
+      s.mountShipId !== previous?.mountShipId ||
+      s.dead ||
+      !coupled(s)
+    )
+      bayOpen = undefined;
     const prev = previous,
       before = last;
     previous = s;
@@ -1046,6 +1070,20 @@ export function createWorldSound(audio: Audio = gameAudio) {
   return Object.assign(update, {
     weaponEvent,
     mountAudio,
+    // The renderer tracks proximity to the actual cradles. Cargo-supplied
+    // builders have no mount. A formation makes one sound on each edge.
+    bayMoment(ship: string | undefined, open: boolean) {
+      const s = previous;
+      if (!ship || !s || s.mountShipId !== ship || !coupled(s) || s.dead) {
+        bayOpen = undefined;
+        return;
+      }
+      if (bayOpen === !open) {
+        if (open) play("hatch", 0.46, 0, 0, 1.14);
+        else play("builder-clamp", 0.48, 0, 0, 0.84);
+      }
+      bayOpen = open;
+    },
     stationMoment(moment: StationMoment) {
       const s = previous;
       if (onStation.moment(moment) && s?.stationWays && mix)
