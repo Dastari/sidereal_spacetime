@@ -165,6 +165,13 @@ describe("docking panel", () => {
     const own = world({ warnings, claim, berths: [docked] });
     expect(dockingPanel(own, true, idle)).toMatchObject({ phase: "docked" });
   });
+  it("offers docking control at a station that has it, to a ship that can follow", () => {
+    const own = world({ claim: { ...claim, phase: "assigned" } });
+    expect(dockingPanel(own, true, idle, true)).toMatchObject({
+      control: true,
+    });
+    expect(dockingPanel(own, true, idle)).toMatchObject({ control: false });
+  });
   it("shows the way to the berth, not to the lane, while the ship docks by itself", () => {
     const kept = { ...claim, phase: "assigned" },
       at = (order: Record<string, unknown>[]) =>

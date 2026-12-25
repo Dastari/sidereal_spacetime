@@ -87,19 +87,29 @@ it("says what to do next, with distance, speed and sideways offset", () => {
   expect(actions.cancelBerth).toHaveBeenCalled();
 });
 
-it("offers to dock by itself, and the way back to flying by hand", () => {
+it("offers the docking control of a station that has one, and flying by hand again", () => {
   const kept = {
       phase: "assigned",
       berthId: "N2",
       approach: { text: "Turn left.", distanceM: 90, speedMs: 4, offsetM: 1 },
     },
-    offer = draw(createDockingPanel(), kept);
+    none = draw(createDockingPanel(), kept),
+    offer = draw(createDockingPanel(), { ...kept, control: true });
+  // Without the service there is not a word about it.
+  expect([...none.buttons.keys()]).toEqual(["dock-cancel"]);
+  expect(none.words.join(" ")).not.toMatch(/control|dock/i);
+  expect(offer.words.join(" ")).toContain("docking control can dock for you");
   expect([...offer.buttons.keys()]).toEqual(["dock-self", "dock-cancel"]);
   offer.buttons.get("dock-self")!();
   expect(offer.actions.dockByItself).toHaveBeenCalledWith(true);
-  const flying = draw(createDockingPanel(), { ...kept, flies: "in" });
+  const flying = draw(createDockingPanel(), {
+    ...{ ...kept, control: true },
+    flies: "in",
+  });
   // It does not tell the pilot where to steer now.
-  expect(flying.words.join(" ")).toMatch(/docks by itself.*Any flight key/);
+  expect(flying.words.join(" ")).toMatch(
+    /Docking control has your ship.*Any flight key/,
+  );
   expect(flying.words.join(" ")).not.toContain("Turn left");
   expect([...flying.buttons.keys()]).toEqual(["dock-by-hand"]);
   flying.buttons.get("dock-by-hand")!();

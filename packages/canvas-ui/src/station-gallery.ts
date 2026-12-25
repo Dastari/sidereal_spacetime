@@ -556,10 +556,11 @@ const DOCKING: readonly [
 ][] = [
   ["Near a station", 290, {}],
   [
-    "A berth is ready",
-    290,
+    "A berth is ready, at a station with docking control",
+    320,
     {
       phase: "assigned",
+      control: true,
       berthId: "N2",
       approach: {
         text: "Fly down the lane to N2.",
@@ -570,7 +571,7 @@ const DOCKING: readonly [
     },
   ],
   [
-    "Docking by itself",
+    "Docking control has the ship",
     240,
     {
       phase: "assigned",

@@ -8,6 +8,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import {
+  hasDockingControl,
   recordStationBaseRevision,
   stationPlanErrors,
   type StationAccess,
@@ -210,7 +211,9 @@ export type StationCommand =
       readonly id: string;
       readonly patch: StationFixturePatch;
     }
-  | { readonly do: "remove-fixture"; readonly id: string };
+  | { readonly do: "remove-fixture"; readonly id: string }
+  /** The services of the station itself. */
+  | { readonly do: "set-services"; readonly dockingControl: boolean };
 
 export type StationDraftChange = DraftChange<StationPlan, StationCommand>;
 export type StationDraftDetail = DraftDetail<StationPlan>;
@@ -340,6 +343,8 @@ export function parseStationPlanJson(json: string): StationPlan {
     if (!Array.isArray(parsed[key]))
       throw new Error(`Station plan is missing ${key}`);
   }
+  if (!["undefined", "boolean"].includes(typeof parsed.dockingControl))
+    throw new Error("Docking control is on or off");
   return parsed as unknown as StationPlan;
 }
 
@@ -696,6 +701,10 @@ export function readStationCommands(raw: unknown): StationCommand[] {
         if (typeof item.id !== "string" || !ID_RE.test(item.id))
           throw new Error("Invalid fixture id");
         return { do: "remove-fixture", id: item.id };
+      case "set-services":
+        if (typeof item.dockingControl !== "boolean")
+          throw new Error("Docking control is on or off");
+        return { do: "set-services", dockingControl: item.dockingControl };
       default:
         throw new Error(`Unknown station command "${item.do}"`);
     }
@@ -830,6 +839,7 @@ export function editStation(
   let rooms = [...before.rooms];
   let doors = [...before.doors];
   let fixtures = [...before.fixtures];
+  let dockingControl = before.dockingControl;
   const undo: StationCommand[] = [];
 
   const reject = (text: string, piece?: string): StationEditResult => ({
@@ -998,10 +1008,20 @@ export function editStation(
         undo.unshift({ do: "add-fixture", fixture: old });
         break;
       }
+      case "set-services":
+        undo.unshift({
+          do: "set-services",
+          dockingControl: hasDockingControl({ ...before, dockingControl }),
+        });
+        dockingControl = cmd.dockingControl;
+        break;
     }
   }
 
-  const next: StationPlan = { ...before, rooms, doors, fixtures };
+  const next: StationPlan = {
+    ...{ ...before, rooms, doors, fixtures },
+    ...(dockingControl === undefined ? {} : { dockingControl }),
+  };
   const problems = validateStationDraft(next, options.baseline ?? before);
   if (problems.length) return { ok: false, problems };
   return { ok: true, document: next, undo, problems: [] };
@@ -1039,6 +1059,8 @@ export function stationStepWords(
         const f = before.fixtures.find((x) => x.id === c.id);
         return `Removed fixture ${f?.text || c.id}`;
       }
+      case "set-services":
+        return `Docking control ${c.dockingControl ? "on" : "off"}`;
     }
   });
   return words.length > 1
@@ -1080,6 +1102,15 @@ export function stationComparison(
   }
   const changes: StationDiffEntry[] = [];
   const lines: string[] = [];
+  const had = hasDockingControl(before) ? "on" : "off",
+    has = hasDockingControl(after) ? "on" : "off";
+  if (had !== has) {
+    changes.push({
+      ...{ id: "docking-control", group: "Services" },
+      ...{ label: "Docking control", before: had, after: has },
+    });
+    lines.push(`Turns docking control ${has}`);
+  }
 
   const oldRooms = new Map(before.rooms.map((r) => [r.id, r]));
   const newRooms = new Map(after.rooms.map((r) => [r.id, r]));

@@ -55,6 +55,7 @@ import {
   cruiseSpeed,
   parseFlightEnvelope,
 } from "@sidereal/sim/autopilot";
+import { canDockItself } from "@sidereal/sim/dock-pilot";
 import { openExploration } from "./exploration";
 import {
   assignmentPresentation,
@@ -5279,8 +5280,14 @@ export default function App({
                             ? autopilot.waypoint
                             : undefined;
                       return (
-                        dockingPanel(db, seated, request) ??
-                        gatePanel(db, seated, request, waypoint)
+                        dockingPanel(
+                          db,
+                          seated,
+                          request,
+                          !!cruiseRelation &&
+                            !!envelope &&
+                            canDockItself(envelope),
+                        ) ?? gatePanel(db, seated, request, waypoint)
                       );
                     },
                   },

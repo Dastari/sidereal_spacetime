@@ -10,7 +10,10 @@ import type {
   StationDockingState,
 } from "@sidereal/render/station-docking";
 import { hostedStation } from "@sidereal/sim/station-structure";
-import type { StationPlan } from "@sidereal/content/station-plan";
+import {
+  hasDockingControl,
+  type StationPlan,
+} from "@sidereal/content/station-plan";
 import { shipWearsStructure } from "@sidereal/content/ship-structure-paint";
 import {
   shipsOverChannel,
@@ -413,6 +416,8 @@ export function dockingPanel(
   db: Db,
   pilot: boolean,
   request: { pending: boolean; error: string },
+  /** Its computer and its engines could follow the docking control of a station. */
+  follows = false,
 ): DockingPanelState | undefined {
   if (!pilot) return;
   const near = around(db);
@@ -441,6 +446,7 @@ export function dockingPanel(
       ...base,
       cargo: bay && cargoAtBay(db, shipId, host.stationId, bay.id),
       phase: claim.phase,
+      control: follows && hasDockingControl(plan),
       flies,
       approach: flies
         ? // It does not follow the lanes, so the pilot reads the way to the berth itself.

@@ -240,8 +240,8 @@ export function startAutopilot(
   }
   giveOrder(ctx, order, goal, sequence, { stage: "Aligning", dock: "" });
 }
-/** "Dock for me": into the berth that the station keeps for this ship. The same rights as any order;
- * the station decides about the berth as always. */
+/** "Dock for me": the docking control of a station takes the ship into the berth it keeps for it. The
+ * same rights as any order; the station decides about the berth as always. */
 export function startDocking(
   ctx: Context,
   { sequence }: { sequence: bigint },
@@ -251,6 +251,8 @@ export function startDocking(
     berth = berthAhead(ctx, order.shipId);
   if (!berth || berth.host.systemId !== order.motion.systemId)
     throw new SenderError("Ask the station for a berth first");
+  if (!berth.control)
+    throw new SenderError("This station has no docking control");
   giveOrder(ctx, order, berth, sequence, {
     stage: "Docking",
     dock: berth.claim.berthKey,

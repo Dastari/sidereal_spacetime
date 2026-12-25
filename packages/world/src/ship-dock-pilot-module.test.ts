@@ -1,5 +1,8 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { DEVELOPER_STATION_REVISION_BASE } from "@sidereal/sim/station-draft";
 import * as worldModule from "./index";
+import { publishStationPlan } from "./developer-draft-station";
 import { stationToWorld } from "@sidereal/sim/station-docking";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { markShipFlightDirty } from "./construction-flight-dirty";
@@ -11,16 +14,29 @@ afterEach(() => vi.restoreAllMocks());
 
 const STATION = "dock-keystone";
 /** A pilot at the helm, Keystone 1 km away, and a berth granted. */
-function near(subject: string, berthId: string) {
+function near(subject: string, berthId: string, dockingControl = true) {
   const ship = pilotedShip(subject),
     { db, shipId, run, pilot } = ship,
     here = ship.motion();
   let n = 0;
   const id = () => `${subject}-${++n}-dock`;
   ship.operator((ctx) => {
+    // As the station designer publishes it.
+    if (!dockingControl)
+      publishStationPlan(
+        ctx as never,
+        { id: "dock-draft" },
+        { ...KEYSTONE_PLAN, dockingControl },
+        "keystone",
+        id(),
+      );
     worldModule.operatorPlaceStation(ctx, {
       ...{ operationId: id(), stationId: STATION, planId: "keystone" },
-      ...{ planRevision: 1, systemId: here.systemId, name: "Keystone" },
+      ...{
+        planRevision: dockingControl ? 1 : DEVELOPER_STATION_REVISION_BASE + 1,
+        systemId: here.systemId,
+        name: "Keystone",
+      },
       ...{ factionId: "federation", stage: "testers", heading: 0.4 },
       ...{ x: here.x - 900, y: here.y - 450 },
     });
@@ -109,6 +125,14 @@ test("a flight key takes over at once, and it says why it ends without the pilot
   ship.until(() => !ship.order()!.active, 60);
   expect(ship.order()!.reason).toBe("Berth N2 is no longer kept");
   expect(ship.motion()).toMatchObject({ vx: 0, vy: 0, omega: 0 });
+}, 120_000);
+
+test("a station without docking control keeps the berth, and does not fly the ship", () => {
+  const ship = near("dock-no-control", "N2", false);
+  ship.ask();
+  expect(ship.dock).toThrow("This station has no docking control");
+  expect(ship.order()?.active ?? false).toBe(false);
+  expect(ship.claim()).toMatchObject({ phase: "assigned" });
 }, 120_000);
 
 test("it waits before a ship that stands in its berth, and gives up after a while", () => {

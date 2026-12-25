@@ -1,11 +1,14 @@
 /**
- * "Dock for me": the autopilot of a ship flies the last way into the berth that the station keeps for
- * it (wiki `Systems/Flight and IFCS`, "Docking by itself"). The way is worked out in
+ * "Dock for me": a station with docking control flies a ship into the berth it keeps for it, through
+ * the autopilot of the ship (wiki `Systems/Flight and IFCS`, "Docking control"). The way is worked out in
  * `packages/sim/src/dock-pilot.ts`, the order is held by `ship-autopilot.ts`, and the clamps take the
  * ship by the same rule as a ship flown by hand. This file changes nothing: it looks and advises.
  */
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
-import type { StationPoint } from "@sidereal/content/station-plan";
+import {
+  hasDockingControl,
+  type StationPoint,
+} from "@sidereal/content/station-plan";
 import { routeLeg, type RouteObstacle } from "@sidereal/sim/autopilot";
 import {
   crossesRect,
@@ -56,7 +59,7 @@ export function berthAhead(ctx: Context, shipId: string) {
     run = fit && dockRun(plan, fit, binding.eva.radiusM);
   if (!host || !run) return;
   const [x, y] = stationToWorld(poseOf(host), [run.fit.pose.x, run.fit.pose.y]);
-  return { claim, host, run, x, y };
+  return { claim, host, run, x, y, control: hasDockingControl(plan) };
 }
 
 /** Other ships and rocks near the way, in the station frame. Ships at their berths have their own

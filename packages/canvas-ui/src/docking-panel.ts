@@ -3,7 +3,7 @@ import { controlHeight } from "./kit/display/layout";
 import { drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
-import { clampLines, drawText } from "./kit/display/text";
+import { clampLines, drawText, nameText } from "./kit/display/text";
 import { palette, type CanvasUI } from "./toolkit";
 
 /** What the pilot sees about the station nearby and their own berth. Read only: the server decides. */
@@ -30,7 +30,9 @@ export interface DockingPanelState {
     speedMs: number;
     offsetM: number;
   };
-  /** The ship flies into its berth by itself, or waits because something is in the way. */
+  /** This station has docking control, and the ship can be flown by it. */
+  control?: boolean;
+  /** Docking control flies the ship in, or it waits because something is in the way. */
   flies?: "in" | "waits";
   /** At a cargo bay: how many of the pilot's crates are where. */
   cargo?: {
@@ -60,7 +62,7 @@ export interface DockingPanelActions {
   requestBerth(berthId: string): void;
   cancelBerth(): void;
   leaveBerth(): void;
-  /** The ship flies into its berth by itself, or lets go again. */
+  /** Docking control flies the ship into its berth, or lets go again. */
   dockByItself(on: boolean): void;
   /** Give every crate aboard to the bay, or bring every own crate from the station aboard. */
   moveCargo(load: boolean): void;
@@ -117,6 +119,7 @@ export function dockingRevision(s: DockingPanelState | undefined) {
     s.free.map(({ id }) => id).join(","),
     s.berthId,
     s.queue,
+    s.control,
     s.flies,
     s.approach?.text,
     s.approach && readings(s.approach).join(),
@@ -158,7 +161,7 @@ export function createDockingPanel() {
         ? gateTones[state.gate.tone]
         : (signal[state.phase] ?? palette.blue);
       const command = primary(state),
-        self = state.phase === "assigned" && !state.flies,
+        self = !!state.control && state.phase === "assigned" && !state.flies,
         cargo = state.cargo ? cargoButtons(state.cargo) : [],
         approach = state.approach && !/docked|releasing/.test(state.phase);
       /** Every part at this width. Tight: berths without headings, cargo buttons side by side. */
@@ -198,6 +201,16 @@ export function createDockingPanel() {
             ? clampLines(ui, cargoNote(state.cargo), inner, 2, 15, "label")
                 .lines
             : [];
+        const offer = self
+          ? clampLines(
+              ui,
+              `${nameText(state.station)} docking control can dock for you.`,
+              inner,
+              2,
+              15,
+              "label",
+            ).lines
+          : [];
         const cargoColumns = tight ? Math.max(1, cargo.length) : 1;
         let h = 40 + (body ? body + 8 : 0) + (approach ? 44 : 0);
         if (errors.length) h += errors.length * 18 + 6;
@@ -208,7 +221,7 @@ export function createDockingPanel() {
           Math.ceil(cargo.length / cargoColumns) * (button + 6);
         if (cargoText.length) h += 6;
         if (command || choosing) h += button + 8;
-        if (self) h += button + 6;
+        if (self) h += offer.length * 19 + button + 10;
         h += 6;
         return {
           w,
@@ -221,6 +234,7 @@ export function createDockingPanel() {
           body,
           errors,
           cargoText,
+          offer,
           cargoColumns,
         };
       };
@@ -241,6 +255,7 @@ export function createDockingPanel() {
         body,
         errors,
         cargoText,
+        offer,
         cargoColumns,
       } = fit;
       const r = { x: area.x, y: area.y, w, h: Math.min(fit.h, area.h) };
@@ -336,6 +351,11 @@ export function createDockingPanel() {
       );
       y += Math.ceil(cargo.length / cargoColumns) * (button + 6);
       if (self) {
+        for (const line of offer) {
+          drawText(ui, line, x, y, { size: 15, color: palette.muted });
+          y += 19;
+        }
+        y += 4;
         drawButton(
           ui,
           "dock-self",
@@ -346,7 +366,7 @@ export function createDockingPanel() {
             variant: "primary",
             icon: "dock",
             pending: state.pending,
-            description: "The ship flies into its berth by itself",
+            description: "The station flies your ship into its berth",
           },
         );
         y += button + 6;
@@ -456,7 +476,7 @@ function note(s: DockingPanelState, ranOut: string) {
   if (s.phase === "hold") return "All berths are taken. Wait at the hold ring.";
   if (s.phase === "assigned" && s.flies)
     return s.flies === "in"
-      ? "Your ship docks by itself. Any flight key takes over."
+      ? "Docking control has your ship. Any flight key takes over."
       : "Something is in the way. Your ship waits.";
   if (s.phase) return "";
   if (s.refusal) return s.refusal;

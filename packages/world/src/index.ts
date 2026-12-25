@@ -1664,7 +1664,7 @@ export const startShipAutopilot = db.reducer(
     startAutopilot(ctx, args, shipDocked);
   },
 );
-/** The ship flies into the berth that the station keeps for it. */
+/** Docking control of the station flies the ship into the berth it keeps for it. */
 export const dockShipAutopilot = db.reducer(
   { sequence: t.u64() },
   (ctx, args) => {

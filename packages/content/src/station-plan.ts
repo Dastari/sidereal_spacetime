@@ -236,6 +236,9 @@ export interface StationPlan {
   fixtures: StationFixture[];
   outside?: StationOutsideItem[];
   cargoBays?: StationCargoBay[];
+  /** The service "docking control": it flies a ship with a berth in, when its pilot asks. Read it
+   * through `hasDockingControl`. */
+  dockingControl?: boolean;
   /** Who works and sits here, when it was changed in the game (#876); see `stationPeople`. */
   people?: StationPeople;
 }
@@ -246,6 +249,14 @@ export const KEYSTONE_PLAN: StationPlan = {
   ...layout,
   fixtures: [...layout.fixtures, ...stationServiceFixtures(KEYSTONE_SERVICES)],
 };
+
+/** The service belongs to the station. A plan published before it existed keeps what the plan that
+ * ships with the game says; any other plan has it only when it says so. */
+export const hasDockingControl = (
+  plan: Pick<StationPlan, "id" | "dockingControl">,
+): boolean =>
+  plan.dockingControl ??
+  (plan.id === KEYSTONE_PLAN.id && !!KEYSTONE_PLAN.dockingControl);
 
 /** Doors a person can walk through when they are open. */
 export const stationDoorPassable = (kind: StationDoorKind) => kind !== "window";
