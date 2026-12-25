@@ -1,0 +1,115 @@
+/**
+ * Stations and jump gates of this star system for the map and the list of destinations. The server
+ * names them at any distance; here they only get their place and the way there.
+ */
+import type { ChartStation } from "@sidereal/canvas-ui";
+import { gateLook, gateLookOfPlan } from "@sidereal/content/jump-gates";
+import { gateApproach } from "@sidereal/sim/jump-gate";
+import {
+  STATION_DOCKING,
+  stationOutlineDistance,
+  stationToWorld,
+  worldToStation,
+} from "@sidereal/sim/station-docking";
+import { hostedStation, wingToStation } from "@sidereal/sim/station-structure";
+
+type Point = { x: number; y: number };
+type StationRow = Point & {
+  stationId: string;
+  systemId: string;
+  planId: string;
+  planRevision: number;
+  name: string;
+  heading: number;
+};
+type GateRow = Point & {
+  gateId: string;
+  systemId: string;
+  name: string;
+  look: string;
+  heading: number;
+};
+export interface PlaceRows {
+  stations: Iterable<StationRow>;
+  gates: Iterable<GateRow>;
+}
+
+/** Outside the lanes and the guns' quiet zone, and near enough to ask for a berth. */
+const STOP_M = (STATION_DOCKING.noWeaponsM + STATION_DOCKING.requestRangeM) / 2;
+
+const planOf = (row: StationRow) => hostedStation(row)?.plan;
+function middleOf(row: StationRow): Point {
+  const corners = planOf(row)?.wings.flatMap((wing) => {
+    const [x0, y0, x1, y1] = wing.bounds;
+    return (
+      [
+        [x0, y0],
+        [x1, y0],
+        [x0, y1],
+        [x1, y1],
+      ] as const
+    ).map((p) => wingToStation(wing, p));
+  });
+  if (!corners?.length) return row;
+  const mid = (i: 0 | 1) => {
+    const all = corners.map((p) => p[i]);
+    return (Math.min(...all) + Math.max(...all)) / 2;
+  };
+  const [x, y] = stationToWorld(row, [mid(0), mid(1)]);
+  return { x, y };
+}
+
+export function placesOf(
+  { stations, gates }: PlaceRows,
+  systemId: string,
+): ChartStation[] {
+  return [
+    ...[...stations]
+      // The solid parts of a jump gate are stations too; the gate itself is one place.
+      .filter((row) => row.systemId === systemId && !gateLookOfPlan(row.planId))
+      .map((row) => ({
+        id: row.stationId,
+        name: row.name,
+        kind: "station" as const,
+        ...middleOf(row),
+      })),
+    // The other gate of a pair may stand in another star system.
+    ...[...gates]
+      .filter((row) => row.systemId === systemId)
+      .map(({ gateId, name, x, y }) => ({
+        id: gateId,
+        name,
+        kind: "gate" as const,
+        x,
+        y,
+      })),
+  ];
+}
+
+/** Where a ship stops that flies to this place. Undefined when it is there already. */
+export function courseTo(
+  { stations, gates }: PlaceRows,
+  id: string,
+  ship: Point,
+): Point | undefined {
+  const gate = [...gates].find((row) => row.gateId === id),
+    look = gateLook(gate?.look);
+  if (gate && look) return gateApproach(gate, look, ship);
+  const station = [...stations].find((row) => row.stationId === id),
+    plan = station && planOf(station);
+  if (!station) return;
+  const from = middleOf(station),
+    away = Math.hypot(ship.x - from.x, ship.y - from.y),
+    out = (p: Point) =>
+      plan
+        ? stationOutlineDistance(plan, worldToStation(station, [p.x, p.y]))
+        : Math.hypot(p.x - from.x, p.y - from.y);
+  if (out(ship) <= STOP_M) return;
+  const at = (m: number) => ({
+    x: from.x + ((ship.x - from.x) / away) * m,
+    y: from.y + ((ship.y - from.y) / away) * m,
+  });
+  let m = STOP_M;
+  while (m < away && out(at(m)) < STOP_M) m += 10;
+  return at(Math.min(m, away));
+}
