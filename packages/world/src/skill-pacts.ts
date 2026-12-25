@@ -28,7 +28,12 @@ import {
 import { activeCharacterFor } from "./active-character";
 import { isDead } from "./combat-damage";
 import { lendHolds } from "./drone-foreman";
-import { startShipJump, type RequestShipJumpDriveArgs } from "./jump-drive";
+import {
+  CONVOY_GAP_M,
+  shipRadiusOf,
+  startShipJump,
+  type RequestShipJumpDriveArgs,
+} from "./jump-drive";
 import { visibleShipIds } from "./shared-world-views";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 
@@ -117,7 +122,7 @@ export function leaveAll(ctx: Context, kind: string, shipId: string) {
 }
 
 /** The ships of a convoy, its leader first. */
-function convoyOf(db: AnyDb, shipId: string) {
+export function convoyOf(db: AnyDb, shipId: string) {
   if (!db.skillPact?.count()) return [];
   const led = pactsOf(db, CONVOY, shipId),
     lead = led.length
@@ -134,11 +139,27 @@ export function jumpTogether(ctx: Context, args: RequestShipJumpDriveArgs) {
   const lead = ctx.db.shipJumpDrive.shipId.find(args.shipId),
     from = shipMotionOf<ShipMotionRow>(ctx.db, args.shipId);
   if (!lead || !from) return;
+  const placed = [
+    { x: 0, y: 0, radiusM: shipRadiusOf(ctx.db, args.shipId) + CONVOY_GAP_M },
+  ];
   for (const pact of pactsOf(ctx.db, CONVOY, args.shipId)) {
     const pilot = ctx.db.character.id.find(pact.otherId),
       at = shipMotionOf<ShipMotionRow>(ctx.db, pact.otherShipId);
     if (!pilot || !at || pact.used) continue;
-    const beside = { x: at.x - from.x, y: at.y - from.y };
+    // As they fly now. All come out with one heading, so hulls that are very near get more space.
+    const radiusM = shipRadiusOf(ctx.db, pact.otherShipId),
+      angle = Math.atan2(at.y - from.y, at.x - from.x),
+      way = { x: Math.cos(angle), y: Math.sin(angle) };
+    let far = Math.hypot(at.x - from.x, at.y - from.y);
+    const near = () =>
+      placed.some(
+        (p) =>
+          Math.hypot(way.x * far - p.x, way.y * far - p.y) <
+          p.radiusM + radiusM,
+      );
+    while (near()) far += 5;
+    const beside = { x: way.x * far, y: way.y * far };
+    placed.push({ ...beside, radiusM: radiusM + CONVOY_GAP_M });
     let note = "";
     try {
       startShipJump(
@@ -276,7 +297,8 @@ export const pactProjection = t.row("VisibleSkillPactRow", {
   kind: t.string(),
   shipId: t.string(),
   otherShipId: t.string(),
-  /** For the two pilots only: who the other one is, and why their ship cannot come along. */
+  /** For the two pilots only: who the other one is, and what keeps them apart: why their ship cannot
+   * come along, or that the guns of the umbrella are off. */
   name: t.string(),
   note: t.string(),
   /** The viewer gives it (and does not only take it). */
@@ -300,7 +322,12 @@ export function visiblePactsView(ctx: ReadContext) {
         name: mine
           ? (ctx.db.character.id.find(lead ? otherId : characterId)?.name ?? "")
           : "",
-        note: mine ? pact.note : "",
+        note: !mine
+          ? ""
+          : kind === UMBRELLA &&
+              !ctx.db.shipDefense.shipId.find(shipId)?.pilotId
+            ? "off"
+            : pact.note,
       },
     ];
   });

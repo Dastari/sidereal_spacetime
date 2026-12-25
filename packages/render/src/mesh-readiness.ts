@@ -69,7 +69,7 @@ export function waitForRenderRoot(
 }
 
 /** Builds the shaders of meshes that will be shown, a step for each frame. The
- * lights must be on them already. A slow graphics card gets a second at most. */
+ * lights must be on them already; the light budget of new materials counts them after this task. A slow graphics card gets a second at most. */
 export async function buildShadersAhead(
   meshes: readonly AbstractMesh[],
   pause: Pause,
@@ -77,6 +77,7 @@ export async function buildShadersAhead(
 ) {
   const step = steps(pause);
   let waiting = meshes.filter((mesh) => mesh.getTotalVertices() > 0);
+  await step.rest();
   for (let turn = 0; turn < 200 && waiting.length; turn++) {
     const left: AbstractMesh[] = [];
     for (const mesh of waiting) {

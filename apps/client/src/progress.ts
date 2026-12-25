@@ -299,9 +299,13 @@ export function shipsNote(
   return (
     convoyNote(pacts) ??
     (cover &&
-      (cover.lead
-        ? `Your flak guns also cover ${nameText(cover.name)}`
-        : `${nameText(cover.name)} also shoots at missiles that fly at you`))
+      (cover.note
+        ? cover.lead
+          ? `Turn on your flak guns to cover ${nameText(cover.name)}`
+          : `The flak guns of ${nameText(cover.name)} are off now`
+        : cover.lead
+          ? `Your flak guns also cover ${nameText(cover.name)}`
+          : `${nameText(cover.name)} also shoots at missiles that fly at you`))
   );
 }
 function convoyNote(

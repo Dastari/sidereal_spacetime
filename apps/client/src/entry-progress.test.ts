@@ -127,6 +127,18 @@ it("names what it waits for after a while and then offers to start again", () =>
   );
 });
 
+it("says at once that a file is asked for again, or that the line is gone", () => {
+  let offline = false;
+  const progress = createEntryProgress({
+    load: { steps: () => [], quiet: () => 0 },
+    downloads: () => ({ bytes: 0, waiting: [], again: true }),
+    offline: () => offline,
+  });
+  expect(progress.read().detail).toMatch(/did not arrive. Trying again/);
+  offline = true;
+  expect(progress.read().detail).toMatch(/offline/);
+});
+
 it("starts at the true place when it comes back on screen", () => {
   const f = setup();
   for (const step of ["program", "connect", "join", "space"] as const) {
@@ -161,6 +173,24 @@ it("names the file that failed, and keeps other reasons readable", () => {
   ).toBe(
     "The file hull.glb (station parts) did not arrive. Check your connection and try again.",
   );
+  for (const words of [
+    "Failed to fetch dynamically imported module: https://game/assets/src-x1.js",
+    "error loading dynamically imported module: https://game/assets/src-x1.js",
+  ])
+    expect(failureText(words)).toMatch(/^The file src-x1.js \(the game\) did/);
+  expect(
+    failureText(
+      "Failed to fetch",
+      `/assets/ship/${"0123456789abcdef".repeat(4)}.bin`,
+    ),
+  ).toMatch(/^The file 01234567….bin \(ship parts\) did/);
+  for (const words of ["Failed to fetch", "Importing a module script failed."])
+    expect(failureText(words)).toMatch(/^A part of the game did not arrive/);
+  expect(
+    failureText(
+      "Ship model could not load: Unable to load from /assets/crew/body.glb?v=1: Error status: 0",
+    ),
+  ).toMatch(/^The file body.glb \(characters and clothing\) did not arrive/);
   expect(failureText("Error: Station plan k@2 cannot be drawn")).toBe(
     "Station plan k@2 cannot be drawn",
   );

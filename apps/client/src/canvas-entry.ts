@@ -243,6 +243,7 @@ export function startCanvasClient(parent: HTMLElement) {
   const progress = createEntryProgress({
     load: loadProgress,
     downloads: () => downloads.state(),
+    offline: () => navigator.onLine === false,
     store: deviceStorage(),
   });
   const receive = (next: GamePresentation) => {

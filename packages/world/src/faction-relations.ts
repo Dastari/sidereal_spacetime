@@ -6,7 +6,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
-import { WATCH_SHIPS } from "@sidereal/content/prefabs";
+import { WATCH_SHIPS, WATCH_SHIP_SUCCESSORS } from "@sidereal/content/prefabs";
 import { TRUSTED_PREFAB_BLUEPRINT_PREFIX } from "@sidereal/sim/game-ship-access";
 import { requireShipOperator } from "./ship-operator";
 import { shipMotionOf } from "./ship-motion";
@@ -138,9 +138,11 @@ export function enemyShip(ctx: Context, source: string, shipId: string) {
   return relation(ctx.db, faction(source), person(actor.id)).hostile;
 }
 
-const blueprints = WATCH_SHIPS.map(
-  ({ id }) => `${TRUSTED_PREFAB_BLUEPRINT_PREFIX}${id}:`,
-);
+/** Its designs of today and those that a ship in the world may still have. */
+const blueprints = [
+  ...WATCH_SHIPS.map(({ id }) => id),
+  ...WATCH_SHIP_SUCCESSORS.keys(),
+].map((id) => `${TRUSTED_PREFAB_BLUEPRINT_PREFIX}${id}:`);
 /** One of the Watch's own ships, whoever put it there. */
 export function isWatchShip(
   ctx: {
