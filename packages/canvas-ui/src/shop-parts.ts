@@ -21,6 +21,7 @@ import { drawMoney } from "./money";
 import type { HullPlanStatus } from "@sidereal/sim/hull-plans";
 import type { ShopJob, ShopJobActions } from "./shop-jobs";
 import type { ShopOrder, ShopOrderActions } from "./shop-orders";
+import type { UsedPiece } from "./shop-second-hand";
 import type { ShopTrade } from "./shop-trade";
 import type { YardOwnShip, YardShipView } from "./shop-yard";
 import { type CanvasUI, type GridNavigation, palette, rgba } from "./toolkit";
@@ -126,6 +127,9 @@ export interface ShopView extends ShopFront {
   readonly jobs?: readonly ShopJob[];
   /** Goods this counter asks for (#1438). Undefined where that never happens. */
   readonly orders?: readonly ShopOrder[];
+  /** Rare pieces that players sold here (#1438), and why they cannot be bought from here. */
+  readonly used?: readonly UsedPiece[];
+  readonly atShelf?: string;
   /** Character's owned hull plans and next-plan requirements at the Ship Hall counter (#987). */
   readonly hullPlans?: HullPlanStatus;
   /** Small ships that the yard here builds and sells (#1036). */
@@ -147,6 +151,8 @@ export interface ShopActions {
     quality: ItemQuality,
   ): void;
   sell(itemId: string, credits: number, units?: number): void;
+  /** Exactly this piece of the second-hand corner. */
+  buyUsed?(itemId: string, credits: number): void;
   /** So many kilograms into the crates, for this much at most. */
   buyBulk?(definitionId: string, units: number, credits: number): void;
   allowance?(): void;

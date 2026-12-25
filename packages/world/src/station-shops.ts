@@ -46,6 +46,7 @@ import {
   TEST_ALLOWANCE_CREDITS,
 } from "@sidereal/sim/station-shops";
 import {
+  cargoKinds,
   parseCargo,
   payPrice,
   shelfNow,
@@ -69,7 +70,6 @@ import { markShipFlightDirty } from "./construction-flight-dirty";
 import { isShipOperator } from "./ship-operator";
 import { deliverFreight, loadFreight } from "./station-freight";
 import { requireNoCase } from "./law-case";
-import { spendItemUnit } from "./medkit-use";
 import {
   callDelivery,
   deliveriesOf,
@@ -82,6 +82,7 @@ import {
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { reachNow } from "./seat-reach";
 import { stationPower } from "./station-power";
+import { takeSold } from "./second-hand";
 import { shopPlace, type ShopPlace } from "./station-shop-place";
 import { questEvent } from "./rules/quests";
 import { paySale } from "./progression";
@@ -184,6 +185,8 @@ export function deliver(
     makerId?: string;
     /** The stats they chose for it. */
     ordered?: readonly ItemStat[];
+    /** The id of one item that is not new: its pin and its bonuses are there already. */
+    again?: string;
   },
 ) {
   const itemSource = provenance?.itemSource ?? SHOP_ITEM_SOURCE;
@@ -200,6 +203,7 @@ export function deliver(
     (c) => !!pack && c.parentItemId === pack.id && c.kind === "grid",
   );
   const targets = [packGrid, a.pockets!].filter((c) => !!c).map((c) => c.id);
+  const again = provenance?.again;
   const uuid = () => {
     const id = ctx.newUuidV4().toString();
     if (
@@ -246,8 +250,8 @@ export function deliver(
     });
   }
   while (left > 0) {
-    const id = uuid();
-    a.defs.stage(id, definitionId);
+    const id = again ?? uuid();
+    if (!again) a.defs.stage(id, definitionId);
     const candidate: Item = {
       id,
       characterId: a.actor.id,
@@ -310,6 +314,15 @@ export function deliver(
   for (const container of inside) ctx.db.inventoryContainer.insert(container);
   created.forEach((row, n) => {
     ctx.db.inventoryItem.insert(row);
+    if (again) {
+      const pin = ctx.db.inventoryItemPin.itemId.find(row.id);
+      if (pin)
+        ctx.db.inventoryItemPin.itemId.update({ ...pin, source: itemSource });
+      recordLifecycleEvent(ctx, itemRef(row), "object.updated", cause, {
+        reason,
+      });
+      return;
+    }
     commitPin(ctx, a.defs, row.id, itemSource);
     createRoll(ctx, {
       itemId: row.id,
@@ -592,11 +605,11 @@ export function sellShopItem(
       (c) => c.parentItemId === item.id,
     ))
       ctx.db.inventoryContainer.id.delete(own.id);
-    spendItemUnit(
+    takeSold(
       ctx,
       item,
       { causationId: a.causationId ?? receipt.id, actorId: a.actor.id },
-      "sold",
+      { stationId: place.stationId, shop, shelf: !!offer },
     );
     markShipFlightDirty(ctx, a.actor.shipId);
 
@@ -809,6 +822,7 @@ export function visibleStationDeliveries(ctx: ReadContext) {
   const here = new Set(seen.shops.map((s) => s.id));
   return deliveriesOf(ctx, seen.place.stationId).map(
     ({ id, stationId, route, arrivesMicros, loaded, goods }) => ({
+      brings: JSON.stringify(cargoKinds(seen.place.plan.id, goods)),
       id,
       stationId,
       route,

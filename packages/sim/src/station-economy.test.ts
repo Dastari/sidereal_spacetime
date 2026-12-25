@@ -4,6 +4,8 @@ import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { STATION_WORKS } from "@sidereal/content/shop-works";
 import {
   askPrice,
+  cargoKinds,
+  shelvesTold,
   loadDelivery,
   mostTaken,
   nextVisit,
@@ -112,6 +114,41 @@ describe("shop economy", () => {
         expect(count).toBeLessThanOrEqual(shelf.offer.full);
       }
     }
+  });
+  it("tells what is short and what the next ship brings from the same numbers (#1438)", () => {
+    const stocked = shelves
+        .filter((s) => s.shop.id === "weapons")
+        .map((s) => ({ ...s, quantity: s.offer.full })),
+      { shop, offer } = stocked[0]!,
+      ships = [
+        { route: "metal", arrivesMicros: HOUR },
+        { route: "supply", arrivesMicros: 3n * HOUR },
+      ],
+      told = (left: typeof stocked) => shelvesTold(shop, left, ships, 0n);
+    expect(told(stocked)).toBe("");
+    expect(
+      told(
+        stocked.map((s) =>
+          s.offer.definitionId === offer.definitionId
+            ? { ...s, quantity: 0 }
+            : s,
+        ),
+      ),
+    ).toBe(
+      `Just now I am out of {item:${offer.definitionId}}. The next ship comes in about 3 hours.`,
+    );
+    expect(told(stocked.map((s) => ({ ...s, quantity: 0 })))).toMatch(
+      /^Just now I am out of \{item:[^}]+\}, \{item:[^}]+\} and \d+ more things\. /,
+    );
+    const line = (s: Shelf) =>
+        [s.shop.id, s.offer.definitionId, s.offer.quality, 1] as const,
+      food = shelves.filter((s) => s.offer.section === "Drinks");
+    expect(
+      cargoKinds(
+        "keystone",
+        JSON.stringify([line(stocked[0]!), ...food.slice(0, 2).map(line)]),
+      ),
+    ).toEqual(["Drinks", offer.section]);
   });
   it("lets the people of the station buy ordinary goods only, the same in the same round", () => {
     const stock = shelves.map((s) => ({ ...s, quantity: s.offer.full }));

@@ -375,6 +375,30 @@ export const loadedAt = (arrivesMicros: bigint) =>
 /** Goods aboard a ship as they are written down: shop, model, quality, count. */
 export type Cargo = [string, string, string, number][];
 export const parseCargo = (goods: string) => JSON.parse(goods) as Cargo;
+/** The kinds of goods in it, by the names of the shelves they go to, most shelves first. */
+export function cargoKinds(planId: string, goods: string): string[] {
+  const kinds = new Map<string, number>();
+  for (const [shopId, definitionId, quality] of parseCargo(goods)) {
+    const ware = wareKey({ definitionId, quality }),
+      section = tradedShelves(planId).find(
+        ({ shop, offer }) => shop.id === shopId && wareKey(offer) === ware,
+      )?.offer.section;
+    if (section) kinds.set(section, (kinds.get(section) ?? 0) + 1);
+  }
+  return [...kinds].sort((a, b) => b[1] - a[1]).map(([kind]) => kind);
+}
+/** The ship that brings the goods of this shelf. */
+export function routeOf(
+  shop: Pick<StationShop, "faction">,
+  offer: Pick<ShopOffer, "definitionId">,
+): DeliveryRoute {
+  const kind = stockKind(shop, offer);
+  return kind === "metal"
+    ? "metal"
+    : kind === "scarce" || kind === "issue"
+      ? "parts"
+      : "supply";
+}
 
 export interface StockedShelf extends Shelf {
   quantity: number;
@@ -687,4 +711,43 @@ export function worksRound(
         ]
       : [];
   });
+}
+
+/** What somebody behind a counter says about it (#1438): what is sold out in every quality, and when the
+ * ship with more comes. Empty when nothing is. */
+export function shelvesTold(
+  shop: StationShop,
+  shelves: readonly StockedShelf[],
+  ships: readonly { route: string; arrivesMicros: bigint }[],
+  now: bigint,
+): string {
+  const sold = shopOffers(shop),
+    left = new Set(
+      shelves.filter((s) => s.quantity).map((s) => s.offer.definitionId),
+    ),
+    out = sold.filter(
+      ({ definitionId }, i) =>
+        !left.has(definitionId) &&
+        sold.findIndex((o) => o.definitionId === definitionId) === i,
+    );
+  if (!out.length) return "";
+  const [a, b, ...rest] = out.map((o) => `{item:${o.definitionId}}`),
+    what =
+      a +
+      (rest.length
+        ? `, ${b} and ${rest.length} more ${rest.length > 1 ? "things" : "thing"}`
+        : b
+          ? ` and ${b}`
+          : ""),
+    routes = new Set(out.map((o) => routeOf(shop, o) as string)),
+    next = ships
+      .filter((s) => routes.has(s.route))
+      .map((s) => Number((s.arrivesMicros - now) / 60_000_000n))
+      .sort((x, y) => x - y)[0],
+    hours = Math.round((next ?? 0) / 60);
+  return `Just now I am out of ${what}.${
+    next === undefined
+      ? ""
+      : ` The next ship comes ${next < 50 ? "within the hour" : `in about ${hours} ${hours > 1 ? "hours" : "hour"}`}.`
+  }`;
 }
