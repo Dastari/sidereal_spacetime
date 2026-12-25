@@ -4,6 +4,7 @@ import {
   INVENTORY_DEFINITIONS,
   inventoryDefinition,
 } from "@sidereal/content/inventory";
+import { STATION_TRADE } from "@sidereal/content/station-trade";
 import { uniqueQuality } from "@sidereal/content/item-rolls";
 import { blueprintOf } from "@sidereal/content/research";
 import {
@@ -118,6 +119,29 @@ it("leaves no way to earn from nothing, whatever is bought, made, taken apart an
   expect(rules.sell.get("iron-ore")).toBeCloseTo(0.55);
   expect(rules.sell.get("iron-ingot")).toBeLessThan(1);
   expect(freeMoney(rules)).toEqual([]);
+});
+it("pays more only for goods from elsewhere, so no station alone is a way to earn (#1441)", () => {
+  for (const planId of ["keystone", "tumbe"]) {
+    const here = economyRules(planId),
+      { lacks } = STATION_TRADE[planId]!;
+    expect(freeMoney(here), planId).toEqual([]);
+    for (const [id, { pays }] of Object.entries(lacks))
+      expect(here.sell.get(id), id).toBeCloseTo(pays);
+  }
+  // Carried from one to the other these four earn, and nothing else does.
+  const sell = new Map(rules.sell);
+  for (const planId of ["keystone", "tumbe"])
+    for (const id of Object.keys(STATION_TRADE[planId]!.lacks))
+      sell.set(id, economyRules(planId).sell.get(id)!);
+  expect(
+    freeMoney({ ...rules, sell }).map((line) => line.split(":")[0]),
+  ).toEqual(
+    expect.arrayContaining([
+      ...["iron-ingot", "glass"],
+      ...["water-ice", "polymer-resin"],
+    ]),
+  );
+  expect(freeMoney({ ...rules, sell })).toHaveLength(4);
 });
 it("finds each kind of leak", () => {
   const leak = (change: Partial<EconomyRules>) =>

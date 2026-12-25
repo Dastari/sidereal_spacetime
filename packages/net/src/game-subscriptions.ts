@@ -183,6 +183,7 @@ export const GAME_VIEW_KEYS = [
   "ownYardOffers",
   "visibleStationPurse",
   "visibleStationDeliveries",
+  "visibleTradeNews",
   "ownStationFreight",
   "ownContrabandOffers",
   "ownResearch",

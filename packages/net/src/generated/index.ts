@@ -54,6 +54,7 @@ import BindGameSessionReducer from "./bind_game_session_reducer";
 import BoardShipPassengerReducer from "./board_ship_passenger_reducer";
 import BoardTetheredRescueReducer from "./board_tethered_rescue_reducer";
 import BuildFactoryLineReducer from "./build_factory_line_reducer";
+import BuyBulkGoodsReducer from "./buy_bulk_goods_reducer";
 import BuyContrabandReducer from "./buy_contraband_reducer";
 import BuyShipFuelReducer from "./buy_ship_fuel_reducer";
 import BuyShipRepairReducer from "./buy_ship_repair_reducer";
@@ -563,6 +564,7 @@ import VisibleStationSectionsRow from "./visible_station_sections_table";
 import VisibleStationShopsRow from "./visible_station_shops_table";
 import VisibleStationsRow from "./visible_stations_table";
 import VisibleTractorBeamLinksRow from "./visible_tractor_beam_links_table";
+import VisibleTradeNewsRow from "./visible_trade_news_table";
 import VisibleTransitGatesRow from "./visible_transit_gates_table";
 import VisibleWatchingCamerasRow from "./visible_watching_cameras_table";
 import VisibleYardShipsRow from "./visible_yard_ships_table";
@@ -2139,6 +2141,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleTractorBeamLinksRow),
+  visibleTradeNews: __table({
+    name: 'visible_trade_news',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleTradeNewsRow),
   visibleTransitGates: __table({
     name: 'visible_transit_gates',
     indexes: [
@@ -2184,6 +2193,7 @@ const reducersSchema = __reducers(
   __reducerSchema("board_ship_passenger", BoardShipPassengerReducer),
   __reducerSchema("board_tethered_rescue", BoardTetheredRescueReducer),
   __reducerSchema("build_factory_line", BuildFactoryLineReducer),
+  __reducerSchema("buy_bulk_goods", BuyBulkGoodsReducer),
   __reducerSchema("buy_contraband", BuyContrabandReducer),
   __reducerSchema("buy_ship_fuel", BuyShipFuelReducer),
   __reducerSchema("buy_ship_repair", BuyShipRepairReducer),
