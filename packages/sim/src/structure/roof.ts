@@ -877,12 +877,8 @@ function capitalMount(pen: Pen, [cx, cy]: Pt2, half: number, top: number) {
     at =
       (quarter: number) =>
       ([out, along]: Pt2): Pt2 => {
-        const [c, s] = [
-          [1, 0],
-          [0, 1],
-          [-1, 0],
-          [0, -1],
-        ][quarter] as Pt2;
+        const c = [1, 0, -1, 0][quarter]!,
+          s = [0, 1, 0, -1][quarter]!;
         return [cx + c * out - s * along, cy + s * out + c * along];
       };
   for (let k = 0; k < 4; k++) {
