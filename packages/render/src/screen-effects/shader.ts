@@ -92,9 +92,9 @@ void main(){
   float soft=max(max(air*0.8*smoothstep(0.3,0.95,r),out0),stun*0.35);
   if(air+out0+stun>0.0){
     vec2 w=soft*0.0075*vec2(1.0/clock.w,1.0);
-    vec3 round=at(uv+w*vec2(1.0,0.0))+at(uv+w*vec2(0.5,0.87))+at(uv+w*vec2(-0.5,0.87))
+    vec3 ring6=at(uv+w*vec2(1.0,0.0))+at(uv+w*vec2(0.5,0.87))+at(uv+w*vec2(-0.5,0.87))
       +at(uv-w*vec2(1.0,0.0))+at(uv-w*vec2(0.5,0.87))+at(uv-w*vec2(-0.5,0.87));
-    c=mix(c,round/6.0,min(1.0,soft*2.0));
+    c=mix(c,ring6/6.0,min(1.0,soft*2.0));
   }
 
   // 3. Where the player is, seen through the night vision if it is on.

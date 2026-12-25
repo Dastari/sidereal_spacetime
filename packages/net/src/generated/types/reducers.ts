@@ -90,6 +90,7 @@ import EquipScopedCargoItemReducer from "../equip_scoped_cargo_item_reducer";
 import EvaEmergencyReturnReducer from "../eva_emergency_return_reducer";
 import EvaServiceSuitReducer from "../eva_service_suit_reducer";
 import EvaSetHelmetSealReducer from "../eva_set_helmet_seal_reducer";
+import EvaSetNightVisionReducer from "../eva_set_night_vision_reducer";
 import EvaSetSuitReducer from "../eva_set_suit_reducer";
 import EvaToggleMaglockReducer from "../eva_toggle_maglock_reducer";
 import ExchangeSuitLockerReducer from "../exchange_suit_locker_reducer";
@@ -377,6 +378,7 @@ export type EquipScopedCargoItemParams = __Infer<typeof EquipScopedCargoItemRedu
 export type EvaEmergencyReturnParams = __Infer<typeof EvaEmergencyReturnReducer>;
 export type EvaServiceSuitParams = __Infer<typeof EvaServiceSuitReducer>;
 export type EvaSetHelmetSealParams = __Infer<typeof EvaSetHelmetSealReducer>;
+export type EvaSetNightVisionParams = __Infer<typeof EvaSetNightVisionReducer>;
 export type EvaSetSuitParams = __Infer<typeof EvaSetSuitReducer>;
 export type EvaToggleMaglockParams = __Infer<typeof EvaToggleMaglockReducer>;
 export type ExchangeSuitLockerParams = __Infer<typeof ExchangeSuitLockerReducer>;
