@@ -14,6 +14,7 @@ packages/content/src/character-components.json
 packages/content/src/construction-inset-visuals.json
 packages/content/src/construction-wayfarer-rebuild-visuals.json
 packages/content/src/ship-tileset-corner-spec.v1.json
+packages/content/src/ship-tileset-floor-contact-spec.v1.json
 packages/content/src/ship-tileset-internal-spec.v1.json
 packages/content/src/ship-tileset-union-junction-spec.v1.json
 packages/content/src/wayfarer-cockpit-partition-proof.json
