@@ -49,9 +49,10 @@ import { quantumTankDestroyed } from "./quantum-tank";
 import { serverSeconds, shipHalfSize, shipSizeClass } from "./station-docking";
 import { purse } from "./wallet-service";
 
-/** The panel shows within this distance of a gate (m), and offers the way there from outside the second. */
+/** The panel shows within this distance of a gate (m), and offers the way there from outside the second:
+ * the autopilot stops 350 m before a gate and the ship's own radius, and from there the pilot flies. */
 const PANEL_RANGE_M = 25_000,
-  FLY_THERE_M = 250;
+  FLY_THERE_M = 420;
 /** The light where a ship comes out begins this long before it, and fades after it (s). */
 const ARRIVAL_BEFORE_S = 1.2,
   ARRIVAL_AFTER_S = 1,

@@ -937,8 +937,11 @@ export function stationGuide(
       room =
         node.rooms.find((id) => id !== room && target.includes(id)) ??
         node.rooms.find((id) => id !== room)!;
-    else if (onward && node.across.some(({ node: id }) => id === onward.id))
+    else if (onward && node.across.some(({ node: id }) => id === onward.id)) {
       room = onward.rooms[0];
+      // The next wing has a frame of its own.
+      if (node.kind === "joint") at = onward.at;
+    }
   }
   // A few steps into the room, so the line ends inside the door.
   const last = path.at(-1),

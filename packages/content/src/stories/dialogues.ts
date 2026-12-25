@@ -527,6 +527,59 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     work: "Ships come, ships go, and everybody forgets something. I sell the something.",
     tip: "Start at {place:keystone.atrium}. Every way crosses there. And take the lift up to {place:keystone.view} when somebody fights in the arena. It costs nothing to watch.",
   }),
+  "fuel-tumbe": keeper({
+    name: "The fuel hand on Tumbe",
+    people: ["tumbe.fuel-hand"],
+    hello:
+      "Another one who flew through that gate on purpose. Welcome to Tumbe, {player}. There is soup, there is fuel, and there is a door. That is the tour.",
+    again: "Still in one piece, {player}? Good. Stay that way.",
+    work: "The pumps knock, the hoses hold, and nobody has shot at us since breakfast. I call that a good shift.",
+    tip: "The two big tanks behind the glass of the {place:tumbe.hall}. That is all the fuel on this side of the gate. When they are empty, we wait for the next hauler like everybody else.",
+    goods: false,
+    alarm: "Off the quay, {player}! Nobody comes to help us out here.",
+    wanted:
+      "Somebody on the other side of the gate looks for you, I hear. We have no police here. Pay for what you take, and nobody asks.",
+  }),
+  "plant-tumbe": keeper({
+    name: "The plant hand on Tumbe",
+    people: ["tumbe.plant-hand"],
+    hello:
+      "Look through the glass as long as you like, {player}. Inside is for crew. One reactor, two pumps and me. If one of us stops, the lights go out.",
+    again: "It still glows, {player}. That means it works.",
+    work: "Quiet. Quiet is what I am paid for.",
+    tip: "The other glass, at the end of the pier. You see a ship come in long before it sees you.",
+    goods: false,
+    alarm:
+      "Do not shoot at that glass, {player}. Whatever you hit, we breathe it.",
+    wanted: "I read gauges. I do not read lists.",
+  }),
+  "trader-tumbe": keeper({
+    name: "The trader on Tumbe",
+    people: ["tumbe.outpost-trader"],
+    hello:
+      "Fuel, plates, rounds and something warm, {player}. What stands on the shelf is what there is. The next load comes when a hauler dares to bring it.",
+    again: "{player}. Look first, then ask. The shelf does not lie.",
+    work: "I sell everything that arrives. The trouble is the arriving.",
+    tip: "The quantum canisters. A few come through the gate, and they do not stay long. If you want to go further than here, do not think about it for a week.",
+    goods: "What came in?",
+    alarm:
+      "Get behind the counter, {player}. The plates in these crates have to be good for something.",
+    wanted:
+      "I know that face from a list. That list ends at the gate, and my prices do not change for it.",
+  }),
+  "workshop-tumbe": keeper({
+    name: "The workshop counter on Tumbe",
+    people: ["tumbe.freight"],
+    hello:
+      "If it is heavy and it is yours, it waits here, {player}. If your ship is broken, the bay is behind me. Mind the edge.",
+    again: "{player}. Something to pick up, or something to mend?",
+    work: "Holes, mostly. The good ore is out there, and so is everybody who would rather take it than dig it.",
+    tip: "Stand in the {place:tumbe.bay} when a ship comes in. The whole floor opens for it. No two plates in there are from the same yard, and it has not dropped anybody yet.",
+    goods: "What is waiting here?",
+    alarm: "Out of the bay, {player}, before the floor moves!",
+    wanted:
+      "I mend ships. What their pilots did before is between them and somebody else.",
+  }),
   "general-keystone": keeper({
     name: "General goods on Keystone",
     people: ["keystone.general"],

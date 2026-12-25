@@ -45,7 +45,13 @@
     "keystone.visitor-atrium": "Mia Horvat",
     "keystone.visitor-terrace-1": "Matas Kaliev",
     "keystone.visitor-terrace-2": "Mateja Nozadze",
-    "keystone.visitor-arrivals": "Khangai Aigner"
+    "keystone.visitor-arrivals": "Khangai Aigner",
+    "tumbe.outpost-trader": "Linnea Thill",
+    "tumbe.freight": "Mathilda Spiteri",
+    "tumbe.fuel-hand": "Umar Leroy",
+    "tumbe.plant-hand": "Klea Jacobsen",
+    "tumbe.visitor-hall": "Roi Duarte",
+    "tumbe.visitor-quay": "Amelia Hakobyan"
   },
   "male": {
     "Ahmed": "Kuwait",
