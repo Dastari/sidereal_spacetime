@@ -314,6 +314,7 @@ function landingPad(
       normal: [-1, 0],
       maxClass: size,
       lane: "freight",
+      approachLights: true,
       hangar: `own-hangar-${id}`,
     } satisfies StationBerth,
   };

@@ -25,6 +25,12 @@ import {
 } from "./station-berth-floor";
 import { fitBerth, shipDockProfile } from "./station-docking";
 import {
+  LANE_LAMPS,
+  lampSignal,
+  laneLamps,
+  laneSignals,
+} from "./station-lanes";
+import {
   PAD,
   PAD_SECONDS,
   inHangarRoom,
@@ -77,6 +83,24 @@ const longest = (size: LandingPadClass, attach: "face" | "rear") =>
   );
 
 describe("landing pad", () => {
+  it("shows a pilot with a reservation the way over the pad with lamps", () => {
+    for (const { id, at } of plan.berths.filter(({ kind }) => kind === "pad")) {
+      const signals = laneSignals(
+          plan,
+          { taken: new Set([id]), closed: new Set() },
+          { phase: "assigned", berthId: id },
+        ),
+        lamps = laneLamps(plan).filter(({ berthId }) => berthId === id);
+      expect(
+        Math.min(
+          ...lamps.map((l) => Math.hypot(l.at[0] - at[0], l.at[1] - at[1])),
+        ),
+      ).toBeLessThan(LANE_LAMPS.spurHalfM + 1);
+      expect(
+        new Set(lamps.map((l) => lampSignal(l, signals, true).signal)),
+      ).toEqual(new Set(["inbound"]));
+    }
+  });
   it("is a plan that can be built, with each bay right above its hangar", () => {
     expect(stationPlanErrors(plan)).toEqual([]);
     expect(padTravelM(plan, "P1")).toBe(12.625);
