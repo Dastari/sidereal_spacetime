@@ -82,7 +82,8 @@ export function createTalk(host: TalkHost) {
         ? FACTION_EMBLEMS[npc.faction]
         : undefined;
     return (view = {
-      key: `${row.npcId}:${row.serial}`,
+      // The numbers begin again with every talk.
+      key: `${row.npcId}:${row.startedMicros}:${row.serial}`,
       name: npc.name,
       role: npc.role,
       ...(emblem && {

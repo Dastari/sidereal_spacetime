@@ -88,8 +88,11 @@ it("answers once, and remembers both sides", async () => {
     ],
   });
   // Another talk begins without them.
-  rows = [row(9n, { startedMicros: 6n })];
+  const { key } = talk.read()!;
+  rows = [row(2n, { startedMicros: 6n })];
   expect(talk.read()!.history).toEqual([]);
+  // The window keeps the words of a key: the same number in another talk is something new.
+  expect(talk.read()!.key).not.toBe(key);
 });
 it("shows the goods at once when there is nothing new, with the talk behind them", async () => {
   rows = [row(4n, { shop: true })];
