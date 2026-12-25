@@ -65,6 +65,8 @@ import type { FurnishingOverride } from "@sidereal/content/wayfarer-furnishings"
 import { cabinLighting, type ParkedCabinLighting } from "./cabin-lighting";
 import { getAuthoredAssetLightSources } from "./authored-asset-lighting";
 import { createPbrLightBudget } from "./pbr-light-budget";
+import type { AmbienceMusic } from "@sidereal/content/ambience";
+import type { AmbienceStrike } from "@sidereal/sim/ambience";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { celestialObservationRadius } from "./environment/reviewed-star-catalog";
 import { createFlightActiveSet } from "./flight-active-set";
@@ -540,6 +542,8 @@ export type SceneState = {
   weaponAudio?: WeaponEventListener;
   /** The doors and lifts of the station in each frame, for sound. */
   stationAudio?: (moment: StationMoment) => void;
+  /** What space is like where the ship is, in each frame, for music and thunder. */
+  areaAudio?: (area: AreaMoment) => void;
   /** Whether any of this ship’s drone hatches are held open in this frame. */
   bayAudio?: (shipId: string | undefined, open: boolean) => void;
   /** Machines and belts as they run in each frame, for sound. */
@@ -643,6 +647,16 @@ export type SceneState = {
     panels: ReadonlyMap<string, { light: string; pressedMicros: number }>;
   };
 };
+export interface AreaMoment {
+  readonly music?: AmbienceMusic;
+  /** 0 to 1: how much of a storm it is there. */
+  readonly storm: number;
+  /** The lightning of now. */
+  readonly strike?: AmbienceStrike & { readonly light: number };
+  /** The ship in the system, metres. */
+  readonly x: number;
+  readonly y: number;
+}
 export type EvaSceneState = VoxelCrewEva & {
   /** Own-ship-local heading (ship convention: counter-clockwise, forward = (−sin h, cos h)). */
   localHeading: number;
@@ -3411,6 +3425,13 @@ async function buildWorld(
       bodies: wholeBodies,
       jump: focusedBodyId ? undefined : jumpNow(),
     });
+    const { area } = environment;
+    if (area)
+      state.areaAudio?.({
+        ...{ music: area.ambience.music, strike: area.strike },
+        storm: area.ambience.storm.brightness,
+        ...{ x: displayed.x, y: displayed.y },
+      });
     debugFeatures.afterFrame();
     localGlow.sync();
     const lightingAllowed = scene.lightsEnabled;

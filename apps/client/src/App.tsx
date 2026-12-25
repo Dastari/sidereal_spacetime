@@ -6568,6 +6568,7 @@ export default function App({
         keepStationTime(moment.now);
         worldSound.stationMoment(moment);
       },
+      areaAudio: worldSound.areaMoment,
       factoryAudio: worldSound.factoryMoment,
       bayAudio: worldSound.bayMoment,
       shipSystems:
