@@ -1088,7 +1088,10 @@ describe("salvage world authority", () => {
     db.inventoryContainerSlotPolicy.insert({
       containerId: "ship-rack",
       fixtureKind: rackPreset.policy.fixtureKind,
-      policyJson: JSON.stringify(rackPreset.policy),
+      policyJson: JSON.stringify({
+        ...rackPreset.policy,
+        allowedTags: ["weapon"],
+      }),
       revision: 1n,
     });
 
@@ -1172,7 +1175,10 @@ describe("salvage world authority", () => {
     db.inventoryContainerSlotPolicy.insert({
       containerId: "typed-crate",
       fixtureKind: rackPreset.policy.fixtureKind,
-      policyJson: JSON.stringify(rackPreset.policy),
+      policyJson: JSON.stringify({
+        ...rackPreset.policy,
+        allowedTags: ["weapon"],
+      }),
       revision: 1n,
     });
 

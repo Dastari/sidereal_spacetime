@@ -236,7 +236,9 @@ const TAGS_OF_KIND: Readonly<Record<string, readonly string[]>> = {
 };
 /** Weapons and tools of any kind: what the display cases listed one by one. */
 const HANDHELD_TAGS = ["weapon", "tool", "medical"];
-function withTags<T extends StoredFilter>(stored: T) {
+function withTags<T extends { allowedTags?: readonly string[] }>(
+  stored: T & StoredFilter,
+): T {
   const {
     allowedKinds,
     allowedCategories,
@@ -255,7 +257,7 @@ function withTags<T extends StoredFilter>(stored: T) {
     allowedCategories?.map((c) => (c === "utility" ? "tool" : c)) ??
     (allowedDefinitionIds && HANDHELD_TAGS) ??
     (sizeClass && sizeClass !== "any" ? [`size.${sizeClass}`] : undefined);
-  return { ...rest, ...(allowedTags && { allowedTags }) };
+  return { ...rest, ...(allowedTags && { allowedTags }) } as T;
 }
 
 /** Validate a slot policy structurally against a container's grid bounds. Throws on invalid policy. */
@@ -361,7 +363,10 @@ export function parseContainerSlotPolicy(
   }
   const read = parsed as ContainerSlotPolicy,
     stored = Array.isArray(read?.slots)
-      ? { ...withTags(read), slots: read.slots.map((slot) => withTags(slot)) }
+      ? {
+          ...withTags(read),
+          slots: read.slots.map((slot: ContainerSlotSpec) => withTags(slot)),
+        }
       : read;
   validateContainerSlotPolicy(stored, containerBounds);
   const policy = completeSuitLocker(stored);
