@@ -366,8 +366,8 @@ it("has one pressure wave where a ship leaves and one where it comes out, for th
     );
     return seen?.waves?.map((w) => [w.kind, w.own, Math.round(w.at * 10) / 10]);
   };
-  // Aboard it is the start of the travel, outside the moment the ship is gone: 0.8 s later at this gate.
-  expect(waves("wren", "transit", 0.2)).toEqual([["leave", true, 0.2]]);
+  // Aboard it is when the other space takes the ship, outside when the ship is gone, 0.4 s later.
+  expect(waves("wren", "transit", 0.2)).toEqual([["leave", true, -0.2]]);
   expect(waves("other", "transit", 0.2)).toEqual([["leave", false, -0.6]]);
   expect(waves("other", "transit", 1)).toEqual([["leave", false, 0.2]]);
   expect(waves("other", "transit", 1, "b")).toEqual([]);
