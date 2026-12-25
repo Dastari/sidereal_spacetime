@@ -47,7 +47,7 @@ it.each([true, false])(
     const camera = new ArcRotateCamera(
       ...(["eye", 0.7, 0.5, 90, new Vector3(6, 0, -3), scene] as const),
     );
-    camera.computeWorldMatrix(true);
+    camera.computeWorldMatrix();
     const { ahead, right, up } = createViewAxes().of(camera, 2),
       to = camera.target.subtract(camera.globalPosition).normalize();
     expect(Vector3.Dot(ahead, to)).toBeCloseTo(1);
