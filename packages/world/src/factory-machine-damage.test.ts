@@ -714,4 +714,61 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
       expect(bayAfter.bay.drones[0].phase).toBe("docked");
     },
   );
+
+  test(
+    "a repair bay nobody has used yet starts with goods from the cargo grid (#1241)",
+    { timeout: 30_000 },
+    () => {
+      const worldCtx = createWorldTestContext({ rngSeed: 70_005 });
+      const { harness } = worldCtx;
+      const { db } = harness;
+      worldCtx.configureStarterPrefab(FED_BASTION_PIN);
+      const alice = worldCtx.connectDevPlayer("alice-first-bay");
+      const { shipId } = worldCtx.enterPlayer(alice, "Alice");
+      worldCtx.stepWorldTicks(2);
+      worldCtx.upgradeBastionToRepairBay(alice, shipId, "first-bay-refit");
+      worldCtx.stepWorldTicks(4);
+      const crate = addGridCrate(db, shipId, "kit-crate");
+      db.inventoryItem.insert({
+        id: "stored-kit",
+        characterId: "",
+        definitionId: PATCH_KIT_DEFINITION_ID,
+        containerId: crate,
+        equipmentSlot: "",
+        x: 0,
+        y: 0,
+        rotated: false,
+        quantity: 1,
+      });
+      db.inventoryItemMembership.insert({
+        itemId: "stored-kit",
+        containerId: crate,
+        rootContainerId: crate,
+        rootCharacterId: "",
+        revision: 1n,
+      });
+      db.shipComponentDamage.insert({
+        id: `${shipId}|mount:rad-2`,
+        shipId,
+        objectId: "mount:rad-2",
+        componentId: "radiator.lg",
+        catalog: "ship-components-v1@4",
+        hp: 90,
+        maxHp: 100,
+        state: "scuffed",
+        performance: 1,
+        revision: 1n,
+        updatedMicros: 1n,
+      });
+      wakeShipPower(db, shipId);
+      // No bay of the whole world has a row.
+      expect([...db.shipRepairBay.iter()]).toEqual([]);
+      worldCtx.stepShipPowerTicks(20);
+      expect(db.inventoryItem.id.find("stored-kit")).toBeNull();
+      const [bay] = [...db.shipRepairBay.by_ship.filter(shipId)];
+      expect(JSON.parse(bay!.stateJson).stock).toEqual({
+        [PATCH_KIT_DEFINITION_ID]: 1,
+      });
+    },
+  );
 });
