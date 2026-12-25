@@ -627,7 +627,10 @@ describe("a ship in a hangar", () => {
     for (const id of ALL) expect(span(id)[1], id).toBeLessThan(mouth);
   });
   it("needs a channel in the floor before any ship wears the deeper hull", () => {
-    const deepest = Math.min(...ALL.map((id) => span(id)[0]));
+    // The gun platform never comes in: it stays in its place.
+    const deepest = Math.min(
+      ...ALL.filter((id) => id !== "fed.s.sentinel").map((id) => span(id)[0]),
+    );
     // The channel and the cradle in it have to be deeper than this.
     expect(deepest).toBeLessThan(0);
     expect(deepest).toBeGreaterThanOrEqual(-1.125);
@@ -801,7 +804,7 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "cry.s.shuttle-plan": "333737c257af3278",
     "cw.s.patrol": "d63c2be2e33132e3",
     "cw.m.cutter": "0b48bf1cf2e8979f",
-    "fed.s.sentinel": "3589e51de194ee40",
+    "fed.s.sentinel": "c4d1eb9000f3302a",
     "fed.s.wren": "0d75266155cf9f3b",
     "fed.xs.fighter-plan": "3efb8dbe321e33ef",
     "rj.xs.fighter-plan": "77742adb1fa176fe",
@@ -1201,4 +1204,23 @@ it("adding a hull tile keeps existing red accent panels, roof paint, and ship na
   expect(roofNames(after)).toEqual(roofNames(before));
   expect(roofEmblems(before).length).toBeGreaterThan(0);
   expect(roofEmblems(after)).toEqual(roofEmblems(before));
+});
+
+it("gives a gun platform a buttress on each slanted side, and no ship one", () => {
+  const forts = (id: string) =>
+    buildStructure(structureOfShip(prefabById(id)!, catalog)).layers.filter(
+      ({ part }) => part.startsWith("fort."),
+    );
+  const platform = forts("fed.s.sentinel"),
+    ways = (part: string) =>
+      platform
+        .filter((l) => l.part === part)
+        .map(
+          ({ frame }) => Math.round((frame.turn * 180) / Math.PI + 360) % 360,
+        )
+        .sort((a, b) => a - b);
+  expect(ways("fort.shield")).toEqual([45, 135, 225, 315]);
+  // Its thrusters are on the other two sides.
+  expect(new Set(ways("fort.hoist"))).toEqual(new Set([90, 270]));
+  expect(forts("fed.s.wren-plan")).toEqual([]);
 });
