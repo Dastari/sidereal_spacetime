@@ -273,7 +273,7 @@ function isCraftedItem(db: ReadContext["db"], itemId: string): boolean {
   );
 }
 
-function bumpShipContainer(ctx: Context, containerId: string) {
+export function bumpShipContainer(ctx: Context, containerId: string) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const scope = ctx.db.inventoryContainerScope.containerId.find(containerId);
   const cargo = ctx.db.shipCargoContainer.id.find(containerId);

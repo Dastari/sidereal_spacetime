@@ -56,7 +56,7 @@ it("gives everybody a seat of their own, and keeps mates together", () => {
   );
   expect(new Set(seats).size).toBe(seats.length);
   for (const id of seats) expect(stationSeat(station, id)!.resident).toBe(true);
-  for (const post of stationPosts(station.plan.id)) {
+  for (const post of stationPosts(station.plan)) {
     const round = VISITOR_ROUNDS.find(({ postId }) => postId === post.id);
     expect(!!round).toBe(post.trade === "visitor");
     if (!round) continue;

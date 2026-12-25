@@ -104,16 +104,18 @@ export function retainsHeldInput(
 
 /** Keys already down when a flight mode engages are not a takeover. Forget them
  * until they are released and pressed again, including keyboard auto-repeat. */
-export function createKeyHandover(keys: Set<string>) {
+export const DIRECTIONS = ["forward", "left", "back", "right"] as const;
+export function createKeyHandover(keys: Set<string>, onGuided?: () => void) {
   let mode: "" | "cruise" | "guided" = "";
   return {
     /** "guided": the ship steers itself. In cruise the pilot still turns it. */
     sync(next: typeof mode) {
-      if (next && next !== mode)
-        for (const key of next === "cruise"
-          ? ["KeyW", "KeyS"]
-          : ["KeyW", "KeyA", "KeyS", "KeyD"])
+      if (next && next !== mode) {
+        for (const key of next === "cruise" ? ["forward", "back"] : DIRECTIONS)
           keys.delete(key);
+        // A stick that is still pushed is not a takeover either.
+        if (next === "guided") onGuided?.();
+      }
       mode = next;
     },
     press(code: string, repeat: boolean) {

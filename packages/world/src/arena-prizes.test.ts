@@ -6,12 +6,11 @@ import { uniqueModel } from "@sidereal/sim/item-rolls";
 import { WARSHIP_LOOT_LEVEL } from "@sidereal/sim/mining";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { ownArenaPrizes } from "./arena-prizes";
-import { damageComponent } from "./combat-damage";
+import { damageComponent, prefabBindingOf } from "./combat-damage";
 import { hitDrone, stepStationDrones } from "./drones";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { giveItems } from "./rules/quests";
-import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { placeOnStation } from "./station-plan-host";
 
@@ -131,11 +130,13 @@ test("the fifth wave of a faction's drones wins its Unique once, and the console
 test("a computer's warship leaves guns and armour of its level, a player's ship does not", () => {
   const destroy = (shipId: string) =>
     operator((ctx) => {
-      const binding = shipPrefabBinding(ctx.db, shipId)!;
+      const binding = prefabBindingOf(
+        ctx.db.constructionInstance.id.find(shipId),
+      )!;
       for (const m of binding.doc.mounts)
         if (
-          prefabComponentDefinition(m.component, binding.catalog.revision)
-            ?.kind === "reactor"
+          prefabComponentDefinition(m.component, binding.catalog)?.kind ===
+          "reactor"
         )
           damageComponent(ctx, shipId, `mount:${m.id}`, 1e6, false, {
             causationId: "test",
@@ -164,6 +165,21 @@ test("a computer's warship leaves guns and armour of its level, a player's ship 
     expect(roll.itemLevel).toBeLessThanOrEqual(WARSHIP_LOOT_LEVEL);
     expect(uniqueModel(item.definitionId)).toBeUndefined();
   }
+  // Once the wreck is gone, more hits on the dead hull leave no second one.
+  operator((ctx) => {
+    for (const pile of [...ctx.db.salvageContainer.iter()])
+      ctx.db.salvageContainer.id.delete(pile.id);
+    const [part] = prefabBindingOf(
+      ctx.db.constructionInstance.id.find(sentinel),
+    )!.doc.mounts.filter((m) => !m.component.startsWith("reactor."));
+    expect(
+      damageComponent(ctx, sentinel, `mount:${part!.id}`, 1e6, false, {
+        causationId: "test",
+        actorId: me,
+      }).damage,
+    ).toBeGreaterThan(0);
+  });
+  expect([...db().salvageContainer.iter()]).toEqual([]);
   destroy(ship);
   expect(
     inWreck(ship).filter((i: any) => db().itemRoll.itemId.find(i.id)),

@@ -455,8 +455,8 @@ describe("ship parts in the shops (#917)", () => {
     expect(sellers("part.reactor.sm")).toEqual(["power"]);
     expect(sellers("part.reactor.md")).toEqual(["ship-hall"]);
     expect(sellers("part.ion-drive.md")).toEqual(["ship-hall"]);
-    // Fourteen big ones, and the three of its cabin and bridge section.
-    expect(shopOffers(stationShop("ship-hall")!)).toHaveLength(17);
+    // Sixteen big ones, and the three of its cabin and bridge section.
+    expect(shopOffers(stationShop("ship-hall")!)).toHaveLength(19);
     expect(sellers("part.warp-drive.lg")).toEqual(["ship-hall"]);
     expect(sellers("quantum-canister")).toEqual(["power"]);
   });

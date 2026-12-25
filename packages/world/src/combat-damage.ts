@@ -47,7 +47,7 @@ import {
 import { queueFlightDamage } from "./construction-flight-availability";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { markShipFlightDirty } from "./construction-flight-dirty";
-import { wakeShipPower } from "./ship-rest";
+import { noteSafetyChecked, safetyCheckDue, wakeShipPower } from "./ship-rest";
 import { releaseForDeath, vitalsOf } from "./character-death";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { guardianOf } from "./cover";
@@ -536,6 +536,10 @@ export function damageComponent(
     catalogDamageStates(binding.catalog),
   );
   if (applied > 0) {
+    // Nobody can come back to a computer's warship: it is lost once, not with every hit on its wreck.
+    const wreckAlready =
+      !!ctx.db.defensePlatform?.shipId.find(shipId) &&
+      isShipDestroyed(ctx, shipId, binding);
     ctx.db.shipTow?.shipId.delete(shipId);
     if (
       definition.kind === "reactor" ||
@@ -600,7 +604,7 @@ export function damageComponent(
     const parts = lost && shipPrefabBinding(ctx.db, shipId);
     if (parts) shedPart(ctx, shipId, parts, objectId, mount.component);
     // A repaired and destroyed ship meets the repeat limits of the experience.
-    settleShipLoss(ctx, shipId, cause);
+    if (!wreckAlready) settleShipLoss(ctx, shipId, cause);
   }
   return {
     damage: applied,
@@ -857,22 +861,46 @@ export function stepDamage(ctx: Context) {
       ctx.db.evaSuit.characterId.update({ ...suit, lastExposureMicros: 0n });
   }
   count = 0;
-  const ships = new Set<string>();
+  const ships = new Map<string, string>();
   for (const row of ctx.db.shipComponentDamage.iter()) {
     if (++count > 1024) break;
-    if (row.performance < 1) ships.add(row.shipId);
+    if (row.performance >= 1) continue;
+    ships.set(
+      row.shipId,
+      `${ships.get(row.shipId) ?? ""}${row.id}:${row.revision}:${row.performance},`,
+    );
   }
-  for (const shipId of ships) pushFittingDamage(ctx, shipId);
+  const tick = now / 50_000n;
+  for (const [shipId, damage] of ships) {
+    const fitted = ctx.db.constructionFlightBinding?.shipId.find(shipId),
+      state = `${fitted?.instanceRevision}/${fitted?.revision}/${damage}`;
+    if (
+      SETTLED_DAMAGE.get(shipId) === state &&
+      !safetyCheckDue(shipId, "damage", tick)
+    )
+      continue;
+    if (pushFittingDamage(ctx, shipId)) SETTLED_DAMAGE.delete(shipId);
+    else {
+      if (SETTLED_DAMAGE.size >= 1024) SETTLED_DAMAGE.clear();
+      SETTLED_DAMAGE.set(shipId, state);
+      noteSafetyChecked(shipId, "damage", tick);
+    }
+  }
 }
+/** The damage of a ship that all its fittings have already taken. A damaged ship keeps its damage for
+ * a long time, and reading all its parts at every step only said that again (#616). */
+const SETTLED_DAMAGE = new Map<string, string>();
 
 /**
  * Lower each installed flight fitting of a damaged prefab ship to its target availability: its
  * own mount's physical damage-state performance. Transient power is supplied separately by S4-2. Damage never raises availability (no repair yet).
+ * Returns whether a fitting still has to lose something.
  */
-function pushFittingDamage(ctx: Context, shipId: string) {
+function pushFittingDamage(ctx: Context, shipId: string): boolean {
+  let open = false;
   const instance = ctx.db.constructionInstance.id.find(shipId);
   const binding = instance && prefabBindingOf(instance);
-  if (!binding) return;
+  if (!binding) return false;
   const performance = new Map<string, number>();
   let revision = 0n;
   for (const row of ctx.db.shipComponentDamage.by_ship.filter(shipId)) {
@@ -889,6 +917,7 @@ function pushFittingDamage(ctx: Context, shipId: string) {
     const target = perf(mountOf(fitting.sourceDeviceId));
     const loss = availabilityLoss(fitting.availability, target);
     if (loss === undefined) continue;
+    open = true;
     // One event per fitting revision: while it is queued (or once consumed) nothing more is
     // queued; consumption bumps the fitting revision and the next tick queues any remainder.
     const id = `combat-damage:${fitting.id}:${fitting.revision}`;
@@ -912,6 +941,7 @@ function pushFittingDamage(ctx: Context, shipId: string) {
       // A full queue retries next tick; the world step must never abort on it.
     }
   }
+  return open;
 }
 
 /** The fittings of one part get this availability, after a repair or while the part is rigged. */

@@ -36,7 +36,12 @@ import { createVesselLifecycle } from "./vessel-lifecycle";
 import { renderRootMeshes, renderRootReady } from "./mesh-readiness";
 import { installBabylonDownloads } from "./babylon-downloads";
 import { fetchWorldFiles } from "./entry-files";
-export { fetchStationFiles } from "./entry-files";
+import { ROOM_LIGHT_URL } from "./environment/room-light";
+export {
+  fetchShipFiles,
+  fetchStationFiles,
+  fetchWorldFiles,
+} from "./entry-files";
 import { loadProgress } from "./load-progress";
 import { publishedShipAccessBytes as publishedAccessBytes } from "./prefab-ship/wayfarer-access-assets";
 import { createFurnishingPreview } from "./furnishing-preview";
@@ -839,7 +844,7 @@ async function buildWorld(
   scene.useRightHandedSystem = true;
   scene.clearColor = new Color4(0.018, 0.043, 0.069, 1);
   scene.environmentTexture = new HDRCubeTexture(
-    "/assets/materials/frontier-workshop.hdr",
+    ROOM_LIGHT_URL,
     scene,
     128,
     false,
@@ -874,10 +879,12 @@ async function buildWorld(
   });
   const lighting = createConstructionLighting(scene, []);
   environment.setPrimaryLight(lighting.primaryLight);
-  const deckLight = cabinLighting(scene, [
+  const outside = [
     ...lighting.globalLights,
     ...moldedLightRig(scene).globalLights,
-  ]);
+  ];
+  environment.setJumpLamps(outside);
+  const deckLight = cabinLighting(scene, outside);
   const sharedShips = options.sharedWorld?.ships;
   const docks = createStationDockingView(scene);
   const surround = createStationSurround(scene);
@@ -2045,6 +2052,11 @@ async function buildWorld(
   observer.observe(canvas);
   let drag: { id: number; x: number; y: number; moved: boolean } | undefined;
   const viewTurns = () => state.interior || !!state.eva || !!focusedBodyId;
+  const turnView = (dx: number, dy: number) => {
+    if (focusedBodyId) observation.drag(dx, dy);
+    else if (state.eva) evaTurn = dragOrbit(evaTurn, dx);
+    else orbit = dragOrbit(orbit, dx);
+  };
   const down = (e: PointerEvent) => {
     if (
       (!viewTurns() && (!prefabPicker || !vesselPresented)) ||
@@ -2065,9 +2077,7 @@ async function buildWorld(
       drag.moved = true;
       return;
     }
-    if (focusedBodyId) observation.drag(e.clientX - drag.x, e.clientY - drag.y);
-    else if (state.eva) evaTurn = dragOrbit(evaTurn, e.clientX - drag.x);
-    else orbit = dragOrbit(orbit, e.clientX - drag.x);
+    turnView(e.clientX - drag.x, e.clientY - drag.y);
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: true };
   };
   const up = (event?: Event) => {
@@ -2099,10 +2109,28 @@ async function buildWorld(
       y: e.clientY - rect.top,
     });
   };
+  const zoomView = (deltaY: number) => {
+    // Follow the view on screen, which can outlast the accepted deck state.
+    if (playerView === "eva") {
+      evaZoom = flightWheelZoom(evaZoom, deltaY, true);
+      return;
+    }
+    if (playerView === "flight") {
+      flightZoom = flightWheelZoom(flightZoom, deltaY, !!constructionFrame);
+      return;
+    }
+    zoom = Math.max(
+      constructionFrame ? 2 : 5,
+      Math.min(
+        18,
+        zoom * Math.exp(Math.max(-300, Math.min(300, deltaY)) * 0.001),
+      ),
+    );
+  };
   const wheel = (e: WheelEvent) => {
     if (options.blocksCameraInput?.()) return;
     e.preventDefault();
-    if (focusedBodyId) {
+    if (focusedBodyId)
       observation.wheel(
         e.deltaY *
           (e.deltaMode === 1
@@ -2111,24 +2139,7 @@ async function buildWorld(
               ? canvas.clientHeight
               : 1),
       );
-      return;
-    }
-    // Follow the view on screen, which can outlast the accepted deck state.
-    if (playerView === "eva") {
-      evaZoom = flightWheelZoom(evaZoom, e.deltaY, true);
-      return;
-    }
-    if (playerView === "flight") {
-      flightZoom = flightWheelZoom(flightZoom, e.deltaY, !!constructionFrame);
-      return;
-    }
-    zoom = Math.max(
-      constructionFrame ? 2 : 5,
-      Math.min(
-        18,
-        zoom * Math.exp(Math.max(-300, Math.min(300, e.deltaY)) * 0.001),
-      ),
-    );
+    else zoomView(e.deltaY);
   };
   const context = (e: MouseEvent) => {
     if (state.interior || focusedBodyId || vesselPresented) e.preventDefault();
@@ -3622,6 +3633,7 @@ async function buildWorld(
     },
     discard: discardVessel,
   });
+  let roomsAsked = 0;
   /** What `vesselAhead` had for the vessel that is now being installed. */
   let fromAhead: ReturnType<typeof vesselAhead.take>;
   /** A part of each frame for a station behind the hatch. */
@@ -3896,6 +3908,43 @@ async function buildWorld(
   });
   return {
     updateFurnishings,
+    /** The same ship with more of its rooms known (#493). It is built out of view, and the ship on
+     * screen stays until the other can take its place. */
+    async showRooms(input: VesselInput) {
+      const here = options.construction,
+        next = input.construction,
+        mine = ++roomsAsked;
+      if (
+        !here ||
+        !next ||
+        here.documentJson === next.documentJson ||
+        here.instanceId !== next.instanceId ||
+        here.deckId !== next.deckId
+      )
+        return;
+      const old = prefabView,
+        root = new TransformNode("local-vessel", scene);
+      root.parent = aheadFrame;
+      root.setEnabled(false);
+      const value = await loadVessel(input, root, true);
+      if (
+        mine !== roomsAsked ||
+        !old ||
+        prefabView !== old ||
+        root.isDisposed()
+      )
+        return discardVessel(value);
+      const presented = vesselPresented;
+      fromAhead = { root, ready: Promise.resolve(value), loaded: true };
+      root.parent = shipRoot;
+      const placed = vesselLifecycle.replace(vesselKey(input), input);
+      fromAhead = undefined;
+      if (!(await placed) || !presented) return;
+      vesselPresented = true;
+      vesselRoot.setEnabled(true);
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    },
     /** Nothing but the own ship is left in the picture of a jump; the rest may be hidden. */
     get jumpCovers() {
       return environment.jumpCovers;
@@ -4148,6 +4197,40 @@ async function buildWorld(
       pointerClient =
         Number.isFinite(x) && Number.isFinite(y) ? { x, y } : undefined;
       combatAim.pointer(x, y);
+    },
+    /** Aim with a stick or a thumb: a point on the screen in that direction from
+     * the own body or ship. The same pointer as the mouse, so the weapon and the
+     * server see no difference. */
+    aimTowards(x: number, y: number) {
+      const length = Math.hypot(x, y);
+      const rect = canvas.getBoundingClientRect();
+      const w = engine.getRenderWidth(),
+        h = engine.getRenderHeight();
+      if (!(length > 0) || rect.width <= 0 || rect.height <= 0) return;
+      const p = Vector3.Project(
+        state.seated && !state.eva
+          ? shipRoot.getAbsolutePosition()
+          : avatar.getAbsolutePosition(),
+        Matrix.Identity(),
+        scene.getTransformMatrix(),
+        camera.viewport.toGlobal(w, h),
+      );
+      const reach = Math.min(rect.width, rect.height) * 0.36;
+      const at = {
+        x: rect.left + (p.x / w) * rect.width + (x / length) * reach,
+        y: rect.top + (p.y / h) * rect.height + (y / length) * reach,
+      };
+      if (!Number.isFinite(at.x + at.y)) return;
+      pointerClient = at;
+      combatAim.pointer(at.x, at.y);
+    },
+    /** Turn and zoom without a mouse, in its pixels and wheel steps. */
+    steerView(pixels: number, wheelDelta: number) {
+      if (freeCamera || options.blocksCameraInput?.()) return;
+      if (pixels && viewTurns()) turnView(pixels, 0);
+      if (wheelDelta)
+        if (focusedBodyId) observation.wheel(wheelDelta);
+        else zoomView(wheelDelta);
     },
     /** The player's own trigger clicked on an empty weapon. Presentation only. */
     emptyTrigger() {

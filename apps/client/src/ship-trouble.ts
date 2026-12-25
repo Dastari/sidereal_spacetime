@@ -3,6 +3,7 @@
  * (#422). Reads accepted rows only; the server checks reach, material and time again.
  */
 import type {
+  DroneRepair,
   ShipTrouble,
   ShipTroubleState,
 } from "@sidereal/canvas-ui/ship-trouble";
@@ -227,6 +228,53 @@ export interface OwnHandRepairRow {
   sequence: bigint;
   outcome: string;
 }
+interface DroneQueue {
+  currentStep: number;
+  totalSteps: number;
+  currentLabel: string;
+  status: string;
+  statusReason: string;
+}
+/** The row for repair drones: how far they are, or that they can be sent. Nothing while they build. */
+export function droneRepair(
+  queue: DroneQueue | undefined,
+  ship: {
+    own: boolean;
+    docked: boolean;
+    mounts: Iterable<{ component: string }>;
+  },
+): DroneRepair | undefined {
+  if (!ship.own) return;
+  if (!queue) {
+    // A station lends its drones; away from it the ship needs a bay of its own.
+    const bay = Array.from(ship.mounts).some(({ component }) =>
+      component.startsWith("drone-bay."),
+    );
+    return ship.docked || bay
+      ? {
+          title: "Repair drones",
+          detail: "They repair everything, with material",
+          order: "send",
+        }
+      : undefined;
+  }
+  if (!queue.currentLabel.startsWith("Repair")) return;
+  const progress = `${Math.min(queue.currentStep + 1, queue.totalSteps)} of ${queue.totalSteps}`;
+  if (queue.status === "active")
+    return {
+      title: "Drones at work",
+      detail: `Repair ${progress}`,
+      order: "stop",
+    };
+  return {
+    title: `Drones wait · ${progress}`,
+    detail: queue.statusReason,
+    waiting: true,
+    // They go on by themselves when the shooting ends.
+    order: queue.status === "paused_combat" ? "stop" : "resume",
+  };
+}
+
 /** Turns accepted server times into moments on this device's clock, from when a change arrives; a
  * device clock that is minutes wrong still shows a true wait. */
 export function createHandRepairClock(

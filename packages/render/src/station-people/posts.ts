@@ -8,7 +8,6 @@ import type { Scene } from "@babylonjs/core/scene";
 import { npcId, postNpc } from "@sidereal/content/npcs";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { stationPostPlace, stationPosts } from "@sidereal/sim/station-posts";
-import { visitorRound } from "@sidereal/sim/station-visitors";
 import { stationSeatPresentation } from "../crew/seat-presentation";
 import type { StationView } from "../station/station-view";
 import type { createShopKeepers } from "../station-shops/keeper";
@@ -21,16 +20,22 @@ export function attachStationPosts(
   bodies: Pick<ReturnType<typeof createShopKeepers>, "pose" | "wake">,
 ) {
   const { station, rooms } = view;
-  const posts = stationPosts(station.plan.id).flatMap((post) => {
-    // Visitors do not stay where they are (visitors.ts).
-    if (visitorRound(post.planId, post.id)) return [];
+  const posts = stationPosts(station.plan).flatMap((post) => {
+    // Who has a round does not stay where they are (visitors.ts).
+    if (post.round) return [];
     const place = stationPostPlace(station, post);
     if (!place) return [];
     const seat = place.seated
       ? stationSeatPresentation(station, place.deck, place.x, place.y)?.use
       : undefined;
     return [
-      { post, place, seat, npc: postNpc(post)!, still: undefined as Still },
+      {
+        post,
+        place,
+        seat,
+        npc: postNpc(post, station.plan)!,
+        still: undefined as Still,
+      },
     ];
   });
   type One = (typeof posts)[number];

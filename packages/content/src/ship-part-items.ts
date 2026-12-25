@@ -18,7 +18,7 @@ const FAMILIES = {
   defense: "Ship defence",
 } as const;
 /** Single parts of other families: what a player needs to change the inside of a
- * small ship (#1001). */
+ * small ship (#1001), and to mine (#1180). */
 const FITTINGS: Readonly<Record<string, string>> = {
   "life-support.sm": "Ship life support",
   "computer-core.sm": "Ship computer",
@@ -26,6 +26,10 @@ const FITTINGS: Readonly<Record<string, string>> = {
   "crew-bunk.sm": "Ship cabin",
   "console.navigation.sm": "Ship bridge",
   "airlock.exterior.md": "Ship door",
+  "mining-laser.sm": "Ship mining laser",
+  "mining-laser.md": "Ship mining laser",
+  "tractor-projector.sm": "Ship tractor beam",
+  "tractor-projector.md": "Ship tractor beam",
 };
 const roleOf = (c: ShipComponentDefinition): string | undefined =>
   FITTINGS[c.id] ?? (FAMILIES as Partial<Record<string, string>>)[c.family];

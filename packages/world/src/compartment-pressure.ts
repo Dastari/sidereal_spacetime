@@ -45,7 +45,7 @@ import {
   compartmentAtmosphereId,
   touchShipAtmosphere,
 } from "./airlock-field";
-import { prefabPowerReady } from "./ship-power";
+import { airPowerReady } from "./ship-power";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { acceptedStationVisitorAccess } from "./construction-passenger-views";
 import {
@@ -501,7 +501,7 @@ function isCompartmentPowered(
   fallback = true,
 ): boolean {
   if (!ctx.db.shipPowerInstallation?.shipId.find(shipId)) return fallback;
-  return prefabPowerReady(ctx, shipId);
+  return airPowerReady(ctx, shipId);
 }
 
 export function isCompartmentSealed(

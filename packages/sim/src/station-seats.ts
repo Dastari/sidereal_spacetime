@@ -9,8 +9,8 @@ import {
   seatsShareCushion,
   type SeatPose,
 } from "@sidereal/content/seating";
-import { STATION_POSTS } from "@sidereal/content/station-posts";
-import { VISITOR_ROUNDS } from "@sidereal/content/station-rounds";
+import type { StationPlan } from "@sidereal/content/station-plan";
+import { stationPeople } from "@sidereal/content/station-posts";
 import {
   canOccupyDeck,
   deckLineOfSight,
@@ -81,16 +81,13 @@ function facesCounter(
   return false;
 }
 const indexes = new WeakMap<CompiledStation, Index>();
-/** Seats of the people of a station: a visitor has one at each stop of the round (#879). */
-const residentSeats = (planId: string) =>
+/** Seats of the people of a station: who has a round has one at each stop (#879). */
+const residentSeats = (plan: StationPlan) =>
   new Set(
-    [
-      ...STATION_POSTS.map((post) => ({ ...post, stops: [post.place] })),
-      ...VISITOR_ROUNDS,
-    ].flatMap((one) =>
-      one.planId === planId
-        ? one.stops.flatMap((stop) => ("seat" in stop ? [stop.seat] : []))
-        : [],
+    stationPeople(plan).posts.flatMap(({ place, round }) =>
+      (round?.stops ?? [place]).flatMap((stop) =>
+        "seat" in stop ? [stop.seat] : [],
+      ),
     ),
   );
 
@@ -99,7 +96,7 @@ function indexOf(station: CompiledStation): Index {
   if (index) return index;
   index = { byId: new Map(), cells: new Map() };
   indexes.set(station, index);
-  const residents = residentSeats(station.plan.id);
+  const residents = residentSeats(station.plan);
   for (const [roomId, rows] of Object.entries(station.furnish?.rooms ?? {})) {
     const room = station.rooms.get(roomId),
       wing = room && station.plan.wings.find(({ id }) => id === room.wing);

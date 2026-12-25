@@ -36,6 +36,7 @@ const TABLES = [
   "shipBurnerMeter",
   "shipFuelShown",
   "shipFuelMeter",
+  "shipPowerMeter",
   "shipTanksShown",
   "scannerSight",
   "viewMark",
@@ -465,7 +466,8 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
               name === "systemPlace" ||
               name === "viewMark" ||
               name === "shipBurnerMeter" ||
-              name === "shipFuelMeter"
+              name === "shipFuelMeter" ||
+              name === "shipPowerMeter"
                 ? "id"
                 : name === "spaceContacts" || name === "scannerSight"
                   ? "observerId"

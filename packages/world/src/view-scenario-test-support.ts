@@ -44,6 +44,12 @@ export function answer(name: string, ctx: object) {
     .join("\n");
 }
 
+/** The charge of a store is shown once a second, so between two showings it is not the same. */
+const exact = (view: string, rows: string) =>
+  view === "ownShipPowerDevices"
+    ? rows.replace(/"(energyJ|flowW)":[^,}]+/g, "")
+    : rows;
+
 /**
  * Asks views what they show, with and without some tables. A view that never looks at one of them
  * cannot differ, so it is asked once.
@@ -72,7 +78,10 @@ export function comparing(ctx: any, hidden: readonly string[]) {
   return (name: string) => {
     looked = false;
     const now = answer(name, noting);
-    return { now, same: !looked || now === answer(name, without) };
+    return {
+      now,
+      same: !looked || exact(name, now) === exact(name, answer(name, without)),
+    };
   };
 }
 

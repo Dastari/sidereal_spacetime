@@ -46,7 +46,15 @@ export class PhrasePlayer extends Player {
         if (wrap) {
           // Anchor the end fade so it cannot interpolate from the opening.
           param.setValueAtTime(param === recorded ? 0 : this.trim, time);
-        } else param.cancelAndHoldAtTime(time);
+        } else if (typeof param.cancelAndHoldAtTime === "function") {
+          param.cancelAndHoldAtTime(time);
+        } else {
+          // Firefox has no cancelAndHoldAtTime. Entries start from a stable
+          // level. A decode failure leaves immediately from the current gain.
+          const held = param.value;
+          param.cancelScheduledValues(time);
+          param.setValueAtTime(held, time);
+        }
         param.linearRampToValueAtTime(target, time + 0.09);
       }
     };
@@ -59,7 +67,7 @@ export class PhrasePlayer extends Player {
       mix.disconnect();
     };
     this.end = close;
-    if (typeof recorded.cancelAndHoldAtTime !== "function") {
+    if (typeof AbortSignal.any !== "function") {
       close();
       return;
     }

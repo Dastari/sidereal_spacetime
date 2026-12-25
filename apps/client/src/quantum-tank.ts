@@ -24,9 +24,17 @@ export function quantumTankState(
 ): QuantumTankState | undefined {
   const drive = db.visibleShipJumpDrives.shipId.find(shipId);
   if (!drive?.own) return undefined;
-  const canisters = [...db.ownInventoryItems.iter()].filter(
-      (item) => item.definitionId === QUANTUM_CANISTER_ID,
-    ),
+  // In a pocket, or in a storage of the ship within reach.
+  const canisters = [
+      ...new Map(
+        [
+          ...db.ownInventoryItems.iter(),
+          ...(db.ownReachableCargoItems?.iter() ?? []),
+        ]
+          .filter((item) => item.definitionId === QUANTUM_CANISTER_ID)
+          .map((item) => [item.id, item] as const),
+      ).values(),
+    ],
     carried = new Set(carriedStacks(db).map(({ id }) => id));
   return {
     shipId,

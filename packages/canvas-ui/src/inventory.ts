@@ -606,6 +606,7 @@ export function gearPicture(d: InventoryDefinition, worn = false) {
     : undefined;
 }
 
+export { icon as drawItemPicture, drawSlot };
 /** The shared atlas is baked from the worn meshes. No scene or rig is loaded by the HUD. */
 function icon(
   ui: CanvasUI,

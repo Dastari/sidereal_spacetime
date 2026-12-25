@@ -3,12 +3,38 @@ import type { ConstructionFloor } from "@sidereal/content/construction";
 import type { FloorTile } from "@sidereal/content/ship-layout";
 import type { FloorStyle } from "@sidereal/content/layout-structure";
 import type { TilesetInterface } from "@sidereal/content/tileset-interfaces";
-import { canonicalPolygon, stableStringify } from "./layout-geometry";
+import { canonicalPolygon, samePoint } from "./layout-geometry";
 import { transformInterfacePoint } from "./tileset-fit";
 
 // Same immutable authored interface JSON used by construction-transactions. This
 // is a fixed source catalog, never a client-supplied geometry/collider definition.
 const kit = floorKitJson as unknown as TilesetInterface;
+/** Every floor part of the kit in each of its turns, with its lowest corner. */
+const TURNED = kit.parts
+  .filter(
+    (part) =>
+      part.role === "floor" &&
+      part.bottom === kit.datums.floorBottom &&
+      part.top === kit.datums.floorTop,
+  )
+  .map((part) => ({
+    part,
+    turns: part.quarterTurns.map((quarterTurns) => {
+      const points = part.footprint.map((p) =>
+        transformInterfacePoint(p, {
+          origin: [0, 0, 0],
+          quarterTurns,
+          reflected: false,
+        }),
+      );
+      return {
+        quarterTurns,
+        points,
+        x: Math.min(...points.map((p) => p[0])),
+        y: Math.min(...points.map((p) => p[1])),
+      };
+    }),
+  }));
 export function floorModelOptions(tile: FloorTile, elevation: number) {
   if (
     !Number.isSafeInteger(elevation) ||
@@ -21,7 +47,9 @@ export function floorModelOptions(tile: FloorTile, elevation: number) {
     )
   )
     return [];
-  const target = canonicalPolygon(tile.vertices);
+  const target = canonicalPolygon(tile.vertices),
+    x = Math.min(...target.map((p) => p[0])),
+    y = Math.min(...target.map((p) => p[1]));
   const result: {
     assetId: string;
     revision: string;
@@ -30,31 +58,15 @@ export function floorModelOptions(tile: FloorTile, elevation: number) {
     partId: string;
     placement: ConstructionFloor;
   }[] = [];
-  for (const part of kit.parts) {
-    if (
-      part.role !== "floor" ||
-      part.bottom !== kit.datums.floorBottom ||
-      part.top !== kit.datums.floorTop
-    )
-      continue;
-    for (const quarterTurns of part.quarterTurns) {
-      const turned = part.footprint.map((p) =>
-        transformInterfacePoint(p, {
-          origin: [0, 0, 0],
-          quarterTurns,
-          reflected: false,
-        }),
-      );
-      const dx =
-          Math.min(...target.map((p) => p[0])) -
-          Math.min(...turned.map((p) => p[0])),
-        dy =
-          Math.min(...target.map((p) => p[1])) -
-          Math.min(...turned.map((p) => p[1]));
+  for (const { part, turns } of TURNED)
+    for (const { quarterTurns, points, x: x0, y: y0 } of turns) {
+      if (points.length !== target.length) continue;
+      const dx = x - x0,
+        dy = y - y0;
       if (
-        stableStringify(
-          canonicalPolygon(turned.map(([x, y]) => [x + dx, y + dy])),
-        ) !== stableStringify(target)
+        !canonicalPolygon(points.map(([a, b]) => [a + dx, b + dy])).every(
+          (p, i) => samePoint(p, target[i]!),
+        )
       )
         continue;
       result.push({
@@ -74,7 +86,6 @@ export function floorModelOptions(tile: FloorTile, elevation: number) {
       });
       break; // Same legacy first approved rotation; no reflection inferred from symmetry.
     }
-  }
   return result;
 }
 /** An explicit override never falls back to a different model or revision. */

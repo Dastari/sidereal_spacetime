@@ -1,5 +1,5 @@
 import { drawAudioMenu, type AudioMix } from "./audio-menu";
-import { drawControlsGuide } from "./controls-menu";
+import { createControlsMenu } from "./controls-menu";
 import { createEntryEditor } from "./entry-editor";
 import { drawGraphicsMenu } from "./graphics-menu";
 import { drawSegmented, drawSwitch } from "./kit/choices/toggles";
@@ -13,10 +13,12 @@ import {
   drawSectionHeading,
   drawSeparator,
   drawText,
+  type InputHint,
   type KitIcon,
 } from "./kit/display";
 import { drawSettingRow } from "./kit/forms/settings";
 import { drawVerticalTabs, type NavItem } from "./kit/overlays/tabs";
+import type { PlayerControls } from "./input/controls";
 import type { Rect } from "./layout";
 import { drawShipRearm, rearmHeight } from "./ship-rearm";
 import { palette, type CanvasUI } from "./toolkit";
@@ -58,7 +60,7 @@ export interface MenuCommand {
   readonly id: string;
   readonly label: string;
   readonly icon: KitIcon;
-  readonly hint: string;
+  readonly hint: InputHint;
   readonly selected?: boolean;
   readonly disabled?: boolean;
   readonly run: () => void;
@@ -69,6 +71,7 @@ export interface SystemMenuProps {
   /** Windows and modes, each also reached by its key. */
   readonly commands: readonly MenuCommand[];
   readonly resetCamera: () => void;
+  readonly controls: PlayerControls;
   readonly display: {
     readonly reducedMotion: boolean;
     readonly motion: (reduced: boolean) => void;
@@ -131,6 +134,7 @@ const ID = "system-menu";
 export function createSystemMenu(ui: CanvasUI) {
   let tab: MenuTab = "Controls";
   const manager = createWindowManager(ui);
+  const keys = createControlsMenu(ui);
   const vista = createSelect(ui, "vista");
   const pages = createScrollArea(ui, "menu-page", { label: "menu page" });
   const list = createScrollArea(ui, "menu-list", { label: "menu tabs" });
@@ -150,7 +154,7 @@ export function createSystemMenu(ui: CanvasUI) {
   const heading = (r: Row, title: string, trailing?: string) =>
     drawSectionHeading(ui, { ...r, h: 18 }, title, { trailing }) + 12;
 
-  const controls = (r: Row, p: SystemMenuProps, seen: Rect) => {
+  const controls = (r: Row, p: SystemMenuProps) => {
     let y = r.y + heading(r, "Open");
     const columns = r.w >= 480 ? 3 : 2;
     const gap = 8,
@@ -189,7 +193,7 @@ export function createSystemMenu(ui: CanvasUI) {
       ),
     );
     y += Math.ceil(commands.length / columns) * (h + gap) + 14;
-    return y + drawControlsGuide(ui, { ...r, y }, seen) - r.y;
+    return y + keys({ ...r, y }, p.controls) - r.y;
   };
 
   const display = (r: Row, p: SystemMenuProps) => {
@@ -522,7 +526,7 @@ export function createSystemMenu(ui: CanvasUI) {
           }
           pages.draw(page, ({ x, y, w, viewport: seen }) => {
             const r = { x: x + 8, y, w: w - 16 };
-            if (tab === "Controls") return controls(r, p, seen);
+            if (tab === "Controls") return controls(r, p);
             if (tab === "Display") return display(r, p);
             if (tab === "Graphics")
               return drawGraphicsMenu(ui, r, ...p.graphics);

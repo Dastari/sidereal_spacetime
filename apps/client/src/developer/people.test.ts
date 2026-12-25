@@ -15,7 +15,10 @@ import {
   type StationPeopleDocument,
 } from "@sidereal/sim/people-draft";
 import { stationStructure } from "@sidereal/sim/station-structure";
-import type { DeveloperPeopleProps } from "@sidereal/canvas-ui/developer";
+import type {
+  DeveloperPeopleProps,
+  DeveloperReviewProps,
+} from "@sidereal/canvas-ui/developer";
 import { createPeopleRoom } from "./people";
 import type { DraftCalls } from "./systems";
 
@@ -25,6 +28,13 @@ vi.mock("@sidereal/canvas-ui/developer", () => ({
     focus: vi.fn(),
     draw: (_r: unknown, props: unknown) => {
       ui.view = props;
+    },
+  }),
+  createDeveloperReview: (ui: Record<string, unknown>) => ({
+    open: vi.fn(),
+    close: vi.fn(),
+    draw: (props: unknown) => {
+      ui.review = props;
     },
   }),
   createDeveloperNameDialog: (ui: Record<string, unknown>) => ({
@@ -156,19 +166,57 @@ function bench({ may = true } = {}) {
           i === d.steps.length - 1 ? { ...s, undone: true } : s,
         );
         d.revision = String(expectedRevision + 1n);
-      }
+      } else if (c.do === "publish") d.revision = String(expectedRevision + 1n);
     }),
   };
   const ui = { invalidate: vi.fn() } as unknown as {
     invalidate: ReturnType<typeof vi.fn>;
     view: DeveloperPeopleProps;
-    said?: { title: string; detail?: string }[];
+    review: DeveloperReviewProps;
+    said?: {
+      title: string;
+      detail?: string;
+      action?: { run: () => void };
+    }[];
   };
+  const begin = vi.fn();
   const room = createPeopleRoom(ui as never, {
     ask: async <T>(q: (c: DraftCalls) => Promise<string>) =>
       JSON.parse(await q(calls)) as T,
     may: () => may,
     choose: vi.fn(),
+    live: begin,
+    shops: async () => ({
+      stations: [
+        {
+          ...{ id: "station-1", name: "Test post", planId: "keystone" },
+          planRevision: 1,
+          shops: [
+            {
+              ...{ id: "general", open: true },
+              shelves: [
+                {
+                  ...{ definitionId: "medkit", quality: "common" },
+                  ...{ quantity: 3, full: 10, most: 20 },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+    talks: (id) =>
+      id === "keystone.general"
+        ? [
+            {
+              kind: "dialogue",
+              id: "a",
+              name: "Hello",
+              own: true,
+              open: vi.fn(),
+            },
+          ]
+        : [],
   });
   const draw = () => {
     room.draw({ x: 0, y: 0, w: 1400, h: 800 });
@@ -185,7 +233,7 @@ function bench({ may = true } = {}) {
     else if (t?.change) t.change(true);
     return settle();
   };
-  return { room, ui, calls, drafts, draw, settle, press };
+  return { room, ui, live: begin, calls, drafts, draw, settle, press };
 }
 
 beforeEach(() => {
@@ -206,7 +254,7 @@ it("opens live Keystone posts, makes a draft, edits a post, places a new one, an
   view = await b.press("draft");
   view.select("post:arrivals-gate");
   view = await b.settle();
-  expect(view.form!.title).toBe("GATE GUARD");
+  expect(view.form!.detail).toBe("GATE GUARD · Draft");
 
   const roleField = view
     .form!.groups.flatMap((g) => g.fields)
@@ -233,4 +281,93 @@ it("opens live Keystone posts, makes a draft, edits a post, places a new one, an
   expect([...b.drafts.values()][0]!.document.posts.length).toBe(
     liveDoc.posts.length,
   );
+});
+
+it("gives a guard a round by clicks on the floor, and searches the ways", async () => {
+  const b = bench();
+  b.room.open();
+  await b.settle();
+  let view = await b.press("draft");
+  view.select("post:arrivals-gate");
+  view = await b.settle();
+  const tool = (id: string) =>
+    b.ui.view.form!.tools.find((t) => "id" in t && t.id === id) as unknown as {
+      action?: () => void;
+      change?: () => void;
+    };
+  const guard = () =>
+    [...b.drafts.values()][0]!.document.posts.find(
+      ({ id }) => id === "arrivals-gate",
+    )!;
+  tool("round-stop").change!();
+  view = await b.settle();
+  view.placing!.put({ x: 134, y: 114 });
+  view = await b.settle();
+  view.placing!.put({ x: 134, y: 119 });
+  view = await b.settle();
+  b.room.stop();
+  view = await b.settle();
+  expect(view.placing).toBeUndefined();
+  expect(guard().round!.stops).toHaveLength(3);
+  expect(guard().round!.ways).toHaveLength(4);
+  expect(view.floor!.round!.stops.map(({ label }) => label)).toEqual([
+    ...["1", "2", "3"],
+  ]);
+  // Outside: nothing changes, and it says why.
+  tool("round-move-stop").change!();
+  view = await b.settle();
+  view.placing!.put({ x: 9999, y: 9999 });
+  await b.settle();
+  expect(b.ui.said!.at(-1)!.detail).toBe("There is no way to stop 3");
+  b.room.stop();
+  await b.settle();
+  tool("remove-stop").action!();
+  await b.settle();
+  expect(guard().round!.stops).toHaveLength(2);
+  tool("remove-stop").action!();
+  await b.settle();
+  expect(guard().round).toBeUndefined();
+});
+
+it("names a shopkeeper from the lists and publishes; stock and the station change apart from that", async () => {
+  const b = bench();
+  b.room.open();
+  await b.settle();
+  const field = (id: string) =>
+    b.ui.view.form!.groups.flatMap((g) => g.fields).find((f) => f.id === id)!;
+  const set = (id: string, value: unknown) =>
+    (field(id) as { onChange: (v: unknown) => void }).onChange(value);
+  let view = await b.press("draft");
+  view.select("shop:general");
+  view = await b.settle();
+  expect(view.form!.title).toBe("OLIVER SHEVCHUK");
+  expect(field("dialogue-a")).toMatchObject({ value: "HELLO" });
+  set("last-name", "Nyman");
+  view = await b.settle();
+  expect([...b.drafts.values()][0]!.document.keepers).toEqual([
+    { shopId: "general", name: "Oliver Nyman" },
+  ]);
+  expect(view.form!.title).toBe("OLIVER NYMAN");
+
+  // The world is only asked, never told, and only for what was changed.
+  set("stock", 5);
+  set("open", false);
+  expect(b.live.mock.calls.map(([change]) => change)).toMatchObject([
+    { do: "stock", id: "station-1", shopId: "general", quantity: 5 },
+    { do: "shop", id: "station-1", shopId: "general", open: false },
+  ]);
+
+  b.live.mockClear();
+  expect(b.ui.review.plan!.blocked).toBeUndefined();
+  b.ui.review.accept();
+  await b.settle();
+  expect(b.calls.draftChange).toHaveBeenLastCalledWith(
+    expect.objectContaining({ changeJson: JSON.stringify({ do: "publish" }) }),
+  );
+  expect(b.live).not.toHaveBeenCalled();
+  b.ui.said!.at(-1)!.action!.run();
+  expect(b.live.mock.calls[0]![0]).toEqual({
+    ...{ do: "design", kind: "station", id: "station-1" },
+    design: "keystone@1000001",
+  });
 });
