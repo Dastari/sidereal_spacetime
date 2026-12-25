@@ -1,4 +1,8 @@
-import { courseError, AUTO_TRANSIT_DISTANCE } from "@sidereal/sim/supercruise";
+import {
+  courseError,
+  AUTO_TRANSIT_DISTANCE,
+  LET_GO,
+} from "@sidereal/sim/supercruise";
 import { straightCruise } from "@sidereal/sim/ifcs";
 import { MAX_SPACE_COORDINATE_METERS } from "@sidereal/sim/spatial-cells";
 import { activeCharacterFor } from "./active-character";
@@ -164,6 +168,7 @@ import { quickIdentities } from "./identity-compare";
 import { tablesWithoutQueryBuilder } from "./view-query-builder";
 import { nearbyFieldRocksForMover, stepFieldRespawns } from "./asteroid-fields";
 import { cruiseObstacles } from "./cruise-obstacles";
+import { endField } from "./supercruise";
 import {
   nearbyFieldRockVeinProjection,
   ownShipMiningNoticeProjection,
@@ -1579,21 +1584,25 @@ export const setSupercruise = db.reducer(
     const current = ctx.db.shipTransit.shipId.find(shipId);
     if (!enabled) {
       if (current) {
-        ctx.db.shipTransit.shipId.delete(shipId);
+        // The field runs down and leaves the ship in ordinary cruise.
+        const cruises = endField(ctx.db, shipId);
+        if (!cruises) ctx.db.shipTransit.shipId.delete(shipId);
         wakeShip(ctx.db, shipId);
         const prior = ctx.db.input.characterId.find(actor.id);
         if (prior)
           ctx.db.input.characterId.update({
             ...prior,
             sequence,
-            throttle: 0,
+            throttle: cruises ? 1 : 0,
             turn: 0,
-            sprint: false,
+            sprint: cruises,
             updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
           });
       }
       return;
     }
+    if (current && !current.reason && current.ending)
+      throw new SenderError("The field is still running down");
     if (current && !current.reason)
       throw new SenderError("Disengage before changing course");
     const motion = shipMotionOf(ctx.db, shipId);
@@ -1644,6 +1653,7 @@ export const setSupercruise = db.reducer(
       ),
       reason: "",
       holdTicks: 0,
+      ending: "",
     };
     if (current) ctx.db.shipTransit.shipId.update(row);
     else ctx.db.shipTransit.insert(row);
@@ -1757,6 +1767,7 @@ export const ownSupercruise = db.view(
       speed: t.f64(),
       reason: t.string(),
       guided: t.bool(),
+      ending: t.string(),
     }),
   ),
   auth.gameView((ctx) => {
@@ -1770,6 +1781,7 @@ export const ownSupercruise = db.view(
             speed: row.speed,
             reason: row.reason,
             guided: row.goalX !== undefined,
+            ending: row.ending,
           },
         ]
       : [];
@@ -2477,9 +2489,15 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           read: (shipId) =>
             hasTransit ? ctx.db.shipTransit.shipId.find(shipId) : undefined,
           write: (row) => {
+            // Let go: the ship is in ordinary cruise now, in the hands of whoever flies it.
+            if (row.reason === LET_GO) {
+              ctx.db.shipTransit.shipId.delete(row.shipId);
+              return;
+            }
             ctx.db.shipTransit.shipId.update({
               ...row,
               holdTicks: row.holdTicks ?? 0,
+              ending: row.ending ?? "",
             });
             if (row.reason) {
               const prior = ctx.db.input.characterId.find(row.characterId);
@@ -2544,8 +2562,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
             : isShipInTheLight(ctx.db, shipId),
         fixedBodies: (systemId, movers) =>
           stationHull.stationBodies(ctx.db, systemId, movers),
-        cruiseObstacles: (systemId, ship, hullM) =>
-          cruiseObstacles(ctx.db, systemId, ship, hullM),
+        cruiseObstacles: (systemId, ship, hullM, lookM) =>
+          cruiseObstacles(ctx.db, systemId, ship, hullM, lookM),
         fixedObstaclesForMover: (systemId, mover) =>
           nearbyFieldRocksForMover(ctx.db, systemId, mover),
         hullForShip: (shipId) =>

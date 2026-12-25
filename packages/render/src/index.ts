@@ -29,6 +29,7 @@ import {
   type OrdnanceImpactEvent,
   type ShieldImpactEvent,
 } from "./ship-activation";
+import { createFieldJolt } from "./field-jolt";
 import { createFlightMotion, type FlightStamp } from "./flight-motion";
 import { createEvaReturn } from "./eva-return";
 import { sessionTemplate } from "./orbital-session";
@@ -391,6 +392,8 @@ export type SceneState = {
   interiorScope?: InteriorScopeState;
   flightStamp?: FlightStamp;
   transitSpeed?: number;
+  /** The supercruise field falls together: a hit, or power, drive or helm lost. */
+  transitFall?: boolean;
   /** Destination of the pilot's own guided run, for loading bodies already
    * disclosed to this client. It never requests anything from the server. */
   transitArrival?: { x: number; y: number };
@@ -1823,6 +1826,7 @@ async function buildWorld(
     : undefined;
   const feelSettings = weaponFeelSettings(scene);
   const viewKick = new Vector3();
+  const fieldJolt = createFieldJolt();
   const combatFx = fxPlayer
     ? createCombatFx(
         scene,
@@ -2885,6 +2889,13 @@ async function buildWorld(
     const kicked =
       !options.onFrameCamera && !!combatFx?.cameraKick(dt, viewKick);
     if (kicked) camera.target.addInPlace(viewKick);
+    const jolted =
+      !options.onFrameCamera &&
+      fieldJolt.step(dt, !!state.transitFall && !state.reducedMotion, {
+        heading: displayed.heading,
+        zoomM: camera.radius,
+      });
+    if (jolted) camera.target.addInPlace(jolted);
     camera.minZ = Math.max(0.1, camera.radius * 0.02);
     camera.maxZ = freePose
       ? Math.max(20_000, camera.radius * 6)
@@ -3410,10 +3421,9 @@ async function buildWorld(
         ? performance.now()
         : 0;
     scene.render();
-    if (kicked) {
-      camera.target.subtractInPlace(viewKick);
-      camera.getViewMatrix(true);
-    }
+    if (kicked) camera.target.subtractInPlace(viewKick);
+    if (jolted) camera.target.subtractInPlace(jolted);
+    if (kicked || jolted) camera.getViewMatrix(true);
     const frameCpuMs = performance.now() - frameStarted;
     diagnostics.recordFrameCpu(
       frameCpuMs,

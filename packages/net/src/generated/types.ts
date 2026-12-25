@@ -6629,6 +6629,7 @@ export const SupercruiseReading = __t.object("SupercruiseReading", {
   speed: __t.f64(),
   reason: __t.string(),
   guided: __t.bool(),
+  ending: __t.string(),
 });
 export type SupercruiseReading = __Infer<typeof SupercruiseReading>;
 

@@ -15,4 +15,5 @@ export default __t.row({
   speed: __t.f64(),
   reason: __t.string(),
   guided: __t.bool(),
+  ending: __t.string(),
 });

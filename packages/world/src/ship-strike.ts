@@ -22,6 +22,7 @@ import { shedHull } from "./scrap";
 import { isShipLockedInTransit } from "./transit-gate";
 import { shipsActivelyDocked } from "./eva-docking";
 import { wakeShipPower } from "./ship-rest";
+import { hitInField } from "./supercruise";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 const NEVER = 0xffffffffffffffffn;
@@ -157,6 +158,7 @@ export function applyShipStrike(
     save(ctx, victim);
     // A resting ship gets its guns and shields back at once.
     wakeShipPower(ctx.db, victimId);
+    hitInField(ctx.db, victimId);
   }
   return {
     damage,

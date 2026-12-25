@@ -87,6 +87,8 @@ function interpolate(out: Pose, a: Sample, b: Sample, clock: number) {
 // Allow one more render interval after a late update. A single outlier
 // costs at most three extra ticks and drains at 5 ms/s on a steady stream.
 const BASE_DELAY_MS = 100;
+/** The last speed of a field that ran down in the ordinary way or fell together, m/s, and some room. */
+const RUN_DOWN_SPEED = 1000;
 const MAX_DELAY_MS = 250;
 const ARRIVAL_MARGIN_MS = 20;
 const RATE_LIMIT = 0.08;
@@ -132,8 +134,10 @@ export function createFlightMotion() {
       if (
         !prev ||
         scope !== stamp.scope ||
-        // Drop the kilometre-scale reserve immediately at field exit.
-        (prev.transitSpeed !== undefined && p.transitSpeed === undefined) ||
+        // A field that ends at once: drop the kilometre-scale reserve. One that has run down hands the
+        // ship over at the speed of ordinary cruise, without a break in the picture.
+        ((prev.transitSpeed ?? 0) > RUN_DOWN_SPEED &&
+          p.transitSpeed === undefined) ||
         ticks > 10 ||
         now - received > 500 ||
         Math.hypot(p.x - prev.x, p.y - prev.y) >
@@ -141,12 +145,13 @@ export function createFlightMotion() {
           10 +
             ticks *
               0.05 *
-              (p.transitSpeed === undefined
-                ? SUPERCRUISE_SPEED
-                : Math.min(
-                    TRANSIT_SPEED,
-                    Math.max(SUPERCRUISE_SPEED, p.transitSpeed),
-                  ))
+              Math.min(
+                TRANSIT_SPEED,
+                Math.max(
+                  SUPERCRUISE_SPEED,
+                  p.transitSpeed ?? prev.transitSpeed ?? 0,
+                ),
+              )
       ) {
         queue.length = 0;
         latest = 0;
