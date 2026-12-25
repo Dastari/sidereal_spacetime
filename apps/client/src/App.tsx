@@ -13,6 +13,7 @@ import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
 import { flightReading } from "./flight-diagnostics";
 import { gameAudio } from "./game-audio";
+import { workReadings } from "./train-audio";
 import { createWorldSound } from "./game-audio-events";
 import {
   controls,
@@ -261,11 +262,8 @@ import {
   salvageTips,
 } from "./salvage";
 import { miningLasers } from "@sidereal/sim/mining";
-import {
-  activeMiningNotice,
-  miningBeamsForScene,
-  shipMiningTips,
-} from "./mining";
+import { activeMiningNotice, shipMiningTips } from "./mining";
+import { miningForScene } from "./mining-scene";
 import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
 import {
   crateTractorOffers,
@@ -587,6 +585,7 @@ export default function App({
   const combatInputRef = useRef<ReturnType<typeof createCombatInput> | null>(
     null,
   );
+  const [rejoinTry, setRejoinTry] = useState(0);
   const rejoinInFlight = useRef<{
     conn: DbConnection;
     connectionId: string;
@@ -1908,13 +1907,16 @@ export default function App({
           connection.current === c &&
           connectionEpoch.current === epoch &&
           c.isActive
-        )
+        ) {
           setError(String(e));
+          // Nothing else asks again: without this the character stays outside.
+          setTimeout(() => setRejoinTry((n) => n + 1), 2_000);
+        }
       })
       .finally(() => {
         if (rejoinInFlight.current === entry) rejoinInFlight.current = null;
       });
-  }, [actor?.connected, actor?.id, ready, c]);
+  }, [actor?.connected, actor?.id, ready, c, rejoinTry]);
   // Prefab ships: inspect placed objects from the visited document (owner: full stats and live
   // power/throttle; accepted passenger: what is visibly installed only).
   const prefabShip = useMemo(
@@ -3963,6 +3965,12 @@ export default function App({
     const tip = readTip(),
       command = tip?.commands.get(id),
       current = connection.current;
+    if (
+      !command &&
+      id === "airlock" &&
+      tip?.rows.some((r) => r.id === id && !r.allowed)
+    )
+      gameAudio.play("hatch-refused", 0.65);
     if (!tip || !command || !current || !live.current.actor?.connected) return;
     const target = tip.object.id;
     // A window opens or the player goes elsewhere: the thing is done with.
@@ -4077,7 +4085,12 @@ export default function App({
         );
       case "airlock":
         return void perform(() =>
-          current.reducers.useStationAirlock({ stationId: command.stationId }),
+          current.reducers
+            .useStationAirlock({ stationId: command.stationId })
+            .catch((error: unknown) => {
+              gameAudio.play("hatch-refused", 0.65);
+              throw error;
+            }),
         );
       case "shuttle":
         return void perform(() => current.reducers.leaveStation({}));
@@ -5369,6 +5382,7 @@ export default function App({
       vx: staticConstruction ? 0 : (ship?.vx ?? 0),
       vy: staticConstruction ? 0 : (ship?.vy ?? 0),
       mountShipId: ship?.id,
+      shipName: ship?.name,
       pilotMounts:
         seated && !weapons.active.blocked ? weapons.active.enabled : undefined,
       missiles: ready && c ? [...c.db.visibleMissiles.iter()] : [],
@@ -5485,14 +5499,18 @@ export default function App({
               ...(evaBody ? beamForScene(c.db) : []),
               ...tractorBeamsForScene(evaShipPose, c.db, Boolean(evaBody)),
               ...shipSalvageBeams(salvagePiles),
-              ...miningBeamsForScene({
-                ownShip: evaShipPose,
-                ownLasers: shipMiningLasers,
-                beams: [...(c.db.visibleMiningBeams?.iter() ?? [])],
-                ships: [...c.db.visibleShipMotion.iter()],
-              }),
             ]
           : [],
+      mining:
+        ready && c && actor?.connected
+          ? miningForScene({
+              ownShip: evaShipPose,
+              ownLasers: shipMiningLasers,
+              beams: [...(c.db.visibleMiningBeams?.iter() ?? [])],
+              ships: [...c.db.visibleShipMotion.iter()],
+              veins: [...(c.db.nearbyFieldRockVeins?.iter() ?? [])],
+            })
+          : undefined,
       salvagePiles: [
         ...salvagePiles,
         ...(ready && c && actor?.connected && !evaBody && actor.shipId
@@ -5698,6 +5716,10 @@ export default function App({
       ? currentShipDamage?.find((d) => d.componentId.startsWith("warp-drive"))
       : undefined;
     worldSound(sceneState.current, {
+      work:
+        ready && c && actor?.connected
+          ? workReadings(c.db, actor.shipId)
+          : undefined,
       systemId: sharedAdmission?.systemId,
       chargingDrive: jumpDrive?.own && jumpDrive.phase === "charging",
       // Visibility of another drive is for the picture only. The owner may
@@ -5842,6 +5864,30 @@ export default function App({
     variant,
     warhead,
   ]);
+  const hasActiveBuildQueue =
+    ready && !!c && [...c.db.ownShipBuildQueue.iter()].length > 0;
+  useEffect(() => {
+    if (!hasActiveBuildQueue) return;
+    const id = window.setInterval(() => {
+      const liveConn = connection.current;
+      if (!liveConn?.isActive) return;
+      const queues = [...liveConn.db.ownShipBuildQueue.iter()];
+      if (!queues.length) return;
+      sceneState.current = {
+        ...sceneState.current,
+        repairBays: [
+          ...liveConn.db.ownRepairBays.iter(),
+          ...queueRepairBays(
+            queues,
+            performance.now(),
+            BigInt(Date.now()) * 1000n,
+          ),
+        ],
+      };
+      view.current?.update(builder.scene(developer.scene(sceneState.current)));
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [hasActiveBuildQueue, builder, developer]);
   // Physically held keys outlive an input-effect re-run (see retainsHeldInput).
   const inEva = !!evaView?.phase;
   const heldKeys = useRef(new Set<string>());
