@@ -521,57 +521,67 @@ export function defaultAction(id: ActionId): Action {
   }
 }
 
-export function defaultQuestStep(
+/** The step with what it asks for as its words, until the author writes better ones. */
+export function stepInWords(step: QuestStep, before?: QuestStep): QuestStep {
+  return before &&
+    (step.text !== before.text || before.text !== stepTargetLabel(before))
+    ? step
+    : { ...step, text: stepTargetLabel(step).slice(0, 120) };
+}
+
+export const defaultQuestStep = (
   id: string,
   kind: QuestStep["kind"],
-): QuestStep {
+): QuestStep => stepInWords(blankStep(id, kind));
+
+function blankStep(id: string, kind: QuestStep["kind"]): QuestStep {
   const cat = storyCatalogues();
   switch (kind) {
     case "visit":
       return {
         id,
         kind: "visit",
+        text: "",
         place: cat.places[0]?.value ?? "keystone.atrium",
-        text: "Walk to the Atrium",
       };
     case "talk":
       return {
         id,
         kind: "talk",
+        text: "",
         person: cat.concretePeople[0]?.value ?? "keystone.general",
-        text: "Talk to the shopkeeper",
       };
     case "buy":
       return {
         id,
         kind: "buy",
+        text: "",
         item: cat.items[0]?.value ?? "drink-water",
         count: 1,
-        text: "Buy supplies at a counter",
       };
     case "deed":
       return {
         id,
         kind: "deed",
+        text: "",
         deed: QUEST_DEEDS[0].id,
         count: 3,
-        text: "Shoot down three drones in the arena",
       };
     case "bring":
       return {
         id,
         kind: "bring",
+        text: "",
         item: cat.items[0]?.value ?? "medkit",
         count: 1,
-        text: "Bring the items back",
       };
     case "until":
       return {
         id,
         kind: "until",
+        text: "",
         when: { is: "at-helm" },
         leads: "helm",
-        text: "Sit down at the helm",
       };
   }
 }

@@ -312,7 +312,7 @@ export const QUEST_KIND: DefinitionKindSpec = {
         id: "go",
         kind: "visit",
         place: "keystone.atrium",
-        text: "Walk to the Atrium",
+        text: "Visit The Atrium",
       },
     ],
     reward: { credits: 50 },

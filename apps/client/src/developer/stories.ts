@@ -71,6 +71,7 @@ import {
   createDialogueTryout,
   createQuestTryout,
   defaultQuestStep,
+  stepInWords,
   defaultSceneCue,
   dialogueGraph,
   musicOptions,
@@ -546,7 +547,13 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       }
     }
     if (selection.kind === "story") view.resetView();
-    else view.showNode(selectionId(selection) ?? "");
+    // An answer stands inside the box of its page.
+    else
+      view.showNode(
+        selection.kind === "choice"
+          ? `node:${selection.nodeId}`
+          : (selectionId(selection) ?? ""),
+      );
     ui.invalidate();
   };
 
@@ -987,7 +994,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       openDraft("dialogue", newId("dialogue", q.giver), on);
     }
     selection = { kind: "node", nodeId: `${id}-offer` };
-    view.showNode(selectionId(selection) ?? "");
+    view.showNode(`node:${id}-offer`);
     ui.invalidate();
   };
   const askNew = () => {
@@ -2000,7 +2007,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       ) {
         const idx = selection.index,
           st = q.steps[idx]!;
-        title = `Step ${idx + 1}: ${st.id}`;
+        title = `Step ${idx + 1}`;
         detailText = `Step (${st.kind})`;
         icon =
           st.kind === "visit"
@@ -2015,7 +2022,12 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
 
         const replaceStep = (nextStep: QuestStep, label: string) =>
           edit?.(
-            { ...q, steps: q.steps.map((s, i) => (i === idx ? nextStep : s)) },
+            {
+              ...q,
+              steps: q.steps.map((s, i) =>
+                i === idx ? stepInWords(nextStep, st) : s,
+              ),
+            },
             label,
           );
 
@@ -2178,23 +2190,6 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             title: "Step",
             fields: [
               {
-                id: `step-${idx}-id`,
-                label: "Step ID",
-                kind: "text",
-                max: 40,
-                value: st.id,
-                disabled: !writable,
-                invalid: err(`steps.${idx}.id`),
-                onChange: (id) =>
-                  replaceStep(
-                    {
-                      ...st,
-                      id: id.toLowerCase().replace(/[^a-z0-9-]+/g, "-"),
-                    },
-                    "Rename step ID",
-                  ),
-              },
-              {
                 id: `step-${idx}-kind`,
                 label: "Kind",
                 kind: "choice",
@@ -2266,6 +2261,24 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                   else delete (next as { music?: string }).music;
                   replaceStep(next, "Change step music");
                 },
+              },
+              {
+                id: `step-${idx}-id`,
+                label: "Step ID",
+                description: "Conditions elsewhere name the step by it.",
+                kind: "text",
+                max: 40,
+                value: st.id,
+                disabled: !writable,
+                invalid: err(`steps.${idx}.id`),
+                onChange: (id) =>
+                  replaceStep(
+                    {
+                      ...st,
+                      id: id.toLowerCase().replace(/[^a-z0-9-]+/g, "-"),
+                    },
+                    "Rename step ID",
+                  ),
               },
             ],
           },

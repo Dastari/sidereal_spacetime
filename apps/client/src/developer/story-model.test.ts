@@ -2,7 +2,8 @@ import { describe, expect, test } from "vitest";
 import { DIALOGUES } from "@sidereal/content/stories/dialogues";
 import { QUESTS } from "@sidereal/content/stories/quests";
 import { REACTIONS } from "@sidereal/content/stories/reactions";
-import type { StepQuest } from "@sidereal/scripting/rules";
+import type { QuestStep, StepQuest } from "@sidereal/scripting/rules";
+import { QUEST_KIND } from "@sidereal/sim/rule-definitions";
 import {
   PLAYER_PRESETS,
   actionListGroups,
@@ -13,10 +14,12 @@ import {
   createQuestTryout,
   defaultAction,
   defaultCondition,
+  defaultQuestStep,
   dialogueGraph,
   musicOptions,
   questGraph,
   speakerCandidates,
+  stepInWords,
   storyAuditTraces,
   storyBoardGraph,
   storyCatalogues,
@@ -152,6 +155,18 @@ describe("vocabulary-locked conditions and actions", () => {
       expect(actField.options.some((o) => o.value === "open-shop")).toBe(false);
     }
   });
+});
+
+test("the words of a step follow what it asks for until the author writes their own", () => {
+  const blank = QUEST_KIND.template("x") as unknown as { steps: QuestStep[] },
+    step = blank.steps[0]!,
+    hangar = stepInWords({ ...step, place: "keystone.h1" } as QuestStep, step);
+  expect(hangar.text).toBe("Visit Hangar 1");
+  const own = { ...hangar, text: "Look for the crate" };
+  expect(
+    stepInWords({ ...own, place: "keystone.atrium" } as QuestStep, own).text,
+  ).toBe("Look for the crate");
+  expect(defaultQuestStep("a", "talk").text).toMatch(/^Talk to /);
 });
 
 describe("live diff and try-out", () => {
