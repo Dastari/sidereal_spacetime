@@ -2293,7 +2293,12 @@ export function createGameUI(
     clearTimeout(breathTimer);
     clearTimeout(darkTimer);
     clearTimeout(towTimer);
-    let messageTop = topHud.bottom + 8;
+    // Under the plate that tells what the place is doing, such as a pirate who attacks.
+    let messageTop =
+      Math.max(
+        topHud.bottom,
+        contextPlate ? contextPlate.y + contextPlate.h : 0,
+      ) + 8;
     const warning = state.suitWarning;
     if (
       warning &&
