@@ -837,8 +837,10 @@ export const rockInCircle = (
   at: { x: number; y: number },
   radius: number,
   except?: string,
+  /** Rocks so far over or under the plane of flight count too. */
+  marginM = 0,
 ) =>
-  fieldRocksAlong(db, systemId, at, at, radius, 0).some((rock) => {
+  fieldRocksAlong(db, systemId, at, at, radius, marginM).some((rock) => {
     if (rock.id === except) return false;
     const form = carvedForm(db, rock);
     return form
@@ -887,19 +889,17 @@ export const fieldRocksForShot = (
     };
   });
 
-/**
- * Fast cell-based ship safety check for `putSystemMap`: checks only the 9 cells around
- * each live ship/EVA instead of enumerating every rock in a large procedural field.
- */
-export function proceduralFieldsOverlapPoint(
-  doc: SystemMapDocument,
+/** The rocks of a map this near to a place, for `putSystemMap`. It looks only at the 9 cells around it. */
+export function proceduralRocksNear(
+  doc: Pick<SystemMapDocument, "id" | "bodies" | "fields">,
   point: { x: number; y: number; height?: number },
   clearanceM = 100,
   /** No rock is there, so none is in the way. */
   clear?: KeepClear,
-): boolean {
+): ProceduralFieldRock[] {
   const proceduralFields = doc.fields.filter((f) => isProceduralField(f));
-  if (!proceduralFields.length) return false;
+  const found: ProceduralFieldRock[] = [];
+  if (!proceduralFields.length) return found;
   const bodies = new Map<string, MapBody>(doc.bodies.map((b) => [b.id, b]));
   const cells = neighboringSpatialCells(spatialCell(point));
   const h = point.height ?? 0;
@@ -915,13 +915,12 @@ export function proceduralFieldsOverlapPoint(
           Math.hypot(rock.x - point.x, rock.y - point.y, rock.height - h) <
             rock.radius + clearanceM &&
           !clear?.blocks(rock)
-        ) {
-          return true;
-        }
+        )
+          found.push(rock);
       }
     }
   }
-  return false;
+  return found;
 }
 
 /** The form of the rocks near an observer that are no longer whole. Whole ones have no row at all. */
