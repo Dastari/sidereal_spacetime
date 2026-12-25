@@ -337,6 +337,8 @@ export function conditionSummary(c: Condition | undefined): string {
       return `Remembers ${c.key}${c.withinMinutes ? ` (${c.withinMinutes}m)` : ""}`;
     case "quest":
       return `Quest ${questName(c.quest)}: ${c.state}`;
+    case "unknown-place":
+      return `Does not know: ${readable(c.place)}`;
   }
 }
 
@@ -368,6 +370,8 @@ export function actionSummary(a: Action): string {
       return `Give ${a.count ?? 1}× ${a.item} (${a.once})`;
     case "play-scene":
       return `Play scene ${a.scene}`;
+    case "tell-place":
+      return `Tell where: ${readable(a.place)}`;
   }
 }
 
@@ -432,6 +436,8 @@ export function defaultCondition(id: ConditionId): Condition {
       };
     case "at-helm":
       return { is: "at-helm" };
+    case "unknown-place":
+      return { is: "unknown-place", place: "wild-gates" };
     case "berth":
       return {
         is: "berth",
@@ -528,6 +534,8 @@ export function defaultAction(id: ActionId): Action {
       };
     case "play-scene":
       return { do: "play-scene", scene: "welcome-scene" };
+    case "tell-place":
+      return { do: "tell-place", place: "wild-gates" };
   }
 }
 

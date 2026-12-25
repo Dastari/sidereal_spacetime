@@ -8,17 +8,22 @@ import { stationStructureFor } from "./station-plans";
 
 export type StationPlace = Infer<typeof stationPlanHost.rowType>;
 
+export const foundKey = (owner: Identity, stationId: string) =>
+  `${owner.toHexString()}|${stationId}`;
 /** May this account know that the station exists? */
 export function stationKnownTo(
   db: {
     stationTester: { owner: { find(owner: Identity): unknown } };
+    stationFound?: { key: { find(key: string): unknown } };
   },
-  host: { stage: string },
+  host: { stage: string; stationId: string },
   owner: Identity,
 ) {
   return (
     host.stage === "public" ||
-    (host.stage === "testers" && !!db.stationTester.owner.find(owner))
+    (host.stage === "testers" && !!db.stationTester.owner.find(owner)) ||
+    (host.stage === "found" &&
+      !!db.stationFound?.key.find(foundKey(owner, host.stationId)))
   );
 }
 

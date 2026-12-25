@@ -197,6 +197,7 @@ export function shuttleClearFor(
       t + ahead,
       visit.staySeconds,
       asideM,
+      false,
     );
     for (const o of pose ? others : []) {
       const still = Math.hypot(o.vx, o.vy) < STILL_M_S,
@@ -293,6 +294,7 @@ export function shuttlePose(
         t,
         staySeconds,
         t > staySeconds ? way?.outM : way?.inM,
+        false,
       ),
     t = (nowMs - arrivesMs) / 1000,
     left = leftMs === undefined ? Infinity : (leftMs - arrivesMs) / 1000;

@@ -40,7 +40,7 @@ import { lockerSound, lockerDesign } from "./fitting-audio";
 import { workReadings } from "./train-audio";
 import { skillAim } from "./skill-aim";
 import { soundOnSuccess } from "./skill-audio";
-import { createWorldSound } from "./game-audio-events";
+import { createWorldSound, playTargetChange } from "./game-audio-events";
 import {
   controls,
   assignment as assignedGroup,
@@ -235,6 +235,7 @@ import {
   dockingPanel,
   hatchesIntoStation,
   stationDockingScene,
+  serverSeconds,
 } from "./station-docking";
 import {
   createGateCommand,
@@ -1932,8 +1933,12 @@ export default function App({
       !!c?.db.visibleSalvageContainers.id.find(selectedTarget.id)
     );
   useEffect(() => {
-    if (targetGone) setSelectedObject(undefined);
-  }, [targetGone]);
+    if (targetGone) {
+      if (ready && actor?.connected && !loadingRef.current)
+        playTargetChange(gameAudio.play, selectedObject);
+      setSelectedObject(undefined);
+    }
+  }, [targetGone, ready, actor?.connected, selectedObject]);
   const network = useNetworkDiagnostics(
     c,
     actor?.id,
@@ -2383,6 +2388,13 @@ export default function App({
   const prefabDetails = selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
     ? prefabDetailsOf(selectedObject)
     : undefined;
+  const handlingAmmo =
+    !!storageSelection.containerId &&
+    inventory.items.some((i) => i.definitionId.startsWith("ship-ammo-"));
+  useEffect(() => {
+    if (handlingAmmo)
+      gameAudio.prepare("missile-take", "missile-load", "box-in", "box-out");
+  }, [handlingAmmo]);
   const nearLocker = inventory.containers.some((c) =>
     lockerDesign(c.placementId),
   );
@@ -2979,6 +2991,8 @@ export default function App({
           }
         : undefined,
     stations: stationRows,
+    systemId: sharedAdmission?.systemId,
+    gates: c?.db.visibleTransitGates.iter(),
     fields: activeSpaceRegion?.charted,
     ship,
   });
@@ -4998,7 +5012,12 @@ export default function App({
           }),
         );
       case "mine-start":
-        gameAudio.prepare("cutter-bite", "ore-split", "vein-break");
+        gameAudio.prepare(
+          "cutter-bite",
+          "rock-laser",
+          "rock-shatter",
+          "vein-break",
+        );
         return void perform(() =>
           current.reducers.startMiningRock({
             shipId: live.current.ship!.id,
@@ -5104,6 +5123,7 @@ export default function App({
     if (!conn || !observer || !targetAt(conn.db, id, observer, systemPlaces))
       return false;
     setObjectMenuAt(undefined);
+    playTargetChange(gameAudio.play, contactKeyNow.current, id);
     setSelectedObject(id);
     return true;
   };
@@ -7273,6 +7293,15 @@ export default function App({
               berthId: claim.berthId,
               phase: claim.phase,
               collar: !!berth && !berthOpensToSpace(berth.kind),
+              pad:
+                String(berth?.kind) === "pad"
+                  ? {
+                      elapsed:
+                        serverSeconds([claim.phaseMicros]) -
+                        Number(claim.phaseMicros) / 1e6,
+                      approach: claim.moveSeconds,
+                    }
+                  : undefined,
             }
           : undefined,
       weaponDefinitionId: combat?.weaponDefinitionId,

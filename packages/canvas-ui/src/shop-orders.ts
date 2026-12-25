@@ -11,7 +11,8 @@ import { drawMoney } from "./money";
 import { timeLeft } from "./talk/quest-log";
 import { type CanvasUI, palette } from "./toolkit";
 
-/** Goods that the station asks for because its shelves lack them (#1438). */
+/** Goods that the station asks for because its shelves lack them, or a sealed crate that somebody has to
+ * bring to another one (#1438). */
 export interface ShopOrder {
   readonly id: string;
   readonly definition: InventoryDefinition;
@@ -26,6 +27,17 @@ export interface ShopOrder {
   readonly leftS?: number;
   /** Why it cannot be taken or handed over now. */
   readonly refusal?: string;
+  /** A sealed crate. `have` is all of it once it stands ready at the station it goes to. */
+  readonly haul?: {
+    /** The station it goes to. */
+    readonly to: string;
+    readonly deposit: number;
+    /** Its floor, "1 × 1 m". */
+    readonly size: string;
+    /** Theirs, and this is not where it goes. `back`: here it can still be given back. */
+    readonly away?: boolean;
+    readonly back?: boolean;
+  };
 }
 export interface ShopOrderActions {
   take(id: string): void;
@@ -34,6 +46,29 @@ export interface ShopOrderActions {
 }
 
 const ICON = 64;
+const NONE = {
+  orders: {
+    title: "Nothing is asked for now",
+    detail:
+      "When the shelves run short of ore or metal, the station asks for it here. It looks once an hour.",
+  },
+  hauls: {
+    title: "No crate waits for now",
+    detail:
+      "When this station has plenty of what another one lacks, sealed crates wait here for somebody who takes them there.",
+  },
+};
+function haulLine({ haul, state }: ShopOrder, ready: boolean) {
+  const { to, size, back, away } = haul!;
+  if (state !== "mine")
+    return `A sealed crate of ${size} goes on the cargo grid of your docked ship. The deposit comes back with the pay.`;
+  if (ready) return "The crate stands on your cargo grid.";
+  if (back)
+    return `Fly it to ${to} and hand it over there. As long as you are docked here, you can give it back for the whole deposit.`;
+  return away
+    ? `Fly it to ${to} and hand it over there. If you give it up, the goods are yours and the deposit is gone.`
+    : "Dock here with the crate on the cargo grid of your ship.";
+}
 export const orderReady = (order: ShopOrder) =>
   order.state === "mine" && order.have >= order.quantity;
 /** The orders of a counter: what to bring, what it pays, and the next step as a button. Returns the
@@ -46,6 +81,8 @@ export function drawShopOrders(
     readonly block?: string;
     readonly pending: boolean;
     readonly hours: number;
+    /** This counter gives out crates instead of asking for goods. */
+    readonly hauls?: boolean;
     /** The order whose "give up" was pressed once. */
     readonly asking: string;
     ask(id: string): void;
@@ -59,9 +96,7 @@ export function drawShopOrders(
       { ...r, h: 200 },
       {
         icon: "cargo",
-        title: "Nothing is asked for now",
-        detail:
-          "When the shelves run short of ore or metal, the station asks for it here. It looks once an hour.",
+        ...NONE[p.hauls ? "hauls" : "orders"],
       },
     );
     return 200;
@@ -73,8 +108,10 @@ export function drawShopOrders(
     const mine = order.state === "mine",
       ready = orderReady(order),
       name = order.definition.name.toLowerCase(),
-      line =
-        order.state === "taken"
+      { haul } = order,
+      line = haul
+        ? haulLine(order, ready)
+        : order.state === "taken"
           ? "Somebody is on the way with it."
           : ready
             ? "All of it is on your cargo grid."
@@ -85,7 +122,10 @@ export function drawShopOrders(
       textX = r.x + 16 + ICON + 14,
       textW = r.x + r.w - 16 - textX,
       lines = clampLines(ui, line, textW, 3, 15).lines,
-      buttonsY = Math.max(ICON + 28, 70 + lines.length * 19 + (mine ? 30 : 0)),
+      buttonsY = Math.max(
+        ICON + 28,
+        70 + lines.length * 19 + (mine && !haul ? 30 : 0),
+      ),
       cardH = buttonsY + (order.state === "taken" ? 0 : h + 14),
       card = { x: r.x, y, w: r.w, h: cardH };
     drawSurface(ui, card, { kind: "raised", active: mine });
@@ -95,16 +135,24 @@ export function drawShopOrders(
       w: ICON,
       h: ICON,
     });
-    drawText(ui, `Bring ${order.quantity} kg of ${name}`, textX, card.y + 14, {
-      size: 18,
-      width: textW,
-      color: order.state === "taken" ? palette.muted : palette.text,
-    });
+    drawText(
+      ui,
+      haul
+        ? `${order.quantity} kg of ${name} to ${haul.to}`
+        : `Bring ${order.quantity} kg of ${name}`,
+      textX,
+      card.y + 14,
+      {
+        size: 18,
+        width: textW,
+        color: order.state === "taken" ? palette.muted : palette.text,
+      },
+    );
     const pays = drawText(ui, "Pays", textX, card.y + 40, {
       size: 15,
       color: palette.muted,
     });
-    const money = drawMoney(
+    let money = drawMoney(
       ui,
       CREDITS,
       order.credits,
@@ -112,6 +160,20 @@ export function drawShopOrders(
       card.y + 39,
       { size: 16 },
     );
+    if (haul) {
+      const x = textX + pays + money + 32,
+        said = drawText(ui, "Deposit", x, card.y + 40, {
+          size: 15,
+          color: palette.muted,
+        });
+      money +=
+        20 +
+        said +
+        12 +
+        drawMoney(ui, CREDITS, haul.deposit, x + said + 12, card.y + 39, {
+          size: 16,
+        });
+    }
     if (mine && order.leftS !== undefined)
       drawText(
         ui,
@@ -132,7 +194,7 @@ export function drawShopOrders(
         width: textW,
       }),
     );
-    if (mine) {
+    if (mine && !haul) {
       const barW = Math.min(260, textW - 120),
         barY = card.y + 74 + lines.length * 19;
       drawMeterBar(
@@ -162,11 +224,16 @@ export function drawShopOrders(
       block =
         p.block ??
         order.refusal ??
-        (mine && !ready ? "Not on the cargo grid yet" : undefined);
+        (haul?.away
+          ? `On the way to ${haul.to}`
+          : mine && !ready
+            ? "Not on the cargo grid yet"
+            : undefined);
     drawButton(
       ui,
       `shop-order-${order.id}`,
-      block ?? (mine ? "Hand it over" : "Take the order"),
+      block ??
+        (mine ? "Hand it over" : haul ? "Take the crate" : "Take the order"),
       { ...at, w },
       () => (mine ? p.actions.deliver(order.id) : p.actions.take(order.id)),
       { variant: "primary", pending: p.pending, disabled: !!block },
@@ -176,13 +243,25 @@ export function drawShopOrders(
     drawButton(
       ui,
       `shop-order-drop-${order.id}`,
-      sure ? "Yes, give it up" : "Give it up",
+      haul?.back
+        ? sure
+          ? "Yes, give it back"
+          : "Give it back"
+        : sure
+          ? haul
+            ? "Yes, lose the deposit"
+            : "Yes, give it up"
+          : "Give it up",
       { ...at, x: at.x + w + 10, w },
       () => (sure ? p.actions.drop(order.id) : p.ask(order.id)),
       {
         variant: sure ? "danger" : "secondary",
         pending: p.pending,
-        description: "Give up this order. Somebody else can take it then.",
+        description: haul
+          ? haul.back
+            ? "The crate goes back on the shelf and you get your deposit."
+            : "The seal opens. The goods are yours, and the deposit is gone."
+          : "Give up this order. Somebody else can take it then.",
       },
     );
   }

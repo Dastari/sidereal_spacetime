@@ -59,6 +59,7 @@
     "./fitted-storage": "./src/fitted-storage.ts",
     "./storage-shortcuts": "./src/storage-shortcuts.ts",
     "./station-jobs": "./src/station-jobs.ts",
+    "./station-hauls": "./src/station-hauls.ts",
     "./station-orders": "./src/station-orders.ts",
     "./station-alarm-rooms": "./src/station-alarm-rooms.ts",
     "./station-shops": "./src/station-shops.ts",

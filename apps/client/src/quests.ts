@@ -114,6 +114,7 @@ export const offerView = (offer: Offer, host: LinkHost): QuestOfferView => ({
 /** What went wrong, for the log. */
 const FAILED: Readonly<Record<string, string>> = {
   time: "Too late.",
+  lost: "The crate or a part of it is gone.",
   caught: "The Common Watch found the goods.",
   fallen: "You went down.",
 };
