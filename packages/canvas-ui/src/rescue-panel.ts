@@ -65,6 +65,7 @@ export function drawRescue(
       {
         variant: "primary",
         icon: "home",
+        hint: dead ? { action: "interact" } : undefined,
         description:
           "Takes 3 minutes. The ship and everybody aboard come to a free berth of the nearest station. A hit sends the tow away",
       },

@@ -3067,7 +3067,7 @@ export default function App({
       respawnAt: stationHere
         ? `on ${nameText(stationHere.name)}`
         : gameShipAccess && ship
-          ? `aboard ${ship.name}`
+          ? `aboard ${nameText(ship.name)}`
           : undefined,
     },
     rescue:

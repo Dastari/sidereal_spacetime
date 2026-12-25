@@ -1,6 +1,6 @@
 /**
- * Nobody wakes up only to die again (#1563): whoever respawns aboard a ship with a room without air
- * wears a rescue suit there. It is air for this one ship, for as long as it lacks some, and it ends when
+ * Nobody wakes up only to die again (#1563): whoever respawns aboard a ship with a room without air, or
+ * walks into it from a station, wears a rescue suit there. It is air for this one ship, for as long as it lacks some, and it ends when
  * its wearer leaves the ship. It is no item: it takes no slot, and there is nothing to keep or sell.
  */
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";

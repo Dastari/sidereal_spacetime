@@ -14,6 +14,7 @@ import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PIN } from "./prefab-ship-pins";
 import { shipPrefabBinding } from "./ship-logic";
 import { isShipLost } from "./ship-lost";
+import { placeInStationRoom, returnToShip } from "./station-plan-host";
 import { stepRescueSuits } from "./rescue-suit";
 import { shipMotionOf } from "./ship-motion";
 import { TOW_MICROS } from "./ship-tow";
@@ -269,7 +270,18 @@ test("who wakes up in a ship without air lives there until a tow moors it at a s
     phase: "docked",
   });
   expect(() => call()).toThrow("Undock first");
-  // It is a state of this ship and nothing to take along.
+  // It is a state of this ship and nothing to take along. It waits for whoever comes back.
+  const medical = KEYSTONE_PLAN.rooms.find((r) => r.district === "medical")!.id;
+  const suits = () => [...s.db.rescueSuit.iter()].length;
+  s.server((ctx) => {
+    expect(
+      placeInStationRoom(ctx, s.characterId, "station-near", medical),
+    ).toBe(true);
+    stepRescueSuits(ctx);
+  });
+  expect(suits()).toBe(0);
+  s.server((ctx) => void returnToShip(ctx, s.characterId));
+  expect(suits()).toBe(1);
   s.server((ctx) => {
     for (const row of [
       ...ctx.db.prefabCompartmentAtmosphere.by_ship.filter(s.shipId),
@@ -280,5 +292,5 @@ test("who wakes up in a ship without air lives there until a tow moors it at a s
       });
     stepRescueSuits(ctx);
   });
-  expect([...s.db.rescueSuit.iter()]).toEqual([]);
+  expect(suits()).toBe(0);
 });
