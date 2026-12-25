@@ -27,6 +27,7 @@ const bench = "pale-studless.console.standard";
 
 export const PETREL_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.s.petrel-plan",
+  revision: 2,
   name: "Petrel",
   description:
     "Survey cutter: hatch, lab and a round glass head where the crew works, eats and looks out.",
@@ -55,7 +56,10 @@ export const PETREL_PLAN: ShipPrefabDocumentV1 = prefab({
     [
       room("eng", "ENGINEERING", "engineering", [0, -4, 4, 4]),
       room("way", "SURVEY SPINE", "corridor", [4, -1, 12, 1]),
-      room("lab", "SAMPLE LAB", "workshop", [4, -6, 9, -1]),
+      {
+        ...room("lab", "SAMPLE LAB", "cargo", [4, -6, 9, -1]),
+        cargoGrid: [8, -2, 9, -1] as [number, number, number, number],
+      },
       room("lock", "AIRLOCK", "airlock", [9, -6, 12, -1]),
       room("cells", "CABIN", "quarters", [4, 1, 8, 6]),
       room("wash", "WASHROOM", "corridor", [8, 1, 10, 6]),

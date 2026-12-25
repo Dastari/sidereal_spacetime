@@ -796,14 +796,102 @@ def _(p):
 
 
 # ---- lockers and keepsakes ------------------------------------------------------------------------------------
-def locker(p, w, h=1.92, f=-0.22, b=0.24):
-    p.box("dark", (-w / 2 + 0.03, w / 2 - 0.03), (f + 0.04, b - 0.01), (0, 0.08), 0, skip="d")
-    p.box("primary", (-w / 2 + 0.006, w / 2 - 0.006), (f, b), (0.07, h), 0.018, 2)
+def tall_sides(p, w, f, b, h, slot="secondary", shade=BLUE):
+    """Both sides and the back of a tall cabinet: framed plates in the ship's colour, hinges, a grip and air slots."""
+    d, m = b - f, (b + f) / 2
+    for s in (-1, 1):
+        # In here -Y looks out of the side, and `s` points to the front of the cabinet.
+        with p.at(0, m, 0, s * pi / 2):
+            y, u = -w / 2 + 0.013, d / 2 - 0.035
+            panel(p, slot, -u, 0.13, u, 0.62, y, 0.045, 0.011, 0.006, shade)
+            panel(p, slot, -u, 0.70, u, h - 0.10, y, 0.045, 0.011, 0.006, shade)
+            p.box("accent", (-u, u), (y - 0.011, y + 0.004), (0.645, 0.675), 0.003, skip="b")
+            e = y - 0.0125
+            with p.fine():
+                for k in range(5):
+                    p.plate("dark", -u * 0.62, 0.20 + k * 0.045, u * 0.62, 0.222 + k * 0.045, e, 0.006)
+                for z in (0.17, 0.58, 0.74, h - 0.14):
+                    for x in (-u + 0.03, u - 0.03):
+                        p.plate("metal", x - 0.009, z - 0.009, x + 0.009, z + 0.009, e, 0.004, shade=0.5, steps=1)
+            slashes(p, -0.075, h - 0.34, 0.12, e)
+            # A sunk grip to move it by.
+            p.plate("dark", -0.075, 1.02, 0.075, 1.10, e, 0.02, steps=1)
+            p.box("metal", (-0.065, 0.065), (e - 0.001, y + 0.004), (1.065, 1.09), 0.004, shade=1.0, skip="b")
+    with p.at(0, 0, 0, pi):
+        y, u = -b, w / 2 - 0.05
+        for z0, z1 in ((0.13, 0.62), (0.70, h - 0.10)):
+            for x0, x1 in ((-u, -0.045), (0.045, u)):
+                panel(p, slot, x0, z0, x1, z1, y, 0.045, 0.009, 0.005, shade)
+        p.box("accent", (-u, u), (y - 0.009, y + 0.004), (0.645, 0.675), 0.003, skip="b")
+        # The duct in the middle, with its clamps, and the slots for warm air.
+        p.box("metal", (-0.030, 0.030), (y - 0.009, y + 0.004), (0.10, h - 0.05), 0.004, shade=0.9, skip="b")
+        with p.fine():
+            for z in (0.30, 0.95, 1.35, h - 0.16):
+                p.plate("dark", -0.030, z, 0.030, z + 0.03, y - 0.0105, 0)
+            for x in (-u + 0.09, 0.135):
+                for k in range(5):
+                    p.plate("dark", x, h - 0.22 - k * 0.045, x + u - 0.225, h - 0.198 - k * 0.045, y - 0.0105, 0.006)
+        slashes(p, -u + 0.07, 0.19, 0.10, y - 0.0105)
+
+
+def tall_top(p, w, f, b, h):
+    """The roof, which the camera sees most of: a coloured cap, a plate with slots and two lifting eyes."""
     p.box("secondary", (-w / 2 + 0.002, w / 2 - 0.002), (f - 0.012, b + 0.002), (h - 0.03, h + 0.03), 0.012, 2, BLUE)
-    p.plate("metal", -w / 2 + 0.10, f + 0.09, w / 2 - 0.10, b - 0.09, h + 0.0315, 0.03, "top", 0.6)
+    p.cbox("primary", (-w / 2 + 0.075, w / 2 - 0.075), (f + 0.065, b - 0.065), (h + 0.02, h + 0.045), 0.035, 0.007, 1, skip="d")
     with p.fine():
         for k in range(4):
-            p.plate("dark", -w / 2 + 0.17, f + 0.13 + k * 0.05, w / 2 - 0.17, f + 0.15 + k * 0.05, h + 0.033, 0, "top")
+            p.plate("dark", -0.15, f + 0.13 + k * 0.05, 0.15, f + 0.152 + k * 0.05, h + 0.0465, 0.006, "top")
+    for s in (-1, 1):
+        x = s * (w / 2 - 0.155)
+        p.box("accent", (x - 0.022, x + 0.022), (f + 0.11, b - 0.11), (h + 0.04, h + 0.052), 0.004, skip="d")
+
+
+def locker(p, w, h=1.92, f=-0.22, b=0.24):
+    p.box("dark", (-w / 2 + 0.03, w / 2 - 0.03), (f + 0.04, b - 0.01), (0, 0.08), 0, skip="d")
+    p.box("primary", (-w / 2 + 0.014, w / 2 - 0.014), (f, b - 0.010), (0.07, h), 0.018, 2)
+    tall_top(p, w, f, b, h)
+    tall_sides(p, w, f, b - 0.010, h)
+
+
+def hinge(p, x, z, y):
+    p.cylinder("metal", (x, y), 0.013, (z - 0.055, z + 0.055), 8, 0.004, 1.0, True)
+    with p.fine():
+        p.cylinder("dark", (x, y), 0.0145, (z - 0.004, z + 0.004), 8, 0, 1.0)
+
+
+def long_gun(p, x, y, z, kind):
+    """A long gun that stands on its butt and shows its side. Only a shape in the cabinet: no item, nobody can take it."""
+    paint = {"rifle": "cargo:white", "marksman": "cargo:blue", "scatter": "cargo:red"}[kind]
+    # (along the gun, up from its bore) turned a quarter, so that the muzzle is up.
+    up = lambda q: [(x - v, z + u) for u, v in q]
+    part = lambda slot, q, half, bevel=0.0, shade=1.0: p.prism(slot, up(q), y - half, y + half, "y", bevel, 1, shade)
+    block = lambda slot, u0, u1, v0, v1, half, bevel=0.0, shade=1.0: part(slot, [(u0, v0), (u1, v0), (u1, v1), (u0, v1)], half, bevel, shade)
+    end = {"rifle": 1.13, "marksman": 1.20, "scatter": 1.02}[kind]
+    # Barrel, receiver, magazine and grip in dark steel, the shells in the gun's own colour.
+    block("metal", 0.50, end - 0.05, -0.011, 0.011, 0.011, 0, 0.8)
+    block("dark", end - 0.09, end, -0.018, 0.018, 0.018, 0, 2.6)
+    block("dark", 0.24, 0.62, -0.036, 0.026, 0.020, 0, 2.6)
+    part("dark", [(0.285, -0.030), (0.345, -0.030), (0.315, -0.120), (0.262, -0.112)], 0.015, 0, 2.4)
+    with p.pin(paint):
+        part("primary", [(0.0, -0.085), (0.035, -0.095), (0.25, -0.030), (0.25, 0.022), (0.0, 0.030)], 0.019, 0.005, 1.5)
+        block("primary", 0.36, 0.56, -0.006, 0.036, 0.024, 0, 1.5)
+        block("primary", 0.60, min(end - 0.16, 0.86), -0.033, 0.029, 0.023, 0.005, 1.5)
+    if kind == "scatter":
+        block("metal", 0.60, end - 0.12, -0.056, -0.036, 0.013, 0, 0.9)
+        with p.pin(paint):
+            block("trim", 0.66, 0.80, -0.066, -0.030, 0.022, 0.005, 1.2)
+    else:
+        with p.pin("cargo:dark"):
+            part("primary", [(0.425, -0.030), (0.495, -0.030), (0.525, -0.128), (0.462, -0.140)], 0.014, 0, 1.6)
+    with p.fine():
+        for k in range(3):
+            block("dark", 0.65 + k * 0.05, 0.672 + k * 0.05, -0.012, 0.014, 0.0245, 0, 1.2)
+        block("emit_a", 0.40, 0.52, 0.008, 0.016, 0.0255, 0, 0.9)
+    if kind in ("rifle", "marksman"):
+        long = 0.20 if kind == "marksman" else 0.11
+        block("dark", 0.39, 0.39 + long, 0.052, 0.086, 0.017, 0.005, 2.6)
+        block("dark", 0.42, 0.44, 0.030, 0.056, 0.010, 0, 2.0)
+        block("dark", 0.36 + long, 0.38 + long, 0.030, 0.056, 0.010, 0, 2.0)
 
 
 @fitting("cabin.locker.suit", (1.0, 0.5, 2.0), "Suit locker: two tall doors with a lit helmet sign and air gauges", "cabin")
@@ -830,45 +918,155 @@ def _(p):
         with p.fine():
             for k in range(4):
                 p.plate("dark", c - 0.13, 0.22 + k * 0.05, c + 0.13, 0.243 + k * 0.05, f - 0.0235, 0)
-    back_of(p, 1.0, 0.24, 0.20, 1.70)
+    for s in (-1, 1):
+        for z in (0.32, 0.98, 1.64):
+            hinge(p, s * 0.482, z, f - 0.012)
     p.light(0, -0.6, 1.4, "emit_a", 3, 0.2)
 
 
-@fitting("cabin.locker.gun", (1.0, 0.5, 2.0), "Gun locker: one armoured door with bars, a wheel, a red lamp and a rifle sign", "cabin")
+@fitting("cabin.locker.gear", (0.807, 0.657, 1.75), "Gear locker: twin doors with a grille window on the kit inside, name strips, pulls and air slots", "cabin")
 def _(p):
-    f = -0.22
-    locker(p, 1.0)
-    panel(p, "metal", -0.478, 0.11, 0.478, 1.86, f, 0.07, 0.030, 0.014, 0.55, 2)
-    panel(p, "accent", -0.42, 1.22, 0.42, 1.78, f - 0.03, 0.06, 0.014, 0.008, 1.1)
-    # The sign: a plain rifle from the side.
+    w, f, b, h = 0.807, -0.268, 0.318, 1.70
+    p.box("dark", (-w / 2 + 0.03, w / 2 - 0.03), (f + 0.04, b - 0.02), (0, 0.08), 0, skip="d")
+    p.box("primary", (-w / 2 + 0.014, w / 2 - 0.014), (f, b - 0.010), (0.07, h), 0.016, 2)
+    tall_top(p, w, f, b, h)
+    tall_sides(p, w, f, b - 0.010, h)
+    for s in (-1, 1):
+        x0, x1 = sorted((s * 0.006, s * 0.385))
+        c = (x0 + x1) / 2
+        panel(p, "primary", x0, 0.11, x1, h - 0.05, f, 0.035, 0.022, 0.010, 1.05)
+        e = f - 0.0235
+        # The window: a dark niche with a pack, a bedroll and a bottle, behind bars.
+        p.plate("dark", c - 0.135, 1.04, c + 0.135, 1.42, e, 0.03, shade=1.6)
+        kit = "cargo:amber" if s < 0 else "cargo:red"
+        with p.pin(kit):
+            p.box("primary", (c - 0.105, c + 0.035), (e - 0.010, e), (1.055, 1.245), 0.007, 1, skip="b")
+        with p.pin("paper"):
+            p.box("primary", (c - 0.080, c + 0.010), (e - 0.014, e - 0.009), (1.085, 1.150), 0, skip="b")
+        with p.pin("cargo:blue"):
+            p.box("primary", (c - 0.115, c + 0.050), (e - 0.012, e), (1.262, 1.345), 0.008, 1, skip="b")
+        with p.pin("cargo:white"):
+            p.box("primary", (c + 0.066, c + 0.112), (e - 0.010, e), (1.055, 1.205), 0.006, 1, skip="b")
+        for z in (1.03, 1.42):
+            p.box("secondary", (c - 0.150, c + 0.150), (e - 0.018, e), (z - 0.013, z + 0.013), 0.004, 1, BLUE, "b")
+        for x in (c - 0.142, c + 0.142):
+            p.box("secondary", (x - 0.010, x + 0.010), (e - 0.018, e), (1.03, 1.42), 0, 1, BLUE, "bdu")
+        for k in range(5):
+            x = c - 0.092 + k * 0.046
+            p.box("metal", (x - 0.0045, x + 0.0045), (e - 0.020, e - 0.013), (1.04, 1.41), 0, skip="bdu")
+        # Whose it is: a lit strip and a name plate.
+        p.box("emit_a", (c - 0.115, c + 0.035), (e - 0.005, e), (1.475, 1.530), 0, skip="b")
+        p.box("metal", (c + 0.060, c + 0.115), (e - 0.005, e), (1.475, 1.530), 0, skip="b")
+        # The pulls stand together in the middle, each in its own cup, with a lamp for the lock.
+        x = s * 0.075
+        p.plate("secondary", x - 0.040, 0.70, x + 0.040, 0.985, e, 0.015, shade=BLUE)
+        p.box("metal", (x - 0.013, x + 0.013), (e - 0.034, e), (0.735, 0.895), 0.006, 1, 1.05, "b")
+        with p.pin("safety"):
+            p.box("emit_b", (x - 0.018, x + 0.018), (e - 0.004, e), (0.925, 0.955), 0, skip="b")
+        # The lower half: a coloured field with air slots and a kick plate.
+        p.plate("secondary", c - 0.150, 0.235, c + 0.150, 0.655, e, 0.025, shade=BLUE)
+        p.box("accent", (c - 0.150, c + 0.150), (e - 0.006, e), (0.665, 0.688), 0, skip="b")
+        p.box("metal", (c - 0.155, c + 0.155), (e - 0.004, e), (0.135, 0.205), 0.002, 1, 0.85, "b")
+        with p.fine():
+            for k in range(5):
+                p.plate("dark", c - 0.105, 0.30 + k * 0.05, c + 0.105, 0.324 + k * 0.05, e - 0.0015, 0.004, steps=1)
+            slashes(p, c - 0.105, 0.575, 0.09, e - 0.0015)
+        for z in (0.30, 0.90, 1.50):
+            hinge(p, s * 0.389, z, f - 0.012)
+    p.light(0, -0.6, 1.4, "emit_a", 3, 0.2)
+
+
+@fitting("cabin.locker.gun", (1.0, 0.5, 2.0), "Gun locker: long guns on a lit rack behind barred armour glass, a lock with a red lamp, ammunition drawer below", "cabin")
+def _(p):
+    f, b, h = -0.205, 0.23, 1.92
+    low, top = 0.52, 1.79  # the window
+    # An open case: walls, floor and roof round the rack.
+    p.box("dark", (-0.47, 0.47), (f + 0.04, b - 0.01), (0, 0.08), 0, skip="d")
+    p.box("primary", (-0.486, 0.486), (f, b), (0.07, low), 0.014, 1, skip="d")
+    p.box("primary", (-0.486, 0.486), (f, b), (top, h), 0.014, 1, skip="u")
+    # A little inside the block below and above, and deep into them, so that no light shows at a corner.
+    # The back is its outer face only: a face inside, seen on its edge, shows as a dotted line on the roof.
+    p.box("primary", (-0.480, 0.480), (0.155, b - 0.003), (low - 0.05, top + 0.05), 0, skip="dulrf")
+    for s in (-1, 1):
+        x0, x1 = sorted((s * 0.484, s * 0.440))
+        p.box("primary", (x0, x1), (f + 0.002, b - 0.002), (low - 0.05, top + 0.05), 0, skip="du")
+    tall_top(p, 1.0, f, b, h)
+    tall_sides(p, 1.0, f, b, h)
+    # The rack: a coloured back plate with a lamp above and beside it, a rest for the butts and a rail with clips.
+    p.plate("secondary", -0.445, low, 0.445, top, 0.153, 0, shade=BLUE * 1.15)
+    with p.fine():
+        for k in range(5):
+            p.plate("dark", -0.42, low + 0.17 + k * 0.23, 0.42, low + 0.176 + k * 0.23, 0.1515, 0)
+    with p.pin("lamp"):
+        p.box("emit_a", (-0.40, 0.40), (-0.10, -0.06), (top - 0.014, top + 0.002), 0, skip="u")
+        for x in (-0.438, 0.426):
+            p.box("emit_a", (x, x + 0.012), (0.11, 0.13), (low + 0.10, top - 0.08), 0)
+    p.box("dark", (-0.436, 0.436), (-0.08, 0.15), (low - 0.004, low + 0.055), 0.006, 1, 2.4, "dblr")
+    p.box("accent", (-0.436, 0.436), (-0.092, -0.076), (low + 0.010, low + 0.045), 0.004)
+    p.box("metal", (-0.436, 0.436), (0.075, 0.105), (1.235, 1.275), 0.006, shade=0.8)
+    for i, kind in enumerate(("rifle", "scatter", "marksman")):
+        x = (-0.292, -0.060, 0.155)[i]
+        long_gun(p, x, 0.035, low + 0.055, kind)
+        with p.pin("safety"):
+            p.box("primary", (x - 0.034, x + 0.030), (0.008, 0.078), (1.243, 1.267), 0, shade=1.4)
+    # The door: a thick frame round armour glass, with bars before it.
+    y = f - 0.034
+    door = lambda x, z, slot="metal", shade=0.95: p.box(slot, x, (y, f + 0.004), z, 0.010, 1, shade, "b")
+    door((-0.478, -0.395), (low - 0.03, top + 0.075))
+    door((0.300, 0.478), (low - 0.03, top + 0.075))
+    door((-0.400, 0.305), (low - 0.03, low + 0.045))
+    door((-0.400, 0.305), (top - 0.035, top + 0.075))
+    p.face("glass", [(-0.395, f - 0.010, low + 0.04), (0.300, f - 0.010, low + 0.04), (0.300, f - 0.010, top - 0.03), (-0.395, f - 0.010, top - 0.03)])
+    for z in (0.80, 1.13, 1.46):
+        p.box("metal", (-0.405, 0.310), (y + 0.004, f - 0.013), (z - 0.013, z + 0.013), 0.005, 1, 1.1, "lrb")
+        for x in (-0.436, 0.340):
+            p.cylinder_front("accent", x, z, 0.018, y, 0.008, 8)
+    for z in (0.66, 1.15, 1.70):
+        hinge(p, -0.483, z, y + 0.012)
+    # The sign over the window: a rifle from the side.
+    panel(p, "accent", -0.30, top - 0.022, 0.205, top + 0.064, y, 0.022, 0.006, 0.003, 1.1)
     with p.pin("cargo:white"):
-        z, y = 1.50, f - 0.0455
+        z, e, k = top + 0.030, y - 0.0075, 0.56
         for q in ([(-0.33, 0.0), (-0.33, -0.09), (-0.20, -0.03), (-0.20, 0.03)], [(-0.20, -0.035), (0.10, -0.035), (0.10, 0.045), (-0.20, 0.045)],
-                  [(0.10, -0.005), (0.34, -0.005), (0.34, 0.025), (0.10, 0.025)], [(-0.12, -0.035), (-0.16, -0.12), (-0.10, -0.12), (-0.065, -0.035)],
-                  [(0.0, -0.035), (0.015, -0.13), (0.075, -0.12), (0.065, -0.035)], [(-0.10, 0.045), (0.02, 0.045), (0.02, 0.075), (-0.10, 0.075)]):
-            p.flat("primary", [(a, z + c) for a, c in q], 0, y)
-    # Lock: a wheel with three bars, bolts to the frame.
-    with p.at(0, f - 0.03, 0.86, 0, pi / 2):
-        p.lathe("dark", [(0.13, 0.0), (0.13, 0.012), (0, 0.012)], (0, 0), 18, shade=2)
-        p.tube("primary", [(0.115 * cos(tau * k / 14), 0.115 * sin(tau * k / 14), 0.045) for k in range(14)], 0.013, 6, True)
-        for k in range(3):
-            a = tau * k / 3 + pi / 2
-            p.tube("metal", [(0, 0, 0.045), (0.112 * cos(a), 0.112 * sin(a), 0.045)], 0.011, 5, caps=False)
-        p.cylinder("accent", (0, 0), 0.035, (0.01, 0.06), 12, 0.008, 1.3)
-    for z in (0.30, 0.58, 1.12):
-        for s in (-1, 1):
-            a, c = sorted((s * 0.49, s * 0.34))
-            p.box("metal", (a, c), (f - 0.062, f - 0.028), (z - 0.03, z + 0.03), 0.010, shade=1.1)
-    with p.pin("signal"):
-        p.box("emit_b", (0.22, 0.36), (f - 0.037, f - 0.03), (0.92, 0.95), 0, skip="b")
+                  [(0.10, -0.005), (0.34, -0.005), (0.34, 0.025), (0.10, 0.025)], [(-0.12, -0.035), (-0.16, -0.10), (-0.10, -0.10), (-0.065, -0.035)],
+                  [(0.0, -0.035), (0.015, -0.10), (0.075, -0.09), (0.065, -0.035)]):
+            p.flat("primary", [(a * k - 0.05, z + c * k) for a, c in q], 0, e, shade=1.5)
+    # The lock: a coloured case with a keypad, its lamp and a lever, and two bolts into the frame.
+    panel(p, "accent", 0.322, 0.92, 0.462, 1.42, y, 0.025, 0.012, 0.005, 1.1)
+    e = y - 0.012
     with p.pin("screen"):
-        screen(p, 0.21, 0.74, 0.16, 0.14, f - 0.0315, "list")
+        screen(p, 0.345, 1.27, 0.094, 0.10, e - 0.0015, "logo")
+    with p.fine():
+        for i in range(3):
+            for j in range(3):
+                p.plate("dark", 0.350 + i * 0.030, 1.165 + j * 0.030, 0.372 + i * 0.030, 1.187 + j * 0.030, e - 0.0015, 0)
+    with p.pin("signal"):
+        p.box("emit_b", (0.345, 0.439), (e - 0.006, e + 0.002), (1.112, 1.134), 0.002, skip="b")
+    with p.at(0.392, e, 1.035, 0, pi / 2):
+        p.lathe("metal", [(0.034, 0.0), (0.034, 0.010), (0.024, 0.016), (0.0, 0.016)], (0, 0), 14, shade=1.0, sharp=0.6)
+    p.box("metal", (0.378, 0.406), (e - 0.026, e - 0.012), (0.945, 1.050), 0.005, 1, 1.15)
+    for z in (0.74, 1.60):
+        p.box("metal", (0.405, 0.470), (y - 0.016, y + 0.004), (z - 0.028, z + 0.028), 0.006, 1, 1.15, "b")
+        p.box("accent", (0.340, 0.395), (y - 0.010, y + 0.004), (z - 0.016, z + 0.016), 0.004, 1, 1.0, "b")
+    # The drawer for ammunition: its front with three rounds on it, a grip and hazard ticks.
+    panel(p, "secondary", -0.470, 0.105, 0.470, 0.475, f, 0.045, 0.030, 0.010, BLUE)
+    e = f - 0.0315
+    p.box("metal", (-0.17, 0.17), (f - 0.058, f - 0.028), (0.395, 0.425), 0.008, 1, 1.0)
+    for i in range(3):
+        x = -0.395 + i * 0.062
+        with p.pin("cargo:amber"):
+            p.plate("primary", x, 0.20, x + 0.040, 0.305, e, 0)
+            p.plate("primary", x - 0.004, 0.185, x + 0.044, 0.197, e, 0)
+        with p.pin("cargo:red"):
+            p.flat("primary", [(x, 0.309), (x + 0.040, 0.309), (x + 0.032, 0.342), (x + 0.020, 0.357), (x + 0.008, 0.342)], 0, e)
+    p.cylinder_front("metal", 0.395, 0.30, 0.026, e, 0.010, 12, 1.0)
+    with p.fine():
+        p.plate("dark", 0.392, 0.288, 0.398, 0.312, e - 0.0115, 0)
     with p.pin("safety"):
-        for i in range(8):
-            a = -0.42 + i * 0.105
-            p.flat("primary", [(a, 0.15), (a + 0.05, 0.15), (a + 0.09, 0.21), (a + 0.04, 0.21)], 0, f - 0.0315)
-    back_of(p, 1.0, 0.24, 0.20, 1.70)
-    p.light(0.3, -0.5, 0.95, (1.0, 0.1, 0.05), 1.5, 0.1)
+        for i in range(5):
+            a = -0.13 + i * 0.086
+            p.flat("primary", [(a, 0.145), (a + 0.040, 0.145), (a + 0.075, 0.195), (a + 0.035, 0.195)], 0, e)
+    p.light(0.0, -0.45, 1.2, (0.9, 0.95, 1.0), 2, 0.15)
 
 
 @fitting("cabin.safe", (0.625, 0.625, 1.1), "Safe with a dial, a green lamp and a wooden top with a globe", "cabin")

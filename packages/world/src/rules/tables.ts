@@ -201,7 +201,8 @@ export const characterQuest = table(
     step: t.u32(),
     /** Counted of the current step. */
     have: t.u32(),
-    /** What the current step waits for: visit, talk, buy, deed, report, or "" when it is not open. */
+    /** What the current step waits for: visit, talk, buy, deed, report, or "" when it is not open.
+     * "station": a first quest that is given once its station opens for them. */
     waits: t.string(),
     startedMs: t.f64(),
     /** How often it was paid, and when last. */

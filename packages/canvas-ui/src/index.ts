@@ -191,10 +191,14 @@ import {
 import { sceneSurface } from "./scene-surface";
 import {
   createTalkWindow,
+  drawQuestNotice,
   drawQuestTracker,
+  lessonKeys,
+  QUEST_NOTICE_H,
   drawWarning,
   drawWorkMark,
-  questClockRevision,
+  questRevision,
+  type QuestNoticeView,
   type QuestView,
   type TalkActions,
   type TalkView,
@@ -230,6 +234,7 @@ import { drawStatusDot } from "./kit/display/badge";
 import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
+import { drawInputHint, hintWidth } from "./kit/display/input-hint";
 import { actionText, drawText, textWidth, nameText } from "./kit/display/text";
 import { drawBanner } from "./kit/overlays/toast";
 import {
@@ -348,6 +353,15 @@ export {
 } from "./glass-focus";
 /** A canvas service window the system menu can open (account, ship systems…). */
 export type MenuService = { id: string; label: string };
+/** Where the followed quest leads on this deck, and how far that is in metres. */
+export interface QuestGuide {
+  x: number;
+  y: number;
+  distance: number;
+  label: string;
+}
+/** So long the game says how a weapon comes up. */
+const NEW_PLAYER_LEVEL = 3;
 export type GameUIState = {
   tactical?: Navigation;
   markerTarget?: { x: number; y: number; key?: string; vitals?: TargetVitals };
@@ -443,6 +457,8 @@ export type GameUIState = {
   connected: boolean;
   actorName: string;
   shipName: string;
+  /** Aboard a station, whose name `shipName` holds then. */
+  stationAboard?: boolean;
   seated: boolean;
   resting?: boolean;
   interior: boolean;
@@ -551,6 +567,10 @@ export type GameUIActions = FireActions &
     workMarks?: () => readonly WorkMark[];
     /** The quests, of which the followed ones show at the edge. */
     quests?: () => readonly QuestView[];
+    /** "Step done", for a few seconds. */
+    questNotice?: () => QuestNoticeView | undefined;
+    /** What the followed quest points at on the deck, in CSS pixels of the canvas. */
+    questGuide?: () => QuestGuide | undefined;
     audio?: (patch: Partial<AudioMix>) => void;
     sound?: (cue: "open" | "close" | "click" | "scan") => void;
     graphics?: (patch: Partial<GraphicsSettings>) => void;
@@ -1227,7 +1247,7 @@ export function createGameUI(
       inspectingDestination ||
       inventory?.isOpen()
     )
-      return { framed: [], edge: [] };
+      return { framed: [], edge: [], guide: undefined };
     const add = (
       kind: BearingMarker["kind"],
       point?: { x: number; y: number },
@@ -1298,13 +1318,51 @@ export function createGameUI(
       );
       if (way) markers.push({ kind: "salvage", label: "Salvage", ...way });
     }
+    const guide = questGuide();
+    if (guide && !guide.shown) markers.push(guide.marker);
     const { framed, edge } = resolveMarkers(
       markers,
       currentActions.targetFrames,
       ui.width,
       ui.height,
     );
-    return { framed, edge: edgeLayout(ui.width, ui.height, edge, instruments) };
+    return {
+      framed,
+      edge: edgeLayout(ui.width, ui.height, edge, instruments),
+      guide: guide?.shown ? guide : undefined,
+    };
+  };
+  /** The thing on the deck that the followed quest points at: a mark over it, or at the edge of the
+   * picture when it is outside of it. */
+  const questGuide = () => {
+    const at = state.interior ? actions.questGuide?.() : undefined;
+    if (!at) return;
+    const x = at.x / ui.scale,
+      y = at.y / ui.scale;
+    return {
+      x,
+      y,
+      shown:
+        x > 24 &&
+        x < ui.width - 24 &&
+        y > 40 &&
+        y < ui.height - 60 &&
+        // Not under a panel: there it goes to the edge like every other mark.
+        !instruments.some(
+          (r) =>
+            x > r.x - 16 &&
+            x < r.x + r.w + 16 &&
+            y > r.y - 44 &&
+            y < r.y + r.h + 16,
+        ),
+      marker: {
+        kind: "objective" as const,
+        dx: x - ui.width / 2,
+        dy: y - ui.height / 2,
+        distance: at.distance,
+        label: at.label,
+      },
+    };
   };
   /** Panels painted last. Edge markers keep clear of them. */
   let instruments: Rect[] = [];
@@ -1330,12 +1388,13 @@ export function createGameUI(
   let following = "";
   const marksRevision = () => {
     if (!tracked) return "";
-    const { framed, edge } = tracked;
+    const { framed, edge, guide } = tracked;
     const hatches = showHatches()
       ? hatchRevision(actions.hatchGuidance?.() ?? [])
       : "";
     const fire = overlay && overlayRevision(overlay, ui.width, ui.height);
-    if (!framed.length && !edge.length && !hatches && !fire) return "";
+    if (!framed.length && !edge.length && !guide && !hatches && !fire)
+      return "";
     const missile = state.shipHud?.fire?.missile;
     return [
       reticleRevision(framed, ui.width, ui.height),
@@ -1349,7 +1408,10 @@ export function createGameUI(
           "," +
           m.vitals?.shield,
       ),
-      edge.map((p) => Math.round(p.x) + "," + Math.round(p.y)).join("|"),
+      [...edge, ...(guide ? [guide] : [])]
+        .map((p) => Math.round(p.x) + "," + Math.round(p.y))
+        .join("|"),
+      guide && guide.marker.label + rangeLabel(guide.marker.distance),
       hatches,
       fire &&
         [
@@ -1366,7 +1428,7 @@ export function createGameUI(
     revision: marksRevision,
     draw() {
       if (!tracked) return;
-      const { framed, edge } = tracked;
+      const { framed, edge, guide } = tracked;
       if (overlay)
         drawEnvelope(
           ui,
@@ -1378,6 +1440,7 @@ export function createGameUI(
         );
       for (const marker of framed) drawTargetReticle(ui, marker, marker.frame);
       for (const marker of edge) drawMarker(ui, marker, marker.x, marker.y);
+      if (guide) drawMarker(ui, guide.marker, guide.x, guide.y);
       if (showHatches())
         drawHatchGuidance(
           ui,
@@ -1414,7 +1477,10 @@ export function createGameUI(
       (talk ? `talk:${talk.key}${talk.pending}${talk.connected}` : "") +
       noticeMeterRevision(noticedState()) +
       (state.hasActor && !menu
-        ? questClockRevision(currentActions.quests?.() ?? [])
+        ? questRevision(
+            currentActions.quests?.() ?? [],
+            currentActions.questNotice?.(),
+          )
         : "") +
       // The seconds of a station's warning.
       (state.stationNotice?.kind === "attacker"
@@ -1708,6 +1774,7 @@ export function createGameUI(
         rearm: (systemMenu.tab === "Vessel" && rearmState()) || undefined,
         sendRearm: !state.pending && actions.rearmShip ? sendRearm : undefined,
         name: state.shipName,
+        visiting: !!state.stationAboard,
         draft: shipDraft,
         setDraft(value) {
           shipDraft = value;
@@ -2092,13 +2159,25 @@ export function createGameUI(
       }
     }
     // A short landscape view has the character panel at the same height.
-    if (gain && showStatus)
-      drawGainMessage(
-        ui,
-        messageTop,
-        gain,
-        messageTop + 60 > status.y ? status.x + status.w : 0,
-      );
+    const gainLeft = messageTop + 60 > status.y ? status.x + status.w : 0;
+    if (gain && showStatus) {
+      drawGainMessage(ui, messageTop, gain, gainLeft);
+      messageTop += 68;
+    }
+    const stepDone = showStatus ? currentActions.questNotice?.() : undefined;
+    let stepRect: Rect | undefined;
+    if (stepDone) {
+      // Clear of the panel of the docks, which stands on the left.
+      const left = Math.max(gainLeft, berth && w >= 700 ? 306 : 0),
+        width = Math.min(360, w - left - 24);
+      stepRect = {
+        x: Math.max(left + 12, (w - width) / 2),
+        y: messageTop,
+        w: width,
+        h: QUEST_NOTICE_H,
+      };
+      drawQuestNotice(ui, stepRect, stepDone);
+    }
     const lock = airlockStatus();
     let readings: Rect | undefined;
     let questPanel: Rect | undefined;
@@ -2126,7 +2205,9 @@ export function createGameUI(
               ? "Coasting"
               : state.resting
                 ? "Seated"
-                : "On foot",
+                : state.combat?.enabled
+                  ? "Combat mode"
+                  : "On foot",
         speed: state.speed,
         heading: state.heading,
         mass: state.mass,
@@ -2204,15 +2285,31 @@ export function createGameUI(
         );
       }
       const quests = currentActions.quests?.() ?? [];
+      // Beside the navigation there is room for it only on a wide screen.
+      const small = w < 900 || h < 600,
+        width = small ? Math.min(220, w - 24) : 260,
+        right = navVisible ? w - 280 - 12 : w - (narrow ? 12 : 16);
       if (
         quests.some((q) => q.tracked) &&
-        w >= 900 &&
-        h >= 600 &&
-        !navVisible
+        (!navVisible || w >= 900) &&
+        !(stepRect && stepRect.x + stepRect.w + 8 > right - width)
       ) {
-        const width = 260,
-          rect = { x: w - 16 - width, y: underButtons + 14, w: width, h: 0 },
-          used = drawQuestTracker(ui, rect, quests);
+        const rect = {
+            x: right - width,
+            y: underButtons + (small ? 8 : 14),
+            w: width,
+            h: 0,
+          },
+          used = drawQuestTracker(
+            ui,
+            rect,
+            quests,
+            small ? 1 : 3,
+            // A finger has no keys.
+            ui.pointerType === "touch"
+              ? []
+              : lessonKeys({ helm: state.seated, deck: state.interior }),
+          );
         if (used > 0) questPanel = { ...rect, h: used };
       }
       const noticed = noticedState();
@@ -2411,6 +2508,41 @@ export function createGameUI(
           waiting ? palette.gold : palette.blue,
         );
     }
+    // New players learn here how the weapon in the hand comes up.
+    let weaponHint: Rect | undefined;
+    if (
+      showStatus &&
+      !showCombat &&
+      !shipContext &&
+      !talk &&
+      !docked &&
+      ui.pointerType !== "touch" &&
+      state.connected &&
+      state.interior &&
+      !state.seated &&
+      !state.resting &&
+      state.vitals?.state !== "dead" &&
+      !!state.combat?.definitionId &&
+      !!actions.combat &&
+      !!progress &&
+      progress.level <= NEW_PLAYER_LEVEL
+    ) {
+      const text = "Weapon up, to fire",
+        key = hintWidth(ui, "V", 20),
+        width = key + 8 + textWidth(ui, text, 14) + 24;
+      weaponHint = {
+        x: weapon.x + (weapon.w - width) / 2,
+        y: weapon.y + weapon.h - 34,
+        w: width,
+        h: 34,
+      };
+      drawPlate(ui, weaponHint, { passive: true });
+      drawInputHint(ui, weaponHint.x + 12, weaponHint.y + 7, "V", { size: 20 });
+      drawText(ui, text, weaponHint.x + 20 + key, weaponHint.y + 10, {
+        size: 14,
+        color: palette.muted,
+      });
+    }
     // The damage taken shows above what is at work on the player.
     const effectsTop =
       readings && state.connected && state.vitals?.state !== "dead"
@@ -2503,7 +2635,7 @@ export function createGameUI(
       lock ? clearance(airlock) : docked ? clearance(docked) : h,
       showCombat ? clearance(weapon) : h,
     );
-    let destinationPanel: Rect | undefined;
+    let destinationPanel: Rect | undefined, offerPanel: Rect | undefined;
     const offer =
       state.hasActor &&
       state.connected &&
@@ -2532,6 +2664,12 @@ export function createGameUI(
       ),
     );
     if (offer) {
+      offerPanel = {
+        x: navX,
+        y: navigationTop,
+        w: navWidth,
+        h: offerHeight - 10,
+      };
       drawSharedEntry(
         ui,
         { x: navX, y: navigationTop, w: navWidth },
@@ -2875,9 +3013,11 @@ export function createGameUI(
           ...(readings ? [readings, bar] : []),
           ...(docked ? [docked] : []),
           ...(showCombat ? [weapon] : []),
+          ...(weaponHint ? [weaponHint] : []),
           ...(lock ? [airlock] : []),
           ...(payload ? [payload] : []),
           ...(destinationPanel ? [destinationPanel] : []),
+          ...(offerPanel ? [offerPanel] : []),
           ...(berthPanel ? [berthPanel] : []),
           ...(questPanel ? [questPanel] : []),
           ...(thumbs

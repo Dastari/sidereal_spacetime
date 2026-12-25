@@ -143,6 +143,8 @@ export interface MachineView {
   readonly history?: readonly MachineSample[];
   /** Carried stacks that fit this recipe, for hand loading. */
   readonly carried?: readonly SlotStack[];
+  /** `carried` counts what lies in the crates of the room as well. */
+  readonly crates?: boolean;
   /** Everything carried, to tell which other recipes are ready. */
   readonly bag?: readonly SlotStack[];
   readonly pending?: string;
@@ -180,6 +182,7 @@ export interface MachineSnapshot {
   readonly history?: readonly MachineSample[];
   /** Every stack the player carries, or what lies in the crate that feeds it. */
   readonly carried?: readonly SlotStack[];
+  readonly crates?: boolean;
   readonly pending?: string;
   readonly refused?: string;
   /** How long goods may lie in a machine that other people wait for. */
@@ -377,6 +380,7 @@ export function machineView(s: MachineSnapshot): MachineView {
     order: s.order,
     history: s.history,
     carried: s.carried?.filter((i) => product.recipe?.inputs[i.definitionId]),
+    crates: s.crates,
     bag: s.carried,
     pending: s.pending,
     refused: s.refused,

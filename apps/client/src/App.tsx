@@ -185,6 +185,7 @@ import { openEvaLinksService } from "./eva-links-service";
 import {
   atStationBerth,
   cratesInBeams,
+  berthLead,
   createDockingCommands,
   dockingPanel,
   stationDockingScene,
@@ -321,11 +322,13 @@ import {
   stationWayTo,
 } from "./station-map-service";
 import { reactionWarning } from "./reactions";
+import { questLead, shownFrom, type QuestLead } from "./quest-lead";
 import { createQuests } from "./quests";
 import { createScenePlayer } from "./scene-player";
 import { talkOfPanel } from "./npc-talk";
 import { createTalk } from "./talk";
 import {
+  droneName,
   openDroneService,
   type FixtureAction,
   type StationSpot,
@@ -783,6 +786,7 @@ export default function App({
   );
   useEffect(() => () => talk.dispose(), [talk]);
   const questMusicRef = useRef<string | undefined>(undefined);
+  const questWayRef = useRef<QuestLead>({});
   const sceneMusicRef = useRef<string | undefined>(undefined);
   const syncStoryMusic = () => {
     gameAudio.setQuestMusic(sceneMusicRef.current ?? questMusicRef.current);
@@ -792,8 +796,14 @@ export default function App({
       connection: () => connection.current,
       spot: () => stationSpot.current,
       guide(room) {
-        const spot = stationSpot.current;
-        if (spot) setStationWayLit(stationWayTo(spot, room));
+        const spot = stationSpot.current,
+          way = spot && stationWayTo(spot, room);
+        if (way) setStationWayLit(way);
+        return !!way;
+      },
+      who: () => {
+        const c = connection.current;
+        return c?.isActive ? activeCharacter(c.db)?.id : undefined;
       },
       setMusic(track) {
         questMusicRef.current = track;
@@ -2412,7 +2422,9 @@ export default function App({
                 prefabShip?.catalog,
                 combatImpact.targetId,
               )
-            : IMPACT_LABELS[combatImpact.kind]) ?? "Target",
+            : combatImpact.kind === "drone"
+              ? droneName(c?.db.visibleDrones.iter(), combatImpact.targetId)
+              : IMPACT_LABELS[combatImpact.kind]) ?? "Target",
         targetState: combatImpact.targetState,
         targetHp: combatImpact.targetHp,
         targetMaxHp: combatImpact.targetMaxHp,
@@ -2663,6 +2675,26 @@ export default function App({
   const beacon = standings.find(
     (r) => r.beaconSystem === sharedAdmission?.systemId,
   );
+  const berthWay = c && ready && ship ? berthLead(c.db) : undefined;
+  const questWay = questLead({
+    target: c && ready ? quests.target() : undefined,
+    spot: stationSpot.current,
+    aboard:
+      acceptedInterior && actor?.connected && !seated && !evaBody
+        ? {
+            helm:
+              helmHere && station
+                ? { x: station.localX, y: station.localY }
+                : undefined,
+            exit: berthWay?.exit && {
+              planId: berthWay.planId,
+              ...berthWay.exit,
+            },
+          }
+        : undefined,
+    stations: stationRows,
+  });
+  questWayRef.current = questWay;
   const uiState: GameUIState = {
     networkTelemetry: network.read,
     flightTelemetry:
@@ -2727,7 +2759,9 @@ export default function App({
     markerTarget,
     objective:
       c && ready && (ship || evaBody) && !stationHere
-        ? jobObjective(c, sharedAdmission?.systemId)
+        ? ((seated ? berthWay?.space : undefined) ??
+          jobObjective(c, sharedAdmission?.systemId) ??
+          (seated && !berthWay ? questWay.space : undefined))
         : undefined,
     tactical:
       routeScope && actor && sharedAdmission && !evaBody
@@ -3184,6 +3218,7 @@ export default function App({
         (constructionScene.egress
           ? "Stairway / safe exit"
           : (ship?.name ?? ""))),
+    stationAboard: !!stationHere,
     seated,
     interior,
     speed: stationHere
@@ -3463,17 +3498,14 @@ export default function App({
     };
   };
 
-  const dockedAtStation = !!(
-    c &&
-    ready &&
-    ship &&
-    !stationHere &&
-    !evaBody &&
-    (() => {
-      const claim = c.db.ownStationBerth.shipId.find(ship.id);
-      return claim && (claim.phase === "docked" || claim.phase === "clamping");
-    })()
-  );
+  const heldBerth = (() => {
+    if (!c || !ready || !ship || stationHere || evaBody) return undefined;
+    const claim = c.db.ownStationBerth.shipId.find(ship.id);
+    return claim && (claim.phase === "docked" || claim.phase === "clamping")
+      ? claim
+      : undefined;
+  })();
+  const dockedAtStation = !!heldBerth;
   const live = useRef({
     canDeck: false,
     crouched,
@@ -5125,6 +5157,32 @@ export default function App({
                         )
                       : [];
                   },
+                  questNotice: () => quests.notice(),
+                  questGuide: () => {
+                    const at = questWayRef.current.deck,
+                      { localX, localY } = sceneState.current;
+                    // On another deck the way on the floor leads to the stairs.
+                    if (
+                      !at ||
+                      (at.deck !== undefined &&
+                        at.deck !== stationSpot.current?.deck)
+                    )
+                      return;
+                    const point = shownFrom(
+                      (x, y) => view.current?.projectDeckPoint(x, y, at.deck),
+                      { x: localX, y: localY },
+                      at,
+                    );
+                    return (
+                      point && {
+                        ...point,
+                        label: at.label,
+                        distance:
+                          at.distance ??
+                          Math.hypot(at.x - localX, at.y - localY),
+                      }
+                    );
+                  },
                   speech: () => [
                     ...(view.current?.speech() ?? []),
                     ...scenePlayer.speechBubbles((x, y, deck) =>
@@ -5758,6 +5816,9 @@ export default function App({
                 c.db.visibleShipDescriptions.shipId.find(shipId)?.displayName,
             )
           : undefined,
+      berthHeading:
+        heldBerth &&
+        c?.db.visibleStations.stationId.find(heldBerth.stationId)?.heading,
       stationWays: deliverInterior ? stationWays?.scene : undefined,
       constructionTraversal: deliverInterior
         ? (constructionScene.acceptedStair ??

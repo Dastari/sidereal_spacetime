@@ -29,7 +29,7 @@ import {
   inventoryDefinition,
   isInventoryItem,
 } from "@sidereal/content/inventory";
-import { itemModelIcon } from "@sidereal/content/item-models";
+import { itemModelIcon, shipPartIcon } from "@sidereal/content/item-models";
 import { FIXTURE_REACH_M } from "@sidereal/sim/station-armoury";
 import {
   createFloorLine,
@@ -43,6 +43,8 @@ import { requestImage } from "@sidereal/canvas-ui/service-window";
 import type { DbConnection } from "@sidereal/net";
 import { carriedStacks } from "./carried-goods";
 import { createOperationId } from "./operation-id";
+import { readStationDeckId } from "@sidereal/sim/station-structure";
+import { watchRoomCrates } from "./room-crates";
 import { stationThingId } from "@sidereal/content/station-things";
 import type { TipObject } from "./object-tip";
 import type { FixtureAction } from "./station-arena";
@@ -233,6 +235,7 @@ export function openMachineService(
   let of = "";
   let pending: string | undefined;
   let refused: string | undefined;
+  let crates: ReturnType<typeof watchRoomCrates> | undefined;
   const send = (what: string, request: () => Promise<unknown>) => {
     if (pending || !connection.isActive) return;
     pending = what;
@@ -322,9 +325,12 @@ export function openMachineService(
         stop: command("stop"),
         dismissRefusal: () => (refused = undefined),
       };
-      const crates = JSON.parse(row.stockJson) as LineStock;
+      const stock = JSON.parse(row.stockJson) as LineStock;
       // Whoever may use the cargo of a ship feeds a small machine by hand.
       const byHand = row.mayUse && plant?.size === "sm";
+      // Aboard a ship the crates of the room feed it too.
+      if (byHand && !readStationDeckId(row.deckId))
+        crates ??= watchRoomCrates(connection);
       const hand = (
         what: string,
         request: (once: {
@@ -394,14 +400,24 @@ export function openMachineService(
                     ? "Kept for you for 24 hours, then at the Freight exchange"
                     : undefined,
                   carried: byHand
-                    ? carriedStacks(connection.db).map((item) => ({
-                        id: item.id,
-                        definitionId: item.definitionId,
-                        quantity: item.quantity,
+                    ? [
+                        ...carriedStacks(connection.db),
+                        ...Object.entries(crates?.goods(row) ?? {}).map(
+                          ([definitionId, quantity]) => ({
+                            id: "crates:" + definitionId,
+                            definitionId,
+                            quantity,
+                          }),
+                        ),
+                      ].map(({ id, definitionId, quantity }) => ({
+                        id,
+                        definitionId,
+                        quantity,
                         width: 1,
                         height: 1,
                       }))
-                    : stacksFor(own, floor, crates),
+                    : stacksFor(own, floor, stock),
+                  crates: !!crates,
                   ...(waits && withDraft(own, set)),
                 }),
               }),
@@ -415,12 +431,14 @@ export function openMachineService(
       art: (ui) => ({
         item: (id) => {
           const d = inventoryDefinition(id),
-            url = d && (itemModelIcon(d) ?? d.iconUrl);
+            url = id.startsWith("component:")
+              ? shipPartIcon(id.slice("component:".length))
+              : d && (itemModelIcon(d) ?? d.iconUrl);
           const image = url ? requestImage(ui, url) : undefined;
           return image?.complete && image.naturalWidth ? { image } : undefined;
         },
       }),
     },
   );
-  return { display, dispose() {} };
+  return { display, dispose: () => crates?.dispose() };
 }

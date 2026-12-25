@@ -44,14 +44,6 @@
       "sha256": "cd5e3046f1da55233d170e62850cbb2109172167f06a569ea593c2cfa25de3eb",
       "model": "f458caf8d95470497f5b58b5d2fc598f65f61a454d1375bc2f5492aa55afc9b1"
     },
-    "cabin.command.front": {
-      "sha256": "d6f104556f02be1b85d345ff0c29ae48a6edc924a605f3bbce473b642f0e84fb",
-      "model": "7231e6cdb6ad872a0ab1f104740664001adfd9373bc0b262dfbef8d35d698d9e"
-    },
-    "cabin.command.side": {
-      "sha256": "cd5e3046f1da55233d170e62850cbb2109172167f06a569ea593c2cfa25de3eb",
-      "model": "f458caf8d95470497f5b58b5d2fc598f65f61a454d1375bc2f5492aa55afc9b1"
-    },
     "cabin.counter": {
       "sha256": "12533273d7fab0c650900372fb8861eb693a009a76ba970080afe86e6410c8a9",
       "model": "10b3371f819338e1806fb39a83d8272eca08e04e74bf9df6ecc79e3d1d971881"
@@ -80,13 +72,17 @@
       "sha256": "c45905d29c6d2feda5385d914fd4440ee86d2817235b3b4d6e89ea5b77f3acc8",
       "model": "8f49c61ccaf92d5fd52f80344ab1b7a993025fae8bd2791ef4c8048cf8177191"
     },
+    "cabin.locker.gear": {
+      "sha256": "cd055d961b26eca8330fa8b785f419144254828bd492d6e3c9d868ea517a8c20",
+      "model": "51f929b3948b9767faf68fdb64db96573a976092b5c435ce3a51dd1dd0d5e4d1"
+    },
     "cabin.locker.gun": {
-      "sha256": "7a92b26dcc565ff4acd40eee2e0dc9f25b803613286a00b3ed6c8b2130afc17f",
-      "model": "b94ea38c412f017b9dc3a357e39908102c6975283ea63065e6da139c4d01adf1"
+      "sha256": "a5c712e1f69953c8a4c1c7dcceea868e657ef3349293aadc5257d43ef6062157",
+      "model": "45ffb2834525ae62705329666df671c55b0d4d6a39029e09e4899f4d97085a28"
     },
     "cabin.locker.suit": {
-      "sha256": "57d567648f04d9aeb75b0042b8a580194aeee3ebebe7b9fefe7d51e8d8a832b3",
-      "model": "8724da1f65ed300764170639b87b6882e54f7a081210e80cef4bc9ef678e4699"
+      "sha256": "0f051d23f21fee3488d29000dee445fa3686aa0970ad2d4fc6901aaf47c15ab2",
+      "model": "03dc4719ad2eadeba5c37b6cc1cab8aac49dfbc02a15651ce412f886a696ee27"
     },
     "cabin.low-table.1": {
       "sha256": "09f8426b8dd375686e43b21970658209dd837c948e9dff715d3808d3c487ac60",

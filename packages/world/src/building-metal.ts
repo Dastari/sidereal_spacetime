@@ -1,12 +1,14 @@
 /**
- * Metal in the crates of a ship, which pays for building in the same room (#699),
- * and room in them for what a pack cannot hold when a piece is taken away. Whoever
+ * Goods in the crates of a ship: metal pays for building in the same room (#699),
+ * and the parts of a recipe go from there into a machine by hand (#1251). There is
+ * also room in them for what a pack cannot hold when a piece is taken away. Whoever
  * may build may also use these crates: the owner of the ship and crew with cargo
  * access. What a person carries is used first.
  */
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import type { Bill } from "@sidereal/content/industry-core";
+import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { BUILD_PRICES, inBox, type Box } from "@sidereal/sim/factory-build";
 import { activeCharacterFor } from "./active-character";
 import { canAccessShipCargo } from "./cargo-containers";
@@ -24,14 +26,26 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Context | ViewCtx<InferSchema<typeof world>>;
 type Access = NonNullable<ReturnType<typeof access>>;
 
-const METALS = new Set(Object.values(BUILD_PRICES).flatMap(Object.keys));
+const METALS: ReadonlySet<string> = new Set(
+  Object.values(BUILD_PRICES).flatMap(Object.keys),
+);
+let useful: ReadonlySet<string> | undefined;
+/** Metal, and everything that some recipe asks for. */
+const usefulGoods = () =>
+  (useful ??= new Set([
+    ...METALS,
+    ...[...manufacturingCatalog().values()].flatMap(({ recipe }) =>
+      Object.keys(recipe?.inputs ?? {}),
+    ),
+  ]));
 
-/** The crates of one deck, those on the cargo grid (#1241) and those of lines, and the
- * metal that lies openly in them. */
+/** The crates of one deck, those on the cargo grid (#1241) and those of lines, and what of `wanted`
+ * lies openly in them. */
 function cratesOn(
   { db }: Pick<ReadContext, "db">,
   shipId: string,
   deckId: string,
+  wanted = METALS,
 ) {
   const crates: { id: string; lineId: string }[] = [];
   for (const { crate } of gridStorageOf(db, shipId))
@@ -48,14 +62,14 @@ function cratesOn(
       id,
     )) {
       const item = db.inventoryItem.id.find(itemId);
-      if (item && METALS.has(item.definitionId))
+      if (item && wanted.has(item.definitionId))
         goods[item.definitionId] =
           (goods[item.definitionId] ?? 0) + (item.quantity ?? 1);
     }
     return [{ id, lineId, deckId, x: box.localX, y: box.localY, goods }];
   });
 }
-export const cratesWithMetal = (...at: Parameters<typeof cratesOn>) =>
+const cratesWith = (...at: Parameters<typeof cratesOn>) =>
   cratesOn(...at).filter(({ goods }) => Object.keys(goods).length);
 
 /** Take what the pack does not hold out of the crates in this room. Returns the
@@ -68,7 +82,8 @@ export function payFromCrates(
   change: Bill,
 ): Bill {
   const left = { ...change };
-  const crates = cratesWithMetal(ctx, a.actor.shipId, deckId)
+  const wanted = new Set(Object.keys(change));
+  const crates = cratesWith(ctx, a.actor.shipId, deckId, wanted)
     .filter(({ x, y }) => inBox(room, x, y))
     .sort((p, q) => (p.id < q.id ? -1 : 1));
   for (const id of Object.keys(change))
@@ -118,14 +133,15 @@ export function storeInCrates(
   return left;
 }
 
-/** For the build window, which subscribes only while it is open. */
+/** For the windows of the build view and of a machine, which subscribe only while
+ * they are open. */
 export function ownBuildingMetal(ctx: ViewCtx<InferSchema<typeof world>>) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   const at =
     actor?.connected && ctx.db.constructionLocation.characterId.find(actor.id);
   if (!actor || !at || at.instanceId !== actor.shipId) return [];
   if (!canAccessShipCargo(ctx, actor.shipId, actor)) return [];
-  return cratesWithMetal(ctx, actor.shipId, at.deckId).map(
+  return cratesWith(ctx, actor.shipId, at.deckId, usefulGoods()).map(
     ({ id, x, y, goods }) => ({
       containerId: id,
       deckId: at.deckId,

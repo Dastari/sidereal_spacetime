@@ -93,7 +93,9 @@ export const DARK_ROOM = {
   lens: 0.12,
   /** Room lamps that light their surroundings. */
   light: 0.3,
-  /** Share of the soft light that is left when there is no power at all. */
+  /** Share of the floor light that glows on cells of its own when there is no power at all. */
+  cells: 0.5,
+  /** Share of the soft light that is left then. */
   unlit: 0.55,
   /** Thin edge light on people, so that they stand out from the dark floor. */
   rim: { intensity: 1.5, colour: [0.55, 0.74, 1], shine: 0.2, lift: 0.35 },
