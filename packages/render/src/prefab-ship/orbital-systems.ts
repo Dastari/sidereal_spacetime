@@ -333,6 +333,11 @@ export function shipSystems(
             rooms,
           )
         : lit * (1 - runningDark);
+      if (inside && strip(material))
+        material.emissiveIntensity = Math.max(
+          material.emissiveIntensity,
+          DARK_ROOM.strip * DARK_ROOM.cells * failing.out,
+        );
       if (strip(material))
         lowLight(colour, inside ? rooms : 0, material.emissiveColor);
       // Screen glass also carries coloured pigment under the luminous ink.

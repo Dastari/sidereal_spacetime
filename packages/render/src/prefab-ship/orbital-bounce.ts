@@ -78,37 +78,38 @@ export class CabinBounce extends MaterialPluginBase {
     // Diffuse ceiling panels and emergency floor lights share the ship's
     // supply envelope. The bake already carries contact and normal shading.
     const dark = c.darkRooms ?? 0,
-      low = c.low ?? DARK_ROOM.low;
-    // Without power there is no low light either.
+      low = c.low ?? DARK_ROOM.low,
+      // Without power the emergency strips still glow on cells of their own.
+      dim = Math.max(power, DARK_ROOM.cells * (c.unlit ?? 0));
     const ceiling = toDark(0.19 + 0.89 * power, DARK_ROOM.ceiling, dark);
     const wr = toDark(
       this.warm[0] * power,
-      low[0]! * DARK_ROOM.warm * power,
+      low[0]! * DARK_ROOM.warm * dim,
       dark,
     );
     const wg = toDark(
       this.warm[1] * power,
-      low[1]! * DARK_ROOM.warm * power,
+      low[1]! * DARK_ROOM.warm * dim,
       dark,
     );
     const wb = toDark(
       this.warm[2] * power,
-      low[2]! * DARK_ROOM.warm * power,
+      low[2]! * DARK_ROOM.warm * dim,
       dark,
     );
     const cr = toDark(
       this.cool[0] * power,
-      low[0]! * DARK_ROOM.cool * power,
+      low[0]! * DARK_ROOM.cool * dim,
       dark,
     );
     const cg = toDark(
       this.cool[1] * power,
-      low[1]! * DARK_ROOM.cool * power,
+      low[1]! * DARK_ROOM.cool * dim,
       dark,
     );
     const cb = toDark(
       this.cool[2] * power,
-      low[2]! * DARK_ROOM.cool * power,
+      low[2]! * DARK_ROOM.cool * dim,
       dark,
     );
     const display = c.state === "off" ? 0 : (c.display ?? power);
