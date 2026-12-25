@@ -130,6 +130,11 @@ export function drawSkillNote(
 }
 
 const HELM = { size: 48, gap: 6 } as const;
+/** The room of a full row, for who lays out the screen. */
+export const HELM_ABILITIES = {
+  w: ABILITY_ACTIONS.helm.length * (HELM.size + HELM.gap) - HELM.gap,
+  h: HELM.size,
+} as const;
 /** The helm abilities in a row from `left`, above `bottom`. Returns their box. */
 export function drawHelmAbilities(
   ui: CanvasUI,
