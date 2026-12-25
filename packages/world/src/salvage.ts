@@ -26,6 +26,7 @@ import {
   parseContainerSlotPolicy,
   planSlotPolicyStock,
 } from "@sidereal/sim/inventory-slot-policy";
+import type { ItemQuality } from "@sidereal/content/item-rolls";
 import type { Bill } from "@sidereal/content/manufacturing";
 import {
   addDebris,
@@ -479,7 +480,7 @@ function wreckOf(ctx: Pick<Context, "db">, shipId: string) {
 function newPile(
   ctx: Context,
   of: {
-    kind: "ship_wreck" | "scrap";
+    kind: "ship_wreck" | "scrap" | "ore_chunk" | "loot_crate";
     sourceId: string;
     sourceName: string;
     systemId: string;
@@ -1231,6 +1232,158 @@ export function collectPile(
     }
   }
   return { moved, done: true };
+}
+
+/**
+ * Spawn a single floating collectable ore/ice/crystal piece cut from an asteroid rock (#1180).
+ * Uses `salvage_container` (`kind: "ore_chunk"`) so tractor beams, salvage drones, EVA beams,
+ * and ship-contact pickup all share the exact same inventory/cargo authority.
+ */
+export function spawnMiningPiece(
+  ctx: Context,
+  input: {
+    rockId: string;
+    materialId: string;
+    materialName: string;
+    units: number;
+    systemId: string;
+    x: number;
+    y: number;
+    theme: string;
+    ttlMicros: bigint;
+  },
+): SalvageRow | undefined {
+  const defs = itemDefinitions(ctx);
+  const def = defs.find({ id: "", definitionId: input.materialId });
+  if (!def || input.units <= 0) return undefined;
+  const pile = newPile(ctx, {
+    kind: "ore_chunk",
+    sourceId: input.rockId,
+    sourceName: input.materialName,
+    systemId: input.systemId,
+    x: input.x,
+    y: input.y,
+    ttlMicros: input.ttlMicros,
+    theme: input.theme,
+    debris: "hull:2",
+  });
+  const stack = def.maxStack ?? 1;
+  let left = Math.floor(input.units);
+  const occupied: { x: number; y: number; w: number; h: number }[] = [];
+  while (left > 0 && occupied.length < SALVAGE_LIMITS.maxItemsPerSalvage) {
+    const slot = findGridSlot(
+      SALVAGE_GRID_WIDTH,
+      SALVAGE_GRID_HEIGHT,
+      occupied,
+      def.width,
+      def.height,
+    );
+    if (!slot) break;
+    const quantity = Math.min(left, stack);
+    insertGoods(
+      ctx,
+      defs,
+      pile.containerId,
+      { itemId: input.materialId, quantity },
+      slot,
+    );
+    occupied.push({
+      x: slot.x,
+      y: slot.y,
+      w: slot.rotated ? def.height : def.width,
+      h: slot.rotated ? def.width : def.height,
+    });
+    left -= quantity;
+  }
+  return pile;
+}
+
+/**
+ * Spawn a field `loot-crate` find using the existing loot table + `createRoll` rules
+ * (server-only seed, exact level & rarity, unique event key so nothing rolls twice).
+ */
+export function spawnFieldLootCrate(
+  ctx: Context,
+  input: {
+    rockId: string;
+    respawnCount: number;
+    systemId: string;
+    x: number;
+    y: number;
+    level: number;
+    rarity: ItemQuality;
+    table: ReturnType<typeof parseLootTableJson>;
+    actorId?: string;
+  },
+): SalvageRow | undefined {
+  if (!input.table || !input.table.entries.length) return undefined;
+  const defs = itemDefinitions(ctx);
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const pile = newPile(ctx, {
+    kind: "loot_crate",
+    sourceId: input.rockId,
+    sourceName: "Field loot crate",
+    systemId: input.systemId,
+    x: input.x,
+    y: input.y,
+    ttlMicros: SALVAGE_LIMITS.shipWreckTtlMicros,
+    theme: "industrial",
+    debris: "machine:6",
+  });
+  const serverSeed = `${pile.id}:${input.rockId}:${input.respawnCount}:${now.toString()}`;
+  const rolled = rollLootTable(serverSeed, input.table, {
+    maxItems: SALVAGE_LIMITS.maxItemsPerSalvage,
+  });
+  const occupied: { x: number; y: number; w: number; h: number }[] = [];
+  let idx = 0;
+  for (const drop of rolled) {
+    const def = defs.find({ id: "", definitionId: drop.itemId });
+    const w = def?.width ?? 1;
+    const h = def?.height ?? 1;
+    const slot = findGridSlot(
+      SALVAGE_GRID_WIDTH,
+      SALVAGE_GRID_HEIGHT,
+      occupied,
+      w,
+      h,
+    );
+    if (!slot) break;
+    const itemId = insertGoods(ctx, defs, pile.containerId, drop, slot);
+    createRoll(ctx, {
+      itemId,
+      definitionId: drop.itemId,
+      level: input.level,
+      source: "found",
+      quality: input.rarity,
+      event: `field-find:${input.rockId}:${input.respawnCount}:${idx}`,
+      characterId: input.actorId,
+    });
+    occupied.push({
+      x: slot.x,
+      y: slot.y,
+      w: slot.rotated ? h : w,
+      h: slot.rotated ? w : h,
+    });
+    idx++;
+  }
+  return pile;
+}
+
+/** Delete an emptied salvage container immediately (used after contact/beam pickup of ore chunks). */
+export function deleteEmptySalvageContainer(
+  ctx: Context,
+  salvageId: string,
+): boolean {
+  const row = ctx.db.salvageContainer.id.find(salvageId);
+  if (!row) return false;
+  if (itemsInContainer(ctx, row.containerId).length > 0) return false;
+  if (ctx.db.inventoryContainerScope?.containerId.find(row.containerId))
+    ctx.db.inventoryContainerScope.containerId.delete(row.containerId);
+  if (ctx.db.inventoryContainer?.id.find(row.containerId))
+    ctx.db.inventoryContainer.id.delete(row.containerId);
+  unregisterSalvageExpiry(ctx, row.id);
+  ctx.db.salvageContainer.id.delete(row.id);
+  return true;
 }
 
 export interface LootSalvageItemArgs {

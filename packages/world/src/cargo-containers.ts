@@ -183,6 +183,20 @@ export function canAccessShipCargo(
   return hasActiveInventoryGrant(ctx, shipId, actor, nowMicros);
 }
 
+/** True if `actor` owns `shipId` or holds an active `ship_inventory_grant` crew ACL for it.
+ * Safe to call inside scheduled world ticks where `ctx.sender` is the module identity. */
+export function canCharacterAccessShipCargo(
+  ctx: ReadContext,
+  shipId: string,
+  actor: Pick<CharacterRow, "id" | "owner">,
+  nowMicros = 0n,
+): boolean {
+  const ship = ctx.db.ship.id.find(shipId);
+  if (!ship) return false;
+  if (ship.owner.isEqual(actor.owner)) return true;
+  return hasActiveInventoryGrant(ctx, shipId, actor, nowMicros);
+}
+
 /** Derive integer cell bounds for placing cargo containers on a ship deck. */
 export function deckCargoGridBounds(
   ctx: Pick<ReadContext, "db">,
