@@ -263,6 +263,7 @@ import StopMiningRockReducer from "./stop_mining_rock_reducer";
 import StoreAllInventoryItemsReducer from "./store_all_inventory_items_reducer";
 import SwitchConstructionReviewReducer from "./switch_construction_review_reducer";
 import TakeAllInventoryItemsReducer from "./take_all_inventory_items_reducer";
+import TakeApartInventoryItemReducer from "./take_apart_inventory_item_reducer";
 import TakeStationJobReducer from "./take_station_job_reducer";
 import TransferBetweenContainersReducer from "./transfer_between_containers_reducer";
 import TransferInventoryItemReducer from "./transfer_inventory_item_reducer";
@@ -2146,6 +2147,7 @@ const reducersSchema = __reducers(
   __reducerSchema("store_all_inventory_items", StoreAllInventoryItemsReducer),
   __reducerSchema("switch_construction_review", SwitchConstructionReviewReducer),
   __reducerSchema("take_all_inventory_items", TakeAllInventoryItemsReducer),
+  __reducerSchema("take_apart_inventory_item", TakeApartInventoryItemReducer),
   __reducerSchema("take_station_job", TakeStationJobReducer),
   __reducerSchema("transfer_between_containers", TransferBetweenContainersReducer),
   __reducerSchema("transfer_inventory_item", TransferInventoryItemReducer),
