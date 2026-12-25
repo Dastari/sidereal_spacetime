@@ -457,7 +457,7 @@ export function createMassiveRocks(
         for (let i = 0; i < parts(rock); i++) rock.dirty.add(i);
         rocks.set(body.id, rock);
       }
-      let cut = false;
+      let cut: { x: number; y: number } | undefined;
       if (form.cellsLeft !== rock.form.cellsLeft) {
         const cells = unpackCells(form.cellsLeft, rock.look.inside.grid),
           gone: number[] = [];
@@ -476,8 +476,11 @@ export function createMassiveRocks(
         if (gone.length) {
           const at = partCircle(gone, rock.look.n, form.rockRadius);
           rock.last = { x: at.x, y: at.y, at: time };
+          cut = {
+            x: form.frameX + at.x - body.x,
+            y: form.frameY + at.y - body.y,
+          };
         }
-        cut = !!gone.length;
       }
       rock.body = body;
       rock.form = form;

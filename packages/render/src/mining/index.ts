@@ -101,13 +101,17 @@ export function createMining(scene: Scene, changed: () => void) {
         origin,
         time,
         plain,
-        (kind, { body, mineral }) => {
+        (kind, { body, mineral, last }) => {
           if (plain) return;
           const look = oreLook(mineral),
             hit = contacts.get(
               state.beams.find(({ rockId }) => rockId === body.id)?.id ?? "",
             );
-          to.set(hit?.x ?? body.x, hit?.y ?? body.height, hit?.z ?? -body.y);
+          to.set(
+            hit?.x ?? body.x + (last?.x ?? 0),
+            hit?.y ?? body.height,
+            hit?.z ?? -body.y - (last?.y ?? 0),
+          );
           away.set(to.x - body.x, 0, to.z + body.y).normalize();
           if (kind === "cut") {
             beams.burst(to, away, look, 12, 11, 0.3);
