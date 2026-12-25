@@ -149,7 +149,9 @@ export function createFlightMotion() {
                 TRANSIT_SPEED,
                 Math.max(
                   SUPERCRUISE_SPEED,
-                  p.transitSpeed ?? prev.transitSpeed ?? 0,
+                  p.transitSpeed ?? 0,
+                  // While it slows down it still covers the way of the faster half of the step.
+                  prev.transitSpeed ?? 0,
                 ),
               )
       ) {

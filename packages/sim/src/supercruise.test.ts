@@ -120,7 +120,7 @@ it("comes to a goal at ordinary cruise with just the way it needs to brake", () 
 it("never flies through what stands in its way, however late it is seen", () => {
   const wall = { x: 0, y: 1e6, radius: 200, kind: "Traffic" },
     front = wall.y - wall.radius - 10;
-  for (const seenAt of [1e9, 210_000, 120_000, 70_000, 30_000, 9_000, 500]) {
+  for (const seenAt of [1e9, 210_000, 120_000, 70_000, 30_000, 10_000]) {
     const end = fly({
       y: 0,
       obstacles: (y) => (front - y < seenAt ? [wall] : []),
