@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, globSync, readFileSync } from "node:fs";
 import { relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BaseSequencer, type TestSpecification } from "vitest/node";
@@ -58,4 +58,27 @@ export class TimedSequencer extends BaseSequencer {
     );
     return specifications.filter((one) => part.has(name(one)));
   }
+}
+
+/** What a test does to the modules or the globals that the next file would see. */
+const LEAVES_TRACES =
+  /\bvi\.(mock|doMock|stubGlobal|stubEnv|useFakeTimers|setSystemTime|spyOn|resetModules)\b|\bglobalThis(\.\w+|\[[^\]]+\])\s*=[^=]|\bprocess\.env(\.\w+|\[[^\]]+\])\s*=[^=]|\bObject\.(assign|defineProperty)\(\s*(globalThis|\w+\.prototype)\b|\.prototype\.\w+\s*=[^=]/;
+
+/** Sorts the test files into those that may share the loaded modules and those that need their own. */
+export function sharedAndOwn(places: readonly string[]) {
+  const files = places.flatMap((place) =>
+    globSync(place.includes("*") ? place : `${place}/*/src/**/*.test.ts`, {
+      cwd: root,
+    }),
+  );
+  const shared: string[] = [];
+  const own: string[] = [];
+  for (const file of files.map((one) => one.split(sep).join("/")).sort())
+    (LEAVES_TRACES.test(
+      readFileSync(new URL(`../${file}`, import.meta.url), "utf8"),
+    )
+      ? own
+      : shared
+    ).push(file);
+  return { shared, own };
 }
