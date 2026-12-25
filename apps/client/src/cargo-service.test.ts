@@ -950,7 +950,7 @@ it("opens straight into a held drag, turns with Q/E/R and commits on release", a
 it("snaps back without writing when released where it started", () => {
   const { pointer, reducers, close, view, paint } = directDrag(3, 1.5);
   // Its own place is no refusal: letting go there changes nothing.
-  expect(paint().painted).toContain("Stands here now");
+  expect(paint().painted.join(" ")).toContain("Stands here now");
   expect(view.previewCargo).toHaveBeenLastCalledWith(expect.anything(), true);
   pointer("pointerup", 3, 1.5);
   expect(reducers.moveCargoContainer).not.toHaveBeenCalled();
@@ -968,7 +968,9 @@ it("snaps back on an occupied footprint or a cancelled pointer", () => {
       y: 3,
     }),
   );
-  expect(blocked.paint().painted).toContain("Another container is there.");
+  expect(blocked.paint().painted.join(" ")).toContain(
+    "Another container is there.",
+  );
   expect(blocked.view.previewCargo).toHaveBeenLastCalledWith(
     expect.objectContaining({ x: 6, y: 3 }),
     false,
