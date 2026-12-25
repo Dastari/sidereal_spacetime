@@ -1,6 +1,7 @@
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Scene } from "@babylonjs/core/scene";
 import type { ITransmissionHelperHolder } from "@babylonjs/loaders/glTF/2.0/Extensions/transmissionHelper";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import {
   createTransmissionCaptureFilter,
@@ -98,14 +99,31 @@ function captureMotionState(scene: Scene, target: RenderTargetTexture) {
   return values;
 }
 
-/** Starts the shaders that everything needs in the picture behind glass. True when all are there. */
+/** Farther away nothing is behind the glass of a planet. */
+const BEHIND_GLASS_M = 3000;
+/** Starts the shaders that what is near needs in the picture behind glass, one with each call. True when
+ * all are there. */
 export function transmissionReady(scene: Scene) {
   const target = (
-    scene as Scene & Partial<ITransmissionHelperHolder>
-  )._transmissionHelper?.getOpaqueTarget();
-  return (
-    !(target instanceof RenderTargetTexture) || target.isReadyForRendering()
-  );
+      scene as Scene & Partial<ITransmissionHelperHolder>
+    )._transmissionHelper?.getOpaqueTarget(),
+    camera = scene.activeCamera;
+  if (!(target instanceof RenderTargetTexture) || !camera) return true;
+  const before = target.customIsReadyFunction;
+  target.customIsReadyFunction = (mesh) => {
+    const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
+    return (
+      !(mesh.layerMask & camera.layerMask) ||
+      Vector3.Distance(centerWorld, camera.globalPosition) - radiusWorld >
+        BEHIND_GLASS_M ||
+      mesh.isReady(true)
+    );
+  };
+  try {
+    return target.isReadyForRendering();
+  } finally {
+    target.customIsReadyFunction = before;
+  }
 }
 
 /** Babylon 9.25's glTF helper owns one scene-wide refraction target. A disposed

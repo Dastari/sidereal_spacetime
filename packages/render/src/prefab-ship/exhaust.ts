@@ -702,6 +702,8 @@ export function createShipExhaust(
       ? new InstancedMesh(name, source)
       : source.clone(name, node);
     mesh.parent = node;
+    // Else the shader is built again for stretched normals, which it does not use.
+    mesh.ignoreNonUniformScaling = true;
     mesh.setEnabled(true);
     mesh.isVisible = true;
     mesh.isPickable = false;

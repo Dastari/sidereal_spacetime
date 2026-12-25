@@ -40,7 +40,11 @@ import { createDeckInUse } from "./deck-in-use";
 import { createEvaReturn } from "./eva-return";
 import { sessionTemplate } from "./orbital-session";
 import { createVesselLifecycle } from "./vessel-lifecycle";
-import { renderRootMeshes, renderRootReady } from "./mesh-readiness";
+import {
+  buildShadersAhead,
+  renderRootMeshes,
+  renderRootReady,
+} from "./mesh-readiness";
 import { installBabylonDownloads } from "./babylon-downloads";
 import { fetchWorldFiles } from "./entry-files";
 import { ROOM_LIGHT_URL } from "./environment/room-light";
@@ -118,7 +122,7 @@ import { createTargetView } from "./target-view";
 import { protectCameraTextures } from "./camera-texture-recovery";
 import { createRenderEngine } from "./render-engine";
 import { guardShaderDisposal } from "./shader-disposal";
-import { keepShaders } from "./shader-keeping";
+import { keepShaders, quietMeshes } from "./shader-keeping";
 import {
   guardTextureBindingFailure,
   readRenderBackend,
@@ -138,6 +142,7 @@ import {
   type WebGPUPipelinePrewarmBudget,
   type WebGPUPipelinePrewarmSnapshot,
   type WebGPUPipelinePrewarmTag,
+  enqueueWebGPUPipelinePrewarm,
 } from "./webgpu-pipeline-prewarm";
 export {
   WEBGPU_ASYNC_PIPELINES_STORAGE_KEY,
@@ -979,6 +984,7 @@ async function buildWorld(
   const jumpStretches = createJumpStretches();
   /** Set with the first picture. */
   let quietAt = Infinity,
+    quietBuilt = false,
     jumpPrepared = false;
   /** A jump may come: on the way to a gate, or the own drive charges. Its shaders are built then, one at a
    * time, and never while the game is still loading (#1637). */
@@ -1007,6 +1013,19 @@ async function buildWorld(
       still: state.reducedMotion,
       off,
     });
+    if (!quietBuilt && performance.now() >= quietAt) {
+      quietBuilt = true;
+      const small = quietMeshes(scene);
+      enqueueWebGPUPipelinePrewarm(scene, small, "scene");
+      void buildShadersAhead(
+        small,
+        () =>
+          new Promise((done) =>
+            scene.onAfterRenderObservable.addOnce(() => done()),
+          ),
+        () => !scene.isDisposed,
+      );
+    }
     if (!jumpPrepared && jumpAhead())
       jumpPrepared = (off || jumpWaves.prepare()) && environment.prepareJump();
   };
