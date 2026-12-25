@@ -329,7 +329,9 @@ export function createShopWindow(
         if (good.freight && !good.soldAt) {
           line("Too heavy to carry.", palette.gold);
           line("It goes into your docked ship if a crate has room.");
-          line("Otherwise it waits at the Freight exchange.");
+          line(
+            `Otherwise it waits at the ${good.freightAt ?? "freight counter"}.`,
+          );
         }
         if (mine)
           line(

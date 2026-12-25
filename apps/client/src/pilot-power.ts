@@ -11,6 +11,9 @@ const said = (error: unknown) =>
   );
 export const isStalePower = (error: unknown) =>
   SERVER_BEHIND.includes(said(error));
+/** A hit: the ship's systems are worked out anew, the pilot keeps the seat. */
+export const isDamageUpdate = (error: unknown) =>
+  said(error) === "Ship systems recalculating after damage";
 
 /** The command came from somebody who does not sit at the helm (any more). */
 export const isSeatRefused = (error: unknown) =>
@@ -22,8 +25,8 @@ export const SEAT_NEWS_MS = 1000;
 export const SEAT_RETRY_MS = 100;
 export const SEAT_ATTEMPTS = 8;
 /**
- * Seat entry is a discrete request. Keeps its original CAS and operation id, and repeats it only
- * while the server says that its power solve is too old. `powered` is asked before each repeat.
+ * For discrete requests: seat entry, which keeps its original CAS and operation id, and the orders
+ * from the helm. Repeats only while the server says that it is behind. `powered` is asked before each repeat.
  * Nobody is sent the time of every solve, so this waits by time.
  */
 export async function enterOnFreshPower(
@@ -34,7 +37,11 @@ export async function enterOnFreshPower(
     try {
       return await enter();
     } catch (error) {
-      if (!isStalePower(error) || attempt >= SEAT_ATTEMPTS || !powered())
+      if (
+        !(isStalePower(error) || isDamageUpdate(error)) ||
+        attempt >= SEAT_ATTEMPTS ||
+        !powered()
+      )
         throw error;
       await new Promise((resolve) => setTimeout(resolve, SEAT_RETRY_MS));
       if (!powered()) throw error;

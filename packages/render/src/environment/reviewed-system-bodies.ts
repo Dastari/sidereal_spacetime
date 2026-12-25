@@ -263,7 +263,7 @@ export function createReviewedSystemBodies(
         atmosphere = createNativePlanetAtmosphere(
           scene,
           body.id + ":atmosphere",
-          descriptor.style,
+          descriptor,
           planetEffects(recipe).atmosphere,
           options.lightDirection,
         );

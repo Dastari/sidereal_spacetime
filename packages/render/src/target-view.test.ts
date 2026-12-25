@@ -1,11 +1,17 @@
 import { expect, it } from "vitest";
-import { isPartOf, placeOnScreen, underPanels } from "./target-view";
+import { isPartOf, leftOut, placeOnScreen, underPanels } from "./target-view";
 
 it("takes the parts of the target, not the sky around it or its neighbour", () => {
   const gate = { x: 100, y: 0, z: 0, radius: 50 };
   expect(isPartOf(gate, { x: 120, y: 5, z: 10 }, 20)).toBe(true);
   expect(isPartOf(gate, { x: 100, y: 0, z: 0 }, 5000)).toBe(false);
   expect(isPartOf(gate, { x: 220, y: 0, z: 0 }, 10)).toBe(false);
+});
+
+it("leaves out the sky and the signs that show a pilot the way, not the station", () => {
+  expect(leftOut("nebula-bank")).toBe(true);
+  expect(leftOut("station-berth-numbers")).toBe(true);
+  expect(leftOut("station-dock-solids")).toBe(false);
 });
 
 it("puts the picture where the window has its hole, also when it is scrolled", () => {
