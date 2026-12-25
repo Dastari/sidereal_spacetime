@@ -143,8 +143,8 @@ test("it warns a ship with cargo, fights by the rules of guns, flees damaged, an
       (r) => r.key.startsWith(`${warned.shipId}/`) && r.spentGrams > 0n,
     ),
   ).not.toEqual([]);
-  // Bow on, a small ship that does nothing at all still has its helm after twenty seconds.
-  v.stepWorldTicks(400);
+  // Bow on, a small ship that does nothing at all still has its helm after a quarter of a minute.
+  v.stepWorldTicks(300);
   expect(v.pirate()!.stage).toBe("attack");
   expect(isHelmBroken(v.db, v.shipId)).toBe(false);
 
@@ -169,6 +169,10 @@ test("it warns a ship with cargo, fights by the rules of guns, flees damaged, an
     expect(definitionId).not.toMatch(/autocannon|thrust-block/);
 
   // A kill brings no new one: the second comes from the stock, then there is none.
+  // But not at once: first there is time to search the wreck.
+  v.stepWorldTicks(100);
+  expect(v.stock()).toBe(1);
+  v.advanceMicros(PIRATES.restMicros);
   v.until(() => v.stock() === 0, 100);
   // The hull stays for half an hour, and longer while somebody is beside it.
   v.advanceMicros(PIRATES.wreckMicros);

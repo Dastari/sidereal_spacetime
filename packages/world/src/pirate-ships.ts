@@ -113,6 +113,8 @@ export const PIRATES = {
   lostSightM: 1000,
   lostSightMicros: 10_000_000n,
   wreckMicros: 1_800_000_000n,
+  /** So long after one has given up no other comes: whoever beat it can search the wreck. */
+  restMicros: 600_000_000n,
 } as const;
 const SECOND = 1_000_000n,
   LOOK = 200_000n;
@@ -500,7 +502,11 @@ function sendShip(
   if (!base || (base.systemId as string) === HOME_SYSTEM) return;
   let out = 0;
   for (const ship of db.pirateShip.iter())
-    if (ship.baseId === row.id && ship.stage !== "beaten") out++;
+    if (
+      ship.baseId === row.id &&
+      (ship.stage !== "beaten" || now - ship.stageMicros < PIRATES.restMicros)
+    )
+      out++;
   const left = stockAt(row, now);
   if (out >= row.ships || left.stock < 1) return;
   const { all } = players(base.systemId);
