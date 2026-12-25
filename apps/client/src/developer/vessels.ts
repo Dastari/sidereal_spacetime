@@ -94,6 +94,13 @@ type Rect = { x: number; y: number; w: number; h: number };
 const STORAGE_KEY = "sidereal.developer.vessels.last";
 const BENCH_SHIP_ID = "developer-vessel-draft";
 
+export interface LiveVesselChoice {
+  readonly kind: "ship" | "station";
+  readonly id: string;
+  readonly name: string;
+  readonly detail: string;
+}
+
 export interface VesselsHost {
   readonly ask: <T>(
     question: (calls: DraftCalls) => Promise<string>,
@@ -109,6 +116,7 @@ export interface VesselsHost {
     placeholder: string,
     items: readonly PaletteCommand[],
   ) => void;
+  readonly liveVessels?: () => readonly LiveVesselChoice[];
   readonly files?: SystemFiles;
   readonly storage?: Pick<Storage, "getItem" | "setItem">;
   readonly openBench?: typeof openShipBench;
@@ -434,6 +442,8 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     if (designKey.startsWith("bp:")) {
       const origin = designs.find((d) => d.id === designKey);
       designKey = origin?.designId || detail.document.id;
+    } else if (designKey.startsWith("ship:")) {
+      designKey = detail.document.id;
     }
     const maxRev = designs
       .filter((d) => d.published && d.designId === designKey)
@@ -450,6 +460,8 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       const exact = designs.find((d) => d.id === designKey);
       if (exact) return exact;
       designKey = detail.document.id;
+    } else if (designKey.startsWith("ship:")) {
+      designKey = detail.document.id;
     }
     return designs
       .filter((d) => d.published && d.designId === designKey)
@@ -462,6 +474,8 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     if (designKey.startsWith("bp:")) {
       const origin = designs.find((d) => d.id === designKey);
       designKey = origin?.designId || detail.document.id;
+    } else if (designKey.startsWith("station:")) {
+      designKey = detail.document.id;
     }
     const maxPub = designs
       .filter((d) => d.published && d.designId === designKey)
@@ -469,32 +483,62 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     return Math.max(DEVELOPER_STATION_REVISION_BASE, maxPub) + 1;
   };
 
+  const formatDraftSource = (from: string): string => {
+    if (from.startsWith("ship:")) {
+      const id = from.slice("ship:".length);
+      const found = host
+        .liveVessels?.()
+        .find((v) => v.kind === "ship" && v.id === id);
+      return found ? `Live ship · ${found.name}` : `Live ship (${id})`;
+    }
+    if (from.startsWith("station:")) {
+      const id = from.slice("station:".length);
+      const found = host
+        .liveVessels?.()
+        .find((v) => v.kind === "station" && v.id === id);
+      return found ? `Live station · ${found.name}` : `Live station (${id})`;
+    }
+    return from || "Imported file";
+  };
+
   const loadBaseline = async (
     fromId: string,
+    fallbackId?: string,
   ): Promise<ShipPrefabDocumentV1 | undefined> => {
-    if (!fromId) return undefined;
-    try {
-      const got = await host.ask<VesselDraftDetail>((c) =>
-        c.draft({ id: liveDraftId("vessel", fromId) }),
-      );
-      return got?.document;
-    } catch {
-      return undefined;
+    const candidates = [fromId, fallbackId].filter(
+      (id, idx, all): id is string => !!id && all.indexOf(id) === idx,
+    );
+    for (const candidate of candidates) {
+      try {
+        const got = await host.ask<VesselDraftDetail>((c) =>
+          c.draft({ id: liveDraftId("vessel", candidate) }),
+        );
+        if (got?.document) return got.document;
+      } catch {
+        // Fall back to authored/published design if the live ship is no longer present.
+      }
     }
+    return undefined;
   };
 
   const loadStationBaseline = async (
     fromId: string,
+    fallbackId?: string,
   ): Promise<StationPlan | undefined> => {
-    if (!fromId) return undefined;
-    try {
-      const got = await host.ask<StationDraftDetail>((c) =>
-        c.draft({ id: liveDraftId("station", fromId) }),
-      );
-      return got?.document;
-    } catch {
-      return undefined;
+    const candidates = [fromId, fallbackId].filter(
+      (id, idx, all): id is string => !!id && all.indexOf(id) === idx,
+    );
+    for (const candidate of candidates) {
+      try {
+        const got = await host.ask<StationDraftDetail>((c) =>
+          c.draft({ id: liveDraftId("station", candidate) }),
+        );
+        if (got?.document) return got.document;
+      } catch {
+        // Fall back to authored/published station plan if the live station is gone.
+      }
     }
+    return undefined;
   };
 
   const clearSelectionState = () => {
@@ -543,7 +587,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
         clearSelectionState();
         stationDraftDetail = got;
         stationBaselineDoc = got.from
-          ? await loadStationBaseline(got.from)
+          ? await loadStationBaseline(got.from, got.document.id)
           : undefined;
         ensureStationPick(got.document);
         trouble = "";
@@ -580,7 +624,9 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
         if (!got || selectedKey !== key) return;
         clearSelectionState();
         draftDetail = got;
-        baselineDoc = got.from ? await loadBaseline(got.from) : undefined;
+        baselineDoc = got.from
+          ? await loadBaseline(got.from, got.document.id)
+          : undefined;
         trouble = "";
       } catch (error) {
         if (selectedKey === key) trouble = errMessage(error);
@@ -608,51 +654,64 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     }
   };
 
-  const refresh = async (selectAfter?: string) => {
-    if (!host.may() || loading) return;
-    loading = true;
-    ui.invalidate();
-    try {
-      const [got, gotStations] = await Promise.all([
-        host.ask<DraftList>((c) => c.draftList({ kind: "vessel" })),
-        host
-          .ask<DraftList>((c) => c.draftList({ kind: "station" }))
-          .catch(() => undefined),
-      ]);
-      if (!got) return;
-      list = got;
-      stationList = gotStations;
-      trouble = "";
-      const desired = selectAfter ?? (selectedKey || recalled());
-      const validKeys = new Set([
-        ...got.drafts.map((d) => `draft:${d.id}`),
-        ...got.designs.map((d) => `design:${d.id}`),
-        ...(gotStations?.drafts.map((d) => `station-draft:${d.id}`) ?? []),
-        ...(gotStations?.designs.map((d) => `station-design:${d.id}`) ?? []),
-      ]);
-      if (desired && validKeys.has(desired)) {
-        selectedKey = desired;
-      } else {
-        const firstActive = got.drafts.find((d) => !d.dropped);
-        const firstStationActive = gotStations?.drafts.find((d) => !d.dropped);
-        selectedKey = firstActive
-          ? `draft:${firstActive.id}`
-          : firstStationActive
-            ? `station-draft:${firstStationActive.id}`
-            : got.designs[0]
-              ? `design:${got.designs[0].id}`
-              : gotStations?.designs[0]
-                ? `station-design:${gotStations.designs[0].id}`
-                : "";
-      }
-      if (selectedKey) remember(selectedKey);
-      await readSelected(selectedKey);
-    } catch (error) {
-      trouble = errMessage(error);
-    } finally {
-      loading = false;
-      ui.invalidate();
+  let refreshInFlight: Promise<void> | undefined;
+
+  const refresh = async (selectAfter?: string): Promise<void> => {
+    if (!host.may()) return;
+    if (refreshInFlight) {
+      if (!selectAfter) return refreshInFlight;
+      await refreshInFlight;
     }
+    const run = (async () => {
+      loading = true;
+      ui.invalidate();
+      try {
+        const [got, gotStations] = await Promise.all([
+          host.ask<DraftList>((c) => c.draftList({ kind: "vessel" })),
+          host
+            .ask<DraftList>((c) => c.draftList({ kind: "station" }))
+            .catch(() => undefined),
+        ]);
+        if (!got) return;
+        list = got;
+        stationList = gotStations;
+        trouble = "";
+        const desired = selectAfter ?? (selectedKey || recalled());
+        const validKeys = new Set([
+          ...got.drafts.map((d) => `draft:${d.id}`),
+          ...got.designs.map((d) => `design:${d.id}`),
+          ...(gotStations?.drafts.map((d) => `station-draft:${d.id}`) ?? []),
+          ...(gotStations?.designs.map((d) => `station-design:${d.id}`) ?? []),
+        ]);
+        if (desired && validKeys.has(desired)) {
+          selectedKey = desired;
+        } else {
+          const firstActive = got.drafts.find((d) => !d.dropped);
+          const firstStationActive = gotStations?.drafts.find(
+            (d) => !d.dropped,
+          );
+          selectedKey = firstActive
+            ? `draft:${firstActive.id}`
+            : firstStationActive
+              ? `station-draft:${firstStationActive.id}`
+              : got.designs[0]
+                ? `design:${got.designs[0].id}`
+                : gotStations?.designs[0]
+                  ? `station-design:${gotStations.designs[0].id}`
+                  : "";
+        }
+        if (selectedKey) remember(selectedKey);
+        await readSelected(selectedKey);
+      } catch (error) {
+        trouble = errMessage(error);
+      } finally {
+        loading = false;
+        refreshInFlight = undefined;
+        ui.invalidate();
+      }
+    })();
+    refreshInFlight = run;
+    return run;
   };
 
   const sendDraftChange = async (
@@ -750,14 +809,85 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     }
   };
 
+  const openDraftFromLive = async (
+    kind: "ship" | "station",
+    liveId: string,
+    draftName?: string,
+    launchBench = false,
+  ): Promise<string | undefined> => {
+    if (busy) return undefined;
+    busy = true;
+    ui.invalidate();
+    try {
+      const id = freshUuid();
+      const chosen =
+        host.liveVessels?.().find((v) => v.kind === kind && v.id === liveId)
+          ?.name ?? liveId;
+      const name = (draftName?.trim() || `${chosen} draft`).slice(0, 48);
+      const draftKind = kind === "ship" ? "vessel" : "station";
+      const design = kind === "ship" ? `ship:${liveId}` : `station:${liveId}`;
+      await sendDraftChange(id, 0n, {
+        do: "open",
+        kind: draftKind,
+        name,
+        design,
+      });
+      await refresh(kind === "ship" ? `draft:${id}` : `station-draft:${id}`);
+      say(
+        `Took over "${name}" into a draft — live world unchanged`,
+        undefined,
+        "success",
+      );
+      if (kind === "ship" && launchBench) launch3DBench();
+      return id;
+    } catch (error) {
+      say(`Could not take over live ${kind}`, error);
+      return undefined;
+    } finally {
+      busy = false;
+      ui.invalidate();
+    }
+  };
+
+  const askTakeOverLive = () => {
+    const live = host.liveVessels?.() ?? [];
+    if (!live.length) {
+      say("No live ships or stations are in view yet");
+      return;
+    }
+    host.choose(
+      "Take over a live ship or station into a new draft (read-only)",
+      live.map((v) => ({
+        id: `live:${v.kind}:${v.id}`,
+        label: v.name,
+        group: v.kind === "station" ? "Live stations" : "Live ships",
+        detail: v.detail,
+        icon: iconPainter(v.kind === "station" ? "station" : "ship"),
+        run: () => void openDraftFromLive(v.kind, v.id),
+      })),
+    );
+  };
+
   const askNewDraft = () => {
     const shipDesigns = list?.designs ?? [];
     const stationDesigns = stationList?.designs ?? [];
-    if (!shipDesigns.length && !stationDesigns.length) {
+    const live = host.liveVessels?.() ?? [];
+    if (!shipDesigns.length && !stationDesigns.length && !live.length) {
       say("No ship or station designs available yet");
       return;
     }
-    host.choose("Choose a ship or station design to start a draft", [
+    host.choose("Choose a design or live vessel to start a draft", [
+      ...live.map((v) => ({
+        id: `takeover:${v.kind}:${v.id}`,
+        label: `${v.name} (live)`,
+        group:
+          v.kind === "station"
+            ? "Take over live station"
+            : "Take over live ship",
+        detail: v.detail,
+        icon: iconPainter(v.kind === "station" ? "station" : "ship"),
+        run: () => void openDraftFromLive(v.kind, v.id),
+      })),
       ...stationDesigns.map((d) => ({
         id: `station:${d.id}`,
         label: d.name,
@@ -1386,7 +1516,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
                   id: "from",
                   label: "Based on",
                   kind: "fact" as const,
-                  value: detail.from || "Imported file",
+                  value: formatDraftSource(detail.from),
                 },
                 {
                   id: "rev",
@@ -1644,6 +1774,17 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
                 },
               ]
             : []),
+          ...(host.liveVessels
+            ? [
+                {
+                  id: "take-over-live",
+                  label: "Take over live…",
+                  text: true,
+                  icon: iconPainter("copy"),
+                  action: askTakeOverLive,
+                },
+              ]
+            : []),
           {
             id: "export",
             label: "Export JSON",
@@ -1770,6 +1911,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
               },
               busy || publishing,
               stationBaselineDoc,
+              formatDraftSource(activeStation.from),
             ),
             changes: diff ? diff.changes : [],
             changesStatus: isStationDraft
@@ -1873,6 +2015,17 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
                   },
                 ]
               : []),
+            ...(host.liveVessels
+              ? [
+                  {
+                    id: "take-over-live",
+                    label: "Take over live…",
+                    text: true,
+                    icon: iconPainter("copy"),
+                    action: askTakeOverLive,
+                  },
+                ]
+              : []),
             {
               id: "export",
               label: "Export JSON",
@@ -1889,6 +2042,17 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
             },
           ]
         : [
+            ...(host.liveVessels
+              ? [
+                  {
+                    id: "take-over-live",
+                    label: "Take over live…",
+                    text: true,
+                    icon: iconPainter("copy"),
+                    action: askTakeOverLive,
+                  },
+                ]
+              : []),
             {
               id: "import",
               label: "Import JSON",
@@ -2104,7 +2268,9 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       onBench: !!bench,
     }),
     openDraftFromDesign,
+    openDraftFromLive,
     openStationDraftFromDesign,
+    askTakeOverLive,
     commitStationCommands,
     launch3DBench,
     executePublish,
