@@ -18,7 +18,6 @@ import {
   isLoot,
   STATION_SHOPS,
   shopOffers,
-  stationShop,
 } from "./station-shops";
 
 export type ItemSource =
@@ -197,7 +196,7 @@ export function describeItemWhere(definitionId: string): string {
     const names = [
       ...new Set(
         shopSource.shops
-          .map((id) => stationShop(id)?.name ?? id)
+          .map((id) => STATION_SHOPS.find((shop) => shop.id === id)?.name)
           .filter(Boolean),
       ),
     ];
