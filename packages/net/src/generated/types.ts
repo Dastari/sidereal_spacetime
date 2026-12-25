@@ -3581,6 +3581,20 @@ export type OwnTractorBeamLinks = __Infer<typeof OwnTractorBeamLinks>;
 export const OwnWorldAdmission = __t.object("OwnWorldAdmission", {});
 export type OwnWorldAdmission = __Infer<typeof OwnWorldAdmission>;
 
+export const OwnYardOffer = __t.object("OwnYardOffer", {
+  shipId: __t.string(),
+  name: __t.string(),
+  berthId: __t.string(),
+  credits: __t.u64(),
+  damaged: __t.bool(),
+  crates: __t.u32(),
+  refusal: __t.string(),
+});
+export type OwnYardOffer = __Infer<typeof OwnYardOffer>;
+
+export const OwnYardOffers = __t.object("OwnYardOffers", {});
+export type OwnYardOffers = __Infer<typeof OwnYardOffers>;
+
 export const OwnedShip = __t.object("OwnedShip", {
   id: __t.string(),
   owner: __t.identity(),

@@ -105,6 +105,7 @@ export function createShopWindow(
     dropping = "",
     /** The ship that is about to be bought. */
     buying = "",
+    selling = "",
     /** On a narrow screen: the details have been opened over the shelf. */
     opened = !!start.definitionId,
     /** Selected crafted material for hull plan trial delivery (#987). */
@@ -538,7 +539,7 @@ export function createShopWindow(
         mode = id as typeof mode;
         opened = false;
         dropping = "";
-        buying = "";
+        buying = selling = "";
         ui.invalidate();
       },
     });
@@ -631,13 +632,24 @@ export function createShopWindow(
       const { yard } = view;
       board.draw(body, (page) => ({
         h: drawShopYard(ui, { ...page, h: 0 }, yard, {
-          moored: view.moored,
+          own: view.ownShips,
+          selling,
+          askSell(id) {
+            selling = id;
+            buying = "";
+            ui.invalidate();
+          },
+          sell(id, credits) {
+            selling = "";
+            actions.sellShip?.(id, credits);
+          },
           block: !view.connected ? "Offline" : view.closed,
           balance: view.balance,
           pending: view.pending,
           asking: buying,
           ask(id) {
             buying = id;
+            selling = "";
             ui.invalidate();
           },
           buy(id, price) {

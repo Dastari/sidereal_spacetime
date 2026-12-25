@@ -613,6 +613,7 @@ import * as stationHosting from "./station-hosting";
 import * as stationShops from "./station-shops";
 import * as bulkSale from "./bulk-sale";
 import * as yard from "./station-yard";
+import * as yardSale from "./yard-sale";
 import * as shipCargoSale from "./ship-cargo-sale";
 import { stepStationEconomy } from "./station-economy";
 import {
@@ -629,6 +630,7 @@ import {
   stationStockChange,
   stationYard,
   visibleYardShipProjection,
+  ownYardOfferProjection,
 } from "./station-economy-tables";
 import * as contraband from "./contraband";
 import * as contrabandTables from "./contraband-tables";
@@ -5691,6 +5693,12 @@ export const visibleYardShips = db.view(
   t.array(visibleYardShipProjection),
   auth.gameView(yard.visibleYardShips),
 );
+/** Additive (#1036): what the yard pays for the player's own ships at this station. */
+export const ownYardOffers = db.view(
+  { name: "own_yard_offers", public: true },
+  t.array(ownYardOfferProjection),
+  auth.gameView(yardSale.ownYardOffers),
+);
 export const visibleStationDeliveries = db.view(
   { name: "visible_station_deliveries", public: true },
   t.array(visibleStationDeliveryProjection),
@@ -5859,6 +5867,15 @@ export const buyYardShip = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(yard.buyYardShip), true),
+);
+/** Additive (#1036): sell an own, empty ship at a berth to the yard. */
+export const sellShipToYard = db.reducer(
+  {
+    shipId: t.string(),
+    expectedCredits: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(yardSale.sellShipToYard), true),
 );
 /** Additive (#718): what a hidden place right beside the player offers. */
 export const ownContrabandOffers = db.view(
