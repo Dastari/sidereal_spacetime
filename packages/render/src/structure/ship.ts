@@ -29,6 +29,7 @@ import {
   type StructureSlot,
 } from "@sidereal/sim/structure/layers";
 import type { DecalPlacement } from "@sidereal/sim/ship-dresser";
+import { createCompactMesh, setCompactColors } from "../compact-geometry";
 import type { Playback } from "../orbital-motion";
 import { applySurfaceFinish, type SurfaceFamily } from "../molded-plastic";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
@@ -337,7 +338,6 @@ export function createShipStructure(
   const hinge = built.hood && hoodNode(scene, parent, built.hood, ox);
   for (const [name, part] of parts) {
     const { kind } = part,
-      mesh = new Mesh(`ship-structure:${doc.id}:${view}:${name}`, scene),
       data = new VertexData(),
       vertices = part.positions.length / 3;
     data.positions = Float32Array.from(part.positions);
@@ -346,7 +346,11 @@ export function createShipStructure(
       vertices < 65_536
         ? Uint16Array.from(part.indices)
         : Uint32Array.from(part.indices);
-    data.applyToMesh(mesh);
+    const mesh = createCompactMesh(
+      `ship-structure:${doc.id}:${view}:${name}`,
+      scene,
+      data,
+    );
     mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
     mesh.parent = part.moves && hinge ? hinge : parent;
     mesh.isPickable = false;
@@ -450,7 +454,7 @@ export function createShipStructure(
               rgba.set([light, light, light, alpha], v * 4);
             }
           });
-          mesh.setVerticesData("color", rgba);
+          setCompactColors(mesh, rgba);
           mesh.hasVertexAlpha = true;
           glass!.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
         }
@@ -485,7 +489,7 @@ export function createShipStructure(
           colours.set([r * shade, g * shade, b * shade, alpha], v * 4);
         }
       });
-      mesh.setVerticesData("color", colours);
+      setCompactColors(mesh, colours);
       // The fourth channel names the finish.
       mesh.hasVertexAlpha = false;
     }

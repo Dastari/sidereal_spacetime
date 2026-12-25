@@ -1,12 +1,18 @@
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { CreateBoxVertexData } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Scene } from "@babylonjs/core/scene";
 import { expect, test } from "vitest";
 import {
+  createCompactMesh,
   lightOf,
   pointsOf,
   replacePoints,
+  setCompactColors,
   uploadGeometry,
 } from "./compact-geometry";
+import { jointVertices } from "./prefab-ship/helm-detail-batches";
+import { finishAlpha } from "./prefab-ship/ship-palette";
 import { createStationGeometry } from "./station/geometry";
 
 test("a station mesh takes few bytes and reads back the same, light above 1 too", () => {
@@ -89,5 +95,41 @@ test("other points for a mesh are kept the way its own were", () => {
   expect(mesh.getTotalIndices()).toBe(before.indices!.length * 2);
   expect(mesh.geometry!.getIndexBuffer()).toBeTruthy();
   expect(mesh.getScene().geometries).toEqual([mesh.geometry]);
+  engine.dispose();
+});
+
+test("a ship is painted in half the bytes, its finishes stay exact and its parts can move", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    box = CreateBoxVertexData({ size: 2 }),
+    mesh = createCompactMesh("hull", scene, box),
+    points = mesh.getTotalVertices(),
+    paint = (light: number) =>
+      Float32Array.from({ length: points * 4 }, (_, i) =>
+        i % 4 < 3 ? light : finishAlpha((i >> 2) % 16),
+      );
+  for (const light of [0.0037, 0.42, 9]) {
+    setCompactColors(mesh, paint(light));
+    expect(mesh.getVertexBuffer("color")!.byteStride).toBe(8);
+    mesh.getVerticesData("color")!.forEach((value, i) => {
+      const wanted = paint(light)[i]!;
+      if (i % 4 === 3) expect(value).toBe(wanted);
+      else expect(Math.abs(value - wanted)).toBeLessThan(light / 500);
+    });
+  }
+  expect(mesh.getVertexBuffer("normal")!.byteStride).toBe(8);
+
+  const joint = new Mesh("joint", scene);
+  box.applyToMesh(joint);
+  joint.metadata = { orbitalJoint: {} };
+  const move = jointVertices(mesh, [joint], true);
+  joint.rotation.y = Math.PI / 2;
+  move();
+  const turned = mesh.getVerticesData("normal")!;
+  for (let i = 0; i < turned.length; i += 3) {
+    expect(turned[i]).toBeCloseTo(box.normals![i + 2]!, 5);
+    expect(turned[i + 1]).toBeCloseTo(box.normals![i + 1]!, 5);
+    expect(turned[i + 2]).toBeCloseTo(-box.normals![i]!, 5);
+  }
   engine.dispose();
 });

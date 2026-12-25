@@ -9,6 +9,21 @@ import { ToHalfFloat } from "@babylonjs/core/Misc/halfFloat";
 import type { Scene } from "@babylonjs/core/scene";
 import { packLight, unpackLight } from "./packed-light";
 
+/** Half floats. Most points have the colour of the one before them. */
+function halfFloats(colors: ArrayLike<number>) {
+  const out = new Uint16Array(colors.length);
+  for (let i = 0; i < out.length; i += 4) {
+    const same =
+      i > 0 &&
+      colors[i] === colors[i - 4] &&
+      colors[i + 1] === colors[i - 3] &&
+      colors[i + 2] === colors[i - 2] &&
+      colors[i + 3] === colors[i - 1];
+    for (let k = i; k < i + 4; k++)
+      out[k] = same ? out[k - 4]! : ToHalfFloat(colors[k]!);
+  }
+  return out;
+}
 /** 16 bits for each number of a normal, with a fourth one that aligns them. */
 function packNormals(normals: ArrayLike<number>) {
   const out = new Int16Array((normals.length / 3) * 4);
@@ -60,6 +75,42 @@ export function pointsOf(mesh: Mesh) {
   return data;
 }
 
+function put(
+  geometry: Geometry,
+  kind: string,
+  size: number,
+  data: Uint8Array | Uint16Array | Int16Array,
+  type: number,
+  // Four bytes are the smallest step a vertex buffer may have on WebGPU.
+  stride: number,
+) {
+  geometry.setVerticesBuffer(
+    new VertexBuffer(
+      geometry.getEngine(),
+      data,
+      kind,
+      false,
+      true,
+      stride,
+      false,
+      0,
+      size,
+      type,
+      type !== VertexBuffer.HALF_FLOAT,
+      true,
+    ),
+  );
+}
+const putColors = (geometry: Geometry, colors: ArrayLike<number>) =>
+  put(
+    geometry,
+    VertexBuffer.ColorKind,
+    4,
+    halfFloats(colors),
+    VertexBuffer.HALF_FLOAT,
+    8,
+  );
+
 function compact(geometry: Geometry, light: CompactOptions["light"]) {
   const floats = (kind: string, size: number) => {
     const buffer = geometry.getVertexBuffer(kind);
@@ -67,30 +118,6 @@ function compact(geometry: Geometry, light: CompactOptions["light"]) {
       ? geometry.getVerticesData(kind)
       : null;
   };
-  const put = (
-    kind: string,
-    size: number,
-    data: Uint8Array | Uint16Array | Int16Array,
-    type: number,
-    // Four bytes are the smallest step a vertex buffer may have on WebGPU.
-    stride: number,
-  ) =>
-    geometry.setVerticesBuffer(
-      new VertexBuffer(
-        geometry.getEngine(),
-        data,
-        kind,
-        false,
-        true,
-        stride,
-        false,
-        0,
-        size,
-        type,
-        type !== VertexBuffer.HALF_FLOAT,
-        true,
-      ),
-    );
   const { ColorKind, NormalKind, UV2Kind } = VertexBuffer,
     colors = floats(ColorKind, 4),
     normals = floats(NormalKind, 3),
@@ -98,6 +125,7 @@ function compact(geometry: Geometry, light: CompactOptions["light"]) {
     shares = paints && packShares(paints);
   if (colors && light)
     put(
+      geometry,
       ColorKind,
       4,
       light === "pack"
@@ -106,16 +134,10 @@ function compact(geometry: Geometry, light: CompactOptions["light"]) {
       VertexBuffer.UNSIGNED_BYTE,
       4,
     );
-  else if (colors)
-    put(
-      ColorKind,
-      4,
-      Uint16Array.from(colors, ToHalfFloat),
-      VertexBuffer.HALF_FLOAT,
-      8,
-    );
-  if (normals) put(NormalKind, 3, packNormals(normals), VertexBuffer.SHORT, 8);
-  if (shares) put(UV2Kind, 2, shares, VertexBuffer.UNSIGNED_SHORT, 4);
+  else if (colors) putColors(geometry, colors);
+  if (normals)
+    put(geometry, NormalKind, 3, packNormals(normals), VertexBuffer.SHORT, 8);
+  if (shares) put(geometry, UV2Kind, 2, shares, VertexBuffer.UNSIGNED_SHORT, 4);
 }
 
 function compactGeometry(
@@ -128,6 +150,12 @@ function compactGeometry(
   compact(geometry, light);
   return geometry;
 }
+/** `setVerticesData("color", …)` in half the bytes, for a mesh that gets a new
+ * paint now and then. Light above 1 stays, and the number of a ship's finish in
+ * the fourth channel stays exact. Not for colours that change in place: those
+ * need floats. */
+export const setCompactColors = (mesh: Mesh, colors: ArrayLike<number>) =>
+  putColors(mesh.geometry!, colors);
 /** Gives a mesh other points, their colours as light, kept as it kept its own. */
 export function replacePoints(mesh: Mesh, data: VertexData) {
   if (!isCompact(mesh)) return data.applyToMesh(mesh);
