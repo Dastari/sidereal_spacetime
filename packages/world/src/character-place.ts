@@ -152,8 +152,11 @@ export function supportedBody(
 function placedCharacters(db: PlaceDb, memory?: RowMemory) {
   const places = db.characterPlace!;
   const placesOf = (owner: Identity): Iterable<Place> => {
-    const read = () => places.by_owner.filter(owner);
-    return memory ? memory.placesOf(owner, read) : read();
+    const read = (from: Pick<Db, "characterPlace">) =>
+      from.characterPlace.by_owner.filter(owner);
+    return memory
+      ? memory.placesOf(owner, read)
+      : places.by_owner.filter(owner);
   };
   function* rows(
     found: Iterable<Place>,
@@ -170,8 +173,11 @@ function placedCharacters(db: PlaceDb, memory?: RowMemory) {
   return {
     id: {
       find: oncePerRun((id: string) => {
-        const read = () => places.id.find(id),
-          place = memory ? memory.ofCharacter("place", id, read) : read();
+        const place = memory
+          ? memory.ofCharacter("place", id, (from) =>
+              from.characterPlace.id.find(id),
+            )
+          : places.id.find(id);
         return place ? placedCharacter(db, place) : db.character.id.find(id);
       }),
     },
@@ -230,7 +236,16 @@ function placedDb(db: PlaceDb): object {
         table,
         index,
         index === "owner" ? numberOf : undefined,
-        ask && ((key) => ask(name, key as string, () => found.find(key))),
+        ask &&
+          ((key) =>
+            ask(name, key as string, (from) =>
+              (
+                from as unknown as Record<
+                  string,
+                  Record<string, { find(key: unknown): unknown }>
+                >
+              )[name][index].find(key),
+            )),
       ),
     };
   }

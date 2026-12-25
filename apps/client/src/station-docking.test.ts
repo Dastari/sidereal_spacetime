@@ -23,6 +23,7 @@ import {
   dockingPanel,
   hatchesIntoStation,
   hangarPanelAt,
+  inHangar,
   stationDockingScene,
 } from "./station-docking";
 
@@ -236,6 +237,20 @@ it("leaves the own ship in its hangar in sight from the lock, and nowhere else",
   expect(drawn(-1, "", "hangar-way", "own-hangar-P1")).toEqual(["wren"]);
   expect(drawn(-1, "", "hangar-way")).toEqual([]);
   expect(drawn(2, "", "hangar-lobby")).toEqual([]);
+});
+
+it("knows from the helm that the ship is in its own hangar, where no visit is on record", () => {
+  const at = (berthId: string, phase: string) =>
+    inHangar(
+      world({
+        plan: KEYSTONE_PAD_PLAN,
+        claim: { ...claim, berthId, phase },
+      }),
+      "wren",
+    );
+  expect(at("P1", "docked")).toBe(true);
+  expect(at("P1", "rising")).toBe(false);
+  expect(at("N2", "docked")).toBe(false);
 });
 
 describe("docking panel", () => {

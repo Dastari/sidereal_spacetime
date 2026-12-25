@@ -3,6 +3,8 @@
  * WebGPU GLSL path (WebGPUShaderProcessorGLSL -> glslang -> twgsl), not just WebGL. A GLSL
  * construct that WebGL accepts but glslang rejects breaks the whole WebGPU scene.
  */
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -38,6 +40,18 @@ import { createCurtain } from "./jump-gate";
 import { createRingLight } from "./jump-gate/ring";
 import { createStorm } from "./jump-gate/wild";
 import "./environment/jump-wave-pass";
+import "./jump-drive/lens";
+import { askBrowser, browserWanted } from "./webgpu-browser-check";
+import { createCargoPreview } from "./cargo-preview";
+import { createStageSet } from "./character-stage-set";
+import { atlasEffect } from "./orbital-effects";
+import { createShipExhaust } from "./prefab-ship/exhaust";
+import { bindCabinBounce } from "./prefab-ship/orbital-bounce";
+import { previewPlumes } from "./prefab-ship/orbital-exhaust";
+import { PanelCoating } from "./prefab-ship/panel-coating";
+import { ShipFinishes } from "./prefab-ship/ship-finishes";
+import { createLinePlan } from "./station-factory/plan";
+import { ShipSkin } from "./structure/skin";
 import { InstrumentMotion } from "./prefab-ship/orbital-instrument-motion";
 import { createObjectOutline } from "./object-outline";
 import { createSelectionSilhouette } from "./selection-silhouette";
@@ -469,6 +483,91 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     scene.dispose();
   }, 30_000);
 
+  it("compiles the shaders of ship surfaces, engines, the crew hall and the factory", async () => {
+    // Pictures are asked for and never come.
+    vi.stubGlobal(
+      "XMLHttpRequest",
+      class {
+        open() {}
+        send() {}
+        abort() {}
+        setRequestHeader() {}
+        addEventListener() {}
+        removeEventListener() {}
+      },
+    );
+    const scene = sceneWithCamera(),
+      root = new TransformNode("root", scene),
+      controls = { power: true } as never,
+      box = (name: string, attribute: string, size: number) => {
+        const mesh = CreateBox(name, {}, scene),
+          material = new PBRMaterial(name, scene);
+        mesh.setVerticesData(
+          attribute,
+          new Float32Array(mesh.getTotalVertices() * size).fill(0.5),
+          false,
+          size,
+        );
+        mesh.material = material;
+        return { mesh, material };
+      };
+    new ShipSkin(box("skin", "shipSkin", 2).material);
+    new PanelCoating(
+      box("panel", "panelRole", 1).material,
+      { floor: 1, wear: 1 } as never,
+      new BaseTexture(scene) as never,
+    );
+    const finishes = box("finishes", "uv2", 2).material;
+    new ShipFinishes(finishes);
+    const cabin = box("cabin", "cabinWeights", 4);
+    bindCabinBounce(cabin.mesh, cabin.material, controls, [1, 1, 1], [1, 1, 1]);
+    createShipExhaust(scene, root, "federation" as never);
+    previewPlumes(
+      root,
+      [
+        {
+          center: Vector3.Zero(),
+          outward: Vector3.Backward(),
+          up: Vector3.Up(),
+          radius: 1,
+          offset: 0,
+        },
+      ],
+      Color3.White(),
+      controls,
+    );
+    for (const family of ["railgun", "mining-laser", "shield-emitter"])
+      atlasEffect(
+        scene,
+        `module.${family}.md`,
+        new Vector3(-1, 0, -1),
+        new Vector3(1, 2, 1),
+        controls,
+      );
+    createCargoPreview(root, {
+      footprintCellsX: 2,
+      footprintCellsY: 1,
+    } as never);
+    createStageSet(scene, new BaseTexture(scene));
+    const empty = {
+      bounds: { x0: 0, y0: 0, x1: 2, y1: 2 },
+      ...{ pieces: [], machines: [], stores: [] },
+    } as never;
+    createLinePlan(
+      scene,
+      root,
+      () => new Promise(() => {}),
+      String,
+      "federation",
+      () => {},
+    ).set({ deckId: "a", x: 0, y: 0, add: empty, not: empty });
+    const { failures, modules } = await compileScene(scene);
+    expectClean(failures, "ship surfaces, engines, hall and factory");
+    vi.unstubAllGlobals();
+    expect(modules).toBeGreaterThanOrEqual(20);
+    scene.dispose();
+  }, 60_000);
+
   it("registered sidereal post-process shaders", async () => {
     const scene = sceneWithCamera();
     createObjectOutline(scene);
@@ -485,7 +584,15 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     const registered = Object.keys(ShaderStore.ShadersStore).filter(
       (key) => key.startsWith("sidereal") && key.endsWith("FragmentShader"),
     );
-    expect(registered.length).toBeGreaterThanOrEqual(3);
+    // A file that registers one belongs in the imports above.
+    const files = readdirSync(import.meta.dirname, { recursive: true });
+    for (const file of files.map(String))
+      if (/\.ts$/.test(file) && !/\.test\.ts$/.test(file))
+        for (const [, key] of readFileSync(
+          join(import.meta.dirname, file),
+          "utf8",
+        ).matchAll(/ShaderStore\.ShadersStore\.(\w+)\s*=/g))
+          expect(registered, file).toContain(key);
     // Any future ShaderStore post-process is compiled here too.
     for (const key of registered)
       new PostProcess(
@@ -650,5 +757,17 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       harness.engine.releaseEffects();
     },
     120_000,
+  );
+
+  // Last, so that it sees the shaders of all tests above.
+  it.runIf(browserWanted)(
+    "a real browser takes every one of them",
+    async () => {
+      const modules = [...new Set(harness.modules)],
+        refused = (await askBrowser(modules)).filter(Boolean);
+      expect(refused).toEqual([]);
+      expect(modules.length).toBeGreaterThan(200);
+    },
+    60_000,
   );
 });
