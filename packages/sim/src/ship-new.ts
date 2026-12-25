@@ -5,7 +5,7 @@
  */
 import type { Bill } from "@sidereal/content/industry-core";
 import type { DroneSpec } from "@sidereal/content/drone-rules";
-import { shipMaterials } from "@sidereal/content/ship-materials";
+import { addBill, shipMaterials } from "@sidereal/content/ship-materials";
 import {
   deriveInterior,
   prefabPilotChair,
@@ -29,6 +29,7 @@ import {
   vesselPieces,
   type VesselCommand,
 } from "./vessel-edit";
+import { designLinesCost } from "./vessel-lines";
 
 export interface FlightNeed {
   readonly id: string;
@@ -56,17 +57,27 @@ export function flightNeeds(
         .map((r) => r.id),
     ),
     short = -stats.powerBalanceW,
-    hot = stats.heatBalanceW;
+    hot = stats.heatBalanceW,
+    // Litres of coolant a second that the pumps of the ship move beyond what its machines ask for.
+    flow = ship.mounts.reduce((sum, m) => {
+      const fluids = prefabComponentDefinition(
+        m.component,
+        catalog.revision,
+      )?.fluids;
+      return (
+        sum + (fluids?.coolantSupplyLps ?? 0) - (fluids?.coolantDemandLps ?? 0)
+      );
+    }, 0);
   return [
     {
       ...{ id: "bridge", label: "Bridge", first: true as const },
       done: !!prefabPilotChair(ship, catalog),
-      hint: "Rooms: put the bridge into the bow",
+      hint: "Put the bridge into the bow. It is the first of the rooms",
     },
     {
       ...{ id: "computer", label: "Computer core", first: true as const },
       done: has((c) => c.startsWith("computer-core.")),
-      hint: "Machines: a computer core in any room",
+      hint: "Put a computer core into any room",
     },
     {
       ...{ id: "airlock", label: "Airlock", first: true as const },
@@ -78,14 +89,14 @@ export function flightNeeds(
             (locks.has(d.rooms[0]!) ||
               ship.logic?.devices.some((o) => "door" in o && o.door === d.id)),
         ) && ship.rooms.length > 1,
-      hint: "Rooms: an airlock at a straight side of the hull, with rooms from there to the bridge",
+      hint: "Put an airlock at a straight side of the hull, with rooms from there to the bridge",
     },
     {
       ...{ id: "reactor", label: "Reactor" },
       done: stats.powerGenerationW > 0 && short <= 0,
       hint: stats.powerGenerationW
-        ? `Machines: a larger reactor or one more, ${kw(short)} kW are missing`
-        : "Machines: a reactor",
+        ? `Put in a larger reactor or one more, ${kw(short)} kW are missing`
+        : "Put in a reactor",
     },
     {
       ...{ id: "fuel", label: "Fuel tank" },
@@ -94,33 +105,35 @@ export function flightNeeds(
           (prefabComponentDefinition(c, catalog.revision)?.fluids
             .fuelCapacityL ?? 0) > 0,
       ),
-      hint: "Machines: a fuel tank. The reactor and the engines need it",
+      hint: "Put in a fuel tank. The reactor and the engines need it",
     },
     {
       ...{ id: "engine", label: "Engine" },
       done: stats.thrustN > 0,
-      hint: "Outside: an engine at the stern",
+      hint: "Put an engine at the stern",
     },
     {
       ...{ id: "thrusters", label: "Thrusters" },
       done: ship.mounts.some(
         (m) => (catalog.get(m.component)?.maneuverThrustN ?? 0) > 0,
       ),
-      hint: "Outside: thrusters to brake and turn",
+      hint: "Put thrusters outside, to brake and turn",
     },
     {
       ...{ id: "cooling", label: "Cooling" },
       // Nothing gets warm before there are machines.
-      done: hot <= 0 && stats.powerGenerationW > 0,
+      done: hot <= 0 && stats.powerGenerationW > 0 && flow >= 0,
       hint:
         hot > 0
-          ? `Outside: radiators for ${kw(hot)} kW of heat`
-          : "Outside: radiators, once the reactor is in",
+          ? `Put radiators outside for ${kw(hot)} kW of heat`
+          : stats.powerGenerationW > 0
+            ? "Put in a coolant pump. It brings the heat of the machines to the radiators"
+            : "Put radiators outside, once the reactor is in",
     },
     {
       ...{ id: "air", label: "Life support" },
       done: has((c) => c.startsWith("life-support.")),
-      hint: "Machines: life support, so that the air on board stays good",
+      hint: "Put in life support, so that the air on board stays good",
     },
   ];
 }
@@ -143,7 +156,10 @@ export const newShipOrder = (
 ): ShipOrder => ({
   goesIn: vesselPieces(ship, catalog),
   ...{ comesOut: [], moves: [], stays: 0, renamed: [], left: {} },
-  needs: { ...shipMaterials(ship, catalog).built },
+  needs: addBill(
+    { ...shipMaterials(ship, catalog).built },
+    designLinesCost(ship, catalog.revision),
+  ),
 });
 
 /** A new hull gets its colours, its name and its cockpit at once. */

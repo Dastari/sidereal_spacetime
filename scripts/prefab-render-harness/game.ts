@@ -24,6 +24,8 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
+import { gateLook } from "@sidereal/content/jump-gates";
+import { gateParts } from "@sidereal/sim/jump-gate";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { prefabEvaModel } from "@sidereal/sim/eva";
 import { fitBerth, shipDockProfile } from "@sidereal/sim/station-docking";
@@ -213,6 +215,16 @@ async function main() {
     }),
   };
   const berth = q.get("berth") && moored(q.get("berth")!);
+  // A jump gate (#248): &gate=wild&faction=riftjack, before the bow. `window.__prefabGate({ y: 90,
+  // phase: "charging", elapsed: 3, length: 4 }, [alpha, beta, radius])` changes it and the camera.
+  const gate = q.has("gate")
+    ? {
+        ...{ id: "review-gate", look: q.get("gate")!, shipId: "" },
+        ...{ factionId: q.get("faction") ?? "federation" },
+        ...{ x: 0, y: 62, heading: 0, busy: false, arriving: 0 },
+        ...{ phase: "standby", elapsed: 0, length: 1 },
+      }
+    : undefined;
   let scene: Scene | undefined;
   let probe: ReturnType<typeof createPerformanceProbe> | undefined;
   const world = await createWorld(
@@ -268,25 +280,27 @@ async function main() {
                     ]),
                 },
               }
-            : q.has("drive")
-              ? {
-                  // A fitted jump drive (#248): `window.__prefabDrive = {phase: "charging", charge: 0.5}`.
-                  bodies: () => undefined,
-                  gates: () => ({
-                    gates: [],
-                    driveTank: "large" as const,
-                    drive: {
-                      phase: "idle",
-                      part: 0,
-                      charge: 0,
-                      fuel: 0.7,
-                      tank: "large" as const,
-                      damaged: false,
-                      ...(window as { __prefabDrive?: object }).__prefabDrive,
-                    },
-                  }),
-                }
-              : undefined,
+            : gate
+              ? { bodies: () => undefined, gates: () => ({ gates: [gate] }) }
+              : q.has("drive")
+                ? {
+                    // A fitted jump drive (#248): `window.__prefabDrive = {phase: "charging", charge: 0.5}`.
+                    bodies: () => undefined,
+                    gates: () => ({
+                      gates: [],
+                      driveTank: "large" as const,
+                      drive: {
+                        phase: "idle",
+                        part: 0,
+                        charge: 0,
+                        fuel: 0.7,
+                        tank: "large" as const,
+                        damaged: false,
+                        ...(window as { __prefabDrive?: object }).__prefabDrive,
+                      },
+                    }),
+                  }
+                : undefined,
       construction: {
         instanceId: construction.layout.id,
         documentJson: JSON.stringify(construction),
@@ -309,7 +323,7 @@ async function main() {
       undrawnMeshWorkEnabled:
         perf || q.has("meshWork") ? () => meshWork.enabled : undefined,
       onFrameCamera:
-        (perf || berth) && validCam
+        (perf || berth || gate) && validCam
           ? (camera) => {
               if (cam.length >= 5) camera.target.set(cam[3], 1.2, -cam[4]);
               if (berth) camera.maxZ = 3000;
@@ -375,6 +389,20 @@ async function main() {
     };
     Object.assign(state, berth.at(0));
     Object.assign(window, { __berthMetres: show });
+  }
+  if (gate) {
+    const show = (next: Partial<typeof gate> = {}, view?: number[]) => {
+      Object.assign(gate, next);
+      if (view) cam?.splice(0, view.length, ...view);
+      state.stations = gateParts(gate.id, gateLook(gate.look)!, gate).map(
+        ({ stationId: id, ...part }) => ({
+          ...{ ...part, id, factionId: gate.factionId },
+        }),
+      );
+      world.update({ ...state });
+    };
+    show();
+    Object.assign(window, { __prefabGate: show });
   }
   // `power=low|out`: the light of the rooms when the power fails, `power=dark` a ship that hides.
   const power = q.get("power");

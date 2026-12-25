@@ -24,6 +24,7 @@ import {
   PLAYER_PROFILE,
   type VesselCommand,
 } from "@sidereal/sim/vessel-edit";
+import { designLines, editDesignLines } from "@sidereal/sim/vessel-lines";
 import { damageComponent } from "./combat-damage";
 import { constructionCollision } from "./construction-doors";
 import * as worldModule from "./index";
@@ -199,11 +200,12 @@ it.each(["fed.xs.fighter-plan", "au.s.shuttle-plan"])(
     expect(harm() ?? undefined).toBeUndefined();
     expect([...db.shipVoxelDamage.by_ship.filter(shipId)]).toEqual([]);
 
-    // A fighter gets another nose, other wings and another drive at the counter of the yard.
+    // A fighter gets another nose, other wings and another drive at the counter of the yard, and in
+    // the same order a cable of its own from a gun to the new engine.
     if (fighterModules(doc)) {
       ship.helm(false);
       const now = shipPrefabBinding(db, shipId)!,
-        commands = (
+        modules = (
           [
             ["nose", "crown"],
             ["wings", "kite"],
@@ -212,9 +214,21 @@ it.each(["fed.xs.fighter-plan", "au.s.shuttle-plan"])(
         ).map(([slot, to]): VesselCommand => ({
           ...{ do: "module", slot, to, id: `mine-${slot}` },
         })),
-        planned = editVessel(now.doc, commands, {
-          ...{ catalog, profile: PLAYER_PROFILE },
-        });
+        rules = { catalog, profile: PLAYER_PROFILE },
+        swapped = editVessel(now.doc, modules, rules);
+      if (!swapped.ok) throw Error(swapped.problems[0]!.text);
+      const laid = editDesignLines(
+        swapped.document,
+        {
+          ...{ do: "lay-line", kind: "power", corners: [] },
+          ...{ from: "mount:gun-p", to: "mount:mine-drive-main" },
+        },
+        catalog,
+      );
+      if ("refusal" in laid) throw Error(laid.refusal);
+      const lines = laid.document.serviceLines!,
+        commands: VesselCommand[] = [...modules, { do: "under-floor", lines }],
+        planned = editVessel(now.doc, commands, rules);
       if (!planned.ok) throw Error(planned.problems[0]!.text);
       const order = shipOrder(now.doc, planned.document, catalog),
         { required } = buildOrderMaterials(order, catalog, () => 0),
@@ -246,6 +260,14 @@ it.each(["fed.xs.fighter-plan", "au.s.shuttle-plan"])(
       expect(fighterModules(built)).toEqual({
         ...{ nose: "crown", wings: "kite", drive: "choir" },
       });
+      // The yard gives the new engine a name of its own, and the cable still ends there.
+      const engine = built.mounts.find((m) => /-main$/.test(m.id))!.id;
+      expect(engine).not.toContain("mine");
+      expect(
+        designLines(built, catalog.revision)
+          .routes.filter((line) => line.networkKind === "power")
+          .map((line) => [line.fromNodeId, line.toNodeId]),
+      ).toContainEqual(["mount:gun-p", `mount:${engine}`]);
       // The guns are the ones it had.
       expect(built.mounts.filter((m) => /^gun-/.test(m.id))).toHaveLength(2);
       expect(

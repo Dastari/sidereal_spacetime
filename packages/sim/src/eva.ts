@@ -460,8 +460,53 @@ export interface EvaMoveResult {
   removed: P2;
 }
 /**
- * Move a body by `delta` against the hull (ship-local frame): full move, else slide along one
- * axis, else stay. `v` is the body velocity relative to the hull; the blocked axis components are
+ * The edge of an open doorway leads a body in that floats at it: whoever is over the opening and
+ * moves inward slides sideways into the lane, however slanted they come.
+ */
+function slideIntoDoorway(
+  model: EvaShipModel,
+  p: readonly [number, number],
+  delta: readonly [number, number],
+  v: readonly [number, number],
+  open: OpenEntries,
+  radius: number,
+): EvaMoveResult | undefined {
+  const length = Math.hypot(delta[0], delta[1]);
+  for (const e of model.entries) {
+    if (!open.has(e.id)) continue;
+    const { normal, along } = e,
+      half = e.clearHalfM ?? EVA.doorwayHalfM,
+      inward = -(delta[0] * normal[0] + delta[1] * normal[1]),
+      at = doorwayCoords(e, p);
+    if (
+      inward < EVA.exitPush * length ||
+      Math.abs(at.along) > half ||
+      at.depth < -0.5 ||
+      at.depth > EVA.doorwayDepthM
+    )
+      continue;
+    const lane = half - radius - 0.01,
+      want = at.along + delta[0] * along[0] + delta[1] * along[1],
+      side = Math.max(
+        -length,
+        Math.min(length, Math.max(-lane, Math.min(lane, want)) - at.along),
+      );
+    for (const deeper of [inward, 0]) {
+      if (!deeper && Math.abs(side) < 1e-6) continue;
+      const point: P2 = [
+        p[0] + along[0] * side - normal[0] * deeper,
+        p[1] + along[1] * side - normal[1] * deeper,
+      ];
+      if (evaBodyBlocked(model, point, open, radius)) continue;
+      const across = v[0] * along[0] + v[1] * along[1];
+      return { point, removed: [across * along[0], across * along[1]] };
+    }
+  }
+  return;
+}
+/**
+ * Move a body by `delta` against the hull (ship-local frame): full move, else into an open doorway,
+ * else slide along one axis, else stay. `v` is the body velocity relative to the hull; the blocked axis components are
  * reported as removed (the impact).
  */
 export function evaMove(
@@ -475,6 +520,8 @@ export function evaMove(
   const full: P2 = [p[0] + delta[0], p[1] + delta[1]];
   if (!evaBodyBlocked(model, full, open, radius))
     return { point: full, removed: [0, 0] };
+  const into = slideIntoDoorway(model, p, delta, v, open, radius);
+  if (into) return into;
   const xOnly: P2 = [p[0] + delta[0], p[1]];
   const yOnly: P2 = [p[0], p[1] + delta[1]];
   if (delta[0] !== 0 && !evaBodyBlocked(model, xOnly, open, radius))

@@ -143,6 +143,7 @@ const builder: KitPage = {
                 ...{ nearer: nothing, farther: nothing, whole: nothing },
                 ...{ turnLeft: nothing, turnRight: nothing },
                 roof: { on: false, toggle: nothing },
+                floor: nothing,
               });
               drawDesignerPiece(ui, r, {
                 name: "Crew bunk SM",

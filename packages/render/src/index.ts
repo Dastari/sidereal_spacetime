@@ -389,6 +389,7 @@ export type { FreeCamera, FreeCameraPose, FreeCameraView } from "./free-camera";
 export type { LooseShow } from "./prefab-ship/loose-pieces";
 import type { StationMoment, StationWaysState } from "./station-ways-link";
 export type { StationMoment, StationWaysState } from "./station-ways-link";
+export type { StationBatteryRow } from "./station-battery-lamps";
 import {
   createJumpGates,
   shipsInTheLight,
@@ -4342,6 +4343,7 @@ async function buildWorld(
             next.documentJson,
             next.furnishingsJson,
             () => new Promise((done) => setTimeout(done)),
+            deckLight.cover,
           )
           .catch((error) => {
             // The player has left this ship meanwhile.

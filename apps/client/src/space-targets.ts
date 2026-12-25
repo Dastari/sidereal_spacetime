@@ -21,7 +21,7 @@ import {
 import { celestialAsset } from "@sidereal/content/celestial-assets";
 import { gateLook, gateLookOfPlan } from "@sidereal/content/jump-gates";
 import { prefabById } from "@sidereal/content/prefabs";
-import { NAMED_BODIES, SERVICE_DEPOTS } from "@sidereal/content/star-systems";
+import { depotOf, NAMED_BODIES } from "@sidereal/content/star-systems";
 import { hasDockingControl } from "@sidereal/content/station-plan";
 import type { DbConnection } from "@sidereal/net";
 import type { ChartedField } from "@sidereal/sim/asteroid-fields";
@@ -215,7 +215,14 @@ export function placeAtPoint(
 /** So many of the rocks about the ship are worth a press each. */
 const ROCKS = 4,
   ROCK_RANGE_M = 1000;
-/** All targets, the nearest first. */
+/** The ships that threaten or shoot at the ship of the player now. */
+export const attackers = (db: Db): ReadonlySet<string> =>
+  new Set(
+    [...db.ownPirateNotices.iter()]
+      .filter(({ stage }) => stage === "warning" || stage === "attack")
+      .map(({ shipId }) => "space:ship:" + shipId),
+  );
+/** All targets, the nearest first. Under attack: who attacks, then the other ships, then the rest. */
 export function listTargets(
   db: Db,
   from: Observer,
@@ -235,6 +242,13 @@ export function listTargets(
   )
     .filter(({ m }) => m <= ROCK_RANGE_M)
     .slice(0, ROCKS);
+  const hostile = attackers(db),
+    rank = (key: string) =>
+      hostile.has(key)
+        ? 0
+        : hostile.size && key.startsWith("space:ship:")
+          ? 1
+          : 2;
   return [
     ...near([
       ...[...db.visibleShipMotion.iter()].map((r) => "space:ship:" + r.shipId),
@@ -252,7 +266,7 @@ export function listTargets(
     ]),
     ...rocks,
   ]
-    .sort((a, b) => a.m - b.m)
+    .sort((a, b) => rank(a.key) - rank(b.key) || a.m - b.m)
     .map(({ key }) => key);
 }
 /** A station or gate this far away still answers (m). */
@@ -303,14 +317,18 @@ export function commsContacts(
   }
   return found.sort((a, b) => a.m - b.m).map(({ m: _, ...contact }) => contact);
 }
-/** The next one farther away, or the one before it, and round again at the end. */
+/** The next one farther away, or the one before it, and round again at the end. From scrap, a rock or a
+ * place the way leads to whoever attacks. */
 export function stepTarget(
   targets: readonly string[],
   selected: string | undefined,
   step: 1 | -1,
+  attacked = false,
 ): string | undefined {
   const { length } = targets;
   if (!length) return undefined;
+  if (attacked && step > 0 && !selected?.startsWith("space:ship:"))
+    return targets[0];
   const at = selected ? targets.indexOf(selected) : -1;
   if (at < 0) return targets[step > 0 ? 0 : length - 1];
   return targets[(at + step + length) % length];
@@ -394,8 +412,13 @@ const shipBerthsOf = (plan: ReturnType<typeof planOf>) =>
   plan?.berths.filter(({ kind }) => kind !== "eva").length ?? 0;
 const stationKind = (plan: ReturnType<typeof planOf>) =>
   shipBerthsOf(plan) > 4 ? "Station" : "Outpost";
-const depotAt = (systemId: string, at: Point, reachM: number) => {
-  const depot = SERVICE_DEPOTS[systemId];
+const depotAt = (
+  { visibleTransitGates }: DbConnection["db"],
+  systemId: string,
+  at: Point,
+  reachM: number,
+) => {
+  const depot = depotOf(systemId, (id) => visibleTransitGates.gateId.find(id));
   return !!depot && Math.hypot(depot.x - at.x, depot.y - at.y) <= reachM;
 };
 
@@ -479,7 +502,9 @@ export function targetDetails(
           ["Owner", factionName(row.factionPaletteId)],
           [
             "Services",
-            depotAt(from.systemId, row, 250) ? "Fuel and rounds" : undefined,
+            depotAt(db, from.systemId, row, 250)
+              ? "Fuel and rounds"
+              : undefined,
           ],
         ]),
       });
@@ -495,7 +520,7 @@ export function targetDetails(
         plan && hasDockingControl(plan) && "docking control",
         plan?.berths.some(({ kind }) => kind === "cargo") && "cargo bays",
         shops > 0 && (shops === 1 ? "1 shop" : `${shops} shops`),
-        depotAt(from.systemId, row, 1500) && "fuel and rounds",
+        depotAt(db, from.systemId, row, 1500) && "fuel and rounds",
       ].filter((text) => typeof text === "string");
       return card({
         name: row.name,

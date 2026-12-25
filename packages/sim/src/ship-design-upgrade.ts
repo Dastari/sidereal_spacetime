@@ -15,6 +15,7 @@ import { newBuildProblem } from "./ship-build-check";
 import { fighterModuleWords } from "./fighter-modules";
 import { lookChanges, lookLabel, shipLookOf } from "./ship-look";
 import { orderCommands } from "./ship-order";
+import { UNDER_FLOOR } from "./vessel-lines";
 import { wallWords } from "./vessel-walls";
 import {
   editVessel,
@@ -89,6 +90,8 @@ function describeCommand(
       return lookLabel(lookChanges(shipLookOf(current), cmd.look));
     case "module":
       return fighterModuleWords(cmd);
+    case "under-floor":
+      return UNDER_FLOOR;
     case "room-stamp":
       return `Add ${shipRoomStamp(cmd.stamp)?.name ?? "room"}`;
     case "room-move":

@@ -1,6 +1,7 @@
 import { planetShadowCoverage } from "./planet-shadow-coverage";
 import { applyPlanetShadowDepthOffset } from "./planet-shadow-depth-offset";
 import { createPlanetShadowPreparation } from "./planet-shadow-preparation";
+import { pbrLightOrder, protectPbrLight } from "../pbr-light-budget";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
@@ -17,6 +18,8 @@ export function createPlanetShadows(scene: Scene) {
     new Vector3(-0.6, -1, 0.45),
     scene,
   );
+  // It stands in for the sun, so it has the place of the sun: no other shader.
+  protectPbrLight(key, 0);
   key.setEnabled(false);
   key.autoUpdateExtends = false;
   key.autoCalcShadowZBounds = false;
@@ -124,7 +127,8 @@ export function createPlanetShadows(scene: Scene) {
       primary = light;
     },
     /** Prepare the exact initial, returned-far and hero light orders before a
-     * pending native level is made ready. Babylon appends restored lights. */
+     * pending native level is made ready. Babylon appends restored lights; a
+     * light budget puts them back in their place. */
     prepare(
       mesh: Mesh,
       nextFrame: () => Promise<void>,
@@ -160,10 +164,16 @@ export function createPlanetShadows(scene: Scene) {
             opaqueRefraction,
             cast: mesh.metadata?.planetShadow?.cast !== false,
             variants: [
-              { lights: far, receiveShadows: mesh.receiveShadows },
-              { lights: returned, receiveShadows: mesh.receiveShadows },
               {
-                lights: [...other, key],
+                lights: pbrLightOrder(scene, far),
+                receiveShadows: mesh.receiveShadows,
+              },
+              {
+                lights: pbrLightOrder(scene, returned),
+                receiveShadows: mesh.receiveShadows,
+              },
+              {
+                lights: pbrLightOrder(scene, [...other, key]),
                 receiveShadows: mesh.metadata?.planetShadow?.receive !== false,
               },
             ],

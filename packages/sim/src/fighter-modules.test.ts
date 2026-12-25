@@ -34,6 +34,7 @@ import {
   vesselPieces,
   type VesselCommand,
 } from "./vessel-edit";
+import { designLines, editDesignLines } from "./vessel-lines";
 
 const catalog = defaultPrefabComponentCatalog(),
   wren = prefabById("fed.s.wren-plan")!,
@@ -121,6 +122,63 @@ it("guns keep their name on new wings, and only the machines of the drive are pa
   for (const { materialBill, keepBill } of steps)
     addBill(addBill(used, materialBill), keepBill ?? {}, -1);
   expect(used).toEqual(required);
+});
+
+it("a new drive and own lines under the floor go into one order, and lines to the old one end", () => {
+  const { revision } = catalog,
+    lay = (ship: ShipPrefabDocumentV1, from: string, to: string) => {
+      const done = editDesignLines(
+        ship,
+        {
+          ...{ do: "lay-line", kind: "power", corners: [] },
+          ...{ from: `mount:${from}`, to: `mount:${to}` },
+        },
+        catalog,
+      );
+      if ("refusal" in done) throw Error(done.refusal);
+      return done.document;
+    },
+    ends = (ship: ShipPrefabDocumentV1) =>
+      designLines(ship, revision)
+        .routes.filter((r) => r.networkKind === "power")
+        .map((r) => `${r.fromNodeId} ${r.toNodeId}`.replaceAll("mount:", "")),
+    // Own lines already: one to a machine that stays, one to an engine that goes.
+    before = lay(lay(VIREO_PLAN, "core", "helm"), "gun-s", "main-s"),
+    swapped = edit(before, [
+      swap("nose", "crown"),
+      swap("wings", "kite"),
+      swap("drive", "odd"),
+    ]).document;
+  expect(ends(before)).toEqual(
+    expect.arrayContaining(["core helm", "gun-s main-s"]),
+  );
+  // Nobody has to lay anything for a new engine: it gets its standard line.
+  expect(ends(swapped)).toEqual(
+    expect.arrayContaining(["core helm", "reactor b2-1-main-s"]),
+  );
+  expect(ends(swapped).filter((r) => / main-s$/.test(r))).toEqual([]);
+
+  const after = lay(swapped, "gun-s", "b2-1-main-s"),
+    commands = orderCommands(before, after, catalog),
+    done = edit(before, commands),
+    order = shipOrder(before, after, catalog),
+    { required } = buildOrderMaterials(order, catalog, () => 1e6);
+  expect(order).toMatchObject({ lines: true });
+  expect(order.modules).toHaveLength(3);
+  expect(done.document).toEqual(after);
+  expect(ends(done.document)).toContain("gun-s b2-1-main-s");
+  expect(edit(after, done.undo).document).toEqual(before);
+  expect(
+    buildQueueSteps(
+      ...([before, after, commands, catalog] as const),
+      ...([BUILD_DRONE_SPECS.station, 4, required] as const),
+    ).map((s) => s.label),
+  ).toEqual([
+    "Nose: round",
+    "Wings: reaching forward",
+    "Drive: odd pair",
+    "Pipes and cables",
+  ]);
 });
 
 it("other ships have no such parts, and a nose with more hull on it stays", () => {

@@ -76,7 +76,11 @@ import {
   crateInTheWork,
   type CrateAboard,
 } from "@sidereal/sim/ship-crates-aboard";
-import { sameRooms, shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
+import {
+  changesNothing,
+  shipOrder,
+  type ShipOrder,
+} from "@sidereal/sim/ship-order";
 import {
   isVoxelBreached,
   voxelToMetresCenter,
@@ -112,8 +116,8 @@ import {
   pieceShed,
 } from "./scrap";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
+import { berthFitAfter } from "./ship-berth-seat";
 import {
-  berthFitAfter,
   contentsOf,
   designAfter,
   matchStorage,
@@ -1025,15 +1029,19 @@ function queueBlocker(
     const claim = berthClaimOf(db, shipId);
     const dockedHere =
       claim?.phase === "docked" && claim.stationId === queue.stationId;
-    if (!dockedHere) {
-      const bay = shipBayDrones(ctx, shipId);
-      if (bay.problem) {
-        return {
-          status: "paused_undocked",
-          reason:
-            "Ship left the berth. Dock again or power an onboard drone bay to continue.",
-        };
-      }
+    if (!dockedHere && shipBayDrones(ctx, shipId).problem) {
+      const place =
+          db.stationPlanHost.stationId.find(queue.stationId)?.name ??
+          "the station",
+        work = isRepairQueue ? "repair" : "work";
+      return {
+        status: "paused_undocked",
+        // At another station the drones there cannot begin before this is stopped (#1626).
+        reason:
+          claim?.phase === "docked"
+            ? `This ${work} goes on at ${place}. Stop it to begin one here.`
+            : `This ${work} goes on at ${place}. Dock there, or power a drone bay on board.`,
+      };
     }
     if (
       !isRepairQueue &&
@@ -1061,7 +1069,7 @@ function queueBlocker(
   return undefined;
 }
 
-type PlannedReturnOp =
+export type PlannedReturnOp =
   | {
       kind: "merge";
       containerId: string;
@@ -1082,7 +1090,7 @@ type PlannedReturnOp =
     };
 
 /** Dry-run planner for returning a full bill to ship hold/crates/inventory without overlap or overflow. */
-function planContainerReturn(
+export function planContainerReturn(
   ctx: Pick<ReadContext, "db">,
   defs: ReturnType<typeof itemDefinitions>,
   containers: readonly { id: string; isShip: boolean }[],
@@ -1426,15 +1434,7 @@ export function startShipBuildQueue(
   assertShipSizeAllowed(ctx, actor.id, design.sizeClass, after.sizeClass);
   berthFitAfter(db, shipId, after, catalog);
   const order = shipOrder(design, after, catalog);
-  if (
-    !order.goesIn.length &&
-    !order.comesOut.length &&
-    !order.moves.length &&
-    !Object.keys(order.needs).length &&
-    !Object.keys(order.left).length &&
-    sameRooms(design, after)
-  )
-    fail("Nothing would change");
+  if (changesNothing(order, design, after)) fail("Nothing would change");
   // Check storage compatibility up front before taking any materials.
   matchStorage(ctx, berthed, after);
 

@@ -33694,6 +33694,18 @@
           "bytes": 32272
         }
       ]
+    },
+    {
+      "path": "assets/ci/machine-kit-r003-lfs.tar.xz",
+      "bytes": 14244,
+      "sha256": "4af39be3f29ffd30f56da93cbfaaaed02565baafeae545816c3b61f1ed76006f",
+      "status": "provisional, not owner-approved; CI-only runtime fixtures",
+      "objects": [
+        {
+          "sha256": "c6888fcd4df4804de43b23bd5c58d6c75ed6b9721d63baf0bdbeabe22381e77b",
+          "bytes": 114092
+        }
+      ]
     }
   ]
 }

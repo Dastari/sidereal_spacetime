@@ -686,6 +686,35 @@ export function visibleStationSections(ctx: ViewContext) {
       sinceMicros,
     }));
 }
+/** The lamps of the batteries, for everybody aboard. */
+export function visibleStationBatteries(ctx: ViewContext) {
+  const { db } = ctx,
+    visit = visitOf(ctx),
+    row = visit && db.stationPower.stationId.find(visit.stationId),
+    station = row && stationStructureOf(ctx, row.stationId),
+    net = station && netOf(station);
+  if (!row || !net) return [];
+  const { stationId } = row;
+  return net.services.equipment.flatMap(({ id: deviceId, component }) => {
+    const device =
+        component.startsWith("battery.") &&
+        db.stationPowerDevice.id.find(keyOf(stationId, deviceId)),
+      capacityJ = net.capacityJ.get(deviceId);
+    if (!device || !capacityJ) return [];
+    return [
+      {
+        deviceId,
+        stationId,
+        charge: Math.round((device.energyJ / capacityJ) * 100) / 100,
+        perSecond: device.rateW / capacityJ,
+        sinceMicros: device.rateW ? row.solvedMicros : 0n,
+        working: !["off", "broken"].some((kind) =>
+          db.stationPowerFault.id.find(`${stationId}/${kind}/${deviceId}`),
+        ),
+      },
+    ];
+  });
+}
 /** The figures of the switch panel, for staff only. */
 export function ownStationPower(ctx: ViewContext) {
   const { db } = ctx,

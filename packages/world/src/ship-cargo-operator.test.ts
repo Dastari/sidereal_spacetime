@@ -272,7 +272,7 @@ test("Marauder cargo takes four spare missile crates with full unit mass, identi
   );
   expect(plan).toMatchObject({
     createdContainer: true,
-    massKg: 576,
+    massKg: 384,
     maxMassKg: 1500,
   });
   expect(plan.items.map((i: Row) => i.quantity)).toEqual(Array(32).fill(1));
@@ -284,7 +284,7 @@ test("Marauder cargo takes four spare missile crates with full unit mass, identi
   const { containerId } = storages(f)[0];
   expect(readConstructionFlightInput(f.ctx, shipId).cargo).toContainEqual({
     containerId,
-    massKg: 576,
+    massKg: 384,
     position: [3.65, -2.2],
   });
   const rows = f.db.inventoryItem.by_container.filter(containerId);

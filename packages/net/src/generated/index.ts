@@ -180,6 +180,7 @@ import OperatorSetDefinitionGrantReducer from "./operator_set_definition_grant_r
 import OperatorSetDeveloperGrantReducer from "./operator_set_developer_grant_reducer";
 import OperatorSetFactionPolicyReducer from "./operator_set_faction_policy_reducer";
 import OperatorSetFactoryCratePolicyReducer from "./operator_set_factory_crate_policy_reducer";
+import OperatorSetFreightersReducer from "./operator_set_freighters_reducer";
 import OperatorSetItemLookReducer from "./operator_set_item_look_reducer";
 import OperatorSetPirateBaseReducer from "./operator_set_pirate_base_reducer";
 import OperatorSetShipAmmoTestAccessReducer from "./operator_set_ship_ammo_test_access_reducer";
@@ -543,6 +544,7 @@ import VisibleShipWoundsRow from "./visible_ship_wounds_table";
 import VisibleShipsRunningDarkRow from "./visible_ships_running_dark_table";
 import VisibleShopShelvesRow from "./visible_shop_shelves_table";
 import VisibleSkillPactsRow from "./visible_skill_pacts_table";
+import VisibleStationBatteriesRow from "./visible_station_batteries_table";
 import VisibleStationBerthsRow from "./visible_station_berths_table";
 import VisibleStationCargoRow from "./visible_station_cargo_table";
 import VisibleStationDeliveriesRow from "./visible_station_deliveries_table";
@@ -2014,6 +2016,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleSkillPactsRow),
+  visibleStationBatteries: __table({
+    name: 'visible_station_batteries',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleStationBatteriesRow),
   visibleStationBerths: __table({
     name: 'visible_station_berths',
     indexes: [
@@ -2283,6 +2292,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_set_developer_grant", OperatorSetDeveloperGrantReducer),
   __reducerSchema("operator_set_faction_policy", OperatorSetFactionPolicyReducer),
   __reducerSchema("operator_set_factory_crate_policy", OperatorSetFactoryCratePolicyReducer),
+  __reducerSchema("operator_set_freighters", OperatorSetFreightersReducer),
   __reducerSchema("operator_set_item_look", OperatorSetItemLookReducer),
   __reducerSchema("operator_set_pirate_base", OperatorSetPirateBaseReducer),
   __reducerSchema("operator_set_ship_ammo_test_access", OperatorSetShipAmmoTestAccessReducer),

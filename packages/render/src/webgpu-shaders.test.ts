@@ -36,6 +36,7 @@ import { hyperspaceFragment } from "./environment/hyperspace";
 import { GATE_LOOKS } from "@sidereal/content/jump-gates";
 import { createCurtain } from "./jump-gate";
 import { createRingLight } from "./jump-gate/ring";
+import { createStorm } from "./jump-gate/wild";
 import "./environment/jump-wave-pass";
 import { InstrumentMotion } from "./prefab-ship/orbital-instrument-motion";
 import { createObjectOutline } from "./object-outline";
@@ -427,6 +428,12 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       scene,
       new TransformNode("ring gate", scene),
       GATE_LOOKS.ring!,
+      () => Color3.White(),
+    );
+    createStorm(
+      scene,
+      new TransformNode("wild gate", scene),
+      GATE_LOOKS.wild!.pods!,
       () => Color3.White(),
     );
     const { failures, modules } = await compileScene(scene);

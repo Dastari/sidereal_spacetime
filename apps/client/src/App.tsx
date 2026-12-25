@@ -5,6 +5,7 @@ import {
   commsContacts,
   GATE_OPEN,
   GATE_STOP,
+  attackers,
   listTargets,
   placeAtPoint,
   placeSphere,
@@ -23,7 +24,7 @@ import {
 import { createHelmTap, FIGHT_RANGE_M } from "./helm-tap";
 import { flushSync } from "react-dom";
 import { chartView } from "./chart-view";
-import { courseTo, placesOf } from "./places";
+import { courseTo, goalPlaces, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
 import { useShipBuilder } from "./ship-builder/hook";
@@ -70,6 +71,7 @@ import {
   enterOnFreshPower,
   isSeatRefused,
   isStalePower,
+  pressOnFreshPower,
   SEAT_NEWS_MS,
 } from "./pilot-power";
 import {
@@ -274,6 +276,7 @@ import React, {
 import {
   connect,
   createSharedWorldPresentation,
+  getDomainRevisionHandle,
   getDomainRevisions,
   getSharedWorldBinding,
   type DbConnection,
@@ -1265,7 +1268,12 @@ export default function App({
         ].includes(servicePanel) || !!shopOfPanel(servicePanel),
     };
     invalidate();
+    // Shelves, offers and orders are not part of the HUD state, whose changes redraw it.
+    const unlisten = shopOfPanel(servicePanel)
+      ? getDomainRevisionHandle(c)?.subscribe(["inventory"], invalidate)
+      : undefined;
     return () => {
+      unlisten?.();
       service.dispose();
       serviceDisplay.current = undefined;
       invalidate();
@@ -1428,13 +1436,17 @@ export default function App({
     };
   }, [aboardStation]);
   const aboardShip = !!actor?.shipId && !aboardStation;
+  // The first character starts on a ship of its own: its files come while it is made.
+  const newcomer =
+    !!c && status === "ready" && !c.db.ownCharacters.iter().next().value;
+  const needsShipFiles = aboardShip || newcomer;
   useEffect(() => {
-    if (!aboardShip) return;
+    if (!needsShipFiles) return;
     void renderModulePreloader.load().then(
       ({ fetchShipFiles }) => fetchShipFiles(),
       () => undefined,
     );
-  }, [aboardShip]);
+  }, [needsShipFiles]);
   const stationRoom = stationRoomHere(spotHere);
   // The lit way goes out where it leads to, and with the station.
   useEffect(() => {
@@ -2044,6 +2056,7 @@ export default function App({
               row.stationId === stationHere.stationId && row.role === "staff",
           ),
           sections: c.db.visibleStationSections.iter(),
+          batteries: c.db.visibleStationBatteries.iter(),
           way: stationWayLit,
         })
       : undefined;
@@ -2720,8 +2733,9 @@ export default function App({
           shipOrder,
           evaShipPose,
           [
-            ...[...c.db.visibleTransitGates.iter(), ...stationRows].filter(
-              (row) => row.systemId === sharedAdmission?.systemId,
+            ...goalPlaces(
+              { stations: stationRows, gates: c.db.visibleTransitGates.iter() },
+              sharedAdmission?.systemId ?? "",
             ),
             ...(job?.name ? [job] : []),
           ],
@@ -3123,7 +3137,7 @@ export default function App({
         ? pirateNotice(
             c.db,
             actor?.shipId,
-            outsideView && acceptedInterior
+            outsideView && acceptedInterior && interior
               ? playerControls.word("view")
               : undefined,
           )
@@ -4201,7 +4215,7 @@ export default function App({
     setPending(true);
     setError("");
     try {
-      await action();
+      await pressOnFreshPower(action);
     } catch (e) {
       setError(cargoFailure(e));
     } finally {
@@ -5020,6 +5034,10 @@ export default function App({
         listTargets(conn.db, from, live.current.systemPlaces),
         contactKeyNow.current,
         step,
+        // One that nobody here can see is not in the list.
+        [...attackers(conn.db)].some((key) =>
+          targetAt(conn.db, key, from, live.current.systemPlaces),
+        ),
       );
     if (next) selectTarget(next);
   };

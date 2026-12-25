@@ -32,7 +32,11 @@ import {
   connectionPoints,
   type ConnectionPoint,
 } from "@sidereal/sim/ship-connections";
-import { fastShipBuildProblems } from "@sidereal/sim/ship-build-check";
+import {
+  fastShipBuildProblems,
+  isUnfinishedShip,
+  STOPS_FLYING,
+} from "@sidereal/sim/ship-build-check";
 import {
   lookChanges,
   lookLabel,
@@ -88,6 +92,7 @@ import {
   type FighterSlot,
 } from "@sidereal/sim/fighter-modules";
 import { orderCommands } from "@sidereal/sim/ship-order";
+import { UNDER_FLOOR } from "@sidereal/sim/vessel-lines";
 import {
   wallUnitAt,
   wallWords,
@@ -220,6 +225,7 @@ export function createShipDesign(
     near: readonly [number, number] | undefined,
     serial = 0;
   let baseProblemsCache: ReadonlySet<string> | undefined;
+  const unfinished = !!profile.unbuilt || isUnfinishedShip(original, catalog);
   const baseProblemsOf = () =>
     (baseProblemsCache ??= new Set(
       fastShipBuildProblems(original, catalog).map((p) => p.message),
@@ -348,11 +354,12 @@ export function createShipDesign(
         text: p.message,
         ...("id" in p.ref ? { piece: p.ref.id } : {}),
       }));
-    const seenTexts = new Set(edit.problems.map((p) => p.text));
-    problems = [
-      ...edit.problems,
-      ...buildRules.filter((p) => !seenTexts.has(p.text)),
-    ];
+    // An unfinished ship gets its engines and its power step by step; the list says what is open.
+    const wrong = unfinished
+      ? edit.problems.filter((p) => !STOPS_FLYING.has(p.code))
+      : edit.problems;
+    const seenTexts = new Set(wrong.map((p) => p.text));
+    problems = [...wrong, ...buildRules.filter((p) => !seenTexts.has(p.text))];
     pieces = vesselPieces(ship, catalog);
     if (!pieces.some(({ id }) => id === selected)) selected = undefined;
     if (!ship.rooms.some((r) => (r.deck ?? 0) === 0 && r.id === selectedRoomId))
@@ -1366,6 +1373,11 @@ export function createShipDesign(
         { do: "module", slot, to, id: freshId(slot) },
       ]);
     },
+    /** All pipes and cables under the floor; without any, the standard ones. */
+    setLines: ({ serviceLines }: ShipPrefabDocumentV1) =>
+      change(UNDER_FLOOR, [{ do: "under-floor", lines: serviceLines ?? null }]),
+    /** Why the lines have to stay as they are. */
+    linesLock: locks.find(({ lines }) => lines)?.why,
     /** The design as its keeper has it now; what is in the hand stays there. */
     take(document: ShipPrefabDocumentV1, wrong: readonly VesselProblem[]) {
       ship = document;
