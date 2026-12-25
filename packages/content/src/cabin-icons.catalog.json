@@ -44,6 +44,14 @@
       "sha256": "cd5e3046f1da55233d170e62850cbb2109172167f06a569ea593c2cfa25de3eb",
       "model": "f458caf8d95470497f5b58b5d2fc598f65f61a454d1375bc2f5492aa55afc9b1"
     },
+    "cabin.command.front": {
+      "sha256": "d6f104556f02be1b85d345ff0c29ae48a6edc924a605f3bbce473b642f0e84fb",
+      "model": "7231e6cdb6ad872a0ab1f104740664001adfd9373bc0b262dfbef8d35d698d9e"
+    },
+    "cabin.command.side": {
+      "sha256": "cd5e3046f1da55233d170e62850cbb2109172167f06a569ea593c2cfa25de3eb",
+      "model": "f458caf8d95470497f5b58b5d2fc598f65f61a454d1375bc2f5492aa55afc9b1"
+    },
     "cabin.counter": {
       "sha256": "12533273d7fab0c650900372fb8861eb693a009a76ba970080afe86e6410c8a9",
       "model": "10b3371f819338e1806fb39a83d8272eca08e04e74bf9df6ecc79e3d1d971881"
