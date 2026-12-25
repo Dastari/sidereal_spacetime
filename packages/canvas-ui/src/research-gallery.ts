@@ -3,6 +3,7 @@ import {
   billNames,
   BLUEPRINTS,
   MAKE_MICROS,
+  setLevel,
   STUDY_BILL,
   STUDY_MICROS,
 } from "@sidereal/content/research";
@@ -38,12 +39,14 @@ export function sampleResearch(ui: Pick<CanvasUI, "invalidate">) {
             }
           : undefined,
       study: { needs: needs(STUDY_BILL), takesMs: Number(STUDY_MICROS) / 1000 },
-      make: { takesMs: Number(MAKE_MICROS) / 1000, level: 14 },
+      make: { takesMs: Number(MAKE_MICROS) / 1000 },
+      level: 14,
       blueprints: BLUEPRINTS.map((b, n) => ({
         id: b.id,
         name: b.name,
         picture: inventoryDefinition(b.pieces[1]!.definitionId),
         known: known.has(b.id),
+        makes: setLevel(b, 14),
         ...(n === 1 && {
           spare: {
             itemId: b.id,

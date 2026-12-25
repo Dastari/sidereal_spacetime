@@ -437,7 +437,9 @@ export function itemDetails(
 }
 
 /** The level a rolled item needs and the player does not have, or 0. The server decides it again. */
-export function missingLevel(roll: Pick<ItemRollView, "itemLevel"> | undefined) {
+export function missingLevel(
+  roll: Pick<ItemRollView, "itemLevel"> | undefined,
+) {
   const needed = roll ? requiredLevel(roll.itemLevel) : 0;
   return needed > (viewerLevel() ?? needed) ? needed : 0;
 }

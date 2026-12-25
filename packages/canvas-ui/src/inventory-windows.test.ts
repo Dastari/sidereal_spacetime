@@ -2530,3 +2530,70 @@ test("a silencer goes on a gun by dropping it there, and comes off through the m
     setItemPresentationSource(null);
   }
 });
+
+test("an item above the player's level says so and cannot be put on", () => {
+  const { state, board, draw, actions, hit, ui } = fixture();
+  state.items[1] = {
+    ...state.items[1],
+    id: "boots",
+    definitionId: "wardrobe-epic-ridgeline-boots",
+  };
+  let level = 5;
+  setItemPresentationSource({
+    item: ({ definitionId }) =>
+      INVENTORY_DEFINITIONS.find((d) => d.id === definitionId),
+    weapon: ({ definitionId }) => LAB_WEAPONS[definitionId],
+    roll: ({ id }) =>
+      id === "boots"
+        ? {
+            ...{ quality: "uncommon" as const, itemLevel: 6 },
+            ...{ points: { health: 40, medicine: 10 }, makerName: "" },
+          }
+        : undefined,
+    level: () => level,
+  });
+  try {
+    board.open("inventory");
+    const equip = () => {
+      draw();
+      const { rect, context } = hit("item-inventory-boots");
+      context!({ x: rect.x + 4, y: rect.y + 4, button: 2, shiftKey: false });
+      draw();
+      return hit("equip-item");
+    };
+    expect(equip()).toMatchObject({
+      disabled: true,
+      a11y: { description: "Needs level 6. You are level 5" },
+    });
+    level = 6;
+    equip().action!();
+    expect(actions.equipItem).toHaveBeenCalledExactlyOnceWith("boots");
+
+    // Worn, its bonuses stand in the sheet as the sum of all pieces.
+    state.items[1] = {
+      ...state.items[1],
+      containerId: "",
+      equipmentSlot: "boots",
+    };
+    board.open("character");
+    draw();
+    hit("character-page-1").action?.();
+    const text = vi.spyOn(ui, "text");
+    board.draw(
+      state,
+      { x: 0, y: 0, w: 1280, h: 800 },
+      "Andrea",
+      () => {},
+      false,
+      "",
+      undefined,
+      undefined,
+      { connected: true, location: "On deck" },
+    );
+    const words = text.mock.calls.map(([value]) => value);
+    expect(words).toContain("More from medkits");
+    expect(words).toContain("+5%");
+  } finally {
+    setItemPresentationSource(null);
+  }
+});

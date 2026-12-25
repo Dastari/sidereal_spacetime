@@ -983,11 +983,7 @@ export function createInventoryUI(
     return true;
   }
   function equipTarget(item: InventoryItem) {
-    if (
-      item.equipmentSlot ||
-      (item.quantity ?? 1) !== 1 ||
-      levelRefusal(item)
-    )
+    if (item.equipmentSlot || (item.quantity ?? 1) !== 1 || levelRefusal(item))
       return;
     return definition(item)?.equipSlot;
   }
