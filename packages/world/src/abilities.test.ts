@@ -14,6 +14,13 @@ import {
 import { freshVitals, REGEN_PER_SECOND } from "@sidereal/sim/combat-damage";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
 import { saveCharacter } from "./character-place";
+import { prefabOrigin } from "@sidereal/content/ship-prefab";
+import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import { partDistanceM } from "@sidereal/sim/ship-defense";
+import { markShipSystemsDirty } from "./ship-systems-dirty";
+import { settleCharge } from "./ship-running";
+import { currentShipPower } from "./ship-power";
+import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { shipPrefabBinding } from "./ship-logic";
 import { answer } from "./view-scenario-test-support";
 
@@ -346,10 +353,8 @@ test("Jury Rig brings a part beside you back for a minute, once until it is repa
   expect(p.use("jury-rig")).toMatch(/rigged before/);
 });
 
-test("Shift Shields needs the helm and moves half the far side without making charge", () => {
-  const p = world("cool-hands", "shift-shields", "shift-shields+");
-  p.w.stepShipPowerTicks(40);
-  expect(p.use("shift-shields")).toBe("Occupy the helm first");
+/** Take the pilot's seat of the own ship. */
+function sitAtHelm(p: ReturnType<typeof world>) {
   const { doc, catalog } = shipPrefabBinding(p.db, p.shipId)!;
   const [x, y] = prefabPilotPose(
     prefabFlightModel(doc, catalog).station!,
@@ -368,6 +373,13 @@ test("Shift Shields needs the helm and moves half the far side without making ch
       }),
     ),
   ).toBe("");
+}
+
+test("Shift Shields needs the helm and moves half the far side without making charge", () => {
+  const p = world("cool-hands", "shift-shields", "shift-shields+");
+  p.w.stepShipPowerTicks(40);
+  expect(p.use("shift-shields")).toBe("Occupy the helm first");
+  sitAtHelm(p);
   const charges = () =>
     [...p.db.shieldSector.by_ship.filter(p.shipId)]
       .sort((a: any, b: any) => a.sector - b.sector)
@@ -416,4 +428,147 @@ test("a repair bay hurries or saves only for somebody who learned it", () => {
     ctx.db.characterTalent.key.delete(JSON.stringify([p.me, "rush-job"])),
   );
   expect(p.see("ownRepairBays")[0].pace).toBe("");
+});
+
+test("Push It gives a quarter more for wear every second, and ends before the part breaks", () => {
+  const p = world("fault-finder", "push-it"),
+    { doc, catalog } = shipPrefabBinding(p.db, p.shipId)!,
+    objects = prefabShipObjects(doc, catalog),
+    [ox, oy] = prefabOrigin(doc),
+    generator = objects.find((o) =>
+      o.componentId?.startsWith("shield-generator."),
+    )!,
+    machines = objects.filter(
+      (o) =>
+        o !== generator &&
+        /^(reactor|ion-drive|thrust-block)\./.test(o.componentId ?? ""),
+    ),
+    id = `${p.shipId}|${generator.id}`;
+  /** The first free floor from which it works. */
+  const beside = () => {
+    const { min, max } = generator;
+    for (let fore = min[0] - 1; fore <= max[0] + 1; fore += 0.25)
+      for (let port = min[1] - 1; port <= max[1] + 1; port += 0.25) {
+        const at: [number, number] = [oy - port, fore - ox];
+        const far = (o: (typeof objects)[number]) => partDistanceM(doc, o, at);
+        if (machines.some((o) => far(o) < far(generator))) continue;
+        p.stand(...at);
+        const said = p.use("push-it");
+        if (!/^Stand/.test(said)) return said;
+      }
+    return "No floor beside it";
+  };
+  /** What the empty shield gains each second. */
+  const charging = () => {
+    p.operator((ctx) => {
+      for (const row of [...ctx.db.shieldSector.by_ship.filter(p.shipId)])
+        ctx.db.shieldSector.key.update({ ...row, chargeHp: 0 });
+    });
+    p.w.stepShipPowerTicks(2);
+    return [...p.db.shieldSector.by_ship.filter(p.shipId)].reduce(
+      (n: number, row: any) => n + row.rechargePerS,
+      0,
+    );
+  };
+  p.w.stepShipPowerTicks(40);
+  const before = charging();
+  expect(before).toBeGreaterThan(0);
+  expect(p.use("push-it")).toMatch(/^Stand beside a reactor/);
+  expect(beside()).toBe("");
+  expect(p.see("visibleAbilityCues")).toMatchObject([
+    { ability: "push-it", target: generator.id },
+  ]);
+  expect(charging()).toBeCloseTo(before * ABILITY_RULES.pushed, 3);
+  const share = () => {
+    const row = p.db.shipComponentDamage.id.find(id);
+    return row ? row.hp / row.maxHp : 1;
+  };
+  p.seconds(5);
+  expect(share()).toBeGreaterThan(0.85);
+  expect(share()).toBeLessThan(0.93);
+  p.operator((ctx) => {
+    const row = ctx.db.shipComponentDamage.id.find(id);
+    ctx.db.shipComponentDamage.id.update({ ...row, hp: row.maxHp * 0.26 });
+  });
+  p.seconds(3);
+  expect(p.db.pushedPart.id.find(id)).toBeFalsy();
+  expect(share()).toBeGreaterThan(0.2);
+  expect(p.see("visibleAbilityCues")).toEqual([]);
+  p.seconds(58);
+  // Mastered: from anywhere aboard, and never the part that is nearly gone.
+  p.learn("push-it+");
+  expect(p.use("push-it")).toBe("");
+  const pushed = [...p.db.pushedPart.by_ship.filter(p.shipId)];
+  expect(pushed).toHaveLength(2);
+  expect(pushed.map((row: any) => row.id)).not.toContain(id);
+});
+
+test("A pushed reactor gives more power and a pushed engine more thrust", () => {
+  const push = (p: ReturnType<typeof world>, ...mounts: string[]) =>
+    p.operator((ctx) => {
+      for (const mount of mounts)
+        ctx.db.pushedPart.insert({
+          id: `${p.shipId}|mount:${mount}`,
+          shipId: p.shipId,
+          objectId: `mount:${mount}`,
+          characterId: p.me,
+          untilMicros: ctx.timestamp.microsSinceUnixEpoch + 20_000_000n,
+        });
+    });
+  const p = world(),
+    given = () => {
+      p.operator((ctx) => {
+        settleCharge(ctx.db, p.shipId);
+        // One reactor is broken and the other worn, so everything it gives is needed.
+        for (const [mount, performance] of [
+          ["reactor", 0],
+          ["reactor-2", 0.2],
+        ] as const) {
+          const objectId = "mount:" + mount,
+            id = `${p.shipId}|${objectId}`;
+          ctx.db.shipComponentDamage.id.delete(id);
+          ctx.db.shipComponentDamage.insert({
+            ...{ id, shipId: p.shipId, objectId, performance },
+            ...{ hp: 1_000 * performance, maxHp: 1_000, state: "damaged" },
+            ...{ componentId: "reactor.md", catalog: "ship-components-v1@4" },
+            ...{ revision: 0n, updatedMicros: 0n },
+          });
+        }
+        for (const d of [...ctx.db.shipPowerDevice.by_ship.filter(p.shipId)])
+          ctx.db.shipPowerDevice.id.update({
+            ...d,
+            energyJ: 0,
+            running: d.mountId === "mount:reactor-2",
+          });
+        markShipSystemsDirty(ctx, p.shipId, "damage");
+      });
+      p.w.stepWorldTicks(1);
+      p.w.stepShipPowerTicks(2);
+      return currentShipPower({ db: p.db }, p.shipId)!.generationW;
+    };
+  const plain = given();
+  expect(plain).toBeGreaterThan(0);
+  push(p, "reactor-2");
+  expect(given() / plain).toBeCloseTo(ABILITY_RULES.pushed, 3);
+
+  const speed = (...pushed: string[]) => {
+    const p = world();
+    p.w.stepShipPowerTicks(40);
+    sitAtHelm(p);
+    push(p, ...pushed);
+    for (let i = 1n; i <= 20n; i++) {
+      p.call((ctx) =>
+        worldModule.setIntent(ctx, {
+          sequence: i,
+          ...{ throttle: 1, turn: 0, dx: 0, dy: 0, sprint: false },
+        }),
+      );
+      p.w.stepWorldTicks(1);
+    }
+    const { vx, vy } = shipMotionOf<ShipMotionRow>(p.db, p.shipId)!;
+    return Math.hypot(vx, vy);
+  };
+  const gain = speed("xl-p", "xl-s") / speed();
+  expect(gain).toBeGreaterThan(1.1);
+  expect(gain).toBeLessThan(1.3);
 });

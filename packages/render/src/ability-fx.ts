@@ -26,6 +26,7 @@ export const CUE_RINGS: Readonly<
   brace: { color: "#38a8ff", diameterM: 1.3 },
   "slow-dose": { color: "#2ff0a4", diameterM: 1.45 },
   "jury-rig": { color: "#ff9a2e", diameterM: 1.6 },
+  "push-it": { color: "#4fb4ff", diameterM: 1.6 },
   "map-swap": { color: "#b58cff", diameterM: 1.75 },
   // A bright line joins the body to everybody it works on.
   "cover-me": { color: "#ffd23f", diameterM: 1.9, line: true },
@@ -161,8 +162,17 @@ export function createAbilityFx(
 export interface FaultState {
   id: string;
   performance: number;
+  /** Somebody runs it above its limits (Push It). */
+  pushed?: true;
 }
-/** Fault Finder: damaged parts of the ship shine through walls, red when they are nearly gone. */
+const FAULT_COLORS = {
+  worn: "#ffa21f",
+  severe: "#ff3b30",
+  pushed: "#4fb4ff",
+} as const;
+type FaultLook = keyof typeof FAULT_COLORS;
+/** Fault Finder: damaged parts of the ship shine through walls, red when they are nearly gone.
+ * Pushed parts shine blue, for everybody who sees whoever pushes them. */
 export function createFaultGlow(
   scene: Scene,
   shipRoot: TransformNode,
@@ -174,21 +184,17 @@ export function createFaultGlow(
     | undefined,
   reducedMotion: () => boolean,
 ) {
-  const live = new Map<string, { box: Mesh; severe: boolean }>(),
-    materials = new Map<boolean, StandardMaterial>();
-  const materialOf = (severe: boolean) => {
-    let material = materials.get(severe);
+  const live = new Map<string, { box: Mesh; look: FaultLook }>(),
+    materials = new Map<FaultLook, StandardMaterial>();
+  const materialOf = (look: FaultLook) => {
+    let material = materials.get(look);
     if (!material) {
-      material = glowMaterial(
-        scene,
-        "fault-glow",
-        severe ? "#ff3b30" : "#ffa21f",
-      );
+      material = glowMaterial(scene, "fault-glow", FAULT_COLORS[look]);
       material.alpha = 0.3;
       material.disableDepthWrite = true;
       // Drawn over the walls that stand in front of it.
       material.depthFunction = Constants.ALWAYS;
-      materials.set(severe, material);
+      materials.set(look, material);
     }
     return material;
   };
@@ -202,14 +208,21 @@ export function createFaultGlow(
   return {
     sync(faults: readonly FaultState[]) {
       const current = new Map(
-        faults.map((fault) => [fault.id, fault.performance <= 0.25]),
+        faults.map((fault): [string, FaultLook] => [
+          fault.id,
+          fault.pushed
+            ? "pushed"
+            : fault.performance <= 0.25
+              ? "severe"
+              : "worn",
+        ]),
       );
-      for (const [id, { box, severe }] of live)
-        if (current.get(id) !== severe) {
+      for (const [id, { box, look }] of live)
+        if (current.get(id) !== look) {
           box.dispose();
           live.delete(id);
         }
-      for (const [id, severe] of current) {
+      for (const [id, look] of current) {
         const at = !live.has(id) && boundsOf(id);
         if (!at) continue;
         const box = CreateBox("fault-glow", { size: 1 }, scene),
@@ -218,10 +231,10 @@ export function createFaultGlow(
         box.position.set(mid(0), mid(1), mid(2));
         box.scaling.set(size(0), size(1), size(2));
         box.parent = shipRoot;
-        box.material = materialOf(severe);
+        box.material = materialOf(look);
         box.isPickable = false;
         setMeshRole(box, "effect");
-        live.set(id, { box, severe });
+        live.set(id, { box, look });
       }
     },
     get count() {

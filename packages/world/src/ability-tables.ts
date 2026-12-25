@@ -61,6 +61,20 @@ export const juryRig = table(
     untilMicros: t.u64(),
   },
 );
+/** Private (#471): a part that runs above its limits, named like its `ship_component_damage` row. */
+export const pushedPart = table(
+  {
+    name: "pushed_part",
+    indexes: [{ accessor: "by_ship", algorithm: "btree", columns: ["shipId"] }],
+  },
+  {
+    id: t.string().primaryKey(),
+    shipId: t.string(),
+    objectId: t.string(),
+    characterId: t.string(),
+    untilMicros: t.u64(),
+  },
+);
 /** Private (#471): the shield side a ship charges first. */
 export const shieldFocus = table(
   { name: "shield_focus" },

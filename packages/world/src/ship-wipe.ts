@@ -58,6 +58,7 @@ export const WIPED_SHIP_TABLES = [
   "constructionFlightDamageEvent",
   "shipComponentDamage",
   "juryRig",
+  "pushedPart",
   "shieldFocus",
   "engineVent",
   "shipVoxelDamage",

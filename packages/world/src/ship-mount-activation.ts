@@ -98,7 +98,8 @@ import { shipPrefabBinding, type ShipPrefabBinding } from "./ship-logic";
 import { isShipLockedInTransit } from "./transit-gate";
 import { ownGameShipAccess } from "./game-ship-access-authority";
 import { shipsActivelyDocked } from "./eva-docking";
-import { effectsOf } from "./ability-state";
+import { ABILITY_RULES } from "@sidereal/content/progression";
+import { effectsOf, pushedParts } from "./ability-state";
 import { rememberedSight, saveSight } from "./scanner-sight";
 import { drivesOf } from "./ship-running";
 import {
@@ -1892,6 +1893,7 @@ function fittedSignature(
     !ctx.db.constructionFlightDirty.shipId.find(id)
       ? drivesOf(ctx.db, id)
       : undefined;
+  const pushed = pushedParts(ctx.db, id);
   const demand = power?.demandW ?? 0;
   const load = demand > 0 ? Math.min(1, (power?.generationW ?? 0) / demand) : 0;
   for (const mount of target.doc.mounts) {
@@ -1903,8 +1905,11 @@ function fittedSignature(
         ? remainingWeaponHeat(cycle, now, weaponCycle(part).coolingW)
         : 0;
     const online = supply["mount:" + mount.id] ?? 0;
+    const into = pushed.has("mount:" + mount.id)
+      ? { mass: 0, thermal: 0, em: 0 }
+      : signature;
     addComponentSignature(
-      signature,
+      into,
       part,
       online,
       part.propulsion
@@ -1916,6 +1921,10 @@ function fittedSignature(
             : load,
       heat,
     );
+    if (into === signature) continue;
+    signature.mass += into.mass;
+    signature.thermal += into.thermal * ABILITY_RULES.pushSignal;
+    signature.em += into.em * ABILITY_RULES.pushSignal;
   }
   return signature;
 }

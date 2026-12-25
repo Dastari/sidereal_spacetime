@@ -380,6 +380,27 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     live: true,
   },
   {
+    id: "push-it",
+    branch: "engineering",
+    name: "Push It",
+    cost: 1,
+    text: "Run a reactor, shield generator or engine beside you at 125% for 20 seconds. It loses 2% of its health each second.",
+    why: "You decide what the ship can spare.",
+    needs: ["fault-finder"],
+    live: true,
+  },
+  {
+    id: "push-it+",
+    branch: "engineering",
+    name: "Push It, mastered",
+    cost: 2,
+    text: "The two nearest at once, from anywhere aboard.",
+    why: "",
+    needs: ["push-it"],
+    masters: "push-it",
+    live: true,
+  },
+  {
     id: "strong-back",
     branch: "industry",
     name: "Strong Back",
@@ -461,6 +482,13 @@ export const ABILITIES: readonly AbilityDefinition[] = Object.freeze([
     waitMs: 60_000,
   },
   {
+    id: "push-it",
+    name: "Push It",
+    seat: "foot",
+    lastsMs: 20_000,
+    waitMs: 60_000,
+  },
+  {
     id: "map-swap",
     name: "Map Swap",
     seat: "foot",
@@ -523,6 +551,14 @@ export const ABILITY_RULES = Object.freeze({
   riggedDestroyed: 0.5,
   rigDestroyedMs: 30_000,
   rigSpent: 0.25,
+  /** Push It: output of a pushed part, health it loses each second, the health where it ends, how
+   * much more it gives away on scanners, and how many parts it works on. */
+  pushed: 1.25,
+  pushWear: 0.02,
+  pushStops: 0.25,
+  pushSignal: 1.5,
+  pushes: 1,
+  pushesMastered: 2,
   /** Engine health lost each second past the heat limit, and where Redline stops. */
   redlineWear: 0.02,
   redlineStops: 0.25,

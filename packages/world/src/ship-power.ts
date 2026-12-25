@@ -1,3 +1,5 @@
+import { ABILITY_RULES } from "@sidereal/content/progression";
+import { pushedParts } from "./ability-state";
 import { prepareRepairBays } from "./repair-bay";
 import { isRunningDark } from "./ship-running-dark";
 import {
@@ -1145,6 +1147,7 @@ export function stepShipPower(
       (id) =>
         (compiled.input.performance?.[id] ?? 1) === 1 && (supply[id] ?? 0) >= 1,
     );
+    const pushed = pushedParts(ctx.db, shipId);
     let capacityHp = 0,
       rechargePerS = 0,
       delayS = 0,
@@ -1163,7 +1166,10 @@ export function stepShipPower(
       capacityHp += shield.capacityHp * condition;
       if (ready) {
         generator = true;
-        rechargePerS += shield.rechargePerS * condition;
+        rechargePerS +=
+          shield.rechargePerS *
+          condition *
+          (pushed.has(d.id) ? ABILITY_RULES.pushed : 1);
         delayS = Math.max(delayS, shield.rechargeDelayS);
       }
     }
@@ -1835,6 +1841,10 @@ function prepareShipPowerDevices(
       d.generationW = d.demandW = d.idleW = 0;
     }
   }
+  const pushed = pushedParts(db, shipId);
+  if (pushed.size)
+    for (const d of devices)
+      if (pushed.has(d.id)) d.generationW *= ABILITY_RULES.pushed;
   return { fuel, devices, isolated };
 }
 

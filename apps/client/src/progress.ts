@@ -104,6 +104,13 @@ export function createAbilityClock(
   };
 }
 
+/** The parts of this ship that somebody aboard runs above their limits. */
+export const pushedParts = (
+  cues: Iterable<{ ability: string; target: string }>,
+) =>
+  [...cues].flatMap(({ ability, target }) =>
+    ability === "push-it" && target ? target.split(",") : [],
+  );
 /** Whoever stands near enough and offers a map of this system. The server checks it again. */
 export function mapOffer(
   cues: Iterable<{ characterId: string; ability: string; target: string }>,
