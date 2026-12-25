@@ -61,6 +61,7 @@ import CommitShipServiceGraphReducer from "../commit_ship_service_graph_reducer"
 import CreateCrewCharacterReducer from "../create_crew_character_reducer";
 import CycleShipVentReducer from "../cycle_ship_vent_reducer";
 import DeliverHullPlanTrialReducer from "../deliver_hull_plan_trial_reducer";
+import DeliverStationOrderReducer from "../deliver_station_order_reducer";
 import DestroyInventoryItemReducer from "../destroy_inventory_item_reducer";
 import DetachEvaTetherReducer from "../detach_eva_tether_reducer";
 import DeveloperChangeReducer from "../developer_change_reducer";
@@ -256,6 +257,7 @@ import SwitchConstructionReviewReducer from "../switch_construction_review_reduc
 import TakeAllInventoryItemsReducer from "../take_all_inventory_items_reducer";
 import TakeApartInventoryItemReducer from "../take_apart_inventory_item_reducer";
 import TakeStationJobReducer from "../take_station_job_reducer";
+import TakeStationOrderReducer from "../take_station_order_reducer";
 import TransferBetweenContainersReducer from "../transfer_between_containers_reducer";
 import TransferInventoryItemReducer from "../transfer_inventory_item_reducer";
 import TransferLiquidReducer from "../transfer_liquid_reducer";
@@ -329,6 +331,7 @@ export type CommitShipServiceGraphParams = __Infer<typeof CommitShipServiceGraph
 export type CreateCrewCharacterParams = __Infer<typeof CreateCrewCharacterReducer>;
 export type CycleShipVentParams = __Infer<typeof CycleShipVentReducer>;
 export type DeliverHullPlanTrialParams = __Infer<typeof DeliverHullPlanTrialReducer>;
+export type DeliverStationOrderParams = __Infer<typeof DeliverStationOrderReducer>;
 export type DestroyInventoryItemParams = __Infer<typeof DestroyInventoryItemReducer>;
 export type DetachEvaTetherParams = __Infer<typeof DetachEvaTetherReducer>;
 export type DeveloperChangeParams = __Infer<typeof DeveloperChangeReducer>;
@@ -524,6 +527,7 @@ export type SwitchConstructionReviewParams = __Infer<typeof SwitchConstructionRe
 export type TakeAllInventoryItemsParams = __Infer<typeof TakeAllInventoryItemsReducer>;
 export type TakeApartInventoryItemParams = __Infer<typeof TakeApartInventoryItemReducer>;
 export type TakeStationJobParams = __Infer<typeof TakeStationJobReducer>;
+export type TakeStationOrderParams = __Infer<typeof TakeStationOrderReducer>;
 export type TransferBetweenContainersParams = __Infer<typeof TransferBetweenContainersReducer>;
 export type TransferInventoryItemParams = __Infer<typeof TransferInventoryItemReducer>;
 export type TransferLiquidParams = __Infer<typeof TransferLiquidReducer>;

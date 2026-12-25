@@ -5,12 +5,27 @@
 import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import type world from "../index";
 import { canTakeQuest } from "@sidereal/scripting/rules";
+import { orderPeople } from "../station-orders";
 import { stationPlaceOf } from "../station-visit";
 import { runningQuests } from "./definitions";
 import { factsOf, type Context } from "./facts";
 import { questStateOf } from "./quests";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+
+interface Entry {
+  npcId: string;
+  name: string;
+  ready: boolean;
+}
+const same = (a: readonly Entry[], b: readonly Entry[]) =>
+  a.length === b.length &&
+  a.every(
+    (one, i) =>
+      one.npcId === b[i]!.npcId &&
+      one.name === b[i]!.name &&
+      one.ready === b[i]!.ready,
+  );
 
 /** Looks again for one player. Writes only when something is different. */
 export function refreshStationWork(ctx: Context, characterId: string) {
@@ -37,19 +52,15 @@ export function refreshStationWork(ctx: Context, characterId: string) {
       return ready || canTakeQuest(state)
         ? [{ npcId: rule.giver, name: rule.name, ready }]
         : [];
-    });
+    }),
+    orders = orderPeople(ctx, characterId, stationId);
   if (
     old?.stationId === stationId &&
-    old.people.length === people.length &&
-    old.people.every(
-      (one, i) =>
-        one.npcId === people[i]!.npcId &&
-        one.name === people[i]!.name &&
-        one.ready === people[i]!.ready,
-    )
+    same(old.people, people) &&
+    same(old.orders ?? [], orders)
   )
     return;
-  const row = { characterId, owner, stationId, people };
+  const row = { characterId, owner, stationId, people, orders };
   if (old) ctx.db.stationWork.characterId.update(row);
   else ctx.db.stationWork.insert(row);
 }
@@ -68,6 +79,16 @@ export const leaveStationWork = (
 };
 export const ownStationWork = (ctx: ReadContext) =>
   [...(ctx.db.stationWork?.by_owner.filter(ctx.sender) ?? [])].flatMap(
-    ({ people }) =>
-      people.map((one, n) => ({ id: `${n}|${one.npcId}`, ...one })),
+    ({ people, orders }) => [
+      ...people.map((one, n) => ({
+        id: `${n}|${one.npcId}`,
+        ...one,
+        order: false,
+      })),
+      ...orders.map((one) => ({
+        id: `order|${one.npcId}`,
+        ...one,
+        order: true,
+      })),
+    ],
   );

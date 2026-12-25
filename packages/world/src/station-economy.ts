@@ -35,6 +35,7 @@ import {
   tradedShelves,
   purseAfterSale,
   purseNow,
+  purseRoom,
   residentsBuy,
   shelfNow,
   type Shelf,
@@ -117,6 +118,8 @@ export interface StockEvent {
   /** Credits that a player paid to a shop, or got from it. */
   spent?: bigint;
   paid?: bigint;
+  /** Money that was set aside for an order and was not needed (#1438). */
+  back?: bigint;
 }
 type Line = (string | number | null)[];
 
@@ -134,7 +137,8 @@ function record(
   const paid = event.paid ?? 0n;
   if (paid > purse.credits)
     throw new SenderError("The shops here have no money left for that");
-  const after = purseAfterSale(purse, event.spent ?? 0n) - paid;
+  const sold = purseAfterSale(purse, event.spent ?? 0n) - paid;
+  const after = sold + (event.back ? purseRoom(sold, event.back) : 0n);
   const movements = (old?.movements ?? 0n) + 1n;
   const row = {
     stationId,
@@ -341,7 +345,7 @@ function works(ctx: Context, stationId: string, planId: string) {
 }
 
 /** Stations with shops: the hosted ones, and the test place of a private database. */
-function* tradingStations(ctx: Context) {
+export function* tradingStations(ctx: Context) {
   const trades = (planId: string) =>
     STATION_SHOPS.some((shop) => shop.planId === planId);
   for (const { stationId, planId } of ctx.db.stationPlanHost.iter())

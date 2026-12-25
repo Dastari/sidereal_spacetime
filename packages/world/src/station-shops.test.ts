@@ -31,7 +31,16 @@ import {
   visibleStationShops,
 } from "./station-shops";
 import { fitSilencer } from "./silencers";
-import { setUpShelves } from "./station-economy";
+import { moveStock, setUpShelves, shopPurse } from "./station-economy";
+import {
+  deliverStationOrder,
+  orderPeople,
+  stepStationOrders,
+  takeStationOrder,
+  visibleStationOrders,
+} from "./station-orders";
+import { abandonQuest, ownQuests } from "./rules/quests";
+import { bulkOffers } from "@sidereal/sim/station-shops";
 import { changeMoney } from "./wallet";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 const KEYSTONE = { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH };
@@ -57,7 +66,11 @@ function table(primary: string, indexes: Record<string, string> = {}) {
     t[name] = {
       filter: (v: any) =>
         [...rows.values()].filter((r) =>
-          v?.isEqual ? v.isEqual(r[column]) : r[column] === v,
+          v?.isEqual
+            ? v.isEqual(r[column])
+            : v?.to
+              ? r[column] > v.from.value && r[column] <= v.to.value
+              : r[column] === v,
         ),
     };
   return t;
@@ -103,6 +116,11 @@ function fixture() {
     stationEconomy: table("stationId"),
     stationDelivery: table("id"),
     stationStockChange: table("id"),
+    stationOrder: table("id", {
+      ...mine,
+      by_station: "stationId",
+      by_ends: "endsMicros",
+    }),
     armouryCopy: table("itemId", mine),
     itemRoll: table("itemId"),
     itemOrigin: table("eventKey"),
@@ -822,6 +840,154 @@ describe("station shops", () => {
       expect(() => f.buy("hull-and-paint", "iron-ore", 1, 5)).toThrow(
         /does not sell/,
       );
+    });
+    describe("what the station asks for (#1438)", () => {
+      const HOUR = 60n * MINUTE,
+        PURSE = 8_000n;
+      const other = Identity.fromString("3".repeat(64));
+      let op = 0;
+      const request = (orderId: string) => ({
+        orderId,
+        operationId: `o-${++op}`,
+      });
+      const rival = () => ({ ...f.ctx, sender: other });
+      const pass = (micros: bigint) => {
+        const { timestamp } = f.ctx,
+          before = timestamp.microsSinceUnixEpoch;
+        timestamp.microsSinceUnixEpoch += micros;
+        stepStationOrders(f.ctx, before);
+      };
+      const board = (ctx = f.ctx) => visibleStationOrders(ctx);
+      const purse = () =>
+        shopPurse(f.ctx, "test:keystone", f.ctx.timestamp.microsSinceUnixEpoch);
+      const aboard = (
+        definitionId: string,
+        kg: number,
+        containerId: string,
+      ) => {
+        for (let i = 0; i < kg / 10; i++)
+          f.db.inventoryItem.insert({
+            ...{ id: `load-${++op}`, definitionId, equipmentSlot: "" },
+            ...{ x: i, y: 0, rotated: false, quantity: 10 },
+            ...{ characterId: "", containerId },
+          });
+      };
+      beforeEach(() => {
+        f.db.character.insert({
+          ...f.db.character.id.find("me"),
+          ...{ id: "rival", owner: other },
+        });
+        dock();
+        pass(HOUR);
+      });
+      const first = () => board().sort((a, b) => (a.id < b.id ? -1 : 1))[0]!;
+
+      it("one player takes an order, the other hears of it, and the money waits for the goods", () => {
+        // The metal shelves are full in this place: only the smelter lacks everything.
+        const order = first();
+        expect(board()).toHaveLength(4);
+        expect(f.shelf(order.shopId, order.definitionId)).toBe(0);
+        const before = purse();
+        takeStationOrder(f.ctx, request(order.id));
+        expect(purse()).toBe(before - order.credits);
+        expect(board().find((o) => o.id === order.id)?.state).toBe("mine");
+        expect(board(rival()).find((o) => o.id === order.id)?.state).toBe(
+          "taken",
+        );
+        expect(() => takeStationOrder(rival(), request(order.id))).toThrow(
+          /Somebody else/,
+        );
+        // One at a time.
+        const next = board().find((o) => o.state === "open")!;
+        expect(() => takeStationOrder(f.ctx, request(next.id))).toThrow(
+          /give that order up/,
+        );
+        expect(ownQuests(f.ctx)).toMatchObject([
+          { questId: `order:${order.id}`, state: "active", leadsTo: "" },
+        ]);
+        expect(ownQuests(rival())).toEqual([]);
+
+        aboard(order.definitionId, order.quantity - 10, "crate-wren");
+        expect(() => deliverStationOrder(f.ctx, request(order.id))).toThrow(
+          /kg are on the cargo grid/,
+        );
+        aboard(order.definitionId, 20, "crate-wren");
+        expect(ownQuests(f.ctx)[0]).toMatchObject({
+          state: "ready",
+          leadsTo: `person:keystone.${order.shopId}`,
+        });
+        expect(orderPeople(f.ctx, "me", "test:keystone")).toMatchObject([
+          { npcId: `keystone.${order.shopId}`, ready: true },
+        ]);
+        const credits = f.credits(),
+          held = purse(),
+          done = request(order.id);
+        deliverStationOrder(f.ctx, done);
+        deliverStationOrder(f.ctx, done);
+        expect(f.credits()).toBe(credits + order.credits);
+        expect(purse()).toBe(held);
+        expect(f.shelf(order.shopId, order.definitionId)).toBe(order.quantity);
+        // Only what was ordered is gone.
+        expect(f.items(order.definitionId).map((i: any) => i.quantity)).toEqual(
+          [10],
+        );
+        expect(ownQuests(f.ctx)).toEqual([]);
+        expect(board().some((o) => o.id === order.id)).toBe(false);
+      });
+      it("goods beside the cargo grid do not count, and the refusal says where they are", () => {
+        const order = first();
+        takeStationOrder(f.ctx, request(order.id));
+        aboard(order.definitionId, order.quantity, "crate-wren");
+        offGrid("locker");
+        const mine = board().find((o) => o.state === "mine")!;
+        expect(mine).toMatchObject({
+          have: 0,
+          refusal: expect.stringMatching(/^In Hold.*cargo grid$/),
+        });
+        expect(() => deliverStationOrder(f.ctx, request(order.id))).toThrow(
+          /^In Hold.*cargo grid$/,
+        );
+      });
+      it("an order given up is free again, and one that is too late gives the money back", () => {
+        const order = first(),
+          before = purse();
+        takeStationOrder(f.ctx, request(order.id));
+        abandonQuest(f.ctx, { questId: `order:${order.id}` });
+        expect(purse()).toBe(before);
+        takeStationOrder(rival(), request(order.id));
+        expect(board().find((o) => o.id === order.id)?.state).toBe("taken");
+        pass(6n * HOUR - 1n);
+        expect(ownQuests(rival())[0]).toMatchObject({ state: "active" });
+        pass(1_000_000n);
+        expect(ownQuests(rival())[0]).toMatchObject({
+          state: "failed",
+          failed: "time",
+        });
+        expect(board().some((o) => o.id === order.id)).toBe(false);
+        aboard(order.definitionId, order.quantity, "crate-wren");
+        expect(() => deliverStationOrder(rival(), request(order.id))).toThrow(
+          /no such order/,
+        );
+        expect(purse()).toBeGreaterThanOrEqual(PURSE);
+        abandonQuest(rival(), { questId: `order:${order.id}` });
+        expect(ownQuests(rival())).toEqual([]);
+      });
+      it("an order nobody took goes away once the shelf is filled some other way", () => {
+        const order = first(),
+          shop = stationShop(order.shopId)!,
+          offer = bulkOffers(shop).find(
+            (o) => o.definitionId === order.definitionId,
+          )!;
+        moveStock(f.ctx, "test:keystone", {
+          ...{ kind: "test", ref: "t" },
+          moves: [{ shop, offer, ware: offer, change: offer.full }],
+        });
+        pass(MINUTE);
+        expect(board().some((o) => o.id === order.id)).toBe(false);
+        expect(() => takeStationOrder(f.ctx, request(order.id))).toThrow(
+          /not on the board/,
+        );
+      });
     });
     it("ore beside the cargo grid stays, and the shop says where it is", () => {
       dock();

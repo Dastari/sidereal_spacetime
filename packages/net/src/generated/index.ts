@@ -89,6 +89,7 @@ import CommitShipServiceGraphReducer from "./commit_ship_service_graph_reducer";
 import CreateCrewCharacterReducer from "./create_crew_character_reducer";
 import CycleShipVentReducer from "./cycle_ship_vent_reducer";
 import DeliverHullPlanTrialReducer from "./deliver_hull_plan_trial_reducer";
+import DeliverStationOrderReducer from "./deliver_station_order_reducer";
 import DestroyInventoryItemReducer from "./destroy_inventory_item_reducer";
 import DetachEvaTetherReducer from "./detach_eva_tether_reducer";
 import DeveloperChangeReducer from "./developer_change_reducer";
@@ -284,6 +285,7 @@ import SwitchConstructionReviewReducer from "./switch_construction_review_reduce
 import TakeAllInventoryItemsReducer from "./take_all_inventory_items_reducer";
 import TakeApartInventoryItemReducer from "./take_apart_inventory_item_reducer";
 import TakeStationJobReducer from "./take_station_job_reducer";
+import TakeStationOrderReducer from "./take_station_order_reducer";
 import TransferBetweenContainersReducer from "./transfer_between_containers_reducer";
 import TransferInventoryItemReducer from "./transfer_inventory_item_reducer";
 import TransferLiquidReducer from "./transfer_liquid_reducer";
@@ -528,6 +530,7 @@ import VisibleStationGatesRow from "./visible_station_gates_table";
 import VisibleStationHatchesRow from "./visible_station_hatches_table";
 import VisibleStationInstancesRow from "./visible_station_instances_table";
 import VisibleStationLiftsRow from "./visible_station_lifts_table";
+import VisibleStationOrdersRow from "./visible_station_orders_table";
 import VisibleStationPurseRow from "./visible_station_purse_table";
 import VisibleStationSectionsRow from "./visible_station_sections_table";
 import VisibleStationShopsRow from "./visible_station_shops_table";
@@ -1990,6 +1993,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleStationLiftsRow),
+  visibleStationOrders: __table({
+    name: 'visible_station_orders',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleStationOrdersRow),
   visibleStationPurse: __table({
     name: 'visible_station_purse',
     indexes: [
@@ -2105,6 +2115,7 @@ const reducersSchema = __reducers(
   __reducerSchema("create_crew_character", CreateCrewCharacterReducer),
   __reducerSchema("cycle_ship_vent", CycleShipVentReducer),
   __reducerSchema("deliver_hull_plan_trial", DeliverHullPlanTrialReducer),
+  __reducerSchema("deliver_station_order", DeliverStationOrderReducer),
   __reducerSchema("destroy_inventory_item", DestroyInventoryItemReducer),
   __reducerSchema("detach_eva_tether", DetachEvaTetherReducer),
   __reducerSchema("developer_change", DeveloperChangeReducer),
@@ -2300,6 +2311,7 @@ const reducersSchema = __reducers(
   __reducerSchema("take_all_inventory_items", TakeAllInventoryItemsReducer),
   __reducerSchema("take_apart_inventory_item", TakeApartInventoryItemReducer),
   __reducerSchema("take_station_job", TakeStationJobReducer),
+  __reducerSchema("take_station_order", TakeStationOrderReducer),
   __reducerSchema("transfer_between_containers", TransferBetweenContainersReducer),
   __reducerSchema("transfer_inventory_item", TransferInventoryItemReducer),
   __reducerSchema("transfer_liquid", TransferLiquidReducer),

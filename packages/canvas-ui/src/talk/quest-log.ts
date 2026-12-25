@@ -85,7 +85,7 @@ const ROW = 62,
   WORK_ROW = 52,
   /** The line above the work of the station. */
   HEAD = 34;
-const timeLeft = (s: number) =>
+export const timeLeft = (s: number) =>
   s >= 3600
     ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min left`
     : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")} left`;

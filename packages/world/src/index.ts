@@ -654,6 +654,11 @@ import * as lawAnswer from "./law-answer";
 import * as substances from "./substances";
 import { ownStationFreight as ownStationFreightRows } from "./station-freight";
 import * as stationJobs from "./station-jobs";
+import * as stationOrders from "./station-orders";
+import {
+  stationOrder,
+  visibleStationOrderProjection,
+} from "./station-orders-tables";
 import * as shipBuilding from "./ship-build";
 import * as shipBuildQueueOps from "./ship-build-queue";
 import * as hullPlansOps from "./hull-plans";
@@ -1285,6 +1290,7 @@ const db = schema(
     stationDelivery,
     stationDeliveryShip,
     stationYard,
+    stationOrder,
     stationStockChange,
     stationFreight,
     stationFreightOrigin,
@@ -2335,6 +2341,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     });
     const shipCountBeforeEconomy = ctx.db.ship.count();
     stepStationEconomy(ctx, previous?.last);
+    stationOrders.stepStationOrders(ctx, previous?.last);
     stepDeliveryShips(ctx, previous?.last);
     if (ctx.db.ship.count() !== shipCountBeforeEconomy) {
       shipExistsCache.clear();
@@ -5934,6 +5941,20 @@ export const sellBulkGoods = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(bulkSale.sellBulkGoods), true),
+);
+/** Additive (#1438): what the shops in this room ask players to bring. */
+export const visibleStationOrders = db.view(
+  { name: "visible_station_orders", public: true },
+  t.array(visibleStationOrderProjection),
+  auth.gameView(stationOrders.visibleStationOrders),
+);
+export const takeStationOrder = db.reducer(
+  { orderId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(stationOrders.takeStationOrder), true),
+);
+export const deliverStationOrder = db.reducer(
+  { orderId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(stationOrders.deliverStationOrder), true),
 );
 /** Additive (#1036): buy a finished ship at the counter of the yard. */
 export const buyYardShip = db.reducer(

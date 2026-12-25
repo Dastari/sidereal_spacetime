@@ -269,7 +269,10 @@ export function createQuests(host: QuestHost) {
     // Before the server has sent the quests there is no telling that there are none.
     if (!station || !owner || !host.newcomer?.() || rows().some(goesOn))
       return void (nextWork = undefined);
-    const people = [...marks()].flatMap(([id, ready]) => (ready ? [] : [id])),
+    // Hauling ore is nothing for somebody's first day.
+    const people = workRows().flatMap(({ npcId, ready, order }) =>
+        ready || order ? [] : [npcId],
+      ),
       metres = (id: string) => {
         const at = npcPlaces(station).get(id);
         return at && at.deck === spot.deck

@@ -41,6 +41,7 @@ import {
 import { BUILD_MACHINES } from "./factory-build";
 import type { CharacterEffects } from "./progression";
 import { askPrice, payPrice } from "./station-economy";
+import { orderWorth } from "./station-orders";
 import {
   bulkOffers,
   bulkWorth,
@@ -298,9 +299,12 @@ export function economyRules(): EconomyRules {
           )
         : 0;
     if (gets) sell.set(d.id, gets);
-    // Ore and metal by the kilogram, without rounding.
+    // Ore and metal by the kilogram, without rounding: over the counter, or for an order (#1438).
     else if (bulk.has(d.id))
-      sell.set(d.id, bulkWorth(d)! * SHOP_PRICES.pay.empty);
+      sell.set(
+        d.id,
+        Math.max(bulkWorth(d)! * SHOP_PRICES.pay.empty, orderWorth(d)),
+      );
   }
   return { buy, make, apart, sell, resell };
 }

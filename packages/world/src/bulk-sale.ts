@@ -55,23 +55,69 @@ const canGo = (ctx: Pick<ReadContext, "db">, item: Item) =>
   !ctx.db.itemBinding?.itemId.find(item.id) &&
   !ctx.db.inventoryItemPin.itemId.find(item.id)?.source.startsWith("lent:");
 
+/** Goods of the player in the containers on the cargo grid of a ship. */
+export const goodsOnGrid = (ctx: Pick<ReadContext, "db">, shipId: string) =>
+  gridStorageOf(ctx.db, shipId).flatMap(({ container }) =>
+    [...ctx.db.inventoryItem.by_container.filter(container.id)]
+      .filter((item) => canGo(ctx, item))
+      .map((item): Held => ({ item, shipId })),
+  );
+interface Held {
+  item: Item;
+  /** Undefined for what they carry. */
+  shipId: string | undefined;
+}
+export const unitsIn = (held: readonly Held[]) =>
+  held.reduce((sum, { item }) => sum + unitsOf(item), 0);
+
 /** Everything the player could sell here, the ships first. */
 function heldBy(ctx: ReadContext, actor: Actor, stationId: string) {
   const inShips = ownShipsHere(ctx, actor, stationId).flatMap((shipId) =>
-    gridStorageOf(ctx.db, shipId).flatMap(({ container }) =>
-      [...ctx.db.inventoryItem.by_container.filter(container.id)].map(
-        (item) => ({ item, shipId }),
-      ),
-    ),
+    goodsOnGrid(ctx, shipId),
   );
   const a = access(ctx);
   const carried = (a?.data.items ?? [])
-    .filter((item) => a!.carriedContainer(item.containerId))
-    .map((item) => ({ item, shipId: undefined }));
-  return {
-    a,
-    held: [...inShips, ...carried].filter(({ item }) => canGo(ctx, item)),
-  };
+    .filter((item) => a!.carriedContainer(item.containerId) && canGo(ctx, item))
+    .map((item): Held => ({ item, shipId: undefined }));
+  return { a, held: [...inShips, ...carried] };
+}
+
+/** Hands so many of them over. Returns how many of those came out of a shop, and whether the player
+ * carried some. */
+export function handOver(
+  ctx: Context,
+  actor: Actor,
+  held: readonly Held[],
+  quantity: number,
+  causationId: string,
+) {
+  const { db } = ctx,
+    now = ctx.timestamp.microsSinceUnixEpoch;
+  const touched = new Map<string, string | undefined>();
+  let left = quantity,
+    bought = 0;
+  for (const { item, shipId } of held) {
+    if (!left) break;
+    const units = Math.min(left, unitsOf(item));
+    left -= units;
+    touched.set(item.containerId, shipId);
+    if (db.inventoryItemPin.itemId.find(item.id)?.source === SHOP_ITEM_SOURCE)
+      bought += units;
+    if (units === unitsOf(item) && shipId)
+      db.inventoryItemMembership.itemId.delete(item.id);
+    spendItemUnit(ctx, item, { causationId, actorId: actor.id }, "sold", units);
+  }
+  for (const [containerId, shipId] of touched)
+    if (shipId) {
+      bumpContainerRevision(
+        ctx,
+        resolveContainerAccess(ctx, actor, containerId, now),
+        now,
+        new Set(),
+      );
+      markShipFlightDirty(ctx, shipId);
+    }
+  return { bought, carried: [...touched.values()].includes(undefined) };
 }
 
 export function ownBulkOffers(ctx: ReadContext) {
@@ -154,38 +200,14 @@ export function sellBulkGoods(
 
   const { a, held: all } = heldBy(ctx, actor, stationId);
   const held = all.filter(({ item }) => item.definitionId === definitionId);
-  if (held.reduce((sum, { item }) => sum + unitsOf(item), 0) < quantity)
+  if (unitsIn(held) < quantity)
     fail(
       ownShipsHere(ctx, actor, stationId)
         .map((id) => goodsNotOnGrid(db, id, (other) => other === definitionId))
         .find((text) => text) ?? "You do not have that many here",
     );
-  const cause = { causationId: receipt.id, actorId: actor.id };
-  const touched = new Map<string, string | undefined>();
-  let left = quantity,
-    bought = 0;
-  for (const { item, shipId } of held) {
-    if (!left) break;
-    const units = Math.min(left, unitsOf(item));
-    left -= units;
-    touched.set(item.containerId, shipId);
-    if (db.inventoryItemPin.itemId.find(item.id)?.source === SHOP_ITEM_SOURCE)
-      bought += units;
-    if (units === unitsOf(item) && shipId)
-      db.inventoryItemMembership.itemId.delete(item.id);
-    spendItemUnit(ctx, item, cause, "sold", units);
-  }
-  for (const [containerId, shipId] of touched)
-    if (shipId) {
-      bumpContainerRevision(
-        ctx,
-        resolveContainerAccess(ctx, actor, containerId, now),
-        now,
-        new Set(),
-      );
-      markShipFlightDirty(ctx, shipId);
-    }
-  if (a && [...touched.values()].includes(undefined)) {
+  const { bought, carried } = handOver(ctx, actor, held, quantity, receipt.id);
+  if (a && carried) {
     synchronizeLegacyInventory(ctx, actor.id, a.data);
     const state = db.inventoryState.characterId.find(actor.id)!;
     db.inventoryState.characterId.update({

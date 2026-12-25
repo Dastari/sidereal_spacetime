@@ -39,6 +39,7 @@
     "./gun-looks": "./src/gun-looks.ts",
     "./item-effects": "./src/item-effects.ts",
     "./station-jobs": "./src/station-jobs.ts",
+    "./station-orders": "./src/station-orders.ts",
     "./station-alarm-rooms": "./src/station-alarm-rooms.ts",
     "./station-shops": "./src/station-shops.ts",
     "./station-yard": "./src/station-yard.ts",
