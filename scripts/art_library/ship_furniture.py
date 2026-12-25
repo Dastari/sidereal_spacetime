@@ -104,7 +104,7 @@ SHIP = {
 }  # fmt: skip
 STORAGE = ("cabin.locker.suit", "cabin.locker.gun")
 # Models of designs that have another name: the lounge sofa where a ship has 0.875 m for it, and the wall locker.
-PLAIN = {"cabin.sofa.3": "Straight sofa for three", "cabin.locker.gear": "Gear locker", "props_bridge.command_station": "Command station", "props_lounge.shelf_unit": "Wall shelf"}
+PLAIN = {"cabin.sofa.3": "Straight sofa for three", "cabin.locker.gear": "Gear locker", "props_lounge.shelf_unit": "Wall shelf"}
 
 
 def build(design):

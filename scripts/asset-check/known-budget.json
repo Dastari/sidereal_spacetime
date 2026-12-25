@@ -335,6 +335,9 @@
   "prop.cabin.tree": {
     "triangles": 4184
   },
+  "prop.props_bridge.command_station": {
+    "triangles": 12478
+  },
   "prop.props_lounge.crew_chibi": {
     "triangles": 6796
   },

@@ -1,63 +1,18 @@
-"""Two pieces of the first Wayfarer in the drawing of the newer ships: the pilot's command station and the wall shelf
-that other ships carry too. ship_furniture.py writes them. Each keeps the box, the origin and the way it faces of the
-piece it replaces, so the layouts, the collision and the pilot's chair stay as they are.
+"""The wall shelf of the first Wayfarer, which other ships carry too, in the drawing of the newer ships.
+ship_furniture.py writes it. It keeps the box, the origin and the way it faces of the piece it replaces, so the
+layouts and the collision stay as they are.
 
-The drawings here are already in the frame of the ship (front to +Y); `turned` in ship_paint.py turns them back."""
+The drawing here is already in the frame of the ship (front to +Y); `turned` in ship_paint.py turns it back."""
 
 from math import cos, pi, sin
 
-from cabin import BLUE, book, mug, post, pot_plant
-from forms import fitting, strip
+from cabin import BLUE, book, mug, pot_plant
+from forms import fitting
 from green import leaf
 
-STEP = 0.10
-# Origin at the middle of the chair, the bow to +Y.
-OUTLINE = [(-1.84, -0.93), (1.84, -0.93), (1.84, 0.40), (1.62, 1.02), (1.10, 1.50), (0.50, 1.62), (-0.50, 1.62), (-1.10, 1.50), (-1.62, 1.02), (-1.84, 0.40)]
 BOX = {
-    "props_bridge.command_station": ([-1.892649, -0.99, 0], [1.892648, 1.64, 1.387481]),
     "props_lounge.shelf_unit": ([-0.6, 0, 0], [0.6, 0.362, 1.0]),
 }
-
-
-def shrink(by):
-    return [(x * (1 - by / 1.84), 0.345 + (y - 0.345) * (1 - by / 1.27)) for x, y in OUTLINE]
-
-
-@fitting("props_bridge.command_station", (3.785, 3.28, 1.387), "Command station: a low step with a round desk of eleven screens before the pilot's chair", "cabin")
-def _(p):
-    with p.at(0, 0, 0, pi):
-        # The step: a pale rim, a dark floor to stand on, light all round.
-        p.loft("dark", [(0, shrink(0.05)), (0.035, shrink(0.05))], 0, skip="ud")
-        p.loft("primary", [(0.03, OUTLINE), (STEP, OUTLINE)], 0.016, 1)
-        for i in range(len(OUTLINE)):
-            strip(p, "emit_a", OUTLINE[i - 1], OUTLINE[i], 0.052, 0.016, 0.003)
-        p.loft("dark", [(STEP - 0.01, shrink(0.13)), (STEP + 0.004, shrink(0.13))], 0, skip="d", shade=1.5)
-        with p.fine():
-            for y in (-0.62, -0.40, -0.18):  # grip before the chair
-                p.box("metal", (-0.46, 0.46), (y - 0.012, y + 0.012), (STEP + 0.003, STEP + 0.010), 0, shade=0.8, skip="d")
-        for s in (-1, 1):  # the way in is marked
-            p.plate("accent", s * 1.15 - 0.42, -0.905, s * 1.15 + 0.42, -0.865, STEP + 0.002, 0, "top", 1.1)
-        # The desk: straight to the left and right of the pilot, round to the bow.
-        inner, outer = (0.86, 0.40, 0.48), (1.46, 0.36, 1.04)  # reach to the side, start and radius of the round corner
-        turn = [pi / 2 * i / 3 for i in range(4)]
-        edge = lambda way, a: (way[0] - way[2] + way[2] * cos(a), way[1] + way[2] * sin(a))
-        right = [((0.86, -0.66), (1.46, -0.66)), ((0.86, -0.13), (1.46, -0.13))] + [(edge(inner, a), edge(outer, a)) for a in turn]
-        joints = right + [((-i[0], i[1]), (-o[0], o[1])) for i, o in right[::-1]]
-        with p.at(0, 0, STEP):
-            post(p, joints, ["list", "wave", "bars", "chart", "list", "chart", "bars", "wave", "list", "bars", "wave"], ((0, 0), (len(joints) - 1, 0)))
-        # What the hands use: a pair of levers to the right, a stick to the left, and a mug.
-        z = STEP + 0.70
-        for x, up in ((1.02, 0.20), (1.12, -0.12)):
-            p.cbox("dark", (x - 0.035, x + 0.035), (-0.52, -0.28), (z - 0.06, z + 0.035), 0.012, 0.004, skip="d")
-            with p.at(x, -0.40, z + 0.02, 0, up):
-                p.box("metal", (-0.009, 0.009), (-0.009, 0.009), (0, 0.13), 0, shade=1.2)
-                p.box("accent", (-0.032, 0.032), (-0.022, 0.022), (0.115, 0.165), 0.010)
-        p.lathe("dark", [(0.075, z - 0.06), (0.075, z + 0.02), (0.04, z + 0.045), (0, z + 0.045)], (-1.06, -0.40), 12, sharp=0.5)
-        with p.at(-1.06, -0.40, z + 0.03, 0, -0.10):
-            p.tube("metal", [(0, 0, 0), (0, 0, 0.10)], 0.012, 6)
-            p.cbox("dark", (-0.024, 0.024), (-0.026, 0.026), (0.08, 0.20), 0.008, 0.006, shade=1.8)
-            p.box("emit_b", (-0.012, 0.012), (-0.010, 0.014), (0.20, 0.208), 0)
-        mug(p, -1.13, -0.17, z + 0.02, "cargo:blue", 2.2)
 
 
 @fitting("props_lounge.shelf_unit", (1.2, 0.724, 1.0), "Wall shelf: books, a plant that hangs down, a small sea in a glass and things from the journey", "cabin")
