@@ -41,6 +41,10 @@ test("the helm names the battery, its charge and the time left (#1220)", () => {
   expect(
     batteryReading(read(rows(0.44, 1, true), "s"), { generationW: 9 }),
   ).toBeUndefined();
+  // Longer words push the bars off the panel.
+  expect(
+    batteryReading(read(rows(0.98, -65_000), "s"), { generationW: 0 }),
+  ).toMatchObject({ left: "1.5 h" });
 });
 
 test("one warning at a quarter and one at a tenth, only while it drains", () => {
