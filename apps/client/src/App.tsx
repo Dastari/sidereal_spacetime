@@ -38,6 +38,7 @@ import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
 import { lockerSound, lockerDesign } from "./fitting-audio";
 import { workReadings } from "./train-audio";
+import { skillAim } from "./skill-aim";
 import { soundOnSuccess } from "./skill-audio";
 import { createWorldSound } from "./game-audio-events";
 import {
@@ -5511,8 +5512,28 @@ export default function App({
                   useAbility: (ability) => {
                     const conn = connection.current;
                     if (!conn?.isActive || !live.current.ready) return;
-                    // The skills that need a side take the one the pointer is on.
-                    const aim = view.current?.pointerHeading() ?? 0;
+                    // The skills that need a direction. The server checks what lies there.
+                    const from = observerNow(),
+                      chosen = contactKeyNow.current,
+                      helm = from?.pose === "helm" ? from : undefined,
+                      aim = skillAim({
+                        mouse:
+                          playerControls.device === "keyboard" &&
+                          !gui.current?.pointerBlocked(),
+                        aimed: playerControls.aimed,
+                        helm,
+                        target:
+                          helm && chosen
+                            ? targetAt(
+                                conn.db,
+                                chosen,
+                                helm,
+                                live.current.systemPlaces,
+                              )
+                            : undefined,
+                        heading: (pointed) =>
+                          view.current?.skillHeading(pointed),
+                      });
                     const actorId = live.current.actor?.id;
                     soundOnSuccess(
                       gameAudio,

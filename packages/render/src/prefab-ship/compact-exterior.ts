@@ -318,6 +318,11 @@ export function reliefMesh(
   finish.allowShaderHotSwapping = false;
   if (like?.pluginManager?.getPlugin("ShipSkin")) {
     applySurfaceFinish(finish, "plastic-light", { clearCoat: false });
+    // Matt: its roofs are all exactly level, and gloss would turn them into one mirror of
+    // the sky. Without its mark a change of the finish does not make it shine again.
+    finish.roughness = 0.8;
+    finish.specularIntensity = 0.4;
+    finish.metadata = null;
     finish.directIntensity = like.directIntensity;
   }
   const texture = RawTexture.CreateRGBATexture(

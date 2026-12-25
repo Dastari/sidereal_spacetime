@@ -340,12 +340,12 @@ export function createJumpGates(
         state.factionId,
       ),
       glows = buildSolids(scene, root, look, pieces, materials),
-      pods = look.pods && createPods(scene, root, look.pods, pieces, materials),
+      pods = look.pods && createPods(scene, root, look, pieces, materials),
       light =
         look.light.kind === "rings"
           ? createRingLight(scene, root, look, gateColour(look))
           : look.pods
-            ? createStorm(scene, root, look.pods, gateColour(look))
+            ? createStorm(scene, root, look, gateColour(look))
             : createCurtain(scene, root, look),
       { quads, lamps } = lampQuads(look),
       lights = createGlowMesh(scene, root, quads),

@@ -7,8 +7,9 @@ import { podBody } from "./wild";
 
 /** Points on all faces of the generators, about 1 m apart: side of the way, along it, height. */
 function surface() {
+  const { pods, leanDeg } = GATE_LOOKS.wild!;
   const geometry = createStationGeometry(0);
-  GATE_LOOKS.wild!.pods!.forEach((pod, i) => podBody(geometry, pod, i));
+  pods!.forEach((pod, i) => podBody(geometry, pod, i, leanDeg));
   const { positions, indices } = geometry.raw(),
     points: [number, number, number][] = [];
   for (let t = 0; t < indices.length; t += 3)
@@ -43,8 +44,8 @@ it("no generator of a wild gate hangs in the way, and those beside it are solid"
   for (const [side, along] of [
     [0, 0],
     [20, 0],
-    [37, 9],
-    [-37, -9],
+    [37, 14],
+    [-37, -12],
   ] as const)
     expect(
       Math.min(
