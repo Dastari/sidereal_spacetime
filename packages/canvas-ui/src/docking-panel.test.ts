@@ -49,8 +49,10 @@ it("lets a ship ask that this page does not know (#1603)", () => {
   const panel = createDockingPanel(),
     { buttons, words } = draw(panel, { unsure: true });
   expect([...buttons.keys()]).toEqual(["dock-ask"]);
-  expect(words).toContain("Ask the station which berth fits your ship.");
-  expect(words).not.toContain("3 free berths fit your ship.");
+  expect(words.join(" ")).toContain(
+    "Ask the station which berth fits your ship.",
+  );
+  expect(words.join(" ")).not.toContain("3 free berths fit your ship.");
   expect(dockingRevision({ ...base, unsure: true })).not.toBe(
     dockingRevision(base),
   );
