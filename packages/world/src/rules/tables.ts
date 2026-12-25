@@ -296,7 +296,7 @@ export const stationWork = table(
     people: t.array(stationWorkEntry),
   },
 );
-export const ownStationWorkProjection = t.row("OwnStationWork", {
+export const ownStationWorkProjection = t.row("OwnStationWorkRow", {
   id: t.string().primaryKey(),
   npcId: t.string(),
   name: t.string(),

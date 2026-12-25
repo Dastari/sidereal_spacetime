@@ -417,6 +417,7 @@ import OwnSimulationStatsRow from "./own_simulation_stats_table";
 import OwnSkillsRow from "./own_skills_table";
 import OwnSpaceBodiesRow from "./own_space_bodies_table";
 import OwnStationAdmissionRow from "./own_station_admission_table";
+import OwnStationAlarmRow from "./own_station_alarm_table";
 import OwnStationBerthRow from "./own_station_berth_table";
 import OwnStationCargoRow from "./own_station_cargo_table";
 import OwnStationFreightRow from "./own_station_freight_table";
@@ -425,6 +426,7 @@ import OwnStationPowerRow from "./own_station_power_table";
 import OwnStationRoleRow from "./own_station_role_table";
 import OwnStationVisitRow from "./own_station_visit_table";
 import OwnStationWarningsRow from "./own_station_warnings_table";
+import OwnStationWorkRow from "./own_station_work_table";
 import OwnStationsRow from "./own_stations_table";
 import OwnStruckRow from "./own_struck_table";
 import OwnSubstanceStateRow from "./own_substance_state_table";
@@ -1369,6 +1371,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnStationAdmissionRow),
+  ownStationAlarm: __table({
+    name: 'own_station_alarm',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStationAlarmRow),
   ownStationBerth: __table({
     name: 'own_station_berth',
     indexes: [
@@ -1425,6 +1434,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnStationWarningsRow),
+  ownStationWork: __table({
+    name: 'own_station_work',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStationWorkRow),
   ownStations: __table({
     name: 'own_stations',
     indexes: [
