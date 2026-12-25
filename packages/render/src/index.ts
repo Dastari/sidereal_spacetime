@@ -36,6 +36,7 @@ import {
 } from "./ship-activation";
 import { createFieldJolt } from "./field-jolt";
 import { createFlightMotion, type FlightStamp } from "./flight-motion";
+import { createDeckInUse } from "./deck-in-use";
 import { createEvaReturn } from "./eva-return";
 import { sessionTemplate } from "./orbital-session";
 import { createVesselLifecycle } from "./vessel-lifecycle";
@@ -1084,9 +1085,7 @@ async function buildWorld(
     | Awaited<ReturnType<typeof loadConstructionInstance>>
     | Awaited<ReturnType<typeof loadNativeStairEgress>>
     | StationVessel;
-  let installedDeck: LoadedDeck | undefined;
-  /** The same, also after the owner moved furniture. */
-  let shownDeck: LoadedDeck | undefined;
+  const deckInUse = createDeckInUse<LoadedDeck>();
   const evaReturn = createEvaReturn<{
     root: TransformNode;
     loaded: LoadedDeck;
@@ -1114,7 +1113,7 @@ async function buildWorld(
             vesselRoot,
             options.construction!,
           )));
-      installedDeck = shownDeck = loaded;
+      deckInUse.show(loaded);
       installed = loaded.placements;
       imported = { meshes: loaded.meshes };
       walkingElevation = loaded.walkingElevation;
@@ -3829,8 +3828,7 @@ async function buildWorld(
     debugFeatures.beforeGeometryChange();
     if (acceptedFurnishings?.apply(next) && prefabBinding) {
       interiorScope?.refresh();
-      // This assembly no longer represents the original immutable baseline.
-      installedDeck = undefined;
+      deckInUse.furnishingsMoved();
       prefabPicker?.dispose();
       prefabPicker = createPrefabObjectPicker(
         scene,
@@ -3998,7 +3996,7 @@ async function buildWorld(
     prefabBeamClip = undefined;
     prefabBinding = undefined;
     combatAim.dispose();
-    installedDeck = shownDeck = undefined;
+    deckInUse.leave();
     disposeConstruction?.();
     disposeConstruction = undefined;
     prefabView?.dispose();
@@ -4104,7 +4102,7 @@ async function buildWorld(
       }
       orbitCarried = false;
       orbitBerth = state.berthHeading;
-      installedDeck = shownDeck = loaded;
+      deckInUse.show(loaded);
       installed = loaded.placements;
       walkingElevation = loaded.walkingElevation;
       constructionFrame = loaded.cameraFrame;
@@ -4267,12 +4265,12 @@ async function buildWorld(
           });
       if (prefabView !== old) return rooms?.drop();
       if (rooms) {
-        if (mine !== roomsAsked || prefabView !== old || !shownDeck)
-          return rooms.drop();
+        const loaded = deckInUse.receive(rooms, mine === roomsAsked);
+        if (!loaded) return;
         const value: LoadedVessel = {
           input,
           root: vesselRoot,
-          loaded: shownDeck,
+          loaded,
           prefab: old,
           cabin: undefined,
         };
@@ -4327,14 +4325,14 @@ async function buildWorld(
         !input.constructionEgress &&
         !input.station &&
         !options.constructionEgress &&
-        installedDeck &&
+        deckInUse.untouched &&
         prefabView &&
         vesselPresented
       ) {
         // Detach only the costly model. clearVessel still revokes the live
         // pickers, collision, crew, lighting, cargo and interaction bindings.
         const root = vesselRoot,
-          loaded = installedDeck,
+          loaded = deckInUse.untouched,
           prefab = prefabView,
           cabin = deckLight.detachStructure();
         root.setEnabled(false);
@@ -4367,7 +4365,7 @@ async function buildWorld(
           : undefined;
       if (
         fromAhead &&
-        installedDeck &&
+        deckInUse.untouched &&
         vesselPresented &&
         (stationVessel || prefabView) &&
         !options.constructionEgress
@@ -4377,7 +4375,7 @@ async function buildWorld(
           value: LoadedVessel = {
             input: { construction, station, authoredFlightEffects },
             root,
-            loaded: installedDeck,
+            loaded: deckInUse.untouched,
             prefab: prefabView,
             cabin: prefabView && deckLight.detachStructure(),
           };
