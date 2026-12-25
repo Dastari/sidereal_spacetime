@@ -1311,13 +1311,17 @@ function rememberedReachableRoots(
       preloadedInstance?: ConstructionInstanceRow | null;
     } {
   const actor = actorFor(ctx),
-    outside = actor && outsideReach(ctx.db, actor.id);
-  if (outside) return { hit: true, rootIds: outside.containerIds };
-  const onStation = stationCargo(ctx, actor),
+    onStation = stationCargo(ctx, actor),
     visit =
       onStation?.visit ??
       (actor && ctx.db.constructionLocation.characterId.find(actor.id));
-  if (!actor || !visit) return { hit: true, rootIds: [] };
+  if (!actor) return { hit: true, rootIds: [] };
+  // Only somebody on no deck can be on a spacewalk: aboard, the reach stays unread until needed.
+  if (!visit)
+    return {
+      hit: true,
+      rootIds: outsideReach(ctx.db, actor.id)?.containerIds ?? [],
+    };
   const roots = activeDeckRoots(ctx.db, visit.instanceId, visit.deckId);
   // Nothing to reach on this deck: the position and reach cache stay unread.
   if (!roots.length) return { hit: true, rootIds: [] };
