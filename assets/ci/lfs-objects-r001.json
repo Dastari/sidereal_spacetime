@@ -32487,6 +32487,146 @@
           "bytes": 151648
         }
       ]
+    },
+    {
+      "path": "assets/ci/ship-parts-626-lfs.tar.xz",
+      "bytes": 201064,
+      "sha256": "3194c9cb3cea09de1dff447ca1e63e33e5a705ca7e8c10e4d3a2b5fa27c9b3fd",
+      "status": "Pictures of 38 ship parts after the lighter models (#626)",
+      "objects": [
+        {
+          "sha256": "00310f6dd82b09ff93c237c80542d02d5560d30431c57ee2199e297bba2882f4",
+          "bytes": 8476
+        },
+        {
+          "sha256": "04d75c4dd016d0d1957ca5d050a76e3a8873fef6af3e83f5183b9826f7749ece",
+          "bytes": 8168
+        },
+        {
+          "sha256": "093e31f37303bae11ac79975038a24dec64d28747f4031d25cdfffbab7eaeeea",
+          "bytes": 7140
+        },
+        {
+          "sha256": "2eb7f0ff1f6d45f3a8b22d4acf648c6aad07e63217128822a77c5ed8e2b379a5",
+          "bytes": 7048
+        },
+        {
+          "sha256": "3055b7fed312fcdf0a91b61e584ece38bdf9303ccb5debe3ae748eeec25da7ee",
+          "bytes": 7836
+        },
+        {
+          "sha256": "366d04ac08b1ae1604b12e82e5e801bed39a82eea24385419c65aba7b3e59396",
+          "bytes": 3896
+        },
+        {
+          "sha256": "3aee0baaef6272bec5fff51f7a8ad5753839d9e5d7c87bf1e1c3d2e4bd13fba1",
+          "bytes": 5638
+        },
+        {
+          "sha256": "4d00d0085d9a440637ff8a330f074722029542138baafa2621027bc278357092",
+          "bytes": 7484
+        },
+        {
+          "sha256": "55fa8c68cd5f2ef91efa262cd99bbb8e6e4c02f724f1080e728114d2ad4cfe86",
+          "bytes": 5904
+        },
+        {
+          "sha256": "5a68bee90f811904acb471ced3992a8e25e47aa56e2ae3b70e4faf13765dc501",
+          "bytes": 6194
+        },
+        {
+          "sha256": "63343c74eabc3b5d164e15d952f2138f2109b01c47424f42d51fba0047154d54",
+          "bytes": 7264
+        },
+        {
+          "sha256": "66c1ccd59c2c1e5d608073d074f048b00abc724345cd9008a25270a34d0d5015",
+          "bytes": 6548
+        },
+        {
+          "sha256": "6afa6becb60fd4f2a27dbebd9fea56f6c7ab816069d8277927b048e1f2c92f0d",
+          "bytes": 4752
+        },
+        {
+          "sha256": "862a653f70fe38d11a70b1e1f9f6747086506437a50e831a8ca4f05022579d36",
+          "bytes": 3998
+        },
+        {
+          "sha256": "920f293f7eda1a6bb050736171d9bbfc32407ede584fe467c17d29c235f2c5f6",
+          "bytes": 6966
+        },
+        {
+          "sha256": "9bac55f6dde8e03dc36de3a4ef8dd4040e8be6fe0728bd8606a80fd5afa4b676",
+          "bytes": 5826
+        },
+        {
+          "sha256": "a5f98e9164e09a3981a4a84b04c60bd59e5fcadd023d6235e84c39a432a2200b",
+          "bytes": 8252
+        },
+        {
+          "sha256": "a71e9563693344ddbaf129aa0201735d395bc4aa8dedfcfc31099c2432c446d9",
+          "bytes": 8646
+        },
+        {
+          "sha256": "aa5544779e460bf9820c10d937dde6bcdeda0c5c1e793994e5beb7d509fd22ed",
+          "bytes": 6154
+        },
+        {
+          "sha256": "b2a0a0d75e7c4e2264c05665337a38cb61e541068a5a31b73a2b8d7059203ac7",
+          "bytes": 3818
+        },
+        {
+          "sha256": "b2ad5914da4f35145dd60d0504c6611414b7934d74249f593d53d0e46487c6bb",
+          "bytes": 4438
+        },
+        {
+          "sha256": "b5f72efcb9652e233fc6273fa33b963a66400916b676cdc1550f93996b013f00",
+          "bytes": 4192
+        },
+        {
+          "sha256": "c35f34cb0fe94645890fd74f4e8f8b51648976ad153311c7c4261f4152934413",
+          "bytes": 5028
+        },
+        {
+          "sha256": "c80ac0d1c0e8af41ba33520bcf0a56f96bd2f3a952c8d95140444e1d5813365b",
+          "bytes": 5348
+        },
+        {
+          "sha256": "d2aa2949cdac236f00f697aff98867081896090d5804aa154b1388bac3c24d0f",
+          "bytes": 4690
+        },
+        {
+          "sha256": "d2c482b8b1cd64223105dc3fa515077736a757f273b0ecd5b1653dd59a0f3152",
+          "bytes": 5142
+        },
+        {
+          "sha256": "d3da6f9d76556a2cbd9a493626723553a6541b54685fc45d81b61a6538b9a558",
+          "bytes": 5740
+        },
+        {
+          "sha256": "d41af23aa42607705aa3d9ae836cf5bf5c880418f7f4fddf820becf6c09feb08",
+          "bytes": 3776
+        },
+        {
+          "sha256": "d58e490be8b39ba4ca5a7da5b01a4867ee465b7143541ee6d221aca081a1c02f",
+          "bytes": 8918
+        },
+        {
+          "sha256": "e849bac03c7d9d9a8cdee4fe065571fc77dc4d6a51950d4d0fe39e24320dcd32",
+          "bytes": 3570
+        },
+        {
+          "sha256": "f1662173dfced7524f4efe0d61877dd506f75fe37938bf5d9229a20fb7346df8",
+          "bytes": 4482
+        },
+        {
+          "sha256": "f7d295c2d6572c46c391ff89ffdae74974f1c8b1d95ed31811afe394be59f98a",
+          "bytes": 6660
+        },
+        {
+          "sha256": "fb757a98bcdbbbbde64a76db6a673c1f5352e3f7ccb780bd8e6312a44dfd6a61",
+          "bytes": 5718
+        }
+      ]
     }
   ]
 }
