@@ -13,12 +13,7 @@ import { uniqueQuality } from "./item-rolls";
 import { isFound } from "./never-made";
 import { blueprintOf } from "./research";
 import { shipPart } from "./ship-part-items";
-import {
-  isHandmade,
-  isLoot,
-  STATION_SHOPS,
-  shopOffers,
-} from "./station-shops";
+import { isHandmade, isLoot, STATION_SHOPS, shopOffers } from "./station-shops";
 
 export type ItemSource =
   | {
