@@ -2240,6 +2240,15 @@ export const InteriorCrew = __t.object("InteriorCrew", {
 });
 export type InteriorCrew = __Infer<typeof InteriorCrew>;
 
+export const InteriorRoomStatus = __t.object("InteriorRoomStatus", {
+  id: __t.string(),
+  instanceId: __t.string(),
+  instanceRevision: __t.u64(),
+  roomId: __t.string(),
+  contentJson: __t.string(),
+});
+export type InteriorRoomStatus = __Infer<typeof InteriorRoomStatus>;
+
 export const InteriorVisibilityStatus = __t.object("InteriorVisibilityStatus", {
   characterId: __t.string(),
   instanceId: __t.string(),
@@ -2850,6 +2859,9 @@ export type OwnIncomingMissiles = __Infer<typeof OwnIncomingMissiles>;
 
 export const OwnInteractions = __t.object("OwnInteractions", {});
 export type OwnInteractions = __Infer<typeof OwnInteractions>;
+
+export const OwnInteriorRooms = __t.object("OwnInteriorRooms", {});
+export type OwnInteriorRooms = __Infer<typeof OwnInteriorRooms>;
 
 export const OwnInteriorVisibility = __t.object("OwnInteriorVisibility", {});
 export type OwnInteriorVisibility = __Infer<typeof OwnInteriorVisibility>;
@@ -5105,6 +5117,14 @@ export const ShipTransit = __t.object("ShipTransit", {
 });
 export type ShipTransit = __Infer<typeof ShipTransit>;
 
+export const ShipVicinity = __t.object("ShipVicinity", {
+  shipId: __t.string(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+});
+export type ShipVicinity = __Infer<typeof ShipVicinity>;
+
 export const ShipVoxelDamage = __t.object("ShipVoxelDamage", {
   id: __t.string(),
   shipId: __t.string(),
@@ -6376,6 +6396,12 @@ export const VesselDraftStep = __t.object("VesselDraftStep", {
   undone: __t.bool(),
 });
 export type VesselDraftStep = __Infer<typeof VesselDraftStep>;
+
+export const ViewMark = __t.object("ViewMark", {
+  id: __t.string(),
+  mark: __t.u64(),
+});
+export type ViewMark = __Infer<typeof ViewMark>;
 
 export const VisibleActiveEffect = __t.object("VisibleActiveEffect", {
   id: __t.string(),

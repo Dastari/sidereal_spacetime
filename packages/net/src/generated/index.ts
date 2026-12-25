@@ -355,6 +355,7 @@ import OwnHullPlansRow from "./own_hull_plans_table";
 import OwnIdentityLinksRow from "./own_identity_links_table";
 import OwnIncomingMissilesRow from "./own_incoming_missiles_table";
 import OwnInteractionsRow from "./own_interactions_table";
+import OwnInteriorRoomsRow from "./own_interior_rooms_table";
 import OwnInteriorVisibilityRow from "./own_interior_visibility_table";
 import OwnInventoryContainersRow from "./own_inventory_containers_table";
 import OwnInventoryHotbarRow from "./own_inventory_hotbar_table";
@@ -935,6 +936,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnInteractionsRow),
+  ownInteriorRooms: __table({
+    name: 'own_interior_rooms',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnInteriorRoomsRow),
   ownInteriorVisibility: __table({
     name: 'own_interior_visibility',
     indexes: [

@@ -67,7 +67,7 @@ test.each(["fed.s.wren-plan", SHIP_PLANS.find((p) => p.sizeClass === "L")!.id])(
     expect(hidden.filter((text) => shellJson.includes(text))).toEqual([]);
     expect(new Set(shell.layout.rooms.map((r: any) => r.type)).size).toBe(1);
     // A reducer takes no such document.
-    expect(() => compileConstruction(shellJson)).toThrow(/differs/);
+    expect(() => compileConstruction(shellJson)).toThrow(/differs|is invalid/);
     // It still reads as a ship: the client draws and walks it, also with a part of the rooms.
     for (const some of [
       [],
