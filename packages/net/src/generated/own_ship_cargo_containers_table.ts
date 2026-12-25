@@ -26,4 +26,5 @@ export default __t.row({
   maxMassKg: __t.f64().name("max_mass_kg"),
   revision: __t.u64(),
   updatedMicros: __t.u64().name("updated_micros"),
+  sealed: __t.bool(),
 });

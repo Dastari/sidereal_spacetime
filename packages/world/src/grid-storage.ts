@@ -15,7 +15,7 @@ import {
 } from "@sidereal/sim/grid-storage";
 import { OUTSIDE_DECK } from "@sidereal/sim/ship-ammo-store";
 import { shipToPlanMetres } from "@sidereal/sim/prefab-deck-objects";
-import { crateInStationBeam } from "./cargo-in-beam";
+import { crateInStationBeam, crateSealed } from "./cargo-in-beam";
 import type world from "./index";
 import { shipPrefabBinding } from "./ship-logic";
 
@@ -26,8 +26,8 @@ const planOf = (db: Db, shipId: string) =>
 const deckOf = (db: Db, deckId: string) =>
   planDeckOf(db.constructionDeck?.id.find(deckId)?.elevation);
 
-/** The containers on the cargo grids of this ship, those stacked on others included. */
-export function gridStorageOf(db: Db, shipId: string) {
+/** All containers on the cargo grids of this ship, those stacked on others included. */
+export function cratesOnGrid(db: Db, shipId: string) {
   const plan = planOf(db, shipId);
   if (!plan) return [];
   return [...db.shipCargoContainer.by_ship.filter(shipId)]
@@ -42,6 +42,10 @@ export function gridStorageOf(db: Db, shipId: string) {
     .sort((a, b) => (a.crate.id < b.crate.id ? -1 : 1));
 }
 
+/** Those that can be used: a sealed one belongs to somebody else (#1438). */
+export const gridStorageOf = (db: Db, shipId: string) =>
+  cratesOnGrid(db, shipId).filter(({ crate }) => !crateSealed(db, crate.id));
+
 /** All other storage of this ship: lockers, racks and crates that stand beside the grid. Not the
  * rounds in its guns. */
 export function otherStorageOf(db: Db, shipId: string) {
@@ -54,7 +58,9 @@ export function otherStorageOf(db: Db, shipId: string) {
   ]);
   return [...ids].sort().flatMap((id) => {
     const container = db.inventoryContainer.id.find(id);
-    return container?.kind === "grid" && !onGrid.has(id) ? [container] : [];
+    return container?.kind === "grid" && !onGrid.has(id) && !crateSealed(db, id)
+      ? [container]
+      : [];
   });
 }
 

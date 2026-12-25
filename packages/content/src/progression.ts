@@ -566,7 +566,7 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     name: "Emergency Restart",
     cost: 5,
     text: "Wake a ship whose power is dead, from anywhere aboard. Everything gets full power for 10 seconds, and then the batteries are empty.",
-    why: "Ten seconds to raise shields, dock or jump.",
+    why: "Ten seconds to raise shields or dock.",
     needs: ["jury-rig+"],
     final: true,
     live: true,

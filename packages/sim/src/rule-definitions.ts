@@ -219,7 +219,15 @@ export function questEconomyIssues(quest: Quest): RuleIssue[] {
   const brings = broughtStep(quest);
   if (brings) {
     const def = defs.get(brings.item);
-    if (def && sold.has(def.id)) {
+    // Who has to cut it out of a rock first cannot buy it and hand it in again and again.
+    const mined = quest.steps.some(
+      (s) =>
+        s.kind === "deed" &&
+        s.deed === "mine" &&
+        s.item === brings.item &&
+        s.count >= brings.count,
+    );
+    if (def && !mined && sold.has(def.id)) {
       const minBuyCost =
         Math.floor(basePrice(def) * SHOP_PRICES.ask.full) * brings.count;
       if (liquidPayout > minBuyCost)
