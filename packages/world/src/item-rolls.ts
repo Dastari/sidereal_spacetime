@@ -10,6 +10,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { isDroneItemId } from "@sidereal/content/drone-rules";
 import {
   ITEM_ROLL_REVISION,
   type ItemQuality,
@@ -77,7 +78,11 @@ export interface RollRequest {
 export function createRoll(ctx: Context, request: RollRequest) {
   const { itemId, definitionId, source, quality } = request;
   const unique = !!uniqueModel(definitionId);
-  if (!ctx.db.itemRoll || !(unique || rollModel(definitionId))) return;
+  if (
+    !ctx.db.itemRoll ||
+    !(unique || rollModel(definitionId) || isDroneItemId(definitionId))
+  )
+    return;
   // Loot and machines never make a Unique. It comes from its source, by name.
   if (unique && source !== "test" && !request.unique) return;
   if (ctx.db.itemRoll.itemId.find(itemId)) fail("This item already has a roll");
@@ -225,7 +230,11 @@ export function issueRolledItem(
     return;
   if (args.quality && !isItemQuality(args.quality)) fail("Unknown quality");
   const unique = !!uniqueModel(args.definitionId);
-  if (!unique && !rollModel(args.definitionId))
+  if (
+    !unique &&
+    !rollModel(args.definitionId) &&
+    !isDroneItemId(args.definitionId)
+  )
     fail("This model cannot have a roll");
   if (unique && args.quality) fail("The quality of a Unique is fixed");
   const actor = ctx.db.character.id.find(args.characterId),

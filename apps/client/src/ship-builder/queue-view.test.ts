@@ -74,7 +74,7 @@ describe("Ship Hall build queue UI states (#986)", () => {
     expect(confirm.reviewPatch.totalLabel).toBe("Build time");
     expect(confirm.totalTimeText).toMatch(/\d+\s*(s|min)/);
     expect(confirm.reviewPatch.balanceLabel).toBe("Drones");
-    expect(confirm.dronesText).toBe("4 small (station)");
+    expect(confirm.dronesText).toBe("4 basic (station)");
     expect(confirm.missingReason).toMatch(/Missing material:/);
     // Shows where the partial stock comes from and how many are short, in words and red.
     const matLine = confirm.lines.find((l) =>
@@ -114,7 +114,7 @@ describe("Ship Hall build queue UI states (#986)", () => {
       { label: "Now", price: "Crew bunk SM" },
       { label: "Next", price: "Move Table for two" },
       { label: "Pieces", price: "2 of 4" },
-      { label: "Drones", price: "4 small (station)" },
+      { label: "Drones", price: "4 basic (station)" },
     ]);
     expect(view.order.totalLabel).toBe("Time left");
     // 20 s left on current step + 18 s remaining = 38 s

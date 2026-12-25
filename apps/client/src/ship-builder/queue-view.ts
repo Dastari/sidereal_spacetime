@@ -9,15 +9,19 @@ import type {
   ShipDesignerProps,
 } from "@sidereal/canvas-ui/vessel-designer";
 import { nameText } from "@sidereal/canvas-ui/kit";
+import {
+  droneQualityLabel,
+  isDroneQuality,
+  type DroneQuality,
+} from "@sidereal/content/drone-rules";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
-  BUILD_DRONE_SPECS,
   STATION_BUILD_DRONES,
   buildDroneFlights,
+  buildDroneSpecFor,
   buildOrderMaterials,
   buildQueueSteps,
   formatBuildDuration,
-  type BuildDroneTier,
 } from "@sidereal/sim/ship-build-queue";
 import type { MaterialSourceBreakdown } from "@sidereal/sim/ship-build-quote";
 import { orderCommands, shipOrder } from "@sidereal/sim/ship-order";
@@ -75,10 +79,16 @@ export function droneSummary(
   droneCount: number,
   droneTier: string,
   fromStation: boolean,
+  droneLevel = 1,
 ): string {
-  const tier = droneTier === "medium" ? "medium" : "small";
+  const quality: DroneQuality = isDroneQuality(droneTier)
+    ? droneTier
+    : droneTier === "medium"
+      ? "uncommon"
+      : "station";
+  const label = droneQualityLabel(quality, droneLevel);
   const where = fromStation ? "station" : "ship bay";
-  return `${droneCount} ${tier} (${where})`;
+  return `${droneCount} ${label} (${where})`;
 }
 
 /** Plain-words explanation when a build queue is paused. */
@@ -123,6 +133,8 @@ export function queueConfirmView(
     >;
     readonly droneCount?: number;
     readonly droneSource?: "station" | "bay";
+    readonly droneQuality?: DroneQuality;
+    readonly droneLevel?: number;
   },
   fallbackOwn?: (definitionId: string) => number,
 ): QueueConfirmSummary {
@@ -138,7 +150,8 @@ export function queueConfirmView(
     design.catalog,
     (id) => totalOf(sourcesOf(id)),
   );
-  const droneTier: BuildDroneTier = STATION_BUILD_DRONES.tier;
+  const droneTier = ship.droneQuality ?? STATION_BUILD_DRONES.tier;
+  const droneLevel = ship.droneLevel ?? STATION_BUILD_DRONES.itemLevel;
   const droneCount = ship.droneCount ?? STATION_BUILD_DRONES.count;
   const fromStation = (ship.droneSource ?? "station") === "station";
   const commands = orderCommands(design.original, design.ship, design.catalog);
@@ -148,7 +161,7 @@ export function queueConfirmView(
         design.ship,
         commands,
         design.catalog,
-        BUILD_DRONE_SPECS[droneTier],
+        buildDroneSpecFor(droneTier, droneLevel),
         droneCount,
         required,
       )
@@ -161,7 +174,12 @@ export function queueConfirmView(
   const totalTimeText = steps.length
     ? formatBuildDuration(totalSeconds)
     : "0 s";
-  const dronesText = droneSummary(droneCount, droneTier, fromStation);
+  const dronesText = droneSummary(
+    droneCount,
+    droneTier,
+    fromStation,
+    droneLevel,
+  );
 
   const entries = Object.entries(required).sort(([a], [b]) =>
     a < b ? -1 : a > b ? 1 : 0,
