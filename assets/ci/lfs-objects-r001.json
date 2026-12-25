@@ -32643,6 +32643,42 @@
           "bytes": 250068
         }
       ]
+    },
+    {
+      "path": "assets/ci/furnish-r007-lfs.tar.xz",
+      "bytes": 231392,
+      "sha256": "305b96262f0690d4ae18b4b18c2e8450fc0c3124ce13809c32d39c97e764eaf9",
+      "status": "Cell furniture and chair of station and ship kits (#907)",
+      "objects": [
+        {
+          "sha256": "1c902317d43748913ee383f4ade47331635da2bbad55f9d8bb13ed878d855c02",
+          "bytes": 941728
+        },
+        {
+          "sha256": "254b1f30a7a2549c0344ea063a873423364a5f111160410ef8adec1c969897bc",
+          "bytes": 261580
+        },
+        {
+          "sha256": "48084a05fa7d95a60891961dbe92eddf58eb30f5886dd23169bc293e406632f5",
+          "bytes": 8822
+        },
+        {
+          "sha256": "9eed38aa10e1d2efb6f6b7df676c0f37c69381bb680de3ddaa2a8e492223d0d8",
+          "bytes": 6940
+        },
+        {
+          "sha256": "bdfacb5e6c121d0e06fc2cc6e304a004f9a4c54423a793eaee13e6977d0b7abf",
+          "bytes": 4820
+        },
+        {
+          "sha256": "d92389ee53ced6b61752f7344629d95a8c7736e0d7ac66d0c17b0fa2d7cf4c85",
+          "bytes": 863476
+        },
+        {
+          "sha256": "f7f2278907643a7dd199e6032b20e3d781f98d165f05cf38f68f88c1f2f42f0a",
+          "bytes": 5332
+        }
+      ]
     }
   ]
 }
