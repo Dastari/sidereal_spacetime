@@ -22,6 +22,7 @@ test("taking a thing apart gives a carried material, always less than it cost to
     }
   }
   expect(able).toBeGreaterThan(1000);
+  // Two choices, and one keeps one of them.
   expect(strippedParts({ id: "compact-pistol", category: "weapon" })).toEqual([
     { id: "barrel", units: 1 },
     { id: "metal-frame", units: 1 },

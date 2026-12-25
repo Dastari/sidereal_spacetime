@@ -76,11 +76,13 @@ import { openShipSystemsService } from "./ship-systems-service";
 import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
+import { nameText } from "@sidereal/canvas-ui/kit";
 import { equipmentAppearance } from "./inventory";
 import {
   createAbilityClock,
   lineOffer,
   mapOffer,
+  skillNote,
   progressState,
   pushedParts,
 } from "./progress";
@@ -481,6 +483,12 @@ export default function App({
   const crateGesture = useRef<ReturnType<typeof observeCrateDrag> | undefined>(
     undefined,
   );
+  /** Whose map the player just took: said for a moment, and not offered again by the same sign. */
+  const [takenMap, setTakenMap] = useState<{
+    sign: string;
+    name: string;
+    news: boolean;
+  }>();
   const [selectedObject, setSelectedObject] = useState<string>();
   const [objectMenuAt, setObjectMenuAt] =
     useState<GameUIState["objectMenuAt"]>();
@@ -3156,10 +3164,36 @@ export default function App({
     vaultPrompt:
       vaultHere && !assignment.notice && !seated && !constructionSeat,
     lineOffer: evaBody && lineOffer(abilityCues),
+    skillNote: takenMap?.news
+      ? `You have the map of ${nameText(takenMap.name)} now`
+      : c && abilityCues.length
+        ? skillNote(
+            abilityCues,
+            actor?.id,
+            learned,
+            (id) =>
+              [...c.db.currentInteriorCrew.iter()].find(
+                (b) => b.characterId === id,
+              )?.name ??
+              [...c.db.visibleEvaBodies.iter()].find(
+                (b) => b.characterId === id,
+              )?.name,
+            (id) => prefabDetailsOf(PREFAB_OBJECT_PREFIX + id)?.name,
+            (id) => {
+              const part = [...c.db.ownShipComponentDamage.iter()].find(
+                (row) => row.shipId === actor?.shipId && row.objectId === id,
+              );
+              return part ? part.hp / part.maxHp : 1;
+            },
+          )
+        : undefined,
     mapOffer:
       c && ready && actor?.connected && !seated && abilityCues.length
         ? mapOffer(
-            abilityCues,
+            abilityCues.filter(
+              (cue) =>
+                takenMap?.sign !== `${cue.characterId}@${cue.startedMicros}`,
+            ),
             {
               id: actor.id,
               x: evaBody?.x ?? actor.localX,
@@ -3391,6 +3425,7 @@ export default function App({
             );
           },
           shops: shopThings(c),
+          work: quests.marks(),
           shuttle: !atStationBerth(c.db),
           staff: [...c.db.ownStationPower.iter()].length > 0,
         }),
@@ -4847,11 +4882,30 @@ export default function App({
                       }),
                     ),
                   acceptMap: (characterId) =>
-                    void perform(() =>
-                      connection.current!.reducers.acceptMapOffer({
-                        characterId,
-                      }),
-                    ),
+                    void perform(async () => {
+                      const { db, reducers } = connection.current!,
+                        sign = [...db.visibleAbilityCues.iter()].find(
+                          (cue) =>
+                            cue.characterId === characterId &&
+                            cue.ability === "map-swap",
+                        ),
+                        name = live.current.uiState.mapOffer?.name ?? "";
+                      await reducers.acceptMapOffer({ characterId });
+                      const taken = {
+                        sign: `${characterId}@${sign?.startedMicros}`,
+                        name,
+                      };
+                      setTakenMap({ ...taken, news: true });
+                      setTimeout(
+                        () =>
+                          setTakenMap((now) =>
+                            now?.sign === taken.sign
+                              ? { ...taken, news: false }
+                              : now,
+                          ),
+                        5000,
+                      );
+                    }),
                   acceptLine: (characterId) =>
                     void perform(() =>
                       connection.current!.reducers.acceptLineOffer({

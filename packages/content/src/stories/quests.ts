@@ -449,6 +449,72 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
       items: [{ item: "medkit", count: 2 }],
     },
   },
+  /**
+   * The pattern for the themed armour sets (wiki `Design/Features/Proposed/Unique Armour`): one quest
+   * for one set, once for each character, and all eight pieces with the report. The largest piece
+   * comes first, so that they find room.
+   */
+  "last-orders": {
+    name: "Five drinks late",
+    about:
+      "The one source of the set of armour that this bar left behind. A box with five drinks for five regulars of a bar that has closed.",
+    summary:
+      "Five drinks for five regulars of a bar that closed before it poured. Bring all five before the old sign goes out. What hangs under the sign is yours.",
+    giver: "keystone.zenith-bar",
+    level: 8,
+    when: { is: "quest", quest: "find-your-feet", state: "done" },
+    gives: [{ item: "cargo-box", count: 1 }],
+    minutes: 12,
+    fails: ["fallen"],
+    steps: [
+      {
+        id: "coffee",
+        kind: "talk",
+        person: "keystone.wharf-loader",
+        text: "Bring the coffee to the loader on the wharf",
+      },
+      {
+        id: "tea",
+        kind: "talk",
+        person: "keystone.berth-steward",
+        text: "Bring the tea to the berth steward",
+      },
+      {
+        id: "water",
+        kind: "talk",
+        person: "keystone.crew-checkpoint",
+        text: "Bring the water to the guard at the crew checkpoint",
+      },
+      {
+        id: "fizz",
+        kind: "talk",
+        person: "keystone.power",
+        text: "Bring the citrus fizz to the power shop",
+      },
+      {
+        id: "tonic",
+        kind: "visit",
+        place: "keystone.eastgal",
+        takes: { item: "cargo-box", count: 1 },
+        seconds: 15,
+        hidden: true,
+        text: "Set the last glass down in the East gallery, and stay a moment",
+      },
+    ],
+    reward: {
+      experience: 150,
+      items: [
+        { item: "wardrobe-epic-nightshift-back", count: 1 },
+        { item: "wardrobe-epic-nightshift-chest", count: 1 },
+        { item: "wardrobe-epic-nightshift-legs", count: 1 },
+        { item: "wardrobe-epic-nightshift-helmet", count: 1 },
+        { item: "wardrobe-epic-nightshift-boots", count: 1 },
+        { item: "wardrobe-epic-nightshift-shoulders", count: 1 },
+        { item: "wardrobe-epic-nightshift-gloves", count: 1 },
+        { item: "wardrobe-epic-nightshift-belt", count: 1 },
+      ],
+    },
+  },
   /** Tester-only check exercising every step kind, a step condition, and quest music. */
   "quest-system-check": {
     name: "Quest system check",
