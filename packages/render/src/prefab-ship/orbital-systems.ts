@@ -125,7 +125,7 @@ export function shipSystems(
     previousLevel = 1;
   let powerLight = roomPowerLight(),
     lastLights: RoomPower = "normal";
-  const low = [...DARK_ROOM.low],
+  const low: number[] = [...DARK_ROOM.low],
     lowColour = Color3.FromArray(low);
   const lowLight = (from: Color3, amount: number, out: Color3) =>
     Color3.LerpToRef(from, lowColour, amount, out);
