@@ -228,7 +228,7 @@ export function instancePrefabOrigin(instance: {
   return cached.origin;
 }
 
-function shipCargoContainerCollision(
+export function shipCargoContainerCollision(
   ctx: Pick<ReadContext, "db">,
   instanceId: string,
   deckId: string,
