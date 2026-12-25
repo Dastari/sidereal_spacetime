@@ -30,6 +30,7 @@ const row = (questId: string, more = {}) => ({
   ...more,
 });
 let rows: ReturnType<typeof row>[],
+  work: { npcId: string; name: string; ready: boolean }[] = [],
   kept: Record<string, string>,
   spot: typeof here | undefined;
 const abandonQuest = vi.fn(async () => {}),
@@ -39,7 +40,10 @@ const abandonQuest = vi.fn(async () => {}),
       ({
         isActive: true,
         reducers: { abandonQuest },
-        db: { ownQuests: { iter: () => rows } },
+        db: {
+          ownQuests: { iter: () => rows },
+          ownStationWork: { iter: () => work },
+        },
       }) as never,
     spot: () => spot,
     guide: vi.fn(),
@@ -109,4 +113,30 @@ it("projects tracked station map pins and fires the quest music call point only 
   quests.read();
   expect(setMusic.mock.calls).toEqual([["27-story-v01"], [undefined]]);
   expect(quests.pins()).toEqual([]);
+});
+it("lists each person with work once, marks them, and lights the way to them", () => {
+  work = [
+    { npcId: "keystone.general", name: "Find your feet", ready: false },
+    { npcId: "keystone.freight", name: "One signature short", ready: false },
+    { npcId: "keystone.freight", name: "Short weight", ready: true },
+  ];
+  const quests = createQuests(host);
+  expect([...quests.marks()]).toEqual([
+    ["keystone.general", false],
+    ["keystone.freight", true],
+  ]);
+  quests.open(() => {});
+  const views = log.read().work;
+  expect(views).toHaveLength(2);
+  expect(views).toContainEqual(
+    expect.objectContaining({
+      id: "work:keystone.freight",
+      place: "Freight exchange",
+      way: true,
+    }),
+  );
+  log.visit("work:keystone.freight");
+  expect(host.guide).toHaveBeenCalledWith("exchange");
+  work = [];
+  expect(quests.marks().size).toBe(0);
 });

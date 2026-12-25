@@ -8,6 +8,7 @@
  */
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
+import { questFails } from "./rules/quests";
 import { LAW, LAW_ROOMS } from "@sidereal/content/contraband";
 import { lawDemand, seedShare } from "@sidereal/sim/contraband";
 import { chainStep } from "@sidereal/sim/item-rolls";
@@ -149,6 +150,7 @@ function openCase(
     countedMicros: at,
     openedMicros: at,
   });
+  questFails(ctx, person.id, "caught");
 }
 
 // ----------------------------------------------------------------------- step

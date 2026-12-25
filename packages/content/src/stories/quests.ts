@@ -65,6 +65,311 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
       experience: 40,
     },
   },
+  // Short jobs. Each comes again after a while, and each can go wrong without costing anything.
+  "hot-noodles": {
+    name: "Noodles for the checkpoint",
+    summary:
+      "{person:keystone.crew-checkpoint} is not allowed to leave the checkpoint and is hungry. {person:keystone.noodle-bar} wants the box there while it is still hot.",
+    giver: "keystone.noodle-bar",
+    level: 1,
+    repeatMinutes: 20,
+    gives: [{ item: "cargo-box", count: 1 }],
+    minutes: 4,
+    fails: ["fallen"],
+    steps: [
+      {
+        id: "deliver",
+        kind: "talk",
+        person: "keystone.crew-checkpoint",
+        takes: { item: "cargo-box", count: 1 },
+        text: "Bring the food box to the guard at the crew checkpoint",
+      },
+    ],
+    reward: { credits: 80, experience: 15 },
+  },
+  "wharf-papers": {
+    name: "One signature short",
+    summary:
+      "A hauler waits at the wharf because a form is not signed. {person:keystone.cargo-inspector} has to sign it, and {person:keystone.berth-steward} has to have it.",
+    giver: "keystone.freight",
+    level: 1,
+    repeatMinutes: 30,
+    gives: [{ item: "data-pad", count: 1 }],
+    minutes: 10,
+    steps: [
+      {
+        id: "sign",
+        kind: "talk",
+        person: "keystone.cargo-inspector",
+        text: "Have the form signed by the cargo inspector",
+      },
+      {
+        id: "deliver",
+        kind: "talk",
+        person: "keystone.berth-steward",
+        takes: { item: "data-pad", count: 1 },
+        text: "Give the form to the berth steward on the wharf",
+      },
+    ],
+    reward: { credits: 120, experience: 20 },
+  },
+  "ore-for-the-belts": {
+    name: "Ten pieces of ore",
+    about:
+      "Off until a field that ships can reach has veins of iron (#1180). Then take `off` away: nothing else changes.",
+    off: true,
+    summary:
+      "The belts to the refinery run empty, and {person:keystone.cargo-loader} is the one who has to listen to it. Bring {item:iron-ore|ten pieces of iron ore}.",
+    giver: "keystone.cargo-loader",
+    level: 1,
+    repeatMinutes: 60,
+    steps: [
+      {
+        id: "ore",
+        kind: "bring",
+        item: "iron-ore",
+        count: 10,
+        text: "Bring ten pieces of iron ore",
+      },
+    ],
+    reward: { credits: 200, experience: 40 },
+  },
+  "wreck-parts": {
+    name: "Before somebody else does",
+    summary:
+      "{person:keystone.ship-hall} buys the stories of old ships, not the ships. Take four things out of a wreck and tell what is still good. You keep what you find.",
+    giver: "keystone.ship-hall",
+    level: 1,
+    repeatMinutes: 45,
+    fails: ["fallen"],
+    steps: [
+      {
+        id: "salvage",
+        kind: "deed",
+        deed: "salvage",
+        count: 4,
+        text: "Take four things out of wrecks",
+      },
+    ],
+    reward: { credits: 250, experience: 50 },
+  },
+  "range-wager": {
+    name: "Five in ten minutes",
+    summary:
+      "{person:keystone.kiosk-9} has lost a bet about the drones in {place:keystone.arena} and would like to win one. Shoot down five of them within ten minutes.",
+    giver: "keystone.kiosk-9",
+    level: 1,
+    repeatMinutes: 30,
+    minutes: 10,
+    fails: ["fallen"],
+    steps: [
+      {
+        id: "drones",
+        kind: "deed",
+        deed: "arena-drone",
+        count: 5,
+        place: "keystone.arena",
+        text: "Shoot down five drones in the arena",
+      },
+    ],
+    reward: { credits: 200, experience: 40 },
+  },
+  "leaking-pipe": {
+    name: "It only drips",
+    summary:
+      "Two pipes under the station lose pressure. {person:keystone.power} cannot leave the shop. You need {item:patch-kit|two patch kits}, and some patience at each pipe.",
+    giver: "keystone.power",
+    level: 1,
+    repeatMinutes: 45,
+    steps: [
+      {
+        id: "refinery",
+        kind: "visit",
+        place: "keystone.refinery",
+        takes: { item: "patch-kit", count: 1 },
+        seconds: 20,
+        text: "Close the leak in the refinery and wait until it holds",
+      },
+      {
+        id: "belts",
+        kind: "visit",
+        place: "keystone.belts",
+        takes: { item: "patch-kit", count: 1 },
+        seconds: 20,
+        text: "Close the leak at the belts and wait until it holds",
+      },
+    ],
+    reward: { credits: 280, experience: 40 },
+  },
+  "three-bottles": {
+    name: "Three bottles, no questions",
+    summary:
+      "{person:keystone.kiosk-4} wants {item:contraband-bilgefire|three bottles} that are not allowed on this station. If a scan finds them on you, the bottles are gone, you pay the fine, and the deal is off.",
+    giver: "keystone.kiosk-4",
+    level: 1,
+    repeatMinutes: 120,
+    fails: ["caught"],
+    steps: [
+      {
+        id: "bottles",
+        kind: "bring",
+        item: "contraband-bilgefire",
+        count: 3,
+        text: "Bring three bottles past the guards to the arrivals hall",
+      },
+    ],
+    reward: { credits: 250, experience: 50 },
+  },
+  "gun-platform": {
+    name: "One platform less",
+    summary:
+      "A gun platform shoots at ships that have done nothing to it. {faction:security} pays for every one that stops.",
+    giver: "keystone.arrivals-baggage",
+    level: 1,
+    repeatMinutes: 60,
+    fails: ["fallen"],
+    steps: [
+      {
+        id: "platform",
+        kind: "deed",
+        deed: "gun-platform",
+        count: 1,
+        text: "Destroy a gun platform",
+      },
+    ],
+    reward: { credits: 500, experience: 90 },
+  },
+  "kits-for-the-berths": {
+    name: "Made here, used here",
+    summary:
+      "Every berth needs a {item:patch-kit} on the wall, and four hooks are empty. {person:keystone.berth-steward} wants four kits from our own machines.",
+    giver: "keystone.berth-steward",
+    level: 1,
+    repeatMinutes: 60,
+    steps: [
+      {
+        id: "make",
+        kind: "deed",
+        deed: "batch",
+        item: "patch-kit",
+        count: 2,
+        text: "Have a machine make patch kits, two batches",
+      },
+      {
+        id: "bring",
+        kind: "bring",
+        item: "patch-kit",
+        count: 4,
+        text: "Bring four patch kits to the berth steward",
+      },
+    ],
+    reward: { credits: 170, experience: 40 },
+  },
+  // One story in four jobs. Each opens the next, and nothing in it can be lost for good.
+  "short-weight": {
+    name: "Short weight",
+    summary:
+      "A crate comes through every second week. On the form it weighs forty kilos, on the scales thirty-one. {person:keystone.freight} wants to know which of the two is wrong.",
+    giver: "keystone.freight",
+    level: 1,
+    gives: [{ item: "data-pad", count: 1 }],
+    steps: [
+      {
+        id: "scales",
+        kind: "visit",
+        place: "keystone.cargo",
+        seconds: 10,
+        text: "Watch the scales in the cargo bay",
+      },
+      {
+        id: "list",
+        kind: "talk",
+        person: "keystone.cargo-inspector",
+        takes: { item: "data-pad", count: 1 },
+        text: "Show the list to the cargo inspector",
+      },
+    ],
+    reward: { credits: 120, experience: 30 },
+  },
+  "night-shift": {
+    name: "Nobody moved it",
+    summary:
+      "The scales are right. So somebody opens the crate on the way. {person:keystone.cargo-inspector} would like a pair of eyes that nobody here knows yet.",
+    giver: "keystone.cargo-inspector",
+    level: 1,
+    when: { is: "quest", quest: "short-weight", state: "done" },
+    steps: [
+      {
+        id: "street",
+        kind: "visit",
+        place: "keystone.street",
+        seconds: 20,
+        text: "Wait on Freight Street and watch the crates",
+      },
+      {
+        id: "lift",
+        kind: "visit",
+        place: "keystone.flift",
+        text: "Follow the crate to the freight lift",
+      },
+      {
+        id: "loader",
+        kind: "talk",
+        person: "keystone.cargo-loader",
+        hidden: true,
+        text: "Talk to the loader at the lift",
+      },
+    ],
+    reward: { credits: 160, experience: 40 },
+  },
+  "second-slot": {
+    name: "The second slot",
+    summary:
+      "{person:keystone.cargo-loader} is paid to put a crate into the second slot of a hauler and to forget it. Today the back hurts. Carry it for them, and see where it goes.",
+    giver: "keystone.cargo-loader",
+    level: 1,
+    when: { is: "quest", quest: "night-shift", state: "done" },
+    gives: [{ item: "cargo-box", count: 1 }],
+    minutes: 6,
+    fails: ["fallen"],
+    steps: [
+      {
+        id: "carry",
+        kind: "talk",
+        person: "keystone.wharf-loader",
+        takes: { item: "cargo-box", count: 1 },
+        text: "Carry the crate to the loader on the wharf",
+      },
+    ],
+    reward: { credits: 200, experience: 60 },
+  },
+  "no-address": {
+    name: "No address",
+    summary:
+      "The hauler has a crate, a time and no address. On the lid is a sign that nobody at the exchange has seen before. {person:keystone.freight} wants you to ask two people who have been here longer.",
+    giver: "keystone.freight",
+    level: 1,
+    when: { is: "quest", quest: "second-slot", state: "done" },
+    steps: [
+      {
+        id: "quartermaster",
+        kind: "talk",
+        person: "keystone.orion-quartermaster",
+        text: "Describe the sign to the quartermaster",
+      },
+      {
+        id: "bar",
+        kind: "talk",
+        person: "keystone.zenith-bar",
+        text: "Ask about it at the Zenith bar",
+      },
+    ],
+    reward: {
+      credits: 300,
+      experience: 120,
+      items: [{ item: "medkit", count: 2 }],
+    },
+  },
   /** Tester-only check exercising every step kind, a step condition, and quest music. */
   "quest-system-check": {
     name: "Quest system check",

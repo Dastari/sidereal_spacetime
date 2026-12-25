@@ -1,0 +1,73 @@
+/**
+ * Who on a station has work for a player (#879). The people show it themselves: a mark over the head, a
+ * pin on the station map and a line in the quest log. What is not offered yet is not sent.
+ */
+import type { InferSchema, ViewCtx } from "spacetimedb/server";
+import type world from "../index";
+import { canTakeQuest } from "@sidereal/scripting/rules";
+import { stationPlaceOf } from "../station-visit";
+import { runningQuests } from "./definitions";
+import { factsOf, type Context } from "./facts";
+import { questStateOf } from "./quests";
+
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+
+/** Looks again for one player. Writes only when something is different. */
+export function refreshStationWork(ctx: Context, characterId: string) {
+  if (!ctx.db.stationWork) return;
+  const old = ctx.db.stationWork.characterId.find(characterId),
+    place = stationPlaceOf(ctx, characterId),
+    owner = ctx.db.character.id.find(characterId)?.owner;
+  if (!place || !owner) {
+    if (old) ctx.db.stationWork.characterId.delete(characterId);
+    return;
+  }
+  const { stationId } = place,
+    here = `${place.station.plan.id}.`,
+    people = runningQuests(ctx).flatMap(({ id, rule }) => {
+      if (!rule.giver.startsWith(here)) return [];
+      const state = questStateOf(
+          ctx,
+          characterId,
+          stationId,
+          id,
+          factsOf(ctx, characterId, stationId, rule.giver),
+        ),
+        ready = state === "ready";
+      return ready || canTakeQuest(state)
+        ? [{ npcId: rule.giver, name: rule.name, ready }]
+        : [];
+    });
+  if (
+    old?.stationId === stationId &&
+    old.people.length === people.length &&
+    old.people.every(
+      (one, i) =>
+        one.npcId === people[i]!.npcId &&
+        one.name === people[i]!.name &&
+        one.ready === people[i]!.ready,
+    )
+  )
+    return;
+  const row = { characterId, owner, stationId, people };
+  if (old) ctx.db.stationWork.characterId.update(row);
+  else ctx.db.stationWork.insert(row);
+}
+/** Every few seconds: work comes back after its time, and a pack fills up. */
+export function stepStationWork(ctx: Context) {
+  for (const { characterId } of [...ctx.db.stationVisit.iter()])
+    if (ctx.db.character.id.find(characterId)?.connected)
+      refreshStationWork(ctx, characterId);
+}
+export const leaveStationWork = (
+  ctx: Pick<Context, "db">,
+  characterId: string,
+) => {
+  if (ctx.db.stationWork?.characterId.find(characterId))
+    ctx.db.stationWork.characterId.delete(characterId);
+};
+export const ownStationWork = (ctx: ReadContext) =>
+  [...(ctx.db.stationWork?.by_owner.filter(ctx.sender) ?? [])].flatMap(
+    ({ people }) =>
+      people.map((one, n) => ({ id: `${n}|${one.npcId}`, ...one })),
+  );

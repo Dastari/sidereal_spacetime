@@ -35,13 +35,15 @@ export function plainLine(source: string) {
 }
 /** The newest line that is still to be read, or nothing. Asked in every frame. */
 export function reactionWarning(db: Db): WarningView | undefined {
-  let row: { text: string; tone: string; lineMs: number; untilMs: number };
-  for (const r of db.ownReactions.iter())
-    if (!row! || r.lineMs > row.lineMs) row = r;
-  if (!row!) return undefined;
-  const now = serverSeconds([micros(row.lineMs)]) * 1000;
-  if (now > Math.max(row.lineMs + READ_MS, row.untilMs + AFTER_MS))
-    return undefined;
+  const rows = [...db.ownReactions.iter()];
+  if (!rows.length) return undefined;
+  const now = serverSeconds(rows.map((r) => micros(r.lineMs))) * 1000,
+    running = (r: { untilMs: number }) => Number(r.untilMs > now),
+    // A countdown stays in view, whatever else is said meanwhile.
+    [row] = rows
+      .filter((r) => now <= Math.max(r.lineMs + READ_MS, r.untilMs + AFTER_MS))
+      .sort((a, b) => running(b) - running(a) || b.lineMs - a.lineMs);
+  if (!row) return undefined;
   return {
     who: "Common Watch",
     text: plainLine(row.text),

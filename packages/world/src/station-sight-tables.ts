@@ -47,6 +47,29 @@ export const stationNotice = table(
     reason: t.string(),
   },
 );
+/** The alarm of a station (#879): where something happened, never who did it. One row while it lasts. */
+export const stationAlarm = table(
+  { name: "station_alarm", public: false },
+  {
+    stationId: t.string().primaryKey(),
+    deck: t.u32(),
+    /** "" between rooms. */
+    room: t.string(),
+    x: t.f64(),
+    y: t.f64(),
+    sinceMs: t.f64(),
+    untilMs: t.f64(),
+  },
+);
+export const stationAlarmProjection = t.row("StationAlarm", {
+  stationId: t.string().primaryKey(),
+  deck: t.u32(),
+  room: t.string(),
+  x: t.f64(),
+  y: t.f64(),
+  sinceMs: t.f64(),
+  untilMs: t.f64(),
+});
 /** Only cameras with damage have a row. */
 export const stationCameraFault = table(
   {

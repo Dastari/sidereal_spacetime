@@ -187,6 +187,7 @@ export const characterQuest = table(
         columns: ["characterId"],
       },
       { accessor: "by_waits", algorithm: "btree", columns: ["waits"] },
+      { accessor: "by_ends", algorithm: "btree", columns: ["endsMicros"] },
     ],
   },
   {
@@ -200,12 +201,16 @@ export const characterQuest = table(
     step: t.u32(),
     /** Counted of the current step. */
     have: t.u32(),
-    /** What the current step waits for: visit, talk, buy, report, or "" when it is not open. */
+    /** What the current step waits for: visit, talk, buy, deed, report, or "" when it is not open. */
     waits: t.string(),
     startedMs: t.f64(),
     /** How often it was paid, and when last. */
     finished: t.u32(),
     finishedMs: t.f64(),
+    /** When its time is up, or 0. */
+    endsMicros: t.u64().default(0n),
+    /** Why the last try went wrong: time | caught | fallen, or "". */
+    failed: t.string().default(""),
   },
 );
 /** One row for each gift of a talk, for good. The pay of a quest needs none: `character_quest` counts it. */
@@ -240,7 +245,7 @@ const step = t.object("QuestStepRow", {
 export const ownQuestProjection = t.row("OwnQuest", {
   ...quest,
   questId: t.string().primaryKey(),
-  /** active | ready */
+  /** active | ready | failed */
   state: t.string(),
   /** Up to the one the player is at. */
   steps: t.array(step),
@@ -248,6 +253,11 @@ export const ownQuestProjection = t.row("OwnQuest", {
   leadsTo: t.string(),
   /** Optional soundplan track id for the current step or quest, or "". */
   music: t.string(),
+  startedMicros: t.u64(),
+  /** When its time is up, or 0. */
+  endsMicros: t.u64(),
+  /** Why it failed: time | caught | fallen, or "". */
+  failed: t.string(),
 });
 export const ownReactionProjection = t.row("OwnReaction", {
   id: t.string().primaryKey(),
@@ -263,6 +273,34 @@ export const authoredRuleProjection = t.row("AuthoredRule", {
   id: t.string().primaryKey(),
   kind: t.string(),
   payloadJson: t.string(),
+});
+const stationWorkEntry = t.object("StationWorkEntry", {
+  npcId: t.string(),
+  /** The name of the quest. */
+  name: t.string(),
+  /** The player can report it here. */
+  ready: t.bool(),
+});
+/** Who on the station has work for a player, or waits for their report (#879). One row for each player
+ * on a station, written only when it changes. */
+export const stationWork = table(
+  {
+    name: "station_work",
+    public: false,
+    indexes: [{ accessor: "by_owner", algorithm: "btree", columns: ["owner"] }],
+  },
+  {
+    characterId: t.string().primaryKey(),
+    owner: t.identity(),
+    stationId: t.string(),
+    people: t.array(stationWorkEntry),
+  },
+);
+export const ownStationWorkProjection = t.row("OwnStationWork", {
+  id: t.string().primaryKey(),
+  npcId: t.string(),
+  name: t.string(),
+  ready: t.bool(),
 });
 /** One active scripted scene for one player (#876). Private; only that player sees their own row. */
 export const activeScene = table(

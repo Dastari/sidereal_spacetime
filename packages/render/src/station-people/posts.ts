@@ -1,28 +1,28 @@
 /**
- * The people of a station without a shop (#877): guards, dock staff, visitors.
+ * The people of a station without a shop (#877): guards and dock staff.
  * Like shopkeepers they are drawn still, stand or sit in the node of their room
  * and get a moving body from `people.ts` when the player is near.
  */
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { npcId, postNpc } from "@sidereal/content/npcs";
+import { npcPlaces } from "@sidereal/sim/npc-places";
 import { stationPostPlace, stationPosts } from "@sidereal/sim/station-posts";
 import { stationSeatPresentation } from "../crew/seat-presentation";
 import type { StationView } from "../station/station-view";
 import type { createShopKeepers } from "../station-shops/keeper";
 import type { StationPeople } from "./people";
 
-/** Visitors mind their own business, metres. */
-const VISITOR_NOTICE_M = 3.2;
-
 export function attachStationPosts(
   scene: Scene,
   view: StationView,
-  people: Pick<StationPeople, "add">,
+  people: Pick<StationPeople, "add" | "place">,
   bodies: Pick<ReturnType<typeof createShopKeepers>, "pose" | "wake">,
 ) {
   const { station, rooms } = view;
   const posts = stationPosts(station.plan).flatMap((post) => {
+    // Who has a round does not stay where they are (visitors.ts).
+    if (post.round) return [];
     const place = stationPostPlace(station, post);
     if (!place) return [];
     const seat = place.seated
@@ -79,7 +79,6 @@ export function attachStationPosts(
         still: () => (one.still?.isDisposed() ? undefined : one.still),
         wake: (wanted) => bodies.wake(npc.look, wanted),
         room: place.room,
-        noticeM: post.trade === "visitor" ? VISITOR_NOTICE_M : undefined,
         deck: place.deck,
         at: [place.x, place.y],
         front: [-Math.sin(place.facing), Math.cos(place.facing)],
@@ -88,7 +87,26 @@ export function attachStationPosts(
       });
     }),
   ];
+  const talks = npcPlaces(station);
   return {
+    /** Who can be talked with, as a thing of the station that one can point at. */
+    staff: posts
+      .filter(({ npc }) => talks.has(npc.id))
+      .map(({ post, place, npc }) => ({
+        id: post.id,
+        npc: npc.id,
+        kiosk: undefined,
+        piece: post.id,
+        room: place.room,
+        deck: place.deck,
+        get x() {
+          return people.place(npc.id)?.[0] ?? place.x;
+        },
+        get y() {
+          return people.place(npc.id)?.[1] ?? place.y;
+        },
+      })),
+    still: (id: string) => posts.find(({ post }) => post.id === id)?.still,
     /** Rooms that were let go and built again have their people back. */
     look() {
       for (const one of seen) void fill(one);

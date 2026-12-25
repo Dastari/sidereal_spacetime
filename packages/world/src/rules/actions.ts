@@ -1,5 +1,8 @@
 /** What rules do (#879). Each word calls the code that owns the matter, with its own checks. */
 import { RULE_LIMITS, type Action } from "@sidereal/scripting/rules";
+import { raiseAlarm } from "../station-alarm";
+import { heardAt } from "../station-hearing";
+import { stationPlaceOf } from "../station-visit";
 import { warnByWatch } from "../station-watch";
 import { factsOf, noteKey, nowMs, type Context } from "./facts";
 import {
@@ -107,6 +110,12 @@ export function runAction(
     }
     case "watch-warn":
       return warnByWatch(ctx, characterId, stationId);
+    case "raise-alarm": {
+      const place = stationPlaceOf(ctx, characterId);
+      if (place?.stationId === stationId)
+        raiseAlarm(ctx, stationId, heardAt(ctx, stationId, place) ?? place);
+      return;
+    }
     case "play-scene":
       return void startScene(
         ctx,

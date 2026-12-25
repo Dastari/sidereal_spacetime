@@ -18,7 +18,12 @@ vi.mock("../station-power", () => ({
 }));
 import { CHIT_LIMIT } from "@sidereal/content/currencies";
 import { QUESTS } from "@sidereal/content/stories/quests";
-import type { Dialogue, Quest } from "@sidereal/scripting/rules";
+import { SCENES } from "@sidereal/content/stories/scenes";
+import {
+  isJobQuest,
+  type Dialogue,
+  type Quest,
+} from "@sidereal/scripting/rules";
 import { validateDefinition } from "@sidereal/sim/content-definitions";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { wingToStation } from "@sidereal/sim/station-structure";
@@ -26,16 +31,21 @@ import { QUEST_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { issuePersonalKit } from "../personal-kit";
 import { STATION, stationWorld, table } from "../station-test-world";
 import { changeMoney, moneyOf } from "../wallet";
-import { linkIssues } from "./definitions";
+import { dialogueOf, linkIssues } from "./definitions";
 import { chooseDialogue, ownDialogue, startTalk } from "./dialogues";
 import {
   abandonQuest,
   giveItems,
   ownQuests,
+  questDeed,
   questEvent,
+  questFails,
   removeCharacterRuleData,
+  stepQuestTimes,
   stepQuestVisits,
 } from "./quests";
+
+import { ownStationWork, stepStationWork } from "./work";
 
 const QUARTERMASTER = "keystone.orion-quartermaster",
   GENERAL = "keystone.general",
@@ -141,7 +151,11 @@ beforeEach(() => {
     ruleHealth: table("definition"),
     ruleTrace: table("seq"),
     ruleReceipt: table("id", mine),
-    characterQuest: table("id", { ...mine, by_waits: "waits" }),
+    characterQuest: table("id", {
+      ...mine,
+      by_waits: "waits",
+      by_ends: "endsMicros",
+    }),
     activeDialogue: table("characterId", {
       by_owner: "owner",
       by_station: "stationId",
@@ -172,6 +186,11 @@ beforeEach(() => {
       by_container: "containerId",
     }),
     stationTester: table("owner"),
+    stationWork: table("characterId", { by_owner: "owner" }),
+    activeScene: table("characterId", {
+      by_owner: "owner",
+      by_station: "stationId",
+    }),
     inventoryItemMembership: table("itemId"),
     inventoryContainerScope: table("containerId"),
     inventoryState: table("characterId"),
@@ -350,6 +369,114 @@ describe("a quest from the first talk to the pay", () => {
   });
 });
 
+describe("the work of the people on Keystone", () => {
+  const pass = (seconds: number) => {
+    w.ctx.timestamp = {
+      microsSinceUnixEpoch:
+        w.ctx.timestamp.microsSinceUnixEpoch +
+        BigInt(Math.round(seconds)) * 1_000_000n,
+    };
+  };
+  /** Asks its giver for it, in the words of the talk. */
+  const take = (id: string) => {
+    const { giver } = QUESTS[id]!,
+      { nodes } = dialogueOf(w.ctx, giver)!.rule,
+      words = (node: string, choice: string) =>
+        nodes[node]!.choices.find((c) => c.id === choice)!.text,
+      ask = Object.values(nodes)
+        .flatMap((n) => n.choices)
+        .find((c) => c.id === id)!.text,
+      offered = () => talk().choices.some((c: any) => c.text === ask);
+    start(giver);
+    for (const on of ["Not now.", "Something else.", "Do you have any work?"])
+      if (!offered() && talk().choices.some((c: any) => c.text === on))
+        choose(on);
+    choose(ask);
+    choose(words(`${id}-offer`, "accept"));
+    return words(`${id}-back`, "report");
+  };
+  const work = (id: string) => {
+    const quest = QUESTS[id]!;
+    if (isJobQuest(quest)) throw Error(id);
+    const report = take(id);
+    for (const step of quest.steps) {
+      if (step.kind !== "bring")
+        expect(quests().find((q) => q.questId === id).state, id).toBe("active");
+      if (step.kind === "talk") start(step.person);
+      else if (step.kind === "deed")
+        questDeed(w.as(1), "c1", step.deed, step.count, step.item);
+      else if (step.kind === "visit") {
+        if (step.takes) giveItems(w.as(1), "c1", [step.takes]);
+        for (let n = 0; n < (step.seconds ?? 1); n++)
+          inRoom(step.place.split(".")[1]!);
+      } else giveItems(w.as(1), "c1", [step]);
+    }
+    expect(quests().find((q) => q.questId === id).state, id).toBe("ready");
+    const before = credits();
+    start(quest.giver);
+    choose(report);
+    expect(credits(), id).toBe(before + quest.reward.credits!);
+    for (const { item } of quest.gives ?? []) expect(carried(item)).toBe(0);
+  };
+  const short = Object.entries(QUESTS).filter(
+    ([, q]) => !isJobQuest(q) && !q.off && q.repeatMinutes,
+  );
+  test("each short job is taken in a talk, done, paid, and comes back later", () => {
+    expect(short.length).toBeGreaterThanOrEqual(8);
+    for (const [id, quest] of short) {
+      work(id);
+      expect(() => take(id), id).toThrow();
+      pass(!isJobQuest(quest) ? quest.repeatMinutes! * 60 + 1 : 0);
+      take(id);
+      abandonQuest(w.as(1), { questId: id });
+    }
+  });
+  test("who has work is known to that player, follows a deal at once and is not written twice", () => {
+    const shown = () =>
+      ownStationWork(w.as(1)).map((one: any) => [one.npcId, one.name]);
+    at(GENERAL);
+    stepStationWork(w.as(1));
+    expect(shown()).toContainEqual(["keystone.freight", "Short weight"]);
+    // Not offered yet, or only for testers, or switched off.
+    for (const secret of [
+      "night-shift",
+      "quest-system-check",
+      "ore-for-the-belts",
+    ])
+      expect(shown().map(([, name]) => name)).not.toContain(
+        QUESTS[secret]!.name,
+      );
+    const { writes } = w.db.stationWork;
+    stepStationWork(w.as(1));
+    expect(w.db.stationWork.writes).toBe(writes);
+    take("hot-noodles");
+    expect(shown().map(([, name]) => name)).not.toContain(
+      QUESTS["hot-noodles"]!.name,
+    );
+    start("keystone.crew-checkpoint");
+    stepStationWork(w.as(1));
+    expect(ownStationWork(w.as(1))).toContainEqual(
+      expect.objectContaining({ npcId: "keystone.noodle-bar", ready: true }),
+    );
+  });
+  test("the four jobs around the light crate follow each other and end with the scene", () => {
+    const story = ["short-weight", "night-shift", "second-slot", "no-address"];
+    for (const [n, id] of story.entries()) {
+      for (const later of story.slice(n + 1))
+        expect(() => take(later), later).toThrow();
+      work(id);
+      pass(60);
+    }
+    expect(w.db.activeScene.iter()).toMatchObject([
+      { sceneId: "no-address-end" },
+    ]);
+    expect(SCENES["no-address-end"]!.durationMs).toBeLessThan(30_000);
+    // What one said to the inspector comes back later.
+    start("keystone.cargo-inspector");
+    expect(talk().text).toMatch(/^The loader works where I can see/);
+  });
+});
+
 describe("a job of the counter", () => {
   const job = () => w.db.characterJob.iter()[0];
   test("is the same job, whichever way it was taken, and pays one time", () => {
@@ -478,6 +605,95 @@ describe("limits and changes", () => {
       else expect(() => choose("Yes")).toThrow("You have 10 quests");
     }
     expect(quests()).toHaveLength(10);
+  });
+  describe("a parcel with little time", () => {
+    const carry = (more: object = {}): Quest => ({
+      name: "Parcel",
+      summary: "Carry it.",
+      giver: GENERAL,
+      level: 1,
+      gives: [{ item: "cargo-box", count: 1 }],
+      minutes: 5,
+      fails: ["caught"],
+      steps: [
+        {
+          id: "stay",
+          kind: "visit",
+          place: "keystone.atrium",
+          seconds: 3,
+          takes: { item: "patch-kit", count: 2 },
+          text: "Mend it",
+        },
+        {
+          id: "drones",
+          kind: "deed",
+          deed: "arena-drone",
+          count: 2,
+          text: "Shoot two",
+        },
+        {
+          id: "hand",
+          kind: "talk",
+          person: QUARTERMASTER,
+          takes: { item: "cargo-box", count: 1 },
+          text: "Hand it over",
+        },
+      ],
+      reward: { credits: 5 },
+      ...more,
+    });
+    const take = () => {
+      publish("quest", name(), carry());
+      asks(name(), [{ do: "start-quest", quest: name() }]);
+      start(GENERAL);
+      choose("Yes");
+    };
+    const wait = (minutes: number) => {
+      w.ctx.timestamp = {
+        microsSinceUnixEpoch:
+          w.ctx.timestamp.microsSinceUnixEpoch + BigInt(minutes) * 60_000_000n,
+      };
+      stepQuestTimes(w.as(1));
+    };
+
+    test("is lent, handed over, and what a repair needs is used up", () => {
+      take();
+      expect(carried("cargo-box")).toBe(1);
+      inRoom("atrium");
+      // Nothing to mend it with yet.
+      expect(quests()[0].steps[0]).toMatchObject({ have: 0, of: 3 });
+      giveItems(w.as(1), "c1", [{ item: "patch-kit", count: 3 }]);
+      inRoom("atrium");
+      expect(carried("patch-kit")).toBe(1);
+      inRoom("mess");
+      inRoom("atrium");
+      inRoom("atrium");
+      expect(quests()[0].steps).toMatchObject([{ done: true }, { of: 2 }]);
+      questDeed(w.as(1), "c1", "salvage");
+      questDeed(w.as(1), "c1", "arena-drone", 2);
+      start(QUARTERMASTER);
+      expect(carried("cargo-box")).toBe(0);
+      expect(quests()[0].state).toBe("ready");
+      wait(6);
+      expect(quests()[0]).toMatchObject({ state: "failed", failed: "time" });
+    });
+    test("is taken back when it fails, and can be tried again", () => {
+      take();
+      wait(4);
+      expect(quests()[0].state).toBe("active");
+      questFails(w.as(1), "c1", "fallen");
+      expect(quests()[0].state).toBe("active");
+      questFails(w.as(1), "c1", "caught");
+      expect(quests()[0]).toMatchObject({ state: "failed", failed: "caught" });
+      expect(carried("cargo-box")).toBe(0);
+      start(GENERAL);
+      choose("Yes");
+      expect(quests()[0]).toMatchObject({ state: "active", failed: "" });
+      expect(carried("cargo-box")).toBe(1);
+      abandonQuest(w.as(1), { questId: name() });
+      expect(quests()).toEqual([]);
+      expect(carried("cargo-box")).toBe(0);
+    });
   });
   test("a gift is given one time, and money is only taken from who has it", () => {
     asks(name(), [

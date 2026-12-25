@@ -12,13 +12,15 @@ import { pairTalk } from "@sidereal/content/npc-talks";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import { type CrewMood, talkSeconds } from "../crew/crew-talk";
 import type { LivingBody, Post } from "./body";
-import { createMind, type Mind, type Seen } from "./mind";
+import { createMind, type Act, type Mind, type Seen } from "./mind";
 
 /** Bodies that move at the same time. */
 const LIVING = 4;
 /** They wake up this near, and stay awake a little further, metres. */
 const WAKE_M = 12,
   SLEEP_M = 16,
+  /** Whoever walks goes before the others. */
+  WALK_FIRST_M = 1000,
   /** Behind a closed door they stay awake this long, seconds. */
   UNSEEN_S = 6;
 /** Words carry this far, metres. */
@@ -35,6 +37,22 @@ const INTERRUPT_M = 2.6,
   BREATH_S = 0.35;
 /** So long a thank-you or a goodbye waits for its turn, seconds. */
 const WISH_S = 2;
+/** After an alarm they look where it came from, and one after another says a word. */
+const LOOK_S = 9,
+  /** The announcement comes first. */
+  ALARM_WORD_S = 14;
+/** Who walks goes round somebody in the way: from this near, metres. */
+const ASIDE_M = 0.85;
+/** Somebody who walks thinks of nothing else. */
+const WALKING: Act = {
+  ahead: 0,
+  right: 0,
+  yaw: 0,
+  job: "rest",
+  jobS: 0,
+  mood: "neutral",
+  eyes: 0,
+};
 /** A read text stays at least this long, and longer for longer ones. */
 const readS = (text: string) => 1.5 + text.length * 0.035;
 
@@ -53,6 +71,16 @@ export interface PersonSpot {
   post: Post;
   /** Who they chat with now and then: the id of somebody who names them back. */
   mate?: string;
+  /** They wake up this near instead of as near as everybody, metres. */
+  wakeM?: number;
+  /** Not bound to a post (#879): `at`, `room` and the rest change with the time of day. */
+  free?: {
+    /** 0 is +Y, counter-clockwise, radians. */
+    facing: number;
+    /** Which of their places this is. */
+    stop: number;
+    walks: boolean;
+  };
 }
 export interface PeopleFrame {
   deck: number;
@@ -67,6 +95,8 @@ export interface PeopleFrame {
   /** Who sold something to the player since the last frame. What others buy is
    * not known here, and nobody is thanked for it. */
   sold: ReadonlySet<string>;
+  /** Something happened here a moment ago: they look there and stop chatting (#879). */
+  alarm?: { deck: number; x: number; y: number; sinceMs: number };
   /** No words at all: a setting. */
   quiet?: boolean;
   /** A window of the interface is open. */
@@ -108,6 +138,11 @@ export function createStationPeople() {
     /** Somebody else's words were the last. */
     spoken?: boolean;
     chat?: Chat;
+    /** Of somebody without a post: the place the mind was made for, how far they go round others,
+     * and the way they look while they walk. */
+    stop: number;
+    aside: [number, number];
+    yaw?: number;
   }
   /** One talk, shared by the two who have it. */
   interface Chat {
@@ -121,7 +156,9 @@ export function createStationPeople() {
   }
   const all = new Map<string, One>(),
     held = new Map<string, Held>();
-  let hush = 0;
+  let hush = 0,
+    alarmed: number | undefined,
+    alarmS = 0;
 
   function sleep(one: One) {
     if (!one.body) return false;
@@ -139,11 +176,62 @@ export function createStationPeople() {
     if (!body) return;
     if (!still || !wanted()) return body.dispose();
     body.node.parent = still.parent;
-    body.node.position.copyFrom(still.position);
-    body.node.rotation.copyFrom(still.rotation);
+    if (one.spot.free) {
+      // They walk across the whole floor: the node stays, and the body goes.
+      body.node.position.setAll(0);
+      body.node.rotation.set(0, Math.PI, 0);
+      one.yaw = undefined;
+    } else {
+      body.node.position.copyFrom(still.position);
+      body.node.rotation.copyFrom(still.rotation);
+    }
     still.setEnabled(false);
     one.mind.rest();
     one.body = body;
+  }
+  const mindOf = ({ npc, post, noticeM }: PersonSpot) =>
+    createMind({
+      id: npc.id,
+      manner: npc.manner,
+      trade: npc.trade,
+      counterM: post.counter?.gapM,
+      noticeM,
+      seated: !!post.seat,
+    });
+  /** Where somebody without a post is drawn. */
+  function standing(one: One, frame: PeopleFrame) {
+    const { spot, aside } = one,
+      { walks, facing } = spot.free!;
+    let x = 0,
+      y = 0;
+    if (walks)
+      for (const { at } of frame.people.slice(frame.onlyCamera ? 1 : 0)) {
+        const dx = spot.at[0] - at[0],
+          dy = spot.at[1] - at[1],
+          d = Math.hypot(dx, dy);
+        if (d >= ASIDE_M) continue;
+        // Head on there is no side to go to: they take their right.
+        const [ax, ay] =
+          d > 0.05
+            ? [dx / d + Math.cos(facing) * 0.6, dy / d + Math.sin(facing) * 0.6]
+            : [Math.cos(facing), Math.sin(facing)];
+        x += ax * (ASIDE_M - d);
+        y += ay * (ASIDE_M - d);
+      }
+    const soon = Math.min(1, frame.dt * 5);
+    aside[0] += (x - aside[0]) * soon;
+    aside[1] += (y - aside[1]) * soon;
+    const turn = facing - (one.yaw ?? facing);
+    one.yaw = walks
+      ? (one.yaw ?? facing) +
+        Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, frame.dt * 7)
+      : facing;
+    return {
+      x: spot.at[0] + (walks ? aside[0] : 0),
+      y: spot.at[1] + (walks ? aside[1] : 0),
+      facing: one.yaw,
+      walks,
+    };
   }
   /** A place in the person's own frame. */
   const seenFrom = ({ at, front }: PersonSpot, id: string, p: StationPoint) => {
@@ -189,7 +277,7 @@ export function createStationPeople() {
   /** Small talk of two who stand or sit together: begins when the shared clock
    * says so and ends for anybody who comes to one of them. */
   function chatter(near: readonly One[], frame: PeopleFrame) {
-    const { quiet, busy, dt, sharedMs, people } = frame;
+    const { quiet, busy, dt, sharedMs, people, alarm } = frame;
     for (const one of near) {
       const mate = one.spot.mate ? all.get(one.spot.mate) : undefined;
       // Each pair once.
@@ -198,10 +286,12 @@ export function createStationPeople() {
         free =
           !quiet &&
           !busy &&
+          !alarm &&
           pair.every(
             (p) =>
               near.includes(p) &&
               !p.unseen &&
+              !p.spot.free?.walks &&
               !held.has(p.spot.npc.id) &&
               people.every(
                 ({ at }) =>
@@ -258,17 +348,12 @@ export function createStationPeople() {
 
   return {
     add(spot: PersonSpot) {
-      const { npc, post } = spot;
+      const { npc } = spot;
       const one: One = {
         spot,
-        mind: createMind({
-          id: npc.id,
-          manner: npc.manner,
-          trade: npc.trade,
-          counterM: post.counter?.gapM,
-          noticeM: spot.noticeM,
-          seated: !!post.seat,
-        }),
+        mind: mindOf(spot),
+        stop: -1,
+        aside: [0, 0],
         waking: false,
         unseen: 0,
         m: Infinity,
@@ -297,7 +382,8 @@ export function createStationPeople() {
       const one = all.get(id);
       if (!one) return undefined;
       const { at, front } = one.spot,
-        { ahead, right } = one.body ? one.mind.act : { ahead: 0, right: 0 };
+        { ahead, right } =
+          one.body && !one.spot.free?.walks ? one.mind.act : WALKING;
       return [
         at[0] + front[0] * ahead + front[1] * right,
         at[1] + front[1] * ahead - front[0] * right,
@@ -309,6 +395,11 @@ export function createStationPeople() {
       if (!player) return false;
       hush = Math.max(0, hush - frame.dt);
       let changed = false;
+      const { alarm } = frame,
+        starts = !!alarm && alarm.sinceMs !== alarmed;
+      if (starts) hush = Math.min(hush, 0.4);
+      alarmS = starts ? 0 : alarmS + frame.dt;
+      alarmed = alarm?.sinceMs;
       for (const one of all.values())
         // Their room was released, and they with it.
         if (one.body && !one.spot.still()) {
@@ -325,7 +416,11 @@ export function createStationPeople() {
         one.m = m;
         one.unseen = frame.visible.has(spot.room) ? 0 : one.unseen + frame.dt;
         if (
-          m < (one.body || one.waking ? SLEEP_M : WAKE_M) &&
+          m <
+            Math.max(
+              one.body || one.waking ? SLEEP_M : WAKE_M,
+              spot.wakeM ?? 0,
+            ) &&
           !(one.unseen > UNSEEN_S)
         )
           near.push({ one, m });
@@ -335,15 +430,24 @@ export function createStationPeople() {
           changed = sleep(one) || changed;
         }
       }
-      near.sort((a, b) => a.m - b.m);
+      // Nobody walks without a moving body.
+      const rank = ({ one, m }: { one: One; m: number }) =>
+        one.spot.free?.walks ? m - WALK_FIRST_M : m;
+      near.sort((a, b) => rank(a) - rank(b));
       const awake = frame.reducedMotion ? 0 : LIVING;
       chatter(
         near.map(({ one }) => one),
         frame,
       );
       near.forEach(({ one, m }, i) => {
-        const { spot, mind } = one,
+        const { spot } = one,
+          walks = !!spot.free?.walks,
           seen = one.unseen === 0;
+        if (spot.free && spot.free.stop !== one.stop) {
+          one.stop = spot.free.stop;
+          one.mind = mindOf(spot);
+        }
+        const { mind } = one;
         if (i >= awake) changed = sleep(one) || changed;
         else if (!one.body && !one.waking && seen && spot.still()) {
           const wanted = () =>
@@ -359,15 +463,28 @@ export function createStationPeople() {
               .map((p) => seenFrom(spot, p.id, p.at))
               .filter((p) => Math.hypot(p.ahead, p.right) < SLEEP_M)
           : [];
+        const noise =
+          alarm?.deck === spot.deck
+            ? seenFrom(spot, "", [alarm.x, alarm.y])
+            : undefined;
         mind.step(frame.dt, {
+          ...(noise && {
+            alarm: {
+              ahead: noise.ahead,
+              right: noise.right,
+              fresh: alarmS < LOOK_S,
+            },
+          }),
           people,
           busy: !!frame.busy && !held.has(spot.npc.id) && m < 4,
           held: held.get(spot.npc.id),
           bought: frame.sold.has(spot.npc.id) ? player.id : undefined,
           chat: chatOf(one),
         });
-        const wished = mind.wish();
-        if (wished) one.wish = { on: wished, left: WISH_S };
+        const wished = walks ? undefined : mind.wish();
+        if (starts && noise) one.wish = { on: "alarm", left: ALARM_WORD_S };
+        else if (noise && one.wish?.on !== "alarm") one.wish = undefined;
+        else if (wished && !noise) one.wish = { on: wished, left: WISH_S };
         else if (one.wish && (one.wish.left -= frame.dt) <= 0)
           one.wish = undefined;
         const wish = one.wish?.on;
@@ -412,7 +529,18 @@ export function createStationPeople() {
             hush = one.speech!.left + ALL_S;
           }
         }
-        one.body?.step(frame.dt, mind.act, spot.post);
+        if (one.body && spot.free) {
+          const still = spot.still();
+          // From room to room.
+          if (still && one.body.node.parent !== still.parent)
+            one.body.node.parent = still.parent;
+          one.body.step(
+            frame.dt,
+            walks ? WALKING : mind.act,
+            spot.post,
+            standing(one, frame),
+          );
+        } else one.body?.step(frame.dt, mind.act, spot.post);
         if (one.speech)
           one.speech.shown =
             one.body?.talk.text === one.speech.text
@@ -429,6 +557,22 @@ export function createStationPeople() {
           ? [{ top: body.crown(new Vector3()), chin: body.chin(new Vector3()) }]
           : [],
       ),
+    /** Above the heads of some of them, where the player sees them: for a mark. */
+    heads: (ids: Iterable<string>, withinM: number) =>
+      [...ids].flatMap((id) => {
+        const one = all.get(id),
+          still = one?.spot.still();
+        if (!still || one!.unseen || one!.m > withinM || one!.speech) return [];
+        const { body } = one!;
+        return [
+          {
+            id,
+            at: body
+              ? body.crown(new Vector3())
+              : still.getAbsolutePosition().add(new Vector3(0, 1.68, 0)),
+          },
+        ];
+      }),
     speech: (): Speech[] =>
       [...all.values()].flatMap(({ spot, speech, body }) => {
         const still = spot.still();

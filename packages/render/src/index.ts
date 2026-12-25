@@ -392,6 +392,8 @@ export type SceneState = {
   shopPurchase?: import("./station-shops/attach").ShopPurchase;
   /** Station staff: no words at all, or not while a window is open. */
   stationTalk?: { quiet?: boolean; busy?: boolean };
+  /** Where something happened on the station a moment ago. */
+  stationAlarm?: { deck: number; x: number; y: number; sinceMs: number };
   /** Places in the racks where something else hangs than the station keeps. */
   rackSlots?: readonly import("./station-armoury/goods").RackSlotLook[];
   /** The way a map kiosk lit on the station floor, for this player only. */
@@ -4421,6 +4423,17 @@ async function buildWorld(
       return said.flatMap(({ at, ...words }) => {
         const p = pointOnScreen(at);
         return p ? [{ ...words, ...p }] : [];
+      });
+    },
+    /** Above the heads of these people of the station, in CSS pixels, if the player sees them. */
+    heads(ids: Iterable<string>, withinM = 14) {
+      const all = vesselPresented
+        ? stationVessel?.heads(ids, withinM)
+        : undefined;
+      if (!all?.length || focusedBodyId) return [];
+      return all.flatMap(({ id, at }) => {
+        const p = pointOnScreen(at);
+        return p ? [{ id, ...p }] : [];
       });
     },
     /** Projects a station-local coordinate (x, y, deck) into CSS screen pixels for scene speech bubbles. */

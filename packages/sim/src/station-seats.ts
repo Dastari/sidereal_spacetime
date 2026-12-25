@@ -9,6 +9,7 @@ import {
   seatsShareCushion,
   type SeatPose,
 } from "@sidereal/content/seating";
+import type { StationPlan } from "@sidereal/content/station-plan";
 import { stationPeople } from "@sidereal/content/station-posts";
 import {
   canOccupyDeck,
@@ -36,7 +37,7 @@ export interface StationSeat {
   main: boolean;
   /** Places that need a cushion of this one: taken with it, and in its way when taken. */
   shares: readonly string[];
-  /** Somebody of the station sits here all day (#877). */
+  /** Kept free for somebody of the station, all day (#877). */
   resident: boolean;
   x: number;
   y: number;
@@ -80,12 +81,22 @@ function facesCounter(
   return false;
 }
 const indexes = new WeakMap<CompiledStation, Index>();
+/** Seats of the people of a station: who has a round has one at each stop (#879). */
+const residentSeats = (plan: StationPlan) =>
+  new Set(
+    stationPeople(plan).posts.flatMap(({ place, round }) =>
+      (round?.stops ?? [place]).flatMap((stop) =>
+        "seat" in stop ? [stop.seat] : [],
+      ),
+    ),
+  );
 
 function indexOf(station: CompiledStation): Index {
   let index = indexes.get(station);
   if (index) return index;
   index = { byId: new Map(), cells: new Map() };
   indexes.set(station, index);
+  const residents = residentSeats(station.plan);
   for (const [roomId, rows] of Object.entries(station.furnish?.rooms ?? {})) {
     const room = station.rooms.get(roomId),
       wing = room && station.plan.wings.find(({ id }) => id === room.wing);
@@ -125,9 +136,7 @@ function indexOf(station: CompiledStation): Index {
           piece: pieceId,
           main: pose === spec,
           shares: [],
-          resident: stationPeople(station.plan).posts.some(
-            ({ place }) => "seat" in place && place.seat === seatId,
-          ),
+          resident: residents.has(seatId),
           x,
           y,
           facing,

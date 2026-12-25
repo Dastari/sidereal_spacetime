@@ -26,7 +26,7 @@ export interface PostPlace {
 /** Undefined when the plan has no such place any more. */
 export function stationPostPlace(
   station: CompiledStation,
-  { place }: StationPost,
+  { place }: Pick<StationPost, "place">,
 ): PostPlace | undefined {
   if ("seat" in place) {
     const seat = stationSeat(station, place.seat);

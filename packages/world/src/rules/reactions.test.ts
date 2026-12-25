@@ -25,7 +25,15 @@ import { validateDefinition } from "@sidereal/sim/content-definitions";
 import { damageCharacter } from "../combat-damage";
 import { visibleDrones } from "../drones";
 import { onStationLeave } from "../station-hooks";
-import { HALL, STATION, stationWorld, table } from "../station-test-world";
+import {
+  HALL,
+  MEDICAL,
+  STATION,
+  stationWorld,
+  table,
+} from "../station-test-world";
+import { ALARM_MS, ownStationAlarm } from "../station-alarm";
+import { bangAt } from "../station-hearing";
 import { attackedPerson } from "../station-watch";
 import {
   adminAuthoredRules,
@@ -273,6 +281,52 @@ describe("several players", () => {
   });
 });
 
+describe("shots that are heard (#879)", () => {
+  const lines = (n: number) =>
+    (ownReactions(w.as(n)) as any[]).map(({ text }) => text);
+  const bang = (metres = 30) =>
+    bangAt(w.ctx, STATION, { deck: 2, x: HALL[0], y: HALL[1] }, metres);
+  test("raise the alarm: who hears them is told, and nobody learns who fired", () => {
+    w.add(2, [HALL[0] - 4, HALL[1]]);
+    // Too far off to hear it.
+    w.add(3, MEDICAL);
+    bang();
+    w.run(600);
+    for (const n of [1, 2]) {
+      expect(lines(n)).toEqual([
+        expect.stringMatching(/^Shots on the station/),
+      ]);
+      expect(ownStationAlarm(w.as(n))).toMatchObject([
+        { deck: 2, room: "arrivals", x: HALL[0], y: HALL[1] },
+      ]);
+    }
+    expect(lines(3)).toEqual([]);
+    expect(JSON.stringify(ownStationAlarm(w.as(2)))).not.toMatch(/c1|owner/);
+    expect(stage(1)).toBe("");
+    // One that goes on is written now and then, not in every step.
+    const { writes } = w.db.stationAlarm;
+    w.run(2_000);
+    expect(w.db.stationAlarm.writes).toBe(writes);
+    w.run(ALARM_MS + 4_000);
+    expect(ownStationAlarm(w.as(1))).toEqual([]);
+    expect(lines(1)).toEqual([expect.stringMatching(/^The alarm is over/)]);
+    w.run(8_000);
+    expect(w.db.ruleState.iter()).toEqual([]);
+  });
+  test("a silenced shot that only the player hears raises nothing", () => {
+    bang(2);
+    w.run(600);
+    expect(lines(1)).toEqual([]);
+    expect(ownStationAlarm(w.as(1))).toEqual([]);
+  });
+  test("an attack that a guard saw raises it for those near by, without a sound", () => {
+    w.add(2, [HALL[0] - 4, HALL[1]]);
+    w.add(4, [HALL[0] - 5, HALL[1]]);
+    attackedPerson(w.ctx, "c1", "c4", true);
+    w.run(600);
+    expect(lines(2)).toEqual([expect.stringMatching(/^Security alarm near/)]);
+  });
+});
 describe("it ends cleanly", () => {
   beforeEach(() => {
     aim();
@@ -386,9 +440,9 @@ describe("definitions", () => {
         expiresMicros: 18446744073709551615n,
       },
     ];
-    expect(adminAuthoredRules(w.as(1))).toMatchObject([
-      { id: `behaviour:${ID}` },
-    ]);
+    expect(adminAuthoredRules(w.as(1)).map(({ id }: any) => id)).toContain(
+      `behaviour:${ID}`,
+    );
     explainRule(w.as(1), { behaviourId: ID, characterId: "c1" });
     const [fired, asked] = adminRuleTraces(w.as(1)) as any[];
     expect(fired).toMatchObject({ kind: "fired", state: "calm", next: "told" });

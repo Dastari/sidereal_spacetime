@@ -718,8 +718,9 @@ export function compileStation(
   };
   // People at their posts (#877). Guards look like guards, but what a camera or
   // drone sees past them must not depend on who stands there.
-  for (const { id, place } of stationPeople(plan).posts) {
-    if ("seat" in place) continue;
+  for (const { id, place, round } of stationPeople(plan).posts) {
+    // Who has a round is not there all day.
+    if (round || "seat" in place) continue;
     const [x, y] = place.at,
       room = roomAt(place.deck, x, y);
     if (!room) continue;

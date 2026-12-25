@@ -12,6 +12,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { questDeed } from "./rules/quests";
 import {
   EXPERIENCE,
   SKILL_IDS,
@@ -254,6 +255,8 @@ export function payBatches(
 ) {
   if (!ctx.db.characterProgress || !ctx.db.character.id.find(characterId))
     return;
+  const all = finished.reduce((n, { count }) => n + Math.floor(count), 0);
+  if (all) questDeed(ctx, characterId, "batch", all, recipe);
   const now = ctx.timestamp.microsSinceUnixEpoch,
     dayOf = (ms: number) => Math.floor(ms / 86_400_000),
     today = dayOf(Number(now / 1000n)),
@@ -357,7 +360,8 @@ export function payShipDestroyed(
   // Two characters of one account, or the victim's owner aboard the attacker: nothing to win.
   if (!sentinel && crew.some((c) => c.owner.isEqual(target.owner))) return;
   if (crew[0]?.id !== attacker.id) return;
-  for (const member of crew.slice(0, EXPERIENCE.crewLimit))
+  for (const member of crew.slice(0, EXPERIENCE.crewLimit)) {
+    if (sentinel) questDeed(ctx, member.id, "gun-platform");
     payExperience(
       ctx,
       member.id,
@@ -377,6 +381,7 @@ export function payShipDestroyed(
             everyMs: EXPERIENCE.shipRepeatMs,
           },
     );
+  }
 }
 
 const ownedNodes = (db: Db, characterId: string) =>
