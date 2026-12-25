@@ -7,7 +7,13 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { npcId, postNpc } from "@sidereal/content/npcs";
 import { stationPosts } from "@sidereal/sim/station-posts";
-import { visitorGate, visitorNow } from "@sidereal/sim/station-visitors";
+import { visitorBerth } from "@sidereal/sim/station-shuttles";
+import {
+  roundTimes,
+  VISITOR_WALK_M_S,
+  visitorGate,
+  visitorNow,
+} from "@sidereal/sim/station-visitors";
 import { stationSeatPresentation } from "../crew/seat-presentation";
 import type { createShopKeepers } from "../station-shops/keeper";
 import type { StationView } from "../station/station-view";
@@ -19,6 +25,8 @@ const NOTICE_M = 3.2,
   WALKER_M = 30,
   /** They need this long to wake up before they rise. */
   AHEAD_MS = 6_000,
+  /** From the gate through the collar until the hull of the ship hides them, metres. */
+  ABOARD_M = 8,
   /** The stop of somebody who waits at the gate to leave. */
   LEAVING = 1000;
 
@@ -27,6 +35,8 @@ export function attachStationVisitors(
   view: StationView,
   people: Pick<StationPeople, "add">,
   bodies: Pick<ReturnType<typeof createShopKeepers>, "pose" | "wake">,
+  /** Is a ship fast at this gate? */
+  docked: (berthId: string) => boolean = () => false,
 ) {
   const { station, rooms } = view;
   const list = stationPosts(station.plan).flatMap((post) => {
@@ -51,6 +61,9 @@ export function attachStationVisitors(
         id: post.id,
         round,
         spot,
+        berthId: visitorBerth(station, round)?.id,
+        /** So far beyond the gate, on the way to or from a ship, metres. */
+        outM: 0,
         /** In the room where they are now. The still body hangs on it. */
         anchor: undefined as TransformNode | undefined,
         still: undefined as TransformNode | undefined,
@@ -63,7 +76,8 @@ export function attachStationVisitors(
     ];
   });
   type One = (typeof list)[number];
-  let gone = false;
+  let gone = false,
+    lastMs = 0;
 
   function undress(one: One) {
     const { still } = one;
@@ -119,28 +133,62 @@ export function attachStationVisitors(
     /** Everybody to where the clock has them. True when somebody still came or went. */
     follow(sharedMs: number) {
       let changed = false;
+      const stepM = (Math.max(0, sharedMs - lastMs) / 1000) * VISITOR_WALK_M_S;
+      lastMs = sharedMs;
       for (const one of list) {
-        const { spot, round } = one,
+        const { spot, round, berthId } = one,
           free = spot.free!,
           planned = visitorNow(station, round, sharedMs),
           gate = visitorGate(round);
-        if (planned.doing === "away") one.here = !!one.here && inSight(gate);
-        else
+        const ship =
+          (planned.doing === "away" || !one.here) &&
+          !!berthId &&
+          docked(berthId);
+        let comes = false;
+        if (planned.doing === "away") {
+          const { startMs, periodMs } = roundTimes(round, sharedMs),
+            dueM = ((startMs + periodMs - sharedMs) / 1000) * VISITOR_WALK_M_S;
+          comes = ship && dueM < ABOARD_M;
+          if (comes) {
+            one.here = true;
+            one.outM = dueM;
+          } else {
+            // Once on the way aboard they do not turn round.
+            if (one.here && (ship || one.outM))
+              one.outM += Math.max(stepM, 0.01);
+            one.here = !!one.here && inSight(gate) && one.outM < ABOARD_M;
+          }
+        } else {
+          one.outM = 0;
           one.here ||=
             one.here === undefined ||
-            !inSight(planned.doing === "stays" ? planned.place : planned);
+            !inSight(planned.doing === "stays" ? planned.place : planned) ||
+            // Out of the ship, a little late.
+            (ship &&
+              planned.doing === "walks" &&
+              Math.hypot(planned.x - gate.x, planned.y - gate.y) < 2);
+        }
+        if (!one.here) one.outM = 0;
         const now =
-          planned.doing === "away"
+          planned.doing === "away" && one.outM
             ? {
-                doing: "stays" as const,
-                stop: LEAVING,
-                place: {
-                  ...gate,
-                  room: station.roomAt(gate.deck, gate.x, gate.y)?.id ?? "",
-                  seated: false,
-                },
+                doing: "walks" as const,
+                deck: gate.deck,
+                x: gate.x - Math.sin(gate.facing) * one.outM,
+                y: gate.y + Math.cos(gate.facing) * one.outM,
+                facing: gate.facing + (comes ? Math.PI : 0),
               }
-            : planned;
+            : planned.doing === "away"
+              ? {
+                  doing: "stays" as const,
+                  stop: LEAVING,
+                  place: {
+                    ...gate,
+                    room: station.roomAt(gate.deck, gate.x, gate.y)?.id ?? "",
+                    seated: false,
+                  },
+                }
+              : planned;
         if (!one.here) {
           spot.deck = NaN;
           spot.room = "";
@@ -159,7 +207,10 @@ export function attachStationVisitors(
           spot.at = [now.x, now.y];
           spot.wakeM = WALKER_M;
           // In a doorway they still belong to the room they come from.
-          spot.room = station.roomAt(now.deck, now.x, now.y)?.id ?? spot.room;
+          spot.room =
+            station.roomAt(now.deck, now.x, now.y)?.id ||
+            spot.room ||
+            (station.roomAt(gate.deck, gate.x, gate.y)?.id ?? "");
           changed = undress(one) || changed;
           anchor(one);
           continue;

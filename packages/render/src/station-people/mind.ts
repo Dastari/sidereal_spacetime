@@ -348,7 +348,8 @@ export function createMind(person: MindOptions) {
     plans: { in: number; run: () => void }[] = [],
     want: NpcOccasion | undefined,
     chatting = false,
-    speaks = false;
+    speaks = false,
+    startled = false;
 
   const after = (s: number, run: () => void) => plans.push({ in: s, run });
   function feel(mood: CrewMood, s: number) {
@@ -516,7 +517,7 @@ export function createMind(person: MindOptions) {
         if (!chat && !them) plans = [];
         if (!chat && them) attend = Math.max(attend, within(2, 4));
       }
-      if (chat && speaks !== chat.speaks) {
+      if (chat && !sense.alarm && speaks !== chat.speaks) {
         // What the other one said gets an answer of the head at least.
         if (gestureLeft <= 0 && random() < 0.3)
           gesture(chat.speaks && random() < 0.3 ? "shrug" : "nod");
@@ -566,6 +567,14 @@ export function createMind(person: MindOptions) {
         plans = [];
         act.mood = sense.alarm.fresh ? "alarmed" : "worried";
       }
+      // The hands rest while they look where it came from.
+      const fresh = !!sense.alarm?.fresh;
+      if (fresh && !startled) {
+        if (act.job !== "rest") begin("rest");
+        gestureLeft = 0;
+      }
+      if (fresh) jobLeft = Math.max(jobLeft, within(0.5, 2));
+      startled = fresh;
       if (sense.held) {
         want = undefined;
         act.mood = sense.held.mood ?? "neutral";

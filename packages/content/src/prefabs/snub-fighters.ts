@@ -4,7 +4,7 @@
  * drive. Every faction has its own set, and any other set flies as well.
  *
  * The cockpit is its own lock: its side hatch opens with the hood, and a sealed door shuts it off from
- * the machines behind the seat. Only an operator issues them: no price and no shop yet.
+ * the machines behind the seat. The yard of a station sells some of them (`yard-ships.ts`).
  */
 import type { Pt, ShapeTilePlacement } from "../construction-grammar";
 import type { PrefabMount, ShipPrefabDocumentV1 } from "../ship-prefab";

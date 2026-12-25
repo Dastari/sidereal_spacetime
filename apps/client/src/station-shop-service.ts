@@ -34,12 +34,16 @@ import {
 } from "@sidereal/content/station-shops";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { STATION_WORKS } from "@sidereal/content/shop-works";
+import { shipName } from "@sidereal/content/display-names";
+import { YARD_SHIPS } from "@sidereal/content/yard-ships";
+import { GUN_SKIN_NAMES } from "@sidereal/content/gun-looks";
 import { shipPartSize } from "@sidereal/content/ship-part-items";
 import type { DbConnection } from "@sidereal/net";
 import {
   type CrewAppearance,
   resolveCrewAppearance,
 } from "@sidereal/render/crew/appearance";
+import { yardShip } from "@sidereal/sim/station-yard";
 import {
   hullPlanProgress,
   type HullPlanStatus,
@@ -328,10 +332,14 @@ function openFreight(
 ) {
   const { db } = connection;
   const orders = createOrders(connection, host);
-  const dockedAt = (stationId?: string) =>
-    [...db.ownStationBerth.iter()].find(
+  // With several ships here: the one the player came with.
+  const dockedAt = (stationId?: string) => {
+    const docked = [...db.ownStationBerth.iter()].filter(
       (b) => b.phase === "docked" && b.stationId === stationId,
-    )?.shipId;
+    );
+    const came = [...(db.ownStationVisit?.iter() ?? [])][0]?.returnShipId;
+    return (docked.find((b) => b.shipId === came) ?? docked[0])?.shipId;
+  };
   const waiting = (stationId?: string) =>
     [...db.ownStationFreight.iter()].filter((g) => g.stationId === stationId);
   const read = (): FreightView => {
@@ -434,6 +442,18 @@ export function openStationShopService(
   };
   const orders = createOrders(connection, host);
   const order = orders.send;
+
+  /** The player's ships at this station, the newest last. */
+  const moored = (stationId?: string) =>
+    [...connection.db.ownStationBerth.iter()]
+      .filter((b) => b.phase === "docked" && b.stationId === stationId)
+      .sort((a, b) => Number(a.phaseMicros - b.phaseMicros))
+      .map(({ shipId, berthId }) => {
+        const name = [...connection.db.ownShips.iter()].find(
+          ({ id }) => id === shipId,
+        )?.name;
+        return { name: name ? nameText(name) : "Your ship", berthId };
+      });
 
   function read(): ShopView {
     const { db } = connection;
@@ -594,6 +614,28 @@ export function openStationShopService(
       trade: trade.view,
       ...(shopId === SHIP_BUILD_SHOP_ID
         ? {
+            moored: moored(row?.stationId)
+              .map(({ name, berthId }) => `${name} at berth ${berthId}`)
+              .join(", "),
+            yard: YARD_SHIPS.flatMap((id) => {
+              const row = [...(db.visibleYardShips?.iter() ?? [])].find(
+                  (r) => r.prefabId === id,
+                ),
+                ship = yardShip(id);
+              return row && ship
+                ? [
+                    {
+                      ...{ id, name: shipName(ship.prefab), price: ship.price },
+                      about: `${ship.prefab.role}, ${ship.lengthM} × ${ship.beamM} m, ${GUN_SKIN_NAMES[ship.prefab.theme as keyof typeof GUN_SKIN_NAMES] ?? ship.prefab.faction}`,
+                      stock: row.stock,
+                      built: row.doneKg / ship.massKg,
+                      waitsFor: (
+                        JSON.parse(row.waitsForJson) as string[]
+                      ).flatMap((g) => inventoryDefinition(g)?.name ?? []),
+                    },
+                  ]
+                : [];
+            }),
             hullPlans: (() => {
               const planRow = [
                 ...(connection.db.ownHullPlans?.iter() ?? []),
@@ -724,6 +766,24 @@ export function openStationShopService(
     },
     ...(shopId === SHIP_BUILD_SHOP_ID
       ? {
+          buyShip: (id: string, price: number) => {
+            const ship = yardShip(id);
+            void order(
+              () => {
+                const at = moored(
+                  frontOf(connection, shop!, host).row?.stationId,
+                ).at(-1);
+                return `The ${ship ? nameText(shipName(ship.prefab)) : "ship"} is yours${at ? `, at berth ${at.berthId}` : ""}.`;
+              },
+              () =>
+                connection.reducers.buyYardShip({
+                  prefabId: id,
+                  expectedCredits: BigInt(price),
+                  operationId: createOperationId(),
+                }),
+              "buy",
+            );
+          },
           hullPlans: {
             claim: () =>
               void order("Hull plan licence unlocked.", () =>

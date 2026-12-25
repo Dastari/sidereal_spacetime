@@ -160,6 +160,13 @@ test("shortages give the need, the supply and the fix", () => {
   expect(
     b.view({ taps: { power: false, coolant: true, fuel: true } }).stop?.title,
   ).toBe("Power is not connected");
+  // A ship has no cable to run: its machines wait for a reactor or a berth.
+  expect(
+    b.view({
+      aboard: true,
+      taps: { power: false, coolant: true, fuel: true },
+    }).stop?.title,
+  ).toBe("Waiting for ship power");
   b.supply.powerKj = 60;
   b.supply.coolingKj = 0;
   b.tick();

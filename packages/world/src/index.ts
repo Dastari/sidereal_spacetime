@@ -612,6 +612,7 @@ import {
 import * as stationHosting from "./station-hosting";
 import * as stationShops from "./station-shops";
 import * as bulkSale from "./bulk-sale";
+import * as yard from "./station-yard";
 import * as shipCargoSale from "./ship-cargo-sale";
 import { stepStationEconomy } from "./station-economy";
 import {
@@ -626,6 +627,8 @@ import {
   stationDelivery,
   stationEconomy,
   stationStockChange,
+  stationYard,
+  visibleYardShipProjection,
 } from "./station-economy-tables";
 import * as contraband from "./contraband";
 import * as contrabandTables from "./contraband-tables";
@@ -1261,6 +1264,7 @@ const db = schema(
     stationEconomy,
     stationDelivery,
     stationDeliveryShip,
+    stationYard,
     stationStockChange,
     stationFreight,
     stationFreightOrigin,
@@ -5661,6 +5665,12 @@ export const visibleStationPurse = db.view(
   t.array(visibleStationPurseProjection),
   auth.gameView(stationShops.visibleStationPurse),
 );
+/** Additive (#1036): the small ships that the yard of this station builds and sells. */
+export const visibleYardShips = db.view(
+  { name: "visible_yard_ships", public: true },
+  t.array(visibleYardShipProjection),
+  auth.gameView(yard.visibleYardShips),
+);
 export const visibleStationDeliveries = db.view(
   { name: "visible_station_deliveries", public: true },
   t.array(visibleStationDeliveryProjection),
@@ -5820,6 +5830,15 @@ export const sellBulkGoods = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(bulkSale.sellBulkGoods), true),
+);
+/** Additive (#1036): buy a finished ship at the counter of the yard. */
+export const buyYardShip = db.reducer(
+  {
+    prefabId: t.string(),
+    expectedCredits: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(yard.buyYardShip), true),
 );
 /** Additive (#718): what a hidden place right beside the player offers. */
 export const ownContrabandOffers = db.view(

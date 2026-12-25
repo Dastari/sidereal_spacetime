@@ -436,6 +436,41 @@ export const pages: readonly KitPage[] = [
       return window.paint;
     },
   ),
+  // The yard of the Ship Hall: one ready, one half built, one still to come.
+  page(
+    "yard",
+    "Ships of the yard",
+    () => ({ w: 980, h: 640 }),
+    (ui) => {
+      const { view, actions } = sampleShop(ui, "ship-hall");
+      const ship = (
+        id: string,
+        name: string,
+        about: string,
+        price: number,
+        over: object,
+      ) => ({
+        ...{ id, name, about, price, stock: 0, built: 0, waitsFor: [] },
+        ...over,
+      });
+      const yard = [
+        ship("a", "Curlew", "Shuttle, 8 × 5 m, Orion Crest", 1_900, {
+          stock: 1,
+        }),
+        ship("b", "Telfer", "Shuttle, 8 × 4 m, Windarra Industrial", 40_160, {
+          built: 0.62,
+          waitsFor: ["Glass panes", "Nickel ingot"],
+        }),
+        ship("c", "Vireo", "Fighter, 10 × 6 m, Orion Crest", 51_820, {}),
+      ];
+      const window = createShopWindow(() => ({ ...view(), yard }), {
+        ...actions,
+        buyShip: () => ui.invalidate(),
+      });
+      window.showShips();
+      return window.paint;
+    },
+  ),
   page("parts", "Ship part shop", () => ({ w: 980, h: 640 }), full("engines")),
   page(
     "freight",

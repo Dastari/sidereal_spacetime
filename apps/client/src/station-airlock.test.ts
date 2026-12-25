@@ -29,7 +29,7 @@ const now = (
   use: (_, id) => uses[id] ?? "free",
   phase: (_, id) => phases[id],
   since: () => 5_000_000n,
-  own: own && `k/${own}`,
+  own: new Set(own ? [`k/${own}`] : []),
 });
 /** What it says: the way through, or why not. */
 const ask = (input: object) => {
