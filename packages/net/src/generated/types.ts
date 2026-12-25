@@ -590,6 +590,9 @@ export const CombatAction = __t.object("CombatAction", {
   reloadUntilMicros: __t.u64(),
   stunnedUntilMicros: __t.u64(),
   stunSequence: __t.u64(),
+  spinItemId: __t.string(),
+  spinStartMicros: __t.u64(),
+  spinShotMicros: __t.u64(),
 });
 export type CombatAction = __Infer<typeof CombatAction>;
 
@@ -620,6 +623,7 @@ export const CombatActionStatus = __t.object("CombatActionStatus", {
   reloadUntilMicros: __t.u64(),
   stunnedUntilMicros: __t.u64(),
   stunSequence: __t.u64(),
+  spinStartMicros: __t.u64(),
 });
 export type CombatActionStatus = __Infer<typeof CombatActionStatus>;
 

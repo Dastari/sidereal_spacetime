@@ -60,6 +60,10 @@ export const combatAction = table(
     /** This character cannot aim or fire until then (stun gun, baton). */
     stunnedUntilMicros: t.u64(),
     stunSequence: t.u64(),
+    /** The item whose barrels turn, when they started, and their last shot (#466). 0: at rest. */
+    spinItemId: t.string().default(""),
+    spinStartMicros: t.u64().default(0n),
+    spinShotMicros: t.u64().default(0n),
   },
 );
 export const combatReceipt = table(

@@ -6500,7 +6500,13 @@ export default function App({
       presentStance: setLocalStanceActive,
       state: () => {
         const liveState = live.current,
-          row = liveState.combat;
+          row = liveState.combat,
+          rules = row?.weaponItemId
+            ? weaponDefinitionOf({
+                id: row.weaponItemId,
+                definitionId: row.weaponDefinitionId,
+              })
+            : undefined;
         return {
           active: liveState.combatEnabled,
           allowed:
@@ -6527,12 +6533,9 @@ export default function App({
                 shotCost: row.shotCost,
                 cooldownMs: row.cooldownMs,
                 capacity: row.capacity,
+                spinUpMs: rules?.spinUpMs,
                 canReload:
-                  liveState.uiState.combat?.spares !== 0 &&
-                  !!weaponDefinitionOf({
-                    id: row.weaponItemId,
-                    definitionId: row.weaponDefinitionId,
-                  })?.reloadMs,
+                  liveState.uiState.combat?.spares !== 0 && !!rules?.reloadMs,
                 // The view shows a reloading weapon as full; hold fire until it completes.
                 reloading: reloadingUntil.current > performance.now(),
               }

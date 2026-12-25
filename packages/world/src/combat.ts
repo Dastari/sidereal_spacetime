@@ -48,6 +48,7 @@ import {
   throwLanding,
   reloadUntil,
   blastDamage,
+  spinStep,
 } from "@sidereal/sim/combat";
 import {
   applyEvaHullHit,
@@ -327,6 +328,9 @@ function emptyAction(characterId: string): CombatActionRow {
     reloadUntilMicros: 0n,
     stunnedUntilMicros: 0n,
     stunSequence: 0n,
+    spinItemId: "",
+    spinStartMicros: 0n,
+    spinShotMicros: 0n,
   };
 }
 function writeAction(
@@ -350,6 +354,7 @@ function stun(ctx: Context, characterId: string, stunMs: number, now: bigint) {
     stunnedUntilMicros:
       row.stunnedUntilMicros > until ? row.stunnedUntilMicros : until,
     stunSequence: row.stunSequence + 1n,
+    spinStartMicros: 0n,
   }));
   clearAim(ctx, characterId);
 }
@@ -462,6 +467,26 @@ function resolveRays(
   return { hits, main, applied };
 }
 
+/** What the barrels of this gun do when the trigger is pulled now. */
+function barrels(
+  ctx: Context,
+  characterId: string,
+  itemId: string,
+  spinUpMs: number,
+  now: bigint,
+) {
+  const row = ctx.db.combatAction.characterId.find(characterId),
+    own = row?.spinItemId === itemId;
+  return spinStep(
+    {
+      startMicros: own ? row.spinStartMicros : 0n,
+      shotMicros: own ? row.spinShotMicros : 0n,
+    },
+    spinUpMs,
+    now,
+  );
+}
+
 type WeaponIntent = NonNullable<ReturnType<typeof weaponIntent>>;
 
 function executeShot(
@@ -500,9 +525,26 @@ function executeShot(
   } catch (error) {
     throw new SenderError((error as Error).message);
   }
+  const turning = definition.spinUpMs
+    ? barrels(ctx, actor.id, item.id, definition.spinUpMs, now)
+    : "fire";
+  // The trigger is held while the barrels come up to speed: nothing is fired or spent.
+  if (turning === "wait") return;
   interruptMedkit(ctx, actor.id, "fired");
   noteStationFight(ctx, actor.id);
   if (writeAim) upsertAim(ctx, actor.id, true, angle, now);
+  if (turning === "start") {
+    writeAction(ctx, actor.id, (action) => ({
+      ...action,
+      shipId: evaBody ? "" : actor.shipId,
+      definitionId: item.definitionId,
+      spinItemId: item.id,
+      spinStartMicros: now,
+      spinShotMicros: 0n,
+    }));
+    receipt(ctx, actor, id, request, now);
+    return;
+  }
   const row = {
     itemId: item.id,
     energy: free ? energy : energy - definition.shotCost,
@@ -657,6 +699,7 @@ function executeShot(
       : 0n,
     detonated: false,
     blastRadiusM: landing ? (definition.blastRadiusM ?? 0) : 0,
+    spinShotMicros: definition.spinUpMs ? now : 0n,
   }));
   const actionPin = {
     characterId: actor.id,
@@ -902,6 +945,7 @@ export function reload(ctx: Context, args: WeaponArgs) {
     reloadSequence: action.reloadSequence + 1n,
     reloadItemId: item.id,
     reloadUntilMicros: until,
+    spinStartMicros: 0n,
   }));
   receipt(ctx, actor, id, request, now);
 }
@@ -941,14 +985,15 @@ function throwerHidden(
 function detonate(ctx: Context, action: CombatActionRow) {
   // The rules the charge was thrown with (X-2 pin), not the item's current state.
   const pin = ctx.db.combatActionPin.characterId.find(action.characterId);
-  const definition =
-    pin && pin.definitionId === action.definitionId
-      ? resolveWeaponDefinition(
-          registryReader(ctx.db),
-          pin.definitionId,
-          pin.weaponRevision,
-        )
-      : LAB_WEAPONS[action.definitionId];
+  // Another gun may be loading or spinning up by now, so the pin names what was thrown.
+  const thrownId = pin?.definitionId ?? action.definitionId;
+  const definition = pin
+    ? resolveWeaponDefinition(
+        registryReader(ctx.db),
+        pin.definitionId,
+        pin.weaponRevision,
+      )
+    : LAB_WEAPONS[thrownId];
   const thrower = ctx.db.character.id.find(action.characterId);
   writeAction(ctx, action.characterId, (row) => ({ ...row, detonated: true }));
   if (!definition || !(action.blastRadiusM > 0)) return;
@@ -1007,7 +1052,7 @@ function detonate(ctx: Context, action: CombatActionRow) {
       )
         continue;
     }
-    const blastBallistics = calibreBallisticsForWeapon(action.definitionId);
+    const blastBallistics = calibreBallisticsForWeapon(thrownId);
     const wounded = damageCharacter(
       ctx,
       body.id,
@@ -1080,7 +1125,7 @@ function detonate(ctx: Context, action: CombatActionRow) {
           drone.x - action.originX,
           drone.y - action.originY,
         ),
-        weaponId: action.definitionId,
+        weaponId: thrownId,
         how: "blast",
       }),
     });
@@ -1217,6 +1262,7 @@ export const combatActionProjection = t.row("CombatActionStatus", {
   reloadUntilMicros: t.u64(),
   stunnedUntilMicros: t.u64(),
   stunSequence: t.u64(),
+  spinStartMicros: t.u64(),
 });
 /**
  * Latest combat action of every body on the viewer's own current deck, the viewer included (the
@@ -1239,8 +1285,13 @@ export function visibleCombatActions(
     const row = ctx.db.combatAction.characterId.find(body.id);
     if (!row) continue;
     const here = row.shipId === body.shipId;
-    // Never the reloaded item's UUID: the view carries catalogue ids only.
-    const { reloadItemId: _reloadItemId, ...visibleRow } = row;
+    // Never the UUID of the item that reloads or spins: the view carries catalogue ids only.
+    const {
+      reloadItemId: _reloadItemId,
+      spinItemId: _spinItemId,
+      spinShotMicros: _spinShotMicros,
+      ...visibleRow
+    } = row;
     out.push({
       ...visibleRow,
       shipId: body.shipId,
@@ -1248,6 +1299,7 @@ export function visibleCombatActions(
       shotSequence: here ? row.shotSequence : 0n,
       pointsJson: here ? row.pointsJson : "[]",
       detonateMicros: here ? row.detonateMicros : 0n,
+      spinStartMicros: here ? row.spinStartMicros : 0n,
     });
   }
   return out;

@@ -51,6 +51,9 @@ export interface CombatActionState {
   blastRadiusM: number;
   reloadSequence: bigint;
   stunSequence: bigint;
+  /** The barrels started to turn then, and take so long to come up to speed. 0: at rest. */
+  spinStart?: bigint;
+  spinUpMs?: number;
 }
 
 interface Body {
@@ -89,6 +92,7 @@ interface Seen {
   shot: bigint;
   reload: bigint;
   stun: bigint;
+  spin: bigint;
   detonated: boolean;
   thrown?: { dispose(): void };
 }
@@ -96,6 +100,11 @@ interface Seen {
 /** Beam height above the standing support (the server shot is planar; see remote-crew). */
 const BEAM_HEIGHT_M = 1.3;
 const THROW_SPEED_MPS = 11;
+/** Speed of the barrel clip when they start and when they are ready; how long they wait for a shot
+ * before they run down, and how long that takes. */
+const SPIN_RATE = [0.35, 2] as const;
+const SPIN_WAITS_S = 0.7;
+const SPIN_DOWN_S = 0.8;
 
 /** The end of a held thing that is furthest from the grip, in its own frame. */
 const farEnds = new WeakMap<TransformNode, Vector3>();
@@ -237,10 +246,72 @@ export function createCombatFx(
     return { position, direction };
   };
 
+  /** Barrels on their way up to speed, by shooter. */
+  const spins = new Map<string, { stop: (quiet?: boolean) => void }>();
+  /** The barrels turn faster and faster until the first shot, or run down when none comes. */
+  const spinUp = (action: CombatActionState) => {
+    const id = action.characterId,
+      item = firedItem(action),
+      body = bodyOf(id),
+      feel = item && feelOf(item, action),
+      seconds = (action.spinUpMs ?? 0) / 1000;
+    spins.get(id)?.stop(false);
+    if (!body?.held || !feel || !seconds) return;
+    const { held } = body,
+      itemId = held.itemId,
+      visual = held.visual,
+      clip = visual?.partClip("fire"),
+      { position } = muzzleOf(body, action);
+    const tell = (phase: "start" | "cancel") =>
+      fx.feel.emit({
+        characterId: id,
+        profile: feel.id,
+        weaponId: weaponId(action),
+        kind: "charge",
+        phase,
+        durationMs: seconds * 1000,
+        x: position.x,
+        y: -position.z,
+      });
+    let t = 0,
+      down = false;
+    clip?.start(true, SPIN_RATE[0]);
+    tell("start");
+    const step = scene.onBeforeRenderObservable.add(() => {
+      const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
+      if (held.itemId !== itemId || held.visual !== visual) return stop();
+      t += dt;
+      // Nobody fired: they run down.
+      if (!down && t > seconds + SPIN_WAITS_S) {
+        down = true;
+        tell("cancel");
+      }
+      const up = Math.min(1, t / seconds),
+        rate = down
+          ? SPIN_RATE[1] * (1 - (t - seconds - SPIN_WAITS_S) / SPIN_DOWN_S)
+          : SPIN_RATE[0] + (SPIN_RATE[1] - SPIN_RATE[0]) * up * up;
+      if (rate <= 0.05) return stop(false);
+      if (clip) clip.speedRatio = rate;
+    });
+    function stop(say = !down) {
+      if (spins.get(id) !== entry) return;
+      spins.delete(id);
+      scene.onBeforeRenderObservable.remove(step);
+      if (clip) {
+        clip.speedRatio = 1;
+        clip.stop();
+      }
+      if (say) tell("cancel");
+    }
+    const entry = { stop };
+    spins.set(id, entry);
+  };
+
   const shot = (action: CombatActionState, entry: Seen) => {
     const item = firedItem(action);
     const body = bodyOf(action.characterId);
     if (!item) return;
+    spins.get(action.characterId)?.stop(false);
     body?.held?.playItem("fire");
     const muzzle = muzzleOf(body, action);
     const at = (p: readonly [number, number, number, number?]) =>
@@ -490,7 +561,7 @@ export function createCombatFx(
         !seen.has(ownId) &&
         !actions.some((a) => a.characterId === ownId)
       ) {
-        seen.set(ownId, { shot: 0n, reload: 0n, stun: 0n, detonated: false });
+        seen.set(ownId, { shot: 0n, reload: 0n, stun: 0n, spin: 0n, detonated: false });
       }
       for (const action of actions) {
         const entry = seen.get(action.characterId);
@@ -500,6 +571,7 @@ export function createCombatFx(
             shot: shotId,
             reload: action.reloadSequence,
             stun: action.stunSequence,
+            spin: action.spinStart ?? 0n,
             detonated: action.detonated,
           });
           continue;
@@ -508,6 +580,12 @@ export function createCombatFx(
           entry.shot = shotId;
           entry.detonated = action.detonated;
           if (action.shotSequence > 0n) shot(action, entry);
+        }
+        const turning = action.spinStart ?? 0n;
+        if (turning !== entry.spin) {
+          entry.spin = turning;
+          if (turning) spinUp(action);
+          else spins.get(action.characterId)?.stop();
         }
         if (action.reloadSequence !== entry.reload) {
           entry.reload = action.reloadSequence;
@@ -553,6 +631,7 @@ export function createCombatFx(
     dispose() {
       disposed = true;
       scene.onBeforeRenderObservable.remove(watcher);
+      for (const spin of [...spins.values()]) spin.stop(false);
       for (const { hand } of armed.values()) hand.dispose();
       armed.clear();
       for (const entry of seen.values()) entry.thrown?.dispose();
