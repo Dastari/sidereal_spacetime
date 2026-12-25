@@ -28697,6 +28697,53 @@
           "bytes": 1306888
         }
       ]
+    },
+    {
+      "path": "assets/ci/builder-drones-r001-lfs.tar.xz",
+      "bytes": 210084,
+      "sha256": "a69c6f13eb67cae5afb6f97dd6cf7870bcb025f4427e506103a396a9e388fa2f",
+      "objects": [
+        {
+          "sha256": "4b3e14bfd32b1a9ed2ab3a4bc5198078c4835fc88bab3345bc0b3476a1adaf69",
+          "bytes": 21496
+        },
+        {
+          "sha256": "642a0ec4746734be6c936b9998b6b924fcb85a9cf7aedddc7f877c839bbbefb9",
+          "bytes": 73304
+        },
+        {
+          "sha256": "67fb11c6f55701ef3d0bfd6e4921ba874ea51fedd50a289a3c68a4b0067e44b4",
+          "bytes": 191060
+        },
+        {
+          "sha256": "7d13805349eddaf9a9c5e1ce58da41cb608a3b8962b4f4721001dd5061b24b81",
+          "bytes": 641548
+        },
+        {
+          "sha256": "9045b741e248814bb0cc098efbcdfdc7d5dd7205dd9f476c5fbda537cdb19ef5",
+          "bytes": 134856
+        },
+        {
+          "sha256": "9e91c9e3b80b43ac1cd673f27d91934522b4d993765f56873ff585fd66380dce",
+          "bytes": 163704
+        },
+        {
+          "sha256": "ca78228266ce99b966cc816a9f91c100fdeecc4478cf1e4f2a41fa1acd656977",
+          "bytes": 632244
+        },
+        {
+          "sha256": "db2bed581bd3f608ef4b80739a5c13ba69d20be69500282342e581b0fd63d952",
+          "bytes": 643712
+        },
+        {
+          "sha256": "f7bb9cbf02403cb8c2c1a6d58fb2af691ab6428fde27d82c4b7e3229c31dfa8b",
+          "bytes": 645580
+        },
+        {
+          "sha256": "f8a28bc17cd24c4b0f9a7d8ba94408f24b99d6b5dfb129239e81e3879aa23666",
+          "bytes": 631984
+        }
+      ]
     }
   ]
 }

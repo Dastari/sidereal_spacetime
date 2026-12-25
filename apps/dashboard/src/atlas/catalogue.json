@@ -24488,6 +24488,23 @@
     "icon": "/assets/crew/field-items-r001/icons/bilgefire.png"
   },
   {
+    "id": "crew/field-items-r001/field/builder_drone",
+    "name": "Builder drone",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/builder_drone.glb",
+    "triangles": 1794,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/builder_drone.png"
+  },
+  {
     "id": "crew/field-items-r001/field/cargo_box",
     "name": "Cargo box",
     "group": "Equipment",
