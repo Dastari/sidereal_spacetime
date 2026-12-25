@@ -623,6 +623,7 @@ import {
   shipBuildQueue,
   shipBuildWake,
   shipExterior,
+  shipIssue,
 } from "./ship-build-tables";
 import * as wallet from "./wallet";
 import * as walletTables from "./wallet-tables";
@@ -1234,6 +1235,7 @@ const db = schema(
     shipBuildQueue,
     shipBuildWake,
     shipExterior,
+    shipIssue,
     characterHullPlan,
     hullPlanReceipt,
     substanceState: contrabandTables.substanceState,

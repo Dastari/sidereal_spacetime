@@ -41,6 +41,7 @@ import {
 } from "./prefab-ship-pins";
 import { prefabBindingOf } from "./combat-damage";
 import { settleBuiltJumpDrive } from "./jump-drive-parts";
+import { noteShipIssue } from "./ship-kept-material";
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import { TRUSTED_PREFAB_BLUEPRINT_PREFIX } from "@sidereal/sim/game-ship-access";
@@ -629,6 +630,7 @@ export function applyPrefabReplacement(
   );
   if (ship.revision <= p.ship.revision)
     ctx.db.ship.id.update({ ...ship, revision: p.ship.revision + 1n });
+  if (p.shipRows.get("shipIssue")?.length) noteShipIssue(ctx, p.ship.id);
   // Source identity sets still identify all newly created source-scoped rows; other rows must remain identical.
   const related = new Set<unknown>([p.ship.id, p.deck.id]);
   const newObjectIds = new Set(

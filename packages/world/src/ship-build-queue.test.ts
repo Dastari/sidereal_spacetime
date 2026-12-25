@@ -18,6 +18,7 @@ import {
 import {
   editVessel,
   hullAddCandidates,
+  hullRemoveCandidates,
   hullTileOrientations,
   PLAYER_PROFILE,
   type VesselCommand,
@@ -37,6 +38,7 @@ import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { shipsAtCounter } from "./ship-build";
 import { ownShipBuildQueue, shipBuildMode } from "./ship-build-queue";
+import { keptWithShip, noteShipIssue } from "./ship-kept-material";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { placeOnStation } from "./station-plan-host";
@@ -1518,6 +1520,43 @@ it("accepts newly bought finished parts (part.<id>) when resuming a queue paused
     afterBind.doc.mounts.filter((m) => m.component === "thrust-block.sm")
       .length,
   ).toBe(beforeEngines + 1);
+}, 120_000);
+
+it("keeps the material of a further free ship with that ship, and uses it first (#988)", () => {
+  const finish = (command: VesselCommand) => {
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      worldModule.startShipBuildQueue(ctx, {
+        shipId: S,
+        expectedInstanceRevision: instance().revision,
+        commandsJson: JSON.stringify([command]),
+        operationId: `issue-${++ops}`,
+      }),
+    );
+    for (let n = 0; n < 4 && db().shipBuildQueue.shipId.find(S); n++) {
+      const q = db().shipBuildQueue.shipId.find(S)!;
+      expect(q.status).toBe("active");
+      advanceTo(q.stepFinishesMicros + 1n);
+      const wake = db().shipBuildWake.shipId.find(S)!;
+      operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake }));
+    }
+    expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  };
+  const { doc, catalog } = shipPrefabBinding(db(), S)!;
+  const [x, y] = hullRemoveCandidates(doc, catalog, PLAYER_PROFILE)[0]!;
+  operator((ctx) => {
+    noteShipIssue(ctx, S);
+    for (const row of [...ctx.db.stationFreight.by_character.filter(me)])
+      ctx.db.stationFreight.id.delete(row.id);
+  });
+  finish({ do: "hull-remove", cell: [x, y] });
+  expect([...db().stationFreight.by_character.filter(me)]).toEqual([]);
+  const kept = keptWithShip({ db: db() }, S);
+  expect(Object.keys(kept).length).toBeGreaterThan(0);
+  // Back on, with nothing but what lies ready for it.
+  finish({ do: "hull-add", cell: [x, y] });
+  expect(keptWithShip({ db: db() }, S)).toEqual({});
+  expect([...db().stationFreight.by_character.filter(me)]).toEqual([]);
+  operator((ctx) => ctx.db.shipIssue.shipId.delete(S));
 }, 120_000);
 
 it("repairs destroyed hull sections and machines via the same drone build queue in space, pauses under fire, and resumes cleanly (#986)", () => {

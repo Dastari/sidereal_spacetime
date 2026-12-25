@@ -16,6 +16,7 @@
     "./hull-plans": "./src/hull-plans.ts",
     "./ship-build-quote": "./src/ship-build-quote.ts",
     "./ship-design-upgrade": "./src/ship-design-upgrade.ts",
+    "./ship-issue": "./src/ship-issue.ts",
     "./ship-order": "./src/ship-order.ts",
     "./vessel-draft": "./src/vessel-draft.ts",
     "./station-draft": "./src/station-draft.ts",

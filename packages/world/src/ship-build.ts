@@ -95,6 +95,7 @@ import {
 import { GATE_HOLD_TEXT, isShipLockedInTransit } from "./gate-hold";
 import { settleBuiltJumpDrive } from "./jump-drive-parts";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
+import { ownersPart } from "./ship-kept-material";
 import { issueEmptySocketStorage } from "./ship-cargo-operator";
 import { shipBuildId } from "./ship-feature-qualification";
 import { shipPrefabBinding } from "./ship-logic";
@@ -870,7 +871,7 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
     catalog,
     contentsOf(ctx, shipId),
   );
-  const back = { ...quote.back, ...rounds };
+  let back: Record<string, number> = { ...quote.back, ...rounds };
   const [short] = quote.missing;
   if (short) fail(`The shops do not have enough: ${short.name}`);
   const credits = BigInt(quote.credits);
@@ -909,6 +910,7 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
   const built = rebuild(ctx, actor, berthed, after, revision);
   settleStorage(ctx, berthed, storage);
   settleGuns(ctx, shipId, order, catalog);
+  back = ownersPart(ctx, shipId, back);
   for (const [definitionId, quantity] of Object.entries(back))
     keepFreight(
       ctx,
@@ -1134,6 +1136,7 @@ export function shipsAtCounter(
           shipId,
           stationId,
         ),
+        ...(db.shipIssue?.shipId.find(shipId) ? { keepsMaterial: true } : {}),
         droneCount: drones.count,
         droneSource: drones.source,
         droneQuality: drones.quality,
