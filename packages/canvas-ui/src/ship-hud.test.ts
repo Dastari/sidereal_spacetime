@@ -183,7 +183,7 @@ test("seven flight actions and eight weapons controls fit their respective panel
       expect.arrayContaining([
         "BASTION",
         "X",
-        "J",
+        "Q",
         "P",
         "M",
         "N",

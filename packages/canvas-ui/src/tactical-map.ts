@@ -48,6 +48,12 @@ export type ChartContact = Point & {
   distant?: boolean;
   hull?: HTMLCanvasElement;
 };
+export type ChartStation = {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+};
 export type Navigation = {
   scope: string;
   characterId: string;
@@ -56,6 +62,21 @@ export type Navigation = {
   canPilot: boolean;
   active: boolean;
   stage?: string;
+  /** Public stations in this system; always visible without scanning. */
+  stations?: readonly ChartStation[];
+  /** Set while on foot inside a station so the chart marks you and your docked ship. */
+  onStation?: {
+    stationId: string;
+    stationName: string;
+    playerName: string;
+    dockedShip?: {
+      id: string;
+      name: string;
+      x: number;
+      y: number;
+      heading: number;
+    };
+  };
 };
 export type Survey = {
   scanner?: {
@@ -406,13 +427,56 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         pixel: project(station),
         radius: 19,
       });
-    targets.push({
-      id: "ship",
-      name: state.shipName,
-      point: ship,
-      pixel: helm,
-      radius: 23,
-    });
+    const publicStations = state.tactical?.stations ?? [];
+    for (const ps of publicStations)
+      targets.push({
+        id: "pubstation:" + ps.id,
+        name: ps.name,
+        point: ps,
+        pixel: project(ps),
+        radius: 18,
+      });
+    const onStation = state.tactical?.onStation;
+    let dockedShipPixel: Point | undefined;
+    if (onStation) {
+      targets.push({
+        id: "you",
+        name: onStation.playerName || "You",
+        point: ship,
+        pixel: helm,
+        radius: 16,
+      });
+      if (onStation.dockedShip) {
+        const raw = project(onStation.dockedShip);
+        const close =
+          Math.hypot(raw.x - helm.x, raw.y - helm.y) < 36 ||
+          publicStations.some((ps) => {
+            const sp = project(ps);
+            return Math.hypot(raw.x - sp.x, raw.y - sp.y) < 36;
+          });
+        dockedShipPixel = close
+          ? {
+              x: raw.x + (raw.x < r.w - 170 ? 40 : -40),
+              y: raw.y + (raw.y > 100 ? -36 : 36),
+            }
+          : raw;
+        targets.push({
+          id: "docked-ship",
+          name: onStation.dockedShip.name,
+          point: onStation.dockedShip,
+          pixel: dockedShipPixel,
+          radius: 16,
+        });
+      }
+    } else {
+      targets.push({
+        id: "ship",
+        name: state.shipName,
+        point: ship,
+        pixel: helm,
+        radius: 23,
+      });
+    }
     if (goal)
       targets.push({
         id: "goal",
@@ -425,6 +489,15 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     const scanned = [...(actions.chartContacts?.() ?? [])];
     for (const echo of scanner?.echoes ?? []) {
       if (echo.platform && station) continue;
+      if (
+        echo.station &&
+        publicStations.some(
+          (ps) =>
+            ps.id === echo.contactId ||
+            Math.hypot(ps.x - echo.x, ps.y - echo.y) < 300,
+        )
+      )
+        continue;
       const away = Math.hypot(ship.x - echo.x, ship.y - echo.y);
       scanned.push({
         ...echo,
@@ -501,6 +574,9 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       helm,
       docked,
       station,
+      publicStations,
+      onStation,
+      dockedShipPixel,
       faction,
       gravity: new Set(scanner?.gravity.map((body) => body.bodyId)),
     };
@@ -532,6 +608,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       ...known(state),
       ...(goal ? [goal] : []),
       ...(station ? [station] : []),
+      ...(state.tactical?.stations ?? []),
+      ...(state.tactical?.onStation?.dockedShip
+        ? [state.tactical.onStation.dockedShip]
+        : []),
       ...(actions.chartContacts?.() ?? []),
       ...(survey?.scanner?.echoes ?? []),
     ]) {
@@ -655,13 +735,121 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       align: left ? "right" : undefined,
     });
   }
+  function drawPublicStations(chart: Chart) {
+    const c = ui.ctx;
+    for (const ps of chart.publicStations) {
+      const p = chart.project(ps);
+      if (p.x < -30 || p.x > ui.width + 30 || p.y < -30 || p.y > ui.height + 30)
+        continue;
+      c.save();
+      c.translate(p.x, p.y);
+      c.fillStyle = MAP_PAPER;
+      c.strokeStyle = palette.gold;
+      c.lineWidth = 1.6;
+      c.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4 + Math.PI / 8;
+        const px = Math.cos(a) * 14,
+          py = Math.sin(a) * 14;
+        if (i === 0) c.moveTo(px, py);
+        else c.lineTo(px, py);
+      }
+      c.closePath();
+      c.fill();
+      c.stroke();
+      c.strokeStyle = palette.blue;
+      c.lineWidth = 1.2;
+      c.strokeRect(-5, -5, 10, 10);
+      c.restore();
+      const left = p.x > ui.width - 170;
+      drawText(ui, ps.name, p.x + (left ? -20 : 20), p.y - 9, {
+        name: true,
+        size: 14,
+        color: palette.gold,
+        width: 150,
+        align: left ? "right" : "left",
+      });
+    }
+  }
   function drawHelm(
     state: GameUIState,
-    { helm, pixel, docked, contacts, project, station }: Chart,
+    {
+      helm,
+      pixel,
+      docked,
+      contacts,
+      project,
+      station,
+      onStation,
+      dockedShipPixel,
+    }: Chart,
     goal: Point | undefined,
   ) {
     const c = ui.ctx,
       sea = palette.blue;
+    if (onStation) {
+      // On foot inside a station: mark "You" and your own docked ship instead of a ship arrow for the station.
+      c.save();
+      c.translate(helm.x, helm.y);
+      c.fillStyle = MAP_PAPER;
+      c.beginPath();
+      c.arc(0, 0, 11, 0, 2 * Math.PI);
+      c.fill();
+      ring({ x: 0, y: 0 }, 11, sea);
+      c.beginPath();
+      c.arc(0, 0, 4.5, 0, 2 * Math.PI);
+      c.fillStyle = sea;
+      c.fill();
+      c.restore();
+      drawText(ui, "You", helm.x, helm.y + 15, {
+        size: 14,
+        color: sea,
+        align: "center",
+      });
+      if (onStation.dockedShip && dockedShipPixel) {
+        const real = project(onStation.dockedShip);
+        if (Math.hypot(real.x - dockedShipPixel.x, real.y - dockedShipPixel.y) > 2) {
+          c.beginPath();
+          c.moveTo(real.x, real.y);
+          c.lineTo(dockedShipPixel.x, dockedShipPixel.y);
+          c.strokeStyle = alpha(sea, 0.7);
+          c.lineWidth = 1;
+          c.stroke();
+        }
+        c.save();
+        c.translate(dockedShipPixel.x, dockedShipPixel.y);
+        c.fillStyle = MAP_PAPER;
+        c.beginPath();
+        c.arc(0, 0, 14, 0, 2 * Math.PI);
+        c.fill();
+        c.rotate(-onStation.dockedShip.heading);
+        ring({ x: 0, y: 0 }, 14, palette.green);
+        c.beginPath();
+        c.moveTo(0, -10);
+        c.lineTo(6, 7);
+        c.lineTo(0, 4);
+        c.lineTo(-6, 7);
+        c.closePath();
+        c.fillStyle = palette.green;
+        c.fill();
+        c.restore();
+        const shipLeft = dockedShipPixel.x > ui.width - 150;
+        drawText(
+          ui,
+          onStation.dockedShip.name,
+          dockedShipPixel.x + (shipLeft ? -18 : 18),
+          dockedShipPixel.y - 8,
+          {
+            name: true,
+            size: 14,
+            color: palette.green,
+            width: 140,
+            align: shipLeft ? "right" : "left",
+          },
+        );
+      }
+      return;
+    }
     if (docked) {
       c.beginPath();
       c.moveTo(pixel.x, pixel.y);
@@ -741,7 +929,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     drawButton(
       ui,
       "chart-center",
-      "My ship",
+      nav.onStation ? "You" : "My ship",
       { x: 12, y: 12, w: 112, h: size },
       () => view.focus([ship.x, ship.y], CLOSE),
       { icon: "locate" },
@@ -888,7 +1076,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         label: "Clear waypoint",
         action: () => actions.waypoint?.(),
       });
-    } else if (id !== "ship")
+    } else if (id !== "ship" && id !== "you" && id !== "docked-ship")
       entries.push({
         id: "waypoint",
         icon: iconPainter("waypoint"),
@@ -1097,6 +1285,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
                 width,
               });
             }
+            drawPublicStations(chart);
             if (goal) drawGoal(goal, chart, beacon);
             drawHelm(state, chart, goal);
           },

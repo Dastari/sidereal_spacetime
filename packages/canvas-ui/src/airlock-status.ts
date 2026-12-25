@@ -8,6 +8,8 @@ export interface AirlockStatus {
   warning?: boolean;
   pressureKpa?: number;
   unsafe?: boolean;
+  /** Shown instead of "No reading" when a sensor reading is missing or late. */
+  readingNote?: string;
   /** A zero deadline during a cycle means the doors have not sealed yet. */
   cycle?: { endsMicros: bigint; cycleMicros?: number };
 }
@@ -38,7 +40,7 @@ export function drawAirlockStatus(
   const pressure =
     kpa !== undefined && Number.isFinite(kpa) && kpa >= 0
       ? (Math.floor(kpa * 10) / 10).toFixed(1) + " kPa"
-      : "No reading";
+      : (status.readingNote ?? "No reading");
   const x = r.x + 12,
     y = r.y + (r.h - 34) / 2,
     w = r.w - 24;
