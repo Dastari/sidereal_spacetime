@@ -95,6 +95,12 @@ export function createBakedSky(
     cube.resetRefreshCounter();
   };
 
+  // The baked picture is lost with the graphics context, and nothing else asks
+  // for it again.
+  const restored = scene
+    .getEngine()
+    .onContextRestoredObservable.add(triggerBake);
+
   if (supported) {
     try {
       const engine = scene.getEngine();
@@ -235,6 +241,7 @@ export function createBakedSky(
     dispose() {
       if (disposed) return;
       disposed = true;
+      restored.remove();
       if (cube) {
         const index = scene.customRenderTargets.indexOf(cube);
         if (index !== -1) scene.customRenderTargets.splice(index, 1);
