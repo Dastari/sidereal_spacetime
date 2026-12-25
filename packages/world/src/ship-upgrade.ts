@@ -5,6 +5,7 @@ import { reseatInBerth } from "./ship-berth-seat";
 import { GATE_HOLD_TEXT, isShipLockedInTransit } from "./gate-hold";
 import { settleBuiltJumpDrive } from "./jump-drive-parts";
 import { berthClaimOf } from "./station-berths";
+import { forgetShipPrefabs } from "./ship-logic";
 import {
   accountFaults,
   followRevision,
@@ -1371,6 +1372,14 @@ const partsOnlyIn = (a: ShipPrefabDocumentV1, b: ShipPrefabDocumentV1) =>
 
 /** Plans and (unless dryRun) commits the upgrade. Throws, rolling back, on any failed check. */
 export function upgradePrefabShip(ctx: Context, args: UpgradePrefabShipArgs) {
+  try {
+    runUpgrade(ctx, args);
+  } catch (error) {
+    forgetShipPrefabs();
+    throw error;
+  }
+}
+function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
   requireShipOperator(ctx);
   const kind = args.dryRun ? "upgrade-prefab-dry-run" : "upgrade-prefab";
   const baseRequest = JSON.stringify({
