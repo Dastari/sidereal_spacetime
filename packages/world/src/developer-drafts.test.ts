@@ -6,6 +6,7 @@ import type { DraftList } from "@sidereal/sim/developer-draft";
 import type { StationDraftDetail } from "@sidereal/sim/station-draft";
 import type { VesselDraftDetail } from "@sidereal/sim/vessel-draft";
 import { stationStructureFor } from "./station-plans";
+import { writeStation } from "./station-plan-host";
 import * as worldModule from "./index";
 import {
   createWorldTestContext,
@@ -440,5 +441,270 @@ describe("station drafts", () => {
     expect(() => change(draft2, { do: "publish" }, { who: helper })).toThrow(
       "Developer access required",
     );
+  });
+});
+
+describe("take over live vessel into a new draft", () => {
+  const snapshotWorld = () => ({
+    ships: [...db().ship.iter()],
+    instances: [...db().constructionInstance.iter()],
+    motions: [...db().shipWorldMotion.iter()],
+    fittings: [...db().constructionFlightFitting.iter()],
+    containers: [...db().inventoryContainer.iter()],
+    items: [...db().inventoryItem.iter()],
+    stations: [...db().stationPlanHost.iter()],
+  });
+
+  test("takes over a live ship into an isolated draft without touching the live world, and publishes under its design id", () => {
+    const liveShip = [...db().ship.iter()].find((s: { id: string }) => {
+      const inst = db().constructionInstance.id.find(s.id);
+      if (!inst) return false;
+      const doc = JSON.parse(inst.documentJson) as {
+        prefab?: { document?: { authoredGameplay?: boolean } };
+      };
+      return !!doc.prefab?.document && !doc.prefab.document.authoredGameplay;
+    }) as { id: string; name: string } | undefined;
+    expect(liveShip).toBeDefined();
+    const shipId = liveShip!.id;
+
+    // Modify the live ship's prefab document slightly (simulating a live refit)
+    // to prove takeover captures the live instance rather than the stock prefab.
+    const inst = db().constructionInstance.id.find(shipId)!;
+    const rawDoc = JSON.parse(inst.documentJson) as {
+      prefab: {
+        document: {
+          id: string;
+          fixtures?: Array<{ id: string; at: [number, number] }>;
+        };
+      };
+    };
+    const originalDocId = rawDoc.prefab.document.id;
+    const chairFixture = rawDoc.prefab.document.fixtures?.find(
+      (f) => f.id === "chair-a",
+    );
+    if (chairFixture) {
+      chairFixture.at = [5.4, 0.4];
+      world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+        ctx.db.constructionInstance.id.update({
+          ...inst,
+          documentJson: JSON.stringify(rawDoc),
+        });
+      });
+    }
+
+    const before = snapshotWorld();
+
+    // Helper with only developer.design (no developer.inspect) cannot read live ships
+    grant(helper, "developer.design");
+    expect(() =>
+      change(
+        randomUUID(),
+        {
+          do: "open",
+          kind: "vessel",
+          name: "Denied",
+          design: `ship:${shipId}`,
+        },
+        { who: helper },
+      ),
+    ).toThrow("Developer access required");
+
+    // Unknown live ship is refused
+    expect(() =>
+      change(randomUUID(), {
+        do: "open",
+        kind: "vessel",
+        name: "Missing",
+        design: "ship:00000000-0000-4000-8000-000000000000",
+      }),
+    ).toThrow("not in the world");
+
+    // Admin with inspect + design takes over the live ship (idempotent by operationId)
+    const draftId = randomUUID();
+    const op = change(
+      draftId,
+      {
+        do: "open",
+        kind: "vessel",
+        name: "Live Wren Copy",
+        design: `ship:${shipId}`,
+      },
+      { revision: 0n },
+    );
+    change(
+      draftId,
+      {
+        do: "open",
+        kind: "vessel",
+        name: "Live Wren Copy",
+        design: `ship:${shipId}`,
+      },
+      { revision: 0n, operationId: op },
+    );
+
+    const taken = read(draftId);
+    expect(taken.from).toBe(`ship:${shipId}`);
+    expect(taken.document.id).toBe(originalDocId);
+    if (chairFixture) {
+      expect(
+        taken.document.fixtures?.find((f) => f.id === "chair-a")?.at,
+      ).toEqual([5.4, 0.4]);
+    }
+
+    // Reading the live ship baseline works via live:vessel:ship:<shipId>
+    const baseline = read(`live:vessel:ship:${shipId}`);
+    expect(baseline.document.id).toBe(originalDocId);
+
+    // Live world is completely untouched
+    expect(snapshotWorld()).toEqual(before);
+
+    // Editing & publishing the taken-over draft publishes under the design id (not ship:<uuid>)
+    change(draftId, { do: "publish" });
+    const published = [...db().constructionBlueprint.iter()].filter(
+      (b: { workspaceId: string }) => b.workspaceId === "developer:vessel",
+    );
+    expect(published).toHaveLength(1);
+    expect(published[0]).toMatchObject({
+      workspaceId: "developer:vessel",
+      draftId: originalDocId,
+      sourceRevision: 1n,
+    });
+    expect(snapshotWorld()).toEqual(before);
+  });
+
+  test("takes over a live station into an isolated draft (including a live developer revision) without touching the live world", () => {
+    const stationList = () =>
+      readDeveloperAnswer<DraftList>(
+        worldModule.developerDraftList(asked(admin), { kind: "station" }),
+      );
+    const stationRead = (id: string) =>
+      readDeveloperAnswer<StationDraftDetail>(
+        worldModule.developerDraft(asked(admin), { id }),
+      );
+
+    let liveStation = [...db().stationPlanHost.iter()][0] as
+      { stationId: string; planId: string; planRevision: number } | undefined;
+    if (!liveStation) {
+      const systemId = [...db().shipWorldMotion.iter()][0]!.systemId as string;
+      world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+        writeStation(ctx, {
+          stationId: "keystone-live-1",
+          planId: "keystone",
+          planRevision: 1,
+          factionId: "security",
+          systemId,
+          x: 9000,
+          y: 0,
+          heading: 0,
+          name: "Keystone Live",
+          stage: "public",
+        });
+      });
+      liveStation = [...db().stationPlanHost.iter()][0] as {
+        stationId: string;
+        planId: string;
+        planRevision: number;
+      };
+    }
+    expect(liveStation).toBeDefined();
+    const stationId = liveStation!.stationId;
+
+    // Publish a developer station revision (1_000_001) and point the live station to it
+    const seedDraft = randomUUID();
+    change(seedDraft, {
+      do: "open",
+      kind: "station",
+      name: "Seed Keystone",
+      design: liveStation!.planId,
+    });
+    change(seedDraft, {
+      do: "edit",
+      commands: [
+        {
+          do: "set-room",
+          id: "wharf",
+          patch: { name: "Live Wharf Rev 1" },
+        },
+      ],
+    });
+    change(seedDraft, { do: "publish" });
+    world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+      const host = ctx.db.stationPlanHost.stationId.find(stationId)!;
+      ctx.db.stationPlanHost.stationId.update({
+        ...host,
+        planRevision: 1_000_001,
+      });
+    });
+
+    const before = snapshotWorld();
+
+    // Helper without developer.inspect is refused
+    grant(helper, "developer.design");
+    expect(() =>
+      change(
+        randomUUID(),
+        {
+          do: "open",
+          kind: "station",
+          name: "Denied Station",
+          design: `station:${stationId}`,
+        },
+        { who: helper },
+      ),
+    ).toThrow("Developer access required");
+
+    // Unknown station is refused
+    expect(() =>
+      change(randomUUID(), {
+        do: "open",
+        kind: "station",
+        name: "Missing Station",
+        design: "station:nonexistent",
+      }),
+    ).toThrow("not in the world");
+
+    // Admin takes over the live station -> captures the live rev 1_000_001 plan
+    const draftId = randomUUID();
+    change(
+      draftId,
+      {
+        do: "open",
+        kind: "station",
+        name: "Live Keystone Copy",
+        design: `station:${stationId}`,
+      },
+      { revision: 0n },
+    );
+    const taken = stationRead(draftId);
+    expect(taken.from).toBe(`station:${stationId}`);
+    expect(taken.document.id).toBe(liveStation!.planId);
+    expect(taken.document.rooms.find((r) => r.id === "wharf")?.name).toBe(
+      "Live Wharf Rev 1",
+    );
+
+    // Live world is untouched
+    expect(snapshotWorld()).toEqual(before);
+
+    // Edit & publish -> increments to 1_000_002 under planId (not station:<id>)
+    change(draftId, {
+      do: "edit",
+      commands: [
+        {
+          do: "set-room",
+          id: "wharf",
+          patch: { name: "Live Wharf Rev 2" },
+        },
+      ],
+    });
+    change(draftId, { do: "publish" });
+    expect(
+      stationList().designs.some(
+        (d) =>
+          d.published &&
+          d.designId === liveStation!.planId &&
+          d.revision === 1_000_002,
+      ),
+    ).toBe(true);
+    expect(snapshotWorld()).toEqual(before);
   });
 });

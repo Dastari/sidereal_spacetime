@@ -1,0 +1,68 @@
+import { FIELD_RAW_MATERIALS } from "@sidereal/content/asteroid-fields";
+import { expect, it } from "vitest";
+import {
+  economyRules,
+  economyThings,
+  type EconomyRules,
+  freeMoney,
+  madeByPlayers,
+  NO_USE_YET,
+} from "./economy-graph";
+
+const things = economyThings();
+const of = (id: string) => things.find((t) => t.id === id)!;
+
+it("gives every thing a source and a use, all the way from rock to the end", () => {
+  // New and on one of these lists? Give it a recipe, a rock or a find (`item-sources.ts`), or say what it
+  // is good for (`economy-graph.ts`).
+  expect(things.filter((t) => !t.reached).map((t) => t.id)).toEqual([]);
+  expect(
+    things
+      .filter((t) => !t.needed)
+      .map((t) => t.id)
+      .sort(),
+  ).toEqual(Object.keys(NO_USE_YET).sort());
+  expect(things.length).toBeGreaterThan(1_500);
+});
+it("follows the chains of mining and quantum fuel", () => {
+  expect(FIELD_RAW_MATERIALS.length).toBeGreaterThan(5);
+  for (const id of FIELD_RAW_MATERIALS.filter((id) => id !== "raw-scrap"))
+    expect(of(id), id).toMatchObject({ sources: ["mined"], needed: true });
+  expect(of("quantum-canister")).toMatchObject({
+    ...{ sources: ["made"], reached: true },
+    uses: ["Fuels a jump drive"],
+  });
+  expect(of("phase-quartz-lattice").uses).toContain("quantum-canister");
+  // The six goods of ships can all be made by a player with small machines.
+  for (const id of ["alloy-sheet", "metal-frame", "wire", "glass"].concat([
+    "pressure-seal",
+    "hull-paint",
+  ]))
+    expect(madeByPlayers(), id).toContain(id);
+});
+
+const rules = economyRules();
+it("leaves no way to earn from nothing, whatever is bought, made, taken apart and sold", () => {
+  expect(rules.buy.size).toBeGreaterThan(500);
+  expect(rules.sell.size).toBeGreaterThan(500);
+  expect(rules.apart.length).toBeGreaterThan(50);
+  expect(freeMoney(rules)).toEqual([]);
+});
+it("finds each kind of leak", () => {
+  const leak = (change: Partial<EconomyRules>) =>
+    freeMoney({ ...rules, ...change }).join();
+  // A shop that pays more for plates than ingots cost.
+  expect(leak({ sell: new Map([["alloy-sheet", 4]]) })).toContain(
+    "alloy-sheet: made for",
+  );
+  // A part that falls into more than it is made of.
+  expect(
+    leak({ apart: [{ id: "alloy-sheet", gives: { "iron-ingot": 2 } }] }),
+  ).toContain("falls into");
+  // A skill that gives a fifth more goods for the same metal, twice round.
+  const melt = { id: "iron-ingot", output: 12, inputs: { "alloy-sheet": 10 } };
+  expect(leak({ make: [...rules.make, melt] })).toContain("without end");
+  expect(leak({ resell: [{ id: "medkit", paid: 40, gets: 41 }] })).toContain(
+    "medkit: bought for",
+  );
+});
