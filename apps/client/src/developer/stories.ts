@@ -1776,7 +1776,9 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
               ? "chat"
               : st.kind === "buy"
                 ? "store"
-                : "package";
+                : st.kind === "until"
+                  ? "check"
+                  : "package";
 
         const replaceStep = (nextStep: QuestStep, label: string) =>
           edit?.(
@@ -1876,35 +1878,49 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                       replaceStep({ ...st, person }, "Change person"),
                   },
                 ]
-              : [
-                  {
-                    id: `step-${idx}-item`,
-                    label: "Item",
-                    kind: "choice",
-                    value: st.item,
-                    options: cat.items,
-                    disabled: !writable,
-                    invalid: err(`steps.${idx}.item`),
-                    onChange: (item) =>
-                      replaceStep({ ...st, item }, "Change item"),
-                  },
-                  {
-                    id: `step-${idx}-count`,
-                    label: "How many",
-                    kind: "number",
-                    min: 1,
-                    max: 99,
-                    step: 1,
-                    value: st.count,
-                    disabled: !writable,
-                    invalid: err(`steps.${idx}.count`),
-                    onChange: (count) =>
-                      replaceStep(
-                        { ...st, count: Math.round(count) },
-                        "Change count",
-                      ),
-                  },
-                ];
+              : st.kind === "until"
+                ? [
+                    {
+                      id: `step-${idx}-leads`,
+                      label: "Marker leads to",
+                      kind: "text",
+                      value: st.leads,
+                      max: 100,
+                      disabled: !writable,
+                      invalid: err(`steps.${idx}.leads`),
+                      onChange: (leads) =>
+                        replaceStep({ ...st, leads }, "Change marker"),
+                    },
+                  ]
+                : [
+                    {
+                      id: `step-${idx}-item`,
+                      label: "Item",
+                      kind: "choice",
+                      value: st.item,
+                      options: cat.items,
+                      disabled: !writable,
+                      invalid: err(`steps.${idx}.item`),
+                      onChange: (item) =>
+                        replaceStep({ ...st, item }, "Change item"),
+                    },
+                    {
+                      id: `step-${idx}-count`,
+                      label: "How many",
+                      kind: "number",
+                      min: 1,
+                      max: 99,
+                      step: 1,
+                      value: st.count,
+                      disabled: !writable,
+                      invalid: err(`steps.${idx}.count`),
+                      onChange: (count) =>
+                        replaceStep(
+                          { ...st, count: Math.round(count) },
+                          "Change count",
+                        ),
+                    },
+                  ];
 
         groups = [
           {

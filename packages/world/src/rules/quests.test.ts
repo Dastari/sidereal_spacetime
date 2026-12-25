@@ -30,6 +30,7 @@ import { linkIssues } from "./definitions";
 import { chooseDialogue, ownDialogue, startTalk } from "./dialogues";
 import {
   abandonQuest,
+  beginFirstQuests,
   giveItems,
   ownQuests,
   questEvent,
@@ -347,6 +348,95 @@ describe("a quest from the first talk to the pay", () => {
     choose("Can you show me round?");
     choose("All right, I will look round.");
     expect(quests()[0].steps).toHaveLength(1);
+  });
+});
+
+describe("the first job of a new player", () => {
+  const SHIP = "wren",
+    body = () => w.db.character.id.find("c1"),
+    pass = () => stepQuestVisits(w.as(1)),
+    now = () => {
+      const q = quests().find((one) => one.questId === "first-job");
+      return q && [q.steps.length, q.leadsTo];
+    };
+  const aboard = () => {
+    w.db.stationVisit.characterId.delete("c1");
+    body().shipId = SHIP;
+  };
+  const claim = (phase: string) => {
+    w.db.stationBerthClaim.shipId.delete(SHIP);
+    w.db.stationBerthClaim.insert({ shipId: SHIP, stationId: STATION, phase });
+  };
+  const ashore = (room: string) => {
+    body().shipId = STATION;
+    if (!w.db.stationVisit.characterId.find("c1"))
+      w.db.stationVisit.insert({ characterId: "c1", stationId: STATION });
+    inRoom(room);
+  };
+  const takeTheRound = () => {
+    start(GENERAL);
+    choose("Can you show me round?");
+    choose("All right, I will look round.");
+  };
+  beforeEach(() => {
+    w.db.stationBerthClaim = table("shipId", { by_station: "stationId" });
+    aboard();
+    beginFirstQuests(w.as(1), "c1");
+  });
+
+  test("leads from the helm to the first work, and ends by itself", () => {
+    pass();
+    expect(now()).toEqual([1, "helm"]);
+    w.db.constructionPilotSeat.insert({ characterId: "c1" });
+    pass();
+    expect(now()).toEqual([2, "station:keystone"]);
+    claim("assigned");
+    pass();
+    expect(now()).toEqual([3, "station:keystone"]);
+    claim("docked");
+    pass();
+    expect(now()).toEqual([4, "place:keystone.general"]);
+    ashore("atrium");
+    expect(now()).toEqual([4, "place:keystone.general"]);
+    ashore("general");
+    expect(now()).toEqual([5, `person:${GENERAL}`]);
+    const before = credits();
+    takeTheRound();
+    pass();
+    expect(quests().map((q) => q.questId)).toEqual(["find-your-feet"]);
+    expect(credits()).toBe(before);
+    expect(w.db.characterProgress.characterId.find("c1").experience).toBe(40n);
+    // It is over for good: nothing brings it back or pays it again.
+    pass();
+    expect(w.db.characterProgress.characterId.find("c1").experience).toBe(40n);
+  });
+  test("skips what is done already, and never goes back", () => {
+    // Begins docked: nobody is sent to the helm to dock again.
+    claim("docked");
+    pass();
+    expect(now()).toEqual([4, "place:keystone.general"]);
+    // Flies away again, dies or logs out: the step stays.
+    w.db.stationBerthClaim.shipId.delete(SHIP);
+    body().connected = false;
+    pass();
+    body().connected = true;
+    pass();
+    expect(now()).toEqual([4, "place:keystone.general"]);
+  });
+  test("work that was taken before counts at once", () => {
+    ashore("general");
+    takeTheRound();
+    pass();
+    expect(now()).toBeUndefined();
+  });
+  test("writes nothing while nothing happens, and can be given up", () => {
+    pass();
+    const { writes } = w.db.characterQuest;
+    pass();
+    expect(w.db.characterQuest.writes).toBe(writes);
+    abandonQuest(w.as(1), { questId: "first-job" });
+    pass();
+    expect(now()).toBeUndefined();
   });
 });
 

@@ -1,3 +1,4 @@
+import { CREDITS, STARTING_CREDITS } from "@sidereal/content/currencies";
 import { SenderError } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { insertCharacter } from "./character-place";
@@ -15,6 +16,8 @@ import {
 } from "./ship-assign";
 import { MAX_CHARACTERS_PER_ACCOUNT } from "./active-character";
 import { recordLifecycleEvent } from "./lifecycle";
+import { beginFirstQuests } from "./rules/quests";
+import { changeMoney } from "./wallet";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadDb = {
@@ -120,7 +123,7 @@ function freshCharacterId(ctx: Context) {
   throw new SenderError("Fresh character UUID required");
 }
 
-/** Persistent character with its personal carried kit and no ship. */
+/** Persistent character with its personal carried kit, its first credits and no ship. */
 export function createShiplessCharacter(
   ctx: Context,
   name: string,
@@ -153,6 +156,16 @@ export function createShiplessCharacter(
     { name: clean },
   );
   issuePersonalKit(ctx, id);
+  changeMoney(
+    ctx,
+    { id, owner: ctx.sender },
+    {
+      currency: CREDITS,
+      delta: BigInt(STARTING_CREDITS),
+      reason: "new-character",
+      operationId: `create:${id}`,
+    },
+  );
   return id;
 }
 
@@ -166,6 +179,7 @@ export function onboardNewCharacter(
   const prefabId = starterPrefabId(ctx);
   const spawner = prefabId ? prefabShipSpawner(prefabId) : undefined;
   const characterId = createShiplessCharacter(ctx, name, options);
+  beginFirstQuests(ctx, characterId);
   if (!spawner) return characterId; // No (or unregistered) starter: wait for a ship.
   const actor = ctx.db.character.id.find(characterId)!;
   boardPrefabShip(

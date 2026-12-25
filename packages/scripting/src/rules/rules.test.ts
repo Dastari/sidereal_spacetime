@@ -21,6 +21,9 @@ import {
 const facts = (over: Partial<Facts> = {}): Facts => ({
   weaponRaised: () => false,
   room: () => "arrivals",
+  station: () => undefined,
+  atHelm: () => false,
+  berth: () => undefined,
   wanted: () => false,
   itemCount: () => 0,
   money: () => 0,

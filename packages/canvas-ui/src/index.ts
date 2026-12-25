@@ -159,8 +159,11 @@ import {
 import { sceneSurface } from "./scene-surface";
 import {
   createTalkWindow,
+  drawQuestNotice,
   drawQuestTracker,
+  QUEST_NOTICE_H,
   drawWarning,
+  type QuestNoticeView,
   type QuestView,
   type TalkActions,
   type TalkView,
@@ -304,6 +307,13 @@ export {
 } from "./glass-focus";
 /** A canvas service window the system menu can open (account, ship systems…). */
 export type MenuService = { id: string; label: string };
+/** Where the followed quest leads on this deck, and how far that is in metres. */
+export interface QuestGuide {
+  x: number;
+  y: number;
+  distance: number;
+  label: string;
+}
 export type GameUIState = {
   tactical?: Navigation;
   markerTarget?: { x: number; y: number; key?: string; vitals?: TargetVitals };
@@ -477,6 +487,10 @@ export type GameUIActions = FireActions &
     scene?: () => SceneOverlayView | undefined;
     /** The quests, of which the followed ones show at the edge. */
     quests?: () => readonly QuestView[];
+    /** "Step done", for a few seconds. */
+    questNotice?: () => QuestNoticeView | undefined;
+    /** What the followed quest points at on the deck, in CSS pixels of the canvas. */
+    questGuide?: () => QuestGuide | undefined;
     audio?: (patch: Partial<AudioMix>) => void;
     sound?: (cue: "open" | "close" | "click" | "scan") => void;
     graphics?: (patch: Partial<GraphicsSettings>) => void;
@@ -1087,6 +1101,8 @@ export function createGameUI(
       );
       if (way) markers.push({ kind: "salvage", label: "Salvage", ...way });
     }
+    const guide = questGuide();
+    if (guide && !guide.shown) markers.push(guide.marker);
     const { framed, edge } = resolveMarkers(
       markers,
       currentActions.targetFrames,
@@ -1094,6 +1110,26 @@ export function createGameUI(
       ui.height,
     );
     return { framed, edge: edgeLayout(ui.width, ui.height, edge, instruments) };
+  };
+  /** The thing on the deck that the followed quest points at: a mark over it, or at the edge of the
+   * picture when it is outside of it. */
+  const questGuide = () => {
+    const at = state.interior ? actions.questGuide?.() : undefined;
+    if (!at) return;
+    const x = at.x / ui.scale,
+      y = at.y / ui.scale;
+    return {
+      x,
+      y,
+      shown: x > 24 && x < ui.width - 24 && y > 40 && y < ui.height - 60,
+      marker: {
+        kind: "objective" as const,
+        dx: x - ui.width / 2,
+        dy: y - ui.height / 2,
+        distance: at.distance,
+        label: at.label,
+      },
+    };
   };
   /** Panels painted last. Edge markers keep clear of them. */
   let instruments: Rect[] = [];
@@ -1138,6 +1174,7 @@ export function createGameUI(
       reticleRevision(framed, ui.width, ui.height) +
       ";" +
       edge.map((p) => Math.round(p.x) + "," + Math.round(p.y)).join("|") +
+      guideRevision() +
       tipRevision() +
       // The seconds of a station's warning.
       (state.stationNotice?.kind === "attacker"
@@ -1168,6 +1205,10 @@ export function createGameUI(
     return (
       cue + (helmAim ?? "") + overlayRevision(overlay, ui.width, ui.height)
     );
+  };
+  const guideRevision = () => {
+    const at = questGuide();
+    return at?.shown ? `;${Math.round(at.x)},${Math.round(at.y)}` : "";
   };
   const talking = () =>
     state.hasActor && !menu && !inventory?.isOpen()
@@ -1432,7 +1473,10 @@ export function createGameUI(
             ...(state.isAdmin
               ? [
                   { label: "Revision", value: state.revision },
-                  { label: "Saved edit receipts", value: String(state.receipts) },
+                  {
+                    label: "Saved edit receipts",
+                    value: String(state.receipts),
+                  },
                 ]
               : []),
           ];
@@ -1515,6 +1559,8 @@ export function createGameUI(
       );
     for (const marker of framed) drawTargetReticle(ui, marker, marker.frame);
     for (const marker of edge) drawMarker(ui, marker, marker.x, marker.y);
+    const guide = menu || inventory?.isOpen() ? undefined : questGuide();
+    if (guide?.shown) drawMarker(ui, guide.marker, guide.x, guide.y);
     const w = ui.width,
       h = ui.height,
       narrow = w < 700;
@@ -1780,13 +1826,25 @@ export function createGameUI(
       }
     }
     // A short landscape view has the character panel at the same height.
-    if (gain && showStatus)
-      drawGainMessage(
-        ui,
-        messageTop,
-        gain,
-        messageTop + 60 > status.y ? status.x + status.w : 0,
-      );
+    const gainLeft = messageTop + 60 > status.y ? status.x + status.w : 0;
+    if (gain && showStatus) {
+      drawGainMessage(ui, messageTop, gain, gainLeft);
+      messageTop += 68;
+    }
+    const stepDone = showStatus ? currentActions.questNotice?.() : undefined;
+    let stepRect: Rect | undefined;
+    if (stepDone) {
+      // Clear of the panel of the docks, which stands on the left.
+      const left = Math.max(gainLeft, berth && w >= 700 ? 306 : 0),
+        width = Math.min(360, w - left - 24);
+      stepRect = {
+        x: Math.max(left + 12, (w - width) / 2),
+        y: messageTop,
+        w: width,
+        h: QUEST_NOTICE_H,
+      };
+      drawQuestNotice(ui, stepRect, stepDone);
+    }
     const lock = airlockStatus();
     let readings: Rect | undefined;
     let questPanel: Rect | undefined;
@@ -1888,15 +1946,22 @@ export function createGameUI(
         );
       }
       const quests = currentActions.quests?.() ?? [];
+      // Beside the navigation there is room for it only on a wide screen.
+      const small = w < 900 || h < 600,
+        width = small ? Math.min(220, w - 24) : 260,
+        right = navVisible ? w - 280 - 12 : w - (narrow ? 12 : 16);
       if (
         quests.some((q) => q.tracked) &&
-        w >= 900 &&
-        h >= 600 &&
-        !navVisible
+        (!navVisible || w >= 900) &&
+        !(stepRect && stepRect.x + stepRect.w + 8 > right - width)
       ) {
-        const width = 260,
-          rect = { x: w - 16 - width, y: underButtons + 14, w: width, h: 0 },
-          used = drawQuestTracker(ui, rect, quests);
+        const rect = {
+            x: right - width,
+            y: underButtons + (small ? 8 : 14),
+            w: width,
+            h: 0,
+          },
+          used = drawQuestTracker(ui, rect, quests, small ? 1 : 3);
         if (used > 0) questPanel = { ...rect, h: used };
       }
       const noticed = noticedState();

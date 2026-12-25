@@ -298,6 +298,12 @@ export function conditionSummary(c: Condition | undefined): string {
       return "Is a tester";
     case "in-room":
       return `In ${c.rooms.join(", ")}`;
+    case "on-station":
+      return `On station ${c.station}`;
+    case "at-helm":
+      return "At the helm";
+    case "berth":
+      return `Berth ${c.state} at ${c.station}`;
     case "has-item":
       return `Carries ${c.count ?? 1}× ${c.item}`;
     case "has-money":
@@ -364,6 +370,8 @@ export function stepTargetLabel(step: QuestStep): string {
       return `Buy ${step.count}× ${step.item}`;
     case "bring":
       return `Bring ${step.count}× ${step.item}`;
+    case "until":
+      return conditionSummary(step.when);
   }
 }
 
@@ -380,6 +388,19 @@ export function defaultCondition(id: ConditionId): Condition {
       return { is: "tester" };
     case "in-room":
       return { is: "in-room", rooms: [cat.rooms[0]?.value ?? "atrium"] };
+    case "on-station":
+      return {
+        is: "on-station",
+        station: cat.stations[0]?.value ?? "keystone",
+      };
+    case "at-helm":
+      return { is: "at-helm" };
+    case "berth":
+      return {
+        is: "berth",
+        station: cat.stations[0]?.value ?? "keystone",
+        state: "held",
+      };
     case "has-item":
       return {
         is: "has-item",
@@ -506,6 +527,14 @@ export function defaultQuestStep(
         item: cat.items[0]?.value ?? "medkit",
         count: 1,
         text: "Bring the items back",
+      };
+    case "until":
+      return {
+        id,
+        kind: "until",
+        when: { is: "at-helm" },
+        leads: "helm",
+        text: "Sit down at the helm",
       };
   }
 }
@@ -904,7 +933,9 @@ export function questGraph(
           ? "chat"
           : step.kind === "buy"
             ? "store"
-            : "package";
+            : step.kind === "until"
+              ? "check"
+              : "package";
     nodes.push({
       id,
       kind: "line",
@@ -1061,6 +1092,8 @@ function valueOptions(
       return cat.scenes;
     case "rooms":
       return cat.rooms;
+    case "station":
+      return cat.stations;
     default:
       return [];
   }
@@ -1697,6 +1730,8 @@ export interface PlayerPreset {
   readonly weaponRaised: boolean;
   readonly wanted: boolean;
   readonly room: string;
+  /** Not on a station: at the helm of a ship. */
+  readonly flying?: boolean;
   readonly level: number;
   readonly money: Readonly<Record<string, number>>;
   readonly items: Readonly<Record<string, number>>;
@@ -1827,7 +1862,10 @@ export function createFacts(
 ): Facts {
   return {
     weaponRaised: () => preset.weaponRaised,
-    room: () => preset.room,
+    room: () => (preset.flying ? undefined : preset.room),
+    station: () => (preset.flying ? undefined : "keystone"),
+    atHelm: () => !!preset.flying,
+    berth: () => undefined,
     wanted: () => preset.wanted,
     tester: () => !!preset.tester,
     itemCount: (id) => (preset.items[id] ?? 0) + (extraItems?.get(id) ?? 0),
@@ -2140,7 +2178,13 @@ export function createQuestTryout(quest: Quest, preset: PlayerPreset) {
             ? ({ kind: "visit", place: step.place } as const)
             : step.kind === "talk"
               ? ({ kind: "talk", person: step.person } as const)
-              : ({ kind: "buy", item: step.item, count: step.count } as const);
+              : step.kind === "until"
+                ? ({ kind: "until" } as const)
+                : ({
+                    kind: "buy",
+                    item: step.item,
+                    count: step.count,
+                  } as const);
         const next = questStep(quest, progress, event, facts());
         if (!next) {
           log(

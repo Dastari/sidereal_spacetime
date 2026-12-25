@@ -161,6 +161,7 @@ import { openEvaLinksService } from "./eva-links-service";
 import {
   atStationBerth,
   cratesInBeams,
+  berthLead,
   createDockingCommands,
   dockingPanel,
   stationDockingScene,
@@ -286,6 +287,7 @@ import {
   stationWayTo,
 } from "./station-map-service";
 import { reactionWarning } from "./reactions";
+import { questLead, type QuestLead } from "./quest-lead";
 import { createQuests } from "./quests";
 import { createScenePlayer } from "./scene-player";
 import { talkOfPanel } from "./npc-talk";
@@ -727,6 +729,7 @@ export default function App({
   );
   useEffect(() => () => talk.dispose(), [talk]);
   const questMusicRef = useRef<string | undefined>(undefined);
+  const questWayRef = useRef<QuestLead>({});
   const sceneMusicRef = useRef<string | undefined>(undefined);
   const syncStoryMusic = () => {
     gameAudio.setQuestMusic(sceneMusicRef.current ?? questMusicRef.current);
@@ -738,6 +741,10 @@ export default function App({
       guide(room) {
         const spot = stationSpot.current;
         if (spot) setStationWayLit(stationWayTo(spot, room));
+      },
+      who: () => {
+        const c = connection.current;
+        return c?.isActive ? activeCharacter(c.db)?.id : undefined;
       },
       setMusic(track) {
         questMusicRef.current = track;
@@ -2491,6 +2498,26 @@ export default function App({
   const beacon = standings.find(
     (r) => r.beaconSystem === sharedAdmission?.systemId,
   );
+  const berthWay = c && ready && ship ? berthLead(c.db) : undefined;
+  const questWay = questLead({
+    target: c && ready ? quests.target() : undefined,
+    spot: stationSpot.current,
+    aboard:
+      acceptedInterior && actor?.connected && !seated && !evaBody
+        ? {
+            helm:
+              helmHere && station
+                ? { x: station.localX, y: station.localY }
+                : undefined,
+            exit: berthWay?.exit && {
+              planId: berthWay.planId,
+              ...berthWay.exit,
+            },
+          }
+        : undefined,
+    stations: stationRows,
+  });
+  questWayRef.current = questWay;
   const uiState: GameUIState = {
     networkTelemetry: network.read,
     flightTelemetry:
@@ -2552,7 +2579,9 @@ export default function App({
     markerTarget,
     objective:
       c && ready && (ship || evaBody) && !stationHere
-        ? jobObjective(c, sharedAdmission?.systemId)
+        ? ((seated ? berthWay?.space : undefined) ??
+          jobObjective(c, sharedAdmission?.systemId) ??
+          (seated && !berthWay ? questWay.space : undefined))
         : undefined,
     tactical:
       routeScope && actor && sharedAdmission && !evaBody
@@ -4707,6 +4736,30 @@ export default function App({
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
                   quests: () => quests.read(),
+                  questNotice: () => quests.notice(),
+                  questGuide: () => {
+                    const at = questWayRef.current.deck,
+                      { localX, localY } = sceneState.current;
+                    // On another deck the way on the floor leads to the stairs.
+                    if (
+                      !at ||
+                      (at.deck !== undefined &&
+                        at.deck !== stationSpot.current?.deck)
+                    )
+                      return;
+                    const point = view.current?.projectDeckPoint(
+                      at.x,
+                      at.y,
+                      at.deck,
+                    );
+                    return (
+                      point && {
+                        ...point,
+                        label: at.label,
+                        distance: Math.hypot(at.x - localX, at.y - localY),
+                      }
+                    );
+                  },
                   speech: () => [
                     ...(view.current?.speech() ?? []),
                     ...scenePlayer.speechBubbles((x, y, deck) =>
