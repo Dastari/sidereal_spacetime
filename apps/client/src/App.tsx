@@ -330,6 +330,7 @@ import {
   batteryReading,
   NO_POWER_NOTICE,
   powerNews,
+  restingParts,
   roomPower,
   useShipStores,
 } from "./ship-stores";
@@ -6541,6 +6542,11 @@ export default function App({
               lights,
               reactors: shipStores?.reactors,
               stores: shipStores?.stores,
+              resting: restingParts(
+                ship.id,
+                c.db.ownShipSwitches.iter(),
+                shipPower,
+              ),
               damage: currentShipDamage?.map(
                 ({ id, objectId, hp, maxHp, revision }) => ({
                   id,
