@@ -13,6 +13,7 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import type { stationFreight } from "./station-shops-tables";
+import { madeLevel } from "@sidereal/content/research";
 import {
   validateCargoTransfer,
   type CargoTransferContainerState,
@@ -28,6 +29,9 @@ import {
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { gridStorageOf } from "./grid-storage";
 import { commitPin, itemDefinitions } from "./item-definitions";
+import { characterLevel } from "./item-gear";
+import { createRoll } from "./item-rolls";
+import { storageOf } from "./station-shops";
 import { recordLifecycleEvent } from "./lifecycle";
 import {
   CRAFTED_ITEM_SOURCE,
@@ -156,6 +160,22 @@ function loadShip(
         quantity: units,
       });
       commitPin(ctx, defs, id, itemSource);
+      // What a machine made and its owner left lying (#1436): it gets here what the bag would have given.
+      if (itemSource === CRAFTED_ITEM_SOURCE) {
+        const inside = storageOf(d, { id, characterId: "" }, () =>
+          ctx.newUuidV4().toString(),
+        );
+        if (inside) ctx.db.inventoryContainer.insert({ ...inside, shipId });
+        createRoll(ctx, {
+          itemId: id,
+          definitionId,
+          level: madeLevel(characterLevel(ctx, actor.id)),
+          source: "crafted",
+          event: `made:${id}`,
+          characterId: actor.id,
+          makerId: actor.id,
+        });
+      }
       ctx.db.inventoryItemMembership.insert({
         itemId: id,
         revision: 1n,

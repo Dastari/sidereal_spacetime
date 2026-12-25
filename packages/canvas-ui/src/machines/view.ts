@@ -5,6 +5,7 @@ import {
   FACILITY_NAMES,
   FACTORY_PROFILES,
   machineLayout,
+  goesToFreight,
   transportFor,
   type MachineSize,
 } from "@sidereal/content/factory";
@@ -59,6 +60,8 @@ export interface MachineItem {
   readonly id: string;
   readonly name: string;
   readonly via: Transport;
+  /** Nobody carries it: it goes to the Freight exchange. */
+  readonly freight?: boolean;
 }
 export interface MachineStock {
   readonly item: MachineItem;
@@ -263,14 +266,19 @@ export function productItem(
     id,
     name: p ? productName(p) : readable(id),
     via: p ? transportFor(p) : "belt",
+    ...(p && goesToFreight(p) && { freight: true }),
   };
 }
 /** Goods have the name they have in the bag. The catalogue writes "Iron Ingot"; screens
- * write "Iron ingot". */
+ * write "Iron ingot". A gun keeps its own. */
 export const productName = (p: Product) =>
-  capital(
-    inSentence(isInventoryItem(p.id) ? inventoryDefinition(p.id).name : p.name),
-  );
+  p.id.startsWith("item:")
+    ? p.name
+    : capital(
+        inSentence(
+          isInventoryItem(p.id) ? inventoryDefinition(p.id).name : p.name,
+        ),
+      );
 const STATE_OF: Readonly<Record<PlantStatus, MachineState>> = {
   working: "working",
   completed: "working",

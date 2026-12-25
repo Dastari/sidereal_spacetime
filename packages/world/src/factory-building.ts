@@ -14,6 +14,7 @@ import {
   inventoryDefinition,
   isInventoryItem,
 } from "@sidereal/content/inventory";
+import { goesToFreight } from "@sidereal/content/factory";
 import { SCRAP, scrapOf } from "@sidereal/content/recycling";
 import type { Bill } from "@sidereal/content/industry-core";
 import { CARGO_STANDING_OFFSET_M } from "@sidereal/sim/cargo-containers";
@@ -399,12 +400,13 @@ export function unloadFactoryMachine(
       const goods = handStock(now, machineId, slot);
       if (!Object.keys(goods).length) fail("Nothing lies in this slot");
       const things = Object.keys(goods).filter(ofHands),
-        light = things.find((id) => !goesToFreight(id));
+        light = things.find((id) => !goesToFreight(now.catalog.get(id)!));
       if (light) {
         const id = ofHands(light)!;
         const { [light]: n = 0 } = goods;
         const { [id]: fits } = packTakes(ctx, a, { [id]: n });
-        if (!fits) return fail("Your pack has no room: it is full or too heavy");
+        if (!fits)
+          return fail("Your pack has no room: it is full or too heavy");
         const makerId =
           ctx.db.factoryOrder.id.find(`${lineId}#${machineId}`)?.characterId ??
           a.actor.id;

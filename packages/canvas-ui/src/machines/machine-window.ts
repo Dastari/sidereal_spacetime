@@ -662,8 +662,8 @@ export function createMachineWindow(
     y += beltRow(r, y, v, "out", mode === "short");
     if (a.collect) {
       const h = controlHeight(ui, "md");
-      // Nobody carries a ship part: it waits at the station until it is built in.
-      const part = kept.item.id.startsWith("component:");
+      // Nobody carries a ship part or a torpedo: it waits at the station.
+      const part = kept.item.freight;
       drawButton(
         ui,
         `${id}-take`,
