@@ -71,11 +71,12 @@ it("stretches the whole ship along its bow and leaves it as it was", () => {
   root.rotation.y = Math.PI / 2;
   const stretches = createJumpStretches(),
     pose = { x: 500, y: 100, heading: Math.PI / 2 },
-    wave = {
-      ...{ key: "a", shipId: "s", kind: "leave", drive: true, own: false },
+    wave: JumpWave = {
+      ...{ key: "a", shipId: "s", drive: true, own: false },
+      kind: "leave",
       ...pose,
       ...{ ship: { length: HALF, width: 9 }, at: -0.2 },
-    } as const;
+    };
   const at = (waves: readonly JumpWave[]) => {
     const on = stretches.other("s", root, waves, pose, 30, -4, 0);
     if (!on) root.position.set(30, 0, -4);
