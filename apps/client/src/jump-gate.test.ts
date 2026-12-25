@@ -5,7 +5,12 @@ import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
 import { prefabExteriorAssetId } from "@sidereal/sim/ship-exterior";
 import { gateToWorld } from "@sidereal/sim/jump-gate";
-import { createGateCommand, gatePanel, jumpGateScene } from "./jump-gate";
+import {
+  createGateCommand,
+  gatePanel,
+  jumpGateScene,
+  nearerPanel,
+} from "./jump-gate";
 
 const wren = prefabById("fed.s.wren")!,
   idle = { pending: false, error: "" },
@@ -125,6 +130,22 @@ it("names the fare, and what is missing at home", () => {
     command: undefined,
   });
   expect(gate("far", 40n)?.command?.id).toBe("open");
+});
+
+it("opens in front of the gate although a station is near", () => {
+  const station = (rangeM: number, phase = "") => ({
+      ...gatePanel(world(front), true, idle)!,
+      ...{ station: "Outpost", rangeM, phase, gate: undefined },
+    }),
+    shown = (rangeM: number, phase?: string, jump?: string) =>
+      nearerPanel(
+        station(rangeM, phase),
+        gatePanel(world(front, jump), true, idle),
+      );
+  expect(shown(1126)?.gate?.command?.id).toBe("open");
+  expect(shown(20)?.station).toBe("Outpost");
+  expect(shown(1126, "assigned")?.station).toBe("Outpost");
+  expect(shown(1126, "assigned", "charging")?.gate?.title).toBe("Charging");
 });
 
 it("lets the own ship stop the charging, and others wait", () => {
