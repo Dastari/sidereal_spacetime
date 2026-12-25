@@ -76,10 +76,10 @@ function drawOwnShips(
                 ship.crates
                   ? ` ${ship.crates === 1 ? "The empty crate" : `The ${ship.crates} empty crates`} in it go${ship.crates === 1 ? "es" : ""} with it.`
                   : "",
-                " Rounds left in its magazines wait for you at the Freight exchange. You cannot get the ship back.",
+                " What is left in its guns and drone bays, covers, and the material of lines you laid wait for you at the Freight exchange. The fuel goes with the ship. You cannot get the ship back.",
               ].join(""),
           r.w - PAD * 2,
-          7,
+          9,
           15,
           "label",
         ).lines;

@@ -213,7 +213,7 @@ export function settleAmmoStore(ctx: Context, containerId: string) {
   settleBox(ctx, rig, mountId, containerId);
   hungry.set(mountSlotKey(rig.shipId, mountId), 0n);
 }
-function removeItem({ db }: Context, id: string) {
+export function removeItem({ db }: Context, id: string) {
   db.inventoryItemMembership.itemId.delete(id);
   db.inventoryItemPin.itemId.delete(id);
   db.armouryCopy?.itemId.delete(id);

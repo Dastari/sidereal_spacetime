@@ -1,5 +1,7 @@
 import { beforeAll, expect, it } from "vitest";
 import * as worldModule from "./index";
+import { REPAIR_RECIPES } from "@sidereal/content/industry-core";
+import { SHIP_COVERS } from "@sidereal/content/ship-covers";
 import { SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
 import { CREDITS } from "@sidereal/content/currencies";
 import { inventoryDefinition } from "@sidereal/content/inventory";
@@ -14,6 +16,7 @@ import { wingToStation } from "@sidereal/sim/station-structure";
 import { usedShip, yardShip } from "@sidereal/sim/station-yard";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
+import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { ownStationBerths } from "./station-docking";
 import { setUpShelves } from "./station-economy";
@@ -240,10 +243,61 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
         0,
       );
   const before = { mine: credits(), purse: purse(), stock: stock() };
+  // What its owner put into it is not of the ship: a drone bay with two kits, a drone and a batch
+  // begun, covers, the material of lines they laid, and a part on a mount frame.
+  const [cover] = SHIP_COVERS,
+    [mount] = shipPrefabBinding(db(), small)!.doc.mounts;
+  operator((ctx) => {
+    const micros = { fittedMicros: 0n },
+      drone = { slot: 0, position: [0, 0, 0], phase: "docked", workMs: 0 };
+    ctx.db.shipRepairBay.insert({
+      ...{ deviceId: "bay", shipId: small, mountId: `mount:${mount!.id}` },
+      ...{ enabled: true, revision: 1n },
+      stateJson: JSON.stringify({
+        stock: { "patch-kit": 2, "alloy-sheet": 3 },
+        bench: {
+          facility: "fabricator_sm",
+          job: { escrow: { "alloy-sheet": 1, "pressure-seal": 1 } },
+        },
+        bay: { drones: [{ ...drone, carryingPatch: true, carriedKits: 3 }] },
+      }),
+    });
+    ctx.db.shipCover.insert({
+      ...{ key: `${small}/${cover!.kind}`, shipId: small, kind: cover!.kind },
+      ...{ itemId: "cover-item", source: "", ...micros },
+    });
+    ctx.db.shipServiceGraphState.insert({
+      ...{ shipId: small, revision: 1n, updatedMicros: 0n },
+      ...{ paidJson: '{"copper-cathode":7}', craftedJson: "[]" },
+    });
+    const [item] = [...ctx.db.inventoryItem.iter()];
+    ctx.db.inventoryItem.insert({
+      ...{ ...item, id: "own-gun", definitionId: "part.autocannon.sm" },
+      ...{ characterId: "", containerId: "", equipmentSlot: "", quantity: 1 },
+    });
+    ctx.db.shipMountSlot.insert({
+      ...{ key: `${small}/own`, shipId: small, mountId: "own", deckId: "d" },
+      ...{ frameKind: "hull.gun.sm", socketedItemId: "own-gun" },
+      ...{ componentDefinitionId: "autocannon.sm", installedMicros: 0n },
+      revision: 1n,
+    });
+  });
   expect(() => sell(small, "more", worth + 1n)).toThrow(/price/);
   sell(small, "sold", worth);
   sell(small, "sold", worth);
   expect(credits() - before.mine).toBe(worth);
+  const waits = Object.fromEntries(
+    [...db().stationFreight.by_character.filter(me)].map((r: any) => [
+      r.definitionId,
+      r.quantity,
+    ]),
+  );
+  expect(waits).toMatchObject({
+    ...{ "patch-kit": 5, "alloy-sheet": 4, "pressure-seal": 1 },
+    ...REPAIR_RECIPES["repair-drone"].inputs,
+    ...{ [cover!.id]: 1, "copper-cathode": 7, "part.autocannon.sm": 1 },
+  });
+  expect(db().inventoryItem.id.find("own-gun")).toBeFalsy();
   expect(before.purse - purse()).toBe(worth);
   const design = YARD_SHIPS.map((id) => yardShip(id)!).find(
     (y) =>
