@@ -484,6 +484,7 @@ import ReachableStationContainerPoliciesRow from "./reachable_station_container_
 import VisibleAbilityCuesRow from "./visible_ability_cues_table";
 import VisibleActiveEffectsRow from "./visible_active_effects_table";
 import VisibleActuatorExhaustRow from "./visible_actuator_exhaust_table";
+import VisibleAirCachesRow from "./visible_air_caches_table";
 import VisibleBodyDescriptionsRow from "./visible_body_descriptions_table";
 import VisibleBodyMotionRow from "./visible_body_motion_table";
 import VisibleBrokenCamerasRow from "./visible_broken_cameras_table";
@@ -519,6 +520,7 @@ import VisibleShipRailChargesRow from "./visible_ship_rail_charges_table";
 import VisibleShipSalvageDronesRow from "./visible_ship_salvage_drones_table";
 import VisibleShipSystemEffectsRow from "./visible_ship_system_effects_table";
 import VisibleShipTowsRow from "./visible_ship_tows_table";
+import VisibleShipWakesRow from "./visible_ship_wakes_table";
 import VisibleShipWoundsRow from "./visible_ship_wounds_table";
 import VisibleShipsRunningDarkRow from "./visible_ships_running_dark_table";
 import VisibleShopShelvesRow from "./visible_shop_shelves_table";
@@ -1677,6 +1679,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleActuatorExhaustRow),
+  visibleAirCaches: __table({
+    name: 'visible_air_caches',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleAirCachesRow),
   visibleBodyDescriptions: __table({
     name: 'visible_body_descriptions',
     indexes: [
@@ -1922,6 +1931,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipTowsRow),
+  visibleShipWakes: __table({
+    name: 'visible_ship_wakes',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipWakesRow),
   visibleShipWounds: __table({
     name: 'visible_ship_wounds',
     indexes: [

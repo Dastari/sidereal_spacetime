@@ -509,7 +509,9 @@ import {
 import * as progression from "./progression";
 import { medkitUse, medkitWait } from "./medkit-use-tables";
 import * as abilityTables from "./ability-tables";
+import * as airCaches from "./air-cache";
 import * as placedGear from "./placed-gear";
+import * as shipWakes from "./ship-wake";
 import * as abilities from "./abilities";
 import { ventedUntil } from "./ability-state";
 import * as medkits from "./medkit-use";
@@ -3246,6 +3248,18 @@ export const visiblePlacedGear = db.view(
   { name: "visible_placed_gear", public: true },
   t.array(placedGear.gearProjection),
   auth.gameView(placedGear.visibleGearView),
+);
+/** Additive (#1465): tanks that players left in space. */
+export const visibleAirCaches = db.view(
+  { name: "visible_air_caches", public: true },
+  t.array(airCaches.cacheProjection),
+  auth.gameView(airCaches.visibleCachesView),
+);
+/** Additive (#1465): trails of ships that jumped. */
+export const visibleShipWakes = db.view(
+  { name: "visible_ship_wakes", public: true },
+  t.array(shipWakes.wakeProjection),
+  auth.gameView(shipWakes.visibleWakesView),
 );
 /** Additive (#470): the player's own medkit use, wait and latest result. */
 export const ownMedkitUse = db.view(

@@ -138,6 +138,21 @@ export const AfterburnerReading = __t.object("AfterburnerReading", {
 });
 export type AfterburnerReading = __Infer<typeof AfterburnerReading>;
 
+export const AirCache = __t.object("AirCache", {
+  id: __t.string(),
+  characterId: __t.string(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  oxygenLitres: __t.f64(),
+  powerJ: __t.f64(),
+  propellantKg: __t.f64(),
+  guests: __t.string(),
+  startedMicros: __t.u64(),
+  untilMicros: __t.u64(),
+});
+export type AirCache = __Infer<typeof AirCache>;
+
 export const AppearanceReceipt = __t.object("AppearanceReceipt", {
   id: __t.string(),
   characterId: __t.string(),
@@ -2785,6 +2800,17 @@ export type NearbyRockShape = __Infer<typeof NearbyRockShape>;
 
 export const NearbyRockShapes = __t.object("NearbyRockShapes", {});
 export type NearbyRockShapes = __Infer<typeof NearbyRockShapes>;
+
+export const NumbDamage = __t.object("NumbDamage", {
+  key: __t.string(),
+  characterId: __t.string(),
+  actorId: __t.string(),
+  causationId: __t.string(),
+  left: __t.f64(),
+  untilMicros: __t.u64(),
+  paidMicros: __t.u64(),
+});
+export type NumbDamage = __Infer<typeof NumbDamage>;
 
 export const ObjectLifecycle = __t.object("ObjectLifecycle", {
   objectId: __t.string(),
@@ -5617,6 +5643,18 @@ export const ShipVoxelRepairReceipt = __t.object("ShipVoxelRepairReceipt", {
 });
 export type ShipVoxelRepairReceipt = __Infer<typeof ShipVoxelRepairReceipt>;
 
+export const ShipWake = __t.object("ShipWake", {
+  id: __t.string(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  heading: __t.f64(),
+  hull: __t.string(),
+  characterId: __t.string(),
+  jumpedMicros: __t.u64(),
+});
+export type ShipWake = __Infer<typeof ShipWake>;
+
 export const ShipWeaponCharge = __t.object("ShipWeaponCharge", {
   key: __t.string(),
   deviceId: __t.string(),
@@ -6949,6 +6987,21 @@ export type VisibleActiveEffects = __Infer<typeof VisibleActiveEffects>;
 export const VisibleActuatorExhaust = __t.object("VisibleActuatorExhaust", {});
 export type VisibleActuatorExhaust = __Infer<typeof VisibleActuatorExhaust>;
 
+export const VisibleAirCacheRow = __t.object("VisibleAirCacheRow", {
+  id: __t.string(),
+  name: __t.string(),
+  crew: __t.bool(),
+  x: __t.f64(),
+  y: __t.f64(),
+  left: __t.u8(),
+  startedMicros: __t.u64(),
+  untilMicros: __t.u64(),
+});
+export type VisibleAirCacheRow = __Infer<typeof VisibleAirCacheRow>;
+
+export const VisibleAirCaches = __t.object("VisibleAirCaches", {});
+export type VisibleAirCaches = __Infer<typeof VisibleAirCaches>;
+
 export const VisibleBodyDescriptions = __t.object("VisibleBodyDescriptions", {});
 export type VisibleBodyDescriptions = __Infer<typeof VisibleBodyDescriptions>;
 
@@ -7354,6 +7407,20 @@ export type VisibleShipSystemEffects = __Infer<typeof VisibleShipSystemEffects>;
 
 export const VisibleShipTows = __t.object("VisibleShipTows", {});
 export type VisibleShipTows = __Infer<typeof VisibleShipTows>;
+
+export const VisibleShipWakeRow = __t.object("VisibleShipWakeRow", {
+  id: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  heading: __t.f64(),
+  hull: __t.string(),
+  jumpedMicros: __t.u64(),
+  own: __t.bool(),
+});
+export type VisibleShipWakeRow = __Infer<typeof VisibleShipWakeRow>;
+
+export const VisibleShipWakes = __t.object("VisibleShipWakes", {});
+export type VisibleShipWakes = __Infer<typeof VisibleShipWakes>;
 
 export const VisibleShipWounds = __t.object("VisibleShipWounds", {});
 export type VisibleShipWounds = __Infer<typeof VisibleShipWounds>;

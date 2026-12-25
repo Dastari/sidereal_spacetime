@@ -33,12 +33,13 @@ import {
   shieldSectorOf,
 } from "@sidereal/sim/combat-damage";
 import { canReachOnDeck } from "@sidereal/sim/construction-collision";
-import { shipToWorld } from "@sidereal/sim/eva";
+import { shipToWorld, worldToShip } from "@sidereal/sim/eva";
 import { waitSeconds } from "@sidereal/sim/medkit-use";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { partDistanceM } from "@sidereal/sim/ship-defense";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import {
+  AIR_CACHE,
   NUMB,
   RALLY,
   TRIAGE,
@@ -49,6 +50,8 @@ import {
   showCue,
 } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
+import { placeCache, stepCaches } from "./air-cache";
+import { canAccessShipCargo } from "./cargo-containers";
 import { vitalsOf } from "./character-death";
 import {
   damageCharacter,
@@ -74,8 +77,11 @@ import { stepNumb } from "./numb";
 import { placeGear, stepGear } from "./placed-gear";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { createReachChecker } from "./repair-bay";
+import { pileMassKg } from "./salvage";
 import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
+import { linePile } from "./ship-salvage-beam";
+import { stepWakes } from "./ship-wake";
 import { wakeShipPower } from "./ship-rest";
 import { burnerOf } from "./ship-running";
 import { partInSight, readShipArmament } from "./ship-mount-activation";
@@ -343,10 +349,18 @@ const USE: Readonly<
     showCue(ctx, actor.id, id, lastsMs, system);
     setWait(ctx, actor.id, id, waitMs);
   },
-  "throw-line"(ctx, actor, { id, lastsMs, waitMs }) {
+  [AIR_CACHE](ctx, actor, { id, lastsMs, waitMs }) {
+    placeCache(ctx, actor.id, lastsMs);
+    setWait(ctx, actor.id, id, waitMs);
+  },
+  "throw-line"(ctx, actor, { id, lastsMs, waitMs }, owned, aim) {
     const { lineReachM } = ABILITY_RULES,
       line = lineFrom(ctx, actor);
     if (!line) fail("Stand at an open airlock of a ship");
+    if (owned.has("throw-line+") && throwAtPile(ctx, actor, line, aim)) {
+      setWait(ctx, actor.id, id, waitMs);
+      return;
+    }
     const people = [...ctx.db.evaBody.iter()]
       .map((body) => ({ body, far: line.farM(body) }))
       .filter(
@@ -666,6 +680,12 @@ function lineFrom(ctx: Context, actor: Actor) {
   return {
     shipId,
     door,
+    systemId: motion.systemId,
+    /** Ship-local heading from the door to there. */
+    toward: (at: { x: number; y: number }) => {
+      const [localX, localY] = worldToShip(motion, [at.x, at.y]);
+      return Math.atan2(door.outside[0] - localX, localY - door.outside[1]);
+    },
     farM: (body: { systemId: string; x: number; y: number }) =>
       body.systemId === motion.systemId
         ? Math.hypot(body.x - x, body.y - y)
@@ -673,6 +693,55 @@ function lineFrom(ctx: Context, actor: Actor) {
     clear: (body: { x: number; y: number }) =>
       !hullBetween(ctx, motion.systemId, { x, y }, body),
   };
+}
+/** The mastered line: pull in the loose crate or wreckage you look at. False when a person is nearer
+ * to where you look, or nothing floats there. */
+function throwAtPile(
+  ctx: Context,
+  actor: Actor,
+  line: NonNullable<ReturnType<typeof lineFrom>>,
+  aim: number,
+) {
+  const { lineReachM, lineMassKg } = ABILITY_RULES,
+    now = ctx.timestamp.microsSinceUnixEpoch;
+  /** How far it is off the way the thrower looks. */
+  const off = (at: { x: number; y: number }) => {
+      const turn = line.toward(at) - aim;
+      return Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
+    },
+    nearest = <T extends { systemId: string; x: number; y: number }>(
+      all: T[],
+    ) => all.sort((a, b) => off(a) - off(b) || line.farM(a) - line.farM(b))[0];
+  const pile = nearest(
+    [...ctx.db.salvageContainer.by_system.filter(line.systemId)]
+      .filter((row) => !row.shipId && row.expiresMicros > now)
+      .filter((row) => line.farM(row) <= lineReachM),
+  );
+  if (!pile) return false;
+  const person = nearest(
+    [...ctx.db.evaBody.iter()].filter(
+      (body) =>
+        line.farM(body) <= lineReachM &&
+        !!ctx.db.character.id.find(body.characterId)?.connected &&
+        !isDead(ctx, body.characterId),
+    ),
+  );
+  if (person && off(person) <= off(pile)) return false;
+  if (!canAccessShipCargo(ctx, line.shipId, actor, now))
+    fail("You may not use the hold of this ship");
+  if (pileMassKg(ctx, pile) > lineMassKg)
+    fail(`It is too heavy for a line. It holds ${lineMassKg} kg`);
+  if (!line.clear(pile)) fail("Something is in the way");
+  const seconds = linePile(
+    ctx,
+    actor.id,
+    line.shipId,
+    line.door.id,
+    pile.id,
+    line.farM(pile),
+  );
+  showCue(ctx, actor.id, "line-haul", seconds * 1000);
+  return true;
 }
 /** What somebody offers with this skill now. */
 function offerOf(
@@ -756,6 +825,8 @@ export function stepAbilities(ctx: Context) {
     }
   if (db.pushedPart.count()) stepPushed(ctx, now);
   stepGear(ctx);
+  stepCaches(ctx);
+  stepWakes(ctx);
   stepNumb(
     ctx,
     (id, damage, cause) =>

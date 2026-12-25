@@ -57,6 +57,13 @@ export type ChartStation = {
   x: number;
   y: number;
 };
+export type ChartFind = Point & {
+  id: string;
+  name: string;
+  note: string;
+  /** The way a trail points; none for a tank. */
+  heading?: number;
+};
 export type Navigation = {
   scope: string;
   characterId: string;
@@ -69,6 +76,8 @@ export type Navigation = {
   stations?: readonly ChartStation[];
   /** The asteroid fields of this system: everybody has them on the chart. */
   fields?: readonly ChartedField[];
+  /** What skills show there: tanks of air, and trails with the way a ship went. */
+  finds?: readonly ChartFind[];
   /** Set while on foot inside a station so the chart marks you and your docked ship. */
   onStation?: {
     stationId: string;
@@ -545,6 +554,11 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           ...{ pixel: project({ x, y }), radius: 18 },
         });
     }
+    for (const find of state.tactical?.finds ?? [])
+      targets.push({
+        ...{ id: "find:" + find.id, name: find.name, point: find },
+        ...{ pixel: project(find), radius: 12 },
+      });
     const onStation = state.tactical?.onStation;
     let dockedShipPixel: Point | undefined;
     if (onStation) {
@@ -857,6 +871,42 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           ...{ name: true, size: 14, align: "center", width: 220 },
           color: palette.gold,
         });
+  }
+  function drawFinds(finds: readonly ChartFind[], chart: Chart) {
+    const c = ui.ctx;
+    for (const { x, y, name, note, heading } of finds) {
+      const p = chart.project({ x, y }),
+        color = heading === undefined ? palette.green : palette.gold;
+      if (p.x < -20 || p.x > ui.width + 20 || p.y < -20 || p.y > ui.height + 20)
+        continue;
+      c.save();
+      c.translate(p.x, p.y);
+      c.strokeStyle = c.fillStyle = color;
+      c.lineWidth = 2;
+      c.beginPath();
+      if (heading === undefined) {
+        // A tank with the cross of help.
+        c.arc(0, 0, 9, 0, Math.PI * 2);
+        c.moveTo(-4, 0);
+        c.lineTo(4, 0);
+        c.moveTo(0, -4);
+        c.lineTo(0, 4);
+      } else {
+        c.rotate(-heading);
+        for (const at of [6, -1, -8]) {
+          c.moveTo(-6, at + 5);
+          c.lineTo(0, at - 1);
+          c.lineTo(6, at + 5);
+        }
+      }
+      c.stroke();
+      c.restore();
+      const left = p.x > ui.width - 190,
+        align = left ? "right" : "left",
+        at = p.x + (left ? -17 : 17);
+      drawText(ui, name, at, p.y - 17, { size: 14, color, align, width: 180 });
+      drawText(ui, note, at, p.y + 1, { size: 13, align, width: 180 });
+    }
   }
   function drawPublicStations(chart: Chart, ship: Point) {
     const c = ui.ctx;
@@ -1487,6 +1537,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             }
             drawFieldNames(chart);
             drawPublicStations(chart, ship);
+            drawFinds(nav.finds ?? [], chart);
             if (goal) drawGoal(goal, chart, beacon);
             drawHelm(state, chart, goal);
           },

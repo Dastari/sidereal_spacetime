@@ -231,6 +231,11 @@ import {
   type FaultState,
 } from "./ability-fx";
 import { createPlacedGear, type PlacedGearState } from "./placed-gear";
+import {
+  createSpaceFinds,
+  type AirCacheState,
+  type ShipWakeState,
+} from "./space-finds";
 import { createMedkitFx, type MedkitUseState } from "./medkit-fx";
 export type { RemoteCrewState } from "./crew/remote-crew";
 export {
@@ -518,6 +523,9 @@ export type SceneState = {
   abilityCues?: readonly AbilityCueState[];
   /** What players set down with a skill, on this deck (#1465). */
   placedGear?: readonly PlacedGearState[];
+  /** Tanks of air that players left in space, and trails of ships that jumped (#1465). */
+  airCaches?: readonly AirCacheState[];
+  shipWakes?: readonly ShipWakeState[];
   /** Damaged parts of this ship that glow through walls: object id and what is left of them. */
   faults?: readonly FaultState[];
   heading: number;
@@ -3345,6 +3353,12 @@ async function buildWorld(
       matrix: shipRoot.computeWorldMatrix(true),
       floorY: avatar.position.y,
     });
+    spaceFinds.update(
+      state.airCaches ?? [],
+      state.shipWakes ?? [],
+      displayed,
+      pixelsPerM(),
+    );
     salvageDrones.update(state.salvageDrones, displayed, dt, Date.now());
     if (
       mountEffects.update(
@@ -3538,6 +3552,14 @@ async function buildWorld(
   const pixelsPerM = () =>
     engine.getRenderHeight() /
     (2 * Math.max(0.1, camera.radius) * Math.tan(camera.fov / 2));
+  const spaceFinds = createSpaceFinds(scene, {
+    reducedMotion: () => !!state.reducedMotion,
+    changed: () => {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    },
+    nowMicros: () => Date.now() * 1000,
+  });
   const salvageDrones = createSalvageDroneView(scene);
   /** The mounts at work, with the drone bays of the own ship that a drone flies in or out of. */
   function withOpenBays(active: ReadonlySet<string>): ReadonlySet<string> {
@@ -5134,6 +5156,7 @@ async function buildWorld(
       medkitFx.dispose();
       abilityFx.dispose();
       placedGear.dispose();
+      spaceFinds.dispose();
       partMark.dispose();
       faultGlow.dispose();
       fxPlayer?.dispose();

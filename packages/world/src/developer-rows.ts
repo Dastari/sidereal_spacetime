@@ -77,6 +77,8 @@ export const SHIP_STATE_TABLES = [
 const MOMENTARY = [
   "engineVent",
   "placedGear",
+  "airCache",
+  "shipWake",
   "pushedPart",
   "shieldFocus",
   "shieldImpact",

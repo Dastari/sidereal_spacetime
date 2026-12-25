@@ -86,6 +86,7 @@ import {
   requireShipOperator,
 } from "./ship-operator";
 import { saveShipMotion } from "./ship-place";
+import { leaveWake } from "./ship-wake";
 import { STEP_MICROS } from "./world-clock";
 import { availableJumpDrivePowerKw } from "./ship-power";
 import { wakeShipPower } from "./ship-rest";
@@ -1127,6 +1128,16 @@ export function stepShipJumpDrives(ctx: Context): void {
             row.shipId,
             row.activePilotCharacterId,
           );
+          if (motion)
+            leaveWake(ctx, {
+              shipId: row.shipId,
+              pilotId: row.activePilotCharacterId,
+              from: motion,
+              to:
+                row.targetSystemId === motion.systemId
+                  ? { x: row.targetX, y: row.targetY }
+                  : undefined,
+            });
           recordLifecycleEvent(
             ctx,
             {

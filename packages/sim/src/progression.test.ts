@@ -150,7 +150,7 @@ test("points, repeats and needs are refused, and every node can be bought", () =
     expect(talentRefusal(node.id, owned, 50)).toBeUndefined();
     owned.add(node.id);
   }
-  expect(pointsSpent(owned)).toBe(47);
+  expect(pointsSpent(owned)).toBe(49);
 });
 
 test("a final skill needs its path mastered, and a branch has only one", () => {

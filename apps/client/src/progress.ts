@@ -141,6 +141,10 @@ export function skillNote(
           : `People within ${ABILITY_RULES.mapReachM} m can take your map now`;
       case "throw-line":
         return `Your line waits until ${names(personOf, "they")} take${targets.length && personOf(targets[0]!) ? "s" : ""} it`;
+      case "line-haul":
+        return "Your line brings it in. Keep the door open";
+      case "air-refill":
+        return "An air cache filled your suit up to half";
       case "push-it":
         return `At ${ABILITY_RULES.pushed * 100}% and wearing out: ${targets
           .map(
@@ -163,6 +167,47 @@ export function skillNote(
     }
   }
   return undefined;
+}
+/** Tanks of the own crew and trails of ships, as marks on the chart. */
+export function findsOnChart(
+  caches: readonly {
+    id: string;
+    crew: boolean;
+    left: number;
+    x: number;
+    y: number;
+  }[],
+  wakes: readonly {
+    id: string;
+    hull: string;
+    own: boolean;
+    heading: number;
+    jumpedMicros: bigint;
+    x: number;
+    y: number;
+  }[],
+  nowMicros: number,
+) {
+  return [
+    ...caches
+      .filter(({ crew }) => crew)
+      .map(({ id, x, y, left }) => ({
+        ...{ id, x, y },
+        name: "Air cache",
+        note: `For ${left} more`,
+      })),
+    ...wakes.map(({ id, x, y, heading, hull, own, jumpedMicros }) => {
+      const minutes = Math.max(
+        0,
+        Math.floor((nowMicros - Number(jumpedMicros)) / 60e6),
+      );
+      return {
+        ...{ id, x, y, heading },
+        name: own ? "Your wake" : `Wake of a size ${hull} ship`,
+        note: minutes ? `${minutes} min ago` : "Just now",
+      };
+    }),
+  ];
 }
 interface Offer {
   characterId: string;

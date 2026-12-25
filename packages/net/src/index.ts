@@ -270,6 +270,8 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownAbilities: "combat",
     visibleAbilityCues: "combat",
     visiblePlacedGear: "combat",
+    visibleAirCaches: "combat",
+    visibleShipWakes: "combat",
     // EVA bodies, suits & airlock cycles
     ownEvaBody: "eva",
     ownEvaAirlockCycle: "eva",
