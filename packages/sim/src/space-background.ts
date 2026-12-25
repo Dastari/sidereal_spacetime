@@ -1,11 +1,13 @@
 import { compileZones, type CompiledZone } from "./zones";
-import { systemCenter } from "@sidereal/content/system-map";
-import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
-import type {
-  AsteroidField,
-  MapPoint,
-  SystemMapDocument,
+import { fieldWorldBounds } from "./asteroid-fields";
+import {
+  isProceduralFieldShape,
+  systemCenter,
+  type AsteroidField,
+  type MapPoint,
+  type SystemMapDocument,
 } from "@sidereal/content/system-map";
+import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { insidePolygon } from "./system-map";
 
 /** Public presentation geometry only: never resources, population seeds or private bodies. */
@@ -47,20 +49,39 @@ export function spaceRegion(doc: SystemMapDocument): SpaceRegion {
     zones: compileZones(doc),
     fields: doc.fields
       .filter((f) => f.backgroundId)
-      .map((f) => ({
-        id: f.id,
-        x: f.x,
-        y: f.y,
-        height: f.height,
-        shape: f.shape,
-        width: f.width,
-        length: f.length,
-        depth: f.depth,
-        vertices: f.vertices.map((v) => ({ ...v })),
-        backgroundId: f.backgroundId,
-        feather: f.feather,
-        priority: f.priority,
-      })),
+      .map((f) => {
+        if (isProceduralFieldShape(f.shape)) {
+          const b = fieldWorldBounds(f, doc.bodies);
+          return {
+            id: f.id,
+            x: (b.minX + b.maxX) / 2,
+            y: (b.minY + b.maxY) / 2,
+            height: (b.minH + b.maxH) / 2,
+            shape: "box" as const,
+            width: Math.max(1, b.maxX - b.minX),
+            length: Math.max(1, b.maxY - b.minY),
+            depth: Math.max(1, b.maxH - b.minH),
+            vertices: [],
+            backgroundId: f.backgroundId,
+            feather: f.feather,
+            priority: f.priority,
+          };
+        }
+        return {
+          id: f.id,
+          x: f.x,
+          y: f.y,
+          height: f.height,
+          shape: f.shape,
+          width: f.width,
+          length: f.length,
+          depth: f.depth,
+          vertices: f.vertices.map((v) => ({ ...v })),
+          backgroundId: f.backgroundId,
+          feather: f.feather,
+          priority: f.priority,
+        };
+      }),
   };
 }
 const smooth = (distance: number, feather: number) => {
