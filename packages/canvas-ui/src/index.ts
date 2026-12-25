@@ -2607,8 +2607,8 @@ export function createGameUI(
           // With a weapon up, a click is a shot.
           passive: !!state.combat?.enabled && state.interior && !state.seated,
           choose,
-          tipBox = at;
         });
+        tipBox = at;
         tipAt = at;
         docked = seat;
         if (
