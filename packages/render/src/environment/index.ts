@@ -1,10 +1,8 @@
-import { createFogVolume } from "./fog-volume";
+import { createAreaView, type AreaView } from "./area-view";
+import type { FogLight } from "./area-fog";
 import { notifySceneViewTransition } from "../session-resources";
 import { sessionTemplate } from "../orbital-session";
-import {
-  prepareSpaceBackground,
-  type SpaceRegion,
-} from "@sidereal/sim/space-background";
+import type { SpaceRegion } from "@sidereal/sim/space-background";
 import {
   createReviewedSystemBodies,
   type ArrivalAhead,
@@ -256,9 +254,8 @@ export function createSpaceEnvironment(
   const glassShaders = createGlassShaders(scene);
   let jumpCovers = false;
   const tints = { tint: new Vector3(), tint2: new Vector3(), gas: 0 };
-  const fog = workshop ? undefined : createFogVolume(scene, root);
-  let region: SpaceRegion | undefined,
-    resolve = prepareSpaceBackground(undefined);
+  const area = createAreaView(scene, root);
+  let region: SpaceRegion | undefined, seen: AreaView | undefined;
   const transitDust = createTransitDust();
   const backgroundMotion = createBackgroundMotion();
   const dustField = createDustField(scene, root);
@@ -740,6 +737,10 @@ export function createSpaceEnvironment(
     },
     /** The sky of a jump, a shader at a time. True when it is all there. */
     prepareJump: () => jumpSky?.prepare() ?? true,
+    /** What space is like in this picture, blended (`@sidereal/sim/ambience`), and the lightning of now. */
+    get area() {
+      return seen;
+    },
     /** Nothing of ordinary space is in the picture; hide what is left behind (#248). */
     get jumpCovers() {
       return jumpCovers;
@@ -789,6 +790,9 @@ export function createSpaceEnvironment(
       enabled: boolean;
       planetsEnabled?: boolean;
       reducedMotion: boolean;
+      reducedFlash?: boolean;
+      /** What shines into fog: engines, shots. Lamps draw their own cones. */
+      fogLights?: readonly FogLight[];
       vx?: number;
       vy?: number;
       viewHalfExtent?: number;
@@ -822,17 +826,21 @@ export function createSpaceEnvironment(
       }
       if (region !== options.region) {
         region = options.region;
-        resolve = prepareSpaceBackground(region);
-        fog?.setRegion(region);
+        area.setRegion(region);
         notifySceneViewTransition(scene, "environment:region");
       }
-      const weights = options.region
-        ? resolve({
-            x: options.x,
-            y: options.y,
-            height: 0,
-          })
-        : [{ id: options.id, weight: 1 }];
+      if (!options.reducedMotion) age += Math.min(options.dt, 0.1);
+      seen = area.update({
+        ...{ id: options.id, region, x: options.x, y: options.y, age },
+        dt: Math.min(options.dt, 0.1),
+        camera: workshop ? null : scene.activeCamera,
+        // Of the picture before this one: at the end of a jump all is in place behind the walls.
+        hidden: jumpCovers,
+        quiet: !!options.quiet,
+        reducedFlash: !!(options.reducedFlash ?? options.reducedMotion),
+        lights: options.fogLights,
+      });
+      const weights = seen.still;
       const key = weights.map((w) => w.id + ":" + w.weight).join("|");
       if (active !== key) {
         active = key;
@@ -851,9 +859,7 @@ export function createSpaceEnvironment(
         tints.gas = gas;
         bakedSky?.update({ key, tint, tint2, gasStrength: gas, seed: 17 });
       }
-      if (!options.reducedMotion) age += Math.min(options.dt, 0.1);
       const camera = scene.activeCamera?.globalPosition ?? Vector3.Zero();
-      fog?.update(options.x, options.y, age);
       sky.position.copyFrom(camera);
       starfield.update(camera, backgroundMotion(options));
       const jumped = jumpSky?.update(
@@ -894,7 +900,7 @@ export function createSpaceEnvironment(
         orientStellarLight(primaryLight, tempStarPos, camera);
       }
       if (primaryLight) primaryLight.direction.negateToRef(light).normalize();
-      wallLight.update(jumped?.light);
+      wallLight.update(jumped?.light, seen.light);
       const arrival: ArrivalAhead | undefined =
         arrivalPreload(options, options.transitArrival, options.transitSpeed) ??
         options.beyond;
@@ -1063,10 +1069,7 @@ export function createSpaceEnvironment(
         scene.activeCamera instanceof TargetCamera
           ? scene.activeCamera.getTarget()
           : Vector3.Zero();
-      const dust = weights.reduce(
-        (sum, w) => sum + spaceVista(w.id).dust * w.weight,
-        0,
-      );
+      const dust = seen.ambience.dust;
       const dusty = dust > 0 && !jumpCovers && options.jump?.phase !== "travel";
       dustField.mesh.setEnabled(dusty);
       dustField.mesh.visibility = dust;
@@ -1089,7 +1092,7 @@ export function createSpaceEnvironment(
       planetGlow.dispose();
       jumpSky?.dispose();
       starfield.dispose();
-      fog?.dispose();
+      area.dispose();
       bakedSky?.dispose();
       root.dispose(false, true);
       nebula.dispose();

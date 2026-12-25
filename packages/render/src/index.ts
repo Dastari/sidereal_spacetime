@@ -994,6 +994,12 @@ async function buildWorld(
   const jumpWaves = createJumpWaves(scene);
   const jumpStretches = createJumpStretches();
   const screenEffects = createScreenEffects(scene);
+  /** What the player's body and tools ask for, and what the place they are in does. */
+  const effectsAsked = () => {
+    const own = state.screenEffects?.() ?? [],
+      place = environment.area?.ambience.effects ?? [];
+    return place.length ? [...own, ...place] : own;
+  };
   /** Set with the first picture. */
   let quietAt = Infinity,
     quietBuilt = false,
@@ -3417,6 +3423,7 @@ async function buildWorld(
       enabled: !state.grid && !surround.skyless,
       planetsEnabled: debugFeatures.snapshot().planets,
       reducedMotion: state.reducedMotion ?? false,
+      reducedFlash: state.reducedFlash,
       bodies: wholeBodies,
       jump: focusedBodyId ? undefined : jumpNow(),
     });
@@ -3567,7 +3574,7 @@ async function buildWorld(
       flightActiveSet.invalidate();
     }
     showJumpWaves();
-    screenEffects.update(state.screenEffects?.() ?? [], dt, {
+    screenEffects.update(effectsAsked(), dt, {
       amount: state.screenEffectAmount,
       atOnce: state.screenEffectsAtOnce,
       calm: state.reducedFlash || state.reducedMotion,
@@ -4486,6 +4493,10 @@ async function buildWorld(
     /** Nothing but the own ship is left in the picture of a jump; the rest may be hidden. */
     get jumpCovers() {
       return environment.jumpCovers;
+    },
+    /** What space is like where the ship is, blended for this picture, and the lightning of now. */
+    get area() {
+      return environment.area;
     },
     setVessel(input: VesselInput) {
       const source = options.construction;

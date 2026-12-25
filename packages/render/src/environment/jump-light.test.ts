@@ -31,6 +31,21 @@ it("colours the lamps on the way and puts them back exactly", () => {
   walls.update({ colour, amount: 0.3 });
   walls.update(undefined);
   expect(seen()).toEqual(before);
+  // An area takes light away and lightning gives some; the colour of the star is somebody else's.
+  const dark = {
+    ...{ key: 0.2, ambient: 0.4, flash: 0 },
+    ...{ tint: [0.5, 1, 0.6] as const, hue: [0.6, 1, 0.7] as const },
+  };
+  walls.update(undefined, dark);
+  expect(star.intensity).toBeCloseTo(0.2);
+  expect(fill.intensity).toBeCloseTo(0.14);
+  star.diffuse.set(1, 0.2, 0.1);
+  walls.update(undefined, { ...dark, flash: 1 });
+  expect(fill.intensity).toBeGreaterThan(0.8);
+  walls.update(undefined, { ...dark, key: 1, ambient: 1, tint: [1, 1, 1] });
+  expect(star.diffuse.asArray()).toEqual([1, 0.2, 0.1]);
+  star.diffuse.set(1, 0.87, 0.61);
+  expect(seen()).toEqual(before);
   scene.dispose();
   engine.dispose();
 });

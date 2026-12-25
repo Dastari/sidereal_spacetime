@@ -8,6 +8,7 @@ import {
 } from "@sidereal/content/system-map";
 import type { MapZone, ZoneVector } from "@sidereal/content/zones";
 import { chartField, fieldWorldBounds } from "./asteroid-fields";
+import { readAreaAmbience } from "./area-rules";
 import { compileZonePath } from "./zone-path";
 export const ZONE_LIMITS = { zones: 48, depth: 8, edges: 8192, history: 128 };
 export interface CompiledZone extends MapZone {
@@ -86,6 +87,7 @@ export function compileZones(doc: SystemMapDocument): CompiledZone[] {
       backgroundId: f.backgroundId,
       feather: f.feather,
       priority: f.priority,
+      ambience: f.ambience,
       shape: arc ? "polygon" : "box",
       x,
       y,
@@ -108,6 +110,7 @@ export function compileZones(doc: SystemMapDocument): CompiledZone[] {
       color: doc.color,
       backgroundId: doc.backgroundId,
       feather: doc.feather,
+      ambience: doc.ambience,
       x: center.x,
       y: center.y,
       height: center.height,
@@ -194,6 +197,7 @@ export function compileZones(doc: SystemMapDocument): CompiledZone[] {
       backgroundId: z.backgroundId,
       feather: z.feather,
       priority: z.priority,
+      ambience: z.ambience && readAreaAmbience(z.ambience),
       x: z.x,
       y: z.y,
       height: z.height,

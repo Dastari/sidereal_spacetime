@@ -1,0 +1,331 @@
+/**
+ * What space is like where a ship is: the ambience of the star system, changed by the areas it lies in.
+ * `prepareAmbience` says it for a place, `createAmbienceGlide` carries the picture there softly. Pure and
+ * presentation only; the rules of an area for ships are read by the server from the same map.
+ */
+import {
+  AMBIENCE_LOOKS,
+  ambienceLook,
+  CLEAR_AMBIENCE,
+  type AmbienceFog,
+  type AmbienceLight,
+  type AmbienceMusic,
+  type AmbienceRgb,
+  type AmbienceStorm,
+  type AreaAmbience,
+} from "@sidereal/content/ambience";
+import type { MapPoint } from "@sidereal/content/system-map";
+import {
+  AREA_SCREEN_EFFECTS,
+  type AreaScreenEffect,
+  type ScreenEffect,
+} from "@sidereal/content/screen-effects";
+import { spaceVista } from "@sidereal/content/environment";
+import {
+  prepareSpaceAreas,
+  prepareSpaceBackground,
+  type BackgroundWeight,
+  type SpaceRegion,
+} from "./space-background";
+
+type Writable<T> = {
+  -readonly [K in keyof T]: T[K] extends AmbienceRgb
+    ? [number, number, number]
+    : T[K];
+};
+/** The blended value of one picture. Everything that paints or sounds reads this and nothing else. */
+export interface Ambience {
+  /** Pictures behind everything; the shares add up to 1. */
+  backdrop: readonly BackgroundWeight[];
+  fog: Readonly<AmbienceFog>;
+  light: Readonly<AmbienceLight>;
+  /** Flecks beside the ship, 0 to 1. */
+  dust: number;
+  storm: Readonly<AmbienceStorm>;
+  /** Undefined: the usual music. */
+  music?: AmbienceMusic;
+  /** Only those that are there. */
+  effects: readonly ScreenEffect[];
+}
+interface Mixed {
+  fog: Writable<AmbienceFog>;
+  light: Writable<AmbienceLight>;
+  storm: Writable<AmbienceStorm>;
+  dust: number;
+  /** One number for each of AREA_SCREEN_EFFECTS. */
+  effects: number[];
+}
+const copyRgb = (c: AmbienceRgb): [number, number, number] => [...c];
+const clear = (): Mixed => ({
+  fog: {
+    ...CLEAR_AMBIENCE.fog,
+    color: copyRgb(CLEAR_AMBIENCE.fog.color),
+    glow: copyRgb(CLEAR_AMBIENCE.fog.glow),
+  },
+  light: {
+    ...CLEAR_AMBIENCE.light,
+    ambientTint: copyRgb(CLEAR_AMBIENCE.light.ambientTint),
+  },
+  storm: {
+    ...CLEAR_AMBIENCE.storm,
+    color: copyRgb(CLEAR_AMBIENCE.storm.color),
+  },
+  dust: 0,
+  effects: AREA_SCREEN_EFFECTS.map(() => 0),
+});
+
+/** An area's own values on top of the ready look it names. */
+export function fullAreaAmbience(a: AreaAmbience): AreaAmbience {
+  const look = ambienceLook(a.look)?.ambience;
+  if (!look) return a;
+  const both = <T extends object>(x?: T, y?: T) =>
+    x || y ? ({ ...x, ...y } as T) : undefined;
+  return {
+    ...a,
+    fog: both(look.fog, a.fog),
+    light: both(look.light, a.light),
+    storm: both(look.storm, a.storm),
+    effects: both(look.effects, a.effects),
+    dust: a.dust ?? look.dust,
+    music: a.music ?? look.music,
+  };
+}
+/** Moves `now` towards `to` by `share`, in place. `own` 0 to 1 is how much of `now` can be seen: a colour of
+ * something that is not there yet is taken over at once. */
+function towards<T extends object>(now: T, to: Partial<T>, share: number) {
+  for (const key in to) {
+    const a = now[key],
+      b = to[key];
+    if (typeof a === "number" && typeof b === "number")
+      (now as Record<string, unknown>)[key] = a + (b - a) * share;
+    else if (Array.isArray(a) && Array.isArray(b))
+      for (let i = 0; i < a.length; i++) a[i] += (b[i] - a[i]) * share;
+  }
+}
+const without = <T extends object, K extends keyof T>(of: T, key: K) => {
+  const { [key]: _, ...rest } = of;
+  return rest;
+};
+/** `strength` tells whether anything is seen of it: only then do its other values have to glide. */
+function towardsSeen<K extends string, T extends { [P in K]: number }>(
+  now: T,
+  to: Partial<T>,
+  strength: K,
+  share: number,
+) {
+  const was = now[strength],
+    goal = to[strength] ?? was;
+  now[strength] = (was + (goal - was) * share) as T[K];
+  if (goal <= 0 && to[strength] !== undefined) return;
+  const add = goal * share,
+    sum = was * (1 - share) + add;
+  towards(
+    now,
+    without(to as T, strength) as Partial<T>,
+    sum > 0 ? add / sum : 1,
+  );
+}
+function mix(now: Mixed, a: AreaAmbience, share: number) {
+  if (a.fog) towardsSeen(now.fog, a.fog as never, "density", share);
+  if (a.light) towards(now.light, a.light as never, share);
+  if (a.storm) towardsSeen(now.storm, a.storm as never, "perMinute", share);
+  if (a.dust !== undefined) now.dust += (a.dust - now.dust) * share;
+  if (a.effects)
+    AREA_SCREEN_EFFECTS.forEach((name, i) => {
+      now.effects[i] += ((a.effects![name] ?? 0) - now.effects[i]) * share;
+    });
+}
+const effectsOf = (values: readonly number[]): ScreenEffect[] =>
+  AREA_SCREEN_EFFECTS.flatMap((name: AreaScreenEffect, i) =>
+    values[i]! > 0.004 ? [{ name, strength: Math.min(1, values[i]!) }] : [],
+  );
+
+/** What an area says of itself, or what belongs to its sky when it says nothing more. */
+const areaAmbience = (a: {
+  ambience?: AreaAmbience;
+  backgroundId?: string;
+}): AreaAmbience | undefined =>
+  a.ambience ??
+  (a.backgroundId
+    ? AMBIENCE_LOOKS.find((l) => l.backgroundId === a.backgroundId)?.ambience
+    : undefined);
+/** Whether anything in a system can bring fog, lightning or a moving sky. */
+export const hasAmbience = (region: SpaceRegion | undefined) =>
+  !!region &&
+  (!!region.ambience ||
+    [...(region.zones ?? []).filter((z) => !z.root), ...region.fields].some(
+      (a) => !!areaAmbience(a),
+    ));
+
+/** What a place in a system is like. Its cost is that of the areas round it. */
+export function prepareAmbience(region: SpaceRegion | undefined) {
+  const areasAt = prepareSpaceAreas(region),
+    backdropAt = prepareSpaceBackground(region),
+    full = new Map<AreaAmbience, AreaAmbience>(),
+    of = (a: AreaAmbience) => {
+      let whole = full.get(a);
+      if (!whole) full.set(a, (whole = fullAreaAmbience(a)));
+      return whole;
+    };
+  return (p: MapPoint): Ambience => {
+    const backdrop = backdropAt(p),
+      now = clear(),
+      { system, areas } = areasAt(p);
+    now.dust = backdrop.reduce(
+      (sum, w) => sum + spaceVista(w.id).dust * w.weight,
+      0,
+    );
+    let music: AmbienceMusic | undefined;
+    const add = (a: AreaAmbience | undefined, share: number) => {
+      if (!a || share <= 0) return;
+      const whole = of(a);
+      mix(now, whole, share);
+      // Music cannot be half: it changes in the middle of the edge.
+      if (whole.music && share >= 0.5) music = whole.music;
+    };
+    add(region?.ambience, system);
+    for (const { area, share } of areas) add(areaAmbience(area), share);
+    return {
+      ...{ backdrop, fog: now.fog, light: now.light, storm: now.storm },
+      ...{ dust: now.dust, music, effects: effectsOf(now.effects) },
+    };
+  };
+}
+
+/** Seconds of each of the two steps that soften a change. After about four times this it is done. */
+const GLIDE_S = 0.8;
+/** The music stays this long before it changes again, so a flight along an edge does not switch it. */
+const MUSIC_REST_S = 6;
+/**
+ * Carries the picture to what a place is like. However fast the ship is, after a jump, on entering the game
+ * inside an area and when somebody changes the area, it takes some seconds and never one step.
+ */
+export function createAmbienceGlide() {
+  let first: Mixed | undefined,
+    now: Mixed | undefined,
+    music: AmbienceMusic | undefined,
+    musicFor = Infinity;
+  // Shares of the backdrops: the first step and the one that is seen.
+  const shares = new Map<string, [number, number]>();
+  const asMixed = (a: Ambience): Mixed => {
+    const m = clear();
+    mix(m, { fog: a.fog, light: a.light, storm: a.storm, dust: a.dust }, 1);
+    AREA_SCREEN_EFFECTS.forEach((name, i) => {
+      m.effects[i] = a.effects.find((e) => e.name === name)?.strength ?? 0;
+    });
+    return m;
+  };
+  const step = (from: Mixed, to: Mixed, share: number) => {
+    towardsSeen(from.fog, to.fog, "density", share);
+    towards(from.light, to.light, share);
+    towardsSeen(from.storm, to.storm, "perMinute", share);
+    from.dust += (to.dust - from.dust) * share;
+    towards(from.effects, to.effects, share);
+  };
+  return {
+    /** `unseen`: nothing of space is in the picture now, so it may be there at once. */
+    update(target: Ambience, dtS: number, unseen = false): Ambience {
+      const to = asMixed(target);
+      // On entering the game the backdrop is there with the first picture; fog and storm rise after it.
+      const start = !now || !first;
+      first ??= { ...clear(), dust: to.dust };
+      now ??= { ...clear(), dust: to.dust };
+      const share = unseen ? 1 : 1 - Math.exp(-Math.max(0, dtS) / GLIDE_S);
+      step(first, to, share);
+      step(now, first, share);
+      const seen = new Set<string>();
+      for (const { id, weight } of target.backdrop) {
+        seen.add(id);
+        const s = shares.get(id) ?? (start ? [weight, weight] : [0, 0]);
+        s[0] += (weight - s[0]) * share;
+        s[1] += (s[0] - s[1]) * share;
+        shares.set(id, s as [number, number]);
+      }
+      let sum = 0;
+      for (const [id, s] of shares) {
+        if (!seen.has(id)) {
+          s[0] -= s[0] * share;
+          s[1] += (s[0] - s[1]) * share;
+          if (s[1] < 0.002) {
+            shares.delete(id);
+            continue;
+          }
+        } else if (Math.abs(s[1] - s[0]) < 1e-4) s[1] = s[0];
+        sum += s[1];
+      }
+      musicFor += Math.max(0, dtS);
+      if (target.music !== music && musicFor >= MUSIC_REST_S) {
+        music = target.music;
+        musicFor = 0;
+      }
+      return {
+        backdrop: [...shares].map(([id, s]) => ({ id, weight: s[1] / sum })),
+        ...{ fog: now.fog, light: now.light, storm: now.storm },
+        ...{ dust: now.dust, music, effects: effectsOf(now.effects) },
+      };
+    },
+  };
+}
+
+// ------------------------------------------------------------------ lightning
+
+export interface AmbienceStrike {
+  /** The same strike has the same number for everybody. */
+  readonly n: number;
+  /** Seconds since it began. */
+  readonly age: number;
+  /** Where on the plane of the ships, metres in the system. */
+  readonly x: number;
+  readonly y: number;
+  /** In the fog beside the ship; else far away in the backdrop. */
+  readonly near: boolean;
+  readonly seed: number;
+}
+/** Seconds of a slot that holds one strike or none, and how long one is seen. */
+const SLOT_S = 1,
+  STRIKE_S = 0.9,
+  /** Places are kept to this grid, so everybody near sees the same. */
+  GRID_M = 400;
+const hash = (n: number, salt: number) => {
+  let h = Math.imul(n ^ (salt * 0x9e3779b1), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+/** The strike of this moment, if there is one. `clockS` is the time of day, equal for everybody. No two
+ * slots after each other have one, and each has two peaks: never three flashes in a second. */
+export function strikeAt(
+  storm: Pick<AmbienceStorm, "perMinute">,
+  clockS: number,
+  place: { readonly x: number; readonly y: number },
+): AmbienceStrike | undefined {
+  if (storm.perMinute <= 0) return undefined;
+  const chance = 1 - Math.cbrt(1 - 3 * Math.min(1 / 3, storm.perMinute / 60)),
+    n = Math.floor(clockS / SLOT_S),
+    own = hash(n, 1);
+  if (own >= chance || own >= hash(n - 1, 1) || own >= hash(n + 1, 1))
+    return undefined;
+  const age = clockS - n * SLOT_S - hash(n, 2) * (SLOT_S - STRIKE_S);
+  if (age < 0 || age > STRIKE_S) return undefined;
+  const near = hash(n, 3) < 0.45,
+    angle = hash(n, 4) * Math.PI * 2,
+    far = near ? 90 + hash(n, 5) * 190 : 700,
+    cell = (v: number) => Math.round(v / GRID_M) * GRID_M;
+  return {
+    ...{ n, age, near, seed: Math.floor(hash(n, 6) * 1e6) },
+    x: cell(place.x) + Math.cos(angle) * far,
+    y: cell(place.y) + Math.sin(angle) * far,
+  };
+}
+/** How bright a strike is, 0 to 1: a flash, a weaker second one, and an afterglow. With `calm` it only swells
+ * and fades, much weaker, for players who want fewer flashes. */
+export function strikeLight({ age, seed }: AmbienceStrike, calm = false) {
+  if (age < 0 || age > STRIKE_S) return 0;
+  const end = Math.min(1, (STRIKE_S - age) / 0.2);
+  if (calm) return 0.28 * Math.sin((Math.PI * age) / STRIKE_S) ** 2;
+  const second = 0.14 + (seed % 97) / 900,
+    peak = (at: number, fall: number) =>
+      age < at
+        ? 0
+        : Math.min(1, (age - at) / 0.025) * Math.exp(-(age - at) / fall);
+  return Math.min(1, Math.max(peak(0, 0.07), 0.62 * peak(second, 0.16))) * end;
+}

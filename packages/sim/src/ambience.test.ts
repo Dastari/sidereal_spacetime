@@ -1,0 +1,97 @@
+import { newSystemMap } from "@sidereal/content/system-map";
+import { newMapZone, type MapZone } from "@sidereal/content/zones";
+import { expect, it } from "vitest";
+import {
+  createAmbienceGlide,
+  prepareAmbience,
+  strikeAt,
+  strikeLight,
+} from "./ambience";
+import { spaceRegion } from "./space-background";
+
+const map = (...zones: Partial<MapZone>[]) =>
+  spaceRegion({
+    ...newSystemMap("test"),
+    backgroundId: "orion-veil",
+    radius: 100_000,
+    zones: zones.map((z, i) => ({
+      ...newMapZone(`zone-${i}`),
+      ...{ shape: "ellipsoid", width: 4000, length: 4000, feather: 500 },
+      ...z,
+    })),
+  });
+const at = (region: ReturnType<typeof map>, x: number) =>
+  prepareAmbience(region)({ x, y: 0, height: 0 });
+
+it("changes over the width of the edge, and the higher area wins", () => {
+  const region = map(
+    { ambience: { look: "dark-field" }, backgroundId: "green-storm" },
+    {
+      ...{ x: 1000, width: 1000, length: 1000, feather: 100, priority: 5 },
+      ambience: { fog: { density: 0.2 } },
+    },
+  );
+  expect(at(region, 2100).fog.density).toBe(0);
+  const edge = at(region, -1750);
+  expect(edge.fog.density).toBeGreaterThan(0.3);
+  expect(edge.fog.density).toBeLessThan(0.6);
+  // A colour of fog that begins is its own and not a mix with nothing.
+  expect(edge.fog.glow[1]).toBeCloseTo(0.3);
+  expect(at(region, -1000)).toMatchObject({
+    fog: { density: 0.9 },
+    music: "dark",
+    backdrop: [{ id: "green-storm", weight: 1 }],
+  });
+  // Only the fog is another one there: light and sky are those of the area round it.
+  expect(at(region, 1000).fog.density).toBeCloseTo(0.2);
+  expect(at(region, 1000).light.key).toBeCloseTo(0.16);
+});
+
+it("never cuts: a jump into the middle of an area takes seconds", () => {
+  const region = map({
+      ambience: { look: "dark-field" },
+      backgroundId: "green-storm",
+    }),
+    glide = createAmbienceGlide();
+  let last = glide.update(at(region, 50_000), 1 / 60);
+  const green = (a: typeof last) =>
+    a.backdrop.find((b) => b.id === "green-storm")?.weight ?? 0;
+  let most = 0;
+  for (let i = 0; i < 60 * 8; i++) {
+    const { density } = last.fog,
+      { key } = last.light,
+      sky = green(last);
+    last = glide.update(at(region, 0), 1 / 60);
+    most = Math.max(
+      ...[most, Math.abs(last.fog.density - density)],
+      ...[Math.abs(last.light.key - key), Math.abs(green(last) - sky)],
+    );
+    if (i === 20) expect(last.fog.density).toBeLessThan(0.2);
+  }
+  expect(most).toBeLessThan(0.02);
+  expect(last.fog.density).toBeCloseTo(0.9, 2);
+  expect(green(last)).toBeGreaterThan(0.99);
+  expect(last.effects.map((e) => e.name)).toEqual(["interference", "dark"]);
+});
+
+it("shows lightning as often as asked and never three flashes in a second", () => {
+  const storm = { perMinute: 14 },
+    peaks: number[] = [];
+  const strikes = new Set<number>();
+  let before = 0,
+    rising = false;
+  for (let i = 0; i < 100 * 1200; i++) {
+    const s = strikeAt(storm, 1_000_000 + i / 100, { x: 0, y: 0 });
+    if (s) strikes.add(s.n);
+    const light = s ? strikeLight(s) : 0;
+    if (light > before) rising = true;
+    else if (light < before && rising) {
+      rising = false;
+      if (before > 0.1) peaks.push(i / 100);
+    }
+    before = light;
+  }
+  expect(strikes.size / 20).toBeGreaterThan(11);
+  expect(strikes.size / 20).toBeLessThan(17);
+  expect(peaks.filter((t, i) => i > 1 && t - peaks[i - 2]! < 1)).toEqual([]);
+});
