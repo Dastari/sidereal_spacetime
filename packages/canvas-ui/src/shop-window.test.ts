@@ -48,6 +48,30 @@ function open(
   };
 }
 
+it("shows what the station asks for, and hands it over only when all of it is there (#1438)", () => {
+  const f = open("hull-and-paint"),
+    orders = { take: vi.fn(), deliver: vi.fn(), drop: vi.fn() },
+    [ore, glass] = f.view().orders!;
+  Object.assign(f.actions, { orders });
+  f.click("shop-mode-orders");
+  f.paint();
+  f.click("shop-order-ore");
+  expect(orders.take).toHaveBeenCalledWith("ore");
+  // Somebody else has it.
+  expect(() => f.find("shop-order-glass")).toThrow(/No control/);
+  f.state.orders = [{ ...ore!, state: "mine", have: 290 }, glass!];
+  f.paint();
+  expect(f.find("shop-order-ore").disabled).toBe(true);
+  f.state.orders = [{ ...ore!, state: "mine", have: 300 }, glass!];
+  f.paint();
+  f.click("shop-order-ore");
+  expect(orders.deliver).toHaveBeenCalledWith("ore");
+  f.click("shop-order-drop-ore");
+  f.paint();
+  expect(orders.drop).not.toHaveBeenCalled();
+  f.click("shop-order-drop-ore");
+  expect(orders.drop).toHaveBeenCalledWith("ore");
+});
 it("says what is short and when the next ship comes, and a tester may call it", () => {
   const f = open("weapons", [1280, 720], { allowance: true });
   const callShip = vi.fn();
