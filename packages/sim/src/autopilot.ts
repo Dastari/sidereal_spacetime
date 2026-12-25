@@ -192,6 +192,16 @@ export function freeStop(
 
 /** Something solid to fly around, with the free space it wants included. */
 export type RouteObstacle = Fix & { radius: number };
+/** Room between a rock and the hull of a ship that a computer flies round it. */
+export const ROCK_ROOM_M = 10;
+export const pastRocks = (
+  rocks: readonly RouteObstacle[],
+  shipRadiusM: number,
+): RouteObstacle[] =>
+  rocks.map(({ x, y, radius }) => ({
+    ...{ x, y },
+    radius: radius + shipRadiusM + ROCK_ROOM_M,
+  }));
 /** A leg passes this much farther out than the circle it goes around. */
 const LEG_OUT = 1.15;
 /** How far a leg goes on past the point where it touches that circle. */

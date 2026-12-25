@@ -14,6 +14,8 @@ import {
   canNavigate,
   freeStop,
   guidance,
+  pastRocks,
+  ROCK_ROOM_M,
   routeLeg,
   type RouteObstacle,
   type SolidPlace,
@@ -37,6 +39,7 @@ import {
   fieldRocksAlong,
   massiveFieldRocksAlong,
   rockInCircle,
+  rocksOnTheWay,
 } from "./asteroid-fields";
 import { isDead } from "./combat-damage";
 import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
@@ -89,8 +92,7 @@ export const AUTOPILOT = {
   clearanceM: 120,
   /** A leg around something counts as flown this close to its end. */
   legM: 40,
-  /** Free space it leaves to rocks, and how far beyond its braking distance it looks for them. */
-  rockM: 8,
+  /** How far beyond its braking distance it looks for rocks. */
   rockAheadM: 300,
   /** Still in the same spot after so long, it gives up: something holds the ship. */
   spotM: 15,
@@ -206,27 +208,17 @@ function rocksAhead(
   brakeM: number,
 ): RouteObstacle[] {
   const far = Math.hypot(to.x - ship.x, to.y - ship.y),
-    reach = Math.min(1, (brakeM + AUTOPILOT.rockAheadM) / (far || 1)),
     // Those beside the way count too: a leg round one rock may not lead into the next.
     wide = own + 60;
   const rocks =
     far >= AUTO_TRANSIT_DISTANCE
       ? massiveFieldRocksAlong(db, systemId, ship, to, wide)
-      : fieldRocksAlong(
-          db,
-          systemId,
-          ship,
-          {
-            x: ship.x + (to.x - ship.x) * reach,
-            y: ship.y + (to.y - ship.y) * reach,
-          },
+      : rocksOnTheWay(
+          ...([db, systemId, ship, to] as const),
+          brakeM + AUTOPILOT.rockAheadM,
           wide,
-          FIELD_FLIGHT_PLANE_MARGIN_M,
         );
-  return rocks.map(({ x, y, radius }) => ({
-    ...{ x, y },
-    radius: radius + own + AUTOPILOT.rockM,
-  }));
+  return pastRocks(rocks, own);
 }
 
 /** How each ship gets on with its order. Only remembered, never stored: after a restart it counts anew. */
@@ -571,7 +563,7 @@ export function autopilotStep(
         own = radiusOf(db, shipId);
       if (tick % 20n === 0n && makesNoWay(order, ship, now)) {
         const rock = rockInCircle(
-          ...([db, ship.systemId, ship, own + AUTOPILOT.rockM] as const),
+          ...([db, ship.systemId, ship, own + ROCK_ROOM_M] as const),
           undefined,
           FIELD_FLIGHT_PLANE_MARGIN_M,
         );
