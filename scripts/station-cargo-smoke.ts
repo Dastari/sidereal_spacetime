@@ -281,7 +281,13 @@ export async function stationCargoSmoke(
     assert.equal(added()[0]!.id, ids[0]);
     await until(() => !own(ids[0]!), "nothing left of it at the station", 600n);
     assert.equal(own(ids[1]!)?.place, "store");
-    return { bay: bay.id, unloadMs, loadMs: Date.now() - started - unloadMs };
+    const loadMs = Date.now() - started - unloadMs;
+    // The next step moves the station, which is refused while a ship is docked.
+    await walkTo(seat.approach);
+    await acquireNativePilot(c);
+    await c.reducers.leaveStationBerth({ operationId: operation() });
+    await wait(() => claim()?.phase === "departing", "let go");
+    return { bay: bay.id, unloadMs, loadMs };
   } finally {
     await leaveStationCleanly(operator, p, wait);
     await c.reducers
