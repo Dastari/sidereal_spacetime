@@ -800,7 +800,15 @@ function stepClaim(
       return;
     }
     case "departing":
-      if (distance > D.clearedM) dropClaim(ctx, claim.shipId);
+      // A pad is free as soon as its ship is out of the mouth of the bay.
+      if (
+        distance >
+        (claim.kind === "pad"
+          ? Math.hypot(berth.at[0] - target.x, berth.at[1] - target.y) +
+            binding.eva.radiusM
+          : D.clearedM)
+      )
+        dropClaim(ctx, claim.shipId);
       return;
     default:
       dropClaim(ctx, claim.shipId);

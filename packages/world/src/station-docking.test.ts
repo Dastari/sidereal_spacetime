@@ -2044,6 +2044,22 @@ describe("landing pad with a hangar for each ship", () => {
     const { x, y } = w.f.at(a);
     expect(x > PAD_BAY[0] && x < PAD_BAY[2]).toBe(true);
     expect(y > PAD_BAY[1] && y < PAD_BAY[3]).toBe(true);
+    // The bay is free once the ship has backed out of its mouth, not only far away.
+    const motions = w.f.db.shipWorldMotion,
+      back = (m: number) => {
+        const motion = motions.shipId.find(a.shipId),
+          [dx, dy] = rotate([0, -m], motion.heading);
+        motions.shipId.update({
+          ...motion,
+          x: motion.x + dx,
+          y: motion.y + dy,
+        });
+        w.run(0.1);
+      };
+    back(20);
+    expect(w.f.claim(a).phase).toBe("departing");
+    back(20);
+    expect(w.f.claim(a) ?? undefined).toBeUndefined();
   });
 });
 const big = (_: string, value: unknown) =>

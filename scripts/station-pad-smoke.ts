@@ -151,7 +151,7 @@ export async function stationPadSmoke(
       await sleep(80);
     }
     await fly(p, 0, 0);
-    assert.equal(claim(p), undefined, p.name + " is out, the pad is free");
+    assert(!claim(p), p.name + " is out, the pad is free");
   };
 
   try {
