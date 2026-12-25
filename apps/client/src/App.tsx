@@ -275,6 +275,7 @@ import React, {
 import {
   connect,
   createSharedWorldPresentation,
+  getDomainRevisionHandle,
   getDomainRevisions,
   getSharedWorldBinding,
   type DbConnection,
@@ -1266,7 +1267,12 @@ export default function App({
         ].includes(servicePanel) || !!shopOfPanel(servicePanel),
     };
     invalidate();
+    // Shelves, offers and orders are not part of the HUD state, whose changes redraw it.
+    const unlisten = shopOfPanel(servicePanel)
+      ? getDomainRevisionHandle(c)?.subscribe(["inventory"], invalidate)
+      : undefined;
     return () => {
+      unlisten?.();
       service.dispose();
       serviceDisplay.current = undefined;
       invalidate();
