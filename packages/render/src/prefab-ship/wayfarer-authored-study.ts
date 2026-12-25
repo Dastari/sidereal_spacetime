@@ -28,6 +28,7 @@ import {
   SURFACE_FAMILIES,
   type SurfaceFamily,
 } from "../molded-plastic";
+import { reactorMount } from "../orbital-motion";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "../pbr-light-budget";
 import { prepareShipGlass } from "./ship-glass";
 import { setMeshRole } from "../mesh-roles";
@@ -786,7 +787,9 @@ export async function loadAuthoredStudy(
             row.object.startsWith("mount:");
           // Each reactor lights up by itself, and each store shows its own charge.
           const reactorLamp =
-            fitted &&
+            options.gunLamps &&
+            options.reuseSources &&
+            /^(core|mount):/.test(row.object) &&
             piece.id.startsWith("reactor.") &&
             /^(core|alarm|trace|ion)(\.|$)/.test(original.name);
           const chargeLamp = fitted && isChargeLamp(piece.id, original.name);
@@ -935,7 +938,7 @@ export async function loadAuthoredStudy(
                 ? row.object.replace(/^propulsion:/, "mount-")
                 : undefined,
               gunLamp: gunLamp ? row.object : undefined,
-              reactorLamp: reactorLamp ? row.object : undefined,
+              reactorLamp: reactorLamp ? reactorMount(row.object) : undefined,
               chargeLamp: chargeLamp ? row.object : undefined,
               materialKey: ownLamp || familyKey ? compatibleKey : key,
             };

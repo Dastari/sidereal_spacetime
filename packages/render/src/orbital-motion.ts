@@ -84,6 +84,9 @@ export type Playback = {
   dark?: number;
   darkRooms?: number;
 };
+/** The picture calls a reactor `core:reactor`, the ship `mount:reactor`. */
+export const reactorMount = <T extends string | undefined>(object: T) =>
+  object?.replace(/^core:/, "mount:") as T;
 export const playback = (): Playback => ({ state: "running", paused: false });
 
 export function fraction(v: number) {
@@ -182,8 +185,9 @@ export function machineryMotion(
     if (m.name === "rotor") {
       const box = mesh.getBoundingInfo().boundingBox;
       const axis = collarAxis(box.extendSize);
-      const mount: string | undefined =
-        mesh.metadata?.authoredStudy?.placementRanges?.[0]?.object;
+      const mount = reactorMount(
+        mesh.metadata?.authoredStudy?.placementRanges?.[0]?.object,
+      );
       mesh.setPivotPoint(box.center.clone());
       // Keep the light anchored to the mount, independent of the spinning collar.
       // Limit it to local equipment and deck within its actual falloff range.
