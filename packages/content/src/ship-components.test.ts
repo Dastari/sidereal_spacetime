@@ -10,7 +10,10 @@ import {
 } from "./ship-components";
 import { buildShipComponentCatalog } from "./ship-components-source";
 import { mountTileAccepts } from "./ship-mount-tiles";
-import { prefabComponentCatalogAt } from "./ship-prefab-catalog";
+import {
+  defaultPrefabComponentCatalog,
+  prefabComponentCatalogAt,
+} from "./ship-prefab-catalog";
 
 const catalog = buildShipComponentCatalog();
 const byId = shipComponentIndex(catalog);
@@ -38,7 +41,7 @@ describe("ship component catalog v1", () => {
     expect(sizes("ion-drive", "salvaged")).toBe("SM,MD,LG,XL");
     expect(sizes("resonance-drive", "aurelian")).toBe("SM,MD,LG");
     expect(sizes("rcs")).toBe("SM,MD");
-    expect(sizes("reactor")).toBe("SM,MD,LG,XL");
+    expect(sizes("reactor")).toBe("SM,MD,LG,XL,XXL");
     for (const k of [
       "battery",
       "capacitor",
@@ -274,15 +277,16 @@ describe("ship component catalog v1", () => {
 describe("XXL roof parts (catalogue revision 5)", () => {
   const next = buildShipComponentCatalog(5),
     parts = shipComponentIndex(next),
-    xxl = next.components.filter(({ sizeClass }) => sizeClass === "XXL");
+    xxl = next.components.filter(
+      ({ sizeClass, mount }) => sizeClass === "XXL" && mount.frame === "top",
+    );
 
   it("come on top of revision 4 and change nothing in it", () => {
     expect(validateShipComponentCatalog(next)).toEqual([]);
-    expect(
-      next.components.filter(({ sizeClass }) => sizeClass !== "XXL"),
-    ).toEqual(buildShipComponentCatalog(4).components);
+    expect(next.components.filter((c) => !xxl.includes(c))).toEqual(
+      buildShipComponentCatalog(4).components,
+    );
     expect(xxl.map(({ id, mount }) => [id, mount.cells])).toEqual([
-      ["reactor.xxl", [8, 8]],
       ["solar-array.xxl", [16, 16]],
       ["radiator.xxl", [16, 16]],
       ["radar-array.xxl", [16, 16]],
@@ -324,10 +328,14 @@ describe("XXL roof parts (catalogue revision 5)", () => {
     }
   });
 
-  it("have no place on a ship yet", () => {
-    expect(mountTileAccepts("fixed", "XL", 1, "XXL")).toBe(false);
+  it("have no place on a ship, the reactor XXL has one", () => {
+    expect(mountTileAccepts("fixed", "XXL", 1, "XXL")).toBe(false);
     const ships = prefabComponentCatalogAt(5);
     expect(ships.get("solar-array.md")).toBeDefined();
+    expect(defaultPrefabComponentCatalog().get("reactor.xxl")).toMatchObject({
+      attach: ["interior"],
+      powerGenerationW: 14_400_000,
+    });
     for (const { id } of xxl) expect(ships.get(id), id).toBeUndefined();
   });
 });

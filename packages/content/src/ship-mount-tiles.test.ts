@@ -47,9 +47,11 @@ describe("roof mount tile size table (owner 2026-09-29)", () => {
       "fixed.MD": "1xMD 2xSM",
       "fixed.LG": "1xLG 2xSM 4xSM",
       "fixed.XL": "1xXL 2xMD 4xMD",
+      "fixed.XXL": "1xXL 2xLG 4xLG",
       "turret.MD": "1xSM",
       "turret.LG": "1xMD 2xSM",
       "turret.XL": "1xLG 2xMD 4xSM",
+      "turret.XXL": "1xXL 2xLG 4xMD",
     });
     // The owner's example: a size-2 turret mount holds one size-1 item or two size-0 items.
     expect(mountTileAccepts("turret", "LG", 1, "MD")).toBe(true);
@@ -60,7 +62,7 @@ describe("roof mount tile size table (owner 2026-09-29)", () => {
   });
 
   it("every linked configuration fits inside its tile footprint", () => {
-    const cells = { SM: 1, MD: 2, LG: 3, XL: 4 } as const;
+    const cells = { SM: 1, MD: 2, LG: 3, XL: 4, XXL: 6 } as const;
     for (const k of ["fixed", "turret"] as const)
       for (const s of mountTileSizes(k))
         for (const c of mountTileConfigs(k, s))
