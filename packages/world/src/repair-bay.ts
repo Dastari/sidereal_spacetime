@@ -80,6 +80,7 @@ import {
   type PartLoads,
 } from "@sidereal/sim/batch-credit";
 import { effectsOf, payBatch } from "./progression";
+import { noteShipWounds } from "./ship-wounds";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Read = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Binding = NonNullable<ReturnType<typeof prefabBindingOf>>;
@@ -751,6 +752,7 @@ function targets(
       );
       invalidateShipVoxelBreaches(shipId);
       touchShipAtmosphere(ctx, shipId);
+      noteShipWounds(ctx, shipId);
     });
   }
   for (const r of scan

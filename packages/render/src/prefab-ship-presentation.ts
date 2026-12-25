@@ -16,6 +16,11 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { helmDetail } from "./prefab-ship/helm-detail";
 import { createShipShutters } from "./prefab-ship/shutters";
 import { createShipCovers } from "./prefab-ship/ship-covers";
+import { createHiddenPieces } from "./prefab-ship/loose-pieces";
+import {
+  createShipWoundLayer,
+  type ShipWoundLayer,
+} from "./prefab-ship/ship-wounds";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
@@ -55,6 +60,8 @@ export interface PrefabShipViewHandle {
   updateSystems: ReturnType<typeof shipSystems>;
   /** How far its rooms have fallen to the low blue light, 0 to 1. */
   darkRooms?(): number;
+  /** Holes and lost outside parts (`visible_ship_wounds`), every frame. Says if the picture changed. */
+  setWounds?(wounds: string): boolean;
   /** The covers fitted over its outside parts (`visible_ship_covers`). Says if the picture changed. */
   setCovers?(kinds: string): boolean;
   /** The name its player gave it, on the hull; empty for the design's. Says if it changed. */
@@ -483,6 +490,8 @@ export async function loadPrefabShipPresentation(
       onError: (error) => console.warn("ship covers unavailable", error),
     });
     cleanups.push(() => covers.dispose());
+    let wounds: ShipWoundLayer | undefined;
+    cleanups.push(() => wounds?.dispose());
     let painted = "";
     const handle: PrefabShipViewHandle = {
       updateSystems(state, now, reduced) {
@@ -492,6 +501,14 @@ export async function loadPrefabShipPresentation(
         return changed;
       },
       setCovers: (kinds) => covers.set(kinds),
+      setWounds(text) {
+        if (!wounds && !text) return false;
+        wounds ??= createShipWoundLayer(scene, view.root, doc, catalog, {
+          view: interior ? "deck" : "flight",
+          hide: createHiddenPieces(view.root),
+        });
+        return wounds.set(text);
+      },
       setName(name) {
         if (name === painted) return false;
         view.setName((painted = name));
@@ -557,6 +574,7 @@ export async function loadPrefabShipPresentation(
         view.setView(next ? "deck" : "flight");
         doors.setView(next ? "deck" : "flight");
         covers.setView(next ? "deck" : "flight");
+        wounds?.setView(next ? "deck" : "flight");
         panels.setView(next ? "deck" : "flight");
         adapt();
         notifySceneViewTransition(scene, next ? "view:deck" : "view:flight");

@@ -44,6 +44,7 @@ import { shipPrefabBinding } from "./ship-logic";
 import { repairMount } from "./ship-mount-repair";
 import { wakeShipPower } from "./ship-rest";
 import { repairStand } from "./ship-voxel-damage";
+import { noteShipWounds } from "./ship-wounds";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -104,6 +105,7 @@ function targetOf(ctx: Context, targetId: string, shipId: string) {
           });
       invalidateShipVoxelBreaches(shipId);
       touchShipAtmosphere(ctx, shipId);
+      noteShipWounds(ctx, shipId);
       wakeShipPower(ctx.db, shipId);
     },
   };

@@ -475,6 +475,7 @@ import VisibleShipRailChargesRow from "./visible_ship_rail_charges_table";
 import VisibleShipSalvageDronesRow from "./visible_ship_salvage_drones_table";
 import VisibleShipSystemEffectsRow from "./visible_ship_system_effects_table";
 import VisibleShipTowsRow from "./visible_ship_tows_table";
+import VisibleShipWoundsRow from "./visible_ship_wounds_table";
 import VisibleShipsRunningDarkRow from "./visible_ships_running_dark_table";
 import VisibleShopShelvesRow from "./visible_shop_shelves_table";
 import VisibleStationBerthsRow from "./visible_station_berths_table";
@@ -1764,6 +1765,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipTowsRow),
+  visibleShipWounds: __table({
+    name: 'visible_ship_wounds',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipWoundsRow),
   visibleShipsRunningDark: __table({
     name: 'visible_ships_running_dark',
     indexes: [

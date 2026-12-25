@@ -10,6 +10,7 @@ import { BOW_HOSTS } from "./bow-fixtures";
  * Query: ?prefab=<id>&interior=1|0&inspect=1 (3/4 flight camera)&x=&y= (crew, ship metres)
  * &visitor=1: the crew is a visitor who sees only the rooms the server would list from that place;
  *   any other value is the owner. window.__prefabMove(x, y) walks them and answers again.
+ * &wounds=<ship-wounds text>: holes in the hull and lost outside parts.
  * Sets window.__prefabReady once the world has rendered a few frames; __prefabError on failure;
  * __prefabMetrics = [{ id, meshes, drawCalls }].
  */
@@ -190,25 +191,51 @@ async function main() {
                 },
               },
             }
-          : q.has("drive")
+          : q.has("wounds")
             ? {
-                // A fitted jump drive (#248): `window.__prefabDrive = {phase: "charging", charge: 0.5}`.
+                // Damage to the outside: &wounds=16,-40 16,-32|turret,dish as in `ship-wounds`;
+                // window.__prefabWounds changes it afterwards.
                 bodies: () => undefined,
-                gates: () => ({
-                  gates: [],
-                  driveTank: "large" as const,
-                  drive: {
-                    phase: "idle",
-                    part: 0,
-                    charge: 0,
-                    fuel: 0.7,
-                    tank: "large" as const,
-                    damaged: false,
-                    ...(window as { __prefabDrive?: object }).__prefabDrive,
+                ships: {
+                  localShipId: () => "review-local",
+                  store: {
+                    getSnapshot: () => ({
+                      epoch: 1,
+                      shipMotion: [],
+                      shipDescription: [],
+                    }),
+                    subscribeTable: () => () => {},
+                    sampleShip: () => undefined,
                   },
-                }),
+                  wounds: () =>
+                    new Map([
+                      [
+                        "review-local",
+                        (window as { __prefabWounds?: string })
+                          .__prefabWounds ?? q.get("wounds")!,
+                      ],
+                    ]),
+                },
               }
-            : undefined,
+            : q.has("drive")
+              ? {
+                  // A fitted jump drive (#248): `window.__prefabDrive = {phase: "charging", charge: 0.5}`.
+                  bodies: () => undefined,
+                  gates: () => ({
+                    gates: [],
+                    driveTank: "large" as const,
+                    drive: {
+                      phase: "idle",
+                      part: 0,
+                      charge: 0,
+                      fuel: 0.7,
+                      tank: "large" as const,
+                      damaged: false,
+                      ...(window as { __prefabDrive?: object }).__prefabDrive,
+                    },
+                  }),
+                }
+              : undefined,
       construction: {
         instanceId: construction.layout.id,
         documentJson: JSON.stringify(construction),

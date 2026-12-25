@@ -241,6 +241,11 @@ import {
   visibleShipCovers as shipCoversSeen,
 } from "./ship-covers";
 import { shipCover, visibleShipCoversProjection } from "./ship-covers-tables";
+import {
+  shipWound,
+  visibleShipWounds as shipWoundsSeen,
+  visibleShipWoundsProjection,
+} from "./ship-wounds";
 import { characterStruck, ownStruckProjection } from "./first-shot-tables";
 import { ownStruckView, stepStruck } from "./first-shot";
 import {
@@ -1188,6 +1193,7 @@ const db = schema(
     shipJumpDriveReceipt,
     medkitUse,
     medkitWait,
+    shipWound,
     handRepair,
     handRepairEnd,
     stationShopStock,
@@ -3502,6 +3508,12 @@ export const visibleShipCovers = db.view(
   { name: "visible_ship_covers", public: true },
   t.array(visibleShipCoversProjection),
   auth.gameView(shipCoversSeen),
+);
+/** Additive (#422): where a ship is open and which outside parts it lost. */
+export const visibleShipWounds = db.view(
+  { name: "visible_ship_wounds", public: true },
+  t.array(visibleShipWoundsProjection),
+  auth.gameView(shipWoundsSeen),
 );
 export const setShipDefense = db.reducer(
   { shipId: t.string(), enabled: t.bool() },

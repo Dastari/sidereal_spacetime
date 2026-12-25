@@ -64,6 +64,7 @@ import { activeCharacterFor } from "./active-character";
 import { interruptJumpDriveOnHit } from "./gate-hold";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
+import { noteShipWounds } from "./ship-wounds";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 /** Stored condition (a hit or respawn commits it in the same transaction); enforcement reads this.
@@ -545,6 +546,7 @@ export function damageComponent(
     };
     if (row) ctx.db.shipComponentDamage.id.update(next);
     else ctx.db.shipComponentDamage.insert(next);
+    if (hp <= 0 && before > 0) noteShipWounds(ctx, shipId);
     wakeShipPower(ctx.db, shipId);
     recordLifecycleEvent(
       ctx,

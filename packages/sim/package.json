@@ -223,6 +223,7 @@
     "./repair-drones": "./src/repair-drones.ts",
     "./hand-repair": "./src/hand-repair.ts",
     "./hull-holes": "./src/hull-holes.ts",
+    "./ship-wounds": "./src/ship-wounds.ts",
     "./structure-strike": "./src/structure-strike.ts",
     "./sensor-signature": "./src/sensor-signature.ts",
     "./ship-service-routes": "./src/ship-service-routes.ts",

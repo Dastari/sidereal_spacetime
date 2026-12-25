@@ -5251,6 +5251,18 @@ export const ShipWorldMotion = __t.object("ShipWorldMotion", {
 });
 export type ShipWorldMotion = __Infer<typeof ShipWorldMotion>;
 
+export const ShipWound = __t.object("ShipWound", {
+  shipId: __t.string(),
+  wounds: __t.string(),
+});
+export type ShipWound = __Infer<typeof ShipWound>;
+
+export const ShipWoundsSeen = __t.object("ShipWoundsSeen", {
+  shipId: __t.string(),
+  wounds: __t.string(),
+});
+export type ShipWoundsSeen = __Infer<typeof ShipWoundsSeen>;
+
 export const ShipZoneProjection = __t.object("ShipZoneProjection", {
   shipId: __t.string(),
   systemId: __t.string(),
@@ -6814,6 +6826,9 @@ export type VisibleShipSystemEffects = __Infer<typeof VisibleShipSystemEffects>;
 
 export const VisibleShipTows = __t.object("VisibleShipTows", {});
 export type VisibleShipTows = __Infer<typeof VisibleShipTows>;
+
+export const VisibleShipWounds = __t.object("VisibleShipWounds", {});
+export type VisibleShipWounds = __Infer<typeof VisibleShipWounds>;
 
 export const VisibleShipsRunningDark = __t.object("VisibleShipsRunningDark", {});
 export type VisibleShipsRunningDark = __Infer<typeof VisibleShipsRunningDark>;

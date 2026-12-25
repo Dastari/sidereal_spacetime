@@ -157,6 +157,39 @@ test("a patch closes a hole in the hull, without material and only just", () => 
   ).toBe(true);
 });
 
+test("everybody near sees the holes and the lost outside parts, and nothing of the inside", () => {
+  const s = wren(),
+    [reactor] = s.parts("reactor."),
+    seen = () =>
+      worldModule.visibleShipWounds(
+        s.harness.viewContext(s.session.auth) as never,
+      ) as unknown as { shipId: string; wounds: string }[];
+  s.destroy([reactor!]);
+  expect(seen()).toEqual([]);
+  const part = shipPrefabBinding(s.db as never, s.shipId)!.doc.mounts.find(
+    (m) => m.attach === "top",
+  )!;
+  s.destroy([`mount:${part.id}`]);
+  expect(seen()).toEqual([{ shipId: s.shipId, wounds: `|${part.id}` }]);
+  s.server((ctx) =>
+    applyShipVoxelDamage(ctx, s.shipId, {
+      deckIndex: 0,
+      x: 3.4,
+      y: 1,
+      z: 1.2,
+      radiusM: 0.1,
+      damage: 1,
+      maxCells: 1,
+    }),
+  );
+  expect(seen()[0]!.wounds).toMatch(/^54,1[56]\|/);
+  const [hole] = [...s.db.shipVoxelDamage.by_ship.filter(s.shipId)];
+  s.standAt(3, 1);
+  s.start(hole!.id);
+  s.stepWorldTicks(6, 1_000_000n);
+  expect(seen()[0]!.wounds).toBe(`|${part.id}`);
+});
+
 test("a tow brings a ship without power to a berth, also in the home system", () => {
   const s = wren();
   expect(() =>

@@ -1,0 +1,637 @@
+/**
+ * What a fight leaves on the outside of a ship (#422): torn holes in the hull and burnt stumps where
+ * outside parts were. Every ship shows its own from the row that the server sends to all who see it.
+ *
+ * All holes of all ships are instances of one mesh, all broken frames and all burnt casings of two
+ * more, with their shading in the vertices: three draws for a whole battle, and no hull is ever
+ * built again. Each wound looks once for
+ * the surface it lies on.
+ */
+import type { Scene } from "@babylonjs/core/scene";
+import { Ray } from "@babylonjs/core/Culling/ray";
+import "@babylonjs/core/Meshes/instancedMesh";
+import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type {
+  PrefabComponentCatalog,
+  ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
+import { hullSurfaceAt, prefabEvaModel, type P2 } from "@sidereal/sim/eva";
+import {
+  planRectToShip,
+  prefabShipObjects,
+} from "@sidereal/sim/prefab-deck-objects";
+import {
+  readShipWounds,
+  type ShipWounds as Wounds,
+} from "@sidereal/sim/ship-wounds";
+import { setMeshRole } from "../mesh-roles";
+
+/** Middle to edge of the torn metal, metres. Four holes side by side make a gash of a metre. */
+const HOLE_RADIUS_M = 0.4;
+/** Pieces that come off a part when it breaks. */
+const FLYING = 7,
+  FLIGHT_MS = 2600;
+
+/** The same noise on every machine. */
+const noise = (n: number) => {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+};
+
+type Paint = readonly [number, number, number, number];
+const SOOT: Paint = [0.012, 0.01, 0.012, 0.78],
+  CLEAR: Paint = [0.012, 0.01, 0.012, 0],
+  BLACK: Paint = [0.004, 0.004, 0.007, 1],
+  EMBER: Paint = [1.5, 0.3, 0.03, 1],
+  HOT: Paint = [2.4, 0.95, 0.2, 1],
+  STEEL: Paint = [0.075, 0.075, 0.085, 1],
+  STEEL_LIT: Paint = [0.34, 0.33, 0.35, 1],
+  FRAME: Paint = [0.13, 0.13, 0.15, 1];
+
+class Shape {
+  positions: number[] = [];
+  colors: number[] = [];
+  indices: number[] = [];
+  point(x: number, y: number, z: number, c: Paint) {
+    this.positions.push(x, y, z);
+    this.colors.push(...c);
+    return this.positions.length / 3 - 1;
+  }
+  tri(a: number, b: number, c: number) {
+    this.indices.push(a, b, c);
+  }
+  mesh(name: string, scene: Scene, material: StandardMaterial) {
+    const data = new VertexData();
+    data.positions = this.positions;
+    data.indices = this.indices;
+    data.colors = this.colors;
+    const mesh = new Mesh(name, scene);
+    data.applyToMesh(mesh);
+    mesh.hasVertexAlpha = material.metadata?.blended === true;
+    mesh.material = material;
+    mesh.isVisible = false;
+    mesh.isPickable = false;
+    return mesh;
+  }
+}
+
+/** Lies in the x-y plane and looks along +z, out of the hull. */
+function holeShape() {
+  const s = new Shape(),
+    n = 22,
+    R = HOLE_RADIUS_M;
+  const edge = (i: number) => {
+    const k = ((i % n) + n) % n;
+    return R * (0.62 + 0.42 * noise(k) + (k % 3 === 0 ? 0.14 : 0));
+  };
+  const ring = (scale: (i: number) => number, z: number, c: Paint) =>
+    Array.from({ length: n }, (_, i) => {
+      const a = (i / n) * Math.PI * 2,
+        r = scale(i);
+      return s.point(Math.cos(a) * r, Math.sin(a) * r, z, c);
+    });
+  const strip = (inner: number[], outer: number[]) => {
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      s.tri(inner[i]!, outer[i]!, outer[j]!);
+      s.tri(inner[i]!, outer[j]!, inner[j]!);
+    }
+  };
+  // Soot that fades out, bent back so that it follows a rounded shoulder and the bumps of the hull.
+  strip(
+    ring((i) => edge(i) * 0.9, 0, SOOT),
+    ring((i) => R * (1.6 + 0.8 * noise(i + 40)), -0.14, CLEAR),
+  );
+  const middle = s.point(0, 0, 0.012, BLACK),
+    dark = ring((i) => edge(i) * 0.97, 0.012, BLACK);
+  for (let i = 0; i < n; i++) s.tri(middle, dark[i]!, dark[(i + 1) % n]!);
+  /** A torn beam of the frame, across the hole. */
+  const beam = (
+    [ax, ay]: P2,
+    [bx, by]: P2,
+    width: number,
+    c: Paint,
+    z: number,
+  ) => {
+    const l = Math.hypot(bx - ax, by - ay),
+      ox = (-(by - ay) / l) * width,
+      oy = ((bx - ax) / l) * width,
+      a = s.point(ax * R - ox, ay * R - oy, z, c),
+      b = s.point(ax * R + ox, ay * R + oy, z, c),
+      d = s.point(bx * R + ox * 0.6, by * R + oy * 0.6, z, c),
+      e = s.point(bx * R - ox * 1.3, by * R - oy * 1.3, z, c);
+    s.tri(a, b, d);
+    s.tri(a, d, e);
+  };
+  beam([-0.72, -0.2], [-0.12, -0.02], 0.035, FRAME, 0.014);
+  beam([0.7, 0.24], [0.26, 0.12], 0.035, FRAME, 0.014);
+  beam([0.2, -0.75], [0.12, -0.3], 0.025, FRAME, 0.014);
+  beam([-0.22, 0.76], [-0.1, 0.42], 0.025, FRAME, 0.014);
+  beam([-0.16, -0.06], [-0.07, -0.01], 0.03, EMBER, 0.016);
+  beam([0.31, 0.15], [0.23, 0.11], 0.03, EMBER, 0.016);
+  // Metal that still glows, here and there along the edge.
+  for (let i = 0; i < n; i++) {
+    if (noise(i + 130) < 0.5) continue;
+    const at = (k: number, far: number, c: Paint) => {
+      const angle = (k / n) * Math.PI * 2,
+        r = edge(k) * far;
+      return s.point(Math.cos(angle) * r, Math.sin(angle) * r, 0.018, c);
+    };
+    const a = at(i, 0.99, EMBER),
+      b = at(i + 1, 0.99, EMBER),
+      c = at(i + 1, 0.92, HOT),
+      d = at(i, 0.92, HOT);
+    s.tri(a, b, c);
+    s.tri(a, c, d);
+  }
+  // Broad strips of hull bent outwards between the tears, folded along the middle. Few and short:
+  // holes lie side by side, and what sticks out of one must not fill the next.
+  for (let i = 0; i < n; i += 3) {
+    const a = (i / n) * Math.PI * 2,
+      b = ((i + 2.4) / n) * Math.PI * 2,
+      mid = (a + b) / 2,
+      r = edge(i + 1) * 0.97,
+      out = r + R * (0.12 + 0.16 * noise(i + 90)),
+      lift = 0.05 + 0.07 * noise(i + 70),
+      lit = noise(i + 20) > 0.4 ? STEEL_LIT : FRAME;
+    const at = (angle: number, far: number, z: number, c: Paint) =>
+      s.point(Math.cos(angle) * far, Math.sin(angle) * far, z, c);
+    const root = at(mid, r, 0.05, STEEL),
+      tipA = at(mid - 0.09, out, lift, lit),
+      tipB = at(mid + 0.12, out * 0.94, lift, FRAME);
+    s.tri(at(a, r * 0.98, 0.022, STEEL), root, tipA);
+    s.tri(root, tipB, tipA);
+    s.tri(root, at(b, r * 0.98, 0.022, STEEL), tipB);
+  }
+  return s;
+}
+
+/** What is left of a part that is gone: its burnt base and the broken posts of its frame, in one metre. */
+function frameShape() {
+  const s = new Shape(),
+    light = new Vector3(0.35, 0.85, 0.4).normalize();
+  /** A bar from a to b; its far end is torn and may still glow. */
+  const bar = (
+    a: Vector3,
+    b: Vector3,
+    wide: number,
+    deep: number,
+    shade: number,
+    hot = false,
+  ) => {
+    const along = b.subtract(a).normalize(),
+      side = Vector3.Cross(
+        along,
+        Math.abs(along.y) > 0.9 ? Vector3.Right() : Vector3.Up(),
+      ).normalize(),
+      up = Vector3.Cross(side, along).normalize();
+    const corner = (end: Vector3, i: number, torn: number) =>
+      end
+        .add(side.scale(i === 0 || i === 3 ? -wide : wide))
+        .add(up.scale(i < 2 ? -deep : deep))
+        .add(along.scale(torn));
+    const low = [0, 1, 2, 3].map((i) => corner(a, i, 0)),
+      high = [0, 1, 2, 3].map((i) =>
+        corner(b, i, hot ? 0.09 * (noise(i + b.x * 17) - 0.5) : 0),
+      );
+    const quad = (p: Vector3[], glow: boolean) => {
+      const n = Vector3.Cross(
+          p[1]!.subtract(p[0]!),
+          p[2]!.subtract(p[0]!),
+        ).normalize(),
+        k = shade * (0.3 + 0.7 * Math.abs(Vector3.Dot(n, light))),
+        c: Paint = [k, k, k * 1.08, 1],
+        [i, j, l, m] = p.map((v, at) =>
+          s.point(v.x, v.y, v.z, glow && at === 2 ? EMBER : c),
+        );
+      s.tri(i!, j!, l!);
+      s.tri(i!, l!, m!);
+    };
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      quad([low[i]!, low[j]!, high[j]!, high[i]!], hot && i === 1);
+    }
+    quad(high, hot);
+    quad(low, false);
+  };
+  const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
+  // The base plate, and a smaller broken one on it.
+  bar(v(-0.5, 0.06, 0), v(0.5, 0.06, 0), 0.5, 0.06, 0.13);
+  bar(v(-0.3, 0.17, -0.06), v(0.26, 0.15, 0.04), 0.27, 0.06, 0.07, true);
+  // Posts at the corners, each broken at another height.
+  for (const [x, z, h, leanX, leanZ] of [
+    [-0.4, -0.4, 0.95, 0.12, 0.05],
+    [0.4, -0.38, 0.42, 0.1, -0.12],
+    [0.38, 0.4, 0.74, -0.16, 0.04],
+    [-0.4, 0.38, 0.3, -0.08, 0.1],
+  ] as const)
+    bar(v(x, 0.1, z), v(x + leanX, h, z + leanZ), 0.045, 0.045, 0.34, true);
+  // What still hangs between them.
+  bar(v(-0.32, 0.72, -0.37), v(0.12, 0.5, -0.42), 0.03, 0.035, 0.26, true);
+  bar(v(0.27, 0.55, 0.42), v(-0.18, 0.3, 0.3), 0.03, 0.035, 0.24, true);
+  // Bent plates of the casing.
+  bar(v(-0.47, 0.1, -0.12), v(-0.56, 0.52, -0.02), 0.2, 0.015, 0.42, true);
+  bar(v(0.12, 0.1, 0.47), v(0.2, 0.4, 0.58), 0.18, 0.015, 0.36, true);
+  bar(v(0.1, 0.18, -0.02), v(0.2, 0.48, 0.1), 0.09, 0.07, 0.1, true);
+  return s;
+}
+
+/** A burnt casing of one metre in every direction, for a part that cannot be taken out of its model. */
+function stumpShape() {
+  const s = new Shape(),
+    sides = 14,
+    levels = [
+      [0, 1],
+      [0.45, 0.94],
+      [0.8, 0.72],
+      [0.94, 0.38],
+    ] as const;
+  const at = levels.map(([h, r], level) =>
+    Array.from({ length: sides }, (_, i) => {
+      const a = (i / sides) * Math.PI * 2,
+        // Nearer to a box than to a dome.
+        square =
+          1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))) ** 0.75,
+        far = 0.5 * r * square * (0.86 + 0.2 * noise(i + level * 31)),
+        up = h * (level ? 0.72 + 0.5 * noise(i * 3 + level * 17) : 1);
+      return new Vector3(Math.cos(a) * far, up, Math.sin(a) * far);
+    }),
+  );
+  const light = new Vector3(0.35, 0.85, 0.4).normalize();
+  const face = (a: Vector3, b: Vector3, c: Vector3, hot: boolean) => {
+    const normal = Vector3.Cross(b.subtract(a), c.subtract(a)).normalize(),
+      lit = 0.35 + 0.65 * Math.abs(Vector3.Dot(normal, light)),
+      k = 0.035 + 0.2 * lit * lit * lit,
+      shade: Paint = [k * 1.05, k, k * 1.02, 1];
+    const [i, j, l] = [a, b, c].map((p, n) =>
+      s.point(p.x, p.y, p.z, hot && n === 2 ? EMBER : shade),
+    );
+    s.tri(i!, j!, l!);
+  };
+  for (let level = 0; level + 1 < at.length; level++)
+    for (let i = 0; i < sides; i++) {
+      const j = (i + 1) % sides,
+        low = at[level]!,
+        high = at[level + 1]!,
+        hot = noise(i * 7 + level * 5) > 0.93;
+      face(low[i]!, low[j]!, high[i]!, hot);
+      face(low[j]!, high[j]!, high[i]!, false);
+    }
+  const top = new Vector3(0.06, 0.62, -0.05),
+    last = at.at(-1)!;
+  for (let i = 0; i < sides; i++)
+    face(last[i]!, last[(i + 1) % sides]!, top, i % 6 === 0);
+  return s;
+}
+
+interface Sources {
+  hole: Mesh;
+  stump: Mesh;
+  frame: Mesh;
+}
+const shared = new WeakMap<Scene, Sources>();
+function sourcesOf(scene: Scene): Sources {
+  let found = shared.get(scene);
+  if (found && !found.hole.isDisposed()) return found;
+  const paint = (name: string, blended: boolean) => {
+    const material = new StandardMaterial(name, scene);
+    material.disableLighting = true;
+    material.emissiveColor = Color3.White();
+    material.backFaceCulling = false;
+    material.metadata = { blended };
+    if (blended) {
+      // It lies on the hull: never fight with the panel under it.
+      material.zOffset = -2;
+      material.disableDepthWrite = true;
+    }
+    return material;
+  };
+  found = {
+    hole: holeShape().mesh("ship-hole", scene, paint("ship-hole", true)),
+    stump: stumpShape().mesh("ship-stump", scene, paint("ship-stump", false)),
+    frame: frameShape().mesh("ship-frame", scene, paint("ship-frame", false)),
+  };
+  shared.set(scene, found);
+  return found;
+}
+
+const inShip = ([x, y]: readonly number[], h: number) =>
+  new Vector3(x!, h, -y!);
+
+/** The way out of the hull at a place on its edge. */
+export function hullOutward(
+  hull: Parameters<typeof hullSurfaceAt>[0],
+  [x, y]: P2,
+): P2 {
+  const ways: { d: number; n: P2 }[] = [];
+  for (const { outline } of hull.hull)
+    outline.outer.forEach((a, i) => {
+      const b = outline.outer[(i + 1) % outline.outer.length]!,
+        ex = b[0] - a[0],
+        ey = b[1] - a[1],
+        l = Math.hypot(ex, ey);
+      if (l < 1e-6) return;
+      const t = Math.max(
+        0,
+        Math.min(1, ((x - a[0]) * ex + (y - a[1]) * ey) / (l * l)),
+      );
+      const d = Math.hypot(a[0] + ex * t - x, a[1] + ey * t - y);
+      ways.push({ d, n: [ey / l, -ex / l] }, { d, n: [-ey / l, ex / l] });
+    });
+  ways.sort((a, b) => a.d - b.d);
+  const free = ways.find(
+    ({ n }) =>
+      hullSurfaceAt(hull, [x + n[0] * 0.4, y + n[1] * 0.4]) === undefined,
+  );
+  if (free) return [free.n[0] + 0, free.n[1] + 0];
+  const l = Math.hypot(x, y) || 1;
+  return [x / l, y / l];
+}
+
+export interface ShipWoundLayer {
+  /** The row of the ship. Says if the picture changed since the last call; call it every frame. */
+  set(wounds: string, now?: number): boolean;
+  setView(view: "deck" | "flight"): void;
+  setEnabled(enabled: boolean): void;
+  dispose(): void;
+}
+
+export function createShipWoundLayer(
+  scene: Scene,
+  root: TransformNode,
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  options: {
+    view?: "deck" | "flight";
+    exteriorOnly?: boolean;
+    /** Leaves lost parts out of the ship, where its model can do that. */
+    hide?: (mountIds: readonly string[]) => boolean;
+  } = {},
+): ShipWoundLayer {
+  let view = options.view ?? "flight",
+    enabled = true,
+    changed = false,
+    wanted: string | undefined;
+  let wounds: Wounds = { holes: [], lost: [] };
+  const hull = prefabEvaModel(doc, catalog);
+  const node = new TransformNode("ship-wounds", scene);
+  node.parent = root;
+  const placed = new Map<string, InstancedMesh>();
+  const flying: {
+    mesh: InstancedMesh;
+    from: Vector3;
+    speed: Vector3;
+    spin: Vector3;
+    since: number;
+  }[] = [];
+  const instance = (source: Mesh, name: string) => {
+    const mesh = source.createInstance(name);
+    mesh.parent = node;
+    mesh.isPickable = false;
+    mesh.rotationQuaternion = Quaternion.Identity();
+    setMeshRole(mesh, options.exteriorOnly ? "remote" : "equipment");
+    return mesh;
+  };
+  /** The first surface of the ship along a line in its own frame. */
+  function surface(from: Vector3, along: Vector3, reach: number) {
+    root.computeWorldMatrix(true);
+    const world = root.getWorldMatrix(),
+      ray = new Ray(
+        Vector3.TransformCoordinates(from, world),
+        Vector3.TransformNormal(along, world).normalize(),
+        reach,
+      );
+    const hit = scene.pickWithRay(
+      ray,
+      (mesh) =>
+        mesh.isEnabled() &&
+        mesh.getTotalVertices() > 0 &&
+        mesh.isDescendantOf(root) &&
+        !mesh.isDescendantOf(node),
+    );
+    const normal = hit?.hit && hit.getNormal(true, false);
+    if (!hit?.pickedPoint || !normal) return;
+    const back = world.clone().invert();
+    const n = Vector3.TransformNormal(normal, back).normalize();
+    return {
+      at: Vector3.TransformCoordinates(hit.pickedPoint, back),
+      normal: Vector3.Dot(n, along) > 0 ? n.negate() : n,
+    };
+  }
+  /** Looks at the surface in the middle and around it, one look at each call; true when it is there. */
+  function placeHole(id: string, x: number, y: number) {
+    const n = hullOutward(hull, [x, y]),
+      out = inShip(n, 0),
+      roof = hullSurfaceAt(hull, [x, y]) ?? 2.4,
+      seed = noise(x * 3.1 + y * 7.7),
+      flight = view === "flight",
+      // Down on the shoulder of the hull from outside, so that it shows from above and from the side;
+      // aboard on the inner face of the wall.
+      along = flight
+        ? out
+            .scale(-1)
+            .add(new Vector3(0, -0.8, 0))
+            .normalize()
+        : out,
+      from = flight
+        ? inShip([x, y], roof - 0.25).subtract(along.scale(4))
+        : inShip([x - n[0] * 1.4, y - n[1] * 1.4], 1.1 + 0.4 * seed),
+      reach = flight ? 7 : 2.6,
+      side = inShip([-n[1], n[0]], 0),
+      rise = Vector3.Cross(along, side).normalize();
+    let spot: ReturnType<typeof surface>,
+      look = 0;
+    return () => {
+      const a = (look / 6) * Math.PI * 2,
+        far = look ? HOLE_RADIUS_M * 0.6 : 0,
+        found = surface(
+          from
+            .add(side.scale(Math.cos(a) * far))
+            .add(rise.scale(Math.sin(a) * far)),
+          along,
+          reach,
+        );
+      if (!look) {
+        spot = found;
+        if (!spot && !flight) return true;
+        spot ??= { at: inShip([x, y], roof), normal: along.negate() };
+        // Somewhere between the surface it lies on and the way it looks best.
+        if (flight)
+          spot.normal = spot.normal
+            .scale(0.45)
+            .add(along.scale(-0.55))
+            .normalize();
+      } else if (spot && found) {
+        // It lies on the highest bump under it, or that would stand in the hole.
+        const up = Vector3.Dot(found.at.subtract(spot.at), spot.normal);
+        if (up > 0 && up < 0.35) spot.at.addInPlace(spot.normal.scale(up));
+      }
+      if (++look < 7) return false;
+      const mesh = instance(sourcesOf(scene).hole, `${node.name}:${id}`);
+      mesh.position = spot!.at.add(spot!.normal.scale(0.02));
+      Quaternion.FromUnitVectorsToRef(
+        Vector3.Forward(),
+        spot!.normal,
+        mesh.rotationQuaternion!,
+      );
+      mesh.rotationQuaternion!.multiplyInPlace(
+        Quaternion.RotationAxis(Vector3.Forward(), seed * Math.PI * 2),
+      );
+      mesh.scaling.setAll(0.85 + 0.45 * seed);
+      placed.set(id, mesh);
+      return true;
+    };
+  }
+  function placeStump(id: string, mountId: string, news: boolean, now: number) {
+    const part = prefabShipObjects(doc, catalog).find(
+      (o) => o.id === `mount:${mountId}`,
+    );
+    if (!part || view !== "flight") return;
+    const [a, , c] = planRectToShip(doc, [
+      part.min[0],
+      part.min[1],
+      part.max[0],
+      part.max[1],
+    ]) as [P2, P2, P2, P2];
+    const middle: P2 = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2],
+      low = part.min[2],
+      // What is left where the part is really gone, or else a shell around it.
+      height = (part.max[2] - low) * (options.hide ? 0.6 : 1.08),
+      grow = options.hide ? 0.9 : 1.08;
+    const mesh = instance(
+      sourcesOf(scene)[options.hide ? "frame" : "stump"],
+      `${node.name}:${id}`,
+    );
+    mesh.position = inShip(middle, low);
+    mesh.scaling.set(
+      Math.abs(c[0] - a[0]) * grow,
+      Math.max(0.3, height),
+      Math.abs(c[1] - a[1]) * grow,
+    );
+    placed.set(id, mesh);
+    if (!news) return;
+    const away = inShip(hullOutward(hull, middle), 0);
+    for (let i = 0; i < FLYING; i++) {
+      const piece = instance(sourcesOf(scene).stump, `${node.name}:piece`),
+        size = 0.18 + 0.4 * noise(i + middle[0]);
+      piece.scaling.set(size, size * 0.35, size * (0.6 + noise(i + 5)));
+      flying.push({
+        mesh: piece,
+        from: inShip(middle, low + height / 2),
+        speed: away
+          .scale(2 + 4 * noise(i + 11))
+          .add(
+            new Vector3(
+              3 * (noise(i + 23) - 0.5),
+              1 + 2.4 * noise(i + 31),
+              3 * (noise(i + 37) - 0.5),
+            ),
+          ),
+        spin: new Vector3(noise(i + 41), noise(i + 43), noise(i + 47)).scale(9),
+        since: now,
+      });
+    }
+  }
+  const idOf = {
+    hole: (h: P2) => `hole:${h[0]},${h[1]}`,
+    lost: (id: string) => `lost:${id}`,
+  };
+  /** One look for a surface in each frame, so that a salvo never holds up the picture. */
+  let queue: (() => boolean)[] = [];
+  function plan(news: ReadonlySet<string>, now: number) {
+    const keep = new Set([
+      ...wounds.holes.map(idOf.hole),
+      ...wounds.lost.map(idOf.lost),
+    ]);
+    for (const [id, mesh] of placed)
+      if (!keep.has(id)) {
+        mesh.dispose();
+        placed.delete(id);
+        changed = true;
+      }
+    queue = [];
+    for (const lost of wounds.lost) {
+      const id = idOf.lost(lost);
+      if (!placed.has(id)) placeStump(id, lost, news.has(id), now);
+    }
+    for (const hole of wounds.holes) {
+      const id = idOf.hole(hole);
+      if (!placed.has(id)) queue.push(placeHole(id, hole[0], hole[1]));
+    }
+  }
+  const show = () => node.setEnabled(enabled);
+  const clear = () => {
+    for (const mesh of placed.values()) mesh.dispose();
+    placed.clear();
+    for (const { mesh } of flying) mesh.dispose();
+    flying.length = 0;
+  };
+
+  return {
+    set(text, now = performance.now()) {
+      if (text !== wanted) {
+        const first = wanted === undefined;
+        const before = new Set(wounds.lost);
+        wanted = text;
+        wounds = readShipWounds(text);
+        // What was broken before the ship came into view does not break again.
+        plan(
+          new Set(
+            first
+              ? []
+              : wounds.lost.filter((id) => !before.has(id)).map(idOf.lost),
+          ),
+          now,
+        );
+        if (options.hide?.(wounds.lost)) changed = true;
+        changed = true;
+      }
+      if (enabled && queue.length) {
+        if (queue[0]!()) queue.shift();
+        changed = true;
+      }
+      for (let i = flying.length - 1; i >= 0; i--) {
+        const { mesh, from, speed, spin, since } = flying[i]!,
+          t = (now - since) / 1000;
+        if (now - since > FLIGHT_MS) {
+          mesh.dispose();
+          flying.splice(i, 1);
+        } else {
+          mesh.position = from.add(speed.scale(t));
+          Quaternion.RotationYawPitchRollToRef(
+            spin.x * t,
+            spin.y * t,
+            spin.z * t,
+            mesh.rotationQuaternion!,
+          );
+        }
+        changed = true;
+      }
+      const result = changed;
+      changed = false;
+      return result;
+    },
+    setView(next) {
+      if (next === view) return;
+      view = next;
+      clear();
+      plan(new Set(), 0);
+      changed = true;
+    },
+    setEnabled(next) {
+      if (next === enabled) return;
+      enabled = next;
+      show();
+    },
+    dispose() {
+      clear();
+      node.dispose();
+    },
+  };
+}

@@ -46,6 +46,7 @@ import {
   type VoxelImpact,
 } from "@sidereal/sim/ship-voxel-damage";
 import { shipMotionOf } from "./ship-motion";
+import { noteShipWounds } from "./ship-wounds";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -213,8 +214,10 @@ export function writeHullDamage(
       severRoutesAtWorldCell(ctx, shipId, deckId, cut.x, cut.y, cut.radiusM);
     }
   }
-  if (breachedCount > 0) trackHullBreach(ctx, shipId);
-  else if (affectedCount > 0) invalidateShipVoxelBreaches(shipId);
+  if (breachedCount > 0) {
+    trackHullBreach(ctx, shipId);
+    noteShipWounds(ctx, shipId);
+  } else if (affectedCount > 0) invalidateShipVoxelBreaches(shipId);
 
   return { shipId, affectedCount, breachedCount, cells };
 }
@@ -415,6 +418,7 @@ export function repairShipVoxel(
   if (wasBreached) {
     invalidateShipVoxelBreaches(row.shipId);
     touchShipAtmosphere(ctx, row.shipId);
+    noteShipWounds(ctx, row.shipId);
   }
   ctx.db.shipVoxelRepairReceipt.insert({
     operationId: receiptKey,

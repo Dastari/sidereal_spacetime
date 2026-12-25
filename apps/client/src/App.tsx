@@ -670,6 +670,19 @@ export default function App({
       ),
     [],
   );
+  const shipWoundsCache = useMemo(
+    () =>
+      createVersionedCache(
+        (conn: DbConnection | null) =>
+          new Map(
+            Array.from(
+              conn?.db.visibleShipWounds.iter() ?? [],
+              (row) => [row.shipId, row.wounds] as const,
+            ),
+          ),
+      ),
+    [],
+  );
   const exteriorLogicCache = useMemo(
     () =>
       createVersionedCache((conn: DbConnection | null) =>
@@ -4240,6 +4253,13 @@ export default function App({
                     covers: () => {
                       const conn = connection.current;
                       return shipCoversCache.get(
+                        conn,
+                        getDomainRevisions(conn).shipLogic,
+                      );
+                    },
+                    wounds: () => {
+                      const conn = connection.current;
+                      return shipWoundsCache.get(
                         conn,
                         getDomainRevisions(conn).shipLogic,
                       );
