@@ -4,7 +4,9 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import type world from "./index";
-import { FREE_FUEL_SHARE } from "@sidereal/content/ship-fuel";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import { itemTags } from "@sidereal/content/item-tags";
+import { FREE_FUEL_SHARE, spareFuelL } from "@sidereal/content/ship-fuel";
 import type { PrefabShipSystemsCompile } from "@sidereal/sim/prefab-ship-systems";
 import {
   POWER_STEP_SECONDS,
@@ -19,7 +21,9 @@ import { lastBurn } from "./construction-flight-consumption";
 import { overdriveLoad, type OverdriveMode } from "@sidereal/sim/afterburner";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
+import { bumpShipContainer } from "./hull-plans";
 import { transaction } from "./inventory";
+import { reachableCargoItems } from "./scoped-inventory-authority";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Db = Context["db"];
@@ -221,6 +225,58 @@ function fail(message: string): never {
   throw new SenderError(message);
 }
 
+type Access = Parameters<Parameters<typeof transaction>[4]>[0];
+/** A fuel canister that the character carries, or that lies in a storage in reach: the place at
+ * the tank, or any other. */
+function fuelCanister(ctx: Context, a: Access, containerId: string) {
+  const { db } = ctx,
+    container = db.inventoryContainer.id.find(containerId),
+    item =
+      container?.parentItemId &&
+      db.inventoryItem.id.find(container.parentItemId),
+    stored =
+      !!item &&
+      !a.canContainer(containerId) &&
+      reachableCargoItems(ctx).some(({ id }) => id === item.id);
+  if (!stored && !a.canContainer(containerId))
+    fail("Fuel canister is out of reach");
+  if (
+    container?.kind !== "liquid" ||
+    (container.liquidType || "fuel") !== "fuel" ||
+    !item ||
+    !itemTags(inventoryDefinition(item.definitionId)!).has("fuel.engine")
+  )
+    fail("A fuel canister is required");
+  return {
+    container,
+    set(amountLitres: number) {
+      db.inventoryContainer.id.update({
+        ...container,
+        amountLitres,
+        liquidType: "fuel",
+      });
+      if (!stored) return;
+      bumpShipContainer(ctx, containerId);
+      bumpShipContainer(ctx, item.containerId);
+    },
+  };
+}
+/** The ship that the character stands in and may work on. */
+function shipAtHand(ctx: Context, a: Access, refusal: string) {
+  const { shipId } = a.actor,
+    location = ctx.db.constructionLocation.characterId.find(a.actor.id);
+  if (
+    !shipId ||
+    location?.instanceId !== shipId ||
+    !ctx.db.ship.id.find(shipId)
+  )
+    fail("Board a ship to refuel it");
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  if (!ownedGameShipAccess(ctx, shipId, location.deckId, now).useObjects)
+    fail(refusal);
+  return shipId;
+}
+
 /** Pour fuel from a reachable fuel canister reservoir into an installed ship propellant tank. */
 export function refuelShipFromCanister(
   ctx: Context,
@@ -234,27 +290,9 @@ export function refuelShipFromCanister(
     (a) => {
       if (!Number.isFinite(args.litres) || args.litres <= 0)
         fail("Transfer volume must be a positive finite number");
-      const shipId = a.actor.shipId;
-      const location = ctx.db.constructionLocation.characterId.find(a.actor.id);
-      if (
-        !shipId ||
-        !location ||
-        location.instanceId !== shipId ||
-        !ctx.db.ship.id.find(shipId)
-      )
-        fail("Board a ship to refuel it");
-      const now = ctx.timestamp.microsSinceUnixEpoch;
-      if (!ownedGameShipAccess(ctx, shipId, location.deckId, now).useObjects)
-        fail("You cannot refuel this ship");
-      if (!a.canContainer(args.containerId))
-        fail("Fuel canister is out of reach");
-      const container = ctx.db.inventoryContainer.id.find(args.containerId);
-      if (
-        !container ||
-        container.kind !== "liquid" ||
-        container.liquidType !== "fuel"
-      )
-        fail("A fuel canister is required");
+      const shipId = shipAtHand(ctx, a, "You cannot refuel this ship"),
+        canister = fuelCanister(ctx, a, args.containerId),
+        { container } = canister;
       if (container.amountLitres <= MIN_FUEL_L) fail("Fuel canister is empty");
 
       const tanks = tanksOf(ctx.db, shipId);
@@ -277,10 +315,7 @@ export function refuelShipFromCanister(
       if (needL <= MIN_FUEL_L) fail("Fuel tank is already full");
 
       const movedL = Math.min(args.litres, container.amountLitres, needL);
-      ctx.db.inventoryContainer.id.update({
-        ...container,
-        amountLitres: Math.max(0, container.amountLitres - movedL),
-      });
+      canister.set(Math.max(0, container.amountLitres - movedL));
       const nextTanks = tanks.map((t) =>
         t.id === target.id
           ? { ...t, remainingL: Math.min(t.capacityL, t.remainingL + movedL) }
@@ -291,4 +326,38 @@ export function refuelShipFromCanister(
       markShipFlightDirty(ctx, shipId);
     },
   );
+}
+
+export interface FillCanisterFromShipArgs {
+  containerId: string;
+  expectedRevision: bigint;
+  operationId: string;
+}
+/** Fill a fuel canister from the tanks of the ship, as far as it goes. The share that every
+ * station gives for nothing stays in the tank, so nobody is stranded by it and nobody sells it. */
+export function fillCanisterFromShip(
+  ctx: Context,
+  args: FillCanisterFromShipArgs,
+) {
+  transaction(ctx, args, "canister-fill", [args.containerId], (a) => {
+    const { db } = ctx,
+      shipId = shipAtHand(ctx, a, "You cannot take fuel from this ship"),
+      canister = fuelCanister(ctx, a, args.containerId),
+      { amountLitres, capacityLitres } = canister.container;
+    let room = capacityLitres - amountLitres;
+    if (room <= MIN_FUEL_L) fail("Fuel canister is already full");
+    const tanks = tanksOf(db, shipId).map((tank) => {
+        const drawn = tankWorks(db, tank)
+          ? Math.min(room, spareFuelL(tank.capacityL, tank.remainingL))
+          : 0;
+        room -= drawn;
+        return { ...tank, remainingL: tank.remainingL - drawn };
+      }),
+      drawnL = capacityLitres - amountLitres - room;
+    if (drawnL <= MIN_FUEL_L) fail("The ship needs the fuel it has left");
+    canister.set(amountLitres + drawnL);
+    saveFuel(db, shipId, tanks);
+    syncFuel(db, shipId);
+    markShipFlightDirty(ctx, shipId);
+  });
 }

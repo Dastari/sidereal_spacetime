@@ -72,6 +72,7 @@ const PRIMARY: Record<string, string> = {
   input: "characterId",
   inventoryState: "characterId",
   inventoryContainerScope: "containerId",
+  inventoryContainerSlotPolicy: "containerId",
   inventoryItemMembership: "itemId",
   instanceInventoryBinding: "placedObjectId",
   constructionInteractionBinding: "objectId",

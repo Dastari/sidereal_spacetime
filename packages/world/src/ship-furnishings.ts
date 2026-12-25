@@ -193,6 +193,11 @@ export function editShipFurnishing(
       .filter(
         (o) =>
           o.id === object.id ||
+          // An arm goes over the bench that the tool case lies on, and what touches it.
+          (object.min[2] > 0.3 &&
+            [0, 1].every(
+              (i) => o.min[i]! < object.max[i]! && object.min[i]! < o.max[i]!,
+            )) ||
           (crate &&
             o.designId === object.designId &&
             Math.hypot(o.min[0] - object.min[0], o.min[1] - object.min[1]) <
@@ -216,7 +221,7 @@ export function editShipFurnishing(
         instance.id,
         currentSocket.key,
         furnitureName(currentSocket.designId),
-      );
+      )!;
       const access = ctx.db.inventoryContainerScope.containerId.find(id);
       if (
         !access ||

@@ -9,6 +9,7 @@ import {
   buildWeaponRackPolicy,
   planSlotPolicyStock,
 } from "./inventory-slot-policy";
+import { FITTED_STORAGE } from "./fitted-storage";
 import { storageShortcuts } from "./storage-shortcuts";
 
 const definitionOf = ({ definitionId }: { definitionId: string }) =>
@@ -118,4 +119,60 @@ it("an ordinary crate offers nothing beside its window", () => {
       definitionOf,
     }),
   ).toEqual([]);
+});
+
+it("a tank fills from a canister and fills one, as far as there is fuel and room", () => {
+  const place = FITTED_STORAGE["fuel-tank.canister"]!,
+    at = { definitionId: "resource-canister", x: 0, y: 0, rotated: false };
+  const of = (
+    litres: Record<string, number>,
+    { inside = "", roomL = 100, spareL = 100 } = {},
+  ) =>
+    storageShortcuts({
+      storage: { ...place, slotPolicy: place.policy },
+      items: inside ? [{ id: inside, ...at }] : [],
+      gear: [],
+      carried: [
+        { id: "gun", definitionId: gun.id },
+        ...Object.keys(litres)
+          .filter((id) => id !== inside)
+          .map((id) => ({ id, definitionId: "resource-canister" })),
+      ],
+      litresIn: (id) => ({ amountLitres: litres[id]!, capacityLitres: 5 }),
+      tank: { roomL, spareL },
+      definitionOf,
+    }).map(({ label, itemId }) => `${label}: ${itemId}`);
+  expect(of({})).toEqual([]);
+  expect(of({ a: 5 })).toEqual(["Fill from canister: a"]);
+  expect(of({ a: 0 })).toEqual(["Fill canister: a"]);
+  // The one at the tank is meant, not those in the bags.
+  expect(of({ a: 5, b: 2 }, { inside: "b" })).toEqual([
+    "Fill from canister: b",
+    "Fill canister: b",
+  ]);
+  expect(of({ a: 5, b: 0 })).toEqual([
+    "Fill from canister: a",
+    "Fill canister: b",
+  ]);
+  // A full tank takes nothing, one with only its last tenth gives nothing.
+  expect(of({ a: 2 }, { roomL: 0, spareL: 0 })).toEqual([]);
+});
+
+it("a canister of quantum fuel is sealed: it only goes in", () => {
+  const place = FITTED_STORAGE["quantum-tank.canister"]!;
+  const offers = storageShortcuts({
+    storage: { ...place, slotPolicy: place.policy },
+    items: [],
+    gear: [],
+    carried: [
+      { id: "q", definitionId: "quantum-canister" },
+      { id: "f", definitionId: "resource-canister" },
+    ],
+    // The fuel tank says nothing about this one.
+    tank: { roomL: 0, spareL: 0 },
+    definitionOf,
+  });
+  expect(offers).toEqual([
+    { id: "fill-tank", label: "Fill from canister", itemId: "q" },
+  ]);
 });
