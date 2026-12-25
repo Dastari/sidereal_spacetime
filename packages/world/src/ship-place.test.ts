@@ -467,6 +467,7 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
           for (const name of TABLES) {
             const key =
               name === "systemPlace" ||
+              name === "viewMark" ||
               name === "shipBurnerMeter" ||
               name === "shipFuelMeter"
                 ? "id"

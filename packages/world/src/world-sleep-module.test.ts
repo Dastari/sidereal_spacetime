@@ -148,6 +148,8 @@ const BOOKKEEPING = new Set([
   "connectionPresence",
   // Random in every world, so never the same in two (#559).
   "scannerMarkKey",
+  // Counts how often something was written, which is less in a world that slept.
+  "viewMark",
 ]);
 const STAMPS: Record<string, string[]> = {
   worldSystem: ["lastSimulationTick"],

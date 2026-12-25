@@ -35,6 +35,8 @@ import { VIEW_NAMES, answer } from "./view-scenario-test-support";
 
 /** Rows that say when something was written, or that hold the same figures in another form. */
 const LEFT_OUT = new Set([
+  // Counts how often something was written.
+  "viewMark",
   "simulationWindow",
   "worldStep",
   "shipMotion",

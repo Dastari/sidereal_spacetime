@@ -59,6 +59,7 @@ function fixture(prefab: any = prefabById("fed.s.wren")!) {
   const tables: Record<string, any> = { ...lifecycleTestTables() };
   const pk: Record<string, string> = {
     shipPowerClock: "id",
+    viewMark: "id",
     shipSystemsClock: "id",
     shipPowerDevice: "id",
     shipRepairBay: "deviceId",
