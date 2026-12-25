@@ -89,6 +89,46 @@ class DeliveryTests(unittest.TestCase):
         self.assertIn('apps/client/vite.config.ts', self.calls[-1][2])
         self.assertEqual(json.loads((self.home / 'release.json').read_text()), self.record)
 
+    def page(self, name, files):
+        folder = self.home / 'releases' / name
+        folder.mkdir()
+        for file, text in files.items():
+            (folder / file).write_text(text)
+        (self.home / 'staged.json').write_text(json.dumps({'release': str(folder), 'sha256': validate_build(folder)}))
+
+    def live_page(self):
+        record = json.loads((self.home / 'release.json').read_text())
+        self.assertEqual((self.home / 'current').resolve(), Path(record['release']))
+        return Path(record['release']).name
+
+    def test_the_way_back_is_the_page_that_was_live_and_not_one_that_was_only_staged(self):
+        self.page('next', {'index.html': 'next'})
+        self.run_command('activate')
+        self.page('candidate', {'index.html': 'never live'})
+        self.assertEqual(self.live_page(), 'next')
+        self.run_command('rollback')
+        self.assertEqual(self.live_page(), 'live')
+        self.run_command('rollback')
+        self.assertEqual(self.live_page(), 'next')
+
+    def test_a_page_of_packed_files_alone_needs_a_program_that_serves_it(self):
+        self.run_command('delivery-stage')
+        self.run_command('delivery-activate')
+        self.calls.clear()
+        self.page('packed', {'index.html': 'next', 'packed-files.json': '{}'})
+        with self.assertRaisesRegex(RuntimeError, 'first the program'):
+            self.run_command('activate')
+        self.assertEqual((self.calls, self.live_page()), ([], 'live'))
+        (self.root / 'scripts/glb_delivery.mjs').write_text('knows packed-files.json')
+        self.run_command('delivery-stage')
+        self.run_command('delivery-activate')
+        self.run_command('activate')
+        self.assertEqual(self.live_page(), 'packed')
+        self.calls.clear()
+        with self.assertRaisesRegex(RuntimeError, 'cannot serve'):
+            self.run_command('delivery-rollback')
+        self.assertEqual(self.calls, [])
+
 
 class DeliveryHttpTests(unittest.TestCase):
     def test_native_http_protocol_and_managed_preview(self):

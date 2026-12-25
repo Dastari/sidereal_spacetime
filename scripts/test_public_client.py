@@ -109,7 +109,7 @@ class PrebuiltClientTests(unittest.TestCase):
                 command('activate', cfg, lifecycle, expected_live_sha256=live_digest, expected_staged_sha256=staged_digest)
             self.assertEqual(calls, ['stop', 'launch'])
             self.assertEqual((home / 'current').resolve(), staged)
-            self.assertEqual(json.loads((home / 'release.json').read_text()), staged_record)
+            self.assertEqual(json.loads((home / 'release.json').read_text()), {**staged_record, 'earlier': [live_record]})
 
     def test_exact_prebuilt_stage_never_builds_or_stops_and_rejects_tampering(self):
         with tempfile.TemporaryDirectory() as folder:
