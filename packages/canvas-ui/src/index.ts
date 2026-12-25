@@ -1866,8 +1866,6 @@ export function createGameUI(
   let hudReadings: Rect | undefined;
   /** The plate of the readings, when only that is painted again. */
   let readingsPart: Rect | undefined;
-  /** In the last paint the tooltip stood down at the bars and moved them. */
-  let tipDocked = false;
   ui.draw = () => {
     if (
       inventory &&
@@ -1920,24 +1918,22 @@ export function createGameUI(
     // uncovered world. Keyboard/gameplay remains blocked while they are open.
     ui.modal = menu || !state.hasActor || state.status !== "ready";
     if (showGroundLabels && !menu && state.interior)
-      ui.follow(() =>
-        drawGroundLoot(
-          ui,
-          actions.groundItems?.() ?? [],
-          (id) => currentActions.inventory?.transferItem?.(id, ""),
-          state.pending,
-          {
-            equip: currentActions.inventory?.equipItem
-              ? liveInventoryActions.equipItem
-              : undefined,
-            backpackEquipped: state.inventory?.items.some(
-              (i) => i.equipmentSlot === "back",
-            ),
-            avoid: hudReadings && [hudReadings],
-            appearance,
-            items: state.inventory?.items,
-          },
-        ),
+      drawGroundLoot(
+        ui,
+        actions.groundItems?.() ?? [],
+        (id) => currentActions.inventory?.transferItem?.(id, ""),
+        state.pending,
+        {
+          equip: currentActions.inventory?.equipItem
+            ? liveInventoryActions.equipItem
+            : undefined,
+          backpackEquipped: state.inventory?.items.some(
+            (i) => i.equipmentSlot === "back",
+          ),
+          avoid: hudReadings && [hudReadings],
+          appearance,
+          items: state.inventory?.items,
+        },
       );
     else dismissGroundLootMenu(ui);
     // Windows and modes open from their keys (Controls tab lists them) or the menu.
@@ -2358,36 +2354,33 @@ export function createGameUI(
                 )
               : tip.rows,
           size = actionTipSize(ui, { ...tip, rows });
-        let at: Rect | undefined;
-        ui.follow(() => {
-          at = drawActionTip(ui, "object-tip", {
-            ...tip,
-            rows,
-            anchor: tip.anchor && belowTopHud(onUi(tip.anchor), topHud.bottom),
-            avoid: [
-              ...(tip.avoid ?? []).map(onUi),
-              ...(actions.faces?.() ?? []).flatMap(({ x, y, h }) =>
-                speechRoom({
-                  x: x / ui.scale,
-                  y: y / ui.scale,
-                  h: h / ui.scale,
-                }),
-              ),
-              status,
-              bar,
-              ...(showCombat ? [weapon] : []),
-              ...(lock ? [airlock] : []),
-              ...(details ? [details] : []),
-            ],
-            bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
-            // Something nearby that is out of the picture keeps its key, down here.
-            dock: tip.brief
-              ? { ...interaction, h: narrow ? size.h : interaction.h }
-              : undefined,
-            // With a weapon up, a click is a shot.
-            passive: !!state.combat?.enabled && state.interior && !state.seated,
-            choose: (id) => currentActions.objectAction?.(id),
-          });
+        const at = drawActionTip(ui, "object-tip", {
+          ...tip,
+          rows,
+          anchor: tip.anchor && belowTopHud(onUi(tip.anchor), topHud.bottom),
+          avoid: [
+            ...(tip.avoid ?? []).map(onUi),
+            ...(actions.faces?.() ?? []).flatMap(({ x, y, h }) =>
+              speechRoom({
+                x: x / ui.scale,
+                y: y / ui.scale,
+                h: h / ui.scale,
+              }),
+            ),
+            status,
+            bar,
+            ...(showCombat ? [weapon] : []),
+            ...(lock ? [airlock] : []),
+            ...(details ? [details] : []),
+          ],
+          bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
+          // Something nearby that is out of the picture keeps its key, down here.
+          dock: tip.brief
+            ? { ...interaction, h: narrow ? size.h : interaction.h }
+            : undefined,
+          // With a weapon up, a click is a shot.
+          passive: !!state.combat?.enabled && state.interior && !state.seated,
+          choose: (id) => currentActions.objectAction?.(id),
         });
         tipAt = at;
         if (
@@ -2474,33 +2467,26 @@ export function createGameUI(
       );
       const placedBubbles: Rect[] = [];
       for (const bubble of speechNow()) {
-        let box: Rect | undefined;
-        ui.follow(() => {
-          box = drawSpeechBubble(ui, bubble, {
-            bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
-            avoid: [
-              ...(tipAt ? [tipAt] : []),
-              ...(vaulting ? [vault] : []),
-              ...(offered ? [offered] : []),
-              ...(noteAt ? [noteAt] : []),
-              ...(details ? [details] : []),
-              ...faceRects,
-              ...placedBubbles,
-            ],
-          });
+        const box = drawSpeechBubble(ui, bubble, {
+          bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
+          avoid: [
+            ...(tipAt ? [tipAt] : []),
+            ...(vaulting ? [vault] : []),
+            ...(offered ? [offered] : []),
+            ...(noteAt ? [noteAt] : []),
+            ...(details ? [details] : []),
+            ...faceRects,
+            ...placedBubbles,
+          ],
         });
         if (box) placedBubbles.push(box);
       }
       for (const mark of marksNow())
-        ui.follow(() =>
-          drawWorkMark(ui, mark, {
-            bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
-            avoid: [...(tipAt ? [tipAt] : []), ...placedBubbles],
-          }),
-        );
+        drawWorkMark(ui, mark, {
+          bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
+          avoid: [...(tipAt ? [tipAt] : []), ...placedBubbles],
+        });
     }
-    if (docked || tipDocked) ui.followWhole();
-    tipDocked = !!docked;
     if (medkit)
       drawMedkitHud(ui, weapon, state.inventory?.medkit, {
         cancel: actions.cancelMedkit,
