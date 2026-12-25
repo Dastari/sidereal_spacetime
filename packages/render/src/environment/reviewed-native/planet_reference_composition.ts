@@ -74,8 +74,8 @@ export function composeDesertReference(
     if (!unitOnly && i % 4 < 2) {
       emit("tower-group", "butte-" + i, {
         frame,
-        scale: 0.169,
-        height: 0.435,
+        scale: 0.205,
+        height: 0.31,
         offset: [0.19, 0.046, -0.012],
         spin: angle,
       });

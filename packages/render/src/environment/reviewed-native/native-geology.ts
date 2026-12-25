@@ -298,9 +298,9 @@ class NativeGeology extends MaterialPluginBase {
         ${f} geoChip = fract(dot(geoBlock,geoBlock.yzx*${v}(0.36,0.92,0.58) + ${v}(0.49,0.277,0.713)));
         ${f} geoBreak = geoFade * smoothstep(0.84,0.97,geoChip + 0.19 * geoGrain);
         finalDiffuse *= mix(${v}(0.033,0.54,1.43),${v}(1.08,0.87,1.49),geoSnow)
-          * (1.0 + geoGrain * 0.32 - geoBreak * 0.84);
+          * (1.0 + geoGrain * 0.32) * (${v}(1.0) - geoBreak * mix(${v}(0.84),${v}(0.72,0.4,0.06),geoSnow));
         finalEmissive += mix(${v}(0.002,0.11,0.58),${v}(0.15,0.092,0.29),geoSnow)
-          * (0.011 + geoHeight * 0.48) * (0.91 + geoGrain * 0.19 - 0.69 * geoBreak);
+          * (0.011 + geoHeight * 0.48) * (0.91 + geoGrain * 0.19 - 0.69 * geoBreak * (1.0 - geoSnow));
         ${f} geoFrost = smoothstep(0.18,0.71,geoHeight + 0.12 * geoGrain) * geoTop * (1.0 - geoSnow);
         finalEmissive += ${v}(0.20,0.19,0.38) * geoFrost * (1.0 - 0.55 * geoBreak);
         finalEmissive += ${v}(0.017,0.68,1.62) * geoHeight * (geoRim + 1.5 * geoBreak * (1.0 - geoTop));`,
@@ -350,16 +350,16 @@ class NativeGeology extends MaterialPluginBase {
         finalDiffuse *= mix(${v}(0.8,0.52,0.62),${v}(1.22,1.02,0.86),geoTop) * (1.0 + geoGrain * 0.36 + 0.24 * geoCrest);
         finalDiffuse *= ${v}(1.0) - gullyCut * ${v}(0.7,0.86,0.8);
         finalEmissive += surfaceAlbedo * ${v}(1.3,0.8,0.6) * geoRim + ${v}(0.02,0.006,0.02) * 0.4;`,
-      regolith: `${rim}${grain}${erosion}${blocks(19)}
+      regolith: `${rim}${grain}${erosion}${blocks(13)}
         ${vec} geoSea = abs(fract(${stone}.xyz * ${v}(0.83,0.71,0.94) + ${stone}.yzx * 0.52 + ${v}(0.2,0.6,0.4)) - ${v}(0.5));
-        ${f} geoMare = smoothstep(0.02,0.13,dot(geoSea,${v}(0.9,-0.74,0.52)) - 0.1 + 0.05 * geoTerrace);
+        ${f} geoMare = smoothstep(0.03,0.07,dot(geoSea,${v}(0.9,-0.74,0.52)) - 0.09 + 0.05 * (geoTerrace - 0.5));
         ${f} geoWall = 1.0 - smoothstep(0.42,0.87,${stone}.w);
         ${vec} geoVein = abs(fract(${stone}.xyz * ${v}(2.2,3.5,2.8) + ${stone}.yzx) - ${v}(0.5));
         ${f} geoOre = smoothstep(0.41,0.69,dot(geoVein,${v}(-0.57,0.95,0.82)) + 0.09*geoGrain);
-        finalDiffuse *= ${v}(1.34,1.10,1.23)*(0.78 + geoGrain*0.38 + 0.65 * geoLip - 0.61 * geoPit);
-        finalDiffuse *= max(${v}(0.0), ${v}(1.0) + geoBlockTone * ${v}(1.0,0.94,0.76)
-          + geoLitLip * ${v}(0.9,0.84,1.1) - geoFoot * ${v}(1.05,1.05,0.8));
-        finalDiffuse *= mix(${v}(1.3,1.13,1.2),${v}(0.42,0.44,0.85),geoMare);
+        finalDiffuse *= ${v}(1.34,1.10,1.23)*(0.8 + geoGrain*0.36 + 0.4 * geoLip - 0.34 * geoPit);
+        finalDiffuse *= max(${v}(0.0), ${v}(1.0) + geoBlockTone * ${v}(0.6,0.56,0.44)
+          + geoLitLip * ${v}(0.6,0.56,0.7) - geoFoot * ${v}(0.7,0.7,0.55));
+        finalDiffuse *= mix(${v}(1.85,1.28,1.04),${v}(0.4,0.47,1.12),geoMare);
         finalDiffuse *= ${v}(1.0) + (pitRim0 + pitRim1) * ${v}(0.8,0.72,0.8) - (pitFloor0 + 0.8 * pitFloor1) * ${v}(0.62,0.6,0.42);
         finalEmissive += ${v}(0.024,0.019,0.036) * geoLip * smoothstep(0.0,0.37,geoGrain);
         finalEmissive += ${v}(0.93,0.072,0.003) * geoWall * geoOre * smoothstep(0.93,1.005,length(${stone}.xyz));
@@ -422,13 +422,16 @@ class NativeGeology extends MaterialPluginBase {
         }),
         CUSTOM_FRAGMENT_DEFINITIONS: varying,
         CUSTOM_FRAGMENT_BEFORE_FOG:
-          this.finish === "sandstone"
+          this.finish === "sand"
             ? contrast +
-              `
+              `finalColor = ${wgsl ? "vec4f" : "vec4"}(finalColor.rgb * mix(${v}(1.0),${v}(1.0,0.6,0.42),1.0-geoSun),finalColor.a);`
+            : this.finish === "sandstone"
+              ? contrast +
+                `
             ${vec} geoShadow = mix(${v}(1.),${v}(0.66,0.31,0.53), (1.0-geoSun) * (geoShelves + (1.0 - geoShelves)*0.74*(1.0-geoTop)));
             ${vec} geoWarm = mix(${v}(1.0),${v}(1.13,0.82,0.55),(1.0-geoSun)*geoTop);
             finalColor = ${wgsl ? "vec4f" : "vec4"}(finalColor.rgb * geoShadow * geoWarm,finalColor.a);`
-            : contrast,
+              : contrast,
         CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: finishes[this.finish],
       };
     const crystal = this.finish === "geode";
