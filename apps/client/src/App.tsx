@@ -24,7 +24,7 @@ import {
 import { createHelmTap, FIGHT_RANGE_M } from "./helm-tap";
 import { flushSync } from "react-dom";
 import { chartView } from "./chart-view";
-import { courseTo, placesOf } from "./places";
+import { courseTo, goalPlaces, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
 import { useShipBuilder } from "./ship-builder/hook";
@@ -2732,8 +2732,9 @@ export default function App({
           shipOrder,
           evaShipPose,
           [
-            ...[...c.db.visibleTransitGates.iter(), ...stationRows].filter(
-              (row) => row.systemId === sharedAdmission?.systemId,
+            ...goalPlaces(
+              { stations: stationRows, gates: c.db.visibleTransitGates.iter() },
+              sharedAdmission?.systemId ?? "",
             ),
             ...(job?.name ? [job] : []),
           ],

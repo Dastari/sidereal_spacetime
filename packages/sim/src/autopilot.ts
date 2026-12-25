@@ -194,6 +194,22 @@ export function freeStop(
 
 /** Something solid to fly around, with the free space it wants included. */
 export type RouteObstacle = Fix & { radius: number };
+/**
+ * Where something that moves will be when the two come closest, if both fly on like this; undefined
+ * when they already move apart. No farther ahead than `mostS`: by then it may fly elsewhere.
+ */
+export function meetingPlace(
+  ship: Omit<RouteMotion, "heading" | "omega">,
+  other: Omit<RouteMotion, "heading" | "omega">,
+  mostS = 20,
+): Fix | undefined {
+  const vx = other.vx - ship.vx,
+    vy = other.vy - ship.vy,
+    closing = (ship.x - other.x) * vx + (ship.y - other.y) * vy;
+  if (closing <= 0) return;
+  const s = Math.min(mostS, closing / (vx * vx + vy * vy));
+  return { x: other.x + other.vx * s, y: other.y + other.vy * s };
+}
 /** Room between a rock and the hull of a ship that a computer flies round it. */
 export const ROCK_ROOM_M = 10;
 export const pastRocks = (
