@@ -175,9 +175,10 @@ function simplifyGroveVariant(
     const nb2 = norm(0.65, 0.65, 0.55);
     const nb3 = norm(-0.65, 0.65, 0.55);
     const dn: V = [0, 0, -1];
-    // Top cap + 3 sunlit sides use canopy-bright; shaded -X side & underside use canopy-dark.
+    // Top cap + 2 sunlit sides use canopy-bright; the shaded -X and -Y sides & the
+    // underside use canopy-dark, so the forest keeps its mean colour (#240).
     pushQuad(t0, t1, t2, t3, nt0, nt1, nt2, nt3, brightMat);
-    pushQuad(b0, b1, t1, t0, nb0, nb1, nt1, nt0, brightMat);
+    pushQuad(b0, b1, t1, t0, nb0, nb1, nt1, nt0, darkMat);
     pushQuad(b1, b2, t2, t1, nb1, nb2, nt2, nt1, brightMat);
     pushQuad(b2, b3, t3, t2, nb2, nb3, nt3, nt2, brightMat);
     pushQuad(b3, b0, t0, t3, nb3, nb0, nt0, nt3, darkMat);

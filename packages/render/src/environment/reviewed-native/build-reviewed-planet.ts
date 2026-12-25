@@ -133,6 +133,7 @@ export function composeReviewedPlanet(
           recipe.cloudCoverage,
           0,
           recipe.style === "ocean" ? "ocean" : "temperate",
+          lod === 2 ? 0.25 : 1,
         )[0]
       : undefined;
   const weather = toxicFog
