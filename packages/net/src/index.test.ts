@@ -3,6 +3,7 @@ import { createConnectionResources } from "./connection-resources";
 import { GAME_VIEW_KEYS, gameViewKeys } from "./game-subscriptions";
 import {
   bindGameTableRevisions,
+  connect,
   EMPTY_DOMAIN_REVISIONS,
   GAME_TABLE_DOMAINS,
   getDomainRevisions,
@@ -293,4 +294,22 @@ describe("domain subscription revisions", () => {
     await flushMicrotasks();
     expect(onChange).toHaveBeenCalledTimes(2);
   });
+});
+
+it("reports a game connection that was ended, so that the session opens a new one", () => {
+  vi.stubGlobal("window", { location: { href: "http://game.example.test/" } });
+  vi.stubGlobal("location", { search: "" });
+  vi.stubEnv("VITE_DATABASE", "world");
+  vi.stubGlobal("localStorage", { getItem: () => null });
+  vi.stubGlobal(
+    "WebSocket",
+    class {
+      close() {}
+    },
+  );
+  const onStatus = vi.fn();
+  connect(vi.fn(), onStatus).disconnect();
+  expect(onStatus.mock.calls).toEqual([["offline"]]);
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
