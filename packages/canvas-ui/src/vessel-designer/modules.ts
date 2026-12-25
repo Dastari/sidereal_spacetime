@@ -99,7 +99,7 @@ export function createDesignerModules(ui: CanvasUI) {
                       : fade(colors.textSecondary, 0.45);
                     c.fill();
                   }
-                  drawText(ui, name, at.x + 6, at.y + at.h - LABEL_H + 2, {
+                  drawText(ui, name, cx, at.y + at.h - LABEL_H + 2, {
                     ...{ size: 14, width: at.w - 12, align: "center" },
                   });
                 },
