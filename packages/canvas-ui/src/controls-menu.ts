@@ -29,7 +29,7 @@ const GROUPS: readonly ActionGroup[] = [
 /** What has no row of its own: sticks, wheels and keys of the interface. */
 const NOTES: Readonly<Record<InputDevice, readonly string[]>> = {
   keyboard: [
-    "Forward, left, back and right also fly the ship and the suit. They cancel cruise and autopilot.",
+    "Forward, left, back and right also fly the ship and the suit. Back ends cruise, and any of them ends the autopilot.",
     "Hold the right mouse button to turn the view. The wheel zooms.",
     "In windows the arrow keys move to the next control, Enter presses it and Escape goes back. F6 moves the keyboard to the interface and back.",
     "F2 shows ship diagnostics, F3 and F4 show render and network diagnostics.",

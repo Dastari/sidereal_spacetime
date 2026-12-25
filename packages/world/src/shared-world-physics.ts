@@ -61,7 +61,7 @@ import {
   type StationBerth,
 } from "@sidereal/sim/station-keeping";
 import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
-import { straightCruise, type MassProperties } from "@sidereal/sim/ifcs";
+import { holdsCruise, type MassProperties } from "@sidereal/sim/ifcs";
 import { consumeInputControl, type InputControlContext } from "./input-control";
 import type {
   SharedWorldDatabase,
@@ -958,7 +958,7 @@ export function stepSharedWorld(
         profile: definition.profile,
         envelope: definition.envelope,
         maxForwardSpeed:
-          enabled && straightCruise(ship, input!)
+          enabled && holdsCruise(input!)
             ? compiledCruiseSpeed(definition.actuators)
             : definition.speed.forward,
         maxReverseSpeed: definition.speed.reverse,
