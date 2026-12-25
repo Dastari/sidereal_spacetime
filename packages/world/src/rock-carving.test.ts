@@ -110,6 +110,11 @@ test(
       if (i % 10 === 0)
         expect(m.afloat() + inRock() + held(m.pieces())).toBe(total);
     }
+    // Ore of neighbouring cells floats in one lump, not in one for each cell.
+    const lumps = [...db.salvageContainer.iter()].filter(
+      ({ kind }) => kind === "ore_chunk",
+    ).length;
+    expect(lumps).toBeLessThan(m.afloat() / 12);
     // The tunnel has cut the rock in two. Ship and shot go through where rock was.
     expect(m.pieces().length).toBeGreaterThan(0);
     expect(shot()).toHaveLength(0);

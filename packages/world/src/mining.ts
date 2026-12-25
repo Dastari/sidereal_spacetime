@@ -72,6 +72,7 @@ import {
   oreInCell,
   rockInside,
 } from "@sidereal/sim/rock-carving";
+import { rockHash } from "@sidereal/sim/rock-shape";
 import { payMined } from "./progression";
 import { canCharacterAccessShipCargo } from "./cargo-containers";
 import { isDead, isShipDestroyed } from "./combat-damage";
@@ -704,9 +705,13 @@ function carve(
       if (!units || !def) continue;
       spawnMiningPiece(ctx, {
         ...{ rockId: rock.id, materialId, materialName: def.name, units },
-        ...{ systemId, x, y },
+        // Not in the middle of its cell, or the ore would lie there like tiles.
+        systemId,
+        x: x + 1.8 * (rockHash(rock.seed, cell, index) - 0.5),
+        y: y + 1.8 * (rockHash(rock.seed, index, cell) - 0.5),
         theme: veinAppearanceForMaterial(materialId),
         ttlMicros: MINING_LIMITS.pieceTtlMicros,
+        gather: { m: CARVING.gatherM, units: CARVING.gatherUnits },
       });
       owedKg += units * (def.massKg ?? 1);
     }

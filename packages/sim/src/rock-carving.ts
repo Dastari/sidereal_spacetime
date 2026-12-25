@@ -40,6 +40,9 @@ export const CARVING = {
   crumbCells: 5,
   /** With fewer cells than this a rock may have become one that breaks. */
   smallCells: 140,
+  /** Ore of cells this near to each other floats in one lump, up to so many units. */
+  gatherM: 7,
+  gatherUnits: 40,
   /** Work is paid for in shares of this size. */
   payKg: 60,
 } as const;

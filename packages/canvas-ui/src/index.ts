@@ -495,6 +495,11 @@ function navigationPlaces(state: GameUIState) {
     ...state.destinations.map((body) => ({ ...body, place: false })),
   ];
 }
+/** Beside the bars at the top there is picture too: what is up there has its tooltip under them. */
+export function belowTopHud(r: Rect, bottom: number): Rect {
+  const y = r.y + r.h / 2;
+  return y >= 0 && y < bottom ? { ...r, y: bottom - r.h / 2 } : r;
+}
 /** What stands in the tooltip beside an object. Places are on the canvas, in
  * CSS pixels. */
 export interface ObjectTipState {
@@ -2347,7 +2352,7 @@ export function createGameUI(
           at = drawActionTip(ui, "object-tip", {
             ...tip,
             rows,
-            anchor: tip.anchor && onUi(tip.anchor),
+            anchor: tip.anchor && belowTopHud(onUi(tip.anchor), topHud.bottom),
             avoid: [
               ...(tip.avoid ?? []).map(onUi),
               ...(actions.faces?.() ?? []).flatMap(({ x, y, h }) =>
