@@ -81,7 +81,7 @@ import {
   settleStorage,
   shipInBerth,
 } from "./ship-build";
-import { keptWithShip, ownersPart, takeKept } from "./ship-issue";
+import { keptWithShip, ownersPart, takeKept } from "./ship-kept-material";
 import type {
   ownShipBuildQueueProjection,
   shipBuildWake,

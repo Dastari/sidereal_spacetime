@@ -29,7 +29,7 @@ import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { shipsAtCounter } from "./ship-build";
 import { ownShipBuildQueue, shipBuildMode } from "./ship-build-queue";
-import { keptWithShip, noteShipIssue } from "./ship-issue";
+import { keptWithShip, noteShipIssue } from "./ship-kept-material";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { placeOnStation } from "./station-plan-host";

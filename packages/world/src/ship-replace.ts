@@ -39,7 +39,7 @@ import {
   PREFAB_UPGRADE_SOURCES,
   REGISTERED_PREFAB_PINS,
 } from "./prefab-ship-pins";
-import { noteShipIssue } from "./ship-issue";
+import { noteShipIssue } from "./ship-kept-material";
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import { TRUSTED_PREFAB_BLUEPRINT_PREFIX } from "@sidereal/sim/game-ship-access";

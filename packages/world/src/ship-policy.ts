@@ -15,7 +15,7 @@ import {
 } from "./ship-assign";
 import { MAX_CHARACTERS_PER_ACCOUNT } from "./active-character";
 import { recordLifecycleEvent } from "./lifecycle";
-import { noteShipIssue } from "./ship-issue";
+import { noteShipIssue } from "./ship-kept-material";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadDb = {
