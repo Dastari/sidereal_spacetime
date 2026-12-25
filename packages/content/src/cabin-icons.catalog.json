@@ -17,16 +17,16 @@
       "model": "d0085d7701e91772cb83ee74ce20c7733f05f9cc3bda7eec35aa609ab844a8d4"
     },
     "cabin.cell.bed": {
-      "sha256": "cc5fc19c169252ce41ec97f2e806b6cfb46d1bbd62ef444ec1e0ef2c50a83e82",
-      "model": "8065ef4d7a64cce5cab7f7992796c423ff7c8c70dc680338d34c27386dbba3ae"
+      "sha256": "9eed38aa10e1d2efb6f6b7df676c0f37c69381bb680de3ddaa2a8e492223d0d8",
+      "model": "61f34f2488707eb3d55249b79954e6dfb56610fc8de3143a5ad9f467d26cebc4"
     },
     "cabin.cell.toilet": {
-      "sha256": "7d3cd89b9e18b40f6c8223f0281d2d433c3ac02b3b122a88a8357ad0a6765f4b",
-      "model": "f1469aa95c1d5211769d9316b8ac01d883b0cebf2b537915882a95b0b358bfec"
+      "sha256": "f7f2278907643a7dd199e6032b20e3d781f98d165f05cf38f68f88c1f2f42f0a",
+      "model": "247861b32d889feaa1f5cb1251ac9ab2aaf15e056e53f4279dd3dd8132219add"
     },
     "cabin.chair": {
-      "sha256": "a59f733be716564d05b2fc584842198d9b356dcdbe31da67057bd6429130bb2f",
-      "model": "d75338da95888296bde1edc4c65f84b0784fd6f9428f6e76aff8b2ebe25d27ec"
+      "sha256": "bdfacb5e6c121d0e06fc2cc6e304a004f9a4c54423a793eaee13e6977d0b7abf",
+      "model": "7cbe9a184742f82874544b4b81b0053f894214640af3a9ccfbde200047f1cb8b"
     },
     "cabin.chair.desk": {
       "sha256": "42ec1b2eafe7b4cb10776bebe7bb20749a68aa1f0479eaa84ddfa8eff015eb22",
@@ -61,8 +61,8 @@
       "model": "937a896677bcbb7102095d87cb749b0566a5ebc5d3954e0b21c59af303155279"
     },
     "cabin.desk.custody": {
-      "sha256": "dca073fb8b9bda9e156ce31ce97b2f466935372e1505e9e80d53c69968332b18",
-      "model": "b102d90627d6b5bb87e54652d4292d50751e8378bdeeb239835968e123171e22"
+      "sha256": "48084a05fa7d95a60891961dbe92eddf58eb30f5886dd23169bc293e406632f5",
+      "model": "eb50443cb437b702bd187d5037bb2263344b5f6780d16b91e88d55f6ae56f2e5"
     },
     "cabin.finds": {
       "sha256": "dc6fa503a89fce4477b102ef5fa23688a52b6511faa4077041ff6f4ef76d8a85",

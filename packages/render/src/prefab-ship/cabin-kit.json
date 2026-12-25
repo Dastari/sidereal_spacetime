@@ -1,6 +1,6 @@
 {
-  "bytes": 485144,
-  "sha256": "bfaa7a7f9c2da4e1c6fb8eabe94254a7a07393da36c72993f3b37000af3aaa31",
+  "bytes": 509699,
+  "sha256": "2337633933f06965f0a972a81a62fcf114625a6b8be2b38d6c8f69bd9f190ba6",
   "pieces": [
     {
       "id": "prop.cabin.shower",
@@ -124,9 +124,9 @@
     },
     {
       "id": "prop.cabin.chair",
-      "sha256": "d75338da95888296bde1edc4c65f84b0784fd6f9428f6e76aff8b2ebe25d27ec",
-      "triangles": 412,
-      "bytes": 11672,
+      "sha256": "7cbe9a184742f82874544b4b81b0053f894214640af3a9ccfbde200047f1cb8b",
+      "triangles": 494,
+      "bytes": 15860,
       "boundsMin": [-0.25, -0.25, 0],
       "boundsMax": [0.25, 0.25, 0.655]
     },
@@ -284,25 +284,25 @@
     },
     {
       "id": "prop.cabin.cell.bed",
-      "sha256": "8065ef4d7a64cce5cab7f7992796c423ff7c8c70dc680338d34c27386dbba3ae",
-      "triangles": 196,
-      "bytes": 8880,
+      "sha256": "61f34f2488707eb3d55249b79954e6dfb56610fc8de3143a5ad9f467d26cebc4",
+      "triangles": 1072,
+      "bytes": 42528,
       "boundsMin": [-0.5, -1.0, 0],
       "boundsMax": [0.5, 1.0, 0.7]
     },
     {
       "id": "prop.cabin.cell.toilet",
-      "sha256": "f1469aa95c1d5211769d9316b8ac01d883b0cebf2b537915882a95b0b358bfec",
-      "triangles": 224,
-      "bytes": 10232,
+      "sha256": "247861b32d889feaa1f5cb1251ac9ab2aaf15e056e53f4279dd3dd8132219add",
+      "triangles": 848,
+      "bytes": 46756,
       "boundsMin": [-0.3, -0.35, 0],
       "boundsMax": [0.3, 0.35, 1.05]
     },
     {
       "id": "prop.cabin.desk.custody",
-      "sha256": "b102d90627d6b5bb87e54652d4292d50751e8378bdeeb239835968e123171e22",
-      "triangles": 581,
-      "bytes": 20640,
+      "sha256": "eb50443cb437b702bd187d5037bb2263344b5f6780d16b91e88d55f6ae56f2e5",
+      "triangles": 1355,
+      "bytes": 62376,
       "boundsMin": [-1.0, -1.0, 0],
       "boundsMax": [1.0, 1.0, 0.58]
     },
