@@ -237,7 +237,7 @@ export function emptyState(net: Network): NetworkState {
     still: net.slots.map(() => STILL_MAX),
   };
 }
-const STILL_MAX = 99;
+export const STILL_MAX = 99;
 
 export type NetworkWorld = {
   /** Undefined when the piece can run. */
@@ -246,8 +246,22 @@ export type NetworkWorld = {
   accept(port: FloorPort, load: Load): boolean;
   /** Bring one new load out of a machine or bin. */
   supply(port: FloorPort): Load | undefined;
+  /** Whose turn it was made a difference in this beat. */
+  rivals?(): void;
 };
 
+/** Belts at one machine or crate are served in turn. That matters only in a beat in
+ * which they fare differently for the same goods: `world.rivals` hears of it. */
+function rivals(world: NetworkWorld) {
+  if (!world.rivals) return undefined;
+  const known = new Map<string, string>();
+  return ({ owner, ownerKind }: FloorPort, product: string, fate: string) => {
+    const key = ownerKind === "store" ? owner : `${owner} ${product}`;
+    const other = known.get(key);
+    if (other === undefined) known.set(key, fate);
+    else if (other !== fate) world.rivals!();
+  };
+}
 /** Advance one beat. Returns the number of loads that moved. */
 export function stepNetwork(
   net: Network,
@@ -326,10 +340,14 @@ export function stepNetwork(
     )
       start(c);
   }
+  const arrived = rivals(world);
   for (let i = 0; i < ends.length; i++) {
     const c = ends[(i + state.beat) % ends.length];
     const s = lead[c];
-    if (world.accept(net.sinks[slots[s].sink!], loads[s]!)) start(c);
+    const port = net.sinks[slots[s].sink!];
+    const taken = world.accept(port, loads[s]!);
+    if (taken) start(c);
+    arrived?.(port, loads[s]!.product, String(taken));
   }
 
   // 2. A moving chain has one free place behind it. A splitter waits until all
@@ -391,10 +409,14 @@ export function stepNetwork(
   }
   // A load rests in the store for at least one beat.
   for (const [id, load] of stored) state.buffers[id].push(load);
+  const left = rivals(world);
   for (let i = 0; i < sources.length; i++) {
     const c = sources[(i + state.beat) % sources.length];
     const s = chains[c].slots[0];
-    const load = world.supply(net.sources[slots[s].source!]);
+    const port = net.sources[slots[s].source!];
+    const load = world.supply(port);
+    // What two outlets of a crate give depends on their own lanes.
+    if (port.ownerKind === "machine") left?.(port, "", load?.product ?? "");
     if (!load) continue;
     next[s] = load;
     from[s] = FROM_PORT;
@@ -495,7 +517,7 @@ export function chainState(
 
 /** Beats a belt may rest before its light changes. A chain that queues at a busy
  * merger moves up every second or third beat, and that is normal running. */
-const SETTLE = 2;
+export const SETTLE = 2;
 /** What the player sees on the status light. A junction belongs to several chains
  * and shows a queue only when none of them moves. */
 export function pieceState(

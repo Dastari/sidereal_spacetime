@@ -37,6 +37,7 @@ const picture = ({ state }: Floor) =>
   JSON.stringify([
     state.tick,
     state.powered,
+    state.cooled,
     state.broken,
     state.plants,
     state.orders,

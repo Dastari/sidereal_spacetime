@@ -78,7 +78,8 @@ export const stockBin = (stock: Bin["stock"], lanes: string[][]): Bin => ({
 export const emptyBin = (capacity = 100000): Bin => ({ stock: {}, capacity });
 
 /** First chain: iron and nickel to metal frames. A splitter shares the iron ore over
- * two smelters, a merger joins their ingots, and the nickel crosses above. */
+ * two smelters, a merger joins their ingots, and the nickel crosses above. The
+ * frame line of Keystone (`factory-line-designs.ts`) is this layout. */
 export function firstChainLayout(): FactoryLayout {
   let f = emptyLayout(30, 18);
   f.machines = [

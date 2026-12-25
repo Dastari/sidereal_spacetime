@@ -1175,7 +1175,8 @@ def belts():
 
 
 def factory():
-    """Assembly hall: two lines of the game's factory machines on roller belts, stores and benches at the walls."""
+    """Assembly hall. Its machines and belts are real production lines (keystone-* in factory-line-designs.ts) and stand in
+    x 3-33 and 35-63, y 5-23, in x 4-32, y 29-34 and in x 42-63, y 37-46. Here is only what stands around them."""
     r = Room("factory", window=(0, 14, 30, 40))
     r.wall("n", 1.0, ["bench.work.3", 0.4, "bench.work.3", 0.4, "rack.paint", 0.4, "cabinet.power", "cabinet.power", "cabinet.power", 0.4, "locker.row.2", "locker.row.2", 0.4, "bench.work.3", 0.4])
     r.wall("n", 42.0, ["bench.work.3", 0.4, "bench.work.3", 0.4, "tank.2", 0.2, "tank.2", 0.4, "cabinet.power", "cabinet.power", "cabinet.power", 0.4, "locker.row.2"])
@@ -1186,24 +1187,14 @@ def factory():
     for x, y in ((15.4, 45.4), (26.0, 46.0), (44.0, 46.0)):
         r.put("arm.loader", x, y, 180)
         r.put("cart.tool", x + 2.6, y + 1.4, 30, "cargo:red")
-    for y, kinds in ((33.0, ("fabricator_sm", "composite_fabricator", "recycler")), (19.0, ("smelter", "advanced_alloy_forge", "composite_fabricator"))):
-        for x0 in (9.0, 41.0):
-            for k, kind in enumerate(kinds):
-                x = x0 + 8.0 * k
-                r.put("machine." + kind, x, y)
-                if k < 2:
-                    w, nxt = SIZE["machine." + kind][0], SIZE["machine." + kinds[k + 1]][0]
-                    gap = 8.0 - w / 2 - nxt / 2
-                    n = int(gap // 2)
-                    _line(r, x + w / 2 + (gap - 2 * n) / 2, y - 1.0, n)
     for x in (12.0, 18.0, 44.0, 50.0):
         r.put("console.end", x, 27.4)
-    # Yellow rails keep people off the lines; loads wait where a line starts and ends.
-    for y in (30.0, 22.0):
-        for x in (12.0, 14.0, 20.0, 22.0, 44.0, 46.0, 52.0, 54.0):
+    # Yellow rails keep people off the hot side of the smelters; loads wait beside the way in and out.
+    for y in (24.2, 5.4):
+        for x in (12.0, 14.0, 16.0, 26.0, 42.0, 44.0, 46.0, 54.0):
             r.put("rail.guard.2", x, y)
-    for x in (5.0, 29.0, 37.0, 61.0):
-        for y in (33.0, 19.0):
+    for x in (39.0, 43.0, 57.0, 61.0):
+        for y in (33.6, 30.0):
             r.put("pallet", x, y)
             for i, (dx, dy, z) in enumerate(((0, 0, 0.16), (0, 0, 1.01), (0.1, -1.2, 0))):
                 r.put("crate.store", x + dx, y + dy, 0, ("cargo:amber", "cargo:dark", "cargo:white", "cargo:amber")[(i + int(x)) % 4], z)

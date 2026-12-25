@@ -14,6 +14,8 @@ import {
 const catalog = manufacturingCatalog();
 const HOUR = 3600 * 20;
 const any = () => true;
+/** Crate, smelter, crate. */
+const SMELTER_LINES = ["keystone-iron", "bastion-iron"];
 /** A real line, with ore for iron and copper in its crate. */
 function line(designId = "keystone-iron", ore = 3000): Floor {
   const { layout, orders, crates } = structuredClone(
@@ -43,7 +45,7 @@ const shape = ({ state }: Floor) => ({
 });
 
 test("a counted order makes that many batches and then waits", () => {
-  for (const { id } of LINE_DESIGNS) {
+  for (const id of SMELTER_LINES) {
     const floor = line(id);
     stop(floor);
     const before = floor.state.bins.goods.stock["iron-ingot"] ?? 0;
@@ -113,7 +115,7 @@ test("an order that is stopped while paused still finishes its batch", () => {
 });
 
 test("another product: what is on the way goes back, and nothing is lost", () => {
-  for (const { id } of LINE_DESIGNS) {
+  for (const id of SMELTER_LINES) {
     const floor = line(id);
     advanceFloor(floor, 1000);
     expect(() =>

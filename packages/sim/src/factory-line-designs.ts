@@ -26,7 +26,12 @@ import {
   undersideM,
   type FactoryLayout,
 } from "./conveyor-layout";
-import { emptyLayout, fixtures, lay } from "./factory-floor-demo";
+import {
+  emptyLayout,
+  firstChainLayout,
+  fixtures,
+  lay,
+} from "./factory-floor-demo";
 import { beamHeightBand, type BeamObject } from "./prefab-beam";
 
 export type LineCrate = {
@@ -53,6 +58,8 @@ export type LineDesign = {
   /** What each machine makes. */
   orders: Record<string, string>;
   crates: LineCrate[];
+  /** Small machines on a station that anybody may use by hand, one person at each. */
+  public?: true;
 };
 /** Cells and weight of a crate. One container may hold 128 items at most. */
 export const LINE_CRATE = { width: 12, height: 10, maxMassKg: 1200 } as const;
@@ -80,6 +87,60 @@ function ironLayout() {
   f = lay(f, "goods", [11, 3], [16, 3]);
   return f;
 }
+/** Three smelters, each with its own inlet of a large parts fabricator. */
+function cellLayout() {
+  let f = emptyLayout(28, 18);
+  const smelter = (id: string, y: number) =>
+    ({ id, facility: "smelter", size: "md", x: 9.5, y, turns: 0 }) as const;
+  f.machines = [
+    smelter("copper", 14.5),
+    smelter("carbon", 9.5),
+    smelter("nickel", 4.5),
+    {
+      id: "cells",
+      facility: "fabricator_sm",
+      size: "lg",
+      x: 20,
+      y: 9.5,
+      turns: 0,
+    },
+  ];
+  f.stores = [
+    { id: "copper-ore", x: 2, y: 14, turns: 0 },
+    { id: "rock", x: 2, y: 9, turns: 0 },
+    { id: "nickel-ore", x: 2, y: 4, turns: 0 },
+    { id: "goods", x: 26, y: 10, turns: 0 },
+  ];
+  fixtures(f);
+  f = lay(f, "copper-ore", [3, 13], [7, 13]);
+  f = lay(f, "rock", [3, 8], [7, 8]);
+  f = lay(f, "nickel-ore", [3, 3], [7, 3]);
+  f = lay(f, "copper", [11, 13], [16, 13], [16, 11], [18, 11]);
+  f = lay(f, "carbon", [11, 8], [14, 8], [14, 9], [18, 9]);
+  f = lay(f, "nickel", [11, 5], [16, 5], [16, 7], [18, 7]);
+  return lay(f, "parts", [21, 9], [24, 9]);
+}
+/** One small machine of each kind in a row, with nothing but their hand slots. */
+const BENCHES = [
+  ["smelter", "smelter", "iron-ingot"],
+  ["press", "advanced_alloy_forge", "alloy-sheet"],
+  ["refinery", "chemical_refinery", "phase-quartz-lattice"],
+  ["polymer", "polymer_plant", "polymer-resin"],
+  ["parts", "fabricator_sm", "patch-kit"],
+] as const;
+function benchLayout() {
+  const f = emptyLayout(28, 5);
+  f.machines = BENCHES.map(([id, facility], i) => ({
+    id,
+    facility,
+    size: "sm",
+    // Machines of three metres stand between two cells.
+    x: 3 + i * 5 + (machineLayout(facility, "sm").widthM % 2) / 2,
+    y: 2.5,
+    turns: 0,
+  }));
+  return fixtures(f);
+}
 /** Crate, belt, small smelter, belt, crate: along the port cargo wing of the
  * Bastion, forward to its door. The aisle beside it stays free. */
 function holdLayout() {
@@ -103,6 +164,18 @@ function holdLayout() {
   f = lay(f, "goods", [1, 8], [1, 9]);
   return f;
 }
+const oreCrate = (
+  store: string,
+  name: string,
+  ore: string,
+  access: StationPoint,
+): LineCrate => ({
+  store,
+  name,
+  lanes: [[ore], [ore]],
+  access,
+  policy: "staff_only",
+});
 export const LINE_DESIGNS: readonly LineDesign[] = [
   {
     id: "keystone-iron",
@@ -129,6 +202,67 @@ export const LINE_DESIGNS: readonly LineDesign[] = [
     ],
   },
   {
+    id: "keystone-frames",
+    name: "Frame line",
+    place: { planId: "keystone", room: "factory" },
+    // The west half of the hall, south of the way in.
+    origin: [87, 25],
+    // Iron over a splitter into two smelters, their ingots together again, and
+    // nickel across above them.
+    layout: firstChainLayout(),
+    orders: {
+      "iron-1": "iron-ingot",
+      "iron-2": "iron-ingot",
+      nickel: "nickel-ingot",
+      press: "metal-frame",
+    },
+    crates: [
+      oreCrate("ore", "Iron ore crate", "iron-ore", [2, 14.5]),
+      oreCrate("nickel-ore", "Nickel ore crate", "nickel-ore", [2, 6.5]),
+      {
+        store: "goods",
+        name: "Frame crate",
+        access: [28, 9.5],
+        policy: "staff_only",
+      },
+    ],
+  },
+  {
+    id: "keystone-cells",
+    name: "Battery cell line",
+    place: { planId: "keystone", room: "factory" },
+    origin: [119, 25],
+    layout: cellLayout(),
+    orders: {
+      copper: "copper-cathode",
+      carbon: "carbon-powder",
+      nickel: "nickel-ingot",
+      cells: "battery-cell",
+    },
+    crates: [
+      oreCrate("copper-ore", "Copper ore crate", "copper-ore", [2, 15.5]),
+      oreCrate("rock", "Carbon rock crate", "carbonaceous-rock", [2, 10.5]),
+      oreCrate("nickel-ore", "Nickel ore crate", "nickel-ore", [2, 5.5]),
+      {
+        store: "goods",
+        name: "Cell crate",
+        access: [26, 11.5],
+        policy: "staff_only",
+      },
+    ],
+  },
+  {
+    id: "keystone-benches",
+    name: "Hand machines",
+    place: { planId: "keystone", room: "factory" },
+    // Along the way in from the lifts.
+    origin: [88, 49],
+    layout: benchLayout(),
+    orders: Object.fromEntries(BENCHES.map(([id, , makes]) => [id, makes])),
+    crates: [],
+    public: true,
+  },
+  {
     id: "bastion-iron",
     name: "Iron line",
     place: { prefabId: "fed.l.bastion" },
@@ -149,6 +283,12 @@ export const LINE_DESIGNS: readonly LineDesign[] = [
 ];
 export const lineDesign = (id: string) =>
   LINE_DESIGNS.find((design) => design.id === id);
+
+/** The room of a station that a design is made for. */
+export function lineRoom(designId: string) {
+  const place = lineDesign(designId)?.place;
+  return place && "room" in place ? place.room : undefined;
+}
 
 /** Power a line draws while it runs. */
 export const lineLoadKw = ({ machines, pieces }: FactoryLayout) =>

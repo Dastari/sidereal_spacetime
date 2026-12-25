@@ -282,7 +282,7 @@ export function openMachineService(
           ),
         });
       }
-      const { powered, plants, tick, orders } = floor.state;
+      const { powered, cooled, plants, tick, orders } = floor.state;
       const order = orders?.[machine];
       const plant = plants[machine];
       // What it is doing comes before what somebody is putting together.
@@ -381,7 +381,11 @@ export function openMachineService(
                   floor.catalog.get(target)?.recipe?.output ?? 1,
                 ),
                 elapsedMs: ((tick % 20) + state.ahead) * 50,
-                taps: { power: powered, coolant: true, fuel: true },
+                taps: {
+                  power: powered,
+                  coolant: cooled !== false,
+                  fuel: true,
+                },
                 ...(id === machine && {
                   recipes,
                   pending,

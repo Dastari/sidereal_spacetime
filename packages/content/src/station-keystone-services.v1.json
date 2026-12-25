@@ -2,7 +2,7 @@
   "schema": "sidereal.station-services.v1",
   "planId": "keystone",
   "planRevision": 1,
-  "revision": 7,
+  "revision": 8,
   "catalog": "ship-components-v1@5",
   "sections": [
     {
@@ -2593,7 +2593,7 @@
   ],
   "roomLoadKw": {
     "refinery": 700,
-    "factory": 600,
+    "factory": 40,
     "recycle": 140,
     "belts": 60,
     "shops": 250,

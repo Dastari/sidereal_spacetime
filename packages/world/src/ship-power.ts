@@ -42,6 +42,7 @@ import { markShipFlightDirty } from "./construction-flight-dirty";
 import {
   joinLines,
   linesSupplyChanged,
+  noteLinesCooling,
   shipLinesDevice,
 } from "./factory-power";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
@@ -1083,7 +1084,10 @@ export function stepShipPower(
         );
       }
     }
-    if (lines) supply[lines.id] = result.supply[lines.id] ?? 0;
+    if (lines) {
+      supply[lines.id] = result.supply[lines.id] ?? 0;
+      noteLinesCooling(supply, devices);
+    }
     if (jumpDrive) supply[jumpDrive.id] = result.supply[jumpDrive.id] ?? 0;
     for (const charge of chargeLasers) charge(supply);
     advanceBays?.(supply);

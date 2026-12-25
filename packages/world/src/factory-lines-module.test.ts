@@ -10,6 +10,8 @@ import {
   type WorldTestContext,
 } from "./module-test-harness";
 import { settleLine } from "./factory-lines";
+import { transaction } from "./inventory";
+import { changePack } from "./pack-goods";
 import { wakeAt } from "./factory-timer";
 import { placeOnStation } from "./station-plan-host";
 
@@ -249,6 +251,140 @@ describe("the power of the station", () => {
     fault(WORKS, false);
     pass(HOUR);
     expect(crate("goods")).toEqual({ "iron-ingot": 80 });
+  });
+});
+
+describe("what the station gives and takes", () => {
+  const pumps = (on: boolean) => {
+    for (let i = 1; i <= 8; i++)
+      operator("operatorSetStationFault", {
+        stationId: STATION,
+        kind: "off",
+        targetId: `pump-${i}`,
+        present: !on,
+      });
+  };
+  const made = () => crate("goods")["iron-ingot"] ?? 0;
+  test("a line at work is a load on its section, and one at rest is none", () => {
+    const works = () =>
+      db().stationSectionPower.id.find(`${STATION}/works`)!.demandW;
+    const before = works();
+    supply(100);
+    expect(works() - before).toBeCloseTo(62_200, 0);
+    pass(HOUR);
+    expect(made()).toBe(80);
+    expect(works()).toBeCloseTo(before, 0);
+    operator("operatorRemoveFactoryLine", { lineId: LINE });
+    expect(works()).toBeCloseTo(before, 0);
+  });
+
+  test("without coolant the batch waits, from that moment on, however late one looks", () => {
+    supply(100);
+    pass(44_000_000n);
+    pumps(false);
+    // Nobody looks for five hours.
+    world.advanceMicros(5n * HOUR);
+    pumps(true);
+    world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+      settleLine(ctx, LINE);
+    });
+    const goods = made();
+    expect(goods).toBeLessThan(40);
+    pumps(false);
+    pass(5n * HOUR);
+    expect(state().status.smelter).toBe("cooling");
+    // What was on the belt behind the machine still arrives.
+    expect(made() - goods).toBeLessThanOrEqual(16);
+    expect([...db().factoryWake.iter()]).toEqual([]);
+    pumps(true);
+    pass(HOUR);
+    expect(state().cooled).toBeUndefined();
+    expect(made()).toBe(80);
+  });
+
+  test("two ores become frames on belts that split, join and cross", () => {
+    operator("operatorPlaceFactoryLine", {
+      instanceId: STATION,
+      designId: "keystone-frames",
+    });
+    const frames = `${STATION}/keystone-frames`;
+    for (const [storeId, definitionId] of [
+      ["ore", "iron-ore"],
+      ["nickel-ore", "nickel-ore"],
+    ])
+      operator("operatorSupplyFactoryLine", {
+        lineId: frames,
+        storeId,
+        definitionId,
+        quantity: 400,
+      });
+    pass(1_000_000n);
+    for (let i = 0; i < 8; i++) pass(HOUR / 4n);
+    // 400 ore are 320 ingots: 40 batches of 10, less what waits in the machines.
+    expect(crate("goods", frames)["metal-frame"]).toBeGreaterThan(380);
+    expect(crate("ore", frames)).toEqual({});
+  });
+});
+
+describe("the hand machines of the hall", () => {
+  const BENCHES = `${STATION}/keystone-benches`;
+  const MACHINE = { lineId: BENCHES, machineId: "smelter" };
+  type Person = ReturnType<typeof visitor>;
+  const once = ({ characterId }: Person) => ({
+    operationId: op(),
+    expectedRevision:
+      db().inventoryState.characterId.find(characterId)!.revision,
+  });
+  const give = (person: Person, goods: Record<string, number>) => {
+    const args = once(person);
+    world.harness.withReducerTx(person.session.auth, (ctx) =>
+      transaction(ctx as any, args, "test", goods, (a) =>
+        changePack(ctx as any, a, goods, "test"),
+      ),
+    );
+  };
+  const order = ({ session }: Person, productId = "iron-ingot") =>
+    as(session, "orderFactoryMachine", { ...MACHINE, productId, batches: 1 });
+  const load = (person: Person, units = 10) =>
+    as(person.session, "loadFactoryMachine", {
+      ...once(person),
+      ...MACHINE,
+      productId: "iron-ore",
+      units,
+    });
+  const collect = (person: Person) =>
+    as(person.session, "unloadFactoryMachine", {
+      ...once(person),
+      ...MACHINE,
+      slot: "out",
+    });
+
+  test("anybody melts their own ore, and nobody else takes the ingots", () => {
+    operator("operatorPlaceFactoryLine", {
+      instanceId: STATION,
+      designId: "keystone-benches",
+    });
+    timers();
+    const ada = visitor("Ada", false, 91.5, 49.9);
+    const bo = visitor("Bo", false, 91.5, 49.9);
+    const [seen] = worldModule.visibleFactoryLines(
+      world.harness.viewContext(ada.session.auth),
+    );
+    expect([seen!.mayOrder, seen!.mayUse]).toEqual([true, true]);
+    give(ada, { "iron-ore": 10 });
+    expect(() => load(ada)).toThrow("Choose what it makes first");
+    order(ada);
+    load(ada);
+    expect(() => order(bo)).toThrow("Somebody else's goods");
+    pass(60_000_000n);
+    expect(() => collect(bo)).toThrow("Somebody else's goods");
+    collect(ada);
+    const ingots = [...db().inventoryItem.by_character.filter(ada.characterId)]
+      .filter(({ definitionId }) => definitionId === "iron-ingot")
+      .reduce((sum, { quantity }) => sum + (quantity ?? 1), 0);
+    expect(ingots).toBe(8);
+    // It is empty again.
+    order(bo);
   });
 });
 

@@ -73,6 +73,8 @@ export interface StationPowerState {
   /** Destroyed equipment. */
   broken: ReadonlySet<string>;
   mode: ShipSystemsMode;
+  /** What production lines draw now, by section, on top of its rooms (#565). */
+  linesW?: ReadonlyMap<string, number>;
 }
 export type StationPowerReason = "breaker" | "no-feed" | "shed";
 export interface StationSectionPower {
@@ -87,6 +89,8 @@ export interface StationPowerSolve {
   /** Part of its demand that each device and load gets, 0..1. */
   supply: Record<string, number>;
   sections: Map<string, StationSectionPower>;
+  /** The coolant loop carries heat away: see `stationCooled`. */
+  cooled: boolean;
   generationW: number;
   /** What the running reactors could give. */
   availableW: number;
@@ -333,6 +337,35 @@ const withCuts = (
       : line,
   );
 
+/** A pump that runs and a whole radiator on one loop of coolant lines. */
+function stationCooled(
+  net: StationPowerNet,
+  state: StationPowerState,
+  supply: Readonly<Record<string, number>>,
+) {
+  const all = net.services.equipment;
+  const pumps = new Set(
+    all
+      .filter(
+        ({ id, component }) =>
+          component.startsWith("coolant-pump.") && (supply[id] ?? 0) >= ENOUGH,
+      )
+      .map(({ id }) => id),
+  );
+  const radiators = new Set(
+    all
+      .filter(
+        ({ id, component }) =>
+          component.startsWith("radiator.") && !state.broken.has(id),
+      )
+      .map(({ id }) => id),
+  );
+  return stationIslands(net, "coolant", state).some(
+    (ids) =>
+      ids.some((id) => pumps.has(id)) && ids.some((id) => radiators.has(id)),
+  );
+}
+
 export function solveStationPower(
   net: StationPowerNet,
   state: StationPowerState,
@@ -350,7 +383,12 @@ export function solveStationPower(
       )
     )
       for (const id of island) fuelled.add(id);
-  const devices = net.devices(state.mode).map((d) => {
+  const linesW = new Map(
+    [...(state.linesW ?? [])].map(([id, w]) => [loadId(id, "services"), w]),
+  );
+  const devices = net.devices(state.mode).map((device) => {
+    const more = linesW.get(device.id);
+    const d = more ? { ...device, demandW: device.demandW + more } : device;
     const starved =
       component.get(d.id)?.startsWith("reactor.") && !fuelled.has(d.id);
     if (broken.has(d.id))
@@ -490,6 +528,7 @@ export function solveStationPower(
     devices: next,
     supply,
     sections,
+    cooled: stationCooled(net, state, supply),
     generationW: result.networks.reduce((sum, n) => sum + n.generationJ, 0),
     availableW: devices.reduce(
       (sum, d) => sum + (after.get(d.id)!.running ? d.generationW : 0),
@@ -505,6 +544,7 @@ export function solveStationPower(
 export interface StationPowerStep {
   atS: number;
   sections: StationPowerSolve["sections"];
+  cooled: boolean;
 }
 /** A station nobody looked at for a week catches up in this many steps at most. */
 const MAX_STEPS = 64;
@@ -536,7 +576,7 @@ export function settleStationPower(
     atS += nextS;
     solve = solveStationPower(net, advanceStationPower(net, state, nextS));
     state = { ...state, devices: solve.devices };
-    steps.push({ atS, sections: solve.sections });
+    steps.push({ atS, sections: solve.sections, cooled: solve.cooled });
     ({ nextS } = solve);
   }
   return { state, solve, atS, steps };
@@ -547,7 +587,9 @@ export function changeStationPower(
   state: StationPowerState,
   nextS: number | undefined,
   elapsedS: number,
-  change: Partial<Pick<StationPowerState, "off" | "cut" | "broken" | "mode">>,
+  change: Partial<
+    Pick<StationPowerState, "off" | "cut" | "broken" | "mode" | "linesW">
+  >,
 ): { state: StationPowerState; solve: StationPowerSolve } {
   const settled = settleStationPower(net, state, nextS, elapsedS),
     now = {

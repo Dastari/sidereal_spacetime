@@ -17,6 +17,7 @@ import {
   ticksBetween,
   ticksToRest,
 } from "./factory-line";
+import { lineDesign } from "./factory-line-designs";
 
 const catalog = manufacturingCatalog();
 const HOUR = 3600 * 20;
@@ -82,6 +83,47 @@ test("catching up gives the same state as running every step", () => {
     expect(shape(jumped)).toEqual(shape(stepped));
     expect(batches(run)).toBe(count);
     expect(run.steps).toBeLessThan(ticks);
+  }
+});
+
+/** A design as an operator places it, with ore in every crate that gives some. */
+function placed(id: string, ore: number) {
+  const { layout, orders, crates } = lineDesign(id)!;
+  return createFloor(
+    catalog,
+    structuredClone(layout),
+    orders,
+    Object.fromEntries(
+      crates.map(({ store, lanes }) => [
+        store,
+        {
+          stock: lanes ? { [lanes[0]![0]!]: ore } : {},
+          capacity: 2000,
+          ...(lanes && { lanes }),
+        },
+      ]),
+    ),
+  );
+}
+test("lines that share belts and jam catch up exactly, without every step", () => {
+  for (const [id, ticks, most] of [
+    ["keystone-frames", HOUR / 2, 0.6],
+    ["keystone-cells", HOUR / 2, 0.8],
+  ] as const) {
+    const stepped = placed(id, 900);
+    const jumped = placed(id, 900);
+    // Away twice: its cooling fails in between, and the batches wait.
+    for (const cooled of [undefined, false, undefined] as const) {
+      for (const { state } of [stepped, jumped]) {
+        if (cooled === false) state.cooled = false;
+        else delete state.cooled;
+      }
+      const count = plain(stepped, ticks);
+      const run = advanceFloor(jumped, ticks, { budget: ticks });
+      expect([id, run.ticks, batches(run)]).toEqual([id, ticks, count]);
+      expect(shape(jumped)).toEqual(shape(stepped));
+      expect(run.steps).toBeLessThan(ticks * most);
+    }
   }
 });
 

@@ -28,6 +28,10 @@ export const factoryLine = table(
   },
   { ...lineColumns, createdMicros: t.u64() },
 );
+const powerTurn = t.object("FactoryPowerTurn", {
+  atMicros: t.u64(),
+  on: t.bool(),
+});
 const runColumns = {
   /** `LineState` of `@sidereal/sim/factory-line`: whole numbers only. */
   stateJson: t.string(),
@@ -45,9 +49,9 @@ export const factoryRun = table(
     /** When the line comes to rest by itself; 0 while nobody has worked it out. */
     restMicros: t.u64(),
     /** Power that came or went after `savedMicros`, oldest first. */
-    turns: t.array(
-      t.object("FactoryPowerTurn", { atMicros: t.u64(), on: t.bool() }),
-    ),
+    turns: t.array(powerTurn),
+    /** The same for the cooling of its machines. */
+    coolTurns: t.array(powerTurn).default([]),
   },
 );
 /** The crates of a line. Whoever changes one brings the line up to date first. */
@@ -110,8 +114,8 @@ export const buildingMetalProjection = t.row("CrateWithMetal", {
   /** `{"iron-ingot":12}` */
   goodsJson: t.string(),
 });
-/** What a line aboard a ship draws, for the power solve of that ship: a small row,
- * so that the solve never reads the line itself. 0 while the line rests. */
+/** What a line draws, for the power solve of its ship or station: a small row, so
+ * that the solve never reads the line itself. 0 while the line rests. */
 export const factoryLoad = table(
   {
     name: "factory_load",
@@ -120,6 +124,7 @@ export const factoryLoad = table(
   },
   {
     lineId: t.string().primaryKey(),
+    /** The ship or the station. */
     shipId: t.string(),
     loadW: t.f64(),
   },
