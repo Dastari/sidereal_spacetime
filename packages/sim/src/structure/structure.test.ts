@@ -25,6 +25,7 @@ import {
   type BuiltStructure,
   type StructureInput,
 } from "./build";
+import { armourBays } from "./armour";
 import { withCockpit } from "./cockpit";
 import { editVessel, PLAYER_PROFILE, type VesselCommand } from "../vessel-edit";
 import { structureOfShip } from "./from-ship";
@@ -701,6 +702,23 @@ it("hangs no light in the air before the teeth when the deck is open", () => {
       .length;
   expect(count("horn.tooth", CUT)).toBe(count("horn.tooth"));
   expect(count("horn.line", CUT)).toBeLessThan(count("horn.line"));
+});
+
+it("joins small bays on a long side to great slabs, and never leaves a gap", () => {
+  for (const length of [101, 173, 239, 429])
+    for (const seed of ["a", "b", "c", "d", "e"]) {
+      const of = (great: boolean) =>
+          armourBays(length, seed, { cargo: length > 160, sign: false, great }),
+        [small, large] = [of(false), of(true)],
+        sum = (bays: typeof small) => bays.reduce((s, { w }) => s + w, 0),
+        slabs = large.filter(({ kind }) => kind === "slab");
+      expect(sum(large)).toBe(sum(small));
+      expect(slabs.length, `${length} ${seed}`).toBeGreaterThan(0);
+      for (const { w } of slabs) expect(w).toBeGreaterThan(80);
+      large.forEach(({ kind }, i) => {
+        if (kind === "slab") expect(large[i + 1]?.kind).not.toBe("slab");
+      });
+    }
 });
 
 it("puts a single small engine between blocks of armour, and leaves its way out free", () => {

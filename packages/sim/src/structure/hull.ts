@@ -24,7 +24,13 @@ import { bendAt, curveAt, mitreOf, roomBehind, SMOOTH, holds } from "./outline";
 import { hullDoor } from "./doors";
 import { belly } from "./belly";
 import { engineHouse, HOUSE_NEEDS } from "./engine-house";
-import { ARMOUR, armourBay, armourBays, armourChin } from "./armour";
+import {
+  ARMOUR,
+  armourBay,
+  armourBays,
+  armourChin,
+  GREAT_SIDE,
+} from "./armour";
 import { cutRim, CUT_RIM } from "./rim";
 import { glazingOf, noseSide } from "./cockpit";
 
@@ -760,6 +766,7 @@ export function hullSides(
         own,
         patched: input.patched,
         steel: input.works === "heavy",
+        checks: !!input.checks && !input.small,
         pod,
       },
       /** Heavy blocks from one mount or corner to the next. */
@@ -808,6 +815,7 @@ export function hullSides(
             const long = !wing && v - u >= 76,
               want = {
                 pod,
+                great: length >= GREAT_SIDE,
                 cargo: !wing && v - u >= 44 && !seen.has(`cargo:${half}`),
                 sign: long && !!input.front && !seen.has(`sign:${half}`),
                 slogan:

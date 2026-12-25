@@ -62,19 +62,22 @@ export function buildStructure(plain: StructureInput): BuiltStructure {
     walls(out, input);
   }
   if (input.patched) return { ...out, layers: out.layers.map(patches(input)) };
-  // Hardly a white block of the larger ships of the Watch fits on so small a roof.
-  if (input.small && input.checks)
-    return { ...out, layers: out.layers.map(whiter) };
+  if (input.checks)
+    return { ...out, layers: out.layers.map(whiter(input.small)) };
   return out;
 }
-/** The plates between the parts on the roof, the brow of the cockpit and the corners
- * wear the bright colour. */
-const whiter = (layer: StructureLayer): StructureLayer =>
-  layer.slot === "primary" &&
-  layer.zone === "outside" &&
-  /^(roof\.(plate|brow)|hull\.(corner|pod))$/.test(layer.part)
-    ? { ...layer, slot: "accent" }
-    : layer;
+/** A ship of the Watch is dark: white posts show where its corners are. Hardly a white
+ * block of the larger ones fits on a small roof: there the plates between the parts and
+ * the brow of the cockpit wear the bright colour too. */
+const whiter =
+  (small = false) =>
+  (layer: StructureLayer): StructureLayer =>
+    layer.slot === "primary" &&
+    layer.zone === "outside" &&
+    (layer.part === "hull.corner" ||
+      (small && /^(roof\.(plate|brow)|hull\.pod)$/.test(layer.part)))
+      ? { ...layer, slot: "accent" }
+      : layer;
 /** Every sixth plate outside is yellow, as if it came from another ship, and on each
  * side one hole was closed with nothing but such plates. Many others are mended. The
  * boards for a name stay plain. */
