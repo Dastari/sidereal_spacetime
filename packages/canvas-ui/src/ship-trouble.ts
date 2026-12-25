@@ -35,7 +35,9 @@ export interface DroneRepair {
   readonly detail: string;
   /** They wait for something. */
   readonly waiting?: boolean;
-  readonly order?: "send" | "resume" | "stop";
+  readonly order?: "send" | "resume" | "stop" | "pay";
+  /** On the button of `pay`: the sum. */
+  readonly price?: string;
 }
 export interface ShipTroubleState {
   readonly drones?: DroneRepair;
@@ -50,7 +52,12 @@ const HEAD = 32,
   WORK = 52,
   MORE = 36,
   ENDED_MS = 2600;
-const ORDERS = { send: "Send", resume: "Go on", stop: "Stop" } as const;
+const ORDERS = {
+  send: "Send",
+  resume: "Go on",
+  stop: "Stop",
+  pay: "Repair",
+} as const;
 /** Rows that fit into a height; the worst always stay. */
 const rowsIn = (count: number, room: number) =>
   count * ROW <= room ? count : Math.max(1, Math.floor((room - MORE) / ROW));
@@ -184,7 +191,8 @@ export function drawShipTrouble(
   if (drones) {
     const { order } = drones,
       send = order && actions.drones,
-      button = send ? buttonWidth(ui, ORDERS[order]) : 0,
+      label = drones.price ?? (order ? ORDERS[order] : ""),
+      button = send ? buttonWidth(ui, label) : 0,
       width = w - 48 - (button && button + 8);
     drawIcon(ui, { x: r.x + 12, y: y + 9, w: 18, h: 18 }, "drone", {
       color: drones.waiting ? palette.gold : palette.blue,
@@ -199,10 +207,12 @@ export function drawShipTrouble(
       drawButton(
         ui,
         "repair-drones",
-        ORDERS[order],
+        label,
         { x: r.x + w - 12 - button, y: y + 3, w: button, h: 36 },
         () => send(order),
-        { description: `${ORDERS[order]}: ${drones.title}` },
+        {
+          description: `${ORDERS[order]}: ${drones.title}${drones.price ? `, ${drones.price}` : ""}`,
+        },
       );
     y += ROW;
   }

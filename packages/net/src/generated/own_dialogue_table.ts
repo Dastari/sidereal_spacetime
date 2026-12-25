@@ -28,4 +28,6 @@ export default __t.row({
   get offer() {
     return __t.option(QuestOfferRow);
   },
+  music: __t.string(),
+  cue: __t.string(),
 });

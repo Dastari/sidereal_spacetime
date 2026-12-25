@@ -146,6 +146,30 @@ test("drones are offered only where there are some, and say what they wait for",
   expect(droneRepair(undefined, bay)?.order).toBe("send");
   expect(droneRepair(undefined, { ...bay, own: false })).toBeUndefined();
 
+  // At a berth the station does it for the sum on the button.
+  const offer = {
+    ...{ stationId: "s", stationName: "Keystone", goods: [], short: [] },
+    ...{ repairs: 9, possible: 9, possibleCredits: 900, seconds: 60 },
+  };
+  const berth = { ...at, docked: true };
+  expect(
+    droneRepair(undefined, {
+      ...berth,
+      offer: { ...offer, affordable: 4, credits: 1340 },
+    }),
+  ).toMatchObject({
+    order: "pay",
+    price: "1,340 cr",
+    detail: "4 of 9 repairs",
+  });
+  // Too poor: they still work with what the player brings.
+  expect(
+    droneRepair(undefined, {
+      ...berth,
+      offer: { ...offer, affordable: 0, credits: 0 },
+    })?.order,
+  ).toBe("send");
+
   const queue = {
     currentStep: 1,
     totalSteps: 5,

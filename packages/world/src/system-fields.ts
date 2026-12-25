@@ -4,6 +4,7 @@
  *
  * It says first what would be different (`dryRun`) and changes nothing then. A map that has these
  * fields stays as it is, so the step can be repeated. The map from before is in `systemMapEdit`.
+ * A new rock that would stand on a ship or on somebody outside is not there for the first days.
  *
  * `removeSystemField` is the way back: it takes one of these fields off the map again.
  */
@@ -96,6 +97,7 @@ function fieldStep(ctx: Context, args: Step, gone?: string) {
         `fields:${args.operationId}`,
         undefined,
         args.dryRun,
+        true,
       )
     : revision;
   db.shipOperatorOperation.insert({

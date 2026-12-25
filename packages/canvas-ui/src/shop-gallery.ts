@@ -7,6 +7,7 @@ import { jobsAt } from "@sidereal/content/station-jobs";
 import { hullPlanProgress } from "@sidereal/sim/hull-plans";
 import {
   SHOP_BUY_LIMIT,
+  STATION_SHOPS,
   shopCurrency,
   shopOffers,
   showroomOffers,
@@ -42,7 +43,7 @@ const worn = (
 });
 /** A shop with local stock and money. Nothing here reaches the game. */
 export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
-  const shop = stationShop(shopId)!;
+  const shop = STATION_SHOPS.find(({ id }) => id === shopId)!;
   const hall = showroomOffers(shop);
   const stock = new Map(shopOffers(shop).map((o) => [wareKey(o), o.full]));
   let balance = shop.faction ? 185 : 2_400;

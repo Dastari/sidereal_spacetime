@@ -7,6 +7,11 @@ import type {
   ShipTrouble,
   ShipTroubleState,
 } from "@sidereal/canvas-ui/ship-trouble";
+import {
+  creditsText,
+  repairsText,
+  type StationRepair,
+} from "@sidereal/canvas-ui/station-repair";
 import type {
   PrefabComponentCatalog,
   ShipPrefabDocumentV1,
@@ -242,10 +247,20 @@ export function droneRepair(
     own: boolean;
     docked: boolean;
     mounts: Iterable<{ component: string }>;
+    /** What the station asks, at one of its berths. */
+    offer?: StationRepair;
   },
 ): DroneRepair | undefined {
   if (!ship.own) return;
   if (!queue) {
+    const { offer } = ship;
+    if (offer?.affordable)
+      return {
+        title: "Station drones",
+        detail: repairsText(offer.affordable, offer.repairs),
+        order: "pay",
+        ...(offer.credits && { price: creditsText(offer.credits) }),
+      };
     // A station lends its drones; away from it the ship needs a bay of its own.
     const bay = Array.from(ship.mounts).some(({ component }) =>
       component.startsWith("drone-bay."),

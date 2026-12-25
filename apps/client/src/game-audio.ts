@@ -5,11 +5,14 @@ import {
   type SoundCue,
   type SoundFrom,
   type SoundState,
+  type TalkStep,
   type WeaponCue,
   type WeaponPlace,
 } from "@sidereal/render/game-sound";
 
 const key = "sidereal.audio.v1";
+/** Off until the owner has decided about the music of conversations. The Music room turns it on. */
+const talkKey = "sidereal.talk-music.v1";
 export const defaults = {
   master: 0.75,
   music: 0.85,
@@ -42,18 +45,24 @@ const menu: SoundState = {
 /** Four volume groups into the master volume and a safety limiter. */
 export function createMixer(ctx: BaseAudioContext) {
   const master = ctx.createGain(),
-    limiter = ctx.createDynamicsCompressor();
+    limiter = ctx.createDynamicsCompressor(),
+    field = ctx.createGain(),
+    pressure = ctx.createGain();
+  // Only the pressure wave bypasses this dip. The effects slider and master still apply.
+  field.connect(master);
+  pressure.connect(master);
   limiter.threshold.value = -6;
   limiter.ratio.value = 10;
   limiter.knee.value = 5;
   master.connect(limiter).connect(ctx.destination);
   const bus = () => {
     const gain = ctx.createGain();
-    gain.connect(master);
+    gain.connect(field);
     return gain;
   };
   return {
     master,
+    wave: { output: pressure, dip: field.gain },
     buses: { music: bus(), ambience: bus(), effects: bus(), ui: bus() },
   };
 }
@@ -62,6 +71,9 @@ export function createGameAudio() {
   let armed = "";
   let previewMusicTrack: string | undefined;
   let questMusicTrack: string | undefined;
+  let talkStep: TalkStep | undefined;
+  let talkAllowed = false;
+  const talkMusic = () => (talkAllowed ? talkStep : undefined);
   let mix = defaults,
     state = menu;
   let graph: ReturnType<typeof connect> | undefined;
@@ -74,16 +86,17 @@ export function createGameAudio() {
   function syncMusicOverride() {
     if (!graph) return;
     const active = activeOverride();
-    if (active) graph.sound.playMusic(active);
+    if (active) graph.sound.playMusic(active, !previewMusicTrack);
     else graph.sound.stopMusic();
   }
   function connect(ctx: AudioContext) {
-    const { master, buses } = createMixer(ctx);
-    const sound = createSoundscape(ctx, buses);
+    const { master, buses, wave } = createMixer(ctx);
+    const sound = createSoundscape(ctx, buses, wave);
     function apply() {
       sound.enableMusic(!mix.muted && mix.master > 0 && mix.music > 0);
       const t = ctx.currentTime;
       master.gain.setTargetAtTime(mix.muted ? 0 : mix.master, t, 0.018);
+      wave.output.gain.setTargetAtTime(mix.effects, t, 0.018);
       for (const id of channels)
         buses[id].gain.setTargetAtTime(mix[id], t, 0.018);
     }
@@ -91,7 +104,8 @@ export function createGameAudio() {
     apply();
     sound.update(state);
     const active = activeOverride();
-    if (active) sound.playMusic(active);
+    if (active) sound.playMusic(active, !previewMusicTrack);
+    sound.talkMusic(talkMusic());
     if (armed) sound.warmWeapon(armed);
     return { ctx, sound, apply };
   }
@@ -178,9 +192,29 @@ export function createGameAudio() {
       if (!previewMusicTrack) syncMusicOverride();
     },
     questMusic: () => questMusicTrack,
+    /** The music of a conversation: call it once for every new page, and without a step when the
+     * talk ends. The same cue again lets its part go on. A piece the library does not have leaves
+     * the place its own music. */
+    setTalkMusic(step: TalkStep | undefined) {
+      talkStep =
+        step && listMusic().some((track) => track.id === step.music)
+          ? step
+          : undefined;
+      graph?.sound.talkMusic(talkMusic());
+    },
+    talkMusicAllowed: () => talkAllowed,
+    allowTalkMusic(on: boolean) {
+      talkAllowed = on;
+      try {
+        if (on) localStorage.setItem(talkKey, "on");
+        else localStorage.removeItem(talkKey);
+      } catch {}
+      graph?.sound.talkMusic(talkMusic());
+    },
     combatMusic: () => audible()?.combatMusic(),
     install() {
       try {
+        talkAllowed = localStorage.getItem(talkKey) === "on";
         mix = normalizeMix(JSON.parse(localStorage.getItem(key) ?? "null"));
       } catch {}
       const events = new AbortController(),
@@ -196,6 +230,7 @@ export function createGameAudio() {
         graph = undefined;
         previewMusicTrack = undefined;
         questMusicTrack = undefined;
+        talkStep = undefined;
         state = menu;
       };
     },
