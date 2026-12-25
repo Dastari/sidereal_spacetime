@@ -17,7 +17,7 @@ import {
   type EvaShipModel,
 } from "./eva";
 import { stationChamber, stationHatches } from "./station-airlock";
-import { padStairs } from "./station-pad";
+import { padStairs, padStand } from "./station-pad";
 import {
   STATION_DOCKING,
   berthFrame,
@@ -40,7 +40,7 @@ export interface BerthedShip {
   shiftM: number;
   /** Where the ship stands, in the station frame. */
   pose: StationPose;
-  model: Pick<EvaShipModel, "entries" | "hull">;
+  model: Pick<EvaShipModel, "entries" | "hull" | "small">;
   /** The ship door the collar is on. */
   entryId: string;
   /** Ship doors that are open now. */
@@ -326,7 +326,7 @@ function standingOnPad(
       floors: [],
       segments: [
         ...hullWalls({ ...ship, openEntries }),
-        ...(way ? padStairs(ship.pose, door).sides : []),
+        ...(way ? padStairs(ship.pose, door, padStand(ship.model)).sides : []),
       ],
     },
   ];

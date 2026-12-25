@@ -31,6 +31,7 @@ import {
   inOwnHangar,
   padMotion,
   padStairs,
+  padStand,
   padTravelM,
 } from "@sidereal/sim/station-pad";
 import {
@@ -282,8 +283,11 @@ function landings(
     const seconds = now - Number(row.phaseMicros) / 1e6,
       own = row.shipId === shipId ? claim : undefined,
       motion = padMotion(row.state, seconds, own?.moveSeconds),
-      aboard = !!own && !visit && actor.shipId === shipId;
+      aboard = !!own && !visit && actor.shipId === shipId,
+      model = (row.shipId && modelOf(db, row.shipId)) || undefined,
+      stand = padStand(model);
     pads.push({
+      topM: stand.topM,
       berthId: row.berthId,
       motion,
       below:
@@ -294,20 +298,23 @@ function landings(
     const stairs = own ? collarExtension(row.state, seconds) : 0,
       door =
         own && stairs === 1 && visit
-          ? modelOf(db, shipId)?.entries.find(({ id }) => id === own.entryId)
+          ? model?.entries.find(({ id }) => id === own.entryId)
           : undefined;
     landed.push({
       shipId: row.shipId,
       berthId: row.berthId,
-      dropM: motion.down * padTravelM(plan, row.berthId),
+      dropM: motion.down * padTravelM(plan, row.berthId, stand),
       struts: motion.struts,
       stairs,
       entryId: own?.entryId ?? "",
       aboard,
       stairM:
         own && door
-          ? padStairs({ x: own.toX, y: own.toY, heading: own.toHeading }, door)
-              .heightM
+          ? padStairs(
+              { x: own.toX, y: own.toY, heading: own.toHeading },
+              door,
+              stand,
+            ).heightM
           : undefined,
     });
   }

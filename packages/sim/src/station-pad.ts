@@ -28,25 +28,40 @@ export const PAD = {
   /** The hatch over the hangar shuts after the pad is down and opens before it goes up (s). */
   hatchSeconds: 3,
   /** The struts come out in the last part of the way to the pad (s). */
-  strutSeconds: 1.5,
+  strutSeconds: 2.4,
   /** Stairs from a ship's door to the hangar floor: a flat step, then down (m). */
   stairTopM: 0.85,
   stairRunM: 3,
   stairHalfM: 0.75,
 } as const;
+/** How a ship stands, by the size of its hull (`structure/landing.ts`). The pad comes up to the feet
+ * of a small one, and its stairs are short and steep. */
+export interface PadStand {
+  topM: number;
+  stairTopM: number;
+  stairRunM: number;
+}
+const LOW: PadStand = { topM: -1.5, stairTopM: 0.55, stairRunM: 1.5 };
+export const padStand = (
+  model: Pick<EvaShipModel, "small"> | undefined,
+): PadStand => (model?.small ? LOW : PAD);
 
 /** Down in its own hangar: not in space, and not on the pad. */
 export const inOwnHangar = (kind: string, phase: string) =>
   kind === "pad" && (phase === "docked" || phase === "releasing");
 
-/** How far the pad sinks: down to the floor of the hangar (m). */
-export function padTravelM(plan: StationPlan, berthId: string) {
+/** How far the pad sinks with a ship: down to the floor of the hangar (m). */
+export function padTravelM(
+  plan: StationPlan,
+  berthId: string,
+  { topM }: PadStand = PAD,
+) {
   const berth = plan.berths.find(({ id }) => id === berthId),
     deck = (room = "") => plan.rooms.find(({ id }) => id === room)?.deck,
     [bay, hangar] = [deck(berth?.room), deck(berth?.hangar)];
   return bay === undefined || hangar === undefined
     ? 0
-    : (bay - hangar) * plan.deckPitchM + PAD.topM;
+    : (bay - hangar) * plan.deckPitchM + topM;
 }
 
 /** The pad, and the opening it sinks through, on the grid of the wing: in the middle of its bay. */
@@ -91,7 +106,10 @@ export function padMotion(
       return {
         down: 0,
         hatch: 1,
-        struts: clamp01((seconds - clampSeconds) / strutSeconds + 1),
+        struts: clamp01(
+          (seconds - clampSeconds) / Math.min(strutSeconds, clampSeconds || 1) +
+            1,
+        ),
       };
     case "sinking":
       return {
@@ -141,8 +159,12 @@ interface Stairs {
   top: StationPoint;
 }
 /** The stairs from the ship's door down to the hangar floor. */
-export function padStairs(pose: StationPose, door: Door): Stairs {
-  const { stairTopM, stairRunM, stairHalfM } = PAD,
+export function padStairs(
+  pose: StationPose,
+  door: Door,
+  { topM, stairTopM, stairRunM }: PadStand,
+): Stairs {
+  const { stairHalfM } = PAD,
     out = rotate(door.normal, pose.heading),
     along = rotate(door.along, pose.heading),
     [hx, hy] = rotate(door.hatch, pose.heading),
@@ -175,9 +197,7 @@ export function padStairs(pose: StationPose, door: Door): Stairs {
         far = d[0]! * out[0] + d[1]! * out[1],
         beside = Math.abs(d[0]! * along[0] + d[1]! * along[1]);
       if (far < -1 || far > stairRunM || beside > stairHalfM + 0.01) return 0;
-      return (
-        -PAD.topM * (1 - clamp01((far - stairTopM) / (stairRunM - stairTopM)))
-      );
+      return -topM * (1 - clamp01((far - stairTopM) / (stairRunM - stairTopM)));
     },
   };
 }

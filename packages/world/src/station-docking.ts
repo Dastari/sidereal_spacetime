@@ -44,6 +44,7 @@ import {
   PAD_SECONDS,
   inOwnHangar,
   padStairs,
+  padStand,
 } from "@sidereal/sim/station-pad";
 import {
   berthBoarding,
@@ -494,6 +495,7 @@ function someoneBetween(
     const stairs = padStairs(
       { x: claim.toX, y: claim.toY, heading: claim.toHeading },
       entry,
+      padStand(binding.eva),
     );
     for (const { visit, x, y } of stationPeople(
       ctx,

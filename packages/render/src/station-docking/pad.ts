@@ -23,6 +23,8 @@ import { solidBuilder, solidMaterial } from "./solids";
 export interface PadNow {
   berthId: string;
   motion: PadMotion;
+  /** Where the feet of the ship on it end, when they are out (m). */
+  topM?: number;
   /** Seen from the hangar below: nothing of the bay, only the plate under the ship. */
   below: boolean;
 }
@@ -235,7 +237,9 @@ export function createPad(
       /** `bayLeft` for who is aboard the ship on it, else 1. */
       left = 1,
     ) {
-      const { down } = now.motion;
+      const { down, struts } = now.motion,
+        topM = PAD.topM + ((now.topM ?? PAD.topM) - PAD.topM) * struts,
+        floorM = PAD.topM - travel;
       // A ship that has asked for the pad sees the leaves open; one that has left sees them shut.
       const most = Number.isFinite(dt) ? dt / PAD.hatchSeconds : 1;
       hatch =
@@ -250,8 +254,8 @@ export function createPad(
         leaves[i]!.position.z = side * end * (1 - part);
       }
       plate.position.y = Math.max(
-        PAD.topM - down * travel,
-        PAD.topM - travel + LIE_M,
+        topM + down * (floorM - topM),
+        floorM + LIE_M,
       );
       const on = {
           above: seen && !now.below && left > 0,

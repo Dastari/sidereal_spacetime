@@ -3402,7 +3402,8 @@ async function buildWorld(
                   doc: of.doc,
                   catalog: of.catalog,
                   struts: ship.struts,
-                  load: ship.dropM > 0 ? 1 : 0,
+                  // The pad comes to its feet: it carries the ship from the first touch.
+                  load: 1,
                   stairs: ship.stairs,
                   door: ship.entryId,
                 },

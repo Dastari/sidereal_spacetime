@@ -16,7 +16,7 @@ import {
   berthPassages,
   withBerthPassages,
 } from "@sidereal/sim/station-berth-floor";
-import { padStairs } from "@sidereal/sim/station-pad";
+import { padStairs, padStand } from "@sidereal/sim/station-pad";
 import { berthedShips, openHatches } from "./station-berths";
 import { deepShipsOf } from "./station-channels";
 import { settleOnWays, stationWaysNow } from "./station-ways";
@@ -67,5 +67,7 @@ export function hangarStairM(
     ),
     door =
       ship?.open && ship.model.entries.find(({ id }) => id === ship.entryId);
-  return door ? padStairs(ship.pose, door).heightM(at) : 0;
+  return door
+    ? padStairs(ship.pose, door, padStand(ship.model)).heightM(at)
+    : 0;
 }

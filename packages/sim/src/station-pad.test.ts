@@ -12,7 +12,11 @@ import {
   landingPadSize,
   type LandingPadClass,
 } from "@sidereal/content/landing-pads";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import {
+  PREFAB_SHIPS,
+  SHIP_PLANS,
+  SMALL_CRAFT,
+} from "@sidereal/content/prefabs";
 import { canOccupyDeck, walkDeckCircle } from "./construction-collision";
 import { evaSolidAt, prefabEvaModel, rotate } from "./eva";
 import { prefabComponentCatalogFor } from "./prefab-catalog";
@@ -38,8 +42,16 @@ import {
   padMotion,
   padRect,
   padStairs,
+  padStand,
   padTravelM,
 } from "./station-pad";
+import { structureOfShip } from "./structure/from-ship";
+import {
+  STRUT_SECONDS,
+  groundUnder,
+  stairsOf,
+  stairsReach,
+} from "./structure/landing";
 import { stationHullModel } from "./station-hull";
 import {
   STATION_BODY_RADIUS_M,
@@ -83,6 +95,24 @@ const longest = (size: LandingPadClass, attach: "face" | "rear") =>
   );
 
 describe("landing pad", () => {
+  it("comes up to the feet of every ship, large or small", () => {
+    const low = [...PREFAB_SHIPS, ...SHIP_PLANS, ...SMALL_CRAFT].map((doc) => {
+      const { small, stairs } = structureOfShip(doc, catalog),
+        model = prefabEvaModel(doc, catalog),
+        stand = padStand(model);
+      expect(!!model.small, doc.id).toBe(!!small);
+      if (stairs) {
+        expect(stand.topM).toBe(groundUnder(!!small) / 16);
+        expect(stand.stairTopM).toBeCloseTo(stairsOf(!!small).landing / 16, 1);
+        expect(stand.stairRunM).toBeCloseTo(stairsReach(!!small) / 16, 1);
+      }
+      // Down, both sizes stand on the same floor.
+      expect(stand.topM - padTravelM(plan, "P1", stand)).toBe(-15);
+      return !!small;
+    });
+    expect(new Set(low).size).toBe(2);
+    expect(PAD.strutSeconds).toBe(STRUT_SECONDS);
+  });
   it("shows a pilot with a reservation the way over the pad with lamps", () => {
     for (const { id, at } of plan.berths.filter(({ kind }) => kind === "pad")) {
       const signals = laneSignals(
@@ -273,7 +303,8 @@ describe("landing pad", () => {
             extra: open.extra,
           })!,
         out = rotate(door.normal, fit.pose.heading),
-        stairs = padStairs(fit.pose, door),
+        stand = padStand(model),
+        stairs = padStairs(fit.pose, door, stand),
         at = (position: StationPoint) => ({
           shipId: "k",
           deckId: stationDeckId("k", -1),
@@ -299,7 +330,7 @@ describe("landing pad", () => {
         canOccupyDeck(frame(), at(stairs.top), STATION_BODY_RADIUS_M),
         doc.id,
       ).toBe(true);
-      expect(stairs.heightM(stairs.top)).toBeCloseTo(-PAD.topM);
+      expect(stairs.heightM(stairs.top)).toBeCloseTo(-stand.topM);
       const foot = steps(stairs.top, out, 24);
       expect(stairs.heightM(foot), doc.id).toBe(0);
       expect(inHangarRoom(station, { deck: -1, x: foot[0], y: foot[1] })).toBe(

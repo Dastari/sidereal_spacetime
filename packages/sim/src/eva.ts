@@ -33,6 +33,7 @@ import {
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { prefabById } from "@sidereal/content/prefabs";
 import { isMaglockBoots } from "@sidereal/content/crew-wardrobe";
 import { prefabComponentDefinition } from "./prefab-deck-objects";
 import type { MassProperties } from "./ifcs";
@@ -191,6 +192,8 @@ export interface EvaShipModel {
   engines?: EvaEngine[];
   /** Corners of everything else that stands on the sides of the hull, such as guns. */
   outside?: P2[];
+  /** A small hull, such as a shuttle or a fighter: it stands lower, on short struts and stairs. */
+  small?: true;
 }
 export interface EvaEngine {
   /** Middle of the face on the hull; from there it reaches aft (m). */
@@ -242,6 +245,8 @@ export function prefabHull(doc: ShipPrefabDocumentV1): EvaHullPart[] {
  * - entries: every exterior door (`edge` mount), airlocks and cargo doors;
  * - the hull: every volume outline (deck hull, pods, wings, plates), solid from both sides.
  */
+/** Widest hull that is small (m); `structure/from-ship.ts` draws by the same measure. */
+const SMALL_BEAM_M = 4;
 export function prefabEvaModel(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
@@ -288,6 +293,13 @@ export function prefabEvaModel(
   }
   entries.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const hull = prefabHull(doc);
+  // As it is drawn: a hull that a player has changed keeps the struts of its plan.
+  const beam = (
+      prefabHull(prefabById(doc.id) ?? doc).find(
+        ({ id }) => id === interior.volume,
+      ) ?? hull[0]
+    )?.outline.outer.map((p) => p[0]),
+    small = !!beam && Math.max(...beam) - Math.min(...beam) <= SMALL_BEAM_M;
   const radiusM = Math.max(
     0,
     ...hull.flatMap(({ outline }) =>
@@ -339,6 +351,7 @@ export function prefabEvaModel(
   });
   const model = {
     ...{ entries, airlocks: entries, hull, radiusM, engines, outside },
+    ...(small && { small }),
   };
   cache.set(doc, model);
   return model;
