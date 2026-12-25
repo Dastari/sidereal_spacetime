@@ -19,6 +19,7 @@ import {
   type ShipPrefabDocumentV1,
   type VolumeGeometry,
 } from "@sidereal/content/ship-prefab";
+import { barrelHeight, clearsOwnHull, type OwnHull } from "./own-hull";
 import { STATION_DOCKING } from "./station-docking";
 import {
   canOccupyDeck,
@@ -30,6 +31,8 @@ import { prefabBedSeats, qualifyPrefabBed } from "./prefab-seats";
 
 type Point = readonly [number, number];
 const BODY_M = 0.3;
+/** How far away the other ship is that a roof gun aims at: near, so the shot points down most. */
+const TARGET_M = 60;
 /** Finds every way at least 0.7 m wide; a single door leaves 0.75 m. Less than a body, so that two
  * free places side by side have nothing between them. */
 const STEP_M = 0.1;
@@ -310,7 +313,9 @@ export function engineExhaustBlocked(
 
 /**
  * Checks whether an exterior weapon mount's firing arc (side gun, fixed roof gun, or roof turret)
- * is blocked by hull volumes or another exterior mount overlapping its Z band.
+ * is blocked. A side gun: by hull volumes or another exterior mount overlapping its Z band. A roof
+ * gun: only by hull that stands higher than its barrels, as the server decides a shot
+ * (`clearsOwnHull`, #815): it fires past every part that a ship carries on its roof.
  */
 export function gunArcBlocker(
   ship: ShipPrefabDocumentV1,
@@ -330,7 +335,8 @@ export function gunArcBlocker(
   let boresightRad: number;
   let arcDeg: number;
   let isTurret = false;
-  let startDist = 0.45;
+  const startDist = 0.45;
+  let barrels: { roofs: OwnHull; heightM: number } | undefined;
 
   if (mount.attach === "face" && isSideGun(spec)) {
     const arc = sideGunArc(
@@ -343,7 +349,6 @@ export function gunArcBlocker(
     origin = arc.at;
     boresightRad = arc.boresightRad;
     arcDeg = arc.arcDeg;
-    startDist = 0.45;
   } else if (mount.attach === "top") {
     const tile = mount.tile
       ? ship.mountTiles?.find((t) => t.id === mount.tile)
@@ -360,9 +365,19 @@ export function gunArcBlocker(
     boresightRad = arc.boresightRad;
     arcDeg = arc.arcDeg;
     isTurret = kind === "turret" || arcDeg >= 360;
-    const rw = placed.rect[2] - placed.rect[0];
-    const rh = placed.rect[3] - placed.rect[1];
-    startDist = Math.max(0.55, Math.hypot(rw, rh) * 0.5 + 0.2);
+    const roofs = geoms.flatMap(({ outline, z }) =>
+      outline ? [{ outline, roofM: z[1] / 16 }] : [],
+    );
+    barrels = {
+      roofs,
+      heightM:
+        Math.max(
+          0,
+          ...roofs
+            .filter(({ outline }) => insideOutline(outline, ...origin))
+            .map(({ roofM }) => roofM),
+        ) + barrelHeight(mount.component, kind),
+    };
   } else {
     return undefined;
   }
@@ -403,9 +418,19 @@ export function gunArcBlocker(
 
   const castRay = (
     angleRad: number,
-  ): { dist: number; kind: "hull" | "mount"; blockerName?: string } | null => {
+  ): { kind: "hull" | "mount"; blockerName?: string } | null => {
     const dx = Math.cos(angleRad);
     const dy = Math.sin(angleRad);
+    if (barrels)
+      return clearsOwnHull(
+        barrels.roofs,
+        origin,
+        barrels.heightM,
+        [dx, dy],
+        TARGET_M,
+      )
+        ? null
+        : { kind: "hull" };
     for (let dist = startDist; dist <= maxDist; dist += 0.25) {
       const px = origin[0] + dx * dist;
       const py = origin[1] + dy * dist;
@@ -426,7 +451,7 @@ export function gunArcBlocker(
             insideOutline(g.outline!, px, py),
         )
       )
-        return { dist, kind: "hull" };
+        return { kind: "hull" };
       const hitMount = activeMounts.find(
         (o) =>
           px >= o.rect[0] &&
@@ -434,7 +459,7 @@ export function gunArcBlocker(
           py >= o.rect[1] &&
           py <= o.rect[3],
       );
-      if (hitMount) return { dist, kind: "mount", blockerName: hitMount.label };
+      if (hitMount) return { kind: "mount", blockerName: hitMount.label };
     }
     return null;
   };
