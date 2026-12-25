@@ -4407,6 +4407,7 @@ export const ShipAutopilot = __t.object("ShipAutopilot", {
   aloneMicros: __t.u64(),
   dock: __t.string(),
   stillMicros: __t.u64(),
+  leaves: __t.bool(),
 });
 export type ShipAutopilot = __Infer<typeof ShipAutopilot>;
 
@@ -7550,6 +7551,7 @@ export type VisibleShipTows = __Infer<typeof VisibleShipTows>;
 
 export const VisibleShipTubes = __t.object("VisibleShipTubes", {});
 export type VisibleShipTubes = __Infer<typeof VisibleShipTubes>;
+
 export const VisibleShipWakeRow = __t.object("VisibleShipWakeRow", {
   id: __t.string(),
   x: __t.f64(),

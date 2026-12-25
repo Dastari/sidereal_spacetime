@@ -377,6 +377,7 @@ export function structureOfShip(
     ...(letters && { name: letters }),
     ...(cockpitOf(doc) && { cockpit: cockpitOf(doc) }),
     ...(hasHood(doc) && { tub: tubOf(doc, catalog) }),
+    ...(doc.role === "Gun platform" && { fort: true }),
     ...(doc.theme === "aurelian" && { crystals: true }),
     ...(doc.theme === "riftjack" && { patched: true }),
     ...(HOLLOWS[doc.theme] && { works: HOLLOWS[doc.theme] }),

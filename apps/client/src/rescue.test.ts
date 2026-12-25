@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { rescueState } from "./rescue";
+import { rescueLook, rescueState } from "./rescue";
 
 const rows = (list: object[] = []) => ({ iter: () => list }) as never;
 const state = (
@@ -27,4 +27,23 @@ it("offers the tow only where it can come", () => {
   expect(state({}, { tow: [{ shipId: "a", endsMicros: 5n }] })!.tow).toEqual({
     atMicros: 5n,
   });
+});
+
+it("covers clothes with the suit, but never the gun, the back or an own space suit", () => {
+  const item = (equipmentSlot: string, definitionId: string) => ({
+    ...{ id: equipmentSlot, look: "gold" },
+    ...{ equipmentSlot, definitionId },
+  });
+  const gun = item("hand", "carbine-standard"),
+    pack = item("back", "backpack"),
+    shirt = item("uniform", "wardrobe-uniform-captain");
+  const seen = rescueLook([gun, pack, shirt, item("", "ore")]);
+  expect(seen).toContain(gun);
+  expect(seen).toContain(pack);
+  expect(seen.map((i) => i.definitionId)).toContain("wardrobe-suit-helmet");
+  expect(seen).not.toContain(shirt);
+  const own = ["body:uniform", "helmet:helmet", "pack:back", "boots:boots"].map(
+    (s) => item(s.split(":")[1]!, `wardrobe-suit-${s.split(":")[0]}`),
+  );
+  expect(rescueLook([gun, ...own])).toEqual([gun, ...own]);
 });

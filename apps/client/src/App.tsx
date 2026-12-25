@@ -108,7 +108,8 @@ import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { nameText } from "@sidereal/canvas-ui/kit";
 import { equipmentAppearance } from "./inventory";
-import { RESCUE_LOOK, rescueState } from "./rescue";
+import { deathChoices } from "@sidereal/canvas-ui/rescue-panel";
+import { rescueLook, rescueState } from "./rescue";
 import {
   createAbilityClock,
   beaconToComeBack,
@@ -1935,14 +1936,11 @@ export default function App({
     [cosmetics, evaSuitRow?.helmetSealed],
   );
   shopLook.current = { look: cosmetics, reducedMotion };
-  // A rescue suit covers what one wears. Others see it so too (`crew-presentation`).
-  const rescueLook =
+  const rescued =
     c &&
     actor &&
     !evaBody &&
-    [...c.db.ownRescueSuit.iter()].some((row) => row.shipId === actor.shipId)
-      ? RESCUE_LOOK
-      : undefined;
+    [...c.db.ownRescueSuit.iter()].some((row) => row.shipId === actor.shipId);
   function saveAppearance(patch: CrewAppearance) {
     const writeEpoch = connectionEpoch.current;
     // Serialize local clicks; authority still rejects stale revisions from other tabs.
@@ -4005,14 +4003,16 @@ export default function App({
     );
   };
   /** Only from the helm: the server flies there from now on, or lets go. */
-  const orderAutopilot = (goal?: { x: number; y: number } | "berth") => {
+  const orderAutopilot = (
+    goal?: { x: number; y: number } | "berth" | "out",
+  ) => {
     const conn = connection.current,
       control = movementControl.current;
     if (
       !conn?.isActive ||
       !control?.canSend(conn) ||
       !live.current.helmIdentity ||
-      (goal && goal !== "berth" && !live.current.cruiseRelation)
+      (typeof goal === "object" && !live.current.cruiseRelation)
     )
       return;
     cruise.cancel();
@@ -4022,11 +4022,15 @@ export default function App({
     void (
       goal === "berth"
         ? conn.reducers.dockShipAutopilot({ sequence })
-        : goal
-          ? conn.reducers.startShipAutopilot({
-              ...{ goalX: goal.x, goalY: goal.y, sequence },
+        : goal === "out"
+          ? conn.reducers.undockShipAutopilot({
+              ...{ sequence, operationId: createOperationId() },
             })
-          : conn.reducers.stopShipAutopilot({ sequence })
+          : goal
+            ? conn.reducers.startShipAutopilot({
+                ...{ goalX: goal.x, goalY: goal.y, sequence },
+              })
+            : conn.reducers.stopShipAutopilot({ sequence })
     ).catch((e) => {
       if (conn !== connection.current || connectionEpoch.current !== epoch)
         return;
@@ -5064,6 +5068,7 @@ export default function App({
   const dockingActions = () => ({
     ...dockingCommands,
     dockByItself: (on: boolean) => orderAutopilot(on ? "berth" : undefined),
+    undockByItself: () => orderAutopilot("out"),
     useGate: gateCommand,
   });
   const pressDocking = (state: DockingPanelState) => {
@@ -6652,8 +6657,11 @@ export default function App({
               }),
             ),
       ...medkitInHand(
-        rescueLook
-          ? equipmentAppearance(rescueLook, { ...wornLook, visorOpen: false })
+        rescued
+          ? equipmentAppearance(rescueLook(inventory.items), {
+              ...wornLook,
+              visorOpen: false,
+            })
           : inventoryAppearance(inventory, wornLook),
         actor && medkitUsers.get(actor.id),
       ),
@@ -7619,6 +7627,22 @@ export default function App({
     const leave = (event: PointerEvent) => {
       if (event.pointerType !== "touch") stop();
     };
+    /** The death screen has a key for each of its choices. */
+    const chooseWhenDead = (action: "interact" | "reload") => {
+      const { vitals, rescue } = live.current.uiState,
+        beacon = vitals?.beacon,
+        taken = deathChoices(beacon, rescue).find((c) => c.action === action);
+      if (!taken) return;
+      void perform(() => {
+        const { reducers } = connection.current!;
+        return taken.choice === "tow"
+          ? reducers.callShipTow({ call: true })
+          : reducers.comeBackAtBeacon({
+              gearId: beacon!.id,
+              yes: !beacon!.chosen,
+            });
+      });
+    };
     /** Every key, button and finger arrives here as an action. Returns true
      * when it did something. */
     const act = ({ id, down, repeat, source, stick }: ActionPress) => {
@@ -7749,14 +7773,13 @@ export default function App({
           return once(() => setCombatEnabled((v) => !v));
         case "interact":
           return once(() => {
-            const { vitals, rescue } = live.current.uiState;
-            if (vitals?.state !== "dead") return void interact();
-            // The only thing to do on the death screen.
-            if (rescue?.tow === "offer")
-              void perform(() =>
-                connection.current!.reducers.callShipTow({ call: true }),
-              );
+            if (live.current.uiState.vitals?.state !== "dead")
+              return void interact();
+            chooseWhenDead("interact");
           });
+        case "reload":
+          if (live.current.uiState.vitals?.state !== "dead") return;
+          return once(() => chooseWhenDead("reload"));
       }
     };
     const blur = () => {
@@ -7955,6 +7978,7 @@ export default function App({
         !down ||
         repeat ||
         live.current.uiState.seated ||
+        live.current.uiState.vitals?.state === "dead" ||
         entryBlocked.current ||
         loadingRef.current ||
         !live.current.combatEnabled ||

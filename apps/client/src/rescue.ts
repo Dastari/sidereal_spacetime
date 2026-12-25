@@ -1,15 +1,31 @@
 import type { DbConnection } from "@sidereal/net";
-import { RESCUE_SUIT_LOOK } from "@sidereal/content/crew-wardrobe";
+import { inRescueSuit } from "@sidereal/content/crew-wardrobe";
 import type { RescueState } from "@sidereal/canvas-ui/rescue-panel";
-import { equippedItems } from "./crewmates";
 
 type Rows<K extends keyof DbConnection["db"]> = {
   iter(): Iterable<
     DbConnection["db"][K] extends { iter(): Iterable<infer R> } ? R : never
   >;
 };
-/** A rescue suit covers what its wearer has on. Others see the same (`crew-presentation`). */
-export const RESCUE_LOOK = equippedItems(RESCUE_SUIT_LOOK);
+/** The own worn items as they show in a rescue suit. Others see the same (`crew-presentation`). */
+export function rescueLook<
+  Item extends {
+    readonly equipmentSlot: string;
+    readonly definitionId: string;
+  },
+>(items: readonly Item[]) {
+  const worn = items.filter((item) => item.equipmentSlot),
+    look = inRescueSuit(
+      Object.fromEntries(worn.map((i) => [i.equipmentSlot, i.definitionId])),
+    );
+  return Object.entries(look).map(
+    ([equipmentSlot, definitionId]) =>
+      worn.find(
+        (i) =>
+          i.equipmentSlot === equipmentSlot && i.definitionId === definitionId,
+      ) ?? { equipmentSlot, definitionId },
+  );
+}
 
 /** What the picture says about a ship without air, or nothing while there is air (#1563). */
 export function rescueState(

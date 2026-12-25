@@ -121,8 +121,8 @@ import EvaSetSuitReducer from "./eva_set_suit_reducer";
 import EvaToggleMaglockReducer from "./eva_toggle_maglock_reducer";
 import ExchangeSuitLockerReducer from "./exchange_suit_locker_reducer";
 import ExplainRuleReducer from "./explain_rule_reducer";
-import FillCanisterFromShipReducer from "./fill_canister_from_ship_reducer";
 import FieldBenchReducer from "./field_bench_reducer";
+import FillCanisterFromShipReducer from "./fill_canister_from_ship_reducer";
 import FillQuantumTankReducer from "./fill_quantum_tank_reducer";
 import FireShipMountAtReducer from "./fire_ship_mount_at_reducer";
 import FireWeaponReducer from "./fire_weapon_reducer";
@@ -304,6 +304,7 @@ import TransferLiquidReducer from "./transfer_liquid_reducer";
 import TransferRepairStockReducer from "./transfer_repair_stock_reducer";
 import TransferScopedCargoItemReducer from "./transfer_scoped_cargo_item_reducer";
 import UndockShipReducer from "./undock_ship_reducer";
+import UndockShipAutopilotReducer from "./undock_ship_autopilot_reducer";
 import UnequipInventoryItemReducer from "./unequip_inventory_item_reducer";
 import UnloadFactoryMachineReducer from "./unload_factory_machine_reducer";
 import UnsocketShipComponentReducer from "./unsocket_ship_component_reducer";
@@ -2223,8 +2224,8 @@ const reducersSchema = __reducers(
   __reducerSchema("eva_toggle_maglock", EvaToggleMaglockReducer),
   __reducerSchema("exchange_suit_locker", ExchangeSuitLockerReducer),
   __reducerSchema("explain_rule", ExplainRuleReducer),
-  __reducerSchema("fill_canister_from_ship", FillCanisterFromShipReducer),
   __reducerSchema("field_bench", FieldBenchReducer),
+  __reducerSchema("fill_canister_from_ship", FillCanisterFromShipReducer),
   __reducerSchema("fill_quantum_tank", FillQuantumTankReducer),
   __reducerSchema("fire_ship_mount_at", FireShipMountAtReducer),
   __reducerSchema("fire_weapon", FireWeaponReducer),
@@ -2406,6 +2407,7 @@ const reducersSchema = __reducers(
   __reducerSchema("transfer_repair_stock", TransferRepairStockReducer),
   __reducerSchema("transfer_scoped_cargo_item", TransferScopedCargoItemReducer),
   __reducerSchema("undock_ship", UndockShipReducer),
+  __reducerSchema("undock_ship_autopilot", UndockShipAutopilotReducer),
   __reducerSchema("unequip_inventory_item", UnequipInventoryItemReducer),
   __reducerSchema("unload_factory_machine", UnloadFactoryMachineReducer),
   __reducerSchema("unsocket_ship_component", UnsocketShipComponentReducer),

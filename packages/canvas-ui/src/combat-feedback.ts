@@ -20,7 +20,7 @@ import { drawIcon } from "./kit/display/icon";
 import { buttonWidth, drawButton } from "./kit/display/button";
 import { actionText, drawText, nameText } from "./kit/display/text";
 import { drawImpact } from "./glass-controls";
-import { drawRescue, type RescueState } from "./rescue-panel";
+import { deathChoices, drawRescue, type RescueState } from "./rescue-panel";
 import { contextHudRects } from "./action-bar";
 import { CanvasUI, palette } from "./toolkit";
 
@@ -318,16 +318,11 @@ export function createCombatFeedback(
         color: palette.muted,
         width: room,
       });
-      if (state.rescue)
-        drawRescue(
-          ui,
-          { x: r.x, y: r.y + r.h + 8, w: r.w },
-          state.rescue,
-          true,
-          callTow,
-          wallMicros(),
-        );
-      const { beacon } = vitals;
+      const { beacon } = vitals,
+        key = (choice: "beacon" | "tow") =>
+          deathChoices(beacon, state.rescue).find((c) => c.choice === choice)
+            ?.action;
+      let y = r.y + r.h + 8;
       if (beacon) {
         const label = beacon.chosen
             ? "Come back as usual, with full health"
@@ -335,22 +330,35 @@ export function createCombatFeedback(
                 "Come back with half health at the beacon of",
                 beacon.name,
               ),
-          wide = Math.min(w - 32, buttonWidth(ui, label));
+          hint = { action: key("beacon")! },
+          wide = Math.min(w - 32, buttonWidth(ui, label, { hint }));
         drawButton(
           ui,
           "come-back-at-beacon",
           label,
-          { x: (w - wide) / 2, y: r.y + r.h + 10, w: wide, h: 44 },
+          { x: (w - wide) / 2, y, w: wide, h: 44 },
           () => comeBackAt?.(beacon.id, !beacon.chosen),
           {
             align: "center",
             fontSize: 16,
+            hint,
             variant: beacon.chosen ? "secondary" : "primary",
             disabled: !state.connected || !comeBackAt,
             reason: "Waiting for the connection.",
           },
         );
+        y += 52;
       }
+      if (state.rescue)
+        drawRescue(
+          ui,
+          { x: r.x, y, w: r.w },
+          state.rescue,
+          true,
+          callTow,
+          wallMicros(),
+          { hint: key("tow"), elsewhere: beacon?.chosen },
+        );
       // Keep the countdown ticking until the server respawns the character.
       animating = true;
     }

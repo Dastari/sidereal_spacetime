@@ -60,6 +60,7 @@ import {
   shipsDockedTo,
   updateShipWorldPose,
   writeReceipt,
+  releaseSticks,
   zeroShipPilotInputs,
 } from "./eva-docking";
 import { recordLifecycleEvent } from "./lifecycle";
@@ -803,7 +804,8 @@ function stepClaim(
         t > 0 && !free ? clampPose(push, t) : still(target),
       );
       if (t >= (free ? 0 : push.seconds)) {
-        zeroShipPilotInputs(ctx, claim.shipId);
+        // "Undock for me" flies on from here.
+        releaseSticks(ctx, claim.shipId);
         save(ctx, claim, { phase: "departing", phaseMicros: now(ctx) });
       }
       return;

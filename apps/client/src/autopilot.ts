@@ -12,8 +12,8 @@ export type ShipOrder = {
   stage: string;
   reason: string;
 };
-/** Stages beside those of a flight to a point: into a berth, and to a stop. */
-type OwnStage = "Docking" | "Waiting" | "Stopping";
+/** Stages beside those of a flight to a point: into a berth or out of it, and to a stop. */
+type OwnStage = "Docking" | "Undocking" | "Waiting" | "Stopping";
 /** How long the helm trusts its own command before the server has answered it. */
 const ANSWER_MS = 3000;
 
@@ -102,7 +102,7 @@ export function autopilotLine(
   const place = places
     .filter((at) => distance(at) <= NEAR_PLACE_M)
     .sort((a, b) => distance(a) - distance(b))[0];
-  if (order.stage === "Docking" || order.stage === "Waiting")
+  if (/^(Docking|Undocking|Waiting)$/.test(order.stage))
     return [place?.name, order.stage].filter(Boolean).join(" · ");
   const left =
     envelope &&
@@ -111,6 +111,11 @@ export function autopilotLine(
 }
 /** The pilot did this, or the docking panel says it, so it needs no notice. */
 const QUIET = ["Stopped", "Manual control", "Docked"];
+/** It ended because it did what it was asked to. */
+const DONE: Record<string, string> = {
+  Arrived: "The ship has stopped.",
+  "Clear of the station": "The pilot has the ship.",
+};
 /** For everybody aboard: hits during the flight, and why it ended. */
 export function createAutopilotNotice() {
   let shipId: string | undefined,
@@ -138,8 +143,8 @@ export function createAutopilotNotice() {
     flying = false;
     return ended
       ? {
-          title: ended === "Arrived" ? "Arrived" : "Autopilot ended",
-          lines: [ended === "Arrived" ? "The ship has stopped." : `${ended}.`],
+          title: DONE[ended] ? ended : "Autopilot ended",
+          lines: [DONE[ended] ?? `${ended}.`],
           seconds: 8,
         }
       : undefined;
