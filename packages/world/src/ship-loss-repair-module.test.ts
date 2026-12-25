@@ -1,5 +1,6 @@
 /** Broken ships and how one person alone gets them going again (#422), on the real module. */
 import { expect, test } from "vitest";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { HOME_SYSTEM } from "@sidereal/content/star-systems";
 import { PATCHED_PART_SHARE } from "@sidereal/sim/hand-repair";
 import {
@@ -13,6 +14,7 @@ import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PIN } from "./prefab-ship-pins";
 import { shipPrefabBinding } from "./ship-logic";
 import { isShipLost } from "./ship-lost";
+import { stepRescueSuits } from "./rescue-suit";
 import { shipMotionOf } from "./ship-motion";
 import { TOW_MICROS } from "./ship-tow";
 import { applyShipVoxelDamage } from "./ship-voxel-damage";
@@ -216,4 +218,67 @@ test("a tow brings a ship without power to a berth, also in the home system", ()
   };
   expect(at.systemId).toBe(HOME_SYSTEM);
   expect(Math.hypot(at.x, at.y)).toBeLessThan(5000);
+});
+
+test("who wakes up in a ship without air lives there until a tow moors it at a station (#1563)", () => {
+  const s = wren(),
+    call = () =>
+      s.act((ctx) => worldModule.callShipTow(ctx, { call: true } as never)),
+    state = () => s.db.characterVitals.characterId.find(s.characterId)?.state;
+  s.server((ctx) => {
+    ctx.db.stationPlanHost.insert({
+      stationId: "station-near",
+      planId: KEYSTONE_PLAN.id,
+      planRevision: KEYSTONE_PLAN.revision,
+      factionId: "",
+      updatedMicros: 0n,
+      name: "Near",
+      systemId: HOME_SYSTEM,
+      x: 9000,
+      y: 9000,
+      heading: 0.4,
+      stage: "public",
+      revision: 1n,
+    } as never);
+    const row = ctx.db.shipWorldMotion.shipId.find(s.shipId);
+    ctx.db.shipWorldMotion.shipId.update({ ...row, x: 9300, y: 9000 });
+    for (let k = 0; k < 16; k++)
+      applyShipVoxelDamage(ctx, s.shipId, {
+        ...{ deckIndex: 0, x: 3.4, y: 1 + k / 16, z: 1.2 },
+        ...{ radiusM: 0.03, damage: 1, maxCells: 1 },
+      });
+  });
+  s.standAt(1, 1);
+  for (let i = 0; i < 90 && state() !== "dead"; i++)
+    s.stepWorldTicks(1, 1_000_000n);
+  expect(state()).toBe("dead");
+  // The death screen may call the tow.
+  call();
+  s.stepWorldTicks(10, 1_000_000n);
+  expect(state()).toBe("active");
+  expect(s.db.rescueSuit.characterId.find(s.characterId)!.shipId).toBe(
+    s.shipId,
+  );
+  s.stepWorldTicks(60, 1_000_000n);
+  expect(state()).toBe("active");
+
+  s.stepWorldTicks(125, 1_000_000n);
+  expect(s.db.shipTow.shipId.find(s.shipId)).toBeFalsy();
+  expect(s.db.stationBerthClaim.shipId.find(s.shipId)).toMatchObject({
+    stationId: "station-near",
+    phase: "docked",
+  });
+  expect(() => call()).toThrow("Undock first");
+  // It is a state of this ship and nothing to take along.
+  s.server((ctx) => {
+    for (const row of [
+      ...ctx.db.prefabCompartmentAtmosphere.by_ship.filter(s.shipId),
+    ])
+      ctx.db.prefabCompartmentAtmosphere.id.update({
+        ...row,
+        pressureKpa: 101,
+      });
+    stepRescueSuits(ctx);
+  });
+  expect([...s.db.rescueSuit.iter()]).toEqual([]);
 });

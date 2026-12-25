@@ -3301,6 +3301,9 @@ export type OwnResaleOffer = __Infer<typeof OwnResaleOffer>;
 export const OwnResaleOffers = __t.object("OwnResaleOffers", {});
 export type OwnResaleOffers = __Infer<typeof OwnResaleOffers>;
 
+export const OwnRescueSuit = __t.object("OwnRescueSuit", {});
+export type OwnRescueSuit = __Infer<typeof OwnRescueSuit>;
+
 export const OwnResearch = __t.object("OwnResearch", {});
 export type OwnResearch = __Infer<typeof OwnResearch>;
 
@@ -3858,6 +3861,18 @@ export const RepairBayStatus = __t.object("RepairBayStatus", {
   pace: __t.string(),
 });
 export type RepairBayStatus = __Infer<typeof RepairBayStatus>;
+
+export const RescueSuit = __t.object("RescueSuit", {
+  characterId: __t.string(),
+  shipId: __t.string(),
+});
+export type RescueSuit = __Infer<typeof RescueSuit>;
+
+export const RescueSuitReading = __t.object("RescueSuitReading", {
+  characterId: __t.string(),
+  shipId: __t.string(),
+});
+export type RescueSuitReading = __Infer<typeof RescueSuitReading>;
 
 export const ResearchJob = __t.object("ResearchJob", {
   characterId: __t.string(),

@@ -277,6 +277,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownEvaSuit: "eva",
     ownShipGravity: "eva",
     ownExposure: "eva",
+    ownRescueSuit: "eva",
     ownShipDockingLinks: "eva",
     ownDockedBoardingRequests: "eva",
     visibleShipDockingLinks: "eva",

@@ -11,6 +11,7 @@
  *   aboard their own ship at its trusted spawn point on the bound deck (where prefab assignment
  *   boards a character), searched in fixed rings for a free supported spot; otherwise, e.g. with
  *   no ship, as a passenger, or with the spawn blocked, in place on the current ship. Full health.
+ * - Aboard a ship with a room without air they wake in a rescue suit (`rescue-suit`, #1563).
  * - Nothing is dropped: inventory, equipment and personal containers are never touched here.
  *
  * Every step is idempotent: a respawn only happens for a stored dead row, and writes an alive row.
@@ -42,6 +43,7 @@ import { leaveTalk } from "./rules/dialogues";
 import { questFails } from "./rules/quests";
 import { leaveReactions } from "./rules/reactions";
 import { leaveScene } from "./rules/scenes";
+import { giveRescueSuit } from "./rescue-suit";
 import { releaseTractorBeamForCharacter } from "./tractor-beam";
 import { shipMotionOf } from "./ship-motion";
 
@@ -303,6 +305,7 @@ export function respawnCharacter(ctx: Context, characterId: string) {
     state: "active",
   });
   restoreEvaSuitOnRespawn(ctx, characterId);
+  giveRescueSuit(ctx, characterId);
   // System-origin: the respawn timer, not a player, brings the character back.
   recordLifecycleEvent(
     ctx,

@@ -296,29 +296,47 @@ function chooseBerth(
   }
 }
 
-/** Moor a ship that was made just now at a free berth with a way in on foot, without a flight there.
- * Returns the berth, or undefined when none is free that fits it. */
-export function moorNewShip(
+/** A free berth with a way in on foot for a ship that need not fly there, as a claim that nobody has
+ * made yet. */
+export function berthReadyFor(
+  ctx: Context,
+  host: Host,
+  shipId: string,
+  characterId: string,
+): BerthClaim | undefined {
+  const plan = planOf(ctx.db, host),
+    binding = shipPrefabBinding(ctx.db, shipId);
+  if (!plan || !binding || isAttacker(ctx, host.stationId, shipId)) return;
+  const claim = freshClaim(ctx, shipId, characterId, host.stationId, ""),
+    fit = chooseBerth(ctx, host, plan, claim, binding);
+  return fit && reserve(ctx, claim, fit);
+}
+/** Put a ship in this system at its berth at once: a new one, or one that was towed. Returns the berth,
+ * or undefined when none is free that fits it. */
+export function moorShip(
   ctx: Context,
   host: Host,
   shipId: string,
   characterId: string,
 ): string | undefined {
-  const plan = planOf(ctx.db, host),
-    binding = shipPrefabBinding(ctx.db, shipId),
-    motion = shipMotionOf(ctx.db, shipId);
-  if (!plan || !binding || !motion) return;
-  const claim = freshClaim(ctx, shipId, characterId, host.stationId, "");
-  const fit = chooseBerth(ctx, host, plan, claim, binding);
-  if (!fit) return;
+  const motion = shipMotionOf(ctx.db, shipId),
+    claim = motion && berthReadyFor(ctx, host, shipId, characterId);
+  if (!claim) return;
+  // What it had asked for elsewhere is over.
+  ctx.db.stationBerthClaim.shipId.delete(shipId);
   ctx.db.stationBerthClaim.insert({
-    ...reserve(ctx, claim, fit),
+    ...claim,
     phase: "docked",
     expiresMicros: 0n,
   });
-  hold(ctx, host, motion, still(fit.pose));
+  hold(
+    ctx,
+    host,
+    motion,
+    still({ x: claim.toX, y: claim.toY, heading: claim.toHeading }),
+  );
   wakeShip(ctx.db, shipId);
-  return fit.berthId;
+  return claim.berthId;
 }
 
 // ------------------------------------------------------------------ reducers
