@@ -4,12 +4,8 @@
  */
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
-import {
-  GUN_LOCKER_DESIGN,
-  GUN_LOCKER_RACK,
-  gunLockerLooks,
-  placesInGunLocker,
-} from "@sidereal/sim/gun-locker";
+import { GUN_LOCKER_DESIGN, gunLockerLooks } from "@sidereal/sim/gun-locker";
+import { FITTED_STORAGE, placesInFitting } from "@sidereal/sim/fitted-storage";
 import { parseContainerSlotPolicy } from "@sidereal/sim/inventory-slot-policy";
 import { storagePlaceDesign } from "@sidereal/sim/prefab-cargo-sockets";
 import { visitedDeck } from "./interior-visibility";
@@ -17,20 +13,22 @@ import { visitedDeck } from "./interior-visibility";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 
-/** A locker from before it had places gets them with the first move after which
- * all of its contents have one. Until then it keeps its box and what is in it. */
-export function fitGunLocker(ctx: Context, containerId: string) {
+/** A gun or suit locker from before it had places gets them with the first move after
+ * which all of its contents have one. Until then it keeps its box and what is in it. */
+export function fitLocker(ctx: Context, containerId: string) {
   const { db } = ctx,
-    scope = db.inventoryContainerScope.containerId.find(containerId);
+    scope = db.inventoryContainerScope.containerId.find(containerId),
+    fitting =
+      scope && FITTED_STORAGE[storagePlaceDesign(scope.placedObjectId) ?? ""];
   if (
     scope?.rootKind !== "instance" ||
-    storagePlaceDesign(scope.placedObjectId) !== GUN_LOCKER_DESIGN ||
+    !fitting ||
     db.inventoryContainerSlotPolicy.containerId.find(containerId)
   )
     return;
   const box = db.inventoryContainer.id.find(containerId)!,
     items = [...db.inventoryItem.by_container.filter(containerId)],
-    places = placesInGunLocker(items);
+    places = placesInFitting(fitting, items);
   // Other sizes and limits belong to a locker that was set up for something else.
   if (!places || box.kind !== "grid") return;
   for (const { id, x, y, rotated } of places) {
@@ -47,7 +45,7 @@ export function fitGunLocker(ctx: Context, containerId: string) {
         revision: m.revision + 1n,
       });
   }
-  const { width, height, maxMassKg, policy } = GUN_LOCKER_RACK;
+  const { width, height, maxMassKg, policy } = fitting;
   db.inventoryContainer.id.update({ ...box, width, height, maxMassKg });
   db.inventoryContainerScope.containerId.update({
     ...scope,
