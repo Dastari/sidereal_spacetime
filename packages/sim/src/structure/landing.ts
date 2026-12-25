@@ -306,7 +306,7 @@ export function strutHousing(
       "along",
       [-half + 1.4, half - 1.4],
       [front, back],
-      [p0[1] - 1, pod + 4],
+      [p0[1] - 1, pod + 2.3],
       { soft: SOFT, cut: 2, skin: "plain" },
     );
     for (const s of [-1, 1])
@@ -344,11 +344,12 @@ export function strutHousing(
       "along",
       slab(wide(1.5)[1]!, wide(1.5)[2]!, 0, 0.25, 0.3, 0.7),
       [(u[0] + u[1]) / 2 - 0.5, (u[0] + u[1]) / 2 + 0.5],
-      { skip: "" },
+      { skip: "<>", hide: [1, 2, 3] },
     );
   }
-  for (const s of [-1, 1] as const) doorLayers(pen, STRUTS[size], s, 0, SHUT);
-  lowerDoor(pen, STRUTS[size], 0, SHUT);
+  for (const s of [-1, 1] as const)
+    doorLayers(pen, STRUTS[size], s, 0, SHUT, "service");
+  lowerDoor(pen, STRUTS[size], 0, SHUT, "service");
 }
 /** One leaf of the door in the slope. `s`: the side of its hinge. */
 function doorLayers(
@@ -357,13 +358,14 @@ function doorLayers(
   s: -1 | 1,
   a: number,
   b: number,
+  role: "service" | "leaf" = "leaf",
 ) {
   const w = half - CHEEK,
     u: Range = s < 0 ? [-w + 0.15, -0.12] : [0.12, w - 0.15],
     [p, q] = [house[1], house[2]];
   pen.prism(
     "gear.door",
-    "leaf",
+    role,
     "primary",
     "along",
     slab(p, q, a, b, 0.02, 0.98),
@@ -383,16 +385,23 @@ function doorLayers(
     slab(p, q, b, b + 0.05, 0.12, 0.88),
     edge,
     {
-      skip: "",
+      skip: "<>",
+      hide: [1, 2, 3],
       skin: "plain",
     },
   );
 }
-function lowerDoor(pen: Pen, { house, half }: Strut, a: number, b: number) {
+function lowerDoor(
+  pen: Pen,
+  { house, half }: Strut,
+  a: number,
+  b: number,
+  role: "service" | "leaf" = "leaf",
+) {
   const w = half - CHEEK;
   pen.prism(
     "gear.door",
-    "leaf",
+    role,
     "primary",
     "along",
     slab(house[2], house[3], a, b, 0.02, 0.62),
@@ -894,7 +903,7 @@ export function stairsHousing(
     z: Range = [top - 4.6, top + 0.5];
   pen.box(
     "gear.cheek",
-    "leaf",
+    "service",
     "secondary",
     "across",
     [-half - 3, half + 3],
@@ -904,21 +913,21 @@ export function stairsHousing(
   );
   pen.box(
     "gear.door",
-    "leaf",
+    "service",
     "primary",
     "across",
     [-half, half],
-    [-7.4, -6.9],
+    [-7.4, -6],
     z,
     { soft: FINE, skip: ">", skin: "rail" },
   );
   pen.box(
     "gear.mark",
-    "leaf",
+    "paint",
     "accent",
     "across",
     [-half * 0.4, half * 0.4],
-    [-7.5, -7.4],
+    [-7.46, -7.4],
     [z[0] + 1.6, z[1] - 1.6],
     { skip: ">", skin: "plain" },
   );

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { prefabById } from "@sidereal/content/prefabs";
 import { SHIP_STRUTS } from "@sidereal/content/ship-landing";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { buildStructure } from "./build";
 import { structureOfShip } from "./from-ship";
 import {
   groundUnder,
@@ -113,6 +114,17 @@ describe("struts and stairs", () => {
         middle = (Math.min(...xs) + Math.max(...xs)) / 2;
       expect(places.length, id).toBeGreaterThanOrEqual(4);
       expect(input.stairs, id).toHaveLength(1);
+      // Moving leaves are not drawn with the hull; the shut doors are.
+      const shut = buildStructure(input).layers.filter(({ part }) =>
+        part.startsWith("gear."),
+      );
+      expect(layerErrors(shut), id).toEqual([]);
+      expect(
+        shut.filter(
+          ({ part, role }) => part === "gear.door" && role !== "leaf",
+        ),
+        id,
+      ).toHaveLength(places.length * 3 + 1);
       expect(Math.min(...places.map(([, x]) => x)), id).toBeLessThan(middle);
       expect(Math.max(...places.map(([, x]) => x)), id).toBeGreaterThan(middle);
       for (const { size, frame } of input.struts!) {
