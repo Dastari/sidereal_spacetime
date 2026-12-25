@@ -6,6 +6,26 @@ import { stationStructure } from "@sidereal/sim/station-structure";
 import type { stationPlayer } from "./station-smoke";
 import { tables } from "../packages/net/src/generated";
 
+/**
+ * Speaks to somebody within reach. An earlier step shot at the Watch, so the alarm of the station may
+ * still be on. Everybody says so once, and then has time for the player.
+ */
+export async function greet(
+  p: Awaited<ReturnType<typeof stationPlayer>>,
+  wait: Parameters<typeof stationPlayer>[1],
+  npcId: string,
+) {
+  const { reducers, db } = p.c,
+    talk = () => [...db.ownDialogue.iter()][0];
+  await reducers.startTalk({ npcId });
+  await wait(() => talk()?.npcId === npcId, `a talk with ${npcId}`);
+  if (!talk()!.choices.some((c) => c.text === "I will stay clear.")) return;
+  await reducers.endTalk({});
+  await wait(() => !talk(), "told of the alarm");
+  await reducers.startTalk({ npcId });
+  await wait(() => talk()?.npcId === npcId, `${npcId} after the warning`);
+}
+
 /** The player stands on a deck of the station. */
 export async function talkSmoke(
   p: Awaited<ReturnType<typeof stationPlayer>>,
@@ -35,15 +55,7 @@ export async function talkSmoke(
   await wait(() => ready, "talks read");
   await assert.rejects(reducers.startTalk({ npcId: npc.id }), /closer/);
   await stand(1.8);
-  await reducers.startTalk({ npcId: npc.id });
-  await wait(() => !!talk(), "somebody answers");
-  // The step before this one shot at the Watch, so the alarm may still be on. People say that once.
-  if (!talk()!.choices.some((c) => c.kind === "ask")) {
-    await reducers.endTalk({});
-    await wait(() => !talk(), "told of the alarm");
-    await reducers.startTalk({ npcId: npc.id });
-    await wait(() => !!talk(), "they answer after the warning");
-  }
+  await greet(p, wait, npc.id);
   const hello = talk()!;
   assert.equal(hello.npcId, npc.id);
   assert(!/\{(player|speaker)\}/.test(hello.text), "names are filled in");
