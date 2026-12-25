@@ -129,7 +129,11 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
           fuel[who].push(read(who, "ownShipPropellant"));
         guestTanks.push(read("guest", "ownShipTanks"));
 
-        const [mine, theirs] = power.map((row) => ({ ...row, tick: "" }));
+        // The networks have the names of parts, which a guest may not see (#493).
+        const [mine, theirs] = [
+          { ...power[0], tick: "", networksJson: "[]" },
+          { ...power[1], tick: "" },
+        ];
         if (json(mine) !== json(theirs)) untrue.push(`${what}: power figures`);
         guestPower.push({ ...power[1], figures: json(theirs) });
       }
