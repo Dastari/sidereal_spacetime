@@ -253,21 +253,17 @@ const chargeSteps = (energyJ: number, capacityJ: number, steps: number) =>
     ? 0
     : (Math.max(1, Math.round((energyJ / capacityJ) * steps)) / steps) *
       capacityJ;
-/** What the cards, the lamps on the batteries and the helm show of a ship's power. `now` writes a
+/** What the cards, the lamps on the batteries and the helm show of a ship's stores. `now` writes a
  * change at once; otherwise it waits for the ship's own tick of the second. */
 export function savePowerMeter(
   db: object,
   shipId: string,
-  power: {
-    stores: readonly {
-      energyJ: number;
-      capacityJ: number;
-      flowW: number;
-      reserve: boolean;
-    }[];
-    generationW: number;
-    demandW: number;
-  },
+  stores: readonly {
+    energyJ: number;
+    capacityJ: number;
+    flowW: number;
+    reserve: boolean;
+  }[],
   tick: bigint,
   now: boolean,
 ) {
@@ -277,32 +273,25 @@ export function savePowerMeter(
   if (!now && tick % 20n !== BigInt(id % 20)) return;
   showById(shipPowerMeter, {
     id,
-    energyJ: power.stores.map((s) =>
+    energyJ: stores.map((s) =>
       chargeSteps(s.energyJ, s.capacityJ, s.reserve ? 20 : 100),
     ),
-    flowW: power.stores.map((s) => Math.fround(twoDigits(s.flowW))),
-    generationW: Math.fround(twoDigits(power.generationW)),
-    demandW: Math.fround(twoDigits(power.demandW)),
+    flowW: stores.map((s) => Math.fround(twoDigits(s.flowW))),
   });
 }
-/** The stores by device, and the totals. Undefined for a ship that was not solved since #1220. */
+/** The stores by device. Undefined for a ship that was not solved since #1220. */
 export function shownPower(db: ReadDb, shipId: string) {
   if (!remembers(db)) return undefined;
   const order = orderOf(db, shipId),
     row = order?.runId ? db.shipPowerMeter?.id.find(order.runId) : undefined;
   if (!order || !row || row.energyJ.length !== order.stores.length)
     return undefined;
-  return {
-    stores: new Map(
-      order.stores.map((id, i) => [
-        id,
-        { energyJ: row.energyJ[i]!, flowW: row.flowW[i] ?? 0 },
-      ]),
-    ),
-    energyJ: row.energyJ.reduce((sum, v) => sum + v, 0),
-    generationW: row.generationW,
-    demandW: row.demandW,
-  };
+  return new Map(
+    order.stores.map((id, i) => [
+      id,
+      { energyJ: row.energyJ[i]!, flowW: row.flowW[i] ?? 0 },
+    ]),
+  );
 }
 
 /** Steps of a plume's strength that others can see (#558: 8 levels cut log churn in half). */

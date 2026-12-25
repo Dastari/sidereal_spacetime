@@ -44,6 +44,11 @@ const withoutPlaces = (ctx: any) => ({
     Object.fromEntries(TABLES.map((t) => [t, { value: undefined }])),
   ),
 });
+/** The charge of a store is shown once a second, so between two showings it is not the same. */
+const exact = (view: string, rows: string) =>
+  view === "ownShipPowerDevices"
+    ? rows.replace(/"(energyJ|flowW)":[^,}]+/g, "")
+    : rows;
 /** Reports every row a view gets to see, by its content. */
 function watched(ctx: any, read: (row: string) => void) {
   const seen = <T>(row: T) => {
@@ -139,7 +144,8 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
         for (const name of VIEW_NAMES) {
           const now = answer(name, ctx);
           if (
-            now !== answer(name, withoutPlaces(ctx)) ||
+            exact(name, now) !==
+              exact(name, answer(name, withoutPlaces(ctx))) ||
             now.startsWith("threw")
           )
             different.push(`${what}: ${name} for ${who}`);

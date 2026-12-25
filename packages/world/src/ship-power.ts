@@ -77,6 +77,7 @@ import {
 import { isShipClamped } from "./station-berths";
 import {
   devicesOf,
+  fittedDevices,
   ensureDurableBurnsOnIsolateMiss,
   saveCharge,
   saveFigures,
@@ -1191,18 +1192,14 @@ export function stepShipPower(
     savePowerMeter(
       ctx.db,
       shipId,
-      {
-        stores: stored.map((state) => ({
-          energyJ: state.energyJ,
-          capacityJ: deviceById.get(state.id)?.capacityJ || state.energyJ,
-          flowW:
-            (state.energyJ - installedById.get(state.uuid)!.energyJ) /
-            POWER_STEP_SECONDS,
-          reserve: !!deviceById.get(state.id)?.reserve,
-        })),
-        generationW: next.generationW,
-        demandW: next.demandW,
-      },
+      stored.map((state) => ({
+        energyJ: state.energyJ,
+        capacityJ: deviceById.get(state.id)?.capacityJ || state.energyJ,
+        flowW:
+          (state.energyJ - installedById.get(state.uuid)!.energyJ) /
+          POWER_STEP_SECONDS,
+        reserve: !!deviceById.get(state.id)?.reserve,
+      })),
       tick,
       // Also the last figures of a ship that comes to rest.
       solveChanged || (!figuresChanged && !chargeChanged),
@@ -1479,8 +1476,8 @@ export function airPowerReady(
   if (!row?.corePowered) return false;
   // Without a shortage every load has what it needs.
   if (!row.brownout) return true;
-  const plants = [...ctx.db.shipPowerDevice.by_ship.filter(shipId)].filter(
-    (d) => d.definition.split("/").at(-1)!.startsWith("life-support."),
+  const plants = fittedDevices(ctx.db, shipId).filter((d) =>
+    d.definition.split("/").at(-1)!.startsWith("life-support."),
   );
   if (!plants.length) return true;
   const supply = JSON.parse(row.supplyJson) as Record<string, number>;
@@ -1590,13 +1587,19 @@ export function ownShipPower(ctx: ReadContext) {
   return [...ids].flatMap((id) => {
     const row = currentShipPower(ctx, id);
     if (!row) return [];
-    const pilots = pilotsShip(ctx, id, actors);
-    const { tick } = pilots ? row : ctx.db.shipPowerState.shipId.find(id)!;
-    // Everybody else reads the figures as they are shown, and not at every step.
-    const { energyJ, generationW, demandW } =
-      (pilots ? undefined : shownPower(ctx.db, id)) ?? row;
-    const { shipId, instanceRevision, brownout, corePowered, networksJson } =
-      row;
+    const { tick } = pilotsShip(ctx, id, actors)
+      ? row
+      : ctx.db.shipPowerState.shipId.find(id)!;
+    const {
+      shipId,
+      instanceRevision,
+      energyJ,
+      generationW,
+      demandW,
+      brownout,
+      corePowered,
+      networksJson,
+    } = row;
     return [
       {
         shipId,
@@ -1612,14 +1615,15 @@ export function ownShipPower(ctx: ReadContext) {
     ];
   });
 }
+/** What each store holds and how fast it fills, in the steps of `savePowerMeter`. */
 export function ownShipPowerDevices(ctx: ReadContext) {
   return [...readableShips(ctx)].flatMap((shipId) => {
     const shown = shownPower(ctx.db, shipId);
     const rows = shown
-      ? ctx.db.shipPowerDevice.by_ship.filter(shipId)
+      ? fittedDevices(ctx.db, shipId)
       : devicesOf(ctx.db, shipId);
     return [...rows].map(({ id, mountId, definition, energyJ, running }) => {
-      const store = shown?.stores.get(id);
+      const store = shown?.get(id);
       return {
         id,
         shipId,
