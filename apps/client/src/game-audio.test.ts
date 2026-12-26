@@ -4,6 +4,7 @@ import {
   type WeaponSound,
 } from "@sidereal/content/weapon-sound";
 import { it, expect, vi } from "vitest";
+import { starWarning } from "./star-radiation";
 import { createGameAudio, normalizeMix } from "./game-audio";
 import {
   createWorldSound,
@@ -1253,20 +1254,22 @@ it("keeps the star and the private radiation notice with the occupied hull", () 
     mountShipId: "hull",
     seated: true,
   };
-  const radiation = {
-    notice: { kind: "radiation", star: "Sun", startsAtMs: 10, stage: "ahead" } as const,
-    shipId: "hull",
-    starId: "sun",
-    harmMicros: 10n,
-    inside: false,
-    dose: 0,
-  };
+  const visit = { shipId: "hull", starId: "sun", harmMicros: 100000000n };
+  const body = { id: "sun", name: "Sun", x: 0, y: 0, radiationM: 1000 };
+  const approach = (x: number) => starWarning(visit, [body], { x, y: 0 }, 40)!;
+  const radiation = approach(1100);
+  expect(radiation.inside).toBe(false);
   const meta = { cruise: false, radiation, systemId: "one" };
   const sun = { id: "sun", sort: "sun" as const, near: 0.61, sweep: 0 };
   tick(state, meta);
   tick.starMoment(sun);
   tick(state, meta);
   expect(update.mock.lastCall![0]).toMatchObject({ star: sun, radiation });
+  tick(state, { ...meta, radiation: approach(500) });
+  expect(update.mock.lastCall![0].radiation).toMatchObject({
+    inside: true,
+    dose: 0.25,
+  });
   tick.starMoment(undefined);
   expect(update.mock.lastCall![0].star).toBeUndefined();
   tick.starMoment(sun);
