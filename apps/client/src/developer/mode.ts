@@ -56,6 +56,7 @@ import type {
   VesselAnswer,
 } from "./answers";
 import type { Scene } from "@sidereal/scripting/rules";
+import { createEconomyRoom } from "./economy";
 import { createDefinitionsRoom, type DefinitionCalls } from "./definitions";
 import { stationSpot, type StationSpot } from "./spot";
 import { createStoriesRoom, isStoryKind, type LiveRuleTrace } from "./stories";
@@ -211,8 +212,9 @@ export function openDeveloperMode(host: DeveloperHost) {
     globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
     false;
   ui.reducedMotion = still;
-  // Stories and music are windows only: a controller goes through them like through any other.
-  ui.padPoints = () => room !== "stories" && room !== "music";
+  // Stories, music and the economy are windows only: a controller goes through them like through any other.
+  ui.padPoints = () =>
+    room !== "stories" && room !== "music" && room !== "economy";
   ui.padEdits = true;
   const renderer = host.renderer()!,
     feed = createDeveloperFeed(),
@@ -261,6 +263,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     | "definitions"
     | "systems"
     | "people"
+    | "economy"
     | "music"
     | "stories" = "world";
   let hovered: Seen | undefined,
@@ -292,6 +295,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     definitions.close();
     maps.close();
     people.close();
+    economy.close();
     music.close();
     stories.close();
     closed = true;
@@ -684,6 +688,18 @@ export function openDeveloperMode(host: DeveloperHost) {
           ...(room === "people" ? people.commands() : []),
         ]
       : []),
+    ...(economy.any()
+      ? [
+          {
+            id: "economy",
+            label: "Open the economy",
+            detail: "Prices, shelves and supply of goods",
+            group: "Commands",
+            icon: iconPainter("credits"),
+            run: () => openRoom("economy"),
+          },
+        ]
+      : []),
     ...(music.any()
       ? [
           {
@@ -877,6 +893,8 @@ export function openDeveloperMode(host: DeveloperHost) {
           definitions.refresh();
           maps.refresh();
           stories.refresh();
+          economy.refresh(done);
+          if (done?.kind === "goods") return;
           if (!done?.id) return;
           hollow.delete(done.id);
           // The rooms on the picture may be other rooms now.
@@ -1024,6 +1042,12 @@ export function openDeveloperMode(host: DeveloperHost) {
     takeOverDialog.open();
     ui.invalidate();
   };
+  const economy = createEconomyRoom(ui, {
+    ...world,
+    may: () => !!editor && host.rights().includes("developer.edit"),
+    ask,
+    steps: () => editor?.steps(),
+  });
   const music = createMusicRoom(ui, {
     may: () => host.rights().includes("developer.inspect"),
   });
@@ -1071,11 +1095,13 @@ export function openDeveloperMode(host: DeveloperHost) {
           ? maps
           : room === "people"
             ? people
-            : room === "music"
-              ? music
-              : room === "stories"
-                ? stories
-                : undefined;
+            : room === "economy"
+              ? economy
+              : room === "music"
+                ? music
+                : room === "stories"
+                  ? stories
+                  : undefined;
   /** `at`: what to show there, as the room itself names it. */
   const openRoom = (next: string, at?: string) => {
     if (
@@ -1084,6 +1110,7 @@ export function openDeveloperMode(host: DeveloperHost) {
       (next === "definitions" && !definitions.any()) ||
       (next === "systems" && !maps.any()) ||
       (next === "people" && !people.any()) ||
+      (next === "economy" && !economy.any()) ||
       (next === "music" && !music.any()) ||
       (next === "stories" && !stories.any())
     )
@@ -1349,6 +1376,15 @@ export function openDeveloperMode(host: DeveloperHost) {
             },
           ]
         : []),
+      ...(economy.any()
+        ? [
+            {
+              id: "economy",
+              label: "Economy",
+              icon: iconPainter("credits"),
+            },
+          ]
+        : []),
       ...(music.any()
         ? [
             {
@@ -1382,15 +1418,17 @@ export function openDeveloperMode(host: DeveloperHost) {
           ? { ...maps.badge(), history: maps.steps() }
           : room === "people"
             ? { ...people.badge(), history: people.steps() }
-            : room === "music"
-              ? { ...music.badge(), history: music.steps() }
-              : {
-                  world: { label: "LIVE WORLD", tone: "danger" },
-                  access: editor
-                    ? "You can look and change"
-                    : "You can look, not change",
-                  history: editor?.steps(),
-                }),
+            : room === "economy"
+              ? { ...economy.badge(), history: economy.steps() }
+              : room === "music"
+                ? { ...music.badge(), history: music.steps() }
+                : {
+                    world: { label: "LIVE WORLD", tone: "danger" },
+                    access: editor
+                      ? "You can look and change"
+                      : "You can look, not change",
+                    history: editor?.steps(),
+                  }),
     search: openSearch,
     leave: () => close(),
   });
