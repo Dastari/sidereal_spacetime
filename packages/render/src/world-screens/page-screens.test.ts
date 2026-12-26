@@ -118,6 +118,15 @@ test.each([
           checked++;
         }
       expect(checked).toBe(225);
+      for (const u of [0, 1])
+        for (const v of [0, 1]) {
+          const hit = pages.point(...shown(u, v))!;
+          expect(hit.x).toBeGreaterThanOrEqual(0);
+          expect(hit.y).toBeGreaterThanOrEqual(0);
+          expect(hit.x).toBeLessThan(w);
+          expect(hit.y).toBeLessThan(h);
+          expect(Math.hypot(hit.x - u * w, hit.y - v * h)).toBeLessThan(1);
+        }
       // Beside it: nothing, unless a press that began there is held.
       expect(pages.point(...shown(1.05, 0.5))).toBeUndefined();
       expect(pages.point(...shown(1.05, 0.5), "a")!.x).toBeGreaterThan(w);

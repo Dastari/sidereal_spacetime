@@ -1,0 +1,124 @@
+/** A public lamp, never a lock or a grant. The active page stays on its user's client. */
+import {
+  table,
+  t,
+  SenderError,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+} from "spacetimedb/server";
+import type world from "./index";
+import { stationPageScreens } from "@sidereal/sim/page-screens";
+import { canReachShop } from "@sidereal/sim/station-shops";
+import { shopLayout } from "@sidereal/content/station-shop-layout";
+import { stationShop } from "@sidereal/content/station-shops";
+import { activeCharacterFor } from "./active-character";
+import { visibleBodiesToDraw } from "./construction-passenger-views";
+import { isDead } from "./combat-damage";
+import { stationPlace, upOnGantryM } from "./station-visit";
+import { shopPlace } from "./station-shop-place";
+import { reachNow } from "./seat-reach";
+import { shipPageInReach } from "./ship-screens";
+
+export const screenUse = table(
+  {
+    name: "screen_use",
+    public: false,
+    indexes: [{ accessor: "by_ship", algorithm: "btree", columns: ["shipId"] }],
+  },
+  {
+    characterId: t.string().primaryKey(),
+    shipId: t.string(),
+    screenId: t.string(),
+    x: t.f64(),
+    y: t.f64(),
+  },
+);
+export const busyGlass = t.row("BusyGlass", {
+  screenId: t.string().primaryKey(),
+});
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type Read = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+function inReach(
+  ctx: Read,
+  actor: NonNullable<ReturnType<Context["db"]["character"]["id"]["find"]>>,
+  screenId: string,
+) {
+  if (!actor.connected || isDead(ctx, actor.id)) return false;
+  const here = stationPlace(ctx, actor);
+  if (!here) return shipPageInReach(ctx, screenId);
+  const page = stationPageScreens(here.station).find((s) => s.id === screenId);
+  if (
+    !page?.reachM ||
+    page.deck !== here.deck ||
+    here.hangarId ||
+    upOnGantryM(here) > 0.6
+  )
+    return false;
+  const reach = reachNow(ctx, actor.id, "screen", page.reachM) ?? -1;
+  if (page.mount === "desk" && page.page !== "switches") {
+    const place = shopPlace(ctx, actor),
+      shop = stationShop(page.about, here.station.plan.id),
+      layout = shop && shopLayout(here.station, shop);
+    return !!(
+      layout &&
+      place?.visitor &&
+      canReachShop(layout, place.visitor, undefined, reach)
+    );
+  }
+  return (
+    here.room === page.room &&
+    Math.hypot(here.x - page.at[0], here.y - page.at[1]) <= reach
+  );
+}
+export function setScreenUse(ctx: Context, { screenId }: { screenId: string }) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor) return;
+  const rows = ctx.db.screenUse,
+    old = rows.characterId.find(actor.id);
+  if (!screenId) {
+    if (old) rows.characterId.delete(actor.id);
+    return;
+  }
+  if (!inReach(ctx, actor, screenId))
+    throw new SenderError("Go to the screen first");
+  if (old?.screenId === screenId && old.shipId === actor.shipId) return;
+  const row = {
+    characterId: actor.id,
+    shipId: actor.shipId,
+    screenId,
+    x: actor.localX,
+    y: actor.localY,
+  };
+  if (old) rows.characterId.update(row);
+  else rows.insert(row);
+}
+export function checkScreenUse(ctx: Context) {
+  const { db } = ctx;
+  if (!db.screenUse) return;
+  for (const row of [...db.screenUse.iter()]) {
+    const actor = db.character.id.find(row.characterId);
+    if (
+      !actor ||
+      actor.shipId !== row.shipId ||
+      Math.hypot(actor.localX - row.x, actor.localY - row.y) > 0.4 ||
+      !inReach({ db, sender: actor.owner }, actor, row.screenId)
+    )
+      db.screenUse.characterId.delete(row.characterId);
+  }
+}
+export function visibleBusyScreens(ctx: Read) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected || isDead(ctx, actor.id)) return [];
+  const rows = [...ctx.db.screenUse.by_ship.filter(actor.shipId)].filter(
+    (r) => r.characterId !== actor.id,
+  );
+  if (!rows.length) return [];
+  const seen = new Set(
+    visibleBodiesToDraw(ctx)?.bodies.map(({ body }) => body.id),
+  );
+  const ids = new Set(
+    rows.filter((r) => seen.has(r.characterId)).map((r) => r.screenId),
+  );
+  return [...ids].map((screenId) => ({ screenId }));
+}

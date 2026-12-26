@@ -6,6 +6,7 @@ export * from "./glass";
 export * from "./pages/berths";
 export * from "./pages/briefing";
 export * from "./pages/cameras";
+export * from "./pages/controls";
 export * from "./pages/machine";
 export * from "./pages/map";
 export * from "./pages/power";

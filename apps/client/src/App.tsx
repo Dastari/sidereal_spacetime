@@ -1485,7 +1485,10 @@ export default function App({
             connection,
             closeServicePanel,
             invalidate,
-            fixture.current?.label === "Damage board" ? "board" : "setup",
+            onScreen?.page === "scores" ||
+              (!onScreen && fixture.current?.label === "Damage board")
+              ? "board"
+              : "setup",
             () =>
               String(
                 inventoryView(connection, live.current.ready)?.revision ?? 0,
@@ -1601,6 +1604,12 @@ export default function App({
     );
     onCanvasInvalidate();
     if (!usesScreen) return;
+    // A nearby preview alone never claims the glass.
+    const glass = readScreenPanel(openPanel)?.id;
+    const using =
+      c && glass && screenPlaces.current.some((p) => p.id === glass);
+    if (using)
+      void c.reducers.setScreenUse({ screenId: glass! }).catch(() => {});
     // Read from the data: nothing draws the interface again for a step.
     const from = c && activeCharacter(c.db);
     // Whoever walks away leaves the screen.
@@ -1615,6 +1624,7 @@ export default function App({
     }, 100);
     return () => {
       clearInterval(watch);
+      if (using) void c.reducers.setScreenUse({ screenId: "" }).catch(() => {});
       serviceDisplay.current = undefined;
       pageScreens.stand(screenStand.current);
     };
@@ -2707,6 +2717,9 @@ export default function App({
     : prefabShip
       ? shipPageScreens(prefabShip.doc).filter(isOnShipFor)
       : [];
+  pageScreens.state.busy = new Set(
+    Array.from(c?.db.visibleBusyScreens.iter() ?? [], (row) => row.screenId),
+  );
   const berthsHere =
     c && stationHere
       ? stationBerthsNow(
@@ -5496,7 +5509,8 @@ export default function App({
       place =
         thing?.place ??
         screenPlaces.current.find(
-          (screen) => pageScreenThing(screen.id) === id,
+          (screen) =>
+            screen.id === thing?.id || pageScreenThing(screen.id) === id,
         );
     return place && { place, far: thing?.far };
   };

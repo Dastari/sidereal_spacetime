@@ -14,18 +14,33 @@ import {
   shopLayout,
 } from "@sidereal/content/station-shop-layout";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
-import { stationGlass } from "@sidereal/content/station-screen-glass";
+import {
+  stationGlass,
+  placeGlass,
+} from "@sidereal/content/station-screen-glass";
 import { stationScreens } from "@sidereal/content/station-screens";
 import {
   factionTheme,
   placeTheme,
   type ScreenTheme,
 } from "@sidereal/content/world-screens";
+import { FIXTURE_REACH_M } from "./station-armoury";
+import { POWER_CONSOLE_REACH_M } from "./station-sections";
+import { KIOSK_REACH_M } from "./station-map";
 import { shipScreens } from "./ship-cameras";
 import { type CompiledStation, wingToStation } from "./station-structure";
 
 export type PageKind =
-  "shop" | "jobs" | "power" | "machine" | "cameras" | "map" | "berths";
+  | "shop"
+  | "jobs"
+  | "power"
+  | "machine"
+  | "cameras"
+  | "map"
+  | "berths"
+  | "drones"
+  | "scores"
+  | "switches";
 export interface PageScreenPlace {
   id: string;
   page: PageKind;
@@ -122,7 +137,13 @@ function wallPanels(station: CompiledStation): PageScreenPlace[] {
       for (const room of shopLayout(station, shop)?.rooms ?? [])
         shops.set(room, shop.id);
   return stationGlass(plan, furnish)
-    .filter(({ piece }) => /^(chart|screen)\./.test(piece))
+    .filter(
+      ({ piece }) => /^(chart|screen)\./.test(piece) || piece === "kiosk.info",
+    )
+    .sort(
+      (a, b) =>
+        Number(a.piece === "kiosk.info") - Number(b.piece === "kiosk.info"),
+    )
     .flatMap((glass, i): PageScreenPlace[] => {
       const { deck, room, facingDeg, leanDeg, widthM, heightM } = glass,
         wing = plan.wings.find(
@@ -145,7 +166,8 @@ function wallPanels(station: CompiledStation): PageScreenPlace[] {
           ...(jobs ? (["jobs"] as const) : []),
         ],
         turn = turns.get(room) ?? 0,
-        page = pages[turn % pages.length]!;
+        kiosk = glass.piece === "kiosk.info",
+        page = kiosk ? "map" : pages[turn % pages.length]!;
       turns.set(room, turn + 1);
       return [
         {
@@ -154,7 +176,7 @@ function wallPanels(station: CompiledStation): PageScreenPlace[] {
           ...(page === "jobs" && { about: jobs!.id }),
           at: [x, y, glass.at[2]],
           facingDeg: (facingDeg - wing.angleDeg + 360) % 360,
-          ...{ leanDeg, widthM, heightM, mount: "panel" },
+          ...{ leanDeg, widthM, heightM, mount: kiosk ? "built" : "panel" },
           theme: placeTheme(plan, station.rooms.get(room)),
           // Goods are bought at the counter, and jobs taken there.
           reachM: page === "map" || page === "berths" ? PANEL_REACH_M : 0,
@@ -162,30 +184,100 @@ function wallPanels(station: CompiledStation): PageScreenPlace[] {
       ];
     });
 }
+/** The drone desk brings its own slanted glass. A switchboard gets the
+ * same small terminal as a counter. Neither broadcasts the operator's data. */
+function consoles({
+  plan,
+  rooms,
+  furnish,
+}: CompiledStation): PageScreenPlace[] {
+  const glasses = furnish
+    ? stationGlass(plan, furnish).filter((g) => g.piece === "console.drone")
+    : [];
+  return plan.fixtures.flatMap((f): PageScreenPlace[] => {
+    const drone = f.kind === "drone-console";
+    if (!drone && f.kind !== "power-console") return [];
+    const wing = plan.wings.find((w) => w.id === f.wing);
+    if (!wing) return [];
+    const glass = drone
+      ? glasses.find(
+          (g) =>
+            g.room === f.room &&
+            Math.hypot(g.at[0] - f.at[0], g.at[1] - f.at[1]) < 1,
+        )
+      : {
+          ...DESK,
+          at: [...f.at, (f.size?.[2] ?? 1.1) + 0.27] as const,
+          facingDeg: 180 - f.rotationDeg,
+        };
+    if (!glass) return [];
+    const [x, y] = wingToStation(wing, [glass.at[0], glass.at[1]]);
+    return [
+      {
+        id: "console:" + f.id,
+        room: f.room,
+        deck: f.deck,
+        about: "",
+        page: drone ? "drones" : "switches",
+        theme: placeTheme(plan, rooms.get(f.room)),
+        mount: drone ? "built" : "desk",
+        reachM: drone ? FIXTURE_REACH_M : POWER_CONSOLE_REACH_M,
+        at: [x, y, glass.at[2]],
+        facingDeg: (glass.facingDeg - wing.angleDeg + 360) % 360,
+        widthM: glass.widthM,
+        heightM: glass.heightM,
+        leanDeg: glass.leanDeg,
+      },
+    ];
+  });
+}
+/** The same kiosk is supplied as loose furniture and as a plan fixture. */
+function kioskPages({ plan, rooms }: CompiledStation): PageScreenPlace[] {
+  return plan.fixtures.flatMap((f): PageScreenPlace[] => {
+    if (f.kind !== "map-kiosk") return [];
+    const wing = plan.wings.find((w) => w.id === f.wing);
+    if (!wing) return [];
+    const glass = placeGlass("kiosk.info", f.at, f.rotationDeg)!;
+    const [x, y] = wingToStation(wing, [glass.at[0], glass.at[1]]);
+    return [
+      {
+        ...glass,
+        id: `kiosk:${f.id}`,
+        room: f.room,
+        deck: f.deck,
+        at: [x, y, glass.at[2] + (f.raisedM ?? 0)],
+        facingDeg: (glass.facingDeg - wing.angleDeg + 360) % 360,
+        page: "map",
+        about: "",
+        reachM: KIOSK_REACH_M,
+        mount: "built",
+        theme: placeTheme(plan, rooms.get(f.room)),
+      },
+    ];
+  });
+}
 /** Panels with camera pictures: their page lies over the picture (#1761). */
 const cameraPanels = (station: CompiledStation): PageScreenPlace[] =>
   stationScreens(station.plan.id).flatMap((screen) => {
     const { id, page, deck, room, at, facingDeg, leanDeg } = screen,
       { widthM, heightM, theme } = screen;
-    // A public board without controls still needs a layer for warnings.
-    return page || screen.access === "public"
-      ? [
-          {
-            ...{
-              id,
-              page: "cameras",
-              about: "",
-              deck,
-              room,
-              at,
-              facingDeg,
-              leanDeg,
-            },
-            ...{ widthM, heightM, theme, mount: "panel" },
-            reachM: page ? PANEL_REACH_M : 0,
-          },
-        ]
-      : [];
+    // Even a board without controls needs a layer for warnings.
+    return [
+      {
+        ...{
+          id,
+          page: "cameras",
+          about: "",
+          deck,
+          room,
+          at,
+          facingDeg,
+          leanDeg,
+        },
+        ...{ widthM, heightM, theme, mount: "panel" },
+        reachM: page ? PANEL_REACH_M : 0,
+      },
+    ];
   });
 const byStation = new WeakMap<CompiledStation, readonly PageScreenPlace[]>();
 export function stationPageScreens(station: CompiledStation) {
@@ -194,6 +286,8 @@ export function stationPageScreens(station: CompiledStation) {
     places = [
       ...shopScreens(station),
       ...wallPanels(station),
+      ...kioskPages(station),
+      ...consoles(station),
       ...cameraPanels(station),
     ];
     byStation.set(station, places);

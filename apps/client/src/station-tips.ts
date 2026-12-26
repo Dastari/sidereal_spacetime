@@ -534,9 +534,16 @@ export function stationTips(
       run: { kind: "panel", panel: stationMapPanel({ fixture: fixture.id }) },
     });
     switch (fixture.kind) {
-      case "map-kiosk":
-        return [map("Open the map")];
-      case "power-console":
+      case "map-kiosk": {
+        const place = stationPageScreens(station).find(
+          (p) => p.id === `kiosk:${fixture.id}`,
+        );
+        return [map("Open the map"), ...(place ? pageThing(place).offers : [])];
+      }
+      case "power-console": {
+        const screen = stationPageScreens(station).find(
+          (s) => s.id === "console:" + fixture.id,
+        );
         return [
           {
             id: "power",
@@ -548,7 +555,9 @@ export function stationTips(
             run: { kind: "panel", panel: "component-control" },
           },
           map("Station map"),
+          ...(screen ? pageThing(screen).offers : []),
         ];
+      }
       case "berth-board":
         return input.shuttle
           ? [
@@ -717,6 +726,12 @@ export function stationTips(
           return b.offer.distanceM < a.offer.distanceM ? b : a;
         });
       offers.push(offer.offer, ...rackOffers(offer.crate.id, offer.offer));
+      if (offer.crate.kind === "drone-console") {
+        const screen = stationPageScreens(station).find(
+          (s) => s.id === "console:" + offer.crate.id,
+        );
+        if (screen) offers.push(...pageThing(screen).offers);
+      }
       if (offer.offer.run.kind === "fixture")
         name = offer.offer.run.action.label;
       if (crates.length > 1) {
@@ -867,7 +882,7 @@ export function stationTips(
   /** The page is the window of the counter, so the same rule says who gets it. */
   function pageThing(place: PageScreenPlace): TipObject {
     const counter = counterOf(station, place.about)?.shop,
-      board = place.mount !== "desk";
+      board = place.mount !== "desk" || place.page === "switches";
     return pageScreenTip(place, {
       distanceM:
         counter && !board

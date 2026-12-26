@@ -116,6 +116,28 @@ function atGlass(
   return localX >= left && localX < right && localY >= bottom && localY < top;
 }
 
+/** A presence lamp grants no access to the page or the selected room. */
+export function shipPageInReach(ctx: ReadContext, id: string) {
+  const here = aboard(ctx);
+  if (!here) return false;
+  const screen = here.plan.screens.get(
+    id.startsWith("page:") ? id.slice(5) : id,
+  );
+  return (
+    !!screen &&
+    Math.hypot(
+      here.actor.localX - screen.at[0],
+      here.actor.localY - screen.at[1],
+    ) <= (screen.page ? 2.6 : 1.8) &&
+    (screen.page
+      ? screen.id
+      : isShipPageScreen(screen.id)
+        ? `page:${screen.id}`
+        : "") === id &&
+    atGlass(ctx, here, screen)
+  );
+}
+
 /** The picture gives no reach into storage or controls. Only the room document
  * and the named glass use this permission. */
 function watching(ctx: ReadContext, here: Aboard, panels: readonly Panel[]) {

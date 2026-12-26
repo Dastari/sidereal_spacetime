@@ -183,6 +183,49 @@ for (const theme of ["plain", "industrial", "amber"] as const)
     expect([...new Set(wrong)]).toEqual([]);
   });
 
+test("touch keeps its identity and the wheel turns a long sheet on the glass", () => {
+  const page = open("shop", SAMPLE_SIZES[4], "plain", "own", () =>
+    createSheetView(
+      {
+        room: () => ({ title: "Shop", icon: "store" }),
+        sheet: () => ({
+          id: "list",
+          title: "Shop",
+          icon: "store",
+          tiles: Array.from({ length: 32 }, (_, i) => ({
+            id: String(i),
+            label: String(i),
+            run() {},
+          })),
+        }),
+      },
+      () => {},
+    ),
+  );
+  const { host } = page;
+  host.input!({
+    kind: "down",
+    button: 0,
+    x: 1,
+    y: 1,
+    pointerType: "touch",
+    pointerId: 42,
+  });
+  expect(host.ui!.pointerType).toBe("touch");
+  host.input!({
+    kind: "up",
+    button: 0,
+    x: 1,
+    y: 1,
+    pointerType: "touch",
+    pointerId: 42,
+  });
+  const before = page.keys();
+  host.input!({ kind: "wheel", x: 20, y: 25, by: 100 });
+  page.paint();
+  expect(page.keys()).not.toEqual(before);
+});
+
 test("another player's screen shows that it is in use and nothing of theirs", () => {
   const { said, makeView } = open("shop", SAMPLE_SIZES[4], "plain", "busy");
   expect(makeView).not.toHaveBeenCalled();
@@ -348,4 +391,19 @@ test("the panel of a larger machine works for the lane that is chosen", () => {
   press(lane!);
   expect(said).toContain("No order");
   expect(keys()).not.toEqual(first);
+});
+
+test("the range and switchboard share their window actions and keep their settings private", () => {
+  const switches = sampleSource("switches", () => {});
+  switches.sheet().tiles![0]!.run!();
+  expect(switches.sheet().keys![0]!.label).toBe("Switch off");
+  switches.sheet().keys![0]!.run();
+  expect(switches.sheet().keys![0]!.label).toBe("Switch on");
+  expect(switches.room()).toEqual({ title: "Power", icon: "bolt" });
+  const arena = sampleSource("drones", () => {});
+  arena.sheet().tiles!.find((t) => t.id === "count")!.run!();
+  arena.sheet().tiles![1]!.run!();
+  arena.sheet().keys![0]!.run();
+  expect(arena.sheet().headline).toContain("2 in the arena");
+  expect(arena.room()).toEqual({ title: "Arena", icon: "drone" });
 });
