@@ -167,7 +167,7 @@ for n in (2, 4, 6):
                 k = max(3, round((y1 - y0) / 0.16))
                 for i in range(k):
                     y = y0 + (i + 0.5) * (y1 - y0) / k
-                    p.box("metal", (x0 + 0.05, x1 - 0.05), (y - 0.028, y + 0.028), (0.018, 0.034), 0.008, skip="d", shade=G * (1.4 if n == 6 else 2.4))
+                    p.box("metal", (x0 + 0.05, x1 - 0.05), (y - 0.028, y + 0.028), (0.018, 0.034), 0 if n == 6 else 0.008, skip="d", shade=G * (1.4 if n == 6 else 2.4))
         p.prism("dark", octagon(-gap, -gap * 1.7, gap, gap * 1.7, 0.1), 0.008, 0.024, "z", 0.006, 1, skip_ends="0")
         for s in (-1, 1):
             a, b, c = gap * 0.62, gap * 0.28, gap * 1.18
