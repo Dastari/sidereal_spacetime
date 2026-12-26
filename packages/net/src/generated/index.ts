@@ -555,6 +555,7 @@ import VisibleShipExhaustRow from "./visible_ship_exhaust_table";
 import VisibleShipJumpDrivesRow from "./visible_ship_jump_drives_table";
 import VisibleShipLampAimsRow from "./visible_ship_lamp_aims_table";
 import VisibleShipLampsRow from "./visible_ship_lamps_table";
+import VisibleShipLightningRow from "./visible_ship_lightning_table";
 import VisibleShipLogicRow from "./visible_ship_logic_table";
 import VisibleShipMotionRow from "./visible_ship_motion_table";
 import VisibleShipMountActivationsRow from "./visible_ship_mount_activations_table";
@@ -2044,6 +2045,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipLampsRow),
+  visibleShipLightning: __table({
+    name: 'visible_ship_lightning',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipLightningRow),
   visibleShipLogic: __table({
     name: 'visible_ship_logic',
     indexes: [

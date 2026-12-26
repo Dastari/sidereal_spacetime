@@ -3,12 +3,14 @@
  * from one place to the next. No server; the map is the kept one with the dark field on it.
  *   ?prefab=ind.m.mule-plan&w=960&h=540&engine=webgl
  *   __areas.at = {x, y, heading} counts from the middle of the dark field.
+ *   __areas.look = id of a ready look, "dark-field" unless set.
  *   __areas.view = "flight" | "deck" | "helm"; __areas.half = metres from the middle to the upper edge
  *   __areas.storm("near" | "far" | "none") stops the clock of the lightning in its brightest moment.
  */
 import { createWorld, type SceneState } from "@sidereal/render";
 import type { Scene } from "@babylonjs/core/scene";
 import { DARK_FIELD, DARK_FIELD_AREA } from "@sidereal/content/mapped-fields";
+import { ambienceLook, type AreaAmbience } from "@sidereal/content/ambience";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabById } from "@sidereal/content/prefabs";
 import type { SystemMapDocument } from "@sidereal/content/system-map";
@@ -63,22 +65,37 @@ async function main() {
     ship = prefabConstructionDocument(doc, defaultPrefabComponentCatalog());
   const nozzles = prefabNozzleLayout(doc, defaultPrefabComponentCatalog());
   const ordinary = spaceRegion(map),
-    dark = spaceRegion({
-      ...map,
-      zones: [...(map.zones ?? []), { ...DARK_FIELD_AREA, ...MIDDLE }],
-    });
+    /** The same place with another kind of field on it. */
+    field = (look: string, change?: Partial<AreaAmbience>) =>
+      spaceRegion({
+        ...map,
+        zones: [
+          ...(map.zones ?? []),
+          {
+            ...{ ...DARK_FIELD_AREA, ...MIDDLE, ambience: { look, ...change } },
+            backgroundId: ambienceLook(look)!.backgroundId,
+          },
+        ],
+      }),
+    fields = new Map<string, ReturnType<typeof field>>();
   let scene: Scene,
     rocks: Body[] = [];
   const state: SceneState = {
     ...{ heading: 0, x: 0, y: 0, localX: 0, localY: 0 },
     ...{ interior: false, seated: true, grid: false, inspect: false },
-    spaceRegion: ordinary,
+    ...{ spaceRegion: ordinary, mountShipId: "own" },
   };
+  const perMinute = () =>
+    ambienceLook(areas.look)?.ambience.storm?.perMinute || 14;
   const areas = {
     at: { x: 0, y: 0, heading: 0 },
     view: "flight" as "flight" | "deck" | "helm",
     half: 60,
     calm: false,
+    /** Which kind of field lies there. */
+    look: "dark-field",
+    /** What is different from that kind here, to compare two of them. */
+    change: undefined as Partial<AreaAmbience> | undefined,
     /** Only the ordinary space of the system. */
     plain: false,
     /** How hard the main engines burn, 0 to 1. */
@@ -94,26 +111,43 @@ async function main() {
         placedObjectId: `ship:${n.id}`,
         throttle: n.kind === "main" ? areas.thrust : 0,
       })) as never;
-      state.spaceRegion = areas.plain ? ordinary : dark;
+      const key = areas.look + JSON.stringify(areas.change ?? "");
+      if (!fields.has(key)) fields.set(key, field(areas.look, areas.change));
+      state.spaceRegion = areas.plain ? ordinary : fields.get(key);
       world.update({ ...state });
     },
-    storm(kind: "near" | "far" | "none", after = 0) {
+    storm(kind: "near" | "far" | "deep" | "none", after = 0) {
+      // A strike at the ship belongs to its own picture only.
+      state.shipLightning = undefined;
       let best = 0;
       for (let t = 1_800_000_000; t < 1_800_001_200; t += 0.02) {
-        const s = strikeAt({ perMinute: 14 }, t);
+        const s = strikeAt({ perMinute: perMinute() }, t);
         if (kind === "none") {
           if (s) continue;
           return void (stopped = t * 1000);
         }
-        if (!s || s.near !== (kind === "near")) continue;
+        if (!s || (s.deep ? "deep" : s.near ? "near" : "far") !== kind)
+          continue;
         const light = strikeLight(s);
         if (light > best) ((best = light), (stopped = (t + after) * 1000));
       }
     },
+    /** Lightning that goes for the ship: `inS` seconds before it hits, or after it with a number below 0. */
+    strike(inS: number, localX = 0, localY = 0, seed = 5) {
+      areas.storm("none");
+      const hitMs = stopped! + inS * 1000;
+      state.shipLightning = [
+        {
+          ...{ shipId: "own", seed, localX, localY, startMs: hitMs - 1500 },
+          ...{ hitMs, caught: false, x: 0, y: 0, hitMicros: 0n, result: "" },
+        },
+      ];
+      areas.show();
+    },
     go: () => (stopped = undefined),
     /** The time of day of the next picture, in seconds. */
     clock: (s: number) => void (stopped = s * 1000),
-    strikes: (s: number) => !!strikeAt({ perMinute: 14 }, s),
+    strikes: (s: number) => !!strikeAt({ perMinute: perMinute() }, s),
     /** The next picture of a film: a tenth of a second later. */
     tick: () => (stopped = (stopped ?? 1_800_000_000_000) + 100),
     get now() {

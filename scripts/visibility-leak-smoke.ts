@@ -41,6 +41,18 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
   visibleShipLamps: ["front", "out", "shipId", "spot"],
   visibleShipLampAims: ["heading", "shipId"],
   visibleActuatorExhaust: ["key", "redline", "shipId", "sourceId", "throttle"],
+  visibleShipLightning: [
+    "caught",
+    "hitMicros",
+    "localX",
+    "localY",
+    "result",
+    "seed",
+    "shipId",
+    "startMicros",
+    "x",
+    "y",
+  ],
   visibleShipLogic: [
     "deviceId",
     "endsMicros",

@@ -90,7 +90,12 @@ import {
   type FaceOnScreen,
   type SpeechBubble,
 } from "./speech-bubble";
-export type { ChartLead, ChartStation, ChartView } from "./tactical-map";
+export type {
+  ChartedHarm,
+  ChartLead,
+  ChartStation,
+  ChartView,
+} from "./tactical-map";
 export type { SpeechBubble } from "./speech-bubble";
 import {
   createSceneOverlay,
@@ -1824,7 +1829,7 @@ export function createGameUI(
         : "") +
       // The seconds of a station's warning, and before radiation wears the ship.
       (state.stationNotice?.kind === "attacker" ||
-      state.stationNotice?.kind === "radiation"
+      state.stationNotice?.kind === "hazard"
         ? stationWayNotice(state.stationNotice).text
         : state.stationNotice?.kind === "struck"
           ? `${state.stationNotice.step}${performance.now() < state.stationNotice.untilMs}`
