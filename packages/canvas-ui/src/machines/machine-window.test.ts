@@ -226,7 +226,7 @@ test("a small machine on belts names the belt at fault, not the hand slot", () =
   });
   dry.tick();
   const { stop } = dry.view();
-  expect(stop).toMatchObject({ title: "No iron ore is arriving" });
+  expect(stop).toMatchObject({ title: "No iron ore · G1 is arriving" });
   expect(stop!.advice).toContain("Ore crate");
   // Without belts the same machine still asks for a person.
   expect(
@@ -246,9 +246,13 @@ test("the recipe list searches ingredients, shows what is missing and chooses", 
   m.click("m-change");
   m.click("m-search");
   m.type("copper");
-  expect(m.ui.hits.some((h) => h.label === "Copper cathode, ready")).toBe(true);
-  expect(m.ui.hits.some((h) => h.label === "Iron ingot, ready")).toBe(false);
-  m.click("Copper cathode, ready");
+  expect(m.ui.hits.some((h) => h.label === "Copper cathode · G1, ready")).toBe(
+    true,
+  );
+  expect(m.ui.hits.some((h) => h.label === "Iron ingot · G1, ready")).toBe(
+    false,
+  );
+  m.click("Copper cathode · G1, ready");
   m.click("m-make");
   expect(m.bench.plant.target).toBe("copper-cathode");
   expect(m.window.picking).toBe(false);
@@ -257,7 +261,7 @@ test("the recipe list searches ingredients, shows what is missing and chooses", 
 test("a phone chooses a recipe with one tap", () => {
   const m = mount("small-smelter", 390, 844);
   m.click("m-change");
-  m.click("Nickel ingot, ready");
+  m.click("Nickel ingot · G1, ready");
   expect(m.bench.plant.target).toBe("nickel-ingot");
 });
 

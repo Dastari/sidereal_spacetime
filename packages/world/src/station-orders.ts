@@ -78,7 +78,8 @@ const haveOf = (
         sum +
         unitsIn(
           goodsOnGrid(ctx, id).filter(
-            ({ item }) => item.definitionId === definitionId,
+            ({ item }) =>
+              (item.grade ?? 1) === 1 && item.definitionId === definitionId,
           ),
         ),
       0,
@@ -267,7 +268,8 @@ export function deliverStationOrder(
     ships = ownShipsHere(ctx, actor, order.stationId),
     held = ships.flatMap((id) =>
       goodsOnGrid(ctx, id).filter(
-        ({ item }) => item.definitionId === order.definitionId,
+        ({ item }) =>
+          (item.grade ?? 1) === 1 && item.definitionId === order.definitionId,
       ),
     ),
     { quantity, credits, definitionId, stationId } = order;

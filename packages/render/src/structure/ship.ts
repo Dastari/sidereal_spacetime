@@ -261,6 +261,7 @@ export function planShipStructure(
     /** The same text means the same structure. */
     key: JSON.stringify(input),
     cockpit: input.cockpit,
+    tallHold: input.tallHold,
     shade: () => floorShade(input),
     build: () => buildStructure(input),
   };
@@ -496,7 +497,7 @@ export function createShipStructure(
         glass!.albedoColor.copyFromFloats(
           ...(inside ? pane.colour : hull.glass),
         );
-        if (!inside && plan.cockpit) {
+        if (!inside && (plan.cockpit || plan.tallHold)) {
           // One sees the lamps and the desks behind it; higher up more of the sky.
           const rgba = new Float32Array(part.shades.length * 4);
           part.spans.forEach(({ start, layer }, i) => {
@@ -510,11 +511,14 @@ export function createShipStructure(
                 light = streak ? 9 : 0.3 + 2.4 * up * up,
                 // The first two corners of its face lie at its start.
                 middle = (v - start) % 4 < 2 === layer.part.endsWith("out"),
-                alpha = streak
-                  ? middle
-                    ? 0.1 + 0.16 * up
-                    : 0
-                  : 0.12 + 0.4 * up * up;
+                alpha =
+                  layer.part === "hall.plain"
+                    ? 0.15
+                    : streak
+                      ? middle
+                        ? 0.1 + 0.16 * up
+                        : 0
+                      : 0.12 + 0.4 * up * up;
               rgba.set([light, light, light, alpha], v * 4);
             }
           });

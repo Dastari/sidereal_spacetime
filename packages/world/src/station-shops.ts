@@ -237,6 +237,7 @@ export function deliver(
       if (
         !left ||
         item.definitionId !== definitionId ||
+        (item.grade ?? 1) !== 1 ||
         item.equipmentSlot ||
         !targets.includes(item.containerId) ||
         has >= maxStack ||
@@ -261,6 +262,7 @@ export function deliver(
     const id = again ?? uuid();
     if (!again) a.defs.stage(id, definitionId);
     const candidate: Item = {
+      grade: 1,
       id,
       characterId: a.actor.id,
       definitionId,
@@ -531,6 +533,8 @@ export function resaleOf(
   },
   item: Item,
 ): { worth: bigint; source: string | undefined } | { refusal: string } {
+  if ((item.grade ?? 1) > 1)
+    return { refusal: "This counter takes only G1 materials" };
   if (isTestCopy(ctx, item.id))
     return { refusal: "Free test items cannot be sold" };
   if (ctx.db.itemBinding?.itemId.find(item.id))

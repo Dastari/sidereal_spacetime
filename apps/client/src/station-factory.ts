@@ -1,3 +1,4 @@
+import { itemKey } from "@sidereal/content/material-stock";
 /**
  * Machines and belts of a station or a ship in the client (#565): the machine beside the
  * character, its window, and the request that brings the crates up to now. The
@@ -474,7 +475,7 @@ export function openMachineService(
       Object.fromEntries(
         [...connection.db.ownStationFreight.iter()]
           .filter((f) => f.stationId === stationId && f.quality === "common")
-          .map((f) => [f.definitionId, f.quantity]),
+          .map((f) => [itemKey(f), f.quantity]),
       );
     const hand = (
       what: string,
@@ -522,7 +523,7 @@ export function openMachineService(
                 units: Math.max(
                   quantity,
                   carriedStacks(connection.db)
-                    .filter((s) => s.definitionId === definitionId)
+                    .filter((s) => itemKey(s) === definitionId)
                     .reduce((sum, s) => sum + (s.quantity ?? 1), 0) +
                     (crates?.goods(row)[definitionId] ?? 0) +
                     (waiting()[definitionId] ?? 0),
@@ -594,7 +595,7 @@ export function openMachineService(
                           ? scrapStack(item)
                           : {
                               id: item.id,
-                              definitionId: item.definitionId,
+                              definitionId: itemKey(item),
                               quantity: item.quantity,
                             },
                       ),

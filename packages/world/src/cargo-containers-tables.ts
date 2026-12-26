@@ -71,4 +71,31 @@ export const shipCargoContainerProjection = t.row("ShipCargoContainerStatus", {
   updatedMicros: t.u64(),
   /** A haul between two stations: it can be moved, but not opened (#1438). */
   sealed: t.bool(),
+  lift: t.option(
+    t.object("ShipHoldLift", {
+      x: t.f64(),
+      y: t.f64(),
+      baseM: t.f64(),
+      startMicros: t.u64(),
+      pausedMicros: t.u64(),
+    }),
+  ),
 });
+
+/** There is one travelling bridge per ship. Its load stays in the original
+ * cargo row, locked in place until a validated drop. No inventory is copied. */
+export const shipHoldCrane = table(
+  { name: "ship_hold_crane", public: false },
+  {
+    shipId: t.string().primaryKey(),
+    containerId: t.string().unique(),
+    deckId: t.string(),
+    x: t.f64(),
+    y: t.f64(),
+    width: t.f64(),
+    height: t.f64(),
+    baseZM: t.f64(),
+    startMicros: t.u64(),
+    pausedMicros: t.u64(),
+  },
+);

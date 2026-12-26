@@ -1,3 +1,9 @@
+import {
+  stockId,
+  stockGrade,
+  itemKey,
+  gradeMark,
+} from "@sidereal/content/material-stock";
 /**
  * Goods in and out of what a person carries: materials for building, and the hand
  * slots of machines (#699). Used inside an inventory `transaction`, which checks
@@ -39,7 +45,7 @@ const stacksOf = (
 ) =>
   items.filter(
     (item) =>
-      item.definitionId === id &&
+      itemKey(item) === id &&
       !item.equipmentSlot &&
       a.carriedContainer(item.containerId) &&
       !isTestCopy(ctx, item.id),
@@ -52,8 +58,8 @@ export const goodsText = (a: Access, bill: Bill) =>
   Object.entries(bill)
     .filter(([, n]) => n > 0)
     .map(([id, n]) => {
-      const name = a.defs.preview(id).name.toLowerCase();
-      return `${n} ${name}${n === 1 || / ore$/.test(name) ? "" : "s"}`;
+      const name = a.defs.preview(stockId(id)).name.toLowerCase();
+      return `${n} ${name}${n === 1 || / ore$/.test(name) ? "" : "s"}${gradeMark(id)}`;
     })
     .join(" and ");
 
@@ -88,10 +94,13 @@ function planned(ctx: Context, a: Access, change: Bill): Item[] | undefined {
   for (const [id, n] of Object.entries(change)) {
     if (n <= 0) continue;
     let left = n;
-    const { maxStack = 1 } = a.defs.preview(id);
+    const { maxStack = 1 } = a.defs.preview(stockId(id));
     const probe = ctx.newUuidV4().toString();
-    a.defs.stage(probe, id);
-    const { itemRevision } = a.defs.pin({ id: probe, definitionId: id });
+    a.defs.stage(probe, stockId(id));
+    const { itemRevision } = a.defs.pin({
+      id: probe,
+      definitionId: stockId(id),
+    });
     const old = new Set(stacksOf(ctx, a, items, id).map((i) => i.id));
     items = items.map((item) => {
       if (
@@ -108,17 +117,18 @@ function planned(ctx: Context, a: Access, change: Bill): Item[] | undefined {
     });
     while (left > 0) {
       const itemId = ctx.newUuidV4().toString();
-      a.defs.stage(itemId, id);
+      a.defs.stage(itemId, stockId(id));
       const candidate: Item = {
         id: itemId,
         characterId: a.actor.id,
-        definitionId: id,
+        definitionId: stockId(id),
         containerId: "",
         equipmentSlot: "",
         x: 0,
         y: 0,
         rotated: false,
         quantity: Math.min(left, maxStack),
+        grade: stockGrade(id),
       };
       let spot: ReturnType<typeof firstInventoryPlacement>;
       for (const containerId of targets) {

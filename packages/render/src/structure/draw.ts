@@ -1,6 +1,7 @@
 /** Draws structure layers (`@sidereal/sim/structure`) into station geometry. */
 import {
   TEXELS,
+  layerBounds,
   cellKey,
   convexParts,
   corner,
@@ -232,6 +233,25 @@ function trianglesOf(
     },
     skin = skinOf(layer),
     shade = layer.shade ?? 1;
+  // On an inclined armour sheet the broad face is a prism edge. Project a
+  // whole roof panel onto it instead of stretching the trim along that edge.
+  let slope: ReturnType<typeof skinOf> | undefined;
+  if (layer.part === "hall.armour") {
+    const {
+      low: [x, y],
+      high: [u, v],
+    } = layerBounds(layer);
+    slope = skinOf({
+      ...layer,
+      axis: "up",
+      points: [
+        [x, y],
+        [u, y],
+        [u, v],
+        [x, v],
+      ],
+    });
+  }
   for (const local of far ? prism(layer) : cutFaces(prism(layer), layer)) {
     const face = local.points.map(([a, b, z]): P3 => [
       layer.frame.x * TEXELS + a * c - b * s,
@@ -260,7 +280,10 @@ function trianglesOf(
             p[0] - layer.frame.x * TEXELS,
             p[1] - layer.frame.y * TEXELS,
           ],
-          [u, v, light] = skin(local, [dx * c + dy * s, dy * c - dx * s, p[2]]);
+          [u, v, light] =
+            slope && normal[2] > 0.38
+              ? slope({ kind: "end", side: 0 }, p)
+              : skin(local, [dx * c + dy * s, dy * c - dx * s, p[2]]);
         out.uvs.push(u, v);
         out.shades.push(shade * light);
       }

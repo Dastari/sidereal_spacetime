@@ -36,14 +36,22 @@ const KEYSTONE = { x: 599_880, y: 554_185 },
   map = home as unknown as SystemMapDocument;
 type Body = NonNullable<SceneState["bodies"]>[number];
 
+const cells = new Map<string, ReturnType<typeof fieldRocksInCell>>();
+function rocksIn(cx: number, cy: number) {
+  const key = `${cx},${cy}`;
+  if (!cells.has(key))
+    cells.set(
+      key,
+      fieldRocksInCell(field, undefined, cx, cy, { systemId: map.id }),
+    );
+  return cells.get(key)!;
+}
 /** What a ship sees: every rock whose middle is within 400 m. */
 function rocksNear(x: number, y: number): Body[] {
   const out: Body[] = [];
   for (let cx = Math.floor(x / 400) - 1; cx <= Math.floor(x / 400) + 1; cx++)
     for (let cy = Math.floor(y / 400) - 1; cy <= Math.floor(y / 400) + 1; cy++)
-      for (const rock of fieldRocksInCell(field, undefined, cx, cy, {
-        systemId: map.id,
-      }))
+      for (const rock of rocksIn(cx, cy))
         if (Math.hypot(rock.x - x, rock.y - y) < 400)
           out.push({
             ...{ id: rock.id, x: rock.x, y: rock.y, height: rock.height },
@@ -100,6 +108,15 @@ async function main() {
     plain: false,
     /** How hard the main engines burn, 0 to 1. */
     thrust: 0,
+    /** What flies and bursts, metres from the middle of the dark field (living-fog.mjs, fog-cost.ts). */
+    missiles: [] as {
+      id: string;
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+    }[],
+    bursts: [] as { id: string; x: number; y: number; at: number }[],
     show() {
       const x = MIDDLE.x + areas.at.x,
         y = MIDDLE.y + areas.at.y;
@@ -114,6 +131,16 @@ async function main() {
       const key = areas.look + JSON.stringify(areas.change ?? "");
       if (!fields.has(key)) fields.set(key, field(areas.look, areas.change));
       state.spaceRegion = areas.plain ? ordinary : fields.get(key);
+      const micros = BigInt(Math.round(Date.now() * 1000));
+      state.missiles = areas.missiles.map((m) => ({
+        ...{ ...m, x: MIDDLE.x + m.x, y: MIDDLE.y + m.y },
+        ...{ payload: "he", launchedMicros: 0n, updatedMicros: micros },
+      }));
+      state.ordnanceImpacts = areas.bursts.map((b) => ({
+        ...{ id: b.id, x: MIDDLE.x + b.x, y: MIDDLE.y + b.y },
+        ...{ payload: "he", radiusM: 9, hit: true },
+        impactMicros: BigInt(Math.round(b.at * 1000)),
+      }));
       world.update({ ...state });
     },
     storm(kind: "near" | "far" | "deep" | "none", after = 0) {
@@ -145,6 +172,22 @@ async function main() {
       areas.show();
     },
     go: () => (stopped = undefined),
+    /** Both clocks of the page stand still and go on only when they are told to: a film takes its time. */
+    hold(ms: number) {
+      performance.now = () => ms;
+      stopped = 1_800_000_000_000 + ms;
+    },
+    /** The time of day, in milliseconds from the start of `hold`, at which a near strike begins. */
+    nearStrike(after: number) {
+      for (let ms = after; ms < after + 900_000; ms += 20) {
+        const s = strikeAt(
+          { perMinute: perMinute() },
+          1_800_000_000 + ms / 1000,
+        );
+        if (s?.near && s.age < 0.03) return ms;
+      }
+      return after;
+    },
     /** The time of day of the next picture, in seconds. */
     clock: (s: number) => void (stopped = s * 1000),
     strikes: (s: number) => !!strikeAt({ perMinute: perMinute() }, s),
@@ -188,7 +231,8 @@ async function main() {
       camera.alpha = Math.atan2(-ahead.z, -ahead.x);
     },
   });
-  page.__areas = areas;
+  // `fog-cost.ts` changes the settings and draws by itself.
+  Object.assign(page, { __areas: areas, __world: world });
   areas.show();
   await scene!.whenReadyAsync();
   page.__ready = true;

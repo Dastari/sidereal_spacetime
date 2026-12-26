@@ -119,8 +119,19 @@ for (const id of Object.keys(files).sort()) {
     : await shelfModel(id, near, deriveGlb);
   if (count(far) >= count(near))
     throw Error(id + " far must have fewer triangles");
-  if (gun && count(far) > baseline)
-    throw Error(id + " far exceeds original gun budget");
+  if (count(far) > (limits.get("far." + plain) ?? baseline))
+    throw Error(id + " far exceeds original budget");
+  const mount = plain.startsWith("module.") && guns[plain.slice(7)];
+  if (mount) {
+    const { json } = readGlb(far);
+    let drawn = 0;
+    for (const m of json.meshes)
+      for (const p of m.primitives)
+        if (mount.side || json.materials[p.material].name.includes("~"))
+          drawn += json.accessors[p.indices].count / 3;
+    if (drawn > mount.triangles[1])
+      throw Error(id + " exceeds the T1 far gun budget");
+  }
   if (files[id].far) verifyReduction(id, near, far);
   const extra = files[id].exits ? { exits: files[id].exits } : {};
   save(id, near, extra);

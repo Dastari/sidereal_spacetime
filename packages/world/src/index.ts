@@ -178,6 +178,12 @@ import { assignPrefabShip } from "./ship-assign";
 import { installFactionFleet } from "./faction-fleet";
 import { stockShipCargo, stockSlottedShipCargo } from "./ship-cargo-operator";
 import { upgradePrefabShip } from "./ship-upgrade";
+import {
+  shipNewestWake,
+  newestPlan,
+  requestNewest,
+  wakeNewest,
+} from "./ships-newest";
 import { replacePrefabShip } from "./ship-replace";
 import {
   isAwaitingShip,
@@ -640,6 +646,7 @@ import {
   shipCargoContainer,
   shipCargoReceipt,
   shipCargoContainerProjection,
+  shipHoldCrane,
 } from "./cargo-containers-tables";
 import * as cargoContainers from "./cargo-containers";
 import { fitShipStores } from "./ship-stores-fit";
@@ -1243,6 +1250,7 @@ const db = schema(
     shipInventoryGrant,
     shipCargoContainer,
     shipCargoReceipt,
+    shipHoldCrane,
     tractorBeamLink,
     tractorBeamReceipt,
     tractorBeamMotion,
@@ -1433,6 +1441,7 @@ const db = schema(
     shipBuildPolicy,
     shipBuildQueue,
     shipBuildWake,
+    shipNewestWake,
     shipExterior,
     shipIssue,
     characterHullPlan,
@@ -2992,6 +3001,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stationDocking.stepStationBerths(ctx);
     stationCargo.stepStationCargo(ctx);
     stationCranes.stepStationCranes(ctx, previous?.last);
+    cargoContainers.stepHoldCranes(ctx, previous?.last);
     transitGate.stepTransitGatesTick(ctx);
     jumpDrive.stepShipJumpDrives(
       ctx,
@@ -5295,6 +5305,27 @@ export const operatorUpgradePrefabShip = db.reducer(
     fromDryRunOperationId: t.option(t.string()),
   },
   withComponentSnapshots(upgradePrefabShip),
+);
+
+export const operatorNewestPlan = db.procedure(
+  { shipId: t.string() },
+  t.string(),
+  (ctx, { shipId }) => ctx.withTx((tx) => newestPlan(tx, shipId)),
+);
+export const operatorNewestShip = db.reducer(
+  {
+    shipId: t.string(),
+    operationId: t.string(),
+    source: t.string(),
+    revision: t.u64(),
+    target: t.string(),
+  },
+  withComponentSnapshots(requestNewest),
+);
+export const wakeNewestShip = db.reducer(
+  { onSchedule: shipNewestWake },
+  { wake: shipNewestWake.rowType },
+  withComponentSnapshots(wakeNewest),
 );
 
 /** Operator-only targeted replacement; ship storage loss must be explicit. */

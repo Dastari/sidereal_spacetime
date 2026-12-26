@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
+import { HOLD_CRANE } from "./gantry";
+import { craneMaterials } from "./gantry-materials";
 import { SHIP_GOODS } from "./factory-goods";
 import { MATERIAL_MARKUP, shipPartPrice } from "./goods-prices";
 import { inventoryDefinition } from "./inventory";
@@ -50,9 +52,16 @@ it("gets a new revision when what a piece is made of changes", () => {
 });
 it("builds hull, walls and floors only of goods that have a shelf", () => {
   const used = new Set(
-    SHIP_PLANS.flatMap((ship) =>
-      Object.keys(shipMaterials(ship, catalog).built),
-    ),
+    SHIP_PLANS.flatMap((ship) => {
+      const { built } = shipMaterials(ship, catalog);
+      // The motor comes from the factory. All structural goods still have shelves.
+      if (ship.rooms.some((r) => r.tallHold)) {
+        const crane = craneMaterials(HOLD_CRANE);
+        expect(built.coil).toBe(crane.coil);
+        addBill(built, crane, -1);
+      }
+      return Object.keys(built);
+    }),
   );
   expect([...used].sort()).toEqual([...SHIP_GOODS].sort());
 });

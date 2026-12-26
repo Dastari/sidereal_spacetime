@@ -455,6 +455,7 @@ export function installPrefabShip(
     returnShipId: "",
     returnX: 0,
     returnY: 0,
+    gantryVisit: "",
     revision: (location?.revision ?? 0n) + 1n,
   };
   if (location) ctx.db.constructionLocation.characterId.update(locationRow);

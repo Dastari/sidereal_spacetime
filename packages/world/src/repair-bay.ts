@@ -531,6 +531,8 @@ export function transferRepairStock(
           );
         if (item.definitionId !== args.definitionId)
           throw new SenderError("Item definition mismatch");
+        if ((item.grade ?? 1) > 1)
+          throw new SenderError("Repair stock takes G1 only");
         const itemQty = item.quantity ?? 1;
         if (args.quantity !== itemQty)
           throw new SenderError(
@@ -664,7 +666,7 @@ export function transferRepairStock(
             );
           newItem = { ...staged, ...placed };
         }
-        db.inventoryItem.insert(newItem);
+        db.inventoryItem.insert({ ...newItem, grade: 1 });
         commitPin(
           ctx,
           a.defs,

@@ -1,3 +1,4 @@
+import { gradeMark } from "@sidereal/content/material-stock";
 import { armorRatingForDefinition } from "@sidereal/content/armor-rating";
 import {
   isJumpDrivePart,
@@ -531,6 +532,7 @@ export interface ItemCardOptions {
   readonly icon: (ui: CanvasUI, d: InventoryDefinition, r: Rect) => void;
   readonly weapon?: WeaponDefinition;
   readonly quantity?: number;
+  readonly grade?: number;
   /** Keys that act on the item, for the control in use. */
   readonly hints?: Parameters<typeof drawHintRow>[2];
 }
@@ -560,7 +562,11 @@ export function itemCard(
   const look = gunLookText(roll ?? {});
   const name = clampLines(
     ui,
-    nameText(look.mark ? `${d.name}, ${look.mark}` : d.name),
+    nameText(
+      look.mark
+        ? `${d.name}, ${look.mark}`
+        : d.name + gradeMark(d.id, options.grade),
+    ),
     inner - 78,
     2,
     20,

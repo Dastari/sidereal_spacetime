@@ -779,6 +779,7 @@ export function inspectSpatiallyVerifiedCargo(
         x,
         y,
         rotated,
+        grade,
         quantity,
         revision,
       }): CargoItemProjection => ({
@@ -789,6 +790,7 @@ export function inspectSpatiallyVerifiedCargo(
         y,
         rotated,
         quantity: quantity ?? 1,
+        grade: grade ?? 1,
         revision,
       }),
     ),
@@ -977,6 +979,7 @@ export function inspectScopedCargo(
         x,
         y,
         rotated,
+        grade,
         quantity,
         revision,
       }): CargoItemProjection => ({
@@ -987,6 +990,7 @@ export function inspectScopedCargo(
         y,
         rotated,
         quantity: quantity ?? 1,
+        grade: grade ?? 1,
         revision,
       }),
     ),
@@ -1014,6 +1018,7 @@ export interface CargoItemProjection {
   y: number;
   rotated: boolean;
   quantity: number;
+  grade: number;
   revision: bigint;
 }
 

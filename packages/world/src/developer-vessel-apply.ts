@@ -1558,6 +1558,7 @@ export function applyPublishedShipDesign(
       returnShipId: "",
       returnX: 0,
       returnY: 0,
+      gantryVisit: "",
       revision: (oldLoc?.revision ?? 0n) + 1n,
     };
     if (db.constructionLocation.characterId.find(person.id))

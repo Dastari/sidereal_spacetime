@@ -36,6 +36,7 @@ export const inventoryItem = table(
     y: t.i32(),
     rotated: t.bool(),
     quantity: t.u32().default(1),
+    grade: t.u8().default(1),
   },
 );
 export const inventoryContainer = table(

@@ -147,6 +147,7 @@ export const itemProjection = t.row("VisibleInventoryItem", {
   y: t.i32(),
   rotated: t.bool(),
   quantity: t.u32(),
+  grade: t.u8(),
 });
 export const containerProjection = t.row("VisibleInventoryContainer", {
   placementId: t.string(),
@@ -201,6 +202,7 @@ export function inventoryItemsView(ctx: ReadContext) {
             x,
             y,
             rotated,
+            grade,
             quantity,
           }) => ({
             id,
@@ -211,6 +213,7 @@ export function inventoryItemsView(ctx: ReadContext) {
             y,
             rotated,
             quantity: quantity ?? 1,
+            grade: grade ?? 1,
           }),
         )
     : [];
@@ -312,6 +315,7 @@ function claimKitInternal(ctx: Context) {
     quantity = 1,
   ) => {
     const row = {
+      grade: 1,
       id: uuid(),
       characterId,
       definitionId,
@@ -924,6 +928,7 @@ function seedCharacterUniformsInternal(
       d = defs.stage(id, p.definitionId),
       source = supplies[p.locker]!;
     items.push({
+      grade: 1,
       id,
       characterId,
       definitionId: d.id,

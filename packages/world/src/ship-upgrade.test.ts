@@ -1,3 +1,7 @@
+import { shipLookOf } from "@sidereal/sim/ship-look";
+import { editVessel, PLAYER_PROFILE } from "@sidereal/sim/vessel-edit";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { newestPlan, requestNewest, wakeNewest } from "./ships-newest";
 import { isShipLamp } from "@sidereal/content/ship-lamps";
 import { expect, test, vi } from "vitest";
 import { every } from "@sidereal/content/test-every";
@@ -55,6 +59,7 @@ import { compileShipFlight } from "./construction-flight-compilation";
 import { readConstructionFlightInput } from "./construction-flight-input";
 import {
   FED_WREN_PIN,
+  FED_WREN_PLAN_PIN,
   FED_BASTION_PIN,
   FED_BASTION_REPAIR_PIN,
   FED_BASTION_R4_PIN,
@@ -74,6 +79,7 @@ import {
   SHIP_PLAN_CLOSED_SEAT_PINS,
   SHIP_PLAN_UNLIT_PINS,
   SHIP_PLAN_UNSHIELDED_PINS,
+  ALBATROSS_R4_PIN,
   SHIP_PLAN_MAGAZINE_PINS,
   SHIP_PLAN_R1_PINS,
   RJ_MARAUDER_PIN,
@@ -114,6 +120,7 @@ const PRIMARY: Record<string, string> = {
   shipFurnishingState: "shipId",
   shipBuildQueue: "shipId",
   shipBuildWake: "scheduledId",
+  shipNewestWake: "scheduledId",
   stationFreightOrigin: "freightId",
   characterHullPlan: "characterId",
   shipExterior: "shipId",
@@ -160,6 +167,8 @@ const PRIMARY: Record<string, string> = {
   shipReserve: "key",
   shipAmmoSpent: "key",
   stationBerthClaim: "shipId",
+  stationCrate: "containerId",
+  stationPlanHost: "stationId",
   stationVisit: "characterId",
   combatActionPin: "characterId",
   contentDefinition: "definitionRef",
@@ -396,6 +405,7 @@ test("upgrade table lists classify wiped per-ship tables once; the rest refuse",
     ...SHIP_PLAN_CLOSED_SEAT_PINS,
     ...SHIP_PLAN_UNLIT_PINS,
     ...SHIP_PLAN_UNSHIELDED_PINS,
+    ALBATROSS_R4_PIN,
   ]);
   expect(trustedPrefabTemplate("fed.s.wren").snapshot.sha256).toBe(
     FED_WREN_PIN.blueprintSha256,
@@ -452,6 +462,7 @@ test(
           ].includes(p.prefabId),
         ),
         ...SHIP_PLAN_UNSHIELDED_PINS,
+        ALBATROSS_R4_PIN,
       ].map((pin) => [pin.description, pin] as const),
       (_, pin) => {
         clearConstructionCollisionCache();
@@ -2172,5 +2183,290 @@ test(
       }),
     ).toThrow("placed cargo ");
     expect(f.snapshot()).toBe(beforeWallApply);
+  },
+);
+
+function fleetShip(pin: PinnedPrefabShip, owned = true, paint = false) {
+  clearConstructionCollisionCache();
+  const f = fixture();
+  f.ctx.databaseIdentity = Identity.fromString("09".repeat(32));
+  const actor = owned
+    ? f.db.character.id.find(onboardNewCharacter(f.ctx, "Captain"))
+    : undefined;
+  f.as(SHIP_OPERATOR);
+  let old = pin === FED_WREN_PIN ? prefabById(pin.prefabId)! : planBefore(pin);
+  const commands = [
+    { do: "look" as const, look: { ...shipLookOf(old), number: "OC-71" } },
+  ];
+  if (paint) {
+    const edit = editVessel(old, commands, {
+      catalog: prefabComponentCatalogFor(pin.catalogRevision),
+      profile: PLAYER_PROFILE,
+    });
+    if (!edit.ok) throw Error(JSON.stringify(edit.problems));
+    old = edit.document;
+  }
+  const { shipId } = installPrefabShip(
+    f.ctx,
+    actor,
+    { prefabId: pin.prefabId, pose: { kind: "berth" } },
+    {
+      boardActor: false,
+      unowned: !actor,
+      template: trustedPrefabTemplateFor(
+        old,
+        prefabComponentCatalogFor(pin.catalogRevision),
+      ),
+    },
+  );
+  const target =
+    pin === FED_WREN_PIN
+      ? FED_WREN_PLAN_PIN
+      : REGISTERED_PREFAB_PINS.find((p) => p.prefabId === pin.prefabId)!;
+  const source = f.db.constructionInstance.id.find(shipId).blueprintSha256;
+  if (paint)
+    f.db.shipBuild.insert({
+      id: shipId + "@1",
+      shipId,
+      blueprintSha256: source,
+      operationId: "paint",
+      commands: JSON.stringify(commands),
+      createdMicros: 1n,
+    });
+  const args = {
+    operationId: "newest-ship-test",
+    shipId,
+    source,
+    revision: 1n,
+    target: target.blueprintSha256,
+  };
+  return {
+    f,
+    shipId,
+    old,
+    actor,
+    args,
+    plan: () => JSON.parse(newestPlan(f.ctx, shipId)),
+  };
+}
+
+test(
+  "the retired courier keeps loaded lockers and ammunition on the new Wren",
+  HEAVY,
+  () => {
+    const { f, shipId, old, args, plan } = fleetShip(FED_WREN_PIN);
+    fillHolders(f, shipId, old, FED_WREN_PIN);
+    settleAmmoStores(f.ctx, shipId);
+    const before = goodsAboard(f, shipId),
+      snapshot = f.snapshot();
+    expect(plan()).toMatchObject({ action: "replace", reason: "" });
+    expect(f.snapshot()).toBe(snapshot);
+    requestNewest(f.ctx, args);
+    expect(goodsAboard(f, shipId)).toEqual(before);
+    expect(plan().action).toBe("current");
+    expect(f.db.shipNewestWake.rows).toHaveLength(0);
+  },
+);
+
+test(
+  "a pilot delays the upgrade until the helm and crew are clear, then the timer stops",
+  HEAVY,
+  () => {
+    const { f, shipId, args, actor, plan } = fleetShip(FED_WREN_PIN);
+    const seat = f.db.station.shipId.find(shipId);
+    seat.occupantId = actor.id;
+    requestNewest(f.ctx, args);
+    const wake = f.db.shipNewestWake.rows[0];
+    expect(wake.shipId).toBe(shipId);
+    expect(plan().pending).toBe(args.operationId);
+    expect(() => wakeNewest(f.ctx, { wake })).toThrow(/schedule/);
+    f.ctx.sender = f.ctx.databaseIdentity;
+    wakeNewest(f.ctx, { wake });
+    expect(f.db.constructionInstance.id.find(shipId).revision).toBe(1n);
+    seat.occupantId = "";
+    actor.shipId = shipId;
+    actor.connected = true;
+    wakeNewest(f.ctx, { wake });
+    expect(f.db.shipNewestWake.rows).toHaveLength(1);
+    actor.shipId = "";
+    wakeNewest(f.ctx, { wake });
+    expect(f.db.shipNewestWake.rows).toHaveLength(0);
+    expect(f.db.constructionInstance.id.find(shipId).blueprintSha256).toBe(
+      args.target,
+    );
+  },
+);
+
+test(
+  "a private pad retains the same berth, ship, visit and owner",
+  HEAVY,
+  () => {
+    const { f, shipId, args, actor } = fleetShip(
+      SHIP_PLAN_UNLIT_PINS.find((p) => p.prefabId === "fed.l.bastion-plan")!,
+    );
+    f.db.stationBerthClaim.insert({
+      shipId,
+      stationId: "station",
+      kind: "pad",
+      phase: "docked",
+      berthId: "P2",
+      revision: 1n,
+    });
+    f.db.stationVisit.insert({
+      characterId: actor.id,
+      stationId: "station",
+      returnShipId: shipId,
+    });
+    requestNewest(f.ctx, args);
+    expect(f.db.stationBerthClaim.shipId.find(shipId)).toMatchObject({
+      phase: "docked",
+      kind: "pad",
+      berthId: "P2",
+    });
+    expect(f.db.gameShipAccess.shipId.find(shipId)).toMatchObject({
+      characterId: actor.id,
+      templateSha256: args.target,
+    });
+    expect(f.db.stationVisit.characterId.find(actor.id).returnX).toBe(
+      f.db.constructionInstance.id.find(shipId).spawnX,
+    );
+  },
+);
+
+test(
+  "the authority's unowned ship upgrades without granting a player the helm",
+  HEAVY,
+  () => {
+    const { f, shipId, args } = fleetShip(
+      SHIP_PLAN_UNLIT_PINS.find((p) => p.prefabId === "cw.s.patrol-plan")!,
+      false,
+    );
+    requestNewest(f.ctx, args);
+    expect(f.db.constructionInstance.id.find(shipId).blueprintSha256).toBe(
+      args.target,
+    );
+    expect(f.db.ship.id.find(shipId).owner).toEqual(f.ctx.databaseIdentity);
+    expect(f.db.gameShipAccess.shipId.find(shipId)).toBeFalsy();
+    expect(f.db.station.shipId.find(shipId).operational).toBe(false);
+  },
+);
+
+test(
+  "a full crate with no space on the Wren goes intact to the owner's nearest station store",
+  HEAVY,
+  () => {
+    const { f, shipId, args, actor, plan } = fleetShip(FED_WREN_PIN);
+    const db = f.db,
+      deckId = db.constructionInstance.id.find(shipId).spawnDeckId;
+    settleAmmoStores(f.ctx, shipId);
+    const motion = db.shipWorldMotion.shipId.find(shipId);
+    db.stationPlanHost.insert({
+      stationId: "keystone",
+      planId: KEYSTONE_PLAN.id,
+      planRevision: KEYSTONE_PLAN.revision,
+      stage: "public",
+      systemId: motion.systemId,
+      x: motion.x,
+      y: motion.y,
+      heading: 0,
+    });
+    const id = "crate",
+      sizeClass = "cargo-crate-large";
+    db.shipCargoContainer.insert({
+      id,
+      deckId,
+      shipId,
+      sizeClass,
+      label: "Storage crate",
+      x: 1,
+      y: 1,
+      baseZM: 0,
+      quarterTurns: 0,
+      revision: 1n,
+      updatedMicros: 0n,
+    });
+    const box = {
+      id,
+      shipId,
+      name: "Storage crate",
+      characterId: "",
+      parentItemId: "",
+      kind: "grid",
+      width: 16,
+      height: 12,
+      maxMassKg: 3600,
+      capacityLitres: 0,
+      amountLitres: 0,
+      liquidType: "",
+      localX: 0,
+      localY: 0,
+      carried: false,
+    };
+    db.inventoryContainer.insert(box);
+    const scope = {
+      containerId: id,
+      rootContainerId: id,
+      rootKind: "instance",
+      rootCharacterId: "",
+      placedObjectId: "cargo:" + id,
+      instanceId: shipId,
+      deckId,
+      instanceRevision: 1n,
+      definitionRevision: "cargo-container:" + sizeClass,
+      lifecycle: "active",
+      accessX: 0,
+      accessY: 0,
+      accessZ: 0,
+      revision: 1n,
+    };
+    db.inventoryContainerScope.insert(scope);
+    insertShipStock(
+      f.ctx,
+      itemDefinitions(f.ctx),
+      box,
+      scope,
+      Array.from({ length: 48 }, (_, i) => ({
+        definitionId: "medkit",
+        x: (i % 8) * 2,
+        y: Math.floor(i / 8) * 2,
+        rotated: false,
+        quantity: 1,
+      })),
+    );
+    const items = [...db.inventoryItem.by_container.filter(id)];
+    expect(plan()).toMatchObject({ action: "replace", reason: "" });
+    requestNewest(f.ctx, args);
+    expect(db.stationCrate.containerId.find(id)).toMatchObject({
+      place: "store",
+      owner: actor.owner,
+      stationId: "keystone",
+    });
+    expect(db.inventoryContainerScope.containerId.find(id)).toMatchObject({
+      instanceId: "keystone",
+      lifecycle: "stored",
+    });
+    expect([...db.inventoryItem.by_container.filter(id)]).toEqual(items);
+  },
+);
+
+test(
+  "a recorded Ship Hall paint order follows the new plan once",
+  HEAVY,
+  () => {
+    const { f, shipId, args, plan } = fleetShip(
+      SHIP_PLAN_UNLIT_PINS.find((p) => p.prefabId === "fed.s.wren-plan")!,
+      true,
+      true,
+    );
+    expect(plan()).toMatchObject({ action: "upgrade", reason: "" });
+    requestNewest(f.ctx, args);
+    const instance = f.db.constructionInstance.id.find(shipId);
+    expect(
+      JSON.parse(instance.documentJson).prefab.document.markings.number,
+    ).toBe("OC-71");
+    expect(f.db.shipBuild.id.find(shipId + "@2").blueprintSha256).toBe(
+      instance.blueprintSha256,
+    );
+    expect(plan().action).toBe("current");
   },
 );

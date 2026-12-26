@@ -54,9 +54,11 @@ def level(Block, spec, technology):
                 g.append(part, joints[node], offset)
         g.draw(torpedo)
     else:
-        g.draw(wallmount)
+        # Retain the exposed clamps and brake fins at T5. The sheltered
+        # swivel still uses the distant breech casting and vent pair.
+        g.draw(wallmount, full_profile=technology == 5)
         g.draw(wallbreech, "yaw")
-        g.draw(wallhead, "recoil")
+        g.draw(wallhead, "recoil", full_profile=technology == 5)
     return g.part
 
 
@@ -256,12 +258,12 @@ def wallmount(m, g):
             vents(m, s * 0.37, 0.331, 0, 0.361, 0.297, 6)
             fins(m, s * 0.241, 0.269, 0.318, 0.143, 0.261, 0.063, 5)
         if t == 5:
-            for j in range(0, 10, 5 if m.far and m.small else 2 if m.compact else 1):
+            for j in range(0, 10, 2 if m.small else 1):
                 a = tau * j / 10
                 k = len(m.p.verts)
                 box(m, H, 0.206, 0, 0, 0.104, 0.027, 0.031)
                 swing(m, k, "Z", a, (0, py, s * 0.391))
-            for j in range(0, 5, 4 if m.far and m.small else 2 if m.small else 1):
+            for j in range(0, 5, 2 if m.small else 1):
                 brass(m, s * 0.328, 0.201 + 0.087 * j, 0.183, 0.033)
             if not m.compact:
                 extract(m, 0, py, s * 0.393, 0.071)

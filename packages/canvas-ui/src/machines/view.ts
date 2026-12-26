@@ -1,3 +1,4 @@
+import { gradeMark, stockId } from "@sidereal/content/material-stock";
 /** One description of any factory machine, for the shared machine window. It is
  * read from the factory rules. A field the caller cannot supply stays undefined
  * and is left out of the window; it is never shown as zero. */
@@ -279,10 +280,10 @@ export function productItem(
   catalog: ReadonlyMap<string, Product>,
   id: string,
 ): MachineItem {
-  const p = catalog.get(id);
+  const p = catalog.get(stockId(id));
   return {
     id,
-    name: p ? productName(p) : readable(id),
+    name: p ? productName({ ...p, id }) : readable(stockId(id)) + gradeMark(id),
     via: p ? transportFor(p) : "belt",
     ...(p && goesToFreight(p) && { freight: true }),
   };
@@ -294,9 +295,11 @@ export const productName = (p: Product) =>
     ? p.name
     : capital(
         inSentence(
-          isInventoryItem(p.id) ? inventoryDefinition(p.id).name : p.name,
+          isInventoryItem(stockId(p.id))
+            ? inventoryDefinition(stockId(p.id)).name
+            : p.name,
         ),
-      );
+      ) + gradeMark(p.id);
 const GROUP_OF: Readonly<Partial<Record<ShopGoods, string>>> = {
   sidearm: "Guns",
   rifle: "Guns",
@@ -550,14 +553,16 @@ export function factoryLinks(
       need > (to.input[link.product] ?? 0) &&
       total(to.input) < machineNumbers(to.facility).bufferUnits;
     const has = (plants[link.from].output[link.product] ?? 0) > 0;
-    const product = catalog.get(link.product);
+    const product = catalog.get(stockId(link.product));
     return [
       {
         port: `${kind}_${out ? "out" : "in"}${lane ? "_" + (lane + 1) : ""}`,
         items: [
           {
             id: link.product,
-            name: product ? productName(product) : readable(link.product),
+            name: product
+              ? productName({ ...product, id: link.product })
+              : readable(stockId(link.product)) + gradeMark(link.product),
             via: link.via,
           },
         ],

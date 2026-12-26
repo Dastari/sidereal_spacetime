@@ -393,6 +393,16 @@ const full = (shopId: string) => (ui: CanvasUI) => {
   return createShopWindow(view, actions).paint;
 };
 export const pages: readonly KitPage[] = [
+  page(
+    "metal",
+    "Repair metal",
+    () => ({ w: 980, h: 640 }),
+    (ui) => {
+      const { view, actions } = sampleShop(ui, "outpost-trader");
+      return createShopWindow(view, actions, { definitionId: "iron-ingot" })
+        .paint;
+    },
+  ),
   page("full", "Full shop", () => ({ w: 980, h: 640 }), full("weapons")),
   page("clothes", "Clothes shop", () => ({ w: 980, h: 640 }), full("armour")),
   page(

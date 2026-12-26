@@ -84,6 +84,10 @@ test("the guns of a ship are one mesh, and still turn and shine by themselves", 
   guns[1]!.lamp.emissiveIntensity = 3;
   joined.update(true);
   const after = corners();
+  let rebuilds = 0;
+  bank.onAfterWorldMatrixUpdateObservable.add(() => rebuilds++);
+  joined.update(true);
+  expect(rebuilds).toBe(0);
   const piece = (all: number[], n: number) =>
     all.slice(n * each, (n + 1) * each);
   expect(

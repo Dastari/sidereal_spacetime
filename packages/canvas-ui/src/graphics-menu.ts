@@ -7,6 +7,7 @@ import {
   GRAPHICS_RANGES,
   type GraphicsSettings,
 } from "@sidereal/render/graphics-settings-data";
+import type { FogMotion } from "@sidereal/render/render-quality";
 import {
   drawAntialiasingMenu,
   type AntialiasingControls,
@@ -22,6 +23,20 @@ import {
 } from "./render-backend-menu";
 import type { CanvasUI } from "./toolkit";
 
+/** Fog that moves with ships and blasts. */
+export interface FogMotionControls {
+  state: FogMotion;
+  set(motion: FogMotion): void;
+}
+const fogMotions: readonly {
+  value: FogMotion;
+  label: string;
+  description: string;
+}[] = [
+  { value: "off", label: "Off", description: "The fog stands still." },
+  { value: "low", label: "Low", description: "Coarse, for a weak card." },
+  { value: "full", label: "Full", description: "Fine wakes and whirls." },
+];
 /** Returns the height used. */
 export function drawGraphicsMenu(
   ui: CanvasUI,
@@ -33,6 +48,7 @@ export function drawGraphicsMenu(
   setLocalLimit?: (limit: LocalLightLimit) => void,
   antialiasing?: AntialiasingControls,
   backend?: RenderBackendControls,
+  fog?: FogMotionControls,
 ) {
   const value = settings ?? GRAPHICS_DEFAULTS;
   let y = r.y;
@@ -97,12 +113,32 @@ export function drawGraphicsMenu(
         }),
     },
   );
+  y += drawSettingRow(
+    ui,
+    "graphics-fog-motion",
+    { ...r, y },
+    {
+      label: "Moving fog",
+      description:
+        "Ships, missiles and blasts push fog aside. Off with reduced motion.",
+      controlWidth: 240,
+      control: (box) =>
+        drawSegmented(ui, "graphics-fog-motion", box, {
+          label: "Moving fog",
+          options: fogMotions,
+          value: fog?.state ?? "full",
+          disabled: !fog,
+          change: (next) => fog?.set(next),
+        }),
+    },
+  );
   y += drawAntialiasingMenu(ui, { ...r, y }, antialiasing);
   y += drawRendererSetting(ui, { ...r, y }, backend);
   y += 16;
   const changed =
     Object.values(value).some((v) => v !== 1) ||
     localLimit !== "all" ||
+    (!!fog && fog.state !== "full") ||
     (!!backend && backend.state.requested !== "webgl") ||
     (!!antialiasing &&
       (antialiasing.state.requested.mode !== "msaa" ||

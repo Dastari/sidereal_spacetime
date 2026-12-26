@@ -12,7 +12,10 @@ vi.mock("./auth", () => ({
 }));
 
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
-import { BASTION_REPAIR_FIT } from "@sidereal/content/prefabs";
+import * as power from "./ship-power";
+import { planToShipMetres } from "@sidereal/sim/prefab-deck-objects";
+import { holdMotion, holdTrip } from "@sidereal/sim/crane";
+import { BASTION_REPAIR_FIT, prefabById } from "@sidereal/content/prefabs";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
@@ -30,6 +33,7 @@ import {
 } from "./construction-doors";
 import {
   moveCargoContainer,
+  stepHoldCranes,
   ownShipCargoContainers,
   placeCargoContainer,
   transferBetweenContainers,
@@ -38,6 +42,8 @@ import {
 type Row = Record<string, any>;
 
 const PRIMARY: Record<string, string> = {
+  shipHoldCrane: "shipId",
+  constructionLocation: "characterId",
   inventoryState: "characterId",
   inventoryContainerScope: "containerId",
   inventoryContainerSlotPolicy: "containerId",
@@ -1180,4 +1186,104 @@ describe("multi-size ship cargo containers (#186)", () => {
     });
     expect(f.db.shipCargoContainer.id.find("legacy-overhigh").baseZM).toBe(0);
   });
+});
+
+it("the Albatross lifts a real crate once, stops over crew and on power loss, and resumes in place", () => {
+  const f = makeFixture(),
+    { shipId, deckId, ctx, db, raw } = f;
+  const doc = prefabById("fed.l.albatross-plan")!;
+  const binding = prefabConstructionDocument(
+    doc,
+    defaultPrefabComponentCatalog(),
+  );
+  db.constructionDeck.id.update({
+    ...db.constructionDeck.id.find(deckId),
+    sourceDeckId: PREFAB_DECK_ID,
+    ceiling: 3,
+  });
+  db.constructionInstance.insert({
+    id: shipId,
+    kind: "ship",
+    owner: Identity.fromString(OWNER),
+    name: doc.name,
+    revision: 55n,
+    documentJson: JSON.stringify(binding),
+  });
+  const ready = vi.spyOn(power, "prefabPowerReady").mockReturnValue(false);
+  try {
+    placeCargoContainer(ctx, {
+      shipId,
+      deckId,
+      sizeClass: "cargo-crate-small",
+      x: 10,
+      y: 6,
+      quarterTurns: 0,
+      label: "Parts",
+      expectedRevision: 1n,
+      operationId: "hold-crate",
+    });
+    const crate = db.shipCargoContainer.rows[0],
+      containerId = crate.id;
+    const order = {
+      containerId,
+      deckId,
+      x: 23,
+      y: 4,
+      quarterTurns: 0,
+      expectedRevision: 1n,
+      operationId: "lift-crate",
+    };
+    expect(() => moveCargoContainer(ctx, order)).toThrow(/power/);
+    ready.mockReturnValue(true);
+    moveCargoContainer(ctx, order);
+    moveCargoContainer(ctx, order);
+    expect(db.shipHoldCrane.rows).toHaveLength(1);
+    expect(ownShipCargoContainers(ctx)[0]?.lift?.x).toBe(23);
+    f.as(STRANGER);
+    expect(ownShipCargoContainers(ctx)).toEqual([]);
+    f.as(OWNER);
+    expect(() =>
+      moveCargoContainer(ctx, {
+        ...order,
+        operationId: "twice",
+        expectedRevision: 2n,
+      }),
+    ).toThrow(/crane/);
+    const start = raw.timestamp.microsSinceUnixEpoch;
+    const trip = holdTrip(crate.sizeClass, crate, { ...order, baseM: 0 })!;
+    const { pose } = holdMotion(trip, 9);
+    expect(pose.holds).toBe(true);
+    const [localX, localY] = planToShipMetres(doc)(pose.at);
+    db.constructionLocation.insert({
+      characterId: "char-crew",
+      instanceId: shipId,
+      deckId,
+    });
+    const crew = db.character.id.find("char-crew");
+    db.character.id.update({ ...crew, localX, localY });
+    raw.timestamp.microsSinceUnixEpoch = start + 9000000n;
+    stepHoldCranes(ctx);
+    expect(db.shipHoldCrane.rows[0].pausedMicros).toBe(
+      raw.timestamp.microsSinceUnixEpoch,
+    );
+    db.character.id.update(crew);
+    ready.mockReturnValue(false);
+    raw.timestamp.microsSinceUnixEpoch += 30000000n;
+    stepHoldCranes(ctx);
+    expect(db.shipCargoContainer.id.find(containerId).x).toBe(10);
+    ready.mockReturnValue(true);
+    stepHoldCranes(ctx);
+    expect(db.shipHoldCrane.rows[0].pausedMicros).toBe(0n);
+    raw.timestamp.microsSinceUnixEpoch += 30000000n;
+    stepHoldCranes(ctx);
+    expect(db.shipHoldCrane.rows).toEqual([]);
+    expect(db.shipCargoContainer.rows).toEqual([
+      expect.objectContaining({ id: containerId, x: 23, y: 4 }),
+    ]);
+    expect(db.inventoryContainer.id.find(containerId).localX).toBe(
+      planToShipMetres(doc)([23.5, 4.5])[0],
+    );
+  } finally {
+    ready.mockRestore();
+  }
 });

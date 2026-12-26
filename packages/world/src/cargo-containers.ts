@@ -5,6 +5,11 @@
  * grid bounds & AABB non-overlap, slot/mass/stacking capacity, UUID preservation on
  * moves, CAS expected revisions, and `operationId` idempotency receipts.
  */
+import { holdLift, holdTrip, holdMotion } from "@sidereal/sim/crane";
+import { CRANE_CLEAR_M } from "@sidereal/sim/crane-work";
+
+import { shipToPlanMetres } from "@sidereal/sim/prefab-deck-objects";
+import { prefabPowerReady } from "./ship-power";
 import {
   SenderError,
   type InferSchema,
@@ -843,21 +848,58 @@ export function moveCargoContainer(ctx: Context, args: MoveCargoContainerArgs) {
   });
 
   const nextRevision = currentRevision + 1n;
-  writeCargoPlace(
-    ctx,
-    {
-      ...existing,
+  // A lift keeps the original placement locked until the load is down. The
+  // server, not the UI, selects the crane and reserves both ends of the trip.
+  const lift = holdLift(existing.sizeClass, existing, {
+    ...args,
+    baseZM: validation.baseZM,
+  });
+  if (
+    lift &&
+    ctx.db.constructionInstance &&
+    shipPrefabBinding(ctx.db, existing.shipId)?.doc.rooms.some(
+      (r) => r.tallHold,
+    )
+  ) {
+    if (!prefabPowerReady(ctx, existing.shipId))
+      fail("The bridge crane needs ship power");
+    if (ctx.db.shipHoldCrane.shipId.find(existing.shipId))
+      fail("The bridge crane is busy");
+    const { x, y, width, height } = validation.footprint;
+    ctx.db.shipHoldCrane.insert({
+      shipId: existing.shipId,
+      containerId: existing.id,
       deckId: args.deckId,
-      x: validation.footprint.x,
-      y: validation.footprint.y,
+      x,
+      y,
+      width,
+      height,
       baseZM: validation.baseZM,
-      quarterTurns: args.quarterTurns,
+      startMicros: now,
+      pausedMicros: 0n,
+    });
+    ctx.db.shipCargoContainer.id.update({
+      ...existing,
       revision: nextRevision,
       updatedMicros: now,
-    },
-    projected,
-  );
-  maybeMarkShipFlightDirty(ctx, existing.shipId);
+    });
+  } else {
+    writeCargoPlace(
+      ctx,
+      {
+        ...existing,
+        deckId: args.deckId,
+        x: validation.footprint.x,
+        y: validation.footprint.y,
+        baseZM: validation.baseZM,
+        quarterTurns: args.quarterTurns,
+        revision: nextRevision,
+        updatedMicros: now,
+      },
+      projected,
+    );
+    maybeMarkShipFlightDirty(ctx, existing.shipId);
+  }
   writeCargoReceipt(
     ctx,
     receipt.id,
@@ -1026,6 +1068,7 @@ export function buildContainerState(
     return {
       id: item.id,
       definitionId: item.definitionId,
+      grade: item.grade ?? 1,
       x: item.x,
       y: item.y,
       rotated: item.rotated,
@@ -1399,6 +1442,7 @@ export function transferBetweenContainers(
       id: newItemId,
       characterId: destOwnerId,
       definitionId: sourceItem.definitionId,
+      grade: sourceItem.grade ?? 1,
       containerId: destAccess.container.id,
       equipmentSlot: "",
       x: plan.placement!.x,
@@ -1569,10 +1613,20 @@ export function ownShipCargoContainers(ctx: ReadContext) {
     revision: bigint;
     updatedMicros: bigint;
     sealed: boolean;
+    lift:
+      | {
+          x: number;
+          y: number;
+          baseM: number;
+          startMicros: bigint;
+          pausedMicros: bigint;
+        }
+      | undefined;
   }[] = [];
   let emitted = 0;
   for (const shipId of [...shipIds].sort()) {
     const isOwner = ownedShipIds.has(shipId);
+    const lift = ctx.db.shipHoldCrane?.shipId.find(shipId);
     let visitorVisibility:
       ReturnType<typeof resolveInteriorVisibility> | undefined;
     let visitorDeckId: string | undefined;
@@ -1644,9 +1698,131 @@ export function ownShipCargoContainers(ctx: ReadContext) {
         revision: effectiveCargoRevision(ctx, c.id, c.revision),
         updatedMicros: c.updatedMicros,
         sealed: crateSealed(ctx.db, c.id),
+        lift:
+          lift?.containerId === c.id
+            ? {
+                x: lift.x,
+                y: lift.y,
+                baseM: lift.baseZM,
+                startMicros: lift.startMicros,
+                pausedMicros: lift.pausedMicros,
+              }
+            : undefined,
       });
     }
     if (emitted > 1024) break;
   }
   return rows.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** One indexed job per busy ship. No moving inventory or writes between
+ * stops. An interrupted trip can resume with the very same crate after restart. */
+export function stepHoldCranes(ctx: Context, previous?: bigint) {
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  if (
+    !ctx.db.shipHoldCrane ||
+    (previous && previous / 200000n === now / 200000n)
+  )
+    return;
+  for (const job of [...ctx.db.shipHoldCrane.iter()]) {
+    const {
+      shipId,
+      deckId,
+      containerId,
+      startMicros,
+      pausedMicros,
+      x,
+      y,
+      baseZM,
+    } = job;
+    const crate = ctx.db.shipCargoContainer.id.find(containerId);
+    const doc = shipPrefabBinding(ctx.db, shipId)?.doc;
+    const trip =
+      crate && holdTrip(crate.sizeClass, crate, { x, y, baseM: baseZM });
+    if (
+      !crate ||
+      crate.shipId !== shipId ||
+      crate.deckId !== deckId ||
+      !trip ||
+      !doc?.rooms.some((r) => r.tallHold)
+    ) {
+      ctx.db.shipHoldCrane.shipId.delete(shipId);
+      continue;
+    }
+    const seconds = Number((pausedMicros || now) - startMicros) / 1e6;
+    const probe = [0, 0.4, 0.8]
+      .map((a) => holdMotion(trip, seconds + a).pose)
+      .filter((p) => p.holds || p.hookM < 2.6);
+    const local = shipToPlanMetres(doc);
+    const blocked =
+      !prefabPowerReady(ctx, shipId) ||
+      (probe.length &&
+        [...ctx.db.character.by_ship.filter(shipId)].some((body) => {
+          const loc = ctx.db.constructionLocation.characterId.find(body.id);
+          if (loc?.instanceId !== shipId || loc.deckId !== deckId) return false;
+          const [px, py] = local([body.localX, body.localY]);
+          return probe.some(
+            (p) =>
+              Math.hypot(p.at[0] + p.swing[0] - px, p.at[1] + p.swing[1] - py) <
+              CRANE_CLEAR_M,
+          );
+        }));
+    if (blocked) {
+      if (!pausedMicros)
+        ctx.db.shipHoldCrane.shipId.update({ ...job, pausedMicros: now });
+      continue;
+    }
+    if (pausedMicros) {
+      ctx.db.shipHoldCrane.shipId.update({
+        ...job,
+        startMicros: startMicros + now - pausedMicros,
+        pausedMicros: 0n,
+      });
+      continue;
+    }
+    if (!holdMotion(trip, seconds).done) continue;
+    const existing = [
+      ...ctx.db.shipCargoContainer.by_ship.filter(shipId),
+    ].filter((c) => c.deckId === deckId);
+    const check = validateCargoGridPlacement({
+      ...crate,
+      containerId,
+      x,
+      y,
+      existing,
+      bounds: deckCargoGridBounds(ctx, shipId, deckId),
+      deckClearHeightM: deckClearHeightM(ctx, deckId),
+    });
+    // Lost support or a changed layout leaves the load safely at its source.
+    if (check.ok && check.baseZM === baseZM) {
+      let place;
+      try {
+        place = resolveShipLocalCargoPlacement(ctx, {
+          ...job,
+          quarterTurns: crate.quarterTurns,
+          heightM: check.spec.heightM,
+          existingOnDeck: existing,
+        });
+      } catch (error) {
+        if (!(error instanceof SenderError)) throw error;
+      }
+      if (place) {
+        writeCargoPlace(
+          ctx,
+          {
+            ...crate,
+            x,
+            y,
+            baseZM,
+            updatedMicros: now,
+            revision:
+              effectiveCargoRevision(ctx, crate.id, crate.revision) + 1n,
+          },
+          place,
+        );
+        maybeMarkShipFlightDirty(ctx, shipId);
+      }
+    }
+    ctx.db.shipHoldCrane.shipId.delete(shipId);
+  }
 }

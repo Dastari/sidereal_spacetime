@@ -342,6 +342,7 @@ export const groundItemProjection = t.row("VisibleGroundItem", {
   id: t.string().primaryKey(),
   definitionId: t.string(),
   quantity: t.u32(),
+  grade: t.u8(),
   localX: t.f64(),
   localY: t.f64(),
   reachable: t.bool(),
@@ -365,6 +366,7 @@ export function groundItemsView(ctx: ReadContext) {
           id: i.id,
           definitionId: i.definitionId,
           quantity: i.quantity ?? 1,
+          grade: i.grade ?? 1,
           localX: c.localX,
           localY: c.localY,
           reachable: a.canContainer(c.id),
@@ -379,6 +381,7 @@ export const visibleSharedGroundItemProjection = t.row(
     id: t.string().primaryKey(),
     definitionId: t.string(),
     quantity: t.u32(),
+    grade: t.u8(),
     containerId: t.string(),
     containerRevision: t.u64(),
     localX: t.f64(),
@@ -443,6 +446,7 @@ export function groundItemsInSight(ctx: ReadContext) {
     id: string;
     definitionId: string;
     quantity: number;
+    grade: number;
     containerId: string;
     containerRevision: bigint;
     localX: number;
@@ -535,6 +539,7 @@ export function groundItemsInSight(ctx: ReadContext) {
       id: item.id,
       definitionId: item.definitionId,
       quantity: item.quantity ?? 1,
+      grade: item.grade ?? 1,
       containerId: c.id,
       containerRevision: scope?.revision ?? 1n,
       localX: c.localX,
@@ -881,6 +886,7 @@ export function splitStack(
         y: args.y,
         rotated: args.rotated,
         quantity: args.splitQuantity,
+        grade: source.grade ?? 1,
       };
       const candidateItems = [
         ...a.data.items.map((i) => (i.id === source.id ? updatedSource : i)),
@@ -970,6 +976,8 @@ export function mergeStacks(
         throw new SenderError("Container or reservoir items cannot stack");
       if (source.definitionId !== target.definitionId)
         throw new SenderError("Only identical item definitions can merge");
+      if ((source.grade ?? 1) !== (target.grade ?? 1))
+        throw new SenderError("Material grades differ");
       refuseMixedStacks(ctx, source.id, target.id);
       const sourcePin = a.defs.pin(source);
       const targetPin = a.defs.pin(target);

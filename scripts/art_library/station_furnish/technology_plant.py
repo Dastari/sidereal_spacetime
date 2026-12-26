@@ -52,7 +52,10 @@ class Plant(v.Lane):
         self.drives = {}
         self.bank = {}
         self.body()
-        getattr(self, id)()
+        if far and id in ("hoist", "exchanger"):
+            getattr(self, "distant_" + id)()
+        else:
+            getattr(self, id)()
         for key, m in self.bank.items():
             p = m.p
             for face, slot in zip(p.faces, p.slots):
@@ -95,6 +98,20 @@ class Plant(v.Lane):
         self.key = key
 
     def wheel(self, x, y, z, r, key="impeller"):
+        if self.far:
+            self.body(key, (x, y, z + 0.052), Z, 3)
+            for a in range(3):
+                angle = a * tau / 3
+                self.parts[key][S].face(
+                    [
+                        (x, y, z + 0.052),
+                        (x + r * cos(angle), y + r * sin(angle), z + 0.052),
+                        (x + r * cos(angle + 1), y + r * sin(angle + 1), z + 0.052),
+                    ]
+                )
+            self.c(C, x, y, z + 0.086, 0.261 * r, 0.062, 2, 4)
+            self.body()
+            return
         self.c(K, x, y, z, r, 0.07)
         self.body(key, (x, y, z + 0.052), Z, 3)
         self.m.fan(
@@ -104,6 +121,8 @@ class Plant(v.Lane):
         self.body()
 
     def b(self, m, x, y, z, w, d, h, edge=0):
+        if self.far and self.id == "board" and y < 0 and d < 0.19:
+            return self.panel(m, x, y - d / 2, z, w, h)
         if (
             self.far
             or self.id in ("hoist", "exchanger")
@@ -145,7 +164,196 @@ class Plant(v.Lane):
             1,
         )
 
+    def distant_tackle(self, x, h, jib):
+        k, b = self.t - 2, self.b
+        hoist = self.id == "hoist"
+        z = h + (-0.216 if jib else 0.299)
+        self.body("carriage")
+        width = (0.856 if hoist else 0.771) if jib else 1.11
+        b(
+            A,
+            x,
+            0,
+            h + (-0.054 if jib else 0.099),
+            width - 0.058 * k,
+            0.66 if jib else 1.226,
+            0.186,
+        )
+        if not hoist:
+            for side in sides:
+                for end in sides:
+                    self.c(
+                        K,
+                        x + end * width * 0.277,
+                        side * (0.257 if jib else 0.541),
+                        h + 0.048,
+                        0.106,
+                        0.122,
+                        1,
+                    )
+                b(
+                    B,
+                    x,
+                    side * (0.218 if jib else 0.509),
+                    h + 0.026,
+                    width - 0.147,
+                    0.139,
+                    0.236,
+                )
+                # Brake shoes, cast bridge, twin pads, then striped rails.
+                if k == 0:
+                    b(C, x - 0.275, side * 0.21, z, 0.207, 0.134, 0.247)
+                elif k == 1:
+                    b(B, x + side * 0.044, side * 0.401, z, 0.486, 0.141, 0.383)
+                else:
+                    b(
+                        S if k == 2 else G,
+                        x + side * 0.213,
+                        0,
+                        z,
+                        0.1,
+                        0.682 if k == 2 else 0.887,
+                        0.186,
+                    )
+                    if k == 3:
+                        b(J, x + side * 0.213, 0, z + 0.099, 0.066, 0.941, 0.041)
+        self.body("winch", (x, 0, z), Y, -2)
+        self.c(ACCENT, x, 0, z, 0.173, 0.78, 1)
+        if not hoist:
+            b(C, x + 0.052, -0.406, z, 0.056, 0.04, 0.052)
+        self.body("ropes", ZERO, Z, 0, "shuttle")
+        for side in sides:
+            self.c(K, x + side * 0.132, 0, (z + 1.314) / 2, 0.027, z - 1.314, 2, 3)
+        self.body("grab")
+        b(B if not hoist else A, x, 0, 1.219, 0.417, 0.378, 0.29)
+        if not hoist:
+            b(G, x, 0, 1.096, 0.214, 0.798, 0.157)
+            if k >= 2:
+                for end in sides:
+                    b(C, x + end * 0.28, 0.165, 1.21, 0.08, 0.42, 0.068)
+        for side in sides:
+            b(J, x, side * 0.36, 1.04, 0.962, 0.151, 0.141)
+            for end in sides:
+                if hoist:
+                    self.c(
+                        B,
+                        x + end * 0.467,
+                        side * 0.36,
+                        0.885,
+                        0.09 + 0.005 * k,
+                        0.483,
+                        2,
+                        3,
+                    )
+                else:
+                    b(
+                        B,
+                        x + end * 0.467,
+                        side * 0.36,
+                        0.885,
+                        0.094 + 0.012 * k,
+                        0.164,
+                        0.483,
+                    )
+                    self.c(S, x + end * 0.467, side * 0.36, 1.077, 0.073, 0.216, 1, 3)
+        self.body()
+
+    def distant_hoist(self):
+        k, b = self.t - 2, self.b
+        for side in sides:
+            for end in sides:
+                x, y = side * 4.35, end * 1.3
+                r = 0.157 - 0.014 * k
+                self.c(J, x, y, 1.34, r, 2.68, 2, 3)
+                # Put the hazard stripes on the outer facet of each upright.
+                for i in range(2 if k == 3 else 3):
+                    self.panel(
+                        K, x, y - 0.867 * r - 0.003, 0.422 + i * 0.279, r * 1.32, 0.14
+                    )
+            b(J, side * 4.35, 0, 2.714, 0.239, 2.794, 0.221)
+        if k == 3:
+            b(J, 0, 0, 2.703, 9, 0.417, 0.19)
+            b(B, -3.847, 0, 2.753, 1.251, 0.612, 0.369)
+            self.body("drive", (-3.554, -0.326, 2.737), Y, 2)
+            b(J, -3.554, -0.326, 2.737, 0.32, 0.089, 0.2)
+        elif k == 1:
+            b(B, 0, 0, 2.76, 9, 0.439, 0.374)
+            b(J, 0, -0.225, 2.813, 8.97, 0.047, 0.207)
+            for side in sides:
+                self.panel(A, side * 3.591, -0.29, 2.759, 1.281, 0.348)
+        elif k == 2:
+            for side in sides:
+                b(J, 0, side * 0.263, 2.701, 9, 0.131, 0.261)
+            for i in range(5):
+                self.panel(G, (i - 2) * 1.741, -0.341, 2.701, 0.163, 0.264)
+        else:
+            b(J, 0, 0, 2.76, 9, 0.324, 0.302)
+            for i in range(9):
+                self.panel(G, i - 4, -0.164, 2.76, 0.082, 0.271)
+        self.distant_tackle(1.21, 2.592, True)
+
+    def distant_exchanger(self):
+        k, b, c = self.t - 2, self.b, self.c
+        h, r = 2.231 - 0.144 * k, 0.389 - 0.033 * k
+        b(G, 0, 0, 0.073, 0.973 - 0.073 * k, 0.902 - 0.073 * k, 0.146)
+        c(B, 0, 0, h / 2, r, h - 0.12, 2)
+        c(ACCENT, 0, 0, h - 0.099, r + 0.027, 0.258)
+        self.body("coolant")
+        for i in range(4):
+            z = 0.62 + i * (h - 0.96) / 3
+            if not k:
+                c(A, 0, 0, z, r + 0.017, 0.221)
+            else:
+                b(
+                    "Coolant" if k == 2 else S,
+                    0,
+                    0,
+                    z,
+                    2 * r + 0.111,
+                    2 * r + 0.073,
+                    0.054,
+                )
+        self.body()
+        for side in sides:
+            b(
+                C if k in (0, 3) else A,
+                side * (r + 0.034),
+                0,
+                h * 0.54,
+                0.104,
+                0.105 if not k else r * 2,
+                h - 0.5,
+            )
+        c(K, 0, 0, h + 0.05, r * 0.9, 0.07)
+        c(S, 0, 0, 0.282, r + 0.042, 0.126)
+        if k == 3:
+            for side in sides:
+                b(J, side * 0.211, -0.399, 0.891, 0.056, 0.056, 0.565)
+        self.wheel(0, 0, h + 0.05, r * 0.9)
+        if k == 3:
+            self.body("glass")
+            c("glass", 0, 0, h + 0.187, r + 0.009, 0.019)
+            self.body()
+            b(G, 0, 0, h + 0.213, 2 * r + 0.043, 0.035, 0.027)
+        self.body("service hatch", (0, -r, h * 0.669), X, 0.101, "rock")
+        b(B, 0, -r, h * 0.511, 0.154, 0.107, 0.709)
+        self.body("gauge")
+        for i in range(4):
+            self.panel(L, 0, -r - 0.084, h * 0.511 + (i - 1.5) * 0.127, 0.143, 0.067)
+
+    def panel(self, slot, x, y, z, w, h):
+        self.parts[self.key][slot].face(
+            [
+                (x - w / 2, y, z - h / 2),
+                (x + w / 2, y, z - h / 2),
+                (x + w / 2, y, z + h / 2),
+                (x - w / 2, y, z + h / 2),
+            ]
+        )
+
     def tackle(self, x, h, jib=False):
+        if self.far:
+            return self.distant_tackle(x, h, jib)
         k = self.t - 2
         b = self.b
         c = self.c
@@ -317,7 +525,11 @@ class Plant(v.Lane):
             for j in sides:
                 b(J, x + 0.118 * j, 0, 3.586, 0.096, 0.113, 0.045)
             self.body("boom")
-            if k == 3:
+            if k == 3 and self.far:
+                b(C, x + 0.713, 0, 3.554, 1.012, 0.095, 0.098)
+                for j in (0, 2, 4):
+                    b(S, x + 0.376 + j * 0.284, 0, 3.424, 0.114, 0.26, 0.102)
+            elif k == 3:
                 for s in sides:
                     b(S, x + s * 0.222, 0, 3.524, 0.067, 0.633, 0.061)
                 for j in range(5):
@@ -397,7 +609,7 @@ class Plant(v.Lane):
         h = 2.36 - 0.165 * k
         d = 0.60 - 0.04 * k
         b(G, 0, 0, 0.103, 6.29, 0.866, 0.206, 0.061)
-        for i in range(3):
+        for i in range(1 if self.far else 3):
             b(C, 0, 0.284, 0.294 + 0.127 * i, 6.142, 0.136, 0.065)
         for i in range(n):
             x = w * (i - (n - 1) / 2)
@@ -426,7 +638,7 @@ class Plant(v.Lane):
                         0.071,
                         0.073,
                     )
-                for ss in sides:
+                for ss in (() if self.far else sides):
                     self.pipe(
                         C,
                         [
@@ -502,7 +714,12 @@ class Plant(v.Lane):
             self.body("breaker" if i == 0 else "housing")
             if k < 2:
                 b(ACCENT, x, 0, h - 0.012, w - 0.042, d + 0.065, 0.101)
-                if k == 1:
+                if k == 1 and self.far:
+                    for j in range(4):
+                        self.panel(
+                            S, x + 0.192 * (j - 1.5), -d / 2, h + 0.086, 0.091, 0.166
+                        )
+                elif k == 1:
                     for j in range(4):
                         b(
                             S,
@@ -521,6 +738,16 @@ class Plant(v.Lane):
                     for ss in sides:
                         b(B, x + w * 0.348 * ss, 0, h + 0.097, 0.37, d - 0.033, 0.193)
                         for j in range(2):
+                            if self.far:
+                                self.panel(
+                                    S,
+                                    x + w * 0.348 * ss,
+                                    (j - 0.5) * 0.22 - 0.038,
+                                    h + 0.191,
+                                    0.382,
+                                    0.119,
+                                )
+                                continue
                             b(
                                 S,
                                 x + w * 0.348 * ss,
@@ -765,6 +992,16 @@ def export():
                 )
                 assert abs(z - 1.86) < 0.001
             print(name, t, counts, limits[name], flush=True)
+            assert (
+                counts[1]
+                <= {
+                    "jib": 566,
+                    "bridge": 352,
+                    "hoist": 228,
+                    "board": 526,
+                    "exchanger": 226,
+                }[name]
+            )
             assert counts[1] < counts[0] <= limits[name]
             writer.save(
                 OUT / (part + ".glb"),

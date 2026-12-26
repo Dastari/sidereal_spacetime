@@ -220,7 +220,11 @@ def flakbody(m, g):
             for i in range(3):
                 cyl(m, M, s * 0.52, -0.426 + i * 0.144, h, 0.062, 0.138, 0.241, 8, 2)
                 m.lathe(
-                    C, (s * 0.52, -0.426 + i * 0.144, h), [(0.238, 0.062), (0.288, 0.041), (0.312, 0.013)], 7, 2
+                    C,
+                    (s * 0.52, -0.426 + i * 0.144, h),
+                    [(0.238, 0.062), (0.288, 0.041), (0.312, 0.013)],
+                    7,
+                    2,
                 )
         if t == 3:
             cyl(m, C, x, -0.235, h, 0.152, -0.104, 0.104, 10, 0, 0.017)
@@ -250,11 +254,16 @@ def flakbody(m, g):
     # A row of shell bases under the transfer bar, in a clip for each bore
     for x, _ in tips:
         x *= 0.83
-        rows = 2 if m.far else 3 if t < 4 else 4
+        # At distance use one tapered, square-section shell in place of
+        # the separate case and ogive. Keep the stagger of the transfer ram.
+        rows = 3 if t < 4 else 4
         for i in range(rows):
             y = -a + 0.112 + i * (a - 0.094) / rows
             for dx in [-0.071, 0.071] if n == 1 else [0]:
                 r = 0.063 if t < 4 else 0.049
+                if m.far:
+                    m.lathe(C, (x + dx, y, h), [(0.082, r * 1.1), (0.255, r * 0.69)], 4, 2)
+                    continue
                 cyl(m, M, x + dx, y, h, r, 0.082, 0.178, 8, 2)
                 m.lathe(C, (x + dx, y, h), [(0.171, r), (0.226, r * 0.8), (0.259, r * 0.292)], 6, 2)
         if t > 3:

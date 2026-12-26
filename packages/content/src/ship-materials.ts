@@ -8,6 +8,10 @@
  * - A part (engine, gun, reactor) costs its weight. Its kind says which materials.
  *
  * Looks and factions never change a cost. */
+import { addBill } from "./add-bill";
+import { HOLD_CRANE, HOLD_GANTRY } from "./gantry";
+import { craneMaterials, gantryMaterials } from "./gantry-materials";
+export { addBill } from "./add-bill";
 import { buildPrice } from "./build-prices";
 import {
   CARGO_CONTAINER_SPECS,
@@ -38,7 +42,7 @@ export const SHIP_MATERIAL_PRICE = {
   "copper-cathode": 4,
   "nickel-ingot": 4,
   "polymer-resin": 7,
-  // Only the jump drive takes these, and no shop sells them (#1203).
+  // The jump drive and crane use coils. No shop sells these (#1203).
   coil: 4,
   "heat-exchanger": 4,
   "phase-quartz-lattice": 95,
@@ -212,13 +216,13 @@ export const LINE_MATERIALS_PER_M = {
 /** A pipe between two decks is as long as a deck is high, floor included. */
 export const DECK_LINE_M = 3;
 
-export function addBill(to: Bill, add: Readonly<Bill>, times = 1): Bill {
-  for (const [id, n] of Object.entries(add)) {
-    const sum = (to[id] ?? 0) + n * times;
-    if (sum) to[id] = sum;
-    else delete to[id];
-  }
-  return to;
+/** The ordinary roof is already paid for. Raise the four edges one deck
+ * and add the glazing, the overhead machinery and its service walk. */
+export function tallHoldMaterials() {
+  const bill = STRUCTURE_MATERIALS.hullEdge(2 * (20 + 9), DECK_LINE_M);
+  addBill(bill, STRUCTURE_MATERIALS.glass(17.42 * 4.2));
+  addBill(bill, gantryMaterials(HOLD_GANTRY));
+  return addBill(bill, craneMaterials(HOLD_CRANE));
 }
 
 /** All material in a ship. What a change costs is the bill after it minus the bill before, so what
@@ -230,6 +234,12 @@ export function shipMaterials(
   const built: Bill = {},
     parts: Bill = {};
   let skinM2 = 0;
+  if (ship.rooms.some((r) => r.tallHold)) {
+    // No mount is ordered for the bridge. It is built with the hold, so
+    // include it once in drydock inputs, construction quotes and refunds.
+    addBill(built, tallHoldMaterials());
+    skinM2 += 2 * (20 + 9) * DECK_LINE_M;
+  }
   const rate = STRUCTURE_MATERIALS;
   const length = (e: { a: readonly number[]; b: readonly number[] }) =>
     Math.hypot(e.a[0] - e.b[0], e.a[1] - e.b[1]);

@@ -1097,6 +1097,7 @@ export function tryStepOut(
       returnShipId: "",
       returnX: 0,
       returnY: 0,
+      gantryVisit: "",
       revision: 0n,
     };
     const spot = freeDeckSpot(
@@ -1372,6 +1373,7 @@ export function commitAboard(
     returnShipId: "",
     returnX: 0,
     returnY: 0,
+    gantryVisit: "",
     revision: (existing?.revision ?? 0n) + 1n,
   };
   const admission = ctx.db.worldAdmission.characterId.find(actor.id);
@@ -1549,6 +1551,7 @@ export function evaReturnAboard(
       returnShipId: "",
       returnX: 0,
       returnY: 0,
+      gantryVisit: "",
       revision: 0n,
     };
     const spot = freeDeckSpot(

@@ -15,6 +15,7 @@ import { walls, lining } from "./walls";
 import { wallEquipment } from "./wall-equipment";
 import { hullSides } from "./hull";
 import { floors } from "./floors";
+import { tallHold } from "./tall-hall";
 import { roof } from "./roof";
 import { roomsOnRoof } from "./roof-cargo";
 import { hood } from "./hood";
@@ -61,6 +62,7 @@ export function buildStructure(plain: StructureInput): BuiltStructure {
       if (volume.rooms) house(out, input, volume.z[1]);
     }
   }
+  if (input.tallHold && !inside) tallHold(out);
   if (input.fort && !inside) fort(out, input);
   if (input.struts || input.station) underside(out, input);
   if (input.station) {
