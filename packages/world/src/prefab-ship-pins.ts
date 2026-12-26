@@ -338,7 +338,7 @@ export const FED_WREN_PLAN_PIN: PinnedPrefabShip = {
   prefabId: "fed.s.wren-plan",
   catalogRevision: "ship-components-v1@4",
   blueprintSha256:
-    "dac389de384c6c074a62ae2c2c675ffc2e8cd8c7be16873b47393e8b4d2817f3",
+    "70663bc2f13863f5ffc85df7dc56b4777464db45acba7518c6729c454fd267c3",
   flightDefinitionSha256:
     "4f6ec3ae2869804714b2b54a68b576dff7a2ddf0f801fb344aaa4a1da4b9f1da",
   description: "Teal (Orion Crest courier, size S, plan r3)",
@@ -436,21 +436,21 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "cw.s.patrol-plan",
-    "84e51e1bea12c7fb30c52c84a1fced4bcfe58ca41342680b366a7fb72f4a916a",
+    "64a387967a0086623fcb388a3913b0da451e16996b7853a671ae31664e3d6de3",
     "7e6f25fdaa7bda749e8ed8e1383ad5ea152676b55cf3e4323d6418fe623798c2",
     "Tipstaff (Common Watch patrol, size S, plan r3)",
     "lock/cabin.locker.suit",
   ),
   planPin(
     "fed.m.crest-plan",
-    "1e16e4851ac7cf8e786f06311b1f9d06b2dc8dc828475c0d9c68130a3d94c25c",
+    "1c35ac5681862edd4be399006fbf8b996f9c6dc586cecd51f3a1a3650c9e3863",
     "e76189fd21236a6d8557e9975af0863092620b843e3bdb59cd093d242e016646",
     "Sand Key (Orion Crest corvette, size M, plan r3)",
     "lock/cabin.locker.suit",
   ),
   planPin(
     "cw.m.cutter-plan",
-    "953ced6c0499b7be4b3ba39662196aee2c4782b99b719f842b2a19317b2bb794",
+    "8f67962f6436f135906d6ccabe9cf9f35c32b0d46d1e65c325b86988667e3527",
     "f30fa79f44ea0e0b243782f74407ab73f4579688efe9ab7b6dc61db70dd0e8ea",
     "Long Watch (Common Watch cutter, size M, plan r5)",
     "lock/cabin.locker.suit",
@@ -478,7 +478,7 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "cry.m.shard-plan",
-    "61cd646c6e7d8fa129a6a26c302d6fdfac1cc74fd6f3bf5a4711b678efe1d969",
+    "310d722ac13f3e974ae529864fa7efcc6f03f4b3fa6114f4b9449328bb9bed7e",
     "e6f8a4f334c3fb2d1e882a4d2fc870e0354bea7c43bcf91b80874d0ec5b1074f",
     "Dulcian (Vitreous Choir envoy, size M, plan r3)",
     "lock/cabin.locker.suit",
@@ -528,14 +528,14 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "rj.s.shuttle-plan",
-    "b4bfae8a0e1d032a1ddcc74b158ca29ffa750da6e7bae39ea9048a1b8c082367",
+    "50cace4364be2b58c745f628d7b801b4491911579b42dea0e5705980c7103f9f",
     "95dccb2e4703cfd81b7a1d4ea246455c120e16e6ff3290d7e038dc0055ea8749",
     "Cloy (Riftjack shuttle, size S, plan r3)",
     "lock/shipyard.equipment.wall-locker",
   ),
   planPin(
     "cw.s.shuttle-plan",
-    "c276fed379e4fa484ef19319417b3ec924cfa3ffd32c39d169f8eed7992700d4",
+    "cd90dc39a503cf5371196b6391ddc8a0d6cc61cc1bf454974eafe0d5005588bf",
     "602f98755bcd54853339485d09e1613f898b8e997e185d275320687722654fff",
     "Provost (Common Watch shuttle, size S, plan r3)",
     "lock/shipyard.equipment.wall-locker",
@@ -549,7 +549,7 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "cry.s.shuttle-plan",
-    "96cec8ae97a483e9f043116b05f7a4e4cd3bae80ff1f1e8c66abbc6c13349719",
+    "fa112d8e7047a6ce6d0e45311a6dbd761b7a0c7da325f39e3c12b0d27be3070e",
     "809fefa04d93b27b5d622b8b373e56dfceee1f41eb669ab05d8a7fd5c2d08256",
     "Quint (Vitreous Choir shuttle, size S, plan r2)",
     "lock/shipyard.equipment.wall-locker",
@@ -559,7 +559,7 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
     prefabId: "fed.xs.fighter-plan",
     catalogRevision: "ship-components-v1@4",
     blueprintSha256:
-      "60c58957c09bd6d718fcbf6196402cd56b4dce67dc3dcec3380163c28b654978",
+      "b0429ba17331f86a5426b6e8908e4f4278fcc79bd86b81a0fd091ef69243c614",
     flightDefinitionSha256:
       "ddd0c3113b7b817be3bddbafc071209717b6a325447d4a71f387b2d2c1f0eceb",
     description: "Vireo (Orion Crest snub fighter, size XS, plan r2)",
@@ -568,7 +568,7 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
     prefabId: "rj.xs.fighter-plan",
     catalogRevision: "ship-components-v1@4",
     blueprintSha256:
-      "55801f7be29c4c267353d7cf21f65e34cdf31352949110e67ac594fc33ac1564",
+      "9fe6d9773e67e9fde2a434f2b7d12453ac0ab51a2707f41c47e2de2c8ae21c75",
     flightDefinitionSha256:
       "223ec808a2032d8111d7db566d55b2549719a1eabe1dc8cadc0b9b4fd15da93c",
     description: "Galloper (Riftjack snub fighter, size XS, plan r2)",
@@ -577,7 +577,7 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
     prefabId: "au.xs.fighter-plan",
     catalogRevision: "ship-components-v1@4",
     blueprintSha256:
-      "a4ef0cef153e5e15b519b126092abc32b35d88755aedb8ebcd9ddc4ffd6e9ab3",
+      "3229e165d671e0ac956f9ac99d0f6274ac49d11dcc00b16b03beb80d5569d899",
     flightDefinitionSha256:
       "a43c1c22b3c446f68a99acf32ef6982067cf83fed27dc23d88e5537b11c3bec2",
     description: "Elnath (Aurelian snub fighter, size XS, plan r2)",
@@ -586,7 +586,7 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
     prefabId: "cw.xs.fighter-plan",
     catalogRevision: "ship-components-v1@4",
     blueprintSha256:
-      "0f4c3d114015071cd5f2fbba44126b5f0cbec88c99cac761188d078afbd9f1c2",
+      "beb2ca15e7132c29b1be57e5947c069e2cd02513c1e7a7d0da0368c2048e4855",
     flightDefinitionSha256:
       "c17a4eac602ed82a3b3cde46fdf15622afbadd06892a0d93b67450acc10c5ecd",
     description: "Fifer (Common Watch snub fighter, size XS, plan r2)",
@@ -595,7 +595,7 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
     prefabId: "ind.xs.fighter-plan",
     catalogRevision: "ship-components-v1@4",
     blueprintSha256:
-      "f23af64bda8197960298ad134c742414d11391cf5f96271bbb4794efe8203699",
+      "8cad78896edecbf629cfe4f4b8eebb893ba7082fea26e36b3ad9c92058ac8ecd",
     flightDefinitionSha256:
       "4d2e360ab7c1f285c712a665fd09bcb49d8e31b9f71dec0a492fc5c42b244d3a",
     description: "Geevor (Frontier Guilds snub fighter, size XS, plan r2)",
@@ -604,7 +604,7 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
     prefabId: "cry.xs.fighter-plan",
     catalogRevision: "ship-components-v1@4",
     blueprintSha256:
-      "2753474f80f274d0db21a35c875e7ccd9488c69541d2b3eb6fe2d2a419fd1925",
+      "683c50cba09ddf3ca4733e8fd671e5fe3728537d8d2822e7125afef04b70165a",
     flightDefinitionSha256:
       "2ec418f91f77f2f6bb84ebbc0be1a85fe465c3628acdcb136168c6725173e867",
     description: "Gemshorn (Vitreous Choir snub fighter, size XS, plan r2)",
