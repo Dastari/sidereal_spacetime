@@ -1,7 +1,7 @@
 /**
  * The kinds of stars a system can have, and what a star of its own is like (#1716). Kind and size belong
  * to every body (`appearance`, `radius`); temperature, age and colour are the star's own and may be left
- * out, then it is like most of its kind. Only looks: nothing here pulls, burns or hides anything.
+ * out, then it is like most of its kind. So may the radiation round it, the one thing here that harms.
  */
 export type StarSort = "sun" | "black-hole" | "neutron" | "pulsar";
 export interface StarTraits {
@@ -11,6 +11,10 @@ export interface StarTraits {
   ageGyr?: number;
   /** `#rrggbb`, instead of the colour of its temperature. */
   colour?: string;
+  /** How far its radiation reaches, metres; 0: it has none. */
+  radiationM?: number;
+  /** What it takes from the shields of a ship right over it, points a second. */
+  radiationPerS?: number;
 }
 export interface StarKind {
   id: string;
@@ -106,12 +110,39 @@ export const STAR_HEARD_M = 12_000;
 export const STAR_LIMITS = {
   temperatureK: { min: 2000, max: 1_000_000 },
   ageGyr: { min: 0, max: 14 },
+  // No ship may jump to within 20 km of a star, so nobody arrives inside.
+  radiationM: { min: 0, max: 15_000 },
+  radiationPerS: { min: 0, max: 500 },
 } as const;
 export const starKind = (appearance: string | undefined) =>
   STAR_KINDS.find(
     ({ id }) =>
       id === (appearance === FIRST_STAR ? "star-yellow-r001" : appearance),
   );
+
+/** Reach in metres and points a second, for a star that has no figures of its own. Hot ones are the worst. */
+const RADIATION: Readonly<Record<string, readonly [number, number]>> = {
+  "star-blue-giant-r001": [9000, 120],
+  "star-white-r001": [8000, 90],
+  "star-yellow-r001": [6000, 60],
+  "star-orange-r001": [5000, 40],
+  "star-red-dwarf-r001": [3000, 15],
+  "star-red-giant-r001": [6000, 20],
+  "black-hole-r001": [7000, 60],
+  "neutron-star-r001": [7000, 100],
+  "pulsar-r001": [8000, 110],
+};
+/** The radiation round a star; undefined when it has none. */
+export function starRadiation(
+  appearance: string | undefined,
+  traits: StarTraits = {},
+) {
+  const own = starKind(appearance),
+    [reach, strength] = (own && RADIATION[own.id]) ?? [0, 0],
+    reachM = traits.radiationM ?? reach,
+    perS = traits.radiationPerS ?? strength;
+  return own && reachM > 0 && perS > 0 ? { reachM, perS } : undefined;
+}
 
 export type Rgb = readonly [number, number, number];
 export interface StarLook {

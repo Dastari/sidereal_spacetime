@@ -21,6 +21,7 @@ import {
   type MountTileKind,
   type MountTileSpec,
 } from "./construction-grammar";
+import { isShipLamp } from "./ship-lamps";
 
 export type MountTileCount = 1 | 2 | 4;
 export const MOUNT_TILE_COUNTS: readonly MountTileCount[] = [1, 2, 4];
@@ -78,6 +79,13 @@ export const isSideGun = (item: {
   category: string;
   attach: readonly string[];
 }): boolean => item.category === "weapon" && !item.attach.includes("top");
+
+/** What a builder can put on the side of a hull: those guns, and lamps, which also stand on a roof. */
+export const isSidePart = (item: {
+  id: string;
+  category: string;
+  attach: readonly string[];
+}): boolean => isSideGun(item) || isShipLamp(item.id);
 
 /** From the hull to the axis that a side gun turns on, metres. */
 export const sideGunAxisM = (size: MountSizeId): number =>

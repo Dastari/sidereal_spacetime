@@ -11,15 +11,17 @@ import {
   edge,
   face,
   fixture,
+  frontLights,
+  furnished,
   lockControls,
   module,
   opening,
   polygonTiles,
   prefab,
   room,
+  spotLight,
   top,
   volume,
-  furnished,
 } from "./builders";
 
 const OUTLINE: Pt[] = [
@@ -50,7 +52,7 @@ const locker = "shipyard.equipment.wall-locker";
 
 export const WREN_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.s.wren-plan",
-  revision: 2,
+  revision: 3,
   name: "Wren",
   description:
     "The first ship of every captain: one cabin, one hold and one big window.",
@@ -115,6 +117,8 @@ export const WREN_PLAN: ShipPrefabDocumentV1 = prefab({
     module("bunk", "crew-bunk.sm", [4, 3], "starboard"),
     module("helm", "console.navigation.sm", [12, -0.5]),
     module("core", "computer-core.sm", [10, -3]),
+    ...frontLights("sm", [6.5, 4], [6.5, -4]),
+    spotLight("sm", [10, -1]),
   ],
   armed: [
     armed("turret", "turret", "MD", [5, -1], "fore", "autocannon.sm"),

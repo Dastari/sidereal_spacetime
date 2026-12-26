@@ -120,6 +120,11 @@ export interface DustFieldOptions {
   deckDust?: boolean;
   aspect?: number;
   viewHalfExtent?: number;
+  /** In fog the flecks take its light: how much, 0 to 1. */
+  fog?: {
+    readonly share: number;
+    readonly glow: readonly [number, number, number];
+  };
 }
 function dustView(
   camera: Vector3,
@@ -356,6 +361,15 @@ export function createDustField(scene: Scene, root: TransformNode) {
         0.57 * motion.intensity,
         0.82 * motion.intensity,
       );
+      if (options.fog) {
+        const { share, glow } = options.fog,
+          c = material.emissiveColor;
+        c.set(
+          c.r + (glow[0] * 1.3 * motion.intensity - c.r) * share,
+          c.g + (glow[1] * 1.3 * motion.intensity - c.g) * share,
+          c.b + (glow[2] * 1.3 * motion.intensity - c.b) * share,
+        );
+      }
       target.subtractToRef(camera, forward).normalize();
       const c = plugin.values[3],
         f = plugin.values[4],

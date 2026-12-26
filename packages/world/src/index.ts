@@ -167,7 +167,11 @@ import {
   setStarterPrefab,
 } from "./ship-policy";
 import { systemZone, shipZoneState, shipZoneProjection } from "./zone-tables";
-import { stepZones, ownShipZones as readOwnShipZones } from "./zones";
+import {
+  areaRulesReader,
+  stepZones,
+  ownShipZones as readOwnShipZones,
+} from "./zones";
 import {
   systemMapDefinition,
   fieldAsteroid,
@@ -293,6 +297,8 @@ import {
 } from "./eva-docking-tables";
 import * as evaDocking from "./eva-docking";
 import * as runningDark from "./ship-running-dark";
+import * as shipLampRules from "./ship-lamps";
+import { shipLamps, visibleShipLampsProjection } from "./ship-lamps-tables";
 import {
   fitShipCover as fitCover,
   visibleShipCovers as shipCoversSeen,
@@ -775,6 +781,14 @@ import * as researchTables from "./research-tables";
 import * as stationSight from "./station-sight";
 import * as stationSightTables from "./station-sight-tables";
 import * as stationAlarm from "./station-alarm";
+import {
+  ownShipRadiation as shipRadiationView,
+  stepStarRadiation,
+} from "./star-radiation";
+import {
+  ownShipRadiationProjection,
+  shipRadiation,
+} from "./star-radiation-tables";
 import * as dialogues from "./rules/dialogues";
 import * as quests from "./rules/quests";
 import * as stationWork from "./rules/work";
@@ -1140,6 +1154,7 @@ const db = schema(
     shipMissileFlight,
     shipOrdnanceImpact,
     shieldSector,
+    shipRadiation,
     shieldImpact,
     shipDisruption,
     shipMountActivation,
@@ -1173,6 +1188,7 @@ const db = schema(
     shipRun,
     shipRunning,
     shipRunningDark,
+    shipLamps,
     shipCover,
     shipCharge,
     shipRunningOrder,
@@ -2439,6 +2455,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     compartmentPressure.stepShipAtmospheres(ctx);
     stepStruck(ctx);
     combatDamage.stepDamage(ctx);
+    stepStarRadiation(ctx);
     stepItemEffects(ctx);
     substances.stepSubstances(ctx);
     // After this tick's damage: a dead character never finishes a medkit.
@@ -2558,6 +2575,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         }
       : orders;
     const hasRunningDark = ctx.db.shipRunningDark.count() > 0n;
+    const areaRules = areaRulesReader(ctx.db);
     const hasVents = ctx.db.engineVent.count() > 0n;
     const hasPushed = ctx.db.pushedPart.count() > 0n;
     const hasBerths = ctx.db.defensePlatformBerth.count() > 0n;
@@ -2697,6 +2715,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
             : isShipInTheLight(ctx.db, shipId),
         fixedBodies: (systemId, movers) =>
           stationHull.stationBodies(ctx.db, systemId, movers),
+        speedLimit: (ship) => areaRules(ship).speedLimitMs,
         cruiseObstacles: (systemId, ship, hullM, lookM) =>
           cruiseObstacles(ctx.db, systemId, ship, hullM, lookM),
         fixedObstaclesForMover: (systemId, mover) =>
@@ -3891,6 +3910,11 @@ export const ownShipShields = db.view(
   t.array(ownShipShieldsProjection),
   auth.gameView(shields.ownShipShields),
 );
+export const ownShipRadiation = db.view(
+  { name: "own_ship_radiation", public: true },
+  t.array(ownShipRadiationProjection),
+  auth.gameView(shipRadiationView),
+);
 export const ownSimulationStats = db.view(
   { name: "own_simulation_stats", public: true },
   t.array(simulationSample.rowType),
@@ -3998,6 +4022,30 @@ export const visibleShipsRunningDark = db.view(
   { name: "visible_ships_running_dark", public: true },
   t.array(visibleRunningDarkProjection),
   auth.gameView(runningDark.visibleShipsRunningDark),
+);
+/** All front lights or all spot lights of the ship at whose helm you sit. */
+export const setShipLamps = db.reducer(
+  { shipId: t.string(), kind: t.string(), on: t.bool() },
+  auth.gameAction(
+    alive((ctx, args: { shipId: string; kind: string; on: boolean }) =>
+      shipLampRules.setShipLamps(ctx, args),
+    ),
+    true,
+  ),
+);
+export const aimShipSpot = db.reducer(
+  { shipId: t.string(), heading: t.f64() },
+  auth.gameAction(
+    alive((ctx, args: { shipId: string; heading: number }) =>
+      shipLampRules.aimShipSpot(ctx, args),
+    ),
+    true,
+  ),
+);
+export const visibleShipLamps = db.view(
+  { name: "visible_ship_lamps", public: true },
+  t.array(visibleShipLampsProjection),
+  auth.gameView(shipLampRules.visibleShipLamps),
 );
 /** Fit a carried cover to the own ship, or take it off (`content/ship-covers.ts`). */
 export const fitShipCover = db.reducer(

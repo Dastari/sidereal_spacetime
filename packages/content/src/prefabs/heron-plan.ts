@@ -6,22 +6,24 @@
 import type { Pt } from "../construction-grammar";
 import type { ShipPrefabDocumentV1 } from "../ship-prefab";
 import {
+  arcTile,
   armed,
+  commandPost,
   door,
   edge,
   face,
   fixture,
+  frontLights,
+  furnished,
   lockLogic,
   module,
   opening,
   polygonTiles,
   prefab,
-  arcTile,
   room,
+  spotLight,
   top,
   volume,
-  commandPost,
-  furnished,
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
@@ -48,7 +50,7 @@ const OUTLINE: Pt[] = [
 ];
 export const HERON_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.m.heron-plan",
-  revision: 3,
+  revision: 4,
   name: "Heron",
   faction: "Federation",
   theme: "federation",
@@ -151,6 +153,8 @@ export const HERON_PLAN: ShipPrefabDocumentV1 = prefab({
     module("sensors", "console.sensor.sm", [24, 1.5]),
     module("command", "console.command.sm", [24, -2.5]),
     module("core", "computer-core.md", [22, -4], "port"),
+    ...frontLights("sm", [21.5, 5], [21.5, -5]),
+    spotLight("md", [20, -1]),
   ],
   armed: [
     armed("defense", "turret", "MD", [13, -1], "fore", "point-defense.sm"),

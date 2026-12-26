@@ -42638,6 +42638,176 @@
     "materials": ["glass", "secondary", "trim"]
   },
   {
+    "id": "ship-lamps/r001/front-light.md",
+    "name": "Front light MD",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/front-light.md.glb",
+    "triangles": 1744,
+    "materials": [
+      "accent~head",
+      "accent~side",
+      "dark~head",
+      "dark~roof",
+      "dark~side",
+      "emit_w~head",
+      "metal~head",
+      "metal~roof",
+      "metal~side",
+      "primary~head",
+      "primary~roof",
+      "primary~side",
+      "secondary~head",
+      "trim~roof",
+      "trim~side"
+    ]
+  },
+  {
+    "id": "ship-lamps/r001/front-light.md.whole",
+    "name": "Front light MD, put together",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/front-light.md.whole.glb",
+    "triangles": 1236,
+    "materials": [
+      "accent",
+      "dark",
+      "emit_w",
+      "metal",
+      "primary",
+      "secondary",
+      "trim"
+    ]
+  },
+  {
+    "id": "ship-lamps/r001/front-light.sm",
+    "name": "Front light SM",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/front-light.sm.glb",
+    "triangles": 1744,
+    "materials": [
+      "accent~head",
+      "accent~side",
+      "dark~head",
+      "dark~roof",
+      "dark~side",
+      "emit_w~head",
+      "metal~head",
+      "metal~roof",
+      "metal~side",
+      "primary~head",
+      "primary~roof",
+      "primary~side",
+      "secondary~head",
+      "trim~roof",
+      "trim~side"
+    ]
+  },
+  {
+    "id": "ship-lamps/r001/front-light.sm.whole",
+    "name": "Front light SM, put together",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/front-light.sm.whole.glb",
+    "triangles": 1236,
+    "materials": [
+      "accent",
+      "dark",
+      "emit_w",
+      "metal",
+      "primary",
+      "secondary",
+      "trim"
+    ]
+  },
+  {
+    "id": "ship-lamps/r001/spot-light.md",
+    "name": "Spot light MD",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/spot-light.md.glb",
+    "triangles": 2896,
+    "materials": [
+      "accent~head",
+      "accent~side",
+      "dark~head",
+      "dark~roof",
+      "dark~side",
+      "emit_w~head",
+      "metal~head",
+      "metal~roof",
+      "metal~side",
+      "primary~head",
+      "primary~roof",
+      "primary~side",
+      "secondary~head",
+      "trim~head",
+      "trim~roof",
+      "trim~side"
+    ]
+  },
+  {
+    "id": "ship-lamps/r001/spot-light.md.whole",
+    "name": "Spot light MD, put together",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/spot-light.md.whole.glb",
+    "triangles": 2380,
+    "materials": [
+      "accent",
+      "dark",
+      "emit_w",
+      "metal",
+      "primary",
+      "secondary",
+      "trim"
+    ]
+  },
+  {
+    "id": "ship-lamps/r001/spot-light.sm",
+    "name": "Spot light SM",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/spot-light.sm.glb",
+    "triangles": 2896,
+    "materials": [
+      "accent~head",
+      "accent~side",
+      "dark~head",
+      "dark~roof",
+      "dark~side",
+      "emit_w~head",
+      "metal~head",
+      "metal~roof",
+      "metal~side",
+      "primary~head",
+      "primary~roof",
+      "primary~side",
+      "secondary~head",
+      "trim~head",
+      "trim~roof",
+      "trim~side"
+    ]
+  },
+  {
+    "id": "ship-lamps/r001/spot-light.sm.whole",
+    "name": "Spot light SM, put together",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/spot-light.sm.whole.glb",
+    "triangles": 2380,
+    "materials": [
+      "accent",
+      "dark",
+      "emit_w",
+      "metal",
+      "primary",
+      "secondary",
+      "trim"
+    ]
+  },
+  {
     "id": "ship-logic/r001/logic.button.wall",
     "name": "Logic button wall",
     "group": "Interiors",
