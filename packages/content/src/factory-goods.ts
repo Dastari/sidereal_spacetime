@@ -83,7 +83,7 @@ export const FACTORY_GOODS_DEFINITIONS: readonly InventoryDefinition[] =
       "phase-quartz-lattice",
       "Cut drive crystal",
       isGoodOpen("charged-crystal")
-        ? "Crystal core for jump drives and quantum fuel. Takes up a charge on the cargo grid of a ship in the heart of a plasma storm"
+        ? "For jump drives and fuel. Charges on the cargo grid in a plasma storm’s heart"
         : "Crystal core for jump drives and quantum fuel",
       false,
     ),

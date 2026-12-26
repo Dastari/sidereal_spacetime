@@ -79,8 +79,14 @@ export function orderChoice(p: Product) {
     : p.id;
 }
 
-export const weaponLevel = (maker: number, grade: number) =>
-  Math.min(maker, grades.weapon[grade - 1]!());
+export function weaponLevel(maker: number, grade: number) {
+  const extra =
+    grade === 3
+      ? Math.max(0, maker - grades.acceleratedFrom()) *
+        (grades.acceleratedBy() - 1)
+      : 0;
+  return Math.min(maker + extra, grades.weapon[grade - 1]!());
+}
 
 export function partProduct(
   p: Product,

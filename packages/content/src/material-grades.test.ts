@@ -2,15 +2,29 @@ import { expect, it } from "vitest";
 import { manufacturingCatalog, type Bill } from "./manufacturing";
 import {
   gradedPartOrder,
+  partProduct,
   refiningPass,
   veinGrades,
+  weaponLevel,
   workshopLimits,
 } from "./material-grades";
-import { TECHNOLOGIES } from "./technology";
+import { playerShipComponents } from "./ship-components-source";
+import { shipPart, shipPartItemId } from "./ship-part-items";
+import { TECHNOLOGIES, technologyOf } from "./technology";
 
 const products = manufacturingCatalog();
 const reactor = products.get("component:reactor.sm")!;
 const kg = (bill: Bill) => Object.values(bill).reduce((a, b) => a + b, 0);
+
+it("can order and remove every advanced fitting as a spare of the same mass", () => {
+  const limits = workshopLimits(5, { industry: 0, engineering: 0 });
+  for (const { id, massKg } of playerShipComponents()) {
+    if (technologyOf(id) === 1) continue;
+    const product = products.get("component:" + id)!;
+    expect(partProduct(product, products, limits)?.massKg, id).toBe(massKg);
+    expect(shipPart(shipPartItemId(id))?.massKg, id).toBe(massKg);
+  }
+});
 
 it("keeps every route closed, even for a skilled maker with the best machines", () => {
   const limits = workshopLimits(5, { industry: 10, engineering: 10 }, 1);
@@ -18,6 +32,15 @@ it("keeps every route closed, even for a skilled maker with the best machines", 
   expect(refiningPass(1, 1, limits)).toBeUndefined();
   expect(gradedPartOrder(reactor, 2, 1)).toBeUndefined();
   expect(gradedPartOrder(reactor, 1)?.ordinary).toEqual(reactor.recipe!.inputs);
+});
+
+it("raises G3 weapon level twice as fast above 40 without changing the lower grades", () => {
+  expect([1, 2, 3].map((grade) => weaponLevel(50, grade))).toEqual([
+    30, 45, 60,
+  ]);
+  expect([39, 40, 41].map((level) => weaponLevel(level, 3))).toEqual([
+    39, 40, 42,
+  ]);
 });
 
 it("takes the selected ore out of the same vein once", () => {

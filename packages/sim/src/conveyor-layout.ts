@@ -42,7 +42,7 @@ export type ConveyorPiece = Cell & {
   overflow?: "wait" | "pass";
 };
 export type MachineSpot = {
-  /** Optional authored visual level. Does not grant production capabilities. */
+  /** Server-authored workshop technology. Older layouts have ordinary tooling. */
   technology?: Technology;
   id: string;
   facility: Facility;

@@ -1634,7 +1634,8 @@ export function createMachineWindow(
     recipes.draw(list, {
       items,
       keyOf: orderChoice,
-      labelOf: (p) => `${productName(p)}${recipeReady(v, p) ? ", ready" : ""}`,
+      labelOf: (p) =>
+        `${productName(p, v.makerLevel)}${recipeReady(v, p) ? ", ready" : ""}`,
       rowHeight: 56,
       gap: 4,
       activateOnClick: true,
@@ -1682,7 +1683,7 @@ export function createMachineWindow(
                   : colors.warning,
           },
         );
-        drawText(ui, productName(p), x, box.y + 8, {
+        drawText(ui, productName(p, v.makerLevel), x, box.y + 8, {
           name: true,
           size: 16,
           width: right - x - 24,
@@ -1709,7 +1710,7 @@ export function createMachineWindow(
       const { x, w } = view;
       let y = view.y;
       drawItemTile(ui, { x, y, w: 64, h: 64 }, v.itemOf(shown.id), art);
-      drawText(ui, productName(shown), x + 76, y + 8, {
+      drawText(ui, productName(shown, v.makerLevel), x + 76, y + 8, {
         name: true,
         size: 20,
         width: w - 76,

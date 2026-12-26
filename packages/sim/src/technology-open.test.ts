@@ -1,3 +1,7 @@
+import {
+  economySettings,
+  withEconomyFactors,
+} from "@sidereal/content/economy-factors";
 import { orderChoice } from "@sidereal/content/material-grades";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { stepFactory, type Plant, manualRoom, loadManual } from "./factory";
@@ -117,6 +121,16 @@ it("quotes a real T5 reactor, rejects changes and consumes the tooling once acro
   } as unknown as Floor;
   const [work] = workChoices(p, catalog, limitsAt(floor, "parts", []));
   const chosen = orderChoice(work);
+  const cap = economySettings.get("setting:workshop:technology")!;
+  withEconomyFactors({ [cap.id]: { price: cap.factor(1) } }, () => {
+    expect(() => resolveWork(floor, "parts", chosen, [])).toThrow();
+    expect(() => resolveWork(floor, "parts", "titanium-sponge", [])).toThrow();
+    expect(
+      STATION_SHOPS.flatMap(shopOffers).some(
+        (o) => technologyOf(o.definitionId) > 1,
+      ),
+    ).toBe(false);
+  });
   expect(() => resolveWork(floor, "parts", p.id, [])).toThrow();
   expect(() =>
     resolveWork(floor, "parts", chosen.replace("4740", "1"), []),

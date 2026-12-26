@@ -4,7 +4,7 @@ import {
   stockGrade,
 } from "@sidereal/content/material-stock";
 import { partProduct } from "@sidereal/content/material-grades";
-import { technologyOf } from "@sidereal/content/technology";
+import { isGoodOpen, technologyOf } from "@sidereal/content/technology";
 import { stockKey, gradedMaterial } from "@sidereal/content/material-stock";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
@@ -106,6 +106,7 @@ export function workChoices(
   limits: ReturnType<typeof workshopLimits>,
   held?: Bill,
 ) {
+  if (!isGoodOpen(p.id)) return [];
   if (p.id.startsWith("component:") && technologyOf(p.id) > 1) {
     const part = partProduct(p, catalog, limits);
     return part ? offerBetter(part, held) : [];
@@ -149,7 +150,7 @@ export function resolveWork(
 ) {
   const [id] = choice.split("|");
   const p = floor.catalog.get(stockId(id));
-  if (!p) throw Error("This machine cannot make that");
+  if (!p || !isGoodOpen(p.id)) throw Error("This machine cannot make that");
   if (
     choice === p.id &&
     !(p.id.startsWith("component:") && technologyOf(p.id) > 1)

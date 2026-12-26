@@ -61,6 +61,22 @@ export const grades = {
     1,
     1024,
   ),
+  acceleratedFrom: setting(
+    "weapon-start",
+    "G3 weapon growth above level",
+    "level",
+    40,
+    1,
+    50,
+  ),
+  acceleratedBy: setting(
+    "weapon-rate",
+    "G3 weapon levels per extra maker level",
+    "levels",
+    2,
+    1,
+    10,
+  ),
   weapon: [30, 45, 60].map((n, i) =>
     setting(
       "weapon" + (i + 1),

@@ -14,6 +14,14 @@ test("every small machine stands in every turn where the outline showed it", () 
     wing = station.plan.wings.find((w) => w.id === room.wing)!,
     [x0, y0, x1, y1] = station.plan.rooms.find((r) => r.id === room.id)!.rect,
     at = { deck: room.deck, x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+  const advanced = handPlace(station, "fabricator_lg", at, 0, 5);
+  if ("wrong" in advanced) throw new Error(advanced.wrong);
+  expect(handDesign(advanced.designId)?.layout.machines[0]).toMatchObject({
+    facility: "fabricator_lg",
+    size: "sm",
+    technology: 5,
+  });
+  expect(handPlace(station, "recycler", at, 0, 5)).toHaveProperty("wrong");
   for (const facility of HAND_MACHINES)
     for (const turns of [0, 1, 2, 3] as HandTurns[]) {
       const place = handPlace(station, facility, at, turns);
