@@ -20,6 +20,7 @@ import {
   cargoContainerSpec,
   cargoFootprintForRotation,
 } from "@sidereal/sim/cargo-containers";
+import { cannotFlyYet } from "@sidereal/sim/ship-new";
 import type { ActionVerb } from "@sidereal/sim/object-actions";
 import type { StorageShortcut } from "@sidereal/sim/storage-shortcuts";
 import {
@@ -194,6 +195,9 @@ export interface ShipTipsInput {
     reachable: boolean;
   }>;
   machines: readonly TipObject[];
+  /** Reactors at rest within reach. In a dark ship one of them is what the player came for, so
+   * it needs no pointing at. */
+  reactors?: readonly string[];
   /** The crate in the own beam, and where its middle hangs. */
   carried?: { id: string; name: string; x: number; y: number };
   /** Personal tractor beam tooltip offers for a ship cargo crate. */
@@ -344,7 +348,9 @@ export function shipTips(input: ShipTipsInput): {
         label: "Take the helm",
         distanceM: away(helm.x, helm.y),
         reachM: HELM_REACH_M,
-        refusal: helm.taken ? "Taken" : undefined,
+        refusal: helm.taken
+          ? "Taken"
+          : ship && cannotFlyYet(ship.doc, ship.catalog),
         run: { kind: "helm" },
       },
     ]);
@@ -426,6 +432,20 @@ export function shipTips(input: ShipTipsInput): {
   }
   for (const thing of [...input.machines, ...groundTips(input.ground, at)])
     found.set(thing.id, thing);
+  for (const mount of input.reactors ?? []) {
+    const id = PREFAB_OBJECT_PREFIX + mount,
+      details = input.details(id),
+      box = boxOf(id);
+    const start =
+      details &&
+      detailOffers(details, input.foreign).filter((offer) =>
+        offer.id.startsWith(HAND_START),
+      );
+    if (box && start?.length) {
+      add(id, details.name, box, start);
+      found.set(id, { ...found.get(id)!, priority: 1 });
+    }
+  }
 
   return {
     near: [...found.values()],

@@ -124,6 +124,31 @@ it("a crate in the own beam is what E means, though a shelf is nearer", () => {
   expect(read("shelf").rows).toMatchObject([{ id: "open", key: "E" }]);
 });
 
+it("in a dark ship the reactor beside the player shows its key without being pointed at", () => {
+  const actions = [
+    { id: "hand-start:r", label: "Hold to start by hand", enabled: true },
+  ];
+  const { near } = shipTips({
+    at: { x: 0, y: 0 },
+    ship: {
+      doc: WREN_PLAN,
+      catalog: defaultPrefabComponentCatalog(),
+      furnishings: {},
+    },
+    interactions: [],
+    containers: [],
+    cargo: [],
+    ground: [],
+    machines: [],
+    reactors: ["mount:reactor"],
+    details: () =>
+      ({ name: "Reactor", stats: [], actions, distance: 0 }) as never,
+  });
+  expect(near.map((o) => o.offers.map((offer) => offer.label))).toEqual([
+    ["Hold to start by hand"],
+  ]);
+});
+
 it("a gun of the own ship: switched from the helm by a click, and E still leaves the helm", () => {
   const catalog = defaultPrefabComponentCatalog(),
     ship = { doc: BASTION_PLAN, catalog, furnishings: {} },
