@@ -657,6 +657,8 @@ export function createMapView(
         { x: x - 14 - w, y: y - 12, w, h },
         { x: x - w / 2, y: y - 14 - h, w, h },
         { x: x - w / 2, y: y + 14, w, h },
+        { x: x - w / 2, y: y - 40 - h, w, h },
+        { x: x - w / 2, y: y + 40, w, h },
       ].filter((q) => q.x >= r.x && q.x + w <= r.x + r.w),
       frame.taken,
       r,

@@ -554,6 +554,26 @@ export function createStationMap(
     else view!.start(last.camera);
   }
 
+  /** What "show all" fits: the known rooms. The decks above share one frame, so rooms stay put when the deck
+   * changes; the landing pads below lie beside the station and have their own. */
+  function knownBounds(shown: number): MapScene["bounds"] | undefined {
+    if (!known) return;
+    const rooms = plan!.rooms.filter(
+      (room) =>
+        room.wing === wing && room.deck > 0 === shown > 0 && seenRoom(room.id),
+    );
+    if (!rooms.length) return;
+    const side = (i: number, pick: (...v: number[]) => number) =>
+      pick(...rooms.map(({ rect }) => rect[i]!));
+    const [x0, y0, x1, y1] = [
+        side(0, Math.min),
+        side(1, Math.min),
+        side(2, Math.max),
+        side(3, Math.max),
+      ],
+      more = Math.max(0, (NEAR_M - Math.max(x1 - x0, y1 - y0)) / 2);
+    return [x0 - more, y0 - more, x1 + more, y1 + more];
+  }
   /** Names behind the doors at the edge of what one knows. */
   function drawPosts(
     pixel: (p: readonly [number, number]) => readonly [number, number],
@@ -668,6 +688,7 @@ export function createStationMap(
         ownBerth: ownShip?.berth,
         owners,
       });
+      scene.bounds = knownBounds(shown) ?? scene.bounds;
       scene.areas = scene.areas.map((area) => {
         const room = roomOf(area.id)!;
         return {
@@ -778,16 +799,23 @@ export function createStationMap(
                 a = pixel([x0, y0]),
                 b = pixel([x1, y1]),
                 size = 20;
-              drawWorkBadge(
-                owner!,
-                {
-                  x: Math.max(a[0], b[0]) - size - 1,
-                  y: Math.min(a[1], b[1]) + 1,
-                  w: size,
-                  h: size,
-                },
-                false,
-              );
+              const badge = {
+                x: Math.max(a[0], b[0]) - size - 1,
+                y: Math.min(a[1], b[1]) + 1,
+                w: size,
+                h: size,
+              };
+              // In a room too small for both, its symbol counts more; the list says who has work.
+              if (
+                !taken.some(
+                  (t) =>
+                    badge.x < t.x + t.w &&
+                    t.x < badge.x + size &&
+                    badge.y < t.y + t.h &&
+                    t.y < badge.y + size,
+                )
+              )
+                drawWorkBadge(owner!, badge, false);
               continue;
             }
             drawIcon(owner!, pinAt(room), "map-pin", {
