@@ -82,7 +82,7 @@ export function piratesIn(db: any, on = true) {
   if (!db.stationPatrol.stationId.find("keystone")) {
     db.stationPatrol.insert({ stationId: "keystone", on: true });
     db.stationPlanHost.insert({
-      ...{ stationId: "keystone", planId: "keystone", planRevision: 1 },
+      ...{ stationId: "keystone", planId: "keystone", planRevision: 3 },
       ...{ stage: "public", systemId: HOME_SYSTEM, x: 0, y: 0 },
     });
   }

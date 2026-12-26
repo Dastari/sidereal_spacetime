@@ -9,9 +9,7 @@ import {
   SHIP_PLANS,
   WATCH_SHIPS,
 } from "@sidereal/content/prefabs";
-import {
-  shipStructurePaint,
-} from "@sidereal/content/ship-structure-paint";
+import { shipStructurePaint } from "@sidereal/content/ship-structure-paint";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";

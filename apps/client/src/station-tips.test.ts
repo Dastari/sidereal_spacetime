@@ -109,7 +109,7 @@ test("the wall of screens in the security room goes to the next camera and back"
     offers = (feeds: { screenId: string; slot: number; cameraId: string }[]) =>
       stationTips(station, {
         spot: {
-          station: { stationId: "s", planId: "keystone", planRevision: 1 },
+          station: { stationId: "s", planId: "keystone", planRevision: 3 },
           deck: 3,
           x: 86,
           y: 45.1,
@@ -143,7 +143,7 @@ test("the terminal of a shop and the board of its jobs open their page, each fro
         },
         tips = stationTips(station, {
           spot: {
-            station: { stationId: "s", planId: "keystone", planRevision: 1 },
+            station: { stationId: "s", planId: "keystone", planRevision: 3 },
             ...{ deck: place.deck, ...at },
           },
           people: [],
