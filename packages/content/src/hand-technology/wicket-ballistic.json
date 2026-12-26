@@ -1,0 +1,69 @@
+{
+  "id": "wicket-ballistic",
+  "bytes": 50019,
+  "sha256": "a9dd0557c3d954396948fe39c6c0d809c94fc19eaf2c201285d6e7dcc9f95092",
+  "pieces": [
+    {
+      "file": "wicket_ballistic.bin",
+      "bytes": 64252,
+      "sha256": "fe0a9bc4528fcdf2f10cb8f16e0e3ca9b9c62e563374e068ab059d1c15dc6ea7"
+    },
+    {
+      "file": "wicket_ballistic.lod1.bin",
+      "bytes": 17676,
+      "sha256": "776525fe590b02c051492a882a405198ae5191526264b078fc9522d46ddd33f7"
+    },
+    {
+      "file": "wicket_ballistic.t2.glb",
+      "bytes": 37996,
+      "sha256": "5119f968b6696c5e1004c3ebba5000f93893e018a434ab11992ad368e6a85910",
+      "triangles": 1498,
+      "icon": "wicket-ballistic.t2.webp"
+    },
+    {
+      "file": "wicket_ballistic.t2.lod1.glb",
+      "bytes": 16668,
+      "sha256": "63e15449238d113858601891c42c1fc67da0c08c50aca7f56d34d1bd0b3cd1c5",
+      "triangles": 342
+    },
+    {
+      "file": "wicket_ballistic.t3.glb",
+      "bytes": 34224,
+      "sha256": "5ca7dd5c9ed8d30e0c8565d921b82fc666b1c7280d692b4491e1dacc93941f5d",
+      "triangles": 1418,
+      "icon": "wicket-ballistic.t3.webp"
+    },
+    {
+      "file": "wicket_ballistic.t3.lod1.glb",
+      "bytes": 16720,
+      "sha256": "7ce4c22e5c17a0cd145c84d38b4e3af3104b442fbfc52888b0cf303a0aee75af",
+      "triangles": 342
+    },
+    {
+      "file": "wicket_ballistic.t4.glb",
+      "bytes": 40796,
+      "sha256": "b199d4a56c9b25a7465dbb9b9030fc285e1879c9ab1541b9e4f1d7c76645297c",
+      "triangles": 1530,
+      "icon": "wicket-ballistic.t4.webp"
+    },
+    {
+      "file": "wicket_ballistic.t4.lod1.glb",
+      "bytes": 16672,
+      "sha256": "a39609f133903d962e16430dc9e9c68001e55c9b50eb095fa5cca9ca2cd7c9c2",
+      "triangles": 342
+    },
+    {
+      "file": "wicket_ballistic.t5.glb",
+      "bytes": 42404,
+      "sha256": "fb3dc5341de69501595a3ffc7b1a663cf817ac7d6f1a62eb9b2ad7c6a62eebbf",
+      "triangles": 1538,
+      "icon": "wicket-ballistic.t5.webp"
+    },
+    {
+      "file": "wicket_ballistic.t5.lod1.glb",
+      "bytes": 16672,
+      "sha256": "5d6499f32a5f562ebf7b22662edb98fac07e14b2e1598e1eb47c96583f1dde9b",
+      "triangles": 354
+    }
+  ]
+}

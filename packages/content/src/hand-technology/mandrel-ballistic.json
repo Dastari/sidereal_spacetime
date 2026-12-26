@@ -1,0 +1,69 @@
+{
+  "id": "mandrel-ballistic",
+  "bytes": 63116,
+  "sha256": "3d7d54ed55b3013ac665f1af0b1bae8bc513cf9c62a4fd755a040d98b65c07d1",
+  "pieces": [
+    {
+      "file": "mandrel_ballistic.bin",
+      "bytes": 60204,
+      "sha256": "ee5ea10c31ef3824fab10aa2899c32113bf81562ea7802319a22bf211bf0e1b2"
+    },
+    {
+      "file": "mandrel_ballistic.lod1.bin",
+      "bytes": 14756,
+      "sha256": "755cb5cac97f01eca66245e2e34c85d54d78b539f60f5ed38e25b541a7db0385"
+    },
+    {
+      "file": "mandrel_ballistic.t2.glb",
+      "bytes": 51992,
+      "sha256": "c1b0877b93944a402fd152d12b338522c029b3837210807f295e2ff6f7420389",
+      "triangles": 1598,
+      "icon": "mandrel-ballistic.t2.webp"
+    },
+    {
+      "file": "mandrel_ballistic.t2.lod1.glb",
+      "bytes": 24020,
+      "sha256": "4e186cd07770d265894eeaa4b280a32a9fecc44e6cf536649675c923c78d4c48",
+      "triangles": 386
+    },
+    {
+      "file": "mandrel_ballistic.t3.glb",
+      "bytes": 57104,
+      "sha256": "6990cceb6b0da5ebe08c7339dc923e78ff55f77b36b8f3b526105066a3e7cca9",
+      "triangles": 1694,
+      "icon": "mandrel-ballistic.t3.webp"
+    },
+    {
+      "file": "mandrel_ballistic.t3.lod1.glb",
+      "bytes": 23100,
+      "sha256": "893e1c6ab4fd86f5305c2389a65604c29eb64c763ce5afe96a0ca4b9cafc0b6c",
+      "triangles": 386
+    },
+    {
+      "file": "mandrel_ballistic.t4.glb",
+      "bytes": 61268,
+      "sha256": "4685d1fe80ebb25f9d659105367c254ee9e7182f43aa8da9dfd0d7251359acc8",
+      "triangles": 1746,
+      "icon": "mandrel-ballistic.t4.webp"
+    },
+    {
+      "file": "mandrel_ballistic.t4.lod1.glb",
+      "bytes": 24644,
+      "sha256": "403fb3e0fa96fce257a9a4d1429fa4f92693fed95a98d36da914a9963776d1fe",
+      "triangles": 398
+    },
+    {
+      "file": "mandrel_ballistic.t5.glb",
+      "bytes": 64004,
+      "sha256": "1ceab1d368419ed1cf7b07fe5b335a25d610474e1e9094f7fc53114bd158d70a",
+      "triangles": 1774,
+      "icon": "mandrel-ballistic.t5.webp"
+    },
+    {
+      "file": "mandrel_ballistic.t5.lod1.glb",
+      "bytes": 26060,
+      "sha256": "98fd475d12737f85ebf775799fdc6be048f0281823e35f90bd011a5bbbd7aac5",
+      "triangles": 414
+    }
+  ]
+}
