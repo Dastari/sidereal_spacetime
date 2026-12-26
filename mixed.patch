@@ -1,0 +1,577 @@
+diff --git a/packages/world/src/crew-passes.ts b/packages/world/src/crew-passes.ts
+index 551eed59f..0dd3f4261 100644
+--- a/packages/world/src/crew-passes.ts
++++ b/packages/world/src/crew-passes.ts
+@@ -14,7 +14,6 @@ import {
+ } from "spacetimedb/server";
+ import type world from "./index";
+ import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
+-import { placedContext } from "./character-place";
+ import { crewRows } from "./construction-passenger-views";
+ import { hasGameReadAccess } from "./game-read-access";
+ import { lastingSecret } from "./lasting-secret";
+@@ -103,17 +102,22 @@ function room(ctx: Shared, stationId: string, roomId: string) {
+   if (!station?.rooms.has(roomId)) return;
+   const bodies = [],
+     readers: string[] = [];
+-  for (const person of stationPeople(ctx, stationId)) {
++  // Filter before reading a body. The shared position view needs exact
++  // character rows for this room only. The personal views still use places.
++  for (const person of stationPeople(
++    ctx,
++    stationId,
++    "",
++    (visit) =>
++      !visit.linkId &&
++      stationSeenAt(ctx, {
++        station,
++        stationId,
++        deck: visit.deck,
++        visit,
++      })?.sharedRoom === roomId,
++  )) {
+     const { body, visit } = person;
+-    // No hangars (stationPeople's default), stairs, lifts or hatches.
+-    if (visit.linkId) continue;
+-    const seen = stationSeenAt(ctx, {
+-      station,
+-      stationId,
+-      deck: visit.deck,
+-      visit,
+-    });
+-    if (seen?.sharedRoom !== roomId) continue;
+     bodies.push(personOf(stationId, person));
+     if (
+       !body.connected ||
+@@ -177,9 +181,8 @@ export function roomCrew(raw: Shared, { pass }: { pass: string }) {
+     !area.every((x) => typeof x === "string")
+   )
+     return [];
+-  const ctx = placedContext(raw),
+-    group = room(ctx, area[0], area[1]);
+-  return group?.pass === pass ? crewRows(ctx, group.bodies) : [];
++  const group = room(raw, area[0], area[1]);
++  return group?.pass === pass ? crewRows(raw, group.bodies) : [];
+ }
+ 
+ /** Pages that do not understand the pass, or have not received their rows
+diff --git a/packages/world/src/index.ts b/packages/world/src/index.ts
+index 8ef15f1e5..b082b4d52 100644
+--- a/packages/world/src/index.ts
++++ b/packages/world/src/index.ts
+@@ -2401,7 +2401,18 @@ function walkFor(
+             saveWalkStep(ctx, row),
+         }
+       : undefined;
+-  walkSteps(ctx, characterId, paid.command, paid.micros, poweredAt, batch);
++  const remaining =
++    batch && before && paid.micros > WALK_STEP_MICROS
++      ? stationPlan.walkStationFloor(
++          ctx,
++          before,
++          walkFloor.turnWalk(ctx.db, before.shipId, paid.command),
++          paid.micros,
++          batch,
++        )
++      : paid.micros;
++  if (remaining > 0n)
++    walkSteps(ctx, characterId, paid.command, remaining, poweredAt, batch);
+   const after = ctx.db.character.id.find(characterId);
+   if (
+     after &&
+@@ -2431,7 +2442,11 @@ function walkFor(
+           stationSweeps.set(afterVisit.stationId, map);
+         }
+         map.set(characterId, from);
+-      } else {
++      } else if (
++        !batch ||
++        beforeVisit.linkId ||
++        stationWays.touchesStationWay(ctx, after, from)
++      ) {
+         stationWays.stepStationWaysFor(
+           ctx,
+           afterVisit.stationId,
+diff --git a/packages/world/src/rules/quests.ts b/packages/world/src/rules/quests.ts
+index 5200a0441..9e0f002fb 100644
+--- a/packages/world/src/rules/quests.ts
++++ b/packages/world/src/rules/quests.ts
+@@ -160,12 +160,17 @@ export function questStateOf(
+   stationId: string,
+   questId: string,
+   facts: Facts,
++  current?: ReturnType<typeof runningQuest>,
+ ): QuestState {
+   const row =
+       ctx.db.characterQuest.id.find(keyOf(questId, characterId)) ?? undefined,
+     // One that is open goes on as it began, also when the quest was changed or switched off.
+     begun = row?.open ? stepsOf(ctx, row) : undefined,
+-    quest = begun ?? runningQuest(ctx, questId)?.rule;
++    quest =
++      begun ??
++      (current?.id === questId
++        ? current.rule
++        : runningQuest(ctx, questId)?.rule);
+   if (!quest) return "locked";
+   return isJobQuest(quest)
+     ? jobState(ctx, characterId, stationId, quest.job)
+diff --git a/packages/world/src/rules/work.ts b/packages/world/src/rules/work.ts
+index 2358a5387..8d65042bd 100644
+--- a/packages/world/src/rules/work.ts
++++ b/packages/world/src/rules/work.ts
+@@ -29,8 +29,20 @@ const same = (a: readonly Entry[], b: readonly Entry[]) =>
+       one.ready === b[i]!.ready,
+   );
+ 
++/** Only the public offers and definitions are common during this one read
++ * pass. Each visitor still has their own restrictions, quest state and cargo. */
++interface Offers {
++  quests?: ReturnType<typeof runningQuests>;
++  orders: Map<string, Entry[]>;
++  hauls: Map<string, Entry[]>;
++}
++
+ /** Looks again for one player. Writes only when something is different. */
+-export function refreshStationWork(ctx: Context, characterId: string) {
++export function refreshStationWork(
++  ctx: Context,
++  characterId: string,
++  offers?: Offers,
++) {
+   if (!ctx.db.stationWork) return;
+   const old = ctx.db.stationWork.characterId.find(characterId),
+     place = stationPlaceOf(ctx, characterId),
+@@ -43,7 +55,11 @@ export function refreshStationWork(ctx: Context, characterId: string) {
+     here = `${place.station.plan.id}.`,
+     // Until they have answered the law nobody gives them work or takes it.
+     wanted = !!caseAt(ctx.db, characterId, stationId),
+-    people = runningQuests(ctx).flatMap(({ id, rule }) => {
++    quests = offers
++      ? (offers.quests ??= runningQuests(ctx))
++      : runningQuests(ctx),
++    people = quests.flatMap((current) => {
++      const { id, rule } = current;
+       if (wanted || !rule.giver.startsWith(here)) return [];
+       const state = questStateOf(
+           ctx,
+@@ -51,6 +67,7 @@ export function refreshStationWork(ctx: Context, characterId: string) {
+           stationId,
+           id,
+           factsOf(ctx, characterId, stationId, rule.giver),
++          offers ? current : undefined,
+         ),
+         ready = state === "ready";
+       return ready || canTakeQuest(state)
+@@ -60,8 +77,8 @@ export function refreshStationWork(ctx: Context, characterId: string) {
+     orders = wanted
+       ? []
+       : [
+-          ...orderPeople(ctx, characterId, stationId),
+-          ...haulPeople(ctx, characterId, stationId),
++          ...orderPeople(ctx, characterId, stationId, offers?.orders),
++          ...haulPeople(ctx, characterId, stationId, offers?.hauls),
+         ];
+   if (
+     old?.stationId === stationId &&
+@@ -84,9 +101,12 @@ export function refreshWorkAt(ctx: Context, stationId: string) {
+ /** Once a second: work comes back after its time, and a pack fills up. What a player does themselves
+  * shows at once. */
+ export function stepStationWork(ctx: Context) {
++  const offers: Offers | undefined = ctx.db.crewPassSwitch?.id.find(0)
++    ? { orders: new Map(), hauls: new Map() }
++    : undefined;
+   for (const { characterId } of [...ctx.db.stationVisit.iter()])
+     if (ctx.db.character.id.find(characterId)?.connected)
+-      refreshStationWork(ctx, characterId);
++      refreshStationWork(ctx, characterId, offers);
+ }
+ export const leaveStationWork = (
+   ctx: Pick<Context, "db">,
+diff --git a/packages/world/src/station-hauls.ts b/packages/world/src/station-hauls.ts
+index a7065127b..88b0e866c 100644
+--- a/packages/world/src/station-hauls.ts
++++ b/packages/world/src/station-hauls.ts
+@@ -522,24 +522,40 @@ export function haulPeople(
+   ctx: Context,
+   characterId: string,
+   stationId: string,
++  offers?: Map<string, { npcId: string; name: string; ready: boolean }[]>,
+ ) {
+   if (!ctx.db.stationHaul) return [];
+   const own = haulsOf(ctx, characterId).filter((h) => h.state === "taken"),
+-    actor = ctx.db.character.id.find(characterId),
+-    clerk = clerkOf(ctx, stationId),
++    actor = own.length && ctx.db.character.id.find(characterId),
+     ships = own.length && actor ? ownShipsHere(ctx, actor, stationId) : [],
+     done = own.find(
+       (h) => h.toStation === stationId && standsReady(ctx, h, ships),
+     );
+-  if (done) return [{ npcId: clerk, name: haulName(ctx, done), ready: true }];
+-  const open =
+-    own.length < RULES.most &&
+-    [...ctx.db.stationHaul.by_state.filter("open")].find(
+-      (h) => h.fromStation === stationId,
+-    );
+-  return open
+-    ? [{ npcId: clerk, name: haulName(ctx, open), ready: false }]
++  if (done)
++    return [
++      {
++        npcId: clerkOf(ctx, stationId),
++        name: haulName(ctx, done),
++        ready: true,
++      },
++    ];
++  if (own.length >= RULES.most) return [];
++  const cached = offers?.get(stationId);
++  if (cached) return cached;
++  const open = [...ctx.db.stationHaul.by_state.filter("open")].find(
++    (h) => h.fromStation === stationId,
++  );
++  const entries = open
++    ? [
++        {
++          npcId: clerkOf(ctx, stationId),
++          name: haulName(ctx, open),
++          ready: false,
++        },
++      ]
+     : [];
++  offers?.set(stationId, entries);
++  return entries;
+ }
+ 
+ // ----------------------------------------------------------------------- views
+diff --git a/packages/world/src/station-orders.ts b/packages/world/src/station-orders.ts
+index 213bd3466..c18aa73e2 100644
+--- a/packages/world/src/station-orders.ts
++++ b/packages/world/src/station-orders.ts
+@@ -340,6 +340,7 @@ export function orderPeople(
+   ctx: Context,
+   characterId: string,
+   stationId: string,
++  offers?: Map<string, { npcId: string; name: string; ready: boolean }[]>,
+ ) {
+   if (!ctx.db.stationOrder) return [];
+   const own = ordersOf(ctx, characterId).find((o) => o.state === "taken");
+@@ -351,6 +352,8 @@ export function orderPeople(
+       ? [{ npcId: keeperOf(ctx, own), name: orderName(own), ready: true }]
+       : [];
+   }
++  const cached = offers?.get(stationId);
++  if (cached) return cached;
+   const people = new Map<string, { npcId: string; name: string }>();
+   for (const order of [...ctx.db.stationOrder.by_station.filter(stationId)]
+     .filter((o) => o.state === "open")
+@@ -359,7 +362,9 @@ export function orderPeople(
+     if (!people.has(keeper))
+       people.set(keeper, { npcId: keeper, name: orderName(order) });
+   }
+-  return [...people.values()].map((one) => ({ ...one, ready: false }));
++  const open = [...people.values()].map((one) => ({ ...one, ready: false }));
++  offers?.set(stationId, open);
++  return open;
+ }
+ const orderName = (order: Order) =>
+   `Bring ${order.quantity} kg of ${goodsName(order)}`;
+diff --git a/packages/world/src/station-plan-host.ts b/packages/world/src/station-plan-host.ts
+index be3afe5a5..d7023ef12 100644
+--- a/packages/world/src/station-plan-host.ts
++++ b/packages/world/src/station-plan-host.ts
+@@ -1,7 +1,7 @@
+ /**
+  * Placing plan stations, arriving, leaving and walking on them (#490).
+- * Walking uses the ship's collision, speeds and step payments: `walkFor` in
+- * index.ts calls `stepStationActor` for each 50 ms like it does for a ship deck.
++ * Walking uses the ship's collision, speeds and step payments. Each
++ * sweep covers at most 50 ms, even when saving several at once.
+  */
+ import {
+   SenderError,
+@@ -22,6 +22,7 @@ import {
+   readStationDeckId,
+   STATION_BODY_RADIUS_M,
+   stationDeckElevation,
++  stationDockDeck,
+   wingToStation,
+ } from "@sidereal/sim/station-structure";
+ import { shuttleStop } from "@sidereal/sim/station-shuttle";
+@@ -47,6 +48,7 @@ import {
+   priorOperation,
+   requireShipOperator,
+ } from "./ship-operator";
++import { WALK_STEP_MICROS } from "@sidereal/sim/walking-catch-up";
+ import { saveCharacter } from "./character-place";
+ import type { StepOver } from "./crew-stance";
+ import { layoutOf } from "./factory-floor-space";
+@@ -63,6 +65,7 @@ import {
+   settleOnStation,
+   stationPassages,
+ } from "./station-passages";
++import { berthedShips } from "./station-berths";
+ import { hangarOf, padUnder } from "./station-hangars";
+ import {
+   findPublishedStationBlueprint,
+@@ -683,15 +686,99 @@ export function stepStationActor(
+       batch.passages.set(place.stationId, ways);
+     }
+   }
++  const result = sweepStation(ctx, actor, place, ways, command, seconds, over);
++  if (result) {
++    if (result.row !== actor) {
++      if (batch) batch.save(result.row);
++      else saveCharacter(ctx, result.row);
++    }
++    if (result.next) {
++      const { visit } = place,
++        { next } = result,
++        { hangarId } = next;
++      ctx.db.stationVisit.characterId.update({
++        ...visit,
++        ...next,
++        revision:
++          next.deck === visit.deck && hangarId === place.hangarId
++            ? visit.revision
++            : visit.revision + 1n,
++      });
++      // Onto a stair, into a lift or to another deck: they see other rooms from the same spot.
++      if (next.deck !== visit.deck || next.linkId !== visit.linkId)
++        syncStationSight(ctx.db, ctx.db.character.id.find(actor.id)!);
++    }
++  }
++  return true;
++}
++
++/** A late step may owe the same walker many sweeps. Without an EVA exit or
++ * a ship to board there is no other reader of the intermediate positions.
++ * Stop before a visit change and let the ordinary path handle that sweep. */
++export function walkStationFloor(
++  ctx: Context,
++  actor: Actor,
++  command: { dx: number; dy: number; sprint: boolean },
++  micros: bigint,
++  batch: NonNullable<Parameters<typeof stepStationActor>[5]>,
++) {
++  const place = stationPlace(ctx, actor);
++  if (
++    !place ||
++    place.hangarId ||
++    place.visit.linkId ||
++    ctx.db.constructionLocation.characterId.find(actor.id) ||
++    (place.deck === stationDockDeck(place.station.plan) &&
++      berthedShips(ctx.db, place.stationId).length > 0)
++  )
++    return micros;
++  let ways = batch.passages.get(place.stationId);
++  if (!ways) {
++    ways = stationPassages(ctx, place.stationId);
++    batch.passages.set(place.stationId, ways);
++  }
++  let current = actor;
++  while (micros > 0n) {
++    const step = micros < WALK_STEP_MICROS ? micros : WALK_STEP_MICROS;
++    const result = sweepStation(
++      ctx,
++      current,
++      place,
++      ways,
++      command,
++      Number(step) / 1e6,
++    );
++    if (result?.next) break;
++    const prev = current;
++    current = result?.row ?? current;
++    if (current.localX === prev.localX && current.localY === prev.localY) {
++      micros = 0n;
++      break;
++    }
++    micros -= step;
++  }
++  if (current !== actor) batch.save(current);
++  return micros;
++}
++
++function sweepStation(
++  ctx: Context,
++  actor: Actor,
++  place: NonNullable<ReturnType<typeof stationPlace>>,
++  ways: ReturnType<typeof stationPassages> | undefined,
++  command: { dx: number; dy: number; sprint: boolean },
++  seconds: number,
++  over?: StepOver,
++) {
+   const position: [number, number] = [actor.localX, actor.localY],
+     start = { shipId: place.stationId, deckId: place.deckId, position },
+     frame = withoutPenetratedObstacles(
+-      stationFrame(ctx, place, place, ways),
++      stationFrame(ctx, place, { x: actor.localX, y: actor.localY }, ways),
+       position,
+       STATION_BODY_RADIUS_M,
+     );
+   // Like a ship deck: an unsupported body stays where it is.
+-  if (!canOccupyDeck(frame, start, STATION_BODY_RADIUS_M)) return true;
++  if (!canOccupyDeck(frame, start, STATION_BODY_RADIUS_M)) return;
+   const norm = Math.max(1, Math.hypot(command.dx, command.dy)),
+     reach =
+       ((command.sprint ? SPRINT_SPEED_MPS : WALK_SPEED_MPS) * seconds) / norm;
+@@ -703,7 +790,7 @@ export function stepStationActor(
+         [command.dx * reach, command.dy * reach],
+         STATION_BODY_RADIUS_M,
+       ).position;
+-  if (!to) return true;
++  if (!to) return;
+   const [localX, localY] = to;
+   // Through the inner door of the lock everybody comes into the hangar of their own ship.
+   const pad = padUnder(place.station, {
+@@ -714,14 +801,13 @@ export function stepStationActor(
+     hangarId = !pad
+       ? ""
+       : place.hangarId || hangarOf(ctx, actor.id, place.stationId, pad);
+-  if (pad && !hangarId) return true;
++  if (pad && !hangarId) return;
+   const moved = localX !== actor.localX || localY !== actor.localY,
+     sprinting = command.sprint && moved;
+-  if (moved || sprinting !== actor.sprinting) {
+-    const row = { ...actor, localX, localY, sprinting };
+-    if (batch) batch.save(row);
+-    else saveCharacter(ctx, row);
+-  }
++  const row =
++    moved || sprinting !== actor.sprinting
++      ? { ...actor, localX, localY, sprinting }
++      : actor;
+   const next = {
+       ...settleOnStation(ctx, place, { x: localX, y: localY }),
+       hangarId,
+@@ -733,19 +819,9 @@ export function stepStationActor(
+     next.linkId !== visit.linkId ||
+     hangarId !== place.hangarId
+   ) {
+-    ctx.db.stationVisit.characterId.update({
+-      ...visit,
+-      ...next,
+-      revision:
+-        next.deck === visit.deck && hangarId === place.hangarId
+-          ? visit.revision
+-          : visit.revision + 1n,
+-    });
+-    // Onto a stair, into a lift or to another deck: they see other rooms from the same spot.
+-    if (next.deck !== visit.deck || next.linkId !== visit.linkId)
+-      syncStationSight(ctx.db, ctx.db.character.id.find(actor.id)!);
++    return { row, next };
+   }
+-  return true;
++  return { row };
+ }
+ /** Once per world step, before anybody walks. Empty stations cost nothing. */
+ export function stepStations(ctx: Context) {
+diff --git a/packages/world/src/station-visit.ts b/packages/world/src/station-visit.ts
+index b73cddb89..829cbda58 100644
+--- a/packages/world/src/station-visit.ts
++++ b/packages/world/src/station-visit.ts
+@@ -153,6 +153,9 @@ export function* stationPeople(
+   ctx: StationReadContext,
+   stationId: string,
+   hangarId = "",
++  include?: (
++    visit: NonNullable<ReturnType<Db["stationVisit"]["characterId"]["find"]>>,
++  ) => boolean,
+ ) {
+   for (const visit of ctx.db.stationVisit?.by_station?.filter(stationId) ??
+     []) {
+@@ -162,6 +165,7 @@ export function* stationPeople(
+       hangarId !== ALL_HANGARS
+     )
+       continue;
++    if (include && !include(visit)) continue;
+     const body = ctx.db.character.id.find(visit.characterId);
+     if (body?.shipId === stationId)
+       yield {
+diff --git a/packages/world/src/station-ways.ts b/packages/world/src/station-ways.ts
+index b851850d4..87c611c8c 100644
+--- a/packages/world/src/station-ways.ts
++++ b/packages/world/src/station-ways.ts
+@@ -42,6 +42,9 @@ import {
+ import {
+   joinsDecks,
+   liftOf,
++  senseStationDoors,
++  senseStationGates,
++  stationShaftBlocked,
+   DOOR_BUTTON_REACH_M,
+   LIFT_CALL_REACH_M,
+   stationLiftInReach,
+@@ -471,6 +474,38 @@ function walkersOf(
+ /** The rules of a station's checkpoint. Nothing is forbidden on this one. */
+ const checkpointRules = (_station: CompiledStation) => OPEN_CHECKPOINT;
+ 
++/** Between steps, a turn on an empty stretch of floor need not move all
++ * the doors of the station. Use the real swept sensors, including the place
++ * the walker just left. A link or a change of wing takes the full path. */
++export function touchesStationWay(
++  ctx: Context,
++  actor: Parameters<typeof stationPlace>[1],
++  from: readonly [number, number],
++) {
++  const place = stationPlace(ctx, actor);
++  if (!place || place.visit.linkId) return true;
++  const { station, deck } = place,
++    ways = stationWaysOf(station),
++    at = wingPlaceOf(station, place),
++    prev = wingPlace(station, { deck, x: from[0], y: from[1] });
++  if (!at || !prev || at.wing !== prev.wing || at.deck !== prev.deck)
++    return true;
++  const person = { id: actor.id, staff: false },
++    people: StationWalker[] = [
++      { ...prev, ...person },
++      { ...at, ...person, from: [prev.x, prev.y] },
++    ];
++  // Only presence matters here. The full step checks access and power.
++  if (
++    senseStationDoors(ways, people).size ||
++    senseStationGates(ways, people, () => true).size
++  )
++    return true;
++  for (const shaft of ways.shafts.values())
++    if (stationShaftBlocked(shaft, at.deck, people)) return true;
++  return false;
++}
++
+ /** Doors, lifts and gates of one station look at the people on it. Runs once each
+  * world step while anybody is there, at once when somebody presses a button, and
+  * along the swept line when a walker moves between late steps (#639). */
+diff --git a/packages/world/src/walking-catch-up-module.test.ts b/packages/world/src/walking-catch-up-module.test.ts
+index 4e8d3aead..2d34ccc4c 100644
+--- a/packages/world/src/walking-catch-up-module.test.ts
++++ b/packages/world/src/walking-catch-up-module.test.ts
+@@ -1,4 +1,5 @@
+-import { describe, expect, test } from "vitest";
++import { describe, expect, test, vi } from "vitest";
++import * as characterPlace from "./character-place";
+ import * as worldModule from "./index";
+ import { createWorldTestContext } from "./module-test-harness";
+ import { markShipFlightDirty } from "./construction-flight-dirty";
+@@ -263,6 +264,10 @@ describe("production world module: walking while the world step is late (#435)",
+         stationId: "keystone",
+         roomId: "atrium",
+       });
++      worldModule.operatorSetCrewPasses(ctx, {
++        operationId: "crew-639",
++        on: true,
++      });
+       // Stand just outside scanner-gate-2's 1.2 m scan zone (centre y = 103.5, halfDeep = 0.6).
+       ctx.db.character.id.update({
+         ...ctx.db.character.id.find(f.characterId)!,
+@@ -276,7 +281,12 @@ describe("production world module: walking while the world step is late (#435)",
+     ).toBeFalsy();
+     // Sprint straight through the 1.2 m gate in a single 200 ms late step (1.344 m: 104.2 -> 102.856).
+     f.send({ dy: -1, sprint: true });
++    const saves = vi.spyOn(characterPlace, "saveWalkStep");
+     f.step(200);
++    expect(
++      saves.mock.calls.filter(([, row]) => row.id === f.characterId),
++    ).toHaveLength(1);
++    saves.mockRestore();
+     expect(f.at()[1]).toBeLessThan(102.9);
+     expect(
+       f.db.stationGateState.id.find("keystone/scanner-gate-2"),

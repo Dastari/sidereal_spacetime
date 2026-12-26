@@ -2615,6 +2615,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
   const restoreCaller = actAsServer(ctx, time);
   try {
     // Until ship power runs, the clock row still holds the step before this one.
+    console.time('crowdSetup');
     const previous = stepWindow(ctx.db);
     noteStepBefore(previous?.last);
     componentCatalog.syncComponentSnapshots(ctx.db);
@@ -2666,11 +2667,13 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     // Power and physics ask for every ship; one reading of each table answers them all.
     for (const { id } of ctx.db.ship.iter()) shipExistsCache.set(id, true);
     for (const row of ctx.db.station.iter()) stationCache.set(row.shipId, row);
+    console.timeEnd('crowdSetup');    console.time('crowdPower');
     shipPower.stepShipPower(ctx, {
       instances: instanceCache,
       ships: shipExistsCache,
       stations: stationCache,
     });
+    console.timeEnd('crowdPower');    console.time('crowdEconomy');
     const shipCountBeforeEconomy = ctx.db.ship.count();
     stepStationEconomy(ctx, previous?.last);
     stationOrders.stepStationOrders(ctx, previous?.last);
@@ -3021,6 +3024,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         },
       });
     };
+    console.timeEnd('crowdEconomy');    console.time('crowdPhysics');
     const physics = stepSystem(HOME_SYSTEM);
     for (const id of starSystem.systemsWithShips(ctx.db).slice(1)) {
       const { bodyCount, changedMotions, impacts } = stepSystem(id);
@@ -3052,6 +3056,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     // Ship logic timers (airlock stages, door close retries), then docked ship coupling, then
     // modular transit gates (#248), then EVA: ride-along, jetpack flight, hull contact, tethers
     // and doorway hand-offs (eva.ts).
+    console.timeEnd('crowdPhysics');    console.time('crowdShipLogic');
     evaDocking.stepDockedShips(ctx);
     stationDocking.stepStationBerths(ctx);
     stationCargo.stepStationCargo(ctx);
@@ -3065,6 +3070,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     );
     shipTows.stepShipTows(ctx);
     shipLogic.stepShipLogic(ctx);
+    console.timeEnd('crowdShipLogic');    console.time('crowdGuns');
     shipMountActivations.stepShipDefense(ctx);
     stepDefensePlatforms(ctx, previous?.last);
     stepOwnStationDefence(ctx, previous?.last);
@@ -3099,9 +3105,11 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       }
       if (count) dropJets(ctx.db, target.id);
     }
+    console.timeEnd('crowdGuns');    console.time('crowdStations');
     stationPlan.stepStations(ctx);
     stationDefence.stepStationDefence(ctx);
     stepStationGuns(ctx);
+    console.timeEnd('crowdStations');    console.time('crowdWalk');
     const connected: Infer<typeof character.rowType>[] = [];
     const passages: stationPlan.WalkPassages | undefined =
       ctx.db.crewPassSwitch?.id.find(0) ? new Map() : undefined;
@@ -3192,8 +3200,10 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         passages,
       );
     }
+    console.timeEnd('crowdWalk');    console.time('crowdWays');
     for (const [stationId, sweptFrom] of stationSweeps)
       stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
+    console.timeEnd('crowdWays');    console.time('crowdJobs');
     screenFeeds.checkScreenWatchers(ctx);
     if (!asleep && secondChanged) {
       stationJobs.stepStationJobs(ctx);
@@ -3210,20 +3220,26 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     salvage.expireSalvageContainers(ctx);
     // What somebody changed by hand reaches the views within a second.
     // Counted in steps: a late step must not leave out a part.
+    console.timeEnd('crowdJobs');    console.time('crowdChecks');
     checkTurn++;
     checkAccess(ctx.db, connected, checkTurn);
     checkShipParts(ctx.db, checkTurn);
     // A position that an operator changed with SQL shows within a second.
+    console.timeEnd('crowdChecks');    console.time('crowdArea');
     areaPasses.stepAreaPasses(ctx);
+    console.timeEnd('crowdArea');    console.time('crowdOutlook');
+    const changedOutlook = syncOutlooks(ctx.db, connected); console.timeEnd('crowdOutlook');console.time('crowdContacts');
     const placesResult = syncShipPlacesWithMotions(
       ctx.db,
       connected,
-      syncOutlooks(ctx.db, connected) ||
+      changedOutlook ||
         physics.changedMotions > 0 ||
         secondChanged,
     );
+    console.timeEnd('crowdContacts');    console.time('crowdSensors');
     if (placesResult.changed)
       shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);
+    console.timeEnd('crowdSensors');    console.time('crowdPeople');
     if (secondChanged) {
       stationWays.checkStationSights(ctx.db);
       findPlaces(ctx);
@@ -3231,6 +3247,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       knowledge.stepLeads(ctx, connected);
     }
     if (movedLately) refreshSignals(ctx, movedLately);
+    console.timeEnd('crowdPeople');
   } finally {
     noteStepBefore(undefined);
     restoreCaller();
