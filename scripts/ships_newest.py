@@ -101,6 +101,12 @@ def verify(args, saved):
     pins = keyed(after['construction_instance_head'])
     scopes = keyed(after['inventory_container_scope'], 'container_id')
     old_pins, new_pins = (keyed(t['inventory_item_pin'], 'item_id') for t in (before, after))
+    def equipment(tables):
+        return keyed(i for i in tables['inventory_item'] if i['equipment_slot'])
+    worn, still_worn = equipment(before), equipment(after)
+    for iid in worn.keys() | still_worn.keys():
+        if worn.get(iid) != still_worn.get(iid) or old_pins.get(iid) != new_pins.get(iid):
+            problems.append('Equipped item changed ' + iid)
     members = keyed(after['inventory_item_membership'], 'item_id')
     pending = keyed(after['ship_newest_wake'], 'ship_id')
     for row in saved['plan']:
@@ -123,7 +129,7 @@ def verify(args, saved):
         for name, key, fields in (
             ('ship', 'id', ('owner', 'name')),
             ('game_ship_access', 'ship_id', ('owner', 'character_id', 'deck_id', 'lifecycle')),
-            ('station_berth_claim', 'ship_id', ('station_id', 'berth_id', 'kind', 'phase')),
+            ('station_berth_claim', 'ship_id', ('station_id', 'berth_key', 'berth_id', 'kind', 'phase', 'door_opened')),
             ('station', 'ship_id', ('id', 'operational')),
         ):
             if name == 'station_berth_claim' and row['action'] == 'wait':
@@ -192,7 +198,8 @@ def verify(args, saved):
         ships.append(dict(shipId=sid, name=row.get('name'), action=row['action'], pin=expected,
                           containersBefore=len(old_boxes), containersAfter=len(boxes),
                           before=manifest(old_items, old_boxes), after=manifest(items, boxes)))
-    return dict(ok=not problems and not waiting, waiting=waiting, problems=problems, ships=ships)
+    return dict(ok=not problems and not waiting, waiting=waiting, problems=problems, ships=ships,
+                equipmentBefore=list(worn.values()), equipmentAfter=list(still_worn.values()))
 
 
 def run(args):

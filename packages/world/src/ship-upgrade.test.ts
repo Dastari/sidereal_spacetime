@@ -2269,12 +2269,13 @@ test(
   "a pilot delays the upgrade until the helm and crew are clear, then the timer stops",
   HEAVY,
   () => {
-    const { f, shipId, args, actor } = fleetShip(FED_WREN_PIN);
+    const { f, shipId, args, actor, plan } = fleetShip(FED_WREN_PIN);
     const seat = f.db.station.shipId.find(shipId);
     seat.occupantId = actor.id;
     requestNewest(f.ctx, args);
     const wake = f.db.shipNewestWake.rows[0];
     expect(wake.shipId).toBe(shipId);
+    expect(plan().pending).toBe(args.operationId);
     expect(() => wakeNewest(f.ctx, { wake })).toThrow(/schedule/);
     f.ctx.sender = f.ctx.databaseIdentity;
     wakeNewest(f.ctx, { wake });

@@ -96,6 +96,7 @@ function inspect(ctx: Context, shipId: string) {
   const target =
     pin && effectivePrefabPin(pin, catalogOf(currentComponentSnapshot(db)));
   const berth = berthClaimOf(db, shipId);
+  const queued = db.shipNewestWake.shipId.find(shipId);
   const custom =
     !!head &&
     db.shipBuild.id.find(shipBuildId(shipId, head.revision))
@@ -113,7 +114,14 @@ function inspect(ctx: Context, shipId: string) {
     berth: berth?.berthId,
     kind: berth?.kind,
     phase: berth?.phase,
-    pending: db.shipNewestWake.shipId.find(shipId)?.operationId,
+    pending:
+      queued &&
+      queued.source === head?.blueprintSha256 &&
+      queued.target === target?.blueprintSha256 &&
+      queued.revision === head?.revision &&
+      queued.principal.toHexString() === validateShipOperatorConfig(ctx)
+        ? queued.operationId
+        : undefined,
   };
   if (!head || !target)
     return { ...row, action: "refused", reason: "no trusted family plan" };
