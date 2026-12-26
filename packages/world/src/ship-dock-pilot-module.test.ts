@@ -230,3 +230,25 @@ test("it waits before a ship that stands in its berth, and gives up after a whil
   expect(ship.order()!.reason).toBe("The way is blocked");
   expect(ship.claim()).toMatchObject({ phase: "assigned" });
 }, 120_000);
+
+test("a pilot waiting 53 m from the middle of P1 across flight rechecks", () => {
+  const ship = near("idle-p1", "P1");
+  const { x, y } = ship.motion();
+  ship.ask();
+  // The pad centre is (27, -3) and faces west. The station turns 0.4 radians.
+  ship.move({
+    x: x - 900 - 26 * Math.cos(0.4) + 3 * Math.sin(0.4),
+    y: y - 450 - 26 * Math.sin(0.4) - 3 * Math.cos(0.4),
+    vx: 0,
+    vy: 0,
+    omega: 0,
+  });
+  const warning = vi.spyOn(console, "warn");
+  for (let i = 0; i < 110; i++) {
+    ship.intent(0);
+    ship.stepWorldTicks(9);
+  }
+  expect(warning).not.toHaveBeenCalledWith(
+    expect.stringContaining(`ship=${ship.shipId} part=flight`),
+  );
+}, 120_000);
