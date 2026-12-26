@@ -39,7 +39,7 @@ it("lets go of a stream that is built anew, or the fog would wait for lost textu
       parts.stream.update(
         flow ? 1 : 0,
         camera,
-        { speed: moved, body: moved, place } as unknown as FogFlow,
+        { sheet: moved, paint() {}, place } as unknown as FogFlow,
         { fog, place },
       );
     },

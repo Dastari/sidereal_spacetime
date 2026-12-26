@@ -87,7 +87,11 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { createAreaFog } from "./environment/area-fog";
 import { createAreaWisps } from "./environment/area-wisps";
 import { createAreaNoise } from "./environment/area-noise";
-import { flowBodyFragment, flowSpeedFragment } from "./environment/fog-flow";
+import {
+  flowBlendFragment,
+  flowBodyFragment,
+  flowSpeedFragment,
+} from "./environment/fog-flow";
 import { createFogStream } from "./environment/fog-stream";
 import { createAreaSky } from "./environment/area-sky";
 import { asteroidMaterial } from "./environment/asteroid-field";
@@ -563,13 +567,21 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     });
     wisps.mesh.setEnabled(true);
     stream.mesh.setEnabled(true);
-    // The two steps of the flow draw into pictures of their own.
-    const flow = [flowSpeedFragment, flowBodyFragment].map(
+    // The flow steps and interpolation draw into pictures of their own.
+    const flow = [flowSpeedFragment, flowBodyFragment, flowBlendFragment].map(
       (fragmentShader, i) =>
         new EffectWrapper({
           ...{ engine: scene.getEngine(), name: `flow-${i}`, fragmentShader },
-          uniforms: ["field", "moved", "srcAt", "srcHow", "srcGo", "ways"],
-          samplers: ["speedWas", "bodyWas", "speedNow", "areaNoise"],
+          uniforms: [
+            "field",
+            "moved",
+            "sources",
+            "ways",
+            "blendAt",
+            "gusts",
+            "heals",
+          ],
+          samplers: ["speedWas", "bodyWas", "speedNow", "areaNoise", "bodyNow"],
         }),
     );
     bolt.update(scene.activeCamera, {

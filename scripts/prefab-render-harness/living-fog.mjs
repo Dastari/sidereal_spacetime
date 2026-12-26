@@ -93,7 +93,18 @@ try {
     const folder = looks.length > 1 ? `${out}/${look}` : out;
     mkdirSync(folder, { recursive: true });
     await run(`(async () => { __areas.look = ${JSON.stringify(look)};
-    window.__next ??= () => new Promise((r) => __scene.onAfterRenderObservable.addOnce(r));
+    if (!window.__next) {
+      // One real draw per clock tick. Waiting for a compositor screenshot while
+      // the game runs would render several extra frames at the same instant.
+      let pending = [];
+      window.requestAnimationFrame = cb => pending.push(cb);
+      while(!pending.length) await new Promise(r => setTimeout(r,10));
+      window.__next = ms => {
+        const callbacks = pending;
+        pending=[];
+        for(const cb of callbacks)cb(ms);
+      };
+    }
     const HIT = 7.4, quiet = ${rest.includes("--quiet")};
     let start = 0;
     // The way of the ship, a step at a time: straight on, a hard turn, then it glides.
@@ -115,7 +126,7 @@ try {
         missiles: !quiet && t > 5.6 && left > 0 ? [{ id: "m1", x: hit.x - 118 * left, y: hit.y - 16 * left, vx: 118, vy: 16 }] : [],
         bursts: !quiet && left <= 0 && left > -1 ? [{ id: "m1", x: hit.x, y: hit.y, at: 1_800_000_000_000 + start + HIT * 1000 }] : [] });
       __areas.show();
-      await __next();
+      __next(ms);
     };
     // The shaders come first, then the fog stands for a while, until a strike is ten seconds away. The clock only
     // ever goes on, and each film gets the same strike: whatever moves would have to catch up with a leap.
@@ -135,11 +146,12 @@ try {
     );
     const began = Date.now();
     for (let i = from; i < frames; i++) {
-      await run(`__at(${i})`);
-      if (only.length && !only.includes(i)) continue;
-      const { data } = await send("Page.captureScreenshot", {
-        ...{ format: "jpeg", quality: 92 },
-      });
+      const save = !only.length || only.includes(i);
+      const data = await run(`(async()=>{
+        await __at(${i});
+        return ${save} && document.querySelector("canvas").toDataURL("image/jpeg",.92).split(",")[1];
+      })()`);
+      if (!save) continue;
       writeFileSync(
         `${folder}/${String(i).padStart(4, "0")}.jpg`,
         Buffer.from(data, "base64"),

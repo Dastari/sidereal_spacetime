@@ -939,7 +939,7 @@ export function createSpaceEnvironment(
         ...{ strikes: options.strikes, rootOf: options.rootOf },
         ...(foggy && {
           ships: options.ships?.(),
-          hulls: options.hulls?.(),
+          hulls: options.hulls,
           rocks: options.bodies
             .filter((b) => b.kind === "asteroid")
             .map(({ x, y, radius, height }) => ({

@@ -65,7 +65,7 @@ export interface AreaFrame {
   readonly ships?: readonly FogBody[];
   /** How the fog answers to what moves in it, and the hulls that are drawn, the own one too. */
   readonly motion?: FogMotion;
-  readonly hulls?: readonly FogHull[];
+  readonly hulls?: () => readonly FogHull[];
   /** Lightning that goes for a ship in view, and the drawn ship to which one belongs. */
   readonly strikes?: readonly ShipStrike[];
   readonly rootOf?: (shipId: string) => TransformNode | undefined;
@@ -186,15 +186,23 @@ export function createAreaView(scene: Scene, root: TransformNode) {
         x: -fog.driftMs,
         z: fog.driftMs * 0.6,
       },
-      rocks = (f.rocks ?? []).map(({ x, z, radius }) => ({
-        ...{ x: f.x + x, y: f.y - z, radius },
-      })),
       moves = now.update({
         ...{ x: f.x, y: f.y, dt: f.dt },
         weight: fog.weight ?? 0.5,
         healS: fog.healS ?? 9,
         sources: (dt, middle) =>
-          stir.take(dt, middle, f, f.hulls ?? [], rocks, wind),
+          stir.take(
+            dt,
+            middle,
+            f,
+            f.hulls?.() ?? [],
+            (f.rocks ?? []).map(({ x, z, radius }) => ({
+              x: f.x + x,
+              y: f.y - z,
+              radius,
+            })),
+            wind,
+          ),
       });
     if (!moves) return;
     flowIn = Math.min(1, flowIn + f.dt / COME_IN_S);
@@ -333,8 +341,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     if (!bolt.ready()) return;
     if (!goesFor) return void theStrike();
     if (!goesFor.ready()) return;
-    if (motion !== "off") {
-      if (!stream) return void theStream();
+    if (motion !== "off" && stream) {
       if (!stream.ready()) return;
       const now = theFlow(motion);
       if (now && !now.failed && !now.ready()) return;
@@ -480,9 +487,10 @@ export function createAreaView(scene: Scene, root: TransformNode) {
           .addInPlace(center)
           .addInPlaceFromFloats(0, -34, 0);
       else inFog.copyFrom(center);
-      const moved = showsFog && fogIn ? moveFog(f, ambience) : undefined;
-      if (!moved) stir.set(false);
-      if (!showsFog) {
+      const moved =
+        showsFog && fogIn && f.camera ? moveFog(f, ambience) : undefined;
+      if (!moved && stir.on) stir.set(false);
+      if ((!showsFog || !f.camera) && flowIn) {
         flow?.forget();
         flowIn = 0;
       }
@@ -504,7 +512,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
         ...{ fog: ambience.fog, x: f.x, y: f.y, age: f.age, lights: f.lights },
         ...{ trails, strike: shines, flow: moved },
       });
-      if (fog)
+      if (fog && (moved || stream?.mesh.isEnabled()))
         stream?.update(moved?.share ?? 0, f.camera, flow, {
           ...{ fog: ambience.fog, place: fog.place },
           ...{ lights: f.lights, strike: shines },
