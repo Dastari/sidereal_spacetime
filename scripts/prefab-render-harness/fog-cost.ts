@@ -1,5 +1,5 @@
 /** The real game renderer, on a fixed 60 Hz flight. Build with fog-cost-build.mjs.
- * ?size=3440x1440  ?backend=webgl|webgpu  ?quick (asset check only) */
+ * ?style=smoke|streaks  ?size=3440x1440  ?backend=webgl|webgpu  ?quick (asset check only) */
 import { cardTimer, type TimerEngine } from "./fog-cost-timer";
 import { frameCost, median, motionCost } from "./fog-cost-stats";
 import type { Scene } from "@babylonjs/core/scene";
@@ -177,7 +177,11 @@ async function measure() {
     };
   }
   // Lightning must not fall into only one half of a pair.
-  const calm = { storm: { perMinute: 0, brightness: 0 } };
+  const style = asked.get("style") === "smoke" ? "smoke" : "streaks";
+  const calm = {
+    fog: { smoke: style === "smoke" ? 1 : 0 },
+    storm: { perMinute: 0, brightness: 0 },
+  };
   try {
     el("head").textContent =
       "Warming up the ship and fog. Keep this window in front.";
@@ -246,9 +250,12 @@ async function measure() {
   const first = rows[0],
     most = motionCost(card(first?.still ?? []), card(first?.moving ?? [])),
     valid = !hidden && !quick && most.pairs >= 3,
-    gl = engine.getInfo?.(),
+    gl = (
+      engine as typeof engine & { getInfo?: () => { renderer: string } }
+    ).getInfo?.(),
     report = {
       kind: "fog-cost",
+      style,
       at: new Date().toISOString(),
       seconds: Math.round((now() - began) / 1000),
       backend: world.getRenderBackend().active,
@@ -265,7 +272,7 @@ async function measure() {
   page.__fogCost = report;
   draw(rows);
   el("head").textContent =
-    "High setting, in thick fog · graphics card time per picture";
+    `High setting, in thick fog · ${style} · graphics card time per picture`;
   el("big").textContent = hidden
     ? "The window was hidden. Please measure again."
     : !timer
@@ -320,6 +327,7 @@ async function main() {
     const active = page.__world.getRenderBackend().active;
     location.search = new URLSearchParams({
       size,
+      style: asked.get("style") ?? "streaks",
       backend: active === "webgl" ? "webgpu" : "webgl",
     }).toString();
   };

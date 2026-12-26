@@ -160,6 +160,7 @@ export const scopedCargoItemProjection = t.row("ScopedCargoItemStatus", {
   y: t.i32(),
   rotated: t.bool(),
   quantity: t.u32(),
+  grade: t.u8(),
   revision: t.u64(),
 });
 

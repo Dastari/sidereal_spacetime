@@ -25,7 +25,7 @@ BACKUP_DIR = ROOT / '.runtime/ship-wipe-backups'
 # Must mirror WIPED_SHIP_TABLES in packages/world/src/ship-wipe.ts
 # (checked by packages/world/src/ship-wipe-tooling.test.ts).
 WIPED_SHIP_TABLES = [
-    'ship', 'station', 'ship_world_motion', 'ship_motion', 'ship_place', 'ship_cell', 'ship_area', 'ship_tow', 'rescue_suit', 'ship_autopilot', 'ship_rock_ahead', 'pirate_ship', 'freighter', 'patrol_ship', 'own_station', 'station_attack_report', 'ship_jump_drive', 'space_contacts', 'ship_vicinity', 'construction_instance', 'construction_instance_head', 'ship_exterior', 'ship_issue', 'ship_furnishing_state', 'ship_build_queue', 'ship_build_wake', 'construction_deck',
+    'ship', 'station', 'ship_world_motion', 'ship_motion', 'ship_place', 'ship_cell', 'ship_area', 'ship_tow', 'rescue_suit', 'ship_autopilot', 'ship_rock_ahead', 'pirate_ship', 'freighter', 'patrol_ship', 'own_station', 'station_attack_report', 'ship_jump_drive', 'space_contacts', 'ship_vicinity', 'construction_instance', 'construction_instance_head', 'ship_exterior', 'ship_issue', 'ship_furnishing_state', 'ship_build_queue', 'ship_build_wake', 'ship_newest_wake', 'construction_deck',
     'game_ship_access', 'construction_flight_binding', 'construction_flight_station',
     'construction_flight_fitting', 'construction_flight_compiled', 'construction_flight_dirty',
     'construction_flight_damage_event', 'ship_component_damage', 'jury_rig', 'pushed_part', 'shield_focus', 'ship_radiation', 'ship_lightning', 'engine_vent', 'placed_gear', 'skill_pact', 'gun_overcharge', 'emergency_power', 'ship_voxel_damage', 'ship_piece_shed', 'scrap_pending', 'ship_salvage_beam', 'ship_salvage_drone', 'ship_repair_bay', 'ship_power_device', 'ship_device_switch', 'ship_reactor_start', 'ship_power_installation', 'ship_power_state', 'ship_power_level', 'ship_rest', 'ship_run', 'ship_running', 'ship_running_dark', 'ship_lamps', 'ship_lamp_aim', 'ship_lamp_wish', 'ship_cover', 'ship_screen', 'hand_repair', 'ship_wound', 'ship_charge', 'ship_running_order', 'ship_burner_shown', 'ship_burner_meter', 'ship_fuel_shown', 'ship_fuel_meter', 'ship_power_meter', 'ship_instruments', 'ship_tanks_shown', 'ship_jets_shown', 'ship_engines_shown', 'ship_plumes', 'scanner_sight', 'ship_gravity_state', 'ship_systems_state', 'ship_systems_dirty',
@@ -38,7 +38,7 @@ WIPED_SHIP_TABLES = [
     'construction_interaction_binding', 'interaction_object', 'couch_seat',
     'construction_passenger_grant', 'construction_passenger_visit', 'ship_inventory_grant', 'construction_flight_review',
     'construction_review_origin', 'wayfarer_refit_attachment', 'construction_cargo_assembly',
-    'construction_cargo_grid', 'construction_cargo_placement', 'ship_cargo_container', 'station_conveyor_lane', 'instance_inventory_binding',
+    'construction_cargo_grid', 'construction_cargo_placement', 'ship_hold_crane', 'ship_cargo_container', 'station_conveyor_lane', 'instance_inventory_binding',
     'factory_line', 'factory_run', 'factory_store', 'factory_wake', 'factory_load', 'factory_order', 'factory_build',
     'construction_location', 'eva_body', 'eva_airlock_cycle', 'world_admission', 'input',
 ]

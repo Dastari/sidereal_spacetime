@@ -492,9 +492,9 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "fed.l.albatross-plan",
-    "b68f2d69f849ee0afd6985503f3742fff11941027c1db9f25eb44a3b059eace4",
-    "df85a9c9031e08b4539151da72be35fbd50e09d02526860c7a4094b43a243307",
-    "Albatross (Orion Crest freighter, size L, plan r4)",
+    "560259c5b108b43a387530f92b57a290a7792ea44161fa3ad6d2f2efa4cccd78",
+    "4bb4c8722e4081d409d54348129f63a1326d503de3d36d401726a23226386619",
+    "Albatross (Orion Crest freighter, size L, plan r5)",
     "suit/cabin.locker.suit",
   ),
   planPin(
@@ -1104,6 +1104,13 @@ export const isEarlierPlan = (prefabId: string) =>
   REGISTERED_PREFAB_PINS.some((pin) => pin.prefabId === prefabId) &&
   !CURRENT_SHIP_PINS.some((pin) => pin.prefabId === prefabId);
 
+export const ALBATROSS_R4_PIN = planBefore(
+  "fed.l.albatross-plan",
+  "b68f2d69f849ee0afd6985503f3742fff11941027c1db9f25eb44a3b059eace4",
+  "df85a9c9031e08b4539151da72be35fbd50e09d02526860c7a4094b43a243307",
+  "Albatross (Orion Crest freighter, size L, plan r4)",
+);
+
 /**
  * Earlier pinned revisions that `operator_upgrade_prefab_ship` may replace in place with the
  * registered pin of the same prefab (containers, items and the ship id are kept).
@@ -1126,4 +1133,5 @@ export const PREFAB_UPGRADE_SOURCES: readonly PinnedPrefabShip[] = [
   ...SHIP_PLAN_CLOSED_SEAT_PINS,
   ...SHIP_PLAN_UNLIT_PINS,
   ...SHIP_PLAN_UNSHIELDED_PINS,
+  ALBATROSS_R4_PIN,
 ];

@@ -66,7 +66,7 @@ export function returnToBags(
     )
     .find(Boolean);
   if (!spot) throw new SenderError(`No room in your bags for the ${what}`);
-  ctx.db.inventoryItem.insert({ ...loose, ...spot });
+  ctx.db.inventoryItem.insert({ grade: 1, ...loose, ...spot });
   commitPin(ctx, a.defs, id, source || undefined);
   return spot.containerId;
 }

@@ -5,7 +5,9 @@
  */
 import { createServer } from "node:http";
 import {
+  copyFileSync,
   createReadStream,
+  readFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -89,7 +91,17 @@ const from = `http://127.0.0.1:${port}/`;
 try {
   for (const [backend, flags] of [
     ["webgl", []],
-    ["webgpu", WEBGPU_FLAGS],
+    // Use the same Vulkan presentation path for ANGLE and WebGPU. Mixed
+    // surfaces can lose the device on headless Chromium at the first frame.
+    [
+      "webgpu",
+      [
+        ...WEBGPU_FLAGS,
+        "--use-angle=vulkan",
+        "--use-vulkan=swiftshader",
+        "--disable-vulkan-surface",
+      ],
+    ],
   ]) {
     let files;
     try {
@@ -114,6 +126,21 @@ try {
   }
 } finally {
   await server.close();
+}
+
+// The game streams the full animation pack after the ship is ready. A quick
+// pass can finish before the request, depending on the speed of the machine.
+const animations = JSON.parse(
+  readFileSync(
+    join(repo, "packages/content/src/crew-anims.catalog.json"),
+    "utf8",
+  ),
+);
+for (const file of Object.keys(animations.packs)) {
+  const path = join("crew", animations.revision, file);
+  const to = join(out, "assets", path);
+  mkdirSync(dirname(to), { recursive: true });
+  copyFileSync(join(repo, "assets/runtime", path), to);
 }
 
 // Then as it will be shown: a plain server, not at the root of its address.

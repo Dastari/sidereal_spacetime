@@ -518,6 +518,7 @@ export function insertShipStock(
     item.id = id;
     const definition = defs.stage(id, item.definitionId);
     ctx.db.inventoryItem.insert({
+      grade: 1,
       id,
       characterId: "",
       definitionId: item.definitionId,

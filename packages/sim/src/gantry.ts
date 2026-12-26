@@ -2,6 +2,8 @@
  * up there, and its edges for the drawing. Metres of the wing. */
 import {
   CRANE_RAIL_M,
+  HOLD_GANTRY,
+  HOLD_WALK_OFFSET_M,
   GANTRY_CABIN_M,
   type Gantry,
   type GantryStair,
@@ -319,4 +321,44 @@ export function gantryTread(
 export function gantryHeight(model: GantryModel, x: number, y: number) {
   const stair = stairAt(model, x, y);
   return model.gantry.heightM * (stair ? climbed(stair, x, y) : 1);
+}
+
+/** In this ship the first metre of the floor is the entry to the stairs.
+ * A visit on the walkway and one underneath share the same deck and room. */
+const hold = gantryModel(HOLD_GANTRY);
+export function holdTread(x: number, y: number, above: boolean) {
+  y -= HOLD_WALK_OFFSET_M;
+  if (!onGantry(hold, x, y, above)) return 0;
+  return inside(x, y, HOLD_GANTRY.stairs[0]!.rect)
+    ? gantryTread(HOLD_GANTRY, 0, x, y)
+    : HOLD_GANTRY.heightM;
+}
+/** Fixed stair guards and legs. The upper rails are used only by people on the grating. */
+export function holdRails(): StationRect[] {
+  const [x0, y0, x1, y1] = HOLD_GANTRY.stairs[0]!.rect,
+    a = y0 + HOLD_WALK_OFFSET_M,
+    b = y1 + HOLD_WALK_OFFSET_M;
+  return [
+    [x0, a, x1, a + RAIL_HALF_M],
+    [x0, b - RAIL_HALF_M, x1, b],
+    ...(HOLD_GANTRY.legs ?? []).map(([x, y]): StationRect => [
+      x - 0.08,
+      y + HOLD_WALK_OFFSET_M - 0.08,
+      x + 0.08,
+      y + HOLD_WALK_OFFSET_M + 0.08,
+    ]),
+  ];
+}
+export function holdSegments(
+  above: boolean,
+  project: (p: StationPoint) => readonly [number, number],
+) {
+  const at = ([x, y]: StationPoint): StationPoint => [
+    ...project([x, y + HOLD_WALK_OFFSET_M]),
+  ];
+  return (above ? hold.walk.segments : hold.ground).map((s) => ({
+    ...s,
+    a: at(s.a),
+    b: at(s.b),
+  }));
 }

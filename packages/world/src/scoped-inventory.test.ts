@@ -494,6 +494,7 @@ describe("unregistered scoped cargo authority adapter", () => {
         y: 0,
         rotated: false,
         quantity: 1,
+        grade: 1,
         revision: 2n,
       },
     ]);

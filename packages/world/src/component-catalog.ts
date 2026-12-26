@@ -124,7 +124,7 @@ const isEmpty = (s: ComponentCatalogSnapshot) =>
   !s.components.length && !s.removed.length;
 
 /** Register (without storing) a snapshot and return its catalogue. */
-function catalogOf(s: ComponentCatalogSnapshot) {
+export function catalogOf(s: ComponentCatalogSnapshot) {
   if (isEmpty(s)) return defaultPrefabComponentCatalog();
   const { pin, canonical } = snapshotPin(s);
   registerComponentCatalogSnapshot(pin, canonical);

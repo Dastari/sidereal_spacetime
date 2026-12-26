@@ -122,6 +122,7 @@ describe("ship salvage drones (#1034)", () => {
       // 3. Add a tiny 1x1 cargo crate, fill it -> "The hold is full".
       addCargoCrate(harness.db, shipId, "crate-tiny", 1, 1);
       harness.db.inventoryItem.insert({
+        grade: 1,
         id: "blocker-item",
         characterId: "",
         containerId: "crate-tiny",

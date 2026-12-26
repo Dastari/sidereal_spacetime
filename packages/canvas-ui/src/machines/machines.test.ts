@@ -141,7 +141,7 @@ test("a part-filled slot asks for the exact shortfall", () => {
   const b = bench("small-smelter");
   b.load("iron-ore", 4);
   expect(b.view().stop).toMatchObject({
-    title: "Not enough iron ore",
+    title: "Not enough iron ore · G1",
     advice: "One batch needs 10 and has 4. Put 6 more in the input slot.",
   });
   b.load("iron-ore");

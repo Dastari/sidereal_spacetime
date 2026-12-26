@@ -1,3 +1,4 @@
+import { tallHoldMaterials } from "@sidereal/content/ship-materials";
 import {
   isWayfarerGameplay,
   WAYFARER_MAIN_NOZZLE,
@@ -290,6 +291,9 @@ export function prefabFlightModel(
       0,
     );
     const massKg =
+      (doc.rooms.some((r) => r.tallHold)
+        ? Object.values(tallHoldMaterials()).reduce((a, b) => a + b, 0)
+        : 0) +
       deckAreaM2 * FLOOR_KG_PER_M2 +
       (interior.partitions.length + interior.exteriorWalls.length) *
         WALL_KG_PER_M;

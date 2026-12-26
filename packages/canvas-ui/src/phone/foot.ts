@@ -13,9 +13,8 @@ const pickers = new WeakMap<CanvasUI, string>();
 export const pickerOpen = (ui: CanvasUI) => !!pickers.get(ui);
 export function playing(s: GameUIState) {
   return (
-    !s.seated &&
+    (s.seated ? !!s.shipHud : s.interior) &&
     !s.eva &&
-    s.interior &&
     !s.resting &&
     !s.objectMenuAt &&
     !s.objectDetails?.placement &&

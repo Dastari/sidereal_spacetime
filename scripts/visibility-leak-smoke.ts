@@ -363,6 +363,12 @@ export async function visibilityLeakSmoke(options: {
   try {
     await wait(() => applied || !!failure, "observer subscribed to every view");
     assert(!failure, `every public view is subscribable: ${failure}`);
+    assert(
+      ![...spy.db.ownShipCargoContainers.iter()].some(
+        (c) => c.shipId === ownShip.id,
+      ),
+      "another ship's cargo and hold crane trips stay private",
+    );
     assert.equal(
       [...spy.db.ownPlayerPlace.iter()].length,
       0,

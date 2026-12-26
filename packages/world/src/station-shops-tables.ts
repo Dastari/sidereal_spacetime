@@ -59,6 +59,7 @@ export const stationFreight = table(
     quality: t.string(),
     quantity: t.u32(),
     updatedMicros: t.i64(),
+    grade: t.u8().default(1),
   },
 );
 /** Marks `station_freight` rows that hold crafted units so withdrawing keeps the #1081 resale cap. */
@@ -76,6 +77,7 @@ export const ownStationFreightProjection = t.row("OwnFreightGoods", {
   definitionId: t.string(),
   quality: t.string(),
   quantity: t.u32(),
+  grade: t.u8(),
 });
 /** A shop this player can be served at. */
 export const visibleStationShopProjection = t.row("VisibleStationShop", {

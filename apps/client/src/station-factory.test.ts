@@ -146,9 +146,9 @@ it("reads the same clock as the picture of the line, whatever that is", () => {
   ui.canvas.getContext("2d")!.fillText = (text) => void words.push(text);
   ui.draw = () => service.display.draw(ui);
   paint();
-  expect(words).toContain("IRON ORE");
+  expect(words).toContain("IRON ORE · G1");
   // By this computer's clock the ore would have run out years ago.
-  expect(words).not.toContain("No iron ore is arriving");
+  expect(words).not.toContain("No iron ore · G1 is arriving");
 });
 
 it("names no numbers of a crate to somebody who may not open it (#1786)", () => {
@@ -245,9 +245,9 @@ it("gives an order: another product, how much, then until stopped", async () => 
     .map(({ label }) => label);
   // Only what the belts can bring and a crate can hold.
   expect(recipes.filter((l) => /cathode|ingot|steel/i.test(l))).toEqual([
-    "Iron ingot, ready",
-    "Nickel ingot",
-    "Copper cathode, ready",
+    "Iron ingot · G1, ready",
+    "Nickel ingot · G1",
+    "Copper cathode · G1, ready",
   ]);
   w.click("recipes:copper-cathode");
   w.click("make");

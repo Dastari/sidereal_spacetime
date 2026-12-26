@@ -1,3 +1,8 @@
+import {
+  itemKey,
+  gradedMaterial,
+  stockKey,
+} from "@sidereal/content/material-stock";
 /**
  * Goods in the crates of a ship: metal pays for building in the same room (#699),
  * and the parts of a recipe go from there into a machine by hand (#1251). There is
@@ -35,7 +40,9 @@ const usefulGoods = () =>
   (useful ??= new Set([
     ...METALS,
     ...[...manufacturingCatalog().values()].flatMap(({ recipe, recycled }) =>
-      Object.keys({ ...recipe?.inputs, ...recycled?.inputs }),
+      Object.keys({ ...recipe?.inputs, ...recycled?.inputs }).flatMap((id) =>
+        gradedMaterial(id) ? [id, stockKey(id, 2), stockKey(id, 3)] : [id],
+      ),
     ),
   ]));
 
@@ -62,9 +69,9 @@ function cratesOn(
       id,
     )) {
       const item = db.inventoryItem.id.find(itemId);
-      if (item && wanted.has(item.definitionId))
-        goods[item.definitionId] =
-          (goods[item.definitionId] ?? 0) + (item.quantity ?? 1);
+      if (item && wanted.has(itemKey(item)))
+        goods[itemKey(item)] =
+          (goods[itemKey(item)] ?? 0) + (item.quantity ?? 1);
     }
     return [{ id, lineId, deckId, x: box.localX, y: box.localY, goods }];
   });

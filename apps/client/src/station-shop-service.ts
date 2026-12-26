@@ -488,9 +488,9 @@ function openFreight(
       ...front,
       ...orders.state(),
       goods: waiting(row?.stationId).flatMap(
-        ({ id, definitionId, quantity }) => {
+        ({ id, definitionId, quantity, grade }) => {
           const definition = inventoryDefinition(definitionId);
-          return definition ? [{ id, definition, quantity }] : [];
+          return definition ? [{ id, definition, quantity, grade }] : [];
         },
       ),
       hauls: haulsOf(connection, (host.now ?? Date.now)()),

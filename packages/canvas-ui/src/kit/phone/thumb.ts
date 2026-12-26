@@ -14,6 +14,7 @@ export function thumbButton(
   act: () => void,
   options: {
     hold?: () => void;
+    picture?: (r: Rect) => void;
     danger?: boolean;
     selected?: boolean;
     pressed?: boolean;
@@ -38,9 +39,11 @@ export function thumbButton(
         const d = Math.min(36, r.h - 24),
           x = r.x + r.w / 2,
           y = r.y + (r.h - d - 18) / 2 + offset;
-        drawIcon(ui, { x: x - d / 2, y, w: d, h: d }, icon, {
-          color: options.danger ? palette.red : palette.blue,
-        });
+        if (options.picture) options.picture({ x: x - d / 2, y, w: d, h: d });
+        else
+          drawIcon(ui, { x: x - d / 2, y, w: d, h: d }, icon, {
+            color: options.danger ? palette.red : palette.blue,
+          });
         drawText(ui, label, x, y + d + 1, {
           size: 15,
           width: r.w - 4,

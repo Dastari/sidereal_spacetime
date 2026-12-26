@@ -210,9 +210,9 @@ export function createCombatBatch(scene: Scene) {
     }
   }
   return {
+    mesh,
     /** What flies or bursts here also moves the fog. */
     fog: fogStir(scene),
-    mesh,
     strip,
     shieldSurface(
       corners: readonly (readonly [number, number])[],

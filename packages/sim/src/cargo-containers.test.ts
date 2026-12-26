@@ -1,3 +1,4 @@
+import { allocateStock } from "@sidereal/content/material-stock";
 import { describe, expect, it } from "vitest";
 import {
   CARGO_CONTAINER_SIZE_CLASSES,
@@ -605,6 +606,41 @@ describe("validateCargoTransfer", () => {
       destinationMassKg: 15,
     });
 
+    // Old stock has no grade. G2 must get its own cell and an explicit merge must fail.
+    const incoming = {
+      ...source,
+      items: source.items.map((item) => ({
+        ...item,
+        definitionId: "iron-ingot",
+        grade: 2,
+      })),
+    };
+    const old = {
+      ...dest,
+      items: dest.items.map((item) => ({
+        ...item,
+        definitionId: "iron-ingot",
+      })),
+    };
+    const move = {
+      source: incoming,
+      destination: old,
+      itemId: "item-1",
+      quantity: 4,
+    };
+    expect(validateCargoTransfer(move)).toMatchObject({
+      ok: true,
+      mode: "split",
+    });
+    expect(
+      validateCargoTransfer({
+        ...move,
+        targetX: 0,
+        targetY: 0,
+        targetRotated: false,
+      }),
+    ).toMatchObject({ ok: false });
+
     // Auto-place merges into compatible stack in destination
     const autoMerge = validateCargoTransfer({
       itemId: "item-1",
@@ -1023,5 +1059,18 @@ describe("crate names (#692)", () => {
     expect(
       named([crate("a", "Parts"), crate("b", "Parts"), crate("c", "Parts 2")]),
     ).toEqual({ a: "Parts", b: "Parts 3", c: "Parts 2" });
+  });
+});
+
+it("protects higher grades until accepted and reserves the strictest bill first", () => {
+  const held = { "iron-ingot": 2, "iron-ingot#G2": 5, "iron-ingot#G3": 4 };
+  const bill = { "iron-ingot": 5, "iron-ingot#G2": 3 };
+  expect(allocateStock(held, bill, false)).toEqual({
+    used: { "iron-ingot": 2, "iron-ingot#G2": 3 },
+    missing: { "iron-ingot": 3 },
+  });
+  expect(allocateStock(held, bill, true)).toEqual({
+    used: { "iron-ingot": 2, "iron-ingot#G2": 5, "iron-ingot#G3": 1 },
+    missing: {},
   });
 });

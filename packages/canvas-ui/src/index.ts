@@ -1428,7 +1428,9 @@ export function createGameUI(
     };
   };
   const phonePlay = () =>
-    ui.phone?.playing(state) && !comms.isOpen() && !objectDetails?.isOpen();
+    ui.phone?.playing(state) &&
+    !comms.isOpen() &&
+    (!objectDetails?.isOpen() || !!state.objectDetails?.target);
   const touchHud = () => {
     const now = touchNow();
     if (!now) return;
@@ -1441,7 +1443,12 @@ export function createGameUI(
         ? ui.phone?.layout(
             ui,
             controls,
-            !!state.combat?.enabled && !ui.phone?.pickerOpen(ui),
+            ui.phone.canShoot(state) &&
+              (state.seated || !ui.phone.pickerOpen(ui)),
+            state,
+            state.seated &&
+              (currentActions.target?.read()?.docking ?? dockingState())
+                ?.phase === "docked",
           )
         : undefined,
       ...touchHudRects(
@@ -1501,6 +1508,7 @@ export function createGameUI(
     if (!menu && actions.closeService?.()) return change();
     // Back to the stick. What is selected stays selected.
     if (targetFocused) return change();
+    if (menu && ui.phone?.backMenu(ui)) return;
     if (menu) menu = false;
     else if (inventory?.isOpen()) inventory.close();
     else if (comms.isOpen()) comms.close();
@@ -2086,6 +2094,26 @@ export function createGameUI(
       close: setMenu,
       sound: () => actions.sound?.("click"),
       commands: [
+        ...(ui.phone
+          ? [
+              command(
+                "skills",
+                "Skills",
+                "rank",
+                { action: "skills" },
+                !!progressState(),
+                () => skills.show(),
+              ),
+              command(
+                "factions",
+                "Factions",
+                "flag",
+                { action: "factions" },
+                !!factionState(),
+                () => factions.show(),
+              ),
+            ]
+          : []),
         command(
           "character",
           "Character",
@@ -2333,10 +2361,11 @@ export function createGameUI(
         objectDetails?.draw(state.objectDetails, state.pending);
       return;
     }
+    if (ui.phone && menu) return drawSystemMenu();
     if (ui.phone && phonePlay() && touchNow()) {
       hudReadings = readingsPart = undefined;
       touch.draw();
-      ui.phone.foot({
+      (state.seated ? ui.phone.helm : ui.phone.foot)({
         ui,
         state,
         controls,
@@ -4032,6 +4061,7 @@ export function createGameUI(
           abilities(),
         );
     }
+    if (ui.phone && inventory?.isOpen() && ui.modal) return;
     const context =
       !menu &&
       state.hasActor &&

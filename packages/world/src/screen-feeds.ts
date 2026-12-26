@@ -292,13 +292,10 @@ function keepRooms(
     );
   for (const deck of decks)
     for (const arena of watchFloors(station, stationId, deck))
-      for (const {
-        x,
-        y,
-        yaw,
-        droneType,
-        health,
-      } of ctx.db.stationDrone.by_arena.filter(arena)) {
+      // By id: the picture tells two drones apart by their place in this list.
+      for (const { x, y, yaw, droneType, health } of [
+        ...ctx.db.stationDrone.by_arena.filter(arena),
+      ].sort((a, b) => (a.id < b.id ? -1 : 1))) {
         if (health <= 0) continue;
         const room = station.roomAt(deck, x, y)?.id;
         if (!room || !onFeeds.has(room)) continue;
