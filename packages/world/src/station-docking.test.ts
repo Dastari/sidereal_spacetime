@@ -755,7 +755,7 @@ describe("station berths", () => {
     const who = dock(f, 1, "N2", NO_ENGINE);
     expect(f.claim(who).phase).toBe("docked");
     expect(() => f.leave(who)).toThrow(
-      "This ship cannot fly yet: Engine is missing",
+      /^This ship cannot fly yet\. Still missing: .*engine/,
     );
     expect(f.claim(who).phase).toBe("docked");
   });

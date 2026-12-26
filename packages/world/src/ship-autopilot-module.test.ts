@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { gateLook } from "@sidereal/content/jump-gates";
 import { gateAdvice, gateWait, inGate } from "@sidereal/sim/jump-gate";
+import { POWER_HELP } from "@sidereal/sim/power-help";
 import { DEFAULT_JUMP_GATE_SPEC } from "@sidereal/sim/transit-gate";
 import * as worldModule from "./index";
 import { pilotedShip } from "./pilot-test-support";
@@ -88,7 +89,7 @@ test("a hand on the controls takes over, and lost power ends it", () => {
   });
   const ticks = until(ship, () => !order(ship)!.active, 200);
   expect(ticks).toBeGreaterThanOrEqual(Number(AUTOPILOT.lostMicros / 50_000n));
-  expect(order(ship)!.reason).toBe("No power");
+  expect(order(ship)!.reason).toBe(`No power. ${POWER_HELP}`);
 }, 120_000);
 
 test("with everybody logged out the ship brakes to a stop", () => {

@@ -15,6 +15,7 @@ import { measured } from "@sidereal/content/test-measured";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 import { StationWaysDouble } from "@sidereal/sim/station-ways-double";
 import { createStationKit, readStationKitFile } from "./station-kit/kit-file";
+import { opensForPlayer } from "./see-player";
 import { sidesOf } from "./station-ways-pieces";
 import {
   flatOverlaps,
@@ -263,3 +264,28 @@ const nearShaft = (
   [x0, y0, x1, y1]: StationRect,
   [x, , z]: readonly [number, number, number],
 ) => x > x0 - 0.3 && x < x1 + 0.3 && -z > y0 - 0.3 && -z < y1 + 0.3;
+
+it("opens the panes of a lift for a person behind them, never the leaves of a door", () => {
+  const { deck, at } = before("l1-lift-2", 3),
+    displayed = { localX: at[0], localY: at[1], heading: 0 },
+    state = {
+      constructionDeckId: stationDeckId("s", deck),
+      ...displayed,
+      stationWays: { visit: "me/s/panes", deck, ...game.rows() },
+    };
+  game.add("me", deck, ...at);
+  vessel.begin(state, displayed, 0.3);
+  vessel.standing(displayed);
+  vessel.update(state, displayed, camera, 0.3);
+  const ways = scene.meshes.filter(({ name }) =>
+      /^station (ways|cabin)/.test(name),
+    ),
+    of = (name: RegExp) => ways.filter((mesh) => name.test(mesh.name));
+  for (const pane of [/^station ways 3 clear/, /leaf\.lift\..* clear/]) {
+    expect(of(pane).length).toBeGreaterThan(0);
+    expect(of(pane).every(opensForPlayer)).toBe(true);
+  }
+  const doors = of(/ leaf\.(?!lift)/);
+  expect(doors.length).toBeGreaterThan(0);
+  expect(doors.some(opensForPlayer)).toBe(false);
+});

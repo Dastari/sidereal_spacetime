@@ -1043,17 +1043,22 @@ test("Bastion qualifies all eight sectors, pays for recovery and loses protectio
   f.tick();
   const sectors = f.db.shieldSector.rows;
   expect(sectors).toHaveLength(8);
-  // Cold start: 2400 HP at 60 HP/s through the fitted grid takes 40 seconds.
+  // Cold start: 2400 HP at 60 HP/s through the fitted grid takes 40 seconds. Spread over the 1358 m²
+  // of this hull, each side holds 209 of it (300 on the 942 m² of a Wayfarer).
+  const full = (2400 / 1358) * 118;
   expect(sectors.every((s: any) => s.powered && s.chargeHp < 1)).toBe(true);
   for (let i = 0; i < 400; i++) f.tick();
-  for (const s of sectors) expect(s.chargeHp).toBeCloseTo(150, 0);
+  for (const s of sectors) expect(s.chargeHp / full).toBeCloseTo(0.5, 1);
   for (let i = 0; i < 405; i++) f.tick();
-  expect(sectors.every((s: any) => s.powered && s.chargeHp === 300)).toBe(true);
+  expect(
+    sectors.every((s: any) => s.powered && s.chargeHp === s.capacityHp),
+  ).toBe(true);
+  expect(sectors[0].capacityHp / full).toBeCloseTo(1, 2);
   const idle = currentShipPower(f.ctx, "ship")!.demandW;
   f.db.shieldSector.key.update({ ...sectors[0], chargeHp: 20 });
   wakeShipPower(f.db, "ship");
   f.tick();
-  expect(sectors[0].chargeHp).toBeCloseTo(23);
+  expect(sectors[0].chargeHp).toBeCloseTo(20 + (full / 40) * 8 * 0.05, 1);
   expect(currentShipPower(f.ctx, "ship")!.demandW - idle).toBeCloseTo(198000);
   f.damage("shield", 0);
   f.tick();

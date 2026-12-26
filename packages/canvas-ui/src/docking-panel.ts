@@ -1,3 +1,4 @@
+import { berthName, type StationBerth } from "@sidereal/content/station-plan";
 import type { Rect } from "./layout";
 import { controlHeight } from "./kit/display/layout";
 import { choiceRowHeight, drawSwitch } from "./kit/choices/toggles";
@@ -22,10 +23,16 @@ export interface DockingPanelState {
   /** The landing pads here are too small for ships of this size. */
   collarsOnly?: boolean;
   /** Free berths that fit the ship. On hold: the others that it could have now. */
-  free: readonly { id: string; place: string }[];
+  free: readonly {
+    id: string;
+    place: string;
+    kind?: StationBerth["kind"];
+  }[];
   /** Only the station can say whether they fit. */
   unsure?: boolean;
   berthId: string;
+  /** What `berthId` is. */
+  kind?: StationBerth["kind"];
   /** Place in the queue, from 1. */
   queue: number;
   /** What to do next, with metres to fly, metres per second and metres to the side. */
@@ -313,7 +320,10 @@ export function createDockingPanel() {
         if (berth && !gaveUp) ranOut = berth;
         gaveUp = false;
       }
-      berth = state.phase === "assigned" ? state.berthId : "";
+      berth =
+        state.phase === "assigned"
+          ? berthName({ id: state.berthId, kind: state.kind })
+          : "";
       const button = controlHeight(ui),
         pad = embedded ? 0 : 12;
       const accent = state.gate
@@ -589,11 +599,11 @@ export function createDockingPanel() {
             });
           y += heading;
           const cell = (inner - 6 * (columns - 1)) / columns;
-          berths.forEach(({ id, place }, i) =>
+          berths.forEach(({ id, place, kind }, i) =>
             drawButton(
               ui,
               `dock-${id}`,
-              id,
+              kind === "pad" ? berthName({ id, kind }) : id,
               {
                 x: x + (i % columns) * (cell + 6),
                 y: y + Math.floor(i / columns) * (button + 6),
@@ -603,7 +613,7 @@ export function createDockingPanel() {
               () => actions.requestBerth(id),
               {
                 disabled: state.pending,
-                description: `Ask for berth ${id}, ${place}`,
+                description: `Ask for ${kind === "pad" ? "landing pad" : "berth"} ${id}, ${place}`,
               },
             ),
           );
@@ -689,7 +699,7 @@ function note(s: DockingPanelState, ranOut: string) {
   if (s.refusal) return s.refusal;
   if (s.tooFar) return "Fly closer to request docking.";
   if (ranOut && s.free.length)
-    return `Berth ${ranOut} is no longer kept for you. Ask again.`;
+    return `${ranOut} is no longer kept for you. Ask again.`;
   if (s.collarsOnly && s.free.length)
     return "Too large for a landing pad: your ship docks at a collar.";
   if (!s.free.length) return "All berths are taken. You can wait in line.";
