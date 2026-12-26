@@ -39,7 +39,11 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { prefabById, publishedPrefab } from "@sidereal/content/prefabs";
-import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import {
+  defaultPrefabComponentCatalog,
+  prefabComponentCatalogAt,
+} from "@sidereal/content/ship-prefab-catalog";
+import { SHIP_BUILD_CATALOG_REVISION } from "@sidereal/content/ship-components-source";
 import {
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
@@ -161,7 +165,10 @@ export function resolvePublishedExterior(
   return {
     key: `${assetId}@r${baseDoc.revision}`,
     doc,
-    catalog: defaultPrefabComponentCatalog(),
+    // A published swap can name a part newer than the original prefab.
+    catalog: swaps
+      ? prefabComponentCatalogAt(SHIP_BUILD_CATALOG_REVISION)
+      : defaultPrefabComponentCatalog(),
     exact: !!known,
   };
 }
