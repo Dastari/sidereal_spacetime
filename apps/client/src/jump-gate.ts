@@ -1,3 +1,4 @@
+import { QUANTUM } from "@sidereal/content/ship-fuel";
 /**
  * Jump gates and large-ship jump drives as this client may see them (#248): the light and the lamps
  * for the scene, the sky of a jump for the people aboard, and the pilot's panel. Everything comes
@@ -657,7 +658,7 @@ function jumpDrivePanel(
   if (nearObstacle) {
     return state("", "wait", `Move at least 20 km away from ${nearObstacle}.`);
   }
-  const neededL = quantumFuelRequiredL(drive.shipMassKg, rangeM),
+  const neededL = quantumFuelRequiredL(drive.shipMassKg, rangeM, QUANTUM),
     fuel = checkQuantumFuel(drive.fuelL, neededL);
   if (!fuel.ok) {
     return state("", "wait", fuel.text!);

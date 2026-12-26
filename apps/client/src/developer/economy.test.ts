@@ -99,3 +99,26 @@ it("changes a class by a percentage, and one of it by hand after that", async ()
   expect(line().state.label).toBe("New");
   room.close();
 });
+
+it("edits a setting in its own unit and previews a whole group without writing", async () => {
+  const { room, view, live, line, set } = await bench();
+  view().openTab("settings");
+  const id = "setting:patrol-wait";
+  expect(line(id).values).toMatchObject({ unit: "min", base: 15, price: 15 });
+  view().select(id);
+  set("price", 30);
+  expect(line(id).before).toMatchObject({ price: 15, base: 15 });
+  expect(line(id).values.price).toBe(30);
+  const preview = view().form!.groups.find((group) => group.id === "reactor")!;
+  expect(preview.fields.at(-1)).toMatchObject({ tone: "warning" });
+  view().form!.discard!();
+  set("scope", "class:settings:Jobs");
+  set("price", 120);
+  expect(line(id).values.price).toBe(18);
+  expect(live).not.toHaveBeenCalled();
+  view().form!.publish!.run();
+  expect(live.mock.calls[0]?.[0].edits).toEqual([
+    { of: { class: "settings:Jobs" }, field: "price", times: 1.2 },
+  ]);
+  room.close();
+});

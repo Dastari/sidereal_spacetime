@@ -10,7 +10,7 @@ import {
 } from "spacetimedb/server";
 import {
   nextArenaPrize,
-  PRIZES_A_DAY,
+  PRIZES,
   sameDay,
   type ClearedWave,
 } from "@sidereal/content/arena-prizes";
@@ -28,7 +28,7 @@ export function winArenaPrize(
   if (!ctx.db.arenaPrize) return;
   const now = ctx.timestamp.microsSinceUnixEpoch,
     won = [...ctx.db.arenaPrize.by_character.filter(characterId)];
-  if (won.filter((p) => sameDay(p.wonMicros, now)).length >= PRIZES_A_DAY)
+  if (won.filter((p) => sameDay(p.wonMicros, now)).length >= PRIZES.daily)
     return;
   const idOf = (definitionId: string) => `${characterId}|${definitionId}`,
     prize = nextArenaPrize(

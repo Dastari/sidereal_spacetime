@@ -23,7 +23,12 @@ import { syncSight } from "./character-sight";
 import { syncStationSight } from "./station-ways";
 import { headedInstances } from "./construction-instance-head";
 import { placedShips } from "./ship-place";
-import { beginViewRun, oncePerRun, tableOncePerRun } from "./view-run";
+import {
+  beginViewRun,
+  forThisRun,
+  oncePerRun,
+  tableOncePerRun,
+} from "./view-run";
 import type world from "./index";
 
 type Place = Infer<typeof characterPlace.rowType>;
@@ -154,6 +159,8 @@ export function supportedBody(
  */
 function placedCharacters(db: PlaceDb, memory?: RowMemory) {
   const places = db.characterPlace!;
+  // The table is filled for everybody at once: one place row, and an empty ship is truly empty.
+  const filled = forThisRun();
   const placesOf = (owner: Identity): Iterable<Place> => {
     const read = (from: Pick<Db, "characterPlace">) =>
       from.characterPlace.by_owner.filter(owner);
@@ -168,9 +175,10 @@ function placedCharacters(db: PlaceDb, memory?: RowMemory) {
     let any = false;
     for (const place of found) {
       any = true;
+      filled.mark();
       yield placedCharacter(db, place);
     }
-    if (!any) yield* real();
+    if (!any && !filled.holds()) yield* real();
     return undefined;
   }
   return {
@@ -181,6 +189,7 @@ function placedCharacters(db: PlaceDb, memory?: RowMemory) {
               from.characterPlace.id.find(id),
             )
           : places.id.find(id);
+        if (place) filled.mark();
         return place ? placedCharacter(db, place) : db.character.id.find(id);
       }),
     },

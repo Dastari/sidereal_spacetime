@@ -23,7 +23,9 @@ export const ECONOMY_SUMS: readonly EconomySum[] = [
     {
       id: `sum:${job.id}:credits`,
       name: `Pay, ${lower(job.name)}`,
-      note: `Everybody can do it again after ${job.waitMs / 60_000} minutes.`,
+      get note() {
+        return `Everybody can do it again after ${job.waitMs / 60_000} minutes.`;
+      },
       ...{ unit: "credits", now: () => jobWages(job).credits, paid: true },
     },
     {

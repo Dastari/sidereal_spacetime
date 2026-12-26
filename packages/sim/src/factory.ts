@@ -274,6 +274,7 @@ function operate(
       plant.deposit!.remaining--;
     }
   }
+  const waste = plant.job?.waste ?? r?.waste;
   const energy = runBatch(plant, plant.output, 1000, power * 1000);
   supply.powerKj -= Math.ceil(energy / 1000);
   supply.coolingKj -= needCooling;
@@ -281,7 +282,7 @@ function operate(
   if (plant.job) return "working";
   // What nobody takes away never stops the machine: it leaves room for the next batch, and the
   // rest is lost, as in a small machine.
-  for (const [id, n] of besideProduct(r, plant.size)) {
+  for (const [id, n] of besideProduct({ waste }, plant.size)) {
     const room = profile.bufferUnits - used(plant.output) - yieldCount;
     const kept = Math.min(n, room);
     if (kept > 0) plant.output[id] = (plant.output[id] ?? 0) + kept;
