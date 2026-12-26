@@ -3,6 +3,8 @@
  * a ship that cuts a rock down to nothing. No server; the rows are written here.
  *   ?prefab=ind.m.mule-plan&w=1280&h=720
  *   __mining.bodies = [...]; __mining.camera = {at: [x, y, height], radius, beta, alpha}
+ *   __mining.others = [{id, prefab, x, y, heading}] are ships of others; `&berth=NAME` puts Keystone at 0, 0 and
+ *   __mining.facing(metres) gives the place of a ship that looks at that berth from there.
  *   __mining.course(t) sets one moment of the ship that mines; `__mining.plain` is the plain version.
  */
 import {
@@ -13,7 +15,9 @@ import {
 import type { Scene } from "@babylonjs/core/scene";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabById } from "@sidereal/content/prefabs";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { shipToWorld } from "@sidereal/sim/eva";
+import { berthFrame } from "@sidereal/sim/station-docking";
 import { miningLasers, miningPiecePosition } from "@sidereal/sim/mining";
 import {
   ROCK_RULES,
@@ -265,7 +269,11 @@ async function main() {
       mounts: [...plan.mounts, ...JSON.parse(q.get("fit") ?? "[]")],
     } as typeof plan,
     ship = prefabConstructionDocument(doc, defaultPrefabComponentCatalog()),
-    lasers = miningLasers(doc);
+    lasers = miningLasers(doc),
+    dock = KEYSTONE_PLAN.berths.find(({ id }) => id === q.get("berth")),
+    berth = dock && berthFrame(KEYSTONE_PLAN, dock);
+  /** Whoever wants to know of other ships. */
+  const listeners = new Set<() => void>();
   let scene: Scene, played: { key: string; moments: Moment[] } | undefined;
   const mining = {
     bodies: [] as Body[],
@@ -273,6 +281,24 @@ async function main() {
     beams: [] as NonNullable<SceneState["mining"]>["beams"],
     rocks: [] as NonNullable<SceneState["mining"]>["rocks"],
     ship: { x: 0, y: 0, heading: 0 },
+    others: [] as {
+      id: string;
+      prefab: string;
+      x: number;
+      y: number;
+      heading: number;
+    }[],
+    facing(metres: number) {
+      const {
+        at,
+        out: [nx, ny],
+      } = berth!;
+      return {
+        x: at[0] + nx * metres,
+        y: at[1] + ny * metres,
+        heading: Math.atan2(nx, -ny),
+      };
+    },
     /** Lamps by ship, `own` for the ship on the page: `{front, spot, heading}`. */
     lamps: new Map<string, ShipLampState>(),
     /** Fog as the game has it: a field round the ship. */
@@ -293,8 +319,16 @@ async function main() {
         spaceRegion: mining.region,
         vistaId: mining.vista,
         mining: { beams: mining.beams, rocks: mining.rocks },
+        stations: berth && [
+          {
+            ...{ id: "keystone", planId: KEYSTONE_PLAN.id },
+            ...{ planRevision: KEYSTONE_PLAN.revision },
+            ...{ factionId: "federation", x: 0, y: 0, heading: 0 },
+          },
+        ],
       });
       world.update({ ...state });
+      for (const listener of listeners) listener();
     },
     /** `look`: the ore. From second 1.2 on a chunk is cut every `every` seconds, by the rules of the
      * server: the rock breaks into real pieces, and the laser goes on with the nearest one. */
@@ -378,7 +412,29 @@ async function main() {
     rock: reviewRock,
   });
   const world = await createWorld(canvas, () => {}, {
-    sharedWorld: { bodies: () => mining.bodies, lamps: () => mining.lamps },
+    sharedWorld: {
+      bodies: () => mining.bodies,
+      lamps: () => mining.lamps,
+      ships: {
+        localShipId: () => "own",
+        store: {
+          getSnapshot: () => ({
+            epoch: 1,
+            shipMotion: mining.others.map(({ id }) => ({ shipId: id })),
+            shipDescription: mining.others.map(({ id, prefab }) => ({
+              shipId: id,
+              publishedExteriorAssetId: `prefab:${prefab}`,
+              appearanceRevision: BigInt(prefabById(prefab)!.revision),
+            })),
+          }),
+          subscribeTable: (_table, listener) => {
+            listeners.add(listener);
+            return () => void listeners.delete(listener);
+          },
+          sampleShip: (id) => mining.others.find((o) => o.id === id),
+        },
+      },
+    },
     construction: {
       instanceId: ship.layout.id,
       documentJson: JSON.stringify(ship),
@@ -407,7 +463,8 @@ async function main() {
     grid: false,
     inspect: false,
   };
-  page.__mining = mining;
+  // The cursor of the pilot, in pixels of the picture.
+  page.__mining = Object.assign(mining, { cursor: world.setAimPointer });
   mining.show();
   await scene!.whenReadyAsync();
   page.__ready = true;

@@ -17,22 +17,22 @@ export interface ShipLampSpec {
 export const SHIP_LAMPS: Readonly<Record<string, ShipLampSpec>> = {
   "front-light.sm": {
     kind: "front",
-    ...{ inner: 9, outer: 27, reach: 75, strength: 9 },
+    ...{ inner: 9, outer: 27, reach: 75, strength: 6.5 },
     ...{ head: { outM: 0.4, upM: 0.42 }, glassM: 0.24 },
   },
   "front-light.md": {
     kind: "front",
-    ...{ inner: 11, outer: 31, reach: 120, strength: 13 },
+    ...{ inner: 11, outer: 31, reach: 120, strength: 9 },
     ...{ head: { outM: 0.6, upM: 0.63 }, glassM: 0.36 },
   },
   "spot-light.sm": {
     kind: "spot",
-    ...{ inner: 4, outer: 10, reach: 130, strength: 17 },
+    ...{ inner: 4, outer: 10, reach: 130, strength: 13 },
     ...{ head: { outM: 0.45, upM: 0.56 }, glassM: 0.27 },
   },
   "spot-light.md": {
     kind: "spot",
-    ...{ inner: 4.5, outer: 11, reach: 190, strength: 24 },
+    ...{ inner: 4.5, outer: 11, reach: 190, strength: 18 },
     ...{ head: { outM: 0.675, upM: 0.84 }, glassM: 0.4 },
   },
 };

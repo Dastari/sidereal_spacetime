@@ -67,6 +67,15 @@ export function planFrame(doc: ShipPrefabDocumentV1) {
     frames.set(doc, (frame = prefabFrameMatrix(prefabOrigin(doc)) as number[]));
   return frame;
 }
+/** Where the first spot light of a ship stands, in its own frame: the pointer is seen from there. */
+export function spotLightAt(doc: ShipPrefabDocumentV1) {
+  const place = shipLampPlaces(doc, defaultPrefabComponentCatalog()).find(
+    ({ spec }) => spec.kind === "spot",
+  );
+  if (!place) return;
+  const [x, , z] = transformPoint(planFrame(doc), [...place.head]);
+  return { x, y: -z };
+}
 interface HullBox {
   readonly middle: readonly [number, number];
   readonly half: readonly [number, number];

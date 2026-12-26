@@ -391,6 +391,7 @@ import {
   createShipLampSources,
   type LampShip,
   type ShipLampState,
+  spotLightAt,
 } from "./ship-lamps/ships";
 export type { ShipLampState } from "./ship-lamps/ships";
 import { createFirstFrameGate } from "./first-frame-gate";
@@ -1637,7 +1638,13 @@ async function buildWorld(
       else if (!mine?.spot || mine.heading !== spotServed) spotAim = undefined;
       if (aims && pointerClient) {
         spotAim =
-          pointerHeading(scene, canvas, shipRoot, pointerClient) ?? spotAim;
+          pointerHeading(
+            scene,
+            canvas,
+            shipRoot,
+            pointerClient,
+            spotLightAt(prefabBinding.doc),
+          ) ?? spotAim;
         if (spotAim !== undefined) world?.aimSpot?.(spotAim);
       }
       ships.push({

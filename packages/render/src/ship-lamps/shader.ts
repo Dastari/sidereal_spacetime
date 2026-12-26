@@ -133,7 +133,7 @@ ${fn(
         ${set(f, "shine", "pow(max(0.0, dot(normal, normalize(back + eye))), 36.0) * gloss")}
         ${set(v3, "light", `${u}lampsLight[i].xyz * amount`)}
         // Close to the lamp it stays below the point where paint turns white.
-        sum = sum + light / (${v3}(1.0) + light * 0.16) * (paint * face + ${v3}(shine));
+        sum = sum + light / (${v3}(1.0) + light * 0.3) * (paint * face + ${v3}(shine));
       }
     }`,
   )}
@@ -190,7 +190,7 @@ ${fn(
   ${set(f, "cloud", `0.6 * hazeCloud(${v3}(place.x * 0.09 + time * 0.05, 3.0, place.z * 0.09 - time * 0.03)) + 0.4 * hazeCloud(${v3}(place.x * 0.31 - time * 0.09, 7.0, place.z * 0.31 + time * 0.06))`)}
   ${set(f, "fog", `${u}lampsFog.w`)}
   // Dust shines close to the lamp even in clear space.
-  ${set(f, "body", `(0.05 * exp(-far * 0.08) + 0.03 * fog * mix(0.35, 1.0, cloud))`)}
+  ${set(f, "body", `(0.07 * exp(-far * 0.08) + 0.1 * fog * mix(0.35, 1.0, cloud))`)}
   ${set(f, "amount", `edge * edge * lampFall(far, ${u}lampsAt[i].w) * body * lampFree(${u}lampsAt[i].xyz, way, far)`)}
   ${set(v3, "light", `${u}lampsLight[i].xyz * mix(${v3}(1.0), ${u}lampsFog.xyz * 1.6, 0.3 * fog) * amount`)}
   // Never burnt out to white close to the lamp.
