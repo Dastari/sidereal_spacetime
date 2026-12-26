@@ -74,7 +74,7 @@ void main(){
   // 1. Where the picture comes from.
   vec2 uv=vUV;
   float ice=0.0,needles=0.0;
-  float tear=0.0,roll=0.0,snow=0.0,loss=0.0,shift=0.0;
+  float tear=0.0,roll=0.0,snow=0.0,loss=0.0,shift=0.0,slip=0.0;
   if(heat>0.0){
     vec2 rise=vec2(p.x*7.0,p.y*4.0-t*1.9);
     uv+=(vec2(noise(rise),noise(rise+31.7))-0.5)*vec2(0.011,0.007)*heat*mix(0.3,1.0,smoothstep(0.1,0.9,r))*mix(0.3,1.0,moves);
@@ -122,7 +122,12 @@ void main(){
     roll=(1.0-smoothstep(0.0,0.115,abs(drift)))*power;
     tear=min(1.0,ribbon+bits*0.83+block*0.75)*power;
     shift=(tear*((phase-0.5)*0.098+(row-0.5)*0.018)+roll*0.004*(row-0.5))*moves;
-    loss=tear*(0.28+0.71*step(0.68,row))+roll*(0.27-1.4*drift);
+    // Near the bolt a strip of the actual image loses sync, then settles back into place.
+    float offset=(vUV.y-storm.y)/pixel.y+18.0*(1.0-storm.z);
+    float torn=1.0-smoothstep(5.0,21.0,abs(offset+7.0*(row-0.5)+9.0*(fray-0.5)));
+    slip=torn*nearBolt*storm.z*focus*moves;
+    shift+=slip*(0.046+0.014*(row-0.5))*sign(phase-0.5);
+    loss=min(1.0,tear*(0.28+0.71*step(0.68,row))+roll*(0.27-1.4*drift));
     snow=(grain*grain-0.14)*(tear*(0.34+0.57*row)+roll*0.24+power*0.033);
   }
   if(air>0.0)uv=0.5+(uv-0.5)*(1.0-0.014*air*breath*moves);
@@ -131,10 +136,10 @@ void main(){
   vec3 c=at(uv);
   if(place.x+storm.z>0.0){
     // Keep the unshifted sample as a mask. A tear cannot drag detail into a black room.
-    float apart=(tear*0.009+roll*0.002)*moves;
+    float apart=(tear*0.009+roll*0.002+slip*0.008)*moves;
     vec3 warm=at(uv+vec2(shift+apart,0.0)),cool=at(uv+vec2(shift-apart,0.0));
     vec3 split=warm*vec3(0.93,0.54,0.12)+cool*vec3(0.07,0.46,0.88);
-    c=mix(c,split,min(1.0,tear*1.8+roll*0.6)*smoothstep(0.0,0.025,luma(c)));
+    c=mix(c,split,min(1.0,tear*1.8+roll*0.6+slip*1.6)*smoothstep(0.0,0.025,luma(c)));
   }
   if(stun>0.0){
     vec2 second=vec2(0.016+0.006*sin(t*1.1)*moves,0.005)*stun;
