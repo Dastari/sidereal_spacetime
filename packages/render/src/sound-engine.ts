@@ -1,3 +1,4 @@
+import { createRoomEcho } from "./room-echo";
 import type { SoundState } from "./game-sound";
 import type { ShipCue as SoundCue } from "./ship-sound-catalogue";
 export type SoundOutput = "automatic" | "headphones" | "speakers" | "surround";
@@ -189,12 +190,12 @@ const spaces: Record<SoundState["scene"], "interior" | "open" | "vacuum"> = {
   helm: "interior",
   eva: "vacuum",
 };
-const acoustic: Record<SoundState["scene"], [number, number]> = {
-  menu: [9500, 0],
-  deck: [6700, 0.19],
-  training: [9700, 0.126],
-  helm: [7700, 0.072],
-  eva: [3300, 0.012],
+const acoustic: Record<SoundState["scene"], number> = {
+  menu: 9500,
+  deck: 6700,
+  training: 9700,
+  helm: 7700,
+  eva: 3300,
 };
 
 const bodyCues = new Set<SoundCue>([
@@ -231,31 +232,18 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
   stellar.connect(buses.ambience);
   const world = ctx.createGain();
   world.connect(buses.effects);
-  const room = ctx.createGain(),
-    damp = ctx.createBiquadFilter();
-  room.gain.value = 0;
-  damp.frequency.value = 2840;
-  room.connect(damp);
-  const taps: AudioNode[] = [];
-  for (const [offset, side] of [
-    [0.043, -0.64],
-    [0.078, 0.68],
-  ]) {
-    const delay = ctx.createDelay(0.1),
-      pan = ctx.createStereoPanner();
-    delay.delayTime.value = offset;
-    pan.pan.value = side;
-    damp.connect(delay).connect(pan).connect(world);
-    taps.push(delay, pan);
-  }
+  const echo = createRoomEcho(ctx, world);
+  const weapon = ctx.createGain();
+  weapon.connect(world);
+  weapon.connect(echo.send);
   function filtered(out: AudioNode, reflect = false) {
     const node = ctx.createBiquadFilter();
     node.type = "lowpass";
     node.Q.value = -3;
     node.connect(out);
     if (reflect) {
-      node.frequency.value = acoustic.menu[0];
-      node.connect(room);
+      node.frequency.value = acoustic.menu;
+      node.connect(echo.send);
     }
     return node;
   }
@@ -270,6 +258,7 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
     lastTone = 0;
   return {
     world,
+    weapon,
     scene,
     body,
     comms,
@@ -287,12 +276,16 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
       if (previous !== s.scene) {
         previous = s.scene;
         weaponSpace(spaces[previous]);
-        const [tone, echo] = acoustic[previous];
+        const tone = acoustic[previous];
         scene.frequency.setTargetAtTime(tone, now, 0.17);
         body.frequency.setTargetAtTime(tone, now, 0.17);
         comms.frequency.setTargetAtTime(tone, now, 0.17);
-        room.gain.setTargetAtTime(echo, now, 0.11);
       }
+      echo.update(
+        s.scene === "menu" || s.scene === "eva" || s.jump === "travel"
+          ? undefined
+          : s.surroundings,
+      );
       const tone = s.scene === "eva" ? 1450 : s.exterior ? 10800 : 5900;
       if (tone !== lastTone) {
         lastTone = tone;
@@ -310,20 +303,10 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
       shade.update(star);
     },
     dispose() {
+      echo.dispose();
       score.dispose();
       shade.dispose();
-      for (const n of [
-        scene,
-        world,
-        body,
-        comms,
-        stellar,
-        cabin,
-        suit,
-        room,
-        damp,
-        ...taps,
-      ])
+      for (const n of [scene, world, body, comms, stellar, cabin, suit, weapon])
         n.disconnect();
     },
   };

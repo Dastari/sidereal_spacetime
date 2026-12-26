@@ -329,6 +329,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     });
   }
   /** Rooms and doors of the ship, once per deck, and the doors as they are now. */
+  let shipRoom: SoundState["surroundings"];
   function listen(s: SceneState, next?: ShipCabin) {
     if (
       next?.documentJson !== cabinOf?.documentJson ||
@@ -339,6 +340,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       cabin = next && shipSoundPlan(next);
       paths = cabin && createSoundPaths(cabin);
     }
+    shipRoom = undefined;
     if (!cabin) return;
     const plan = cabin,
       doors = {
@@ -350,9 +352,10 @@ export function createWorldSound(audio: Audio = gameAudio) {
           ...(s.crewmates ?? []).map((c) => ({ x: c.localX, y: c.localY })),
         ],
       };
-    paths?.listen({ deck: 0, x: s.localX, y: s.localY }, (gap) =>
+    const room = paths?.listen({ deck: 0, x: s.localX, y: s.localY }, (gap) =>
       plan.shut(gap, doors),
     );
+    shipRoom = plan.acoustics.hear(room, s.localX, s.localY, doors, plan.shut);
   }
   /** Everybody the server shows walks audibly; whom it hides stays silent. */
   function stepsOfOthers(s: SceneState) {
@@ -601,6 +604,12 @@ export function createWorldSound(audio: Audio = gameAudio) {
       loops,
       soon,
       ...floor,
+      surroundings:
+        s.dead || s.eva
+          ? undefined
+          : s.stationWays
+            ? onStation.surroundings()
+            : shipRoom,
       fields: fieldBeds,
     };
   };

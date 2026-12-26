@@ -1,3 +1,5 @@
+import type { Surroundings } from "./room-echo";
+export type { RoomShape } from "./room-echo";
 import { createLightning } from "./lightning-sound";
 export type { ThunderFrame, ThunderPart, SoundOutput } from "./lightning-sound";
 import {
@@ -61,6 +63,7 @@ export type SoundFrom = {
 };
 export type SoundState = ShipTelemetry & {
   scene: "menu" | "deck" | "helm" | "eva" | "training";
+  surroundings?: Surroundings;
   fieldDrive?: FieldState;
   jumpDrive?: JumpDriveSoundState;
   musicSystemId?: string;
@@ -154,8 +157,7 @@ export function createSoundscape(
   const jumpDrive = createJumpDriveSound(ctx, mix.scene, mix.ambience, admit);
   const ship = shipBeds(ctx, mix.cabin, mix.stellar, mix.suit, play);
   const rounds = createRoundAudio(ctx, mix.scene, samples);
-  // Personal weapons carry their own acoustics, so they bypass the scene filter and echo.
-  const weapons = createWeaponSound(ctx, mix.world);
+  const weapons = createWeaponSound(ctx, mix.weapon);
   // Interface clips are a few kilobytes each and must answer at once.
   for (const cue of menuCues) void samples.prepare(cue);
   const mountAudio: MountAudio = (x, y, camera) => {
