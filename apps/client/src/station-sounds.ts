@@ -394,7 +394,7 @@ export function createStationSounds(
     if (!audible && !leaving) return;
     const call = { sinceMs: alarm.sinceMs, audible };
     localAlert = call;
-    if (leaving) return;
+    if (!way || !audible) return;
     play("guide-alert", 0.398, panOf(way.x, way.y), 0, 1, {
       stillActive: () => localAlert === call && call.audible,
     });
