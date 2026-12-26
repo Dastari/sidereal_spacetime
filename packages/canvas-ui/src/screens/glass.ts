@@ -134,7 +134,7 @@ export function createSignPaper(g: CanvasRenderingContext2D) {
         /** Least letter in units. A text that asks for less is reported. */
         readonly least: number;
         readonly theme: ScreenTheme;
-        readonly alert?: boolean;
+        readonly alert?: ScreenAlert;
       } & Pick<CanvasScreen, "small" | "cut">,
       draw: (ui: CanvasUI, look: ScreenLook) => void,
     ) {

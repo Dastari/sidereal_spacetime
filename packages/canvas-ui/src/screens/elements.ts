@@ -7,7 +7,7 @@
  * number `drawNumber`, bar `ui.bar`, map `drawBriefingMap`, and below: the row of
  * a list or a guide, the line that says how things stand, and the arrow line.
  */
-import { drawText, textWidth } from "../kit/display/text";
+import { chamfer, drawText, textWidth } from "../kit/display/text";
 import type { Rect } from "../layout";
 import { type CanvasUI, palette, rgba } from "../toolkit";
 import { uiTheme } from "@sidereal/ui/theme";
@@ -32,13 +32,72 @@ export interface ScreenRow {
   readonly tone?: ScreenTone;
   /** Shut or not to be reached now. */
   readonly struck?: boolean;
+  /** Why it is shut, in place of the cross. */
+  readonly struckArt?: ScreenArt;
+  /** The place of the arrow stays empty: the line above shows it. */
+  readonly indent?: boolean;
+  /** The tile of an area or a room, before the name. */
+  readonly badge?: ScreenBadge;
+  /** More of them, before the value. */
+  readonly badges?: readonly ScreenBadge[];
+  /** Before those: a stair to "3". */
+  readonly link?: { readonly art: ScreenArt; readonly text?: string };
+  /** How much of the height the letters fill; 0.62 by itself. */
+  readonly letters?: number;
+  /** The name becomes smaller before anything after it is left out. */
+  readonly keep?: boolean;
 }
+export interface ScreenBadge {
+  readonly color: string;
+  readonly text?: string;
+  readonly art?: ScreenArt;
+  readonly struck?: boolean;
+}
+/** A letter or a picture on the colour of its area. A text screen knows one colour. */
+export function drawBadge(ui: CanvasUI, r: Rect, badge: ScreenBadge) {
+  const c = ui.ctx,
+    typed = !!ui.screen?.text,
+    size = r.h * 0.86;
+  c.fillStyle = badge.struck
+    ? palette.muted
+    : typed
+      ? palette.blue
+      : badge.color;
+  if (typed) c.fillRect(r.x, r.y, r.w, r.h);
+  else {
+    chamfer(ui, r, r.h * 0.16, 0);
+    c.fill();
+  }
+  const ink = typed ? uiTheme.surface.inset : BADGE_INK;
+  if (badge.art) {
+    const s = r.h * 0.76;
+    drawArt(
+      ui,
+      ...([
+        { x: r.x + (r.w - s) / 2, y: r.y + (r.h - s) / 2, w: s, h: s },
+      ] as const),
+      ...([badge.art, ink] as const),
+    );
+  } else if (badge.text)
+    drawText(ui, badge.text, r.x + r.w / 2, r.y + (r.h - size) / 2, {
+      ...{ size, color: ink, align: "center", width: r.w * 0.86 },
+      least: size * 0.5,
+    });
+  if (!badge.struck) return;
+  c.strokeStyle = palette.red;
+  c.lineWidth = r.h * 0.12;
+  c.beginPath();
+  c.moveTo(r.x, r.y + r.h);
+  c.lineTo(r.x + r.w, r.y);
+  c.stroke();
+}
+const BADGE_INK = "#0b0e13";
 /** A line of a list, a board or a guide. Its letters fill the line, and are never
  * under the limit of the glass; what then has no room is left out from the end. */
 export function drawRow(ui: CanvasUI, r: Rect, row: ScreenRow) {
   const c = ui.ctx,
     least = ui.screen?.least ?? 0,
-    size = Math.max(least, r.h * 0.62),
+    size = Math.max(least, r.h * (row.letters ?? 0.62)),
     pad = r.h * 0.22,
     tone = row.struck ? "quiet" : row.tone,
     color = toneColor(tone),
@@ -59,19 +118,57 @@ export function drawRow(ui: CanvasUI, r: Rect, row: ScreenRow) {
     drawArrow(ui, square(0.8), row.arrowDeg, color);
     left += r.h * 0.8 + pad;
   } else if (row.struck) {
-    drawArt(ui, square(0.74), "close", color);
-    left += r.h * 0.74 + pad;
+    drawArt(
+      ...([ui, square(0.74), row.struckArt ?? "close"] as const),
+      row.struckArt ? palette.red : color,
+    );
+    left += r.h * (row.badge ? 0.8 : 0.74) + pad;
+  } else if (row.indent) {
+    left += r.h * 0.8 + pad;
   } else if (row.art) {
     drawArt(ui, square(0.8), row.art, color);
+    left += r.h * 0.8 + pad;
+  }
+  if (row.badge) {
+    drawBadge(ui, square(0.8), row.badge);
     left += r.h * 0.8 + pad;
   }
   const fits = (text: string | undefined, w = right - left) =>
     !!text && textWidth(ui, text, size) <= w;
   const name = textWidth(ui, row.label, size),
     code = row.code ? textWidth(ui, row.code, size) + pad * 2 : 0;
-  if (row.value && fits(row.value, right - left - name - pad * 2 - code)) {
-    drawText(ui, row.value, right, y, { size, color, align: "right" });
-    right -= textWidth(ui, row.value, size) + pad * 2;
+  const small = row.keep ? size * 0.8 : size;
+  if (
+    row.value &&
+    (row.keep || fits(row.value, right - left - name - pad * 2 - code))
+  ) {
+    drawText(ui, row.value, right, r.y + (r.h - small) / 2, {
+      ...{ size: small, color, align: "right" },
+    });
+    right -= textWidth(ui, row.value, small) + pad * (row.keep ? 1 : 2);
+  }
+  for (const badge of [...(row.badges ?? [])].reverse()) {
+    const s = r.h * 0.68;
+    right -= s;
+    drawBadge(ui, { x: right, y: r.y + (r.h - s) / 2, w: s, h: s }, badge);
+    right -= r.h * 0.1;
+  }
+  if (row.badges?.length) right -= pad * 0.6;
+  if (row.link) {
+    const { art, text } = row.link,
+      s = r.h * 0.62;
+    if (text) {
+      drawText(ui, text, right, y, {
+        ...{ size, color: palette.muted, align: "right" },
+      });
+      right -= textWidth(ui, text, size) + pad * 0.5;
+    }
+    right -= s;
+    drawArt(
+      ...([ui, { x: right, y: r.y + (r.h - s) / 2, w: s, h: s }] as const),
+      ...([art, palette.muted] as const),
+    );
+    right -= pad;
   }
   if (row.code && name + pad + code <= right - left) {
     // Room for the name before the plate behind it.
@@ -88,13 +185,16 @@ export function drawRow(ui: CanvasUI, r: Rect, row: ScreenRow) {
     });
     right -= code + pad;
   }
-  drawText(ui, row.label, left, y, { size, color: ink, width: right - left });
+  const long = drawText(ui, row.label, left, y, {
+    ...{ size, color: ink, width: right - left },
+    ...(row.keep && { least: size * 0.45 }),
+  });
   if (!row.struck) return;
   c.fillStyle = palette.red;
   c.fillRect(
     left,
     r.y + r.h * 0.48,
-    Math.min(name, right - left),
+    long,
     Math.max(2, r.h * 0.07),
   );
 }
@@ -178,24 +278,33 @@ export function drawArrowLine(
       p.color ?? palette.text,
       lit === undefined || i % 3 === lit ? 1 : 0.4,
     );
-    c.beginPath();
-    for (const [px, py] of [
-      ...([
-        [0, 0],
-        [0.4, 0],
-        [0.8, 0.5],
-      ] as const),
-      ...([
-        [0.4, 1],
-        [0, 1],
-        [0.4, 0.5],
-      ] as const),
-    ])
-      c.lineTo(x + px * r.h, py * r.h);
-    c.closePath();
-    c.fill();
+    arrowHead(c, x, 0, r.h);
   }
   c.restore();
+}
+/** One of those arrows, pointing right. */
+export function arrowHead(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  h: number,
+) {
+  c.beginPath();
+  for (const [px, py] of [
+    ...([
+      [0, 0],
+      [0.4, 0],
+      [0.8, 0.5],
+    ] as const),
+    ...([
+      [0.4, 1],
+      [0, 1],
+      [0.4, 0.5],
+    ] as const),
+  ])
+    c.lineTo(x + px * h, y + py * h);
+  c.closePath();
+  c.fill();
 }
 
 /** A large number and its word. */
