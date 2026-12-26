@@ -1,5 +1,5 @@
 /** Pieces every machine window shares, including the repair fabricator. */
-import { uiTheme } from "@sidereal/ui/theme";
+import { themed, uiTheme } from "@sidereal/ui/theme";
 import type { Facility } from "@sidereal/content/industry-core";
 import { drawGlassMedia, type GlassMediaSource } from "../glass-media";
 import { drawStackBadge } from "../inventory-controls";
@@ -308,15 +308,18 @@ export function drawHave(
   return width + mark;
 }
 
-const SERVICE = {
-  power: { label: "Power", icon: "bolt", color: uiTheme.colors.energy },
-  cooling: {
-    label: "Cooling",
-    icon: "snowflake",
-    color: uiTheme.colors.primary,
-  },
-  fuel: { label: "Fuel", icon: "flame", color: uiTheme.colors.warning },
-} as const;
+const SERVICE = themed(
+  () =>
+    ({
+      power: { label: "Power", icon: "bolt", color: uiTheme.colors.energy },
+      cooling: {
+        label: "Cooling",
+        icon: "snowflake",
+        color: uiTheme.colors.primary,
+      },
+      fuel: { label: "Fuel", icon: "flame", color: uiTheme.colors.warning },
+    }) as const,
+);
 export const SERVICE_ROW = 31;
 /** One supply in a small space: what it is, the need, and a bar for the supply. */
 export function drawServiceCell(ui: CanvasUI, r: Rect, s: MachineService) {

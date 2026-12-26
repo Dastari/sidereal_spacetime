@@ -118,12 +118,12 @@ try {
       await __next();
     };
     // The shaders come first, then the fog stands for a while, until a strike is ten seconds away. The clock only
-    // ever goes on: whatever moves would have to catch up with a leap.
+    // ever goes on, and each film gets the same strike: whatever moves would have to catch up with a leap.
     window.__clock ??= 4_000_000;
     const still = async (ms) => { await __at(${from}, ms); await new Promise((r) => setTimeout(r, 10)); };
     const off = ${option("motion", "full") === "off"};
     for (let i = 0; i < 400 && (i < 45 || !(off || __scene.getMeshByName("fog-stream")?.isEnabled())); i++) await still(__clock + 66);
-    start = __areas.nearStrike(__clock + 13_000) - 10_000;
+    start = __areas.nearStrike(Math.ceil(__clock / 60_000) * 60_000 + 13_000) - 10_000;
     while (__clock < start + ${from} * 66 - 2100) await still(Math.min(__clock + 500, start + ${from} * 66 - 2100));
     for (let i = 0; i < 30; i++) await still(__clock + 66);
     })()`);

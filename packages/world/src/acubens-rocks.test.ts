@@ -7,11 +7,8 @@ import {
   fieldRocksInCell,
   fieldWorldBounds,
 } from "@sidereal/sim/asteroid-fields";
-import {
-  FIELD_FLIGHT_PLANE_MARGIN_M,
-  resolveProceduralFieldRock,
-  rockInCircle,
-} from "./asteroid-fields";
+import { resolveProceduralFieldRock, rockInCircle } from "./asteroid-fields";
+import { onPlane } from "@sidereal/sim/rock-bands";
 import * as worldModule from "./index";
 import { pilotedShip } from "./pilot-test-support";
 import { PIRATE_BASES } from "./pirate-ships";
@@ -31,15 +28,11 @@ test("a ship meets the rocks of every field that has something to mine", () => {
   for (const { fields, key } of MAPPED_FIELDS)
     for (const field of fields.filter((f) => f.materials?.length)) {
       const rocks = rocksOf(field),
-        met = rocks.filter(
-          (r) => Math.abs(r.height) <= r.radius + FIELD_FLIGHT_PLANE_MARGIN_M,
-        );
-      expect(rocks.length, field.name).toBeGreaterThan(0);
-      expect(met.length / rocks.length, field.name).toBeGreaterThan(0.8);
-      // Shots too, where the game does not mix in rocks further down.
-      if (key === ACUBENS.key)
-        for (const r of rocks)
-          expect(Math.abs(r.height)).toBeLessThan(r.radius);
+        met = rocks.filter(onPlane);
+      // Those of most fields lie at one height with the ships, the others wholly over or under them.
+      expect(met.length / rocks.length, field.name).toBeGreaterThan(
+        key === ACUBENS.key ? 0.8 : 0.5,
+      );
     }
 });
 

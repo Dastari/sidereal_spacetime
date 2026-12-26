@@ -214,10 +214,51 @@ export const KEYSTONE_PAD_SERVICES: StationServices = {
     ),
   ],
 };
-/** The same machines with the old halls shut: their roofs still carry shield emitters. */
+/** With the old halls shut the hull runs along their fronts, and three emitters move out to it. */
+const MOVED_EMITTERS: Record<string, StationPoint> = {
+  "emitter-3": [16.5, 64.5],
+  "emitter-4": [16.5, 92.5],
+  "emitter-15": [217.5, 29.5],
+};
+/** On the roof of the large landing pad, where they reach the whole hull of both. */
+const PAD_EMITTERS: StationPoint[] = [
+  [0.5, -70.5],
+  [40.5, -70.5],
+  [0.5, -29.5],
+  [40.5, -29.5],
+];
+const padEmitters = PAD_EMITTERS.map((at, i): StationEquipment => ({
+  ...{ id: `emitter-${21 + i}`, component: "shield-emitter.lg" },
+  ...{ name: `Shield emitter ${21 + i}`, wing: "main", deck: 2 },
+  ...{ room: "pad-bay-P2", mount: "roof", at, quarterTurns: 0 },
+  ...{ size: [3, 3, 4.14], board: "board-hangars" },
+}));
+/** The same machines with the old halls shut. */
 export const KEYSTONE_CLOSED_SERVICES: StationServices = {
   ...KEYSTONE_PAD_SERVICES,
   planRevision: 3,
+  equipment: [
+    ...KEYSTONE_PAD_SERVICES.equipment.map((item) => ({
+      ...item,
+      at: MOVED_EMITTERS[item.id] ?? item.at,
+    })),
+    ...padEmitters,
+  ],
+  routes: [
+    ...KEYSTONE_PAD_SERVICES.routes,
+    ...padEmitters.flatMap(({ id }) =>
+      (
+        [
+          ["power", "board-hangars"],
+          ["data", "board-hangars"],
+          ["coolant", "main-a"],
+        ] as const
+      ).map(([channel, from]): StationServiceRoute => ({
+        id: `${channel}:${from}:${id}`,
+        ...{ channel, from, to: id, trunk: "SM" },
+      })),
+    ),
+  ],
 };
 const ALL = [
   KEYSTONE_SERVICES,

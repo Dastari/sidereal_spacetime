@@ -20,6 +20,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { canAppear } from "../appear-fade";
 import { buildWhenQuiet } from "../shader-keeping";
 import { registerExhaustBatch } from "./exhaust-batching";
 import { registerExhaustInstanceSetting } from "./exhaust-settings";
@@ -606,7 +607,7 @@ function unitPlume(
   material: StandardMaterial,
   data: VertexData,
 ) {
-  const mesh = new Mesh(name, scene);
+  const mesh = canAppear(new Mesh(name, scene));
   data.applyToMesh(mesh);
   mesh.hasVertexAlpha = true;
   mesh.material = material;
@@ -735,7 +736,7 @@ export function createShipExhaust(
     mesh.hasVertexAlpha = source.hasVertexAlpha;
     mesh.useVertexColors = source.useVertexColors;
     mesh.rotation.y = side * 1.22;
-    mesh.metadata = { exhaustPhase: phaseValue };
+    mesh.metadata = { ...source.metadata, exhaustPhase: phaseValue };
     announce(mesh);
     return mesh;
   };

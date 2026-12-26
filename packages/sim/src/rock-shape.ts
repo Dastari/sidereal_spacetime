@@ -24,7 +24,27 @@ export function rockHash(seed: number, x: number, y: number) {
   h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
-export function rockNoise(seed: number, x: number, y: number) {
+/** What a pattern follows from: a number that everybody knows, or four words of a secret. */
+export type RockKey = number | Uint32Array;
+/** A number from 0 to 1 for a place, and for each of the things that one key decides. */
+type Draw = (what: number, x: number, y: number) => number;
+/** Every word goes into every draw, so nobody finds the key by trying one word after the other. */
+export const drawFrom = (key: RockKey): Draw =>
+  typeof key === "number"
+    ? (what, x, y) => rockHash(key + what, x, y)
+    : (what, x, y) => {
+        let h = key[0]! ^ Math.imul(what, 0x9e3779b1);
+        h = Math.imul(h ^ (h >>> 16), 0x7feb352d) ^ key[1]!;
+        h ^= Math.imul(x, 0x85ebca77);
+        h = Math.imul(h ^ (h >>> 15), 0x846ca68b) ^ key[2]!;
+        h ^= Math.imul(y, 0xc2b2ae3d);
+        h = Math.imul(h ^ (h >>> 16), 0x7feb352d) ^ key[3]!;
+        h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
+        return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+      };
+export const rockNoise = (seed: number, x: number, y: number) =>
+  noiseOf((_, i, j) => rockHash(seed, i, j), 0, x, y);
+export function noiseOf(draw: Draw, what: number, x: number, y: number) {
   const i = Math.floor(x),
     j = Math.floor(y);
   const u = x - i,
@@ -32,7 +52,7 @@ export function rockNoise(seed: number, x: number, y: number) {
   const a = u * u * (3 - 2 * u),
     b = v * v * (3 - 2 * v);
   const row = (r: number) =>
-    rockHash(seed, i, r) * (1 - a) + rockHash(seed, i + 1, r) * a;
+    draw(what, i, r) * (1 - a) + draw(what, i + 1, r) * a;
   return (1 - b) * row(j) + b * row(j + 1) - 0.5;
 }
 
@@ -52,6 +72,74 @@ export interface RockColumns {
     flatten: number;
   };
 }
+function grainOf(draw: Draw) {
+  const phase = draw(0, 1, 2) * Math.PI * 2;
+  return {
+    ...{ phase, c: Math.cos(phase), s: Math.sin(phase) },
+    flatten: 1.02 + draw(0, 9, 4) * 0.39,
+  };
+}
+/** How a mineral lies in a rock seen from above, whatever form the rock has: per column 0 for none, 1 for
+ * a vein and 2 for a pocket beside it. */
+export function orePattern(key: RockKey, n: number, mineral: AsteroidMineral) {
+  const draw = drawFrom(key),
+    noise = (what: number, x: number, y: number) => noiseOf(draw, what, x, y),
+    { phase, c, s, flatten } = grainOf(draw),
+    unit = 2 / n;
+  return (i: number, j: number): 0 | 1 | 2 => {
+    if (mineral === "none") return 0;
+    if (mineral === "titanium") {
+      // Straight bars side by side along the grid, some of them broken off.
+      const [along, across] = draw(0, 4, 21) < 0.5 ? [i, j] : [j, i],
+        step = Math.max(3, Math.round(n / 4.7)),
+        lane = Math.floor(across / step);
+      return across % step < Math.max(1, Math.round(n / 15)) &&
+        noise(21, (along / n) * 5 + 0.5, 9 * lane + 0.5) > -0.27
+        ? 1
+        : 0;
+    }
+    if (mineral === "silica") {
+      // Rings about one heart like those of an agate, a cell of ore and two or more of rock.
+      const heart = [0.43 + 0.14 * draw(0, 5, 21), 0.62 - 0.1 * draw(0, 6, 21)],
+        step = Math.max(3, Math.round(n / 5.2)),
+        r = Math.hypot(i + 0.5 - heart[0]! * n, j + 0.5 - heart[1]! * n);
+      return Math.round(r + 0.12 * step) % step <
+        Math.max(1, Math.round(n / 16)) && r < n * 0.46
+        ? 1
+        : 0;
+    }
+    if (mineral === "carbon") {
+      // Beads in black rock, evenly spread, never two side by side.
+      const step = Math.max(2, Math.round(n / 9)),
+        row = Math.floor(j / step),
+        aside = i + (row % 2) * Math.ceil(step / 2),
+        size = n > 24 ? 2 : 1;
+      return j % step < size &&
+        aside % step < size &&
+        draw(31, Math.floor(aside / step), row) > 0.22
+        ? 1
+        : 0;
+    }
+    const x = (i + 0.5) * unit - 1,
+      y = (j + 0.5) * unit - 1,
+      u = x * c - y * s,
+      v = (y * c + x * s) * flatten,
+      grit = noise(1, 8 * x, 8 * y),
+      distance =
+        v + 0.23 * Math.sin(4.7 * u + phase) + 0.25 * noise(3, 4 * u, 4 * v),
+      branch = distance - 0.49 * Math.sin(2.95 * u - 0.3),
+      width = mineral === "iron" ? Math.max(0.05, unit * 0.45) : 0.092;
+    if (
+      (mineral === "ice" && noise(15, 3 * u, 3 * v) > 0.263) ||
+      (mineral === "copper" && noise(15, 4.4 * u, 4.4 * v) > 0.21)
+    )
+      return 2;
+    return Math.abs(distance) < width + 0.08 * grit ||
+      (u > 0.08 && Math.abs(branch) < 0.058)
+      ? 1
+      : 0;
+  };
+}
 /** The whole rock, before anybody has touched it. Always the same for the same seed. */
 export function rockColumns({
   seed,
@@ -69,10 +157,8 @@ export function rockColumns({
     high = new Int16Array(n * n);
   const pit = new Float32Array(n * n);
   const ore = new Uint8Array(n * n);
-  const phase = rockHash(seed, 1, 2) * Math.PI * 2,
-    c = Math.cos(phase),
-    s = Math.sin(phase);
-  const flatten = 1.02 + rockHash(seed, 9, 4) * 0.39;
+  const { phase, c, s, flatten } = grainOf(drawFrom(seed)),
+    oreAt = orePattern(seed, n, mineral);
   const binary = shape === "binary" || shape === "dumbbell";
   const cratered = shape === "cratered";
   const craters = Array.from({ length: 6 }, (_, i) => {
@@ -157,50 +243,7 @@ export function rockColumns({
         Math.round((h + 0.2 * rockNoise(seed + 2, 5 * x, 5 * y)) / unit),
       );
       if (mineral !== "none") {
-        const distance =
-          v +
-          0.23 * Math.sin(4.7 * u + phase) +
-          0.25 * rockNoise(seed + 3, 4 * u, 4 * v);
-        const branch = distance - 0.49 * Math.sin(2.95 * u - 0.3);
-        const width = mineral === "iron" ? Math.max(0.05, unit * 0.45) : 0.092;
-        const pocket =
-          (mineral === "ice" && rockNoise(seed + 15, 3 * u, 3 * v) > 0.263) ||
-          (mineral === "copper" &&
-            rockNoise(seed + 15, 4.4 * u, 4.4 * v) > 0.21);
-        let found =
-          Math.abs(distance) < width + 0.08 * grit ||
-          (u > 0.08 && Math.abs(branch) < 0.058) ||
-          pocket;
-        if (mineral === "titanium") {
-          // Straight bars side by side along the grid, some of them broken off.
-          const [along, across] = rockHash(seed, 4, 21) < 0.5 ? [i, j] : [j, i],
-            step = Math.max(3, Math.round(n / 4.7)),
-            lane = Math.floor(across / step);
-          found =
-            across % step < Math.max(1, Math.round(n / 15)) &&
-            rockNoise(seed + 21, (along / n) * 5 + 0.5, 9 * lane + 0.5) > -0.27;
-        } else if (mineral === "silica") {
-          // Rings about one heart like those of an agate, a cell of ore and two or more of rock.
-          const heart = [
-              0.43 + 0.14 * rockHash(seed, 5, 21),
-              0.62 - 0.1 * rockHash(seed, 6, 21),
-            ],
-            step = Math.max(3, Math.round(n / 5.2)),
-            r = Math.hypot(i + 0.5 - heart[0]! * n, j + 0.5 - heart[1]! * n);
-          found =
-            Math.round(r + 0.12 * step) % step <
-              Math.max(1, Math.round(n / 16)) && r < n * 0.46;
-        } else if (mineral === "carbon") {
-          // Beads in black rock, evenly spread, never two side by side.
-          const step = Math.max(2, Math.round(n / 9)),
-            row = Math.floor(j / step),
-            col = Math.floor((i + (row % 2) * Math.ceil(step / 2)) / step),
-            size = n > 24 ? 2 : 1;
-          found =
-            j % step < size &&
-            (i + (row % 2) * Math.ceil(step / 2)) % step < size &&
-            rockHash(seed + 31, col, row) > 0.22;
-        }
+        const found = oreAt(i, j);
         if (found) {
           ore[k] = 1;
           if (mineral === "iron")
@@ -208,7 +251,7 @@ export function rockColumns({
           else if (
             mineral === "titanium" ||
             mineral === "silica" ||
-            (mineral === "copper" && pocket)
+            (mineral === "copper" && found === 2)
           )
             high[k] += Math.ceil(0.03 * n);
         }

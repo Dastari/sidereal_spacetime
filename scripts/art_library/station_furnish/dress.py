@@ -329,8 +329,8 @@ def tall(room, placed, facts):
         joined = []
         for a in row:
             b = joined[-1] if joined else None
-            if b and all(abs(a[i] - b[i]) < 0.35 for i in (1 - k, 3 - k, 4)) and a[k] < b[k + 2] + 0.5:
-                b[k + 2] = max(a[k + 2], b[k + 2])
+            if b and all(abs(a[i] - b[i]) < 0.35 for i in (1 - k, 3 - k, 4)) and b[k] - 0.5 < a[k + 2] and a[k] < b[k + 2] + 0.5:
+                b[k], b[k + 2] = min(a[k], b[k]), max(a[k + 2], b[k + 2])
                 b[1 - k], b[3 - k], b[4] = min(a[1 - k], b[1 - k]), max(a[3 - k], b[3 - k]), max(a[4], b[4])
             else:
                 joined.append(a)

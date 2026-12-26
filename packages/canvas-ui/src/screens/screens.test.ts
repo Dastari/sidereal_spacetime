@@ -1,0 +1,321 @@
+import {
+  canvasPixels,
+  type GlassSize,
+  fitScreen,
+  glassPixels,
+  LEAST_LETTER_PX,
+} from "@sidereal/content/screen-fit";
+import {
+  briefingFaults,
+  type BriefingReading,
+} from "@sidereal/content/screen-briefings";
+import { signFontMetrics } from "@sidereal/content/station-sign-text";
+import type { ScreenTheme, WorldScreen } from "@sidereal/content/world-screens";
+import { wornSkin } from "@sidereal/ui/theme";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { PadCommand } from "../gamepad";
+import { createScreenPage, type ScreenKey, type ScreenView } from "./glass";
+import { createBriefingSource } from "./pages/briefing";
+import {
+  SAMPLE_BRIEFINGS,
+  SAMPLE_PAGES,
+  SAMPLE_SIZES,
+  sampleScreen,
+  sampleSource,
+} from "./samples";
+import { createSheetView } from "./sheet-view";
+
+/** A canvas that draws nothing, with the letter widths of the real fonts. */
+function paper() {
+  const said: string[] = [];
+  const width = (font: string, text: string) => {
+    const size = Number.parseFloat(/([\d.]+)px/.exec(font)![1]!);
+    if (font.includes("Geist")) return text.length * 0.6 * size;
+    // The wide face of the titles.
+    if (font.includes("Orbitron")) return text.length * 0.88 * size;
+    const { advance } = font.includes("Fira")
+      ? signFontMetrics.body
+      : signFontMetrics.label;
+    let em = 0;
+    for (const char of text)
+      em += (advance as Record<string, number>)[char] ?? 0.6;
+    return em * size;
+  };
+  const own: Record<string, unknown> = {
+    font: "10px x",
+    measureText: (text: string) => ({ width: width(own.font as string, text) }),
+    fillText: (text: string) => void said.push(text),
+    getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
+  };
+  const g = new Proxy(own, {
+    get: (o, key) => (key in o ? o[key as string] : () => {}),
+    set: (o, key, value) => ((o[key as string] = value), true),
+  });
+  return { g: g as unknown as CanvasRenderingContext2D, said };
+}
+
+beforeEach(() => {
+  let now = 0;
+  // The kit paints at most thirty times a second.
+  vi.spyOn(performance, "now").mockImplementation(() => (now += 50));
+  vi.stubGlobal("window", {
+    ...{ innerWidth: 900, innerHeight: 600 },
+    ...{ addEventListener() {}, removeEventListener() {} },
+  });
+  vi.stubGlobal("document", {
+    fonts: { ready: Promise.resolve() },
+    createElement: () => ({ getContext: () => paper().g }),
+  });
+  vi.stubGlobal(
+    "Path2D",
+    class {
+      addPath() {}
+    },
+  );
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function open(
+  page: string,
+  size: GlassSize,
+  theme: ScreenTheme,
+  viewer: WorldScreen["viewer"] = "own",
+  view?: () => ScreenView,
+  still = true,
+) {
+  const { g, said } = paper(),
+    faults: string[] = [],
+    leave = vi.fn(),
+    source = sampleSource(page, () => host.ui?.invalidate()),
+    makeView = vi.fn(view ?? (() => createSheetView(source, leave))),
+    screen = sampleScreen(size, theme, page, viewer);
+  const host = createScreenPage({
+    ...{ view: makeView, leave, reducedMotion: () => still },
+    room: () => source.room(),
+    watch: {
+      small: (text, px) => faults.push(`"${text}" at ${px}`),
+      cut: (text) => faults.push(`"${text}" is cut`),
+    },
+  });
+  const paint = () => {
+    said.length = 0;
+    host.ui?.invalidate();
+    host.paint(
+      g,
+      canvasPixels(size, viewer === "own" ? "use" : "room"),
+      screen,
+      0,
+    );
+  };
+  paint();
+  const press = (id: string) => {
+    const ui = host.ui!,
+      { rect } = [...ui.hits].reverse().find((h) => h.id === id)!,
+      at = {
+        x: (rect.x + rect.w / 2) * ui.scale,
+        y: (rect.y + rect.h / 2) * ui.scale,
+      };
+    host.input!({ kind: "move", ...at, button: 0 } as never);
+    host.input!({ kind: "down", ...at, button: 0 } as never);
+    host.input!({ kind: "up", ...at, button: 0 } as never);
+    paint();
+  };
+  const keys = () =>
+    host.ui!.hits.filter((h) => !h.surface && !h.disabled).map((h) => h.id);
+  return { host, said, faults, leave, makeView, press, keys, paint };
+}
+
+test("letters keep 14 real pixels on every glass and monitor, or are left out", () => {
+  for (const size of SAMPLE_SIZES) {
+    for (const height of [1080, 720]) {
+      const real = glassPixels(size, "use", {
+          width: (height * 16) / 9,
+          height,
+        }),
+        fit = fitScreen(size, "use");
+      expect((fit.least * real.height) / fit.height).toBeGreaterThanOrEqual(
+        LEAST_LETTER_PX,
+      );
+    }
+    const real = glassPixels(size, "room", { width: 1920, height: 1080 }),
+      room = fitScreen(size, "room");
+    if (room.least < Infinity)
+      expect((room.least * real.height) / room.height).toBeGreaterThanOrEqual(
+        LEAST_LETTER_PX,
+      );
+  }
+});
+
+// Three kinds of letters: usual, a wider face for titles, and one width for all.
+for (const theme of ["plain", "industrial", "amber"] as const)
+  test(`no page in the ${theme} look has small or cut text`, () => {
+    const wrong: string[] = [];
+    for (const { id: page } of SAMPLE_PAGES)
+      for (const size of SAMPLE_SIZES) {
+        const where = `${page} ${size.id}`;
+        for (const viewer of ["nobody", "busy"] as const)
+          wrong.push(
+            ...open(page, size, theme, viewer).faults.map(
+              (f) => `${where} ${viewer}: ${f}`,
+            ),
+          );
+        // Every page one step away, then every one behind the first tiles.
+        const first = open(page, size, theme);
+        let roomDone = false;
+        wrong.push(...first.faults.map((f) => `${where}: ${f}`));
+        for (const id of first.keys()) {
+          // One room of a map is like the others.
+          if (id === "screen-close" || (id.startsWith("map-room-") && roomDone))
+            continue;
+          roomDone ||= id.startsWith("map-room-");
+          const next = open(page, size, theme);
+          next.press(id);
+          const deeper = next.keys().find((key) => key.startsWith("tile-"));
+          if (id.startsWith("tile-") && deeper) next.press(deeper);
+          wrong.push(...next.faults.map((f) => `${where} ${id}: ${f}`));
+        }
+      }
+    expect([...new Set(wrong)]).toEqual([]);
+  });
+
+test("another player's screen shows that it is in use and nothing of theirs", () => {
+  const { said, makeView } = open("shop", SAMPLE_SIZES[4], "plain", "busy");
+  expect(makeView).not.toHaveBeenCalled();
+  expect(said).toEqual(["SHOP", "In use"]);
+});
+
+test("a glass that gets a larger canvas in use is painted on that one", () => {
+  const { host, said } = open("shop", SAMPLE_SIZES[4], "plain", "nobody"),
+    larger = paper(),
+    size = SAMPLE_SIZES[4];
+  said.length = 0;
+  host.paint(
+    larger.g,
+    canvasPixels(size, "use"),
+    sampleScreen(size, "plain", "shop"),
+    0,
+  );
+  expect(larger.said).toContain("Rifles");
+  expect(said).toEqual([]);
+});
+
+test("press a tile, go back, and leave with Escape", () => {
+  const page = open("shop", SAMPLE_SIZES[4], "corsair");
+  page.press("tile-kind-Rifles");
+  expect(page.said).toContain("RIFLES");
+  // Like the browser's event, whose values are not its own: a copy is empty.
+  const pressed = (key: string, code: string): ScreenKey =>
+      Object.create({
+        ...{ key, code, repeat: false },
+        ...{ shiftKey: false, ctrlKey: false, metaKey: false, altKey: false },
+      }),
+    escape = pressed("Escape", "Escape");
+  // Who walks away leaves: the page does not keep the keys for walking.
+  for (const key of ["w", "a", "s", "d"])
+    expect(page.host.key(pressed(key, `Key${key.toUpperCase()}`))).toBe(false);
+  page.host.key(escape);
+  page.paint();
+  expect(page.said).not.toContain("RIFLES");
+  expect(page.leave).not.toHaveBeenCalled();
+  page.host.key(escape);
+  expect(page.leave).toHaveBeenCalledOnce();
+  // The player's own interface keeps its look.
+  expect(wornSkin()).toBeUndefined();
+});
+
+test("a controller chooses a tile, presses it, goes back and leaves", () => {
+  vi.stubGlobal(
+    "KeyboardEvent",
+    class {
+      constructor(type: string, of: object) {
+        Object.assign(this, of, { type, preventDefault() {} });
+        Object.assign(this, { stopImmediatePropagation() {} });
+      }
+    },
+  );
+  const page = open("shop", SAMPLE_SIZES[4], "corsair"),
+    pad = (...commands: PadCommand[]) =>
+      commands.forEach((command) => {
+        page.host.pad(command);
+        page.paint();
+      });
+  pad("right");
+  const first = page.host.ui!.focus;
+  expect(page.keys()).toContain(first);
+  pad("right");
+  expect(page.host.ui!.focus).not.toBe(first);
+  page.host.ui!.focus = "tile-kind-Rifles";
+  pad("confirm");
+  expect(page.said).toContain("RIFLES");
+  pad("back");
+  expect(page.said).not.toContain("RIFLES");
+  expect(page.leave).not.toHaveBeenCalled();
+  pad("back");
+  expect(page.leave).toHaveBeenCalledOnce();
+});
+
+test("a briefing says nothing before it was read, and fits when it was", () => {
+  const briefing = SAMPLE_BRIEFINGS.pirates;
+  let now: BriefingReading = { state: "unread" };
+  const read = vi.fn(),
+    source = createBriefingSource(briefing, {
+      ...{ reading: () => now, read, change() {} },
+    }),
+    page = open("unread", SAMPLE_SIZES[4], "plain", "own", () =>
+      createSheetView(source, () => {}),
+    );
+  expect(page.said.join(" ")).not.toContain(briefing.headline);
+  expect(source.room()).toEqual({ title: "Pirates", icon: "warning" });
+  page.press("key-read");
+  expect(read).toHaveBeenCalledOnce();
+  now = { state: "read", briefing };
+  page.paint();
+  expect(page.said).toContain(briefing.headline);
+  for (const each of Object.values(SAMPLE_BRIEFINGS))
+    expect(briefingFaults(each)).toEqual([]);
+});
+
+test("an old terminal tells each line of its list once, and others tell none", () => {
+  for (const [theme, still, told] of [
+    ["riftjack", false, 3],
+    ["riftjack", true, 0],
+    ["plain", false, 0],
+  ] as const) {
+    const line = vi.fn(),
+      source = {
+        sheet: () => ({
+          ...{ id: "list", title: "List", icon: "dash" as const },
+          tiles: ["One", "Two", "Three"].map((label) => ({ id: label, label })),
+        }),
+        room: () => ({ title: "List", icon: "dash" as const }),
+      },
+      page = open(
+        ...(["shop", SAMPLE_SIZES[4], theme, "own"] as const),
+        () => createSheetView(source, () => {}, line),
+        still,
+      );
+    for (let i = 0; i < 12; i++) page.paint();
+    expect(line).toHaveBeenCalledTimes(told);
+  }
+});
+
+test("what one gets and what one can do stay together on a glass of any shape", () => {
+  for (const [widthM, heightM] of [
+    [3.76, 1.78],
+    [2.16, 1.215],
+    [1.04, 0.68],
+    [0.352, 0.362],
+    [0.62, 1.04],
+    [0.4, 1.1],
+  ] as const) {
+    const page = open("jobs", { widthM, heightM }, "federation");
+    expect(page.said, `${widthM} x ${heightM}`).toContain("600 cr");
+    expect(page.said).toContain("Take it");
+    expect(page.faults).toEqual([]);
+  }
+});

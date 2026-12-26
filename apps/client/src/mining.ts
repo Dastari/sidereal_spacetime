@@ -6,6 +6,7 @@ import type { DbConnection } from "@sidereal/net";
 import type { EvaTetherSceneState } from "@sidereal/render";
 import { shipToWorld, worldToShip, type ShipPose } from "@sidereal/sim/eva";
 import { MINING_LIMITS, type MiningLaserMount } from "@sidereal/sim/mining";
+import { reachToRock } from "@sidereal/sim/rock-bands";
 import { CARVING } from "@sidereal/sim/rock-carving";
 import { boxAt, type TipObject } from "./object-tip";
 
@@ -13,6 +14,7 @@ export interface FieldRockRow {
   readonly id: string;
   readonly x: number;
   readonly y: number;
+  readonly height: number;
   readonly radius: number;
 }
 
@@ -25,7 +27,13 @@ export interface RockVeinRow {
   readonly hasFind: boolean;
   readonly findKind: string;
   readonly findClaimed: boolean;
+  /** False: only its first ore is known, not how much there is. */
+  readonly known?: boolean;
 }
+/** There is ore in it, or somebody who only looks at it would think so. */
+export const showsOre = (vein: RockVeinRow) =>
+  vein.remainingUnits > 0 ||
+  (vein.known === false && vein.veinAppearance !== "none");
 
 export interface MiningBeamRow {
   readonly mountKey: string;
@@ -60,8 +68,8 @@ export function rockContents(
 ): string {
   if (!vein) return "";
   const parts: string[] = [];
-  if (vein.remainingUnits > 0) {
-    // A massive rock shows all its ores on its surface, so all of them are named.
+  if (showsOre(vein)) {
+    // Of a massive rock every ore is named that was cut free.
     const kinds = (
       (isCarvedRock(rock, shapes) &&
         shapes.find((s) => s.rockId === rock.id)?.minerals) ||
@@ -71,7 +79,11 @@ export function rockContents(
       .filter((kind) => kind && kind !== "none");
     const ores = kinds.length > 1 ? kinds : [vein.primaryMaterialId];
     parts.push(
-      `${ores.map(materialLabel).join(", ")} (${vein.remainingUnits}/${vein.totalUnits})`,
+      `${ores.map(materialLabel).join(", ")} (${
+        vein.known === false
+          ? "amount not scanned"
+          : `${vein.remainingUnits}/${vein.totalUnits}`
+      })`,
     );
   }
   if (vein.hasFind && !vein.findClaimed)
@@ -96,7 +108,7 @@ export function shipMiningTips(input: {
   for (const rock of rocks) {
     const vein = veinByRock.get(rock.id);
     if (!vein) continue;
-    const hasOre = vein.remainingUnits > 0;
+    const hasOre = showsOre(vein);
     const hasUnclaimedFind = vein.hasFind && !vein.findClaimed;
     const carved = isCarvedRock(rock, shapes);
     if (!hasOre && !hasUnclaimedFind && !carved) continue;
@@ -108,10 +120,7 @@ export function shipMiningTips(input: {
       const from = lasers.map((l) => {
         const [lx, ly] = shipToWorld(ship, l.at);
         return {
-          distanceM: Math.max(
-            0,
-            Math.hypot(rock.x - lx, rock.y - ly) - rock.radius,
-          ),
+          distanceM: Math.max(0, reachToRock({ x: lx, y: ly }, rock)),
           reachM: l.rangeM,
         };
       });
@@ -173,7 +182,12 @@ export function shipMiningTips(input: {
       id: `asteroid:${rock.id}`,
       name: carved ? "Massive asteroid" : "Asteroid",
       note: rockContents(rock, vein, shapes),
-      box: boxAt(...worldToShip(ship, [rock.x, rock.y]), rock.radius, 0, 2),
+      box: boxAt(
+        ...worldToShip(ship, [rock.x, rock.y]),
+        rock.radius,
+        rock.height,
+        rock.height + 2,
+      ),
       quiet: true,
       farOff: true,
       offers,

@@ -26,11 +26,13 @@ import {
   cellsFor,
   driftApart,
   packCells,
+  unpackCells,
   rockGrid,
   shareUnits,
 } from "@sidereal/sim/rock-pieces";
 import { groups, partCircle } from "@sidereal/sim/rock-pieces";
 import { CARVING, nextCell, rockInside } from "@sidereal/sim/rock-carving";
+import { toldOre } from "@sidereal/sim/rock-sight";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 
 const q = new URLSearchParams(location.search),
@@ -170,7 +172,11 @@ function carved(
     halfWay?: number;
   }[],
 ) {
-  const { grid } = rockInside(whole.seed, whole.radius, minerals.split(",")),
+  const { grid, vein } = rockInside(
+      whole.seed,
+      whole.radius,
+      minerals.split(","),
+    ),
     R = whole.radius,
     left = grid.solid.slice(),
     loose: MinedRock[] = [],
@@ -184,6 +190,7 @@ function carved(
     }[] = [];
   const form = (cells: Uint8Array, frame: { x: number; y: number }) => ({
     ...{ cellsLeft: packCells(cells), rockRadius: R, minerals },
+    ...toldOre(vein, grid, cells),
     ...{ frameX: frame.x, frameY: frame.y, fromX: whole.x, fromY: whole.y },
   });
   for (const { from, aim, cells, halfWay = 12.5 } of ways) {
@@ -252,8 +259,7 @@ function carved(
       {
         ...{ id: whole.id, left: 100, total: 100 },
         form: {
-          ...form(left, whole),
-          cellsLeft: moment.cellsLeft,
+          ...form(unpackCells(moment.cellsLeft, grid), whole),
         },
       },
       ...moment.rocks,

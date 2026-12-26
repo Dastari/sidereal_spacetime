@@ -1,0 +1,317 @@
+/**
+ * Ways through a station as it is NOW: never through a shut door, a lift that stands still or the
+ * part where something happened. The panels, the red lines on the floor and the people who work
+ * there ask here for the way out, and the guides at the crossings for a detour.
+ *
+ * `stationWays` (content) knows the plan alone. This adds what is closed, and which side of a door
+ * people may always leave by.
+ */
+import {
+  stationHangars,
+  type StationBerth,
+  type StationPlan,
+  type StationPoint,
+} from "@sidereal/content/station-plan";
+import {
+  aimAt,
+  middle,
+  roundObstacles,
+  squareWay,
+  stationGuide,
+  stationWays,
+  walkLength,
+  type StationGuide,
+  type StationWays,
+  type WayNode,
+  type WayPlace,
+} from "@sidereal/content/station-wayfinding";
+
+export interface StationBlocks {
+  /** Doors that are locked. Whoever is behind one may still come out. */
+  doors?: ReadonlySet<string>;
+  /** Stairs and lifts that take nobody. */
+  links?: ReadonlySet<string>;
+  /** Rooms that no way leads through. Whoever is in one is led out of it. */
+  rooms?: ReadonlySet<string>;
+  /** Berths that take nobody. */
+  berths?: ReadonlySet<string>;
+}
+export interface StationStep {
+  /** The next door, lift or joint. None: the goal is in this room. */
+  node?: WayNode;
+  /** What an arrow points at. */
+  aim: StationPoint;
+  /** Metres left. */
+  distance: number;
+  /** The berth or room it ends at. */
+  goal: string;
+}
+interface Goal {
+  id: string;
+  room: string;
+  /** Undefined: anywhere in the room will do. */
+  at?: StationPoint;
+  /** Only when nothing else can be reached. */
+  last?: boolean;
+}
+interface Reach {
+  cost: number;
+  goal: string;
+  /** The room one is in after this node, and the node after it. */
+  room: string;
+  onward?: string;
+}
+
+/** Where people leave the station: a ship at its collar, gate, bay or landing pad. At a cargo berth
+ * no ship is fast. A suit lock leads into space: only for whoever reaches nothing else. */
+const LEAVES: Record<StationBerth["kind"], "first" | "last" | undefined> = {
+  collar: "first",
+  gate: "first",
+  bay: "first",
+  pad: "first",
+  eva: "last",
+  cargo: undefined,
+};
+/** Longer than any way, so that every ship comes before every suit lock. */
+const LAST_M = 100_000;
+const metresOf = (cost: number) => (cost >= LAST_M ? cost - LAST_M : cost);
+/** So far in front of the hatch the way ends. */
+const BEFORE_HATCH_M = 1.5;
+
+export const stationExits = (
+  plan: StationPlan,
+  which: "first" | "last" = "first",
+) => plan.berths.filter(({ kind }) => LEAVES[kind] === which);
+
+const staffWays = new WeakMap<StationPlan, StationWays>();
+function waysOf(plan: StationPlan) {
+  let ways = staffWays.get(plan);
+  if (!ways) staffWays.set(plan, (ways = stationWays(plan, "staff")));
+  return ways;
+}
+
+export function stationRoutes(plan: StationPlan, blocks: StationBlocks = {}) {
+  const ways = waysOf(plan),
+    doors = new Map(plan.doors.map((door) => [door.id, door])),
+    rooms = new Map(plan.rooms.map((room) => [room.id, room])),
+    hangars = stationHangars(plan),
+    danger = blocks.rooms ?? new Set<string>();
+  const circles = new Map<string, ReturnType<typeof roundObstacles>>();
+  const leg = (room: string, a: StationPoint, b: StationPoint) => {
+    let round = circles.get(room);
+    if (!round) circles.set(room, (round = roundObstacles(plan, room)));
+    return walkLength(a, b, round);
+  };
+  /** May somebody in this room go on through that? The rule of the doors themselves
+   * (`compileStationWays`): what is for staff or locked still lets people out. */
+  const passes = (node: WayNode, from: string) => {
+    if (node.link) return !blocks.links?.has(node.link.id);
+    const door = node.kind === "door" ? doors.get(node.id) : undefined;
+    if (!door) return true;
+    // Nobody climbs over a serving counter, from either side.
+    if (node.serves) return false;
+    if (door.kind === "arch" || door.kind === "counter") return true;
+    const staff = (id: string) => rooms.get(id)?.access === "staff",
+      inner = staff(door.a) && !staff(door.b) ? door.a : door.b;
+    return (
+      from === inner ||
+      !(
+        door.kind === "staff" ||
+        staff(inner) ||
+        // A ship's own hangar opens for nobody else.
+        hangars.has(inner) ||
+        blocks.doors?.has(door.id)
+      )
+    );
+  };
+
+  function toward(goals: readonly Goal[]) {
+    const best = new Map<string, Reach>(),
+      open = new Set<string>();
+    const put = (id: string, reach: Reach) => {
+      const old = best.get(id);
+      if (old && old.cost <= reach.cost + 1e-9) return;
+      best.set(id, reach);
+      open.add(id);
+    };
+    for (const { id, room, at, last } of goals)
+      if (!danger.has(room))
+        for (const node of ways.nodesOf.get(room) ?? [])
+          put(node.id, {
+            cost: (at ? leg(room, node.at, at) : 0) + (last ? LAST_M : 0),
+            goal: id,
+            room,
+          });
+    while (open.size) {
+      let id = "",
+        cost = Infinity;
+      for (const key of open) {
+        const c = best.get(key)!.cost;
+        if (c < cost || (c === cost && key < id)) [id, cost] = [key, c];
+      }
+      open.delete(id);
+      const node = ways.nodes.get(id)!,
+        { goal, room: after } = best.get(id)!;
+      for (const room of node.rooms)
+        // Who is on the way comes from the other side of it.
+        if (
+          !danger.has(room) &&
+          (room !== after || node.rooms.length === 1) &&
+          passes(node, room)
+        )
+          for (const other of ways.nodesOf.get(room)!)
+            if (other !== node)
+              put(other.id, {
+                cost: cost + leg(room, other.at, node.at),
+                goal,
+                room,
+                onward: id,
+              });
+      if (passes(node, node.rooms[0]!))
+        for (const { node: other, cost: step } of node.across)
+          put(other, { cost: cost + step, goal, room: after, onward: id });
+    }
+    return best;
+  }
+
+  function step(
+    goals: readonly Goal[],
+    reach: ReadonlyMap<string, Reach>,
+    place: WayPlace,
+  ): StationStep | undefined {
+    const from = ways.start(place),
+      here = from.room;
+    let found: StationStep | undefined;
+    const take = (next: StationStep) => {
+      if (!found || next.distance < found.distance - 1e-9) found = next;
+    };
+    for (const { id, room, at, last } of goals)
+      if (room === here && !danger.has(room))
+        take({
+          aim: at ?? from.at,
+          distance: (at ? leg(here, from.at, at) : 0) + (last ? LAST_M : 0),
+          goal: id,
+        });
+    for (const node of ways.nodesOf.get(here) ?? []) {
+      const on = reach.get(node.id);
+      // Not to a door only to turn round in it.
+      if (!on || !passes(node, here)) continue;
+      if (node.kind === "door" && on.room === here) continue;
+      if (node.kind !== "door" && !jumps(node, on)) continue;
+      take({
+        node,
+        aim: aimAt(from.at, node, rooms.get(here)),
+        distance: leg(here, from.at, node.at) + on.cost,
+        goal: on.goal,
+      });
+    }
+    return found && { ...found, distance: metresOf(found.distance) };
+  }
+  /** Goes on at the other end of the stair, lift or joint. */
+  const jumps = (node: WayNode, { onward }: Reach) =>
+    node.across.some(({ node: other }) => other === onward);
+
+  const exits: Goal[] = [...stationExits(plan), ...stationExits(plan, "last")]
+    .filter(({ id }) => !blocks.berths?.has(id))
+    .flatMap(({ id, room, at, normal, hangar, kind }): Goal[] => {
+      const below = hangar ? rooms.get(hangar) : undefined;
+      return [
+        {
+          id,
+          room,
+          at: [
+            at[0] - normal[0] * BEFORE_HATCH_M,
+            at[1] - normal[1] * BEFORE_HATCH_M,
+          ],
+          last: LEAVES[kind] === "last",
+        },
+        // Whoever is in the hangar under a landing pad has their ship there.
+        ...(below ? [{ id, room: below.id, at: middle(below.rect) }] : []),
+      ];
+    });
+  let out: Map<string, Reach> | undefined;
+  const outward = () => (out ??= toward(exits));
+  const known = new Map<string, Map<string, Reach>>();
+  return {
+    ways,
+    /** The nearest way out from here. Undefined: there is none now. */
+    out: (place: WayPlace) => step(exits, outward(), place),
+    /** The way to a room around everything that is closed. */
+    to(place: WayPlace, room: string) {
+      const goals = [{ id: room, room }];
+      let reach = known.get(room);
+      if (!reach) known.set(room, (reach = toward(goals)));
+      return step(goals, reach, place);
+    },
+    /** Every door that somebody passes on a way out. */
+    doors: () =>
+      new Set(
+        [...outward().keys()].filter(
+          (id) => ways.nodes.get(id)!.kind === "door",
+        ),
+      ),
+    /** Every door, stair and lift on the way out, in order. */
+    pathOut(place: WayPlace): WayNode[] | undefined {
+      const first = step(exits, outward(), place);
+      if (!first) return undefined;
+      const path: WayNode[] = [];
+      for (let id = first.node?.id; id; id = outward().get(id)!.onward)
+        path.push(ways.nodes.get(id)!);
+      return path;
+    },
+    /**
+     * The lit lines on the floor to the ways out: every stretch once, however many people walk it.
+     * A room that nobody comes through gets one from its middle.
+     */
+    lines(): StationGuide[] {
+      const reach = outward(),
+        guides: StationGuide[] = [];
+      const add = (
+        room: string,
+        at: StationPoint,
+        { onward, goal, cost }: Pick<Reach, "onward" | "goal" | "cost">,
+      ) => {
+        const { wing, deck } = rooms.get(room)!,
+          next = onward ? ways.nodes.get(onward) : undefined,
+          exit = exits.find((e) => e.id === goal && (next || e.room === room))!;
+        const leg = next
+          ? stationGuide(ways, { wing, deck, room, at }, room, [next])?.legs[0]
+          : { wing, deck, room, points: squareWay(at, exit.at!) };
+        if (leg)
+          guides.push({
+            to: goal,
+            distance: metresOf(cost),
+            legs: [leg],
+            fromM: -metresOf(cost),
+          });
+      };
+      const walked = new Set<string>();
+      for (const [id, { room, onward, goal, cost }] of reach) {
+        const node = ways.nodes.get(id)!;
+        if (onward && node.across.some(({ node: other }) => other === onward))
+          continue;
+        // Does anybody come in this way? From the other room of a door, or off a stair.
+        const comes =
+          node.kind === "door"
+            ? node.rooms.some((from) => from !== room && passes(node, from))
+            : passes(node, room);
+        if (!comes) continue;
+        walked.add(room);
+        add(room, node.at, { onward, goal, cost });
+      }
+      for (const room of ways.rooms.values()) {
+        if (walked.has(room.id)) continue;
+        const at = middle(room.rect),
+          next = step(exits, reach, { ...room, room: room.id, at });
+        if (next)
+          add(room.id, at, {
+            onward: next.node?.id,
+            goal: next.goal,
+            cost: next.distance,
+          });
+      }
+      return guides;
+    },
+  };
+}
+export type StationRoutes = ReturnType<typeof stationRoutes>;

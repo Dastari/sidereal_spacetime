@@ -46,6 +46,13 @@ export type SignMark =
   | "badge"
   | "medical"
   | "glow"
+  | "chevron"
+  | "run"
+  | "warn"
+  | "cycle"
+  | "hourglass"
+  | "tick"
+  | `icon-${string}`
   | FactionMark;
 /** "stencil" is the label font with bridges cut in it, for codes in paint. */
 export type SignFace = SignFont | "stencil";
@@ -71,11 +78,15 @@ const BRIDGED = new Set("ABDOPQR046890");
 const metricsOf = (font: SignFace) =>
   signFontMetrics[font === "stencil" ? "label" : font];
 const PAD = 6;
-const MARK = 160,
-  ICON = 128;
+const SHAPE = 144,
+  FLAT = 24,
+  ICON = 112;
 
 /** Marks are drawn in a 100 x 100 box, y down. */
-const marks: Record<Exclude<SignMark, FactionMark>, (c: Paint) => void> = {
+const marks: Record<
+  Exclude<SignMark, FactionMark | `icon-${string}`>,
+  (c: Paint) => void
+> = {
   solid: (c) => c.fillRect(-10, -10, 120, 120),
   round: (c) => {
     c.beginPath();
@@ -190,6 +201,71 @@ const marks: Record<Exclude<SignMark, FactionMark>, (c: Paint) => void> = {
     c.stroke();
     polygon(c, 50, 22, 57, 43, 77, 50, 57, 57, 50, 82, 43, 57, 23, 50, 43, 43);
   },
+  // One of a row of them; they light up one after the other.
+  chevron: (c) => polygon(c, 50, 14, 98, 58, 98, 90, 50, 46, 2, 90, 2, 58),
+  // Somebody runs out through a door.
+  run: (c) => {
+    c.lineWidth = 9;
+    c.lineCap = c.lineJoin = "round";
+    c.strokeStyle = "#fff";
+    c.beginPath();
+    c.arc(47, 14, 9, 0, Math.PI * 2);
+    c.fill();
+    const line = (...p: number[]) => {
+      c.beginPath();
+      for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]);
+      c.stroke();
+    };
+    c.lineWidth = 14;
+    line(41, 33, 35, 57);
+    c.lineWidth = 9;
+    line(42, 32, 57, 45, 69, 41);
+    line(40, 33, 23, 38, 17, 53);
+    line(36, 58, 51, 70, 50, 93);
+    line(34, 58, 28, 77, 7, 82);
+    c.lineWidth = 8;
+    c.lineCap = "butt";
+    line(66, 4, 95, 4, 95, 97, 66, 97);
+  },
+  warn: (c) => {
+    c.beginPath();
+    c.moveTo(50, 5);
+    c.lineTo(98, 93);
+    c.lineTo(2, 93);
+    c.closePath();
+    c.rect(44, 34, 12, 30);
+    c.rect(44, 71, 12, 11);
+    c.fill("evenodd");
+  },
+  // An airlock at work: round and round.
+  cycle: (c) => {
+    c.lineWidth = 11;
+    c.strokeStyle = "#fff";
+    for (const turn of [0, Math.PI]) {
+      c.save();
+      c.translate(50, 50);
+      c.rotate(turn);
+      c.beginPath();
+      c.arc(0, 0, 35, -2.7, -0.55);
+      c.stroke();
+      polygon(c, 42, -36, 40, -4, 13, -21);
+      c.restore();
+    }
+  },
+  hourglass: (c) => {
+    polygon(c, 14, 4, 86, 4, 86, 16, 14, 16);
+    polygon(c, 14, 84, 86, 84, 86, 96, 14, 96);
+    polygon(c, 24, 16, 76, 16, 54, 50, 76, 84, 24, 84, 46, 50);
+  },
+  tick: (c) => {
+    c.lineWidth = 15;
+    c.strokeStyle = "#fff";
+    c.beginPath();
+    c.moveTo(12, 52);
+    c.lineTo(39, 78);
+    c.lineTo(88, 22);
+    c.stroke();
+  },
   glow: (c) => {
     const g = c.createLinearGradient(0, 0, 0, 100);
     for (let i = 0; i <= 10; i++) {
@@ -260,6 +336,8 @@ export function drawSignAtlas(
   );
   for (const [name, draw] of [...Object.entries(marks), ...factions]) {
     if (part && !part.marks.includes(name as SignMark)) continue;
+    // Flat colour needs no room.
+    const MARK = name === "solid" ? FLAT : SHAPE;
     const at = cell(MARK, MARK);
     c.save();
     c.beginPath();
@@ -271,7 +349,7 @@ export function drawSignAtlas(
     c.restore();
     c.fillStyle = "#fff";
     // Stay off the cell edge where the mark itself fills it.
-    const inset = ["solid", "stripe", "glow"].includes(name) ? 3 : 0;
+    const inset = name === "solid" ? 10 : /stripe|glow/.test(name) ? 3 : 0;
     found.set(
       name,
       uv(at.x + inset, at.y + inset, MARK - 2 * inset, MARK - 2 * inset),

@@ -79,7 +79,7 @@ export interface StationRoofField {
 }
 /** Below this size on screen a station is drawn as its far version; it has to be
  * a good deal larger again before the near one comes back. */
-const FAR_PX = 130,
+const FAR_PX = 150,
   NEAR_PX = FAR_PX * 1.15;
 /** Of a frame, for the outside of the station the player is in, and for the far
  * version of others. */

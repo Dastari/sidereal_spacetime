@@ -29,7 +29,8 @@ import {
   updateBodyRangePlane,
 } from "./body-visibility";
 import { createBodyVisualRevision } from "./body-visual-revision";
-import { createAsteroidField } from "./asteroid-field";
+import { createRockField } from "../mining/look/field";
+import { createRockFades } from "./rock-fades";
 import { createTransitDust } from "./dust";
 import { arrivalPreload } from "./arrival-preload";
 import { createBackgroundMotion } from "./background-motion";
@@ -119,6 +120,8 @@ export interface SpaceBodyState {
   height: number;
   radius: number;
   seed: number;
+  /** Of a large rock, where its first ore comes up to the skin (`packSkin`). */
+  skin?: string;
   recipe?: PlanetRecipe;
   /** What a star has of its own; without it, it is like most of its kind. */
   star?: StarTraits;
@@ -286,7 +289,7 @@ export function createSpaceEnvironment(
   const transitDust = createTransitDust();
   const backgroundMotion = createBackgroundMotion();
   const dustField = createDustField(scene, root);
-  const rocks = createAsteroidField(
+  const rocks = createRockField(
     root,
     options.instanceStaticAsteroids !== false,
   );
@@ -341,6 +344,7 @@ export function createSpaceEnvironment(
     document.addEventListener("visibilitychange", visibilityRotation);
   const farPlane = new Plane(0, 0, 1, 0);
   const visibleBodyIds = new Set<string>();
+  const rockFades = createRockFades(scene);
   const scratchLegacyGlow = new Set<Mesh>();
   const tempCenter = new Vector3();
   const tempArrival = new Vector3();
@@ -349,6 +353,10 @@ export function createSpaceEnvironment(
     string,
     {
       node: TransformNode;
+      /** A rock is made finer or coarser while it stays the same body. */
+      detail?: (px: number) => void;
+      /** Of a rock: its picture is made. */
+      ready?: () => boolean;
       lodRuntime?:
         | ReturnType<typeof createNativeIceLODRuntime>
         | ReturnType<typeof createPlanetLODRuntime>
@@ -376,6 +384,12 @@ export function createSpaceEnvironment(
       glowMeshes: Set<Mesh>;
     }
   >();
+  type Entry = typeof entries extends Map<string, infer T> ? T : never;
+  const remove = (entry: Entry) => {
+    releaseLegacyEntryGlow(entry.glowMeshes);
+    entry.lodRuntime?.dispose();
+    entry.node.dispose(false, entry.ownsMaterials);
+  };
   function syncLegacyEntryGlow(
     glowMeshes: Set<Mesh>,
     meshesRoot: TransformNode,
@@ -450,6 +464,8 @@ export function createSpaceEnvironment(
       | ReturnType<typeof createNativeVolcanicLODRuntime>
       | undefined;
     let node: TransformNode;
+    let detail: ((px: number) => void) | undefined,
+      ready: (() => boolean) | undefined;
     let spin: TransformNode | undefined;
     const materials: ShaderMaterial[] = [];
     let cloud: TransformNode | undefined;
@@ -462,7 +478,7 @@ export function createSpaceEnvironment(
     let hasEmitters = false;
     const glowMeshes = new Set<Mesh>();
     if (body.kind === "asteroid") {
-      node = rocks(body, lod);
+      ({ node, detail, ready } = rocks(body));
     } else {
       node = new TransformNode("world-body-" + body.id, scene);
       node.parent = root;
@@ -730,6 +746,8 @@ export function createSpaceEnvironment(
       visualRevision,
       lodRuntime,
       node,
+      detail,
+      ready,
       spin,
       seed: body.seed,
       materials,
@@ -765,6 +783,13 @@ export function createSpaceEnvironment(
         ? root.position
         : reviewedSystem.bodyPosition(id);
     },
+    /** How large a body throws its shadow: it grows and goes with the fade. */
+    shadeOf(id: string, radius: number) {
+      const node = entries.get(id)?.node;
+      return node ? radius * rockFades.share(id, node) : radius;
+    },
+    /** Rocks that are out of sight and still fade. */
+    leavingRocks: rockFades.leaving,
     /** The sky of a jump, a shader at a time. True when it is all there. */
     prepareJump: () => jumpSky?.prepare() ?? true,
     /** What space is like in this picture, blended (`@sidereal/sim/ambience`), and the lightning of now. */
@@ -849,6 +874,8 @@ export function createSpaceEnvironment(
       deckDust?: boolean;
       aspect?: number;
       bodies: readonly SpaceBodyState[];
+      /** Every body in sight, also a rock that mining draws itself. */
+      sight?: readonly SpaceBodyState[];
       /** Other ships in the scene. Asked only where there is fog, which keeps clear of them. */
       ships?: () => FogBody[];
       /** The hulls that are drawn, and how the fog moves with them. Asked only where there is fog. */
@@ -897,8 +924,8 @@ export function createSpaceEnvironment(
           hulls: options.hulls?.(),
           rocks: options.bodies
             .filter((b) => b.kind === "asteroid")
-            .map(({ x, y, radius }) => ({
-              ...{ x: x - options.x, z: options.y - y, radius },
+            .map(({ x, y, radius, height }) => ({
+              ...{ x: x - options.x, z: options.y - y, radius, height },
             })),
         }),
       });
@@ -957,12 +984,12 @@ export function createSpaceEnvironment(
       visibleBodyIds.clear();
       for (let i = 0; i < options.bodies.length; i++)
         visibleBodyIds.add(options.bodies[i].id);
+      rockFades.begin(options.sight ?? options.bodies, options);
       for (const [id, entry] of entries)
         if (!visibleBodyIds.has(id)) {
-          releaseLegacyEntryGlow(entry.glowMeshes);
-          entry.lodRuntime?.dispose();
-          entry.node.dispose(false, entry.ownsMaterials);
           entries.delete(id);
+          if (entry.ownsMaterials) remove(entry);
+          else rockFades.leave(id, entry, () => remove(entry));
         }
       const rangePlane = updateBodyRangePlane(scene.activeCamera, farPlane);
       // With two stars it is the one that looks larger from here.
@@ -1010,7 +1037,8 @@ export function createSpaceEnvironment(
       const blend = 1 - Math.exp(-Math.min(options.dt, 0.1) * 18);
       for (const body of options.bodies) {
         if (isReviewedSystemBody(body)) continue;
-        let entry = entries.get(body.id);
+        let entry = entries.get(body.id) ?? rockFades.back<Entry>(body.id);
+        if (entry) entries.set(body.id, entry);
         if (body.kind === "planet" && options.planetsEnabled === false) {
           setBodyRenderEnabled(entry?.node, false);
           continue;
@@ -1065,9 +1093,7 @@ export function createSpaceEnvironment(
         const seen = !unseen(body);
         setBodyRenderEnabled(entry?.node, seen);
         const lod: PlanetLOD =
-          body.kind === "planet" || body.kind === "asteroid"
-            ? planetLOD(projected, entry?.lod)
-            : 2;
+          body.kind === "planet" ? planetLOD(projected, entry?.lod) : 2;
         if (
           entry &&
           entry.signature !==
@@ -1081,15 +1107,26 @@ export function createSpaceEnvironment(
                   body.recipe?.style === "volcanic"),
             )
         ) {
-          releaseLegacyEntryGlow(entry.glowMeshes);
-          entry.lodRuntime?.dispose();
-          entry.node.dispose(false, entry.ownsMaterials);
+          const last = entry;
           entries.delete(body.id);
           entry = undefined;
+          if (body.kind === "asteroid") {
+            entry = Object.assign(add(body, lod), {
+              ...{ x: last.x, y: last.y, heading: last.heading },
+            });
+            rockFades.swap(
+              ...([body.id, last, entry.node, () => remove(last)] as const),
+              entry.ready,
+            );
+          } else remove(last);
         }
-        entry ??= add(body, lod);
-        if (!entry) continue;
+        if (!entry) {
+          entry = add(body, lod);
+          if (body.kind === "asteroid")
+            rockFades.arrive(body.id, entry.node, entry.ready);
+        }
         if (!seen) setBodyRenderEnabled(entry.node, false);
+        entry.detail?.(projected);
         if (entry.lodRuntime) {
           const changedLOD = entry.lodRuntime.updateLOD(lod, projected);
           entry.lod = lod;

@@ -863,7 +863,7 @@ test("a new Wren is issued with the EVA suit in its suit locker; the owner takes
     operationId: "starter-wren-01",
     prefabId: "fed.s.wren",
     expectedCatalogRevision: FED_WREN_PIN.catalogRevision,
-    allowLegacy: false,
+    allowLegacy: true, // An earlier plan.
   });
   f.as(OWNER);
   const characterId = onboardNewCharacter(f.ctx, "Dastari");

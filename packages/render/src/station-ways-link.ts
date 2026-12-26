@@ -28,11 +28,13 @@ import {
   type StationStanding,
 } from "@sidereal/sim/station-ways-client";
 import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
+import { onGantry } from "@sidereal/sim/gantry";
 import { liftOf } from "@sidereal/sim/station-ways";
 import {
   settleStationWalk,
   stationWaysOf,
   stationWaysPassages,
+  wingPlace,
 } from "@sidereal/sim/station-ways-passages";
 import {
   createStationPieces,
@@ -40,6 +42,7 @@ import {
   type StationPieceSet,
 } from "./station/pieces";
 import type { StationBatteryRow } from "./station-battery-lamps";
+import type { StationCraneRow } from "./cranes";
 import type { StationMachineRow } from "./station-machines";
 import type { StationKit } from "./station-kit/kit-file";
 import { portalFor } from "./station-kit/runs";
@@ -57,6 +60,8 @@ export interface StationWaysState {
   visit: string;
   /** The deck the server has the body on. */
   deck: number;
+  /** The stair, lift or gantry the server has it on, or "". */
+  linkId?: string;
   doors: readonly StationDoorRow[];
   lifts: readonly StationLiftRow[];
   gates: readonly StationGateRow[];
@@ -66,6 +71,8 @@ export interface StationWaysState {
   batteries?: readonly StationBatteryRow[];
   /** Which of its other machines run. */
   machines?: readonly StationMachineRow[];
+  /** What its cranes do. */
+  cranes?: readonly StationCraneRow[];
 }
 
 /** Kinds of opening whose portal and leaves are drawn here. */
@@ -136,6 +143,8 @@ interface At {
   y: number;
 }
 
+/** Somebody stored this far over the floor of a deck is up on something. */
+const UP_M = 0.1;
 export function createStationWaysLink(
   scene: Scene,
   parent: TransformNode,
@@ -198,17 +207,34 @@ export function createStationWaysLink(
     rows = next;
   }
   /** The stored height waits for the arrival while a cabin moves. */
-  const floorAt = (at: At, storedZ: number) =>
-    settleStationWalk(
+  const floorAt = (at: At, storedZ: number) => {
+    const decks = storedZ / plan.deckPitchM + ways.zeroDeck;
+    if (ways.gantries.size) {
+      const deck = Math.floor(decks + UP_M / plan.deckPitchM),
+        place =
+          storedZ - (deck - ways.zeroDeck) * plan.deckPitchM > UP_M &&
+          wingPlace(station, { deck, ...at });
+      const model =
+        place &&
+        ways.gantriesOn
+          .get(`${place.wing}:${deck}`)
+          ?.find((m) => onGantry(m, place.x, place.y, true));
+      if (model)
+        return settleStationWalk(
+          station,
+          received,
+          { deck, x: at.x, y: at.y },
+          now,
+          model.gantry.id,
+        ).z;
+    }
+    return settleStationWalk(
       station,
       received,
-      {
-        deck: Math.round(storedZ / plan.deckPitchM) + ways.zeroDeck,
-        x: at.x,
-        y: at.y,
-      },
+      { deck: Math.round(decks), x: at.x, y: at.y },
       now,
     ).z;
+  };
   const shaftUnder = (x: number, y: number) =>
     [...ways.shafts.values()].find(({ link }) => {
       const [px, py] = stationToWing(

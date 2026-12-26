@@ -1,6 +1,6 @@
 {
-  "bytes": 539635,
-  "sha256": "8c3380cc1dc6aaec82835498d1b5ce0cb477bd2e4c566cddc1ac91e9b6a6fe95",
+  "bytes": 545331,
+  "sha256": "cee966818dea472156ceab91ff880d8b64a54c9c3e8b905f33ef6311f4b8d3fc",
   "pieces": [
     {
       "id": "prop.cabin.shower",
@@ -252,11 +252,11 @@
     },
     {
       "id": "prop.cabin.screen.wall",
-      "sha256": "f69a2ce81d6d961781264f161dd3b6680f012f0e8e9c2d34be7c662e9c438f63",
+      "sha256": "5e5c057485bd93bcdc85e3748b1dd66d253ad8cbcdb1a8c2e5a320fa1b39bd50",
       "triangles": 1210,
       "bytes": 48056,
       "boundsMin": [-1.0, -0.125, 0],
-      "boundsMax": [1.0, 0.125, 1.6875]
+      "boundsMax": [1.0, 0.125, 1.5625]
     },
     {
       "id": "prop.cabin.command.front",
@@ -289,6 +289,14 @@
       "bytes": 37456,
       "boundsMin": [-1.25, -0.25, 0],
       "boundsMax": [1.25, 0.25, 1.6]
+    },
+    {
+      "id": "prop.cabin.camera",
+      "sha256": "462d84f22627c0be4715fa5d02ef77a906384937e3bec18ea9860db36aec616a",
+      "triangles": 762,
+      "bytes": 27264,
+      "boundsMin": [-0.125, -0.125, 0],
+      "boundsMax": [0.125, 0.125, 2.0]
     },
     {
       "id": "prop.cabin.stretcher",

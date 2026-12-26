@@ -628,6 +628,8 @@ try {
     "fed.s.wren",
     "--catalog-revision",
     FED_WREN_PIN.catalogRevision,
+    // This rehearsal runs with the Wren of an earlier plan.
+    "--allow-legacy",
   );
   assert.equal(starter.summary.starterPrefabId, "fed.s.wren");
   const fresh = await client();

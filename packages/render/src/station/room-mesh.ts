@@ -7,6 +7,10 @@ import {
   type StationFurnishWall,
 } from "@sidereal/content/station-furnish";
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
+import {
+  isBehindGlass,
+  stationScreens,
+} from "@sidereal/content/station-screens";
 import { SCREEN_GLASS } from "@sidereal/content/station-screen-glass";
 import { ARMOURY_ROOM, armourySpare } from "@sidereal/sim/station-armoury";
 import { STATION_CHANNEL, stationChannel } from "@sidereal/sim/station-channel";
@@ -25,6 +29,7 @@ import {
   type StationFurniture,
   type StationFurnitureItem,
 } from "./furniture";
+import { overheadRows } from "../gantry-rows";
 import { createInsetNativeBatches } from "../inset-native-batches";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
 import {
@@ -96,7 +101,7 @@ const CEILING_M = 3.5;
  * jambs of the doors. */
 const CORNER_M = { along: 0.0035, up: 0.0015 };
 /** Pieces of the furnishing that one walks below. */
-const DECK_ON_LEGS = /^(gantry|walkway)\.\d/;
+const DECK_ON_LEGS = /^(gantry|walkway|crane)\./;
 
 export interface StationRoomView {
   id: string;
@@ -250,7 +255,7 @@ export function stationSideOfWall(
   return nearest && off(nearest) < 1 ? nearest : undefined;
 }
 
-/** Where the code of the room is printed or a large screen hangs on a wall, in
+/** Where the code of the room is printed or a screen hangs on a wall, in
  * metres along it: there it stays flat, or a pilaster or a vent would hide the
  * letters, and a screen would hang over a hatch or an emergency station. */
 function flatOnWall(
@@ -279,7 +284,7 @@ function flatOnWall(
       .flatMap((print) => span(print.at, print.width / 2 + 0.1, 0.05)),
     ...(furnish?.rooms[room.id] ?? []).flatMap(([piece, x, y]) => {
       const wide = SCREEN_GLASS[piece]?.widthM ?? 0;
-      return wide > 1.5 ? span([x, y], wide / 2 + 0.12, 0.35) : [];
+      return wide > 1 ? span([x, y], wide / 2 + 0.12, 0.35) : [];
     }),
   ];
 }
@@ -373,8 +378,19 @@ export function* stationRoomSteps(
     return meshes;
   };
 
-  const glowOf = (geometry: StationGeometry) =>
-    stationGlowCards(geometry.glows, materials.lampColor, layout.elevationM);
+  // Painted screens under a real one shine no more.
+  const glasses = stationScreens(plan.id).filter((s) => s.room === roomId),
+    glowOf = (geometry: StationGeometry) =>
+      stationGlowCards(
+        glasses.length
+          ? geometry.glows.filter(
+              ({ at: [x, up, y] }) =>
+                !glasses.some((glass) => isBehindGlass(glass, [x, -y, up])),
+            )
+          : geometry.glows,
+        materials.lampColor,
+        layout.elevationM,
+      );
   const interiorSolidOpts: StationGeometryOptions = fromSpace
     ? {}
     : { cullDownward: true };
@@ -564,9 +580,10 @@ export function* stationRoomSteps(
           : [],
       ),
       wallOf = stationFurnishWalls(station.furnish, roomId);
-    for (const [index, row] of (
-      station.furnish?.rooms[roomId] ?? []
-    ).entries()) {
+    for (const [index, row] of [
+      ...(station.furnish?.rooms[roomId] ?? []),
+      ...overheadRows(plan, roomId),
+    ].entries()) {
       const item: StationFurnitureItem = {
           at: wingToStation(wing, [row[1], row[2]]),
           turn,

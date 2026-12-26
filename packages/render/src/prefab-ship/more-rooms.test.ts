@@ -259,6 +259,31 @@ it("the shaders of new rooms, and no others, are built before the rooms are show
   expect(built().filter((shader) => !ready.includes(shader))).toEqual([]);
   for (const shader of draw(false)) used.add(shader);
   expect(ahead.filter((shader) => !used.has(shader))).toEqual([]);
+
+  // A camera outside sees the hull as it is in flight; the player inside does not.
+  const shown = () =>
+    root
+      .getChildMeshes()
+      .filter((mesh) => mesh.isEnabled() && mesh.getTotalVertices() > 0)
+      .map(({ uniqueId }) => uniqueId);
+  draw(false);
+  const closed = new Set(shown());
+  draw(true);
+  const open = shown(),
+    shaders = built();
+  let outside: number[] = [];
+  view.withHullClosed(() => {
+    outside = shown();
+    for (const mesh of root.getChildMeshes())
+      if (mesh.isEnabled()) mesh.isReady(true);
+  });
+  expect(built()).toEqual(shaders);
+  const roof = [...closed].filter((id) => !open.includes(id));
+  expect(roof.length).toBeGreaterThan(0);
+  expect(outside.filter((id) => roof.includes(id)).length).toBeGreaterThan(
+    roof.length * 0.8,
+  );
+  expect(shown()).toEqual(open);
   view.dispose();
 }, 120_000);
 
