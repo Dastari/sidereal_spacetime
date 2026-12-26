@@ -893,19 +893,18 @@ function payOrders(
       ctx,
       order.characterId,
       order.productId,
-      (catalog().get(order.productId)?.name ?? order.productId).toLowerCase(),
+      (
+        catalog().get(stockId(order.productId))?.name ?? order.productId
+      ).toLowerCase() + gradeMark(order.productId),
       parts,
       order.seenMicros,
     );
     noteShipGoodsMade(
       ctx,
       order.characterId,
-      order.productId,
+      stockId(order.productId),
       parts.reduce((sum, { count }) => sum + count, 0) *
-        (recipeOf(catalog(), {
-          target: order.productId,
-          facility: plants[machine]!.facility,
-        })?.output ?? 0),
+        (recipeOf(catalog(), plants[machine]!)?.output ?? 0),
     );
   }
 }

@@ -61,7 +61,7 @@ export function resolveWork(
 ) {
   const [id] = choice.split("|");
   const p = floor.catalog.get(stockId(id));
-  if (!p) throw Error("Unknown product");
+  if (!p) throw Error("This machine cannot make that");
   if (choice === p.id) return undefined;
   const work = workshopProducts(p, limitsAt(floor, lane, skills)).find(
     (candidate) => orderChoice(candidate) === choice,
