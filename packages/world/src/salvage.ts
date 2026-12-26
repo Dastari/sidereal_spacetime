@@ -1995,11 +1995,20 @@ export function visibleSalvageContainers(ctx: ReadContext) {
   if (!canReadGame(ctx)) return [];
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return [];
+  const found = new Map(
+    [...salvageAboard(ctx, actor), ...salvageInSpace(ctx)].map((row) => [
+      row.id,
+      projectSalvage(ctx, row),
+    ]),
+  );
+  return [...found.values()].sort((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  );
+}
 
-  const found = new Map<string, ReturnType<typeof projectSalvage>>();
-  const eva = ctx.db.evaBody?.characterId.find(actor.id);
-
-  if (!eva && actor.shipId) {
+function salvageAboard(ctx: ReadContext, actor: CharacterRow) {
+  const found = [];
+  if (!ctx.db.evaBody?.characterId.find(actor.id) && actor.shipId) {
     const loc = ctx.db.constructionLocation?.characterId.find(actor.id);
     const instance = ctx.db.constructionInstance?.id.find(actor.shipId);
     const hasInstance = Boolean(instance);
@@ -2027,11 +2036,15 @@ export function visibleSalvageContainers(ctx: ReadContext) {
         if (instance && deck && deck.instanceId === instance.id)
           visibility ??= resolveInteriorVisibility(ctx, actor, instance, deck);
         if (visibility && !visibility.isPointVisible(row.x, row.y)) continue;
-        found.set(row.id, projectSalvage(ctx, row));
+        found.push(row);
       }
     }
   }
 
+  return found;
+}
+function salvageInSpace(ctx: ReadContext) {
+  const found = [];
   const origin = ctx.db.worldAdmission ? spaceObserver(ctx) : undefined;
   if (origin) {
     let examined = 0;
@@ -2050,7 +2063,7 @@ export function visibleSalvageContainers(ctx: ReadContext) {
             origin.sees(row) &&
             holdsLoot(ctx, row.containerId)
           )
-            found.set(row.id, projectSalvage(ctx, row));
+            found.push(row);
         } catch {
           continue;
         }
@@ -2058,17 +2071,29 @@ export function visibleSalvageContainers(ctx: ReadContext) {
     }
   }
 
-  return [...found.values()].sort((a, b) =>
-    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
-  );
+  return found;
 }
 
+/** Farther than an arm reaches, so that the contents are there when a person arrives. */
+const CONTENTS_SLACK_M = 2;
 /**
- * Public filtered view: items contained inside salvage containers currently visible
- * to the requesting observer.
+ * Public filtered view: what is inside the salvage a person is close enough to open (#1786). From
+ * farther away, and from inside a ship for salvage in space, only the container is told.
  */
 export function visibleSalvageItems(ctx: ReadContext) {
-  const containers = visibleSalvageContainers(ctx);
+  if (!canReadGame(ctx)) return [];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected) return [];
+  const eva = ctx.db.evaBody?.characterId.find(actor.id),
+    reach =
+      CONTENTS_SLACK_M +
+      (eva ? SALVAGE_LIMITS.maxReachEvaM : SALVAGE_LIMITS.maxReachAboardM),
+    containers = (eva ? salvageInSpace(ctx) : salvageAboard(ctx, actor))
+      .filter((row) => {
+        const at = eva ?? { x: actor.localX, y: actor.localY };
+        return Math.hypot(row.x - at.x, row.y - at.y) <= reach;
+      })
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   if (containers.length === 0) return [];
 
   const out: {
