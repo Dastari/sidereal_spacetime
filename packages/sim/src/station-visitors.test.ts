@@ -1,5 +1,5 @@
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
-import { VISITOR_ROUNDS } from "@sidereal/content/station-rounds";
+import { VISITOR_ROUNDS as ALL_ROUNDS } from "@sidereal/content/station-rounds";
 import { expect, it } from "vitest";
 import { canOccupyDeck } from "./construction-collision";
 import { stationPostPlace, stationPosts } from "./station-posts";
@@ -9,6 +9,8 @@ import { visitorGate, visitorNow, visitorStop } from "./station-visitors";
 import { stationDeckFrame } from "./station-walk";
 
 const station = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
+  // Those of the outpost: `station-outpost.test.ts`.
+  VISITOR_ROUNDS = ALL_ROUNDS.filter(({ planId }) => planId === "keystone"),
   SECOND = 1000;
 
 it("takes visitors around walls and furniture, from one place to the next", () => {

@@ -45,6 +45,30 @@ function coverLengths(reach: number) {
   return [FRONT_M, ...Array.from({ length: n }, () => rest / n)];
 }
 
+/** What is left of the paint of old ships, against that of the floor. */
+const PLATE_PAINTS = [
+  [1, 1, 1],
+  [2.6, 1.5, 0.45],
+  [0.5, 0.95, 2.3],
+  [2.5, 2.5, 2.4],
+  [0.5, 0.5, 0.55],
+  [2.3, 0.6, 0.4],
+  [1.5, 1.5, 1.6],
+] as const;
+/** Paint of a plate of a patched floor: two to four rows are from one ship, and no two that touch
+ * are alike. Always the same for the same place. */
+export function platePaint(row: number, side: 0 | 1, plate: number) {
+  const many = PLATE_PAINTS.length;
+  let from = 0,
+    last = (side * 3 + plate * 2) % many;
+  for (let n = 0; ; n++) {
+    const roll = Math.imul((n + 1) * 73 + side * 37 + plate * 19, 2654435761);
+    from += 2 + ((roll >>> 8) % 3);
+    last = (last + 1 + ((roll >>> 16) % (many - 1))) % many;
+    if (row < from) return PLATE_PAINTS[last]!;
+  }
+}
+
 export function createChannel(
   scene: Scene,
   parent: TransformNode,
@@ -61,7 +85,9 @@ export function createChannel(
     ),
     [lo, hi] = channel.sides,
     middle = (lo + hi) / 2,
-    shut: ChannelGap = [middle, middle];
+    shut: ChannelGap = [middle, middle],
+    patched =
+      plan.rooms.find(({ id }) => id === berth.room)?.floor === "patched";
   /** The front of a cover and what follows it, metres from the front. */
   const lengths = coverLengths((hi - lo) / 2);
   let covers: BerthRow[] = [],
@@ -181,7 +207,9 @@ export function createChannel(
     let from = 0;
     covers.forEach((cover, i) => {
       const length = lengths[i]!,
-        out = new Float32Array(now.length * 32);
+        out = new Float32Array(now.length * 32),
+        // The edge keeps its stripes.
+        paints = patched ? new Float32Array(now.length * 8) : undefined;
       let drawn = 0;
       now.forEach((gap, row) => {
         for (const side of [0, 1] as const) {
@@ -193,6 +221,10 @@ export function createChannel(
             // Turned a quarter: along the row, up, and to the middle.
             o = drawn * 16;
           if (size < 0.01) continue;
+          paints?.set(
+            [...(i ? platePaint(row, side, i) : [1, 1, 1]), 1],
+            drawn * 4,
+          );
           drawn++;
           out[o + 2] = -sign;
           out[o + 5] = 1;
@@ -202,7 +234,7 @@ export function createChannel(
           out[o + 15] = 1;
         }
       });
-      cover.set(out.slice(0, drawn * 16));
+      cover.set(out.slice(0, drawn * 16), paints?.slice(0, drawn * 4));
       from += length;
     });
     // The hull keeps the light of the lamps from the floor under it.
