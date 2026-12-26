@@ -41,6 +41,7 @@ import {
   type PlumeShell,
 } from "./drive-technology";
 import { fogShine } from "../environment/fog-shine";
+import { fogStir } from "../environment/fog-stir";
 import { engineLight } from "../structure/switch";
 import {
   EMBER_DENSITY,
@@ -873,14 +874,19 @@ export function createShipExhaust(
     ember = 0;
   const puff = cold.emissiveColor.clone();
   const shine = fogShine(scene),
-    middle = new Vector3();
+    stir = fogStir(scene),
+    middle = new Vector3(),
+    blown = new Vector3();
   /** One light for all main engines of the ship, behind them. */
   function shineIntoFog(jets: readonly ExhaustJet[]) {
     let x = 0,
       y = 0,
       z = 0,
       sum = 0,
-      size = 0;
+      size = 0,
+      toX = 0,
+      toZ = 0,
+      wide = 0;
     for (const j of jets) {
       if (j.kind === "rcs" || !(j.throttle > EXHAUST_VISIBLE_THROTTLE))
         continue;
@@ -891,10 +897,27 @@ export function createShipExhaust(
       z -= (j.nozzleY + j.exhaustY * back) * w;
       sum += w;
       size += w;
+      toX += j.exhaustX * w;
+      toZ -= j.exhaustY * w;
+      wide = Math.max(wide, Math.abs(j.nozzleX) + j.radius);
     }
     if (!sum) return;
     middle.set(x / sum, y / sum, z / sum);
     Vector3.TransformCoordinatesToRef(middle, root.getWorldMatrix(), middle);
+    if (stir.on) {
+      // All of them blow the fog back as one stream, as wide as they stand.
+      blown.set(toX / sum, 0, toZ / sum);
+      Vector3.TransformNormalToRef(blown, root.getWorldMatrix(), blown);
+      const force = Math.min(1, Math.sqrt(size) / 2),
+        far = 8 + 22 * force;
+      stir.jet(
+        ...([middle.x, middle.z] as const),
+        ...([middle.x + blown.x * far, middle.z + blown.z * far] as const),
+        Math.min(9, 1.5 + wide * 0.8),
+        (10 + 18 * force) * (1 - 0.8 * ember),
+        (0.35 + 0.65 * force) * (1 - ember),
+      );
+    }
     const c = hot.emissiveColor,
       top = Math.max(0.001, c.r, c.g, c.b);
     shine.add(

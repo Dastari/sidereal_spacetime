@@ -1,3 +1,4 @@
+import { gradeMark } from "@sidereal/content/material-stock";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { STATION_HAULS } from "@sidereal/content/station-hauls";
 import { drawInventoryIcon } from "./inventory";
@@ -24,6 +25,7 @@ export interface FreightView extends ShopFront {
     readonly id: string;
     readonly definition: InventoryDefinition;
     readonly quantity: number;
+    readonly grade?: number;
   }[];
   /** Sealed crates for other stations, and those of the player on the way (#1438). */
   readonly hauls: readonly ShopOrder[];
@@ -170,7 +172,7 @@ export function createFreightWindow(
       : (view.closed ?? (view.ship ? undefined : "No ship docked"));
     const h = controlHeight(ui, "md");
     list.draw(area, (page) => {
-      view.goods.forEach(({ id, definition: d, quantity }, i) => {
+      view.goods.forEach(({ id, definition: d, quantity, grade }, i) => {
         const row = {
           x: page.x,
           y: page.y + i * (ROW + 8),
@@ -189,7 +191,8 @@ export function createFreightWindow(
         const width = row.w - ROW - button - 24;
         drawText(
           ui,
-          quantity > 1 ? `${quantity} × ${d.name}` : d.name,
+          (quantity > 1 ? `${quantity} × ${d.name}` : d.name) +
+            gradeMark(d.id, grade),
           text,
           row.y + 15,
           { name: true, size: 16, color: palette.text, width },

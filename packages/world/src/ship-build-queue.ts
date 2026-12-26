@@ -497,7 +497,11 @@ export function availableMaterialSources(
     add(id, "station", n);
   if (stationId) {
     for (const row of ctx.db.stationFreight.by_character.filter(actorId)) {
-      if (row.stationId === stationId && row.quality === COMMON)
+      if (
+        row.stationId === stationId &&
+        row.quality === COMMON &&
+        (row.grade ?? 1) === 1
+      )
         add(row.definitionId, "station", row.quantity);
     }
   }
@@ -511,7 +515,7 @@ export function availableMaterialSources(
     if (!c || c.kind !== "grid") return;
     seen.add(containerId);
     for (const item of ctx.db.inventoryItem.by_container.filter(containerId)) {
-      if (item.equipmentSlot) continue;
+      if (item.equipmentSlot || (item.grade ?? 1) !== 1) continue;
       if ([...ctx.db.inventoryContainer.by_parent_item.filter(item.id)].length)
         continue;
       count(item.definitionId, item.quantity ?? 1);
@@ -544,13 +548,17 @@ export function availableMaterials(
   // Station storage counts while docked.
   if (stationId) {
     for (const row of ctx.db.stationFreight.by_character.filter(actorId)) {
-      if (row.stationId === stationId && row.quality === COMMON)
+      if (
+        row.stationId === stationId &&
+        row.quality === COMMON &&
+        (row.grade ?? 1) === 1
+      )
         add(row.definitionId, row.quantity);
     }
   }
   for (const { id } of sourceContainers(ctx.db, actorId, shipId)) {
     for (const item of ctx.db.inventoryItem.by_container.filter(id)) {
-      if (item.equipmentSlot) continue;
+      if (item.equipmentSlot || (item.grade ?? 1) !== 1) continue;
       if ([...ctx.db.inventoryContainer.by_parent_item.filter(item.id)].length)
         continue;
       add(item.definitionId, item.quantity ?? 1);
@@ -693,6 +701,7 @@ export function reserveAvailableMaterials(
         .filter(
           (i) =>
             i.definitionId === definitionId &&
+            (i.grade ?? 1) === 1 &&
             !i.equipmentSlot &&
             ![...ctx.db.inventoryContainer.by_parent_item.filter(i.id)].length,
         )
@@ -1122,7 +1131,7 @@ export function planContainerReturn(
       boxes.push({ x: item.x, y: item.y, w, h });
       const qty = item.quantity ?? 1;
       usedMassKg += (d?.massKg ?? 0) * qty;
-      if (!item.equipmentSlot && joins(item.id)) {
+      if (!item.equipmentSlot && (item.grade ?? 1) === 1 && joins(item.id)) {
         stacks.push({
           id: item.id,
           definitionId: item.definitionId,
@@ -1314,6 +1323,7 @@ export function putGoods(
       const itemId = ctx.newUuidV4().toString();
       defs.stage(itemId, op.definitionId);
       ctx.db.inventoryItem.insert({
+        grade: 1,
         id: itemId,
         characterId: op.isShip ? "" : actor.id,
         definitionId: op.definitionId,

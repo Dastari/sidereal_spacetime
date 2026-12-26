@@ -63,7 +63,16 @@ export async function assetList(root) {
               .digest("hex")
               .slice(0, ASSET_HASH_DIGITS),
           ];
-      (list[`/${folder}`] ??= {})[entry.name] = [packed, raw, ...hash];
+      const files = (list[`/${folder}`] ??= {});
+      // Fleet URLs already contain the full digest. Shorten only the lookup
+      // key, keeping the exact filename for collisions and the real hash for ?v=.
+      const short =
+        folder === "assets/ship-components/fleet/plain" &&
+        /^[a-f0-9]{64}\.bin$/.test(entry.name) &&
+        entry.name.slice(0, 12);
+      const key =
+        short && !names.has(short) && !files[short] ? short : entry.name;
+      files[key] = [packed, raw, ...hash];
     }
   }
   for (const folder of FOLDERS) await walk(folder);

@@ -57,6 +57,7 @@ const unitsOf = (item: Item) => item.quantity ?? 1;
 
 /** Their own goods: no free test items, nothing bound, nothing lent for a quest. */
 const canGo = (ctx: Pick<ReadContext, "db">, item: Item) =>
+  (item.grade ?? 1) === 1 &&
   !item.equipmentSlot &&
   !isTestCopy(ctx, item.id) &&
   !ctx.db.itemBinding?.itemId.find(item.id) &&

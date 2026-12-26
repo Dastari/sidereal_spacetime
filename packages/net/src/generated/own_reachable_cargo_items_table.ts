@@ -18,5 +18,6 @@ export default __t.row({
   y: __t.i32(),
   rotated: __t.bool(),
   quantity: __t.u32(),
+  grade: __t.u8(),
   revision: __t.u64(),
 });
