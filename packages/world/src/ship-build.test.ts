@@ -45,6 +45,7 @@ import {
   type ShipsAtCounter,
 } from "@sidereal/sim/ship-build-quote";
 import { publishedShipExterior } from "./shared-world-views";
+import { flyDraft } from "./draft-flight";
 import { shipsAtCounter, upgradeChangedShip } from "./ship-build";
 import { isCompartmentSealed, ownShipAtmosphere } from "./compartment-pressure";
 import { shipFeatureQualified } from "./ship-feature-qualification";
@@ -213,6 +214,90 @@ it("tells the window which ship it can change", () => {
     }),
   );
 }, 120_000);
+
+it("keeps the draft at a private helm and leaves no goods, progress or rows", () => {
+  const other = world.connectDevPlayer("other-builder");
+  const pilot = <T>(fn: (ctx: any) => T) =>
+    world.harness.withReducerTx(session.auth, fn);
+  const trialId = "try-a-change",
+    args = { ...request(LOCKERS), startId: "", trialId };
+  const begin = () => pilot((ctx) => worldModule.startDraftFlight(ctx, args));
+  const input = {
+    trialId,
+    throttle: 0,
+    turn: 0,
+    fire: true,
+    target: 0,
+    aimX: 0,
+    aimY: 0,
+    boost: false,
+    cruise: false,
+  };
+  const before = () =>
+    JSON.stringify(
+      [
+        state(),
+        ...[
+          "character",
+          "stationVisit",
+          "characterVitals",
+          "inventoryItem",
+          "shipAmmoSpent",
+          "characterProgress",
+          "characterSkill",
+          "characterQuest",
+          "shipWorldMotion",
+          "stationBerthClaim",
+        ].map((t) => [...db()[t].iter()]),
+      ],
+      (_, v) => (typeof v === "bigint" ? String(v) : v),
+    );
+  const initial = before();
+  const clean = () => {
+    expect(db().draftFlight.count()).toBe(0n);
+    expect(db().draftFlightState.count()).toBe(0n);
+    expect(before()).toEqual(initial);
+  };
+  begin();
+  expect(() => begin()).toThrow(/other flight/);
+  expect(
+    JSON.parse(
+      world.harness.withReducerTx(other.auth, (ctx) => flyDraft(ctx, input)),
+    ),
+  ).toEqual({ end: "Flight ended" });
+  const fire = () => JSON.parse(pilot((ctx) => flyDraft(ctx, input)));
+  const start = fire();
+  for (let i = 0; i < 10; i++) {
+    world.advanceMicros(100_000n);
+    fire();
+  }
+  expect(fire().rounds).toBeLessThan(start.rounds);
+  expect(before()).toEqual(initial);
+  pilot((ctx) => worldModule.leaveDraftFlight(ctx, { trialId }));
+  clean();
+  begin();
+  let end;
+  for (let i = 0; i < 160 && !end; i++) {
+    world.advanceMicros(250_000n);
+    end = JSON.parse(
+      pilot((ctx) => flyDraft(ctx, { ...input, throttle: 1, fire: false })),
+    ).end;
+  }
+  expect(end).toContain("destroyed");
+  clean();
+  begin();
+  const [wake] = db().draftFlight.iter();
+  world.advanceMicros(11_000_000n);
+  operator((ctx) => worldModule.expireDraftFlight(ctx, { wake }));
+  clean();
+  begin();
+  world.disconnectPlayer(session);
+  expect(db().draftFlight.count()).toBe(0n);
+  expect(db().draftFlightState.count()).toBe(0n);
+  session = world.reconnectDevPlayer(session);
+  world.enterPlayer(session, "Builder");
+  expect(answer().ships[0]?.shipId).toBe(S);
+});
 
 it("refuses, and then nothing has changed at all", () => {
   const before = state();

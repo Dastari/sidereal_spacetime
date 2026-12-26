@@ -138,24 +138,15 @@ const dockOf = (
   return { dock: shipDockProfile(eva, ship.sizeClass), radiusM: eva.radiusM };
 };
 
-export function startNewShip(
+/** Check a new design at this station before taking any goods or creating a ship. */
+export function checkedNewDesign(
   ctx: Context,
-  args: { startId: string; commandsJson: string; operationId: string },
+  actor: Actor,
+  stationId: string,
+  startId: string,
+  commandsJson: string,
 ) {
-  const { db } = ctx,
-    actor = connectedActor(ctx),
-    { startId, commandsJson } = args,
-    operationId = OPERATION + args.operationId,
-    request = JSON.stringify([startId, commandsJson]),
-    receipt = checkStationReceipt(ctx, actor.id, operationId, request);
-  if (receipt.replay) return;
-  if (shipBuildMode(db) !== "queue")
-    fail("Drones do not build ships on this server");
-  const { place, shop } = servedAt(ctx, actor, SHIP_BUILD_SHOP_ID),
-    { stationId } = place;
-  requireOpen(ctx, place, shop);
-  if (newShipOf(db, actor.id)) fail("Your last new ship is still being built");
-  requirePlaceForShip(ctx, actor);
+  const { db } = ctx;
   const host = db.stationPlanHost.stationId.find(stationId),
     plan = host && stationStructureFor(db, host)?.plan;
   if (!host || !plan) fail("This station has no berths");
@@ -176,6 +167,34 @@ export function startNewShip(
   if (!shipBerths(plan).some(({ id }) => fitBerth(plan, id, dock).ok))
     fail("No berth of this station is large enough for this ship");
 
+  return { start, ship, pin, catalog, commands };
+}
+
+export function startNewShip(
+  ctx: Context,
+  args: { startId: string; commandsJson: string; operationId: string },
+) {
+  const { db } = ctx,
+    actor = connectedActor(ctx),
+    { startId, commandsJson } = args,
+    operationId = OPERATION + args.operationId,
+    request = JSON.stringify([startId, commandsJson]),
+    receipt = checkStationReceipt(ctx, actor.id, operationId, request);
+  if (receipt.replay) return;
+  if (shipBuildMode(db) !== "queue")
+    fail("Drones do not build ships on this server");
+  const { place, shop } = servedAt(ctx, actor, SHIP_BUILD_SHOP_ID),
+    { stationId } = place;
+  requireOpen(ctx, place, shop);
+  if (newShipOf(db, actor.id)) fail("Your last new ship is still being built");
+  requirePlaceForShip(ctx, actor);
+  const { start, ship, pin, catalog, commands } = checkedNewDesign(
+    ctx,
+    actor,
+    stationId,
+    startId,
+    commandsJson,
+  );
   const shipId = ctx.newUuidV4().toString(),
     available = availableMaterials(ctx, actor.id, shipId, stationId),
     { required } = buildOrderMaterials(
