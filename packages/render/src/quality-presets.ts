@@ -105,7 +105,7 @@ export const QUALITY: Readonly<Record<Preset, Readonly<RenderQuality>>> = {
     renderScale: 0.67,
     shadows: 1,
     lamps: 2,
-    fogMotion: "off",
+    fogMotion: "low",
     fogDetail: false,
     fogSamples: 7,
     sky: false,
