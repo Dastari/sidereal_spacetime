@@ -40,15 +40,16 @@ type Meter = {
   max?: number;
 };
 
-/** Both sides of the join must be present in the current actor's reachable
- * projections. A distance or permission change need not bump inventory revision. */
-export function hasNearbyEvaGear(state?: InventoryState) {
-  if (!state?.containers.some((c) => c.scopedCargo)) return false;
+/** The storage in reach that holds a missing part of the suit. Both sides of the
+ * join must be present in the current actor's reachable projections. A distance or
+ * permission change need not bump inventory revision. */
+export function nearbyEvaGear(state?: InventoryState): string | undefined {
+  if (!state?.containers.some((c) => c.scopedCargo)) return undefined;
   const worn = state.items
     .filter((i) => i.equipmentSlot)
     .map((i) => ({ slot: i.equipmentSlot, id: i.definitionId }));
   const { missing } = evaSuitCheck(worn);
-  if (!missing.length) return false;
+  if (!missing.length) return undefined;
   const lockers = new Set(
     state.containers
       .filter(
@@ -59,29 +60,23 @@ export function hasNearbyEvaGear(state?: InventoryState) {
       )
       .map((c) => c.id),
   );
-  return state.items.some(
+  return state.items.find(
     (i) =>
       !i.equipmentSlot &&
       lockers.has(i.containerId) &&
       !!itemDefinitionOf(i)?.equipSlot &&
       evaPieceHelps(i.definitionId, worn),
-  );
+  )?.containerId;
 }
 
 export function drawEvaLockerHint(ui: CanvasUI, r: Rect, open: () => void) {
   drawButton(
     ui,
     "nearby-eva-gear",
-    r.w >= 250 ? "EVA gear in reach · Equipment" : "EVA gear in reach",
+    r.w >= 250 ? "EVA gear in reach · Open" : "EVA gear in reach",
     r,
     open,
-    {
-      hint: { action: "character" },
-      a11y: {
-        description:
-          "Open Character, then Equipment, to equip nearby suit parts.",
-      },
-    },
+    { a11y: { description: "Open the storage with the missing suit parts." } },
   );
 }
 

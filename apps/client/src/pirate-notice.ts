@@ -143,7 +143,9 @@ export function pirateNotice(
       return {
         title: "Pirate ship",
         lines: [
-          `It watches you. Here it takes cargo only from level ${row.fromLevel} on.`,
+          row.tooSmall
+            ? "It watches you. It takes no cargo from a ship this small."
+            : `It watches you. Here it takes cargo only from level ${row.fromLevel} on.`,
           "If you shoot at it, it shoots back.",
           ...place,
         ],

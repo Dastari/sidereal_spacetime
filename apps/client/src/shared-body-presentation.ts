@@ -99,6 +99,18 @@ export function bodyDisplayName(body: {
       .join(" ")
   );
 }
+/** So far a star radiates, and how strongly. */
+function radiationOf(body: {
+  kind: string;
+  appearance?: string;
+  star?: StarTraits;
+}) {
+  const own =
+    body.kind === "star"
+      ? starRadiation(body.appearance, body.star)
+      : undefined;
+  return own ? { radiationM: own.reachM, radiationPerS: own.perS } : {};
+}
 export function bodyDestinations(
   bodies: readonly {
     id: string;
@@ -123,9 +135,6 @@ export function bodyDestinations(
       x: body.x,
       y: body.y,
       name: bodyDisplayName(body),
-      radiationM:
-        body.kind === "star"
-          ? starRadiation(body.appearance, body.star)?.reachM
-          : undefined,
+      ...radiationOf(body),
     }));
 }
