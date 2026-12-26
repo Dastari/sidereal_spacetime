@@ -1,4 +1,4 @@
-import { sharedByModels, takeTurns } from "../appear-fade";
+import { appearFades, sharedByModels, takeTurns } from "../appear-fade";
 import { remoteJointMotion, splitRemoteJoints } from "./remote-joints";
 import { formationLights } from "./formation-lights";
 import type { ExhaustJet } from "./exhaust";
@@ -672,7 +672,9 @@ export function formationBank<T extends { mesh: Mesh }>(
           // Preserve the baked silhouette below the access/door tier as well.
           // Past the readable range the single painted instance takes over.
           const visible = level === "proxy" && !!coarse && !!relief && px > 0;
-          if (visible !== shellVisible) {
+          // On its way out it stays as it is.
+          const goes = coarse && appearFades(scene)?.leaving(coarse);
+          if (visible !== shellVisible && !goes) {
             shellVisible = visible;
             if (visible && !shell && coarse && relief) {
               shell = new TransformNode(full.name + ":shell", scene);

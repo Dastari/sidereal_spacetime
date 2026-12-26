@@ -33,7 +33,10 @@ const SHIP = "fed.s.wren",
     ...{ center: { x: 0, y: 0, height: 0 }, radius: 1e9 },
     ...{ backgroundId: "deep-space", fields: [] },
     ambience: {
-      fog: { density: 0.75, color: [0.78, 0.84, 0.9], glow: [0.5, 0.55, 0.6] },
+      fog: {
+        ...{ density: 1, color: [0.85, 0.9, 0.95], glow: [1, 1, 1] },
+        ...{ clearM: 20, reachM: 160, lanes: 0 },
+      },
     },
   };
 /** What is there before, and what comes: `at` 0, 60 is ahead of the own ship. */
@@ -83,6 +86,11 @@ try {
   session.on((m) => {
     if (m.method === "Runtime.exceptionThrown")
       console.error(m.params.exceptionDetails.exception?.description);
+    if (
+      m.method === "Runtime.consoleAPICalled" &&
+      /^(warning|error)$/.test(m.params.type)
+    )
+      console.error(m.params.args.map((a) => a.value ?? "").join(" "));
   });
   await page("Runtime.enable");
   await page("Page.enable");
@@ -171,9 +179,14 @@ try {
         m.show();
       })()`);
   const wanted = (name) => !only || only.includes(name);
-  for (const [name, thing] of Object.entries(THINGS)) {
-    if (!wanted(name)) continue;
-    for (const light of [false, true])
+  // First all in the dark: the fog takes some time to go.
+  for (const light of [false, true]) {
+    if (light && Object.keys(THINGS).some(wanted)) {
+      await set({ camera: THINGS.ship.camera }, light);
+      await run("clock.pass(6000, 100)");
+    }
+    for (const [name, thing] of Object.entries(THINGS)) {
+      if (!wanted(name)) continue;
       for (const way of ["in", "out"]) {
         const empty = { camera: thing.camera };
         await set(way === "in" ? empty : thing, light);
@@ -190,6 +203,7 @@ try {
         }
         console.log(name, light ? "light" : "dark", way);
       }
+    }
   }
   /** `moment(t)`: what is there at a time, as code of the page. */
   const film = async (name, seconds, moment) => {
@@ -270,18 +284,22 @@ try {
         })),
         engine = __scene.getEngine(),
         median = (all) => all.sort((a, b) => a - b)[all.length >> 1],
+        // Of each picture: the time until the next one, and the work of the page itself without the graphics card.
         times = (n) => new Promise((done) => {
-          const all = [];
-          let last;
+          const all = [], work = [];
+          let last, from;
+          const before = __scene.onBeforeAnimationsObservable.add(() => void (from = performance.now()));
           const o = __scene.onAfterRenderObservable.add(() => {
             const now = performance.now();
-            if (last !== undefined) all.push(now - last);
+            if (last !== undefined) all.push(now - last), work.push(now - from);
             last = now;
             if (all.length < n) return;
             __scene.onAfterRenderObservable.remove(o);
-            done(median(all));
+            __scene.onBeforeAnimationsObservable.remove(before);
+            done({ frame: all.map(Math.round), page: work.map((ms) => +ms.toFixed(1)) });
           });
-        });
+        }),
+        middle = ({ frame, page }) => ({ frame: median(frame), page: median(page) });
       m.region = undefined;
       m.piles = [];
       m.bodies = [];
@@ -300,18 +318,18 @@ try {
         built += Object.keys(engine._compiledEffects ?? {}).length > before;
         return made;
       };
-      const rest = await times(40);
+      const rest = middle(await times(24));
+      const drawCalls = engine._drawCalls?.current;
       const during = [];
       for (let round = 0; round < 4; round++) {
         m.others = round % 2 ? fleet : fleet.slice(0, 10);
         m.show();
-        during.push(await times(6));
-        await times(12);
+        during.push(await times(16));
       }
       engine.createEffect = create;
       return {
         api: engine.name, meshes: __scene.getActiveMeshes().length,
-        restMs: rest, duringMs: during, shadersBuilt: built,
+        drawCalls, rest, during, shadersBuilt: built,
       };
     })()`);
     writeFileSync(join(out, "cost.json"), JSON.stringify(costs, null, 2));

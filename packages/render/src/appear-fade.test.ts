@@ -106,6 +106,21 @@ describe("coming into and going out of view", () => {
     pass(APPEAR_MS);
     expect([near.isEnabled(), far.isEnabled()]).toEqual([false, true]);
     expect(share(far)).toBe(1);
+    // A change inside of a model that takes turns itself is done at once: it would tear holes.
+    const [plain, fine] = ["plain", "fine"].map((name) => {
+      const node = new TransformNode(name, scene);
+      node.parent = near;
+      return node;
+    });
+    fine!.setEnabled(false);
+    takeTurns(far, near);
+    takeTurns(plain, fine);
+    expect([plain!.isEnabled(false), fine!.isEnabled(false)]).toEqual([
+      false,
+      true,
+    ]);
+    takeTurns(near, far);
+    pass(APPEAR_MS);
     // A model of a thing that comes into view itself has at most the share of that thing.
     fades.leave(root, () => {});
     takeTurns(far, near);
