@@ -3058,15 +3058,13 @@ async function buildWorld(
         ? walkCommand.sprint && !state.crouched
         : !!state.sprinting;
     blend += ((cameraInterior ? 1 : 0) - blend) * transition;
-    // On a slow renderer the wall clock can run out several pictures
-    // before the camera finishes crossing the hull. Release on a frame
-    // boundary, once the same blend used by the lighting has settled.
-    if (
-      resumePlanetShaders &&
-      frameStarted >= resumePlanetShaders &&
-      Math.abs((cameraInterior ? 1 : 0) - blend) < 0.001
-    )
-      resumePlanetShaders = 0;
+    // Count quiet time from the end of the camera movement. On a slow
+    // renderer the whole grace period can pass while crossing the hull.
+    if (resumePlanetShaders) {
+      if (Math.abs((cameraInterior ? 1 : 0) - blend) >= 0.001)
+        resumePlanetShaders = frameStarted + QUIET_MS;
+      else if (frameStarted >= resumePlanetShaders) resumePlanetShaders = 0;
+    }
     // Even an identical Babylon vector write dirties the entire ship hierarchy.
     const turning = shipRoot.rotation.y !== displayed.heading;
     if (turning) shipRoot.rotation.y = displayed.heading;
@@ -4533,8 +4531,10 @@ async function buildWorld(
           ? (value.loaded as StationVessel)
           : undefined;
     if (!vessel || !doorstep || firstFrame) return (stationAhead = undefined);
-    if (stationAhead?.vessel !== vessel)
+    if (stationAhead?.vessel !== vessel) {
       stationAhead = createStationAhead(vessel, value!.root);
+      remoteShips?.prepareLanded();
+    }
     // Signs keep the way they are turned when they are made.
     aheadFrame.rotation.y = doorstep.heading;
     if (stationAhead.step(doorstep, camera, engine.getDeltaTime() / 1000)) {
@@ -5636,14 +5636,15 @@ async function buildWorld(
         ? stationVessel?.noticed()
         : undefined,
     update(next: SceneState) {
-      // A WebGL link can block for seconds even on an invisible planet.
-      // Give the hatch and the handover the first frames. An exterior door
+      // Even a hidden planet can link a program or allocate a shadow map.
+      // Give the helm, hatch and handover the first frames. An exterior door
       // left open must never hold up the next planet indefinitely (#1904).
       if (
         !firstFrame &&
-        !engine.isWebGPU &&
         ((next.shipLogic?.outerOpen && !state.shipLogic?.outerOpen) ||
-          !!state.eva !== !!next.eva)
+          !!state.eva !== !!next.eva ||
+          !!next.seated !== !!state.seated ||
+          next.interior !== state.interior)
       )
         resumePlanetShaders = performance.now() + QUIET_MS;
       if (!firstFrame && vesselPresented && state.interior && !next.eva) {
