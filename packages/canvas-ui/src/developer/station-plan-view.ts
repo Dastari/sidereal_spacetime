@@ -143,13 +143,16 @@ function otherWings(
   });
 }
 
+/** What "show all" fits: the wing, and of the others what stands within 16 m,
+ * so a small wing stays large enough to work in. */
 const around = (
   [x0, y0, x1, y1]: StationRect,
   lines: readonly MapLine[],
 ): StationRect => {
-  const at = lines.flatMap(({ points }) => points),
-    x = at.map((p) => p[0]),
-    y = at.map((p) => p[1]);
+  const near = 16,
+    at = lines.flatMap(({ points }) => points),
+    x = at.map((p) => clamp(p[0], x0 - near, x1 + near)),
+    y = at.map((p) => clamp(p[1], y0 - near, y1 + near));
   return [
     Math.min(x0, ...x),
     Math.min(y0, ...y),

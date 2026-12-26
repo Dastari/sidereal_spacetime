@@ -112,7 +112,7 @@ describe("DeveloperVessels", () => {
     );
   });
 
-  test("a new wing stays open when a frame comes without it, and the plan makes room for all wings", () => {
+  test("a new wing stays open when a frame comes without it, and is shown large", () => {
     const f = kitFixture(936, 520),
       view = createDeveloperStationPlanView(f.ui, "plan"),
       base = KEYSTONE_PLAN.rooms.find((r) => r.id === "wharf")!,
@@ -158,9 +158,9 @@ describe("DeveloperVessels", () => {
     expect(show(KEYSTONE_PLAN)).toBe(main);
     const alone = view.near;
     expect(show(withWing)).toBe("far");
-    // Seen from a small wing, the whole station still fits.
+    // The open wing is large, with some of the station around it.
     show(withWing);
-    expect(view.near).toBeGreaterThan(alone);
+    expect(view.near).toBeLessThan(alone);
     expect(show(KEYSTONE_PLAN)).toBe(main);
     expect(show(withWing)).toBe("far");
   });
