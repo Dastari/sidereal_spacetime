@@ -31,7 +31,8 @@ const rank = {
   waypoint: 0,
   selection: 1,
   objective: 2,
-  target: 3,
+  threat: 3,
+  target: 4,
 };
 const MIN_SIDE = 26;
 const EDGE = 6;
@@ -59,6 +60,7 @@ export function resolveMarkers(
         ...high,
         position: high.position ?? low.position,
         vitals: high.vitals ?? low.vitals,
+        lines: high.lines ?? low.lines,
       };
     }
   }

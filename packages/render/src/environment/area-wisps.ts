@@ -55,14 +55,16 @@ void main(){
  vec4 big=texture2DLodEXT(areaNoise,p+place.zw,0.);
  vec4 small=texture2DLodEXT(areaNoise,p*4.-place.zw*2.6,0.);
  vec2 curl=(big.rg-.5)*.42+(small.rg-.5)*.30;
+ // Their end is as torn as they are, not a circle.
+ there*=smoothstep(.05,.55,there+(small.r-.5)*1.3+(big.b-.5)*.8);
  // Two layers of drawn out strands, which pass each other.
  vec2 along=vec2(p.x*1.7+p.y*1.25,p.y*6.-p.x*4.5);
  float one=texture2DLodEXT(areaNoise,along+curl+vec2(-place.w,place.z)*3.7+.29,0.).g;
  float two=texture2DLodEXT(areaNoise,vec2(p.x*2.4+p.y*1.7,p.y*7.2-p.x*5.4)-curl*1.4+vec2(place.z,-place.w)*2.9+.61,0.).b;
  one=1.-abs(one*2.-1.);two=1.-abs(two*2.-1.);
- float strand=smoothstep(.66,.98,one)*.62+smoothstep(.72,.98,two)*.48;
+ float strand=smoothstep(.5,.98,one)*.62+smoothstep(.72,.98,two)*.48;
  float veil=smoothstep(.34,.66,small.b*.6+big.b*.4);
- float a=min(.46,strand*(.35+.65*veil)+veil*.07)*there;
+ float a=min(.55,1.5*strand*(.35+.65*veil)+veil*.10)*there;
  if(a<.004)discard;
  gl_FragColor=vec4((glow*(.55+.75*strand)+strike*how.w*.34)*a,a);
 }`;

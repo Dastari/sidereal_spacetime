@@ -19,7 +19,6 @@ import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
 import { WILD_GATES } from "@sidereal/content/wild-gates";
 import { canNavigate, ROCK_ROOM_M } from "@sidereal/sim/autopilot";
 import { shipToWorld } from "@sidereal/sim/eva";
-import { levelProgress } from "@sidereal/sim/progression";
 import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
 import {
   planToShipMetres,
@@ -46,10 +45,11 @@ import { isDead, isShipDestroyed } from "./combat-damage";
 import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
 import { deleteRows, forgetMoments, shipRows } from "./developer-rows";
 import { cratesOnGrid } from "./grid-storage";
+import { levelAboard } from "./crew-level";
 import { armCrewShip } from "./crew-ship-rounds";
 import type world from "./index";
 import type { pirateBase, pirateShip } from "./pirate-tables";
-import { helmMounts, isHelmBroken } from "./helm-damage";
+import { helmMounts, isHelmBroken, isHelpless } from "./helm-damage";
 import { installPrefabShip, prepareShipDesign } from "./prefab-ship-authority";
 import { settleShipLoss } from "./ship-lost";
 import { forgetShipParts } from "./ship-parts-kept";
@@ -257,16 +257,6 @@ function carriesCargo({ db }: Context, shipId: string) {
   return false;
 }
 
-/** The highest level aboard. */
-function levelAboard({ db }: Context, shipId: string) {
-  let most = 0;
-  for (const { id } of db.character.by_ship.filter(shipId))
-    most = Math.max(
-      most,
-      Number(db.characterProgress.characterId.find(id)?.experience ?? 0n),
-    );
-  return levelProgress(most).level;
-}
 /** Supply ships with their goods still aboard (#1441). To a pirate they are ships like any other. */
 function supplyShips(db: Context["db"], systemId: string) {
   const found = new Map<string, ShipMotionRow>();
@@ -390,9 +380,9 @@ export function captainsAtTheHelm(ctx: Context) {
       const target = row.targetShipId
         ? shipMotionOf<ShipMotionRow>(db, row.targetShipId)
         : undefined;
-      if (!target || row.stage === "patrol")
-        return patrolSteering(ship, base, envelope, round);
-      const warns = row.stage === "warning";
+      if (!target) return patrolSteering(ship, base, envelope, round);
+      // On patrol with a target it comes nearer, to where it can speak.
+      const warns = row.stage !== "attack";
       return facePast(
         ship,
         target,
@@ -523,8 +513,8 @@ function think(
       quietPlace(db, ship.systemId, other) ||
       isShipLockedInTransit(db, id) ||
       isShipDestroyed(ctx, id) ||
-      // It can neither steer nor shoot: that is enough.
-      isHelmBroken(db, id) ||
+      // That is enough.
+      isHelpless(db, id) ||
       (far > CAPTAIN.seesM &&
         !current &&
         !shotFirst &&
@@ -535,7 +525,7 @@ function think(
       base.fromLevel &&
       !shotFirst &&
       !loaded.has(id) &&
-      levelAboard(ctx, id) < base.fromLevel
+      (levelAboard(ctx, id) ?? 0) < base.fromLevel
     )
       return [];
     const cargo = loaded.has(id) || carriesCargo(ctx, id);
@@ -544,7 +534,9 @@ function think(
     if (!theirs.some((p) => p.works)) return [];
     parts.set(id, theirs);
     const rank = (shotFirst ? 0 : 2) + (current ? 0 : 1);
-    return [{ id, far, cargo, shotFirst, rank }];
+    // A supply ship hears it from afar: nobody aboard has to see who speaks.
+    const inSight = far <= CAPTAIN.seesM || loaded.has(id);
+    return [{ id, far, cargo, shotFirst, inSight, rank }];
   });
   candidates.sort((a, b) => a.rank - b.rank || a.far - b.far);
   const target = candidates[0],
@@ -570,11 +562,10 @@ function think(
       });
   // It flees from the one it fought last, and that one reads that it is beaten.
   const targetShipId =
-      stage === "patrol"
-        ? ""
-        : stage === "leaving" || stage === "beaten"
-          ? row.targetShipId || shooter
-          : target!.id,
+      stage === "leaving" || stage === "beaten"
+        ? // Whom it only came nearer to never heard of it.
+          (row.stage !== "patrol" && row.targetShipId) || shooter
+        : (target?.id ?? ""),
     aimAt =
       stage === "attack"
         ? (partToAimAt(
@@ -776,7 +767,10 @@ export function ownPirateNotices(ctx: ReadContext) {
           .map((pirate) => ({ ...pirate, stage: "hunting" }))
       : [],
   );
-  const own = [...ctx.db.pirateShip.by_target.filter(actor.shipId)];
+  // One that only comes nearer has not said a word yet.
+  const own = [...ctx.db.pirateShip.by_target.filter(actor.shipId)].filter(
+    ({ stage }) => stage !== "patrol",
+  );
   return [...own, ...calls].map(({ shipId, stage, stageMicros }) => ({
     ...{ shipId, stage, stageMicros },
     name: ctx.db.ship.id.find(shipId)?.name ?? "",

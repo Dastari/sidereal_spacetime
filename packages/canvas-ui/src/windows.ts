@@ -71,6 +71,14 @@ function tileWindows(
   }
 }
 
+/** The bounds that let a window fill this room and never leave it. */
+export const around = (room: Rect): Rect => ({
+  x: room.x - margin,
+  y: room.y - margin,
+  w: room.w + margin * 2,
+  h: room.h + margin * 2,
+});
+
 /** Presentation-only window order. Rectangles are clamped on every resize/drag. */
 export class WindowStack {
   readonly windows: FloatingWindow[] = [];
