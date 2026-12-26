@@ -2,6 +2,7 @@ import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import type { Effect } from "@babylonjs/core/Materials/effect";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Scene } from "@babylonjs/core/scene";
+import { definesThatMatter } from "./shader-defines";
 
 const later = new WeakMap<Scene, Set<() => readonly AbstractMesh[]>>();
 /** Small things that show for the first time in the middle of the game: a flame, a wake. Some seconds after
@@ -25,6 +26,7 @@ const installed = new WeakSet<AbstractEngine>();
  * Babylon throws a shader away with the last material that uses it. The gate at the other end of a jump,
  * the planets of the next system or the next landing then build the same one again, and the picture stops
  * for it. Here each shader has one user more, until many others were needed after it (#1637).
+ * Settings that change nothing are left out, so that no shader is built twice.
  */
 export function keepShaders(engine: AbstractEngine, most = UNUSED_KEPT) {
   if (installed.has(engine)) return;
@@ -34,6 +36,12 @@ export function keepShaders(engine: AbstractEngine, most = UNUSED_KEPT) {
   const unusedOf = (effect: Effect) => effect._refCount <= 1;
   const create = engine.createEffect.bind(engine);
   engine.createEffect = (...args: Parameters<typeof create>) => {
+    const options = args[1] as { attributes?: unknown; defines?: string };
+    if (options?.attributes && options.defines)
+      args[1] = {
+        ...options,
+        defines: definesThatMatter(options.defines),
+      } as (typeof args)[1];
     const effect = create(...args);
     if (!kept.delete(effect)) effect._refCount++;
     kept.add(effect);

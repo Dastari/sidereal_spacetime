@@ -82,6 +82,7 @@ export function canisterView({
     tank: shipFuel && {
       roomL: shipTankNeedL(shipFuel),
       spareL: spareFuelL(shipFuel.capacityL, shipFuel.remainingL),
+      ...(!shipFuel.canRefuel && { refusal: "Not your ship" }),
     },
   };
 }

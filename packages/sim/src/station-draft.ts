@@ -532,6 +532,7 @@ export function readStationCommands(raw: unknown): StationCommand[] {
             ...(r.glassMode === "open" || r.glassMode === "glow"
               ? { glassMode: r.glassMode }
               : {}),
+            ...(r.floor === "patched" ? { floor: "patched" as const } : {}),
             ...(r.outer !== undefined
               ? { outer: readOuterEdges(r.outer) }
               : {}),

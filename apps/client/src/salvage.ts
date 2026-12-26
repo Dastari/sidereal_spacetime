@@ -109,6 +109,9 @@ export const pileContainer = (
   carried: false,
 });
 
+/** The same words as in the window. */
+const TAKE_ALL = { id: "take-all", label: "Take all" } as const;
+
 /** Tooltip offers for bodies and salvage lying on a ship or station deck. */
 export function deckSalvageTips(input: {
   at: Point;
@@ -128,6 +131,13 @@ export function deckSalvageTips(input: {
           distanceM,
           reachM: SALVAGE_LIMITS.maxReachAboardM,
           run: { kind: "container", id: pile.containerId },
+        },
+        {
+          ...TAKE_ALL,
+          verb: "crate",
+          distanceM,
+          reachM: SALVAGE_LIMITS.maxReachAboardM,
+          run: { kind: "take-all", id: pile.containerId },
         },
       ],
     };
@@ -161,6 +171,13 @@ export function salvageTips(input: {
         distanceM,
         reachM: SALVAGE_LIMITS.maxReachEvaM,
         run: { kind: "container" as const, id: pile.containerId },
+      },
+      all = {
+        ...TAKE_ALL,
+        verb: "salvage" as const,
+        distanceM,
+        reachM: SALVAGE_LIMITS.maxReachEvaM,
+        run: { kind: "take-all" as const, id: pile.containerId },
       };
     return [
       {
@@ -171,8 +188,8 @@ export function salvageTips(input: {
           distanceM > SALVAGE_LIMITS.maxReachEvaM
             ? [beam]
             : held
-              ? [open, beam]
-              : [open],
+              ? [open, all, beam]
+              : [open, all],
       },
     ];
   });
