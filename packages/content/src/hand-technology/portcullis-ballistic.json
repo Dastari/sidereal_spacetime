@@ -1,0 +1,69 @@
+{
+  "id": "portcullis-ballistic",
+  "bytes": 59737,
+  "sha256": "4b262dc7e458d18484c8a3adc9c8dcd43055cf5a9639ae2cd36fba023d399b92",
+  "pieces": [
+    {
+      "file": "portcullis_ballistic.bin",
+      "bytes": 146604,
+      "sha256": "7f349626abd75bdad73c7f7b6860cdf81501269d9404b84a338286ef81a33661"
+    },
+    {
+      "file": "portcullis_ballistic.lod1.bin",
+      "bytes": 35180,
+      "sha256": "cbf452cdb530c8b6a9c6d810cb7b5b4243bc0051a7c64c4bd37416d631f2c367"
+    },
+    {
+      "file": "portcullis_ballistic.t2.glb",
+      "bytes": 33944,
+      "sha256": "9c94d020da5a5869cc4e379bcbcc619ad81fc920d1d40c3d1f703d7515841ef5",
+      "triangles": 2796,
+      "icon": "portcullis-ballistic.t2.webp"
+    },
+    {
+      "file": "portcullis_ballistic.t2.lod1.glb",
+      "bytes": 17060,
+      "sha256": "cdb05804a4ac62d693a4c1a595c94b112bb5f5a0098dca1f07c0cb03fb280f7d",
+      "triangles": 598
+    },
+    {
+      "file": "portcullis_ballistic.t3.glb",
+      "bytes": 32484,
+      "sha256": "7b601449311b31ea26872f7b94fe51d985b6cdb038c14635962c8aae1438dd40",
+      "triangles": 2788,
+      "icon": "portcullis-ballistic.t3.webp"
+    },
+    {
+      "file": "portcullis_ballistic.t3.lod1.glb",
+      "bytes": 17488,
+      "sha256": "8a469efc4c3f34d4d00095155ff65e2591b8e47d4d15510cd7b64aaff9951d92",
+      "triangles": 606
+    },
+    {
+      "file": "portcullis_ballistic.t4.glb",
+      "bytes": 36432,
+      "sha256": "d3f1aa0b1d52dd04ade038e4bb9f88956b1537ee0252498b51cd83f81a88b2fe",
+      "triangles": 2852,
+      "icon": "portcullis-ballistic.t4.webp"
+    },
+    {
+      "file": "portcullis_ballistic.t4.lod1.glb",
+      "bytes": 17048,
+      "sha256": "1c07dcf7946ef962ec265db4e093167d9ca06ef25f6198ce81e45623d1321cf0",
+      "triangles": 598
+    },
+    {
+      "file": "portcullis_ballistic.t5.glb",
+      "bytes": 41000,
+      "sha256": "c5816e1b69a90d9edc17a06f8e9839aea66f6fadfa9188aa11f8cfd45d181378",
+      "triangles": 2900,
+      "icon": "portcullis-ballistic.t5.webp"
+    },
+    {
+      "file": "portcullis_ballistic.t5.lod1.glb",
+      "bytes": 17048,
+      "sha256": "27cbbab18f5e1da6f65589bb5b1f8b5192683369c141aea4082ec6a5bd2501dc",
+      "triangles": 598
+    }
+  ]
+}

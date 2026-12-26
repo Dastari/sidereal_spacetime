@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { every } from "@sidereal/content/test-every";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -315,27 +316,28 @@ async function travel(legs: Leg[], turnRate = 22, stairs?: Flight) {
   }
 }
 
-it.each([
-  ["a true walk", 1.8, 195, 230],
-  ["the deck pace", WALK_SPEED_MPS, 215, 245],
-])(
-  "holds planted feet at %s from the first frame, at a natural rate",
-  async (_, speed, fewest, most) => {
-    const run = await travel([[3, 0, speed]]);
-    // Soles neither dip nor drag, including through the first strides.
-    expect(run.lowest).toBeGreaterThan(-0.0015);
-    expect(run.cuff).toBeGreaterThan(-0.0015);
-    expect(run.drag).toBeLessThan(0.0037);
-    expect(run.jump).toBeLessThan(33);
-    const perMinute = (run.landings / 3) * 60;
-    expect(perMinute).toBeGreaterThan(fewest - 20);
-    expect(perMinute).toBeLessThan(most);
-    for (const s of run.seen.filter((s) => s.t > 0.4)) {
-      expect(s.playback).toBeGreaterThan(0.85);
-      expect(s.playback).toBeLessThan(1.2);
-    }
-  },
-);
+it("holds planted feet from the first frame, at a natural rate", () =>
+  every(
+    [
+      ["a true walk", 1.8, 195, 230],
+      ["the deck pace", WALK_SPEED_MPS, 215, 245],
+    ],
+    async (_, speed, fewest, most) => {
+      const run = await travel([[3, 0, speed]]);
+      // Soles neither dip nor drag, including through the first strides.
+      expect(run.lowest).toBeGreaterThan(-0.0015);
+      expect(run.cuff).toBeGreaterThan(-0.0015);
+      expect(run.drag).toBeLessThan(0.0037);
+      expect(run.jump).toBeLessThan(33);
+      const perMinute = (run.landings / 3) * 60;
+      expect(perMinute).toBeGreaterThan(fewest - 20);
+      expect(perMinute).toBeLessThan(most);
+      for (const s of run.seen.filter((s) => s.t > 0.4)) {
+        expect(s.playback).toBeGreaterThan(0.85);
+        expect(s.playback).toBeLessThan(1.2);
+      }
+    },
+  ));
 
 it("starts, stops and starts again without a joint snap and comes to rest square on both feet", async () => {
   const run = await travel([
@@ -385,32 +387,36 @@ it("sprints and strafes under an aim with soles on the deck", async () => {
   expect(strafe.slide).toBeLessThan(0.015);
 });
 
-it.each([
-  ["sideways", 1, 0],
-  ["fore and aft", 0, 1],
-  ["across", Math.SQRT1_2, Math.SQRT1_2],
-])(
-  "gets a foot under an aiming body soon after it is sent back %s",
-  async (_, x, y) => {
-    const run = await travel([
-      ...Array.from({ length: 16 }, (_, i): Leg => {
-        const v = i % 2 ? -WALK_SPEED_MPS : WALK_SPEED_MPS;
-        return [0.5 + 0.041 * i, v * x, v * y, { combat: true }];
-      }),
-      [0.8, 0, 0, { combat: true }],
-    ]);
-    expect(run.lowest).toBeGreaterThan(-0.0015);
-    expect(run.slide).toBeLessThan(0.015);
-    expect(run.jump).toBeLessThan(50);
-    let aloft = 0,
-      longest = 0;
-    for (const s of run.seen) {
-      aloft = s.sole > 0.006 ? aloft + DT : 0;
-      longest = Math.max(longest, aloft);
-    }
-    // Both feet are off the deck for 0.14 s of every ordinary step at this pace.
-    expect(longest).toBeLessThan(0.34);
-  },
+it(
+  "gets a foot under an aiming body soon after it is sent back",
+  () =>
+    every(
+      [
+        ["sideways", 1, 0],
+        ["fore and aft", 0, 1],
+        ["across", Math.SQRT1_2, Math.SQRT1_2],
+      ],
+      async (_, x, y) => {
+        const run = await travel([
+          ...Array.from({ length: 16 }, (_, i): Leg => {
+            const v = i % 2 ? -WALK_SPEED_MPS : WALK_SPEED_MPS;
+            return [0.5 + 0.041 * i, v * x, v * y, { combat: true }];
+          }),
+          [0.8, 0, 0, { combat: true }],
+        ]);
+        expect(run.lowest).toBeGreaterThan(-0.0015);
+        expect(run.slide).toBeLessThan(0.015);
+        expect(run.jump).toBeLessThan(50);
+        let aloft = 0,
+          longest = 0;
+        for (const s of run.seen) {
+          aloft = s.sole > 0.006 ? aloft + DT : 0;
+          longest = Math.max(longest, aloft);
+        }
+        // Both feet are off the deck for 0.14 s of every ordinary step at this pace.
+        expect(longest).toBeLessThan(0.34);
+      },
+    ),
   20000,
 );
 
@@ -428,27 +434,31 @@ it("spins through a half turn at speed without a foot sliding on the deck", asyn
   expect(run.jump).toBeLessThan(40);
 });
 
-it.each([90, -90, 135, -135, 178, -178])(
-  "turns %i degrees at speed, at any point of the stride, without a knee snapping",
-  async (degrees) => {
-    const w = WALK_SPEED_MPS;
-    const run = await travel([
-      ...Array.from({ length: 13 }, (_, i): [number, number, number] => {
-        const heading = (i * degrees * Math.PI) / 180;
-        return [0.58 + 0.045 * i, w * Math.sin(heading), w * Math.cos(heading)];
-      }),
-      [0.8, 0, 0],
-    ]);
-    expect(run.lowest).toBeGreaterThan(-0.0015);
-    expect(run.slide).toBeLessThan(0.015);
-    expect(run.jump).toBeLessThan(40);
-  },
+it(
+  "turns at speed, at any point of the stride, without a knee snapping",
+  () =>
+    every([90, -90, 135, -135, 178, -178], async (degrees) => {
+      const w = WALK_SPEED_MPS;
+      const run = await travel([
+        ...Array.from({ length: 13 }, (_, i): [number, number, number] => {
+          const heading = (i * degrees * Math.PI) / 180;
+          return [
+            0.58 + 0.045 * i,
+            w * Math.sin(heading),
+            w * Math.cos(heading),
+          ];
+        }),
+        [0.8, 0, 0],
+      ]);
+      expect(run.lowest).toBeGreaterThan(-0.0015);
+      expect(run.slide).toBeLessThan(0.015);
+      expect(run.jump).toBeLessThan(40);
+    }),
   20000,
 );
 
-it.each(["crouching", "carrying"])(
-  "keeps feet planted and an even step while %s",
-  async (how) => {
+it("keeps feet planted and an even step while crouching and carrying", () =>
+  every(["crouching", "carrying"], async (how) => {
     const slow = WALK_SPEED_MPS * 0.6;
     const run = await travel([
       [1.4, 0, slow, { [how]: true }],
@@ -470,8 +480,7 @@ it.each(["crouching", "carrying"])(
       expect(s.playback).toBeGreaterThan(0.85);
       expect(s.playback).toBeLessThan(1.2);
     }
-  },
-);
+  }));
 
 it("steps round when turned on the spot instead of spinning on planted feet", async () => {
   const ship = new TransformNode("ship", scene);
@@ -608,42 +617,46 @@ it("follows a boot that is longer, wider and stiffer past the toe joint", async 
 const STEEP = { from: 1, run: 7.5, rise: 5.012 },
   EASY = { from: 1, run: 10, rise: 5.012 };
 const down = (stairs: Flight) => ({ ...stairs, rise: -stairs.rise });
-it.each([
-  ["up steep stairs", STEEP, 1.4, WALK_SPEED_MPS],
-  ["down steep stairs", down(STEEP), 1.4, WALK_SPEED_MPS],
-  ["up easy stairs", EASY, 1.4, WALK_SPEED_MPS],
-  ["down easy stairs", down(EASY), 1.4, WALK_SPEED_MPS],
-  ["up steep stairs slowly", STEEP, 3, 1.8],
-  ["down steep stairs slowly", down(STEEP), 3, 1.8],
-] as const)(
-  "puts its feet on the steps %s, and stands on them",
-  async (_, stairs, seconds, speed) => {
-    const { seen, drags, landings } = await travel(
+it(
+  "puts its feet on the steps of stairs, and stands on them",
+  () =>
+    every(
       [
-        [seconds, 0, speed],
-        [0.9, 0, 0],
-      ],
-      22,
-      stairs,
-    );
-    if (process.env.MEASURE)
-      console.log(
-        "@@",
-        _,
-        seen.filter((s) => s.sole < -0.004).length,
-        Math.max(...drags).toFixed(4),
-        landings,
-        seen.at(-1),
-      );
-    // A toe may brush an edge for a moment as it pushes off, but no sole stands in a step.
-    expect(seen.filter((s) => s.sole < -0.004).length).toBeLessThan(5);
-    expect(Math.max(...drags)).toBeLessThan(0.006);
-    expect(landings).toBeGreaterThan(6);
-    for (const s of seen.slice(-10)) {
-      expect(Math.abs(s.sole)).toBeLessThan(0.003);
-      expect(s.slide).toBeLessThan(0.001);
-      expect(s.jump).toBeLessThan(3);
-    }
-  },
+        ["up steep stairs", STEEP, 1.4, WALK_SPEED_MPS],
+        ["down steep stairs", down(STEEP), 1.4, WALK_SPEED_MPS],
+        ["up easy stairs", EASY, 1.4, WALK_SPEED_MPS],
+        ["down easy stairs", down(EASY), 1.4, WALK_SPEED_MPS],
+        ["up steep stairs slowly", STEEP, 3, 1.8],
+        ["down steep stairs slowly", down(STEEP), 3, 1.8],
+      ] as const,
+      async (_, stairs, seconds, speed) => {
+        const { seen, drags, landings } = await travel(
+          [
+            [seconds, 0, speed],
+            [0.9, 0, 0],
+          ],
+          22,
+          stairs,
+        );
+        if (process.env.MEASURE)
+          console.log(
+            "@@",
+            _,
+            seen.filter((s) => s.sole < -0.004).length,
+            Math.max(...drags).toFixed(4),
+            landings,
+            seen.at(-1),
+          );
+        // A toe may brush an edge for a moment as it pushes off, but no sole stands in a step.
+        expect(seen.filter((s) => s.sole < -0.004).length).toBeLessThan(5);
+        expect(Math.max(...drags)).toBeLessThan(0.006);
+        expect(landings).toBeGreaterThan(6);
+        for (const s of seen.slice(-10)) {
+          expect(Math.abs(s.sole)).toBeLessThan(0.003);
+          expect(s.slide).toBeLessThan(0.001);
+          expect(s.jump).toBeLessThan(3);
+        }
+      },
+    ),
   30000,
 );

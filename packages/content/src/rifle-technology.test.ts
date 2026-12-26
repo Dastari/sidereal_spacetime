@@ -179,9 +179,19 @@ it.each(families)(
         expect(current.clips).toEqual(base.clips);
         expect(current.count).toBeLessThanOrEqual(base.count);
         if (
-          ["baton", "mining-drill", "utility-cutter", "repair-tool"].includes(
-            id,
-          )
+          [
+            "baton",
+            "mining-drill",
+            "utility-cutter",
+            "repair-tool",
+            "medgun",
+            "stun-gun",
+            "grapple",
+            "multi-tool",
+            "welder",
+            "scanner",
+            "sample-scanner",
+          ].includes(id)
         )
           expect(current.names).toEqual(base.names);
         else expect(current.names).toContain("vent");

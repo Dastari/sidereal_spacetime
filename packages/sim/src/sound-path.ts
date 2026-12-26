@@ -143,6 +143,7 @@ export function createSoundPaths({ gaps, roomAt }: SoundPlan) {
       shutOf = doors;
       room = roomAt(at.deck, at.x, at.y);
       asked = false;
+      return room;
     },
     /** A place inside, or undefined when no room is there. `reach` is for marks
      * on a wall: the side nearer to the player counts. */

@@ -9,6 +9,10 @@ import {
   type AlgebraicTypeType as __AlgebraicTypeType,
   type Infer as __Infer,
 } from "spacetimedb";
+import {
+  ScreenPatrol,
+} from "./types";
+
 
 export default __t.row({
   id: __t.string().primaryKey(),
@@ -16,4 +20,7 @@ export default __t.row({
   slot: __t.i32(),
   cameraId: __t.string().name("camera_id"),
   state: __t.string(),
+  get drones() {
+    return __t.array(ScreenPatrol);
+  },
 });

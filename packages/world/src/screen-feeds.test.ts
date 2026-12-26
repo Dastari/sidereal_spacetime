@@ -10,6 +10,7 @@ import {
   checkScreenWatchers,
   mayShow,
   ownScreenFeeds,
+  stepScreenFeeds,
   switchScreenCamera,
   visibleScreenLooks,
   visibleScreenPeople,
@@ -204,6 +205,33 @@ describe("who may watch", () => {
       }),
     ).toThrow("cannot be switched");
   });
+});
+
+test("a live camera shows only patrol shapes in its own room, until the watcher leaves", () => {
+  const patrol = { droneType: "trooper", x: POST[0], y: POST[1], yaw: 1 };
+  const drone = {
+    ...patrol,
+    id: "patrol",
+    arenaId: STATION + "/watch:arrivals",
+    health: 50,
+    raysJson: "private",
+  };
+  const sample = () => {
+    w.ctx.timestamp = {
+      microsSinceUnixEpoch: w.ctx.timestamp.microsSinceUnixEpoch + 250_000n,
+    };
+    stepScreenFeeds(w.ctx, STATION);
+  };
+  w.db.stationDrone.insert(drone);
+  sample();
+  expect(feed(1, 2)?.drones).toEqual([patrol]);
+  expect(feeds(2)).toEqual([]);
+  w.db.stationDrone.id.update({ ...drone, x: 117, y: 108.8 });
+  sample();
+  expect(feed(1, 2)?.drones).toEqual([]);
+  put(1, MEDICAL);
+  checkScreenWatchers(w.ctx);
+  expect(feeds(1)).toEqual([]);
 });
 
 test("a broken camera and one in a dark room show nobody", () => {

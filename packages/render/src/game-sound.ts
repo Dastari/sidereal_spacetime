@@ -1,3 +1,5 @@
+import type { Surroundings } from "./room-echo";
+export type { RoomShape } from "./room-echo";
 import { createLightning } from "./lightning-sound";
 export type { ThunderFrame, ThunderPart, SoundOutput } from "./lightning-sound";
 import {
@@ -61,6 +63,12 @@ export type SoundFrom = {
 };
 export type SoundState = ShipTelemetry & {
   scene: "menu" | "deck" | "helm" | "eva" | "training";
+  surroundings?: Surroundings;
+  pressureKpa?: number;
+  helmetSealed?: boolean;
+  lowOxygen?: boolean;
+  hullContact?: boolean;
+  dead?: boolean;
   fieldDrive?: FieldState;
   jumpDrive?: JumpDriveSoundState;
   musicSystemId?: string;
@@ -153,9 +161,8 @@ export function createSoundscape(
   const fieldDrive = createFieldSound(ctx, mix.scene, mix.ambience, admit);
   const jumpDrive = createJumpDriveSound(ctx, mix.scene, mix.ambience, admit);
   const ship = shipBeds(ctx, mix.cabin, mix.stellar, mix.suit, play);
-  const rounds = createRoundAudio(ctx, mix.scene, samples);
-  // Personal weapons carry their own acoustics, so they bypass the scene filter and echo.
-  const weapons = createWeaponSound(ctx, mix.world);
+  const rounds = createRoundAudio(ctx, mix.contact, samples);
+  const weapons = createWeaponSound(ctx, mix.weapon);
   // Interface clips are a few kilobytes each and must answer at once.
   for (const cue of menuCues) void samples.prepare(cue);
   const mountAudio: MountAudio = (x, y, camera) => {
@@ -189,6 +196,7 @@ export function createSoundscape(
     rate = 1,
     from?: SoundFrom,
   ) {
+    if (!mix.canHear(cue, from?.who)) return;
     const motion = from?.motion;
     if (
       motion &&
@@ -394,6 +402,7 @@ export function createSoundscape(
     play("radiation-warning", 0.94);
   }
   return {
+    echoReady: mix.echoReady,
     mountAudio,
     playMusic: beds.playMusic,
     stopMusic: beds.stopMusic,
@@ -405,7 +414,13 @@ export function createSoundscape(
       weapons.clear();
     },
     weapon(cue: WeaponCue, place?: WeaponPlace) {
-      if (!disposed) weapons.play(cue, place);
+      if (
+        !disposed &&
+        (!mix.vacuum() ||
+          place?.own !== false ||
+          (cue.kind === "blast" && mix.touching()))
+      )
+        weapons.play(cue, place);
     },
     warmWeapon: weapons.warm,
     cancelWeapon: weapons.cancel,

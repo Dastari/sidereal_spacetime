@@ -237,6 +237,8 @@ export function createStationVessel(
   );
   const screens = attachStationScreens(scene, parent, view, {
     withPeople: options.withPeople,
+    withSigns: (room, draw) => (signs ? signs.withSigns(room, draw) : draw([])),
+    showKeepers: shops.forCamera,
   });
   const pages =
     options.pageDrawing &&

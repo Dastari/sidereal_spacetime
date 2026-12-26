@@ -1,0 +1,257 @@
+{
+  "source": "OpenAI Sound · original generated effects, 26 December 2026. N1 is the owner-selected E1 take.",
+  "changes": "Trim and stereo balance. Near and group takes use descending tail speed, body phaser after 150 ms, soft saturation, parallel 800–2000 Hz interference and crest shaping. Near 2 includes a quiet opening from K1. Middle and cabin use runtime filters. Far takes use a continuous tail with 420 Hz low-pass, slower speed and shaped swells. Return and static sprites hold independent cuts. All masters are 48 kHz stereo PCM24.",
+  "inputs": {
+    "K1": {
+      "seconds": 10,
+      "prompt": "Four separate quiet short bursts of dry plasma crackle with silence between. A low irregular spit of granular radio static, faint sputtering ion sparks, a quiet dry fizz, a brief ripple of soft electrical popping. Dark static, no hum. Spatially centred, no background. Each burst lasts a second.",
+      "sha256": "af1bf816620ef2826f3bde1923a03a2d8bc96c092d3127005786638c4bff12ba",
+      "bytes": 1920044
+    },
+    "M1": {
+      "seconds": 15,
+      "prompt": "A violent high voltage plasma crack instantly, ragged static, a dark sustained irregular electrical roar. One discharge. One dry isolated sci-fi sound effect in vacuum. Right by a massive spacecraft power core. Powerful thick sub-bass pressure simultaneous with the attack, unbroken heavy magnetic resonance sinking very slowly in pitch and fading only at the end. No room reflections or repeats, fixed center, raw energy.",
+      "sha256": "a930d22a1f033a9f55433ff0c8afcca8d8b9d0a8fdd37d358ef955f105d22173",
+      "bytes": 2880044
+    },
+    "M2": {
+      "seconds": 14,
+      "prompt": "Close energy conduit bursts instantly. An electric arc snaps, a long surging thick bass current grows and grinds underneath. One dry isolated sci-fi sound effect in vacuum. Right by a massive spacecraft power core. Powerful thick sub-bass pressure simultaneous with the attack, unbroken heavy magnetic resonance sinking very slowly in pitch and fading only at the end. No room reflections or repeats, fixed center, raw energy.",
+      "sha256": "e91e570ca565480156316e5502eab9572963c19d30cf80d5afe91cccce55b1ae",
+      "bytes": 2688044
+    },
+    "M3": {
+      "seconds": 17,
+      "prompt": "An instantaneous explosive ion surge at the very first instant. Dense low electrical energy seethes and tears continuously for sixteen seconds. One dry isolated sci-fi sound effect in vacuum. Right by a massive spacecraft power core. Powerful thick sub-bass pressure simultaneous with the attack, unbroken heavy magnetic resonance sinking very slowly in pitch and fading only at the end. No room reflections or repeats, fixed center, raw energy.",
+      "sha256": "a128520e02b20257e05371938474eb198443f2700a8ca86ffa86185f5bd3b9bd",
+      "bytes": 3264044
+    },
+    "M4": {
+      "seconds": 13,
+      "prompt": "Stuttering electric spark gap breaks down in one heavy electric crack. Rapid fizzy sputter then huge low rumbling pressure. One dry isolated sci-fi sound effect in vacuum. Right by a massive spacecraft power core. Powerful thick sub-bass pressure simultaneous with the attack, unbroken heavy magnetic resonance sinking very slowly in pitch and fading only at the end. No room reflections or repeats, fixed center, raw energy.",
+      "sha256": "d38569ef37c719587cf0344da4725a0e7f3ab59b7dc7b2703025cc16247038a6",
+      "bytes": 2496044
+    },
+    "N1": {
+      "seconds": 16,
+      "prompt": "One colossal electrical rupture, heard right beside a spacecraft's power core. Instant hard explosive plasma CRACK on the very first frame, thick ragged high-voltage arcing and radio static, simultaneous powerful deep sub-bass pressure that never breaks. Torn electric texture collapses into sustained low magnetic resonance. Heavy dark bass surges a second time at nine seconds then sinks in pitch and dies away slowly. One dry isolated effect in vacuum. Fixed center, wide low end.",
+      "sha256": "536eaca53a77c70ba19adfcb07fddf307bc747443057c9c930f79fbdedc2b53d",
+      "bytes": 3072044
+    },
+    "N2": {
+      "seconds": 15,
+      "prompt": "A fraction of a second of tearing static immediately explodes into a sharp forceful electric plasma crack, a huge single electrical rupture. One dry isolated sci-fi sound effect in vacuum. Right by a massive spacecraft power core. Powerful thick sub-bass pressure simultaneous with the attack, unbroken heavy magnetic resonance sinking very slowly in pitch and fading only at the end. No room reflections or repeats, fixed center, raw energy.",
+      "sha256": "d98e1ba09c3f425c350817cfac5fa620e691c9003ee1704153bac23ffed6b645",
+      "bytes": 2880044
+    },
+    "N3": {
+      "seconds": 16,
+      "prompt": "Instant huge dry electric SNAP at time zero, then crushingly heavy low pressure heaves and swells underneath the shredding high voltage ion surge. One dry isolated sci-fi sound effect in vacuum. Right by a massive spacecraft power core. Powerful thick sub-bass pressure simultaneous with the attack, unbroken heavy magnetic resonance sinking very slowly in pitch and fading only at the end. No room reflections or repeats, fixed center, raw energy.",
+      "sha256": "ce92d2b435ac732503958ad2172d39a0fed173da0a55e9449f284f08ba858897",
+      "bytes": 3072044
+    },
+    "N4": {
+      "seconds": 19,
+      "prompt": "One enormous abrupt plasma CRACK immediately, violent short circuit, collapsing radio static over an immense long uneven dark rumble which swells up again at 12 seconds. One dry isolated sci-fi sound effect in vacuum. Right by a massive spacecraft power core. Powerful thick sub-bass pressure simultaneous with the attack, unbroken heavy magnetic resonance sinking very slowly in pitch and fading only at the end. No room reflections or repeats, fixed center, raw energy.",
+      "sha256": "6142b9163ecf6f3254e3e04be0f0e5e512cbc85a08eec60d2a877037c3979fa0",
+      "bytes": 3648044
+    },
+    "N5": {
+      "seconds": 12,
+      "prompt": "Extremely sharp dry electrical rupture at time zero, short raspy shock and powerful descending crackling bass, compact and punchy. One dry isolated sci-fi sound effect in vacuum. Right by a massive spacecraft power core. Powerful thick sub-bass pressure simultaneous with the attack, unbroken heavy magnetic resonance sinking very slowly in pitch and fading only at the end. No room reflections or repeats, fixed center, raw energy.",
+      "sha256": "5241fd2274ee757d4d9b54f72c4677c2f445458c0829d2722ea69711fc95c22c",
+      "bytes": 2304044
+    },
+    "N6": {
+      "seconds": 14,
+      "prompt": "An instant loud plasma CRACK splits into two simultaneous branching electric arcs of different textures. Forks sizzle and collapse into the same physical deep pressure. One dry isolated sci-fi sound effect in vacuum. Right by a massive spacecraft power core. Powerful thick sub-bass pressure simultaneous with the attack, unbroken heavy magnetic resonance sinking very slowly in pitch and fading only at the end. No room reflections or repeats, fixed center, raw energy.",
+      "sha256": "be80b9f5ab32b606caddaf0d8ee5ef151425a01cb63359a894166d130e3196e7",
+      "bytes": 2688044
+    }
+  },
+  "clips": {
+    "near-1": {
+      "source": {
+        "id": "N1",
+        "offset": 0.095,
+        "duration": 15.51
+      },
+      "master": {
+        "bytes": 4481324,
+        "sha256": "eee569d630ae42f62a4eb2d13e0188722755b5459f5f138e1c142dd4502d5752"
+      }
+    },
+    "near-2": {
+      "source": {
+        "id": "N2",
+        "offset": 0.75,
+        "duration": 14,
+        "lead": "K1"
+      },
+      "master": {
+        "bytes": 4046444,
+        "sha256": "4a548cae61471a97d4c94611c8837f144501ce02a56e8906c179ba2b81886b67"
+      }
+    },
+    "near-3": {
+      "source": {
+        "id": "N3",
+        "offset": 0.14,
+        "duration": 15.6
+      },
+      "master": {
+        "bytes": 4507244,
+        "sha256": "9871c3b66f5ea36cc83cad97d757d40c9949447d3367d858fa1fc93368178233"
+      }
+    },
+    "near-4": {
+      "source": {
+        "id": "N4",
+        "offset": 0.36,
+        "duration": 18.5
+      },
+      "master": {
+        "bytes": 5342444,
+        "sha256": "7ebc59f4d886e14024460998c268afe3ca9c8b915fbc93b819452478e9b97f8c"
+      }
+    },
+    "near-5": {
+      "source": {
+        "id": "N5",
+        "offset": 0.16,
+        "duration": 11.6
+      },
+      "master": {
+        "bytes": 3398444,
+        "sha256": "3aa5a1bad82ac42b818678a0d741d1c926bb06db69a0503fffe14a76de4010dd"
+      }
+    },
+    "near-6": {
+      "source": {
+        "id": "N6",
+        "offset": 0.145,
+        "duration": 13.6
+      },
+      "master": {
+        "bytes": 3931244,
+        "sha256": "9594ec8be1f8e002f75033ef5bfe4e2ba91143a4c4f2870f1f1383931aef8c21"
+      }
+    },
+    "group-1": {
+      "source": {
+        "id": "M1",
+        "offset": 0.265,
+        "duration": 14.4
+      },
+      "master": {
+        "bytes": 4161644,
+        "sha256": "1da2976278cc1cba8bc106daa11a47cbd9bb9c180297d996976ad3269a710620"
+      }
+    },
+    "group-2": {
+      "source": {
+        "id": "M2",
+        "offset": 0.5,
+        "duration": 13.25
+      },
+      "master": {
+        "bytes": 4678448,
+        "sha256": "698fda6e69ba5444a87f7d35251f6e4f4a7d1dddfb419272f19db91433f8e757"
+      }
+    },
+    "group-3": {
+      "source": {
+        "id": "M3",
+        "offset": 0.07,
+        "duration": 16.6
+      },
+      "master": {
+        "bytes": 4795244,
+        "sha256": "d98a01985f5e5f8f83086b027fbb54768a11a371d3a5430472a7483634c69042"
+      }
+    },
+    "group-4": {
+      "source": {
+        "id": "M4",
+        "offset": 0.175,
+        "duration": 12.7
+      },
+      "master": {
+        "bytes": 3672044,
+        "sha256": "a8d378dba728c6e35126e11c22ad1350a08f718927673101e394d1ecd3edfe1e"
+      }
+    },
+    "far-1": {
+      "source": {
+        "take": "near-1",
+        "start": 2.21,
+        "swell": 0
+      },
+      "master": {
+        "bytes": 4272044,
+        "sha256": "c390af7093e71dc1259ef34aab6e73ef0fa5050de4e1ed5d51f95827a472d081"
+      }
+    },
+    "far-2": {
+      "source": {
+        "take": "near-3",
+        "start": 2.9,
+        "swell": 7.3
+      },
+      "master": {
+        "bytes": 4032044,
+        "sha256": "e6d9d323ccaa217f94ef4b7747b259eb6a57f6e365fb32094ceeae494df5faa1"
+      }
+    },
+    "far-3": {
+      "source": {
+        "take": "near-4",
+        "start": 3.1,
+        "swell": 0
+      },
+      "master": {
+        "bytes": 4896044,
+        "sha256": "581e1ae529d8cf3d0bc0c91dce11d936a6c06dd7c870fbe356c03aa6dda592a9"
+      }
+    },
+    "far-4": {
+      "source": {
+        "take": "group-3",
+        "start": 1.8,
+        "swell": 9.3
+      },
+      "master": {
+        "bytes": 4752044,
+        "sha256": "0d1a9a926a8aaebee952e63e1586d13d32132a1597f0bcef3ef6e27e9ecb2a7e"
+      }
+    },
+    "far-5": {
+      "source": {
+        "take": "near-6",
+        "start": 1.55,
+        "swell": 0
+      },
+      "master": {
+        "bytes": 3872048,
+        "sha256": "837b460c087b0373874f3328a48f1d1614909a76c8cf85b75353c31e9ce41cde"
+      }
+    },
+    "return": {
+      "source": ["near-1", "near-3", "near-4", "near-5", "near-6", "group-3"],
+      "master": {
+        "bytes": 933164,
+        "sha256": "f9c8383b0a832857e2d3c87dea633985718f4dfc9f3a69677bff0719ac6ec4cc"
+      }
+    },
+    "static": {
+      "source": {
+        "id": "K1",
+        "starts": [0.17, 2.47, 4.69, 6.9]
+      },
+      "master": {
+        "bytes": 944684,
+        "sha256": "e100a6864c2513df2aebfa02392ef7fcf63623e91edde5fb434510b5b72f418d"
+      }
+    }
+  }
+}
