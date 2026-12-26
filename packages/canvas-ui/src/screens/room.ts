@@ -155,7 +155,21 @@ export function drawRoomPage(
     w: text.length && !upright ? half : body.w - left,
     h: text.length && upright ? body.h - under - 4 : body.h,
   };
-  if (p.picture) p.picture(ui, picture, t);
+  // What a job pays says more than its drawing, where there is room for one of them.
+  const alone =
+    !text.length && !upright && p.value
+      ? wordsOf(ui, { ...p, word: undefined }, body.w, body.h, least)[0]
+      : undefined;
+  if (alone) {
+    const { value, y, size } = alone;
+    drawText(
+      ui,
+      value,
+      body.x + (body.w - textWidth(ui, value, size)) / 2,
+      body.y + y,
+      { size, color },
+    );
+  } else if (p.picture) p.picture(ui, picture, t);
   else drawArt(ui, picture, icon, color);
   for (const { value, x, y, size, main } of text)
     drawText(

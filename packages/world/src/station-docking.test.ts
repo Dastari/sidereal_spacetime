@@ -213,6 +213,10 @@ function fixture() {
     stationAttacker: ["id", { by_ship: "shipId", by_station: "stationId" }],
     stationHatch: ["key", { by_station: "stationId" }],
     hangarGuest: ["id", { by_ship: "shipId", by_character: "characterId" }],
+    shipInventoryGrant: [
+      "id",
+      { by_grantee: "granteeOwner", by_ship: "shipId" },
+    ],
     armouryCopy: ["itemId", { by_character: "characterId" }],
     stationBeamJob: ["containerId", { by_ship: "shipId" }],
     inventoryContainer: ["id", { by_ship: "shipId" }],

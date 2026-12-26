@@ -92,9 +92,9 @@ function setup() {
       preventDefault() {},
       stopImmediatePropagation() {},
     });
-  const wheel = (deltaX: number, deltaY: number, shiftKey = false) =>
+  const wheel = (deltaX: number, deltaY: number, shiftKey = false, x = 20) =>
     handlers.get("wheel")!({
-      clientX: 20,
+      clientX: x,
       clientY: 20,
       deltaX,
       deltaY,
@@ -448,7 +448,7 @@ test("a page beside the interface has the pointer while it is over it, and a pre
   f.pointer("pointermove", 350);
   expect(f.ui.canvas.style.cursor).toBe("text");
   expect(f.ui.pointerBlocked()).toBe(true);
-  f.wheel(0, 40);
+  f.wheel(0, 40, false, 350);
   expect(world.wheel).toHaveBeenCalledOnce();
   f.pointer("pointerdown", 350);
   f.pointer("pointermove", 450);

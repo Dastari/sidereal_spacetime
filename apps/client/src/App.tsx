@@ -682,8 +682,6 @@ export default function App({
     ? "furnishing-editor"
     : servicePanel || (developerOpen.current ? "developer" : "");
   const serviceDisplay = useRef<CanvasServiceView | undefined>(undefined);
-  /** Where the character stands, on whatever deck. */
-  const standsAt = useRef<{ x: number; y: number } | undefined>(undefined);
   type InventoryRequest = Parameters<typeof openInventoryOperations>[3];
   const supplyRequest = useRef<InventoryRequest>(undefined);
   /** The way a map kiosk lit on the floor, for this player only. */
@@ -1443,11 +1441,16 @@ export default function App({
     );
     onCanvasInvalidate();
     if (!usesScreen) return;
-    const from = standsAt.current;
+    // Read from the data: nothing draws the interface again for a step.
+    const from = c && activeCharacter(c.db);
     // Whoever walks away leaves the screen.
     const watch = setInterval(() => {
-      const at = standsAt.current;
-      if (!from || !at || Math.hypot(at.x - from.x, at.y - from.y) > 0.4)
+      const at = c && activeCharacter(c.db);
+      if (
+        !from ||
+        at?.shipId !== from.shipId ||
+        Math.hypot(at.localX - from.localX, at.localY - from.localY) > 0.4
+      )
         closeServicePanel();
     }, 100);
     return () => {
@@ -2285,10 +2288,6 @@ export default function App({
   const factoryLines =
     c && acceptedInterior ? [...c.db.visibleFactoryLines.iter()] : undefined;
   const factoryHere = !!factoryLines?.length;
-  standsAt.current =
-    acceptedInterior && actor
-      ? { x: actor.localX, y: actor.localY }
-      : undefined;
   const deckHere = !acceptedInterior
     ? undefined
     : stationVisit

@@ -54,7 +54,14 @@ export interface ScreenFit {
  * an eighteenth of the height. */
 const USE_HEIGHT = 288,
   USE_WIDTH = 240,
+  /** A tall glass has rows enough, so its letters are larger instead. One as narrow
+   * as a device in the hand needs the width for its words. */
+  TALL = { from: 0.5, to: 0.75, width: 224 },
   USE_LEAST = 16;
+const useWidth = ({ widthM, heightM }: GlassSize) => {
+  const shape = widthM / heightM;
+  return shape > TALL.from && shape < TALL.to ? TALL.width : USE_WIDTH;
+};
 /** Canvas pixels: enough for the closest zoom from the room, and for a glass that
  * fills a monitor with 720 lines. */
 const ROOM_CANVAS_PER_M = 213,
@@ -76,7 +83,7 @@ export function usableFromHere(
 ) {
   const units = unitsFor(highPx) * (now ? 1.08 : 1);
   return heightM > widthM
-    ? units * (widthM / heightM) >= USE_WIDTH
+    ? units * (widthM / heightM) >= useWidth({ widthM, heightM })
     : units >= NEAR_HEIGHTS.at(-1)!;
 }
 
@@ -101,7 +108,7 @@ export function fitScreen(
   }
   const k =
       heightM > widthM
-        ? USE_WIDTH / widthM
+        ? useWidth(size) / widthM
         : (highPx === undefined ? USE_HEIGHT : nearHeight(highPx)) / heightM,
     width = widthM * k;
   return {

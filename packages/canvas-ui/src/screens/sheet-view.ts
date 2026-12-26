@@ -40,7 +40,12 @@ export function createSheetView(
   return {
     draw(on, look) {
       ui = on;
-      const sheet = source.sheet();
+      const all = source.sheet(),
+        // Neither beside the picture nor under it is much room.
+        sheet =
+          all.small && on.width < 300 && on.height < 300
+            ? { ...all, ...all.small }
+            : all;
       if (sheet.id !== id) {
         id = sheet.id;
         page = lines = 0;
