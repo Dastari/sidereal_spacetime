@@ -180,6 +180,15 @@ it("loses what the server no longer shows", () => {
   expect(targetAt(seen, "space:ship:mine", from, places)).toBeUndefined();
 });
 
+it("reads no distance to the station that one is inside of", () => {
+  const read = (inside?: string) =>
+    targetReadings(world(), "space:station:k", from, places, undefined, inside)
+      .length;
+  expect(read()).toBe(3);
+  expect(read("other")).toBe(3);
+  expect(read("k")).toBe(0);
+});
+
 it("reads the speed of a ship only with the telemetry of a strong scanner", () => {
   const speed = (tier: number) =>
     targetReadings(

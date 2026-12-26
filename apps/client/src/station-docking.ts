@@ -15,6 +15,7 @@ import type {
 } from "@sidereal/render/station-docking";
 import { hostedStation } from "@sidereal/sim/station-structure";
 import {
+  berthName,
   hasDockingControl,
   type StationPlan,
 } from "@sidereal/content/station-plan";
@@ -265,9 +266,9 @@ const hangarRows = (db: Db, stationId: string) =>
 /** The kind of the berth that a claim names. */
 function berthKind(db: Db, claim: { stationId: string; berthId: string }) {
   const host = db.visibleStations.stationId.find(claim.stationId);
-  return (
-    host && planOf(host)?.berths.find(({ id }) => id === claim.berthId)?.kind
-  );
+  return host
+    ? planOf(host)?.berths.find(({ id }) => id === claim.berthId)?.kind
+    : undefined;
 }
 /** The ship stands in its own hangar, where there is nothing of space to see. Read from its berth:
  * `own_hangars` has rows only for who walks on the station, not for the pilot aboard. */
@@ -275,6 +276,12 @@ export function inHangar(db: Db, shipId: string) {
   const claim = db.ownStationBerth.shipId.find(shipId);
   return !!claim && inOwnHangar(berthKind(db, claim) ?? "", claim.phase);
 }
+/** The station that the player is inside of: on a walk there, or aboard in their own hangar. */
+export const insideStation = (db: Db, shipId: string) =>
+  [...db.ownStationVisit.iter()][0]?.stationId ??
+  (inHangar(db, shipId)
+    ? db.ownStationBerth.shipId.find(shipId)?.stationId
+    : undefined);
 /** The lock under this pad opens to the player. */
 export const opensHangar = (db: Db, stationId: string) => (padId: string) =>
   hangarRows(db, stationId).some(({ berthId }) => berthId === padId);
@@ -529,13 +536,12 @@ function berthsForWalker(
 }
 
 let offers:
-  | { key: string; free: { id: string; place: string }[]; any: boolean }
-  | undefined;
+  { key: string; free: DockingPanelState["free"]; any: boolean } | undefined;
 /** Every berth to walk ashore from that nobody has, whatever its size. */
 const openBerths = (plan: StationPlan, status: BerthTraffic) =>
   shipBerths(plan).flatMap(({ id, kind }) =>
     kind !== "cargo" && berthState(plan, id, status) === "free"
-      ? [{ id, place: "" }]
+      ? [{ id, kind, place: "" }]
       : [],
   );
 function freeBerths(
@@ -552,7 +558,8 @@ function freeBerths(
   const name = (id: string) => {
     const berth = berths.get(id)!,
       room = rooms.get(berth.room);
-    if (berth.kind !== "bay" && berth.kind !== "pad") return room?.name ?? "";
+    if (berth.kind === "pad") return "Landing pads";
+    if (berth.kind !== "bay") return room?.name ?? "";
     // Hangars have a room each: name the district they are in.
     return plan.districts.find((d) => d.id === room?.district)?.name ?? "";
   };
@@ -565,7 +572,9 @@ function freeBerths(
         ({ state, kind }) =>
           state === "free" || (kind === "cargo" && !profile.cargoDoors?.length),
       )
-      .map(({ berthId }) => ({ id: berthId, place: name(berthId) })),
+      .map(({ berthId, kind }) => ({
+        ...{ id: berthId, kind, place: name(berthId) },
+      })),
   };
   return offers;
 }
@@ -643,6 +652,7 @@ export function dockingPanel(
     error: request.error || undefined,
     free: [] as DockingPanelState["free"],
     berthId: claim?.berthId ?? "",
+    kind: claim ? berthKind(db, claim) : undefined,
     queue: claim?.queue ?? 0,
   };
   if (claim) {
@@ -768,7 +778,10 @@ export function berthLead(db: Db):
           ? "Wait here"
           : gate
             ? `Gate ${gate.letter}`
-            : `Berth ${claim.berthId}`,
+            : berthName({
+                id: claim.berthId,
+                kind: berthKind(db, claim),
+              }),
       ],
     },
   };
