@@ -78,9 +78,9 @@ test(
     ).toMatchObject({
       cellsLeft: "",
       // Whole, it tells only its first ore.
-      minerals: { "iron-ore": "iron", "water-ice": "ice" }[
-        rock.veins[0]!.materialId
-      ],
+      minerals: (
+        { "iron-ore": "iron", "water-ice": "ice" } as Record<string, string>
+      )[rock.veins[0]!.materialId],
     });
     expect(now()).toBeFalsy();
     const wall = fly();

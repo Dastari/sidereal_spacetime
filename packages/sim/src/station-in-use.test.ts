@@ -261,3 +261,24 @@ test("the old bay leaves Tumbe with its whole wing, when nobody and nothing is i
     whyNotInUse(both!, pads!, { ...below, things: [{ deck, x, y }] }),
   ).toMatch("Something still lies in Repair bay");
 });
+
+test("who is up on a walkway keeps only that walkway from changing", () => {
+  const compile = (plan: typeof KEYSTONE_PLAN) =>
+      compileStation(plan, furnishOf(plan)),
+    before = compile(KEYSTONE_PLAN),
+    up: StationUse = {
+      people: [{ name: "Ana", deck: 1, x: 122, y: 44, link: "factory-ring" }],
+      ...{ outside: [], ships: [], lines: [], things: [] },
+    },
+    [ring, ...rest] = KEYSTONE_PLAN.gantries!;
+  expect(whyNotInUse(before, compile(KEYSTONE_CLOSED_PLAN), up)).toBe(
+    undefined,
+  );
+  // The other walkway may go, the one below their feet may not.
+  expect(
+    whyNotInUse(before, compile({ ...KEYSTONE_PLAN, gantries: [ring!] }), up),
+  ).toBe(undefined);
+  expect(
+    whyNotInUse(before, compile({ ...KEYSTONE_PLAN, gantries: rest }), up),
+  ).toBe("Ana is on a walkway that changes. They have to come down first");
+});
