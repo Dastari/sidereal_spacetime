@@ -42,6 +42,7 @@ def icon(path):
                 "GEO-broken",
                 "GEO-blocked",
                 "GEO-tap stream",
+                "GEO-spray",
             )
         ):
             obj.hide_render = True

@@ -24,6 +24,8 @@ test("two copies share the factory line but only the affected machine trips and 
   };
   try {
     const facilities = [
+      "fabricator_lg",
+      "fabricator_sm",
       "crystal",
       "composite_fabricator",
       "advanced_alloy_forge",

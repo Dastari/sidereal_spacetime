@@ -156,6 +156,8 @@ const LIGHTER = new Set<Facility>(["recycler", "chemical_refinery"]);
 /** Technology models live in the runtime factory directory. A theme paints
  * a shared mesh. Unknown and locked levels retain the existing machine. */
 const modeledMachines = new Set<Facility>([
+  "fabricator_lg",
+  "fabricator_sm",
   "composite_fabricator",
   "smelter",
   "fabricator_md",
