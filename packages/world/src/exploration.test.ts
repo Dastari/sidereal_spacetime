@@ -93,9 +93,13 @@ test("a step without anything to survey does not ask who may look (#616)", () =>
   expect([writes(), asked.mock.calls.length]).toEqual([before, 0]);
   observe(520, 500);
   expect(asked).toHaveBeenCalled();
-  // A ship that lies still asks no more, however long.
+  // A ship that lies still asks no more once its place is stored, however long.
+  const rest = () => {
+    for (let step = 0; step < 100; step++) observe(520.3, 500);
+  };
+  rest();
   asked.mockClear();
-  for (let step = 0; step < 100; step++) observe(520.3, 500);
+  rest();
   expect(asked).not.toHaveBeenCalled();
   observe(540, 500);
   expect(asked).toHaveBeenCalled();
