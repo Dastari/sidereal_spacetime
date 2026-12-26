@@ -166,6 +166,7 @@ import OperatorBringBelowReducer from "./operator_bring_below_reducer";
 import OperatorCheckItemRollsReducer from "./operator_check_item_rolls_reducer";
 import OperatorDamageFactoryMachineReducer from "./operator_damage_factory_machine_reducer";
 import OperatorFitShipStoresReducer from "./operator_fit_ship_stores_reducer";
+import OperatorGradeRolloutReducer from "./operator_grade_rollout_reducer";
 import OperatorGrantCurrencyReducer from "./operator_grant_currency_reducer";
 import OperatorImportContentSeedReducer from "./operator_import_content_seed_reducer";
 import OperatorInstallFactionFleetReducer from "./operator_install_faction_fleet_reducer";
@@ -2517,6 +2518,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_check_item_rolls", OperatorCheckItemRollsReducer),
   __reducerSchema("operator_damage_factory_machine", OperatorDamageFactoryMachineReducer),
   __reducerSchema("operator_fit_ship_stores", OperatorFitShipStoresReducer),
+  __reducerSchema("operator_grade_rollout", OperatorGradeRolloutReducer),
   __reducerSchema("operator_grant_currency", OperatorGrantCurrencyReducer),
   __reducerSchema("operator_import_content_seed", OperatorImportContentSeedReducer),
   __reducerSchema("operator_install_faction_fleet", OperatorInstallFactionFleetReducer),

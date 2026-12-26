@@ -781,7 +781,7 @@ describe("orders from the machine window", () => {
     const ada = stopped();
     for (const [product, batches, words] of [
       ["steel", 1, "cannot take that away"],
-      ["titanium-sponge", 1, "cannot take that away"],
+      ["phase-quartz-lattice", 1, "cannot make"],
       ["no-such-thing", 1, "cannot make"],
       ["iron-ingot", 10_000, "Choose between"],
     ] as const)

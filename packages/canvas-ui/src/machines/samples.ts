@@ -71,7 +71,15 @@ const RECIPES: readonly (readonly [
     { slag: 2 },
   ],
   ["aluminum-ingot", "Aluminum Ingot", "smelter", 14, 7, "bauxite:12"],
-  ["titanium-sponge", "Titanium Sponge", "smelter", 18, 6, "titanium-ore:12"],
+  [
+    "titanium-sponge",
+    "Titanium Sponge",
+    "smelter",
+    18,
+    6,
+    "titanium-ore:12",
+    { slag: 6 },
+  ],
   ["chromium-metal", "Chromium Metal", "smelter", 16, 6, "chromite-ore:10"],
   ["glass", "Glass", "smelter", 9, 9, "silica:10"],
   [
