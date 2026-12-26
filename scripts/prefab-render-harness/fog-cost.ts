@@ -246,7 +246,9 @@ async function measure() {
   const first = rows[0],
     most = motionCost(card(first?.still ?? []), card(first?.moving ?? [])),
     valid = !hidden && !quick && most.pairs >= 3,
-    gl = engine.getInfo?.(),
+    gl = (
+      engine as typeof engine & { getInfo?: () => { renderer: string } }
+    ).getInfo?.(),
     report = {
       kind: "fog-cost",
       at: new Date().toISOString(),
