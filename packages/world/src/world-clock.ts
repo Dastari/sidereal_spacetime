@@ -68,6 +68,20 @@ export function periodStarts(
   return previous === undefined || now / period !== previous / period;
 }
 
+let before: bigint | undefined;
+/** The world step says when the one before it ran; undefined when it is over. */
+export function noteStepBefore(last: bigint | undefined) {
+  before = last;
+}
+/** For work that a step does once in each `period`: true in the first step of it, however late the steps
+ * are. A tick that is a multiple of something may never come on a late server (#1790). `offset` spreads
+ * the work of many over the period. */
+export function stepStarts(now: bigint, period: bigint, offset = 0n) {
+  const last =
+    before !== undefined && before < now ? before : now - STEP_MICROS;
+  return (now - offset) / period !== (last - offset) / period;
+}
+
 function missed(last: bigint, now: bigint): bigint[] {
   const count = Number((now - last) / STEP_MICROS);
   return Array.from(

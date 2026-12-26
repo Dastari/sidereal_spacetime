@@ -265,7 +265,7 @@ export function fanPlan(turns = [18, 28, -12, -35]): StationPlan {
       b: { wing: id, room: made[0]!.id, at: [0, depth / 2] },
     });
     if (end.kind === "bay")
-      b.berth("H1", end, "bay", [length, depth / 2], [1, 0]);
+      b.berth("H1", end, "cargo", [length, depth / 2], [1, 0]);
     else if (i === 0) {
       b.berth("N1", made[0]!, "collar", [24, depth], [0, 1]);
       b.berth("L1", made[0]!, "gate", [20, 0], [0, -1]);

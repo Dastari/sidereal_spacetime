@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { evaMeters, hasNearbyEvaGear } from "./eva-reserves";
+import { breathCount, evaMeters, hasNearbyEvaGear } from "./eva-reserves";
 import { palette } from "./toolkit";
 import type { InventoryContainer, InventoryItem } from "./inventory";
 
@@ -149,4 +149,23 @@ it("includes missing modular coverage and stops offering an already protected re
 it("full health in items that add part of a point never reads above the limit", () => {
   const [health] = evaMeters(undefined, { health: 108.4, maxHealth: 108.4 });
   expect(health).toMatchObject({ current: 108, max: 108 });
+});
+
+it("counts a held breath down from what the character has, and asks to be drawn for each second", () => {
+  const due = 100_000_000n,
+    count = (breathS: number) => {
+      const out: number[] = [];
+      let now = 100_000 - breathS * 1000;
+      for (let c = breathCount({ due, breathS }, now); c;) {
+        out.push(c.seconds);
+        now += c.nextMs;
+        c = breathCount({ due, breathS }, now);
+      }
+      return out;
+    };
+  expect(count(5)).toEqual([5, 4, 3, 2, 1]);
+  // Deep Breath: it stood at 5 for half of the time.
+  expect(count(10)).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+  // The clock of the browser is behind the server's.
+  expect(breathCount({ due, breathS: 5 }, 92_000)?.seconds).toBe(5);
 });

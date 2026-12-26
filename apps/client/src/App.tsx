@@ -224,7 +224,6 @@ import {
 import { openResearchService } from "./research-service";
 import { jobObjective } from "./station-jobs";
 import { hasWallet, openWalletService } from "./wallet-service";
-import { openShipReviewService, testShipCount } from "./ship-review-service";
 import { PILOT_LAYOUT } from "@sidereal/content/pilot-layout";
 import { downloads } from "@sidereal/render/asset-downloads";
 import { loadProgress } from "@sidereal/render/load-progress";
@@ -504,6 +503,7 @@ import {
   evaScene,
   evaReserves,
   evaStatusLabel,
+  breathSeconds,
   suitWarning,
   visorClosedItself,
   localAimAngle,
@@ -568,10 +568,9 @@ export default function App({
   accountName?: string;
   onSignOut?: () => void;
 }) {
-  const [sharedReview] = useState(() => {
-    const params = new URLSearchParams(location.search);
-    return params.has("sharedWorldReview") && !params.has("constructionReview");
-  });
+  const [sharedReview] = useState(() =>
+    new URLSearchParams(location.search).has("sharedWorldReview"),
+  );
   const [sharedEnabled] = useState(true);
   const [sharedPresentation] = useState(() => createSharedWorldPresentation());
   const sharedStore = sharedPresentation.store;
@@ -1298,13 +1297,6 @@ export default function App({
             close: closeServicePanel,
             reducedMotion: () => sceneState.current.reducedMotion ?? false,
           });
-        case "test-ships":
-          return openShipReviewService(
-            connection,
-            closeServicePanel,
-            invalidate,
-            setError,
-          );
       }
     }
     const service = openService(c);
@@ -1590,8 +1582,6 @@ export default function App({
     actor?.id,
     ownLocations,
     c ? constructionInstances(c.db) : [],
-    c ? [...c.db.ownConstructionStairWalks.iter()] : [],
-    c ? [...c.db.ownConstructionStairEgressGeometry.iter()] : [],
   );
   const constructionVisit = constructionScene.visit;
   const constructionInstance = constructionScene.instance;
@@ -1633,8 +1623,7 @@ export default function App({
     c?.db.ownShips.id.find(actor.shipId)
       ? actor.shipId
       : undefined;
-  const evaReturnShipId =
-    evaBody && !constructionScene.egress ? ownedVesselId : undefined;
+  const evaReturnShipId = evaBody ? ownedVesselId : undefined;
   // Missing pieces of the place have come: it is built again, but not under a
   // player who flies or fights.
   const [vesselOutdated, setVesselOutdated] = useState(0),
@@ -1649,8 +1638,6 @@ export default function App({
     sceneDocument.current.version,
     ownedVesselId,
     evaReturnShipId,
-    constructionScene.egress?.proofHash,
-    constructionScene.egress?.stairId,
     interiorNow,
     stationHere?.stationId,
     stationHere?.planId,
@@ -1661,7 +1648,6 @@ export default function App({
     ownedVesselId,
     evaReturnShipId,
     construction: interiorNow ? constructionScene.construction : undefined,
-    constructionEgress: !evaBody ? constructionScene.egress : undefined,
     station:
       interiorNow && stationHere
         ? {
@@ -1742,7 +1728,6 @@ export default function App({
               ...vesselNow,
               evaReturnShipId: ownedVesselId,
               construction: undefined,
-              constructionEgress: undefined,
               station: undefined,
               ...developerVessel.input,
             } as typeof vesselNow,
@@ -1910,7 +1895,6 @@ export default function App({
       seated: false,
       seatContact: undefined,
       constructionDeckId: undefined,
-      constructionTraversal: null,
       constructionSupportElevation: undefined,
     };
     view.current?.update(builder.scene(developer.scene(sceneState.current)));
@@ -2775,7 +2759,6 @@ export default function App({
       }
     : undefined;
   const isAdmin = developer.allowed;
-  const testShips = isAdmin && !passengerVisit ? testShipCount(c) : undefined;
   const vesselServices: MenuService[] = awaitingShip
     ? []
     : [
@@ -2814,9 +2797,6 @@ export default function App({
           ? [{ id: "eva-links", label: "Docking & rescue" }]
           : []),
         ...(evaSuitRow ? [{ id: "eva-suit", label: "EVA suit" }] : []),
-        ...(testShips !== undefined
-          ? [{ id: "test-ships", label: `Shipyard test ships (${testShips})` }]
-          : []),
         ...developer.menu,
       ];
   const routeScope =
@@ -3141,11 +3121,15 @@ export default function App({
       c?.db.ownExposure.characterId.find(evaSuitRow.characterId)
         ?.exposureDueMicros) ??
     0n;
+  const breathS = breathSeconds(
+    [...(c?.db.ownTalents.iter() ?? [])].map((t) => t.node),
+  );
   bodyReading.current =
     ready && actor?.connected
       ? {
           vitals: ownVitals,
           exposureDueMicros,
+          breathS,
           suit: evaSuitRow,
           visor: wornGear.some(
             (i) => i.slot === "helmet" && isVisoredHelmet(i.id),
@@ -3249,7 +3233,13 @@ export default function App({
                 : selectedTarget?.kind !== "body" && contactKey
                   ? targetAt(c!.db, contactKey, observer!, systemPlaces)
                   : undefined,
-            rocks: c?.db.nearbyFieldAsteroids.iter(),
+            // Beyond the 400 m of the others the server names the first one on the way.
+            rocks: c
+              ? [
+                  ...c.db.nearbyFieldAsteroids.iter(),
+                  ...c.db.ownRockAhead.iter(),
+                ]
+              : undefined,
             radiusM: shipRadiusM,
           })
         : undefined,
@@ -3438,11 +3428,7 @@ export default function App({
         !evaBody &&
         !seated &&
         !couch &&
-        !constructionSeat &&
-        !constructionScene.acceptedStair &&
-        ![...(c?.db.ownConstructionTraversals.iter() ?? [])].some(
-          (t) => t.characterId === actor?.id,
-        ),
+        !constructionSeat,
       maglockActive: evaSuitRow.maglockActive,
       maglockRequested: evaSuitRow.maglockRequested,
     },
@@ -3739,6 +3725,7 @@ export default function App({
       !!evaBody,
       wornGear,
       visorNote,
+      breathS,
     ),
     eva: evaHud,
     airlocks:
@@ -3769,9 +3756,8 @@ export default function App({
     shipName: awaitingShip
       ? "No ship assigned"
       : ((gameShipAccess ? ship?.name : constructionInstance?.name) ??
-        (constructionScene.egress
-          ? "Stairway / safe exit"
-          : (ship?.name ?? ""))),
+        ship?.name ??
+        ""),
     stationAboard: !!stationHere,
     seated,
     interior,
@@ -4105,13 +4091,7 @@ export default function App({
       actor: {
         pose,
         dead,
-        way: stationVisit?.linkId
-          ? "link"
-          : [...c.db.ownConstructionTraversals.iter()].some(
-                (row) => row.characterId === actor.id,
-              )
-            ? "traversal"
-            : undefined,
+        way: stationVisit?.linkId ? "link" : undefined,
       },
       at,
     };
@@ -7013,16 +6993,6 @@ export default function App({
         heldBerth &&
         c?.db.visibleStations.stationId.find(heldBerth.stationId)?.heading,
       stationWays: deliverInterior ? stationWays?.scene : undefined,
-      constructionTraversal: deliverInterior
-        ? (constructionScene.acceptedStair ??
-          (c && constructionVisit
-            ? ([...c.db.ownConstructionTraversals.iter()].find(
-                (t) =>
-                  t.characterId === actor?.id &&
-                  t.instanceId === constructionVisit.instanceId,
-              ) ?? null)
-            : null))
-        : null,
       constructionDoors:
         deliverInterior && c && constructionVisit
           ? buildConstructionDoors(

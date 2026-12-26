@@ -276,12 +276,15 @@ test("Marauder cargo takes four spare missile crates with full unit mass, identi
     maxMassKg: 1500,
   });
   expect(plan.items.map((i: Row) => i.quantity)).toEqual(Array(32).fill(1));
-  expect(storages(f)).toHaveLength(0);
+  // Its kitchen cupboard came with the ship.
+  const crates = () =>
+    storages(f).filter((s: Row) => !s.placedObjectId.includes("kitchen"));
+  expect(crates()).toHaveLength(0);
   stockShipCargo(f.ctx, stock);
   const after = f.snapshot();
   stockShipCargo(f.ctx, stock);
   expect(f.snapshot()).toBe(after);
-  const { containerId } = storages(f)[0];
+  const { containerId } = crates()[0];
   expect(readConstructionFlightInput(f.ctx, shipId).cargo).toContainEqual({
     containerId,
     massKg: 384,
@@ -317,7 +320,7 @@ test("Marauder cargo takes four spare missile crates with full unit mass, identi
       socketKey: socketKey + "#1",
     }),
   );
-  const second = storages(f)[1].containerId;
+  const second = crates()[1].containerId;
   expect(
     f.db.inventoryItem.by_container.filter(second).map((i: Row) => i.quantity),
   ).toEqual(Array(10).fill(1));

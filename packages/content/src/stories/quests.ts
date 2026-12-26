@@ -430,9 +430,9 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
     reward: { credits: 130, experience: 20 },
   },
   "floor-of-ships": {
-    name: "A floor made of ships",
+    name: "A pad made of ships",
     summary:
-      "The floor of {place:tumbe.bay} is made of ships that did not come back, and three plates are missing. Take three things out of wrecks and tell {person:tumbe.freight} where the good metal lies. Wrecks lie where ships have fought, as at the ice rocks of Gregale, and there is scrap between the rocks near Keystone. Go out to them in a suit, or pull them in with a tractor beam. You keep what you find.",
+      "The landing pad of Tumbe is made of ships that did not come back, and three plates are missing. Take three things out of wrecks and tell {person:tumbe.freight} where the good metal lies. Wrecks lie where ships have fought, as at the ice rocks of Gregale, and there is scrap between the rocks near Keystone. Go out to them in a suit, or pull them in with a tractor beam. You keep what you find.",
     giver: "tumbe.freight",
     level: 1,
     repeatMinutes: 45,

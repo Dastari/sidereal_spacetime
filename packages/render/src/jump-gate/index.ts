@@ -30,7 +30,12 @@ import {
   type GlowQuad,
 } from "../station-docking/glow";
 import { createRingLight, repeatRing, ringBody } from "./ring";
-import { createPods, createStorm } from "./wild";
+import {
+  createPods,
+  createStorm,
+  makeWildShapes,
+  type KeptShapes,
+} from "./wild";
 import { projectedRadiusPx } from "../presentation-lod";
 
 export interface JumpGateState {
@@ -329,15 +334,25 @@ export function createJumpGates(
     pods?: ReturnType<typeof createPods>;
     dispose(): void;
   }
+  interface Shape {
+    solids: ReturnType<typeof buildSolids>;
+    wild: KeptShapes;
+    steps?: ReturnType<typeof makeWildShapes>;
+    usedAt: number;
+  }
+  /** Generators hold the light of their lamps, which has the colours of the faction. */
+  const shapeKey = (s: JumpGateState, look: GateLook) =>
+    look.pods ? `${s.look}|${s.factionId}` : s.look;
+  function dropShape({ solids, wild }: Shape) {
+    solids.dispose();
+    for (const { mesh } of wild.values()) mesh.dispose();
+  }
   const nextFrame = () =>
     new Promise<void>((done) => {
       scene.onAfterRenderObservable.addOnce(() => done());
     });
   const entries = new Map<string, Entry>(),
-    shapes = new Map<
-      string,
-      { solids: ReturnType<typeof buildSolids>; usedAt: number }
-    >();
+    shapes = new Map<string, Shape>();
   let kit: StationKit | undefined,
     asked = false,
     disposed = false;
@@ -353,22 +368,55 @@ export function createJumpGates(
       },
     );
   }
+  function shapeOf(
+    state: JumpGateState,
+    look: GateLook,
+    pieces: StationKit,
+    usedAt: number,
+  ): Shape {
+    const key = shapeKey(state, look);
+    let shape = shapes.get(key);
+    if (!shape)
+      shapes.set(
+        key,
+        (shape = {
+          solids: buildSolids(scene, look, pieces),
+          wild: new Map(),
+          usedAt,
+        }),
+      );
+    return shape;
+  }
+  /** Makes a part of a wild gate; false when there is nothing left to make (#1694). */
+  function makeAhead(
+    state: JumpGateState,
+    look: GateLook,
+    pieces: StationKit,
+    seconds: number,
+  ): boolean {
+    const known = shapes.has(shapeKey(state, look)),
+      shape = shapeOf(state, look, pieces, seconds);
+    shape.usedAt = seconds;
+    if (!known) return true;
+    if (!shape.steps) {
+      const { lampColor, dispose } = createStationMaterials(
+        scene,
+        look.plan,
+        options.paintSets ?? [],
+        state.factionId,
+      );
+      dispose();
+      shape.steps = makeWildShapes(scene, shape.wild, look, pieces, lampColor);
+    }
+    return !shape.steps.next().done;
+  }
   function build(
     state: JumpGateState,
     look: GateLook,
     pieces: StationKit,
     seconds: number,
   ): Entry {
-    let shape = shapes.get(state.look);
-    if (!shape)
-      shapes.set(
-        state.look,
-        (shape = {
-          solids: buildSolids(scene, look, pieces),
-          usedAt: seconds,
-        }),
-      );
-    const { solids } = shape,
+    const { solids, wild } = shapeOf(state, look, pieces, seconds),
       root = new TransformNode(`jump-gate:${state.id}`, scene),
       materials = createStationMaterials(
         scene,
@@ -376,12 +424,12 @@ export function createJumpGates(
         options.paintSets ?? [],
         state.factionId,
       ),
-      pods = look.pods && createPods(scene, root, look, pieces, materials),
+      pods = look.pods && createPods(scene, root, look, materials, wild),
       light =
         look.light.kind === "rings"
           ? createRingLight(scene, root, look, gateColour(look))
           : look.pods
-            ? createStorm(scene, root, look, gateColour(look))
+            ? createStorm(scene, root, look, gateColour(look), wild)
             : createCurtain(scene, root, look),
       { quads, lamps } = lampQuads(look),
       lights = createGlowMesh(scene, root, quads),
@@ -489,6 +537,7 @@ export function createJumpGates(
         if (!look) continue;
         let entry = entries.get(state.id);
         if (entry?.key !== `${state.look}|${state.factionId}`) {
+          if (look.pods && makeAhead(state, look, kit, seconds)) continue;
           entry?.dispose();
           const made = (entry = build(state, look, kit, seconds));
           entries.set(state.id, made);
@@ -508,7 +557,7 @@ export function createJumpGates(
           entry.root.setEnabled(shown);
           changed = true;
         }
-        shapes.get(state.look)!.usedAt = seconds;
+        shapes.get(shapeKey(state, look))!.usedAt = seconds;
         entry.root.position.set(state.x - origin.x, 0, origin.y - state.y);
         entry.root.rotation.y = state.heading;
         if (detail(entry)) changed = true;
@@ -521,10 +570,10 @@ export function createJumpGates(
         shine(entry, state, seconds, still);
         if (entry.glow.sync()) changed = true;
       }
-      for (const [look, { solids, usedAt }] of shapes)
-        if (seconds - usedAt > KEPT_S) {
-          solids.dispose();
-          shapes.delete(look);
+      for (const [key, shape] of shapes)
+        if (seconds - shape.usedAt > KEPT_S) {
+          dropShape(shape);
+          shapes.delete(key);
         }
       return changed;
     },
@@ -532,7 +581,7 @@ export function createJumpGates(
       disposed = true;
       for (const entry of entries.values()) entry.dispose();
       entries.clear();
-      for (const { solids } of shapes.values()) solids.dispose();
+      for (const shape of shapes.values()) dropShape(shape);
       shapes.clear();
     },
   };

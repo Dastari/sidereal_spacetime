@@ -14,6 +14,22 @@ export type EvaReserves = {
   propellantKg: Reserve;
 };
 
+/** The seconds of held breath to show, and when that number changes: the server's row stays the same
+ * while the breath runs. Nothing once it is over. */
+export function breathCount(
+  { due, breathS = 5 }: { due: bigint; breathS?: number },
+  nowMs: number,
+) {
+  const left = (Number(due) / 1000 - nowMs) / 1000,
+    over = 0.25;
+  if (left <= over) return undefined;
+  const next = Math.max(over, Math.ceil(left) - 1);
+  return {
+    seconds: Math.min(breathS, Math.ceil(left)),
+    nextMs: Math.ceil((left - next) * 1000) + 1,
+  };
+}
+
 /** A reading without a current value or a maximum is not known. */
 type Meter = {
   label: string;
