@@ -2980,6 +2980,16 @@ async function buildWorld(
     // submitting the hidden scene while the user recovers from that failure.
     if (assetFailure) return;
     const frameStarted = performance.now();
+    // While a new deck builds the captured picture is the entire background.
+    // Once installed, keep stepping the room and shader readiness checks below.
+    if (!firstFrame && state.awaitingInterior && lastPicture.active) {
+      lastPicture.frame(
+        false,
+        engine.getDeltaTime() / 1000,
+        state.reducedMotion,
+      );
+      if (lastPicture.draw(frameStarted)) return;
+    }
     const stageVessel =
       !vesselPresented &&
       !state.awaitingInterior &&
@@ -4210,7 +4220,7 @@ async function buildWorld(
     )
       fastSnapshot?.invalidate();
     const drawStart = meter ? performance.now() : 0;
-    scene.render();
+    if (firstFrame || !lastPicture.draw(frameStarted)) scene.render();
     const drawMs = meter ? performance.now() - drawStart : 0;
     // Installation precedes shader readiness, the first draw and the old picture fading out.
     if (vesselPresented && !state.awaitingInterior && !lastPicture.active) {
@@ -4616,6 +4626,7 @@ async function buildWorld(
   let roomsAsked = 0;
   /** What `vesselAhead` had for the vessel that is now being installed. */
   let fromAhead: ReturnType<typeof vesselAhead.take>;
+  let preparedDeck: string | undefined;
   /** A part of each frame for a station behind the hatch. */
   function tendAhead() {
     const value = vesselAhead.value,
@@ -4960,6 +4971,14 @@ async function buildWorld(
     get area() {
       return environment.area;
     },
+    /** Already waiting behind the hatch or standing beneath the fade. */
+    deckPrepared(id: string) {
+      return (
+        preparedDeck === id ||
+        (vesselPresented &&
+          (options.station?.id ?? options.construction?.instanceId) === id)
+      );
+    },
     setVessel(input: VesselInput) {
       const source = options.construction;
       const owner = input.ownedVesselId;
@@ -5009,6 +5028,9 @@ async function buildWorld(
         vesselKey(options) !== vesselKey(input) && vesselAhead.holds(input)
           ? vesselAhead.take(input)
           : undefined;
+      preparedDeck = fromAhead?.loaded
+        ? (input.station?.id ?? input.construction?.instanceId)
+        : undefined;
       if (
         fromAhead &&
         deckInUse.untouched &&

@@ -1,9 +1,11 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import {
   allowsOutsideView,
   assignmentPresentation,
   awaitingDeckPresentation,
   closesOutsideView,
+  dockedCrossing,
+  scheduleDeckLoading,
   createDeckViewRestoration,
   viewSwitch,
 } from "./vessel-view";
@@ -131,4 +133,54 @@ test("bridges late assignment to installed deck once, without reappearing on EVA
   expect(assignmentPresentation(ready.waitingFor, aboard, true, false)).toEqual(
     {},
   );
+});
+
+test("neither direction of a docked hatch nor a prepared deck opens the loading screen", () => {
+  vi.useFakeTimers();
+  try {
+    const change = vi.fn();
+    const claim = {
+      shipId: "teal",
+      stationId: "keystone",
+      phase: "docked" as const,
+    };
+    for (const [from, to] of [
+      ["keystone", "teal"],
+      ["teal", "keystone"],
+    ] as const) {
+      const hatch = dockedCrossing(from, to, [claim]);
+      expect(hatch).toBe(true);
+      scheduleDeckLoading(to, hatch, undefined, () => false, change);
+    }
+    expect(dockedCrossing("teal", "guest", [claim])).toBe(false);
+    scheduleDeckLoading("guest", false, undefined, () => true, change);
+    vi.advanceTimersByTime(5000);
+    expect(change).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+test("a slow boarding waits 800 ms and holds the loading screen at least 500 ms", () => {
+  vi.useFakeTimers();
+  try {
+    const change = vi.fn();
+    const start = () =>
+      scheduleDeckLoading("guest", false, undefined, () => false, change);
+    const cancel = start();
+    vi.advanceTimersByTime(700);
+    cancel?.();
+    start();
+    vi.advanceTimersByTime(799);
+    expect(change).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(change).toHaveBeenCalledOnce();
+    const until = change.mock.calls[0]![0];
+    scheduleDeckLoading(undefined, false, until, () => true, change);
+    vi.advanceTimersByTime(499);
+    expect(change).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(1);
+    expect(change).toHaveBeenLastCalledWith(undefined);
+  } finally {
+    vi.useRealTimers();
+  }
 });

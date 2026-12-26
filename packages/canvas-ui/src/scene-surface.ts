@@ -2,7 +2,7 @@ import { Layer } from "@babylonjs/core/Layers/layer";
 import { Viewport } from "@babylonjs/core/Maths/math.viewport";
 import type { Scene } from "@babylonjs/core/scene";
 import { CanvasTexture } from "@sidereal/render/canvas-texture";
-import { interfaceWork } from "@sidereal/render/interface-work";
+import { drawInterface, interfaceWork } from "@sidereal/render/interface-work";
 import type { Rect } from "./layout";
 import { LineLayer } from "./line-layer";
 import type { CanvasSurface } from "./toolkit";
@@ -49,6 +49,12 @@ export const sceneSurface =
     // The scene's before-render hook still holds the previous camera transform.
     // This hook runs after the displayed camera's view/projection is installed.
     const observer = scene.onBeforeCameraRenderObservable.add(paint);
+    drawInterface.set(scene, () => {
+      paint();
+      lines.render();
+      marks.layer.render();
+      main.layer.render();
+    });
     scene.doNotHandleCursors = true;
     scene.onDisposeObservable.add(dispose);
     return {
@@ -56,6 +62,9 @@ export const sceneSurface =
       marks,
       lines,
       measure: (read) => interfaceWork.set(scene, read),
-      stop: () => scene.onBeforeCameraRenderObservable.remove(observer),
+      stop() {
+        drawInterface.delete(scene);
+        scene.onBeforeCameraRenderObservable.remove(observer);
+      },
     };
   };

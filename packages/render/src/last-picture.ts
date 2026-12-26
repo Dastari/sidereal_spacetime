@@ -1,6 +1,7 @@
 import { Layer } from "@babylonjs/core/Layers/layer";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import type { Scene } from "@babylonjs/core/scene";
+import { drawInterface } from "./interface-work";
 
 /** The new place comes in over the old one. */
 const FADE_S = 0.25;
@@ -33,6 +34,7 @@ export function createLastPicture(
   } = {},
 ) {
   let layer: Layer | undefined,
+    painted = -Infinity,
     waited = 0;
   const release = () => {
     layer?.dispose();
@@ -88,7 +90,25 @@ export function createLastPicture(
       layer.applyPostProcess = false;
       // Layers are drawn in this order: under the interface.
       scene.layers.unshift(...scene.layers.splice(scene.layers.indexOf(layer)));
+      painted = -Infinity;
       waited = 0;
+      return true;
+    },
+    /** An opaque picture needs no world pass. Keep the interface responsive at 20 Hz,
+     * then go straight back to the normal camera pass for every frame of the fade. */
+    draw(now: number) {
+      if (!layer || layer.color.a < 1) return false;
+      if (now - painted < 50 || !layer.isReady()) return true;
+      const engine = scene.getEngine();
+      const depth = engine.getDepthBuffer();
+      engine.setDepthBuffer(false);
+      try {
+        layer.render();
+        drawInterface.get(scene)?.();
+        painted = now;
+      } finally {
+        engine.setDepthBuffer(depth);
+      }
       return true;
     },
     /** Once a frame. `ready`: the next place is in the picture underneath. */
