@@ -1829,6 +1829,7 @@ function scannerFixture(id = "fed.l.bastion") {
   ctx.db.systemBody = rows("id");
   ctx.db.bodyWorldMotion = rows("bodyId");
   ctx.db.stationInstance = rows("stationId");
+  ctx.db.systemZone = rows("id");
   ctx.db.stationPlanHost = rows("stationId");
   ctx.db.constructionFlightCompiled = rows("shipId");
   ctx.db.scannerMarkKey = rows("id");

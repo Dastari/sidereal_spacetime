@@ -65,7 +65,7 @@ function placeOf({ kinds }: Part): string | undefined {
     ),
   );
   if (shops.every((shop) => !!shop))
-    return `For sale at ${[...new Set(shops.map((s) => s!.name))].join(" and ")}.`;
+    return `For sale at ${[...new Set(shops.map((s) => s!.name))].join(", and at ")}.`;
   // The ships of raiders are not for players.
   const ships = SHIP_STARTS.filter((id) => !id.startsWith("rj."))
     .map((id) => prefabById(id))
