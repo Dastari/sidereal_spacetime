@@ -49,13 +49,11 @@ import {
   prefabIdOfExterior,
 } from "@sidereal/sim/ship-exterior";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { renderRootMeshes, waitForRenderRoot } from "../mesh-readiness";
 import {
-  buildShadersAhead,
-  framePassed,
-  renderRootMeshes,
-  waitForRenderRoot,
-} from "../mesh-readiness";
-import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
+  enqueueWebGPUPipelinePrewarm,
+  prepareDrawsAhead,
+} from "../webgpu-pipeline-prewarm";
 import { setMeshRole } from "../mesh-roles";
 import { moldedLightRig } from "../molded-plastic";
 import {
@@ -1763,11 +1761,7 @@ export function createRemoteShipExteriors(
       entry.prepareFull();
       const current = () =>
         !disposed && !root.isDisposed() && entry.full === root;
-      void buildShadersAhead(meshes, () => framePassed(scene), current).then(
-        () => {
-          if (current()) enqueueWebGPUPipelinePrewarm(scene, meshes, "eva");
-        },
-      );
+      void prepareDrawsAhead(scene, meshes, current, "eva");
     },
     /** Hidden/warmed exterior meshes for the own ship (used for bounded WebGPU EVA pipeline prewarming). */
     warmLocalMeshes(): AbstractMesh[] {

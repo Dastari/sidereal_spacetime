@@ -8,12 +8,8 @@ import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { createStationGeometry } from "./geometry";
 import { setMeshRole } from "../mesh-roles";
 import { alwaysOpens, staysSolid } from "../see-player";
-import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
-import {
-  buildShadersAhead,
-  framePassed,
-  renderRootMeshes,
-} from "../mesh-readiness";
+import { prepareDrawsAhead } from "../webgpu-pipeline-prewarm";
+import { renderRootMeshes } from "../mesh-readiness";
 import type { StationVessel } from "./vessel";
 
 /** Where the player will come in, station frame. */
@@ -86,9 +82,7 @@ function preparePassage(vessel: StationVessel, root: TransformNode) {
     return mesh;
   });
   const current = () => !root.isDisposed() && !scene.isDisposed;
-  void buildShadersAhead(probes, () => framePassed(scene), current).then(() => {
-    if (current()) enqueueWebGPUPipelinePrewarm(scene, probes, "scene");
-  });
+  void prepareDrawsAhead(scene, probes, current);
 }
 
 export function createStationAhead(vessel: StationVessel, root: TransformNode) {

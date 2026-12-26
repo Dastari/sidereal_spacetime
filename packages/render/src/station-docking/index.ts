@@ -48,8 +48,8 @@ import {
 import { stationChamber, stationHatches } from "@sidereal/sim/station-airlock";
 import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
 import { stationToWing } from "@sidereal/sim/station-structure";
-import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
-import { buildShadersAhead, framePassed } from "../mesh-readiness";
+import { prepareDrawsAhead } from "../webgpu-pipeline-prewarm";
+import { framePassed } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
 import type { StationMounts } from "../ship-activation";
 import type { StationField } from "../ship-shield-wave";
@@ -947,9 +947,7 @@ export function createStationDockingView(
           mesh,
         ]),
     );
-    const parts = [...meshes.values()];
-    await buildShadersAhead(parts, () => framePassed(scene), current);
-    if (current()) enqueueWebGPUPipelinePrewarm(scene, parts, "scene");
+    await prepareDrawsAhead(scene, [...meshes.values()], current);
   }
   return {
     /** `origin` is the world point at the scene's origin. True when draws were added or removed. */
