@@ -341,6 +341,7 @@ export function shipTips(input: ShipTipsInput): {
       ...(helmBox && { box: helmBox }),
     });
   else if (helm) {
+    const unbuilt = ship && cannotFlyYet(ship.doc, ship.catalog);
     add(atHelm, nameOf(atHelm, "Helm"), helmBox ?? boxAt(helm.x, helm.y), [
       {
         id: "helm",
@@ -348,14 +349,16 @@ export function shipTips(input: ShipTipsInput): {
         label: "Take the helm",
         distanceM: away(helm.x, helm.y),
         reachM: HELM_REACH_M,
-        refusal: helm.taken
-          ? "Taken"
-          : ship && cannotFlyYet(ship.doc, ship.catalog),
+        refusal: helm.taken ? "Taken" : unbuilt,
         run: { kind: "helm" },
       },
     ]);
     // On a small bridge a locker is as near as the chair, but the chair is what one comes for.
-    if (!helm.taken) found.set(atHelm, { ...found.get(atHelm)!, priority: 1 });
+    if (!helm.taken)
+      found.set(atHelm, {
+        ...found.get(atHelm)!,
+        ...{ priority: 1, speaks: !!unbuilt },
+      });
   }
 
   const { button, logic } = input;
