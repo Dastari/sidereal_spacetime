@@ -87,6 +87,7 @@ export interface GiantReadDb {
 }
 type Spot = { x: number; y: number };
 
+export const MAX_INTERIOR_ROCK_RADIUS = 13;
 const PREFIX = "giant:";
 export const isGiantId = (rockId: string) => rockId.startsWith(PREFIX);
 

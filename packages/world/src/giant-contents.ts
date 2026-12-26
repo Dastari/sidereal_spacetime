@@ -13,7 +13,12 @@ import { prefabById } from "@sidereal/content/prefabs";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { damageComponent } from "./combat-damage";
 import { putDamage } from "./freighters";
-import { giantsIn, isInside, type GiantRow } from "./giant-asteroids";
+import {
+  MAX_INTERIOR_ROCK_RADIUS,
+  giantsIn,
+  isInside,
+  type GiantRow,
+} from "./giant-asteroids";
 import { fitFreight } from "./giant-freight";
 import type world from "./index";
 import { installPrefabShip } from "./prefab-ship-authority";
@@ -44,7 +49,7 @@ export interface GiantContents {
     holes: [number, number, number, number, number][];
   };
 }
-const LIMITS = { rocks: 12, leastM: 3.4, mostM: 13, units: 5_000 } as const,
+const LIMITS = { rocks: 12, leastM: 3.4, units: 5_000 } as const,
   BACK_MICROS = 3n * 24n * 3600n * 1_000_000n;
 
 export function readContents(json: string): GiantContents {
@@ -63,7 +68,7 @@ export function readContents(json: string): GiantContents {
       ({ x, y, radius, seed, ores }) =>
         Number.isFinite(x + y) &&
         radius >= LIMITS.leastM &&
-        radius <= LIMITS.mostM &&
+        radius <= MAX_INTERIOR_ROCK_RADIUS &&
         Number.isInteger(seed) &&
         seed >= 0 &&
         ores?.length &&
