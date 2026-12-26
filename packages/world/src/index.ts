@@ -3755,7 +3755,7 @@ export const evaSetNightVision = db.reducer(
 /** The lamps on helmet and gun, on or off. */
 export const evaSetLamp = db.reducer(
   { on: t.bool() },
-  auth.gameAction(alive(eva.evaSetLamp), true),
+  auth.gameAction(alive(eva.evaSetLamp)),
 );
 export const setShipGravity = db.reducer(
   {
@@ -4195,7 +4195,7 @@ export const ownShipScreens = db.view(
 );
 export const chooseShipScreen = db.reducer(
   { shipId: t.string(), screenId: t.string(), cameraId: t.string() },
-  auth.gameAction(alive(shipScreenRules.chooseShipScreen), true),
+  auth.gameAction(alive(shipScreenRules.chooseShipScreen)),
 );
 export const wireShipScreen = db.reducer(
   {
@@ -4204,7 +4204,7 @@ export const wireShipScreen = db.reducer(
     cameraId: t.string(),
     wired: t.bool(),
   },
-  auth.gameAction(alive(shipScreenRules.wireShipScreen), true),
+  auth.gameAction(alive(shipScreenRules.wireShipScreen)),
 );
 /** Fit a carried cover to the own ship, or take it off (`content/ship-covers.ts`). */
 export const fitShipCover = db.reducer(
@@ -5782,7 +5782,7 @@ export const setStationCrane = db.reducer(
     ordersJson: t.string(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(stationCranes.setStationCrane), true),
+  auth.gameAction(alive(stationCranes.setStationCrane)),
 );
 export const ownStationCargo = db.view(
   { name: "own_station_cargo", public: true },
@@ -5849,7 +5849,7 @@ export const visibleScreenLooks = db.view(
 );
 export const switchScreenCamera = db.reducer(
   { screenId: t.string(), slot: t.i32(), cameraId: t.string() },
-  auth.gameAction(alive(screenFeeds.switchScreenCamera), true),
+  auth.gameAction(alive(screenFeeds.switchScreenCamera)),
 );
 export const callStationLift = db.reducer(
   { liftId: t.string(), deck: t.i32() },
@@ -6070,7 +6070,7 @@ export const ownStationState = db.view(
 );
 export const setStationDrill = db.reducer(
   { on: t.bool() },
-  auth.gameAction(alive(stationState.setStationDrill), true),
+  auth.gameAction(alive(stationState.setStationDrill)),
 );
 // What the character who plays now knows of each station they have been on (#1808).
 export const ownStationMaps = db.view(
@@ -6233,7 +6233,7 @@ export const startPlanStudy = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(research.startPlanStudy), true),
+  auth.gameAction(alive(research.startPlanStudy)),
 );
 export const startMaking = db.reducer(
   {
@@ -6573,11 +6573,11 @@ export const buyOwnStation = db.reducer(
     expectedCredits: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(ownStationTrade.buyOwnStation), true),
+  auth.gameAction(alive(ownStationTrade.buyOwnStation)),
 );
 export const sellOwnStation = db.reducer(
   { expectedCredits: t.u64(), operationId: t.string() },
-  auth.gameAction(alive(ownStationTrade.sellOwnStation), true),
+  auth.gameAction(alive(ownStationTrade.sellOwnStation)),
 );
 export const setStationGuest = db.reducer(
   { name: t.string(), allow: t.bool(), uses: t.bool() },
