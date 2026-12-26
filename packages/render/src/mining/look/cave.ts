@@ -142,14 +142,14 @@ export function buildCave(
               shine,
               smooth(0, 1, 1 - Math.hypot(x - s.x, h, -z - s.y) / (s.r * 1.6)),
             );
-      const tint = shine * 0.55,
+      const tint = shine * 0.42,
         glow = ORES.crystal.colour;
       colors.set(
         [
           ...colour.map(
             (own, o) => (own + (glow[o]! * 0.6 - own) * tint) * light,
           ),
-          0.16 * shine,
+          0.05 * shine,
         ],
         4 * i,
       );
@@ -182,7 +182,18 @@ export function buildCave(
       netOf(walls, open, 17, [ix0, cut - 5, iz0, ix1, ih, iz1], steps.ceiling),
       under,
     ),
-    wide: Field = (x, h, z) => Math.min(outside(x, h, z), walls(x, h, z) - 9),
+    /** Also beyond the rock, but not before the entrance, where one looks out. */
+    [mouth, neck] = plan.hollows[0]!.at,
+    wide: Field = (x, h, z) => {
+      const [ax, ay] = [mouth!.x - neck!.x, mouth!.y - neck!.y],
+        [bx, by] = [x - neck!.x, -z - neck!.y],
+        ahead =
+          (ax * bx + ay * by) / Math.hypot(ax, ay) / (Math.hypot(bx, by) || 1);
+      return Math.min(
+        -hollow(x, h, z) - 9,
+        Math.max(outside(x, h, z), 40 * (0.55 - ahead)),
+      );
+    },
     above: Field = (_x, h) => h - cut,
     below: Field = (_x, h) => cut - h;
   return {
@@ -199,7 +210,7 @@ export function buildCave(
           sheetOf([ix0 - 20, iz0 - 20, ix1 + 20, iz1 + 20], cut - 0.35, walls),
           (x, h, z) => Math.min(outside(x, h, z), 14 - walls(x, h, z)),
         ),
-        sheetOf([x0, z0, x1, z1], cut - 0.7, wide, 8),
+        sheetOf([x0 - 130, z0 - 130, x1 + 130, z1 + 130], cut - 0.7, wide, 11),
       ),
       true,
     ),
