@@ -22,4 +22,5 @@ export const ownShipScreensProjection = t.row("OwnShipScreensRow", {
   shipId: t.string().primaryKey(),
   out: t.string(),
   panels: t.array(panel),
+  insideScreens: t.array(t.string()),
 });

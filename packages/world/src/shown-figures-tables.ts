@@ -101,3 +101,9 @@ export const scannerSight = table(
   { name: "scanner_sight" },
   { observerId: t.string().primaryKey(), sightJson: t.string() },
 );
+
+/** Private one-second samples by installed UUID. Never an input to flight, fuel or power. */
+export const shipInstruments = table(
+  { name: "ship_instruments" },
+  { shipId: t.string().primaryKey(), samplesJson: t.string() },
+);

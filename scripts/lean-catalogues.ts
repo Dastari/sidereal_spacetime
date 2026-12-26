@@ -1,4 +1,10 @@
 import type { Plugin } from "vite";
+import {
+  OPEN_TECHNOLOGY,
+  technologyOf,
+  type Technology,
+} from "../packages/content/src/technology";
+import type { TechnologyPack } from "../packages/content/src/technology-art";
 
 /** What a file entry may hold to count as one: its name, and what tools and tests check it with. */
 const FOR_CHECKS = new Set(["sha256", "bytes", "tris"]);
@@ -23,7 +29,24 @@ export function leanCatalogue(value: unknown): unknown {
 /** Only item-models.ts reads these three catalogues in the browser. Its icon
  * URLs use eight characters of the image hash. Keep the full pins, source
  * models and layout metadata in the original files for the art checks. */
-export function clientCatalogue(id: string, value: unknown) {
+export function clientCatalogue(
+  id: string,
+  value: unknown,
+  open: Technology = OPEN_TECHNOLOGY,
+) {
+  if (id.includes("/technology-art/")) {
+    // Keep full verification pins for each accessible model, including its far
+    // version. The archive itself and the icon-to-source links are build inputs.
+    const pack = value as TechnologyPack;
+    return {
+      pieces: pack.pieces.filter(({ id }) => technologyOf(id) <= open),
+      parts: Object.fromEntries(
+        Object.entries(pack.parts)
+          .filter(([id]) => technologyOf(id) <= open)
+          .map(([id, icon]) => [id, { sha256: icon.sha256.slice(0, 8) }]),
+      ),
+    };
+  }
   const group = id.endsWith("/item-icons.catalog.json")
     ? "items"
     : /\/(?:ship-part|cabin)-icons\.catalog\.json$/.test(id)
@@ -45,14 +68,23 @@ export function clientCatalogue(id: string, value: unknown) {
 
 /** Checksums do not compress: 32 bytes for each of about 2,800 files in the program every player
  * downloads, and the program never reads them. `StudyFile` in `crew-study.ts` leaves them out too. */
-export const leanCatalogues = (): Plugin => ({
-  name: "sidereal-lean-catalogues",
-  enforce: "pre",
-  transform: {
-    filter: { id: /\/packages\/content\/src\/[\w-]+\.catalog\.json$/ },
-    handler: (code, id) => ({
-      code: JSON.stringify(clientCatalogue(id, JSON.parse(code))),
-      map: null,
-    }),
-  },
-});
+export function leanCatalogues(): Plugin {
+  // The development server also serves art previews of locked levels.
+  let open: Technology = OPEN_TECHNOLOGY;
+  return {
+    configResolved(config) {
+      if (config.command === "serve") open = 5;
+    },
+    name: "sidereal-lean-catalogues",
+    enforce: "pre",
+    transform: {
+      filter: {
+        id: /\/packages\/content\/src\/(?:[\w-]+\.catalog|technology-art\/[\w-]+)\.json$/,
+      },
+      handler: (code, id) => ({
+        code: JSON.stringify(clientCatalogue(id, JSON.parse(code), open)),
+        map: null,
+      }),
+    },
+  };
+}

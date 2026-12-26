@@ -1,4 +1,5 @@
 import type { Scene } from "@babylonjs/core/scene";
+import { buildShadersAhead, framePassed } from "./mesh-readiness";
 import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import type {
   IWebGPURenderPipelineAsyncCreationOptions,
@@ -653,6 +654,18 @@ export interface WebGPUPipelinePrewarmController {
 }
 
 const scenePrewarmers = new WeakMap<Scene, WebGPUPipelinePrewarmController>();
+
+/** Prepare a hidden group on either backend. Wait for its real material
+ * effects before spending the WebGPU queue's limited retries on them. */
+export async function prepareDrawsAhead(
+  scene: Scene,
+  meshes: readonly AbstractMesh[],
+  current: () => boolean,
+  tag: WebGPUPipelinePrewarmTag = "scene",
+) {
+  await buildShadersAhead(meshes, () => framePassed(scene), current);
+  if (current()) enqueueWebGPUPipelinePrewarm(scene, meshes, tag);
+}
 
 /** Retrieve the WebGPU pipeline prewarmer attached to a scene, if any. */
 export function getWebGPUPipelinePrewarm(

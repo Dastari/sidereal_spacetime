@@ -1,3 +1,4 @@
+import { partReading, type PartSample } from "./part-readings";
 import { SHIP_LOGIC_DEVICES } from "@sidereal/content/ship-logic";
 import {
   prefabMountObjectId,
@@ -29,12 +30,14 @@ export type ComponentReadings = {
     networkKind: string;
     severed: boolean;
   }>;
-  devices: Rows<{
-    mountId: string;
-    definition: string;
-    running: boolean;
-    energyJ: number;
-  }>;
+  devices: Rows<
+    PartSample & {
+      mountId: string;
+      definition: string;
+      running: boolean;
+      energyJ: number;
+    }
+  >;
   damage: Rows<{
     objectId: string;
     performance: number;
@@ -145,6 +148,9 @@ export function componentDirectory(
       live.push(reading.running ? "Generator running" : "Generator stopped");
     if (d && reading && d.power.storageKwh > 0)
       live.push((reading.energyJ / 3600000).toFixed(2) + " kWh stored");
+    if (d && reading)
+      for (const { label, value } of partReading(reading, d)?.figures ?? [])
+        live.push(label + " " + value);
     const details = [m.location];
     if (d) {
       details.push(

@@ -76,6 +76,10 @@ export type Playback = {
   mountKicks?: ReadonlyMap<string, number>;
   /** Health lost per mount. Zero HP is different from switching off. */
   damage?: ReadonlyMap<string, number>;
+  instruments?: ReadonlyMap<
+    string,
+    { heat?: number; load?: number; overloaded?: boolean }
+  >;
   machines?: ReadonlyMap<string, MachineSignals>;
   mountFaults?: ReadonlyMap<string, "damaged" | "off">;
   /** Which reactors run, by mount. One without a row follows `generating`. */
@@ -157,6 +161,7 @@ export function machineryMotion(
     PBRMaterial,
     {
       drive?: string;
+      key?: string;
       phase: number;
       strength: number;
       colour: Color3;
@@ -193,6 +198,7 @@ export function machineryMotion(
     )
       lamps.set(m, {
         drive,
+        key: drive === "preview" ? "" : drive?.replace(/^mount-/, "mount:"),
         phase: 0,
         strength: m.emissiveIntensity,
         // Off, a lamp shows its own colour: the model's blue, or the light of this ship.
@@ -255,11 +261,11 @@ export function machineryMotion(
     const match = /^(core|alarm|trace|ion)(?:\.([0-3]))?$/.exec(m.name);
     if (match?.[1] === "core" && (match[2] === "1" || match[2] === "2"))
       windings.push({ mesh, mount: mesh.metadata?.reactorLamp, lost: false });
-    if (match)
+    if (match || mesh.metadata?.instrumentLamp)
       lights.set(m, {
-        phase: Number(match[2] ?? 0),
-        kind: match[1],
-        mount: mesh.metadata?.reactorLamp,
+        phase: Number(match?.[2] ?? 0),
+        kind: mesh.metadata?.instrumentLamp ? "instrument" : match![1],
+        mount: mesh.metadata?.instrumentLamp ?? mesh.metadata?.reactorLamp,
         fixture:
           !!mesh.metadata?.authoredStudy?.placementRanges?.[0]?.piece.startsWith(
             "prop.",
@@ -275,6 +281,11 @@ export function machineryMotion(
 
   const jacket = (phase: number) => phaseLevel(wave, phase);
   const machines = new Map<string | undefined, MachineState>();
+  const instruments = new Set(
+    [...lights.values()]
+      .filter((l) => l.kind === "instrument")
+      .map((l) => l.mount),
+  );
   for (const { mount } of [...rotors, ...lights.values()])
     if (!machines.has(mount)) machines.set(mount, new MachineState());
   let previousGenerating: boolean | undefined;
@@ -295,7 +306,8 @@ export function machineryMotion(
     let starting = false,
       cold = true;
     for (const [mount, machine] of machines) {
-      if (machine.advance(controls, mount, delta, true)) starting = true;
+      if (machine.advance(controls, mount, delta, !instruments.has(mount)))
+        starting = true;
       if (machine.speed) cold = false;
     }
     if (
@@ -339,7 +351,18 @@ export function machineryMotion(
     const fault = 0.09 + 0.38 * Math.max(0, Math.sin(clock * 4.1)) ** 5;
     for (const [lamp, settings] of lamps) {
       const { drive, strength, colour, albedo } = settings;
-      const output = drive ? driveOutput(controls, drive) : 1;
+      const key = settings.key;
+      const heat =
+        key === undefined ? undefined : controls.instruments?.get(key)?.heat;
+      const stopped =
+        key !== undefined &&
+        (controls.damage?.get(key) === 1 ||
+          controls.mountFaults?.get(key) === "off");
+      const output = stopped
+        ? 0
+        : drive
+          ? Math.max(driveOutput(controls, drive), (heat ?? 0) ** 3 * 0.35)
+          : 1;
       const idleZero =
         output === 0 && !damaged && state !== "overload" && !pulse;
       if (idleZero && settings.idleWritten) continue;
@@ -353,7 +376,7 @@ export function machineryMotion(
       );
       if (damaged) lamp.emissiveColor.set(1, 0.09, 0.012);
       else if (drive) {
-        ionColour(lamp.emissiveColor, driveHeat, controls.plume);
+        ionColour(lamp.emissiveColor, heat ?? driveHeat, controls.plume);
         if (controls.dark) emberColour(lamp.emissiveColor, controls.dark);
       } else if (state === "overload") lamp.emissiveColor.set(1, 0.32, 0.025);
       else lamp.emissiveColor.copyFrom(colour);
@@ -431,6 +454,26 @@ export function machineryMotion(
       else reactorHeat(output, light.diffuse);
     }
     for (const [m, { phase, kind, fixture, mount }] of lights) {
+      if (kind === "instrument") {
+        const reading = controls.instruments?.get(mount!);
+        const machine = machines.get(mount!)!;
+        const lit =
+          reading?.load !== undefined && machine.speed > 0 && state !== "off";
+        if (machine.damage || reading?.overloaded)
+          m.emissiveColor.set(1, 0.06, 0.012);
+        else m.emissiveColor.set(0.12, 1, 0.38);
+        setGlowStrength(
+          m,
+          lit
+            ? 2.6 *
+                fraction(
+                  machine.load * (m.name.startsWith("trace.") ? 4 : 1) - phase,
+                ) *
+                machine.speed
+            : 0,
+        );
+        continue;
+      }
       const reactor = rotors.length > 0 && kind !== "trace" && !fixture;
       const amount = reactor ? jacket(phase) : signalLevel(state, clock, phase);
       const machine = machines.get(mount)!;

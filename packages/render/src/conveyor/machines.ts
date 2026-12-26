@@ -219,6 +219,7 @@ export async function createMachine(
   };
   return {
     id: spot.id,
+    articulated: !!motion,
     meshes: meshes.filter((m) => m.getTotalVertices() > 0),
     /** A clip or a gate moves this node of the model. */
     moves: (node: unknown) => moving.has(node),
