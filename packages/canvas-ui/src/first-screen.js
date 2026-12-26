@@ -142,6 +142,8 @@
   }
   function didNotArrive() {
     var before = tries();
+    // In case a difference to an older file failed: whole files for ten minutes.
+    document.cookie = "whole=1;path=/;max-age=600;samesite=strict";
     if (before >= 3)
       return stop(
         "The game did not arrive",

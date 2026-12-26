@@ -52,6 +52,19 @@ test("Last Stand leaves 10 health once in ten minutes, and the gun is down for t
   expect(p.vitals().state).toBe("dead");
 });
 
+test("no hit harms for a second after Last Stand, and the next one after that does", () => {
+  const p = world("last-stand");
+  p.hit(500);
+  p.seconds(0.5);
+  p.hit(500);
+  expect(p.vitals()).toMatchObject({ health: 10, state: "active" });
+  p.seconds(0.6);
+  p.hit(5);
+  expect(p.vitals()).toMatchObject({ health: 5, state: "active" });
+  p.hit(500);
+  expect(p.vitals().state).toBe("dead");
+});
+
 test("all pellets of one shot are one hit for Last Stand, and bad air is none", () => {
   const p = world("last-stand");
   p.operator((ctx) => {

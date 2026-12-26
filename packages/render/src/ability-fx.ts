@@ -9,6 +9,7 @@ import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { ABILITY_RULES } from "@sidereal/content/progression";
 import {
   prefabOrigin,
   type PrefabComponentCatalog,
@@ -41,6 +42,8 @@ export const CUE_RINGS: Readonly<
       pulse?: number;
       /** Its target is an amount, and it is wider the more that is. */
       grows?: true;
+      /** A bright light stands round the body for so long at the start, while no hit harms it. */
+      safe?: { color: string; lastsMs: number };
     }
   >
 > = {
@@ -61,7 +64,10 @@ export const CUE_RINGS: Readonly<
   // The body goes grey, and the ring grows with the damage that waits.
   numb: { color: "#c3cede", diameterM: 1.3, grows: true },
   "numb-lands": { color: "#c3cede", diameterM: 1.3, grows: true },
-  "last-stand": { color: "#ff2f3d", diameterM: 1.5, pulse: 0.22 },
+  "last-stand": {
+    ...{ color: "#ff2f3d", diameterM: 1.5, pulse: 0.22 },
+    safe: { color: "#ffc21a", lastsMs: ABILITY_RULES.lastStandSafeMs },
+  },
   // A medkit works on the person at the other end of the line, and the link guards both.
   treat: { color: "#2ff0a4", diameterM: 1.45, line: true },
   "shield-patient": { color: "#38a8ff", diameterM: 1.3, pulse: 0.12 },
@@ -81,6 +87,8 @@ function glowMaterial(scene: Scene, name: string, color: string) {
   return material;
 }
 
+/** Height of the light round somebody whom no hit harms. */
+const LIGHT_M = 2;
 /** How far before somebody on one knee the field bench stands. */
 const BENCH_M = 0.62;
 /** Heights over the feet where a throw begins and ends, and how long the streak behind it is. */
@@ -119,6 +127,7 @@ export function createAbilityFx(
     lines: { mesh: Mesh; to: string }[];
     flight?: Flight;
     bench?: TransformNode;
+    light?: { mesh: Mesh; began: number; lastsMs: number };
   }
   let kit: TransformNode | undefined,
     asked = false,
@@ -187,6 +196,20 @@ export function createAbilityFx(
       mesh.rotationQuaternion!,
     );
   };
+  /** Full at once, and then it sinks and fades, so that its end can be seen coming. */
+  const shine = (
+    { mesh, began, lastsMs }: NonNullable<Entry["light"]>,
+    body: TransformNode | undefined,
+  ) => {
+    const left = 1 - (now() - began) / lastsMs;
+    mesh.setEnabled(!!body && left > 0);
+    if (!body || left <= 0) return;
+    const share = options.reducedMotion() ? 1 : 0.35 + 0.65 * left;
+    mesh.visibility = 0.2 + 0.45 * left;
+    mesh.scaling.y = share;
+    mesh.position.copyFrom(body.position);
+    mesh.position.y += (LIGHT_M * share) / 2;
+  };
   const place = (entry: Entry) => {
     const root = options.bodyOf(entry.characterId)?.root,
       shown = !!root && !root.isDisposed() && root.isEnabled();
@@ -201,6 +224,7 @@ export function createAbilityFx(
       mesh.position.y += 1.1;
     }
     if (entry.flight) fly(entry.flight, shown ? root : undefined);
+    if (entry.light) shine(entry.light, shown ? root : undefined);
     if (!shown) return;
     entry.ring.position.copyFrom(root.position);
     entry.ring.position.y += 0.06;
@@ -221,8 +245,9 @@ export function createAbilityFx(
             entry.pulse * Math.sin((performance.now() / 400) * Math.PI),
     );
   };
-  const remove = ({ ring, lines, flight, bench }: Entry) => {
+  const remove = ({ ring, lines, flight, bench, light }: Entry) => {
     ring.dispose();
+    light?.mesh.dispose();
     bench?.dispose();
     flight?.streak.dispose();
     flight?.kit?.dispose();
@@ -301,6 +326,25 @@ export function createAbilityFx(
           entry.bench = new TransformNode("field-bench", scene);
           entry.bench.parent = shipRoot;
           void options.models.put("bench", entry.bench, material);
+        }
+        if (look.safe) {
+          const mesh = CreateCylinder(
+            "ability-light",
+            { height: LIGHT_M, diameter: 1.15, tessellation: 24, cap: 0 },
+            scene,
+          );
+          let gold = materials.get(ability + "-light");
+          if (!gold)
+            materials.set(
+              ability + "-light",
+              (gold = glowMaterial(scene, "ability-light", look.safe.color)),
+            );
+          mesh.parent = shipRoot;
+          mesh.material = gold;
+          mesh.isPickable = false;
+          setMeshRole(mesh, "effect");
+          options.onMesh?.(mesh);
+          entry.light = { mesh, began: now(), lastsMs: look.safe.lastsMs };
         }
         live.set(key, entry);
         place(entry);

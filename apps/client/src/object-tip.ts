@@ -31,6 +31,8 @@ export type TipCommand =
   | { kind: "button"; shipId: string; deviceId: string }
   | { kind: "panel"; panel: string; focus?: string }
   | { kind: "container"; id: string }
+  /** Everything in it that fits into the own bags. */
+  | { kind: "take-all"; id: string }
   /** What a locker, a rack or a stand does without its window. */
   | {
       kind: "storage";

@@ -121,6 +121,7 @@ function bench(plan: { warnings?: string[]; blocked?: string } = {}) {
         station: [],
       }),
     shops: async () => "{}",
+    economy: async () => "{}",
   };
   const ui = {
     invalidate: vi.fn(),

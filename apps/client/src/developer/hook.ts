@@ -52,6 +52,7 @@ const callsOf = (c: DbConnection): DeveloperCalls => ({
   history: () => c.procedures.developerHistory({}),
   designs: () => c.procedures.developerDesigns({}),
   shops: () => c.procedures.developerShops({}),
+  economy: () => c.procedures.developerEconomy({}),
   definitionKinds: () => c.procedures.developerDefinitionKinds({}),
   definitions: (args) => c.procedures.developerDefinitions(args),
   definition: (args) => c.procedures.developerDefinition(args),

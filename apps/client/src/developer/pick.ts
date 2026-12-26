@@ -31,3 +31,14 @@ export function pickSeen(
   }
   return best;
 }
+
+/** What a press means. On the open floor of a station it is that station also where its middle lies
+ * behind the eye, as in the outer rooms of a large one. */
+export const pickPressed = (
+  seen: readonly Seen[],
+  x: number,
+  y: number,
+  floor: { readonly id: string; readonly name: string } | undefined,
+): Pick<Seen, "kind" | "id" | "name"> | undefined =>
+  pickSeen(seen, x, y) ??
+  (floor && { kind: "station", id: floor.id, name: floor.name });

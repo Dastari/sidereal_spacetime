@@ -104,7 +104,7 @@ export function tradeOf(
             Number(
               payMany(
                 (lack.pays / SHOP_PRICES.pay.empty) * 1_000,
-                { quantity, full: buyer.full },
+                { ...buyer, quantity },
                 1,
               ),
             ) / 1_000;
