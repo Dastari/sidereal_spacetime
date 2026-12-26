@@ -8550,6 +8550,12 @@ export const WatchPerson = __t.object("WatchPerson", {
 });
 export type WatchPerson = __Infer<typeof WatchPerson>;
 
+export const WatchSignalState = __t.object("WatchSignalState", {
+  stationId: __t.string(),
+  alarm: __t.bool(),
+});
+export type WatchSignalState = __Infer<typeof WatchSignalState>;
+
 export const WatchingStationCamera = __t.object("WatchingStationCamera", {
   cameraId: __t.string(),
   characterId: __t.string(),
