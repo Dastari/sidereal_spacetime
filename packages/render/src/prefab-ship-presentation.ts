@@ -1,3 +1,4 @@
+import { opensForPlayer } from "./see-player";
 import { cabinReceiver } from "./cabin-lighting";
 import { driveProfiles } from "./prefab-ship/drive-technology";
 import { batchDriveLights } from "./prefab-ship/formation-lights";
@@ -31,7 +32,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { fetchAhead } from "./asset-downloads";
 import { shipModelUrls } from "./prefab-ship/ship-models";
 import { buildShadersAhead } from "./mesh-readiness";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { createGlowOccluders } from "./glow-occluders";
@@ -154,6 +155,64 @@ export function bankWarmup<T>(queue: T[], ready: (item: T) => boolean) {
     }
     return queue.length > 0;
   };
+}
+
+/** Start as the flight bank is assembled, before the parked ship and
+ * station queue hundreds of individual surfaces. */
+function warmFlightDraws(
+  scene: Scene,
+  root: TransformNode,
+  outside: TransformNode,
+  current: () => boolean,
+) {
+  const rig = moldedLightRig(scene);
+  const draws = outside
+    .getChildMeshes()
+    .filter(
+      (mesh) =>
+        mesh.isVisible &&
+        (mesh.metadata?.shipStructure ||
+          mesh.metadata?.helmBatch ||
+          mesh.hasThinInstances),
+    );
+  // The door leaves and the hull lamps also draw while the
+  // cutaway is closing. Their own material is still under the
+  // ceiling light then. Give the outside variant its own submesh
+  // with the same geometry and instancing as the real draw.
+  const samples: Mesh[] = [];
+  for (const source of [
+    ...draws.filter((m) => m.metadata?.shipStructure && cabinReceiver(m)),
+    ...root
+      .getChildMeshes()
+      .filter((m) => m.metadata?.flightDoor && m.hasThinInstances),
+  ]) {
+    if (!(source instanceof Mesh) || !source.geometry) continue;
+    const sample = new Mesh("flight-light-sample", scene);
+    sample.setEnabled(false);
+    sample.isVisible = sample.isPickable = false;
+    source.geometry.applyToMesh(sample);
+    sample.material = source.material;
+    sample.forcedInstanceCount = source.hasThinInstances ? 1 : 0;
+    sample.hasVertexAlpha = source.hasVertexAlpha;
+    sample.sideOrientation = source.sideOrientation;
+    sample.receiveShadows = source.receiveShadows;
+    sample.metadata = { seePlayer: opensForPlayer(source) };
+    // Babylon keys effects by the ordered defines. The first
+    // (cabin) light inserts LIGHTCOUNT before lights 1–3.
+    const outsideMask = sample.layerMask;
+    // Use the camera render pass, as prepareDrawsAhead does.
+    scene.onAfterRenderObservable.addOnce(() => {
+      if (sample.isDisposed()) return;
+      sample.layerMask = source.layerMask;
+      sample.isReady(true);
+      sample.layerMask = outsideMask;
+    });
+    samples.push(sample);
+    source.onDisposeObservable.addOnce(() => sample.dispose());
+  }
+  rig.include(samples);
+  draws.push(...samples);
+  void prepareDrawsAhead(scene, draws, current, "ship-bank");
 }
 
 type Binding = {
@@ -372,26 +431,13 @@ export async function loadPrefabShipPresentation(
         if (!outside) {
           outside = flightBank(view.root);
           guns = outside && turningBatches(outside);
-          // These layouts first draw together at the helm. Ask for them
-          // as the flight bank is assembled, before the parked ship and
-          // the station queue hundreds of individual surfaces.
-          if (outside && interior) {
-            const draws = outside
-              .getChildMeshes()
-              .filter(
-                (mesh) =>
-                  mesh.isVisible &&
-                  (mesh.metadata?.shipStructure ||
-                    mesh.metadata?.helmBatch ||
-                    mesh.hasThinInstances),
-              );
-            void prepareDrawsAhead(
+          if (outside && interior)
+            warmFlightDraws(
               scene,
-              draws,
+              view.root,
+              outside,
               () => !disposed && interior,
-              "ship-bank",
             );
-          }
         }
         if (outside?.isEnabled()) guns?.update(true);
       });

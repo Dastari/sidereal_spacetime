@@ -310,7 +310,7 @@ it("the hull seen from outside needs no more than the rooms that show there", ()
   expect(same).toBeGreaterThan(SHIP_PLANS.length / 2);
 }, 120_000);
 
-it("does not warm empty room door batches when first switching the Bastion to flight", async () => {
+it("warms the Bastion’s outside door layout but skips empty room door batches", async () => {
   serveAssets();
   const scene = makeScene();
   configureShipBatches(scene);
@@ -324,6 +324,18 @@ it("does not warm empty room door batches when first switching the Bastion to fl
       undefined,
       true,
     ))!;
+  const gate = root
+    .getChildMeshes()
+    .find((mesh) => mesh.material?.name === "structure-door-gate")!;
+  scene.onBeforeRenderObservable.notifyObservers(scene);
+  const sample = scene.meshes.find(
+    (m) =>
+      m !== gate &&
+      m.geometry === gate.geometry &&
+      m.material === gate.material,
+  )!;
+  expect(sample.hasThinInstances).toBe(true);
+  expect(sample.isEnabled()).toBe(false);
   const slab = root
     .getChildMeshes()
     .find((mesh) => mesh.material?.name === "structure-door-slab")!;
@@ -336,4 +348,5 @@ it("does not warm empty room door batches when first switching the Bastion to fl
   view.setInterior(true);
   expect(slab.hasThinInstances).toBe(true);
   view.dispose();
+  expect(sample.isDisposed()).toBe(true);
 }, 120_000);
