@@ -34,7 +34,7 @@ const NOW_AND_THEN: Readonly<
 const HITS: Readonly<Record<string, readonly [cue: string, gain: number]>> = {
   shield: ["strike-shield", 0.614],
   hull: ["strike-hull", 0.658],
-  rock: ["strike-rock", 0.5],
+  rock: ["strike-rock", 0.412],
 };
 const LEADER = 0.438,
   FRAY = 0.55,

@@ -28,6 +28,8 @@ void main() {
   // As if it stood a little nearer: its own surface does not cover it.
   if (nearer.z > 0.0 && gl_Position.w > nearer.z * 2.0)
     gl_Position.z = (nearer.x + nearer.y / (gl_Position.w - nearer.z)) * gl_Position.w;
+  // Only a thing that is all there has a line round it (appear-fade.ts).
+  if (world[3][3] != 1.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 const fragmentOf = (value: string) => `precision highp float;
 void main() { gl_FragColor = vec4(${value}, ${value}, ${value}, 1.0); }`;

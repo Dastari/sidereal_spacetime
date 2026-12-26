@@ -8,6 +8,7 @@
 
   system_fields.py --server URL --database NAME --system dark-field [--apply ...]                      the dark field, only when asked for
   system_fields.py --server URL --database NAME --system dark-field --undo dark-field [--apply ...]    all of it off again
+  The same with plasma-storm, grey-fog, ice-haze, ember-dust and black-field.
 
 The fields are in packages/content/src/mapped-fields.ts. Everything else on the maps stays. Without
 --apply nothing changes but the list of operator operations. --apply does the dry run first and stops
@@ -20,8 +21,10 @@ import time
 from ship_wipe import call, ledger, sql
 
 # The words of the server (MAPPED_FIELDS), and the systems they mean.
-SYSTEMS = {'home': 'ad7bf00a-caa0-50ee-b307-332afaac71a1', 'acubens': '3ad2d360-961a-5d83-8dd4-9ce340bca4be',
-           'dark-field': 'ad7bf00a-caa0-50ee-b307-332afaac71a1'}
+HOME = 'ad7bf00a-caa0-50ee-b307-332afaac71a1'
+SYSTEMS = {'home': HOME, 'acubens': '3ad2d360-961a-5d83-8dd4-9ce340bca4be',
+           'dark-field': HOME, 'plasma-storm': HOME, 'grey-fog': HOME, 'ice-haze': HOME, 'ember-dust': HOME,
+           'black-field': HOME}
 # Without --system.
 USUAL = ('home', 'acubens')
 

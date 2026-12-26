@@ -108,6 +108,7 @@ import {
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { openShipSystemsService } from "./ship-systems-service";
 import { refillHere, suppliesAt } from "./ship-supplies";
+import { bodyLamps } from "@sidereal/content/body-lamps";
 import {
   createSpotAim,
   helmLamps,
@@ -210,6 +211,7 @@ import { shipComponentIntegrity } from "./ship-hud";
 import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import { LAB_STORAGE_FIXTURES } from "@sidereal/content/storage-fixtures";
 import {
+  goodsOnShow,
   openStationShopService,
   shopOfPanel,
   shopThings,
@@ -368,7 +370,10 @@ import {
 } from "./ship-tips";
 import { stationGunTips } from "./station-gun-tips";
 import { gunsOfStation } from "@sidereal/sim/ship-ammo-store";
-import { stationThingText } from "@sidereal/content/station-things";
+import {
+  readStationThingId,
+  stationThingText,
+} from "@sidereal/content/station-things";
 import {
   beamForScene,
   pilesForScene,
@@ -403,15 +408,37 @@ import {
   tractorLanding,
 } from "./tractor-beam-service";
 import { READ_PANEL, stationTips } from "./station-tips";
+import {
+  createPageScreens,
+  type PageOptions,
+  pageScreenDetails,
+  pageScreenThing,
+  pageScreenTip,
+  readPageThing,
+  readScreenPanel,
+  type ScreenStand,
+} from "./page-screens";
+import type { ScreenSource } from "@sidereal/canvas-ui/screens";
+import {
+  type PageScreenPlace,
+  shipPageScreens,
+  stationPageScreens,
+} from "@sidereal/sim/page-screens";
+import { usableFromHere } from "@sidereal/content/screen-fit";
 import { cargoCard, hasGridStorage } from "./grid-storage";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
+import { shipCameras } from "@sidereal/sim/ship-cameras";
 import { stationHatches } from "@sidereal/sim/station-airlock";
 import { stationSeatAt } from "@sidereal/sim/station-seats";
 import { openComponentControlService } from "./component-control-service";
 import { isCrewHere } from "./component-control-ship";
 import {
   openStationMap,
+  remembersStation,
+  roomsSeen,
+  stationMapOfPanel,
+  stationMapPanel,
   stationRoomHere,
   stationWayTo,
 } from "./station-map-service";
@@ -432,6 +459,12 @@ import {
   stationWatchView,
   watchNotice,
 } from "./station-arena";
+import {
+  screenFeedsOf,
+  shipScreensView,
+  stationPanelCameras,
+  stationScreensView,
+} from "./station-screens";
 import { openBuildLineService } from "./build-line";
 import {
   lineStores,
@@ -447,6 +480,7 @@ import {
   stationAirlockAction,
   stationHatchCues,
 } from "./station-airlock";
+import { createPanelPages } from "./panel-pages";
 import { stationBerthsNow } from "./station-berth-board";
 import { stationSuppliesNow } from "./station-supply-board";
 import { stationWaysView } from "./station-ways";
@@ -645,7 +679,8 @@ export default function App({
   const [cruise] = useState(createCruiseControl);
   const [burner] = useState(createAfterburnerControl);
   /** The canvas service panel opened from the system menu ("" when none). */
-  const [servicePanel, setServicePanel] = useState("");
+  const [servicePanel, setServicePanel] = useState(""),
+    openPanel = servicePanel;
   /** What the player wears, for trying clothes on in a shop. */
   /** For the thanks of whoever sold it (#877). */
   const shopPurchase = useRef({ shopId: "", count: 0 });
@@ -675,6 +710,27 @@ export default function App({
     cargoDrag.current = undefined;
     setServicePanel("");
   }, []);
+  /** Pages of wall panels that no window has. */
+  const panelPages = useRef<ReturnType<typeof createPanelPages>>(undefined);
+  const pageScreens = useMemo(
+    () =>
+      createPageScreens({
+        view: () => view.current ?? undefined,
+        leave: closeServicePanel,
+        goods: (shopId) => goodsOnShow(connection.current ?? undefined, shopId),
+        own: (id, page) => panelPages.current?.(id, page),
+        reducedMotion: () => sceneState.current.reducedMotion ?? false,
+      }),
+    [closeServicePanel],
+  );
+  /** Screens whose page is there without going close: the one in the window about it,
+   * or else a large one near the player. */
+  const [screenHere, setScreenHere] = useState(""),
+    /** The screens on this deck, and in which of the two ways the one above is used. */
+    screenPlaces = useRef<readonly PageScreenPlace[]>([]),
+    screenStand = useRef<ScreenStand>("window"),
+    screenDisplay = useRef(false);
+  const shownPanel = openPanel || screenHere;
   const openDeveloper = useRef<() => unknown>(() => {});
   const openBuilder = useRef<() => unknown>(() => {});
   /** A ship stands on the bench of the ship builder: nothing of the world around it is drawn. */
@@ -1166,8 +1222,16 @@ export default function App({
   const worldStarted = !!worldKey && startedKey.current === worldKey;
   useEffect(() => {
     if (!c) return;
+    // The page of a screen is a window of the player's on a glass in the world.
+    const onScreen = readScreenPanel(shownPanel),
+      servicePanel = onScreen?.panel ?? shownPanel,
+      machine =
+        onScreen?.page === "machine"
+          ? readStationThingId(onScreen.id)?.id
+          : undefined;
     const invalidate = () => {
       gui.current?.invalidate();
+      if (onScreen) pageScreens.changed();
       onCanvasInvalidate();
     };
     const options = {
@@ -1189,6 +1253,52 @@ export default function App({
       blocked: () => gui.current?.pointerBlocked() ?? true,
     };
     function openService(connection: NonNullable<typeof c>) {
+      const map = stationMapOfPanel(servicePanel);
+      if (map)
+        return openStationMap({
+          ...map,
+          db: () => connection.db,
+          spot: () => stationSpot.current,
+          take: (fixtureId) =>
+            connection.reducers.takeStationMap({ fixtureId }),
+          guiding: () => stationWayRef.current?.to,
+          questPins: () => quests.pins(),
+          ownShip: () => {
+            const db = connection.db,
+              here = stationSpot.current?.station.stationId;
+            for (const {
+              shipId,
+              stationId,
+              berthId,
+              phase,
+            } of db.ownStationBerth.iter())
+              if (stationId === here && phase === "docked")
+                return {
+                  berth: berthId,
+                  name: db.ownShips.id.find(shipId)?.name ?? "",
+                };
+          },
+          guide: (room) => {
+            const spot = stationSpot.current;
+            setStationWayLit(
+              room && spot
+                ? stationWayTo(
+                    spot,
+                    room,
+                    roomsSeen(connection.db, spot.station.stationId),
+                  )
+                : undefined,
+            );
+            invalidate();
+          },
+          space: () => {
+            closeServicePanel();
+            serviceDisplay.current = undefined;
+            gui.current?.openChart();
+          },
+          close: closeServicePanel,
+          reducedMotion: () => sceneState.current.reducedMotion ?? false,
+        });
       const shop = shopOfPanel(servicePanel);
       if (shop)
         return openStationShopService(connection, shop.shopId, {
@@ -1320,7 +1430,7 @@ export default function App({
           return openMachineService(
             connection,
             closeServicePanel,
-            () => fixture.current?.id ?? "",
+            () => machine ?? fixture.current?.id ?? "",
             Date.now,
             async (containerId) => {
               await untilOpen(containerId);
@@ -1346,51 +1456,56 @@ export default function App({
               questLogAt.current = undefined;
             },
           };
-        case "station-map":
-          return openStationMap({
-            spot: () => stationSpot.current,
-            guiding: () => stationWayRef.current?.to,
-            questPins: () => quests.pins(),
-            guide: (room) => {
-              const spot = stationSpot.current;
-              setStationWayLit(
-                room && spot ? stationWayTo(spot, room) : undefined,
-              );
-              invalidate();
-            },
-            close: closeServicePanel,
-            reducedMotion: () => sceneState.current.reducedMotion ?? false,
-          });
       }
     }
-    const service = openService(c);
+    const panel = onScreen && panelPages.current?.(onScreen.id, onScreen.page),
+      service = panel
+        ? { display: undefined, page: () => panel, dispose() {} }
+        : openService(c);
     if (!service) {
-      if (servicePanel === "station-map") closeServicePanel();
+      if (stationMapOfPanel(servicePanel)) closeServicePanel();
       return;
     }
-    serviceDisplay.current = {
-      ...service.display,
-      allowWalking:
-        [
-          "eva-suit",
-          "eva-links",
-          "ship-systems",
-          "component-control",
-          "atmosphere",
-          "inventory-operations",
-          "cargo",
-          "build-line",
-          "drones",
-          "machine",
-          "contraband",
-          "research",
-          "law",
-          "wallet",
-          "quests",
-        ].includes(servicePanel) ||
-        !!shopOfPanel(servicePanel) ||
-        servicePanel.startsWith(READ_PANEL),
-    };
+    const source =
+      onScreen && "page" in service
+        ? (service.page as (options: PageOptions) => ScreenSource | undefined)({
+            jobsOnly: onScreen.page === "jobs",
+            window: () =>
+              machine
+                ? openFixture({ id: machine, service: "machine", label: "" })
+                : setServicePanel(onScreen.panel),
+            change: invalidate,
+          })
+        : undefined;
+    screenDisplay.current = !!source;
+    if (source) pageScreens.open(onScreen!.id, source);
+    // Where a page is used is decided below, without making it again.
+    serviceDisplay.current =
+      source || !service.display
+        ? undefined
+        : {
+            ...service.display,
+            allowWalking:
+              [
+                "eva-suit",
+                "eva-links",
+                "ship-systems",
+                "component-control",
+                "atmosphere",
+                "inventory-operations",
+                "cargo",
+                "build-line",
+                "drones",
+                "machine",
+                "contraband",
+                "research",
+                "law",
+                "wallet",
+                "quests",
+              ].includes(servicePanel) ||
+              !!shopOfPanel(servicePanel) ||
+              servicePanel.startsWith(READ_PANEL),
+          };
     invalidate();
     // Shelves, offers and orders are not part of the HUD state, whose changes redraw it.
     const unlisten = shopOfPanel(servicePanel)
@@ -1398,13 +1513,49 @@ export default function App({
       : undefined;
     return () => {
       unlisten?.();
+      if (source) pageScreens.close();
       service.dispose();
       serviceDisplay.current = undefined;
       invalidate();
     };
   }, [
     c,
-    servicePanel,
+    shownPanel,
+    closeServicePanel,
+    accountName,
+    !!auth,
+    onCanvasInvalidate,
+  ]);
+  /** The page that is open now is used close before its glass, or from here. */
+  const usesScreen = !!readScreenPanel(openPanel);
+  useEffect(() => {
+    if (!screenDisplay.current) return;
+    serviceDisplay.current = pageScreens.stand(
+      usesScreen ? "used" : screenStand.current,
+    );
+    onCanvasInvalidate();
+    if (!usesScreen) return;
+    // Read from the data: nothing draws the interface again for a step.
+    const from = c && activeCharacter(c.db);
+    // Whoever walks away leaves the screen.
+    const watch = setInterval(() => {
+      const at = c && activeCharacter(c.db);
+      if (
+        !from ||
+        at?.shipId !== from.shipId ||
+        Math.hypot(at.localX - from.localX, at.localY - from.localY) > 0.4
+      )
+        closeServicePanel();
+    }, 100);
+    return () => {
+      clearInterval(watch);
+      serviceDisplay.current = undefined;
+      pageScreens.stand(screenStand.current);
+    };
+  }, [
+    c,
+    shownPanel,
+    usesScreen,
     closeServicePanel,
     accountName,
     !!auth,
@@ -1578,8 +1729,8 @@ export default function App({
       setStationWayLit(undefined);
   }, [stationRoom]);
   useEffect(() => {
-    if (!stationHere && servicePanelOpen.current === "station-map")
-      closeServicePanel();
+    const map = stationMapOfPanel(servicePanelOpen.current);
+    if (!stationHere && map && !map.station) closeServicePanel();
   }, [!!stationHere, closeServicePanel]);
   const ship =
     c && actor
@@ -2096,8 +2247,9 @@ export default function App({
     () => ({
       ...cosmetics,
       visorOpen: evaSuitRow && !evaSuitRow.helmetSealed,
+      lamp: evaSuitRow?.lamp,
     }),
-    [cosmetics, evaSuitRow?.helmetSealed],
+    [cosmetics, evaSuitRow?.helmetSealed, evaSuitRow?.lamp],
   );
   shopLook.current = { look: cosmetics, reducedMotion };
   const rescued =
@@ -2456,6 +2608,55 @@ export default function App({
       storageOf(id),
       ownsCurrentShip,
     );
+  screenPlaces.current = stationNow
+    ? stationPageScreens(stationNow)
+    : prefabShip && ownsCurrentShip
+      ? shipPageScreens(prefabShip.doc)
+      : [];
+  const berthsHere =
+    c && stationHere
+      ? stationBerthsNow(
+          stationHere,
+          c.db.visibleStationBerths.iter(),
+          (shipId) =>
+            c.db.visibleShipDescriptions.shipId.find(shipId)?.displayName,
+        )
+      : undefined;
+  const chooseCamera = (screenId: string, cameraId: string) =>
+      void perform(() =>
+        connection.current!.reducers.switchScreenCamera({
+          // A panel with a page has one picture.
+          ...{ screenId, slot: 0, cameraId },
+        }),
+      ),
+    panelFacts = useRef({ stationNow, berthsHere, chooseCamera });
+  panelFacts.current = { stationNow, berthsHere, chooseCamera };
+  panelPages.current ??= createPanelPages({
+    station: () => panelFacts.current.stationNow,
+    berths: () => panelFacts.current.berthsHere,
+    places: () => screenPlaces.current,
+    cameras(screenId) {
+      const { stationNow } = panelFacts.current,
+        db = connection.current?.db;
+      return stationNow && db
+        ? stationPanelCameras(stationNow, screenFeedsOf(db), screenId)
+        : undefined;
+    },
+    choose: (screenId, cameraId) =>
+      panelFacts.current.chooseCamera(screenId, cameraId),
+    guide(room) {
+      const spot = stationSpot.current;
+      setStationWayLit(room && spot ? stationWayTo(spot, room) : undefined);
+    },
+    change: () => pageScreens.changed(),
+  });
+  const inspectedScreen = screenPlaces.current.find(
+    ({ id }) => pageScreenThing(id) === selectedObject,
+  );
+  const screenDetails =
+    inspectedScreen &&
+    actor &&
+    pageScreenDetails(inspectedScreen, { x: actor.localX, y: actor.localY });
   const stationDetails =
     selectedObject?.startsWith(STATION_THING_PREFIX) && c && actor
       ? stationSpot.current && stationHere
@@ -2537,6 +2738,10 @@ export default function App({
     ? inventory.containers.find((c) => c.id === storageSelection.containerId)
         ?.placementId
     : undefined;
+  /** Cameras the player chose for the screens round the pilot's chair. */
+  const [shipPicks, setShipPicks] = useState<ReadonlyMap<string, string>>(
+    new Map(),
+  );
   const [opening, setOpening] = useState<{ id: string; ship: string }>();
   useEffect(() => {
     if (!opening) return;
@@ -3693,7 +3898,7 @@ export default function App({
               actions: [],
             }
           : selectedObject?.startsWith(STATION_THING_PREFIX)
-            ? stationDetails
+            ? (screenDetails ?? stationDetails)
             : selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
               ? prefabDetails && {
                   ...prefabDetails,
@@ -3870,6 +4075,11 @@ export default function App({
     effectAmount,
     nightVision:
       !!bodyReading.current && nightVisionReady(bodyReading.current).ready,
+    lamp:
+      bodyLamps({
+        helmet: wornGear.find((item) => item.slot === "helmet")?.id,
+        hand: wornGear.find((item) => item.slot === "hand")?.id,
+      }).length > 0,
     chatter,
     ideas,
     destinations: bodyDestinations(navigationBodies),
@@ -4020,6 +4230,7 @@ export default function App({
           sentTo: quests.sentTo(),
           shuttle: !atStationBerth(c.db),
           staff: [...c.db.ownStationPower.iter()].length > 0,
+          feeds: [...c.db.ownScreenFeeds.iter()],
           rackShortcuts: (rackId, slotId) => {
             const rack = stationRacks(stationNow).get(rackId);
             return rack
@@ -4097,6 +4308,17 @@ export default function App({
           !gameShipAccess &&
           // Whoever has the right to its cargo is only too far away.
           !worksHere,
+        cameras:
+          prefabShip && (ownsCurrentShip || worksHere)
+            ? {
+                ids: shipCameras(prefabShip.doc)
+                  .filter(({ part }) => ownsCurrentShip || part !== "inside")
+                  .map(({ id }) => id),
+                now: [...shipPicks].find(([slot]) =>
+                  slot.endsWith("/main:0"),
+                )?.[1],
+              }
+            : undefined,
         ownersOnly: worksHere
           ? (id) =>
               isOwnersStorage(prefabStorageSocketKey(id, prefabShip) ?? "")
@@ -4134,9 +4356,20 @@ export default function App({
         stores: deckHere ? lineStores(deckHere, factoryLines ?? []) : [],
         details: detailsOf,
       });
-      near = [...tips.near, ...deckSalvage];
+      const consoles =
+        prefabShip && ownsCurrentShip
+          ? shipPageScreens(prefabShip.doc).map((place) =>
+              pageScreenTip(place, {
+                distanceM: Math.hypot(place.at[0] - at.x, place.at[1] - at.y),
+                blocked: seated,
+              }),
+            )
+          : [];
+      near = [...tips.near, ...deckSalvage, ...consoles];
       object = (id) =>
-        tips.object(id) ?? deckSalvage.find((item) => item.id === id);
+        tips.object(id) ??
+        deckSalvage.find((item) => item.id === id) ??
+        consoles.find((item) => item.id === id);
       if (seated && evaShipPose)
         near = [
           ...near,
@@ -4530,6 +4763,13 @@ export default function App({
         operationId: createOperationId(),
       });
     });
+  }
+  /** The lamps on helmet and gun. The server says when there is none. */
+  function toggleLamp() {
+    const conn = connection.current;
+    if (!conn?.isActive) return;
+    const on = !evaSuitRow?.lamp;
+    void perform(() => conn.reducers.evaSetLamp({ on }));
   }
   /** The night vision of the visor, which the server keeps, or the one of the helm. */
   function toggleNightVision() {
@@ -5057,6 +5297,8 @@ export default function App({
     if (talk.read()) return undefined;
     const waiting = onePressAtATime.shown();
     if (waiting) return waiting;
+    // It would lie over the page that the player points at.
+    if (pageScreens.pointed()) return undefined;
     const { tipsHere, selectedObject } = live.current,
       last = lastTip.current,
       facing = view.current?.playerFacing() ?? 0,
@@ -5109,6 +5351,58 @@ export default function App({
       };
     return asked.current.here;
   };
+  /** The page of the thing whose window is open, and why it cannot be used. */
+  const screenOf = (id: string) => {
+    const thing = readPageThing(tipsOnce()?.object(id)),
+      place =
+        thing?.place ??
+        screenPlaces.current.find(
+          (screen) => pageScreenThing(screen.id) === id,
+        );
+    return place && { place, far: thing?.far };
+  };
+  useEffect(() => {
+    if (!c) return;
+    // Which screen can be used from where the player stands.
+    const look = () => {
+      const { selectedObject, combatEnabled } = live.current,
+        renderer = view.current,
+        open = servicePanelOpen.current,
+        here =
+          renderer &&
+          (selectedObject || renderer.hasPageScreens()) &&
+          !entryBlocked.current &&
+          !loadingRef.current &&
+          (!open || !!readScreenPanel(open))
+            ? tipsOnce()
+            : undefined,
+        inspected = readPageThing(
+          selectedObject ? here?.object(selectedObject) : undefined,
+        );
+      const large = here?.near.flatMap((thing) => {
+        const page = readPageThing(thing),
+          place = screenPlaces.current.find(({ id }) => id === page?.id);
+        return page &&
+          place &&
+          !page.far &&
+          !combatEnabled &&
+          usableFromHere(
+            place,
+            renderer!.pageScreenHigh(place.id),
+            pageScreens.state.live?.id === place.id,
+          )
+          ? [page.panel]
+          : [];
+      })[0];
+      const next = (!inspected?.far && inspected?.panel) || large || "";
+      // In both ways at once: on the glass and in the window about it.
+      screenStand.current = next && next === large ? "here" : "window";
+      if (!servicePanelOpen.current) pageScreens.stand(screenStand.current);
+      setScreenHere(next);
+    };
+    const timer = setInterval(look, 200);
+    return () => clearInterval(timer);
+  }, [c]);
   const offersAction = (id: string) => {
     if (!pointerAsks()) return false;
     const here = tipsOnce(),
@@ -5342,6 +5636,18 @@ export default function App({
         );
       case "shuttle":
         return void perform(() => current.reducers.leaveStation({}));
+      case "ship-screen":
+        return setShipPicks((old) =>
+          new Map(old).set(command.slot, command.cameraId),
+        );
+      case "screen":
+        return void perform(() =>
+          current.reducers.switchScreenCamera({
+            screenId: command.screenId,
+            slot: command.slot,
+            cameraId: command.cameraId,
+          }),
+        );
     }
   };
   /** The observer of this moment: the rows of the server are newer than the last render. */
@@ -5594,6 +5900,7 @@ export default function App({
           },
           {
             signal: abort.signal,
+            pageDrawing: pageScreens.drawing,
             onVesselOutdated: () => {
               if (!lifecycle.disposed) setVesselOutdated((n) => n + 1);
             },
@@ -6118,6 +6425,29 @@ export default function App({
                   },
                   openService: openServicePanel,
                   readService: () => serviceDisplay.current,
+                  stationMap: {
+                    toggle: () => {
+                      if (stationMapOfPanel(servicePanelOpen.current)) {
+                        serviceDisplay.current?.close?.();
+                        return true;
+                      }
+                      if (
+                        servicePanelOpen.current ||
+                        !stationSpot.current ||
+                        live.current.uiState.seated
+                      )
+                        return false;
+                      openServicePanel(stationMapPanel());
+                      return true;
+                    },
+                    knows: (id) => remembersStation(connection.current?.db, id),
+                    open: (id) =>
+                      openServicePanel(
+                        stationSpot.current?.station.stationId === id
+                          ? stationMapPanel()
+                          : stationMapPanel({ station: id }),
+                      ),
+                  },
                   closeService: () => {
                     if (!servicePanelOpen.current) return false;
                     if (servicePanelOpen.current === "furnishing-editor") {
@@ -6129,7 +6459,19 @@ export default function App({
                   // The page that opens is the list of characters: nothing of this one is left.
                   changeCharacter: () => location.reload(),
                   signOut: () => onSignOutRef.current(),
+                  nearPage: pageScreens.near,
+                  eachFrame: pageScreens.tick,
                   objectDetails: {
+                    page: {
+                      shape(id) {
+                        const place = screenOf(id)?.place;
+                        return place && place.heightM / place.widthM;
+                      },
+                      draw(ui, id, r) {
+                        const { place, far } = screenOf(id) ?? {};
+                        if (place) pageScreens.inspect(ui, r, place, far);
+                      },
+                    },
                     preview: (id, invalidate) =>
                       view.current?.objectPreview(id, invalidate),
                     live: (id, at, seen) =>
@@ -7082,15 +7424,7 @@ export default function App({
       rackSlots:
         c && deliverInterior ? [...c.db.visibleRackSlots.iter()] : undefined,
       stationGuide: stationWayLit,
-      stationBerths:
-        c && deliverInterior && stationHere
-          ? stationBerthsNow(
-              stationHere,
-              c.db.visibleStationBerths.iter(),
-              (shipId) =>
-                c.db.visibleShipDescriptions.shipId.find(shipId)?.displayName,
-            )
-          : undefined,
+      stationBerths: deliverInterior ? berthsHere : undefined,
       stationSupplies:
         c && deliverInterior && stationHere
           ? stationSuppliesNow(c.db.visibleStationDeliveries.iter(), Date.now())
@@ -7430,6 +7764,21 @@ export default function App({
           ? [...c.db.visibleDrones.iter()]
           : undefined,
       factoryLines: deliverInterior && ready ? factoryLines : undefined,
+      ...(deliverInterior &&
+        ready &&
+        c &&
+        stationVisit &&
+        stationScreensView(c.db)),
+      pageScreens: pageScreens.state,
+      shipScreens:
+        deliverInterior && ready && constructionInstance && !stationVisit
+          ? shipScreensView({
+              owned: constructionInstance.id === ownedVesselId,
+              crew: !!c && isCrewHere(c.db),
+              powered: !!shipPower?.corePowered,
+              picks: shipPicks,
+            })
+          : undefined,
       watch:
         deliverInterior && ready && c && stationVisit && actor
           ? stationWatchView(c.db, {
@@ -8261,6 +8610,8 @@ export default function App({
           return once(toggleVisor);
         case "night-vision":
           return once(toggleNightVision);
+        case "lamp":
+          return once(toggleLamp);
         case "beacon":
           if (!live.current.evaBeaconAvailable) return;
           return once(() => {

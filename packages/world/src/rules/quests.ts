@@ -780,6 +780,10 @@ export function removeCharacterRuleData(
   ])
     ctx.db.ruleState.id.delete(row.id);
   for (const row of [
+    ...(ctx.db.characterStationMap?.by_character.filter(characterId) ?? []),
+  ])
+    ctx.db.characterStationMap.key.delete(row.key);
+  for (const row of [
     ...(ctx.db.characterFact?.by_character.filter(characterId) ?? []),
   ])
     ctx.db.characterFact.id.delete(row.id);

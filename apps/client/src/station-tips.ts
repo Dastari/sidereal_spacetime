@@ -4,6 +4,14 @@
  * what everybody there can see. Distances are measured as the server measures
  * them, and it checks every request again.
  */
+import {
+  SCREEN_REACH_M,
+  canChoose,
+  screenCameras,
+  stationScreens,
+  turnedCamera,
+  type StationScreen,
+} from "@sidereal/content/station-screens";
 import { actionText } from "@sidereal/canvas-ui/kit";
 import { FACTION_EMBLEMS } from "@sidereal/content/faction-emblems";
 import {
@@ -70,7 +78,13 @@ import {
   type StationSpot,
 } from "./station-arena";
 import { machineTips } from "./station-factory";
-import { KIOSK_REACH_M } from "./station-map-service";
+import { pageScreenThing, pageScreenTip } from "./page-screens";
+import {
+  type PageScreenPlace,
+  stationPageScreens,
+} from "@sidereal/sim/page-screens";
+import { KIOSK_REACH_M, mapSourceDistance } from "@sidereal/sim/station-map";
+import { stationMapPanel } from "./station-map-service";
 import { seatLabel } from "./station-seat";
 import { talkOffer, talkWith } from "./npc-talk";
 import type { ShopThings } from "./station-shop-service";
@@ -99,6 +113,8 @@ export interface StationTipsInput {
   ) => readonly StorageShortcut[];
   /** The shuttle comes only for somebody whose ship is not docked here. */
   shuttle?: boolean;
+  /** What the screens near the player show now. */
+  feeds?: readonly { screenId: string; slot: number; cameraId: string }[];
   /** Staff may open and switch the equipment (#337). */
   staff?: boolean;
 }
@@ -127,6 +143,7 @@ interface Thing {
     wares: { definitionId: string; x: number; y: number; reachM: number }[];
   };
   fixture?: CompiledStation["plan"]["fixtures"][number];
+  screen?: StationScreen;
   /** A screen, a terminal, a note or a pad (#1783). */
   page?: ReadablePlace;
 }
@@ -280,6 +297,24 @@ function thingsOf(station: CompiledStation) {
       made.fixture = fixture;
       made.name = equipment.get(fixture.id) ?? made.name;
     }
+  for (const screen of stationScreens(plan.id)) {
+    // Only those where somebody can choose, not the ones that turn by themselves.
+    // Those with a page of the interface have the choice on it.
+    if (screen.page || !screen.slots.some(canChoose)) continue;
+    for (const { id, row } of stationPieceRows(station.furnish, screen.room)) {
+      const [x, y] = wingToStation(
+        wingOf(station.rooms.get(screen.room)!.wing),
+        [row[1], row[2]],
+      );
+      if (
+        !/^(screen|chart)\./.test(row[0]) ||
+        Math.hypot(x - screen.at[0], y - screen.at[1]) > screen.widthM / 2
+      )
+        continue;
+      const made = thing("piece", id, screen.room);
+      if (made) made.screen = screen;
+    }
+  }
   for (const shop of STATION_SHOPS) {
     if (shop.planId !== plan.id || shop.closed) continue;
     const layout = shopLayout(station, shop);
@@ -476,21 +511,18 @@ export function stationTips(
           ? Math.hypot(fixture.at[0] - here[0], fixture.at[1] - here[1])
           : Infinity,
       elsewhere = fixture.room !== room;
+    const map = (label: string): TipOffer => ({
+      id: "map",
+      verb: "screen",
+      label,
+      distanceM: mapSourceDistance(station, fixture, spot),
+      reachM: KIOSK_REACH_M,
+      blocked: elsewhere,
+      run: { kind: "panel", panel: stationMapPanel({ fixture: fixture.id }) },
+    });
     switch (fixture.kind) {
-      case "map-kiosk": {
-        const [w, d] = stationFixtureSize(fixture)!;
-        return [
-          {
-            id: "map",
-            verb: "screen",
-            label: "Open the map",
-            distanceM: Math.max(0, middle - Math.max(w, d) / 2),
-            reachM: KIOSK_REACH_M,
-            blocked: elsewhere,
-            run: { kind: "panel", panel: "station-map" },
-          },
-        ];
-      }
+      case "map-kiosk":
+        return [map("Open the map")];
       case "power-console":
         return [
           {
@@ -502,6 +534,7 @@ export function stationTips(
             blocked: elsewhere,
             run: { kind: "panel", panel: "component-control" },
           },
+          map("Station map"),
         ];
       case "berth-board":
         return input.shuttle
@@ -514,8 +547,9 @@ export function stationTips(
                 reachM: SHUTTLE_REACH_M,
                 run: { kind: "shuttle" },
               },
+              map("Station map"),
             ]
-          : [];
+          : [map("Station map")];
       default:
         return input.staff && fixture.kind.startsWith("equipment:")
           ? [
@@ -535,6 +569,43 @@ export function stationTips(
             ]
           : [];
     }
+  }
+  /** Its large picture goes to the next camera, or back to the one before. */
+  function screenOffers({ screen }: Thing): TipOffer[] {
+    const slot = screen?.slots.findIndex(({ main }) => main) ?? -1,
+      now = input.feeds?.find(
+        (feed) => feed.screenId === screen?.id && feed.slot === slot,
+      )?.cameraId;
+    // Dark or too far away: there is nothing to switch.
+    if (!screen || !now) return [];
+    const { plan } = station,
+      cameras = screenCameras(
+        plan.id,
+        plan.revision,
+        screen,
+        (id) => station.rooms.get(id)?.access === "public",
+      );
+    return ([1, -1] as const).flatMap((step) => {
+      const cameraId = turnedCamera(cameras, now, step);
+      return cameraId && cameraId !== now
+        ? [
+            {
+              id: step > 0 ? "camera-next" : "camera-back",
+              verb: "switch" as const,
+              label: step > 0 ? "Next camera" : "Previous camera",
+              distanceM: away({ x: screen.at[0], y: screen.at[1] }),
+              reachM: SCREEN_REACH_M,
+              blocked: room !== screen.room,
+              run: {
+                kind: "screen" as const,
+                screenId: screen.id,
+                slot,
+                cameraId,
+              },
+            },
+          ]
+        : [];
+    });
   }
   const under =
     input.sitting && stationSeatAt(station, spot.deck, spot.x, spot.y)?.piece;
@@ -642,6 +713,7 @@ export function stationTips(
     offers.push(
       ...shopOffers(thing),
       ...fixtureOffers(thing),
+      ...screenOffers(thing),
       ...pageOffers(thing),
     );
     return {
@@ -759,13 +831,36 @@ export function stationTips(
       input.lines,
     ));
 
+  /** The page is the window of the counter, so the same rule says who gets it. */
+  function pageThing(place: PageScreenPlace): TipObject {
+    const counter = counterOf(station, place.about)?.shop,
+      board = place.mount !== "desk";
+    return pageScreenTip(place, {
+      distanceM:
+        counter && !board
+          ? Math.min(...counter.desks.map(away))
+          : away({ x: place.at[0], y: place.at[1] }),
+      blocked: !(board ? [place.room] : (counter?.rooms ?? [])).includes(
+        room ?? "",
+      ),
+      refusal: counter && shops?.counter(counter.shop).refusal,
+    });
+  }
+  const pageThings = stationPageScreens(station).filter(
+    ({ deck, reachM }) => deck === spot.deck && reachM > 0,
+  );
+
   const here = (box: TipBox) => boxGapM(box, spot.x, spot.y);
   return {
     get near() {
       return [
         ...(byDeck.get(spot.deck) ?? []).flatMap((thing) =>
           here(thing.box) <=
-          (thing.fixture?.kind === "berth-board" ? SHUTTLE_REACH_M + 1 : NEAR_M)
+          (thing.fixture?.kind === "berth-board"
+            ? SHUTTLE_REACH_M + 1
+            : thing.screen
+              ? SCREEN_REACH_M
+              : NEAR_M)
             ? [read(thing)]
             : [],
         ),
@@ -784,6 +879,9 @@ export function stationTips(
           );
         }),
         ...machineThings().filter(({ box }) => here(box) <= NEAR_M),
+        ...pageThings
+          .filter(({ at: [x, y] }) => away({ x, y }) <= NEAR_M + 1)
+          .map(pageThing),
         ...persons.flatMap(({ pieceId }) => {
           const person = personThing(pieceId);
           return person && here(person.box) <= NEAR_M ? [person] : [];
@@ -805,7 +903,12 @@ export function stationTips(
         case "link":
           return liftThing(about.id);
         case "machine":
-          return machineThings().find((machine) => machine.id === id);
+          return (
+            machineThings().find((machine) => machine.id === id) ??
+            pageThings
+              .filter((place) => pageScreenThing(place.id) === id)
+              .map(pageThing)[0]
+          );
         case "staff": {
           const counter = counterOf(station, about.id);
           return counter ? { ...read(counter), id } : personThing(about.id);

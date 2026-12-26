@@ -28,6 +28,8 @@ import {
   shippedDefinitions,
 } from "./content-definitions";
 import { itemDefinitions } from "./item-definitions";
+import { linesWith } from "./machine-numbers";
+import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
 import { DIALOGUES } from "@sidereal/content/stories/dialogues";
 import { QUESTS } from "@sidereal/content/stories/quests";
 import { REACTIONS } from "@sidereal/content/stories/reactions";
@@ -228,6 +230,16 @@ export function developerDefinition(
         revision = kind === "item" ? pin.itemRevision : pin.weaponRevision;
       if (revision) uses[String(revision)] = (uses[String(revision)] ?? 0) + 1;
     }
+  }
+  if (kind === "facility") {
+    // Every machine works by the newest revision, wherever it stands.
+    let n = 0;
+    for (const line of linesWith(ctx, args.id))
+      n += (JSON.parse(line.layoutJson) as FactoryLayout).machines.filter(
+        ({ facility }) => facility === args.id,
+      ).length;
+    const revision = past.find(({ retired }) => !retired)?.revision;
+    if (n && revision) uses = { [revision]: n };
   }
   return JSON.stringify({ past, uses } satisfies DefinitionDetail);
 }

@@ -16,7 +16,11 @@ import { stationBeamModel, stationDeckFrame } from "@sidereal/sim/station-walk";
 import { withStanding } from "@sidereal/sim/prefab-beam";
 import { factoryCover } from "./factory-floor-space";
 import { stationPassages } from "./station-passages";
-import { stationPersonRooms, stationRoomsToSend } from "./station-ways";
+import {
+  stationPersonRooms,
+  stationRoomsOfPerson,
+  stationRoomsToSend,
+} from "./station-ways";
 import { stationStructureFor } from "./station-plans";
 
 type Db = ViewCtx<InferSchema<typeof world>>["db"];
@@ -180,12 +184,10 @@ export function stationSight(ctx: StationReadContext, place: StationPlace) {
       deck: number;
       x: number;
       y: number;
-      visit: { linkId: string };
+      visit: { characterId: string; linkId: string };
     }) =>
       (!!place.visit.linkId && other.visit.linkId === place.visit.linkId) ||
-      stationPersonRooms(ctx, { ...place, ...other }).some((id) =>
-        rooms.has(id),
-      ),
+      stationRoomsOfPerson(ctx, place, other).some((id) => rooms.has(id)),
   };
 }
 /** The place in the shape of a ship's `construction_location` row. */

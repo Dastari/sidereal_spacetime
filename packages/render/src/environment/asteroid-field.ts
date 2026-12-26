@@ -6,6 +6,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Scene } from "@babylonjs/core/scene";
 import { rockKind, rockResolution } from "@sidereal/sim/rock-pieces";
 import { setMeshRole } from "../mesh-roles";
+import { canAppear } from "../appear-fade";
 import { alwaysOpens } from "../see-player";
 import { createStaticAsteroidInstances } from "./asteroid-instances";
 import type { RockGeometry } from "./asteroid-crystal";
@@ -24,7 +25,7 @@ export function asteroidMesh(data: RockGeometry, material: StandardMaterial) {
     new Mesh("voxel-asteroid", material.getScene()),
     "environment",
   );
-  alwaysOpens(mesh);
+  alwaysOpens(canAppear(mesh));
   const geometry = new VertexData();
   geometry.positions = data.positions;
   geometry.indices = data.indices;

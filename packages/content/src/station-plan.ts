@@ -1,5 +1,6 @@
 import type { StationFurnish } from "./station-furnish";
 import type { StationPeople } from "./station-posts";
+import type { ScreenTheme } from "./world-screens";
 import keystone from "./station-keystone.v1.json";
 import { LANDING_PAD, landingPadSize } from "./landing-pads";
 import { recordStationBaseRevision } from "./station-base-revision";
@@ -87,10 +88,15 @@ export interface StationRoom {
    * the Common Watch, say. The inside of the room wears that faction's paint.
    * It gives no rights. */
   factionId?: string;
+  /** Its screens and signs look different from those of the station. */
+  screenTheme?: ScreenTheme;
   name: string;
   /** Printed on the door plate, for example 2-M1. */
   code: string;
   access: StationAccess;
+  /** On no public map, sign or way: people know of it only once they have found it. The plan itself is
+   * in the files of the game, so this keeps a room out of what the game says, not out of its files. */
+  secret?: boolean;
   storeys: number;
   /** Glass in the outer walls. Every other outer wall is plate. */
   outer?: StationOuterEdge[];
@@ -239,6 +245,8 @@ export interface StationPlan {
   /** For developer-published revisions, the shipped authored revision this draft came from (fallback for services, cameras, furnishing). */
   baseRevision?: number;
   name: string;
+  /** The look of its screens and signs. A room or a device may differ. */
+  screenTheme?: ScreenTheme;
   status: string;
   districts: StationDistrict[];
   deckPitchM: number;
@@ -472,12 +480,15 @@ const CLOSED = ["H1", "H2", "H3", "ORE", "REFIT"],
       .map(({ room }) => room),
   );
 /** The rooms of a pad carry its name on their signs, as the helm and the list of berths say it. */
-const PAD_SIGNS: Record<string, Pick<StationRoom, "name" | "code">> = {
+const PAD_SIGNS: Record<string, Partial<Pick<StationRoom, "name" | "code">>> = {
   "pad-bay-P1": { name: "Landing pad P1", code: "2-P1" },
   "pad-bay-P2": { name: "Landing pad P2", code: "2-P2" },
   "own-hangar-P1": { name: "Your hangar", code: "B-P1" },
   "own-hangar-P2": { name: "Your hangar", code: "B-P2" },
   "hangar-way-2": { name: "To pad P2", code: "B-F4" },
+  // Signs show what follows the dash: two rooms of the Proving Ground were P1 and P2.
+  lobby: { code: "2-P9" },
+  ready: { code: "2-P10" },
 };
 /**
  * And with nothing but the pads, the collars, the gates and the cargo bay for ships (owner, 2026-12-26).

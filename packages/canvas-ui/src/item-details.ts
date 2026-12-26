@@ -4,6 +4,7 @@ import {
   QUANTUM_FUEL_CANISTER_L,
 } from "@sidereal/content/jump-parts";
 import { QUANTUM_CANISTER_ID } from "@sidereal/content/quantum-canister";
+import { bodyLamps } from "@sidereal/content/body-lamps";
 import { gunLookText } from "@sidereal/content/gun-looks";
 import { silencerItem } from "@sidereal/content/silencers";
 import { shipCoverItem } from "@sidereal/content/ship-covers";
@@ -263,6 +264,12 @@ function arsenalDescription(d: InventoryDefinition) {
 }
 
 export function itemDescription(d: InventoryDefinition) {
+  const text = plainDescription(d);
+  return bodyLamps({ helmet: d.id, hand: d.id }).length
+    ? `${text} Its lamp goes on with L. It also shows you to guards, cameras and drones, most of all in the dark.`
+    : text;
+}
+function plainDescription(d: InventoryDefinition) {
   const supply = supplyEffect(d.id);
   if (supply?.kind === "reload_magazine")
     return (
