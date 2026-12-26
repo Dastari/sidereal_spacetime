@@ -509,6 +509,8 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
   it("compiles a giant asteroid, whole and with its upper part gone", async () => {
     const scene = sceneWithCamera(),
       failed = harness.failures.length;
+    // As in the game: it writes the values of the lamps into the shaders.
+    createSeePlayer(scene);
     createAppearFades(scene);
     const lamps = createShipLamps(scene),
       giants = createGiants(scene, new TransformNode("environment", scene)),
