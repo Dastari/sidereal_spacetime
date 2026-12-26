@@ -86,6 +86,8 @@ export interface Conduct {
   /** Fired in the last second: "loud", or "quiet" with a silenced gun. */
   fired?: "loud" | "quiet";
   dark?: boolean;
+  /** A lamp on the helmet or the gun shines. */
+  lamp?: boolean;
   /** Share taken off by what they wear, 0..1. */
   hidden?: number;
 }
@@ -94,7 +96,8 @@ export interface Conduct {
 export function conspicuous(b: Conduct): number {
   const still =
     (b.crouched ? 0.5 : b.running ? 1.4 : 1) *
-    (b.dark ? 0.55 : 1) *
+    // Whoever carries a light into the dark stands out more there than in a lit room.
+    (b.lamp ? (b.dark ? 1.5 : 1.1) : b.dark ? 0.55 : 1) *
     (1 - Math.max(0, Math.min(0.6, b.hidden ?? 0))) *
     (b.armed ? 1.25 : 1);
   // A muzzle flash shows from anywhere the eye reaches, in the dark even better.

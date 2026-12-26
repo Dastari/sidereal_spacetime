@@ -1085,6 +1085,23 @@ test("storage cannot seed, bind or activate quick supplies, even after transfer"
   expect(ui.hits.some((h) => h.id === "use-supply")).toBe(false);
   expect(actions.openSupply).not.toHaveBeenCalled();
 });
+test("an action slot takes only what is worn or used", () => {
+  const { board, draw, hit, actions, state } = fixture();
+  const gun = state.items.find((i) => i.id === "gun")!;
+  const press = () => {
+    board.open("inventory");
+    draw();
+    hit("item-inventory-gun").action?.();
+    draw();
+    hit("tool-2").action?.();
+  };
+  press();
+  expect(actions.assignHotbar).toHaveBeenCalledWith(2, "gun");
+  actions.assignHotbar.mockClear();
+  gun.definitionId = "alloy-sheet";
+  press();
+  expect(actions.assignHotbar).not.toHaveBeenCalled();
+});
 test("hotbar quick slots bind locally without mutating inventory", () => {
   const { board, draw, hit, actions, state } = fixture();
   board.open("inventory");
