@@ -294,6 +294,8 @@ it("says what was paid for a quest that is handed in, and nothing for one that i
   });
 });
 it("leads to the quest whose time runs out, then to the newest, and after the pay to somebody else", () => {
+  let clock = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => (clock += 1000));
   const micros = (seconds: number) =>
       BigInt(Math.round((Date.now() / 1000 + seconds) * 1e6)),
     old = row("a", { startedMicros: micros(-900), endsMicros: 0n }),
