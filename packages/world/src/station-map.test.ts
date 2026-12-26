@@ -26,6 +26,7 @@ import {
 import { removeCharacterRuleData } from "./rules/quests";
 import { onStationLeave } from "./station-hooks";
 import {
+  forgetLook,
   learnStationRooms,
   ownStationMaps,
   takeStationMap,
@@ -40,6 +41,8 @@ const STAFF_CONSOLE = KEYSTONE_PLAN.fixtures.find(
 )!;
 let w: ReturnType<typeof stationWorld>;
 beforeEach(() => {
+  // A new world, but the module keeps who looked where.
+  for (const id of ["c1", "c2", "c3"]) forgetLook(id);
   w = stationWorld();
   w.add(1, HALL);
   w.add(2, MEDICAL);
@@ -63,6 +66,14 @@ describe("what a character learns of a station", () => {
     expect(told.length).toBeGreaterThan(0);
     expect(told.filter((id: string) => seen.includes(id))).toEqual([]);
     expect(seen).not.toContain("medical");
+  });
+  it("has another room as soon as they are in it", () => {
+    w.run(500);
+    stand(1, { deck: 2, at: MEDICAL });
+    w.run(500);
+    expect(map(1).seen).toEqual(
+      expect.arrayContaining(["arrivals", "medical"]),
+    );
   });
   it("shows a player only what their own character knows", () => {
     w.run(500);

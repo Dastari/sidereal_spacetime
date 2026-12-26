@@ -30,9 +30,16 @@ import { stationRoomsInView } from "./station-ways";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 
-/** Somebody looks round this often. Kept in memory: if it is lost, the next step looks again. */
-const LOOK_MS = 400;
-const looked = new Map<string, number>();
+/** Somebody looks round in another room or on another deck, after a few steps, and now and then where
+ * they stand, for a door that opened. Kept in memory: if it is lost, the next step looks again. */
+const LOOK_STEPS_M = 2,
+  LOOK_MS = 3_000,
+  /** Whether they moved is asked no more often than this. */
+  ASK_MS = 400;
+const looked = new Map<
+  string,
+  { asked: number; ms: number; where: string; x: number; y: number }
+>();
 /** They walk on while the message travels. */
 const REACH_SLACK_M = 0.6;
 
@@ -88,12 +95,22 @@ export function stepStationMaps(ctx: Context, stationId: string) {
   for (const { body } of stationPeople(ctx, stationId, "*")) {
     if (!body.connected) continue;
     const last = looked.get(body.id);
-    if (last !== undefined && now >= last && now - last < LOOK_MS) continue;
-    looked.set(body.id, now);
+    if (last && now >= last.asked && now - last.asked < ASK_MS) continue;
     const place = stationPlace(ctx, body);
     if (!place) continue;
-    const seen = stationRoomsInView(ctx, place, 0, 0),
-      { deck, room, x, y } = place;
+    const { deck, room, x, y } = place,
+      where = `${stationId}/${deck}/${room}`;
+    if (
+      last?.where === where &&
+      now >= last.ms &&
+      now - last.ms < LOOK_MS &&
+      Math.hypot(x - last.x, y - last.y) < LOOK_STEPS_M
+    ) {
+      last.asked = now;
+      continue;
+    }
+    looked.set(body.id, { asked: now, ms: now, where, x, y });
+    const seen = stationRoomsInView(ctx, place, 0, 0);
     learnStationRooms(ctx, body.id, stationId, {
       seen,
       told: room
