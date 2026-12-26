@@ -405,7 +405,7 @@ export function createObjectDetailsUI(
     if (state.target && target()) {
       const readings = target()!.readings(),
         at = { ...r, y };
-      y += drawTargetReadings(ui, at, readings) + 6;
+      if (readings.length) y += drawTargetReadings(ui, at, readings) + 6;
       if (!measuring)
         numbers = {
           at: { ...at, h: y - at.y },
@@ -633,7 +633,10 @@ export function createObjectDetailsUI(
       if (actions.sees && actions.sees(selectedId) !== inSight)
         return invalidate();
       const next = readingsRevision(target()?.readings() ?? []);
-      if (next !== numbers.shown) ui.invalidatePart(numbers.at);
+      if (next === numbers.shown) return;
+      // With the first number or without the last one the rest of the window moves.
+      if (!next || !numbers.shown) invalidate();
+      else ui.invalidatePart(numbers.at);
     },
     /** The wheel over this window never reaches the world behind it. */
     scroll(delta: number, x?: number, y?: number) {
