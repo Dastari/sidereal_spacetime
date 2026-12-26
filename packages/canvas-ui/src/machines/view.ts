@@ -138,6 +138,8 @@ export interface MachineStop {
 export interface CarriedStack extends SlotStack {
   readonly name?: string;
   readonly scrap?: { readonly id: string; readonly units: number };
+  /** Waits at the Freight exchange of the station. */
+  readonly exchange?: boolean;
 }
 export interface MachineView {
   readonly id: string;
@@ -182,6 +184,8 @@ export interface MachineView {
   readonly carried?: readonly CarriedStack[];
   /** `carried` counts what lies in the crates of the room as well. */
   readonly crates?: boolean;
+  /** Of a machine of a station: `carried` counts what waits at the Freight exchange as well. */
+  readonly exchange?: boolean;
   /** Everything carried, to tell which other recipes are ready. */
   readonly bag?: readonly SlotStack[];
   readonly pending?: string;
@@ -221,6 +225,7 @@ export interface MachineSnapshot {
   /** Every stack the player carries, or what lies in the crate that feeds it. */
   readonly carried?: readonly CarriedStack[];
   readonly crates?: boolean;
+  readonly exchange?: boolean;
   readonly pending?: string;
   readonly refused?: string;
   /** How long goods may lie in a machine that other people wait for. */
@@ -234,6 +239,8 @@ export interface MachineActions {
   readonly load?: (stack: CarriedStack) => void;
   readonly unload?: () => void;
   readonly collect?: () => void;
+  /** Send what it made to the Freight exchange of the station, however heavy it is. */
+  readonly toExchange?: () => void;
   readonly setOn?: (on: boolean) => void;
   readonly setBatches?: (batches: number) => void;
   /** Offers to go on until somebody stops it. */
@@ -479,6 +486,7 @@ export function machineView(s: MachineSnapshot): MachineView {
       (i) => recipe?.inputs[i.scrap?.id ?? i.definitionId],
     ),
     crates: s.crates,
+    exchange: s.exchange,
     bag: s.carried,
     pending: s.pending,
     refused: s.refused,

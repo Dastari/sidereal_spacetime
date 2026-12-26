@@ -63,7 +63,7 @@ import { transaction } from "./inventory";
 import { breakUp } from "./inventory-operations";
 import { carriedGoods, changePack, goodsText, packTakes } from "./pack-goods";
 import { berthClaimOf } from "./station-berths";
-import { keepFreight } from "./station-freight";
+import { freightRow, keepFreight, takeFreight } from "./station-freight";
 import { deliver } from "./station-shops";
 import { characterLevel } from "./item-gear";
 import { usableNow } from "./ship-stores-fit";
@@ -303,7 +303,8 @@ function roomOf(ctx: Context, line: Parameters<typeof middleOf>[0]) {
   ).find((room) => inBox(room, x, y));
 }
 /** Put goods into a small machine: as much as the slot takes. What the pack does not
- * hold comes out of the crates in the same room of the ship. */
+ * hold comes out of the crates in the same room of the ship, or on a station out of what waits for
+ * them at its Freight exchange: nobody carries tonnes there and back. */
 export function loadFactoryMachine(
   ctx: Context,
   args: Operation & {
@@ -336,7 +337,17 @@ export function loadFactoryMachine(
         : undefined;
     const due = { [productId]: -wanted };
     const left = cargo ? payFromCrates(ctx, a, cargo, line.deckId, due) : due;
-    const fetched = wanted + left[productId]!;
+    let fetched = wanted + left[productId]!;
+    const stationId = readStationDeckId(line.deckId)?.stationId;
+    const waiting =
+      stationId && freightRow(ctx, a.actor.id, stationId, productId, "common");
+    if (waiting) {
+      fetched = Math.min(
+        Math.max(0, wanted - carriedGoods(ctx, a, productId)),
+        waiting.quantity,
+      );
+      if (fetched) takeFreight(ctx, waiting, fetched);
+    }
     const floor = settleLine(ctx, lineId, (now) => {
       const { room, reason } = roomIn(now);
       if (reason) fail(reason);
@@ -390,18 +401,53 @@ export function scrapInMachine(
     if (!floor) fail("This line cannot go on");
   });
 }
+/** Goods for a belt or a bag go to the Freight exchange as they are. A gun gets its quality in the
+ * hands of whoever takes it, so it does not go there. */
+function sendToFreight(
+  ctx: Context,
+  actor: Parameters<typeof keepFreight>[1],
+  line: { id: string; deckId: string },
+  machineId: string,
+) {
+  const stationId = readStationDeckId(line.deckId)?.stationId;
+  if (!stationId) return fail("Only a machine of a station sends goods there");
+  const floor = settleLine(ctx, line.id, (now) => {
+    const goods = handStock(now, machineId, "out");
+    if (!Object.keys(goods).length) fail("Nothing lies in this slot");
+    for (const [id, n] of Object.entries(goods)) {
+      const good = ofHands(id) ?? id;
+      if (good !== id && !goesToFreight(now.catalog.get(id)!))
+        fail("Take this out by hand");
+      keepFreight(
+        ctx,
+        actor,
+        stationId,
+        good,
+        "common",
+        n,
+        undefined,
+        CRAFTED_ITEM_SOURCE,
+      );
+      handTake(now, machineId, "out", { [id]: n });
+    }
+  });
+  if (!floor) fail("This line cannot go on");
+}
 /** Take goods out of a slot of a small machine: as much as the pack takes. What is too heavy for
  * that, as every ship part is, people of the station bring to its Freight exchange, where drones and
- * yards look for it. A gun or a garment gets its quality here, at the level of whoever ordered it. */
+ * yards look for it. Slot "freight" sends all that is made there from a machine of the station.
+ * A gun or a garment gets its quality here, at the level of whoever ordered it. */
 export function unloadFactoryMachine(
   ctx: Context,
   args: Operation & { lineId: string; machineId: string; slot: string },
 ) {
   const { lineId, machineId, slot } = args;
-  if (slot !== "in" && slot !== "out") return fail("Unknown slot");
+  if (slot !== "in" && slot !== "out" && slot !== "freight")
+    return fail("Unknown slot");
   const request = [lineId, machineId, slot];
   transaction(ctx, args, "unload-factory-machine", request, (a) => {
     const { line } = commanded(ctx, args, true);
+    if (slot === "freight") return sendToFreight(ctx, a.actor, line, machineId);
     const floor = settleLine(ctx, lineId, (now) => {
       const goods = handStock(now, machineId, slot);
       if (!Object.keys(goods).length) fail("Nothing lies in this slot");

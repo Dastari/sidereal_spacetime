@@ -561,7 +561,11 @@ export function createMachineWindow(
       y += 6;
       drawText(
         ui,
-        v.crates ? "In your bag and crates here" : "In your bag",
+        v.crates
+          ? "In your bag and crates here"
+          : v.exchange
+            ? "In your bag and at the Freight exchange"
+            : "In your bag",
         r.x,
         y,
         {
@@ -619,7 +623,7 @@ export function createMachineWindow(
             id: `${id}-carried-${i}`,
             label: stack.scrap
               ? `Scrap ${stack.name ?? item.name}`
-              : `Load ${stack.quantity ?? 1} ${item.name}`,
+              : `Load ${stack.quantity ?? 1} ${item.name}${stack.exchange ? " from the Freight exchange" : ""}`,
             stack,
             draggable: true,
             disabled: !fits,
@@ -628,6 +632,10 @@ export function createMachineWindow(
           (b) => {
             drawItemArt(ui, inset(b, 3), item, art, !fits);
             drawStackBadge(ui, b, stack.quantity);
+            if (stack.exchange)
+              drawIcon(ui, { x: b.x + 4, y: b.y + 4, w: 14, h: 14 }, "crate", {
+                color: palette.blue,
+              });
           },
         );
       });
@@ -696,6 +704,22 @@ export function createMachineWindow(
         },
       );
       y += h + 8;
+      if (a.toExchange && !part) {
+        drawButton(
+          ui,
+          `${id}-to-exchange`,
+          "To freight",
+          { x: r.x, y, w: Math.min(r.w, 150), h },
+          a.toExchange,
+          {
+            icon: "crate",
+            disabled: !kept.count || !!v.pending,
+            description:
+              "All of it goes to the Freight exchange here and waits for you. Ships and the Ship Hall use it from there",
+          },
+        );
+        y += h + 8;
+      }
       if (v.keeps && mode !== "short")
         for (const line of clampLines(ui, v.keeps, r.w, 4, 12).lines) {
           drawText(ui, line, r.x, y, { size: 12, color: palette.muted });
