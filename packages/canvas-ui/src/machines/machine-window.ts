@@ -888,7 +888,10 @@ export function createMachineWindow(
     });
     drawText(
       ui,
-      `${number(v.buffer.output)} of ${number(v.buffer.capacity)} stored`,
+      // With a second good in the same tank the bar is the tank, the number this good.
+      v.beside.length
+        ? `${number(v.output.count)} stored`
+        : `${number(v.buffer.output)} of ${number(v.buffer.capacity)} stored`,
       x,
       y + 28,
       {
