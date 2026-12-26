@@ -168,7 +168,7 @@ export function createSystemMenu(ui: CanvasUI) {
     let y = r.y + heading(r, "Open");
     const columns = r.w >= 480 ? 3 : 2;
     const gap = 8,
-      h = 40;
+      h = ui.phone ? 48 : 40;
     const w = (r.w - gap * (columns - 1)) / columns;
     const commands: readonly MenuCommand[] = [
       ...p.commands,
@@ -209,25 +209,26 @@ export function createSystemMenu(ui: CanvasUI) {
   const display = (r: Row, p: SystemMenuProps) => {
     const d = p.display;
     let y = r.y + heading(r, "Interface");
-    y += drawSettingRow(
-      ui,
-      "scale",
-      { ...r, y },
-      {
-        label: "Interface size",
-        controlWidth: 272,
-        control: (box) =>
-          drawSegmented(ui, "scale", box, {
-            label: "Interface size",
-            options: ["0.75", "1", "1.25", "1.5"].map((value) => ({
-              value,
-              label: Number(value) * 100 + "%",
-            })),
-            value: String(d.scale),
-            change: (value) => d.setScale(Number(value)),
-          }),
-      },
-    );
+    if (!ui.phone)
+      y += drawSettingRow(
+        ui,
+        "scale",
+        { ...r, y },
+        {
+          label: "Interface size",
+          controlWidth: 272,
+          control: (box) =>
+            drawSegmented(ui, "scale", box, {
+              label: "Interface size",
+              options: ["0.75", "1", "1.25", "1.5"].map((value) => ({
+                value,
+                label: Number(value) * 100 + "%",
+              })),
+              value: String(d.scale),
+              change: (value) => d.setScale(Number(value)),
+            }),
+        },
+      );
     const opacity = {
       label: "Panel opacity",
       value: ui.opacity * 100,
@@ -336,18 +337,19 @@ export function createSystemMenu(ui: CanvasUI) {
           }),
       },
     );
-    y += drawSettingRow(
-      ui,
-      "kit",
-      { ...r, y },
-      {
-        label: "Interface kit",
-        description: "Every component, with example data.",
-        controlWidth: 140,
-        control: (box) =>
-          drawButton(ui, "interface-kit", "Open", box, d.openKit),
-      },
-    );
+    if (!ui.phone)
+      y += drawSettingRow(
+        ui,
+        "kit",
+        { ...r, y },
+        {
+          label: "Interface kit",
+          description: "Every component, with example data.",
+          controlWidth: 140,
+          control: (box) =>
+            drawButton(ui, "interface-kit", "Open", box, d.openKit),
+        },
+      );
     return y - r.y;
   };
 
@@ -375,8 +377,12 @@ export function createSystemMenu(ui: CanvasUI) {
     const count = v.services.length;
     const columns = r.w >= 400 || (r.w >= 290 && count * 34 > room) ? 2 : 1;
     const rows = Math.max(1, Math.ceil(count / columns));
-    const gap = 6;
-    const h = count ? Math.max(28, Math.min(42, room / rows - gap)) : 0;
+    const gap = ui.phone ? 8 : 6;
+    const h = ui.phone
+      ? 48
+      : count
+        ? Math.max(28, Math.min(42, room / rows - gap))
+        : 0;
     const w = (r.w - gap * (columns - 1)) / columns;
     v.services.forEach(({ id, label }, i) => {
       const outside = label.endsWith("↗");
@@ -416,16 +422,16 @@ export function createSystemMenu(ui: CanvasUI) {
       "ship-name",
       "Vessel name",
       v.draft,
-      { x: r.x, y, w: beside ? r.w - save - 8 : r.w, h: 40 },
+      { x: r.x, y, w: beside ? r.w - save - 8 : r.w, h: ui.phone ? 48 : 40 },
       v.setDraft,
       48,
     );
-    if (!beside) y += 48;
+    if (!beside) y += ui.phone ? 56 : 48;
     drawButton(
       ui,
       "rename",
       "Save name",
-      { x: r.x + r.w - save, y, w: save, h: 40 },
+      { x: r.x + r.w - save, y, w: save, h: ui.phone ? 48 : 40 },
       v.rename,
       {
         variant: "primary",
@@ -460,32 +466,32 @@ export function createSystemMenu(ui: CanvasUI) {
         ui,
         "change-character",
         "Change character",
-        { x: r.x, y, w, h: 42 },
+        { x: r.x, y, w, h: ui.phone ? 48 : 42 },
         a.changeCharacter,
         { icon: "user", align: "start" },
       );
-      y += 50;
+      y += ui.phone ? 56 : 50;
     }
     if (a.transferShown) {
       drawButton(
         ui,
         "account-transfer",
         "Character transfer",
-        { x: r.x, y, w, h: 42 },
+        { x: r.x, y, w, h: ui.phone ? 48 : 42 },
         () => a.transfer?.(),
         { icon: "arrow-left-right", align: "start", disabled: !a.transfer },
       );
-      y += 50;
+      y += ui.phone ? 56 : 50;
     }
     drawButton(
       ui,
       "sign-out",
       "Sign out",
-      { x: r.x, y, w, h: 42 },
+      { x: r.x, y, w, h: ui.phone ? 48 : 42 },
       () => a.signOut?.(),
       { icon: "sign-out", align: "start", disabled: !a.signOut },
     );
-    return y + 42 - r.y;
+    return y + (ui.phone ? 48 : 42) - r.y;
   };
 
   /** On a phone held upright the pages sit under two rows of icons. */
@@ -515,7 +521,41 @@ export function createSystemMenu(ui: CanvasUI) {
     );
   };
 
+  const drawPage = (p: SystemMenuProps, page: Rect) => {
+    if (tab === "Crew") {
+      const inner = { ...page, x: page.x + 8, w: page.w - 16 };
+      editor.draw(inner, p.crew.look, p.crew.change, {
+        disabled: p.crew.disabled,
+        compact: page.h < 320,
+      });
+      return;
+    }
+    pages.draw(page, ({ x, y, w, viewport: seen }) => {
+      const r = { x: x + 8, y, w: w - 16 };
+      if (tab === "Controls") return controls(r, p);
+      if (tab === "Display") return display(r, p);
+      if (tab === "Graphics") return drawGraphicsMenu(ui, r, ...p.graphics);
+      if (tab === "Audio")
+        return (
+          heading(r, "Audio") +
+          drawAudioMenu(ui, { ...r, y: y + 30 }, p.audio?.mix, p.audio?.set)
+        );
+      if (tab === "Vessel") return vessel(r, p, seen.h);
+      return account(r, p);
+    });
+  };
   const draw = (p: SystemMenuProps) => {
+    if (ui.phone)
+      return ui.phone.menu(
+        ui,
+        p,
+        tabIcons,
+        (next) => {
+          select(next, p);
+          pages.scrollTo({ y: 0 });
+        },
+        (page) => drawPage(p, page),
+      );
     const centred = {
       x: Math.max(8, (ui.width - WINDOW.w) / 2),
       y: Math.max(8, (ui.height - WINDOW.h) / 2),
@@ -579,33 +619,7 @@ export function createSystemMenu(ui: CanvasUI) {
             w: viewport.w - (side && side + 14),
             h: viewport.h - top,
           };
-          if (tab === "Crew") {
-            const inner = { ...page, x: page.x + 8, w: page.w - 16 };
-            editor.draw(inner, p.crew.look, p.crew.change, {
-              disabled: p.crew.disabled,
-              compact: page.h < 320,
-            });
-            return;
-          }
-          pages.draw(page, ({ x, y, w, viewport: seen }) => {
-            const r = { x: x + 8, y, w: w - 16 };
-            if (tab === "Controls") return controls(r, p);
-            if (tab === "Display") return display(r, p);
-            if (tab === "Graphics")
-              return drawGraphicsMenu(ui, r, ...p.graphics);
-            if (tab === "Audio")
-              return (
-                heading(r, "Audio") +
-                drawAudioMenu(
-                  ui,
-                  { ...r, y: y + 30 },
-                  p.audio?.mix,
-                  p.audio?.set,
-                )
-              );
-            if (tab === "Vessel") return vessel(r, p, seen.h);
-            return account(r, p);
-          });
+          drawPage(p, page);
         },
       },
     ]);

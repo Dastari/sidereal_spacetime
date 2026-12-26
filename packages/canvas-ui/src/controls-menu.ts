@@ -170,7 +170,7 @@ export function createControlsMenu(ui: CanvasUI) {
       drawSegmented(
         ui,
         "touch-buttons",
-        { ...r, y, h: 40 },
+        { ...r, y, h: ui.phone ? 48 : 40 },
         {
           label: "Buttons on the screen",
           options: [
@@ -185,7 +185,7 @@ export function createControlsMenu(ui: CanvasUI) {
             }),
         },
       );
-      y += 54;
+      y += ui.phone ? 60 : 54;
       slider("touchSize", "Size of the stick and buttons", 80, 140);
       slider("turnSpeed", "Speed of turning the view", 25, 200);
       toggle(
@@ -207,7 +207,7 @@ export function createControlsMenu(ui: CanvasUI) {
     drawSegmented(
       ui,
       "controls-device",
-      { ...r, y, h: 40 },
+      { ...r, y, h: ui.phone ? 48 : 40 },
       {
         label: "Show the controls for",
         options: [
@@ -223,7 +223,7 @@ export function createControlsMenu(ui: CanvasUI) {
         },
       },
     );
-    y += 54;
+    y += ui.phone ? 60 : 54;
     const key = (id: ActionId) => hintLabel(bindings.current("keys", id));
     const flying = `Forward, left, back and right also fly the ship and the suit. ${key("back")} ends cruise. ${key("forward")}, ${key("left")}, ${key("back")} or ${key("right")} ends the autopilot.`;
     const notes = NOTES[device];
@@ -254,14 +254,19 @@ export function createControlsMenu(ui: CanvasUI) {
         ui,
         "controls-reset",
         label,
-        { x: r.x, y, w: Math.min(r.w, textWidth(ui, label, 15) + 56), h: 40 },
+        {
+          x: r.x,
+          y,
+          w: Math.min(r.w, textWidth(ui, label, 15) + 56),
+          h: ui.phone ? 48 : 40,
+        },
         () => {
           bindings.reset();
           answer = undefined;
         },
         { icon: "refresh", fontSize: 15 },
       );
-      y += 52;
+      y += ui.phone ? 56 : 52;
     }
     if (device === "touch") return y - r.y;
 
