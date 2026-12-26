@@ -2671,6 +2671,13 @@ export const JuryRig = __t.object("JuryRig", {
 });
 export type JuryRig = __Infer<typeof JuryRig>;
 
+export const LastingSecret = __t.object("LastingSecret", {
+  id: __t.u8(),
+  value: __t.string(),
+  sinceMicros: __t.u64(),
+});
+export type LastingSecret = __Infer<typeof LastingSecret>;
+
 export const LawCase = __t.object("LawCase", {
   characterId: __t.string(),
   owner: __t.identity(),
@@ -6937,6 +6944,16 @@ export const StationShopStock = __t.object("StationShopStock", {
   sinceMicros: __t.i64(),
 });
 export type StationShopStock = __Infer<typeof StationShopStock>;
+
+export const StationSight = __t.object("StationSight", {
+  characterId: __t.string(),
+  stationId: __t.string(),
+  deck: __t.i32(),
+  roomId: __t.option(__t.string()),
+  stamp: __t.string(),
+  roomsJson: __t.string(),
+});
+export type StationSight = __Infer<typeof StationSight>;
 
 export const StationStockChange = __t.object("StationStockChange", {
   id: __t.string(),

@@ -16,6 +16,19 @@ export const stationOutlook = table(
   },
 );
 
+/** Room membership and sight, without a dependency on every walking step (#1807). */
+export const stationSight = table(
+  { name: "station_sight", public: false },
+  {
+    characterId: t.string().primaryKey(),
+    stationId: t.string(),
+    deck: t.i32(),
+    roomId: t.string().optional(),
+    stamp: t.string(),
+    roomsJson: t.string(),
+  },
+);
+
 /** A station placed in a system. It never moves. */
 export const stationPlanHost = table(
   {
