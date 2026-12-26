@@ -636,6 +636,10 @@ export type SceneState = {
   reducedFlash?: boolean;
   /** Full screen effects that somebody has a reason for, asked again for each picture. */
   screenEffects?: () => readonly ScreenEffect[];
+  lampAudio?: (
+    lamps: readonly import("./ship-lamps/ships").ShownLamp[],
+    dt: number,
+  ) => void;
   equipmentAudio?: (effects: readonly ScreenEffect[]) => void;
   /** The player's own strength of them, 0..1. */
   screenEffectAmount?: number;
@@ -1703,6 +1707,7 @@ async function buildWorld(
       });
     }
     const shown = lampSources.step(ships, dt);
+    state.lampAudio?.(shown, dt);
     if (environment.fogHere) shipLamps.setFog(environment.fogHere);
     const lamps = surround.complete ? [] : shown,
       moved = lampModels.update(lamps);

@@ -7303,6 +7303,7 @@ export default function App({
       reducedMotion,
       reducedFlash,
       screenEffects: bodyEffects,
+      lampAudio: worldSound.lampMoment,
       equipmentAudio: (effects) => {
         const body = bodyReading.current;
         worldSound.equipmentMoment(

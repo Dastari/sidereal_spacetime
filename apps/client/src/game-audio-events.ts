@@ -1,3 +1,4 @@
+import { createLampSound, type HeardLamp } from "./lamp-sound";
 import { createEquipmentSounds } from "./equipment-sound";
 import type { ScreenEffect } from "@sidereal/content/screen-effects";
 import { inOwnHangar } from "@sidereal/sim/station-pad";
@@ -209,6 +210,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
   const { play } = audio;
   const work = createWorkSounds(play);
   const pad = createPadSounds(audio);
+  const lamps = createLampSound(play);
   const equipment = createEquipmentSounds((cue, level = 1) =>
     play(cue, level * (last?.dialogue ? 0.3 : 1)),
   );
@@ -455,6 +457,12 @@ export function createWorldSound(audio: Audio = gameAudio) {
     ];
     const soon: SoundCue[] = [...local.soon];
     equipment.add(loops, soon, visionReady, receiver);
+    if (coupled(s) && !s.dead) {
+      if (lamps.installed())
+        soon.push("front-on", "front-off", "spot-on", "spot-off");
+      if (lamps.turning())
+        loops.push({ kind: "spot-turn", level: 0.25, distance: 0, pan: 0.085 });
+    }
     if (aboard(s)) {
       soon.push("power-loss", "breaker", "door-crank");
       if (
@@ -604,6 +612,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     if (!s.selfCharacterId || meta.entered === false) {
       pad();
       equipment.moment(undefined, false);
+      lamps.moment([], undefined, 0);
       local = work(s);
       previous = last = mix = undefined;
       recent.clear();
@@ -622,6 +631,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     if (s.selfCharacterId !== prev?.selfCharacterId) {
       pad();
       equipment.moment(undefined, false);
+      lamps.moment([], undefined, 0);
     }
     pad(
       !s.dead &&
@@ -1311,6 +1321,13 @@ export function createWorldSound(audio: Audio = gameAudio) {
         else play("builder-clamp", 0.48, 0, 0, 0.84);
       }
       bayOpen = open;
+    },
+    lampMoment(shown: readonly HeardLamp[], dt: number) {
+      const s = previous;
+      if (!s || !mix) return;
+      const shipId = !s.dead && coupled(s) ? s.mountShipId : undefined;
+      if (lamps.moment(shown, shipId, dt))
+        audio.update((mix = { ...mix, ...standing(s) }));
     },
     equipmentMoment(
       effects: readonly ScreenEffect[] | undefined,
