@@ -190,6 +190,8 @@ export function resolveShipStrike(
   kind: string,
   objectId: string,
   outward: readonly [number, number] = local,
+  /** What the field loses for a hit, as a share. It holds back as much of it as ever. */
+  share = 1,
 ) {
   kind = kind.toLowerCase();
   const sector = shieldSectorOf(local),
@@ -201,6 +203,7 @@ export function resolveShipStrike(
     damage,
     kind,
     bank?.powered ? bank.chargeHp : 0,
+    share,
   );
   const { physical, absorbed, disruptionMicros } = response;
   const offsetM = absorbed > 0 ? SHIELD_OFFSET_M : 0;

@@ -11,6 +11,7 @@ import {
   voxelCellKey,
   voxelToMetresCenter,
 } from "@sidereal/sim/ship-voxel-damage";
+import { SHIP_FIGHT, sizeShare } from "@sidereal/sim/ship-fight";
 import { settleHullHit } from "@sidereal/sim/hull-holes";
 import { writeHullDamage } from "./ship-voxel-damage";
 import { resolveShipStrike } from "./ship-shields";
@@ -25,6 +26,7 @@ import { isShipLockedInTransit } from "./transit-gate";
 import { shipsActivelyDocked } from "./eva-docking";
 import { wakeShipPower } from "./ship-rest";
 import { hitInField } from "./supercruise";
+import { vitalMounts } from "./helm-damage";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 const NEVER = 0xffffffffffffffffn;
@@ -70,8 +72,8 @@ export function applyShipStrike(
     isShipLockedInTransit(ctx.db, victimId)
   )
     return "Blocked";
-  if (ctx.db.defensePlatform?.shipId.find(shipId))
-    amount *= GUN_PLATFORM.shotShare;
+  const platform = !!ctx.db.defensePlatform?.shipId.find(shipId);
+  if (platform) amount *= GUN_PLATFORM.shotShare;
   const patrol = !!ctx.db.patrolShip?.shipId.find(shipId);
   if (patrol) amount *= CAPTAIN.shotShare;
   else if (ctx.db.pirateShip?.shipId.find(shipId))
@@ -107,20 +109,31 @@ export function applyShipStrike(
     kind,
     objectId,
     outward,
+    SHIP_FIGHT.shieldShare,
   );
+  // A station has no size class, and neither has a gun platform, which belongs to one.
+  const from = platform
+      ? undefined
+      : shipPrefabBinding(ctx.db, shipId)?.doc.sizeClass,
+    size = from ? sizeShare(from, other.doc.sizeClass) : 1,
+    physical = result.physical * size;
   const structure =
-    result.physical > 0
-      ? strikeHull(ctx, victimId, other, local, result.physical, outward)
+    physical > 0
+      ? strikeHull(ctx, victimId, other, local, physical, outward)
       : undefined;
-  const penetration = structure?.penetration ?? result.physical;
+  const penetration = structure?.penetration ?? physical;
   const cause = {
     causationId,
     actorId: ctx.db.station?.shipId.find(shipId)?.occupantId,
   };
   const damage =
     penetration > 0
-      ? damageComponent(ctx, victimId, objectId, penetration, false, cause)
-          .damage
+      ? damageComponent(ctx, victimId, objectId, penetration, false, cause, 1, {
+          share: SHIP_FIGHT.partShare,
+          vitalS: vitalMounts(other.doc).includes(objectId)
+            ? SHIP_FIGHT.vitalS / size
+            : 0,
+        }).damage
       : 0;
   const core =
     damage > 0 &&
@@ -148,7 +161,7 @@ export function applyShipStrike(
           victimId,
           structure?.deckIndex ?? 0,
           structure?.centre ?? local,
-          penetration,
+          penetration * SHIP_FIGHT.partShare,
           cause,
         )
       : [];
