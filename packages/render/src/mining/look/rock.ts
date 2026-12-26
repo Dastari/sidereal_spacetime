@@ -58,6 +58,8 @@ export interface RockSkin {
   vein: Float32Array;
   /** Metal, roughness and shine of that vein. */
   veinSkin: Float32Array;
+  /** How hot it was when it was made: the light of a fresh cut, which goes in the shader. */
+  heat: Float32Array;
   asked: number;
 }
 
@@ -163,7 +165,6 @@ export const ORES: Readonly<Record<AsteroidMineral, Ore>> = {
     ...{ metal: 0.9, rough: 0.22, glow: 0.25, out: 0.14 },
   },
 };
-const MOLTEN: RGB = [1, 0.27, 0.03];
 
 /** What a look does with the plain body of a rock. `body` and `cut` are more than 0 inside. */
 interface Making {
@@ -559,6 +560,8 @@ function geode({ rock, stone, ore, body }: Plain): Making {
     crust = clamp(R * 0.1, 0.65, 1.4 + R * 0.015),
     P = clamp(R * 0.62, 2.8, 7 + R * 0.13),
     S = clamp(R * 0.13, 0.75, 2.2),
+    // Cracks as wide as the triangles of a large rock can show.
+    wide = quarry ? 3.4 : 1,
     cell = newCell(),
     craters: number[] = [];
   for (let i = 0; i < 14 && craters.length < 7 * 4; i++) {
@@ -616,7 +619,7 @@ function geode({ rock, stone, ore, body }: Plain): Making {
       return (
         plain +
         bowl(x, y, z) -
-        crust * 0.95 * (1 - smooth(0.12, 0.75, g)) +
+        crust * 0.95 * (1 - smooth(0.12 * wide, 0.75 * wide, g)) +
         crust * 0.22 * smooth(0.5, P * 0.5, g) +
         0.1 * noise3(seed + 38, x / 0.9, y / 0.9, z / 0.9)
       );
@@ -638,7 +641,7 @@ function geode({ rock, stone, ore, body }: Plain): Making {
         p.r *= 0.72;
         p.g *= 0.72;
         p.b *= 0.72;
-        const open = 1 - smooth(0.1, 0.55, g);
+        const open = 1 - smooth(0.1 * wide, 0.55 * wide, g);
         // The colour of the heart shows through the cracks.
         const alive = rock.veins.length ? 1 : 0;
         mixTo(p, alive ? ore.colour : stone.a, open * 0.75);
@@ -653,7 +656,7 @@ function geode({ rock, stone, ore, body }: Plain): Making {
       mixTo(p, stone.fresh, 1);
       spikes(x, y, z);
       const id = cell.id;
-      const alive = rock.veins.length ? 1 : 0.25;
+      const alive = !rock.veins.length ? 0.25 : quarry ? 0.4 : 1;
       mixTo(p, ore.colour, alive * heart * (0.3 + 0.55 * id));
       p.glow = alive * heart * (0.08 + 0.35 * ore.glow * id);
       p.rough = 0.6 - 0.45 * heart;
@@ -664,7 +667,11 @@ function geode({ rock, stone, ore, body }: Plain): Making {
 const MAKERS = { facets, strata, shards, geode };
 
 /** 1 where rock stands. The skin bulges over the cells; what bulges goes with the cell nearest to it. */
-function standing(solid: Uint8Array, left: Uint8Array, n: number) {
+function standing(
+  solid: ArrayLike<number>,
+  left: ArrayLike<number>,
+  n: number,
+) {
   const out = new Uint8Array(n * n).fill(2),
     next: number[] = [];
   for (let k = 0; k < n * n; k++)
@@ -824,6 +831,7 @@ export function buildRock(rock: RockVolume): RockSkin {
     skin = new Float32Array(count * 4),
     vein = new Float32Array(count * 4),
     veinSkin = new Float32Array(count * 4),
+    hot = new Float32Array(count),
     p: Paint = { r: 0, g: 0, b: 0, glow: 0, metal: 0, rough: 1 };
   for (let i = 0; i < count; i++) {
     const [x, y, z] = [
@@ -867,16 +875,13 @@ export function buildRock(rock: RockVolume): RockSkin {
     p.g *= light;
     p.b *= light;
     for (let o = 0; o < 3; o++) vein[4 * i + o]! *= 0.45 + 0.55 * light;
-    if (fresh && heat) {
-      const hot = clamp(heat(x, z) * 1.6 - 0.25 * Math.abs(y) * 0.3);
-      const spot =
-        hot * clamp(0.75 + 0.8 * noise3(seed + 44, x / 0.8, y / 0.8, z / 0.8));
-      mixTo(p, MOLTEN, clamp(spot));
-      p.glow = Math.max(p.glow, 4.5 * spot);
-    }
+    if (fresh && heat)
+      hot[i] =
+        clamp(heat(x, z) * 1.6 - 0.08 * Math.abs(y)) *
+        clamp(0.75 + 0.8 * noise3(seed + 44, x / 0.8, y / 0.8, z / 0.8));
     colors.set([p.r, p.g, p.b, p.glow], 4 * i);
     skin.set([p.metal, p.rough, strands, aslant], 4 * i);
   }
   cutAt = undefined;
-  return { ...net, colors, skin, vein, veinSkin };
+  return { ...net, colors, skin, vein, veinSkin, heat: hot };
 }

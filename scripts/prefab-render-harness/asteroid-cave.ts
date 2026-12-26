@@ -16,6 +16,7 @@ import {
   rockMesh,
 } from "../../packages/render/src/mining/look/material";
 import { fadeableMaterial } from "../../packages/render/src/station/fade";
+import { protectPbrLight } from "../../packages/render/src/pbr-light-budget";
 import { setMeshRole } from "../../packages/render/src/mesh-roles";
 
 /** 480 m across. The way in is wide enough for the largest ship of the game to turn in. */
@@ -31,8 +32,10 @@ export const FIRST_CAVE: CavePlan = {
   hollows: [
     {
       at: [
-        { x: -20, y: -190, r: 42, up: 34, down: 24 },
-        { x: -28, y: -120, r: 28, up: 24, down: 18 },
+        // Open to the sky: a gorge that one sees from above.
+        { x: -18, y: -205, r: 46, up: 170, down: 24 },
+        { x: -20, y: -140, r: 34, up: 130, down: 21 },
+        { x: -30, y: -108, r: 27, up: 24, down: 18 },
         { x: -70, y: -70, r: 26, up: 22, down: 18 },
         { x: -78, y: -15, r: 28, up: 24, down: 18 },
         { x: -30, y: 25, r: 30, up: 26, down: 20 },
@@ -64,10 +67,11 @@ export const FIRST_CAVE: CavePlan = {
     { x: 20, y: 0, h: 100, r: 52 },
   ],
   seams: [
-    { mineral: "crystal", x: -160, y: 55, r: 48 },
-    { mineral: "ice", x: 185, y: -75, r: 44 },
-    { mineral: "titanium", x: 130, y: 80, r: 55 },
-    { mineral: "copper", x: -95, y: -50, r: 40 },
+    { mineral: "crystal", x: -170, y: 52, r: 34 },
+    { mineral: "crystal", x: -140, y: 66, r: 24 },
+    { mineral: "ice", x: 190, y: -66, r: 34 },
+    { mineral: "titanium", x: 128, y: 84, r: 40 },
+    { mineral: "copper", x: -100, y: -44, r: 30 },
   ],
 };
 export interface CaveView {
@@ -92,19 +96,24 @@ export function createCave(scene: Scene) {
     cave = buildCave(FIRST_CAVE),
     ms = Math.round(performance.now() - t0),
     material = rockMaterial(scene),
+    /** Within, as seen from outside: only what shines is seen. */
+    dim = rockMaterial(scene),
     lid = rockMaterial(scene);
+  dim.albedoColor = new Color3(0.07, 0.07, 0.08);
   fadeableMaterial(lid);
+  fadeableMaterial(dim);
   const inside = rockMesh(cave.inside, material),
     cut = rockMesh(cave.cut, material),
     lower = rockMesh(cave.lower, lid),
     upper = rockMesh(cave.upper, lid),
+    ceiling = rockMesh(cave.ceiling, dim),
     /** Under everything, so that no star is seen through the rock. */
     night = setMeshRole(
       CreateDisc("cave-night", { radius: 1400, tessellation: 24 }, scene),
       "environment",
     ),
     black = new StandardMaterial("cave-night", scene),
-    meshes = [inside, cut, lower, upper, night],
+    meshes = [inside, cut, lower, upper, ceiling, night],
     lights: (PointLight | SpotLight)[] = [];
   black.disableLighting = true;
   black.emissiveColor = Color3.Black();
@@ -117,7 +126,11 @@ export function createCave(scene: Scene) {
     cost: {
       ms,
       ...{
-        outside: (cave.lower.indices.length + cave.upper.indices.length) / 3,
+        outside:
+          (cave.lower.indices.length +
+            cave.upper.indices.length +
+            cave.ceiling.indices.length) /
+          3,
       },
       ...{ inside: cave.inside.indices.length / 3 },
       cut: cave.cut.indices.length / 3,
@@ -134,10 +147,11 @@ export function createCave(scene: Scene) {
       }
       if (!view) return;
       night.position.set(0, -70, 0);
-      for (const mesh of [lower, upper] as Mesh[]) {
+      for (const mesh of [lower, upper, ceiling] as Mesh[]) {
         mesh.visibility = view.roof;
         mesh.setEnabled(view.roof > 0);
       }
+      inside.material = view.roof === 1 ? dim : material;
       night.visibility = 1 - view.roof;
       for (const mesh of [cut, night]) mesh.setEnabled(view.roof < 1);
       for (const lamp of view.lamps ?? []) {
@@ -156,7 +170,8 @@ export function createCave(scene: Scene) {
                 scene,
               )
             : new PointLight("cave-lamp", at, scene);
-        light.falloffType = 2;
+        light.falloffType = 3;
+        protectPbrLight(light, 2 + lights.length);
         light.range = lamp.reach;
         light.intensity = lamp.strength;
         light.diffuse = Color3.FromArray(lamp.colour);

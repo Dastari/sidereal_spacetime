@@ -67,6 +67,8 @@ interface Rock {
   step?: number;
 }
 interface View {
+  /** Seconds since the last bite. */
+  cooled?: number;
   cave?: CaveView;
   /** Other ships; `dark` ones have no power, `wounds` as in `ship-wounds`. */
   ships?: {
@@ -218,6 +220,7 @@ async function main() {
       const mined: Mined[] = [],
         cost = view.rocks.map((r, i) => build(r, i, mined)),
         at = view.ship ?? { x: 0, y: -4000, heading: 0 };
+      material?.setClock(view.cooled ?? 0);
       for (const mesh of meshes) {
         mesh.position.x -= at.x;
         mesh.position.z += at.y;

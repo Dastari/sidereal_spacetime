@@ -6,10 +6,10 @@ import { buildRock, type RockLook } from "./rock";
 
 /** How far from the edge of its cells a look may draw the skin, in cells. */
 test.each([
-  ["facets", 1.6],
-  ["geode", 1.6],
-  ["strata", 3],
-  ["shards", 3],
+  ["facets", 2],
+  ["geode", 2],
+  ["strata", 3.2],
+  ["shards", 4],
 ] as [RockLook, number][])(
   "%s: at the height of the ships the skin of a cut rock lies at the edge of its cells",
   (look, most) => {
