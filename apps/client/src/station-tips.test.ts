@@ -128,7 +128,7 @@ test("a gun in a rack can be equipped where it hangs, and the rack still opens",
 
 test("whoever stands at the drill panel starts the drill, and ends it there", () => {
   const station = stationStructure("keystone", 1)!,
-    at = { x: 101, y: 52.1 };
+    at = { x: 95.6, y: 52.4 };
   const first = (drill: boolean) =>
     readObjectTip({
       ...stationTips(station, {
