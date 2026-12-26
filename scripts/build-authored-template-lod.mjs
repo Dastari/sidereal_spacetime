@@ -84,7 +84,7 @@ export function accessorData(doc, binary, index) {
 }
 
 /** Index-only simplification: retained channels are exact source values. */
-export async function deriveGlb(bytes) {
+export async function deriveGlb(bytes, policy = POLICY) {
   await MeshoptSimplifier.ready;
   const { json: source, binary } = readGlb(bytes);
   if (source.skins?.length || source.animations?.length)
@@ -207,11 +207,11 @@ export async function deriveGlb(bytes) {
         const weights = attributes.flatMap(([name, stream]) =>
           Array(stream.width).fill(
             name === "NORMAL"
-              ? POLICY.normalWeight
+              ? policy.normalWeight
               : name.startsWith("TEXCOORD")
-                ? POLICY.uvWeight
+                ? policy.uvWeight
                 : name === "TANGENT"
-                  ? POLICY.tangentWeight
+                  ? policy.tangentWeight
                   : 1,
           ),
         );
@@ -235,15 +235,15 @@ export async function deriveGlb(bytes) {
           null,
           Math.max(
             3,
-            Math.floor((indices.length * POLICY.targetRatio) / 3) * 3,
+            Math.floor((indices.length * policy.targetRatio) / 3) * 3,
           ),
-          POLICY.absoluteError,
-          POLICY.flags,
+          policy.absoluteError,
+          policy.flags,
         );
         if (
           !indices.length ||
           !Number.isFinite(error) ||
-          error > POLICY.absoluteError + 1e-7
+          error > policy.absoluteError + 1e-7
         )
           throw Error("Derivative exceeded its appearance-error policy");
       }
@@ -271,7 +271,9 @@ export async function deriveGlb(bytes) {
         "SCALAR",
         protectedPrimitive
           ? source.accessors[primitive.indices].componentType
-          : 5125,
+          : policy.compactIndices && order.length < 65535
+            ? 5123
+            : 5125,
       );
       metrics.push({
         mesh: meshIndex,
@@ -303,7 +305,7 @@ export async function deriveGlb(bytes) {
   doc.buffers = [{ byteLength }];
   doc.asset.extras = {
     ...doc.asset.extras,
-    runtimeLod: POLICY.revision,
+    runtimeLod: policy.revision,
     sourceSha256: digest(bytes),
   };
   let encoded = Buffer.from(JSON.stringify(doc));

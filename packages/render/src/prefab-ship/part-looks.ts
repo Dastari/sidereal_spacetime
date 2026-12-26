@@ -8,6 +8,7 @@ import { isShipLamp, wholeLampModel } from "@sidereal/content/ship-lamps";
 import { assetSha256 } from "../asset-digest";
 import manifest from "./part-looks.json";
 import { fleetBytes, fleetModel, fleetUrl } from "./fleet-components";
+import kitPins from "./orbital-kit.json";
 import { pinnedModel } from "./pinned-models";
 
 const pins = new Map(manifest.pieces.map((pin) => [pin.part, pin]));
@@ -41,7 +42,7 @@ export async function partLooks<
 
 /** The model that a ship shows for one part, for places that show the part alone: a shop, the
  * systems window. */
-export async function shownPart(definitionId: string) {
+export async function shownPart(definitionId: string, miniature = false) {
   const jump = isShipLamp(definitionId)
     ? wholeLampModel(definitionId)
     : jumpPartModel(definitionId);
@@ -53,6 +54,19 @@ export async function shownPart(definitionId: string) {
   }
   const kit = fleetModel(definitionId);
   if (!kit) throw Error("Missing fleet model: " + definitionId);
+  // Miniatures on station shelves are the only repeated far view of an interior
+  // reactor. Distant hulls omit interior equipment completely.
+  if (miniature && kit.id.startsWith("reactor.")) {
+    const far = kitPins.pieces.find((p) => p.id === "far." + kit.id);
+    if (far) {
+      try {
+        const data = await fleetBytes(far.sha256, far.bytes);
+        return { url: fleetUrl(far.sha256), sha256: far.sha256, data };
+      } catch {
+        // A missed derivative falls through to the same verified model as on deck.
+      }
+    }
+  }
   const pin = pins.get(kit.id);
   if (pin)
     try {

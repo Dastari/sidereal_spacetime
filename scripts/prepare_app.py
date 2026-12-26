@@ -374,6 +374,7 @@ def _fleet_assets(root: Path, output: Path) -> dict[str, Path]:
     wanted.update(p["id"] for p in manifest["pieces"] if p["id"].startswith("bow."))
     # Better technologies with a model of their own. A client loads one only when a ship or a shop shows it.
     wanted.update(p["id"] for p in manifest["pieces"] if re.match(r"reactor\.t[2-5]\.", p["id"]))
+    wanted.update(p["id"] for p in manifest["pieces"] if p["id"].startswith("far.reactor."))
     # Ship roofs share the pinned kit with remote exteriors. The inverted
     # belly sump belongs to a different (review-only) assembly.
     wanted.update("dorsal." + piece for piece in (
