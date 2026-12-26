@@ -130,17 +130,20 @@ class Thruster(Drive):
             "dark",
             "emit_a@high",
         ]
-        if self.distant:
-            section = [section[k] for k in (0, 3, 4, 5, 6, 7)]
-            materials = materials[2:]
+        # Keep all paint boundaries on the outside of the bell at either distance.
         self.lathe("trim", (0, 0, 0), section, n)
         offset = len(p.slots) - 1 - n * len(materials)
         for j, slot in enumerate(materials):
             p.slots[offset + j * n : offset + (j + 1) * n] = [slot] * n
-        p.slots[-1] = "emit_w@mid"
-        self.rod("trim", (0, 0, 0.565), 0.157, 0.239, 2, 8)
+        # The second lamp channel is cyan on a resonance drive. Use the
+        # pale ceramic of its fins inside the violet emitter instead.
+        core = "trim" if self.cold else "primary"
+        p.slots[-1] = "emit_w@mid" if self.cold else core
+        self.rod(core, (0, 0, 0.565), 0.157, 0.239, 2, 5 if self.distant else 8)
         count = 2 if self.cold and t < 4 else 4 if t < 5 else 6
-        for j in range(2 if self.distant else count):
+        if self.distant:
+            count = 2
+        for j in range(count):
             self.radial(f"metal~blower{2*i}", j * tau / count, 0.395, 0.682, 0.598, 0.091, 0.089)
         if not self.cold:
             for j in range(4):
